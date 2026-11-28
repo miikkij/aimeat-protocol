@@ -198,7 +198,7 @@
         "aimeat/src/services/app/size-health.ts",
         "aimeat/src/services/app/publish-next-steps.ts"
       ],
-      "digest": "sha256:0becb1a345f960703921b031"
+      "digest": "sha256:f2b15d3c223d2e43d8323127"
     },
     "node:aimeat-app-builder": {
       "reviewedOn": "2026-11-27",
@@ -218,7 +218,7 @@
         "aimeat/src/static/sdk-libs/atelier/describe-data.js",
         "aimeat/src/services/design-book/component.ts"
       ],
-      "digest": "sha256:4a23c1bc17e041297ac7d16f"
+      "digest": "sha256:5767736f4642e6fbda091940"
     },
     "node:aimeat-phaser": {
       "reviewedOn": "2026-09-19",
@@ -554,7 +554,7 @@
         "aimeat/src/services/app/agent-deploy.ts",
         "aimeat/src/services/builder/data-map-step.ts"
       ],
-      "digest": "sha256:969bcce7289cba0b9c737095",
+      "digest": "sha256:4d366e6648381287ea6b8812",
       "note": "The build specs it routes to, the publish answer's next_steps it tells the builder to read whole, and the bundled-agent files it names."
     },
     "project:aimeat-design-language": {
@@ -643,7 +643,7 @@
         "aimeat/scripts/gate.ts",
         "aimeat/test/run-e2e-ci.ts"
       ],
-      "digest": "sha256:8021c145a72bf50ed0c4c576",
+      "digest": "sha256:b7ad54dc5e9c02b4d1e350cc",
       "note": "Cloudflare's skill pinned at c1c8a8c (UPSTREAM.md); the AIMEAT purpose guard states the test order and the purpose tier that gate.ts and run-e2e-ci.ts implement."
     },
     "agent:browser-verifier": {
@@ -660,7 +660,7 @@
         "aimeat/scripts/gate.ts",
         "aimeat/test/run-e2e-ci.ts"
       ],
-      "digest": "sha256:8021c145a72bf50ed0c4c576",
+      "digest": "sha256:b7ad54dc5e9c02b4d1e350cc",
       "note": "It runs pnpm gate and names the tiers and the E2E runner's command line."
     },
     "agent:module-builder": {
@@ -721,7 +721,7 @@
     },
     "node:aimeat-app-workstation": {
       "aimeat/src/services/app/size-health.ts": "905fba7ed8d0e386",
-      "aimeat/src/services/app/publish-next-steps.ts": "4ae58da2b099828c"
+      "aimeat/src/services/app/publish-next-steps.ts": "90daa1df067dcf24"
     },
     "node:aimeat-app-builder": {
       "aimeat/src/services/builder/app-layers.ts": "4b582ff5f8ffa323",
@@ -729,7 +729,7 @@
       "aimeat/src/services/app/spec-gate.ts": "95bb1883f65b8ebb"
     },
     "node:aimeat-app-builder-atelier": {
-      "aimeat/src/services/builder/atelier-prompt.ts": "b2bdc99b827d758e",
+      "aimeat/src/services/builder/atelier-prompt.ts": "f9654ac32e142dd6",
       "aimeat/src/services/builder/atelier-layers.ts": "dc5d544bd516761a",
       "aimeat/src/static/sdk-libs/atelier/describe-data.js": "68c0e5a7e6d5edc9",
       "aimeat/src/services/design-book/component.ts": "12d4355f129e437f"
@@ -842,7 +842,7 @@
     "project:aimeat-app-building": {
       "aimeat/src/services/builder/app-layers.ts": "4b582ff5f8ffa323",
       "aimeat/src/routes/app-templates.ts": "0a8ffcc61866cb38",
-      "aimeat/src/services/builder/atelier-prompt.ts": "b2bdc99b827d758e",
+      "aimeat/src/services/builder/atelier-prompt.ts": "f9654ac32e142dd6",
       "aimeat/src/services/builder/app-prompt.ts": "3070b9001df78f02",
       "aimeat/src/services/app/publish.ts": "d60e8864bf0adbe6",
       "aimeat/src/services/app/bundled-crews.ts": "54f54991ef832487",
@@ -1059,14 +1059,14 @@
     },
     "project:security-audit": {
       "aimeat/scripts/gate.ts": "89d16397c4217803",
-      "aimeat/test/run-e2e-ci.ts": "cc1c4848f9ccddd7"
+      "aimeat/test/run-e2e-ci.ts": "8bc923a9e390bcb7"
     },
     "agent:browser-verifier": {
       "aimeat/scripts/sandbox.ts": "211c8fbd99a62b9c"
     },
     "agent:gatekeeper": {
       "aimeat/scripts/gate.ts": "89d16397c4217803",
-      "aimeat/test/run-e2e-ci.ts": "cc1c4848f9ccddd7"
+      "aimeat/test/run-e2e-ci.ts": "8bc923a9e390bcb7"
     },
     "agent:module-builder": {
       "aimeat/test/unit/phaser-stub.mjs": "92093f158d0eb222"
