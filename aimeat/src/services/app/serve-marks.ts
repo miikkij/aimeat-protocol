@@ -153,7 +153,6 @@ function aiUseMarkup(use: AppAiUse, locale: Locale): string {
     counts: t('aiUseBadge.counts', { tools: use.tools, skills: use.skills }),
     link: t('aiUseBadge.link'),
     open: t('aiUseBadge.open'),
-    short: t('aiUseBadge.short'),
   });
 }
 
@@ -177,7 +176,6 @@ function infoMarkup(info: NonNullable<ServeMarksSpec['info']>): string {
     moreUrl: info.moreUrl,
     open: t('appInfoBadge.open'),
     title: t('appInfoBadge.title'),
-    short: t('appInfoBadge.short'),
     versionLine: updated ? `${version} · ${t('appInfoBadge.updated', { date: updated })}` : version,
     changesTitle: t('appInfoBadge.changes'),
     changes: news.changes.map((c) => (c.version ? `${c.what} (${c.version})` : c.what)),
