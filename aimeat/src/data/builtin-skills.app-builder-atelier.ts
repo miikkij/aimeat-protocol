@@ -558,8 +558,7 @@ changed after you fetched it says so.
    (\`aimeat_handbook_get { tier: "build-app-atelier/verify" }\`). Check the PUBLISHED app, signed in as the owner, in a browser among your own tools
    (search them for \`playwright\`, \`browser\` and \`chrome\`; a Playwright MCP
    server driving the machine's own Chrome is the usual one). The node opens no app in a browser of its own.
-   NEVER install a browser to see the app, and never replace the sign-in or data libraries with stand-ins to get past a sign-in: that page is not the app the owner gets.
-   If there is no browser among your tools, say in one line what was not checked and ask the owner to open the app and tell you what they see.
+   NEVER install a browser to see the app, and never replace the sign-in or data libraries with stand-ins to get past a sign-in: that page is not the app the owner gets. If there is no browser among your tools, say in one line what was not checked and ask the owner to open the app and tell you what they see.
    A MISSING BROWSER NEVER HOLDS A PUBLISH BACK: the published page
    is what gets verified, by you if you have a browser and by the owner if you do not. Publish,
    give the address, and say in one line what you could not check yourself (a microphone, a
