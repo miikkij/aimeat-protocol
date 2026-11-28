@@ -13,6 +13,8 @@
  * @structure PHASER_MENUS_LEVELS_SKILL · PHASER_AUDIO_JUICE_SKILL
  * @usage import { PHASER_MENUS_LEVELS_SKILL, PHASER_AUDIO_JUICE_SKILL } from './builtin-skills-games.menus-audio.js';
  * @version-history
+ *   v1.1.1 -- 2026-11-28 -- aimeat-phaser-menus-levels: titleScene's version line is centred on the
+ *     bottom edge (menus.js v1.1.0), where the skill still said bottom right, and onCreate is named.
  *   v1.1.0 -- 2026-09-19 -- The content audit of 2026-09-19. The level-editor section invented a
  *     `maps` object nothing reads: editor.js has shipped since v1.1.0 and keeps levels as an
  *     ARRAY under `levelSet`, so a game saved the old way could not be opened by the editor the
@@ -104,11 +106,13 @@ with one shake, so the player learns the control works and the door does not.
 Returns a scene CONFIG, so nothing is created until Phaser starts the scene and you may build
 it at module scope. Put it first in \`scenes\` and it is the first screen.
 
-\`{ key, title, sub, items, motion, titleMotion, backdrop, version, controls }\`, where
+\`{ key, title, sub, items, motion, titleMotion, backdrop, version, controls, onCreate }\`, where
 \`key\` defaults to \`'title'\`, \`titleMotion\` is \`'drop'\` (default), \`'kinetic'\` (one Text
 per letter, each landing a beat later) or \`'typewriter'\`, and \`backdrop\` is \`'grid'\`
 (default), \`'stars'\` or \`'none'\`. An item with a \`scene\` starts that scene when picked;
-\`onPick\` runs first if you gave one. \`version\` prints a small line in the bottom right.
+\`onPick\` runs first if you gave one. \`version\` prints a small line centred on the bottom
+edge, clear of the frame's full screen button; it suits a line of how to play. \`onCreate(scene)\`
+runs after the screen is built, each time the scene starts: start the title's music there.
 
 ### pauseMenu(scene, spec)
 

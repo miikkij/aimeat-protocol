@@ -118,7 +118,8 @@ Your code does not change. The design size stays the unit of everything a scene 
   with \`graphics.generateTexture(key, 32, 32)\` is a 32 pixel bitmap on every screen.
 
 Only \`h.game.canvas.width\` and \`h.game.renderer.width\` are device pixels; do not lay out from
-them. A real image file is as sharp as the file: ship it at two to three times its design size
+them. The library sizes the canvas itself in this mode (Phaser runs with \`Scale.NONE\`), so do
+not set a Phaser scale mode or a canvas style of your own. A real image file is as sharp as the file: ship it at two to three times its design size
 and set its display size.
 
 ### The handle

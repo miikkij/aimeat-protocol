@@ -82,35 +82,28 @@ entry: index.html
     var K = AIMEAT.atelier;
     var P = AIMEAT.phaser;
 
-    /* ─────────────────────────────────────────────────────────────────────────────────────
-       REPLACE: the world's words. Everything a player reads is in these five lines.
-       ───────────────────────────────────────────────────────────────────────────────────── */
+    /* REPLACE: the world's words. Everything a player reads is in these five lines. */
     var APP = '{{app}}';                       // the memory namespace; the save is {{app}}.save
     var TITLE = 'RIDGE RUN';
     var SUB = 'a night on the ridge';
     var HINT = 'Arrows or WASD to move, Space to jump, Escape to pause.';   // shown on the title screen's bottom edge
     var LOOK = 'broadcast';                    // vivid | poster | terminal | stage | riso | ...
 
-    /* KEEP: THE LEVEL FILLS THE VIEW. The game is 960 by 540 units and a map is twelve rows, so a
-       tile is 45: the ground sits on the bottom edge, the sky reaches the top, and a map wider
-       than 21 columns scrolls. A level smaller than the view is a picture in a corner of an
-       empty screen. Change the two together: rows times TILE is the view's height. */
+    /* KEEP: THE LEVEL FILLS THE VIEW. Rows times TILE is the view's height (12 x 45 = 540), and a
+       map wider than 21 columns scrolls. A smaller level is a picture in a corner. */
     var TILE = 45;
 
-    /* ─────────────────────────────────────────────────────────────────────────────────────
-       REPLACE: the levels. One ASCII map per level, and the map IS the level format: twelve
+    /* REPLACE: the levels. One ASCII map per level, and the map IS the level format: twelve
        lines of text you can read, diff and edit without a tool.
          #  ground      =  brick        ^  spike       o  coin
          E  enemy       P  spawn        G  goal        .  nothing
-       Any extra mark you name in a legend becomes a solid tile of its own kind.
-       ───────────────────────────────────────────────────────────────────────────────────── */
+       Any extra mark you name in a legend becomes a solid tile of its own kind. */
     var LEVELS = [
       {
         name: 'The ridge',
-        /* KEEP THE FIRST LEVEL OPEN: one clear way along the ground from P to G, with each hazard
-           jumped in the open and two rows of air under every platform. The platforms above are a
-           second way and hold the extra coins. A first level whose visible way ran into the enemy,
-           with a one-row gap under the last platform, read as impossible. */
+        /* KEEP THE FIRST LEVEL OPEN: one clear way along the ground from P to G, each hazard
+           jumped in the open, two rows of air under every platform. The platforms are a second
+           way with the extra coins. */
         map: [
           '............................................',
           '............................................',
@@ -145,14 +138,12 @@ entry: index.html
       },
     ];
 
-    /* ─────────────────────────────────────────────────────────────────────────────────────
-       KEEP: ONE memory key per player. Not one per score and not one per level. The node
+    /* KEEP: ONE memory key per player. Not one per score and not one per level. The node
        allows a thousand keys per person, so a key per run fills a player's whole allowance
        inside a year of playing. This single record holds the profile, the settings, every
        level's unlock and best, and the recent scores. It works signed out, keeping the file
        in this browser, and merges that guest file into the person's own memory once, the
-       first time they sign in.
-       ───────────────────────────────────────────────────────────────────────────────────── */
+       first time they sign in. */
     var store = P.saves({
       app: APP,
       version: 1,
@@ -171,11 +162,10 @@ entry: index.html
        this a game rather than a form. It plays immediately, asks for nothing, and the save
        follows the person into their own memory whenever they decide to sign in.
 
-       KEEP frame 'stage': THE PLAY FIELD IS THE PAGE. It fills the whole window under the bar
-       and never scrolls, and everything a player needs while playing is drawn OVER it, inside
-       the game: the HUD, the menus, the dialogue, the touch controls. Do not put a heading
-       row, a caption row, a row of buttons or a footer beside the canvas, and do not hold the
-       game to a column: that is a web page with a game in it, and it does not feel like one. */
+       KEEP frame 'stage': THE PLAY FIELD IS THE PAGE. It fills the window under the bar, and
+       the HUD, the menus, the dialogue and the touch controls are drawn OVER it, inside the
+       game. No heading row, caption row, row of buttons or footer beside the canvas, and no
+       column: that is a web page with a game in it. */
     var a = K.app({
       title: TITLE,
       tagline: SUB,
@@ -201,12 +191,9 @@ entry: index.html
     }
 
     /* KEEP: A GAME HAS MUSIC, AND IT COSTS NO FILE. P.chiptune writes a tune from a style and a
-       seed, so the title and every level have their own, and the same seed is the same tune on
-       every visit. It plays through the bus, so the Settings sliders and the mute reach it, and
-       it waits by itself until the browser allows sound.
-       REPLACE the styles and seeds, or play a real track instead: declare it in a pack and call
-       bus.playMusic('theme', { loop: true, fade: 600 }). Use only music you may publish (your
-       own, CC0, or CC BY with the author named in the app's About text). */
+       seed; it plays through the bus, so the Settings sliders reach it. A real track goes in a
+       pack and plays with bus.playMusic: only music you may publish (yours, CC0, or CC BY with
+       the author named in the About text). */
     function music(style, seed) {
       wanted = { style: style, seed: seed };
       if (!bus) return;
@@ -219,10 +206,8 @@ entry: index.html
     function startGame() {
       a.status('none');
 
-      /* The title screen is a SCENE CONFIG, so it goes into the scenes array like any other
-         scene and nothing is built until Phaser starts it. Three menu items: play, change the
-         settings, look at the board. An item with a scene name moves there; an item with an
-         onPick runs your code. */
+      /* The title screen is a SCENE CONFIG: it goes into the scenes array and nothing is built
+         until Phaser starts it. An item with a scene name moves there; onPick runs your code. */
       var title = P.titleScene({
         key: 'title',
         title: TITLE,
@@ -230,7 +215,7 @@ entry: index.html
         motion: 'stagger',        // stagger | slide | zoom | typewriter
         titleMotion: 'kinetic',   // drop | kinetic | typewriter
         backdrop: 'stars',        // grid | stars | none
-        version: HINT,            // the small line on the title screen's bottom edge: how to play
+        version: HINT,            // the small line on the bottom edge
         onCreate: function () { music('title', 3); },
         items: [
           { label: 'Play', scene: 'play' },
@@ -243,13 +228,10 @@ entry: index.html
         parent: a.main,
         width: 960,
         height: 540,
-        scale: 'fit',            // KEEP: the design size, whole, inside the stage, which is the window under the bar
-        /* KEEP sharp: the game is DRAWN at the size the screen shows it, in the screen's own
-           pixels, so text and shapes have clean edges in any window and on any display. Your
-           code does not change: 960 by 540 stays the unit, and you lay out from this.scale.width
-           and this.scale.height. Without it the 960 by 540 picture is stretched to the window,
-           and every edge goes soft or jagged.
-           Pixel art instead? Add pixelArt: true and it stays blocky with even pixels. */
+        scale: 'fit',            // KEEP: the design size, whole, inside the stage
+        /* KEEP sharp: the game is DRAWN in the screen's own pixels, so text and shapes have clean
+           edges in any window. 960 by 540 stays your unit: lay out from this.scale.width and
+           height. Without it the picture is stretched and soft. Pixel art: add pixelArt: true. */
         sharp: true,
         fullscreen: 'button',    // KEEP: the kit's button in the frame's corner; Escape leaves
         pauseOnHide: true,       // KEEP: the loop sleeps while the tab is hidden
@@ -261,8 +243,7 @@ entry: index.html
         bus = P.audio(h.game);
         bus.apply(store.settings());
         if (wanted) music(wanted.style, wanted.seed);
-        /* KEEP: a browser makes no sound until a person has clicked, tapped or typed, and a bus
-           that queues everything up for later plays it all at once when the lock lifts. So the
+        /* KEEP: a browser makes no sound until a person has clicked, tapped or typed, so the
            unlock happens on the first real gesture and never before. */
         var unlock = function () { if (bus) bus.unlock(); };
         h.frame.addEventListener('pointerdown', unlock, { once: true });
@@ -277,13 +258,11 @@ entry: index.html
       var scene = this;
       var level = LEVELS[at];
 
-      /* KEEP: the art is GENERATED, so the game runs with no files at all and the page carries
-         no base64. When you have real art, declare a pack instead and delete these two lines:
-           var art = P.pack({ id: 'art', base: BASE, images: { sky: 'sky.png' } });   // BASE: the public folder your files are in
-           preload: function () { P.preloadPack(this, art); }
-         A data: URI is refused by the pack on purpose: it is paid for on every load, forever. */
-      /* REPLACE: the tile colours. They are read from the look, so the world changes with it; a
-         number in place of true gives a kind its own colour. */
+      /* KEEP: the art is GENERATED, so the game runs with no files and the page carries no
+         base64. Real art: declare a pack and load it in preload (never a data: URI):
+           var art = P.pack({ id: 'art', base: BASE, images: { sky: 'sky.png' } });   // BASE: your public folder
+           preload: function () { P.preloadPack(this, art); } */
+      // REPLACE: the tile colours. true takes the look's colour; a number is your own.
       var look = P.theme(scene.game.canvas);
       P.textures.tiles(scene, {
         size: TILE,
@@ -303,14 +282,13 @@ entry: index.html
         tile: TILE,
         controls: pad,
         camera: 'follow',
-        /* REPLACE: the world behind the level. A generated backdrop in layers that move at
-           different speeds: hills | night | city | sea | forest | desert | cave, at day | dusk |
-           night, and a seed that redraws it. No file is loaded. */
+        // REPLACE: the generated world behind the level: hills | night | city | sea | forest |
+        // desert | cave, at day | dusk | night, redrawn by the seed.
         parallaxBackdrop: { preset: 'hills', time: 'day', seed: 4 },
         gravity: 1260,
         player: { speed: 310, jump: 620 },   // REPLACE: how your character feels (a jump clears three tiles)
       });
-      // The level's own ground is the ground, so the backdrop's strip of earth is taken out.
+      // The level has its own ground, so the backdrop's is taken out.
       if (lvl.backdrop) lvl.backdrop.set({ layers: { ground: false } });
 
       lvl.on('coin', function (n) {
@@ -346,10 +324,9 @@ entry: index.html
     }
 
     /* KEEP: a side panel is a DOM dialog and the game still hears the keyboard behind it, because
-       Phaser listens on the window rather than on the canvas. So the game's keys are switched off
-       while a panel is open and back on when it closes. Sleeping the whole loop instead looks
-       like it works and is not: the keys pressed while it slept are delivered in a burst on the
-       wake, and the menu behind the panel acts on every one of them. */
+       Phaser listens on the window. So the game's keys are off while a panel is open. Sleeping
+       the loop instead delivers the keys pressed meanwhile in a burst on the wake, and the menu
+       behind the panel acts on every one of them. */
     function holdKeys(on) {
       var kb = handle && handle.game && handle.game.input ? handle.game.input.keyboard : null;
       if (kb) kb.enabled = !on;
@@ -366,10 +343,9 @@ entry: index.html
       return d;
     }
 
-    /* The settings page is DOM in a side panel, not another in-canvas menu: a slider, a switch
-       and a rebind button are controls the browser and every assistive technology already
-       understand. There is no Save button because every change lands at once, on the bus and in
-       the save record, under the same field names the bus reports. */
+    /* The settings page is DOM in a side panel: a slider, a switch and a rebind button are
+       controls every assistive technology understands. No Save button: every change lands at
+       once, on the bus and in the save record. */
     function openSettings() {
       var panel = null;
       var d = openPanel({
