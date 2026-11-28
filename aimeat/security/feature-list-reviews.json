@@ -68,7 +68,7 @@
       "digest": "sha256:582c3e5245867620e679af43"
     },
     "4. Access, consent and sharing": {
-      "reviewedOn": "2026-11-27",
+      "reviewedOn": "2026-11-28",
       "watches": [
         "aimeat/src/services/access-guard.ts",
         "aimeat/src/services/consent.ts",
@@ -87,7 +87,7 @@
         "aimeat/src/routes/account-events.ts",
         "aimeat/src/routes/permissions.ts"
       ],
-      "digest": "sha256:2b46200e0bed4d3c5cec77b9"
+      "digest": "sha256:766c40ed3d2c001f3c34fcab"
     },
     "5. Memory, files and search": {
       "reviewedOn": "2026-11-27",
@@ -868,7 +868,7 @@
       "aimeat/src/services/agent/sign-in-text.ts": "6d870107735810c0"
     },
     "4. Access, consent and sharing": {
-      "aimeat/src/services/access-guard.ts": "3768de113fc623e5",
+      "aimeat/src/services/access-guard.ts": "3f3634a555faee61",
       "aimeat/src/services/consent.ts": "571b472d6e10d2cf",
       "aimeat/src/services/consent/audit-buffer.ts": "4d23f885ca12dfdd",
       "aimeat/src/services/consent/audit-groups.ts": "dae6b6547b1e6acf",

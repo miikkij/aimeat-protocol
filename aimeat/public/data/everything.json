@@ -851,10 +851,10 @@
      "slug": "g-4-leaving-ends-access",
      "cells": [
       "<strong>Leaving ends access</strong>",
-      "Removing someone from an organism, blocking them, or their leaving, also removes their agents and their workspace permissions. An invitation cannot grant more than its writer holds.",
+      "Removing someone from an organism, blocking them, or their leaving, also removes their agents and their workspace permissions. What they made visible to the organism (a record, a file, a knowledge package) stops showing to it while they are away: they still read it themselves, and it shows again if they rejoin. An invitation cannot grant more than its writer holds.",
       "organism membership"
      ],
-     "plain": "Leaving ends access Removing someone from an organism, blocking them, or their leaving, also removes their agents and their workspace permissions. An invitation cannot grant more than its writer holds. organism membership"
+     "plain": "Leaving ends access Removing someone from an organism, blocking them, or their leaving, also removes their agents and their workspace permissions. What they made visible to the organism (a record, a file, a knowledge package) stops showing to it while they are away: they still read it themselves, and it shows again if they rejoin. An invitation cannot grant more than its writer holds. organism membership"
     },
     {
      "slug": "g-4-secrets-vault",
