@@ -28,6 +28,8 @@
  * @structure APP_INFO_MARK; APP_INFO_WIDTH_VAR; AppInfoBadgeSpec; appInfoBadgeSnippet(spec)
  * @usage parts.push(appInfoBadgeSnippet({ ... }));  // via applyServeMarks({ info })
  * @version-history
+ *   v1.1.0 — 2026-11-28 — The round button carries the panel's title as a tooltip and its toggle an
+ *     accessible name: it was an unlabelled round icon (usability review of the public pages).
  *   v1.0.0 — 2026-10-18 — Initial (wish-p-ivitysmerkki-ja-tietomerkki-sovelluksen-p-lle-merkkien-pii).
  */
 import { escapeHtml } from './html-escape.js';
@@ -183,8 +185,8 @@ export function appInfoBadgeSnippet(spec: AppInfoBadgeSpec): string {
   // Spans and a list, never a div, inside the block: the publish strip ends this block at its first `</div>`.
   return `<div ${APP_INFO_MARK}>`
     + `<style>${css}</style>`
-    + `<input type="checkbox" id="${id}-open">`
-    + `<label for="${id}-open" aria-label="${entities(spec.open)}">${INFO}</label>`
+    + `<input type="checkbox" id="${id}-open" aria-label="${entities(spec.open)}">`
+    + `<label for="${id}-open" aria-label="${entities(spec.open)}" title="${entities(spec.title)}">${INFO}</label>`
     + `<span role="group"><b>${entities(spec.title)}</b><small>${entities(spec.versionLine)}</small>`
     + changes
     + '<span data-draft hidden></span>'

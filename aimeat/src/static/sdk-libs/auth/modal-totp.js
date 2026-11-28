@@ -26,6 +26,8 @@
  *   wireTotpStep(ctx) → { openTotpStep, openLinkStep, keep, resume }
  * @usage import { totpViewHtml, wireTotpStep } from './modal-totp.js';
  * @version-history
+ *   v1.2.1 -- 2026-11-28 -- The code field's example reads "6 digits" (modal.codePlaceholder): "123456"
+ *     looked like a value already typed (usability review of the public pages, 2026-11-28).
  *   v1.2.0 -- 2026-11-08 -- keep() and resume(): the language switch draws the code step again with the
  *     sign-in that waits for its code (modal-view-keep.js; secaudit2026nov08b round 15b).
  *   v1.1.0 — 2026-10-09 — Link mode: openLinkStep() finishes an emailed sign-in link with the code
@@ -78,7 +80,7 @@ export function totpViewHtml(i, field) {
     + '<h3 class="aimeat-sub-title">' + escHtml(i.totpTitle || 'One more step') + '</h3>'
     + '<p class="aimeat-sub-desc">' + escHtml(i.totpDesc || 'Your account asks for a code. Open your authenticator app and enter the six digits it shows.') + '</p>'
     + field(i.totpCodeLabel || 'Code',
-      '<input id="aimeat-totp-code" class="aimeat-inp" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="123456">')
+      '<input id="aimeat-totp-code" class="aimeat-inp" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="' + escHtml(i.codePlaceholder || '6 digits') + '">')
     + field(i.totpBackupLabel || 'Backup code',
       '<input id="aimeat-totp-backup" class="aimeat-inp" autocomplete="off" maxlength="16" placeholder="' + escHtml(i.totpBackupPlaceholder || 'One of your backup codes') + '">',
       '<p class="aimeat-hint">' + escHtml(i.totpBackupHint || 'Use this if you cannot reach the app. Each code works once.') + '</p>')

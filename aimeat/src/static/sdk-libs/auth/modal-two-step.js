@@ -19,6 +19,8 @@
  * @structure twoStepViewHtml(i, field) · wireTwoStepStep(ctx) → { open(setupToken), keep(), resume(state) }
  * @usage import { twoStepViewHtml, wireTwoStepStep } from './modal-two-step.js';
  * @version-history
+ *   v1.2.1 -- 2026-11-28 -- The code field's example reads "6 digits" (modal.codePlaceholder): "123456"
+ *     looked like a value already typed (usability review of the public pages, 2026-11-28).
  *   v1.2.0 -- 2026-11-08 -- keep() and resume(): the language switch draws the step again with the QR
  *     code, the key and the typed code, or with the backup codes, without asking the node for a new
  *     key (modal-view-keep.js; secaudit2026nov08b round 15b).
@@ -57,7 +59,7 @@ export function twoStepViewHtml(i, field) {
     + '<img id="aimeat-ts-qr" class="aimeat-ts-qr" alt="' + escHtml(i.twoStepQrAlt || 'QR code for your authenticator app') + '" style="display:none">'
     + '<p class="aimeat-hint">' + escHtml(i.twoStepKeyLabel || 'Key') + ': <code id="aimeat-ts-secret" class="aimeat-ts-secret"></code></p>'
     + field(i.twoStepCodeLabel || 'Code from the app',
-      '<input id="aimeat-ts-code" class="aimeat-inp" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="123456">')
+      '<input id="aimeat-ts-code" class="aimeat-inp" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="' + escHtml(i.codePlaceholder || '6 digits') + '">')
     + '<div class="aimeat-actions">'
     + '<button id="aimeat-ts-go" class="aimeat-go">' + escHtml(i.twoStepConfirm || 'Confirm') + '</button>'
     + '<button id="aimeat-ts-back" class="aimeat-cancel">' + escHtml(i.backToLogin || 'Back to Login') + '</button>'

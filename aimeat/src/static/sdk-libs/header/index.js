@@ -14,6 +14,8 @@
  *   The links themselves are data in ./nav.js.
  * @usage <div id="aimeat-header"></div><script src="/v1/libs/aimeat-header.js"></script>
  * @version-history
+ *   v1.5.2 — 2026-11-28 — The header's session restore on load calls auth._restore() rather than
+ *     login(), so a page load never prints login()'s warning meant for a Sign In button.
  *   v1.5.1 — 2026-11-15 — A sign-in through the pill on the node's front page (/) goes to /v1/home,
  *     as the static front page does; the operator's template left the person on the front page.
  *     Elsewhere, and for a visitor who arrives signed in, nothing changes.
@@ -326,8 +328,11 @@ function main() {
 
     // Live login pill — the real thing, identical to the SPA.
     await loadScript('/v1/libs/aimeat-auth.js');
+    // The restore itself (_restore), not login(): a page load is never a Sign In button, so login()'s
+    // "called from a click" console line has nothing to say here.
     if (window.AIMEAT && window.AIMEAT.auth && window.AIMEAT.auth.login) {
-      try { await window.AIMEAT.auth.login(); } catch { /* not signed in — pill renders logged-out */ }
+      var restore = window.AIMEAT.auth._restore || window.AIMEAT.auth.login;
+      try { await restore.call(window.AIMEAT.auth); } catch { /* not signed in — pill renders logged-out */ }
     }
     function mountPill() {
       try {

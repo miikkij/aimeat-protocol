@@ -20,6 +20,12 @@
  * @structure AppCat({ navigate }) (default) · readView() · writeView(v)
  * @usage routed at /v1/appcat by spa.html (and portal.ts spaRoutes).
  * @version-history
+ *   v1.10.0 — 2026-11-28 — Usability review of the catalogue: a signed-out visitor lands on the
+ *     community's apps (an address without ?view= opens Your apps only for a signed-in person, and a
+ *     signed-out ?view=library, favorites or templates falls back to the community); the masthead
+ *     is named after the view and carries no owner actions for a visitor; the owner's "Something
+ *     missing" counts stand first, in the waiting colour (gaps.js GapBox), where the red band of
+ *     counts stood (that band stays only as the small line on a node the store sold).
  *   v1.9.0 — 2026-11-27 — ?view=templates: the person's own app templates (appcat/templates.js),
  *     signed-in only; signed out the address falls back to Your apps. The view has its own head, so
  *     the masthead, the search tools, the tags, the foot and the install offer stand aside
@@ -70,10 +76,15 @@ import { InstallCta } from '/components/InstallCta.js';
 import { installAs } from '/js/install-prompt.js';
 import { t } from '/js/i18n.js';
 import { KUNTO_KEYS, STATES, filterRows, sortRows, stateCounts, resting } from '/views/appcat/model.js';
-import { GapLead } from '/views/appcat/gaps.js';
+import { GapLead, GapBox } from '/views/appcat/gaps.js';
+import { customerNode } from '/js/site.js';
 
 const html = htm.bind(h);
 const VIEWS = ['library', 'templates', 'community', 'favorites', 'building', 'org'];
+/** The views that hold only the signed-in person's own things: a visitor gets the community's apps. */
+const OWN_VIEWS = ['library', 'templates', 'favorites'];
+/** The view the address names, or null when it names none. */
+const addressView = () => new URLSearchParams(location.search).get('view');
 
 /** The view the address names (F71, F262 → ?view=); an unknown one is the library (F70). */
 export function readView() {
@@ -108,10 +119,19 @@ export default function AppCat() {
   // The person's app templates: one read for the rail's count and the view (appcat/templates.js).
   const tpl = useTemplates(!!cat.me);
 
-  // ?view=templates is a signed-in person's own: once the listing says nobody is signed in, the
-  // address falls back to Your apps.
+  // A visitor has no apps of their own, so once the listing says nobody is signed in, a view of the
+  // person's own things falls back to the community's apps; an address that named such a view says
+  // community from then on. An address that names no view opens Your apps for a signed-in person
+  // and the community for a visitor, and follows a sign-in or a sign-out.
   useEffect(() => {
-    if (view === 'templates' && cat.loaded && !cat.me) { setView('library'); writeView('library'); }
+    if (!cat.loaded) return;
+    const named = addressView();
+    if (!cat.me && OWN_VIEWS.includes(view)) {
+      setView('community');
+      if (named) writeView('community');
+      return;
+    }
+    if (cat.me && !named && view === 'community') setView('library');
   }, [view, cat.loaded, cat.me]);
 
   // The stream that dispatches `aimeat-live-update` to the blocks that listen for it (started.js,
@@ -245,16 +265,23 @@ export default function AppCat() {
   const wall = view === 'org' || templatesView;
   const Detail = detailModule.Detail || detailModule.default;
 
+  // The state rows count the person's own apps, so a visitor and a person with no apps get none: a
+  // column of zeros told a visitor nothing.
+  const ownStates = view === 'library' && cat.me && cat.own.length > 0;
   const rail = html`<${CatRail} view=${view} onView=${chooseView} loaded=${cat.loaded} signedIn=${!!cat.me}
     counts=${{ library: cat.own.length, templates: tpl.loaded ? tpl.rows.length : '', community: cat.community.length, favorites: favRowsAll.length, building: (cat.building || []).length }}
-    states=${view === 'library' ? counts : null} stateFilter=${stateFilter} onState=${chooseState}
+    states=${ownStates ? counts : null} stateFilter=${stateFilter} onState=${chooseState}
     tagRows=${tagRows} tag=${tag} onTag=${setTag} tagsOpen=${tagsOpen} onTagsOpen=${() => setTagsOpen(!tagsOpen)} />`;
+  // The number of apps the view shows, for the masthead's line.
+  const shownCount = view === 'community' ? cat.community.length : view === 'favorites' ? favRowsAll.length
+    : view === 'building' ? (cat.building || []).length : cat.own.length;
 
   return html`
     <${IndexFrame} dense index=${rail} label=${x('header.title')}>
-      ${templatesView ? html`<${TemplatesView} data=${tpl} />` : html`<${CatMasthead} own=${cat.own} me=${cat.me} loaded=${cat.loaded} />`}
+      ${templatesView ? html`<${TemplatesView} data=${tpl} />` : html`<${CatMasthead} view=${view} n=${shownCount} own=${cat.own} me=${cat.me} loaded=${cat.loaded} />`}
+      ${ownStates && !customerNode() ? html`<${GapBox} counts=${counts.kunto} skillsLoaded=${!!cat.skillsLoaded} active=${stateFilter} onPick=${chooseState} />` : null}
       ${cat.me && !wall ? html`<${InstallCta} id="apps" title=${t('install.titleApps')} body=${t('install.bodyApps')} />` : null}
-      ${view === 'library' && cat.loaded && cat.own.length > 0 ? html`<${CatBand} counts=${counts} n=${cat.own.length} />` : null}
+      ${ownStates && customerNode() ? html`<${CatBand} counts=${counts} n=${cat.own.length} />` : null}
       ${wall ? null : html`<${CatTools} q=${q} onQuery=${setQ} sort=${sort} onSort=${setSort} />`}
       ${view === 'library' ? html`<${CortexBar} />` : null}
       ${view === 'library' && cat.me && !filtering && !stateFilter ? html`<${RecentList} rows=${cat.all} />` : null}

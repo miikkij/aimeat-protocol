@@ -13,15 +13,15 @@ Tu [Inicio](/v1/home) tiene cuatro primeros pasos. Hazlos en orden, porque cada 
 4. **Haz tu primera aplicación.** Pide una aplicación en el chat y recibes un enlace a la aplicación terminada.
 <!--/store-->
 <!--nostore-->
-Empieza con una frase. Abre tu [Inicio](/v1/home), tu propia página aquí, y escribe en el campo lo que quieres conseguir, por ejemplo:
+Empieza por conectar la IA que ya usas, por ejemplo ChatGPT, Claude o Grok. [Conecta la IA que ya usas](/v1/connect-your-ai): la página muestra cada paso. Después, tu IA ve aquí tu información y trabaja por ti desde tu propio chat.
+
+Cuando la conexión funcione, di en una frase lo que quieres conseguir. Escríbela en el chat de tu IA o en tu [Inicio](/v1/home), tu propia página aquí, por ejemplo:
 
 > Reúne cada mañana de lunes a viernes las noticias del sector y escribe un resumen corto.
 
 AIMEAT crea un agente con esa frase. Un agente es una IA que hace un trabajo por ti, también cuando no estás. Crearlo lleva un momento, porque la IA escribe primero sus instrucciones. Ves el agente en tu Inicio antes de que empiece, y tú decides si empieza.
 
 También puedes hablar con la IA directamente en el [chat](/v1/chat).
-
-Si ya usas ChatGPT, Claude o Grok, conéctalo aquí y se convierte en tu asistente: ve la misma información y hace lo mismo que el chat. Los botones para conectarlo están en tu Inicio.
 <!--/nostore-->
 
 (La conexión usa el estándar abierto MCP (Model Context Protocol), que admiten ChatGPT, Claude y Grok. ¿Quieres saber más? Lee [modelcontextprotocol.io](https://modelcontextprotocol.io) (en inglés) o pregúntale a tu IA: "¿Qué significa MCP y cómo funciona?")

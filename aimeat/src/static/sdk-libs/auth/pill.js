@@ -14,6 +14,9 @@
  *   container replaces the first.
  * @usage import { mountPill } from './pill.js';  (auth.mountLoginButton delegates here)
  * @version-history
+ *   v2.1.1 — 2026-11-28 — The pill's own restore calls auth._restore() rather than login(): a mount
+ *     soon after a click (a page drawn by an SPA navigation) printed login()'s warning for a Sign In
+ *     button that calls login(), on pages where no such button exists (usability review 2026-11-28).
  *   v2.1.0 — 2026-11-10 — On an app origin, a page load that restores no session asks whether the
  *     node answered at all before it signs the person out. With no answer the stored session stays,
  *     no 'logout' is emitted and the app hears 'offline' with the last identity (last-identity.js);
@@ -348,7 +351,10 @@ export function mountPill(auth, selector, opts = {}) {
     // branch does. auth.login() shares one restore with a page that calls it too; a restore that
     // lands comes back through the 'login' event above, which re-renders and calls onLogin with
     // restored: true, and one that finds nothing draws the truth.
-    auth.login().catch(() => null).then((s) => {
+    // The restore itself (auth._restore), not login(): this is a page load, never a Sign In button,
+    // so login()'s "called from a click" console line has nothing to say here, even when the person
+    // clicked a moment before and the browser still counts the click as active.
+    (typeof auth._restore === 'function' ? auth._restore() : auth.login()).catch(() => null).then((s) => {
       if (s) return;
       if (load('session')) { remove('session'); emit('logout'); }
       else render();

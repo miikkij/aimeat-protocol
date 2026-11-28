@@ -9,6 +9,10 @@
  * @structure CatRail(props)
  * @usage html`<${CatRail} view=${view} onView=${setView} … />`
  * @version-history
+ *   v1.9.0 — 2026-11-28 — Usability review: a signed-out visitor sees no Your apps and no Favourites
+ *     (both are a person's own; the visitor lands on the community); a state row with no app is left
+ *     out unless it filters the list; the "Something missing" rows stand first on the page itself
+ *     (gaps.js GapBox) and stay here only in the fold of a node the store sold.
  *   v1.8.0 — 2026-11-27 — My templates as the second view, under Your apps, for a signed-in person,
  *     with the count of their app templates (wish-omistaja-tekee-omia-sovelluspohjia-ja-aloittaa-seuraavan-app).
  *   v1.7.0 — 2026-11-23 — "Something missing" carries a question mark that opens its explanation
@@ -48,12 +52,15 @@ const TAGS_FOLDED = 8;
  */
 export function CatRail(p) {
   const [kuntoOpen, setKuntoOpen] = useState(false);
+  // Your apps and Favourites are a signed-in person's own: once the listing says nobody is signed in,
+  // the rows go, so a visitor is not offered an empty list of their own with a 0 beside it.
+  const visitor = p.loaded && !p.signedIn;
   const views = [
-    { value: 'library', label: x('view.library'), n: p.loaded ? p.counts.library : '' },
+    ...(visitor ? [] : [{ value: 'library', label: x('view.library'), n: p.loaded ? p.counts.library : '' }]),
     // The person's own app templates (appcat/templates.js): a signed-out person never sees the row.
     ...(p.signedIn ? [{ value: 'templates', label: x('templates.view'), n: p.counts.templates ?? '' }] : []),
     { value: 'community', label: x('view.community'), n: p.loaded && p.counts.community > 0 ? p.counts.community : '' },
-    { value: 'favorites', label: x('view.favorites'), n: p.loaded ? p.counts.favorites : '' },
+    ...(visitor ? [] : [{ value: 'favorites', label: x('view.favorites'), n: p.loaded ? p.counts.favorites : '' }]),
     // Only for a person who builds somebody else's app: the others never see an empty view.
     ...(p.counts.building > 0 ? [{ value: 'building', label: x('view.building'), n: p.counts.building }] : []),
     // The apps colleagues opened to an organism the person belongs to (appcat/org-wall.js).
@@ -65,7 +72,11 @@ export function CatRail(p) {
   let shown = p.tagsOpen ? tags : tags.slice(0, TAGS_FOLDED);
   // An active tag past the fold stays on screen, or the reader cannot see why the list is short (F20).
   if (activeLc && !shown.some((tg) => tg.key === activeLc)) shown = shown.concat(tags.filter((tg) => tg.key === activeLc));
-  const kuntoRows = p.states && p.loaded ? KUNTO_KEYS.filter((k) => p.states.kunto[k] > 0) : [];
+  // Elsewhere "Something missing" stands first on the page, in the waiting colour (gaps.js GapBox);
+  // only a node the store sold keeps it here, in the fold below.
+  const kuntoRows = p.states && p.loaded && customerNode() ? KUNTO_KEYS.filter((k) => p.states.kunto[k] > 0) : [];
+  // A state no app is in says nothing; the one that filters the list stays, so it can be pressed off.
+  const stateRows = p.states ? STATES.filter((s) => p.states[s] > 0 || p.stateFilter === s) : [];
   // On a node the store sold, "what your apps lack" (a data map, the build guide, search engines, a
   // skill) is a builder's list, so it waits behind one row until opened (v31 K39). Open while one of
   // its filters is the one in use, or the reader cannot see why the list is short.
@@ -83,7 +94,7 @@ export function CatRail(p) {
       ${p.states ? html`
         <${SideMenuGroup} title=${folded ? null : x('rail.state')}>
           ${folded ? html`<${SideMenuMore} onClick=${() => setKuntoOpen(true)}>${x('rail.kuntoShow')}<//>` : html`
-            ${STATES.map((s) => html`<${SideMenuItem} key=${s} tally active=${p.stateFilter === s}
+            ${stateRows.map((s) => html`<${SideMenuItem} key=${s} tally active=${p.stateFilter === s}
               count=${p.states[s]} onClick=${() => p.onState(s)}>${x('state.' + s)}<//>`)}
             ${kuntoRows.length ? html`<${SideMenuLabel}>${x('rail.kunto')} <${HelpTip} term=${GAP_CONCEPT} label=${x('rail.kunto')} /><//>` : null}
             ${kuntoRows.map((k) => html`<${SideMenuItem} key=${k} tally active=${p.stateFilter === k}

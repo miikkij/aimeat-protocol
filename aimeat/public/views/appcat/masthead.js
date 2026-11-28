@@ -2,15 +2,20 @@
  * @file public/views/appcat/masthead.js
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description The catalogue's masthead (features.md F22–F24, F79–F85): the page's name and its mono
- *   line, the one loud control ("+ Create an app", which opens the generate-with-AI dialog), and the
- *   quiet words: add a finished app (after a sign-in), a portfolio page of your apps (a prompt shown in
- *   the source dialog), "Backups and imports" (a small menu: export every app as a ZIP, import from a
- *   backup ZIP), Help and Settings. The acts keep the old page's routes (GET /v1/apps/backup; the
- *   import dialog reads the file). Drawn with PageHead low, Loud, Action and CardMenu; no class here.
- * @structure CatMasthead({ own, me, loaded }) · portfolioPrompt(rows) · exportBackup() · openAdd()
- * @usage html`<${CatMasthead} own=${cat.own} me=${cat.me} loaded=${cat.loaded} />`
+ * @description The catalogue's masthead (features.md F22–F24, F79–F85): the view's name and its mono
+ *   line, the one loud control ("+ Create an app", which opens the generate-with-AI dialog), and one
+ *   "More" menu: add a finished app (after a sign-in), a portfolio page of your apps (a prompt shown
+ *   in the source dialog), export every app as a ZIP, import from a backup ZIP, Help and Settings.
+ *   A signed-out visitor gets the name and the line only. The acts keep the old page's routes
+ *   (GET /v1/apps/backup; the import dialog reads the file). Drawn with PageHead low, Loud and
+ *   CardMenu; no class here.
+ * @structure CatMasthead({ view, n, own, me, loaded }) · portfolioPrompt(rows) · exportBackup() · openAdd()
+ * @usage html`<${CatMasthead} view=${view} n=${shown} own=${cat.own} me=${cat.me} loaded=${cat.loaded} />`
  * @version-history
+ *   v1.2.0 — 2026-11-28 — Usability review: the head is named after the view on screen (Your apps,
+ *     Community apps, Favourites, …), with the view's count in words under it; every node gets one
+ *     loud action ("+ Create an app") and the rest in one "More" menu, where six quiet buttons
+ *     crowded the head and one label was cut; a signed-out visitor gets no owner actions at all.
  *   v1.1.0 — 2026-10-31 — On a node the store sold: one main action, "+ Pyydä uusi sovellus
  *     chatissa", the rest in one "Lisää" menu (the "⋯" Jouni drew is left out: no symbol but
  *     ✓ ✗ → ↩ in interface text), and no line under the title: the small line below says the count (Jouni's review
@@ -21,11 +26,11 @@ import { h } from 'preact';
 import { useRef, useState } from 'preact/hooks';
 import htm from 'htm';
 import { PageHead } from '/components/PageHead.js';
-import { Loud, Action, Actions } from '/components/Action.js';
+import { Loud, Actions } from '/components/Action.js';
 import { CardMenu } from '/components/CardMenu.js';
 import { customerNode } from '/js/site.js';
 import { getSession, authHeaders } from '/js/services/auth.js';
-import { x } from '/views/appcat/i18n.js';
+import { x, xn } from '/views/appcat/i18n.js';
 import { notice } from '/views/appcat/store.js';
 import { openDialog } from '/views/appcat/dialogs/host.js';
 import { signInThen } from '/views/appcat/dialogs/app-io.js';
@@ -78,10 +83,13 @@ export async function exportBackup() {
   setTimeout(() => URL.revokeObjectURL(a.href), 5000);
 }
 
+/** The head's words for each view: the view's own name, never the page's. */
+const VIEW_TITLE = { library: 'view.library', community: 'sec.community', favorites: 'fav.title', building: 'building.title', org: 'orgWall.view' };
+
 /**
- * @param {{ own: any[], me: string|null, loaded: boolean }} props
+ * @param {{ view?: string, n?: number, own: any[], me: string|null, loaded: boolean }} props
  */
-export function CatMasthead({ own, me, loaded }) {
+export function CatMasthead({ view = 'library', n = 0, own, me, loaded }) {
   const [busy, setBusy] = useState(false);
   const fileRef = useRef(null);
 
@@ -103,42 +111,38 @@ export function CatMasthead({ own, me, loaded }) {
     e.currentTarget.value = ''; // the same file can be picked again (F84)
     if (file) openDialog('backup-import', { file });
   };
-  const line = loaded && own.length ? x('mast.line', { owner: (own[0] && own[0].owner) || me || '', n: own.length, host: host() }) : '';
+  const buyer = customerNode();
+  const title = x(VIEW_TITLE[view] || 'view.library');
+  // Under the head, how many apps the view holds, in words. Your apps keeps its fuller line (whose,
+  // how many, where); a buyer reads the count on the small line under the head (tools.js CatBand),
+  // so the head says it once.
+  const line = !loaded ? ''
+    : view === 'library' ? (own.length && !buyer ? x('mast.line', { owner: (own[0] && own[0].owner) || me || '', n: own.length, host: host() }) : '')
+      : view === 'org' || !n ? '' : xn('mast.count', n);
 
-  // A buyer gets one main action, asking for an app in the chat, and everything else in one "More"
-  // menu (Jouni's review of v31, K39).
-  if (customerNode()) {
-    // The count is on the small line under the head (tools.js CatBand), so the head says it once.
-    return html`<${PageHead} low title=${x('header.title')} line="" actions=${html`
-      <${Loud} mark="+" href="/v1/chat">${x('action.askInChat')}<//>
-      <${Actions} end>
-        <${CardMenu} word=${x('action.more')} framed disabled=${busy} label=${x('action.more')}
-          actions=${[
-            { label: x('action.createApp'), run: () => openDialog('generate', { mode: 'new' }) },
-            { label: x('action.haveApp'), run: openAdd },
-            { label: x('action.portfolio'), run: portfolio },
-            { divider: true },
-            { label: x('backup.exportAll'), run: exportAll },
-            { label: x('backup.importFrom'), run: importPick },
-            { divider: true },
-            { label: x('action.help'), run: () => openDialog('help') },
-            { label: x('action.settings'), run: () => openDialog('settings') },
-          ]} />
-      <//>
-      <input type="file" hidden ref=${fileRef} accept=".zip,application/zip,application/x-zip-compressed" onChange=${picked} />`} />`;
-  }
+  // The owner's actions are for a signed-in person: a visitor reads the apps and is offered none.
+  if (!me) return html`<${PageHead} low title=${title} line=${line} />`;
 
-  return html`<${PageHead} low title=${x('header.title')} line=${line} actions=${html`
-    <${Loud} mark="+" title=${x('action.generate')} onClick=${() => openDialog('generate', { mode: 'new' })}>${x('action.createApp')}<//>
+  // One loud action and everything else in one "More" menu (Jouni's review of v31, K39, for a buyer;
+  // the usability review of 2026-11-28 for every node). A buyer's loud action asks for an app in the
+  // chat, and making one by hand moves into the menu.
+  const menu = [
+    ...(buyer ? [{ label: x('action.createApp'), run: () => openDialog('generate', { mode: 'new' }) }] : []),
+    { label: x('action.haveApp'), run: openAdd },
+    { label: x('action.portfolio'), run: portfolio },
+    { divider: true },
+    { label: x('backup.exportAll'), run: exportAll },
+    { label: x('backup.importFrom'), run: importPick },
+    { divider: true },
+    { label: x('action.help'), run: () => openDialog('help') },
+    { label: x('action.settings'), run: () => openDialog('settings') },
+  ];
+  return html`<${PageHead} low title=${title} line=${line} actions=${html`
+    ${buyer
+      ? html`<${Loud} mark="+" href="/v1/chat">${x('action.askInChat')}<//>`
+      : html`<${Loud} mark="+" title=${x('action.generate')} onClick=${() => openDialog('generate', { mode: 'new' })}>${x('action.createApp')}<//>`}
     <${Actions} end>
-      <${Action} onClick=${openAdd}>${x('action.haveApp')}<//>
-      <${Action} onClick=${portfolio}>${x('action.portfolio')}<//>
-    <//>
-    <${Actions} end>
-      <${CardMenu} word=${x('action.backups')} framed disabled=${busy} label=${x('backup.menu')}
-        actions=${[{ label: x('backup.exportAll'), run: exportAll }, { label: x('backup.importFrom'), run: importPick }]} />
-      <${Action} onClick=${() => openDialog('help')}>${x('action.help')}<//>
-      <${Action} onClick=${() => openDialog('settings')}>${x('action.settings')}<//>
+      <${CardMenu} word=${x('action.more')} framed disabled=${busy} label=${x('action.more')} actions=${menu} />
     <//>
     <input type="file" hidden ref=${fileRef} accept=".zip,application/zip,application/x-zip-compressed" onChange=${picked} />`} />`;
 }

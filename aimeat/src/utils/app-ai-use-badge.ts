@@ -24,6 +24,8 @@
  * @structure AI_USE_MARK; AI_USE_WIDTH_VAR; appAiUseOn; AppAiUse; AiUseBadgeSpec; aiUseBadgeSnippet(spec)
  * @usage parts.push(aiUseBadgeSnippet({ guideUrl, title, counts, link, open }));  // via applyServeMarks
  * @version-history
+ *   v1.1.0 -- 2026-11-28 -- The round button carries the panel's title as a tooltip and its toggle an
+ *     accessible name: it was an unlabelled round icon (usability review of the public pages).
  *   v1.0.0 -- 2026-10-09 -- Initial (wish-ai-skill-and-ai-app-tool-badges-on-a-published-app-with-a-pa).
  */
 import { escapeHtml } from './html-escape.js';
@@ -131,8 +133,8 @@ export function aiUseBadgeSnippet(spec: AiUseBadgeSpec): string {
   // A span, never a div, inside the block: the publish strip ends this block at its first `</div>`.
   return `<div ${AI_USE_MARK}>`
     + `<style>${css}</style>`
-    + `<input type="checkbox" id="${id}-open">`
-    + `<label for="${id}-open" aria-label="${entities(spec.open)}">${PLUG}</label>`
+    + `<input type="checkbox" id="${id}-open" aria-label="${entities(spec.open)}">`
+    + `<label for="${id}-open" aria-label="${entities(spec.open)}" title="${entities(spec.title)}">${PLUG}</label>`
     + `<span role="group"><b>${entities(spec.title)}</b><small>${entities(spec.counts)}</small>`
     + `<a href="${escapeHtml(spec.guideUrl)}" target="_blank" rel="noopener">${entities(spec.link)}</a></span>`
     + `<script>${script}</script>`

@@ -19,6 +19,8 @@
  * @structure ChatUnavailable({ status }) · ChatAiSettings({ status, onChanged })
  * @usage html`<${ChatUnavailable} status=${status} />` · html`<${ChatAiSettings} status=${status} onChanged=${reload} />`
  * @version-history
+ *   v1.0.1 — 2026-11-28 — "Write to the operator" is a quiet link beside the one loud action, not a
+ *     second framed button (usability review 2026-11-28: two loud buttons on the chat-off screen).
  *   v1.0.0 — 2026-11-07 — Initial (Jouni, 2026-11-07).
  */
 import { h } from 'preact';
@@ -71,8 +73,10 @@ export function ChatUnavailable({ status }) {
             ways=${[
                 !noAgent && { loud: true, href: status?.fix?.settings_url || '/v1/profile?tab=ai', label: tr('chat.ai.addOwnKey', 'Add your own OpenRouter key') },
                 { loud: noAgent, href: '/v1/connect-your-ai', label: `${tr('chat.ai.connectOwnAi', 'Connect the AI you already use')} →` },
-                { href: inboxLinkHref(operatorAddress(status), subject), label: `${tr('chat.ai.askOperator', 'Write to the operator')} →` },
             ]}>
+            ${/* One loud action: connecting the person's own AI (or, with no AI to pay, their key).
+                  Writing to the operator is the quiet way beside it, a link and not a second button. */''}
+            <${Action} tone="link" href=${inboxLinkHref(operatorAddress(status), subject)}>${tr('chat.ai.askOperator', 'Write to the operator')} →<//>
             ${technical && html`
                 <${Action} small tone="quiet" aria-expanded=${showTech ? 'true' : 'false'} onClick=${() => setShowTech((v) => !v)}>
                     ${showTech ? tr('chat.ai.hideTechnical', 'Hide technical details') : tr('chat.ai.showTechnical', 'Technical details')}

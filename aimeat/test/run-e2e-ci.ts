@@ -12,6 +12,8 @@
  *   node --import tsx test/run-e2e-ci.ts --guards --production-settings   (the guard tier's lane)
  *   node --import tsx test/run-e2e-ci.ts --purpose --production-settings  (the purpose tier, same lane)
  * @version-history
+ *   2026-11-28 -- e2e-signup-optional-email.ts joins the list (not the guard tier): an optional email
+ *     at sign-up on the runner's server, which keeps the email gate off.
  *   2026-11-28 -- The suitePort blocks start at 30100 (test/helpers/free-port.ts v2.1.0). Comment only.
  *   2026-11-26 -- e2e-stray-agent-faces.ts joins the list (not the guard tier): the copies of an app's agent
  *     face in visitors' memory are one Security page incident, once, on its own node on 28591.
@@ -861,6 +863,9 @@ const ALL_SUITES = [
     // Self-spawns its own server with AIMEAT_EMAIL_CONFIRMATION_REQUIRED=true (the shared server keeps
     // it OFF) to exercise the login email-gate + /v1/ghii/login/attach-email recovery flow. No SMTP needed.
     'test/e2e-login-attach-email.ts',
+    // An optional email at sign-up without the gate (2026-11-28): the verification it starts, sign-in
+    // before the code, the refusals that make no account, and the served dialog's field and words.
+    'test/e2e-signup-optional-email.ts',
     // The operator's sign-in policy (required two-step sign-in, password sign-in off) on a node of its
     // own (28455): the suite changes both settings on the running node.
     'test/e2e-sign-in-policy.ts',

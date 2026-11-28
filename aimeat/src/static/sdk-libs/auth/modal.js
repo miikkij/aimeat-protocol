@@ -7,12 +7,26 @@
  *   TWO TABS, one job each. Sign in takes a username OR the email the account was verified with
  *   (the server resolves it) and never creates anything. Create account takes the username, the
  *   password, an optional display name, and — when this node's gate requires one (config prelude
- *   `emailRequired`) — the email, asked up front rather than demanded after a failed create.
+ *   `emailRequired`) — the email, asked up front rather than demanded after a failed create. Without
+ *   the gate, on a node that sends mail (`emailLogin`), the email is optional.
  *   Social buttons sit outside both tabs because one provider button serves both.
  * @structure showLoginModal(opts, renderBtn, onClosed?) → { buildModalInner, wireModal, render, switchLang,
  *   openEmailCompletion (modal-email-step.js), showView, capture/restoreInputs, keep/resumeView }.
  * @usage import { showLoginModal } from './modal.js';
  * @version-history
+ *   v1.26.0 — 2026-11-28 — Without the email gate, on a node that sends mail, Create account has an
+ *     optional email field with one line saying why (a forgotten password is reset only through an
+ *     email; decided 2026-11-28, Jouni). An address given goes through the same create-and-code step
+ *     the gate uses, with "Confirm later"; a malformed or taken address returns to the form, which
+ *     keeps what was typed, with the reason in the dialog's language. No address: as before.
+ *   v1.25.0 — 2026-11-28 — Usability review of the public pages: the sign-in and register fields are
+ *     <form>s (password managers save them); no placeholder repeats its label, so the sign-in password
+ *     no longer shows the register tab's 8-character rule, which is now the register password's hint;
+ *     the reset and username views hide "Welcome back." and the tabs, and take the username or email
+ *     typed on the form with them; a page with its own language switch gets no second one in the
+ *     dialog, which follows the page's instead; the benefits list is headed by a term, not a question,
+ *     and leads with what the person gets; without an email field the register tab says in one line
+ *     that a forgotten password needs an email to reset.
  *   v1.24.0 — 2026-11-11 — The sign-in side's headline and line take the operator's own words for the
  *     dialog's language when it set them (auth.sign_in_title_*, auth.sign_in_line_*; signInText in config.js).
  *   v1.23.0 — 2026-11-10 — Another node's full address (`name@node-id`) that this node cannot sign in
@@ -102,7 +116,7 @@ import { auth, api, restoreSessionFromCookie } from './session.js';
 import { escHtml } from './theme.js';
 import { currentModalLang, loadModalI18n, MODAL_LANGS } from './i18n.js';
 import { writeLang } from '../_core/lang.js';
-import { NODE_URL, NODE_ID, AUTH_PROVIDERS, PROVIDER_ICONS, EMAIL_REQUIRED, LINK_FIRST, PASSWORD_SIGN_IN, signInText } from './config.js';
+import { NODE_URL, NODE_ID, AUTH_PROVIDERS, PROVIDER_ICONS, EMAIL_REQUIRED, EMAIL_LOGIN, LINK_FIRST, PASSWORD_SIGN_IN, signInText } from './config.js';
 import { MODAL_CSS, HEART_SVG, RULE_MARKS } from './modal-styles.js';
 import { totpViewHtml, wireTotpStep } from './modal-totp.js';
 import { recoveryViewsHtml, wireRecoveryViews } from './modal-recovery-views.js';
@@ -161,6 +175,18 @@ export function showLoginModal(opts, renderBtn, onClosed) {
   // The view on screen and what it holds come back too (modal-view-keep.js): the steps are set by
   // each wireModal(), so `steps` names the drawing on screen.
   /** @type {Record<string, any>} */ var steps = {};
+  // The page's own language switch: the shell's top bar (.lang-btn) or the pill (#aimeat-lang-switch).
+  // With one on the page the dialog draws none, and it follows a change made there instead.
+  var pageLangSwitch = !!(document.querySelector && document.querySelector('#aimeat-lang-switch, .lang-btn[data-lang], .topnav-center .lang-btn'));
+  if (pageLangSwitch && typeof window !== 'undefined' && window.addEventListener) {
+    var followPage = function (/** @type {any} */ e) {
+      if (!document.body.contains(modal)) { window.removeEventListener('lang-change', followPage); window.removeEventListener('aimeat-lang-change', followPage); return; }
+      var next = e && e.detail && (e.detail.locale || e.detail.lang);
+      if (next && MODAL_LANGS.indexOf(next) >= 0) switchLang(next);
+    };
+    window.addEventListener('lang-change', followPage);
+    window.addEventListener('aimeat-lang-change', followPage);
+  }
   function switchLang(next) {
     if (next === lang) return;
     writeLang(next);
@@ -243,12 +269,14 @@ export function showLoginModal(opts, renderBtn, onClosed) {
       // list. Writing the languages out here is how the switch came to offer two while the node
       // served three.
       + '<div class="aimeat-crumb-right">'
-      + '<div class="aimeat-langsw" role="group" aria-label="' + escHtml(i.switchLanguage || 'Language') + '">'
+      // A page that has a language switch of its own (the shell's top bar, the pill) keeps the one
+      // switch: the dialog follows it (pageLangSwitch below) and draws none of its own.
+      + (pageLangSwitch ? '' : '<div class="aimeat-langsw" role="group" aria-label="' + escHtml(i.switchLanguage || 'Language') + '">'
       + MODAL_LANGS.map(function (l) {
         return '<button type="button" class="aimeat-lang' + (lang === l ? ' active' : '')
           + '" data-lang="' + l + '">' + l.toUpperCase() + '</button>';
       }).join('')
-      + '</div>'
+      + '</div>')
       // The close control people look for first: top-right, always there. Cancel under the
       // form stays for the people who read.
       + '<button type="button" id="aimeat-close-btn" class="aimeat-close" aria-label="' + escHtml(i.closeDialog || 'Close') + '">'
@@ -285,16 +313,18 @@ export function showLoginModal(opts, renderBtn, onClosed) {
       + passkeyButtonHtml(i)
       // The password form: hidden when the node takes no password sign-in, and under a line naming
       // the operators when only they may use it (auth.password_sign_in).
-      + '<div id="aimeat-pw-form"' + (passwordOff ? ' style="display:none"' : '') + '>'
+      // A <form>, so a password manager offers to save the sign-in; the label says what a field is,
+      // so no placeholder repeats it, and the password rule belongs to the register tab only.
+      + '<form id="aimeat-pw-form" class="aimeat-form" novalidate' + (passwordOff ? ' style="display:none"' : '') + '>'
       + operatorsOnlyNoteHtml(i, !!passkeyButtonHtml(i))
       + field(i.identifierLabel || 'Username or email',
-        '<input id="aimeat-username" class="aimeat-inp" autocomplete="username" placeholder="' + escHtml(i.identifierPlaceholder || 'Username or email') + '">')
+        '<input id="aimeat-username" class="aimeat-inp" autocomplete="username" autocapitalize="none" spellcheck="false">')
       + field(i.passwordLabel || 'Password',
-        '<input id="aimeat-password" type="password" autocomplete="current-password" class="aimeat-inp" placeholder="' + escHtml(i.passwordPlaceholder || 'Password') + '">')
+        '<input id="aimeat-password" type="password" autocomplete="current-password" class="aimeat-inp">')
       + '<div class="aimeat-actions">'
-      + '<button id="aimeat-go-btn" class="aimeat-go">' + escHtml(i.signInOnlyBtn || 'Sign in') + '</button>'
-      + '<button id="aimeat-cancel-btn" class="aimeat-cancel">' + escHtml(i.cancelBtn || 'Cancel') + '</button>'
-      + '</div></div>'
+      + '<button type="submit" id="aimeat-go-btn" class="aimeat-go">' + escHtml(i.signInOnlyBtn || 'Sign in') + '</button>'
+      + '<button type="button" id="aimeat-cancel-btn" class="aimeat-cancel">' + escHtml(i.cancelBtn || 'Cancel') + '</button>'
+      + '</div></form>'
       + '<p id="aimeat-error" class="aimeat-err"></p>'
       + (passwordOff ? '<p class="aimeat-hint">' + escHtml(i.passwordSignInOff || 'This server does not use passwords. Sign in with a passkey, your organisation\'s sign-in or a sign-in link sent to your email.') + '</p>' : '')
       + '<div class="aimeat-links">'
@@ -307,8 +337,9 @@ export function showLoginModal(opts, renderBtn, onClosed) {
       //    node's gate requires one, rather than appearing after a failed create. The username's
       //    three rules sit under it, shown from the first typed character.
       + '<div id="aimeat-tab-register"' + (isReg ? '' : ' style="display:none"') + '>'
+      + '<form id="aimeat-reg-form" class="aimeat-form" novalidate>'
       + field(i.usernameLabel || 'Username',
-        '<input id="aimeat-reg-username" class="aimeat-inp" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="64" placeholder="' + escHtml(i.usernamePlaceholder || 'Username') + '">'
+        '<input id="aimeat-reg-username" class="aimeat-inp" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="64">'
         + '<div id="aimeat-reg-rules" class="aimeat-rules">'
         + rule('len', i.usernameRuleLength || '3 to 64 characters')
         + rule('chars', i.usernameRuleChars || 'Letters a to z, digits and hyphens')
@@ -319,18 +350,30 @@ export function showLoginModal(opts, renderBtn, onClosed) {
         ? field(i.emailLabel || 'Email',
           '<input id="aimeat-reg-email" type="email" autocomplete="email" class="aimeat-inp" placeholder="you@example.com">',
           '<p class="aimeat-hint">' + escHtml(i.registerEmailHint || 'We send a 6-digit code here to confirm the address. You can sign in with it later.') + '</p>')
-        : '')
+        // Without the gate, on a node that sends mail, the same field is optional, with the one reason
+        // to fill it in (decided 2026-11-28, Jouni). A node that sends no mail cannot reset by email.
+        : EMAIL_LOGIN
+          ? field(i.emailLabel || 'Email',
+            '<input id="aimeat-reg-email" type="email" autocomplete="email" class="aimeat-inp" placeholder="' + escHtml(i.emailPlaceholder || 'you@example.com') + '">',
+            '<p class="aimeat-hint">' + escHtml(i.registerEmailOptionalHint || 'A forgotten password can be reset only through an email. We send a code here to confirm the address.') + '</p>',
+            i.displayNameOptional || 'optional')
+          : '')
       + field(i.passwordLabel || 'Password',
-        '<input id="aimeat-reg-password" type="password" autocomplete="new-password" class="aimeat-inp" placeholder="' + escHtml(i.passwordPlaceholder || 'Password (min 8 chars)') + '">')
+        '<input id="aimeat-reg-password" type="password" autocomplete="new-password" class="aimeat-inp">',
+        '<p class="aimeat-hint">' + escHtml(i.passwordRule || 'At least 8 characters.') + '</p>')
       + field(i.displayNameLabel || 'Display Name',
-        '<input id="aimeat-reg-displayname" class="aimeat-inp" placeholder="' + escHtml(i.displayNamePlaceholder || 'Display Name') + '">',
+        '<input id="aimeat-reg-displayname" class="aimeat-inp" autocomplete="name">',
         '<p class="aimeat-hint">' + escHtml(i.displayNameWhy || 'Worth filling in: without it, your username is the name everyone sees.') + '</p>',
         i.displayNameOptional || 'optional')
+      // No email is asked here, so a forgotten password cannot be reset by email: one line says so,
+      // and where the person adds an address later. The optional field above says it where it shows.
+      + (EMAIL_REQUIRED || EMAIL_LOGIN ? '' : '<p class="aimeat-hint">' + escHtml(i.registerNoEmailNote || 'Add an email later in your settings: without one, a forgotten password cannot be reset.') + '</p>')
       + '<div class="aimeat-actions">'
-      + '<button id="aimeat-reg-btn" class="aimeat-go">' + escHtml(i.createAccountBtn || 'Create account') + '</button>'
-      + '<button id="aimeat-reg-cancel-btn" class="aimeat-cancel">' + escHtml(i.cancelBtn || 'Cancel') + '</button>'
+      + '<button type="submit" id="aimeat-reg-btn" class="aimeat-go">' + escHtml(i.createAccountBtn || 'Create account') + '</button>'
+      + '<button type="button" id="aimeat-reg-cancel-btn" class="aimeat-cancel">' + escHtml(i.cancelBtn || 'Cancel') + '</button>'
       + '</div>'
       + '<p id="aimeat-reg-error" class="aimeat-err"></p>'
+      + '</form>'
       + '</div>'
       // Social login — one button per enabled OIDC provider, baked from config. Outside both tabs:
       // the same button both creates an account and signs an existing one in.
@@ -356,10 +399,12 @@ export function showLoginModal(opts, renderBtn, onClosed) {
       // A returning person signing in does not need to be sold the thing they already have. A
       // numbered index under an ink rule, the last line in bold.
       + '<div id="aimeat-why" class="aimeat-why"' + (isReg ? '' : ' style="display:none"') + '>'
-      + '<h4 class="aimeat-why-title">' + escHtml(i.whyTitle || 'What do you get?') + '</h4>'
-      + '<div class="aimeat-why-row"><span class="aimeat-why-num">01</span><span>' + escHtml(i.whyGhii || 'Your own digital identity. Only you control it') + '</span></div>'
-      + '<div class="aimeat-why-row"><span class="aimeat-why-num">02</span><span>' + escHtml(i.whyPrivacy || 'Your own private memory space, protected by your password') + '</span></div>'
-      + '<div class="aimeat-why-row"><span class="aimeat-why-num">03</span><span>' + escHtml(i.whyAgents || 'Connect AI agents that remember you and work on your behalf') + '</span></div>'
+      // A heading that names the list, not a question; what the person gets comes first, and the
+      // account itself, which the protocol calls an identity, comes after it.
+      + '<h4 class="aimeat-why-title">' + escHtml(i.whyHeading || 'Included in your account') + '</h4>'
+      + '<div class="aimeat-why-row"><span class="aimeat-why-num">01</span><span>' + escHtml(i.whyMemory || 'A private memory of your own, which only you open with your password') + '</span></div>'
+      + '<div class="aimeat-why-row"><span class="aimeat-why-num">02</span><span>' + escHtml(i.whyAgentsNow || 'Your AI connects here, remembers you and works on your behalf') + '</span></div>'
+      + '<div class="aimeat-why-row"><span class="aimeat-why-num">03</span><span>' + escHtml(i.whyOwn || 'The account is yours: you decide who sees what, and you can remove any AI you connected') + '</span></div>'
       + '<div class="aimeat-why-row strong"><span class="aimeat-why-num">04</span><span>' + escHtml(i.whyMorsels || 'Your own AI-built apps and agents work for you: your own AI operating system.') + '</span></div>'
       + '</div>'
       + '</div></div>';
@@ -439,8 +484,9 @@ export function showLoginModal(opts, renderBtn, onClosed) {
       document.getElementById('aimeat-two-step-view').style.display = view === 'two-step' ? '' : 'none';
       document.getElementById('aimeat-key-view').style.display = view === 'key' ? '' : 'none';
       var ll = document.getElementById('aimeat-login-link-view'); if (ll) ll.style.display = view === 'login-link' ? '' : 'none';
-      // The code step, the two-step enrolment and the sign-in details carry their own heading.
-      var step = view === 'totp' || view === 'two-step' || view === 'key';
+      // The code step, the two-step enrolment, the sign-in details and the two recovery views carry
+      // their own heading, so "Welcome back." and the tabs leave while they are open.
+      var step = view === 'totp' || view === 'two-step' || view === 'key' || view === 'forgot-pw' || view === 'forgot-user';
       modal.querySelectorAll('.aimeat-headline, .aimeat-line, .aimeat-tabs').forEach(function (el) { /** @type {any} */ (el).style.display = step ? 'none' : ''; });
     }
 
@@ -491,12 +537,30 @@ export function showLoginModal(opts, renderBtn, onClosed) {
     if (opts.twoStepSetup) { var setupToken = opts.twoStepSetup; opts.twoStepSetup = null; twoStep.open(setupToken); }
 
     // The complete-account step: an address to confirm before the first session (modal-email-step.js).
-    var emailStep = wireEmailStep({ i: i, api: api, auth: auth, showView: showView, finishLogin: finishLogin, twoStepAsked: twoStepAsked, totpStep: totpStep });
+    // An optional address the node refused goes back to the Create account form, which still holds
+    // everything typed, with the reason under it and the address field ready to change.
+    function refuseEmail(text) {
+      showView('login');
+      var errEl = document.getElementById('aimeat-reg-error');
+      if (errEl) { errEl.textContent = text; errEl.style.display = 'block'; }
+      var el = /** @type {any} */ (document.getElementById('aimeat-reg-email'));
+      if (el) setTimeout(function () { el.focus(); }, 30);
+    }
+    var emailStep = wireEmailStep({ i: i, api: api, auth: auth, showView: showView, finishLogin: finishLogin, twoStepAsked: twoStepAsked, totpStep: totpStep, refuseEmail: refuseEmail });
     var openEmailCompletion = emailStep.open;
+
+    // What the person typed on the sign-in form goes with them: a username into the reset step, an
+    // email into the username recovery, and the reset step's username back to the form.
+    /** @param {string} id */
+    function valueOf(id) { var el = /** @type {any} */ (document.getElementById(id)); return el ? String(el.value || '').trim() : ''; }
+    /** @param {string} id @param {string} v */
+    function fillIfEmpty(id, v) { var el = /** @type {any} */ (document.getElementById(id)); if (el && v && !el.value) el.value = v; }
 
     // Forgot password link
     document.getElementById('aimeat-forgot-pw').addEventListener('click', function (e) {
       e.preventDefault();
+      var typed = valueOf('aimeat-username');
+      if (typed && !EMAIL_RE.test(typed)) fillIfEmpty('aimeat-fpw-username', typed.toLowerCase());
       showView('forgot-pw');
       document.getElementById('aimeat-fpw-step1').style.display = '';
       document.getElementById('aimeat-fpw-step2').style.display = 'none';
@@ -505,12 +569,23 @@ export function showLoginModal(opts, renderBtn, onClosed) {
     // Forgot username link
     document.getElementById('aimeat-forgot-user').addEventListener('click', function (e) {
       e.preventDefault();
+      var typed = valueOf('aimeat-username');
+      if (EMAIL_RE.test(typed)) fillIfEmpty('aimeat-fu-email', typed);
       showView('forgot-user');
     });
 
     // Back to login buttons
     ['aimeat-fpw-back', 'aimeat-fpw-back2', 'aimeat-fu-back', 'aimeat-em-back', 'aimeat-em-back2'].forEach(function (id) {
-      document.getElementById(id).addEventListener('click', function () { showView('login'); });
+      document.getElementById(id).addEventListener('click', function () {
+        if (id === 'aimeat-fpw-back' || id === 'aimeat-fpw-back2') fillIfEmpty('aimeat-username', valueOf('aimeat-fpw-username'));
+        showView('login');
+      });
+    });
+
+    // Every step is a <form> so a password manager sees it and Enter in its last field presses its
+    // first button; the buttons' own click handlers do the work, so the page never navigates.
+    modal.querySelectorAll('form.aimeat-form').forEach(function (f) {
+      f.addEventListener('submit', function (/** @type {any} */ ev) { ev.preventDefault(); });
     });
 
     // Forgot password and forgot username.
@@ -629,8 +704,10 @@ export function showLoginModal(opts, renderBtn, onClosed) {
         errEl.style.display = 'block';
         return;
       }
-      // The email field only exists when this node's gate asks for one, so its presence IS the rule.
-      if (emailEl && !EMAIL_RE.test(email)) {
+      // Under the gate the field is required; without it the field is optional, and a typed address
+      // must still be one. Either way the refusal stands under the form with everything kept.
+      const withEmail = !!emailEl && (EMAIL_REQUIRED || !!email);
+      if (withEmail && !EMAIL_RE.test(email)) {
         errEl.textContent = i.errEmailInvalid || 'Please enter a valid email address.';
         errEl.style.display = 'block';
         return;
@@ -647,10 +724,11 @@ export function showLoginModal(opts, renderBtn, onClosed) {
       btn.textContent = i.working || 'Working...';
       btn.disabled = true;
 
-      // Gate on: the create call carries the email and the code step takes over from there.
-      if (emailEl) {
+      // An address given: the create call carries it and the code step takes over from there. Without
+      // the gate the step offers "Confirm later", and a refused address returns here (modal-email-step.js).
+      if (withEmail) {
         releaseBtn('aimeat-reg-btn', createLabel);
-        openEmailCompletion(username, password, false, 'register', displayName, email);
+        openEmailCompletion(username, password, false, 'register', displayName, email, !EMAIL_REQUIRED);
         return;
       }
 

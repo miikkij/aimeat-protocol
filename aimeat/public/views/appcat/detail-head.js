@@ -5,7 +5,8 @@
  * @description The top of appcat's app detail (features F59–F63, F331): the masthead (the node's
  *   screenshot where the icon would stand, the name, the mono line "{owner} / {file} · {tags}", the
  *   description in the page language, the state chips, the Launch slab, "Open draft" and the hint
- *   under them) and the band with the app's numbers. The toolbar's title (icon, name, ✏️) and the back
+ *   under them, the last for the app's owner and builders) and, on the person's own app, the band
+ *   with the app's numbers. The toolbar's title (icon, name, ✏️) and the back
  *   link "← Your apps" are the Overlay's own options (detail.js).
  *   Data only: the look is PageHead `thing`, Mark, Loud, Action, Note and NumberBand `fitted`.
  *
@@ -17,6 +18,10 @@
  * @structure DetailHead({ d }) · DetailBand({ d }) · fmtSize(bytes)
  * @usage html`<${DetailHead} d=${d} /><${DetailBand} d=${d} />`
  * @version-history
+ *   v1.4.0 — 2026-11-28 — Usability review: on somebody else's app the band is gone (its only figure was
+ *     the file's size, the largest thing on a visitor's screen) and so is the line on what Open app and
+ *     Open draft show, which speaks to the app's builders; the page leads with what the app does and
+ *     Open app. Who can open it stays.
  *   v1.3.0 — 2026-10-18 — One sentence under Launch says who can open the app: anyone with the link,
  *     people signed in here, or the members of one shared place (the row's `open_to`, plan
  *     doc-mvcn6c7e4e5q V2.5). The line under it says "everyone sees" only for an app anyone may
@@ -90,28 +95,26 @@ export function DetailHead({ d }) {
     <${Loud} large onClick=${d.launch}>${x('detail.launch')}<//>
     ${hasDraft ? html`<${Action} title=${x('card.openStagingHint')} onClick=${d.openDraft}>${x('detail.openDraft')}<//>` : null}
     ${openKey ? html`<${Note} kind="hint">${x(openKey)}<//>` : null}
-    <${Note} kind="hint">${x(heroKey)}<//>`;
+    ${d.isOwn || d.isBuilder ? html`<${Note} kind="hint">${x(heroKey)}<//>` : null}`;
 
   return html`<${PageHead} thing title=${meta.name} line=${line} desc=${desc} marks=${marks} actions=${actions}
     picture=${{ glyph: meta.icon, src: d.shotUrl }} />`;
 }
 
-/** The band with the app's numbers (F63): five for the person's own app, only the size otherwise. */
+/**
+ * The band with the app's numbers (F63): five for the person's own app. Somebody else's app gets
+ * none: the file's size was its only figure, and it stood larger than what the app does.
+ */
 export function DetailBand({ d }) {
   const own = d.isOwn ? d.app : null;
-  let items;
-  if (own) {
-    const updated = own.created_at ? date(own.created_at) : '';
-    items = [
-      { key: 'opens', n: String(own.downloads || 0), label: x('detail.opens') },
-      d.version ? { key: 'versions', n: String(d.version), label: x('detail.versions') } : null,
-      own.size ? { key: 'size', n: fmtSize(own.size), label: x('detail.size') } : null,
-      updated ? { key: 'updated', n: updated, label: x('detail.updated') } : null,
-      { key: 'forks', n: String(own.forks || 0), label: x('detail.forks') },
-    ];
-  } else {
-    const bytes = d.work.b64 ? Math.round(d.work.b64.length * 0.75) : 0;
-    items = bytes ? [{ key: 'size', n: fmtSize(bytes), label: x('detail.size') }] : [];
-  }
+  if (!own) return null;
+  const updated = own.created_at ? date(own.created_at) : '';
+  const items = [
+    { key: 'opens', n: String(own.downloads || 0), label: x('detail.opens') },
+    d.version ? { key: 'versions', n: String(d.version), label: x('detail.versions') } : null,
+    own.size ? { key: 'size', n: fmtSize(own.size), label: x('detail.size') } : null,
+    updated ? { key: 'updated', n: updated, label: x('detail.updated') } : null,
+    { key: 'forks', n: String(own.forks || 0), label: x('detail.forks') },
+  ];
   return html`<${NumberBand} fitted items=${items} />`;
 }

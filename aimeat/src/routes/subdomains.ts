@@ -15,6 +15,9 @@
  *            The operator CRUD lives in subdomain-admin.ts.
  * @usage app.use(subdomainServeRouter(config, storage)); // BEFORE bootstrapRouter
  * @version-history
+ *   v1.42.0 — 2026-11-28 — The app, its draft preview and the portfolio pages pass `badgeSite` (this
+ *     AIMEAT's apex address and the page's language): the attribution badge names and links this
+ *     AIMEAT instead of aimeat.io, and speaks the page's language on the draft and the portfolio too.
  *   v1.41.0 — 2026-11-22 — The served app's #aimeat-app-ref carries `tour_invite: false` when the owner
  *     switched the guided tour's invitation off.
  *   v1.40.1 — 2026-11-20 — The app host's path form `/<owner>/<name>` serves `<name>.html` too
@@ -330,6 +333,8 @@ async function serveApp(res: Response, storage: Storage, app: AppRecord, csp: st
       isDocument: true,
       // The node's switch, then the owner's (services/app/marks.ts); on unless one is off.
       badge: servedBadgeOn(protect.config, app.manifest),
+      // The badge names and links this AIMEAT (its apex address), not aimeat.io.
+      badgeSite: { baseUrl: protect.config.baseUrl, locale: visible?.locale },
       provenance: prov,
       // Public or not as the publish decides it (services/app/publish.ts): an access code or a
       // park makes the app private, and the reviewer's re-decision of the label reads that.
@@ -457,7 +462,11 @@ async function serveDraftPreview(
     const relaxed = apexOrigin
       ? relaxAppCspMeta(draft.data as Buffer | Uint8Array | string, apexOrigin)
       : (draft.data as Buffer | Uint8Array | string);
-    const buf = applyServeMarks(relaxed, { badge: servedBadgeOn(config) });
+    const buf = applyServeMarks(relaxed, {
+      badge: servedBadgeOn(config),
+      // This AIMEAT's name and address on the badge, in the page's language.
+      badgeSite: { baseUrl: config.baseUrl, locale: servedPageLocale(req, config.siteLinks?.defaultLocale) },
+    });
     res.setHeader('Content-Length', buf.length.toString());
     res.send(buf);
     return;
@@ -513,7 +522,8 @@ export function subdomainServeRouter(config: AimeatConfig, storage: Storage): Ro
       // The label is the account name, which an erased account releases: the origin clears its
       // visitors' storage once when its holder changed (routes/origin-owner-cookie.ts; secaudit2026oct26 round 8c).
       await markOriginOwner(req, res, storage, config, { ownerName: sub });
-      servePortfolio(res, ownerTagsIntoHtml(resolved.html, await ownerTagsFor(storage, config, `${sub}@${config.nodeId}`)), resolved.portfolioConfig.showBadge !== false && servedBadgeOn(config), csp, await portfolioMarks(storage, config, resolved.aiProvenanceId, req.headers['accept-language']));
+      servePortfolio(res, ownerTagsIntoHtml(resolved.html, await ownerTagsFor(storage, config, `${sub}@${config.nodeId}`)), resolved.portfolioConfig.showBadge !== false && servedBadgeOn(config), csp, await portfolioMarks(storage, config, resolved.aiProvenanceId, req.headers['accept-language']),
+        { baseUrl: config.baseUrl, locale: servedPageLocale(req, config.siteLinks?.defaultLocale) });
       return;
     }
 
@@ -553,7 +563,8 @@ export function subdomainServeRouter(config: AimeatConfig, storage: Storage): Ro
         if (!page) return companyNotFound();
         countVisit(storage, config, { ownerGaii: company.ownerGhii, target: `company:${sub}`, ...visitSignals((n) => req.get(n), req.query.utm_source, req.hostname, config.baseUrl) });
         await markCompanyOwner();
-        servePortfolio(res, ownerTagsIntoHtml(page.html, await ownerTagsFor(storage, config, company.ownerGhii)), servedBadgeOn(config), csp, await portfolioMarks(storage, config, page.aiProvenanceId, req.headers['accept-language']));
+        servePortfolio(res, ownerTagsIntoHtml(page.html, await ownerTagsFor(storage, config, company.ownerGhii)), servedBadgeOn(config), csp, await portfolioMarks(storage, config, page.aiProvenanceId, req.headers['accept-language']),
+          { baseUrl: config.baseUrl, locale: servedPageLocale(req, config.siteLinks?.defaultLocale) });
         return;
       }
       // 'none' answers exactly like an unmapped address: reserving a name and publishing a

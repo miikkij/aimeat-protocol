@@ -17,6 +17,10 @@
  * @structure Everything (default) · Toggle · Section
  * @usage routed at /v1/everything by spa.html; /everything redirects there
  * @version-history
+ *   v1.2.0 — 2026-11-28 — Each group is one closed row (a <details>) that opens on a press; a search,
+ *     a contents link and an address in the URL open the group they lead to. The intro is one
+ *     sentence in the page language (everything.intro) instead of the list's English intro with its
+ *     review dates, and a page in another language says that the list itself is English.
  *   v1.1.2 — 2026-10-29 — The search field is kept out of password managers (autocomplete off, data-lpignore, data-1p-ignore, data-bwignore, data-form-type="other"): LastPass wrote the owner's sign-in name into a find field.
  *   v1.1.1 — 2026-10-27 — Its text fields stop at the server's input limits (js/input-limits.js; wish wish-sy-tteiden-validointi-pituusrajat-ja-roskan-torjunta-palveli).
  *   v1.1.0 - 2026-09-15 - Search headings and normalized words; feature links and matching contents.
@@ -26,7 +30,7 @@ import { h } from 'preact';
 import { useState, useEffect, useMemo } from 'preact/hooks';
 import htm from 'htm';
 const html = htm.bind(h);
-import { t } from '/js/i18n.js';
+import { t, getLocale } from '/js/i18n.js';
 import { swallowed } from '/js/swallowed.js';
 import { INPUT_LIMITS } from '/js/input-limits.js';
 
@@ -49,13 +53,23 @@ export function matchingGroups(data, query) {
     .filter((g) => g.rows.length > 0);
 }
 
-/** One matching group, with its original section number and feature anchors. */
-function Section({ g, reach }) {
+/** Open the closed group that holds the element with this id, then scroll to the element. */
+function openAndScroll(id) {
+  const el = id ? document.getElementById(id) : null;
+  if (!el) return;
+  const group = el.closest('details');
+  if (group) group.open = true;
+  el.scrollIntoView({ block: 'start' });
+}
+
+/** One matching group, with its original section number and feature anchors. Closed until it is
+ *  pressed; `open` forces it open (a search is on). */
+function Section({ g, reach, open }) {
   const rows = g.rows;
   const cols = g.columns.map((c, i) => ({ name: c, i })).filter((c) => reach || c.i !== g.reach);
   return html`
-    <section class="ev-group" id=${g.slug}>
-      <h2 class="ev-h2"><span class="ev-num showroom-slab--sun">${g.n}</span> ${g.title}</h2>
+    <details class="ev-group" id=${g.slug} open=${open}>
+      <summary class="ev-summary"><h2 class="ev-h2"><span class="ev-num showroom-slab--sun">${g.n}</span> ${g.title} <span class="ev-rows">· ${rows.length}</span></h2></summary>
       ${g.lead.map((p, i) => html`<p class="ev-lead" key=${i} dangerouslySetInnerHTML=${{ __html: p }}></p>`)}
       <div class="ev-tablebox">
         <table class="ev-table poster-frame">
@@ -70,7 +84,7 @@ function Section({ g, reach }) {
           </tbody>
         </table>
       </div>
-    </section>`;
+    </details>`;
 }
 
 export default function Everything({ navigate }) {
@@ -95,13 +109,12 @@ export default function Everything({ navigate }) {
   // replaces that body; otherwise a direct feature link stops at the temporary loading screen.
   useEffect(() => {
     if (!data) return;
-    const frame = requestAnimationFrame(() => {
-      document.getElementById(window.location.hash.slice(1))?.scrollIntoView();
-    });
+    const frame = requestAnimationFrame(() => openAndScroll(window.location.hash.slice(1)));
     return () => cancelAnimationFrame(frame);
   }, [data]);
 
   const toggle = () => setReach((on) => { writeReach(!on); return !on; });
+  const toGroup = (slug) => (e) => { e.preventDefault(); history.replaceState(null, '', `#${slug}`); openAndScroll(slug); };
   const back = (e) => { e.preventDefault(); navigate('/v1/portal'); };
 
   return html`
@@ -127,15 +140,16 @@ export default function Everything({ navigate }) {
           ${query ? html`<button type="button" class="btn-ghost" onClick=${() => setQuery('')}>${tr('everything.clear', 'Clear search')}</button>` : ''}
           <span class="ev-count">${tr('everything.count', '{n} of {total} rows').replace('{n}', String(shown)).replace('{total}', String(data.counts.rows))}</span>
         </div>
-        ${!query ? data.intro.map((p, i) => html`<p class="ev-intro" key=${i} dangerouslySetInnerHTML=${{ __html: p }}></p>`) : ''}
+        ${!query ? html`<p class="ev-intro">${tr('everything.intro', 'Everything this AIMEAT can do, in one list, grouped by area. Open an area to read its rows, or search the list.')}${
+          getLocale() !== 'en' ? ` ${tr('everything.inEnglish', 'The list itself is in English.')}` : ''}</p>` : ''}
         <nav class="ev-toc" aria-label=${tr('everything.contents', 'Contents')}>
           <span class="ev-label">${tr('everything.contents', 'Contents')}</span>
           <ol class="ev-toc-list">
-            ${groups.map((g) => html`<li key=${g.slug} value=${g.n}><a href=${'#' + g.slug}>${g.title}</a></li>`)}
+            ${groups.map((g) => html`<li key=${g.slug} value=${g.n}><a href=${'#' + g.slug} onClick=${toGroup(g.slug)}>${g.title}</a></li>`)}
           </ol>
         </nav>
         <p class="ev-legend"><span class="ev-mark showroom-slab--sun">off</span> ${tr('everything.legendOff', 'ships but stays off until the operator switches it on')} · <span class="ev-mark showroom-slab--sun">testnet</span> ${tr('everything.legendTestnet', 'defaults to a test network')}</p>
-        ${groups.map((g) => html`<${Section} g=${g} reach=${reach} key=${g.slug} />`)}
+        ${groups.map((g) => html`<${Section} g=${g} reach=${reach} open=${!!query} key=${g.slug} />`)}
         ${shown === 0 ? html`<p class="ev-intro">${tr('everything.noMatch', 'No row matches that.')}</p>` : ''}
         ${data.outro ? html`<p class="ev-outro" dangerouslySetInnerHTML=${{ __html: data.outro }}></p>` : ''}
         <p class="ev-outro"><a href="/v1/everything.md">${tr('everything.markdown', 'Read the complete guide as Markdown')}</a></p>

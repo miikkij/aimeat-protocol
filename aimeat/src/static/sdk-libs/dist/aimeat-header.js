@@ -423,8 +423,9 @@
       wire(nav, t, lang);
       await loadScript("/v1/libs/aimeat-auth.js");
       if (window.AIMEAT && window.AIMEAT.auth && window.AIMEAT.auth.login) {
+        var restore = window.AIMEAT.auth._restore || window.AIMEAT.auth.login;
         try {
-          await window.AIMEAT.auth.login();
+          await restore.call(window.AIMEAT.auth);
         } catch {
         }
       }

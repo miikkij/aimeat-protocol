@@ -16,6 +16,10 @@
  * @structure JourneyPath · RoadChooser · ConnectBox (moved from journey.js) · PromptRoad
  * @usage html`<${JourneyPath} journey=${journey} />  <${RoadChooser} journey=${journey} />`
  * @version-history
+ *   v1.5.0 — 2026-11-28 — Usability review of the new person's home: while nothing is connected the
+ *     path's next step is the AI and the connection, not the profile, which runs in a connected AI; a
+ *     next step the task chooser already shows is named without a second link; the proof and profile
+ *     prompt cards show their one sentence and the copy, with the prompt text behind More.
  *   v1.4.1 — 2026-11-28 — The proof and profile prompts copy under PromptCard's default words,
  *     common.copyForAi ("Copy the prompt for your AI"); they read common.copyPrompt.
  *   v1.4.0 — 2026-10-31 — The path says how many stages are done and which is next, with what it is
@@ -81,17 +85,27 @@ export const refreshHome = () => {
  * K27; the bare tiles read as a riddle). Each stage says what it is in one sentence on hover, and
  * the next one says it out loud.
  */
-export function JourneyPath({ journey }) {
+export function JourneyPath({ journey, connected = true, taskShown = null }) {
   if (!journey?.stages?.length) return null;
   const stages = journey.stages;
   const done = stages.filter((s) => s.done).length;
-  const next = stages.find((s) => !s.done && !s.declined);
+  const open = (s) => !s.done && !s.declined;
+  // The page's next step: while nothing is connected and connecting is still open, the AI and the
+  // connection come first, because the profile task the path lists first runs in a connected AI
+  // (the road for an AI that cannot connect declines `connect`, and then the profile is next again).
+  const connectFirst = !connected && stages.some((s) => s.id === 'connect' && open(s));
+  const next = (connectFirst && stages.find((s) => (s.id === 'ai' || s.id === 'connect') && open(s)))
+    || stages.find(open);
+  // The task chooser below already shows this step with its own button: name it, without a second link.
+  const shownBelow = next && next.id === 'first-result' && taskShown === 'profile';
   return html`
     <${NamedRow} label=${t('homeJourney.pathCount', { done, total: stages.length })}>
       ${stages.map((s) => html`
         <${CheckItem} key=${s.id} done=${s.done} href=${STAGE_HREF[s.id]} title=${t(stageKey(s.id) + 'What')}>${t(stageKey(s.id))}<//>`)}
     <//>
-    ${next && html`<${Hint}>${t('homeJourney.pathNext')} <${Action} href=${STAGE_HREF[next.id]}>${t(stageKey(next.id))} →<//> ${t(stageKey(next.id) + 'What')}<//>`}`;
+    ${next && html`<${Hint}>${t('homeJourney.pathNext')} ${shownBelow
+      ? t(stageKey(next.id))
+      : html`<${Action} href=${STAGE_HREF[next.id]}>${t(stageKey(next.id))} →<//>`} ${t(stageKey(next.id) + 'What')}<//>`}`;
 }
 
 /** Write the chosen road into the person's record, keeping whatever their AI wrote there. The read is
@@ -113,7 +127,7 @@ export function ConnectBox({ onMessage, claudeNote = null }) {
     <${McpSetupGuide} poster claudeNote=${claudeNote} />
     <h3>${t('homeJourney.prove')}</h3>
     <p>${t('homeJourney.proveHint')}</p>
-    <${PromptCard} label=${t('homeJourney.prove')} prompt=${proof?.prompt || ''} quiet
+    <${PromptCard} label=${t('homeJourney.prove')} prompt=${proof?.prompt || ''} quiet showPrompt=${false}
       copiedLabel=${t('common.copied')} />
     <${Action} onClick=${refreshHome}>${t('homeJourney.check')}<//>
     <${ChooserFold} summary=${t('homeJourney.deviceFlow')}>
@@ -164,7 +178,7 @@ function PromptRoad() {
   const mat = state?.mat;
   return html`<${ChooserBox}>
     <p>${t('homeJourney.profilePromptIntro')}</p>
-    <${PromptCard} label=${t('homeJourney.profile')} prompt=${prompt} quiet
+    <${PromptCard} label=${t('homeJourney.profile')} prompt=${prompt} quiet showPrompt=${false}
       copiedLabel=${t('common.copied')} />
     <${PasteBox} id="home-paste-profile" label=${t('homeJourney.pasteLabel')} rows="4" value=${text}
       placeholder=${t('home.mat.pastePlaceholder')}

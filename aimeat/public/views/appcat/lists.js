@@ -11,6 +11,10 @@
  * @structure LibraryList(props) · RestingList(props) · CommunityList(props) · FavouritesList(props) · BuildingList(props) · CatFoot({ loaded, n })
  * @usage html`<${LibraryList} rows=${rows} total=${own.length} … />`
  * @version-history
+ *   v1.6.0 — 2026-11-28 — Usability review: the masthead names the view and counts its apps, so the
+ *     community, favourites and building lists carry no headline of their own (the community's said
+ *     the masthead's words a second time, and its fold folded the only list on the page); Your apps'
+ *     headline reads "All your apps", under the recent and the started ones.
  *   v1.5.0 — 2026-11-23 — LibraryList takes `lead`: the explanation and the prompt action that stand
  *     over the rows while a "Something missing" row filters the list (gaps.js).
  *   v1.4.0 — 2026-11-14 — RestingList: the own apps not used nor changed in six months, folded under
@@ -98,32 +102,29 @@ export function LibraryList({ rows, total, loaded, filtering, favourites, closeO
   } else {
     body = html`<${List} cols=${CUT} index>${rowsOf(rows, true, favourites, openRef, toggle)}<//>`;
   }
-  // The headline shows only when the person has at least one app (F31).
-  if (total > 0) return html`<${PageSection} list spaced title=${x('sec.local')} count=${'· ' + total} foot=${x('list.foot')}>${lead || null}${body}<//>`;
+  // The masthead names the view and counts its apps, so the list carries no headline of its own
+  // (it repeated "Your apps" and the count under the page title).
+  if (total > 0) return html`<${PageSection} list spaced plain foot=${x('list.foot')}>${lead || null}${body}<//>`;
   // With no apps at all there are no rows for the foot to explain.
   return html`<${PageSection} list plain foot=${loaded && total === 0 && !filtering ? null : x('list.foot')}>${body}<//>`;
 }
 
 /**
- * The community (F44–F50): the headline folds the list; while the first listing is on its way the
- * waiting block, when there is none the empty block; a search or a tag that leaves nothing hides it.
+ * The community (F44–F50): while the first listing is on its way the waiting block, when there is
+ * none the empty block; a search or a tag that leaves nothing hides it. The masthead names the view
+ * and counts it, so the list has no headline of its own.
  * `order` is the list before the search and the tag (a row's number); `closeOn` as the own list's.
  * @param {{ rows: any[], order: any[], total: number, loaded: boolean, filtering: boolean, favourites: Set<string>, closeOn: any[] }} props
  */
-let communityFolded = false; // the fold stays as the person left it while they switch views (F72)
-
 export function CommunityList({ rows, order, total, loaded, filtering, favourites, closeOn }) {
   const [openRef, toggle] = useOpenRow(closeOn, rows);
-  const [folded, setFoldedState] = useState(communityFolded);
-  const setFolded = (v) => { communityFolded = v; setFoldedState(v); };
   if (!total) {
     // The old community waiting and empty blocks were .view-empty lines under the heavy rule.
     if (!loaded) return html`<${PageSection} list plain><${EmptyState} line ruled loading text=${x('loading.apps')} hint=${x('loading.appsHint')} /><//>`;
     return html`<${PageSection} list plain><${EmptyState} line ruled text=${x('view.communityEmpty')} hint=${x('view.communityHint')} /><//>`;
   }
   if (filtering && !rows.length) return null;
-  return html`<${PageSection} list title=${x('sec.community')} count=${'· ' + rows.length}
-    onFold=${() => setFolded(!folded)} folded=${folded} foldLabel=${x('sec.community')}>
+  return html`<${PageSection} list plain>
     <${List} cols=${CUT} index>${rowsOf(rows, false, favourites, openRef, toggle, order)}<//>
   <//>`;
 }
@@ -135,7 +136,7 @@ export function CommunityList({ rows, order, total, loaded, filtering, favourite
  */
 export function FavouritesList({ rows, order, total, favourites, closeOn }) {
   const [openRef, toggle] = useOpenRow(closeOn, rows);
-  return html`<${PageSection} list title=${x('fav.title')} count=${'· ' + total}>
+  return html`<${PageSection} list plain>
     ${total === 0
       ? html`<${EmptyState} line text=${x('fav.empty')} hint=${x('fav.emptyHint')} />`
       : html`<${List} cols=${CUT} index>${rowsOf(rows, false, favourites, openRef, toggle, order)}<//>`}
@@ -169,7 +170,7 @@ export function RestingList({ rows, favourites, closeOn }) {
  */
 export function BuildingList({ rows, order, total, favourites, closeOn }) {
   const [openRef, toggle] = useOpenRow(closeOn, rows);
-  return html`<${PageSection} list title=${x('building.title')} count=${'· ' + total} foot=${x('building.foot')}>
+  return html`<${PageSection} list plain foot=${x('building.foot')}>
     ${total === 0
       ? html`<${EmptyState} line text=${x('building.empty')} />`
       : html`<${List} cols=${CUT} index>${rowsOf(rows, false, favourites, openRef, toggle, order)}<//>`}

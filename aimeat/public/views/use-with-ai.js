@@ -24,6 +24,10 @@
  * @structure parseAppPath · exampleInput · prompts · ToolRow · SkillRow · default export UseWithAi
  * @usage routed at /v1/use-with-ai/<owner>/<file> by spa.html; served by routes/portal.ts
  * @version-history
+ *   v1.2.0 -- 2026-11-28 -- Usability review: an app with no tools and no skills says so in one line,
+ *     with a lead that fits, instead of a section holding only the price note (which now shows only
+ *     with tools to price); the HTTP calls, the token and device sign-in are one closed row for
+ *     developers (Collapsible), not a third step every person reads.
  *   v1.1.0 -- 2026-11-28 -- A signed-in reader is shown the bound skills they may read beside the
  *     public ones, and a skill's text is read with the session: the owner of a personal app read
  *     "no skills" for a skill they had bound.
@@ -38,6 +42,7 @@ import { showLoginModal, getSession } from '/js/services/auth.js';
 import { apiGet } from '/js/api.js';
 import { swallowed } from '/js/swallowed.js';
 import { PromptCard } from '/components/PromptCard.js';
+import { Collapsible } from '/components/Collapsible.js';
 
 const html = htm.bind(h);
 
@@ -157,6 +162,7 @@ export default function UseWithAi({ navigate }) {
   const [own, setOwn] = useState([]);
   // True once the signed-in reader's own skills were asked for and answered (or failed).
   const [ownRead, setOwnRead] = useState(false);
+  const [devOpen, setDevOpen] = useState(false);
 
   useEffect(() => {
     try { setSignedIn(!!getSession()); } catch (err) { swallowed('use-with-ai: session', err); }
@@ -243,7 +249,9 @@ export default function UseWithAi({ navigate }) {
             ? tr('useWithAi.leadBoth', "Your AI can call this app's tools, and the app's skills teach your AI how to use it. Below you see what they are and how to connect.")
             : tools.length
               ? tr('useWithAi.leadTools', "Your AI can call this app's tools. Below you see what they are and how to connect.")
-              : tr('useWithAi.leadSkills', "The app's skills teach your AI how to use it. Below you see what they are and how to connect.")}</p>
+              : skills.length
+                ? tr('useWithAi.leadSkills', "The app's skills teach your AI how to use it. Below you see what they are and how to connect.")
+                : tr('useWithAi.leadNone', 'Your AI can guide you while you use this app. Below you see how.')}</p>
           <a class="ld-sh-door showroom-door" href=${appUrl} target="_blank" rel="noopener">${tr('useWithAi.openApp', 'Open the app →')}</a>
         </div>
       </section>
@@ -257,7 +265,8 @@ export default function UseWithAi({ navigate }) {
           ${skills.length ? html`
             <h3 class="poster-label poster-label--block">${tr('useWithAi.skillsLabel', 'Skills: your AI reads these first')}</h3>
             <ul class="uwa-list">${skills.map((s) => html`<${SkillRow} key=${s.ref} skill=${s} text=${texts[s.ref]} open=${!!open[s.ref]} onShow=${toggle(s.ref)} />`)}</ul>` : null}
-          <div class="ld-sh-box poster-aside">${tr('useWithAi.priceNote', 'A free tool needs only your sign-in. A priced tool runs only after you pay for it.')}</div>
+          ${!tools.length && !skills.length ? html`<p class="ld-sh-text">${tr('useWithAi.none', 'This app has no tools and no skills for an AI yet.')}</p>` : null}
+          ${tools.length ? html`<div class="ld-sh-box poster-aside">${tr('useWithAi.priceNote', 'A free tool needs only your sign-in. A priced tool runs only after you pay for it.')}</div>` : null}
         </div>
       </section>
 
@@ -290,15 +299,15 @@ export default function UseWithAi({ navigate }) {
 
       <section class="bs-beat uwa-step poster-row--thing" id="uwa-rest">
         <div class="bs-beat-copy">
-          <span class="bs-num">3</span>
-          <h2 class="ld-sh-h2"><span>${tr('useWithAi.restTitle1', 'Your program:')}</span><span class="ld-sh-accent">${tr('useWithAi.restTitle2', 'plain HTTP calls')}</span></h2>
-          <p class="ld-sh-text">${tr('useWithAi.restText', 'Anything that can send an HTTP request can use the app tools. The list of tools needs no sign-in. A call needs a token: make an access token on your Access page after you sign in, or let an agent get its own token through device sign-in.')}</p>
-          <${PromptCard} label=${tr('useWithAi.restLabel', 'List the tools, then call one')} prompt=${p.curl}
-            copyLabel=${tr('useWithAi.copy', 'Copy')} quiet=${true} />
-          <p class="ld-sh-text uwa-links">
-            <a class="showroom-door" href="/v1/profile?tab=access">${tr('useWithAi.tokens', 'Access tokens →')}</a>
-            <a class="showroom-door" href="/v1/docs">${tr('useWithAi.docs', 'API documentation →')}</a>
-          </p>
+          <${Collapsible} title=${tr('useWithAi.devFold', 'For developers: plain HTTP calls')} open=${devOpen} onToggle=${() => setDevOpen(!devOpen)}>
+            <p class="ld-sh-text">${tr('useWithAi.restText', 'Anything that can send an HTTP request can use the app tools. The list of tools needs no sign-in. A call needs a token: make an access token on your Access page after you sign in, or let an agent get its own token through device sign-in.')}</p>
+            <${PromptCard} label=${tr('useWithAi.restLabel', 'List the tools, then call one')} prompt=${p.curl}
+              copyLabel=${tr('useWithAi.copy', 'Copy')} quiet=${true} />
+            <p class="ld-sh-text uwa-links">
+              <a class="showroom-door" href="/v1/profile?tab=access">${tr('useWithAi.tokens', 'Access tokens →')}</a>
+              <a class="showroom-door" href="/v1/docs">${tr('useWithAi.docs', 'API documentation →')}</a>
+            </p>
+          <//>
         </div>
       </section>
     </div>`;

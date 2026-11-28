@@ -13,15 +13,15 @@ Your [Home](/v1/home) has four first steps. Do them in order, because each step 
 4. **Make your first app.** Ask for an app in the chat, and you get a link to the finished app.
 <!--/store-->
 <!--nostore-->
-Start with one sentence. Open your [Home](/v1/home), your own page here, and write in the field what you want done, for example:
+Start by connecting the AI you already use, such as ChatGPT, Claude or Grok. [Connect the AI you already use](/v1/connect-your-ai): the page shows every step. After that, your AI sees your information here and works for you from your own chat.
+
+When the connection works, say in one sentence what you want done. Write it in your AI's chat or on your [Home](/v1/home), your own page here, for example:
 
 > Gather the industry news every weekday morning and write a short summary.
 
 AIMEAT makes an agent from it. An agent is an AI that does one job for you, also while you are away. Making it takes a moment, because the AI first writes the agent's instructions. You see the agent on your Home before it starts, and you decide whether it starts.
 
 You can also talk with the AI directly in the [chat](/v1/chat).
-
-If you already use ChatGPT, Claude or Grok, connect it here, and it becomes your assistant: it sees the same information and does the same things as the chat. The buttons to connect are on your Home.
 <!--/nostore-->
 
 (The connection uses the open MCP standard (Model Context Protocol), which ChatGPT, Claude and Grok support. Want to know more? Read [modelcontextprotocol.io](https://modelcontextprotocol.io) or ask your AI: "What does MCP mean and how does it work?")

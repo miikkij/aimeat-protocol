@@ -10,6 +10,8 @@
  * @structure HEART_SVG, RULE_MARKS (the dialog's two marks) · MODAL_CSS (one string, injected by modal.js into its own <style>).
  * @usage import { MODAL_CSS } from './modal-styles.js';
  * @version-history
+ *   v1.6.1 — 2026-11-28 — The crumb and the brand wrap, and the brand keeps at least 14 characters'
+ *     width: at 360 px the address stood one character a line beside the language switch and the X.
  *   v1.6.0 — 2026-11-02 — The two-step enrolment step's QR code, key and backup-code list (.aimeat-ts-*).
  *     The QR stands on white whatever the theme, because an authenticator app reads dark on light.
  *     The key wraps between its groups of four (overflow-wrap only when one group cannot fit).
@@ -65,8 +67,11 @@ export var MODAL_CSS = [
   '@keyframes aimeatModalIn{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:translateY(0)}}',
   /* The head: the crumb, the masthead, the tabs. */
   '.aimeat-head{padding:22px 28px 0}',
-  '.aimeat-crumb{display:flex;align-items:center;justify-content:space-between;gap:12px}',
-  '.aimeat-brand{display:flex;align-items:baseline;gap:10px;min-width:0}',
+  // The crumb wraps as a whole: on a phone the address goes under the wordmark, and the right-hand
+  // controls under both when they do not fit beside them, so the address never stands one character
+  // a line (usability review 2026-11-28, 360 px).
+  '.aimeat-crumb{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 12px}',
+  '.aimeat-brand{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 10px;min-width:min(100%,14ch);flex:1 1 auto}',
   '.aimeat-mark{display:inline-flex;align-items:center;gap:1px;font-family:' + wordmark + ';font-weight:400;',
     'font-size:15px;letter-spacing:-.01em;line-height:1;color:' + ink + '}',
   '.aimeat-mark svg{width:13px;height:13px;fill:' + accent + '}',

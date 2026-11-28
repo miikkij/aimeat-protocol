@@ -4,7 +4,8 @@
  * SPDX-License-Identifier: MIT
  * @description The detail section "Where this app puts what" (features F338–F340): the app's data map
  *   from GET /v1/datamap/apps/{owner}/{file}, drawn by components/DataMap.js with appcat's own
- *   `dataMap.*` words (appcat.dataMap.*, which carry Spanish too). Shown on every detail view. The
+ *   `dataMap.*` words (appcat.dataMap.*, which carry Spanish too). Shown on every detail view, a
+ *   visitor's included: it tells the person what the app keeps about them. The
  *   read sends the reader's session when there is one: the route decides what it shows, and it
  *   answers the map of an app that is not public only to whoever may see that app. A read the node
  *   refused or that failed says so, and never reads as "no map yet". The shell draws the chapter
@@ -17,6 +18,9 @@
  * @structure meta · agentsOfMap(map) · DataMapSection({ d })
  * @usage const mod = await import('./sections/datamap.js'); html`<${mod.default} d=${d} />`
  * @version-history
+ *   v1.4.2 — 2026-11-28 — A visitor who meets an app with no map reads what that means for them (ask
+ *     the owner before giving it personal information); the maker's sentence about the next editor
+ *     stays for the owner and the builders.
  *   v1.4.1 — 2026-11-28 — The read sends the reader's session, and a refused or failed read says
  *     "could not be read". Since 2026-10-16 the route answers 404 for an app that is not public
  *     unless the caller may see it, and the section read with no token and showed every failure
@@ -260,5 +264,6 @@ export default function DataMapSection({ d }) {
     ${state.map ? html`<${TiedAgents} d=${d} map=${state.map} onChanged=${() => setRound((n) => n + 1)} />` : null}
     ${state.loading ? null : html`<${PersonalData} records=${state.records} privacyNotice=${state.privacyNotice} noticeRecommended=${state.noticeRecommended} map=${state.map} />`}
     ${state.loading ? null : html`<${BalancingTests} d=${d} />`}
-    <${DataMap} loading=${state.loading} map=${state.map} findings=${state.findings} regulatedAi=${state.regulatedAi} say=${(k) => x(k)} />`;
+    <${DataMap} loading=${state.loading} map=${state.map} findings=${state.findings} regulatedAi=${state.regulatedAi}
+      say=${(k) => (k === 'dataMap.panel.missing' && !(d.isOwn || d.isBuilder) ? x('dataMap.panel.missingVisitor') : x(k))} />`;
 }

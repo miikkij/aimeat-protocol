@@ -13,6 +13,10 @@
  *   buildPlaybook(), playbookToMarkdown()
  * @usage import { ENTRANCES, ... } from './start-flows.js' (relative — no importmap entry)
  * @version-history
+ *   v1.3.0 — 2026-11-28 — The Experience Center section links the operator's own `learn` site link
+ *     and is left out on a node that has none, where it linked experience-center.apps.aimeat.io from
+ *     every node. The automation step's fallbacks say what runs in plain words (no daemon, no polling,
+ *     no count of production agents), as en.json does.
  *   v1.2.0 — 2026-10-06 — The help path's pricing step says the marketplace opens soon, with no link,
  *     while the store does not take orders (site.store_status "soon").
  *   v1.1.0 — 2026-07-17 — Every playbook ends with an Experience Center section
@@ -165,13 +169,19 @@ export function buildQuestionsFor(answers) {
 // prompt?: {k,f}, link?: { href, label: {k,f} } }] }.
 // Commands come from connect.html — keep them verbatim, do not invent.
 
-/** The closing section of every playbook: the path continues in the Experience Center. */
+/** The closing section of a playbook: the path continues in the hands-on academy, when this node's
+ *  operator names one (site link `learn`). Another node's academy is never linked; with no link
+ *  there is no section. */
 function ecSection() {
+  // Read the way the help path reads the store below: window.__SITE, the operator's site links.
+  const site = /** @type {any} */ (window).__SITE;
+  const href = (site && typeof site.learn === 'string') ? site.learn : '';
+  if (!href) return null;
   return {
     title: { k: 'start.pb.ec.title', f: 'Keep going: the Experience Center' },
     items: [
-      { text: { k: 'start.pb.ec.a', f: 'A hands-on academy for the whole ecosystem: connect your AI (the nicest way), then agents, apps, organisms and automation — layer by layer, with try-it links.' },
-        link: { href: 'https://experience-center.apps.aimeat.io', label: { k: 'start.pb.ec.link', f: 'Open the Experience Center →' } } },
+      { text: { k: 'start.pb.ec.a', f: 'A hands-on academy for the whole ecosystem: connect your AI (the nicest way), then agents, apps, shared spaces and automation, layer by layer, with try-it links.' },
+        link: { href, label: { k: 'start.pb.ec.link', f: 'Open the Experience Center →' } } },
     ],
   };
 }
@@ -214,7 +224,8 @@ export function buildPlaybook(answers, mcpUrl) {
           link: { href: '/v1/portal', label: { k: 'start.pb.h3.link', f: 'Create a free account →' } } },
       ],
     });
-    sections.push(ecSection());
+    const ec = ecSection();
+    if (ec) sections.push(ec);
     return sections;
   }
 
@@ -283,7 +294,7 @@ export function buildPlaybook(answers, mcpUrl) {
   // Step 5 — automation level
   const auto = { title: { k: 'start.pb.s5.title', f: 'Step 5: Automation level' }, items: [] };
   if (automation === 'continuous') {
-    auto.items.push({ text: { k: 'start.pb.s5.continuous', f: 'You picked: by itself. A connector serve daemon runs your agent in the background and tasks arrive as pushes, no polling. 33 agents run in production on this model.' },
+    auto.items.push({ text: { k: 'start.pb.s5.continuous', f: 'You picked: by itself. A program on your computer (aimeat connect serve) runs your agent in the background, and new tasks reach it at once.' },
       link: { href: '/v1/connect', label: { k: 'start.pb.s5.link', f: 'Connector docs →' } } });
   } else if (automation === 'routine') {
     auto.items.push({ text: { k: 'start.pb.s5.routine', f: 'You picked: an agreed routine. Agree a scheduled check with your AI that reads the task queue regularly. AIMEAT’s own schedules work as the wake-up call and reminder.' } });
@@ -291,11 +302,12 @@ export function buildPlaybook(answers, mcpUrl) {
     auto.items.push({ text: { k: 'start.pb.s5.manual', f: "You picked: when I say so. Start every session with the prompt: 'Read the open tasks in the workspace and handle them.' You are the scheduler, and that is enough to start." } });
   }
   if (automation !== 'continuous') {
-    auto.items.push({ text: { k: 'start.pb.s5.upgrade', f: 'You can raise the level any time: by hand → routine → daemon. The playbook does not expire.' } });
+    auto.items.push({ text: { k: 'start.pb.s5.upgrade', f: 'You can raise the level any time: when you ask → routine → by itself. The playbook does not expire.' } });
   }
   sections.push(auto);
 
-  sections.push(ecSection());
+  const ec = ecSection();
+  if (ec) sections.push(ec);
   return sections;
 }
 

@@ -8,6 +8,11 @@
  *   (.ld-sh-h2, .ld-sh-text, .ld-sh-box, .ld-sh-btn, .ld-sh-sticker, .ld-sh-door), which is the
  *   point: the story and the front page are one voice.
  * @version-history
+ *   v1.3.0 -- 2026-11-28 -- The connect story's AI names read as plain text (no frame, no fill), its
+ *     MCP address box (.cs-address), and the three lines under it as an unnumbered list
+ *     (.cs-step-n is no longer drawn). The build story drops its rail, so its head is one column
+ *     (.bs-head--single), and its prompt box is one sentence and the copy button (.bs-promptbox-what;
+ *     the tag row and the prompt preview are gone).
  *   v1.2.1 -- 2026-10-25 -- The rail is the ink ground (--ink-ground, --on-ink-ground): dark in both
  *     modes, so its sun label and numbers read in dark mode, where --text made it a light slab (Jouni).
  *   v1.2.0 -- 2026-09-13 -- Compose the existing ink top rule from poster.css.
@@ -16,6 +21,7 @@
  *   v1.0.0 — 2026-08-28 — Initial.
  */
 .bs-head { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: 3.5rem; align-items: end; padding: 2.5rem 0 1.5rem; }
+.bs-head--single { grid-template-columns: minmax(0, 1fr); }
 .bs-head-copy { display: flex; flex-direction: column; align-items: flex-start; gap: 1.1rem; }
 .bs-title {
   margin: 0; font-family: var(--font-showroom); font-weight: 400; text-transform: uppercase;
@@ -61,16 +67,9 @@
 .bs-track-name { font-family: var(--font-showroom); text-transform: uppercase; font-size: .85rem; }
 .bs-track-desc { font-family: var(--font-showroom-body); font-size: .9rem; line-height: 1.5; color: var(--text-dim); }
 
-/* Beat 2: what the prompt contains, its first lines, and the one button. */
+/* Beat 2: one sentence on what the prompt is, and its copy button. */
 .bs-promptbox { display: flex; flex-direction: column; gap: .7rem; width: 100%; box-sizing: border-box; padding: 1rem 1.1rem; border: 3px solid var(--text); background: var(--card-bg); box-shadow: 6px 6px 0 var(--text); }
-.bs-promptbox-label { font-family: var(--font-showroom); text-transform: uppercase; font-size: .72rem; color: var(--text-dim); }
-.bs-chips { display: flex; flex-wrap: wrap; gap: .5rem; font-family: var(--font-showroom-body); font-size: .82rem; font-weight: 800; }
-.bs-chips span { padding: .25rem .6rem; border: 2px solid var(--text); }
-.bs-prompt-preview {
-  margin: 0; max-height: 7rem; overflow: hidden; padding-top: .6rem; border-top: 1px solid var(--border);
-  font-family: var(--font-mono); font-size: .75rem; line-height: 1.5; color: var(--text-dim); white-space: pre-wrap; word-break: break-word;
-  -webkit-mask-image: linear-gradient(to bottom, #000 55%, transparent); mask-image: linear-gradient(to bottom, #000 55%, transparent);
-}
+.bs-promptbox-what { margin: 0; font-family: var(--font-showroom-body); font-size: 1rem; line-height: 1.55; font-weight: 600; }
 .bs-copy { align-self: flex-start; }
 .bs-beat .mgd-note { width: 100%; }
 
@@ -102,18 +101,22 @@
 .bs-builder .ld-invite { max-width: none; margin: .5rem 0 0; }
 
 /* ── The connect story (views/connect-story.js) on the same shapes, cs- prefix ─────────────── */
-.cs-platforms { display: flex; flex-wrap: wrap; gap: .6rem; width: 100%; }
+/* The AI names are a row of names with their logos, read as text: no frame, no fill, nothing to press. */
+.cs-platforms { display: flex; flex-wrap: wrap; gap: .5rem 1.25rem; width: 100%; }
 .cs-platform {
-  display: inline-flex; align-items: center; gap: .5rem; padding: .45rem .8rem .45rem .55rem;
-  border: 2px solid var(--text); background: var(--card-bg);
-  font-family: var(--font-showroom-body); font-size: .9rem; font-weight: 800;
+  display: inline-flex; align-items: center; gap: .45rem;
+  font-family: var(--font-showroom-body); font-size: .95rem; font-weight: 600; color: var(--text);
 }
-.cs-platform-icon { width: 28px; height: 28px; display: block; }
-.cs-steps { display: flex; flex-direction: column; gap: .6rem; width: 100%; }
+.cs-platform-icon { width: 22px; height: 22px; display: block; }
+/* This AIMEAT's MCP address: the frame is poster.css's .poster-frame (in the markup); this sheet owns the layout. */
+.cs-address { display: flex; flex-direction: column; align-items: flex-start; gap: .6rem; width: 100%; box-sizing: border-box; padding: 1rem 1.1rem; }
+.cs-address-label { font-family: var(--font-showroom); text-transform: uppercase; font-size: .72rem; color: var(--text-dim); }
+.cs-address-url { max-width: 100%; font-family: var(--font-mono); font-size: 1rem; font-weight: 600; color: var(--text); overflow-wrap: anywhere; }
+.cs-address-copy { font-size: .85rem; }
+.cs-steps { display: flex; flex-direction: column; gap: .6rem; width: 100%; margin: 0; padding: 0; list-style: none; }
 .cs-step { display: flex; align-items: center; gap: .8rem; padding: .8rem 1rem; border: 3px solid var(--text); background: var(--card-bg); box-shadow: 4px 4px 0 var(--text); font-family: var(--font-showroom-body); font-size: 1rem; font-weight: 800; }
 .cs-step:nth-child(2) { box-shadow: 4px 4px 0 var(--accent); }
 .cs-step:nth-child(3) { box-shadow: 4px 4px 0 var(--sun); }
-.cs-step-n { display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto; width: 1.8rem; height: 1.8rem; background: var(--sun); color: var(--on-sun); font-family: var(--font-showroom); font-size: .9rem; }
 .cs-door { box-shadow: 8px 8px 0 var(--sun); }
 .cs-door-actions { display: flex; align-items: center; gap: 2rem; flex-wrap: wrap; margin-top: .5rem; }
 

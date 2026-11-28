@@ -16,6 +16,10 @@
  * @structure AskBand
  * @usage html`<${AskBand} data=${inbox} props=${props} navigate=${ctx.navigate} />` (views/surface/blocks-home.js AskBlock)
  * @version-history
+ *   v1.0.2 — 2026-11-28 — The status line ends in a full stop and its link names the page it opens
+ *     (home.ask.openHelp) instead of a bare "Open"; the not-a-helper line says what to do. The
+ *     heading is the feature's name, not a question; the example question uses no product term
+ *     (usability review of the new person's home, 2026-11-28).
  *   v1.0.1 — 2026-11-28 — The own-AI prompt copies under common.copyForAi ("Copy the prompt for your
  *     AI"), the one name of a prompt copy; it read home.ask.copyPrompt.
  *   v1.0.0 — 2026-11-14 — Initial (wish-pyyd-apua-nodessa-yhteinen-avunpyynt-v-yl-ihmisille-ja-heid-).
@@ -54,7 +58,9 @@ function StatusLine({ data, showMine, showHelper }) {
       : x('statusNotHelper'));
   }
   if (!parts.length) return null;
-  return html`<${BandNote}>${parts.join(' · ')} <a href="/v1/profile?tab=help">${x('open')}</a><//>`;
+  // The link names the page it opens: a bare "Open" after "Others cannot ask you yet" read as one
+  // broken sentence. The status ends with a full stop so the link reads as its own part.
+  return html`<${BandNote}>${parts.join(' · ')}. <${Action} href="/v1/profile?tab=help">${x('openHelp')} →<//><//>`;
 }
 
 /** @param {{ data: any, props?: Record<string, any> }} p */

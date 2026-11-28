@@ -3,14 +3,18 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description The parts between the masthead and the lists (features.md F25–F30, F73, F76, F96,
- *   F162): the band with the four numbers of the own apps on the diagonal coral stripe, the one
- *   search with the order row at its foot, and the Active Extensions bar (the node's active public
- *   extensions, folded by default, each a tile that opens its popup). The bar reads with an anonymous
- *   token, as the old page did (F244, F245). Drawn with NumberBand fitted, SearchLine big, Tabs,
- *   Card and CardGrid; no class here.
+ *   F162): the small line with the own apps' count on a node the store sold, the one search with the
+ *   order row at its foot, and the Active Extensions bar (the node's active public extensions,
+ *   folded by default, each a tile that opens its popup). The bar reads with an anonymous token, as
+ *   the old page did (F244, F245). Drawn with Note, SearchLine big, Tabs, Card and CardGrid; no
+ *   class here.
  * @structure CatBand({ counts, n }) · CatTools({ q, onQuery, sort, onSort }) · CortexBar() · loadCortex()
  * @usage html`<${CatBand} …/><${CatTools} …/><${CortexBar} />`
  * @version-history
+ *   v1.2.0 — 2026-11-28 — Usability review: the band of four red figures is gone (the shell draws the
+ *     "Something missing" box in its place, gaps.js GapBox); CatBand is the buyer's small line only.
+ *     The Active Extensions button says what it does in words, "Show 3 extensions" or "Hide the
+ *     extensions", in place of "▶ toggle".
  *   v1.1.0 — 2026-10-31 — On a node the store sold the band is one small line, "n sovellusta ·
  *     avattu m kertaa" (Jouni's review of v31, K39).
  *   v1.0.0 — 2026-09-27 — Initial (appcat, the shell).
@@ -18,7 +22,6 @@
 import { h } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import htm from 'htm';
-import { NumberBand } from '/components/NumberBand.js';
 import { SearchLine } from '/components/List.js';
 import { Tabs } from '/components/Tabs.js';
 import { Card, CardGrid } from '/components/Card.js';
@@ -26,12 +29,11 @@ import { Action } from '/components/Action.js';
 import { Row, Space } from '/components/Layout.js';
 import { SubHeading } from '/components/SubHeading.js';
 import { onLocaleChange } from '/js/i18n.js';
-import { x } from '/views/appcat/i18n.js';
+import { x, xn } from '/views/appcat/i18n.js';
 import { openDialog } from '/views/appcat/dialogs/host.js';
 import { anonymousToken } from '/views/appcat/dialogs/app-io.js';
 import { fmtNum } from '/views/appcat/model.js';
 import { Note } from '/components/Note.js';
-import { customerNode } from '/js/site.js';
 
 const html = htm.bind(h);
 
@@ -39,19 +41,13 @@ const html = htm.bind(h);
 export const SEARCH_ID = 'appcat-search';
 
 /**
- * The band (F25): Apps, Listed, Draft waiting, Opens all time; shown once the listing has loaded and
- * the person has at least one app.
- * @param {{ counts: { listed: number, draft: number, opens: number }, n: number }} props
+ * The small line on a node the store sold (F25): how many apps and how often they were opened. The
+ * red band of four figures it replaced repeated the index's state rows and asked for nothing, so
+ * the other nodes show what waits for the person instead (gaps.js GapBox).
+ * @param {{ counts: { opens: number }, n: number }} props
  */
 export function CatBand({ counts, n }) {
-  // A buyer reads one small line, not a red band of figures (Jouni's review of v31, K39).
-  if (customerNode()) return html`<${Note} kind="meta">${x('band.buyerLine', { n, opens: fmtNum(counts.opens) })}<//>`;
-  return html`<${NumberBand} fitted items=${[
-    { key: 'apps', n: String(n), label: x('band.apps') },
-    { key: 'listed', n: String(counts.listed), label: x('band.listed') },
-    { key: 'drafts', n: String(counts.draft), label: x('band.drafts') },
-    { key: 'opens', n: fmtNum(counts.opens), label: x('band.opens') },
-  ]} />`;
+  return html`<${Note} kind="meta">${x('band.buyerLine', { n, opens: fmtNum(counts.opens) })}<//>`;
 }
 
 /**
@@ -103,7 +99,7 @@ export function CortexBar() {
   return html`<${Space} below="section" inset="section">
     <${Row} justify="between" below="medium">
       <${SubHeading} level=${3} quiet>${x('cortex.active')}<//>
-      <${Action} tone="plain" expanded=${open} onClick=${() => setOpen(!open)}>${open ? '▼' : '▶'} ${x('common.toggle')}<//>
+      <${Action} tone="plain" expanded=${open} onClick=${() => setOpen(!open)}>${open ? x('cortex.hide') : xn('cortex.show', data.list.length)}<//>
     <//>
     ${open ? html`<${CardGrid} cols="strip">
       ${data.list.map((ext) => {

@@ -6,6 +6,11 @@
  *   work for their AI: the profile first (an interview that becomes their business card), then a
  *   shared place, an agent, a schedule or an app, with the result shown at home.
  * @version-history
+ *   v1.8.0 — 2026-11-28 — Usability review of the new person's home: the tasks wait until an AI is
+ *     connected (before that the page asks which AI and how to connect it, and "Make your profile"
+ *     no longer stands twice); the path's next step is connecting while nothing is connected; the
+ *     prompt card shows one sentence and the copy, not the English prompt; the refresh link names the
+ *     result it checks (homeJourney.checkResultOf.<task>).
  *   v1.7.1 — 2026-11-28 — The step's prompt copies under PromptCard's default words, common.copyForAi
  *     ("Copy the prompt for your AI"); it read common.copyPrompt.
  *   v1.7.0 — 2026-10-31 — On a node the store sold, the block is the four getting-started steps with
@@ -116,11 +121,14 @@ export function HomeJourney() {
   return html`
     <${Chooser} titleId="home-journey-title" title=${customerNode() ? t('buyerSteps.more') : t('homeJourney.destinationTitle')}
       lead=${t(connected ? 'homeJourney.returning' : 'homeJourney.destinationLead')}>
-      ${customerNode() ? null : html`<${JourneyPath} journey=${journey} />`}
+      ${customerNode() ? null : html`<${JourneyPath} journey=${journey} connected=${connected} taskShown=${connected ? action : null} />`}
       ${!connected && html`<${RoadChooser} road=${chosenRoad} onRoad=${setRoad}
         chatEnabled=${!!chat?.enabled} onMessage=${setMessage} />`}
-      ${/* An AI that cannot connect cannot do these tasks; its road carries the one task it can. */''}
-      ${(connected || chosenRoad !== 'prompt') && html`
+      ${/* Every task below runs in a connected AI, so before the first connection the page asks only
+            which AI the person uses and how to connect it; the road for an AI that cannot connect
+            carries the one task it can (the profile). Showing the tasks as well put "Make your profile"
+            on the screen twice and nine controls on the card (usability review 2026-11-28). */''}
+      ${connected && html`
       <h3>${t('homeJourney.title')}</h3>
       <${ChooserChoices} label=${t('homeJourney.title')}>
         ${actions.map(id => html`<${ChooserChoice} key=${id} on=${action === id} onClick=${() => {
@@ -156,19 +164,21 @@ export function HomeJourney() {
           ? html`<${ChooserFold} summary=${tOr('homeJourney.promptFold', 'Advanced: a ready prompt for an AI you use elsewhere')}>
               <p>${t('homeJourney.copyHint')}</p>
               <${PromptCard} key=${action} label=${t('homeJourney.' + action)} prompt=${prompt}
-                quiet
+                quiet showPrompt=${false}
                 copiedLabel=${t('common.copied')}
                 onCopied=${() => setCopied(true)} />
             <//>`
           : html`
             <p>${t('homeJourney.copyHint')}</p>
+            ${/* The prompt is English, written for an AI: the page says in one sentence what it does
+                  (copyHint) and offers the copy; the text itself is behind the card's More menu. */''}
             <${PromptCard} key=${action} label=${t('homeJourney.' + action)} prompt=${prompt}
-              quiet
+              quiet showPrompt=${false}
               copiedLabel=${t('common.copied')}
               onCopied=${() => setCopied(true)} />`}
         ${copied && html`<p role="status">${t('homeJourney.copied')}</p>`}
         <${ChooserLinks}>
-          <${Action} onClick=${refresh}>${t('homeJourney.checkResult')}<//>
+          <${Action} onClick=${refresh}>${tOr('homeJourney.checkResultOf.' + action, t('homeJourney.checkResult'))}<//>
           <${Action} href=${'/v1/profile?tab=' + targets[action]}>${t('homeJourney.open' + action)} →<//>
           ${chat?.enabled && html`<${Action} href="/v1/chat">${t('homeJourney.localChat')} →<//>`}
         <//>

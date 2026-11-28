@@ -26,9 +26,16 @@
  *     document once it has loaded (the view measures it; the min-height holds until then)
  * @usage preloaded from spa.html; classes emitted by /views/transparency.js and /views/provenance-open.js
  * @version-history
+ *   v1.2.0 — 2026-11-28 — The 360 px fit: the page, its sections and code blocks stay within the
+ *     screen, and long words and addresses in headings, text and links wrap.
  *   v1.1.0 — 2026-11-05 — .tp-record and .tp-record-frame for /views/provenance-open.js.
  *   v1.0.0 — 2026-08-01 — TARGET-058 Phase 10.
  */
+
+/* At 360 px nothing may set the page wider than the screen: a long word or address wraps, and a
+   code block scrolls inside its own box at the width of its section. */
+.tp, .tp-section, .tp-limits { min-width: 0; max-width: 100%; box-sizing: border-box; }
+.tp .ld-h1, .tp-h2, .tp-p, .tp-limits-list li, .tp-seeit, .tp-links a { overflow-wrap: anywhere; }
 
 .tp-record { width: 100%; }
 .tp-record-frame { display: block; width: 100%; min-height: 32rem; border: 0; }
@@ -84,6 +91,8 @@
 }
 
 .tp-code {
+  max-width: 100%;
+  box-sizing: border-box;
   margin: 0 0 var(--sp-3, 12px);
   padding: var(--sp-3, 12px);
   border: 1px solid var(--border);

@@ -23,6 +23,8 @@
  *       .st-pb-copy, and copied-labels come from common.copied.
  *   v1.2.1 — 2026-11-15 — The start.doors.sub fallback matches en.json: three ways to start, no house.
  *   v1.2.2 — 2026-11-15 — The start.doors.title fallback matches en.json: "Three ways to start".
+ *   v1.3.0 — 2026-11-28 — The intro counts the questions it asks (the three of the diagnosis and the
+ *     longest build path, six) instead of promising three, and the verdict says "a few more choices".
  */
 import { h } from 'preact';
 import { useState, useEffect, useMemo } from 'preact/hooks';
@@ -78,7 +80,7 @@ function Verdict({ tier, score, shareText, onContinue, onBack }) {
           label=${tr('start.copyVerdict', 'Copy the verdict')} copiedLabel=${tr('common.copied', 'Copied')} />
         <button type="button" class="btn-primary" onClick=${onContinue}>${tr('start.buildCta', 'Build my playbook →')}</button>
       </div>
-      <p class="st-verdict-note">${tr('start.buildIntro', 'Verdict delivered. Three more choices: they become your playbook.')}</p>
+      <p class="st-verdict-note">${tr('start.buildIntro', 'Verdict delivered. A few more choices, and they become your playbook.')}</p>
       <button type="button" class="st-back" onClick=${onBack}>${tr('start.back', '← Change previous answer')}</button>
     </div>
   `;
@@ -247,7 +249,8 @@ export default function StartView() {
           <button type="button" class="btn-primary st-start-btn" onClick=${() => { setPhase('diag'); setIdx(0); }}>
             ${tr('start.startCta', 'Start the diagnosis')}
           </button>
-          <p class="st-hero-meta">${tr('start.meta', '3 questions · a verdict · a playbook')}</p>
+          <p class="st-hero-meta">${tr('start.meta', '{n} questions · a verdict · a playbook')
+            .replace('{n}', String(diagQs.length + buildQuestionsFor({}).length))}</p>
         </div>
       ` : html`
         <div class="st-header">

@@ -24,6 +24,10 @@
  * @structure SELKEA_ID · SELKEA_COLOURS · styleTokens · SHAPES · themeCss · selkeaTheme
  * @usage import { selkeaTheme, SELKEA_ID } from './selkea.js';
  * @version-history
+ *   v1.3.4 — 2026-11-28 — A word action in a low page head's doors and a tab in a caption row get
+ *     the framed action's padding: the base sheets zero it for the underlined word (page-head.css,
+ *     tab-row.css), so under this theme's frame the words touched the line (the app catalogue's
+ *     More and its sort tabs).
  *   v1.3.3 — 2026-11-27 — The column heads' line runs unbroken under the whole head row (it broke at
  *     every column gap on lists without listing--cols); the closed page start is one light row with
  *     no box on every page, not only in a head's row.
@@ -234,6 +238,7 @@ function themeCss(): string {
 :root .og-mast .poster-slab { border-color: var(--accent); }
 :root .og-mast .poster-slab:hover { border-color: var(--accent-deep); }
 :root .poster-action, :root .poster-action--small, :root .btn-outline, :root .poster-tab { padding-left: 14px; padding-right: 14px; }
+:root .og-mast--low .og-mast-actions .og-doors .poster-action, :root .tab-row.tab-row--caption > .poster-tab.poster-tab--line { padding: 6px 12px; }
 :root .field-row > .og-input, :root .search-line > .og-input { min-height: 40px; height: 40px; }
 :root .poster-slab--control { min-height: 40px; height: auto; }
 :root .tab-row--filter > .poster-tab { font-size: .85rem; }

@@ -8,9 +8,13 @@
  *   Moved out of modal.js unchanged when the language switch's view keeping took that file past 800
  *   lines (max-file-lines); keep() and resume() are new, so the language switch can draw this step
  *   again in the new language with what it held.
- * @structure wireEmailStep(ctx) → { open(user, pass, hasEmail, mode, displayName, prefillEmail), keep(), resume(state) }
+ * @structure wireEmailStep(ctx) → { open(user, pass, hasEmail, mode, displayName, prefillEmail, optional), keep(), resume(state) }
  * @usage import { wireEmailStep } from './modal-email-step.js';
  * @version-history
+ *   v1.1.0 -- 2026-11-28 -- `optional`: an address given at sign-up on a node without the email gate. The
+ *     code step offers "Confirm later", which signs the person in with the address unconfirmed, and a
+ *     malformed or taken address (VALIDATION_ERROR, EMAIL_TAKEN) goes back to the form through
+ *     ctx.refuseEmail, in the dialog's language. Under the gate a taken address says the same words here.
  *   v1.0.0 -- 2026-11-08 -- Moved out of modal.js unchanged; keep() and resume() for the language switch
  *     (secaudit2026nov08b round 15b).
  */
@@ -26,6 +30,8 @@ import { currentModalLang } from './i18n.js';
  * @param {() => void} ctx.finishLogin What the modal does with a finished sign-in.
  * @param {(e: any) => boolean} ctx.twoStepAsked Opens the two-step enrolment when the error asks for it.
  * @param {{ openTotpStep: (user: string, pass: string) => void }} ctx.totpStep The second-factor step.
+ * @param {(text: string) => void} [ctx.refuseEmail] Back to the Create account form with the reason an
+ *   optional address was refused.
  */
 export function wireEmailStep(ctx) {
   var i = ctx.i, api = ctx.api, auth = ctx.auth, showView = ctx.showView;
@@ -38,11 +44,21 @@ export function wireEmailStep(ctx) {
   // account under the email gate: step1 POST /v1/ghii (with email) creates it. Both finish identically.
   // `prefillEmail` comes from the Register tab, which already asked: the address is filled in and
   // the code sent straight away, so the person never types it twice.
-  function openEmailCompletion(user, pass, hasEmail, mode, displayName, prefillEmail) {
-    pendingEmailLogin = { username: user, password: pass, mode: mode || 'attach', displayName: displayName || user, hasEmail: !!hasEmail };
+  // `optional`: the address was the person's own choice on a node without the gate, so the code step
+  // offers "Confirm later" and a refused address goes back to the form (ctx.refuseEmail).
+  function openEmailCompletion(user, pass, hasEmail, mode, displayName, prefillEmail, optional) {
+    pendingEmailLogin = { username: user, password: pass, mode: mode || 'attach', displayName: displayName || user, hasEmail: !!hasEmail, optional: !!optional };
     showView('email');
     document.getElementById('aimeat-em-step1').style.display = '';
     document.getElementById('aimeat-em-step2').style.display = 'none';
+    var later = document.getElementById('aimeat-em-later');
+    if (later) later.style.display = pendingEmailLogin.optional ? '' : 'none';
+    var codeDesc = document.querySelector('#aimeat-em-step2 p');
+    if (codeDesc) {
+      codeDesc.textContent = pendingEmailLogin.optional
+        ? (i.enterCodeDescOptional || 'We sent a 6-digit code to your email. Enter it to confirm the address, or confirm it later in your settings.')
+        : (i.enterCodeDesc || 'We sent a 6-digit code to your email. Enter it below to finish and sign in.');
+    }
     var emailInput = /** @type {any} */ (document.getElementById('aimeat-em-email'));
     emailInput.value = prefillEmail || '';
     var titleEl = document.querySelector('#aimeat-em-step1 h3');
@@ -138,9 +154,20 @@ export function wireEmailStep(ctx) {
       document.getElementById('aimeat-em-step2').style.display = '';
       setTimeout(function () { /** @type {any} */ (document.getElementById('aimeat-em-code')).focus(); }, 50);
     } catch (e) {
+      // The node's refusal of the address, in the dialog's language: no account was made.
+      var emailRefusal = e.code === 'EMAIL_TAKEN'
+        ? (i.errEmailTaken || 'That email is already in use on another account. Give another address.')
+        : (e.code === 'VALIDATION_ERROR' || e.code === 'INVALID_INPUT') && /email/i.test(JSON.stringify(e.details || '') + ' ' + (e.message || ''))
+          ? (i.errEmailInvalid || 'Please enter a valid email address.')
+          : '';
+      if (emailRefusal && pending.optional && ctx.refuseEmail) {
+        pendingEmailLogin = null;
+        ctx.refuseEmail(emailRefusal);
+        return;
+      }
       errEl.textContent = e.code === 'NAME_TAKEN'
         ? (i.errNameTaken || 'That username is taken. If it is yours, sign in instead.')
-        : e.message;
+        : emailRefusal || e.message;
       errEl.style.display = 'block';
     } finally {
       btn.textContent = i.sendVerificationCode || 'Send Verification Code';
@@ -148,6 +175,30 @@ export function wireEmailStep(ctx) {
     }
   }
   document.getElementById('aimeat-em-send').addEventListener('click', sendEmailCode);
+
+  // "Confirm later" (an optional address only): the account exists and the node takes a sign-in
+  // without a confirmed address, so the person signs in now; the address waits unconfirmed, and the
+  // account settings send it a new code (POST /v1/ghii/email/verify).
+  var laterBtn = document.getElementById('aimeat-em-later');
+  if (laterBtn) laterBtn.addEventListener('click', async function () {
+    if (!pendingEmailLogin || !pendingEmailLogin.optional) { showView('login'); return; }
+    var errEl = document.getElementById('aimeat-em-err2');
+    errEl.style.display = 'none';
+    var btn = /** @type {any} */ (laterBtn);
+    btn.disabled = true;
+    try {
+      await auth.loginWithPassword(pendingEmailLogin.username, pendingEmailLogin.password);
+      pendingEmailLogin = null;
+      finishLogin();
+    } catch (e) {
+      if (twoStepAsked(e)) { pendingEmailLogin = null; return; }
+      if (e.code === 'TOTP_REQUIRED') { totpStep.openTotpStep(pendingEmailLogin.username, pendingEmailLogin.password); return; }
+      errEl.textContent = e.message;
+      errEl.style.display = 'block';
+    } finally {
+      btn.disabled = false;
+    }
+  });
 
   // Complete-account step 2 — confirm the code, then re-run the password login for a normal session.
   document.getElementById('aimeat-em-confirm').addEventListener('click', async function () {
@@ -196,7 +247,7 @@ export function wireEmailStep(ctx) {
     /** Draw the step again with what keep() returned. Sends nothing: a code already sent stays valid. */
     resume: function (state) {
       var p = state.pending;
-      openEmailCompletion(p.username, p.password, p.hasEmail, p.mode, p.displayName);
+      openEmailCompletion(p.username, p.password, p.hasEmail, p.mode, p.displayName, undefined, p.optional);
       pendingEmailLogin.verificationId = p.verificationId;
       /** @type {any} */ (document.getElementById('aimeat-em-email')).value = state.email || '';
       if (!state.step2) return;

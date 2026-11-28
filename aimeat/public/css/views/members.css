@@ -2,10 +2,12 @@
  * @file members.css
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description Node members showcase (published-portfolio owners). Each member renders as an ID
- *   card: identicon + name + full GHII + bio, linking to their portfolio. Plus the "you can have
- *   one too" panel above the grid.
+ * @description Node members showcase (published-portfolio owners). Each member renders as a card:
+ *   identicon + name + bio, linking to their portfolio. Plus the "you can have one too" panel under
+ *   the grid.
  * @version-history
+ *   2026-11-28 -- The "you can have one too" panel sits under the grid with a quiet outline button
+ *     (the hot slab rules are gone), and the card's GHII line (.mbr-ghii) is gone with its markup.
  *   2026-09-13 -- Compose shared aside cuts; normalize one-off geometry under brief 10.7.
  *   v3.0.0 — 2026-08-29 — The showroom face (design canvas "AIMEAT Index Pages"): the title in the
  *     display face with the coral offset, the invitation as a dashed coral box with the hot slab,
@@ -23,17 +25,11 @@
 }
 .mbr-desc { margin: 0 0 2rem; font-size: 1.25rem; line-height: 1.5; font-weight: 600; color: var(--text); }
 
-/* "You can be on this page too." The list is only interesting to a visitor once they know
-   they can join it. The dashed coral box is the showroom's aside; the slab is its one hot button. */
-.mbr-yours { display: flex; align-items: center; justify-content: space-between; gap: 2rem; flex-wrap: wrap; margin: 0 0 2.75rem; }
+/* "You can be on this page too", under the list: the dashed coral box is the showroom's aside,
+   and its button is a quiet outline, because the list is what the page is for. */
+.mbr-yours { display: flex; align-items: center; justify-content: space-between; gap: 2rem; flex-wrap: wrap; margin: 2.75rem 0 0; }
 .mbr-yours-text { margin: 0; font-size: 0.95rem; line-height: 1.6; max-width: 66ch; }
 .mbr-yours-cta { white-space: nowrap; }
-.mbr .mbr-yours-cta.btn-primary {
-  font-family: var(--font-showroom); font-weight: 400; text-transform: uppercase; font-size: 1.05rem; letter-spacing: .04em;
-  padding: .9rem 1.5rem; border: 3px solid var(--text); border-radius: 0; box-shadow: 6px 6px 0 var(--text);
-  background: var(--accent); color: #FFFFFF; transition: transform 120ms ease, box-shadow 120ms ease;
-}
-.mbr .mbr-yours-cta.btn-primary:hover { transform: translate(2px, 2px); box-shadow: 3px 3px 0 var(--text); background: var(--accent); }
 
 /* Wider minimum than a plain avatar grid: an identifier is long, and truncating the thing that
    makes the card an ID card would defeat it. */
@@ -64,12 +60,6 @@
 .mbr-avatar--emoji { font-size: 26px; }
 .mbr-idlines { min-width: 0; display: flex; flex-direction: column; gap: 3px; }
 .mbr-name { font-weight: 800; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-/* The identifier is the card's number: monospace, quiet, and allowed to wrap rather than be cut,
-   because a half-shown identifier is worse than a two-line one. */
-.mbr-ghii {
-  font-family: var(--font-mono, monospace); font-size: 0.72rem; color: var(--text-dim);
-  overflow-wrap: anywhere; line-height: 1.35;
-}
 .mbr-bio {
   font-size: 13px; color: var(--text-dim);
   display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;

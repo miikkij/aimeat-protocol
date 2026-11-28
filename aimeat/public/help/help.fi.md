@@ -13,15 +13,15 @@ Sinä päätät, kuka näkee mitä ja mitä tekoäly saa tehdä, ja näet, mitä
 4. **Tee ensimmäinen sovellus.** Pyydä chatissa sovellusta, niin saat linkin valmiiseen sovellukseen.
 <!--/store-->
 <!--nostore-->
-Aloita yhdellä lauseella. Avaa [Koti](/v1/home), joka on oma sivusi täällä, ja kirjoita kenttään, mitä haluat saada tehdyksi, esimerkiksi:
+Aloita kytkemällä tekoäly, jota jo käytät, esimerkiksi ChatGPT, Claude tai Grok. [Kytke tekoäly, jota jo käytät](/v1/connect-your-ai): sivu näyttää jokaisen vaiheen. Sen jälkeen tekoälysi näkee täällä olevat tietosi ja tekee työtä puolestasi omasta chatistasi.
+
+Kun yhteys toimii, kerro yhdellä lauseella, mitä haluat saada tehdyksi. Kirjoita lause tekoälysi chatiin tai [Kotiin](/v1/home), joka on oma sivusi täällä, esimerkiksi:
 
 > Kerää joka arkiaamu alan uutiset ja kirjoita niistä lyhyt tiivistelmä.
 
 AIMEAT tekee lauseesta agentin. Agentti on tekoäly, joka tekee yhden työn puolestasi, myös silloin kun et ole paikalla. Agentin tekeminen vie hetken, koska tekoäly kirjoittaa ensin sen ohjeet. Näet agentin Kodissa ennen kuin se aloittaa, ja sinä päätät, aloittaako se.
 
 Voit myös keskustella tekoälyn kanssa suoraan [chatissa](/v1/chat).
-
-Jos käytät jo ChatGPT:tä, Claudea tai Grokia, yhdistä se tänne, niin siitä tulee oikea kätesi: se näkee saman tiedon ja tekee samat asiat kuin chat. Napit yhdistämiseen ovat Kodissa.
 <!--/nostore-->
 
 (Yhteys toimii avoimella MCP-standardilla (Model Context Protocol), jota ChatGPT, Claude ja Grok tukevat. Haluatko tietää lisää? Lue [modelcontextprotocol.io](https://modelcontextprotocol.io) (englanniksi) tai kysy tekoälyltäsi: "Mitä MCP tarkoittaa ja miten se toimii?")

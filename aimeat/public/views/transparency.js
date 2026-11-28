@@ -31,6 +31,9 @@
  *   - Facts({ stmt })            — operator + supervisory authority, straight off the statement
  * @usage routed at /v1/transparency by spa.html + src/routes/portal.ts
  * @version-history
+ *   v1.2.0 — 2026-11-28 — The lead is two sentences on what a reader sees; the sentence on HTTP headers
+ *     and the markdown and MCP surfaces moved to the developers' section (transparency.devMachines).
+ *     The Finnish text says palvelin throughout, where it mixed node and palvelin.
  *   v1.1.0 — 2026-08-08 — The signatory answer became yes for this node, so the yes branch now says
  *     WHEN it was signed and which section was NOT — the boundary-before-the-boast rule applies to
  *     the one claim on this page a reader is most likely to over-read.
@@ -166,7 +169,7 @@ export default function Transparency({ navigate }) {
       <section class="ld-hero tp-hero">
         <h1 class="ld-h1">${tr('transparency.title', 'How this node marks AI-generated content')}</h1>
         <p class="ld-hero-sub">${tr('transparency.intro',
-          'When a model writes something here, the node records how it was made (which model, when, on whose account, and how much a person was involved) and keeps that record at an address of its own. Where a person reads that content on this node’s own pages, the record becomes a visible label: the official EU AI Office icon and a sentence in English or Finnish, beside the content, with a link to the full record. Software gets the same facts from the response itself, in the HTTP headers, the page metadata, and the markdown and MCP surfaces.')}</p>
+          'When a model writes something here, this server records how it was made: which model, when, on whose account, and how much a person was involved. When you read that content on this server’s own pages, you see a label beside it: the EU AI Office icon, a short sentence and a link to the full record.')}</p>
       </section>
 
       <!-- The boundary comes before the boast. Anything below this section is easier to believe
@@ -245,6 +248,7 @@ export default function Transparency({ navigate }) {
 
       <section class="tp-section">
         <h2 class="tp-h2">${tr('transparency.devTitle', 'For developers')}</h2>
+        <p class="tp-p">${tr('transparency.devMachines', 'Software gets the same facts from the response itself: the HTTP headers, the page metadata, and the markdown and MCP surfaces.')}</p>
         <p class="tp-p">${tr('transparency.devLead1',
           'An app built on this node inherits all of it. One call returns the text and the record; one more renders the label, in both themes and both languages.')}</p>
         <pre class="tp-code"><code>${SDK_SAMPLE}</code></pre>

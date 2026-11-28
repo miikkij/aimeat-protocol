@@ -6,8 +6,9 @@
  *   inline-served published-app document. A shared app link is often an external visitor's first
  *   contact with AIMEAT, and a bare full-page app gives them no way to the project and no hint they
  *   could publish their own — this badge fixes both. It is a DELIBERATE, permanent attribution mark
- *   (the apps are free to publish/host), so the label + link are hardcoded to aimeat.io rather than
- *   the serving node — it appears on self-hosted nodes too, like a "powered by" credit. Narrowly-
+ *   (the apps are free to publish/host). Its label and link are the serving AIMEAT's own when the
+ *   caller names it (BadgeWords `home`, which the serving routes pass since 2026-11-28), and the
+ *   aimeat.io attribution when it does not. Narrowly-
  *   scoped exception to the "serve app HTML raw" rule; used by both serving paths (apex inline in
  *   apps.ts and the isolated app origin in subdomains.ts) so the behaviour is identical.
  * @structure BADGE_MARK — the idempotency marker; badgeSnippet() — the markup, with no opinion about
@@ -15,6 +16,11 @@
  *   trap all live ONCE in services/app/serve-marks.ts, which is what actually puts it in the page.
  * @usage import { badgeSnippet } from '../utils/app-badge.js';  // via applyServeMarks({ badge: true })
  * @version-history
+ *   v2.4.0 — 2026-11-28 — BadgeWords `home` and `site`: the caller may name the AIMEAT that serves
+ *     the app, and the badge then links there and shows its name, where it pointed every node's
+ *     visitors to aimeat.io (usability review of the public pages). In that form the round bolt
+ *     button carries its label as a tooltip and its toggle an accessible name: it was a round icon
+ *     with no words. Without `home` the output is byte for byte what it was, so the goldens hold.
  *   v2.3.0 — 2026-11-01 — The words come from the caller in the visitor's language (BadgeWords): the
  *     bolt's name and the pill read English on a Finnish place (review of 2026-11-01, the store page).
  *     English, the default, is byte for byte what it was.
@@ -61,7 +67,9 @@
  *     for pages that load no theme. This injector was why every served app measured 2-3 hardcoded
  *     corals even when the app source had none.
  */
-/** Permanent attribution target — the project home, not the serving node. */
+import { escapeHtml } from './html-escape.js';
+
+/** The attribution target when the caller names no AIMEAT of its own: the project home. */
 const AIMEAT_HOME = 'https://aimeat.io/';
 const AIMEAT_LABEL = 'aimeat.io';
 
@@ -70,8 +78,13 @@ const AIMEAT_LABEL = 'aimeat.io';
  * them from locales/, as it does for the app-info mark): `label` names the bolt and the link for a
  * screen reader, `free` is the pill's second line. English when the caller gives none, which is the
  * text every app carried before 2026-11-01.
+ *
+ * `home` and `site` (since 2026-11-28): the serving AIMEAT's own address and the name the pill shows
+ * for it. Given, the badge links to the AIMEAT that serves the app, and the bolt and its toggle carry
+ * the label as a tooltip and an accessible name, so the round button says what it is. Absent, the
+ * badge is the aimeat.io attribution, byte for byte as before.
  */
-export interface BadgeWords { label: string; free: string }
+export interface BadgeWords { label: string; free: string; home?: string; site?: string }
 export const BADGE_WORDS_EN: BadgeWords = { label: 'Publish your own app on ' + AIMEAT_LABEL, free: 'Publish your own app for free' };
 
 /** Present in an already-badged document. The one string that makes a re-serve idempotent. */
@@ -177,13 +190,20 @@ export function badgeSnippet(words: BadgeWords = BADGE_WORDS_EN): string {
     // Every user-visible string goes through entities(): the glyphs here are exactly the ones that
     // were rendering as mojibake in a charset-less document. The bolt no longer needs it — SVG
     // markup is ASCII, which is a second thing a drawing buys over a glyph.
+    // With the serving AIMEAT's own address the badge links there, and the round button and its
+    // toggle carry the label (a tooltip, an accessible name). Without it, the aimeat.io markup as before.
+    const own = !!words.home;
+    // The serving AIMEAT's address and name come from its configuration, so they are escaped as well.
+    const label = own ? entities(escapeHtml(words.label)) : entities(words.label);
+    const href = own ? escapeHtml(words.home as string) : AIMEAT_HOME;
+    const site = own && words.site ? escapeHtml(words.site) : AIMEAT_LABEL;
     return '<div ' + BADGE_MARK + '>'
         + '<style>' + css + '</style>'
-        + '<input type="checkbox" id="aimeat-app-badge-open">'
-        + '<label for="aimeat-app-badge-open" aria-label="' + entities(words.label) + '">' + BOLT + '</label>'
-        + '<a href="' + AIMEAT_HOME + '" target="_blank" rel="noopener noreferrer" '
-        + 'aria-label="' + entities(words.label) + '">'
-        + '<span>' + entities(AIMEAT_LABEL) + '</span>'
+        + (own ? '<input type="checkbox" id="aimeat-app-badge-open" aria-label="' + label + '">' : '<input type="checkbox" id="aimeat-app-badge-open">')
+        + '<label for="aimeat-app-badge-open" aria-label="' + label + '"' + (own ? ' title="' + label + '"' : '') + '>' + BOLT + '</label>'
+        + '<a href="' + href + '" target="_blank" rel="noopener noreferrer" '
+        + 'aria-label="' + label + '">'
+        + '<span>' + entities(site) + '</span>'
         + '<span>' + entities('· ' + words.free) + '</span>'
         + '</a>'
         + '</div>';

@@ -8,11 +8,15 @@
  *   the prompt's markdown SOURCE into a <pre> — so a person who clicked Help got
  *   "## Step 0 — Orient yourself" and code fences.
  * @structure
- *   - HelpView — tab shell, with the page's own language choice (LangChoice)
+ *   - HelpView — tab shell (the language is the top bar's switch)
  *   - HumanHelp — the page for a person, read from public/help/help.<lang>.md (helpSections)
  *   - AgentHelp — the copyable prompt + the machine-readable entry points (AGENTS.md, llms.txt)
  * @usage import HelpView from '/views/help.js'
  * @version-history
+ *   v3.1.0 -- 2026-11-28 -- "For me" opens with the one first step every public page offers,
+ *       "Connect the AI you already use" (common.connectAiCta, to /v1/connect-your-ai), and the
+ *       getting-started text starts there too. The page's own FI/EN/ES switch is gone: the top bar has
+ *       one. "Ask your own AI" under the sections is a link, so the page has one loud action.
  *   v3.0.0 -- 2026-10-31 -- "For me" is written for the person who bought this AIMEAT, in one markdown
  *       file per language (public/help/help.{fi,en,es}.md), in the sections Jouni named: getting
  *       started (the first sentence to your AI), what it costs (the AI credit in euros, more credit,
@@ -45,7 +49,7 @@
 import { h } from 'preact';
 import { useState, useEffect } from 'preact/hooks';
 import htm from 'htm';
-import { t, getLocale, switchLocale, onLocaleChange } from '/js/i18n.js';
+import { t, getLocale, onLocaleChange } from '/js/i18n.js';
 import { useViewCSS } from '/components/useViewCSS.js';
 import { CopyButton } from '/components/CopyButton.js';
 import { Spinner } from '/components/Spinner.js';
@@ -115,6 +119,9 @@ function HumanHelp({ onAskAi }) {
   if (!sections) return html`<div class="hlp-loading"><${Spinner} /></div>`;
   return html`
     <div class="hlp-human">
+      <div class="hlp-first">
+        <a class="ld-sh-btn showroom-slab ld-sh-btn--hot showroom-slab--hot" href="/v1/connect-your-ai">${tr('common.connectAiCta', 'Connect the AI you already use →')}</a>
+      </div>
       <nav class="hlp-toc" aria-label=${tr('help.tocLabel', 'On this page')}>
         ${sections.filter(s => s.id).map(s => html`<a key=${s.id} href=${`#${s.id}`}
           onClick=${(e) => { e.preventDefault(); history.replaceState(null, '', `#${s.id}`); scrollToAsked(sections); }}>${s.title}</a>`)}
@@ -125,21 +132,10 @@ function HumanHelp({ onAskAi }) {
           <${Markdown} text=${s.body} />
         </section>`)}
       <div class="hlp-stuck">
-        <button class="hlp-btn" type="button" onClick=${onAskAi}>${tr('help.stuckAi', 'Ask your own AI: get the help prompt →')}</button>
+        <button class="hlp-door" type="button" onClick=${onAskAi}>${tr('help.stuckAi', 'Ask your own AI: get the help prompt →')}</button>
       </div>
     </div>
   `;
-}
-
-/** The page's own language choice: the same switch the header has, where a reader of this page looks. */
-function LangChoice() {
-  const [lang, setLang] = useState(getLocale());
-  useEffect(() => onLocaleChange(setLang), []);
-  return html`
-    <div class="hlp-langs" role="group" aria-label=${tr('help.langLabel', 'Language')}>
-      ${LANGS.map(l => html`<button key=${l} type="button" class=${`lang-btn ${lang === l ? 'active' : ''}`}
-        aria-pressed=${lang === l} onClick=${() => switchLocale(l)}>${l.toUpperCase()}</button>`)}
-    </div>`;
 }
 
 function AgentHelp({ prompt, loading, error }) {
@@ -193,7 +189,6 @@ export default function HelpView() {
       <div class="hlp-card">
         <div class="hlp-head">
           <h1 class="hlp-title">${tr('help.pageTitle', 'Help')}</h1>
-          <${LangChoice} />
         </div>
 
         <div class="hlp-tabs poster-row--thing" role="tablist">

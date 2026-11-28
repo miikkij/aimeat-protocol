@@ -10,7 +10,7 @@
  *   A page's own index (added for appcat): SideMenu({ label, index }) holds the parts; `index` draws
  *   them as the app catalogue's rail: the way home under a heavy rule, the menu's name beside its
  *   framed mark (SideMenuTitle), bold rows, every count in small grey typewriter letters (an item's
- *   `tally`), the open row's count on a coral chip, the smaller grey rows of a long list (`small`),
+ *   `tally`), the open row's count in that row's colour, the smaller grey rows of a long list (`small`),
  *   and under 900px every group a sideways strip of underlined capital words, the title and the
  *   group words hidden. An item that switches the page's view says so (`tab`: role tab, selected);
  *   a group may have no title, and a `role` and `label` (the view switch is a tab list).
@@ -24,6 +24,8 @@
  *          <${SideMenuTitle} mark="📚">My Apps<//>
  *          <${SideMenuGroup} role="tablist"><${SideMenuItem} tab tally active count=${12} onClick=${…}>Your apps<//><//><//>`
  * @version-history
+ *   v1.4.2 — 2026-11-28 — Comment only: an open row's tally is no longer on a coral chip
+ *     (side-menu.css v1.6.0); the markup is unchanged.
  *   v1.4.1 — 2026-11-27 — A group's fold mark is the small down Chevron instead of the ▼ letter;
  *     side-menu.css still turns it 180° while the group is open.
  *   v1.4.0 — 2026-11-26 — SideMenuHome's `count`: how many things wait for the person on the home, as
@@ -86,7 +88,7 @@ const PIN = html`<svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="tr
  * One item. `count` shows a coral count when it is a number above 0; `pin` ({ on, title, onToggle })
  * adds the pin that keeps the item under Pinned.
  * `tally` (added for appcat): the count is only how many, said whatever it is (0 too; '' says
- * nothing yet) in small grey typewriter letters, on a coral chip while the item is open. `small`: a
+ * nothing yet) in small grey typewriter letters, in the open row's colour while the item is open. `small`: a
  * row of a long list (a tag), smaller and grey. `tab`: the item switches the page's view (role tab,
  * aria-selected = active).
  * @param {{ active?: boolean, onClick: () => void, count?: number|string|null, tally?: boolean, small?: boolean, tab?: boolean,

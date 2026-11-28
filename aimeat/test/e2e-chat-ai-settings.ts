@@ -22,6 +22,8 @@
  *   - 1-9: the cases, in order
  * @usage cd aimeat && pnpm exec node --import tsx test/e2e-chat-ai-settings.ts
  * @version-history
+ *   v1.1.0 — 2026-11-28 — 10-12: the front page's wish after sign-up goes to the chat while it answers
+ *     and to the home while it does not, and an empty wish carries nothing (public/js/wish-rail.js).
  *   v1.0.0 — 2026-11-07 — Initial (Jouni, 2026-11-07).
  */
 import { spawn, type ChildProcess } from 'node:child_process';
@@ -34,6 +36,7 @@ import { nodeEntryArgs } from './helpers/node-entry.js';
 import { pinnedEnv } from './run-e2e-server.js';
 import { waitForServer } from './helpers/wait-for-server.js';
 import { ownerSignIn } from './helpers/owner-login.js';
+import { WISH_KEY, readWish, clearWish, wishLanding } from '../public/js/wish-rail.js';
 
 // Its own port, outside the 40251-up range sessions claim.
 const PORT = process.env.E2E_CHAT_AI_SETTINGS_PORT ?? '28501';
@@ -318,6 +321,55 @@ const textModel = async (token: string) => {
       } finally {
         await setConfig(op, { 'ai.openrouter_regions': 'eu,us,any', 'ai.openrouter_region': 'any' });
       }
+    });
+
+    // The front page's wish after sign-up (public/js/wish-rail.js), read against this node's real
+    // status for a person who has just made an account (decided 2026-11-28, Jouni).
+    const WISH = 'Haluan sovelluksen, jolla asiakkaat varaavat ajan';
+    const newcomer = await plainOwner('wish');
+    const tab = () => {
+      const m = new Map<string, string>();
+      return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => { m.set(k, v); }, removeItem: (k: string) => { m.delete(k); } };
+    };
+
+    await test('10. a wish typed on the front page goes to the chat while the chat answers, as before', async () => {
+      const store = tab();
+      store.setItem(WISH_KEY, WISH);
+      const to = await wishLanding(() => status(newcomer));
+      assert(to === '/v1/chat', `a ready chat takes the wish: ${to}`);
+      assert(readWish(store) === WISH, 'the wish waits for the chat composer to take it');
+    });
+
+    await test('11. with the chat off, or with an agent that does not start, the wish goes to the home and waits there', async () => {
+      const store = tab();
+      store.setItem(WISH_KEY, WISH);
+      const off = await setConfig(op, { 'ai.chat_agent_bin': '' });
+      assert(off.status === 200, `config ${off.status}`);
+      try {
+        const to = await wishLanding(() => status(newcomer));
+        assert(to === '/v1/home', `no chat agent: the home, got ${to}`);
+      } finally {
+        await setConfig(op, { 'ai.chat_agent_bin': process.execPath });
+      }
+      const down = await setConfig(op, { 'ai.chat_agent_bin': join(dbDir, 'no-such-agent', 'goose') });
+      assert(down.status === 200, `config ${down.status}`);
+      try {
+        const to = await wishLanding(() => status(newcomer));
+        assert(to === '/v1/home', `an agent that does not start: the home, got ${to}`);
+      } finally {
+        await setConfig(op, { 'ai.chat_agent_bin': process.execPath });
+      }
+      // Nothing was made from it: the sentence is still in the tab for the home's first task.
+      assert(readWish(store) === WISH, 'the home finds the wish');
+      clearWish(store);
+      assert(readWish(store) === '', 'removed when the person removes it');
+    });
+
+    await test('12. an empty or blank wish carries nothing to the home', async () => {
+      assert(readWish(tab()) === '', 'no wish: nothing to show');
+      const blank = tab();
+      blank.setItem(WISH_KEY, '   ');
+      assert(readWish(blank) === '', 'white space is no wish');
     });
   } finally {
     await stopServer(server);

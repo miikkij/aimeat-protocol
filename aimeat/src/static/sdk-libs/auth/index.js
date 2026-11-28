@@ -10,6 +10,8 @@
  *   listeners; attach('auth', auth) + version.
  * @usage <script src="/v1/libs/aimeat-auth.js"></script>  const s = await AIMEAT.auth.login();
  * @version-history
+ *   v1.10.2 — 2026-11-28 — The owed sign-in details step restores the session with auth._restore(), so
+ *     a page load never prints login()'s click warning. The surface apps see stays the same.
  *   2026-11-28 — Comments only: setLang, setPalette and getPalettes say what they do.
  *   v1.10.1 — 2026-11-14 — auth, refreshOnFocus and authApi come from auth.js, which registers the
  *     sign-in dialog and the pill for session.js (two import cycles end). The surface apps see, and
@@ -96,7 +98,8 @@ function maybeShowAuthError() {
 }
 
 function showOwedKeyCredentials() {
-  Promise.all([loadModalI18n(currentModalLang()), auth.login()]).then(function (got) {
+  // The restore itself, not login(): this runs on load, and login()'s click warning is for a button.
+  Promise.all([loadModalI18n(currentModalLang()), auth._restore()]).then(function (got) {
     var session = /** @type {any} */ (got[1]);
     if (!session || !session.jwt) return null;
     return authApi('/v1/ghii/key-credentials', session.jwt, { method: 'POST', body: '{}' }).then(function (r) {

@@ -18,6 +18,7 @@
  *   StatsBlock · TransparencyBlock · PortalTextBlock · PortalBoardBlock
  * @usage Reached through views/surface/block-map.js, never imported directly by a view.
  * @version-history
+ *   v1.5.1 — 2026-11-28 — The last-word block passes navigate: it ends on connecting the AI.
  *   v1.5.0 — 2026-11-07 — The pitch line is the story's one line (aimeatStory.oneLine; docs/AIMEAT-Story.md), not "the Linux of AI".
  *   v1.4.0 — 2026-10-16 — portal.text and portal.board show the AI label a passage or a post owes
  *     (components/ai-label.js): the passage's record from /v1/provenance/:id, each post's from its
@@ -213,8 +214,8 @@ export function V2LinuxBlock() {
   return html`<${LinuxLine} />`;
 }
 
-export function V2CloseBlock() {
-  return html`<${Close2} />`;
+export function V2CloseBlock(/** @type {{ ctx?: any }} */ { ctx } = {}) {
+  return html`<${Close2} navigate=${nav(ctx)} />`;
 }
 
 /** The latest posts from one board. Only system and public boards ever answer. */

@@ -16,6 +16,8 @@
  *   - ChatView — the page: status, conversations, one live turn
  * @usage import ChatView from '/views/chat.js'
  * @version-history
+ *   2026-11-28: While the chat is off or has no AI, the AI notice and the model credit are not shown:
+ *     nothing answers, so the reason it cannot answer stands alone (usability review 2026-11-28).
  *   2026-11-07: A chat that cannot answer says why and who can change it (ChatUnavailable) in place of
  *     the developer's English note; the rail shows the model, region and key with what may change
  *     here (ChatAiSettings), read from GET /v1/chat/status `state` and `ai` (Jouni, 2026-11-07).
@@ -649,6 +651,9 @@ export default function ChatView() {
     const openChoices = busy || runningElsewhere ? [] : choicesIn(lastAgentTurn?.text);
     // The chat answers only in state `ready`; a server from before `state` answers `enabled` alone.
     const disabled = status ? (status.state ? status.state !== 'ready' : !status.enabled) : false;
+    // Off, or with no AI to answer: nothing here talks to a person, so the notice about talking to an
+    // AI and the model credit wait until it can, and the reason it cannot (ChatUnavailable) stands alone.
+    const chatOff = disabled && !!status?.state;
 
     return html`
         <${ConversationFrame} list=${listOpen}>
@@ -678,7 +683,7 @@ export default function ChatView() {
                 <${ConversationFoot}>
                     ${/* A buyer gets one press, "Mikä tekoäly tässä vastaa?", for the notice and the
                           model behind it, in place of three (v31 K32). */''}
-                    ${customerNode()
+                    ${chatOff ? '' : customerNode()
                         ? html`<${AiNotice} compact=${true} line=${tr('chat.buyerAiLine', 'You are talking with your own AI.')} moreLabel=${tr('chat.whatAnswers', 'What AI answers here?')}
                             extra=${html`<${GooseCredit} model=${status?.model} open=${true} />`} />`
                         : html`<${AiNotice} compact=${true} /><${GooseCredit} model=${status?.model} />`}
@@ -705,7 +710,7 @@ export default function ChatView() {
                 ${/* The phone keeps the notice where the person is looking: full on the first
                       conversation, one line from the first answer onwards. The desktop reads it in
                       the rail, so this copy is phone-only via CSS. */''}
-                <${AiNotice} main compact=${turns.length > 0 || threads.length > 1} />
+                ${!chatOff && html`<${AiNotice} main compact=${turns.length > 0 || threads.length > 1} />`}
                 ${showMobileNudge && html`<${MobileNudge} onDismiss=${dismissNudge} />`}
                 ${hasTalked && !showMobileNudge && html`<${InstallCta} compact=${true} />`}
 

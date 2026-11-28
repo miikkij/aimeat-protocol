@@ -20,6 +20,9 @@
  * @structure meta · VersionsSection({ d }) · sittingsOf(versions) · chartBars(stamps)
  * @usage loaded by the detail view: import('./sections/versions.js')
  * @version-history
+ *   v1.3.0 — 2026-11-28 — Shown to the app's owner and builders only (usability review): a visitor saw
+ *     the work sessions and the publishes per day, which are the builders' facts. The node's versions
+ *     list stays public; only this section of the page is no longer drawn for a visitor.
  *   v1.2.1 — 2026-11-22 — The counts of versions, work sessions and publishes read their `_one`
  *     form (xn), so one of each no longer reads "1 work sessions" or "1 työjaksoa".
  *   v1.2.0 — 2026-09-27 — Parity pass (sections-b): the chapter's lead, the span line and the caveat
@@ -51,7 +54,9 @@ import { noticeKind } from '/views/appcat/sections/app-write.js';
 
 const html = htm.bind(h);
 
-export const meta = { id: 'versions', title: 'detail.versions', show: () => true };
+// The versions, their work sessions and the publishes per day are the app's builders' (usability
+// review, 2026-11-28): a visitor's page leads with what the app does and Open app.
+export const meta = { id: 'versions', title: 'detail.versions', show: (d) => !!(d && (d.isOwn || d.isBuilder)) };
 
 const DAY = 24 * 60 * 60 * 1000;
 /** One part, in the one-part chart's coral. */

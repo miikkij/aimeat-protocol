@@ -21,6 +21,8 @@
  * @structure meta · ActionsSection({ d })
  * @usage loaded by the detail view: import('./sections/actions.js')
  * @version-history
+ *   v1.2.2 — 2026-11-28 — Setting or clearing the screenshot reads the listing again, so its
+ *     has_screenshot follows and the masthead asks for a picture only when there is one (detail.js).
  *   v1.2.1 — 2026-10-25 — The app handed to the AI prompt names its owner and whether it is the
  *     viewer's own, so a connected AI changes the app on the node (or copies somebody else's first).
  *   v1.2.0 — 2026-10-18 — Improve with AI, Publish and the two screenshot doors are the owner's only: a visitor saw
@@ -131,6 +133,8 @@ export default function ActionsSection({ d }) {
       const screenshot = await readBase64(file);
       await apiPost(shotPath(), { screenshot, screenshot_mime_type: file.type || 'image/png' });
       d.notice(x('actions.shotSet'), 'info');
+      // The listing says whether the app has a screenshot, and the masthead asks for one only then.
+      reloadCatalog();
     } catch (e) {
       d.notice(x('actions.failed', { message: e.message || 'HTTP error' }), 'error');
     }
@@ -143,6 +147,7 @@ export default function ActionsSection({ d }) {
     try {
       const res = await apiDelete(shotPath());
       d.notice((res && res.data && res.data.note) || x('actions.shotCleared'), 'success');
+      reloadCatalog();
     } catch (e) {
       d.notice(x('actions.failed', { message: e.message || 'HTTP error' }), 'error');
     }

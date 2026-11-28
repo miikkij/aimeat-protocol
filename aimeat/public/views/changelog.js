@@ -14,6 +14,12 @@
  * @structure monthKey · monthLabel · entryId · default export Changelog({ navigate })
  * @usage routed at /v1/changelog by spa.html; listed in routes/portal.ts spaRoutes
  * @version-history
+ *   v1.2.0 — 2026-11-28 — Opens on "Only the important ones" (all entries when none is marked), with
+ *     the month rail built from the entries shown. A month heading is the month's name in the page
+ *     language ("Marraskuu 2026"), not a date. The version number, the entry's #address and the
+ *     "for machines" JSON box are no longer shown to a person (each entry keeps its id, so the
+ *     addresses still work). The kind and reader filters sit in one closed row, under their own
+ *     labels. Long words wrap, so nothing is cut at 360 px.
  *   v1.1.2 — 2026-10-29 — The search field is kept out of password managers (autocomplete off, data-lpignore, data-1p-ignore, data-bwignore, data-form-type="other"): LastPass wrote the owner's sign-in name into a find field.
  *   v1.1.1 — 2026-10-27 — Its text fields stop at the server's input limits (js/input-limits.js; wish wish-sy-tteiden-validointi-pituusrajat-ja-roskan-torjunta-palveli).
  *   v1.1.0 — 2026-10-18 — Each entry shows whom it is for, its one-line summary, a highlight tag and a
@@ -23,7 +29,7 @@
  *   v1.0.0 — 2026-08-28 — Initial, built to the design canvas "Changelog and Build Story".
  */
 import { h } from 'preact';
-import { useState, useEffect, useMemo } from 'preact/hooks';
+import { useState, useEffect, useMemo, useRef } from 'preact/hooks';
 import htm from 'htm';
 const html = htm.bind(h);
 import { t, getLocale, onLocaleChange } from '/js/i18n.js';
@@ -32,6 +38,7 @@ import { swallowed } from '/js/swallowed.js';
 import { entryAddress, audienceOf, AUDIENCES } from '/js/services/news.js';
 import { INPUT_LIMITS } from '/js/input-limits.js';
 import { Mark } from '/components/Mark.js';
+import { date as fmtCalendarDate } from '/js/format.js';
 
 // t() echoes the key when a translation is missing — fall back to readable English.
 const tr = (key, fallback) => { const v = t(key); return v && v !== key ? v : fallback; };
@@ -41,11 +48,15 @@ const KINDS = ['feature', 'fix', 'security', 'notice'];
 /** "2026-08-28" → "2026-08", the rail's unit. */
 function monthKey(date) { return String(date || '').slice(0, 7); }
 
-/** "2026-08" → "August 2026" in the app's language, the same rule fmtDate follows. */
+/** "2026-08" → "August 2026" / "Elokuu 2026", from the shared formatter with the month spelled out.
+ *  fmtDate gives a day ("1.8.2026"), which read as a date under a month heading. The zone is UTC
+ *  because the key is a calendar month, not a moment. */
 function monthLabel(key) {
   try {
     const d = new Date(key + '-01T12:00:00Z');
-    return isNaN(d.getTime()) ? key : fmtDate(d, { month: 'long', year: 'numeric' });
+    if (isNaN(d.getTime())) return key;
+    const s = fmtCalendarDate(d, { month: 'long', year: 'numeric', timeZone: 'UTC' });
+    return s.charAt(0).toUpperCase() + s.slice(1);
   } catch (err) { swallowed('changelog: monthLabel', err); return key; }
 }
 
@@ -65,7 +76,8 @@ export default function Changelog({ navigate }) {
   const [entries, setEntries] = useState(null);
   const [kind, setKind] = useState('all');
   const [who, setWho] = useState('all');
-  const [onlyHighlights, setOnlyHighlights] = useState(false);
+  // The page opens on the important ones; the whole log is one press away.
+  const [onlyHighlights, setOnlyHighlights] = useState(true);
   const [q, setQ] = useState('');
   // The entries carry their own translations, so a language switch re-renders them.
   const [lang, setLang] = useState(getLocale());
@@ -79,12 +91,17 @@ export default function Changelog({ navigate }) {
       .catch(err => { swallowed('changelog: load', err); setEntries([]); });
   }, []);
 
-  // Once the list is in, an address in the URL (#2026-08-28) scrolls to its entry.
+  // Once the list is in, an address in the URL (#2026-08-28) scrolls to its entry. An entry that is
+  // not among the important ones opens the whole log first, once.
+  const hashDone = useRef(false);
   useEffect(() => {
-    if (!entries?.length || !window.location.hash) return;
-    const el = document.getElementById(window.location.hash.slice(1));
-    if (el) el.scrollIntoView({ block: 'start' });
-  }, [entries]);
+    if (hashDone.current || !entries?.length || !window.location.hash) return;
+    const id = window.location.hash.slice(1);
+    const el = document.getElementById(id);
+    if (el) { hashDone.current = true; el.scrollIntoView({ block: 'start' }); return; }
+    if (onlyHighlights && entries.some((_, i) => entryId(entries, i) === id)) setOnlyHighlights(false);
+    else hashDone.current = true;
+  }, [entries, onlyHighlights]);
 
   const all = useMemo(() => entries || [], [entries]);
   const ids = useMemo(() => all.map((_, i) => entryId(all, i)), [all]);
@@ -99,19 +116,23 @@ export default function Changelog({ navigate }) {
     c.highlights = all.filter(e => e.highlight === true).length;
     return c;
   }, [all]);
-  const months = useMemo(() => {
-    const m = new Map();
-    for (const e of all) { const k = monthKey(e.date); m.set(k, (m.get(k) || 0) + 1); }
-    return [...m.entries()];
-  }, [all]);
+  // A log with nothing marked important shows everything rather than an empty page.
+  const highlightsOnly = onlyHighlights && (whoCounts.highlights || 0) > 0;
 
   const ql = q.trim().toLowerCase();
   const shown = all
     .map((e, i) => ({ e, i }))
     .filter(({ e }) => kind === 'all' || (e.kind || 'notice') === kind)
     .filter(({ e }) => who === 'all' || audienceOf(e).includes(who))
-    .filter(({ e }) => !onlyHighlights || e.highlight === true)
+    .filter(({ e }) => !highlightsOnly || e.highlight === true)
     .filter(({ e }) => !ql || [pick(e.title, lang), pick(e.summary, lang), pick(e.body, lang)].some(s => s.toLowerCase().includes(ql)));
+
+  // The rail lists the months of the entries on screen, so every month in it scrolls somewhere.
+  const months = (() => {
+    const m = new Map();
+    for (const { e } of shown) { const k = monthKey(e.date); m.set(k, (m.get(k) || 0) + 1); }
+    return [...m.entries()];
+  })();
 
   // The month headings are drawn where a month begins in the SHOWN list, so a filter never
   // leaves an empty heading behind.
@@ -127,30 +148,43 @@ export default function Changelog({ navigate }) {
       </section>
 
       <div class="chg-bar">
-        <div class="chg-chips" role="group" aria-label=${tr('changelog.filterLabel', 'Show only')}>
-          <button type="button" class=${`chg-chip ${kind === 'all' ? 'is-on' : ''}`} aria-pressed=${kind === 'all'} onClick=${() => setKind('all')}>
-            ${tr('changelog.all', 'All')} · ${counts.all}
-          </button>
-          ${KINDS.map(k => html`
-            <button type="button" key=${k} class=${`chg-chip ${kind === k ? 'is-on' : ''}`} aria-pressed=${kind === k} onClick=${() => setKind(k)}>
-              ${KIND_LABEL[k]()} · ${counts[k] || 0}
-            </button>`)}
-        </div>
-        <div class="chg-chips" role="group" aria-label=${tr('changelog.whoLabel', 'For whom')}>
-          <button type="button" class=${`chg-chip ${who === 'all' ? 'is-on' : ''}`} aria-pressed=${who === 'all'} onClick=${() => setWho('all')}>
-            ${tr('changelog.everyone', 'Everyone')}
-          </button>
-          ${AUDIENCES.map(a => html`
-            <button type="button" key=${a} class=${`chg-chip ${who === a ? 'is-on' : ''}`} aria-pressed=${who === a} onClick=${() => setWho(a)}>
-              ${WHO[a]()} · ${whoCounts[a] || 0}
-            </button>`)}
-          <button type="button" class=${`chg-chip ${onlyHighlights ? 'is-on' : ''}`} aria-pressed=${onlyHighlights} onClick=${() => setOnlyHighlights(v => !v)}>
+        <div class="chg-chips" role="group" aria-label=${tr('changelog.onlyHighlights', 'Only the important ones')}>
+          <button type="button" class=${`chg-chip ${highlightsOnly ? 'is-on' : ''}`} aria-pressed=${highlightsOnly}
+            disabled=${!(whoCounts.highlights > 0)} onClick=${() => setOnlyHighlights(true)}>
             ${tr('changelog.onlyHighlights', 'Only the important ones')} · ${whoCounts.highlights || 0}
+          </button>
+          <button type="button" class=${`chg-chip ${!highlightsOnly ? 'is-on' : ''}`} aria-pressed=${!highlightsOnly} onClick=${() => setOnlyHighlights(false)}>
+            ${tr('changelog.all', 'All')} · ${counts.all}
           </button>
         </div>
         <input class="chg-search" type="search" maxLength=${INPUT_LIMITS.line} value=${q}
           autocomplete="off" data-lpignore="true" data-1p-ignore="true" data-bwignore="true" data-form-type="other" onInput=${(e) => setQ(e.target.value)}
           placeholder=${tr('changelog.searchPh', 'Search the log…')} aria-label=${tr('changelog.searchPh', 'Search the log')} />
+        <details class="chg-more">
+          <summary class="chg-more-row">${tr('changelog.moreFilters', 'Filter by kind or reader')}</summary>
+          <div class="chg-more-body">
+            <span class="chg-group-label">${tr('changelog.kindLabel', 'Kind of change')}</span>
+            <div class="chg-chips" role="group" aria-label=${tr('changelog.kindLabel', 'Kind of change')}>
+              <button type="button" class=${`chg-chip ${kind === 'all' ? 'is-on' : ''}`} aria-pressed=${kind === 'all'} onClick=${() => setKind('all')}>
+                ${tr('changelog.all', 'All')}
+              </button>
+              ${KINDS.map(k => html`
+                <button type="button" key=${k} class=${`chg-chip ${kind === k ? 'is-on' : ''}`} aria-pressed=${kind === k} onClick=${() => setKind(k)}>
+                  ${KIND_LABEL[k]()} · ${counts[k] || 0}
+                </button>`)}
+            </div>
+            <span class="chg-group-label">${tr('changelog.whoLabel', 'For whom')}</span>
+            <div class="chg-chips" role="group" aria-label=${tr('changelog.whoLabel', 'For whom')}>
+              <button type="button" class=${`chg-chip ${who === 'all' ? 'is-on' : ''}`} aria-pressed=${who === 'all'} onClick=${() => setWho('all')}>
+                ${tr('changelog.everyone', 'Everyone')}
+              </button>
+              ${AUDIENCES.map(a => html`
+                <button type="button" key=${a} class=${`chg-chip ${who === a ? 'is-on' : ''}`} aria-pressed=${who === a} onClick=${() => setWho(a)}>
+                  ${WHO[a]()} · ${whoCounts[a] || 0}
+                </button>`)}
+            </div>
+          </div>
+        </details>
       </div>
 
       <div class="chg-body">
@@ -161,11 +195,6 @@ export default function Changelog({ navigate }) {
               onClick=${(e) => { e.preventDefault(); document.getElementById('m-' + k)?.scrollIntoView({ block: 'start', behavior: 'smooth' }); }}>
               ${monthLabel(k)} · ${n}
             </a>`)}
-          <div class="ld-sh-box poster-aside chg-rail-json">
-            <span class="ld-sh-box-label">${tr('changelog.machinesLabel', 'For machines:')}</span>
-            ${' '}${tr('changelog.machines', 'the same log as JSON, one entry per change, in both languages:')}${' '}
-            <a href="/changelog.json">/changelog.json</a>
-          </div>
         </aside>
 
         <div class="chg-list">
@@ -187,8 +216,6 @@ export default function Changelog({ navigate }) {
                   ${e.highlight === true ? html`<${Mark} tone="sun">${tr('news.highlights', 'Important')}<//>` : ''}
                   <span class=${'chg-kind chg-kind-' + k}>${(KIND_LABEL[k] || KIND_LABEL.notice)()}</span>
                   <span class="chg-who">${tr('news.for', 'For: {who}').replace('{who}', audienceOf(e).map(a => WHO[a]()).join(', '))}</span>
-                  ${e.version ? html`<span class="chg-version">v${e.version}</span>` : ''}
-                  <a class="chg-anchor" href=${'#' + id} title=${tr('changelog.anchor', 'The address of this entry')}>#${id}</a>
                 </div>
                 <h3 class="chg-entry-title">${pick(e.title, lang)}</h3>
                 ${pick(e.summary, lang) ? html`<p class="chg-entry-summary">${pick(e.summary, lang)}</p>` : ''}
@@ -201,9 +228,9 @@ export default function Changelog({ navigate }) {
 
       <section class="chg-close">
         <p>
-          <span class="chg-close-label">${tr('landing.dogfoodLabel', 'Why it improves this fast:')}</span>
+          <span class="chg-close-label">${tr('changelog.closeLabel', 'Why it improves this fast:')}</span>
           ${' '}
-          ${tr('landing.dogfoodText', 'AIMEAT is built with AIMEAT, every day. The agents you can adopt are the ones building the platform, and every rough edge gets found by us before it finds you.')}
+          ${tr('changelog.closeText', 'AIMEAT is built with AIMEAT, every day. The agents you can adopt are the same ones building the platform, and we run into the rough edges before you do.')}
           ${' '}
           <a href="/v1/portal" onClick=${(e) => { e.preventDefault(); navigate('/v1/portal'); }}>${tr('changelog.back', 'Back to the front page →')}</a>
         </p>

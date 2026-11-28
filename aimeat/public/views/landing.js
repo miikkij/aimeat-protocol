@@ -24,6 +24,9 @@
  * @structure default export Landing({ navigate })
  * @usage routed at /v1/portal (and '/' for browsers) by spa.html
  * @version-history
+ *   v7.3.2 — 2026-11-28 — A waiting wish forwards to the chat while it answers and to the home while it
+ *     does not (landing-doors.js wishPath); the home shows the wish as the first task.
+ *   v7.3.1 — 2026-11-28 — The last word gets navigate: it ends on connecting the AI, in the SPA.
  *   v7.3.0 — 2026-11-04 — A sign-in on the way back to an agent connect page does not forward to the
  *     start page: js/sign-in-return.js takes the person back to the approval.
  *   v7.2.0 — 2026-10-31 — A node the store sold shows its owner's start page (owner-start.js) instead of
@@ -119,7 +122,7 @@ import { getLocale } from '/js/i18n.js';
 import { apiGet } from '/js/api.js';
 import { SurfaceRenderer, useSurfaceLayout } from '/views/surface/renderer.js';
 import NodeTotals from './landing-node-totals.js';
-import { storeWish, hasStoredWish } from './landing-doors.js';
+import { storeWish, hasStoredWish, wishPath } from './landing-doors.js';
 import { StoreSection, TrustList } from './landing-showroom-rooms.js';
 import { Hero2, TenSeconds, LinuxLine, Close2 } from './landing-v2.js';
 import { Projector } from './landing-v2-projector.js';
@@ -165,8 +168,9 @@ export default function Landing({ navigate }) {
         const raw = localStorage.getItem('aimeat_session');
         if (raw && JSON.parse(raw)?.jwt) {
           // A wish waiting in this tab outranks the usual landing: the person said what they
-          // need, so they arrive in the chat where the composer is already holding it.
-          if (hasStoredWish()) { navigate('/v1/chat'); return true; }
+          // need, so they arrive in the chat where the composer is already holding it. A chat that
+          // cannot answer sends them to the home instead, where the wish is the first task.
+          if (hasStoredWish()) { wishPath().then((path) => navigate(path)); return true; }
           landingFor().then((path) => navigate(path));
           return true;
         }
@@ -257,8 +261,8 @@ export default function Landing({ navigate }) {
       <${LinuxLine} />
       <${TrustList} navigate=${navigate} />
 
-      <!-- 8. The last word, and the way back up to the wish box. -->
-      <${Close2} />
+      <!-- 8. The last word, and the page's one next step: connect the AI the visitor already uses. -->
+      <${Close2} navigate=${navigate} />
 
       ${/* The footer this page used to carry (Docs, Run your own node, GitHub, For developers,
             AI transparency) is the shell's SiteFooter now — spa.html renders it under every

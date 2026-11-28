@@ -15,6 +15,10 @@
  * @structure BEATS · BeatRail · default export ConnectStory({ navigate })
  * @usage routed at /v1/connect-your-ai by spa.html; listed in routes/portal.ts spaRoutes
  * @version-history
+ *   v1.2.0 -- 2026-11-28 -- The second step shows this AIMEAT's own MCP address (location.origin + /v1/mcp,
+ *     as /v1/start's playbook builds it) with a copy button, so "one address, one minute" has the
+ *     address on the page. The three lines under it lose their numbers (they repeated the step
+ *     numbers), and the AI names read as a plain row of names, not as buttons.
  *   v1.1.1 -- 2026-11-15 -- The fallbacks say steps, a connection and "Your account", as en.json does,
  *     in place of a road and a door.
  *   v1.1.0 -- 2026-09-13 -- Compose the existing ink top rule from poster.css.
@@ -28,6 +32,7 @@ const html = htm.bind(h);
 import { t } from '/js/i18n.js';
 import { showLoginModal, getSession } from '/js/services/auth.js';
 import { swallowed } from '/js/swallowed.js';
+import { CopyButton } from '/components/CopyButton.js';
 
 // t() echoes the key when a translation is missing — fall back to readable English.
 const tr = (key, fallback) => { const v = t(key); return v && v !== key ? v : fallback; };
@@ -66,6 +71,9 @@ function BeatRail({ current }) {
 }
 
 export default function ConnectStory({ navigate }) {
+  // The address an AI tool's connector takes: this AIMEAT's MCP endpoint, built the way the
+  // /v1/start playbook builds it (views/start.js).
+  const mcpUrl = `${location.origin}/v1/mcp`;
   const [current, setCurrent] = useState('pick');
   const [signedIn, setSignedIn] = useState(false);
 
@@ -123,7 +131,7 @@ export default function ConnectStory({ navigate }) {
           <span class="bs-num">1</span>
           <h2 class="ld-sh-h2"><span>${tr('connectStory.b1Title1', 'Pick the AI')}</span><span class="ld-sh-accent">${tr('connectStory.b1Title2', 'you already use')}</span></h2>
           <p class="ld-sh-text">${tr('connectStory.b1Text', 'No new subscription and no new app to learn. The chat you already have gets a connection to AIMEAT; you keep talking to it the way you always do.')}</p>
-          <div class="cs-platforms" role="list">
+          <div class="cs-platforms" role="list" aria-label=${tr('connectStory.b1WorksLabel', 'Works with:')}>
             ${PLATFORMS.map(p => html`
               <span key=${p.id} class="cs-platform" role="listitem">
                 <img class="cs-platform-icon" src=${'/img/platforms/' + p.id + '.png'} width="28" height="28" alt="" loading="lazy" />
@@ -142,12 +150,18 @@ export default function ConnectStory({ navigate }) {
         <div class="bs-beat-copy">
           <span class="bs-num">2</span>
           <h2 class="ld-sh-h2"><span>${tr('connectStory.b2Title1', 'Plug it in:')}</span><span class="ld-sh-accent">${tr('connectStory.b2Title2', 'one address, one minute')}</span></h2>
-          <p class="ld-sh-text">${tr('connectStory.b2Text', 'Every AI tool has a place for connectors. You give it the address of this AIMEAT, it asks you to approve the connection, and you say yes. The guided path shows the exact clicks for your tool, and checks each one as you go.')}</p>
-          <div class="cs-steps">
-            <span class="cs-step"><span class="cs-step-n">1</span>${tr('landing.connectLoop1', 'Add this service as a connector in your AI tool')}</span>
-            <span class="cs-step"><span class="cs-step-n">2</span>${tr('connectStory.b2Approve', 'Approve it once, here, with your own account')}</span>
-            <span class="cs-step"><span class="cs-step-n">3</span>${tr('connectStory.b2Done', 'Done. Nothing to install, nothing to keep running')}</span>
+          <p class="ld-sh-text">${tr('connectStory.b2Text', 'Every AI tool has a place for connectors. Copy the address below into it, then approve the connection once with your own account. The guided path shows the exact clicks for your tool, and checks each one as you go.')}</p>
+          <div class="cs-address poster-frame">
+            <span class="cs-address-label">${tr('connectStory.addressLabel', 'The connection address of this AIMEAT')}</span>
+            <code class="cs-address-url">${mcpUrl}</code>
+            <${CopyButton} text=${mcpUrl} className="ld-sh-btn showroom-slab ld-sh-btn--ink showroom-slab--ink cs-address-copy"
+              label=${tr('connectStory.copyAddress', 'Copy the address')} copiedLabel=${tr('common.copied', 'Copied')} />
           </div>
+          <ul class="cs-steps">
+            <li class="cs-step">${tr('landing.connectLoop1', 'Add this service as a connector in your AI tool')}</li>
+            <li class="cs-step">${tr('connectStory.b2Approve', 'Approve it once, here, with your own account')}</li>
+            <li class="cs-step">${tr('connectStory.b2Done', 'Done. Nothing to install, nothing to keep running')}</li>
+          </ul>
         </div>
       </section>
 

@@ -7,6 +7,8 @@
  *   scroll sideways inside their own box and the page never does, and the wider screen only adds
  *   room. Shapes come from poster.css; this sheet owns the layout.
  * @version-history
+ *   v1.2.0 - 2026-11-28 - A group is a closed <details> row (.ev-summary) with its row count and an
+ *     arrow that turns when it is open.
  *   v1.1.0 - 2026-09-15 - Feature links, readable phone tables and generated initial content.
  *   v1.0.0 — 2026-09-15 — Initial (TARGET-077).
  */
@@ -51,8 +53,16 @@
 .ev-legend { margin: 0; font-family: var(--font-showroom-body); font-size: .9rem; color: var(--text-dim); }
 
 /* A group: heading with its number on the sun, the lead, the table in its own scrolling box. */
-.ev-group { display: flex; flex-direction: column; gap: .8rem; padding-top: 1.5rem; scroll-margin-top: calc(var(--nav-height, 56px) + 1rem); }
+.ev-group { display: block; padding-top: 1.5rem; scroll-margin-top: calc(var(--nav-height, 56px) + 1rem); }
 .ev-h2 { margin: 0; font-family: var(--font-showroom); font-weight: 400; text-transform: uppercase; font-size: clamp(1.4rem, 3vw, 2.2rem); line-height: 1.05; display: flex; align-items: baseline; gap: .5rem; }
+/* A group is a <details>: its summary is the heading row a person presses to open the rows. */
+.ev-summary { cursor: pointer; list-style: none; }
+.ev-summary::-webkit-details-marker { display: none; }
+.ev-summary .ev-h2::after { content: '→'; margin-left: auto; font-size: .7em; color: var(--text-dim); }
+.ev-group[open] > .ev-summary .ev-h2::after { content: '↓'; }
+.ev-summary:hover .ev-h2 { color: var(--accent); }
+.ev-group > :not(summary) { margin-top: .8rem; }
+.ev-rows { font-size: .6em; color: var(--text-dim); }
 .ev-num { display: inline-block; min-width: 1.6em; padding: 0 .25em; text-align: center; font-size: .75em; line-height: 1.4; box-shadow: 3px 3px 0 var(--text); }
 .ev-tablebox { width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; box-shadow: 8px 8px 0 var(--text); }
 .ev-table { width: 100%; border-collapse: collapse; font-family: var(--font-showroom-body); font-size: .92rem; line-height: 1.5; }

@@ -17,6 +17,9 @@
  *   OwnAimeatBlock · TrustBlock · StepsBlock
  * @usage Reached through views/surface/block-map.js, never imported directly by a view.
  * @version-history
+ *   2026-11-28: WaitingBlock shows before the first connection too, when something already waits: the
+ *     top bar counted the operator's welcome message on Home and the home had no part that listed it
+ *     (usability review 2026-11-28). With nothing waiting a new person's home is unchanged.
  *   2026-11-26: WaitingBlock reads under the key and the address of views/home/waiting-data.js, which
  *     the top bar and the side menu read too: one request for the three. The strings are unchanged.
  *   2026-11-25: WaitingBlock, "Waiting for you" (views/home/waiting-band.js, GET /v1/home/waiting): one
@@ -251,8 +254,12 @@ export function WaitingBlock(/** @type {{ ctx?: any, props?: Record<string, any>
   const { state } = useHomeState();
   // The key and the address the top bar and the side menu read with (views/home/waiting-data.js):
   // at the default row count the three share one request.
-  const { data } = useShared(waitingKey(max), state?.initialized ? waitingPath(max) : '', WAITING_DOMAINS);
-  if (!state?.initialized || !data) return null;
+  // Before the first connection the steps say what comes next, so the band shows only when something
+  // already waits (a message from the operator, an invitation): the top bar counts it, and the count
+  // has to lead to the place that lists it. The read is the top bar's own, so it costs no request.
+  const { data } = useShared(waitingKey(max), state ? waitingPath(max) : '', WAITING_DOMAINS);
+  if (!state || !data) return null;
+  if (!state.initialized && !(Number(data.total) > 0 || Number(data.by_kind?.unread) > 0)) return null;
   // The count the home's contents rail shows beside this band: everything that waits.
   return html`<div class="rail-mark" data-rail-count=${data.total ? String(data.total) : ''}>
     <${WaitingBand} data=${data} navigate=${ctx?.navigate} />

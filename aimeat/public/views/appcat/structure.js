@@ -22,6 +22,10 @@
  * @structure AppStructure (default) · StepsSection · SidePanel · LiveLine
  * @usage routed at /v1/appcat/structure by spa.html (and portal.ts spaRoutes).
  * @version-history
+ *   v1.3.0 — 2026-11-28 — Usability review: a missing step's mark and the next step's box are in the
+ *     waiting colour (Mark status attention, Box waiting), because both wait for the person, and a step
+ *     the AI has in progress is no longer drawn in it; the six "Open in the catalogue" buttons on the
+ *     steps are one, in the box that says where the app is.
  *   v1.2.0 — 2026-11-01 — When the app is published and no step waits, the next-step box says so and
  *     carries "Open the app", which opens the published app in a new tab (Jouni, 2026-11-01).
  *   v1.1.0 — 2026-11-01 — The page opens the live stream (relayLiveUpdates). Until now it listened for
@@ -60,8 +64,11 @@ import { findApp } from '/views/appcat/store.js';
 
 const html = htm.bind(h);
 
-/** The status mark of a step: the poster.css status tone its state reads as. */
-const STATE_TONE = { fine: 'fine', progress: 'attention', optional: 'off', not_needed: 'off', missing: 'danger', later: 'off' };
+/**
+ * The status mark of a step: the poster.css status tone its state reads as. The attention tone is
+ * for what waits for the person (a missing step); a step the AI is on waits for nobody.
+ */
+const STATE_TONE = { fine: 'fine', progress: 'off', optional: 'off', not_needed: 'off', missing: 'attention', later: 'off' };
 
 /** Said on the window when this page moves between its overview and a picker. */
 const STEP_EVENT = 'aimeat-structure-step';
@@ -86,15 +93,14 @@ function go(navigate, ref, step) {
 const detailHref = (ref) => `/v1/appcat?app=${encodeURIComponent(`${ref.owner}/${ref.filename}`)}`;
 
 
-/** What each step's door does: open a picker, the app's page, or nothing yet. */
-function doorOf(step, s, ref, navigate) {
+/**
+ * What each step's door does: open a picker, or nothing. The app's page in the catalogue is one door
+ * in the box that says where the app is (SidePanel), not the same button on six steps.
+ */
+function doorOf(step, ref, navigate) {
   switch (step.id) {
     case 'layout': return { label: x('structure.door.layout'), onClick: () => go(navigate, ref, 'layout') };
     case 'look': return { label: x('structure.door.look'), onClick: () => go(navigate, ref, 'look') };
-    case 'build': return s.published ? { label: x('structure.door.open'), href: detailHref(ref) } : null;
-    case 'purpose': case 'data': case 'builders': case 'requirements':
-      return s.published ? { label: x('structure.door.detail'), href: detailHref(ref) } : null;
-    case 'visibility': return s.published ? { label: x('structure.door.detail'), href: detailHref(ref) } : null;
     default: return null;
   }
 }
@@ -119,7 +125,7 @@ function StepsSection({ s, appRef: ref, navigate, onSaved }) {
     <${Meter} pct=${pct} thin />
     <${List} cols="n-name-doors" keepCols>
       ${s.steps.map((step, i) => {
-        const door = doorOf(step, s, ref, navigate);
+        const door = doorOf(step, ref, navigate);
         const pick = step.id === 'visibility' && !s.published ? html`<${VisibilityPick} s=${s} appRef=${ref} onSaved=${onSaved} />` : null;
         return html`<${Row} key=${step.id} id=${`structure-${step.id}`} below=${pick}>
           <${Cell}><${Figure} n=${String(i + 1)} step /><//>
@@ -145,8 +151,10 @@ const openTheApp = (ref) => openPublished(appUrl(ref.owner, ref.filename) + '?mo
 function SidePanel({ s, appRef: ref, navigate }) {
   const next = s.next;
   const nextDoor = next === 'layout' || next === 'look' ? () => go(navigate, ref, next) : null;
+  // The next step waits for the person, so its box is in the waiting colour; "nothing waits" and
+  // "every step is done" keep the raised box.
   return html`<${Stack} gap="section">
-    ${next ? html`<${Box} tone="raised" name=${x('structure.next')}>
+    ${next ? html`<${Box} tone="waiting" name=${x('structure.next')}>
       <${Note} kind="lead">${x(`structure.next.${next}`)}<//>
       ${nextDoor ? html`<${Loud} onClick=${nextDoor}>${x(`structure.door.${next}`)}<//>` : null}
     <//>` : s.published ? html`<${Box} tone="raised" name=${x('structure.next')}>
@@ -161,7 +169,8 @@ function SidePanel({ s, appRef: ref, navigate }) {
         <//>`)}
       <//>
     <//>
-    <${Box} name=${x('structure.where')}>
+    <${Box} name=${x('structure.where')}
+      doors=${s.published ? html`<${Action} small href=${detailHref(ref)}>${x('structure.door.detail')}<//>` : null}>
       <${Note} inline>${s.published ? x('structure.where.live') : x('structure.where.draft')}<//>
     <//>
   <//>`;

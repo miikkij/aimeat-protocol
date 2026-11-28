@@ -14,6 +14,12 @@
  *   and { forgotPw, forgotUser } each with keep() and resume(state)
  * @usage import { recoveryViewsHtml, wireRecoveryViews } from './modal-recovery-views.js';
  * @version-history
+ *   v1.5.0 -- 2026-11-28 -- The code step has "Confirm later" (#aimeat-em-later), hidden until an address
+ *     given by choice at sign-up opens the step (modal-email-step.js).
+ *   v1.4.0 -- 2026-11-28 -- Every step is a <form> (password managers save the new password, Enter presses
+ *     the step's button); no placeholder repeats a label; the code fields' example reads "6 digits", not a
+ *     value that looks typed; the new password's rule is a hint; the empty-code error is in the dialog's
+ *     language (usability review of the public pages, 2026-11-28).
  *   v1.3.0 -- 2026-11-08 -- wireRecoveryViews returns keep() and resume() for both views: the language
  *     switch draws them again with what was typed (modal-view-keep.js; secaudit2026nov08b round 15b).
  *   v1.2.0 — 2026-11-01 — The address fields' example is in the page's language (modal.emailPlaceholder).
@@ -32,64 +38,72 @@ export function recoveryViewsHtml(i, field) {
   return ''
     // Forgot password sub-view (hidden by default)
     + '<div id="aimeat-forgot-pw-view" class="aimeat-body" style="display:none">'
-    + '<div id="aimeat-fpw-step1">'
+    // Each step is a <form> (modal.js stops its submit), so a password manager sees the new password
+    // and Enter presses the step's first button. A code field's example says what to type, not a
+    // value that looks filled in.
+    + '<form id="aimeat-fpw-step1" class="aimeat-form" novalidate>'
     + '<h3 class="aimeat-sub-title">' + escHtml(i.resetPasswordTitle || 'Reset Password') + '</h3>'
     + '<p class="aimeat-sub-desc">' + escHtml(i.resetPasswordDesc || 'Enter your username to receive a reset code by email.') + '</p>'
-    + field(i.usernameLabel || 'Username', '<input id="aimeat-fpw-username" class="aimeat-inp" placeholder="' + escHtml(i.usernamePlaceholder || 'Username') + '">')
+    + field(i.usernameLabel || 'Username', '<input id="aimeat-fpw-username" class="aimeat-inp" autocomplete="username" autocapitalize="none" spellcheck="false">')
     + '<div class="aimeat-actions">'
-    + '<button id="aimeat-fpw-send" class="aimeat-go">' + escHtml(i.sendResetCode || 'Send Reset Code') + '</button>'
-    + '<button id="aimeat-fpw-back" class="aimeat-cancel">' + escHtml(i.backToLogin || 'Back to Login') + '</button>'
+    + '<button type="submit" id="aimeat-fpw-send" class="aimeat-go">' + escHtml(i.sendResetCode || 'Send Reset Code') + '</button>'
+    + '<button type="button" id="aimeat-fpw-back" class="aimeat-cancel">' + escHtml(i.backToLogin || 'Back to Login') + '</button>'
     + '</div>'
     + '<p id="aimeat-fpw-msg" class="aimeat-msg"></p>'
     + '<p id="aimeat-fpw-err" class="aimeat-err"></p>'
-    + '</div>'
-    + '<div id="aimeat-fpw-step2" style="display:none">'
+    + '</form>'
+    + '<form id="aimeat-fpw-step2" class="aimeat-form" novalidate style="display:none">'
     + '<h3 class="aimeat-sub-title">' + escHtml(i.enterNewPasswordTitle || 'Enter New Password') + '</h3>'
     + '<p class="aimeat-sub-desc">' + escHtml(i.resetCodeSent || 'A reset code was sent to your email. Enter it below with your new password.') + '</p>'
-    + field(i.codeLabel || 'Reset Code', '<input id="aimeat-fpw-code" class="aimeat-inp" placeholder="123456" maxlength="6">')
-    + field(i.newPasswordLabel || 'New Password', '<input id="aimeat-fpw-newpass" type="password" class="aimeat-inp" placeholder="' + escHtml(i.newPasswordPlaceholder || 'New password (min 8 chars)') + '">')
+    + field(i.codeLabel || 'Reset Code', '<input id="aimeat-fpw-code" class="aimeat-inp" inputmode="numeric" autocomplete="one-time-code" placeholder="' + escHtml(i.codePlaceholder || '6 digits') + '" maxlength="6">')
+    + field(i.newPasswordLabel || 'New Password', '<input id="aimeat-fpw-newpass" type="password" autocomplete="new-password" class="aimeat-inp">',
+      '<p class="aimeat-hint">' + escHtml(i.passwordRule || 'At least 8 characters.') + '</p>')
     + '<div class="aimeat-actions">'
-    + '<button id="aimeat-fpw-reset" class="aimeat-go">' + escHtml(i.resetPassword || 'Reset Password') + '</button>'
-    + '<button id="aimeat-fpw-back2" class="aimeat-cancel">' + escHtml(i.backToLogin || 'Back to Login') + '</button>'
+    + '<button type="submit" id="aimeat-fpw-reset" class="aimeat-go">' + escHtml(i.resetPassword || 'Reset Password') + '</button>'
+    + '<button type="button" id="aimeat-fpw-back2" class="aimeat-cancel">' + escHtml(i.backToLogin || 'Back to Login') + '</button>'
     + '</div>'
     + '<p id="aimeat-fpw-msg2" class="aimeat-msg"></p>'
     + '<p id="aimeat-fpw-err2" class="aimeat-err"></p>'
-    + '</div>'
+    + '</form>'
     + '</div>'
     // Forgot username sub-view (hidden by default)
     + '<div id="aimeat-forgot-user-view" class="aimeat-body" style="display:none">'
+    + '<form class="aimeat-form" novalidate>'
     + '<h3 class="aimeat-sub-title">' + escHtml(i.recoverUsernameTitle || 'Recover Username') + '</h3>'
     + '<p class="aimeat-sub-desc">' + escHtml(i.recoverUsernameDesc || 'Enter the email address associated with your account.') + '</p>'
-    + field(i.emailLabel || 'Email', '<input id="aimeat-fu-email" class="aimeat-inp" type="email" placeholder="' + escHtml(i.emailPlaceholder || 'you@example.com') + '">')
+    + field(i.emailLabel || 'Email', '<input id="aimeat-fu-email" class="aimeat-inp" type="email" autocomplete="email" placeholder="' + escHtml(i.emailPlaceholder || 'you@example.com') + '">')
     + '<div class="aimeat-actions">'
-    + '<button id="aimeat-fu-send" class="aimeat-go">' + escHtml(i.sendUsername || 'Send My Username') + '</button>'
-    + '<button id="aimeat-fu-back" class="aimeat-cancel">' + escHtml(i.backToLogin || 'Back to Login') + '</button>'
+    + '<button type="submit" id="aimeat-fu-send" class="aimeat-go">' + escHtml(i.sendUsername || 'Send My Username') + '</button>'
+    + '<button type="button" id="aimeat-fu-back" class="aimeat-cancel">' + escHtml(i.backToLogin || 'Back to Login') + '</button>'
     + '</div>'
     + '<p id="aimeat-fu-msg" class="aimeat-msg"></p>'
+    + '</form>'
     + '</div>'
     // Complete-account sub-view (hidden) — email verification (legacy accounts + register-under-gate).
     + '<div id="aimeat-email-view" class="aimeat-body" style="display:none">'
-    + '<div id="aimeat-em-step1">'
+    + '<form id="aimeat-em-step1" class="aimeat-form" novalidate>'
     + '<h3 class="aimeat-sub-title">' + escHtml(i.completeAccountTitle || 'One last step') + '</h3>'
     + '<p class="aimeat-sub-desc">' + escHtml(i.completeAccountDesc || 'Add an email to finish setting up your account. We’ll send a verification code to confirm it.') + '</p>'
-    + field(i.emailLabel || 'Email', '<input id="aimeat-em-email" class="aimeat-inp" type="email" placeholder="' + escHtml(i.emailPlaceholder || 'you@example.com') + '">')
+    + field(i.emailLabel || 'Email', '<input id="aimeat-em-email" class="aimeat-inp" type="email" autocomplete="email" placeholder="' + escHtml(i.emailPlaceholder || 'you@example.com') + '">')
     + '<div class="aimeat-actions">'
-    + '<button id="aimeat-em-send" class="aimeat-go">' + escHtml(i.sendVerificationCode || 'Send Verification Code') + '</button>'
-    + '<button id="aimeat-em-back" class="aimeat-cancel">' + escHtml(i.backToLogin || 'Back to Login') + '</button>'
+    + '<button type="submit" id="aimeat-em-send" class="aimeat-go">' + escHtml(i.sendVerificationCode || 'Send Verification Code') + '</button>'
+    + '<button type="button" id="aimeat-em-back" class="aimeat-cancel">' + escHtml(i.backToLogin || 'Back to Login') + '</button>'
     + '</div>'
     + '<p id="aimeat-em-err" class="aimeat-err"></p>'
-    + '</div>'
-    + '<div id="aimeat-em-step2" style="display:none">'
+    + '</form>'
+    + '<form id="aimeat-em-step2" class="aimeat-form" novalidate style="display:none">'
     + '<h3 class="aimeat-sub-title">' + escHtml(i.enterCodeTitle || 'Enter Verification Code') + '</h3>'
     + '<p class="aimeat-sub-desc">' + escHtml(i.enterCodeDesc || 'We sent a 6-digit code to your email. Enter it below to finish and sign in.') + '</p>'
-    + field(i.codeLabel || 'Verification Code', '<input id="aimeat-em-code" class="aimeat-inp" placeholder="123456" maxlength="6" inputmode="numeric">')
+    + field(i.codeLabel || 'Verification Code', '<input id="aimeat-em-code" class="aimeat-inp" placeholder="' + escHtml(i.codePlaceholder || '6 digits') + '" maxlength="6" inputmode="numeric" autocomplete="one-time-code">')
     + '<div class="aimeat-actions">'
-    + '<button id="aimeat-em-confirm" class="aimeat-go">' + escHtml(i.confirmAndSignIn || 'Confirm & Sign In') + '</button>'
-    + '<button id="aimeat-em-back2" class="aimeat-cancel">' + escHtml(i.backToLogin || 'Back to Login') + '</button>'
+    + '<button type="submit" id="aimeat-em-confirm" class="aimeat-go">' + escHtml(i.confirmAndSignIn || 'Confirm & Sign In') + '</button>'
+    // Only for an address given by choice at sign-up (modal-email-step.js shows it): sign in now.
+    + '<button type="button" id="aimeat-em-later" class="aimeat-cancel" style="display:none">' + escHtml(i.confirmLater || 'Confirm later') + '</button>'
+    + '<button type="button" id="aimeat-em-back2" class="aimeat-cancel">' + escHtml(i.backToLogin || 'Back to Login') + '</button>'
     + '</div>'
     + '<p id="aimeat-em-msg2" class="aimeat-msg"></p>'
     + '<p id="aimeat-em-err2" class="aimeat-err"></p>'
-    + '</div>'
+    + '</form>'
     + '</div>';
 }
 
@@ -129,7 +143,7 @@ export function wireRecoveryViews(ctx) {
     var errEl = document.getElementById('aimeat-fpw-err2');
     msgEl.style.display = 'none';
     errEl.style.display = 'none';
-    if (!code) { errEl.textContent = 'Code is required'; errEl.style.display = 'block'; return; }
+    if (!code) { errEl.textContent = i.errCodeRequired || 'Enter the code.'; errEl.style.display = 'block'; return; }
     if (!newPass || newPass.length < 8) { errEl.textContent = i.errPassWeak || 'Password must be at least 8 characters'; errEl.style.display = 'block'; return; }
     try {
       await api('/v1/ghii/password/reset', { method: 'POST', body: JSON.stringify({

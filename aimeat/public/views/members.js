@@ -8,6 +8,8 @@
  * @structure MembersView (default) — fetch + grid.
  * @usage routed at /v1/members by spa.html.
  * @version-history
+ *   2026-11-28 -- The list comes first, and "make your own page" follows it as a quiet button. A card
+ *     no longer shows the member's raw address (GHII); it stays in the card's tooltip.
  *   2026-09-28 -- No escHtml() on text preact renders: preact escapes text itself, so a display
  *     name, GHII or bio with a quote or an ampersand showed as &quot; / &amp;. The identicon's
  *     dangerouslySetInnerHTML is unchanged.
@@ -43,19 +45,11 @@ export default function MembersView() {
       <h1 class="mbr-title">${t('members.title')}</h1>
       <p class="mbr-desc">${t('members.desc')}</p>
 
-      <!-- The point of the page is not the list, it is that the reader can join it. Every
-           account can have a page, and the second route is the interesting one: the AI writes
-           it from what you have actually done here rather than from what you claim. -->
-      <div class="mbr-yours poster-aside poster-aside--large">
-        <p class="mbr-yours-text">${t('members.yours')}</p>
-        <a class="btn-primary mbr-yours-cta" href="/v1/portfolio">${t('members.yoursCta')}</a>
-      </div>
-
       ${members === null ? html`<${Spinner} />`
         : members.length === 0 ? html`<${EmptyState} text=${t('members.empty')} />`
         : html`<div class="mbr-grid">
             ${members.map(m => html`
-              <a class="mbr-card" key=${m.username} href=${`/v1/portfolio/${encodeURIComponent(m.username)}`}>
+              <a class="mbr-card" key=${m.username} href=${`/v1/portfolio/${encodeURIComponent(m.username)}`} title=${m.ghii || m.username}>
                 <div class="mbr-card-head">
                   <!-- The same identicon the owner sees on their own profile home, so the face
                        here and the face there are one face. A short avatar value is an emoji the
@@ -66,11 +60,17 @@ export default function MembersView() {
                     : html`<div class="mbr-avatar" dangerouslySetInnerHTML=${{ __html: minidenticon(m.username || 'user') }}></div>`}
                   <div class="mbr-idlines">
                     <div class="mbr-name">${m.display_name || m.username}</div>
-                    <div class="mbr-ghii" title=${m.ghii || m.username}>${m.ghii || m.username}</div>
                   </div>
                 </div>
                 ${m.bio ? html`<div class="mbr-bio">${m.bio}</div>` : null}
               </a>`)}
           </div>`}
+
+      <!-- Every account can have a page, and the AI can write it from what the person has
+           actually done here. It follows the list, quietly: the list is what the page is for. -->
+      <div class="mbr-yours poster-aside poster-aside--large">
+        <p class="mbr-yours-text">${t('members.yours')}</p>
+        <a class="btn-outline mbr-yours-cta" href="/v1/portfolio">${t('members.yoursCta')}</a>
+      </div>
     </div>`;
 }

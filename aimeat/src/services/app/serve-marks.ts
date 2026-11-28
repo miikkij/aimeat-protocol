@@ -46,6 +46,10 @@
  *   const body = applyServeMarks(app.data, {
  *     badge: true, provenance: prov, visibleLabel: { config, locale }, discovery, headMeta });
  * @version-history
+ *   2026-11-28 — `badgeSite`: the serving AIMEAT's address (and the visitor's language when the route
+ *     knows it), so the attribution badge names and links the AIMEAT that serves the app instead of
+ *     aimeat.io, and speaks the page's language on a draft or a portfolio too. A spec without it
+ *     produces the same bytes, so the goldens are unchanged.
  *   2026-11-21 — The app-body block names the app in an <h2> when the app has an <h1> of its own,
  *     so a served page carries one main heading; the badge and the other marks go before the last
  *     </body> outside a script, a style or a comment (utils/html-inject.ts).
@@ -115,13 +119,28 @@ import {
 /** The attribute that names the reviewer tag, and the idempotency marker for it. */
 export const REVIEWED_MARK = 'name="aimeat-reviewed-by"';
 
-/** The "Use with your AI" mark in the visitor's language. */
-/** The attribution badge's words in the visitor's language; English, the badge's own default, without one. */
-function badgeWords(locale: Locale | undefined): BadgeWords {
-  if (!locale) return BADGE_WORDS_EN;
-  const t = createT(locale);
-  return { label: t('appBadge.label', { site: 'aimeat.io' }), free: t('appBadge.free') };
+/** The host part of an address ("aimeat.io", "localhost:40050"), or the address itself when it is not one. */
+function siteName(baseUrl: string): string {
+  return URL.canParse(baseUrl) ? new URL(baseUrl).host || baseUrl : baseUrl;
 }
+
+/**
+ * The attribution badge's words in the visitor's language; English, the badge's own default, without
+ * one. With `site` (the AIMEAT that serves the app) the badge names and links that AIMEAT, in the
+ * site's language when no other mark names the visitor's.
+ */
+function badgeWords(locale: Locale | undefined, site?: ServeMarksSpec['badgeSite']): BadgeWords {
+  if (!site) {
+    if (!locale) return BADGE_WORDS_EN;
+    const t = createT(locale);
+    return { label: t('appBadge.label', { site: 'aimeat.io' }), free: t('appBadge.free') };
+  }
+  const name = siteName(site.baseUrl);
+  const t = createT(locale ?? site.locale ?? 'en');
+  return { label: t('appBadge.label', { site: name }), free: t('appBadge.free'), home: site.baseUrl.replace(/\/+$/, '') + '/', site: name };
+}
+
+/** The "Use with your AI" mark in the visitor's language. */
 
 function aiUseMarkup(use: AppAiUse, locale: Locale): string {
   const t = createT(locale);
@@ -241,8 +260,14 @@ function headStart(html: string): number {
 
 /** Which marks this response carries. Every member is optional; omitting one leaves it off. */
 export interface ServeMarksSpec {
-  /** The permanent aimeat.io attribution pill. */
+  /** The permanent attribution pill. */
   badge?: boolean;
+  /**
+   * The AIMEAT that serves the app, for the badge: its address (config.baseUrl) and the visitor's
+   * language when the caller knows it. Given, the badge names and links this AIMEAT; absent, it is
+   * the aimeat.io attribution it always was, so the goldens are unchanged.
+   */
+  badgeSite?: { baseUrl: string; locale?: Locale };
   /** The provenance record attached to these bytes, when one exists. */
   provenance?: ServedProvenance;
   /**
@@ -336,7 +361,7 @@ export function applyServeMarks(data: Buffer | Uint8Array | string, spec: ServeM
     // the marks. Declaration only — an app that ignores it renders exactly as before.
     const visibleChrome = spec.badge || (spec.provenance && spec.visibleLabel) || spec.aiUse || spec.info;
     if (visibleChrome && !text.includes(RESERVE_MARK)) parts.push(reserveSnippet());
-    if (spec.badge && !text.includes(BADGE_MARK)) parts.push(badgeSnippet(badgeWords(spec.visibleLabel?.locale ?? spec.aiUse?.locale)));
+    if (spec.badge && !text.includes(BADGE_MARK)) parts.push(badgeSnippet(badgeWords(spec.visibleLabel?.locale ?? spec.aiUse?.locale, spec.badgeSite)));
     if (spec.aiUse && !text.includes(AI_USE_MARK)) parts.push(aiUseMarkup(spec.aiUse.use, spec.aiUse.locale));
     if (spec.info && !text.includes(APP_INFO_MARK)) parts.push(infoMarkup(spec.info));
     if (spec.internetOpen && !text.includes(INTERNET_OPEN_MARK)) parts.push(internetOpenSnippet(spec.internetOpen));

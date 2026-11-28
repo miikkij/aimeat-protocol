@@ -36,6 +36,8 @@
  * @structure Detail({ app, onClose }) · SECTION_IDS
  * @usage html`<${Detail} app=${cat.detail} onClose=${closeDetail} />`
  * @version-history
+ *   2026-11-28 — shotUrl is empty for an app whose listing row says it has no screenshot
+ *     (has_screenshot false), so the page no longer asks for a picture that answers 404.
  *   2026-11-27 — The section "Members" (sections/members.js).
  *   2026-11-22 — Under 1100px, where the side rail is hidden, the same rail stands as one closed row
  *     after the band and before the sections (railFold, as on the Settings pages). Before, a narrow
@@ -259,7 +261,9 @@ function DetailView({ given, onClose }) {
     launch: () => openPublished(appUrl(row.owner, row.filename) + '?mode=inline', row),
     openDraft: () => openStagingPreview(owner, row.filename),
     // An app that opens for fewer people: the listing's address carries the screenshot grant (?shot=).
-    shotUrl: opened && owner && row.filename
+    // An app the listing says has no screenshot asks for none: the request answered 404 and left an
+    // error in the console, and the masthead shows the app's icon either way.
+    shotUrl: opened && owner && row.filename && row.has_screenshot !== false
       ? (String(row.screenshot_url || '').includes('?shot=') ? row.screenshot_url + '&t=' : appUrl(owner, row.filename, 'screenshot') + '?t=') + work.shotAt
       : '',
     legal,

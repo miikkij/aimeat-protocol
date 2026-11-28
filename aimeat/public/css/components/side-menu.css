@@ -11,6 +11,9 @@
  *   read, under the component's names (UI consolidation phase 5, a move).
  *   NOTE: this file must be linked in spa.html.
  * @version-history
+ *   v1.6.0 — 2026-11-28 — The open row's tally takes the row's words' colour instead of the coral
+ *     chip: a tally is only how many, and the coral read as something waiting (usability review of
+ *     the App Catalog). The coral count of an item where something waits is unchanged.
  *   v1.5.0 — 2026-11-26 — The pin is a drawn mark (SideMenu.js v1.4.0): its stroke and, when pinned,
  *     its fill, in coral, in place of the emoji's size and grey filter. Beside a count it follows
  *     the count. The way home may carry a count (the shared .poster-count rule places it).
@@ -78,7 +81,7 @@
   letter-spacing: var(--font-poster-tracking); text-transform: var(--shape-case-heading); color: var(--text);
 }
 .side-menu-tally { margin-left: auto; flex: 0 0 auto; font-family: var(--font-mono); font-size: .7rem; font-weight: 400; color: var(--text-dim); }
-.side-menu-item--active .side-menu-tally { background: var(--accent); color: var(--bg); padding: 1px 7px; }
+.side-menu-item--active .side-menu-tally { color: inherit; }
 .side-menu-item--small { font-size: .9rem; color: var(--text-dim); }
 .side-menu--index { display: flex; flex-direction: column; }
 .side-menu--index > .side-menu-home { border-top: var(--shape-frame-heavy) solid var(--shape-rule-colour); border-bottom: 0; padding: 14px 0 0; text-decoration: none; }

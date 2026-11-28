@@ -10,15 +10,18 @@
  *   composer drains it into the draft — never auto-sent, the person reads it and presses send.
  *   sessionStorage for the same reason the builder draft uses it: an unfinished thought belongs to
  *   this tab, not to the machine. Signed in it lands in the composer; signed out it survives
- *   registration and lands in the same place.
+ *   registration and lands in the same place. On a node whose chat cannot answer it lands on the
+ *   home instead, as the person's first task (wishPath, js/wish-rail.js, views/home/wish-task.js).
  *
  *   CONNECT IS THE SECOND DOOR, and in the chat-first model the bigger one. It was invisible on
  *   this page until 2026-08-07 — "MCP" appeared three times, never in a heading or a button, and
  *   the guided path lived behind the profile menu (UX-remake v3, P1, measured). It is named in
  *   plain language on purpose: "Hello MCP" is jargon to the person this door is for.
- * @structure storeWish · hasStoredWish · hasJwt · WishBox · ConnectInvite · BuildHero
- * @usage import { WishBox, ConnectInvite, BuildHero, storeWish, hasStoredWish } from './landing-doors.js';
+ * @structure storeWish · hasStoredWish · wishPath · hasJwt · WishBox · ConnectInvite · BuildHero
+ * @usage import { WishBox, ConnectInvite, BuildHero, storeWish, hasStoredWish, wishPath } from './landing-doors.js';
  * @version-history
+ *   v1.1.0 — 2026-11-28 — wishPath(): a signed-in person with a waiting wish goes to the chat while it
+ *     answers and to the home while it does not, where the wish is the first task (js/wish-rail.js).
  *   v1.0.2 — 2026-10-06 — The hero's "Pricing" link is a StoreDoor: "Opens soon" while the store does
  *     not take orders (site.store_status "soon").
  *   v1.0.1 — 2026-08-29 — The connect block's button leads to the connect story (/v1/connect-your-ai).
@@ -35,6 +38,8 @@ import { showLoginModal } from '/js/services/auth.js';
 import { Collapsible } from '/components/Collapsible.js';
 import { swallowed } from '/js/swallowed.js';
 import { desktopDownloadUrl } from '/js/desktop-download.js';
+import { apiGet } from '/js/api.js';
+import { wishLanding } from '/js/wish-rail.js';
 
 // t() echoes the key when a translation is missing — fall back to readable English.
 const tr = (key, fallback) => { const v = t(key); return v && v !== key ? v : fallback; };
@@ -49,6 +54,11 @@ export function storeWish(text) {
 
 export function hasStoredWish() {
   try { return !!sessionStorage.getItem(WISH_KEY); } catch (err) { swallowed('landing: read wish', err); return false; }
+}
+
+/** Where a signed-in person with a waiting wish goes: the chat while it answers, else the home (js/wish-rail.js). */
+export function wishPath() {
+  return wishLanding(() => apiGet('/v1/chat/status').then((r) => r?.data ?? null));
 }
 
 function hasJwt() {
@@ -72,7 +82,7 @@ export function WishBox({ navigate }) {
     const text = wish.trim();
     if (!text) return;
     storeWish(text);
-    if (hasJwt()) { navigate('/v1/chat'); return; }
+    if (hasJwt()) { wishPath().then((path) => navigate(path)); return; }
     // The auth modal is the real thing; Landing's auth-change listener routes to the chat
     // when a wish is waiting. If the auth library has not loaded, the wish keeps sitting in
     // the box — a dead click, but never a lost sentence.

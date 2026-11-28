@@ -551,6 +551,7 @@
       "/js/desktop-download.js": "/js/desktop-download.js",
       "/js/site.js": "/js/site.js",
       "/js/sign-in-return.js": "/js/sign-in-return.js",
+      "/js/wish-rail.js": "/js/wish-rail.js",
       "/js/ai-credit.js": "/js/ai-credit.js",
       "/js/visual-viewport.js": "/js/visual-viewport.js",
       "/js/vault-crypto.js": "/js/vault-crypto.js",
@@ -2154,9 +2155,15 @@
         document.head.appendChild(script);
       });
 
-      // Restore session from localStorage (critical for Ctrl+F5 / page reload)
+      // Restore session from localStorage (critical for Ctrl+F5 / page reload). The restore itself
+      // (_restore), not login(): login() prints a warning when it runs inside a click and finds no
+      // session, which is meant for an app's Sign In button and was printed on every public page.
+      const restoreSession = () => {
+        const a = window.AIMEAT?.auth;
+        return typeof a?._restore === 'function' ? a._restore() : a.login();
+      };
       if (window.AIMEAT?.auth?.login) {
-        try { await window.AIMEAT.auth.login(); } catch (_) {}
+        try { await restoreSession(); } catch (_) {}
       }
 
       // An agent connect page sent a person here to sign in or register (js/sign-in-return.js). Signed
@@ -2203,7 +2210,7 @@
           window.dispatchEvent(new Event('aimeat-auth-change'));
           // Try silent re-login from stored credentials
           if (window.AIMEAT.auth.login) {
-            window.AIMEAT.auth.login().then(session => {
+            restoreSession().then(session => {
               if (session) {
                 window.dispatchEvent(new Event('aimeat-auth-change'));
               } else {
@@ -2236,9 +2243,37 @@
       // Views are lazy-imported, so their heading appears well after first paint — a timeout is a
       // guess about how long that takes, and it was wrong. Watch the app subtree instead and act
       // the moment a heading shows up, on the first render and on every route change after it.
-      function onAppRender() { dropCrawlerBody(); }
+      // The tab's title in the page's language. The server stamps a public page's English title from
+      // its registry, and a signed-in view gets the bare "AIMEAT", so a Finnish page had an English or
+      // an empty tab. A page whose view sets no title of its own is titled from its visible heading,
+      // which is already in the page's language. A title a view set itself is left alone, except on
+      // the first heading after a route change, where it is the previous page's. Home, Chat and
+      // Settings keep the menu word the App sets for them (usability review 2026-11-28).
+      const SHELL_TITLE = document.title;
+      const MENU_TITLED = ['/v1/home', '/v1/chat', '/v1/profile'];
+      let autoTitle = '';
+      let titledPath = '';
+      function titleFromHeading() {
+        const path = location.pathname + location.search;
+        if (MENU_TITLED.includes(location.pathname)) { titledPath = path; return; }
+        const heading = [...document.querySelectorAll('#app h1')].find((el) => !el.closest('#crawler-body'));
+        // The heading's parts joined with a space: a heading set as two spans ran "Say what you
+        // want.Then make sure it happens." together in textContent, and innerText takes the CSS
+        // capitals along.
+        const text = (heading ? [...heading.childNodes].map((n) => n.textContent || '').join(' ') : '').replace(/\s+/g, ' ').trim();
+        if (!text) return;
+        const current = document.title;
+        const ours = current === SHELL_TITLE || current === 'AIMEAT' || current === autoTitle;
+        if (!ours && titledPath === path) return;
+        titledPath = path;
+        const next = `${text.length > 60 ? text.slice(0, 57).trimEnd() + '…' : text} · AIMEAT`;
+        if (next !== current) { autoTitle = next; document.title = next; }
+      }
+
+      function onAppRender() { dropCrawlerBody(); titleFromHeading(); }
       onAppRender();
-      new MutationObserver(onAppRender).observe(document.getElementById('app'), { childList: true, subtree: true });
+      // characterData too: a language switch rewrites the heading's text in place, with no new node.
+      new MutationObserver(onAppRender).observe(document.getElementById('app'), { childList: true, subtree: true, characterData: true });
 
       // Build i18n object for auth widget from modal.* translations
       function authI18n() {
@@ -2256,6 +2291,8 @@
           'sendVerificationCode', 'enterCodeTitle', 'enterCodeDesc', 'confirmAndSignIn',
           'emailVerifiedSigningIn', 'errEmailInvalid', 'errCodeRequired',
           'whyTitle', 'whyGhii', 'whyPrivacy', 'whyAgents', 'whyMorsels',
+          'whyHeading', 'whyMemory', 'whyAgentsNow', 'whyOwn', 'passwordRule', 'codePlaceholder',
+          'registerNoEmailNote', 'identifierLabel',
         ];
         const obj = {};
         for (const k of keys) {

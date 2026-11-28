@@ -138,6 +138,15 @@
      "plain": "Start something bigger Say in your own words what you would do if everything were possible, or what your team would stop doing by hand, and get one message for your own AI. The page lists no menu of ready solutions: your AI tells you which capabilities your idea needs, one line each and what it does in your case, marks the ones you did not think of, and asks only what your files do not say. You change the list, and it builds when you say so, without asking you again for what you already allowed. Alone, the questions are about what you would do; as a team, about the work that repeats, the tool to replace and the information that sits with one person, and the AI says which manual work each capability replaces, never how many hours it saves. The four helper questions show only until your profile tells your AI what you do. A team's invitation can bring a person straight to the team side. /v1/goal-start (?mode=team, ?org=<organism id>), skill aimeat-goal-recipes, Home → Start something bigger"
     },
     {
+     "slug": "g-1-what-you-typed-on-the-front-page-waiting-on-your-home",
+     "cells": [
+      "<strong>What you typed on the front page, waiting on your home</strong>",
+      "Type what you want into the front page's box and press GO; new here, you make an account on the way. While this node's chat answers, you land in the chat with your words in the message box, as before. When the chat cannot answer (the operator has not set it up, it does not start, or no AI key may pay for it), you land on your home instead, and your words are the first thing there with two steps: connect your own AI, then copy the message that takes them to it, the same message &quot;Start something bigger&quot; composes. Your AI first says which capabilities it would use, and nothing starts before you say so. Remove the card when you no longer need it. Limits: the words stay in that browser tab only and are never saved to your account; an empty box carries nothing.",
+      "Front page GO · Home · <code>GET /v1/chat/status</code> (<code>state</code>)"
+     ],
+     "plain": "What you typed on the front page, waiting on your home Type what you want into the front page's box and press GO; new here, you make an account on the way. While this node's chat answers, you land in the chat with your words in the message box, as before. When the chat cannot answer (the operator has not set it up, it does not start, or no AI key may pay for it), you land on your home instead, and your words are the first thing there with two steps: connect your own AI, then copy the message that takes them to it, the same message \"Start something bigger\" composes. Your AI first says which capabilities it would use, and nothing starts before you say so. Remove the card when you no longer need it. Limits: the words stay in that browser tab only and are never saved to your account; an empty box carries nothing. Front page GO · Home · GET /v1/chat/status (state)"
+    },
+    {
      "slug": "g-1-start-here-on-every-page",
      "cells": [
       "<strong>Start here, on every page</strong>",
@@ -411,6 +420,15 @@
       "<code>POST /v1/ghii</code>, <code>/v1/ghii/register-web</code>"
      ],
      "plain": "Account with a global identity (GHII) Registering gives you name@node-id, the identity everything you own hangs on: balance, profile, trust, agents. POST /v1/ghii, /v1/ghii/register-web"
+    },
+    {
+     "slug": "g-2-an-email-at-sign-up-if-you-want-one",
+     "cells": [
+      "<strong>An email at sign-up, if you want one</strong>",
+      "On a node that sends mail and does not require an email, the sign-up form has an optional email field, and one line under it says why: a forgotten password can be reset only through an email. An address given there gets a 6-digit code, and you confirm it right away or press &quot;Confirm later&quot; and sign in at once; the account settings send a new code when you want to confirm it later. A malformed address, or one another account has already confirmed, is refused before the account is made: you are back on the form with everything you typed and the reason in your language. Without an address, sign-up works as before. Limits: a node that sends no mail shows no field, because an address there could not reset a password; under the operator's email requirement the field is required, as before.",
+      "Sign-up dialog · <code>POST /v1/ghii</code> (<code>email</code>) · <code>POST /v1/ghii/verify-email</code> · <code>POST /v1/ghii/email/verify</code>"
+     ],
+     "plain": "An email at sign-up, if you want one On a node that sends mail and does not require an email, the sign-up form has an optional email field, and one line under it says why: a forgotten password can be reset only through an email. An address given there gets a 6-digit code, and you confirm it right away or press \"Confirm later\" and sign in at once; the account settings send a new code when you want to confirm it later. A malformed address, or one another account has already confirmed, is refused before the account is made: you are back on the form with everything you typed and the reason in your language. Without an address, sign-up works as before. Limits: a node that sends no mail shows no field, because an address there could not reset a password; under the operator's email requirement the field is required, as before. Sign-up dialog · POST /v1/ghii (email) · POST /v1/ghii/verify-email · POST /v1/ghii/email/verify"
     },
     {
      "slug": "g-2-password-magic-link-reset-recovery",
@@ -3924,10 +3942,10 @@
      "slug": "g-16-the-aimeat-io-badge-on-apps",
      "cells": [
       "<strong>The aimeat.io badge on apps</strong>",
-      "Every served app shows a small &quot;aimeat.io · Publish your own app for free&quot; badge. The owner switches it off per app; the operator switches it off for every app on the node (<code>AIMEAT_APP_BADGE=off</code>, for a node sold to a customer).",
+      "Every served app shows a small &quot;Publish your own app for free&quot; badge that names and links the AIMEAT serving the app (aimeat.io on aimeat.io), in the visitor's language. The owner switches it off per app; the operator switches it off for every app on the node (<code>AIMEAT_APP_BADGE=off</code>, for a node sold to a customer).",
       "<code>aimeat_app_manage</code> action <code>marks</code>, <code>AIMEAT_APP_BADGE</code>"
      ],
-     "plain": "The aimeat.io badge on apps Every served app shows a small \"aimeat.io · Publish your own app for free\" badge. The owner switches it off per app; the operator switches it off for every app on the node (AIMEAT_APP_BADGE=off, for a node sold to a customer). aimeat_app_manage action marks, AIMEAT_APP_BADGE"
+     "plain": "The aimeat.io badge on apps Every served app shows a small \"Publish your own app for free\" badge that names and links the AIMEAT serving the app (aimeat.io on aimeat.io), in the visitor's language. The owner switches it off per app; the operator switches it off for every app on the node (AIMEAT_APP_BADGE=off, for a node sold to a customer). aimeat_app_manage action marks, AIMEAT_APP_BADGE"
     },
     {
      "slug": "g-16-blocks-you-arrange",
@@ -5351,6 +5369,6 @@
  "outro": "AIMEAT Feature List. The node version and the day of the review are in the line under the title. The contract is <code>openapi.yaml</code>; the specification is AIMEAT Core 2026-11 (normative since node 4.0.0; RFC v4.0 Core and Platform before it), and the Platform reference describes what the node builds on it; later changes are at <a href=\"/v1/changelog\">the change log</a>.",
  "counts": {
   "groups": 24,
-  "rows": 551
+  "rows": 553
  }
 }

@@ -7,8 +7,10 @@
  *   routes/subdomains.ts when that file reached the line ceiling; the caller now passes the badge
  *   decision, because services/app/marks.ts imported from here closes an import cycle.
  * @structure injectHeadSnippet · servePortfolio
- * @usage servePortfolio(res, html, portfolioConfig.showBadge !== false && servedBadgeOn(config), csp);
+ * @usage servePortfolio(res, html, portfolioConfig.showBadge !== false && servedBadgeOn(config), csp, marks, site);
  * @version-history
+ *   v1.2.0 — 2026-11-28 — `site` (this AIMEAT's address and the visitor's language): the badge names
+ *     and links the AIMEAT that serves the page, in the visitor's language, instead of aimeat.io.
  *   v1.1.0 — 2026-10-08 — A page that names an AI-provenance record is served with its marks: the HTML
  *     marks and the visible label in the same pass as the badge, AI-Disclosure and Link on the response
  *     (portfolioMarks).
@@ -51,7 +53,8 @@ function injectHeadSnippet(html: string, snippet: string): string {
  * optional aimeat badge (the per-portfolio `showBadge` flag, default ON, and the node's switch);
  * asked by the caller because services/app/marks.ts would close an import cycle from here.
  */
-export function servePortfolio(res: Response, html: string, badge: boolean, csp: string, marks?: PortfolioMarks): void {
+export function servePortfolio(res: Response, html: string, badge: boolean, csp: string, marks?: PortfolioMarks,
+  site?: { baseUrl: string; locale?: Locale }): void {
   const bridge =
     '<meta name="aimeat-scopes" content="memory:read">'
     + '<script src="/v1/libs/aimeat-auth.js"></script>'
@@ -62,6 +65,7 @@ export function servePortfolio(res: Response, html: string, badge: boolean, csp:
   if (badge || marks) {
     buf = applyServeMarks(buf, {
       badge,
+      ...(site ? { badgeSite: site } : {}),
       ...(marks ? { provenance: marks.provenance, visibleLabel: { config: marks.config, locale: marks.locale } } : {}),
     });
   }

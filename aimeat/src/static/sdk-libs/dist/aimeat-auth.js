@@ -1877,8 +1877,11 @@
     "@keyframes aimeatModalIn{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:translateY(0)}}",
     /* The head: the crumb, the masthead, the tabs. */
     ".aimeat-head{padding:22px 28px 0}",
-    ".aimeat-crumb{display:flex;align-items:center;justify-content:space-between;gap:12px}",
-    ".aimeat-brand{display:flex;align-items:baseline;gap:10px;min-width:0}",
+    // The crumb wraps as a whole: on a phone the address goes under the wordmark, and the right-hand
+    // controls under both when they do not fit beside them, so the address never stands one character
+    // a line (usability review 2026-11-28, 360 px).
+    ".aimeat-crumb{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 12px}",
+    ".aimeat-brand{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 10px;min-width:min(100%,14ch);flex:1 1 auto}",
     ".aimeat-mark{display:inline-flex;align-items:center;gap:1px;font-family:" + wordmark + ";font-weight:400;",
     "font-size:15px;letter-spacing:-.01em;line-height:1;color:" + ink + "}",
     ".aimeat-mark svg{width:13px;height:13px;fill:" + accent + "}",
@@ -2047,7 +2050,7 @@
   function totpViewHtml(i, field) {
     return '<div id="aimeat-totp-view" class="aimeat-body" style="display:none"><h3 class="aimeat-sub-title">' + escHtml(i.totpTitle || "One more step") + '</h3><p class="aimeat-sub-desc">' + escHtml(i.totpDesc || "Your account asks for a code. Open your authenticator app and enter the six digits it shows.") + "</p>" + field(
       i.totpCodeLabel || "Code",
-      '<input id="aimeat-totp-code" class="aimeat-inp" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="123456">'
+      '<input id="aimeat-totp-code" class="aimeat-inp" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="' + escHtml(i.codePlaceholder || "6 digits") + '">'
     ) + field(
       i.totpBackupLabel || "Backup code",
       '<input id="aimeat-totp-backup" class="aimeat-inp" autocomplete="off" maxlength="16" placeholder="' + escHtml(i.totpBackupPlaceholder || "One of your backup codes") + '">',
@@ -2181,7 +2184,11 @@
 
   // src/static/sdk-libs/auth/modal-recovery-views.js
   function recoveryViewsHtml(i, field) {
-    return '<div id="aimeat-forgot-pw-view" class="aimeat-body" style="display:none"><div id="aimeat-fpw-step1"><h3 class="aimeat-sub-title">' + escHtml(i.resetPasswordTitle || "Reset Password") + '</h3><p class="aimeat-sub-desc">' + escHtml(i.resetPasswordDesc || "Enter your username to receive a reset code by email.") + "</p>" + field(i.usernameLabel || "Username", '<input id="aimeat-fpw-username" class="aimeat-inp" placeholder="' + escHtml(i.usernamePlaceholder || "Username") + '">') + '<div class="aimeat-actions"><button id="aimeat-fpw-send" class="aimeat-go">' + escHtml(i.sendResetCode || "Send Reset Code") + '</button><button id="aimeat-fpw-back" class="aimeat-cancel">' + escHtml(i.backToLogin || "Back to Login") + '</button></div><p id="aimeat-fpw-msg" class="aimeat-msg"></p><p id="aimeat-fpw-err" class="aimeat-err"></p></div><div id="aimeat-fpw-step2" style="display:none"><h3 class="aimeat-sub-title">' + escHtml(i.enterNewPasswordTitle || "Enter New Password") + '</h3><p class="aimeat-sub-desc">' + escHtml(i.resetCodeSent || "A reset code was sent to your email. Enter it below with your new password.") + "</p>" + field(i.codeLabel || "Reset Code", '<input id="aimeat-fpw-code" class="aimeat-inp" placeholder="123456" maxlength="6">') + field(i.newPasswordLabel || "New Password", '<input id="aimeat-fpw-newpass" type="password" class="aimeat-inp" placeholder="' + escHtml(i.newPasswordPlaceholder || "New password (min 8 chars)") + '">') + '<div class="aimeat-actions"><button id="aimeat-fpw-reset" class="aimeat-go">' + escHtml(i.resetPassword || "Reset Password") + '</button><button id="aimeat-fpw-back2" class="aimeat-cancel">' + escHtml(i.backToLogin || "Back to Login") + '</button></div><p id="aimeat-fpw-msg2" class="aimeat-msg"></p><p id="aimeat-fpw-err2" class="aimeat-err"></p></div></div><div id="aimeat-forgot-user-view" class="aimeat-body" style="display:none"><h3 class="aimeat-sub-title">' + escHtml(i.recoverUsernameTitle || "Recover Username") + '</h3><p class="aimeat-sub-desc">' + escHtml(i.recoverUsernameDesc || "Enter the email address associated with your account.") + "</p>" + field(i.emailLabel || "Email", '<input id="aimeat-fu-email" class="aimeat-inp" type="email" placeholder="' + escHtml(i.emailPlaceholder || "you@example.com") + '">') + '<div class="aimeat-actions"><button id="aimeat-fu-send" class="aimeat-go">' + escHtml(i.sendUsername || "Send My Username") + '</button><button id="aimeat-fu-back" class="aimeat-cancel">' + escHtml(i.backToLogin || "Back to Login") + '</button></div><p id="aimeat-fu-msg" class="aimeat-msg"></p></div><div id="aimeat-email-view" class="aimeat-body" style="display:none"><div id="aimeat-em-step1"><h3 class="aimeat-sub-title">' + escHtml(i.completeAccountTitle || "One last step") + '</h3><p class="aimeat-sub-desc">' + escHtml(i.completeAccountDesc || "Add an email to finish setting up your account. We’ll send a verification code to confirm it.") + "</p>" + field(i.emailLabel || "Email", '<input id="aimeat-em-email" class="aimeat-inp" type="email" placeholder="' + escHtml(i.emailPlaceholder || "you@example.com") + '">') + '<div class="aimeat-actions"><button id="aimeat-em-send" class="aimeat-go">' + escHtml(i.sendVerificationCode || "Send Verification Code") + '</button><button id="aimeat-em-back" class="aimeat-cancel">' + escHtml(i.backToLogin || "Back to Login") + '</button></div><p id="aimeat-em-err" class="aimeat-err"></p></div><div id="aimeat-em-step2" style="display:none"><h3 class="aimeat-sub-title">' + escHtml(i.enterCodeTitle || "Enter Verification Code") + '</h3><p class="aimeat-sub-desc">' + escHtml(i.enterCodeDesc || "We sent a 6-digit code to your email. Enter it below to finish and sign in.") + "</p>" + field(i.codeLabel || "Verification Code", '<input id="aimeat-em-code" class="aimeat-inp" placeholder="123456" maxlength="6" inputmode="numeric">') + '<div class="aimeat-actions"><button id="aimeat-em-confirm" class="aimeat-go">' + escHtml(i.confirmAndSignIn || "Confirm & Sign In") + '</button><button id="aimeat-em-back2" class="aimeat-cancel">' + escHtml(i.backToLogin || "Back to Login") + '</button></div><p id="aimeat-em-msg2" class="aimeat-msg"></p><p id="aimeat-em-err2" class="aimeat-err"></p></div></div>';
+    return '<div id="aimeat-forgot-pw-view" class="aimeat-body" style="display:none"><form id="aimeat-fpw-step1" class="aimeat-form" novalidate><h3 class="aimeat-sub-title">' + escHtml(i.resetPasswordTitle || "Reset Password") + '</h3><p class="aimeat-sub-desc">' + escHtml(i.resetPasswordDesc || "Enter your username to receive a reset code by email.") + "</p>" + field(i.usernameLabel || "Username", '<input id="aimeat-fpw-username" class="aimeat-inp" autocomplete="username" autocapitalize="none" spellcheck="false">') + '<div class="aimeat-actions"><button type="submit" id="aimeat-fpw-send" class="aimeat-go">' + escHtml(i.sendResetCode || "Send Reset Code") + '</button><button type="button" id="aimeat-fpw-back" class="aimeat-cancel">' + escHtml(i.backToLogin || "Back to Login") + '</button></div><p id="aimeat-fpw-msg" class="aimeat-msg"></p><p id="aimeat-fpw-err" class="aimeat-err"></p></form><form id="aimeat-fpw-step2" class="aimeat-form" novalidate style="display:none"><h3 class="aimeat-sub-title">' + escHtml(i.enterNewPasswordTitle || "Enter New Password") + '</h3><p class="aimeat-sub-desc">' + escHtml(i.resetCodeSent || "A reset code was sent to your email. Enter it below with your new password.") + "</p>" + field(i.codeLabel || "Reset Code", '<input id="aimeat-fpw-code" class="aimeat-inp" inputmode="numeric" autocomplete="one-time-code" placeholder="' + escHtml(i.codePlaceholder || "6 digits") + '" maxlength="6">') + field(
+      i.newPasswordLabel || "New Password",
+      '<input id="aimeat-fpw-newpass" type="password" autocomplete="new-password" class="aimeat-inp">',
+      '<p class="aimeat-hint">' + escHtml(i.passwordRule || "At least 8 characters.") + "</p>"
+    ) + '<div class="aimeat-actions"><button type="submit" id="aimeat-fpw-reset" class="aimeat-go">' + escHtml(i.resetPassword || "Reset Password") + '</button><button type="button" id="aimeat-fpw-back2" class="aimeat-cancel">' + escHtml(i.backToLogin || "Back to Login") + '</button></div><p id="aimeat-fpw-msg2" class="aimeat-msg"></p><p id="aimeat-fpw-err2" class="aimeat-err"></p></form></div><div id="aimeat-forgot-user-view" class="aimeat-body" style="display:none"><form class="aimeat-form" novalidate><h3 class="aimeat-sub-title">' + escHtml(i.recoverUsernameTitle || "Recover Username") + '</h3><p class="aimeat-sub-desc">' + escHtml(i.recoverUsernameDesc || "Enter the email address associated with your account.") + "</p>" + field(i.emailLabel || "Email", '<input id="aimeat-fu-email" class="aimeat-inp" type="email" autocomplete="email" placeholder="' + escHtml(i.emailPlaceholder || "you@example.com") + '">') + '<div class="aimeat-actions"><button type="submit" id="aimeat-fu-send" class="aimeat-go">' + escHtml(i.sendUsername || "Send My Username") + '</button><button type="button" id="aimeat-fu-back" class="aimeat-cancel">' + escHtml(i.backToLogin || "Back to Login") + '</button></div><p id="aimeat-fu-msg" class="aimeat-msg"></p></form></div><div id="aimeat-email-view" class="aimeat-body" style="display:none"><form id="aimeat-em-step1" class="aimeat-form" novalidate><h3 class="aimeat-sub-title">' + escHtml(i.completeAccountTitle || "One last step") + '</h3><p class="aimeat-sub-desc">' + escHtml(i.completeAccountDesc || "Add an email to finish setting up your account. We’ll send a verification code to confirm it.") + "</p>" + field(i.emailLabel || "Email", '<input id="aimeat-em-email" class="aimeat-inp" type="email" autocomplete="email" placeholder="' + escHtml(i.emailPlaceholder || "you@example.com") + '">') + '<div class="aimeat-actions"><button type="submit" id="aimeat-em-send" class="aimeat-go">' + escHtml(i.sendVerificationCode || "Send Verification Code") + '</button><button type="button" id="aimeat-em-back" class="aimeat-cancel">' + escHtml(i.backToLogin || "Back to Login") + '</button></div><p id="aimeat-em-err" class="aimeat-err"></p></form><form id="aimeat-em-step2" class="aimeat-form" novalidate style="display:none"><h3 class="aimeat-sub-title">' + escHtml(i.enterCodeTitle || "Enter Verification Code") + '</h3><p class="aimeat-sub-desc">' + escHtml(i.enterCodeDesc || "We sent a 6-digit code to your email. Enter it below to finish and sign in.") + "</p>" + field(i.codeLabel || "Verification Code", '<input id="aimeat-em-code" class="aimeat-inp" placeholder="' + escHtml(i.codePlaceholder || "6 digits") + '" maxlength="6" inputmode="numeric" autocomplete="one-time-code">') + '<div class="aimeat-actions"><button type="submit" id="aimeat-em-confirm" class="aimeat-go">' + escHtml(i.confirmAndSignIn || "Confirm & Sign In") + '</button><button type="button" id="aimeat-em-later" class="aimeat-cancel" style="display:none">' + escHtml(i.confirmLater || "Confirm later") + '</button><button type="button" id="aimeat-em-back2" class="aimeat-cancel">' + escHtml(i.backToLogin || "Back to Login") + '</button></div><p id="aimeat-em-msg2" class="aimeat-msg"></p><p id="aimeat-em-err2" class="aimeat-err"></p></form></div>';
   }
   function wireRecoveryViews(ctx) {
     var i = ctx.i, api2 = ctx.api, showView = ctx.showView;
@@ -2225,7 +2232,7 @@
       msgEl.style.display = "none";
       errEl.style.display = "none";
       if (!code) {
-        errEl.textContent = "Code is required";
+        errEl.textContent = i.errCodeRequired || "Enter the code.";
         errEl.style.display = "block";
         return;
       }
@@ -2601,7 +2608,7 @@
   function twoStepViewHtml(i, field) {
     return '<div id="aimeat-two-step-view" class="aimeat-body" style="display:none"><div id="aimeat-ts-setup"><h3 class="aimeat-sub-title">' + escHtml(i.twoStepTitle || "Set up two-step sign-in") + '</h3><p class="aimeat-sub-desc">' + escHtml(i.twoStepWhy || "The operator of this server requires two-step sign-in for your account.") + '</p><p class="aimeat-sub-desc">' + escHtml(i.twoStepScan || "Scan the QR code with your authenticator app, or type the key into the app.") + '</p><img id="aimeat-ts-qr" class="aimeat-ts-qr" alt="' + escHtml(i.twoStepQrAlt || "QR code for your authenticator app") + '" style="display:none"><p class="aimeat-hint">' + escHtml(i.twoStepKeyLabel || "Key") + ': <code id="aimeat-ts-secret" class="aimeat-ts-secret"></code></p>' + field(
       i.twoStepCodeLabel || "Code from the app",
-      '<input id="aimeat-ts-code" class="aimeat-inp" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="123456">'
+      '<input id="aimeat-ts-code" class="aimeat-inp" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="' + escHtml(i.codePlaceholder || "6 digits") + '">'
     ) + '<div class="aimeat-actions"><button id="aimeat-ts-go" class="aimeat-go">' + escHtml(i.twoStepConfirm || "Confirm") + '</button><button id="aimeat-ts-back" class="aimeat-cancel">' + escHtml(i.backToLogin || "Back to Login") + '</button></div></div><div id="aimeat-ts-done" style="display:none"><h3 class="aimeat-sub-title">' + escHtml(i.twoStepCodesTitle || "Save your backup codes") + '</h3><p class="aimeat-sub-desc">' + escHtml(i.twoStepCodesDesc || "Each code signs you in once if you cannot use your phone. You see them only now, so save them somewhere safe.") + '</p><ul id="aimeat-ts-codes" class="aimeat-ts-codes"></ul><div class="aimeat-actions"><button id="aimeat-ts-continue" class="aimeat-go">' + escHtml(i.twoStepCodesDone || "I saved them, continue") + '</button></div></div><p id="aimeat-ts-err" class="aimeat-err"></p></div>';
   }
   function wireTwoStepStep(ctx) {
@@ -2957,11 +2964,17 @@
     var i = ctx.i, api2 = ctx.api, auth2 = ctx.auth, showView = ctx.showView;
     var finishLogin = ctx.finishLogin, twoStepAsked = ctx.twoStepAsked, totpStep = ctx.totpStep;
     var pendingEmailLogin = null;
-    function openEmailCompletion(user, pass, hasEmail, mode, displayName, prefillEmail) {
-      pendingEmailLogin = { username: user, password: pass, mode: mode || "attach", displayName: displayName || user, hasEmail: !!hasEmail };
+    function openEmailCompletion(user, pass, hasEmail, mode, displayName, prefillEmail, optional) {
+      pendingEmailLogin = { username: user, password: pass, mode: mode || "attach", displayName: displayName || user, hasEmail: !!hasEmail, optional: !!optional };
       showView("email");
       document.getElementById("aimeat-em-step1").style.display = "";
       document.getElementById("aimeat-em-step2").style.display = "none";
+      var later = document.getElementById("aimeat-em-later");
+      if (later) later.style.display = pendingEmailLogin.optional ? "" : "none";
+      var codeDesc = document.querySelector("#aimeat-em-step2 p");
+      if (codeDesc) {
+        codeDesc.textContent = pendingEmailLogin.optional ? i.enterCodeDescOptional || "We sent a 6-digit code to your email. Enter it to confirm the address, or confirm it later in your settings." : i.enterCodeDesc || "We sent a 6-digit code to your email. Enter it below to finish and sign in.";
+      }
       var emailInput = (
         /** @type {any} */
         document.getElementById("aimeat-em-email")
@@ -3062,7 +3075,13 @@
           document.getElementById("aimeat-em-code").focus();
         }, 50);
       } catch (e) {
-        errEl.textContent = e.code === "NAME_TAKEN" ? i.errNameTaken || "That username is taken. If it is yours, sign in instead." : e.message;
+        var emailRefusal = e.code === "EMAIL_TAKEN" ? i.errEmailTaken || "That email is already in use on another account. Give another address." : (e.code === "VALIDATION_ERROR" || e.code === "INVALID_INPUT") && /email/i.test(JSON.stringify(e.details || "") + " " + (e.message || "")) ? i.errEmailInvalid || "Please enter a valid email address." : "";
+        if (emailRefusal && pending.optional && ctx.refuseEmail) {
+          pendingEmailLogin = null;
+          ctx.refuseEmail(emailRefusal);
+          return;
+        }
+        errEl.textContent = e.code === "NAME_TAKEN" ? i.errNameTaken || "That username is taken. If it is yours, sign in instead." : emailRefusal || e.message;
         errEl.style.display = "block";
       } finally {
         btn.textContent = i.sendVerificationCode || "Send Verification Code";
@@ -3070,6 +3089,38 @@
       }
     }
     document.getElementById("aimeat-em-send").addEventListener("click", sendEmailCode);
+    var laterBtn = document.getElementById("aimeat-em-later");
+    if (laterBtn) laterBtn.addEventListener("click", async function() {
+      if (!pendingEmailLogin || !pendingEmailLogin.optional) {
+        showView("login");
+        return;
+      }
+      var errEl = document.getElementById("aimeat-em-err2");
+      errEl.style.display = "none";
+      var btn = (
+        /** @type {any} */
+        laterBtn
+      );
+      btn.disabled = true;
+      try {
+        await auth2.loginWithPassword(pendingEmailLogin.username, pendingEmailLogin.password);
+        pendingEmailLogin = null;
+        finishLogin();
+      } catch (e) {
+        if (twoStepAsked(e)) {
+          pendingEmailLogin = null;
+          return;
+        }
+        if (e.code === "TOTP_REQUIRED") {
+          totpStep.openTotpStep(pendingEmailLogin.username, pendingEmailLogin.password);
+          return;
+        }
+        errEl.textContent = e.message;
+        errEl.style.display = "block";
+      } finally {
+        btn.disabled = false;
+      }
+    });
     document.getElementById("aimeat-em-confirm").addEventListener("click", async function() {
       var code = (
         /** @type {any} */
@@ -3141,7 +3192,7 @@
       /** Draw the step again with what keep() returned. Sends nothing: a code already sent stays valid. */
       resume: function(state) {
         var p = state.pending;
-        openEmailCompletion(p.username, p.password, p.hasEmail, p.mode, p.displayName);
+        openEmailCompletion(p.username, p.password, p.hasEmail, p.mode, p.displayName, void 0, p.optional);
         pendingEmailLogin.verificationId = p.verificationId;
         document.getElementById("aimeat-em-email").value = state.email || "";
         if (!state.step2) return;
@@ -3210,6 +3261,20 @@
       };
     }
     var steps = {};
+    var pageLangSwitch = !!(document.querySelector && document.querySelector("#aimeat-lang-switch, .lang-btn[data-lang], .topnav-center .lang-btn"));
+    if (pageLangSwitch && typeof window !== "undefined" && window.addEventListener) {
+      var followPage = function(e) {
+        if (!document.body.contains(modal)) {
+          window.removeEventListener("lang-change", followPage);
+          window.removeEventListener("aimeat-lang-change", followPage);
+          return;
+        }
+        var next = e && e.detail && (e.detail.locale || e.detail.lang);
+        if (next && MODAL_LANGS.indexOf(next) >= 0) switchLang(next);
+      };
+      window.addEventListener("lang-change", followPage);
+      window.addEventListener("aimeat-lang-change", followPage);
+    }
     function switchLang(next) {
       if (next === lang) return;
       writeLang(next);
@@ -3263,33 +3328,39 @@
       function field(label, input, hint, opt) {
         return '<div class="aimeat-field"><label class="aimeat-label"><span>' + escHtml(label) + "</span>" + (opt ? '<span class="aimeat-opt">' + escHtml(opt) + "</span>" : "") + "</label>" + input + (hint || "") + "</div>";
       }
-      return "<style>" + MODAL_CSS + '</style><div class="aimeat-scrim"><div class="aimeat-dlg' + (anim ? " aimeat-in" : "") + '"><div class="aimeat-head"><div class="aimeat-crumb"><div class="aimeat-brand"><span class="aimeat-mark">AIME' + HEART_SVG + "<b>AT</b></span>" + (NODE_HOST ? '<span class="aimeat-host">' + escHtml(NODE_HOST) + " /</span>" : "") + '</div><div class="aimeat-crumb-right"><div class="aimeat-langsw" role="group" aria-label="' + escHtml(i2.switchLanguage || "Language") + '">' + MODAL_LANGS.map(function(l) {
+      return "<style>" + MODAL_CSS + '</style><div class="aimeat-scrim"><div class="aimeat-dlg' + (anim ? " aimeat-in" : "") + '"><div class="aimeat-head"><div class="aimeat-crumb"><div class="aimeat-brand"><span class="aimeat-mark">AIME' + HEART_SVG + "<b>AT</b></span>" + (NODE_HOST ? '<span class="aimeat-host">' + escHtml(NODE_HOST) + " /</span>" : "") + '</div><div class="aimeat-crumb-right">' + (pageLangSwitch ? "" : '<div class="aimeat-langsw" role="group" aria-label="' + escHtml(i2.switchLanguage || "Language") + '">' + MODAL_LANGS.map(function(l) {
         return '<button type="button" class="aimeat-lang' + (lang2 === l ? " active" : "") + '" data-lang="' + l + '">' + l.toUpperCase() + "</button>";
-      }).join("") + '</div><button type="button" id="aimeat-close-btn" class="aimeat-close" aria-label="' + escHtml(i2.closeDialog || "Close") + '"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13"></path></svg></button></div></div><h2 class="aimeat-headline">' + escHtml(isReg ? i2.headlineNew || "Welcome in." : signInText("title", lang2) || (signInOnly || linkFirst) && i2.loginLinkTitleFirst || i2.headlineReturning || "Welcome back.") + '</h2><p class="aimeat-line">' + escHtml(opts.line || (isReg ? i2.lineNew || "Pick a username and password." : signInText("line", lang2) || (signInOnly || linkFirst) && i2.loginLinkDescFirst || i2.descReturning || "Enter the username or email you signed up with.")) + "</p>" + (noRegister ? "" : '<div class="aimeat-tabs" role="tablist"><button type="button" role="tab" class="aimeat-tab' + (isReg ? "" : " active") + '" data-tab="signin" aria-selected="' + (isReg ? "false" : "true") + '">' + escHtml(i2.tabSignIn || "Sign in") + '</button><button type="button" role="tab" class="aimeat-tab' + (isReg ? " active" : "") + '" data-tab="register" aria-selected="' + (isReg ? "true" : "false") + '">' + escHtml(i2.tabRegister || "Create account") + "</button></div>") + '</div><div id="aimeat-modal-body" class="aimeat-body"><div id="aimeat-tab-signin"' + (isReg ? ' style="display:none"' : "") + ">" + passkeyButtonHtml(i2) + '<div id="aimeat-pw-form"' + (passwordOff ? ' style="display:none"' : "") + ">" + operatorsOnlyNoteHtml(i2, !!passkeyButtonHtml(i2)) + field(
+      }).join("") + "</div>") + '<button type="button" id="aimeat-close-btn" class="aimeat-close" aria-label="' + escHtml(i2.closeDialog || "Close") + '"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13"></path></svg></button></div></div><h2 class="aimeat-headline">' + escHtml(isReg ? i2.headlineNew || "Welcome in." : signInText("title", lang2) || (signInOnly || linkFirst) && i2.loginLinkTitleFirst || i2.headlineReturning || "Welcome back.") + '</h2><p class="aimeat-line">' + escHtml(opts.line || (isReg ? i2.lineNew || "Pick a username and password." : signInText("line", lang2) || (signInOnly || linkFirst) && i2.loginLinkDescFirst || i2.descReturning || "Enter the username or email you signed up with.")) + "</p>" + (noRegister ? "" : '<div class="aimeat-tabs" role="tablist"><button type="button" role="tab" class="aimeat-tab' + (isReg ? "" : " active") + '" data-tab="signin" aria-selected="' + (isReg ? "false" : "true") + '">' + escHtml(i2.tabSignIn || "Sign in") + '</button><button type="button" role="tab" class="aimeat-tab' + (isReg ? " active" : "") + '" data-tab="register" aria-selected="' + (isReg ? "true" : "false") + '">' + escHtml(i2.tabRegister || "Create account") + "</button></div>") + '</div><div id="aimeat-modal-body" class="aimeat-body"><div id="aimeat-tab-signin"' + (isReg ? ' style="display:none"' : "") + ">" + passkeyButtonHtml(i2) + '<form id="aimeat-pw-form" class="aimeat-form" novalidate' + (passwordOff ? ' style="display:none"' : "") + ">" + operatorsOnlyNoteHtml(i2, !!passkeyButtonHtml(i2)) + field(
         i2.identifierLabel || "Username or email",
-        '<input id="aimeat-username" class="aimeat-inp" autocomplete="username" placeholder="' + escHtml(i2.identifierPlaceholder || "Username or email") + '">'
+        '<input id="aimeat-username" class="aimeat-inp" autocomplete="username" autocapitalize="none" spellcheck="false">'
       ) + field(
         i2.passwordLabel || "Password",
-        '<input id="aimeat-password" type="password" autocomplete="current-password" class="aimeat-inp" placeholder="' + escHtml(i2.passwordPlaceholder || "Password") + '">'
-      ) + '<div class="aimeat-actions"><button id="aimeat-go-btn" class="aimeat-go">' + escHtml(i2.signInOnlyBtn || "Sign in") + '</button><button id="aimeat-cancel-btn" class="aimeat-cancel">' + escHtml(i2.cancelBtn || "Cancel") + '</button></div></div><p id="aimeat-error" class="aimeat-err"></p>' + (passwordOff ? '<p class="aimeat-hint">' + escHtml(i2.passwordSignInOff || "This server does not use passwords. Sign in with a passkey, your organisation's sign-in or a sign-in link sent to your email.") + "</p>" : "") + '<div class="aimeat-links"><a href="#" id="aimeat-forgot-pw" class="aimeat-link"' + (passwordOff ? ' style="display:none"' : "") + ">" + escHtml(i2.forgotPassword || "Forgot password?") + '</a><a href="#" id="aimeat-forgot-user" class="aimeat-link"' + (signInOnly || passwordOff ? ' style="display:none"' : "") + ">" + escHtml(i2.forgotUsername || "Forgot username?") + "</a>" + loginLinkAskHtml(i2) + '</div></div><div id="aimeat-tab-register"' + (isReg ? "" : ' style="display:none"') + ">" + field(
+        '<input id="aimeat-password" type="password" autocomplete="current-password" class="aimeat-inp">'
+      ) + '<div class="aimeat-actions"><button type="submit" id="aimeat-go-btn" class="aimeat-go">' + escHtml(i2.signInOnlyBtn || "Sign in") + '</button><button type="button" id="aimeat-cancel-btn" class="aimeat-cancel">' + escHtml(i2.cancelBtn || "Cancel") + '</button></div></form><p id="aimeat-error" class="aimeat-err"></p>' + (passwordOff ? '<p class="aimeat-hint">' + escHtml(i2.passwordSignInOff || "This server does not use passwords. Sign in with a passkey, your organisation's sign-in or a sign-in link sent to your email.") + "</p>" : "") + '<div class="aimeat-links"><a href="#" id="aimeat-forgot-pw" class="aimeat-link"' + (passwordOff ? ' style="display:none"' : "") + ">" + escHtml(i2.forgotPassword || "Forgot password?") + '</a><a href="#" id="aimeat-forgot-user" class="aimeat-link"' + (signInOnly || passwordOff ? ' style="display:none"' : "") + ">" + escHtml(i2.forgotUsername || "Forgot username?") + "</a>" + loginLinkAskHtml(i2) + '</div></div><div id="aimeat-tab-register"' + (isReg ? "" : ' style="display:none"') + '><form id="aimeat-reg-form" class="aimeat-form" novalidate>' + field(
         i2.usernameLabel || "Username",
-        '<input id="aimeat-reg-username" class="aimeat-inp" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="64" placeholder="' + escHtml(i2.usernamePlaceholder || "Username") + '"><div id="aimeat-reg-rules" class="aimeat-rules">' + rule("len", i2.usernameRuleLength || "3 to 64 characters") + rule("chars", i2.usernameRuleChars || "Letters a to z, digits and hyphens") + rule("edges", i2.usernameRuleEdges || "Starts and ends with a letter or digit") + "</div>",
+        '<input id="aimeat-reg-username" class="aimeat-inp" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="64"><div id="aimeat-reg-rules" class="aimeat-rules">' + rule("len", i2.usernameRuleLength || "3 to 64 characters") + rule("chars", i2.usernameRuleChars || "Letters a to z, digits and hyphens") + rule("edges", i2.usernameRuleEdges || "Starts and ends with a letter or digit") + "</div>",
         '<p class="aimeat-hint">' + escHtml(i2.usernameLowercase || "Capital letters become lowercase.") + " " + escHtml(i2.usernameHint || "This becomes your permanent name here.") + "</p>"
       ) + (EMAIL_REQUIRED ? field(
         i2.emailLabel || "Email",
         '<input id="aimeat-reg-email" type="email" autocomplete="email" class="aimeat-inp" placeholder="you@example.com">',
         '<p class="aimeat-hint">' + escHtml(i2.registerEmailHint || "We send a 6-digit code here to confirm the address. You can sign in with it later.") + "</p>"
+      ) : EMAIL_LOGIN ? field(
+        i2.emailLabel || "Email",
+        '<input id="aimeat-reg-email" type="email" autocomplete="email" class="aimeat-inp" placeholder="' + escHtml(i2.emailPlaceholder || "you@example.com") + '">',
+        '<p class="aimeat-hint">' + escHtml(i2.registerEmailOptionalHint || "A forgotten password can be reset only through an email. We send a code here to confirm the address.") + "</p>",
+        i2.displayNameOptional || "optional"
       ) : "") + field(
         i2.passwordLabel || "Password",
-        '<input id="aimeat-reg-password" type="password" autocomplete="new-password" class="aimeat-inp" placeholder="' + escHtml(i2.passwordPlaceholder || "Password (min 8 chars)") + '">'
+        '<input id="aimeat-reg-password" type="password" autocomplete="new-password" class="aimeat-inp">',
+        '<p class="aimeat-hint">' + escHtml(i2.passwordRule || "At least 8 characters.") + "</p>"
       ) + field(
         i2.displayNameLabel || "Display Name",
-        '<input id="aimeat-reg-displayname" class="aimeat-inp" placeholder="' + escHtml(i2.displayNamePlaceholder || "Display Name") + '">',
+        '<input id="aimeat-reg-displayname" class="aimeat-inp" autocomplete="name">',
         '<p class="aimeat-hint">' + escHtml(i2.displayNameWhy || "Worth filling in: without it, your username is the name everyone sees.") + "</p>",
         i2.displayNameOptional || "optional"
-      ) + '<div class="aimeat-actions"><button id="aimeat-reg-btn" class="aimeat-go">' + escHtml(i2.createAccountBtn || "Create account") + '</button><button id="aimeat-reg-cancel-btn" class="aimeat-cancel">' + escHtml(i2.cancelBtn || "Cancel") + '</button></div><p id="aimeat-reg-error" class="aimeat-err"></p></div>' + (AUTH_PROVIDERS.length ? '<div class="aimeat-or"><span></span><b>' + escHtml(i2.orLabel || "OR") + "</b><span></span></div>" + AUTH_PROVIDERS.map(function(p) {
+      ) + (EMAIL_REQUIRED || EMAIL_LOGIN ? "" : '<p class="aimeat-hint">' + escHtml(i2.registerNoEmailNote || "Add an email later in your settings: without one, a forgotten password cannot be reset.") + "</p>") + '<div class="aimeat-actions"><button type="submit" id="aimeat-reg-btn" class="aimeat-go">' + escHtml(i2.createAccountBtn || "Create account") + '</button><button type="button" id="aimeat-reg-cancel-btn" class="aimeat-cancel">' + escHtml(i2.cancelBtn || "Cancel") + '</button></div><p id="aimeat-reg-error" class="aimeat-err"></p></form></div>' + (AUTH_PROVIDERS.length ? '<div class="aimeat-or"><span></span><b>' + escHtml(i2.orLabel || "OR") + "</b><span></span></div>" + AUTH_PROVIDERS.map(function(p) {
         return '<button type="button" class="aimeat-oauth-btn" data-provider="' + escHtml(p.id) + '">' + (PROVIDER_ICONS[p.id] || "") + escHtml(i2[p.i18nKey] || p.label) + "</button>";
-      }).join("") : "") + "</div>" + recoveryViewsHtml(i2, field) + loginLinkViewHtml(i2, field, linkFirst, lang2) + totpViewHtml(i2, field) + twoStepViewHtml(i2, field) + keyCredentialsViewHtml(i2, field) + '<div id="aimeat-why" class="aimeat-why"' + (isReg ? "" : ' style="display:none"') + '><h4 class="aimeat-why-title">' + escHtml(i2.whyTitle || "What do you get?") + '</h4><div class="aimeat-why-row"><span class="aimeat-why-num">01</span><span>' + escHtml(i2.whyGhii || "Your own digital identity. Only you control it") + '</span></div><div class="aimeat-why-row"><span class="aimeat-why-num">02</span><span>' + escHtml(i2.whyPrivacy || "Your own private memory space, protected by your password") + '</span></div><div class="aimeat-why-row"><span class="aimeat-why-num">03</span><span>' + escHtml(i2.whyAgents || "Connect AI agents that remember you and work on your behalf") + '</span></div><div class="aimeat-why-row strong"><span class="aimeat-why-num">04</span><span>' + escHtml(i2.whyMorsels || "Your own AI-built apps and agents work for you: your own AI operating system.") + "</span></div></div></div></div>";
+      }).join("") : "") + "</div>" + recoveryViewsHtml(i2, field) + loginLinkViewHtml(i2, field, linkFirst, lang2) + totpViewHtml(i2, field) + twoStepViewHtml(i2, field) + keyCredentialsViewHtml(i2, field) + '<div id="aimeat-why" class="aimeat-why"' + (isReg ? "" : ' style="display:none"') + '><h4 class="aimeat-why-title">' + escHtml(i2.whyHeading || "Included in your account") + '</h4><div class="aimeat-why-row"><span class="aimeat-why-num">01</span><span>' + escHtml(i2.whyMemory || "A private memory of your own, which only you open with your password") + '</span></div><div class="aimeat-why-row"><span class="aimeat-why-num">02</span><span>' + escHtml(i2.whyAgentsNow || "Your AI connects here, remembers you and works on your behalf") + '</span></div><div class="aimeat-why-row"><span class="aimeat-why-num">03</span><span>' + escHtml(i2.whyOwn || "The account is yours: you decide who sees what, and you can remove any AI you connected") + '</span></div><div class="aimeat-why-row strong"><span class="aimeat-why-num">04</span><span>' + escHtml(i2.whyMorsels || "Your own AI-built apps and agents work for you: your own AI operating system.") + "</span></div></div></div></div>";
     }
     function wireModal() {
       modal.querySelectorAll(".aimeat-lang").forEach(function(b) {
@@ -3361,7 +3432,7 @@
         document.getElementById("aimeat-key-view").style.display = view === "key" ? "" : "none";
         var ll = document.getElementById("aimeat-login-link-view");
         if (ll) ll.style.display = view === "login-link" ? "" : "none";
-        var step = view === "totp" || view === "two-step" || view === "key";
+        var step = view === "totp" || view === "two-step" || view === "key" || view === "forgot-pw" || view === "forgot-user";
         modal.querySelectorAll(".aimeat-headline, .aimeat-line, .aimeat-tabs").forEach(function(el) {
           el.style.display = step ? "none" : "";
         });
@@ -3423,21 +3494,60 @@
         opts.twoStepSetup = null;
         twoStep.open(setupToken);
       }
-      var emailStep = wireEmailStep({ i, api, auth, showView, finishLogin, twoStepAsked, totpStep });
+      function refuseEmail(text) {
+        showView("login");
+        var errEl = document.getElementById("aimeat-reg-error");
+        if (errEl) {
+          errEl.textContent = text;
+          errEl.style.display = "block";
+        }
+        var el = (
+          /** @type {any} */
+          document.getElementById("aimeat-reg-email")
+        );
+        if (el) setTimeout(function() {
+          el.focus();
+        }, 30);
+      }
+      var emailStep = wireEmailStep({ i, api, auth, showView, finishLogin, twoStepAsked, totpStep, refuseEmail });
       var openEmailCompletion = emailStep.open;
+      function valueOf(id) {
+        var el = (
+          /** @type {any} */
+          document.getElementById(id)
+        );
+        return el ? String(el.value || "").trim() : "";
+      }
+      function fillIfEmpty(id, v) {
+        var el = (
+          /** @type {any} */
+          document.getElementById(id)
+        );
+        if (el && v && !el.value) el.value = v;
+      }
       document.getElementById("aimeat-forgot-pw").addEventListener("click", function(e) {
         e.preventDefault();
+        var typed = valueOf("aimeat-username");
+        if (typed && !EMAIL_RE.test(typed)) fillIfEmpty("aimeat-fpw-username", typed.toLowerCase());
         showView("forgot-pw");
         document.getElementById("aimeat-fpw-step1").style.display = "";
         document.getElementById("aimeat-fpw-step2").style.display = "none";
       });
       document.getElementById("aimeat-forgot-user").addEventListener("click", function(e) {
         e.preventDefault();
+        var typed = valueOf("aimeat-username");
+        if (EMAIL_RE.test(typed)) fillIfEmpty("aimeat-fu-email", typed);
         showView("forgot-user");
       });
       ["aimeat-fpw-back", "aimeat-fpw-back2", "aimeat-fu-back", "aimeat-em-back", "aimeat-em-back2"].forEach(function(id) {
         document.getElementById(id).addEventListener("click", function() {
+          if (id === "aimeat-fpw-back" || id === "aimeat-fpw-back2") fillIfEmpty("aimeat-username", valueOf("aimeat-fpw-username"));
           showView("login");
+        });
+      });
+      modal.querySelectorAll("form.aimeat-form").forEach(function(f) {
+        f.addEventListener("submit", function(ev) {
+          ev.preventDefault();
         });
       });
       var recovery = wireRecoveryViews({ i, api, showView });
@@ -3557,7 +3667,8 @@
           errEl.style.display = "block";
           return;
         }
-        if (emailEl && !EMAIL_RE.test(email)) {
+        const withEmail = !!emailEl && (EMAIL_REQUIRED || !!email);
+        if (withEmail && !EMAIL_RE.test(email)) {
           errEl.textContent = i.errEmailInvalid || "Please enter a valid email address.";
           errEl.style.display = "block";
           return;
@@ -3573,9 +3684,9 @@
         );
         btn.textContent = i.working || "Working...";
         btn.disabled = true;
-        if (emailEl) {
+        if (withEmail) {
           releaseBtn("aimeat-reg-btn", createLabel);
-          openEmailCompletion(username, password, false, "register", displayName, email);
+          openEmailCompletion(username, password, false, "register", displayName, email, !EMAIL_REQUIRED);
           return;
         }
         try {
@@ -4668,7 +4779,7 @@
       };
       tryRestore();
     } else if (!auth2.getSession() && load("session")) {
-      auth2.login().catch(() => null).then((s) => {
+      (typeof auth2._restore === "function" ? auth2._restore() : auth2.login()).catch(() => null).then((s) => {
         if (s) return;
         if (load("session")) {
           remove("session");
@@ -4994,7 +5105,7 @@
     if (step === "key_credentials") showOwedKeyCredentials();
   }
   function showOwedKeyCredentials() {
-    Promise.all([loadModalI18n(currentModalLang()), auth.login()]).then(function(got) {
+    Promise.all([loadModalI18n(currentModalLang()), auth._restore()]).then(function(got) {
       var session = (
         /** @type {any} */
         got[1]

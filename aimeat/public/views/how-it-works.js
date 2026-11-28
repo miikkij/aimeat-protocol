@@ -9,6 +9,10 @@
  *   vertical variant renders on mobile. No protocol terms in body copy.
  * @usage routed at /v1/how-it-works by spa.html
  * @version-history
+ *   2026-11-28 -- The page leads with what a person gets: the intro says it, the one loud button under
+ *     it is "Connect the AI you already use" (common.connectAiCta, to /v1/connect-your-ai), the cards
+ *     follow in the order a person cares about (what stays theirs first), and the diagram comes after
+ *     them. The closing row is links only, so the page has one loud action.
  *   2026-10-08 -- The paper link uses site.paper when the operator set it, as the business page does;
  *     the catalog lookup took whichever Sanomat app the list returned first. "Shared place" in the diagram, as on the card. The assets
  *     card no longer claims a machine the reader controls; the consent card loses a metaphor.
@@ -94,7 +98,7 @@ function Diagram() {
   const human = { title: tr('hiw.dHuman', 'A person decides'), lines: [tr('hiw.dHuman1', 'Decisions approved')] };
   // The chain used to stop at "your assets", which describes a tool. One more box is what
   // separates this from every other agent platform: the result can carry a price.
-  const exch = { title: tr('hiw.dExchange', 'EXCHANGE'), lines: [tr('hiw.dExchange1', 'Priced capabilities'), tr('hiw.dExchange2', 'contracts, settlement'), tr('hiw.dExchange3', 'other companies')] };
+  const exch = { title: tr('hiw.dExchange', 'Selling (EXCHANGE)'), lines: [tr('hiw.dExchange1', 'Priced capabilities'), tr('hiw.dExchange2', 'contracts, settlement'), tr('hiw.dExchange3', 'other companies')] };
   const note = tr('hiw.dNote', 'The model can change — work and memory stay');
 
   return html`
@@ -163,18 +167,20 @@ export default function HowItWorks({ navigate }) {
     <div class="ld">
       <section class="ld-hero">
         <h1 class="ld-h1">${tr('hiw.title', 'A place where AIs go to work, and where the work is yours to sell')}</h1>
-        <p class="ld-hero-sub">${tr('hiw.intro', 'AIMEAT does not run AI models. It gives any AI an identity, a memory, a task queue and a manager. What the work produces stays yours, and it can have a price.')}</p>
+        <p class="ld-hero-sub">${tr('hiw.intro', 'The AI you already use gets a memory here and a place to work for you. Everything it writes and builds stays in your account, even when you change to another AI, and what it produces can have a price.')}</p>
+        <a class="ld-sh-btn showroom-slab ld-sh-btn--hot showroom-slab--hot" href="/v1/connect-your-ai"
+          onClick=${(e) => { e.preventDefault(); navigate('/v1/connect-your-ai'); }}>${tr('common.connectAiCta', 'Connect the AI you already use →')}</a>
       </section>
 
-      <${Diagram} />
-
       <div class="ld-paths">
-        ${card('hiw.cardAgentsTitle', 'Agents', 'hiw.cardAgentsText', 'An agent is not an AI — it is a job for an AI. It has an identity, a memory that persists, a task queue you fill in plain language, working hours and a spending cap. Quality can be reviewed afterwards. Run it on any model — CrewAI, Claude, GPT, your own runtime.')}
-        ${card('hiw.cardOrgTitle', 'Shared places', 'hiw.cardOrgText', 'A shared place is where the work turns into something you keep: one shared record of a project that people and agents both write to. Agents get to do a lot and do it fast, and the decisions that matter wait for a person. Every change has the name of whoever made it.')}
-        ${card('hiw.cardAppsTitle', 'Apps', 'hiw.cardAppsText', 'Describe what you want and your AI builds it. The app runs on your AIMEAT, isolated on its own address, versioned, with a link you can share. It reaches your data only through permissions you granted and can take back.')}
-        ${card('hiw.cardConsentTitle', 'Consent', 'hiw.cardConsentText', 'Every agent and every app works under named permissions, and every action is attributed to whoever took it. Take a permission back and the access ends. For an audit, that record is ready.')}
         ${card('hiw.cardAssetsTitle', 'Your assets', 'hiw.cardAssetsText', 'Models come and go. Your identity, your memory, your work history and your results stay in your account, whichever AI does the work. Swap one AI for another in the middle of a task and the agent picks up where it left off.')}
+        ${card('hiw.cardAppsTitle', 'Apps', 'hiw.cardAppsText', 'Describe what you want and your AI builds it. The app runs on your AIMEAT, isolated on its own address, versioned, with a link you can share. It reaches your data only through permissions you granted and can take back.')}
+        ${card('hiw.cardOrgTitle', 'Shared places', 'hiw.cardOrgText', 'A shared place is where the work turns into something you keep: one shared record of a project that people and agents both write to. Agents get to do a lot and do it fast, and the decisions that matter wait for a person. Every change has the name of whoever made it.')}
+        ${card('hiw.cardAgentsTitle', 'Agents', 'hiw.cardAgentsText', 'An agent is an AI that you connected and that works in your name. It may do only what you allowed, and you can stop it at any time.')}
+        ${card('hiw.cardConsentTitle', 'Consent', 'hiw.cardConsentText', 'Every agent and every app works under named permissions, and every action is attributed to whoever took it. Take a permission back and the access ends. For an audit, that record is ready.')}
       </div>
+
+      <${Diagram} />
 
       <!-- Three examples from three layers, so the page shows more than one thing the
            platform does. Each renders only if this node actually has it. -->
@@ -183,7 +189,7 @@ export default function HowItWorks({ navigate }) {
           onError=${(e) => { e.target.style.display = 'none'; }} />
         <div class="ld-stats-line">${tr('hiw.exampleTitle', 'Examples running here')}</div>
         <div class="ld-stats-own">
-          ${tr('hiw.exampleText', 'AIMEAT Sanomat writes itself every evening. news-fetcher pulls raw material at 17:00, six writer agents produce the articles, and the paper ships with zero human hours.')}
+          ${tr('hiw.exampleText', 'AIMEAT Sanomat writes itself every evening. A news agent gathers the raw material at 17:00, six writer agents produce the articles, and the paper comes out with no human hours.')}
           ${hasSite('paper') ? html`
             <a class="ld-stats-cta" href=${siteLink('paper')} target="_blank" rel="noopener">
               ${tr('hiw.exampleCta', "Read tonight's paper →")}</a>` : paper && html`
@@ -205,8 +211,8 @@ export default function HowItWorks({ navigate }) {
 
       <div class="ld-ctarow">
         ${hasSite('learn')
-          ? html`<a class="ld-sh-btn showroom-slab ld-sh-btn--hot showroom-slab--hot" href=${siteLink('learn')} target="_blank" rel="noopener">${tr('hiw.ctaLearn', 'Learn it hands-on, free →')}</a>`
-          : html`<a class="ld-sh-btn showroom-slab ld-sh-btn--hot showroom-slab--hot" href="/v1/portal" onClick=${(e) => { e.preventDefault(); navigate('/v1/portal'); }}>${tr('hiw.ctaTry', 'Try it free →')}</a>`}
+          ? html`<a class="ld-sh-door showroom-door" href=${siteLink('learn')} target="_blank" rel="noopener">${tr('hiw.ctaLearn', 'Learn it hands-on, free →')}</a>`
+          : ''}
         <${StoreDoor} class="ld-sh-door showroom-door" label=${tr('hiw.ctaPricing', 'See pricing →')} />
         <a class="ld-sh-door showroom-door" href="/v1/business" onClick=${(e) => { e.preventDefault(); navigate('/v1/business'); }}>${tr('hiw.ctaBusiness', 'For your business →')}</a>
       </div>

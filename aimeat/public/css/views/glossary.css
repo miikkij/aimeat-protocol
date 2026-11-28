@@ -8,6 +8,8 @@
  * @structure .gl-page wrapper · .gl-title/.gl-lede header · .gl-filter · .gl-area section ·
  *   .gl-list definition list · .gl-entry/.gl-term/.gl-form/.gl-def/.gl-example/.gl-see
  * @version-history
+ *   v1.1.0 — 2026-11-28 — The English term beside the name (.gl-term-en) and the builders' words as one
+ *     closed row (.gl-builders, .gl-builders-row).
  *   v1.0.0 — 2026-07-28 — Initial (agent-readability phase 06)
  */
 
@@ -87,6 +89,25 @@
   align-items: baseline;
   gap: var(--space-2, 0.5rem);
   margin-bottom: var(--space-2, 0.5rem);
+}
+
+/* The English term beside the name in the page language. */
+.gl-term-en {
+  font-weight: 400;
+  color: var(--text-dim);
+}
+
+/* The builders' words: one closed row at the end, its title the row a person presses. */
+.gl-builders-row {
+  cursor: pointer;
+}
+
+.gl-builders-row:hover {
+  color: var(--text);
+}
+
+.gl-builders[open] .gl-builders-row {
+  margin-bottom: var(--space-3, 0.75rem);
 }
 
 .gl-form,

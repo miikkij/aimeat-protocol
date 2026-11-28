@@ -13,14 +13,23 @@
  *   for the group, which the index opens), so the same words reach an AI through the settings
  *   handbook. The prompt is gap-prompt.js. Own apps only: the listing gives nobody else an app's
  *   build guide state, and nothing here is drawn on another person's app (Jouni, 2026-11-23).
- * @structure GAP_CONCEPT · gapTerm(key) · gapsOf(sa, cat) · GapLead({ gap, rows }) · GapLine({ sa })
- * @usage html`<${GapLead} gap="noMap" rows=${ownRows} />` · html`<${GapLine} sa=${sa} />`
+ *   - GapBox, the first thing under the masthead of Your apps: every condition some own apps meet,
+ *     with how many, each a press that filters the list (the index's rows did this at its foot, in
+ *     grey, and a phone cut them off).
+ * @structure GAP_CONCEPT · gapTerm(key) · gapsOf(sa, cat) · GapBox({ counts, skillsLoaded, active, onPick }) ·
+ *   GapLead({ gap, rows }) · GapLine({ sa })
+ * @usage html`<${GapBox} counts=${stateCounts(own, bound).kunto} … />` · html`<${GapLead} gap="noMap" rows=${ownRows} />` ·
+ *   html`<${GapLine} sa=${sa} />`
  * @version-history
+ *   v1.1.0 — 2026-11-28 — GapBox: what the person's apps are missing stands first on Your apps, in the
+ *     waiting colour (Box tone waiting), each condition with its count in words ("No data map: 3
+ *     apps"); the index no longer lists them, except on a node the store sold (rail.js).
  *   v1.0.0 — 2026-11-23 — Initial.
  */
 import { h } from 'preact';
 import htm from 'htm';
 import { Note } from '/components/Note.js';
+import { Box } from '/components/Box.js';
 import { Action, Actions } from '/components/Action.js';
 import { HelpTip } from '/components/HelpTip.js';
 import { explainOf } from '/components/ExplainDialog.js';
@@ -53,6 +62,23 @@ export function gapsOf(sa, cat) {
 function CopyFix({ prompt, children }) {
   return html`<${Action} small copy=${prompt} copiedLabel=${x('gaps.copied')}
     onCopied=${() => notice(x('gaps.copiedNotice'), 'success')}>${children}<//>`;
+}
+
+/**
+ * What the person's own apps are missing, first on Your apps and in the waiting colour: one press per
+ * condition, with how many apps meet it, filters the list (pressed again, it shows them all). Draws
+ * nothing when no app is missing anything. Until the skills are read, "no skill" is left out, as in
+ * gapsOf.
+ * @param {{ counts: Record<string, number>, skillsLoaded: boolean, active: string|null, onPick: (key: string) => void }} props
+ */
+export function GapBox({ counts, skillsLoaded, active, onPick }) {
+  const keys = KUNTO_KEYS.filter((k) => counts[k] > 0 && (k !== 'noSkill' || skillsLoaded));
+  if (!keys.length) return null;
+  const title = x('rail.kunto');
+  return html`<${Box} tone="waiting" name=${html`${title} <${HelpTip} term=${GAP_CONCEPT} label=${title} />`}
+    doors=${keys.map((k) => html`<${Action} key=${k} small pressed=${active === k} onClick=${() => onPick(k)}>${x('kunto.' + k)}: ${xn('mast.count', counts[k])}<//>`)}>
+    <${Note} kind="hint">${x('gaps.boxLead')}<//>
+  <//>`;
 }
 
 /**

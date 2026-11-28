@@ -22,6 +22,8 @@
  *   OtherAi · BuildAppPrompt · BuildInvite
  * @usage import { BuildInvite } from './landing-builder.js';
  * @version-history
+ *   v2.2.1 — 2026-11-28 — The connected invite's line no longer starts "Click here and start": the
+ *     card is the thing pressed, and on the build story page the builder is already open.
  *   v2.2.0 — 2026-11-19 — The long prompt for an AI that cannot connect is the Atelier specification
  *     with ?delivery=paste (its preface and how to publish the file by hand), no longer the Classic
  *     one; the idea goes in front of it, and the fold's hint no longer says Classic. fetchCanonicalBuildPrompt takes the locale only.
@@ -243,7 +245,7 @@ export function BuildInvite({ openByDefault = false } = {}) {
       <${Collapsible}
         title=${html`
           <span class="ld-invite-title">${tr('landing.inviteTitle', 'Build your app in 10 minutes')}</span>
-          <span class="ld-invite-sub">${tr('landing.inviteSubConnected', 'Click here and start. Your own AI builds the app and publishes it here.')}</span>
+          <span class="ld-invite-sub">${tr('landing.inviteSubConnected', 'Your own AI builds the app and publishes it here.')}</span>
         `}
         open=${open} onToggle=${() => setOpen(o => !o)}>
         <div class="ld-loop">

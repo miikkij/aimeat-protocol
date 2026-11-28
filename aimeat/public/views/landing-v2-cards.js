@@ -20,6 +20,10 @@
  * @structure PROMPTS · CARDS · PromptCards · AppCard · Wall2
  * @usage import { PromptCards, Wall2 } from './landing-v2-cards.js';
  * @version-history
+ *   v0.4.0 — 2026-11-28 — A card links to what its prompt made only when this node has that app
+ *     (the public listing, read once and shared with the wall): on any other node the four links
+ *     answered 404. The prompt itself is behind "Show the prompt"; the card shows what it made and
+ *     one quiet copy under common.copyForAi, so the page's one loud step stays connecting the AI.
  *   v0.3.3 — 2026-10-19 — A card's screenshot loads through js/session-src.js (signed-in-only node).
  *   v0.3.2 — 2026-09-29 — The prompts name the node the visitor is on instead of aimeat.io.
  *   v0.3.1 — 2026-09-24 — The wall's screenshots carry an alt that names the app (Bing, 37 empty alts).
@@ -124,6 +128,25 @@ const EyeMark = html`<svg class="ld-eye" viewBox="0 0 24 24" width="13" height="
  */
 export function PromptCards() {
   const [missing, setMissing] = useState({});
+  // Which of the cards' apps this node has: a card from another node's show must not link to a 404.
+  const [present, setPresent] = useState(/** @type {Set<string>|null} */ (null));
+  useEffect(() => {
+    let alive = true;
+    // The listing holds the newest 200; a card's app that has fallen out of it is looked up by name,
+    // so the link stays on a node with more apps than one page of the listing.
+    listPublicApps().then(async (apps) => {
+      const have = new Set(apps.map((a) => `${a.owner}/${a.filename}`));
+      const missingRefs = CARDS.map((c) => c.app).filter((ref) => ref && !have.has(ref));
+      await Promise.all(missingRefs.map((ref) => {
+        const stem = ref.split('/')[1].replace(/\.html$/, '');
+        return fetch(`/v1/apps?q=${encodeURIComponent(stem)}&limit=5`).then((r) => r.json())
+          .then((j) => { for (const a of j?.data?.apps || []) have.add(`${a.owner}/${a.filename}`); })
+          .catch((err) => swallowed('landing-v2: card app lookup', err));
+      }));
+      if (alive) setPresent(have);
+    });
+    return () => { alive = false; };
+  }, []);
   return html`
     <section class="ld-v2-cards">
       <h2 class="ld-sh-h2 ld-v2-h2-row">
@@ -133,7 +156,7 @@ export function PromptCards() {
       <p class="ld-sh-text ld-v2-cards-sub">${tr('landing2.cardsSub', 'Four prompts, four very different things. Copy one, paste it into your own AI, and see what comes back. The time it took and the model go on the card once each one has been run.')}</p>
       <div class="ld-v2-cardgrid">
         ${CARDS.map((c) => {
-          const built = !!c.app;
+          const built = !!c.app && !!present && present.has(c.app);
           const href = built ? `/v1/apps/${c.app.split('/').map(encodeURIComponent).join('/')}?mode=inline` : '';
           // The show's own picture first, the catalogue's screenshot when that file is missing.
           const own = c.shot ? `/img/frontdemo/projector/apps-${encodeURIComponent(c.shot)}.png` : '';
@@ -151,14 +174,17 @@ export function PromptCards() {
               <div class="ld-v2-card-body">
                 <h3 class="ld-sh-h3">${c.name}</h3>
                 <p class="ld-v2-card-result">${tr(c.key, c.en)}</p>
-                <pre class="ld-v2-card-prompt" tabindex="0">${c.prompt}</pre>
+                <details class="ld-v2-card-more">
+                  <summary>${tr('landing2.cardShowPrompt', 'Show the prompt')}</summary>
+                  <pre class="ld-v2-card-prompt" tabindex="0">${c.prompt}</pre>
+                </details>
                 <dl class="ld-v2-card-facts">
                   <div><dt>${tr('landing2.cardTook', 'Took')}</dt><dd>${c.took || tr('landing2.cardTookPh', '[time]')}</dd></div>
                   <div><dt>${tr('landing2.cardModel', 'Model')}</dt><dd>${c.model || tr('landing2.cardModelPh', '[model]')}</dd></div>
                 </dl>
                 <div class="ld-v2-card-actions">
-                  <${CopyButton} text=${c.prompt} className="btn-primary ld-v2-card-copy"
-                    label=${tr('landing2.cardCopy', 'Copy the prompt')}
+                  <${CopyButton} text=${c.prompt} className="btn-outline ld-v2-card-copy"
+                    label=${tr('common.copyForAi', 'Copy the prompt for your AI')}
                     copiedLabel=${tr('landing2.cardCopied', 'Copied. Paste it into your AI')} />
                   ${built
                     ? html`<a class="ld-sh-door showroom-door" href=${href} onClick=${open}>${tr('landing2.cardOpen', 'Open what it made →')}</a>`
@@ -172,6 +198,17 @@ export function PromptCards() {
 }
 
 const WALL_FIRST_PAGE = 12;
+
+/** The node's public app listing, read once per page and shared by the cards and the wall. */
+let appsOnce = null;
+function listPublicApps() {
+  if (!appsOnce) {
+    appsOnce = fetch('/v1/apps?sort=newest&limit=200').then((r) => r.json())
+      .then((j) => j?.data?.apps || [])
+      .catch((err) => { swallowed('landing-v2: apps listing', err); appsOnce = null; return []; });
+  }
+  return appsOnce;
+}
 
 const fmtPublished = (iso) => {
   try { return fmtDate(iso); } catch (err) { swallowed('landing-v2: date', err); return ''; }
@@ -224,9 +261,9 @@ export function Wall2() {
   const [apps, setApps] = useState([]);
   const [showAll, setShowAll] = useState(false);
   useEffect(() => {
-    fetch('/v1/apps?sort=newest&limit=200').then(r => r.json())
-      .then(j => setApps(j?.data?.apps || []))
-      .catch(err => { swallowed('landing-v2: wall', err); });
+    let alive = true;
+    listPublicApps().then((list) => { if (alive) setApps(list); });
+    return () => { alive = false; };
   }, []);
   const house = houseOwner(apps);
   const community = apps.filter((a) => a.owner !== house);

@@ -16,6 +16,9 @@
  * @structure MODES · composeMessage(mode, dream, org, hasProfile) · default export GoalStart()
  * @usage routed at /v1/goal-start by spa.html; listed in src/data/spa-page-paths.ts
  * @version-history
+ *   v1.1.0 — 2026-11-28 — The two sections have no ink slab heading, which read as buttons: the box is
+ *     headed by its field label, and the message by the prompt card's own label. The headline is a
+ *     statement, and the Finnish text says tekoäly in full where it said AI:si.
  *   v1.0.0 — 2026-11-20 — Initial (wish-uusi-sis-ntulo-perusteet-opitaan-isoa-tavoitetta-rakentaessa).
  */
 import { h } from 'preact';
@@ -96,8 +99,8 @@ export default function GoalStart() {
         <${ModeTab} on=${mode === 'team'} onClick=${() => setMode('team')}>${t('goalStart.modeTeam')}<//>
       <//>
 
-      <${Section} id="goal-dream" title=${m('fieldLabel')} first>
-        <${TextArea} ariaLabel=${m('fieldLabel')} rows=${5} grow value=${dream}
+      <${Section} id="goal-dream" plain first>
+        <${TextArea} label=${m('fieldLabel')} rows=${5} grow value=${dream}
           placeholder=${hint || m('placeholder')} onInput=${setDream} />
         ${hasProfile
           ? html`<${Note} kind="hint">${t('goalStart.profileKnown')}<//>`
@@ -109,9 +112,9 @@ export default function GoalStart() {
             <//>`}
       <//>
 
-      <${Section} id="goal-message" title=${t('goalStart.messageTitle')}>
+      <${Section} id="goal-message" plain>
         <${Note} kind="lead">${m('paste')}<//>
-        <${PromptCard} loud label=${t('goalStart.messageLabel')} prompt=${message} copyLabel=${t('goalStart.copy')} copiedLabel=${t('goalStart.copied')} />
+        <${PromptCard} loud label=${t('goalStart.messageTitle')} prompt=${message} copyLabel=${t('goalStart.copy')} copiedLabel=${t('goalStart.copied')} />
         <${Note} kind="hint">${t('goalStart.after')}<//>
       <//>
     <//>`;

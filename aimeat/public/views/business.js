@@ -14,6 +14,10 @@
  *   explained on first use.
  * @usage routed at /v1/business by spa.html
  * @version-history
+ *   2026-11-28 - One next step: the hero's loud button is "Connect the AI you already use"
+ *     (common.connectAiCta, to /v1/connect-your-ai); "Book a demo", the assessment and pricing are
+ *     links. Every case button that opens the contact mailto says the same thing (biz.caseCta), so
+ *     six different action words no longer lead to one address.
  *   2026-10-06 - "See hosting packages" and "See pricing" are StoreDoors: "Opens soon" while the store
  *     does not take orders (site.store_status "soon").
  *   2026-09-17 - TARGET-078: distinguish the MIT software from customer applications.
@@ -87,6 +91,9 @@ function Group({ title, children }) {
 
 export default function Business({ navigate }) {
   const CONTACT = contactHref();
+  // Every case that opens the contact address says so in the same words; a case with a target of
+  // its own (the store) keeps its own label.
+  const ASK = tr('biz.caseCta', 'Ask us about this →');
 
   // Live proof: the paper this node's agents write. Resolved from the apps API when the
   // operator has not pinned a URL, so the link survives a rename.
@@ -113,7 +120,9 @@ export default function Business({ navigate }) {
         <div class="ld-bhero-text">
           <h1 class="ld-h1">${tr('biz.heroTitle', 'A digital employee that never sleeps')}</h1>
           <p class="ld-hero-sub">${tr('biz.heroSub', 'Scheduled agents fetch, write, report and ship while you do something else. Every step traceable, and what they produce is yours.')}</p>
-          ${CONTACT ? html`<a class="ld-sh-btn showroom-slab ld-sh-btn--hot showroom-slab--hot" href=${CONTACT}>${tr('biz.ctaDemo', 'Book a demo →')}</a>` : ''}
+          <a class="ld-sh-btn showroom-slab ld-sh-btn--hot showroom-slab--hot" href="/v1/connect-your-ai"
+            onClick=${(e) => { e.preventDefault(); navigate('/v1/connect-your-ai'); }}>${tr('common.connectAiCta', 'Connect the AI you already use →')}</a>
+          ${CONTACT ? html`<a class="ld-sh-door showroom-door" href=${CONTACT}>${tr('biz.ctaDemo', 'Book a demo →')}</a>` : ''}
         </div>
       </section>
 
@@ -123,21 +132,21 @@ export default function Business({ navigate }) {
           text=${tr('biz.c1Text', 'A publication that writes itself every evening. Agents pull the source material, write the pieces and ship the edition. Zero human hours.')}
           proofHref=${paperHref}
           proofLabel=${tr('biz.c1Proof', "Read tonight's edition →")}
-          ctaLabel=${tr('biz.c1Cta', 'The same, from your topics →')} ctaHref=${CONTACT} />
+          ctaLabel=${ASK} ctaHref=${CONTACT} />
         <${Case} id="case-report"
           title=${tr('biz.c2Title', 'My morning briefing is waiting, and it knows what is stale')}
           text=${tr('biz.c2Text', 'Say once what you want to know every morning. An agent gathers, summarises and sends, and the board shows how old each answer is with a button that puts the agent back to work.')}
           proofHref=${siteLink('briefing')}
           proofLabel=${tr('biz.c2Proof', 'Open the briefing board →')}
           proofNote=${tr('biz.c2ProofNote', 'Example, sent today at 07:00: "3 new bookings · 1 review (4★, answered) · a competitor dropped prices · suggested action: weekend campaign."')}
-          ctaLabel=${tr('biz.c2Cta', 'Order your morning briefing →')} ctaHref=${CONTACT} />
+          ctaLabel=${ASK} ctaHref=${CONTACT} />
         <${Case} id="case-radar"
           title=${tr('biz.c3Title', 'I know what is being said about us, and what to do about it')}
           text=${tr('biz.c3Text', 'An agent tracks mentions, competitors and registry changes, and produces an action list. Company cards fill themselves from open data.')}
           proofHref=${siteLink('radar')}
           proofLabel=${tr('biz.c3Proof', 'Open the company radar →')}
           proofNote=${tr('biz.c3ProofNote', 'Example action list: "1) Answer the review on platform Y today. 2) Trend Z is rising, draft a post. 3) A competitor launched a campaign, counter-offer attached."')}
-          ctaLabel=${tr('biz.c3Cta', 'Start the radar →')} ctaHref=${CONTACT} />
+          ctaLabel=${ASK} ctaHref=${CONTACT} />
       <//>
 
       <${Group} title=${tr('biz.g2Title', 'The company runs on it')}>
@@ -147,7 +156,7 @@ export default function Business({ navigate }) {
             text=${tr('biz.c7Text', 'Contacts, companies, deals and follow-ups as versioned records you own. Tap to dial, dictate the note by voice, set the next follow-up. Company cards enrich themselves from the trade register.')}
             proofHref=${siteLink('crm')}
             proofLabel=${tr('biz.c7Proof', 'Open the CRM →')}
-            ctaLabel=${tr('biz.c7Cta', 'Move your CRM here →')} ctaHref=${CONTACT} />` : ''}
+            ctaLabel=${ASK} ctaHref=${CONTACT} />` : ''}
         <${Case} id="case-dev"
           title=${tr('biz.c4Title', 'My project knows its own status')}
           text=${tr('biz.c4Text', 'When developers have agents, sprints slow things down. An organism is a shared, always current view: goals, roadmap, bugs, decisions and a living context every agent reads before working and updates after. A human approves the decisions; everything else moves at agent speed.')}
@@ -155,14 +164,14 @@ export default function Business({ navigate }) {
           proofHref=${siteLink('roadmap')}
           proofLabel=${tr('biz.c4Proof', 'Open our own roadmap, live →')}
           proofNote=${tr('biz.proofUnavailable', 'Live proof runs on the operator’s server.')}
-          ctaLabel=${tr('biz.c4Cta', 'Turn your project into an organism →')} ctaHref=${CONTACT} />
+          ctaLabel=${ASK} ctaHref=${CONTACT} />
         <${Case} id="case-feedback"
           title=${tr('biz.c5Title', "A user's idea shipped the same day")}
           text=${tr('biz.c5Text', 'A user left an idea in the morning. An agent triaged it into a task, implemented it, ran the tests, updated the status page and marked the feedback resolved. A human confirmed it works. The whole chain is traceable: feedback → task → release.')}
           proofHref=${siteLink('roadmap')}
           proofLabel=${tr('biz.c5Proof', 'Follow one from idea to release →')}
           proofNote=${tr('biz.proofUnavailable', 'Live proof runs on the operator’s server.')}
-          ctaLabel=${tr('biz.c5Cta', 'Open a feedback loop for your customers →')} ctaHref=${CONTACT} />
+          ctaLabel=${ASK} ctaHref=${CONTACT} />
       <//>
 
       <${Group} title=${tr('biz.g3Title', 'The company earns on it')}>
@@ -172,21 +181,21 @@ export default function Business({ navigate }) {
             text=${tr('biz.c8Text', 'You already have an API. Agents cannot find it, cannot read it and cannot pay for it. That is a day of work, not a project.')}
             proofHref=${siteLink('apiAccelerator')}
             proofLabel=${tr('biz.c8Proof', 'See what agent-native looks like →')}
-            ctaLabel=${tr('biz.c8Cta', 'Make your API agent-native →')} ctaHref=${CONTACT} />` : ''}
+            ctaLabel=${ASK} ctaHref=${CONTACT} />` : ''}
         ${hasSite('exchange') ? html`
           <${Case} id="case-exchange"
             title=${tr('biz.c9Title', 'My data sells itself while I sleep')}
             text=${tr('biz.c9Text', 'Publish a capability once and it has a price. Another company’s app, or another company’s agent, buys exactly what it needs under a contract, and every call is logged and settled. You see what it earned; the buyer saw the price before the first call.')}
             proofHref=${siteLink('exchange')}
             proofLabel=${tr('biz.c9Proof', 'Open the marketplace →')}
-            ctaLabel=${tr('biz.c9Cta', 'List your first capability →')} ctaHref=${CONTACT} />` : ''}
+            ctaLabel=${ASK} ctaHref=${CONTACT} />` : ''}
         ${hasSite('playbooks') ? html`
           <${Case} id="case-playbooks"
             title=${tr('biz.c10Title', 'What we know how to do is now a product')}
             text=${tr('biz.c10Text', 'A way of working, packaged: the steps, the prompts, the checks. Run it for one team, then for the next customer without rebuilding it.')}
             proofHref=${siteLink('playbooks')}
             proofLabel=${tr('biz.c10Proof', 'Open a playbook →')}
-            ctaLabel=${tr('biz.c10Cta', 'Package what you know →')} ctaHref=${CONTACT} />` : ''}
+            ctaLabel=${ASK} ctaHref=${CONTACT} />` : ''}
         ${hasSite('showcase') ? html`
           <${Case} id="case-node"
             title=${tr('biz.c6Title', 'A whole company running on a server of its own')}
@@ -240,11 +249,11 @@ export default function Business({ navigate }) {
       </section>
 
       <div class="ld-stats">
-        <div class="ld-stats-line">${tr('biz.allLive', 'Everything above runs in production right now. No proof is a mockup.')}</div>
+        <div class="ld-stats-line">${tr('biz.allLive', 'Everything above runs in production right now, and every example is a real service.')}</div>
         <div class="ld-ctarow">
           ${hasSite('assessment') ? html`
-            <a class="ld-sh-btn showroom-slab ld-sh-btn--hot showroom-slab--hot" href=${siteLink('assessment')} target="_blank" rel="noopener">${tr('biz.ctaAssessment', 'Free: where is your AI right now? →')}</a>` : ''}
-          ${CONTACT ? html`<a class=${hasSite('assessment') ? 'ld-sh-door showroom-door' : 'ld-sh-btn showroom-slab ld-sh-btn--hot showroom-slab--hot'} href=${CONTACT}>${tr('biz.ctaDemo', 'Book a demo →')}</a>` : ''}
+            <a class="ld-sh-door showroom-door" href=${siteLink('assessment')} target="_blank" rel="noopener">${tr('biz.ctaAssessment', 'Free: where is your AI right now? →')}</a>` : ''}
+          ${CONTACT ? html`<a class="ld-sh-door showroom-door" href=${CONTACT}>${tr('biz.ctaDemo', 'Book a demo →')}</a>` : ''}
           <${StoreDoor} class="ld-sh-door showroom-door" label=${tr('biz.ctaPricing', 'See pricing →')} />
         </div>
       </div>

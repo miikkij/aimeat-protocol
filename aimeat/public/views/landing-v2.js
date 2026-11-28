@@ -21,6 +21,13 @@
  * @structure Hero2 · Steps2 · WishBox2 · TenSeconds · LinuxLine · Close2
  * @usage import { Hero2, TenSeconds, LinuxLine, Close2 } from '/views/landing-v2.js';
  * @version-history
+ *   v1.5.1 - 2026-11-28 - GO with a session goes where the wish lands (landing-doors.js wishPath): the
+ *     chat while it answers, the home while it does not.
+ *   v1.5.0 - 2026-11-28 - One next step on the front page: "Plug in the AI you already use" stands
+ *     under the headline as the page's one loud action, and the wish box below it is quiet. The last
+ *     word ends on the same step, with the store as a quiet link. The link to the whole feature list
+ *     left the hero's first line; the footer carries it. The "Founder #NN/50" line is gone: its
+ *     number was never filled in.
  *   v1.4.0 - 2026-10-06 - "Get your own AIMEAT" and "Into the store" are StoreDoors: "Opens soon"
  *     while the store does not take orders (site.store_status "soon").
  *   v1.3.0 - 2026-09-19 - TARGET-080: three steps and what opens after them stand between the
@@ -41,7 +48,7 @@ const html = htm.bind(h);
 import { t } from '/js/i18n.js';
 import { StoreDoor } from '/components/StoreDoor.js';
 import { showLoginModal } from '/js/services/auth.js';
-import { storeWish } from './landing-doors.js';
+import { storeWish, wishPath } from './landing-doors.js';
 import { swallowed } from '/js/swallowed.js';
 import { desktopDownloadUrl } from '/js/desktop-download.js';
 
@@ -70,16 +77,17 @@ function WishBox2({ navigate }) {
     const text = wish.trim();
     if (!text) return;
     storeWish(text);
-    if (hasJwt()) { navigate('/v1/chat'); return; }
+    // The chat while it answers, the home while it does not (landing-doors.js wishPath).
+    if (hasJwt()) { wishPath().then((path) => navigate(path)); return; }
     showLoginModal({ tab: 'register', onLogin: () => window.dispatchEvent(new Event('aimeat-auth-change')) });
   };
   return html`
-    <form class="ld-wish" onSubmit=${go}>
+    <form class="ld-wish ld-wish--quiet" onSubmit=${go}>
       <input class="ld-wish-input" type="text" maxlength="500" value=${wish}
         onInput=${(e) => setWish(e.target.value)}
         placeholder=${tr('landing2.wishPh', 'What do you want done?')}
         aria-label=${tr('landing2.wishPh', 'What do you want done?')} />
-      <button class="btn-primary ld-wish-go" type="submit">${tr('landing.wishGo', 'GO')}</button>
+      <button class="ld-wish-go" type="submit">${tr('landing.wishGo', 'GO')}</button>
     </form>`;
 }
 
@@ -138,39 +146,26 @@ function Steps2() {
  */
 export function Hero2({ navigate, picture = true }) {
   const go = (path) => (e) => { e.preventDefault(); navigate(path); };
-  // The whole feature list's row count, from the file the build writes next to the list itself;
-  // until it arrives, or if it never does, the link says the same thing without a number.
-  const [everyCount, setEveryCount] = useState(0);
-  useEffect(() => {
-    let alive = true;
-    fetch('/data/everything-meta.json', { cache: 'no-cache' })
-      .then((r) => (r.ok ? r.json() : null))
-      .then((j) => { if (alive && j && Number.isFinite(j.rows)) setEveryCount(j.rows); })
-      .catch((err) => swallowed('landing-v2: everything meta', err));
-    return () => { alive = false; };
-  }, []);
-  const everyLabel = everyCount > 0
-    ? tr('landing2.everythingLink', 'See everything AIMEAT can do, all {n} →').replace('{n}', String(everyCount))
-    : tr('landing2.everythingLinkNoCount', 'See everything AIMEAT can do →');
   return html`
     <section class="ld-sh-hero">
       <div class="ld-v2-kickerrow">
         <span class="ld-sh-kicker">${tr('landing.showKicker', 'This is the demo. It runs for real, every day.')} ${tr('landing2.kickerBuilt', 'Built here, with itself.')}</span>
-        <a class="ld-v2-everything showroom-door" href="/v1/everything" target="_blank" rel="noopener">${everyLabel}</a>
       </div>
       <h1 class="ld-sh-title ld-v2-title">
         <span>${tr('landing2.title1', 'Say what you want.')}</span>
         <span>${tr('landing2.title2', 'Then make sure it happens.')}</span>
       </h1>
       <p class="ld-sh-position">${tr('landing2.position', 'That is the whole job now. AIMEAT is where it happens.')}</p>
+      <div class="ld-v2-doors">
+        <a class="ld-sh-btn showroom-slab ld-sh-btn--hot showroom-slab--hot" href="/v1/connect-your-ai" onClick=${go('/v1/connect-your-ai')}>
+          ${tr('landing2.plugIn', 'Plug in the AI you already use →')}
+        </a>
+      </div>
       <${Steps2} />
       <div class="ld-sh-action ld-v2-action">
         <${WishBox2} navigate=${navigate} />
-        <p class="ld-sh-lead">${tr('landing2.wishLead', 'Type it, hit GO. A chat opens and starts on it with you. New here? You get an account on the way, and nothing you typed is lost.')}</p>
+        <p class="ld-sh-lead">${tr('landing2.wishLead', 'Or type what you want and press GO. New here? You get an account on the way, and nothing you typed is lost.')}</p>
         <div class="ld-v2-doors">
-          <a class="ld-sh-btn showroom-slab ld-sh-btn--hot showroom-slab--hot" href="/v1/connect-your-ai" onClick=${go('/v1/connect-your-ai')}>
-            ${tr('landing2.plugIn', 'Plug in the AI you already use →')}
-          </a>
           <${StoreDoor} class="ld-sh-door showroom-door" label=${tr('landing2.getOwn', 'Get your own AIMEAT →')} />
         </div>
       </div>
@@ -311,18 +306,14 @@ export function LinuxLine() {
 }
 
 /**
- * The last word: the name's reading guide as one line, and the showroom's two buttons.
- * "Founder #NN/50" is the frame's own wording for the founding campaign; the number comes from the
- * store once the two pages are joined.
+ * The last word: the name's reading guide as one line, the page's one next step (connect the AI
+ * the visitor already uses), and the store and the whole feature list as quiet links.
  */
-export function Close2() {
-  const backToTop = (e) => {
+export function Close2({ navigate }) {
+  const toConnect = (e) => {
     e.preventDefault();
-    try {
-      const input = /** @type {HTMLElement|null} */ (document.querySelector('.ld-wish-input'));
-      if (input) { input.scrollIntoView({ behavior: 'smooth', block: 'center' }); input.focus({ preventScroll: true }); }
-      else window.scrollTo({ top: 0, behavior: 'smooth' });
-    } catch (err) { swallowed('landing-v2: back to top', err); }
+    if (typeof navigate === 'function') navigate('/v1/connect-your-ai');
+    else window.location.assign('/v1/connect-your-ai');
   };
   return html`
     <section class="ld-sh-close">
@@ -330,11 +321,10 @@ export function Close2() {
         <span>${tr('landing2.closeWork', 'AI & me at work.')}</span>
         <span>${tr('landing2.closeShop', 'AI & me at the shop.')}</span>
         <span>${tr('landing2.closeSeven', 'AI & me at 7 am.')}</span>
-        <span>${tr('landing2.closeStart', 'AI & me at the start, Founder #NN/50.')}</span>
       </p>
       <div class="ld-sh-close-actions">
-        <a class="ld-sh-btn showroom-slab ld-sh-btn--hot showroom-slab--hot" href="#top" onClick=${backToTop}>${tr('landing.closeDemo', 'Into the demo')}</a>
-        <${StoreDoor} class="ld-sh-btn showroom-slab ld-sh-btn--sun showroom-slab--sun" label=${tr('landing.closeStore', 'Into the store')} />
+        <a class="ld-sh-btn showroom-slab ld-sh-btn--hot showroom-slab--hot" href="/v1/connect-your-ai" onClick=${toConnect}>${tr('landing2.plugIn', 'Plug in the AI you already use →')}</a>
+        <${StoreDoor} class="ld-sh-door showroom-door" label=${tr('landing.closeStore', 'Into the store')} />
       </div>
     </section>`;
 }

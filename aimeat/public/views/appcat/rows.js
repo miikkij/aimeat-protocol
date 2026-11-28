@@ -12,6 +12,9 @@
  * @structure AppRow({ sa, i, own, open, onToggle, starred }) · openApp(sa) · openDraft(sa)
  * @usage html`<${AppRow} key=${ref} sa=${sa} i=${i} own open=${ref === openRef} onToggle=${…} starred=${favs.has(ref)} />`
  * @version-history
+ *   v1.6.0 — 2026-11-28 — Usability review: the count of opens says what it counts ("8 opens"), and
+ *     the listing state stands on the person's own rows only; on somebody else's row it said Listed
+ *     to a visitor, which is the owner's fact and asks nothing of them.
  *   v1.5.0 — 2026-11-23 — An own app's open row says what the app is missing, each condition with
  *     its question mark, and offers the prompt that asks the person's AI to fix it (gaps.js GapLine).
  *   v1.4.0 — 2026-11-15 — Fork on another person's app behind an access code opens the fork dialog
@@ -31,7 +34,7 @@ import { Mark } from '/components/Mark.js';
 import { Note } from '/components/Note.js';
 import { StarToggle } from '/components/StarToggle.js';
 import { getSession } from '/js/services/auth.js';
-import { x } from '/views/appcat/i18n.js';
+import { x, xn } from '/views/appcat/i18n.js';
 import { notice, openDetail, toggleFavourite, appRef } from '/views/appcat/store.js';
 import { openDialog } from '/views/appcat/dialogs/host.js';
 import { openPublished, openDraftPreview, appUrl, isOperator } from '/views/appcat/dialogs/app-io.js';
@@ -87,8 +90,10 @@ export function AppRow({ sa, i, own, open, onToggle, starred }) {
   const meta = own ? [v, when, fmtKb(sa.size)].filter(Boolean).join(' · ') : [author, v, when].filter(Boolean).join(' · ');
   const draft = own && !!sa.has_draft;
   const listing = stateOf(sa);
-  const state = x(STATUS_KEY[listing]) + (draft ? ' · ' + x('state.draftShort') : '');
-  const opens = own ? (sa.downloads || 0) : (typeof sa.downloads === 'number' ? sa.downloads : '');
+  // The listing state is the owner's to read and to change; another person's row leaves it out.
+  const state = own ? x(STATUS_KEY[listing]) + (draft ? ' · ' + x('state.draftShort') : '') : '';
+  const count = own ? (sa.downloads || 0) : (typeof sa.downloads === 'number' ? sa.downloads : null);
+  const opens = count === null ? '' : xn('row.opensN', count);
   const n = String(i + 1).padStart(2, '0');
   const star = sa.filename ? html`<${StarToggle} bright on=${starred} title=${starred ? x('fav.remove') : x('fav.add')}
     onClick=${(e) => { e.stopPropagation(); toggleFavourite(ref); }} />` : null;

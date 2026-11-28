@@ -16,9 +16,15 @@
  *
  *   NO CONNECTOR IS NEEDED FOR ANY OF THIS, and the page says so where it matters: that is the
  *   whole reason the prompt-driven road exists.
- * @structure BEATS · BeatRail · Beat · default export BuildStory({ navigate })
+ * @structure default export BuildStory({ navigate })
  * @usage routed at /v1/how-an-app-builds by spa.html; listed in routes/portal.ts spaRoutes
  * @version-history
+ *   v1.2.0 -- 2026-11-28 -- The steps are told once: the rail of the four steps and the lead that
+ *     announced them are gone. The second step shows one sentence and the copy button
+ *     (common.copyForAi) instead of the prompt's first 600 characters and its contents as tags. In
+ *     the third step the AI way comes first with the page's one loud button (common.connectAiCta, to
+ *     /v1/connect-your-ai), and the by-hand way is a link. The builder's lead no longer tells the
+ *     page's history.
  *   v1.1.3 -- 2026-11-19 -- The copied prompt is the Atelier one for pasting (landing-builder.js v2.2.0), not the retired Classic one;
  *     beat 1 shows the Atelier card alone and no longer asks the visitor to pick a track.
  *   v1.1.2 -- 2026-11-15 -- The fallbacks say steps, ways, choice and the front page, as en.json does,
@@ -44,28 +50,7 @@ import { swallowed } from '/js/swallowed.js';
 // t() echoes the key when a translation is missing — fall back to readable English.
 const tr = (key, fallback) => { const v = t(key); return v && v !== key ? v : fallback; };
 
-const BEATS = [
-  { id: 'say', label: () => tr('story.beat1', 'Say what you need') },
-  { id: 'carry', label: () => tr('story.beat2', 'Paste the prompt into any AI') },
-  { id: 'bring', label: () => tr('story.beat3', 'Bring the file back') },
-  { id: 'wall', label: () => tr('story.beat4', 'It goes on the front page') },
-];
-
-/** The four beats, stuck to the side; the one on screen is lit. */
-function BeatRail({ current }) {
-  const go = (id) => (e) => { e.preventDefault(); document.getElementById('beat-' + id)?.scrollIntoView({ block: 'start', behavior: 'smooth' }); };
-  return html`
-    <nav class="bs-rail" aria-label=${tr('story.railLabel', 'The four steps')}>
-      <span class="bs-rail-label">${tr('story.railLabel', 'The four steps')}</span>
-      ${BEATS.map((b, i) => html`
-        <a key=${b.id} class=${`bs-rail-item ${current === b.id ? 'is-on' : ''}`} href=${'#beat-' + b.id} onClick=${go(b.id)}>
-          <span class="bs-rail-num">${i + 1}</span>${b.label()}
-        </a>`)}
-    </nav>`;
-}
-
 export default function BuildStory({ navigate }) {
-  const [current, setCurrent] = useState('say');
   const [prompt, setPrompt] = useState('');
   const [apps, setApps] = useState([]);
   const rootRef = useRef(null);
@@ -86,19 +71,6 @@ export default function BuildStory({ navigate }) {
       .catch(err => swallowed('build-story: apps', err));
   }, []);
 
-  // Light the beat on screen. The sections are observed rather than the scroll position read,
-  // because the page scrolls inside .page-content and window.scrollY says nothing here.
-  useEffect(() => {
-    const sections = BEATS.map(b => document.getElementById('beat-' + b.id)).filter(Boolean);
-    if (!sections.length || typeof IntersectionObserver === 'undefined') return undefined;
-    const io = new IntersectionObserver((entries) => {
-      const hit = entries.filter(e => e.isIntersecting).sort((a, b) => b.intersectionRatio - a.intersectionRatio)[0];
-      if (hit) setCurrent(hit.target.id.replace('beat-', ''));
-    }, { threshold: [0.25, 0.5] });
-    sections.forEach(s => io.observe(s));
-    return () => io.disconnect();
-  }, []);
-
   const register = (e) => {
     e.preventDefault();
     if (!showLoginModal({ tab: 'register', onLogin: () => window.dispatchEvent(new Event('aimeat-auth-change')) })) navigate('/v1/portal');
@@ -114,7 +86,7 @@ export default function BuildStory({ navigate }) {
 
   return html`
     <div class="ld bs" ref=${rootRef}>
-      <section class="bs-head">
+      <section class="bs-head bs-head--single">
         <div class="bs-head-copy">
           <span class="ld-sh-kicker">${tr('story.kicker', 'No coding. No connector needed.')}</span>
           <h1 class="bs-title">
@@ -122,10 +94,8 @@ export default function BuildStory({ navigate }) {
             <span>${tr('story.title2', 'to an app on the front page')}</span>
           </h1>
           <p class="ld-sh-position">${tr('story.position', 'Four steps. Ten minutes. Any AI chat you already have.')}</p>
-          <p class="bs-lead">${tr('story.lead', 'These are all the steps, shown once, with the real pieces. Read them through, or skip to the bottom where the builder is open and waiting.')}</p>
           <a class="ld-sh-door showroom-door" href="#bs-builder" onClick=${toBuilder}>${tr('story.skip', 'Skip to the builder ↓')}</a>
         </div>
-        <${BeatRail} current=${current} />
       </section>
 
       <section class="bs-beat poster-row--thing" id="beat-say">
@@ -154,17 +124,11 @@ export default function BuildStory({ navigate }) {
           <h2 class="ld-sh-h2"><span>${tr('story.b2Title1', 'Paste the prompt')}</span><span class="ld-sh-accent">${tr('story.b2Title2', 'to any AI')}</span></h2>
           <p class="ld-sh-text">${tr('story.b2Text', 'One button assembles the prompt: AIMEAT\'s own build guide, plus what you chose. Paste it into Claude, ChatGPT, Gemini, any chat. The AI asks a few questions, builds the app and gives you back one HTML file. Nothing here needs a connector.')}</p>
           <div class="bs-promptbox">
-            <span class="bs-promptbox-label">${tr('landing.promptContains', 'This prompt contains')}</span>
-            <div class="bs-chips">
-              <span>${tr('story.chipGuide', 'AIMEAT\'s build guide')}</span>
-              <span>${tr('story.chipIdea', 'your idea')}</span>
-              <span>${tr('story.chipTemplate', 'a template, or none')}</span>
-              <span>${tr('story.chipPacks', 'the packs you ticked')}</span>
-              <span>${tr('story.chipPitfalls', 'the pitfalls other builders hit')}</span>
-            </div>
-            <pre class="bs-prompt-preview">${prompt ? prompt.slice(0, 600) : tr('landing.buildLoading', 'Loading the build prompt from this server…')}</pre>
+            <p class="bs-promptbox-what">${prompt
+              ? tr('story.promptWhat', 'The prompt is AIMEAT\'s own build guide. Paste it into any AI chat and tell it what you want.')
+              : tr('landing.buildLoading', 'Loading the build prompt from this server…')}</p>
             <${CopyButton} text=${prompt} disabled=${!prompt} className="btn-primary bs-copy"
-              label=${tr('common.copyPrompt', 'Copy the prompt')} copiedLabel=${tr('common.copied', 'Copied')} />
+              label=${tr('common.copyForAi', 'Copy the prompt for your AI')} copiedLabel=${tr('common.copied', 'Copied')} />
           </div>
           ${/* The company-managed-account note is shown once on this page, inside the builder at
                 the bottom, where the copy button a security team actually presses sits. */''}
@@ -178,14 +142,14 @@ export default function BuildStory({ navigate }) {
           <p class="ld-sh-text">${tr('story.b3Text', 'Got the HTML back? There are two ways to bring it in. Use the one that fits.')}</p>
           <div class="bs-doors">
             <div class="bs-door bs-door--coral">
-              <span class="bs-door-title">${tr('story.b3ByHand', 'By hand')}</span>
-              <span class="bs-door-text">${tr('landing.genStep3Hint', 'Got the code or HTML file back from the AI? Create an account, it takes a minute, then paste the code or upload the file. The app goes live at its own address and you get a link to share.')}</span>
-              <a class="ld-sh-btn showroom-slab ld-sh-btn--ink showroom-slab--ink bs-door-btn" href="/v1/portal" onClick=${register}>${tr('landing.genStep3Btn', 'Register and add your app')} →</a>
-            </div>
-            <div class="bs-door bs-door--ink">
               <span class="bs-door-title">${tr('story.b3ByAi', 'By your AI')}</span>
               <span class="bs-door-text">${tr('landing.genStep3Mcp', 'If the AI you pasted the prompt into is connected to AIMEAT over MCP, it can publish the app for you, with no file to move by hand.')} ${tr('story.b3Connect', 'Connecting takes five minutes and is the better choice for everything after this.')}</span>
-              <a class="ld-sh-door showroom-door" href="/v1/connect-your-ai" onClick=${(e) => { e.preventDefault(); navigate('/v1/connect-your-ai'); }}>${tr('landing.showConnect', 'Connect the AI you already use →')}</a>
+              <a class="ld-sh-btn showroom-slab ld-sh-btn--hot showroom-slab--hot bs-door-btn" href="/v1/connect-your-ai" onClick=${(e) => { e.preventDefault(); navigate('/v1/connect-your-ai'); }}>${tr('common.connectAiCta', 'Connect the AI you already use →')}</a>
+            </div>
+            <div class="bs-door bs-door--ink">
+              <span class="bs-door-title">${tr('story.b3ByHand', 'By hand')}</span>
+              <span class="bs-door-text">${tr('landing.genStep3Hint', 'Got the code or HTML file back from the AI? Create an account, it takes a minute, then paste the code or upload the file. The app goes live at its own address and you get a link to share.')}</span>
+              <a class="ld-sh-door showroom-door" href="/v1/portal" onClick=${register}>${tr('landing.genStep3Btn', 'Register and add your app')} →</a>
             </div>
           </div>
         </div>
@@ -215,7 +179,7 @@ export default function BuildStory({ navigate }) {
 
       <section class="bs-builder" id="bs-builder">
         <h2 class="ld-sh-h2">${tr('story.builderTitle', 'The builder, open, right here')}</h2>
-        <p class="ld-sh-text bs-builder-lead">${tr('story.builderLead', 'Everything above describes what happens when you press the button below. The same generator the front page used to fold into one line.')}</p>
+        <p class="ld-sh-text bs-builder-lead">${tr('story.builderLead', 'Write your idea below, and the builder makes the prompt for your AI.')}</p>
         <${BuildInvite} openByDefault=${true} />
       </section>
     </div>`;

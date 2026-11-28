@@ -9,6 +9,9 @@
  *   - registerReadRoutes() — versions, forks, lineage, screenshot GET/POST/DELETE, app download
  * @usage registerReadRoutes(router, config, storage, canonicalOwner); // from appsRouter
  * @version-history
+ *   2026-11-28 — The served app and its draft pass `badgeSite` (this AIMEAT's address and the page's
+ *     language), so the attribution badge names and links this AIMEAT instead of aimeat.io, and the
+ *     draft's badge is no longer English on a Finnish page.
  *   2026-11-22 — The served app's #aimeat-app-ref carries `tour_invite: false` when the owner switched
  *     the guided tour's invitation off.
  *   2026-11-20 — The app name comes from services/app/app-ref.ts (appDisplayName) instead of a regex of
@@ -458,7 +461,11 @@ export function registerReadRoutes(
             }
             res.setHeader('Content-Type', appContentType(draft.mimeType));
             const draftIsHtml = /html/i.test(draft.mimeType);
-            let draftBody = draftIsHtml ? applyServeMarks(draft.data, { badge: servedBadgeOn(config) }) : draft.data;
+            // The badge names and links this AIMEAT, in the page's language (services/app/serve-marks.ts).
+            let draftBody = draftIsHtml ? applyServeMarks(draft.data, {
+                badge: servedBadgeOn(config),
+                badgeSite: { baseUrl: config.baseUrl, locale: servedPageLocale(req, config.siteLinks?.defaultLocale) },
+            }) : draft.data;
             if (draftAnswer === 'sandboxed' && draftIsHtml) draftBody = withFrameShim(draftBody);
             res.setHeader('Content-Length', draftBody.length.toString());
             // Same inline CSP a published app gets, so the draft behaves identically to
@@ -707,6 +714,8 @@ export function registerReadRoutes(
                 isDocument: true,
                 // The node's switch, then the owner's (services/app/marks.ts); on unless one is off.
                 badge: servedBadgeOn(config, app.manifest),
+                // The badge names and links this AIMEAT, not aimeat.io.
+                badgeSite: { baseUrl: config.baseUrl, locale },
                 provenance: prov,
                 aiUse: aiUse ? { use: aiUse, locale } : undefined,
                 info,
