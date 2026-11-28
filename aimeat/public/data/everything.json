@@ -3114,10 +3114,10 @@
      "slug": "g-11-games",
      "cells": [
       "<strong>Games</strong>",
-      "Phaser 4 with a base of its own: saves that follow a guest into an account, keyboard, gamepad and touch as one control, levels from a text map with an editor, characters, enemies, bosses, world maps, dialogue, trophies, generated music and an asset manager. Preview.",
+      "Phaser 4 with a base of its own: saves that follow a guest into an account, keyboard, gamepad and touch as one control, levels from a text map with an editor, characters, enemies, bosses, world maps, dialogue, trophies, generated music and an asset manager. A game built from the game shell fills the whole window under the app's bar, with its menus, its score display and its controls drawn over the play field; a publish says so when a game on this base is built as one block in a page. Preview.",
       "<code>aimeat-phaser</code>, <code>aimeat-game</code>, <code>aimeat-assets</code>, library packs <code>phaser</code> and <code>phaser4</code> (Phaser 3 and 4)"
      ],
-     "plain": "Games Phaser 4 with a base of its own: saves that follow a guest into an account, keyboard, gamepad and touch as one control, levels from a text map with an editor, characters, enemies, bosses, world maps, dialogue, trophies, generated music and an asset manager. Preview. aimeat-phaser, aimeat-game, aimeat-assets, library packs phaser and phaser4 (Phaser 3 and 4)"
+     "plain": "Games Phaser 4 with a base of its own: saves that follow a guest into an account, keyboard, gamepad and touch as one control, levels from a text map with an editor, characters, enemies, bosses, world maps, dialogue, trophies, generated music and an asset manager. A game built from the game shell fills the whole window under the app's bar, with its menus, its score display and its controls drawn over the play field; a publish says so when a game on this base is built as one block in a page. Preview. aimeat-phaser, aimeat-game, aimeat-assets, library packs phaser and phaser4 (Phaser 3 and 4)"
     },
     {
      "slug": "g-11-motion",

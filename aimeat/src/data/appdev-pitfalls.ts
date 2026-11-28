@@ -269,6 +269,18 @@ export const APPDEV_PITFALLS: AppdevPitfallEntry[] = [
     ...CHECKED,
   }),
   E({
+    id: 'game-in-a-page',
+    enforcedBy: 'game-frame:gameFrameFindings',
+    title: 'A game that is one block in a web page',
+    symptom: 'The game runs, and it does not feel like a game: an app bar, a second title row, the canvas in a bordered box held to a column, a caption row under it, a row of HTML buttons for the controls and a footer. Each part is allowed and together they are a web page with a game in it. It happens when a game built from the game shell keeps the default page frame, or adds page parts round the canvas for what belongs inside the game.',
+    fix: 'The play field is the page. Boot the page with the kit\'s stage frame, `AIMEAT.atelier.app({ title, look, requireLogin: false, frame: \'stage\' })`, as the game shell (`aimeat_app_template_get { id: "shell-phaser-game" }`) does: the canvas fills the whole window under the bar and never scrolls. Draw everything a player needs while playing over the play field, inside the game: the HUD (`P.hud`), the menus (`P.titleScene`, the pause menu), the dialogue, and the touch controls (`P.controls`). Put no heading row, caption row, row of HTML buttons or footer beside the canvas, and hold the game to no column. A small arcade game that is meant to sit in a designed page forks a Design Book game genre instead.',
+    appliesTo: ['app', 'publish'],
+    severity: 'warn',
+    source: 'curated',
+    updatedAt: '2026-11-28',
+    ...CHECKED,
+  }),
+  E({
     id: 'one-language',
     enforcedBy: 'language-default:oneLanguageFindings',
     title: 'A new app that speaks one language',

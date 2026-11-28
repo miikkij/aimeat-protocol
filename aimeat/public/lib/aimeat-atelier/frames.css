@@ -8,6 +8,7 @@
  *   to a reading measure and centred. An app that names no frame reads none of these rules.
  * @structure reading · stage: main, surface, panel (wide), handle, body, folded · phone
  * @version-history
+ *   v0.73.1 — 2026-11-28 — On a stage the bar draws no shadow: it lay over the surface's top edge.
  *   v0.73.0 — 2026-11-27 — Initial (wish-atelier-contextual-templates-pyynt-lohko-ask).
  */
 
@@ -27,6 +28,9 @@
   overflow: hidden;
 }
 .ak-stage__surface { position: absolute; inset: 0; min-width: 0; min-height: 0; }
+/* The surface starts at the bar's edge, so a look's bar shadow (a hard offset one most of all)
+   would lie over the top of the working surface as a strip of another colour. */
+.ak-app--stage .ak-app__bar { box-shadow: none; }
 .ak-stage__panel {
   position: absolute;
   top: var(--ak-pad);

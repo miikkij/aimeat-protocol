@@ -19,6 +19,11 @@
  * @structure SHELL_PHASER_GAME
  * @usage  import { SHELL_PHASER_GAME } from './app-templates/game-shell.js';
  * @version-history
+ *   v1.2.0 — 2026-11-28 — The shell uses the kit's stage frame: the play field fills the window
+ *     under the bar, the footer line is gone and the controls hint is the small line in the title
+ *     screen's corner. Two games built from the shell by one builder read as a web page with a game in it
+ *     (a column, heading and caption rows, a row of HTML buttons), beside a game whose scene is
+ *     the page (Jouni, 2026-11-28).
  *   v1.1.1 — 2026-11-15 — The title screen's comment names three menu items, not three doors.
  *   v1.1.0 — 2026-09-05 — The register meta `custom:game`: a game's screen is the canvas, so the
  *     shell commits to its own register rather than a Design Book genre, and passes the gate.
@@ -71,7 +76,7 @@ entry: index.html
     var APP = '{{app}}';                       // the memory namespace; the save is {{app}}.save
     var TITLE = 'RIDGE RUN';
     var SUB = 'a night on the ridge';
-    var FOOTER = 'Arrows or WASD to move, Space to jump, Escape to pause.';
+    var HINT = 'Arrows or WASD to move, Space to jump, Escape to pause.';   // shown in the title screen's corner
     var LOOK = 'broadcast';                    // vivid | poster | terminal | stage | riso | ...
 
     /* ─────────────────────────────────────────────────────────────────────────────────────
@@ -140,13 +145,19 @@ entry: index.html
     /* The shell: the bar with the sign-in pill, the light/dark and less-motion controls, and
        the designed loading / empty / error states. KEEP requireLogin false: that is what makes
        this a game rather than a form. It plays immediately, asks for nothing, and the save
-       follows the person into their own memory whenever they decide to sign in. */
+       follows the person into their own memory whenever they decide to sign in.
+
+       KEEP frame 'stage': THE PLAY FIELD IS THE PAGE. It fills the whole window under the bar
+       and never scrolls, and everything a player needs while playing is drawn OVER it, inside
+       the game: the HUD, the menus, the dialogue, the touch controls. Do not put a heading
+       row, a caption row, a row of buttons or a footer beside the canvas, and do not hold the
+       game to a column: that is a web page with a game in it, and it does not feel like one. */
     var a = K.app({
       title: TITLE,
       tagline: SUB,
       look: LOOK,
       requireLogin: false,
-      footer: FOOTER,
+      frame: 'stage',
       onReady: function () { boot(); },
     });
 
@@ -179,7 +190,7 @@ entry: index.html
         motion: 'stagger',        // stagger | slide | zoom | typewriter
         titleMotion: 'kinetic',   // drop | kinetic | typewriter
         backdrop: 'stars',        // grid | stars | none
-        version: 'v1.0',
+        version: HINT,            // the small line in the title screen's corner: how to play
         items: [
           { label: 'Play', scene: 'play' },
           { label: 'Settings', onPick: function () { openSettings(); } },
@@ -191,7 +202,7 @@ entry: index.html
         parent: a.main,
         width: 960,
         height: 540,
-        scale: 'fit',            // KEEP: the design size letterboxes into whatever room there is
+        scale: 'fit',            // KEEP: the design size letterboxes into the stage, which is the window under the bar
         fullscreen: 'button',    // KEEP: the kit's button in the frame's corner; Escape leaves
         pauseOnHide: true,       // KEEP: the loop sleeps while the tab is hidden
         physics: 'arcade',
@@ -220,7 +231,7 @@ entry: index.html
 
       /* KEEP: the art is GENERATED, so the game runs with no files at all and the page carries
          no base64. When you have real art, declare a pack instead and delete these two lines:
-           var art = P.pack({ id: 'art', base: '/v1/pub/<owner>/{{app}}/', images: { sky: 'sky.png' } });
+           var art = P.pack({ id: 'art', base: BASE, images: { sky: 'sky.png' } });   // BASE: the public folder your files are in
            preload: function () { P.preloadPack(this, art); }
          A data: URI is refused by the pack on purpose: it is paid for on every load, forever. */
       P.textures.tiles(scene, { size: 32 });

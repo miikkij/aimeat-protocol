@@ -28,6 +28,9 @@
  *   import { buildAtelierPrompt, buildAtelierSpecToken } from './atelier-prompt.js';
  *   const { full, body } = buildAtelierPrompt(config, { lang: 'en', mode: 'new' });
  * @version-history
+ *   v1.54.0 — 2026-11-28 — ADDITIVE, under the game shell: in a game the play field is the page
+ *     (the stage frame, the HUD, menus and controls drawn over it, no page parts beside the canvas).
+ *     Two games built from the shell read as a web page with a game in it (Jouni, 2026-11-28).
  *   v1.53.0 — 2026-11-28 — ADDITIVE, the interview: who the app is for and whose each kind of data
  *     is are said first, also on an order that says to decide, and asked when the order does not
  *     say (Jouni, 2026-11-28). Interview mode only; the body and its spec token are unchanged.
@@ -427,7 +430,12 @@ function composeBody(config: AimeatConfig): string {
     + 'register is the canvas (`custom:game`):\n\n'
     + '```\n'
     + `GET ${base}/v1/app-templates/shell-phaser-game\n`
-    + '```\n\n';
+    + '```\n\n'
+    + '**In a game the play field is the page.** The game shell boots with the stage frame (`frame: \'stage\'`): the canvas fills the whole window under the bar and never scrolls. '
+    + 'Everything a player needs while playing is drawn over the play field, inside the game: the HUD, the menus, the dialogue, the touch controls (aimeat-phaser has each). '
+    + 'Put no heading row, caption row, row of HTML buttons or footer beside the canvas, and hold the game to no column: that is a web page with a game in it, and it does not feel like a game. '
+    + 'A game of another kind than the shell\'s platformer (a top-down adventure, a dungeon, a 3D scene) keeps the rule: replace the scenes, keep the frame. '
+    + 'A Design Book game genre is a designed page of its own with its stage in it: fork one when the game is that kind of small arcade page.\n\n';
   body += 'The head is eight lines and stays that way: the boilerplate (theme restore, login boot, '
     + 'mobile guards, designed states, accessibility wiring, motion) is in the served kit, '
     + 'not in your file. Every byte you add is a byte you re-read on every edit.\n\n';

@@ -247,7 +247,7 @@ GET /v1/designbook?kind=genre       ← the genres: complete pages in a committe
 GET /v1/app-templates/genre-<id>    ← the genre to fork (swap the words, sources and images; keep the motion rules); FORK BY COPYING: with files of your own save ...?format=raw as the app's file and EDIT it in place; without files aimeat_app_draft_seed { filename, template: "genre-<id>" } then aimeat_app_draft_replace. Writing the genre out again costs minutes and loses details
 GET /v1/app-templates/genre-living  ← when the numbers depend on each other: the document is a record, not code
 GET /v1/app-templates/shell-atelier ← the frame the genres are built on (read it for the structure; never publish it bare)
-GET /v1/app-templates/shell-phaser-game ← a GAME starts here instead: canvas, menus, settings, leaderboard wired
+GET /v1/app-templates/shell-phaser-game ← a GAME starts here instead: the play field IS the page (frame 'stage'), HUD, menus and controls drawn over it, no page parts beside the canvas
 GET /v1/appdev/pitfalls             ← what bites app builders
 \`\`\`
 

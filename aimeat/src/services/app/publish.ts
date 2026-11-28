@@ -167,6 +167,7 @@ import { evaluateSpecCheck, type AppSpecCheck } from './spec-gate.js';
 import { buildAtelierSpecToken } from '../builder/atelier-prompt.js';
 import { trackDriftFindings } from './track-drift.js';
 import { oneLanguageFindings } from './language-default.js';
+import { gameFrameFindings } from './game-frame.js';
 import { genreForkFindings } from './genre-fork.js';
 import { handRolledFindings } from './hand-rolled.js';
 import { levelFindings } from './build-level.js';
@@ -801,6 +802,8 @@ export async function publishApp(
       isUpdate, track, loadsAtelier: loadsAtelierKit(html),
       carriedAtelierToken: typeof input.specToken === 'string' && input.specToken.trim() === buildAtelierSpecToken(config),
     }) : []), ...(isHtml ? oneLanguageFindings({ isUpdate, html }) : []), ...(isHtml ? genreForkFindings(html) : []), ...(isHtml ? handRolledFindings(html) : []), ...(isHtml ? levelFindings(html) : []),
+      // A game on the Phaser base whose play field is not the page (services/app/game-frame.ts).
+      ...(isHtml ? gameFrameFindings(html) : []),
       // Only a record minted from THIS declaration; an attached record was written elsewhere.
       ...(aiProvenanceId && !input.declaredProvenanceId ? provenanceModelFindings(input.declaredProvenance) : []),
       // A form the code submits to and the aimeat-intake meta leaves out.

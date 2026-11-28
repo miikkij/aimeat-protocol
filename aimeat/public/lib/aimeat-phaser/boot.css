@@ -22,6 +22,8 @@
  *   .ak-phaser__full
  * @usage  <link rel="stylesheet" href="/lib/aimeat-phaser.css">  (which imports this)
  * @version-history
+ *   v1.1.0 — 2026-11-28 — On the kit's stage frame the game's frame fills the surface (no border,
+ *     no corner, 'fit' centred inside it), so a game's play field is the page under the bar.
  *   v1.0.1 — 2026-09-02 — The fullscreen button sits in the bottom corner: the HUD draws the level
  *     name top-right and the two overlapped.
  *   v1.0.0 — 2026-09-02 — Initial: the frame, the three scaling shapes and the corner button.
@@ -64,6 +66,22 @@
 .ak-phaser canvas {
   display: block;
   max-width: 100%;
+}
+
+/* ── On a stage: the play field is the page ────────────────────────────────────────────────── */
+/* Inside the kit's stage frame (aimeat-atelier/frames.css) the game's frame IS the surface: it
+   fills everything under the bar, with no border and no corner, and 'fit' letterboxes the design
+   size inside it on the game's own ground. Without this the frame kept its aspect ratio at the
+   surface's full width and ran past the bottom edge on a wide, short window. The frame stays a
+   block: Phaser centres the canvas in it with margins of its own, and a centring grid here moved
+   the canvas a second time. */
+.ak-stage__surface > .ak-phaser {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  aspect-ratio: auto;
+  border: 0;
+  border-radius: 0;
 }
 
 /* ── Full screen ───────────────────────────────────────────────────────────────────────────── */
