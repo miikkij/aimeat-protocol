@@ -31,6 +31,10 @@
  * @structure secretFindings(html) · htmlSinkFindings(html) · generatedCodeFindings(html)
  * @usage blocking.push(...secretFindings(html)); warnings.push(...htmlSinkFindings(html));
  * @version-history
+ *   v1.0.1 — 2026-11-28 — htmlSinkFindings in linear time (secaudit2026nov26): the insertAdjacentHTML
+ *     comma is searched in the 81 characters it may sit in, the safe-field test runs once per end of a
+ *     field read, and the `${…}` parts of one value are read within a character budget (PART_BUDGET).
+ *     A 4 MB page took up to 19.8 s on the event loop at publish.
  *   v1.0.0 — 2026-11-26 — Initial (wish-publish-lint-checks-for-the-faults-of-generated-code).
  */
 import type { AppArtifactFinding } from './artifact-lint.js';
@@ -109,8 +113,10 @@ const SINKS: ReadonlyArray<{ token: string; name: string; value: 'assign' | 'sec
 function valueStart(code: string, after: number, kind: 'assign' | 'second-arg' | 'call'): number {
   if (kind === 'call') return after;
   if (kind === 'second-arg') {
-    const comma = code.indexOf(',', after);
-    return comma === -1 || comma - after > 80 ? -1 : comma + 1;
+    // The comma counts only within 80 characters, so only those 81 are searched: a search to the end
+    // of the code from every token is quadratic on a page that repeats the token without a comma.
+    const comma = code.slice(after, after + 81).indexOf(',');
+    return comma === -1 ? -1 : after + comma + 1;
   }
   let i = after;
   while (code[i] === ' ' || code[i] === '\t') i++;
@@ -132,15 +138,31 @@ function valueAt(code: string, start: number): string {
   return code.slice(i, end).trim();
 }
 
+/**
+ * How many characters the `${…}` parts of one written value may hold together, as a multiple of the
+ * value's own length. In code that parses, the parts of one value never overlap: a `${` inside an
+ * expression opens a nested template, and its backtick ends the value (valueAt), so the parts hold
+ * at most the value's length and this budget never ends the reading early. A `${` that never closes
+ * runs to the end of the value, and a page of them read each one to the end: 19.8 s for a 4 MB page
+ * on 2026-11-28. NOT AN EXACT REWRITE: on a value whose parts overlap more than four times over, the
+ * parts after the budget are not read. Measured the same day: the 171 pages of the app repository
+ * and 30 000 random pages built from the tokens this check reads give the same findings as reading
+ * every part. A budget of 64 parts was measured too and rejected: it still took 2.7 s on that page
+ * and drops a field read after the 64th cell of a real table row.
+ */
+const PART_BUDGET = 4;
+
 /** The parts of a written value that are not fixed text: each `${…}` of a template, or the value with its string literals cut out. */
 function dynamicParts(value: string): string[] {
   if (value.startsWith('`')) {
     const parts: string[] = [];
-    for (let at = value.indexOf('${'); at !== -1; at = value.indexOf('${', at + 2)) {
+    let read = 0;
+    for (let at = value.indexOf('${'); at !== -1 && read <= PART_BUDGET * value.length; at = value.indexOf('${', at + 2)) {
       let depth = 1;
       let i = at + 2;
       while (i < value.length && depth > 0) { if (value[i] === '{') depth++; else if (value[i] === '}') depth--; i++; }
       parts.push(value.slice(at + 2, i - 1));
+      read += i - at;
     }
     return parts;
   }
@@ -161,12 +183,41 @@ const SAFE_CALL = /^\s*(?:t|T|tr|i18n|_|Number|Math\.\w+|String\(\s*\d)/;
 
 function readsAField(part: string): boolean {
   if (SAFE_CALL.test(part)) return false;
+  // The safe-field test reads a field read up to the next `+ , ; )` of the part (or the read itself
+  // when that is longer). One pass from each side gives, for every offset, that next character and
+  // the last `.` before an offset. SAFE_FIELD can only match from the last `.` of the text it is
+  // given ([^.]{0,40}$ follows the name), so it is asked once per end, on the text from that `.`:
+  // the same answer as testing from the field read, in linear time. Built only when a field read is
+  // not skipped by name.
+  const n = part.length;
+  let nextEnd: Int32Array | null = null;
+  let lastDot: Int32Array | null = null;
+  const safeAt = new Map<number, boolean>();
   for (const m of part.matchAll(FIELD_READ)) {
-    const rest = part.slice(m.index);
+    const at = m.index;
     const head = m[0].replace(/\s+/g, '');
     if (/^(?:Math|JSON|Number|Object|Array|Date|console|window|document|AIMEAT)[.[]/.test(head)) continue;
     if (/^[A-Z][A-Z0-9_]{1,40}[.[]/.test(head)) continue;
-    if (SAFE_FIELD.test(rest.slice(0, rest.search(/[+,;)]|$/) === -1 ? rest.length : Math.max(rest.search(/[+,;)]|$/), m[0].length)))) continue;
+    if (!nextEnd || !lastDot) {
+      nextEnd = new Int32Array(n + 1);
+      nextEnd[n] = n;
+      for (let i = n - 1; i >= 0; i--) {
+        const ch = part.charCodeAt(i);
+        nextEnd[i] = ch === 43 || ch === 44 || ch === 59 || ch === 41 ? i : nextEnd[i + 1]; // + , ; )
+      }
+      lastDot = new Int32Array(n + 1);
+      lastDot[0] = -1;
+      for (let i = 0; i < n; i++) lastDot[i + 1] = part.charCodeAt(i) === 46 ? i : lastDot[i]; // .
+    }
+    const end = at + Math.max(nextEnd[at] - at, m[0].length);
+    const dot = lastDot[end];
+    let safe = false;
+    if (dot >= at) {
+      let known = safeAt.get(end);
+      if (known === undefined) { known = SAFE_FIELD.test(part.slice(dot, end)); safeAt.set(end, known); }
+      safe = known;
+    }
+    if (safe) continue;
     return true;
   }
   return false;

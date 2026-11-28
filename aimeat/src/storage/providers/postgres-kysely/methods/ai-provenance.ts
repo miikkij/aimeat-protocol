@@ -17,6 +17,9 @@
  *   findAiProvenanceByHash · publiclyLinkedProvenanceIds · aiProvenanceFacets · listAiProvenance
  * @usage merged onto PostgresKyselyStorage.prototype in ../index.ts
  * @version-history
+ *   v1.11.1 — 2026-11-28 — aiProvenanceFacets and aiProvenanceActivity build their statement inside
+ *     withoutJit, so it runs on the transaction with JIT off. Built before, it took a second pooled
+ *     connection per call, and 20 calls at once exhausted the pool (secaudit2026nov26).
  *   v1.11.0 — 2026-11-26 — listAiProvenance({ before }): a keyset page, ordered by generatedAt and then
  *     id, for a reader that walks every record (the owner export, which took 108 s on offsets).
  *   v1.10.0 — 2026-11-26 — aiProvenanceActivity(): counts by principal, pipeline, model, public and
@@ -200,21 +203,25 @@ export const aiProvenanceMethods = {
   async aiProvenanceFacets(
     this: PostgresKyselyStorage, query?: AiProvenanceFacetQuery,
   ): Promise<AiProvenanceFacet[]> {
-    let q = this.db.selectFrom('AiProvenance as p')
-      .select([
-        HUMAN_INVOLVEMENT.as('hi'),
-        LEVEL.as('lvl'),
-        sql<string>`substr(p."generatedAt", 1, 10)`.as('day'),
-        publiclyLinked('p."id"').as('pub'),
-        DISCLOSURE_REQUIRED.as('req'),
-        REASON.as('rsn'),
-        MEDIA_KIND.as('mk'),
-        sql<string>`COUNT(*)`.as('n'),
-      ])
-      .groupBy(['hi', 'lvl', 'day', 'pub', 'req', 'rsn', 'mk']);
-    if (query?.ownerGhii) q = q.where('p.ownerGhii', '=', query.ownerGhii);
-    if (query?.since) q = q.where('p.generatedAt', '>=', query.since);
-    const rows = await withoutJit(this, () => q.execute());
+    // The statement is built inside withoutJit, where `this.db` is the transaction that turned JIT
+    // off (see withoutJit).
+    const rows = await withoutJit(this, () => {
+      let q = this.db.selectFrom('AiProvenance as p')
+        .select([
+          HUMAN_INVOLVEMENT.as('hi'),
+          LEVEL.as('lvl'),
+          sql<string>`substr(p."generatedAt", 1, 10)`.as('day'),
+          publiclyLinked('p."id"').as('pub'),
+          DISCLOSURE_REQUIRED.as('req'),
+          REASON.as('rsn'),
+          MEDIA_KIND.as('mk'),
+          sql<string>`COUNT(*)`.as('n'),
+        ])
+        .groupBy(['hi', 'lvl', 'day', 'pub', 'req', 'rsn', 'mk']);
+      if (query?.ownerGhii) q = q.where('p.ownerGhii', '=', query.ownerGhii);
+      if (query?.since) q = q.where('p.generatedAt', '>=', query.since);
+      return q.execute();
+    });
     return rows.map((r) => ({
       // `unstated` rather than null: a record whose document somehow lacks the field says nothing
       // about human involvement, and "nothing" must never be counted as "a human was involved".
@@ -234,20 +241,23 @@ export const aiProvenanceMethods = {
   async aiProvenanceActivity(
     this: PostgresKyselyStorage, query?: AiProvenanceFacetQuery,
   ): Promise<AiProvenanceActivity[]> {
-    let q = this.db.selectFrom('AiProvenance as p')
-      .select([
-        'p.principal as who',
-        PIPELINE.as('pipe'),
-        MODEL.as('mdl'),
-        publiclyLinked('p."id"').as('pub'),
-        REVIEWED.as('rev'),
-        sql<string>`COUNT(*)`.as('n'),
-      ])
-      .groupBy(['who', 'pipe', 'mdl', 'pub', 'rev']);
-    if (query?.ownerGhii) q = q.where('p.ownerGhii', '=', query.ownerGhii);
-    if (query?.since) q = q.where('p.generatedAt', '>=', query.since);
-    // The public test over a whole population, as the facets: JIT off (withoutJit).
-    const rows = await withoutJit(this, () => q.execute());
+    // The public test over a whole population, as the facets: JIT off, the statement built inside
+    // withoutJit so that it runs on that transaction.
+    const rows = await withoutJit(this, () => {
+      let q = this.db.selectFrom('AiProvenance as p')
+        .select([
+          'p.principal as who',
+          PIPELINE.as('pipe'),
+          MODEL.as('mdl'),
+          publiclyLinked('p."id"').as('pub'),
+          REVIEWED.as('rev'),
+          sql<string>`COUNT(*)`.as('n'),
+        ])
+        .groupBy(['who', 'pipe', 'mdl', 'pub', 'rev']);
+      if (query?.ownerGhii) q = q.where('p.ownerGhii', '=', query.ownerGhii);
+      if (query?.since) q = q.where('p.generatedAt', '>=', query.since);
+      return q.execute();
+    });
     return rows.map((r) => ({
       principal: r.who, pipeline: r.pipe ?? null, model: r.mdl ?? null,
       publiclyLinked: r.pub === true, reviewed: r.rev === true, count: Number(r.n),
@@ -337,6 +347,11 @@ export const aiProvenanceMethods = {
  * query and about half of each list and scan statement; with `jit = off` the facet query took 1.0 s.
  * `SET LOCAL` lasts to the end of the transaction, so the setting never reaches another statement
  * of the pool; inside a caller's transaction it stays off for the rest of that transaction.
+ *
+ * `run` must build its statement from `storage.db` when it is called, never before: `db` names the
+ * open transaction only inside this callback. A statement built outside ran on a second pooled
+ * connection with JIT on while the transaction held the first, so 20 calls at once held every
+ * connection of the pool and each waited for a second one until all failed (secaudit2026nov26).
  */
 function withoutJit<T>(storage: PostgresKyselyStorage, run: () => Promise<T>): Promise<T> {
   return storage.transaction(async () => {

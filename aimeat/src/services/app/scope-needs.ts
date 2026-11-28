@@ -31,6 +31,10 @@
  *   const libs = await loadLibs(cortexLibRefs(html));
  *   const { missing } = undeclaredScopeNeeds(html, libs);
  * @version-history
+ *   v1.3.2 — 2026-11-28 — Five rules bounded (secaudit2026nov26): the agent list query, the organism id
+ *     before /workspace-access and the instance path at 512 characters, the name before createRoom(
+ *     and schedule( at 65. Unbounded they were quadratic: a 512 kB page took 26.9 s at publish. A
+ *     longer query, id, path or name is no longer read as the call.
  *   2026-11-25 — subscribe and cancelSubscription no longer name contract:spend: an app sells its own
  *     plans without it (commerce/app-checkout-reach.ts).
  *   2026-11-21 — PUBLISH_RULES, read by the publish warning only (scanScopeNeeds `publish`): a delete
@@ -101,7 +105,11 @@ const RULES: Rule[] = [
   { word: 'ext:invoke', re: /['"\x60]living-hooks\.settings['"\x60]/g },
   // The owner's agent list (routes/agents/profile-metadata.ts) and the v2 previews.
   { word: 'agent:read', re: /\bAIMEAT\.agents\.(?:list|get)\s*\(/g },
-  { word: 'agent:read', re: new RegExp(`${LIT}/v1/agents(?:\\?[^'"\\x60\\s]*)?['"\\x60]`, 'g') },
+  // The query, the organism id and the instance path below are bounded at 512 characters, and the
+  // name before createRoom( and schedule( at 64 after its first character, as cortexLibRefs bounds
+  // its parts: unbounded, each run is read to its end from every start, which is quadratic on a page
+  // that repeats the start (secaudit2026nov26). A real query, id or name is far shorter.
+  { word: 'agent:read', re: new RegExp(`${LIT}/v1/agents(?:\\?[^'"\\x60\\s]{0,512})?['"\\x60]`, 'g') },
   { word: 'agent:read', re: new RegExp(`${LIT}/v1/agents/v2/(?:basic-agents|migrate)`, 'g') },
   // Work for another agent and schedules made by the refinery library.
   { word: 'task:write', re: /\bAIMEAT\.agents\.(?:createTask|run)\s*\(/g },
@@ -113,12 +121,12 @@ const RULES: Rule[] = [
   { word: 'organism:read', re: /\/v1\/organisms\/\$\{[^}]{1,80}\}\/workspaces\b/g },
   { word: 'organism:read', re: new RegExp(`${LIT}/v1/(?:organisms/waiting|organisms/invitations/mine|intake/forms)`, 'g') },
   { word: 'organism:invite', re: /\bAIMEAT\.organism\.(?:access|members|requests)\s*\(/g },
-  { word: 'organism:invite', re: /['"\x60]\/workspace-access\b|\/v1\/organisms\/[^'"\x60\s]*\/workspace-access\b/g },
+  { word: 'organism:invite', re: /['"\x60]\/workspace-access\b|\/v1\/organisms\/[^'"\x60\s]{0,512}\/workspace-access\b/g },
   // Memory reads that 4.0.0 gates (covered by the default set, listed for completeness).
   { word: 'memory:read', re: /\bAIMEAT\.data\.discover\s*\(/g },
   { word: 'memory:read', re: new RegExp(`${LIT}/v1/(?:memory/discover|skills['"\\x60?])`, 'g') },
   // Installs, money and appeals.
-  { word: 'packages:read', re: new RegExp(`${LIT}/v1/instances(?:['"\\x60?]|/[^'"\\x60]*?(?:/status)?['"\\x60])`, 'g') },
+  { word: 'packages:read', re: new RegExp(`${LIT}/v1/instances(?:['"\\x60?]|/[^'"\\x60]{0,512}?(?:/status)?['"\\x60])`, 'g') },
   { word: 'packages:write', re: /\/v1\/instances\/[^\n;]{0,80}?\/(?:check-update|migration-prompt)\b/g },
   // The gate takes commerce:buy or contract:spend; an app grant can hold only the second.
   { word: 'contract:spend', alternatives: ['commerce:buy'], re: /\bAIMEAT\.commerce\.completeCheckout\s*\(/g },
@@ -129,7 +137,7 @@ const RULES: Rule[] = [
   { word: 'catalogue:read', re: new RegExp(`${LIT}/v1/cortex/[^'"\\x60/\\s]+(?:/prompts|/ontology)`, 'g') },
   { word: 'work:request', re: new RegExp(`${LIT}/v1/federation/cross-node/work`, 'g') },
   // A realtime room made by the realtime library or by a POST (routes/realtime.ts); a list is a GET and open.
-  { word: 'social:write', re: /\b[A-Za-z_$][\w$]*\.createRoom\s*\(/g },
+  { word: 'social:write', re: /\b[A-Za-z_$][\w$]{0,64}\.createRoom\s*\(/g },
   { word: 'social:write', re: new RegExp(`${LIT}/v1/realtime/rooms['"\\x60]\\s*,\\s*\\{[^}]{0,80}?method\\s*:\\s*['"\\x60]POST['"\\x60]`, 'gi') },
   // A file that is not public, read with the reader's token (routes/storage-files.ts GET /v1/pub, QA
   // audit S3-03). An app that shows workspace images often holds the path only in the pattern that
@@ -229,9 +237,10 @@ function scheduleNeeds(text: string, source: string): ScopeNeed[] {
     else if (method === 'DEL' || method === 'DELETE') word = 'memory:write';
     if (word) out.push({ word, evidence: excerpt(text, at, 40), source });
   }
-  // AIMEAT.refinery.schedule(), also through a variable that holds the library.
+  // AIMEAT.refinery.schedule(), also through a variable that holds the library. The name is bounded
+  // as the createRoom rule's is (secaudit2026nov26).
   if (/\bAIMEAT\.refinery\b/.test(text)) {
-    for (const m of text.matchAll(/\b[A-Za-z_$][\w$]*\.schedule\s*\(/g)) {
+    for (const m of text.matchAll(/\b[A-Za-z_$][\w$]{0,64}\.schedule\s*\(/g)) {
       out.push({ word: 'task:write', evidence: excerpt(text, m.index ?? 0, m[0].length), source });
     }
   }

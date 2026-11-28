@@ -7,6 +7,8 @@
  *   HTML with nothing escaped warns when the page reads outside data. Each is shown firing on the
  *   shape it is for and silent on the pages that are right.
  * @version-history
+ *   v1.0.1 — 2026-11-28 — The same findings as before on real-looking pages and small pages in the slow
+ *     shapes, and a 4 MB page in each slow shape read in under 1.5 s (secaudit2026nov26).
  *   v1.0.0 — 2026-11-26 — Initial (wish-publish-lint-checks-for-the-faults-of-generated-code).
  */
 import { describe, expect, it } from 'vitest';
@@ -107,4 +109,82 @@ describe('values written into HTML with nothing escaped', () => {
     const html = '<html><body><script src="/v1/libs/x.js">el.innerHTML = `${input.value}`</script></body></html>';
     expect(htmlSinkFindings(html)).toEqual([]);
   });
+});
+
+/** The values a finding lists, cut out of its message: '' when the page gives no finding. */
+const listed = (html: string): string => {
+  const out = htmlSinkFindings(html);
+  if (!out.length) return '';
+  const m = out[0].message;
+  return m.slice(m.indexOf('HTML (') + 6, m.indexOf(') and escapes nothing'));
+};
+
+/** Pages of about `size` bytes in the shapes that made the check slow before secaudit2026nov26. */
+const repeat = (unit: string, size: number) => unit.repeat(Math.max(1, Math.floor(size / unit.length)));
+const SLOW_SHAPES = {
+  /** `.insertAdjacentHTML(` again and again with no comma after it: the comma search ran to the end each time. */
+  noComma: (size: number) => page(`fetch('/x');\n// ${repeat('.insertAdjacentHTML(', size)}\n`),
+  /** A `${` that never closes, a thousand times per written value: each was read to the end of the value. */
+  unclosed: (size: number) => page(`fetch('/x');\n${repeat('// document.write(`' + '${1 '.repeat(1000) + '\n', size)}`),
+  /** A thousand nested `${` per written value: each nested part was read again. */
+  nested: (size: number) => page(`fetch('/x');\n${repeat('// document.write(`' + '${'.repeat(1000) + '}'.repeat(1000) + '\n', size)}`),
+  /** One long `${…}` of length reads: the safe-field test ran over the rest of the part per read. */
+  safeFields: (size: number) => page(`fetch('/x');\n${repeat('// document.write(`${' + 'a.length '.repeat(440) + 'z.length}\n', size)}`),
+};
+
+describe('values written into HTML: the same findings in linear time (secaudit2026nov26)', () => {
+  const cells = Array.from({ length: 70 }, (_, i) => `<td>\${c${i}}</td>`).join('');
+  // Each page's listed values as the check gave them before the rewrite (cc9d588f4). The board page
+  // lists nothing because the safe-field test reads its map up to the first `)`, which ends in `.length`.
+  const SAME: Array<[string, string, string]> = [
+    ['a board page', 'AIMEAT.data.get("board.posts").then(posts => {\n  list.innerHTML = posts.map(p => `<li><b>${p.author}</b> ${p.title} <small>${p.replies.length}</small></li>`).join("");\n});', ''],
+    ['counts and icons only', 'fetch("/v1/x").then(r => r.json()).then(d => { badge.innerHTML = `${d.items.length} ${d.icon} ${d.total.toFixed(2)}`; });', ''],
+    ['a method call on a field', 'fetch("/v1/x").then(r => r.json()).then(p => { h.innerHTML = `<h1>${p.title.toUpperCase()}</h1>`; });',
+      'innerHTML ← ``<h1>${p.title.toUpperCase()}</h1>``'],
+    ['a sum ends the field read', 'fetch("/v1/x").then(r => r.json()).then(n => { a.innerHTML = `${n.count + " items"}`; b.innerHTML = `${n.total.toFixed(2) + n.unit}`; });',
+      'innerHTML ← ``${n.total.toFixed(2) + n.unit}``'],
+    ['seventy cells, the field read last', `fetch("/v1/rows").then(r => r.json()).then(r => { row.innerHTML = \`${cells}<td>\${r.html}</td>\`; });`,
+      'innerHTML ← ``<td>${c0}</td><td>${c1}</td><td>${c2}</td><td>${c3}</td><td`'],
+    ['insertAdjacentHTML, the comma 80 characters on', `fetch("/x").then(r => r.json()).then(d => el.insertAdjacentHTML('${'b'.repeat(78)}', d.html));`,
+      'insertAdjacentHTML ← `d.html))`'],
+    ['insertAdjacentHTML, the comma 81 characters on', `fetch("/x").then(r => r.json()).then(d => el.insertAdjacentHTML('${'b'.repeat(79)}', d.html));`, ''],
+    ['a template inside a map', 'fetch("/x").then(r => r.json()).then(d => { ul.innerHTML = `<ul>${d.items.map(i => `<li>${i.name}</li>`).join("")}</ul>`; });',
+      'innerHTML ← ``<ul>${d.items.map(i => ``'],
+    ['a template past the 4000-character cut', `location.hash; out.innerHTML = \`${'<p>x</p>'.repeat(600)}\${q.text}\`;`, ''],
+    ['a page that escapes', 'fetch("/x").then(r => r.json()).then(d => { ul.innerHTML = `<li>${AIMEAT.escapeHtml(d.name)}</li>`; });', ''],
+  ];
+  for (const [name, script, expected] of SAME) {
+    it(`${name}: the same values listed`, () => {
+      expect(listed(page(script))).toBe(expected);
+    });
+  }
+  // A slow shape alone lists nothing; with two real writes after it, the shape's last value reaches them.
+  const TAIL = "\nfetch('/x').then(r => r.json()).then(d => { el.insertAdjacentHTML('beforeend', d.html); out.innerHTML = `<b>${d.title}</b>`; });";
+  const withTail = (html: string) => html.replace('</script>', `${TAIL}</script>`);
+  const TWO = 'innerHTML ← ``<b>${d.title}</b>``; insertAdjacentHTML ← `d.html)`';
+  // noComma lists the insertAdjacentHTML twice: its last token is within 80 characters of the tail's comma.
+  const SLOW_SAME: Record<string, string> = { noComma: `${TWO}; insertAdjacentHTML ← \`d.html)\``, unclosed: TWO, nested: TWO, safeFields: TWO };
+  for (const [name, build] of Object.entries(SLOW_SHAPES)) {
+    it(`a small page in the slow shape ${name}: the same values listed`, () => {
+      expect([listed(build(2_000)), listed(build(20_000))]).toEqual(['', '']);
+      expect([listed(withTail(build(2_000))), listed(withTail(build(20_000)))]).toEqual([SLOW_SAME[name], SLOW_SAME[name]]);
+    });
+  }
+
+  // Each page is 4 MB, under the 5 MB publish limit. The old code took the time named on 2026-11-28;
+  // the new code takes under a tenth of a second on the same machine, so 1.5 s leaves room for a loaded runner.
+  const BOUNDED: Array<[string, (size: number) => string, string]> = [
+    ['noComma', SLOW_SHAPES.noComma, '13.3 s'],
+    ['unclosed', SLOW_SHAPES.unclosed, '19.8 s'],
+    ['nested', SLOW_SHAPES.nested, '17.8 s'],
+    ['safeFields', SLOW_SHAPES.safeFields, '4.6 s'],
+  ];
+  for (const [name, build, before] of BOUNDED) {
+    it(`a 4 MB page in the shape ${name} is read in under 1.5 s (before: ${before})`, { timeout: 30_000 }, () => {
+      const html = build(4 * 1024 * 1024);
+      const started = performance.now();
+      htmlSinkFindings(html);
+      expect(performance.now() - started).toBeLessThan(1500);
+    });
+  }
 });

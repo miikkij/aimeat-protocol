@@ -8,6 +8,8 @@
  *   that 4.0.0 does not gate, an app that never signs in).
  * @usage cd aimeat && pnpm exec vitest run test/unit/app-scope-needs.test.ts
  * @version-history
+ *   v1.1.1 — 2026-11-28 — The five bounded rules: the same needs as before up to the bounds, and a page
+ *     in each quadratic shape read in under 1.5 s (secaudit2026nov26).
  *   v1.1.0 — 2026-10-23 — Marketplace calls: reads of a person's contracts and work need exchange:read, writes exchange:write, free access exchange:grant; the public market asks nothing.
  *   v1.0.2 — 2026-10-17 — A realtime room made by the library or by POST needs social:write; a room list does not.
  *   v1.0.1 — 2026-10-15 — cortexLibRefs: a subfolder path, and linear time on a repeated prefix.
@@ -206,4 +208,70 @@ describe('the publish warning', () => {
     it('says nothing for an app that declares what it calls', async () => {
         expect(await undeclaredScopeFindings(page("session.fetch('/v1/ext/x/y')", 'ext:invoke'), async () => null)).toEqual([]);
     });
+});
+
+/** Pages of about `size` bytes in the shapes that made five rules quadratic before secaudit2026nov26. */
+const repeat = (unit: string, size: number) => unit.repeat(Math.max(1, Math.floor(size / unit.length)));
+const SIGN_IN = '<script src="/v1/libs/aimeat-auth.js"></script><script>AIMEAT.x;</script>';
+const SLOW_SHAPES: Record<string, (size: number) => string> = {
+    'the agent list route (}/v1/agents?)': size => `<html>${SIGN_IN}<p>${repeat('}/v1/agents?', size)}</p></html>`,
+    'workspace access (/v1/organisms/)': size => `<html>${SIGN_IN}<p>${repeat('/v1/organisms/', size)}</p></html>`,
+    'the instances route (}/v1/instances/)': size => `<html>${SIGN_IN}<p>${repeat('}/v1/instances/', size)}</p></html>`,
+    'the name before .createRoom( (a$a$)': size => `<html>${SIGN_IN}<p>${repeat('a$', size)}</p></html>`,
+    'the name before .schedule( (a$a$ and AIMEAT.refinery)': size => `<html>${SIGN_IN}<script>AIMEAT.refinery;</script><p>${repeat('a$', size)}</p></html>`,
+};
+const needsOf = (html: string) => undeclaredScopeNeeds(html, [], { publish: true }).needs.map(n => `${n.word} ${n.evidence}`);
+
+describe('the five bounded rules: the same needs in linear time (secaudit2026nov26)', () => {
+    const tail = 'x'.repeat(500);
+    const name = 'r'.repeat(64);
+    // Each page's needs as the rules found them before the bounds (cc9d588f4), as the word and the
+    // text the rule matched: a path tail of up to 512 characters and a name of up to 65 still match.
+    const SAME: Array<[string, string, Array<[string, string]>]> = [
+        ['an agent list with a long query', `api('/v1/agents?include=${tail}')`, [['agent:read', `'/v1/agents?include=${tail}'`]]],
+        ['workspace access with a long id', `api('/v1/organisms/${tail}/workspace-access?ws=' + ws)`, [['organism:invite', `/v1/organisms/${tail}/workspace-access`]]],
+        ['an instance status with a long id', `api(\`\${base}/v1/instances/${tail}/status\`)`, [['packages:read', `}/v1/instances/${tail}/status\``]]],
+        ['an instance list', "api('/v1/instances?mine=1'); api(`${NODE}/v1/instances/${id}`)", [['packages:read', "'/v1/instances?"]]],
+        ['a room made through a long name', `const room = await ${name}.createRoom({ app_type: 'jam' });`, [['social:write', `${name}.createRoom(`]]],
+        ['a schedule made through a long name', `var ${name} = AIMEAT.refinery; ${name}.schedule(PREFIX, { cron: c });`, [['task:write', `${name}.schedule(`]]],
+        ['the five calls on one page',
+            "AIMEAT.agents.list(); api('/v1/agents'); api('/v1/organisms/' + o + '/workspace-access'); api('/v1/instances'); rt.createRoom({}); const R = AIMEAT.refinery; R.schedule(P, {});",
+            [['agent:read', 'AIMEAT.agents.list('], ['organism:invite', "'/workspace-access"], ['packages:read', "'/v1/instances'"],
+                ['social:write', 'rt.createRoom('], ['task:write', 'R.schedule(']]],
+    ];
+    /** The evidence a need carries for the matched text: 30 characters before it and 50 after (excerpt in scope-needs.ts). */
+    const evidenceOf = (html: string, matched: string) => {
+        const at = html.indexOf(matched);
+        expect(at).not.toBe(-1);
+        return html.slice(Math.max(0, at - 30), at + matched.length + 50).replace(/\s+/g, ' ').trim();
+    };
+    for (const [what, code, expected] of SAME) {
+        it(`${what}: the same needs`, () => {
+            const html = page(code);
+            expect(needsOf(html)).toEqual(expected.map(([word, matched]) => `${word} ${evidenceOf(html, matched)}`));
+        });
+    }
+    for (const [shape, build] of Object.entries(SLOW_SHAPES)) {
+        it(`a small page in the slow shape ${shape} needs nothing, as before`, () => {
+            expect([needsOf(build(2_000)), needsOf(build(20_000))]).toEqual([[], []]);
+        });
+    }
+
+    // Measured on 2026-11-28 with the old rules: the size named took the time named. The bounded rules
+    // read each page in about a tenth of a second, so 1.5 s leaves room for a loaded runner.
+    const BOUNDED: Array<[string, number, string]> = [
+        ['the agent list route (}/v1/agents?)', 512, '26.9 s'],
+        ['workspace access (/v1/organisms/)', 512, '17.3 s'],
+        ['the instances route (}/v1/instances/)', 512, '15.9 s'],
+        ['the name before .createRoom( (a$a$)', 128, '14.9 s'],
+        ['the name before .schedule( (a$a$ and AIMEAT.refinery)', 128, '30.3 s'],
+    ];
+    for (const [shape, kb, before] of BOUNDED) {
+        it(`a ${kb} kB page in the shape ${shape} is read in under 1.5 s (before: ${before})`, { timeout: 30_000 }, () => {
+            const html = SLOW_SHAPES[shape](kb * 1024);
+            const started = performance.now();
+            needsOf(html);
+            expect(performance.now() - started).toBeLessThan(1500);
+        });
+    }
 });
