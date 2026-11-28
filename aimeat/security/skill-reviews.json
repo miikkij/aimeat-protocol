@@ -218,7 +218,7 @@
         "aimeat/src/static/sdk-libs/atelier/describe-data.js",
         "aimeat/src/services/design-book/component.ts"
       ],
-      "digest": "sha256:883043a3ad440bd10ef1f34f"
+      "digest": "sha256:b8d67b9ffbe5691190dfa9fd"
     },
     "node:aimeat-phaser": {
       "reviewedOn": "2026-11-28",
@@ -234,7 +234,7 @@
         "aimeat/src/static/sdk-libs/phaser/boot.js",
         "aimeat/src/static/sdk-libs/phaser/mobile.js"
       ],
-      "digest": "sha256:870c40e8c8c114d2b018763f"
+      "digest": "sha256:d271b064b4cd4d09145b1e70"
     },
     "node:aimeat-phaser-assets": {
       "reviewedOn": "2026-11-28",
@@ -292,6 +292,16 @@
         "aimeat/src/static/sdk-libs/phaser/tileworld.js"
       ],
       "digest": "sha256:b458bb14583df47c9b1f503f"
+    },
+    "node:aimeat-game-sounds": {
+      "reviewedOn": "2026-11-28",
+      "watches": [
+        "aimeat/src/static/sdk-libs/phaser/audio.js",
+        "aimeat/src/static/sdk-libs/phaser/chiptune.js",
+        "aimeat/src/static/sdk-libs/phaser/assets.js",
+        "aimeat/src/static/sdk-libs/assets/upload.js"
+      ],
+      "digest": "sha256:90b6be8caebe92ae906c1415"
     },
     "node:aimeat-phaser-story": {
       "reviewedOn": "2026-09-19",
@@ -554,7 +564,7 @@
         "aimeat/src/services/app/agent-deploy.ts",
         "aimeat/src/services/builder/data-map-step.ts"
       ],
-      "digest": "sha256:522ab36023f89d16c559f84b",
+      "digest": "sha256:227d3e54d864223245dbd116",
       "note": "The build specs it routes to, the publish answer's next_steps it tells the builder to read whole, and the bundled-agent files it names."
     },
     "project:aimeat-design-language": {
@@ -729,7 +739,7 @@
       "aimeat/src/services/app/spec-gate.ts": "95bb1883f65b8ebb"
     },
     "node:aimeat-app-builder-atelier": {
-      "aimeat/src/services/builder/atelier-prompt.ts": "f10aad3b9eaa3d44",
+      "aimeat/src/services/builder/atelier-prompt.ts": "541229a4d1414bd4",
       "aimeat/src/services/builder/atelier-layers.ts": "dc5d544bd516761a",
       "aimeat/src/static/sdk-libs/atelier/describe-data.js": "68c0e5a7e6d5edc9",
       "aimeat/src/services/design-book/component.ts": "12d4355f129e437f"
@@ -738,7 +748,7 @@
       "aimeat/src/static/sdk-libs/phaser/index.js": "fa7c8883718001ec"
     },
     "node:aimeat-phaser-boot": {
-      "aimeat/src/static/sdk-libs/phaser/boot.js": "5d91fd740c06732e",
+      "aimeat/src/static/sdk-libs/phaser/boot.js": "8bab7467276802dc",
       "aimeat/src/static/sdk-libs/phaser/mobile.js": "3cbc99e3bbd9c32a"
     },
     "node:aimeat-phaser-assets": {
@@ -842,7 +852,7 @@
     "project:aimeat-app-building": {
       "aimeat/src/services/builder/app-layers.ts": "4b582ff5f8ffa323",
       "aimeat/src/routes/app-templates.ts": "0a8ffcc61866cb38",
-      "aimeat/src/services/builder/atelier-prompt.ts": "f10aad3b9eaa3d44",
+      "aimeat/src/services/builder/atelier-prompt.ts": "541229a4d1414bd4",
       "aimeat/src/services/builder/app-prompt.ts": "3070b9001df78f02",
       "aimeat/src/services/app/publish.ts": "61bb05ed36beb503",
       "aimeat/src/services/app/bundled-crews.ts": "54f54991ef832487",
@@ -1088,6 +1098,12 @@
       "aimeat/src/services/ai-standing/view.ts": "4745ec5c41af7335",
       "aimeat/src/services/app/organism-wall.ts": "8fa23d3b929f7427",
       "aimeat/public/views/goal-start.js": "8b792e8fafb6271f"
+    },
+    "node:aimeat-game-sounds": {
+      "aimeat/src/static/sdk-libs/phaser/audio.js": "a22dca0175020a5f",
+      "aimeat/src/static/sdk-libs/phaser/chiptune.js": "4305c95f9370f982",
+      "aimeat/src/static/sdk-libs/phaser/assets.js": "96e8e09811fcafa7",
+      "aimeat/src/static/sdk-libs/assets/upload.js": "ba3420a13813c330"
     }
   }
 }

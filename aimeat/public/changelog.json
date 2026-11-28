@@ -5,6 +5,23 @@
       "date": "2026-11-28",
       "version": "4.3.1",
       "kind": "feature",
+      "id": "2026-11-28-games-are-drawn-in-the-screen-s-own-pixels",
+      "highlight": false,
+      "audience": ["user", "agent", "developer"],
+      "title": { "en": "Games are drawn in the screen's own pixels", "fi": "Pelit piirtyvät näytön omalla tarkkuudella" },
+      "body": {
+        "en": "A game built on the node's game base is now drawn at exactly the size your screen shows it, so its text and pictures have clean edges in any window and on a high-density display. Games already published get this without a change. The game shell fills the whole window, has a generated backdrop and music with no file to load, and your AI has a guide for finding sound effects and music you may publish.",
+        "fi": "Noden pelipohjalle tehty peli piirretään nyt täsmälleen siihen kokoon, jossa näyttösi sen näyttää, joten teksti ja kuvat ovat teräviä kaikissa ikkunakoissa ja tarkoilla näytöillä. Jo julkaistut pelit saavat tämän ilman muutoksia. Pelipohja täyttää koko ikkunan, siinä on valmis tausta ja musiikki ilman ladattavia tiedostoja, ja tekoälylläsi on ohje luvallisten äänten ja musiikin etsimiseen."
+      },
+      "summary": {
+        "en": "Games are drawn at your screen's own resolution: sharp text and pictures in any window.",
+        "fi": "Pelit piirtyvät näyttösi omalla tarkkuudella: terävä teksti ja kuvat joka ikkunassa."
+      }
+    },
+    {
+      "date": "2026-11-28",
+      "version": "4.3.1",
+      "kind": "feature",
       "id": "2026-11-28-your-ai-reads-how-each-part-is-used",
       "highlight": false,
       "audience": ["user", "agent", "developer"],
