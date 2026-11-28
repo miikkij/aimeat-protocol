@@ -22,14 +22,18 @@
  *   right), as they write the spec. A waiver says "we ship without this", which is the owner's call,
  *   so a builder of another account is refused when a line it writes is newly waived.
  *
- *   THE GATE. At the finest level (`<meta name="aimeat-level" content="fine">`, or no level, which is
- *   held to fine) an update with an open line is refused with the other owed items (APP_OWES_ITEMS,
- *   item `criteria`, services/app/owed-gate.ts). At `proto` and `plain` the publish answer only
- *   counts them. The gate reads the lines; it does not judge the evidence, which stays readable to
- *   the owner in the spec.
+ *   NO GATE, A STATE. An open line never refuses a publish. From 2026-11-26 to 2026-11-28 it did, at
+ *   the finest level (APP_OWES_ITEMS, item `criteria`): a line is evidenced on the published app, so
+ *   a defect found while checking it could not be published fixed while the line was open, and a
+ *   measured build emptied its list to publish. The app instead reads as accepted or not accepted
+ *   at its live version (acceptanceOf): every line waived, or evidenced at that version. Nothing
+ *   judges the evidence, which stays readable to the owner in the spec.
  * @structure AppCriterion · checkCriteria(input, live) · confirmCriteria(ids, live) ·
- *   criteriaCounts(list) · openCriteriaIds(spec)
+ *   criteriaCounts(list) · openCriteriaIds(spec) · acceptanceOf(list, appVersion)
  * @version-history
+ *   v1.2.0 — 2026-11-28 — acceptanceOf: accepted or not accepted at the live version, said by the
+ *     publish answer, the freshness read and the spec read. An open line no longer refuses an
+ *     update (wish-avoin-hyv-ksymiskriteeri-ei-est-julkaisua-sovellus-n-kyy-ei-).
  *   v1.1.1 — 2026-11-28 — The check `scenario` is a walk-through the builder makes in the open app:
  *     the node's playtest is gone (Jouni, 2026-11-28). The refusal's wording follows.
  *   v1.1.0 — 2026-11-28 — confirmCriteria: evidenced lines a builder checked again are stamped at
@@ -158,4 +162,22 @@ export function criteriaCounts(list: readonly AppCriterion[] | undefined): Recor
 /** The ids of the open lines, in list order. */
 export function openCriteriaIds(spec: { criteria?: readonly AppCriterion[] } | null | undefined): string[] {
   return (spec?.criteria ?? []).filter(c => c.status === 'open').map(c => c.id);
+}
+
+/**
+ * Whether the app is accepted at `appVersion`: `none` when it has no criteria, `accepted` when
+ * every line is waived or evidenced at that version, `not-accepted` otherwise, with the ids that
+ * are `open` and the ids evidenced at an earlier version (`behind`: checked again with still_hold).
+ * This is what a publish answer, the freshness read and the spec read say in place of a refusal.
+ */
+export interface AppAcceptance { state: 'none' | 'accepted' | 'not-accepted'; open: string[]; behind: string[] }
+
+export function acceptanceOf(list: readonly AppCriterion[] | undefined, appVersion: number): AppAcceptance {
+  const lines = list ?? [];
+  if (lines.length === 0) return { state: 'none', open: [], behind: [] };
+  const open = lines.filter(c => c.status === 'open').map(c => c.id);
+  const behind = lines
+    .filter(c => c.status === 'evidenced' && !(typeof c.evidencedVersion === 'number' && c.evidencedVersion >= appVersion))
+    .map(c => c.id);
+  return { state: open.length || behind.length ? 'not-accepted' : 'accepted', open, behind };
 }

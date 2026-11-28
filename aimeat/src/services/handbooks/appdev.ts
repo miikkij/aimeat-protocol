@@ -450,9 +450,11 @@ an \`id\`, one sentence, how it is proven (\`check\`: lint, scenario, screenshot
 where it stands (\`status\`: open, evidenced with \`evidence\` that says what proved it, or waived with
 \`waived_reason\`). Agree the lines with the person when you propose the app, before any code: the
 empty, error and loading states, the phone width and both themes are where builds fall short. Write
-the whole list with \`aimeat_app_manage\` \`criteria_set\`; the spec must exist first. At the finest
-level an update is refused while a line is open (\`APP_OWES_ITEMS\`, item \`criteria\`); every
-publish answer counts them in \`next_steps\`. Only the owner waives a line. After an update of the
+the whole list with \`aimeat_app_manage\` \`criteria_set\`; the spec must exist first. An open line
+holds no publish back: a fix a check finds is published like any update. Every publish answer, the
+\`freshness\` read and the \`spec\` read say in \`acceptance_state\` whether the app is accepted at its live
+version (every line waived, or evidenced at that version) and name the lines that are not; tell the
+owner when it is not accepted. Only the owner waives a line. After an update of the
 app, a line you evidenced at an earlier version and checked again is confirmed with \`criteria_set\`
 \`{ still_hold: [ids] }\`: it keeps its evidence and is marked checked at the version now (the same
 list sent again leaves it at the earlier version). The node opens no app in a browser of its own, so

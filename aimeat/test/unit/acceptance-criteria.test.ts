@@ -9,7 +9,7 @@
  *   v1.0.0 — 2026-11-26 — Initial (wish-acceptance-criteria-in-the-design-spec-checked-at-publish).
  */
 import { describe, expect, it } from 'vitest';
-import { checkCriteria, criteriaCounts, openCriteriaIds, type AppCriterion } from '../../src/services/app/acceptance-criteria.js';
+import { acceptanceOf, checkCriteria, criteriaCounts, openCriteriaIds, type AppCriterion } from '../../src/services/app/acceptance-criteria.js';
 
 const ALICE = 'alice@node';
 const at = (by: string, appVersion: number, now: string) => ({ by, appVersion, now });
@@ -73,5 +73,19 @@ describe('checkCriteria', () => {
     expect(criteriaCounts(list)).toEqual({ open: 2, evidenced: 1, waived: 0, total: 3 });
     expect(openCriteriaIds({ criteria: list })).toEqual(['a', 'c']);
     expect(openCriteriaIds(null)).toEqual([]);
+  });
+
+  it('says whether the app is accepted at its live version', () => {
+    const waived: AppCriterion = { id: 'w', text: 'x', check: 'person', status: 'waived', waivedReason: 'later' };
+    const at = (v: number | undefined): AppCriterion => ({ id: `e${v ?? 'none'}`, text: 'x', check: 'person', status: 'evidenced', evidence: 'y', ...(v === undefined ? {} : { evidencedVersion: v }) });
+    // No criteria: neither accepted nor not.
+    expect(acceptanceOf(undefined, 3)).toEqual({ state: 'none', open: [], behind: [] });
+    expect(acceptanceOf([], 3)).toEqual({ state: 'none', open: [], behind: [] });
+    // Every line waived, or evidenced at the live version.
+    expect(acceptanceOf([waived, at(3)], 3)).toEqual({ state: 'accepted', open: [], behind: [] });
+    // An open line, evidence of an earlier version, and evidence with no version each keep it not accepted.
+    expect(acceptanceOf([{ id: 'o', text: 'x', check: 'person', status: 'open' }, at(3)], 3)).toEqual({ state: 'not-accepted', open: ['o'], behind: [] });
+    expect(acceptanceOf([at(2), at(3)], 3)).toEqual({ state: 'not-accepted', open: [], behind: ['e2'] });
+    expect(acceptanceOf([at(undefined)], 3)).toEqual({ state: 'not-accepted', open: [], behind: ['enone'] });
   });
 });

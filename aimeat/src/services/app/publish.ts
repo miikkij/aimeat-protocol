@@ -150,7 +150,6 @@ import { accountOf } from './members.js';
 import { effectiveDevLevel, mayAct, isSharedApp } from './dev-grant.js';
 import { roadmapGate, addRoadmapEntry, roadmapStamp } from './roadmap.js';
 import { readAppDesignSpec, designSpecStamp, designSpecHint } from './design-spec.js';
-import { openCriteriaIds } from './acceptance-criteria.js';
 import { owedMissing, owedRefusal } from './owed-gate.js';
 import { randomBytes } from 'node:crypto';
 import type { AimeatConfig } from '../../config.js';
@@ -433,7 +432,6 @@ export async function publishApp(
   if (isUpdate && isHtml && input.source !== 'package-install' && input.source !== 'rollback' && config.appOwedOnPublish === 'refuse') {
     const missing = await owedMissing(storage, config, {
       ownerName, ownerGhii, filename, html, hasDesignSpec: !!designSpec, roadmapLine: 'line' in road ? road.line : null,
-      openCriteria: openCriteriaIds(specRecord),
     });
     if (missing.length) return { refusal: owedRefusal(missing, `${ownerName}/${filename}`) };
   }

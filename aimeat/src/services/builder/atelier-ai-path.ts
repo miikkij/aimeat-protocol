@@ -17,6 +17,12 @@
  * @structure ATELIER_AI_PATH_SECTION · AI_PATH_SECTION · APP_TOOLS_SECTION · AI_PATH_NONE_META
  * @usage body += ATELIER_AI_PATH_SECTION; atelierPlatformPiece('app-tools', …) answers APP_TOOLS_SECTION.
  * @version-history
+ *   2026-11-28 — The way into the app follows who uses it (Jouni, 2026-11-28): a personal app (only
+ *     its owner, the data in the owner's own memory) needs no extension and no app tool, and its
+ *     skill and data map together must be enough to write the right record to the right key; every
+ *     other app that keeps data gets a small set of app tools. Until now a bound skill and a
+ *     direct write were named enough for any app whose data only grows, and a measured build
+ *     that keeps sign-ups people without an account send got no tool.
  *   2026-11-21 — The bound skill writes each app tool call with its fields, and the publish names
  *     the fields a tool refuses (skill.toolFieldIssues). Additive.
  *   v1.0.0 — 2026-11-20 — Initial.
@@ -41,16 +47,19 @@ export const AI_PATH_SECTION = '## How the person\'s own AI uses the app: the bu
   + '- **Quick trial**: the level `proto`, an idea the owner tries and shares with nobody. Nothing for AI.\n'
   + '- **Presentation**: a page that is shown and not changed afterwards, with no interaction (a story, a CV, a landing page). The agent face only; '
   + 'declare `' + AI_PATH_NONE_META + '` so the publish does not ask for more.\n\n'
-  + '**How the AI reaches the app: take the cheapest way that works.**\n'
-  + '1. **The person\'s own data grows** (records are added and changed): a bound skill that names the keys or the workspace spaces and the record shape. '
-  + 'The AI writes with the tools it already has (`aimeat_memory_write`, `aimeat_workspace_write`, `aimeat_workspace_rows_append`); no extension is needed. '
+  + '**How the AI reaches the app: by who uses the app.**\n'
+  + '1. **A personal app: only its owner uses it, and the data is in the owner\'s own memory** (records are added and changed): no extension and no app tool. '
+  + 'The AI writes with the tools it already has (`aimeat_memory_write`, `aimeat_memory_read`), guided by the bound skill and the data map. '
+  + 'THE TWO TOGETHER MUST BE ENOUGH for an AI that has never seen the app to write the right record to the right key: the data map names every family of keys, where it is and what it holds; '
+  + 'the skill gives each record\'s shape with an example, what the app derives itself and must not be written, and the rules a write keeps. '
   + 'Keep each record one thing a person opens as a unit, let the app derive totals and states itself, and re-read on the live event, so a write the AI made shows without a reload.\n'
-  + '2. **The app enforces a rule** (a calculation, a limit, money or points, a validation, a permission, a law): an app tool backed by an extension action, '
-  + 'and the space closed so nobody\'s AI bypasses the tool. Platform section `app-tools`.\n'
-  + '3. **Several people or agents share the data:** tools that check the version and the rights.\n'
-  + '4. **The app produces content** (levels, songs, scenes, worlds): tools to read the schema, validate, simulate and put.\n'
-  + '5. **The app shows data someone else produces:** a read tool only when another person\'s AI needs that data.\n'
-  + '6. **The app is only an experience** (an arcade game, a demo, a template): the agent face is enough. A game with shared rooms or with content a person makes is 3 or 4.\n\n'
+  + '2. **Every other app that keeps data** (other people open it, a group shares the data, or people without an account send it): a small set of app tools for the verbs on the data '
+  + '(one status tool, then list, add, change and remove as the app has them), each backed by an extension action, so a chat AI connected over MCP calls a named action and the app checks it. Platform section `app-tools`.\n'
+  + '3. **The app enforces a rule** (a calculation, a limit, money or points, a validation, a permission, a law): the tool is the only writer, and the space is closed so nobody\'s AI bypasses it. This holds for a personal app too.\n'
+  + '4. **Several people or agents share the data:** the tools check the version and the rights.\n'
+  + '5. **The app produces content** (levels, songs, scenes, worlds): tools to read the schema, validate, simulate and put.\n'
+  + '6. **The app shows data someone else produces:** a read tool only when another person\'s AI needs that data.\n'
+  + '7. **The app is only an experience** (an arcade game, a demo, a template): the agent face is enough. A game with shared rooms or with content a person makes is 4 or 5.\n\n'
   + 'People keep these for themselves unless they say otherwise: sending anything outward, paying, publishing, accepting a decision, and judging another person. '
   + 'The AI writes a proposal for these, and the person approves it in the app. The number of tools follows the verbs on the data, never the number of fields or screens.\n\n'
   + '**What the bound skill holds.** It is written for the person who OPERATES the app through their AI, not for the next builder: '
@@ -60,11 +69,12 @@ export const AI_PATH_SECTION = '## How the person\'s own AI uses the app: the bu
   + 'Write each app tool call in it with its fields, `tool_name { field, field: value }`: the publish checks those calls against the tool manifest and names in `skill.toolFieldIssues` every field a tool does not accept, so fix those before anyone follows the skill. '
   + 'Bind it with `metadata.binding: "app:<owner>/<filename>"` (`aimeat_skill_publish`). Test it once as its reader: with only the skill, add one record and change it, see the app show it, then remove the record.\n';
 
-/** The platform section `app-tools`: read when rule 2, 3 or 4 of the core section applies. */
+/** The platform section `app-tools`: read when way 2, 3, 4 or 5 of `ai-path` applies. */
 export const APP_TOOLS_SECTION = '## App tools: an action the person\'s AI or an agent calls\n'
   + 'An app tool is one named action of the app that an AI calls over MCP (`aimeat_app_tool_invoke`) and an agent calls from its tasks. '
-  + 'It is the controlled path: the rule the app enforces runs on the server, and the AI cannot skip it. Use it when the app enforces a rule, when several people or agents share the data, '
-  + 'or when the app produces content; for data that only grows, a bound skill and a direct write are enough.\n\n'
+  + 'It is the controlled path: a chat AI connected over MCP calls a named action, the app\'s own code checks it on the server, and the AI cannot skip it. '
+  + 'Every app that keeps data gets a small set, unless it is a personal app (only its owner uses it and the data is in the owner\'s own memory): '
+  + 'there a bound skill, a data map and a direct write are enough, unless the app enforces a rule.\n\n'
   + '**The action runs in an extension.** Reuse the app\'s extension when it has one (`aimeat_extension_list`); otherwise build one with skill `node:aimeat-extension-builder` (platform section `server-side`). '
   + 'Its `ctx.workspace`, `ctx.memory`, `ctx.files`, `ctx.ai` and `ctx.calendar` do the work, and `ctx.changed` tells the open pages to read again after a write, so the person sees what their AI did.\n\n'
   + '**The manifest names the tools.** `aimeat_app_tools_publish { app_id: "<filename>", tools: [{ name, description, inputSchema, outputSchema, action_id: "ext:<extension>:<action>" }] }`. '

@@ -5,8 +5,8 @@
  * @description E2E for the acceptance criteria inside an app's design spec
  *   (PUT /v1/apps/:owner/:filename/design-spec/criteria, services/app/acceptance-criteria.ts):
  *   - the list needs a spec first, and refuses an evidenced line without evidence;
- *   - at the finest level an update with an open line is refused (APP_OWES_ITEMS, item criteria),
- *     and goes through once each line is evidenced or waived;
+ *   - an update with an open line publishes, and the answer says the app is not accepted; it is
+ *     accepted once each line is evidenced at the live version or waived;
  *   - a write of the prose keeps the criteria, and the publish answer counts them;
  *   - a quick prototype with an open line publishes, and the answer counts it;
  *   - another owner may not write the list, and a builder of another account may not waive a line;
@@ -15,6 +15,9 @@
  *     offered nothing, and the pair is not offered again once it is in the list.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=app-criteria
  * @version-history
+ *   v1.2.0 — 2026-11-28 — An open line no longer refuses an update; the publish answer and the
+ *     freshness read say whether the app is accepted at its live version
+ *     (wish-avoin-hyv-ksymiskriteeri-ei-est-julkaisua-sovellus-n-kyy-ei-).
  *   v1.1.0 — 2026-11-27 — The publish answer's ready-made proof of a declared need
  *     (wish-atelier-contextual-templates-pyynt-lohko-ask).
  *   v1.0.0 — 2026-11-26 — Initial (wish-acceptance-criteria-in-the-design-spec-checked-at-publish).
@@ -88,12 +91,14 @@ const LINES = [
         assert(r.status === 403, `another owner is refused with 403: ${r.status} ${JSON.stringify(r.body?.error)}`);
     });
 
-    await test('at the finest level an update with open lines is refused, naming the item and the ids', async () => {
+    // Seen red on the gate that refused this update (APP_OWES_ITEMS, item criteria) until 2026-11-28:
+    // a defect found while checking a line could not be published fixed while the line was open.
+    await test('an update with open lines publishes, and the answer says the app is not accepted, naming the ids', async () => {
         const r = await publish(f, 'second');
-        expectRefusal(r, 422, 'APP_OWES_ITEMS');
-        assert((r.body.error.details?.missing ?? []).includes('criteria'), `criteria owed: ${JSON.stringify(r.body.error.details)}`);
-        const how = String(r.body.error.details?.how?.criteria ?? '');
-        assert(how.includes('empty-state') && how.includes('phone'), `the ids are named: ${how}`);
+        assert(r.status === 201, `the update goes through: ${r.status} ${JSON.stringify(r.body?.error)}`);
+        const a = r.body.data.next_steps?.acceptance_state;
+        assert(a?.state === 'not-accepted' && JSON.stringify(a.open) === '["empty-state","phone"]', `not accepted, with the open ids: ${JSON.stringify(a)}`);
+        assert(/not accepted/i.test(String(r.body.data.next_steps?.criteria)), `the sentence says so: ${r.body.data.next_steps?.criteria}`);
     });
 
     await test('a builder of another account may evidence a line but not waive one', async () => {
@@ -117,10 +122,20 @@ const LINES = [
         assert(String(w.body.data.criteria[0].evidencedBy).includes(bob.name), 'an unchanged evidenced line keeps who evidenced it');
         const prose = await json(`${app}/design-spec`, { method: 'PUT', headers: auth, body: JSON.stringify({ markdown: '# Design spec\n\n## Purpose\nA list, now longer.\n' }) });
         assert(prose.status === 200 && (prose.body.data.design_spec.criteria ?? []).length === 2, `the prose write keeps the criteria: ${JSON.stringify(prose.body?.data?.design_spec?.criteria)}`);
-        const v2 = await publish(f, 'second');
-        assert(v2.status === 201, `v2: ${v2.status} ${JSON.stringify(v2.body?.error)}`);
-        const counts = v2.body.data.next_steps?.criteria_counts;
+        // No line is open, and the evidenced one was evidenced at this version: the app is accepted.
+        const before = await json(`${app}/freshness`, { headers: auth });
+        assert(before.body.data?.acceptance_state?.state === 'accepted', `accepted at the live version: ${JSON.stringify(before.body?.data?.acceptance_state)}`);
+        const v3 = await publish(f, 'third');
+        assert(v3.status === 201, `v3: ${v3.status} ${JSON.stringify(v3.body?.error)}`);
+        const counts = v3.body.data.next_steps?.criteria_counts;
         assert(counts?.evidenced === 1 && counts?.waived === 1 && counts?.open === 0, `the answer counts them: ${JSON.stringify(counts)}`);
+        // The update moved the version past the evidence: not accepted until the line is checked again.
+        const a = v3.body.data.next_steps?.acceptance_state;
+        assert(a?.state === 'not-accepted' && JSON.stringify(a.behind) === '["empty-state"]' && a.open.length === 0, `evidence of an earlier version does not accept this one: ${JSON.stringify(a)}`);
+        const held = await json(`${app}/design-spec/criteria`, { method: 'PUT', headers: auth, body: JSON.stringify({ still_hold: ['empty-state'] }) });
+        assert(held.status === 200, `the line is confirmed: ${held.status} ${JSON.stringify(held.body?.error)}`);
+        const after = await json(`${app}/freshness`, { headers: auth });
+        assert(after.body.data?.acceptance_state?.state === 'accepted', `accepted again: ${JSON.stringify(after.body?.data?.acceptance_state)}`);
     });
 
     await test('a quick prototype with an open line publishes, and the answer counts it', async () => {

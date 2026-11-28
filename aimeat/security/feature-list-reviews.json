@@ -217,7 +217,7 @@
         "aimeat/src/routes/app-store.ts",
         "aimeat/src/services/dependency-map.ts"
       ],
-      "digest": "sha256:abebf8270ac6d7f605d22b95"
+      "digest": "sha256:f4c6ba3861b6b48c1c08b46b"
     },
     "11. Served libraries and the Design Book": {
       "reviewedOn": "2026-11-28",
@@ -940,7 +940,7 @@
     "10. Apps": {
       "aimeat/src/services/app/config.ts": "40bbad5aede08707",
       "aimeat/src/routes/apps/read.ts": "accd2534f58f083c",
-      "aimeat/src/tool-catalog/definitions/app-manage.ts": "3f01da6fe997380c",
+      "aimeat/src/tool-catalog/definitions/app-manage.ts": "2dbf9637d5bc66f8",
       "aimeat/src/tool-catalog/definitions/apps-publish.ts": "fe5938f7a46b5409",
       "aimeat/src/services/app/fork-gate.ts": "532f9095f35a4de8",
       "aimeat/src/services/design-book/grown-genre.ts": "0d632fb12ce38db0",

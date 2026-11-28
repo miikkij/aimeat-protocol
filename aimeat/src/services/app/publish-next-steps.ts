@@ -18,6 +18,9 @@
  *   documentSteps(ownerName, filename, documents) -> the data map and design spec lines
  * @usage import { buildPublishNextSteps } from './publish-next-steps.js';
  * @version-history
+ *   v1.14.0 — 2026-11-28 — `acceptance_state`: whether the app is accepted at the version this publish
+ *     made, with the open ids and the ids evidenced at an earlier version; the criteria sentence
+ *     says "not accepted" in place of naming a refusal (acceptance-criteria.ts acceptanceOf).
  *   v1.13.0 — 2026-11-28 — `acceptance` asks for screenshots from the builder's own browser again:
  *     the node's playtest and its pictures are gone (Jouni, 2026-11-28, after secaudit2026nov26).
  *   v1.12.0 — 2026-11-28 — `legal_pages` follows who the app is offered to: no line for an app only
@@ -104,7 +107,7 @@ function toolsCountOf(value: unknown): number {
 import { legalReadiness } from '../app-build/legal-readiness.js';
 import { balancingTestStep } from '../compliance/lia-write.js';
 import { registerStep } from '../compliance/register-step.js';
-import { criteriaCounts, type AppCriterion } from './acceptance-criteria.js';
+import { acceptanceOf, criteriaCounts, type AppCriterion } from './acceptance-criteria.js';
 import { boundSkillIssues } from './freshness.js';
 import { needsProof } from './declared-needs.js';
 
@@ -141,17 +144,23 @@ export function documentSteps(ownerName: string, filename: string, d: DocumentsB
     : `The design spec was written against version ${d.designSpecVersion}; this publish made version ${d.newVersion}. Read it with aimeat_app_manage { action: "spec", owner: "${ownerName}", filename: "${filename}" } and write it back with what changed; when nothing in it changed, { action: "spec_set", confirm: true } marks it current without the text.`;
   const counts = criteriaCounts(d.criteria);
   const open = (d.criteria ?? []).filter(c => c.status === 'open').map(c => c.id);
+  // Accepted or not at the version this publish made (acceptance-criteria.ts): said, never refused.
+  const acceptance = acceptanceOf(d.criteria, d.newVersion);
   const criteria = counts.total === 0
-    ? `No acceptance criteria yet. Say what "correct" means for this app, one line each, with aimeat_app_manage { action: "criteria_set", owner: "${ownerName}", filename: "${filename}", criteria: [{ id, text, check, status }] }: the empty, error and loading states, the phone width and both themes are where a build most often falls short. At the finest level an update is refused while a line is open.`
+    ? `No acceptance criteria yet. Say what "correct" means for this app, one line each, with aimeat_app_manage { action: "criteria_set", owner: "${ownerName}", filename: "${filename}", criteria: [{ id, text, check, status }] }: the empty, error and loading states, the phone width and both themes are where a build most often falls short. An open line holds no publish back; the app reads as not accepted until every line is evidenced at the live version or waived by the owner.`
     : open.length
-      ? `${open.length} of ${counts.total} acceptance criteria are open (${open.join(', ')}). Evidence each with what proved it, or ask the owner to waive it, with { action: "criteria_set" }; at the finest level the next update is refused while one is open.`
-      : `All ${counts.total} acceptance criteria are evidenced or waived. When this change altered a behaviour a line describes, set that line open again and evidence it anew.`;
+      ? `This version is published and NOT ACCEPTED: ${open.length} of ${counts.total} acceptance criteria are open (${open.join(', ')}). Check each in the published app and evidence it with what you did and saw, or ask the owner to waive it, with { action: "criteria_set" }. A fix a check finds is published like any update. Tell the owner the app is not accepted yet, and which lines are open.`
+      : acceptance.behind.length
+        ? `This version is published and NOT ACCEPTED yet: ${acceptance.behind.length} acceptance criteria were evidenced at an earlier version (${acceptance.behind.join(', ')}). Check that each still holds in version ${d.newVersion}; for the ones that do, { action: "criteria_set", still_hold: [their ids] } keeps the evidence and accepts them at this version. Set a line this change altered open again.`
+        : `All ${counts.total} acceptance criteria are evidenced at this version or waived: the app is accepted.`;
   return {
     data_map_present: !d.dataMapMissing,
     design_spec_present: d.designSpecVersion !== undefined,
     data_map: dataMap,
     design_spec: designSpec,
     criteria_counts: counts,
+    // Not `acceptance`: that name is the screenshot instruction of an Atelier app, below.
+    acceptance_state: acceptance,
     criteria,
   };
 }

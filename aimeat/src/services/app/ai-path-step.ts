@@ -15,6 +15,8 @@
  * @structure declaresNoAiPath(html) · aiPathStep({ level, noAiPath, toolsCount, boundSkillsCount })
  * @usage ...aiPathStep({ level: declaredLevel(html), noAiPath: declaresNoAiPath(html), toolsCount, boundSkillsCount })
  * @version-history
+ *   v1.1.0 — 2026-11-28 — The line for an app with no tools says when that is right (a personal
+ *     app) and that every other app that keeps data gets a small set (Jouni, 2026-11-28).
  *   v1.0.0 — 2026-11-20 — Initial.
  */
 
@@ -39,9 +41,9 @@ export function aiPathStep(f: AiPathFacts): Record<string, unknown> {
   if (f.level === 'proto' || f.noAiPath) return {};
   const tools = f.toolsCount > 0
     ? `${f.toolsCount} app tool(s): name them in the bound skill, and say they come before a direct write.`
-    : 'No app tools. That is right when the person\'s data only grows and a direct write keeps every rule. '
-      + 'When the app enforces a rule (a calculation, a limit, money or points, a permission), when several people or agents share the data, or when it produces content, '
-      + 'the AI goes through an app tool: aimeat_handbook_get { tier: "build-app-atelier/app-tools" }.';
+    : 'No app tools. That is right for a personal app: only its owner uses it, the data is in the owner\'s own memory, and the bound skill and the data map together say enough for an AI to write the right record to the right key. '
+      + 'Every other app that keeps data (other people open it, a group shares the data, people without an account send it), and any app that enforces a rule or produces content, '
+      + 'gets a small set of app tools, so a chat AI calls a named action over MCP: aimeat_handbook_get { tier: "build-app-atelier/app-tools" }.';
   const skill = f.boundSkillsCount > 0
     ? 'Check that the bound skill says'
     : 'No bound skill, so no AI can do the person\'s work here. The skill says';

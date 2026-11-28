@@ -25,6 +25,8 @@
  *   publish that changed the tools is when a skill breaks.
  * @structure appFreshnessFor(storage, config, caller, ref) · boundSkillIssues(storage, config, ownerName, filename)
  * @version-history
+ *   v1.1.0 — 2026-11-28 — The answer carries `acceptance_state`: accepted or not accepted at the live
+ *     version, with the open ids and the ids evidenced at an earlier version.
  *   v1.0.1 — 2026-11-28 — The line about criteria evidenced at an earlier version names
  *     criteria_set with still_hold, and says that the same list sent again changes nothing.
  *   v1.0.0 — 2026-11-26 — Initial (wish-one-freshness-answer-per-app-spec-skill-pitfalls-behind-the-).
@@ -38,7 +40,7 @@ import { skillToolFieldIssues } from '../skill/tool-fields.js';
 import { readAppDataMap } from '../data-map/data-map-store.js';
 import { resolveAppTarget } from './dev-grant.js';
 import { readAppDesignSpec, isDesignSpecStale } from './design-spec.js';
-import { criteriaCounts } from './acceptance-criteria.js';
+import { acceptanceOf, criteriaCounts } from './acceptance-criteria.js';
 import { appDataMapId } from './app-ref.js';
 import { done, refuse, type AppOpCaller, type AppOpOutcome } from './op-outcome.js';
 
@@ -117,6 +119,8 @@ export async function appFreshnessFor(
     app_version: live,
     design_spec: spec ? { present: true, version: spec.version, revision: spec.revision, stale: isDesignSpecStale(spec, live) } : { present: false },
     criteria: { ...counts, evidenced_before: evidencedBefore },
+    // Accepted or not at the live version: every line waived, or evidenced at this version.
+    acceptance_state: acceptanceOf(spec?.criteria, live),
     data_map: { present: !!dataMap },
     bound_skills: skills,
     behind,

@@ -45882,8 +45882,11 @@ paths:
         `waived_reason`). At most 50 lines; the list replaces what is there and lives inside the design
         spec, which must exist first (409 `NO_DESIGN_SPEC`). The node stamps who evidenced or waived a
         line, when, and at which app version. A builder of another account may not newly waive a line
-        (403). At the finest level an update of the app is refused while a line is open (422
-        `APP_OWES_ITEMS`, item `criteria`); every publish answer counts them in `next_steps`. A line
+        (403). An open line refuses no update of the app: every publish answer counts the lines in
+        `next_steps` and says in `next_steps.acceptance_state` (`{ state, open, behind }`, state
+        `none`, `accepted` or `not-accepted`) whether the app is accepted at its live version, which
+        is every line waived or evidenced at that version; this answer, the spec read and the
+        freshness read carry the same `acceptance_state`. A line
         written again with the same words keeps its stamps, so after an update of the app the lines
         that were checked again are confirmed with `{ still_hold: [ids] }` in place of `criteria`:
         each named line must be evidenced, keeps its evidence, and is stamped at the app's version now

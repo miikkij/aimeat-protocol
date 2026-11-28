@@ -39,7 +39,6 @@ import { recordAppAudit } from './audit.js';
 import { resolveAppTarget } from './dev-grant.js';
 import { owedMissing } from './owed-gate.js';
 import { readAppDesignSpec } from './design-spec.js';
-import { openCriteriaIds } from './acceptance-criteria.js';
 import { publishApp } from './publish.js';
 import { done, refuse, type AppOpCaller, type AppOpOutcome } from './op-outcome.js';
 
@@ -111,7 +110,7 @@ export async function rollbackAppFor(
   const owes = html
     ? await owedMissing(storage, config, {
       ownerName: t.ownerName, ownerGhii: t.ownerGhii, filename: ref.filename, html,
-      hasDesignSpec: !!spec, roadmapLine: 'rollback', openCriteria: openCriteriaIds(spec),
+      hasDesignSpec: !!spec, roadmapLine: 'rollback',
     })
     : [];
 

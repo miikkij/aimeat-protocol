@@ -14,6 +14,8 @@
  * @structure readDesignSpecFor · writeDesignSpecFor · writeCriteriaFor · clearDesignSpecFor
  * @usage const out = await writeDesignSpecFor(storage, config, caller, { owner, filename }, req.body);
  * @version-history
+ *   v1.6.0 — 2026-11-28 — The spec read and the criteria write answer `acceptance_state`: accepted or not
+ *     at the live version. An open line no longer refuses an update.
  *   v1.5.0 — 2026-11-28 — writeScenariosFor is gone with the node's playtest (Jouni, 2026-11-28).
  *   v1.4.0 — 2026-11-28 — writeCriteriaFor takes `still_hold` in place of the list: the ids of
  *     evidenced criteria the caller checked again, stamped at the app's version now.
@@ -37,7 +39,7 @@ import {
   APP_DESIGN_SPEC_TEMPLATE, checkDesignSpecMarkdown, deleteAppDesignSpec, designSpecMeaning, designSpecStamp,
   isDesignSpecStale, readAppDesignSpec, writeAppSpecParts, writeAppDesignSpec,
 } from './design-spec.js';
-import { checkCriteria, confirmCriteria, criteriaCounts, openCriteriaIds } from './acceptance-criteria.js';
+import { acceptanceOf, checkCriteria, confirmCriteria, criteriaCounts, openCriteriaIds } from './acceptance-criteria.js';
 import { done, refuse, type AppOpCaller, type AppOpOutcome, type AppOpRefusal } from './op-outcome.js';
 
 const FILENAME_RE = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,99}$/;
@@ -76,6 +78,8 @@ export async function readDesignSpecFor(storage: Storage, config: AimeatConfig, 
     app_version: found.app.versionNumber,
     design_spec: spec,
     stale: isDesignSpecStale(spec, found.app.versionNumber),
+    // Accepted or not at the live version (acceptance-criteria.ts): said here, never a refusal.
+    acceptance_state: acceptanceOf(spec?.criteria, found.app.versionNumber),
     ...(spec ? {} : { template: APP_DESIGN_SPEC_TEMPLATE }),
     meaning: designSpecMeaning(spec, found.app.versionNumber),
   });
@@ -201,8 +205,9 @@ export async function writeCriteriaFor(
     meaning: confirmed?.ok
       ? `${confirmed.confirmed.length} criteria are marked as checked again at version ${found.app.versionNumber} (${confirmed.confirmed.join(', ')}); their evidence is kept.`
       : counts.open
-      ? `${counts.open} of ${counts.total} criteria are open (${openCriteriaIds(out.spec).join(', ')}). At the finest level an update is refused until each is evidenced or the owner waives it.`
+      ? `${counts.open} of ${counts.total} criteria are open (${openCriteriaIds(out.spec).join(', ')}). The app reads as not accepted until each is evidenced at the live version or the owner waives it; an open line holds no publish back.`
       : `All ${counts.total} criteria are evidenced or waived.`,
+    acceptance_state: acceptanceOf(out.spec.criteria, found.app.versionNumber),
   });
 }
 
