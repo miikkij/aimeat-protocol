@@ -12,6 +12,8 @@
  * @structure WalletTab() — state + handlers → renderPage(ctx)
  * @usage registered in profile.js TABS as id 'wallet'
  * @version-history
+ *   v2.3.0 — 2026-11-28 — Removes an unfinished purchase with one press and a confirmation
+ *     (DELETE /v1/commerce/checkout-sessions/:id).
  *   v2.2.0 — 2026-11-27 — Reads the person's subscriptions (GET /v1/commerce/subscriptions) and stops a
  *     renewal with one press (wallet/subscriptions.js).
  *   v2.1.0 — 2026-11-27 — The fold state of the page's two rows (rails, roads), which wallet/page.js
@@ -205,10 +207,21 @@ export default function WalletTab({ session, showToast, onStats }) {
     } catch (e) { toast(errText(e, x('saveFailed')), true); }
     setBusy(false);
   });
+  // Remove an unfinished purchase (open or expired); a completed one is the purchase record and stays.
+  const removeSession = (s) => confirm(x('money.confirmRemove'), async () => {
+    setBusy(`session:${s.id}`);
+    try {
+      const r = await apiDelete(`/v1/commerce/checkout-sessions/${encodeURIComponent(s.id)}`);
+      if (r?.ok === false) throw r;
+      toast(x('money.removed'));
+      setSessions((list) => list.filter((it) => it.id !== s.id));
+    } catch (e) { toast(errText(e, x('saveFailed')), true); }
+    setBusy(false);
+  }, { danger: true });
   const removeX402 = () => confirm(x('rail.confirmRemoveAddress'), () => rail(() => apiDelete('/v1/commerce/payout/x402'), x('rail.addressRemoved')), { danger: true });
 
   const ctx = {
-    session, federated, wallet, rows, rowsTotal, rowsPartial: rows.length < rowsTotal, sessions, orders, payout, earnings, agents, self, subscriptions, stopRenewal,
+    session, federated, wallet, rows, rowsTotal, rowsPartial: rows.length < rowsTotal, sessions, orders, payout, earnings, agents, self, subscriptions, stopRenewal, removeSession,
     filter, shown, filtered, counts, first, last, shares, railsOn, openTx, openRail, openShares, folds, keyDraft, addrDraft, railMsg, requestMsg, busy, ConfirmUI,
     setFilter, showMore, toggleTx, toggleRail, toggleShares, toggleFold, openFold, setKeyDraft, setAddrDraft, saveStripe, saveX402, removeStripe, removeX402, requestToday,
     openAgents: () => openTab('agents'),

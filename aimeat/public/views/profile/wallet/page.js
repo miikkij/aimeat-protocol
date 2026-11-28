@@ -289,7 +289,7 @@ function secMoney(ctx, n) {
       ${purchases.length || sales.length ? html`
         <${List} cols="name-when-amount-doors" keepCols apart head=${[x('money.colTrade'), x('colWhen'), { label: x('money.colSum'), num: true }, '']}>
           ${sales.map((o) => moneyRow(o, true))}
-          ${purchases.map((s) => moneyRow(s, false))}
+          ${purchases.map((s) => moneyRow(s, false, ctx))}
         <//>` : html`<${Note} kind="quiet">${x('money.none')}<//>`}
       <${Actions}>
         <${Action} small onClick=${() => openTab('pnl')}>${x('toPnl')}<//>

@@ -10,6 +10,8 @@
  * @structure txRow · txOpen · railRow · railOpen · shareRow · moneyRow
  * @usage import { txRow, railRow, shareRow, moneyRow } from './rows.js';
  * @version-history
+ *   v1.19.0 — 2026-11-28 — An unfinished purchase has a Remove link beside its state (DELETE
+ *     /v1/commerce/checkout-sessions/:id through ctx.removeSession); a finished one stays as the record.
  *   v1.18.0 — 2026-09-26 — On the component kit (page group G7): the rows are the List (Row, Name,
  *     When, Desc, Num with the Figure in its state tone, Doors, Panel); an opened ledger row's facts
  *     are Facts (a value not recorded in its missing grey); a rail's state is the Status Mark with the
@@ -177,7 +179,7 @@ export function shareRow(entry, i) {
     <//>`;
 }
 
-export function moneyRow(item, sale) {
+export function moneyRow(item, sale, ctx) {
   const title = item.items?.[0]?.title || (sale ? x('money.sale') : x('money.purchase'));
   const done = item.status === 'completed';
   const stale = !done && item.expiresAt && new Date(item.expiresAt).getTime() < Date.now();
@@ -188,6 +190,6 @@ export function moneyRow(item, sale) {
       <${Name} meta=${`${done ? (sale ? x('money.paidToYou') : x('money.paid')) : stale ? x('money.expired') : x('money.open')}${sale && item.buyerOwner ? ` · ${x('share.buyer', { name: item.buyerOwner })}` : ''}`}>${sale ? x('money.soldTitle', { title }) : x('money.boughtTitle', { title })}<//>
       <${When}>${dateWord(when)} ${timeWord(when)}<//>
       <${Num}><${Figure} small end tone=${done ? (sale ? 'fine' : undefined) : 'dim'} n=${`${sale && done ? '+' : ''}${money(amount, item.currency)}`} /><//>
-      <${Doors}>${!done ? html`<${Mark} kind="status" tone="off">${stale ? x('money.expired') : x('money.open')}<//>` : null}<//>
+      <${Doors}>${!done ? html`<${Mark} kind="status" tone="off">${stale ? x('money.expired') : x('money.open')}<//>` : null}${!done && !sale && ctx?.removeSession ? html` <${Action} small soft tone="danger" disabled=${ctx.busy === `session:${item.id}`} onClick=${() => ctx.removeSession(item)}>${x('money.remove')}<//>` : null}<//>
     <//>`;
 }
