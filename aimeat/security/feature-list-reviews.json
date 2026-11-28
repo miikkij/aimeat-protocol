@@ -233,10 +233,10 @@
         "aimeat/src/routes/themes.ts",
         "aimeat/src/routes/ui-components.ts"
       ],
-      "digest": "sha256:2cec82e10c7431f399346cfc"
+      "digest": "sha256:49629b43b15ad8d91933e494"
     },
     "12. Messages, contacts and email": {
-      "reviewedOn": "2026-11-26",
+      "reviewedOn": "2026-11-28",
       "watches": [
         "aimeat/src/routes/outbound.ts",
         "aimeat/src/tool-catalog/definitions/agent-messaging.ts",
@@ -252,7 +252,7 @@
         "aimeat/src/services/message/broadcast.ts",
         "aimeat/src/tool-catalog/definitions/broadcast-summary.ts"
       ],
-      "digest": "sha256:b9bc29f72e6373e87e514575"
+      "digest": "sha256:fef7f5579bd7d3970c89fc12"
     },
     "13. Notifications, boards and live updates": {
       "reviewedOn": "2026-11-27",
@@ -1069,7 +1069,7 @@
       "aimeat/src/data/library-packs/sdk-calendar-print.ts": "7ce80495af762d55",
       "aimeat/src/data/library-packs/sdk-datapackage.ts": "7a3d4cea84ada9e1",
       "aimeat/src/data/library-packs/sdk-decide.ts": "98c1a25253bc5eb2",
-      "aimeat/src/data/library-packs/sdk-intake-connect.ts": "fbf9d13b9bce917a",
+      "aimeat/src/data/library-packs/sdk-intake-connect.ts": "b546d3f81dc36480",
       "aimeat/src/data/library-packs/sdk-labels.ts": "9f31f95039f0f126",
       "aimeat/src/data/library-packs/sdk-living.ts": "92600357aae8cb3a",
       "aimeat/src/data/library-packs/sdk-offline.ts": "96f969b7cf75889b",
@@ -1099,7 +1099,7 @@
       "aimeat/src/tool-catalog/definitions/agent-messaging.ts": "3a6188b28bd8acbb",
       "aimeat/src/tool-catalog/definitions/dm-groups.ts": "abb2efa534fe1126",
       "aimeat/src/tool-catalog/definitions/dm-reactions.ts": "7aed76c7b8c2db88",
-      "aimeat/src/tool-catalog/definitions/connections.ts": "5780713bac3393b5",
+      "aimeat/src/tool-catalog/definitions/connections.ts": "b389d841979c0c09",
       "aimeat/src/routes/message-groups.ts": "8bf4582c36c9c34e",
       "aimeat/src/routes/contacts.ts": "d5c8fe2930bf31d8",
       "aimeat/src/routes/connections.ts": "bed9376e4ed7948b",
