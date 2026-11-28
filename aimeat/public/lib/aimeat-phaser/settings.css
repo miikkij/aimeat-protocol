@@ -20,6 +20,8 @@
  * @structure the --akp-* value chain · the panel layout · @layer akp-fallback (the kitless floor)
  * @usage  <link rel="stylesheet" href="/lib/aimeat-phaser.css">   (it imports this file)
  * @version-history
+ *   v1.0.2 — 2026-11-28 — A slider's row is a two-column grid, so every slider starts at the same
+ *     place; one of three had kept its slider beside the label and two had wrapped.
  *   v1.0.1 — 2026-11-28 — A setting's row names its direction: beside the kit's column field the
  *     control's basis became a height, and each slider took 12rem of empty panel.
  *   v1.0.0 — 2026-09-02 — Initial (wish-phaser4-design-book-page).
@@ -66,6 +68,15 @@
   justify-content: space-between;
   gap: calc(var(--akp-gap) / 2);
   min-height: var(--akp-touch);
+}
+
+/* A slider's row is two fixed shares, so every slider starts at the same place whatever the length
+   of its label. As a wrapping flex row, "Music" kept its slider beside it while "Overall volume"
+   and "Effects" pushed theirs to the next line (seen 2026-11-28). A switch's row has no control
+   box and stays the flex row above. */
+.akp-settings__row:has(> .akp-settings__control) {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
 }
 
 .akp-settings__control {
@@ -156,6 +167,7 @@
 
 @media (max-width: 30rem) {
   .akp-settings__row { align-items: flex-start; }
+  .akp-settings__row:has(> .akp-settings__control) { grid-template-columns: minmax(0, 1fr); }
   .akp-settings__control { justify-content: flex-start; flex-basis: 100%; }
   .akp-settings__range { max-width: none; }
 }

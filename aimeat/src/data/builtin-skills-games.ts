@@ -23,6 +23,7 @@
  * @structure GAME_SKILL_ENTRIES: the seven entries, entry skill first
  * @usage import { GAME_SKILL_ENTRIES } from './builtin-skills-games.js';
  * @version-history
+ *   v1.2.1 -- 2026-11-28 -- The boot example and the publish checklist pass \`sharp: true\`.
  *   v1.2.0 -- 2026-09-19 -- The content audit of 2026-09-19: the tiles() gotcha taught the trap
  *     that assets.js v1.1.1 removed (the prefix now defaults to 'tile-' and the kinds to the
  *     platformer's six), so it said the opposite of what the module does. The routing table also
@@ -105,7 +106,7 @@ const play = { key: 'play',
   },
   update() { this.c.update(); this.level.update(); } };
 const title = P.titleScene({ title: 'RIDGE RUN', items: [{ label: 'Play', scene: 'play' }] });
-const h = await P.game({ parent: '#stage', scale: 'fit', fullscreen: 'button', gravity: { y: 900 }, scenes: [title, play] });
+const h = await P.game({ parent: '#stage', scale: 'fit', sharp: true, fullscreen: 'button', gravity: { y: 900 }, scenes: [title, play] });
 const bus = P.audio(h.game);
 \`\`\`
 
@@ -157,7 +158,7 @@ beside each one. Copy from a demo that runs rather than from memory of an API.
 ## Publish checklist
 
 1. It boots from a cold load while SIGNED OUT, and plays. Saving prompts a sign-in; nothing refuses.
-2. It works at mobile width. \`scale: 'fit'\` letterboxes; \`'resize'\` needs a \`resize\` handler in the scene.
+2. It works at mobile width. \`scale: 'fit'\` letterboxes; \`'resize'\` needs a \`resize\` handler in the scene. With \`'fit'\` it passes \`sharp: true\`, so the picture is drawn in the screen's own pixels and not stretched (\`node:aimeat-phaser-boot\`).
 3. The tab hiding pauses it. \`game()\` does this already unless you passed \`pauseOnHide: false\`.
 4. No sound before a gesture. \`bus.unlock()\` runs from a click, a tap or a key, and never on load.
 5. A score written is read back on the board without a reload: \`store.save()\` then \`store.leaderboard()\`.

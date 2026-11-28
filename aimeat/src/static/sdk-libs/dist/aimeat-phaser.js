@@ -325,7 +325,7 @@
       }
       return acquire();
     }
-    function install() {
+    function install2() {
       return {
         canInstall: !!installEvent,
         prompt() {
@@ -402,10 +402,256 @@
       orientation,
       safeArea,
       keepAwake,
-      install,
+      install: install2,
       vibrate,
       destroy
     };
+  }
+
+  // src/static/sdk-libs/phaser/sharp.js
+  var STATE = /* @__PURE__ */ new WeakMap();
+  var MAX_PIXELS = 3840 * 2160;
+  var MAX_DENSITY = 4;
+  var MIN_TEXT = 0.5;
+  function supported(Phaser) {
+    if (!Phaser || !/^4\./.test(String(Phaser.VERSION || ""))) return false;
+    const cams = Phaser.Cameras && Phaser.Cameras.Scene2D;
+    if (!cams || !cams.Camera || !cams.CameraManager) return false;
+    const cam = cams.Camera.prototype;
+    const manager = cams.CameraManager.prototype;
+    return !!cam && !!manager && typeof cam.preRender === "function" && typeof cam.getWorldPoint === "function" && typeof manager.render === "function";
+  }
+  function toBuffer(cam, st) {
+    const kx = st.kx;
+    const ky = st.ky;
+    const m = cam.matrix.matrix;
+    m[0] *= kx;
+    m[1] *= ky;
+    m[2] *= kx;
+    m[3] *= ky;
+    m[4] *= kx;
+    m[5] *= ky;
+    const e = cam.matrixExternal.matrix;
+    e[4] *= kx;
+    e[5] *= ky;
+    cam.matrixExternal.multiply(cam.matrix, cam.matrixCombined);
+    cam.__akRect = [cam._x, cam._y, cam._width, cam._height];
+    cam._x = Math.round(cam._x * kx);
+    cam._y = Math.round(cam._y * ky);
+    cam._width = Math.round(cam._width * kx);
+    cam._height = Math.round(cam._height * ky);
+  }
+  function toDesign(cam) {
+    const r = cam.__akRect;
+    if (!r) return;
+    cam._x = r[0];
+    cam._y = r[1];
+    cam._width = r[2];
+    cam._height = r[3];
+    cam.__akRect = null;
+  }
+  function sharpenText(list, want) {
+    for (let i = 0; i < list.length; i += 1) {
+      const o = list[i];
+      if (!o) continue;
+      if (o.type === "Text" && o.style) {
+        const now = o.style.resolution;
+        if (now !== want && (now === 1 || now === o.__akRes)) {
+          o.__akRes = want;
+          o.setResolution(want);
+        }
+      } else if (o.list && o.type === "Container") {
+        sharpenText(o.list, want);
+      }
+    }
+  }
+  function wrapEngine(Phaser) {
+    if (Phaser.__akSharpWrapped) return;
+    Phaser.__akSharpWrapped = true;
+    const cams = Phaser.Cameras.Scene2D;
+    const manager = cams.CameraManager.prototype;
+    const camera = cams.Camera.prototype;
+    const baseRender = manager.render;
+    manager.render = function(renderer, displayList) {
+      const game2 = this.scene && this.scene.sys && this.scene.sys.game;
+      const st = game2 ? STATE.get(game2) : null;
+      if (!st) return baseRender.call(this, renderer, displayList);
+      const list = this.cameras;
+      for (let i = 0; i < list.length; i += 1) list[i].__akSharp = st;
+      if (displayList && typeof displayList.getChildren === "function") {
+        sharpenText(displayList.getChildren(), st.text);
+      }
+      st.pass += 1;
+      try {
+        return baseRender.call(this, renderer, displayList);
+      } finally {
+        st.pass -= 1;
+        for (let i = 0; i < list.length; i += 1) toDesign(list[i]);
+      }
+    };
+    const basePreRender = camera.preRender;
+    camera.preRender = function() {
+      basePreRender.call(this);
+      const st = this.__akSharp;
+      if (st && st.pass > 0 && !this.__akRect) toBuffer(this, st);
+    };
+    const baseWorldPoint = camera.getWorldPoint;
+    camera.getWorldPoint = function(x, y, output) {
+      const st = this.__akSharp;
+      if (st) return baseWorldPoint.call(this, x * st.kx, y * st.ky, output);
+      return baseWorldPoint.call(this, x, y, output);
+    };
+  }
+  function screenDensity(designW, designH) {
+    const dpr = window.devicePixelRatio || 1;
+    const sw = window.screen && window.screen.width || window.innerWidth || designW;
+    const sh = window.screen && window.screen.height || window.innerHeight || designH;
+    const long = Math.max(sw, sh);
+    const short = Math.min(sw, sh);
+    const k = Math.min(long / designW, short / designH) * dpr;
+    return Math.max(1, Math.min(MAX_DENSITY, Math.ceil(k - 0.05)));
+  }
+  function install(Phaser, g, frame, spec) {
+    wrapEngine(Phaser);
+    const sm = g.scale;
+    const canvas = g.canvas;
+    let designW = spec.width;
+    let designH = spec.height;
+    const st = {
+      kx: 1,
+      ky: 1,
+      text: 1,
+      pass: 0,
+      density: spec.smooth ? screenDensity(designW, designH) : 1,
+      smooth: !!spec.smooth
+    };
+    STATE.set(g, st);
+    const baseRefresh = sm.refresh;
+    sm.refresh = function() {
+      const out = baseRefresh.call(this, -1, -1);
+      const b = this.canvasBounds;
+      if (b && b.width > 0 && b.height > 0) this.displayScale.set(designW / b.width, designH / b.height);
+      return out;
+    };
+    let media = null;
+    const onDensity = function() {
+      apply();
+    };
+    function watchDensity() {
+      if (typeof window.matchMedia !== "function") return;
+      if (media) media.removeEventListener("change", onDensity);
+      media = window.matchMedia("(resolution: " + (window.devicePixelRatio || 1) + "dppx)");
+      media.addEventListener("change", onDensity);
+    }
+    function apply() {
+      const box2 = frame.getBoundingClientRect();
+      if (box2.width < 1 || box2.height < 1) return;
+      const dpr = window.devicePixelRatio || 1;
+      const fit = Math.min(box2.width / designW, box2.height / designH);
+      let bw = Math.max(1, Math.floor(designW * fit * dpr + 1e-3));
+      let bh = Math.max(1, Math.floor(designH * fit * dpr + 1e-3));
+      const coverW = bw;
+      const coverH = bh;
+      if (bw * bh > MAX_PIXELS) {
+        const shrink = Math.sqrt(MAX_PIXELS / (bw * bh));
+        bw = Math.max(1, Math.round(bw * shrink));
+        bh = Math.max(1, Math.round(bh * shrink));
+      }
+      st.kx = bw / designW;
+      st.ky = bh / designH;
+      st.text = Math.min(MAX_DENSITY, Math.max(MIN_TEXT, Math.ceil(Math.max(st.kx, st.ky) * 100) / 100));
+      if (canvas.width !== bw) canvas.width = bw;
+      if (canvas.height !== bh) canvas.height = bh;
+      sm.baseSize.setSize(bw, bh);
+      const left = Math.round(box2.left * dpr + (box2.width * dpr - coverW) / 2) / dpr - box2.left;
+      const top2 = Math.round(box2.top * dpr + (box2.height * dpr - coverH) / 2) / dpr - box2.top;
+      const css2 = canvas.style;
+      css2.width = coverW / dpr + "px";
+      css2.height = coverH / dpr + "px";
+      css2.marginLeft = left + "px";
+      css2.marginTop = top2 + "px";
+      sm.refresh();
+      watchDensity();
+    }
+    apply();
+    return {
+      apply,
+      scale: function() {
+        return st.kx;
+      },
+      resize: function(w, h) {
+        if (!w || !h) return;
+        const oldW = designW;
+        const oldH = designH;
+        designW = w;
+        designH = h;
+        sm.gameSize.setSize(w, h);
+        for (const scene of g.scene.scenes) {
+          const list = scene.cameras && scene.cameras.cameras ? scene.cameras.cameras : [];
+          for (const cam of list) {
+            if (cam._x === 0 && cam._y === 0 && cam._width === oldW && cam._height === oldH) cam.setSize(w, h);
+          }
+        }
+        apply();
+      },
+      destroy: function() {
+        if (media) media.removeEventListener("change", onDensity);
+        media = null;
+        STATE.delete(g);
+      }
+    };
+  }
+  function density(scene) {
+    const game2 = scene && (scene.game || scene.sys && scene.sys.game);
+    const st = game2 ? STATE.get(game2) : null;
+    return st ? st.density : 1;
+  }
+  function viewScale(scene) {
+    const game2 = scene && (scene.game || scene.sys && scene.sys.game);
+    const st = game2 ? STATE.get(game2) : null;
+    return st ? Math.max(st.kx, st.ky) : 1;
+  }
+  function designSize(frame, d) {
+    const w = frame.cutWidth / d;
+    const h = frame.cutHeight / d;
+    frame.width = w;
+    frame.height = h;
+    frame.halfWidth = w / 2;
+    frame.halfHeight = h / 2;
+    frame.centerX = Math.floor(w / 2);
+    frame.centerY = Math.floor(h / 2);
+    if (frame.data && frame.data.sourceSize) {
+      frame.data.sourceSize.w = w;
+      frame.data.sourceSize.h = h;
+    }
+  }
+  function bake(scene, key, w, h, draw2) {
+    if (scene.textures.exists(key)) return scene.textures.get(key);
+    const d = density(scene);
+    const g = scene.make.graphics({ add: false });
+    if (d !== 1) g.scaleCanvas(d, d);
+    draw2(g);
+    g.generateTexture(key, Math.ceil(w * d), Math.ceil(h * d));
+    g.destroy();
+    const texture = scene.textures.get(key);
+    if (d !== 1) {
+      const Phaser = (
+        /** @type {any} */
+        window.Phaser
+      );
+      texture.setFilter(Phaser.Textures.FilterMode.LINEAR);
+      for (const source of texture.source) source.resolution = d;
+      for (const name in texture.frames) designSize(texture.frames[name], d);
+      texture.customData = Object.assign(texture.customData || {}, { akDensity: d });
+    }
+    return texture;
+  }
+  function cut(scene, texture, name, x, y, w, h) {
+    const d = density(scene);
+    if (d === 1) return texture.add(name, 0, x, y, w, h);
+    const frame = texture.add(name, 0, Math.round(x * d), Math.round(y * d), Math.round(w * d), Math.round(h * d));
+    if (frame) designSize(frame, d);
+    return frame;
   }
 
   // src/static/sdk-libs/phaser/boot.js
@@ -508,9 +754,9 @@
   function readColours(node) {
     const style = getComputedStyle(node);
     const names = Object.keys(COLOUR_TOKENS);
-    const pen2 = document.createElement("div");
-    pen2.setAttribute("aria-hidden", "true");
-    pen2.style.cssText = "position:absolute;width:0;height:0;overflow:hidden;pointer-events:none;";
+    const pen = document.createElement("div");
+    pen.setAttribute("aria-hidden", "true");
+    pen.style.cssText = "position:absolute;width:0;height:0;overflow:hidden;pointer-events:none;";
     const probes = [];
     const declared = [];
     for (const name of names) {
@@ -518,17 +764,17 @@
       const has = (style.getPropertyValue(token) || "").trim() !== "";
       const probe = document.createElement("span");
       if (has) probe.style.color = "var(" + token + ")";
-      pen2.appendChild(probe);
+      pen.appendChild(probe);
       probes.push(probe);
       declared.push(has);
     }
-    node.appendChild(pen2);
+    node.appendChild(pen);
     const out = {};
     for (let i = 0; i < names.length; i++) {
       const name = names[i];
       out[name] = declared[i] ? toColour(getComputedStyle(probes[i]).color, NO_KIT[name]) : NO_KIT[name];
     }
-    pen2.remove();
+    pen.remove();
     return out;
   }
   function theme(host) {
@@ -591,6 +837,10 @@
     if (want === "ink") return look2.ink;
     return look2.bg;
   }
+  function hasDerivatives() {
+    const gl = document.createElement("canvas").getContext("webgl");
+    return !!(gl && gl.getExtension("OES_standard_derivatives"));
+  }
   function game(spec) {
     const s = spec || /** @type {GameSpec} */
     {};
@@ -599,11 +849,13 @@
       const width = s.width || 960;
       const height = s.height || 540;
       const mode = s.scale === "resize" ? "resize" : s.scale === "fixed" ? "fixed" : "fit";
-      const frame = el("div", { class: "ak-phaser ak-phaser--" + mode });
+      const sharp = !!s.sharp && mode === "fit" && supported(Phaser);
+      const frame = el("div", { class: "ak-phaser ak-phaser--" + mode + (sharp ? " ak-phaser--sharp" : "") });
       if (mode === "fit") frame.style.setProperty("--ak-phaser-ratio", width + " / " + height);
       parent.appendChild(frame);
       const look2 = theme(frame);
-      const scaleMode = mode === "resize" ? Phaser.Scale.RESIZE : mode === "fixed" ? Phaser.Scale.NONE : Phaser.Scale.FIT;
+      const scaleMode = mode === "resize" ? Phaser.Scale.RESIZE : mode === "fixed" || sharp ? Phaser.Scale.NONE : Phaser.Scale.FIT;
+      const smoothBlocks = sharp && !!s.pixelArt && hasDerivatives();
       const config = {
         type: Phaser.AUTO,
         parent: frame,
@@ -611,12 +863,13 @@
         height,
         backgroundColor: groundColour(look2, s.background),
         transparent: !!s.transparent,
-        pixelArt: !!s.pixelArt,
+        pixelArt: !!s.pixelArt && !smoothBlocks,
+        smoothPixelArt: smoothBlocks,
         // The gamepad plugin is off in Phaser unless asked; controls() reads it, so it is on here.
         input: { gamepad: s.gamepad !== false },
         scale: {
           mode: scaleMode,
-          autoCenter: mode === "fit" ? Phaser.Scale.CENTER_BOTH : Phaser.Scale.NO_CENTER,
+          autoCenter: mode === "fit" && !sharp ? Phaser.Scale.CENTER_BOTH : Phaser.Scale.NO_CENTER,
           width,
           height,
           // The FRAME goes full screen, not the canvas: a DOM overlay an app draws inside the frame
@@ -633,7 +886,8 @@
       if (s.fps) config.fps = { target: s.fps };
       const g = new Phaser.Game(config);
       return whenReady(g).then(function() {
-        const handle = wire(g, frame, parent, look2, mode, s);
+        const view = sharp ? install(Phaser, g, frame, { width, height, smooth: !s.pixelArt }) : null;
+        const handle = wire(g, frame, parent, look2, mode, s, view);
         if (s.onReady) s.onReady(g);
         return handle;
       });
@@ -647,7 +901,7 @@
       });
     });
   }
-  function wire(g, frame, parent, look2, mode, s) {
+  function wire(g, frame, parent, look2, mode, s, view) {
     let destroyed = false;
     const enterLabel = s.fullscreenLabel || "Full screen";
     const leaveLabel = s.exitFullscreenLabel || "Leave full screen";
@@ -680,7 +934,12 @@
     }
     let observer = null;
     const onBox = function() {
-      if (destroyed || mode !== "resize") return;
+      if (destroyed) return;
+      if (view) {
+        view.apply();
+        return;
+      }
+      if (mode !== "resize") return;
       const box2 = frame.getBoundingClientRect();
       if (box2.width < 1 || box2.height < 1) return;
       g.scale.getParentBounds();
@@ -750,8 +1009,12 @@
        */
       resize(w, h) {
         if (destroyed || mode === "resize" || !w || !h) return;
-        g.scale.resize(w, h);
         if (mode === "fit") frame.style.setProperty("--ak-phaser-ratio", w + " / " + h);
+        if (view) {
+          view.resize(w, h);
+          return;
+        }
+        g.scale.resize(w, h);
       },
       size() {
         const box2 = g.scale.gameSize;
@@ -767,6 +1030,7 @@
       destroy() {
         if (destroyed) return;
         destroyed = true;
+        if (view) view.destroy();
         if (observer) observer.disconnect();
         if (pauseOnHide) document.removeEventListener("visibilitychange", onVisibility);
         if (button2) {
@@ -1034,9 +1298,6 @@
     const b = mix3(colour & 255);
     return r << 16 | g << 8 | b;
   }
-  function pen(scene) {
-    return scene.make.graphics({ add: false });
-  }
   function shapes(scene, list) {
     const look2 = theme(scene.game.canvas);
     const made2 = [];
@@ -1044,10 +1305,9 @@
       if (!item || !item.key || typeof item.draw !== "function") continue;
       made2.push(item.key);
       if (scene.textures.exists(item.key)) continue;
-      const g = pen(scene);
-      item.draw(g, look2);
-      g.generateTexture(item.key, item.width || 32, item.height || 32);
-      g.destroy();
+      bake(scene, item.key, item.width || 32, item.height || 32, function(g) {
+        item.draw(g, look2);
+      });
     }
     return made2;
   }
@@ -1088,6 +1348,34 @@
       g.fillStyle(colour, 1).fillTriangle(edge + poleWidth, edge, size - edge, size / 3, edge + poleWidth, size * 0.6);
       return;
     }
+    if (kind === "enemy") {
+      const foot = Math.max(2, Math.round(size / 7));
+      const top2 = Math.round(size * 0.12);
+      const bodyH = size - top2 - foot;
+      const radius = Math.round(size * 0.34);
+      g.fillStyle(dark, 1);
+      g.fillRect(Math.round(size * 0.14), size - foot, Math.round(size * 0.26), foot);
+      g.fillRect(Math.round(size * 0.6), size - foot, Math.round(size * 0.26), foot);
+      g.fillStyle(colour, 1).fillRoundedRect(
+        Math.round(size * 0.06),
+        top2,
+        Math.round(size * 0.88),
+        bodyH,
+        { tl: radius, tr: radius, bl: Math.round(radius / 3), br: Math.round(radius / 3) }
+      );
+      g.fillStyle(lit, 1).fillRoundedRect(
+        Math.round(size * 0.18),
+        top2 + Math.round(size * 0.07),
+        Math.round(size * 0.3),
+        Math.max(2, Math.round(size * 0.07)),
+        Math.max(1, Math.round(size * 0.035))
+      );
+      const eyeR = Math.max(2, size * 0.11);
+      const eyeY = top2 + bodyH * 0.46;
+      g.fillStyle(16777215, 1).fillCircle(size * 0.36, eyeY, eyeR).fillCircle(size * 0.68, eyeY, eyeR);
+      g.fillStyle(look2.ink, 1).fillCircle(size * 0.4, eyeY + eyeR * 0.1, eyeR * 0.5).fillCircle(size * 0.72, eyeY + eyeR * 0.1, eyeR * 0.5);
+      return;
+    }
     if (kind === "brick") {
       g.fillStyle(colour, 1).fillRect(0, 0, size, size);
       g.fillStyle(dark, 1);
@@ -1116,10 +1404,9 @@
       const asked = kinds[kind];
       const token = TILE_COLOUR[kind] || "accent";
       const colour = typeof asked === "number" ? asked : look2[token];
-      const g = pen(scene);
-      drawTile(g, kind, colour, size, look2);
-      g.generateTexture(key, size, size);
-      g.destroy();
+      bake(scene, key, size, size, function(g) {
+        drawTile(g, kind, colour, size, look2);
+      });
     }
     return made2;
   }
@@ -1136,18 +1423,18 @@
     const bodyY = Math.round(h * 0.16) + bob;
     const radius = Math.round(bodyW * 0.26);
     const legW = Math.max(3, Math.round(bodyW * 0.24));
-    const legH = Math.round(h * 0.26);
     const legTop = bodyY + bodyH - 2;
+    const legH = h - legTop;
     const legLeft = bodyX + Math.round(bodyW * 0.13);
     const legRight = bodyX + bodyW - Math.round(bodyW * 0.13) - legW;
     const reach = Math.max(2, Math.round(legH * 0.3));
     g.fillStyle(pal.trim, 1);
     if (jumping) {
-      g.fillRect(legLeft, legTop, legW, legH - reach);
-      g.fillRect(legRight, legTop, legW, legH - Math.round(reach / 2));
+      g.fillRect(legLeft, legTop, legW, legH - 2 * reach);
+      g.fillRect(legRight, legTop, legW, legH - reach);
     } else {
-      g.fillRect(legLeft, legTop, legW, legH + swing * reach);
-      g.fillRect(legRight, legTop, legW, legH - swing * reach);
+      g.fillRect(legLeft, legTop, legW, legH - (swing < 0 ? reach : 0));
+      g.fillRect(legRight, legTop, legW, legH - (swing > 0 ? reach : 0));
     }
     g.fillStyle(pal.body, 1).fillRoundedRect(bodyX, bodyY, bodyW, bodyH, radius);
     const visorH = Math.max(3, Math.round(bodyH * 0.26));
@@ -1182,12 +1469,10 @@
       jump: key + "-jump"
     };
     if (!scene.textures.exists(key)) {
-      const g = pen(scene);
-      for (let i = 0; i < HERO_FRAMES; i++) drawHero(g, i, i * w, w, h, pal);
-      g.generateTexture(key, w * HERO_FRAMES, h);
-      g.destroy();
-      const texture = scene.textures.get(key);
-      for (let i = 0; i < HERO_FRAMES; i++) texture.add(i, 0, i * w, 0, w, h);
+      const texture = bake(scene, key, w * HERO_FRAMES, h, function(g) {
+        for (let i = 0; i < HERO_FRAMES; i++) drawHero(g, i, i * w, w, h, pal);
+      });
+      for (let i = 0; i < HERO_FRAMES; i++) cut(scene, texture, i, i * w, 0, w, h);
     }
     if (!scene.anims.exists(names.idle)) {
       scene.anims.create({ key: names.idle, frames: [{ key, frame: 0 }], frameRate: 1 });
@@ -2823,7 +3108,7 @@
 
   // src/static/sdk-libs/phaser/net.js
   var INPUT = "i";
-  var STATE = "s";
+  var STATE2 = "s";
   var MESSAGE = "m";
   var INPUT_RATE = 30;
   var STATE_RATE = 100;
@@ -2914,7 +3199,7 @@
         tell("onInput", [p.f, p.d]);
         return;
       }
-      if (p.k === STATE) {
+      if (p.k === STATE2) {
         tell("onState", [p.f, p.d]);
         return;
       }
@@ -3068,7 +3353,7 @@
         stateWindow.at = now;
         stateWindow.hasHeld = false;
         stateWindow.held = null;
-        return put(STATE, state);
+        return put(STATE2, state);
       }
       stateWindow.held = state;
       stateWindow.hasHeld = true;
@@ -3080,7 +3365,7 @@
         stateWindow.hasHeld = false;
         stateWindow.held = null;
         stateWindow.at = Date.now();
-        put(STATE, held);
+        put(STATE2, held);
       }, stateWindow.every - since);
       return false;
     }
@@ -4643,7 +4928,7 @@
     function weatherConfig(preset, s, born, kept, still) {
       const wx = preset.weather;
       const cam = scene.cameras.main;
-      const density = Math.max(0, typeof s.density === "number" ? s.density : 1) * (still ? STILL_DENSITY : 1);
+      const density2 = Math.max(0, typeof s.density === "number" ? s.density : 1) * (still ? STILL_DENSITY : 1);
       const wind = still ? 0 : typeof s.wind === "number" ? s.wind : wx.wind || 0;
       let config = merge(wx.config);
       if (typeof wx.sway === "number") {
@@ -4652,7 +4937,7 @@
       }
       if (wx.align) config.rotate = 0 - Math.atan2(wind, mean(config.speedY)) * 180 / Math.PI;
       if (still) config = slowed(config, STILL_SPEED);
-      const rate = flow(wx.rate * (cam.width / REF_WIDTH) * density);
+      const rate = flow(wx.rate * (cam.width / REF_WIDTH) * density2);
       config.frequency = rate.frequency;
       config.quantity = rate.quantity;
       fitZones(born, kept, wx.zone, cam.width, cam.height, wind, wx.life);
@@ -5003,8 +5288,8 @@
     }
   }
   function stars(ctx, box2, layer, pal, rand) {
-    const density = typeof layer.density === "number" ? layer.density : 1;
-    const count = Math.round(box2.w * box2.band / 2600 * density);
+    const density2 = typeof layer.density === "number" ? layer.density : 1;
+    const count = Math.round(box2.w * box2.band / 2600 * density2);
     const subset = typeof layer.subset === "number" ? layer.subset : -1;
     for (let i = 0; i < count; i++) {
       const x = rand() * box2.w;
@@ -5017,8 +5302,8 @@
     }
   }
   function clouds(ctx, box2, layer, pal, rand) {
-    const density = typeof layer.density === "number" ? layer.density : 1;
-    const count = Math.max(2, Math.round(box2.w / 300 * density));
+    const density2 = typeof layer.density === "number" ? layer.density : 1;
+    const count = Math.max(2, Math.round(box2.w / 300 * density2));
     for (let i = 0; i < count; i++) {
       const cx = rand() * box2.w;
       const cy = box2.band * (0.12 + rand() * 0.6);
@@ -5513,6 +5798,7 @@
       const vw = Math.max(16, view.w);
       const vh = Math.max(16, view.h);
       const res = Math.min(1, DRAW_WIDTH / vw);
+      const inset = viewScale(scene) !== 1 ? 1 : 0;
       const texW = Math.min(MAX_PERIOD, pot(Math.ceil(vw * res)));
       const p = poles(th);
       const skyLayer = stack.layers.filter(function(L) {
@@ -5534,8 +5820,9 @@
         for (const subset of subsets) {
           const key = makeTexture(L, subset, box2, colours);
           if (!key) continue;
-          const sprite = scene.add.tileSprite(0, 0, vw, texH / res, key);
+          const sprite = scene.add.tileSprite(0, 0, vw, (texH - inset) / res, key);
           sprite.setOrigin(0, 0).setScrollFactor(0).setDepth(L.depth).setAlpha(alpha);
+          if (inset) sprite.tilePositionY = inset;
           if (alpha === 0) sprite.setVisible(false);
           if (res !== 1 && typeof sprite.setTileScale === "function") sprite.setTileScale(1 / res);
           sprites.push(sprite);
@@ -5544,7 +5831,7 @@
         const record = {
           spec: L,
           sprites,
-          anchorY: isSky ? 0 : L.flip ? bandD - texHD : vh - texHD,
+          anchorY: (isSky ? 0 : L.flip ? bandD - texHD : vh - texHD) + inset / res,
           res,
           fx: L.scroll.x,
           fy: L.scroll.y,
@@ -7282,7 +7569,7 @@
       const row = rows[index];
       const left = centred ? row.label.x - row.label.width / 2 : row.label.x;
       const toX = left - Math.round(size * 0.55);
-      const toY = row.box.y;
+      const toY = index * gap;
       if (still) {
         cursor.setPosition(toX, toY);
         return;
@@ -7469,6 +7756,7 @@
           this,
           s
         );
+        if (typeof s.onCreate === "function") s.onCreate(this);
       }
     };
   }
@@ -7522,11 +7810,11 @@
       })
     });
     if (s.version) {
-      scene.add.text(width - 12, height - 10, s.version, {
+      scene.add.text(width / 2, height - 10, s.version, {
         fontFamily: th.fontMono || th.font,
         fontSize: "12px",
         color: hex(th.inkDim)
-      }).setOrigin(1, 1).setAlpha(0.8);
+      }).setOrigin(0.5, 1).setAlpha(0.8);
     }
   }
   function drawBackdrop(scene, kind, th, still) {
@@ -14243,7 +14531,7 @@
     const goalOpen = open(grid, b.x, b.y);
     if (!goalOpen && !o.nearest) return null;
     const diagonal = !!o.diagonal;
-    const cut = !!o.cutCorners;
+    const cut2 = !!o.cutCorners;
     const cost = typeof o.cost === "function" ? o.cost : null;
     const budget = typeof o.budget === "number" && o.budget > 0 ? o.budget : DEFAULT_BUDGET;
     const moves = diagonal ? STRAIGHT.concat(DIAGONALS) : STRAIGHT;
@@ -14284,7 +14572,7 @@
         const ny = cy + moves[m][1];
         if (nx < 0 || ny < 0 || nx >= cols || ny >= rows || !open(grid, nx, ny)) continue;
         const isDiagonal = m >= 4;
-        if (isDiagonal && !cut && (!open(grid, cx, ny) || !open(grid, nx, cy))) continue;
+        if (isDiagonal && !cut2 && (!open(grid, cx, ny) || !open(grid, nx, cy))) continue;
         const next = ny * cols + nx;
         if (closed[next]) continue;
         let step = isDiagonal ? DIAGONAL : 1;
@@ -14342,7 +14630,7 @@
     let cols = 0;
     for (const row of grid) if (row && row.length > cols) cols = row.length;
     const diagonal = !!o.diagonal;
-    const cut = !!o.cutCorners;
+    const cut2 = !!o.cutCorners;
     const cost = typeof o.cost === "function" ? o.cost : null;
     const moves = diagonal ? STRAIGHT.concat(DIAGONALS) : STRAIGHT;
     const dist = [];
@@ -14370,7 +14658,7 @@
           const ny = cy + moves[m][1];
           if (nx < 0 || ny < 0 || nx >= cols || ny >= rows || !open(grid, nx, ny)) continue;
           const isDiagonal = m >= 4;
-          if (isDiagonal && !cut && (!open(grid, cx, ny) || !open(grid, nx, cy))) continue;
+          if (isDiagonal && !cut2 && (!open(grid, cx, ny) || !open(grid, nx, cy))) continue;
           const next = ny * cols + nx;
           if (closed[next]) continue;
           let step2 = isDiagonal ? DIAGONAL : 1;
@@ -14400,7 +14688,7 @@
         const nx = x + moves[m][0];
         const ny = y + moves[m][1];
         if (!reachable(nx, ny)) continue;
-        if (m >= 4 && !cut && (!open(grid, x, ny) || !open(grid, nx, y))) continue;
+        if (m >= 4 && !cut2 && (!open(grid, x, ny) || !open(grid, nx, y))) continue;
         if (dist[ny][nx] < bestDist) {
           bestDist = dist[ny][nx];
           best = { x: nx, y: ny };
@@ -15959,14 +16247,13 @@
     const key = "ak-phaser-heart-" + (colour >>> 0 & 16777215).toString(16);
     if (scene.textures && scene.textures.exists(key)) return key;
     const size = 18;
-    const g = scene.add.graphics();
-    g.fillStyle(colour, 1);
-    const r = size * 0.26;
-    g.fillCircle(size * 0.3, size * 0.32, r);
-    g.fillCircle(size * 0.7, size * 0.32, r);
-    g.fillTriangle(size * 0.04, size * 0.38, size * 0.96, size * 0.38, size * 0.5, size * 0.95);
-    g.generateTexture(key, size, size);
-    g.destroy();
+    bake(scene, key, size, size, function(g) {
+      g.fillStyle(colour, 1);
+      const r = size * 0.26;
+      g.fillCircle(size * 0.3, size * 0.32, r);
+      g.fillCircle(size * 0.7, size * 0.32, r);
+      g.fillTriangle(size * 0.04, size * 0.38, size * 0.96, size * 0.38, size * 0.5, size * 0.95);
+    });
     return key;
   }
   function hud(scene, opts) {
@@ -16246,13 +16533,12 @@
   function ensureTexture(scene, key, kind, size, th) {
     if (scene.textures.exists(key)) return key;
     const colour = th[TINT_ROLE[kind] || "ink"];
-    const g = scene.add.graphics();
-    g.fillStyle(colour, 1);
-    if (kind === "coin") g.fillCircle(size / 2, size / 2, Math.max(3, size * 0.3));
-    else if (kind === "spike") g.fillTriangle(0, size, size / 2, size * 0.2, size, size);
-    else g.fillRect(0, 0, size, size);
-    g.generateTexture(key, size, size);
-    g.destroy();
+    bake(scene, key, size, size, function(g) {
+      g.fillStyle(colour, 1);
+      if (kind === "coin") g.fillCircle(size / 2, size / 2, Math.max(3, size * 0.3));
+      else if (kind === "spike") g.fillTriangle(0, size, size / 2, size * 0.2, size, size);
+      else g.fillRect(0, 0, size, size);
+    });
     return key;
   }
   function platformer(scene, spec) {
@@ -16298,11 +16584,15 @@
     const playerKey = given ? given.key : ensureTexture(scene, tex.player, "player", tile, th);
     const start = map.spawn || { x: 1, y: Math.max(0, map.height - 2) };
     const player = given ? given.sprite : scene.physics.add.sprite(start.x * tile + tile / 2, start.y * tile + tile / 2, playerKey);
-    if (given) {
-      player.setPosition(start.x * tile + tile / 2, start.y * tile + tile / 2);
-    } else {
+    if (!given) {
       player.setBounce(0.04);
       player.setCollideWorldBounds(s.bounds !== false);
+    }
+    player.setPosition(start.x * tile + tile / 2, spawnY());
+    function spawnY() {
+      const h = typeof player.displayHeight === "number" && player.displayHeight > 0 ? player.displayHeight : tile;
+      const oy = typeof player.originY === "number" ? player.originY : 0.5;
+      return (start.y + 1) * tile - h * (1 - oy);
     }
     scene.physics.add.collider(player, ground2);
     scene.physics.add.collider(enemies, ground2);
@@ -16409,7 +16699,7 @@
     }
     function placePlayer() {
       player.setVelocity(0, 0);
-      player.setPosition(start.x * tile + tile / 2, start.y * tile + tile / 2);
+      player.setPosition(start.x * tile + tile / 2, spawnY());
       airJumps = 0;
     }
     function atLedge(foe, dir) {
@@ -16903,7 +17193,7 @@
      * The library version. It MUST match the newest entry in /lib/aimeat-phaser.css's version
      * history; e2e-libs.ts fails when the two drift.
      */
-    version: "1.2.0",
+    version: "1.3.0",
     // ── Boot and the look ──
     ensurePhaser,
     theme,

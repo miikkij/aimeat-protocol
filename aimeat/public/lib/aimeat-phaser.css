@@ -10,6 +10,9 @@
  * @structure @import boot · controls · settings · mobile · editor · designer
  * @usage  <link rel="stylesheet" href="/lib/aimeat-phaser.css">  (after /lib/aimeat-atelier.css when the app uses the kit)
  * @version-history
+ *   v1.3.0 — 2026-11-28 — boot.css: a sharp game's canvas (.ak-phaser--sharp) is sized by the
+ *     library to the device pixels it covers, and on the kit's stage frame the game's frame fills
+ *     the surface. settings.css: a setting's row is a row beside the kit's column field.
  *   v1.2.0 — 2026-09-02 — Wave two of the game programme: fx, parallax, sprites, the world map, the
  *     tile world, status, achievements, dialogue, chiptune, day and night (all canvas), and
  *     designer.css for the two DOM panels that tune fx and parallax live.

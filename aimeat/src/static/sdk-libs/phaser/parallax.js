@@ -31,12 +31,15 @@
  *   const bg = AIMEAT.phaser.parallax(this, { preset: 'city', time: 'night', seed: 7 });
  *   bg.set({ time: 'dusk' });   bg.layer('clouds').set({ drift: 20 });   bg.destroy();
  * @version-history
+ *   v1.2.1 — 2026-11-28 — In a sharp game (sharp.js) each layer's sprite starts one texel down, so
+ *     the repeat no longer blends the texture's bottom row into a line along the layer's top.
  *   v1.2.0 — 2026-09-02 — Initial: ten generated layer kinds, seven presets, time of day, drift,
  *     twinkle, resize, and the camera-bound tile loop.
  */
 import { reducedMotion } from '../atelier/dom.js';
 import { look } from './tokens.js';
 import { paint, rng, mix, shade, luminance, pot, KIND_DEFAULTS } from './parallax-layers.js';
+import { viewScale } from './sharp.js';
 
 /** Below every gameplay object: layer i of a stack sits at this plus i. */
 const BASE_DEPTH = -100;
@@ -506,6 +509,13 @@ export function parallax(scene, spec) {
     const vw = Math.max(16, view.w);
     const vh = Math.max(16, view.h);
     const res = Math.min(1, DRAW_WIDTH / vw);
+    // In a sharp game (sharp.js) a layer is not drawn one texel to one pixel, and a tile sprite
+    // repeats its texture: the filter then blends a layer's top row with its bottom row, which
+    // showed as a line one pixel high along the top of every layer. The sprite starts one texel
+    // down instead, so its top edge never reaches the repeat. Painting the canvases larger was
+    // tried and dropped: a period must be a power of two wide, so the picture changed with the
+    // window, and a 2x stack is four times the memory.
+    const inset = viewScale(scene) !== 1 ? 1 : 0;
     const texW = Math.min(MAX_PERIOD, pot(Math.ceil(vw * res)));
     const p = poles(th);
     const skyLayer = stack.layers.filter(function (L) { return L.kind === 'sky'; })[0] || null;
@@ -527,8 +537,9 @@ export function parallax(scene, spec) {
       for (const subset of subsets) {
         const key = makeTexture(L, subset, box, colours);
         if (!key) continue;
-        const sprite = scene.add.tileSprite(0, 0, vw, texH / res, key);
+        const sprite = scene.add.tileSprite(0, 0, vw, (texH - inset) / res, key);
         sprite.setOrigin(0, 0).setScrollFactor(0).setDepth(L.depth).setAlpha(alpha);
+        if (inset) sprite.tilePositionY = inset;
         if (alpha === 0) sprite.setVisible(false);
         if (res !== 1 && typeof sprite.setTileScale === 'function') sprite.setTileScale(1 / res);
         sprites.push(sprite);
@@ -537,7 +548,7 @@ export function parallax(scene, spec) {
       const record = {
         spec: L,
         sprites: sprites,
-        anchorY: isSky ? 0 : (L.flip ? bandD - texHD : vh - texHD),
+        anchorY: (isSky ? 0 : (L.flip ? bandD - texHD : vh - texHD)) + inset / res,
         res: res,
         fx: L.scroll.x,
         fy: L.scroll.y,

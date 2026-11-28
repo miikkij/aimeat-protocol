@@ -13,6 +13,9 @@
  * @structure SDK_UI_PACKS: LibraryPack[]
  * @usage Imported by ./sdk.ts and spread into SDK_PACKS. Do not import directly.
  * @version-history
+ *   v1.15.0 — 2026-11-28 — aimeat-phaser 1.3.0: sharp drawing (game({ sharp: true })) and the rule
+ *     that a game has sound, with the licences a recorded track may carry, in the aiDoc, the
+ *     prompt line and the changelog.
  *   v1.14.0 — 2026-11-27 — aimeat-atelier 0.73.0: the moments (ask, requires, propose, handoff), the
  *     frames stage and reading, and describe().use with find(use).
  *   v1.13.4 — 2026-11-25 — aimeat-atelier 0.72.4: a button inside drag() or compare() answers a real click.
@@ -75,7 +78,8 @@ export const SDK_UI_PACKS: LibraryPack[] = [
     apiSurface: 'AIMEAT.phaser',
     aiDoc: [
       'AIMEAT.phaser: the Phaser 4 base. It loads Phaser from THIS node (/lib/phaser@4.min.js) on first use; never link a CDN.',
-      'Boot: const h = await AIMEAT.phaser.game({ parent: el, width: 960, height: 540, scale: "fit"|"resize"|"fixed", fullscreen: "button", physics: "arcade", gravity: { y: 900 }, scenes: [scene] });',
+      'Boot: const h = await AIMEAT.phaser.game({ parent: el, width: 960, height: 540, scale: "fit"|"resize"|"fixed", sharp: true, fullscreen: "button", physics: "arcade", gravity: { y: 900 }, scenes: [scene] });',
+      '  ALWAYS pass sharp: true with scale "fit". The game is then drawn at the size the screen shows it, in device pixels, and text, shapes and the generated art have clean edges in any window and on a high-density display. Without it the 960 by 540 picture is stretched to the window and every edge is soft or jagged. Your code does not change: the design size stays the unit, so lay out from this.scale.width and this.scale.height, camera sizes, scroll, bounds and pointer positions are in design units, and a Text needs no resolution of its own. For pixel art add pixelArt: true (blocky texels of even width at any scale). Make the level fill the view: with twelve map rows in a 540-high view the tile is 45.',
       '  h.game is the Phaser.Game; h.theme the Atelier tokens as numbers (theme.accent, theme.ink, theme.bg …); h.fullscreen(), h.exitFullscreen(), h.resize(w, h), h.destroy(). Under "resize" a scene gets a "resize" event with the new size.',
       'Look: AIMEAT.phaser.theme(el) → { bg, surface, ink, inkDim, accent, ok, warn, err, line, ch1..ch4, font, fontDisplay, fontMono } from the --ak-* tokens, so text and shapes use the app\'s own colours.',
       'Assets without files: in create(): AIMEAT.phaser.textures.tiles(this, { size: 32 }) (tile-ground, tile-brick, tile-spike, tile-coin, tile-goal, tile-enemy) and textures.character(this, { key: "hero" }) (animations hero-idle / hero-run / hero-jump). Real files: const p = AIMEAT.phaser.pack({ id: "art", base: "/v1/pub/<owner>/mygame/", images: { sky: "sky.png" }, audio: { coin: ["coin.mp3", "coin.ogg"] } }); in preload(): AIMEAT.phaser.preloadPack(this, p) draws the progress bar and reports 404s.',
@@ -100,12 +104,14 @@ export const SDK_UI_PACKS: LibraryPack[] = [
       'The player status: const st = AIMEAT.phaser.status(this, { store, bars: [{ id: "hp", label, max, value, tone }], cooldowns: [{ id, icon, ms }], inventory: { slots: 5 }, quest: {} }); st.bars.set("hp", n); st.cooldowns.start("skill"); st.inventory.setSlot(0, { icon, count, label }); st.quest.set(id, { title, steps }); st.quest.complete(id); st.buffs.add(id, { label, ms, tone }); one section (status) of the one save key.',
       'Trophies: const ach = AIMEAT.phaser.achievements(this, { store, list: [{ id, title, hint, kind: "count"|"flag"|"max"|"min", stat, target, secret, board }] }); ach.stat("coins", 1); ach.set("time", 48); ach.flag("no-damage"); a met condition unlocks once with a banner and is saved in the store; AIMEAT.phaser.trophyRoom(this, ach, { title }).',
       'Music with no files: const tune = AIMEAT.phaser.chiptune(bus, { style: "title"|"level"|"boss"|"shop"|"win"|"lose", seed, feel, tempo, root, scale }); bus.unlock().then(() => tune.play()); tune.intensity(0..1, ms) as the fight heats up; tune.on("beat"|"bar", fn); tune.stop(fadeMs). It plays through the bus music level, so the settings slider and mute reach it.',
+      'A game has sound from its first version: a tune on the title and one per level (chiptune, a seed each) and a sound on every action a player takes (bus.synth voices: coin, jump, hit, win, select, beep). Recorded music and effects go in a pack or an aimeat-assets library and play with bus.playMusic / bus.play. Use only audio the owner may publish: their own, CC0, or CC BY with the author and the source named in the app\'s About text; never a track taken from a game, a film or a streaming service.',
       'Tuning panels (DOM): AIMEAT.phaser.fxDesigner({ target, fx, scene: this, family: "at", preset: "sparks", x, y }) and parallaxDesigner({ target, parallax, preset }) tune live and return the code with Copy as JS; a game may ship them as a tuning screen.',
       'Publish checklist: boots signed out; resizes with the window; audio plays only after a gesture; a score written is read back without a reload; no CDN, no data: URI textures.',
     ].join('\n'),
     changelog: [
       { version: '1.0.0', date: '2026-09-02', summary: 'Initial: boot, theme, packs, textures, audio, saves, controls, hud, menus, transitions, the platformer and the settings panel (wish-phaser4-design-book-page). Shown working on the Design Book\'s Phaser page.' },
       { version: '1.2.0', date: '2026-09-03', summary: 'Wave two: fx (particle presets), parallax (generated backdrops), dayNight, spriteSheet/animations/actor/spriteFromLibrary, brain/behaviours/pathfind (enemy AI), boss, worldMap/worldMapScene, tileWorld/minimap, dialogue/cutscene, status, achievements/trophyRoom, chiptune, fxDesigner/parallaxDesigner; the platformer takes an actor as player and a parallax preset as backdrop; the audio bus exposes context and destination.' },
+      { version: '1.3.0', date: '2026-11-28', summary: 'game({ sharp: true }): the game is drawn at the device pixels the screen shows it in, with the design size still the unit of every scene; Text follows the screen\'s scale, and generated tiles, the character, the HUD heart and the parallax layers are drawn at the screen\'s density. On the kit\'s stage frame the play field is the page. titleScene takes onCreate and centres its version line; the generated enemy is a creature with eyes.' },
     ],
     demoTemplateId: 'shell-phaser-game',
     interviewTriggers: ['phaser', 'game', 'peli', 'arcade', 'platformer', 'tasohyppely', 'level', 'kenttä', 'fullscreen', 'gamepad', 'high score', 'pisteet', 'save game', 'tallennus'],
@@ -113,7 +119,7 @@ export const SDK_UI_PACKS: LibraryPack[] = [
     status: 'preview',
     modelTier: 'needs-doc',
     promptGroup: 'media',
-    promptLine: '- aimeat-phaser.js — the Phaser 4 base (`AIMEAT.phaser`): `game()` boots into an element with fit/resize/fixed scaling and fullscreen, `pack`/`preloadPack` with a progress bar, `textures` generated tiles and a character, the `audio` bus, `saves` as ONE memory key per player with a public leaderboard, `controls` (keyboard, gamepad, touch), `hud`, in-canvas `titleScene`/`menuItems`/`pauseMenu`/`transition`, `platformer` from an ASCII map, and `settingsPanel` on the Atelier form. Loads Phaser from this node; pair with aimeat-auth + aimeat-data for signed-in saves.',
+    promptLine: '- aimeat-phaser.js — the Phaser 4 base (`AIMEAT.phaser`): `game()` boots into an element with fit/resize/fixed scaling, `sharp: true` (drawn in device pixels, so nothing is stretched) and fullscreen, `pack`/`preloadPack` with a progress bar, `textures` generated tiles and a character, the `audio` bus, `saves` as ONE memory key per player with a public leaderboard, `controls` (keyboard, gamepad, touch), `hud`, in-canvas `titleScene`/`menuItems`/`pauseMenu`/`transition`, `platformer` from an ASCII map, and `settingsPanel` on the Atelier form. Loads Phaser from this node; pair with aimeat-auth + aimeat-data for signed-in saves.',
   },
   {
     id: 'aimeat-game',

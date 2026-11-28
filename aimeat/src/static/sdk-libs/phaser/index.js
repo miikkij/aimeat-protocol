@@ -31,6 +31,10 @@
  *   const P = AIMEAT.phaser;
  *   const h = await P.game({ parent: '#stage', scale: 'fit', fullscreen: 'button', scenes: [play] });
  * @version-history
+ *   v1.3.0 — 2026-11-28 — Sharp drawing: game({ sharp: true }) draws at the device pixels the
+ *     screen shows the game in (sharp.js), with the design size still the unit of every scene.
+ *     Generated tiles, the character, the HUD heart and the parallax layers follow the screen's
+ *     density; on the kit's stage frame the play field is the page.
  *   v1.2.0 — 2026-09-02 — Wave two (wish-phaser-fx-sprites-parallax-worldmap): fx (particle presets
  *     on the theme: weather, bursts, followers), parallax (generated layer stacks, presets, time
  *     of day; the platformer's backdrop takes them), sprites (generated animated sheets,
@@ -79,7 +83,7 @@ const phaser = {
    * The library version. It MUST match the newest entry in /lib/aimeat-phaser.css's version
    * history; e2e-libs.ts fails when the two drift.
    */
-  version: '1.2.0',
+  version: '1.3.0',
 
   // ── Boot and the look ──
   ensurePhaser, theme, game,

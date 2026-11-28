@@ -19,6 +19,9 @@
  * @structure SHELL_PHASER_GAME
  * @usage  import { SHELL_PHASER_GAME } from './app-templates/game-shell.js';
  * @version-history
+ *   v1.3.0 — 2026-11-28 — The game is drawn sharp (the screen's own pixels, not a stretched
+ *     picture), its tiles are 45 so twelve rows fill the 540 view, the first level is 44 columns
+ *     and scrolls, and the title and each level have generated music.
  *   v1.2.0 — 2026-11-28 — The shell uses the kit's stage frame: the play field fills the window
  *     under the bar, the footer line is gone and the controls hint is the small line in the title
  *     screen's corner. Two games built from the shell by one builder read as a web page with a game in it
@@ -85,8 +88,14 @@ entry: index.html
     var APP = '{{app}}';                       // the memory namespace; the save is {{app}}.save
     var TITLE = 'RIDGE RUN';
     var SUB = 'a night on the ridge';
-    var HINT = 'Arrows or WASD to move, Space to jump, Escape to pause.';   // shown in the title screen's corner
+    var HINT = 'Arrows or WASD to move, Space to jump, Escape to pause.';   // shown on the title screen's bottom edge
     var LOOK = 'broadcast';                    // vivid | poster | terminal | stage | riso | ...
+
+    /* KEEP: THE LEVEL FILLS THE VIEW. The game is 960 by 540 units and a map is twelve rows, so a
+       tile is 45: the ground sits on the bottom edge, the sky reaches the top, and a map wider
+       than 21 columns scrolls. A level smaller than the view is a picture in a corner of an
+       empty screen. Change the two together: rows times TILE is the view's height. */
+    var TILE = 45;
 
     /* ─────────────────────────────────────────────────────────────────────────────────────
        REPLACE: the levels. One ASCII map per level, and the map IS the level format: twelve
@@ -103,18 +112,18 @@ entry: index.html
            second way and hold the extra coins. A first level whose visible way ran into the enemy,
            with a one-row gap under the last platform, read as impossible. */
         map: [
-          '..........................',
-          '..........................',
-          '.....o....................',
-          '....====..........o.......',
-          '..........o......====.....',
-          '.........====.............',
-          '..o...................o...',
-          '.===.................===..',
-          '..........................',
-          'P.....o...E.....^^......G.',
-          '##########################',
-          '##########################',
+          '............................................',
+          '............................................',
+          '......o..................o..................',
+          '.....===................====.........o......',
+          '...........o.......................=====....',
+          '..........====.......o......................',
+          '..o.................====.........o..........',
+          '.===...........................====.........',
+          '............................................',
+          'P.....o...E.....^^.....o....E.....^^^....G..',
+          '############################################',
+          '############################################',
         ],
       },
       {
@@ -152,6 +161,8 @@ entry: index.html
 
     var handle = null;   // the booted game
     var bus = null;      // the sound bus
+    var tune = null;     // the music playing now
+    var wanted = null;   // the music asked for before the bus existed
     var pad = null;      // the live scene's control state, for the settings page
     var at = 0;          // which level is being played
 
@@ -189,6 +200,22 @@ entry: index.html
       });
     }
 
+    /* KEEP: A GAME HAS MUSIC, AND IT COSTS NO FILE. P.chiptune writes a tune from a style and a
+       seed, so the title and every level have their own, and the same seed is the same tune on
+       every visit. It plays through the bus, so the Settings sliders and the mute reach it, and
+       it waits by itself until the browser allows sound.
+       REPLACE the styles and seeds, or play a real track instead: declare it in a pack and call
+       bus.playMusic('theme', { loop: true, fade: 600 }). Use only music you may publish (your
+       own, CC0, or CC BY with the author named in the app's About text). */
+    function music(style, seed) {
+      wanted = { style: style, seed: seed };
+      if (!bus) return;
+      var old = tune;
+      if (old) { old.stop(400); setTimeout(function () { old.destroy(); }, 700); }
+      tune = P.chiptune(bus, { style: style, seed: seed });
+      tune.play();
+    }
+
     function startGame() {
       a.status('none');
 
@@ -203,7 +230,8 @@ entry: index.html
         motion: 'stagger',        // stagger | slide | zoom | typewriter
         titleMotion: 'kinetic',   // drop | kinetic | typewriter
         backdrop: 'stars',        // grid | stars | none
-        version: HINT,            // the small line in the title screen's corner: how to play
+        version: HINT,            // the small line on the title screen's bottom edge: how to play
+        onCreate: function () { music('title', 3); },
         items: [
           { label: 'Play', scene: 'play' },
           { label: 'Settings', onPick: function () { openSettings(); } },
@@ -215,17 +243,24 @@ entry: index.html
         parent: a.main,
         width: 960,
         height: 540,
-        scale: 'fit',            // KEEP: the design size letterboxes into the stage, which is the window under the bar
+        scale: 'fit',            // KEEP: the design size, whole, inside the stage, which is the window under the bar
+        /* KEEP sharp: the game is DRAWN at the size the screen shows it, in the screen's own
+           pixels, so text and shapes have clean edges in any window and on any display. Your
+           code does not change: 960 by 540 stays the unit, and you lay out from this.scale.width
+           and this.scale.height. Without it the 960 by 540 picture is stretched to the window,
+           and every edge goes soft or jagged.
+           Pixel art instead? Add pixelArt: true and it stays blocky with even pixels. */
+        sharp: true,
         fullscreen: 'button',    // KEEP: the kit's button in the frame's corner; Escape leaves
         pauseOnHide: true,       // KEEP: the loop sleeps while the tab is hidden
         physics: 'arcade',
-        gravity: { y: 900 },
-        pixelArt: true,
+        gravity: { y: 1260 },
         scenes: [title, { key: 'play', create: createPlay }],
       }).then(function (h) {
         handle = h;
         bus = P.audio(h.game);
         bus.apply(store.settings());
+        if (wanted) music(wanted.style, wanted.seed);
         /* KEEP: a browser makes no sound until a person has clicked, tapped or typed, and a bus
            that queues everything up for later plays it all at once when the lock lifts. So the
            unlock happens on the first real gesture and never before. */
@@ -247,23 +282,36 @@ entry: index.html
            var art = P.pack({ id: 'art', base: BASE, images: { sky: 'sky.png' } });   // BASE: the public folder your files are in
            preload: function () { P.preloadPack(this, art); }
          A data: URI is refused by the pack on purpose: it is paid for on every load, forever. */
-      P.textures.tiles(scene, { size: 32 });
-      P.textures.character(scene, { key: 'hero' });
+      /* REPLACE: the tile colours. They are read from the look, so the world changes with it; a
+         number in place of true gives a kind its own colour. */
+      var look = P.theme(scene.game.canvas);
+      P.textures.tiles(scene, {
+        size: TILE,
+        kinds: { ground: look.inkDim, brick: true, spike: true, coin: true, goal: true, enemy: look.ch1 },
+      });
+      P.textures.character(scene, { key: 'hero', width: TILE, height: Math.round(TILE * 1.25) });
 
       pad = P.controls(scene, { touch: 'auto', gamepad: true });
       var hud = P.hud(scene, { lives: 3 });
       hud.level(level.name);
       hud.score(0);
+      music('level', at + 1);   // each level its own tune
 
       var score = 0;
       var lvl = P.platformer(scene, {
         map: level.map,
-        tile: 32,
+        tile: TILE,
         controls: pad,
         camera: 'follow',
-        parallaxBackdrop: true,
-        player: { speed: 220, jump: 440 },   // REPLACE: how your character feels
+        /* REPLACE: the world behind the level. A generated backdrop in layers that move at
+           different speeds: hills | night | city | sea | forest | desert | cave, at day | dusk |
+           night, and a seed that redraws it. No file is loaded. */
+        parallaxBackdrop: { preset: 'hills', time: 'day', seed: 4 },
+        gravity: 1260,
+        player: { speed: 310, jump: 620 },   // REPLACE: how your character feels (a jump clears three tiles)
       });
+      // The level's own ground is the ground, so the backdrop's strip of earth is taken out.
+      if (lvl.backdrop) lvl.backdrop.set({ layers: { ground: false } });
 
       lvl.on('coin', function (n) {
         score = n * 10;

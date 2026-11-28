@@ -28,6 +28,9 @@
  *   import { buildAtelierPrompt, buildAtelierSpecToken } from './atelier-prompt.js';
  *   const { full, body } = buildAtelierPrompt(config, { lang: 'en', mode: 'new' });
  * @version-history
+ *   v1.55.0 — 2026-11-28 — ADDITIVE, under the game shell: a game is drawn sharp (`sharp: true`,
+ *     the design size still the unit), its level fills the view, it has a world behind it and
+ *     sound from its first version, and recorded audio is only what the owner may publish.
  *   v1.54.0 — 2026-11-28 — ADDITIVE, under the game shell: in a game the play field is the page
  *     (the stage frame, the HUD, menus and controls drawn over it, no page parts beside the canvas).
  *     Two games built from the shell read as a web page with a game in it (Jouni, 2026-11-28).
@@ -435,7 +438,11 @@ function composeBody(config: AimeatConfig): string {
     + 'Everything a player needs while playing is drawn over the play field, inside the game: the HUD, the menus, the dialogue, the touch controls (aimeat-phaser has each). '
     + 'Put no heading row, caption row, row of HTML buttons or footer beside the canvas, and hold the game to no column: that is a web page with a game in it, and it does not feel like a game. '
     + 'A game of another kind than the shell\'s platformer (a top-down adventure, a dungeon, a 3D scene) keeps the rule: replace the scenes, keep the frame. '
-    + 'A Design Book game genre is a designed page of its own with its stage in it: fork one when the game is that kind of small arcade page.\n\n';
+    + 'A Design Book game genre is a designed page of its own with its stage in it: fork one when the game is that kind of small arcade page.\n\n'
+    + '**A game is drawn sharp, fills its view and has sound.** Keep `sharp: true` in `P.game(...)`: the game is drawn in the screen\'s own pixels, so text and art have clean edges in any window and on a high-density display; without it the picture is stretched to the window and every edge is soft or jagged. '
+    + 'Your code keeps the design size (960 by 540) as its unit: lay out from `this.scale.width` and `this.scale.height`, and give a Text no resolution of its own. Art you draw in code goes through `P.textures` (it is drawn at the screen\'s density); pixel art takes `pixelArt: true`. '
+    + 'The level fills the view and scrolls: rows times the tile size is the view\'s height (the shell\'s twelve rows of 45), and a level smaller than the view is a picture in a corner of an empty screen. Behind it is a world (`parallaxBackdrop`, a preset and a time of day), not a flat ground colour. '
+    + 'It has sound from its first version: a tune on the title and one per level (`P.chiptune`, no file) and a sound on every action a player takes (`bus.synth`). Recorded music or effects are only what the owner may publish: their own, CC0, or CC BY with the author and the source named in the app\'s About text.\n\n';
   body += 'The head is eight lines and stays that way: the boilerplate (theme restore, login boot, '
     + 'mobile guards, designed states, accessibility wiring, motion) is in the served kit, '
     + 'not in your file. Every byte you add is a byte you re-read on every edit.\n\n';

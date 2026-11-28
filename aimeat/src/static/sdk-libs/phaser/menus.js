@@ -25,6 +25,9 @@
  *           items: [{ label: 'Play', onPick: () => this.scene.start('play') }] });
  *         await AIMEAT.phaser.transition(this, 'play', { kind: 'iris', colour: 'accent' });
  * @version-history
+ *   v1.1.0 — 2026-11-28 — titleScene takes onCreate, and its version line is centred on the bottom
+ *     edge, clear of the frame's full screen button. The cursor goes to the selected row's
+ *     resting place: it had stopped where the row was during its arrival.
  *   v1.0.0 — 2026-09-02 — Initial (wish-phaser4-design-book-page). The four scene moves live in
  *     ./transitions.js and the token bridge in ./tokens.js: this file was 857 lines with them in
  *     it, which the 800-line rule refuses, so both came out as pure extractions and transition()
@@ -137,7 +140,9 @@ export function menuItems(scene, spec) {
     const row = rows[index];
     const left = centred ? row.label.x - row.label.width / 2 : row.label.x;
     const toX = left - Math.round(size * 0.55);
-    const toY = row.box.y;
+    // The row's resting place, not where it is now: during the staggered arrival a row is still
+    // 14 units low, and the cursor went there and stayed (seen 2026-11-28 on every title screen).
+    const toY = index * gap;
     if (still) { cursor.setPosition(toX, toY); return; }
     scene.tweens.add({ targets: cursor, x: toX, y: toY, duration: Math.round(pace * 0.9), ease: ease });
   }
@@ -305,15 +310,20 @@ export function menuItems(scene, spec) {
  *   motion?: 'stagger'|'slide'|'zoom'|'typewriter',
  *   titleMotion?: 'drop'|'kinetic'|'typewriter',
  *   backdrop?: 'grid'|'stars'|'none',
- *   version?: string, controls?: any,
- * }} spec
+ *   version?: string, controls?: any, onCreate?: (scene: any) => void,
+ * }} spec  `version` is the small line on the bottom edge; `onCreate` runs after the screen is
+ *   built, each time the scene starts
  * @returns {{ key: string, create: () => void }}
  */
 export function titleScene(spec) {
   const s = spec || /** @type {any} */ ({});
   return {
     key: s.key || 'title',
-    create: function () { buildTitle(/** @type {any} */ (this), s); },
+    create: function () {
+      buildTitle(/** @type {any} */ (this), s);
+      // The app's own start-of-title work: its music, a save it reads. Runs on every arrival.
+      if (typeof s.onCreate === 'function') s.onCreate(this);
+    },
   };
 }
 
@@ -376,9 +386,11 @@ function buildTitle(scene, s) {
   });
 
   if (s.version) {
-    scene.add.text(width - 12, height - 10, s.version, {
+    // Centred on the bottom edge: the frame's full screen button owns the right corner and a
+    // page's own marks the left one, and the line ran under the button (seen 2026-11-28).
+    scene.add.text(width / 2, height - 10, s.version, {
       fontFamily: th.fontMono || th.font, fontSize: '12px', color: cssColour(th.inkDim),
-    }).setOrigin(1, 1).setAlpha(0.8);
+    }).setOrigin(0.5, 1).setAlpha(0.8);
   }
 }
 

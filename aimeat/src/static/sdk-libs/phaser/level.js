@@ -22,6 +22,10 @@
  *         level.on('coin', (n) => hud.set({ score: n }));
  *         // in scene.update(): level.update();
  * @version-history
+ *   v1.1.1 — 2026-11-28 — The player starts, and returns after a death, with its feet on the floor
+ *     of the spawn cell instead of centred on it: a sprite taller than a tile began inside the
+ *     ground. A missing texture is drawn through bake() (sharp.js), at the screen's density in a
+ *     sharp game.
  *   v1.1.0 — 2026-09-02 — parallaxBackdrop takes a preset name or a parallax() spec (true keeps the
  *     drawn blocks every level so far already has), and spec.player takes an actor handle from
  *     sprites.js: the actor then animates and moves itself off the same controls state.
@@ -32,6 +36,7 @@
 import { reducedMotion } from '../atelier/dom.js';
 import { look, channels } from './tokens.js';
 import { parallax } from './parallax.js';
+import { bake } from './sharp.js';
 
 /** The marks every AIMEAT platformer understands without saying so. */
 const DEFAULT_LEGEND = {
@@ -141,13 +146,12 @@ export function parseMap(rows, legend) {
 function ensureTexture(scene, key, kind, size, th) {
   if (scene.textures.exists(key)) return key;
   const colour = th[TINT_ROLE[kind] || 'ink'];
-  const g = scene.add.graphics();
-  g.fillStyle(colour, 1);
-  if (kind === 'coin') g.fillCircle(size / 2, size / 2, Math.max(3, size * 0.3));
-  else if (kind === 'spike') g.fillTriangle(0, size, size / 2, size * 0.2, size, size);
-  else g.fillRect(0, 0, size, size);
-  g.generateTexture(key, size, size);
-  g.destroy();
+  bake(scene, key, size, size, function (g) {
+    g.fillStyle(colour, 1);
+    if (kind === 'coin') g.fillCircle(size / 2, size / 2, Math.max(3, size * 0.3));
+    else if (kind === 'spike') g.fillTriangle(0, size, size / 2, size * 0.2, size, size);
+    else g.fillRect(0, 0, size, size);
+  });
   return key;
 }
 
@@ -229,11 +233,23 @@ export function platformer(scene, spec) {
   const playerKey = given ? given.key : ensureTexture(scene, tex.player, 'player', tile, th);
   const start = map.spawn || { x: 1, y: Math.max(0, map.height - 2) };
   const player = given ? given.sprite : scene.physics.add.sprite(start.x * tile + tile / 2, start.y * tile + tile / 2, playerKey);
-  if (given) {
-    player.setPosition(start.x * tile + tile / 2, start.y * tile + tile / 2);
-  } else {
+  if (!given) {
     player.setBounce(0.04);
     player.setCollideWorldBounds(s.bounds !== false);
+  }
+  player.setPosition(start.x * tile + tile / 2, spawnY());
+
+  /**
+   * Where the player's centre goes so that its feet rest on the floor of the spawn cell. A
+   * sprite taller than a tile, centred on the cell, starts inside the ground under it, and
+   * Arcade pushes a body out of an overlap of a few pixels and lets a deeper one fall through:
+   * a 56-high hero on 45-high tiles sank into the top row and could not walk (seen 2026-11-28).
+   * @returns {number}
+   */
+  function spawnY() {
+    const h = typeof player.displayHeight === 'number' && player.displayHeight > 0 ? player.displayHeight : tile;
+    const oy = typeof player.originY === 'number' ? player.originY : 0.5;
+    return (start.y + 1) * tile - h * (1 - oy);
   }
 
   scene.physics.add.collider(player, ground);
@@ -347,7 +363,7 @@ export function platformer(scene, spec) {
   /** Put the player back where the map says they start. @returns {void} */
   function placePlayer() {
     player.setVelocity(0, 0);
-    player.setPosition(start.x * tile + tile / 2, start.y * tile + tile / 2);
+    player.setPosition(start.x * tile + tile / 2, spawnY());
     airJumps = 0;
   }
 

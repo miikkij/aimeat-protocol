@@ -22,6 +22,8 @@
  *   .ak-phaser__full
  * @usage  <link rel="stylesheet" href="/lib/aimeat-phaser.css">  (which imports this)
  * @version-history
+ *   v1.2.0 — 2026-11-28 — .ak-phaser--sharp: a sharp game's canvas is sized by sharp.js to the
+ *     device pixels it covers, and no rule here resizes or re-centres it.
  *   v1.1.0 — 2026-11-28 — On the kit's stage frame the game's frame fills the surface (no border,
  *     no corner, 'fit' centred inside it), so a game's play field is the page under the bar.
  *   v1.0.1 — 2026-09-02 — The fullscreen button sits in the bottom corner: the HUD draws the level
@@ -66,6 +68,18 @@
 .ak-phaser canvas {
   display: block;
   max-width: 100%;
+}
+
+/* A sharp game (spec.sharp, sharp.js) sizes and places its own canvas: the CSS box is exactly the
+   device pixels the drawing buffer holds, starting on a whole device pixel. Nothing here may
+   resize it, or the browser resamples the picture and the sharpness is gone. In full screen the
+   frame stays a block for the same reason: a centring grid would move the canvas a second time. */
+.ak-phaser--sharp canvas {
+  max-width: none;
+}
+
+.ak-phaser--sharp:fullscreen {
+  display: block;
 }
 
 /* ── On a stage: the play field is the page ────────────────────────────────────────────────── */

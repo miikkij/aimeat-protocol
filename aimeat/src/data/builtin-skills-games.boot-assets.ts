@@ -13,6 +13,8 @@
  * @structure PHASER_BOOT_SKILL · PHASER_ASSETS_SKILL
  * @usage import { PHASER_BOOT_SKILL, PHASER_ASSETS_SKILL } from './builtin-skills-games.boot-assets.js';
  * @version-history
+ *   v1.3.0 -- 2026-11-28 -- aimeat-phaser-boot: sharp drawing (spec.sharp), what it changes and what
+ *     stays in design units, read from phaser/sharp.js and boot.js v1.2.0.
  *   v1.2.0 -- 2026-10-18 -- aimeat-phaser-assets: upload() leaves the level to the node when none is named (plan doc-mvcn6c7e4e5q, V5.2).
  *   v1.1.0 -- 2026-09-19 -- The content audit of 2026-09-19. Both skills taught traps their module
  *     had already removed: boot.js v1.1.0 shipped the phone half as `spec.mobile` while the boot
@@ -50,6 +52,7 @@ const h = await AIMEAT.phaser.game({
   parent: '#stage',
   width: 960, height: 540,
   scale: 'fit',
+  sharp: true,   // drawn in the screen's own pixels; see "Sharp drawing" below
   fullscreen: 'button',
   physics: 'arcade',
   gravity: { y: 900 },
@@ -71,12 +74,13 @@ h.destroy();
 | \`parent\` | the body | an element or a CSS selector |
 | \`width\` / \`height\` | 960 / 540 | the DESIGN size, which is not the pixel size |
 | \`scale\` | \`'fit'\` | \`'fit'\`, \`'resize'\` or \`'fixed'\` (below) |
+| \`sharp\` | false | with \`'fit'\`: draw in the screen's own pixels instead of stretching the design-size picture. Pass \`true\` in every new game (below) |
 | \`fullscreen\` | off | \`true\` wires it up for the handle; \`'button'\` also puts the button in the frame's corner |
 | \`scenes\` | \`[]\` | scene classes or plain scene objects; the first one starts |
 | \`physics\` | \`'arcade'\` | or \`'matter'\`, or \`null\` for none |
 | \`gravity\` | \`{ y: 0 }\` | passed to whichever engine is running |
 | \`background\` | \`'bg'\` | \`'bg'\`, \`'surface'\`, \`'ink'\` or a number |
-| \`pixelArt\` | false | nearest-neighbour scaling |
+| \`pixelArt\` | false | nearest-neighbour scaling. With \`sharp\` the texels stay flat blocks of even width at any window size |
 | \`transparent\` | false | let the page show through |
 | \`gamepad\` | true | Phaser's gamepad plugin, which \`controls()\` reads. \`false\` turns it off |
 | \`mobile\` | off | \`{ orientation, keepAwake, safeArea }\`; puts the phone half on \`h.mobile\` |
@@ -94,6 +98,28 @@ h.destroy();
 - **\`'resize'\`** (\`Scale.RESIZE\`) makes the canvas the parent's box and sends each scene a
   \`resize\` event. Every position you computed from \`scale.width\` has to be recomputed there.
 - **\`'fixed'\`** (\`Scale.NONE\`) leaves the canvas at the design size, whatever the box does.
+
+### Sharp drawing: \`sharp: true\`
+
+Under plain \`'fit'\` the canvas holds 960 by 540 pixels and the browser stretches that picture
+to the window, and again by the display's pixel density. Every edge is resampled: text goes
+soft, shapes get stair-steps and pixel art gets columns of uneven width. \`sharp: true\` draws
+the game at the size the screen shows it, in device pixels, so nothing is stretched.
+
+Your code does not change. The design size stays the unit of everything a scene writes:
+
+- lay out from \`this.scale.width\` and \`this.scale.height\` (960 and 540);
+- a camera's width, height, scroll, bounds, follow and zoom are in design units, and so are a
+  pointer's \`x\` and \`y\`;
+- a Text needs no \`resolution\`: the library sets it to the screen's scale, and again when the
+  window changes;
+- art drawn in code goes through \`AIMEAT.phaser.textures\` (shapes, tiles, character): it is
+  drawn at the screen's density and still measures its design size. A texture you make yourself
+  with \`graphics.generateTexture(key, 32, 32)\` is a 32 pixel bitmap on every screen.
+
+Only \`h.game.canvas.width\` and \`h.game.renderer.width\` are device pixels; do not lay out from
+them. A real image file is as sharp as the file: ship it at two to three times its design size
+and set its display size.
 
 ### The handle
 

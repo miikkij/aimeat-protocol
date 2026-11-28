@@ -30,6 +30,8 @@
  *   function preload() { preloadPack(this, art); }        // the scene manager starts the loader
  *   async function create() { await preloadPack(this, art); }   // this call starts it
  * @version-history
+ *   v1.2.0 — 2026-11-28 — Generated shapes, tiles and the character are drawn through bake()
+ *     (sharp.js): at the screen's density in a sharp game, and exactly as before in any other.
  *   v1.1.1 — 2026-09-02 — textures.tiles defaults to the 'tile-' prefix and the platformer's six
  *     kinds, so the call the aiDoc shows produces the keys level.js looks for.
  *   v1.1.0 — 2026-09-02 — fromLibrary(lib) turns an aimeat-assets library into a pack, and
@@ -38,6 +40,7 @@
  *     generated shapes, tiles and character.
  */
 import { theme, hex } from './boot.js';
+import { bake, cut } from './sharp.js';
 
 /* ────────────────────────────────────────────────────────────────────────────────────────────
    The manifest
@@ -440,16 +443,6 @@ function shade(colour, amount) {
 }
 
 /**
- * A graphics object that is never added to the scene: it exists to be drawn once and turned into
- * a texture, so it must not spend a frame on screen first.
- * @param {any} scene
- * @returns {any}
- */
-function pen(scene) {
-  return scene.make.graphics({ add: false });
-}
-
-/**
  * Named shapes, drawn by the caller and kept as textures.
  * @param {any} scene
  * @param {Array<{ key: string, width?: number, height?: number,
@@ -466,10 +459,7 @@ function shapes(scene, list) {
     // An existing key is left alone: generateTexture would draw over the old canvas rather than
     // replace it, and a half-overwritten texture is a bug that looks like a rendering fault.
     if (scene.textures.exists(item.key)) continue;
-    const g = pen(scene);
-    item.draw(g, look);
-    g.generateTexture(item.key, item.width || 32, item.height || 32);
-    g.destroy();
+    bake(scene, item.key, item.width || 32, item.height || 32, function (g) { item.draw(g, look); });
   }
   return made;
 }
@@ -526,6 +516,28 @@ function drawTile(g, kind, colour, size, look) {
     return;
   }
 
+  if (kind === 'enemy') {
+    // A creature, not a block: a domed body on two feet with two eyes looking ahead. A plain
+    // square read as a crate standing in the way, and nobody jumped it (seen 2026-11-28).
+    const foot = Math.max(2, Math.round(size / 7));
+    const top = Math.round(size * 0.12);
+    const bodyH = size - top - foot;
+    const radius = Math.round(size * 0.34);
+    g.fillStyle(dark, 1);
+    g.fillRect(Math.round(size * 0.14), size - foot, Math.round(size * 0.26), foot);
+    g.fillRect(Math.round(size * 0.6), size - foot, Math.round(size * 0.26), foot);
+    g.fillStyle(colour, 1).fillRoundedRect(Math.round(size * 0.06), top, Math.round(size * 0.88), bodyH,
+      { tl: radius, tr: radius, bl: Math.round(radius / 3), br: Math.round(radius / 3) });
+    g.fillStyle(lit, 1).fillRoundedRect(Math.round(size * 0.18), top + Math.round(size * 0.07),
+      Math.round(size * 0.3), Math.max(2, Math.round(size * 0.07)), Math.max(1, Math.round(size * 0.035)));
+    const eyeR = Math.max(2, size * 0.11);
+    const eyeY = top + bodyH * 0.46;
+    g.fillStyle(0xffffff, 1).fillCircle(size * 0.36, eyeY, eyeR).fillCircle(size * 0.68, eyeY, eyeR);
+    g.fillStyle(look.ink, 1).fillCircle(size * 0.4, eyeY + eyeR * 0.1, eyeR * 0.5)
+      .fillCircle(size * 0.72, eyeY + eyeR * 0.1, eyeR * 0.5);
+    return;
+  }
+
   if (kind === 'brick') {
     g.fillStyle(colour, 1).fillRect(0, 0, size, size);
     g.fillStyle(dark, 1);
@@ -570,10 +582,7 @@ function tiles(scene, spec) {
     const asked = kinds[kind];
     const token = TILE_COLOUR[kind] || 'accent';
     const colour = typeof asked === 'number' ? asked : look[token];
-    const g = pen(scene);
-    drawTile(g, kind, colour, size, look);
-    g.generateTexture(key, size, size);
-    g.destroy();
+    bake(scene, key, size, size, function (g) { drawTile(g, kind, colour, size, look); });
   }
   return made;
 }
@@ -606,8 +615,11 @@ function drawHero(g, index, left, w, h, pal) {
   const radius = Math.round(bodyW * 0.26);
 
   const legW = Math.max(3, Math.round(bodyW * 0.24));
-  const legH = Math.round(h * 0.26);
   const legTop = bodyY + bodyH - 2;
+  // A standing leg ends on the frame's bottom edge, which is where the physics body ends: legs
+  // cut to a share of the height stopped short of it, and the hero stood in the air above the
+  // ground by the difference (6 units at a 56-high frame).
+  const legH = h - legTop;
   const legLeft = bodyX + Math.round(bodyW * 0.13);
   const legRight = bodyX + bodyW - Math.round(bodyW * 0.13) - legW;
   const reach = Math.max(2, Math.round(legH * 0.3));
@@ -615,11 +627,12 @@ function drawHero(g, index, left, w, h, pal) {
   // Legs first, so the body sits over their tops.
   g.fillStyle(pal.trim, 1);
   if (jumping) {
-    g.fillRect(legLeft, legTop, legW, legH - reach);
-    g.fillRect(legRight, legTop, legW, legH - Math.round(reach / 2));
+    g.fillRect(legLeft, legTop, legW, legH - 2 * reach);
+    g.fillRect(legRight, legTop, legW, legH - reach);
   } else {
-    g.fillRect(legLeft, legTop, legW, legH + swing * reach);
-    g.fillRect(legRight, legTop, legW, legH - swing * reach);
+    // In the stride one foot is down and the other is lifted; neither goes below the frame.
+    g.fillRect(legLeft, legTop, legW, legH - (swing < 0 ? reach : 0));
+    g.fillRect(legRight, legTop, legW, legH - (swing > 0 ? reach : 0));
   }
 
   // The body: a rounded block, the shape a small hero reads as at any size.
@@ -670,14 +683,12 @@ function character(scene, spec) {
   };
 
   if (!scene.textures.exists(key)) {
-    const g = pen(scene);
-    for (let i = 0; i < HERO_FRAMES; i++) drawHero(g, i, i * w, w, h, pal);
-    g.generateTexture(key, w * HERO_FRAMES, h);
-    g.destroy();
+    const texture = bake(scene, key, w * HERO_FRAMES, h, function (g) {
+      for (let i = 0; i < HERO_FRAMES; i++) drawHero(g, i, i * w, w, h, pal);
+    });
     // generateTexture leaves one whole-strip frame, so the six frames are cut out by hand. This
     // is what lets the strip be used exactly like a loaded spritesheet.
-    const texture = scene.textures.get(key);
-    for (let i = 0; i < HERO_FRAMES; i++) texture.add(i, 0, i * w, 0, w, h);
+    for (let i = 0; i < HERO_FRAMES; i++) cut(scene, texture, i, i * w, 0, w, h);
   }
 
   if (!scene.anims.exists(names.idle)) {

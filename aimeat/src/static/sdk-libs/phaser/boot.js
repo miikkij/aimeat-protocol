@@ -32,6 +32,9 @@
  *   const h = await game({ parent: '#stage', scale: 'fit', fullscreen: 'button', scenes: [play] });
  *   h.theme.accent   // 0xe8564a on the default palette, a number Phaser accepts anywhere
  * @version-history
+ *   v1.2.0 — 2026-11-28 — spec.sharp: the canvas is drawn at the device pixels it covers
+ *     (sharp.js) instead of at the design size and stretched; pixel art on it uses Phaser's
+ *     smoothPixelArt, so texels keep an even width at any scale.
  *   v1.1.1 — 2026-09-02 — The gamepad plugin is on in the game config (spec.gamepad, default
  *     true), so controls() can read a pad at all.
  *   v1.1.0 — 2026-09-02 — spec.mobile wires the phone half onto the handle: the orientation
@@ -41,6 +44,7 @@
 import { NODE_URL } from '../_core/config.js';
 import { el, clear, reducedMotion } from '../atelier/dom.js';
 import { mobile } from './mobile.js';
+import { supported as sharpSupported, install as installSharp } from './sharp.js';
 
 /** The vendored engine, served by this node. The phaser@4 filename is the compatibility
  *  contract: version 3 stays where it is, so every game already published keeps running. */
@@ -352,6 +356,17 @@ function groundColour(look, want) {
 }
 
 /**
+ * Does this browser's WebGL have the derivatives extension Phaser's smoothPixelArt shader needs?
+ * Asked on a scratch context, once per boot, because Phaser throws at start-up without it.
+ * @returns {boolean}
+ */
+function hasDerivatives() {
+  // getContext answers null where WebGL is off; it does not throw.
+  const gl = document.createElement('canvas').getContext('webgl');
+  return !!(gl && gl.getExtension('OES_standard_derivatives'));
+}
+
+/**
  * @typedef {object} GameSpec
  * @property {Element|string} [parent]     where the frame is put. Default: the body.
  * @property {number} [width]              the design width. Default 960.
@@ -365,7 +380,13 @@ function groundColour(look, want) {
  * @property {Array<any>} [scenes]         Phaser scene classes or plain scene objects.
  * @property {'arcade'|'matter'|null} [physics]  Default 'arcade'. null runs with no physics.
  * @property {{ x?: number, y?: number }} [gravity]  Default { y: 0 }.
- * @property {boolean} [pixelArt]
+ * @property {boolean} [sharp]  with 'fit': draw at the size the screen shows the game, in device
+ *   pixels, instead of drawing the design size and letting the browser stretch it. The game's
+ *   code keeps the design size as its unit (`this.scale.width`, camera sizes, pointers); text,
+ *   shapes and the library's generated art are drawn at final size. See sharp.js.
+ * @property {boolean} [pixelArt]  nearest-neighbour textures. With `sharp` the texels stay flat
+ *   blocks of even width at any window size (Phaser's smoothPixelArt), and generated art keeps
+ *   one texel per design unit.
  * @property {boolean} [gamepad]  the gamepad plugin, on unless false
  * @property {'bg'|'surface'|'ink'|number} [background]  Default 'bg'.
  * @property {boolean} [pauseOnHide]       Default true: the loop sleeps while the tab is hidden.
@@ -413,8 +434,12 @@ export function game(spec) {
     const width = s.width || 960;
     const height = s.height || 540;
     const mode = s.scale === 'resize' ? 'resize' : (s.scale === 'fixed' ? 'fixed' : 'fit');
+    // Sharp drawing rides on 'fit' (the design size, whole, inside the box) and needs the engine
+    // this file was read against; anything else boots plain 'fit', which is the same game drawn
+    // at the design size and stretched.
+    const sharp = !!s.sharp && mode === 'fit' && sharpSupported(Phaser);
 
-    const frame = el('div', { class: 'ak-phaser ak-phaser--' + mode });
+    const frame = el('div', { class: 'ak-phaser ak-phaser--' + mode + (sharp ? ' ak-phaser--sharp' : '') });
     // The one value that has to come from JS is the design ratio, and it goes in as a custom
     // property so the rule that uses it stays in the stylesheet.
     if (mode === 'fit') frame.style.setProperty('--ak-phaser-ratio', width + ' / ' + height);
@@ -422,8 +447,14 @@ export function game(spec) {
 
     const look = theme(frame);
 
+    // A sharp game sizes its own canvas (sharp.js), so Phaser is told to leave the canvas alone.
     const scaleMode = mode === 'resize' ? Phaser.Scale.RESIZE
-      : (mode === 'fixed' ? Phaser.Scale.NONE : Phaser.Scale.FIT);
+      : (mode === 'fixed' || sharp ? Phaser.Scale.NONE : Phaser.Scale.FIT);
+    // Pixel art on a sharp canvas is scaled by a factor that is rarely a whole number, and
+    // nearest-neighbour sampling then gives pixel columns of uneven width. Phaser's
+    // smoothPixelArt keeps every texel a flat block and blends only the one screen pixel on each
+    // texel edge. It needs a WebGL extension and throws without it, so it is asked for first.
+    const smoothBlocks = sharp && !!s.pixelArt && hasDerivatives();
     /** @type {any} */
     const config = {
       type: Phaser.AUTO,
@@ -432,12 +463,13 @@ export function game(spec) {
       height: height,
       backgroundColor: groundColour(look, s.background),
       transparent: !!s.transparent,
-      pixelArt: !!s.pixelArt,
+      pixelArt: !!s.pixelArt && !smoothBlocks,
+      smoothPixelArt: smoothBlocks,
       // The gamepad plugin is off in Phaser unless asked; controls() reads it, so it is on here.
       input: { gamepad: s.gamepad !== false },
       scale: {
         mode: scaleMode,
-        autoCenter: mode === 'fit' ? Phaser.Scale.CENTER_BOTH : Phaser.Scale.NO_CENTER,
+        autoCenter: mode === 'fit' && !sharp ? Phaser.Scale.CENTER_BOTH : Phaser.Scale.NO_CENTER,
         width: width,
         height: height,
         // The FRAME goes full screen, not the canvas: a DOM overlay an app draws inside the frame
@@ -457,7 +489,10 @@ export function game(spec) {
 
     const g = new Phaser.Game(config);
     return whenReady(g).then(function () {
-      const handle = wire(g, frame, parent, look, mode, s);
+      const view = sharp
+        ? installSharp(Phaser, g, frame, { width: width, height: height, smooth: !s.pixelArt })
+        : null;
+      const handle = wire(g, frame, parent, look, mode, s, view);
       if (s.onReady) s.onReady(g);
       return handle;
     });
@@ -486,9 +521,10 @@ function whenReady(g) {
  * @param {PhaserTheme} look
  * @param {'fit'|'resize'|'fixed'} mode
  * @param {GameSpec} s
+ * @param {any} view  the sharp-drawing handle from sharp.js, or null
  * @returns {GameHandle}
  */
-function wire(g, frame, parent, look, mode, s) {
+function wire(g, frame, parent, look, mode, s, view) {
   let destroyed = false;
   const enterLabel = s.fullscreenLabel || 'Full screen';
   const leaveLabel = s.exitFullscreenLabel || 'Leave full screen';
@@ -530,7 +566,10 @@ function wire(g, frame, parent, look, mode, s) {
   /** @type {any} */
   let observer = null;
   const onBox = function () {
-    if (destroyed || mode !== 'resize') return;
+    if (destroyed) return;
+    // A sharp game redraws its buffer for the new box: the device pixels it covers changed.
+    if (view) { view.apply(); return; }
+    if (mode !== 'resize') return;
     const box = frame.getBoundingClientRect();
     // A collapsed box is a hidden panel, not a resize; refreshing to zero would take the canvas
     // with it and it would not come back on its own.
@@ -615,8 +654,9 @@ function wire(g, frame, parent, look, mode, s) {
      */
     resize(w, h) {
       if (destroyed || mode === 'resize' || !w || !h) return;
-      g.scale.resize(w, h);
       if (mode === 'fit') frame.style.setProperty('--ak-phaser-ratio', w + ' / ' + h);
+      if (view) { view.resize(w, h); return; }
+      g.scale.resize(w, h);
     },
 
     size() {
@@ -633,6 +673,7 @@ function wire(g, frame, parent, look, mode, s) {
     destroy() {
       if (destroyed) return;
       destroyed = true;
+      if (view) view.destroy();
       if (observer) observer.disconnect();
       if (pauseOnHide) document.removeEventListener('visibilitychange', onVisibility);
       if (button) {

@@ -28,10 +28,13 @@
  *   h.score(1200); h.lives(2); h.time(74);
  *   AIMEAT.phaser.toast(this, 'Checkpoint reached');
  * @version-history
+ *   v1.0.1 - 2026-11-28 - The heart is drawn through bake() (sharp.js), so it is at the screen's
+ *     density in a sharp game.
  *   v1.0.0 - 2026-09-02 - Initial: the four HUD figures on the theme's tokens, drawn hearts, the
  *     change pop and the rising toast.
  */
 import { theme, hex } from './boot.js';
+import { bake } from './sharp.js';
 
 /** Above anything a game is likely to draw, and the toast sits just above the HUD. */
 const HUD_DEPTH = 900;
@@ -72,14 +75,13 @@ function heartTexture(scene, colour) {
   const key = 'ak-phaser-heart-' + ((colour >>> 0) & 0xffffff).toString(16);
   if (scene.textures && scene.textures.exists(key)) return key;
   const size = 18;
-  const g = scene.add.graphics();
-  g.fillStyle(colour, 1);
-  const r = size * 0.26;
-  g.fillCircle(size * 0.3, size * 0.32, r);
-  g.fillCircle(size * 0.7, size * 0.32, r);
-  g.fillTriangle(size * 0.04, size * 0.38, size * 0.96, size * 0.38, size * 0.5, size * 0.95);
-  g.generateTexture(key, size, size);
-  g.destroy();
+  bake(scene, key, size, size, function (g) {
+    g.fillStyle(colour, 1);
+    const r = size * 0.26;
+    g.fillCircle(size * 0.3, size * 0.32, r);
+    g.fillCircle(size * 0.7, size * 0.32, r);
+    g.fillTriangle(size * 0.04, size * 0.38, size * 0.96, size * 0.38, size * 0.5, size * 0.95);
+  });
   return key;
 }
 
