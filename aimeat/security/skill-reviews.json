@@ -97,7 +97,7 @@
         "aimeat/src/services/usage/usage-read.ts",
         "aimeat/public/views/appcat.js"
       ],
-      "digest": "sha256:e3d166fbcbc1e765599fce99"
+      "digest": "sha256:1ce307bc4d47cc4a8678997f"
     },
     "node:aimeat-open-items": {
       "reviewedOn": "2026-11-15",
@@ -643,7 +643,7 @@
         "aimeat/scripts/gate.ts",
         "aimeat/test/run-e2e-ci.ts"
       ],
-      "digest": "sha256:5c14aaf1e54c4199cead3d3f",
+      "digest": "sha256:7d5822eaaf8ce3c4c761791c",
       "note": "Cloudflare's skill pinned at c1c8a8c (UPSTREAM.md); the AIMEAT purpose guard states the test order and the purpose tier that gate.ts and run-e2e-ci.ts implement."
     },
     "agent:browser-verifier": {
@@ -660,7 +660,7 @@
         "aimeat/scripts/gate.ts",
         "aimeat/test/run-e2e-ci.ts"
       ],
-      "digest": "sha256:5c14aaf1e54c4199cead3d3f",
+      "digest": "sha256:7d5822eaaf8ce3c4c761791c",
       "note": "It runs pnpm gate and names the tiers and the E2E runner's command line."
     },
     "agent:module-builder": {
@@ -1059,14 +1059,14 @@
     },
     "project:security-audit": {
       "aimeat/scripts/gate.ts": "89d16397c4217803",
-      "aimeat/test/run-e2e-ci.ts": "b78c4c591f8cb8f2"
+      "aimeat/test/run-e2e-ci.ts": "bc08c363cbb09607"
     },
     "agent:browser-verifier": {
       "aimeat/scripts/sandbox.ts": "211c8fbd99a62b9c"
     },
     "agent:gatekeeper": {
       "aimeat/scripts/gate.ts": "89d16397c4217803",
-      "aimeat/test/run-e2e-ci.ts": "b78c4c591f8cb8f2"
+      "aimeat/test/run-e2e-ci.ts": "bc08c363cbb09607"
     },
     "agent:module-builder": {
       "aimeat/test/unit/phaser-stub.mjs": "92093f158d0eb222"
