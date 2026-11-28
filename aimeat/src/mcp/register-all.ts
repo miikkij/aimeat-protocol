@@ -33,6 +33,7 @@
  *   2026-11-19 — registerModerationReviewTools (the moderation review: flags and appeals, mcp/flags.ts).
  *   2026-11-19 — registerEcosystemAppTools (aimeat_ecosystem_app_list and _revoke, mcp/ecosystem-apps.ts).
  *   2026-11-19 — registerKycTools (aimeat_kyc_customer, _suspicion_mark, _settings: customer due diligence, mcp/kyc.ts).
+ *   2026-11-28 — registerAppManageTool receives the app a role-'app' bearer names, so a rollback through an app's grant names that app (secaudit2026nov26).
  *   2026-11-14 — registerHelpTools (aimeat_help_*: Ask someone who knows, mcp/help.ts).
  *   2026-11-14 — registerSecretShareTools (aimeat_secret_share_*: secret shares and requests, mcp/secret-shares.ts).
  *   2026-11-13 — registerAgentOnboardingTools, registerAgentCapabilityTools and registerAgentMessageTools receive the session's caller
@@ -341,7 +342,7 @@ export function registerAllServerTools(mcp: McpServer, deps: ServerToolDeps): vo
     registerOverviewTools(mcp, storage, config, caller);
     registerHomeFeedTools(mcp, storage, config, caller);
     // One tool for the settings and reads of an app, each action checked against its own permission word.
-    registerAppManageTool(mcp, storage, config, agentGaii, scopes, caller);
+    registerAppManageTool(mcp, storage, config, agentGaii, scopes, caller, () => publishingAppOfVerifiedToken(getToken()));
     registerCsmTool(mcp, config, storage, caller);
     registerAiImageTool(mcp, storage, config, agentGaii, caller);
     registerSharingGroupTools(mcp, storage, config, agentGaii, emitResourceUpdated, emitResourceListChanged, scopes, caller);

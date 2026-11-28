@@ -13,9 +13,11 @@
  *   (expires_at -> expiresAt, roster_visibility -> rosterVisibility, manage_roles -> manageRoles,
  *   dev_level -> level), as tool-dispatch/app-manage-call.ts sends them for the connector and the CLI.
  *   The owner defaults to the caller's own account, as there.
- * @structure appManageMemberAction(storage, config, caller, action, args) → ToolAnswer | null
- * @usage const out = await appManageMemberAction(storage, config, caller, action, args); if (out) return out;
+ * @structure appManageMemberAction(storage, config, caller, action, args, publishingApp?) → ToolAnswer | null
+ * @usage const out = await appManageMemberAction(storage, config, caller, action, args, publishingApp); if (out) return out;
  * @version-history
+ *   v1.11.0 — 2026-11-28 — rollback passes `publishingApp`, the app a role-'app' bearer names, to
+ *     rollbackAppFor (secaudit2026nov26).
  *   v1.10.1 — 2026-11-28 — criteria_set passes `still_hold` to writeCriteriaFor.
  *   v1.10.0 — 2026-11-27 — member_plan_set passes `sale`, the roles the owner sells (commerce/membership-sale.ts).
  *   v1.10.0 — 2026-11-28 — scenarios_set is gone with the node's playtest (Jouni, 2026-11-28).
@@ -67,6 +69,8 @@ const present = (v: unknown): boolean => v !== undefined && v !== null;
  */
 export async function appManageMemberAction(
   storage: Storage, config: AimeatConfig, caller: AppOpCaller, action: string, args: Args,
+  /** The app a role-'app' bearer of this request names; only rollback reads it. */
+  publishingApp?: string,
 ): Promise<ToolAnswer | null> {
   const filename = String(args.filename ?? '');
   const ref = { owner: typeof args.owner === 'string' && args.owner ? args.owner : caller.owner, filename };
@@ -144,7 +148,7 @@ export async function appManageMemberAction(
     case 'freshness':
       return opAnswer(await appFreshnessFor(storage, config, caller, ref));
     case 'rollback':
-      return opAnswer(await rollbackAppFor(storage, config, caller, ref, pick(args, ['version', 'note'])));
+      return opAnswer(await rollbackAppFor(storage, config, caller, ref, pick(args, ['version', 'note']), publishingApp));
     case 'structure':
       return opAnswer(await readStructureFor(storage, config, caller, ref));
     case 'structure_set':

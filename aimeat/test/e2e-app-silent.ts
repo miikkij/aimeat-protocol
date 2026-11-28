@@ -8,6 +8,8 @@
  *   subdomain-served app HTML and the bridge page is framable only by app origins.
  * @usage cd aimeat && pnpm exec node --import tsx test/e2e-app-silent.ts
  * @version-history
+ *   2026-11-28 — A rollback through another author's app grant asks once for the restored words and the
+ *     owner is told; the owner's own rollback to that version stays silent (secaudit2026nov26).
  *   2026-11-15 — Audit L028: the own-origin test asserts A's token names app-a and B's session on the
  *     same origin gets consent_required for app-a; it repeated the test above it.
  *   2026-11-02 — Phase 8: a never-published app's draft signs in from its draft origin (it answered 404
@@ -875,6 +877,47 @@ async function main() {
             await assignSub(A.token, 'pbownmade', `${bn}/bmade.html`);
             const s = await silent(`https://pbownmade.${APP_HOST}`, 'memory:read storage:read', B.rt);
             assert(s.ok === true, `the version the owner's own app published asks: ${JSON.stringify({ ...s, access_token: !!s.access_token })}`);
+        });
+
+        // secaudit2026nov26. A rollback through another author's app grant stamped only the owner, so the
+        // restored version's wider words signed in silently, and an app could make its own bytes read as
+        // the owner's by publishing wide, publishing narrow and rolling back. The rollback now names the
+        // app as a publish through it does. The owner's own rollback, also one back to the version that
+        // app put live, is the owner's and stays silent (developer's decision 2026-11-28).
+        await test('a rollback through another author\'s app grant asks once for the restored words; the owner\'s own rollback stays silent', async () => {
+            const tn = `silentr${(Date.now() + 5) % 100000}`;
+            const T = await register(tn);
+            await publish(T.token, 'rbtool.html', 'app:write');
+            await assignSub(A.token, 'pbrbtool', `${tn}/rbtool.html`);
+            const ORIGIN_T = `https://pbrbtool.${APP_HOST}`;
+            const r0 = await authorize(`${tn}/rbtool.html`, 'app:write', `${ORIGIN_T}/callback`);
+            const tool = await consentAndExchange(r0.requestId!, r0.verifier, `${ORIGIN_T}/callback`, B.token);
+            const WIDE = 'memory:read contacts:read';
+            await publish(B.token, 'rb.html', WIDE);
+            await publish(B.token, 'rb.html', 'memory:read');
+            await assignSub(A.token, 'pbrb', `${bn}/rb.html`);
+            const ORIGIN_RB = `https://pbrb.${APP_HOST}`;
+            const narrow = await silent(ORIGIN_RB, 'memory:read', B.rt);
+            assert(narrow.ok === true, `the owner's own narrow version: ${JSON.stringify({ ...narrow, access_token: !!narrow.access_token })}`);
+            const rollback = (token: string, version: number, note: string) => json(`/v1/apps/${bn}/rb.html/rollback`,
+                { method: 'POST', headers: { Authorization: `Bearer ${token}` }, body: JSON.stringify({ version, note }) });
+
+            const byApp = await rollback(tool.access_token, 1, 'rollback through the tool');
+            assert(byApp.status === 201, `the app's rollback: ${byApp.status} ${JSON.stringify(byApp.body?.error)}`);
+            const s = await silent(ORIGIN_RB, WIDE, B.rt) as Record<string, any>;
+            assert(s.ok === false && s.error === 'consent_required' && s.why === 'publisher_version' && s.published_by_app === `${tn}/rbtool.html`,
+                `the version the other author's app rolled back signed in silently: ${JSON.stringify({ ...s, access_token: !!s.access_token })}`);
+            const audit = await json(`/v1/apps/${bn}/rb.html/audit`, { headers: { Authorization: `Bearer ${B.token}` } });
+            assert(JSON.stringify(audit.body?.data ?? {}).includes(`"app":"${tn}/rbtool.html"`), `the audit row does not name the app: ${audit.status}`);
+            const n = await json('/v1/notifications?limit=50', { headers: { Authorization: `Bearer ${B.token}` } });
+            assert(JSON.stringify(n.body).includes('app_published_by_app') && JSON.stringify(n.body).includes(`${bn}/rb.html`), 'the owner was not told of the rollback');
+
+            // The owner's own rollback back to the version the app put live (version 3) is the owner's.
+            await publish(B.token, 'rb.html', 'memory:read');
+            const own = await rollback(B.token, 3, 'the owner puts the restored version back');
+            assert(own.status === 201, `the owner's rollback: ${own.status} ${JSON.stringify(own.body?.error)}`);
+            const silentOwn = await silent(ORIGIN_RB, WIDE, B.rt);
+            assert(silentOwn.ok === true, `the owner's own rollback asks: ${JSON.stringify({ ...silentOwn, access_token: !!silentOwn.access_token })}`);
         });
 
         // secaudit2026oct26 (held-app-labels.ts:sweepHeldAppLabels/released-label-reassigned-to-other-owner),

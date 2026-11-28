@@ -21,8 +21,10 @@
  *   route's scope word and is checked here first, like every other action's: the route's gate lets
  *   only the app's own token through without the word, and an MCP session is never that token.
  * @structure registerAppManageTool
- * @usage registerAppManageTool(mcp, storage, config, agentGaii, scopes, caller)
+ * @usage registerAppManageTool(mcp, storage, config, agentGaii, scopes, caller, publishingApp)
  * @version-history
+ *   2026-11-28 — registerAppManageTool takes `publishingApp`, the app a role-'app' bearer names; action
+ *     rollback passes it, so a rollback through an app's grant names that app (secaudit2026nov26).
  *   2026-11-28 — audit no longer takes `playtest`, and scenarios_set is gone: the node opens no app
  *     in a browser of its own for a test (Jouni, 2026-11-28, after secaudit2026nov26).
  *   2026-11-26 — audit with playtest calls auditAppWithPlaytest beside ownerAppAudit, as the REST door
@@ -137,6 +139,8 @@ export function registerAppManageTool(
     scopes: string[],
     /** The session's caller (services/caller-context.ts), for the actions the route services take. */
     caller: () => CallerContext,
+    /** The app (`<author>/<filename>`) a role-'app' bearer of this request names (publishingAppOfVerifiedToken). */
+    publishingApp: () => string | undefined = () => undefined,
 ): void {
     const ui = new AppUiService(storage, config);
 
@@ -170,7 +174,7 @@ export function registerAppManageTool(
         const callerOwner = localAccountName(callerGaii);
         // The roster, plan, audit-keeping, development-right and design-spec actions: the services
         // their routes call, with this session as the caller. An MCP session is a local agent.
-        const shared = await appManageMemberAction(storage, config, caller().auth, action, args);
+        const shared = await appManageMemberAction(storage, config, caller().auth, action, args, publishingApp());
         if (shared) return shared;
         const ownerGhii = `${callerOwner}@${config.nodeId}`;
         const filename = String(args.filename ?? '');

@@ -8,6 +8,8 @@
  *   calls too.
  * @structure registerRollbackRoutes(router, config, storage)
  * @version-history
+ *   v1.1.0 — 2026-11-28 — Passes the app a role-'app' token was minted for, so the new version and the
+ *     audit row name it (secaudit2026nov26).
  *   v1.0.0 — 2026-11-26 — Initial (wish-app-rollback-in-one-call-and-a-count-of-failed-changes-per-a).
  */
 import type { Router, Request } from 'express';
@@ -18,6 +20,7 @@ import { requireAuth, requireScope } from '../../auth/middleware.js';
 import { validateBody } from '../../models/schemas.js';
 import { safeText } from '../../models/input-limits.js';
 import { rollbackAppFor } from '../../services/app/rollback-ops.js';
+import { publishingAppOf } from '../../services/app/published-by-app.js';
 import { sendAppOp } from '../app-op-answer.js';
 
 /** The shape and bounds of a rollback; that the version is earlier than the live one is the service's. */
@@ -32,5 +35,5 @@ const refOf = (req: Request) => ({ owner: String(req.params.owner ?? ''), filena
 export function registerRollbackRoutes(router: Router, config: AimeatConfig, storage: Storage): void {
     // app:write, the word every publish asks: a rollback is a publish of bytes the app already had.
     router.post('/v1/apps/:owner/:filename/rollback', requireAuth(), requireScope('app:write'), validateBody(RollbackSchema, config.nodeId), async (req, res) =>
-        sendAppOp(res, config.nodeId, await rollbackAppFor(storage, config, req.auth!, refOf(req), req.body)));
+        sendAppOp(res, config.nodeId, await rollbackAppFor(storage, config, req.auth!, refOf(req), req.body, publishingAppOf(req.auth))));
 }
