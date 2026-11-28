@@ -5838,8 +5838,7 @@
     "title": "Usa esta aplicación con tu IA",
     "counts": "Herramientas de la aplicación: {{tools}} · Habilidades: {{skills}}",
     "link": "Cómo conectar tu IA",
-    "open": "Usa esta aplicación con tu IA: muestra lo que ofrece",
-    "short": "Con tu IA"
+    "open": "Usa esta aplicación con tu IA: muestra lo que ofrece"
   },
   "internetOpenBadge": {
     "text": "Esta página está abierta a todo el mundo en internet.",
@@ -5848,7 +5847,6 @@
   "appInfoBadge": {
     "open": "Sobre esta aplicación: su versión y qué cambió",
     "title": "Sobre esta aplicación",
-    "short": "Info",
     "version": "Versión {{v}}",
     "versionLabel": "Versión {{label}} (actualización {{v}})",
     "updated": "actualizada el {{date}}",

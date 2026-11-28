@@ -6904,8 +6904,7 @@
     "title": "Käytä sovellusta omalla tekoälylläsi",
     "counts": "Sovelluksen työkaluja: {{tools}} · Taitoja: {{skills}}",
     "link": "Näin yhdistät tekoälysi",
-    "open": "Käytä sovellusta omalla tekoälylläsi: näytä, mitä se tarjoaa",
-    "short": "Tekoälyllä"
+    "open": "Käytä sovellusta omalla tekoälylläsi: näytä, mitä se tarjoaa"
   },
   "internetOpenBadge": {
     "text": "Tämä sivu on auki kaikille internetissä.",
@@ -6914,7 +6913,6 @@
   "appInfoBadge": {
     "open": "Tietoa sovelluksesta: versio ja muutokset",
     "title": "Tietoa sovelluksesta",
-    "short": "Tiedot",
     "version": "Versio {{v}}",
     "versionLabel": "Versio {{label}} (päivitys {{v}})",
     "updated": "päivitetty {{date}}",

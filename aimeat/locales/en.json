@@ -6766,8 +6766,7 @@
     "title": "Use this app with your AI",
     "counts": "App tools: {{tools}} · Skills: {{skills}}",
     "link": "How to connect your AI",
-    "open": "Use this app with your AI: show what it offers",
-    "short": "With your AI"
+    "open": "Use this app with your AI: show what it offers"
   },
   "internetOpenBadge": {
     "text": "This page is open to everyone on the internet.",
@@ -6776,7 +6775,6 @@
   "appInfoBadge": {
     "open": "About this app: its version and what changed",
     "title": "About this app",
-    "short": "Info",
     "version": "Version {{v}}",
     "versionLabel": "Version {{label}} (update {{v}})",
     "updated": "updated {{date}}",

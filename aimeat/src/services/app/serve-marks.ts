@@ -46,6 +46,8 @@
  *   const body = applyServeMarks(app.data, {
  *     badge: true, provenance: prov, visibleLabel: { config, locale }, discovery, headMeta });
  * @version-history
+ *   2026-11-28 — The short word is no longer passed, the same day it came: the two marks are round
+ *     icon buttons again (Jouni, 2026-11-28).
  *   2026-11-28 — The "Use with your AI" mark and the app-info mark get their short word in the
  *     visitor's language (aiUseBadge.short, appInfoBadge.short), shown beside the icon: a round icon
  *     with only a tooltip told a visitor nothing.

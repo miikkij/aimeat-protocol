@@ -24,6 +24,8 @@
  * @structure AI_USE_MARK; AI_USE_WIDTH_VAR; appAiUseOn; AppAiUse; AiUseBadgeSpec; aiUseBadgeSnippet(spec)
  * @usage parts.push(aiUseBadgeSnippet({ guideUrl, title, counts, link, open }));  // via applyServeMarks
  * @version-history
+ *   v1.2.1 -- 2026-11-28 -- The word beside the icon is gone the same day it came: the button is
+ *     the round one again (Jouni, 2026-11-28). The tooltip and the accessible name of v1.1.0 stay.
  *   v1.2.0 -- 2026-11-28 -- `short`: a word the button shows beside its icon ("With AI"), which makes
  *     it a pill of a width fixed from the word (utils/app-mark-word.ts); the room it declares on the
  *     row follows that width. Without `short` the button is the round one, as before.
@@ -32,7 +34,6 @@
  *   v1.0.0 -- 2026-10-09 -- Initial (wish-ai-skill-and-ai-app-tool-badges-on-a-published-app-with-a-pa).
  */
 import { escapeHtml } from './html-escape.js';
-import { markWidth, markWordCss } from './app-mark-word.js';
 
 /** The idempotency marker, and the opening the publish strip recognises (app-serve-marks-strip.ts). */
 export const AI_USE_MARK = 'id="aimeat-ai-use"';
@@ -40,8 +41,8 @@ export const AI_USE_MARK = 'id="aimeat-ai-use"';
 /** The room this mark takes on the row, for the install button after it. */
 export const AI_USE_WIDTH_VAR = '--aimeat-mark-aiuse-w';
 
-/** The 8px gap to the next mark, after the button's own width (utils/app-mark-word.ts markWidth). */
-const GAP_PX = 8;
+/** 34px button plus the 8px gap to the next mark. */
+const ROW_PX = 42;
 
 /** The owner's switch for this mark (manifest.marks.aiUse, services/app/marks.ts). Absent = on. */
 export function appAiUseOn(m: { marks?: { aiUse?: boolean } } | undefined | null): boolean {
@@ -73,8 +74,6 @@ export interface AiUseBadgeSpec {
   link: string;
   /** The button's accessible name: "Use this app with your AI: show". */
   open: string;
-  /** The short word the button shows beside its icon ("With AI"); without it the button is round. */
-  short?: string;
 }
 
 /** Every character outside printable ASCII as a numeric entity, after HTML escaping. */
@@ -97,7 +96,7 @@ export function aiUseBadgeSnippet(spec: AiUseBadgeSpec): string {
     + 'border:1px solid rgba(255,255,255,.14)!important;';
   const font = 'font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif!important;';
   const css =
-    `:root{${AI_USE_WIDTH_VAR}:${markWidth(spec.short) + GAP_PX}px}`
+    `:root{${AI_USE_WIDTH_VAR}:${ROW_PX}px}`
     + `#${id}{display:contents!important}`
     // The toggle: visually hidden, never display:none, so the keyboard reaches it.
     + `#${id} input{position:fixed!important;left:${left}!important;right:auto!important;bottom:20px!important;`
@@ -124,10 +123,7 @@ export function aiUseBadgeSnippet(spec: AiUseBadgeSpec): string {
     + `#${id} b{font-weight:600!important;color:#fff!important}`
     + `#${id} small{font-size:12px!important;opacity:.75!important;font-weight:500!important}`
     + `#${id} a{color:#FFB52E!important;text-decoration:underline!important;font-weight:600!important;font-size:13px!important}`
-    + `#${id} input:focus-visible~label{outline:2px solid #FFB52E!important;outline-offset:2px!important}`
-    // With a word, the round button is a pill that says what it opens.
-    + markWordCss(id, spec.short);
-  const word = spec.short ? `<i>${entities(spec.short)}</i>` : '';
+    + `#${id} input:focus-visible~label{outline:2px solid #FFB52E!important;outline-offset:2px!important}`;
 
   // Opening this panel closes the other two on the row, opening one of them closes this one, and a
   // tap outside closes this one. Only checkboxes change, so nothing re-renders.
@@ -143,7 +139,7 @@ export function aiUseBadgeSnippet(spec: AiUseBadgeSpec): string {
   return `<div ${AI_USE_MARK}>`
     + `<style>${css}</style>`
     + `<input type="checkbox" id="${id}-open" aria-label="${entities(spec.open)}">`
-    + `<label for="${id}-open" aria-label="${entities(spec.open)}" title="${entities(spec.title)}">${PLUG}${word}</label>`
+    + `<label for="${id}-open" aria-label="${entities(spec.open)}" title="${entities(spec.title)}">${PLUG}</label>`
     + `<span role="group"><b>${entities(spec.title)}</b><small>${entities(spec.counts)}</small>`
     + `<a href="${escapeHtml(spec.guideUrl)}" target="_blank" rel="noopener">${entities(spec.link)}</a></span>`
     + `<script>${script}</script>`
