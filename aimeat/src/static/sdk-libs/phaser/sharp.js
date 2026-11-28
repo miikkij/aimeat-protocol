@@ -197,6 +197,26 @@ function screenDensity(designW, designH) {
 }
 
 /**
+ * The frame's content box in viewport coordinates: the border box less the border. Off a stage
+ * the frame has a border, and a canvas sized to the border box ran past the content box by the
+ * border's width on each side and was cut there.
+ * @param {HTMLElement} frame
+ * @returns {{ left: number, top: number, width: number, height: number }}
+ */
+function innerBox(frame) {
+  const r = frame.getBoundingClientRect();
+  if (frame.nodeType !== 1 || typeof window.getComputedStyle !== 'function') {
+    return { left: r.left, top: r.top, width: r.width, height: r.height };
+  }
+  const cs = window.getComputedStyle(frame);
+  const l = parseFloat(cs.borderLeftWidth) || 0;
+  const t = parseFloat(cs.borderTopWidth) || 0;
+  const rt = parseFloat(cs.borderRightWidth) || 0;
+  const b = parseFloat(cs.borderBottomWidth) || 0;
+  return { left: r.left + l, top: r.top + t, width: r.width - l - rt, height: r.height - t - b };
+}
+
+/**
  * Take over the sizing of a booted game. The game must have been configured with Scale.NONE and
  * no auto-centre (boot.js does that when `sharp` is asked and supported() said yes).
  *
@@ -248,7 +268,7 @@ export function install(Phaser, g, frame, spec) {
 
   /** Size the buffer to the device pixels the design size covers inside the frame. */
   function apply() {
-    const box = frame.getBoundingClientRect();
+    const box = innerBox(frame);
     // A collapsed box is a hidden panel, not a resize.
     if (box.width < 1 || box.height < 1) return;
     const dpr = window.devicePixelRatio || 1;

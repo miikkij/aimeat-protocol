@@ -228,11 +228,10 @@ entry: index.html
         parent: a.main,
         width: 960,
         height: 540,
-        scale: 'fit',            // KEEP: the design size, whole, inside the stage
-        /* KEEP sharp: the game is DRAWN in the screen's own pixels, so text and shapes have clean
-           edges in any window. 960 by 540 stays your unit: lay out from this.scale.width and
-           height. Without it the picture is stretched and soft. Pixel art: add pixelArt: true. */
-        sharp: true,
+        /* KEEP 'fit': the design size, whole, inside the stage, DRAWN in the screen's own pixels,
+           so text and shapes have clean edges in any window. 960 by 540 stays your unit: lay out
+           from this.scale.width and height. Pixel art: add pixelArt: true. */
+        scale: 'fit',
         fullscreen: 'button',    // KEEP: the kit's button in the frame's corner; Escape leaves
         pauseOnHide: true,       // KEEP: the loop sleeps while the tab is hidden
         physics: 'arcade',

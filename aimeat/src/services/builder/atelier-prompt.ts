@@ -28,8 +28,11 @@
  *   import { buildAtelierPrompt, buildAtelierSpecToken } from './atelier-prompt.js';
  *   const { full, body } = buildAtelierPrompt(config, { lang: 'en', mode: 'new' });
  * @version-history
- *   v1.55.0 — 2026-11-28 — ADDITIVE, under the game shell: a game is drawn sharp (`sharp: true`,
- *     the design size still the unit), its level fills the view, it has a world behind it and
+ *   v1.55.0 — 2026-11-28 — ADDITIVE, under the game shell: the play-field rule is about the
+ *     picture and holds inside the canvas too (a published adventure drew a side column, a
+ *     heading band, a framed scene and button strips in Phaser), `pixelArt` is for real pixel art
+ *     only, and a Text is never scaled to fit. A game is drawn sharp (the default
+ *     under 'fit', the design size still the unit), its level fills the view, it has a world behind it and
  *     sound from its first version, and recorded audio is only what the owner may publish.
  *   v1.54.0 — 2026-11-28 — ADDITIVE, under the game shell: in a game the play field is the page
  *     (the stage frame, the HUD, menus and controls drawn over it, no page parts beside the canvas).
@@ -437,10 +440,11 @@ function composeBody(config: AimeatConfig): string {
     + '**In a game the play field is the page.** The game shell boots with the stage frame (`frame: \'stage\'`): the canvas fills the whole window under the bar and never scrolls. '
     + 'Everything a player needs while playing is drawn over the play field, inside the game: the HUD, the menus, the dialogue, the touch controls (aimeat-phaser has each). '
     + 'Put no heading row, caption row, row of HTML buttons or footer beside the canvas, and hold the game to no column: that is a web page with a game in it, and it does not feel like a game. '
+    + 'The rule is about the picture, not about HTML: the game world covers the play field from edge to edge, and what a player needs sits over it, small. A side column, a heading band, the scene as a framed picture with margins round it and strips of buttons under it is the same web page drawn inside the canvas, and it is refused the same way. A scene picture covers the field (scale by the larger of the two ratios and crop), and panels such as an inventory, a map or a journal open over the scene and close back to it. '
     + 'A game of another kind than the shell\'s platformer (a top-down adventure, a dungeon, a 3D scene) keeps the rule: replace the scenes, keep the frame. '
     + 'A Design Book game genre is a designed page of its own with its stage in it: fork one when the game is that kind of small arcade page.\n\n'
-    + '**A game is drawn sharp, fills its view and has sound.** Keep `sharp: true` in `P.game(...)`: the game is drawn in the screen\'s own pixels, so text and art have clean edges in any window and on a high-density display; without it the picture is stretched to the window and every edge is soft or jagged. '
-    + 'Your code keeps the design size (960 by 540) as its unit: lay out from `this.scale.width` and `this.scale.height`, and give a Text no resolution of its own. Art you draw in code goes through `P.textures` (it is drawn at the screen\'s density); pixel art takes `pixelArt: true`. '
+    + '**A game is drawn sharp, fills its view and has sound.** Under `scale: \'fit\'` the game is drawn in the screen\'s own pixels, so text and art have clean edges in any window and on a high-density display; never pass `sharp: false`, which stretches the picture to the window and makes every edge soft or jagged. '
+    + 'Your code keeps the design size (960 by 540) as its unit: lay out from `this.scale.width` and `this.scale.height`, and give a Text no resolution of its own. Art you draw in code goes through `P.textures` (it is drawn at the screen\'s density). `pixelArt: true` is only for art drawn pixel by pixel and shown at its own size or a set multiple of it; a painted or generated picture shown at whatever size the window gives is not pixel art, and with it its pixels come out uneven. Never `setScale` a Text to make it fit: set the font size. '
     + 'The level fills the view and scrolls: rows times the tile size is the view\'s height (the shell\'s twelve rows of 45), and a level smaller than the view is a picture in a corner of an empty screen. Behind it is a world (`parallaxBackdrop`, a preset and a time of day), not a flat ground colour. '
     + 'It has sound from its first version: a tune on the title and one per level (`P.chiptune`, no file) and a sound on every action a player takes (`bus.synth`). Recorded music or effects are only what the owner may publish: their own, CC0, or CC BY with the author and the source named in the app\'s About text.\n\n';
   body += 'The head is eight lines and stays that way: the boilerplate (theme restore, login boot, '

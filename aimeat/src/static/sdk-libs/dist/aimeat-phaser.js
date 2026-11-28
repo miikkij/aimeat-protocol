@@ -511,6 +511,18 @@
     const k = Math.min(long / designW, short / designH) * dpr;
     return Math.max(1, Math.min(MAX_DENSITY, Math.ceil(k - 0.05)));
   }
+  function innerBox(frame) {
+    const r = frame.getBoundingClientRect();
+    if (frame.nodeType !== 1 || typeof window.getComputedStyle !== "function") {
+      return { left: r.left, top: r.top, width: r.width, height: r.height };
+    }
+    const cs = window.getComputedStyle(frame);
+    const l = parseFloat(cs.borderLeftWidth) || 0;
+    const t = parseFloat(cs.borderTopWidth) || 0;
+    const rt = parseFloat(cs.borderRightWidth) || 0;
+    const b = parseFloat(cs.borderBottomWidth) || 0;
+    return { left: r.left + l, top: r.top + t, width: r.width - l - rt, height: r.height - t - b };
+  }
   function install(Phaser, g, frame, spec) {
     wrapEngine(Phaser);
     const sm = g.scale;
@@ -544,7 +556,7 @@
       media.addEventListener("change", onDensity);
     }
     function apply() {
-      const box2 = frame.getBoundingClientRect();
+      const box2 = innerBox(frame);
       if (box2.width < 1 || box2.height < 1) return;
       const dpr = window.devicePixelRatio || 1;
       const fit = Math.min(box2.width / designW, box2.height / designH);
@@ -849,7 +861,7 @@
       const width = s.width || 960;
       const height = s.height || 540;
       const mode = s.scale === "resize" ? "resize" : s.scale === "fixed" ? "fixed" : "fit";
-      const sharp = !!s.sharp && mode === "fit" && supported(Phaser);
+      const sharp = s.sharp !== false && mode === "fit" && supported(Phaser);
       const frame = el("div", { class: "ak-phaser ak-phaser--" + mode + (sharp ? " ak-phaser--sharp" : "") });
       if (mode === "fit") frame.style.setProperty("--ak-phaser-ratio", width + " / " + height);
       parent.appendChild(frame);

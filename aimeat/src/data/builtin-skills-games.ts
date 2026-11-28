@@ -23,7 +23,10 @@
  * @structure GAME_SKILL_ENTRIES: the seven entries, entry skill first
  * @usage import { GAME_SKILL_ENTRIES } from './builtin-skills-games.js';
  * @version-history
- *   v1.2.1 -- 2026-11-28 -- The boot example and the publish checklist pass \`sharp: true\`.
+ *   v1.3.0 -- 2026-11-28 -- A tenth game skill, aimeat-game-sounds (where sound and music come
+ *     from and which licences the owner may publish), in the list and in the routing table. The
+ *     publish checklist says a 'fit' game is drawn in the screen's own pixels and is laid out
+ *     from the design size.
  *   v1.2.0 -- 2026-09-19 -- The content audit of 2026-09-19: the tiles() gotcha taught the trap
  *     that assets.js v1.1.1 removed (the prefix now defaults to 'tile-' and the kinds to the
  *     platformer's six), so it said the opposite of what the module does. The routing table also
@@ -39,6 +42,7 @@ import { PHASER_BOOT_SKILL, PHASER_ASSETS_SKILL } from './builtin-skills-games.b
 import { PHASER_SAVES_SKILL, PHASER_CONTROLS_HUD_SKILL } from './builtin-skills-games.saves-controls.js';
 import { PHASER_MENUS_LEVELS_SKILL, PHASER_AUDIO_JUICE_SKILL } from './builtin-skills-games.menus-audio.js';
 import { PHASER_WORLD_SKILL, PHASER_STORY_SKILL } from './builtin-skills-games.world.js';
+import { GAME_SOUNDS_SKILL } from './builtin-skills-games.sounds.js';
 
 /** The entry skill: which area skill to load, the paved path, and the two rules. */
 const PHASER_ENTRY_SKILL: BuiltinSkill = {
@@ -79,6 +83,7 @@ Without them the game still runs, and everything it saves stays in the browser.
 | keyboard, gamepad, touch, HUD, toast, settings page | \`node:aimeat-phaser-controls-hud\` |
 | menus, title screen, pause menu, scene changes, levels | \`node:aimeat-phaser-menus-levels\` |
 | sound, music, the synth, screen feel | \`node:aimeat-phaser-audio-juice\` |
+| where sound effects and music come from, which licences the owner may publish, the credits | \`node:aimeat-game-sounds\` |
 | particle effects, parallax backdrops, day and night, generated sprites and the actor, enemy brains and pathfinding, the boss fight, the overworld map, the tile world and minimap, the designer panels | \`node:aimeat-phaser-world\` |
 | dialogue and cutscenes, the player's status HUD, achievements and the trophy room, chiptune music | \`node:aimeat-phaser-story\` |
 | two people in one game (\`net\`) | \`node:aimeat-phaser-controls-hud\` |
@@ -106,7 +111,7 @@ const play = { key: 'play',
   },
   update() { this.c.update(); this.level.update(); } };
 const title = P.titleScene({ title: 'RIDGE RUN', items: [{ label: 'Play', scene: 'play' }] });
-const h = await P.game({ parent: '#stage', scale: 'fit', sharp: true, fullscreen: 'button', gravity: { y: 900 }, scenes: [title, play] });
+const h = await P.game({ parent: '#stage', scale: 'fit', fullscreen: 'button', gravity: { y: 900 }, scenes: [title, play] });
 const bus = P.audio(h.game);
 \`\`\`
 
@@ -158,7 +163,7 @@ beside each one. Copy from a demo that runs rather than from memory of an API.
 ## Publish checklist
 
 1. It boots from a cold load while SIGNED OUT, and plays. Saving prompts a sign-in; nothing refuses.
-2. It works at mobile width. \`scale: 'fit'\` letterboxes; \`'resize'\` needs a \`resize\` handler in the scene. With \`'fit'\` it passes \`sharp: true\`, so the picture is drawn in the screen's own pixels and not stretched (\`node:aimeat-phaser-boot\`).
+2. It works at mobile width. \`scale: 'fit'\` letterboxes; \`'resize'\` needs a \`resize\` handler in the scene. Under \`'fit'\` the picture is drawn in the screen's own pixels and not stretched, so lay out from \`this.scale.width\` and never from the canvas's pixel size (\`node:aimeat-phaser-boot\`).
 3. The tab hiding pauses it. \`game()\` does this already unless you passed \`pauseOnHide: false\`.
 4. No sound before a gesture. \`bus.unlock()\` runs from a click, a tap or a key, and never on load.
 5. A score written is read back on the board without a reload: \`store.save()\` then \`store.leaderboard()\`.
@@ -183,7 +188,7 @@ beside each one. Copy from a demo that runs rather than from memory of an API.
 `,
 };
 
-/** The nine game skills, entry first. */
+/** The ten game skills, entry first. */
 export const GAME_SKILL_ENTRIES: BuiltinSkill[] = [
   PHASER_ENTRY_SKILL,
   PHASER_BOOT_SKILL,
@@ -194,4 +199,5 @@ export const GAME_SKILL_ENTRIES: BuiltinSkill[] = [
   PHASER_AUDIO_JUICE_SKILL,
   PHASER_WORLD_SKILL,
   PHASER_STORY_SKILL,
+  GAME_SOUNDS_SKILL,
 ];

@@ -32,8 +32,9 @@
  *   const h = await game({ parent: '#stage', scale: 'fit', fullscreen: 'button', scenes: [play] });
  *   h.theme.accent   // 0xe8564a on the default palette, a number Phaser accepts anywhere
  * @version-history
- *   v1.2.0 — 2026-11-28 — spec.sharp: the canvas is drawn at the device pixels it covers
- *     (sharp.js) instead of at the design size and stretched; pixel art on it uses Phaser's
+ *   v1.2.0 — 2026-11-28 — Under 'fit' the canvas is drawn at the device pixels it covers
+ *     (sharp.js) instead of at the design size and stretched, unless spec.sharp is false
+ *     (decided as the default by Jouni, 2026-11-28); pixel art on it uses Phaser's
  *     smoothPixelArt, so texels keep an even width at any scale.
  *   v1.1.1 — 2026-09-02 — The gamepad plugin is on in the game config (spec.gamepad, default
  *     true), so controls() can read a pad at all.
@@ -380,10 +381,12 @@ function hasDerivatives() {
  * @property {Array<any>} [scenes]         Phaser scene classes or plain scene objects.
  * @property {'arcade'|'matter'|null} [physics]  Default 'arcade'. null runs with no physics.
  * @property {{ x?: number, y?: number }} [gravity]  Default { y: 0 }.
- * @property {boolean} [sharp]  with 'fit': draw at the size the screen shows the game, in device
- *   pixels, instead of drawing the design size and letting the browser stretch it. The game's
- *   code keeps the design size as its unit (`this.scale.width`, camera sizes, pointers); text,
- *   shapes and the library's generated art are drawn at final size. See sharp.js.
+ * @property {boolean} [sharp]  with 'fit', on unless false: draw at the size the screen shows the
+ *   game, in device pixels, instead of drawing the design size and letting the browser stretch
+ *   it. The game's code keeps the design size as its unit (`this.scale.width`, camera sizes,
+ *   pointers); text, shapes and the library's generated art are drawn at final size. `false`
+ *   gives the stretched picture back, for a game that lays out from the canvas's own pixel
+ *   size. See sharp.js.
  * @property {boolean} [pixelArt]  nearest-neighbour textures. With `sharp` the texels stay flat
  *   blocks of even width at any window size (Phaser's smoothPixelArt), and generated art keeps
  *   one texel per design unit.
@@ -434,10 +437,11 @@ export function game(spec) {
     const width = s.width || 960;
     const height = s.height || 540;
     const mode = s.scale === 'resize' ? 'resize' : (s.scale === 'fixed' ? 'fixed' : 'fit');
-    // Sharp drawing rides on 'fit' (the design size, whole, inside the box) and needs the engine
-    // this file was read against; anything else boots plain 'fit', which is the same game drawn
-    // at the design size and stretched.
-    const sharp = !!s.sharp && mode === 'fit' && sharpSupported(Phaser);
+    // Sharp drawing is how 'fit' draws (the design size, whole, inside the box, in device
+    // pixels) unless the game says `sharp: false`. It needs the engine this file was read
+    // against; anything else boots plain 'fit', which is the same game drawn at the design size
+    // and stretched.
+    const sharp = s.sharp !== false && mode === 'fit' && sharpSupported(Phaser);
 
     const frame = el('div', { class: 'ak-phaser ak-phaser--' + mode + (sharp ? ' ak-phaser--sharp' : '') });
     // The one value that has to come from JS is the design ratio, and it goes in as a custom

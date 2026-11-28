@@ -13,8 +13,9 @@
  * @structure PHASER_BOOT_SKILL · PHASER_ASSETS_SKILL
  * @usage import { PHASER_BOOT_SKILL, PHASER_ASSETS_SKILL } from './builtin-skills-games.boot-assets.js';
  * @version-history
- *   v1.3.0 -- 2026-11-28 -- aimeat-phaser-boot: sharp drawing (spec.sharp), what it changes and what
- *     stays in design units, read from phaser/sharp.js and boot.js v1.2.0.
+ *   v1.3.0 -- 2026-11-28 -- aimeat-phaser-boot: sharp drawing (the default under 'fit', spec.sharp
+ *     false turns it off), what it changes and what stays in design units, read from
+ *     phaser/sharp.js and boot.js v1.2.0.
  *   v1.2.0 -- 2026-10-18 -- aimeat-phaser-assets: upload() leaves the level to the node when none is named (plan doc-mvcn6c7e4e5q, V5.2).
  *   v1.1.0 -- 2026-09-19 -- The content audit of 2026-09-19. Both skills taught traps their module
  *     had already removed: boot.js v1.1.0 shipped the phone half as `spec.mobile` while the boot
@@ -51,8 +52,7 @@ DOM travels with it instead of being left behind on the page.
 const h = await AIMEAT.phaser.game({
   parent: '#stage',
   width: 960, height: 540,
-  scale: 'fit',
-  sharp: true,   // drawn in the screen's own pixels; see "Sharp drawing" below
+  scale: 'fit',   // drawn in the screen's own pixels; see "Sharp drawing" below
   fullscreen: 'button',
   physics: 'arcade',
   gravity: { y: 900 },
@@ -74,7 +74,7 @@ h.destroy();
 | \`parent\` | the body | an element or a CSS selector |
 | \`width\` / \`height\` | 960 / 540 | the DESIGN size, which is not the pixel size |
 | \`scale\` | \`'fit'\` | \`'fit'\`, \`'resize'\` or \`'fixed'\` (below) |
-| \`sharp\` | false | with \`'fit'\`: draw in the screen's own pixels instead of stretching the design-size picture. Pass \`true\` in every new game (below) |
+| \`sharp\` | true | with \`'fit'\`: draw in the screen's own pixels instead of stretching the design-size picture (below). \`false\` only for a game that lays out from the canvas's pixel size |
 | \`fullscreen\` | off | \`true\` wires it up for the handle; \`'button'\` also puts the button in the frame's corner |
 | \`scenes\` | \`[]\` | scene classes or plain scene objects; the first one starts |
 | \`physics\` | \`'arcade'\` | or \`'matter'\`, or \`null\` for none |
@@ -99,12 +99,13 @@ h.destroy();
   \`resize\` event. Every position you computed from \`scale.width\` has to be recomputed there.
 - **\`'fixed'\`** (\`Scale.NONE\`) leaves the canvas at the design size, whatever the box does.
 
-### Sharp drawing: \`sharp: true\`
+### Sharp drawing (the default under \`'fit'\`)
 
-Under plain \`'fit'\` the canvas holds 960 by 540 pixels and the browser stretches that picture
-to the window, and again by the display's pixel density. Every edge is resampled: text goes
-soft, shapes get stair-steps and pixel art gets columns of uneven width. \`sharp: true\` draws
-the game at the size the screen shows it, in device pixels, so nothing is stretched.
+A canvas that holds 960 by 540 pixels is stretched by the browser to the window, and again by
+the display's pixel density. Every edge is resampled: text goes soft, shapes get stair-steps
+and pixel art gets columns of uneven width. So under \`'fit'\` the library draws the game at
+the size the screen shows it, in device pixels, and nothing is stretched. \`sharp: false\`
+turns it off and gives the stretched picture back.
 
 Your code does not change. The design size stays the unit of everything a scene writes:
 
