@@ -803,7 +803,7 @@
   "test/e2e-commerce.ts": {
    "ownHarness": 1,
    "mcpOauth": 1,
-   "looseRefusal": 3,
+   "looseRefusal": 2,
    "lines": 1112
   },
   "test/e2e-companies.ts": {

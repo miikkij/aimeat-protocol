@@ -80,8 +80,8 @@
       "why": "Hands the admitted peer's own key to performKeyExchange as the key on file (2026-11-15, E2E audit L056), so an answer equal to it is not format-checked again; the key is the one this route just stored. Compares the key an introduction presents with the key of the peer already holding that node id, to refuse or to record a held id. No outbound use. The service summary reads the pinned key of the active, catalogue-sharing peer the x-source-node header names, to verify the request's signature and then its audience proof and single use (signedGetRefusal; QA audit S6-09, 2026-10-16)."
     },
     "src/routes/federation-peer/lifecycle.ts": {
-      "count": 12,
-      "why": "Key exchange: compares the presented key with the pinned one (rotation needs a signature by it), proves an unpinned key against the card at the operator-approved address, and verifies a ping's signature with the pinned key. The audience check reads the same pinned key again, after the message's own signature verified against it: it verifies the second signature that names this node (secaudit 2026-10 follow-up, A7)."
+      "count": 13,
+      "why": "Key exchange: compares the presented key with the pinned one (rotation needs a signature by it), proves an unpinned key against the card at the operator-approved address, and verifies a ping's signature with the pinned key. The audience check reads the same pinned key again, after the message's own signature verified against it: it verifies the second signature that names this node (secaudit 2026-10 follow-up, A7). The pinned key is read once more as the previous key of a rotation that verified with it, to move the package grants bound to that key to the new one; a peer with no previous key moves nothing (secaudit2026nov26)."
     },
     "src/routes/federation-peer/peers.ts": {
       "count": 17,
@@ -188,12 +188,16 @@
       "why": "A pulled package's statement, and its signed component metadata (2026-10-27), are verified with the pinned key of the node it names as signer; a node id with no key here is imported as not verified. A packages-only peer registered under a node id that is not its owner's would verify statements in that id's name: the pull gate (shareCatalogue) is what stands in front of it."
     },
     "src/services/packages/peer/package-node-auth.ts": {
-      "count": 1,
-      "why": "A customer node's signed request verified with its pinned key; a peer sharing no catalogue is heard only for what it holds an entitlement to."
+      "count": 2,
+      "why": "A customer node's signed request verified with its pinned key; a peer sharing no catalogue is heard only for what it holds an entitlement to. The second read hands back the key the signature verified with, only after that verification passed, so the repository serves only the grants bound to that same key (secaudit2026nov26)."
     },
     "src/services/packages/peer/package-pull.ts": {
       "count": 5,
       "why": "A pull goes to a peer sharing the catalogue, verified with its pinned key; an address given directly is read for its card through safeFetch (trust on first use, the caller's own decision). The refresh of an unpinned copy (an unverified ZIP import) reads the url and key of the federation peer its stored upstream names, through the same peer gate as a pull, never the archive's own source_url, and that key then pins the copy; a trust-on-first-use key never pins one (secaudit 2026-10-31 inv-26)."
+    },
+    "src/services/packages/sale/package-grant-key-migration.ts": {
+      "count": 4,
+      "why": "The once-only start step (claimOnceOnlyStep under system@<nodeId>) binds a grant written before grants held a key to the key of the peer its node id names only on positive evidence: the peer's status is active, its key is a usable Ed25519 key, and its recorded origin is the operator's own link, the grant's own group, the grant's author or one of the author's seller nodes, or older than the grant; a pending registration counts only when this grant wrote it and it has not expired. Anything else stays bound to no key, is not served, and is named on the Security page (secaudit2026nov26)."
     },
     "src/services/packages/sale/package-sale-auth.ts": {
       "count": 2,

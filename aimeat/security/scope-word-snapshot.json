@@ -2186,6 +2186,7 @@
     "src/routes/package-entitlements.ts:GET:/v1/federation/packages": [],
     "src/routes/package-entitlements.ts:GET:/v1/packages/:groupId/config-needs": ["packages:write"],
     "src/routes/package-entitlements.ts:GET:/v1/packages/:groupId/entitlements": ["packages:write"],
+    "src/routes/package-entitlements.ts:POST:/v1/package-entitlements/:nodeId/rebind": ["packages:write"],
     "src/routes/package-entitlements.ts:PUT:/v1/packages/:groupId/entitlements/:nodeId": ["packages:write"],
     "src/routes/package-sales.ts:DELETE:/v1/federation/package-sales/:groupId/entitlements/:nodeId": [],
     "src/routes/package-sales.ts:DELETE:/v1/package-sales/entitlements": [],

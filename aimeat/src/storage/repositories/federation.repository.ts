@@ -7,13 +7,14 @@
  *   implemented per backend (SQLite/Prisma).
  *
  * @structure
- *   - saveFederationPeer / listFederationPeers / deleteFederationPeer: approved-peer registry
+ *   - saveFederationPeer / listFederationPeers / getFederationPeer / deleteFederationPeer: approved-peer registry
  *   - *PeeringRequest: peering-request lifecycle
  *   - *PersonalNode: personal-node registration + lookup (by id/owner/status)
  *   - *MailboxItem / getMailboxStats / cleanExpiredMailboxItems: per-node store-and-forward queue
  *   - *GenesisPeer: genesis-peer registry
  *
  * @version-history
+ *   v1.1.0 — 2026-11-28 — getFederationPeer(nodeId): one peer by its node id (secaudit2026nov26).
  *   v1.0.0 — 2026-07-13 — Header added; file pre-dates header standard
  */
 import type { PeeringRequestRecord, PersonalNodeRecord, MailboxItemRecord, GenesisPeerRecord, FederationPeerRecord } from '../interface.js';
@@ -21,6 +22,8 @@ import type { PeeringRequestRecord, PersonalNodeRecord, MailboxItemRecord, Genes
 export interface FederationRepository {
   saveFederationPeer(peer: FederationPeerRecord): Promise<void>;
   listFederationPeers(): Promise<FederationPeerRecord[]>;
+  /** One peer by its node id, or null. */
+  getFederationPeer(nodeId: string): Promise<FederationPeerRecord | null>;
   deleteFederationPeer(nodeId: string): Promise<boolean>;
   createPeeringRequest(req: PeeringRequestRecord): Promise<PeeringRequestRecord>;
   getPeeringRequest(id: string): Promise<PeeringRequestRecord | null>;

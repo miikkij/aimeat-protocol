@@ -15,6 +15,8 @@
  *   - validateBody(schema, nodeId): Express middleware wiring a schema to the request pipeline
  *
  * @version-history
+ *   2026-11-28 — PackageGrantRebindSchema for POST /v1/package-entitlements/:nodeId/rebind: the body
+ *     was read by hand; public_key and url are now type-checked and bounded (secaudit2026nov26).
  *   2026-11-21 — ExtensionInstallSchema.manifest over 100 000 characters is refused with a message that
  *     names the ceiling and the compact output schema that keeps a manifest under it.
  *   2026-11-15 — WorkRequestSchema.input and WorkDeliverySchema.output are JSON objects again (they
@@ -364,6 +366,16 @@ export const PeeringDecisionSchema = z.object({
  *  The words themselves are read by services/settlement-ceiling.ts parseSettlementCeiling. */
 export const PeerSettlementCeilingSchema = z.object({
     settlement_ceiling: z.union([z.number(), z.string().max(INPUT_LIMITS.id), z.null()]),
+});
+
+/** POST /v1/package-entitlements/:nodeId/rebind: the node's new public key, and its address when the
+ *  rebind also registers the node. Loose like the hand-read body it replaced: an unnamed field passes
+ *  to the handler, and null or "" for `url` means "not given". The key's form is checked by
+ *  services/packages/sale/package-grant-keys.ts rebindNodeGrants. The limits are the MCP tool's
+ *  (aimeat_package_entitlements `node`), so both interfaces accept the same body. */
+export const PackageGrantRebindSchema = z.looseObject({
+    public_key: z.string().max(INPUT_LIMITS.text),
+    url: z.string().max(INPUT_LIMITS.url).nullable().optional(),
 });
 
 export const HeartbeatSchema = z.object({

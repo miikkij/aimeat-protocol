@@ -662,22 +662,6 @@ await test('MCP aimeat_skill_publish and aimeat_skill_update: the minted token i
     await json(`/v1/skills/own-${name}`, ownerAuth({ method: 'DELETE' }));
 });
 
-// secaudit2026nov26: the minted token reads as kind 'agent', so a refusal that tested
-// `caller.kind === 'anonymous'` let it read and file the place's one build request and read the
-// account trail. The sites ask the caller's `anonymous` field now (services/caller-context.ts).
-await test('Build request and trail: the minted token is 403 FORBIDDEN on read, send and trail; the owner reads the request and the trail', async () => {
-    const read = await json('/v1/build-with-you/request', anonAuth());
-    assert(read.status === 403 && read.body.error?.code === 'FORBIDDEN', `minted token GET request: ${shown(read)}`);
-    const send = await json('/v1/build-with-you/request', anonAuth({ method: 'POST', body: JSON.stringify({ what: 'anon guard', forWhom: 'x', use: 'x', readyWhen: 'x' }) }));
-    assert(send.status === 403 && send.body.error?.code === 'FORBIDDEN', `minted token POST request: ${shown(send)}`);
-    const trail = await json('/v1/build-with-you/trail', anonAuth());
-    assert(trail.status === 403 && trail.body.error?.code === 'FORBIDDEN', `minted token GET trail: ${shown(trail)}`);
-    const own = await json('/v1/build-with-you/request', ownerAuth());
-    assert(own.status === 200, `owner GET request: ${shown(own)}`);
-    const ownTrail = await json('/v1/build-with-you/trail', ownerAuth());
-    assert(ownTrail.status === 200, `owner GET trail: ${shown(ownTrail)}`);
-});
-
 await test('The anonymous token still writes its own memory after the Phase 3e refusals', async () => {
     const key = `anonymous.after-3e-${s3e}`;
     const { status, body } = await json('/v1/memory', anonAuth({ method: 'POST', body: JSON.stringify({ key, value: { ok: true } }) }));

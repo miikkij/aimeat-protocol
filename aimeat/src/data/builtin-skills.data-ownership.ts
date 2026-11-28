@@ -27,6 +27,10 @@
  * @structure DATA_OWNERSHIP_SKILL_ENTRY
  * @usage import { DATA_OWNERSHIP_SKILL_ENTRY } from './builtin-skills.data-ownership.js';
  * @version-history
+ *   2026-11-28 — Section 4: unpaid checkout sessions expire, and the person deletes an unfinished one;
+ *     a paid or paying one answers SESSION_COMPLETED or SESSION_COMPLETING (commerce/session-record.ts,
+ *     services/memory/bin.ts, routes/memory/bulk.ts). Section 2: an imported manifest that newly names
+ *     an organism its writer is not in fails (services/knowledge/manifest-write.ts; secaudit2026nov26).
  *   2026-11-27 — Section 6: the person's packages stay with a pseudonym as the author, a purchase stays
  *     in the seller's sales under a pseudonym, and their seller list and package subscriptions go
  *     (services/packages/sale/package-erasure.ts, secaudit2026nov26).
@@ -225,7 +229,8 @@ What an export leaves out, and why:
   \`LABEL_CAPS_AUDIENCE\`. An import names no sharing group, so an entry at \`group\` keeps the group
   its record already has, and with none it is stored private with its data kept. Share it afterwards
   with \`PUT /v1/memory/{key}\` and \`group_id\`. A knowledge package manifest that the package schema
-  refuses fails with \`SCHEMA_VALIDATION_FAILED\`, unless the record already there fails it too.
+  refuses fails with \`SCHEMA_VALIDATION_FAILED\`, unless the record already there fails it too, and
+  one that newly shares an entry with an organism the writer is not a member of fails as well.
 - **An organism or a workspace:** \`aimeat_organism_import\` or \`aimeat_workspace_transfer\` with
   \`direction: "import"\`. Both create a NEW organism or workspace; members and the board are not
   restored. A ZIP that fails the safety checks is refused and kept aside for the operator.
@@ -278,6 +283,11 @@ What an export leaves out, and why:
   are written only by the payment routes. The person, signed in themselves, may delete one of theirs to
   clear a finished hold away; an agent may not, and a deleted one does not come back from the bin
   (\`RESERVED_KEY\`).
+- Checkout sessions (\`commerce.session.\`) go away on their own a day after they expire when they
+  were never paid. An unfinished one (open, cancelled or expired) can be removed at once: by the
+  person, signed in themselves, with a memory delete or a bulk delete, or by an agent holding
+  \`commerce:buy\` with \`aimeat_checkout_delete\`. A paid one is the purchase record and answers 409
+  \`SESSION_COMPLETED\`, one being paid \`SESSION_COMPLETING\`, and a bulk delete by prefix leaves both in place.
 - An obliged organism's customer due diligence records (customer cards and suspicions, keys
   \`kyc.org.*\` of the server) are kept by the anti-money-laundering law: a delete or a restore of one
   answers \`KYC_RETAINED\` for everyone, the operator included, and deleting the organism answers

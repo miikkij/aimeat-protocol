@@ -149,8 +149,8 @@
       "listAgents": 2
     },
     "src/routes/knowledge/helpers.ts": {
-      "listOwners": 2,
-      "listAgents": 2
+      "listOwners": 1,
+      "listAgents": 1
     },
     "src/routes/knowledge/organism.ts": {
       "listAgents": 1

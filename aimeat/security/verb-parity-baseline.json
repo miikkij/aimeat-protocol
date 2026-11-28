@@ -27,6 +27,19 @@
       },
       "why": "Designed (routes/apps/roadmap.ts): POST leaves a wish on somebody's app, the same kind of act as a board post, so it asks social:write and no right over the app; PATCH opens or closes the wishes, the owner's own decision, so it asks app:write and the handler checks the owner."
     },
+    "/v1/commerce/checkout-sessions/:": {
+      "verbs": {
+        "DELETE": [
+          "checkoutGate(config,storage,requireAnyScope(...CHECKOUT_SCOPES),storedCart)",
+          "requireAuth()"
+        ],
+        "PATCH": [
+          "checkoutGate(config,storage,requireAnyScope(...CHECKOUT_SCOPES),changedCart)",
+          "requireAuth()"
+        ]
+      },
+      "why": "The same guard and the same scope words; only the cart checkoutGate judges differs (routes/commerce.ts). checkoutGate lets an app grant without a checkout word act only on a cart of its own app's subscription. PATCH may add items from its body, so it judges the stored cart plus the new items (changedCart); DELETE has no body and only removes the stored session, so the stored cart (storedCart) is the whole cart it acts on, as GET, card and complete judge it (secaudit2026nov26)."
+    },
     "/v1/ghii": {
       "verbs": {
         "DELETE": [

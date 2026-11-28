@@ -5,9 +5,12 @@
  * @description SQLite methods for the domain of postgres-kysely/methods/federation.ts (federationMethods), so
  *   a fix in one provider finds its twin by file name. Bodies moved verbatim from the files named in the
  *   version history; bound to SqliteStorage via the prototype merge in ../index.ts.
- * @structure federationMethods
+ * @structure federationMethods · rowToFederationPeer(row)
  * @usage Object.assign(SqliteStorage.prototype, federationMethods) in ../index.ts
  * @version-history
+ *   v1.2.0 — 2026-11-28 — getFederationPeer(nodeId): one peer by its node id, so a caller that needs
+ *     the peers of named node ids reads no whole table; the row mapper is rowToFederationPeer, shared
+ *     with listFederationPeers (secaudit2026nov26).
  *   v1.1.0 — 2026-10-10 — deliveryProofAt on federation and genesis peers; a federation peer saved
  *     without it keeps the stored pin (migration 0100; secaudit 2026-10-10 I21).
  *   v1.0.0 — 2026-10-05 — 21 methods (createPeeringRequest, getPeeringRequest, listPeeringRequests, …) moved
@@ -371,7 +374,23 @@ export const federationMethods = {
 
   async listFederationPeers(this: SqliteStorage): Promise<FederationPeerRecord[]> {
     const rows = this.db.prepare('SELECT * FROM federation_peers').all() as Record<string, unknown>[];
-    return rows.map(r => ({
+    return rows.map(rowToFederationPeer);
+  },
+
+  async getFederationPeer(this: SqliteStorage, nodeId: string): Promise<FederationPeerRecord | null> {
+    const row = this.db.prepare('SELECT * FROM federation_peers WHERE nodeId = ?').get(nodeId) as Record<string, unknown> | undefined;
+    return row ? rowToFederationPeer(row) : null;
+  },
+
+  async deleteFederationPeer(this: SqliteStorage, nodeId: string): Promise<boolean> {
+    const result = this.db.prepare('DELETE FROM federation_peers WHERE nodeId = ?').run(nodeId);
+    return result.changes > 0;
+  },
+};
+
+/** One federation_peers row as the record both providers return. */
+function rowToFederationPeer(r: Record<string, unknown>): FederationPeerRecord {
+    return {
       nodeId: r.nodeId as string,
       url: r.url as string,
       publicKey: r.publicKey as string,
@@ -405,11 +424,5 @@ export const federationMethods = {
       lastClaimedRelayAt: (r.lastClaimedRelayAt as string) ?? null,
       lastUnclaimedRelayAt: (r.lastUnclaimedRelayAt as string) ?? null,
       deliveryProofAt: (r.deliveryProofAt as string) ?? null,
-    }));
-  },
-
-  async deleteFederationPeer(this: SqliteStorage, nodeId: string): Promise<boolean> {
-    const result = this.db.prepare('DELETE FROM federation_peers WHERE nodeId = ?').run(nodeId);
-    return result.changes > 0;
-  },
-};
+    };
+}

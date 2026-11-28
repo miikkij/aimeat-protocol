@@ -44,7 +44,7 @@
       "digest": "sha256:bc4a15eeda1aabd14a71c5fb"
     },
     "3. Agents and machine identity": {
-      "reviewedOn": "2026-11-27",
+      "reviewedOn": "2026-11-28",
       "watches": [
         "aimeat/src/routes/agents/device-auth.ts",
         "aimeat/src/routes/agents/rekey.ts",
@@ -62,9 +62,10 @@
         "aimeat/src/routes/attestations.ts",
         "aimeat/src/services/attestation.ts",
         "aimeat/src/routes/docsign.ts",
-        "aimeat/src/routes/docsign-wallet.ts"
+        "aimeat/src/routes/docsign-wallet.ts",
+        "aimeat/src/services/agent/sign-in-text.ts"
       ],
-      "digest": "sha256:c87b643aad2e7e6a621fbc1d"
+      "digest": "sha256:582c3e5245867620e679af43"
     },
     "4. Access, consent and sharing": {
       "reviewedOn": "2026-11-27",
@@ -106,7 +107,7 @@
       "digest": "sha256:96e6b13d89f9adad0ca2e860"
     },
     "6. Organisms, workspaces and knowledge": {
-      "reviewedOn": "2026-11-27",
+      "reviewedOn": "2026-11-28",
       "watches": [
         "aimeat/src/tool-catalog/definitions/organisms-workspaces-apps.ts",
         "aimeat/src/tool-catalog/definitions/workspace-spaces.ts",
@@ -125,7 +126,7 @@
         "aimeat/src/services/knowledge",
         "aimeat/src/services/living"
       ],
-      "digest": "sha256:f2c05521650725f035e28a75"
+      "digest": "sha256:453087942d5b4977824bab1c"
     },
     "7. The agent fleet": {
       "reviewedOn": "2026-11-27",
@@ -149,7 +150,7 @@
       "digest": "sha256:22e937b19f00947892081e3d"
     },
     "8. Automation: schedules, workflows and extensions": {
-      "reviewedOn": "2026-11-25",
+      "reviewedOn": "2026-11-28",
       "watches": [
         "aimeat/src/services/hooks.ts",
         "aimeat/src/mcp/agent-schedules.ts",
@@ -163,9 +164,11 @@
         "aimeat/src/routes/tracked-responses.ts",
         "aimeat/src/routes/signals.ts",
         "aimeat/src/routes/commerce-ucp.ts",
-        "aimeat/src/routes/commerce-acp.ts"
+        "aimeat/src/routes/commerce-acp.ts",
+        "aimeat/src/services/packages/sale/package-grant-keys.ts",
+        "aimeat/src/services/packages/sale/package-grant-key-migration.ts"
       ],
-      "digest": "sha256:d873015ecdc8ca651ee32d7d"
+      "digest": "sha256:3d96b7ba28fe32f1607dce0b"
     },
     "9. AI on the node": {
       "reviewedOn": "2026-11-27",
@@ -215,7 +218,8 @@
         "aimeat/src/services/app/visitors.ts",
         "aimeat/src/routes/apps-backup.ts",
         "aimeat/src/routes/app-store.ts",
-        "aimeat/src/services/dependency-map.ts"
+        "aimeat/src/services/dependency-map.ts",
+        "aimeat/src/services/app/rollback-ops.ts"
       ],
       "digest": "sha256:97c1c6845ac54c5df8cbf304"
     },
@@ -273,7 +277,7 @@
       "digest": "sha256:bd1b2ff85788ff7babdab734"
     },
     "14. Economy, marketplace and payments": {
-      "reviewedOn": "2026-11-27",
+      "reviewedOn": "2026-11-28",
       "watches": [
         "aimeat/src/tool-catalog/definitions/commerce.ts",
         "aimeat/src/tool-catalog/definitions/exchange.ts",
@@ -285,9 +289,10 @@
         "aimeat/src/routes/disputes.ts",
         "aimeat/src/routes/csm.ts",
         "aimeat/src/services/trust.ts",
-        "aimeat/src/routes/agents/purchase-limit.ts"
+        "aimeat/src/routes/agents/purchase-limit.ts",
+        "aimeat/src/commerce/session-record.ts"
       ],
-      "digest": "sha256:56caa416867be35d94eedfc1"
+      "digest": "sha256:bf6f1c19ea9414963280c8b2"
     },
     "15. Bookkeeping and business": {
       "reviewedOn": "2026-11-22",
@@ -339,7 +344,7 @@
       "digest": "sha256:55e17db40fcc4e7fc5c8a3f1"
     },
     "18. Federation and your own node": {
-      "reviewedOn": "2026-11-22",
+      "reviewedOn": "2026-11-28",
       "watches": [
         "aimeat/src/routes/federation.ts",
         "aimeat/src/services/federation.ts",
@@ -350,7 +355,7 @@
         "aimeat/src/routes/federation-genesis.ts",
         "aimeat/src/services/personal-tunnel.ts"
       ],
-      "digest": "sha256:cc26dbab2fcea72134d86475"
+      "digest": "sha256:042c4fdb14fd7a3802ea469c"
     },
     "19. Operating a node": {
       "reviewedOn": "2026-11-26",
@@ -684,6 +689,101 @@
       "quote": "an agent cannot do it to itself",
       "holder": "aimeat/test/e2e-agent-stop.ts",
       "holds": "An agent cannot stop or start itself, even with agent:write"
+    },
+    {
+      "quote": "A request's shown name and description must be text of at most 256 and 25 000 characters; anything else is refused with nothing kept",
+      "holder": "aimeat/test/e2e-device-auth-requested-scopes.ts",
+      "holds": "display_name and description past their limits or not text are refused 400 with nothing stored"
+    },
+    {
+      "quote": "so a marked request is one it can only prepare for you",
+      "holder": "aimeat/test/unit/device-sign-in-text.test.ts",
+      "holds": "marks the row for an AI as prepare-only"
+    },
+    {
+      "quote": "an import answers to the same size and key limits as any memory write and stores nothing of a package that goes past them",
+      "holder": "aimeat/test/unit/knowledge-package-writes.test.ts",
+      "holds": "refuses an entry over the value ceiling with 413, and stores nothing of the package"
+    },
+    {
+      "quote": "a clone by an agent that may not publish keeps its copies private and asks you first",
+      "holder": "aimeat/test/e2e-knowledge-package-rules.ts",
+      "holds": "F8: an agent the publish gate asks about clones into private copies"
+    },
+    {
+      "quote": "the export includes the record of each entry, and only the records the reader may read",
+      "holder": "aimeat/test/e2e-knowledge-package-rules.ts",
+      "holds": "F7: the export hands out no private record a public manifest line names"
+    },
+    {
+      "quote": "a reader of a public package does not see a private entry's text",
+      "holder": "aimeat/test/e2e-knowledge-package-rules.ts",
+      "holds": "F4: an inline private entry value is stored in its record and read by its owner"
+    },
+    {
+      "quote": "Sharing with an organism needs the writer to be its member",
+      "holder": "aimeat/test/e2e-knowledge-package-rules.ts",
+      "holds": "F2: an import shares with an organism its member names"
+    },
+    {
+      "quote": "a package shared with an organism shows to its members only while its author is a member",
+      "holder": "aimeat/test/e2e-knowledge-package-rules.ts",
+      "holds": "F5: a package shared with the organism shows to its members while its author is a member, and not after the author leaves"
+    },
+    {
+      "quote": "a pull is served only when it is signed with that key, so a node id that somebody else registers later gets nothing",
+      "holder": "aimeat/test/e2e-package-repository.ts",
+      "holds": "registers under its own key after the grant gets nothing of the first author"
+    },
+    {
+      "quote": "A node that changes its key through the signed key exchange keeps its grants",
+      "holder": "aimeat/test/e2e-package-repository.ts",
+      "holds": "A key rotation signed with the old key moves the node"
+    },
+    {
+      "quote": "the rest are not served until they are bound, and the Security page names them",
+      "holder": "aimeat/test/unit/package-grant-keys.test.ts",
+      "holds": "binds what it can, names the rest on the Security page"
+    },
+    {
+      "quote": "so when the restored version asks for more than you allowed, the app asks you again at its next sign-in",
+      "holder": "aimeat/test/e2e-app-silent-rollback.ts",
+      "holds": "asks once for the restored words"
+    },
+    {
+      "quote": "You can remove a checkout that was not completed; a completed one stays as the record of the purchase",
+      "holder": "aimeat/test/e2e-commerce-session-removal.ts",
+      "holds": "The buyer removes an unfinished session"
+    },
+    {
+      "quote": "A checkout that was not completed is removed by the node a day after it expired",
+      "holder": "aimeat/test/unit/checkout-session-record.test.ts",
+      "holds": "an unfinished session is kept ceil(ttl/60)+24 hours on every writer"
+    },
+    {
+      "quote": "One checkout holds at most one memory value",
+      "holder": "aimeat/test/e2e-commerce-session-removal.ts",
+      "holds": "10c. A line input larger than one memory value is refused 413 QUOTA_EXCEEDED"
+    },
+    {
+      "quote": "a new one counts toward the account's memory key limit and quota (413 `QUOTA_EXCEEDED`)",
+      "holder": "aimeat/test/unit/checkout-session-record.test.ts",
+      "holds": "a new session past the account key limit is refused 413"
+    },
+    {
+      "quote": "opening checkouts is counted per account at the memory write rate (429 `RATE_LIMITED`)",
+      "holder": "aimeat/test/unit/checkout-session-record.test.ts",
+      "holds": "past the memory write tier the account is refused 429"
+    },
+    {
+      "quote": "A peer changes its key only with a key exchange signed by its current key",
+      "holder": "aimeat/test/e2e-federation.ts",
+      "holds": "F1: key-exchange cannot OVERWRITE an active peer key without a current-key signature"
+    },
+    {
+      "quote": "the package grants this node holds for it move to the new key with it",
+      "holder": "aimeat/test/e2e-package-repository.ts",
+      "holds": "A key rotation signed with the old key moves the node"
     }
   ],
   "fileDigests": {
@@ -740,7 +840,7 @@
       "aimeat/src/services/vc-issuer.ts": "abcd750b519d38bc"
     },
     "3. Agents and machine identity": {
-      "aimeat/src/routes/agents/device-auth.ts": "1e89e130eba9feb8",
+      "aimeat/src/routes/agents/device-auth.ts": "6b07804216f48974",
       "aimeat/src/routes/agents/rekey.ts": "b3f2c5f9f467a742",
       "aimeat/src/routes/agents/avatar.ts": "3763b0fbaf724693",
       "aimeat/src/routes/agents/permission-allow.ts": "f5698f57173a2cb5",
@@ -764,7 +864,8 @@
       "aimeat/src/routes/attestations.ts": "3278901c711258d5",
       "aimeat/src/services/attestation.ts": "b1363cf2992dfd40",
       "aimeat/src/routes/docsign.ts": "909eb65a3b5e4227",
-      "aimeat/src/routes/docsign-wallet.ts": "04d5615742f0a5b0"
+      "aimeat/src/routes/docsign-wallet.ts": "04d5615742f0a5b0",
+      "aimeat/src/services/agent/sign-in-text.ts": "6d870107735810c0"
     },
     "4. Access, consent and sharing": {
       "aimeat/src/services/access-guard.ts": "3768de113fc623e5",
@@ -836,18 +937,21 @@
       "aimeat/src/services/workspace-rows/row-schema.ts": "31e80cbaff854066",
       "aimeat/src/services/workspace-rows/row-service.ts": "d11d68697a4264cd",
       "aimeat/src/services/workspace-rows/row-space.ts": "81e86a414994de22",
-      "aimeat/src/services/knowledge/audience.ts": "dc0306b7688d848a",
+      "aimeat/src/services/knowledge/audience.ts": "8c94baddaa15ed72",
       "aimeat/src/services/knowledge/link-owner-keep.ts": "822037c470099c01",
+      "aimeat/src/services/knowledge/manifest-entry-values.ts": "8e07115b6b59b4ff",
       "aimeat/src/services/knowledge/manifest-validator.ts": "fa85443c34ad69dc",
-      "aimeat/src/services/knowledge/manifest-write.ts": "fe35cd192ee51b0a",
+      "aimeat/src/services/knowledge/manifest-write.ts": "a613fd04cbd0efe6",
+      "aimeat/src/services/knowledge/organism-contribute.ts": "c02d4fd6f36a3699",
       "aimeat/src/services/knowledge/overview.ts": "84801f43db62b464",
       "aimeat/src/services/knowledge/package-entry.ts": "c873ea18af7f1374",
-      "aimeat/src/services/knowledge/package-import.ts": "53dc67e680b8db66",
+      "aimeat/src/services/knowledge/package-import.ts": "614ebdd11456083a",
       "aimeat/src/services/knowledge/package-links.ts": "d1f532ced747c653",
+      "aimeat/src/services/knowledge/package-write.ts": "e918c5087bb154b7",
       "aimeat/src/services/knowledge/publish-ask.ts": "1b743e7f5fc92eee",
       "aimeat/src/services/knowledge/review-reach.ts": "54a2a3a7fd25e9fe",
       "aimeat/src/services/knowledge/shared.ts": "433d48b92f2d504d",
-      "aimeat/src/services/knowledge/sharing.ts": "f1da5e0af19e63cf",
+      "aimeat/src/services/knowledge/sharing.ts": "272f248c13c730f4",
       "aimeat/src/services/living/author-prompt.ts": "bff6c29be56cd5fc",
       "aimeat/src/services/living/author.ts": "5b762b1d6a7c7009",
       "aimeat/src/services/living/config-publish.ts": "b4d529f25f59438c",
@@ -905,11 +1009,13 @@
       "aimeat/src/routes/workflows.ts": "efaf105d6380eca6",
       "aimeat/src/routes/cortex.ts": "05d7830ff08fc276",
       "aimeat/src/tool-catalog/definitions/install-sets.ts": "871411aeb42fe872",
-      "aimeat/src/tool-catalog/definitions/packages.ts": "5aaaf8bfc021d7b1",
+      "aimeat/src/tool-catalog/definitions/packages.ts": "b5892d9e1ccbe21f",
       "aimeat/src/routes/tracked-responses.ts": "c909e26202eb2db3",
       "aimeat/src/routes/signals.ts": "8d30230fbe030bb6",
       "aimeat/src/routes/commerce-ucp.ts": "61be124c31e96974",
-      "aimeat/src/routes/commerce-acp.ts": "a46bc118f52567cf"
+      "aimeat/src/routes/commerce-acp.ts": "1c00a01db41356c7",
+      "aimeat/src/services/packages/sale/package-grant-keys.ts": "0c7e0902b0ffbc7f",
+      "aimeat/src/services/packages/sale/package-grant-key-migration.ts": "ca0356afbf8f65f3"
     },
     "9. AI on the node": {
       "aimeat/src/tool-catalog/definitions/living.ts": "eede4baab0b73937",
@@ -946,7 +1052,7 @@
       "aimeat/src/services/design-book/grown-genre.ts": "0d632fb12ce38db0",
       "aimeat/src/services/app/lineage.ts": "626a0b907ec974eb",
       "aimeat/src/services/app/publish-gate.ts": "5599761335d61220",
-      "aimeat/src/services/app/read-gate.ts": "4a22e372eb36d6f8",
+      "aimeat/src/services/app/read-gate.ts": "622627cce5b3004c",
       "aimeat/src/services/app/members.ts": "6acf9e7ce720250a",
       "aimeat/src/services/app/roadmap.ts": "23b742f8e1fb7a18",
       "aimeat/src/services/app/design-spec.ts": "fd9c680938eea231",
@@ -954,7 +1060,8 @@
       "aimeat/src/services/app/visitors.ts": "05abcbde702aa99c",
       "aimeat/src/routes/apps-backup.ts": "853b79dce1939659",
       "aimeat/src/routes/app-store.ts": "dc53cfaa944bf35d",
-      "aimeat/src/services/dependency-map.ts": "376c0e1e7ccf2e18"
+      "aimeat/src/services/dependency-map.ts": "376c0e1e7ccf2e18",
+      "aimeat/src/services/app/rollback-ops.ts": "28ddda4d9b1a465a"
     },
     "11. Served libraries and the Design Book": {
       "aimeat/src/data/library-packs/cortex.ts": "d632582a0d8a1776",
@@ -1041,17 +1148,18 @@
       "aimeat/src/tool-catalog/definitions/moderation.ts": "ae6a9716b37aa0a0"
     },
     "14. Economy, marketplace and payments": {
-      "aimeat/src/tool-catalog/definitions/commerce.ts": "f91433a96c0a5f15",
+      "aimeat/src/tool-catalog/definitions/commerce.ts": "3221b41ddcf0225e",
       "aimeat/src/tool-catalog/definitions/exchange.ts": "c3c1c9721aefc495",
       "aimeat/src/routes/commerce-webhooks.ts": "5b4f839af1b998e2",
       "aimeat/src/services/morsel.ts": "3d5e33c362495127",
-      "aimeat/src/routes/commerce.ts": "4bb84919cdc882e9",
+      "aimeat/src/routes/commerce.ts": "56b0065a54d36e24",
       "aimeat/src/routes/exchange.ts": "24b56cee74596649",
       "aimeat/src/routes/commerce-beneficiaries.ts": "275433a2ba59d0c5",
       "aimeat/src/routes/disputes.ts": "3c507796d3ddbacb",
       "aimeat/src/routes/csm.ts": "50e027af290213ea",
       "aimeat/src/services/trust.ts": "e55c6af6aab06fe2",
-      "aimeat/src/routes/agents/purchase-limit.ts": "58f920ef92036e23"
+      "aimeat/src/routes/agents/purchase-limit.ts": "58f920ef92036e23",
+      "aimeat/src/commerce/session-record.ts": "b210bdf087127315"
     },
     "15. Bookkeeping and business": {
       "aimeat/src/routes/finance-ledger.ts": "d0242a27e002469d",
@@ -1127,7 +1235,7 @@
       "aimeat/src/services/federation.ts": "2e12cd4333480d2d",
       "aimeat/src/services/settlement-ceiling.ts": "52f0cdf4cc08fc18",
       "aimeat/src/routes/federation-peer/introduce.ts": "6ee7adbe954b28eb",
-      "aimeat/src/routes/federation-peer/lifecycle.ts": "2d47de23a8521852",
+      "aimeat/src/routes/federation-peer/lifecycle.ts": "36f48385c72dc43c",
       "aimeat/src/routes/federation-peer/link-invites.ts": "ed52588b41698676",
       "aimeat/src/routes/federation-peer/overview.ts": "f0751a919c1b52d9",
       "aimeat/src/routes/federation-peer/peers.ts": "c7de3acfd2b2bed0",

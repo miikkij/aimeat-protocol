@@ -12,6 +12,8 @@
  * @structure CREW_AGENT_SKILL_ENTRY
  * @usage import { CREW_AGENT_SKILL_ENTRY } from './builtin-skills.crew-agent.js';
  * @version-history
+ *   2026-11-28 -- Section 2: device-authorize takes display_name up to 256 characters and description up to
+ *     25 000 as text, else 400 INVALID_INPUT (secaudit2026nov26).
  *   2026-11-27 -- Section 3: an eval run calls no model on the node; the caller judges a crew's
  *     answers when a case has a judge rubric.
  *   2026-11-27 -- Step 3: a name an operator service holds is refused OPERATOR_SERVICE_KEY, as a proposal too.
@@ -288,7 +290,9 @@ its top level, the sites it may open:
 For a Python crew built on \`aimeat-crewai\`, or any other runtime the owner hosts themselves, the
 agent side starts device authorization (RFC 8628): \`POST /v1/agents/device-authorize\`, which the
 runtime or the connect CLI does, and it shows a code. The runtime names the scopes it needs in that
-call; one that names none gets the node's default set, which cannot take work. The owner approves in
+call; one that names none gets the node's default set, which cannot take work. Its \`display_name\`
+is text of at most 256 characters and its \`description\` text of at most 25 000; anything else
+answers 400 \`INVALID_INPUT\` and nothing is stored. The owner approves in
 profile → Agents and chooses the scopes, and the agent's card keeps what was asked for beside what
 was granted. A runtime reconnecting an agent that already exists signs the call with the key its
 last approval gave it (\`proof\`, which the connect CLI sends); without it the owner is shown a new

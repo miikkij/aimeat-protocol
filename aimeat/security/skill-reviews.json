@@ -68,7 +68,7 @@
       "digest": "sha256:b6ee458c6d631fcc933942fc"
     },
     "node:aimeat-context": {
-      "reviewedOn": "2026-11-27",
+      "reviewedOn": "2026-11-28",
       "watches": [
         "aimeat/src/services/context/index-line.ts",
         "aimeat/src/services/mcp/build-inputs.ts",
@@ -76,7 +76,7 @@
         "aimeat/src/services/context/check.ts",
         "aimeat/src/services/memory-versions/history.ts"
       ],
-      "digest": "sha256:0a8e451f5e480c425b9a222a"
+      "digest": "sha256:fbbd0379ccef760bfcfe06a3"
     },
     "node:aimeat-goal-recipes": {
       "reviewedOn": "2026-11-28",
@@ -305,13 +305,13 @@
       "digest": "sha256:03e6a1ea7cae56de132ca606"
     },
     "node:aimeat-node-guide": {
-      "reviewedOn": "2026-11-27",
+      "reviewedOn": "2026-11-28",
       "watches": [
         "aimeat/src/routes/agents/device-auth.ts",
         "aimeat/src/routes/ghii/register-login.ts",
         "aimeat/src/services/first-steps.ts"
       ],
-      "digest": "sha256:156f9a360c04a3895ef908be"
+      "digest": "sha256:125835477d435219d1f15cfd"
     },
     "node:ai-transparency": {
       "reviewedOn": "2026-11-15",
@@ -344,7 +344,7 @@
       "digest": "sha256:4c41735e286441cee00507fc"
     },
     "node:add-a-crew-agent": {
-      "reviewedOn": "2026-11-27",
+      "reviewedOn": "2026-11-28",
       "watches": [
         "aimeat/src/routes/agents/device-auth.ts",
         "aimeat/src/tool-catalog/scopes.ts",
@@ -352,7 +352,7 @@
         "aimeat/src/routes/agents-v2/agent-proposals.ts",
         "aimeat/src/data/basic-agents.ts"
       ],
-      "digest": "sha256:1cbdf2640c7fddb0ddeb4825"
+      "digest": "sha256:1e9022b9a599056c6d4dfdc6"
     },
     "node:set-up-content-pipeline": {
       "reviewedOn": "2026-11-15",
@@ -451,7 +451,7 @@
       "digest": "sha256:fd789c80ceb4ca0bd991aaab"
     },
     "node:aimeat-data-ownership": {
-      "reviewedOn": "2026-11-27",
+      "reviewedOn": "2026-11-28",
       "watches": [
         "aimeat/src/routes/memory/bulk.ts",
         "aimeat/src/routes/memory/key.ts",
@@ -462,7 +462,7 @@
         "aimeat/src/services/archive.ts",
         "aimeat/src/mcp/organisms.ts"
       ],
-      "digest": "sha256:4e5687c2b4519cf04c28beb1",
+      "digest": "sha256:db12c69b050162d03d0bede3",
       "note": "aimeat/src/mcp/organisms.ts because the skill says leaving through aimeat_organism_leave leaves the agents and roles behind; re-read when that changes."
     },
     "node:aimeat-mcp-servers": {
@@ -789,7 +789,7 @@
       "aimeat/src/static/sdk-libs/phaser/chiptune.js": "4305c95f9370f982"
     },
     "node:aimeat-node-guide": {
-      "aimeat/src/routes/agents/device-auth.ts": "1e89e130eba9feb8",
+      "aimeat/src/routes/agents/device-auth.ts": "6b07804216f48974",
       "aimeat/src/routes/ghii/register-login.ts": "9e661707a2a37950",
       "aimeat/src/services/first-steps.ts": "9deda60684db661e"
     },
@@ -808,7 +808,7 @@
       "aimeat/src/routes/memory/shared.ts": "de90c22e1cf64e0a"
     },
     "node:add-a-crew-agent": {
-      "aimeat/src/routes/agents/device-auth.ts": "1e89e130eba9feb8",
+      "aimeat/src/routes/agents/device-auth.ts": "6b07804216f48974",
       "aimeat/src/tool-catalog/scopes.ts": "f499b8c05ac25a9e",
       "aimeat/src/tool-catalog/definitions/crew.ts": "3c76fad00f358240",
       "aimeat/src/routes/agents-v2/agent-proposals.ts": "d2ee0984b1f5a5d8",
@@ -951,9 +951,9 @@
       "aimeat/src/services/extension/schedules.ts": "94948c01d41b79b4"
     },
     "node:aimeat-data-ownership": {
-      "aimeat/src/routes/memory/bulk.ts": "0f99d67304813006",
+      "aimeat/src/routes/memory/bulk.ts": "af2e81f44094b636",
       "aimeat/src/routes/memory/key.ts": "bf3cfef1d609da32",
-      "aimeat/src/services/memory/bin.ts": "80f0e0ebae113293",
+      "aimeat/src/services/memory/bin.ts": "bc7e1fa0fffbaf09",
       "aimeat/src/routes/memory-hands.ts": "f1a6339a62d0a7d3",
       "aimeat/src/routes/owners/export.ts": "d696d107f043c4e5",
       "aimeat/src/services/owner/erasure.ts": "6b004893754dda02",
@@ -1026,8 +1026,8 @@
       "aimeat/src/services/context/index-line.ts": "635f3d9f01f7cc1d",
       "aimeat/src/services/mcp/build-inputs.ts": "90e8d9b1ac1006ce",
       "aimeat/src/services/context/history-keys.ts": "80323e7765ecfc68",
-      "aimeat/src/services/context/check.ts": "f0768afe110e859c",
-      "aimeat/src/services/memory-versions/history.ts": "fd78285b47179edd"
+      "aimeat/src/services/context/check.ts": "04a1a93ae63315a5",
+      "aimeat/src/services/memory-versions/history.ts": "905cb4c62ee88564"
     },
     "node:aimeat-app-agents": {
       "aimeat/src/models/crew-def-schemas.ts": "d0eb1d777a146bf8",
@@ -1045,7 +1045,7 @@
       "aimeat/src/data/compliance-lia.ts": "9f5985709f737ccf"
     },
     "node:aimeat-find-my-app": {
-      "aimeat/src/mcp/apps.ts": "649c0744d606db11",
+      "aimeat/src/mcp/apps.ts": "cdf93786bdd2c7bc",
       "aimeat/src/tool-catalog/definitions/apps-publish.ts": "fe5938f7a46b5409",
       "aimeat/src/services/usage/usage-read.ts": "84149fb8bd919615",
       "aimeat/public/views/appcat.js": "3b50186cd84bd80a"

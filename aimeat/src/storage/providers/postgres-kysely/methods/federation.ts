@@ -8,6 +8,8 @@
  *   queue (with best-effort mailboxUsedBytes accounting), and the genesis-peer registry. Translated
  *   1:1 from the Prisma (Mongo) provider against the same tables.
  * @version-history
+ *   v1.3.0 — 2026-11-28 — getFederationPeer(nodeId): one peer by its node id, so a caller that needs
+ *     the peers of named node ids reads no whole table (secaudit2026nov26).
  *   v1.2.0 — 2026-10-10 — deliveryProofAt on federation and genesis peers; a federation peer saved
  *     without it keeps the stored pin (migration 0100; secaudit 2026-10-10 I21).
  *   v1.1.0 — 2026-09-25 — A peer's own relay-claim setting and its last claimed and unclaimed relay
@@ -124,6 +126,10 @@ export const federationMethods = {
   },
   async listFederationPeers(this: PostgresKyselyStorage): Promise<FederationPeerRecord[]> {
     return (await this.db.selectFrom('FederationPeer').selectAll().execute()).map(toFederationPeer);
+  },
+  async getFederationPeer(this: PostgresKyselyStorage, nodeId: string): Promise<FederationPeerRecord | null> {
+    const r = await this.db.selectFrom('FederationPeer').selectAll().where('nodeId', '=', nodeId).limit(1).executeTakeFirst();
+    return r ? toFederationPeer(r) : null;
   },
   async deleteFederationPeer(this: PostgresKyselyStorage, nodeId: string): Promise<boolean> {
     const r = await this.db.deleteFrom('FederationPeer').where('nodeId', '=', nodeId).executeTakeFirst();

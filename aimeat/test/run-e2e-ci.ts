@@ -14,6 +14,10 @@
  * @version-history
  *   2026-11-28 -- e2e-signup-optional-email.ts joins the list (not the guard tier): an optional email
  *     at sign-up on the runner's server, which keeps the email gate off.
+ *   2026-11-28 -- e2e-ai-transparency-pool.ts, e2e-anonymous-build-request.ts, e2e-app-silent-rollback.ts,
+ *     e2e-commerce-session-removal.ts and e2e-knowledge-package-rules.ts join the list (not the guard
+ *     tier), each beside the suite its steps moved from so that suite stays under its line baseline
+ *     (secaudit2026nov26).
  *   2026-11-28 -- The suitePort blocks start at 30100 (test/helpers/free-port.ts v2.1.0). Comment only.
  *   2026-11-26 -- e2e-stray-agent-faces.ts joins the list (not the guard tier): the copies of an app's agent
  *     face in visitors' memory are one Security page incident, once, on its own node on 28591.
@@ -670,6 +674,8 @@ const ALL_SUITES = [
     'test/e2e-agent-activity.ts',
     'test/e2e-agent-capabilities.ts',
     'test/e2e-anonymous.ts',
+    // The minted anonymous token reads and sends no build request and reads no account trail (secaudit2026nov26).
+    'test/e2e-anonymous-build-request.ts',
     // The shared anonymous credential and an app listed to members: MCP answers as REST (secaudit2026oct26).
     'test/e2e-anonymous-member-reads.ts',
     'test/e2e-auth-lib.ts',
@@ -798,6 +804,9 @@ const ALL_SUITES = [
     'test/e2e-security-txt.ts',
     'test/e2e-ai-settings-trail.ts',
     'test/e2e-app-silent.ts',
+    // Self-spawns on suitePort(30300): a rollback through another author's app grant asks again at the
+    // silent sign-in; the owner's own rollback stays silent (secaudit2026nov26).
+    'test/e2e-app-silent-rollback.ts',
     // Self-spawns with the portfolio origin ON (28461): the owner's welcome page reads their memory only
     // when its writer may read memory or the owner allowed it (audit H-9).
     'test/e2e-portfolio-read-hold.ts',
@@ -1299,6 +1308,8 @@ const ALL_SUITES = [
     'test/e2e-ai-provider-allowlist.ts',
     'test/e2e-ai-usage-history.ts',
     'test/e2e-ai-provenance.ts',
+    // 25 calls at once to GET /v1/ai-transparency/mine all answer, and its scope word holds (secaudit2026nov26).
+    'test/e2e-ai-transparency-pool.ts',
     'test/e2e-ai-provenance-surfaces.ts',
     'test/e2e-ai-provenance-agent-plane.ts',
     // The REST bodies an agent writes messages, posts and task completions through take the same
@@ -1384,6 +1395,8 @@ const ALL_SUITES = [
     'test/e2e-hooks.ts',
     'test/e2e-hook-when-missing.ts',
     'test/e2e-knowledge.ts',
+    // Import, clone and export of a knowledge package follow the memory rules (secaudit2026nov26 F2 to F9).
+    'test/e2e-knowledge-package-rules.ts',
     // A link row belongs to the namespace of its source package; owner erasure takes the person's rows (secaudit 2026-10, v78, v79).
     'test/e2e-knowledge-link-owner.ts',
     'test/e2e-libs.ts',
@@ -1498,6 +1511,8 @@ const ALL_SUITES = [
     'test/e2e-contract.ts',
     'test/e2e-agent-offers.ts',
     'test/e2e-commerce.ts',
+    // The buyer removes an unfinished checkout session, a completed one is kept, a line input is bounded (secaudit2026nov26).
+    'test/e2e-commerce-session-removal.ts',
     'test/e2e-commerce-holds.ts',
     'test/e2e-compliance-report.ts',
     'test/e2e-attestations.ts',

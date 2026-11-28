@@ -11,6 +11,8 @@
  *   GET /v1/federation/packages (signed by the calling node) · GET /v1/packages/:groupId/config-needs
  *   · POST /v1/package-entitlements/:nodeId/rebind
  * @version-history
+ *   2026-11-28 — The rebind body is checked by PackageGrantRebindSchema through validateBody, its
+ *     public_key and url bounded from models/input-limits.ts (secaudit2026nov26).
  *   2026-11-28 — A grant is bound to its node's key: the grant list names each grant's key state, the
  *     signed listing carries only the grants bound to the key it verified with, and POST
  *     /v1/package-entitlements/:nodeId/rebind binds a node's grants to a new key (secaudit2026nov26).
@@ -40,6 +42,8 @@ import { rebindNodeGrants } from '../services/packages/sale/package-grant-keys.j
 import { verifyPackageNode } from '../services/packages/peer/package-node-auth.js';
 import { packageConfigNeeds } from '../services/packages/compose/package-config-needs.js';
 import { isOperatorCaller, type OperatorAuth } from '../services/operator/override.js';
+import { validateBody, PackageGrantRebindSchema } from '../models/schemas.js';
+import type { z } from 'zod';
 
 export function registerPackageEntitlementRoutes(
     router: Router, config: AimeatConfig, storage: Storage, peers: Map<string, PeerInfo>,
@@ -93,8 +97,8 @@ export function registerPackageEntitlementRoutes(
     // Bind node X's grants to key K: the caller's own grants, or every grant of the node for an
     // operator (services/packages/sale/package-grant-keys.ts). With `url`, the node is registered under
     // K as a grant with `node` registers it.
-    router.post('/v1/package-entitlements/:nodeId/rebind', requireAuth(), requireLocalSession(), requireScope('packages:write'), async (req, res) => {
-        const body = (req.body ?? {}) as Record<string, unknown>;
+    router.post('/v1/package-entitlements/:nodeId/rebind', requireAuth(), requireLocalSession(), requireScope('packages:write'), validateBody(PackageGrantRebindSchema, config.nodeId), async (req, res) => {
+        const body = (req as typeof req & { validated: z.infer<typeof PackageGrantRebindSchema> }).validated;
         const out = await rebindNodeGrants(
             { storage, peers, timeoutMs: config.federationTimeoutMs, thisNodeId: config.nodeId, cap: config.packagePeerCap, securityProfile: config.securityProfile, repository: config.packageRepository },
             await callerOf(req), { nodeId: req.params.nodeId as string, publicKey: body.public_key, url: body.url });

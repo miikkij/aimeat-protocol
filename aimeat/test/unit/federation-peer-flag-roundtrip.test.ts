@@ -19,6 +19,8 @@
  * @structure One round-trip per tier, plus the legacy-row defaults.
  * @usage pnpm exec vitest run test/unit/federation-peer-flag-roundtrip.test.ts
  * @version-history
+ *   2026-11-28 — getFederationPeer(nodeId) returns the same row as the list, and null for an unknown
+ *     or removed id, on both providers (secaudit2026nov26).
  *   2026-10-16 — A run that asks for PostgreSQL and has no DATABASE_URL fails here instead of passing on SQLite alone (QA audit P4-02).
  *   v1.2.0 — 2026-10-10 — The delivery-proof pin (deliveryProofAt) on federation and genesis peers
  *     round-trips, and a save without it keeps it (secaudit 2026-10-10 I21).
@@ -260,6 +262,21 @@ describe('a peer\'s flags survive the round trip', () => {
             expect(row.allowSettlement, `${name}: demoted settlement`).toBe(false);
             expect(row.shareCatalogue, `${name}: demoted catalogue`).toBe(false);
             expect(row.peerMode, `${name}: demoted peerMode`).toBe('private');
+        }
+    }, 30_000);
+});
+
+describe('getFederationPeer reads one peer by its node id', () => {
+    it('returns the row listFederationPeers returns for that id, and null for an unknown id', async () => {
+        for (const { name, storage } of provs) {
+            const nodeId = `aimeat-test-byid-${name}`;
+            await storage.saveFederationPeer(peerAt('contact', nodeId, { publicKey: 'key-byid', relayClaim: 'optional' }));
+            const one = await storage.getFederationPeer(nodeId);
+            expect(one, `${name}: the peer was found by its id`).toEqual(await readBack(storage, nodeId));
+            expect(one?.publicKey, `${name}: its key`).toBe('key-byid');
+            expect(await storage.getFederationPeer(`${nodeId}-unknown`), `${name}: an unknown id`).toBeNull();
+            await storage.deleteFederationPeer(nodeId);
+            expect(await storage.getFederationPeer(nodeId), `${name}: a removed peer`).toBeNull();
         }
     }, 30_000);
 });

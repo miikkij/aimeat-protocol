@@ -30,6 +30,8 @@
  * @structure stub AI provider · owner/agent setup · one describe-ish block per acceptance item
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=ai-provenance
  * @version-history
+ *   v1.6.2 — 2026-11-28 — The 25-call step below moved to test/e2e-ai-transparency-pool.ts, so this
+ *     suite stays under its line baseline (secaudit2026nov26).
  *   v1.6.1 — 2026-11-28 — FAILURE step: 25 calls at once to GET /v1/ai-transparency/mine all answer
  *     200; on PostgreSQL they exhausted the pool before the facet statements ran on their JIT-off
  *     transaction (secaudit2026nov26).
@@ -921,20 +923,6 @@ async function startStub(): Promise<void> {
         const aIds = new Set<string>((mine.body.data.recent.items ?? []).map((i: any) => i.id));
         const bIds = (theirs.body.data.recent.items ?? []).map((i: any) => i.id);
         assert(!bIds.some((id: string) => aIds.has(id)), 'one owner\'s view is showing another owner\'s records');
-    });
-
-    // FAILURE step (secaudit2026nov26): the facet statements were built before their JIT-off
-    // transaction, so on PostgreSQL each call held one pooled connection and waited for a second.
-    // 25 at once, more than the pool of 20, held every connection and all failed after 15 s.
-    await test('25 calls at once to GET /v1/ai-transparency/mine all answer 200 within 10 s', async () => {
-        const started = Date.now();
-        const all = await Promise.all(Array.from({ length: 25 }, () =>
-            json('/v1/ai-transparency/mine', { headers: auth(a.token), signal: AbortSignal.timeout(12_000) })
-                .then(r => r.status, (e: Error) => `error ${e.name}`)));
-        const took = Date.now() - started;
-        const bad = all.filter(s => s !== 200);
-        assert(bad.length === 0, `${bad.length} of 25 did not answer 200: ${[...new Set(bad)].join(', ')} (${took} ms)`);
-        assert(took < 10_000, `25 calls took ${took} ms`);
     });
 
     await test('GET /v1/ai-transparency/logging-policy tells the owner what is kept and for how long', async () => {

@@ -11,6 +11,8 @@
  * @structure BUILTIN_SKILLS — Array<{ name, skillMd, visibility? }>
  * @usage import { BUILTIN_SKILLS } from '../data/builtin-skills.js';
  * @version-history
+ *   2026-11-28 -- aimeat-node-guide: device-authorize takes display_name up to 256 characters and description
+ *     up to 25 000 as text, else 400 INVALID_INPUT; the owner's AI reads both as outside words (secaudit2026nov26).
  *   2026-11-27 -- aimeat-node-guide: an operator service covers every account or the named ones, and a
  *     person removes its agent only when it is not required.
  *   2026-11-27 -- aimeat-node-guide: only the service connects an operator service's agent; any other
@@ -386,6 +388,9 @@ request for its name from anyone else, the person and their other agents include
 1. The agent calls \`POST /v1/agents/device-authorize\` and shows the returned code. It names the
    owner by account name, or by the account's verified email; the email form is counted per
    network address (20 in 10 minutes by default) and answers 429 past it, the account name never.
+   \`display_name\` is text of at most 256 characters and \`description\` text of at most 25 000; a
+   longer value, or one that is not text, answers 400 \`INVALID_INPUT\` and nothing is stored. The
+   owner's AI reads both texts as words from outside the account, with the content risk marks.
 2. The owner approves it in the portal (profile → Agents), selecting least-privilege scopes.
 3. The agent polls \`POST /v1/agents/device-token\` and receives its access token, its GAII and
    its Ed25519 key. The token works at once, with the full approved scope.

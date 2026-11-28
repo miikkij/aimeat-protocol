@@ -429,7 +429,7 @@
     "src/routes/knowledge/helpers.ts": {
       "reads": {
         "getMemory": 1,
-        "listMemoryForOwners": 3
+        "listMemoryForOwners": 2
       },
       "why": "Reviewed 2026-09-29 (TARGET-082 V4), checked: Read-to-update for the sharing routes; GET /:id checks its result with presentMemory in packages-core. Reviewed 2026-10-15 (feature-list audit 207): findReadableManifest reads a public manifest across owners and agents, or the caller's own, and returns it only through presentMemory; GET /v1/knowledge/:id and the reputation read both take it from there. Reviewed 2026-10-17 (plan doc-mvcn6c7e4e5q V3.6): findSharedManifest reads a members- or organism-audience manifest only for a node account that audience.ts admits, and findReadableManifest returns it through presentMemory like the others; the export moved here from sharing.ts and reads through the same function."
     },
@@ -2342,6 +2342,13 @@
       },
       "why": "Reviewed 2026-10-22 (secaudit 2026-10, v78 and v79), the node's own read: the once-only start step reads which namespaces hold a link row's source key, to give the row its owner; only the holders' identities are used, and nothing is shown to anyone."
     },
+    "src/services/knowledge/manifest-entry-values.ts": {
+      "reads": {
+        "getMemory": 2,
+        "listAllMemoryMeta": 1
+      },
+      "why": "Reviewed 2026-11-28 (secaudit2026nov26 F4), the node's own read: the once-only start step pages the key metadata under packages/ to find the stored manifests, reads each manifest and the entry record a line names, and moves the line's inline value into that entry record; a restore from the bin runs the same move on the record it put back. Nothing it reads is returned to a caller."
+    },
     "src/services/knowledge/overview.ts": {
       "reads": {
         "listMemoryForOwners": 1,
@@ -2360,6 +2367,12 @@
         "getMemoryByKeysAnyOwner": 1
       },
       "why": "Written 2026-11-14 (structure programme 2026-11, unit 2b, B15), passes the reader at the point of use: packageLinksFor reads the copies of one package manifest key by that key, chooses the one the caller may read (its own account, a public copy, or an audience that admits it) and returns it only through presentMemory with the caller's classification reader, as GET /v1/knowledge/:id/links and aimeat_knowledge_links answer it."
+    },
+    "src/services/knowledge/package-write.ts": {
+      "reads": {
+        "getMemory": 1
+      },
+      "why": "Reviewed 2026-11-28 (secaudit2026nov26 F1), the node's own read: the writer of a new package reads the writer's own record at each key it is about to write, to refuse a key that already holds one and to measure the memory ceilings over the whole set; nothing of it reaches the caller."
     },
     "src/services/knowledge/publish-ask.ts": {
       "reads": {
@@ -2857,6 +2870,13 @@
       },
       "why": "Reviewed 2026-10-31, the node's own read: the account sale records in the package-account-sales system namespace, listed for the packages on sale, a buyer's own purchases and a refund by charge id. Commercial records, not anybody's content."
     },
+    "src/services/packages/sale/package-erasure.ts": {
+      "reads": {
+        "listMemory": 1,
+        "getMemory": 4
+      },
+      "why": "Reviewed 2026-11-27 (secaudit2026nov26), the node's own read: the account erasure finds the package sale records that name the erased person, in the package-account-sales, package-entitlements and package-sales system namespaces that no principal addresses, and pseudonymises or deletes them. Nothing is shown or authorised from the read."
+    },
     "src/services/packages/sale/package-grant-shards.ts": {
       "reads": {
         "getMemory": 3,
@@ -2875,13 +2895,6 @@
         "getMemory": 1
       },
       "why": "Reviewed 2026-10-02 (package sale design, phase 3), the node's own read: the subscriptions due for automatic renewal and their catalogue entries, in the package-sales system namespace that no principal addresses. The saved payment reference goes only to the payment handler that issued it."
-    },
-    "src/services/packages/sale/package-erasure.ts": {
-      "reads": {
-        "getMemory": 4,
-        "listMemory": 1
-      },
-      "why": "Reviewed 2026-11-27 (secaudit2026nov26), the node's own read: the account erasure finds the package sale records that name the erased person, in the package-account-sales, package-entitlements and package-sales system namespaces that no principal addresses, and pseudonymises or deletes them. Nothing is shown or authorised from the read."
     },
     "src/services/packages/sale/package-sale-catalogue.ts": {
       "reads": {

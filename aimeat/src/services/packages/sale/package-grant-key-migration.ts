@@ -36,10 +36,12 @@
  *   bindPackageGrantKeysOnce()
  * @usage await bindPackageGrantKeysOnce(storage, config);   // server-bootstrap/once-only-keep-steps.ts
  * @version-history
+ *   v1.0.1 — 2026-11-28 — The peers are read by the node ids the grants name (getFederationPeer), not
+ *     as the whole peer table (secaudit2026nov26).
  *   v1.0.0 — 2026-11-28 — Initial (secaudit2026nov26).
  */
 import type { AimeatConfig } from '../../../config.js';
-import type { Storage } from '../../../storage/interface.js';
+import type { Storage, FederationPeerRecord } from '../../../storage/interface.js';
 import type { PackageEntitlement } from './package-entitlements.js';
 import { listAllGrants, writeGrant } from './package-grant-shards.js';
 import { listPeerOrigins, listPendingPeers, pendingExpired, type PeerOrigin, type PendingPeer } from '../../peer/origin.js';
@@ -112,7 +114,12 @@ export async function bindPackageGrantKeysOnce(
     const unbound: Array<{ nodeId: string; groupId: string; reason: string }> = [];
     let bound = 0;
     if (todo.length) {
-      const peers = new Map((await storage.listFederationPeers()).map(p => [p.nodeId, p]));
+      // Only the peers the grants name, one read per distinct node id, never the whole peer table.
+      const peers = new Map<string, FederationPeerRecord>();
+      for (const nodeId of new Set(todo.map(t => t.grant.nodeId))) {
+        const peer = await storage.getFederationPeer(nodeId);
+        if (peer) peers.set(nodeId, peer);
+      }
       const origins = await listPeerOrigins(storage);
       const pending = new Map((await listPendingPeers(storage)).map(p => [p.nodeId, p]));
       const authors = new Map<string, string | undefined>();
