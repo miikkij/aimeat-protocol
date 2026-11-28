@@ -14259,7 +14259,6 @@
   "goalStart.profileKnown": "Tekoälysi tuntee jo työsi profiilistasi, joten kerro suoraan, mitä haluat.",
   "goalStart.messageLabel": "Viesti",
   "goalStart.messageTitle":"Viesti omalle tekoälyllesi",
-  "goalStart.copy": "Kopioi viesti",
   "goalStart.copied": "Kopioitu",
   "goalStart.after": "Tekoälysi kertoo ensin, mitä kykyjä se käyttäisi. Sinä muutat listaa, ja se aloittaa, kun sanot.",
   "goalStart.solo.title": "Rakenna se, mitä tekisit, jos kaikki olisi mahdollista",

@@ -1201,9 +1201,6 @@
    "ownHarness": 1,
    "looseRefusal": 1
   },
-  "test/e2e-federation-peer-consent.ts": {
-   "ownHarness": 1
-  },
   "test/e2e-federation-peer-limits.ts": {
    "ownHarness": 1
   },

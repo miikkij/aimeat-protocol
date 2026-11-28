@@ -16,6 +16,8 @@
  * @structure MODES · composeMessage(mode, dream, org, hasProfile) · default export GoalStart()
  * @usage routed at /v1/goal-start by spa.html; listed in src/data/spa-page-paths.ts
  * @version-history
+ *   v1.1.1 — 2026-11-28 — The message copies under PromptCard's default words, common.copyForAi
+ *     ("Copy the prompt for your AI"), the one name of a prompt copy; it read goalStart.copy.
  *   v1.1.0 — 2026-11-28 — The two sections have no ink slab heading, which read as buttons: the box is
  *     headed by its field label, and the message by the prompt card's own label. The headline is a
  *     statement, and the Finnish text says tekoäly in full where it said AI:si.
@@ -114,7 +116,7 @@ export default function GoalStart() {
 
       <${Section} id="goal-message" plain>
         <${Note} kind="lead">${m('paste')}<//>
-        <${PromptCard} loud label=${t('goalStart.messageTitle')} prompt=${message} copyLabel=${t('goalStart.copy')} copiedLabel=${t('goalStart.copied')} />
+        <${PromptCard} loud label=${t('goalStart.messageTitle')} prompt=${message} copiedLabel=${t('goalStart.copied')} />
         <${Note} kind="hint">${t('goalStart.after')}<//>
       <//>
     <//>`;

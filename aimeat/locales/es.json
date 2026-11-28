@@ -13002,7 +13002,6 @@
   "goalStart.profileKnown": "Tu IA ya conoce tu trabajo por tu perfil, así que di directamente lo que quieres.",
   "goalStart.messageLabel": "Mensaje",
   "goalStart.messageTitle":"Tu mensaje para tu propia IA",
-  "goalStart.copy": "Copiar el mensaje",
   "goalStart.copied": "Copiado",
   "goalStart.after": "Tu IA te dice primero qué capacidades usaría. Tú cambias la lista, y empieza cuando lo digas.",
   "goalStart.solo.title": "Construye lo que harías si todo fuera posible",

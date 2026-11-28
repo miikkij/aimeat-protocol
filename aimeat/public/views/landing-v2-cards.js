@@ -39,6 +39,7 @@ import htm from 'htm';
 const html = htm.bind(h);
 import { t } from '/js/i18n.js';
 import { openAppSandboxed } from '/js/app-sandbox.js';
+import { apiGet } from '/js/api.js';
 import { CopyButton } from '/components/CopyButton.js';
 import { swallowed } from '/js/swallowed.js';
 import { date as fmtDate } from '/js/format.js';
@@ -139,7 +140,7 @@ export function PromptCards() {
       const missingRefs = CARDS.map((c) => c.app).filter((ref) => ref && !have.has(ref));
       await Promise.all(missingRefs.map((ref) => {
         const stem = ref.split('/')[1].replace(/\.html$/, '');
-        return fetch(`/v1/apps?q=${encodeURIComponent(stem)}&limit=5`).then((r) => r.json())
+        return apiGet(`/v1/apps?q=${encodeURIComponent(stem)}&limit=5`)
           .then((j) => { for (const a of j?.data?.apps || []) have.add(`${a.owner}/${a.filename}`); })
           .catch((err) => swallowed('landing-v2: card app lookup', err));
       }));
@@ -203,7 +204,7 @@ const WALL_FIRST_PAGE = 12;
 let appsOnce = null;
 function listPublicApps() {
   if (!appsOnce) {
-    appsOnce = fetch('/v1/apps?sort=newest&limit=200').then((r) => r.json())
+    appsOnce = apiGet('/v1/apps?sort=newest&limit=200')
       .then((j) => j?.data?.apps || [])
       .catch((err) => { swallowed('landing-v2: apps listing', err); appsOnce = null; return []; });
   }

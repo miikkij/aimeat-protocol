@@ -13493,7 +13493,6 @@
   "goalStart.profileKnown": "Your AI already knows your work from your profile, so go straight to what you want.",
   "goalStart.messageLabel": "Message",
   "goalStart.messageTitle":"Your message to your own AI",
-  "goalStart.copy": "Copy the message",
   "goalStart.copied": "Copied",
   "goalStart.after": "Your AI first tells you which capabilities it would use. You change the list, and it starts when you say so.",
   "goalStart.solo.title": "Build what you would do if everything were possible",
