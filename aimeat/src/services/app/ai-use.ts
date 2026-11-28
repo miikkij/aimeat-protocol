@@ -23,6 +23,10 @@
  * @usage
  *   const aiUse = await appAiUse(storage, config, app);   // → applyServeMarks({ aiUse: … })
  * @version-history
+ *   2026-11-28 -- The skills are counted by who the app is offered to (readableByAudience): an
+ *     owner-only skill on an app only its owner is offered, and an organism's skill on that
+ *     organism's app, count as a public skill does. The owner of a personal app found no mark on
+ *     it although its skill was bound (Jouni, 2026-11-28).
  *   2026-11-04 -- The cached counts carry the app owner's memory tag, so a change to the tool manifest
  *     that only the owner reads still drops them (codebase analysis 2026-11-03, item C4).
  *   v1.0.1 -- 2026-10-11 -- The gated test reads the app's pacing amount (appIsPaced); a morsel is pacing, not a price.
@@ -38,10 +42,11 @@ import { logger } from '../../utils/logger.js';
 import { localAccountName } from '../../utils/gaii.js';
 import { appAiUseOn, type AppAiUse } from '../../utils/app-ai-use-badge.js';
 import { appIsPaced } from './pacing.js';
+import { legalAudienceOf } from '../app-build/legal-readiness.js';
 export type { AppAiUse } from '../../utils/app-ai-use-badge.js';
 
 /** The fields of an app record the decision reads. */
-type AppFacts = Pick<AppRecord, 'ownerName' | 'ownerGaii' | 'filename' | 'accessCode' | 'operatorHidden' | 'manifest'>;
+type AppFacts = Pick<AppRecord, 'ownerName' | 'ownerGaii' | 'filename' | 'accessCode' | 'operatorHidden' | 'manifest' | 'access' | 'parked' | 'community'>;
 
 /** True when an app must not be described on a public surface (gated, taken first for its pacing amount, or moderated away). */
 export function appHiddenFromPublicSurfaces(
@@ -51,6 +56,19 @@ export function appHiddenFromPublicSurfaces(
   if (app.operatorHidden) return true;
   if (appIsPaced(config, app.manifest)) return true;
   return false;
+}
+
+/**
+ * Whether the people this app is offered to may read a skill of that visibility. The mark is
+ * written into the page at serve time, for whoever opens it, so it counts by the app's audience
+ * and not by one reader: a public skill always; a skill readable by its owner alone on an app only
+ * the owner is offered (unlisted and for signed-in members); a skill of one organism on an app
+ * offered to that organism's members. The guide page lists what the signed-in reader may read.
+ */
+function readableByAudience(app: AppFacts, visibility: string | undefined): boolean {
+  if (visibility === 'public') return true;
+  if (visibility === 'owner') return legalAudienceOf(app) === 'nobody-else';
+  return typeof app.access === 'string' && app.access.startsWith('organism:') && visibility === app.access;
 }
 
 /** The guide page for one app: how a person's AI, an agent or a program uses it. */
@@ -73,7 +91,7 @@ export async function appAiUse(storage: Storage, config: AimeatConfig, app: AppF
     // domain:skills, a republish says domain:apps. The 60-second TTL is the backstop only.
     const { tools, skills } = await cached(`appaiuse:${app.ownerGaii}:${app.filename}`, TTL.dashboard, async () => ({
       tools: publicManifestTools(await storage.getMemory(app.ownerGaii, appToolsKey(app.filename)))?.length ?? 0,
-      skills: (await listSkillsByBinding(storage, config, binding, { ownerName: null })).length,
+      skills: (await listSkillsByBinding(storage, config, binding, { ownerName: app.ownerName })).filter(s => readableByAudience(app, s.visibility)).length,
       // The tool manifest is the app owner's record at whatever level the owner keeps it: the owner's
       // tag drops the counts when only the owner reads the changed record (process-buffers.ts).
     }), ['domain:memory', `owner:${localAccountName(app.ownerGaii)}:memory`, 'domain:skills', 'domain:apps']);

@@ -142,6 +142,27 @@ await test('A public skill of the owner bound to the app counts', async () => {
     assert(html.includes('App tools: 1') && html.includes('Skills: 1'), 'the skill did not count');
 });
 
+// Seen red on the count that read public skills only: the owner of a personal app, whose skill is
+// readable by the owner alone, opened the app and found no mark, and concluded it had no AI part.
+await test('An owner-only skill counts on an app only its owner is offered, and not on one offered to anyone', async () => {
+    const pub = await json('/v1/skills', auth(aToken, {
+        method: 'POST', body: JSON.stringify({ skill_md: skillMd('ai-use-own', `app:${ownerAName}/${PRIVATE_FILE}`), visibility: 'owner' }),
+    }));
+    assert(pub.status === 201, `skill publish ${pub.status}: ${JSON.stringify(pub.body)}`);
+    // Offered to anyone: a visitor could not read the skill, so the mark does not promise it.
+    assert(!(await served(PRIVATE_FILE)).includes(MARK), 'an owner-only skill counted on an app offered to anyone');
+    const narrowed = await json(`/v1/apps/${PRIVATE_FILE}`, auth(aToken, { method: 'PATCH', body: JSON.stringify({ listing: 'unlisted', open_to: 'signed-in' }) }));
+    assert(narrowed.status === 200, `narrow: ${narrowed.status} ${JSON.stringify(narrowed.body?.error)}`);
+    const res = await fetch(`${BASE}/v1/apps/${ownerAName}/${PRIVATE_FILE}?mode=inline`, { headers: { Authorization: `Bearer ${aToken}` } });
+    assert(res.status === 200, `the owner opens their own app: ${res.status}`);
+    const html = await res.text();
+    assert(html.includes(MARK) && html.includes('Skills: 1'), 'the owner\'s own skill does not show on the owner\'s own app');
+    // What the guide page reads for a signed-in reader: the skills that reader may read.
+    const skillsOf = async (tok?: string) => (await json(`/v1/apps/${ownerAName}/${PRIVATE_FILE}/skills`, tok ? auth(tok) : {})).body.data?.skills?.length;
+    assert(await skillsOf(aToken) === 1, 'the owner reads their skill of the app');
+    assert(await skillsOf(bToken) === 0 && await skillsOf() === 0, 'another account and a visitor read none');
+});
+
 await test('A manifest another account planted with a binding to this app does not count', async () => {
     const now = new Date().toISOString();
     const planted = await json('/v1/memory', auth(bToken, {

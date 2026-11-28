@@ -15,11 +15,18 @@
  *   comes from GET /v1/skills/<name>, which answers a public skill without sign-in. Nothing here is
  *   a second copy of what the node decides.
  *
+ *   A SIGNED-IN READER ALSO GETS THEIR OWN. GET /v1/apps/<owner>/<file>/skills with the reader's
+ *   session answers the bound skills that reader may read (the owner's own on a personal app, an
+ *   organism's for its members), and they are listed after the public ones. The node decides which.
+ *
  *   The page wears the showroom face of the connect story (build-story.css, the ld-sh-* parts);
  *   its own sheet, css/views/use-with-ai.css (uwa- prefix), lays out the lists and nothing more.
  * @structure parseAppPath · exampleInput · prompts · ToolRow · SkillRow · default export UseWithAi
  * @usage routed at /v1/use-with-ai/<owner>/<file> by spa.html; served by routes/portal.ts
  * @version-history
+ *   v1.1.0 -- 2026-11-28 -- A signed-in reader is shown the bound skills they may read beside the
+ *     public ones, and a skill's text is read with the session: the owner of a personal app read
+ *     "no skills" for a skill they had bound.
  *   v1.0.1 -- 2026-11-20 -- The MCP prompt names the app without `.html`, the name the node resolves.
  *   v1.0.0 -- 2026-10-09 -- Initial (wish-ai-skill-and-ai-app-tool-badges-on-a-published-app-with-a-pa).
  */
@@ -28,6 +35,7 @@ import { useState, useEffect } from 'preact/hooks';
 import htm from 'htm';
 import { t } from '/js/i18n.js';
 import { showLoginModal, getSession } from '/js/services/auth.js';
+import { apiGet } from '/js/api.js';
 import { swallowed } from '/js/swallowed.js';
 import { PromptCard } from '/components/PromptCard.js';
 
@@ -146,6 +154,9 @@ export default function UseWithAi({ navigate }) {
   const [texts, setTexts] = useState({});
   const [open, setOpen] = useState({});
   const [signedIn, setSignedIn] = useState(false);
+  const [own, setOwn] = useState([]);
+  // True once the signed-in reader's own skills were asked for and answered (or failed).
+  const [ownRead, setOwnRead] = useState(false);
 
   useEffect(() => {
     try { setSignedIn(!!getSession()); } catch (err) { swallowed('use-with-ai: session', err); }
@@ -159,15 +170,28 @@ export default function UseWithAi({ navigate }) {
       .catch((err) => { swallowed('use-with-ai: listing', err); setFailed(true); });
   }, [where && where.owner, where && where.file]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const skills = (listing && listing.app_surface && listing.app_surface.skills) || [];
+  // A signed-in reader also gets the skills of the app that this reader may read and a visitor may
+  // not: the owner's own on a personal app, an organism's for its members. The public listing above
+  // holds public skills only, so the owner of a personal app read "no skills" for a skill they had.
+  useEffect(() => {
+    if (!where || !signedIn) return;
+    setOwnRead(false);
+    apiGet(`/v1/apps/${encodeURIComponent(where.owner)}/${encodeURIComponent(where.file)}/skills`)
+      .then((b) => setOwn((b && b.data && b.data.skills) || []))
+      .catch((err) => { swallowed('use-with-ai: the reader\'s skills', err); })
+      .finally(() => setOwnRead(true));
+  }, [signedIn, where && where.owner, where && where.file]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const publicSkills = (listing && listing.app_surface && listing.app_surface.skills) || [];
+  const skills = [...publicSkills, ...own.filter((s) => !publicSkills.some((p) => p.ref === s.ref))];
 
   // The first skill's text goes into the chat prompt; any skill's text opens under its row.
   const readSkill = (ref) => {
     const url = skillUrl(ref);
     if (!url || texts[ref] !== undefined) return;
     setTexts((s) => ({ ...s, [ref]: null }));
-    fetch(url)
-      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`skill ${r.status}`))))
+    // With the session when there is one: a skill only this reader may read answers nobody else.
+    (signedIn ? apiGet(url) : fetch(url).then((r) => (r.ok ? r.json() : Promise.reject(new Error(`skill ${r.status}`)))))
       .then((b) => setTexts((s) => ({ ...s, [ref]: (b && b.data && b.data.skill && b.data.skill.fileContents && b.data.skill.fileContents['SKILL.md']) || '' })))
       .catch((err) => { swallowed('use-with-ai: skill', err); setTexts((s) => ({ ...s, [ref]: '' })); });
   };
@@ -180,7 +204,10 @@ export default function UseWithAi({ navigate }) {
     if (!showLoginModal({ tab, onLogin: go })) navigate('/v1/portal');
   };
 
-  if (failed) {
+  // Nothing this reader may use: no public tool, no public skill, and none of the reader's own
+  // (a visitor on an app whose skill only its owner reads). The same words as an app that is not public.
+  const nothingHere = !!listing && !(listing.tools || []).length && !skills.length && (!signedIn || ownRead);
+  if (failed || nothingHere) {
     return html`
       <div class="ld bs uwa">
         <section class="bs-head uwa-head"><div class="bs-head-copy">
