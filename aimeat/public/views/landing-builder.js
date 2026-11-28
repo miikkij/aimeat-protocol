@@ -22,6 +22,10 @@
  *   OtherAi · BuildAppPrompt · BuildInvite
  * @usage import { BuildInvite } from './landing-builder.js';
  * @version-history
+ *   v2.3.0 — 2026-11-28 — The connect button reads common.connectAiCta ("Connect the AI you already
+ *     use"), the one name of that action; landing.genConnectBtn is gone. BuildInvite takes
+ *     `numbered` (default true): false leaves out the line of steps and the numbers on the builder's
+ *     parts, for a page whose own steps are numbered (build-story.js).
  *   v2.2.1 — 2026-11-28 — The connected invite's line no longer starts "Click here and start": the
  *     card is the thing pressed, and on the build story page the builder is already open.
  *   v2.2.0 — 2026-11-19 — The long prompt for an AI that cannot connect is the Atelier specification
@@ -179,7 +183,11 @@ function OtherAi({ idea }) {
     </div>`;
 }
 
-function BuildAppPrompt() {
+/** A step's head: its number, when the steps are numbered, and its words. */
+const StepHead = ({ n, numbered, children }) => html`
+  <div class="ld-gen-head">${numbered ? html`<span class="ld-gen-num">${n}</span>` : ''}<span>${children}</span></div>`;
+
+function BuildAppPrompt({ numbered = true }) {
   // Restored from the tab, so the idea survives the round trip through the connect page and
   // registration; without this they come back to an empty box and describe their app again.
   const saved = readBuilderDraft();
@@ -199,20 +207,20 @@ function BuildAppPrompt() {
       <p class="ld-gen-intro">${tr('landing.genIntroConnected', 'Your own AI builds the app and publishes it here. It reads this service\'s build instructions first, asks you a few questions and waits for your yes before it builds.')}</p>
 
       ${first ? html`<div class="ld-gen-step">
-        <div class="ld-gen-head"><span class="ld-gen-num">1</span><span>${tr('landing.genConnectStep', 'Connect your AI')}</span></div>
+        <${StepHead} n=${1} numbered=${numbered}>${tr('landing.genConnectStep', 'Connect your AI')}<//>
         <p class="ld-gen-hint">${tr('landing.genConnectHint', 'Claude, ChatGPT and many other AIs connect to this service. You do it once, and after that your AI builds, publishes and fixes your apps.')}</p>
-        <a class="btn-outline ld-gen-action" href="/v1/connect-your-ai">${tr('landing.genConnectBtn', 'Connect your AI')}</a>
+        <a class="btn-outline ld-gen-action" href="/v1/connect-your-ai">${tr('common.connectAiCta', 'Connect the AI you already use →')}</a>
       </div>` : ''}
 
       <div class="ld-gen-step">
-        <div class="ld-gen-head"><span class="ld-gen-num">${first + 1}</span><span>${tr('landing.genStep1', 'Describe your app')}</span></div>
+        <${StepHead} n=${first + 1} numbered=${numbered}>${tr('landing.genStep1', 'Describe your app')}<//>
         <textarea class="ld-gen-idea" rows="3" maxLength=${INPUT_LIMITS.text} value=${idea} onInput=${(e) => setIdea(e.target.value)}
           aria-label=${tr('landing.genStep1', 'Describe your app')}
           placeholder=${tr('landing.genIdeaPh', 'Describe what the app should do…')}></textarea>
       </div>
 
       <div class="ld-gen-step">
-        <div class="ld-gen-head"><span class="ld-gen-num">${first + 2}</span><span>${tr('landing.genGiveStep', 'Give the prompt to your AI')}</span></div>
+        <${StepHead} n=${first + 2} numbered=${numbered}>${tr('landing.genGiveStep', 'Give the prompt to your AI')}<//>
         <p class="ld-gen-hint">${tr('landing.genGiveHint', 'Copy the prompt and paste it into your connected AI. It asks what it needs to know, shows you what it will build and waits for your yes. It publishes the finished app itself and gives you its address.')}</p>
         <div class="ld-gen-preview-label">${tr('landing.genPreview', 'Prompt preview')}</div>
         <div class="ld-gen-preview">${prompt}</div>
@@ -234,7 +242,7 @@ function BuildAppPrompt() {
 
    The line invites the click and stops short of the old "no account needed to start", which was
    false: anonymous access is off, so an app only reaches the server behind a login. */
-export function BuildInvite({ openByDefault = false } = {}) {
+export function BuildInvite({ openByDefault = false, numbered = true } = {}) {
   // Shut by default, but a draft left in this tab means the visitor was mid-thought: open onto it.
   // openByDefault is the block's own setting (portal.build-invite) and the build-story page's
   // choice: there the generator IS the page's last word, so it starts open.
@@ -248,14 +256,16 @@ export function BuildInvite({ openByDefault = false } = {}) {
           <span class="ld-invite-sub">${tr('landing.inviteSubConnected', 'Your own AI builds the app and publishes it here.')}</span>
         `}
         open=${open} onToggle=${() => setOpen(o => !o)}>
-        <div class="ld-loop">
+        ${/* On a page that numbers its own steps (the build story) the builder tells no second
+              list: neither this line of steps nor the numbers on its parts. */''}
+        ${numbered ? html`<div class="ld-loop">
           ${connected === false ? html`<span class="ld-loop-step">① ${tr('landing.loopConnect1', 'Connect your AI')}</span>
           <span class="ld-loop-arrow">→</span>` : ''}
           <span class="ld-loop-step">${connected === false ? '②' : '①'} ${tr('landing.loopConnect2', 'Describe your app and give your AI the prompt')}</span>
           <span class="ld-loop-arrow">→</span>
           <span class="ld-loop-step">${connected === false ? '③' : '②'} ${tr('landing.loopConnect3', 'Your AI builds and publishes the app. Share the link.')}</span>
-        </div>
-        <${BuildAppPrompt} />
+        </div>` : ''}
+        <${BuildAppPrompt} numbered=${numbered} />
       <//>
     </section>
   `;

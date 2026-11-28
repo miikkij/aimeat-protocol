@@ -14,11 +14,15 @@
  *   prompt, fetched the same way the builder fetches it. Beat four shows real cards from the wall
  *   with the visitor's own slotted in among them.
  *
- *   NO CONNECTOR IS NEEDED FOR ANY OF THIS, and the page says so where it matters: that is the
- *   whole reason the prompt-driven road exists.
+ *   NO CONNECTOR IS NEEDED FOR THE PASTE STEPS, and the second step says so; the headline only says
+ *   that no coding is needed, because the third step offers to connect the AI.
  * @structure default export BuildStory({ navigate })
  * @usage routed at /v1/how-an-app-builds by spa.html; listed in routes/portal.ts spaRoutes
  * @version-history
+ *   v1.3.0 -- 2026-11-28 -- One numbered list on the page: the four steps. The builder at the end
+ *     draws no line of steps and no numbers of its own (BuildInvite numbered=false), and the
+ *     headline says "No coding needed." where it said no connector was needed next to a step that
+ *     connects.
  *   v1.2.0 -- 2026-11-28 -- The steps are told once: the rail of the four steps and the lead that
  *     announced them are gone. The second step shows one sentence and the copy button
  *     (common.copyForAi) instead of the prompt's first 600 characters and its contents as tags. In
@@ -88,7 +92,7 @@ export default function BuildStory({ navigate }) {
     <div class="ld bs" ref=${rootRef}>
       <section class="bs-head bs-head--single">
         <div class="bs-head-copy">
-          <span class="ld-sh-kicker">${tr('story.kicker', 'No coding. No connector needed.')}</span>
+          <span class="ld-sh-kicker">${tr('story.kicker', 'No coding needed.')}</span>
           <h1 class="bs-title">
             <span>${tr('story.title1', 'From a sentence')}</span>
             <span>${tr('story.title2', 'to an app on the front page')}</span>
@@ -180,7 +184,7 @@ export default function BuildStory({ navigate }) {
       <section class="bs-builder" id="bs-builder">
         <h2 class="ld-sh-h2">${tr('story.builderTitle', 'The builder, open, right here')}</h2>
         <p class="ld-sh-text bs-builder-lead">${tr('story.builderLead', 'Write your idea below, and the builder makes the prompt for your AI.')}</p>
-        <${BuildInvite} openByDefault=${true} />
+        <${BuildInvite} openByDefault=${true} numbered=${false} />
       </section>
     </div>`;
 }

@@ -36,6 +36,8 @@
  * @structure Detail({ app, onClose }) · SECTION_IDS
  * @usage html`<${Detail} app=${cat.detail} onClose=${closeDetail} />`
  * @version-history
+ *   2026-11-28 — On somebody else's app (a visitor, not a builder) the group "What this is" comes
+ *     first and the group with the actions after it, so the page opens on what the app is.
  *   2026-11-28 — shotUrl is empty for an app whose listing row says it has no screenshot
  *     (has_screenshot false), so the page no longer asks for a picture that answers 404.
  *   2026-11-27 — The section "Members" (sections/members.js).
@@ -274,7 +276,10 @@ function DetailView({ given, onClose }) {
   // only the versions and the actions anybody may take, so it is named after the app, not after editing.
   const groupTitle = (g) => (g.id === 'edit' && !isOwn ? 'detail.groupApp' : g.title);
   const att = attentionOf(d, isOwn ? kunto(row, cat.skillsBound || new Set()) : null);
-  const groups = GROUPS.map((g) => ({ ...g, mods: g.ids.map((id) => modules[id]).filter((mod) => mod && shows(mod, d)) }))
+  // A visitor reads what the app is first: the first group holds only the source and the prompt
+  // (Actions), which on another person's app come after the facts about it.
+  const order = isOwn || isBuilder ? GROUPS : [...GROUPS.filter((g) => g.id === 'what'), ...GROUPS.filter((g) => g.id !== 'what')];
+  const groups = order.map((g) => ({ ...g, mods: g.ids.map((id) => modules[id]).filter((mod) => mod && shows(mod, d)) }))
     .filter((g) => g.mods.length);
   const visible = groups.flatMap((g) => g.mods.map((mod) => ({ mod, group: g })));
   visible.forEach(({ mod }) => ids.push(DOM_ID(mod.meta.id)));

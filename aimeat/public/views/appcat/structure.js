@@ -22,6 +22,9 @@
  * @structure AppStructure (default) · StepsSection · SidePanel · LiveLine
  * @usage routed at /v1/appcat/structure by spa.html (and portal.ts spaRoutes).
  * @version-history
+ *   v1.3.1 — 2026-11-28 — The live box is drawn only when the AI has left a line: alone, "The page
+ *     updates itself as the work goes on" stood in a near-empty box. The page sets its own tab title
+ *     ("Your app's structure: <app> · AIMEAT") in the page language, where the tab read "AIMEAT".
  *   v1.3.0 — 2026-11-28 — Usability review: a missing step's mark and the next step's box are in the
  *     waiting colour (Mark status attention, Box waiting), because both wait for the person, and a step
  *     the AI has in progress is no longer drawn in it; the six "Open in the catalogue" buttons on the
@@ -184,12 +187,14 @@ function SidePanel({ s, appRef: ref, navigate }) {
 function LiveLine({ s }) {
   const now = s.plan?.now;
   const working = !!now && s.steps.some((step) => step.id === 'build' && step.state === 'progress');
-  const who = now?.by && now.by.includes('#') ? now.by.slice(0, now.by.indexOf('#')) : x('structure.ai');
+  // With no line from the AI there is nothing to say live: a box holding only "the page updates
+  // itself" stood empty on every app nobody was building, so the box is drawn only with a line in it.
+  if (!now) return null;
+  const who = now.by && now.by.includes('#') ? now.by.slice(0, now.by.indexOf('#')) : x('structure.ai');
   return html`<${Box}>
     <${Line} wrap align="center">
-      ${now ? html`${working ? html`<${Mark} live>${x('structure.live.working', { who })}<//>` : html`<${Mark}>${x('structure.live.last')}<//>`}
-        <${Note} inline>${now.text}<//><${Mark} kind="time">${time(now.at, { hour: '2-digit', minute: '2-digit' })}<//>`
-        : html`<${Note} inline>${x('structure.live.idle')}<//>`}
+      ${working ? html`<${Mark} live>${x('structure.live.working', { who })}<//>` : html`<${Mark}>${x('structure.live.last')}<//>`}
+      <${Note} inline>${now.text}<//><${Mark} kind="time">${time(now.at, { hour: '2-digit', minute: '2-digit' })}<//>
     <//>
   <//>`;
 }
@@ -215,6 +220,15 @@ export default function AppStructure({ navigate }) {
   }, []);
 
   useEffect(() => { load(); }, [load]);
+  // The tab names this page in the page language: the page has no h1 for the shell to title it from,
+  // so it read the bare "AIMEAT". The app's name follows once it is read.
+  const appName = state.s?.name || '';
+  useEffect(() => {
+    const title = () => { document.title = `${x('structure.title')}${appName ? ': ' + appName : ''} · AIMEAT`; };
+    title();
+    const off = onLocaleChange(title);
+    return () => { if (typeof off === 'function') off(); };
+  }, [appName]);
   // The stream that dispatches `aimeat-live-update`: this route opens it, as the home's routes do.
   useEffect(() => (session ? relayLiveUpdates(() => getSession()?.jwt) : undefined), [session]);
   // The node says when the plan or the app changed; the page reads again then, and never on a timer.

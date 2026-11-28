@@ -15,6 +15,8 @@
  * @structure meta (with doors) · AboutSection({ d }) · OwnText({ about })
  * @usage loaded by the detail view: import('./sections/about.js')
  * @version-history
+ *   v1.4.0 — 2026-11-28 — Usability review: the description is no longer repeated over the facts (the
+ *     masthead shows it), and the "Markdown for agents" fact is the owner's and the builders' only.
  *   v1.3.0 — 2026-11-06 — The owner's text about the app ("About this app", manifest.about, written in
  *     the Search section) under the facts, as Markdown in the text's own language (TARGET-093).
  *   v1.2.0 — 2026-10-18 — The Edit door is the owner's only.
@@ -137,7 +139,6 @@ function Editor({ d }) {
 export default function AboutSection({ d }) {
   if (d.aboutEditing) return html`<${Editor} d=${d} />`;
   const m = d.meta;
-  const shown = (m.descriptions && m.descriptions[d.lang]) || m.description || '';
   const bytes = d.work.b64 ? Math.round(d.work.b64.length * 0.75) : 0;
   const f = m.forkedFrom;
   const fmd = (d.manifest && d.manifest.formatMd) || m.formatMd;
@@ -150,11 +151,15 @@ export default function AboutSection({ d }) {
     { k: x('detail.created'), v: d.work.shotAt ? dateTime(d.work.shotAt) : '—' },
     { k: x('detail.usesCortex'), v: m.usesCortex && m.usesCortex.length ? m.usesCortex.join(', ') : '—' },
     f && f.owner && f.filename ? { k: x('detail.forkedFrom'), v: f.owner + '/' + f.filename + (f.version ? ' v' + f.version : '') } : null,
-    // Who answers ?format=md: the app's own extension action (aimeat-format-md), or the node's fallback.
-    { k: x('detail.formatMd'), v: fmd ? x('detail.formatMdApp', { extension: fmd.extension, action: fmd.action }) : x('detail.formatMdNode') },
+    // Who answers ?format=md: the app's own extension action (aimeat-format-md), or the node's
+    // fallback. A builder's fact: the owner and the people building the app read it.
+    d.isOwn || d.isBuilder
+      ? { k: x('detail.formatMd'), v: fmd ? x('detail.formatMdApp', { extension: fmd.extension, action: fmd.action }) : x('detail.formatMdNode') }
+      : null,
   ];
+  // The description is not repeated here: the masthead above shows it in the same words
+  // (detail-head.js DetailHead's desc), and the page said it twice.
   return html`
-    ${shown ? html`<${Note} kind="lead" chapter>${shown}<//>` : null}
     <${Facts} tiles rows=${rows} />
     <${OwnText} about=${m.about} />`;
 }

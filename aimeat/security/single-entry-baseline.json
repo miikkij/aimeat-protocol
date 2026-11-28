@@ -1060,10 +1060,6 @@
         "count": 1,
         "why": "UNREVIEWED"
       },
-      "public/views/landing-v2-projector.js": {
-        "count": 1,
-        "why": "UNREVIEWED"
-      },
       "public/views/landing-wall.js": {
         "count": 2,
         "why": "UNREVIEWED"

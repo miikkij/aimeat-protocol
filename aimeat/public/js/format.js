@@ -35,6 +35,8 @@
  *   morsels(625)                 → "625 morsels" — never a currency symbol
  *   priceAndPacing(offer, t)     → "Free · pacing 5 morsels" / "1,00 € · pacing 5 morsels"
  * @version-history
+ *   v2.11.0 — 2026-11-28 — num(n, opts): Intl.NumberFormat options pass through, so a figure with fixed
+ *     decimals is still the reader's own format (the chat's "5,00 USD" printed "5.00" on a Finnish page).
  *   v2.10.0 — 2026-11-21 — percent(): a percentage in the reader's own format, for the economy
  *     page, which picked its decimal comma by the page's language (docs/pitfalls.md §81); compact():
  *     a short count, for the home overview, which wrote "1,2 t." for every reader.
@@ -141,9 +143,11 @@ function withZone(opts) {
  * A thousands separator is a space in Finnish, a comma in English and a full stop in German, and
  * getting it wrong is the kind of thing a person notices without being able to say why.
  */
-export function num(n) {
+export function num(n, opts) {
   if (typeof n !== 'number' || !Number.isFinite(n)) return String(n ?? '—');
-  try { return n.toLocaleString(tag()); } catch { return String(n); }
+  // opts (Intl.NumberFormat options) fix the decimals where a figure needs them, such as an amount
+  // whose currency the sentence names in words ("5,00 USD").
+  try { return n.toLocaleString(tag(), opts); } catch { return String(n); }
 }
 
 /** A date alone: no clock, so no zone label is ever needed. */

@@ -11,6 +11,7 @@
  * @usage import { NODE_URL, APEX_URL, AUTH_PROVIDERS, appDeclaredScopes } from './config.js';
  * @version-history
  *   v1.4.0 — 2026-11-11 — signInText(kind, lang): the operator's sign-in headline and line per language, from the auth prelude.
+ *   v1.5.0 — 2026-11-28 — OPERATOR_CONTACT: the node's public contact address, read from the auth prelude.
  *   v1.3.0 — 2026-11-02 — PASSWORD_SIGN_IN: the node's password sign-in policy, read from the auth prelude.
  *   v1.2.0 — 2026-10-31 — LINK_FIRST: the sign-in dialog opens on the emailed link on a store-bought node (v28 #7).
  *   v1.1.0 — 2026-09-29 — EMAIL_LOGIN: whether the node sends mail, read from the auth prelude.
@@ -79,6 +80,14 @@ export function signInText(kind, lang) {
   var v = byLang && byLang[String(lang || '').slice(0, 2).toLowerCase()];
   return typeof v === 'string' ? v : '';
 }
+
+// The node's public contact address (the first site.contacts email, which the public pages already
+// print), or '' when the node publishes none. The password reset step names it for an account that
+// has no email, so "ask the operator" comes with a way to reach them.
+export const OPERATOR_CONTACT = (function () {
+  var v = window.__AIMEAT_AUTH_CFG__ && window.__AIMEAT_AUTH_CFG__.operatorContact;
+  return typeof v === 'string' && /^[^\s@<>"]+@[^\s@<>"]+$/.test(v) ? v : '';
+})();
 
 // Per-provider button glyphs (inline SVG — no external fetch).
 export const PROVIDER_ICONS = {

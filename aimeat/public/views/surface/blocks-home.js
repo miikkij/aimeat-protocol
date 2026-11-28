@@ -17,6 +17,8 @@
  *   OwnAimeatBlock · TrustBlock · StepsBlock
  * @usage Reached through views/surface/block-map.js, never imported directly by a view.
  * @version-history
+ *   2026-11-28: ChatDoorBlock's path names no next step of its own while a wish waits: the wish card at
+ *     the top of the home is that step (wish-task.js).
  *   2026-11-28: WaitingBlock shows before the first connection too, when something already waits: the
  *     top bar counted the operator's welcome message on Home and the home had no part that listed it
  *     (usability review 2026-11-28). With nothing waiting a new person's home is unchanged.
@@ -97,6 +99,7 @@ import {
 } from '/views/home/status-parts.js';
 import { HomeHeader } from '/views/home/header.js';
 import { HomeJourney } from '../home/journey.js';
+import { useWaitingWish } from '../home/wish-task.js';
 import { HomeFeed } from '/views/home/feed.js';
 import { AgentsBand } from '/views/home/agents-band.js';
 import { AskBand } from '/views/home/ask-band.js';
@@ -350,8 +353,10 @@ const pickPackages = (d) => (d?.packages ?? []).filter((p) => String(p.key || ''
 
 export function ChatDoorBlock() {
   const { state } = useHomeState();
+  // While a wish waits, its card at the top of the home is the next step, so the path names none.
+  const [wish] = useWaitingWish();
   // The onboarding layout already mounts this through home.steps.
-  return state?.initialized ? html`<${HomeJourney} />` : null;
+  return state?.initialized ? html`<${HomeJourney} nextAbove=${!!wish} />` : null;
 }
 
 /**

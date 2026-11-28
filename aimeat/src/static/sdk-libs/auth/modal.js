@@ -14,6 +14,8 @@
  *   openEmailCompletion (modal-email-step.js), showView, capture/restoreInputs, keep/resumeView }.
  * @usage import { showLoginModal } from './modal.js';
  * @version-history
+ *   v1.27.0 — 2026-11-28 — Each field's <label> names its input with for= (field() reads the input's
+ *     id), so the label reaches the field for a screen reader and a click.
  *   v1.26.0 — 2026-11-28 — Without the email gate, on a node that sends mail, Create account has an
  *     optional email field with one line saying why (a forgotten password is reset only through an
  *     email; decided 2026-11-28, Jouni). An address given goes through the same create-and-code step
@@ -249,8 +251,12 @@ export function showLoginModal(opts, renderBtn, onClosed) {
     function rule(key, text) {
       return '<div class="aimeat-rule" data-rule="' + key + '">' + RULE_MARKS + '<span>' + escHtml(text) + '</span></div>';
     }
+    // The label names its input with for=: the first id in the input markup is the field's own
+    // control (the username's rule list comes after it), so a screen reader and a click on the label
+    // reach the field (usability review 2026-11-28: input.labels was empty).
     function field(label, input, hint, opt) {
-      return '<div class="aimeat-field"><label class="aimeat-label"><span>' + escHtml(label) + '</span>'
+      var idm = /\bid="([^"]+)"/.exec(input);
+      return '<div class="aimeat-field"><label class="aimeat-label"' + (idm ? ' for="' + idm[1] + '"' : '') + '><span>' + escHtml(label) + '</span>'
         + (opt ? '<span class="aimeat-opt">' + escHtml(opt) + '</span>' : '') + '</label>'
         + input + (hint || '') + '</div>';
     }

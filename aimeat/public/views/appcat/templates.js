@@ -18,6 +18,7 @@
  *   momentWords(recipe) · TemplatesView({ data })
  * @usage const tpl = useTemplates(!!cat.me); html`<${TemplatesView} data=${tpl} />`
  * @version-history
+ *   v1.0.1 — 2026-11-28 — The loud action keeps its words on a phone, as the masthead's does.
  *   v1.0.0 — 2026-11-27 — Initial (wish-omistaja-tekee-omia-sovelluspohjia-ja-aloittaa-seuraavan-app).
  */
 import { h } from 'preact';
@@ -202,7 +203,7 @@ export function TemplatesView({ data }) {
   return html`
     <${PageHead} low label=${x('header.title')} title=${x('templates.title')} help="concept.appTemplate"
       sub=${loaded ? xn('templates.sub', n, { n }) : ''} desc=${x('templates.desc')}
-      actions=${html`<${Loud} mark="+" title=${x('templates.make')} copy=${makePrompt} copiedLabel=${x('templates.copied')}>${x('templates.make')}<//>`} />
+      actions=${html`<${Loud} title=${x('templates.make')} copy=${makePrompt} copiedLabel=${x('templates.copied')}>+ ${x('templates.make')}<//>`} />
     <${PageStart} id="appcat-templates" title=${x('templates.title')} />
     <${PageSection} list plain>${body}<//>`;
 }

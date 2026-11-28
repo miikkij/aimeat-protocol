@@ -9,12 +9,16 @@
  *   agents", which is the road ending in a wall. The page tells the road, then opens the door:
  *   create the account or sign in, and land on the guided path itself.
  *
- *   THE COPY IS THE DOOR'S. The tool list and the five-minute promise are the same keys the
- *   front page's connect block reads (landing.connectWorks, landing.connectSub), so the page and
- *   the door cannot say different things.
+ *   THE COPY IS THE FRONT PAGE'S. The statement of which AIs connect is the one every public page
+ *   reads (common.aiWorksWith), and the five-minute promise is the front page's connect block's
+ *   (landing.connectSub), so the pages cannot say different things.
  * @structure BEATS · BeatRail · default export ConnectStory({ navigate })
  * @usage routed at /v1/connect-your-ai by spa.html; listed in routes/portal.ts spaRoutes
  * @version-history
+ *   v1.3.0 -- 2026-11-28 -- "Works with" is common.aiWorksWith, the one statement of which AIs
+ *     connect over MCP and which only with a copied prompt; the row of pictures shows only AI chats
+ *     that connect (Claude, ChatGPT, Grok), where Copilot, Gemini, DeepSeek and LM Studio stood over
+ *     a line that left them out. The kicker no longer speaks of paying.
  *   v1.2.0 -- 2026-11-28 -- The second step shows this AIMEAT's own MCP address (location.origin + /v1/mcp,
  *     as /v1/start's playbook builds it) with a copy button, so "one address, one minute" has the
  *     address on the page. The three lines under it lose their numbers (they repeated the step
@@ -44,15 +48,12 @@ const BEATS = [
   { id: 'run', label: () => tr('connectStory.beat4', 'Run everything from your chat') },
 ];
 
+// Only the AI chats the statement below says connect over MCP (common.aiWorksWith): a picture of
+// Copilot or Gemini over a line that says they work only with a copied prompt read as a promise.
 const PLATFORMS = [
   { id: 'claude', name: 'Claude' },
   { id: 'chatgpt', name: 'ChatGPT' },
-  { id: 'copilot', name: 'Copilot' },
-  { id: 'gemini', name: 'Gemini' },
   { id: 'grok', name: 'Grok' },
-  { id: 'deepseek', name: 'DeepSeek' },
-  { id: 'lmstudio', name: 'LM Studio' },
-  { id: 'other', name: () => tr('connectStory.otherTool', 'Your own') },
 ];
 
 const GUIDED_PATH = '/v1/profile?tab=mcp';
@@ -114,7 +115,7 @@ export default function ConnectStory({ navigate }) {
     <div class="ld bs cs">
       <section class="bs-head">
         <div class="bs-head-copy">
-          <span class="ld-sh-kicker">${tr('connectStory.kicker', 'Five minutes. Any AI you already pay for, or the free one.')}</span>
+          <span class="ld-sh-kicker">${tr('connectStory.kicker', 'Five minutes, with the AI you already use.')}</span>
           <h1 class="bs-title">
             <span>${tr('connectStory.title1', 'Connect the AI')}</span>
             <span>${tr('connectStory.title2', 'you already use')}</span>
@@ -135,10 +136,10 @@ export default function ConnectStory({ navigate }) {
             ${PLATFORMS.map(p => html`
               <span key=${p.id} class="cs-platform" role="listitem">
                 <img class="cs-platform-icon" src=${'/img/platforms/' + p.id + '.png'} width="28" height="28" alt="" loading="lazy" />
-                <span>${typeof p.name === 'function' ? p.name() : p.name}</span>
+                <span>${p.name}</span>
               </span>`)}
           </div>
-          <div class="ld-sh-box poster-aside"><span class="ld-sh-box-label">${tr('connectStory.b1WorksLabel', 'Works with:')}</span> ${tr('landing.connectWorks', 'Works with Claude (a free account is enough to start), ChatGPT on a paid plan, Claude Code, Cursor, VS Code, Codex CLI and Grok. The guided path checks your setup at every step.')}</div>
+          <div class="ld-sh-box poster-aside"><span class="ld-sh-box-label">${tr('connectStory.b1WorksLabel', 'Works with:')}</span> ${tr('common.aiWorksWith', 'Connect over MCP: Claude (a free account is enough to start), ChatGPT on a paid plan, Grok, Claude Code, Cursor, VS Code and Codex CLI. Only with a copied prompt: Gemini, Microsoft 365 Copilot and other AI chats without MCP. You paste the prompt into the chat and bring the answer back here.')} ${tr('connectStory.guidedChecks', 'The guided path checks your setup at every step.')}</div>
         </div>
         <img class="bs-picture bs-picture--sun" src="/img/connect-story/beat1-pick.jpg" width="1200" height="900" loading="lazy"
           alt=${tr('connectStory.b1Alt', 'A person at a bright showroom counter choosing between four friendly retro robots, each holding up a small name sign')} />

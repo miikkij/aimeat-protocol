@@ -27,10 +27,12 @@ import htm from 'htm';
 import { t } from '/js/i18n.js';
 import { aiCredit } from '/js/ai-credit.js';
 import { customerNode } from '/js/site.js';
-import { money } from '/js/format.js';
+import { money, num } from '/js/format.js';
 
 const html = htm.bind(h);
 const tr = (key, fallback) => { const v = t(key); return v && v !== key ? v : fallback; };
+/** The allowance figure in the reader's own format with two decimals; the sentence names the currency ("5,00 USD"). */
+const usd = (n) => num(n, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 /**
  * Who is answering, on whose money, and on which model.
@@ -54,7 +56,7 @@ export function StatusBar({ status, onReset }) {
         own: () => tr('chat.ownKey', 'Running on your own OpenRouter key.'),
         allowance: () => credit
             ? tr('home.credit.chatLine', 'AI credit left: {amount}.').replace('{amount}', money(credit.eur, 'EUR'))
-            : tr('chat.allowance', '{n} USD left of your allowance.').replace('{n}', remaining.toFixed(2)),
+            : tr('chat.allowance', '{n} USD left of your allowance.').replace('{n}', usd(remaining)),
         node: () => tr('chat.nodeKey', 'This server pays for the conversation, on its own key.'),
     }[status.pays] ?? null;
     // What the person's OWN money is doing while the node pays for this conversation. Shown only
@@ -65,7 +67,7 @@ export function StatusBar({ status, onReset }) {
         ? (credit
             ? tr('home.credit.chatElsewhere', 'AI credit left for everything outside this chat: {amount}.').replace('{amount}', money(credit.eur, 'EUR'))
             : tr('chat.allowanceElsewhere', '{n} USD of your allowance left, for everything outside this chat.')
-                .replace('{n}', remaining.toFixed(2)))
+                .replace('{n}', usd(remaining)))
         : null;
     // The technical identity (a raw GAII like chat#alice@node-id) stays one hover away in the
     // title; a person new to all of this reads "Your agent", which is what it is. The full string

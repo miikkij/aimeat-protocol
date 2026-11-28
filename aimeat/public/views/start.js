@@ -25,6 +25,10 @@
  *   v1.2.2 — 2026-11-15 — The start.doors.title fallback matches en.json: "Three ways to start".
  *   v1.3.0 — 2026-11-28 — The intro counts the questions it asks (the three of the diagnosis and the
  *     longest build path, six) instead of promising three, and the verdict says "a few more choices".
+ *   v1.4.0 — 2026-11-28 — The loud buttons (start, build the playbook, copy the prompt) are the
+ *     showroom slab every other public page uses, in place of the rounded classic button with its
+ *     soft shadow; "Change previous answer" shows from the second question on, since the first has
+ *     no answer before it.
  */
 import { h } from 'preact';
 import { useState, useEffect, useMemo } from 'preact/hooks';
@@ -61,7 +65,7 @@ function Question({ q, onPick, onBack }) {
           </button>
         `)}
       </div>
-      <button type="button" class="st-back" onClick=${onBack}>${tr('start.back', '← Change previous answer')}</button>
+      ${onBack ? html`<button type="button" class="st-back" onClick=${onBack}>${tr('start.back', '← Change previous answer')}</button>` : null}
     </div>
   `;
 }
@@ -78,7 +82,7 @@ function Verdict({ tier, score, shareText, onContinue, onBack }) {
       <div class="st-verdict-actions">
         <${CopyButton} text=${shareText} className="btn-outline"
           label=${tr('start.copyVerdict', 'Copy the verdict')} copiedLabel=${tr('common.copied', 'Copied')} />
-        <button type="button" class="btn-primary" onClick=${onContinue}>${tr('start.buildCta', 'Build my playbook →')}</button>
+        <button type="button" class="showroom-slab showroom-slab--hot" onClick=${onContinue}>${tr('start.buildCta', 'Build my playbook →')}</button>
       </div>
       <p class="st-verdict-note">${tr('start.buildIntro', 'Verdict delivered. A few more choices, and they become your playbook.')}</p>
       <button type="button" class="st-back" onClick=${onBack}>${tr('start.back', '← Change previous answer')}</button>
@@ -101,7 +105,7 @@ function PlaybookItem({ item }) {
         <div class="st-pb-prompt">
           <blockquote>${trr(item.prompt)}</blockquote>
           <${ManagedEnvNote} />
-          <${CopyButton} text=${trr(item.prompt)} className="btn-primary"
+          <${CopyButton} text=${trr(item.prompt)} className="showroom-slab showroom-slab--hot"
             label=${tr('start.copyPrompt', 'Copy the prompt')} copiedLabel=${tr('common.copied', 'Copied')} />
         </div>`}
       ${item.link && html`<a class="st-pb-link" href=${item.link.href}>${trr(item.link.label)}</a>`}
@@ -246,7 +250,7 @@ export default function StartView() {
         <div class="st-hero">
           <h1 class="st-h1">${trr(entrance.title)}</h1>
           <p class="st-hero-sub">${trr(entrance.sub)}</p>
-          <button type="button" class="btn-primary st-start-btn" onClick=${() => { setPhase('diag'); setIdx(0); }}>
+          <button type="button" class="showroom-slab showroom-slab--hot" onClick=${() => { setPhase('diag'); setIdx(0); }}>
             ${tr('start.startCta', 'Start the diagnosis')}
           </button>
           <p class="st-hero-meta">${tr('start.meta', '{n} questions · a verdict · a playbook')
@@ -257,7 +261,7 @@ export default function StartView() {
           <div class="st-header-title">${trr(entrance.title)}</div>
           <${Trail} steps=${trail} />
         </div>
-        ${phase === 'diag' && html`<${Question} q=${diagQs[idx]} onPick=${pick} onBack=${back} />`}
+        ${phase === 'diag' && html`<${Question} q=${diagQs[idx]} onPick=${pick} onBack=${idx > 0 ? back : null} />`}
         ${phase === 'verdict' && html`<${Verdict} tier=${tier} score=${score} shareText=${shareText}
           onContinue=${() => { setPhase('build'); setIdx(0); }} onBack=${back} />`}
         ${phase === 'build' && html`<${Question} q=${buildQs[idx]} onPick=${pick} onBack=${back} />`}

@@ -197,6 +197,10 @@
     var v = byLang && byLang[String(lang || "").slice(0, 2).toLowerCase()];
     return typeof v === "string" ? v : "";
   }
+  var OPERATOR_CONTACT = (function() {
+    var v = window.__AIMEAT_AUTH_CFG__ && window.__AIMEAT_AUTH_CFG__.operatorContact;
+    return typeof v === "string" && /^[^\s@<>"]+@[^\s@<>"]+$/.test(v) ? v : "";
+  })();
   var PROVIDER_ICONS = {
     google: '<svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path fill="#4285F4" d="M17.64 9.2c0-.64-.06-1.25-.16-1.84H9v3.48h4.84a4.14 4.14 0 0 1-1.8 2.72v2.26h2.92c1.7-1.57 2.68-3.88 2.68-6.62z"/><path fill="#34A853" d="M9 18c2.43 0 4.47-.8 5.96-2.18l-2.92-2.26c-.8.54-1.84.86-3.04.86-2.34 0-4.32-1.58-5.03-3.7H.96v2.33A9 9 0 0 0 9 18z"/><path fill="#FBBC05" d="M3.97 10.72a5.4 5.4 0 0 1 0-3.44V4.95H.96a9 9 0 0 0 0 8.1l3.01-2.33z"/><path fill="#EA4335" d="M9 3.58c1.32 0 2.5.45 3.44 1.35l2.58-2.58A9 9 0 0 0 .96 4.95l3.01 2.33C4.68 5.16 6.66 3.58 9 3.58z"/></svg>',
     entra: '<svg width="18" height="18" viewBox="0 0 21 21" aria-hidden="true"><rect x="1" y="1" width="9" height="9" fill="#F25022"/><rect x="11" y="1" width="9" height="9" fill="#7FBA00"/><rect x="1" y="11" width="9" height="9" fill="#00A4EF"/><rect x="11" y="11" width="9" height="9" fill="#FFB900"/></svg>',
@@ -1760,13 +1764,16 @@
       ".aimeat-icon-btn[disabled]{cursor:default;opacity:.55}",
       ".aimeat-mode-one{display:inline-flex}",
       ".aimeat-icon-btn:hover:not([disabled]),.aimeat-auth-gear:hover{color:" + hot + ";border-color:" + hot + "}",
-      /* Signed out: the cluster beside one ink slab with the sun's offset shadow. */
+      /* Signed out: the cluster beside one quiet framed control, ink on the page in both modes. A filled
+         slab here (a white block in dark mode) was louder than the page's own one loud action
+         (usability review 2026-11-28). A page that sets --aimeat-pill-cta-bg still gets its fill. */
       ".aimeat-auth-out{display:inline-flex;align-items:center;gap:10px;color:" + ink2 + "}",
-      ".aimeat-sign-btn{appearance:none;padding:8px 16px;background:var(--aimeat-pill-cta-bg," + ink2 + ");",
-      "color:var(--aimeat-pill-cta-fg," + paper2 + ");border:0;border-radius:var(--aimeat-pill-radius,0);cursor:pointer;",
+      ".aimeat-sign-btn{appearance:none;padding:6px 14px;background:var(--aimeat-pill-cta-bg,transparent);",
+      "color:var(--aimeat-pill-cta-fg," + ink2 + ");border:" + frame + frameInk + ";border-radius:var(--aimeat-pill-radius,0);cursor:pointer;",
       "font-family:" + font2 + ";font-size:12px;font-weight:800;" + actionCase + ";line-height:1.4;",
-      "box-shadow:4px 4px 0 var(--aimeat-pill-cta-shadow,var(--sun,#FFB52E));transition:transform .12s,box-shadow .12s}",
-      ".aimeat-sign-btn:hover{transform:translate(2px,2px);box-shadow:2px 2px 0 var(--aimeat-pill-cta-shadow,var(--sun,#FFB52E))}",
+      "transition:color .12s,border-color .12s}",
+      ".aimeat-sign-btn:hover{color:" + hot + ";border-color:" + hot + "}",
+      ".aimeat-sign-btn:focus-visible{outline:2px solid currentColor;outline-offset:2px}",
       /* Compact: the account button, and the pill as its popover. */
       ".aimeat-auth-wrap{position:relative;display:inline-flex;align-items:center}",
       ".aimeat-auth-compact{display:none;align-items:center;gap:7px;padding:5px 11px 5px 9px;cursor:pointer;",
@@ -1881,7 +1888,9 @@
     // controls under both when they do not fit beside them, so the address never stands one character
     // a line (usability review 2026-11-28, 360 px).
     ".aimeat-crumb{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 12px}",
-    ".aimeat-brand{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 10px;min-width:min(100%,14ch);flex:1 1 auto}",
+    // The brand takes what the right-hand controls leave (flex-basis 0), so the X stays on the first
+    // line and the address wraps inside the brand instead (360 px review, 2026-11-28).
+    ".aimeat-brand{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 10px;min-width:min(100%,14ch);flex:1 1 0}",
     ".aimeat-mark{display:inline-flex;align-items:center;gap:1px;font-family:" + wordmark + ";font-weight:400;",
     "font-size:15px;letter-spacing:-.01em;line-height:1;color:" + ink + "}",
     ".aimeat-mark svg{width:13px;height:13px;fill:" + accent + "}",
@@ -1916,15 +1925,18 @@
     "border-radius:0;padding:9px 0;font:400 16px/1.4 " + font + ";color:" + ink + ";outline:none;transition:border-color .15s}",
     ".aimeat-inp:focus{border-bottom-color:" + accent + "}",
     ".aimeat-inp::placeholder{color:" + dim + ";font-weight:600}",
-    /* A field's hint waits until the person is in that field or has written in it, so the form
-       reads as four labels and four lines until one of them is being filled. */
+    /* A field's hint is always shown. Shown only on focus, it folded away when the field lost focus,
+       and the button under the form moved 25 to 43 px while it was being pressed, so the first press
+       missed it (usability review, 2026-11-28). */
     ".aimeat-hint{margin:7px 0 0;font:400 12.5px/1.45 " + font + ";color:" + dim + "}",
-    ".aimeat-field .aimeat-hint{display:none}",
-    ".aimeat-field:focus-within .aimeat-hint{display:block}",
-    /* The username rules: shown only while the person is in the field and has typed something,
-       each turning green as it is met; leaving the field folds them away again. */
+    ".aimeat-hint a{color:" + ink + ";text-decoration:underline;overflow-wrap:anywhere}",
+    ".aimeat-hint a:hover{color:" + accent + "}",
+    /* The passkey's hint stands between its button and the first field: space under it. */
+    ".aimeat-oauth-btn + .aimeat-hint{margin:0 0 22px}",
+    /* The username rules: shown from the first typed character, each turning green as it is met, and
+       kept while there is a value, so leaving the field moves nothing under it. */
     ".aimeat-rules{display:none;margin-top:8px;flex-direction:column;gap:3px}",
-    ".aimeat-field:focus-within .aimeat-rules.on{display:flex}",
+    ".aimeat-rules.on{display:flex}",
     ".aimeat-rule{display:flex;align-items:center;gap:7px;font:400 12.5px/1.45 " + font + ";color:" + dim + "}",
     ".aimeat-rule svg{width:12px;height:12px;flex:0 0 auto}",
     ".aimeat-rule .r-ok{display:none}",
@@ -1932,14 +1944,17 @@
     ".aimeat-rule.ok .r-ok{display:block}",
     ".aimeat-rule.ok .r-no{display:none}",
     /* The loud action is an ink slab; the quiet ones are underlined words. */
-    ".aimeat-actions{display:flex;align-items:center;gap:22px;margin-top:4px}",
+    // The row wraps, and a long quiet action ("Takaisin kirjautumiseen") goes under the slab rather
+    // than past the dialog's edge (360 px review, 2026-11-28).
+    ".aimeat-actions{display:flex;flex-wrap:wrap;align-items:center;gap:14px 22px;margin-top:4px}",
     ".aimeat-go{appearance:none;background:" + ink + ";color:" + paper + ";border:0;border-radius:0;padding:13px 20px;cursor:pointer;",
     "font:600 13px/1.4 " + font + ";text-transform:uppercase;letter-spacing:.04em;box-shadow:4px 4px 0 " + sun + ";",
     "transition:transform .12s,box-shadow .12s}",
     ".aimeat-go:hover{transform:translate(2px,2px);box-shadow:2px 2px 0 " + sun + "}",
     ".aimeat-go:disabled{opacity:.45;transform:none;cursor:default}",
     ".aimeat-cancel{appearance:none;background:none;border:0;border-bottom:2px solid " + ink + ";border-radius:0;padding:0 0 1px;",
-    "cursor:pointer;font:600 12.5px/1.5 " + font + ";text-transform:uppercase;letter-spacing:.04em;color:" + ink + "}",
+    "cursor:pointer;font:600 12.5px/1.5 " + font + ";text-transform:uppercase;letter-spacing:.04em;color:" + ink + ";",
+    "max-width:100%;text-align:left}",
     ".aimeat-cancel:hover{color:" + accent + ";border-bottom-color:" + accent + "}",
     ".aimeat-links{display:flex;flex-wrap:wrap;align-items:center;gap:10px 18px;margin-top:16px}",
     ".aimeat-link{font:600 11.5px/1.5 " + font + ";text-transform:uppercase;letter-spacing:.04em;color:" + dim + ";",
@@ -1973,7 +1988,11 @@
     ".aimeat-ts-qr{display:block;width:180px;height:180px;margin:0 0 12px;padding:8px;background:#fff;border:2px solid " + ink + "}",
     ".aimeat-ts-secret{font:400 12.5px/1.45 " + mono + ";color:" + ink + ";overflow-wrap:anywhere}",
     ".aimeat-ts-codes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 12px;margin:0 0 16px;padding:0;list-style:none;",
-    "font:400 14px/1.45 " + mono + ";color:" + ink + "}"
+    "font:400 14px/1.45 " + mono + ";color:" + ink + "}",
+    /* A phone: less padding around and inside the frame, so the crumb's controls and the action row
+       fit at 360 px with a scroll bar beside the dialog. */
+    "@media (max-width:440px){.aimeat-scrim{padding:12px}.aimeat-head{padding:18px 18px 0}",
+    ".aimeat-body{padding:18px 18px 22px}.aimeat-why{padding:16px 18px 20px}.aimeat-dlg{box-shadow:8px 8px 0 " + sun + "}}"
   ].join("");
 
   // src/static/sdk-libs/auth/auth-error.js
@@ -2183,12 +2202,21 @@
   }
 
   // src/static/sdk-libs/auth/modal-recovery-views.js
+  function resetHelpHtml(i) {
+    if (OPERATOR_CONTACT) {
+      var tpl = i.resetNoEmailContact || "No email on your account? Write to the operator of this service: {email}";
+      var parts = tpl.split("{email}");
+      var link = '<a href="mailto:' + escHtml(OPERATOR_CONTACT) + '">' + escHtml(OPERATOR_CONTACT) + "</a>";
+      return '<p id="aimeat-fpw-help" class="aimeat-hint">' + escHtml(parts[0] || "") + link + escHtml(parts.slice(1).join("")) + "</p>";
+    }
+    return '<p id="aimeat-fpw-help" class="aimeat-hint">' + escHtml(i.resetNoEmailNoContact || "No email on your account? This service publishes no contact address. Ask whoever gave you its address: they know who runs it.") + "</p>";
+  }
   function recoveryViewsHtml(i, field) {
     return '<div id="aimeat-forgot-pw-view" class="aimeat-body" style="display:none"><form id="aimeat-fpw-step1" class="aimeat-form" novalidate><h3 class="aimeat-sub-title">' + escHtml(i.resetPasswordTitle || "Reset Password") + '</h3><p class="aimeat-sub-desc">' + escHtml(i.resetPasswordDesc || "Enter your username to receive a reset code by email.") + "</p>" + field(i.usernameLabel || "Username", '<input id="aimeat-fpw-username" class="aimeat-inp" autocomplete="username" autocapitalize="none" spellcheck="false">') + '<div class="aimeat-actions"><button type="submit" id="aimeat-fpw-send" class="aimeat-go">' + escHtml(i.sendResetCode || "Send Reset Code") + '</button><button type="button" id="aimeat-fpw-back" class="aimeat-cancel">' + escHtml(i.backToLogin || "Back to Login") + '</button></div><p id="aimeat-fpw-msg" class="aimeat-msg"></p><p id="aimeat-fpw-err" class="aimeat-err"></p></form><form id="aimeat-fpw-step2" class="aimeat-form" novalidate style="display:none"><h3 class="aimeat-sub-title">' + escHtml(i.enterNewPasswordTitle || "Enter New Password") + '</h3><p class="aimeat-sub-desc">' + escHtml(i.resetCodeSent || "A reset code was sent to your email. Enter it below with your new password.") + "</p>" + field(i.codeLabel || "Reset Code", '<input id="aimeat-fpw-code" class="aimeat-inp" inputmode="numeric" autocomplete="one-time-code" placeholder="' + escHtml(i.codePlaceholder || "6 digits") + '" maxlength="6">') + field(
       i.newPasswordLabel || "New Password",
       '<input id="aimeat-fpw-newpass" type="password" autocomplete="new-password" class="aimeat-inp">',
       '<p class="aimeat-hint">' + escHtml(i.passwordRule || "At least 8 characters.") + "</p>"
-    ) + '<div class="aimeat-actions"><button type="submit" id="aimeat-fpw-reset" class="aimeat-go">' + escHtml(i.resetPassword || "Reset Password") + '</button><button type="button" id="aimeat-fpw-back2" class="aimeat-cancel">' + escHtml(i.backToLogin || "Back to Login") + '</button></div><p id="aimeat-fpw-msg2" class="aimeat-msg"></p><p id="aimeat-fpw-err2" class="aimeat-err"></p></form></div><div id="aimeat-forgot-user-view" class="aimeat-body" style="display:none"><form class="aimeat-form" novalidate><h3 class="aimeat-sub-title">' + escHtml(i.recoverUsernameTitle || "Recover Username") + '</h3><p class="aimeat-sub-desc">' + escHtml(i.recoverUsernameDesc || "Enter the email address associated with your account.") + "</p>" + field(i.emailLabel || "Email", '<input id="aimeat-fu-email" class="aimeat-inp" type="email" autocomplete="email" placeholder="' + escHtml(i.emailPlaceholder || "you@example.com") + '">') + '<div class="aimeat-actions"><button type="submit" id="aimeat-fu-send" class="aimeat-go">' + escHtml(i.sendUsername || "Send My Username") + '</button><button type="button" id="aimeat-fu-back" class="aimeat-cancel">' + escHtml(i.backToLogin || "Back to Login") + '</button></div><p id="aimeat-fu-msg" class="aimeat-msg"></p></form></div><div id="aimeat-email-view" class="aimeat-body" style="display:none"><form id="aimeat-em-step1" class="aimeat-form" novalidate><h3 class="aimeat-sub-title">' + escHtml(i.completeAccountTitle || "One last step") + '</h3><p class="aimeat-sub-desc">' + escHtml(i.completeAccountDesc || "Add an email to finish setting up your account. We’ll send a verification code to confirm it.") + "</p>" + field(i.emailLabel || "Email", '<input id="aimeat-em-email" class="aimeat-inp" type="email" autocomplete="email" placeholder="' + escHtml(i.emailPlaceholder || "you@example.com") + '">') + '<div class="aimeat-actions"><button type="submit" id="aimeat-em-send" class="aimeat-go">' + escHtml(i.sendVerificationCode || "Send Verification Code") + '</button><button type="button" id="aimeat-em-back" class="aimeat-cancel">' + escHtml(i.backToLogin || "Back to Login") + '</button></div><p id="aimeat-em-err" class="aimeat-err"></p></form><form id="aimeat-em-step2" class="aimeat-form" novalidate style="display:none"><h3 class="aimeat-sub-title">' + escHtml(i.enterCodeTitle || "Enter Verification Code") + '</h3><p class="aimeat-sub-desc">' + escHtml(i.enterCodeDesc || "We sent a 6-digit code to your email. Enter it below to finish and sign in.") + "</p>" + field(i.codeLabel || "Verification Code", '<input id="aimeat-em-code" class="aimeat-inp" placeholder="' + escHtml(i.codePlaceholder || "6 digits") + '" maxlength="6" inputmode="numeric" autocomplete="one-time-code">') + '<div class="aimeat-actions"><button type="submit" id="aimeat-em-confirm" class="aimeat-go">' + escHtml(i.confirmAndSignIn || "Confirm & Sign In") + '</button><button type="button" id="aimeat-em-later" class="aimeat-cancel" style="display:none">' + escHtml(i.confirmLater || "Confirm later") + '</button><button type="button" id="aimeat-em-back2" class="aimeat-cancel">' + escHtml(i.backToLogin || "Back to Login") + '</button></div><p id="aimeat-em-msg2" class="aimeat-msg"></p><p id="aimeat-em-err2" class="aimeat-err"></p></form></div>';
+    ) + '<div class="aimeat-actions"><button type="submit" id="aimeat-fpw-reset" class="aimeat-go">' + escHtml(i.resetPassword || "Reset Password") + '</button><button type="button" id="aimeat-fpw-back2" class="aimeat-cancel">' + escHtml(i.backToLogin || "Back to Login") + '</button></div><p id="aimeat-fpw-msg2" class="aimeat-msg"></p><p id="aimeat-fpw-err2" class="aimeat-err"></p></form>' + resetHelpHtml(i) + '</div><div id="aimeat-forgot-user-view" class="aimeat-body" style="display:none"><form class="aimeat-form" novalidate><h3 class="aimeat-sub-title">' + escHtml(i.recoverUsernameTitle || "Recover Username") + '</h3><p class="aimeat-sub-desc">' + escHtml(i.recoverUsernameDesc || "Enter the email address associated with your account.") + "</p>" + field(i.emailLabel || "Email", '<input id="aimeat-fu-email" class="aimeat-inp" type="email" autocomplete="email" placeholder="' + escHtml(i.emailPlaceholder || "you@example.com") + '">') + '<div class="aimeat-actions"><button type="submit" id="aimeat-fu-send" class="aimeat-go">' + escHtml(i.sendUsername || "Send My Username") + '</button><button type="button" id="aimeat-fu-back" class="aimeat-cancel">' + escHtml(i.backToLogin || "Back to Login") + '</button></div><p id="aimeat-fu-msg" class="aimeat-msg"></p></form></div><div id="aimeat-email-view" class="aimeat-body" style="display:none"><form id="aimeat-em-step1" class="aimeat-form" novalidate><h3 class="aimeat-sub-title">' + escHtml(i.completeAccountTitle || "One last step") + '</h3><p class="aimeat-sub-desc">' + escHtml(i.completeAccountDesc || "Add an email to finish setting up your account. We’ll send a verification code to confirm it.") + "</p>" + field(i.emailLabel || "Email", '<input id="aimeat-em-email" class="aimeat-inp" type="email" autocomplete="email" placeholder="' + escHtml(i.emailPlaceholder || "you@example.com") + '">') + '<div class="aimeat-actions"><button type="submit" id="aimeat-em-send" class="aimeat-go">' + escHtml(i.sendVerificationCode || "Send Verification Code") + '</button><button type="button" id="aimeat-em-back" class="aimeat-cancel">' + escHtml(i.backToLogin || "Back to Login") + '</button></div><p id="aimeat-em-err" class="aimeat-err"></p></form><form id="aimeat-em-step2" class="aimeat-form" novalidate style="display:none"><h3 class="aimeat-sub-title">' + escHtml(i.enterCodeTitle || "Enter Verification Code") + '</h3><p class="aimeat-sub-desc">' + escHtml(i.enterCodeDesc || "We sent a 6-digit code to your email. Enter it below to finish and sign in.") + "</p>" + field(i.codeLabel || "Verification Code", '<input id="aimeat-em-code" class="aimeat-inp" placeholder="' + escHtml(i.codePlaceholder || "6 digits") + '" maxlength="6" inputmode="numeric" autocomplete="one-time-code">') + '<div class="aimeat-actions"><button type="submit" id="aimeat-em-confirm" class="aimeat-go">' + escHtml(i.confirmAndSignIn || "Confirm & Sign In") + '</button><button type="button" id="aimeat-em-later" class="aimeat-cancel" style="display:none">' + escHtml(i.confirmLater || "Confirm later") + '</button><button type="button" id="aimeat-em-back2" class="aimeat-cancel">' + escHtml(i.backToLogin || "Back to Login") + '</button></div><p id="aimeat-em-msg2" class="aimeat-msg"></p><p id="aimeat-em-err2" class="aimeat-err"></p></form></div>';
   }
   function wireRecoveryViews(ctx) {
     var i = ctx.i, api2 = ctx.api, showView = ctx.showView;
@@ -3326,7 +3354,8 @@
         return '<div class="aimeat-rule" data-rule="' + key + '">' + RULE_MARKS + "<span>" + escHtml(text) + "</span></div>";
       }
       function field(label, input, hint, opt) {
-        return '<div class="aimeat-field"><label class="aimeat-label"><span>' + escHtml(label) + "</span>" + (opt ? '<span class="aimeat-opt">' + escHtml(opt) + "</span>" : "") + "</label>" + input + (hint || "") + "</div>";
+        var idm = /\bid="([^"]+)"/.exec(input);
+        return '<div class="aimeat-field"><label class="aimeat-label"' + (idm ? ' for="' + idm[1] + '"' : "") + "><span>" + escHtml(label) + "</span>" + (opt ? '<span class="aimeat-opt">' + escHtml(opt) + "</span>" : "") + "</label>" + input + (hint || "") + "</div>";
       }
       return "<style>" + MODAL_CSS + '</style><div class="aimeat-scrim"><div class="aimeat-dlg' + (anim ? " aimeat-in" : "") + '"><div class="aimeat-head"><div class="aimeat-crumb"><div class="aimeat-brand"><span class="aimeat-mark">AIME' + HEART_SVG + "<b>AT</b></span>" + (NODE_HOST ? '<span class="aimeat-host">' + escHtml(NODE_HOST) + " /</span>" : "") + '</div><div class="aimeat-crumb-right">' + (pageLangSwitch ? "" : '<div class="aimeat-langsw" role="group" aria-label="' + escHtml(i2.switchLanguage || "Language") + '">' + MODAL_LANGS.map(function(l) {
         return '<button type="button" class="aimeat-lang' + (lang2 === l ? " active" : "") + '" data-lang="' + l + '">' + l.toUpperCase() + "</button>";
@@ -3963,7 +3992,7 @@
     if (main.agents) out += '<p class="aimeat-ai-sub">' + escHtml(fill(i.aiAgents || "Agents: {n}", { n: main.agents })) + "</p>";
     if (main.chat && !main.agents) out += '<p class="aimeat-ai-sub">' + escHtml(i.aiChat || "The chat here is ready") + "</p>";
     if (main.agents != null) {
-      out += main.connected ? '<a class="aimeat-ai-link" href="' + escHtml(NODE_URL + "/v1/home?agents=1") + '">' + escHtml(i.aiShow || "Show connections") + "</a>" : '<a class="aimeat-ai-link" href="' + escHtml(NODE_URL + "/v1/connect-your-ai") + '">' + escHtml(i.aiConnect || "Connect your AI") + "</a>";
+      out += main.connected ? '<a class="aimeat-ai-link" href="' + escHtml(NODE_URL + "/v1/home?agents=1") + '">' + escHtml(i.aiShow || "Show connections") + "</a>" : '<a class="aimeat-ai-link" href="' + escHtml(NODE_URL + "/v1/profile?tab=mcp") + '">' + escHtml(i.aiConnect || "Connect your AI") + "</a>";
     }
     out += '<hr class="aimeat-ai-rule"><p class="aimeat-ai-line"><span class="aimeat-ai-bolt is-' + escHtml(power.state) + '">' + boltSvg(18) + "</span><strong>" + escHtml(power.state === "ok" ? i.powerOk || "AI power available" : power.state === "over" ? i.powerOver || "Today's limit is reached" : i.powerNone || "No AI power here") + "</strong></p>";
     if (power.state === "ok" && power.remainingUsd != null) {

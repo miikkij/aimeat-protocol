@@ -28,11 +28,15 @@
  * @structure APP_INFO_MARK; APP_INFO_WIDTH_VAR; AppInfoBadgeSpec; appInfoBadgeSnippet(spec)
  * @usage parts.push(appInfoBadgeSnippet({ ... }));  // via applyServeMarks({ info })
  * @version-history
+ *   v1.2.0 — 2026-11-28 — `short`: a word the button shows beside its icon ("Info"), which makes it a
+ *     pill of a width fixed from the word (utils/app-mark-word.ts); the room it declares on the row
+ *     follows that width. Without `short` the button is the round one, as before.
  *   v1.1.0 — 2026-11-28 — The round button carries the panel's title as a tooltip and its toggle an
  *     accessible name: it was an unlabelled round icon (usability review of the public pages).
  *   v1.0.0 — 2026-10-18 — Initial (wish-p-ivitysmerkki-ja-tietomerkki-sovelluksen-p-lle-merkkien-pii).
  */
 import { escapeHtml } from './html-escape.js';
+import { markWidth, markWordCss } from './app-mark-word.js';
 
 /** The idempotency marker, and the opening the publish strip recognises (app-serve-marks-strip.ts). */
 export const APP_INFO_MARK = 'id="aimeat-app-info"';
@@ -40,8 +44,8 @@ export const APP_INFO_MARK = 'id="aimeat-app-info"';
 /** The room this mark takes on the row, for the cookie mark and the install button after it. */
 export const APP_INFO_WIDTH_VAR = '--aimeat-mark-info-w';
 
-/** 34px button plus the 8px gap to the next mark. */
-const ROW_PX = 42;
+/** The 8px gap to the next mark, after the button's own width (utils/app-mark-word.ts markWidth). */
+const GAP_PX = 8;
 
 /** The manifest facts the two owner switches read. */
 type MarksFacts = { marks?: { info?: boolean; tucked?: boolean } } | undefined | null;
@@ -93,6 +97,8 @@ export interface AppInfoBadgeSpec {
   open: string;
   /** "About this app". */
   title: string;
+  /** The short word the button shows beside its icon ("Info"); without it the button is round. */
+  short?: string;
   /** "Version 1.4 (update 12) · Updated 18 Oct 2026". */
   versionLine: string;
   /** "What changed", shown when there are changes. */
@@ -135,7 +141,7 @@ export function appInfoBadgeSnippet(spec: AppInfoBadgeSpec): string {
   const font = 'font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif!important;';
   const tucked = 'html.aimeat-marks-tucked:not(.aimeat-marks-peek) ';
   const css =
-    `:root{${APP_INFO_WIDTH_VAR}:${ROW_PX}px}`
+    `:root{${APP_INFO_WIDTH_VAR}:${markWidth(spec.short) + GAP_PX}px}`
     + `#${id}{display:contents!important}`
     + `#${id} input{position:fixed!important;left:${left}!important;right:auto!important;bottom:20px!important;`
     + 'width:1px!important;height:1px!important;margin:0!important;opacity:0!important;'
@@ -175,7 +181,10 @@ export function appInfoBadgeSnippet(spec: AppInfoBadgeSpec): string {
     + TUCKABLE.map((s) => tucked + s).join(',') + '{opacity:0!important;pointer-events:none!important}'
     + TUCKABLE.map((s) => 'html.aimeat-marks-tucked ' + s).join(',') + '{transition:opacity .18s ease!important}'
     // A touch screen has no pointer to bring the row back, so this button stays as the handle.
-    + `@media (hover:none){${tucked}#${id}>label{opacity:1!important;pointer-events:auto!important}}`;
+    + `@media (hover:none){${tucked}#${id}>label{opacity:1!important;pointer-events:auto!important}}`
+    // With a word, the round button is a pill that says what it opens.
+    + markWordCss(id, spec.short);
+  const word = spec.short ? `<i>${entities(spec.short)}</i>` : '';
 
   const changes = spec.changes.length
     ? `<small>${entities(spec.changesTitle)}</small><ul>${spec.changes.map((c) => `<li>${entities(c)}</li>`).join('')}</ul>`
@@ -186,7 +195,7 @@ export function appInfoBadgeSnippet(spec: AppInfoBadgeSpec): string {
   return `<div ${APP_INFO_MARK}>`
     + `<style>${css}</style>`
     + `<input type="checkbox" id="${id}-open" aria-label="${entities(spec.open)}">`
-    + `<label for="${id}-open" aria-label="${entities(spec.open)}" title="${entities(spec.title)}">${INFO}</label>`
+    + `<label for="${id}-open" aria-label="${entities(spec.open)}" title="${entities(spec.title)}">${INFO}${word}</label>`
     + `<span role="group"><b>${entities(spec.title)}</b><small>${entities(spec.versionLine)}</small>`
     + changes
     + '<span data-draft hidden></span>'

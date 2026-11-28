@@ -9,11 +9,15 @@
  *   PURE EXTRACTION from modal.js on 2026-09-04, moved because that file passed the 800-line
  *   ceiling when the second-factor step arrived. The strings are the same bytes, re-indented.
  *
- * @structure recoveryViewsHtml(i, field) -> the three hidden views as one markup string ·
+ * @structure resetHelpHtml(i) -> the no-email line of the reset view ·
+ *   recoveryViewsHtml(i, field) -> the three hidden views as one markup string ·
  *   wireRecoveryViews({ i, api, showView }) -> the forgot-password and forgot-username handlers,
  *   and { forgotPw, forgotUser } each with keep() and resume(state)
  * @usage import { recoveryViewsHtml, wireRecoveryViews } from './modal-recovery-views.js';
  * @version-history
+ *   v1.6.0 -- 2026-11-28 -- The reset view ends with resetHelpHtml(): for an account without an email, the
+ *     node's public contact address as a mail link, or whom to ask when the node publishes none (it said
+ *     "ask the operator" with no way to reach them).
  *   v1.5.0 -- 2026-11-28 -- The code step has "Confirm later" (#aimeat-em-later), hidden until an address
  *     given by choice at sign-up opens the step (modal-email-step.js).
  *   v1.4.0 -- 2026-11-28 -- Every step is a <form> (password managers save the new password, Enter presses
@@ -28,6 +32,25 @@
  *   v1.0.0 — 2026-09-04 — Extracted verbatim from auth/modal.js.
  */
 import { escHtml } from './theme.js';
+import { OPERATOR_CONTACT } from './config.js';
+
+/**
+ * The line under both reset steps for an account that has no email, so no code can reach it. With a
+ * public contact address on this node (site.contacts, OPERATOR_CONTACT) it names that address as a
+ * mail link; without one it says whom to ask, and never makes up an address.
+ * @param {Record<string, string>} i Modal strings.
+ */
+export function resetHelpHtml(i) {
+  if (OPERATOR_CONTACT) {
+    var tpl = i.resetNoEmailContact || 'No email on your account? Write to the operator of this service: {email}';
+    var parts = tpl.split('{email}');
+    var link = '<a href="mailto:' + escHtml(OPERATOR_CONTACT) + '">' + escHtml(OPERATOR_CONTACT) + '</a>';
+    return '<p id="aimeat-fpw-help" class="aimeat-hint">' + escHtml(parts[0] || '') + link + escHtml(parts.slice(1).join('')) + '</p>';
+  }
+  return '<p id="aimeat-fpw-help" class="aimeat-hint">'
+    + escHtml(i.resetNoEmailNoContact || 'No email on your account? This service publishes no contact address. Ask whoever gave you its address: they know who runs it.')
+    + '</p>';
+}
 
 /**
  * @param {Record<string, string>} i Modal strings.
@@ -65,6 +88,7 @@ export function recoveryViewsHtml(i, field) {
     + '<p id="aimeat-fpw-msg2" class="aimeat-msg"></p>'
     + '<p id="aimeat-fpw-err2" class="aimeat-err"></p>'
     + '</form>'
+    + resetHelpHtml(i)
     + '</div>'
     // Forgot username sub-view (hidden by default)
     + '<div id="aimeat-forgot-user-view" class="aimeat-body" style="display:none">'

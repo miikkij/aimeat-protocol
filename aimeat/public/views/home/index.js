@@ -16,6 +16,9 @@
  * @structure default HomeView; shared HomeJourney and HomeSettingsDialog
  * @usage routed at /v1/home by spa.html (and portal.ts spaRoutes, or F5 is a 404)
  * @version-history
+ *   2026-11-28: A new person's home has one next step at the top with one loud action: the wish card
+ *     while a wish waits, otherwise the path's next stage (NextStep, journey-roads.js); the steps lower
+ *     on the page then name no second one (usability review of the new person's home).
  *   2026-11-28: A wish typed on the front page that the chat could not take is the first thing on the
  *     home, with connecting the AI and the message for it (wish-task.js; decided 2026-11-28, Jouni).
  *   2026-11-27: The system updates (news-band.js) are one closed row at the end of the home, after
@@ -108,7 +111,9 @@ import { HomeSettingsDialog } from '/views/home/settings-dialog.js';
 import { SurfaceRenderer, useSurfaceLayout } from '/views/surface/renderer.js';
 import { useHomeState } from '/views/surface/home-state.js';
 import { CustomerWelcome } from './customer-welcome.js';
-import { WishTask } from './wish-task.js';
+import { WishTask, useWaitingWish } from './wish-task.js';
+import { NextStep } from './journey-roads.js';
+import { customerNode } from '/js/site.js';
 import { AwayCard } from './away.js';
 import { BuildWithYou } from './build-with-you.js';
 import { MorningDigestOffer } from './morning-digest.js';
@@ -145,6 +150,8 @@ export default function HomeView({ navigate }) {
   const connected = !!state?.initialized || !!journey?.stages?.find((s) => s.id === 'connect')?.done;
   const [settingsOpen, setSettingsOpen] = useState(addressAsksForSettings);
   const [toast, setToast] = useState('');
+  // The wish waiting in this tab, in step with the wish card's own removal (wish-task.js).
+  const [wish] = useWaitingWish();
 
   // The login pill's name links to /v1/home?settings=1 from every page. On this page the view stays
   // mounted, so it follows the address on the SPA's navigation event and on back and forward.
@@ -245,8 +252,14 @@ export default function HomeView({ navigate }) {
     session,
     navigate,
     openSettings,
-    renderSteps: () => html`<${HomeJourney} />`,
+    // On the onboarding home the next step stands at the top of the page (the wish card or NextStep),
+    // so the path inside the steps does not name a second one.
+    renderSteps: () => html`<${HomeJourney} nextAbove=${true} />`,
   };
+  // A new person's home has ONE next step at the top with one loud action: the waiting wish when
+  // there is one (its card is that step), otherwise the path's next stage. A buyer's steps carry
+  // their own "Next" button (buyer-steps.js), so a store-sold node draws none here.
+  const nextStepOnTop = !initialized && !wish && !customerNode();
 
   // The contents rail: on the finished home, unless the operator turned it off in Admin > Portal >
   // Home (the layout's `contentsMenu`). The onboarding home has its steps instead (Jouni, 2026-11-14).
@@ -268,6 +281,7 @@ export default function HomeView({ navigate }) {
       ${/* A wish typed on the front page that the chat could not take: the first task, first on the
             page, outside the layout's blocks so no layout hides it; nothing without a wish (wish-task.js). */''}
       <${WishTask} connected=${connected} journey=${journey} />
+      ${nextStepOnTop && html`<${NextStep} journey=${journey} connected=${connected} />`}
       ${/* A buyer back after a while away: what their agents did and what the node said meanwhile
             (away.js); nothing on a first visit or anywhere else. */''}
       <${AwayCard} />

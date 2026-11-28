@@ -19,6 +19,9 @@
  * @structure ChatUnavailable({ status }) · ChatAiSettings({ status, onChanged })
  * @usage html`<${ChatUnavailable} status=${status} />` · html`<${ChatAiSettings} status=${status} onChanged=${reload} />`
  * @version-history
+ *   v1.1.0 — 2026-11-28 — Connecting the person's own AI is common.connectAiCta and goes to their connect
+ *     settings (/v1/profile?tab=mcp), since the chat page is for a signed-in person; "Write to the
+ *     operator" takes the same quiet style as "Technical details" beside it.
  *   v1.0.1 — 2026-11-28 — "Write to the operator" is a quiet link beside the one loud action, not a
  *     second framed button (usability review 2026-11-28: two loud buttons on the chat-off screen).
  *   v1.0.0 — 2026-11-07 — Initial (Jouni, 2026-11-07).
@@ -72,11 +75,14 @@ export function ChatUnavailable({ status }) {
         <${ConversationCap} title=${title} body=${`${body} ${advice}`}
             ways=${[
                 !noAgent && { loud: true, href: status?.fix?.settings_url || '/v1/profile?tab=ai', label: tr('chat.ai.addOwnKey', 'Add your own OpenRouter key') },
-                { loud: noAgent, href: '/v1/connect-your-ai', label: `${tr('chat.ai.connectOwnAi', 'Connect the AI you already use')} →` },
+                // The chat page is for a signed-in person, so connecting goes to their own connect
+                // settings, under the one name the action has everywhere (common.connectAiCta).
+                { loud: noAgent, href: '/v1/profile?tab=mcp', label: t('common.connectAiCta') },
             ]}>
             ${/* One loud action: connecting the person's own AI (or, with no AI to pay, their key).
-                  Writing to the operator is the quiet way beside it, a link and not a second button. */''}
-            <${Action} tone="link" href=${inboxLinkHref(operatorAddress(status), subject)}>${tr('chat.ai.askOperator', 'Write to the operator')} →<//>
+                  Writing to the operator and the technical details are the quiet ways beside it, both
+                  in the one quiet style (usability review 2026-11-28: three link styles in one row). */''}
+            <${Action} small tone="quiet" href=${inboxLinkHref(operatorAddress(status), subject)}>${tr('chat.ai.askOperator', 'Write to the operator')} →<//>
             ${technical && html`
                 <${Action} small tone="quiet" aria-expanded=${showTech ? 'true' : 'false'} onClick=${() => setShowTech((v) => !v)}>
                     ${showTech ? tr('chat.ai.hideTechnical', 'Hide technical details') : tr('chat.ai.showTechnical', 'Technical details')}
@@ -186,7 +192,7 @@ export function ChatAiSettings({ status, onChanged }) {
             <//>
             ${problem && html`<${Note} error>${problem}<//>`}
             <${Note} kind="caption">${tr('chat.ai.mcpHint', 'Do you use Claude, ChatGPT or Grok? Connect it to this server over MCP and work through it instead of this chat.')}
-                ${' '}<${Action} tone="link" href="/v1/connect-your-ai">${tr('chat.ai.connectShort', 'Connect')}<//><//>
+                ${' '}<${Action} tone="link" href="/v1/profile?tab=mcp">${tr('chat.ai.connectShort', 'Connect')}<//><//>
             <${Modal} open=${modelOpen} onClose=${() => setModelOpen(false)} title=${tr('chat.ai.modelDialog', 'The chat’s model')}>
                 <${ModelPicker} value=${model.chosen || ''} models=${model.choices || []} allowNone=${true} disabled=${busy}
                     noneLabel=${tr('chat.ai.modelDefault', 'Your account’s default model')}

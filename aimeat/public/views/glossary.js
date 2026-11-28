@@ -10,6 +10,9 @@
  *   locale's `glossary.area.<id>`, with the registry's English title as the fallback.
  * @usage routed at /v1/glossary by spa.html
  * @version-history
+ *   v1.3.0 — 2026-11-28 — A term in plain words shows no identifier shape (the "ws-…" beside
+ *     Workspace) and no example id; a builder's word keeps both. "See also" names each term in the
+ *     page language, as its heading does, where it listed the English names.
  *   v1.2.0 — 2026-11-28 — A term is named in the page language (`glossary.name.<id>`) with the English
  *     term in brackets when the two differ. The areas a person meets first come first (their data and
  *     shared places, then work, apps, people and permissions), and inside an area the three
@@ -40,13 +43,13 @@ const termId = (x) => x.id || x.term.toLowerCase().replace(/\s+/g, '-');
 const nameOf = (x) => tr(`glossary.name.${termId(x)}`, x.term);
 
 /** One term: its name in the page language (English in brackets when it differs) and its definitions. */
-function Entry({ x }) {
+function Entry({ x, seeName }) {
   const name = nameOf(x);
   return html`
     <div class="gl-entry" id=${`term-${termId(x)}`}>
       <dt class="gl-term">
         ${name}${name !== x.term ? html` <span class="gl-term-en" lang="en">(${x.term})</span>` : ''}
-        ${x.form && html`<code class="gl-form">${x.form}</code>`}
+        ${x.form && !x.plain && html`<code class="gl-form">${x.form}</code>`}
       </dt>
       <dd class="gl-def">
         ${x.plain
@@ -54,9 +57,11 @@ function Entry({ x }) {
             <p class="gl-plain">${x.plain}</p>
             <p class="gl-example gl-technical">${tr('glossary.technical', 'Technical definition')}: <span lang="en">${x.definition}</span></p>`
           : html`<p lang="en">${x.definition}</p>`}
-        ${x.example && html`<p class="gl-example">${tr('glossary.example', 'For example')}: <code>${x.example}</code></p>`}
+        ${/* The form and the example are an identifier's shape (ws-…), which a builder copies; a
+              person reading the plain words has no use for them, so they stand on builders' words. */''}
+        ${x.example && !x.plain && html`<p class="gl-example">${tr('glossary.example', 'For example')}: <code>${x.example}</code></p>`}
         ${x.seeAlso?.length > 0 && html`
-          <p class="gl-see">${tr('glossary.seeAlso', 'See also')}: ${x.seeAlso.join(', ')}</p>`}
+          <p class="gl-see">${tr('glossary.seeAlso', 'See also')}: ${x.seeAlso.map(seeName).join(', ')}</p>`}
       </dd>
     </div>`;
 }
@@ -103,6 +108,11 @@ export default function Glossary() {
     el?.scrollIntoView({ block: 'start' });
   }, [terms]);
 
+  // "See also" names a term by its English name; the page says it in the page language, as the
+  // term's own heading does.
+  const byTerm = useMemo(() => new Map(terms.map((x) => [x.term.toLowerCase(), x])), [terms]);
+  const seeName = (term) => { const x = byTerm.get(String(term).toLowerCase()); return x ? nameOf(x) : term; };
+
   const rank = (id) => { const i = AREA_ORDER.indexOf(id); return i < 0 ? AREA_ORDER.length : i; };
   const orderedAreas = [...areas].sort((a, b) => rank(a.id) - rank(b.id));
   // A term with no plain sentence is a builder's word; they wait in one closed row at the end.
@@ -132,7 +142,7 @@ export default function Glossary() {
           <section key=${area.id} class="gl-area">
             <h2 class="gl-area-title">${tr(`glossary.area.${area.id}`, area.label || area.title)}</h2>
             <dl class="gl-list">
-              ${inArea.map((x) => html`<${Entry} key=${x.term} x=${x} />`)}
+              ${inArea.map((x) => html`<${Entry} key=${x.term} x=${x} seeName=${seeName} />`)}
             </dl>
           </section>
         `;
@@ -143,7 +153,7 @@ export default function Glossary() {
           <summary class="gl-area-title gl-builders-row">${tr('glossary.builderTitle', 'Words for people who build on AIMEAT')} · ${builderOnly.length}</summary>
           <p class="gl-lede">${tr('glossary.builderLead', 'You need these when you build apps or connect programs. Their definitions are in English.')}</p>
           <dl class="gl-list">
-            ${builderOnly.map((x) => html`<${Entry} key=${x.term} x=${x} />`)}
+            ${builderOnly.map((x) => html`<${Entry} key=${x.term} x=${x} seeName=${seeName} />`)}
           </dl>
         </details>`}
 

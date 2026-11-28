@@ -29,6 +29,10 @@
  * @structure SETTINGS_TABS · ADMIN_GROUPS · LINES · inLocale · pickApps · clickZig · Projector
  * @usage import { Projector } from './landing-v2-projector.js';
  * @version-history
+ *   v0.8.0 — 2026-11-28 — The app slides show only apps this node has: a show.json entry naming an
+ *     app the node lacks is left out (landing-v2-cards.js appsPresent, the prompt cards' check), and
+ *     the listing is the cards' one read through apiGet instead of a second plain fetch. The menu
+ *     slides, the node's own pages in the show and the word cloud are unchanged.
  *   v0.7.0 — 2026-10-12 — Three menu pages added since the first show: Visibility in Settings &
  *     Controls, and the Design group of Admin (aimeat-design-lab, Themes & Styles). The sentences
  *     for the AI page, the data wallet and Packages say what those pages do today.
@@ -51,6 +55,7 @@ import htm from 'htm';
 const html = htm.bind(h);
 import { t, getLocale } from '/js/i18n.js';
 import { swallowed } from '/js/swallowed.js';
+import { listPublicApps, appsPresent } from './landing-v2-cards.js';
 
 // t() echoes the key when a translation is missing — fall back to readable English.
 const tr = (key, fallback) => { const v = t(key); return v && v !== key ? v : fallback; };
@@ -347,10 +352,16 @@ export function Projector() {
       .then(r => (r.ok ? r.json() : null))
       .then(j => (Array.isArray(j?.apps) ? j.apps.filter((e) => e && e.id) : []))
       .catch(err => { swallowed('landing-v2: projector show', err); return []; });
-    const appsReq = fetch('/v1/apps?sort=popular&limit=200').then(r => r.json())
-      .then(j => j?.data?.apps || [])
-      .catch(err => { swallowed('landing-v2: projector apps', err); return []; });
-    Promise.all([showReq, appsReq]).then(([entries, apps]) => { if (alive) setAppSlides(pickApps(entries, apps)); });
+    // The same listing the prompt cards read, once per page (landing-v2-cards.js). A show entry that
+    // names an app this node does not have is left out, as a card's link is: the show file is one
+    // node's, and on any other node its names pointed at nothing. An entry for one of the node's own
+    // pages (`url`, no `app`) is on every node and stays.
+    const appsReq = listPublicApps();
+    Promise.all([showReq, appsReq]).then(async ([entries, apps]) => {
+      const have = await appsPresent(entries.map((e) => e.app));
+      const kept = entries.filter((e) => !e.app || have.has(e.app));
+      if (alive) setAppSlides(pickApps(kept, apps));
+    });
     return () => { alive = false; };
   }, []);
 

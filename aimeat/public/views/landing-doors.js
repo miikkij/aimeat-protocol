@@ -20,6 +20,8 @@
  * @structure storeWish · hasStoredWish · wishPath · hasJwt · WishBox · ConnectInvite · BuildHero
  * @usage import { WishBox, ConnectInvite, BuildHero, storeWish, hasStoredWish, wishPath } from './landing-doors.js';
  * @version-history
+ *   v1.1.1 — 2026-11-28 — The connect block's note is common.aiWorksWith, the one statement of which
+ *     AIs connect; landing.connectWorks is gone.
  *   v1.1.0 — 2026-11-28 — wishPath(): a signed-in person with a waiting wish goes to the chat while it
  *     answers and to the home while it does not, where the wish is the first task (js/wish-rail.js).
  *   v1.0.2 — 2026-10-06 — The hero's "Pricing" link is a StoreDoor: "Opens soon" while the store does
@@ -121,7 +123,7 @@ export function ConnectInvite({ onNavigate }) {
           <span class="ld-loop-arrow">→</span>
           <span class="ld-loop-step">③ ${tr('landing.connectLoop3', 'Your chat can now read and write your own space here')}</span>
         </div>
-        <p class="ld-connect-note">${tr('landing.connectWorks', 'Works with Claude (a free account is enough to start), ChatGPT on a paid plan, Claude Code, Cursor, VS Code, Codex CLI and Grok. The guided path checks your setup at every step.')}</p>
+        <p class="ld-connect-note">${tr('common.aiWorksWith', 'Connect over MCP: Claude (a free account is enough to start), ChatGPT on a paid plan, Grok, Claude Code, Cursor, VS Code and Codex CLI. Only with a copied prompt: Gemini, Microsoft 365 Copilot and other AI chats without MCP. You paste the prompt into the chat and bring the answer back here.')} ${tr('connectStory.guidedChecks', 'The guided path checks your setup at every step.')}</p>
         <div class="ld-connect-cta">
           <a class="btn-primary" href="/v1/connect-your-ai"
             onClick=${(e) => { e.preventDefault(); onNavigate('/v1/connect-your-ai'); }}>

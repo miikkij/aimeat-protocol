@@ -46,6 +46,9 @@
  *   const body = applyServeMarks(app.data, {
  *     badge: true, provenance: prov, visibleLabel: { config, locale }, discovery, headMeta });
  * @version-history
+ *   2026-11-28 — The "Use with your AI" mark and the app-info mark get their short word in the
+ *     visitor's language (aiUseBadge.short, appInfoBadge.short), shown beside the icon: a round icon
+ *     with only a tooltip told a visitor nothing.
  *   2026-11-28 — `badgeSite`: the serving AIMEAT's address (and the visitor's language when the route
  *     knows it), so the attribution badge names and links the AIMEAT that serves the app instead of
  *     aimeat.io, and speaks the page's language on a draft or a portfolio too. A spec without it
@@ -150,6 +153,7 @@ function aiUseMarkup(use: AppAiUse, locale: Locale): string {
     counts: t('aiUseBadge.counts', { tools: use.tools, skills: use.skills }),
     link: t('aiUseBadge.link'),
     open: t('aiUseBadge.open'),
+    short: t('aiUseBadge.short'),
   });
 }
 
@@ -173,6 +177,7 @@ function infoMarkup(info: NonNullable<ServeMarksSpec['info']>): string {
     moreUrl: info.moreUrl,
     open: t('appInfoBadge.open'),
     title: t('appInfoBadge.title'),
+    short: t('appInfoBadge.short'),
     versionLine: updated ? `${version} · ${t('appInfoBadge.updated', { date: updated })}` : version,
     changesTitle: t('appInfoBadge.changes'),
     changes: news.changes.map((c) => (c.version ? `${c.what} (${c.version})` : c.what)),

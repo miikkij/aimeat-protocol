@@ -12,6 +12,8 @@
  *     preload), so the unscoped `body * { visibility: hidden }` blanked printing on every view
  *     (e.g. the public workspace viewer printed 14 empty pages).
  *   v1.1.0 — 2026-08-08 — .st-pb-copy deleted — flex:none on a copy button is the shared .btn-copy-inline modifier.
+ *   v1.2.0 — 2026-11-28 — .st-start-btn deleted: the start button is the shared showroom slab
+ *     (poster.css), as on the other public pages.
  */
 
 .st { max-width: 760px; margin: 0 auto; padding: 2rem 1.25rem 3rem; color: var(--text); }
@@ -20,7 +22,6 @@
 .st-hero { text-align: center; padding: 3rem 0 1.5rem; }
 .st-h1 { font-size: 2.2rem; font-weight: 800; letter-spacing: -0.5px; margin: 0 0 .7rem; }
 .st-hero-sub { color: var(--text-dim); font-size: 1.08rem; margin: 0 auto 1.6rem; max-width: 560px; }
-.st-start-btn { font-size: 1.05rem; padding: .75rem 2rem; }
 .st-hero-meta { margin-top: 1rem; font-size: .85rem; color: var(--muted); }
 
 /* ── Compact header + trail (after intro) ── */
@@ -65,7 +66,7 @@
 .st-pb-code { display: flex; gap: .6rem; align-items: flex-start; margin-top: .4rem; }
 .st-pb-code pre { flex: 1; margin: 0; padding: .65rem .9rem; border: 1px solid var(--border); border-radius: 8px; background: var(--bg-surface, var(--bg-dim)); font-size: .82rem; overflow-x: auto; white-space: pre-wrap; word-break: break-all; }
 .st-pb-prompt { margin-top: .4rem; }
-.st-pb-prompt .btn-primary { margin-top: .5rem; }
+.st-pb-prompt .showroom-slab { margin-top: .5rem; }
 .st-pb-link { color: var(--accent); font-weight: 700; text-decoration: none; font-size: .92rem; }
 .st-pb-link:hover { text-decoration: underline; }
 .st-pb-actions { display: flex; gap: .8rem; flex-wrap: wrap; align-items: center; margin: 1.4rem 0; }

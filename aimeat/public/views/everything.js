@@ -17,6 +17,8 @@
  * @structure Everything (default) · Toggle · Section
  * @usage routed at /v1/everything by spa.html; /everything redirects there
  * @version-history
+ *   v1.2.1 — 2026-11-28 — The line with the list's version and review date moves from under the
+ *     title to the end of the page.
  *   v1.2.0 — 2026-11-28 — Each group is one closed row (a <details>) that opens on a press; a search,
  *     a contents link and an address in the URL open the group they lead to. The intro is one
  *     sentence in the page language (everything.intro) instead of the list's English intro with its
@@ -122,7 +124,6 @@ export default function Everything({ navigate }) {
       <header class="ev-head">
         <a class="showroom-door ev-back" href="/v1/portal" onClick=${back}>${tr('everything.back', '← Front page')}</a>
         <h1 class="ev-title">${tr('everything.title', 'Everything in AIMEAT')}</h1>
-        ${data?.stamp ? html`<p class="ev-stamp">${tr('everything.stamp', 'Version {v}, checked against the code on {d}').replace('{v}', data.stamp.version).replace('{d}', data.stamp.date)}</p>` : ''}
         ${failed ? html`<p class="ev-intro">${tr('everything.error', 'The list could not be loaded.')}</p>` : ''}
         ${!data && !failed ? html`<p class="ev-intro">${tr('everything.loading', 'Loading the list…')}</p>` : ''}
       </header>
@@ -153,6 +154,9 @@ export default function Everything({ navigate }) {
         ${shown === 0 ? html`<p class="ev-intro">${tr('everything.noMatch', 'No row matches that.')}</p>` : ''}
         ${data.outro ? html`<p class="ev-outro" dangerouslySetInnerHTML=${{ __html: data.outro }}></p>` : ''}
         <p class="ev-outro"><a href="/v1/everything.md">${tr('everything.markdown', 'Read the complete guide as Markdown')}</a></p>
-        <p class="ev-outro"><a href="https://github.com/miikkij/aimeat-protocol/blob/main/docs/AIMEAT-Feature-List.md" target="_blank" rel="noopener">${tr('everything.source', 'The list as a file, in the repository →')}</a></p>` : ''}
+        <p class="ev-outro"><a href="https://github.com/miikkij/aimeat-protocol/blob/main/docs/AIMEAT-Feature-List.md" target="_blank" rel="noopener">${tr('everything.source', 'The list as a file, in the repository →')}</a></p>
+        ${/* The version and the review date are for whoever checks the list, not a visitor's first
+              screen: they stand at the end. */''}
+        ${data.stamp ? html`<p class="ev-stamp">${tr('everything.stamp', 'Version {v}, checked against the code on {d}').replace('{v}', data.stamp.version).replace('{d}', data.stamp.date)}</p>` : ''}` : ''}
     </div>`;
 }

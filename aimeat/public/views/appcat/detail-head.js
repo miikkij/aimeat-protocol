@@ -18,6 +18,7 @@
  * @structure DetailHead({ d }) · DetailBand({ d }) · fmtSize(bytes)
  * @usage html`<${DetailHead} d=${d} /><${DetailBand} d=${d} />`
  * @version-history
+ *   v1.4.1 — 2026-11-28 — The state chip ("Listed · v1") is the owner's and the builders' only.
  *   v1.4.0 — 2026-11-28 — Usability review: on somebody else's app the band is gone (its only figure was
  *     the file's size, the largest thing on a visitor's screen) and so is the line on what Open app and
  *     Open draft show, which speaks to the app's builders; the page leads with what the app does and
@@ -69,10 +70,13 @@ export function DetailHead({ d }) {
   const draftWaits = !!(own && own.has_draft) || pending !== 'clean';
   const favRef = d.owner && d.filename ? d.owner + '/' + d.filename : '';
   const missing = d.legal && d.legal.readiness && Array.isArray(d.legal.readiness.missing) ? d.legal.readiness.missing.length : 0;
+  // The listing state and the version are the owner's and the builders' facts: a visitor read
+  // "Listed · v1", which asks nothing of them.
   const marks = [
-    own && stateOf(own) !== 'listed'
-      ? { key: 'state', label: '■ ' + x(stateOf(own) === 'community' ? 'status.community' : 'status.parked') }
-      : { key: 'state', label: '■ ' + x('status.published') + (v ? ' · ' + v : '') },
+    !(d.isOwn || d.isBuilder) ? null
+      : own && stateOf(own) !== 'listed'
+        ? { key: 'state', label: '■ ' + x(stateOf(own) === 'community' ? 'status.community' : 'status.parked') }
+        : { key: 'state', label: '■ ' + x('status.published') + (v ? ' · ' + v : '') },
     draftWaits ? { key: 'draft', label: '■ ' + x('detail.draftWaiting') } : null,
     favRef && d.isFavourite(favRef) ? { key: 'fav', label: '★ ' + x('detail.favBadge') } : null,
     missing ? html`<${Mark} key="legal" onClick=${() => d.scrollTo('legal')}>■ ${x('legal.chip', { n: missing })}<//>` : null,

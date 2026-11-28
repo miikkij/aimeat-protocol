@@ -20,6 +20,10 @@
  * @structure PROMPTS · CARDS · PromptCards · AppCard · Wall2
  * @usage import { PromptCards, Wall2 } from './landing-v2-cards.js';
  * @version-history
+ *   v0.5.0 — 2026-11-28 — "Took" and "Model" stand only on a card whose app this node has: they are
+ *     that run's figures, and beside "Not built yet" they described nothing. The check that the
+ *     cards' apps exist is appsPresent, exported for the slide projector too, and it looks nothing up
+ *     by name when the listing already holds every public app.
  *   v0.4.0 — 2026-11-28 — A card links to what its prompt made only when this node has that app
  *     (the public listing, read once and shared with the wall): on any other node the four links
  *     answered 404. The prompt itself is behind "Show the prompt"; the card shows what it made and
@@ -133,19 +137,7 @@ export function PromptCards() {
   const [present, setPresent] = useState(/** @type {Set<string>|null} */ (null));
   useEffect(() => {
     let alive = true;
-    // The listing holds the newest 200; a card's app that has fallen out of it is looked up by name,
-    // so the link stays on a node with more apps than one page of the listing.
-    listPublicApps().then(async (apps) => {
-      const have = new Set(apps.map((a) => `${a.owner}/${a.filename}`));
-      const missingRefs = CARDS.map((c) => c.app).filter((ref) => ref && !have.has(ref));
-      await Promise.all(missingRefs.map((ref) => {
-        const stem = ref.split('/')[1].replace(/\.html$/, '');
-        return apiGet(`/v1/apps?q=${encodeURIComponent(stem)}&limit=5`)
-          .then((j) => { for (const a of j?.data?.apps || []) have.add(`${a.owner}/${a.filename}`); })
-          .catch((err) => swallowed('landing-v2: card app lookup', err));
-      }));
-      if (alive) setPresent(have);
-    });
+    appsPresent(CARDS.map((c) => c.app)).then((have) => { if (alive) setPresent(have); });
     return () => { alive = false; };
   }, []);
   return html`
@@ -179,10 +171,12 @@ export function PromptCards() {
                   <summary>${tr('landing2.cardShowPrompt', 'Show the prompt')}</summary>
                   <pre class="ld-v2-card-prompt" tabindex="0">${c.prompt}</pre>
                 </details>
-                <dl class="ld-v2-card-facts">
-                  <div><dt>${tr('landing2.cardTook', 'Took')}</dt><dd>${c.took || tr('landing2.cardTookPh', '[time]')}</dd></div>
-                  <div><dt>${tr('landing2.cardModel', 'Model')}</dt><dd>${c.model || tr('landing2.cardModelPh', '[model]')}</dd></div>
-                </dl>
+                ${/* The time and the model are the run that made this card's app, so they stand only
+                      beside an app this node has; next to "Not built yet" they described nothing. */''}
+                ${built && c.took && c.model ? html`<dl class="ld-v2-card-facts">
+                  <div><dt>${tr('landing2.cardTook', 'Took')}</dt><dd>${c.took}</dd></div>
+                  <div><dt>${tr('landing2.cardModel', 'Model')}</dt><dd>${c.model}</dd></div>
+                </dl>` : ''}
                 <div class="ld-v2-card-actions">
                   <${CopyButton} text=${c.prompt} className="btn-outline ld-v2-card-copy"
                     label=${tr('common.copyForAi', 'Copy the prompt for your AI')}
@@ -202,13 +196,37 @@ const WALL_FIRST_PAGE = 12;
 
 /** The node's public app listing, read once per page and shared by the cards and the wall. */
 let appsOnce = null;
-function listPublicApps() {
+const APPS_LISTED = 200;
+export function listPublicApps() {
   if (!appsOnce) {
-    appsOnce = apiGet('/v1/apps?sort=newest&limit=200')
+    appsOnce = apiGet(`/v1/apps?sort=newest&limit=${APPS_LISTED}`)
       .then((j) => j?.data?.apps || [])
       .catch((err) => { swallowed('landing-v2: apps listing', err); appsOnce = null; return []; });
   }
   return appsOnce;
+}
+
+/**
+ * Which of the named apps (`owner/filename`) this node has. The listing holds the newest 200, so an
+ * app that has fallen out of it is looked up by name, and a node with more apps than one page of the
+ * listing still finds it. Shared by the prompt cards and the slide projector (landing-v2-projector.js).
+ * @param {(string|null|undefined)[]} refs
+ * @returns {Promise<Set<string>>} every `owner/filename` known to be on this node
+ */
+export function appsPresent(refs) {
+  return listPublicApps().then(async (apps) => {
+    const have = new Set(apps.map((a) => `${a.owner}/${a.filename}`));
+    // A listing shorter than its limit is every public app there is: nothing is left to look up.
+    if (apps.length < APPS_LISTED) return have;
+    const missingRefs = [...new Set(refs.filter((ref) => ref && ref.includes('/') && !have.has(ref)))];
+    await Promise.all(missingRefs.map((ref) => {
+      const stem = ref.split('/')[1].replace(/\.html$/, '');
+      return apiGet(`/v1/apps?q=${encodeURIComponent(stem)}&limit=5`)
+        .then((j) => { for (const a of j?.data?.apps || []) have.add(`${a.owner}/${a.filename}`); })
+        .catch((err) => swallowed('landing-v2: app lookup', err));
+    }));
+    return have;
+  });
 }
 
 const fmtPublished = (iso) => {

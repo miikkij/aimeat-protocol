@@ -22,6 +22,8 @@
  * @structure ShowroomHero · WallIntro · ShowroomClose · AgentDoor (private)
  * @usage import { ShowroomHero, WallIntro, ShowroomClose } from '/views/landing-showroom.js';
  * @version-history
+ *   2026-11-28 -- The connect link reads common.connectAiCta, the one name of that action on every
+ *     public page; landing.showConnect is gone.
  *   2026-11-07 -- The hero's position line is the story's one line (aimeatStory.oneLine; docs/AIMEAT-Story.md), not "the Linux of AI".
  *   2026-10-06 -- "Get your own" and "Into the store" are StoreDoors: "Opens soon" while the store
  *     does not take orders (site.store_status "soon").
@@ -120,7 +122,7 @@ export function ShowroomHero({ navigate, picture = true }) {
           </p>
           <div class="ld-sh-doors">
             <${StoreDoor} class="ld-sh-door showroom-door" label=${tr('landing.showGetOwn', 'Get your own →')} />
-            <a class="ld-sh-door showroom-door" href="/v1/connect-your-ai" onClick=${go('/v1/connect-your-ai')}>${tr('landing.showConnect', 'Connect the AI you already use →')}</a>
+            <a class="ld-sh-door showroom-door" href="/v1/connect-your-ai" onClick=${go('/v1/connect-your-ai')}>${tr('common.connectAiCta', 'Connect the AI you already use →')}</a>
             ${session ? '' : html`
               <a class="ld-sh-door showroom-door" href="#agent-door" aria-expanded=${agentOpen}
                 onClick=${(e) => { e.preventDefault(); setAgentOpen(o => !o); }}>

@@ -16,6 +16,8 @@
  * @structure MODES · composeMessage(mode, dream, org, hasProfile) · default export GoalStart()
  * @usage routed at /v1/goal-start by spa.html; listed in src/data/spa-page-paths.ts
  * @version-history
+ *   v1.1.2 — 2026-11-28 — The paste line no longer says Grok is the easiest; which AIs connect is the
+ *     line every public page uses (common.aiWorksWith), under it.
  *   v1.1.1 — 2026-11-28 — The message copies under PromptCard's default words, common.copyForAi
  *     ("Copy the prompt for your AI"), the one name of a prompt copy; it read goalStart.copy.
  *   v1.1.0 — 2026-11-28 — The two sections have no ink slab heading, which read as buttons: the box is
@@ -116,6 +118,7 @@ export default function GoalStart() {
 
       <${Section} id="goal-message" plain>
         <${Note} kind="lead">${m('paste')}<//>
+        <${Note} kind="hint">${t('common.aiWorksWith')}<//>
         <${PromptCard} loud label=${t('goalStart.messageTitle')} prompt=${message} copiedLabel=${t('goalStart.copied')} />
         <${Note} kind="hint">${t('goalStart.after')}<//>
       <//>

@@ -9,6 +9,9 @@
  *   modeSwitchHtml/wireModeSwitch · ensureAuthPillStyles · pillInitials.
  * @usage import { escHtml, modeSwitchHtml, wireModeSwitch } from './theme.js';
  * @version-history
+ *   v2.1.0 — 2026-11-28 — The signed-out Sign in control is a framed word in the page's ink, no fill and no
+ *     shadow, in both modes: the ink slab was a white block in dark mode and outshouted the page's one loud
+ *     action. --aimeat-pill-cta-bg and -fg still set a fill for a page that wants one.
  *   v2.0.1 — 2026-11-21 — escHtml is the shared escape (_core/escape.js), the one apps reach as AIMEAT.escapeHtml.
  *   v2.0.0 — 2026-11-07 — The light/dark switch is ONE button that shows the mode in effect and turns to
  *     the other (Jouni's review of the sign-in pill); "Automatic" moves to the look picker's first row
@@ -308,13 +311,16 @@ export function ensureAuthPillStyles() {
     '.aimeat-icon-btn[disabled]{cursor:default;opacity:.55}',
     '.aimeat-mode-one{display:inline-flex}',
     '.aimeat-icon-btn:hover:not([disabled]),.aimeat-auth-gear:hover{color:' + hot + ';border-color:' + hot + '}',
-    /* Signed out: the cluster beside one ink slab with the sun's offset shadow. */
+    /* Signed out: the cluster beside one quiet framed control, ink on the page in both modes. A filled
+       slab here (a white block in dark mode) was louder than the page's own one loud action
+       (usability review 2026-11-28). A page that sets --aimeat-pill-cta-bg still gets its fill. */
     '.aimeat-auth-out{display:inline-flex;align-items:center;gap:10px;color:' + ink + '}',
-    '.aimeat-sign-btn{appearance:none;padding:8px 16px;background:var(--aimeat-pill-cta-bg,' + ink + ');',
-      'color:var(--aimeat-pill-cta-fg,' + paper + ');border:0;border-radius:var(--aimeat-pill-radius,0);cursor:pointer;',
+    '.aimeat-sign-btn{appearance:none;padding:6px 14px;background:var(--aimeat-pill-cta-bg,transparent);',
+      'color:var(--aimeat-pill-cta-fg,' + ink + ');border:' + frame + frameInk + ';border-radius:var(--aimeat-pill-radius,0);cursor:pointer;',
       'font-family:' + font + ';font-size:12px;font-weight:800;' + actionCase + ';line-height:1.4;',
-      'box-shadow:4px 4px 0 var(--aimeat-pill-cta-shadow,var(--sun,#FFB52E));transition:transform .12s,box-shadow .12s}',
-    '.aimeat-sign-btn:hover{transform:translate(2px,2px);box-shadow:2px 2px 0 var(--aimeat-pill-cta-shadow,var(--sun,#FFB52E))}',
+      'transition:color .12s,border-color .12s}',
+    '.aimeat-sign-btn:hover{color:' + hot + ';border-color:' + hot + '}',
+    '.aimeat-sign-btn:focus-visible{outline:2px solid currentColor;outline-offset:2px}',
     /* Compact: the account button, and the pill as its popover. */
     '.aimeat-auth-wrap{position:relative;display:inline-flex;align-items:center}',
     '.aimeat-auth-compact{display:none;align-items:center;gap:7px;padding:5px 11px 5px 9px;cursor:pointer;',

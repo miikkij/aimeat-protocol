@@ -8,6 +8,7 @@
  *   bundles from src/static/sdk-libs/dist/ via sdkLibSource(); the /v1/libs catalogue; the dev harness.
  * @usage app.use(libsRouter(config, storage)) from the server setup.
  * @version-history
+ * v2.20.0 - 2026-11-28 - The aimeat-auth prelude carries the node's public contact address (operatorContact, the first site.contacts email), which the password reset step names for an account without an email.
  * v2.19.0 - 2026-11-14 - The aimeat-header prelude says what the bar needs from the node (headerPrelude: the Learn link, a customer's node, a signed-in-only node).
  * v2.18.0 - 2026-11-11 - The aimeat-auth prelude carries the operator's sign-in dialog texts per language (signInTexts: auth.sign_in_title_*, auth.sign_in_line_*).
  * v2.17.0 - 2026-11-10 - Serves aimeat-offline.js (an app opens and keeps working with no connection).
@@ -322,6 +323,10 @@ export function libsRouter(config: AimeatConfig, _storage: Storage): Router {
       // (auth.sign_in_title_* and auth.sign_in_line_*). A language left empty is left out, and the
       // dialog shows its built-in text for it.
       signInTexts: dialogTexts(config),
+      // The address the reset step names for an account without an email: the first public contact
+      // with an email (site.contacts), the same one every "talk to us" control on the public pages
+      // mails. Already printed to every anonymous visitor there; '' when the node publishes none.
+      operatorContact: config.siteLinks.contacts.find((c) => c && typeof c.email === 'string' && c.email !== '')?.email ?? '',
     })};
 `;
     sendJavascriptLibrary(res, configPrelude(config) + authCfg + readSdkBundle('auth'));

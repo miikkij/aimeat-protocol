@@ -12,6 +12,8 @@
  * @structure AppRow({ sa, i, own, open, onToggle, starred }) · openApp(sa) · openDraft(sa)
  * @usage html`<${AppRow} key=${ref} sa=${sa} i=${i} own open=${ref === openRef} onToggle=${…} starred=${favs.has(ref)} />`
  * @version-history
+ *   v1.6.1 — 2026-11-28 — No star for a signed-out visitor: the stars are the signed-in person's,
+ *     kept on the node, and a visitor's star filled, saved nothing and was gone on reload.
  *   v1.6.0 — 2026-11-28 — Usability review: the count of opens says what it counts ("8 opens"), and
  *     the listing state stands on the person's own rows only; on somebody else's row it said Listed
  *     to a visitor, which is the owner's fact and asks nothing of them.
@@ -95,7 +97,9 @@ export function AppRow({ sa, i, own, open, onToggle, starred }) {
   const count = own ? (sa.downloads || 0) : (typeof sa.downloads === 'number' ? sa.downloads : null);
   const opens = count === null ? '' : xn('row.opensN', count);
   const n = String(i + 1).padStart(2, '0');
-  const star = sa.filename ? html`<${StarToggle} bright on=${starred} title=${starred ? x('fav.remove') : x('fav.add')}
+  // The stars are kept on the node, under the signed-in person: a visitor's press saved nothing and
+  // was gone on reload, so the star is drawn only for a signed-in person.
+  const star = sa.filename && getSession() ? html`<${StarToggle} bright on=${starred} title=${starred ? x('fav.remove') : x('fav.add')}
     onClick=${(e) => { e.stopPropagation(); toggleFavourite(ref); }} />` : null;
   const line = own
     ? (draft ? x('row.lineDraft') : listing === 'unlisted' ? x('row.lineUnlisted')

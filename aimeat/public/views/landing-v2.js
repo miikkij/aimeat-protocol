@@ -21,6 +21,11 @@
  * @structure Hero2 · Steps2 · WishBox2 · TenSeconds · LinuxLine · Close2
  * @usage import { Hero2, TenSeconds, LinuxLine, Close2 } from '/views/landing-v2.js';
  * @version-history
+ *   v1.6.0 - 2026-11-28 - The connect action has one name on every public page (common.connectAiCta,
+ *     "Connect the AI you already use"), and the note under the steps is the one statement of which
+ *     AIs connect over MCP and which work only with a copied prompt (common.aiWorksWith), which the
+ *     connect page, the use-with-AI page and the goal page read too. Step 1 no longer names a paid
+ *     plan, and step 2 says connect.
  *   v1.5.1 - 2026-11-28 - GO with a session goes where the wish lands (landing-doors.js wishPath): the
  *     chat while it answers, the home while it does not.
  *   v1.5.0 - 2026-11-28 - One next step on the front page: "Plug in the AI you already use" stands
@@ -54,6 +59,10 @@ import { desktopDownloadUrl } from '/js/desktop-download.js';
 
 // t() echoes the key when a translation is missing — fall back to readable English.
 const tr = (key, fallback) => { const v = t(key); return v && v !== key ? v : fallback; };
+// The one name of the action that connects the visitor's AI, and the one statement of which AIs
+// connect: the same keys every public page reads (common.connectAiCta, common.aiWorksWith).
+const CONNECT_AI = 'Connect the AI you already use →';
+const AI_WORKS_WITH = 'Connect over MCP: Claude (a free account is enough to start), ChatGPT on a paid plan, Grok, Claude Code, Cursor, VS Code and Codex CLI. Only with a copied prompt: Gemini, Microsoft 365 Copilot and other AI chats without MCP. You paste the prompt into the chat and bring the answer back here.';
 
 const hasJwt = () => {
   try { const raw = localStorage.getItem('aimeat_session'); return !!(raw && JSON.parse(raw)?.jwt); }
@@ -93,9 +102,9 @@ function WishBox2({ navigate }) {
 
 /** What it takes, in the order a person does it: a title and one line each. */
 const STEPS = [
-  ['landing2.step1Title', 'Bring the AI you already pay for',
-    'landing2.step1Body', 'Claude or ChatGPT on a paid plan, or any other AI chat that supports MCP. You keep using the one you have.'],
-  ['landing2.step2Title', 'Plug it into AIMEAT',
+  ['landing2.step1Title', 'Bring the AI you already use',
+    'landing2.step1Body', 'You keep the AI chat you already have. The line under these steps says which ones connect.'],
+  ['landing2.step2Title', 'Connect it to AIMEAT',
     'landing2.step2Body', 'One connection, made once. Your AI gets tools, a memory and your own AIMEAT to work in. It is yours, and nothing happens there without your permission.'],
   ['landing2.step3Title', 'Then ask for what you need',
     'landing2.step3Body', 'You work in the chat you already use. There is no new interface to learn.'],
@@ -128,7 +137,7 @@ function Steps2() {
             </div>
           </li>`)}
       </ol>
-      <p class="ld-v2-steps-note">${tr('landing2.stepsNote', 'Microsoft 365 Copilot cannot connect this way yet. With it, AIMEAT gives you a ready-made prompt: you paste it into the chat and bring the answer back here. That works today, with more steps.')}</p>
+      <p class="ld-v2-steps-note">${tr('common.aiWorksWith', AI_WORKS_WITH)}</p>
       <div class="ld-v2-opens">
         <h3 class="ld-v2-opens-label">${tr('landing2.opensLabel', 'After that, you can ask for:')}</h3>
         <ul class="ld-v2-opens-list">
@@ -158,7 +167,7 @@ export function Hero2({ navigate, picture = true }) {
       <p class="ld-sh-position">${tr('landing2.position', 'That is the whole job now. AIMEAT is where it happens.')}</p>
       <div class="ld-v2-doors">
         <a class="ld-sh-btn showroom-slab ld-sh-btn--hot showroom-slab--hot" href="/v1/connect-your-ai" onClick=${go('/v1/connect-your-ai')}>
-          ${tr('landing2.plugIn', 'Plug in the AI you already use →')}
+          ${tr('common.connectAiCta', CONNECT_AI)}
         </a>
       </div>
       <${Steps2} />
@@ -278,7 +287,7 @@ export function TenSeconds({ navigate }) {
       <p class="ld-v2-ten-after">
         ${tr('landing2.tenAfter', 'Nothing new to learn. You keep talking to the AI you already use, and it gets these capabilities here.')}
         ${' '}
-        <a href="/v1/connect-your-ai" onClick=${(e) => { e.preventDefault(); navigate('/v1/connect-your-ai'); }}>${tr('landing2.plugIn', 'Plug in the AI you already use →')}</a>
+        <a href="/v1/connect-your-ai" onClick=${(e) => { e.preventDefault(); navigate('/v1/connect-your-ai'); }}>${tr('common.connectAiCta', CONNECT_AI)}</a>
       </p>
     </section>`;
 }
@@ -323,7 +332,7 @@ export function Close2({ navigate }) {
         <span>${tr('landing2.closeSeven', 'AI & me at 7 am.')}</span>
       </p>
       <div class="ld-sh-close-actions">
-        <a class="ld-sh-btn showroom-slab ld-sh-btn--hot showroom-slab--hot" href="/v1/connect-your-ai" onClick=${toConnect}>${tr('landing2.plugIn', 'Plug in the AI you already use →')}</a>
+        <a class="ld-sh-btn showroom-slab ld-sh-btn--hot showroom-slab--hot" href="/v1/connect-your-ai" onClick=${toConnect}>${tr('common.connectAiCta', CONNECT_AI)}</a>
         <${StoreDoor} class="ld-sh-door showroom-door" label=${tr('landing.closeStore', 'Into the store')} />
       </div>
     </section>`;

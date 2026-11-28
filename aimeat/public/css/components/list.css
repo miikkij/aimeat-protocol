@@ -15,6 +15,8 @@
  *   thumbnail's second bar, a found word) are poster.css's .poster-chip--sun in the markup.
  *   NOTE: this file must be linked in spa.html, after listing.css.
  * @version-history
+ *   v1.15.1 — 2026-11-28 — The word actions in an open catalogue row (Details, Fork) keep 4px between
+ *     their letters and the line under them; at 1px the letters touched it (usability review).
  *   v1.15.0 — 2026-10-19 — .list-flag (Name `flag`): a short line under the mark before the name, in
  *     place of the dot; .list-group-head--apart (Group `apart`): air over a group's heading.
  *   v1.14.0 — 2026-10-12 — The index row .is-members: its mark's edge is double (4px), apart from the
@@ -365,7 +367,7 @@ span.list-flag:not(.list-before) { display: inline-block; }
    high, the words smaller with the thinner line; the panel stands on the card ground. */
 .listing.list--index > .listing-row > .listing-open { background: var(--card-bg); }
 .listing.list--index > .listing-row > .listing-open .poster-slab { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; padding: 0 18px; line-height: normal; white-space: nowrap; }
-.listing.list--index > .listing-row > .listing-open .og-doors .poster-action { display: inline-block; padding: 0 0 1px; border-bottom-width: var(--shape-frame); font-size: .78rem; line-height: normal; }
+.listing.list--index > .listing-row > .listing-open .og-doors .poster-action { display: inline-block; padding: 0 0 4px; border-bottom-width: var(--shape-frame); font-size: .78rem; line-height: normal; }
 .list--index .listing-name { font-size: 1.05rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .list--index .listing-name .list-name-link { font-size: 1.05rem; white-space: nowrap; }
 .list--index .listing-name > .list-before { margin-right: 6px; }

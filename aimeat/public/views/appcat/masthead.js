@@ -12,6 +12,8 @@
  * @structure CatMasthead({ view, n, own, me, loaded }) · portfolioPrompt(rows) · exportBackup() · openAdd()
  * @usage html`<${CatMasthead} view=${view} n=${shown} own=${cat.own} me=${cat.me} loaded=${cat.loaded} />`
  * @version-history
+ *   v1.2.1 — 2026-11-28 — The loud action keeps its words on a phone ("+ Create an app"); it shrank
+ *     to a bare "+" under 900px.
  *   v1.2.0 — 2026-11-28 — Usability review: the head is named after the view on screen (Your apps,
  *     Community apps, Favourites, …), with the view's count in words under it; every node gets one
  *     loud action ("+ Create an app") and the rest in one "More" menu, where six quiet buttons
@@ -138,9 +140,11 @@ export function CatMasthead({ view = 'library', n = 0, own, me, loaded }) {
     { label: x('action.settings'), run: () => openDialog('settings') },
   ];
   return html`<${PageHead} low title=${title} line=${line} actions=${html`
+    ${/* The sign and the words in one line at every width: Loud's \`mark\` hides the words on a
+          phone, and a bare "+" said nothing about what it makes. */''}
     ${buyer
-      ? html`<${Loud} mark="+" href="/v1/chat">${x('action.askInChat')}<//>`
-      : html`<${Loud} mark="+" title=${x('action.generate')} onClick=${() => openDialog('generate', { mode: 'new' })}>${x('action.createApp')}<//>`}
+      ? html`<${Loud} href="/v1/chat">+ ${x('action.askInChat')}<//>`
+      : html`<${Loud} title=${x('action.generate')} onClick=${() => openDialog('generate', { mode: 'new' })}>+ ${x('action.createApp')}<//>`}
     <${Actions} end>
       <${CardMenu} word=${x('action.more')} framed disabled=${busy} label=${x('action.more')} actions=${menu} />
     <//>

@@ -23,6 +23,8 @@
  *   pillHtml += aiStatusHtml(st, i, 'led') + name + aiStatusHtml(st, i, 'bolt');
  *   wireAiState(container);
  * @version-history
+ *   v1.0.3 — 2026-11-28 — "Connect your AI" in the popover goes to the person's connect settings
+ *     (/v1/profile?tab=mcp), not the signed-out visitor's page: the popover is shown to a session only.
  *   v1.0.2 — 2026-11-11 — A session whose token does not carry ai:use is not asked for at all. The
  *     request was made, refused with 403 and the refusal kept, which drew the pill correctly, but
  *     the browser writes every refused request into the console as an error, so every signed-in
@@ -194,7 +196,8 @@ function popupHtml(st, i) {
   if (main.agents != null) {
     out += main.connected
       ? '<a class="aimeat-ai-link" href="' + escHtml(NODE_URL + '/v1/home?agents=1') + '">' + escHtml(i.aiShow || 'Show connections') + '</a>'
-      : '<a class="aimeat-ai-link" href="' + escHtml(NODE_URL + '/v1/connect-your-ai') + '">' + escHtml(i.aiConnect || 'Connect your AI') + '</a>';
+      // The popover is a signed-in person's: connecting goes to their own connect settings.
+      : '<a class="aimeat-ai-link" href="' + escHtml(NODE_URL + '/v1/profile?tab=mcp') + '">' + escHtml(i.aiConnect || 'Connect your AI') + '</a>';
   }
   // The power.
   out += '<hr class="aimeat-ai-rule"><p class="aimeat-ai-line"><span class="aimeat-ai-bolt is-' + escHtml(power.state) + '">' + boltSvg(18) + '</span>'

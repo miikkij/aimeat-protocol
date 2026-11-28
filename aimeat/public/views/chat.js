@@ -16,6 +16,8 @@
  *   - ChatView — the page: status, conversations, one live turn
  * @usage import ChatView from '/views/chat.js'
  * @version-history
+ *   2026-11-28: No "New conversation" button while no conversation can start (the chat is off or has
+ *     no AI): the reason and the way to connect the person's own AI are the one thing on the screen.
  *   2026-11-28: While the chat is off or has no AI, the AI notice and the model credit are not shown:
  *     nothing answers, so the reason it cannot answer stands alone (usability review 2026-11-28).
  *   2026-11-07: A chat that cannot answer says why and who can change it (ChatUnavailable) in place of
@@ -661,7 +663,7 @@ export default function ChatView() {
                 threads=${threads}
                 activeId=${thread?.id}
                 onOpen=${openThread}
-                onNew=${newConversation}
+                onNew=${disabled ? null : newConversation}
                 onDelete=${removeThread}
                 onClose=${() => setListOpen(false)}>
                 <${Alert} type="info" message=${deleteNote} onDismiss=${() => setDeleteNote('')} />

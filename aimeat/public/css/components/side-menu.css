@@ -11,6 +11,8 @@
  *   read, under the component's names (UI consolidation phase 5, a move).
  *   NOTE: this file must be linked in spa.html.
  * @version-history
+ *   v1.6.1 — 2026-11-28 — Under 900px the index's strips wrap onto a second line instead of
+ *     scrolling sideways with a hidden bar, which cut the last views off at 360px.
  *   v1.6.0 — 2026-11-28 — The open row's tally takes the row's words' colour instead of the coral
  *     chip: a tally is only how many, and the coral read as something waiting (usability review of
  *     the App Catalog). The coral count of an item where something waits is unchanged.
@@ -103,9 +105,10 @@
 @media (max-width: 900px) {
   .side-menu--index { gap: 12px; }
   .side-menu--index .side-menu-title { display: none; }
-  .side-menu--index .side-menu-group { flex-direction: row; flex-wrap: nowrap; overflow-x: auto; gap: 14px; margin-top: 10px; padding-bottom: 6px; scrollbar-width: none; }
+  /* The strips wrap: a strip that scrolled sideways with its bar hidden cut the last words off
+     ("Favourites", "Colleagues' apps") with nothing to say there was more. */
+  .side-menu--index .side-menu-group { flex-direction: row; flex-wrap: wrap; gap: 6px 14px; margin-top: 10px; padding-bottom: 6px; }
   .side-menu--index > .side-menu-title + .side-menu-group { margin-top: 0; }
-  .side-menu--index .side-menu-group::-webkit-scrollbar { display: none; }
   .side-menu--index .side-menu-group-title { display: none; }
   .side-menu--index .side-menu-item, .side-menu--index .side-menu-item--small {
     width: auto; flex: 0 0 auto; gap: 6px; padding: 4px 0; border: 0; border-bottom: var(--shape-frame) solid var(--shape-rule-colour);

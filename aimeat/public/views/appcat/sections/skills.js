@@ -13,6 +13,8 @@
  * @structure meta · SkillsSection({ d }) · Attach({ d, bound, onDone })
  * @usage const mod = await import('./sections/skills.js'); html`<${mod.default} d=${d} />`
  * @version-history
+ *   v1.2.0 — 2026-11-28 — With no skill bound, a visitor reads that the app has none and what a skill
+ *     is (detail.noSkillsVisitor); "Attach one below" is the owner's, where the attach control is.
  *   v1.1.0 — 2026-09-27 — Parity pass (sections-b): the skills as the old .dtl-skill rows (List tone
  *     "entries": ref, version and the faint × on one line, the words under), the small quiet lines, the
  *     picker's door row 8px apart with the old underlined choice (Select line), its status line in the
@@ -132,7 +134,8 @@ export default function SkillsSection({ d }) {
 
   let list;
   if (skills === null) list = html`<${Note} kind="quiet" size="small">…<//>`;
-  else if (!skills.length) list = html`<${Note} kind="quiet" size="small">${x('detail.noSkills')}<//>`;
+  // "Attach one below" only where the attach control stands: the owner's own published app.
+  else if (!skills.length) list = html`<${Note} kind="quiet" size="small">${x(ownPub ? 'detail.noSkills' : 'detail.noSkillsVisitor')}<//>`;
   else {
     // Each skill as the old .dtl-skill: its ref, its version and the faint × on one line, its words under.
     // The version and the × follow the ref with a space each, as the old head's words did.

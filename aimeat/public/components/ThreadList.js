@@ -9,6 +9,8 @@
  * @structure ThreadList({ threads, activeId, onOpen, onNew, onDelete, onClose, children }) · ThreadPerson({ expanded, onClick, children }) · threadTitle(thread)
  * @usage html`<${ThreadList} threads=${threads} activeId=${id} onOpen=${…} onNew=${…} onDelete=${…} onClose=${…}>…<//>`
  * @version-history
+ *   v1.4.0 — 2026-11-28 — Without onNew there is no New button: a page whose conversation cannot start
+ *     (the chat is off) offers none.
  *   v1.3.0 — 2026-10-31 — threadTitle(): the stored placeholder "New chat" reads as chat.new in the
  *     page's language (v27 P7).
  *   v1.2.0 — 2026-09-26 — ThreadPerson, the person tone: a heading over one person's conversations
@@ -47,9 +49,9 @@ export function ThreadList({ threads, activeId, onOpen, onNew, onDelete, onClose
             <button type="button" class="btn-ghost poster-conversation-rail-close" onClick=${onClose}>
                 ↩ ${tr('chat.backToChat', 'Back to the conversation')}
             </button>
-            <button type="button" class="poster-slab poster-slab--control poster-conversation-new" onClick=${onNew}>
+            ${onNew && html`<button type="button" class="poster-slab poster-slab--control poster-conversation-new" onClick=${onNew}>
                 ${tr('chat.new', 'New conversation')}
-            </button>
+            </button>`}
             ${threads.length === 0
                 ? html`<p class="poster-quiet poster-conversation-empty">${tr('chat.noThreads', 'Nothing here yet. Say something and this is where it will be.')}</p>`
                 : html`

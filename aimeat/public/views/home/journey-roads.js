@@ -13,9 +13,13 @@
  *   Composed only from the existing parts: NamedRow and CheckItem (the tried-so-far row), the
  *   Chooser, the setup guide, PromptCard, PasteBox and ErrorNote. Nothing here writes a class of
  *   its own.
- * @structure JourneyPath · RoadChooser · ConnectBox (moved from journey.js) · PromptRoad
+ * @structure nextStage(journey, connected) · NextStep · JourneyPath · RoadChooser · ConnectBox (moved from journey.js) · PromptRoad
  * @usage html`<${JourneyPath} journey=${journey} />  <${RoadChooser} journey=${journey} />`
  * @version-history
+ *   v1.6.0 — 2026-11-28 — Usability review of the new person's home: NextStep, the home's one next step
+ *     with one loud action (connecting goes to the connect settings as common.connectAiCta); the path's
+ *     row is state (no link per stage) in the server's stage order, the path as ruled; `showNext` lets the home
+ *     leave out the path's own "Next:" line while the next step stands at the top of the page.
  *   v1.5.0 — 2026-11-28 — Usability review of the new person's home: while nothing is connected the
  *     path's next step is the AI and the connection, not the profile, which runs in a connected AI; a
  *     next step the task chooser already shows is named without a second link; the proof and profile
@@ -50,7 +54,9 @@ import { PromptCard } from '/components/PromptCard.js';
 import { PasteBox } from '/components/PasteBox.js';
 import { ErrorNote, ErrorNoteFallback } from '/components/ErrorNote.js';
 import { Hint } from '/components/Hint.js';
-import { Action } from '/components/Action.js';
+import { Action, Actions, Loud } from '/components/Action.js';
+import { Band, BandNote } from '/components/Band.js';
+import { stepTitle, stepLine, stepHref } from './journey-steps.js';
 import { ChooserChoices, ChooserChoice, ChooserBox, ChooserFold, ChooserLinks, ChooserResult } from '/components/Chooser.js';
 import { McpSetupGuide } from '/views/profile/ai-setup-guide.js';
 import { StepAgent } from './step-agent.js';
@@ -85,25 +91,57 @@ export const refreshHome = () => {
  * K27; the bare tiles read as a riddle). Each stage says what it is in one sentence on hover, and
  * the next one says it out loud.
  */
-export function JourneyPath({ journey, connected = true, taskShown = null }) {
+/**
+ * The page's next stage, or null when the path is walked: while nothing is connected and connecting
+ * is still open, the AI and the connection come first, because the profile task the path lists first
+ * runs in a connected AI (the road for an AI that cannot connect declines `connect`, and then the
+ * profile is next again).
+ */
+export function nextStage(journey, connected) {
+  const stages = journey?.stages;
+  if (!stages?.length) return null;
+  const open = (s) => !s.done && !s.declined;
+  const connectFirst = !connected && stages.some((s) => s.id === 'connect' && open(s));
+  return (connectFirst && stages.find((s) => (s.id === 'ai' || s.id === 'connect') && open(s)))
+    || stages.find(open) || null;
+}
+
+
+/**
+ * The home's one next step, at the top of a new person's home: what it is in one sentence and one
+ * loud action. Connecting goes to the person's connect settings under the one name for that action
+ * (common.connectAiCta); any other stage goes where it is done (journey-steps.js). Nothing when the
+ * path is walked.
+ * @param {{ journey: any, connected: boolean }} props
+ */
+export function NextStep({ journey, connected }) {
+  const next = nextStage(journey, connected);
+  if (!next) return null;
+  const id = !connected && (next.id === 'ai' || next.id === 'connect') ? 'connect' : next.id;
+  return html`
+    <${Band} title=${t('homeJourney.nextTitle')}>
+      <${BandNote}><strong>${stepTitle(id)}</strong>. ${stepLine(id)}<//>
+      <${Actions}>
+        <${Loud} href=${stepHref(id)}>${id === 'connect' ? t('common.connectAiCta') : stepTitle(id) + ' →'}<//>
+      <//>
+    <//>`;
+}
+
+export function JourneyPath({ journey, connected = true, taskShown = null, showNext = true }) {
   if (!journey?.stages?.length) return null;
   const stages = journey.stages;
   const done = stages.filter((s) => s.done).length;
-  const open = (s) => !s.done && !s.declined;
-  // The page's next step: while nothing is connected and connecting is still open, the AI and the
-  // connection come first, because the profile task the path lists first runs in a connected AI
-  // (the road for an AI that cannot connect declines `connect`, and then the profile is next again).
-  const connectFirst = !connected && stages.some((s) => s.id === 'connect' && open(s));
-  const next = (connectFirst && stages.find((s) => (s.id === 'ai' || s.id === 'connect') && open(s)))
-    || stages.find(open);
+  const next = nextStage(journey, connected);
   // The task chooser below already shows this step with its own button: name it, without a second link.
   const shownBelow = next && next.id === 'first-result' && taskShown === 'profile';
+  // The row is state, not seven more links: where each stage is done is one press away from the next
+  // step (here or at the top of the home) and from Settings & Controls (usability review 2026-11-28).
   return html`
     <${NamedRow} label=${t('homeJourney.pathCount', { done, total: stages.length })}>
       ${stages.map((s) => html`
-        <${CheckItem} key=${s.id} done=${s.done} href=${STAGE_HREF[s.id]} title=${t(stageKey(s.id) + 'What')}>${t(stageKey(s.id))}<//>`)}
+        <${CheckItem} key=${s.id} done=${s.done} title=${t(stageKey(s.id) + 'What')}>${t(stageKey(s.id))}<//>`)}
     <//>
-    ${next && html`<${Hint}>${t('homeJourney.pathNext')} ${shownBelow
+    ${showNext && next && html`<${Hint}>${t('homeJourney.pathNext')} ${shownBelow
       ? t(stageKey(next.id))
       : html`<${Action} href=${STAGE_HREF[next.id]}>${t(stageKey(next.id))} →<//>`} ${t(stageKey(next.id) + 'What')}<//>`}`;
 }

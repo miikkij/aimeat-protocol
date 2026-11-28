@@ -10,6 +10,11 @@
  * @structure HEART_SVG, RULE_MARKS (the dialog's two marks) · MODAL_CSS (one string, injected by modal.js into its own <style>).
  * @usage import { MODAL_CSS } from './modal-styles.js';
  * @version-history
+ *   v1.7.0 — 2026-11-28 — Nothing under a field moves when it loses focus: the hints are always shown and
+ *     the username rules stay while there is a value (the create button moved under the press). At
+ *     360 px: the action row wraps, the X stays beside the wordmark (the brand takes flex-basis 0), the
+ *     frame's padding is smaller, and the passkey hint has space under it. A link in a hint is
+ *     underlined ink (the reset step's contact address).
  *   v1.6.1 — 2026-11-28 — The crumb and the brand wrap, and the brand keeps at least 14 characters'
  *     width: at 360 px the address stood one character a line beside the language switch and the X.
  *   v1.6.0 — 2026-11-02 — The two-step enrolment step's QR code, key and backup-code list (.aimeat-ts-*).
@@ -71,7 +76,9 @@ export var MODAL_CSS = [
   // controls under both when they do not fit beside them, so the address never stands one character
   // a line (usability review 2026-11-28, 360 px).
   '.aimeat-crumb{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 12px}',
-  '.aimeat-brand{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 10px;min-width:min(100%,14ch);flex:1 1 auto}',
+  // The brand takes what the right-hand controls leave (flex-basis 0), so the X stays on the first
+  // line and the address wraps inside the brand instead (360 px review, 2026-11-28).
+  '.aimeat-brand{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 10px;min-width:min(100%,14ch);flex:1 1 0}',
   '.aimeat-mark{display:inline-flex;align-items:center;gap:1px;font-family:' + wordmark + ';font-weight:400;',
     'font-size:15px;letter-spacing:-.01em;line-height:1;color:' + ink + '}',
   '.aimeat-mark svg{width:13px;height:13px;fill:' + accent + '}',
@@ -106,15 +113,18 @@ export var MODAL_CSS = [
     'border-radius:0;padding:9px 0;font:400 16px/1.4 ' + font + ';color:' + ink + ';outline:none;transition:border-color .15s}',
   '.aimeat-inp:focus{border-bottom-color:' + accent + '}',
   '.aimeat-inp::placeholder{color:' + dim + ';font-weight:600}',
-  /* A field's hint waits until the person is in that field or has written in it, so the form
-     reads as four labels and four lines until one of them is being filled. */
+  /* A field's hint is always shown. Shown only on focus, it folded away when the field lost focus,
+     and the button under the form moved 25 to 43 px while it was being pressed, so the first press
+     missed it (usability review, 2026-11-28). */
   '.aimeat-hint{margin:7px 0 0;font:400 12.5px/1.45 ' + font + ';color:' + dim + '}',
-  '.aimeat-field .aimeat-hint{display:none}',
-  '.aimeat-field:focus-within .aimeat-hint{display:block}',
-  /* The username rules: shown only while the person is in the field and has typed something,
-     each turning green as it is met; leaving the field folds them away again. */
+  '.aimeat-hint a{color:' + ink + ';text-decoration:underline;overflow-wrap:anywhere}',
+  '.aimeat-hint a:hover{color:' + accent + '}',
+  /* The passkey's hint stands between its button and the first field: space under it. */
+  '.aimeat-oauth-btn + .aimeat-hint{margin:0 0 22px}',
+  /* The username rules: shown from the first typed character, each turning green as it is met, and
+     kept while there is a value, so leaving the field moves nothing under it. */
   '.aimeat-rules{display:none;margin-top:8px;flex-direction:column;gap:3px}',
-  '.aimeat-field:focus-within .aimeat-rules.on{display:flex}',
+  '.aimeat-rules.on{display:flex}',
   '.aimeat-rule{display:flex;align-items:center;gap:7px;font:400 12.5px/1.45 ' + font + ';color:' + dim + '}',
   '.aimeat-rule svg{width:12px;height:12px;flex:0 0 auto}',
   '.aimeat-rule .r-ok{display:none}',
@@ -122,14 +132,17 @@ export var MODAL_CSS = [
   '.aimeat-rule.ok .r-ok{display:block}',
   '.aimeat-rule.ok .r-no{display:none}',
   /* The loud action is an ink slab; the quiet ones are underlined words. */
-  '.aimeat-actions{display:flex;align-items:center;gap:22px;margin-top:4px}',
+  // The row wraps, and a long quiet action ("Takaisin kirjautumiseen") goes under the slab rather
+  // than past the dialog's edge (360 px review, 2026-11-28).
+  '.aimeat-actions{display:flex;flex-wrap:wrap;align-items:center;gap:14px 22px;margin-top:4px}',
   '.aimeat-go{appearance:none;background:' + ink + ';color:' + paper + ';border:0;border-radius:0;padding:13px 20px;cursor:pointer;',
     'font:600 13px/1.4 ' + font + ';text-transform:uppercase;letter-spacing:.04em;box-shadow:4px 4px 0 ' + sun + ';',
     'transition:transform .12s,box-shadow .12s}',
   '.aimeat-go:hover{transform:translate(2px,2px);box-shadow:2px 2px 0 ' + sun + '}',
   '.aimeat-go:disabled{opacity:.45;transform:none;cursor:default}',
   '.aimeat-cancel{appearance:none;background:none;border:0;border-bottom:2px solid ' + ink + ';border-radius:0;padding:0 0 1px;',
-    'cursor:pointer;font:600 12.5px/1.5 ' + font + ';text-transform:uppercase;letter-spacing:.04em;color:' + ink + '}',
+    'cursor:pointer;font:600 12.5px/1.5 ' + font + ';text-transform:uppercase;letter-spacing:.04em;color:' + ink + ';',
+    'max-width:100%;text-align:left}',
   '.aimeat-cancel:hover{color:' + accent + ';border-bottom-color:' + accent + '}',
   '.aimeat-links{display:flex;flex-wrap:wrap;align-items:center;gap:10px 18px;margin-top:16px}',
   '.aimeat-link{font:600 11.5px/1.5 ' + font + ';text-transform:uppercase;letter-spacing:.04em;color:' + dim + ';',
@@ -164,4 +177,8 @@ export var MODAL_CSS = [
   '.aimeat-ts-secret{font:400 12.5px/1.45 ' + mono + ';color:' + ink + ';overflow-wrap:anywhere}',
   '.aimeat-ts-codes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 12px;margin:0 0 16px;padding:0;list-style:none;',
     'font:400 14px/1.45 ' + mono + ';color:' + ink + '}',
+  /* A phone: less padding around and inside the frame, so the crumb's controls and the action row
+     fit at 360 px with a scroll bar beside the dialog. */
+  '@media (max-width:440px){.aimeat-scrim{padding:12px}.aimeat-head{padding:18px 18px 0}',
+    '.aimeat-body{padding:18px 18px 22px}.aimeat-why{padding:16px 18px 20px}.aimeat-dlg{box-shadow:8px 8px 0 ' + sun + '}}',
 ].join('');

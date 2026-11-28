@@ -24,6 +24,10 @@
  * @structure parseAppPath · exampleInput · prompts · ToolRow · SkillRow · default export UseWithAi
  * @usage routed at /v1/use-with-ai/<owner>/<file> by spa.html; served by routes/portal.ts
  * @version-history
+ *   v1.3.0 -- 2026-11-28 -- Which AIs connect is said once, in the words every public page uses
+ *     (common.aiWorksWith), under the MCP step; the two step texts no longer list names of their
+ *     own (one said the free Gemini and Copilot, which the connect page left out). The connect
+ *     button is common.connectAiCta, the one name of that action.
  *   v1.2.0 -- 2026-11-28 -- Usability review: an app with no tools and no skills says so in one line,
  *     with a lead that fits, instead of a section holding only the price note (which now shows only
  *     with tools to price); the HTTP calls, the token and device sign-in are one closed row for
@@ -274,10 +278,11 @@ export default function UseWithAi({ navigate }) {
         <div class="bs-beat-copy">
           <span class="bs-num">1</span>
           <h2 class="ld-sh-h2"><span>${tr('useWithAi.mcpTitle1', 'Your AI connects:')}</span><span class="ld-sh-accent">${tr('useWithAi.mcpTitle2', 'it does the work')}</span></h2>
-          <p class="ld-sh-text">${tr('useWithAi.mcpText', 'Claude, ChatGPT on a paid plan, Claude Code, Cursor, VS Code and Codex connect over MCP. You need an account here: your AI connects to it, and you approve the connection once. Then paste the text below into your chat.')}</p>
+          <p class="ld-sh-text">${tr('useWithAi.mcpText', 'An AI chat that connects over MCP calls the app tools itself. You need an account here: your AI connects to it, and you approve the connection once. Then paste the text below into your chat.')}</p>
+          <div class="ld-sh-box poster-aside">${tr('common.aiWorksWith', 'Connect over MCP: Claude (a free account is enough to start), ChatGPT on a paid plan, Grok, Claude Code, Cursor, VS Code and Codex CLI. Only with a copied prompt: Gemini, Microsoft 365 Copilot and other AI chats without MCP. You paste the prompt into the chat and bring the answer back here.')}</div>
           <div class="cs-door-actions">
             ${signedIn
-              ? html`<a class="ld-sh-btn showroom-slab ld-sh-btn--hot showroom-slab--hot" href="/v1/connect-your-ai" onClick=${signIn('signin')}>${tr('useWithAi.connect', 'Connect your AI →')}</a>`
+              ? html`<a class="ld-sh-btn showroom-slab ld-sh-btn--hot showroom-slab--hot" href="/v1/connect-your-ai" onClick=${signIn('signin')}>${tr('common.connectAiCta', 'Connect the AI you already use →')}</a>`
               : html`
                 <a class="ld-sh-btn showroom-slab ld-sh-btn--hot showroom-slab--hot" href="/v1/portal" onClick=${signIn('register')}>${tr('useWithAi.create', 'Create your account →')}</a>
                 <a class="ld-sh-door showroom-door" href="/v1/portal" onClick=${signIn('signin')}>${tr('useWithAi.signIn', 'I already have one, sign me in →')}</a>`}
@@ -291,7 +296,7 @@ export default function UseWithAi({ navigate }) {
         <div class="bs-beat-copy">
           <span class="bs-num">2</span>
           <h2 class="ld-sh-h2"><span>${tr('useWithAi.chatTitle1', 'Your AI cannot connect:')}</span><span class="ld-sh-accent">${tr('useWithAi.chatTitle2', 'it guides you')}</span></h2>
-          <p class="ld-sh-text">${tr('useWithAi.chatText', 'A chat AI without MCP, such as the free Gemini or Copilot, cannot call the app tools. It can still learn the app from this text and guide you while you use the app yourself. No account is needed for this.')}</p>
+          <p class="ld-sh-text">${tr('useWithAi.chatText', 'A chat AI without MCP cannot call the app tools. It can still learn the app from this text, and guide you while you use the app yourself. You need no account for this.')}</p>
           <${PromptCard} label=${tr('useWithAi.chatLabel', 'Paste this into any chat AI')} prompt=${p.chat}
             copyLabel=${tr('useWithAi.copy', 'Copy')} quiet=${true} />
         </div>

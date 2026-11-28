@@ -7,29 +7,34 @@
  *   it: on a node whose chat cannot answer, the front page sends a signed-in person with a wish here
  *   instead of to the chat (decided 2026-11-28, Jouni).
  *
- *   Two steps, the ones the home already has for any task: connect your own AI (the same step and
- *   place as the getting-started path, journey-steps.js), then give it the message. The message is
- *   the one the new entry (/v1/goal-start) composes from what a person wants (composeMessage), so the
- *   AI first names the capabilities it needs and starts only when the person says so. Nothing is made
- *   from the wish here: it is shown, and the person copies the message or removes the wish.
+ *   The card is the home's one next step while a wish waits, with one loud action: before the AI is
+ *   connected, connecting it (the same place as the getting-started path, journey-steps.js); after,
+ *   copying the message. The message is the one the new entry (/v1/goal-start) composes from what a
+ *   person wants (composeMessage), so the AI first names the capabilities it needs and starts only
+ *   when the person says so. Nothing is made from the wish here: it is shown, and the person copies
+ *   the message or removes the wish, with the control beside the wish itself.
  *
  *   Composed from library components only; it has no sheet of its own.
- * @structure WishTask({ connected, journey })
+ * @structure useWaitingWish() · WishTask({ connected, journey })
  * @usage html`<${WishTask} connected=${connected} journey=${journey} />`   // views/home/index.js
  * @version-history
+ *   v1.1.0 — 2026-11-28 — Usability review of the new person's home: one next step with one loud
+ *     action (connect, then copy the message) in place of a two-step list whose first step repeated its
+ *     own heading as a link and ended in an arrow that was no link; "Remove the wish" stands beside the
+ *     quoted wish (it read as removing the account where it stood); useWaitingWish() lets the home keep
+ *     the journey's next step out of the way while the wish waits.
  *   v1.0.0 — 2026-11-28 — Initial.
  */
 import { h } from 'preact';
-import { useState } from 'preact/hooks';
+import { useState, useEffect } from 'preact/hooks';
 import htm from 'htm';
 const html = htm.bind(h);
 import { t } from '/js/i18n.js';
 import { swallowed } from '/js/swallowed.js';
 import { readWish, clearWish } from '/js/wish-rail.js';
 import { Band, BandNote } from '/components/Band.js';
-import { NamedRow } from '/components/NamedRow.js';
-import { IndexList, IndexStep } from '/components/NumberedIndex.js';
-import { Action, Actions } from '/components/Action.js';
+import { NamedValue } from '/components/NamedValue.js';
+import { Loud, Actions } from '/components/Action.js';
 import { Note } from '/components/Note.js';
 import { PromptCard } from '/components/PromptCard.js';
 import { composeMessage } from '/views/goal-start.js';
@@ -38,41 +43,52 @@ import { stepHref } from './journey-steps.js';
 const tr = (key, fallback) => { const v = t(key); return v && v !== key ? v : fallback; };
 /** sessionStorage, or null where the browser refuses it. */
 const tabStore = () => { try { return window.sessionStorage; } catch (err) { swallowed('home: wish storage', err); return null; } };
+/** Said on the window when the wish is removed, so every reader on the page follows. */
+const WISH_EVENT = 'aimeat-wish-change';
 
 /**
- * The waiting wish and its two steps, or nothing when no wish waits.
+ * The wish waiting in this tab and the way to remove it, kept in step across the page's readers.
+ * @returns {[string, () => void]}
+ */
+export function useWaitingWish() {
+  const [wish, setWish] = useState(() => readWish(tabStore()));
+  useEffect(() => {
+    const follow = () => setWish(readWish(tabStore()));
+    window.addEventListener(WISH_EVENT, follow);
+    return () => window.removeEventListener(WISH_EVENT, follow);
+  }, []);
+  const remove = () => {
+    clearWish(tabStore());
+    setWish('');
+    window.dispatchEvent(new CustomEvent(WISH_EVENT));
+  };
+  return [wish, remove];
+}
+
+/**
+ * The waiting wish and its one next step, or nothing when no wish waits.
  * @param {{ connected: boolean, journey?: any }} props
  */
 export function WishTask({ connected, journey }) {
-  const [wish, setWish] = useState(() => readWish(tabStore()));
+  const [wish, remove] = useWaitingWish();
   if (!wish) return null;
   // The same test the new entry uses: with a profile, the message tells the AI to read it.
   const profile = journey?.profile ?? null;
   const hasProfile = !!profile && Object.values(profile).some((v) => typeof v === 'string' && v.trim());
-  const remove = () => { clearWish(tabStore()); setWish(''); };
 
   return html`
     <${Band} title=${tr('home.wishTask.title', 'What you want done')}>
-      <${Note} kind="quiet">"${wish}"<//>
+      <${NamedValue} label=${tr('home.wishTask.wrote', 'You wrote')} value=${'"' + wish + '"'}
+        renameLabel=${tr('home.wishTask.removeWish', 'Remove the wish')} onRename=${remove} />
       <${BandNote}>${tr('home.wishTask.lead', 'You wrote this on the front page. Your own AI does it for you: nothing starts until you give it the message below.')}<//>
-      <${NamedRow} stack label=${tr('home.buyerWelcome.stepsLabel', 'Two steps')}>
-        <${IndexList} steps>
-          <${IndexStep} line=${connected ? tr('home.wishTask.connected', 'Your AI is connected.') : t('homeJourney.stepConnectDesc')}>
-            ${t('homeJourney.stepConnect')}
-            ${!connected && html`<${Actions}><${Action} small href=${stepHref('connect')}>${t('homeJourney.stepConnect')} →<//><//>`}
-          <//>
-          ${connected
-            ? html`<${IndexStep} line=${tr('home.wishTask.giveLine', 'Copy the message and paste it into the chat of your connected AI.')}>
-                ${tr('home.wishTask.give', 'Give it to your AI')}
-                <${PromptCard} label=${t('goalStart.messageLabel')} prompt=${composeMessage('solo', wish, '', hasProfile)} />
-                <${Note} kind="hint">${t('goalStart.after')}<//>
-              <//>`
-            : html`<${IndexStep} locked line=${tr('home.buyerWelcome.step2Waits', 'This opens when your AI is connected.')}>
-                ${tr('home.wishTask.give', 'Give it to your AI')}
-              <//>`}
-        <//>
-      <//>
-      <${Actions}><${Action} small soft onClick=${remove}>${tr('home.wishTask.remove', 'Remove this')}<//><//>
+      ${connected
+        ? html`
+          <${Note} kind="hint">${tr('home.wishTask.giveLine', 'Copy the message and paste it into the chat of your connected AI.')}<//>
+          <${PromptCard} loud label=${t('goalStart.messageLabel')} prompt=${composeMessage('solo', wish, '', hasProfile)} />
+          <${Note} kind="hint">${t('goalStart.after')}<//>`
+        : html`
+          <${Note} kind="hint">${tr('home.wishTask.connectFirst', 'First connect the AI you already use. Then this card gives you the message for it.')}<//>
+          <${Actions}><${Loud} href=${stepHref('connect')}>${t('common.connectAiCta')}<//><//>`}
     <//>`;
 }
 

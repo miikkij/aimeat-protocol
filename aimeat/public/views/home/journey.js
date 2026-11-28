@@ -6,6 +6,8 @@
  *   work for their AI: the profile first (an interview that becomes their business card), then a
  *   shared place, an agent, a schedule or an app, with the result shown at home.
  * @version-history
+ *   v1.9.0 — 2026-11-28 — `nextAbove`: on a new person's home the next step stands at the top of the
+ *     page (NextStep or the wish card), so the path here leaves out its own "Next:" line.
  *   v1.8.0 — 2026-11-28 — Usability review of the new person's home: the tasks wait until an AI is
  *     connected (before that the page asks which AI and how to connect it, and "Make your profile"
  *     no longer stands twice); the path's next step is connecting while nothing is connected; the
@@ -81,7 +83,9 @@ const pickOrganisms = (d) => (d?.organisms ?? d?.items ?? []).map((o) => ({
   id: o.id, name: o.name || o.id, workspace_count: o.workspace_count, updatedAt: o.updated_at || o.updatedAt,
 }));
 
-export function HomeJourney() {
+/** @param {{ nextAbove?: boolean }} props `nextAbove`: the page draws the next step at its top
+ *  (NextStep or the wish card), so the path leaves out its own "Next:" line. */
+export function HomeJourney({ nextAbove = false } = {}) {
   const session = useSession();
   const { state, journey } = useHomeState();
   const choiceKey = 'aimeat.home-task.' + session?.owner;
@@ -121,7 +125,7 @@ export function HomeJourney() {
   return html`
     <${Chooser} titleId="home-journey-title" title=${customerNode() ? t('buyerSteps.more') : t('homeJourney.destinationTitle')}
       lead=${t(connected ? 'homeJourney.returning' : 'homeJourney.destinationLead')}>
-      ${customerNode() ? null : html`<${JourneyPath} journey=${journey} connected=${connected} taskShown=${connected ? action : null} />`}
+      ${customerNode() ? null : html`<${JourneyPath} journey=${journey} connected=${connected} taskShown=${connected ? action : null} showNext=${!nextAbove} />`}
       ${!connected && html`<${RoadChooser} road=${chosenRoad} onRoad=${setRoad}
         chatEnabled=${!!chat?.enabled} onMessage=${setMessage} />`}
       ${/* Every task below runs in a connected AI, so before the first connection the page asks only
