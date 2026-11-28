@@ -12,6 +12,8 @@
  * @structure Setup · 1-6 memory · 7-12 files · 13-15 PATCH a file · 16 leaving · Cleanup
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-audience-memory-files
  * @version-history
+ *   v1.2.0 — 2026-11-28 — 16c: a member who leaves takes their organism records with them; they read
+ *     them still, and the organism reads them again when they rejoin.
  *   v1.1.0 — 2026-11-09 — 2b: A's own agent reads and lists the organism record with owner_scope, on
  *     REST and over MCP; 16b: after B leaves, B's agent no longer does.
  *   v1.0.0 — 2026-10-17 — Initial (plan doc-mvcn6c7e4e5q, V3.2 + V3.3).
@@ -107,6 +109,8 @@ await test('2. B (a member) and B\'s agent read it; A\'s own agent reads it', as
 // read by the owner's address already did. Before 2026-11-09 the owner-scope view knew only owner,
 // members and public, so the agent read its own owner's family record as absent.
 const bKey = `aud.b.${stamp}`;
+let bGhii = '';
+const readBRec = (tok: string) => json(`/v1/memory/${encodeURIComponent(bGhii)}/${encodeURIComponent(bKey)}`, { headers: auth(tok) });
 await test('2b. A\'s own agent reads and lists the organism record with owner_scope, on REST and over MCP', async () => {
     const r = await json(`/v1/memory/${encodeURIComponent(recKey)}?owner_scope=true`, { headers: auth(aAgent.token) });
     assert(r.status === 200 && r.body.data?.value?.note === 'for the organism', `REST read ${r.status} ${JSON.stringify(r.body).slice(0, 300)}`);
@@ -121,8 +125,12 @@ await test('2b. A\'s own agent reads and lists the organism record with owner_sc
     // B (a member) keeps a record for the organism too; 16b reads it after B leaves.
     const w = await json('/v1/memory', { method: 'POST', headers: auth(B.token), body: JSON.stringify({ key: bKey, value: { note: 'b for the organism' }, visibility: `organism:${orgId}` }) });
     assert(w.status === 201, `B write ${w.status} ${JSON.stringify(w.body)}`);
+    bGhii = w.body.data.owner_gaii;
     const br = await json(`/v1/memory/${encodeURIComponent(bKey)}?owner_scope=true`, { headers: auth(bAgent.token) });
     assert(br.status === 200, `B's agent read ${br.status} ${JSON.stringify(br.body).slice(0, 300)}`);
+    // A, a member, reads B's organism record while B is a member (16c reads it after B leaves).
+    const ar = await readBRec(A.token);
+    assert(ar.status === 200 && ar.body.data?.value?.note === 'b for the organism', `A reads B's record ${ar.status} ${JSON.stringify(ar.body).slice(0, 300)}`);
 });
 
 await test('3. C (not a member) and C\'s agent are refused with 403 NOT_ORGANISM_MEMBER', async () => {
@@ -269,6 +277,19 @@ await test('16b. After B leaves, B\'s own agent no longer reads or lists B\'s or
     assert(r.status === 404, `B's agent still reads it: ${r.status} ${JSON.stringify(r.body).slice(0, 300)}`);
     const l = await json(`/v1/memory?owner_scope=true&prefix=${encodeURIComponent(`aud.b.${stamp}`)}`, { headers: auth(bAgent.token) });
     assert(l.status === 200 && !(l.body.data?.items ?? []).some((i: any) => i.key === bKey), `B's agent still lists it: ${JSON.stringify(l.body).slice(0, 300)}`);
+});
+
+// A member who leaves takes their organism records with them: the organism no longer reads them, the
+// author still does, and they show again when the author rejoins (decision 2026-11-28).
+await test('16c. After B leaves, A (still a member) no longer reads B\'s organism record; B does; B rejoins and A reads it again', async () => {
+    const a = await readBRec(A.token);
+    assert(a.status === 403 || a.status === 404, `A still reads the record of a member who left: ${a.status} ${JSON.stringify(a.body).slice(0, 300)}`);
+    const own = await readBRec(B.token);
+    assert(own.status === 200 && own.body.data?.value?.note === 'b for the organism', `B's own read ${own.status} ${JSON.stringify(own.body).slice(0, 300)}`);
+    const j = await json(`/v1/organisms/${orgId}/join`, { method: 'POST', headers: auth(B.token), body: JSON.stringify({}) });
+    assert(j.status === 201 || j.status === 200, `rejoin ${j.status} ${JSON.stringify(j.body)}`);
+    const again = await readBRec(A.token);
+    assert(again.status === 200, `A after B rejoined ${again.status} ${JSON.stringify(again.body).slice(0, 300)}`);
 });
 
 await test('Cleanup', async () => {

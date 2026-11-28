@@ -20,6 +20,8 @@
  *   });
  *   if (!r.allowed) { res.status(403)...; return; }
  * @version-history
+ *   v1.8.1 -- 2026-11-28 -- An `organism:<id>` record is read by the organism only while its author is an
+ *     active member (services/organism/visibility.ts v1.1.0).
  *   v1.8.0 -- 2026-11-13 -- The workspace read gate (isOrgManager, canReadWorkspace, decideWorkspaceRead,
  *     canReadWorkspaceRecords, WorkspaceReadDecision) moved here unchanged from workspace-access.ts,
  *     which re-exports it. The 'workspace' tier calls canReadWorkspace in this file in place of a
@@ -197,7 +199,8 @@ export async function authorizeRead(
   // another node (whose identity names no account here) and a non-member are refused, and the denial
   // is audited as a workspace denial is. Node-local; it never reaches the consent layer.
   if (isOrganismVisibilityWord(visibility)) {
-    if (await organismVisibilityAdmits(storage, visibility, { identity: accessorGaii, federated })) {
+    // The author must still be a member: a member who left takes their organism records with them.
+    if (await organismVisibilityAdmits(storage, visibility, { identity: accessorGaii, federated }, ownerGaii)) {
       return { allowed: true, reason: 'organism_member' };
     }
     if (!args.noAudit) await auditDataAccess(storage, null, ownerGaii, accessorGaii, resourceKey, action, false);

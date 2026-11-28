@@ -16,6 +16,8 @@
  *   const refused = await organismVisibilityRefusal(storage, input.visibility, { identity: principal, federated });
  *   if (refused) return { ok: false, ...refused };
  * @version-history
+ *   v1.1.0 — 2026-11-28 — organismVisibilityAdmits takes the record's author: a record of a member who
+ *     left the organism stops showing to it, as a knowledge package does (Jouni, 2026-11-28).
  *   v1.0.0 — 2026-10-17 — Initial (plan doc-mvcn6c7e4e5q, V3.2 + V3.3).
  */
 import type { Storage, StoredVisibility } from '../../storage/interface.js';
@@ -81,12 +83,29 @@ export async function organismVisibilityAdmits(
   storage: Storage,
   visibility: string,
   reader: { identity: string; federated?: boolean; anonymous?: boolean },
+  author?: string,
 ): Promise<boolean> {
   const audience = parseAudience(visibility);
   if (!audience || audience.level !== 'organism') return false;
+  if (author !== undefined && !(await authorStillMember(storage, audience.organismId!, author))) return false;
   const anonymous = reader.anonymous === true || reader.identity === 'anonymous' || reader.identity.includes('#anonymous@');
   const owner = localAccountOf(reader.identity) ?? undefined;
   return audienceAllows(storage, audience, {
     sub: reader.identity, owner, anonymous, federated: reader.federated === true || owner === undefined,
   });
+}
+
+/**
+ * Is the account that holds the record still an active member of the organism? A record made visible
+ * to an organism stops showing to it when its author leaves, and shows again when the author rejoins;
+ * the author reads it throughout (access-guard.ts admits the owner before any tier). `author` is the
+ * record's owner identity (a GHII, or an agent's or app's identity, which names the same account). A
+ * namespace that names no account of a node (an organism's or an extension's own) has no author to ask.
+ */
+async function authorStillMember(storage: Storage, organismId: string, author: string): Promise<boolean> {
+  if (!author.includes('@')) return true;
+  const account = localAccountOf(author);
+  if (!account) return false;
+  const m = await storage.getMembership(organismId, account);
+  return !!m && m.status === 'active';
 }
