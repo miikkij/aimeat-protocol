@@ -12,12 +12,13 @@
  *
  *   WHO. The account the target belongs to: the owner and the owner's agents. An app grant, an
  *   ecosystem app, a visitor from another node and the shared anonymous identity are refused, the
- *   last whichever credential carries it (isAnonymousPrincipal: the token POST /v1/auth/anonymous
+ *   last whichever credential carries it (caller.anonymous, isAnonymousPrincipal: the token POST /v1/auth/anonymous
  *   mints has role agent and no signed anonymous claim, secaudit2026nov26). A set is the account's own
  *   test of its own work. A crew must be an agent of the account; a skill one the account can read;
  *   a pack one this node serves.
  * @structure evalCallerOf · setEvalFor · getEvalFor · removeEvalFor · runEvalFor
  * @version-history
+ *   v1.2.2 — 2026-11-28 — evalCallerOf asks c.anonymous, the caller field that combines the two tests it wrote by hand (secaudit2026nov26).
  *   v1.2.1 — 2026-11-27 — The caller carries its session, which resolveTarget reads a skill as.
  *   v1.2.0 — 2026-11-27 — runEvalFor with run_id finishes an open run; the minted anonymous token is
  *     refused (wish-eval-runs-answered-by-the-caller-s-own-ai-not-by-the-node).
@@ -26,7 +27,6 @@
  */
 import type { CallerContext } from '../caller-context.js';
 import { localAccountName } from '../../utils/gaii.js';
-import { isAnonymousPrincipal } from '../../auth/anonymous-principal.js';
 import { checkCases, EVAL_TARGET_KINDS, readEvalSet, removeEvalSet, REPEATS_MAX, writeEvalSet, type EvalTarget, type EvalTargetKind } from './eval-sets.js';
 import { finishEvalRun, resolveTarget, startEvalRun, type EvalCaller, type EvalDeps, type EvalRefusal } from './eval-run.js';
 
@@ -36,7 +36,7 @@ const refuse = (status: number, code: string, message: string): EvalRefusal => (
 
 /** The account's own caller, or the refusal for one that is not acting for an account here. */
 export function evalCallerOf(c: CallerContext): EvalCaller | EvalRefusal {
-  if (c.visitor || c.kind === 'app' || c.kind === 'ecosystem' || c.kind === 'anonymous' || isAnonymousPrincipal(c.auth) || !c.ownerGhii) {
+  if (c.visitor || c.kind === 'app' || c.kind === 'ecosystem' || c.anonymous || !c.ownerGhii) {
     return refuse(403, 'FORBIDDEN', 'Eval sets belong to an account: its owner or one of its agents writes and runs them.');
   }
   return { principal: c.principal, owner: localAccountName(c.ownerGhii), ownerGhii: c.ownerGhii, scopes: [...(c.scopes ?? [])], roles: [...(c.auth?.roles ?? [])], session: c };

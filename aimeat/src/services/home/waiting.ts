@@ -31,6 +31,9 @@
  *   WAITING_SOURCES · homeWaitingFor(deps, caller, opts) · WAITING_LIMIT_DEFAULT · WAITING_LIMIT_MAX
  * @usage const answer = await homeWaitingFor({ storage, config }, callerOf(req, config.nodeId, storage), { limit: 20 });
  * @version-history
+ *   v1.1.3 — 2026-11-28 — An agent sign-in row clips its shown name as the reply row clips its subject, and
+ *     carries the content risk marks of the shown name and the description for an AI reader
+ *     (services/agent/sign-in-text.ts; secaudit2026nov26).
  *   v1.1.2 — 2026-11-27 — An agent sign-in for an operator service's name is not listed
  *     (services/operator-services/pending.ts).
  *   v1.1.1 — 2026-11-26 — An approval row names no `act_with`: the tool it named reads the approval
@@ -62,6 +65,9 @@ import { openCount } from '../open-items.js';
 import { displayNamesOf } from '../app/member-roster.js';
 import { loadOwnerAgents } from '../db/owner-identity.js';
 import { offeredPending } from '../operator-services/pending.js';
+import { riskForRead, withRisk } from '../content/risk-read.js';
+import type { ContentRisk } from '../content/risk-types.js';
+import { signInRiskItems } from '../agent/sign-in-text.js';
 
 export type WaitingKind =
     | 'agent_proposal' | 'agent_sign_in' | 'reply' | 'help_question' | 'team'
@@ -93,6 +99,11 @@ export interface HomeWaitingItem {
     decide?: { approve: WaitingAction; decline: WaitingAction };
     /** The MCP tool an AI acts on it with. Absent when only the person decides it, on the page at `href`. */
     act_with?: string;
+    /**
+     * The content risk marks of words from outside the account (an agent sign-in's shown name and
+     * description), for an AI reader only (services/content/risk-read.ts). A marked row is prepare-only.
+     */
+    content_risk?: ContentRisk;
 }
 
 export interface HomeWaitingAnswer {
@@ -206,13 +217,17 @@ const agentSignIns: WaitingSource = {
     async read(deps, caller) {
         // A request for an operator service's name is never offered (services/operator-services/pending.ts).
         const pending = offeredPending(deps.config, await deps.storage.listPendingDeviceAuthByOwner(caller.owner));
-        return pending.map(r => ({
+        // The shown name and the description come from whoever sent the request, with no credential:
+        // the shown name is clipped as a reply's subject is, and an AI reading the row gets the content
+        // risk marks of both, read as an outside item (services/agent/sign-in-text.ts; secaudit2026nov26).
+        const rr = await riskForRead(deps, caller, signInRiskItems(caller.ownerGhii, pending));
+        return pending.map((r, i) => withRisk({
             kind: 'agent_sign_in' as const, id: r.agentName, group: 'decide' as const,
-            subject: r.displayName || r.agentName,
+            subject: clip(r.displayName, DETAIL_MAX) || r.agentName,
             ...detailOf(r.description),
             at: r.createdAt,
             href: '/v1/profile?tab=agents',
-        }));
+        }, rr.items[i] ?? null, ['subject', 'detail']));
     },
 };
 

@@ -19,6 +19,7 @@
  *   - GET  /acp/v1/checkout_sessions/:id          read (buyer only)
  *   - POST /acp/v1/checkout_sessions/:id/complete ({ payment_data: { provider?, handler?, token? } })
  * @version-history
+ *   2026-11-28 — include=own asks caller.anonymous, the caller field that covers the minted anonymous token (secaudit2026nov26).
  *   2026-10-21 — include=own asks isAnonymousPrincipal (secaudit 2026-10, anonymous-claim-not-signed).
  *   2026-10-16 — A session a completion has claimed reads as ACP status in_progress (QA audit S8-04).
  *   v1.7.0 — 2026-10-11 — Money only (ruling D4): the feed lists money prices and never the currency
@@ -259,7 +260,7 @@ export function commerceAcpRouter(config: AimeatConfig, storage: Storage): Route
     // The anonymous identity anonymous mode injects is no caller: callerOf refuses it (v1.0.1), and
     // asking anyway answered 500 to every anonymous ?include=own on such a node.
     const caller = include.includes('own') && req.auth && !isAnonymousPrincipal(req.auth) ? callerOf(req, config.nodeId, storage) : null;
-    const ownerGhii = caller && caller.kind !== 'anonymous' && !caller.visitor ? caller.ownerGhii : null;
+    const ownerGhii = caller && !caller.anonymous && !caller.visitor ? caller.ownerGhii : null;
     if (!config.commerceEnabled && !ownerGhii) {
       res.status(503).json(error(config.nodeId, 'FEATURE_DISABLED', 'Commerce is disabled on this node')); return;
     }

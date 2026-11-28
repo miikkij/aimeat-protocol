@@ -33,6 +33,7 @@
  * @structure INVITE_TTL_DAYS · inviteLinkOf · sendShareLink · shareAndSend · previewInvite · redeemInvite
  * @usage const out = await sendShareLink(ctx, 'matti', { share, email, locale });
  * @version-history
+ *   v1.3.1 — 2026-11-28 — The invite refuses c.anonymous, which covers the minted anonymous token (secaudit2026nov26).
  *   v1.3.0 — 2026-11-08 — A link of a deactivated account answers 403 ACCOUNT_DISABLED, in the preview and
  *     the redeem, until the account is reactivated (secaudit2026nov08 round 14, older item O3).
  *   2026-11-04 — The running mail service is read from nodeContext() (services/node-context.ts) in place of
@@ -139,7 +140,7 @@ export async function sendShareLink(
 ): Promise<PartyAnswer<Record<string, unknown>>> {
     const { storage, config } = ctx.deps;
     const c = ctx.caller;
-    if (c.visitor || c.kind === 'anonymous') return refuse(403, 'FORBIDDEN', 'Outside parties belong to an account of this node. Sign in to your own account.');
+    if (c.visitor || c.anonymous) return refuse(403, 'FORBIDDEN', 'Outside parties belong to an account of this node. Sign in to your own account.');
     if (!c.has(PARTY_MANAGE_SCOPE)) return refuse(403, 'SCOPE_DENIED', `Sending a share link needs the "${PARTY_MANAGE_SCOPE}" permission, which only the owner gives, on the agent's page.`);
     const party = await findParty(storage, c.ownerGhii, name);
     if (!party) return refuse(404, 'NOT_FOUND', `You have no party called "${name}".`);

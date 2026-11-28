@@ -16,6 +16,7 @@
  * @structure GoalError · parseGoal() · readGoal() · listGoals() · updateGoal() · goalAccess() · agentNameOf() · newId()
  * @usage const g = await readGoal(deps, ownerGhii, id); await updateGoal(deps, ownerGhii, id, cur => ({ ...cur }));
  * @version-history
+ *   v1.0.1 — 2026-11-28 — goalAccess refuses caller.anonymous, which covers the minted anonymous token (secaudit2026nov26).
  *   v1.0.0 — 2026-10-25 — Initial (session cc-jouni-goals).
  */
 import { randomBytes } from 'node:crypto';
@@ -129,7 +130,7 @@ export interface GoalAccess {
  * task:read; the owner in person passes both, as requireScope does everywhere.
  */
 export function goalAccess(caller: CallerContext, mode: 'read' | 'write'): GoalAccess {
-  if (caller.visitor || caller.kind === 'anonymous') throw new GoalError(403, 'FORBIDDEN', 'Goals belong to an account on this node; sign in as its owner or one of its agents.');
+  if (caller.visitor || caller.anonymous) throw new GoalError(403, 'FORBIDDEN', 'Goals belong to an account on this node; sign in as its owner or one of its agents.');
   if (caller.kind === 'app' || caller.kind === 'ecosystem') throw new GoalError(403, 'FORBIDDEN', 'An app cannot read or move its owner\'s goals; the owner or one of the owner\'s agents can.');
   const word = mode === 'read' ? 'task:read' : 'task:write';
   if (!caller.has(word)) throw new GoalError(403, 'SCOPE_DENIED', `This needs the permission ${word}.`);

@@ -37,6 +37,7 @@
  *   (`runAs`, the fields a schedule record keeps of its maker) and tells ./on-change.ts, which runs it
  *   after a change as that maker, asked again at each run (services/schedule/actor.ts).
  * @version-history
+ *   2026-11-28 — callerRefusal asks caller.anonymous, which covers the minted anonymous token (secaudit2026nov26).
  *   2026-11-04 — The running scheduler is read from nodeContext() (services/node-context.ts) in place of
  *     getActiveScheduler (codebase analysis 2026-11-03, item D-i).
  *   v1.2.1 — 2026-11-01 — A refusal carries its facts as `details` (the widest audience the sources
@@ -96,7 +97,7 @@ function refusal(e: unknown): { ok: false; status: number; code: string; message
 
 /** Who may do this: a node account of its own, holding the words. */
 function callerRefusal(caller: CallerContext, words: readonly string[]): { ok: false; status: number; code: string; message: string } | null {
-    if (caller.kind === 'anonymous') return { ok: false, status: 401, code: 'AUTH_REQUIRED', message: 'A data product belongs to an account: sign in.' };
+    if (caller.anonymous) return { ok: false, status: 401, code: 'AUTH_REQUIRED', message: 'A data product belongs to an account: sign in.' };
     if (caller.visitor) return { ok: false, status: 403, code: 'FORBIDDEN', message: 'A session from another node does not define or run data products here.' };
     const missing = words.filter(w => !caller.has(w));
     if (missing.length) {

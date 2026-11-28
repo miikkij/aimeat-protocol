@@ -20,6 +20,7 @@
  *   appMayWriteKey(roles, key, delegatedOwnerWrite?, reservedAllowed?)
  * @usage import { appMayWriteKey } from '../utils/reserved-keys.js';
  * @version-history
+ *   2026-11-28 -- `commerce.session.` joins OWNER_REMOVABLE_SERVICE_PREFIXES: the account holder in person removes an unfinished checkout of their own; a completed or completing one stays (commerce/session-record.ts; secaudit2026nov26).
  *   2026-11-15 -- The two RESERVED_KEY messages say "No memory route or tool accepts it", not door.
  *   2026-11-04 -- SERVICE_OWNED_KEY_PREFIXES and SERVICE_OWNED_KEYS may only shrink: a new service record
  *     goes to serviceRecords() (codebase analysis 2026-11-03, item B6).
@@ -523,8 +524,13 @@ const SERVICE_OWNED_WAY: ReadonlyArray<readonly [string, string]> = [
  * they could before these prefixes were service-owned (secaudit2026oct22): the books never remove a
  * finished hold or share, and every one counts toward the key limit. Removing one's own record harms
  * nobody else; writing and restoring one stays refused to everyone, which is what closed the hole.
+ *
+ * `commerce.session.` (2026-11-28, secaudit2026nov26) is removable only while the checkout is
+ * unfinished (open, cancelled, expired): the delete code paths ask the stored status through
+ * commerce/session-record.ts prepareSessionRemoval, which refuses a completed session (the buyer's
+ * purchase record) and one being completed, and cancels an open one before it is removed.
  */
-export const OWNER_REMOVABLE_SERVICE_PREFIXES: readonly string[] = ['commerce.hold.', 'commerce.hold-in.', 'commerce.benefit.', 'commerce.platform-fee.'];
+export const OWNER_REMOVABLE_SERVICE_PREFIXES: readonly string[] = ['commerce.hold.', 'commerce.hold-in.', 'commerce.benefit.', 'commerce.platform-fee.', 'commerce.session.'];
 
 /** True iff the account holder in person may delete `key` although no memory route writes or restores it. */
 export function isOwnerRemovableServiceKey(key: unknown): boolean {

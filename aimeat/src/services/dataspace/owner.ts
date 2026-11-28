@@ -19,6 +19,7 @@
  *   getOwnerNegotiation · approveNegotiation · declineNegotiation · dataspaceSettings
  * @usage const out = await approveNegotiation(ctx, providerPid); if (!out.ok) render(out);
  * @version-history
+ *   2026-11-28 — managerRefusal refuses caller.anonymous, which covers the minted anonymous token (secaudit2026nov26).
  *   2026-11-08 — Reading the negotiations first ends a share-offer agreement whose share reached its
  *     end date (./source-share.ts; secaudit2026nov08 round 14b).
  *   2026-11-08 — An approval that arrives while another one makes the agreement answers 409 NOT_WAITING
@@ -53,7 +54,7 @@ type Refusal = Extract<DataspaceAnswer<never>, { ok: false }>;
 const refuse = (status: number, code: string, message: string): Refusal => ({ ok: false, status, code, message });
 
 function managerRefusal(caller: CallerContext): Refusal | null {
-    if (caller.visitor || caller.kind === 'anonymous') return refuse(403, 'FORBIDDEN', 'Dataspace negotiations belong to an account of this node. Sign in to your own account.');
+    if (caller.visitor || caller.anonymous) return refuse(403, 'FORBIDDEN', 'Dataspace negotiations belong to an account of this node. Sign in to your own account.');
     if (!caller.has(PARTY_MANAGE_SCOPE)) return refuse(403, 'SCOPE_DENIED', `Deciding on dataspace agreements needs the "${PARTY_MANAGE_SCOPE}" permission, which only the owner gives, on the agent's page.`);
     return null;
 }

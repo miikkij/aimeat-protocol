@@ -18,6 +18,7 @@
  *   import { registerDataMapTools } from './data-map.js';
  *   registerDataMapTools(mcp, storage, config, () => agentGaii, () => scopes, caller);
  * @version-history
+ *   2026-11-28 — `member` asks session.anonymous, the caller field that covers the minted anonymous token (secaudit2026nov26).
  *   2026-11-28 — aimeat_datamap_get carries privacy_notice_recommended, as the REST read.
  *   2026-11-21 — aimeat_datamap_get carries regulated_ai, as the REST read.
  *   2026-11-13 — aimeat_datamap_set answers `balancing_test` when the app needs a balancing test and has no approved one.
@@ -52,7 +53,6 @@ import { toolError } from './tool-error.js';
 import type { DataMap } from '../services/data-map/data-map-types.js';
 import { zodShapeFor } from '../tool-catalog/zod-shape.js';
 import type { CallerContext } from '../services/caller-context.js';
-import { isAnonymousPrincipal } from '../auth/anonymous-principal.js';
 
 const text = (v: unknown) => ({ content: [{ type: 'text' as const, text: JSON.stringify(v) }] });
 const fail = (msg: string) => ({ isError: true, content: [{ type: 'text' as const, text: msg }] });
@@ -77,8 +77,7 @@ export function registerDataMapTools(
       scopes: [...session.scopes],
       // The minted anonymous token is an agent session here (kind 'agent'), and it is nobody's
       // membership: the REST twin passes no caller for it (routes/data-map.ts).
-      member: session.kind !== 'anonymous' && !session.visitor
-        && !isAnonymousPrincipal({ sub: session.principal, owner: session.owner }),
+      member: !session.anonymous && !session.visitor,
       auth: session.auth,
     };
   };

@@ -40,6 +40,7 @@
  *   const coord = datapackageCoordinate('alice', 'budget');   // { ext: 'datapkg:alice/budget', action: 'read' }
  *   const out = await setPackageExchange(deps, caller, 'alice', 'budget', body);
  * @version-history
+ *   v1.1.1 — 2026-11-28 — The seller refusal asks caller.anonymous, which covers the minted anonymous token (secaudit2026nov26).
  *   v1.1.0 — 2026-11-01 — The sale terms live on the service-owned record, and the version and the
  *     withdrawal come from the audience record; packagePointer became packageForSale (WP9e, incident
  *     incident-data-products-party-shares-and-exchange-sale-read-latest-jso-mvxozs2r).
@@ -219,12 +220,12 @@ async function storedJson<T>(storage: Storage, ownerGhii: string, key: string): 
  * node's data intermediation setting first (D7.1), as an extension action's listing does.
  */
 export async function setPackageExchange(
-    deps: { storage: Storage; config: AimeatConfig }, caller: Pick<CallerContext, 'owner' | 'ownerGhii' | 'visitor' | 'kind' | 'principal' | 'has'>,
+    deps: { storage: Storage; config: AimeatConfig }, caller: Pick<CallerContext, 'owner' | 'ownerGhii' | 'visitor' | 'kind' | 'anonymous' | 'principal' | 'has'>,
     ownerName: string, name: string, body: Record<string, unknown>,
     project: (ownerGhii: string, name: string) => Promise<unknown>,
 ): Promise<{ ok: true; terms: DatapackageExchangeTerms; listing: unknown } | Refusal> {
     const { storage, config } = deps;
-    if (caller.visitor || caller.kind === 'anonymous') return refuse(403, 'FORBIDDEN', 'Selling a data package is for an account of this node. Sign in to your own account.');
+    if (caller.visitor || caller.anonymous) return refuse(403, 'FORBIDDEN', 'Selling a data package is for an account of this node. Sign in to your own account.');
     if (caller.owner !== ownerName) return refuse(403, 'FORBIDDEN', 'You can sell only your own data packages.');
     if (!caller.has(EXCHANGE_WRITE_SCOPE)) return refuse(403, 'SCOPE_DENIED', `Setting a package's sale terms needs the "${EXCHANGE_WRITE_SCOPE}" permission.`);
     const nameError = validateName(name);

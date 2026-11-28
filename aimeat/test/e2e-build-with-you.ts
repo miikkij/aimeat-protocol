@@ -11,6 +11,7 @@
 //   4. An owner's trail is their own account's; the operator's activity is the whole node's.
 //   5. notify-owner tells the owner once per code.
 //
+// v1.2.1 -- 2026-11-28 -- The owner routes refuse the minted anonymous token (secaudit2026nov26).
 // v1.2.0 -- 2026-11-04 -- After the lockout, seed-examples and the setup sign-in refuse the same
 //   address too: one count of wrong admin passwords for every route (codebase analysis 2026-11-03, A12).
 // v1.1.0 -- 2026-11-01 -- With a build code a submit before connecting is BUILD_CONNECT_FIRST; the
@@ -261,6 +262,25 @@ try {
         assert(submit.isError, `aimeat_build_request_submit without memory:write: ${submit.text}`);
         const put = await json('/v1/operator/build-request', bearer(customerToken, { method: 'PUT', body: JSON.stringify({ requestId: 'x', statusToken: 'y' }) }));
         assert(put.status === 403, `a customer on the operator PUT: ${put.status}`);
+    });
+
+    // secaudit2026nov26: the token POST /v1/auth/anonymous mints reads as an agent session (kind 'agent'),
+    // and the request's access check tested kind 'anonymous' only, so the token read and filed the
+    // place's one request. With anonymous mode off the mint itself is refused, which is the same answer.
+    await test('the owner routes refuse the minted anonymous token: 403 on the request, the send and the trail', async () => {
+        const mint = await json('/v1/auth/anonymous', { method: 'POST' });
+        // Two valid answers: the production-settings lane runs anonymous mode off, where the mint
+        // itself is refused and there is no token to refuse further; every other lane mints one.
+        const minted = mint.status === 200;
+        assert(minted || mint.status >= 400, `the mint answers a token or a refusal: ${mint.status}`);
+        if (!minted) return;
+        const anon = mint.body.data.token as string;
+        for (const [method, path] of [['GET', '/v1/build-with-you/request'], ['POST', '/v1/build-with-you/request'], ['GET', '/v1/build-with-you/trail']] as const) {
+            const r = await json(path, bearer(anon, { method, ...(method === 'POST' ? { body: JSON.stringify(spec) } : {}) }));
+            assert(r.status === 403 && r.body?.error?.code === 'FORBIDDEN', `${method} ${path} with the minted anonymous token: ${r.status} ${r.text.slice(0, 200)}`);
+        }
+        const own = await json('/v1/build-with-you/request', bearer(customerToken));
+        assert(own.status === 200, `the owner still reads the request: ${own.status} ${own.text.slice(0, 200)}`);
     });
 
     await test('the owner\'s AI reads the status and the trail over MCP, and a second request is refused there too', async () => {

@@ -11,6 +11,8 @@
  *   never a price; the two never mix.
  * @usage import { commerceTools } from './definitions/commerce.js';
  * @version-history
+ *   2026-11-28 — aimeat_checkout_delete: remove an unfinished checkout session, on all three
+ *     interfaces (DELETE /v1/commerce/checkout-sessions/{id}; secaudit2026nov26).
  *   2026-11-24 — aimeat_app_tools_publish and aimeat_app_tools_get on the `appdev` surface: a v2
  *     surface is a task, and an app's tools are part of building it (wish-v2-surfaces-kuntoon).
  *   2026-11-21 — aimeat_app_tools_publish says a binding to an action marked `decision: person` is refused PERSON_DECIDES.
@@ -369,5 +371,17 @@ export const commerceTools = [
         },
         supportsResponseFormat: true,
         conciseFields: ['id', 'status', 'total', 'currency', 'sellerOwner', 'createdAt'],
+    },
+    {
+        name: 'aimeat_checkout_delete',
+        description: 'Remove one of your owner\'s unfinished checkout sessions: open, cancelled or expired. An open one is cancelled first, so it can no longer be paid. A completed session is your owner\'s purchase record and is kept (SESSION_COMPLETED); one being paid right now answers SESSION_COMPLETING, so read it again in a moment. The node also removes an unfinished session by itself a day after it expired. Find the ids with aimeat_checkout_list.',
+        caller: 'agent',
+        visibility: agentEverywhere,
+        annotations: { title: 'Remove Checkout Session', readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
+        scope: 'commerce:buy',
+        surfaces: ['agent', 'service', 'commerce'],
+        input: {
+            session_id: { type: 'string', required: true, description: 'The session id (cs_…) from aimeat_checkout_list or aimeat_checkout_open.', zod: z.string().min(1).max(200) },
+        },
     },
 ] as const satisfies readonly AimeatToolDefinition[];

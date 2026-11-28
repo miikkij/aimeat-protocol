@@ -4,6 +4,9 @@
  * SPDX-License-Identifier: MIT
  * @description Agent registration routes (owner-authed create, pending list, consent HTML page). Extracted from agents.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-11-28 — GET /v1/agents/device-authorize/pending gives a reader that is not the account holder in
+ *     person the content risk marks of each request's display_name and description (content_risk, and
+ *     content_risk_warning on the answer; services/agent/sign-in-text.ts; secaudit2026nov26).
  *   2026-11-27 — POST /v1/agents refuses an operator service entry's id with 403 OPERATOR_SERVICE_KEY.
  *   2026-11-27 — GET /v1/agents/device-authorize/pending leaves out a request for an operator service's
  *     name (services/operator-services/pending.ts; operator services, B1).
@@ -65,6 +68,9 @@ import { applyPlaceDefault } from '../../services/place-agent-scopes.js';
 import { logger } from '../../utils/logger.js';
 import { offeredPending } from '../../services/operator-services/pending.js';
 import { serviceNameRefusal } from '../../services/operator-services/service-key.js';
+import { callerOf } from '../../middleware/caller.js';
+import { riskForRead, withRisk } from '../../services/content/risk-read.js';
+import { signInRiskItems } from '../../services/agent/sign-in-text.js';
 
 export function registerRegistrationRoutes(
   router: Router, config: AimeatConfig, storage: Storage, dirnameAgents: string,
@@ -264,8 +270,13 @@ export function registerRegistrationRoutes(
     const ownerGhii = `${req.auth!.owner}@${config.nodeId}`;
     const proven = await Promise.all(pending.map((r, i) =>
       existing[i] ? returnProven(storage, ownerGhii, r.userCode, existing[i]!.gaii) : Promise.resolve(false)));
+    // display_name and description come from whoever sent the request, with no credential: a reader
+    // that is not the account holder in person gets their content risk marks, read as an outside item
+    // (services/agent/sign-in-text.ts; secaudit2026nov26). The person in person gets no field.
+    const rr = await riskForRead({ storage, config }, callerOf(req, config.nodeId, storage), signInRiskItems(ownerGhii, pending));
     res.json(success(config.nodeId, {
-      requests: pending.map((r, i) => ({
+      ...(rr.warning ? { content_risk_warning: rr.warning } : {}),
+      requests: pending.map((r, i) => withRisk({
         user_code: r.userCode,
         agent_name: r.agentName,
         display_name: r.displayName,
@@ -282,7 +293,7 @@ export function registerRegistrationRoutes(
         requested_scopes: r.requestedScopes ?? null,
         created_at: r.createdAt,
         expires_in: Math.max(0, Math.ceil((new Date(r.expiresAt).getTime() - Date.now()) / 1000)),
-      })),
+      }, rr.items[i] ?? null, ['display_name', 'description'])),
     }));
   });
 

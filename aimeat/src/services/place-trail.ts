@@ -25,6 +25,7 @@
  * @structure TrailEntry · TRAIL_EVENTS · recordTrailEvent · trailEntryOf · TrailError · readOwnTrail · readTrail
  * @usage const { entries, next } = await readTrail(storage, { ownerGhii, since, before, limit });
  * @version-history
+ *   v1.2.1 — 2026-11-28 — readOwnTrail refuses caller.anonymous, which covers the minted anonymous token (secaudit2026nov26).
  *   v1.2.0 — 2026-11-26 — The owner's trail narrows to one actor (an agent, or the account itself) and
  *     one app, and `summary` sums the window up (summarizeTrail, services/usage/trail-summary.ts); an
  *     entry carries `ms` and, when it failed, `reason`. The node's own record, beside what an agent
@@ -225,7 +226,7 @@ function ownActor(caller: CallerContext, named: string, nodeId: string): string 
 
 /** The caller's own account's trail: its owner, or one of its agents holding memory:read. */
 export async function readOwnTrail(storage: Storage, caller: CallerContext, q: OwnTrailAsk, nodeId: string) {
-  if (caller.visitor || caller.kind === 'app' || caller.kind === 'ecosystem' || caller.kind === 'anonymous') {
+  if (caller.visitor || caller.kind === 'app' || caller.kind === 'ecosystem' || caller.anonymous) {
     throw new TrailError(403, 'FORBIDDEN', 'The trail is the account\'s own: its owner or one of its agents reads it.');
   }
   if (!caller.has('memory:read')) throw new TrailError(403, 'SCOPE_DENIED', 'This needs the permission memory:read.');

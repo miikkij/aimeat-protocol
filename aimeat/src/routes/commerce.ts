@@ -11,12 +11,17 @@
  *   - POST   /v1/commerce/checkout-sessions            create (items: [{agent, offer_id, quantity?}])
  *   - GET    /v1/commerce/checkout-sessions/:id        read (buyer only; lazy expiry)
  *   - PATCH  /v1/commerce/checkout-sessions/:id        replace items OR { cancel: true }
+ *   - DELETE /v1/commerce/checkout-sessions/:id        remove an unfinished session (409 when completed)
  *   - POST   /v1/commerce/checkout-sessions/:id/complete  charge + fulfill (payment.handler optional)
  *   - GET    /v1/commerce/payout                       which rails can pay this seller
  *   - PUT/DELETE /v1/commerce/payout/x402              the seller's stablecoin address
  *   - PUT/DELETE /v1/commerce/payout/stripe            the seller's OWN Stripe secret
  *   - PUT    /v1/commerce/payout/invoice               invoice credit for items delivered at once
  * @version-history
+ *   v1.11.0 — 2026-11-28 — DELETE /v1/commerce/checkout-sessions/:id removes the buyer's unfinished session;
+ *     a completed or completing one answers 409 with the reason. Creating and changing a session answer
+ *     413 QUOTA_EXCEEDED past the memory limits and 429 RATE_LIMITED past the opening pace
+ *     (commerce/session-record.ts; secaudit2026nov26).
  *   2026-11-25 — An app grant holding neither checkout word opens, reads, changes, pays on the card
  *     page and completes a checkout for its own subscription, and cancels its renewal (checkoutGate,
  *     commerce/app-checkout-reach.ts); a plan of another app's extension answers NOT_THIS_APPS_PRODUCT.
@@ -81,7 +86,7 @@ import { callerOf } from '../middleware/caller.js';
 import { isEvmAddressShape, toChecksumAddress, checksumIsWrong, settlementAssetMatch, probeIsContract } from '../commerce/evm-address.js';
 import {
   createSession, getSession, updateSessionItems, cancelSession, completeSession, CommerceError,
-  listSessions, listOrders,
+  listSessions, listOrders, removeSession,
 } from '../commerce/session-service.js';
 import { createHold, getHold, listHolds, captureHold, releaseHold } from '../commerce/hold-book.js';
 import type { CheckoutSessionRecord } from '../commerce/types.js';
@@ -470,6 +475,19 @@ export function commerceRouter(config: AimeatConfig, storage: Storage): Router {
         ? await cancelSession(storage, session, config)
         : await updateSessionItems(storage, config, session, parsed.data.items!);
       res.json(success(config.nodeId, { session }));
+    } catch (err) { sendCommerceError(res, config, err); }
+  });
+
+  // DELETE /v1/commerce/checkout-sessions/:id — remove an unfinished session (open, cancelled,
+  // expired). Who may cancel a session may remove it. A completed one is the buyer's purchase record
+  // and answers 409 SESSION_COMPLETED; one being paid answers 409 SESSION_COMPLETING
+  // (commerce/session-record.ts).
+  router.delete('/v1/commerce/checkout-sessions/:id', requireAuth(), checkoutGate(config, storage, requireAnyScope(...CHECKOUT_SCOPES), storedCart), async (req, res) => {
+    try {
+      const session = await loadOwnSession(req);
+      const removed = await removeSession(storage, session.buyerGhii, session.id, resolveIdentity(req.auth!, config.nodeId));
+      if (!removed) throw new CommerceError('SESSION_NOT_FOUND', 404, `Checkout session not found: ${session.id}`);
+      res.json(success(config.nodeId, { removed: true, id: session.id }));
     } catch (err) { sendCommerceError(res, config, err); }
   });
 

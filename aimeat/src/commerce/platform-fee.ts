@@ -11,6 +11,8 @@
  * @usage
  *   await recordMoneyPlatformFee(storage, config, { fee, currency, sellerGhii, buyerGhii, trackingCode, handler });
  * @version-history
+ *   v1.1.0 — 2026-11-28 — putRecord takes the record's ttlHours (default null, as before), so a checkout
+ *     session's writers keep its lifetime instead of resetting it (secaudit2026nov26).
  *   2026-10-29 — sumPlatformFees leaves out a record marked `notCounted` (commerce/platform-fee-writers.ts;
  *     secaudit2026oct26 round 8c).
  *   2026-10-27 — sumPlatformFees: the dashboard's total counts only records this module writes, in a
@@ -22,12 +24,16 @@ import type { Storage } from '../storage/interface.js';
 import { resolveOperatorFeeGhii } from '../services/marketplace-fee.js';
 import { isValidGHII } from '../utils/gaii.js';
 
-/** Upsert one memory record (the same shape every service-side writer in the codebase uses). */
-export async function putRecord(storage: Storage, ownerGaii: string, key: string, value: unknown): Promise<void> {
+/**
+ * Upsert one memory record (the same shape every service-side writer in the codebase uses). `ttlHours`
+ * is the record's lifetime, counted by storage from its createdAt; null keeps it. A checkout session's
+ * writers pass sessionRecordTtlHours (commerce/session-record.ts).
+ */
+export async function putRecord(storage: Storage, ownerGaii: string, key: string, value: unknown, ttlHours: number | null = null): Promise<void> {
   const existing = await storage.getMemory(ownerGaii, key);
   const now = new Date().toISOString();
   await storage.setMemory({
-    key, ownerGaii, value: value as Record<string, unknown>, visibility: 'owner', tags: ['commerce'], ttlHours: null,
+    key, ownerGaii, value: value as Record<string, unknown>, visibility: 'owner', tags: ['commerce'], ttlHours,
     version: (existing?.version ?? 0) + 1, createdAt: existing?.createdAt ?? now, updatedAt: now,
   });
 }

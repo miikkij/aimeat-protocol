@@ -31,6 +31,7 @@
  *   nextPdfToSign · deleteRequest · readRequestRecord
  * @usage const rec = await createRequest(ctx, caller, { title, document, parties });
  * @version-history
+ *   2026-11-28 — refuseVisitor asks caller.anonymous, the caller field that combines the kind and the identity test it wrote by hand (secaudit2026nov26).
  *   2026-11-16 — Without a signing app address, a party's notice opens the notifications page and its text gives a sentence to say to the AI (notiftext.docsign_request_ai).
  *   2026-11-08 — A party's read of a request's stored file asks the labels a data package version keeps, so a party outside one of them gets no PDF from the node, as GET /v1/pub answers it 404 (secaudit2026nov08b round 15b).
  *   2026-10-27 — A request made before the caller's account existed is not the caller's: getRequest answers 404 and listRequests leaves it out, so the next holder of an erased account name (or an agent of the same name under it) neither reads nor signs what named the earlier holder (secaudit2026oct26, party-identity-bound-by-reusable-account-name).
@@ -60,7 +61,6 @@ import { randomUUID, randomBytes, createHash } from 'node:crypto';
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import type { CallerContext } from '../caller-context.js';
-import { isAnonymousPrincipal } from '../../auth/anonymous-principal.js';
 import { madeAfter, recordIssuedAt } from '../../auth/credential-age.js';
 import { localAccountOf } from '../../utils/gaii.js';
 import { verify as verifyEd25519 } from '../../auth/keypair.js';
@@ -256,8 +256,9 @@ function predatesAccount(rec: DocSignRecord, accountCreatedAt: string | null): b
 
 // The shared anonymous principal is asked by identity: the token POST /v1/auth/anonymous mints
 // carries no anonymous claim, so its kind is 'agent' and the kind check alone does not see it.
+// caller.anonymous answers both (services/caller-context.ts).
 function refuseVisitor(caller: CallerContext): void {
-  if (caller.visitor || caller.kind === 'anonymous' || isAnonymousPrincipal(caller.auth)) {
+  if (caller.visitor || caller.anonymous) {
     throw new DocsignError('FORBIDDEN', 403, 'Sign in on this server to create or sign a request.');
   }
 }

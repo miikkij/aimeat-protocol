@@ -12,6 +12,7 @@
  * @structure commerceCliTools[] — the handler table, spread by tool-call.ts
  * @usage import { commerceCliTools } from './tool-call-defs-commerce.js';
  * @version-history
+ *   2026-11-28 — aimeat_checkout_delete proxies DELETE /v1/commerce/checkout-sessions/:id (secaudit2026nov26).
  *   2026-11-21 — aimeat_app_tools_get takes `tool` and answers that one tool's entry, and drops a
  *     `user:` prefix from owner, as the node MCP tool does.
  *   2026-11-20 — aimeat_app_tools_get reads the manifest of an app named without `.html`
@@ -247,5 +248,12 @@ export const commerceCliTools: ConnectCliToolDefinition[] = [
         description: 'List your owner\'s checkout sessions (purchases), newest first.',
         input: { limit: { type: 'number', description: 'Max sessions to return (default 20, max 200).' } },
         handler: ({ client }, input) => client.get(`/v1/commerce/checkout-sessions${query({ limit: optionalNumber(input, 'limit') })}`),
+    },
+    {
+        // → DELETE /v1/commerce/checkout-sessions/:id — the route refuses a completed or completing session (409).
+        name: 'aimeat_checkout_delete',
+        description: 'Remove one of your owner\'s unfinished checkout sessions (open, cancelled or expired). A completed session is kept as the purchase record.',
+        input: { session_id: { type: 'string', required: true, description: 'The session id from aimeat_checkout_list or aimeat_checkout_open.' } },
+        handler: ({ client }, input) => client.delete(`/v1/commerce/checkout-sessions/${encodeURIComponent(requiredString(input, 'session_id'))}`),
     },
 ];

@@ -29,6 +29,7 @@
  *   if (await secretHostAskOn(storage, config, ownerGhii)) { ...ask... }
  *   const out = await changeSecretHostAsk({ storage, config }, caller, false, req.auth?.app);
  * @version-history
+ *   v1.0.1 — 2026-11-28 — The setting change refuses caller.anonymous, which covers the minted anonymous token (secaudit2026nov26).
  *   v1.0.0 — 2026-10-25 — Initial (secaudit2026oct22, leads 68 and 386 reworked; the approval standard).
  */
 import type { AimeatConfig } from '../../config.js';
@@ -113,7 +114,7 @@ export async function changeSecretHostAsk(
   if (typeof on !== 'boolean') {
     return { ok: false, status: 400, code: 'INVALID_INPUT', message: 'Say whether the owner is asked first: send on as true or false.' };
   }
-  if (caller.visitor || caller.kind === 'anonymous') {
+  if (caller.visitor || caller.anonymous) {
     return { ok: false, status: 403, code: 'ACCESS_DENIED', message: 'Only someone acting in this account changes its settings.' };
   }
   const current = await readSecretHostAsk(deps.storage, deps.config, caller.ownerGhii);

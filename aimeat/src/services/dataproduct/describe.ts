@@ -24,6 +24,7 @@
  * @structure DESCRIBE_LANGS · describeProduct · describePrompt
  * @usage const out = await describeProduct(ctx, name, body);
  * @version-history
+ *   v1.0.1 — 2026-11-28 — The caller refusal asks caller.anonymous, which covers the minted anonymous token (secaudit2026nov26).
  *   v1.0.0 — 2026-11-01 — Initial (WP9c, plan doc-mvwxcas3dom3 D9.4).
  */
 import type { DataProductAnswer, DataProductCtx } from './service.js';
@@ -66,7 +67,7 @@ export function describePrompt(def: Pick<DataProductDefinition, 'name' | 'title'
 /** A draft of the description of a stored product, or of a draft body (`sources` given). */
 export async function describeProduct(ctx: DataProductCtx, name: string, body: Record<string, unknown> = {}): Promise<DataProductAnswer<Record<string, unknown>>> {
     const caller = ctx.caller;
-    if (caller.kind === 'anonymous') return { ok: false, status: 401, code: 'AUTH_REQUIRED', message: 'A data product belongs to an account: sign in.' };
+    if (caller.anonymous) return { ok: false, status: 401, code: 'AUTH_REQUIRED', message: 'A data product belongs to an account: sign in.' };
     if (caller.visitor) return { ok: false, status: 403, code: 'FORBIDDEN', message: 'A session from another node does not describe data products here.' };
     const missing = ['storage:read', 'ai:use'].filter(w => !caller.has(w));
     if (missing.length) return { ok: false, status: 403, code: 'SCOPE_DENIED', message: `This needs the ${missing.map(w => `"${w}"`).join(' and ')} permission. Ask the owner to grant it.` };

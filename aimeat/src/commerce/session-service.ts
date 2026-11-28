@@ -14,9 +14,10 @@
  *   under the buyer owner's GHII, `commerce.order.{id}` under the seller owner's GHII — no
  *   storage-schema changes.
  * @structure CommerceError (re-export) · createSession · getSession · listSessions · listOrders ·
- *   updateSessionItems · cancelSession · completeSession
+ *   updateSessionItems · cancelSession · removeSession · completeSession
  * @usage import { createSession, completeSession } from '../commerce/session-service.js';
  * @version-history
+ *   v3.2.0 -- 2026-11-28 -- The session record carries ttlHours while unfinished and none once completed, on every write; createSession and updateSessionItems refuse a line input or a record past the memory value limit, and a new one past the key limit or byte quota (413 QUOTA_EXCEEDED); createSession counts one turn of the memory write tier against the buyer's account (429 RATE_LIMITED); removeSession removes an unfinished session (commerce/session-record.ts; secaudit2026nov26).
  *   2026-11-27 -- A line whose sellable says `platformFee: false` (an app's own membership) books no platform fee; fulfil gets the collect's tracking code (wish-sovelluksen-j-senyyden-voi-myyd-maksu-uusinta-ja-p-ttyminen-).
  *   2026-11-25 -- The spend question is checkoutSpendRefusal (app-checkout-reach.ts): an app without contract:spend completes its own subscription on the card page.
  *   2026-11-15 -- completeSession asks the team approval gate after the agent's own limit (services/team/action-gate.ts, T7).
@@ -96,7 +97,10 @@ import { logger } from '../utils/logger.js';
 import type { DynamicDesignation } from './beneficiary-split.js';
 import { settlePurchase, type BookingStep } from './settle-purchase.js';
 import { takeDesignations } from './beneficiary-designation.js';
-import { emitChange } from '../services/event-bus.js';
+import { emitChange, emitRecordChange } from '../services/event-bus.js';
+import {
+  sessionRecordTtlHours, sessionLineInputRefusal, sessionCeilingRefusal, takeCheckoutOpenTurn, prepareSessionRemoval,
+} from './session-record.js';
 import { localAccountName } from '../utils/gaii.js';
 import { agentPurchaseRefusal, reserveAgentPurchase, releaseAgentPurchase } from './agent-purchase-limit.js';
 import { recordPurchase, recordCheckoutStage } from '../services/visibility/visibility-counter.js';
@@ -204,6 +208,12 @@ export async function createSession(
     requireMoney?: boolean;
   },
 ): Promise<CheckoutSessionRecord> {
+  // Refused before anything is resolved or stored (commerce/session-record.ts): a line input larger
+  // than one memory value, and an account that opened as many checkouts as the memory write tier
+  // allows in its window. Every surface opens through here, so they share one allowance.
+  const inputRefusal = sessionLineInputRefusal(config, args.items);
+  if (inputRefusal) throw inputRefusal;
+  await takeCheckoutOpenTurn(config, args.buyerIdentity || `${args.buyerOwner}@${config.nodeId}`);
   const resolved = await resolveInSomeCurrency(storage, config, args.items, args.buyerOwner, args.currency);
   const { items, sellerOwner, sellerGhii, total, pacing, currency } = resolved;
   if (args.requireMoney && items.some(i => i.unitPrice <= 0)) {
@@ -226,7 +236,11 @@ export async function createSession(
     updatedAt: now.toISOString(),
     expiresAt: new Date(now.getTime() + sessionTtlMs(config)).toISOString(),
   };
-  await putRecord(storage, session.buyerGhii, sessionKey(session.id), session);
+  // The record answers to the memory value limit, the key limit and the byte quota, as a memory
+  // write does, and lives for the session's lifetime plus a day (commerce/session-record.ts).
+  const ceiling = await sessionCeilingRefusal(storage, config, session);
+  if (ceiling) throw ceiling;
+  await putRecord(storage, session.buyerGhii, sessionKey(session.id), session, sessionRecordTtlHours(session));
   agentStage(storage, config, session, 'created');
   return session;
 }
@@ -413,7 +427,12 @@ export async function updateSessionItems(
 ): Promise<CheckoutSessionRecord> {
   requireOpen(session);
   legacyMorselSessionRefusal(session);
+  const inputRefusal = sessionLineInputRefusal(config, rawItems);
+  if (inputRefusal) throw inputRefusal;
   const { items, sellerOwner, sellerGhii, total, pacing } = await resolveItems(storage, config, rawItems, session.buyerOwner, session.currency);
+  // The changed record answers to the same limits as a new one (commerce/session-record.ts).
+  const ceiling = await sessionCeilingRefusal(storage, config, { ...session, items, sellerOwner, sellerGhii, total, pacingMorsels: pacing });
+  if (ceiling) throw ceiling;
   // Written on the stored session while it is still open (session-claim.ts changeOpenSession).
   const updated = await changeOpenSession(storage, session, sessionKey(session.id), cur => ({
     ...cur, items, sellerOwner, sellerGhii, total, pacingMorsels: pacing, updatedAt: new Date().toISOString(),
@@ -441,6 +460,21 @@ export async function cancelSession(
   });
   agentStage(storage, config, updated, 'canceled');
   return updated;
+}
+
+/**
+ * Remove the buyer's unfinished session (open, cancelled, expired). A completed or completing one is
+ * refused with the reason and kept; an open one is cancelled on its version first, so no completion
+ * claims it before the delete (commerce/session-record.ts). False when there is no such session.
+ */
+export async function removeSession(storage: Storage, buyerGhii: string, id: string, removedBy?: string): Promise<boolean> {
+  const key = sessionKey(id);
+  const { found, refusal } = await prepareSessionRemoval(storage, buyerGhii, key);
+  if (refusal) throw refusal;
+  if (!found) return false;
+  const deleted = await storage.deleteMemory(buyerGhii, key, removedBy ?? buyerGhii);
+  if (deleted) emitRecordChange('memory', buyerGhii, 'owner');
+  return deleted;
 }
 
 /**
@@ -519,7 +553,7 @@ async function completeSessionInner(
   if (Date.now() > new Date(session.expiresAt).getTime()) {
     session.status = 'expired';
     session.updatedAt = new Date().toISOString();
-    await putRecord(storage, session.buyerGhii, sessionKey(session.id), session);
+    await putRecord(storage, session.buyerGhii, sessionKey(session.id), session, sessionRecordTtlHours(session));
     throw new CommerceError('SESSION_EXPIRED', 409, 'Checkout session has expired; create a new one');
   }
 
@@ -721,7 +755,8 @@ async function completeSessionInner(
   await settlePurchase(storage, config, {
     from: 'paid',
     deliver: async () => {
-      await putRecord(storage, session.buyerGhii, key, completed);
+      // A completed session is the buyer's purchase record and is kept (ttlHours null).
+      await putRecord(storage, session.buyerGhii, key, completed, sessionRecordTtlHours(completed));
       // The seller's orders-received copy, under THEIR GHII (readable without touching buyer data). It
       // carries the seller's view of each result, never a buyer's one-time token (secrets audit
       // 2026-10-09, S-3).

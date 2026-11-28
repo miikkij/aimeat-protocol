@@ -7,6 +7,7 @@
  *   checkout, and the memory/storage a listing lives in. Self-contained; the tool list mirrors
  *   MCP_SURFACES.commerce.
  * @version-history
+ *   2026-11-28 — aimeat_checkout_delete is named among the buying tools (secaudit2026nov26).
  *   2026-10-16 — aimeat_commerce_invoice_set is named among the selling tools.
  *   2026-10-16 — The invoice rail says when it is refused: an item delivered at once, unless the seller
  *     takes invoice credit for it (QA audit S8-03).
@@ -53,7 +54,8 @@ tollMorsels per use; action_id = instant capability call, agent = order becomes 
 pacing amount (toll_morsels) and its visibility, on one of the owner's agents.
 
 **Buy (scope commerce:buy).** \`aimeat_checkout_open\` → \`aimeat_checkout_complete\` →
-\`aimeat_checkout_list\`. Line items: offers ({agent, offer_id}), app-tools
+\`aimeat_checkout_list\`; \`aimeat_checkout_delete\` removes an unfinished session (a completed one is
+kept as the purchase record). Line items: offers ({agent, offer_id}), app-tools
 ({kind:"app-tool", app:"owner/appId", tool, input}), or the operator's pacing pack
 ({kind:"pacing-pack", quantity}). The session quotes \`total\` (money micro-units in EUR or
 USD, 0 = free) and, beside it, \`pacingMorsels\`. Completing a session with a money total names a

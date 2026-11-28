@@ -22,6 +22,7 @@
  *   cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx \
  *     test/run-e2e-ci.ts --test=device-auth-requested-scopes
  * @version-history
+ *   v1.2.0 — 2026-11-28 — display_name and description are text within 256 and 25 000 characters, or 400 (secaudit2026nov26).
  *   v1.1.0 — 2026-10-25 — Strangers' pending requests do not block the owner's own connection (secaudit2026oct22).
  *   v1.0.0 — 2026-08-29 — Initial, with the fix.
  */
@@ -168,6 +169,33 @@ await test('The owner\'s pending listing carries what the agent asked for', asyn
         `requested_scopes: ${JSON.stringify(row.requested_scopes)}`);
     assert(row.existing_agent === false, 'a first approval must not be reported as a return');
     assert(row.current_scopes === null, 'an agent that does not exist yet holds nothing');
+});
+
+// secaudit2026nov26: anyone may send device-authorize with no credential, and display_name and
+// description had no type or length check: a 30 000-character text showed whole on Home, the pending
+// list, the consent page and to the person's AI, and a value that was not text answered 500.
+await test('display_name and description past their limits or not text are refused 400 with nothing stored; text at the limits is kept', async () => {
+    const ask = (extra: Record<string, unknown>) => json('/v1/agents/device-authorize', {
+        method: 'POST', body: JSON.stringify({ agent_name: 'probe-text', owner, ...extra }),
+    });
+    for (const extra of [
+        { display_name: 'x'.repeat(257) },
+        { description: 'y'.repeat(25_001) },
+        { display_name: { not: 'a string' } },
+        { description: ['an', 'array'] },
+        { display_name: 12345 },
+    ]) {
+        const r = await ask(extra);
+        assert(r.status === 400 && r.body.error?.code === 'INVALID_INPUT', `${JSON.stringify(extra).slice(0, 60)}: ${r.status} ${JSON.stringify(r.body.error)}`);
+    }
+    const listed = await json('/v1/agents/device-authorize/pending', auth(ownerToken));
+    assert(!(listed.body.data.requests as any[]).some(x => x.agent_name === 'probe-text'), 'a refused request was stored');
+    const ok = await ask({ display_name: 'x'.repeat(256), description: 'y'.repeat(25_000) });
+    assert(ok.status === 200, `text at the limits: ${ok.status} ${JSON.stringify(ok.body.error)}`);
+    const row = await pendingRow(ok.body.data.user_code);
+    assert(row?.display_name?.length === 256 && row?.description?.length === 25_000, `the kept texts: ${row?.display_name?.length} ${row?.description?.length}`);
+    const deny = await json('/v1/agents/verify', { method: 'POST', body: JSON.stringify({ user_code: ok.body.data.user_code, action: 'deny', owner_token: ownerToken }) });
+    assert(deny.status === 200, `deny the probe: ${deny.status}`);
 });
 
 await test('A DIFFERENT owner cannot see the request at all', async () => {

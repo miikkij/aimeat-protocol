@@ -29,6 +29,7 @@
  *   const turn = turnEntryFor(config, caller, Date.now());
  *   if (turn) iceServers.push(turn);
  * @version-history
+ *   v1.1.1 — 2026-11-28 — No TURN entry for caller.anonymous, which covers the minted anonymous token; TurnCaller carries it (secaudit2026nov26).
  *   v1.1.0 — 2026-10-12 — The static pair is a version gate: from TURN_STATIC_PAIR_REMOVED_IN a node
  *     without AIMEAT_TURN_SECRET serves the TURN address without it; before it, serving the pair is counted and named
  *     on the response (deprecated_use: turn_static_pair; Core 2026-11 HTTP-07, HTTP-08).
@@ -53,6 +54,8 @@ export type TurnSettings = TurnConfig;
 /** What turnEntryFor needs to know about the caller: CallerContext satisfies it. */
 export interface TurnCaller {
   readonly kind: string;
+  /** The shared anonymous principal, the minted anonymous token included (CallerContext.anonymous). */
+  readonly anonymous: boolean;
   readonly visitor: boolean;
   /** The resolved identity (resolveIdentity), e.g. `alice@node` or `claude#alice@node`. */
   readonly principal: string;
@@ -88,7 +91,7 @@ export function deriveTurnCredential(
  */
 export function turnEntryFor(settings: TurnSettings, caller: TurnCaller | null, nowMs: number, version?: string): IceServer | null {
   if (!settings.turnServer) return null;
-  if (!caller || caller.kind === 'anonymous' || caller.visitor) return null;
+  if (!caller || caller.anonymous || caller.visitor) return null;
   if (settings.turnSecret) {
     const { username, credential } = deriveTurnCredential(settings.turnSecret, caller.principal, settings.turnTtlSeconds, nowMs);
     return { urls: settings.turnServer, username, credential };

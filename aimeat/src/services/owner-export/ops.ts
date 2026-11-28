@@ -22,6 +22,7 @@
  *   less a reserve, and the operator's limit on all waiting exports together.
  * @structure exportPlanFor · startExportFor · exportStatusFor · cancelExportFor · resolveDownload
  * @version-history
+ *   v1.0.1 — 2026-11-28 — The caller refusal asks c.anonymous, which covers the minted anonymous token (secaudit2026nov26).
  *   v1.0.0 — 2026-11-26 — Initial (wish-owner-data-export-as-a-chosen-parts-background-job).
  */
 import { randomBytes } from 'node:crypto';
@@ -54,7 +55,7 @@ interface Allowed { name: string; ghii: string; byOperator: boolean; links: bool
 
 /** May this caller act on `name`'s export, and may it hold the download links? */
 async function allowed(deps: ExportDeps, c: CallerContext, name: string, act: 'read' | 'start' | 'cancel'): Promise<Allowed | Outcome> {
-  if (c.visitor || c.kind === 'app' || c.kind === 'ecosystem' || c.kind === 'anonymous') {
+  if (c.visitor || c.kind === 'app' || c.kind === 'ecosystem' || c.anonymous) {
     return refuse(403, 'ACCESS_DENIED', 'A data export belongs to an account: its holder, their agents or the operator asks for it.');
   }
   // The words the routes ask (requireScope), asked here too, because the one MCP tool reads and writes.

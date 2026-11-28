@@ -15,6 +15,7 @@
  *   const refusal = await appReadRefusal(storage, config, app, current, reader, notFoundMessage);
  *   if (refusal) return refuse(refusal.status, refusal.code, refusal.message);
  * @version-history
+ *   2026-11-28 — callerAppReader marks the reader anonymous from caller.anonymous, so the minted anonymous token reads an app's versions as nobody (secaudit2026nov26).
  *   2026-11-19 — accountAppReader(): the fork gate and the grown-genre offer ask signInGateOf() too, so
  *     an app opened to one organism gives its source only to the people the read gate admits (feature
  *     audit 2026-11-19, 1.1 and 1.2).
@@ -80,7 +81,8 @@ export async function signInGateOf(
 export function callerAppReader(
   storage: Storage, config: AimeatConfig, caller: CallerContext, filename: string,
 ): (appOwnerName: string) => AppReader {
-  const auth = { ...caller.auth, ...(caller.kind === 'anonymous' ? { anonymous: true } : {}) };
+  // caller.anonymous covers the minted anonymous token, which reads as kind 'agent' (secaudit2026nov26).
+  const auth = { ...caller.auth, ...(caller.anonymous ? { anonymous: true } : {}) };
   return (appOwnerName) => {
     let operatorRead: boolean | undefined;
     return {

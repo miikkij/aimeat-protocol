@@ -52,6 +52,7 @@
  *   const actor = labelActorOf(req.auth!, config.nodeId);
  *   await setLabel({ storage, config }, actor, memoryTarget(owner, key), { label: 'luottamuksellinen' });
  * @version-history
+ *   v1.12.1 — 2026-11-28 — labelActorOf refuses the minted anonymous token too (isAnonymousPrincipal), which the reader kind reads as an AI (secaudit2026nov26).
  *   v1.12.0 — 2026-11-20 — namedTargetOf: a hosted app named without `.html` is resolved before the
  *     target is made, unless an ecosystem app has that exact name (services/app/app-ref.ts).
  *   v1.11.1 — 2026-10-27 — setLabel and reviewLabel follow memory:read-as-owner as readContentLabel
@@ -115,6 +116,7 @@ import { labelById, type ClassificationLabel, type ClassificationPolicy } from '
 import { weakerFields } from './levels.js';
 import { ownerOfScope, policyFor, scopeOrganism, scopeOwner } from './policy.js';
 import { readerKindOf } from './reader-kind.js';
+import { isAnonymousPrincipal } from '../../auth/anonymous-principal.js';
 import { audienceCheck } from './audience.js';
 import { recordClassificationAudit } from './audit.js';
 import { emitChange } from '../event-bus.js';
@@ -143,7 +145,9 @@ export function labelActorOf(
 ): LabelActor {
   if (isForeignPrincipal(auth)) throw new ClassificationError('FOREIGN_VISITOR', 403, 'A visitor from another node labels nothing here.');
   const kind = readerKindOf(auth);
-  if (kind === 'anonymous') throw new ClassificationError('AUTH_REQUIRED', 401, 'Sign in to label content.');
+  // The minted anonymous token reads as kind 'ai' here (its role is agent), so it is asked by
+  // identity as well (auth/anonymous-principal.ts; secaudit2026nov26).
+  if (kind === 'anonymous' || isAnonymousPrincipal(auth)) throw new ClassificationError('AUTH_REQUIRED', 401, 'Sign in to label content.');
   const ownerGhii = auth.owner.includes('@') ? auth.owner : `${auth.owner}@${nodeId}`;
   return {
     principal: callerPrincipal(auth, nodeId), ownerGhii, ownerName: localAccountOf(ownerGhii), kind, roles: [...auth.roles],

@@ -4,6 +4,9 @@
  * SPDX-License-Identifier: MIT
  * @description RFC 8628 device authorization flow routes (authorize, token poll, consent info, verify submit). Extracted from agents.ts to satisfy max-file-lines. The approve step the authorize and verify routes share lives in device-auth-approve.ts, extracted for the same reason.
  * @version-history
+ *   2026-11-28 — device-authorize refuses a display_name that is not text of at most 256 characters and a
+ *     description that is not text of at most 25 000 with 400 INVALID_INPUT, before anything is stored;
+ *     a value that was not text answered 500 (services/agent/sign-in-text.ts; secaudit2026nov26).
  *   2026-11-27 — While an entry with that id exists, a request for a new agent under an operator service's
  *     name on any other branch is refused 403 OPERATOR_SERVICE_KEY with nothing stored; a person's own
  *     existing agent of that name keeps the ordinary rules.
@@ -165,6 +168,7 @@ import { operatorServiceDecision, SERVICE_AGENT_NOTE } from '../../services/oper
 import { isOperatorServiceAgent } from '../../services/operator-services/agent-check.js';
 import { serviceKeyRefusal, serviceNameRefusal } from '../../services/operator-services/service-key.js';
 import { approveForOperatorService } from './device-auth-operator-service.js';
+import { signInTextRefusal } from '../../services/agent/sign-in-text.js';
 
 /**
  * Same-owner auto-approval eligibility: the request must be authenticated (never anonymous)
@@ -219,6 +223,14 @@ export function registerDeviceAuthRoutes(router: Router, config: AimeatConfig, s
     }
     if (!agent_name) {
       res.status(400).json(error(config.nodeId, 'INVALID_INPUT', 'agent_name is required'));
+      return;
+    }
+    // Anyone may send this with no credential, and the two texts are shown on Home, the pending list,
+    // the consent page and to the person's AI: text within a limit, or refused before anything is
+    // stored (services/agent/sign-in-text.ts; secaudit2026nov26). A value that is not text answered 500.
+    const textRefusal = signInTextRefusal({ display_name, description });
+    if (textRefusal) {
+      res.status(400).json(error(config.nodeId, 'INVALID_INPUT', textRefusal));
       return;
     }
 

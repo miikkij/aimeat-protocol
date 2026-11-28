@@ -8,6 +8,9 @@
  *   cross-owner 403/404 isolation Rule 10 requires.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=commerce
  * @version-history
+ *   2026-11-28 — 10b and 10c: the buyer removes an unfinished session (route and memory delete), a completed
+ *     one is 409 SESSION_COMPLETED, a line input over the memory value limit is 413; 4b no longer
+ *     asserts the memory DELETE of an open session is refused (secaudit2026nov26).
  *   2026-11-15 — Audit M157: test 35 refuses a seller's agent holding commerce:psp on PUT /v1/commerce/payout/x402; the address stays.
  *   2026-10-20 — 27b: a PRIVATE app-tool manifest is not sold, at session creation or at completion
  *     (secaudit 2026-10, sellable-resolvers.ts:appToolSellableResolver:private-manifest-sold).
@@ -211,8 +214,8 @@ await test('4b. The checkout session record is the node\'s own: the buyer cannot
         method: 'PUT', headers: auth(buyer.token), body: JSON.stringify({ value: { id: sessionId, items: [] }, version: 1 }),
     });
     assert(put.status >= 400, `PUT: ${put.status} ${put.body.error?.code}`);
-    const del = await json(`/v1/memory/${encodeURIComponent(key)}`, { method: 'DELETE', headers: auth(buyer.token) });
-    assert(del.status >= 400, `DELETE: ${del.status} ${del.body.error?.code}`);
+    // The buyer in person removes an UNFINISHED session since 2026-11-28 (secaudit2026nov26); test 10b
+    // proves the removal and the refusal for a completed one. This session is completed in test 5.
     const still = await json(`/v1/commerce/checkout-sessions/${sessionId}`, { headers: auth(buyer.token) });
     assert(still.status === 200 && still.body.data.session.pacingMorsels === PRICE && still.body.data.session.items.length === 1,
         `the session is unchanged: ${JSON.stringify(still.body.data?.session)}`);
@@ -336,6 +339,47 @@ await test('10. Cancel closes the session; complete after cancel → 409', async
     assert(cancel.status === 200 && cancel.body.data.session.status === 'cancelled', `cancel: ${cancel.status}`);
     const r = await json(`/v1/commerce/checkout-sessions/${id}/complete`, { method: 'POST', headers: auth(buyer.token), body: JSON.stringify({}) });
     assert(r.status === 409, `expected 409 after cancel, got ${r.status}`);
+});
+
+// secaudit2026nov26: a checkout session could not be removed by anyone, had no lifetime and no size
+// bound. The buyer removes an unfinished one on the checkout route and the memory route; a completed
+// one is the purchase record and is kept; a line input over the memory value limit is refused 413.
+await test('10b. The buyer removes an unfinished session (route and memory delete); a completed one is 409 SESSION_COMPLETED and kept; another owner gets 404', async () => {
+    const open = async () => (await json('/v1/commerce/checkout-sessions', { method: 'POST', headers: auth(buyer.token), body: JSON.stringify({ items: [{ agent: vendorGaii, offer_id: 'translate-doc' }] }) })).body.data.session.id as string;
+    const a = await open();
+    const theirs = await json(`/v1/commerce/checkout-sessions/${a}`, { method: 'DELETE', headers: auth(seller.token) });
+    assert(theirs.status === 404, `another owner's DELETE: ${theirs.status} ${theirs.body.error?.code}`);
+    const nobody = await json(`/v1/commerce/checkout-sessions/${a}`, { method: 'DELETE' });
+    assert(nobody.status === 401, `a DELETE with no credential: ${nobody.status} ${nobody.body.error?.code}`);
+    const del = await json(`/v1/commerce/checkout-sessions/${a}`, { method: 'DELETE', headers: auth(buyer.token) });
+    assert(del.status === 200 && del.body.data.removed === true, `DELETE an open session: ${del.status} ${JSON.stringify(del.body.error)}`);
+    const gone = await json(`/v1/commerce/checkout-sessions/${a}`, { headers: auth(buyer.token) });
+    assert(gone.status === 404, `the removed session reads 404: ${gone.status}`);
+    const b = await open();
+    const viaMemory = await json(`/v1/memory/${encodeURIComponent(`commerce.session.${b}`)}`, { method: 'DELETE', headers: auth(buyer.token) });
+    assert(viaMemory.status === 200, `the memory DELETE of an open session: ${viaMemory.status} ${JSON.stringify(viaMemory.body.error)}`);
+    const done = await json(`/v1/commerce/checkout-sessions/${sessionId}`, { method: 'DELETE', headers: auth(buyer.token) });
+    assert(done.status === 409 && done.body.error?.code === 'SESSION_COMPLETED', `DELETE the completed purchase: ${done.status} ${done.body.error?.code}`);
+    const doneMem = await json(`/v1/memory/${encodeURIComponent(`commerce.session.${sessionId}`)}`, { method: 'DELETE', headers: auth(buyer.token) });
+    assert(doneMem.status === 409 && doneMem.body.error?.code === 'SESSION_COMPLETED', `memory DELETE of the completed purchase: ${doneMem.status} ${doneMem.body.error?.code}`);
+    const kept = await json(`/v1/commerce/checkout-sessions/${sessionId}`, { headers: auth(buyer.token) });
+    assert(kept.status === 200 && kept.body.data.session.status === 'completed', `the purchase stays: ${kept.status}`);
+});
+
+await test('10c. A line input larger than one memory value is refused 413 QUOTA_EXCEEDED and nothing is stored; an ordinary input opens', async () => {
+    const before = (await json('/v1/commerce/checkout-sessions?limit=200', { headers: auth(buyer.token) })).body.data.total as number;
+    const big = await json('/v1/commerce/checkout-sessions', {
+        method: 'POST', headers: auth(buyer.token),
+        body: JSON.stringify({ items: [{ agent: vendorGaii, offer_id: 'translate-doc', input: { blob: 'x'.repeat(1_100_000) } }] }),
+    });
+    assert(big.status === 413 && big.body.error?.code === 'QUOTA_EXCEEDED', `a 1.1 MB input: ${big.status} ${big.body.error?.code}`);
+    const after = (await json('/v1/commerce/checkout-sessions?limit=200', { headers: auth(buyer.token) })).body.data.total as number;
+    assert(after === before, `nothing stored: ${before} → ${after}`);
+    const small = await json('/v1/commerce/checkout-sessions', {
+        method: 'POST', headers: auth(buyer.token),
+        body: JSON.stringify({ items: [{ agent: vendorGaii, offer_id: 'translate-doc', input: { brief: 'short' } }] }),
+    });
+    assert(small.status === 201, `an ordinary input: ${small.status} ${JSON.stringify(small.body.error)}`);
 });
 
 await test('11. Seller order copy exists under the seller GHII (commerce.order.*)', async () => {

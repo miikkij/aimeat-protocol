@@ -19,6 +19,7 @@
  * @structure PublishViewer · listPublishRequestsFor · readPublishRequestFor · decidePublishRequest
  * @usage const out = await decidePublishRequest({ storage, config }, viewer, id, 'approve');
  * @version-history
+ *   v1.7.1 — 2026-11-28 — `outside` asks caller.anonymous, which covers the minted anonymous token (secaudit2026nov26).
  *   v1.7.0 — 2026-10-30 — The applier is told who pressed approve and whether a person or an AI, so a
  *     kind that only the owner in person may allow checks it again before it writes (apply-card-adult.ts;
  *     secaudit2026oct26 round 8c, commerce-07).
@@ -60,7 +61,7 @@ export interface PublishViewer {
 }
 
 const NO_REQUESTS_HERE = 'A session from another node, or one signed in as nobody, has no requests here.';
-const outside = (v: PublishViewer) => v.caller.kind === 'visitor' || v.caller.kind === 'anonymous';
+const outside = (v: PublishViewer) => v.caller.kind === 'visitor' || v.caller.anonymous;
 
 /** An app sees the requests it filed; the owner and the owner's agents see all of the account's. */
 function visibleTo(ctx: PublishStoreCtx, v: PublishViewer, r: PublishRequest): boolean {

@@ -11,6 +11,8 @@
  * @structure scopesExceedNodeMax(config, scopes) · approveDeviceAuth(...)
  * @usage import { approveDeviceAuth, scopesExceedNodeMax } from './device-auth-approve.js';
  * @version-history
+ *   2026-11-28 — A new agent takes the request's display_name and description within the sign-in text
+ *     limits (256 and 25 000 characters, text only; services/agent/sign-in-text.ts; secaudit2026nov26).
  *   2026-11-27 — Without the marker, a new agent under an operator service entry's id is refused too
  *     (services/operator-services/service-key.ts serviceNameRefusal).
  *   2026-11-26 — `operatorService` marker: without it an agent an operator service made is refused
@@ -61,6 +63,7 @@ import { logger } from '../../utils/logger.js';
 import { standingWorkOf, noticeStandingWork } from '../../services/agent/standing-work.js';
 import { applyPlaceDefault } from '../../services/place-agent-scopes.js';
 import { serviceKeyRefusal, serviceNameRefusal } from '../../services/operator-services/service-key.js';
+import { clipSignInText, DISPLAY_NAME_MAX, DESCRIPTION_MAX } from '../../services/agent/sign-in-text.js';
 
 /** Validate requested scopes against the node maximum (shared by consent + auto-approve). */
 export function scopesExceedNodeMax(config: AimeatConfig, finalScopes: string[]): string[] {
@@ -239,8 +242,10 @@ export async function approveDeviceAuth(
       name: request.agentName,
       owner: request.ownerName,
       gaii,
-      displayName: request.displayName ?? request.agentName,
-      description: request.description,
+      // The request's texts within the limits device-authorize now holds them to, so a request stored
+      // before the limits carries no longer or non-text value into the agent (services/agent/sign-in-text.ts).
+      displayName: clipSignInText(request.displayName, DISPLAY_NAME_MAX) ?? request.agentName,
+      description: clipSignInText(request.description, DESCRIPTION_MAX),
       capabilities: [],
       defaultScopes: grantedScopes,
       publicKey: keyPair.publicKey,

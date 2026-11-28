@@ -32,6 +32,7 @@
  *   and a pointer with the withdrawal mark cleared brings no package back. The withdrawal is recorded
  *   on the record and on the pointer. A purge deletes the package's sale terms record too.
  * @version-history
+ *   v1.4.1 — 2026-11-28 — The anonymous refusal asks caller.anonymous, which covers the minted anonymous token (secaudit2026nov26).
  *   v1.4.0 — 2026-11-01 — Decides on trustedAudienceOf, not the pointer's visibility, version or
  *     withdrawal mark; records the withdrawal on the audience record; a purge deletes the sale terms
  *     record (WP9e, incident-datapackage-withdraw-ts-decides-on-latest-json-s-visibility--mvxmm7ex).
@@ -67,6 +68,8 @@ export interface WithdrawCaller {
     readonly owner: string;
     readonly visitor: boolean;
     readonly kind: string;
+    /** The shared anonymous principal, the minted anonymous token included (CallerContext.anonymous). */
+    readonly anonymous: boolean;
     has(word: string): boolean;
 }
 
@@ -122,7 +125,7 @@ export async function withdrawPackage(
 ): Promise<WithdrawResult> {
     const { storage, config } = deps;
     const ownerGhii = owner.includes('@') ? owner : `${owner}@${config.nodeId}`;
-    if (caller.visitor || caller.kind === 'anonymous' || !ownerGhii.endsWith(`@${config.nodeId}`)
+    if (caller.visitor || caller.anonymous || !ownerGhii.endsWith(`@${config.nodeId}`)
         || localAccountName(ownerGhii) !== caller.owner) {
         return { ok: false, status: 403, code: 'FORBIDDEN', message: 'Only the owner of a data package, or an agent or app of the owner with storage:write, can withdraw it.' };
     }

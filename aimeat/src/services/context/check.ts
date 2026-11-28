@@ -35,6 +35,7 @@
  * @usage
  *   const out = await checkContext({ storage, config }, caller, reader, 'lisbon-trip');
  * @version-history
+ *   v1.1.1 — 2026-11-28 — The caller refusal asks caller.anonymous, which covers the minted anonymous token (secaudit2026nov26).
  *   v1.1.0 — 2026-11-13 — A quote also stands in a record's flat reading (each field's name before its
  *     value, numbers included), so a quote taken from a JSON record is found (quoteStands); a concept
  *     under `…/class/` is a definition and gets no no-source warning. Both were false findings on
@@ -142,7 +143,7 @@ export async function checkContext(
     now = Date.now(),
 ): Promise<ContextCheckResult> {
     const { storage } = deps;
-    if (caller.kind === 'ecosystem' || caller.kind === 'app' || caller.visitor || caller.kind === 'anonymous') {
+    if (caller.kind === 'ecosystem' || caller.kind === 'app' || caller.visitor || caller.anonymous) {
         return { ok: false, status: 403, code: 'FORBIDDEN', message: "A context is checked by its person or by one of that person's agents." };
     }
     const findings: ContextFinding[] = [];

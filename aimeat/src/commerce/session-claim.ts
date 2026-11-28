@@ -32,6 +32,10 @@
  *   await claimSessionForCompletion(storage, session, key);   // throws SESSION_NOT_OPEN
  *   const refusal = invoiceRailRefusal(handler?.id, sellables); if (refusal) throw refusal;
  * @version-history
+ *   v1.4.0 — 2026-11-28 — Every write of the session sets its ttlHours from sessionRecordTtlHours
+ *     (commerce/session-record.ts): an unfinished session keeps its lifetime, a completing one has none;
+ *     changeOpenSession and expireOverdueSession write through updateMemoryRecord, so the lifetime
+ *     follows the new status (secaudit2026nov26).
  *   2026-11-04 — No plain setMemory for a storage without setMemoryIfVersion: it is required on
  *     Storage (codebase analysis 2026-11-03, item D-e).
  *   v1.3.0 — 2026-10-27 — changeOpenSession: the buyer's item change and cancel write the stored session
@@ -49,7 +53,8 @@ import { CommerceError } from './errors.js';
 import { PaymentError } from './payment-handlers.js';
 import { putRecord } from './platform-fee.js';
 import { INVOICE_HANDLER_ID } from './invoice-handler.js';
-import { updateRecord, UNCHANGED } from '../services/record-cas.js';
+import { updateMemoryRecord, UNCHANGED } from '../services/record-cas.js';
+import { sessionRecordTtlHours } from './session-record.js';
 
 const NOT_OPEN = (status: string) => new CommerceError('SESSION_NOT_OPEN', 409,
   status === 'completing'
@@ -68,9 +73,11 @@ export async function claimSessionForCompletion(storage: Storage, session: Check
   if (current.status !== 'open') throw NOT_OPEN(current.status);
   const now = new Date().toISOString();
   const claimed: CheckoutSessionRecord = { ...current, status: 'completing', updatedAt: now };
+  // A completing session has no lifetime: it may carry a collected payment's tracking code
+  // (commerce/session-record.ts). A refusal below puts the lifetime back with `open`.
   const record = {
     key, ownerGaii: session.buyerGhii, value: claimed as unknown as Record<string, unknown>, visibility: stored.visibility,
-    tags: stored.tags, ttlHours: stored.ttlHours, version: stored.version + 1, createdAt: stored.createdAt, updatedAt: now,
+    tags: stored.tags, ttlHours: sessionRecordTtlHours(claimed), version: stored.version + 1, createdAt: stored.createdAt, updatedAt: now,
   };
   const written = await storage.setMemoryIfVersion(record, stored.version);
   if (!written) throw NOT_OPEN('completing');
@@ -86,10 +93,16 @@ export async function expireOverdueSession(
   storage: Storage, buyerGhii: string, key: string,
 ): Promise<{ stored: CheckoutSessionRecord | null; expired: boolean }> {
   let expired = false;
-  const stored = await updateRecord<CheckoutSessionRecord | null>(storage, buyerGhii, key, v => (v ?? null) as CheckoutSessionRecord | null, cur => {
+  let seen: CheckoutSessionRecord | null = null;
+  const written = await updateMemoryRecord(storage, buyerGhii, key, rec => {
+    const cur = (rec?.value ?? null) as CheckoutSessionRecord | null;
+    seen = cur;
     expired = !!cur && cur.status === 'open' && Date.now() > new Date(cur.expiresAt).getTime();
-    return expired ? { ...cur!, status: 'expired' as const, updatedAt: new Date().toISOString() } : UNCHANGED;
-  }, { tag: 'commerce', visibility: 'owner' });
+    if (!expired) return UNCHANGED;
+    const next: CheckoutSessionRecord = { ...cur!, status: 'expired', updatedAt: new Date().toISOString() };
+    return { value: next as unknown as Record<string, unknown>, visibility: 'owner', tags: ['commerce'], ttlHours: sessionRecordTtlHours(next) };
+  });
+  const stored = written ? written.value as unknown as CheckoutSessionRecord : seen;
   return { stored, expired };
 }
 
@@ -104,13 +117,16 @@ export async function changeOpenSession(
   storage: Storage, session: CheckoutSessionRecord, key: string, change: (cur: CheckoutSessionRecord) => CheckoutSessionRecord,
 ): Promise<CheckoutSessionRecord> {
   let refusal: CommerceError | null = null;
-  const out = await updateRecord<CheckoutSessionRecord | null>(storage, session.buyerGhii, key, v => (v ?? null) as CheckoutSessionRecord | null, cur => {
+  const out = await updateMemoryRecord(storage, session.buyerGhii, key, rec => {
+    const cur = (rec?.value ?? null) as CheckoutSessionRecord | null;
     refusal = !cur ? new CommerceError('SESSION_NOT_FOUND', 404, `Checkout session not found: ${session.id}`)
       : cur.status !== 'open' ? NOT_OPEN(cur.status) : null;
-    return refusal ? UNCHANGED : change(cur!);
-  }, { tag: 'commerce', visibility: 'owner', tags: ['commerce'] });
+    if (refusal) return UNCHANGED;
+    const next = change(cur!);
+    return { value: next as unknown as Record<string, unknown>, visibility: 'owner', tags: ['commerce'], ttlHours: sessionRecordTtlHours(next) };
+  });
   if (refusal) throw refusal;
-  return out!;
+  return out!.value as unknown as CheckoutSessionRecord;
 }
 
 /**
@@ -125,7 +141,8 @@ export async function rememberCardPage(storage: Storage, session: CheckoutSessio
 
 /** Put a claimed session back to `open`, after a refusal that moved no money (or refunded it). */
 export async function releaseSessionClaim(storage: Storage, session: CheckoutSessionRecord, key: string): Promise<void> {
-  await putRecord(storage, session.buyerGhii, key, { ...session, status: 'open', updatedAt: new Date().toISOString() });
+  const reopened: CheckoutSessionRecord = { ...session, status: 'open', updatedAt: new Date().toISOString() };
+  await putRecord(storage, session.buyerGhii, key, reopened, sessionRecordTtlHours(reopened));
 }
 
 /**
@@ -148,9 +165,10 @@ export function refundedPaymentRefusal(session: CheckoutSessionRecord, trackingC
 
 /** Write the tracking code of the collected payment on the claimed session, before fulfilment. */
 export async function recordCollected(storage: Storage, session: CheckoutSessionRecord, key: string, trackingCode: string): Promise<void> {
-  await putRecord(storage, session.buyerGhii, key, {
+  const collected: CheckoutSessionRecord = {
     ...session, status: 'completing', collectedTrackingCode: trackingCode, updatedAt: new Date().toISOString(),
-  });
+  };
+  await putRecord(storage, session.buyerGhii, key, collected, sessionRecordTtlHours(collected));
 }
 
 /**

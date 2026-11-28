@@ -19,6 +19,7 @@
  *   stopParty · resumeParty · deleteParty · createKey · deleteKey · readsOfParty · shareWithParty
  * @usage const out = await createParty({ deps, caller }, body); if (!out.ok) render(out);
  * @version-history
+ *   v1.3.1 — 2026-11-28 — managerRefusal refuses caller.anonymous, which covers the minted anonymous token (secaudit2026nov26).
  *   v1.3.0 — 2026-11-01 — shareWithParty takes `recipient` (name@their-node): a share to a person on
  *     another AIMEAT node, who reads signed in as a visitor (shareWithVisitor, `sign_in`, `read`). A
  *     share's answer carries `key_shown` and `package_title`, the facts its sentences are made of (WP9c).
@@ -63,7 +64,7 @@ const refuse = (status: number, code: string, message: string, details?: Record<
 
 /** The owner in person, or a principal of the owner holding party:manage. */
 function managerRefusal(caller: CallerContext): Refusal | null {
-    if (caller.visitor || caller.kind === 'anonymous') {
+    if (caller.visitor || caller.anonymous) {
         return refuse(403, 'FORBIDDEN', 'Outside parties belong to an account of this node. Sign in to your own account.');
     }
     if (!caller.has(PARTY_MANAGE_SCOPE)) {

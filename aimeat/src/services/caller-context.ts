@@ -12,6 +12,7 @@
  *   - `principal`: resolveIdentity(); the identity a record is stored and read under.
  *   - `owner` / `ownerGhii`: the account the caller acts in.
  *   - `kind`: anonymous, visitor (another node's session), ecosystem, app, agent or owner.
+ *   - `anonymous`: the shared anonymous principal, the minted anonymous token included.
  *   - `inPerson` and `isPerson`: isOwnerInPerson(), the rule requireScope bypasses scopes on. Two
  *     names for one answer: `inPerson` is the name its readers had before 2026-11-04.
  *   - `via`: how the credential arrived (session, pat, agent-token, app-grant, ecosystem, unattended,
@@ -35,6 +36,9 @@
  *   principalCaller(principal) (re-exported from caller-facts.ts)
  * @usage const caller = callerFromAuth(req.auth!, config.nodeId, storage); if (!caller.has('memory:write')) …
  * @version-history
+ *   v1.2.0 — 2026-11-28 — `anonymous`: kind 'anonymous' or the token POST /v1/auth/anonymous mints
+ *     (isAnonymousPrincipal), for every site that refuses an anonymous caller; `kind` is unchanged
+ *     (secaudit2026nov26).
  *   v1.1.0 — 2026-11-04 — `via`, `isPerson`, `reader`, `payer` and `asker`, answered by
  *     services/caller-facts.ts; an auth object built by hand without roles, scopes or owner is read
  *     as empty lists rather than thrown on, as the AI doors that now read `payer` took it
@@ -45,6 +49,7 @@ import type { Storage } from '../storage/interface.js';
 import { isForeignPrincipal, isOwnerInPerson, resolveIdentity, localAccountName } from '../utils/gaii.js';
 import { scopeIsCovered } from '../utils/scope-coverage.js';
 import { isOperatorCaller } from './operator/override.js';
+import { isAnonymousPrincipal } from '../auth/anonymous-principal.js';
 import {
     credentialKind, credentialVia, readerOf, principalCaller,
     type AiPayer, type CallerKind, type CallerVia, type ReaderKind,
@@ -75,6 +80,14 @@ export interface CallerContext {
     /** That account as a GHII on this node. */
     readonly ownerGhii: string;
     readonly kind: CallerKind;
+    /**
+     * The node's shared anonymous principal, whichever credential carries it: the identity injected for
+     * a request with no credential (kind 'anonymous') and the token POST /v1/auth/anonymous mints, which
+     * reads as kind 'agent' (auth/anonymous-principal.ts isAnonymousPrincipal). Every site that refuses
+     * or narrows for an anonymous caller asks this, never `kind === 'anonymous'`, which misses the
+     * minted token. `kind` keeps the flag, because anonymous mode's own writes run as that agent.
+     */
+    readonly anonymous: boolean;
     /** The account holder in person: requireScope's bypass (isOwnerInPerson). The same answer as `isPerson`. */
     readonly inPerson: boolean;
     /** The owner or operator in person, an owner-level PAT included (isOwnerInPerson; Jouni, 2026-11-04). */
@@ -121,8 +134,9 @@ export function callerFromAuth(auth: CallerAuth, nodeId: string, storage: Storag
         ...(auth.federated !== undefined ? { federated: auth.federated } : {}),
     };
     const { payer, asker } = principalCaller(principal);
+    const kind = credentialKind(auth);
     return {
-        principal, owner, ownerGhii, kind: credentialKind(auth), inPerson, isPerson: inPerson,
+        principal, owner, ownerGhii, kind, anonymous: kind === 'anonymous' || isAnonymousPrincipal(auth), inPerson, isPerson: inPerson,
         via: credentialVia(auth), reader: readerOf(auth), payer, asker,
         visitor: isForeignPrincipal(auth), roles, scopes,
         has: (word) => inPerson || scopeIsCovered(scopes, word),

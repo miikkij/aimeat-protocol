@@ -19,6 +19,7 @@
  * @usage
  *   const out = await readMemoryHistory({ storage, config }, caller, reader, { key, ownerScope: true });
  * @version-history
+ *   v1.0.1 — 2026-11-28 — The caller refusal asks caller.anonymous, which covers the minted anonymous token (secaudit2026nov26).
  *   v1.0.0 — 2026-11-09 — Initial (wish-oma-konteksti-muoto-syntyy-k-yt-ss-n-kym-pyynn-st).
  */
 import type { AimeatConfig } from '../../config.js';
@@ -69,7 +70,7 @@ export async function readMemoryHistory(
 ): Promise<MemoryHistoryResult> {
     const { storage } = deps;
     const { key } = input;
-    if (caller.kind === 'ecosystem' || caller.kind === 'app' || caller.visitor || caller.kind === 'anonymous') {
+    if (caller.kind === 'ecosystem' || caller.kind === 'app' || caller.visitor || caller.anonymous) {
         return { ok: false, status: 403, code: 'FORBIDDEN', message: 'The earlier versions of a record are read by its owner, or by an agent that reads as the owner.' };
     }
 

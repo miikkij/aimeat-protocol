@@ -33,6 +33,7 @@
  *   startBuildWithYou · stopBuildWithYou
  * @usage res.json(success(nodeId, await submitOp(deps, callerOf(req, nodeId, storage), req.body)));
  * @version-history
+ *   v1.2.4 — 2026-11-28 — access() refuses caller.anonymous, so the token POST /v1/auth/anonymous mints neither reads nor files the build request (secaudit2026nov26).
  *   v1.2.3 — 2026-11-20 — The queue app's file name comes from htmlFilenameOf (services/app/app-ref.ts).
  *   v1.2.2 — 2026-11-04 — A setting changed on another process of the node is told to the card's
  *     domain by that process only, so a stream hears it once (event-bus.ts origin rule; codebase
@@ -131,7 +132,8 @@ function write(deps: Deps, mutate: (cur: BuildWithYouRecord) => BuildWithYouReco
 }
 
 function access(caller: CallerContext, mode: 'read' | 'write'): void {
-  if (caller.visitor || caller.kind === 'anonymous') throw new BuildError(403, 'FORBIDDEN', 'The build request belongs to an account on this node; sign in as its owner, or use one of its agents.');
+  // `anonymous` covers the token POST /v1/auth/anonymous mints, which reads as kind 'agent' (secaudit2026nov26).
+  if (caller.visitor || caller.anonymous) throw new BuildError(403, 'FORBIDDEN', 'The build request belongs to an account on this node; sign in as its owner, or use one of its agents.');
   if (caller.kind === 'app' || caller.kind === 'ecosystem') throw new BuildError(403, 'FORBIDDEN', 'An app cannot send or read the build request; the owner or one of the owner\'s agents can.');
   const word = mode === 'read' ? 'memory:read' : 'memory:write';
   if (!caller.has(word)) throw new BuildError(403, 'SCOPE_DENIED', `This needs the permission ${word}.`);

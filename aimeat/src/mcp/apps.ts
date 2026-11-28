@@ -11,6 +11,8 @@
  *   import { registerAppsTools } from './apps.js';
  *   registerAppsTools(mcp, storage, config, getAgentGaii, emitResourceUpdated, emitResourceListChanged);
  * @version-history
+ *   2026-11-28 — sessionIsMember and the catalogue list ask session.anonymous, the caller field that covers
+ *     the minted anonymous token, in place of the two tests written by hand (secaudit2026nov26).
  *   2026-11-20 — aimeat_app_publish takes the app's name without `.html`: it updates the owner's
  *     `name.html`, and a new HTML app named without an extension is stored as `name.html`.
  *   2026-11-19 — aimeat_app_delete passes the config to deleteOwnedApp, which now removes what the app leaves.
@@ -136,7 +138,6 @@
 
 import { McpServer } from '@modelcontextprotocol/server';
 import { withCaughtError } from './tool-fault.js';
-import { isAnonymousPrincipal } from '../auth/anonymous-principal.js';
 import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
 import { appListingOf } from '../storage/interface.js';
@@ -213,8 +214,7 @@ export function registerAppsTools(
      * (services/app/visibility.ts; secaudit2026oct26).
      */
     function sessionIsMember(session: CallerContext): boolean {
-        return session.kind !== 'anonymous' && !session.visitor
-            && !isAnonymousPrincipal({ sub: session.principal, owner: session.owner });
+        return !session.anonymous && !session.visitor;
     }
 
     // ── Tool 1: aimeat_app_publish ──
@@ -627,7 +627,7 @@ export function registerAppsTools(
             // both, refuses both to the anonymous credential, and reads the page and its counts.
             const page = await catalogueAppPage(storage, config, {
                 principal: agentGaii, ownerGhii,
-                anonymous: session.kind === 'anonymous' || isAnonymousPrincipal({ sub: session.principal, owner: session.owner }),
+                anonymous: session.anonymous,
             }, { own: !!own, building: !!building, list: opts });
             if ('refusal' in page) {
                 return {

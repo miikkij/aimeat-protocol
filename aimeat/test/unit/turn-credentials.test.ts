@@ -5,6 +5,8 @@
  *   the opaque id that keeps the account name out of TURN logs, who gets no TURN entry, the
  *   deprecated static pair, and the boot warning.
  * @version-history
+ *   v1.1.1 — 2026-11-28 — The caller fixtures carry `anonymous`, the field turnEntryFor reads since it
+ *     also covers the minted anonymous token (secaudit2026nov26).
  *   v1.1.0 — 2026-10-13 — The static-pair assertions are version-aware on TURN_STATIC_PAIR_REMOVED_IN:
  *     the pair is served and called deprecated below it, as before; from it the entry carries the
  *     address alone and the warning says the pair was removed and is not served.
@@ -19,7 +21,7 @@ import { TURN_STATIC_PAIR_REMOVED_IN, turnTtlFrom } from '../../src/config/turn.
 import { removedFrom } from '../../src/services/deprecation.js';
 
 const SECRET = 'unit-turn-secret';
-const OWNER = { kind: 'owner', visitor: false, principal: 'alice@aimeat-local-001-dev' };
+const OWNER = { kind: 'owner', visitor: false, anonymous: false, principal: 'alice@aimeat-local-001-dev' };
 const NOW_MS = 1_760_000_000_123;
 
 function settings(over: Partial<TurnSettings> = {}): TurnSettings {
@@ -77,13 +79,15 @@ describe('turnEntryFor', () => {
     expect(JSON.stringify(entry)).not.toContain('alice');
   });
   it('gives an agent its own credential, apart from its owner', () => {
-    const agent = { kind: 'agent', visitor: false, principal: 'claude#alice@aimeat-local-001-dev' };
+    const agent = { kind: 'agent', visitor: false, anonymous: false, principal: 'claude#alice@aimeat-local-001-dev' };
     expect(turnEntryFor(settings(), agent, NOW_MS)!.username).not.toBe(turnEntryFor(settings(), OWNER, NOW_MS)!.username);
   });
   it('gives no TURN entry to an anonymous caller, a missing caller or a visitor', () => {
-    expect(turnEntryFor(settings(), { ...OWNER, kind: 'anonymous' }, NOW_MS)).toBeNull();
+    expect(turnEntryFor(settings(), { ...OWNER, kind: 'anonymous', anonymous: true }, NOW_MS)).toBeNull();
+    // The minted anonymous token reads as kind 'agent'; the caller's `anonymous` field still says so.
+    expect(turnEntryFor(settings(), { ...OWNER, kind: 'agent', anonymous: true }, NOW_MS)).toBeNull();
     expect(turnEntryFor(settings(), null, NOW_MS)).toBeNull();
-    expect(turnEntryFor(settings(), { kind: 'visitor', visitor: true, principal: 'alice@other-node' }, NOW_MS)).toBeNull();
+    expect(turnEntryFor(settings(), { kind: 'visitor', visitor: true, anonymous: false, principal: 'alice@other-node' }, NOW_MS)).toBeNull();
   });
   it('gives nothing when no TURN server is set', () => {
     expect(turnEntryFor(settings({ turnServer: null }), OWNER, NOW_MS)).toBeNull();

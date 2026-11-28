@@ -7,6 +7,8 @@
  *   end-to-end over the MCP surface (task-path fulfillment + fee arithmetic on the wallets).
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=mcp-commerce
  * @version-history
+ *   2026-11-28 — 11b: aimeat_checkout_delete removes an unfinished session, refuses the completed one and
+ *     an agent without commerce:buy (secaudit2026nov26).
  *   2026-11-20 — 7b asserted that `mcpshop` is refused because the id must carry its extension; that
  *     was the old design. It now asserts the bare name reads the manifest and an unknown name is refused
  *     with a hint (services/app/app-ref.ts, wish-sovelluksen-nimi-ilman-html-p-tett-kaikkialla).
@@ -466,6 +468,26 @@ await test('11. checkout_list shows the purchase; unknown session errors cleanly
     assert((r.data || []).some((s: any) => s.id === boughtSessionId), 'purchase in the list');
     const ghost = await mcp.call('aimeat_checkout_complete', { session_id: 'cs_no-such-session' });
     assert(ghost.isError && ghost.text.includes('SESSION_NOT_FOUND'), `ghost: ${ghost.text}`);
+});
+
+// secaudit2026nov26: nobody could remove a checkout session. The buyer's AI removes an unfinished
+// one; a completed one is the purchase record and is refused with the reason.
+await test('11b. checkout_delete removes an unfinished session and refuses the completed one (SESSION_COMPLETED)', async () => {
+    const opened = await mcp.call('aimeat_checkout_open', {
+        items: [{ kind: 'app-tool', app: sellerAppRef, tool: 'concierge', input: { brief: 'opened to be removed' } }],
+    });
+    assert(!opened.isError, `open: ${opened.text}`);
+    const id = opened.data.session.id as string;
+    const removed = await mcp.call('aimeat_checkout_delete', { session_id: id });
+    assert(!removed.isError && removed.data.removed === true, `delete an open session: ${removed.text}`);
+    const gone = await mcp.call('aimeat_checkout_list', { limit: 50 });
+    assert(!(gone.data || []).some((s: any) => s.id === id), 'the removed session is not listed');
+    const kept = await mcp.call('aimeat_checkout_delete', { session_id: boughtSessionId });
+    assert(kept.isError && kept.text.includes('SESSION_COMPLETED'), `delete the completed purchase: ${kept.text}`);
+    const still = await mcp.call('aimeat_checkout_list', { limit: 50 });
+    assert((still.data || []).some((s: any) => s.id === boughtSessionId && s.status === 'completed'), 'the completed purchase stays');
+    const narrowed = await narrow.call('aimeat_checkout_delete', { session_id: boughtSessionId });
+    assert(narrowed.isError && narrowed.text.startsWith('SCOPE_DENIED'), `an agent without commerce:buy: ${narrowed.text.slice(0, 200)}`);
 });
 
 // ─── Phase 5: the /v2/mcp/commerce surface ───

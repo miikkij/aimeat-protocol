@@ -17,6 +17,7 @@
  * @structure dataMapRouter(config, storage)
  * @usage mounted in server-bootstrap/routes-loader.ts
  * @version-history
+ *   2026-11-28 — `member` asks c.anonymous, the caller field that covers the minted anonymous token (secaudit2026nov26).
  *   2026-11-28 — GET carries privacy_notice_recommended: whether the app's reach and its map call for a privacy notice.
  *   2026-11-21 — GET carries regulated_ai: per regulated domain, the mode an outside AI model gets of the app's data and whether it is in force.
  *   2026-11-13 — The PUT answers `balancing_test` when the app needs a balancing test and has no approved one.
@@ -55,7 +56,7 @@ export function dataMapRouter(config: AimeatConfig, storage: Storage): Router {
       ownerName: c.owner,
       roles: [...c.roles],
       scopes: [...c.scopes],
-      member: c.kind !== 'anonymous' && !c.visitor,
+      member: !c.anonymous && !c.visitor,
       auth: c.auth,
     };
   };

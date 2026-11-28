@@ -20,6 +20,8 @@
  *   import { registerCommerceTools } from './commerce.js';
  *   registerCommerceTools(mcp, storage, config, getAgentGaii, emitResourceUpdated, emitResourceListChanged, scopes, caller);
  * @version-history
+ *   2026-11-28 — aimeat_checkout_delete removes an unfinished checkout session through removeSession,
+ *     the service DELETE /v1/commerce/checkout-sessions/:id calls (secaudit2026nov26).
  *   2026-11-21 — aimeat_app_tools_get takes `tool` and answers that one tool's entry
  *     (services/app-tools/one-tool.ts), and reads an owner written `user:alice` as `alice`.
  *   2026-11-20 — aimeat_app_tools_get takes the app's name without `.html` and `owner/name`
@@ -117,7 +119,7 @@ import { loadAgentOffers, publishAgentOffers } from '../services/agent/offers-wr
 import { normalizeOfferPacing, presentOfferPacing, TOLL_MORSELS_MAX } from '../models/offer-schemas.js';
 import { legacyMorselFieldsLive, MORSEL_PRICE_DEPRECATION, MORSEL_PRICE_FIELDS_REMOVED_IN } from '../config/pacing.js';
 import { integerMicros, isSupportedMoneyCurrency } from '../commerce/money.js';
-import { createSession, getSession, completeSession, listSessions, CommerceError } from '../commerce/session-service.js';
+import { createSession, getSession, completeSession, listSessions, removeSession, CommerceError } from '../commerce/session-service.js';
 import { PaymentError } from '../commerce/payment-handlers.js';
 import { listSplitsByProvider } from '../commerce/beneficiary-split.js';
 import { declareSplit, withdrawSplit } from '../commerce/beneficiary-split-declare.js';
@@ -524,6 +526,24 @@ export function registerCommerceTools(
         async ({ limit, response_format }) => {
             const sessions = await listSessions(storage, ownerGhii, limit ?? 20);
             return ok(shapeResponse('aimeat_checkout_list', response_format, sessions));
+        },
+    );
+
+    mcp.registerTool(
+        'aimeat_checkout_delete',
+        {
+            description: descriptionFor('aimeat_checkout_delete'),
+            inputSchema: zodShapeFor('aimeat_checkout_delete'),
+            annotations: annotationsFor('aimeat_checkout_delete'),
+        },
+        async ({ session_id }) => {
+            if (!config.commerceEnabled) return fail('FEATURE_DISABLED: commerce is disabled on this node');
+            try {
+                // The service DELETE /v1/commerce/checkout-sessions/:id calls (session-service.ts removeSession).
+                const removed = await removeSession(storage, ownerGhii, session_id, agentGaii);
+                if (!removed) return fail(`SESSION_NOT_FOUND: ${session_id}`);
+                return ok({ removed: true, id: session_id });
+            } catch (err) { return commerceFail(err); }
         },
     );
 

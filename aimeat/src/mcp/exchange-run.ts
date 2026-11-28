@@ -21,6 +21,9 @@
  *   import { registerExchangeRunTools } from './exchange-run.js';
  *   registerExchangeRunTools(mcp, storage, config, () => agentGaii, () => sessionToken, scopes);
  * @version-history
+ *   2026-11-28 — aimeat_app_tool_invoke tells paceFreeToolUse whether the session is the shared anonymous
+ *     principal, so a paced tool answers AUTH_REQUIRED to it as the REST twin does; the session's
+ *     anonymous refusal was never reached (secaudit2026nov26).
  *   2026-11-21 — aimeat_app_tool_invoke checks the input through checkAppToolInputOrRefuse
  *     (services/app/tool-input-refusal.ts): the refusal lists the accepted fields and the app's bound
  *     skills and is recorded on the tool's usage coordinate. The owner may be written `user:alice`.
@@ -128,6 +131,7 @@ import { logger } from '../utils/logger.js';
 import { membersOnlyRefusalForCapability, MEMBERS_ONLY_MESSAGE } from '../services/members-only.js';
 import { zodShapeFor } from '../tool-catalog/zod-shape.js';
 import { paceFreeToolUse } from '../commerce/app-tool-catalog.js';
+import { isAnonymousPrincipal } from '../auth/anonymous-principal.js';
 import { insufficientMorselsMessage } from '../commerce/pacing-pack.js';
 import { pacingReceipt } from '../services/metered/settlement.js';
 import { appToolBindingRefusal } from '../services/capabilities/invoke.js';
@@ -281,7 +285,8 @@ export function registerExchangeRunTools(
             // A tool with no money price and no contract runs free in money but is paced: its pacing
             // amount is charged before the call, as on the REST twin (commerce/app-tool-catalog.ts).
             const paced = outcome.kind === 'no_right'
-                ? await paceFreeToolUse({ config, storage, caller: callerGaii, ownerName, appId: app, tool: toolDef, capRef: cap.source?.ref })
+                // The shared anonymous principal is refused a paced use, as on the REST twin (routes/webmcp.ts).
+                ? await paceFreeToolUse({ config, storage, caller: callerGaii, anonymous: isAnonymousPrincipal({ sub: callerGaii, owner }), ownerName, appId: app, tool: toolDef, capRef: cap.source?.ref })
                 : { kind: 'run' as const, pass: 'settled' as const, charge: null };
             if (paced.kind === 'insufficient') return fail(`INSUFFICIENT_MORSELS: ${insufficientMorselsMessage(config, paced.toll)}`);
             if (paced.kind === 'anonymous') return fail('AUTH_REQUIRED: sign in to use this tool');
