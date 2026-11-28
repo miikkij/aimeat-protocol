@@ -20,6 +20,8 @@
  * @structure the --akp-* value chain · the panel layout · @layer akp-fallback (the kitless floor)
  * @usage  <link rel="stylesheet" href="/lib/aimeat-phaser.css">   (it imports this file)
  * @version-history
+ *   v1.0.1 — 2026-11-28 — A setting's row names its direction: beside the kit's column field the
+ *     control's basis became a height, and each slider took 12rem of empty panel.
  *   v1.0.0 — 2026-09-02 — Initial (wish-phaser4-design-book-page).
  */
 
@@ -55,6 +57,10 @@
    a slider never shrinks to a stub beside a long label. */
 .akp-settings__row {
   display: flex;
+  /* Said out loud: the row also wears the kit's .ak-form__field, which is a column, and in a
+     column the control's 12rem basis below became a HEIGHT, so each slider took 12rem of empty
+     panel (seen 2026-11-28 in the game shell's Sound section). */
+  flex-direction: row;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;

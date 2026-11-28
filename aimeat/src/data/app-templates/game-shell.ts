@@ -56,6 +56,15 @@ entry: index.html
        so the canvas wears whatever look, palette and light/dark mode the page is wearing. -->
   <link href="/lib/aimeat-atelier.css" rel="stylesheet" type="text/css" />
   <link href="/lib/aimeat-phaser.css" rel="stylesheet" type="text/css" />
+  <style>
+    /* REPLACE: the bar is part of the game. Give its title the game's own lettering: a face, a
+       colour, a shadow, an emblem before it. Everything else in the bar stays the kit's. */
+    .ak-app__title {
+      color: var(--ak-accent);
+      text-transform: uppercase;
+      text-shadow: 2px 2px 0 var(--ak-ink);
+    }
+  </style>
   <script src="/lib/aimeat-boot.js"></script>
 </head>
 <body>
@@ -89,6 +98,10 @@ entry: index.html
     var LEVELS = [
       {
         name: 'The ridge',
+        /* KEEP THE FIRST LEVEL OPEN: one clear way along the ground from P to G, with each hazard
+           jumped in the open and two rows of air under every platform. The platforms above are a
+           second way and hold the extra coins. A first level whose visible way ran into the enemy,
+           with a one-row gap under the last platform, read as impossible. */
         map: [
           '..........................',
           '..........................',
@@ -96,10 +109,10 @@ entry: index.html
           '....====..........o.......',
           '..........o......====.....',
           '.........====.............',
-          '..o.......................',
-          '.===........E.........o...',
-          '..........=====......===..',
-          'P.....o...........^^....G.',
+          '..o...................o...',
+          '.===.................===..',
+          '..........................',
+          'P.....o...E.....^^......G.',
           '##########################',
           '##########################',
         ],

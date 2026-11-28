@@ -75,6 +75,21 @@
    surface's full width and ran past the bottom edge on a wide, short window. The frame stays a
    block: Phaser centres the canvas in it with margins of its own, and a centring grid here moved
    the canvas a second time. */
+/* The bar over a game belongs to the game: the play field's own ground, no line under it, and
+   the title in the look's display face. A game gives the title its own lettering on top of this
+   (the game shell shows where). */
+.ak-app--stage:has(.ak-stage__surface > .ak-phaser) .ak-app__bar {
+  background: var(--ak-bg);
+  border-bottom: 0;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+.ak-app--stage:has(.ak-stage__surface > .ak-phaser) .ak-app__title {
+  font-family: var(--ak-font-display, var(--ak-font));
+  font-size: 1.3rem;
+  letter-spacing: 0.06em;
+}
+
 .ak-stage__surface > .ak-phaser {
   width: 100%;
   height: 100%;
