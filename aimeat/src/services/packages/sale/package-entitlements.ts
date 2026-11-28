@@ -26,9 +26,17 @@
  * @structure PackageEntitlement · readEntitlements() · grantEntitlement() · revokeEntitlement()
  *   · listEntitlements() · entitlementOf() · entitledVersion() · resolveNodeRead() · entitledGroupsOf()
  *   · pendingPeerProof() · headerNode()
+ *
+ *   A GRANT IS BOUND TO THE NODE'S KEY (secaudit2026nov26). Each grant records the node's public key
+ *   (`nodeKey`), and a node's signed read is served a grant only when the request verified with that
+ *   key; the rules are in package-grant-keys.ts.
  * @usage
- *   const pkg = await entitledVersion(storage, groupId, nodeId, versionParam);
+ *   const pkg = await entitledVersion(storage, groupId, nodeId, versionParam, nodeKey);
  * @version-history
+ *   2026-11-28 — A grant records the node's key (`nodeKey`, package-grant-keys.ts grantKeyFor) and is
+ *     refused NODE_KEY_REQUIRED for a node that is not a peer and names no key; resolveNodeRead and the
+ *     listing serve a grant only to the key it holds (403 GRANT_KEY_MISMATCH); listEntitlements names
+ *     each grant's key state. A grant finds its earlier self by id, not on a plain object (secaudit2026nov26).
  *   2026-11-27 — A bundle brings a package only when the bundle version and the package have the same
  *     author column, not only the same author text in their group ids (secaudit2026nov26).
  *   2026-11-25 — The grants of a package group are stored in shards with an index, through
@@ -80,6 +88,7 @@ import { linkPackagePeer, adoptPendingPeer } from '../peer/package-peer-register
 import { nodeRequestSignedBy } from '../../signed-node-request.js';
 import { withdrawnVersions } from '../compose/package-withdrawals.js';
 import { NS_PACKAGE_ENTITLEMENTS, readGrants, writeGrant, listAllGrants } from './package-grant-shards.js';
+import { grantKeyFor, grantKeyView, grantKeyMismatchMessage, type GrantKeyView } from './package-grant-keys.js';
 
 export { NS_PACKAGE_ENTITLEMENTS };
 
@@ -106,6 +115,16 @@ export interface PackageEntitlement {
      * author, kept so a later price change reaches only new sales. Absent for a grant made by hand.
      */
     terms?: { offerTermsId: string; price: { amount: number; currency: string } | null; renewal: { amount: number; currency: string; period_days: number } | null; acceptedAt: string };
+    /**
+     * The node's Ed25519 public key (base64) this grant is bound to (package-grant-keys.ts). A pull is
+     * served only when its signature verifies with this key, so a node id registered again under
+     * another key is not served. Absent on a grant from before keys were recorded and left unbound by
+     * the start step: not served until it is rebound.
+     */
+    nodeKey?: string;
+    /** When the key was bound, and by which code path: the grant itself, a copy of the peer's key, a key rotation, a rebind or the start step. */
+    keyBoundAt?: string;
+    keyBoundVia?: 'grant' | 'peer' | 'rotation' | 'rebind' | 'migration';
     grantedAt: string;
     grantedBy: string;
     updatedAt: string;
@@ -171,6 +190,9 @@ function notYourGrant(prev: PackageEntitlement | undefined, seller: string | und
  * check has passed and its own card has answered with the same id and key. A node that does not
  * answer is granted all the same, and its registration waits for its first signed request.
  * `seller` is the seller node of a signed sale, recorded as the one who asked for the peer.
+ * The grant is bound to the node's key (`nodeKey`): the key `node` names, the key the grant already
+ * holds, or the key of the peer under that id; a node that is none of those is refused with
+ * NODE_KEY_REQUIRED (package-grant-keys.ts grantKeyFor).
  */
 export async function grantEntitlement(
     storage: Storage,
@@ -195,8 +217,8 @@ export async function grantEntitlement(
         return { ok: false, status: 400, code: 'INVALID_INPUT', message: 'channel is "stable" or "beta".' };
     }
     // Read first: a seller is refused another's grant before a peer is linked or anything written.
-    const current = Object.fromEntries((await readEntitlements(storage, input.groupId)).map(e => [e.nodeId, e]));
-    const prev = current[input.nodeId];
+    // Found by id, not looked up on a plain object, where a node id such as "constructor" reads a property every object has.
+    const prev = (await readEntitlements(storage, input.groupId)).find(e => e.nodeId === input.nodeId);
     const notYours = notYourGrant(prev, peerOpts.seller, typeof input.updatesUntil === 'string' ? input.updatesUntil : undefined);
     if (notYours) return notYours;
     // An omitted date keeps the grant's own. Resetting it to null turned an ending subscription into
@@ -213,6 +235,10 @@ export async function grantEntitlement(
     // own grants it manages in full, and the selling node keeps one of its buyers from naming
     // another buyer's node (package-sale-checkout.ts, NODE_HELD).
     const othersGrant = !!peerOpts.seller && !!prev && sellerOf(prev) !== peerOpts.seller;
+    // The node key the grant is bound to, decided before a peer is linked or anything is written
+    // (package-grant-keys.ts; secaudit2026nov26).
+    const key = grantKeyFor(peers ?? new Map(), input.nodeId, input.groupId, input.node, prev, othersGrant);
+    if (!key.ok) return key;
     let peerRegistered = false;
     let peerPending = false;
     if (input.node !== undefined && input.node !== null) {
@@ -238,6 +264,9 @@ export async function grantEntitlement(
         ...(typeof input.note === 'string' && input.note ? { note: input.note.slice(0, 500) } : prev?.note ? { note: prev.note } : {}),
         ...(soldBy ? { soldBy } : {}),
         ...(input.terms ? { terms: input.terms } : prev?.terms ? { terms: prev.terms } : {}),
+        nodeKey: key.nodeKey,
+        keyBoundAt: key.nodeKey === prev?.nodeKey ? (prev.keyBoundAt ?? now) : now,
+        keyBoundVia: key.nodeKey === prev?.nodeKey ? (prev.keyBoundVia ?? key.via) : key.via,
         grantedAt: prev?.grantedAt ?? now,
         grantedBy: prev?.grantedBy ?? caller.owner,
         updatedAt: now,
@@ -261,23 +290,29 @@ export async function revokeEntitlement(
     return { ok: true };
 }
 
+/**
+ * The group's grants for its author or an operator. With the peers, each grant says whether its key
+ * is the key the node is registered under (`keyState`, `needsRebind`; package-grant-keys.ts).
+ */
 export async function listEntitlements(
-    storage: Storage, caller: { owner: string; isOperator: boolean }, groupId: string,
-): Promise<{ ok: true; entitlements: PackageEntitlement[] } | { ok: false; status: number; code: string; message: string }> {
+    storage: Storage, caller: { owner: string; isOperator: boolean }, groupId: string, peers?: Map<string, PeerInfo>,
+): Promise<{ ok: true; entitlements: Array<PackageEntitlement & Partial<GrantKeyView>> } | { ok: false; status: number; code: string; message: string }> {
     const refused = await mayManage(storage, groupId, caller);
     if (refused) return refused as { ok: false; status: number; code: string; message: string };
-    return { ok: true, entitlements: await readEntitlements(storage, groupId) };
+    const grants = await readEntitlements(storage, groupId);
+    return { ok: true, entitlements: peers ? grants.map(g => ({ ...g, ...grantKeyView(g, peers) })) : grants };
 }
 
 /**
  * The version of a private package this node may have: the newest one on its channel made up to its
  * `updatesUntil`, or the one it names if that one is within its entitlement. Null when the node holds
- * no entitlement, or the version it names was made after its updates ended.
+ * no entitlement, or the version it names was made after its updates ended. With `nodeKey`, only an
+ * entitlement bound to that key counts.
  */
 export async function entitledVersion(
-    storage: Storage, groupId: string, nodeId: string, version?: string,
+    storage: Storage, groupId: string, nodeId: string, version?: string, nodeKey?: string,
 ): Promise<PackageRecord | null> {
-    const ent = await entitlementOf(storage, groupId, nodeId);
+    const ent = await entitlementOf(storage, groupId, nodeId, nodeKey);
     if (!ent) return null;
     const until = ent.updatesUntil ? Date.parse(ent.updatesUntil) : Infinity;
     const allowed = (await channelVersions(storage, groupId, ent, version))
@@ -289,13 +324,15 @@ export async function entitledVersion(
  * The node's entitlement to `groupId`: its own, or the one it holds to an install bundle of the same
  * author that lists the package (install-set-spec.ts). A customer buys the bundle, and the bundle's
  * packages come with it on the bundle's terms: the same end of updates and the same channel.
+ * With `nodeKey`, only a grant bound to that key counts, the bundle's grant included: a node whose
+ * request verified with another key holds nothing here (package-grant-keys.ts).
  */
-export async function entitlementOf(storage: Storage, groupId: string, nodeId: string): Promise<PackageEntitlement | null> {
-    const own = (await readEntitlements(storage, groupId)).find(e => e.nodeId === nodeId);
+export async function entitlementOf(storage: Storage, groupId: string, nodeId: string, nodeKey?: string): Promise<PackageEntitlement | null> {
+    const own = (await readEntitlements(storage, groupId)).find(e => e.nodeId === nodeId && keyMatches(e, nodeKey));
     if (own) return own;
     const author = groupId.split('::')[1];
     const packageAuthor = await authorOfGroup(storage, groupId);
-    for (const { groupId: held, entitlement } of await entitledGroupsOf(storage, nodeId)) {
+    for (const { groupId: held, entitlement } of await entitledGroupsOf(storage, nodeId, nodeKey)) {
         if (held === groupId || held.split('::')[1] !== author) continue;
         // The bundle version the node may have: a package added to the bundle after its updates
         // ended does not come with it.
@@ -340,10 +377,10 @@ async function channelVersions(
  * get a bare 403 for a package it had paid for, and its owner read `SOURCE_REFUSED ... 403`
  * (the shop's test, 2026-09-30). The node is still a customer whose updates ended.
  */
-async function updatesEndedInBundle(storage: Storage, groupId: string, nodeId: string): Promise<boolean> {
+async function updatesEndedInBundle(storage: Storage, groupId: string, nodeId: string, nodeKey?: string): Promise<boolean> {
     const author = groupId.split('::')[1];
     const packageAuthor = await authorOfGroup(storage, groupId);
-    for (const { groupId: held, entitlement } of await entitledGroupsOf(storage, nodeId)) {
+    for (const { groupId: held, entitlement } of await entitledGroupsOf(storage, nodeId, nodeKey)) {
         if (held === groupId || held.split('::')[1] !== author || !entitlement.updatesUntil) continue;
         if (Date.parse(entitlement.updatesUntil) > Date.now()) continue;
         for (const v of await channelVersions(storage, held, entitlement)) {
@@ -354,8 +391,8 @@ async function updatesEndedInBundle(storage: Storage, groupId: string, nodeId: s
     return false;
 }
 
-async function updatesEndedFor(storage: Storage, groupId: string, nodeId: string, version?: string): Promise<boolean> {
-    const ent = await entitlementOf(storage, groupId, nodeId);
+async function updatesEndedFor(storage: Storage, groupId: string, nodeId: string, version?: string, nodeKey?: string): Promise<boolean> {
+    const ent = await entitlementOf(storage, groupId, nodeId, nodeKey);
     if (!ent?.updatesUntil) return false;
     const until = Date.parse(ent.updatesUntil);
     return (await channelVersions(storage, groupId, ent, version)).some(v => Date.parse(v.createdAt) > until);
@@ -388,9 +425,16 @@ export async function resolveNodeRead(
     if (!who.ok) return { kind: 'refused', status: who.status, code: who.code, message: who.message };
     const latest = (await storage.listVersions(groupId, 1, 0)).versions[0];
     if (!latest || latest.visibility === 'public') return { kind: 'unsigned' };
-    const pkg = await entitledVersion(storage, groupId, who.nodeId, version);
+    // The grant serves only the key it is bound to, besides the peer checks above: a node id
+    // registered again under another key holds nothing here (package-grant-keys.ts; secaudit2026nov26).
+    const nodeKey = who.publicKey;
+    if (!await entitlementOf(storage, groupId, who.nodeId, nodeKey) && !await updatesEndedInBundle(storage, groupId, who.nodeId, nodeKey)
+        && (await entitlementOf(storage, groupId, who.nodeId) || await updatesEndedInBundle(storage, groupId, who.nodeId))) {
+        return { kind: 'refused', status: 403, code: 'GRANT_KEY_MISMATCH', message: grantKeyMismatchMessage(who.nodeId, groupId) };
+    }
+    const pkg = await entitledVersion(storage, groupId, who.nodeId, version, nodeKey);
     if (!pkg) {
-        return (await updatesEndedFor(storage, groupId, who.nodeId, version) || await updatesEndedInBundle(storage, groupId, who.nodeId))
+        return (await updatesEndedFor(storage, groupId, who.nodeId, version, nodeKey) || await updatesEndedInBundle(storage, groupId, who.nodeId, nodeKey))
             ? { kind: 'refused', status: 403, code: 'UPDATES_ENDED', message: `${who.nodeId}'s updates for ${groupId} ended before that version was published. Buying the package again brings them back.` }
             : { kind: 'refused', status: 404, code: 'NOT_FOUND', message: `Package not found: ${groupId}` };
     }
@@ -437,7 +481,9 @@ export interface RepositoryListingEntry {
  * one it is entitled to (the latest version its entitlement reaches).
  */
 export async function repositoryListing(
-    storage: Storage, nodeId: string, opts: { includePublic?: boolean; urlOf?: (nodeId: string) => string | undefined } = {},
+    storage: Storage, nodeId: string,
+    /** `nodeKey`: the key the listing request verified with; only grants bound to it are listed. */
+    opts: { includePublic?: boolean; urlOf?: (nodeId: string) => string | undefined; nodeKey?: string } = {},
 ): Promise<RepositoryListingEntry[]> {
     const out: RepositoryListingEntry[] = [];
     const { packages } = opts.includePublic === false
@@ -452,10 +498,10 @@ export async function repositoryListing(
             description: p.description, category: p.category, visibility: 'public', updates_until: null, channel: 'stable',
         });
     }
-    for (const { groupId, entitlement } of await entitledGroupsOf(storage, nodeId)) {
+    for (const { groupId, entitlement } of await entitledGroupsOf(storage, nodeId, opts.nodeKey)) {
         // With every version withdrawn there is nothing to serve, and the row still goes out: it is
         // how the customer node learns that the version it holds was withdrawn.
-        const pkg = await entitledVersion(storage, groupId, nodeId)
+        const pkg = await entitledVersion(storage, groupId, nodeId, undefined, opts.nodeKey)
             ?? (Object.keys(await withdrawnVersions(storage, groupId)).length ? (await storage.listVersions(groupId, 1, 0)).versions[0] ?? null : null);
         if (!pkg || seen.has(groupId)) continue;
         out.push({
@@ -478,12 +524,20 @@ export async function repositoryListing(
     return out;
 }
 
-/** The private packages this node is entitled to, for the repository's listing. */
-export async function entitledGroupsOf(storage: Storage, nodeId: string): Promise<Array<{ groupId: string; entitlement: PackageEntitlement }>> {
+/**
+ * The private packages this node is entitled to, for the repository's listing. With `nodeKey`, only
+ * the grants bound to that key.
+ */
+export async function entitledGroupsOf(storage: Storage, nodeId: string, nodeKey?: string): Promise<Array<{ groupId: string; entitlement: PackageEntitlement }>> {
     const out: Array<{ groupId: string; entitlement: PackageEntitlement }> = [];
     for (const { groupId, grants } of await listAllGrants<PackageEntitlement>(storage)) {
-        const ent = grants.find(g => g.nodeId === nodeId);
+        const ent = grants.find(g => g.nodeId === nodeId && keyMatches(g, nodeKey));
         if (ent) out.push({ groupId, entitlement: ent });
     }
     return out;
+}
+
+/** Whether a grant counts for a request verified with `nodeKey`; any grant when no key is asked about. */
+function keyMatches(e: PackageEntitlement, nodeKey: string | undefined): boolean {
+    return nodeKey === undefined || (!!e.nodeKey && e.nodeKey === nodeKey);
 }

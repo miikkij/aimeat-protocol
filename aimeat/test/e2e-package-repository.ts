@@ -10,10 +10,16 @@
  *   - Phase 1: before the entitlement: not listed, not served, not pulled
  *   - Phase 2: the entitlement: listed, pulled, installed managed with auto-update on
  *   - Phase 3: refusals: a forged signature, an unsigned read, the repository role off
+ *   - Phase 3b: a grant is bound to the node's key: a grant without a key for a node that is not a
+ *     peer is refused; an id another author registers later (c1) or after a peer removal (c2) gets
+ *     nothing; a rebind and a signed key rotation keep the right node served
  *   - Phase 4: a newer version arrives and is applied by the update check
  *   - Phase 5: auto-update off reports instead of updating; the updates end
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=package-repository
  * @version-history
+ *   v1.2.0 — 2026-11-28 — Phase 3b: a grant is bound to the node's key; c1 and c2 of the secaudit2026nov26
+ *     check are refused (GRANT_KEY_MISMATCH), a grant without a key to a node that is not a peer is
+ *     refused (NODE_KEY_REQUIRED), and a rebind and a key rotation move the grants.
  *   v1.1.1 — 2026-10-23 — setupOwner uses setupOperator (a password and the password sign-in); POST
  *     /v1/admin/setup/token answers 410 from 4.0.0 (secaudit2026oct22).
  *   2026-10-16 —The node(s) this suite starts follow the run's backend (test/helpers/own-node-db.ts); they were SQLite on both runs (QA audit P1-02).
@@ -24,13 +30,15 @@
 
 import * as ed from '@noble/ed25519';
 import { createHash, randomBytes } from 'node:crypto';
+import { createServer as createHttpServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { createServer } from '../src/server.js';
 import { loadConfig } from '../src/config.js';
 import { generateKeyPair, sign } from '../src/auth/keypair.js';
 import type { AimeatConfig } from '../src/config.js';
 import type { Server } from 'node:http';
 import { ownNodeDb } from './helpers/own-node-db.js';
-import { setupOperator } from './helpers/owner-login.js';
+import { setupOperator, registerOwner } from './helpers/owner-login.js';
 
 ed.hashes.sha512 = (m: Uint8Array) => new Uint8Array(createHash('sha512').update(m).digest());
 
@@ -228,6 +236,138 @@ await test('With the repository role off, even the entitled node is not served',
     } finally {
         R.config.packageRepository = true;
     }
+});
+
+console.log('\nPhase 3b — A grant is bound to the node\'s key (secaudit2026nov26)');
+
+// A node someone else runs: a card at a local address that says it is `card.nodeId` with
+// `card.publicKey`, or answers 503 while `card` is null. The key pairs are the test's, so it signs.
+let card: { nodeId: string; publicKey: string } | null = null;
+const cardServer = createHttpServer((req, res) => {
+    if (req.url === '/.well-known/aimeat' && card) {
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ ok: true, data: { node_id: card.nodeId, protocol: 'aimeat', public_key: card.publicKey } }));
+        return;
+    }
+    res.writeHead(503); res.end();
+});
+const cardUrl = await new Promise<string>(r => cardServer.listen(0, '127.0.0.1', () => r(`http://127.0.0.1:${(cardServer.address() as AddressInfo).port}`)));
+
+/** Headers that sign a package request for `groupId` as `nodeId` with `keys`, to R. */
+async function signedAs(nodeId: string, keys: { privateKey: string }, groupId: string): Promise<Record<string, string>> {
+    const timestamp = new Date().toISOString();
+    const nonce = randomBytes(16).toString('hex');
+    const signature = await sign(keys.privateKey, JSON.stringify({ source_node: nodeId, timestamp, purpose: 'package', group_id: groupId, audience: R.nodeId, nonce }));
+    return { 'x-source-node': nodeId, 'x-timestamp': timestamp, 'x-audience': R.nodeId, 'x-nonce': nonce, 'x-signature': signature };
+}
+const pullAs = async (nodeId: string, keys: { privateKey: string }) => {
+    const res = await fetch(`${R.baseUrl}/v1/packages/${encodeURIComponent(groupOnR)}/export`, { headers: await signedAs(nodeId, keys, groupOnR) });
+    const body = res.headers.get('content-type')?.includes('json') ? await res.json() as any : null;
+    return { status: res.status, code: body?.error?.code as string | undefined };
+};
+const grantOn = (groupId: string, nodeId: string, token: string, body: Record<string, unknown>) =>
+    R.json(`/v1/packages/${encodeURIComponent(groupId)}/entitlements/${nodeId}`, { method: 'PUT', headers: auth(token), body: JSON.stringify(body) });
+const rowOf = async (nodeId: string) => {
+    const list = await R.json(`/v1/packages/${encodeURIComponent(groupOnR)}/entitlements`, { headers: auth(R.ownerToken) });
+    return (list.body.data.entitlements as any[]).find(e => e.nodeId === nodeId);
+};
+
+let bob = { name: '', token: '' };
+let bobGroup = '';
+const N1 = `aimeat-test-001-stand1${ts}`;
+const N2 = `aimeat-test-001-stand2${ts}`;
+let keyA2: { publicKey: string; privateKey: string };
+let keyC: { publicKey: string; privateKey: string };
+let keyB: { publicKey: string; privateKey: string };
+
+await test('Setup: another plain owner of R has a private package of their own', async () => {
+    const o = await registerOwner(R.baseUrl, `bob${ts}`);
+    bob = { name: o.name, token: o.token };
+    const r = await R.json('/v1/packages', {
+        method: 'POST', headers: auth(bob.token),
+        body: JSON.stringify({ name: `${PKG}bob`, description: 'Another author\'s package', category: 'utility', visibility: 'private', components: [component('bob1')] }),
+    });
+    assert(r.status === 201, `bob's package: ${r.status} ${JSON.stringify(r.body)}`);
+    bobGroup = r.body.data.packageGroupId;
+    keyC = await generateKeyPair();
+});
+
+await test('A grant to a node id that is not a peer, without its key, is refused NODE_KEY_REQUIRED', async () => {
+    const g = await grantOn(groupOnR, N1, R.ownerToken, { note: 'before the node registered' });
+    assert(g.status === 400 && g.body.error?.code === 'NODE_KEY_REQUIRED' && String(g.body.error?.message).includes('public_key'),
+        `a grant bound to no key: ${g.status} ${JSON.stringify(g.body)}`);
+    assert(!await rowOf(N1), 'nothing was granted');
+});
+
+await test('c1: an id another author registers under its own key after the grant gets nothing of the first author\'s package', async () => {
+    const keyA = await generateKeyPair();
+    card = null;   // the node is not up yet: the registration waits
+    const g = await grantOn(groupOnR, N1, R.ownerToken, { note: 'order 9', node: { url: cardUrl, public_key: keyA.publicKey } });
+    assert(g.status === 200 && g.body.data.peer_pending === true && g.body.data.entitlement.nodeKey === keyA.publicKey, `grant with the key: ${g.status} ${JSON.stringify(g.body)}`);
+    // The waiting registration is cleared (it expires, or the operator deletes it), and another author
+    // registers the id under key C at a card it controls, granting its own package.
+    const del = await R.json(`/v1/federation/peers/${N1}`, { method: 'DELETE', headers: auth(R.ownerToken) });
+    assert(del.status === 200 && del.body.data.pending_deleted === true, `clear the waiting registration: ${del.status} ${JSON.stringify(del.body)}`);
+    card = { nodeId: N1, publicKey: keyC.publicKey };
+    const other = await grantOn(bobGroup, N1, bob.token, { node: { url: cardUrl, public_key: keyC.publicKey } });
+    assert(other.status === 200 && other.body.data.peer_registered === true, `bob registers the id: ${other.status} ${JSON.stringify(other.body)}`);
+    const pull = await pullAs(N1, keyC);
+    assert(pull.status === 403 && pull.code === 'GRANT_KEY_MISMATCH', `the first author's package went to key C: ${JSON.stringify(pull)}`);
+    const listing = await fetch(`${R.baseUrl}/v1/federation/packages`, { headers: await signedAs(N1, keyC, '*') }).then(r => r.json()) as any;
+    const groups = (listing.data?.packages ?? []).map((p: any) => p.group_id);
+    assert(!groups.includes(groupOnR) && groups.includes(bobGroup), `the listing under key C: ${JSON.stringify(groups)}`);
+    const row = await rowOf(N1);
+    assert(row?.keyState === 'needs_rebind' && row?.needsRebind === true, `the author sees the grant needs a rebind: ${JSON.stringify(row)}`);
+});
+
+await test('c2: after a peer removal, another author registers the id under its key and gets nothing', async () => {
+    keyA2 = await generateKeyPair();
+    card = { nodeId: N2, publicKey: keyA2.publicKey };
+    const g = await grantOn(groupOnR, N2, R.ownerToken, { note: 'order 10', node: { url: cardUrl, public_key: keyA2.publicKey } });
+    assert(g.status === 200 && g.body.data.peer_registered === true, `grant: ${g.status} ${JSON.stringify(g.body)}`);
+    const own = await pullAs(N2, keyA2);
+    assert(own.status === 200, `the granted node pulls: ${JSON.stringify(own)}`);
+    const del = await R.json(`/v1/federation/peers/${N2}?emergency=true&reason=e2e`, { method: 'DELETE', headers: auth(R.ownerToken) });
+    assert(del.status === 200 && del.body.data.deleted === true, `remove the peer: ${del.status} ${JSON.stringify(del.body)}`);
+    card = { nodeId: N2, publicKey: keyC.publicKey };
+    const other = await grantOn(bobGroup, N2, bob.token, { node: { url: cardUrl, public_key: keyC.publicKey } });
+    assert(other.status === 200 && other.body.data.peer_registered === true, `bob registers the freed id: ${other.status} ${JSON.stringify(other.body)}`);
+    const pull = await pullAs(N2, keyC);
+    assert(pull.status === 403 && pull.code === 'GRANT_KEY_MISMATCH', `the first author's package went to key C: ${JSON.stringify(pull)}`);
+    const row = await rowOf(N2);
+    assert(row?.nodeKey === keyA2.publicKey && row?.needsRebind === true, `the grant keeps its key and says so: ${JSON.stringify(row)}`);
+});
+
+await test('A rebind binds a rebuilt node\'s grants to its new key in one call, and registers it', async () => {
+    // N2 was rebuilt with key B. The operator removes the registration under C, then the author rebinds.
+    keyB = await generateKeyPair();
+    const del = await R.json(`/v1/federation/peers/${N2}?emergency=true&reason=e2e`, { method: 'DELETE', headers: auth(R.ownerToken) });
+    assert(del.status === 200, `remove C's registration: ${del.status}`);
+    card = { nodeId: N2, publicKey: keyB.publicKey };
+    // An owner who holds no grant of the node rebinds nothing.
+    const carol = await registerOwner(R.baseUrl, `carol${ts}`);
+    const stranger = await R.json(`/v1/package-entitlements/${N2}/rebind`, { method: 'POST', headers: auth(carol.token), body: JSON.stringify({ public_key: keyB.publicKey }) });
+    assert(stranger.status === 404 && stranger.body.error?.code === 'NOT_FOUND', `a stranger rebinds nothing: ${stranger.status} ${JSON.stringify(stranger.body)}`);
+    const r = await R.json(`/v1/package-entitlements/${N2}/rebind`, { method: 'POST', headers: auth(R.ownerToken), body: JSON.stringify({ public_key: keyB.publicKey, url: cardUrl }) });
+    assert(r.status === 200 && (r.body.data.rebound as string[]).includes(groupOnR) && r.body.data.peer_registered === true && r.body.data.peer_key === 'matches',
+        `rebind: ${r.status} ${JSON.stringify(r.body)}`);
+    const pull = await pullAs(N2, keyB);
+    assert(pull.status === 200, `the rebuilt node pulls with its new key: ${JSON.stringify(pull)}`);
+    const old = await pullAs(N2, keyA2);
+    assert(old.status === 401, `the old key is not heard: ${JSON.stringify(old)}`);
+});
+
+await test('A key rotation signed with the old key moves the node\'s grants to the new key', async () => {
+    const keyD = await generateKeyPair();
+    const timestamp = new Date().toISOString();
+    const signature = await sign(keyB.privateKey, `${N2}:${keyD.publicKey}:${timestamp}`);
+    const ex = await R.json('/v1/federation/key-exchange', { method: 'POST', body: JSON.stringify({ node_id: N2, node_public_key: keyD.publicKey, timestamp, signature }) });
+    assert(ex.status === 200 && ex.body.data.accepted === true, `rotation: ${ex.status} ${JSON.stringify(ex.body)}`);
+    const pull = await pullAs(N2, keyD);
+    assert(pull.status === 200, `the rotated node pulls: ${JSON.stringify(pull)}`);
+    const row = await rowOf(N2);
+    assert(row?.nodeKey === keyD.publicKey && row?.keyState === 'bound', `the grant moved: ${JSON.stringify(row)}`);
+    cardServer.close();
 });
 
 console.log('\nPhase 4 — A newer version');

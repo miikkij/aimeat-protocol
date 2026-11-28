@@ -2072,7 +2072,8 @@
           "subdomain_site_origin": "Aplicaciones de otras personas en direcciones de tu dominio",
           "platform_fee_records": "Registros de comisiones en dinero sin autor conocido",
           "federation_settlement": "Liquidaciones de un par que pasaban el límite diario",
-          "federated_signin_closed": "Pares donde tu gente ya no puede entrar"
+          "federated_signin_closed": "Pares donde tu gente ya no puede entrar",
+          "package_grants_unbound": "Derechos de paquetes sin la clave de un servidor"
         },
         "detail": {
           "subdomain_site_origin": "Estas direcciones ({count}) muestran una aplicación que publicó otra persona y también funcionan en tu dominio: {labels}. Funcionan como antes hasta que elijas.",

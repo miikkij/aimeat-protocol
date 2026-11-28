@@ -5,6 +5,8 @@
  *   for the capabilities its approval showed; an aliased or computed call and the raw `__*` host
  *   functions get nothing. PKG-4: the package approval and the grant read an app's scopes the same way.
  * @version-history
+ *   v1.2.0 — 2026-11-28 — The granted nodes are peers, because a grant is bound to its node's key, and a
+ *     verified package request answers the key it verified with (secaudit2026nov26).
  *   v1.1.0 — 2026-10-10 — An owner account named "startup" is not the start-up apply (secaudit 2026-10-10, I18).
  *   v1.0.0 — 2026-10-05 — Initial.
  */
@@ -143,21 +145,23 @@ describe('PKG-2: a sale onto a grant another seller or the author made keeps its
     }
     const AUTHOR = { owner: 'alice', isOperator: false };
     const G = 'com.example.kit';
+    // The customer nodes are peers here, so a grant copies the peer's key (package-grant-keys.ts).
+    const peers = new Map(['aimeat-customer-001', 'aimeat-customer-002'].map(n => [n, { nodeId: n, url: `https://${n}.example`, publicKey: 'k'.repeat(44), status: 'active' } as never]));
 
     it('another seller\'s later date is a new sale, and the customer stays on their channel', async () => {
         const s = repo();
-        const first = await grantEntitlement(s, AUTHOR, { groupId: G, nodeId: 'aimeat-customer-001', updatesUntil: '2027-06-01T00:00:00.000Z', channel: 'stable' }, undefined, { seller: 'shop-a' });
+        const first = await grantEntitlement(s, AUTHOR, { groupId: G, nodeId: 'aimeat-customer-001', updatesUntil: '2027-06-01T00:00:00.000Z', channel: 'stable' }, peers, { seller: 'shop-a' });
         expect(first.ok).toBe(true);
-        const other = await grantEntitlement(s, AUTHOR, { groupId: G, nodeId: 'aimeat-customer-001', updatesUntil: '2027-09-01T00:00:00.000Z', channel: 'beta' }, undefined, { seller: 'shop-b' });
+        const other = await grantEntitlement(s, AUTHOR, { groupId: G, nodeId: 'aimeat-customer-001', updatesUntil: '2027-09-01T00:00:00.000Z', channel: 'beta' }, peers, { seller: 'shop-b' });
         expect(other.ok && other.entitlement).toMatchObject({ updatesUntil: '2027-09-01T00:00:00.000Z', channel: 'stable', soldBy: 'shop-b' });
     });
 
     it('a seller extending the author\'s own grant does not change its channel; an earlier date is refused', async () => {
         const s = repo();
-        await grantEntitlement(s, AUTHOR, { groupId: G, nodeId: 'aimeat-customer-002', updatesUntil: '2027-01-01T00:00:00.000Z', channel: 'beta' });
-        const sale = await grantEntitlement(s, AUTHOR, { groupId: G, nodeId: 'aimeat-customer-002', updatesUntil: '2027-09-01T00:00:00.000Z', channel: 'stable' }, undefined, { seller: 'shop-a' });
+        await grantEntitlement(s, AUTHOR, { groupId: G, nodeId: 'aimeat-customer-002', updatesUntil: '2027-01-01T00:00:00.000Z', channel: 'beta' }, peers);
+        const sale = await grantEntitlement(s, AUTHOR, { groupId: G, nodeId: 'aimeat-customer-002', updatesUntil: '2027-09-01T00:00:00.000Z', channel: 'stable' }, peers, { seller: 'shop-a' });
         expect(sale.ok && sale.entitlement.channel).toBe('beta');
-        const shorter = await grantEntitlement(s, AUTHOR, { groupId: G, nodeId: 'aimeat-customer-002', updatesUntil: '2026-11-01T00:00:00.000Z' }, undefined, { seller: 'shop-b' });
+        const shorter = await grantEntitlement(s, AUTHOR, { groupId: G, nodeId: 'aimeat-customer-002', updatesUntil: '2026-11-01T00:00:00.000Z' }, peers, { seller: 'shop-b' });
         expect(shorter.ok).toBe(false);
     });
 });
@@ -194,7 +198,9 @@ describe('PKG-7: concurrent grants and redeems do not overwrite each other', () 
 
     it('two nodes granted at the same moment both hold the package', async () => {
         const s = casRepo();
-        await Promise.all(['aimeat-node-a', 'aimeat-node-b', 'aimeat-node-c'].map(nodeId => grantEntitlement(s, AUTHOR, { groupId: 'g', nodeId })));
+        const ids = ['aimeat-node-a', 'aimeat-node-b', 'aimeat-node-c'];
+        const peers = new Map(ids.map(n => [n, { nodeId: n, url: `https://${n}.example`, publicKey: 'k'.repeat(44), status: 'active' } as never]));
+        await Promise.all(ids.map(nodeId => grantEntitlement(s, AUTHOR, { groupId: 'g', nodeId }, peers)));
         expect((await readEntitlements(s, 'g')).map(e => e.nodeId).sort()).toEqual(['aimeat-node-a', 'aimeat-node-b', 'aimeat-node-c']);
     });
 
@@ -220,7 +226,7 @@ describe('PKG-10: a signed package request is for one node and works once', () =
         const peers = new Map([['aimeat-buyer-001', { nodeId: 'aimeat-buyer-001', url: 'https://b.example', publicKey: keys.publicKey, status: 'active' } as never]]);
         const headers = await signedPackageHeaders(storage, { nodeId: 'aimeat-buyer-001' } as AimeatConfig, 'g', 'aimeat-repo-001');
         expect(await verifyPackageNode(headers, peers, 'g', 'aimeat-other-repo')).toMatchObject({ ok: false, code: 'UNAUTHORIZED' });
-        expect(await verifyPackageNode(headers, peers, 'g', 'aimeat-repo-001')).toEqual({ ok: true, nodeId: 'aimeat-buyer-001' });
+        expect(await verifyPackageNode(headers, peers, 'g', 'aimeat-repo-001')).toEqual({ ok: true, nodeId: 'aimeat-buyer-001', publicKey: keys.publicKey });
         expect(await verifyPackageNode(headers, peers, 'g', 'aimeat-repo-001')).toMatchObject({ ok: false, code: 'REPLAYED' });
     });
 });

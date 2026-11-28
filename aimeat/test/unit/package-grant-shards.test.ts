@@ -7,6 +7,8 @@
  *   old single grants record read as it is and converted on its next write (package sale decision,
  *   part b, 2026-11-24). Real SQLite storage, so the compare-and-swap writes are the provider's.
  * @version-history
+ *   v1.1.0 — 2026-11-28 — The customer nodes are peers of the repository, and the seeded grants carry
+ *     the node key: a grant is bound to its node's key (package-grant-keys.ts; secaudit2026nov26).
  *   v1.0.0 — 2026-11-25 — Initial.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
@@ -17,10 +19,17 @@ import {
     grantEntitlement, revokeEntitlement, readEntitlements, entitlementOf, entitledGroupsOf, NS_PACKAGE_ENTITLEMENTS,
 } from '../../src/services/packages/sale/package-entitlements.js';
 import { GRANTS_PER_SHARD, writeGrant, listAllGrants } from '../../src/services/packages/sale/package-grant-shards.js';
+import type { PeerInfo } from '../../src/services/federation.js';
 
 const AUTHOR = { owner: 'vendor', isOperator: false };
 const VALUE_CAP_BYTES = 1024 * 1024;
 const node = (i: number): string => `aimeat-customer-${String(i).padStart(5, '0')}`;
+/** A customer node's key, 44 base64 characters as an Ed25519 key is. */
+const KEY = 'k'.repeat(43) + '=';
+/** Every customer node is a peer of the repository, so a grant copies its key (package-grant-keys.ts). */
+const PEERS = new (class extends Map<string, PeerInfo> {
+    override get(id: string): PeerInfo { return { nodeId: id, url: 'https://customer.example', publicKey: KEY, status: 'active' } as unknown as PeerInfo; }
+})();
 
 let storage: Storage;
 
@@ -68,7 +77,7 @@ describe('a package group with more installs than one shard holds', () => {
             const s = sale(groupId, i);
             return [node(i), {
                 nodeId: s.nodeId, updatesUntil: s.updatesUntil, channel: 'stable', note: s.note, soldBy: 'aimeat-shop-001', terms: s.terms,
-                grantedAt: now, grantedBy: 'vendor', updatedAt: now,
+                nodeKey: KEY, keyBoundAt: now, keyBoundVia: 'peer', grantedAt: now, grantedBy: 'vendor', updatedAt: now,
             }];
         }));
         await storage.setMemory({
@@ -76,7 +85,7 @@ describe('a package group with more installs than one shard holds', () => {
             tags: ['package-entitlements'], ttlHours: null, version: 1, createdAt: now, updatedAt: now,
         });
         for (let i = SEEDED; i < N; i++) {
-            const out = await grantEntitlement(storage, AUTHOR, sale(groupId, i));
+            const out = await grantEntitlement(storage, AUTHOR, sale(groupId, i), PEERS);
             expect(out.ok).toBe(true);
         }
         const values = await storedValues();
@@ -95,10 +104,10 @@ describe('a package group with more installs than one shard holds', () => {
         // A revoke in the first shard frees one place, and the next new node takes it.
         expect((await revokeEntitlement(storage, AUTHOR, groupId, node(0))).ok).toBe(true);
         expect(await entitlementOf(storage, groupId, node(0))).toBeNull();
-        expect((await grantEntitlement(storage, AUTHOR, sale(groupId, N))).ok).toBe(true);
+        expect((await grantEntitlement(storage, AUTHOR, sale(groupId, N), PEERS)).ok).toBe(true);
         expect((await readEntitlements(storage, groupId)).length).toBe(N);
         // A grant changed again stays one grant.
-        expect((await grantEntitlement(storage, AUTHOR, { groupId, nodeId: node(1500), channel: 'beta' })).ok).toBe(true);
+        expect((await grantEntitlement(storage, AUTHOR, { groupId, nodeId: node(1500), channel: 'beta' }, PEERS)).ok).toBe(true);
         const after = await readEntitlements(storage, groupId);
         expect(after.filter(e => e.nodeId === node(1500)).map(e => e.channel)).toEqual(['beta']);
         expect((await listAllGrants(storage)).map(g => [g.groupId, g.grants.length])).toEqual([[groupId, N]]);
@@ -112,7 +121,7 @@ describe('a package group with more installs than one shard holds', () => {
             await writeGrant(storage, groupId, node(i), { nodeId: node(i), updatesUntil: null, channel: 'stable', grantedAt: now, grantedBy: 'vendor', updatedAt: now });
         }
         const fresh = Array.from({ length: 6 }, (_, k) => GRANTS_PER_SHARD + k);
-        const outs = await Promise.all(fresh.map(i => grantEntitlement(storage, AUTHOR, sale(groupId, i))));
+        const outs = await Promise.all(fresh.map(i => grantEntitlement(storage, AUTHOR, sale(groupId, i), PEERS)));
         expect(outs.every(o => o.ok)).toBe(true);
         const ids = (await readEntitlements(storage, groupId)).map(e => e.nodeId);
         expect(ids.length).toBe(GRANTS_PER_SHARD - 2 + fresh.length);
@@ -138,7 +147,7 @@ describe('an old single grants record', () => {
         expect((await readEntitlements(storage, groupId)).map(e => e.nodeId).sort()).toEqual([node(1), node(2)]);
         expect((await entitledGroupsOf(storage, node(2))).map(g => g.groupId)).toEqual([groupId]);
 
-        expect((await grantEntitlement(storage, AUTHOR, sale(groupId, 3))).ok).toBe(true);
+        expect((await grantEntitlement(storage, AUTHOR, sale(groupId, 3), PEERS)).ok).toBe(true);
         const index = (await storage.getMemory(NS_PACKAGE_ENTITLEMENTS, `entitlements.${groupId}`))?.value as { shards?: number[]; nodes?: unknown };
         expect(index.shards).toEqual([0]);
         expect(index.nodes).toBeUndefined();
@@ -158,7 +167,7 @@ describe('an old single grants record', () => {
         const groupId = 'proto-kit::vendor';
         await publish(groupId);
         expect(await entitlementOf(storage, groupId, 'constructor')).toBeNull();
-        expect((await grantEntitlement(storage, AUTHOR, { groupId, nodeId: 'constructor' })).ok).toBe(true);
+        expect((await grantEntitlement(storage, AUTHOR, { groupId, nodeId: 'constructor' }, PEERS)).ok).toBe(true);
         expect((await readEntitlements(storage, groupId)).map(e => e.nodeId)).toEqual(['constructor']);
     });
 });

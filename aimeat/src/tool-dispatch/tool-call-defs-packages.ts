@@ -17,6 +17,8 @@
  * @structure packageTools[] -- the shell handler table, registered by tool-call.ts
  * @usage import { packageTools } from './tool-call-defs-packages.js';
  * @version-history
+ *   2026-11-28 -- aimeat_package_entitlements: action rebind posts node.public_key and node.url to
+ *     /v1/package-entitlements/:nodeId/rebind; group_id is asked by the other actions only (secaudit2026nov26).
  *   2026-11-13 -- aimeat_package_list forwards category (unit 3b).
  *   v1.16.0 -- 2026-10-31 -- aimeat_package_price_set (PUT /v1/packages/:groupId/price) and
  *     aimeat_package_sales (GET .../sales, POST .../sales/:order/refund); aimeat_package_buy without
@@ -332,19 +334,26 @@ export const packageTools: ConnectCliToolDefinition[] = [
     },
     {
         name: 'aimeat_package_entitlements',
-        description: 'On a package repository: list, grant or revoke which customer nodes a private package of yours is served to, and up to when.',
+        description: 'On a package repository: list, grant or revoke which customer nodes a private package of yours is served to, and up to when; rebind binds a node\'s grants to its key.',
         input: {
-            group_id: { type: 'string', required: true, description: 'Your package group identifier.' },
-            action: { type: 'string', required: true, enum: ['list', 'grant', 'revoke'], description: 'list the nodes, grant (or change) one, or revoke one.' },
-            node_id: { type: 'string', description: 'For grant and revoke: the customer node.' },
+            group_id: { type: 'string', description: 'For list, grant and revoke: your package group identifier.' },
+            action: { type: 'string', required: true, enum: ['list', 'grant', 'revoke', 'rebind'], description: 'list the nodes, grant (or change) one, revoke one, or rebind one node\'s grants to its key.' },
+            node_id: { type: 'string', description: 'For grant, revoke and rebind: the customer node.' },
             updates_until: { type: 'string', description: 'For grant: versions published after this ISO date-time are not served to the node.' },
             channel: { type: 'string', enum: ['stable', 'beta'], description: 'For grant: stable (published versions, the default) or beta (beta versions too).' },
             note: { type: 'string', description: 'For grant: why.' },
-            node: { type: 'object', description: 'For grant: { url, public_key } of a node registered with the grant as a packages-only peer.' },
+            node: { type: 'object', description: 'For grant: { url, public_key } of a node registered with the grant as a packages-only peer. For rebind: { public_key, url? }, the key to bind the node\'s grants to.' },
         },
         handler: ({ client }, input) => {
-            const base = `/v1/packages/${encodeURIComponent(requiredString(input, 'group_id'))}/entitlements`;
             const action = requiredString(input, 'action');
+            if (action === 'rebind') {
+                // node { public_key, url? } is the route's body { public_key, url? }.
+                const node = (input.node ?? {}) as JsonObject;
+                const rebind: JsonObject = { public_key: node.public_key ?? null };
+                if (node.url !== undefined) rebind.url = node.url;
+                return client.post(`/v1/package-entitlements/${encodeURIComponent(requiredString(input, 'node_id'))}/rebind`, rebind);
+            }
+            const base = `/v1/packages/${encodeURIComponent(requiredString(input, 'group_id'))}/entitlements`;
             if (action === 'list') return client.get(base);
             const node = `${base}/${encodeURIComponent(requiredString(input, 'node_id'))}`;
             if (action === 'revoke') return client.delete(node);

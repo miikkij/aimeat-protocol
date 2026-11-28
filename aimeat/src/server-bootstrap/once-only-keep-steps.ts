@@ -23,6 +23,12 @@
  * @version-history
  *   2026-11-28 -- eraseRetiredPlaytestMembers, last: the throwaway accounts the removed playtest left
  *     behind are erased and its list removed (services/app/retired-playtest-members.ts). Idempotent.
+ *   2026-11-28 -- moveManifestEntryValuesOnce, after the knowledge link step: the inline entry values on stored
+ *     knowledge manifests go into the entry records and off the lines (secaudit2026nov26 F4;
+ *     services/knowledge/manifest-entry-values.ts).
+ *   2026-11-28 -- bindPackageGrantKeysOnce, after the write-role hold: the package grants from before grants
+ *     recorded the node's key are bound on positive evidence, the rest named on the Security page
+ *     (secaudit2026nov26; services/packages/sale/package-grant-key-migration.ts).
  *   2026-11-26 -- reportStrayAgentFacesOnce, after the anonymous-records step: the copies of an app's agent
  *     face in the memory of accounts that do not own the app are named on the Security page, nothing
  *     changed (owner ruling 2026-11-26; services/app/stray-agent-faces.ts).
@@ -112,6 +118,7 @@ import { keepExtensionFirstUseOnce } from '../services/extension/first-use-keep.
 import { keepExtensionPublishOnce } from '../services/extension/publish-keep.js';
 import { keepAppToolInvokeOnce } from '../services/app/tool-invoke-keep.js';
 import { placeKnowledgeLinkOwnersOnce } from '../services/knowledge/link-owner-keep.js';
+import { moveManifestEntryValuesOnce } from '../services/knowledge/manifest-entry-values.js';
 import { recordDatapackageAudiencesOnce } from '../services/datapackage/audience-record.js';
 import { recordPointerStateOnce } from '../services/datapackage/sale-terms-record.js';
 import { markExistingPortfolioPagesOnce } from '../services/portfolio/read-hold-keep.js';
@@ -133,6 +140,7 @@ import { givePlaceDefaultToEveryAgent } from '../services/place-agent-scopes.js'
 import { sweepOperatorServices } from '../services/operator-services/sweep.js';
 import { eraseRetiredPlaytestMembers } from '../services/app/retired-playtest-members.js';
 import { holdMemberWrittenSpacesOnce } from '../services/workspace/write-role-hold.js';
+import { bindPackageGrantKeysOnce } from '../services/packages/sale/package-grant-key-migration.js';
 
 /** Run the once-only keep steps. Never throws: a failed step is logged and tried at the next start. */
 export async function runOnceOnlyKeepSteps(storage: Storage, config: AimeatConfig): Promise<void> {
@@ -169,6 +177,11 @@ export async function runOnceOnlyKeepSteps(storage: Storage, config: AimeatConfi
   // from the first request.
   await placeKnowledgeLinkOwnersOnce(storage, config)
     .catch(err => logger.error('Failed to place the older knowledge link rows; the next boot tries again', { error: String(err) }));
+  // The inline entry values an import before 2026-11-28 left on a stored knowledge manifest's lines go
+  // into the entry records and off the lines (services/knowledge/manifest-entry-values.ts). Awaited, so
+  // no read of a manifest meets a private entry's content first.
+  await moveManifestEntryValuesOnce(storage, config)
+    .catch(err => logger.error('Failed to move the inline entry values off the stored knowledge manifests; the next boot tries again', { error: String(err) }));
   // Every extension installed before the first-use rules of secaudit 2026-10 keeps the first use it
   // had (services/extension/first-use-keep.ts). Awaited, so no call meets the new rule first.
   await keepExtensionFirstUseOnce(storage, config)
@@ -291,6 +304,12 @@ export async function runOnceOnlyKeepSteps(storage: Storage, config: AimeatConfi
   // Awaited, so no member meets the refusal before the hold exists.
   await holdMemberWrittenSpacesOnce(storage, config)
     .catch(err => logger.error('Failed to look for the workspace spaces members already write into; the next boot tries again', { error: String(err) }));
+  // The package grants written before grants recorded the node's key are bound to it on positive
+  // evidence; the rest are not served and are named on the Security page
+  // (services/packages/sale/package-grant-key-migration.ts). Awaited, so no pull meets a grant the
+  // step has not looked at.
+  await bindPackageGrantKeysOnce(storage, config)
+    .catch(err => logger.error('Failed to bind the older package grants to their node keys; the next boot tries again', { error: String(err) }));
   // On a store place (site.purchase_plan set) every agent that has not had the place's default gets it
   // now, once per agent, so a token mint only copies the record (services/place-agent-scopes.ts; codebase
   // analysis 2026-11-03, decision 8b of 2026-11-05). Last, so no step above sees a list it widened;

@@ -5,6 +5,9 @@
  * @description Peer de-peering (grace + emergency), federation ping (cached service-summary hash), and
  *   Ed25519 key-exchange with key-continuity rotation guard. Extracted from federation-peer.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-11-28 — A key rotation that key-exchange accepts (signed with the current key) moves the package
+ *     grants bound to the old key to the new one (services/packages/sale/package-grant-keys.ts moveGrantKeys;
+ *     secaudit2026nov26).
  *   2026-11-15 — key-exchange's re-admission under an approved peering request refuses that request's
  *     stored key when it is not an Ed25519 public key or is a small-order one (400 INVALID_PEER_KEY,
  *     nothing admitted; audit 2026-11 L056, the stored-request writers).
@@ -65,6 +68,7 @@ import { peerKeyCache } from '../../services/federation/helpers.js';
 import { computeServiceSummary } from '../../utils/service-summary.js';
 import { deriveTierFlags, coerceTier, type PeerTier } from '../../services/federation/tiers.js';
 import { proveNodeCard } from '../../services/packages/peer/package-peer-register.js';
+import { moveGrantKeys } from '../../services/packages/sale/package-grant-keys.js';
 import { reportPeerIncident } from '../../services/peer/incidents.js';
 import { removePeer } from '../../services/federation/peer-remove.js';
 import { selfNodeIdMessage } from '../../services/federation/peer-gate.js';
@@ -335,8 +339,17 @@ export function registerLifecycleRoutes(router: Router, config: AimeatConfig, st
 
         // Also update the peer's public key in the peers map if it changed
         if (node_public_key !== peer.publicKey) {
+            const previousKey = peer.publicKey;
             peer.publicKey = node_public_key;
             await storage.saveFederationPeer(peer);
+            // A rotation signed with the old key (checked above) moves the package grants bound to the
+            // old key to the new one, so the node keeps what it was sold (package-grant-keys.ts). A first
+            // key taken from the approved card moves nothing: no grant is bound to an empty key.
+            if (previousKey) {
+                await moveGrantKeys(storage, node_id as string, previousKey, node_public_key as string)
+                    .then(moved => { if (moved) logger.info(`Moved ${moved} package grant(s) of ${node_id} to its rotated key`); })
+                    .catch(err => logger.error('The package grants of a rotated peer key were not moved; the grant list shows them as needing a rebind', { nodeId: node_id, error: String(err) }));
+            }
         }
 
         logger.info(`Received key exchange from peer ${node_id}`, { timestamp });

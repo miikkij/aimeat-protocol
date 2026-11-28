@@ -5,6 +5,8 @@
  * @description Operating handbook for the v2 `appdev` surface (/v2/mcp/appdev · `aimeat connect serve
  *   --surface appdev`). Self-contained; tool list mirrors MCP_SURFACES.appdev.
  * @version-history
+ *   2026-11-28 — The package repository line says a grant is bound to the node's key and names action
+ *     `rebind` (secaudit2026nov26).
  *   2026-11-28 — The criteria line names `still_hold`, for a line checked again after an update.
  *   2026-11-27 — The member actions' line says how a role is sold (`sale` in member_plan_set).
  *   2026-11-28 — The criteria paragraph says a line is proven in the builder's own browser: the
@@ -198,7 +200,9 @@ installs whose \`auto_update\` is on (\`aimeat_package_instance_set\`). On the r
 \`aimeat_package_entitlements\` grants and revokes the nodes and sets when their updates end, and
 \`channel\` beta gives a node the versions you set to \`beta\` with \`aimeat_package_status_set\`. A grant
 with \`node\` ({ url, public_key }) registers a node this repository does not know yet, which can then
-pull only what it is entitled to. \`aimeat_package_config_needs\` lists the settings a package or bundle
+pull only what it is entitled to. Every grant is bound to the node's key and serves only that key; a
+grant for a node that is not a peer yet needs \`node\`. When a rebuilt node has a new key, action
+\`rebind\` with \`node\` ({ public_key }) binds its grants to that key in one call. \`aimeat_package_config_needs\` lists the settings a package or bundle
 of yours needs the customer to give, so a shop asks them before the sale. \`aimeat_package_sellers\` names
 a shop's own AIMEAT a seller of your packages: it then sells them with requests signed by its own key,
 and nobody copies a token. \`aimeat_package_offer\` sets the terms they sell a private package on: paid,

@@ -2977,7 +2977,8 @@
           "subdomain_site_origin": "Muiden sovelluksia oman verkkotunnuksesi osoitteissa",
           "platform_fee_records": "Rahamaksujen tietueet, joiden kirjoittajaa ei tiedetä",
           "federation_settlement": "Vertaisen selvitykset, jotka ylittivät päivärajan",
-          "federated_signin_closed": "Vertaiset, joille ihmisesi eivät enää voi kirjautua"
+          "federated_signin_closed": "Vertaiset, joille ihmisesi eivät enää voi kirjautua",
+          "package_grants_unbound": "Pakettioikeudet, joita ei ole sidottu palvelimen avaimeen"
         },
         "detail": {
           "subdomain_site_origin": "Nämä osoitteet ({count}) näyttävät sovellusta, jonka toinen henkilö julkaisi, ja ne toimivat myös omassa verkkotunnuksessasi: {labels}. Ne toimivat kuten ennenkin, kunnes valitset.",

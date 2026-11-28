@@ -9,7 +9,11 @@
  * @structure registerPackageEntitlementRoutes(router, config, storage, peers)
  *   GET /v1/packages/:groupId/entitlements · PUT and DELETE /v1/packages/:groupId/entitlements/:nodeId
  *   GET /v1/federation/packages (signed by the calling node) · GET /v1/packages/:groupId/config-needs
+ *   · POST /v1/package-entitlements/:nodeId/rebind
  * @version-history
+ *   2026-11-28 — A grant is bound to its node's key: the grant list names each grant's key state, the
+ *     signed listing carries only the grants bound to the key it verified with, and POST
+ *     /v1/package-entitlements/:nodeId/rebind binds a node's grants to a new key (secaudit2026nov26).
  *   2026-10-27 — The grant passes config.securityProfile to the node link (secaudit2026oct26,
  *     linkPackagePeer-no-peerUrlRefusal).
  *   v1.5.1 — 2026-10-10 — The listing adopts a pending node only for a request signed with the key its grant named (secaudit 2026-10-10 I7).
@@ -32,6 +36,7 @@ import {
     listEntitlements, grantEntitlement, revokeEntitlement, repositoryListing, entitledGroupsOf, headerNode, pendingPeerProof,
 } from '../services/packages/sale/package-entitlements.js';
 import { adoptPendingPeer } from '../services/packages/peer/package-peer-register.js';
+import { rebindNodeGrants } from '../services/packages/sale/package-grant-keys.js';
 import { verifyPackageNode } from '../services/packages/peer/package-node-auth.js';
 import { packageConfigNeeds } from '../services/packages/compose/package-config-needs.js';
 import { isOperatorCaller, type OperatorAuth } from '../services/operator/override.js';
@@ -45,7 +50,7 @@ export function registerPackageEntitlementRoutes(
         ({ owner: req.auth!.owner, isOperator: await isOperatorCaller(storage, req.auth) });
 
     router.get('/v1/packages/:groupId/entitlements', requireAuth(), requireLocalSession(), requireScope('packages:write'), async (req, res) => {
-        const out = await listEntitlements(storage, await callerOf(req), decodeURIComponent(req.params.groupId as string));
+        const out = await listEntitlements(storage, await callerOf(req), decodeURIComponent(req.params.groupId as string), peers);
         if (!out.ok) { res.status(out.status).json(error(config.nodeId, out.code, out.message)); return; }
         res.json(success(config.nodeId, { entitlements: out.entitlements, repository_role: config.packageRepository }));
     });
@@ -85,6 +90,18 @@ export function registerPackageEntitlementRoutes(
         res.json(success(config.nodeId, { revoked: true }));
     });
 
+    // Bind node X's grants to key K: the caller's own grants, or every grant of the node for an
+    // operator (services/packages/sale/package-grant-keys.ts). With `url`, the node is registered under
+    // K as a grant with `node` registers it.
+    router.post('/v1/package-entitlements/:nodeId/rebind', requireAuth(), requireLocalSession(), requireScope('packages:write'), async (req, res) => {
+        const body = (req.body ?? {}) as Record<string, unknown>;
+        const out = await rebindNodeGrants(
+            { storage, peers, timeoutMs: config.federationTimeoutMs, thisNodeId: config.nodeId, cap: config.packagePeerCap, securityProfile: config.securityProfile, repository: config.packageRepository },
+            await callerOf(req), { nodeId: req.params.nodeId as string, publicKey: body.public_key, url: body.url });
+        if (!out.ok) { res.status(out.status).json(error(config.nodeId, out.code, out.message)); return; }
+        res.json(success(config.nodeId, out.data));
+    });
+
     // What the calling node may pull from this repository: every published public package, and the
     // private ones it holds an entitlement to, each with the version its entitlement reaches.
     router.get('/v1/federation/packages', async (req, res) => {
@@ -98,13 +115,14 @@ export function registerPackageEntitlementRoutes(
             headerNode(req.headers), pendingPeerProof(req.headers, '*', config.nodeId));
         // A packages-only peer (catalogue not shared, registered with its grant) is heard for what it
         // holds, and its listing carries only that: the public catalogue is what the flag withholds.
+        // A grant counts only for the key it is bound to (package-grant-keys.ts), here as at the pull.
         const who = await verifyPackageNode(req.headers, peers, '*', config.nodeId, Date.now(),
-            async nodeId => (await entitledGroupsOf(storage, nodeId)).length > 0);
+            async nodeId => (await entitledGroupsOf(storage, nodeId, peers.get(nodeId)?.publicKey ?? '')).length > 0);
         if (!who) { res.status(401).json(error(config.nodeId, 'UNAUTHORIZED', 'The listing is for peer nodes: sign the request as your node.')); return; }
         if (!who.ok) { res.status(who.status).json(error(config.nodeId, who.code, who.message)); return; }
         const includePublic = peers.get(who.nodeId)?.shareCatalogue !== false;
         // A seller's address, from this node's peer table, tells the customer node where to renew.
         const urlOf = (nodeId: string): string | undefined => peers.get(nodeId)?.url;
-        res.json(success(config.nodeId, { node: config.nodeId, packages: await repositoryListing(storage, who.nodeId, { includePublic, urlOf }) }));
+        res.json(success(config.nodeId, { node: config.nodeId, packages: await repositoryListing(storage, who.nodeId, { includePublic, urlOf, nodeKey: who.publicKey }) }));
     });
 }

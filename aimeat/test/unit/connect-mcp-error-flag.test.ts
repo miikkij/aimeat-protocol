@@ -22,6 +22,8 @@
  *   hole cli-tool-param-forwarding.test.ts had to close in its own v1.1.0.
  * @usage pnpm exec vitest run test/unit/connect-mcp-error-flag.test.ts
  * @version-history
+ *   2026-11-28 — PROBE_SETUP for aimeat_package_entitlements (an action and a group), whose group_id
+ *     is optional now that the rebind action names a node instead (secaudit2026nov26).
  *   2026-11-25 — aimeat_knowledge_contribute calls the node and is probed like every other tool.
  *   2026-11-26 — PROBE_SETUP for aimeat_eval_set (a list of cases).
  *   2026-11-19 — PROBE_SETUP for aimeat_kyc_suspicion_mark (an organism and an observation).
@@ -145,6 +147,7 @@ const PROBE_SETUP: Record<string, Record<string, unknown>> = {
   aimeat_exchange_accept: { offering_id: 'off-probe' },
   aimeat_admin_install_set: { install_set: { spec: 'aimeat.install-set/1' } },
   aimeat_package_sale: { repository: 'repo-probe', group_id: 'grp-probe' },
+  aimeat_package_entitlements: { action: 'list', group_id: 'grp-probe' },
 };
 
 /**

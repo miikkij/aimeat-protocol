@@ -14984,8 +14984,16 @@ paths:
                   description: Agent name (3-32 chars, lowercase alphanumeric + hyphens)
                 display_name:
                   type: string
+                  maxLength: 256
+                  description: The agent's shown name. Text of at most 256 characters; anything else is refused with 400 INVALID_INPUT before anything is stored.
                 description:
                   type: string
+                  maxLength: 25000
+                  description: >-
+                    What the agent is for. Text of at most 25 000 characters; anything else is refused
+                    with 400 INVALID_INPUT before anything is stored. Both texts come from the sender, so
+                    an AI that reads them on GET /v1/home/waiting or the pending list gets their content
+                    risk marks.
                 scopes:
                   type: array
                   items: { type: string }
@@ -19431,6 +19439,12 @@ paths:
                                         method: { type: string, enum: [POST] }
                                         url: { type: string }
                                 act_with: { type: string, description: The MCP tool an AI acts on it with. }
+                                content_risk:
+                                  type: object
+                                  description: >
+                                    On an agent_sign_in row, for a reader that is not the account holder in
+                                    person: the content risk marks of the request's shown name and description,
+                                    which whoever sent the request wrote. A marked row is prepare-only for an AI.
                           partial:
                             type: array
                             items: { type: string }
@@ -37798,7 +37812,11 @@ paths:
         'morsel' is read as if no currency was named) and `total` is money in 6-decimal micro-units,
         where 0 means the items are free. `pacingMorsels` is the pacing the items take when the
         session completes, and each line has its `tollMorsels`; a morsel is pacing, never a
-        price. Sessions expire after one hour. An app-tool or
+        price. Sessions expire after one hour (commerce.session_ttl_minutes); an unfinished session
+        is removed a day after that, and a completed one is kept. A line's input and the whole
+        session answer to the memory value limit, and a new session to the account's memory key
+        limit and quota (413 QUOTA_EXCEEDED). Opening checkouts is counted per account with the
+        memory write rate (429 RATE_LIMITED). An app-tool or
         ext-call item whose extension serves an app with access `members-only` answers 403
         MEMBERS_ONLY for a buyer who is not a member, before any session opens or anything is
         collected. Scope: commerce:buy or contract:spend (the scope an app grant can hold; an app
@@ -37855,6 +37873,10 @@ paths:
           description: Agent or offer not found / PACING_PACK_UNAVAILABLE
         '422':
           description: Offer not for sale / multi-seller cart / CURRENCY_NOT_SUPPORTED / SELF_PURCHASE
+        '413':
+          description: QUOTA_EXCEEDED. A line's input or the session is larger than one memory value may be, or the account is at its memory key limit or quota.
+        '429':
+          description: RATE_LIMITED. The account opened as many checkouts as the memory write rate allows in its window.
 
   /v1/commerce/checkout-sessions/{id}:
     get:
@@ -37902,6 +37924,35 @@ paths:
           $ref: '#/components/responses/AimeatSuccess'
         '409':
           description: Session is not open
+        '413':
+          description: QUOTA_EXCEEDED. A line's input or the changed session is larger than one memory value may be (memoryMaxValueSizeKb).
+    delete:
+      operationId: deleteCheckoutSession
+      summary: Remove an unfinished checkout session
+      description: >-
+        Removes the buyer's own session while it is unfinished: open, cancelled or expired. An open
+        session is cancelled first, so no completion can take it while it is removed. A completed
+        session is the buyer's purchase record and is kept: 409 SESSION_COMPLETED. A session being
+        paid at this moment answers 409 SESSION_COMPLETING. An unfinished session is also removed
+        by the node a day after it expired (commerce.session_ttl_minutes plus 24 hours). The same
+        callers as PATCH: scope commerce:buy or contract:spend, or an app grant with neither for a
+        session of its own subscription plans. MCP tool aimeat_checkout_delete.
+      tags: [Commerce]
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: '`{ removed: true, id }`.'
+          content: { application/json: { schema: { $ref: '#/components/schemas/AimeatEnvelope' } } }
+        '404':
+          description: SESSION_NOT_FOUND (including sessions owned by another buyer)
+        '409':
+          description: SESSION_COMPLETED (a completed session is kept) / SESSION_COMPLETING (being paid now)
 
   /v1/commerce/feed:
     get:
@@ -39808,7 +39859,9 @@ paths:
         card at the approved address (`/.well-known/aimeat`) publishes it for that node id;
         otherwise 403 KEY_NOT_PROVEN and nothing is admitted. Changing an established key
         needs a signature by the current key (409 KEY_ROTATION_DENIED), and a refused
-        rotation is recorded on the Security page as a node id held under another key.
+        rotation is recorded on the Security page as a node id held under another key. An accepted
+        rotation moves the package grants bound to the old key to the new one, so the node keeps
+        what it was sold.
         The exchange sends the NODE key only, which the node's card publishes anyway:
         `agent_keys` in the answer is always an empty list, whatever the peer's tier, and agent
         keys a peer sends are not kept. An unchanged key is answered without a signature for
@@ -45810,7 +45863,12 @@ paths:
         Body `{ version, note }`. `version` is a published version number earlier than the live one;
         `note` says why, at most 400 characters, and goes into the app's audit log as
         `version.rollback` with `from`, `to`, `new_version` and `reason`. The old version's bytes are
-        published again as the newest version, so the replaced version stays in the history. Every
+        published again as the newest version, so the replaced version stays in the history. The new
+        version names who rolled back, as a publish does: through an app's grant (a role-`app` token)
+        it names that app (`publishedByApp`, and `app` in the audit detail), the owner is told when
+        the app is another author's, and the words the restored bytes add are asked at the owner's next
+        sign-in to the app. The owner's own rollback is the owner's, whoever published the restored
+        version. Every
         check on the bytes still holds (422 `APP_ARTIFACT_BROKEN`); the documents the app owes beside
         its bytes do not stop a rollback and are named in `owes`. Returns 201 with
         `{ filename, rolled_back_to, replaced_version, version_number, version, reason, url, owes,
@@ -62191,6 +62249,17 @@ paths:
         (`deprecated_use_by_type.knowledge_morsel_price`), and the manifest is stored with
         `toll_morsels`. Both names with different amounts are 400 TOLL_MORSELS_MISMATCH. From node
         5.0.0 the old name is 400 MORSEL_PRICE_REMOVED.
+
+        The manifest and every entry are written through the memory writer, so they answer to the
+        memory ceilings (value size, key count, byte budget): the whole package is measured before the
+        first write, and a package over a ceiling is 413 QUOTA_EXCEEDED with nothing stored. Every
+        entry is stored under the new package (`packages/<new id>/<name>`); a key that names another
+        package keeps its last part. An entry's content (`entry_data`, the package's own
+        `entry_data`, or an inline `value` on an entry) is stored in the entry's record and never in
+        the manifest. `overrides.catalog_listed` is read as a boolean. `overrides.organism_share`
+        asks what POST /v1/knowledge/{id}/contribute asks, before anything is written: 404 for an
+        organism that does not exist, 403 NOT_MEMBER when the caller's account is not an active
+        member, 403 AGENT_NOT_ADMITTED for an agent the organism does not admit.
       tags: [Knowledge]
       security:
         - BearerAuth: []
@@ -62231,6 +62300,10 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '413':
+          $ref: '#/components/responses/AimeatError'
 
   /v1/knowledge/{id}:
     get:
@@ -62443,6 +62516,14 @@ paths:
     post:
       operationId: cloneKnowledgePackage
       summary: Clone a knowledge package
+      description: >-
+        Copy a public, cloneable package's public entries into a new package of the caller's. The
+        manifest and the copies are written through the memory writer after one measure of the memory
+        ceilings (413 QUOTA_EXCEEDED, nothing stored). The copies are public, so the node's publish
+        gate is asked once: an agent it asks about stores them private and gets 202 with
+        `publish_request`; on a node that shows its content to signed-in accounts only they are stored
+        at members with the warning PUBLIC_IS_SIGNED_IN_HERE. A package with no public entry the
+        caller may copy is 400 NOTHING_TO_CLONE.
       tags: [Knowledge]
       security:
         - BearerAuth: []
@@ -62468,8 +62549,18 @@ paths:
       responses:
         '201':
           $ref: '#/components/responses/AimeatSuccess'
+        '202':
+          $ref: '#/components/responses/PublishRequested'
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '413':
+          $ref: '#/components/responses/AimeatError'
 
   /v1/knowledge/{id}/export:
     get:
@@ -62482,8 +62573,12 @@ paths:
         an entry an AI wrote and an importer keeps how it was made.
 
         The package is found on the terms of GET /v1/knowledge/{id} (public, your own, or a members
-        or organism:<id> audience that admits you). The entries given out are the public ones and
-        those whose members or organism:<id> visibility admits the caller; the author gets both.
+        or organism:<id> audience that admits you); of several records at the package's key, the one
+        written first among those the caller may read. The entries given out are the public ones and
+        those whose members or organism:<id> visibility admits the caller; the author gets both. Each
+        entry's record is read on the terms of GET /v1/memory/{gaii}/{key}, its own stored
+        visibility, so a line names no record the caller could not read there; an entry of this
+        package whose line names an organism is given to that organism's members.
       tags: [Knowledge]
       parameters:
         - name: id
@@ -62822,7 +62917,9 @@ paths:
       summary: Admin import knowledge package
       description: >-
         The manifest is validated against the knowledge-package schema, the same one the agent's
-        import endpoint uses. A refusal names the field in error.details.
+        import endpoint uses. A refusal names the field in error.details. The manifest and entries
+        are written through the memory writer after one measure of the memory ceilings over the
+        package: one over a ceiling is 413 QUOTA_EXCEEDED and nothing is stored.
       tags: [Admin, Knowledge]
       security:
         - BearerAuth: []
@@ -62836,6 +62933,8 @@ paths:
         '201':
           $ref: '#/components/responses/AimeatSuccess'
         '400':
+          $ref: '#/components/responses/AimeatError'
+        '413':
           $ref: '#/components/responses/AimeatError'
 
   /v1/admin/knowledge/{id}:
@@ -65431,6 +65530,12 @@ paths:
         On a package repository: the customer nodes entitled to this private package, each with the
         instant its updates end (null while they run on). The package's author or an operator.
         `repository_role` says whether this node serves them at all (AIMEAT_PACKAGE_REPOSITORY).
+        Each grant names the node key it is bound to (`nodeKey`, absent on a grant from before keys
+        were recorded) and `keyState`: `bound` (the node is registered here under that key and is
+        served), `needs_rebind` (the grant holds no key, or the node is registered under another key:
+        it is not served until POST /v1/package-entitlements/{nodeId}/rebind) or `waiting_for_node`
+        (no peer of that id yet; served once it registers under the grant's key). `needsRebind` is
+        true for `needs_rebind`.
       tags: [Packages]
       security:
         - BearerAuth: []
@@ -65438,7 +65543,7 @@ paths:
         - { name: groupId, in: path, required: true, schema: { type: string } }
       responses:
         '200':
-          description: '`data` is `{ entitlements: [{ nodeId, updatesUntil, note?, grantedAt, grantedBy, updatedAt }], repository_role }`.'
+          description: '`data` is `{ entitlements: [{ nodeId, updatesUntil, channel, note?, soldBy?, nodeKey?, keyBoundAt?, keyBoundVia?, keyState, needsRebind, grantedAt, grantedBy, updatedAt }], repository_role }`.'
           content:
             application/json:
               schema:
@@ -66319,6 +66424,13 @@ paths:
         node must also be an active peer of this node: one sharing the catalogue, or a packages-only peer,
         which is served what it holds an entitlement to and nothing else. The package's author or an
         operator; requires packages:write.
+
+        The grant is bound to the node's public key (`entitlement.nodeKey`), and a pull is served only
+        when it is signed with that key: the key `node.public_key` names; for a change to a grant, the
+        key it already holds; for a new grant to a peer of this node, that peer's key. A new grant
+        for a node that is not a peer, without `node`, is refused with 400 NODE_KEY_REQUIRED, and so
+        is a change to a grant bound to no key: send `node: { url, public_key }`, or rebind. A seller
+        that did not make the grant may not bind it to another key (409 GRANT_KEY_MISMATCH).
       tags: [Packages]
       security:
         - BearerAuth: []
@@ -66380,6 +66492,58 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
 
+  /v1/package-entitlements/{nodeId}/rebind:
+    post:
+      operationId: rebindPackageEntitlements
+      summary: Bind a node's package grants to its key
+      description: >-
+        On a package repository: bind every package grant of node `nodeId` to `public_key`, in one
+        call. The package's author binds the grants of their own packages; an operator binds every
+        grant of the node. Use it when a node was rebuilt with a new key, or for a grant the start
+        step left bound to no key (the Security page names those). A pull is served only when it is
+        signed with the key its grant holds, so check the key on the node's /.well-known/aimeat
+        first. With `url`, a node that is not a peer of this node is registered under `public_key`
+        as a grant with `node` registers it (on a node in the repository role; the same refusals:
+        409 PEER_KEY_MISMATCH when a peer of that id has another key, 409 PEER_ID_MISMATCH, 400
+        INVALID_URL; a node that does not answer is registered on its first signed request,
+        `peer_pending`). 400 INVALID_PEER_KEY
+        when `public_key` is not an Ed25519 public key, 404 NOT_FOUND when the node holds no grant
+        the caller decides, 409 NOT_A_REPOSITORY for `url` when the role is off. A node that rotates
+        its key through POST /v1/federation/key-exchange, signed with its old key, keeps its grants
+        without a rebind. Requires packages:write. The MCP tool is aimeat_package_entitlements
+        { action: "rebind", node_id, public_key, url? }.
+      tags: [Packages]
+      security:
+        - BearerAuth: []
+      parameters:
+        - { name: nodeId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [public_key]
+              properties:
+                public_key: { type: string, description: "The node's Ed25519 public key, base64." }
+                url: { type: string, description: "The node's address, to register it under public_key when it is not a peer." }
+      responses:
+        '200':
+          description: >-
+            `data` is `{ node_id, public_key, rebound: [group_id], unchanged, peer_key, peer_registered,
+            peer_pending }`. `peer_key` is `matches` when the node is registered here under
+            `public_key` (its grants are served), `differs` when under another key (they are not served
+            until the peer's key is the same), `no_peer` when it is not registered.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AimeatEnvelope'
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
   /v1/federation/packages:
     get:
       operationId: listRepositoryPackagesForNode
@@ -66388,6 +66552,7 @@ paths:
         On a node in the package repository role: the packages the calling peer node may pull, every
         published public one and each private one it is entitled to, with the version its entitlement
         reaches. The request is signed as that node over `group_id: "*"` (see the export endpoint).
+        A private package is listed only when its grant is bound to the key the request verified with.
         A node granted while it did not answer is registered as a peer on this request, when its card
         answers with the id and key the grant named. 404 NOT_A_REPOSITORY when the role is off.
       tags: [Federation]
@@ -67012,7 +67177,10 @@ paths:
         (`x-source-node`, `x-timestamp`, `x-signature` over `{ source_node, timestamp, purpose: "package",
         group_id }`) is served a PRIVATE package it holds an entitlement to: the newest published
         version made up to the entitlement's `updates_until`. A version made after it answers 403
-        UPDATES_ENDED; a node with no entitlement 404. An unsigned request is decided on visibility.
+        UPDATES_ENDED; a node with no entitlement 404. The entitlement is served only when the request
+        verified with the node key the grant holds: a node whose grant is bound to another key, or to
+        none, gets 403 GRANT_KEY_MISMATCH until the package's author or an operator rebinds it (POST
+        /v1/package-entitlements/{nodeId}/rebind). An unsigned request is decided on visibility.
         A package its author sells to accounts of this node is exported to its author, the operator
         (the read written to the operator trail in the author's account) and an account holding a
         paid purchase; anyone else gets 402 PURCHASE_REQUIRED while it is listed for sale.
@@ -84391,6 +84559,15 @@ paths:
                                     same reason as current_scopes.
                                 created_at: { type: string }
                                 expires_in: { type: integer }
+                                content_risk:
+                                  type: object
+                                  description: >
+                                    The content risk marks of display_name and description, which come
+                                    from whoever sent the request. Present only for a reader that is not
+                                    the account holder in person; a marked request is prepare-only for an AI.
+                          content_risk_warning:
+                            type: string
+                            description: One line for an AI reader when a listed request is marked.
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':

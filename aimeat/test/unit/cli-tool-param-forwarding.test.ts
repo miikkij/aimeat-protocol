@@ -26,6 +26,8 @@
  *   on the fleet door with this suite green.
  * @usage pnpm test -- cli-tool-param-forwarding
  * @version-history
+ *   2026-11-28 — aimeat_package_entitlements is probed with group_id and node_id held, which the schema no
+ *     longer requires since action 'rebind' needs no group (secaudit2026nov26).
  *   2026-11-26 — aimeat_account_export is probed on action 'start', the branch that carries `parts`.
  *   2026-11-26 — aimeat_admin_service_access: `account` and `reason` ride only on the switch actions,
  *     measured in test/unit/operator-services-dispatch.test.ts.
@@ -190,6 +192,11 @@ const PROBE_SETUP: Record<string, { shaped?: Record<string, unknown>; always?: J
     // action='auto_renew' (the enum sentinel) carries no `node`. 'renew' carries all five fields:
     // node_id in the offer id, node and auto_renew in the checkout line.
     aimeat_package_buy: { always: { action: 'renew' } },
+    // group_id is asked by list, grant and revoke and node_id by grant, revoke and rebind, so neither is
+    // required in the schema; the probe holds both, which opens the grant branch that carries every
+    // field. action='rebind' posts node_id and node, measured in test/unit/package-grant-keys.test.ts
+    // at the service and by e2e-package-repository at the route (secaudit2026nov26).
+    aimeat_package_entitlements: { always: { action: 'grant', group_id: 'zqxgroup_idzqx', node_id: 'zqxnode_idzqx' } },
     // include_source reads the source of ONE cortex, so it only travels beside `name`.
     aimeat_cortex_list: { always: { name: 'zqxnamezqx' } },
     // store, filename, mime_type and key are about ONE attachment: without attachment_id the call is

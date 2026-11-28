@@ -23,6 +23,8 @@
  *   aimeat_package_check_updates, aimeat_package_repository, aimeat_package_entitlements.
  * @usage import { registerPackageTools } from './packages.js';
  * @version-history
+ *   2026-11-28 — aimeat_package_entitlements: action rebind calls rebindNodeGrants, as POST
+ *     /v1/package-entitlements/:nodeId/rebind does, and list names each grant's key state (secaudit2026nov26).
  *   2026-11-13 — aimeat_package_list filters by category, as GET /v1/packages does (unit 3b).
  *   2026-11-04 — The running scheduler is read from nodeContext() (services/node-context.ts) in place of
  *     getActiveScheduler (codebase analysis 2026-11-03, item D-i).
@@ -100,6 +102,8 @@ import { listPackagesFor, getPackageFor, listInstancesFor } from '../services/pa
 import { forkPackageInstance, setPackageInstance } from '../services/packages/install/package-managed.js';
 import { refreshInstalledPackages } from '../services/packages/peer/package-upstream-refresh.js';
 import { listEntitlements, grantEntitlement, revokeEntitlement } from '../services/packages/sale/package-entitlements.js';
+import { rebindNodeGrants } from '../services/packages/sale/package-grant-keys.js';
+import { isOperatorCaller } from '../services/operator/override.js';
 import { packageConfigNeeds } from '../services/packages/compose/package-config-needs.js';
 import { packageSheet } from '../services/packages/compose/package-sheet.js';
 import { listSellers, addSeller, removeSeller } from '../services/packages/sale/package-sellers.js';
@@ -264,6 +268,8 @@ export function registerPackageTools(
         return localAccountName(gaii);
     };
     registerPackageSaleTools(mcp, storage, config, getAgentGaii, ownerOf, peers);
+    /** The session caller under a name no handler's own `caller` shadows. */
+    const sessionCaller = caller;
     /** What this session answers for when a component writes into the owner's memory: the session
      *  caller's roles and scopes, read per call. */
     const grant = (): { roles: string[]; scopes: string[] } => {
@@ -549,8 +555,19 @@ export function registerPackageTools(
     // On a repository: which nodes a private package is served to, and up to when.
     mcp.registerTool('aimeat_package_entitlements', { description: descriptionFor('aimeat_package_entitlements'), inputSchema: zodShapeFor('aimeat_package_entitlements'), annotations: annotationsFor('aimeat_package_entitlements') }, async ({ group_id, action, node_id, updates_until, channel, note, node }) => {
         const caller = { owner: ownerOf(), isOperator: false };
+        // Bind one node's grants to its key: the same service POST /v1/package-entitlements/:nodeId/rebind
+        // calls, and an operator is told the way that route tells one (services/operator/override.ts).
+        if (action === 'rebind') {
+            if (!node_id) return { ...toolError('INVALID_INPUT', 'action "rebind" needs node_id and node: { public_key, url? }.') };
+            const out = await rebindNodeGrants(
+                { storage, peers, timeoutMs: config.federationTimeoutMs, thisNodeId: config.nodeId, cap: config.packagePeerCap, securityProfile: config.securityProfile, repository: config.packageRepository },
+                { owner: caller.owner, isOperator: await isOperatorCaller(storage, sessionCaller().auth) }, { nodeId: node_id, publicKey: node?.public_key, url: node?.url });
+            if (!out.ok) return { ...toolError(out.code, out.message) };
+            return { content: [{ type: 'text' as const, text: JSON.stringify(out.data) }] };
+        }
+        if (!group_id) return { ...toolError('INVALID_INPUT', `action "${action}" needs group_id.`) };
         if (action === 'list') {
-            const out = await listEntitlements(storage, caller, group_id);
+            const out = await listEntitlements(storage, caller, group_id, peers);
             if (!out.ok) return { ...toolError(out.code, out.message) };
             return { content: [{ type: 'text' as const, text: JSON.stringify({ entitlements: out.entitlements, repository_role: config.packageRepository }) }] };
         }

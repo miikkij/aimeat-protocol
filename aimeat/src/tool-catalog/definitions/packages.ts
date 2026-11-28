@@ -12,6 +12,9 @@
  * @structure packagesTools[] -- catalog entries, folded into definitions.ts
  * @usage import { packagesTools } from './packages.js';
  * @version-history
+ *   2026-11-28 — aimeat_package_entitlements: action `rebind` takes `node` { public_key, url? } (url is
+ *     optional in the schema; a grant still needs it), and group_id is asked only by list, grant and
+ *     revoke; the description names the node key a grant is bound to (secaudit2026nov26).
  *   2026-11-25 — Every description ends with COMPONENT_PACKAGE_KIND (./package-kinds.ts): which of the
  *     three packages this is, and where the knowledge and data packages are.
  *   2026-11-20 — `apps` are app names without `.html`; file names work too (services/app/app-ref.ts).
@@ -377,7 +380,7 @@ export const packagesTools = [
     {
         // The repository side. Phase 5 (purchase) will write these; until then the author grants them.
         name: 'aimeat_package_entitlements',
-        description: 'On a package repository: list, grant or revoke which customer nodes a private package of yours is served to. A grant with updates_until serves the node every version published up to that instant and nothing newer (the monthly updates ended); without it the updates run on. The node must be a peer of this one, or be registered with the grant by giving `node` (its address and the public key its /.well-known/aimeat publishes), and this node must be in the repository role (repository_role in the answer) for the grant to take effect. A node given with `node` is registered only when its own card answers with the same node id and key (PEER_ID_MISMATCH or PEER_KEY_MISMATCH otherwise, and nothing is granted). When the node does not answer, the grant is made anyway and `peer_pending` is true: the node is registered on its first signed request to this repository. A grant to an install bundle serves the packages the bundle lists as well.' + COMPONENT_PACKAGE_KIND,
+        description: 'On a package repository: list, grant or revoke which customer nodes a private package of yours is served to. A grant with updates_until serves the node every version published up to that instant and nothing newer (the monthly updates ended); without it the updates run on. The node must be a peer of this one, or be registered with the grant by giving `node` (its address and the public key its /.well-known/aimeat publishes), and this node must be in the repository role (repository_role in the answer) for the grant to take effect. A node given with `node` is registered only when its own card answers with the same node id and key (PEER_ID_MISMATCH or PEER_KEY_MISMATCH otherwise, and nothing is granted). When the node does not answer, the grant is made anyway and `peer_pending` is true: the node is registered on its first signed request to this repository. A grant to an install bundle serves the packages the bundle lists as well. Every grant is bound to the node\'s public key (`nodeKey`): the key `node` names, or the key of the peer under that id; a grant for a node that is not a peer and names no key is refused with NODE_KEY_REQUIRED. A pull is served only when it is signed with the grant\'s key; list shows each grant\'s `keyState` (`bound`, `needs_rebind`, `waiting_for_node`). rebind binds node_id\'s grants to node.public_key: your own grants, or every grant of the node for an operator; with node.url, the node is registered under that key as a grant with `node` registers it. A node that rotates its key through the signed key exchange keeps its grants without a rebind.' + COMPONENT_PACKAGE_KIND,
         caller: 'agent',
         visibility: agentEverywhere,
         // Destructive: a revoke stops a customer node's pulls. Idempotent: the same grant twice is one grant.
@@ -385,12 +388,12 @@ export const packagesTools = [
         scope: 'packages:write',
         surfaces: ['appdev', 'agent'],
         input: {
-            group_id: { type: 'string', required: true, description: 'Your package group identifier.' },
-            action: { type: 'string', required: true, enum: ['list', 'grant', 'revoke'], description: 'list the nodes, grant (or change) one, or revoke one.' },
-            node_id: { type: 'string', description: 'For grant and revoke: the customer node.' },
+            group_id: { type: 'string', description: 'For list, grant and revoke: your package group identifier.' },
+            action: { type: 'string', required: true, enum: ['list', 'grant', 'revoke', 'rebind'], description: 'list the nodes, grant (or change) one, revoke one, or rebind one node\'s grants to its key.' },
+            node_id: { type: 'string', description: 'For grant, revoke and rebind: the customer node.' },
             updates_until: { type: 'string', description: 'For grant: versions published after this ISO date-time are not served to the node. Omit for updates that run on.', zod: z.string().max(INPUT_LIMITS.id).nullable() },
             channel: { type: 'string', enum: ['stable', 'beta'], description: 'For grant: stable serves published versions (the default); beta serves versions set to beta too, whichever is newest.' },
-            node: { type: 'object', description: 'For grant: { url, public_key } of a node this repository does not know yet. It is registered with the grant as a packages-only peer (active, contact tier, messages off), which can pull only what it is entitled to. A peer of that id under another key, or switched off, is refused.', zod: z.object({ url: z.string().max(INPUT_LIMITS.url), public_key: z.string().max(INPUT_LIMITS.text) }) },
+            node: { type: 'object', description: 'For grant: { url, public_key } of a node this repository does not know yet. It is registered with the grant as a packages-only peer (active, contact tier, messages off), which can pull only what it is entitled to. A peer of that id under another key, or switched off, is refused. For rebind: { public_key, url? }, the key to bind the node\'s grants to, and its address when it is to be registered under that key.', zod: z.object({ url: z.string().max(INPUT_LIMITS.url).optional(), public_key: z.string().max(INPUT_LIMITS.text) }) },
             note: { type: 'string', description: 'For grant: why, e.g. the order it came from.' },
         },
     },

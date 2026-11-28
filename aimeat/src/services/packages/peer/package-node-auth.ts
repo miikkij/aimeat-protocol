@@ -22,6 +22,8 @@
  *   const headers = await signedPackageHeaders(storage, config, groupId, repositoryNodeId);
  *   const who = await verifyPackageNode(req.headers, peers, groupId, config.nodeId);   // null when unsigned
  * @version-history
+ *   v1.4.0 — 2026-11-28 — A verified request answers the peer key its signature verified with
+ *     (`publicKey`), which the repository compares to the key a grant is bound to (secaudit2026nov26).
  *   v1.3.1 — 2026-10-10 — fieldsOf is exported, so the pending-peer check verifies the same fields
  *     (secaudit 2026-10-10 I7).
  *   v1.3.0 — 2026-10-05 — Signing and checking are services/signed-node-request.ts, which the sale
@@ -50,7 +52,8 @@ export async function signedPackageHeaders(storage: Storage, config: AimeatConfi
 }
 
 export type PackageNodeCheck =
-    | { ok: true; nodeId: string }
+    /** `publicKey`: the peer key the signature verified with, which a grant's bound key is compared to. */
+    | { ok: true; nodeId: string; publicKey: string }
     | { ok: false; status: number; code: string; message: string };
 
 /**
@@ -78,13 +81,14 @@ export async function verifyPackageNode(
         return Array.isArray(v) ? v[0] : v;
     };
     if (!pick('x-source-node') && !pick('x-signature')) return null;
-    return checkNodeRequest(headers, {
+    let usedKey = '';
+    const out = await checkNodeRequest(headers, {
         thisNodeId, now, fields: fieldsOf(groupId),
         missingMessage: 'A node request needs x-source-node, x-timestamp and x-signature.',
         badSignatureMessage: 'The node signature on this package request does not check out.',
         keyOf: async (sourceNode) => {
             const gate = gatePeer(peers, sourceNode, 'shareCatalogue');
-            if (gate.ok) return { publicKey: gate.peer.publicKey };
+            if (gate.ok) { usedKey = gate.peer.publicKey; return { publicKey: gate.peer.publicKey }; }
             // Only the catalogue flag may be answered by an entitlement: an unknown node, an inactive
             // peer or one without a key is refused as before.
             const known = peers.get(sourceNode);
@@ -92,7 +96,9 @@ export async function verifyPackageNode(
             if (!onlyCatalogue || !entitled || !(await entitled(sourceNode))) {
                 return { ok: false, status: gate.status, code: gate.code, message: gate.message };
             }
+            usedKey = known!.publicKey;
             return { publicKey: known!.publicKey };
         },
     });
+    return out.ok ? { ok: true, nodeId: out.nodeId, publicKey: usedKey } : out;
 }

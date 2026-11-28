@@ -2933,7 +2933,8 @@
           "subdomain_site_origin": "Other people's apps at addresses on your own domain",
           "platform_fee_records": "Money fee records whose writer is not known",
           "federation_settlement": "Settlements a peer sent past the daily ceiling",
-          "federated_signin_closed": "Peers where your people can no longer sign in"
+          "federated_signin_closed": "Peers where your people can no longer sign in",
+          "package_grants_unbound": "Package rights not tied to a server's key"
         },
         "detail": {
           "subdomain_site_origin": "These addresses ({count}) show an app that another person published, and they also work on your own domain: {labels}. They work as before until you choose.",
