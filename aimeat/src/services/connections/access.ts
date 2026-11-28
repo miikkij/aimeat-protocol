@@ -22,6 +22,8 @@
  *   listAgentsConnections · requireAgentsConnection · toPublicConnection · toPublicClient
  * @usage const conn = await requireOwnConnection(storage, principal, id);
  * @version-history
+ *   2026-11-28 — READ_AS_OWNER_REQUIRED_MESSAGE says "account", not "mailbox": the owner's calendar is
+ *     refused with the same sentence, and it is not a mailbox.
  *   2026-10-16 — readAsOwnerRefusal and READ_AS_OWNER_REQUIRED_MESSAGE: the one decision and sentence for
  *     a read of the owner's mailbox by an agent without connections:read-as-owner, asked by the MCP
  *     mail tools and by POST /v1/connections/:id/read/:resource, which answered 404 (Jouni, 2026-10-16).
@@ -165,7 +167,7 @@ export const READ_AS_OWNER_REQUIRED = 'READ_AS_OWNER_REQUIRED';
 
 /** The sentence that goes with READ_AS_OWNER_REQUIRED, on MCP and on REST alike. */
 export const READ_AS_OWNER_REQUIRED_MESSAGE =
-  'This mailbox is your owner\'s. You may see it and send through it, but reading what is in it needs '
+  'This account is your owner\'s. You may see it and use it, but reading what is in it needs '
   + 'their separate permission (connections:read-as-owner). Ask them to allow it on your page under Agents.';
 
 /**

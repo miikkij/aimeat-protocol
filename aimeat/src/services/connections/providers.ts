@@ -23,6 +23,9 @@
  *   - findProvider(list, id) / listProviderMeta(list) — lookup + the safe public projection
  * @usage const providers = buildOutboundProviders(config);
  * @version-history
+ *   v1.8.0 — 2026-11-28 — Google Calendar joins from ./providers-calendar.ts as `google-calendar`, read
+ *     only (calendar.readonly), on the Google client; `read-events` joins the capability vocabulary.
+ *     Discovery (listProviderMeta) names each provider's read resources in `resources`.
  *   v1.7.0 — 2026-11-02 — SharePoint and OneDrive join from ./providers-files.ts as a read/write pair,
  *     `microsoft-files` and `microsoft-files-write`, on the Outlook app registration; which sites the
  *     app asks for is AIMEAT_CONNECT_MICROSOFT_FILES_SITES.
@@ -59,6 +62,7 @@
 import type { AimeatConfig } from '../../config.js';
 import { googleMail, googleMailSend, microsoftMail, microsoftMailSend, fakeMail } from './providers-mail.js';
 import { microsoftFiles, microsoftFilesWrite } from './providers-files.js';
+import { googleCalendar } from './providers-calendar.js';
 import { facebook, instagram, reddit } from './providers-social.js';
 
 // The descriptor types live in providers-types.ts since 2026-10-15; re-exported so every import
@@ -498,6 +502,8 @@ export function buildOutboundProviders(config: AimeatConfig): OutboundProvider[]
     x(config.connectXClientId, config.connectXClientSecret, on),
     googleMail(config.connectGoogleClientId, config.connectGoogleClientSecret, on),
     googleMailSend(config.connectGoogleClientId, config.connectGoogleClientSecret, on),
+    // The calendar, read-only, on the same Google client (providers-calendar.ts).
+    googleCalendar(config.connectGoogleClientId, config.connectGoogleClientSecret, on),
     microsoftMail(config.connectMicrosoftClientId, config.connectMicrosoftClientSecret, config.connectMicrosoftTenant, on),
     microsoftMailSend(config.connectMicrosoftClientId, config.connectMicrosoftClientSecret, config.connectMicrosoftTenant, on),
     // SharePoint and OneDrive: the same app registration as Outlook, a read/write pair of its own.
@@ -540,6 +546,8 @@ export function listProviderMeta(providers: OutboundProvider[]): OutboundProvide
       instanceScoped: p.instanceScoped,
       credentialShape: p.credentialShape,
       capabilities: p.capabilities,
+      /** What can be read through POST /v1/connections/:id/read/:resource. Empty when nothing. */
+      resources: Object.keys(p.resources ?? {}),
       attachFields: p.attachFields,
       /** False means: this node has no client. Bring your own and it works anyway. */
       nodeConfigured: p.enabled,

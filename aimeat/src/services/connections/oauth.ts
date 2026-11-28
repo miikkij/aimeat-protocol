@@ -27,6 +27,8 @@
  * @structure startAuthorization · completeAuthorization · resolveClient · fetchAccountIdentity
  * @usage import { startAuthorization, completeAuthorization } from './oauth.js';
  * @version-history
+ *   2026-11-28 — `google-calendar` learns its account from the primary calendar, whose id is the
+ *     account's address, so the read scope is the only one it asks for.
  *   2026-11-27 — completeAuthorization announces a new or a renewed connection on the owner's
  *     `connections` live domain (live.ts): the Email and Access pages wait on it instead of polling.
  *   2026-11-02 — The files pair (microsoft-files, microsoft-files-write) learns its account from Graph's
@@ -415,6 +417,22 @@ async function fetchAccountIdentity(
       if (!sub) return { error: 'Google returned no account id' };
       const email = typeof j.email === 'string' ? j.email : sub;
       return { externalId: sub, accountLabel: email };
+    }
+    if (provider.id === 'google-calendar') {
+      // The primary calendar's id IS the account's address, and calendar.readonly may read it, so
+      // the read scope alone names the account: no userinfo scope is asked for beside it.
+      const r = await safeFetch('https://www.googleapis.com/calendar/v3/calendars/primary', {
+        headers: auth, signal: AbortSignal.timeout(15_000),
+      });
+      if (!r.ok) {
+        return { error: r.status === 403
+          ? 'Google accepted the sign-in but would not show the calendar. Disconnect and connect again so the calendar read permission is granted.'
+          : `Google rejected the token (HTTP ${r.status})` };
+      }
+      const j = await readJson(r, OAUTH_ANSWER_MAX_BYTES) as { id?: unknown; summary?: unknown };
+      const id = typeof j.id === 'string' ? j.id : '';
+      if (!id) return { error: 'Google returned no calendar id' };
+      return { externalId: id, accountLabel: typeof j.summary === 'string' && j.summary ? j.summary : id };
     }
     if (provider.id === 'microsoft-mail' || provider.id === 'microsoft-mail-send'
       || provider.id === 'microsoft-files' || provider.id === 'microsoft-files-write') {

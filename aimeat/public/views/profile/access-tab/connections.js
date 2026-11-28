@@ -15,6 +15,8 @@
  * @structure ConnectionsSection — GET /v1/connections + /providers + /clients, connect via a
  *   pop-up, revoke · OwnApp — one service's own-app credentials.
  * @version-history
+ *   v1.12.0 — 2026-11-28 — Google Calendar (google-calendar) carries a note: it reads the main calendar
+ *     and changes nothing.
  *   v1.11.0 — 2026-11-27 — A provider's name is said in the reader's language where it has words in it
  *     (providerLabel: "Liitä SharePoint and OneDrive" was English on a Finnish page), and a connected
  *     account's line names its provider instead of the provider's id.
@@ -81,6 +83,7 @@ const NOTES = {
   reddit: ['cxNoteRedditBefore'],
   'microsoft-files': ['cxNoteFilesBefore'],
   'microsoft-files-write': ['cxNoteFilesWriteBefore'],
+  'google-calendar': ['cxNoteCalendarBefore'],
 };
 
 /** Providers whose one sign-in reaches several accounts, so the person names the one they mean. */

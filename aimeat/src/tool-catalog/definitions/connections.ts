@@ -6,6 +6,8 @@
  *   connected, how to start one, and reading and sending through a connected mailbox.
  *   One slice of CLI_FALLBACK_TOOL_DEFINITIONS; re-assembled in order by definitions.ts.
  * @version-history
+ *   2026-11-28 — aimeat_connection_providers names google-calendar (read-only) and each entry's
+ *     `resources`, the names a connection can be read by.
  *   2026-11-13 — aimeat_mail_send takes template_id, variables, invoice_id, from_name, company_id and
  *     links, as POST /v1/outbound/send does, and subject and body are optional when a template or an
  *     invoice gives them (structure programme 2026-11, unit 3b).
@@ -38,7 +40,7 @@ import { INPUT_LIMITS } from '../../models/input-limits.js';
 export const connectionTools = [
     {
         name: 'aimeat_connection_providers',
-        description: "Which outside services this node can connect an account at, and what each one is good for. Every entry says whether the NODE holds an application for it: when it does not, someone who brings their own app can still use it, so an absent registration removes an option from nobody. Read this before aimeat_connection_start, because the names are exact ('google-mail' reads Gmail, 'google-mail-send' sends from it) and mail deliberately comes in read/send PAIRS — reading a person's mail and writing in their name are different consent, and neither implies the other.",
+        description: "Which outside services this node can connect an account at, and what each one is good for. Every entry says whether the NODE holds an application for it: when it does not, someone who brings their own app can still use it, so an absent registration removes an option from nobody. Read this before aimeat_connection_start, because the names are exact ('google-mail' reads Gmail, 'google-mail-send' sends from it) and mail deliberately comes in read/send PAIRS — reading a person's mail and writing in their name are different consent, and neither implies the other. 'google-calendar' reads the events of a person's main Google calendar and can change nothing. Each entry's `resources` names what can be read from a connection to it (for example `events` on google-calendar), which is the resource name POST /v1/connections/:id/read/:resource takes.",
         caller: 'agent',
         visibility: agentEverywhere,
         // openWorldHint is TRUE on every one of these that leaves the node: they reach a provider whose

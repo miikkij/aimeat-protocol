@@ -25,7 +25,7 @@
       "digest": "sha256:c62aee7cd720b2be37df70a6"
     },
     "02-architecture.md": {
-      "reviewedOn": "2026-11-24",
+      "reviewedOn": "2026-11-28",
       "watches": [
         "aimeat/src/storage/storage-factory.ts",
         "aimeat/deploy/aimeat.service",
@@ -33,9 +33,10 @@
         "aimeat/src/services/ai/openrouter-region.ts",
         "docs/operations/production-deployment.md",
         "aimeat/src/services/connections/providers-files.ts",
+        "aimeat/src/services/connections/providers-calendar.ts",
         "aimeat/src/server-bootstrap/drain.ts"
       ],
-      "digest": "sha256:dced159d1ca8d2dcb1e38b38"
+      "digest": "sha256:df3d36c5f4f41a3a994652dd"
     },
     "03-shared-responsibility.md": {
       "reviewedOn": "2026-11-22",
@@ -78,7 +79,7 @@
       "digest": "sha256:7d944bc86976f5a1a8fede2c"
     },
     "05-data-protection.md": {
-      "reviewedOn": "2026-11-26",
+      "reviewedOn": "2026-11-28",
       "watches": [
         "aimeat/src/services/classification/defaults.ts",
         "aimeat/src/services/classification/levels.ts",
@@ -326,6 +327,7 @@
       "aimeat/src/services/ai/openrouter-region.ts": "35855149762a3935",
       "docs/operations/production-deployment.md": "a8eb2dedd66b37e6",
       "aimeat/src/services/connections/providers-files.ts": "da32d7a599fad1c0",
+      "aimeat/src/services/connections/providers-calendar.ts": "1b7f34dbf07e1234",
       "aimeat/src/server-bootstrap/drain.ts": "742832ec688b9b52"
     },
     "03-shared-responsibility.md": {

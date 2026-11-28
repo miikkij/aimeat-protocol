@@ -9,6 +9,8 @@
  * @structure OutboundProviderId · AttachField · OAuthEndpoints · ProviderResource · OutboundProvider · OutboundProviderMeta
  * @usage import type { OutboundProvider } from './providers-types.js';
  * @version-history
+ *   v1.2.0 — 2026-11-28 — `google-calendar` joins OutboundProviderId, and OutboundProviderMeta carries
+ *     `resources`: the names a provider can be read by, so discovery says what can be read.
  *   v1.1.0 — 2026-11-02 — The files pair (microsoft-files, microsoft-files-write) and
  *     ProviderWriteResource, the write direction a provider declares (`writeResources`).
  *   v1.0.0 — 2026-10-15 — Moved from providers.ts unchanged.
@@ -27,6 +29,8 @@ export type OutboundProviderId =
   | 'microsoft-mail' | 'microsoft-mail-send'
   // Files come in a READ/WRITE pair for the same reason (providers-files.ts).
   | 'microsoft-files' | 'microsoft-files-write'
+  // The calendar reads and nothing else (providers-calendar.ts); writing would be a provider of its own.
+  | 'google-calendar'
   | 'fake' | 'fake-static' | 'fake-mail';
 
 /**
@@ -224,5 +228,11 @@ export interface OutboundProviderMeta {
   instanceScoped: boolean;
   credentialShape: CredentialShape;
   capabilities: string[];
+  /**
+   * The names that can be read through POST /v1/connections/:id/read/:resource, in the provider's
+   * own order. Empty for a provider that only publishes or sends. A client that looks for a kind of
+   * data (events, messages) finds it here without knowing the provider by name.
+   */
+  resources: string[];
   attachFields: AttachField[] | null;
 }

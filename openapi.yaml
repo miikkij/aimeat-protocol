@@ -77299,8 +77299,9 @@ paths:
                                   type: array
                                   description: >
                                     The vocabulary an app may ask in: publish-post, publish-image,
-                                    publish-video, read-metrics, read-replies, and read-mail and
-                                    send-mail for a mailbox. publish-image is Instagram's, which
+                                    publish-video, read-metrics, read-replies, read-mail and
+                                    send-mail for a mailbox, and read-events for a calendar
+                                    (google-calendar, read-only). publish-image is Instagram's, which
                                     takes no text-only post. read-replies is present where
                                     POST /v1/connections/attempts/{id}/replies can return what
                                     people answered (Mastodon, Bluesky, YouTube, X, Facebook,
@@ -77314,6 +77315,17 @@ paths:
                                   items:
                                     type: string
                                     example: read-metrics
+                                resources:
+                                  type: array
+                                  description: >
+                                    The names that can be read through
+                                    POST /v1/connections/{id}/read/{resource}, in the provider's own
+                                    order: `events` on google-calendar, `messages`, `message`,
+                                    `attachment`, `profile` and `sendAs` on google-mail. Empty for a
+                                    provider that only publishes or sends.
+                                  items:
+                                    type: string
+                                    example: events
                                 nodeConfigured:
                                   type: boolean
                                   description: >
@@ -78751,7 +78763,9 @@ paths:
           in: path
           required: true
           description: >
-            A name the provider declares. Gmail offers `messages`, `message` and `profile`.
+            A name the provider declares (`resources` in GET /v1/connections/providers). Gmail
+            offers `messages`, `message`, `attachment`, `profile` and `sendAs`; Google Calendar
+            offers `events`.
           schema:
             type: string
       requestBody:
@@ -78760,6 +78774,16 @@ paths:
           Parameters for that resource. Gmail's `messages` takes `limit` (default 25, max 100),
           `query` (Gmail's own search syntax) and `page_token`; `message` takes `id` and an optional
           `format` of `full` or `raw`. `attachment` takes `message_id` and `attachment_id`.
+
+
+          Google Calendar's `events` reads the primary calendar, read-only: `from` and `to` are ISO
+          8601 dates or times (default: now and a week later; a time without a zone is UTC), `limit`
+          is clamped to 1..250 (default 100), and `page_token` carries on from Google's
+          `nextPageToken`. Recurring events come as their single occurrences, in start order. The
+          answer is Google's own events.list JSON (`items` with `id`, `start`, `end`, `summary`,
+          `attendees`, `location`, `description`). A date that is not ISO 8601, or an end before the
+          start, is 400 BAD_PARAMETERS before Google is asked. No parameter names another calendar
+          or another host.
 
 
           One answer is capped at 4 MB, which is about 3 MB of attachment after base64. With
@@ -78788,6 +78812,17 @@ paths:
                   type: string
                 key:
                   type: string
+                from:
+                  type: string
+                  description: With resource `events`, the start of the window, an ISO 8601 date or time.
+                  example: '2026-12-01T00:00:00Z'
+                to:
+                  type: string
+                  description: With resource `events`, the end of the window, an ISO 8601 date or time.
+                  example: '2026-12-08T00:00:00Z'
+                limit:
+                  type: integer
+                  description: How many items; each resource clamps it (`events` 1..250, default 100).
       responses:
         '201':
           description: "The attachment was stored (`store: true`). The answer names the file, not its bytes."

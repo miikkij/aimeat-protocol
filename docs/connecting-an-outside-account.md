@@ -1,11 +1,13 @@
 <!--
 @file connecting-an-outside-account.md
-@description Outbound connections: how a person attaches their own Gmail, Outlook, SharePoint and
-  OneDrive, LinkedIn, X, Mastodon, Bluesky, YouTube, Facebook Page, Instagram or Reddit account to
-  this node, what the node can then do with it, and what it deliberately cannot. Covers the read
-  direction, the send direction, the write direction, bring-your-own application, the Google alias
-  path, and Microsoft's three differences.
+@description Outbound connections: how a person attaches their own Gmail, Google Calendar, Outlook,
+  SharePoint and OneDrive, LinkedIn, X, Mastodon, Bluesky, YouTube, Facebook Page, Instagram or
+  Reddit account to this node, what the node can then do with it, and what it deliberately cannot.
+  Covers the read direction, the send direction, the write direction, bring-your-own application,
+  the Google alias path, and Microsoft's three differences.
 @version-history
+  2026-11-28 — google-calendar (read-only, the events resource) and the `resources` list in provider
+    discovery.
   2026-11-15 — facebook, instagram and reddit in the provider list and the configuration, and the
     history and replies tools; which settings change without a restart.
   2026-11-02 — SharePoint and OneDrive: the microsoft-files read/write pair, the token-free download,
@@ -54,6 +56,7 @@ The full list, from `GET /v1/connections/providers`:
 | `microsoft-mail-send` | sends through it | `send-mail` |
 | `microsoft-files` | reads SharePoint and OneDrive: sites, libraries, files, lists | `read-files` |
 | `microsoft-files-write` | writes there too: files, folders, list rows | `read-files`, `write-files` |
+| `google-calendar` | reads the events of the main Google calendar, and changes nothing (`calendar.readonly`) | `read-events` |
 | `linkedin` | publishing | `publish-post` |
 | `x`, `bluesky` | publishing, metrics and the replies to a post | `publish-post`, `read-metrics`, `read-replies` |
 | `mastodon` | publishing, metrics and the replies to a post | `publish-post`, `publish-video`, `read-metrics`, `read-replies` |
@@ -62,7 +65,9 @@ The full list, from `GET /v1/connections/providers`:
 
 Every entry says whether **this node** holds an application for it. When it does not, somebody who
 brings their own application can still use it, so a missing registration removes an option from
-nobody.
+nobody. Every entry also names its `resources`: what can be read from a connection to it through
+`POST /v1/connections/{id}/read/{resource}` (`events` on `google-calendar`), and an empty list when
+nothing can.
 
 ## How a connection is made
 
@@ -138,6 +143,24 @@ Gmail returns a message as a **tree of parts** with the text in base64url — wh
 `-` for `+`, `_` for `/`, and the padding is usually missing. Prefer `text/plain` and fall back to
 stripping the HTML. Attachments come by reference; fetching one is a real download on the person's
 own allowance, and most of the time the answer is already in the text.
+
+### A Google calendar
+
+`google-calendar` reads the events of the person's main Google calendar and nothing else. It asks
+for `calendar.readonly` alone, so it cannot add, change or remove an event, and the account it
+connects is named by the primary calendar itself (its id is the account's address), with no second
+scope. It has one resource:
+
+```
+POST /v1/connections/:id/read/events    { from: "2026-12-01T00:00:00Z", to: "2026-12-08T00:00:00Z", limit: 100 }
+```
+
+`from` and `to` are ISO 8601 dates or times; without them the window is now and a week later, and a
+time without a zone is UTC. `limit` is clamped to 1..250 (default 100), and `page_token` carries on
+from Google's `nextPageToken`. A recurring event comes as its occurrences, in start order. The answer
+is Google's own `events.list` JSON, passed through: `items` with `id`, `start` (`dateTime` or `date`),
+`end`, `summary`, `attendees`, `location` and `description`. The path is always the primary calendar:
+no parameter names another calendar or another host.
 
 ## Sending mail through your own mailbox
 
@@ -363,3 +386,8 @@ restricted scope, which means the application is either verified or in testing m
 `gmail.readonly` is restricted too, so an existing Gmail read connection already answers this — but
 check the console rather than assuming. Microsoft has no equivalent review, so the Outlook path can
 be in production first.
+
+**The calendar uses the same Google client.** Before `google-calendar` works, enable the Google
+Calendar API in the same Google Cloud project and add the `calendar.readonly` scope to its OAuth
+consent screen. Google counts `calendar.readonly` as a sensitive scope, not a restricted one, so it
+needs the app's verification for production use but no security assessment.

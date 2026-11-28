@@ -34,6 +34,9 @@
  *   - Phase 5: aimeat_connection_history and aimeat_connection_replies
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=mcp-mail-connection-tools
  * @version-history
+ *   2026-11-28 — 1a-calendar and 4e: the read-only Google calendar is listed with its `events` resource,
+ *     and the owner's calendar is read over REST by an agent with connections:read-as-owner, refused to
+ *     one without it (403) and to another owner's agent (404).
  *   2026-10-27 — Its own node is on suitePort block 30200, out of the range the claims board hands out.
  *   2026-10-17 — 2b, 2c, 3b: a tool missing only one-press words is listed (permission ask,
  *     mcp/permission-ask-gate.ts), so the plain agent's calls are asserted as SCOPE_DENIED with the
@@ -208,6 +211,15 @@ try {
         assert(ids.includes('google-mail') && ids.includes('google-mail-send'), `ids: ${ids}`);
         assert(!r.text.includes('google-client-secret'), 'the client secret is in the answer');
     });
+    await test('1a-calendar. the read-only Google calendar is listed with its events resource, as REST lists it', async () => {
+        const r = await callTool(sMail, 'aimeat_connection_providers', {});
+        const cal = (r.data.providers ?? []).find((p: any) => p.id === 'google-calendar');
+        assert(cal, `no google-calendar: ${r.text.slice(0, 300)}`);
+        assert(JSON.stringify(cal.capabilities) === '["read-events"]' && JSON.stringify(cal.resources) === '["events"]',
+            `capabilities ${JSON.stringify(cal.capabilities)} resources ${JSON.stringify(cal.resources)}`);
+        const mail = (r.data.providers ?? []).find((p: any) => p.id === 'google-mail');
+        assert(Array.isArray(mail.resources) && mail.resources.includes('messages'), `google-mail resources ${JSON.stringify(mail.resources)}`);
+    });
     await test('1b. with connections switched off on the node, the tool refuses and says so', async () => {
         config.connectionsEnabled = false;
         try {
@@ -375,6 +387,26 @@ try {
         assert(!read.isError && read.text.includes('Invoice m3'), `read: ${read.text.slice(0, 300)}`);
         const rest = await api(`/v1/connections/${ownerConn}/read/message`, { bearer: ownerreader.token, body: { id: 'm3' } });
         assert(rest.status === 200 && JSON.stringify(rest.data?.data).includes('Invoice m3'), `REST read: ${rest.status} ${JSON.stringify(rest.data?.error)}`);
+    });
+    await test('4e. the owner\'s calendar is read by an agent with connections:read-as-owner, and refused to one without it', async () => {
+        const CAL = `ownercal-${stamp}@mail.example.test`;
+        const calConn = await ownerConnects(alice.token, 'google-calendar', CAL);
+        const span = { from: '2026-12-01T00:00:00Z', to: '2026-12-04T00:00:00Z', limit: 100 };
+        const mark = up.mark();
+        const refused = await api(`/v1/connections/${calConn}/read/events`, { bearer: mailbot.token, body: span });
+        assert(refused.status === 403 && refused.data?.error?.code === 'READ_AS_OWNER_REQUIRED', `without the word: ${refused.status} ${JSON.stringify(refused.data?.error)}`);
+        assert(!/mailbox/i.test(refused.data.error.message), `the refusal calls a calendar a mailbox: ${refused.data.error.message}`);
+        const other = await api(`/v1/connections/${calConn}/read/events`, { bearer: bobbot.token, body: span });
+        assert(other.status === 404, `another owner's agent: ${other.status} ${JSON.stringify(other.data?.error)}`);
+        assert(!up.since(mark).some((c) => c.path.startsWith('/calendar/')), 'a refused read reached Google');
+        const listed = await callTool(sOwnerReader, 'aimeat_connection_list', {});
+        const row = (listed.data.connections ?? []).find((c: any) => c.id === calConn);
+        assert(row && row.provider === 'google-calendar' && row.holder === 'owner', `the agent's list: ${listed.text.slice(0, 300)}`);
+        const r = await api(`/v1/connections/${calConn}/read/events`, { bearer: ownerreader.token, body: span });
+        assert(r.status === 200, `read: ${r.status} ${JSON.stringify(r.data?.error)}`);
+        const items = r.data?.data?.data?.items ?? [];
+        assert(items.length === 2 && items[0].start.dateTime === '2026-12-01T00:00:00.000Z' && items[0].attendees[0].displayName === 'Carol',
+            `items: ${JSON.stringify(items).slice(0, 300)}`);
     });
 
     // ── Phase 5: what was published, and what came back ──

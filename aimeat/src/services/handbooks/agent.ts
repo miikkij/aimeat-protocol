@@ -7,6 +7,7 @@
  *   and the other surface handbooks so they never get tangled). Tool list mirrors
  *   src/tool-catalog/surfaces.ts → MCP_SURFACES.agent.
  * @version-history
+ *   v1.91.0 -- 2026-11-28 -- A Google calendar: google-calendar reads the main calendar, over REST read/events.
  *   v1.90.0 -- 2026-11-27 -- An app's membership is bought with a checkout item { kind: "membership" }.
  *   v1.89.1 -- 2026-11-27 -- An operator service is switched on for the owner's account, not "for everyone".
  *   v1.89.0 -- 2026-11-26 -- A required operator agent: do not try to remove, stop or narrow it; say why and
@@ -665,6 +666,12 @@ person's file, and the answer says where it came from (its address, eTag and las
 read), makes a folder or adds or changes a list row. Say what you will write and where before you do
 it: other people use that library. A copy goes stale when the library changes: \`what: "changes"\` with
 the last token says what did.
+
+**A Google calendar — what is coming up.** A connection to \`google-calendar\` reads the events of the
+person's main Google calendar and can change nothing (\`aimeat_connection_start\` gives the sign-in
+address). Read it over REST: \`POST /v1/connections/{id}/read/events\` with \`{ from, to, limit }\` (ISO
+dates, at most 250 events) answers Google's own event list. It takes \`connections:read-through\`, and
+\`connections:read-as-owner\` as well when the calendar is your owner's.
 
 **Mail refinery — a mailbox into records.** A refinery definition (the owner's memory record
 \`<prefix>.config\`: a mailbox from \`aimeat_connection_list\`, an organism workspace, a start date, the

@@ -24,6 +24,8 @@
  * @usage const { up, restore } = installFakeUpstreams(); try { ... } finally { restore(); }
  * @version-history
  *   v1.0.0 — 2026-09-08 — Initial, for test/e2e-mail-connections.ts.
+ *   v1.2.0 — 2026-11-28 — Google Calendar: the primary calendar (the account's identity) and
+ *     events.list, for the read-only `google-calendar` provider.
  *   v1.1.0 — 2026-09-08 — The publishing and metric surfaces, for test/e2e-publish-upstreams.ts:
  *     Mastodon media with its transcode wait, YouTube's stateful resumable session and its resume
  *     probe, Bluesky createRecord and getPostThread, the LinkedIn image pair, and the metric reads
@@ -612,6 +614,25 @@ async function route(up: FakeUpstreams, url: URL, call: RecordedCall): Promise<R
   if (host === 'www.googleapis.com') {
     if (path === '/oauth2/v3/userinfo') {
       return json({ sub: 'google-sub-0001', email: up.mailbox, email_verified: true });
+    }
+    // Google Calendar: the primary calendar names the account, and events.list answers in its own
+    // shape, echoing the window it was asked for so a test sees what the node sent.
+    if (path === '/calendar/v3/calendars/primary') {
+      return json({ kind: 'calendar#calendar', id: up.mailbox, summary: up.mailbox, timeZone: 'Europe/Helsinki' });
+    }
+    if (path === '/calendar/v3/calendars/primary/events') {
+      return json({
+        kind: 'calendar#events', summary: up.mailbox, timeZone: 'Europe/Helsinki',
+        items: [
+          {
+            id: 'ev-1', status: 'confirmed', summary: 'Planning with Carol',
+            start: { dateTime: url.searchParams.get('timeMin') }, end: { dateTime: url.searchParams.get('timeMax') },
+            attendees: [{ email: 'carol@example.test', displayName: 'Carol' }, { email: up.mailbox, self: true }],
+            location: 'Room 2', description: 'Agenda in the shared folder.',
+          },
+          { id: 'ev-2', status: 'confirmed', summary: 'Holiday', start: { date: '2026-12-24' }, end: { date: '2026-12-27' } },
+        ],
+      });
     }
     if (path === '/youtube/v3/channels') {
       return json({ items: [{ id: 'UCfake0001', snippet: { title: 'The Test Channel' } }] });
