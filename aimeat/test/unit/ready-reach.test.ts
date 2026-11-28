@@ -17,7 +17,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { describe, it, expect } from 'vitest';
-import { changedToolNames, codeReach, FULL_SWEEP, openapiChangedRoutes, registeredSuites } from '../../scripts/lib/ready-reach.js';
+import { changedToolNames, codeReach, FULL_SWEEP, openapiChangedRoutes, registeredSuites, methodsOnLines, storageMethodNames } from '../../scripts/lib/ready-reach.js';
 
 const repo = path.resolve(process.cwd(), '..');
 
@@ -27,6 +27,25 @@ describe('codeReach', () => {
     expect(codeReach(repo, ['aimeat/package.json']).full).not.toBeNull();
     expect(FULL_SWEEP.test('openapi.yaml')).toBe(false);
   });
+
+  it('narrows a storage method file to the suites that reach the code calling its methods', () => {
+    const text = [
+      'function toRow(r) {', '  return r;', '}',          // 1-3: a helper, not a method
+      'export const m = {',                                // 4
+      '  async listThings(this: S) {', '    return 1;', '  },',   // 5-7
+      '  async countThings(this: S, q: Q) {', '    if (q) return 2;', '  },', // 8-10
+      '};', 'function tail() {', '  return 3;', '}',       // 11-14: after the object
+    ].join('\n');
+    expect(methodsOnLines(text, new Set([9]))).toEqual(['countThings']);
+    expect(methodsOnLines(text, new Set([2, 13]))).toEqual([]);
+    expect(methodsOnLines(text, new Set())).toEqual(['listThings', 'countThings']);
+
+    const file = 'aimeat/src/storage/providers/postgres-kysely/methods/ai-provenance.ts';
+    expect(storageMethodNames(repo, file)).toEqual(expect.arrayContaining(['aiProvenanceFacets', 'createAiProvenance']));
+    expect(codeReach(repo, [file]).full).toBeNull();
+    // The provider's own wiring is still on every request's path.
+    expect(codeReach(repo, ['aimeat/src/storage/providers/postgres-kysely/index.ts']).full).toMatch(/every request/);
+  }, 180_000);
 
   it('runs a few suites for a boot change, since every suite starts a node', () => {
     const r = codeReach(repo, ['aimeat/src/server-bootstrap/service-init.ts']);

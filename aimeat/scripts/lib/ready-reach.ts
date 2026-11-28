@@ -26,6 +26,9 @@
  *   request passes through (middleware, auth, storage, config, the generated types, the
  *   dependencies) cannot be narrowed this way and runs the whole sweep.
  *
+ *   A STORAGE METHOD FILE IS NARROWED. A file under src/storage/providers/<p>/methods/ declares
+ *   storage methods; the code that calls them is where the walk starts, as for a setting.
+ *
  *   THE TOOL CATALOG. Nearly every route imports it, so a definition under src/tool-catalog/definitions/
  *   is not followed through importers: it reaches the suites that call the tools on its changed lines
  *   by name. A changed MCP module picks the suites that call the tools it names.
@@ -38,9 +41,12 @@
  *   OUTSIDE src/. A served browser library (src/static/sdk-libs/, public/lib/) or a page under
  *   public/ is reached by a suite that names its file. The Python package (python/) has its own tests
  *   and reaches no node suite.
- * @structure FULL_SWEEP · changedToolNames(repo, file, base) · openapiChangedRoutes(repo, base) · registeredSuites(aimeat) · codeReach(repo, files)
+ * @structure FULL_SWEEP · storageMethodNames(repo, file) · changedToolNames(repo, file, base) · openapiChangedRoutes(repo, base) · registeredSuites(aimeat) · codeReach(repo, files)
  * @usage const reach = codeReach(repo, codeFiles);   // scripts/lib/ready-scope.ts readyScope()
  * @version-history
+ *   v1.6.0 — 2026-11-28 — A storage provider's method file runs the suites that reach the code calling
+ *     its methods, not the whole sweep (Jouni, 2026-11-28: a one-file storage change ran the full sweep
+ *     on both backends for hours).
  *   v1.5.1 — 2026-11-28 — A suite the coverage map names and the candidate removed is left out: the
  *     runner refused the unknown name and the run ended without a result.
  *   v1.5.0 — 2026-11-25 — Without the map, a changed file is held to COMMON_SHARE as a whole: the
@@ -73,6 +79,68 @@ export const FULL_SWEEP = /^(?:aimeat\/src\/(?:middleware|auth|storage|generated
  * (test/helpers/wait-for-server.ts).
  */
 const CONTRACT_READERS = [/\/openapi\.json/, /'openapi\.yaml'\)/];
+
+/**
+ * A storage provider's method file. Its methods are merged onto the provider class, which only the
+ * bootstrap imports, so following importers reaches nothing; and the file is under src/storage/, which
+ * FULL_SWEEP names. What it changes is the storage methods whose lines changed, so a change reaches the
+ * code that calls those methods (`.aiProvenanceFacets(`), and the walk starts there. A method file that
+ * declares no method this can read (a helper module of the provider) still runs the whole sweep.
+ */
+const STORAGE_METHODS = /^aimeat\/src\/storage\/providers\/[^/]+\/methods\/[^/]+\.ts$/;
+const NOT_A_METHOD = new Set(['if', 'for', 'while', 'switch', 'catch', 'return', 'function', 'constructor']);
+
+const METHOD_DECL = /^ {2}(?:async\s+)?([a-zA-Z_]\w*)\s*\(/;
+
+/**
+ * The storage methods of a provider method file's text whose declaration or body holds one of
+ * `lines` (1-based): a method runs from its `  async name(` line, at the object's own indent, to the
+ * next one. With no lines, every method the text declares.
+ */
+export function methodsOnLines(text: string, lines: Set<number>): string[] {
+  const names = new Set<string>();
+  let current: string | null = null;
+  text.split('\n').forEach((line, i) => {
+    const m = METHOD_DECL.exec(line);
+    if (m && !NOT_A_METHOD.has(m[1]!)) current = m[1]!;
+    else if (/^\S/.test(line)) current = null;   // back at the top level: a helper, not a method
+    if (current && (lines.size === 0 || lines.has(i + 1))) names.add(current);
+  });
+  return [...names];
+}
+
+/**
+ * The storage methods a change to a provider method file touched, since `base`. A new file, or one
+ * with no changed line to place, names every method it declares; a removed file names none, and so
+ * runs the whole sweep.
+ */
+export function storageMethodNames(repo: string, file: string, base = 'origin/main'): string[] {
+  const abs = path.join(repo, file);
+  if (!existsSync(abs)) return [];
+  const lines = new Set<number>();
+  let diff = '';
+  try { diff = execFileSync('git', ['diff', '-U0', base, '--', file], { cwd: repo, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }); } catch { /* no base: every method */ }
+  for (const h of diff.matchAll(/^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@/gm)) {
+    const start = Number(h[1]), count = h[2] === undefined ? 1 : Number(h[2]);
+    for (let i = start; i < start + Math.max(count, 1); i++) lines.add(i);
+  }
+  const text = readFileSync(abs, 'utf8');
+  const touched = methodsOnLines(text, lines);
+  return touched.length ? touched : methodsOnLines(text, new Set());
+}
+
+/** The source files outside src/storage/ that call one of `names` as a method. */
+function storageMethodCallers(repo: string, names: string[], srcDir: string): string[] {
+  const calls = names.map(n => `.${n}(`);
+  const callers: string[] = [];
+  for (const f of walk(srcDir)) {
+    const rel = path.relative(repo, f).split(path.sep).join('/');
+    if (rel.startsWith('aimeat/src/storage/')) continue;
+    const src = readFileSync(f, 'utf8');
+    if (calls.some(c => src.includes(c))) callers.push(path.normalize(f));
+  }
+  return callers;
+}
 
 /**
  * The tool definitions. Nearly every route imports the tool catalog, so following importers from a
@@ -274,7 +342,10 @@ export function registeredSuites(aimeat: string): string[] {
 
 /** The E2E suites the changed code files can reach (see the header). `files` are repo-relative. */
 export function codeReach(repo: string, files: string[], base = 'origin/main'): CodeReach {
-  const full = files.find(f => FULL_SWEEP.test(f));
+  // A provider method file whose methods can be read is narrowed below, not swept whole.
+  const methodNames = new Map<string, string[]>();
+  for (const f of files) if (STORAGE_METHODS.test(f)) { const n = storageMethodNames(repo, f, base); if (n.length) methodNames.set(f, n); }
+  const full = files.find(f => FULL_SWEEP.test(f) && !methodNames.has(f));
   if (full) return { full: `${full} is on every request's path`, suites: [] };
   const contract = files.includes('openapi.yaml') ? openapiChangedRoutes(repo, base) : [];
   if (contract === null) return { full: 'openapi.yaml changed its security or cannot be read on both sides', suites: [] };
@@ -330,8 +401,10 @@ export function codeReach(repo: string, files: string[], base = 'origin/main'): 
     // few that the shared /mcp route picks.
     if (f.startsWith('aimeat/src/mcp/') && existsSync(abs)) for (const m of readFileSync(abs, 'utf8').matchAll(/['"](aimeat_[a-z0-9_]+)['"]/g)) tools.add(m[1]!);
     if (!f.startsWith('aimeat/src/')) continue;
-    // A configuration file: start from the code that reads the settings it changed.
-    const starts = CONFIG.test(f) ? settingReaders(repo, f, base, srcDir) : [abs];
+    // A configuration file: start from the code that reads the settings it changed. A storage method
+    // file: start from the code that calls its methods.
+    const starts = CONFIG.test(f) ? settingReaders(repo, f, base, srcDir)
+      : methodNames.has(f) ? storageMethodCallers(repo, methodNames.get(f)!, srcDir) : [abs];
     // Follow the importers, not through the bootstrap and not through the configuration's type.
     const reached = new Set<string>();
     walks.push(reached);
