@@ -79,7 +79,7 @@
       "digest": "sha256:0a8e451f5e480c425b9a222a"
     },
     "node:aimeat-goal-recipes": {
-      "reviewedOn": "2026-11-22",
+      "reviewedOn": "2026-11-28",
       "watches": [
         "aimeat/src/tool-catalog/definitions/goals.ts",
         "aimeat/src/services/journey-state.ts",
@@ -87,17 +87,17 @@
         "aimeat/src/services/app/organism-wall.ts",
         "aimeat/public/views/goal-start.js"
       ],
-      "digest": "sha256:e0fed4d4d196dabda52701b4"
+      "digest": "sha256:5eee4f47352006497b9222b4"
     },
     "node:aimeat-find-my-app": {
-      "reviewedOn": "2026-11-27",
+      "reviewedOn": "2026-11-28",
       "watches": [
         "aimeat/src/mcp/apps.ts",
         "aimeat/src/tool-catalog/definitions/apps-publish.ts",
         "aimeat/src/services/usage/usage-read.ts",
         "aimeat/public/views/appcat.js"
       ],
-      "digest": "sha256:45bca02790bb650256229d74"
+      "digest": "sha256:e3d166fbcbc1e765599fce99"
     },
     "node:aimeat-open-items": {
       "reviewedOn": "2026-11-15",
@@ -137,13 +137,13 @@
       "note": "The order an AI follows (find, show, ask), the AI level the node enforces on an answer, the close with thanks and keep, the owner's choices an AI may only lower, and the operator's report tools are decided in these five files."
     },
     "node:aimeat-guided-journey": {
-      "reviewedOn": "2026-11-27",
+      "reviewedOn": "2026-11-28",
       "watches": [
         "aimeat/src/services/journey-state.ts",
         "aimeat/public/views/home/journey-roads.js",
         "aimeat/public/views/home/journey-prompts.js"
       ],
-      "digest": "sha256:b0fd8caf362015253ebe18c9",
+      "digest": "sha256:b24c7a82da4840bdd4b89ca5",
       "note": "The stages, the roads and the record journey.state are defined in journey-state.ts; the home's road question and the first note's key are in the two home files."
     },
     "node:aimeat-organisms": {
@@ -558,7 +558,7 @@
       "note": "The build specs it routes to, the publish answer's next_steps it tells the builder to read whole, and the bundled-agent files it names."
     },
     "project:aimeat-design-language": {
-      "reviewedOn": "2026-11-27",
+      "reviewedOn": "2026-11-28",
       "watches": [
         "aimeat/public/css/theme.css",
         "aimeat/public/css/poster.css",
@@ -568,7 +568,7 @@
         "aimeat/src/services/themes/tiilitaivas.ts",
         "aimeat/src/services/themes/selkea.ts"
       ],
-      "digest": "sha256:7fe9b21cea4d5d7842c6030c",
+      "digest": "sha256:c83e740f865138cfb2c2f672",
       "note": "The repo copy is the source of node:aimeat-design-language; security/design-language-publish.json and pnpm check:design-language-publish say whether the node holds this text."
     },
     "project:aimeat-frontend-verify": {
@@ -643,7 +643,7 @@
         "aimeat/scripts/gate.ts",
         "aimeat/test/run-e2e-ci.ts"
       ],
-      "digest": "sha256:b7ad54dc5e9c02b4d1e350cc",
+      "digest": "sha256:5c14aaf1e54c4199cead3d3f",
       "note": "Cloudflare's skill pinned at c1c8a8c (UPSTREAM.md); the AIMEAT purpose guard states the test order and the purpose tier that gate.ts and run-e2e-ci.ts implement."
     },
     "agent:browser-verifier": {
@@ -660,7 +660,7 @@
         "aimeat/scripts/gate.ts",
         "aimeat/test/run-e2e-ci.ts"
       ],
-      "digest": "sha256:b7ad54dc5e9c02b4d1e350cc",
+      "digest": "sha256:5c14aaf1e54c4199cead3d3f",
       "note": "It runs pnpm gate and names the tiers and the E2E runner's command line."
     },
     "agent:module-builder": {
@@ -857,7 +857,7 @@
       "aimeat/src/services/themes/tokens.ts": "7178b915f0c271ee",
       "aimeat/src/services/app-ui/signature-tokens.ts": "3e2b6b25cc6e44d8",
       "aimeat/src/services/themes/tiilitaivas.ts": "5b4513bcfaeaa121",
-      "aimeat/src/services/themes/selkea.ts": "d7916062a0f32e60"
+      "aimeat/src/services/themes/selkea.ts": "007858e5d006ee4c"
     },
     "project:aimeat-frontend-verify": {
       "aimeat/scripts/sandbox.ts": "211c8fbd99a62b9c",
@@ -925,7 +925,7 @@
     },
     "node:aimeat-guided-journey": {
       "aimeat/src/services/journey-state.ts": "c50367fb9a2a399b",
-      "aimeat/public/views/home/journey-roads.js": "36751702d4907f50",
+      "aimeat/public/views/home/journey-roads.js": "1d3486c4ee240f75",
       "aimeat/public/views/home/journey-prompts.js": "45c0115656dff6c3"
     },
     "node:aimeat-organisms": {
@@ -1048,7 +1048,7 @@
       "aimeat/src/mcp/apps.ts": "649c0744d606db11",
       "aimeat/src/tool-catalog/definitions/apps-publish.ts": "fe5938f7a46b5409",
       "aimeat/src/services/usage/usage-read.ts": "84149fb8bd919615",
-      "aimeat/public/views/appcat.js": "e6f1676f8eef7d07"
+      "aimeat/public/views/appcat.js": "3b50186cd84bd80a"
     },
     "node:aimeat-ask-someone-who-knows": {
       "aimeat/src/services/help/questions.ts": "48bd731a5654dfa6",
@@ -1059,14 +1059,14 @@
     },
     "project:security-audit": {
       "aimeat/scripts/gate.ts": "89d16397c4217803",
-      "aimeat/test/run-e2e-ci.ts": "8bc923a9e390bcb7"
+      "aimeat/test/run-e2e-ci.ts": "b78c4c591f8cb8f2"
     },
     "agent:browser-verifier": {
       "aimeat/scripts/sandbox.ts": "211c8fbd99a62b9c"
     },
     "agent:gatekeeper": {
       "aimeat/scripts/gate.ts": "89d16397c4217803",
-      "aimeat/test/run-e2e-ci.ts": "8bc923a9e390bcb7"
+      "aimeat/test/run-e2e-ci.ts": "b78c4c591f8cb8f2"
     },
     "agent:module-builder": {
       "aimeat/test/unit/phaser-stub.mjs": "92093f158d0eb222"
@@ -1087,7 +1087,7 @@
       "aimeat/src/services/journey-state.ts": "c50367fb9a2a399b",
       "aimeat/src/services/ai-standing/view.ts": "4745ec5c41af7335",
       "aimeat/src/services/app/organism-wall.ts": "8fa23d3b929f7427",
-      "aimeat/public/views/goal-start.js": "5dcc5bff67bc1750"
+      "aimeat/public/views/goal-start.js": "8b792e8fafb6271f"
     }
   }
 }
