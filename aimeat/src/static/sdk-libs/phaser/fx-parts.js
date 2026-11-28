@@ -19,8 +19,11 @@
  *   mean · flow
  * @usage  import { strip, box, ring, fitZones, merge, slowed, mean, flow } from './fx-parts.js';
  * @version-history
+ *   v1.2.1 — 2026-11-28 — A particle strip is drawn through bake() and its cells cut with cut()
+ *     (sharp.js): at the screen's density in a sharp game, and as before in any other.
  *   v1.2.0 — 2026-09-02 — Initial: extracted from fx.js as written, nothing changed.
  */
+import { bake, cut } from './sharp.js';
 
 /** Emissions are spread over frames; past this many per second, particles come in groups. */
 const MAX_PER_SECOND = 60;
@@ -104,13 +107,11 @@ export function strip(scene, shape, colours) {
   if (scene.textures && scene.textures.exists(key)) {
     return { key: key, frames: frames.length === 1 ? frames[0] : frames };
   }
-  const g = scene.make.graphics({ add: false });
   const cell = size.w + CELL_GAP;
-  for (let i = 0; i < colours.length; i++) drawCell(g, shape, colours[i], i * cell, size.w, size.h);
-  g.generateTexture(key, cell * colours.length, size.h);
-  g.destroy();
-  const texture = scene.textures.get(key);
-  for (let i = 0; i < colours.length; i++) texture.add(frames[i], 0, i * cell, 0, size.w, size.h);
+  const texture = bake(scene, key, cell * colours.length, size.h, function (g) {
+    for (let i = 0; i < colours.length; i++) drawCell(g, shape, colours[i], i * cell, size.w, size.h);
+  });
+  for (let i = 0; i < colours.length; i++) cut(scene, texture, frames[i], i * cell, 0, size.w, size.h);
   return { key: key, frames: frames.length === 1 ? frames[0] : frames };
 }
 

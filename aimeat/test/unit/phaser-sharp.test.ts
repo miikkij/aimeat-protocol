@@ -53,6 +53,7 @@ function fakePhaser() {
     this.matrixExternal.matrix.set([1, 0, 0, 1, this._x, this._y]);
     this.matrixExternal.multiply(this.matrix, this.matrixCombined);
   };
+  Camera.prototype.setSize = function (w: number, h: number) { this._width = w; this._height = h; return this; };
   Camera.prototype.getWorldPoint = function (x: number, y: number, out: any) {
     const m = this.matrixCombined.matrix;
     const o = out || {};
@@ -148,6 +149,29 @@ describe('sharp.js: the canvas', () => {
     g.scale.refresh();
     expect(g.scale.refreshArgs.every((a) => a[0] === -1 && a[1] === -1)).toBe(true);
     expect(g.scale.displayScale.x).toBeCloseTo(960 / 1340, 6);
+    view.destroy();
+  });
+
+  it("under 'resize' the box in CSS pixels is the game size, and the buffer is that times the density", () => {
+    const Phaser = fakePhaser() as any;
+    const g = fakeGame();
+    // A camera that covers the game, as every scene's main camera does.
+    const cam = new Phaser.Cameras.Scene2D.Camera(0, 0, 960, 540);
+    g.scene.scenes.push({ cameras: { cameras: [cam] } });
+    let box = frame(0, 60, 1340.6, 760);
+    const host = { getBoundingClientRect: () => box.getBoundingClientRect() };
+    const view = sharp.install(Phaser, g, host, { width: 960, height: 540, smooth: true, follow: true });
+    expect([g.scale.gameSize.width, g.scale.gameSize.height]).toEqual([1340, 760]);
+    expect([g.canvas.width, g.canvas.height]).toEqual([2680, 1520]);
+    expect([cam._width, cam._height]).toEqual([1340, 760]);
+    expect(g.scale.displayScale.x).toBeCloseTo(1, 6);
+    expect(view.scale()).toBeCloseTo(2, 6);
+    // The box changes: the game size follows, and so does the camera that covered it.
+    box = frame(0, 60, 800, 600);
+    view.apply();
+    expect([g.scale.gameSize.width, g.scale.gameSize.height]).toEqual([800, 600]);
+    expect([g.canvas.width, g.canvas.height]).toEqual([1600, 1200]);
+    expect([cam._width, cam._height]).toEqual([800, 600]);
     view.destroy();
   });
 

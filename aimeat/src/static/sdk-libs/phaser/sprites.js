@@ -34,6 +34,8 @@
  *   // in update(): pad.update(); me.update(pad);
  *   me.on('land', () => j.burst(me.sprite.x, me.sprite.y, 'dust'));
  * @version-history
+ *   v1.2.1 — 2026-11-28 — A generated sheet is drawn through bake() and its cells cut with cut()
+ *     (sharp.js): at the screen's density in a sharp game, and as before in any other.
  *   v1.2.0 — 2026-09-02 — Initial: generated sheets for seven kinds, animations() for loaded
  *     sheets, the actor with its state machine, and spriteFromLibrary().
  */
@@ -41,6 +43,7 @@ import { reducedMotion } from '../atelier/dom.js';
 import { look } from './tokens.js';
 import { KINDS, plan, palette, draw } from './sprites-draw.js';
 import { actor } from './sprites-actor.js';
+import { bake, cut } from './sharp.js';
 
 export { actor };
 
@@ -141,20 +144,20 @@ export function spriteSheet(scene, spec) {
   const rows = Math.ceil(total / columns);
 
   if (!scene.textures.exists(key)) {
-    const g = scene.make.graphics({ add: false });
-    for (const clip of p.clips) {
-      for (let i = 0; i < clip.count; i++) {
-        const cell = clip.start + i;
-        draw(kind, g, clip.name, i, (cell % columns) * w, Math.floor(cell / columns) * h, w, h, pal);
+    // bake() draws at the screen's density in a sharp game (sharp.js) and exactly as before in
+    // any other; the sheet and its cells still measure w by h.
+    const texture = bake(scene, key, columns * w, rows * h, function (g) {
+      for (const clip of p.clips) {
+        for (let i = 0; i < clip.count; i++) {
+          const cell = clip.start + i;
+          draw(kind, g, clip.name, i, (cell % columns) * w, Math.floor(cell / columns) * h, w, h, pal);
+        }
       }
-    }
-    g.generateTexture(key, columns * w, rows * h);
-    g.destroy();
+    });
     // generateTexture leaves one whole-sheet frame; the cells are cut out by hand, numbered
     // from 0, which is exactly what a loaded spritesheet looks like from here on.
-    const texture = scene.textures.get(key);
     for (let i = 0; i < total; i++) {
-      texture.add(i, 0, (i % columns) * w, Math.floor(i / columns) * h, w, h);
+      cut(scene, texture, i, (i % columns) * w, Math.floor(i / columns) * h, w, h);
     }
   }
 

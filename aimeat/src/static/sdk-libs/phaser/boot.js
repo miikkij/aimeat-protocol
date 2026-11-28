@@ -32,6 +32,10 @@
  *   const h = await game({ parent: '#stage', scale: 'fit', fullscreen: 'button', scenes: [play] });
  *   h.theme.accent   // 0xe8564a on the default palette, a number Phaser accepts anywhere
  * @version-history
+ *   v1.3.0 — 2026-11-28 — Sharp drawing also under 'resize' (the box in CSS pixels stays the
+ *     unit, the buffer holds the device pixels), and a game is registered as sharp in Phaser's
+ *     preBoot, before its first scene is created: registered later, that scene's generated art
+ *     was drawn at one texel a unit.
  *   v1.2.0 — 2026-11-28 — Under 'fit' the canvas is drawn at the device pixels it covers
  *     (sharp.js) instead of at the design size and stretched, unless spec.sharp is false
  *     (decided as the default by Jouni, 2026-11-28); pixel art on it uses Phaser's
@@ -45,7 +49,7 @@
 import { NODE_URL } from '../_core/config.js';
 import { el, clear, reducedMotion } from '../atelier/dom.js';
 import { mobile } from './mobile.js';
-import { supported as sharpSupported, install as installSharp } from './sharp.js';
+import { supported as sharpSupported, prepare as prepareSharp, install as installSharp, boxOf } from './sharp.js';
 
 /** The vendored engine, served by this node. The phaser@4 filename is the compatibility
  *  contract: version 3 stays where it is, so every game already published keeps running. */
@@ -381,7 +385,7 @@ function hasDerivatives() {
  * @property {Array<any>} [scenes]         Phaser scene classes or plain scene objects.
  * @property {'arcade'|'matter'|null} [physics]  Default 'arcade'. null runs with no physics.
  * @property {{ x?: number, y?: number }} [gravity]  Default { y: 0 }.
- * @property {boolean} [sharp]  with 'fit', on unless false: draw at the size the screen shows the
+ * @property {boolean} [sharp]  with 'fit' and 'resize', on unless false: draw at the size the screen shows the
  *   game, in device pixels, instead of drawing the design size and letting the browser stretch
  *   it. The game's code keeps the design size as its unit (`this.scale.width`, camera sizes,
  *   pointers); text, shapes and the library's generated art are drawn at final size. `false`
@@ -434,14 +438,14 @@ export function game(spec) {
   const s = spec || /** @type {GameSpec} */ ({});
   return ensurePhaser().then(function (Phaser) {
     const parent = resolveParent(s.parent);
-    const width = s.width || 960;
-    const height = s.height || 540;
+    let width = s.width || 960;
+    let height = s.height || 540;
     const mode = s.scale === 'resize' ? 'resize' : (s.scale === 'fixed' ? 'fixed' : 'fit');
-    // Sharp drawing is how 'fit' draws (the design size, whole, inside the box, in device
-    // pixels) unless the game says `sharp: false`. It needs the engine this file was read
-    // against; anything else boots plain 'fit', which is the same game drawn at the design size
-    // and stretched.
-    const sharp = s.sharp !== false && mode === 'fit' && sharpSupported(Phaser);
+    // Sharp drawing is how 'fit' and 'resize' draw (in device pixels, with the design size or
+    // the box in CSS pixels as the game's unit) unless the game says `sharp: false`. It needs
+    // the engine this file was read against; anything else boots the plain mode, which is the
+    // same game drawn at its unit size and stretched by the browser.
+    const sharp = s.sharp !== false && mode !== 'fixed' && sharpSupported(Phaser);
 
     const frame = el('div', { class: 'ak-phaser ak-phaser--' + mode + (sharp ? ' ak-phaser--sharp' : '') });
     // The one value that has to come from JS is the design ratio, and it goes in as a custom
@@ -451,9 +455,22 @@ export function game(spec) {
 
     const look = theme(frame);
 
+    // Under a sharp 'resize' the game's size is the frame's box, and the first scene is created
+    // before anything can resize the game, so it has to boot at that size (Phaser's own
+    // Scale.RESIZE reads the parent at boot for the same reason). A box with no size yet (a
+    // hidden panel) keeps the size the caller gave.
+    if (sharp && mode === 'resize') {
+      const box = boxOf(frame);
+      if (box.width >= 1 && box.height >= 1) {
+        width = Math.floor(box.width);
+        height = Math.floor(box.height);
+      }
+    }
+    const sharpSpec = { width: width, height: height, smooth: !s.pixelArt, follow: mode === 'resize' };
+
     // A sharp game sizes its own canvas (sharp.js), so Phaser is told to leave the canvas alone.
-    const scaleMode = mode === 'resize' ? Phaser.Scale.RESIZE
-      : (mode === 'fixed' || sharp ? Phaser.Scale.NONE : Phaser.Scale.FIT);
+    const scaleMode = sharp || mode === 'fixed' ? Phaser.Scale.NONE
+      : (mode === 'resize' ? Phaser.Scale.RESIZE : Phaser.Scale.FIT);
     // Pixel art on a sharp canvas is scaled by a factor that is rarely a whole number, and
     // nearest-neighbour sampling then gives pixel columns of uneven width. Phaser's
     // smoothPixelArt keeps every texel a flat block and blends only the one screen pixel on each
@@ -483,6 +500,9 @@ export function game(spec) {
       },
       scene: s.scenes || [],
     };
+    // The game is registered as sharp before its first scene is created, so art that scene
+    // draws through the library finds the screen's density (sharp.js, prepare()).
+    if (sharp) config.callbacks = { preBoot: function (/** @type {any} */ game) { prepareSharp(game, sharpSpec); } };
     if (s.physics !== null) {
       const gravity = s.gravity || { y: 0 };
       config.physics = s.physics === 'matter'
@@ -493,9 +513,7 @@ export function game(spec) {
 
     const g = new Phaser.Game(config);
     return whenReady(g).then(function () {
-      const view = sharp
-        ? installSharp(Phaser, g, frame, { width: width, height: height, smooth: !s.pixelArt })
-        : null;
+      const view = sharp ? installSharp(Phaser, g, frame, sharpSpec) : null;
       const handle = wire(g, frame, parent, look, mode, s, view);
       if (s.onReady) s.onReady(g);
       return handle;

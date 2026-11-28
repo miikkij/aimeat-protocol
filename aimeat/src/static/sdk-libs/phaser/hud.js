@@ -28,13 +28,15 @@
  *   h.score(1200); h.lives(2); h.time(74);
  *   AIMEAT.phaser.toast(this, 'Checkpoint reached');
  * @version-history
- *   v1.0.1 - 2026-11-28 - The heart is drawn through bake() (sharp.js), so it is at the screen's
- *     density in a sharp game.
+ *   v1.1.0 - 2026-11-28 - The figures hang below the part of the page's bar that lies over the
+ *     play field (inset.js), on every layout. The heart is drawn through bake() (sharp.js), so
+ *     it is at the screen's density in a sharp game.
  *   v1.0.0 - 2026-09-02 - Initial: the four HUD figures on the theme's tokens, drawn hearts, the
  *     change pop and the rising toast.
  */
 import { theme, hex } from './boot.js';
 import { bake } from './sharp.js';
+import { safeTop } from './inset.js';
 
 /** Above anything a game is likely to draw, and the toast sits just above the HUD. */
 const HUD_DEPTH = 900;
@@ -110,20 +112,23 @@ export function hud(scene, opts) {
   const dimCss = hex(t.inkDim);
 
   const width = function () { return scene.scale.width; };
+  // The top edge the figures hang from: the pad, below whatever of the page's bar lies over the
+  // play field (inset.js). Read again on every layout, because a resize moves the bar's share.
+  let top = pad + safeTop(scene);
 
-  const scoreText = scene.add.text(pad, pad, '0', {
+  const scoreText = scene.add.text(pad, top, '0', {
     fontFamily: t.fontDisplay, fontSize: '30px', color: inkCss,
   }).setOrigin(0, 0).setScrollFactor(0).setDepth(depth);
 
-  const levelText = scene.add.text(width() - pad, pad, '', {
+  const levelText = scene.add.text(width() - pad, top, '', {
     fontFamily: t.fontMono, fontSize: '15px', color: dimCss,
   }).setOrigin(1, 0).setScrollFactor(0).setDepth(depth);
 
-  const timeText = scene.add.text(width() - pad, pad + 22, '', {
+  const timeText = scene.add.text(width() - pad, top + 22, '', {
     fontFamily: t.fontMono, fontSize: '15px', color: inkCss,
   }).setOrigin(1, 0).setScrollFactor(0).setDepth(depth);
 
-  const messageText = scene.add.text(width() / 2, pad + 54, '', {
+  const messageText = scene.add.text(width() / 2, top + 54, '', {
     fontFamily: t.font, fontSize: '18px', color: inkCss, align: 'center',
   }).setOrigin(0.5, 0).setScrollFactor(0).setDepth(depth);
   messageText.setVisible(false);
@@ -153,16 +158,18 @@ export function hud(scene, opts) {
   /** Put the right-hand column back on the right edge after a resize. */
   function layout() {
     if (dead) return;
-    levelText.setX(width() - pad);
-    timeText.setX(width() - pad);
-    messageText.setX(width() / 2);
+    top = pad + safeTop(scene);
+    scoreText.setY(top);
+    levelText.setPosition(width() - pad, top);
+    timeText.setPosition(width() - pad, top + 22);
+    messageText.setPosition(width() / 2, top + 54);
     placeHearts();
   }
 
   function placeHearts() {
-    const top = pad + scoreText.height + 6;
+    const row = top + scoreText.height + 6;
     for (let i = 0; i < hearts.length; i++) {
-      hearts[i].setPosition(pad + 9 + i * 22, top + 9);
+      hearts[i].setPosition(pad + 9 + i * 22, row + 9);
     }
   }
 

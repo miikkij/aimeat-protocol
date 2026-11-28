@@ -218,14 +218,14 @@
         "aimeat/src/static/sdk-libs/atelier/describe-data.js",
         "aimeat/src/services/design-book/component.ts"
       ],
-      "digest": "sha256:b8d67b9ffbe5691190dfa9fd"
+      "digest": "sha256:7e285b3cbfd6d3e88b537bb0"
     },
     "node:aimeat-phaser": {
       "reviewedOn": "2026-11-28",
       "watches": [
         "aimeat/src/static/sdk-libs/phaser/index.js"
       ],
-      "digest": "sha256:35946a66b0d73f2e07df9d16",
+      "digest": "sha256:4b08d4007c9b7260a8d5a3f9",
       "note": "The entry skill routes to the area skills; what it must follow is the list of modules the library exports."
     },
     "node:aimeat-phaser-boot": {
@@ -234,7 +234,7 @@
         "aimeat/src/static/sdk-libs/phaser/boot.js",
         "aimeat/src/static/sdk-libs/phaser/mobile.js"
       ],
-      "digest": "sha256:d271b064b4cd4d09145b1e70"
+      "digest": "sha256:a1d97905ba6ccb7c7de85021"
     },
     "node:aimeat-phaser-assets": {
       "reviewedOn": "2026-11-28",
@@ -258,7 +258,7 @@
         "aimeat/src/static/sdk-libs/phaser/hud.js",
         "aimeat/src/static/sdk-libs/phaser/settings.js"
       ],
-      "digest": "sha256:a9d3d20d31610a84a7fbb7b0"
+      "digest": "sha256:52cb320f9d8f8e64c15f75c5"
     },
     "node:aimeat-phaser-menus-levels": {
       "reviewedOn": "2026-11-28",
@@ -271,12 +271,12 @@
       "digest": "sha256:be0ab5931bfc2f56652d7b2b"
     },
     "node:aimeat-phaser-audio-juice": {
-      "reviewedOn": "2026-09-19",
+      "reviewedOn": "2026-11-28",
       "watches": [
         "aimeat/src/static/sdk-libs/phaser/audio.js",
         "aimeat/src/static/sdk-libs/phaser/juice.js"
       ],
-      "digest": "sha256:445c27b8ef4eee42ab5ee164"
+      "digest": "sha256:0e08c060e3056cdcc81a2b42"
     },
     "node:aimeat-phaser-world": {
       "reviewedOn": "2026-11-28",
@@ -291,7 +291,7 @@
         "aimeat/src/static/sdk-libs/phaser/worldmap.js",
         "aimeat/src/static/sdk-libs/phaser/tileworld.js"
       ],
-      "digest": "sha256:b458bb14583df47c9b1f503f"
+      "digest": "sha256:fe8a245bc50b72976841d9fe"
     },
     "node:aimeat-game-sounds": {
       "reviewedOn": "2026-11-28",
@@ -304,7 +304,7 @@
       "digest": "sha256:90b6be8caebe92ae906c1415"
     },
     "node:aimeat-phaser-story": {
-      "reviewedOn": "2026-09-19",
+      "reviewedOn": "2026-11-28",
       "watches": [
         "aimeat/src/static/sdk-libs/phaser/dialogue.js",
         "aimeat/src/static/sdk-libs/phaser/cutscene.js",
@@ -312,7 +312,7 @@
         "aimeat/src/static/sdk-libs/phaser/achievements.js",
         "aimeat/src/static/sdk-libs/phaser/chiptune.js"
       ],
-      "digest": "sha256:03e6a1ea7cae56de132ca606"
+      "digest": "sha256:ac375af4fb29457f95272fa8"
     },
     "node:aimeat-node-guide": {
       "reviewedOn": "2026-11-28",
@@ -549,7 +549,7 @@
         "aimeat/src/data/library-packs/vendored-creative.ts",
         "aimeat/src/static/sdk-libs/phaser/index.js"
       ],
-      "digest": "sha256:8f8acfd1aed487462ae82216"
+      "digest": "sha256:6b51d371aeec9c142fdfeb82"
     },
     "project:aimeat-app-building": {
       "reviewedOn": "2026-11-28",
@@ -564,7 +564,7 @@
         "aimeat/src/services/app/agent-deploy.ts",
         "aimeat/src/services/builder/data-map-step.ts"
       ],
-      "digest": "sha256:227d3e54d864223245dbd116",
+      "digest": "sha256:b10f3c071bf8ae93b54bb8e5",
       "note": "The build specs it routes to, the publish answer's next_steps it tells the builder to read whole, and the bundled-agent files it names."
     },
     "project:aimeat-design-language": {
@@ -739,16 +739,16 @@
       "aimeat/src/services/app/spec-gate.ts": "95bb1883f65b8ebb"
     },
     "node:aimeat-app-builder-atelier": {
-      "aimeat/src/services/builder/atelier-prompt.ts": "541229a4d1414bd4",
+      "aimeat/src/services/builder/atelier-prompt.ts": "5277bfeb5aa22879",
       "aimeat/src/services/builder/atelier-layers.ts": "dc5d544bd516761a",
       "aimeat/src/static/sdk-libs/atelier/describe-data.js": "68c0e5a7e6d5edc9",
       "aimeat/src/services/design-book/component.ts": "12d4355f129e437f"
     },
     "node:aimeat-phaser": {
-      "aimeat/src/static/sdk-libs/phaser/index.js": "fa7c8883718001ec"
+      "aimeat/src/static/sdk-libs/phaser/index.js": "e7607c9530b313ec"
     },
     "node:aimeat-phaser-boot": {
-      "aimeat/src/static/sdk-libs/phaser/boot.js": "8bab7467276802dc",
+      "aimeat/src/static/sdk-libs/phaser/boot.js": "33b10fbc87ecd69d",
       "aimeat/src/static/sdk-libs/phaser/mobile.js": "3cbc99e3bbd9c32a"
     },
     "node:aimeat-phaser-assets": {
@@ -767,7 +767,7 @@
     },
     "node:aimeat-phaser-controls-hud": {
       "aimeat/src/static/sdk-libs/phaser/controls.js": "c91989af0d27c26c",
-      "aimeat/src/static/sdk-libs/phaser/hud.js": "75384c81c9a50c34",
+      "aimeat/src/static/sdk-libs/phaser/hud.js": "13ab9aaa2dc33930",
       "aimeat/src/static/sdk-libs/phaser/settings.js": "45404559ffcc38ef"
     },
     "node:aimeat-phaser-menus-levels": {
@@ -778,14 +778,14 @@
     },
     "node:aimeat-phaser-audio-juice": {
       "aimeat/src/static/sdk-libs/phaser/audio.js": "a22dca0175020a5f",
-      "aimeat/src/static/sdk-libs/phaser/juice.js": "8b8aefbe2ee3aa13"
+      "aimeat/src/static/sdk-libs/phaser/juice.js": "fa4f886a54bec7d1"
     },
     "node:aimeat-phaser-world": {
       "aimeat/src/static/sdk-libs/phaser/fx.js": "37e2dadcae09dc24",
       "aimeat/src/static/sdk-libs/phaser/fx-presets.js": "f6fba21401ea446d",
       "aimeat/src/static/sdk-libs/phaser/parallax.js": "3f09354d34167f82",
       "aimeat/src/static/sdk-libs/phaser/daynight.js": "172dc55b3591bf0b",
-      "aimeat/src/static/sdk-libs/phaser/sprites.js": "53f084f8bcb99998",
+      "aimeat/src/static/sdk-libs/phaser/sprites.js": "bb54846ad3c56a52",
       "aimeat/src/static/sdk-libs/phaser/ai.js": "7d2e7f8b4600095d",
       "aimeat/src/static/sdk-libs/phaser/boss.js": "91e57d544d1ab8a4",
       "aimeat/src/static/sdk-libs/phaser/worldmap.js": "c3b85d603201573e",
@@ -793,9 +793,9 @@
     },
     "node:aimeat-phaser-story": {
       "aimeat/src/static/sdk-libs/phaser/dialogue.js": "65e0e7d2e681e98b",
-      "aimeat/src/static/sdk-libs/phaser/cutscene.js": "5eef782f06e09060",
-      "aimeat/src/static/sdk-libs/phaser/status.js": "7fe2fab6ac3797c2",
-      "aimeat/src/static/sdk-libs/phaser/achievements.js": "24205b962d348196",
+      "aimeat/src/static/sdk-libs/phaser/cutscene.js": "6a85efcba47df23d",
+      "aimeat/src/static/sdk-libs/phaser/status.js": "0b015ad745346646",
+      "aimeat/src/static/sdk-libs/phaser/achievements.js": "96274e9dfd67af49",
       "aimeat/src/static/sdk-libs/phaser/chiptune.js": "4305c95f9370f982"
     },
     "node:aimeat-node-guide": {
@@ -847,12 +847,12 @@
     },
     "node:aimeat-game-apps": {
       "aimeat/src/data/library-packs/vendored-creative.ts": "5c1eacfebbd695a9",
-      "aimeat/src/static/sdk-libs/phaser/index.js": "fa7c8883718001ec"
+      "aimeat/src/static/sdk-libs/phaser/index.js": "e7607c9530b313ec"
     },
     "project:aimeat-app-building": {
       "aimeat/src/services/builder/app-layers.ts": "4b582ff5f8ffa323",
       "aimeat/src/routes/app-templates.ts": "0a8ffcc61866cb38",
-      "aimeat/src/services/builder/atelier-prompt.ts": "541229a4d1414bd4",
+      "aimeat/src/services/builder/atelier-prompt.ts": "5277bfeb5aa22879",
       "aimeat/src/services/builder/app-prompt.ts": "3070b9001df78f02",
       "aimeat/src/services/app/publish.ts": "61bb05ed36beb503",
       "aimeat/src/services/app/bundled-crews.ts": "54f54991ef832487",

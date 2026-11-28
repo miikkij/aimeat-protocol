@@ -33,6 +33,8 @@
  *     { ask: ['guide', 'Follow it?', [{ label: 'Yes', value: true }, { label: 'No', value: false }]],
  *       then: (yes) => (yes ? [{ say: ['guide', 'Stay close.'] }] : []) }], { controls: pad });
  * @version-history
+ *   v1.2.1 — 2026-11-28 — The skip ring sits below the part of the page's bar that lies over the
+ *     play field (inset.js).
  *   v1.2.0 — 2026-09-02 — Initial: extracted from dialogue.js as a pure move; the runner, the
  *     eight step kinds and hold-to-skip.
  */
@@ -40,6 +42,7 @@ import { reducedMotion } from '../atelier/dom.js';
 import { look, ms, curve, cssColour } from './tokens.js';
 import { tone, inRect, DIALOGUE_DEPTH, MARGIN } from './dialogue-draw.js';
 import { dialogue } from './dialogue.js';
+import { safeTop } from './inset.js';
 
 /** @typedef {import('./dialogue.js').SpeakerSpec} SpeakerSpec */
 /** @typedef {import('./dialogue.js').LineOptions} LineOptions */
@@ -392,7 +395,7 @@ export function cutscene(scene, steps, opts) {
     track.lineStyle(2, th.line, 1);
     track.strokeCircle(cx, cy, r);
     const arc = scene.add.graphics().setScrollFactor(0);
-    const root = scene.add.container(scene.scale.width - MARGIN - w, MARGIN, [plate, label, track, arc])
+    const root = scene.add.container(scene.scale.width - MARGIN - w, MARGIN + safeTop(scene), [plate, label, track, arc])
       .setScrollFactor(0).setDepth(DIALOGUE_DEPTH + 5);
     ring = { root: root, arc: arc, cx: cx, cy: cy, r: r };
     if (scene.events) scene.events.on('update', tick);

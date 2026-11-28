@@ -19,11 +19,15 @@
  *   const mini = AIMEAT.phaser.minimap(this, world, { corner: 'tr', size: 140, marks: ['E', 'C'] });
  *   world.set(tx, ty, '.'); mini.refresh();
  * @version-history
+ *   v1.2.1 — 2026-11-28 — The overview is drawn through bake() (sharp.js): at the screen's
+ *     density in a sharp game. A top corner stays below the page's bar (inset.js).
  *   v1.2.0 — 2026-09-02 — Initial: the one-texture overview, the corner placement under zoom,
  *     the marks and the player dot.
  */
 import { look } from './tokens.js';
 import { minimapTone, markTone } from './tileworld-tiles.js';
+import { bake } from './sharp.js';
+import { safeTop } from './inset.js';
 
 /** Above the HUD's plate (900) and under its toast (950), so a message still reads over the map. */
 export const MINIMAP_DEPTH = 940;
@@ -95,29 +99,29 @@ export function minimap(scene, world, opts) {
   function draw() {
     version += 1;
     const next = 'ak-minimap-' + id + '-' + version;
-    const g = scene.make.graphics({ add: false });
     const box = Math.ceil(cell);
-    /** @type {Array<{ tx: number, ty: number, kind: string }>} */
-    const dots = [];
-    g.fillStyle(th.surface, 0.92).fillRect(0, 0, w + 2, h + 2);
-    g.fillStyle(th.line, 1).fillRect(1, 1, w, h);
-    for (let ty = 0; ty < rows; ty++) {
-      for (let tx = 0; tx < cols; tx++) {
-        const mark = world.tileAt(tx, ty);
-        const kind = world.legend[mark] || '';
-        if (marks.indexOf(mark) >= 0) dots.push({ tx: tx, ty: ty, kind: kind });
-        const tone = minimapTone(th, kind, !world.walkable(tx, ty));
-        if (tone === th.line) continue;
-        g.fillStyle(tone, 1).fillRect(1 + tx * cell, 1 + ty * cell, box, box);
+    // Through bake() (sharp.js): at the screen's density in a sharp game, as before in any other.
+    bake(scene, next, w + 2, h + 2, function (g) {
+      /** @type {Array<{ tx: number, ty: number, kind: string }>} */
+      const dots = [];
+      g.fillStyle(th.surface, 0.92).fillRect(0, 0, w + 2, h + 2);
+      g.fillStyle(th.line, 1).fillRect(1, 1, w, h);
+      for (let ty = 0; ty < rows; ty++) {
+        for (let tx = 0; tx < cols; tx++) {
+          const mark = world.tileAt(tx, ty);
+          const kind = world.legend[mark] || '';
+          if (marks.indexOf(mark) >= 0) dots.push({ tx: tx, ty: ty, kind: kind });
+          const tone = minimapTone(th, kind, !world.walkable(tx, ty));
+          if (tone === th.line) continue;
+          g.fillStyle(tone, 1).fillRect(1 + tx * cell, 1 + ty * cell, box, box);
+        }
       }
-    }
-    const r = Math.max(1.5, cell * 0.6);
-    for (const d of dots) {
-      g.fillStyle(markTone(th, d.kind), 1).fillCircle(1 + (d.tx + 0.5) * cell, 1 + (d.ty + 0.5) * cell, r);
-    }
-    g.lineStyle(1, th.line, 1).strokeRect(0.5, 0.5, w + 1, h + 1);
-    g.generateTexture(next, w + 2, h + 2);
-    g.destroy();
+      const r = Math.max(1.5, cell * 0.6);
+      for (const d of dots) {
+        g.fillStyle(markTone(th, d.kind), 1).fillCircle(1 + (d.tx + 0.5) * cell, 1 + (d.ty + 0.5) * cell, r);
+      }
+      g.lineStyle(1, th.line, 1).strokeRect(0.5, 0.5, w + 1, h + 1);
+    });
     return next;
   }
 
@@ -139,7 +143,8 @@ export function minimap(scene, world, opts) {
     const vw = scene.scale.width;
     const vh = scene.scale.height;
     const sx = corner.indexOf('r') >= 0 ? vw - pad - (w + 2) : pad;
-    const sy = corner.indexOf('b') >= 0 ? vh - pad - (h + 2) : pad;
+    // A top corner stays below whatever of the page's bar lies over the play field (inset.js).
+    const sy = corner.indexOf('b') >= 0 ? vh - pad - (h + 2) : pad + safeTop(scene);
     origin.x = vw / 2 + (sx - vw / 2) / z;
     origin.y = vh / 2 + (sy - vh / 2) / z;
     image.setPosition(origin.x, origin.y).setScale(1 / z);

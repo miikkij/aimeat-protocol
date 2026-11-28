@@ -31,6 +31,10 @@
  *   const P = AIMEAT.phaser;
  *   const h = await P.game({ parent: '#stage', scale: 'fit', fullscreen: 'button', scenes: [play] });
  * @version-history
+ *   v1.4.0 — 2026-11-28 — safeTop(scene) (inset.js): on the kit's stage frame the page bar is
+ *     drawn over the play field, and everything the library pins to the top edge stays clear of
+ *     it. Sharp drawing also under 'resize'; the remaining generated textures (sprite sheets,
+ *     particles, the medal, the world marker, the minimap) are drawn at the screen's density.
  *   v1.3.0 — 2026-11-28 — Sharp drawing: game({ sharp: true }) draws at the device pixels the
  *     screen shows the game in (sharp.js), with the design size still the unit of every scene.
  *     Generated tiles, the character, the HUD heart and the parallax layers follow the screen's
@@ -51,6 +55,7 @@
  */
 import { attach } from '../_core/namespace.js';
 import { ensurePhaser, theme, game } from './boot.js';
+import { safeTop } from './inset.js';
 import { pack, preloadPack, fromLibrary, textures } from './assets.js';
 import { audio } from './audio.js';
 import { chiptune } from './chiptune.js';
@@ -83,10 +88,10 @@ const phaser = {
    * The library version. It MUST match the newest entry in /lib/aimeat-phaser.css's version
    * history; e2e-libs.ts fails when the two drift.
    */
-  version: '1.3.0',
+  version: '1.4.0',
 
-  // ── Boot and the look ──
-  ensurePhaser, theme, game,
+  // ── Boot and the look, and how far the page's bar reaches over the play field ──
+  ensurePhaser, theme, game, safeTop,
 
   // ── Assets (a pack by hand, or an aimeat-assets library through fromLibrary) ──
   pack, preloadPack, fromLibrary, textures,

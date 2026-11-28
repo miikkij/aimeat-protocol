@@ -39,11 +39,14 @@
  *   const j = AIMEAT.phaser.juice(this);
  *   j.hitStop(90); j.shake(); j.burst(x, y, 'hit'); j.number(x, y, '-12', { tone: 'err' });
  * @version-history
+ *   v1.1.1 — 2026-11-28 — A burst's particle is drawn through bake() (sharp.js): at the screen's
+ *     density in a sharp game.
  *   v1.1.0 — 2026-09-02 — Initial: the nine finite effects, the captured time-scale baseline and
  *     the real-time recoveries.
  */
 import { reducedMotion } from '../atelier/dom.js';
 import { look, cssColour, channels, ms as toMs, curve } from './tokens.js';
+import { bake } from './sharp.js';
 
 /** Just above the HUD's toast, so a damage number is never hidden by the score plate. */
 const JUICE_DEPTH = 960;
@@ -96,23 +99,14 @@ function keyOf(prefix, colour) {
 function particleTexture(scene, shape, colour) {
   const key = keyOf(shape, colour);
   if (scene.textures && scene.textures.exists(key)) return key;
-  const g = scene.make.graphics({ add: false });
-  g.fillStyle(colour, 1);
-  let w = 8;
-  let h = 8;
-  if (shape === 'dot') {
-    g.fillCircle(4, 4, 4);
-  } else if (shape === 'chip') {
-    w = 7;
-    h = 10;
-    g.fillRect(0, 0, w, h);
-  } else {
-    w = 12;
-    h = 3;
-    g.fillRect(0, 0, w, h);
-  }
-  g.generateTexture(key, w, h);
-  g.destroy();
+  const w = shape === 'dot' ? 8 : (shape === 'chip' ? 7 : 12);
+  const h = shape === 'dot' ? 8 : (shape === 'chip' ? 10 : 3);
+  // Through bake() (sharp.js): at the screen's density in a sharp game, as before in any other.
+  bake(scene, key, w, h, function (g) {
+    g.fillStyle(colour, 1);
+    if (shape === 'dot') g.fillCircle(4, 4, 4);
+    else g.fillRect(0, 0, w, h);
+  });
   return key;
 }
 

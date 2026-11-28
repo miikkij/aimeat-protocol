@@ -967,7 +967,7 @@ await test('GET /v1/libs/aimeat-phaser.js — serves the Phaser 4 base with ever
         'fx', 'parallax', 'dayNight', 'spriteSheet', 'animations', 'actor', 'spriteFromLibrary',
         'worldMap', 'worldMapScene', 'tileWorld', 'minimap', 'status', 'achievements', 'trophyRoom',
         'dialogue', 'cutscene', 'chiptune', 'fxDesigner', 'parallaxDesigner', 'boss', 'brain',
-        'behaviours', 'pathfind',
+        'behaviours', 'pathfind', 'safeTop',
     ]) {
         assert(text.includes(part), `should export ${part}`);
     }

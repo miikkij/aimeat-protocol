@@ -23,9 +23,12 @@
  *   map.addTilesetImage('ak-tileworld', strip.key, 32, 32, 0, 0, 1);
  *   layer.putTileAt(strip.index.wall + 1, tx, ty);
  * @version-history
+ *   v1.2.1 — 2026-11-28 — The player marker is drawn through bake() (sharp.js); the tile strip
+ *     stays one texel a unit, because a tilemap cuts its tiles by texel.
  *   v1.2.0 — 2026-09-02 — Initial: the generated strip for the ten top-down kinds, the player
  *     marker, and the minimap tones.
  */
+import { bake } from './sharp.js';
 
 /** The kinds the strip always carries, in slot order. An app's own kinds are appended after. */
 export const DRAW_KINDS = [
@@ -232,12 +235,13 @@ export function marker(scene, size, th) {
   const key = 'ak-tileworld-marker-' + size;
   if (!scene.textures.exists(key)) {
     const d = gauge(size).dot;
-    const g = scene.make.graphics({ add: false });
-    g.fillStyle(th.ink, 1).fillCircle(size / 2, size / 2, size * 0.34);
-    g.fillStyle(th.accent, 1).fillCircle(size / 2, size / 2, size * 0.28);
-    g.fillStyle(th.surface, 1).fillCircle(size * 0.6, size * 0.44, Math.max(1.5, d));
-    g.generateTexture(key, size, size);
-    g.destroy();
+    // Through bake() (sharp.js): at the screen's density in a sharp game. The tile strip above
+    // is NOT: a Phaser tilemap cuts its tiles by texel, so that texture stays one texel a unit.
+    bake(scene, key, size, size, function (g) {
+      g.fillStyle(th.ink, 1).fillCircle(size / 2, size / 2, size * 0.34);
+      g.fillStyle(th.accent, 1).fillCircle(size / 2, size / 2, size * 0.28);
+      g.fillStyle(th.surface, 1).fillCircle(size * 0.6, size * 0.44, Math.max(1.5, d));
+    });
   }
   return key;
 }

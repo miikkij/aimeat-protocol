@@ -49,12 +49,16 @@
  *   ach.stat('coins', 1); ach.set('time', 48); ach.on('unlock', (t) => console.log(t.title));
  *   AIMEAT.phaser.trophyRoom(this, ach);
  * @version-history
+ *   v1.2.1 — 2026-11-28 — The medal is drawn through bake() (sharp.js): at the screen's density
+ *     in a sharp game. The banner rests below the page's bar (inset.js).
  *   v1.2.0 — 2026-09-02 — Initial: the four condition kinds, the once-only unlock, the banner
  *     queue, the store section, the board post and the trophy room.
  */
 import { reducedMotion } from '../atelier/dom.js';
 import { look, cssColour, ms, curve, OVERLAY_DEPTH } from './tokens.js';
 import { toneColour, motionPool } from './status-parts.js';
+import { bake } from './sharp.js';
+import { safeTop } from './inset.js';
 
 /** The banner: above hud()'s figures (900) and under its toast (950). */
 const BANNER_DEPTH = 945;
@@ -133,17 +137,17 @@ function num(v, fallback) {
 function medalTexture(scene, th, colour) {
   const key = 'ak-phaser-medal-' + ((colour >>> 0) & 0xffffff).toString(16);
   if (scene.textures && scene.textures.exists(key)) return key;
-  const g = scene.make.graphics({ add: false });
   const s = MEDAL;
-  g.fillStyle(colour, 0.7);
-  g.fillTriangle(s * 0.22, 0, s * 0.5, 0, s * 0.5, s * 0.5);
-  g.fillTriangle(s * 0.5, 0, s * 0.78, 0, s * 0.5, s * 0.5);
-  g.fillStyle(colour, 1);
-  g.fillCircle(s * 0.5, s * 0.66, s * 0.3);
-  g.fillStyle(th.surface, 1);
-  g.fillCircle(s * 0.5, s * 0.66, s * 0.16);
-  g.generateTexture(key, s, s);
-  g.destroy();
+  // Through bake() (sharp.js): at the screen's density in a sharp game, as before in any other.
+  bake(scene, key, s, s, function (g) {
+    g.fillStyle(colour, 0.7);
+    g.fillTriangle(s * 0.22, 0, s * 0.5, 0, s * 0.5, s * 0.5);
+    g.fillTriangle(s * 0.5, 0, s * 0.78, 0, s * 0.5, s * 0.5);
+    g.fillStyle(colour, 1);
+    g.fillCircle(s * 0.5, s * 0.66, s * 0.3);
+    g.fillStyle(th.surface, 1);
+    g.fillCircle(s * 0.5, s * 0.66, s * 0.16);
+  });
   return key;
 }
 
@@ -323,7 +327,8 @@ export function achievements(scene, spec) {
     const tx = -w / 2 + 16 + MEDAL + 12;
     caption.setPosition(tx, -h / 2 + 9);
     title.setPosition(tx, -h / 2 + 24);
-    const restY = num(bannerOpts.y, num(bannerOpts.pad, 14) + h / 2);
+    // The banner rests below whatever of the page's bar lies over the play field (inset.js).
+    const restY = num(bannerOpts.y, num(bannerOpts.pad, 14) + safeTop(scene) + h / 2);
     const box = scene.add.container(scene.scale.width / 2, still ? restY : -h, [plate, medal, caption, title])
       .setScrollFactor(0).setDepth(depth);
     showing = box;

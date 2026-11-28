@@ -47,11 +47,14 @@
  *   st.bars.set('hp', 64); st.cooldowns.start('dash'); st.inventory.setSlot(0, { icon: 'K', count: 2 });
  *   st.quest.set('gate', { title: 'Open the gate', steps: [{ text: 'Find the key', done: false }] });
  * @version-history
+ *   v1.2.1 — 2026-11-28 — The top column sits below the part of the page's bar that lies over the
+ *     play field (inset.js).
  *   v1.2.0 — 2026-09-02 — Initial: bars, cooldown rings, the inventory row, the quest log and buff
  *     chips on the theme, persisted as one section of the saves() key.
  */
 import { reducedMotion } from '../atelier/dom.js';
 import { look, cssColour, ms, curve } from './tokens.js';
+import { safeTop } from './inset.js';
 import { toneColour, motionPool, num, glyph, cooldownRings, buffChips, questLog } from './status-parts.js';
 
 /** Above hud()'s figures (900) and under its toast (950), so a passing message reads over a bar. */
@@ -448,7 +451,8 @@ export function status(scene, spec) {
     const H = scene.scale.height;
     const k = Math.max(0.25, num(lay.scale, 1));
     const pad = num(lay.pad, 14);
-    const top = num(lay.top, 96);
+    // Below whatever of the page's bar lies over the play field (inset.js), as the HUD is.
+    const top = num(lay.top, 96) + safeTop(scene);
     const left = lay.corner !== 'right';
     const colX = left ? pad : W - pad - (barX + BAR_W) * k;
     barsBox.setScale(k).setPosition(colX, top);

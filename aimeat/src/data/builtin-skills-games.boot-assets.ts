@@ -13,9 +13,10 @@
  * @structure PHASER_BOOT_SKILL · PHASER_ASSETS_SKILL
  * @usage import { PHASER_BOOT_SKILL, PHASER_ASSETS_SKILL } from './builtin-skills-games.boot-assets.js';
  * @version-history
- *   v1.3.0 -- 2026-11-28 -- aimeat-phaser-boot: sharp drawing (the default under 'fit', spec.sharp
- *     false turns it off), what it changes and what stays in design units, read from
- *     phaser/sharp.js and boot.js v1.2.0.
+ *   v1.3.0 -- 2026-11-28 -- aimeat-phaser-boot: sharp drawing (the default under 'fit' and
+ *     'resize', spec.sharp false turns it off), what it changes and what stays in design units,
+ *     and the bar drawn over the play field with safeTop(), read from phaser/sharp.js, inset.js
+ *     and boot.js v1.2.0.
  *   v1.2.0 -- 2026-10-18 -- aimeat-phaser-assets: upload() leaves the level to the node when none is named (plan doc-mvcn6c7e4e5q, V5.2).
  *   v1.1.0 -- 2026-09-19 -- The content audit of 2026-09-19. Both skills taught traps their module
  *     had already removed: boot.js v1.1.0 shipped the phone half as `spec.mobile` while the boot
@@ -74,7 +75,7 @@ h.destroy();
 | \`parent\` | the body | an element or a CSS selector |
 | \`width\` / \`height\` | 960 / 540 | the DESIGN size, which is not the pixel size |
 | \`scale\` | \`'fit'\` | \`'fit'\`, \`'resize'\` or \`'fixed'\` (below) |
-| \`sharp\` | true | with \`'fit'\`: draw in the screen's own pixels instead of stretching the design-size picture (below). \`false\` only for a game that lays out from the canvas's pixel size |
+| \`sharp\` | true | with \`'fit'\` and \`'resize'\`: draw in the screen's own pixels instead of stretching the design-size picture (below). \`false\` only for a game that lays out from the canvas's pixel size |
 | \`fullscreen\` | off | \`true\` wires it up for the handle; \`'button'\` also puts the button in the frame's corner |
 | \`scenes\` | \`[]\` | scene classes or plain scene objects; the first one starts |
 | \`physics\` | \`'arcade'\` | or \`'matter'\`, or \`null\` for none |
@@ -99,13 +100,15 @@ h.destroy();
   \`resize\` event. Every position you computed from \`scale.width\` has to be recomputed there.
 - **\`'fixed'\`** (\`Scale.NONE\`) leaves the canvas at the design size, whatever the box does.
 
-### Sharp drawing (the default under \`'fit'\`)
+### Sharp drawing (the default under \`'fit'\` and \`'resize'\`)
 
 A canvas that holds 960 by 540 pixels is stretched by the browser to the window, and again by
 the display's pixel density. Every edge is resampled: text goes soft, shapes get stair-steps
 and pixel art gets columns of uneven width. So under \`'fit'\` the library draws the game at
 the size the screen shows it, in device pixels, and nothing is stretched. \`sharp: false\`
-turns it off and gives the stretched picture back.
+turns it off and gives the stretched picture back. Under \`'resize'\` the unit is the box in
+CSS pixels, exactly as before, and the canvas holds that many times the display's pixel
+density, so a game that follows its window is sharp on a dense display too.
 
 Your code does not change. The design size stays the unit of everything a scene writes:
 
@@ -120,8 +123,23 @@ Your code does not change. The design size stays the unit of everything a scene 
 
 Only \`h.game.canvas.width\` and \`h.game.renderer.width\` are device pixels; do not lay out from
 them. The library sizes the canvas itself in this mode (Phaser runs with \`Scale.NONE\`), so do
-not set a Phaser scale mode or a canvas style of your own. A real image file is as sharp as the file: ship it at two to three times its design size
-and set its display size.
+not set a Phaser scale mode or a canvas style of your own. A real image file is as sharp as
+the file: ship it at two to three times its design size and set its display size.
+
+### The bar over the play field: \`safeTop(scene)\`
+
+On the kit's stage frame (\`AIMEAT.atelier.app({ frame: 'stage' })\`) a game's bar has no ground
+of its own: it is drawn over the play field, the scene shows through it, and the play field
+reaches the top of the window. A click between the title and the bar's buttons goes to the
+game. \`AIMEAT.phaser.safeTop(scene)\` is how many game units of the top edge lie under the bar
+(0 when there is no such bar, or when it lies over a letterbox band). The library's own HUD,
+status column, boss bar, minimap, skip ring and achievement banner already add it. Add it
+yourself to anything you pin to the top edge:
+
+\`\`\`js
+label.setY(12 + AIMEAT.phaser.safeTop(this));
+this.scale.on('resize', () => label.setY(12 + AIMEAT.phaser.safeTop(this)));
+\`\`\`
 
 ### The handle
 

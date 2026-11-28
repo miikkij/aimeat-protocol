@@ -13,6 +13,8 @@
  * @structure PHASER_SAVES_SKILL · PHASER_CONTROLS_HUD_SKILL
  * @usage import { PHASER_SAVES_SKILL, PHASER_CONTROLS_HUD_SKILL } from './builtin-skills-games.saves-controls.js';
  * @version-history
+ *   v1.1.1 -- 2026-11-28 -- aimeat-phaser-controls-hud: the HUD hangs below the part of the page's
+ *     bar that lies over the play field (hud.js v1.1.0, inset.js).
  *   v1.1.0 -- 2026-09-19 -- The content audit of 2026-09-19. Three of the controls skill's gotchas
  *     taught traps that boot.js v1.1.1 and settings.js v1.1.0 had already removed: the gamepad
  *     plugin is on by default now (and the old text told the reader to build the Phaser.Game by
@@ -319,7 +321,9 @@ one frame, never for two.
 
 Score top left in the display face, lives under it as drawn hearts, level and clock top right.
 Everything follows the camera at \`setScrollFactor(0)\` and a high depth, so it stays put while
-the level scrolls under it.
+the level scrolls under it. On the kit's stage frame the page's bar is drawn over the play
+field, and the figures hang below the part of it that covers the top edge
+(\`AIMEAT.phaser.safeTop(scene)\`, read again on every resize).
 
 | Option | Meaning |
 |---|---|

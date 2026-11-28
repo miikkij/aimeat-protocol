@@ -511,6 +511,9 @@
     const k = Math.min(long / designW, short / designH) * dpr;
     return Math.max(1, Math.min(MAX_DENSITY, Math.ceil(k - 0.05)));
   }
+  function boxOf(frame) {
+    return innerBox(frame);
+  }
   function innerBox(frame) {
     const r = frame.getBoundingClientRect();
     if (frame.nodeType !== 1 || typeof window.getComputedStyle !== "function") {
@@ -523,21 +526,26 @@
     const b = parseFloat(cs.borderBottomWidth) || 0;
     return { left: r.left + l, top: r.top + t, width: r.width - l - rt, height: r.height - t - b };
   }
+  function prepare(g, spec) {
+    const st = {
+      kx: 1,
+      ky: 1,
+      text: 1,
+      pass: 0,
+      // Under 'resize' a design unit is a CSS pixel, so the density is the device pixel ratio.
+      density: !spec.smooth ? 1 : spec.follow ? Math.max(1, Math.min(MAX_DENSITY, Math.ceil((window.devicePixelRatio || 1) - 0.05))) : screenDensity(spec.width, spec.height),
+      smooth: !!spec.smooth
+    };
+    STATE.set(g, st);
+    return st;
+  }
   function install(Phaser, g, frame, spec) {
     wrapEngine(Phaser);
     const sm = g.scale;
     const canvas = g.canvas;
     let designW = spec.width;
     let designH = spec.height;
-    const st = {
-      kx: 1,
-      ky: 1,
-      text: 1,
-      pass: 0,
-      density: spec.smooth ? screenDensity(designW, designH) : 1,
-      smooth: !!spec.smooth
-    };
-    STATE.set(g, st);
+    const st = STATE.get(g) || prepare(g, spec);
     const baseRefresh = sm.refresh;
     sm.refresh = function() {
       const out = baseRefresh.call(this, -1, -1);
@@ -555,9 +563,27 @@
       media = window.matchMedia("(resolution: " + (window.devicePixelRatio || 1) + "dppx)");
       media.addEventListener("change", onDensity);
     }
+    function redesign(w, h) {
+      const oldW = designW;
+      const oldH = designH;
+      designW = w;
+      designH = h;
+      sm.gameSize.setSize(w, h);
+      for (const scene of g.scene.scenes) {
+        const list = scene.cameras && scene.cameras.cameras ? scene.cameras.cameras : [];
+        for (const cam of list) {
+          if (cam._x === 0 && cam._y === 0 && cam._width === oldW && cam._height === oldH) cam.setSize(w, h);
+        }
+      }
+    }
     function apply() {
       const box2 = innerBox(frame);
       if (box2.width < 1 || box2.height < 1) return;
+      if (spec.follow) {
+        const w = Math.max(1, Math.floor(box2.width));
+        const h = Math.max(1, Math.floor(box2.height));
+        if (w !== designW || h !== designH) redesign(w, h);
+      }
       const dpr = window.devicePixelRatio || 1;
       const fit = Math.min(box2.width / designW, box2.height / designH);
       let bw = Math.max(1, Math.floor(designW * fit * dpr + 1e-3));
@@ -592,18 +618,8 @@
         return st.kx;
       },
       resize: function(w, h) {
-        if (!w || !h) return;
-        const oldW = designW;
-        const oldH = designH;
-        designW = w;
-        designH = h;
-        sm.gameSize.setSize(w, h);
-        for (const scene of g.scene.scenes) {
-          const list = scene.cameras && scene.cameras.cameras ? scene.cameras.cameras : [];
-          for (const cam of list) {
-            if (cam._x === 0 && cam._y === 0 && cam._width === oldW && cam._height === oldH) cam.setSize(w, h);
-          }
-        }
+        if (!w || !h || spec.follow) return;
+        redesign(w, h);
         apply();
       },
       destroy: function() {
@@ -858,15 +874,23 @@
     {};
     return ensurePhaser().then(function(Phaser) {
       const parent = resolveParent(s.parent);
-      const width = s.width || 960;
-      const height = s.height || 540;
+      let width = s.width || 960;
+      let height = s.height || 540;
       const mode = s.scale === "resize" ? "resize" : s.scale === "fixed" ? "fixed" : "fit";
-      const sharp = s.sharp !== false && mode === "fit" && supported(Phaser);
+      const sharp = s.sharp !== false && mode !== "fixed" && supported(Phaser);
       const frame = el("div", { class: "ak-phaser ak-phaser--" + mode + (sharp ? " ak-phaser--sharp" : "") });
       if (mode === "fit") frame.style.setProperty("--ak-phaser-ratio", width + " / " + height);
       parent.appendChild(frame);
       const look2 = theme(frame);
-      const scaleMode = mode === "resize" ? Phaser.Scale.RESIZE : mode === "fixed" || sharp ? Phaser.Scale.NONE : Phaser.Scale.FIT;
+      if (sharp && mode === "resize") {
+        const box2 = boxOf(frame);
+        if (box2.width >= 1 && box2.height >= 1) {
+          width = Math.floor(box2.width);
+          height = Math.floor(box2.height);
+        }
+      }
+      const sharpSpec = { width, height, smooth: !s.pixelArt, follow: mode === "resize" };
+      const scaleMode = sharp || mode === "fixed" ? Phaser.Scale.NONE : mode === "resize" ? Phaser.Scale.RESIZE : Phaser.Scale.FIT;
       const smoothBlocks = sharp && !!s.pixelArt && hasDerivatives();
       const config = {
         type: Phaser.AUTO,
@@ -891,6 +915,9 @@
         },
         scene: s.scenes || []
       };
+      if (sharp) config.callbacks = { preBoot: function(game2) {
+        prepare(game2, sharpSpec);
+      } };
       if (s.physics !== null) {
         const gravity = s.gravity || { y: 0 };
         config.physics = s.physics === "matter" ? { default: "matter", matter: { gravity } } : { default: "arcade", arcade: { gravity } };
@@ -898,7 +925,7 @@
       if (s.fps) config.fps = { target: s.fps };
       const g = new Phaser.Game(config);
       return whenReady(g).then(function() {
-        const view = sharp ? install(Phaser, g, frame, { width, height, smooth: !s.pixelArt }) : null;
+        const view = sharp ? install(Phaser, g, frame, sharpSpec) : null;
         const handle = wire(g, frame, parent, look2, mode, s, view);
         if (s.onReady) s.onReady(g);
         return handle;
@@ -1059,6 +1086,22 @@
     };
     if (phone) handle.mobile = phone;
     return handle;
+  }
+
+  // src/static/sdk-libs/phaser/inset.js
+  function safeTop(scene) {
+    const canvas = scene && scene.game ? scene.game.canvas : null;
+    if (!canvas || typeof canvas.closest !== "function" || typeof canvas.getBoundingClientRect !== "function") return 0;
+    const app = canvas.closest(".ak-app--stage");
+    const bar = app ? app.querySelector(".ak-app__bar") : null;
+    if (!bar) return 0;
+    const c = canvas.getBoundingClientRect();
+    const b = bar.getBoundingClientRect();
+    if (c.height < 1) return 0;
+    const over = b.bottom - c.top;
+    if (over <= 0) return 0;
+    const unit = scene.scale && scene.scale.height ? scene.scale.height / c.height : 1;
+    return Math.ceil(over * unit);
   }
 
   // src/static/sdk-libs/phaser/assets.js
@@ -2681,23 +2724,13 @@
   function particleTexture(scene, shape, colour) {
     const key = keyOf(shape, colour);
     if (scene.textures && scene.textures.exists(key)) return key;
-    const g = scene.make.graphics({ add: false });
-    g.fillStyle(colour, 1);
-    let w = 8;
-    let h = 8;
-    if (shape === "dot") {
-      g.fillCircle(4, 4, 4);
-    } else if (shape === "chip") {
-      w = 7;
-      h = 10;
-      g.fillRect(0, 0, w, h);
-    } else {
-      w = 12;
-      h = 3;
-      g.fillRect(0, 0, w, h);
-    }
-    g.generateTexture(key, w, h);
-    g.destroy();
+    const w = shape === "dot" ? 8 : shape === "chip" ? 7 : 12;
+    const h = shape === "dot" ? 8 : shape === "chip" ? 10 : 3;
+    bake(scene, key, w, h, function(g) {
+      g.fillStyle(colour, 1);
+      if (shape === "dot") g.fillCircle(4, 4, 4);
+      else g.fillRect(0, 0, w, h);
+    });
     return key;
   }
   var BURSTS = {
@@ -4761,13 +4794,11 @@
     if (scene.textures && scene.textures.exists(key)) {
       return { key, frames: frames.length === 1 ? frames[0] : frames };
     }
-    const g = scene.make.graphics({ add: false });
     const cell = size.w + CELL_GAP;
-    for (let i = 0; i < colours.length; i++) drawCell2(g, shape, colours[i], i * cell, size.w, size.h);
-    g.generateTexture(key, cell * colours.length, size.h);
-    g.destroy();
-    const texture = scene.textures.get(key);
-    for (let i = 0; i < colours.length; i++) texture.add(frames[i], 0, i * cell, 0, size.w, size.h);
+    const texture = bake(scene, key, cell * colours.length, size.h, function(g) {
+      for (let i = 0; i < colours.length; i++) drawCell2(g, shape, colours[i], i * cell, size.w, size.h);
+    });
+    for (let i = 0; i < colours.length; i++) cut(scene, texture, frames[i], i * cell, 0, size.w, size.h);
     return { key, frames: frames.length === 1 ? frames[0] : frames };
   }
   function box(x, y, w, h) {
@@ -7292,18 +7323,16 @@
     const columns = Math.min(total, MAX_COLUMNS);
     const rows = Math.ceil(total / columns);
     if (!scene.textures.exists(key)) {
-      const g = scene.make.graphics({ add: false });
-      for (const clip of p.clips) {
-        for (let i = 0; i < clip.count; i++) {
-          const cell = clip.start + i;
-          draw(kind, g, clip.name, i, cell % columns * w, Math.floor(cell / columns) * h, w, h, pal);
+      const texture = bake(scene, key, columns * w, rows * h, function(g) {
+        for (const clip of p.clips) {
+          for (let i = 0; i < clip.count; i++) {
+            const cell = clip.start + i;
+            draw(kind, g, clip.name, i, cell % columns * w, Math.floor(cell / columns) * h, w, h, pal);
+          }
         }
-      }
-      g.generateTexture(key, columns * w, rows * h);
-      g.destroy();
-      const texture = scene.textures.get(key);
+      });
       for (let i = 0; i < total; i++) {
-        texture.add(i, 0, i % columns * w, Math.floor(i / columns) * h, w, h);
+        cut(scene, texture, i, i % columns * w, Math.floor(i / columns) * h, w, h);
       }
     }
     const still = reducedMotion();
@@ -9440,12 +9469,11 @@
     const key = "ak-tileworld-marker-" + size;
     if (!scene.textures.exists(key)) {
       const d = gauge(size).dot;
-      const g = scene.make.graphics({ add: false });
-      g.fillStyle(th.ink, 1).fillCircle(size / 2, size / 2, size * 0.34);
-      g.fillStyle(th.accent, 1).fillCircle(size / 2, size / 2, size * 0.28);
-      g.fillStyle(th.surface, 1).fillCircle(size * 0.6, size * 0.44, Math.max(1.5, d));
-      g.generateTexture(key, size, size);
-      g.destroy();
+      bake(scene, key, size, size, function(g) {
+        g.fillStyle(th.ink, 1).fillCircle(size / 2, size / 2, size * 0.34);
+        g.fillStyle(th.accent, 1).fillCircle(size / 2, size / 2, size * 0.28);
+        g.fillStyle(th.surface, 1).fillCircle(size * 0.6, size * 0.44, Math.max(1.5, d));
+      });
     }
     return key;
   }
@@ -9496,28 +9524,27 @@
     function draw2() {
       version += 1;
       const next = "ak-minimap-" + id + "-" + version;
-      const g = scene.make.graphics({ add: false });
       const box2 = Math.ceil(cell);
-      const dots2 = [];
-      g.fillStyle(th.surface, 0.92).fillRect(0, 0, w + 2, h + 2);
-      g.fillStyle(th.line, 1).fillRect(1, 1, w, h);
-      for (let ty = 0; ty < rows; ty++) {
-        for (let tx = 0; tx < cols; tx++) {
-          const mark = world.tileAt(tx, ty);
-          const kind = world.legend[mark] || "";
-          if (marks.indexOf(mark) >= 0) dots2.push({ tx, ty, kind });
-          const tone6 = minimapTone(th, kind, !world.walkable(tx, ty));
-          if (tone6 === th.line) continue;
-          g.fillStyle(tone6, 1).fillRect(1 + tx * cell, 1 + ty * cell, box2, box2);
+      bake(scene, next, w + 2, h + 2, function(g) {
+        const dots2 = [];
+        g.fillStyle(th.surface, 0.92).fillRect(0, 0, w + 2, h + 2);
+        g.fillStyle(th.line, 1).fillRect(1, 1, w, h);
+        for (let ty = 0; ty < rows; ty++) {
+          for (let tx = 0; tx < cols; tx++) {
+            const mark = world.tileAt(tx, ty);
+            const kind = world.legend[mark] || "";
+            if (marks.indexOf(mark) >= 0) dots2.push({ tx, ty, kind });
+            const tone6 = minimapTone(th, kind, !world.walkable(tx, ty));
+            if (tone6 === th.line) continue;
+            g.fillStyle(tone6, 1).fillRect(1 + tx * cell, 1 + ty * cell, box2, box2);
+          }
         }
-      }
-      const r = Math.max(1.5, cell * 0.6);
-      for (const d of dots2) {
-        g.fillStyle(markTone(th, d.kind), 1).fillCircle(1 + (d.tx + 0.5) * cell, 1 + (d.ty + 0.5) * cell, r);
-      }
-      g.lineStyle(1, th.line, 1).strokeRect(0.5, 0.5, w + 1, h + 1);
-      g.generateTexture(next, w + 2, h + 2);
-      g.destroy();
+        const r = Math.max(1.5, cell * 0.6);
+        for (const d of dots2) {
+          g.fillStyle(markTone(th, d.kind), 1).fillCircle(1 + (d.tx + 0.5) * cell, 1 + (d.ty + 0.5) * cell, r);
+        }
+        g.lineStyle(1, th.line, 1).strokeRect(0.5, 0.5, w + 1, h + 1);
+      });
       return next;
     }
     key = draw2();
@@ -9532,7 +9559,7 @@
       const vw = scene.scale.width;
       const vh = scene.scale.height;
       const sx = corner.indexOf("r") >= 0 ? vw - pad2 - (w + 2) : pad2;
-      const sy = corner.indexOf("b") >= 0 ? vh - pad2 - (h + 2) : pad2;
+      const sy = corner.indexOf("b") >= 0 ? vh - pad2 - (h + 2) : pad2 + safeTop(scene);
       origin.x = vw / 2 + (sx - vw / 2) / z;
       origin.y = vh / 2 + (sy - vh / 2) / z;
       image.setPosition(origin.x, origin.y).setScale(1 / z);
@@ -10806,7 +10833,7 @@
       const H = scene.scale.height;
       const k = Math.max(0.25, num(lay.scale, 1));
       const pad2 = num(lay.pad, 14);
-      const top2 = num(lay.top, 96);
+      const top2 = num(lay.top, 96) + safeTop(scene);
       const left = lay.corner !== "right";
       const colX = left ? pad2 : W - pad2 - (barX + BAR_W) * k;
       barsBox.setScale(k).setPosition(colX, top2);
@@ -10925,17 +10952,16 @@
   function medalTexture(scene, th, colour) {
     const key = "ak-phaser-medal-" + (colour >>> 0 & 16777215).toString(16);
     if (scene.textures && scene.textures.exists(key)) return key;
-    const g = scene.make.graphics({ add: false });
     const s = MEDAL;
-    g.fillStyle(colour, 0.7);
-    g.fillTriangle(s * 0.22, 0, s * 0.5, 0, s * 0.5, s * 0.5);
-    g.fillTriangle(s * 0.5, 0, s * 0.78, 0, s * 0.5, s * 0.5);
-    g.fillStyle(colour, 1);
-    g.fillCircle(s * 0.5, s * 0.66, s * 0.3);
-    g.fillStyle(th.surface, 1);
-    g.fillCircle(s * 0.5, s * 0.66, s * 0.16);
-    g.generateTexture(key, s, s);
-    g.destroy();
+    bake(scene, key, s, s, function(g) {
+      g.fillStyle(colour, 0.7);
+      g.fillTriangle(s * 0.22, 0, s * 0.5, 0, s * 0.5, s * 0.5);
+      g.fillTriangle(s * 0.5, 0, s * 0.78, 0, s * 0.5, s * 0.5);
+      g.fillStyle(colour, 1);
+      g.fillCircle(s * 0.5, s * 0.66, s * 0.3);
+      g.fillStyle(th.surface, 1);
+      g.fillCircle(s * 0.5, s * 0.66, s * 0.16);
+    });
     return key;
   }
   function achievements(scene, spec) {
@@ -11095,7 +11121,7 @@
       const tx = -w / 2 + 16 + MEDAL + 12;
       caption.setPosition(tx, -h / 2 + 9);
       title.setPosition(tx, -h / 2 + 24);
-      const restY = num2(bannerOpts.y, num2(bannerOpts.pad, 14) + h / 2);
+      const restY = num2(bannerOpts.y, num2(bannerOpts.pad, 14) + safeTop(scene) + h / 2);
       const box2 = scene.add.container(scene.scale.width / 2, still ? restY : -h, [plate, medal, caption, title]).setScrollFactor(0).setDepth(depth);
       showing = box2;
       const hold = Math.max(300, num2(bannerOpts.ms, BANNER_MS));
@@ -12318,7 +12344,7 @@
       track.lineStyle(2, th.line, 1);
       track.strokeCircle(cx, cy, r);
       const arc = scene.add.graphics().setScrollFactor(0);
-      const root = scene.add.container(scene.scale.width - MARGIN3 - w, MARGIN3, [plate, label, track, arc]).setScrollFactor(0).setDepth(DIALOGUE_DEPTH + 5);
+      const root = scene.add.container(scene.scale.width - MARGIN3 - w, MARGIN3 + safeTop(scene), [plate, label, track, arc]).setScrollFactor(0).setDepth(DIALOGUE_DEPTH + 5);
       ring2 = { root, arc, cx, cy, r };
       if (scene.events) scene.events.on("update", tick);
       if (scene.input) scene.input.on("pointerup", release);
@@ -13443,7 +13469,7 @@
     const pace = ms(th.motion, 200);
     const ease = curve(th);
     const depth = typeof o.depth === "number" ? o.depth : BAR_DEPTH;
-    const top2 = typeof o.y === "number" ? o.y : TOP;
+    const top2 = typeof o.y === "number" ? o.y : TOP + safeTop(scene);
     const share = typeof o.share === "number" && o.share > 0 ? Math.min(1, o.share) : SHARE;
     const tone6 = toneColour2(th, o.tone, th.err);
     const pool = motionPool2(scene);
@@ -16278,22 +16304,23 @@
     const width = function() {
       return scene.scale.width;
     };
-    const scoreText = scene.add.text(pad2, pad2, "0", {
+    let top2 = pad2 + safeTop(scene);
+    const scoreText = scene.add.text(pad2, top2, "0", {
       fontFamily: t.fontDisplay,
       fontSize: "30px",
       color: inkCss
     }).setOrigin(0, 0).setScrollFactor(0).setDepth(depth);
-    const levelText = scene.add.text(width() - pad2, pad2, "", {
+    const levelText = scene.add.text(width() - pad2, top2, "", {
       fontFamily: t.fontMono,
       fontSize: "15px",
       color: dimCss
     }).setOrigin(1, 0).setScrollFactor(0).setDepth(depth);
-    const timeText = scene.add.text(width() - pad2, pad2 + 22, "", {
+    const timeText = scene.add.text(width() - pad2, top2 + 22, "", {
       fontFamily: t.fontMono,
       fontSize: "15px",
       color: inkCss
     }).setOrigin(1, 0).setScrollFactor(0).setDepth(depth);
-    const messageText = scene.add.text(width() / 2, pad2 + 54, "", {
+    const messageText = scene.add.text(width() / 2, top2 + 54, "", {
       fontFamily: t.font,
       fontSize: "18px",
       color: inkCss,
@@ -16319,15 +16346,17 @@
     }
     function layout() {
       if (dead) return;
-      levelText.setX(width() - pad2);
-      timeText.setX(width() - pad2);
-      messageText.setX(width() / 2);
+      top2 = pad2 + safeTop(scene);
+      scoreText.setY(top2);
+      levelText.setPosition(width() - pad2, top2);
+      timeText.setPosition(width() - pad2, top2 + 22);
+      messageText.setPosition(width() / 2, top2 + 54);
       placeHearts();
     }
     function placeHearts() {
-      const top2 = pad2 + scoreText.height + 6;
+      const row = top2 + scoreText.height + 6;
       for (let i = 0; i < hearts.length; i++) {
-        hearts[i].setPosition(pad2 + 9 + i * 22, top2 + 9);
+        hearts[i].setPosition(pad2 + 9 + i * 22, row + 9);
       }
     }
     function lives(n) {
@@ -17205,11 +17234,12 @@
      * The library version. It MUST match the newest entry in /lib/aimeat-phaser.css's version
      * history; e2e-libs.ts fails when the two drift.
      */
-    version: "1.3.0",
-    // ── Boot and the look ──
+    version: "1.4.0",
+    // ── Boot and the look, and how far the page's bar reaches over the play field ──
     ensurePhaser,
     theme,
     game,
+    safeTop,
     // ── Assets (a pack by hand, or an aimeat-assets library through fromLibrary) ──
     pack,
     preloadPack,

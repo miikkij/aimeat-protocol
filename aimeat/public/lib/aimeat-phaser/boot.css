@@ -22,6 +22,8 @@
  *   .ak-phaser__full
  * @usage  <link rel="stylesheet" href="/lib/aimeat-phaser.css">  (which imports this)
  * @version-history
+ *   v1.3.0 — 2026-11-28 — On the kit's stage frame a game's bar is drawn over the play field,
+ *     with no ground of its own, and lets a pointer through between its controls.
  *   v1.2.0 — 2026-11-28 — .ak-phaser--sharp: a sharp game's canvas is sized by sharp.js to the
  *     device pixels it covers, and no rule here resizes or re-centres it.
  *   v1.1.0 — 2026-11-28 — On the kit's stage frame the game's frame fills the surface (no border,
@@ -89,14 +91,27 @@
    surface's full width and ran past the bottom edge on a wide, short window. The frame stays a
    block: Phaser centres the canvas in it with margins of its own, and a centring grid here moved
    the canvas a second time. */
-/* The bar over a game belongs to the game: the play field's own ground, no line under it, and
-   the title in the look's display face. A game gives the title its own lettering on top of this
+/* The bar of a game is drawn OVER the play field: it has no ground and no line of its own, the
+   scene shows through it, and the play field reaches the top of the window. Only the title and
+   the bar's own controls take a pointer; the empty stretch between them lets a click or a tap
+   through to the game. The library keeps what it pins to the top edge clear of it (inset.js).
+   The title is in the look's display face, and a game gives it its own lettering on top of this
    (the game shell shows where). */
+.ak-app--stage:has(.ak-stage__surface > .ak-phaser) {
+  position: relative;
+}
 .ak-app--stage:has(.ak-stage__surface > .ak-phaser) .ak-app__bar {
-  background: var(--ak-bg);
+  position: absolute;
+  inset: 0 0 auto 0;
+  background: transparent;
   border-bottom: 0;
+  box-shadow: none;
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
+  pointer-events: none;
+}
+.ak-app--stage:has(.ak-stage__surface > .ak-phaser) .ak-app__bar > * {
+  pointer-events: auto;
 }
 .ak-app--stage:has(.ak-stage__surface > .ak-phaser) .ak-app__title {
   font-family: var(--ak-font-display, var(--ak-font));

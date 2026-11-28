@@ -36,13 +36,17 @@
  *   NOTHING HERE LOOPS. One pass over the display list per rendered frame sets a Text's
  *   resolution when it differs, which is what makes a text added later, or a window resized,
  *   need no call from the game.
- * @structure supported · install(game, frame, spec) → { apply, scale, destroy } · density(scene) ·
+ * @structure supported · prepare(game, spec) · install(game, frame, spec) → { apply, scale,
+ *   destroy } · boxOf(frame) · density(scene) ·
  *   viewScale(scene) · bake(scene, key, w, h, draw) · cut(scene, texture, name, x, y, w, h) ·
  *   the engine wraps
  * @usage
  *   const h = await AIMEAT.phaser.game({ parent, width: 960, height: 540, sharp: true, scenes });
  *   // in a scene: lay out from this.scale.width / this.scale.height, as always
  * @version-history
+ *   v1.1.0 — 2026-11-28 — prepare() registers the game before its first scene exists; `follow`
+ *     for scale 'resize' (the frame's box in CSS pixels is the game size); the canvas is sized
+ *     to the frame's content box, inside its border.
  *   v1.0.0 — 2026-11-28 — Initial: device-pixel canvas, the camera scale, Text resolution and
  *     dense generated textures.
  */
@@ -203,6 +207,14 @@ function screenDensity(designW, designH) {
  * @param {HTMLElement} frame
  * @returns {{ left: number, top: number, width: number, height: number }}
  */
+export function boxOf(frame) {
+  return innerBox(frame);
+}
+
+/**
+ * @param {HTMLElement} frame
+ * @returns {{ left: number, top: number, width: number, height: number }}
+ */
 function innerBox(frame) {
   const r = frame.getBoundingClientRect();
   if (frame.nodeType !== 1 || typeof window.getComputedStyle !== 'function') {
@@ -217,14 +229,39 @@ function innerBox(frame) {
 }
 
 /**
+ * Register a game as sharp BEFORE its first scene is created (boot.js calls this from Phaser's
+ * preBoot callback). The first scene's create() runs inside Phaser's own READY event, ahead of
+ * anything a caller can attach to it, and art it bakes there has to find the density already:
+ * registered only at install(), a game's first scene drew its sprites at one texel a unit.
+ * The scale stays 1 until install() has sized the canvas, so nothing is scaled early.
+ *
+ * @param {any} g  the Phaser.Game
+ * @param {{ width: number, height: number, smooth: boolean, follow?: boolean }} spec
+ * @returns {{ kx: number, ky: number, text: number, pass: number, density: number, smooth: boolean }}
+ */
+export function prepare(g, spec) {
+  const st = {
+    kx: 1, ky: 1, text: 1, pass: 0,
+    // Under 'resize' a design unit is a CSS pixel, so the density is the device pixel ratio.
+    density: !spec.smooth ? 1 : (spec.follow
+      ? Math.max(1, Math.min(MAX_DENSITY, Math.ceil((window.devicePixelRatio || 1) - 0.05)))
+      : screenDensity(spec.width, spec.height)),
+    smooth: !!spec.smooth,
+  };
+  STATE.set(g, st);
+  return st;
+}
+
+/**
  * Take over the sizing of a booted game. The game must have been configured with Scale.NONE and
  * no auto-centre (boot.js does that when `sharp` is asked and supported() said yes).
  *
  * @param {any} Phaser
  * @param {any} g      the Phaser.Game
  * @param {HTMLElement} frame  the .ak-phaser element the canvas sits in
- * @param {{ width: number, height: number, smooth: boolean }} spec  the design size, and whether
- *   generated art is drawn dense and smooth (false for a pixel-art game)
+ * @param {{ width: number, height: number, smooth: boolean, follow?: boolean }} spec  the design
+ *   size, whether generated art is drawn dense and smooth (false for a pixel-art game), and
+ *   `follow` for scale 'resize': the design size is then the frame's box in CSS pixels
  * @returns {{ apply: () => void, scale: () => number, resize: (w: number, h: number) => void,
  *   destroy: () => void }}
  */
@@ -234,13 +271,7 @@ export function install(Phaser, g, frame, spec) {
   const canvas = g.canvas;
   let designW = spec.width;
   let designH = spec.height;
-
-  const st = {
-    kx: 1, ky: 1, text: 1, pass: 0,
-    density: spec.smooth ? screenDensity(designW, designH) : 1,
-    smooth: !!spec.smooth,
-  };
-  STATE.set(g, st);
+  const st = STATE.get(g) || prepare(g, spec);
 
   // Phaser calls refresh() on its own (a window resize, full screen, an orientation change) and
   // would then do two things this mode undoes: hand every full-size camera the buffer size, and
@@ -266,11 +297,39 @@ export function install(Phaser, g, frame, spec) {
     media.addEventListener('change', onDensity);
   }
 
+  /**
+   * Give the game a new design size: the game size, and every camera that covered the old one.
+   * Phaser's own resize handler is not used for the cameras, because it would hand them the
+   * buffer size.
+   * @param {number} w
+   * @param {number} h
+   */
+  function redesign(w, h) {
+    const oldW = designW;
+    const oldH = designH;
+    designW = w;
+    designH = h;
+    sm.gameSize.setSize(w, h);
+    for (const scene of g.scene.scenes) {
+      const list = scene.cameras && scene.cameras.cameras ? scene.cameras.cameras : [];
+      for (const cam of list) {
+        if (cam._x === 0 && cam._y === 0 && cam._width === oldW && cam._height === oldH) cam.setSize(w, h);
+      }
+    }
+  }
+
   /** Size the buffer to the device pixels the design size covers inside the frame. */
   function apply() {
     const box = innerBox(frame);
     // A collapsed box is a hidden panel, not a resize.
     if (box.width < 1 || box.height < 1) return;
+    // Under 'resize' the design size IS the box, in CSS pixels, as Phaser's Scale.RESIZE has it.
+    // The refresh() below then tells every scene, with the game size as always.
+    if (spec.follow) {
+      const w = Math.max(1, Math.floor(box.width));
+      const h = Math.max(1, Math.floor(box.height));
+      if (w !== designW || h !== designH) redesign(w, h);
+    }
     const dpr = window.devicePixelRatio || 1;
     const fit = Math.min(box.width / designW, box.height / designH);
     // Rounded down, so the canvas is never a fraction of a pixel wider than the box it sits in.
@@ -316,20 +375,8 @@ export function install(Phaser, g, frame, spec) {
     apply: apply,
     scale: function () { return st.kx; },
     resize: function (w, h) {
-      if (!w || !h) return;
-      const oldW = designW;
-      const oldH = designH;
-      designW = w;
-      designH = h;
-      sm.gameSize.setSize(w, h);
-      // A camera that covered the old design size covers the new one. Phaser's own resize
-      // handler is not used for this, because it would hand the camera the buffer size.
-      for (const scene of g.scene.scenes) {
-        const list = scene.cameras && scene.cameras.cameras ? scene.cameras.cameras : [];
-        for (const cam of list) {
-          if (cam._x === 0 && cam._y === 0 && cam._width === oldW && cam._height === oldH) cam.setSize(w, h);
-        }
-      }
+      if (!w || !h || spec.follow) return;
+      redesign(w, h);
       apply();
     },
     destroy: function () {

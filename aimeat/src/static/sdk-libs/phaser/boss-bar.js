@@ -27,10 +27,13 @@
  *   bar.set(0.62);        // the front fill moves now, the lag fill follows after a beat
  *   bar.flash();          // a phase changed
  * @version-history
+ *   v1.2.1 — 2026-11-28 — The bar sits below the part of the page's bar that lies over the play
+ *     field (inset.js), unless the caller gave its y.
  *   v1.2.0 — 2026-09-02 — Initial: the segmented top bar with the lag fill and the phase flash.
  */
 import { reducedMotion } from '../atelier/dom.js';
 import { look, cssColour, ms as toMs, curve } from './tokens.js';
+import { safeTop } from './inset.js';
 
 /**
  * A tone word, or a colour number, as a theme colour. Any colour boot.js puts on the theme is a
@@ -140,7 +143,9 @@ export function bossBar(scene, opts) {
   const pace = toMs(th.motion, 200);
   const ease = curve(th);
   const depth = typeof o.depth === 'number' ? o.depth : BAR_DEPTH;
-  const top = typeof o.y === 'number' ? o.y : TOP;
+  // Its own top margin, below whatever of the page's bar lies over the play field (inset.js).
+  // A y the caller gave is the caller's and is taken as it is.
+  const top = typeof o.y === 'number' ? o.y : TOP + safeTop(scene);
   const share = typeof o.share === 'number' && o.share > 0 ? Math.min(1, o.share) : SHARE;
   const tone = toneColour(th, o.tone, th.err);
   const pool = motionPool(scene);
