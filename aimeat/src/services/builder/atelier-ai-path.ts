@@ -17,10 +17,13 @@
  * @structure ATELIER_AI_PATH_SECTION · AI_PATH_SECTION · APP_TOOLS_SECTION · AI_PATH_NONE_META
  * @usage body += ATELIER_AI_PATH_SECTION; atelierPlatformPiece('app-tools', …) answers APP_TOOLS_SECTION.
  * @version-history
+ *   2026-11-28 — A personal app's tools are judged, never ruled out: the first wording of the entry
+ *     below said such an app needs no extension and no app tool, which was too absolute (Jouni,
+ *     2026-11-28). The builder judges whether the solution needs them and says which it chose.
  *   2026-11-28 — The way into the app follows who uses it (Jouni, 2026-11-28): a personal app (only
- *     its owner, the data in the owner's own memory) needs no extension and no app tool, and its
- *     skill and data map together must be enough to write the right record to the right key; every
- *     other app that keeps data gets a small set of app tools. Until now a bound skill and a
+ *     its owner, the data in the owner's own memory) may need no extension and no app tool, and then
+ *     its skill and data map together must be enough to write the right record to the right key;
+ *     every other app that keeps data gets a small set of app tools. Until now a bound skill and a
  *     direct write were named enough for any app whose data only grows, and a measured build
  *     that keeps sign-ups people without an account send got no tool.
  *   2026-11-21 — The bound skill writes each app tool call with its fields, and the publish names
@@ -48,10 +51,12 @@ export const AI_PATH_SECTION = '## How the person\'s own AI uses the app: the bu
   + '- **Presentation**: a page that is shown and not changed afterwards, with no interaction (a story, a CV, a landing page). The agent face only; '
   + 'declare `' + AI_PATH_NONE_META + '` so the publish does not ask for more.\n\n'
   + '**How the AI reaches the app: by who uses the app.**\n'
-  + '1. **A personal app: only its owner uses it, and the data is in the owner\'s own memory** (records are added and changed): no extension and no app tool. '
-  + 'The AI writes with the tools it already has (`aimeat_memory_write`, `aimeat_memory_read`), guided by the bound skill and the data map. '
-  + 'THE TWO TOGETHER MUST BE ENOUGH for an AI that has never seen the app to write the right record to the right key: the data map names every family of keys, where it is and what it holds; '
+  + '1. **A personal app: only its owner uses it, and the data is in the owner\'s own memory** (records are added and changed): JUDGE whether this solution needs an extension and app tools. It does not always. '
+  + 'A direct write is enough when the records are plain and no write can leave the app wrong: the AI writes with the tools it already has (`aimeat_memory_write`, `aimeat_memory_read`), guided by the bound skill and the data map. '
+  + 'THE TWO TOGETHER MUST THEN BE ENOUGH for an AI that has never seen the app to write the right record to the right key: the data map names every family of keys, where it is and what it holds; '
   + 'the skill gives each record\'s shape with an example, what the app derives itself and must not be written, and the rules a write keeps. '
+  + 'Build app tools for a personal app as well when the solution needs them: one act changes several records that must stay together, the record shape is easy to get wrong, the app enforces a rule or calls an outside service, or the owner wants named actions in their chat. '
+  + 'Say in the proposal which of the two you chose and why. '
   + 'Keep each record one thing a person opens as a unit, let the app derive totals and states itself, and re-read on the live event, so a write the AI made shows without a reload.\n'
   + '2. **Every other app that keeps data** (other people open it, a group shares the data, or people without an account send it): a small set of app tools for the verbs on the data '
   + '(one status tool, then list, add, change and remove as the app has them), each backed by an extension action, so a chat AI connected over MCP calls a named action and the app checks it. Platform section `app-tools`.\n'
@@ -73,8 +78,8 @@ export const AI_PATH_SECTION = '## How the person\'s own AI uses the app: the bu
 export const APP_TOOLS_SECTION = '## App tools: an action the person\'s AI or an agent calls\n'
   + 'An app tool is one named action of the app that an AI calls over MCP (`aimeat_app_tool_invoke`) and an agent calls from its tasks. '
   + 'It is the controlled path: a chat AI connected over MCP calls a named action, the app\'s own code checks it on the server, and the AI cannot skip it. '
-  + 'Every app that keeps data gets a small set, unless it is a personal app (only its owner uses it and the data is in the owner\'s own memory): '
-  + 'there a bound skill, a data map and a direct write are enough, unless the app enforces a rule.\n\n'
+  + 'Every app that keeps data gets a small set. A personal app (only its owner uses it and the data is in the owner\'s own memory) is judged: '
+  + 'a bound skill, a data map and a direct write are enough when the records are plain and no write can leave the app wrong, and it gets tools when the solution needs them (section `ai-path`, way 1).\n\n'
   + '**The action runs in an extension.** Reuse the app\'s extension when it has one (`aimeat_extension_list`); otherwise build one with skill `node:aimeat-extension-builder` (platform section `server-side`). '
   + 'Its `ctx.workspace`, `ctx.memory`, `ctx.files`, `ctx.ai` and `ctx.calendar` do the work, and `ctx.changed` tells the open pages to read again after a write, so the person sees what their AI did.\n\n'
   + '**The manifest names the tools.** `aimeat_app_tools_publish { app_id: "<filename>", tools: [{ name, description, inputSchema, outputSchema, action_id: "ext:<extension>:<action>" }] }`. '

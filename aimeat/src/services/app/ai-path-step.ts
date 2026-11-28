@@ -15,6 +15,8 @@
  * @structure declaresNoAiPath(html) · aiPathStep({ level, noAiPath, toolsCount, boundSkillsCount })
  * @usage ...aiPathStep({ level: declaredLevel(html), noAiPath: declaresNoAiPath(html), toolsCount, boundSkillsCount })
  * @version-history
+ *   v1.1.1 — 2026-11-28 — A personal app with no tools is a judgement, not a rule: the line says
+ *     when a direct write is enough and when to build tools (Jouni, 2026-11-28).
  *   v1.1.0 — 2026-11-28 — The line for an app with no tools says when that is right (a personal
  *     app) and that every other app that keeps data gets a small set (Jouni, 2026-11-28).
  *   v1.0.0 — 2026-11-20 — Initial.
@@ -41,7 +43,8 @@ export function aiPathStep(f: AiPathFacts): Record<string, unknown> {
   if (f.level === 'proto' || f.noAiPath) return {};
   const tools = f.toolsCount > 0
     ? `${f.toolsCount} app tool(s): name them in the bound skill, and say they come before a direct write.`
-    : 'No app tools. That is right for a personal app: only its owner uses it, the data is in the owner\'s own memory, and the bound skill and the data map together say enough for an AI to write the right record to the right key. '
+    : 'No app tools. That can be right for a personal app (only its owner uses it, the data is in the owner\'s own memory): judge it. A direct write is enough when the records are plain, no write can leave the app wrong, '
+      + 'and the bound skill and the data map together say enough for an AI to write the right record to the right key; build tools when one act changes several records, the shape is easy to get wrong, or the owner wants named actions in their chat. '
       + 'Every other app that keeps data (other people open it, a group shares the data, people without an account send it), and any app that enforces a rule or produces content, '
       + 'gets a small set of app tools, so a chat AI calls a named action over MCP: aimeat_handbook_get { tier: "build-app-atelier/app-tools" }.';
   const skill = f.boundSkillsCount > 0
