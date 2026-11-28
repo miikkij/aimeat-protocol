@@ -41,6 +41,8 @@
  * @structure FULL_SWEEP · changedToolNames(repo, file, base) · openapiChangedRoutes(repo, base) · registeredSuites(aimeat) · codeReach(repo, files)
  * @usage const reach = codeReach(repo, codeFiles);   // scripts/lib/ready-scope.ts readyScope()
  * @version-history
+ *   v1.5.1 — 2026-11-28 — A suite the coverage map names and the candidate removed is left out: the
+ *     runner refused the unknown name and the run ended without a result.
  *   v1.5.0 — 2026-11-25 — Without the map, a changed file is held to COMMON_SHARE as a whole: the
  *     suites of all the routes it reaches, past the share, run COMMON_SAMPLE of them.
  *   v1.4.0 — 2026-11-25 — A tool definition reaches the suites that call its changed tools by name
@@ -398,7 +400,10 @@ export function codeReach(repo: string, files: string[], base = 'origin/main'): 
   const sample = (group: string[]): string[] => group.length > suiteFiles.length * COMMON_SHARE ? [...group].sort().slice(0, COMMON_SAMPLE) : group;
   const callers = (parts: RegExp[]): string[] => texts.filter(t => parts.every(re => re.test(t.text))).map(t => t.name);
   const take = (group: string[]) => { for (const n of sample(group)) picked.add(n); };
-  for (const suites of covered.values()) take([...suites]);
+  // The map is the last nightly's, so it may name a suite the candidate removed: the runner refuses
+  // an unknown name and ends the whole run without a result (2026-11-28, a change that deleted two suites).
+  const registered = new Set(suiteFiles.map(s => path.basename(s, '.ts')));
+  for (const suites of covered.values()) take([...suites].filter(s => registered.has(s)));
   for (const parts of matchers) take(callers(parts));
   for (const reached of walks) {
     const group = new Set<string>();
