@@ -6,6 +6,10 @@
  *   system knowledge, delete a package, submit an operator review, plus the per-package reviews
  *   list. Extracted from src/routes/knowledge.ts to satisfy max-file-lines.
  * @version-history
+ *   v1.8.0 — 2026-11-28 — POST /v1/admin/knowledge/import writes the manifest and entries through
+ *     writeMemoryRecord after one measure of the memory ceilings over the package
+ *     (services/knowledge/package-write.ts); an entry over the value ceiling is 413 QUOTA_EXCEEDED and
+ *     nothing is stored (secaudit2026nov26).
  *   2026-11-25 — The manifest validator is imported from services/knowledge/manifest-validator.ts.
  *   v1.7.1 — 2026-10-27 — GET /v1/knowledge/:id/reviews answers a caller who is not the operator only
  *     when the caller's account holds the oldest copy of the package's manifest key: another account's
@@ -53,6 +57,10 @@ import { readerFor } from '../../services/classification/reader.js';
 import { isOperatorCaller } from '../../services/operator/override.js';
 import { requireRestScope } from '../../auth/rest-scope-gate.js';
 import { holdsOldestPackageCopy } from '../../services/knowledge/review-reach.js';
+import { writePackageRecords } from '../../services/knowledge/package-write.js';
+import { callerOf } from '../../middleware/caller.js';
+import { isForeignPrincipal } from '../../utils/gaii.js';
+import { OPERATOR_ADMIN_SCOPE } from '../../utils/scope-coverage.js';
 
 export function registerAdminRoutes(
   router: Router,
@@ -122,7 +130,7 @@ export function registerAdminRoutes(
     const now = new Date().toISOString();
     const manifestKey = `packages/${packageId}/manifest`;
     const parsedTags = (typeof tags === 'string' ? tags.split(',').map((t: string) => t.trim()).filter(Boolean) : (tags || [])) as string[];
-    const entryVisibility = visibility === 'operator' ? 'private' : 'public';
+    const entryVisibility: MemoryRecord['visibility'] = visibility === 'operator' ? 'private' : 'public';
 
     const manifest: KnowledgeManifest = {
       type: 'knowledge-package',
@@ -162,36 +170,25 @@ export function registerAdminRoutes(
       return;
     }
 
-    // Store manifest
-    await storage.setMemory({
-      key: manifestKey,
-      ownerGaii: operatorGaii,
-      value: manifest,
-      visibility: entryVisibility,
-      tags: ['knowledge-package', 'system-knowledge', content_type, ...parsedTags],
-      ttlHours: null,
-      version: 1,
-      createdAt: now,
-      updatedAt: now,
-    });
-
-    // Store entries
-    const createdEntries: string[] = [];
-    for (let i = 0; i < entries.length; i++) {
-      const entryKey = `packages/${packageId}/entry-${i}`;
-      await storage.setMemory({
-        key: entryKey,
-        ownerGaii: operatorGaii,
-        value: { title: entries[i].title || `Entry ${i + 1}`, body: entries[i].content || '' },
-        visibility: entryVisibility,
-        tags: ['knowledge-entry', 'system-knowledge', content_type, ...parsedTags],
-        ttlHours: null,
-        version: 1,
-        createdAt: now,
-        updatedAt: now,
-      });
-      createdEntries.push(entryKey);
+    // The manifest and each entry through the shared memory writer, after one measure of the memory
+    // ceilings over all of them (services/knowledge/package-write.ts): this route wrote with
+    // storage.setMemory, past the value-size and key ceilings and the byte budget (secaudit2026nov26).
+    // requireOperator asked operator:admin, so that is the word the writes are authorised by.
+    const who = callerOf(req, config.nodeId, storage);
+    const entryTags = ['knowledge-entry', 'system-knowledge', content_type, ...parsedTags];
+    const written = await writePackageRecords({ storage, config }, {
+      ...who.principalView, targetGaii: operatorGaii, federated: isForeignPrincipal(req.auth),
+    }, [
+      { key: manifestKey, value: manifest, visibility: entryVisibility, tags: ['knowledge-package', 'system-knowledge', content_type, ...parsedTags] },
+      ...entries.map((e: { title?: string; content?: string }, i: number) => ({
+        key: `packages/${packageId}/entry-${i}`, value: { title: e.title || `Entry ${i + 1}`, body: e.content || '' }, visibility: entryVisibility, tags: entryTags,
+      })),
+    ], 'rest.admin_knowledge_import', OPERATOR_ADMIN_SCOPE);
+    if (!written.ok) {
+      res.status(written.status).json(error(config.nodeId, written.code, written.message, undefined, written.details));
+      return;
     }
+    const createdEntries = manifest.entries.map(e => e.key);
 
     res.status(201).json(success(config.nodeId, {
       package_id: packageId,

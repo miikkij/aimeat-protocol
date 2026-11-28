@@ -6,6 +6,14 @@
  *   clone public entries, and export as portable JSON. Extracted from src/routes/knowledge.ts to
  *   satisfy max-file-lines.
  * @version-history
+ *   v1.9.0 — 2026-11-28 — The export reads each record a line names on the ordinary read rule
+ *     (services/memory/record-read.ts), keeping the organism members' read of an entry of this package
+ *     whose line names their organism (F7). The clone writes the manifest and the copies through
+ *     writeMemoryRecord after one measure of the ceilings, asks the publish gate once (an agent it asks
+ *     about stores the copies private and gets 202 with `publish_request`) and the closed node, and
+ *     refuses a clone with nothing to copy, 400 NOTHING_TO_CLONE (F8). The sharing and entry PATCH write
+ *     the manifest as their caller through the shared writer and answer its refusal. No exported or
+ *     cloned line carries an inline `value` (F4) (secaudit2026nov26).
  *   2026-11-05 — The entry visibility PATCH refuses 'group' with no group_id on a record that has no
  *     group, and a group_id naming no group, with 400 INVALID_INPUT (storage/memory-sharing.ts).
  *   2026-10-31 — The sharing PATCH reads catalog_listed as the boolean setKnowledgeSharing stores, so a
@@ -49,12 +57,12 @@
  *   v1.2.1 — 2026-09-29 — The export's CLASSIFIED refusal is refuseClassified(): a plain sentence and
  *     the way forward, the package id and label in details.
  */
-import type { Router } from 'express';
+import type { Router, Request } from 'express';
 import { randomUUID } from 'node:crypto';
 import type { AimeatConfig } from '../../config.js';
 import type { Storage, KnowledgeManifest, MemoryRecord } from '../../storage/interface.js';
 import { requireAuth, requireRole, requireScope } from '../../auth/middleware.js';
-import { refuseAnonymousPrincipal } from '../../auth/anonymous-principal.js';
+import { refuseAnonymousPrincipal, isAnonymousPrincipal } from '../../auth/anonymous-principal.js';
 import { success, error } from '../../middleware/envelope.js';
 import { refuseClassified } from '../../middleware/refusals.js';
 import { emitChange } from '../../services/event-bus.js';
@@ -64,7 +72,11 @@ import { readerFor } from '../../services/classification/reader.js';
 import { memoryTarget } from '../../services/classification/labels.js';
 import { requireRestScope } from '../../auth/rest-scope-gate.js';
 import { loadServedProvenanceMany, provenanceItemBlock } from '../../services/ai/provenance-marks.js';
-import { localAccountName } from '../../utils/gaii.js';
+import { localAccountName, isForeignPrincipal } from '../../utils/gaii.js';
+import { readStoredRecord } from '../../services/memory/record-read.js';
+import { KNOWLEDGE_CONTENT_TYPES } from '../../schemas/knowledge-package.js';
+import { presentMemory } from '../../services/classification/present-memory.js';
+import { writePackageRecords } from '../../services/knowledge/package-write.js';
 import { checkAudienceWrite } from '../../services/audience-write.js';
 import {
   KNOWLEDGE_PACKAGE_LEVELS, KNOWLEDGE_PACKAGE_SPELLING, KNOWLEDGE_ENTRY_LEVELS,
@@ -93,6 +105,11 @@ export function registerSharingRoutes(
   helpers: KnowledgeHelpers,
 ): void {
   const { resolve, findOwnerScopeMemory, findReadableManifest } = helpers;
+  /** The caller as the shared memory writer takes it, for the manifest writes (services/knowledge/sharing.ts). */
+  const writerOf = (req: Request) => ({
+    ...callerOf(req, config.nodeId, storage).principalView, federated: isForeignPrincipal(req.auth),
+    ...(req.auth?.app ? { app: req.auth.app } : {}),
+  });
 
   /* ── PATCH /v1/knowledge/:id/sharing — Update package sharing settings ── */
   router.patch('/v1/knowledge/:id/sharing', requireAuth(), refuseAnonymousPrincipal(), requireRestScope('memory:write'), requireRole('agent'), async (req, res) => {
@@ -138,11 +155,13 @@ export function registerSharingRoutes(
       return;
     }
 
-    // The write: services/knowledge/sharing.ts, which an approved publish request calls too.
-    const { manifest } = await setKnowledgeSharing({ storage, config }, found, packageId,
+    // The write: services/knowledge/sharing.ts, which an approved publish request calls too. The
+    // manifest goes through the shared memory writer as this caller; its refusal is the answer.
+    const { manifest, refused } = await setKnowledgeSharing({ storage, config, writer: writerOf(req) }, found, packageId,
       ask.kind === 'ask' ? { allow_clone }
         : closed.warning ? { audience: closed.level, allow_clone }
           : { audience, catalog_listed, allow_clone });
+    if (refused) { res.status(refused.status).json(error(config.nodeId, refused.code, refused.message)); return; }
     const asked = ask.kind === 'ask'
       ? await fileKnowledgeAsk({ storage, config }, req.auth!.owner, ask.requester, {
         ownerGaii, packageId, name: String(manifest.name ?? packageId), field: 'audience', from: audienceNow, entries: [],
@@ -222,7 +241,8 @@ export function registerSharingRoutes(
     }
 
     // The write: services/knowledge/sharing.ts, which an approved publish request calls too.
-    await setKnowledgeEntryVisibility({ storage, config }, found, packageId, entryKey, closed.level, groupId);
+    const done = await setKnowledgeEntryVisibility({ storage, config, writer: writerOf(req) }, found, packageId, entryKey, closed.level, groupId);
+    if (typeof done === 'object') { res.status(done.status).json(error(config.nodeId, done.code, done.message)); return; }
     res.json(success(config.nodeId, {
       package_id: packageId,
       entry_key: entryKey,
@@ -270,7 +290,6 @@ export function registerSharingRoutes(
 
     const now = new Date().toISOString();
     const newPackageId = randomUUID();
-    const clonedEntries: string[] = [];
 
     // Each stored entry passes the reader on its own label; one the requester may not see is not
     // copied and is left out of the cloned manifest's entry list too.
@@ -280,38 +299,57 @@ export function registerSharingRoutes(
       if (record) stored.push({ entry, record });
     }
     const readable = await reader.show(stored, s => targetOfRecord(s.record));
-    const hidden = new Set(stored.filter(s => !readable.some(r => r.entry === s.entry)).map(s => s.entry.key));
-    const toClone = requested.filter(e => !hidden.has(e.key));
-
-    for (const { entry, record: sourceEntry } of readable) {
-      const entryName = entry.key.split('/').pop() ?? entry.key;
-      const newKey = `packages/${newPackageId}/${entryName}`;
-
-      await storage.setMemory({
-        key: newKey,
-        ownerGaii: requesterGaii,
-        value: sourceEntry.value,
-        visibility: entryRecordVisibility(entry.visibility),
-        tags: [...sourceEntry.tags, 'cloned'],
-        ttlHours: null,
-        version: 1,
-        createdAt: now,
-        updatedAt: now,
-      });
-      clonedEntries.push(newKey);
+    if (readable.length === 0) {
+      res.status(400).json(error(config.nodeId, 'NOTHING_TO_CLONE', 'This package has no public entry you may copy, so a clone would be empty. Nothing was saved.'));
+      return;
     }
 
-    // Create cloned manifest
-    const clonedManifest: KnowledgeManifest = {
-      ...manifest,
+    // The copies are public records in the requester's namespace, so they ask what any write that
+    // makes a record public asks (secaudit2026nov26 F8): a node that shows its content to signed-in
+    // accounts only stores them at 'members' and says so, and an agent the publish gate asks about
+    // stores them private and files one request naming them. A person cloning in person loses nothing.
+    const copyLevel = (e: (typeof requested)[number]) => entryRecordVisibility(e.visibility);
+    const wantsPublic = readable.some(r => copyLevel(r.entry) === 'public');
+    const closed = closedNodeLevel(config, wantsPublic ? 'public' : undefined, 'members' as const);
+    const who = callerOf(req, config.nodeId, storage);
+    const ask = knowledgePublishAsk({ storage, config }, who, req.auth?.app, wantsPublic && !closed.warning);
+    if (ask.kind === 'refused') {
+      res.status(ask.status).json(error(config.nodeId, ask.code, ask.message));
+      return;
+    }
+    const levelOf = (e: (typeof requested)[number]): MemoryRecord['visibility'] => {
+      const level = copyLevel(e);
+      if (level !== 'public') return level;
+      return ask.kind === 'ask' ? 'private' : closed.warning ? 'members' : level;
+    };
+    const copies = readable.map(({ entry, record }) => ({
+      entry, record, key: `packages/${newPackageId}/${entry.key.split('/').pop() ?? entry.key}`, visibility: levelOf(entry),
+    }));
+
+    // Create cloned manifest. Its lines carry no entry content (the schema refuses a `value` on a line,
+    // secaudit2026nov26 F4). The clone is a new package, so its manifest passes the manifest schema
+    // (services/knowledge/manifest-write.ts); a package an older node stored without what a new
+    // manifest needs gets the import's defaults, so it can still be cloned.
+    const known = (list: readonly string[], v: unknown) => typeof v === 'string' && list.includes(v);
+    const { maturity: sourceMaturity, ...sourceRest } = manifest;
+    const clonedManifest = {
+      ...sourceRest,
+      ...(known(['draft', 'review', 'published'], sourceMaturity) ? { maturity: sourceMaturity } : {}),
+      type: 'knowledge-package',
+      name: typeof manifest.name === 'string' && manifest.name ? manifest.name.slice(0, 200) : sourcePackageId,
+      content_type: (known(KNOWLEDGE_CONTENT_TYPES, manifest.content_type) ? manifest.content_type : 'collection') as KnowledgeManifest['content_type'],
+      language: typeof manifest.language === 'string' && manifest.language.length >= 2 && manifest.language.length <= 5 ? manifest.language : 'en',
       version: '1.0.0',
       author: requesterGhii,
+      tags: Array.isArray(manifest.tags) ? manifest.tags.filter(t => typeof t === 'string').slice(0, 30) : [],
+      synthesis: manifest.synthesis ?? { level: 'original', description: `Cloned from ${manifest.name}` },
       created: now,
       updated: now,
-      entries: toClone.map(e => ({
-        ...e,
-        key: `packages/${newPackageId}/${e.key.split('/').pop()}`,
-      })),
+      entries: copies.map(({ entry, key, visibility }) => {
+        const line: typeof entry & { value?: unknown } = { ...entry, key, visibility: visibility as typeof entry.visibility };
+        delete line.value;
+        return line;
+      }),
       links: [{
         target: sourceManifestKey,
         relation: 'derived-from' as const,
@@ -320,23 +358,26 @@ export function registerSharingRoutes(
       }],
       sharing: {
         catalog_listed: false,
-        allow_clone: manifest.sharing.allow_clone,
-        license: manifest.sharing.license,
+        allow_clone: !!manifest.sharing.allow_clone,
+        ...(typeof manifest.sharing.license === 'string' ? { license: manifest.sharing.license } : {}),
         toll_morsels: 0,
       },
-    };
+    } as KnowledgeManifest;
 
-    await storage.setMemory({
-      key: `packages/${newPackageId}/manifest`,
-      ownerGaii: requesterGaii,
-      value: clonedManifest,
-      visibility: 'owner',
-      tags: ['knowledge-package', manifest.content_type, ...manifest.tags, 'cloned'],
-      ttlHours: null,
-      version: 1,
-      createdAt: now,
-      updatedAt: now,
-    });
+    // The manifest and the copies through the shared memory writer, after one measure of the memory
+    // ceilings over all of them (services/knowledge/package-write.ts): the clone wrote with
+    // storage.setMemory, past the ceilings, the byte budget and the publish gate.
+    const written = await writePackageRecords({ storage, config }, {
+      ...who.principalView, targetGaii: requesterGaii, federated: isForeignPrincipal(req.auth), ...(req.auth?.app ? { app: req.auth.app } : {}),
+    }, [
+      { key: `packages/${newPackageId}/manifest`, value: clonedManifest, visibility: 'owner', tags: ['knowledge-package', clonedManifest.content_type, ...clonedManifest.tags, 'cloned'] },
+      ...copies.map(c => ({ key: c.key, value: c.record.value, visibility: c.visibility, tags: [...c.record.tags, 'cloned'] })),
+    ], 'rest.knowledge_clone');
+    if (!written.ok) {
+      res.status(written.status).json(error(config.nodeId, written.code, written.message, undefined, written.details));
+      return;
+    }
+    const clonedEntries = copies.map(c => c.key);
 
     // Create derived-from link: a row of the cloner's namespace, which holds the cloned manifest, by the
     // cloner's account in its full identity (secaudit 2026-10, v78 and v79). The manifest's author
@@ -350,10 +391,19 @@ export function registerSharingRoutes(
       linked_by: callerOf(req, config.nodeId, storage).ownerGhii,
     }, requesterGaii);
 
-    res.status(201).json(success(config.nodeId, {
+    // The request the publish gate asked for, now that the copies it names exist.
+    const asked = ask.kind === 'ask'
+      ? await fileKnowledgeAsk({ storage, config }, req.auth!.owner, ask.requester, {
+        ownerGaii: requesterGaii, packageId: newPackageId, name: String(clonedManifest.name ?? newPackageId),
+        field: 'entries', from: 'private', entries: copies.filter(c => copyLevel(c.entry) === 'public').map(c => c.key),
+      })
+      : closedNodeWarnings(closed.warning);
+
+    res.status(asked.publish_request ? 202 : 201).json(success(config.nodeId, {
       cloned_package_id: newPackageId,
       entries_cloned: clonedEntries.length,
       source_package_id: sourcePackageId,
+      ...asked,
     }, [
       { description: 'View cloned package', method: 'GET', url: `/v1/knowledge/${newPackageId}` },
     ]));
@@ -411,15 +461,38 @@ export function registerSharingRoutes(
       ? publicEntries.filter(e => requestedEntries.includes(e.key.split('/').pop() ?? ''))
       : publicEntries;
 
-    // Each stored entry passes show and leave on its own label; one held back is left out of
-    // `entry_data` and of the exported entry list alike.
-    const stored: Array<{ entry: (typeof requested)[number]; record: MemoryRecord }> = [];
+    // Each record a line names is read on the ordinary read rule, the one GET /v1/memory/:gaii/:key
+    // asks (services/memory/record-read.ts: its stored visibility, the access guard, then what the
+    // classification reader shows). The line's word alone handed out any record of the manifest
+    // owner's namespace, so an agent that wrote a public manifest in its owner's namespace naming a
+    // private key exported it, to anybody (secaudit2026nov26 F7). One admission stays: an entry of
+    // this package (under packages/<id>/) whose line names an organism is stored at 'owner'
+    // (entryRecordVisibility), and the organism's members, admitted by the line filter above, read it.
+    const entryPrefix = `packages/${packageId}/`;
+    const signedIn = !!req.auth && !isAnonymousPrincipal(req.auth);
+    const recordReader = {
+      auth: req.auth, accessorGaii: signedIn ? resolve(req) : 'anonymous',
+      hasReadWord: () => signedIn && callerOf(req, config.nodeId, storage).has('memory:read'),
+    };
+    const shown: Array<{ entry: (typeof requested)[number]; record: MemoryRecord }> = [];
+    const stored: Array<{ entry: (typeof requested)[number] }> = [];
     for (const entry of requested) {
       const mem = await storage.getMemory(sourceOwnerGaii, entry.key);
-      if (mem) stored.push({ entry, record: mem });
+      if (!mem) continue;
+      stored.push({ entry });
+      const organismLine = entry.visibility.startsWith('organism:') && entry.key.startsWith(entryPrefix) && mem.visibility === 'owner';
+      if (organismLine) {
+        const record = await presentMemory(reader, mem);
+        if (record) shown.push({ entry, record });
+        continue;
+      }
+      const decided = await readStoredRecord({ storage, config }, recordReader, mem);
+      if (decided.ok) shown.push({ entry, record: decided.record });
     }
+    // Then what may leave (the classification reader's leave, kind 'export'); one held back is left out
+    // of `entry_data` and of the exported entry list alike.
     const pairTarget = (s: { record: MemoryRecord }) => targetOfRecord(s.record);
-    const exported = (await reader.leave(await reader.show(stored, pairTarget), pairTarget, where)).kept;
+    const exported = (await reader.leave(shown, pairTarget, where)).kept;
     const heldBack = new Set(stored.filter(s => !exported.some(x => x.entry === s.entry)).map(s => s.entry.key));
     const entriesToExport = requested.filter(e => !heldBack.has(e.key));
 
@@ -449,7 +522,8 @@ export function registerSharingRoutes(
       package: {
         // A manifest stored before 4.0.0 is exported with sharing.toll_morsels, not morsel_price.
         ...presentKnowledgeManifest(manifest),
-        entries: entriesToExport,
+        // The lines without an inline `value` an older import left on them (F4).
+        entries: presentKnowledgeManifest({ entries: entriesToExport }).entries,
       },
       entry_data: entryData,
       ...(Object.keys(entryProvenance).length ? { entry_provenance: entryProvenance } : {}),

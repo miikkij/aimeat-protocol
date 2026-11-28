@@ -11,21 +11,36 @@
  *   (Backend: one capability, one implementation) the tool calls the function the route calls, so the
  *   schema check, the audience check, the publish gate and the provenance happen here once.
  *
- *   The work and its order are the route's as they were on 2026-11-24, moved unchanged: normalise the
- *   AI chat output into a strict manifest, refuse what the schema, the audience rule or the provenance
- *   rule refuses BEFORE anything is written, then write the manifest, each entry, the links and the
- *   organism consent, then file the publish request when the gate asked for one.
+ *   The work and its order: normalise the AI chat output into a strict manifest, refuse what the
+ *   schema, the audience rule, the organism share or the provenance rule refuses BEFORE anything is
+ *   written, measure the memory ceilings over the whole package, then write the manifest and each entry
+ *   through the shared memory writer, the links and the organism consent, then file the publish
+ *   request when the gate asked for one.
+ *
+ *   WHAT THE NOVEMBER 2026 AUDIT FOUND HERE (secaudit2026nov26). The records were written with
+ *   storage.setMemory, past the memory ceilings and the flag counter (F1); the organism share asked no
+ *   membership (F2); a catalog_listed that was not a boolean skipped the publish gate and announced the
+ *   package on the public feed (F3); an inline entry value stayed on the manifest's entry line, where the
+ *   package's whole audience read a private entry (F4). An entry key that named another package
+ *   (`packages/<other id>/...`, which an export of another package carries) was written where it named,
+ *   so an import replaced a record of the caller's other package; every entry now lands under the new
+ *   package.
  * @structure KnowledgeImportBody · KnowledgeImportResult · importKnowledgePackage()
  * @usage
  *   const out = await importKnowledgePackage({ storage, config }, callerOf(req, nodeId, storage), req.auth?.app, req.body);
  *   if (!out.ok) return res.status(out.status).json(error(nodeId, out.code, out.message, undefined, out.details));
  * @version-history
+ *   v1.1.0 — 2026-11-28 — The manifest and entries are written through writeMemoryRecord after one
+ *     measure of the memory ceilings over the whole package (F1); overrides.organism_share asks the
+ *     contribute route's check first (F2); overrides.catalog_listed is read as a boolean (F3); an inline
+ *     entry value and a package-level entry_data are moved out of the manifest before it is checked and
+ *     stored (F4); every entry key lands under the new package (secaudit2026nov26).
  *   v1.0.0 — 2026-11-25 — Moved out of POST /v1/knowledge/import (routes/knowledge/packages-core.ts)
  *     for the MCP tool aimeat_knowledge_create (wish-knowledge-package-luonti-mcp-hen-ja-sana-package-yksiselitte).
  */
 import { v4 as uuidv4 } from 'uuid';
 import type { AimeatConfig } from '../../config.js';
-import type { Storage, KnowledgeManifest, MemoryRecord } from '../../storage/interface.js';
+import type { Storage, KnowledgeManifest } from '../../storage/interface.js';
 import type { CallerContext } from '../caller-context.js';
 import { checkAudienceWrite } from '../audience-write.js';
 import {
@@ -34,20 +49,22 @@ import {
 import { validateManifest } from './manifest-validator.js';
 import { emitChange } from '../event-bus.js';
 import { recordPublicActivity } from '../public-activity.js';
-import { provenanceForWrite, provenanceDeclarationRefusal, type DeclaredProvenance } from '../ai/provenance.js';
+import { provenanceDeclarationRefusal, type DeclaredProvenance } from '../ai/provenance.js';
 import { parseDeclaredProvenanceInput } from '../ai/provenance-input.js';
-import { memoryContentBytes } from '../../utils/memory-content.js';
 import { logger } from '../../utils/logger.js';
 import { normalizeKnowledgeSharing } from '../toll-morsels-names.js';
 import { knowledgePublishAsk, fileKnowledgeAsk } from './publish-ask.js';
 import { closedNodeLevel, closedNodeWarnings } from '../closed-node-level.js';
 import { contentRiskAfterWrite } from '../content/risk-intake.js';
 import { isAnonymousPrincipal, ANONYMOUS_PRINCIPAL_REFUSAL } from '../../auth/anonymous-principal.js';
+import { isForeignPrincipal } from '../../utils/gaii.js';
+import { organismContributeRefusal } from './organism-contribute.js';
+import { writePackageRecords } from './package-write.js';
 
 /** The request: what POST /v1/knowledge/import reads from its body, and the MCP tool's input. */
 export interface KnowledgeImportBody {
   package?: unknown;
-  overrides?: { catalog_listed?: boolean; organism_share?: string; entries?: Record<string, { visibility?: string }> };
+  overrides?: { catalog_listed?: unknown; organism_share?: unknown; entries?: Record<string, { visibility?: string }> };
   entry_data?: Record<string, unknown>;
   ai_provenance?: unknown;
 }
@@ -55,6 +72,15 @@ export interface KnowledgeImportBody {
 export type KnowledgeImportResult =
   | { ok: true; status: 201 | 202; data: Record<string, unknown>; packageId: string; manifestKey: string }
   | { ok: false; status: number; code: string; message: string; details?: unknown };
+
+/**
+ * The key an entry is stored under: always under the new package. A key that names another package
+ * (`packages/<other id>/rest`, as an export carries it) keeps its `rest`.
+ */
+function entryKeyIn(packageId: string, key: string): string {
+  const other = /^packages\/[^/]+\/(.+)$/.exec(key);
+  return `packages/${packageId}/${other ? other[1] : key}`;
+}
 
 /**
  * Create one knowledge package under the caller's own identity (resolveIdentity: the GHII of an owner
@@ -75,6 +101,10 @@ export async function importKnowledgePackage(
   const ownerGaii = caller.principal;
   const ghii = caller.owner;
   const { overrides } = body;
+  // catalog_listed as a boolean, as the sharing PATCH reads it (!!): the publish gate, the closed node
+  // and the public feed below decide on the value that is stored. "yes" skipped the gate's question
+  // and announced a package that was never listed (secaudit2026nov26 F3).
+  const listedOverride = overrides?.catalog_listed === undefined ? undefined : !!overrides.catalog_listed;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any -- AI chat output, normalised below and then checked by the schema
   const pkg = body.package as any;
 
@@ -93,7 +123,7 @@ export async function importKnowledgePackage(
     pkg.synthesis = { level: 'original', description: 'Imported from AI chat' };
   }
   if (!pkg.sharing) {
-    const catalogListed = overrides?.catalog_listed ?? false;
+    const catalogListed = listedOverride ?? false;
     pkg.sharing = {
       catalog_listed: catalogListed,
       allow_clone: catalogListed,
@@ -107,6 +137,17 @@ export async function importKnowledgePackage(
   pkg.sharing = sharing.value;
   if (!pkg.tags) pkg.tags = [];
   if (!pkg.language) pkg.language = 'en';
+
+  // The entries' content, which is never part of the manifest: body.entry_data, then the package's own
+  // entry_data (AI chat output), then each line's inline `value`. All three are taken off the manifest
+  // here, before the schema check, because the manifest is read by the package's whole audience and
+  // an entry's content by the entry's own (secaudit2026nov26 F4).
+  const entryData: Record<string, unknown> = {
+    ...(pkg.entry_data && typeof pkg.entry_data === 'object' && !Array.isArray(pkg.entry_data) ? pkg.entry_data : {}),
+    ...(body.entry_data && typeof body.entry_data === 'object' && !Array.isArray(body.entry_data) ? body.entry_data : {}),
+  };
+  delete pkg.entry_data;
+  const inline = new Map<object, unknown>();
   // Normalize entries: ensure each has title, default visibility
   if (Array.isArray(pkg.entries)) {
     for (const entry of pkg.entries) {
@@ -115,6 +156,7 @@ export async function importKnowledgePackage(
       if (!entry.visibility) entry.visibility = 'private';
       // Normalize 'shared' → 'owner' (memory layer doesn't have shared; prompt may produce it)
       if (entry.visibility === 'shared') entry.visibility = 'owner';
+      if ('value' in entry) { inline.set(entry, entry.value); delete entry.value; }
     }
   }
 
@@ -145,11 +187,26 @@ export async function importKnowledgePackage(
   const now = new Date().toISOString();
   const manifestKey = `packages/${packageId}/manifest`;
 
+  // Each entry's content, found by the key it was sent with, its key in the package, or its short
+  // name, and then its key in the package: under this package whatever the key named.
+  const contentOf = new Map<string, unknown>();
+  for (const entry of manifest.entries) {
+    const sent = entry.key;
+    const full = entryKeyIn(packageId, sent);
+    const shortKey = sent.split('/').pop() ?? sent;
+    contentOf.set(full, entryData[sent] ?? entryData[full] ?? entryData[shortKey] ?? (inline.has(entry) ? inline.get(entry) : undefined) ?? {});
+    entry.key = full;
+  }
+  const keys = manifest.entries.map(e => e.key);
+  if (keys.includes(manifestKey) || new Set(keys).size !== keys.length) {
+    return { ok: false, status: 400, code: 'INVALID_PACKAGE', message: 'Each entry needs its own key, and no entry may be called "manifest".' };
+  }
+
   // Entry overrides were applied before the validation above, so an override passes the schema too.
-  if (overrides?.catalog_listed !== undefined) {
-    manifest.sharing.catalog_listed = overrides.catalog_listed;
+  if (listedOverride !== undefined) {
+    manifest.sharing.catalog_listed = listedOverride;
     // If catalog_listed is enabled and allow_clone wasn't explicitly set, enable cloning
-    if (overrides.catalog_listed && !manifest.sharing.allow_clone) {
+    if (listedOverride && !manifest.sharing.allow_clone) {
       manifest.sharing.allow_clone = true;
     }
   }
@@ -170,6 +227,12 @@ export async function importKnowledgePackage(
   for (const value of named) {
     const checked = await checkAudienceWrite(storage, value, caller.auth, KNOWLEDGE_PACKAGE_LEVELS, KNOWLEDGE_PACKAGE_SPELLING);
     if (!checked.ok) return { ok: false, status: checked.status, code: checked.code, message: checked.message };
+  }
+  // The organism share asks what POST /v1/knowledge/:id/contribute asks: the organism exists, the
+  // caller's account is an active member, the organism admits the calling agent (F2).
+  if (overrides?.organism_share !== undefined) {
+    const share = await organismContributeRefusal(storage, overrides.organism_share, caller.owner, caller.principal);
+    if (share.refusal) return { ok: false, ...share.refusal };
   }
 
   // A node that shows its content to signed-in accounts only stores a listed package and its public
@@ -199,31 +262,11 @@ export async function importKnowledgePackage(
     for (const e of keptEntries) e.visibility = 'private';
   }
 
-  // Resolve entry data — can be in body.entry_data, pkg.entry_data,
-  // or directly on each entry's .value field (AI chat output format)
-  const entryData: Record<string, unknown> = body.entry_data ?? pkg.entry_data ?? {};
-  // Extract inline values from entries into entryData
-  for (const entry of manifest.entries) {
-    if ((entry as { value?: unknown }).value !== undefined) {
-      const entryName = entry.key.split('/').pop() ?? entry.key;
-      if (!entryData[entry.key] && !entryData[entryName]) {
-        entryData[entryName] = (entry as { value?: unknown }).value;
-      }
-    }
-  }
-
-  // Normalize entry keys to full path BEFORE storing manifest
-  for (const entry of manifest.entries) {
-    if (!entry.key.startsWith('packages/')) {
-      entry.key = `packages/${packageId}/${entry.key}`;
-    }
-  }
-
-  // Store manifest (with normalized entry keys)
   manifest.created = now;
   manifest.updated = now;
 
-  // TARGET-058, through THE write decision (provenanceForWrite) since 2026-10-08 (aiprov E10).
+  // TARGET-058, through THE write decision (provenanceForWrite, inside writeMemoryRecord) since
+  // 2026-10-08 (aiprov E10).
   //   - `ai_provenance` in the body is the caller's own statement, and a declaration the caller
   //     may not make is refused before anything is stored.
   //   - `synthesis.level` is the SAME vocabulary as the record's `level` (the record borrowed it
@@ -253,49 +296,23 @@ export async function importKnowledgePackage(
     const mayNot = await provenanceDeclarationRefusal(storage, { principal, declared: fromSynthesis, enabled: config.aiProvenance, scopes });
     if (!mayNot) declared = fromSynthesis;
   }
-  const recordFor = (content: unknown, visibility: MemoryRecord['visibility']) => provenanceForWrite(storage, {
-    principal, scopes, content: memoryContentBytes(content), declared,
-    pipeline: 'knowledge.import', surface: { visibility, humanAudience: true },
-    labelPolicy: config.aiLabelPublic, nodeId: config.nodeId, baseUrl: config.baseUrl, enabled: config.aiProvenance,
-  });
-  const aiProvenanceId = await recordFor(manifest, manifestRecordVisibility(manifest));
 
-  await storage.setMemory({
-    key: manifestKey,
-    ownerGaii,
-    value: manifest,
-    visibility: manifestRecordVisibility(manifest),
-    tags: ['knowledge-package', manifest.content_type, ...manifest.tags],
-    ttlHours: null,
-    version: 1,
-    createdAt: now,
-    updatedAt: now,
-    ...(aiProvenanceId ? { aiProvenanceId } : {}),
-  });
-
-  // Store entries with their content
-  const createdEntries: string[] = [];
-  for (const entry of manifest.entries) {
-    const shortKey = entry.key.split('/').pop() ?? '';
-    const data = entryData[entry.key] ?? entryData[shortKey] ?? {};
-    // Each entry's own record: the package's declaration about these bytes, or the stamp.
-    const entryProvenanceId = await recordFor(data, entryRecordVisibility(entry.visibility));
-    await storage.setMemory({
-      key: entry.key,
-      ownerGaii,
-      value: data,
-      visibility: entryRecordVisibility(entry.visibility),
-      tags: ['knowledge-entry', manifest.content_type, ...manifest.tags],
-      ttlHours: null,
-      version: 1,
-      createdAt: now,
-      updatedAt: now,
-      ...(entryProvenanceId ? { aiProvenanceId: entryProvenanceId } : {}),
-    });
-    createdEntries.push(entry.key);
-    // An imported package is content from outside: each entry's risk marks are written beside it.
-    contentRiskAfterWrite({ storage, config }, { kind: 'memory', owner: ownerGaii, key: entry.key }, { point: 'intake' });
-  }
+  // The manifest, then each entry, through the shared memory writer after one measure of the memory
+  // ceilings over all of them (services/knowledge/package-write.ts, F1). The publish gate was asked
+  // above, once for the package, so the writer is not asked again.
+  const entryTags = ['knowledge-entry', manifest.content_type, ...manifest.tags];
+  const written = await writePackageRecords(deps, {
+    ...caller.principalView, targetGaii: ownerGaii, federated: isForeignPrincipal(caller.auth), ...(app ? { app } : {}),
+  }, [
+    { key: manifestKey, value: manifest, visibility: manifestRecordVisibility(manifest), tags: ['knowledge-package', manifest.content_type, ...manifest.tags], declaredProvenance: declared },
+    ...manifest.entries.map(entry => ({
+      key: entry.key, value: contentOf.get(entry.key), visibility: entryRecordVisibility(entry.visibility), tags: entryTags, declaredProvenance: declared,
+    })),
+  ], 'knowledge.import');
+  if (!written.ok) return written;
+  const createdEntries = manifest.entries.map(e => e.key);
+  // An imported package is content from outside: each entry's risk marks are written beside it.
+  for (const key of createdEntries) contentRiskAfterWrite({ storage, config }, { kind: 'memory', owner: ownerGaii, key }, { point: 'intake' });
 
   // Create memory links if specified: rows of the namespace that holds the manifest just written,
   // contributed by the caller's account in its full identity (secaudit 2026-10, v78 and v79).
@@ -311,8 +328,8 @@ export async function importKnowledgePackage(
     }, ownerGaii);
   }
 
-  // Create organism consent grant if requested
-  if (overrides?.organism_share) {
+  // The organism consent, checked above (F2).
+  if (typeof overrides?.organism_share === 'string') {
     await storage.createConsent({
       id: uuidv4(),
       ownerGaii,
@@ -338,7 +355,7 @@ export async function importKnowledgePackage(
 
   emitChange('knowledge');
   // Public landing feed — only when the package opts into the public catalogue.
-  if (manifest.sharing.catalog_listed) {
+  if (manifest.sharing.catalog_listed === true) {
     void recordPublicActivity(storage, config, {
       category: 'agents',
       actor: ghii,

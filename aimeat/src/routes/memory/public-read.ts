@@ -16,6 +16,9 @@
  * @structure registerPublicReadRoute(router, ctx)
  * @usage registerPublicReadRoute(router, ctx);   // from registerKeyRoutes, last
  * @version-history
+ *   2026-11-28 — The read decision (visibility gate, access guard, organism label, classification
+ *     reader) moved unchanged to services/memory/record-read.ts, which the knowledge package export asks
+ *     too; the route maps each refusal to the answer it gave (secaudit2026nov26 F7).
  *   2026-11-14 — The tool manifest of an app the operator hid (apps.<file>.tools) answers as absent to
  *     anyone but the app's account and the operator (services/app/tools-manifest-reach.ts; unit 2b, B12).
  *   2026-10-26 — A signed-in account reads its own extension's memory by the short name too:
@@ -44,18 +47,13 @@ import type { Router } from 'express';
 import { success, error } from '../../middleware/envelope.js';
 import { isAnonymousPrincipal } from '../../auth/anonymous-principal.js';
 import { refuseClassified } from '../../middleware/refusals.js';
-import { authorizeRead } from '../../services/access-guard.js';
-import { presentMemory } from '../../services/classification/present-memory.js';
-import { readerFor } from '../../services/classification/reader.js';
 import { warningField } from '../../services/classification-exits.js';
-import { shareCarriesKey } from '../../services/group-shares-classification.js';
+import { readStoredRecord } from '../../services/memory/record-read.js';
 import { ownDoorRefusal } from '../../utils/own-door-keys.js';
 import { loadServedProvenance, envelopeMeta, setProvenanceHeaders } from '../../services/ai/provenance-marks.js';
 import { type MemoryRouteCtx, visibilityToZone } from './shared.js';
 import { callerOf } from '../../middleware/caller.js';
 import { denyScope403 } from '../../auth/deny.js';
-import { isForeignPrincipal } from '../../utils/gaii.js';
-import { isOrganismVisibilityWord } from '../../utils/visibility-words.js';
 import { ownExtensionMemoryOwner } from '../../services/component/address.js';
 import { toolsManifestHiddenFrom } from '../../services/app/tools-manifest-reach.js';
 
@@ -101,125 +99,41 @@ export function registerPublicReadRoute(router: Router, ctx: MemoryRouteCtx): vo
     // and consent grants are keyed under the resolved identity (see the non-public branch below).
     const isAnonymousReader = !req.auth?.sub || isAnonymousPrincipal(req.auth);
     const accessorGaii = isAnonymousReader ? 'anonymous' : resolve(req);
-    /** An organism's record goes to a reader outside that organism only when its label lets it leave. */
-    const keptInside = async (via: string): Promise<boolean> => {
-      const carried = await shareCarriesKey({ storage, config }, stored.ownerGaii, key, accessorGaii);
-      if (carried.carries) return false;
-      // The plain sentence and the way forward come from the builder; the label and the reader's
-      // reason are in details (check:plain-language).
-      res.status(403).json(refuseClassified(config, {
-        thing: 'record',
-        done: `handed out ${via}`,
-        details: { label: carried.label, reason: carried.reason },
-      }));
-      return true;
-    };
 
-    // A signed-in caller that is not the account holder in person reads a record that is not public
-    // only with memory:read, the word every other memory read asks. An app grant resolves to its
-    // owner's GHII, so authorizeRead answers `owner` for it, and an app granted one unrelated word
-    // read the owner's private records by key here (QA audit S3-03). Public records need no word.
-    const refuseWithoutReadWord = (): boolean => {
-      if (callerOf(req, config.nodeId, storage).has('memory:read')) return false;
-      denyScope403(req, res, ['memory:read'],
-        'Reading a record that is not public needs the "memory:read" scope. Ask the owner to grant it, or read only public records.');
-      return true;
-    };
-
-    // WHO MAY READ IT is decided first, on the stored record's visibility; the classification reader
-    // runs below, only for a reader admitted here, so an outsider leaves no classification audit row
-    // in the owner's log (TARGET-082 review).
-    if (stored.visibility === 'public') {
-      // Shared guard: audits the public read when the consent layer is enabled.
-      await authorizeRead(storage, config, {
-        ownerGaii: stored.ownerGaii,
-        accessorGaii,
-        resourceKey: key,
-        visibility: 'public',
-        action: 'read',
-      });
-      // Public visibility is the holder's word about their copy; an organism's record still leaves
-      // the organism only when its classification lets it (TARGET-082 review, item 1).
-      if (await keptInside('as a public record')) return;
-    } else if (stored.visibility === 'members') {
-      // Members data — readable by any authenticated user of this node. The check MUST exclude the
-      // anonymous-mode shared identity: global optionalAuth injects a truthy req.auth (anonymous:
-      // true) for unauthenticated visitors, so a bare req.auth truthiness gate would leak members
-      // records to everyone. Anonymous behaves like other non-public records: a miss.
-      if (!req.auth || isAnonymousPrincipal(req.auth)) { miss(); return; }
-      if (refuseWithoutReadWord()) return;
-      // A visitor signed in on another node is not an account of this node (services/audience.ts
-      // isNodeAccount): the guard admits it only through a share or a consent, and otherwise it
-      // gets the miss the anonymous reader gets, as the skill read does (routes/skills.ts).
-      const decision = await authorizeRead(storage, config, {
-        ownerGaii: stored.ownerGaii,
-        accessorGaii,
-        resourceKey: key,
-        visibility: 'members',
-        accessorFederated: isForeignPrincipal(req.auth),
-        action: 'read',
-      });
-      if (!decision.allowed) { miss(); return; }
-      // Every signed-in account of the node is not every member of the organism (item 1).
-      if (await keptInside('to every account of this node')) return;
-    } else if (isOrganismVisibilityWord(stored.visibility)) {
-      // One organism's active members and their admitted agents (services/audience.ts, through the
-      // shared guard). Anonymous gets what it gets for a members record: a miss. It does not depend on
-      // the consent layer, as 'members' does not.
-      if (isAnonymousReader) { miss(); return; }
-      if (refuseWithoutReadWord()) return;
-      const decision = await authorizeRead(storage, config, {
-        ownerGaii: stored.ownerGaii,
-        accessorGaii,
-        resourceKey: key,
-        visibility: stored.visibility,
-        accessorFederated: isForeignPrincipal(req.auth),
-        action: 'read',
-      });
-      if (!decision.allowed) {
-        res.status(403).json(error(config.nodeId, 'NOT_ORGANISM_MEMBER',
-          'This record is visible to the active members of one organism, and you are not one of them. Ask its owner to share it with you another way.'));
-        return;
+    // WHO MAY READ IT, then what the classification reader shows of it: services/memory/record-read.ts,
+    // the one read the knowledge package export asks too (secaudit2026nov26 F7). Members, organism and
+    // consent records are refused there to a signed-in caller without memory:read (QA audit S3-03): an
+    // app grant resolves to its owner's GHII, so authorizeRead answers `owner` for it, and an app granted
+    // one unrelated word read the owner's private records by key here.
+    const decided = await readStoredRecord({ storage, config }, {
+      auth: req.auth, accessorGaii, hasReadWord: () => callerOf(req, config.nodeId, storage).has('memory:read'),
+    }, stored);
+    if (!decided.ok) {
+      switch (decided.refusal) {
+        case 'miss': miss(); return;
+        case 'read_word':
+          denyScope403(req, res, ['memory:read'],
+            'Reading a record that is not public needs the "memory:read" scope. Ask the owner to grant it, or read only public records.');
+          return;
+        case 'not_organism_member':
+          res.status(403).json(error(config.nodeId, 'NOT_ORGANISM_MEMBER',
+            'This record is visible to the active members of one organism, and you are not one of them. Ask its owner to share it with you another way.'));
+          return;
+        case 'consent':
+          res.status(403).json(error(config.nodeId, 'CONSENT_DENIED', `You have not given permission for this: ${decided.reason}. You can change what you share in Profile → Consent.`));
+          return;
+        case 'kept_inside':
+          // The plain sentence and the way forward come from the builder; the label and the reader's
+          // reason are in details (check:plain-language).
+          res.status(403).json(refuseClassified(config, {
+            thing: 'record',
+            done: `handed out ${decided.via}`,
+            details: { label: decided.label, reason: decided.reason },
+          }));
+          return;
       }
-      // A record under another organism's key space still leaves that organism only as its label allows.
-      if (await keptInside('to the members of an organism')) return;
-    } else {
-      // Non-public data: if consent is not enabled, fall back to old behavior (404)
-      if (!config.consentEnabled) { miss(); return; }
-      if (!isAnonymousReader && refuseWithoutReadWord()) return;
-      // Non-public data with consent enabled: shared guard decides + audits the attempt. For a
-      // 'workspace' record the guard runs canReadWorkspace(record.workspaceRef) — thread the ref + the
-      // accessor's sub/owner so a workspace member is recognised (parity with the storage-file /v1/pub path).
-      // Resolve to the GHII/GAII. An OWNER session carries a BARE `sub` (just `alice`), while group
-      // membership and consent grants are both keyed under the resolved identity (`alice@node`), so
-      // passing the bare name matched neither and a human could not read what was shared with them —
-      // only their agents could, whose `sub` is already a full GAII. Same fix, same reason, as the
-      // storage-file twin GET /v1/pub, which resolves here and has since 2026-07-05.
-      const decision = await authorizeRead(storage, config, {
-        ownerGaii: stored.ownerGaii,
-        accessorGaii,
-        resourceKey: key,
-        visibility: stored.visibility,
-        groupId: stored.groupId,
-        workspaceRef: stored.workspaceRef,
-        accessorSub: req.auth?.sub,
-        accessorOwner: req.auth?.owner as string | undefined,
-        action: 'read',
-      });
-      if (!decision.allowed) {
-        res.status(403).json(error(config.nodeId, 'CONSENT_DENIED', `You have not given permission for this: ${decision.reason}. You can change what you share in Profile → Consent.`));
-        return;
-      }
-      // A key-space share hands an organism's record to a reader outside the organism only when its
-      // classification lets it leave (services/group-shares-classification.ts). Kept inside, it is
-      // said as that: the reader was given the key space, and would otherwise be told about consent.
-      if (decision.reason === 'group_share' && await keptInside('through the share')) return;
     }
-
-    // The one presentation of a memory value (classification + credential mask). A record this
-    // reader may not see answers exactly as an absent one.
-    const record = await presentMemory(readerFor({ storage, config }, req.auth), stored);
-    if (!record) { miss(); return; }
+    const record = decided.record;
     stats?.increment('memory_reads');
 
     const ddc = { flagCount: record.flagCount ?? 0, version: record.version, freshness: record.updatedAt, visibility: record.visibility };

@@ -6,6 +6,11 @@
  *   owner-scope memory lookup (GHII + all agents). Extracted from src/routes/knowledge.ts so the
  *   split route-group modules can share them. Extracted to satisfy max-file-lines.
  * @version-history
+ *   v1.4.0 — 2026-11-28 — findReadableManifest picks with firstPackageCopy among every copy the caller
+ *     may read (public, its own, one whose audience admits it), not among the public copies first, so
+ *     another account's later public record no longer answers for a package shared with members or an
+ *     organism; firstPackageCopy takes any row with a key, a creation time and an owner, for the
+ *     catalogue (secaudit2026nov26 F6).
  *   2026-10-27 — findReadableManifest reads every public copy exactly at the key, accounts and agents
  *     together, and answers the first one written (firstPackageCopy): a later record of another
  *     account at a package's key no longer answers for the package (secaudit2026oct26).
@@ -41,7 +46,7 @@ import { presentMemory } from '../../services/classification/present-memory.js';
  * rows in no set order, and a copy picked by scan order let a decoy answer for another account's
  * package and absorb its moderation (secaudit2026oct26).
  */
-export function firstPackageCopy(rows: MemoryRecord[], manifestKey: string): MemoryRecord | undefined {
+export function firstPackageCopy<T extends Pick<MemoryRecord, 'key' | 'createdAt' | 'ownerGaii'>>(rows: readonly T[], manifestKey: string): T | undefined {
   return rows.filter(r => r.key === manifestKey)
     .sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.ownerGaii.localeCompare(b.ownerGaii))[0];
 }
@@ -100,28 +105,32 @@ export function makeKnowledgeHelpers(config: AimeatConfig, storage: Storage): Kn
     let record: MemoryRecord | undefined;
     let own = false;
     const signedIn = !!req.auth && !isAnonymousPrincipal(req.auth);
-    if (opts?.preferOwn && signedIn) {
-      const found = await findOwnerScopeMemory(req, manifestKey);
-      if (found) { record = found.record; own = true; }
-    }
+    const ownCopy = signedIn ? await findOwnerScopeMemory(req, manifestKey) : null;
+    if (opts?.preferOwn && ownCopy) { record = ownCopy.record; own = true; }
     if (!record) {
-      // Every public copy at exactly this key, accounts and agents alike, and the one the package's
-      // importer wrote (firstPackageCopy).
+      // Every copy at exactly this key that this caller may read, accounts and agents alike, and of
+      // those the one the package's importer wrote (firstPackageCopy): a public copy, the caller's own,
+      // and one whose sharing.audience (members, organism:<id>, plan doc-mvcn6c7e4e5q V3.6) admits the
+      // caller. Public copies were asked first, so another account's later public record at the key of
+      // a package shared with members or an organism answered for that package (secaudit2026nov26 F6).
+      // A visitor from another node and the anonymous identity are never a node account, so no audience
+      // admits them.
       const allOwners = await storage.listOwners();
       const allAgents = await storage.listAgents();
-      record = firstPackageCopy(await storage.listMemoryForOwners(
-        [...allOwners.map(o => `${o.name}@${config.nodeId}`), ...allAgents.map(a => a.gaii)], { prefix: manifestKey, visibility: 'public' }), manifestKey);
-    }
-    if (!record && signedIn && !opts?.preferOwn) {
-      const found = await findOwnerScopeMemory(req, manifestKey);
-      if (found) { record = found.record; own = true; }
-    }
-    // A package shared with this node's accounts or with one organism (sharing.audience, plan
-    // doc-mvcn6c7e4e5q V3.6): its record is not public, so it is found by key across every account
-    // and agent and admitted only when audience.ts admits this caller. A visitor from another node and
-    // the anonymous identity are never a node account, so they never reach the scan.
-    if (!record && isNodeAccount(req.auth)) {
-      record = await findSharedManifest(req, manifestKey);
+      const rows = (await storage.listMemoryForOwners(
+        [...allOwners.map(o => `${o.name}@${config.nodeId}`), ...allAgents.map(a => a.gaii)], { prefix: manifestKey }))
+        .filter(r => r.key === manifestKey);
+      const readable: MemoryRecord[] = ownCopy ? [ownCopy.record] : [];
+      for (const r of rows) {
+        if (ownCopy && r.ownerGaii === ownCopy.ownerGaii) continue;
+        if (r.visibility === 'public') { readable.push(r); continue; }
+        if (!isNodeAccount(req.auth)) continue;
+        const audience = packageAudienceOf(r.value);
+        if ((audience === 'members' || audience.startsWith('organism:'))
+          && await knowledgeAudienceAllows(storage, audience, req.auth, localAccountName(r.ownerGaii))) readable.push(r);
+      }
+      record = firstPackageCopy(readable, manifestKey);
+      own = !!record && !!ownCopy && record.ownerGaii === ownCopy.ownerGaii;
     }
     if (record && !own && signedIn && !isForeignPrincipal(req.auth)) {
       own = isSameOwner(record.ownerGaii, `${req.auth!.owner}@${config.nodeId}`);
@@ -129,19 +138,6 @@ export function makeKnowledgeHelpers(config: AimeatConfig, storage: Storage): Kn
     if (!record) return null;
     const shown = await presentMemory(readerFor({ storage, config }, req.auth), record);
     return shown ? { record: shown, own } : null;
-  }
-
-  async function findSharedManifest(req: Express.Request, manifestKey: string): Promise<MemoryRecord | undefined> {
-    const owners = (await storage.listOwners()).map(o => `${o.name}@${config.nodeId}`);
-    const agents = (await storage.listAgents()).map(a => a.gaii);
-    const rows = (await storage.listMemoryForOwners([...owners, ...agents], { prefix: manifestKey }))
-      .filter(r => r.key === manifestKey && r.visibility !== 'public');
-    for (const r of rows) {
-      const audience = packageAudienceOf(r.value);
-      if (audience !== 'members' && !audience.startsWith('organism:')) continue;
-      if (await knowledgeAudienceAllows(storage, audience, req.auth, localAccountName(r.ownerGaii))) return r;
-    }
-    return undefined;
   }
 
   return { resolve, findOwnerScopeMemory, findReadableManifest };

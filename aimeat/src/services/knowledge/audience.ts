@@ -18,10 +18,12 @@
  *   generic memory reads keep it to the author, and the knowledge routes admit the organism through
  *   audienceAllows). Only a 'public' record reaches the catalogue, which reads public records only.
  * @structure KNOWLEDGE_PACKAGE_LEVELS · KNOWLEDGE_ENTRY_LEVELS · packageAudienceOf · manifestRecordVisibility
- *   · entryRecordVisibility · knowledgeAudienceAllows
+ *   · entryRecordVisibility · authorIsActiveMember · knowledgeAudienceAllows
  * @usage
  *   if (!(await knowledgeAudienceAllows(storage, packageAudienceOf(manifest), req.auth, ownerName))) → 404
  * @version-history
+ *   v1.1.0 — 2026-11-28 — An organism audience admits a reader only while the package's author is an
+ *     active member of that organism (authorIsActiveMember), asked at read time (secaudit2026nov26 F5).
  *   v1.0.0 — 2026-10-17 — Initial (plan doc-mvcn6c7e4e5q, V3.6).
  */
 import type { Storage, MemoryRecord } from '../../storage/interface.js';
@@ -57,13 +59,29 @@ export function entryRecordVisibility(visibility: string): MemoryRecord['visibil
 }
 
 /**
- * Does a package or entry audience admit this caller? 'public' admits anyone; 'members' and
- * 'organism:<id>' ask audienceAllows; 'owner' and anything else admit the author's account only.
+ * Is the author's account an active member of the organism now? `ownerName` is the account name of
+ * the namespace that holds the package (localAccountName of the owner's GHII or of an agent's GAII).
+ */
+export async function authorIsActiveMember(storage: Storage, organismId: string, ownerName: string): Promise<boolean> {
+  if (!ownerName) return false;
+  const m = await storage.getMembership(organismId, ownerName);
+  return !!m && m.status === 'active';
+}
+
+/**
+ * Does a package or entry audience admit this caller? 'public' admits anyone; 'members' asks
+ * audienceAllows; 'organism:<id>' asks audienceAllows AND whether the author's account (`ownerName`)
+ * is an active member of that organism now; 'owner' and anything else admit the author's account only.
+ * A manifest stored before 2026-11-28 could name an organism its writer was never in, and its members
+ * found the package in their library under the organism's name (secaudit2026nov26 F5). Asked at read
+ * time, the rule covers stored and new manifests alike, and a package of a member who left stops
+ * showing to the organism.
  */
 export async function knowledgeAudienceAllows(
   storage: Storage, audience: string, auth: AudienceAuth | null | undefined, ownerName: string,
 ): Promise<boolean> {
   const parsed = parseAudience(KNOWLEDGE_PACKAGE_SPELLING[audience] ?? audience);
+  if (parsed?.level === 'organism' && !(await authorIsActiveMember(storage, parsed.organismId!, ownerName))) return false;
   if (parsed && parsed.level !== 'private') return audienceAllows(storage, parsed, auth);
   return audienceAllows(storage, { level: 'private' }, auth, { ownerName });
 }

@@ -27,6 +27,7 @@
  *   if (!sharing.ok) return res.status(sharing.status).json(error(nodeId, sharing.code, sharing.message));
  *   pkg.sharing = sharing.value;
  * @version-history
+ *   v1.1.0 — 2026-11-28 — presentKnowledgeManifest leaves out an entry line's `value` (secaudit2026nov26 F4).
  *   v1.0.0 — 2026-10-13 — Initial (decision-4-0-0-sharing-morsel-price-ja-cost-morsels-saavat-nimen-toll).
  */
 import { MORSEL_PRICE_NAMES_REMOVED_IN } from '../config/pacing.js';
@@ -105,10 +106,24 @@ export function normalizeCapabilityCost<T>(cost: T, version?: string): TollNameR
   return normalizeTollName(cost, CAPABILITY_COST, version);
 }
 
-/** A stored knowledge manifest as a reader is shown it: `sharing.toll_morsels`, never the old name. */
+/**
+ * A stored knowledge manifest as a reader is shown it: `sharing.toll_morsels`, never the old name, and
+ * no entry line's `value`. An import before 2026-11-28 left each inline entry value on its line, so a
+ * private entry's content went to the whole audience of the manifest; the content is the entry's own
+ * record, read on that record's visibility (secaudit2026nov26 F4).
+ */
 export function presentKnowledgeManifest<T>(manifest: T): T {
   if (!manifest || typeof manifest !== 'object') return manifest;
-  const m = manifest as { sharing?: unknown };
-  if (!m.sharing || typeof m.sharing !== 'object') return manifest;
-  return { ...manifest, sharing: tollNameOnRead(m.sharing, KNOWLEDGE_SHARING.oldKey) };
+  const m = manifest as { sharing?: unknown; entries?: unknown };
+  const entries = Array.isArray(m.entries) && m.entries.some(e => e && typeof e === 'object' && 'value' in e)
+    ? m.entries.map(e => {
+      if (!e || typeof e !== 'object' || !('value' in e)) return e;
+      const line = { ...(e as Record<string, unknown>) };
+      delete line.value;
+      return line;
+    })
+    : undefined;
+  const withEntries = entries ? { ...manifest, entries } : manifest;
+  if (!m.sharing || typeof m.sharing !== 'object') return withEntries;
+  return { ...withEntries, sharing: tollNameOnRead(m.sharing, KNOWLEDGE_SHARING.oldKey) };
 }

@@ -10,6 +10,8 @@
  *   - ManifestSchema: JSON Schema for a package manifest (name, version, synthesis, references, entries)
  *
  * @version-history
+ *   v1.4.0 — 2026-11-28 — An entry line carries no `value`: the entry's content is its own record
+ *     (secaudit2026nov26 F4).
  *   v1.3.0 — 2026-10-17 — sharing.audience, and an entry's visibility takes 'members' and
  *     'organism:<id>' (plan doc-mvcn6c7e4e5q, V3.6).
  *   v1.2.0 — 2026-10-13 — sharing.toll_morsels, the pacing amount; sharing.morsel_price is its
@@ -70,6 +72,11 @@ export const ManifestSchema = {
       items: {
         type: 'object',
         required: ['key', 'title', 'visibility'],
+        // An entry's content lives in its own record at the entry's visibility. A `value` on the line
+        // would travel with the manifest to the package's whole audience, so a stored manifest does not
+        // carry one; the import moves an inline value into the entry record before this check
+        // (services/knowledge/package-import.ts; secaudit2026nov26 F4).
+        not: { required: ['value'] },
         properties: {
           key: { type: 'string' },
           title: { type: 'string' },

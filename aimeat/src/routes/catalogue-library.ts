@@ -22,12 +22,16 @@
  *   knowledgeItemOf · dataItemOf · answerLibraryReach · reachCounts · partyViewer
  * @usage if (reach !== 'public') return answerLibraryReach(req, res, deps, reach);
  * @version-history
+ *   v1.1.0 — 2026-11-28 — knowledgeItemOf and manifestTexts read a list field only when it is a list
+ *     (F9); publicKnowledgeRows keeps one row per manifest key, the first copy written (F6)
+ *     (secaudit2026nov26).
  *   v1.0.0 — 2026-11-02 — Initial (WP11), with the row builder moved out of routes/catalogue.ts.
  */
 import type { Request, Response } from 'express';
 import type { AimeatConfig } from '../config.js';
-import type { Storage } from '../storage/interface.js';
+import type { Storage, MemoryRecord } from '../storage/interface.js';
 import { success, error } from '../middleware/envelope.js';
+import { firstPackageCopy } from './knowledge/helpers.js';
 import { classificationWarningOf } from '../services/classification/present-memory.js';
 import { datasetFactsOf, datapackageListing, type DatasetFacts } from '../services/datapackage/catalogue-facts.js';
 import { packageFreshness } from '../services/datapackage/freshness-read.js';
@@ -73,11 +77,43 @@ export function matchesQuery(q: string, texts: Array<string | undefined | null>)
   return words.every(w => hay.includes(w));
 }
 
+/**
+ * A list field of a stored manifest, or none. A manifest is a memory record, and one written before the
+ * schema check held (or past it) can carry a string where a list belongs; one such public record took
+ * GET /v1/catalogue/knowledge down for every caller with a 500 (secaudit2026nov26 F9).
+ */
+function listOf<T>(value: unknown): T[] {
+  return Array.isArray(value) ? value as T[] : [];
+}
+
 /** The texts a knowledge manifest is searched by. */
 export function manifestTexts(m: ManifestRow): string[] {
   const v = m.value;
   const synth = (v.synthesis as { description?: unknown } | undefined)?.description;
-  return [v.name ?? '', typeof synth === 'string' ? synth : '', ...(v.tags ?? []), localAccountName(m.ownerGaii)];
+  return [typeof v.name === 'string' ? v.name : '', typeof synth === 'string' ? synth : '',
+    ...listOf<unknown>(v.tags).filter((t): t is string => typeof t === 'string'), localAccountName(m.ownerGaii)];
+}
+
+/**
+ * The public catalogue's knowledge rows from a scan of public `packages/` records: one row per manifest
+ * key, the copy the package's importer wrote (firstPackageCopy), kept when that copy is a knowledge
+ * package manifest. The first row in scan order was kept, so another account's public record at a
+ * public package's key could replace the package's row (secaudit2026nov26 F6).
+ */
+export function publicKnowledgeRows(items: readonly MemoryRecord[]): ManifestRow[] {
+  const byKey = new Map<string, MemoryRecord[]>();
+  for (const m of items) {
+    if (!m.key.endsWith('/manifest')) continue;
+    const list = byKey.get(m.key);
+    if (list) list.push(m); else byKey.set(m.key, [m]);
+  }
+  const out: ManifestRow[] = [];
+  for (const [key, copies] of byKey) {
+    const m = firstPackageCopy(copies, key);
+    if (!m || !m.tags?.includes('knowledge-package') || (m.value as KnowledgePackageManifest)?.type !== 'knowledge-package') continue;
+    out.push({ key: m.key, value: m.value as KnowledgePackageManifest, ownerGaii: m.ownerGaii, tags: m.tags, createdAt: m.createdAt, updatedAt: m.updatedAt });
+  }
+  return out;
 }
 
 /** The texts a data package is searched by. */
@@ -105,10 +141,10 @@ export function knowledgeItemOf(config: AimeatConfig, m: ManifestRow, freshness?
     language: v.language,
     maturity: v.maturity,
     synthesis: v.synthesis,
-    references_count: (v.references || []).length,
-    verified_references: (v.references || []).filter(r => r.verified).length,
-    entries_count: (v.entries || []).length,
-    public_entries: (v.entries || []).filter(e => e.visibility === 'public').length,
+    references_count: listOf(v.references).length,
+    verified_references: listOf<{ verified?: boolean } | null>(v.references).filter(r => r?.verified).length,
+    entries_count: listOf(v.entries).length,
+    public_entries: listOf<{ visibility?: string } | null>(v.entries).filter(e => e?.visibility === 'public').length,
     sharing: v.sharing,
     created: v.created || m.createdAt,
     updated: v.updated || m.updatedAt,
@@ -186,7 +222,10 @@ async function reachRows(deps: Deps, req: Request, viewer: PackageViewer, reach:
   const counts = { all: data.length + knowledge.length, knowledge: knowledge.length, data: data.length };
   const rows: Array<{ updated: string; data?: VisiblePackage; knowledge?: ManifestRow }> = [
     ...(kind === 'knowledge' ? [] : data.map(v => ({ updated: v.facts.modified, data: v }))),
-    ...(kind === 'data' ? [] : knowledge.map(m => ({ updated: (m.value as KnowledgePackageManifest)?.updated || m.updatedAt, knowledge: m as ManifestRow }))),
+    ...(kind === 'data' ? [] : knowledge.map(m => {
+      const updated = (m.value as KnowledgePackageManifest)?.updated;
+      return { updated: typeof updated === 'string' && updated ? updated : m.updatedAt, knowledge: m as ManifestRow };
+    })),
   ].sort((a, b) => b.updated.localeCompare(a.updated));
   return { rows, counts };
 }

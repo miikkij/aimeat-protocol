@@ -13,6 +13,8 @@
  * @structure applyKnowledgePublish(ctx, ownerGhii, request)
  * @usage PUBLISH_APPLIERS.knowledge (appliers.ts)
  * @version-history
+ *   2026-11-28 — The manifest writes go through the shared memory writer as the owner in person
+ *     (services/knowledge/sharing.ts), and a refused write is the request's reason (secaudit2026nov26).
  *   2026-10-20 — Each named entry is compared with the content digest the request was filed with
  *     (`target.entry_digests`) as well as its version (secaudit 2026-10,
  *     apply-memory.ts:applyMemoryPublish:version-restarts-on-bin-takeover, the knowledge variant).
@@ -86,11 +88,18 @@ export async function applyKnowledgePublish(ctx: PublishStoreCtx, ownerGhii: str
 
   // The owner in person: they approved it. Each write moves the manifest's version, so the row is
   // read again before the next.
+  // The manifest is written through the shared memory writer as the owner in person; one it refuses
+  // (the package was archived meanwhile, a quota) is said as the reason (secaudit2026nov26).
   const row = { record, ownerGaii: ns };
+  const deps = { storage: ctx.storage, config: ctx.config, writer: { principal: ownerGhii, scopes: [], roles: ['owner'] } };
   for (const key of toPublish) {
-    await setKnowledgeEntryVisibility(ctx, row, packageId, key, 'public');
+    const done = await setKnowledgeEntryVisibility(deps, row, packageId, key, 'public');
+    if (typeof done === 'object') return { ok: false, reason: `the package could not be changed: ${done.message}` };
     row.record = (await ctx.storage.getMemory(ns, manifestKey)) ?? row.record;
   }
-  if (listing && audienceNow !== 'public') await setKnowledgeSharing(ctx, row, packageId, { audience: 'public' });
+  if (listing && audienceNow !== 'public') {
+    const { refused } = await setKnowledgeSharing(deps, row, packageId, { audience: 'public' });
+    if (refused) return { ok: false, reason: `the package could not be listed: ${refused.message}` };
+  }
   return { ok: true, url: `${ctx.config.baseUrl.replace(/\/+$/, '')}/v1/knowledge/${encodeURIComponent(packageId)}` };
 }

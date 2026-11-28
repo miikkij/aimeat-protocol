@@ -4,6 +4,12 @@
  * SPDX-License-Identifier: MIT
  * @description Bulk + cross-user memory routes: export, import, bulk-delete, bundle (ZIP), discover, copy. Extracted from src/routes/memory.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-11-28 — POST /v1/memory/bulk-delete removes the owner's unfinished checkout sessions; a completed
+ *     or completing one named outright answers 409 with the reason, and one a prefix matched stays
+ *     (commerce/session-record.ts; secaudit2026nov26).
+ *   2026-11-28 — Both bulk writes refuse a knowledge package manifest entry that newly names an
+ *     organism the writer is not in, and the schema exemption asks the stored record's tags
+ *     (services/knowledge/manifest-write.ts; secaudit2026nov26 F5, F9).
  *   2026-11-25 — Both bulk writes refuse a knowledge package manifest entry the manifest schema
  *     refuses, as the single write does (services/knowledge/manifest-write.ts).
  *   2026-11-21 — Both bulk writes refuse an app tool manifest entry that binds an action marked
@@ -126,6 +132,7 @@ import { validateMemoryWrite } from '../../services/schema-validator.js';
 import { emitResourceUpdated, emitResourceListChanged } from '../../services/resource-events.js';
 import { emitMemoryWritten, emitRecordChange, emitRecordChangePriorUnknown } from '../../services/event-bus.js';
 import { isServiceOwnedKey, isOwnerRemovableServiceKey, serverWrittenKeyRefusal } from '../../utils/reserved-keys.js';
+import { SESSION_KEY_PREFIX, sessionRemovalRefusal, prepareSessionRemoval } from '../../commerce/session-record.js';
 import { presentMemories, presentMemory } from '../../services/classification/present-memory.js';
 import { readerFor } from '../../services/classification/reader.js';
 import { storedFileShownTo } from '../../services/datapackage/source-labels.js';
@@ -136,7 +143,8 @@ import { bulkDeleteKeyRefusal } from '../../services/memory/bin.js';
 import { callerOf } from '../../middleware/caller.js';
 import { odpsWriteRefusal } from '../../services/exchange/odps-write.js';
 import { legacyPacingWriteRefusal } from '../../services/legacy-pacing-write.js';
-import { isPackageManifestKey, knowledgeManifestWriteRefusal } from '../../services/knowledge/manifest-write.js';
+import { isPackageManifestKey, knowledgeManifestWriteRefusal, knowledgeManifestAudienceRefusal } from '../../services/knowledge/manifest-write.js';
+import type { AudienceAuth } from '../../services/audience.js';
 import { decisionToolRefusal } from '../../services/app-tools/decision-binding.js';
 import { crewSitesWriteRefusal } from '../../services/crews/def-store.js';
 import type { BulkWriteItem } from '../../services/db/memory-db-service.js';
@@ -169,10 +177,12 @@ export function registerBulkRoutes(router: Router, ctx: MemoryRouteCtx): void {
   const organismWriteRefusal = organismWriteRefusalFor(ctx);
   // A knowledge package manifest the schema refuses, as the single write refuses it
   // (services/knowledge/manifest-write.ts). The stored record is read only for a manifest key.
-  const manifestRefusal = async (gaii: string, key: string, value: unknown, tags: string[] | undefined): Promise<string | null> => {
+  // One that newly names an organism its writer is not in is refused too (secaudit2026nov26 F5).
+  const manifestRefusal = async (gaii: string, key: string, value: unknown, tags: string[] | undefined, writer: AudienceAuth): Promise<string | null> => {
     if (!isPackageManifestKey(key)) return null;
     const stored = await storage.getMemory(gaii, key);
-    const refused = knowledgeManifestWriteRefusal(key, value, tags ?? stored?.tags, stored?.value);
+    const refused = knowledgeManifestWriteRefusal(key, value, tags ?? stored?.tags, stored?.value, stored?.tags)
+      ?? await knowledgeManifestAudienceRefusal(storage, key, value, tags ?? stored?.tags, writer, stored?.value, stored?.tags);
     return refused ? `${refused.code}: ${refused.message}` : null;
   };
 
@@ -246,7 +256,7 @@ export function registerBulkRoutes(router: Router, ctx: MemoryRouteCtx): void {
       }
       const legacyPacing = legacyPacingWriteRefusal(key, e.value);
       if (legacyPacing) { preFailed.push({ key, status: 'failed', reason: `${legacyPacing.code}: ${legacyPacing.message}` }); continue; }
-      const manifest = await manifestRefusal(gaii, key, e.value, (e as { tags?: string[] }).tags);
+      const manifest = await manifestRefusal(gaii, key, e.value, (e as { tags?: string[] }).tags, req.auth!);
       if (manifest) { preFailed.push({ key, status: 'failed', reason: manifest }); continue; }
       const decisionTool = await decisionToolRefusal(storage, gaii, key, e.value);
       if (decisionTool) { preFailed.push({ key, status: 'failed', reason: `${decisionTool.code}: ${decisionTool.message}` }); continue; }
@@ -467,7 +477,7 @@ export function registerBulkRoutes(router: Router, ctx: MemoryRouteCtx): void {
       }
       const legacyPacing = legacyPacingWriteRefusal(key, (entry as { value?: unknown }).value);
       if (legacyPacing) { failed.push({ key, reason: `${legacyPacing.code}: ${legacyPacing.message}` }); continue; }
-      const manifest = await manifestRefusal(gaii, key, (entry as { value?: unknown }).value, (entry as { tags?: string[] }).tags);
+      const manifest = await manifestRefusal(gaii, key, (entry as { value?: unknown }).value, (entry as { tags?: string[] }).tags, req.auth!);
       if (manifest) { failed.push({ key, reason: manifest }); continue; }
       const decisionTool = await decisionToolRefusal(storage, gaii, key, (entry as { value?: unknown }).value);
       if (decisionTool) { failed.push({ key, reason: `${decisionTool.code}: ${decisionTool.message}` }); continue; }
@@ -630,6 +640,14 @@ export function registerBulkRoutes(router: Router, ctx: MemoryRouteCtx): void {
     const appendOnlySpaces = new Map<string, boolean>();
     for (const r of records) {
       if (keys && !keys.has(r.key)) continue;
+      // A completed or completing checkout session is kept (commerce/session-record.ts); the delete
+      // below asks the stored status again on its version before it removes an unfinished one.
+      const sessionKept = r.key.startsWith(SESSION_KEY_PREFIX) ? sessionRemovalRefusal(r.value as { status?: unknown } | null) : null;
+      if (sessionKept) {
+        if (keys) { res.status(sessionKept.statusCode).json(error(config.nodeId, sessionKept.code, sessionKept.message)); return; }
+        keep.add(`${r.ownerGaii}\u0000${r.key}`);
+        continue;
+      }
       const refusal = await bulkDeleteKeyRefusal({ storage }, { key: r.key, roles: session.roles }, appendOnlySpaces);
       if (!refusal) continue;
       if (keys) {
@@ -654,6 +672,7 @@ export function registerBulkRoutes(router: Router, ctx: MemoryRouteCtx): void {
       if (keys && !keys.has(r.key)) continue;
       if (isServiceOwnedKey(r.key) && !ownerMayRemove(r.key)) continue;
       if (keep.has(`${r.ownerGaii}\u0000${r.key}`)) continue;
+      if (r.key.startsWith(SESSION_KEY_PREFIX) && (await prepareSessionRemoval(storage, r.ownerGaii, r.key)).refusal) continue;
       if (await storage.deleteMemory(r.ownerGaii, r.key)) {
         deleted++;
         deletedVisibility.push(r.visibility);

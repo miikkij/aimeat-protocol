@@ -6,6 +6,10 @@
  *   list packages shared with an organism, and read a package's reputation/quality signals.
  *   Extracted from src/routes/knowledge.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-11-28 — GET /v1/knowledge/organism/:id lists a contributed package only while its author's
+ *     account is an active member of the organism (secaudit2026nov26 F5, stored shares).
+ *   2026-11-28 — POST /v1/knowledge/:id/contribute asks services/knowledge/organism-contribute.ts, the
+ *     check the import's organism share asks too; the answers are unchanged (secaudit2026nov26 F2).
  *   2026-10-31 — Both organism routes admit an active member only; an invited or banned owner is
  *     answered 403 NOT_MEMBER (secaudit2026oct31w2 round 10, f-2026aug-organisms-workspaces-2).
  *   2026-10-27 — The reputation read shows the last review only to the account that holds the oldest
@@ -32,8 +36,10 @@ import { requireAuth, requireRole, requireScope } from '../../auth/middleware.js
 import { success, error } from '../../middleware/envelope.js';
 import { emitChange } from '../../services/event-bus.js';
 import type { KnowledgeHelpers } from './helpers.js';
-import { agentBarred, agentBarredMessage, barredAgentFor } from '../../services/organism/agent-access.js';
-import { resolveIdentity } from '../../utils/gaii.js';
+import { agentBarredMessage, barredAgentFor } from '../../services/organism/agent-access.js';
+import { organismContributeRefusal } from '../../services/knowledge/organism-contribute.js';
+import { resolveIdentity, localAccountName } from '../../utils/gaii.js';
+import { authorIsActiveMember } from '../../services/knowledge/audience.js';
 import { updateMemoryRecord, UNCHANGED } from '../../services/record-cas.js';
 import { readerFor } from '../../services/classification/reader.js';
 import { classificationWarningOf } from '../../services/classification/present-memory.js';
@@ -62,25 +68,14 @@ export function registerOrganismRoutes(
       return;
     }
 
-    // Verify organism exists and user is a member
-    const organism = await storage.getOrganism(organism_id);
-    if (!organism) {
-      res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'Organism not found'));
+    // The organism exists, the caller's account is an active member and the organism admits the
+    // calling agent: services/knowledge/organism-contribute.ts, which the import's organism share asks too.
+    const checked = await organismContributeRefusal(storage, organism_id, ghii, resolveIdentity(req.auth!, config.nodeId));
+    if (checked.refusal) {
+      res.status(checked.refusal.status).json(error(config.nodeId, checked.refusal.code, checked.refusal.message));
       return;
     }
-
-    // An invited or banned owner holds a membership row too; only an active one is a member, as at
-    // every other organism gate (organism-namespace-access.ts).
-    const membership = await storage.getMembership(organism_id, ghii);
-    if (!membership || membership.status !== 'active') {
-      res.status(403).json(error(config.nodeId, 'NOT_MEMBER', 'You are not a member of this organism'));
-      return;
-    }
-    const principal = resolveIdentity(req.auth!, config.nodeId);
-    if (agentBarred(organism, principal)) {
-      res.status(403).json(error(config.nodeId, 'AGENT_NOT_ADMITTED', agentBarredMessage(organism, principal)));
-      return;
-    }
+    const { organism } = checked;
 
     // Verify the package exists and belongs to the requester
     const manifestKey = `packages/${packageId}/manifest`;
@@ -149,6 +144,11 @@ export function registerOrganismRoutes(
 
     for (const agent of allAgents) {
       const consents = consentsByAgent[agent.gaii] ?? [];
+      // A share counts while its author's account is an active member, as a manifest's organism
+      // audience does (services/knowledge/audience.ts): an import before 2026-11-28 granted the
+      // consent without asking membership (F2), and a member who left takes their shares along
+      // (secaudit2026nov26 F5).
+      if (!consents.length || !(await authorIsActiveMember(storage, organismId, localAccountName(agent.gaii)))) continue;
       for (const consent of consents) {
         if (consent.dataPattern.startsWith('packages/') && consent.dataPattern.endsWith('/*')) {
           const prefix = consent.dataPattern.replace('/*', '/manifest');

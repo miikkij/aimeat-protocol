@@ -15,6 +15,10 @@
  * @usage
  *   const { manifest } = await setKnowledgeSharing({ storage, config }, found, packageId, { audience: 'public' });
  * @version-history
+ *   v1.1.0 — 2026-11-28 — The manifest is written through writeMemoryRecord (services/memory/write.ts)
+ *     by the caller the route names, or by the owner in person for an approved request: the record keeps
+ *     its flag count and its provenance, and an archived package or a quota refuses the change, which
+ *     both functions return (secaudit2026nov26).
  *   v1.0.0 — 2026-10-18 — Extracted from routes/knowledge/sharing.ts (plan doc-mvcn6c7e4e5q, V4).
  *   v1.0.1 — 2026-10-19 — setKnowledgeEntryVisibility sets the entry record's visibility on the
  *     record's version (record-cas.ts updateMemoryRecord) (check:atomic-writes).
@@ -27,11 +31,24 @@ import { presentKnowledgeManifest } from '../toll-morsels-names.js';
 import { manifestRecordVisibility, entryRecordVisibility } from './audience.js';
 import { logger } from '../../utils/logger.js';
 import { updateMemoryRecord, UNCHANGED } from '../record-cas.js';
+import { writeMemoryRecord, type MemoryWriteCaller } from '../memory/write.js';
+import { ownerGhiiOf } from '../../utils/gaii.js';
 
-interface Deps { storage: Storage; config: AimeatConfig }
+interface Deps {
+  storage: Storage;
+  config: AimeatConfig;
+  /**
+   * Who writes the manifest. A route passes its caller; an approved publish request leaves it out, and
+   * the writer is then the owner in person of the namespace, who approved the request.
+   */
+  writer?: Omit<MemoryWriteCaller, 'targetGaii'>;
+}
 
 /** A package's manifest record and the namespace it is stored in. */
 export interface KnowledgeManifestRow { record: MemoryRecord; ownerGaii: string }
+
+/** Why the manifest was not written: the shared memory writer's refusal (an archived package, a quota). */
+export interface KnowledgeManifestRefusal { status: number; code: string; message: string }
 
 export interface KnowledgeSharingChange {
   /** owner, members, organism:<id> or public; checked by the caller. */
@@ -47,25 +64,31 @@ function manifestOf(record: MemoryRecord): KnowledgeManifest {
     : { ...(record.value as KnowledgeManifest) };
 }
 
-async function writeManifest(storage: Storage, row: KnowledgeManifestRow, packageId: string, manifest: KnowledgeManifest): Promise<void> {
-  const now = new Date().toISOString();
-  await storage.setMemory({
+/**
+ * Write the manifest back through the shared memory writer (services/memory/write.ts). It was
+ * storage.setMemory, which reset the record's flag count, dropped its provenance and passed the
+ * archive guard and the memory ceilings (secaudit2026nov26). The record of how the package was made
+ * stays on it, as addKnowledgePackageEntry keeps it (package-entry.ts).
+ */
+async function writeManifest(deps: Deps, row: KnowledgeManifestRow, packageId: string, manifest: KnowledgeManifest): Promise<KnowledgeManifestRefusal | null> {
+  const writer = deps.writer ?? { principal: ownerGhiiOf(row.ownerGaii), scopes: [], roles: ['owner'] };
+  const out = await writeMemoryRecord({ storage: deps.storage, config: deps.config }, { ...writer, targetGaii: row.ownerGaii }, {
     key: `packages/${packageId}/manifest`,
-    ownerGaii: row.ownerGaii,
     value: manifest,
     visibility: manifestRecordVisibility(manifest),
     tags: row.record.tags || ['knowledge-package'],
-    ttlHours: null,
-    version: (row.record.version || 0) + 1,
-    createdAt: row.record.createdAt || now,
-    updatedAt: now,
+    ttlHours: row.record.ttlHours ?? null,
+    ...(row.record.aiProvenanceId ? { declaredProvenanceId: row.record.aiProvenanceId } : {}),
+    pipeline: 'knowledge.sharing',
+    ownerScoped: true,
   });
+  return out.ok ? null : { status: out.status, code: out.code, message: out.message };
 }
 
 /** Change the package's sharing: its audience, its catalogue listing, whether it may be cloned. */
 export async function setKnowledgeSharing(
   deps: Deps, row: KnowledgeManifestRow, packageId: string, change: KnowledgeSharingChange,
-): Promise<{ manifest: KnowledgeManifest }> {
+): Promise<{ manifest: KnowledgeManifest; refused?: KnowledgeManifestRefusal }> {
   const { storage, config } = deps;
   const { audience, catalog_listed, allow_clone } = change;
   const manifest = manifestOf(row.record);
@@ -90,7 +113,8 @@ export async function setKnowledgeSharing(
     manifest.sharing.allow_clone = true;
   }
   manifest.updated = new Date().toISOString();
-  await writeManifest(storage, row, packageId, manifest);
+  const refused = await writeManifest(deps, row, packageId, manifest);
+  if (refused) return { manifest, refused };
 
   emitChange('knowledge');
   // Public landing feed — only on the private→public catalogue edge (don't re-announce).
@@ -118,11 +142,12 @@ export function knowledgeEntryKey(packageId: string, key: string): string {
 
 /**
  * Change one entry's visibility: its line in the manifest and its own record. Answers false when the
- * manifest has no such entry, and writes nothing then.
+ * manifest has no such entry, and the writer's refusal when the manifest was not written; nothing is
+ * written then.
  */
 export async function setKnowledgeEntryVisibility(
   deps: Deps, row: KnowledgeManifestRow, packageId: string, entryKey: string, visibility: string, groupId?: string,
-): Promise<boolean> {
+): Promise<boolean | KnowledgeManifestRefusal> {
   const { storage } = deps;
   const manifest = manifestOf(row.record);
   const entry = findKnowledgeEntry(manifest, entryKey);
@@ -130,7 +155,8 @@ export async function setKnowledgeEntryVisibility(
 
   entry.visibility = visibility as typeof entry.visibility;
   manifest.updated = new Date().toISOString();
-  await writeManifest(storage, row, packageId, manifest);
+  const refused = await writeManifest(deps, row, packageId, manifest);
+  if (refused) return refused;
 
   // Also update the individual entry's memory record visibility, on the record's version
   // (record-cas.ts), so an edit of the entry that lands meanwhile keeps its text.

@@ -27,6 +27,8 @@
  *   if (refusal) return { ok: false, ...refusal };
  *   const kept = await flipWithinCeilings({ storage, config }, [owner], () => storage.restoreMemory(owner, key), words);
  * @version-history
+ *   2026-11-28 — memoryCeilings takes `measureOnly`, which answers without charging overage, for a set
+ *     measured before each record is written through writeMemoryRecord (secaudit2026nov26 F1).
  *   2026-11-08 — archiveWithinCeiling: archived memory keys get a ceiling of their own,
  *     memoryMaxArchivedKeysPerAgent, asked when an archive adds to a principal's archived keys; and
  *     flipWithinCeilings asks it too, for a restore from the bin of a record that was archived
@@ -85,6 +87,12 @@ export async function memoryCeilings(
     planned: PlannedWrite[],
     /** The records the caller already read by key (storage.getMemory, null for none), so they are not read twice. */
     known?: ReadonlyMap<string, MemoryRecord | null>,
+    /**
+     * `measureOnly`: answer whether the set fits and charge no overage. For a caller that measures a
+     * whole set before writing each record through writeMemoryRecord, which measures and charges each
+     * one again (services/knowledge/package-import.ts).
+     */
+    opts: { measureOnly?: boolean } = {},
 ): Promise<CeilingResult> {
     const { storage, config } = deps;
     const maxValueBytes = config.memoryMaxValueSizeKb * 1024;
@@ -145,7 +153,7 @@ export async function memoryCeilings(
     }
     // Overage is charged where the quota is measured. It was billed on the HTTP path only, so a
     // write over MCP consumed the space and nobody paid for it.
-    if (quota.overageMorsels > 0) {
+    if (quota.overageMorsels > 0 && !opts.measureOnly) {
         await chargeOverage(storage, targetGaii, quota.overageMorsels, 'memory_overage');
     }
 

@@ -29,6 +29,10 @@
  *   const out = await writeMemoryRecord({ storage, config }, caller, input);
  *   if (!out.ok) return renderRefusal(out);   // each door renders its own way
  * @version-history
+ *   2026-11-28 — A knowledge package manifest that newly names an organism its writer is not an active
+ *     member of is refused 400 NOT_ORGANISM_MEMBER (F5), and the schema check's exemption for a stored
+ *     manifest that fails asks the stored record's tags (F9) (services/knowledge/manifest-write.ts;
+ *     secaudit2026nov26).
  *   2026-11-26 — Step 1b: outside its own namespace an operator service's agent writes only under its
  *     entry's prefixes, 403 OPERATOR_SERVICE_PREFIX (services/operator-services/write-fence.ts).
  *   2026-11-25 — A knowledge package manifest the manifest schema refuses is refused 422
@@ -189,7 +193,7 @@ import { parseGAII, isForeignPrincipal, localAccountName } from '../../utils/gai
 import { undeclaredSpaceForKey } from '../workspace/write-items.js';
 import { odpsWriteRefusal } from '../exchange/odps-write.js';
 import { legacyPacingWriteRefusal } from '../legacy-pacing-write.js';
-import { knowledgeManifestWriteRefusal } from '../knowledge/manifest-write.js';
+import { knowledgeManifestWriteRefusal, knowledgeManifestAudienceRefusal } from '../knowledge/manifest-write.js';
 import { isSecretRecordKey, secretRecordWriteRefusal } from '../secret/records.js';
 import { isServerWrittenKey, serverWrittenKeyRefusal } from '../../utils/reserved-keys.js';
 import { agentKeyRefusal } from '../../utils/agent-key-address.js';
@@ -456,8 +460,15 @@ export async function writeMemoryRecord(
     if (legacyPacing) return legacyPacing;
     // A knowledge package manifest the import would refuse (services/knowledge/manifest-write.ts).
     // An update that names no tags keeps the stored ones, so those are what identify the record.
-    const badManifest = knowledgeManifestWriteRefusal(input.key, input.value, input.tags ?? existing?.tags, existing?.value);
+    // The stored record's own tags say whether it was a manifest (secaudit2026nov26 F9).
+    const badManifest = knowledgeManifestWriteRefusal(input.key, input.value, input.tags ?? existing?.tags, existing?.value, existing?.tags);
     if (badManifest) return badManifest;
+    // And one that names an organism its writer is not in, as the import refuses it (secaudit2026nov26 F5).
+    // The writer is the one step 1b' reads.
+    const manifestWriter = writesForOwner ? caller.targetGaii : caller.principal;
+    const badAudience = await knowledgeManifestAudienceRefusal(storage, input.key, input.value, input.tags ?? existing?.tags,
+        { sub: manifestWriter, owner: localAccountName(manifestWriter), federated: isForeignPrincipal(caller) }, existing?.value, existing?.tags);
+    if (badAudience) return badAudience;
     // An app tool manifest that binds an action its extension marks as the person's own decision
     // (services/app-tools/decision-binding.ts). Any other key answers null without a read.
     const decisionTool = await decisionToolRefusal(storage, caller.targetGaii, input.key, input.value);

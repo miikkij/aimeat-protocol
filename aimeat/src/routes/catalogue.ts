@@ -9,6 +9,9 @@
  * @structure catalogueRouter(config, storage, directoryService?) — GET /v1/catalogue,
  *   /v1/catalogue/{actions,agents,boards,hash,directory,directory/stats,knowledge,:actionId}, POST /v1/catalogue.
  * @version-history
+ *   2026-11-28 — GET /v1/catalogue/knowledge keeps one row per manifest key, the copy the package's
+ *     importer wrote (publicKnowledgeRows), and its tag filter reads a manifest's tags only when they
+ *     are a list (secaudit2026nov26 F6, F9).
  *   2026-11-02 — GET /v1/catalogue/knowledge is the library of knowledge AND data by the reader's reach:
  *     `reach` public (the default, unchanged for every existing caller), shared, own or party
  *     (routes/catalogue-library.ts); `kind`, `q`, `counts` and `reaches=1`; a public data row is listed
@@ -68,7 +71,7 @@ import { mountCatalogueDcat } from './catalogue-dcat.js';
 import { listedAgents, publicBoards } from '../services/catalogue/catalogue-read.js';
 import {
   LIBRARY_REACHES, LIBRARY_KINDS, answerLibraryReach, reachCounts, knowledgeItemOf, freshnessOfFacts, matchesQuery,
-  manifestTexts, datasetTexts, type LibraryReach, type LibraryKind, type KnowledgePackageManifest,
+  manifestTexts, datasetTexts, publicKnowledgeRows, type LibraryReach, type LibraryKind,
 } from './catalogue-library.js';
 
 export function catalogueRouter(config: AimeatConfig, storage: Storage, directoryService?: DirectoryService): Router {
@@ -327,17 +330,10 @@ export function catalogueRouter(config: AimeatConfig, storage: Storage, director
       'cat:knowledge:manifests', TTL.catalogue,
       async () => {
         const { items } = await storage.listAllMemory({ prefix: 'packages/', visibility: 'public', limit: 10000 });
-        const seen = new Set<string>();
-        const out: Array<{ key: string; value: KnowledgePackageManifest; ownerGaii: string; tags: string[]; createdAt: string; updatedAt: string }> = [];
-        for (const m of items) {
-          if (m.key.endsWith('/manifest') && !seen.has(m.key)
-            && m.tags?.includes('knowledge-package')
-            && (m.value as KnowledgePackageManifest)?.type === 'knowledge-package') {
-            seen.add(m.key);
-            out.push({ key: m.key, value: m.value as KnowledgePackageManifest, ownerGaii: m.ownerGaii, tags: m.tags, createdAt: m.createdAt, updatedAt: m.updatedAt });
-          }
-        }
-        return out;
+        // One row per manifest key: the copy the package's importer wrote, not the first in scan order,
+        // so another account's public record at the key does not replace the package's row
+        // (routes/catalogue-library.ts publicKnowledgeRows; secaudit2026nov26 F6).
+        return publicKnowledgeRows(items);
       },
       ['domain:memory', 'domain:catalogue'],
     );
@@ -350,7 +346,7 @@ export function catalogueRouter(config: AimeatConfig, storage: Storage, director
     }
     if (tagsFilter.length > 0) {
       manifests = manifests.filter(m =>
-        tagsFilter.every(t => m.value.tags?.includes(t) || m.tags?.includes(t))
+        tagsFilter.every(t => (Array.isArray(m.value.tags) && m.value.tags.includes(t)) || m.tags?.includes(t))
       );
     }
     if (language) {

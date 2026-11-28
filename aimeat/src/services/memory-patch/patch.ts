@@ -23,6 +23,9 @@
  * @usage
  *   const out = await patchMemoryRecord({ storage, config, stats, peers }, { auth: req.auth!, caller, reader, organismChecked: true }, input);
  * @version-history
+ *   2026-11-28 — A merge into a knowledge package manifest that newly names an organism the writer is
+ *     not in is refused 400 NOT_ORGANISM_MEMBER, and the schema exemption asks the stored record's tags
+ *     (services/knowledge/manifest-write.ts; secaudit2026nov26 F5, F9).
  *   2026-11-27 — MAX_MERGE_ATTEMPTS 6 → 12: twelve simultaneous writers all land whatever the timing.
  *   2026-11-26 — A patch as the person by an operator service's agent is fenced by its entry's prefixes.
  *   2026-11-25 — A merge that turns a knowledge package manifest into one the manifest schema refuses
@@ -39,7 +42,7 @@ import type { CallerContext } from '../caller-context.js';
 import type { ContentReader } from '../classification/reader.js';
 import type { StatsCollector } from '../stats.js';
 import type { PeerInfo } from '../federation.js';
-import { resolveIdentity, isForeignPrincipal, ownerGhiiOf } from '../../utils/gaii.js';
+import { resolveIdentity, isForeignPrincipal, ownerGhiiOf, localAccountName } from '../../utils/gaii.js';
 import { organismVisibilityRefusal } from '../organism/visibility.js';
 import { memoryGroupRefusal } from '../../storage/memory-sharing.js';
 import { isRaiseToPublic } from '../publish-gate.js';
@@ -77,7 +80,7 @@ import { isKeyArchived } from '../archive.js';
 import { undeclaredSpaceForKey } from '../workspace/write-items.js';
 import { odpsWriteRefusal } from '../exchange/odps-write.js';
 import { legacyPacingWriteRefusal } from '../legacy-pacing-write.js';
-import { knowledgeManifestWriteRefusal } from '../knowledge/manifest-write.js';
+import { knowledgeManifestWriteRefusal, knowledgeManifestAudienceRefusal } from '../knowledge/manifest-write.js';
 import { decisionToolRefusal } from '../app-tools/decision-binding.js';
 import { stampAgentWrite, storeHeldProvenance } from '../ai/provenance.js';
 import { applyMergePatch } from '../../utils/json-merge-patch.js';
@@ -303,8 +306,12 @@ export async function patchMemoryRecord(deps: MemoryPatchDeps, who: MemoryPatchW
         if (odps) return fail(odps.status, odps.code, odps.message, odps.details);
         const legacyPacing = legacyPacingWriteRefusal(key, merged);
         if (legacyPacing) return fail(legacyPacing.status, legacyPacing.code, legacyPacing.message);
-        const badManifest = knowledgeManifestWriteRefusal(key, merged, Array.isArray(tags) ? tags : existing?.tags, existing?.value);
+        const badManifest = knowledgeManifestWriteRefusal(key, merged, Array.isArray(tags) ? tags : existing?.tags, existing?.value, existing?.tags);
         if (badManifest) return fail(badManifest.status, badManifest.code, badManifest.message, badManifest.details);
+        // A merged manifest names only an organism its writer is in (secaudit2026nov26 F5).
+        const badAudience = await knowledgeManifestAudienceRefusal(storage, key, merged, Array.isArray(tags) ? tags : existing?.tags,
+            { sub: writer, owner: localAccountName(writer), federated: isForeignPrincipal(auth) }, existing?.value, existing?.tags);
+        if (badAudience) return fail(badAudience.status, badAudience.code, badAudience.message);
         const decisionTool = await decisionToolRefusal(storage, gaii, key, merged);
         if (decisionTool) return fail(decisionTool.status, decisionTool.code, decisionTool.message, decisionTool.details);
         const sites = await crewSitesWriteRefusal(storage, key, gaii, merged, auth as Parameters<typeof crewSitesWriteRefusal>[4]);

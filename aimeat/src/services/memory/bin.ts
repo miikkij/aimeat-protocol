@@ -21,6 +21,11 @@
  *   deleteMemoryRecord() · restoreLevel() · restoreMemoryRecord()
  * @usage const out = await deleteMemoryRecord({ storage, config }, { caller, ownerName, key });
  * @version-history
+ *   2026-11-28 — A restored knowledge package manifest has its inline entry values moved into the entry
+ *     records before the restore answers (services/knowledge/manifest-entry-values.ts; secaudit2026nov26 F4).
+ *   2026-11-28 — The account holder in person deletes an unfinished checkout session of their own; a
+ *     completed or completing one answers 409 SESSION_COMPLETED or SESSION_COMPLETING, and an open one is
+ *     cancelled on its version before it is binned (commerce/session-record.ts; secaudit2026nov26).
  *   2026-11-26 — A delete or restore under another of the person's principals by an operator service's
  *     agent is fenced by its entry's prefixes: 403 OPERATOR_SERVICE_PREFIX (services/operator-services/write-fence.ts).
  *   2026-11-21 — A restore of an app tool manifest that binds an action marked `decision: person` is
@@ -117,6 +122,8 @@ import { serviceRecordRefusal } from '../../utils/own-door-keys.js';
 import { flipWithinCeilings } from './ceilings.js';
 import { teamDeleteGate, type TeamGateRefusal } from '../team/action-gate.js';
 import { operatorServiceWriteRefusal, type OPERATOR_SERVICE_PREFIX_CODE } from '../operator-services/write-fence.js';
+import { SESSION_KEY_PREFIX, prepareSessionRemoval } from '../../commerce/session-record.js';
+import { moveManifestEntryValues } from '../knowledge/manifest-entry-values.js';
 
 export interface MemoryBinDeps { storage: Storage; config: AimeatConfig }
 
@@ -124,7 +131,8 @@ export interface MemoryBinRefusal {
   ok: false;
   code: 'NOT_FOUND' | 'NOT_RESTORABLE' | 'WRITE_CONFLICT' | 'AUTH_REQUIRED' | 'ACCESS_DENIED' | 'CONSENT_REQUIRED' | 'RESERVED_KEY' | 'SECRET_RECORD'
     | 'PUBLISH_NOT_ALLOWED' | 'LABEL_CAPS_AUDIENCE' | 'SERVICE_RECORD' | 'QUOTA_EXCEEDED' | 'KYC_RETAINED'
-    | LegacyPacingWriteRefusal['code'] | TeamGateRefusal['code'] | DecisionToolRefusal['code'] | typeof OPERATOR_SERVICE_PREFIX_CODE;
+    | LegacyPacingWriteRefusal['code'] | TeamGateRefusal['code'] | DecisionToolRefusal['code'] | typeof OPERATOR_SERVICE_PREFIX_CODE
+    | 'SESSION_COMPLETED' | 'SESSION_COMPLETING';
   message: string;
   /** The team gate's approval: its id and where a lead decides it (services/team/action-gate.ts). */
   details?: Record<string, unknown>;
@@ -386,6 +394,15 @@ export async function deleteMemoryRecord(deps: MemoryBinDeps, req: MemoryBinRequ
   // entry's prefixes (services/operator-services/write-fence.ts).
   const fenced = found !== req.caller && !req.ownerOverride ? await operatorServiceWriteRefusal(deps.storage, deps.config, req.caller, req.key) : null;
   if (fenced) return { ok: false, code: fenced.code, message: fenced.message, status: fenced.status };
+  // A checkout session goes only while it is unfinished: a completed or completing one is kept with
+  // the reason, and an open one is cancelled on its version first, so no completion claims it before
+  // the delete (commerce/session-record.ts). binRefusal let only the account holder in person this far.
+  if (req.key.startsWith(SESSION_KEY_PREFIX)) {
+    const removal = await prepareSessionRemoval(deps.storage, found, req.key);
+    if (removal.refusal) {
+      return { ok: false, code: removal.refusal.code as 'SESSION_COMPLETED' | 'SESSION_COMPLETING', message: removal.refusal.message, status: removal.refusal.statusCode };
+    }
+  }
   const deleted = await deps.storage.deleteMemory(found, req.key, req.caller);
   if (!deleted) {
     return { ok: false, code: 'NOT_FOUND', message: `Memory key not found: ${req.key}` };
@@ -541,6 +558,13 @@ export async function restoreMemoryRecord(deps: MemoryBinDeps, req: MemoryBinReq
       ok: false, code: 'NOT_RESTORABLE',
       message: 'There is nothing of that name waiting to be put back. Either it was never deleted, or it has already been removed for good.',
     };
+  }
+  // A knowledge package manifest binned before 2026-11-28 can still carry inline entry values on its
+  // lines, which the once-only step could not reach in the bin. They go into the entry records before
+  // the restore answers (services/knowledge/manifest-entry-values.ts; secaudit2026nov26 F4).
+  if (/^packages\/[^/]+\/manifest$/.test(req.key)) {
+    await moveManifestEntryValues(deps.storage, found, req.key)
+      .catch(err => logger.error('memory bin: the restored manifest kept its inline entry values', { key: req.key, error: String(err) }));
   }
   emitRecordChange('memory', found, level ?? visibility);
   notifyListChanged(found);
