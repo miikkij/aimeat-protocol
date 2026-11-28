@@ -22,6 +22,9 @@
  *   const spaPath = resolvePublicFile('spa.html');
  *   if (spaPath) serveSpa(res, spaPath, config, '/v1/glossary');
  * @version-history
+ *   v1.18.1 — 2026-11-28 — window.__SITE says `anonymous: true` when the node gives the shared
+ *     anonymous identity its read scopes (config.anonymousMode), so a view asks for that identity
+ *     only where a read with it can succeed.
  *   v1.18.0 — 2026-11-10 — The modules only a relative import reaches join the importmap (utils/
  *     relative-modules.ts) and get their content tag, so the browser keeps them as it keeps the rest:
  *     555 modules that were revalidated on every page load, level after level of the import graph.
@@ -232,7 +235,10 @@ export function serveSpa(
     // This node's own public-page links (its academy, marketplace, proof apps, contact).
     // Injected rather than fetched so the first paint already knows which nav items and
     // sections exist. Empty on a fresh clone, and every consumer treats empty as "absent".
-    `window.__SITE=${JSON.stringify({ ...publicSiteLinks(config), ...(closed ? { contentAccess: 'signed-in' } : {}) })};` +
+    // `anonymous`: the node gives the shared anonymous identity its read scopes (AIMEAT_ANONYMOUS), so
+    // a view may read with it; without it the token POST /v1/auth/anonymous mints holds no scope,
+    // and a view that read with it got 403 on every visit.
+    `window.__SITE=${JSON.stringify({ ...publicSiteLinks(config), ...(closed ? { contentAccess: 'signed-in' } : {}), ...(config.anonymousMode ? { anonymous: true } : {}) })};` +
     // After load, so the importmap in the body has registered and these resolve to the same module
     // instances the views import (one shared stream, not two).
     `window.__BUILD_ID="${BUILD_ID}";` +

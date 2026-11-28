@@ -11,6 +11,9 @@
  * @structure CatBand({ counts, n }) · CatTools({ q, onQuery, sort, onSort }) · CortexBar() · loadCortex()
  * @usage html`<${CatBand} …/><${CatTools} …/><${CortexBar} />`
  * @version-history
+ *   v1.2.1 — 2026-11-28 — The extensions bar reads with the person's own session when signed in (the
+ *     anonymous token holds no scope outside anonymous mode, so on such a node the bar was hidden
+ *     from everyone and every visit logged a 403); a visitor is asked only where anonymous reads work.
  *   v1.2.0 — 2026-11-28 — Usability review: the band of four red figures is gone (the shell draws the
  *     "Something missing" box in its place, gaps.js GapBox); CatBand is the buyer's small line only.
  *     The Active Extensions button says what it does in words, "Show 3 extensions" or "Hide the
@@ -32,6 +35,7 @@ import { onLocaleChange } from '/js/i18n.js';
 import { x, xn } from '/views/appcat/i18n.js';
 import { openDialog } from '/views/appcat/dialogs/host.js';
 import { anonymousToken } from '/views/appcat/dialogs/app-io.js';
+import { getSession } from '/js/services/auth.js';
 import { fmtNum } from '/views/appcat/model.js';
 import { Note } from '/components/Note.js';
 
@@ -66,11 +70,16 @@ export function CatTools({ q, onQuery, sort, onSort }) {
   <//>`;
 }
 
-/** The node's active public extensions (F245), read with an anonymous token (F244). */
+/**
+ * The node's active public extensions (F245): read with the person's own session when signed in,
+ * else with the anonymous token (F244) where the node gives it read scopes; otherwise not asked.
+ */
 export async function loadCortex() {
-  const token = await anonymousToken();
+  const own = getSession()?.jwt || null;
+  const token = own || await anonymousToken();
   if (!token) return { token: null, list: [] };
   const resp = await fetch('/v1/cortex?status=active&visibility=public', { headers: { Authorization: 'Bearer ' + token } });
+  if (!resp.ok) return { token: null, list: [] };
   const json = await resp.json();
   return { token, list: (json && json.data && json.data.extensions) || [] };
 }

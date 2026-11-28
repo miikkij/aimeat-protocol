@@ -10,6 +10,7 @@
  *   - siteLink(key) — the URL, or '' when this node has no such link
  *   - hasSite(key)  — presence test for hiding a nav item or a whole section
  *   - siteContacts() — the people to show, in approach order (possibly none)
+ *   - anonymousReads() — whether a read with the shared anonymous identity can succeed here
  *   - contactHref(subject) — mailto: for the first contact, or '' when nobody is configured
  *   - signedInOnly() — the node shows its content to signed-in accounts only (contentAccess)
  *   - SIGN_IN_STEPS · signInFirst(pathname, signedIn) — which SPA addresses a visitor without a
@@ -18,6 +19,8 @@
  *   - devLinksShown() — whether the footer shows the developer links (site.dev_links)
  * @usage import { siteLink, hasSite } from '/js/site.js';
  * @version-history
+ *   v1.8.0 — 2026-11-28 — anonymousReads(): whether a read with the shared anonymous identity can
+ *     succeed on this node (window.__SITE.anonymous).
  *   v1.7.3 — 2026-11-27 — /v1/app-join is a sign-in step: a buyer without an account pays there with an email address.
  *   v1.7.2 — 2026-11-14 — /v1/secret-pickup and /v1/secret-deposit are sign-in steps: a person picks up
  *     or fills a secret share from a link there, often with no account.
@@ -188,6 +191,15 @@ export function contactHref(subject) {
  */
 export function signedInOnly() {
   return site().contentAccess === 'signed-in';
+}
+
+/**
+ * Whether a read with the shared anonymous identity can succeed here: the node gives that identity
+ * its read scopes only in anonymous mode (window.__SITE.anonymous, routes/portal-spa.ts). Elsewhere
+ * POST /v1/auth/anonymous still mints a token, and every read with it answers 403.
+ */
+export function anonymousReads() {
+  return site().anonymous === true && !signedInOnly();
 }
 
 /**
