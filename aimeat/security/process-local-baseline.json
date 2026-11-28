@@ -509,14 +509,6 @@
       "count": 1,
       "reason": "DEBT"
     },
-    "src/services/app/playtest.ts :: let :: playtestsRunning": {
-      "count": 1,
-      "reason": "DEBT"
-    },
-    "src/services/app/playtest.ts :: map :: playtestHistory": {
-      "count": 1,
-      "reason": "DEBT"
-    },
     "src/services/app-ui/layouts.ts :: map :: byId": {
       "count": 1,
       "reason": "DEBT"

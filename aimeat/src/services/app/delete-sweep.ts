@@ -57,6 +57,8 @@
  * @usage
  *   await removeAppLeftovers(storage, config, { ownerName, ownerGhii, filename, buckets: [app.ownerGaii] });
  * @version-history
+ *   v1.2.1 — 2026-11-28 — The picture step removes by the key prefix itself: the playtest that wrote
+ *     the pictures is gone (Jouni, 2026-11-28), and the files it left are still the app's to lose.
  *   v1.2.0 — 2026-11-27 — A step for the pictures a scenario run keeps in the owner's files
  *     (services/app/scenario-pictures.ts).
  *   v1.1.4 — 2026-11-22 — Comment only: the checkpoint slug's source is appcat's workcopy.js; the old
@@ -110,7 +112,6 @@ import { updateMemoryRecord, UNCHANGED } from '../record-cas.js';
 import { reconcileOwnerOfferings } from '../exchange/projection.js';
 import { listSkillsByBinding, deleteSkill } from '../skills.js';
 import { appDataMapId } from './app-ref.js';
-import { removeScenarioPictures } from './scenario-pictures.js';
 
 /** The app a whole-app delete removed. */
 export interface AppSweepTarget {
@@ -196,9 +197,16 @@ export const APP_SWEEP_STEPS: ReadonlyArray<{ name: string; run: (c: SweepCtx) =
     },
   },
   {
-    // The pictures its scenario runs kept in the owner's files, under playtest/<filename>/.
+    // The pictures the node's playtest kept in the owner's files under playtest/<filename>/ while it
+    // existed (2026-11-27 to 2026-11-28). Nothing writes them any more; an app that has some still
+    // loses them here.
     name: 'scenario pictures', run: async c => {
-      for (const b of new Set([c.t.ownerGhii, ...(c.t.buckets ?? [])])) await removeScenarioPictures(c.storage, b, c.t.filename);
+      const prefix = `playtest/${c.t.filename}/`;
+      for (const b of new Set([c.t.ownerGhii, ...(c.t.buckets ?? [])])) {
+        for (const f of await c.storage.listStorageFiles(b)) {
+          if (f.key.startsWith(prefix)) await c.storage.deleteStorageFile(b, f.key);
+        }
+      }
     },
   },
   {

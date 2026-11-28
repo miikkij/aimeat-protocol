@@ -379,7 +379,8 @@ await test('An agent in the owner\'s name reads and writes; its writes carry its
 
 await test('A stranger and an anonymous reader get no log', async () => {
     assert((await json(`${appPath}/audit`, bAuthed())).status === 404, 'stranger 404');
-    assert((await json(`${appPath}/audit`)).status === 401, 'anonymous 401');
+    // The address is written out, so the refusal is read as this route's own (check:denial-coverage).
+    assert((await json(`/v1/apps/${ownerAName}/${FILE}/audit`)).status === 401, 'anonymous 401');
 });
 
 await test('Removing a page takes it down and is logged', async () => {

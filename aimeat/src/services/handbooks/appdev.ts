@@ -7,6 +7,8 @@
  * @version-history
  *   2026-11-28 — The criteria line names `still_hold`, for a line checked again after an update.
  *   2026-11-27 — The member actions' line says how a role is sold (`sale` in member_plan_set).
+ *   2026-11-28 — The criteria paragraph says a line is proven in the builder's own browser: the
+ *     node's playtest, its scenarios and its pictures are gone (Jouni, 2026-11-28, after secaudit2026nov26).
  *   2026-11-27 — The scenarios line: the node's browser is the first one to use, and a run at the
  *     phone and the desktop size answers a picture address (services/app/scenario-pictures.ts).
  *   2026-11-27 — The scenarios line says what a run gets: an account of its own per size and theme,
@@ -453,25 +455,12 @@ level an update is refused while a line is open (\`APP_OWES_ITEMS\`, item \`crit
 publish answer counts them in \`next_steps\`. Only the owner waives a line. After an update of the
 app, a line you evidenced at an earlier version and checked again is confirmed with \`criteria_set\`
 \`{ still_hold: [ids] }\`: it keeps its evidence and is marked checked at the version now (the same
-list sent again leaves it at the earlier version). The node has a browser of
-its own, and it is the first one to use, whether or not you have another: write playtest scenarios
-with \`scenarios_set\` (steps: click, fill, press, wait,
-expect_text, expect_visible, expect_absent; each scenario names the criteria it proves) and run them
-with \`audit\` \`{ playtest: true }\`: the node opens the published app signed in as a throwaway member
-at four sizes and both themes, and answers pass or fail per size and theme. Each run at the phone and
-the desktop size also answers a \`picture\` address: the screen after the last step, or at the step
-that failed. Fetch it (no sign-in is sent, it is valid for an hour) and look at it; the files are in
-the owner's own files under \`playtest/\`. Never install a browser or stand in the sign-in or data
-libraries to see the app: that page is not the published app. A scenario that passes
-at all of them marks the criteria it names as evidenced by itself (\`criteria_evidenced\`): no
-\`criteria_set\` is owed for those. Write the criteria first: a scenario names them. Every run
-of a size and theme is on an account of its own that holds nothing. A scenario runs at the phone and
-the desktop size in the light theme first, and at the other six only when it passed there, so a
-scenario you are still correcting costs two runs. A short run is answered in the
-same call. A longer one goes on on the node for up to eight minutes and the answer says
-\`running\`: ask for the same audit again at once, which waits up to 45 seconds for the run, reads it
-when it has ended and starts nothing new while the app's version and its scenarios are unchanged.
-Change the app or the scenarios only after you have the run's answer. \`freshness\` says in one
+list sent again leaves it at the earlier version). The node opens no app in a browser of its own, so
+a line is proven by what you did and saw: in a browser among your own tools, signed in as the owner,
+walk the path the line names in the published app and write what you saw as its \`evidence\`. With no
+browser, say so, give the line the check \`person\` and ask the owner to open the app and tell you
+what they see. Never stand in the sign-in or data libraries to see the app: that page is not the
+published app. \`freshness\` says in one
 answer what beside the app has fallen behind it: the spec, criteria evidenced at an older version, the
 data map, and a bound skill whose calls the app's tools now refuse.
 

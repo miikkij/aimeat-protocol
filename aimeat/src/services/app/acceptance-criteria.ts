@@ -12,8 +12,9 @@
  *   requirements file does the same with one line per behaviour.
  *
  *   ONE LINE IS one behaviour in one sentence, a check kind (how it is proven: the publish lint, a
- *   playtest scenario, a screenshot, an eval, or a person looking) and a status: `open`, `evidenced`
- *   (with the evidence: the scenario that passed, the screenshot address, the command and its output)
+ *   scenario the builder walks in the open app, a screenshot, an eval, or a person looking) and a
+ *   status: `open`, `evidenced` (with the evidence: what was done and seen, the screenshot address,
+ *   the command and its output)
  *   or `waived` (with the reason). The node stamps who evidenced or waived a line, when, and at which
  *   app version.
  *
@@ -29,6 +30,8 @@
  * @structure AppCriterion · checkCriteria(input, live) · confirmCriteria(ids, live) ·
  *   criteriaCounts(list) · openCriteriaIds(spec)
  * @version-history
+ *   v1.1.1 — 2026-11-28 — The check `scenario` is a walk-through the builder makes in the open app:
+ *     the node's playtest is gone (Jouni, 2026-11-28). The refusal's wording follows.
  *   v1.1.0 — 2026-11-28 — confirmCriteria: evidenced lines a builder checked again are stamped at
  *     the app's version now, by their ids, without the list being written again.
  *   v1.0.0 — 2026-11-26 — Initial (wish-acceptance-criteria-in-the-design-spec-checked-at-publish).
@@ -45,7 +48,7 @@ const TEXT_MAX = 400;
 const ID_RE = /^[a-z0-9][a-z0-9-]{0,39}$/;
 
 export interface AppCriterion {
-  /** Short and stable: `empty-state`, `phone-layout`. Evidence and scenarios name it. */
+  /** Short and stable: `empty-state`, `phone-layout`. Evidence names it. */
   id: string;
   /** One behaviour, one sentence (Given/When/Then is fine). */
   text: string;
@@ -97,7 +100,7 @@ export function checkCriteria(
     const prev = before.get(id);
     if (status === 'evidenced') {
       const evidence = typeof r.evidence === 'string' ? r.evidence.trim() : '';
-      if (!evidence || evidence.length > TEXT_MAX) return { ok: false, message: `${at} is evidenced, so evidence says what proved it (the scenario that passed, the screenshot address, the command and its output), at most ${TEXT_MAX} characters.` };
+      if (!evidence || evidence.length > TEXT_MAX) return { ok: false, message: `${at} is evidenced, so evidence says what proved it (what you did and saw in the open app, the screenshot address, the command and its output), at most ${TEXT_MAX} characters.` };
       const kept = prev?.status === 'evidenced' && prev.evidence === evidence && prev.text === text;
       Object.assign(line, { evidence }, kept
         ? { evidencedBy: prev.evidencedBy, evidencedAt: prev.evidencedAt, evidencedVersion: prev.evidencedVersion }

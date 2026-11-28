@@ -984,9 +984,10 @@
     "src/services/app/delete-sweep.ts": {
       "reads": {
         "listMemoryKeysByPrefix": 2,
-        "getMemory": 1
+        "getMemory": 1,
+        "listStorageFiles": 1
       },
-      "why": "Written 2026-11-19, the node's own read: the app delete finds the keys of the records only the deleted app used, and reads a legacy record's appId to decide whether it is this app's, in order to delete them. No value is shown to anyone or sent to a model."
+      "why": "Written 2026-11-19, the node's own read: the app delete finds the keys of the records only the deleted app used, and reads a legacy record's appId to decide whether it is this app's, in order to delete them. Since 2026-11-28 it also lists the app owner's files to delete the pictures the removed playtest left under playtest/<app file>/. No value is shown to anyone or sent to a model."
     },
     "src/services/app/dev-grant.ts": {
       "reads": {
@@ -1026,12 +1027,6 @@
       },
       "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: App membership and seen-visit records in system namespaces."
     },
-    "src/services/app/playtest-member.ts": {
-      "reads": {
-        "getMemory": 1
-      },
-      "why": "Reviewed 2026-11-26, the node's own read: the list of throwaway playtest accounts (playtest.members in the app-playtest namespace), read to erase the ones a run left behind. No content."
-    },
     "src/services/app/record-keys.ts": {
       "reads": {
         "getMemory": 5,
@@ -1039,13 +1034,11 @@
       },
       "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: App membership, plan, request and roadmap system records."
     },
-    "src/services/app/scenario-pictures.ts": {
+    "src/services/app/retired-playtest-members.ts": {
       "reads": {
-        "listStorageFiles": 1,
-        "getStorageFileMeta": 1,
-        "generateDownloadToken": 1
+        "getMemory": 1
       },
-      "why": "Reviewed 2026-11-27, the node's own read: the pictures a scenario run of one app wrote under playtest/<app file>/ in the app owner's files. The list is read to remove the pictures a run did not write, and the metadata to give each picture of that app an address in the audit answer. A picture shows the published app as the run's own throwaway member sees it; the audit route admits the owner, an agent of the owner, or a holder of a development right on the app. No other key is listed to anyone or handed out."
+      "why": "Reviewed 2026-11-28, the node's own read at start: the list of throwaway accounts the removed playtest left (playtest.members in the app-playtest namespace), read to erase them and then remove the list. No content."
     },
     "src/services/app/scope-allowance-store.ts": {
       "reads": {

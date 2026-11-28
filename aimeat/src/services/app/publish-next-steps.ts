@@ -18,6 +18,8 @@
  *   documentSteps(ownerName, filename, documents) -> the data map and design spec lines
  * @usage import { buildPublishNextSteps } from './publish-next-steps.js';
  * @version-history
+ *   v1.13.0 — 2026-11-28 — `acceptance` asks for screenshots from the builder's own browser again:
+ *     the node's playtest and its pictures are gone (Jouni, 2026-11-28, after secaudit2026nov26).
  *   v1.12.0 — 2026-11-28 — `legal_pages` follows who the app is offered to: no line for an app only
  *     its owner or one organism opens, the reason in the line, and the page written on the owner's yes.
  *   v1.11.1 — 2026-11-27 — `acceptance` says the node takes the screenshots: scenarios, the audit
@@ -228,9 +230,7 @@ export async function buildPublishNextSteps(
       ...(track === 'atelier' && !level ? {
         acceptance: `Accept this app from screenshots at ${ATELIER_SCREENSHOT_SIZES}, in both themes, placed `
           + `beside the genre it forked (${genreAddress}), and ask while looking: would this pass `
-          + 'beside the genre? THE NODE TAKES THOSE SCREENSHOTS: write the app\'s paths as scenarios (aimeat_app_manage { action: "scenarios_set" }), '
-          + 'ask { action: "audit", playtest: true }, and fetch the `picture` address of each run; it is the published app, signed in as a member of the node\'s own, '
-          + 'so install no browser and replace no library to see it. '
+          + 'beside the genre? Take them in a browser of your own, signed in as the owner; when you have no browser, say so and ask the owner to open the app and tell you what they see. '
           + `Measure alongside it, at ${ATELIER_SIZE_MATRIX} (the one size matrix `
           + 'of the skill and the spec): page width equal to the viewport, nothing '
           + 'past the viewport edge (including inside a box that clips), no text under 11 px, no '

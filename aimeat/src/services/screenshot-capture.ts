@@ -21,6 +21,8 @@
  *   log line; runScreenshotCapturePass() one batch scan; captureAppScreenshot() one app, with its
  *   own per-owner throttle; renderAndStore() the shared render both paths use.
  * @version-history
+ *   v1.11.0 — 2026-11-28 — withHeadlessContext hands its callback the one context again: the app
+ *     playtest, the only caller of the second one, is gone (Jouni, 2026-11-28, after secaudit2026nov26).
  *   v1.10.0 — 2026-11-27 — withHeadlessContext hands its callback a second argument that makes one
  *     more guarded context of the same browser. Pages of one context share cookies, localStorage
  *     and the stored session, and the scenario runner needs a run that shares none of them.
@@ -209,8 +211,8 @@ async function launchBrowser(): Promise<HeadlessBrowser | null> {
  * when it starts, an incident left by an earlier start is closed.
  *
  * It runs at start and not at the first screenshot, because a missing build would otherwise wait
- * for the next published app to be noticed. It installs nothing for an on-demand capture, a
- * playtest or a bench: a request never waits for a download, and never causes one.
+ * for the next published app to be noticed. It installs nothing for an on-demand capture or a
+ * bench: a request never waits for a download, and never causes one.
  */
 export async function ensureHeadlessBrowser(
   config: AimeatConfig, storage: Storage,
@@ -303,9 +305,7 @@ async function renderAndStore(
 }
 
 /**
- * What every bench says when this machine has no browser to run it in. One sentence, in one place,
- * because the Design Book's guarantee bench and the app playtest are both answering the same
- * question and an operator reading two different wordings would go looking for two problems.
+ * What the Design Book's guarantee bench says when this machine has no browser to run it in.
  */
 export const NO_HEADLESS_BROWSER =
   `No headless browser on this node. An operator installs one with: ${browserInstallHint()} `
@@ -319,7 +319,7 @@ export const NO_HEADLESS_BROWSER =
 export async function withHeadlessContext<T>(
   config: AimeatConfig,
   viewport: { width: number; height: number },
-  fn: (ctx: { newPage(): Promise<unknown> }, another: () => Promise<HeadlessContext>) => Promise<T>,
+  fn: (ctx: { newPage(): Promise<unknown> }) => Promise<T>,
   opts: { deadlineMs?: number; launch?: () => Promise<HeadlessBrowser | null> } = {},
 ): Promise<T | null> {
   // The deadline starts before the launch: a launch or its page probe can stall under machine load,
@@ -350,11 +350,7 @@ export async function withHeadlessContext<T>(
   }
   if (!browser) { clearTimeout(timer); return null; }
   try {
-    const lent = browser;
-    // `another` is one more guarded context of the same browser, with storage of its own (cookies,
-    // localStorage, the stored session): pages of one context share all of it.
-    const work = guardedContext<{ newPage(): Promise<unknown> }>(lent, config, viewport)
-      .then(ctx => fn(ctx, () => guardedContext<HeadlessContext>(lent, config, viewport)));
+    const work = guardedContext<{ newPage(): Promise<unknown> }>(browser, config, viewport).then(ctx => fn(ctx));
     // The work's own rejection, which follows the deadline's close; the race below has already answered.
     work.catch((err: unknown) => { logger.debug('headless: work ended after its browser closed', { error: String(err) }); });
     return await Promise.race([work, deadline]);

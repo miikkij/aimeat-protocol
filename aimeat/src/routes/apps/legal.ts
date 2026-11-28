@@ -9,9 +9,7 @@
  *                                                  content, for the editor
  *   GET /v1/apps/:owner/:filename/legal/:kind      the page itself: the owner's HTML verbatim, a
  *                                                  markdown page rendered here, or a redirect
- *   GET /v1/apps/:owner/:filename/audit            the owner's audit log of the app's settings, and
- *                                                  with ?playtest=true the app opened for real in a
- *                                                  headless browser beside it (app-playtest.ts);
+ *   GET /v1/apps/:owner/:filename/audit            the owner's audit log of the app's settings;
  *                                                  ?archive=<year> reads that year's archive
  *   POST /v1/apps/:owner/:filename/audit/archive   move the entries before a date into the archive
  *   GET|PUT /v1/audit/apps/settings                how much of each app's log the owner keeps
@@ -22,6 +20,9 @@
  *   the MCP tool, both through services/app/legal.ts.
  * @structure registerLegalRoutes(router, config, storage, canonicalOwner)
  * @version-history
+ *   2026-11-28 — GET …/audit no longer takes `?playtest=true`: the node opens no app in a browser of
+ *     its own for a test (Jouni, 2026-11-28, after secaudit2026nov26). The builder verifies in a
+ *     browser of their own.
  *   2026-11-26 — GET …/audit carries `changes`: versions published and rollbacks over 90 days (changeRecord).
  *   2026-11-15 — GET …/legal/:kind answers a browser's navigation to a missing app, kind or page with
  *     the not-found page (middleware/not-found-page.ts); every other caller gets the same JSON 404.
@@ -73,7 +74,6 @@ import { changeRecord, readAppAudit } from '../../services/app/audit.js';
 import { listArchives, readArchiveYear, effectiveKeep } from '../../services/app/audit-archive.js';
 import { archiveAuditFor, readAuditKeep, setAuditKeep } from '../../services/app/audit-keep.js';
 import { sendAppOp } from '../app-op-answer.js';
-import { auditAppWithPlaytest } from '../../services/app/playtest.js';
 import { applyServeMarks } from '../../services/app/serve-marks.js';
 import { loadServedProvenance, setProvenanceHeaders } from '../../services/ai/provenance-marks.js';
 import { appReviewedBy } from '../../services/app/marks.js';
@@ -122,12 +122,6 @@ export function registerLegalRoutes(
   // filename and a token and no owner name, and they need the same two answers the owner's own
   // browser gets. Registered before the `:owner` forms so `me` is never read as a name.
   const query = (req: Request) => { const i = req.originalUrl.indexOf('?'); return i >= 0 ? req.originalUrl.slice(i) : ''; };
-  // One reading of the flag, so `?playtest=true` and `?playtest=1` mean the same thing on every
-  // door and `?playtest=false` never reads as "yes" because the string is non-empty.
-  const wantsPlaytest = (raw: unknown): boolean => {
-    const value = Array.isArray(raw) ? raw[0] : raw;
-    return value === true || (typeof value === 'string' && ['true', '1', 'yes'].includes(value.toLowerCase()));
-  };
   // An agent needs app:write on these three — the scope the owner grants for managing an app is
   // the one that reads its settings and its log, and the only app scope the owner's checkboxes
   // carry (test/unit/scope-vocabulary-parity.test.ts). An owner passes on the role, as everywhere.
@@ -236,12 +230,6 @@ export function registerLegalRoutes(
     const limitRaw = Number(req.query.limit);
     const limit = Number.isFinite(limitRaw) && limitRaw > 0 ? Math.min(500, Math.floor(limitRaw)) : null;
     const entries = limit ? all.slice(Math.max(0, all.length - limit)).reverse() : all;
-    // `?playtest=true` also OPENS the app: the publish-time check on its bytes, then a live run in
-    // a headless browser. Same service the MCP door calls, so both answer identically; nothing is
-    // written, and a node with no browser answers ran:false with the reason rather than a 500.
-    const live = wantsPlaytest(req.query.playtest)
-      ? await auditAppWithPlaytest(storage, config, { ownerName: app.ownerName, filename: app.filename })
-      : null;
     res.json(success(config.nodeId, {
       owner: app.ownerName, filename: app.filename, entries, total: all.length,
       order: limit ? 'newest-first' : 'oldest-first',
@@ -250,7 +238,6 @@ export function registerLegalRoutes(
       keep: await effectiveKeep(storage, app.ownerGaii),
       // How often a change had to be undone, over 90 days (services/app/audit.ts changeRecord).
       ...(year ? { year } : { changes: changeRecord(await storage.listAppVersionSummaries(app.ownerGaii, app.filename), all) }),
-      ...(live ? { live } : {}),
     }));
   });
 

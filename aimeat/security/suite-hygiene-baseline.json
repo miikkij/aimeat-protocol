@@ -520,9 +520,6 @@
   "test/e2e-app-parties.ts": {
    "ownHarness": 1
   },
-  "test/e2e-app-playtest.ts": {
-   "ownHarness": 1
-  },
   "test/e2e-app-protect.ts": {
    "ownHarness": 1
   },

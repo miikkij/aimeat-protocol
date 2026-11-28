@@ -300,7 +300,7 @@ export interface AimeatConfig extends AiCapabilityConfig, SecurityDoorConfig, Se
   screenshotSettleMs: number;
   /** Exact origins (scheme, host, port) a page rendered by the node's headless browser may reach
    *  although private (services/headless/network.ts). Empty by default: an app being photographed
-   *  or playtested reaches public addresses and the node's own origin only. */
+   *  reaches public addresses and the node's own origin only. */
   screenshotEgress: string;
   jwtTtlSeconds: number;
   agentJwtTtlSeconds: number;

@@ -21,6 +21,9 @@
  *   const checked = checkAppManageInput(input);
  *   if (!checked.ok) return toolError('INVALID_INPUT', checked.message);
  * @version-history
+ *   2026-11-28 — scenarios_set, the `scenarios` field and audit's `playtest` are gone: the node opens
+ *     no app in a browser of its own for a test (Jouni, 2026-11-28, after secaudit2026nov26). A
+ *     criterion's check "scenario" is a walk-through the builder makes in a browser of their own.
  *   2026-11-28 — criteria_set takes `still_hold` in place of `criteria`: evidenced lines checked
  *     again after an update, by their ids.
  *   2026-11-27 — member_plan_set takes `sale`: the roles the owner sells, their price and renewal, and
@@ -139,7 +142,6 @@ export const APP_MANAGE_FIELDS: Record<string, ToolInputField> = {
     remove: { type: 'boolean', description: 'For legal: true removes the named page.' },
     // audit
     limit: { type: 'number', description: 'For audit and member_audit: how many of the newest entries. Default 50, at most 500. For members: how many people per list on one page. Default 100, at most 500. For parties: how many registered people on one page. Default 200, at most 500.', zod: z.number().int().min(1).max(500) },
-    playtest: { type: 'boolean', description: 'For audit: also open the app in a headless browser, signed out, and report what it did (about a minute).' },
     // visitors
     days: { type: 'number', description: 'For visitors: the trailing window in days, 0 to 360. 0 is today only. Default 30. For member_set: how many days the membership lasts, counted from now; omit it to use the role\'s term from the plan.', zod: z.number().int().min(0).max(36500) },
     on: { type: 'boolean', description: 'For visitors_measure: true starts counting who opens the app; false stops and keeps what was counted.' },
@@ -227,23 +229,7 @@ export const APP_MANAGE_FIELDS: Record<string, ToolInputField> = {
             waived_reason: z.string().max(400).optional(),
         })).max(50),
     },
-    scenarios: {
-        type: 'array',
-        description: 'For scenarios_set: the WHOLE list of playtest scenarios, at most 10; it replaces what is there. Each: { id (short, lowercase), name (what it does, one sentence), criteria (ids of acceptance criteria it proves), signed_in (default true), steps: [{ do: "click" | "fill" | "press" | "wait" | "expect_text" | "expect_visible" | "expect_absent", target (a CSS selector, or text= and the words a person sees), value (for fill, press and expect_text), ms (a wait, or how long to wait for the target, at most 5000) }] }, at most 25 steps.',
-        zod: z.array(z.object({
-            id: z.string().max(40),
-            name: z.string().max(400),
-            criteria: z.array(z.string().max(40)).max(50).optional(),
-            signed_in: z.boolean().optional(),
-            steps: z.array(z.object({
-                do: z.enum(['click', 'fill', 'press', 'wait', 'expect_text', 'expect_visible', 'expect_absent']),
-                target: z.string().max(400).optional(),
-                value: z.string().max(400).optional(),
-                ms: z.number().int().min(0).max(60_000).optional(),
-            })).max(25),
-        })).max(10),
-    },
-    expected_revision: { type: 'number', description: 'For spec_set, criteria_set and scenarios_set: the revision you read (spec answers it). For structure_set: plan.revision from structure. When the stored revision differs the write is refused with REVISION_MISMATCH and what is stored, so read again and write from that. Omit it to write over whatever is there.', zod: z.number().int().min(0) },
+    expected_revision: { type: 'number', description: 'For spec_set and criteria_set: the revision you read (spec answers it). For structure_set: plan.revision from structure. When the stored revision differs the write is refused with REVISION_MISMATCH and what is stored, so read again and write from that. Omit it to write over whatever is there.', zod: z.number().int().min(0) },
     // the app's structure and plan (routes/apps/structure.ts)
     purpose: { type: 'string', description: 'For structure_set: who the app is for and the one job it does for them, in the person\'s words, at most 800 characters. An empty string clears it.', zod: z.string().max(800) },
     data: { type: 'object', description: 'For structure_set: the data in short, before the data map can be written: { "summary": "what the app keeps and whose it is", "personalData": "yes" | "no" | "unstated" }. Write it once the person has confirmed the data map questions.', zod: z.object({ summary: z.string().max(800), personalData: z.enum(['yes', 'no', 'unstated']).optional() }) },
@@ -336,12 +322,10 @@ const SPEC_ACTION_SPECS: Record<string, AppManageAction> = {
         summary: 'read the app\'s design spec: the document that says what the app is for, its screens, where its data is stored, what was decided and what is open. Read it BEFORE you change an app somebody else owns or shares. The answer says whether the app has moved past the version the spec was written against (stale), and gives an outline to start from when nobody has written one. The owner and everybody who may build the app' },
     spec_set: { fields: F(['filename'], ['markdown', 'confirm', 'owner', 'expected_revision']), scope: 'app:write',
         summary: 'write the whole design spec with markdown (read it first with spec), or with confirm: true say that the one there still describes the app. Keep what is still true, change what is not, and write it back after every publish with what changed; the publish answer says when it has fallen behind. confirm: true marks it current for the app\'s version without the text. The owner and everybody who may build the app' },
-    scenarios_set: { fields: F(['filename', 'scenarios'], ['owner', 'expected_revision']), scope: 'app:write',
-        summary: 'write the app\'s playtest scenarios, the whole list (read it first with spec, where it is design_spec.scenarios): steps the node\'s own browser runs on the published app, signed in as a throwaway member it makes and erases, at four sizes (390x844, 1280x900, 1280x460, 1920x1080) and both themes. Each scenario names the acceptance criteria it proves. audit { playtest: true } runs them and answers pass or fail per size and theme and the step that failed; a scenario that passes everywhere marks the criteria it names as evidenced, so no criteria_set is owed for them. Each run of a size and theme is on an account of its own that holds nothing. A short run is answered in the same call; a longer one goes on on the node for up to eight minutes and the answer says running: ask for the same audit again at once, which waits up to 45 seconds for the run and answers it when it has ended. Each run at 390x844 and 1280x900 also answers a picture address: the screen after its last step, or at the step that failed, to fetch with no sign-in and look at. Use it before any browser of your own, and in place of installing one. The spec and the criteria a scenario names must exist first' },
     freshness: { fields: F(['filename'], ['owner']), scope: 'app:write',
         summary: 'what beside the app has fallen behind it, in one answer: the design spec (written against an older version), the acceptance criteria (open, or evidenced at an older version), the data map (missing), and each bound skill whose calls the app\'s tools now refuse. Each item behind says what to do. Read it before you change an app and after you publish one. The owner and everybody who may build the app' },
     criteria_set: { fields: F(['filename'], ['criteria', 'still_hold', 'owner', 'expected_revision']), scope: 'app:write',
-        summary: 'write the app\'s acceptance criteria, the whole list (read it first with spec, where it is design_spec.criteria): what "correct" means for the app, one line each, with how it is proven (check: lint, scenario, screenshot, eval or person) and where it stands (status: open, evidenced with evidence that says what proved it, or waived with waived_reason). Write the lines with the person before you build; the empty, error and loading states, the phone width and both themes are where builds fall short. At the finest level an update is refused while a line is open. Everybody who may build the app writes it; only the owner waives a line. The spec must exist first. After an update, the lines evidenced at an earlier version that you checked again are confirmed with still_hold: [ids] in place of criteria: their evidence is kept and they are marked checked at the app\'s version now (writing the same list again does not do that)' },
+        summary: 'write the app\'s acceptance criteria, the whole list (read it first with spec, where it is design_spec.criteria): what "correct" means for the app, one line each, with how it is proven (check: lint, scenario (a walk-through you make in the open app, in a browser of your own), screenshot, eval or person) and where it stands (status: open, evidenced with evidence that says what proved it, or waived with waived_reason). Write the lines with the person before you build; the empty, error and loading states, the phone width and both themes are where builds fall short. At the finest level an update is refused while a line is open. Everybody who may build the app writes it; only the owner waives a line. The spec must exist first. After an update, the lines evidenced at an earlier version that you checked again are confirmed with still_hold: [ids] in place of criteria: their evidence is kept and they are marked checked at the app\'s version now (writing the same list again does not do that)' },
     spec_clear: { fields: F(['filename'], ['owner']), scope: 'app:write',
         summary: 'remove the design spec. Owner only: a builder corrects it with spec_set instead' },
     // The permissions the app kept when the node moved to 4.0 (services/app/scope-allowance.ts).
@@ -377,8 +361,8 @@ export const APP_MANAGE_ACTIONS: Record<string, AppManageAction> = {
         summary: 'switch the "publish your own app" badge, the install offer, the "Use with your AI" mark and the app-info mark, and whether the marks start tucked away; naming nothing reports them. The answer\'s install block says who can install the app on a phone or a computer and whether it has its own PNG icon. Naming the reviewer who lifts the AI label is the account holder\'s own act and is not here' },
     legal: { fields: F(['filename'], ['kind', 'format', 'content', 'remove']), provenance: true, scope: 'app:write',
         summary: 'publish, replace or remove one of the app\'s legal pages (terms, privacy, imprint, refunds, accessibility, cookies, support), served under its address; no kind reports which pages it still ought to have' },
-    audit: { fields: F(['filename'], ['limit', 'playtest', 'year']), scope: 'app:write',
-        summary: 'read the app\'s change log, newest first, with the archived years and the limit in force; year reads one archived year; playtest: true also opens the app signed out in a real browser and reports what a stranger sees, and runs the app\'s scenarios (scenarios_set), each with the address of a picture of the screen at the phone and the desktop size' },
+    audit: { fields: F(['filename'], ['limit', 'year']), scope: 'app:write',
+        summary: 'read the app\'s change log, newest first, with the archived years and the limit in force; year reads one archived year' },
     audit_archive: { fields: F(['filename', 'before'], []), scope: 'app:write',
         summary: 'move the app\'s log entries older than a date into the archive for their year. Nothing is deleted; audit with year reads them back' },
     audit_keep: { fields: F([], ['keep']), scope: 'app:write',

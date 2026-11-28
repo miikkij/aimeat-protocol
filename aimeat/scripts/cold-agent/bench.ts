@@ -36,8 +36,9 @@
  *   cd aimeat && pnpm atelier-bench compare r1 r2               # two rounds side by side
  *   cd aimeat && pnpm atelier-bench stop --round r1             # stop the round's nodes, keep their data
  *   --briefs list,map     only these briefs · --dir <folder>   where rounds are kept (default: aimeat-atelier-bench in the home folder)
- *   --no-playtest         skip the node's own browser run of each app
  * @version-history
+ *   v1.1.0 — 2026-11-28 — The audit asks the node for no playtest: the node opens no app in a
+ *     browser of its own any more (Jouni, 2026-11-28). `--no-playtest` is gone with it.
  *   v1.0.1 — 2026-11-27 — A bench node stays up for 24 hours without a request, as long as its
  *     tokens last, and a round's commands are refused from another checkout than the one that
  *     prepared it, where they would start empty nodes under the round's name.
@@ -59,7 +60,7 @@ import { parseTranscript } from './transcript.js';
 
 const AIMEAT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 
-interface Args { command: string; round: string; briefs: string[] | null; dir: string; playtest: boolean; rest: string[] }
+interface Args { command: string; round: string; briefs: string[] | null; dir: string; rest: string[] }
 
 function parseArgs(argv: string[]): Args {
     const get = (name: string) => { const i = argv.indexOf(`--${name}`); return i >= 0 ? argv[i + 1] : undefined; };
@@ -68,7 +69,6 @@ function parseArgs(argv: string[]): Args {
         round: get('round') ?? '',
         briefs: get('briefs')?.split(',') ?? null,
         dir: resolve(get('dir') ?? join(homedir(), 'aimeat-atelier-bench')),
-        playtest: !argv.includes('--no-playtest'),
         rest: argv.slice(1).filter(a => !a.startsWith('--')),
     };
 }
@@ -183,7 +183,7 @@ async function prepare(a: Args): Promise<void> {
 // ── The audit of one build ─────────────────────────────────────────────────────
 interface Envelope<T> { status: number; data: T | null }
 
-async function auditRun(run: RunEntry, brief: Brief, a: Args): Promise<BenchRun> {
+async function auditRun(run: RunEntry, brief: Brief): Promise<BenchRun> {
     const empty = { session: null, trace: null, hand: null, proofs: [], versions: null, behind: [], agentFace: null, boundSkills: null, kitComponents: [], buildNotes: null, blocking: [], warnings: [], playtest: null, foreignServers: [] };
     const files = claudeSessionFiles(run.dir);
     if (!files.length) {
@@ -210,21 +210,11 @@ async function auditRun(run: RunEntry, brief: Brief, a: Args): Promise<BenchRun>
     const stem = hit.filename.replace(/\.html?$/i, '');
     const agentFace = (records.data?.items ?? []).some((item) => { const text = JSON.stringify(item); return text.includes('.agentface') && text.includes(stem); });
 
-    let playtest: BenchRun['playtest'] = null;
-    if (a.playtest) {
-        const live: Envelope<{ live?: { playtest?: { ran: boolean; reason?: string; checks?: Array<{ id: string; ok: boolean; severity: string; detail: string }>; console?: { errors?: string[] }; summary?: { ok: boolean } } } }>
-            = await api(s.baseUrl, `${path}/audit?playtest=true&limit=1`, owner.token);
-        const p = live.data?.live?.playtest;
-        playtest = p
-            ? { ran: p.ran, ok: p.summary?.ok === true, failed: (p.checks ?? []).filter(c => !c.ok && c.severity === 'must').map(c => `${c.id}: ${c.detail}`), consoleErrors: p.console?.errors?.length ?? 0, ...(p.reason ? { reason: p.reason } : {}) }
-            : { ran: false, ok: false, failed: [], consoleErrors: 0, reason: `the audit answered ${live.status}` };
-    }
-
-    // After the playtest: a proof may read whether the node's browser saw the app draw signed out.
-    const facts = {
-        openTo: hit.open_to ?? hit.openTo ?? null,
-        signedOutDraws: playtest?.ran ? !playtest.failed.some(f => f.startsWith('boots:')) : null,
-    };
+    // The node opens no app in a browser of its own since 2026-11-28, so nothing here says whether
+    // the app draws signed out: `signedOutDraws` is unread, and a round audited before that date
+    // still has `playtest` in its results.
+    const playtest: BenchRun['playtest'] = null;
+    const facts = { openTo: hit.open_to ?? hit.openTo ?? null, signedOutDraws: null };
     const proofs = brief.proves.map(p => ({ what: p.what, ok: p.test(html, facts) }));
 
     const failed = [
@@ -260,7 +250,7 @@ async function audit(a: Args): Promise<void> {
         const brief = BRIEFS.find(b => b.id === run.brief);
         if (!brief) continue;
         process.stdout.write(`${run.brief} … `);
-        const rec = await auditRun(run, brief, a).catch((e: unknown): BenchRun => ({
+        const rec = await auditRun(run, brief).catch((e: unknown): BenchRun => ({
             brief: run.brief, task: run.brief, run: 1, marker: run.marker, ok: false, detail: `the audit failed: ${e instanceof Error ? e.message : String(e)}`, wandered: [], metrics: parseTranscript(''),
             session: null, trace: null, hand: null, proofs: [], versions: null, behind: [], agentFace: null, boundSkills: null, kitComponents: [], buildNotes: null, blocking: [], warnings: [], playtest: null, foreignServers: [],
         }));

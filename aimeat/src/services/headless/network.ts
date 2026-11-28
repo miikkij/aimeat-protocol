@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description The network of the node's headless browser: what a page rendered on the server may
- *   reach. The browser runs code somebody else wrote (an app being photographed or playtested, a
+ *   reach. The browser runs code somebody else wrote (an app being photographed, a
  *   Design Book part being benched) on the node's own machine, so every request it makes is a
  *   request the NODE makes, from inside its network. Until 2026-10-05 the three renderers handed
  *   every sub-request to the browser's own network stack (`route.continue()`), so any app publisher
@@ -20,8 +20,8 @@
  *      loopback included, WebRTC limited to proxied traffic, and service workers blocked. A request
  *      that escapes the handler (a WebSocket, which context routing does not see) dies there.
  *
- *   The rule is on the request, not on what is pictured, so the screenshot capturer, the app
- *   playtest and the Design Book bench all get it from withHeadlessContext (screenshot-capture.ts).
+ *   The rule is on the request, not on what is pictured, so the screenshot capturer and the Design
+ *   Book bench both get it from withHeadlessContext (screenshot-capture.ts).
  *
  *   AN OPERATOR'S OWN SERVERS. AIMEAT_SCREENSHOT_EGRESS lists exact origins (scheme, host, port) a
  *   rendered page may reach although they are private, for a self-hosted node that pictures apps

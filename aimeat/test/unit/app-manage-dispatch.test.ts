@@ -71,7 +71,7 @@ function recorder(answer: (s: Sent) => { ok: boolean; data?: unknown; error?: { 
 const VALUE: Record<string, unknown> = {
     filename: 'shop.html', owner: 'alice', index: true, title: 'zqxtitle', description: 'zqxdesc', keywords: ['zqxkw'],
     image: 'https://x/zqximg.png', lang: 'fi', badge: false, install: true, aiUse: false, info: false, tucked: true, kind: 'privacy', format: 'markdown',
-    content: 'zqxcontent', remove: true, limit: 7, playtest: true, days: 9, on: true, geo: 'region', detail: ['zqxdetail'],
+    content: 'zqxcontent', remove: true, limit: 7, days: 9, on: true, geo: 'region', detail: ['zqxdetail'],
     layout: { v: 1, blocks: [] }, note: 'zqxnote', version: 3, name: 'zqxname', descriptions: { fi: 'zqxfi' }, about: 'zqxabout', about_lang: 'zqxlang', listing: 'unlisted', parked: true,
     forkable: true, access_code: 'zqxcode', open_to: 'organism:zqxopen', screenshot_public: true, tour_invite: false, protection: { obfuscate: true }, screenshot: 'zqxb64', screenshot_mime_type: 'image/webp', icon: 'zqxicon', storage_key: 'zqxkey.png',
     subdomain: 'zqxsub', target: 'alice/shop.html', subdomain_kind: 'redirect', enabled: false, origin: 'publisher', bundled_agent: 'zqxagent',
@@ -84,7 +84,6 @@ const VALUE: Record<string, unknown> = {
     markdown: '# zqxspec', confirm: true, expected_revision: 4, words: ['zqxword'],
     criteria: [{ id: 'zqxline', text: 'zqxtext', check: 'person', status: 'open' }],
     still_hold: ['zqxheld'],
-    scenarios: [{ id: 'zqxscene', name: 'zqxname', steps: [{ do: 'wait', ms: 10 }] }],
     purpose: 'zqxpurpose', data: { summary: 'zqxdata', personalData: 'no' }, choices: { look: { value: 'zqxlook' } }, now: 'zqxnow',
     proposals: { layout: [{ id: 'zqxproposal', name: 'n', note: 'n', sketch: [{ height: 'l', cells: [{ w: 'full' }] }] }] },
     party: 'party:alice/ap-zqxparty@node', party_name: 'ap-zqxname', open: true,
@@ -96,7 +95,7 @@ const EXPECT: Record<string, [string, string]> = {
     seo: ['PATCH', '/v1/apps/shop.html'],
     marks: ['PATCH', '/v1/apps/shop.html'],
     legal: ['PATCH', '/v1/apps/shop.html'],
-    audit: ['GET', '/v1/apps/me/shop.html/audit?limit=7&playtest=true&archive=2026'],
+    audit: ['GET', '/v1/apps/me/shop.html/audit?limit=7&archive=2026'],
     audit_archive: ['POST', '/v1/apps/me-owner/shop.html/audit/archive'],
     audit_keep: ['PUT', '/v1/audit/apps/settings'],
     versions: ['GET', '/v1/apps/alice/shop.html/versions'],
@@ -148,7 +147,6 @@ const EXPECT: Record<string, [string, string]> = {
     rollback: ['POST', '/v1/apps/alice/shop.html/rollback'],
     criteria_set: ['PUT', '/v1/apps/alice/shop.html/design-spec/criteria'],
     freshness: ['GET', '/v1/apps/alice/shop.html/freshness'],
-    scenarios_set: ['PUT', '/v1/apps/alice/shop.html/design-spec/scenarios'],
     // The permissions the app kept at the move to 4.0; the words to remove travel in the query.
     scope_allowance: ['GET', '/v1/apps/alice/shop.html/scope-allowance'],
     scope_allowance_remove: ['DELETE', '/v1/apps/alice/shop.html/scope-allowance?words=zqxword'],
@@ -165,7 +163,7 @@ const EXPECT: Record<string, [string, string]> = {
 };
 
 /** A field that travels in the path or query, or shapes the request rather than appearing in it. */
-const IN_PATH = new Set(['filename', 'owner', 'bundled_agent', 'subdomain', 'limit', 'playtest', 'days', 'detail', 'runner_agent',
+const IN_PATH = new Set(['filename', 'owner', 'bundled_agent', 'subdomain', 'limit', 'days', 'detail', 'runner_agent',
     'q', 'offset', 'before', 'invite_id', 'year', 'words', 'party_name']);
 
 function fullInput(action: string): Record<string, unknown> {

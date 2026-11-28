@@ -21,6 +21,8 @@
  * @structure runOnceOnlyKeepSteps(storage, config)
  * @usage await runOnceOnlyKeepSteps(storage, config);   // server-bootstrap/service-init.ts
  * @version-history
+ *   2026-11-28 -- eraseRetiredPlaytestMembers, last: the throwaway accounts the removed playtest left
+ *     behind are erased and its list removed (services/app/retired-playtest-members.ts). Idempotent.
  *   2026-11-26 -- reportStrayAgentFacesOnce, after the anonymous-records step: the copies of an app's agent
  *     face in the memory of accounts that do not own the app are named on the Security page, nothing
  *     changed (owner ruling 2026-11-26; services/app/stray-agent-faces.ts).
@@ -129,6 +131,7 @@ import { markPlatformFeeWritersOnce } from '../commerce/platform-fee-writers.js'
 import { askUncertainAccountantGrantsOnce } from '../services/finance/accountant-grant-ask.js';
 import { givePlaceDefaultToEveryAgent } from '../services/place-agent-scopes.js';
 import { sweepOperatorServices } from '../services/operator-services/sweep.js';
+import { eraseRetiredPlaytestMembers } from '../services/app/retired-playtest-members.js';
 import { holdMemberWrittenSpacesOnce } from '../services/workspace/write-role-hold.js';
 
 /** Run the once-only keep steps. Never throws: a failed step is logged and tried at the next start. */
@@ -300,4 +303,9 @@ export async function runOnceOnlyKeepSteps(storage: Storage, config: AimeatConfi
   // that never had an operator service reads one key prefix and finds nothing.
   await sweepOperatorServices({ storage, config })
     .catch(err => logger.error('Failed to sweep the operator services; the next boot tries again', { error: String(err) }));
+  // The throwaway accounts the node's playtest made and a run that did not finish left behind are
+  // erased, and the node's list of them removed (services/app/retired-playtest-members.ts). The
+  // playtest is gone, so no later run does it. A node that never ran one reads one key.
+  await eraseRetiredPlaytestMembers(storage, config)
+    .catch(err => logger.error('Failed to erase the accounts the retired playtest left; the next boot tries again', { error: String(err) }));
 }

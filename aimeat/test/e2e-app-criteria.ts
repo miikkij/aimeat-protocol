@@ -151,8 +151,8 @@ const LINES = [
         const steps = v1.body.data.next_steps;
         assert(Array.isArray(steps?.declared_needs) && steps.declared_needs.includes('session'), `the answer names the declared need: ${JSON.stringify(steps?.declared_needs)}`);
         const ready = steps?.needs_proof_ready;
-        assert(ready?.criteria?.length === 2 && ready?.scenarios?.length === 2, `the pair is ready-made: ${JSON.stringify(ready)}`);
-        assert(ready.scenarios[0].steps[0].target === '[data-ak-requires][data-ak-state="signIn"]', `the signed-out scenario reads the kit's state: ${JSON.stringify(ready.scenarios[0])}`);
+        assert(ready?.criteria?.length === 2 && ready?.scenarios === undefined, `the two criteria are ready-made, and no scenario for the node to run: ${JSON.stringify(ready)}`);
+        assert(ready.look_for?.['needs-signed-out'] === '[data-ak-requires][data-ak-state="signIn"]', `the signed-out line names the kit's state element: ${JSON.stringify(ready.look_for)}`);
 
         // A page that declares nothing is offered nothing.
         const plain = await publish(`critplain${Date.now()}.html`, 'plain', 'proto');

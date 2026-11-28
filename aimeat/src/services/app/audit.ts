@@ -38,6 +38,8 @@
  * @usage
  *   await recordAppAudit(storage, { ownerGhii, filename, by: actorGhii, action: 'legal.set', detail: { kind: 'terms' } });
  * @version-history
+ *   2026-11-28 — The node's playtest is gone (Jouni, 2026-11-28); `design_spec.scenarios` stays in
+ *     the action list for the rows already written.
  *   2026-11-26 — ownerAppAudit runs no playtest and answers the owner name: the doors that offer
  *     playtest call auditAppWithPlaytest beside it, which broke the import cycle the playtest's
  *     throwaway member would have closed. `design_spec.scenarios` for each write of the scenarios.
@@ -120,7 +122,8 @@ export type AppAuditAction =
   | 'design_spec.set' | 'design_spec.cleared'
   // The acceptance criteria inside the spec (services/app/acceptance-criteria.ts): each write of the list.
   | 'design_spec.criteria'
-  // The playtest scenarios inside the spec (services/app/scenarios.ts): each write of the list.
+  // Written from 2026-11-26 to 2026-11-28, while the node ran playtest scenarios; nothing writes it
+  // any more, and a log that holds such a row still reads.
   | 'design_spec.scenarios'
   // The member roster (routes/app-members.ts): each decision about a person, the plan and the sweep.
   | 'member.approved' | 'member.role_changed' | 'member.removed'
@@ -213,11 +216,6 @@ export function changeRecord(versions: Array<{ createdAt: string }>, log: Readon
  * The agent-shaped read: the caller's own identity and an app name, the newest `limit` entries
  * newest first. The lookup and the refusals live here so the MCP door renders what comes back and
  * touches no storage of its own.
- *
- * The playtest is not run here. The doors that offer `playtest` (aimeat_app_manage audit and GET
- * .../audit?playtest=true) call auditAppWithPlaytest (services/app/playtest.ts) beside this read,
- * with the owner name it answers: the playtest's scenarios sign in a throwaway account, whose
- * account code writes this log, so this module reaching the playtest closed an import cycle.
  */
 export async function ownerAppAudit(
   storage: Storage,

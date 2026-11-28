@@ -27,6 +27,8 @@
  *   await attachApp(kit, owner, other, a, 'a');
  *   const hits = await sweepDatabase(storage, provider, [a.stripped, a.seg]);
  * @version-history
+ *   v1.1.1 — 2026-11-28 — The picture fixture is written with createStorageFile: the playtest that
+ *     wrote such files is gone, and the sweep still removes the ones it left.
  *   v1.1.0 — 2026-11-27 — The store "the scenario pictures" and its fixture file
  *     (services/app/scenario-pictures.ts).
  *   v1.0.0 — 2026-11-19 — Initial: moved out of test/e2e-app-delete-sweep.ts unchanged, so the owner
@@ -53,7 +55,9 @@ import { NS_INVITE, inviteKey } from '../../src/services/app/member-invites.js';
 import { openingKey, openingOwner } from '../../src/services/internet-opening/opening-types.js';
 import { ROLES_KEY } from '../../src/services/ai/roles.js';
 import { appPlanKey } from '../../src/services/app/plan.js';
-import { keepScenarioPicture, scenarioPicturePrefix } from '../../src/services/app/scenario-pictures.js';
+
+/** Where the node's playtest kept an app's pictures in its owner's files; the delete sweep still removes them. */
+const playtestPicturePrefix = (file: string): string => `playtest/${file}/`;
 
 // ── The names ──────────────────────────────────────────────────────────────────────────────────────
 
@@ -94,7 +98,7 @@ export const STORES: Store[] = [
     { name: 'the app rows', table: 'app', fate: 'removed', fixture: true },
     { name: 'the draft slot', table: 'appdraft', fate: 'removed', fixture: true },
     // Before the icon, which takes every other stored file that names the app.
-    { name: 'the scenario pictures', table: 'storagefile', key: a => new RegExp(`^${esc(scenarioPicturePrefix(a.file))}`), fate: 'removed', fixture: true },
+    { name: 'the scenario pictures', table: 'storagefile', key: a => new RegExp(`^${esc(playtestPicturePrefix(a.file))}`), fate: 'removed', fixture: true },
     { name: 'the stored icon', table: 'storagefile', fate: 'removed', fixture: true },
     { name: 'the settings values', table: 'memory', key: exact(a => appConfigKey(a.file)), fate: 'removed', fixture: true },
     { name: 'the tool manifest', table: 'memory', key: exact(a => appToolsKey(a.file)), fate: 'removed', fixture: true },
@@ -288,9 +292,12 @@ export async function attachApp(kit: SweepKit, owner: SweepOwner, other: SweepOw
     await put(NS_SEEN, seenKey(a.id, 'carol'), { appId: a.id, account: 'carol' });
     await put(NS_PLAN, planKey(a.id), { appId: a.id });
     await put('app-plan', appPlanKey(a.id), { appId: a.id, name: `Sweep ${letter}` });
-    // A picture a scenario run kept in the owner's files (the run itself needs a browser).
-    const kept = await keepScenarioPicture(storage, O.ghii, a.file, { scenario: 'opens', size: '390x844', theme: 'light', jpeg: Buffer.from([0xff, 0xd8, 0xff, 0xd9]) });
-    assert(kept !== null, `scenario picture for ${a.file}`);
+    // A picture the node's playtest kept in the owner's files while it existed (2026-11-27 to 2026-11-28).
+    const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xd9]);
+    await storage.createStorageFile({
+      key: `${playtestPicturePrefix(a.file)}opens-390x844-light.jpg`, ownerGaii: O.ghii, visibility: 'private',
+      mimeType: 'image/jpeg', size: jpeg.length, data: jpeg, createdAt: new Date().toISOString(),
+    });
     await put(NS_INVITE, inviteKey(a.id, `hash${letter}`), { appId: a.id, emailHash: `hash${letter}` });
     const now = new Date().toISOString();
     await put(openingOwner(nodeId), openingKey(O.name, a.file), {

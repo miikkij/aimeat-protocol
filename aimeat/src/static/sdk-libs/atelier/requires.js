@@ -27,8 +27,8 @@
  *
  *   THE STATE IS ON THE ELEMENT. `data-ak-state` on the root is `checking`, the kind of the stop
  *   that stands (`signIn`, `settings`, `access`, `offline`), `blocked` for a page that lacks a
- *   library, or `ready`. A playtest scenario asserts on it, so an app that declares its needs can
- *   prove them without a line of its own.
+ *   library, or `ready`. A test asserts on it, so an app that declares its needs can prove them
+ *   without a line of its own.
  *
  *   THE SAMPLE STATE. `sample: true`, or an `app` that is still a fill's <placeholder>, draws the
  *   first need's stop marked as a sample and reads nothing.

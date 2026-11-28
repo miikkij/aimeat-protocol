@@ -5340,45 +5340,6 @@ components:
         bytes: { type: integer, description: How many bytes of the upload this mark accounted for. }
       required: [mark, marker, bytes]
 
-    AppPlaytestResult:
-      type: object
-      description: >
-        What a published app did when the node opened it in a headless browser, signed out, at a
-        390x844 phone and a 1280x720 desktop. `ran: false` with a reason is a valid answer and the
-        one a node with no browser gives; an unavailable playtest is never a passed playtest.
-      properties:
-        ran: { type: boolean, description: False when the run could not happen at all. }
-        reason: { type: string, description: Why it did not run. Present only when ran is false. }
-        at: { type: string, format: date-time }
-        checks:
-          type: array
-          items:
-            type: object
-            description: One measured claim about the app, in a sentence a person can act on.
-            properties:
-              id:
-                type: string
-                enum: [boots, paints, clean-console, resizes, audio-gated, touch-targets, saves, reduced-motion]
-              ok: { type: boolean }
-              severity:
-                type: string
-                enum: [must, info]
-                description: A failing `must` counts in summary.failed; an `info` check never fails the run.
-              detail: { type: string, description: "One plain sentence, written for whoever built the app." }
-              ms: { type: integer, description: "How long the check took, where the number means something." }
-            required: [id, ok, severity, detail]
-        console:
-          type: object
-          properties:
-            errors: { type: array, items: { type: string }, description: "At most ten, quoted as the browser gave them." }
-            warnings: { type: integer }
-        summary:
-          type: object
-          properties:
-            ok: { type: boolean }
-            failed: { type: integer, description: How many `must` checks failed. }
-      required: [ran, at, checks, console, summary]
-
     AppSummary:
       type: object
       description: Catalogue/publish view of an app (latest version), as returned by the apps endpoints.
@@ -45885,70 +45846,6 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
         '422': { description: 'APP_ARTIFACT_BROKEN: the version''s bytes would not publish today; details.findings names why.' }
-  /v1/apps/{owner}/{filename}/design-spec/scenarios:
-    put:
-      operationId: appDesignSpecScenariosWrite
-      summary: Write the app's playtest scenarios, the whole list
-      description: >
-        Body `{ scenarios, expected_revision? }`. Each scenario is `{ id, name, criteria?, signed_in?,
-        steps }`; a step is `{ do, target?, value?, ms? }` with `do` one of click, fill, press, wait,
-        expect_text, expect_visible, expect_absent, and `target` a CSS selector or `text=` and the
-        words a person sees. At most 10 scenarios of 25 steps. `criteria` must name acceptance criteria
-        the design spec has; the spec must exist first (409 `NO_DESIGN_SPEC`). GET .../audit with
-        `playtest=true` runs every scenario on the published app at 390x844, 1280x900, 1280x460 and
-        1920x1080 in both themes, signed in as a throwaway member account the run makes and erases
-        (unless `signed_in` is false), and answers `live.scenarios` with pass or fail per size and theme,
-        the failed step, console errors, the node's own failed answers, `criteria_evidence` lines
-        for criteria_set, and for each run at 390x844 and 1280x900 the address of a picture of the
-        screen. Returns `{ app, app_version, scenarios, revision, meaning }`. Needs
-        `app:write` and the owner, one of the owner's agents, or a development right.
-      tags: [Apps]
-      security:
-        - BearerAuth: []
-      parameters:
-        - { name: owner, in: path, required: true, schema: { type: string } }
-        - { name: filename, in: path, required: true, schema: { type: string } }
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [scenarios]
-              properties:
-                scenarios:
-                  type: array
-                  maxItems: 10
-                  items:
-                    type: object
-                    required: [id, name, steps]
-                    properties:
-                      id: { type: string, maxLength: 40 }
-                      name: { type: string, maxLength: 400 }
-                      criteria: { type: array, items: { type: string, maxLength: 40 } }
-                      signed_in: { type: boolean }
-                      steps:
-                        type: array
-                        maxItems: 25
-                        items:
-                          type: object
-                          required: [do]
-                          properties:
-                            do: { type: string, enum: [click, fill, press, wait, expect_text, expect_visible, expect_absent] }
-                            target: { type: string, maxLength: 400 }
-                            value: { type: string, maxLength: 400 }
-                            ms: { type: integer, minimum: 0 }
-                expected_revision: { type: integer, minimum: 0, nullable: true }
-      responses:
-        '200':
-          description: OK
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/AimeatEnvelope' }
-        '400': { $ref: '#/components/responses/BadRequest' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-        '404': { $ref: '#/components/responses/NotFound' }
-        '409': { $ref: '#/components/responses/Conflict' }
   /v1/apps/{owner}/{filename}/freshness:
     get:
       operationId: appFreshness
@@ -84903,17 +84800,6 @@ paths:
         Without `?archive`, `changes` counts how often a change had to be undone over the last 90
         days: `{ window_days, changes, failed, change_failure_rate }`, where `failed` is the
         rollbacks (POST .../rollback) and `changes` the other versions published in the window.
-
-        With `?playtest=true` the node also OPENS the app: the same check the publish runs on its
-        bytes, then a live run in a headless browser with nobody signed in, at a 390x844 phone and
-        a 1280x720 desktop. Eight checks come back in `data.live.playtest.checks`, each with one
-        plain sentence: does it boot, is the canvas more than one flat colour after three seconds,
-        is the browser console clean and did every file this node was asked for arrive, does it
-        survive both screens without scrolling sideways, does it wait for a tap before starting
-        sound, are the controls at least 24 px on a phone, can it save (reported as information,
-        never a failure), and does it still start when reduced motion is asked for. The run changes
-        nothing and adds no entry to the log. A node with no browser answers `ran: false` with the
-        reason. It takes about a minute.
       tags: [Apps]
       security:
         - BearerAuth: []
@@ -84921,7 +84807,6 @@ paths:
         - { in: path, name: owner, required: true, schema: { type: string } }
         - { in: path, name: filename, required: true, schema: { type: string } }
         - { in: query, name: limit, required: false, schema: { type: integer, minimum: 1, maximum: 500 }, description: "The newest N entries, newest first" }
-        - { in: query, name: playtest, required: false, schema: { type: boolean }, description: Also open the app in a headless browser and report what it did }
         - { in: query, name: archive, required: false, schema: { type: string, pattern: '^\d{4}$' }, description: Read this year's archived entries instead of the active log }
       responses:
         '200':
@@ -84963,37 +84848,6 @@ paths:
                               keep: { type: integer }
                               source: { type: string, enum: [owner, node] }
                           year: { type: string, description: 'Present with ?archive=, the year read.' }
-                          live:
-                            type: object
-                            description: Present only with playtest=true. The bytes check and the live run.
-                            properties:
-                              scenarios:
-                                type: object
-                                description: >
-                                  Present when the design spec has playtest scenarios (PUT .../design-spec/scenarios).
-                                  { ran, reason?, member, scenarios: [{ id, name, criteria, signed_in, ok, runs:
-                                  [{ size, theme, ok, failed_step?, console_errors, bad_responses, picture_key?,
-                                  picture? }], not_run }], criteria_evidence: [{ id, evidence }], pictures?,
-                                  running?, app_version?, started_at?, finished_at? }. A run at 390x844 or
-                                  1280x900 keeps a JPEG of the screen after its last step, or at the step that
-                                  failed, as a private file of the app's owner under `playtest/<filename>/`
-                                  (`picture_key`); `picture` is a presigned address for it (GET /v1/download/{token},
-                                  no credential, valid for an hour and for that version of the file). The next
-                                  run writes over the files and removes those it did not write; deleting the app
-                                  removes them. The request that starts a run waits about 25 seconds for it. A
-                                  longer run goes on on the node for up to eight minutes and this answers
-                                  `running: true` with `ran: false` and no scenarios: the same request again waits
-                                  up to 45 seconds for the run, reads it when it has ended, runs no playtest of
-                                  its own (the one taken at the start is answered), and starts no new run while
-                                  the app's version and its scenarios are unchanged. Each run of a size and theme signs in as a throwaway
-                                  member of its own.
-                              artifact:
-                                type: object
-                                description: The same check every publish runs on the app's bytes.
-                                properties:
-                                  blocking: { type: array, items: { $ref: '#/components/schemas/AppArtifactFinding' } }
-                                  warnings: { type: array, items: { $ref: '#/components/schemas/AppArtifactFinding' } }
-                              playtest: { $ref: '#/components/schemas/AppPlaytestResult' }
         '401':
           $ref: '#/components/responses/Unauthorized'
         '404':

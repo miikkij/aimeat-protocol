@@ -38,6 +38,8 @@
  *   const spec = await readAppDesignSpec(storage, 'alice/paja.html');
  *   const out = await writeAppDesignSpec(storage, { appId, markdown, by, principal, appVersion });
  * @version-history
+ *   2026-11-28 — `scenarios` and `scenarioRun` are gone with the node's playtest (Jouni, 2026-11-28,
+ *     after secaudit2026nov26); a record that still holds them is read and written without them.
  *   2026-11-27 — The record carries `scenarioRun`, the node's note of its latest scenario run,
  *     written by writeAppScenarioRun without moving the revision (services/app/scenario-run.ts).
  *   2026-11-26 — The record carries `criteria` (services/app/acceptance-criteria.ts) and `scenarios`
@@ -52,7 +54,6 @@
 import type { Storage } from '../../storage/interface.js';
 import { appKeySegment, readAuthorAppRecord, eraseAppRecordsOfAuthor, equalAppId } from './record-keys.js';
 import type { AppCriterion } from './acceptance-criteria.js';
-import type { AppScenario } from './scenarios.js';
 
 export const APP_DESIGN_SPEC_SPEC = 'aimeat.appdesignspec/1' as const;
 
@@ -79,26 +80,6 @@ export interface AppDesignSpec {
   createdAt: string;
   /** What "correct" means for the app, one line each (services/app/acceptance-criteria.ts). */
   criteria?: AppCriterion[];
-  /** The builder's playtest scenarios, which prove the criteria they name (services/app/scenarios.ts). */
-  scenarios?: AppScenario[];
-  /** The node's latest run of those scenarios, running or finished (services/app/scenario-run.ts). */
-  scenarioRun?: AppScenarioRunNote;
-}
-
-/**
- * The node's own note of a scenario run. `key` names what was run (the app's version and the
- * scenarios as they were), so a run is neither started twice nor answered for another version.
- */
-export interface AppScenarioRunNote {
-  key: string;
-  appVersion: number;
-  state: 'running' | 'done';
-  startedAt: string;
-  finishedAt?: string;
-  /** The run's answer, as playtest-scenarios.ts gives it; present when the run is done. */
-  result?: unknown;
-  /** The audit's own playtest of the same version, taken when the run started, so a later read does not run it again. */
-  playtest?: unknown;
 }
 
 /** What the manifest carries, so a listing never has to load the prose. */
@@ -146,7 +127,7 @@ export async function readAppDesignSpec(storage: Storage, appId: string): Promis
   const rec = await readAuthorAppRecord(storage, NS_SPEC, appDesignSpecKey(appId), appId);
   const v = rec?.value as AppDesignSpec | undefined;
   if (!v || v.spec !== APP_DESIGN_SPEC_SPEC || !equalAppId(v.appId, appId)) return null;
-  return v;
+  return withoutRetiredParts(v);
 }
 
 /**
@@ -195,11 +176,8 @@ export async function writeAppDesignSpec(
       version: input.appVersion,
       revision: unchanged ? live.revision : (live?.revision ?? 0) + 1,
       createdAt: live?.createdAt ?? now,
-      // The criteria and the scenarios are written on their own (writeAppSpecParts); a write of the
-      // prose keeps them.
+      // The criteria are written on their own (writeAppSpecParts); a write of the prose keeps them.
       ...(live?.criteria ? { criteria: live.criteria } : {}),
-      ...(live?.scenarios ? { scenarios: live.scenarios } : {}),
-      ...(live?.scenarioRun ? { scenarioRun: live.scenarioRun } : {}),
     };
     const record = {
       key: appDesignSpecKey(input.appId), ownerGaii: NS_SPEC, value: spec,
@@ -215,13 +193,13 @@ export async function writeAppDesignSpec(
 }
 
 /**
- * Write the acceptance criteria or the scenarios and nothing else: the prose and its version stay,
- * the revision moves on. Null when there is no spec yet (both live inside it), or the record that is
- * there when the caller named a revision it expected to replace and that is not the one stored.
+ * Write the acceptance criteria and nothing else: the prose and its version stay, the revision
+ * moves on. Null when there is no spec yet (they live inside it), or the record that is there when
+ * the caller named a revision it expected to replace and that is not the one stored.
  */
 export async function writeAppSpecParts(
   storage: Storage,
-  input: { appId: string; parts: { criteria?: AppCriterion[]; scenarios?: AppScenario[] }; by: string; principal: string; expectedRevision?: number },
+  input: { appId: string; parts: { criteria?: AppCriterion[] }; by: string; principal: string; expectedRevision?: number },
 ): Promise<{ spec: AppDesignSpec } | { conflict: AppDesignSpec } | null> {
   for (let attempt = 0; attempt < 40; attempt++) {
     const existing = await readAuthorAppRecord(storage, NS_SPEC, appDesignSpecKey(input.appId), input.appId);
@@ -230,7 +208,7 @@ export async function writeAppSpecParts(
     if (typeof input.expectedRevision === 'number' && current.revision !== input.expectedRevision) return { conflict: current };
     const now = new Date().toISOString();
     const spec: AppDesignSpec = {
-      ...current, ...input.parts, updatedBy: input.by, updatedByPrincipal: input.principal,
+      ...withoutRetiredParts(current), ...input.parts, updatedBy: input.by, updatedByPrincipal: input.principal,
       updatedAt: now, revision: current.revision + 1,
     };
     const saved = await storage.setMemoryIfVersion({ ...existing, value: spec, version: existing.version + 1, updatedAt: now }, existing.version);
@@ -240,47 +218,17 @@ export async function writeAppSpecParts(
 }
 
 /**
- * Write the node's note of a scenario run, and nothing else. The revision, the version and who
- * last wrote the spec stay: this is the node keeping a result beside the scenarios, not somebody
- * editing the document, so a builder's `expected_revision` still names the record they read.
- * `onlyIfKey` writes only while the note there is the same run's, so a run that finishes after a
- * newer one started does not overwrite it. Null when there is no spec or the note moved on.
- *
- * `evidence` is what a finished run proved: each criterion it names that is not waived becomes
- * evidenced in the same write, stamped as the node's own playtest at the run's app version. The
- * builder then has no list to send back. Returns the ids that were marked.
+ * A stored record without the two fields the node's playtest wrote from 2026-11-26 to 2026-11-28
+ * (`scenarios`, `scenarioRun`): the playtest is gone (Jouni, 2026-11-28), and a record written in
+ * those days still holds them. Every read and every write of the parts goes through this, so the
+ * fields are never answered and the next write of the record drops them.
  */
-export async function writeAppScenarioRun(
-  storage: Storage, appId: string, noteOf: AppScenarioRunNote | ((marked: string[]) => AppScenarioRunNote),
-  opts: { onlyIfKey?: string; evidence?: ReadonlyArray<{ id: string; evidence: string }>; appVersion?: number } = {},
-): Promise<string[] | null> {
-  for (let attempt = 0; attempt < 40; attempt++) {
-    const existing = await readAuthorAppRecord(storage, NS_SPEC, appDesignSpecKey(appId), appId);
-    const current = existing?.value as AppDesignSpec | undefined;
-    if (!existing || !current || current.spec !== APP_DESIGN_SPEC_SPEC) return null;
-    if (opts.onlyIfKey !== undefined && current.scenarioRun?.key !== opts.onlyIfKey) return null;
-    const now = new Date().toISOString();
-    const proved = new Map((opts.evidence ?? []).map(e => [e.id, e.evidence]));
-    const marked: string[] = [];
-    const criteria = current.criteria?.map((c) => {
-      const evidence = proved.get(c.id);
-      if (evidence === undefined || c.status === 'waived') return c;
-      marked.push(c.id);
-      return { ...c, status: 'evidenced' as const, evidence, evidencedBy: PLAYTEST_EVIDENCER, evidencedAt: now, ...(opts.appVersion !== undefined ? { evidencedVersion: opts.appVersion } : {}) };
-    });
-    // The note may name the criteria this write marked, so a later read of the kept run names them.
-    const note = typeof noteOf === 'function' ? noteOf(marked) : noteOf;
-    const saved = await storage.setMemoryIfVersion(
-      { ...existing, value: { ...current, ...(criteria ? { criteria } : {}), scenarioRun: note }, version: existing.version + 1, updatedAt: now },
-      existing.version,
-    );
-    if (saved) return marked;
-  }
-  throw new Error('The design spec changed repeatedly. Retry this write.');
+function withoutRetiredParts(value: AppDesignSpec): AppDesignSpec {
+  const kept = { ...value } as AppDesignSpec & { scenarios?: unknown; scenarioRun?: unknown };
+  delete kept.scenarios;
+  delete kept.scenarioRun;
+  return kept;
 }
-
-/** Who evidenced a criterion the node's own scenario run proved. */
-export const PLAYTEST_EVIDENCER = 'node:playtest';
 
 /** Take the document away. Returns whether there was one. */
 export async function deleteAppDesignSpec(storage: Storage, appId: string): Promise<boolean> {

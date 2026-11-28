@@ -28,6 +28,9 @@
  *   import { buildAtelierPrompt, buildAtelierSpecToken } from './atelier-prompt.js';
  *   const { full, body } = buildAtelierPrompt(config, { lang: 'en', mode: 'new' });
  * @version-history
+ *   v1.53.0 — 2026-11-28 — ADDITIVE, the interview: who the app is for and whose each kind of data
+ *     is are said first, also on an order that says to decide, and asked when the order does not
+ *     say (Jouni, 2026-11-28). Interview mode only; the body and its spec token are unchanged.
  *   v1.52.1 — 2026-11-28 — "Data, in short" names the platform sections `lib-auth`, `lib-data`,
  *     `lib-i18n` and `lib-fmt`: in the first measured round after they shipped, two of five builders
  *     found them and the other three still searched the libraries' source.
@@ -876,7 +879,9 @@ function composeFull(config: AimeatConfig, body: string, opts: AtelierPromptOpti
     + '5. Anything it must NOT do?\n\n'
     + 'THE LEVEL DECIDES THE REST. `proto`: ask 1, 2 and 4 only, draw no layouts, no introduction, the data map only for shared data, read parts `libraries` and `patterns` only. `plain`: no introduction unless asked, no `genre` or `book`. `fine` or no answer: all of it.\n\n'
     + 'BEFORE YOU SEND THESE QUESTIONS, start the app\'s structure page: call `aimeat_app_manage` action `structure_set` with a `filename`, `name`, `purpose` and, unless the level is `proto`, `proposals.layout`, two or three layouts you drew for this app. Give `page_url` from its answer in one sentence and point question 3 there: the person sees the steps and picks a layout and a look by seeing them, or says "you decide". Do not list the steps in the chat; the page shows them. After the answers, read action `structure`: a choice with `"state": "waiting"` is theirs. Section "The structure page" (part `libraries`) has the rest.\n'
-    + 'AN ORDER THAT SAYS TO DECIDE: ask nothing, draw no layouts, write the plan once with `"state": "done"`.\n\n';
+    + 'AN ORDER THAT SAYS TO DECIDE: ask nothing, draw no layouts, write the plan once with `"state": "done"`.\n'
+    + 'WHO THE APP IS FOR IS SETTLED FIRST, EVEN THEN: your first sentence says who opens the app (only the owner, a named group, or anyone) and whose each kind of data is (each person\'s own, one set the group shares, or public), as you read the order. '
+    + 'When the order does not say who uses the app, ask that one question and wait: an app for one person and an app a group shares keep their data in different places, and changing it later means moving the data.\n\n';
   full += buildDataMapStep('atelier') + INTRODUCTION_QUESTION + ATELIER_STRUCTURE_STEP;
   // The interview ended with "Then build on the Atelier track:"; that line now closes the
   // proposal, because between the answers and the code the owner is shown what will be built.

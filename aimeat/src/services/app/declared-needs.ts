@@ -6,13 +6,13 @@
  *   A page built on the Atelier kit can declare an area's needs with
  *   `AIMEAT.atelier.requires({ needs: ['session', …] })` (static/sdk-libs/atelier/requires.js)
  *   instead of checking them by hand. The kit then stamps the area's state on its root element
- *   (`data-ak-state`: the stop that stands, or `ready`), which a playtest scenario can assert on.
- *   So a declared need comes with its own acceptance criterion and scenario, and this module words
- *   them for the publish answer: ready to write, never written for the builder.
+ *   (`data-ak-state`: the stop that stands, or `ready`), which a builder sees in the open app.
+ *   So a declared need comes with its own acceptance criteria and the element that proves each, and
+ *   this module words them for the publish answer: ready to write, never written for the builder.
  *
- *   Only `session` gets a pair today, because it is the one need whose two sides the playtest can
- *   always reach: its signed-out visitor and its signed-in member. `ai` and `member:<cap>` depend on
- *   a setting or a role the playtest account does not choose.
+ *   Only `session` gets a pair today, because it is the one need whose two sides a builder can
+ *   always reach: signed out and signed in. `ai` and `member:<cap>` depend on a setting or a role
+ *   the builder's own account may not have.
  *
  *   The read is a text match on the page source, like the scope and register reads beside it
  *   (artifact-lint.ts). A page that builds its `needs` list at run time declares nothing here and
@@ -20,6 +20,8 @@
  * @structure declaredNeedsOf(html) · needsProof(owner, filename, html, criteria)
  * @usage import { needsProof } from './declared-needs.js';
  * @version-history
+ *   v1.1.0 — 2026-11-28 — The ready-made proof is the two criteria and the element to look for; the
+ *     scenarios went with the node's playtest (Jouni, 2026-11-28).
  *   v1.0.0 — 2026-11-27 — Initial (wish-atelier-contextual-templates-pyynt-lohko-ask).
  */
 import type { AppCriterion } from './acceptance-criteria.js';
@@ -64,22 +66,15 @@ export function needsProof(
       { id: NEEDS_SIGNED_OUT, text: 'A visitor who is not signed in sees the sign-in stop in place of the area.', check: 'scenario' },
       { id: NEEDS_SIGNED_IN, text: 'A signed-in person sees the area\'s own content.', check: 'scenario' },
     ],
-    scenarios: [
-      {
-        id: NEEDS_SIGNED_OUT, name: 'A visitor who is not signed in sees the sign-in stop.',
-        criteria: [NEEDS_SIGNED_OUT], signed_in: false,
-        steps: [{ do: 'expect_visible', target: '[data-ak-requires][data-ak-state="signIn"]' }],
-      },
-      {
-        id: NEEDS_SIGNED_IN, name: 'A signed-in person sees the area\'s own content.',
-        criteria: [NEEDS_SIGNED_IN], signed_in: true,
-        steps: [{ do: 'expect_visible', target: '[data-ak-requires][data-ak-state="ready"]' }],
-      },
-    ],
+    // What to look for in the open app, one element per criterion: the kit stamps the state there.
+    look_for: {
+      [NEEDS_SIGNED_OUT]: '[data-ak-requires][data-ak-state="signIn"]',
+      [NEEDS_SIGNED_IN]: '[data-ak-requires][data-ak-state="ready"]',
+    },
   };
   return {
     declared_needs: needs,
-    needs_proof: `This page declares what it needs with AIMEAT.atelier.requires (${needs.join(', ')}), and the kit stamps the area's state on its element, so the proof is ready-made. Add the two criteria in \`needs_proof_ready.criteria\` to this app's list with aimeat_app_manage { action: "criteria_set", owner: "${ownerName}", filename: "${filename}" } and the two scenarios in \`needs_proof_ready.scenarios\` with { action: "scenarios_set" }, as they are. The playtest (audit { playtest: true }) then runs both at four sizes in both themes and evidences the two lines.`,
+    needs_proof: `This page declares what it needs with AIMEAT.atelier.requires (${needs.join(', ')}), and the kit stamps the area's state on its element, so the proof is ready-made. Add the two criteria in \`needs_proof_ready.criteria\` to this app's list with aimeat_app_manage { action: "criteria_set", owner: "${ownerName}", filename: "${filename}" }. Open the app in a browser of your own, once signed out and once signed in, and see the element \`needs_proof_ready.look_for\` names for each; then set each line evidenced with what you saw.`,
     needs_proof_ready: ready,
   };
 }

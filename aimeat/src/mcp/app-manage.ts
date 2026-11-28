@@ -23,6 +23,8 @@
  * @structure registerAppManageTool
  * @usage registerAppManageTool(mcp, storage, config, agentGaii, scopes, caller)
  * @version-history
+ *   2026-11-28 — audit no longer takes `playtest`, and scenarios_set is gone: the node opens no app
+ *     in a browser of its own for a test (Jouni, 2026-11-28, after secaudit2026nov26).
  *   2026-11-26 — audit with playtest calls auditAppWithPlaytest beside ownerAppAudit, as the REST door
  *     does; the bundle carries the builder's scenarios.
  *   2026-11-25 — action face_set writes the app's agent face through the shared memory write
@@ -89,7 +91,6 @@ import { ownerAppSeo } from '../services/app/seo.js';
 import { ownerAppMarks } from '../services/app/marks.js';
 import { ownerAppLegal } from '../services/app/legal.js';
 import { ownerAppAudit } from '../services/app/audit.js';
-import { auditAppWithPlaytest } from '../services/app/playtest.js';
 import { ownerAppSettings, SETTINGS_FIELDS, SETTINGS_OFFERING_FIELDS } from '../services/app/settings.js';
 import { listAppVersionsView } from '../services/app/versions.js';
 import { callerAppReader } from '../services/app/read-gate.js';
@@ -230,11 +231,9 @@ export function registerAppManageTool(
                     year: typeof args.year === 'string' && args.year ? args.year : undefined,
                 });
                 if ('error' in out) return plainRefusal(out.error);
-                // The playtest beside the read, as GET .../audit?playtest=true runs it (services/app/playtest.ts).
-                const live = args.playtest === true ? await auditAppWithPlaytest(storage, config, { ownerName: out.ownerName, filename }) : null;
                 return answer({
                     filename, total: out.total, entries: out.entries, archives: out.archives, keep: out.keep,
-                    ...(out.year ? { year: out.year } : {}), ...(out.changes ? { changes: out.changes } : {}), ...(live ? { live } : {}),
+                    ...(out.year ? { year: out.year } : {}), ...(out.changes ? { changes: out.changes } : {}),
                 });
             }
             case 'versions': {

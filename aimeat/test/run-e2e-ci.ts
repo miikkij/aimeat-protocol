@@ -20,6 +20,7 @@
  *   2026-11-26 -- Add e2e-operator-service-agents.ts: operator services (agents.operator_services).
  *   2026-11-26 -- Add e2e-evals.ts: stored eval sets scored per revision.
  *   2026-11-26 -- Add e2e-trail-recorded.ts: the node's own record of an agent's calls.
+ *   2026-11-28 -- e2e-app-scenarios.ts and e2e-app-playtest.ts are gone with the node's playtest.
  *   2026-11-26 -- Add e2e-app-scenarios.ts: the builder's playtest scenarios, signed in, at every size.
  *   2026-11-26 -- Add e2e-app-freshness.ts: what beside the app is behind it.
  *   2026-11-26 -- Add e2e-app-criteria.ts: the acceptance criteria inside the design spec, held at publish.
@@ -708,8 +709,6 @@ const ALL_SUITES = [
     'test/e2e-app-criteria.ts',
     // One answer to what beside an app has fallen behind it (2026-11-26).
     'test/e2e-app-freshness.ts',
-    // The builder's own playtest scenarios, signed in as a throwaway member, at every size (2026-11-26).
-    'test/e2e-app-scenarios.ts',
     // The node's own record of what an agent did: the trail per actor, summed, in the agent's activity (2026-11-26).
     'test/e2e-trail-recorded.ts',
     // Stored eval sets: a skill scored with and without its text, against the version before (2026-11-26).
@@ -720,7 +719,6 @@ const ALL_SUITES = [
     'test/e2e-app-publish-scope-words.ts',
     'test/e2e-app-ai-path.ts',
     'test/e2e-app-publish-scopes.ts',
-    'test/e2e-app-playtest.ts',
     'test/e2e-app-ui.ts',
     'test/e2e-designbook.ts',
     'test/e2e-ui-components.ts',

@@ -15,6 +15,7 @@
  *   2026-11-28 -- criteria_set forwards `still_hold`.
  *   2026-11-27 -- member_plan_set sends `sale`, the roles the owner sells.
  *   2026-11-27 -- spec_set forwards `confirm`.
+ *   2026-11-28 -- audit forwards no `playtest`, and scenarios_set is gone, with the node's playtest.
  *   2026-11-26 -- scenarios_set reaches PUT /v1/apps/:owner/:filename/design-spec/scenarios.
  *   2026-11-26 -- freshness reaches GET /v1/apps/:owner/:filename/freshness.
  *   2026-11-26 -- criteria_set reaches PUT /v1/apps/:owner/:filename/design-spec/criteria.
@@ -103,9 +104,8 @@ export async function appManageCall(client: AimeatClient, owner: string, input: 
             return client.patch(`/v1/apps/${file}`, { legal: { [String(input.kind)]: pick(input, ['format', 'content', 'remove']) }, ...provenance });
         }
         case 'audit': {
-            const playtest = input.playtest ? '&playtest=true' : '';
             const year = typeof input.year === 'string' && input.year ? `&archive=${enc(input.year)}` : '';
-            return client.get(`/v1/apps/me/${file}/audit?limit=${Number(input.limit ?? 50)}${playtest}${year}`);
+            return client.get(`/v1/apps/me/${file}/audit?limit=${Number(input.limit ?? 50)}${year}`);
         }
         case 'audit_archive':
             return client.post(`${app}/audit/archive`, { before: input.before });
@@ -246,8 +246,6 @@ export async function appManageCall(client: AimeatClient, owner: string, input: 
             return client.delete(`/v1/apps/${enc(ownerName)}/${file}/design-spec`);
         case 'criteria_set':
             return client.put(`/v1/apps/${enc(ownerName)}/${file}/design-spec/criteria`, pick(input, ['criteria', 'still_hold', 'expected_revision']));
-        case 'scenarios_set':
-            return client.put(`/v1/apps/${enc(ownerName)}/${file}/design-spec/scenarios`, pick(input, ['scenarios', 'expected_revision']));
         case 'freshness':
             return client.get(`/v1/apps/${enc(ownerName)}/${file}/freshness`);
         case 'rollback':

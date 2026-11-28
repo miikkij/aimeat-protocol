@@ -179,7 +179,7 @@ function modelControl(field, id, describedBy) {
 
 /**
  * The declared form.
- * IN A TEST OR A PLAYTEST SCENARIO a field is reached by its name: the wrapper is
+ * IN A TEST a field is reached by its name: the wrapper is
  * `[data-ak-field="<name>"]` and the control is inside it, so `[data-ak-field="title"] input`
  * (or `select`, `textarea`). The controls carry no `name` attribute. The submit button is
  * `[data-ak-part="submit"]`.

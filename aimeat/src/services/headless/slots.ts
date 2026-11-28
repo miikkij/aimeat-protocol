@@ -7,7 +7,7 @@
  *   the Design Book bench (POST /v1/designbook/:id/bench). Each holds a whole Chromium, and only a
  *   per-owner hourly allowance bounded them, so several accounts could hold the node's memory and CPU
  *   together (secaudit2026oct26, screenshot-capture:on-demand-render-no-node-slot-or-deadline). The
- *   playtest keeps its own two (app-playtest.ts), and the batch pass runs one browser at a time.
+ *   batch pass runs one browser at a time.
  *
  *   A request past the count is answered at once with a sentence to try again in a minute, never
  *   queued: the caller retries. The count is the operator setting apps.renders_at_once

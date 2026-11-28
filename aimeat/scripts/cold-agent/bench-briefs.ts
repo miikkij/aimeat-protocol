@@ -51,7 +51,7 @@ export interface BriefSetupContext {
 export interface AppFacts {
     /** Who may open the app, as its settings say: `anyone`, `signed-in` or `organism:<id>`; null when not read. */
     openTo: string | null;
-    /** Whether the node's own browser saw the app draw with nobody signed in; null when the playtest did not run. */
+    /** Whether a browser saw the app draw with nobody signed in; null when nothing looked (the node opens no app since 2026-11-28). */
     signedOutDraws: boolean | null;
 }
 

@@ -150,7 +150,7 @@ export async function reportBrowserFault(
   try {
     if ((await openBrowserIncidents(storage, config)).length > 0) return;
     const version = playwrightCore()?.version ?? 'unknown';
-    const effect = 'The server\'s own browser does not start, so it takes no app screenshot and runs no playtest or Design Book bench. ';
+    const effect = 'The server\'s own browser does not start, so it takes no app screenshot and runs no Design Book bench.';
     const after = ' The server tries its browser again within an hour, and at once after a restart; this incident closes by itself when the browser starts.';
     const detail = fault.installError !== undefined
       ? `${effect}The Chromium build that playwright-core ${version} starts is not installed, and the server could not download it: `

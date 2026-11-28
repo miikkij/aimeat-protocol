@@ -1,10 +1,11 @@
 /**
  * @file test/unit/declared-needs.test.ts
  * @description The needs a published page declares with AIMEAT.atelier.requires, read from its
- *   source, and the ready-made criterion and scenario pair the publish answer offers for `session`.
- *   The scenarios are held to the playtest's own shape (services/app/scenarios.ts), so what the
- *   answer offers can be written as it is.
+ *   source, and the ready-made criteria and the element to look for that the publish answer offers
+ *   for `session`.
  * @version-history
+ *   v1.1.0 - 2026-11-28 - The offer is the two criteria and `look_for`; the scenarios went with the
+ *     node's playtest.
  *   v1.0.0 - 2026-11-27 - Initial (wish-atelier-contextual-templates-pyynt-lohko-ask).
  */
 import { describe, expect, it } from 'vitest';
@@ -36,12 +37,14 @@ describe('needsProof', () => {
     expect(out.declared_needs).toEqual(['session', 'ai', 'member:use']);
     expect(out.needs_proof).toContain('aimeat_app_manage { action: "criteria_set", owner: "alice", filename: "notes.html" }');
     expect(out.needs_proof_ready.criteria.map((c: any) => c.id)).toEqual([NEEDS_SIGNED_OUT, NEEDS_SIGNED_IN]);
-    const [out1, in1] = out.needs_proof_ready.scenarios;
-    expect(out1.signed_in).toBe(false);
-    expect(out1.steps).toEqual([{ do: 'expect_visible', target: '[data-ak-requires][data-ak-state="signIn"]' }]);
-    expect(in1.signed_in).toBe(true);
-    expect(in1.steps[0].target).toBe('[data-ak-requires][data-ak-state="ready"]');
-    expect(in1.criteria).toEqual([NEEDS_SIGNED_IN]);
+    // What to look for in the open app, per criterion: the element the kit stamps the state on.
+    expect(out.needs_proof_ready.look_for).toEqual({
+      [NEEDS_SIGNED_OUT]: '[data-ak-requires][data-ak-state="signIn"]',
+      [NEEDS_SIGNED_IN]: '[data-ak-requires][data-ak-state="ready"]',
+    });
+    // The node runs no scenario: the answer offers none and names no tool that is gone.
+    expect(out.needs_proof_ready.scenarios).toBeUndefined();
+    expect(out.needs_proof).not.toMatch(/scenarios_set|playtest/);
   });
 
   it('offers nothing when the page does not declare session', () => {
