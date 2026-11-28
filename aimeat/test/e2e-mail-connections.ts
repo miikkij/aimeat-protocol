@@ -21,8 +21,6 @@
  *   dead connection gives
  * @usage cd aimeat && node --import tsx test/e2e-mail-connections.ts
  * @version-history
- *   v1.4.0 — 2026-11-28 — Phase 2b: the read-only Google calendar, its round, its identity and the
- *     events read; Phase 1 asserts the resource names discovery now carries.
  *   v1.3.2 — 2026-10-16 — The node this suite starts follows the run's backend
  *     (test/helpers/own-node-db.ts); it was SQLite on both runs (QA audit P1-02).
  *   v1.3.1 — 2026-10-09 — A round starts as the owner's browser does and finishes with its cookie
@@ -262,19 +260,6 @@ try {
     const meta = (r.data.data.providers as any[]).find((p) => p.id === 'google-mail');
     assert(meta.nodeConfigured === true, 'google-mail claims the node holds no client');
     assert(meta.capabilities.includes('read-mail'), `capabilities ${meta.capabilities.join(',')}`);
-    // Discovery names what can be read, so a client finds a kind of data without knowing the provider.
-    assert(JSON.stringify(meta.resources) === JSON.stringify(['messages', 'message', 'attachment', 'profile', 'sendAs']),
-      `google-mail resources ${JSON.stringify(meta.resources)}`);
-    const send = (r.data.data.providers as any[]).find((p) => p.id === 'google-mail-send');
-    assert(Array.isArray(send.resources) && send.resources.length === 0, `google-mail-send resources ${JSON.stringify(send.resources)}`);
-  });
-  await test('the read-only Google calendar is advertised on the same client, with events to read', async () => {
-    const r = await api('/v1/connections/providers', { method: 'GET', bearer: jwt });
-    const cal = (r.data.data.providers as any[]).find((p) => p.id === 'google-calendar');
-    assert(!!cal, `google-calendar absent: ${(r.data.data.providers as any[]).map((p) => p.id).join(',')}`);
-    assert(cal.nodeConfigured === true, 'google-calendar claims the node holds no client');
-    assert(JSON.stringify(cal.capabilities) === '["read-events"]', `capabilities ${JSON.stringify(cal.capabilities)}`);
-    assert(JSON.stringify(cal.resources) === '["events"]', `resources ${JSON.stringify(cal.resources)}`);
   });
   await test('with no client credentials each of the four names the keys that are missing', async () => {
     const bare = buildOutboundProviders({
@@ -326,58 +311,6 @@ try {
     assert(token.headers.authorization === undefined, 'a body-auth provider sent an Authorization header');
     const profile = lastUpstream((c) => c.host === 'gmail.googleapis.com' && c.path.endsWith('/profile'));
     assert(profile.headers.authorization?.startsWith('Bearer at-') === true, `auth header ${profile.headers.authorization}`);
-  });
-
-  console.log('\nPhase 2b — The Google calendar: a read-only round and the events read');
-  let calRead = '';
-  await test('a full round asks for calendar.readonly alone and connects the account the calendar names', async () => {
-    const mark = up.mark();
-    const { authorizeUrl, connections } = await connect(jwt, 'google-calendar');
-    const conn = connections.find((c) => c.provider === 'google-calendar');
-    assert(!!conn, `no google-calendar connection: ${JSON.stringify(connections)}`);
-    assert(conn.accountLabel === up.mailbox && conn.status === 'active', `label ${conn.accountLabel} status ${conn.status}`);
-    calRead = conn.id;
-    const u = new URL(authorizeUrl);
-    assert(u.host === 'accounts.google.com', `authorize host ${u.host}`);
-    assert(u.searchParams.get('access_type') === 'offline' && u.searchParams.get('prompt') === 'consent', 'offline access missing');
-    assert(u.searchParams.get('code_challenge_method') === 'S256', 'PKCE challenge missing');
-    assert(u.searchParams.get('scope') === 'https://www.googleapis.com/auth/calendar.readonly', `scope ${u.searchParams.get('scope')}`);
-    // The identity came from the primary calendar, with the read token, and from nowhere else.
-    const who = up.since(mark).filter((c) => c.host === 'www.googleapis.com');
-    assert(who.length === 1 && who[0].path === '/calendar/v3/calendars/primary', `identity calls ${who.map((c) => c.path).join(',')}`);
-  });
-  await test('the events read passes Google\'s own answer through, for the window and count the caller named', async () => {
-    const r = await readVia(jwt, calRead, 'events', { from: '2026-12-01T00:00:00Z', to: '2026-12-08T00:00:00+02:00', limit: 100 });
-    assert(r.status === 200, `${r.status} ${r.data?.error?.message}`);
-    assert(r.data.data.provider === 'google-calendar' && r.data.data.resource === 'events', `answer ${JSON.stringify(r.data.data).slice(0, 200)}`);
-    const items = r.data.data.data.items as any[];
-    assert(Array.isArray(items) && items.length === 2, `items ${JSON.stringify(items)}`);
-    assert(items[0].summary === 'Planning with Carol' && items[0].attendees[0].email === 'carol@example.test'
-      && items[0].location === 'Room 2' && items[1].start.date === '2026-12-24', `items ${JSON.stringify(items)}`);
-    const call = lastUpstream((c) => c.path === '/calendar/v3/calendars/primary/events');
-    const u = new URL(call.url);
-    assert(u.host === 'www.googleapis.com', `host ${u.host}`);
-    assert(u.searchParams.get('timeMin') === '2026-12-01T00:00:00.000Z', `timeMin ${u.searchParams.get('timeMin')}`);
-    assert(u.searchParams.get('timeMax') === '2026-12-07T22:00:00.000Z', `timeMax ${u.searchParams.get('timeMax')}`);
-    assert(u.searchParams.get('singleEvents') === 'true' && u.searchParams.get('orderBy') === 'startTime', `order ${u.search}`);
-    assert(u.searchParams.get('maxResults') === '100', `maxResults ${u.searchParams.get('maxResults')}`);
-    assert(call.headers.authorization?.startsWith('Bearer at-') === true, `auth header ${call.headers.authorization}`);
-  });
-  await test('a bad date is refused with a sentence before a token is spent, and a big count is clamped', async () => {
-    const mark = up.mark();
-    const bad = await readVia(jwt, calRead, 'events', { from: 'next tuesday', to: '2026-12-08T00:00:00Z' });
-    assert(bad.status === 400 && bad.data.error.code === 'BAD_PARAMETERS', `${bad.status} ${bad.data?.error?.code}`);
-    assert(/"from" must be an ISO date/.test(bad.data.error.message), `message ${bad.data.error.message}`);
-    assert(!up.since(mark).some((c) => c.path.startsWith('/calendar/')), 'the refused read reached Google');
-    const big = await readVia(jwt, calRead, 'events', { from: '2026-12-01', to: '2026-12-08', limit: 5000, calendar: 'someone@example.test' });
-    assert(big.status === 200, `${big.status} ${big.data?.error?.message}`);
-    const u = new URL(lastUpstream((c) => c.path.startsWith('/calendar/v3/calendars/')).url);
-    assert(u.pathname === '/calendar/v3/calendars/primary/events', `path ${u.pathname}`);
-    assert(u.searchParams.get('maxResults') === '250', `maxResults ${u.searchParams.get('maxResults')}`);
-  });
-  await test('another owner reading this calendar gets the same 404 as none', async () => {
-    const r = await readVia(jwtB, calRead, 'events', { from: '2026-12-01', to: '2026-12-08' });
-    assert(r.status === 404, `${r.status} ${JSON.stringify(r.data?.error)}`);
   });
 
   console.log('\nPhase 3 — Every Gmail resource, through the read door');

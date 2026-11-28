@@ -32,11 +32,14 @@
  *   - Phase 3: aimeat_mail_search, aimeat_mail_read, aimeat_mail_aliases, aimeat_mail_send
  *   - Phase 4: the owner's mailbox: listed on connections:use, read only on connections:read-as-owner
  *   - Phase 5: aimeat_connection_history and aimeat_connection_replies
+ *   - Phase 6: the read-only Google calendar: discovery's resource names, the round, the events read
+ *     over REST, and who may read the owner's calendar
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=mcp-mail-connection-tools
  * @version-history
- *   2026-11-28 — 1a-calendar and 4e: the read-only Google calendar is listed with its `events` resource,
- *     and the owner's calendar is read over REST by an agent with connections:read-as-owner, refused to
- *     one without it (403) and to another owner's agent (404).
+ *   2026-11-28 — 1a-calendar and Phase 6: the read-only Google calendar is listed with its `events`
+ *     resource on MCP and REST; its round asks for calendar.readonly alone; the events read passes
+ *     Google's answer through and refuses a bad date; the owner's calendar is read by an agent with
+ *     connections:read-as-owner, refused to one without it (403) and to another owner's agent (404).
  *   2026-10-27 — Its own node is on suitePort block 30200, out of the range the claims board hands out.
  *   2026-10-17 — 2b, 2c, 3b: a tool missing only one-press words is listed (permission ask,
  *     mcp/permission-ask-gate.ts), so the plain agent's calls are asserted as SCOPE_DENIED with the
@@ -214,7 +217,7 @@ try {
     await test('1a-calendar. the read-only Google calendar is listed with its events resource, as REST lists it', async () => {
         const r = await callTool(sMail, 'aimeat_connection_providers', {});
         const cal = (r.data.providers ?? []).find((p: any) => p.id === 'google-calendar');
-        assert(cal, `no google-calendar: ${r.text.slice(0, 300)}`);
+        assert(cal?.id === 'google-calendar', `no google-calendar: ${r.text.slice(0, 300)}`);
         assert(JSON.stringify(cal.capabilities) === '["read-events"]' && JSON.stringify(cal.resources) === '["events"]',
             `capabilities ${JSON.stringify(cal.capabilities)} resources ${JSON.stringify(cal.resources)}`);
         const mail = (r.data.providers ?? []).find((p: any) => p.id === 'google-mail');
@@ -388,26 +391,6 @@ try {
         const rest = await api(`/v1/connections/${ownerConn}/read/message`, { bearer: ownerreader.token, body: { id: 'm3' } });
         assert(rest.status === 200 && JSON.stringify(rest.data?.data).includes('Invoice m3'), `REST read: ${rest.status} ${JSON.stringify(rest.data?.error)}`);
     });
-    await test('4e. the owner\'s calendar is read by an agent with connections:read-as-owner, and refused to one without it', async () => {
-        const CAL = `ownercal-${stamp}@mail.example.test`;
-        const calConn = await ownerConnects(alice.token, 'google-calendar', CAL);
-        const span = { from: '2026-12-01T00:00:00Z', to: '2026-12-04T00:00:00Z', limit: 100 };
-        const mark = up.mark();
-        const refused = await api(`/v1/connections/${calConn}/read/events`, { bearer: mailbot.token, body: span });
-        assert(refused.status === 403 && refused.data?.error?.code === 'READ_AS_OWNER_REQUIRED', `without the word: ${refused.status} ${JSON.stringify(refused.data?.error)}`);
-        assert(!/mailbox/i.test(refused.data.error.message), `the refusal calls a calendar a mailbox: ${refused.data.error.message}`);
-        const other = await api(`/v1/connections/${calConn}/read/events`, { bearer: bobbot.token, body: span });
-        assert(other.status === 404, `another owner's agent: ${other.status} ${JSON.stringify(other.data?.error)}`);
-        assert(!up.since(mark).some((c) => c.path.startsWith('/calendar/')), 'a refused read reached Google');
-        const listed = await callTool(sOwnerReader, 'aimeat_connection_list', {});
-        const row = (listed.data.connections ?? []).find((c: any) => c.id === calConn);
-        assert(row && row.provider === 'google-calendar' && row.holder === 'owner', `the agent's list: ${listed.text.slice(0, 300)}`);
-        const r = await api(`/v1/connections/${calConn}/read/events`, { bearer: ownerreader.token, body: span });
-        assert(r.status === 200, `read: ${r.status} ${JSON.stringify(r.data?.error)}`);
-        const items = r.data?.data?.data?.items ?? [];
-        assert(items.length === 2 && items[0].start.dateTime === '2026-12-01T00:00:00.000Z' && items[0].attendees[0].displayName === 'Carol',
-            `items: ${JSON.stringify(items).slice(0, 300)}`);
-    });
 
     // ── Phase 5: what was published, and what came back ──
     console.log('\nPhase 5: aimeat_connection_history and aimeat_connection_replies');
@@ -449,6 +432,73 @@ try {
         const r = await callTool(sBob, 'aimeat_connection_replies', { attempt_id: attemptId });
         assert(r.isError && /NOT_FOUND/.test(r.text), `bob's agent read the replies: ${r.text}`);
         assert(!up.since(mark).some((c) => c.host === 'bsky.social'), 'the refused read reached Bluesky');
+    });
+
+    // ── Phase 6: the read-only Google calendar ──
+    console.log('\nPhase 6: the Google calendar, read-only, read over REST by the owner and by an agent with connections:read-as-owner');
+    const CAL = `ownercal-${stamp}@mail.example.test`;
+    let calConn = '';
+    await test('6a. discovery over REST names what each provider can be read for, the calendar\'s events among them', async () => {
+        const r = await api('/v1/connections/providers', { method: 'GET', bearer: alice.token });
+        const byId = Object.fromEntries((r.data?.data?.providers ?? []).map((p: any) => [p.id, p]));
+        const cal = byId['google-calendar'];
+        assert(cal && cal.nodeConfigured === true, `google-calendar: ${JSON.stringify(cal)}`);
+        assert(JSON.stringify(cal.capabilities) === '["read-events"]' && JSON.stringify(cal.resources) === '["events"]', `calendar meta ${JSON.stringify(cal)}`);
+        assert(JSON.stringify(byId['google-mail'].resources) === '["messages","message","attachment","profile","sendAs"]', `google-mail ${JSON.stringify(byId['google-mail'].resources)}`);
+        assert(JSON.stringify(byId['google-mail-send'].resources) === '[]', `google-mail-send ${JSON.stringify(byId['google-mail-send'].resources)}`);
+    });
+    await test('6b. the round asks Google for calendar.readonly alone, and the primary calendar names the account', async () => {
+        const res = await fetch(`${BASE}/v1/connections/start`, {
+            method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${alice.token}`, ...BROWSER_START },
+            body: JSON.stringify({ provider: 'google-calendar', mode: 'personal', return_url: '/profile#access' }),
+        });
+        const start = await res.json() as any;
+        const u = new URL(start.data.authorize_url as string);
+        assert(u.host === 'accounts.google.com' && u.searchParams.get('scope') === 'https://www.googleapis.com/auth/calendar.readonly', `authorize ${u.href}`);
+        assert(u.searchParams.get('access_type') === 'offline' && u.searchParams.get('code_challenge_method') === 'S256', `offline or PKCE missing: ${u.search}`);
+        const mark = up.mark();
+        calConn = await ownerConnects(alice.token, 'google-calendar', CAL);
+        const who = up.since(mark).filter((c) => c.host === 'www.googleapis.com');
+        assert(who.length === 1 && who[0].path === '/calendar/v3/calendars/primary', `identity calls: ${who.map((c) => c.path).join(',')}`);
+    });
+    await test('6c. the owner reads events: Google\'s own answer passes through, for the window and count asked', async () => {
+        const r = await api(`/v1/connections/${calConn}/read/events`, { bearer: alice.token, body: { from: '2026-12-01T00:00:00Z', to: '2026-12-08T00:00:00+02:00', limit: 100 } });
+        assert(r.status === 200 && r.data.data.provider === 'google-calendar' && r.data.data.resource === 'events', `read: ${r.status} ${JSON.stringify(r.data?.error)}`);
+        const items = r.data.data.data.items as any[];
+        assert(items.length === 2 && items[0].summary === 'Planning with Carol' && items[0].attendees[0].email === 'carol@example.test'
+            && items[0].location === 'Room 2' && items[1].start.date === '2026-12-24', `items: ${JSON.stringify(items).slice(0, 300)}`);
+        const call = up.calls.filter((c) => c.path === '/calendar/v3/calendars/primary/events').pop()!;
+        const q = new URL(call.url).searchParams;
+        assert(q.get('timeMin') === '2026-12-01T00:00:00.000Z' && q.get('timeMax') === '2026-12-07T22:00:00.000Z', `window ${q}`);
+        assert(q.get('singleEvents') === 'true' && q.get('orderBy') === 'startTime' && q.get('maxResults') === '100', `query ${q}`);
+    });
+    await test('6d. a bad date is refused before Google is asked; a big count is clamped; no parameter names another calendar', async () => {
+        const mark = up.mark();
+        const bad = await api(`/v1/connections/${calConn}/read/events`, { bearer: alice.token, body: { from: 'next tuesday', to: '2026-12-08' } });
+        assert(bad.status === 400 && bad.data?.error?.code === 'BAD_PARAMETERS' && /"from" must be an ISO date/.test(bad.data.error.message), `bad date: ${bad.status} ${JSON.stringify(bad.data?.error)}`);
+        assert(!up.since(mark).some((c) => c.path.startsWith('/calendar/')), 'the refused read reached Google');
+        const big = await api(`/v1/connections/${calConn}/read/events`, { bearer: alice.token, body: { from: '2026-12-01', to: '2026-12-08', limit: 5000, calendar: 'someone@example.test' } });
+        assert(big.status === 200, `big: ${big.status} ${JSON.stringify(big.data?.error)}`);
+        const u = new URL(up.since(mark).filter((c) => c.path.startsWith('/calendar/')).pop()!.url);
+        assert(u.pathname === '/calendar/v3/calendars/primary/events' && u.searchParams.get('maxResults') === '250', `call ${u.href}`);
+    });
+    await test('6e. an agent reads the owner\'s calendar only with connections:read-as-owner; another owner\'s agent finds none', async () => {
+        const span = { from: '2026-12-01T00:00:00Z', to: '2026-12-04T00:00:00Z', limit: 100 };
+        const mark = up.mark();
+        const refused = await api(`/v1/connections/${calConn}/read/events`, { bearer: mailbot.token, body: span });
+        assert(refused.status === 403 && refused.data?.error?.code === 'READ_AS_OWNER_REQUIRED', `without the word: ${refused.status} ${JSON.stringify(refused.data?.error)}`);
+        assert(!/mailbox/i.test(refused.data.error.message), `the refusal calls a calendar a mailbox: ${refused.data.error.message}`);
+        const other = await api(`/v1/connections/${calConn}/read/events`, { bearer: bobbot.token, body: span });
+        assert(other.status === 404, `another owner's agent: ${other.status} ${JSON.stringify(other.data?.error)}`);
+        assert(!up.since(mark).some((c) => c.path.startsWith('/calendar/')), 'a refused read reached Google');
+        const listed = await callTool(sOwnerReader, 'aimeat_connection_list', {});
+        const row = (listed.data.connections ?? []).find((c: any) => c.id === calConn);
+        assert(row && row.provider === 'google-calendar' && row.holder === 'owner', `the agent's list: ${listed.text.slice(0, 300)}`);
+        const r = await api(`/v1/connections/${calConn}/read/events`, { bearer: ownerreader.token, body: span });
+        assert(r.status === 200, `read: ${r.status} ${JSON.stringify(r.data?.error)}`);
+        const items = r.data?.data?.data?.items ?? [];
+        assert(items.length === 2 && items[0].start.dateTime === '2026-12-01T00:00:00.000Z' && items[0].attendees[0].displayName === 'Carol',
+            `items: ${JSON.stringify(items).slice(0, 300)}`);
     });
 } finally {
     restore();
