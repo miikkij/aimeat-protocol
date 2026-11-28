@@ -21060,7 +21060,10 @@ paths:
         art. 30; PUT /v1/compliance/docs/registers?scope=app): each register's title, type, purpose,
         legal basis, data, regulated data and retention, for the same readers as the map. The
         register's other fields stay with its owner and the operator. `privacy_notice` says whether
-        the app publishes a privacy notice of its own among its legal pages.
+        the app publishes a privacy notice of its own among its legal pages, and
+        `privacy_notice_recommended` whether one is recommended for it: by who the app is offered to
+        (none for an app only its owner or one organism's members open) and by whether its map says
+        it keeps personal data.
 
         `ai_act`, for an app that uses AI (its map, its `ai:use` permission or a declared
         generation): the node's EU AI Act questions without their class rules (`questions`: id, text,

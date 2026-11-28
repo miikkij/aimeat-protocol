@@ -30430,6 +30430,7 @@
     "dataMap.state.stated": "Kirjoitettu",
     "dataMap.state.contradicted": "Ei täsmää",
     "dataMap.panel.missing": "Tälle sovellukselle ei ole vielä kirjoitettu datakarttaa. Ilman sitä seuraava muokkaaja joutuu lukemaan lähdekoodin selvittääkseen, mihin sovellus tallentaa tietoja.",
+    "dataMap.panel.unread": "Datakarttaa ei voitu lukea. Lataa sivu uudelleen. Jos tämä toistuu, kirjaudu uudelleen.",
     "dataMap.panel.noWhat": "Kukaan ei ole kertonut, mikä tämä sovellus on.",
     "dataMap.panel.noUsedFor": "Kukaan ei ole kertonut, mihin sitä käytetään.",
     "dataMap.panel.noArrangement": "Kukaan ei ole kuvannut, miten data on järjestetty.",

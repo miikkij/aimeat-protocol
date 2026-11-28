@@ -28220,6 +28220,7 @@
     "dataMap.state.stated": "Escrito",
     "dataMap.state.contradicted": "No cuadra",
     "dataMap.panel.missing": "Nadie ha escrito todavía un mapa de datos para esta aplicación. Sin él, quien edite la aplicación después tiene que leer el código fuente para saber dónde guarda los datos.",
+    "dataMap.panel.unread": "No se pudo leer el mapa de datos. Vuelve a cargar la página. Si sigue igual, inicia sesión de nuevo.",
     "dataMap.panel.noWhat": "Nadie ha dicho qué es esta aplicación.",
     "dataMap.panel.noUsedFor": "Nadie ha dicho para qué se usa.",
     "dataMap.panel.noArrangement": "Nadie ha descrito cómo están ordenados los datos.",

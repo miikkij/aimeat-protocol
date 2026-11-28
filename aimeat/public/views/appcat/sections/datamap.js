@@ -4,10 +4,11 @@
  * SPDX-License-Identifier: MIT
  * @description The detail section "Where this app puts what" (features F338–F340): the app's data map
  *   from GET /v1/datamap/apps/{owner}/{file}, drawn by components/DataMap.js with appcat's own
- *   `dataMap.*` words (appcat.dataMap.*, which carry Spanish too). Shown on every detail view. Like the
- *   old page, the read sends no token (F340, kept as it behaves: the route decides what it shows, and
- *   a visitor's view and the owner's are the same here). The shell draws the chapter line and the
- *   headline from `meta`; this is the body.
+ *   `dataMap.*` words (appcat.dataMap.*, which carry Spanish too). Shown on every detail view. The
+ *   read sends the reader's session when there is one: the route decides what it shows, and it
+ *   answers the map of an app that is not public only to whoever may see that app. A read the node
+ *   refused or that failed says so, and never reads as "no map yet". The shell draws the chapter
+ *   line and the headline from `meta`; this is the body.
  *
  *   ABOVE THE MAP, THE AGENTS WHOSE WORK THE APP SHOWS, when the map's rows name any (a row's
  *   `agent`, the tie the agent's page on the home lists from the other side). The names are the
@@ -16,6 +17,13 @@
  * @structure meta · agentsOfMap(map) · DataMapSection({ d })
  * @usage const mod = await import('./sections/datamap.js'); html`<${mod.default} d=${d} />`
  * @version-history
+ *   v1.4.1 — 2026-11-28 — The read sends the reader's session, and a refused or failed read says
+ *     "could not be read". Since 2026-10-16 the route answers 404 for an app that is not public
+ *     unless the caller may see it, and the section read with no token and showed every failure
+ *     as "nobody has written a data map": the owner of every private app read a written map as
+ *     missing. "No privacy notice yet" shows only for an app that is recommended one (the read's
+ *     privacy_notice_recommended), and an app only its owner opens shows no personal data block
+ *     when it has no register.
  *   v1.4.0 — 2026-11-21 — The map's rows show what an outside AI model gets of their regulated data (the read's regulated_ai).
  *   v1.3.1 — 2026-11-14 — An approval by an agent says so, and the owner switches "Only I approve" per test.
  *   v1.3.0 — 2026-11-13 — "Balancing test", for the app's owner: where the test of each register on
@@ -37,6 +45,7 @@ import { Note } from '/components/Note.js';
 import { Action, Actions } from '/components/Action.js';
 import { Space } from '/components/Layout.js';
 import { swallowed } from '/js/swallowed.js';
+import { authHeaders } from '/js/services/auth.js';
 import { readHomeAgents } from '/js/services/agent-draft.js';
 import { untieApp } from '/js/services/agent-ties.js';
 import { readBalancingTests, approveBalancingTest, downloadBalancingTest, setOwnerApproves } from '/js/services/balancing-test.js';
@@ -119,10 +128,13 @@ function TiedAgents({ d, map, onChanged }) {
  * whether the app has a privacy notice. Shown only when the app keeps a register or its map says it
  * holds personal data, so an app with nothing personal says nothing here.
  */
-function PersonalData({ records, privacyNotice, map }) {
+function PersonalData({ records, privacyNotice, noticeRecommended, map }) {
   const personal = (records || []).filter((r) => r.type === 'personal' || r.type === 'pseudonymised');
   const mapSaysPersonal = !!map && Array.isArray(map.held) && map.held.some((row) => row && row.personalData === 'yes');
   if (!personal.length && !mapSaysPersonal) return null;
+  // An app only its owner or one organism opens answers to nobody for a notice or a register
+  // (the read's privacy_notice_recommended): with neither written, this block has nothing to say.
+  if (!personal.length && !privacyNotice && !noticeRecommended) return null;
   const basisWord = (b) => tOr(`admin.compliance.records.basis.${b}`, b);
   // The number and its unit stay on one line.
   const kept = (r) => r.retentionText || (typeof r.retentionMonths === 'number' ? x('dataMap.recordsMonths', { n: String(r.retentionMonths) }).replace(/^(\S+) /, '$1 ') : '');
@@ -135,7 +147,8 @@ function PersonalData({ records, privacyNotice, map }) {
           (r.legalBasis || []).length ? x('dataMap.recordsBasis', { basis: r.legalBasis.map(basisWord).join(', ') }) : '',
           kept(r) ? x('dataMap.recordsKept', { how: kept(r) }) : ''].filter(Boolean).join(' · '),
       }))} />` : html`<${Note} kind="quiet">${x('dataMap.recordsNone')}<//>`}
-      <${Note} kind=${privacyNotice ? 'quiet' : 'hint'}>${privacyNotice ? x('dataMap.recordsPrivacy') : x('dataMap.recordsNoPrivacy')}<//>
+      ${privacyNotice ? html`<${Note} kind="quiet">${x('dataMap.recordsPrivacy')}<//>` : null}
+      ${!privacyNotice && noticeRecommended ? html`<${Note} kind="hint">${x('dataMap.recordsNoPrivacy')}<//>` : null}
     <//>`;
 }
 
@@ -220,24 +233,32 @@ export default function DataMapSection({ d }) {
     if (!owner || !filename) return undefined;
     let live = true;
     if (round === 0) setState({ loading: true, map: null, findings: [] });
-    fetch('/v1/datamap/apps/' + encodeURIComponent(owner) + '/' + encodeURIComponent(filename))
+    // The reader's session goes with the read: the route answers the map of an app that is not
+    // public only to whoever may see that app, and 404 to everyone else (routes/data-map.ts).
+    fetch('/v1/datamap/apps/' + encodeURIComponent(owner) + '/' + encodeURIComponent(filename), { headers: authHeaders() })
       .then((r) => r.json())
       .then((json) => {
         if (!live) return;
-        const data = (json && json.data) || {};
+        // A refused or failed read is not a missing map: only an answered read may say "nobody has written one".
+        if (!json || json.ok !== true) { setState({ loading: false, unread: true, map: null, findings: [], records: [], privacyNotice: false }); return; }
+        const data = json.data || {};
         setState({
           loading: false, map: data.data_map || null, findings: data.findings || [],
           records: data.records_of_processing || [], privacyNotice: !!data.privacy_notice,
+          noticeRecommended: data.privacy_notice_recommended === true,
           regulatedAi: data.regulated_ai || null,
         });
       })
-      // eslint-disable-next-line aimeat/no-silent-catch -- as on the old page, a map that cannot be read is said as "no map yet"
-      .catch(() => { if (live) setState({ loading: false, map: null, findings: [], records: [], privacyNotice: false }); });
+      .catch((err) => {
+        swallowed('appcat datamap: read', err);
+        if (live) setState({ loading: false, unread: true, map: null, findings: [], records: [], privacyNotice: false });
+      });
     return () => { live = false; };
   }, [owner, filename, round]);
+  if (state.unread) return html`<${Note} kind="message" error>${x('dataMap.panel.unread')}<//>`;
   return html`
     ${state.map ? html`<${TiedAgents} d=${d} map=${state.map} onChanged=${() => setRound((n) => n + 1)} />` : null}
-    ${state.loading ? null : html`<${PersonalData} records=${state.records} privacyNotice=${state.privacyNotice} map=${state.map} />`}
+    ${state.loading ? null : html`<${PersonalData} records=${state.records} privacyNotice=${state.privacyNotice} noticeRecommended=${state.noticeRecommended} map=${state.map} />`}
     ${state.loading ? null : html`<${BalancingTests} d=${d} />`}
     <${DataMap} loading=${state.loading} map=${state.map} findings=${state.findings} regulatedAi=${state.regulatedAi} say=${(k) => x(k)} />`;
 }

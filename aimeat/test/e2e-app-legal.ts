@@ -171,6 +171,15 @@ await test('An app only its owner is offered ought to have no page; offered to e
     const own = (await json(`${appPath}/legal`, aAuthed())).body.data.readiness;
     assert(own.audience === 'nobody-else' && own.recommended.length === 0 && own.missing.length === 0, `nobody else is offered it: ${JSON.stringify(own)}`);
     assert(/Nobody but its owner/.test(own.reason), `the reason says why: ${own.reason}`);
+    // The data map read says the same to the page that shows "no privacy notice yet": the owner
+    // reads the map of their unlisted app, and no notice is recommended for it. Seen red on the
+    // read that did not carry the field (the page then said it for every app without a notice).
+    const mapPath = `/v1/datamap/apps/${ownerAName}/${FILE}`;
+    const ownMap = await json(mapPath, aAuthed());
+    assert(ownMap.status === 200 && ownMap.body.data.privacy_notice_recommended === false, `no notice recommended for it: ${ownMap.status} ${JSON.stringify(ownMap.body?.data?.privacy_notice_recommended)}`);
+    // Nobody else reads the map of an unlisted app: the 404 of an app that does not exist.
+    const strangerMap = await json(mapPath);
+    assert(strangerMap.status === 404, `a caller with no token gets 404: ${strangerMap.status}`);
     // The publish answer carries no line about legal pages for it.
     const again = await json('/v1/apps', aAuthed({
         method: 'POST',
@@ -181,6 +190,8 @@ await test('An app only its owner is offered ought to have no page; offered to e
     assert(widened.status === 200, `widen: ${widened.status} ${JSON.stringify(widened.body?.error)}`);
     const all = (await json(`${appPath}/legal`, aAuthed())).body.data.readiness;
     assert(all.audience === 'public' && JSON.stringify(all.missing) === '["terms","privacy"]', `listed for everyone, both are recommended: ${JSON.stringify(all)}`);
+    const openMap = await json(`/v1/datamap/apps/${ownerAName}/${FILE}`);
+    assert(openMap.status === 200 && openMap.body.data.privacy_notice_recommended === true, `listed for everyone, a notice is recommended: ${openMap.status} ${JSON.stringify(openMap.body?.data?.privacy_notice_recommended)}`);
 });
 
 await test('Terms as markdown: rendered, escaped, named after whose page it is', async () => {

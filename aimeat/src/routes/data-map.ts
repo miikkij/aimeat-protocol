@@ -17,6 +17,7 @@
  * @structure dataMapRouter(config, storage)
  * @usage mounted in server-bootstrap/routes-loader.ts
  * @version-history
+ *   2026-11-28 — GET carries privacy_notice_recommended: whether the app's reach and its map call for a privacy notice.
  *   2026-11-21 — GET carries regulated_ai: per regulated domain, the mode an outside AI model gets of the app's data and whether it is in force.
  *   2026-11-13 — The PUT answers `balancing_test` when the app needs a balancing test and has no approved one.
  *   2026-10-29 — ai_act.asked: the questions the maker's answers so far make the node ask.
@@ -75,6 +76,7 @@ export function dataMapRouter(config: AimeatConfig, storage: Storage): Router {
       app: out.app, data_map: out.dataMap, stamp: out.stamp,
       ...(out.findings ? { findings: out.findings } : {}),
       records_of_processing: out.records, privacy_notice: out.privacyNotice,
+      privacy_notice_recommended: out.privacyNoticeRecommended === true,
       ...(out.aiAct ? { ai_act: { questions: out.aiAct.questions, built_in: out.aiAct.builtIn, asked: out.aiAct.asked, unanswered: out.aiAct.unanswered } } : {}),
       ...(out.regulatedAi ? { regulated_ai: regulatedAiOut(out.regulatedAi) } : {}),
     }));

@@ -29664,6 +29664,7 @@
     "dataMap.state.stated": "Written",
     "dataMap.state.contradicted": "Does not add up",
     "dataMap.panel.missing": "Nobody has written a data map for this app yet. Without one, the next person who edits the app must read its source code to find out where it stores data.",
+    "dataMap.panel.unread": "The data map could not be read. Load the page again. If this stays, sign in again.",
     "dataMap.panel.noWhat": "Nobody has said what this app is.",
     "dataMap.panel.noUsedFor": "Nobody has said what it is used for.",
     "dataMap.panel.noArrangement": "Nobody has described how the data is arranged.",

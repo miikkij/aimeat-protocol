@@ -12,6 +12,9 @@
  * @structure readProgramMap · stateProgramMap · putProgramMap · handsOnKey · splitAppRef
  * @usage import { readProgramMap } from './data-map-access.js';
  * @version-history
+ *   2026-11-28 — readProgramMap answers `privacyNoticeRecommended`: whether the app's reach and its
+ *     map call for a privacy notice (app-build/legal-readiness.ts), so a page says "no privacy
+ *     notice yet" only for an app that is recommended one.
  *   2026-11-21 — readProgramMap answers `regulatedAi`: for each regulated domain the map's rows or a
  *     register of the app name, the mode an outside AI model gets of the app's data and whether a
  *     register puts it in force yet (compliance/regulated-ai.ts appDomainModes; plan doc-mwnnp9xz9814).
@@ -69,6 +72,7 @@ import { balancingTestStep, type BalancingTestStep } from '../compliance/lia-wri
 import { appDataMapId } from '../app/app-ref.js';
 import { forgetOwnerAppKeyPrefixes } from '../app/declared-key-prefixes.js';
 import { appDomainModes, type AppDomainMode } from '../compliance/regulated-ai.js';
+import { legalReadiness } from '../app-build/legal-readiness.js';
 
 export interface DataMapRefusal {
   refusal: { status: number; code: string; message: string };
@@ -90,6 +94,11 @@ export interface ProgramMapResult {
   records?: Array<Pick<ComplianceRegister, 'title' | 'type' | 'purpose' | 'purposeText' | 'legalBasis' | 'dataCategories' | 'domains' | 'retentionMonths' | 'retentionText'>>;
   /** Whether the app publishes a privacy notice of its own (its `legal.privacy` page). Read only. */
   privacyNotice?: boolean;
+  /**
+   * Whether a privacy notice is recommended for this app: by who it is offered to and whether its
+   * map says it keeps personal data (legalReadiness). A page says "no privacy notice yet" only then.
+   */
+  privacyNoticeRecommended?: boolean;
   /**
    * For an app that uses AI: the node's EU AI Act questions, which of them are still as shipped
    * (a page shows those in its reader's language), and which the map's `aiAct` has not answered.
@@ -201,6 +210,10 @@ export async function readProgramMap(
       dataCategories: r.dataCategories, domains: r.domains, retentionMonths: r.retentionMonths, retentionText: r.retentionText,
     })),
     privacyNotice: !!record.manifest?.legal?.privacy,
+    // By who the app is offered to, and never for an app whose map says it keeps no personal data
+    // (app-build/legal-readiness.ts): an app only its owner or one organism opens is recommended none.
+    privacyNoticeRecommended: legalReadiness(record, map ? { personalData: (map.held ?? []).some(r => r.personalData === 'yes') } : undefined)
+      .recommended.includes('privacy'),
     ...(aiAct ? { aiAct } : {}),
     ...(Object.keys(regulatedAi).length ? { regulatedAi } : {}),
   };

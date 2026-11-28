@@ -18,6 +18,7 @@
  *   import { registerDataMapTools } from './data-map.js';
  *   registerDataMapTools(mcp, storage, config, () => agentGaii, () => scopes, caller);
  * @version-history
+ *   2026-11-28 — aimeat_datamap_get carries privacy_notice_recommended, as the REST read.
  *   2026-11-21 — aimeat_datamap_get carries regulated_ai, as the REST read.
  *   2026-11-13 — aimeat_datamap_set answers `balancing_test` when the app needs a balancing test and has no approved one.
  *   2026-10-29 — ai_act.asked, as the REST read.
@@ -95,6 +96,7 @@ export function registerDataMapTools(
       return text({
         app: out.app, data_map: out.dataMap, stamp: out.stamp, findings: out.findings,
         records_of_processing: out.records, privacy_notice: out.privacyNotice,
+        privacy_notice_recommended: out.privacyNoticeRecommended === true,
         ...(out.aiAct ? { ai_act: { questions: out.aiAct.questions, built_in: out.aiAct.builtIn, asked: out.aiAct.asked, unanswered: out.aiAct.unanswered } } : {}),
         ...(out.regulatedAi ? { regulated_ai: regulatedAiOut(out.regulatedAi) } : {}),
       });
