@@ -20,10 +20,15 @@
  *        message in the same MCP session.
  *     8. A refused permission one press does not give (AI use) reaches the owner's bell once, with the
  *        agent's page and no Allow button, and reaches nobody else (2026-10-18).
+ *     9. Removing an agent answers its open question as outdated and takes its buttons away; another
+ *        agent's question keeps its own, and a new agent under the same name gets nothing back
+ *        (2026-11-29).
  * @usage
  *   cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx \
  *     test/run-e2e-ci.ts --test=agent-permission-ask
  * @version-history
+ *   v1.4.0 — 2026-11-29 — Phase 9: a removed agent's question leaves the bell
+ *     (wish-agentin-poisto-merkitsee-sen-avoimet-lupakysymykset-vastatui).
  *   v1.3.0 — 2026-10-28 — Phase 5: the page notice carries Don't allow for the word it asks for.
  *   v1.2.0 — 2026-10-25 — Phase 3: the notice carries Don't allow, and the agent is told the Allow on
  *     its inbox (secaudit2026oct22, the approval standard).
@@ -33,6 +38,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import * as ed from '@noble/ed25519';
 import { registerOwner } from './helpers/owner-login.js';
+import { makeAgent } from './helpers/mcp-session.js';
 
 const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const owner = `pask${Date.now() % 100000}`;
@@ -293,6 +299,53 @@ await test('A "no" given on the agent\'s card reads as answered on the allow pag
   const g = await json(`/v1/agents/${AGENT}/allow?need=ai:use`, auth(ownerToken));
   const w = g.body?.data?.words?.[0];
   assert(g.status === 200 && w?.held === false && typeof w?.declined_at === 'string', `the page does not see the answer: ${JSON.stringify(g.body?.data)}`);
+});
+
+// 2026-11-29: removing an agent left its open question in the bell with Allow and Don't allow, and a
+// new agent under the same name would have received what that Allow gave
+// (wish-agentin-poisto-merkitsee-sen-avoimet-lupakysymykset-vastatui).
+const GONE = 'gone-asker';
+const STAYS = 'stays-asker';
+const openAsksOf = async (name: string) => {
+    const n = await json('/v1/notifications', auth(ownerToken));
+    return (n.body?.data?.notifications ?? []).filter((x: any) => x.type === 'agent_permission_ask'
+        && JSON.stringify(x.actions ?? []).includes(`/v1/agents/${name}/`));
+};
+const asksNamed = async (name: string) => {
+    const n = await json('/v1/notifications', auth(ownerToken));
+    return (n.body?.data?.notifications ?? []).filter((x: any) => x.type === 'agent_permission_ask' && String(x.ref ?? '').startsWith(`permission-ask:${name}:`));
+};
+
+await test('Two agents are refused a one-press permission, and each has an open question in the bell', async () => {
+    for (const name of [GONE, STAYS]) {
+        const agent = await makeAgent(BASE, { name: owner, token: ownerToken }, ['memory:read'], name);
+        const w = await json('/v1/memory', auth(agent.token, { method: 'POST', body: JSON.stringify({ key: `gone/${name}`, value: 1 }) }));
+        assert(w.status === 403 && w.body?.error?.code === 'SCOPE_DENIED', `${name}: expected SCOPE_DENIED, got ${w.status}`);
+    }
+    for (const name of [GONE, STAYS]) {
+        let open: any[] = [];
+        for (let i = 0; i < 40 && open.length === 0; i++) {
+            open = await openAsksOf(name);
+            if (open.length === 0) await new Promise(r => setTimeout(r, 100));
+        }
+        assert(open.length === 1 && (open[0].actions ?? []).some((a: any) => a.id === 'allow'), `${name}: ${JSON.stringify(open).slice(0, 300)}`);
+    }
+});
+
+await test('Removing an agent answers its question as outdated and takes its buttons away; the other keeps its own', async () => {
+    const d = await json(`/v1/agents/${GONE}`, auth(ownerToken, { method: 'DELETE' }));
+    assert(d.status === 200, `delete ${d.status} ${JSON.stringify(d.body?.error)}`);
+    const gone = await asksNamed(GONE);
+    assert(gone.length === 1 && (gone[0].actions ?? []).length === 0 && gone[0].answered?.outcome === 'outdated', `removed agent's notice: ${JSON.stringify(gone).slice(0, 300)}`);
+    assert((await openAsksOf(GONE)).length === 0, 'a button still calls the removed agent');
+    assert((await openAsksOf(STAYS)).length === 1, 'the other agent\'s question lost its buttons');
+});
+
+await test('A new agent under the removed name gets no button from the old question', async () => {
+    await makeAgent(BASE, { name: owner, token: ownerToken }, ['memory:read'], GONE);
+    const old = await asksNamed(GONE);
+    assert(old.length === 1 && (old[0].actions ?? []).length === 0, `the old question offers buttons again: ${JSON.stringify(old).slice(0, 300)}`);
+    assert((await openAsksOf(GONE)).length === 0, 'a button calls the new agent of the same name');
 });
 
 console.log(`\n=== Agent permission ask: ${passed} passed, ${failed} failed ===\n`);

@@ -29,6 +29,9 @@
  *     { owner: req.auth!.owner, principal: req.auth!.sub, ownerInPerson }, name);
  *   if (!out.ok) return res.status(out.status).json(error(nodeId, out.code, out.message));
  * @version-history
+ *   v1.3.0 — 2026-11-29 — The agent's open questions leave the person's bell: every button that calls
+ *     its address goes (services/notifications/agent-gone.ts;
+ *     wish-agentin-poisto-merkitsee-sen-avoimet-lupakysymykset-vastatui).
  *   v1.2.0 — 2026-11-26 — An ordinary removal of an agent the operator requires answers 403
  *     OPERATOR_SERVICE_REQUIRED (services/operator-services/required.ts).
  *   v1.1.0 — 2026-11-26 — Removing the agent an operator service made for the person marks the
@@ -48,6 +51,7 @@ import { loadOwnerAgents } from '../db/owner-identity.js';
 import { standingWorkOf, noticeStandingWork } from '../agent/standing-work.js';
 import { receiversMadeBy, noticeReceiversKept } from '../receivers/makers.js';
 import { forgetAgentAccess } from '../agent/refusals.js';
+import { retireAgentNotices } from '../notifications/agent-gone.js';
 import { evictAgentTelemetry } from '../telemetry-buffer.js';
 import { nodeContext } from '../node/context.js';
 import { emitChange } from '../event-bus.js';
@@ -166,6 +170,10 @@ export async function removeAgent(
     const schedulesOff = await turnOffSchedulesFor(storage, ownerGhiiOf(agent.gaii), agent.gaii);
     evictAgentTelemetry(agent.gaii);
     await forgetAgentAccess(storage, ownerGhiiOf(agent.gaii), agent.name);
+    // Its open questions leave the bell: a button that calls the agent's address goes, and a notice
+    // with nothing left to press reads as outdated (services/notifications/agent-gone.ts). A new
+    // agent under the same name never receives what an old button gave.
+    await retireAgentNotices(storage, ownerGhiiOf(agent.gaii), agent.name);
 
     // The MCP connection rows are per TOOL, upserted by every session, and each keeps the agent
     // that opened the tool's first session. Left behind, a row would go on naming an agent that no
