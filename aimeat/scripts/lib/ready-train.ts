@@ -41,7 +41,8 @@
  *   v1.4.0 — 2026-11-29 — The minimum a change reaches: a few suites, not the full sweep, for a change
  *     on every request's path (ready-reach.ts); no full SQLite sweep for a wide text change; only the
  *     slow checks when every session's check:fast was green on its tree, and nothing at all for words
- *     no suite quotes on such a tree. --full still runs the full sweep.
+ *     no suite quotes on such a tree. A change only to words, pages, styles or locales runs no checks
+ *     on such a tree and its suites on SQLite alone. --full still runs the full sweep.
  *   v1.3.0 — 2026-11-25 — More than 40 suites reach the runner as a file (--tests-file): 758 names
  *     made a command line Windows refused.
  *   v1.2.0 — 2026-11-25 — The batch's worktree takes the PostgreSQL account of the session that runs
@@ -68,6 +69,9 @@ import { envPortOf, pgAccountOf, TRAIN_PORT, TRAIN_WORKTREE } from './worktree-p
 const NODE_START_MS = '180000';
 /** A probe runs this many red suites first: enough to see a red early, whatever its size. The rest run only when these were green. */
 const FIRST_PROBE_SUITES = 20;
+
+/** The browser's own files and the locales: a change only here touches no database and no server code. */
+const FRONT_ONLY = /^aimeat\/(?:public|locales)\//;
 /** The colour codes a test runner prints, which a reason read as plain text does not want. */
 const COLOUR_CODES = new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*m`, 'g');
 
@@ -361,9 +365,18 @@ export function trainDeps(cfg: TrainConfig): BatchDeps {
                 cfg.say('the candidate is text only, no suite quotes it, and check:fast was green on it in the session: nothing to run. CI runs on main after the push.');
                 return stages;
             }
-            if (!entries.every(e => e.flags.noChecks)) stages.push(checksStage(checked));
+            // Words and the browser's own files (pages, styles, locales) touch no database and none of
+            // the code the slow checks read: on a checked tree no checks, and SQLite alone for the
+            // suites that name or quote them (Jouni, 2026-11-29).
+            const frontOnly = !full && scope.code.every(f => FRONT_ONLY.test(f));
+            if (!entries.every(e => e.flags.noChecks) && !(frontOnly && checked)) stages.push(checksStage(checked));
             stages.push(unitStage(passed, full));
             const picked = scope.suites.join(',');
+            if (frontOnly && scope.suites.length) {
+                cfg.say(`the candidate changes words or the browser's files only: the ${scope.suites.length} suite(s) that name or quote them, on SQLite: ${scope.suites.join(', ')}`);
+                stages.push(sweepStage(passed, 'the suites that name or quote the change on SQLite', 'test:e2e:sqlite', cfg.lanes, scope.suites, `sqlite:${picked}`));
+                return stages;
+            }
             if (scope.full) {
                 cfg.say(`--full: the full sweep on both backends, ${cfg.lanes} lanes on SQLite and ${cfg.pgLanes} on PostgreSQL`);
                 stages.push(sweepStage(passed, 'the full E2E sweep on SQLite', 'test:e2e:sqlite', cfg.lanes, [], 'sqlite:full'));
