@@ -24,15 +24,16 @@
  *   WHICH SUITES, FOR TEXT. Every E2E suite file that changed, and every suite that contains, word for
  *   word, an English locale value or a string literal the change removed (at least 20 characters).
  *
- *   A WIDE TEXT CHANGE ALSO RUNS THE FULL SWEEP ON SQLITE. The search above misses a suite that quotes
+ *   A WIDE TEXT CHANGE. The search above misses a suite that quotes
  *   a part of a sentence shorter than 20 characters, and on 2026-11-22 a terminology change of 624
  *   files passed its 7 picked suites while 8 other suites quoted the old words; the full SQLite sweep
  *   found all 10 failures. A text change is wide when it changes WIDE_FILES or more files a person or
  *   an AI reads in the product (not Markdown, docs/ or the session guides), or removes WIDE_TEXTS or
- *   more texts. Then the full sweep runs on SQLite, the faster backend, and the picked suites on
- *   PostgreSQL.
+ *   more texts. Since 2026-11-29 pnpm ready only names it and runs the picked suites: it runs the
+ *   minimum a change reaches, and the nightly's full sweep finds the rest (Jouni, 2026-11-29).
  * @structure changedFiles() · isTextOnly() · sameCode() · htmlShape() · targetedSuites() · isWideText() · readyScope() (codeReach in ./ready-reach.ts)
  * @version-history
+ *   v2.2.0 — 2026-11-29 — A wide text change no longer runs the full SQLite sweep in pnpm ready.
  *   v2.1.1 — 2026-11-27 — htmlShape drops comments until none is left (code scanning 1842).
  *   v2.1.0 — 2026-11-25 — A text change reaches the runner's suites without the e2e- prefix too.
  *   v2.0.0 — 2026-11-24 — A code change runs the suites it can reach (ready-reach.ts), not the whole

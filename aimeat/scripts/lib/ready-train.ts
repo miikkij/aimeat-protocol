@@ -38,6 +38,9 @@
  *   await ensureTrain(cfg);
  *   const verdicts = await runBatch(trainDeps(cfg), entries, batchId);
  * @version-history
+ *   v1.4.0 — 2026-11-29 — The minimum a change reaches: the guard tier, not the full sweep, for a change
+ *     on every request's path; no full SQLite sweep for a wide text change; only the slow checks when
+ *     every session's check:fast was green on its tree. --full still runs the full sweep.
  *   v1.3.0 — 2026-11-25 — More than 40 suites reach the runner as a file (--tests-file): 758 names
  *     made a command line Windows refused.
  *   v1.2.0 — 2026-11-25 — The batch's worktree takes the PostgreSQL account of the session that runs
@@ -213,9 +216,11 @@ export function trainDeps(cfg: TrainConfig): BatchDeps {
         return status === 0;
     };
 
-    const checksStage = (): Stage => {
-        const name = 'the checks (check:fast --before-push)';
-        const run = (): Promise<number | null> => runLogged(cfg, 'the checks', process.execPath, ['--import', 'tsx', 'scripts/check-fast.ts', '--before-push'], { cwd: aimeat });
+    // Every session's check:fast was green on its tree: only the slow checks that run skips.
+    const checksStage = (slowOnly: boolean): Stage => {
+        const mode = slowOnly ? '--slow-only' : '--before-push';
+        const name = `the checks (check:fast ${mode})`;
+        const run = (): Promise<number | null> => runLogged(cfg, 'the checks', process.execPath, ['--import', 'tsx', 'scripts/check-fast.ts', mode], { cwd: aimeat });
         return {
             name,
             run: async (): Promise<StageResult> => {
@@ -345,20 +350,23 @@ export function trainDeps(cfg: TrainConfig): BatchDeps {
             const full = entries.some(e => e.flags.full);
             const passed = entries.some(e => e.flags.fresh) ? null : passedStore(cfg.stateDir, tree());
             const stages: Stage[] = [];
-            if (!entries.every(e => e.flags.noChecks)) stages.push(checksStage());
+            if (!entries.every(e => e.flags.noChecks)) stages.push(checksStage(entries.every(e => e.flags.checked)));
             stages.push(unitStage(passed, full));
             // How much of the sweep the candidate needs (scripts/lib/ready-scope.ts): all of it for
             // code, the suites that quote the changed words for text.
             const scope = full ? { full: true, code: ['(--full)'], suites: [] as string[], wide: null } : readyScope(root, 'origin/main');
             const picked = scope.suites.join(',');
-            if (scope.full) {
-                cfg.say(`the candidate reaches code${scope.fullWhy ? ` on every request's path (${scope.fullWhy})` : ` (${scope.code.slice(0, 5).join(', ')}${scope.code.length > 5 ? ` and ${scope.code.length - 5} more` : ''})`}: the full sweep on both backends, ${cfg.lanes} lanes on SQLite and ${cfg.pgLanes} on PostgreSQL`);
+            if (scope.full && full) {
+                cfg.say(`--full: the full sweep on both backends, ${cfg.lanes} lanes on SQLite and ${cfg.pgLanes} on PostgreSQL`);
                 stages.push(sweepStage(passed, 'the full E2E sweep on SQLite', 'test:e2e:sqlite', cfg.lanes, [], 'sqlite:full'));
                 stages.push(sweepStage(passed, 'the full E2E sweep on PostgreSQL', 'test:e2e:postgres-kysely', cfg.pgLanes, [], 'postgres:full'));
-            } else if (scope.wide) {
-                cfg.say(`the candidate is text only but wide (${scope.wide}): the full sweep on SQLite${scope.suites.length ? `, and on PostgreSQL the ${scope.suites.length} suite(s) that changed or quote the changed words: ${scope.suites.join(', ')}` : ''}`);
-                stages.push(sweepStage(passed, 'the full E2E sweep on SQLite', 'test:e2e:sqlite', cfg.lanes, [], 'sqlite:full'));
-                if (scope.suites.length) stages.push(sweepStage(passed, 'the changed-text suites on PostgreSQL', 'test:e2e:postgres-kysely', cfg.pgLanes, scope.suites, `postgres:${picked}`));
+            } else if (scope.full) {
+                // What every request passes through: the guard tier (the refusals and isolation
+                // boundaries, what CI runs on every push), not the whole sweep, which runs nightly
+                // (Jouni, 2026-11-29).
+                cfg.say(`the candidate reaches code on every request's path (${scope.fullWhy ?? scope.code.slice(0, 5).join(', ')}): the guard tier on both backends. The nightly runs the full sweep.`);
+                stages.push(sweepStage(passed, 'the guard tier on SQLite', 'test:e2e:guards:sqlite', cfg.lanes, [], 'sqlite:guards'));
+                stages.push(sweepStage(passed, 'the guard tier on PostgreSQL', 'test:e2e:guards:postgres-kysely', cfg.pgLanes, [], 'postgres:guards'));
             } else if (scope.suites.length) {
                 cfg.say(scope.code.length
                     ? `the candidate reaches code (${scope.code.length} file(s)): the ${scope.suites.length} suite(s) it can reach, on both backends: ${scope.suites.join(', ')}. The nightly runs the full sweep.`

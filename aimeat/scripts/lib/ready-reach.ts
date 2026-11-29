@@ -24,7 +24,8 @@
  *   through it would reach every route for every change. A change INSIDE the bootstrap is proven by
  *   any suite, since each starts a node, so COMMON_SAMPLE suites run for it. A change in what every
  *   request passes through (middleware, auth, storage, config, the generated types, the
- *   dependencies) cannot be narrowed this way and runs the whole sweep.
+ *   dependencies) cannot be narrowed this way: `full` says so, and pnpm ready runs the guard tier
+ *   for it, not the whole sweep (Jouni, 2026-11-29).
  *
  *   A STORAGE METHOD FILE IS NARROWED. A file under src/storage/providers/<p>/methods/ declares
  *   storage methods; the code that calls them is where the walk starts, as for a setting.

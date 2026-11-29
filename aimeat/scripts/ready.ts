@@ -2,8 +2,9 @@
  * @file scripts/ready.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description Finished work reaches main only after everything is green on it, and the whole run
- *   happens on this machine: the checks, the whole unit suite and the full E2E sweep on both backends.
+ * @description Finished work reaches main fast, after the tests the change reaches are green on it, and
+ *   the run happens on this machine: the checks the session did not run, the unit files and the E2E
+ *   suites the change reaches on both backends (the guard tier for what every request passes through).
  *   When it is green, the commits go to main, and main is the only ref this pushes. When it is red it
  *   says what is red and stops; main is not touched.
  *
@@ -89,6 +90,10 @@
  *   change of words (20 product files, or 100 removed texts) also runs the full sweep on SQLite, because
  *   the search misses a suite that quotes only a short part of a sentence (Jouni, 2026-11-23).
  * @version-history
+ *   v3.3.0 — 2026-11-29 — Only what the change reaches (Jouni, 2026-11-29): a tree the session's own
+ *     check:fast passed runs only the slow checks, a change on every request's path runs the guard
+ *     tier instead of the whole sweep, and a wide text change runs only the suites that quote it.
+ *     The whole sweep runs nightly and with --full.
  *   v3.2.0 — 2026-11-29 — A run whose queue entry a newer run of the same session replaced stops, and
  *     a batch's own fault keeps git's error text. One such run waited about 18 hours from a closed
  *     shell, drove every other session's batch, and each one ended on its git fetch in 0.2 s.
@@ -116,7 +121,7 @@
  *   v1.0.0 — 2026-11-15 — Initial.
  */
 import { execFileSync } from 'node:child_process';
-import { appendFileSync } from 'node:fs';
+import { appendFileSync, existsSync } from 'node:fs';
 import path from 'node:path';
 import { releaseMachineLock, tryMachineLock, WHOLE_RUN_LOCK, WHOLE_RUN_WAIT_MS } from './lib/machine-lock.js';
 import { MAX_BATCH, runBatch } from './lib/ready-batch.js';
@@ -221,9 +226,12 @@ async function main(): Promise<void> {
     // The commit stays reachable while it waits, whatever the session does with its HEAD meanwhile.
     const ref = `refs/aimeat-ready/${session}`;
     git('update-ref', ref, head);
+    // A tree the session's own check:fast passed on (scripts/check-fast.ts records it): the batch runs
+    // only the slow checks that run skipped, not the whole set again.
+    const checked = existsSync(path.join(stateDir, 'checks', `${git('rev-parse', 'HEAD^{tree}')}.json`));
     const mine = queue.enqueue({
         session: session!, worktree: process.cwd(), sha: head,
-        flags: { full: flag('--full'), fresh: flag('--fresh'), noChecks: flag('--no-checks'), noMerge: flag('--no-merge') },
+        flags: { full: flag('--full'), fresh: flag('--fresh'), noChecks: flag('--no-checks'), noMerge: flag('--no-merge'), checked },
     });
     process.on('exit', () => {
         queue.forget(mine);

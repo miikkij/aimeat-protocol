@@ -57,9 +57,10 @@ export interface QueueEntry {
     /**
      * What the session asked for. `noMerge` (test, do not push) is run alone by its own session and
      * joins no batch; the others hold for the batch when any entry asks (`full`, `fresh`) or when
-     * every entry does (`noChecks`).
+     * every entry does (`noChecks`). `checked`: the session's own check:fast was green on this tree,
+     * so the batch runs only the slow checks when every entry has it.
      */
-    flags: { full: boolean; fresh: boolean; noChecks: boolean; noMerge: boolean };
+    flags: { full: boolean; fresh: boolean; noChecks: boolean; noMerge: boolean; checked?: boolean };
 }
 
 /** The batch's answer to one entry. */

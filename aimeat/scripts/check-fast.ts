@@ -24,7 +24,10 @@
  *   cd aimeat && pnpm check:fast --jobs=8     # more, on a wider machine
  *   cd aimeat && pnpm check:fast --list       # the set, and nothing runs
  *   cd aimeat && pnpm check:fast --before-push  # every check but the CodeQL pass (pnpm ready runs it)
+ *   cd aimeat && pnpm check:fast --slow-only    # the slow checks but CodeQL (pnpm ready, tree already green)
  * @version-history
+ *   v1.4.0 — 2026-11-29 — A plain run green on a clean tree is recorded, and `--slow-only` runs what it
+ *     skipped: pnpm ready no longer runs the whole set again for a tree the session checked.
  *   v1.3.0 — 2026-11-19 — `--before-push`: every check but the CodeQL pass (`githubOnly` in the
  *     registry), which pnpm ready runs before it pushes.
  *   v1.2.0 — 2026-11-15 — A workstation skips the checks marked `slow` in the registry (they run in CI,
@@ -35,10 +38,10 @@
  *  - 2026-09-08: implement the A1-A6 audit reliability and sampling corrections.
  *   v1.0.0 — 2026-09-05 — Initial. Written from the pipeline-cost analysis of the same day.
  */
-import { spawn } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { execFileSync, spawn } from 'node:child_process';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { cpus } from 'node:os';
-import { delimiter, join } from 'node:path';
+import { delimiter, join, resolve } from 'node:path';
 import { FAST_CHECKS } from './lib/check-registry.mjs';
 import { acquireMachineLock, releaseMachineLock } from './lib/machine-lock.js';
 
@@ -60,7 +63,11 @@ interface Check {
 // GitHub it cost a 40-minute run.
 const ALL = !!process.env.CI || process.argv.includes('--all');
 const BEFORE_PUSH = !ALL && process.argv.includes('--before-push');
-const skip = (c: Check): boolean => !ALL && (BEFORE_PUSH ? !!c.githubOnly : !!c.slow);
+// `--slow-only` (pnpm ready, when the session ran check:fast green on the same tree): only what the
+// session's own run skipped, the slow checks but the CodeQL pass.
+const SLOW_ONLY = !ALL && process.argv.includes('--slow-only');
+const skip = (c: Check): boolean => !ALL && (SLOW_ONLY ? !c.slow || !!c.githubOnly : BEFORE_PUSH ? !!c.githubOnly : !!c.slow);
+const PLAIN = !ALL && !BEFORE_PUSH && !SLOW_ONLY;
 const SKIPPED: Check[] = FAST_CHECKS.filter(c => skip(c as Check));
 const CHECKS: Check[] = FAST_CHECKS.filter(c => !skip(c as Check));
 
@@ -128,7 +135,7 @@ async function main(): Promise<void> {
     const queue = [...CHECKS];
     const done: Outcome[] = [];
     console.log(`[check:fast] ${CHECKS.length} checks, ${jobs} at a time\n`);
-    if (SKIPPED.length) console.log(`[check:fast] ${SKIPPED.length} ${BEFORE_PUSH ? 'check runs on GitHub only' : "slow checks run in CI and on pnpm ready's branch, not here (--all runs them)"}:${SKIPPED.map(c => c.script).join(', ')}\n`);
+    if (SKIPPED.length) console.log(`[check:fast] ${SKIPPED.length} ${SLOW_ONLY ? 'checks ran green in the session on this tree' : BEFORE_PUSH ? 'check runs on GitHub only' : "slow checks run in CI and on pnpm ready's branch, not here (--all runs them)"}:${SKIPPED.map(c => c.script).join(', ')}\n`);
 
     const worker = async (): Promise<void> => {
         for (let next = queue.shift(); next; next = queue.shift()) {
@@ -154,6 +161,23 @@ async function main(): Promise<void> {
         process.exit(1);
     }
     console.log('  ✓ all pass');
+    if (PLAIN) recordGreenTree();
+}
+
+/**
+ * A plain run that passed on a clean tree is written down under git's common directory, so pnpm ready
+ * runs only the slow checks for that tree instead of the whole set again (scripts/ready.ts).
+ */
+function recordGreenTree(): void {
+    const git = (...a: string[]): string => execFileSync('git', a, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+    try {
+        if (git('status', '--porcelain', '--untracked-files=no')) return; // what passed is not what is committed
+        const dir = join(resolve(git('rev-parse', '--git-common-dir')), 'aimeat-ready', 'checks');
+        mkdirSync(dir, { recursive: true });
+        writeFileSync(join(dir, `${git('rev-parse', 'HEAD^{tree}')}.json`), `${JSON.stringify({ at: new Date().toISOString(), session: process.env.AIMEAT_SESSION ?? null })}\n`, 'utf-8');
+    } catch (e) {
+        console.log(`  (the green run could not be recorded for pnpm ready: ${(e as Error).message.split('\n')[0]})`);
+    }
 }
 
 await main();
