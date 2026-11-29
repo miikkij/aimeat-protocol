@@ -6,6 +6,7 @@
  *   to satisfy max-file-lines. Idempotent (IF NOT EXISTS); applied in numeric order so
  *   the on-disk DDL order is byte-for-byte unchanged from the original single exec block.
  * @version-history
+ *   v1.8.0 — 2026-11-29 — organisms.joinApps (migration 0139).
  *   v1.7.0 — 2026-11-12 — organisms.accessRequests and join_requests.via (migration 0129).
  *   v1.6.0 — 2026-10-11 — Comments only: actions.pricing and work.cost hold pacing amounts, not prices
  *     (ruling decision-morseli-on-tahdistus-ei-hinta-tarjouksen-kaksi-arvoa). No schema change.
@@ -498,6 +499,7 @@ export function applySchemaTables1(db: Database.Database): void {
       memberVisibility TEXT,
       agentAccess TEXT,
       accessRequests TEXT,
+      joinApps TEXT,
       moderationConfig TEXT NOT NULL DEFAULT '{}',
       memoryNamespace  TEXT NOT NULL,
       semantic         TEXT,

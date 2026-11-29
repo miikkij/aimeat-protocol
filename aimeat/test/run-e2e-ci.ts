@@ -97,6 +97,7 @@
  *   2026-11-14 -- e2e-mcp-admin-usage-reports.ts joins the list (not the guard tier): aimeat_admin_usage reads the node usage reports GET /v1/admin/usage/summary reads.
  *   2026-11-14 -- e2e-help.ts joins the list (not the guard tier): Ask someone who knows.
  *   2026-11-14 -- e2e-secret-shares.ts joins the list (not the guard tier): secret shares and secret requests (wish-holvi-salaisuuksien-talletus-jako-ja-nouto-ihmisille-ja-agen).
+ *   2026-11-29 -- e2e-app-join.ts joins the list (not the guard tier): an app joins its person into an organism its maker owns or administers, with organism:join, and takes them out again.
  *   2026-11-14 -- e2e-consent-read-as-owner.ts joins the list (not the guard tier): an agent sees its own consents, and the account's with consent:read-as-owner, on the route, the tool and the resource.
  *   2026-11-14 -- e2e-generic-approval-publish.ts joins the list (not the guard tier): action "publish" on POST /v1/organisms/:id/approvals beside the checks POST /v1/organisms/:id/publish asks.
  *   2026-11-13 -- e2e-compliance-lia.ts joins the list (not the guard tier): the balancing test of an app whose register rests on legitimate interests.
@@ -1545,6 +1546,8 @@ const ALL_SUITES = [
     // A person an app refuses asks the organism's owners for access: the request, the decision, the
     // organism's switch, and the same over MCP.
     'test/e2e-app-access-request.ts',
+    // An app joins its person into an organism its maker runs, with organism:join, and takes them out.
+    'test/e2e-app-join.ts',
     // Secret shares and secret requests: deposit, pickup by person, organism, code or allowed agent,
     // sealed and vault, retention, revoke, the code lockout, device keys.
     'test/e2e-secret-shares.ts',

@@ -7,13 +7,15 @@
  *   and /v1/memory (through AIMEAT.data when it is loaded). A refusal throws the node's own message.
  *   An app may also keep the private choice (no shared workspace, as LATTICE offers) and a list of
  *   workspaces it switches between (as LÄHETIN keeps), all under the one `<app>.workspace` key.
- * @structure firstRun(h, organism) → { organisms, findOrCreateWorkspace, remember, recall,
+ * @structure firstRun(h, organism) → { organisms, findOrCreateWorkspace, join, leave, remember, recall,
  *   rememberList, recallList }; store/stored read and write the key, readableIn lists one organism.
  * @usage Object.assign(organism, firstRun({ authFetch, fail, getSession }, organism));
  *   const home = await AIMEAT.organism.recall('cadence', { verify: true })
  *     || await AIMEAT.organism.findOrCreateWorkspace({ org: orgId, name: 'CRM', kind: 'cadence-crm', objectTypes });
  *   await AIMEAT.organism.rememberList('lahetin', [a, b], b);
  * @version-history
+ *   v1.2.0 — 2026-11-29 — join(orgId) and leave(orgId): the signed-in person into and out of an
+ *     organism that named this app, with organism:join (POST /v1/organisms/:id/join and /leave).
  *   v1.1.0 — 2026-10-02 — remember({ private: true }) and recall(app, { private: true }) for the
  *     choice of no shared workspace; rememberList and recallList for an app that keeps several
  *     workspaces, stored with the current one in orgId and wsId so recall() still reads it.
@@ -251,6 +253,40 @@ export function firstRun(h, organism) {
       var made = await organism.createWorkspace(org.id, name, manifest, opts.schemas, readme);
       if (!made || !made.ws) throw new Error('The node created no workspace id');
       return { orgId: org.id, wsId: made.ws, name: name, created: true, orgCreated: org.created };
+    },
+
+    /**
+     * Add the signed-in person to an organism that named this app (its `join_apps`), by the
+     * organism's own join policy: POST /v1/organisms/:id/join. The app declares organism:join in its
+     * aimeat-scopes and the person approves it when they sign in. The node checks the app from the
+     * session it signed, so an organism that did not name this app refuses (NOT_APPS_ORGANISM, or
+     * NOT_FOUND for a private one), whatever id the page sends.
+     * @param {string} orgId
+     * @param {{ message?: string }} [opts]  A message the owners read when the organism asks for approval.
+     * @returns {Promise<{ status: 'joined' | 'pending' | 'member' }>}  'pending': a request waits for
+     *   the organism's owners; 'member': the person already was one.
+     */
+    async join(orgId, opts) {
+      var body = opts && typeof opts.message === 'string' ? { message: opts.message } : {};
+      var res = await h.authFetch(orgPath(orgId) + '/join', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+      if (res && res.ok === false) {
+        if (res.error && res.error.code === 'ALREADY_MEMBER') return { status: 'member' };
+        throw h.fail(res, 'Failed to join the organism');
+      }
+      var d = dataOf(res);
+      return { status: d && d.status === 'pending' ? 'pending' : 'joined' };
+    },
+
+    /**
+     * Take the signed-in person out of an organism that named this app: POST /v1/organisms/:id/leave,
+     * with the same permission and the same check as join().
+     * @param {string} orgId
+     * @returns {Promise<{ left: true }>}
+     */
+    async leave(orgId) {
+      var res = await h.authFetch(orgPath(orgId) + '/leave', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+      if (res && res.ok === false) throw h.fail(res, 'Failed to leave the organism');
+      return { left: true };
     },
 
     /**

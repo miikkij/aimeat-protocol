@@ -21067,6 +21067,9 @@
   "organisms.agentAccess.all": "Los agentes de todos los miembros",
   "organisms.agentAccess.listed": "Solo los agentes de la lista",
   "organisms.setAccessRequests": "Solicitudes de acceso",
+  "organisms.setJoinApps": "Apps que pueden añadir miembros",
+  "organisms.joinAppsPlaceholder": "propietario/app.html",
+  "organisms.joinAppsHint": "Cada app nombrada aquí puede añadir a esta organización a una persona con sesión iniciada, y sacarla de ella, cuando la persona lo pide en la app y le ha dado permiso. La unión sigue el ajuste de arriba. Ninguna otra app puede añadir a nadie.",
   "organisms.accessRequests.on": "Permitidas",
   "organisms.accessRequests.off": "No permitidas",
   "organisms.asksAccessTo": "pide acceso a {label}",
@@ -22258,6 +22261,7 @@
             "write": "Crear espacios compartidos, escribir y publicar documentos en ellos, y comentar.",
             "invite": "Dejar entrar a otras personas: invitar miembros y dar acceso a un espacio compartido.",
             "rows": "Añadir filas al registro de eventos de un espacio compartido y leerlas, cuando el espacio se ha abierto a esta app o agente por su nombre. Nada más del espacio se abre.",
+            "join": "Añadirte a un grupo que ha nombrado esta app, y sacarte de él, cuando lo pides en la app. No entra en ningún otro grupo.",
             "direct": "Escribir directamente en una parte de un espacio compartido que una app ha reservado para sus propias herramientas, y cambiar qué herramientas pueden escribir allí. Sin este permiso, el agente escribe en esa parte solo con la herramienta de la app."
           },
           "outbound": {

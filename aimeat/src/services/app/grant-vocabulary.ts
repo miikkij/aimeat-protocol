@@ -9,6 +9,7 @@
  * @structure APP_GRANTABLE_SCOPES — the one list, keyed by scope word.
  * @usage import { APP_GRANTABLE_SCOPES } from './grant-vocabulary.js';
  * @version-history
+ *   2026-11-29 — organism:join: an app adds its person to a group that named it, and takes them out.
  *   2026-11-19 — task:write says that the app can also start a task that waits for the owner, and
  *     that the owner is told each time.
  *   2026-11-04 — Moved unchanged from routes/ to services/: build-app-prompt.ts read it through
@@ -175,6 +176,10 @@ export const APP_GRANTABLE_SCOPES: Record<string, string> = {
   'push:receive': 'Show this app\'s notifications on this device, under its own name and icon',
   'organism:read': 'Read the published content of workspaces you are a member of (e.g. gated curriculum an app renders for you)',
   'organism:invite': 'Invite people into organisms you belong to (send email invitations / access keys on your behalf)',
+  // The person's half of a two-hand rule (2026-11-29): an organism names the apps that may bring
+  // their signed-in person in (OrganismRecord.joinApps), and this word lets the app do it for this
+  // person, in that organism only, by its own join policy (services/organism/app-join.ts).
+  'organism:join': 'Add you to a group that has named this app, and take you out of it again, when you ask in the app',
   'organism:write': 'Create organisms and workspaces on your behalf (an app that provisions its own structured data space)',
   // Company-in-a-box. Reading the books and writing them are different favours: TILIT (the
   // accountant app) reads; an invoicing surface writes. Neither implies the other, and neither

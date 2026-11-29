@@ -13,6 +13,8 @@
  * @structure ORGANISMS_SKILL_ENTRY
  * @usage import { ORGANISMS_SKILL_ENTRY } from './builtin-skills.organisms.js';
  * @version-history
+ *   2026-11-29 — "Who can see and change what" has an app's own join button: join_apps and
+ *     organism:join (services/organism/app-join.ts).
  *   2026-11-14 — A team with people, or several teams at once, is set up with aimeat_team_setup
  *     (services/team/setup.ts).
  *   2026-11-12 — "Who can see and change what" has asking for access: aimeat_access_request,
@@ -120,6 +122,11 @@ it connects to this node and finds it with \`aimeat_discover { scope: "shared" }
   came from) and decide with \`aimeat_organism_join_request_review\`. Approving makes the person a
   member of the organism, so ask your owner before you approve unless they told you whom to approve.
   The owner turns requests off with \`aimeat_organism_update { access_requests: "off" }\`.
+- **An app's own join button**: an organism can name the apps that may add a signed-in person to it
+  (\`aimeat_organism_update { join_apps: ["alice/club.html"] }\`, the whole list). Such an app declares
+  \`organism:join\` in its aimeat-scopes, the person allows it when they sign in, and the app calls
+  \`AIMEAT.organism.join(orgId)\`. Only an organism that named the app opens to it, the owner's other
+  organisms included, and the join policy still decides. Name an app only when its owner asks.
 - **Public** means anyone can find and read the organism without joining. An organism made with no
   visibility and no shape gets the level this node gives a new organism: public unless its operator
   chose private, so name the level when it matters. When the node asks the person before making something public, it is

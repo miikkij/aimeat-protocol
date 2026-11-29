@@ -53396,6 +53396,17 @@ paths:
                     refused with 403 REQUESTS_OFF and the refusal page offers nothing. Separate
                     from join_policy: an invite_only organism takes access requests while this is
                     'on'. The organism record has the value as `accessRequests`.
+                join_apps:
+                  type: array
+                  maxItems: 20
+                  items:
+                    type: string
+                  description: >-
+                    The apps that may add their signed-in person to this organism and take them
+                    out again, each "owner/filename" of a published app (the whole list; [] names
+                    none). Only for a person whose grant to the app holds organism:join, and the
+                    join_policy still decides. An unknown app is refused with 400 APP_NOT_FOUND.
+                    The organism record has the list as `joinApps`.
       responses:
         '200':
           description: Organism updated
@@ -53506,6 +53517,14 @@ paths:
         Request to join an organism. For open organisms, the user is added
         immediately. For approval-based organisms, a join request is created
         for admin review. For invite-only organisms, returns 403.
+
+        An app session (an app grant's token) joins its own signed-in person
+        when it holds organism:join and the organism names the app in
+        join_apps (PUT /v1/organisms/{id}). The app is read from the session
+        the node signed, never from the request. An organism that did not name
+        the app answers 403 NOT_APPS_ORGANISM, a private one 404. A join
+        request filed this way names the app (`via`). Every other caller needs
+        the agent role and social:write, as before.
       tags: [Organisms]
       security:
         - BearerAuth: []
@@ -53571,6 +53590,10 @@ paths:
       description: |
         Leave an organism. The last admin cannot leave without transferring
         the admin role first.
+
+        An app session holding organism:join takes its own signed-in person
+        out of an organism that names the app in join_apps; any other
+        organism answers 403 NOT_APPS_ORGANISM (404 when private).
       tags: [Organisms]
       security:
         - BearerAuth: []

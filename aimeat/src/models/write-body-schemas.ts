@@ -21,6 +21,7 @@
  *   CommentCreateBody · CONTACT_LIMITS · ContactAddBody · ContactUpdateBody · ProfileUpdateBody
  * @usage router.post('/v1/organisms', requireAuth(), requireScope('organism:write'), validateBody(OrganismCreateBody, config.nodeId), …)
  * @version-history
+ *   v1.5.0 — 2026-11-29 — OrganismUpdateBody: `join_apps`, at most 20 "owner/filename".
  *   v1.4.0 — 2026-11-15 — TeamDecisionShareBody: share a team decision with other teams (T19).
  *     TeamSetupTeams: `approval_gate` (T7). TeamOnboardingBody (T11).
  *   v1.3.0 — 2026-11-14 — TeamSetupTeams: `type`, the team type (TEAM_TYPE_IDS).
@@ -119,6 +120,8 @@ export const OrganismUpdateBody = z.looseObject({
     name: requiredText(INPUT_LIMITS.name).optional(),
     ...organismFields,
     readme: documentText().nullable().optional(),
+    // The apps that may bring their signed-in person in, each "owner/filename" (services/organism/app-join.ts).
+    join_apps: z.array(z.string().max(INPUT_LIMITS.name)).max(20).optional(),
 });
 
 /**

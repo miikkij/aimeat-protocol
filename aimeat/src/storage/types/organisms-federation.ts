@@ -4,6 +4,8 @@
  * SPDX-License-Identifier: MIT
  * @description Organism, federation/peering, notification, extension, scheduler, cortex, and knowledge record types. Extracted from src/storage/interface.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-11-29 — OrganismRecord.joinApps: the apps that may bring their signed-in person into the
+ *     organism (migration 0139; services/organism/app-join.ts).
  *   2026-11-21 — An extension action's `decision: 'person'` (services/extension/person-decision.ts).
  *   2026-11-13 — A comment names services/cortex/activation.ts, where the cortex activation moved
  *     (structure programme 2026-11, unit 4).
@@ -136,6 +138,12 @@ export interface OrganismRecord {
    *  nothing (services/organism-join-requests/requests.ts). Separate from `joinPolicy`, which governs joining
    *  by the organism's own id. */
   accessRequests?: 'on' | 'off';
+  /** The apps that may bring their signed-in person into this organism, each "owner/filename" as the
+   *  node knows the app. The organism's half of a two-hand rule: the person's half is the app's grant
+   *  holding organism:join, and only both together let an app join or remove its person (POST
+   *  /v1/organisms/:id/join and /leave, services/organism/app-join.ts). Unset or empty: no app may.
+   *  The organism's joinPolicy still decides what a join does. Set by the owners and admins. */
+  joinApps?: string[];
   moderationConfig: {
     flagsEnabled: boolean;
     autoHideThreshold: number;

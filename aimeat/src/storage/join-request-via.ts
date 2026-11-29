@@ -6,9 +6,11 @@
  *   of a JoinRequestVia ({ kind, ref, label }). One reader for both, so a stored value that is not
  *   that shape reads as "no source" in SQLite and PostgreSQL alike and never reaches a caller as a
  *   half-built object.
- * @structure parseJoinRequestVia()
+ *   It reads an organism's `joinApps` column too, the JSON text of a list of "owner/filename".
+ * @structure parseJoinRequestVia() · parseJoinApps()
  * @usage const via = parseJoinRequestVia(row.via);   // JoinRequestVia | undefined
  * @version-history
+ *   v1.1.0 — 2026-11-29 — parseJoinApps (migration 0139).
  *   v1.0.0 — 2026-11-12 — Initial (migration 0129).
  */
 import type { JoinRequestVia } from './types/organisms-federation.js';
@@ -31,4 +33,25 @@ export function parseJoinRequestVia(raw: unknown): JoinRequestVia | undefined {
   const v = (parsed && typeof parsed === 'object' ? parsed : {}) as Partial<JoinRequestVia>;
   if (typeof v.kind !== 'string' || !KINDS.has(v.kind) || typeof v.ref !== 'string' || !v.ref) return undefined;
   return { kind: v.kind, ref: v.ref, label: typeof v.label === 'string' ? v.label : v.ref };
+}
+
+/**
+ * The stored `joinApps` text of an organism as its list of "owner/filename", or undefined when the
+ * column is empty or not a list of such strings. A value that is not that shape names no app, so a
+ * damaged column never lets an app in.
+ */
+export function parseJoinApps(raw: unknown): string[] | undefined {
+  if (typeof raw !== 'string' || !raw) return undefined;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch (err) {
+    logger.warn('organism: the joinApps column does not parse; read as no app', {
+      error: err instanceof Error ? err.message : String(err),
+    });
+    return undefined;
+  }
+  if (!Array.isArray(parsed)) return undefined;
+  const apps = parsed.filter((a): a is string => typeof a === 'string' && /^[^/\s]+\/[^/\s]+$/.test(a));
+  return apps.length ? apps : undefined;
 }

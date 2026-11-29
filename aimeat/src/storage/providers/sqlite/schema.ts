@@ -12,6 +12,7 @@
  *   block 1), or upgrades crash with "no such column" before the ALTER runs.
  * @usage initializeSchema(db) from sqlite/index.ts constructor.
  * @version-history
+ *   2026-11-29 — organisms.joinApps (migration 0139).
  *   2026-11-27 — A package an earlier erasure left with its author's released name takes the
  *     pseudonym its authorGhii already holds (migration 0138, secaudit2026nov26).
  *   2026-11-19 — finance_vouchers.paymentMethod and its partial index (migration 0133).
@@ -140,6 +141,8 @@ export function initializeSchema(db: Database.Database): void {
   // and the app or page a join request was asked from.
   safeAddColumn('organisms', 'accessRequests', 'TEXT');
   safeAddColumn('join_requests', 'via', 'TEXT');
+  // The apps that may bring their signed-in person into the organism (mirrors Postgres migration 0139).
+  safeAddColumn('organisms', 'joinApps', 'TEXT');
   // Ownership split in two (mirrors Postgres migration 0038): `createdBy` is history and never moves,
   // `owners` is the authority and is plural. `creatorGhii` used to be both, so a handover rewrote who
   // made the organism, and a single owner had no way back once that account went unreachable. Both

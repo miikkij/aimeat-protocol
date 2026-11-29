@@ -6,6 +6,9 @@
  *   detail, update, delete, join and leave. Extracted from src/routes/organisms.ts to satisfy
  *   max-file-lines.
  * @version-history
+ *   2026-11-29 — POST /:id/join and /:id/leave take an app session holding organism:join, for its own
+ *     person and only on an organism that named the app (services/organism/app-join.ts). PUT takes
+ *     join_apps, the apps the organism names.
  *   2026-11-26 — GET /v1/organisms/waiting calls services/organism-read/waiting.ts organismWaitingFor,
  *     where its read moved unchanged; the list of everything that waits for a person reads the same
  *     service. The answer is unchanged.
@@ -123,6 +126,9 @@ import { organismForManager } from '../../services/organism-read/manager.js';
 import { listedOrganisms } from '../../services/organism-read/list.js';
 import { leaveOrganismAs } from '../../services/organism-read/leave.js';
 import { organismShownTo, organismToJoin } from '../../services/organism-read/member.js';
+import { APP_JOIN_SCOPE, appSessionRef, appJoinTarget } from '../../services/organism/app-join.js';
+import { appOrAgent } from '../../auth/app-or-agent.js';
+import type { JoinRequestVia } from '../../storage/types/organisms-federation.js';
 import { organismWaitingFor } from '../../services/organism-read/waiting.js';
 import { isOwnerInPerson, resolveIdentity } from '../../utils/gaii.js';
 import { requireRestScope } from '../../auth/rest-scope-gate.js';
@@ -338,7 +344,7 @@ export function registerOrganismCrudRoutes(router: Router, config: AimeatConfig,
     }
     const organism = gate.organism;
 
-    const { name, description, type, location, interests, join_policy, max_members, visibility, readme, member_visibility, agent_access, access_requests } = req.body ?? {};
+    const { name, description, type, location, interests, join_policy, max_members, visibility, readme, member_visibility, agent_access, access_requests, join_apps } = req.body ?? {};
 
     // Field validation, the update itself and the README memory key live in
     // services/organism/lifecycle.ts, shared with aimeat_organism_update.
@@ -347,6 +353,7 @@ export function registerOrganismCrudRoutes(router: Router, config: AimeatConfig,
       joinPolicy: join_policy, maxMembers: max_members, visibility, memberVisibility: member_visibility,
       agentAccess: agent_access, callerIsPerson: isOwnerInPerson(req.auth),
       accessRequests: access_requests,
+      joinApps: join_apps,
       // Making it public asks the node's publish gate (plan doc-mvcn6c7e4e5q, V4).
       publishGate: { caller: callerOf(req, config.nodeId, storage), ...(req.auth?.app ? { app: req.auth.app } : {}) },
     });
@@ -406,24 +413,36 @@ export function registerOrganismCrudRoutes(router: Router, config: AimeatConfig,
   /* ── POST /v1/organisms/:id/join — Join an organism ── */
   // `social:write` rather than organism:write, because that is the word aimeat_organism_join
   // publishes; the two doors reach the same service and must ask the same question.
-  router.post('/v1/organisms/:id/join', requireAuth(), requireRole('agent'), requireScope('social:write'), async (req, res) => {
+  // An app session joins its own person with organism:join, into an organism that named the app
+  // (services/organism/app-join.ts); every other caller meets the agent role and social:write as before.
+  router.post('/v1/organisms/:id/join', requireAuth(), appOrAgent(APP_JOIN_SCOPE, requireRole('agent'), requireScope('social:write')), async (req, res) => {
     const ghii = req.auth!.owner as string;
     const id = req.params.id as string;
     const { message } = req.body ?? {};
 
-    // The organism, and a private one answers an agent outside it as one that does not exist, so an
-    // id alone opens no private organism to an agent: services/organism-read/member.ts, which
-    // aimeat_organism_join asks too (developer approval 2026-11-14). The person in person joins as before.
-    const target = await organismToJoin(storage, id, { owner: ghii, inPerson: isOwnerInPerson(req.auth) });
-    if (!target.ok) {
-      res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'Organism not found'));
-      return;
+    let organism: OrganismRecord;
+    let via: JoinRequestVia | undefined;
+    const appRef = appSessionRef(req.auth);
+    if (appRef) {
+      const target = await appJoinTarget(storage, config, req.auth!, appRef, id);
+      if (!target.ok) { res.status(target.status).json(error(config.nodeId, target.code, target.message)); return; }
+      organism = target.organism;
+      via = target.via;
+    } else {
+      // The organism, and a private one answers an agent outside it as one that does not exist, so an
+      // id alone opens no private organism to an agent: services/organism-read/member.ts, which
+      // aimeat_organism_join asks too (developer approval 2026-11-14). The person in person joins as before.
+      const target = await organismToJoin(storage, id, { owner: ghii, inPerson: isOwnerInPerson(req.auth) });
+      if (!target.ok) {
+        res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'Organism not found'));
+        return;
+      }
+      organism = target.organism;
     }
-    const organism = target.organism;
 
     // Membership checks, capacity, the policy branch and the approver notifications live in
     // services/organism/lifecycle.ts, shared with aimeat_organism_join.
-    const result = await joinOrganism({ storage, config }, organism, ghii, message);
+    const result = await joinOrganism({ storage, config }, organism, ghii, message, via);
     if (!result.ok) {
       res.status(result.status).json(error(config.nodeId, result.code, result.message));
       return;
@@ -436,9 +455,15 @@ export function registerOrganismCrudRoutes(router: Router, config: AimeatConfig,
   });
 
   /* ── POST /v1/organisms/:id/leave — Leave an organism ── */
-  router.post('/v1/organisms/:id/leave', requireAuth(), requireRole('agent'), requireScope('organism:write'), async (req, res) => {
+  // An app session takes its own person out with organism:join, only of an organism that named the app.
+  router.post('/v1/organisms/:id/leave', requireAuth(), appOrAgent(APP_JOIN_SCOPE, requireRole('agent'), requireScope('organism:write')), async (req, res) => {
     const ghii = req.auth!.owner as string;
     const id = req.params.id as string;
+    const appRef = appSessionRef(req.auth);
+    if (appRef) {
+      const target = await appJoinTarget(storage, config, req.auth!, appRef, id);
+      if (!target.ok) { res.status(target.status).json(error(config.nodeId, target.code, target.message)); return; }
+    }
 
     // The organism read, then the membership removal, the roster/admin sync and the departed member's
     // agents and workspace roles (revokeDepartedMemberAccess, services/organism/lifecycle.ts):

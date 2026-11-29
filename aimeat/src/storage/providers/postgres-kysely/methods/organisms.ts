@@ -7,6 +7,8 @@
  *   from the Prisma implementation against the same tables. deleteOrganism cascades to memberships /
  *   join-requests / reputation / board rows / all `organism.{id}.*` memory + versions + schema locks.
  * @version-history
+ *   v1.11.0 — 2026-11-29 — Organism.joinApps (migration 0139): a JSON array in a TEXT column, read by
+ *     storage/join-request-via.ts parseJoinApps.
  *   v1.10.0 — 2026-11-12 — Organism.accessRequests and JoinRequest.via (migration 0129): read and
  *     written; `via` is a JSON object in a TEXT column, read by storage/join-request-via.ts.
  *   v1.9.0 — 2026-11-11 — deleteOrganism also removes the organism's workspace rows and their
@@ -33,7 +35,7 @@ import type {
 import type { JoinRequest, Organism, OrganismMembership, PendingApproval } from '../db-types.js';
 import type { PostgresKyselyStorage } from '../index.js';
 import { jsonb, dbError } from '../helpers.js';
-import { parseJoinRequestVia } from '../../../join-request-via.js';
+import { parseJoinRequestVia, parseJoinApps } from '../../../join-request-via.js';
 
 const iso = (t: Date | string): string => (t instanceof Date ? t : new Date(t)).toISOString();
 const isoOpt = (t: Date | string | null | undefined): string | undefined => (t == null ? undefined : iso(t));
@@ -53,6 +55,7 @@ function toOrg(r: Selectable<Organism>): OrganismRecord {
     visibility: r.visibility as OrganismRecord['visibility'], memberVisibility: (r.memberVisibility ?? undefined) as OrganismRecord['memberVisibility'],
     agentAccess: (r.agentAccess ?? undefined) as OrganismRecord['agentAccess'],
     accessRequests: (r.accessRequests ?? undefined) as OrganismRecord['accessRequests'],
+    ...(parseJoinApps(r.joinApps) ? { joinApps: parseJoinApps(r.joinApps) } : {}),
     moderationConfig: r.moderationConfig as OrganismRecord['moderationConfig'], memoryNamespace: r.memoryNamespace,
     semantic: (r.semantic ?? undefined) as OrganismRecord['semantic'], archived: r.archived ? true : undefined,
     archivedAt: isoOpt(r.archivedAt), archivedBy: r.archivedBy ?? undefined, createdAt: iso(r.createdAt), updatedAt: iso(r.updatedAt),
@@ -88,6 +91,7 @@ export const organismMethods = {
       joinPolicy: r.joinPolicy, maxMembers: r.maxMembers, visibility: r.visibility, memberVisibility: r.memberVisibility ?? null,
       agentAccess: r.agentAccess ?? null,
       accessRequests: r.accessRequests ?? null,
+      joinApps: r.joinApps?.length ? JSON.stringify(r.joinApps) : null,
       moderationConfig: jsonb(r.moderationConfig), memoryNamespace: r.memoryNamespace, semantic: jsonb(r.semantic ?? null),
       archived: r.archived ?? false, archivedAt: r.archivedAt ? new Date(r.archivedAt) : null, archivedBy: r.archivedBy ?? null,
       createdAt: new Date(r.createdAt), updatedAt: new Date(r.updatedAt ?? r.createdAt),
@@ -130,6 +134,7 @@ export const organismMethods = {
       if ('location' in data) data.location = jsonb(data.location ?? null);
       if ('moderationConfig' in data) data.moderationConfig = jsonb(data.moderationConfig);
       if ('semantic' in data) data.semantic = jsonb(data.semantic ?? null);
+      if ('joinApps' in data) data.joinApps = Array.isArray(data.joinApps) && data.joinApps.length ? JSON.stringify(data.joinApps) : null;
       if (typeof data.createdAt === 'string') data.createdAt = new Date(data.createdAt);
       if (typeof data.updatedAt === 'string') data.updatedAt = new Date(data.updatedAt);
       if (typeof data.archivedAt === 'string') data.archivedAt = new Date(data.archivedAt);

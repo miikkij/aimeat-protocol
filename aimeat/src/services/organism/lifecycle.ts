@@ -32,6 +32,9 @@
  *   const r = await createOrganismRecord({ storage, config }, ownerName, { name, visibility });
  *   if (!r.ok) { res.status(r.status).json(error(config.nodeId, r.code, r.message)); return; }
  * @version-history
+ *   2026-11-29 — updateOrganismRecord takes joinApps (services/organism/app-join.ts joinAppsUpdate).
+ *     joinOrganism takes the app a join came through: a request names it, and the joiner's and the
+ *     creator's feeds say it.
  *   2026-11-13 — deleteOrganismRecords: the delete sequence of DELETE /v1/organisms/:id, moved from
  *     routes/organisms/crud.ts. Its storage delete is ordered against the classification audit's
  *     writes, so an audit row that is being written during the delete does not outlive the organism.
@@ -91,6 +94,8 @@ import { isOrganismOwner } from './ownership.js';
 import { AGENT_ACCESS_VALUES, agentAccessOf, type AgentAccess } from './agent-access.js';
 import { ACCESS_REQUESTS_VALUES, membershipRefusal, fileJoinRequest, type AccessRequests } from '../organism-join-requests/requests.js';
 import { revokeDepartedMemberAccess } from '../invitations.js';
+import { joinAppsUpdate } from './app-join.js';
+import type { JoinRequestVia } from '../../storage/types/organisms-federation.js';
 import { isRaiseToPublic } from '../publish-gate.js';
 import { publishAskOf, type PublishAsk } from '../publish-requests/ask.js';
 import { fileAskForDoor, type DoorAsk, type PublishGateInput } from '../publish-requests/door.js';
@@ -337,6 +342,8 @@ export interface UpdateOrganismInput {
   agentAccess?: unknown;
   /** 'on' | 'off': whether a person an app or page of this organism refused may ask for access. */
   accessRequests?: unknown;
+  /** The apps that may bring their signed-in person in, each "owner/filename" (services/organism/app-join.ts). */
+  joinApps?: unknown;
   readme?: unknown;
   /** The caller is the person in person (isOwnerPrincipal), not an agent: needed to widen agentAccess. */
   callerIsPerson?: boolean;
@@ -424,6 +431,13 @@ export async function updateOrganismRecord(
     }
     updates.accessRequests = input.accessRequests as AccessRequests;
   }
+  if (input.joinApps !== undefined) {
+    // Each entry an app the node knows, kept as the node names it: an app ref the organism names is
+    // compared with the app a session belongs to, so a misspelt or stale entry must not stand.
+    const apps = await joinAppsUpdate(storage, input.joinApps);
+    if (!apps.ok) return refuse(apps.status, apps.code, apps.message);
+    updates.joinApps = apps.joinApps;
+  }
   if (input.maxMembers !== undefined) {
     const n = Number(input.maxMembers);
     if (!Number.isFinite(n) || n < 1) return refuse(400, 'INVALID_INPUT', 'max_members must be a positive number');
@@ -473,13 +487,15 @@ export type JoinOrganismResult =
  * `approval_required` one records a join request and tells the creator plus every admin, with the
  * approve/reject actions on the notification itself; an `invite_only` one refuses.
  *
- * `joinerOwner` is the bare owner name (the key membership rows use).
+ * `joinerOwner` is the bare owner name (the key membership rows use). `via` is the app the join came
+ * through (services/organism/app-join.ts): a request names it, and both feeds say it.
  */
 export async function joinOrganism(
   deps: OrganismDeps,
   organism: OrganismRecord,
   joinerOwner: string,
   message?: unknown,
+  via?: JoinRequestVia,
 ): Promise<OrganismRefusal | JoinOrganismResult> {
   const { storage, config } = deps;
   const id = organism.id;
@@ -511,13 +527,13 @@ export async function joinOrganism(
     void recordAccountEvent(storage, {
       ownerGhii: joinerGhii, kind: 'organism_joined', actorGaii: joinerGhii,
       subject: id, link: `/v1/organism/${encodeURIComponent(id)}`,
-      data: { name: organism.name || id },
+      data: { name: organism.name || id, ...(via ? { app: via.label, app_ref: via.ref } : {}) },
     }, config);
     if (organism.createdBy && organism.createdBy !== joinerOwner) {
       void recordAccountEvent(storage, {
         ownerGhii: accountGhii(organism.createdBy, config.nodeId), kind: 'organism_member_joined', actorGaii: joinerGhii,
         subject: id, link: `/v1/organism/${encodeURIComponent(id)}`,
-        data: { name: organism.name || id, who: localAccountName(joinerOwner) },
+        data: { name: organism.name || id, who: localAccountName(joinerOwner), ...(via ? { app: via.label, app_ref: via.ref } : {}) },
       }, config);
     }
     return { ok: true, outcome: 'joined', membership };
@@ -526,7 +542,7 @@ export async function joinOrganism(
   if (organism.joinPolicy === 'approval_required') {
     // The record, the one-open-request rule, the wait after a declined request and the approvers'
     // notices are services/organism-join-requests/requests.ts, which an access request files through too.
-    const filed = await fileJoinRequest(deps, organism, joinerOwner, { message });
+    const filed = await fileJoinRequest(deps, organism, joinerOwner, { message, ...(via ? { via } : {}) });
     if (!filed.ok) return filed;
     return { ok: true, outcome: 'pending', joinRequest: filed.joinRequest };
   }

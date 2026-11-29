@@ -476,6 +476,38 @@
         return { orgId: org.id, wsId: made.ws, name, created: true, orgCreated: org.created };
       },
       /**
+       * Add the signed-in person to an organism that named this app (its `join_apps`), by the
+       * organism's own join policy: POST /v1/organisms/:id/join. The app declares organism:join in its
+       * aimeat-scopes and the person approves it when they sign in. The node checks the app from the
+       * session it signed, so an organism that did not name this app refuses (NOT_APPS_ORGANISM, or
+       * NOT_FOUND for a private one), whatever id the page sends.
+       * @param {string} orgId
+       * @param {{ message?: string }} [opts]  A message the owners read when the organism asks for approval.
+       * @returns {Promise<{ status: 'joined' | 'pending' | 'member' }>}  'pending': a request waits for
+       *   the organism's owners; 'member': the person already was one.
+       */
+      async join(orgId, opts) {
+        var body = opts && typeof opts.message === "string" ? { message: opts.message } : {};
+        var res = await h.authFetch(orgPath2(orgId) + "/join", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+        if (res && res.ok === false) {
+          if (res.error && res.error.code === "ALREADY_MEMBER") return { status: "member" };
+          throw h.fail(res, "Failed to join the organism");
+        }
+        var d = dataOf(res);
+        return { status: d && d.status === "pending" ? "pending" : "joined" };
+      },
+      /**
+       * Take the signed-in person out of an organism that named this app: POST /v1/organisms/:id/leave,
+       * with the same permission and the same check as join().
+       * @param {string} orgId
+       * @returns {Promise<{ left: true }>}
+       */
+      async leave(orgId) {
+        var res = await h.authFetch(orgPath2(orgId) + "/leave", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
+        if (res && res.ok === false) throw h.fail(res, "Failed to leave the organism");
+        return { left: true };
+      },
+      /**
        * Keep the app's workspace choice in the owner's memory under `<appKey>.workspace`, as
        * { orgId, wsId } with visibility 'owner' (the owner and their own agents read it). `{ private:
        * true }` keeps the choice of no shared workspace instead. Writes through AIMEAT.data.set when

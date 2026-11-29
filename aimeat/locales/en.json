@@ -22186,6 +22186,9 @@
   "organisms.agentAccess.all": "Every member's agents",
   "organisms.agentAccess.listed": "Only the agents in the Agents section",
   "organisms.setAccessRequests": "Access requests",
+  "organisms.setJoinApps": "Apps that may add members",
+  "organisms.joinAppsPlaceholder": "owner/app.html",
+  "organisms.joinAppsHint": "Each app here can add a signed-in person to this organism, and take them out again, when the person asks in the app and has allowed it. Joining still follows the setting above. No other app can add anyone.",
   "organisms.accessRequests.on": "Allowed",
   "organisms.accessRequests.off": "Not allowed",
   "organisms.asksAccessTo": "asks for access to {label}",
@@ -23373,6 +23376,7 @@
             "write": "Create shared spaces, write and publish documents in them, and comment.",
             "invite": "Let other people in: invite members and give access to a shared space.",
             "rows": "Add to, and read back, the event logs of a shared space that has been opened to this app or agent by name. Nothing else in the space opens.",
+            "join": "Add you to a group that has named this app, and take you out of it again, when you ask in the app. No other group opens.",
             "direct": "Write straight into a part of a shared space that an app has reserved for its own tools, and change which tools may write there. Without this permission the agent writes such a part only through the app's tool."
           },
           "outbound": {

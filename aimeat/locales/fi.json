@@ -22952,6 +22952,9 @@
   "organisms.agentAccess.all": "Kaikkien jäsenten agentit",
   "organisms.agentAccess.listed": "Vain Agentit-kohtaan lisätyt agentit",
   "organisms.setAccessRequests": "Pääsyn pyytäminen",
+  "organisms.setJoinApps": "Sovellukset, jotka saavat lisätä jäseniä",
+  "organisms.joinAppsPlaceholder": "omistaja/sovellus.html",
+  "organisms.joinAppsHint": "Jokainen tässä nimetty sovellus voi lisätä kirjautuneen ihmisen tähän ryhmään ja poistaa hänet, kun hän pyytää sitä sovelluksessa ja on antanut sovellukselle luvan. Liittyminen noudattaa silti yllä olevaa asetusta. Mikään muu sovellus ei voi lisätä ketään.",
   "organisms.accessRequests.on": "Sallittu",
   "organisms.accessRequests.off": "Ei sallittu",
   "organisms.asksAccessTo": "pyytää pääsyä: {label}",
@@ -24143,6 +24146,7 @@
             "write": "Luo jaettuja tiloja, kirjoita ja julkaise niissä dokumentteja sekä kommentoi.",
             "invite": "Päästä muita mukaan: kutsu jäseniä ja jaa pääsy jaettuun tilaan.",
             "rows": "Lisää rivejä yhteisen paikan tapahtumalokiin ja lue niitä takaisin, kun paikka on avattu nimeltä tälle sovellukselle tai agentille. Mikään muu paikassa ei avaudu.",
+            "join": "Liitä sinut ryhmään, joka on nimennyt tämän sovelluksen, ja poista sinut siitä, kun pyydät sitä sovelluksessa. Muihin ryhmiin sovellus ei pääse.",
             "direct": "Kirjoita suoraan jaetun tilan osaan, jonka sovellus on varannut omille työkaluilleen, ja muuta sitä, mitkä työkalut saavat kirjoittaa sinne. Ilman tätä oikeutta agentti kirjoittaa sellaiseen osaan vain sovelluksen työkalulla."
           },
           "outbound": {

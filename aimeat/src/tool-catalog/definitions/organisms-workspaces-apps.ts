@@ -61,6 +61,8 @@
  *     expected_version and aimeat_workspace_update apps, as the node's MCP always did; the loose
  *     update fields keep z.any(), because both surfaces accept them as a JSON string too
  *     (secaudit 2026-10 follow-up, Part B).
+ *   2026-11-29 — aimeat_organism_update takes `join_apps`: the apps that may add their person to the
+ *     organism with organism:join (services/organism/app-join.ts).
  *   2026-11-12 — aimeat_organism_update takes `access_requests` (on | off).
  *   2026-10-05 — The group is declared `as const satisfies`, its exact field schemas are here, and each
  *     definition carries its annotations, scope and surfaces (secaudit 2026-10, M3).
@@ -672,6 +674,7 @@ export const organismsWorkspacesAppsTools = [
             // As PUT /v1/organisms/:id takes them on organism:write (unit 3b).
             ...ORGANISM_PLACE_AND_ROSTER_INPUT,
             access_requests: { type: 'string', required: false, enum: ['on', 'off'], description: 'Whether a person refused by an app or a page that is opened to this organism\'s members may ask for access from the refusal page: "on" (the default; each request comes to the owners and admins to decide, see aimeat_organism_join_requests) or "off" (nothing can be asked, and the refusal page offers nothing). Separate from join_policy.' },
+            join_apps: { type: 'array', required: false, description: 'The apps that may add their signed-in person to this organism and take them out again, each "owner/filename" (e.g. "alice/club.html"); the whole list, [] for none. Only these apps, and only for a person who approved the app\'s organism:join permission; the join_policy still decides (open joins at once, approval_required files a request naming the app, invite_only refuses). No other organism opens to the app, the owner\'s own ones included.', zod: z.array(z.string().max(INPUT_LIMITS.name)).max(20) },
         },
     },
     {

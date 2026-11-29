@@ -18,6 +18,8 @@
  *   <OrganismSettings org ghii isCreator isMember canEdit showToast confirm onBack onChanged onLeave onDeleted />
  * @version-history
  *   v1.15.0 -- 2026-11-20 -- "Who sees" has the check line that shows the value report per member to the creators and admins (per-member-setting.js), with its question mark organism.value_per_member; only a creator changes it.
+ *   v1.15.0 -- 2026-11-29 -- "Who gets in" has the apps that may add members (join_apps), as tags
+ *     "owner/filename", with a sentence on what they do. Sent only when changed.
  *   v1.14.0 -- 2026-11-12 -- "Who gets in" has the Access requests choice (access_requests, on or off) with its question mark, organism.access_requests. Sent only when changed.
  *   v1.13.1 -- 2026-11-10 -- Fresher org data replaces each untouched field on its own. It replaced the whole form or nothing, so with one field touched, an Agents setting changed elsewhere stayed at its old value and the save sent it back.
  *   v1.13.0 -- 2026-10-27 -- A refused save shows each field's message under the name, description or type field (Fields `errors`, js/field-errors.js); the name and description stop at the server's limits (wish wish-sy-tteiden-validointi-pituusrajat-ja-roskan-torjunta-palveli).
@@ -90,6 +92,7 @@ export function OrganismSettings({ org, isCreator, isMember, canEdit, showToast,
     member_visibility: org.memberVisibility || 'authenticated',
     agent_access: org.agentAccess === 'listed' ? 'listed' : 'all',
     access_requests: org.accessRequests === 'off' ? 'off' : 'on',
+    join_apps: [...(org.joinApps || [])],
     interests: [...(org.interests || [])],
   }), [org]);
   const [form, setForm] = useState(baseline);
@@ -115,6 +118,7 @@ export function OrganismSettings({ org, isCreator, isMember, canEdit, showToast,
     || form.member_visibility !== baseline.member_visibility
     || form.agent_access !== baseline.agent_access
     || form.access_requests !== baseline.access_requests
+    || form.join_apps.join(' ') !== baseline.join_apps.join(' ')
     || form.interests.join(' ') !== baseline.interests.join(' ');
 
   const saveEdit = async () => {
@@ -130,6 +134,7 @@ export function OrganismSettings({ org, isCreator, isMember, canEdit, showToast,
         // Sent only when changed: an unchanged setting is no request to change it.
         ...(form.agent_access !== baseline.agent_access ? { agent_access: form.agent_access } : {}),
         ...(form.access_requests !== baseline.access_requests ? { access_requests: form.access_requests } : {}),
+        ...(form.join_apps.join(' ') !== baseline.join_apps.join(' ') ? { join_apps: form.join_apps } : {}),
       });
       if (result?.ok !== false) { showToast(t('organisms.updated') || 'Organism updated'); onChanged?.(); }
       else showToast(result?.error?.message || (t('organisms.updateError') || 'Failed to update'));
@@ -280,6 +285,9 @@ export function OrganismSettings({ org, isCreator, isMember, canEdit, showToast,
           <${Choice} label=${label('setAccessRequests', 'Access requests')} value=${form.access_requests} onChange=${(id) => setForm(f => ({ ...f, access_requests: id }))}
             help="organism.access_requests"
             options=${ACCESS_REQUESTS.map(id => ({ value: id, label: t(`organisms.accessRequests.${id}`) || id }))} />
+          <${TagInput} label=${label('setJoinApps', 'Apps that may add members')} tags=${form.join_apps}
+            onChange=${(tags) => setForm(f => ({ ...f, join_apps: tags }))} placeholder=${t('organisms.joinAppsPlaceholder') || 'owner/app.html'} />
+          <${Note} kind="meta">${t('organisms.joinAppsHint') || 'Each app here can add a signed-in person to this organism when the person asks in the app and has allowed it. Joining still follows the setting above. No other app can.'}<//>
           <//>
         <//>
 

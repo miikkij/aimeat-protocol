@@ -88,6 +88,7 @@
  *   2026-09-29 — aimeat_workspace_comments passes the agent's classification reader to listComments
  *     (TARGET-082 V4).
  *   2026-09-29 — aimeat_organism_search passes the agent's classification reader (TARGET-082).
+ *   2026-11-29 — aimeat_organism_update takes join_apps and answers the list it set.
  *   2026-11-12 — aimeat_organism_update takes access_requests; registers the join-request tools
  *     (mcp/organism-join-requests.ts).
  *   2026-09-28 — aimeat_organism_update takes agent_access; an agent can narrow it, never widen it.
@@ -667,7 +668,7 @@ export function registerOrganismsTools(
             inputSchema: zodShapeFor('aimeat_organism_update'),
             annotations: annotationsFor('aimeat_organism_update'),
         },
-        async ({ organism_id, name, description, readme, interests, join_policy, visibility, agent_access, access_requests, location, max_members, member_visibility }) => {
+        async ({ organism_id, name, description, readme, interests, join_policy, visibility, agent_access, access_requests, join_apps, location, max_members, member_visibility }) => {
             // The read and the owner-or-admin rule: services/organism-read/manager.ts, which
             // PUT /v1/organisms/:id asks too.
             const gate = await organismForManager(storage, organism_id, { owner: getOwnerName() });
@@ -682,6 +683,7 @@ export function registerOrganismsTools(
                 // An MCP session is always an agent, never the person in person.
                 agentAccess: agent_access, callerIsPerson: false,
                 accessRequests: access_requests,
+                joinApps: join_apps,
                 // Making it public asks the node's publish gate, as PUT /v1/organisms/:id does.
                 publishGate: { caller: caller() },
             });
@@ -689,6 +691,7 @@ export function registerOrganismsTools(
             emitResourceUpdated(agentGaii, `aimeat://organisms/${encodeURIComponent(organism_id)}`);
             return { content: [{ type: 'text' as const, text: JSON.stringify({
                 updated: true, organism_id, name: result.organism.name, visibility: result.organism.visibility, readme_set: result.readmeSet,
+                ...(join_apps !== undefined ? { join_apps: result.organism.joinApps ?? [] } : {}),
                 ...(result.publishRequest ? { publish_request: result.publishRequest } : {}),
                 ...(result.warnings ? { warnings: result.warnings } : {}),
             }) }] };

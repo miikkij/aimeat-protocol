@@ -8,6 +8,8 @@
  * @structure organismMethods
  * @usage Object.assign(SqliteStorage.prototype, organismMethods) in ../index.ts
  * @version-history
+ *   v1.5.0 — 2026-11-29 — organisms.joinApps (migration 0139): a JSON array in a TEXT column, read by
+ *     storage/join-request-via.ts parseJoinApps.
  *   v1.4.0 — 2026-11-26 — listJoinRequestsForOrgs: join requests for many organisms in one query.
  *   v1.3.0 — 2026-11-12 — organisms.accessRequests and join_requests.via (migration 0129): read and
  *     written; `via` is a JSON object in a TEXT column, read by storage/join-request-via.ts.
@@ -26,7 +28,7 @@ import type {
 import type { SqliteStorage } from '../index.js';
 import { logger } from '../../../../utils/logger.js';
 import * as revisionRepo from '../repos/workspace-row-revisions.js';
-import { parseJoinRequestVia } from '../../../join-request-via.js';
+import { parseJoinRequestVia, parseJoinApps } from '../../../join-request-via.js';
 
 /** The organism `owners` JSON array, or the single owner the row had before the column existed. */
 function parseOwners(raw: unknown, creatorGhii: string): string[] {
@@ -57,9 +59,9 @@ export const organismMethods = {
   async createOrganism(this: SqliteStorage, record: OrganismRecord): Promise<OrganismRecord> {
     this.db.prepare(
       `INSERT INTO organisms (id, name, description, type, location, interests, creatorGhii, createdBy, owners, admins,
-       members, agentGaiis, boardId, joinPolicy, maxMembers, visibility, memberVisibility, agentAccess, accessRequests, moderationConfig,
+       members, agentGaiis, boardId, joinPolicy, maxMembers, visibility, memberVisibility, agentAccess, accessRequests, joinApps, moderationConfig,
        memoryNamespace, semantic, createdAt, updatedAt, archived, archivedAt, archivedBy)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     ).run(
       record.id, record.name, record.description, record.type,
       record.location ? JSON.stringify(record.location) : null,
@@ -72,6 +74,7 @@ export const organismMethods = {
       record.memberVisibility ?? null,
       record.agentAccess ?? null,
       record.accessRequests ?? null,
+      record.joinApps?.length ? JSON.stringify(record.joinApps) : null,
       JSON.stringify(record.moderationConfig), record.memoryNamespace,
       record.semantic ? JSON.stringify(record.semantic) : null,
       record.createdAt, record.updatedAt,
@@ -125,7 +128,7 @@ export const organismMethods = {
     this.db.prepare(
       `UPDATE organisms SET name = ?, description = ?, type = ?, location = ?, interests = ?,
        creatorGhii = ?, createdBy = ?, owners = ?, admins = ?, members = ?, agentGaiis = ?, boardId = ?,
-       joinPolicy = ?, maxMembers = ?, visibility = ?, memberVisibility = ?, agentAccess = ?, accessRequests = ?, moderationConfig = ?,
+       joinPolicy = ?, maxMembers = ?, visibility = ?, memberVisibility = ?, agentAccess = ?, accessRequests = ?, joinApps = ?, moderationConfig = ?,
        memoryNamespace = ?, semantic = ?, createdAt = ?, updatedAt = ?,
        archived = ?, archivedAt = ?, archivedBy = ? WHERE id = ?`
     ).run(
@@ -140,6 +143,7 @@ export const organismMethods = {
       updated.memberVisibility ?? null,
       updated.agentAccess ?? null,
       updated.accessRequests ?? null,
+      updated.joinApps?.length ? JSON.stringify(updated.joinApps) : null,
       JSON.stringify(updated.moderationConfig), updated.memoryNamespace,
       updated.semantic ? JSON.stringify(updated.semantic) : null,
       updated.createdAt, updated.updatedAt,
@@ -230,6 +234,8 @@ export const organismMethods = {
     if (row.archived) record.archived = true;
     if (row.archivedAt) record.archivedAt = row.archivedAt as string;
     if (row.archivedBy) record.archivedBy = row.archivedBy as string;
+    const joinApps = parseJoinApps(row.joinApps);
+    if (joinApps) record.joinApps = joinApps;
     return record;
   },
   // ── Memberships ──

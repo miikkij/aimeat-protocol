@@ -2100,6 +2100,7 @@ export interface Organism {
   memberVisibility: string | null;
   agentAccess: string | null;
   accessRequests: string | null;
+  joinApps: string | null;
   memoryNamespace: string;
   moderationConfig: Json;
   name: string;
