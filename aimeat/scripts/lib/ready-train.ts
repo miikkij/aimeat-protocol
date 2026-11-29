@@ -38,6 +38,8 @@
  *   await ensureTrain(cfg);
  *   const verdicts = await runBatch(trainDeps(cfg), entries, batchId);
  * @version-history
+ *   v1.7.0 — 2026-11-29 — The four suites that take minutes each (NIGHTLY_ONLY_SUITES) run only at night,
+ *     unless their own file changed or they were red last time.
  *   v1.6.0 — 2026-11-29 — At most MAX_SUITES reached suites a run (capSuites), what was red always;
  *     the compile runs only when its inputs changed since the last build (BUILD_INPUTS), and a page,
  *     style or locale change copies the assets alone.
@@ -81,6 +83,13 @@ const BUILD_INPUTS = ['aimeat/src', 'aimeat/bin', 'aimeat/public/lib', 'aimeat/t
 
 /** The most suites pnpm ready runs for a change: the rest wait for the nightly or `--full` (Jouni, 2026-11-29). */
 export const MAX_SUITES = 10;
+
+/**
+ * Suites that take minutes each (measured in the 2026-11-28 sweep: e2e-connect-cli 15 to 29 min, the
+ * others 5 to 7): the nightly runs them, pnpm ready only when the suite's own file changed or it was
+ * red in the session's last run (Jouni, 2026-11-29).
+ */
+export const NIGHTLY_ONLY_SUITES = new Set(['e2e-connect-cli', 'e2e-setup-code', 'e2e-federation-peer-consent', 'e2e-two-process-leases']);
 
 const NAME_NOISE = new Set(['index', 'test', 'tests', 'aimeat', 'routes', 'route', 'service', 'services', 'storage', 'methods', 'providers', 'public', 'views', 'profile', 'shared', 'utils', 'helpers', 'postgres', 'kysely', 'sqlite']);
 const nameTokens = (s: string): string[] => s.toLowerCase().split(/[^a-z0-9]+/).filter(t => t.length >= 4 && !NAME_NOISE.has(t));
@@ -432,7 +441,9 @@ export function trainDeps(cfg: TrainConfig): BatchDeps {
             const storage = scope.code.some(f => f.startsWith('aimeat/src/storage/'));
             // At most MAX_SUITES of the reached suites, the ones named most like the change; what was
             // red always runs again. The nightly and --full run the rest (Jouni, 2026-11-29).
-            const capped = capSuites(scope.suites, only ?? scope.code);
+            const ownFileChanged = (s: string): boolean => scope.code.includes(`aimeat/test/${s}.ts`);
+            const slowLeft = scope.suites.filter(s => NIGHTLY_ONLY_SUITES.has(s) && !ownFileChanged(s));
+            const capped = capSuites(scope.suites.filter(s => !slowLeft.includes(s)), only ?? scope.code);
             const sqliteSuites = [...new Set([...capped.run, ...red.suites.filter(s => s.startsWith('sqlite:')).map(s => s.slice(7))])].sort();
             const pgSuites = [...new Set([...(storage ? capped.run : []), ...red.suites.filter(s => s.startsWith('postgres:')).map(s => s.slice(9))])].sort();
             const frontOnly = scope.code.every(f => FRONT_ONLY.test(f));
@@ -454,6 +465,7 @@ export function trainDeps(cfg: TrainConfig): BatchDeps {
                 sqliteSuites.length ? `SQLite: ${sqliteSuites.join(', ')}` : '',
                 pgSuites.length ? `PostgreSQL: ${pgSuites.join(', ')}` : (sqliteSuites.length ? 'PostgreSQL only for a storage change' : ''),
                 capped.left ? `${capped.left} more reached suite(s) wait for the nightly or --full` : '',
+                slowLeft.length ? `the slow ${slowLeft.join(', ')} wait for the nightly` : '',
                 'CI runs on main after the push; the nightly runs the full sweep.',
             ].filter(Boolean).join('. '));
             return stages;
