@@ -201,6 +201,10 @@
       "count": 1,
       "reason": "DEBT"
     },
+    "src/mcp/skills-extension.ts :: map :: entryCache": {
+      "count": 1,
+      "reason": "Each process keeps the skill entries it computed, keyed by caller, ref, registry version and updatedAt; a republish bumps the version, so no process answers a changed skill from it, and a second process computes its own digests once."
+    },
     "src/mcp/apps-ui.ts :: let :: cachedPage": {
       "count": 1,
       "reason": "DEBT"

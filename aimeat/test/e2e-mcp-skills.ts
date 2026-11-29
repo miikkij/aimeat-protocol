@@ -21,23 +21,17 @@
  *   v1.0.0 — 2026-11-29 — Initial (wish-skills-over-mcp-noden-skillit-mcp-n-skills-laajennuksena).
  */
 import { createHash } from 'node:crypto';
+import { BASE, test, assert, finish } from './helpers/harness.js';
 import { registerOwner } from './helpers/owner-login.js';
 import { makeAgent, openSession, mcpRpc, type McpAgent } from './helpers/mcp-session.js';
 
-const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const MODERN = '2026-07-28';
 const SKILLS = 'io.modelcontextprotocol/skills';
 
-let passed = 0;
-let failed = 0;
-async function test(name: string, fn: () => Promise<void>) {
-    try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-    catch (err: any) { failed++; console.error(`  ❌ ${name}: ${err.message}`); }
-}
-function assert(cond: unknown, msg: string): asserts cond { if (!cond) throw new Error(msg); }
 const sha = (text: string) => `sha256:${createHash('sha256').update(Buffer.from(text, 'utf8')).digest('hex')}`;
 
-interface Answer { status: number; body: any; chars: number }
+/** One JSON-RPC answer; `isError` when the request was refused (a JSON-RPC error, no result). */
+interface Answer { status: number; body: any; chars: number; isError: boolean }
 
 let rpcId = 0;
 /** One modern POST with the per-request envelope. */
@@ -65,7 +59,7 @@ async function modern(token: string, method: string, params: Record<string, unkn
     const dataLine = text.split('\n').find(l => l.startsWith('data:'));
     let body: any;
     try { body = JSON.parse(dataLine ? dataLine.slice(5) : text); } catch { body = { _raw: text.slice(0, 300) }; }
-    return { status: res.status, body, chars: text.length };
+    return { status: res.status, body, chars: text.length, isError: !!body?.error && body?.result === undefined };
 }
 
 /** Every page of skills/list, following nextCursor. */
@@ -183,10 +177,10 @@ await test('FAILURE: another owner\'s agent finds alice\'s private skill neither
     const { skills } = await listAll(bobAgent.token);
     assert(!skills.some((s: any) => s.uri.includes(`/user/${alice.name}/`)), 'bob\'s agent lists alice\'s skill');
     const g = await modern(bobAgent.token, 'skills/get', { uri: alphaUri });
-    assert(g.body?.error?.code === -32602 && !g.body.result, `skills/get: ${JSON.stringify(g.body).slice(0, 300)}`);
+    assert(g.isError && g.body.error.code === -32602, `skills/get: ${JSON.stringify(g.body).slice(0, 300)}`);
     const read = await modern(bobAgent.token, 'resources/read', { uri: guideUri });
     // The refusal is the access rule's (resource not found), not a header refusal (-32020).
-    assert(read.body?.error && read.body.error.code !== -32020 && !read.body.result, `resources/read: ${JSON.stringify(read.body).slice(0, 300)}`);
+    assert(read.isError && read.body.error.code !== -32020, `resources/read: ${JSON.stringify(read.body).slice(0, 300)}`);
     assert(!JSON.stringify(read.body).includes('version of the guide'), 'the guide text reached bob\'s agent');
 });
 
@@ -200,7 +194,7 @@ await test('FAILURE: without memory:read the listing is empty, and a node skill 
 await test('FAILURE: a malformed or traversing address is refused', async () => {
     for (const uri of [`skill://user/${alice.name}/${ALPHA}/../${BETA}/SKILL.md`, 'skill://nowhere/x/SKILL.md', `skill://user/${alice.name}/SKILL.md`]) {
         const g = await modern(agent.token, 'skills/get', { uri });
-        assert(g.body?.error && !g.body.result, `${uri}: ${JSON.stringify(g.body).slice(0, 200)}`);
+        assert(g.isError, `${uri}: ${JSON.stringify(g.body).slice(0, 200)}`);
     }
 });
 
@@ -226,5 +220,4 @@ await test('at production size the listing comes in pages of 100, each skill onc
     console.log(`     pages ${pages.length}, skills ${skills.length}, largest page ${Math.max(...pages.map(p => p.chars))} characters`);
 });
 
-console.log(`\n  ${passed} passed, ${failed} failed`);
-process.exit(failed > 0 ? 1 : 0);
+finish();

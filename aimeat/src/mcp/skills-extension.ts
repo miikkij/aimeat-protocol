@@ -50,6 +50,7 @@ const CACHE_HINT = { ttlMs: 60_000, cacheScope: 'private' as const };
 
 /** Entries kept in the digest cache before the oldest go. */
 const ENTRY_CACHE_MAX = 5_000;
+// process-local: nothing breaks; a second process computes its own digests once per skill version.
 const entryCache = new Map<string, Skill>();
 
 /** The bytes of one stored file: base64 when its index entry says so, else UTF-8 text. */
