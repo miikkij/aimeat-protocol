@@ -1450,6 +1450,8 @@ const ALL_SUITES = [
     // The MCP Skills extension on that path: skills/list, skills/get and resources/read of skill://,
     // per caller, in pages at production size, and the refusals.
     'test/e2e-mcp-skills.ts',
+    // URL-mode elicitation of the allow address for a missing permission, on both eras, and the refusals.
+    'test/e2e-mcp-elicitation.ts',
     // Self-spawns its own server with the app origin ON (the shared one pins it OFF), the same
     // way e2e-app-origin does: an app's public address only exists when that flag is set.
     'test/e2e-mcp-orientation.ts',

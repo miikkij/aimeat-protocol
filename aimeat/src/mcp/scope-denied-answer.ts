@@ -19,9 +19,24 @@
  *   HOW. As mcp/moved-tools-answer.ts: the SDK's one tools/call request handler is wrapped after the
  *   tools are registered. A call whose tool needs a permission this request's token does not hold is
  *   answered here; every other call goes to the SDK handler unchanged.
- * @structure answerScopeDeniedTools(mcp, opts)
- * @usage answerScopeDeniedTools(mcp, { missingWords: (name) => [...], principal: () => agentGaii });
+ *
+ *   THE CLIENT SHOWS THE ADDRESS ITSELF (MCP elicitation, URL mode). A client that says it can open
+ *   an address for its person (`elicitation.url` in its capabilities) gets the allow address as a
+ *   URL-mode elicitation instead of a sentence its model must pass on: on 2026-07-28 an
+ *   `input_required` result the client answers and then retries the call with, on a 2025-era session
+ *   the -32042 UrlElicitationRequiredError. The person adds the permission on that page, the client
+ *   retries, and the call works (a token older than the permission is refreshed first,
+ *   mcp/permission-ask-gate.ts). A retry that still lacks the permission (the person declined, or
+ *   did not finish) answers the sentence, so the client is never asked twice for the same call. This
+ *   is the only question the node asks over MCP: no confirmation is asked before a deletion or a
+ *   purchase, because the client asks its person before every tool call already (decision
+ *   decision-mcp-elicitation-only-for-a-missing-permission-no-confirmatio, 2026-11-29). An operator's
+ *   permission, which no person's page offers, keeps the sentence.
+ * @structure scopeDeniedText · clientOpensUrls · answerScopeDeniedTools(mcp, opts)
+ * @usage answerScopeDeniedTools(mcp, { missingWords: (name) => [...], principal: () => agentGaii, baseUrl, storage });
  * @version-history
+ *   2026-11-29 — A client that supports URL-mode elicitation gets the allow address as one
+ *     (wish-mcp-elicitation-vahvistus-poistoille-ja-maksuille-lupaosoite).
  *   2026-10-20 — Imports the MCP SDK v2 packages (@modelcontextprotocol/server, /node, /client) in place of @modelcontextprotocol/sdk, through the official codemod (SDK v2 migration step 4b).
  *   2026-10-20 — The tools/call handler is wrapped through mcp/sdk-seams.ts.
  *   2026-10-17 — The answer tells the AI what it may not do in plain words and hands it the address
@@ -30,10 +45,12 @@
  *     person (wish-puuttuva-lupa-ai-neuvoo-ihmist-yhdell-salli-painikkeella-eik).
  *   2026-10-16 — Initial (QA audit E5-04).
  */
-import type { McpServer } from '@modelcontextprotocol/server';
+import { randomUUID } from 'node:crypto';
+import { inputRequired, UrlElicitationRequiredError, type McpServer } from '@modelcontextprotocol/server';
+import type { Storage } from '../storage/interface.js';
 import { noteMcpScopeRefusal } from './tool-usage-wrap.js';
 import { toolError } from './tool-error.js';
-import { permissionAskText } from '../services/permission-ask.js';
+import { allowElicitation, permissionAskText } from '../services/permission-ask.js';
 import { logger } from '../utils/logger.js';
 import { wrapToolsCall } from './sdk-seams.js';
 
@@ -44,6 +61,30 @@ export interface ScopeDeniedOptions {
   principal: () => string;
   /** The node's public address, for the address the person allows the permission at. */
   baseUrl: string;
+  /** For the person's language in the elicitation's line; without it the sentence answer is kept. */
+  storage?: Storage;
+}
+
+/** The key of the one input request this answer makes. */
+export const ALLOW_INPUT_KEY = 'allow';
+
+interface CallExtra {
+  mcpReq?: { envelope?: Record<string, unknown>; inputResponses?: Record<string, unknown> };
+}
+
+/**
+ * Which way this request's client opens an address for its person, if it does: `modern` when the
+ * 2026-07-28 per-request capabilities name URL-mode elicitation, `legacy` when a 2025-era session's
+ * initialize did, null when neither.
+ */
+export function clientOpensUrls(mcp: McpServer, extra: unknown): 'modern' | 'legacy' | null {
+  const envelope = (extra as CallExtra | undefined)?.mcpReq?.envelope;
+  if (envelope) {
+    const caps = envelope['io.modelcontextprotocol/clientCapabilities'] as { elicitation?: { url?: unknown } } | undefined;
+    return caps?.elicitation?.url !== undefined ? 'modern' : null;
+  }
+  const caps = mcp.server.getClientCapabilities() as { elicitation?: { url?: unknown } } | undefined;
+  return caps?.elicitation?.url !== undefined ? 'legacy' : null;
 }
 
 /**
@@ -67,6 +108,16 @@ export function answerScopeDeniedTools(mcp: McpServer, opts: ScopeDeniedOptions)
     // The MCP half of auth/deny.ts: the same note on the agent's card and its open tasks.
     noteMcpScopeRefusal(opts.principal(), words, name);
     const text = scopeDeniedText(name, words, { baseUrl: opts.baseUrl, agentGaii: opts.principal() });
+    const opens = opts.storage ? clientOpensUrls(mcp, extra) : null;
+    // A retry that answered our question and still lacks the permission gets the sentence.
+    const answered = (extra as CallExtra | undefined)?.mcpReq?.inputResponses?.[ALLOW_INPUT_KEY] !== undefined;
+    if (opens && !answered) {
+      const ask = await allowElicitation(opts.storage!, opts.baseUrl, opts.principal(), words);
+      if (ask && opens === 'modern') {
+        return inputRequired({ inputRequests: { [ALLOW_INPUT_KEY]: inputRequired.elicitUrl({ message: ask.message, url: ask.url }) } });
+      }
+      if (ask) throw new UrlElicitationRequiredError([{ mode: 'url', message: ask.message, url: ask.url, elicitationId: randomUUID() }], text);
+    }
     return { content: [{ type: 'text', text }], isError: true };
   });
   if (!wrapped) logger.warn('scope-denied: the MCP server has no tools/call handler to wrap; a tool without permission answers "not found"');

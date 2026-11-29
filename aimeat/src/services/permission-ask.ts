@@ -23,10 +23,12 @@
  *   is a decision the person makes on its own tick on the agent's page, so for those the AI hands the
  *   agent's page instead; the operator's words never reach a person's page at all.
  * @structure OPERATOR_WORDS · isOneClickWord · oneClickWords · allowUrl · agentPageUrl · allowAddressFor ·
- *   plainPermission · scopesBehindRecord · permissionAskText
+ *   allowElicitation · plainPermission · scopesBehindRecord · permissionAskText
  * @usage
  *   const text = permissionAskText({ baseUrl: config.baseUrl, agentGaii, tool: 'aimeat_dm_send', words: ['messages:send'] });
  * @version-history
+ *   v1.3.0 — 2026-11-29 — allowElicitation: the address and the person's own line for an MCP URL-mode
+ *     elicitation (wish-mcp-elicitation-vahvistus-poistoille-ja-maksuille-lupaosoite).
  *   2026-11-26 — OPERATOR_WORDS holds operator:service-provision (an operator service's credential).
  *   2026-11-04 — scopesBehindRecord reads the agent through the request memo (./request-memo.ts), so
  *     the MCP endpoint's stale-grant check shares the revocation check's read (codebase analysis
@@ -47,6 +49,7 @@ import { POWERFUL_AGENT_SCOPES } from '../config/posture.js';
 import { parseGaiiLoose } from '../utils/gaii.js';
 import { memoGetAgent } from './request/memo.js';
 import { createT, type Locale } from '../i18n.js';
+import { fillNotifTemplate, recipientLocale } from './notifications/recipient-words.js';
 
 /**
  * The words only an operator's own agent can use: each guards a route behind requireOperatorPrincipal
@@ -93,6 +96,27 @@ export function allowAddressFor(baseUrl: string, principal: string, words: reado
   if (!agentName || words.length === 0) return null;
   const onePress = oneClickWords(words);
   return { allow_url: onePress ? allowUrl(baseUrl, agentName, words) : agentPageUrl(baseUrl, agentName), one_press: onePress };
+}
+
+/**
+ * The URL-mode elicitation for a refused call (MCP elicitation, mcp/scope-denied-answer.ts): the
+ * address where the person adds the permission, and the one line their AI client shows beside it,
+ * in the person's own language, from the allow page's own title and the agent editor's sentences.
+ * Null when the principal is not an agent, or a word is an operator's, which a person's page never
+ * offers: then the refusal stays the text answer.
+ */
+export async function allowElicitation(
+  storage: Storage, baseUrl: string, agentGaii: string, words: readonly string[],
+): Promise<{ url: string; message: string } | null> {
+  if (words.some((w) => OPERATOR_WORDS.includes(w))) return null;
+  const address = allowAddressFor(baseUrl, agentGaii, words);
+  const agentName = parseGaiiLoose(agentGaii).agent;
+  if (!address || !agentName) return null;
+  const locale = await recipientLocale(storage, agentGaii);
+  const plain = words.map((w) => plainPermission(w, locale)).filter((s): s is string => !!s);
+  // The allow page's own title, written for the browser with single-brace places.
+  const title = fillNotifTemplate(createT(locale)('agentAllow.title'), { agent: agentName });
+  return { url: address.allow_url, message: plain.length > 0 ? `${title}: ${plain.join('; ')}` : title };
 }
 
 /**

@@ -11,6 +11,8 @@
  * @usage
  *   import { mcpRouter, emitResourceUpdated, emitResourceListChanged } from '../mcp/index.js';
  * @version-history
+ *   2026-11-29 — answerScopeDeniedTools gets storage, for the person's language in a URL-mode
+ *     elicitation of the allow address (mcp/scope-denied-answer.ts).
  *   2026-11-25 — Every surface but chat declares the size of a text answer on each tool
  *     (declareAnswerSize, mcp/tool-registrar.ts).
  *   2026-11-21 — SECURITY: resource:listChanged and resource:updated reach the 2026-07-28 listen
@@ -417,6 +419,8 @@ export function mcpRouter(config: AimeatConfig, storage: Storage, peers: Map<str
             },
             principal: () => agentGaii,
             baseUrl: config.baseUrl,
+            // The person's language for a URL-mode elicitation of the allow address.
+            storage,
         });
         // THE CHAT STARTS SMALL. Everything permitted is registered above; what the chat's own list
         // does not name is switched off here, before the client first lists the tools, and comes
