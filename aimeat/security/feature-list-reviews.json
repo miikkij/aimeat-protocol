@@ -107,7 +107,7 @@
       "digest": "sha256:96e6b13d89f9adad0ca2e860"
     },
     "6. Organisms, workspaces and knowledge": {
-      "reviewedOn": "2026-11-28",
+      "reviewedOn": "2026-11-29",
       "watches": [
         "aimeat/src/tool-catalog/definitions/organisms-workspaces-apps.ts",
         "aimeat/src/tool-catalog/definitions/workspace-spaces.ts",
@@ -124,9 +124,10 @@
         "aimeat/src/tool-catalog/definitions/organism-approvals.ts",
         "aimeat/src/services/workspace-rows",
         "aimeat/src/services/knowledge",
-        "aimeat/src/services/living"
+        "aimeat/src/services/living",
+        "aimeat/src/services/organism/app-join.ts"
       ],
-      "digest": "sha256:453087942d5b4977824bab1c"
+      "digest": "sha256:6ef496cebb0f0d884ff3e725"
     },
     "7. The agent fleet": {
       "reviewedOn": "2026-11-27",
@@ -435,6 +436,31 @@
     }
   },
   "promises": [
+    {
+      "quote": "The app reaches only the groups that named it, never another one, not even its maker's own other groups",
+      "holder": "aimeat/test/e2e-app-join.ts",
+      "holds": "8. an organism that did not name the app is refused, the maker's own ones too"
+    },
+    {
+      "quote": "it adds and removes only the person signed in to it",
+      "holder": "aimeat/test/e2e-app-join.ts",
+      "holds": "an app session never joins anybody but its person"
+    },
+    {
+      "quote": "an invite-only group refuses",
+      "holder": "aimeat/test/e2e-app-join.ts",
+      "holds": "6. invite_only refuses (403 INVITE_ONLY)"
+    },
+    {
+      "quote": "Only an app the node knows can be named",
+      "holder": "aimeat/test/e2e-app-join.ts",
+      "holds": "join_apps takes only apps the node knows"
+    },
+    {
+      "quote": "at most 20 apps per group",
+      "holder": "aimeat/test/e2e-app-join.ts",
+      "holds": "Array.from({ length: 21 }"
+    },
     {
       "quote": "A request from the service that the node refuses is refused at once and nothing is stored",
       "holder": "aimeat/test/e2e-operator-service-agents.ts",
@@ -919,7 +945,7 @@
       "aimeat/src/services/open-items.ts": "7f41fc9dab8fd03a"
     },
     "6. Organisms, workspaces and knowledge": {
-      "aimeat/src/tool-catalog/definitions/organisms-workspaces-apps.ts": "45ed95295a63a921",
+      "aimeat/src/tool-catalog/definitions/organisms-workspaces-apps.ts": "ef1cbbfa779acc72",
       "aimeat/src/tool-catalog/definitions/workspace-spaces.ts": "56d1206ca672b86d",
       "aimeat/src/services/organism-join-requests/access-targets.ts": "e65a66f0ad193e20",
       "aimeat/src/services/organism-join-requests/requests.ts": "f3e492962906414a",
@@ -957,7 +983,8 @@
       "aimeat/src/services/living/config-publish.ts": "b4d529f25f59438c",
       "aimeat/src/services/living/pulse-spend.ts": "781fcc66e70d149f",
       "aimeat/src/services/living/pulse.ts": "7d8b4523bc0a245f",
-      "aimeat/src/services/living/source-labels.ts": "b2022864fb46dc7d"
+      "aimeat/src/services/living/source-labels.ts": "b2022864fb46dc7d",
+      "aimeat/src/services/organism/app-join.ts": "255c948804c3ad67"
     },
     "7. The agent fleet": {
       "aimeat/src/services/agent/task-rules.ts": "6fe6b779efdd6d20",

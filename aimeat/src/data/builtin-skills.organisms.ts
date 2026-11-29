@@ -125,8 +125,9 @@ it connects to this node and finds it with \`aimeat_discover { scope: "shared" }
 - **An app's own join button**: an organism can name the apps that may add a signed-in person to it
   (\`aimeat_organism_update { join_apps: ["alice/club.html"] }\`, the whole list). Such an app declares
   \`organism:join\` in its aimeat-scopes, the person allows it when they sign in, and the app calls
-  \`AIMEAT.organism.join(orgId)\`. Only an organism that named the app opens to it, the owner's other
-  organisms included, and the join policy still decides. Name an app only when its owner asks.
+  \`AIMEAT.organism.join(orgId)\` (and \`AIMEAT.organism.leave(orgId)\`). The app reaches only the
+  organisms that named it, never another one, not even its maker's own. It adds and removes only the
+  person signed in to it, and the join policy still decides. Name an app only when the organism's owner asks.
 - **Public** means anyone can find and read the organism without joining. An organism made with no
   visibility and no shape gets the level this node gives a new organism: public unless its operator
   chose private, so name the level when it matters. When the node asks the person before making something public, it is

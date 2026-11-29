@@ -192,8 +192,7 @@
    "lintErrors": 2
   },
   "test/e2e-agent-permission-ask.ts": {
-   "ownHarness": 1,
-   "mcpOauth": 1
+   "ownHarness": 1
   },
   "test/e2e-agent-purchase-limit.ts": {
    "ownHarness": 1

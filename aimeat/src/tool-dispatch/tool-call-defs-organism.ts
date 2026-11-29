@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description Public-memory, organism, workspace and schedule connect-call tool definitions. Extracted from cli/connect/tool-call.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-11-29 — aimeat_organism_update forwards join_apps, the apps that may add their person.
  *   2026-11-24 — aimeat_workspace_read asks .../workspace/index for the bounded read on every call
  *     and forwards limit, cursor and q.
  *   2026-11-21 — aimeat_workspace_update forwards expected_version (the manifest version lock).
@@ -112,6 +113,7 @@ export const organismTools: ConnectCliToolDefinition[] = [
             const visibility = optionalString(input, 'visibility'); if (visibility) body.visibility = visibility;
             const agentAccess = optionalString(input, 'agent_access'); if (agentAccess) body.agent_access = agentAccess;
             const accessRequests = optionalString(input, 'access_requests'); if (accessRequests) body.access_requests = accessRequests;
+            const joinApps = optionalArray(input, 'join_apps'); if (joinApps) body.join_apps = joinApps;
             copyOrganismPlaceAndRoster(input, body);
             return client.put(`/v1/organisms/${encodeURIComponent(requiredString(input, 'organism_id'))}`, body);
         },

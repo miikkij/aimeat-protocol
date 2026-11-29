@@ -17,9 +17,8 @@
  * @version-history
  *   v1.0.0 — 2026-11-29 — Initial.
  */
-import { createHash, randomBytes } from 'node:crypto';
 import { registerOwner } from './helpers/owner-login.js';
-import { BASE, assert, auth, harness, json } from './helpers/purpose-kit.js';
+import { BASE, appConsent, assert, auth, harness, json } from './helpers/purpose-kit.js';
 
 const h = harness('An app joins its person into an organism that named the app');
 const STAMP = Date.now().toString(36);
@@ -35,20 +34,7 @@ const APP_NAME = `Glide ${STAMP}`;
 const page = (scopes: string) => `<!DOCTYPE html><html><head><meta name="aimeat-scopes" content="${scopes}"></head><body><h1>GLIDE</h1></body></html>`;
 
 /** An app session for `who` on the maker's app `file`: the visible consent flow, approved by `who`. */
-async function appSession(who: { name: string; token: string }, file: string, scope: string): Promise<{ status: number; token: string; error?: unknown }> {
-    const redirect = 'http://localhost:9913/appjoin-callback';
-    const verifier = randomBytes(32).toString('base64url');
-    const challenge = createHash('sha256').update(verifier).digest('base64url');
-    const q = new URLSearchParams({ app: `${maker.name}/${file}`, response_type: 'code', scope, redirect_uri: redirect, code_challenge: challenge, code_challenge_method: 'S256' });
-    const res = await fetch(`${BASE}/v1/app-grants/authorize?${q}`, { redirect: 'manual' });
-    const m = /req=([^&]+)/.exec(res.headers.get('location') ?? '');
-    if (!m) return { status: res.status, token: '', error: res.headers.get('location') };
-    const con = await json('/v1/app-grants/authorize-consent', { method: 'POST', headers: auth(who.token), body: JSON.stringify({ request_id: decodeURIComponent(m[1]) }) });
-    if (con.status !== 200) return { status: con.status, token: '', error: con.body?.error };
-    const code = new URL(con.body.data.redirect_url).searchParams.get('code') ?? '';
-    const tok = await json('/v1/app-grants/token', { method: 'POST', body: JSON.stringify({ grant_type: 'authorization_code', code, code_verifier: verifier, redirect_uri: redirect }) });
-    return { status: tok.status, token: tok.body?.data?.access_token ?? '', error: tok.body?.error };
-}
+const appSession = (who: { name: string; token: string }, file: string, scope: string) => appConsent(`${maker.name}/${file}`, who.token, scope);
 
 async function organism(owner: { token: string }, name: string, join_policy: string, visibility: string): Promise<string> {
     const o = await json('/v1/organisms', { method: 'POST', headers: auth(owner.token), body: JSON.stringify({ name, type: 'community', join_policy, visibility }) });
@@ -94,9 +80,11 @@ await h.test('setup: the maker publishes two apps and makes six organisms, four 
     assert(r.status === 200 && JSON.stringify(r.body?.data?.organism?.joinApps) === JSON.stringify([APP_REF()]), `the other account names the app: ${r.status} ${JSON.stringify(r.body?.data?.organism?.joinApps ?? r.body?.error)}`);
 });
 
-await h.test('setup checks: join_apps takes only apps the node knows, only from an owner or admin, and an empty list clears it', async () => {
+await h.test('setup checks: join_apps takes only apps the node knows, at most 20, only from an owner or admin, and an empty list clears it', async () => {
     const unknown = await name(maker.token, makersOther, [`${maker.name}/nothing-${STAMP}.html`]);
     assert(unknown.status === 400 && unknown.body?.error?.code === 'APP_NOT_FOUND', `unknown app ${unknown.status} ${JSON.stringify(unknown.body?.error)}`);
+    const tooMany = await name(maker.token, makersOther, Array.from({ length: 21 }, () => APP_REF()));
+    assert(tooMany.status === 400, `21 apps: ${tooMany.status} ${JSON.stringify(tooMany.body?.error)}`);
     const byStranger = await name(person.token, makersOther, [APP_REF()]);
     // The organism is public, so a stranger is told 403 rather than "not found".
     assert(byStranger.status === 403, `a stranger names an app: ${byStranger.status} ${JSON.stringify(byStranger.body?.error)}`);

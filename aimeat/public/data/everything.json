@@ -1240,6 +1240,15 @@
      "plain": "Invitations Invite by account or by email; the invitee accepts, declines or ignores. The person accepts in person, signed in, whether the invitation came by account or by email: their agent may decline one for them, but not accept it. An email invitation can say where the invitee goes after joining: an app on this node (for example the app the organism works in) or their profile page. It is written in the language the inviter chooses (English, Finnish or Spanish), else the recipient's own or the inviter's, and names the inviter by display name. A person who makes a new account from an email invitation is asked for the code mailed to the address right away, can ask for a new one or confirm later, and becomes a member of the organism either way. aimeat_organism_invite, aimeat_organism_invite_email (return_url, locale), POST /v1/organisms/:id/invitations/email"
     },
     {
+     "slug": "g-6-an-app-s-own-join-button",
+     "cells": [
+      "<strong>An app's own join button</strong>",
+      "A group's app can add the person signed in to it to the group, and take them out again, with one press in the app: a new person needs no AI and no invitation. Two things must both be true. The group's owners or admins name the app in the group's settings (Who gets in), and the person allows the app to do it when they sign in to the app. The app reaches only the groups that named it, never another one, not even its maker's own other groups, and it adds and removes only the person signed in to it. The group's own rule still decides: an open group takes the person at once, a group that asks for approval gets a join request that names the app, and an invite-only group refuses. Only an app the node knows can be named. Limits: at most 20 apps per group; an app whose page is compromised can join its person into the groups that named it without the person pressing the button, and the person can leave again.",
+      "<code>join_apps</code> on <code>PUT /v1/organisms/:id</code> and <code>aimeat_organism_update</code>, the app scope <code>organism:join</code>, <code>POST /v1/organisms/:id/join</code> and <code>/leave</code> with the app's session, <code>AIMEAT.organism.join</code> and <code>leave</code> in the served organism library, organism Settings &gt; Who gets in"
+     ],
+     "plain": "An app's own join button A group's app can add the person signed in to it to the group, and take them out again, with one press in the app: a new person needs no AI and no invitation. Two things must both be true. The group's owners or admins name the app in the group's settings (Who gets in), and the person allows the app to do it when they sign in to the app. The app reaches only the groups that named it, never another one, not even its maker's own other groups, and it adds and removes only the person signed in to it. The group's own rule still decides: an open group takes the person at once, a group that asks for approval gets a join request that names the app, and an invite-only group refuses. Only an app the node knows can be named. Limits: at most 20 apps per group; an app whose page is compromised can join its person into the groups that named it without the person pressing the button, and the person can leave again. join_apps on PUT /v1/organisms/:id and aimeat_organism_update, the app scope organism:join, POST /v1/organisms/:id/join and /leave with the app's session, AIMEAT.organism.join and leave in the served organism library, organism Settings > Who gets in"
+    },
+    {
      "slug": "g-6-which-agents-an-organism-admits",
      "cells": [
       "<strong>Which agents an organism admits</strong>",
@@ -5387,6 +5396,6 @@
  "outro": "AIMEAT Feature List. The node version and the day of the review are in the line under the title. The contract is <code>openapi.yaml</code>; the specification is AIMEAT Core 2026-11 (normative since node 4.0.0; RFC v4.0 Core and Platform before it), and the Platform reference describes what the node builds on it; later changes are at <a href=\"/v1/changelog\">the change log</a>.",
  "counts": {
   "groups": 24,
-  "rows": 555
+  "rows": 556
  }
 }

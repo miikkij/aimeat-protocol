@@ -10,12 +10,14 @@
  *   (.claude/skills/security-audit/AIMEAT-PURPOSE.md). It is short and names the use in each
  *   title; this file keeps the plumbing out of the way of that sentence.
  * @structure Harness (test, assert, finish) · Node calls (json, auth) · installExtension ·
- *   appGrantToken, appGrant · startReceiver
+ *   appGrantToken, appGrant, appConsent · startReceiver
  * @usage
  *   const h = harness('Purpose: extensions are a service');
  *   await h.test('B calls A\'s action and gets the answer', async () => { ... });
  *   h.finish();
  * @version-history
+ *   2026-11-29 -- appConsent: the app-grant flow approved by any person, answering where it stopped
+ *     (test/e2e-app-join.ts); appGrant runs through it.
  *   v1.0.0 -- 2026-10-21 -- Initial (wish wish-tarkoitustestit-e2e-sarjat-jotka-varmistavat-aimeatin-suunni).
  */
 import { createServer, type Server } from 'node:http';
@@ -85,19 +87,29 @@ export async function appGrant(owner: { name: string; token: string }, filename:
         body: JSON.stringify({ filename, content: Buffer.from(html).toString('base64'), name: `Purpose ${filename}`, description: 'purpose e2e', category: 'utility' }),
     }, base);
     assert(pub.status === 201, `publish ${filename}: ${pub.status} ${JSON.stringify(pub.body?.error)}`);
+    const r = await appConsent(`${owner.name}/${filename}`, owner.token, scope, base);
+    assert(r.status === 200, `app token ${filename}: ${r.status} ${JSON.stringify(r.error)}`);
+    return { token: r.token, refresh: r.refresh };
+}
+
+/**
+ * The app-grant flow for an app already published (`app` is "owner/filename"), approved by the
+ * person whose token is `personToken`: authorize, consent, the code exchange with PKCE. Answers the
+ * status of the step that stopped it, so a suite can hold a refusal of the flow too.
+ */
+export async function appConsent(app: string, personToken: string, scope: string, base = BASE): Promise<{ status: number; token: string; refresh: string; error?: unknown }> {
     const redirect = 'http://localhost:9913/purpose-callback';
     const verifier = randomBytes(32).toString('base64url');
     const challenge = createHash('sha256').update(verifier).digest('base64url');
-    const q = new URLSearchParams({ app: `${owner.name}/${filename}`, response_type: 'code', scope, redirect_uri: redirect, code_challenge: challenge, code_challenge_method: 'S256' });
+    const q = new URLSearchParams({ app, response_type: 'code', scope, redirect_uri: redirect, code_challenge: challenge, code_challenge_method: 'S256' });
     const res = await fetch(`${base}/v1/app-grants/authorize?${q}`, { redirect: 'manual' });
     const m = /req=([^&]+)/.exec(res.headers.get('location') ?? '');
-    assert(!!m, `consent redirect expected for ${filename}, got ${res.status}`);
-    const con = await json('/v1/app-grants/authorize-consent', { method: 'POST', headers: auth(owner.token), body: JSON.stringify({ request_id: decodeURIComponent(m![1]) }) }, base);
-    assert(con.status === 200, `consent ${filename}: ${con.status} ${JSON.stringify(con.body?.error)}`);
+    if (!m) return { status: res.status, token: '', refresh: '', error: res.headers.get('location') };
+    const con = await json('/v1/app-grants/authorize-consent', { method: 'POST', headers: auth(personToken), body: JSON.stringify({ request_id: decodeURIComponent(m[1]) }) }, base);
+    if (con.status !== 200) return { status: con.status, token: '', refresh: '', error: con.body?.error };
     const code = new URL(con.body.data.redirect_url).searchParams.get('code') ?? '';
     const tok = await json('/v1/app-grants/token', { method: 'POST', body: JSON.stringify({ grant_type: 'authorization_code', code, code_verifier: verifier, redirect_uri: redirect }) }, base);
-    assert(tok.body?.ok === true, `app token ${filename}: ${JSON.stringify(tok.body?.error)}`);
-    return { token: tok.body.data.access_token as string, refresh: tok.body.data.refresh_token as string };
+    return { status: tok.status, token: tok.body?.data?.access_token ?? '', refresh: tok.body?.data?.refresh_token ?? '', error: tok.body?.error };
 }
 
 /** A receiver on 127.0.0.1 that records the path and the X-Api-Key header of every request. */
