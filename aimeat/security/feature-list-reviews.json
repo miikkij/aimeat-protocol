@@ -255,7 +255,7 @@
       "digest": "sha256:fef7f5579bd7d3970c89fc12"
     },
     "13. Notifications, boards and live updates": {
-      "reviewedOn": "2026-11-27",
+      "reviewedOn": "2026-11-29",
       "watches": [
         "aimeat/src/tool-catalog/definitions/boards.ts",
         "aimeat/src/routes/sse.ts",
@@ -274,7 +274,7 @@
         "aimeat/src/services/moderation",
         "aimeat/src/tool-catalog/definitions/moderation.ts"
       ],
-      "digest": "sha256:bd1b2ff85788ff7babdab734"
+      "digest": "sha256:341e90452d4a4a76a49e5a3b"
     },
     "14. Economy, marketplace and payments": {
       "reviewedOn": "2026-11-28",
@@ -1130,6 +1130,7 @@
       "aimeat/src/services/boards/visibility.ts": "4266a45bd03cc0d0",
       "aimeat/src/services/boards/write.ts": "46e10f6ff5c7d3b3",
       "aimeat/src/routes/notifications.ts": "d220234b4f53f0ba",
+      "aimeat/src/services/notifications/agent-gone.ts": "6aa32d5ef5b9254e",
       "aimeat/src/services/notifications/answers.ts": "e8bcccb7bd187a61",
       "aimeat/src/services/notifications/create.ts": "49f7eef0b50f1394",
       "aimeat/src/services/notifications/links.ts": "f103b1adcd714296",
