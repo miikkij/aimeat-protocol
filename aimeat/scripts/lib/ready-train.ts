@@ -38,6 +38,9 @@
  *   await ensureTrain(cfg);
  *   const verdicts = await runBatch(trainDeps(cfg), entries, batchId);
  * @version-history
+ *   v1.5.0 — 2026-11-29 — PostgreSQL runs only for a change under src/storage/ (and for what was red
+ *     there); again after a red, only the new commits' reach and what was red; a red check's second
+ *     look runs that check alone; the stages record what they find red (RedRecord).
  *   v1.4.0 — 2026-11-29 — The minimum a change reaches: a few suites, not the full sweep, for a change
  *     on every request's path (ready-reach.ts); no full SQLite sweep for a wide text change; only the
  *     slow checks when every session's check:fast was green on its tree, and nothing at all for words
@@ -91,7 +94,12 @@ export interface TrainConfig {
     logFile: string;
     /** One line to the driving session's screen and to the log. */
     say: (line: string) => void;
+    /** What this batch found red, filled by the stages: a refused session's next run starts from it. */
+    red?: RedRecord;
 }
+
+/** What was red: check scripts, unit files, and suites as `sqlite:<name>` or `postgres:<name>`. */
+export interface RedRecord { checks: string[]; unit: string[]; suites: string[] }
 
 interface RunOptions { cwd: string; env?: Record<string, string> }
 
@@ -222,20 +230,23 @@ export function trainDeps(cfg: TrainConfig): BatchDeps {
     };
 
     // Every session's check:fast was green on its tree: only the slow checks that run skips.
-    const checksStage = (slowOnly: boolean): Stage => {
-        const mode = slowOnly ? '--slow-only' : '--before-push';
+    // `only`: the checks that were red in this session's last run, alone.
+    const checksStage = (slowOnly: boolean, only: string[] = []): Stage => {
+        const mode = only.length ? `--only=${only.join(',')}` : slowOnly ? '--slow-only' : '--before-push';
         const name = `the checks (check:fast ${mode})`;
-        const run = (): Promise<number | null> => runLogged(cfg, 'the checks', process.execPath, ['--import', 'tsx', 'scripts/check-fast.ts', mode], { cwd: aimeat });
+        const run = (m = mode): Promise<number | null> => runLogged(cfg, 'the checks', process.execPath, ['--import', 'tsx', 'scripts/check-fast.ts', m], { cwd: aimeat });
         return {
             name,
             run: async (): Promise<StageResult> => {
                 const from = logSize(cfg);
-                if (await timed(cfg, name, run, s => s === 0) === 0) return { ok: true };
-                const red = [...logTail(cfg, from, 400, 64 * 1024).matchAll(/^✗ (\S+)/gm)].map(m => m[1]);
+                if (await timed(cfg, name, () => run(), s => s === 0) === 0) return { ok: true };
+                const red = [...logTail(cfg, from, 400, 64 * 1024).matchAll(/^✗ (\S+)/gm)].map(m => m[1]!);
+                cfg.red?.checks.push(...red);
                 return {
                     ok: false,
                     detail: `${red.length ? red.join(', ') : 'see the log'}\n${logTail(cfg, from)}`,
-                    probe: async () => await run() !== 0,
+                    // The second look runs only what was red, not the green checks again.
+                    probe: async () => await run(red.length ? `--only=${red.join(',')}` : mode) !== 0,
                 };
             },
         };
@@ -266,6 +277,7 @@ export function trainDeps(cfg: TrainConfig): BatchDeps {
             }
             const files = again.length ? again : (report ? failedFiles(report) ?? [] : []);
             const names = files.map(f => f.replace(/\\/g, '/').replace(/^.*?\/aimeat\//, ''));
+            cfg.red?.unit.push(...names);
             return {
                 ok: false,
                 detail: `${files.length ? `${files.length} unit file(s): ${names.slice(0, 8).join(', ')}${names.length > 8 ? ', …' : ''}` : 'no failed file could be read from the report'}\n${logTail(cfg, from)}`,
@@ -301,6 +313,8 @@ export function trainDeps(cfg: TrainConfig): BatchDeps {
                 for (const s of read.suites) if (s.flaky) notes.push(flakyLine(read.dbType, s.name, s.flaky));
             } catch { /* a run that ended before its summary wrote no results: the probe runs it whole */ }
             if (status === 0) { passed?.add(key); return { ok: true, notes }; }
+            const backend = script.includes('postgres') ? 'postgres' : 'sqlite';
+            cfg.red?.suites.push(...(red.length ? red : suites).map(s => `${backend}:${s}`));
             return {
                 ok: false,
                 detail: `${red.length ? `${red.length} suite(s): ${red.slice(0, 10).join(', ')}${red.length > 10 ? ', …' : ''}` : 'the run ended without a result for its suites'}\n${logTail(cfg, from)}`,
@@ -355,44 +369,47 @@ export function trainDeps(cfg: TrainConfig): BatchDeps {
             const full = entries.some(e => e.flags.full);
             const passed = entries.some(e => e.flags.fresh) ? null : passedStore(cfg.stateDir, tree());
             const stages: Stage[] = [];
-            // What the candidate reaches (scripts/lib/ready-scope.ts): the suites its code can reach,
-            // the suites that quote its changed words; --full alone runs the whole sweep.
-            const scope = full ? { full: true, code: ['(--full)'], suites: [] as string[], wide: null } : readyScope(root, 'origin/main');
-            const checked = entries.every(e => e.flags.checked);
-            // Words only, quoted by no suite, on a tree every session's check:fast passed: nothing it
-            // changed can be tested here, so it goes to main at once (Jouni, 2026-11-29).
-            if (!full && scope.code.length === 0 && scope.suites.length === 0 && checked) {
-                cfg.say('the candidate is text only, no suite quotes it, and check:fast was green on it in the session: nothing to run. CI runs on main after the push.');
-                return stages;
-            }
-            // Words and the browser's own files (pages, styles, locales) touch no database and none of
-            // the code the slow checks read: on a checked tree no checks, and SQLite alone for the
-            // suites that name or quote them (Jouni, 2026-11-29).
-            const frontOnly = !full && scope.code.every(f => FRONT_ONLY.test(f));
-            if (!entries.every(e => e.flags.noChecks) && !(frontOnly && checked)) stages.push(checksStage(checked));
-            stages.push(unitStage(passed, full));
-            const picked = scope.suites.join(',');
-            if (frontOnly && scope.suites.length) {
-                cfg.say(`the candidate changes words or the browser's files only: the ${scope.suites.length} suite(s) that name or quote them, on SQLite: ${scope.suites.join(', ')}`);
-                stages.push(sweepStage(passed, 'the suites that name or quote the change on SQLite', 'test:e2e:sqlite', cfg.lanes, scope.suites, `sqlite:${picked}`));
-                return stages;
-            }
-            if (scope.full) {
-                cfg.say(`--full: the full sweep on both backends, ${cfg.lanes} lanes on SQLite and ${cfg.pgLanes} on PostgreSQL`);
+            if (full) {
+                cfg.say(`--full: the checks, every unit file and the full sweep on both backends, ${cfg.lanes} lanes on SQLite and ${cfg.pgLanes} on PostgreSQL`);
+                stages.push(checksStage(false), unitStage(passed, true));
                 stages.push(sweepStage(passed, 'the full E2E sweep on SQLite', 'test:e2e:sqlite', cfg.lanes, [], 'sqlite:full'));
                 stages.push(sweepStage(passed, 'the full E2E sweep on PostgreSQL', 'test:e2e:postgres-kysely', cfg.pgLanes, [], 'postgres:full'));
-            } else if (scope.suites.length) {
-                cfg.say(scope.code.length
-                    ? `the candidate reaches code (${scope.code.length} file(s)): the ${scope.suites.length} suite(s) it can reach, on both backends: ${scope.suites.join(', ')}. The nightly runs the full sweep.`
-                    : `the candidate is text only: the ${scope.suites.length} suite(s) that changed or quote the changed words, on both backends: ${scope.suites.join(', ')}`);
-                const which = scope.code.length ? 'the reached suites' : 'the changed-text suites';
-                stages.push(sweepStage(passed, `${which} on SQLite`, 'test:e2e:sqlite', cfg.lanes, scope.suites, `sqlite:${picked}`));
-                stages.push(sweepStage(passed, `${which} on PostgreSQL`, 'test:e2e:postgres-kysely', cfg.pgLanes, scope.suites, `postgres:${picked}`));
-            } else {
-                cfg.say(scope.code.length
-                    ? 'the candidate reaches code that no E2E suite calls: no sweep. The nightly runs the full sweep, and CI runs on main after the push.'
-                    : 'the candidate is text only, and no E2E suite changed or quotes the changed words: no sweep. CI runs on main after the push.');
+                return stages;
             }
+            // AGAIN AFTER A RED. Every session ran before, was refused, and only added commits since:
+            // what its new commits reach plus what was red, and nothing that was green (Jouni, 2026-11-29).
+            const again = entries.every(e => e.flags.onlyFiles && e.flags.red);
+            const red: RedRecord = { checks: [], unit: [], suites: [] };
+            for (const e of again ? entries : []) for (const k of ['checks', 'unit', 'suites'] as const) red[k].push(...e.flags.red![k]);
+            const only = again ? [...new Set(entries.flatMap(e => e.flags.onlyFiles!))] : undefined;
+            // What the candidate (or, again, its new commits) reaches (scripts/lib/ready-scope.ts).
+            const scope = readyScope(root, 'origin/main', only);
+            const checked = entries.every(e => e.flags.checked);
+            // PostgreSQL only for a change in the storage layer, which is where the two backends differ;
+            // SQLite for the rest. CI runs the guard tier on both on main after the push (Jouni, 2026-11-29).
+            const storage = scope.code.some(f => f.startsWith('aimeat/src/storage/'));
+            const sqliteSuites = [...new Set([...scope.suites, ...red.suites.filter(s => s.startsWith('sqlite:')).map(s => s.slice(7))])].sort();
+            const pgSuites = [...new Set([...(storage ? scope.suites : []), ...red.suites.filter(s => s.startsWith('postgres:')).map(s => s.slice(9))])].sort();
+            const frontOnly = scope.code.every(f => FRONT_ONLY.test(f));
+
+            // The checks. Again: only those that were red. A tree every session's check:fast passed:
+            // only the slow ones that run skips, and none for words, pages, styles and locales.
+            if (!entries.every(e => e.flags.noChecks)) {
+                if (again) { if (red.checks.length) stages.push(checksStage(false, [...new Set(red.checks)])); }
+                else if (!(frontOnly && checked)) stages.push(checksStage(checked));
+            }
+            // Words only, quoted by no suite, checked: nothing it changed can be tested here.
+            const textNothing = scope.code.length === 0 && scope.suites.length === 0 && checked && !red.suites.length && !red.unit.length;
+            if (!textNothing) stages.push(unitStage(passed, false));
+            if (sqliteSuites.length) stages.push(sweepStage(passed, 'the suites the change reaches on SQLite', 'test:e2e:sqlite', cfg.lanes, sqliteSuites, `sqlite:${sqliteSuites.join(',')}`));
+            if (pgSuites.length) stages.push(sweepStage(passed, 'the suites the change reaches on PostgreSQL', 'test:e2e:postgres-kysely', cfg.pgLanes, pgSuites, `postgres:${pgSuites.join(',')}`));
+            cfg.say([
+                again ? `again after a red: the ${only!.length} file(s) changed since, and what was red (${red.checks.length} check(s), ${red.unit.length} unit file(s), ${red.suites.length} suite(s))` : `the candidate: ${scope.code.length} code file(s)`,
+                stages.length ? `runs ${stages.map(s => s.name).join('; ')}` : 'nothing to run',
+                sqliteSuites.length ? `SQLite: ${sqliteSuites.join(', ')}` : '',
+                pgSuites.length ? `PostgreSQL: ${pgSuites.join(', ')}` : (sqliteSuites.length ? 'PostgreSQL only for a storage change' : ''),
+                'CI runs on main after the push; the nightly runs the full sweep.',
+            ].filter(Boolean).join('. '));
             return stages;
         },
         push: async (tip, base) => {

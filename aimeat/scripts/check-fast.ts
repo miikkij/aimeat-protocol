@@ -25,9 +25,11 @@
  *   cd aimeat && pnpm check:fast --list       # the set, and nothing runs
  *   cd aimeat && pnpm check:fast --before-push  # every check but the CodeQL pass (pnpm ready runs it)
  *   cd aimeat && pnpm check:fast --slow-only    # the slow checks but CodeQL (pnpm ready, tree already green)
+ *   cd aimeat && pnpm check:fast --only=check:deps,check:locales   # those checks alone (pnpm ready's second look)
  * @version-history
  *   v1.4.0 — 2026-11-29 — A plain run green on a clean tree is recorded, and `--slow-only` runs what it
- *     skipped: pnpm ready no longer runs the whole set again for a tree the session checked.
+ *     skipped: pnpm ready no longer runs the whole set again for a tree the session checked. `--only=`
+ *     runs the named checks alone, for what was red.
  *   v1.3.0 — 2026-11-19 — `--before-push`: every check but the CodeQL pass (`githubOnly` in the
  *     registry), which pnpm ready runs before it pushes.
  *   v1.2.0 — 2026-11-15 — A workstation skips the checks marked `slow` in the registry (they run in CI,
@@ -66,8 +68,11 @@ const BEFORE_PUSH = !ALL && process.argv.includes('--before-push');
 // `--slow-only` (pnpm ready, when the session ran check:fast green on the same tree): only what the
 // session's own run skipped, the slow checks but the CodeQL pass.
 const SLOW_ONLY = !ALL && process.argv.includes('--slow-only');
-const skip = (c: Check): boolean => !ALL && (SLOW_ONLY ? !c.slow || !!c.githubOnly : BEFORE_PUSH ? !!c.githubOnly : !!c.slow);
-const PLAIN = !ALL && !BEFORE_PUSH && !SLOW_ONLY;
+// `--only=check:a,check:b` (pnpm ready, a second look at what was red): those checks and no other.
+const ONLY = process.argv.find(a => a.startsWith('--only='))?.slice('--only='.length).split(',').filter(Boolean) ?? null;
+const skip = (c: Check): boolean => ONLY ? !ONLY.includes(c.script.split(' ')[0]!)
+    : !ALL && (SLOW_ONLY ? !c.slow || !!c.githubOnly : BEFORE_PUSH ? !!c.githubOnly : !!c.slow);
+const PLAIN = !ONLY && !ALL && !BEFORE_PUSH && !SLOW_ONLY;
 const SKIPPED: Check[] = FAST_CHECKS.filter(c => skip(c as Check));
 const CHECKS: Check[] = FAST_CHECKS.filter(c => !skip(c as Check));
 

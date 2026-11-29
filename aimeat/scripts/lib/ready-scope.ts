@@ -33,7 +33,9 @@
  *   minimum a change reaches, and the nightly's full sweep finds the rest (Jouni, 2026-11-29).
  * @structure changedFiles() · isTextOnly() · sameCode() · htmlShape() · targetedSuites() · isWideText() · readyScope() (codeReach in ./ready-reach.ts)
  * @version-history
- *   v2.2.0 — 2026-11-29 — A wide text change no longer runs the full SQLite sweep in pnpm ready.
+ *   v2.2.0 — 2026-11-29 — A wide text change no longer runs the full SQLite sweep in pnpm ready;
+ *     readyScope(only) looks at the files a session's new commits changed; package.json outside its
+ *     runtime fields is text.
  *   v2.1.1 — 2026-11-27 — htmlShape drops comments until none is left (code scanning 1842).
  *   v2.1.0 — 2026-11-25 — A text change reaches the runner's suites without the e2e- prefix too.
  *   v2.0.0 — 2026-11-24 — A code change runs the suites it can reach (ready-reach.ts), not the whole
@@ -285,8 +287,9 @@ export interface ReadyScope { full: boolean; code: string[]; suites: string[]; w
  * for a wide text change the reason it also runs the full sweep on SQLite. The suites a text change
  * picks are added to a code change's.
  */
-export function readyScope(repo: string, base: string): ReadyScope {
-  const files = changedFiles(repo, base);
+export function readyScope(repo: string, base: string, only?: string[]): ReadyScope {
+  // `only`: a session's run after a red looks at the files its new commits changed, not the whole diff.
+  const files = only ? changedFiles(repo, base).filter(f => only.includes(f)) : changedFiles(repo, base);
   // A package.json whose runtime fields did not change (a description, keywords) is text.
   const code = files.filter(f => !isTextOnly(repo, base, f) && !(f === 'aimeat/package.json' && !packageRuntimeChanged(repo, base)));
   const removed = removedTexts(repo, base, files);

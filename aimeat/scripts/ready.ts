@@ -90,6 +90,9 @@
  *   change of words (20 product files, or 100 removed texts) also runs the full sweep on SQLite, because
  *   the search misses a suite that quotes only a short part of a sentence (Jouni, 2026-11-23).
  * @version-history
+ *   v3.4.0 — 2026-11-29 — Again after a red: a refused session that only added commits runs what those
+ *     commits reach and what was red, never what was green; a refused run's red is kept in
+ *     `<state>/last/<session>.json`. PostgreSQL runs only for a storage change (ready-train.ts).
  *   v3.3.0 — 2026-11-29 — Only what the change reaches (Jouni, 2026-11-29): a tree the session's own
  *     check:fast passed runs only the slow checks, and words no suite quotes run nothing; a change on
  *     every request's path runs a few suites instead of the whole sweep, CI's guard tier follows on
@@ -122,13 +125,13 @@
  *   v1.0.0 — 2026-11-15 — Initial.
  */
 import { execFileSync } from 'node:child_process';
-import { appendFileSync, existsSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { releaseMachineLock, tryMachineLock, WHOLE_RUN_LOCK, WHOLE_RUN_WAIT_MS } from './lib/machine-lock.js';
 import { MAX_BATCH, runBatch } from './lib/ready-batch.js';
 import { postgresLaneNote, postgresLanes, postgresMaxConnections, sweepLanes } from './lib/ready-lanes.js';
 import { readyQueue, type QueueEntry, type ReadyQueue, type Verdict } from './lib/ready-queue.js';
-import { ensureTrain, trainDeps, type TrainConfig } from './lib/ready-train.js';
+import { ensureTrain, trainDeps, type RedRecord, type TrainConfig } from './lib/ready-train.js';
 
 const sh = (cmd: string, args: string[]): string =>
     execFileSync(cmd, args, { encoding: 'utf8', maxBuffer: 512 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'] }) ?? '';
@@ -167,13 +170,19 @@ async function driveBatch(queue: ReadyQueue, mine: QueueEntry, commonDir: string
     const pgNote = postgresLaneNote(lanes, pgLanes, pgLimit);
     if (pgNote) say(pgNote);
 
-    const cfg: TrainConfig = { commonDir, stateDir, sessionAimeat: process.cwd(), lanes, pgLanes, noMerge: mine.flags.noMerge, logFile, say };
+    const red: RedRecord = { checks: [], unit: [], suites: [] };
+    const cfg: TrainConfig = { commonDir, stateDir, sessionAimeat: process.cwd(), lanes, pgLanes, noMerge: mine.flags.noMerge, logFile, say, red };
     // Each session is answered the moment its verdict is known (BatchDeps.settle), so a refused one
     // does not wait for the others to be tested again.
     const answered = new Set<string>();
     const settle = (entry: QueueEntry, verdict: Verdict): void => {
         if (answered.has(entry.id)) return;
         answered.add(entry.id);
+        // A session refused for something found red starts its next run from that; a refusal before
+        // anything ran (a conflict, a fault of the batch) and every other verdict clear it, so the
+        // next run tests the whole reach.
+        const found = red.checks.length + red.unit.length + red.suites.length > 0;
+        writeLastRun(stateDir, entry.session, verdict.status === 'refused' && found ? { head: entry.sha, red } : null);
         queue.settle(entry, verdict);
     };
     const started = Date.now();
@@ -192,6 +201,32 @@ async function driveBatch(queue: ReadyQueue, mine: QueueEntry, commonDir: string
     }
     for (const entry of entries) settle(entry, { status: 'refused', reason: 'the batch gave no verdict for this entry; run pnpm ready again.', batch, log: logFile });
     say(`${batch}: ended after ${Math.max(1, Math.round((Date.now() - started) / 60_000))} min.`);
+}
+
+/** What a refused run of a session found red, kept under the queue's folder for its next run. */
+interface LastRun { head: string; red: RedRecord }
+const lastRunFile = (stateDir: string, session: string): string => path.join(stateDir, 'last', `${session}.json`);
+
+function writeLastRun(stateDir: string, session: string, run: LastRun | null): void {
+    const file = lastRunFile(stateDir, session);
+    if (!run) { rmSync(file, { force: true }); return; }
+    mkdirSync(path.dirname(file), { recursive: true });
+    const red = { checks: [...new Set(run.red.checks)], unit: [...new Set(run.red.unit)], suites: [...new Set(run.red.suites)] };
+    writeFileSync(file, `${JSON.stringify({ head: run.head, red }, null, 2)}\n`, 'utf-8');
+}
+
+/**
+ * Again after a refusal: when this session's last run was refused and HEAD only added commits on top
+ * of what it tested, the files those commits changed and what was red. Otherwise null: a rebase or a
+ * reset is a new start, and the whole reach runs.
+ */
+function againAfterRed(stateDir: string, session: string, head: string): { onlyFiles: string[]; red: RedRecord } | null {
+    let last: LastRun;
+    try { last = JSON.parse(readFileSync(lastRunFile(stateDir, session), 'utf-8')) as LastRun; } catch { return null; } // no refused run on record
+    if (!last.head || last.head === head) return null;
+    try { git('merge-base', '--is-ancestor', last.head, head); } catch { return null; } // rebased or reset since: a new start
+    const onlyFiles = git('diff', '--name-only', last.head, head).split('\n').filter(Boolean);
+    return onlyFiles.length ? { onlyFiles, red: last.red } : null;
 }
 
 /** After its commits landed: put this worktree on main, where they now are under new ids. */
@@ -230,9 +265,11 @@ async function main(): Promise<void> {
     // A tree the session's own check:fast passed on (scripts/check-fast.ts records it): the batch runs
     // only the slow checks that run skipped, not the whole set again.
     const checked = existsSync(path.join(stateDir, 'checks', `${git('rev-parse', 'HEAD^{tree}')}.json`));
+    const again = flag('--full') || flag('--fresh') ? null : againAfterRed(stateDir, session!, head);
+    if (again) console.log(`[ready] again after a red: ${again.onlyFiles.length} file(s) changed since, and what was red; what was green is not run again.`);
     const mine = queue.enqueue({
         session: session!, worktree: process.cwd(), sha: head,
-        flags: { full: flag('--full'), fresh: flag('--fresh'), noChecks: flag('--no-checks'), noMerge: flag('--no-merge'), checked },
+        flags: { full: flag('--full'), fresh: flag('--fresh'), noChecks: flag('--no-checks'), noMerge: flag('--no-merge'), checked, ...(again ?? {}) },
     });
     process.on('exit', () => {
         queue.forget(mine);

@@ -33,7 +33,8 @@
  *   const v = q.verdictFor(mine); if (v) q.forget(mine);
  * @version-history
  *   v1.0.0 — 2026-11-23 — Initial (wish-pnpm-ready-valmis-ty-mainiin-nopeasti-yht-turvallisesti).
- *   v1.1.0 — 2026-11-29 — lost(): a replaced entry's pnpm ready stops instead of waiting without end.
+ *   v1.1.0 — 2026-11-29 — lost(): a replaced entry's pnpm ready stops instead of waiting without end;
+ *     flags `checked`, `onlyFiles` and `red` carry what the session already proved.
  */
 import { mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -60,7 +61,13 @@ export interface QueueEntry {
      * every entry does (`noChecks`). `checked`: the session's own check:fast was green on this tree,
      * so the batch runs only the slow checks when every entry has it.
      */
-    flags: { full: boolean; fresh: boolean; noChecks: boolean; noMerge: boolean; checked?: boolean };
+    flags: {
+        full: boolean; fresh: boolean; noChecks: boolean; noMerge: boolean; checked?: boolean;
+        /** Again after a refusal: the files the session's commits changed since the refused run. */
+        onlyFiles?: string[];
+        /** Again after a refusal: what that run found red (scripts/lib/ready-train.ts RedRecord). */
+        red?: { checks: string[]; unit: string[]; suites: string[] };
+    };
 }
 
 /** The batch's answer to one entry. */
