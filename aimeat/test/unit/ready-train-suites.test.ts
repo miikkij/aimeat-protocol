@@ -7,15 +7,30 @@
  *   because 758 `--test=` arguments made a command line Windows refused.
  * @version-history
  *   v1.0.0 — 2026-11-25 — Initial.
+ *   v1.1.0 — 2026-11-29 — capSuites: at most MAX_SUITES reached suites, those named like the change first.
  */
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
-import { suiteArgs } from '../../scripts/lib/ready-train.js';
+import { capSuites, MAX_SUITES, suiteArgs } from '../../scripts/lib/ready-train.js';
 
 const dir = mkdtempSync(path.join(tmpdir(), 'aimeat-ready-suites-'));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
+
+describe('how many reached suites a batch runs', () => {
+  it('runs every reached suite up to the cap', () => {
+    expect(capSuites(['e2e-b', 'e2e-a'], ['aimeat/src/x.ts'])).toEqual({ run: ['e2e-a', 'e2e-b'], left: 0 });
+  });
+
+  it('runs the cap, the suites named like the change first, and leaves the rest to the nightly', () => {
+    const reached = Array.from({ length: 30 }, (_, i) => `e2e-other-${String(i).padStart(2, '0')}`).concat(['e2e-wallet-page', 'e2e-wallet-refunds']);
+    const r = capSuites(reached, ['aimeat/public/views/profile/wallet-tab.js']);
+    expect(r.run).toHaveLength(MAX_SUITES);
+    expect(r.run).toEqual(expect.arrayContaining(['e2e-wallet-page', 'e2e-wallet-refunds']));
+    expect(r.left).toBe(reached.length - MAX_SUITES);
+  });
+});
 
 describe('the suites a batch hands to the runner', () => {
   it('names a short list on the command line', () => {

@@ -38,6 +38,9 @@
  *   await ensureTrain(cfg);
  *   const verdicts = await runBatch(trainDeps(cfg), entries, batchId);
  * @version-history
+ *   v1.6.0 — 2026-11-29 — At most MAX_SUITES reached suites a run (capSuites), what was red always;
+ *     the compile runs only when its inputs changed since the last build (BUILD_INPUTS), and a page,
+ *     style or locale change copies the assets alone.
  *   v1.5.0 — 2026-11-29 — PostgreSQL runs only for a change under src/storage/ (and for what was red
  *     there); again after a red, only the new commits' reach and what was red; a red check's second
  *     look runs that check alone; the stages record what they find red (RedRecord).
@@ -72,6 +75,27 @@ import { envPortOf, pgAccountOf, TRAIN_PORT, TRAIN_WORKTREE } from './worktree-p
 const NODE_START_MS = '180000';
 /** A probe runs this many red suites first: enough to see a red early, whatever its size. The rest run only when these were green. */
 const FIRST_PROBE_SUITES = 20;
+
+/** What `pnpm build` compiles or vendors: when none of it changed, dist/ needs only its assets copied. */
+const BUILD_INPUTS = ['aimeat/src', 'aimeat/bin', 'aimeat/public/lib', 'aimeat/tsconfig.json', 'aimeat/package.json', 'aimeat/pnpm-lock.yaml', 'aimeat/scripts/clean-dist.mjs', 'aimeat/scripts/vendor-libs.mjs', 'aimeat/scripts/copy-dist-assets.mjs', 'aimeat/scripts/write-build-stamp.mjs'];
+
+/** The most suites pnpm ready runs for a change: the rest wait for the nightly or `--full` (Jouni, 2026-11-29). */
+export const MAX_SUITES = 10;
+
+const NAME_NOISE = new Set(['index', 'test', 'tests', 'aimeat', 'routes', 'route', 'service', 'services', 'storage', 'methods', 'providers', 'public', 'views', 'profile', 'shared', 'utils', 'helpers', 'postgres', 'kysely', 'sqlite']);
+const nameTokens = (s: string): string[] => s.toLowerCase().split(/[^a-z0-9]+/).filter(t => t.length >= 4 && !NAME_NOISE.has(t));
+
+/**
+ * At most `cap` of the reached suites: those whose name shares the most words with the changed files'
+ * names first, then by name. The nightly runs the rest. `left` is how many waited.
+ */
+export function capSuites(reached: string[], changed: string[], cap = MAX_SUITES): { run: string[]; left: number } {
+    if (reached.length <= cap) return { run: [...reached].sort(), left: 0 };
+    const words = new Set(changed.flatMap(f => nameTokens(path.basename(f).replace(/\.[^.]+$/, ''))));
+    const score = (s: string): number => nameTokens(s).filter(t => words.has(t)).length;
+    const run = [...reached].sort((a, b) => score(b) - score(a) || a.localeCompare(b)).slice(0, cap).sort();
+    return { run, left: reached.length - run.length };
+}
 
 /** The browser's own files and the locales: a change only here touches no database and no server code. */
 const FRONT_ONLY = /^aimeat\/(?:public|locales)\//;
@@ -219,12 +243,30 @@ export function trainDeps(cfg: TrainConfig): BatchDeps {
     const installedMark = path.join(cfg.stateDir, 'train-installed');
     const lockHash = (): string => createHash('sha256').update(readFileSync(path.join(aimeat, 'pnpm-lock.yaml'))).digest('hex');
 
-    /** dist/ holds the build of this tree; a build is made when the checkout is another one. */
+    /**
+     * dist/ holds the build of this tree. The compile (tsc, about three minutes) runs only when what it
+     * compiles changed since the last build in this worktree (BUILD_INPUTS, recorded in dist/); a
+     * change of pages, styles or locales alone copies the assets again, in seconds (Jouni, 2026-11-29).
+     */
     let builtTree: string | null = null;
+    const buildMark = path.join(aimeat, 'dist', '.ready-build-inputs');
+    const buildInputs = (): string => BUILD_INPUTS.map(p => { try { return git('rev-parse', `HEAD:${p}`); } catch { return '-'; } }).join(' ');
     const ensureBuilt = async (): Promise<boolean> => {
         const now = tree();
         if (builtTree === now) return true;
-        const status = await timed(cfg, 'the build the sweep starts its nodes from (pnpm build)', () => runLogged(cfg, 'pnpm build', 'pnpm', ['build'], { cwd: aimeat }), s => s === 0);
+        const inputs = buildInputs();
+        let had = '';
+        try { had = readFileSync(buildMark, 'utf-8').trim(); } catch { /* no build recorded: compile */ }
+        let status: number | null;
+        if (had === inputs && existsSync(path.join(aimeat, 'dist', 'src', 'index.js'))) {
+            status = await timed(cfg, 'the assets for the last build (the code did not change: no compile)', async () => {
+                const copy = await runLogged(cfg, 'copy-dist-assets', process.execPath, ['scripts/copy-dist-assets.mjs'], { cwd: aimeat });
+                return copy === 0 ? await runLogged(cfg, 'write-build-stamp', process.execPath, ['scripts/write-build-stamp.mjs'], { cwd: aimeat }) : copy;
+            }, s => s === 0);
+        } else {
+            status = await timed(cfg, 'the build the sweep starts its nodes from (pnpm build)', () => runLogged(cfg, 'pnpm build', 'pnpm', ['build'], { cwd: aimeat }), s => s === 0);
+            if (status === 0) writeFileSync(buildMark, `${inputs}\n`, 'utf-8');
+        }
         builtTree = status === 0 ? now : null;
         return status === 0;
     };
@@ -388,8 +430,11 @@ export function trainDeps(cfg: TrainConfig): BatchDeps {
             // PostgreSQL only for a change in the storage layer, which is where the two backends differ;
             // SQLite for the rest. CI runs the guard tier on both on main after the push (Jouni, 2026-11-29).
             const storage = scope.code.some(f => f.startsWith('aimeat/src/storage/'));
-            const sqliteSuites = [...new Set([...scope.suites, ...red.suites.filter(s => s.startsWith('sqlite:')).map(s => s.slice(7))])].sort();
-            const pgSuites = [...new Set([...(storage ? scope.suites : []), ...red.suites.filter(s => s.startsWith('postgres:')).map(s => s.slice(9))])].sort();
+            // At most MAX_SUITES of the reached suites, the ones named most like the change; what was
+            // red always runs again. The nightly and --full run the rest (Jouni, 2026-11-29).
+            const capped = capSuites(scope.suites, only ?? scope.code);
+            const sqliteSuites = [...new Set([...capped.run, ...red.suites.filter(s => s.startsWith('sqlite:')).map(s => s.slice(7))])].sort();
+            const pgSuites = [...new Set([...(storage ? capped.run : []), ...red.suites.filter(s => s.startsWith('postgres:')).map(s => s.slice(9))])].sort();
             const frontOnly = scope.code.every(f => FRONT_ONLY.test(f));
 
             // The checks. Again: only those that were red. A tree every session's check:fast passed:
@@ -408,6 +453,7 @@ export function trainDeps(cfg: TrainConfig): BatchDeps {
                 stages.length ? `runs ${stages.map(s => s.name).join('; ')}` : 'nothing to run',
                 sqliteSuites.length ? `SQLite: ${sqliteSuites.join(', ')}` : '',
                 pgSuites.length ? `PostgreSQL: ${pgSuites.join(', ')}` : (sqliteSuites.length ? 'PostgreSQL only for a storage change' : ''),
+                capped.left ? `${capped.left} more reached suite(s) wait for the nightly or --full` : '',
                 'CI runs on main after the push; the nightly runs the full sweep.',
             ].filter(Boolean).join('. '));
             return stages;
