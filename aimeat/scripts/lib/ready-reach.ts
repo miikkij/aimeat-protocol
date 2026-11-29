@@ -24,8 +24,9 @@
  *   through it would reach every route for every change. A change INSIDE the bootstrap is proven by
  *   any suite, since each starts a node, so COMMON_SAMPLE suites run for it. A change in what every
  *   request passes through (middleware, auth, storage, config, the generated types, the
- *   dependencies) cannot be narrowed this way: `full` says so, and pnpm ready runs the guard tier
- *   for it, not the whole sweep (Jouni, 2026-11-29).
+ *   dependencies) cannot be narrowed this way, and any suite proves it as a boot change is proven:
+ *   COMMON_SAMPLE suites run for it, and CI's guard tier on main after the push (Jouni, 2026-11-29).
+ *   A package.json whose runtime fields did not change reaches nothing.
  *
  *   A STORAGE METHOD FILE IS NARROWED. A file under src/storage/providers/<p>/methods/ declares
  *   storage methods; the code that calls them is where the walk starts, as for a setting.
@@ -45,6 +46,8 @@
  * @structure FULL_SWEEP · storageMethodNames(repo, file) · changedToolNames(repo, file, base) · openapiChangedRoutes(repo, base) · registeredSuites(aimeat) · codeReach(repo, files)
  * @usage const reach = codeReach(repo, codeFiles);   // scripts/lib/ready-scope.ts readyScope()
  * @version-history
+ *   v1.7.0 — 2026-11-29 — A change on every request's path runs COMMON_SAMPLE suites, not the whole
+ *     sweep; a package.json change outside its runtime fields reaches nothing (packageRuntimeChanged).
  *   v1.6.0 — 2026-11-28 — A storage provider's method file runs the suites that reach the code calling
  *     its methods, not the whole sweep (Jouni, 2026-11-28: a one-file storage change ran the full sweep
  *     on both backends for hours).
@@ -346,10 +349,16 @@ export function codeReach(repo: string, files: string[], base = 'origin/main'): 
   // A provider method file whose methods can be read is narrowed below, not swept whole.
   const methodNames = new Map<string, string[]>();
   for (const f of files) if (STORAGE_METHODS.test(f)) { const n = storageMethodNames(repo, f, base); if (n.length) methodNames.set(f, n); }
-  const full = files.find(f => FULL_SWEEP.test(f) && !methodNames.has(f));
-  if (full) return { full: `${full} is on every request's path`, suites: [] };
+  // What every request passes through is proven by any suite, as a boot change is: COMMON_SAMPLE
+  // suites run for it, and CI's guard tier on main runs after the push (Jouni, 2026-11-29: a changed
+  // package description ran the guard tier for 34 minutes). package.json counts only when what the
+  // node runs with changed, not its description.
+  const everyRequest = new Set(files.filter(f => FULL_SWEEP.test(f) && !methodNames.has(f)
+    && !(f === 'aimeat/package.json' && !packageRuntimeChanged(repo, base))));
+  const quiet = new Set(files.filter(f => f === 'aimeat/package.json' && !everyRequest.has(f)));
   const contract = files.includes('openapi.yaml') ? openapiChangedRoutes(repo, base) : [];
-  if (contract === null) return { full: 'openapi.yaml changed its security or cannot be read on both sides', suites: [] };
+  if (contract === null) everyRequest.add('openapi.yaml');
+  files = files.filter(f => !everyRequest.has(f) && !quiet.has(f));
 
   const aimeat = path.join(repo, 'aimeat');
   const srcDir = path.join(aimeat, 'src');
@@ -446,7 +455,7 @@ export function codeReach(repo: string, files: string[], base = 'origin/main'): 
   for (const t of tools) matchers.push([new RegExp(esc(t) + '(?![a-z0-9_])')]);
   // A contract change: the routes it changed, and the suites that read the contract itself.
   if (files.includes('openapi.yaml')) {
-    for (const r of contract) { const m = routeMatcher(r); if (m) matchers.push(m); }
+    for (const r of contract ?? []) { const m = routeMatcher(r); if (m) matchers.push(m); }
     for (const re of CONTRACT_READERS) matchers.push([re]);
   }
 
@@ -487,7 +496,21 @@ export function codeReach(repo: string, files: string[], base = 'origin/main'): 
     const importers = new Set([...reached].filter(f => f.startsWith(testDir)));
     take(suiteFiles.filter(s => importers.has(path.normalize(s)) || [...helpersOf(s)].some(h => importers.has(path.normalize(h)))).map(s => path.basename(s, '.ts')));
   }
-  // A boot change: a few suites prove the node still starts and serves.
-  if (files.some(f => BOOT.test(f))) for (const s of suiteFiles.map(f => path.basename(f, '.ts')).sort().slice(0, COMMON_SAMPLE)) picked.add(s);
+  // A boot change, or one on every request's path: a few suites prove the node still starts and serves.
+  if (everyRequest.size || files.some(f => BOOT.test(f))) for (const s of suiteFiles.map(f => path.basename(f, '.ts')).sort().slice(0, COMMON_SAMPLE)) picked.add(s);
   return { full: null, suites: [...picked].sort() };
+}
+
+/** The package.json fields that change what the node runs with or how its tests start. */
+const RUNTIME_KEYS = ['dependencies', 'devDependencies', 'optionalDependencies', 'peerDependencies', 'pnpm', 'overrides', 'engines', 'type', 'main', 'exports', 'imports', 'bin', 'packageManager', 'scripts'];
+
+/** Whether aimeat/package.json changed a runtime field against `base`; a description or a keyword did not. */
+export function packageRuntimeChanged(repo: string, base = 'origin/main'): boolean {
+  try {
+    const before = JSON.parse(execFileSync('git', ['-C', repo, 'show', `${base}:aimeat/package.json`], { encoding: 'utf8' })) as Record<string, unknown>;
+    const after = JSON.parse(readFileSync(path.join(repo, 'aimeat', 'package.json'), 'utf8')) as Record<string, unknown>;
+    return RUNTIME_KEYS.some(k => JSON.stringify(before[k]) !== JSON.stringify(after[k]));
+  } catch {
+    return true; // one side does not parse or is missing: treat it as a runtime change
+  }
 }

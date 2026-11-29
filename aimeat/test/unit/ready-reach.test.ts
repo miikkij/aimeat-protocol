@@ -4,8 +4,9 @@
  * SPDX-License-Identifier: MIT
  * @description Which E2E suites pnpm ready runs for a code change (scripts/lib/ready-reach.ts), read
  *   against this repository's own source and suites: a change picks the suites that call what it
- *   reaches and leaves the rest, and a change on every request's path runs the whole sweep.
+ *   reaches and leaves the rest, and a change on every request's path runs a few suites.
  * @version-history
+ *   v1.5.0 — 2026-11-29 — A change on every request's path runs a sample; a package description none.
  *   v1.4.0 — 2026-11-25 — A file most suites reach runs a sample.
  *   v1.3.0 — 2026-11-25 — A tool definition change names the tools on its changed lines.
  *   v1.2.0 — 2026-11-25 — An openapi.yaml change is placed on the paths it changed.
@@ -17,16 +18,20 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { describe, it, expect } from 'vitest';
-import { changedToolNames, codeReach, FULL_SWEEP, openapiChangedRoutes, registeredSuites, methodsOnLines, storageMethodNames } from '../../scripts/lib/ready-reach.js';
+import { changedToolNames, codeReach, FULL_SWEEP, openapiChangedRoutes, packageRuntimeChanged, registeredSuites, methodsOnLines, storageMethodNames } from '../../scripts/lib/ready-reach.js';
 
 const repo = path.resolve(process.cwd(), '..');
 
 describe('codeReach', () => {
-  it('runs the whole sweep for a change on every request\'s path', () => {
-    expect(codeReach(repo, ['aimeat/src/middleware/envelope.ts']).full).toMatch(/every request/);
-    expect(codeReach(repo, ['aimeat/package.json']).full).not.toBeNull();
+  it('runs a few suites for a change on every request\'s path, and none for a package description', () => {
+    const middleware = codeReach(repo, ['aimeat/src/middleware/envelope.ts']);
+    expect(middleware.full).toBeNull();
+    expect(middleware.suites).toHaveLength(3);
+    // Against HEAD the file has no change at all, so no runtime field changed.
+    expect(packageRuntimeChanged(repo, 'HEAD')).toBe(false);
+    expect(codeReach(repo, ['aimeat/package.json'], 'HEAD').suites).toEqual([]);
     expect(FULL_SWEEP.test('openapi.yaml')).toBe(false);
-  });
+  }, 180_000);
 
   it('narrows a storage method file to the suites that reach the code calling its methods', () => {
     const text = [
@@ -43,8 +48,8 @@ describe('codeReach', () => {
     const file = 'aimeat/src/storage/providers/postgres-kysely/methods/ai-provenance.ts';
     expect(storageMethodNames(repo, file)).toEqual(expect.arrayContaining(['aiProvenanceFacets', 'createAiProvenance']));
     expect(codeReach(repo, [file]).full).toBeNull();
-    // The provider's own wiring is still on every request's path.
-    expect(codeReach(repo, ['aimeat/src/storage/providers/postgres-kysely/index.ts']).full).toMatch(/every request/);
+    // The provider's own wiring is still on every request's path: a few suites, not the whole sweep.
+    expect(codeReach(repo, ['aimeat/src/storage/providers/postgres-kysely/index.ts']).suites).toHaveLength(3);
   }, 180_000);
 
   it('runs a few suites for a boot change, since every suite starts a node', () => {

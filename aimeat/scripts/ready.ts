@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description Finished work reaches main fast, after the tests the change reaches are green on it, and
  *   the run happens on this machine: the checks the session did not run, the unit files and the E2E
- *   suites the change reaches on both backends (the guard tier for what every request passes through).
+ *   suites the change reaches on both backends, and nothing for words no suite quotes.
  *   When it is green, the commits go to main, and main is the only ref this pushes. When it is red it
  *   says what is red and stops; main is not touched.
  *
@@ -91,9 +91,10 @@
  *   the search misses a suite that quotes only a short part of a sentence (Jouni, 2026-11-23).
  * @version-history
  *   v3.3.0 — 2026-11-29 — Only what the change reaches (Jouni, 2026-11-29): a tree the session's own
- *     check:fast passed runs only the slow checks, a change on every request's path runs the guard
- *     tier instead of the whole sweep, and a wide text change runs only the suites that quote it.
- *     The whole sweep runs nightly and with --full.
+ *     check:fast passed runs only the slow checks, and words no suite quotes run nothing; a change on
+ *     every request's path runs a few suites instead of the whole sweep, CI's guard tier follows on
+ *     main; a wide text change runs only the suites that quote it. The whole sweep runs nightly and
+ *     with --full.
  *   v3.2.0 — 2026-11-29 — A run whose queue entry a newer run of the same session replaced stops, and
  *     a batch's own fault keeps git's error text. One such run waited about 18 hours from a closed
  *     shell, drove every other session's batch, and each one ended on its git fetch in 0.2 s.

@@ -51,7 +51,7 @@ import { readFileSync, existsSync } from 'node:fs';
 import path from 'node:path';
 import ts from 'typescript';
 import { parse as parseYaml } from 'yaml';
-import { codeReach, registeredSuites } from './ready-reach.js';
+import { codeReach, packageRuntimeChanged, registeredSuites } from './ready-reach.js';
 
 const git = (repo: string, ...args: string[]): string =>
   execFileSync('git', args, { cwd: repo, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'] });
@@ -287,7 +287,8 @@ export interface ReadyScope { full: boolean; code: string[]; suites: string[]; w
  */
 export function readyScope(repo: string, base: string): ReadyScope {
   const files = changedFiles(repo, base);
-  const code = files.filter(f => !isTextOnly(repo, base, f));
+  // A package.json whose runtime fields did not change (a description, keywords) is text.
+  const code = files.filter(f => !isTextOnly(repo, base, f) && !(f === 'aimeat/package.json' && !packageRuntimeChanged(repo, base)));
   const removed = removedTexts(repo, base, files);
   const textSuites = targetedSuites(repo, base, files, removed.parts);
   if (code.length) {
