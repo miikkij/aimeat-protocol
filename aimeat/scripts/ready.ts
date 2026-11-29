@@ -89,6 +89,9 @@
  *   change of words (20 product files, or 100 removed texts) also runs the full sweep on SQLite, because
  *   the search misses a suite that quotes only a short part of a sentence (Jouni, 2026-11-23).
  * @version-history
+ *   v3.2.0 — 2026-11-29 — A run whose queue entry a newer run of the same session replaced stops, and
+ *     a batch's own fault keeps git's error text. One such run waited about 18 hours from a closed
+ *     shell, drove every other session's batch, and each one ended on its git fetch in 0.2 s.
  *   v3.1.0 — 2026-11-24 — A code change runs what it can reach, not the full sweep (ready-reach.ts).
  *   v3.0.0 — 2026-11-23 — One run for every waiting session: a queue, a batch tested in a worktree of
  *     its own, and a verdict for each session (wish-pnpm-ready-valmis-ty-mainiin-nopeasti-yht-turvallisesti).
@@ -173,7 +176,11 @@ async function driveBatch(queue: ReadyQueue, mine: QueueEntry, commonDir: string
         await runBatch({ ...trainDeps(cfg), settle }, entries, batch);
     } catch (e) {
         // A fault of the run itself (the worktree, an install, git): the sessions not answered yet were not judged.
-        const reason = `the batch stopped on a fault of its own, not on anybody's commits: ${(e as Error).message.split('\n')[0]} Run pnpm ready again.`;
+        // A failed git command's message is its command line and then git's own stderr: keep the
+        // last lines of that, which say why, on the one line every waiting session reads.
+        const lines = (e as Error).message.split('\n').map(l => l.trim()).filter(Boolean);
+        const why = lines.length > 1 ? `${lines[0]}: ${lines.slice(1).slice(-3).join(' / ')}` : (lines[0] ?? String(e));
+        const reason = `the batch stopped on a fault of its own, not on anybody's commits: ${why} Run pnpm ready again.`;
         say(reason);
         for (const entry of entries) settle(entry, { status: 'refused', reason, batch, log: logFile });
     }
@@ -220,7 +227,8 @@ async function main(): Promise<void> {
     });
     process.on('exit', () => {
         queue.forget(mine);
-        try { git('update-ref', '-d', ref); } catch { /* removed already, or git is gone with the process */ }
+        // Only while it still holds this run's commit: a newer run of the session may have moved it.
+        try { git('update-ref', '-d', ref, head); } catch { /* removed already, moved by a newer run, or git is gone with the process */ }
     });
     console.log(`[ready] ${ahead} commit(s) at ${short(head)} in the queue. One run tests every waiting session's commits together, on this machine.`);
 
@@ -230,6 +238,12 @@ async function main(): Promise<void> {
     for (;;) {
         verdict = queue.verdictFor(mine);
         if (verdict) break;
+        // A newer pnpm ready of this session replaced the entry: no verdict comes for this one, and
+        // driving batches for the others from here would go on after the shell that started it is gone.
+        if (queue.lost(mine)) {
+            console.error('[ready] a newer pnpm ready of this session took its place in the queue; this one stops. That run gives the verdict.');
+            process.exit(1);
+        }
         const { held, holder } = tryMachineLock(WHOLE_RUN_LOCK, owner, { staleMs: WHOLE_RUN_WAIT_MS });
         if (held) {
             try {

@@ -7,6 +7,7 @@
  *   what is removed with age.
  * @version-history
  *   v1.0.0 — 2026-11-23 — Initial.
+ *   v1.1.0 — 2026-11-29 — lost(): an entry a newer run of the session replaced.
  */
 import { afterAll, describe, expect, it } from 'vitest';
 import { existsSync, mkdtempSync, readdirSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
@@ -71,6 +72,26 @@ describe('readyQueue', () => {
         q.settle(first, { status: 'refused', reason: 'red', batch: 'batch-1', log: null });
         expect(q.waiting().map(e => e.id)).toEqual([second.id]);
         expect(q.verdictFor(second)).toBeNull();
+    });
+
+    it('calls an entry lost once a newer run of the session replaced it, and never while it waits or has its verdict', () => {
+        const q = readyQueue(join(scratch, 'lost'), { alive: () => true, now: clock() });
+        const first = q.enqueue(ask('cc-alice-x'));
+        expect(q.lost(first)).toBe(false);
+        q.settle(first, landed('c'.repeat(40)));
+        expect(q.lost(first)).toBe(false);
+
+        // A second run of the session drops the unread verdict and takes the entry: the first can get no answer.
+        const again = q.enqueue(ask('cc-alice-x'));
+        const third = q.enqueue(ask('cc-alice-x'));
+        expect(q.lost(first)).toBe(true);
+        expect(q.lost(again)).toBe(true);
+        expect(q.lost(third)).toBe(false);
+
+        // The newer run read its verdict and left: the old one is still lost, not answered.
+        q.settle(third, landed('d'.repeat(40)));
+        q.forget(third);
+        expect(q.lost(first)).toBe(true);
     });
 
     it('forgets an entry and its verdict, and leaves another session alone', () => {

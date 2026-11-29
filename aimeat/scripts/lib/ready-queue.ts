@@ -21,8 +21,11 @@
  *   HOW IT GOES STALE. An entry whose waiting process is gone is removed when the queue is read: a
  *   session that stopped waiting gets no commits landed behind its back. A verdict or a log older than
  *   KEEP_MS is removed when the queue is opened.
+ *   A pnpm ready whose entry a newer one of the same session replaced can get no verdict, so it asks
+ *   lost() while it waits and stops; before v1.1.0 such a run waited without end and drove every
+ *   other session's batch from a shell that was long gone.
  * @structure KEEP_MS · QueueEntry · Verdict · readyQueue(dir, opts): enqueue · waiting · settle ·
- *   verdictFor · forget · logFile
+ *   verdictFor · lost · forget · logFile
  * @usage
  *   const q = readyQueue(dir);
  *   const mine = q.enqueue({ session, worktree, sha, flags });
@@ -30,6 +33,7 @@
  *   const v = q.verdictFor(mine); if (v) q.forget(mine);
  * @version-history
  *   v1.0.0 — 2026-11-23 — Initial (wish-pnpm-ready-valmis-ty-mainiin-nopeasti-yht-turvallisesti).
+ *   v1.1.0 — 2026-11-29 — lost(): a replaced entry's pnpm ready stops instead of waiting without end.
  */
 import { mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -114,6 +118,11 @@ export interface ReadyQueue {
     settle(entry: QueueEntry, verdict: Verdict): void;
     /** The verdict for exactly this entry, or null while there is none. */
     verdictFor(entry: QueueEntry): Verdict | null;
+    /**
+     * True when this entry can get no verdict any more: a newer pnpm ready of the same session
+     * replaced it (its entry, or the verdict enqueue dropped). Its pnpm ready stops waiting.
+     */
+    lost(entry: QueueEntry): boolean;
     /** Remove the entry and its verdict: the waiting pnpm ready has read it, or has stopped. */
     forget(entry: QueueEntry): void;
     /** The log file of a batch. */
@@ -162,6 +171,13 @@ export function readyQueue(dir: string, opts: ReadyQueueOptions = {}): ReadyQueu
         verdictFor(entry) {
             const stored = readJson<StoredVerdict>(verdictFile(entry.session));
             return stored && stored.id === entry.id ? stored.verdict : null;
+        },
+        lost(entry) {
+            if (readJson<QueueEntry>(entryFile(entry.session))?.id === entry.id) return false;
+            // The entry is read first: settle writes the verdict before it removes the entry, so an
+            // entry that is gone here has its verdict on disk unless a newer enqueue dropped it.
+            const stored = readJson<StoredVerdict>(verdictFile(entry.session));
+            return !(stored && stored.id === entry.id);
         },
         forget(entry) {
             if (readJson<QueueEntry>(entryFile(entry.session))?.id === entry.id) rmSync(entryFile(entry.session), { force: true });
