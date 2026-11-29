@@ -30,6 +30,13 @@ describe('how many reached suites a batch runs', () => {
     expect(r.run).toEqual(expect.arrayContaining(['e2e-wallet-page', 'e2e-wallet-refunds']));
     expect(r.left).toBe(reached.length - MAX_SUITES);
   });
+
+  it('always runs a suite whose own file changed, before any picked by name', () => {
+    const reached = Array.from({ length: 30 }, (_, i) => `e2e-admin-${String(i).padStart(2, '0')}`).concat(['e2e-app-join']);
+    const r = capSuites(reached, ['aimeat/src/services/organism/apps.ts', 'aimeat/test/e2e-app-join.ts']);
+    expect(r.run).toContain('e2e-app-join');
+    expect(r.run).toHaveLength(MAX_SUITES);
+  });
 });
 
 describe('the suites a batch hands to the runner', () => {

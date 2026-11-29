@@ -38,6 +38,9 @@
  *   await ensureTrain(cfg);
  *   const verdicts = await runBatch(trainDeps(cfg), entries, batchId);
  * @version-history
+ *   v1.7.1 — 2026-11-29 — capSuites: a suite whose own file changed always runs, and the rest rank by the
+ *     words of the changed files' names and folders; a run dropped the changed e2e-app-join for two
+ *     suites picked by name.
  *   v1.7.0 — 2026-11-29 — The four suites that take minutes each (NIGHTLY_ONLY_SUITES) run only at night,
  *     unless their own file changed or they were red last time.
  *   v1.6.0 — 2026-11-29 — At most MAX_SUITES reached suites a run (capSuites), what was red always;
@@ -69,7 +72,7 @@ import { flakyLine, readRunResults } from './e2e-run-results.js';
 import type { BatchDeps, Stage, StageResult } from './ready-batch.js';
 import { passedStore, type PassedStore } from './ready-passed.js';
 import type { QueueEntry } from './ready-queue.js';
-import { readyScope } from './ready-scope.js';
+import { changedFiles, readyScope } from './ready-scope.js';
 import { failedFiles, runUnitWithRerun, type RunCommand } from './unit-rerun.js';
 import { envPortOf, pgAccountOf, TRAIN_PORT, TRAIN_WORKTREE } from './worktree-ports.js';
 
@@ -99,10 +102,15 @@ const nameTokens = (s: string): string[] => s.toLowerCase().split(/[^a-z0-9]+/).
  * names first, then by name. The nightly runs the rest. `left` is how many waited.
  */
 export function capSuites(reached: string[], changed: string[], cap = MAX_SUITES): { run: string[]; left: number } {
+    // A suite whose own file changed always runs, whatever the cap: it is the change's own test.
+    const own = reached.filter(s => changed.includes(`aimeat/test/${s}.ts`));
     if (reached.length <= cap) return { run: [...reached].sort(), left: 0 };
-    const words = new Set(changed.flatMap(f => nameTokens(path.basename(f).replace(/\.[^.]+$/, ''))));
+    // The words of the changed files' names and of their folders, so a change in src/services/join/
+    // ranks e2e-app-join above a suite that only shares the alphabet's first letter.
+    const words = new Set(changed.flatMap(f => f.split('/').flatMap(p => nameTokens(p.replace(/\.[^.]+$/, '')))));
     const score = (s: string): number => nameTokens(s).filter(t => words.has(t)).length;
-    const run = [...reached].sort((a, b) => score(b) - score(a) || a.localeCompare(b)).slice(0, cap).sort();
+    const rest = reached.filter(s => !own.includes(s)).sort((a, b) => score(b) - score(a) || a.localeCompare(b));
+    const run = [...own, ...rest.slice(0, Math.max(0, cap - own.length))].sort();
     return { run, left: reached.length - run.length };
 }
 
@@ -441,9 +449,11 @@ export function trainDeps(cfg: TrainConfig): BatchDeps {
             const storage = scope.code.some(f => f.startsWith('aimeat/src/storage/'));
             // At most MAX_SUITES of the reached suites, the ones named most like the change; what was
             // red always runs again. The nightly and --full run the rest (Jouni, 2026-11-29).
-            const ownFileChanged = (s: string): boolean => scope.code.includes(`aimeat/test/${s}.ts`);
+            // Every changed file, words included: a suite whose own file changed is the change's own test.
+            const changedAll = only ?? changedFiles(root, 'origin/main');
+            const ownFileChanged = (s: string): boolean => changedAll.includes(`aimeat/test/${s}.ts`);
             const slowLeft = scope.suites.filter(s => NIGHTLY_ONLY_SUITES.has(s) && !ownFileChanged(s));
-            const capped = capSuites(scope.suites.filter(s => !slowLeft.includes(s)), only ?? scope.code);
+            const capped = capSuites(scope.suites.filter(s => !slowLeft.includes(s)), changedAll);
             const sqliteSuites = [...new Set([...capped.run, ...red.suites.filter(s => s.startsWith('sqlite:')).map(s => s.slice(7))])].sort();
             const pgSuites = [...new Set([...(storage ? capped.run : []), ...red.suites.filter(s => s.startsWith('postgres:')).map(s => s.slice(9))])].sort();
             const frontOnly = scope.code.every(f => FRONT_ONLY.test(f));
