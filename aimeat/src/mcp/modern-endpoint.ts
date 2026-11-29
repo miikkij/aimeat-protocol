@@ -35,11 +35,16 @@
  *   TASKS. Each server the factory builds gets the MCP Tasks extension (mcp/tasks-extension.ts): a
  *   slow tools/call of a client that declares it answers with a task handle, and the client polls
  *   tasks/get. The 2025-era session code never gets it.
+ *
+ *   SKILLS. Each server also serves the node's skills registry through the MCP Skills extension
+ *   (mcp/skills-extension.ts): skills/list, skills/get and resources/read of skill:// addresses, for
+ *   the caller the token names. The 2025-era session code never gets it either.
  * @structure isModernRequest(req) · modernAuthInfo(verified, token) · modernEndpoint(deps) → { serve, notify, close }
  * @usage
  *   const modern = modernEndpoint({ config, storage, run, build });
  *   if (await isModernRequest(req)) return modern.serve(req, res, verified, token, role);
  * @version-history
+ *   v1.3.0 — 2026-11-29 — The MCP Skills extension on every modern server (wish-skills-over-mcp-noden-skillit-mcp-n-skills-laajennuksena).
  *   v1.2.0 — 2026-11-21 — SECURITY: resource notifications per principal (PrincipalBus). Every listen
  *     stream heard every owner's new keys as resources/list_changed (wish-mcp-kuuntelukanava-kertoo-toisen-omistajan-muistikirjoituste).
  *   v1.1.0 — 2026-10-26 — The MCP Tasks extension on every modern server (wish-mcp-tasks-laajennus-pitkille-ty-kalukutsuille).
@@ -59,6 +64,7 @@ import { answerWithoutToken } from './unauthenticated-answer.js';
 import { mcpSessionPlatform } from './session-platform.js';
 import { noteMcpSession, forgetMcpSession } from './session-registry.js';
 import { installTasksExtension } from './tasks-extension.js';
+import { installSkillsExtension } from './skills-extension.js';
 import { resolveIdentity } from '../utils/gaii.js';
 import { PrincipalBus } from './principal-bus.js';
 
@@ -100,7 +106,10 @@ export function modernEndpoint(deps: ModernEndpointDeps) {
                 if (!verified) throw new Error('modern MCP request reached the factory without a verified token');
                 const server = await deps.build(verified.sub, role, verified.owner);
                 // The Tasks extension exists only on this code path: a 2025-era session strips resultType.
-                installTasksExtension(server, { storage, config, principal: resolveIdentity(verified, config.nodeId) });
+                const principal = resolveIdentity(verified, config.nodeId);
+                installTasksExtension(server, { storage, config, principal });
+                // The Skills extension is specified against 2026-07-28 only (mcp/skills-extension.ts).
+                installSkillsExtension(server, { storage, config, agentGaii: verified.sub, scopes: verified.scopes, principal });
                 return server;
             }, {
                 legacy: 'reject',

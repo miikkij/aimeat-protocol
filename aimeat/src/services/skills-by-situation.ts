@@ -26,10 +26,12 @@
  *   Classic `aimeat-app-builder`, and the name rule hid it from this list (instruction audit
  *   2026-11-08: the handbook named only the Classic skill, so an agent scanning the list for apps
  *   was sent to the track a new app is not built on).
- * @structure firstSentence() · isEntryPoint() · skillsBySituation()
+ * @structure firstSentence() · isEntryPoint() · entryPointSkills() · skillsBySituation()
  * @usage
  *   const section = await skillsBySituation(storage, config, ownerName);
  * @version-history
+ *   v1.3.0 — 2026-11-29 — entryPointSkills(): the rule as its own function, so the MCP Skills extension
+ *     lists the same entry points (wish-skills-over-mcp-noden-skillit-mcp-n-skills-laajennuksena).
  *   v1.2.0 — 2026-11-14 — A skill whose `metadata.requires_config` switch is off on this node is left out.
  *   v1.1.0 — 2026-11-08 — `metadata.entry_point` exempts a skill from the part-of-another rule.
  *   v1.0.0 — 2026-09-18 — Initial.
@@ -37,7 +39,7 @@
 import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
 import { listSkills } from './skills.js';
-import { skillFeatureOff } from './skill/types.js';
+import { skillFeatureOff, type SkillSummary } from './skill/types.js';
 
 const LINE_MAX = 190;
 
@@ -56,16 +58,24 @@ export function isEntryPoint(metadata: Record<string, unknown> | undefined): boo
 }
 
 /**
+ * The entry points of one set of skills (one scope's listing), sorted by name: not bound to an app,
+ * not superseded, not teaching a feature the operator switched off (skill-types.ts
+ * skillFeatureOff), and not a part of another skill in the same set unless it declares itself an
+ * entry point. The handbook lists these, and so does the MCP Skills extension (skill/mcp-entries.ts).
+ */
+export function entryPointSkills(all: readonly SkillSummary[], config: AimeatConfig): SkillSummary[] {
+    const entries = all.filter(s => !s.binding && !s.supersededBy && !skillFeatureOff(config, s.metadata));
+    const names = new Set(entries.map(s => s.name));
+    const isPartOfAnother = (name: string) => [...names].some(other => other !== name && name.startsWith(`${other}-`));
+    return entries.filter(s => isEntryPoint(s.metadata) || !isPartOfAnother(s.name)).sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/**
  * Markdown for the handbook, or '' when the node has no skill this caller may read. `ownerName`
  * is the person the agent acts for; node-scope skills with visibility `members` need one.
  */
 export async function skillsBySituation(storage: Storage, config: AimeatConfig, ownerName: string | null): Promise<string> {
-    const all = await listSkills(storage, config, 'node', { ownerName });
-    // A skill that teaches a feature the operator switched off is not offered (skill-types.ts skillFeatureOff).
-    const entries = all.filter(s => !s.binding && !s.supersededBy && !skillFeatureOff(config, s.metadata));
-    const names = new Set(entries.map(s => s.name));
-    const isPartOfAnother = (name: string) => [...names].some(other => other !== name && name.startsWith(`${other}-`));
-    const listed = entries.filter(s => isEntryPoint(s.metadata) || !isPartOfAnother(s.name)).sort((a, b) => a.name.localeCompare(b.name));
+    const listed = entryPointSkills(await listSkills(storage, config, 'node', { ownerName }), config);
     if (listed.length === 0) return '';
 
     return [

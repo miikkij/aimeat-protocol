@@ -14,6 +14,8 @@
  *   import { registerSkillsTools } from './skills.js';
  *   registerSkillsTools(mcp, storage, config, getAgentGaii, emitResourceUpdated, emitResourceListChanged, scopes, caller);
  * @version-history
+ *   2026-11-29 — The accessor moved to mcp/skill-accessor.ts unchanged, so the MCP Skills extension
+ *     (mcp/skills-extension.ts) decides access on the same code (wish-skills-over-mcp-noden-skillit-mcp-n-skills-laajennuksena).
  *   2026-11-21 — aimeat_skill_publish: a new user skill bound to an app with no visibility named is
  *     public (boundSkillLevel), and the answer says so in visibility_default; the ZIP upload too.
  *   2026-11-12 — aimeat_skill_delete: DELETE /v1/skills/:name had no tool, so an AI could publish a
@@ -63,7 +65,8 @@ import { withCaughtError } from './tool-fault.js';
 import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
 import { parseGAII, localAccountName } from '../utils/gaii.js';
-import { resolveOperatorAgentName, OPERATOR_AGENT_REFUSAL } from '../services/operator/principal.js';
+import { OPERATOR_AGENT_REFUSAL } from '../services/operator/principal.js';
+import { mcpSkillAccessor } from './skill-accessor.js';
 import { annotationsFor } from './annotations.js';
 import { descriptionFor } from '../tool-catalog/shape.js';
 import { emitChange } from '../services/event-bus.js';
@@ -76,7 +79,6 @@ import { readSkillFileInput } from '../services/skill/files.js';
 import { SkillValidationError } from '../services/skill/md.js';
 import { getAgentSkillLinks, linkSkillToAgent, unlinkSkillFromAgent } from '../services/skill/agent-links.js';
 import type { SkillVisibility } from '../services/skill/audience.js';
-import { readerForAgent, readerFor } from '../services/classification/reader.js';
 import { zodShapeFor } from '../tool-catalog/zod-shape.js';
 import { scopeIsCovered } from '../utils/scope-coverage.js';
 import { toolError } from './tool-error.js';
@@ -112,22 +114,8 @@ export function registerSkillsTools(
         caller: caller ? caller() : agentSessionCaller(agentGaii, ownerName ?? '', scopes, config.nodeId, storage),
     });
 
-    // Node scope is the operator's, asked of THIS AGENT: an operator account's agent holding
-    // operator:admin (services/operator/principal.ts), never the owner record alone.
-    // The shared anonymous principal reads as a reader with no account, as routes/skills.ts accessorOf
-    // reads it on REST: 'members' means this node's accounts, and that principal is not one of them.
-    const accessor = async (): Promise<SkillAccessor> => refusesAnonymous ? {
-        ownerName: null,
-        reader: readerFor({ storage, config }, null),
-    } : ({
-        ownerName,
-        isOperator: (await resolveOperatorAgentName(storage, agentGaii, scopes)) !== null,
-        sub: agentGaii,
-        gaii: agentGaii,
-        reader: readerForAgent({ storage, config }, agentGaii, scopes),
-        // The workspace WRITE rule for a workspace skill decides on the session (secaudit 2026-10).
-        caller: caller ? caller() : agentSessionCaller(agentGaii, ownerName ?? '', scopes, config.nodeId, storage),
-    });
+    // Who reads: the same accessor the MCP Skills extension uses (mcp/skill-accessor.ts).
+    const accessor: () => Promise<SkillAccessor> = mcpSkillAccessor(storage, config, agentGaii, scopes, caller);
 
     const err = (text: string) => ({ content: [{ type: 'text' as const, text }], isError: true });
     const ok = (payload: unknown) => ({ content: [{ type: 'text' as const, text: JSON.stringify(payload) }] });

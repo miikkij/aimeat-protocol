@@ -260,6 +260,20 @@ Without any of the three, `aimeat_skill_get` returns every file at once, as it a
 the skill does not hold is 404 / `FILE_NOT_FOUND`, and the lookup stops there instead of trying the
 node library's skill of the same name.
 
+**The MCP Skills extension.** On MCP 2026-07-28 the node also speaks `io.modelcontextprotocol/skills`
+(SEP-2640, `aimeat/src/mcp/skills-extension.ts`), so a client that supports it (Claude and Claude
+Code since 2026-11-24) does the three levels by itself: `skills/list` gives level 1, and
+`resources/read` of a `skill://` address gives SKILL.md and each file. The addresses are
+`skill://node/<name>/SKILL.md`, `skill://user/<owner>/<name>/SKILL.md` and
+`skill://ws/<org>/<ws>/<name>/SKILL.md`, and a file is the skill's folder plus its path. Every
+entry carries each file's SHA-256 digest and size, as the specification requires. The list holds the
+skills the owner linked to the agent, then the entry points of the owner's skills, their workspaces'
+skills and the node library (the handbook's rule, `entryPointSkills`); every other skill the caller
+may read is still served at its address. The list asks `memory:read`, as `GET /v1/skills` does, and
+comes in pages of 100. The access rules are `resolveSkillRef`'s, through the same accessor as the
+`aimeat_skill_*` tools (`aimeat/src/mcp/skill-accessor.ts`). A 2025-era MCP session does not get
+the extension.
+
 - `aimeat_skill_list` — `library` (node + user + workspace memberships), `linked`, `mine`,
   `workspace`, or `binding=` views; manifests only (progressive disclosure).
 - `aimeat_skill_get {ref}` — the body; supports `@semver` pins, on the connector too.
