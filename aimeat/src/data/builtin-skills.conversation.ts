@@ -685,8 +685,8 @@ than for a second connection of the same mailbox.
 Over REST the same two are \`GET /v1/connections/providers\` and \`POST /v1/connections/start\`.
 
 If \`google-mail\` is listed with \`nodeConfigured: false\`, this node's own Google application does
-not offer Gmail: the operator registered no application at Google, or left Gmail out of what it
-offers (\`AIMEAT_CONNECT_GOOGLE_SERVICES\`). A start then answers \`PROVIDER_DISABLED\` with the reason.
+not offer Gmail: the operator registered no application at Google, or did not name Gmail among
+the services it offers (\`AIMEAT_CONNECT_GOOGLE_SERVICES\`, which offers none until it names them). A start then answers \`PROVIDER_DISABLED\` with the reason.
 The person can still connect with a Google application of their own
 (\`PUT /v1/connections/clients\`, then the same start), or ask the operator. A mailbox they
 connected earlier keeps working. If the provider is missing from the list altogether, connections

@@ -25,7 +25,6 @@
  *   to who may publish at all
  * @usage cd aimeat && node --import tsx test/e2e-publish-upstreams.ts
  * @version-history
- *   v1.0.4 — 2026-11-30 — The node names its Google services (AIMEAT_CONNECT_GOOGLE_SERVICES); unset offers none.
  *   v1.0.3 — 2026-10-16 — The node this suite starts follows the run's backend
  *     (test/helpers/own-node-db.ts); it was SQLite on both runs (QA audit P1-02).
  *   v1.0.2 — 2026-10-15 — Mastodon with no file now posts the text (the source was the gap: a text
@@ -62,9 +61,7 @@ Object.assign(process.env, {
   AIMEAT_ALLOW_PRIVATE_EGRESS: 'true',
   AIMEAT_CONNECTIONS_ENABLED: 'true',
   AIMEAT_CONNECT_GOOGLE_CLIENT_ID: 'google-client-id',
-  AIMEAT_CONNECT_GOOGLE_CLIENT_SECRET: 'google-client-secret',
-  // Unset offers no Google service on the node's app.
-  AIMEAT_CONNECT_GOOGLE_SERVICES: 'youtube,google-mail,google-mail-send,google-calendar',
+  AIMEAT_CONNECT_GOOGLE_CLIENT_SECRET: 'google-client-secret', AIMEAT_CONNECT_GOOGLE_SERVICES: 'youtube,google-mail,google-mail-send,google-calendar',
   AIMEAT_CONNECT_LINKEDIN_CLIENT_ID: 'linkedin-client-id',
   AIMEAT_CONNECT_LINKEDIN_CLIENT_SECRET: 'linkedin-client-secret',
   AIMEAT_CONNECT_X_CLIENT_ID: 'x-client-id',

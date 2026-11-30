@@ -190,7 +190,7 @@
         "aimeat/src/tool-catalog/definitions/connections.ts",
         "aimeat/src/services/connections/providers.ts"
       ],
-      "digest": "sha256:769f0d08b5ab680d4a691e8f"
+      "digest": "sha256:c1f2b50100d47bdac5083d29"
     },
     "node:aimeat-app-workstation": {
       "reviewedOn": "2026-11-28",
@@ -727,7 +727,7 @@
     },
     "node:aimeat-mail-to-data": {
       "aimeat/src/tool-catalog/definitions/connections.ts": "b389d841979c0c09",
-      "aimeat/src/services/connections/providers.ts": "3e15f37923764071"
+      "aimeat/src/services/connections/providers.ts": "dbb845db019d5109"
     },
     "node:aimeat-app-workstation": {
       "aimeat/src/services/app/size-health.ts": "905fba7ed8d0e386",
