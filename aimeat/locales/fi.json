@@ -21776,8 +21776,6 @@
     "emailLabelFirst": "Sähköpostiosoitteesi",
     "loginLinkSendFirst": "Lähetä kirjautumislinkki",
     "loginLinkNoteFirst": "Saat sähköpostiisi kirjautumislinkin. Avaa se samalla laitteella 15 minuutin kuluessa. Salasanaa ei tarvita.",
-    "loginLinkPasswordWhy": "Jos olet itse asettanut salasanan, voit käyttää sitä.",
-    "loginLinkOtherWays": "Muut kirjautumistavat",
     "emailPlaceholder": "sinä@esimerkki.fi",
     "loginLinkPlacesFirst": "Esittely, kauppa ja oma AIMEATisi ovat kolme erillistä tiliä. Jos yhdessä sattuu jotain, se ei vaikuta muihin.",
     "authErrorUsedLink": "Tämä kirjautumislinkki on jo käytetty, tai se ei kelpaa. Pyydä uusi linkki alta tai kirjaudu toisella tavalla.",

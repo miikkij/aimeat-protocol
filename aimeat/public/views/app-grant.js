@@ -79,6 +79,9 @@
  *     to the consent; the mail tab, with no app waiting on it, says "You are signed in" and offers the app.
  *   v1.10.1 — 2026-10-31 — The sign-in dialog gets the page's own modal strings, so it does not first
  *     draw in English for a second on a Finnish page.
+ *   v1.11.0 — 2026-11-30 — The sign-in dialog opens where the node opens it (the auth lib's LINK_FIRST:
+ *     the emailed link on a store-bought node, the password elsewhere). It forced the link on every
+ *     node, so on aimeat.io a person with a password went through Create account and back.
  */
 import { h } from 'preact';
 import { useState, useEffect, useRef } from 'preact/hooks';
@@ -125,11 +128,14 @@ export default function AppGrant() {
   const loginOpened = useRef(false);
 
   async function doLogin() {
-    // The dialog opens on the emailed link: a buyer from the store has no password (v1.10.0). The
-    // link returns to THIS page, a path of the node, which the node accepts for any account. It used
-    // to name the app, which the node refuses for an app the account holds no grant for yet, so a
-    // first-time buyer landed signed out (v27 P1). An app that asked for the create-account form
-    // (prompt=create) gets the dialog open on it (v1.7.0).
+    // The dialog opens where the node opens it: on the emailed link on a node bought from the store,
+    // whose buyer has no password (the auth lib's LINK_FIRST), and on the password elsewhere. It
+    // opened on the link on every node until 2026-11-30, so on aimeat.io a person with a password
+    // went through Create account and back to reach the field. The emailed link returns to THIS
+    // page, a path of the node, which the node accepts for any account. It used to name the app,
+    // which the node refuses for an app the account holds no grant for yet, so a first-time buyer
+    // landed signed out (v27 P1). An app that asked for the create-account form (prompt=create) gets
+    // the dialog open on it (v1.7.0).
     let register = false;
     try {
       const res = await api(`/v1/app-grants/request/${encodeURIComponent(requestId)}`);
@@ -137,7 +143,7 @@ export default function AppGrant() {
     } catch (err) { swallowed('app-grant: the request before sign-in', err); }
     // The page's own strings go with it, so the dialog's first paint is not English (v1.10.1).
     const i18n = tPrefix('modal.');
-    if (!showLoginModal(register ? { tab: 'register', i18n } : { linkFirst: true, i18n })) window.location.href = '/v1/profile';
+    if (!showLoginModal(register ? { tab: 'register', i18n } : { i18n })) window.location.href = '/v1/profile';
   }
 
   // The mailed link opens in another tab and signs the person in there. That tab stores the session,

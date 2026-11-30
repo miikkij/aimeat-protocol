@@ -25,6 +25,10 @@
  * @structure loginLinkAskHtml(i) · loginLinkViewHtml(i, field, linkFirst, lang) · hereAddress() · wireLoginLinkStep(ctx) → { open, keep, resume }
  * @usage import { loginLinkAskHtml, loginLinkViewHtml, wireLoginLinkStep } from './modal-login-link.js';
  * @version-history
+ *   v1.10.0 — 2026-11-30 — Opened first, the way to the password is a button beside Send ("Sign in
+ *     with a password", modal.loginLinkUsePassword), not a link under the notes (Jouni's decision of
+ *     2026-11-30 replaces v1.5.0's placement): on aimeat.io a person with a password went through
+ *     Create account and back to reach the field. The "if you set a password" line is gone with it.
  *   v1.9.0 — 2026-11-11 — loginLinkViewHtml takes the dialog's language: opened first under the
  *     operator's own headline (signInText), the step does not repeat a title of its own.
  *   v1.8.0 — 2026-11-10 — Only an email address is sent. An AIMEAT address (`name@node-id`), which a
@@ -69,8 +73,8 @@ export function loginLinkAskHtml(i) {
  */
 export function loginLinkViewHtml(i, field, linkFirst, lang) {
   if (!EMAIL_LOGIN) return '';
-  // Opened first, the way back is the password form, offered as "other ways to sign in".
-  var back = linkFirst ? (i.loginLinkOtherWays || i.loginLinkUsePassword || 'Other ways to sign in') : (i.backToLogin || 'Back to Login');
+  // Opened first, the way back is the password form, a button beside Send that says so.
+  var back = linkFirst ? (i.loginLinkUsePassword || 'Sign in with a password') : (i.backToLogin || 'Back to Login');
   // Opened first (a node the store sold), it speaks to the buyer: their own AIMEAT, the address
   // they bought with, how long the link lasts and that no password is needed (v31 K24).
   var first = function (key, plain, fallback) { return (linkFirst && i[key]) || i[plain] || fallback; };
@@ -85,15 +89,14 @@ export function loginLinkViewHtml(i, field, linkFirst, lang) {
     + '<p id="aimeat-ll-err" class="aimeat-err"></p>'
     + '<div class="aimeat-actions">'
     + '<button id="aimeat-ll-send" class="aimeat-go">' + escHtml(first('loginLinkSendFirst', 'loginLinkSend', 'Send the link')) + '</button>'
-    // Opened first, the password is not a second button beside Send: a buyer never chose one, so it
-    // is a link at the end that says when it applies (Jouni 2026-11-01, K24 with K62).
-    + (linkFirst ? '' : '<button id="aimeat-ll-back" class="aimeat-cancel">' + escHtml(back) + '</button>')
+    // The way to the password is a button beside Send, opened first too: a person with a password
+    // found it only by going through Create account and back (Jouni 2026-11-30, over the link at the
+    // end that K24 with K62 had placed there on 2026-11-01).
+    + '<button id="aimeat-ll-back" class="aimeat-cancel">' + escHtml(back) + '</button>'
     + '</div>'
     + (linkFirst && i.loginLinkNoteFirst ? '<p class="aimeat-sub-desc">' + escHtml(i.loginLinkNoteFirst) + '</p>' : '')
     // Why this place asks again although the store already knows the buyer (K62).
     + (linkFirst && i.loginLinkPlacesFirst ? '<p class="aimeat-sub-desc">' + escHtml(i.loginLinkPlacesFirst) + '</p>' : '')
-    + (linkFirst ? '<p class="aimeat-sub-desc">' + (i.loginLinkPasswordWhy ? escHtml(i.loginLinkPasswordWhy) + ' ' : '')
-      + '<a href="#" id="aimeat-ll-back" class="aimeat-link">' + escHtml(back) + '</a></p>' : '')
     + '<p id="aimeat-ll-msg" class="aimeat-msg"></p>'
     + '</div>';
 }
