@@ -235,7 +235,7 @@ export function ConversationMarks({ label, rows }) {
     <nav class="conversation-marks" aria-label=${label}>
       ${rows.map(r => html`
         <${Tooltip} key=${r.key} text=${r.name}>
-          <button type="button" class=${cx('conversation-mark', r.active && 'conversation-mark--active')}
+          <button type="button" class=${cx('conversation-mark', r.active && 'poster-thread--active')}
             aria-label=${r.unread > 0 ? `${r.name} (${r.unread})` : r.name} aria-current=${r.active ? 'true' : undefined} onClick=${r.onOpen}>
             ${avatarOf(r.avatar) ? html`<${AgentAvatar} avatar=${r.avatar} />` : html`<${Avatar} seed=${r.picture || r.name} />`}
             ${r.unread > 0 ? html`<span class="poster-count poster-count--waiting conversation-mark-count" aria-hidden="true">${r.unread}</span>` : null}

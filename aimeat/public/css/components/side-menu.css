@@ -83,7 +83,7 @@
 .side-menu-item--mark.side-menu-more { margin-top: 0.5rem; text-decoration: none; }
 .side-menu-item--mark svg { flex: 0 0 auto; }
 .side-menu-item--mark .side-menu-mark-count { position: absolute; top: 1px; right: 2px; margin: 0; padding: 0 .3rem; font-size: .6rem; line-height: 1.4; }
-.side-menu-mark-letter { font-family: var(--font-mono); font-size: .9rem; font-weight: var(--font-poster-strong-weight); text-transform: uppercase; }
+.side-menu-mark-letter { font-family: var(--font-mono); font-size: .9rem; font-weight: var(--font-poster-strong-weight); }
 .side-menu-group--marks { margin-top: 0.5rem; padding-top: 0.5rem; border-top: var(--shape-frame) solid var(--shape-rule-colour); }
 
 /* ── A page's own index (SideMenu index; the old app catalogue's rail, .cat-rail-*) ─────────── */

@@ -72,7 +72,7 @@ function wordsOf(children) {
 
 /** A row drawn as its mark: the words are the tooltip and the name; a waiting count stays on it. */
 function MarkRow({ cls, mark, words, active, count, onClick, href }) {
-  const shown = mark ? html`<${MenuMark} name=${mark} />` : html`<span class="side-menu-mark-letter" aria-hidden="true">${words.slice(0, 1)}</span>`;
+  const shown = mark ? html`<${MenuMark} name=${mark} />` : html`<span class="side-menu-mark-letter" aria-hidden="true">${words.slice(0, 1).toUpperCase()}</span>`;
   const badge = typeof count === 'number' && count > 0 ? html`<span class="poster-count poster-count--waiting side-menu-mark-count" aria-hidden="true">${count}</span>` : null;
   const name = typeof count === 'number' && count > 0 ? `${words} (${count})` : words;
   const inner = html`${shown}${badge}`;
