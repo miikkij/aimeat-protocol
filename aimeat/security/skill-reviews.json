@@ -79,7 +79,7 @@
       "digest": "sha256:fbbd0379ccef760bfcfe06a3"
     },
     "node:aimeat-goal-recipes": {
-      "reviewedOn": "2026-11-28",
+      "reviewedOn": "2026-11-30",
       "watches": [
         "aimeat/src/tool-catalog/definitions/goals.ts",
         "aimeat/src/services/journey-state.ts",
@@ -87,7 +87,7 @@
         "aimeat/src/services/app/organism-wall.ts",
         "aimeat/public/views/goal-start.js"
       ],
-      "digest": "sha256:5eee4f47352006497b9222b4"
+      "digest": "sha256:96938d63f4f6012bd75a6eab"
     },
     "node:aimeat-find-my-app": {
       "reviewedOn": "2026-11-28",
@@ -137,13 +137,13 @@
       "note": "The order an AI follows (find, show, ask), the AI level the node enforces on an answer, the close with thanks and keep, the owner's choices an AI may only lower, and the operator's report tools are decided in these five files."
     },
     "node:aimeat-guided-journey": {
-      "reviewedOn": "2026-11-28",
+      "reviewedOn": "2026-11-30",
       "watches": [
         "aimeat/src/services/journey-state.ts",
         "aimeat/public/views/home/journey-roads.js",
         "aimeat/public/views/home/journey-prompts.js"
       ],
-      "digest": "sha256:b24c7a82da4840bdd4b89ca5",
+      "digest": "sha256:bfe0d9af5eedadd092748617",
       "note": "The stages, the roads and the record journey.state are defined in journey-state.ts; the home's road question and the first note's key are in the two home files."
     },
     "node:aimeat-organisms": {
@@ -934,7 +934,7 @@
       "aimeat/src/data/refinery-classes.ts": "e51feef783760168"
     },
     "node:aimeat-guided-journey": {
-      "aimeat/src/services/journey-state.ts": "c50367fb9a2a399b",
+      "aimeat/src/services/journey-state.ts": "d435c1730f10ea63",
       "aimeat/public/views/home/journey-roads.js": "1d3486c4ee240f75",
       "aimeat/public/views/home/journey-prompts.js": "45c0115656dff6c3"
     },
@@ -1094,7 +1094,7 @@
     },
     "node:aimeat-goal-recipes": {
       "aimeat/src/tool-catalog/definitions/goals.ts": "15966fd2c695c2ed",
-      "aimeat/src/services/journey-state.ts": "c50367fb9a2a399b",
+      "aimeat/src/services/journey-state.ts": "d435c1730f10ea63",
       "aimeat/src/services/ai-standing/view.ts": "4745ec5c41af7335",
       "aimeat/src/services/app/organism-wall.ts": "8fa23d3b929f7427",
       "aimeat/public/views/goal-start.js": "8b792e8fafb6271f"
