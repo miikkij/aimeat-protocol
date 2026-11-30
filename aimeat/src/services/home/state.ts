@@ -6,8 +6,9 @@
  *   One computed answer, read by every remake surface — the home view, the welcome-mat endpoint,
  *   the feed and the funnel — so none of them can disagree about whether a home exists.
  *
- *   "Initialized" is derived from a live agent and the Hello MCP proof. The person's own
- *   webpage is optional: making or removing it never gates access to their connected home.
+ *   "Initialized" is derived from a live agent and a connection of the person's own AI (the Hello
+ *   MCP proof, or an agent of theirs that called over MCP). The person's own webpage is optional:
+ *   making or removing it never gates access to their connected home.
  *
  *   The `onboarding.home_initialized` marker is written the first time the derived state comes out
  *   true. It is a funnel timestamp, not the source of truth: deleting it would change the numbers
@@ -19,6 +20,10 @@
  *   import { readHomeState } from './state.js';
  *   const state = await readHomeState(storage, config, req.auth!.owner);
  * @version-history
+ *   2026-11-30 — `connected`, one rule for the person's own AI connection, which both `initialized`
+ *     and the journey's "connect" step read. `initialized` asked for the proof key alone while the
+ *     step also took an agent that called over MCP, so a person whose AI used MCP but never wrote the
+ *     key saw "connection verified" on a home that stayed in setup.
  *   2026-11-13 — The onboarding marker keys and recordOnboardingEvent come from onboarding/markers.ts,
  *     not from onboarding-funnel.ts, which loads this file in its rescue pass; portfolioStandaloneUrl
  *     comes from portfolio/standalone-url.ts, not from a route file (structure programme 2026-11, unit 4).
@@ -49,7 +54,7 @@
  */
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
-import { hasHelloMcpProof } from '../node/resident-agent.js';
+import { hasHelloMcpProof, isOutsideMcpAgent, firstMcpCallBeforeAgentMarks } from '../node/resident-agent.js';
 import {
     ONBOARDING_KEYS, recordOnboardingEvent, type OnboardingTrack, type OnboardingBranch,
     type OnboardingRoom,
@@ -124,7 +129,12 @@ export interface HomeState {
     } | null;
     /** Whether an agent has written the proof key through its own MCP connection. */
     helloMcp: boolean;
-    /** Live agent and Hello MCP proof. The optional webpage does not gate this. */
+    /**
+     * Whether an AI of the person's own has used this node: the proof key, an agent of theirs that
+     * called over MCP (not the place's chat or a basic agent), or an early first-MCP-call marker.
+     */
+    connected: boolean;
+    /** A live agent and `connected`. The optional webpage does not gate this. */
     initialized: boolean;
     /** The FIRST room entered, once one has been. */
     room: OnboardingRoom | null;
@@ -219,7 +229,13 @@ async function readHomeStateInScope(
     // An agent EXISTING was enough before, so an account whose every agent was dead still read
     // "your home is ready". A home is not ready on the strength of a record.
     const hasLiveAgent = agents.some(a => isLiveState(healthByGaii[a.gaii].state));
-    const initialized = hasLiveAgent && helloMcp;
+    // The person's own AI has used this node: the proof key, an agent of theirs that called over
+    // MCP, or a first-MCP-call marker from before agents carried their own mark. The journey's
+    // "connect" step reads this same field, so the page cannot say "verified" over a setup home,
+    // which it did while the home asked for the proof key alone.
+    const ownAiConnected = helloMcp || agents.some(isOutsideMcpAgent)
+        || firstMcpCallBeforeAgentMarks(byKey.get(ONBOARDING_KEYS.firstMcpCall));
+    const initialized = hasLiveAgent && ownAiConnected;
 
     const branch = (typeof get(ONBOARDING_KEYS.branchTaken).branch === 'string'
         ? get(ONBOARDING_KEYS.branchTaken).branch as OnboardingBranch : null);
@@ -265,6 +281,7 @@ async function readHomeStateInScope(
         needsBetterApp,
         agent,
         helloMcp,
+        connected: ownAiConnected,
         initialized,
         room: (typeof get(ONBOARDING_KEYS.roomEntered).room === 'string'
             ? get(ONBOARDING_KEYS.roomEntered).room as OnboardingRoom : null),

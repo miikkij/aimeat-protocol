@@ -25,6 +25,8 @@
  *   import { recordFirstMcpCall } from './funnel.js';
  *   void recordFirstMcpCall(storage, config, owner, platform);   // fire-and-forget at MCP init
  * @version-history
+ *   2026-11-30 — FIRST_MCP_CALL_KEY is ONBOARDING_KEYS.firstMcpCall, so home/state.ts reads it without
+ *     importing this file.
  *   2026-11-13 — ONBOARDING_KEYS, the track, branch and room types, writeMarkerOnce and
  *     recordOnboardingEvent (with the feed maps it reads) moved unchanged to onboarding/markers.ts and
  *     are re-exported here, which ends the import cycles with home-state.ts and inactivity-nudge.ts
@@ -89,7 +91,7 @@ export {
 } from './markers.js';
 
 /** Written once, when the owner's first authenticated MCP session initializes. */
-export const FIRST_MCP_CALL_KEY = 'onboarding.first_mcp_call';
+export const FIRST_MCP_CALL_KEY = ONBOARDING_KEYS.firstMcpCall;
 /** Written once, when a signed-in owner first opens the Hello MCP guidance. */
 export const HELLO_PAGE_OPENED_KEY = 'onboarding.hello_page_opened';
 /** Written once, when the rescue email for a silent account has been sent (or attempted). */

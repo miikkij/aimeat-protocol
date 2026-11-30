@@ -180,6 +180,17 @@ await test('2. an MCP session marks the AI connected, and the handbook names the
     assert(text.includes('They have not had the profile interview yet'), 'and that the interview comes first');
 });
 
+await test('2b. the same MCP session finishes the home, with no proof key written', async () => {
+    // The step above says "connected", so the home must agree: an AI of the person's own that
+    // used MCP finishes the home whether or not it wrote onboarding.hello_mcp. Before 2026-11-30
+    // the home asked for the key alone, and the page said "verified" over a setup home.
+    const { status, body } = await json('/v1/home/state', auth(me.ownerToken));
+    assert(status === 200, `home state ${status}`);
+    assert(body.data.state.helloMcp === false, 'setup: no proof key was written');
+    assert(body.data.state.initialized === true, `an MCP-connected AI finishes the home: ${JSON.stringify({ initialized: body.data.state.initialized, step: body.data.state.step, agent: body.data.state.agent?.health })}`);
+    assert(body.data.state.step === null, `a finished home has no next step, got ${body.data.state.step}`);
+});
+
 await test('3. the skill the handbook names exists on the node', async () => {
     const body = await rpc('tools/call', { name: 'aimeat_skill_get', arguments: { name: 'aimeat-guided-journey' } }, 3);
     assert(toolText(body).includes('Walking a person along their path'), `skill body: ${toolText(body).slice(0, 200)}`);

@@ -7,9 +7,13 @@
  *   their calls and their writes are the node talking to itself, never the person connecting an AI of
  *   their own. The first-MCP-call marker (mcp-agent-admission.ts) and the hello_mcp proof (home-state,
  *   open-items) both ask here. A leaf module, so those services can share it without an import cycle.
- * @structure isNodeResidentAgent(agent) · hasHelloMcpProof(storage, nodeId, owner)
+ * @structure isNodeResidentAgent(agent) · hasHelloMcpProof(storage, nodeId, owner) ·
+ *   isOutsideMcpAgent(agent) · firstMcpCallBeforeAgentMarks(markerValue)
  * @usage import { isNodeResidentAgent, hasHelloMcpProof } from './resident-agent.js';
  * @version-history
+ *   v1.2.0 — 2026-11-30 — isOutsideMcpAgent and the first-MCP-call date rule move here from
+ *     journey-state.ts, so home/state.ts derives the person's own connection once for the finished
+ *     home and the "connect" step both.
  *   v1.1.0 — 2026-11-02 — A basic agent is known by its name too (basicAgentByName), since the runtime
  *     rewrites the tags (aimeat-protocol-bb, crew71's concierge).
  *   v1.0.0 — 2026-11-01 — Initial: either signal had ticked "connect your AI" on a place where no
@@ -40,4 +44,29 @@ export function isNodeResidentAgent(agent: { name: string; tags?: readonly strin
  */
 export async function hasHelloMcpProof(storage: Storage, nodeId: string, owner: string): Promise<boolean> {
     return !!(await getOwnerScopeMemory(storage, nodeId, owner, HELLO_MCP_KEY, { skipAgent: isNodeResidentAgent }));
+}
+
+/**
+ * An AI of the person's own that has called this node over MCP. The place's own chat agent
+ * (`chat#<owner>@<node>`) calls over MCP too, on every chat turn, and so do the basic agents made
+ * with the account, so those are left out by isNodeResidentAgent, and the chat also by its GAII for
+ * a row read without its name.
+ */
+export function isOutsideMcpAgent(a: { gaii?: string; name?: string; mcpLastSeen?: string | null; tags?: readonly string[] | null }): boolean {
+    if (!a.mcpLastSeen) return false;
+    if (String(a.gaii ?? '').startsWith(`${CHAT_AGENT_NAME}#`)) return false;
+    return !isNodeResidentAgent({ name: a.name ?? '', tags: a.tags });
+}
+
+/** The day agent-mcp-touch.ts began writing mcpLastSeen; before it the marker was the only record. */
+const AGENT_MCP_MARK_SINCE = '2026-09-02';
+
+/**
+ * The value of the first-MCP-call marker (`onboarding.first_mcp_call`), counted only when it was
+ * written before agents carried their own MCP mark: such a marker cannot come from the place's chat,
+ * and its agent may have no mark of its own.
+ */
+export function firstMcpCallBeforeAgentMarks(markerValue: unknown): boolean {
+    const at = (markerValue as { at?: unknown } | null | undefined)?.at;
+    return typeof at === 'string' && at < AGENT_MCP_MARK_SINCE;
 }

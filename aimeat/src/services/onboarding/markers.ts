@@ -14,6 +14,8 @@
  *   recordOnboardingEvent (with FEED_KIND_FOR_MARKER, FEED_LINK_FOR_MARKER, feedDataFor)
  * @usage await recordOnboardingEvent(storage, config, owner, ONBOARDING_KEYS.roomEntered, { room });
  * @version-history
+ *   v1.1.0 — 2026-11-30 — ONBOARDING_KEYS.firstMcpCall: home/state.ts reads the first-MCP-call marker
+ *     with the others, and funnel.ts's FIRST_MCP_CALL_KEY is this value.
  *   v1.0.0 — 2026-11-13 — Moved unchanged from services/onboarding-funnel.ts (its history stays there),
  *     which ends the import cycles with home-state.ts and inactivity-nudge.ts (structure programme
  *     2026-11, unit 4).
@@ -38,6 +40,8 @@ export const ONBOARDING_KEYS = {
     /** A = MCP-capable client, B = needs a better one first, agent = the front-page agent door. */
     branchTaken: 'onboarding.branch_taken',
     firstAgentConnected: 'onboarding.first_agent_connected',
+    /** Written once, when the owner's first authenticated MCP session initializes (funnel.ts). */
+    firstMcpCall: 'onboarding.first_mcp_call',
     /**
      * The first turn the person ever sent in the node's own chat, with which starter button fired
      * it (if one did). Before this the chat cohort was invisible between "landed on /v1/chat" and

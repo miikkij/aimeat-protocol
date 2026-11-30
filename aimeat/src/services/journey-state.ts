@@ -34,6 +34,9 @@
  * @usage
  *   const journey = await readJourney(storage, config, owner, homeState);
  * @version-history
+ *   v1.6.2 — 2026-11-30 — "Connect your AI" reads the home's `connected` (home/state.ts), and
+ *     isOutsideMcpAgent moved to node/resident-agent.ts: the finished home asked for the proof key
+ *     alone while this step took an MCP call too, and the two now share one rule.
  *   v1.6.1 — 2026-11-15 — The journey summary line says "How their AI connects", not "Their road in".
  *   v1.6.0 — 2026-11-14 — `share` is the fourth stage, and a solved question of Ask someone who knows
  *     (asked or answered) counts as having shared with someone (Jouni, 2026-11-14).
@@ -63,9 +66,7 @@ import type { AimeatConfig } from '../config.js';
 import type { Storage, AgentRecord } from '../storage/interface.js';
 import { getOwnerScopeMemory } from './owner/memory.js';
 import { readHomeState, type HomeState } from './home/state.js';
-import { FIRST_MCP_CALL_KEY } from './onboarding/funnel.js';
-import { CHAT_AGENT_NAME } from './chat/agent.js';
-import { isNodeResidentAgent } from './node/resident-agent.js';
+import { isOutsideMcpAgent } from './node/resident-agent.js';
 import { getOwnerUsageSummary } from './usage/summary.js';
 import { loadOwnerAgents, loadOwnerOnboardings } from './db/owner-identity.js';
 import { writeMemoryRecord } from './memory/write.js';
@@ -235,30 +236,13 @@ export function isOwnWorker(a: { mode?: string; runMode?: string | null; tags?: 
 }
 
 /**
- * An AI of the person's own that has called this node over MCP. The place's own chat agent
- * (`chat#<owner>@<node>`) calls over MCP too, on every chat turn, and so do the basic agents made
- * with the account (tag `crew.basic`), so the first-MCP-call marker alone ticked "connect your AI"
- * for a buyer who had only used the place's chat (commercial's check of crew52, 2026-11-01). The
- * agent row's mcpLastSeen names the agent, so those agents are left out by the one rule the write
- * side uses too (node-resident-agent.ts), and by the chat's GAII for a row read without its name.
+ * An AI of the person's own that has called this node over MCP. The rule lives in
+ * node/resident-agent.ts, where home/state.ts reads it for `connected`; it is re-exported here for
+ * the callers that know it by this module. The place's own chat agent and the basic agents call over
+ * MCP too, so the first-MCP-call marker alone had ticked "connect your AI" for a buyer who had only
+ * used the place's chat (commercial's check of crew52, 2026-11-01).
  */
-export function isOutsideMcpAgent(a: { gaii?: string; name?: string; mcpLastSeen?: string | null; tags?: readonly string[] | null }): boolean {
-    if (!a.mcpLastSeen) return false;
-    if (String(a.gaii ?? '').startsWith(`${CHAT_AGENT_NAME}#`)) return false;
-    return !isNodeResidentAgent({ name: a.name ?? '', tags: a.tags });
-}
-
-/** The day agent-mcp-touch.ts began writing mcpLastSeen; before it the marker was the only record. */
-const AGENT_MCP_MARK_SINCE = '2026-09-02';
-
-/**
- * The first-MCP-call marker, counted only when it was written before agents carried their own MCP
- * mark: such a marker cannot come from the place's chat, and its agent may have no mark of its own.
- */
-function markedBeforeAgentMcpMark(marker: { value?: unknown } | null | undefined): boolean {
-    const at = (marker?.value as { at?: unknown } | undefined)?.at;
-    return typeof at === 'string' && at < AGENT_MCP_MARK_SINCE;
-}
+export { isOutsideMcpAgent };
 
 /** A question this person asked was solved, or they answered someone's question. */
 async function helpedOrWasHelped(storage: Storage, ghii: string): Promise<boolean> {
@@ -273,12 +257,11 @@ export async function readJourneySignals(
     storage: Storage, config: AimeatConfig, owner: string, home?: HomeState,
 ): Promise<JourneySignals> {
     const ghii = `${owner}@${config.nodeId}`;
-    const [state, usage, agents, organisms, firstCall] = await Promise.all([
+    const [state, usage, agents, organisms] = await Promise.all([
         home ? Promise.resolve(home) : readHomeState(storage, config, owner),
         getOwnerUsageSummary(config, storage, owner),
         loadOwnerAgents(storage, owner),
         storage.listOrganisms({ member: owner, perPage: 10000 }),
-        storage.getMemory(ghii, FIRST_MCP_CALL_KEY),
     ]);
     const isMe = (who: string) => who === owner || who === ghii;
     // Shared with someone: a shared place with another person in it, or a question of Ask someone who
@@ -289,7 +272,8 @@ export async function readJourneySignals(
     const apps = usage.counts.apps.used + usage.counts.extensions.used + usage.counts.cortexes;
     const own = agents.filter(isOwnWorker);
     return {
-        connected: state.helloMcp || agents.some(isOutsideMcpAgent) || markedBeforeAgentMcpMark(firstCall),
+        // The home's own rule, so the step and the finished home never disagree (home/state.ts).
+        connected: state.connected,
         ownKey: usage.ai.own_key,
         // The first result is the profile card, and the card is the welcome page (one file, read by
         // home-state). A note, an app or a shared place no longer counts: a person who has those
