@@ -33,6 +33,7 @@
  * @usage
  *   import { CONVERSATION_SKILL_ENTRIES } from './builtin-skills.conversation.js';
  * @version-history
+ *   2026-11-30 -- aimeat-mail-to-data: Gmail listed with nodeConfigured false means the node's Google app does not offer it (AIMEAT_CONNECT_GOOGLE_SERVICES); the person's own Google app still connects.
  *   2026-11-15 -- Options, not roads: aimeat-paying-for-the-ai names option one and option two, aimeat-first-conversation names the claude.ai connector as the easiest way, and aimeat-welcome-pages asks "is this a page or an app?".
  *   2026-11-07 --aimeat-paying-for-the-ai: the chat's own key pays for the chat alone; the operator's model lock sets the person's model aside.
  *   (2026-11-04) A new app is sent to the Atelier track; Classic stays for an app already on it.
@@ -683,8 +684,13 @@ than for a second connection of the same mailbox.
 
 Over REST the same two are \`GET /v1/connections/providers\` and \`POST /v1/connections/start\`.
 
-If the provider is missing from that list, this node has not registered an application at Google.
-That is the operator's to fix, not the person's, and the list says so.
+If \`google-mail\` is listed with \`nodeConfigured: false\`, this node's own Google application does
+not offer Gmail: the operator registered no application at Google, or left Gmail out of what it
+offers (\`AIMEAT_CONNECT_GOOGLE_SERVICES\`). A start then answers \`PROVIDER_DISABLED\` with the reason.
+The person can still connect with a Google application of their own
+(\`PUT /v1/connections/clients\`, then the same start), or ask the operator. A mailbox they
+connected earlier keeps working. If the provider is missing from the list altogether, connections
+are off on this node, which is the operator's to change.
 
 ## Many messages, or every night: the refinery
 

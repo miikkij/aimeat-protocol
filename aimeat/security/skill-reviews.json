@@ -185,12 +185,12 @@
       "digest": "sha256:36989ea5aa06f7c0eadc3224"
     },
     "node:aimeat-mail-to-data": {
-      "reviewedOn": "2026-11-28",
+      "reviewedOn": "2026-11-30",
       "watches": [
         "aimeat/src/tool-catalog/definitions/connections.ts",
         "aimeat/src/services/connections/providers.ts"
       ],
-      "digest": "sha256:4524bb1904cd5a50e593db4f"
+      "digest": "sha256:769f0d08b5ab680d4a691e8f"
     },
     "node:aimeat-app-workstation": {
       "reviewedOn": "2026-11-28",
@@ -727,7 +727,7 @@
     },
     "node:aimeat-mail-to-data": {
       "aimeat/src/tool-catalog/definitions/connections.ts": "b389d841979c0c09",
-      "aimeat/src/services/connections/providers.ts": "4acf0b3a202d6de2"
+      "aimeat/src/services/connections/providers.ts": "3e15f37923764071"
     },
     "node:aimeat-app-workstation": {
       "aimeat/src/services/app/size-health.ts": "905fba7ed8d0e386",

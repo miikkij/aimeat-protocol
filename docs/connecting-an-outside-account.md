@@ -396,7 +396,8 @@ needs the app's verification for production use but no security assessment.
 
 **Offer only what the Google app declares.** `AIMEAT_CONNECT_GOOGLE_SERVICES` (the Config tab's
 `connections.google_services`) lists the services the node's own Google app offers, out of
-`youtube`, `google-mail`, `google-mail-send` and `google-calendar`; unset offers all four. When a
+`youtube`, `google-mail`, `google-mail-send` and `google-calendar`; unset offers all four, and an
+empty list offers none. When a
 service asks Google for a scope that the app does not declare on its consent screen (Google Auth
 Platform → Data Access), the person sees an "unverified app" warning. So an app that declares only
 `calendar.readonly` is `AIMEAT_CONNECT_GOOGLE_SERVICES=google-calendar`. A service left out:

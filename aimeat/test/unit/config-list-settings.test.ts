@@ -6,6 +6,7 @@
  *   reads as an array and `allowed.includes(origin)` became a substring test.
  * @usage pnpm test -- config-list-settings
  * @version-history
+ *   v1.1.6 — 2026-11-30 — connections.google_services, a list row whose entries are Google services.
  *   v1.1.5 — 2026-11-21 — compliance.regulated_ai_modes, a list row whose entries are domain=mode.
  *   v1.1.4 — 2026-11-14 — help.report_recipients, a list row that takes account names only.
  *   v1.1.3 — 2026-11-08 — file_store.kinds, a list row whose entries come from a fixed set.
@@ -46,6 +47,8 @@ const ENUM_LIST_PATHS: Record<string, string> = {
     'file_store.kinds': 'video',
     // What an AI model outside the server gets of a regulated data domain, as domain=mode (schema-data-access.ts).
     'compliance.regulated_ai_modes': 'health=local',
+    // The Google services the node's own Google app offers (schema-connections.ts).
+    'connections.google_services': 'google-calendar',
 };
 
 describe('the list helpers', () => {

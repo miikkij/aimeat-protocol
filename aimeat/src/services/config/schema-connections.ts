@@ -18,10 +18,13 @@ import type { ConnectionsConfig } from '../../config/types-connections.js';
 import { GOOGLE_CONNECT_SERVICES } from '../../config/load-connections.js';
 import type { ConfigFieldShape } from './field-def.js';
 
-/** At least one service, every one of them a Google service the node knows. */
+/**
+ * Every entry a Google service the node knows. An empty list is valid: the node's app then offers
+ * nothing new, and connections made with it keep renewing.
+ */
 function isGoogleServiceList(v: unknown): boolean {
   const known: readonly string[] = GOOGLE_CONNECT_SERVICES;
-  return Array.isArray(v) && v.length > 0 && v.every((s) => typeof s === 'string' && known.includes(s));
+  return Array.isArray(v) && v.every((s) => typeof s === 'string' && known.includes(s));
 }
 
 export const CONNECT_CLIENT_CONFIG_FIELDS: ConfigFieldShape<keyof ConnectionsConfig>[] = [
@@ -29,7 +32,7 @@ export const CONNECT_CLIENT_CONFIG_FIELDS: ConfigFieldShape<keyof ConnectionsCon
   { key: 'connectGoogleClientSecret', dotPath: 'connections.google_client_secret', envVar: 'AIMEAT_CONNECT_GOOGLE_CLIENT_SECRET', type: 'string', validate: () => true, immutable: true, description: 'Google app secret (secret)', adminDisplay: 'configured' },
   // The providers are built once when the node starts (routes/connections.ts), so a save waits for
   // the next start.
-  { key: 'connectGoogleServices', dotPath: 'connections.google_services', envVar: 'AIMEAT_CONNECT_GOOGLE_SERVICES', type: 'object', list: true, applies: 'restart', validate: isGoogleServiceList, refusal: `Name one or more of: ${GOOGLE_CONNECT_SERVICES.join(', ')}.`, immutable: false, description: `What the node's own Google app offers: ${GOOGLE_CONNECT_SERVICES.join(', ')}. List only what the app's consent screen at Google declares, or people see an unverified-app warning. A service left out still works with a person's own Google app, and an existing connection keeps working` },
+  { key: 'connectGoogleServices', dotPath: 'connections.google_services', envVar: 'AIMEAT_CONNECT_GOOGLE_SERVICES', type: 'object', list: true, applies: 'restart', validate: isGoogleServiceList, refusal: `Name only these services: ${GOOGLE_CONNECT_SERVICES.join(', ')}.`, immutable: false, description: `What the node's own Google app offers: ${GOOGLE_CONNECT_SERVICES.join(', ')}. List only what the app's consent screen at Google declares, or people see an unverified-app warning. A service left out still works with a person's own Google app, and an existing connection keeps working` },
   { key: 'connectMicrosoftClientId', dotPath: 'connections.microsoft_client_id', envVar: 'AIMEAT_CONNECT_MICROSOFT_CLIENT_ID', type: 'string', validate: () => true, immutable: false, description: 'Microsoft (Entra) app for reading and sending Outlook mail (NOT the sign-in app)' },
   { key: 'connectMicrosoftClientSecret', dotPath: 'connections.microsoft_client_secret', envVar: 'AIMEAT_CONNECT_MICROSOFT_CLIENT_SECRET', type: 'string', validate: () => true, immutable: true, description: 'Microsoft app secret (secret)', adminDisplay: 'configured' },
   // Goes into the authorize and token URL PATHS, so a wrong value fails at Microsoft rather than
