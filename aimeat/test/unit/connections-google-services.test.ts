@@ -14,6 +14,7 @@
  *   The round runs against scripts/lib/fake-mail-server.ts on a socket, with the `fake-mail` provider
  *   turned off for the node's app the same way offeredByNodeApp turns off a Google one.
  * @version-history
+ *   v1.1.0 — 2026-11-30 — Unset or empty offers no Google service.
  *   v1.0.0 — 2026-11-30 — Initial.
  */
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
@@ -57,10 +58,29 @@ describe('which Google services the node\'s own app offers', () => {
     expect(meta?.nodeConfigured).toBe(false);
   });
 
-  it('every service is offered when the setting lists all of them, or is absent', () => {
-    for (const services of [[...GOOGLE_CONNECT_SERVICES], undefined]) {
+  it('every service is offered when the setting lists all of them', () => {
+    const providers = buildOutboundProviders(configWith({ connectGoogleServices: [...GOOGLE_CONNECT_SERVICES] }));
+    for (const id of GOOGLE_CONNECT_SERVICES) expect(findProvider(providers, id)!.enabled, id).toBe(true);
+  });
+
+  it('no service is offered when the setting is empty or absent, although the app is configured', () => {
+    for (const services of [[], undefined]) {
       const providers = buildOutboundProviders(configWith({ connectGoogleServices: services }));
-      for (const id of GOOGLE_CONNECT_SERVICES) expect(findProvider(providers, id)!.enabled, id).toBe(true);
+      for (const id of GOOGLE_CONNECT_SERVICES) expect(findProvider(providers, id)!.enabled, id).toBe(false);
+    }
+  });
+
+  it('an unset variable is read as no service, and a listed one as that service', async () => {
+    const { loadConnectionsConfig } = await import('../../src/config/load-connections.js');
+    const before = process.env.AIMEAT_CONNECT_GOOGLE_SERVICES;
+    try {
+      delete process.env.AIMEAT_CONNECT_GOOGLE_SERVICES;
+      expect(loadConnectionsConfig().connectGoogleServices).toEqual([]);
+      process.env.AIMEAT_CONNECT_GOOGLE_SERVICES = ' google-calendar ,';
+      expect(loadConnectionsConfig().connectGoogleServices).toEqual(['google-calendar']);
+    } finally {
+      if (before === undefined) delete process.env.AIMEAT_CONNECT_GOOGLE_SERVICES;
+      else process.env.AIMEAT_CONNECT_GOOGLE_SERVICES = before;
     }
   });
 

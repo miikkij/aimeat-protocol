@@ -21,6 +21,7 @@
  *   dead connection gives
  * @usage cd aimeat && node --import tsx test/e2e-mail-connections.ts
  * @version-history
+ *   v1.3.3 — 2026-11-30 — The node names its Google services (AIMEAT_CONNECT_GOOGLE_SERVICES); unset offers none.
  *   v1.3.2 — 2026-10-16 — The node this suite starts follows the run's backend
  *     (test/helpers/own-node-db.ts); it was SQLite on both runs (QA audit P1-02).
  *   v1.3.1 — 2026-10-09 — A round starts as the owner's browser does and finishes with its cookie
@@ -70,6 +71,8 @@ Object.assign(process.env, {
   AIMEAT_CONNECTIONS_ENABLED: 'true',
   AIMEAT_CONNECT_GOOGLE_CLIENT_ID: 'google-client-id',
   AIMEAT_CONNECT_GOOGLE_CLIENT_SECRET: 'google-client-secret',
+  // Unset offers no Google service on the node's app.
+  AIMEAT_CONNECT_GOOGLE_SERVICES: 'youtube,google-mail,google-mail-send,google-calendar',
   AIMEAT_CONNECT_MICROSOFT_CLIENT_ID: 'microsoft-client-id',
   AIMEAT_CONNECT_MICROSOFT_CLIENT_SECRET: 'microsoft-client-secret',
   AIMEAT_CONNECT_MICROSOFT_TENANT: TENANT,

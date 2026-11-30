@@ -46,7 +46,7 @@ export interface ConnectionsConfig {
    * (config/load-connections.ts). A Google app is verified at Google for the scopes its consent
    * screen declares, and asking for a scope it does not declare shows the person an "unverified
    * app" warning. So an operator whose app declares only the calendar lists only `google-calendar`
-   * here. A service left out stays available to a person who brings their own Google app, and a
+   * here. Unset or empty offers no Google service. A service left out stays available to a person who brings their own Google app, and a
    * connection already made with the node's app keeps renewing; only a new connection through the
    * node's app is refused.
    */

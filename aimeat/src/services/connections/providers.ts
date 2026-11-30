@@ -25,7 +25,7 @@
  * @usage const providers = buildOutboundProviders(config);
  * @version-history
  *   v1.9.0 — 2026-11-30 — connections.google_services: a Google service the node's own app does not
- *     offer is disabled for new connections through that app (offeredByNodeApp).
+ *     offer is disabled for new connections through that app (offeredByNodeApp). Unset offers none.
  *   v1.8.0 — 2026-11-28 — Google Calendar joins from ./providers-calendar.ts as `google-calendar`, read
  *     only (calendar.readonly), on the Google client; `read-events` joins the capability vocabulary.
  *     Discovery (listProviderMeta) names each provider's read resources in `resources`.
@@ -506,8 +506,8 @@ export function tokenRequest(
  *     callback admit for a disabled provider.
  */
 function offeredByNodeApp(provider: OutboundProvider, services: readonly string[] | undefined): OutboundProvider {
-  // A config without the field (an in-process test config) offers everything, as an unset variable does.
-  if (!provider.enabled || !services || services.includes(provider.id)) return provider;
+  // A config without the field offers nothing, as an unset variable does.
+  if (!provider.enabled || (services ?? []).includes(provider.id)) return provider;
   return {
     ...provider,
     enabled: false,

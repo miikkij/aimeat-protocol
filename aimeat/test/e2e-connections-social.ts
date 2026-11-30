@@ -14,6 +14,7 @@
  * @structure boot · helpers · phases 0-12
  * @usage cd aimeat && node --import tsx test/e2e-connections-social.ts
  * @version-history
+ *   v1.1.1 — 2026-11-30 — The node names its Google services (AIMEAT_CONNECT_GOOGLE_SERVICES); unset offers none.
  *   v1.1.0 — 2026-10-16 — Phase 10 holds who may read an owner's publish history and replies: an
  *     agent only on connections:read-as-owner, and never another owner's items.
  *   v1.0.1 — 2026-10-16 — The node this suite starts follows the run's backend
@@ -47,6 +48,8 @@ Object.assign(process.env, {
   AIMEAT_CONNECTIONS_ENABLED: 'true',
   AIMEAT_CONNECT_GOOGLE_CLIENT_ID: 'google-client-id',
   AIMEAT_CONNECT_GOOGLE_CLIENT_SECRET: 'google-client-secret',
+  // Unset offers no Google service on the node's app.
+  AIMEAT_CONNECT_GOOGLE_SERVICES: 'youtube,google-mail,google-mail-send,google-calendar',
   AIMEAT_CONNECT_LINKEDIN_CLIENT_ID: 'linkedin-client-id',
   AIMEAT_CONNECT_LINKEDIN_CLIENT_SECRET: 'linkedin-client-secret',
   AIMEAT_CONNECT_X_CLIENT_ID: 'x-client-id',

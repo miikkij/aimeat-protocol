@@ -36,6 +36,7 @@
  *     over REST, and who may read the owner's calendar
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=mcp-mail-connection-tools
  * @version-history
+ *   2026-11-30 — The node names its Google services (AIMEAT_CONNECT_GOOGLE_SERVICES); unset offers none.
  *   2026-11-28 — 1a-calendar and Phase 6: the read-only Google calendar is listed with its `events`
  *     resource on MCP and REST; its round asks for calendar.readonly alone; the events read passes
  *     Google's answer through and refuses a bad date; the owner's calendar is read by an agent with
@@ -81,6 +82,8 @@ Object.assign(process.env, {
     AIMEAT_CONNECTIONS_ENABLED: 'true',
     AIMEAT_CONNECT_GOOGLE_CLIENT_ID: 'google-client-id',
     AIMEAT_CONNECT_GOOGLE_CLIENT_SECRET: 'google-client-secret',
+    // Unset offers no Google service on the node's app.
+    AIMEAT_CONNECT_GOOGLE_SERVICES: 'youtube,google-mail,google-mail-send,google-calendar',
     AIMEAT_CONNECT_FAKE_BASE_URL: '',
     AIMEAT_CONNECT_REDIRECT_URI: `${BASE}/v1/connections/callback`,
     AIMEAT_ENCRYPTION_KEY: '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef',

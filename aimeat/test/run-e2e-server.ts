@@ -7,6 +7,7 @@
  *   process/port waiting, server start and stop.
  * @usage Imported by test/run-e2e-ci.ts. Not a suite; it runs nothing on its own.
  * @version-history
+ *   2026-11-30 -- AIMEAT_CONNECT_GOOGLE_SERVICES passes through beside the Google client.
  *   2026-11-26 -- e2e-operator-service-phase2 joins ANONYMOUS_OFF_SUITES, for the same reason.
  *   2026-11-26 -- e2e-operator-service-agents joins ANONYMOUS_OFF_SUITES (operator services: a refused
  *            credential must not read as the anonymous identity).
@@ -497,6 +498,7 @@ export function pinnedEnv(target: RunnerTarget, suite?: string): Record<string, 
         AIMEAT_STRIPE_PUBLISHABLE_KEY: process.env.AIMEAT_STRIPE_PUBLISHABLE_KEY ?? '',
         AIMEAT_CONNECT_GOOGLE_CLIENT_ID: process.env.AIMEAT_CONNECT_GOOGLE_CLIENT_ID ?? '',
         AIMEAT_CONNECT_GOOGLE_CLIENT_SECRET: process.env.AIMEAT_CONNECT_GOOGLE_CLIENT_SECRET ?? '',
+        AIMEAT_CONNECT_GOOGLE_SERVICES: process.env.AIMEAT_CONNECT_GOOGLE_SERVICES ?? '',
         AIMEAT_CONNECT_LINKEDIN_CLIENT_ID: process.env.AIMEAT_CONNECT_LINKEDIN_CLIENT_ID ?? '',
         AIMEAT_CONNECT_LINKEDIN_CLIENT_SECRET: process.env.AIMEAT_CONNECT_LINKEDIN_CLIENT_SECRET ?? '',
         AIMEAT_CONNECT_X_CLIENT_ID: process.env.AIMEAT_CONNECT_X_CLIENT_ID ?? '',

@@ -16,6 +16,7 @@
  *      provider's `resources` list; a provider that only publishes or sends lists none.
  * @usage cd aimeat && pnpm exec vitest run test/unit/connections-calendar-provider.test.ts
  * @version-history
+ *   v1.1.0 — 2026-11-30 — The config names google-calendar in connectGoogleServices, which an offered calendar now needs.
  *   v1.0.0 — 2026-11-28 — Initial.
  */
 
@@ -28,6 +29,8 @@ function cfg(over: Partial<AimeatConfig> = {}): AimeatConfig {
         connectionsEnabled: true,
         connectGoogleClientId: 'g-id',
         connectGoogleClientSecret: 'g-secret',
+        // The node's Google app offers the calendar; unset would offer no Google service.
+        connectGoogleServices: ['google-calendar'],
         connectMicrosoftClientId: 'ms-id',
         connectMicrosoftClientSecret: 'ms-secret',
         connectMicrosoftTenant: 'common',

@@ -360,7 +360,7 @@ credentials is simply not offered, and says so in `disabledReason`.
 AIMEAT_CONNECTIONS_ENABLED=false
 AIMEAT_CONNECT_GOOGLE_CLIENT_ID=            # Google Cloud → Clients → Web application
 AIMEAT_CONNECT_GOOGLE_CLIENT_SECRET=        # NOT the sign-in client
-AIMEAT_CONNECT_GOOGLE_SERVICES=             # unset: youtube,google-mail,google-mail-send,google-calendar
+AIMEAT_CONNECT_GOOGLE_SERVICES=             # e.g. google-calendar; unset offers no Google service
 AIMEAT_CONNECT_MICROSOFT_CLIENT_ID=
 AIMEAT_CONNECT_MICROSOFT_CLIENT_SECRET=
 AIMEAT_CONNECT_MICROSOFT_TENANT=common
@@ -396,8 +396,8 @@ needs the app's verification for production use but no security assessment.
 
 **Offer only what the Google app declares.** `AIMEAT_CONNECT_GOOGLE_SERVICES` (the Config tab's
 `connections.google_services`) lists the services the node's own Google app offers, out of
-`youtube`, `google-mail`, `google-mail-send` and `google-calendar`; unset offers all four, and an
-empty list offers none. When a
+`youtube`, `google-mail`, `google-mail-send` and `google-calendar`. Unset or empty offers none of
+them, so an operator names each service the app is set up for. When a
 service asks Google for a scope that the app does not declare on its consent screen (Google Auth
 Platform → Data Access), the person sees an "unverified app" warning. So an app that declares only
 `calendar.readonly` is `AIMEAT_CONNECT_GOOGLE_SERVICES=google-calendar`. A service left out:

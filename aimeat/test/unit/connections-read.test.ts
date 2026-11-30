@@ -4,6 +4,7 @@
  *   before a request ever leaves this node. The refusals are the point. A read path that reaches a
  *   provider before checking anything is an open proxy standing behind somebody's Google account.
  * @version-history
+ *   v1.1.0 -- 2026-11-30 -- The config names google-mail in connectGoogleServices, which an offered Gmail now needs.
  *   v1.0.0 -- 2026-08-17 -- Initial.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
@@ -14,6 +15,8 @@ const config = {
     connectionsEnabled: true,
     connectGoogleClientId: 'test-client',
     connectGoogleClientSecret: 'test-secret',
+    // The node's Google app offers Gmail reading; unset would offer no Google service.
+    connectGoogleServices: ['google-mail'],
     connectLinkedinClientId: '', connectLinkedinClientSecret: '',
     connectXClientId: '', connectXClientSecret: '',
     connectFakeBaseUrl: '',
@@ -23,7 +26,7 @@ const gmail = () => findProvider(buildOutboundProviders(config), 'google-mail')!
 const READ = 'https://www.googleapis.com/auth/gmail.readonly';
 
 describe('the Gmail connection', () => {
-    it('is offered once the node holds a Google client', () => {
+    it('is offered once the node holds a Google client that offers Gmail', () => {
         expect(gmail()).toBeDefined();
         expect(gmail().enabled).toBe(true);
         expect(gmail().disabledReason).toBeNull();
