@@ -7,6 +7,7 @@ forbidden, and how a row is added or changed. `language-context.md` lists the ot
 
 | The thing | In one sentence | en | fi | es |
 |---|---|---|---|---|
+| a menu or a list drawn narrow, as small drawings instead of words | Settings & Controls' menu as a column of icons, each with its page's name on the tooltip; the Messages list as a column of pictures, one per person or group (2026-11-30) | the menu as icons; the conversations as pictures | valikko kuvakkeina; keskustelut kuvina | el menú como iconos; las conversaciones como imágenes |
 | the key that seals every stored secret | AIMEAT_ENCRYPTION_KEY, and AIMEAT_ENCRYPTION_KEY_1 while it is replaced; set in the server's environment, never shown; an operator word, on the Config page (group Node) | data key; moving the stored secrets to a new key: the re-encrypt job | salausavain; työ, joka siirtää tallennetut salaisuudet uudelle avaimelle | clave de cifrado; el trabajo que pasa los secretos guardados a la clave nueva |
 | the operator's page on use, rhythm and what AI made | admin page `value`: calls per feature, bursts, week and season, what happened to what AI made, and what data passed through, counts only | Value and rhythm | Hyöty ja rytmi | Valor y ritmo |
 | a day of use well above the usual | more than three times the median of the 28 days before it (services/value/rhythm.ts) | burst | purske | pico |

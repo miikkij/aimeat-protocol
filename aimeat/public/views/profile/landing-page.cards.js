@@ -4,6 +4,8 @@
  * SPDX-License-Identifier: MIT
  * @description Profile home dashboard cards, home sub-components, and the sidebar group model. Extracted from landing-page.js to satisfy max-file-lines.
  * @version-history
+ *   2026-11-30 — Every SIDEBAR_GROUPS item and the Messages row name their `mark` (components/MenuMark.js),
+ *     drawn while the menu is the narrow column of marks; the words stay the row everywhere else.
  *   2026-11-27 — Continue's kind marks (folder, app, people, note), an agent without an avatar (agent),
  *     the next job (clock) and the promo's dismiss (close) draw Glyph marks instead of emoji.
  *   2026-11-26 — WaitingForYou draws the home's waiting list (views/home/waiting-band.js WaitingRows)
@@ -604,7 +606,7 @@ export function InboxNavButton({ active, onClick }) {
   useEffect(() => { load(); }, [load]);
   const ref = useRef(load); ref.current = load;
   useEffect(() => onLiveUpdate(['messages'], () => ref.current()), []);
-  return html`<${SideMenuItem} active=${active} onClick=${onClick} count=${unread}>${t('profile.tabs.inbox')}<//>`;
+  return html`<${SideMenuItem} active=${active} onClick=${onClick} count=${unread} mark="mail">${t('profile.tabs.inbox')}<//>`;
 }
 
 /* ───── Persistent sidebar groups (replaces the tier-adaptive menu) ─────
@@ -616,93 +618,93 @@ export function InboxNavButton({ active, onClick }) {
  * reserved for action-required counts only — never static totals. */
 export const SIDEBAR_GROUPS = [
   { titleKey: 'profile.landing.menuInformation', items: [   // find-anything → raw → curated → governed
-    { id: 'discover', labelKey: 'discover.tabLabel' },
-    { id: 'organisms', labelKey: 'profile.tabs.organisms' },
-    { id: 'memory', labelKey: 'profile.tabs.memory' },
+    { id: 'discover', labelKey: 'discover.tabLabel', mark: 'compass' },
+    { id: 'organisms', labelKey: 'profile.tabs.organisms', mark: 'people' },
+    { id: 'memory', labelKey: 'profile.tabs.memory', mark: 'database' },
     /* A person's contexts: one memory record each, kept and shaped by their AI in chat; the page
      * shows them and holds who can read each one, archive and delete. */
-    { id: 'contexts', labelKey: 'profile.tabs.contexts' },
-    { id: 'notebook', labelKey: 'profile.tabs.notebook' },
-    { id: 'living', labelKey: 'profile.tabs.living' },
-    { id: 'knowledge', labelKey: 'knowledge.tabLabel' },
-    { id: 'boards', labelKey: 'profile.tabs.boards' },
+    { id: 'contexts', labelKey: 'profile.tabs.contexts', mark: 'layers' },
+    { id: 'notebook', labelKey: 'profile.tabs.notebook', mark: 'note' },
+    { id: 'living', labelKey: 'profile.tabs.living', mark: 'file' },
+    { id: 'knowledge', labelKey: 'knowledge.tabLabel', mark: 'book' },
+    { id: 'boards', labelKey: 'profile.tabs.boards', mark: 'board' },
   ] },
   { titleKey: 'profile.landing.menuAutomation', items: [    // agents + their infrastructure
-    { id: 'fleet', labelKey: 'profile.tabs.fleet' },
-    { id: 'agents', labelKey: 'profile.tabs.agents' },
-    { id: 'goals', labelKey: 'profile.tabs.goals' },
-    { id: 'ecosystem', labelKey: 'profile.tabs.ecosystem' },
-    { id: 'offers', labelKey: 'profile.tabs.offers' },
-    { id: 'scheduler', labelKey: 'profile.tabs.scheduler' },
-    { id: 'workflows', labelKey: 'profile.tabs.workflows' },
+    { id: 'fleet', labelKey: 'profile.tabs.fleet', mark: 'pulse' },
+    { id: 'agents', labelKey: 'profile.tabs.agents', mark: 'agent' },
+    { id: 'goals', labelKey: 'profile.tabs.goals', mark: 'target' },
+    { id: 'ecosystem', labelKey: 'profile.tabs.ecosystem', mark: 'external' },
+    { id: 'offers', labelKey: 'profile.tabs.offers', mark: 'send' },
+    { id: 'scheduler', labelKey: 'profile.tabs.scheduler', mark: 'clock' },
+    { id: 'workflows', labelKey: 'profile.tabs.workflows', mark: 'flow' },
     /* An address and a key an outside program writes into one place of the person's data with
      * (design canvas "Vastaanottimet", 2026-11-07). */
-    { id: 'receivers', labelKey: 'profile.tabs.receivers' },
-    { id: 'actions', labelKey: 'profile.tabs.services' },
-    { id: 'mcp', labelKey: 'profile.tabs.mcp' },
+    { id: 'receivers', labelKey: 'profile.tabs.receivers', mark: 'download' },
+    { id: 'actions', labelKey: 'profile.tabs.services', mark: 'bolt' },
+    { id: 'mcp', labelKey: 'profile.tabs.mcp', mark: 'plug' },
   ] },
   { titleKey: 'profile.landing.menuActivity', items: [      // communication + events
-    { id: 'contacts', labelKey: 'contacts.tabLabel' },
+    { id: 'contacts', labelKey: 'contacts.tabLabel', mark: 'person' },
     /* Ask someone who knows: questions between members of this node (design canvas "Apu-sivu",
      * 2026-11-14). */
-    { id: 'help', labelKey: 'profile.tabs.help' },
-    { id: 'notifications', labelKey: 'profile.tabs.notifications' },
-    { id: 'email', labelKey: 'profile.tabs.email' },
-    { id: 'chatsessions', labelKey: 'profile.tabs.chatSessions' },
+    { id: 'help', labelKey: 'profile.tabs.help', mark: 'question' },
+    { id: 'notifications', labelKey: 'profile.tabs.notifications', mark: 'bell' },
+    { id: 'email', labelKey: 'profile.tabs.email', mark: 'at' },
+    { id: 'chatsessions', labelKey: 'profile.tabs.chatSessions', mark: 'chat' },
   ] },
   { titleKey: 'profile.landing.menuBusiness', items: [     // the company and its money
-    { id: 'companies', labelKey: 'profile.tabs.companies' },
-    { id: 'pnl', labelKey: 'profile.tabs.pnl' },
-    { id: 'usage', labelKey: 'profile.tabs.usage' },
+    { id: 'companies', labelKey: 'profile.tabs.companies', mark: 'building' },
+    { id: 'pnl', labelKey: 'profile.tabs.pnl', mark: 'chart' },
+    { id: 'usage', labelKey: 'profile.tabs.usage', mark: 'gauge' },
     /* Report subscriptions: what AI made and what passed through, sent on a rhythm the person chose
      * (services/reports/subscriptions.ts). */
-    { id: 'reports', labelKey: 'profile.tabs.reports' },
-    { id: 'visibility', labelKey: 'profile.tabs.visibility' },
+    { id: 'reports', labelKey: 'profile.tabs.reports', mark: 'report' },
+    { id: 'visibility', labelKey: 'profile.tabs.visibility', mark: 'globe' },
   ] },
   { titleKey: 'profile.landing.menuBuildShare', items: [
-    { id: 'apps', labelKey: 'profile.tabs.apps' },
+    { id: 'apps', labelKey: 'profile.tabs.apps', mark: 'app' },
     /* The Packages page, named for what a person comes to it for and placed under Apps
      * (Jouni's decision D8, 2026-10-01). The page keeps its own title, since it also lists
      * the packages you made and the ones you installed. */
-    { id: 'packages', labelKey: 'profile.tabs.getApps' },
-    { id: 'appdev', labelKey: 'profile.tabs.appDev' },
+    { id: 'packages', labelKey: 'profile.tabs.getApps', mark: 'cart' },
+    { id: 'appdev', labelKey: 'profile.tabs.appDev', mark: 'bulb' },
     /* foundry removed from the menu 2026-06-10 (owner: not in use). The tab module and
      * its route id still exist — restore by re-adding this item. */
-    { id: 'extensions', labelKey: 'profile.tabs.extensions' },
-    { id: 'libraries', labelKey: 'librariesTab.tabLabel' },
-    { id: 'capabilities', labelKey: 'capabilities.tabLabel' },
-    { id: 'skills', labelKey: 'skills.tabLabel' },
-    { id: 'portfolio', labelKey: 'portfolio.tabLabel' },
+    { id: 'extensions', labelKey: 'profile.tabs.extensions', mark: 'puzzle' },
+    { id: 'libraries', labelKey: 'librariesTab.tabLabel', mark: 'books' },
+    { id: 'capabilities', labelKey: 'capabilities.tabLabel', mark: 'spark' },
+    { id: 'skills', labelKey: 'skills.tabLabel', mark: 'cap' },
+    { id: 'portfolio', labelKey: 'portfolio.tabLabel', mark: 'case' },
     /* The AI models page: which model answers, on whose key, within what daily budget. Route id 'ai'
      * since 2026-09-03; 'generator' (the tab it grew out of) still resolves through profile.js. */
-    { id: 'ai', labelKey: 'profile.generator.openrouter.title' },
-    { id: 'calibrator', labelKey: 'profile.calibrator.tabLabel' },
+    { id: 'ai', labelKey: 'profile.generator.openrouter.title', mark: 'chip' },
+    { id: 'calibrator', labelKey: 'profile.calibrator.tabLabel', mark: 'sliders' },
     /* TODO(owner 2026-06-10): "work" placement is undecided — parked at the bottom of
      * Build & Share until re-evaluated. */
-    { id: 'work', labelKey: 'profile.tabs.work' },
+    { id: 'work', labelKey: 'profile.tabs.work', mark: 'checklist' },
   ] },
   { titleKey: 'profile.landing.menuAccount', items: [
-    { id: 'wallet', labelKey: 'profile.tabs.wallet' },
+    { id: 'wallet', labelKey: 'profile.tabs.wallet', mark: 'wallet' },
     /* Every data package the person shares, who reads it, and the data products that build them
      * (WP11, board Jakamasi-data), beside the Data Wallet and What others can see. */
-    { id: 'sharedData', labelKey: 'profile.tabs.sharedData' },
-    { id: 'dataWallet', labelKey: 'profile.tabs.dataWallet' },
-    { id: 'kyc', labelKey: 'profile.tabs.kyc' },
-    { id: 'storage', labelKey: 'profile.tabs.storage' },
-    { id: 'access', labelKey: 'profile.tabs.access' },
+    { id: 'sharedData', labelKey: 'profile.tabs.sharedData', mark: 'share' },
+    { id: 'dataWallet', labelKey: 'profile.tabs.dataWallet', mark: 'idcard' },
+    { id: 'kyc', labelKey: 'profile.tabs.kyc', mark: 'person-check' },
+    { id: 'storage', labelKey: 'profile.tabs.storage', mark: 'drive' },
+    { id: 'access', labelKey: 'profile.tabs.access', mark: 'lock' },
     /* Secrets a person shares and receives: keys, passwords, configurations and files (design
      * canvas "Holvi", 2026-11-14). */
-    { id: 'vault', labelKey: 'profile.tabs.vault' },
-    { id: 'exposure', labelKey: 'profile.tabs.exposure' },
-    { id: 'agreements', labelKey: 'profile.tabs.agreements' },
+    { id: 'vault', labelKey: 'profile.tabs.vault', mark: 'vault' },
+    { id: 'exposure', labelKey: 'profile.tabs.exposure', mark: 'eye' },
+    { id: 'agreements', labelKey: 'profile.tabs.agreements', mark: 'sign' },
   ] },
   /* Operator-only: the group AND its routes are gated on the operator role (open()
    * refuses these ids for non-operators; the underlying APIs enforce server-side).
    * nodeStats left the menu — it lives as a tab on the Nodes page now. */
   { titleKey: 'profile.landing.menuInfra', adminOnly: true, items: [
-    { id: 'federation', labelKey: 'profile.tabs.federation' },
-    { id: 'nodes', labelKey: 'profile.tabs.nodes' },
-    { id: 'security', labelKey: 'profile.tabs.security' },
+    { id: 'federation', labelKey: 'profile.tabs.federation', mark: 'network' },
+    { id: 'nodes', labelKey: 'profile.tabs.nodes', mark: 'server' },
+    { id: 'security', labelKey: 'profile.tabs.security', mark: 'shield' },
   ] },
 ];
 

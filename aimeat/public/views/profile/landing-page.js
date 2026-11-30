@@ -17,6 +17,8 @@
  *   - PresencePill + PresenceDialog — header status pill that opens the availability settings dialog
  *   - LandingPage — main orchestrator (default export)
  * @version-history
+ *   v3.29.0 — 2026-11-30 — Every menu row passes its mark (the item's, the overview's, the customer's
+ *     two links, the admin link), for the menu's column of marks (SettingsFrame v1.4.0).
  *   v3.28.0 — 2026-11-26 — The overview's "Waiting for you" gets the answer the menu counts from
  *     (useWaiting's `data`), so the overview lists what the top bar's number counts.
  *   v3.27.0 — 2026-11-26 — The menu says where something waits: the way home carries the count of
@@ -526,7 +528,7 @@ export default function LandingPage({ tier, stats, homeUsage, homeAgents, sessio
           hiddenNote=${t('menuFind.hiddenNote')} onOpen=${openFound} onWake=${wakeFind} onContentSearch=${searchContent}
           onSearchStart=${readYours} busyNote=${yoursBusy ? t('menuFind.readingYours') : ''}>
 
-        <${SideMenuItem} active=${!openView} onClick=${() => { close(); setDrawerOpen(false); }}>
+        <${SideMenuItem} active=${!openView} mark="overview" onClick=${() => { close(); setDrawerOpen(false); }}>
           ${t('profile.landing.home')}
         <//>
 
@@ -539,7 +541,7 @@ export default function LandingPage({ tier, stats, homeUsage, homeAgents, sessio
           // A pinned page has two rows, the pinned one at the top and its own in its group. The
           // open page is marked on the pinned row, which is in sight without scrolling.
           const renderItem = (it, pinned) => html`
-            <${SideMenuItem} active=${isOpen(it.id) && (pinned || !pins.includes(it.id))} key=${(pinned ? 'pin-' : '') + it.id}
+            <${SideMenuItem} active=${isOpen(it.id) && (pinned || !pins.includes(it.id))} key=${(pinned ? 'pin-' : '') + it.id} mark=${it.mark}
               onClick=${() => { open(it.id, 'main'); setDrawerOpen(false); }}
               count=${waitsOn(it.id) || (it.badgeStat && typeof stats?.[it.badgeStat] === 'number' ? stats[it.badgeStat] : null)}
               pin=${{ on: pins.includes(it.id),
@@ -568,17 +570,17 @@ export default function LandingPage({ tier, stats, homeUsage, homeAgents, sessio
                 <${SideMenuGroup} key=${g.titleKey} title=${t(g.titleKey)} collapsed=${collapsed}
                   onToggle=${() => toggleGroup(g.titleKey)}>
                   ${items.map(it => renderItem(it, false))}
-                  ${adminLink && html`<${SideMenuItem} key="admin" onClick=${() => { window.location.href = '/v1/admin'; }}>${t('nav.admin')}<//>`}
+                  ${adminLink && html`<${SideMenuItem} key="admin" mark="wrench" onClick=${() => { window.location.href = '/v1/admin'; }}>${t('nav.admin')}<//>`}
                 <//>
               `;
             })}
             ${customerNode() && html`
               <${SideMenuGroup} title=${t('profile.landing.menuCustomer')}>
                 ${storeOrdersHref(getLocale()) && html`
-                  <${SideMenuItem} onClick=${() => window.open(storeOrdersHref(getLocale()), '_blank', 'noopener')}>
+                  <${SideMenuItem} mark="receipt" onClick=${() => window.open(storeOrdersHref(getLocale()), '_blank', 'noopener')}>
                     ${t('profile.landing.ordersInvoices')}
                   <//>`}
-                <${SideMenuItem} onClick=${() => { window.location.href = contactHref(t('profile.landing.supportSubject')) || '/v1/help'; }}>
+                <${SideMenuItem} mark="lifebuoy" onClick=${() => { window.location.href = contactHref(t('profile.landing.supportSubject')) || '/v1/help'; }}>
                   ${t('profile.landing.contactSupport')}
                 <//>
               <//>`}

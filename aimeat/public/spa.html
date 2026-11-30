@@ -548,6 +548,7 @@
       "/views/surface/renderer.js": "/views/surface/renderer.js",
       "/views/surface/shared-read.js": "/views/surface/shared-read.js",
       "/js/swallowed.js": "/js/swallowed.js",
+      "/js/page-identity.js": "/js/page-identity.js",
       "/js/desktop-download.js": "/js/desktop-download.js",
       "/js/site.js": "/js/site.js",
       "/js/sign-in-return.js": "/js/sign-in-return.js",
@@ -717,6 +718,7 @@
       "/components/TrendLine.js": "/components/TrendLine.js",
       "/components/OperatorMenu.js": "/components/OperatorMenu.js",
       "/components/MenuFind.js": "/components/MenuFind.js",
+      "/components/MenuMark.js": "/components/MenuMark.js",
       "/components/OperatorFrame.js": "/components/OperatorFrame.js",
       "/components/AskPage.js": "/components/AskPage.js",
       "/components/SoloWindow.js": "/components/SoloWindow.js",
@@ -1178,6 +1180,7 @@
     import { Mark } from '/components/Mark.js';
     import { useWaiting } from '/views/home/waiting-data.js';
     import { isRunnableActionEndpoint } from '/js/services/notifications.js';
+    import { pageOwnsTitle } from '/js/page-identity.js';
     import { OpenItemsButton } from '/components/OpenItemsButton.js';
     import { Tooltip } from '/components/Tooltip.js';
     import { NodeUpdateNotice } from '/components/NodeUpdateNotice.js';
@@ -1859,13 +1862,21 @@
       // The tab names the page in the page's language: the static <title> is English, and Home, Chat
       // and Settings set none of their own (a Finnish buyer's tab read "AI Memory Exchange and Action
       // Transfer", crew64, 2.11). Pages that title themselves (App Catalog, the portals) are left alone.
+      // A page inside the view that names the tab itself (Messages, /js/page-identity.js) holds it
+      // while it is open; when it lets go, the menu word comes back.
       useEffect(() => {
         const pageWord = { '/v1/home': 'nav.home', '/v1/chat': 'nav.chat', '/v1/profile': 'nav.profile' }[currentPath];
-        if (!pageWord) return;
-        // nav.chat has no entry in the locale files; the menu shows "Chat" in every language too.
-        const word = t(pageWord);
-        const label = word && word !== pageWord ? word : (currentPath === '/v1/chat' ? 'Chat' : '');
-        document.title = label ? `${label} — AIMEAT` : 'AIMEAT';
+        if (!pageWord) return undefined;
+        const apply = () => {
+          if (pageOwnsTitle()) return;
+          // nav.chat has no entry in the locale files; the menu shows "Chat" in every language too.
+          const word = t(pageWord);
+          const label = word && word !== pageWord ? word : (currentPath === '/v1/chat' ? 'Chat' : '');
+          document.title = label ? `${label} — AIMEAT` : 'AIMEAT';
+        };
+        apply();
+        window.addEventListener('aimeat-page-title', apply);
+        return () => window.removeEventListener('aimeat-page-title', apply);
       }, [currentPath, locale]);
 
       // The brand goes to ONE place per session state: signed in, the home; signed out, the front

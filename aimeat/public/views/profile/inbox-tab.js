@@ -18,6 +18,10 @@
  *   (./inbox-tab/helpers.js) · thread UX hooks (./inbox-tab/use-thread-ux.js)
  * @usage Lazy-loaded profile tab; registered in profile.js TABS as id `messages`.
  * @version-history
+ *   v2.19.0 -- 2026-11-30 -- The browser tab says Messages and shows an envelope while the page is open
+ *     (/js/page-identity.js); Notifications in the head opens the message notification settings
+ *     (./inbox-tab/notify-settings.js); the conversation list has three widths, the middle one a
+ *     column of pictures (./inbox-tab/list-width.js).
  *   v2.18.0 -- 2026-11-27 -- The head is one row (SettingsPage desk) with New message, New group and
  *     More; the conversation list folds to a strip on a wide screen (kept in this browser).
  *   v2.17.0 -- 2026-11-27 -- The head says how many conversations wait for the person's answer (the
@@ -212,6 +216,10 @@ import { Mark } from '/components/Mark.js';
 import { buildConversationReplyProps, buildMessageReplyProps, buildConversationNotebookProps } from './inbox-tab/ai-actions.js';
 import { ThreadPanel, TrackedPanel, ResultsPanel, renderBroadcastForm } from './inbox-tab/panels.js';
 import { ListPanel } from './inbox-tab/list-panel.js';
+import { useListWidth, markRows } from './inbox-tab/list-width.js';
+import { MessageNotifications } from './inbox-tab/notify-settings.js';
+import { ConversationMarks } from '/components/ConversationList.js';
+import { usePageIdentity, ENVELOPE_ICON } from '/js/page-identity.js';
 import { OrganizePage } from './inbox-tab/organize-page.js';
 import { useInboxOrganize } from './inbox-tab/use-organize.js';
 import { broadcastSend } from './inbox-tab/broadcast-send.js';
@@ -222,12 +230,12 @@ import { useConfirm } from '/components/Modal.js';
 import { messageActions } from './inbox-tab/message-actions.js';
 import { swallowed } from '/js/swallowed.js';
 
-const LIST_FOLD_KEY = 'aimeat.messages.listFolded';
-// No storage (a private window): the list stays open.
-const readListFold = () => { try { return localStorage.getItem(LIST_FOLD_KEY) === '1'; } catch (err) { swallowed('inbox: read list fold', err); return false; } };
-
 export default function InboxTab({ showToast }) {
-  const [listFolded, setListFolded] = useState(readListFold);
+  // The list's three widths on a wide screen (./inbox-tab/list-width.js).
+  const listWidth = useListWidth();
+  // The browser tab says Messages and shows an envelope while this page is open.
+  usePageIdentity(`${t('profile.tabs.inbox')} — AIMEAT`, ENVELOPE_ICON);
+  const [notifyOpen, setNotifyOpen] = useState(false);
   const [requests, setRequests] = useState([]);
   const [conversations, setConversations] = useState([]);
   // The lists were read once (the saved overview, the server's or the four lists): until then the start stays folded.
@@ -713,8 +721,9 @@ export default function InboxTab({ showToast }) {
   const isPage = mode === 'tracked' || mode === 'results' || mode === 'broadcast' || mode === 'organize';
   const pageTitle = mode === 'broadcast' ? t('inbox.broadcastTitle') : mode === 'results' ? t('inbox.resultsTitle') : mode === 'organize' ? t('inbox.org.pageTitle') : t('inbox.trackedTitle');
   const goIdle = () => { setMode('idle'); setActiveConv(null); setReplyQuote(null); };
-  // The list folds to a strip on a wide screen, kept in this browser (a per-viewer convenience).
-  const foldList = (on) => { setListFolded(on); try { localStorage.setItem(LIST_FOLD_KEY, on ? '1' : '0'); } catch (err) { swallowed('inbox: keep list fold', err); } };
+  // The list's width controls, each said as the width it gives.
+  const widthWords = { full: t('inbox.listShow'), marks: t('inbox.listMarks'), hidden: t('inbox.listHide') };
+  const widthControl = (w) => ({ label: widthWords[w], onClick: () => listWidth.choose(w) });
   const broadcastForm = mode !== 'broadcast' ? null : renderBroadcastForm({
     bcType, setBcType, bcMode, setBcMode, bcQuestions, setBcQuestions, bcRecipients, removeBcRecipient, bcInput, setBcInput,
     addBcRecipient, myGroups, bcGroupId, setBcGroupId, isOperator, bcAudience, setBcAudience, sending, doBroadcast,
@@ -756,6 +765,7 @@ export default function InboxTab({ showToast }) {
           ${/* Tracked responses stand in the row only while an answer waits; the rest are in More,
                 so the head stays one row and the conversation gets the window. */''}
           ${awaitingCount ? html`<${Action} small onClick=${showTracked} title=${t('inbox.trackReady')}>${t('inbox.trackedTitle')} ${activeTracked.length || ''}<//>` : null}
+          <${Action} small onClick=${() => setNotifyOpen(true)}>${t('inbox.notify.open')}<//>
           <${CardMenu} word=${t('inbox.more')} framed actions=${[
             { label: t('inbox.broadcast'), run: startBroadcast },
             awaitingCount ? null : { label: `${t('inbox.trackedTitle')}${activeTracked.length ? ` ${activeTracked.length}` : ''}`, run: showTracked },
@@ -769,6 +779,8 @@ export default function InboxTab({ showToast }) {
           ${contactOptions.map(c => html`<option value=${c.id} key=${c.id}>${c.label}</option>`)}
         </datalist>
         <${ConfirmUI} />
+        <${MessageNotifications} open=${notifyOpen} onClose=${() => setNotifyOpen(false)} showToast=${showToast}
+          openAll=${() => window.dispatchEvent(new CustomEvent('aimeat-open-tab', { detail: { tabId: 'notifications' } }))} />
         <${TrackResponseModal} open=${!!trackMsg} msg=${trackMsg}
           onClose=${() => setTrackMsg(null)} onDone=${loadLists} showToast=${showToast} />
         ${mdViewer && html`<${MarkdownViewer} url=${mdViewer.url} name=${mdViewer.name} onClose=${() => setMdViewer(null)} />`}
@@ -784,9 +796,13 @@ export default function InboxTab({ showToast }) {
           openRecord=${openRecord} openTracked=${openTracked} cancelTracked=${cancelTracked} />` : null}
         ${mode === 'organize' ? html`<${OrganizePage} org=${org} showToast=${showToast} />` : null}` : html`
       <${Panes} open=${mode !== 'idle'} backLabel=${t('inbox.back')} onBack=${goIdle}
-        folded=${listFolded} unfold=${{ label: t('inbox.listShow'), onClick: () => foldList(false) }}
+        width=${listWidth.width}
+        wider=${listWidth.width === 'marks' ? widthControl('full') : widthControl('marks')}
+        narrower=${widthControl('hidden')}
+        marks=${listWidth.width === 'marks' ? html`<${ConversationMarks} label=${t('inbox.title')}
+          rows=${markRows({ conversations, activeConv, peerDisplay, peerAvatar, openConversation })} />` : null}
         side=${html`<${ListPanel} requests=${requests} conversations=${conversations} activeConv=${activeConv}
-          foldControl=${html`<${Icon} small label=${t('inbox.listHide')} onClick=${() => foldList(true)}><${Chevron} left /><//>`}
+          foldControl=${html`<${Icon} small label=${widthWords.marks} onClick=${() => listWidth.choose('marks')}><${Chevron} left /><//>`}
           peerDisplay=${peerDisplay} peerAvatar=${peerAvatar} accept=${accept} block=${block} openConversation=${openConversation}
           openFolds=${openFolds} toggleFold=${toggleFold} org=${org}
           groupInvitations=${html`<${GroupInvitations} invitations=${group.invitations} answer=${group.answer} peerDisplay=${peerDisplay} />`} />`}>

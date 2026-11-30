@@ -18,7 +18,10 @@
  *   under it)
  * @usage html`<${MenuFind} label=${t('menuFind.labelSettings')} placeholder=${t('menuFind.placeholderSettings')}
  *   groups=${groups} other=${adminGroups} otherTitle=${t('menuFind.otherOperator')} onOpen=${openRow}>${menu}<//>`
+ *   In a menu drawn as a column of marks (SideMenuWidth) the find is the search mark: pressing it
+ *   opens the menu to its full width with the field focused, and the / key does the same.
  * @version-history
+ *   v1.2.0 — 2026-11-30 — The column of marks: the find is the search mark that widens the menu.
  *   v1.1.3 — 2026-11-14 — The field is marked data-find, so js/find-field-guard.js keeps the
  *     browser's own autofill out of it too (the field is type="text" for its look).
  *   v1.1.2 — 2026-10-31 — The field drops an input event no person made (typedByPerson, Field.js):
@@ -33,11 +36,14 @@
  *   v1.0.0 — 2026-10-14 — Initial (wish-pikahaku-settings-controls-ja-admin-sivuille).
  */
 import { h } from 'preact';
-import { useState, useEffect, useRef, useMemo } from 'preact/hooks';
+import { useState, useEffect, useRef, useMemo, useContext } from 'preact/hooks';
 import htm from 'htm';
 import { t } from '/js/i18n.js';
 import { findInMenu } from '/js/menu-find.js';
 import { typedByPerson } from '/components/Field.js';
+import { SideMenuWidth } from '/components/SideMenu.js';
+import { Tooltip } from '/components/Tooltip.js';
+import { MenuMark } from '/components/MenuMark.js';
 
 const html = htm.bind(h);
 let seq = 0;
@@ -87,6 +93,11 @@ export function MenuFind({ tone = 'settings', label, placeholder, groups, other,
   const idRef = useRef('');
   if (!idRef.current) idRef.current = `menu-find-${++seq}`;
   const id = idRef.current;
+  // In the column of marks the field is not drawn; the search mark widens the menu and focuses it.
+  const { marks, widen } = useContext(SideMenuWidth);
+  const wantFocus = useRef(false);
+  useEffect(() => { if (!marks && wantFocus.current) { wantFocus.current = false; inputRef.current?.focus(); } }, [marks]);
+  const widenToFind = () => { wantFocus.current = true; widen?.(); };
 
   const found = useMemo(() => findInMenu(groups, q, { other, otherTitle }), [groups, other, otherTitle, q]);
   const chosen = sel >= 0 && sel < found.rows.length ? sel : found.best;
@@ -103,11 +114,12 @@ export function MenuFind({ tone = 'settings', label, placeholder, groups, other,
       if (e.key !== '/' || e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented || typingElsewhere(e)) return;
       e.preventDefault();
       onWake?.();
+      if (marks) { widenToFind(); return; }
       setTimeout(() => inputRef.current?.focus(), 0);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [onWake]);
+  }, [onWake, marks]);   // eslint-disable-line react-hooks/exhaustive-deps -- widenToFind reads widen from the same context value
 
   // The field sticks under the scrolling column's top padding, and the rows passing through that
   // strip would show above it: while it is stuck, its ground also covers the strip (is-stuck, and
@@ -127,7 +139,7 @@ export function MenuFind({ tone = 'settings', label, placeholder, groups, other,
     onScroll();
     scroller.addEventListener('scroll', onScroll, { passive: true });
     return () => scroller.removeEventListener('scroll', onScroll);
-  }, []);
+  }, [marks]);
 
   // The chosen row stays in sight as ↑ and ↓ move it, and when new words choose a new best fit.
   useEffect(() => {
@@ -171,6 +183,16 @@ export function MenuFind({ tone = 'settings', label, placeholder, groups, other,
         ${isSel ? html`<span class="menu-find-enter" aria-hidden="true">↩</span>` : null}
       </button>`;
   };
+
+  if (marks) {
+    return html`
+      <${Tooltip} text=${label}>
+        <button type="button" class="side-menu-item side-menu-item--mark menu-find-mark" aria-label=${label} onClick=${widenToFind}>
+          <${MenuMark} name="search" />
+        </button>
+      <//>
+      ${children}`;
+  }
 
   return html`
     <div class=${`menu-find${tone === 'operator' ? ' menu-find--operator' : ''}`}>

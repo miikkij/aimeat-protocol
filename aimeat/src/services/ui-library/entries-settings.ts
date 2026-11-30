@@ -8,6 +8,7 @@
  * @structure SETTINGS_ENTRIES
  * @usage import { SETTINGS_ENTRIES } from './entries-settings.js';
  * @version-history
+ *   v1.92.0 — 2026-11-30 — SettingsFrame's three widths (marks, hidden) replace folded; SideMenu's mark variant.
  *   v1.91.1 — 2026-11-15 — Catalogue summaries name actions, links and options, not doors, roads or the showroom face.
  *   v1.91.0 — 2026-11-01 — PageSection step: a numbered step of a procedure on a page (WP9b).
  *   v1.90.0 — 2026-10-11 — PageSection ends: a section that shows where it stops (the home's agent pages).
@@ -141,7 +142,8 @@ export const SETTINGS_ENTRIES: UiEntryWritten[] = [
         variants: [
             { name: 'overview', class: 'settings-frame-content--overview', prop: 'overview', when: 'the overview, where no tab is open' },
             { name: 'drawer open', class: 'settings-frame--open', prop: 'open', when: 'on a phone, while the menu is shown' },
-            { name: 'folded', class: 'settings-frame--folded', prop: 'the person\'s choice (the fold control at the menu\'s top)', when: 'on a wide screen, when the person folds the menu to a 56px strip; kept in this browser' },
+            { name: 'marks', class: 'settings-frame--marks', prop: 'the person\'s choice (the width controls at the menu\'s top)', when: 'on a wide screen, when the person narrows the menu to an 80px column of marks: every page one press away, its words on the tooltip; kept in this browser' },
+            { name: 'hidden', class: 'settings-frame--hidden', prop: 'the person\'s choice (the width controls at the menu\'s top)', when: 'on a wide screen, when the person narrows the menu to a 44px strip with only the control that brings it back; kept in this browser' },
         ],
         example: { menuLabel: 'Menu', menu: '…', children: '…' },
     },
@@ -176,6 +178,7 @@ export const SETTINGS_ENTRIES: UiEntryWritten[] = [
             { name: 'small row', class: 'side-menu-item--small', prop: 'small', when: 'a row of a long list (a tag), smaller and grey' },
             { name: 'view switch', prop: 'SideMenuGroup role="tablist" (no title) · SideMenuItem tab', when: 'a group with no title whose items switch the page\'s view' },
             { name: 'second word', prop: 'SideMenuLabel', when: 'a second word inside a group, its rows in the same strip on a phone' },
+            { name: 'mark', class: 'side-menu-item--mark', prop: 'SideMenuItem mark · SideMenuHome mark (inside SettingsFrame\'s column of marks, SideMenuWidth)', when: 'the menu is the narrow column: each row is its drawn mark (components/MenuMark.js) with its words on the tooltip and a waiting count on the mark; groups are rules and never fold' },
         ],
         example: { groups: [{ title: 'Information', items: ['Discover', 'Organisms', 'Memory'] }], active: 'Memory', count: 3 },
         note: 'SideMenu, SideMenuTitle, SideMenuLabel and an item\'s tally, small and tab came with appcat on 2026-09-27 (side-menu.css .side-menu--index and its parts). They replaced the old app catalogue\'s rail: .cat-rail and its .cat-rail-home, .cat-rail-group, .cat-rail-label, .cat-rail-item and --tag, .cat-rail-count and .cat-rail-more, and #state-bar with its "Something missing" word. The Settings menu draws what it drew.',

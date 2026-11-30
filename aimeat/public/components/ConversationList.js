@@ -20,7 +20,8 @@
  *   children }) · ConversationGroup({ open, onToggle, picture, name, presence, countLabel, unreadLabel,
  *   pick, archive, children }) · ConversationRow({ title, presence, mark, date, dateTitle, chips,
  *   subject, preview, why, unread, active, nested, selecting, selected, onOpen, openLabel, archive }) ·
- *   ConversationFold({ row, open, onToggle, label, closed, children }) · ConversationRows({ children })
+ *   ConversationFold({ row, open, onToggle, label, closed, children }) · ConversationRows({ children }) ·
+ *   ConversationMarks({ label, rows })
  * @usage html`<${ConversationList} selecting=${sel}>
  *          <${ConversationSection} kind="people" label=${t('…')} count=${3} unread=${1} open=${o} onToggle=${…}>
  *            <${ConversationRow} title=${name} mark=${{ picture: ghii }} date=${'14.02'} dateTitle=${full}
@@ -29,7 +30,10 @@
  *   `mark`: { picture: seed } (a person) | { word: 'ag' } (inside a group). `archive.restore` draws the
  *   box with the arrow out of it. `pick` on a group: the "select all" word while selecting.
  *   `openLabel` on a row: its tooltip, the whole name where the row cuts it short (an agent's threads).
+ *   `ConversationMarks`: the list as a narrow column of pictures (the messenger's middle width), one
+ *   per person or group, its name on the tooltip and its unread count on the picture.
  * @version-history
+ *   v1.6.0 — 2026-11-30 — ConversationMarks: the column of pictures for the list's middle width.
  *   v1.5.0 — 2026-11-27 — ConversationTools `lead`: a control at the row's start (the messenger's
  *     fold for the list), before the selection count.
  *   v1.4.0 — 2026-11-08 — A request opens: `body` (the whole first message), `more` and `less` (the
@@ -58,6 +62,7 @@ import { AgentAvatar, avatarOf } from '/components/AgentAvatar.js';
 import { PresenceDot } from '/components/PresenceDot.js';
 import { ThreadPerson } from '/components/ThreadList.js';
 import { Action } from '/components/Action.js';
+import { Tooltip } from '/components/Tooltip.js';
 import { Mark } from '/components/Mark.js';
 
 const html = htm.bind(h);
@@ -217,6 +222,26 @@ export function ConversationRow({
       </button>
       ${archive ? html`<${ArchiveSquare} archive=${archive} />` : null}
     </div>`;
+}
+
+/**
+ * The list as a narrow column of pictures: one per person or group (`rows`: { key, picture, avatar,
+ * name, unread, active, onOpen }), the name on the tooltip and for a screen reader, the unread count
+ * on the picture's corner, the open one on the sun. `label` names the column.
+ * @param {{ label: string, rows: Array<{ key: string, picture?: string, avatar?: any, name: string, unread?: number, active?: boolean, onOpen: () => void }> }} props
+ */
+export function ConversationMarks({ label, rows }) {
+  return html`
+    <nav class="conversation-marks" aria-label=${label}>
+      ${rows.map(r => html`
+        <${Tooltip} key=${r.key} text=${r.name}>
+          <button type="button" class=${cx('conversation-mark', r.active && 'conversation-mark--active')}
+            aria-label=${r.unread > 0 ? `${r.name} (${r.unread})` : r.name} aria-current=${r.active ? 'true' : undefined} onClick=${r.onOpen}>
+            ${avatarOf(r.avatar) ? html`<${AgentAvatar} avatar=${r.avatar} />` : html`<${Avatar} seed=${r.picture || r.name} />`}
+            ${r.unread > 0 ? html`<span class="poster-count poster-count--waiting conversation-mark-count" aria-hidden="true">${r.unread}</span>` : null}
+          </button>
+        <//>`)}
+    </nav>`;
 }
 
 /**

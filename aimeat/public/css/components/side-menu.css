@@ -11,6 +11,8 @@
  *   read, under the component's names (UI consolidation phase 5, a move).
  *   NOTE: this file must be linked in spa.html.
  * @version-history
+ *   v1.7.0 — 2026-11-30 — The column of marks (.side-menu-item--mark, .side-menu-mark-count,
+ *     .side-menu-mark-letter, .side-menu-group--marks): SettingsFrame's middle width.
  *   v1.6.1 — 2026-11-28 — Under 900px the index's strips wrap onto a second line instead of
  *     scrolling sideways with a hidden bar, which cut the last views off at 360px.
  *   v1.6.0 — 2026-11-28 — The open row's tally takes the row's words' colour instead of the coral
@@ -71,6 +73,18 @@
 
 .pf .side-menu-item--active { color: var(--on-sun); }
 .pf .side-menu-home { text-decoration: none; margin-bottom: 0.35rem; }
+
+/* ── The column of marks (SettingsFrame's middle width; SideMenu.js draws each row as its mark) ──
+   A row is a 40px square of the column's width with the mark in the middle; the open row is on the
+   sun; a waiting count stands on the mark's corner; a group is a rule over its marks. */
+.side-menu-item--mark { position: relative; justify-content: center; height: 40px; padding: 0; border-bottom: 0; }
+.side-menu-item--mark.side-menu-item--active { padding: 0; }
+.side-menu-item--mark.side-menu-home { margin: 0; padding: 0; text-decoration: none; }
+.side-menu-item--mark.side-menu-more { margin-top: 0.5rem; text-decoration: none; }
+.side-menu-item--mark svg { flex: 0 0 auto; }
+.side-menu-item--mark .side-menu-mark-count { position: absolute; top: 1px; right: 2px; margin: 0; padding: 0 .3rem; font-size: .6rem; line-height: 1.4; }
+.side-menu-mark-letter { font-family: var(--font-mono); font-size: .9rem; font-weight: var(--font-poster-strong-weight); text-transform: uppercase; }
+.side-menu-group--marks { margin-top: 0.5rem; padding-top: 0.5rem; border-top: var(--shape-frame) solid var(--shape-rule-colour); }
 
 /* ── A page's own index (SideMenu index; the old app catalogue's rail, .cat-rail-*) ─────────── */
 .side-menu-title { display: flex; align-items: center; gap: 10px; padding: 6px 0 16px; }

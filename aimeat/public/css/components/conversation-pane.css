@@ -9,6 +9,8 @@
  *   never styles it from outside.
  * @usage Linked from public/spa.html in the component block.
  * @version-history
+ *   v1.4.0 — 2026-11-30 — .conversation-panes--marks and .conversation-panes-widths: the list's
+ *     middle width, a 72px column of pictures under the two width controls.
  *   v1.3.0 — 2026-11-27 — .conversation-panes--folded and .conversation-panes-strip: the list folds
  *     to a 48px strip on a wide screen.
  *   v1.2.0 — 2026-10-19 — The open phone pane is pinned to the visible area (--vv-top, --vv-height),
@@ -42,10 +44,16 @@
 .conversation-panes-strip { display: none; }
 .conversation-panes--folded { grid-template-columns: 48px 1fr; }
 .conversation-panes--folded > .conversation-panes-side { display: none; }
-.conversation-panes--folded > .conversation-panes-strip {
-  display: flex; justify-content: center; padding-top: .45rem;
+.conversation-panes--folded > .conversation-panes-strip,
+.conversation-panes--marks > .conversation-panes-strip {
+  display: flex; flex-direction: column; align-items: center; gap: .45rem; padding-top: .45rem; min-height: 0;
   border-right: var(--shape-frame-heavy) solid var(--shape-rule-colour);
 }
+.conversation-panes-widths { display: flex; gap: 4px; }
+/* The middle width (Panes width="marks"): a 72px column of pictures under the two width controls,
+   scrolling on its own (ConversationMarks, conversation-list.css). */
+.conversation-panes--marks { grid-template-columns: 72px 1fr; }
+.conversation-panes--marks > .conversation-panes-side { display: none; }
 /* The way back: on a phone only. */
 .conversation-panes-back {
   display: none;
@@ -138,9 +146,10 @@
   .conversation-panes { grid-template-columns: 1fr; height: var(--conversation-desk-avail, calc(100dvh - 168px)); min-height: 240px; }
   .conversation-panes-side { border-right: none; }
   /* A phone shows one pane at a time: the wide screen's fold does not apply. */
-  .conversation-panes--folded { grid-template-columns: 1fr; }
-  .conversation-panes--folded > .conversation-panes-strip { display: none; }
-  .conversation-panes--folded:not(.conversation-panes--open) > .conversation-panes-side { display: block; }
+  .conversation-panes--folded, .conversation-panes--marks { grid-template-columns: 1fr; }
+  .conversation-panes--folded > .conversation-panes-strip, .conversation-panes--marks > .conversation-panes-strip { display: none; }
+  .conversation-panes--folded:not(.conversation-panes--open) > .conversation-panes-side,
+  .conversation-panes--marks:not(.conversation-panes--open) > .conversation-panes-side { display: block; }
   .conversation-panes:not(.conversation-panes--open) > .conversation-pane { display: none; }
   .conversation-panes:not(.conversation-panes--open) > .conversation-panes-side { height: 100%; }
   /* Pinned to the area the person can see (--vv-top, --vv-height: js/visual-viewport.js), not to the

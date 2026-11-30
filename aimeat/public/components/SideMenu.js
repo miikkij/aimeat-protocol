@@ -14,8 +14,12 @@
  *   and under 900px every group a sideways strip of underlined capital words, the title and the
  *   group words hidden. An item that switches the page's view says so (`tab`: role tab, selected);
  *   a group may have no title, and a `role` and `label` (the view switch is a tab list).
- * @structure SideMenu({ label, index, children }) · SideMenuTitle({ mark, children }) ·
- *   SideMenuHome({ href, count, countTitle, children }) · SideMenuItem({ active, onClick, count, tally, small, tab, pin, children }) ·
+ *
+ *   The column of marks (SideMenuWidth, set by SettingsFrame): every row is its mark (MenuMark) with
+ *   its words as the tooltip and the name, a waiting count on the mark, a group a rule over its marks
+ *   and never folded, the titles and labels left out.
+ * @structure SideMenuWidth (context) · SideMenu({ label, index, children }) · SideMenuTitle({ mark, children }) ·
+ *   SideMenuHome({ href, count, countTitle, mark, children }) · SideMenuItem({ active, onClick, count, tally, small, tab, pin, mark, children }) ·
  *   SideMenuGroup({ title, collapsed, onToggle, role, label, children }) · SideMenuLabel({ children }) ·
  *   SideMenuMore({ onClick, children })
  * @usage html`<${SideMenuGroup} title="Information" collapsed=${false} onToggle=${…}>
@@ -24,6 +28,9 @@
  *          <${SideMenuTitle} mark="📚">My Apps<//>
  *          <${SideMenuGroup} role="tablist"><${SideMenuItem} tab tally active count=${12} onClick=${…}>Your apps<//><//><//>`
  * @version-history
+ *   v1.5.0 — 2026-11-30 — The column of marks: SideMenuWidth, an item's and the way home's `mark`;
+ *     in that column every part draws as a mark with its words as the tooltip (SettingsFrame's
+ *     middle width). Outside it nothing changes.
  *   v1.4.2 — 2026-11-28 — Comment only: an open row's tally is no longer on a coral chip
  *     (side-menu.css v1.6.0); the markup is unchanged.
  *   v1.4.1 — 2026-11-27 — A group's fold mark is the small down Chevron instead of the ▼ letter;
@@ -41,11 +48,41 @@
  *   v1.0.0 — 2026-09-25 — Moved out of views/profile/landing-page.js and landing-page.cards.js with its
  *     markup unchanged apart from the class names (UI consolidation phase 5, a move).
  */
-import { h } from 'preact';
+import { h, createContext } from 'preact';
+import { useContext } from 'preact/hooks';
 import htm from 'htm';
 import { Chevron } from '/components/Action.js';
+import { MenuMark } from '/components/MenuMark.js';
+import { Tooltip } from '/components/Tooltip.js';
 
 const html = htm.bind(h);
+
+/**
+ * The menu's width as its frame set it (SettingsFrame): `marks` true while the menu stands as a
+ * narrow column of marks, and `widen()` opens it to its full width (the find does, when pressed).
+ * Outside a frame that sets it the menu draws its words, as before.
+ */
+export const SideMenuWidth = createContext(/** @type {{ marks: boolean, widen?: () => void }} */ ({ marks: false }));
+
+/** The words of a row as a plain string, for a mark's name and its tooltip. */
+function wordsOf(children) {
+  const parts = Array.isArray(children) ? children.flat(Infinity) : [children];
+  return parts.filter(p => typeof p === 'string' || typeof p === 'number').join('').replace(/\s+/g, ' ').trim();
+}
+
+/** A row drawn as its mark: the words are the tooltip and the name; a waiting count stays on it. */
+function MarkRow({ cls, mark, words, active, count, onClick, href }) {
+  const shown = mark ? html`<${MenuMark} name=${mark} />` : html`<span class="side-menu-mark-letter" aria-hidden="true">${words.slice(0, 1)}</span>`;
+  const badge = typeof count === 'number' && count > 0 ? html`<span class="poster-count poster-count--waiting side-menu-mark-count" aria-hidden="true">${count}</span>` : null;
+  const name = typeof count === 'number' && count > 0 ? `${words} (${count})` : words;
+  const inner = html`${shown}${badge}`;
+  return html`<${Tooltip} text=${words}>
+    ${href
+      ? html`<a class=${`${cls} side-menu-item--mark`} href=${href} aria-label=${name}>${inner}</a>`
+      : html`<button type="button" class=${`${cls} side-menu-item--mark`} aria-label=${name}
+          aria-current=${active ? 'page' : undefined} onClick=${onClick}>${inner}</button>`}
+  <//>`;
+}
 
 /**
  * The menu itself (added for appcat): a nav that holds the parts. `index`: the page's own index, the
@@ -62,6 +99,7 @@ export function SideMenu({ label, index, children }) {
  * @param {{ mark?: any, children?: any }} props
  */
 export function SideMenuTitle({ mark, children }) {
+  if (useContext(SideMenuWidth).marks) return null;
   return html`<div class="side-menu-title">${mark ? html`<span class="side-menu-title-mark" aria-hidden="true">${mark}</span>` : null}<span class="side-menu-title-words">${children}</span></div>`;
 }
 
@@ -69,9 +107,14 @@ export function SideMenuTitle({ mark, children }) {
  * The way back to the home, an anchor that lines up with the items under it. `count` (a number
  * above 0) is how many things wait for the person there, as the coral count; `countTitle` says so
  * to a pointer and a screen reader.
- * @param {{ href: string, count?: number|null, countTitle?: string, children?: any }} props
+ * In the column of marks it is the house mark (`mark` names another).
+ * @param {{ href: string, count?: number|null, countTitle?: string, mark?: string, children?: any }} props
  */
-export function SideMenuHome({ href, count, countTitle, children }) {
+export function SideMenuHome({ href, count, countTitle, mark = 'home', children }) {
+  if (useContext(SideMenuWidth).marks) {
+    return html`<${MarkRow} cls="side-menu-item side-menu-home" mark=${mark} href=${href}
+      words=${wordsOf(children).replace(/^←\s*/, '')} count=${count} />`;
+  }
   return html`
     <a class="side-menu-item side-menu-home" href=${href}>
       <span class="side-menu-label">${children}</span>
@@ -91,11 +134,17 @@ const PIN = html`<svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="tr
  * nothing yet) in small grey typewriter letters, in the open row's colour while the item is open. `small`: a
  * row of a long list (a tag), smaller and grey. `tab`: the item switches the page's view (role tab,
  * aria-selected = active).
+ * `mark` (added 2026-11-30): the MenuMark the row shows while the menu is a column of marks; a
+ * row without one shows its first letter there. The pin is not drawn in that column.
  * @param {{ active?: boolean, onClick: () => void, count?: number|string|null, tally?: boolean, small?: boolean, tab?: boolean,
- *   pin?: { on: boolean, title: string, onToggle: () => void }, children?: any }} props
+ *   pin?: { on: boolean, title: string, onToggle: () => void }, mark?: string, children?: any }} props
  */
-export function SideMenuItem({ active, onClick, count, tally, small, tab, pin, children }) {
+export function SideMenuItem({ active, onClick, count, tally, small, tab, pin, mark, children }) {
   const cls = `side-menu-item${active ? ' side-menu-item--active' : ''}${small ? ' side-menu-item--small' : ''}`;
+  if (useContext(SideMenuWidth).marks) {
+    return html`<${MarkRow} cls=${cls} mark=${mark} words=${wordsOf(children)} active=${active}
+      count=${tally ? null : count} onClick=${onClick} />`;
+  }
   return html`
     <button type=${tab || tally || small ? 'button' : undefined} class=${cls} onClick=${onClick}
       role=${tab ? 'tab' : undefined} aria-selected=${tab ? String(!!active) : undefined}
@@ -119,6 +168,11 @@ export function SideMenuItem({ active, onClick, count, tally, small, tab, pin, c
  */
 export function SideMenuGroup({ title, collapsed, onToggle, role, label, children }) {
   const titled = title !== undefined && title !== null && title !== '';
+  // In the column of marks a group is a rule over its marks, and a folded group shows them too: a
+  // fold there would hide pages the narrow menu is meant to keep one press away.
+  if (useContext(SideMenuWidth).marks) {
+    return html`<div class="side-menu-group side-menu-group--marks" role=${role} aria-label=${label || (typeof title === 'string' ? title : undefined)}>${children}</div>`;
+  }
   return html`
     <div class="side-menu-group" role=${role} aria-label=${label}>
       ${onToggle ? html`
@@ -136,11 +190,16 @@ export function SideMenuGroup({ title, collapsed, onToggle, role, label, childre
  * @param {{ children?: any }} props
  */
 export function SideMenuLabel({ children }) {
+  if (useContext(SideMenuWidth).marks) return null;
   return html`<div class="side-menu-group-title">${children}</div>`;
 }
 
-/** The toggle between the basic menu and every tool, an underlined mono action. */
+/** The toggle between the basic menu and every tool, an underlined mono action; in the column of
+ *  marks, the three dots. */
 export function SideMenuMore({ onClick, children }) {
+  if (useContext(SideMenuWidth).marks) {
+    return html`<${MarkRow} cls="side-menu-item side-menu-more" mark="more" words=${wordsOf(children)} onClick=${onClick} />`;
+  }
   return html`
     <button class="side-menu-item side-menu-more" onClick=${onClick}>
       <span class="side-menu-label">${children}</span>

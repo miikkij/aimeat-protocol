@@ -11,6 +11,8 @@
  *   from outside.
  * @usage Linked from public/spa.html in the component block, after thread-list.css.
  * @version-history
+ *   v1.3.0 — 2026-11-30 — The column of pictures (ConversationMarks): .conversation-marks,
+ *     .conversation-mark and its open and count parts.
  *   v1.2.0 — 2026-11-27 — .conversation-tools-lead: a control at the selection line's start.
  *   v1.1.0 — 2026-11-08 — A contact request's name and address wrap instead of cutting with an
  *     ellipsis; .conversation-request--open shows the whole first message with its line breaks, and
@@ -166,3 +168,14 @@
   .conversation-fold-toggle { min-height: 40px; padding-top: 8px; padding-bottom: 8px; }
   .conversation-section-head, .conversation-tools .poster-action, .conversation-group-pick .poster-action { min-height: 40px; }
 }
+
+/* ── The column of pictures (ConversationMarks): the list's middle width. One picture per person or
+   group, the open one on the sun, the unread count on the picture's corner; the column scrolls on its
+   own under the width controls. ── */
+.conversation-marks { display: flex; flex-direction: column; align-items: center; gap: 6px; width: 100%; min-height: 0; overflow-y: auto; padding-bottom: 8px; }
+.conversation-marks .tooltip-anchor { display: block; }
+.conversation-mark { position: relative; display: flex; align-items: center; justify-content: center; width: 52px; height: 52px; padding: 0; border: 0; border-radius: var(--shape-corner); background: none; cursor: pointer; }
+.conversation-mark:hover { background: var(--card-bg-alt); }
+.conversation-mark--active { background: var(--sun); }
+.conversation-mark:focus-visible { outline: var(--shape-frame) solid var(--accent); outline-offset: -2px; }
+.conversation-mark-count { position: absolute; top: 0; right: 0; padding: 0 .3rem; font-size: .6rem; line-height: 1.4; }
