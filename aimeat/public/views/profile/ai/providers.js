@@ -13,6 +13,9 @@
  *   classifierRow · regionRows · secRouting · secPolicy
  * @usage import { secProviders, secRouting, secPolicy } from './ai/providers.js';
  * @version-history
+ *   v1.13.0 — 2026-11-30 — An opened provider with more than one capability in use has Save all at the
+ *     foot of its panel: every changed capability editor in one write, beside each capability's own
+ *     Save. A model row puts its id in the field under the list and Use takes it (ModelPicker v1.2.0).
  *   v1.12.0 — 2026-11-27 — secRouting takes a `fold` ({ open, onToggle }): the full page draws Models as a
  *     closed row whose words say how many uses have a model chosen.
  *   v1.11.0 — 2026-11-24 — secProviders and secPolicy take `plain`: the section without its headline and
@@ -235,7 +238,10 @@ function providerOpen(ctx, p) {
       <//>`,
     sub: x('pv.testHint'),
   });
+  // Save all stores every capability whose editor changed, in one write; each capability keeps its own Save.
+  const changed = on.length > 1 ? pv.changedCaps(p) : [];
   const doors = html`
+    ${on.length > 1 ? html`<${Action} small disabled=${pv.busy === 'cap' || !changed.length} onClick=${() => pv.saveAllCaps(p)}>${x('pv.saveAll')}<//>` : null}
     <${Action} small soft tone="danger" onClick=${() => pv.remove(p)}>${x('pv.delete')}<//>
     <${Action} small soft onClick=${() => pv.toggle(p.id)}>${x('close')}<//>`;
   return html`

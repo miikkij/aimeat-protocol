@@ -13,6 +13,8 @@
  *   askedFor · testableCapOf · untestedIn
  * @usage const pv = useProviders(); … renderProviders(ctx) reads ctx.pv
  * @version-history
+ *   v1.7.0 — 2026-11-30 — changedCaps and saveAllCaps: every changed capability editor of a provider
+ *     saved in one write, for Save all beside each capability's own Save (Jouni, 2026-11-30).
  *   v1.6.0 — 2026-11-20 — pv.models: the models an opened provider's capability may use (GET
  *     /v1/ai/models with allowed=true, so the operator's list and the owner's policy decide), per
  *     `<type>:<capability>`, for the model picker; CATALOGUED names the types the catalogue lists.
@@ -408,6 +410,36 @@ export function useProviders({ confirm, toast }) {
     setBusy(false);
   };
 
+  /** The enabled capabilities of a provider whose editor holds something other than what is stored. */
+  const changedCaps = (p) => CAPS.filter((c) => {
+    const cfg = p?.capabilities?.[c];
+    if (!cfg?.enabled || !modelDraft[c]) return false;
+    return JSON.stringify(capPatchOf(c, modelDraft[c], p.type)) !== JSON.stringify(capPatchOf(c, capDraftOf(cfg), p.type));
+  });
+
+  /** Save every changed capability editor of one provider in one write (Save all beside each Save). */
+  const saveAllCaps = async (p) => {
+    const flash = flashFor(setMsg);
+    const changed = changedCaps(p);
+    if (!changed.length) return;
+    const caps = capsOf(p);
+    for (const c of changed) {
+      const next = { ...caps[c], ...capPatchOf(c, modelDraft[c], p.type) };
+      if (next.model) next.pool = true;
+      else { delete next.model; next.pool = false; }
+      for (const k of ['voice', 'language', 'parser', 'params']) if (next[k] === undefined) delete next[k];
+      caps[c] = next;
+    }
+    setBusy('cap');
+    try {
+      const r = await apiPut(`/v1/ai/providers/${p.id}`, bodyOf(p, caps));
+      if (r?.ok === false) throw r;
+      flash(r?.data?.warnings?.length ? r.data.warnings.join(' ') : x('pv.capsSaved', { caps: changed.map((c) => x('cap.' + c)).join(', ') }), !!r?.data?.warnings?.length);
+      await load();
+    } catch (e) { flash(errText(e, x('saveFailed')), true); }
+    setBusy(false);
+  };
+
   const test = async (p, acceptCost = false, cap = testCap) => {
     const flash = flashFor(setMsg);
     setBusy('test');
@@ -510,7 +542,7 @@ export function useProviders({ confirm, toast }) {
     view, policy, classifier, decideProviders, ccDraft, setCcDraft, error, providers, owned, openId, adding, draft, keyDraft, modelDraft, testCap, models,
     routeDraft, rulesDraft, policyDraft, busy, msg, addMsg, routeMsg, policyMsg, off, failing,
     load, toggle, setAdding, setDraft, toggleDraftCap, add, setKeyDraft, saveKey, removeKey,
-    setModelDraft: (c, patch) => setModelDraft((d) => ({ ...d, [c]: { ...(d[c] || capDraftOf(null)), ...patch } })), saveCap, setTestCap, test, testNow, remove, find,
+    setModelDraft: (c, patch) => setModelDraft((d) => ({ ...d, [c]: { ...(d[c] || capDraftOf(null)), ...patch } })), saveCap, changedCaps, saveAllCaps, setTestCap, test, testNow, remove, find,
     editRouting, setRoute, setRule, saveRouting, editPolicy, setPolicyField, savePolicy,
   };
 }

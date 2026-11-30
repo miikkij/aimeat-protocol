@@ -24,9 +24,10 @@
  *
  *   ModelPicker is the whole control of the classic AI settings (moved here from
  *   views/profile/openrouter/model-picker.js): a short chat list is the Select, a long one or an audio
- *   one the ModelList with the chosen model above it, "Clear" when `allowNone`, and a field for a model
- *   id the catalogue does not list when `allowCustom`. Field words (`label`, `hint`, `message`) stand
- *   either one in a Field (components/Field.js).
+ *   one the ModelList with the chosen model above it, "Clear" when `allowNone`, and, when
+ *   `allowCustom`, a field under the list with Use beside it: a row puts its id in the field, a typed
+ *   id goes there too, and Use takes it. Without the field a row takes its model at once. Field words
+ *   (`label`, `hint`, `message`) stand either one in a Field (components/Field.js).
  * @structure ModelList(props) · ModelPicker(props) · SELECT_THRESHOLD
  * @usage html`<${ModelList} models=${pool} recommended=${rankModels(pool, 'chat').slice(0, 8)} value=${id}
  *          onPick=${(m) => ctx.setRole(role, m.id)} describe=${(m) => ({ name: m.name, price: priceWords(m) })}
@@ -34,6 +35,9 @@
  *          searchLabel=${x('searchModels', { n: pool.length })} … />`
  *        html`<${ModelPicker} label=${t('profile.openrouter.model.default')} value=${model} onChange=${setModel} models=${models} />`
  * @version-history
+ *   v1.2.0 — 2026-11-30 — With `allowCustom`, a row puts its id in the field under the list and Use
+ *     takes it, so a click while browsing no longer changes the model at once; Use stands out while an
+ *     id other than the chosen one waits there (Jouni, 2026-11-30).
  *   v1.1.1 — 2026-11-27 — A model row's link to its own page draws the external Glyph instead of ↗.
  *   v1.1.0 — 2026-11-20 — ModelPicker takes `notInListLabel`, `customLabel` and `customHint`: a page
  *     whose list is the models the person may use says so (the AI page's provider models). Without
@@ -169,17 +173,23 @@ export function ModelPicker(props) {
       ${value && allowNone ? html`<${Action} small disabled=${disabled} onClick=${() => onChange('')}>${t('profile.openrouter.model.clear')}<//>` : null}
     </div>`;
   const customWords = customLabel || t('profile.openrouter.model.customIdPlaceholder');
+  const take = (v) => { const id = String(v || '').trim(); if (id) { onChange(id); setCustom(''); } };
+  // The id waiting in the field: Use takes it only when it is not already the chosen model.
+  const waiting = custom.trim() && custom.trim() !== value;
   const foot = allowCustom ? html`
     <div class="model-picker-custom">
       <${TextField} value=${custom} disabled=${disabled} placeholder=${customWords}
-        ariaLabel=${customWords} onInput=${setCustom}
-        onEnter=${(v) => { if (v.trim()) { onChange(v.trim()); setCustom(''); } }} />
-      <${Action} small disabled=${disabled || !custom.trim()} onClick=${() => { onChange(custom.trim()); setCustom(''); }}>${t('profile.openrouter.model.customIdUse')}<//>
+        ariaLabel=${customWords} onInput=${setCustom} onEnter=${take} />
+      <${Action} small soft=${!waiting} disabled=${disabled || !waiting} onClick=${() => take(custom)}>${t('profile.openrouter.model.customIdUse')}<//>
     </div>
     <${Note}>${customHint || t('profile.openrouter.model.customIdHint')}<//>` : null;
 
+  // With the field there, a row puts its id in the field and Use takes it, so a click while browsing
+  // the list never changes the model. Without the field, a row takes its model at once.
+  const pick = allowCustom ? (m) => setCustom(m.id) : (m) => onChange(m.id);
+
   return html`<${ModelList} ...${props} models=${pool} recommended=${recommended} value=${value} off=${disabled}
-    disabled=${disabled} match=${matchesQuery} onPick=${(m) => onChange(m.id)} head=${head} foot=${foot}
+    disabled=${disabled} match=${matchesQuery} onPick=${pick} head=${head} foot=${foot}
     describe=${(m) => {
       const ctx = contextLabel(m);
       return {

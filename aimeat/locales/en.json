@@ -10158,8 +10158,10 @@
   "aipage.pv.modelFor": "Model for {cap}",
   "aipage.pv.modelSearch": "Search {n} models you may use",
   "aipage.pv.modelNotAllowed": "not among the models you may use here",
-  "aipage.pv.modelCustom": "or type a model id",
-  "aipage.pv.modelCustomHint": "For a model the list does not show. Saving checks it against the model catalogue and your model policy.",
+  "aipage.pv.modelCustom": "pick from the list or type a model id",
+  "aipage.pv.modelCustomHint": "Pick a model from the list or type its id, then press Use. The model is in use once you save. Saving checks it against the model catalogue and your model policy.",
+  "aipage.pv.saveAll": "Save all",
+  "aipage.pv.capsSaved": "Saved: {caps}.",
   "aipage.pv.modelsLoading": "Loading the models you may use…",
   "aipage.pv.modelsLocked": "The server's operator chooses the model for everyone. The model you set here is not used.",
   "aipage.pv.lastOk": "last worked {date}",
@@ -26327,7 +26329,7 @@
         "openPage": "Open the model page on OpenRouter",
         "customIdPlaceholder": "model id, e.g. whisper-1",
         "customIdUse": "Use",
-        "customIdHint": "A self-hosted endpoint may serve models its catalogue does not list."
+        "customIdHint": "Pick a model from the list or type its id, then press Use. A self-hosted endpoint may serve models its catalogue does not list."
       },
       "price": {
         "perMillionIn": "{usd} / M in",

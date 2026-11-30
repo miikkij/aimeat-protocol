@@ -10924,8 +10924,10 @@
   "aipage.pv.modelFor": "Malli: {cap}",
   "aipage.pv.modelSearch": "Hae {n} mallista, joita saat käyttää",
   "aipage.pv.modelNotAllowed": "et saa käyttää tätä mallia täällä",
-  "aipage.pv.modelCustom": "tai kirjoita mallin tunniste",
-  "aipage.pv.modelCustomHint": "Mallille, jota lista ei näytä. Tallennus tarkistaa sen malliluetteloa ja mallirajaustasi vasten.",
+  "aipage.pv.modelCustom": "valitse listasta tai kirjoita mallin tunniste",
+  "aipage.pv.modelCustomHint": "Valitse malli listasta tai kirjoita sen tunniste ja paina Käytä. Malli on käytössä, kun tallennat. Tallennus tarkistaa sen malliluetteloa ja mallirajaustasi vasten.",
+  "aipage.pv.saveAll": "Tallenna kaikki",
+  "aipage.pv.capsSaved": "Tallennettu: {caps}.",
   "aipage.pv.modelsLoading": "Haen malleja, joita saat käyttää…",
   "aipage.pv.modelsLocked": "Palvelimen ylläpitäjä valitsee mallin kaikille. Tähän asettamaasi mallia ei käytetä.",
   "aipage.pv.lastOk": "toimi viimeksi {date}",
@@ -27093,7 +27095,7 @@
         "openPage": "Avaa mallin sivu OpenRouterissa",
         "customIdPlaceholder": "mallin tunnus, esim. whisper-1",
         "customIdUse": "Käytä",
-        "customIdHint": "Oma palvelin voi tarjota malleja, joita sen katalogi ei listaa."
+        "customIdHint": "Valitse malli listasta tai kirjoita sen tunnus ja paina Käytä. Oma palvelin voi tarjota malleja, joita sen katalogi ei listaa."
       },
       "price": {
         "perMillionIn": "{usd} / M sisään",

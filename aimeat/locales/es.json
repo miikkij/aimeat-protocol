@@ -9668,8 +9668,10 @@
   "aipage.pv.modelFor": "Modelo para {cap}",
   "aipage.pv.modelSearch": "Busca entre {n} modelos que puedes usar",
   "aipage.pv.modelNotAllowed": "no está entre los modelos que puedes usar aquí",
-  "aipage.pv.modelCustom": "o escribe el identificador de un modelo",
-  "aipage.pv.modelCustomHint": "Para un modelo que la lista no muestra. Al guardar se comprueba con el catálogo de modelos y tu restricción de modelos.",
+  "aipage.pv.modelCustom": "elige de la lista o escribe el identificador de un modelo",
+  "aipage.pv.modelCustomHint": "Elige un modelo de la lista o escribe su identificador y pulsa Usar. El modelo se usa cuando guardas. Al guardar se comprueba con el catálogo de modelos y tu restricción de modelos.",
+  "aipage.pv.saveAll": "Guardar todo",
+  "aipage.pv.capsSaved": "Guardado: {caps}.",
   "aipage.pv.modelsLoading": "Cargando los modelos que puedes usar…",
   "aipage.pv.modelsLocked": "El operador del servidor elige el modelo para todos. El modelo que pongas aquí no se usa.",
   "aipage.pv.lastOk": "funcionó por última vez el {date}",
@@ -25028,7 +25030,7 @@
         "openPage": "Abrir la página del modelo en OpenRouter",
         "customIdPlaceholder": "id del modelo, por ejemplo whisper-1",
         "customIdUse": "Usar",
-        "customIdHint": "Un servidor propio puede ofrecer modelos que su catálogo no lista."
+        "customIdHint": "Elige un modelo de la lista o escribe su identificador y pulsa Usar. Un servidor propio puede ofrecer modelos que su catálogo no lista."
       },
       "price": {
         "perMillionIn": "{usd} / M entrada",
