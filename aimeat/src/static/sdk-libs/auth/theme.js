@@ -9,6 +9,8 @@
  *   modeSwitchHtml/wireModeSwitch · ensureAuthPillStyles · pillInitials.
  * @usage import { escHtml, modeSwitchHtml, wireModeSwitch } from './theme.js';
  * @version-history
+ *   v2.2.0 — 2026-11-30 — On a phone the account panel is as wide as the screen allows, up to 360px; it
+ *     shrank to its content and broke the AI detail's every line in two.
  *   v2.1.0 — 2026-11-28 — The signed-out Sign in control is a framed word in the page's ink, no fill and no
  *     shadow, in both modes: the ink slab was a white block in dark mode and outshouted the page's one loud
  *     action. --aimeat-pill-cta-bg and -fg still set a fill for a page that wants one.
@@ -333,9 +335,11 @@ export function ensureAuthPillStyles() {
     '.aimeat-auth-compact .cico{display:block;flex:0 0 auto}',
     '@media (max-width:600px){',
       '.aimeat-auth-compact{display:inline-flex}',
+      /* The panel is as wide as a phone allows, up to 360px: sized to its content it shrank to the
+         compact button's width and broke every line of the AI detail in two (2026-11-30). */
       '.aimeat-auth-wrap>.aimeat-auth-pill{position:absolute;top:calc(100% + 8px);right:0;z-index:1000;',
-        'display:none!important;flex-wrap:wrap!important;justify-content:flex-start;row-gap:9px;padding:10px 12px;',
-        'min-width:210px;max-width:calc(100vw - 24px);box-shadow:6px 6px 0 var(--aimeat-pill-cta-shadow,var(--sun,#FFB52E))}',
+        'display:none!important;flex-wrap:wrap!important;justify-content:flex-start;row-gap:9px;padding:10px 12px;box-sizing:border-box;',
+        'width:min(360px,calc(100vw - 24px));box-shadow:6px 6px 0 var(--aimeat-pill-cta-shadow,var(--sun,#FFB52E))}',
       '.aimeat-auth-wrap.aimeat-open>.aimeat-auth-pill{display:flex!important}',
       /* Signed out: the controls fold behind the settings trigger and Sign In keeps its place. The
          popover hangs from the whole row's right edge (the wrap stands aside as a positioning box),
