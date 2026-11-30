@@ -16,6 +16,7 @@
  *   provider, then the callback and the test-only stand-in.
  * @usage export interface AimeatConfig extends ConnectionsConfig { … }
  * @version-history
+ *   v1.2.0 — 2026-11-30 — connectGoogleServices: which services the node's own Google app offers.
  *   v1.1.0 — 2026-11-02 — connectMicrosoftFilesSites: which SharePoint sites the files pair reaches.
  *   v1.0.0 — 2026-08-26 — Extracted from config-types.ts (max-file-lines), with the Microsoft mail
  *     registration as the block that pushed it over.
@@ -40,6 +41,16 @@ export interface ConnectionsConfig {
    */
   connectGoogleClientId: string;
   connectGoogleClientSecret: string;
+  /**
+   * Which services the node's OWN Google app offers: provider ids out of GOOGLE_CONNECT_SERVICES
+   * (config/load-connections.ts). A Google app is verified at Google for the scopes its consent
+   * screen declares, and asking for a scope it does not declare shows the person an "unverified
+   * app" warning. So an operator whose app declares only the calendar lists only `google-calendar`
+   * here. A service left out stays available to a person who brings their own Google app, and a
+   * connection already made with the node's app keeps renewing; only a new connection through the
+   * node's app is refused.
+   */
+  connectGoogleServices: string[];
 
   /**
    * Microsoft (Entra) application, for reading and sending a person's own Outlook / Microsoft 365

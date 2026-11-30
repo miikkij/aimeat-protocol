@@ -7,18 +7,29 @@
  *   and the callback address every one of them must name. A pure move out of config-schema.ts
  *   (max-file-lines): CONFIG_FIELDS spreads these rows where they stood, so the Config tab lists
  *   them in the same order.
- * @structure CONNECT_CLIENT_CONFIG_FIELDS
+ * @structure isGoogleServiceList · CONNECT_CLIENT_CONFIG_FIELDS
  * @version-history
+ *   v1.2.0 — 2026-11-30 — connectGoogleServices (connections.google_services).
  *   v1.1.0 — 2026-11-02 — connectMicrosoftFilesSites (connections.microsoft_files_sites).
  *   v1.0.0 — 2026-10-15 — Moved from config-schema.ts when Facebook, Instagram and Reddit took it
  *     past 800 lines; the three new providers' rows arrived in the same change.
  */
 import type { ConnectionsConfig } from '../../config/types-connections.js';
+import { GOOGLE_CONNECT_SERVICES } from '../../config/load-connections.js';
 import type { ConfigFieldShape } from './field-def.js';
 
+/** At least one service, every one of them a Google service the node knows. */
+function isGoogleServiceList(v: unknown): boolean {
+  const known: readonly string[] = GOOGLE_CONNECT_SERVICES;
+  return Array.isArray(v) && v.length > 0 && v.every((s) => typeof s === 'string' && known.includes(s));
+}
+
 export const CONNECT_CLIENT_CONFIG_FIELDS: ConfigFieldShape<keyof ConnectionsConfig>[] = [
-  { key: 'connectGoogleClientId', dotPath: 'connections.google_client_id', envVar: 'AIMEAT_CONNECT_GOOGLE_CLIENT_ID', type: 'string', validate: () => true, immutable: false, description: 'Google app for YouTube and both halves of Gmail (NOT the sign-in client)' },
+  { key: 'connectGoogleClientId', dotPath: 'connections.google_client_id', envVar: 'AIMEAT_CONNECT_GOOGLE_CLIENT_ID', type: 'string', validate: () => true, immutable: false, description: 'Google app for YouTube, Gmail and Google Calendar (NOT the sign-in client)' },
   { key: 'connectGoogleClientSecret', dotPath: 'connections.google_client_secret', envVar: 'AIMEAT_CONNECT_GOOGLE_CLIENT_SECRET', type: 'string', validate: () => true, immutable: true, description: 'Google app secret (secret)', adminDisplay: 'configured' },
+  // The providers are built once when the node starts (routes/connections.ts), so a save waits for
+  // the next start.
+  { key: 'connectGoogleServices', dotPath: 'connections.google_services', envVar: 'AIMEAT_CONNECT_GOOGLE_SERVICES', type: 'object', list: true, applies: 'restart', validate: isGoogleServiceList, refusal: `Name one or more of: ${GOOGLE_CONNECT_SERVICES.join(', ')}.`, immutable: false, description: `What the node's own Google app offers: ${GOOGLE_CONNECT_SERVICES.join(', ')}. List only what the app's consent screen at Google declares, or people see an unverified-app warning. A service left out still works with a person's own Google app, and an existing connection keeps working` },
   { key: 'connectMicrosoftClientId', dotPath: 'connections.microsoft_client_id', envVar: 'AIMEAT_CONNECT_MICROSOFT_CLIENT_ID', type: 'string', validate: () => true, immutable: false, description: 'Microsoft (Entra) app for reading and sending Outlook mail (NOT the sign-in app)' },
   { key: 'connectMicrosoftClientSecret', dotPath: 'connections.microsoft_client_secret', envVar: 'AIMEAT_CONNECT_MICROSOFT_CLIENT_SECRET', type: 'string', validate: () => true, immutable: true, description: 'Microsoft app secret (secret)', adminDisplay: 'configured' },
   // Goes into the authorize and token URL PATHS, so a wrong value fails at Microsoft rather than

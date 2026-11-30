@@ -6,6 +6,7 @@
   Covers the read direction, the send direction, the write direction, bring-your-own application,
   the Google alias path, and Microsoft's three differences.
 @version-history
+  2026-11-30 — AIMEAT_CONNECT_GOOGLE_SERVICES: which services the node's own Google app offers.
   2026-11-28 — google-calendar (read-only, the events resource) and the `resources` list in provider
     discovery.
   2026-11-15 — facebook, instagram and reddit in the provider list and the configuration, and the
@@ -359,6 +360,7 @@ credentials is simply not offered, and says so in `disabledReason`.
 AIMEAT_CONNECTIONS_ENABLED=false
 AIMEAT_CONNECT_GOOGLE_CLIENT_ID=            # Google Cloud → Clients → Web application
 AIMEAT_CONNECT_GOOGLE_CLIENT_SECRET=        # NOT the sign-in client
+AIMEAT_CONNECT_GOOGLE_SERVICES=             # unset: youtube,google-mail,google-mail-send,google-calendar
 AIMEAT_CONNECT_MICROSOFT_CLIENT_ID=
 AIMEAT_CONNECT_MICROSOFT_CLIENT_SECRET=
 AIMEAT_CONNECT_MICROSOFT_TENANT=common
@@ -391,3 +393,19 @@ be in production first.
 Calendar API in the same Google Cloud project and add the `calendar.readonly` scope to its OAuth
 consent screen. Google counts `calendar.readonly` as a sensitive scope, not a restricted one, so it
 needs the app's verification for production use but no security assessment.
+
+**Offer only what the Google app declares.** `AIMEAT_CONNECT_GOOGLE_SERVICES` (the Config tab's
+`connections.google_services`) lists the services the node's own Google app offers, out of
+`youtube`, `google-mail`, `google-mail-send` and `google-calendar`; unset offers all four. When a
+service asks Google for a scope that the app does not declare on its consent screen (Google Auth
+Platform → Data Access), the person sees an "unverified app" warning. So an app that declares only
+`calendar.readonly` is `AIMEAT_CONNECT_GOOGLE_SERVICES=google-calendar`. A service left out:
+
+- is refused for a new connection through the node's app (`PROVIDER_DISABLED`, with the reason), and
+  provider discovery marks it `nodeConfigured: false`;
+- still works for a person who brought their own Google app for it (`PUT /v1/connections/clients`);
+- leaves a connection already made with the node's app working: it keeps renewing until its owner
+  disconnects it. The setting decides what the node asks new people for; it takes back nothing a
+  person already granted.
+
+The node reads the list when it starts, so a change in the Config tab takes effect at the next start.

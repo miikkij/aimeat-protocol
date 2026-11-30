@@ -14,15 +14,22 @@
  *   reach out to on somebody's behalf, and what does it need to hold in order to. Both default to
  *   OFF with `=== 'true'`, so a node that has never heard of either does not start offering to hold
  *   people's accounts, and does not start programs because somebody attached a record.
- * @structure loadConnectionsConfig()
+ * @structure GOOGLE_CONNECT_SERVICES · loadConnectionsConfig()
  * @usage const config = { ...loadConnectionsConfig(), … };
  * @version-history
+ *   v1.2.0 — 2026-11-30 — AIMEAT_CONNECT_GOOGLE_SERVICES and GOOGLE_CONNECT_SERVICES.
  *   v1.1.0 — 2026-11-02 — AIMEAT_CONNECT_MICROSOFT_FILES_SITES (all | selected).
  *   v1.0.0 — 2026-09-16 — Extracted from config.ts (max-file-lines), with the two stdio settings as
  *     the block that pushed it over.
  */
 import type { ConnectionsConfig } from './types-connections.js';
 import type { McpProxyConfig } from './types-mcp-proxy.js';
+
+/**
+ * The services one Google app can offer through the node, by provider id. The setting
+ * `connections.google_services` names a subset of these (ConnectionsConfig.connectGoogleServices).
+ */
+export const GOOGLE_CONNECT_SERVICES = ['youtube', 'google-mail', 'google-mail-send', 'google-calendar'] as const;
 
 export function loadConnectionsConfig(): ConnectionsConfig & McpProxyConfig {
   return {
@@ -31,6 +38,11 @@ export function loadConnectionsConfig(): ConnectionsConfig & McpProxyConfig {
     connectionsEnabled: process.env.AIMEAT_CONNECTIONS_ENABLED === 'true',
     connectGoogleClientId: process.env.AIMEAT_CONNECT_GOOGLE_CLIENT_ID ?? '',
     connectGoogleClientSecret: process.env.AIMEAT_CONNECT_GOOGLE_CLIENT_SECRET ?? '',
+    // Unset offers every Google service, as before the setting existed. A name that is not a
+    // service turns nothing on, so a typo can only offer less.
+    connectGoogleServices: process.env.AIMEAT_CONNECT_GOOGLE_SERVICES === undefined
+      ? [...GOOGLE_CONNECT_SERVICES]
+      : process.env.AIMEAT_CONNECT_GOOGLE_SERVICES.split(',').map((s) => s.trim()).filter(Boolean),
     connectMicrosoftClientId: process.env.AIMEAT_CONNECT_MICROSOFT_CLIENT_ID ?? '',
     connectMicrosoftClientSecret: process.env.AIMEAT_CONNECT_MICROSOFT_CLIENT_SECRET ?? '',
     // 'common' admits work, school and personal accounts; 'organizations' only work and school. A

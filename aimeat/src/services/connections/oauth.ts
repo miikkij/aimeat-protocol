@@ -24,9 +24,12 @@
  *   refresh token arrives at all. Without them a repeat authorization returns an access token and no
  *   refresh token, and the connection silently becomes a one-hour connection that dies and cannot
  *   renew — with nothing in the response to say so.
- * @structure startAuthorization · completeAuthorization · resolveClient · fetchAccountIdentity
+ * @structure startAuthorization · completeAuthorization · resolveClient · ownClientAdmits · fetchAccountIdentity
  * @usage import { startAuthorization, completeAuthorization } from './oauth.js';
  * @version-history
+ *   2026-11-30 — The callback admits a round made with the principal's own app for a provider the
+ *     node does not offer (ownClientAdmits), as the start already did; before, such a round was
+ *     refused at the callback with PROVIDER_DISABLED.
  *   2026-11-28 — `google-calendar` learns its account from the primary calendar, whose id is the
  *     account's address, so the read scope is the only one it asks for.
  *   2026-11-27 — completeAuthorization announces a new or a renewed connection on the owner's
@@ -177,6 +180,17 @@ async function resolveClient(
 }
 
 /**
+ * Whether a provider the node does not offer is still usable by this principal: they brought their
+ * own app for it. That is the point of bringing one: an operator's decision not to register at
+ * LinkedIn, or not to offer Gmail on the node's Google app, should not stand between a person and
+ * their own registration. The capability master switch is separate and still refuses everything.
+ */
+async function ownClientAdmits(ctx: ConnectContext, providerId: string, principal: string): Promise<boolean> {
+  if (!ctx.config.connectionsEnabled) return false;
+  return Boolean(await ctx.storage.getPrincipalProviderClient(providerId, principal));
+}
+
+/**
  * Begin an authorization. Returns the URL to send the user's browser to; the user grants consent at
  * the PROVIDER, never here.
  */
@@ -198,18 +212,9 @@ export async function startAuthorization(
 ): Promise<StartResult> {
   const provider = findProvider(ctx.providers, input.provider);
   if (!provider) return { ok: false, code: 'UNKNOWN_PROVIDER', reason: `no provider '${input.provider}'` };
-  if (!provider.enabled) {
-    // A provider disabled only because the NODE registered no app is still usable by a principal
-    // who brought their own. That is the point of bringing one: an operator's decision not to
-    // register at LinkedIn should not stand between a user and their own registration. The
-    // capability master switch is separate and still refuses everything when it is off.
-    const own = ctx.config.connectionsEnabled
-      ? await ctx.storage.getPrincipalProviderClient(provider.id, input.principal)
-      : undefined;
-    if (!own) {
-      // The reason travels with the refusal: an operator staring at "disabled" has nothing to act on.
-      return { ok: false, code: 'PROVIDER_DISABLED', reason: provider.disabledReason ?? 'provider is disabled' };
-    }
+  if (!provider.enabled && !(await ownClientAdmits(ctx, provider.id, input.principal))) {
+    // The reason travels with the refusal: an operator staring at "disabled" has nothing to act on.
+    return { ok: false, code: 'PROVIDER_DISABLED', reason: provider.disabledReason ?? 'provider is disabled' };
   }
   if (provider.credentialShape !== 'oauth2') {
     return { ok: false, code: 'NOT_AN_OAUTH_PROVIDER', reason: `${provider.id} does not use an authorization round` };
@@ -520,7 +525,9 @@ export async function completeAuthorization(
   if (verifier === null) return { ok: false, code: 'BAD_STATE', reason: 'the stored authorization is unreadable' };
 
   const provider = findProvider(ctx.providers, payload.provider);
-  if (!provider?.enabled) {
+  // The same test as the start: a round started with the principal's own app finishes with it,
+  // although the node offers no app of its own for this provider.
+  if (!provider || (!provider.enabled && !(await ownClientAdmits(ctx, provider.id, nonce.owner)))) {
     return { ok: false, code: 'PROVIDER_DISABLED', reason: 'that provider is no longer available' };
   }
   const client = await resolveClient(ctx, provider, payload.instance, nonce.owner);

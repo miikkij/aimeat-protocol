@@ -19,10 +19,13 @@
  *       credentials are per instance and acquired at runtime (see storage ProviderClient).
  * @structure
  *   - OutboundProvider — the descriptor
+ *   - offeredByNodeApp(provider, services) — a Google provider the node's own app does not offer
  *   - buildOutboundProviders(config) — the enabled list, gated on configuration
  *   - findProvider(list, id) / listProviderMeta(list) — lookup + the safe public projection
  * @usage const providers = buildOutboundProviders(config);
  * @version-history
+ *   v1.9.0 — 2026-11-30 — connections.google_services: a Google service the node's own app does not
+ *     offer is disabled for new connections through that app (offeredByNodeApp).
  *   v1.8.0 — 2026-11-28 — Google Calendar joins from ./providers-calendar.ts as `google-calendar`, read
  *     only (calendar.readonly), on the Google client; `read-events` joins the capability vocabulary.
  *     Discovery (listProviderMeta) names each provider's read resources in `resources`.
@@ -493,17 +496,37 @@ export function tokenRequest(
 // max-file-lines boundary. They are a coherent group: two read/send pairs, one shared tenant
 // helper, and the only providers here that exist to be READ rather than published to.
 
+/**
+ * A Google provider as the node's own Google app offers it. A service the operator left out of
+ * `connections.google_services` is disabled with the reason, so a NEW connection through the node's
+ * app is refused and discovery marks it `nodeConfigured: false`. Two things stay on purpose:
+ *   - `client`, so a connection already made with the node's app keeps renewing. The person granted
+ *     it, and the setting is about what the node asks new people for, not about taking that back.
+ *   - a person's own Google app (PUT /v1/connections/clients), which startAuthorization and the
+ *     callback admit for a disabled provider.
+ */
+function offeredByNodeApp(provider: OutboundProvider, services: readonly string[] | undefined): OutboundProvider {
+  // A config without the field (an in-process test config) offers everything, as an unset variable does.
+  if (!provider.enabled || !services || services.includes(provider.id)) return provider;
+  return {
+    ...provider,
+    enabled: false,
+    disabledReason: `this node's Google app does not offer ${provider.label} (AIMEAT_CONNECT_GOOGLE_SERVICES)`,
+  };
+}
+
 export function buildOutboundProviders(config: AimeatConfig): OutboundProvider[] {
   const on = config.connectionsEnabled;
+  const google = (p: OutboundProvider): OutboundProvider => offeredByNodeApp(p, config.connectGoogleServices);
   const list = [
     mastodon(on),
-    youtube(config.connectGoogleClientId, config.connectGoogleClientSecret, on),
+    google(youtube(config.connectGoogleClientId, config.connectGoogleClientSecret, on)),
     linkedin(config.connectLinkedinClientId, config.connectLinkedinClientSecret, on),
     x(config.connectXClientId, config.connectXClientSecret, on),
-    googleMail(config.connectGoogleClientId, config.connectGoogleClientSecret, on),
-    googleMailSend(config.connectGoogleClientId, config.connectGoogleClientSecret, on),
+    google(googleMail(config.connectGoogleClientId, config.connectGoogleClientSecret, on)),
+    google(googleMailSend(config.connectGoogleClientId, config.connectGoogleClientSecret, on)),
     // The calendar, read-only, on the same Google client (providers-calendar.ts).
-    googleCalendar(config.connectGoogleClientId, config.connectGoogleClientSecret, on),
+    google(googleCalendar(config.connectGoogleClientId, config.connectGoogleClientSecret, on)),
     microsoftMail(config.connectMicrosoftClientId, config.connectMicrosoftClientSecret, config.connectMicrosoftTenant, on),
     microsoftMailSend(config.connectMicrosoftClientId, config.connectMicrosoftClientSecret, config.connectMicrosoftTenant, on),
     // SharePoint and OneDrive: the same app registration as Outlook, a read/write pair of its own.
