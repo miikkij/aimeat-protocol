@@ -5,7 +5,10 @@
  *   names, read by the menu find and by an AI (services/places.ts); these tests make a menu change
  *   that forgets the index fail, and a section anchor that was renamed fail, instead of a search that
  *   quietly stops finding a place.
- * @version-history v1.0.0 -- 2026-10-14 -- Initial (wish-pikahaku-settings-controls-ja-admin-sivuille).
+ * @version-history
+ *   v1.0.1 -- 2026-11-30 -- The SIDEBAR_GROUPS reader takes an item with fields after its label (`mark`):
+ *     its setup no longer matched the source, so it read every group as empty and went red.
+ *   v1.0.0 -- 2026-10-14 -- Initial (wish-pikahaku-settings-controls-ja-admin-sivuille).
  */
 import { describe, expect, it } from 'vitest';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
@@ -45,7 +48,8 @@ const indexOf = (side: 'settings' | 'admin') =>
 describe('the index follows the menus', () => {
     it('Settings & Controls: the same groups, places, order and names as SIDEBAR_GROUPS', () => {
         const menu = menuFromSource(read('public/views/profile/landing-page.cards.js'), 'export const SIDEBAR_GROUPS', '\n];',
-            /\{ id: '([^']+)', labelKey: '([^']+)' \}/, /titleKey: '([^']+)'/);
+            // An item may carry more after its label (its `mark`, the icon of the narrow menu).
+            /\{ id: '([^']+)', labelKey: '([^']+)'/, /titleKey: '([^']+)'/);
         expect(menu.length).toBeGreaterThan(5);
         expect(indexOf('settings')).toEqual(menu);
     });
