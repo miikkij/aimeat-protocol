@@ -311,7 +311,7 @@
     function buildMarkup(t, links) {
       var nav = document.createElement("nav");
       nav.className = "topnav";
-      nav.innerHTML = '<div style="display:flex;align-items:center;gap:20px"><a href="' + nodeHref(brandPath(false)) + '" class="topnav-brand" data-brand>AIME<span class="heart">♥</span><span class="brand-at">AT</span></a><span class="brand-morsels" data-morsels style="display:none"></span></div><div class="topnav-right"><button class="topnav-burger" aria-label="Menu" data-burger>☰</button><div class="topnav-menu" data-menu>' + // The shell's links (./nav.js): the marketing pages for someone who has not signed in,
+      nav.innerHTML = '<div style="display:flex;align-items:center;gap:20px"><a href="' + nodeHref(brandPath(false)) + '" class="topnav-brand" data-brand>AIME<span class="heart">♥</span><span class="brand-at">AT</span></a><span class="brand-morsels" data-morsels style="display:none"></span></div><div class="topnav-right"><button class="topnav-burger" aria-label="Menu" aria-expanded="false" data-burger>☰</button><div class="topnav-menu" data-menu>' + // The shell's links (./nav.js): the marketing pages for someone who has not signed in,
       // and Home, Messages, Agents, Chat, Apps and Settings the moment there is a session.
       // Every one is drawn hidden and refreshSession shows the ones this session gets.
       links.map(function(l, i) {
@@ -325,8 +325,22 @@
     function wire(nav, t, lang) {
       var burger = nav.querySelector("[data-burger]");
       var menu = nav.querySelector("[data-menu]");
+      var setOpen = function(open) {
+        menu.classList.toggle("open", open);
+        burger.setAttribute("aria-expanded", open ? "true" : "false");
+      };
       burger.addEventListener("click", function() {
-        menu.classList.toggle("open");
+        setOpen(!menu.classList.contains("open"));
+      });
+      document.addEventListener("click", function(e) {
+        var t2 = (
+          /** @type {Node} */
+          e.target
+        );
+        if (menu.classList.contains("open") && !menu.contains(t2) && !burger.contains(t2)) setOpen(false);
+      }, true);
+      document.addEventListener("keydown", function(e) {
+        if (e.key === "Escape" && menu.classList.contains("open")) setOpen(false);
       });
       nav.querySelectorAll("[data-lang]").forEach(function(b) {
         if (b.getAttribute("data-lang") === lang) b.classList.add("active");

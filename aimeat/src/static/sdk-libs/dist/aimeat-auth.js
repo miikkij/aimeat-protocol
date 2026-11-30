@@ -1590,6 +1590,118 @@
     }).join(",");
     return light + "{" + LIGHT + "}" + dark + "{" + DARK + "}@media (prefers-color-scheme:dark){" + system + "{" + DARK + "}}";
   }
+  var INKS = [
+    { draw: "var(--aimeat-ink)", set: "--aimeat-pill-fg", onLight: "#1A1A2E", onDark: "#EDEEF2" },
+    { draw: "var(--aimeat-pill-ok,var(--success-fg,#047857))", set: "--aimeat-pill-ok", onLight: "#047857", onDark: "#34D399" },
+    { draw: "var(--aimeat-pill-bad,var(--danger-fg,#C8322A))", set: "--aimeat-pill-bad", onLight: "#B42318", onDark: "#F87171" }
+  ];
+  var MIN_CONTRAST = 4.5;
+  var MARK = "data-aimeat-ink-guard";
+  var pen;
+  function rgbaOf(css) {
+    if (!css) return null;
+    if (pen === void 0) {
+      try {
+        var c = document.createElement("canvas");
+        c.width = 1;
+        c.height = 1;
+        pen = c.getContext("2d", { willReadFrequently: true });
+      } catch (err) {
+        console.debug("aimeat-auth: no canvas, the pill keeps the page colours", err);
+        pen = null;
+      }
+    }
+    if (!pen) return null;
+    try {
+      pen.clearRect(0, 0, 1, 1);
+      pen.fillStyle = "#000";
+      pen.fillStyle = css;
+      pen.fillRect(0, 0, 1, 1);
+      var d = pen.getImageData(0, 0, 1, 1).data;
+      return [d[0], d[1], d[2], d[3] / 255];
+    } catch (err) {
+      console.debug("aimeat-auth: a colour could not be read, the pill keeps it", css, err);
+      return null;
+    }
+  }
+  function luminance(c) {
+    var ch = c.slice(0, 3).map(function(v) {
+      v /= 255;
+      return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
+    });
+    return 0.2126 * ch[0] + 0.7152 * ch[1] + 0.0722 * ch[2];
+  }
+  function contrast(a, b) {
+    var la = luminance(a), lb = luminance(b);
+    return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
+  }
+  function guardInk(at, host) {
+    var h = (
+      /** @type {HTMLElement|null} */
+      host || at
+    );
+    if (!at || !h || !at.isConnected || typeof getComputedStyle !== "function") return;
+    if (h.hasAttribute(MARK)) {
+      INKS.forEach(function(k) {
+        h.style.removeProperty(k.set);
+      });
+      h.removeAttribute(MARK);
+    }
+    var probes = INKS.map(function(k) {
+      var s = document.createElement("span");
+      s.setAttribute("aria-hidden", "true");
+      s.style.cssText = "position:absolute;width:0;height:0;overflow:hidden;color:" + k.draw + ";background-color:var(--aimeat-paper)";
+      at.appendChild(s);
+      return s;
+    });
+    var paper2 = rgbaOf(getComputedStyle(probes[0]).backgroundColor);
+    var drawn = probes.map(function(s) {
+      return rgbaOf(getComputedStyle(s).color);
+    });
+    probes.forEach(function(s) {
+      at.removeChild(s);
+    });
+    if (!paper2 || paper2[3] < 0.6) return;
+    var dark = rgbaOf(INKS[0].onLight), light = rgbaOf(INKS[0].onDark);
+    if (!dark || !light) return;
+    var paperIsLight = contrast(dark, paper2) >= contrast(light, paper2);
+    var fixed = false;
+    INKS.forEach(function(k, n) {
+      var c = drawn[n];
+      if (!c || contrast(c, paper2) >= MIN_CONTRAST) return;
+      h.style.setProperty(k.set, paperIsLight ? k.onLight : k.onDark);
+      fixed = true;
+    });
+    if (fixed) h.setAttribute(MARK, "1");
+  }
+  function watchInk(at, host) {
+    var queued = 0;
+    var again = function() {
+      if (queued) return;
+      queued = requestAnimationFrame(function() {
+        queued = 0;
+        guardInk(at(), host);
+      });
+    };
+    var obs = typeof MutationObserver === "function" ? new MutationObserver(again) : null;
+    if (obs) obs.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme", "data-palette", "data-aimeat-theme", "style", "class"] });
+    var mq = typeof matchMedia === "function" ? matchMedia("(prefers-color-scheme: dark)") : null;
+    if (mq && mq.addEventListener) mq.addEventListener("change", again);
+    var onLoad = function(e) {
+      var t = (
+        /** @type {any} */
+        e.target
+      );
+      if (t && t.tagName === "LINK") again();
+    };
+    document.addEventListener("load", onLoad, true);
+    return function() {
+      if (obs) obs.disconnect();
+      if (mq && mq.removeEventListener) mq.removeEventListener("change", again);
+      document.removeEventListener("load", onLoad, true);
+      if (queued) cancelAnimationFrame(queued);
+    };
+  }
 
   // src/static/sdk-libs/_core/escape.js
   function escapeHtml(value) {
@@ -3416,6 +3528,7 @@
         return false;
       }
       var scrim = modal.querySelector(".aimeat-scrim");
+      if (scrim) guardInk(scrim);
       if (scrim) scrim.addEventListener("mousedown", function(e) {
         if (e.target === scrim && !holdsTypedInput()) modal.remove();
       });
@@ -4717,6 +4830,10 @@
       wireAutoMode(container);
       wireLangSwitch(container, i, locales);
       wirePaletteControl(container, clampPopover);
+      guardInk(inkRoot(), container);
+    }
+    function inkRoot() {
+      return container.querySelector(".aimeat-auth-pill, .aimeat-auth-out");
     }
     const holder = (
       /** @type {any} */
@@ -4727,6 +4844,7 @@
     render();
     window.addEventListener("aimeat-lang-change", render);
     window.addEventListener("aimeat-look-change", render);
+    const stopInk = watchInk(inkRoot, container);
     document.addEventListener("click", (ev) => {
       container.querySelectorAll(".aimeat-pop-wrap.aimeat-open, .aimeat-ai.aimeat-open").forEach((w) => {
         if (!w.contains(
@@ -4785,6 +4903,7 @@
       }
       window.removeEventListener("aimeat-lang-change", render);
       window.removeEventListener("aimeat-look-change", render);
+      stopInk();
     };
     if (isAppOrigin() && !auth2.getSession()) {
       const tryRestore = () => {

@@ -1818,6 +1818,18 @@
         // with the menu's own rows in the bar, which kept the bar compact after a row that fits.
       }, [session, locale, navConfig, morsels, updateShown, menuOpen, waiting.total, waiting.unread]);
 
+      // The open menu closes on a press outside it, the account pill's button included (the pill
+      // stops its own click from bubbling, so this listens in the capture phase), and on Escape.
+      // Without them it stayed open under the account panel on a phone (2026-11-30).
+      useEffect(() => {
+        if (!menuOpen) return undefined;
+        const onPress = (e) => { if (!e.target.closest?.('.topnav-menu, .topnav-burger')) setMenuOpen(false); };
+        const onKey = (e) => { if (e.key === 'Escape') setMenuOpen(false); };
+        document.addEventListener('click', onPress, true);
+        document.addEventListener('keydown', onKey);
+        return () => { document.removeEventListener('click', onPress, true); document.removeEventListener('keydown', onKey); };
+      }, [menuOpen]);
+
       // Load operator-configured header nav (public endpoint, no auth needed).
       useEffect(() => {
         let cancelled = false;

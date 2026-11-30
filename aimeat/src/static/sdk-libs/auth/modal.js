@@ -14,6 +14,8 @@
  *   openEmailCompletion (modal-email-step.js), showView, capture/restoreInputs, keep/resumeView }.
  * @usage import { showLoginModal } from './modal.js';
  * @version-history
+ *   v1.28.0 — 2026-11-30 — The dialog measures its ink against its paper when it opens (ink.js
+ *     guardInk), so a page that broke the pair still gets a dialog whose words read.
  *   v1.27.0 — 2026-11-28 — Each field's <label> names its input with for= (field() reads the input's
  *     id), so the label reaches the field for a screen reader and a click.
  *   v1.26.0 — 2026-11-28 — Without the email gate, on a node that sends mail, Create account has an
@@ -120,6 +122,7 @@ import { currentModalLang, loadModalI18n, MODAL_LANGS } from './i18n.js';
 import { writeLang } from '../_core/lang.js';
 import { NODE_URL, NODE_ID, AUTH_PROVIDERS, PROVIDER_ICONS, EMAIL_REQUIRED, EMAIL_LOGIN, LINK_FIRST, PASSWORD_SIGN_IN, signInText } from './config.js';
 import { MODAL_CSS, HEART_SVG, RULE_MARKS } from './modal-styles.js';
+import { guardInk } from './ink.js';
 import { totpViewHtml, wireTotpStep } from './modal-totp.js';
 import { recoveryViewsHtml, wireRecoveryViews } from './modal-recovery-views.js';
 import { passkeyButtonHtml, wirePasskeyButton } from './modal-passkey.js';
@@ -439,6 +442,8 @@ export function showLoginModal(opts, renderBtn, onClosed) {
       return false;
     }
     var scrim = modal.querySelector('.aimeat-scrim');
+    // Words that read on the dialog's paper, also where the page broke the ink and paper pair (ink.js).
+    if (scrim) guardInk(scrim);
     if (scrim) scrim.addEventListener('mousedown', function (e) {
       if (e.target === scrim && !holdsTypedInput()) modal.remove();
     });

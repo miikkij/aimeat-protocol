@@ -14,6 +14,9 @@
  *   container replaces the first.
  * @usage import { mountPill } from './pill.js';  (auth.mountLoginButton delegates here)
  * @version-history
+ *   v2.2.0 — 2026-11-30 — The pill measures its ink against its paper after each draw and when the
+ *     page's light, palette or theme changes (ink.js guardInk, watchInk): a light-only page in dark
+ *     mode drew the pill and its AI panel in pale words on cream.
  *   v2.1.1 — 2026-11-28 — The pill's own restore calls auth._restore() rather than login(): a mount
  *     soon after a click (a page drawn by an SPA navigation) printed login()'s warning for a Sign In
  *     button that calls login(), on pages where no such button exists (usability review 2026-11-28).
@@ -78,6 +81,7 @@ import { pillStrings } from './pill-strings.js';
 import { MODAL_LANGS } from './i18n.js';
 import { paletteControlHtml, wirePaletteControl } from './palette.js';
 import { ensureClusterStyles, clampPopover } from './cluster.js';
+import { guardInk, watchInk } from './ink.js';
 import { load, remove } from './crypto.js';
 import { emit } from './events.js';
 import { loginWatcher } from './on-login.js';
@@ -252,7 +256,11 @@ export function mountPill(auth, selector, opts = {}) {
     wireAutoMode(container);
     wireLangSwitch(container, i, locales);
     wirePaletteControl(container, clampPopover);
+    // Words that read on the page's paper, also where the page broke the ink and paper pair (ink.js).
+    guardInk(inkRoot(), container);
   }
+  /** The element the pill's ink and paper are defined on: the pill signed in, the row signed out. */
+  function inkRoot() { return container.querySelector('.aimeat-auth-pill, .aimeat-auth-out'); }
   // A second mount into the same container replaces the first. The portal mounts again on every
   // language change; with the earlier mount still listening, one sign-in would reach the page's
   // onLogin once per mount.
@@ -267,6 +275,8 @@ export function mountPill(auth, selector, opts = {}) {
   // The node's own pages change their look on a route or a choice (Themes & Styles): the picker's
   // themes and styles, and whether light/dark stands down, follow it.
   window.addEventListener('aimeat-look-change', render);
+  // A change of light, palette or theme measures the ink again (ink.js watchInk).
+  const stopInk = watchInk(inkRoot, container);
   // Close any open cluster popover (palette / language list) and the AI popup (ai-state.js) on an
   // outside click or Escape.
   document.addEventListener('click', (ev) => {
@@ -326,6 +336,7 @@ export function mountPill(auth, selector, opts = {}) {
     }
     window.removeEventListener('aimeat-lang-change', render);
     window.removeEventListener('aimeat-look-change', render);
+    stopInk();
   };
   // Silent SSO: on an app origin with no session yet, attempt the silent bridge ourselves. Always
   // re-confirm via the bridge on load (the cached session is only a UI cache); drop a stale cache.

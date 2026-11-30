@@ -14,6 +14,8 @@
  *   The links themselves are data in ./nav.js.
  * @usage <div id="aimeat-header"></div><script src="/v1/libs/aimeat-header.js"></script>
  * @version-history
+ *   v1.6.0 — 2026-11-30 — The menu closes on a press outside it and on Escape, and the burger says
+ *     whether it is open (aria-expanded): it stayed open under the account panel on a phone.
  *   v1.5.2 — 2026-11-28 — The header's session restore on load calls auth._restore() rather than
  *     login(), so a page load never prints login()'s warning meant for a Sign In button.
  *   v1.5.1 — 2026-11-15 — A sign-in through the pill on the node's front page (/) goes to /v1/home,
@@ -193,7 +195,7 @@ function main() {
         '<span class="brand-morsels" data-morsels style="display:none"></span>' +
       '</div>' +
       '<div class="topnav-right">' +
-        '<button class="topnav-burger" aria-label="Menu" data-burger>☰</button>' +
+        '<button class="topnav-burger" aria-label="Menu" aria-expanded="false" data-burger>☰</button>' +
         '<div class="topnav-menu" data-menu>' +
           // The shell's links (./nav.js): the marketing pages for someone who has not signed in,
           // and Home, Messages, Agents, Chat, Apps and Settings the moment there is a session.
@@ -225,7 +227,19 @@ function main() {
     // Burger
     var burger = nav.querySelector('[data-burger]');
     var menu = nav.querySelector('[data-menu]');
-    burger.addEventListener('click', function () { menu.classList.toggle('open'); });
+    var setOpen = function (open) {
+      menu.classList.toggle('open', open);
+      burger.setAttribute('aria-expanded', open ? 'true' : 'false');
+    };
+    burger.addEventListener('click', function () { setOpen(!menu.classList.contains('open')); });
+    // A press anywhere else closes the menu, the account pill's button included: the pill stops its
+    // own click from bubbling, so this listens in the capture phase. Escape closes it too. Without
+    // them the menu stayed open under the account panel on a phone (2026-11-30).
+    document.addEventListener('click', function (e) {
+      var t = /** @type {Node} */ (e.target);
+      if (menu.classList.contains('open') && !menu.contains(t) && !burger.contains(t)) setOpen(false);
+    }, true);
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && menu.classList.contains('open')) setOpen(false); });
 
     // (Theme toggle moved into the login pill — see mountLoginButton in init().)
 
