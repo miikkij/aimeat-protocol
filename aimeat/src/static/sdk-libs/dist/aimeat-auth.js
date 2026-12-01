@@ -2153,10 +2153,13 @@
     return i.authErrorGeneric || "Sign-in did not go through. Try again, or choose another way to sign in.";
   }
   function showAuthErrorIn(i, code) {
-    var el = document.getElementById("aimeat-error");
-    if (!el) return;
-    el.textContent = authErrorText(i, code);
-    el.style.display = "block";
+    var text = authErrorText(i, code);
+    ["aimeat-error", "aimeat-ll-refused"].forEach(function(id) {
+      var el = document.getElementById(id);
+      if (!el) return;
+      el.textContent = text;
+      el.style.display = "block";
+    });
   }
 
   // src/static/sdk-libs/auth/modal-totp.js
@@ -2523,7 +2526,14 @@
       return linkFirst && i[key] || i[plain] || fallback;
     };
     var said = linkFirst && (signInText("title", lang) || i.loginLinkTitleFirst);
-    return '<div id="aimeat-login-link-view" class="aimeat-body" style="display:none">' + (said ? "" : '<h3 class="aimeat-sub-title">' + escHtml(first("loginLinkTitleFirst", "loginLinkTitle", "Sign in with an emailed link")) + '</h3><p class="aimeat-sub-desc">' + escHtml(first("loginLinkDescFirst", "loginLinkDesc", "Enter the email address of your account. We send a link that signs you in. It works once, for 15 minutes.")) + "</p>") + field(first("emailLabelFirst", "emailLabel", "Email"), '<input id="aimeat-ll-email" class="aimeat-inp" type="email" autocomplete="email" placeholder="' + escHtml(i.emailPlaceholder || "you@example.com") + '">') + '<p id="aimeat-ll-err" class="aimeat-err"></p><div class="aimeat-actions"><button id="aimeat-ll-send" class="aimeat-go">' + escHtml(first("loginLinkSendFirst", "loginLinkSend", "Send the link")) + '</button><button id="aimeat-ll-back" class="aimeat-cancel">' + escHtml(back) + "</button></div>" + (linkFirst && i.loginLinkNoteFirst ? '<p class="aimeat-sub-desc">' + escHtml(i.loginLinkNoteFirst) + "</p>" : "") + (linkFirst && i.loginLinkPlacesFirst ? '<p class="aimeat-sub-desc">' + escHtml(i.loginLinkPlacesFirst) + "</p>" : "") + '<p id="aimeat-ll-msg" class="aimeat-msg"></p></div>';
+    return '<div id="aimeat-login-link-view" class="aimeat-body" style="display:none">' + (said ? "" : '<h3 class="aimeat-sub-title">' + escHtml(first("loginLinkTitleFirst", "loginLinkTitle", "Sign in with an emailed link")) + '</h3><p class="aimeat-sub-desc">' + escHtml(first("loginLinkDescFirst", "loginLinkDesc", "Enter the email address of your account. We send a link that signs you in. It works once, for 15 minutes.")) + "</p>") + '<p id="aimeat-ll-refused" class="aimeat-err"></p>' + field(first("emailLabelFirst", "emailLabel", "Email"), '<input id="aimeat-ll-email" class="aimeat-inp" type="email" autocomplete="email" placeholder="' + escHtml(i.emailPlaceholder || "you@example.com") + '">') + '<p id="aimeat-ll-err" class="aimeat-err"></p><div class="aimeat-actions"><button id="aimeat-ll-send" class="aimeat-go">' + escHtml(first("loginLinkSendFirst", "loginLinkSend", "Send the link")) + '</button><button id="aimeat-ll-back" class="aimeat-cancel">' + escHtml(back) + '</button></div><p id="aimeat-ll-msg" class="aimeat-msg"></p>' + (linkFirst && i.loginLinkNoteFirst ? '<p class="aimeat-sub-desc">' + escHtml(i.loginLinkNoteFirst) + "</p>" : "") + (linkFirst && i.loginLinkPlacesFirst ? '<p class="aimeat-sub-desc">' + escHtml(i.loginLinkPlacesFirst) + "</p>" : "") + "</div>";
+  }
+  var RESEND_WAIT_MS = 60 * 1e3;
+  function sendFailureText(i, failure) {
+    if (!failure) return null;
+    if (failure.status === 429) return i.loginLinkTooMany || "Too many sign-in links were asked for from this connection. Wait a few minutes and try again.";
+    if (typeof failure.status !== "number") return i.loginLinkNotReached || "The request did not go through. Check your connection and try again.";
+    return null;
   }
   function hereAddress() {
     if (inIsolatedFrame()) return "";
@@ -2554,6 +2564,11 @@
       /** @type {HTMLElement} */
       document.getElementById("aimeat-ll-err")
     );
+    var refusedEl = (
+      /** @type {HTMLElement} */
+      document.getElementById("aimeat-ll-refused")
+    );
+    var label = sendBtn.textContent;
     function open() {
       var typed = (
         /** @type {any} */
@@ -2589,20 +2604,52 @@
         emailEl.focus();
         return;
       }
-      var label = i.loginLinkSend || "Send the link";
       sendBtn.textContent = i.working || "Working...";
       sendBtn.disabled = true;
+      msgEl.style.display = "none";
       var body = { email, lang: currentModalLang() };
       var back = typeof ctx.redirect === "string" && ctx.redirect ? ctx.redirect : hereAddress();
       if (back) body.redirect = back;
+      var failure = null;
       try {
         await ctx.api("/v1/ghii/magic-link", { method: "POST", body: JSON.stringify(body) });
-      } catch {
+      } catch (e) {
+        failure = e;
       }
+      var notSent = sendFailureText(i, failure);
+      if (notSent) {
+        errEl.textContent = notSent;
+        errEl.style.display = "block";
+        sendBtn.textContent = label;
+        sendBtn.disabled = false;
+        return;
+      }
+      refusedEl.style.display = "none";
+      if (typeof ctx.onSent === "function") ctx.onSent();
       msgEl.textContent = i.loginLinkSent || "If an account here has this verified address, we sent a sign-in link to it. Check your inbox.";
       msgEl.style.display = "block";
-      sendBtn.textContent = label;
-      sendBtn.disabled = false;
+      waitBeforeNext(Date.now() + RESEND_WAIT_MS);
+    }
+    var waitTimer = null;
+    var waitUntil = 0;
+    function waitBeforeNext(until) {
+      waitUntil = until;
+      clearInterval(waitTimer);
+      waitTimer = null;
+      function tick() {
+        var left = Math.ceil((waitUntil - Date.now()) / 1e3);
+        if (left <= 0 || !document.body.contains(sendBtn)) {
+          clearInterval(waitTimer);
+          waitTimer = null;
+          sendBtn.disabled = false;
+          sendBtn.textContent = i.loginLinkSendAgain || "Send again";
+          return false;
+        }
+        sendBtn.disabled = true;
+        sendBtn.textContent = String(i.loginLinkSendAgainIn || "Send again in {s} s").replace("{s}", String(left));
+        return true;
+      }
+      if (tick()) waitTimer = setInterval(tick, 1e3);
     }
     sendBtn.addEventListener("click", send);
     emailEl.addEventListener("keydown", function(e) {
@@ -2619,7 +2666,7 @@
       open,
       /** The typed address and whether the link was sent, for the language switch (modal-view-keep.js). */
       keep: function() {
-        return { email: emailEl.value, sent: msgEl.style.display === "block" };
+        return { email: emailEl.value, sent: msgEl.style.display === "block", waitUntil };
       },
       /** Draw the step again with what keep() returned, the sent line in this drawing's words. Sends nothing. */
       resume: function(state) {
@@ -2628,6 +2675,7 @@
         if (!state.sent) return;
         msgEl.textContent = i.loginLinkSent || "If an account here has this verified address, we sent a sign-in link to it. Check your inbox.";
         msgEl.style.display = "block";
+        waitBeforeNext(state.waitUntil || 0);
       }
     };
   }
@@ -3611,7 +3659,9 @@
         },
         onSuccess: finishLogin
       });
-      var linkStep = wireLoginLinkStep({ i, api, showView, redirect: opts.redirect, openFirst: linkFirst && tab === "signin" ? opts : null });
+      var linkStep = wireLoginLinkStep({ i, api, showView, redirect: opts.redirect, openFirst: linkFirst && tab === "signin" ? opts : null, onSent: function() {
+        opts.authError = null;
+      } });
       var totpStep = wireTotpStep({
         i,
         showView,
