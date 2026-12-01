@@ -8,6 +8,7 @@
  *   classification, forwarded-401 stop, proactive pre-expiry token reconnect,
  *   and the no-hot-loop guarantee on auth failure.
  * @version-history
+ *   v1.4.0 — 2026-12-01 — A call with `timeoutMs` sends `timeout_ms` and waits that long; one without sends nothing new.
  *   v1.3.0 — 2026-10-31 — An upgrade answered 429 or 503 is unreachable (a wait), not unsupported.
  *   v1.2.0 — 2026-09-04 — A mint that failed is a wait, not a dead agent: `start()` degrades rather
  *     than stopping, nobody is told to re-run `aimeat connect` about a key that is fine, and one
@@ -229,6 +230,29 @@ describe('ConnectTunnelClient', () => {
     expect((r.body as { error: { code: string } }).error.code).toBe('TUNNEL_TIMEOUT');
     // request_timeout_ms(100) + proportional grace(100) ≈ 200ms, not the 30s default
     expect(Date.now() - t0).toBeLessThan(1_500);
+  });
+
+  it('a call that asks for a longer wait says so on the frame and waits that long; one that does not ask is unchanged', async () => {
+    const seen: MockFrame[] = [];
+    const server = await startServer({
+      welcome: { request_timeout_ms: 100 },
+      onRequest: (frame, ws) => {
+        seen.push(frame);
+        // The plain call is answered at once; the long one after the plain call's own limit has passed.
+        const delay = frame.path === '/v1/llm/chat/completions' ? 400 : 0;
+        setTimeout(() => ws.send(JSON.stringify({ type: 'response', id: frame.id, status: 200, body: { ok: true } })), delay);
+      },
+    });
+    const { client } = makeClient(server);
+    await client.start();
+    const plain = await client.forward('GET', '/v1/memory');
+    const long = await client.forward('POST', '/v1/llm/chat/completions', { body: {}, timeoutMs: 2_000 });
+    expect(plain.status).toBe(200);
+    expect(long.status).toBe(200);   // 400 ms is past the advertised 100 ms + grace, inside the 2 s asked
+    const sentPlain = seen.find(f => f.path === '/v1/memory') as Record<string, unknown>;
+    const sentLong = seen.find(f => f.path === '/v1/llm/chat/completions') as Record<string, unknown>;
+    expect('timeout_ms' in sentPlain).toBe(false);
+    expect(sentLong.timeout_ms).toBe(2_000);
   });
 
   it('emits onDeliver and acks the deliver id', async () => {

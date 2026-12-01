@@ -11,6 +11,7 @@
  *   spaceKeyOf(); coerceSpaceRef()
  * @usage import type { ConnectFrame } from './wire.js';
  * @version-history
+ *   v1.6.0 -- 2026-12-01 -- `timeout_ms` on a request: a forward of the LLM route may ask for that route's turn limit.
  *   v1.5.0 -- 2026-10-11 -- `reason` on auth_revoked ('moved' | 'deleted'), so a connector can tell
  *     an agent that went to another connector from a credential it may mint again.
  *   v1.4.0 -- 2026-09-06 -- `scopes_changed` frame: a stale credential, not a dead one.
@@ -70,6 +71,10 @@ export interface ConnectFrame {
   query?: Record<string, string>;
   headers?: Record<string, string>;
   body?: unknown;
+  // request (C→S) may also carry `timeout_ms` (declared with invoke below): how long the client will
+  // wait. Read only on the LLM route, where the node allows up to that route's own turn limit
+  // (services/ai/turn-timeout.ts) and never less than connect_tunnel.request_timeout_ms; on any other
+  // path, and when absent, that setting applies, so a client that does not send it is unchanged.
   // ── response (S→C) ──
   status?: number;
   // ── deliver (S→C) ──
@@ -77,7 +82,7 @@ export interface ConnectFrame {
   payload?: unknown;
   // ── invoke (S→C) / invoke_result (C→S) ──
   capability?: string;       // invoke: the capability id/name to run on the principal
-  timeout_ms?: number;       // invoke: how long the server waits — a daemon drops an uncollected invoke after this
+  timeout_ms?: number;       // invoke: how long the server waits — a daemon drops an uncollected invoke after this; request: how long the client waits (LLM route only, see above)
   input?: unknown;           // invoke: the input payload
   caller?: string;           // invoke: the AIMEAT caller GHII (the principal maps this to its account)
   ok?: boolean;              // invoke_result: whether the principal handled it successfully

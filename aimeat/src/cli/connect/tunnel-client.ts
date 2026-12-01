@@ -30,6 +30,8 @@
  *   if (outcome === 'online') { const { status, body } = await client.forward('GET', '/v1/memory'); }
  *   await client.close();
  * @version-history
+ *   v1.17.0 -- 2026-12-01 -- forward() takes `timeoutMs`: the call waits that long and asks the node for the same
+ *     (`timeout_ms`), which the node grants on the LLM route only. Without it nothing changes.
  *   v1.16.0 -- 2026-10-31 -- An upgrade answered 429 or 5xx is 'unreachable' (a wait), not 'unsupported'.
  *   v1.15.0 -- 2026-10-12 -- The upgrade carries X-AIMEAT-Features when the crew runtime declared any (./run-modes.ts runtimeHeaders).
  *   v1.14.0 -- 2026-10-11 -- auth_revoked hands its `reason` to onAuthFailure, for a moved agent (./tunnel-client-types.ts).
@@ -311,7 +313,13 @@ export class ConnectTunnelClient {
     const id = randomUUID();
     // `agent` names WHOSE call this is. Omitted for the socket's own identity, which is every call
     // a single-agent client makes and every call against a node that does not multiplex.
-    const frame: TunnelFrame = { type: 'request', id, agent, method, path, query: opts.query, headers: opts.headers, body: opts.body };
+    // A call that asks for longer (a model turn) says so on the frame, so the node holds it as long;
+    // without the ask the node keeps its own setting and both sides give up together, as before.
+    const waitMs = opts.timeoutMs && opts.timeoutMs > this.opts.requestTimeoutMs ? opts.timeoutMs : this.opts.requestTimeoutMs;
+    const frame: TunnelFrame = {
+      type: 'request', id, agent, method, path, query: opts.query, headers: opts.headers, body: opts.body,
+      ...(waitMs !== this.opts.requestTimeoutMs ? { timeout_ms: waitMs } : {}),
+    };
     const done = this.traffic.startForward();
     return new Promise<ForwardResult>((answer) => {
       const resolve = (r: ForwardResult) => { done(r.status); answer(r); };
@@ -322,9 +330,9 @@ export class ConnectTunnelClient {
         this.pending.delete(id);
         resolve({
           status: 504,
-          body: { ok: false, error: { code: 'TUNNEL_TIMEOUT', message: `Forward ${method} ${path} timed out after ${this.opts.requestTimeoutMs}ms` } },
+          body: { ok: false, error: { code: 'TUNNEL_TIMEOUT', message: `Forward ${method} ${path} timed out after ${waitMs}ms` } },
         });
-      }, this.opts.requestTimeoutMs + grace);
+      }, waitMs + grace);
       this.pending.set(id, { resolve, timer });
       this.ws!.send(JSON.stringify(frame));
     });

@@ -18,9 +18,11 @@
  *   file past the 800-line ceiling. A pure move: same body, same order, same comments; `this.x`
  *   became `ctx.x` and the method became a function taking what it used to reach for.
  *
- * @structure ForwardContext / ForwardConn — what the dispatch needs · forwardRequest()
+ * @structure ForwardContext / ForwardConn — what the dispatch needs · forwardTimeoutMs() · forwardRequest()
  * @usage import { forwardRequest } from './forward.js';
  * @version-history
+ *   2026-12-01 — A forward of the LLM route that asks for longer (`timeout_ms`) gets up to that route's own
+ *     turn limit (forwardTimeoutMs); every other forward, and one that asks nothing, keeps the setting.
  *   2026-11-04 — The forward goes to the node's own HTTP server in process (services/request-injector.ts)
  *     instead of a fetch to 127.0.0.1; the URL, its loopback pin, the headers and the answer are the same
  *     (codebase analysis 2026-11-03, item D-j).
@@ -34,6 +36,7 @@ import type { Fairness } from './multiplex.js';
 import { logger } from '../../utils/logger.js';
 import { SELF_REQUEST_HEADER } from '../../auth/loopback-pass.js';
 import { withInProcessFetch } from '../request/injector.js';
+import { LLM_TURN_TIMEOUT_MS, isLlmRoutePath } from '../ai/turn-timeout.js';
 
 /** Just enough of a connection for the dispatch: whose it is, where it writes, what it may use. */
 export interface ForwardConn {
@@ -61,6 +64,20 @@ const FORWARDABLE_HEADERS = new Set(['content-type', 'accept', 'idempotency-key'
 
 /** Forward dispatch only accepts these HTTP methods. */
 const FORWARDABLE_METHODS = new Set(['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE']);
+
+/**
+ * How long the node waits for one forwarded call. The setting (connect_tunnel.request_timeout_ms),
+ * except on the LLM route when the client asked for longer: a model turn can take minutes, and the
+ * route itself allows LLM_TURN_TIMEOUT_MS. The ask is capped there, never shortens the setting, and
+ * is read on the NORMALIZED pathname, so no other path can borrow it. A client that sends no ask
+ * (every connector before this change) is held to the setting, because it gives up at that time
+ * itself, and a call the node kept running after that would be paid for and never read.
+ */
+export function forwardTimeoutMs(settingMs: number, pathname: string, askedMs: unknown): number {
+  if (!isLlmRoutePath(pathname)) return settingMs;
+  if (typeof askedMs !== 'number' || !Number.isFinite(askedMs)) return settingMs;
+  return Math.max(settingMs, Math.min(Math.floor(askedMs), LLM_TURN_TIMEOUT_MS));
+}
 
 /**
  * Forward a tunneled `request` through the real Express stack (an in-process
@@ -118,7 +135,7 @@ export async function forwardRequest(ctx: ForwardContext, conn: ForwardConn, fra
 
   ctx.stats.forwardRequestsTotal++;
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), ctx.config.connectTunnelRequestTimeoutMs);
+  const timer = setTimeout(() => controller.abort(), forwardTimeoutMs(ctx.config.connectTunnelRequestTimeoutMs, url.pathname, frame.timeout_ms));
 
   try {
     if (frame.query) {

@@ -27,6 +27,7 @@
  *   - llmProxyRouter(config, storage) — POST /v1/llm/chat/completions, GET /v1/llm/models
  * @usage mounted in server-bootstrap/routes-loader.ts; an agent uses <node>/v1/llm as its base URL
  * @version-history
+ *   v1.14.3 -- 2026-12-01 -- The turn limit is read from services/ai/turn-timeout.ts, the value a tunnel forward of this route may ask for.
  *   v1.14.2 -- 2026-11-21 -- A caller that leaves aborts the provider call: the abort listens on the response's close.
  *   v1.14.1 -- 2026-11-04 -- The payer is the request's caller's (`callerOf(req).payer`), the answer aiPayerOf gave (codebase analysis 2026-11-03, item B1).
  *   v1.14.0 -- 2026-11-01 -- A call with tools says so (`requires.tools`), so its OpenRouter region must offer the model with tool calling.
@@ -100,9 +101,11 @@ import { callCost } from '../services/ai/catalog/price.js';
 import type { CostSource } from '../services/ai/types.js';
 import { logger } from '../utils/logger.js';
 import { servedProvenanceOf, setProvenanceHeaders, recordUrlFor } from '../services/ai/provenance-marks.js';
+import { LLM_TURN_TIMEOUT_MS } from '../services/ai/turn-timeout.js';
 
-/** A turn can take minutes when the model is reasoning; the default socket timeout is not enough. */
-const TURN_TIMEOUT_MS = 10 * 60_000;
+/** A turn can take minutes when the model is reasoning; the default socket timeout is not enough. One
+ *  value for the route and for a tunnel forward of it (services/ai/turn-timeout.ts). */
+const TURN_TIMEOUT_MS = LLM_TURN_TIMEOUT_MS;
 
 interface ChatMessage { role: string; content: unknown }
 

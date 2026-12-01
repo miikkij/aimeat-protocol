@@ -35,6 +35,8 @@
  *     discovery-file lifecycle, signal handling.
  * @usage Called by mcp/server.ts `runServe()` when `--http`/`--daemon` is set.
  * @version-history
+ *   2026-12-01 -- The REST proxy gives a call on the LLM route the route's own turn limit over the tunnel
+ *     (services/ai/turn-timeout.ts); a crew's model call over 30 seconds no longer ends in TUNNEL_TIMEOUT.
  *   2026-10-31 -- An agent degraded to direct HTTP because the tunnel was 'unreachable' (a refused
  *     credential mint) tries the shared socket again, waiting 1, 2, 4 … 15 minutes, and stops polling once on it.
  *   2026-10-20 -- The local MCP routes moved to ./local-mcp.ts unchanged, where a 2026-07-28 request
@@ -177,6 +179,7 @@ import { checkBuildFreshness, announceBuild, buildIdentity } from '../../../util
 import { installTimestampedOutput } from '../../../utils/log-timestamps.js';
 import { registerLocalCallRoute } from './local-call.js';
 import { registerLocalDepartedRoute } from './local-departed.js';
+import { LLM_TURN_TIMEOUT_MS, isLlmRoutePath } from '../../../services/ai/turn-timeout.js';
 
 // The `serve.json` contract -- schema version, its two row shapes, where the file lives and
 // whether the pid in an existing one is still alive -- is its own unit in ./local-discovery.ts:
@@ -714,7 +717,9 @@ export async function runServeDaemon(opts: ServeDaemonOptions): Promise<void> {
       // after one identity's credential is refused, and a call stamped with the refused identity is
       // then answered UNKNOWN_IDENTITY; the direct path below gives the node's own answer instead.
       if (ch.transportMode === 'tunnel' && ch.tunnel?.isOnline() && ch.forward) {
-        const r = await ch.forward(req.method, req.path, { query, body });
+        // A model call (a crew's node_llm) waits as long as the LLM route allows a turn; every other
+        // call keeps the node's tunnel setting. The node grants the longer wait on that route only.
+        const r = await ch.forward(req.method, req.path, { query, body, ...(isLlmRoutePath(req.path) ? { timeoutMs: LLM_TURN_TIMEOUT_MS } : {}) });
         res.status(r.status).json(r.body);
         return;
       }

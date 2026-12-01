@@ -13,6 +13,7 @@
  *   decide whether a failure is a verdict or a hiccup, and the one pure function. What does not:
  *   anything that reads `this`. That line is what keeps the split a move rather than a rewrite.
  * @version-history
+ *   v1.6.0 -- 2026-12-01 -- ForwardOptions.timeoutMs and the request frame's `timeout_ms`: a model call may wait for the LLM route's turn limit.
  *   v1.5.0 -- 2026-10-31 -- upgradeVerdict: an upgrade answered 429 or 5xx is 'unreachable', a wait.
  *   v1.4.0 -- 2026-10-14 -- TUNNEL_OFF_GUIDANCE: tunnel-client.ts prints it after a refused upgrade, so the
  *     person reads what the operator must set and that the computer is not listed until then.
@@ -37,6 +38,12 @@ export interface ForwardOptions {
   body?: unknown;
   query?: Record<string, string>;
   headers?: Record<string, string>;
+  /**
+   * Wait this long for this one call instead of the node's request_timeout_ms, and ask the node for
+   * the same. The node grants it on the LLM route only, up to that route's turn limit; on any other
+   * path it keeps its setting and answers 504 at that time, which ends the wait here too.
+   */
+  timeoutMs?: number;
 }
 
 export type TunnelStatus = 'idle' | 'connecting' | 'online' | 'offline' | 'stopped';
@@ -181,6 +188,7 @@ export interface TunnelFrame {
   capability?: string;
   input?: unknown;
   caller?: string;
+  /** invoke: how long the node waits; request: how long this client waits, read by the node on the LLM route only (wire.ts). */
   timeout_ms?: number;
   ok?: boolean;
   result?: unknown;
