@@ -24,6 +24,8 @@
  *   2026-11-19 -- "Build and publish apps" names the Atelier spec and its platform part; the Classic spec is retired.
  *   2026-11-14 -- +ask-someone-who-knows (builtin-skills.ask-someone.ts): asking and answering the people
  *     on this node who know, and the operator's report; shown only while the feature is on.
+ *   2026-12-01 -- +aimeat-app-payments (builtin-skills.app-payments.ts): how an app takes money on
+ *     its owner's own Stripe, from what is sold to the check before the sale opens.
  *   2026-11-13 -- +balancing-test (builtin-skills.balancing-test.ts): how an AI writes the balancing
  *     test of an app (legitimate interests) with its owner, and what it leaves to the person.
  *   2026-11-11 -- +aimeat-app-agents (builtin-skills.app-agents.ts): how an app brings an agent of
@@ -287,6 +289,7 @@ import { BOOKKEEPING_SKILL_ENTRY } from './builtin-skills.bookkeeping.js';
 import { AGENT_CAPABILITY_SKILL_ENTRY } from './builtin-skills.agent-capability.js';
 import { AGENT_AVATAR_SKILL_ENTRY } from './builtin-skills.agent-avatar.js';
 import { APP_AGENTS_SKILL_ENTRY } from './builtin-skills.app-agents.js';
+import { APP_PAYMENTS_SKILL_ENTRY } from './builtin-skills.app-payments.js';
 import { FIND_MY_APP_SKILL_ENTRY } from './builtin-skills.find-my-app.js';
 import { GOAL_RECIPES_SKILL_ENTRY } from './builtin-skills.goal-recipes.js';
 import { ASK_SOMEONE_SKILL_ENTRY } from './builtin-skills.ask-someone.js';
@@ -313,6 +316,7 @@ export const BUILTIN_SKILLS: BuiltinSkill[] = [
   APP_BUILDER_SKILL_ENTRY,
   APP_BUILDER_ATELIER_SKILL_ENTRY,
   APP_AGENTS_SKILL_ENTRY,
+  APP_PAYMENTS_SKILL_ENTRY,
   FIND_MY_APP_SKILL_ENTRY,
   GOAL_RECIPES_SKILL_ENTRY,
   DECIDE_SKILL_ENTRY,

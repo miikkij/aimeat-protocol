@@ -24,6 +24,9 @@
  *   atelierPlatformIds() · ATELIER_PLATFORM_PART_LINE
  * @usage const piece = atelierPlatformPiece('group', config.baseUrl);   // null for an unknown id
  * @version-history
+ *   v1.7.0 — 2026-12-01 — The section `payments` (data/builtin-skills.app-payments.ts): which of four
+ *     paths an app that takes money is on, the three calls of one thing sold once, and the check
+ *     before the sale opens. The index line had named payments since 2026-11-19 with no section.
  *   v1.6.0 — 2026-11-28 — The sections `lib` and `lib-<name>` (lib-reference.ts): the sign-in, data,
  *     language and format libraries' functions from their own source.
  *   v1.5.0 — 2026-11-28 — The sections `kit` and `kit-<name>` (atelier-kit.ts): the kit's reference
@@ -47,6 +50,7 @@
 import { buildAppPrompt } from './app-prompt.js';
 import { splitBuildAppSpec } from './app-layers.js';
 import { AFTER_PUBLISH_SECTION, DATES_NUMBERS_SECTION, PUBLISH_CHECKS_SECTION, VERIFY_SECTION } from '../../data/builtin-skills.app-builder-common.js';
+import { PAYMENTS_SECTION } from '../../data/builtin-skills.app-payments.js';
 import { buildCapabilityPackLines } from '../../data/library-packs.js';
 import { OTHER_OWNERS_SECTION, OTHER_OWNERS_POINTER } from './atelier-other-owners.js';
 import { AI_PATH_SECTION, APP_TOOLS_SECTION } from './atelier-ai-path.js';
@@ -90,6 +94,7 @@ export const ATELIER_PLATFORM: Array<{ id: string; from?: string; when: string }
   { id: 'decide', when: 'The app classifies, screens, routes, scores or gates something rather than writing text, and the owner can use the decision model.' },
   { id: 'spending', when: 'A control starts a model call or commissions an agent: both spend the signed-in person\'s own money.' },
   { id: 'notify', when: 'The app finishes something the person waits for and should tell them.' },
+  { id: 'payments', when: 'The app takes money: one thing sold once (a card, a level, a pack), a membership, a subscription or a priced tool. Read it before any payment code: the node has the card page, the return and the check of what is paid.' },
   { id: 'legal', when: "The app sells something or handles other people's personal data." },
   { id: 'realtime', when: 'People see each other live: presence, a shared board, a two-player game.' },
   { id: 'ai-path', when: 'Every AI-accelerated app (the default build style): how the person\'s own AI works in the app, what people keep doing themselves, and what the bound skill holds.' },
@@ -200,6 +205,7 @@ export function atelierPlatformPiece(id: string, baseUrl: string): { id: string;
   if (id === 'ai-path') return { id, text: AI_PATH_SECTION };
   if (id === 'from-classic') return { id, text: FROM_CLASSIC_SECTION };
   if (id === 'verify') return { id, text: VERIFY_SECTION };
+  if (id === 'payments') return { id, text: PAYMENTS_SECTION };
   // The kit's reference, from the components' own source (atelier-kit.ts): the index, and one
   // component whole under `kit-<name>`.
   if (id === 'kit') return { id, text: kitIndex() };

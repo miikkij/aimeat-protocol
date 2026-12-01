@@ -400,6 +400,19 @@
       ],
       "digest": "sha256:3bfeaef59953dc3bf05a49cc"
     },
+    "node:aimeat-app-payments": {
+      "reviewedOn": "2026-12-01",
+      "watches": [
+        "aimeat/src/services/app/products.ts",
+        "aimeat/src/commerce/product-sale.ts",
+        "aimeat/src/services/app/sale-readiness.ts",
+        "aimeat/src/routes/apps/products.ts",
+        "aimeat/src/static/sdk-libs/commerce/products.js",
+        "aimeat/src/static/sdk-libs/_core/purchases.js",
+        "aimeat/src/static/sdk-libs/iam/membership.js"
+      ],
+      "digest": "sha256:426332e7915c10f4b63fa5c5"
+    },
     "node:aimeat-extension-builder": {
       "reviewedOn": "2026-12-01",
       "watches": [
@@ -1104,6 +1117,15 @@
       "aimeat/src/static/sdk-libs/phaser/chiptune.js": "4305c95f9370f982",
       "aimeat/src/static/sdk-libs/phaser/assets.js": "96e8e09811fcafa7",
       "aimeat/src/static/sdk-libs/assets/upload.js": "ba3420a13813c330"
+    },
+    "node:aimeat-app-payments": {
+      "aimeat/src/services/app/products.ts": "84a90b0a573d5c93",
+      "aimeat/src/commerce/product-sale.ts": "de723d9848042dac",
+      "aimeat/src/services/app/sale-readiness.ts": "bc21e2ca79884f4b",
+      "aimeat/src/routes/apps/products.ts": "93c9a52060e9d33a",
+      "aimeat/src/static/sdk-libs/commerce/products.js": "dd9f3a32f721d34a",
+      "aimeat/src/static/sdk-libs/_core/purchases.js": "4ee0b98c93f2bb83",
+      "aimeat/src/static/sdk-libs/iam/membership.js": "b6362ebfcaa941ee"
     }
   }
 }

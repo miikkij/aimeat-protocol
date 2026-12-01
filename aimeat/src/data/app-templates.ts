@@ -13,6 +13,8 @@
  *     - use-case   : composes an app-shell + components (+ optional package) (future).
  * @structure AppTemplate · getAppTemplates() · getAppTemplateIndex()
  * @version-history
+ *   v2.1.0 — 2026-12-01 — comp-paid-once: one thing sold once to a buyer with no account
+ *     (aimeat-commerce products).
  *   v2.0.0 — 2026-11-19 — The Classic track is retired: shell-pure-client, shell-cortex and
  *     shell-extension (T1/T2/T3) are gone, and with them the `tier` field and the tier in the
  *     prompt menu line. The use cases and the workstation project are on the Atelier shell.
@@ -70,6 +72,7 @@ import {
   COMP_PIXI_STAGE,
   COMP_PHASER_ARCADE,
   COMP_FLOW_EDITOR,
+  COMP_PAID_ONCE,
 } from './app-templates/components.js';
 import { USECASE_REALTIME_SOCIAL, USECASE_MARKETPLACE, USECASE_HOMEPAGE, USECASE_APP_IAM } from './app-templates/use-cases.js';
 import { PROJECT_WORKSTATION } from './app-templates/workstation.js';
@@ -159,6 +162,7 @@ const TEMPLATES: AppTemplate[] = [
   { id: 'comp-pixi-stage', kind: 'component', title: 'PixiJS stage', description: 'A PixiJS v8 WebGL stage (async init, app.canvas, v8 Graphics chain) rendering hundreds of animated sprites.', libs: [], packs: ['pixi'], content: COMP_PIXI_STAGE },
   { id: 'comp-phaser-arcade', kind: 'component', title: 'Phaser arcade shell', description: 'A Phaser 3 game shell: generated textures (no asset files), FIT scaling, arcade physics, and an AIMEAT public high-score leaderboard.', libs: ['aimeat-auth', 'aimeat-data'], packs: ['phaser'], content: COMP_PHASER_ARCADE },
   { id: 'comp-flow-editor', kind: 'component', title: 'Flow / mindmap editor', description: 'An editable drag-and-drop flow or mindmap (aimeat-flow cortex): presets, connect, rename-on-dblclick, save/load to flow:* memory.', libs: ['aimeat-auth', 'aimeat-data'], packs: ['aimeat-flow'], content: COMP_FLOW_EDITOR },
+  { id: 'comp-paid-once', kind: 'component', title: 'Sell one thing once (card payment, no account)', description: 'Sell a card, a level, a document or a pack once, to a buyer who needs no account: the owner declares the product, the buyer pays on Stripe\'s card page on the owner\'s own Stripe account and comes back to the same page, and the page asks the node whether the thing is paid. With the gift link, the test-sale note and the closed-sale state.', libs: ['aimeat-auth', 'aimeat-commerce'], content: COMP_PAID_ONCE },
   {
     id: 'usecase-realtime-social',
     kind: 'use-case',

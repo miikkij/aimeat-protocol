@@ -9,8 +9,9 @@
  *   COMP_DATA_TABLE · COMP_SETTINGS · COMP_DATED_ARCHIVE · COMP_IMAGE_UPLOAD ·
  *   COMP_REALTIME_ROOM · COMP_SEARCH · COMP_LIST_DETAIL · COMP_MARKDOWN ·
  *   COMP_MERMAID_DIAGRAM · COMP_THREE_SCENE · COMP_P5_SKETCH · COMP_PIXI_STAGE · COMP_PHASER_ARCADE ·
- *   COMP_FLOW_EDITOR
+ *   COMP_FLOW_EDITOR · COMP_PAID_ONCE
  * @version-history
+ *   v1.6.0 — 2026-12-01 — COMP_PAID_ONCE: one thing sold once to a buyer with no account.
  *   v1.5.2 — 2026-10-25 — COMP_MERMAID_DIAGRAM loads Mermaid 12 from /lib/mermaid@12/.
  *   v1.5.1 — 2026-10-16 — COMP_PRIVATE_STORE, COMP_SETTINGS and COMP_PHASER_ARCADE's saveHighScore
  *     say why their "read, change, write the whole value" is safe: AIMEAT.data.get() throws on a
@@ -399,3 +400,56 @@ async function saveFlow() { await flow.save('{{app}}.flow:main'); }     // needs
 async function loadFlow() { await flow.load('{{app}}.flow:main'); }
 // Mindmap preset: var root = flow.addNode({ label: 'Idea', outputs: 1 }); flow.addChild(root, 'Branch');
 // NEVER touch flow.engine — the wrapper API is the contract, the engine can be swapped.`;
+
+// Sell one thing once, to a buyer with no account (aimeat-commerce products). The owner declares the
+// product; the page asks the node whether it is paid. Held to the library's own source by
+// test/unit/app-payments-guide.test.ts.
+export const COMP_PAID_ONCE = `// paid-once — sell ONE thing once, to a buyer who needs no account (aimeat-commerce).
+// Load /v1/libs/aimeat-auth.js and /v1/libs/aimeat-commerce.js with two script tags before this code.
+// FIRST the owner declares the product, and the sale stays closed until they open it:
+//   aimeat_app_manage { action: "products_set", filename: "{{app}}.html", open: true,
+//     products: [{ id: "card", title: "{{what the buyer reads on the card page}}", amount: 5000000, currency: "EUR" }] }
+// The money goes to the owner's own Stripe account on Stripe's card page, and the buyer comes back to
+// THIS page. Never add a payment link, a payment check, a signing key or a demo unlock of your own.
+// Markup: <button id="buy"></button> <p id="note" hidden></p> <section id="paid" hidden>...</section>
+//         <input id="gift" readonly hidden />
+var PRODUCT = 'card';
+// The ONE thing a payment is for, in your app's own words: a stable id, 1 to 200 characters, no space.
+function thingId() { return '{{the id of the thing shown now}}'; }
+function note(text) { var n = document.getElementById('note'); n.textContent = text; n.hidden = !text; }
+
+async function showState() {
+  // What is for sale, from the node: never a price written into the page.
+  var shop = await AIMEAT.commerce.products();
+  var product = shop.products.filter(function (p) { return p.id === PRODUCT; })[0];
+  // One question decides what the page shows.
+  var paid = await AIMEAT.commerce.paidPurchase(PRODUCT, thingId());
+  var buy = document.getElementById('buy');
+  buy.hidden = !!paid;
+  buy.disabled = !shop.open || !product;
+  buy.textContent = product ? 'Buy · ' + AIMEAT.commerce.fmtMoney(product.amount, product.currency) : 'Not for sale yet';
+  document.getElementById('paid').hidden = !paid;
+  var gift = document.getElementById('gift');
+  gift.hidden = !paid;
+  // An address that carries the purchase: whoever opens it holds it (a gift).
+  if (paid) gift.value = AIMEAT.commerce.purchaseLink(paid.purchase);
+  if (!paid && shop.mode === 'test') note('Test sale: the card page takes test cards only and no money moves.');
+  else if (!paid && !shop.open) note('The sale has not opened yet.');
+  else note('');
+}
+
+document.getElementById('buy').addEventListener('click', function () {
+  // Leaves for the card page. On a node that runs the test money rail it resolves paid at once.
+  AIMEAT.commerce.buyProduct(PRODUCT, { ref: thingId() })
+    .then(function (r) { if (r && r.paid) return showState(); })
+    .catch(function (e) { note(e.message); });
+});
+
+// On EVERY load: a return from the card page completes here (null on any other load), then the state.
+AIMEAT.commerce.finishPurchase()
+  .then(function (back) { if (back && back.cancelled) note('The payment was cancelled.'); })
+  .catch(function (e) { note(e.message); })
+  .then(showState);
+// A paid thing the SERVER hands out is gated in the app's extension on ctx.caller.purchases, which
+// AIMEAT.data.action(ext, action, input) fills by itself; the page then names ext:invoke in its
+// aimeat-scopes, or a signed-in person's call is refused. Before real money: action sale_check.`;
