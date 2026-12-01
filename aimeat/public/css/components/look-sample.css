@@ -9,8 +9,13 @@
  *   NOTE: this file must be linked in spa.html.
  * @version-history
  *   v1.1.0 — 2026-12-01 — A 4:3 shape instead of an 8rem height, so the kit's parts in the sample
- *     have room (wish-sovelluksen-rakenne-ulkoasun-yte-n-ytt-ulkoasun-oman-luontee).
+ *     have room; .look-sample-set, four samples in the same shape
+ *     (wish-sovelluksen-rakenne-ulkoasun-yte-n-ytt-ulkoasun-oman-luontee).
  *   v1.0.0 — 2026-10-29 — Initial (wish-sovelluksen-rakenne-ja-tila-sivu-luonnoksesta-asti-josta-voi).
  */
 
+/* Up to four samples in the frame of one: the set keeps the 4:3 shape and each sample fills its cell. */
+/* A frame's own height is 150px, so the rows are held to the set's shape and the frames to the rows. */
+.look-sample-set { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: repeat(2, minmax(0, 1fr)); gap: 4px; width: 100%; aspect-ratio: 4 / 3; overflow: hidden; }
+.look-sample-set .look-sample { width: 100%; height: 100%; min-height: 0; aspect-ratio: auto; }
 .look-sample { display: block; width: 100%; height: auto; aspect-ratio: 4 / 3; border: 1px solid var(--border); border-radius: var(--shape-corner); background: var(--bg); pointer-events: none; }

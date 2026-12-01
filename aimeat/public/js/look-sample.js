@@ -28,8 +28,9 @@
     if (el) el.textContent = title ? title.slice(0, 40) : 'Aa';
   }
 
-  // A narrow card shows the same page smaller, never a page squeezed into another shape.
-  function fit() { root.style.zoom = String(Math.max(0.3, Math.min(1.5, innerWidth / DESIGN_WIDTH))); }
+  // A narrow card shows the same page smaller, never a page squeezed into another shape; a sample in a
+  // set of four is about 120px wide, so the scale goes down to a fifth.
+  function fit() { root.style.zoom = String(Math.max(0.2, Math.min(1.5, innerWidth / DESIGN_WIDTH))); }
 
   apply();
   fit();

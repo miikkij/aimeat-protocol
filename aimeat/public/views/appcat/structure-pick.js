@@ -27,10 +27,13 @@
  *
  *   Writes no class; the parts are components.
  * @structure StructurePick({ kind, s, appRef, onSaved, onBack }) (`appRef`, never `ref`: Preact keeps
- *   `ref` for itself and the component never sees it) · layoutRows(preset) · NAV_SKETCH · FRAME_SKETCH ·
+ *   `ref` for itself and the component never sees it) · layoutRows(preset) · NAV_SKETCH · FRAME_SKETCH · aiSketch(names) · aiLooks(ids) ·
  *   LOOK_GROUPS · PickSections · FramePick · MomentsPick · drawnOption · wishOf · ownPick · patchOf(s, picks, wish)
  * @usage html`<${StructurePick} kind="layout" s=${structure} appRef=${ref} onSaved=${set} onBack=${back} />`
  * @version-history
+ *   v1.2.1 — 2026-12-01 — "Let the AI decide" shows what it picks among: four looks on the look page, the
+ *     first three answers by name on the layout page, instead of one empty block
+ *     (wish-sovelluksen-rakenne-ulkoasun-yte-n-ytt-ulkoasun-oman-luontee).
  *   v1.2.0 — 2026-11-27 — The frame and the moments under the layout and the navigation, sent and worded with
  *     them (wish-atelier-contextual-templates-pyynt-lohko-ask).
  *   v1.1.1 — 2026-11-15 — The change field stops at the route's 600 characters and shows the count;
@@ -53,7 +56,7 @@ import { SaveBar } from '/components/SaveBar.js';
 import { Action, Loud } from '/components/Action.js';
 import { Row as Line, Stack, Beside } from '/components/Layout.js';
 import { LayoutSketch } from '/components/LayoutSketch.js';
-import { LookSample } from '/components/LookSample.js';
+import { LookSample, LookSampleSet } from '/components/LookSample.js';
 import { TextArea } from '/components/TextField.js';
 import { swallowed } from '/js/swallowed.js';
 import { tOr } from '/js/i18n.js';
@@ -98,7 +101,18 @@ const NAV_SKETCH = {
   canvas: [{ height: 'l', cells: [{ w: 'full', label: '+' }] }],
   overlay: [{ height: 'l', cells: [{ w: 'main' }, { w: 'side', tone: 'ink' }] }],
 };
-const AI_SKETCH = [{ height: 'l', cells: [{ w: 'full', tone: 'sun' }] }];
+/** The sketch of a shape the node adds later and has no drawing for: one plain area. */
+const PLAIN_SKETCH = [{ height: 'l', cells: [{ w: 'full' }] }];
+
+/**
+ * The picture of "let the AI decide": the first three answers it picks among, one named block each,
+ * so the answer shows what it chooses from instead of an empty block.
+ */
+const aiSketch = (names) => (names.length ? names.slice(0, 3).map((name) => ({ height: 'm', cells: [{ w: 'full', label: name }] })) : PLAIN_SKETCH);
+
+/** The looks the look page's "let the AI decide" shows: four far apart, then whatever the node has. */
+const AI_LOOKS = ['vivid', 'editorial', 'terminal', 'riso'];
+const aiLooks = (ids) => [...AI_LOOKS.filter((id) => ids.includes(id)), ...ids.filter((id) => !AI_LOOKS.includes(id))].slice(0, 4);
 
 /** How each frame looks, the part the frame is about on the sun; a frame the node adds later is one plain area. */
 const FRAME_SKETCH = {
@@ -235,9 +249,9 @@ function FramePick({ s, frames, value, onChange }) {
   const tile = (id, own) => ({
     value: id, label: choiceName('frame', id),
     hint: own ? html`${x('structure.aiChoice')} ${own.note || ''}` : choiceLine('frame', id, ''),
-    pic: html`<${LayoutSketch} rows=${FRAME_SKETCH[id] || AI_SKETCH} label=${choiceName('frame', id)} />`,
+    pic: html`<${LayoutSketch} rows=${FRAME_SKETCH[id] || PLAIN_SKETCH} label=${choiceName('frame', id)} />`,
   });
-  const aiOption = { value: AI, label: x('structure.aiDecides'), hint: x('structure.aiDecides.frame'), pic: html`<${LayoutSketch} rows=${AI_SKETCH} label=${x('structure.aiDecides')} />` };
+  const aiOption = { value: AI, label: x('structure.aiDecides'), hint: x('structure.aiDecides.frame'), pic: html`<${LayoutSketch} rows=${aiSketch(frames.map((id) => choiceName('frame', id)))} label=${x('structure.aiDecides')} />` };
   const first = ai && frames.includes(ai.value) ? [tile(ai.value, ai)] : [];
   const options = [...first, aiOption, ...frames.filter((id) => id !== first[0]?.value).map((id) => tile(id))];
   return html`<${Section} id="structure-layout-frame" title=${x('structure.frameTitle')}>
@@ -275,7 +289,7 @@ function LayoutPick({ s, appRef: ref, onSaved }) {
   const [moments, setMoments] = useState(ownPick(s, 'moments'));
   useEffect(() => { readCatalogue().then(setCat).catch((err) => swallowed('structure: catalogue', err)); }, []);
   if (!cat) return html`<${Note} kind="loading">${x('structure.loading')}<//>`;
-  const aiOption = (kind) => ({ value: AI, label: x('structure.aiDecides'), hint: x(`structure.aiDecides.${kind}`), pic: html`<${LayoutSketch} rows=${AI_SKETCH} label=${x('structure.aiDecides')} />` });
+  const aiOption = (kind, names) => ({ value: AI, label: x('structure.aiDecides'), hint: x(`structure.aiDecides.${kind}`), pic: html`<${LayoutSketch} rows=${aiSketch(names)} label=${x('structure.aiDecides')} />` });
   const layoutPresets = cat.layouts.map((p) => ({
     value: p.id, label: choiceName('layout', p.id),
     hint: html`${choiceLine('layout', p.id, p.summary)}<${Code}>${tOr(`appcat.structure.layout.${p.id}.say`, p.id)}<//>`,
@@ -285,11 +299,11 @@ function LayoutPick({ s, appRef: ref, onSaved }) {
   const momentList = Array.isArray(s.values?.moments) ? s.values.moments : [];
   const navPresets = cat.navModes.map((id) => ({
     value: id, label: choiceName('nav', id), hint: choiceLine('nav', id, ''),
-    pic: html`<${LayoutSketch} rows=${NAV_SKETCH[id] || AI_SKETCH} label=${choiceName('nav', id)} />`,
+    pic: html`<${LayoutSketch} rows=${NAV_SKETCH[id] || PLAIN_SKETCH} label=${choiceName('nav', id)} />`,
   }));
   return html`
-    <${PickSections} kind="main" cols=${3} drawn=${proposalsOf(s, 'layout')} presets=${layoutPresets} value=${layout} onChange=${setLayout} aiOption=${aiOption('layout')} />
-    <${PickSections} kind="nav" cols=${4} drawn=${proposalsOf(s, 'nav')} presets=${navPresets} value=${nav} onChange=${setNav} aiOption=${aiOption('nav')} />
+    <${PickSections} kind="main" cols=${3} drawn=${proposalsOf(s, 'layout')} presets=${layoutPresets} value=${layout} onChange=${setLayout} aiOption=${aiOption('layout', [...proposalsOf(s, 'layout').map((p) => p.name), ...layoutPresets.map((p) => p.label)])} />
+    <${PickSections} kind="nav" cols=${4} drawn=${proposalsOf(s, 'nav')} presets=${navPresets} value=${nav} onChange=${setNav} aiOption=${aiOption('nav', [...proposalsOf(s, 'nav').map((p) => p.name), ...navPresets.map((p) => p.label)])} />
     ${cat.frames.length ? html`<${FramePick} s=${s} frames=${cat.frames} value=${frame} onChange=${setFrame} />` : null}
     ${momentList.length ? html`<${MomentsPick} s=${s} ids=${momentList} value=${moments} onChange=${setMoments} />` : null}
     <${Section} id="structure-layout-wish" title=${x('structure.wish.title')}>
@@ -322,7 +336,7 @@ function LookPick({ s, appRef: ref, onSaved }) {
     value: g, label: x(`structure.lookGroup.${g}`), count: g === 'all' ? cat.looks.length : cat.looks.filter((l) => LOOK_GROUPS[g].includes(l.id)).length,
   }));
   const options = [
-    { value: AI, label: x('structure.aiDecides'), hint: x('structure.aiDecides.look'), pic: html`<${LayoutSketch} rows=${AI_SKETCH} label=${x('structure.aiDecides')} />` },
+    { value: AI, label: x('structure.aiDecides'), hint: x('structure.aiDecides.look'), pic: html`<${LookSampleSet} looks=${aiLooks(cat.looks.map((l) => l.id))} title=${s.name} theme=${theme()} label=${x('structure.aiDecides')} />` },
     ...cat.looks.filter((l) => inGroup(l.id)).map((l) => ({
       value: l.id, label: choiceName('look', l.id), hint: choiceLine('look', l.id, l.feel),
       pic: html`<${LookSample} look=${l.id} title=${s.name} theme=${theme()} label=${choiceName('look', l.id)} />`,
