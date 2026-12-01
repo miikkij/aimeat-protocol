@@ -4,6 +4,27 @@
     {
       "date": "2026-12-01",
       "version": "4.3.1",
+      "kind": "fix",
+      "id": "2026-12-01-sign-in-links-survive-mail-scanners",
+      "highlight": false,
+      "audience": ["user"],
+      "title": { "en": "Sign-in links survive mail scanners", "fi": "Kirjautumislinkki kestää sähköpostin tarkistukset" },
+      "body": {
+        "en": "A link from your email now opens a Sign in button; your press signs you in, so a mail program that checks links first no longer uses the link up.",
+        "fi": "Sähköpostin linkki avaa Kirjaudu sisään -painikkeen. Kirjaudut, kun painat sitä, joten linkkejä tarkistava sähköpostiohjelma ei enää käytä linkkiä ennen sinua."
+      },
+      "summary": {
+        "en": "A sign-in link from your email works even when your mail program checks links first.",
+        "fi": "Sähköpostin kirjautumislinkki toimii, vaikka sähköpostiohjelmasi tarkistaa linkit ensin."
+      },
+      "impact": {
+        "en": "After you open the link, press Sign in once. You need to do nothing else.",
+        "fi": "Kun avaat linkin, paina kerran Kirjaudu sisään. Muuta sinun ei tarvitse tehdä."
+      }
+    },
+    {
+      "date": "2026-12-01",
+      "version": "4.3.1",
       "kind": "feature",
       "id": "2026-12-01-your-ai-gets-full-access-when-you-connect-it",
       "highlight": false,
