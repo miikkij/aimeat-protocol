@@ -135,16 +135,16 @@ try {
     });
 
     await test('FAILURE: every route asks for a sign-in, and the operator routes refuse an owner', async () => {
-        expectRefusal(await call(`/v1/apps/${A.name}/${file}/domains`), 401);
-        expectRefusal(await call(`/v1/apps/${A.name}/${file}/domains`, { method: 'POST', body: { domain: 'x.example.com' } }), 401);
-        expectRefusal(await call(`/v1/apps/${A.name}/${file}/domains`, { method: 'PATCH', body: { others: 'site' } }), 401);
-        expectRefusal(await call(`/v1/apps/${A.name}/${file}/domains/x.example.com/check`, { method: 'POST', body: {} }), 401);
-        expectRefusal(await call(`/v1/apps/${A.name}/${file}/domains/x.example.com`, { method: 'DELETE' }), 401);
-        expectRefusal(await call('/v1/admin/app-domains', { token: A.token }), 403);
-        expectRefusal(await call('/v1/admin/app-domains/x.example.com/decision', { token: A.token, method: 'POST', body: { decision: 'approve' } }), 403);
-        expectRefusal(await call('/v1/admin/app-domains/x.example.com/suspend', { token: A.token, method: 'POST', body: { reason: 'Myself' } }), 403);
-        expectRefusal(await call('/v1/admin/app-domains/x.example.com/resume', { token: A.token, method: 'POST', body: {} }), 403);
-        expectRefusal(await call('/v1/admin/app-domains/x.example.com', { token: A.token, method: 'DELETE' }), 403);
+        assert((await call(`/v1/apps/${A.name}/${file}/domains`)).status === 401, 'refused with 401');
+        assert((await call(`/v1/apps/${A.name}/${file}/domains`, { method: 'POST', body: { domain: 'x.example.com' } })).status === 401, 'refused with 401');
+        assert((await call(`/v1/apps/${A.name}/${file}/domains`, { method: 'PATCH', body: { others: 'site' } })).status === 401, 'refused with 401');
+        assert((await call(`/v1/apps/${A.name}/${file}/domains/x.example.com/check`, { method: 'POST', body: {} })).status === 401, 'refused with 401');
+        assert((await call(`/v1/apps/${A.name}/${file}/domains/x.example.com`, { method: 'DELETE' })).status === 401, 'refused with 401');
+        assert((await call('/v1/admin/app-domains', { token: A.token })).status === 403, 'refused with 403');
+        assert((await call('/v1/admin/app-domains/x.example.com/decision', { token: A.token, method: 'POST', body: { decision: 'approve' } })).status === 403, 'refused with 403');
+        assert((await call('/v1/admin/app-domains/x.example.com/suspend', { token: A.token, method: 'POST', body: { reason: 'Myself' } })).status === 403, 'refused with 403');
+        assert((await call('/v1/admin/app-domains/x.example.com/resume', { token: A.token, method: 'POST', body: {} })).status === 403, 'refused with 403');
+        assert((await call('/v1/admin/app-domains/x.example.com', { token: A.token, method: 'DELETE' })).status === 403, 'refused with 403');
     });
 
     await test('the owner reads the domains: self on a public node, ready, none yet', async () => {

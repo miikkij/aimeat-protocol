@@ -6,7 +6,7 @@
  *   (services/app-domains/, wish-appille-oma-domain-fqdn). A strip of numbers (live, waiting for you,
  *   waiting for the owner, not working), the requests waiting for an operator's approval (approve,
  *   also before the DNS is right, or decline with a reason the owner reads), every address with its
- *   state, certificate and last DNS check, its history under Details, and Suspend, Resume and Remove;
+ *   state, certificate and last DNS check, and under Details its Suspend, Resume and Remove and its history;
  *   and the settings: who may add an address, the limits and server addresses (read here, changed on
  *   the Config page), and the server's certificate task, red after 6 hours without a run. One read,
  *   GET /v1/admin/app-domains, re-read on the SSE change domains `app-domains` and `config`.
@@ -54,6 +54,8 @@ const quoted = (s) => (s ? `“${s}”` : '');
 const who = (p) => (!p || p === 'node' ? A('who.node') : String(p).split('@')[0]);
 /** Not working: its DNS points away, it is suspended, or its last certificate try failed. */
 const broken = (d) => d.state === 'failing' || d.state === 'suspended' || (d.state === 'waiting_certificate' && d.certificate.status === 'failed');
+/** The state in words: a certificate that failed is named so, as the strip and the filter count it. */
+const stateName = (d) => (d.state === 'waiting_certificate' && d.certificate.status === 'failed' ? A('state.certificateFailed') : A('state.' + d.state));
 const expiring = (d) => !!d.certificate.expires_at && new Date(d.certificate.expires_at).getTime() - Date.now() < 30 * 86_400_000;
 
 function Strip({ counts, toSection }) {
@@ -157,22 +159,27 @@ function AllSection({ number, domains, onSuspend, onResume, onRemove }) {
     <${Section} id="adm-ad-all" num=${number} title=${A('all.title')} count=${domains.length ? num(domains.length) : undefined}>
       <${Choice} tone="filter" ariaLabel=${A('all.filter')} value=${filter} onChange=${(v) => setFilter(v || 'all')}
         options=${FILTERS.map(f => ({ value: f, label: A('all.f.' + f), count: f === 'all' ? domains.length : domains.filter(d => f === 'failing' ? broken(d) : f === 'expiring' ? expiring(d) : d.state === 'suspended').length }))} />
-      <${List} cols="name-who-state-count-when-doors" labels apart empty=${domains.length ? A('all.noneFiltered') : A('all.none')}
-        head=${[A('all.colAddress'), A('all.colApp'), A('all.colState'), A('all.colCert'), A('all.colDns'), '']}>
+      <${List} cols="name-when-who-state-when-doors" labels apart empty=${domains.length ? A('all.noneFiltered') : A('all.none')}
+        head=${[A('all.colAddress'), A('all.colCert'), A('all.colApp'), A('all.colState'), A('all.colDns'), '']}>
         ${rows.map(d => html`
-          <${Row} key=${d.domain} open=${shown === d.domain} panel=${html`<${HistoryList} history=${d.history} />`}
+          <${Row} key=${d.domain} open=${shown === d.domain} panel=${html`
+              <${Stack} gap="small">
+                <${Marks}>
+                  ${d.state === 'suspended'
+                    ? html`<${Action} small onClick=${() => onResume(d)}>${A('all.resume')}<//>`
+                    : html`<${Action} small onClick=${() => setSuspending(suspending === d.domain ? null : d.domain)}>${A('all.suspend')}<//>`}
+                  <${Action} small tone="danger" onClick=${() => onRemove(d)}>${A('all.remove')}<//>
+                <//>
+                <${HistoryList} history=${d.history} />
+              <//>`}
             below=${suspending === d.domain ? html`<${SuspendLine} d=${d} onSuspend=${onSuspend} onCancel=${() => setSuspending(null)} />` : undefined}>
             <${Name} href=${d.served ? d.url : undefined} newTab meta=${d.primary ? A('all.primary') : undefined} desc=${seenWords(d.dns)}>${d.display}<//>
+            <${When} warn=${expiring(d)}>${d.certificate.expires_at ? date(d.certificate.expires_at) : d.certificate.status === 'failed' ? A('all.certFailed') : A('all.noCert')}<//>
             <${Who} sub=${d.owner}>${d.filename}<//>
-            <${Cell} line><${Mark} kind="status" tone=${TONE[d.state] || 'off'}>${A('state.' + d.state)}<//><//>
-            <${Cell} meta>${d.certificate.expires_at ? date(d.certificate.expires_at) : d.certificate.status === 'failed' ? A('all.certFailed') : A('all.noCert')}<//>
+            <${Cell} line><${Mark} kind="status" tone=${broken(d) ? 'danger' : (TONE[d.state] || 'off')}>${stateName(d)}<//><//>
             <${When} warn=${broken(d)}>${d.dns ? dateTime(d.dns.checked_at) : '—'}<//>
             <${Doors}>
               <${Action} small row expanded=${shown === d.domain} onClick=${() => setShown(shown === d.domain ? null : d.domain)}>${A('all.details')}<//>
-              ${d.state === 'suspended'
-                ? html`<${Action} small row onClick=${() => onResume(d)}>${A('all.resume')}<//>`
-                : html`<${Action} small row onClick=${() => setSuspending(suspending === d.domain ? null : d.domain)}>${A('all.suspend')}<//>`}
-              <${Action} small row tone="danger" onClick=${() => onRemove(d)}>${A('all.remove')}<//>
             <//>
           <//>`)}
       <//>

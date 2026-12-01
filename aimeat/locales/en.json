@@ -2568,7 +2568,8 @@
         "failing": "Not pointing here",
         "suspended": "Suspended",
         "declined": "Declined",
-        "ended": "Ended"
+        "ended": "Ended",
+        "certificateFailed": "Certificate failed, retrying"
       },
       "who": {
         "node": "the server"
@@ -2601,7 +2602,7 @@
       "task": {
         "notSet": "Not set up: no token (app_domains.task_token). No domain gets a certificate.",
         "late": "✗ Has not run since {when}. New domains get no certificate. An incident is on the Security page.",
-        "fine": "✓ Works. Last ran {when}: {issued} certificates fetched, {present} checked.",
+        "fine": "✓ Works. Last ran {when}. Certificates fetched: {issued}, checked: {present}.",
         "waiting": "Set up, not run yet.",
         "never": "never"
       },
@@ -31133,6 +31134,7 @@
     "domains.state.suspended": "Suspended",
     "domains.state.declined": "Declined",
     "domains.state.ended": "Ended",
+    "domains.state.certificateFailed": "Certificate failed, retrying",
     "domains.whose.owner": "Your turn:",
     "domains.whose.node": "The server's turn:",
     "domains.whose.operator": "The operator's turn:",
@@ -31170,7 +31172,7 @@
     "domains.done.primary": "The primary domain changed.",
     "domains.done.others": "Saved.",
     "domains.done.removed": "Removed.",
-    "domains.refused.INVALID_DOMAIN": "This server cannot use that domain. Give it without https://, for example calendar.example.com.",
+    "domains.refused.INVALID_DOMAIN": "This server cannot use that domain. Give a domain you have registered, without https://, for example calendar.example.com. Names under .local, .test, .invalid and the like are not registered domains.",
     "domains.refused.DOMAIN_OF_THIS_NODE": "That name belongs to this server itself. Give a domain you hold.",
     "domains.refused.DOMAIN_TAKEN": "Another app on this server already has this domain.",
     "domains.refused.DOMAIN_ALREADY_ADDED": "This app has this domain already.",

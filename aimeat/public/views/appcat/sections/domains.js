@@ -75,6 +75,7 @@ function Records({ dom }) {
 
 function stateWords(dom) {
   if (dom.state === 'live' && dom.certificate.expires_at) return X('liveUntil', { date: date(dom.certificate.expires_at) });
+  if (dom.state === 'waiting_certificate' && dom.certificate.status === 'failed') return X('state.certificateFailed');
   return X('state.' + dom.state);
 }
 

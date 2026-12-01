@@ -1708,7 +1708,8 @@
         "failing": "No apunta aquí",
         "suspended": "Suspendido",
         "declined": "Rechazado",
-        "ended": "Terminado"
+        "ended": "Terminado",
+        "certificateFailed": "Falló el certificado, se reintenta"
       },
       "who": {
         "node": "el servidor"
@@ -1741,7 +1742,7 @@
       "task": {
         "notSet": "Sin preparar: falta el token (app_domains.task_token). Ningún dominio obtiene certificado.",
         "late": "✗ No se ejecuta desde {when}. Los dominios nuevos no obtienen certificado. Hay un incidente en la página Seguridad.",
-        "fine": "✓ Funciona. Se ejecutó por última vez {when}: {issued} certificados obtenidos, {present} comprobados.",
+        "fine": "✓ Funciona. Se ejecutó por última vez {when}. Certificados obtenidos: {issued}, comprobados: {present}.",
         "waiting": "Preparada, aún no se ha ejecutado.",
         "never": "nunca"
       },
@@ -29698,6 +29699,7 @@
     "domains.state.suspended": "Suspendido",
     "domains.state.declined": "Rechazado",
     "domains.state.ended": "Terminado",
+    "domains.state.certificateFailed": "Falló el certificado, se reintenta",
     "domains.whose.owner": "Te toca:",
     "domains.whose.node": "Le toca al servidor:",
     "domains.whose.operator": "Le toca a quien gestiona el servidor:",
@@ -29735,7 +29737,7 @@
     "domains.done.primary": "El dominio principal cambió.",
     "domains.done.others": "Guardado.",
     "domains.done.removed": "Quitado.",
-    "domains.refused.INVALID_DOMAIN": "El servidor no puede usar ese dominio. Escríbelo sin https://, por ejemplo calendario.example.com.",
+    "domains.refused.INVALID_DOMAIN": "El servidor no puede usar ese dominio. Escribe un dominio registrado, sin https://, por ejemplo calendario.example.com. Los nombres bajo .local, .test, .invalid y similares no son dominios registrados.",
     "domains.refused.DOMAIN_OF_THIS_NODE": "Ese nombre es del propio servidor. Escribe un dominio que tengas.",
     "domains.refused.DOMAIN_TAKEN": "Otra aplicación de este servidor ya tiene este dominio.",
     "domains.refused.DOMAIN_ALREADY_ADDED": "Esta aplicación ya tiene este dominio.",

@@ -2613,7 +2613,8 @@
         "failing": "Ei osoita tänne",
         "suspended": "Keskeytetty",
         "declined": "Hylätty",
-        "ended": "Päättynyt"
+        "ended": "Päättynyt",
+        "certificateFailed": "Varmenne epäonnistui, yritetään uudelleen"
       },
       "who": {
         "node": "palvelin"
@@ -2646,7 +2647,7 @@
       "task": {
         "notSet": "Ei käytössä: tunnus puuttuu (app_domains.task_token). Yksikään verkkotunnus ei saa varmennetta.",
         "late": "✗ Ei ole käynyt {when} jälkeen. Uudet verkkotunnukset eivät saa varmennetta. Tietoturva-sivulla on tapahtuma.",
-        "fine": "✓ Toimii. Kävi viimeksi {when}: {issued} varmennetta haettu, {present} tarkistettu.",
+        "fine": "✓ Toimii. Kävi viimeksi {when}. Haettuja varmenteita: {issued}, tarkistettuja: {present}.",
         "waiting": "Käytössä, ei vielä käynyt.",
         "never": "ei koskaan"
       },
@@ -31899,6 +31900,7 @@
     "domains.state.suspended": "Keskeytetty",
     "domains.state.declined": "Hylätty",
     "domains.state.ended": "Päättynyt",
+    "domains.state.certificateFailed": "Varmenne epäonnistui, yritetään uudelleen",
     "domains.whose.owner": "Sinun vuorosi:",
     "domains.whose.node": "Palvelimen vuoro:",
     "domains.whose.operator": "Ylläpitäjän vuoro:",
@@ -31936,7 +31938,7 @@
     "domains.done.primary": "Pääverkkotunnus vaihtui.",
     "domains.done.others": "Tallennettu.",
     "domains.done.removed": "Poistettu.",
-    "domains.refused.INVALID_DOMAIN": "Palvelin ei voi käyttää tätä verkkotunnusta. Anna se ilman https://-alkua, esimerkiksi kalenteri.example.fi.",
+    "domains.refused.INVALID_DOMAIN": "Palvelin ei voi käyttää tätä verkkotunnusta. Anna rekisteröity verkkotunnus ilman https://-alkua, esimerkiksi kalenteri.example.fi. Nimet kuten .local, .test ja .invalid eivät ole rekisteröityjä verkkotunnuksia.",
     "domains.refused.DOMAIN_OF_THIS_NODE": "Nimi kuuluu tälle palvelimelle itselleen. Anna verkkotunnus, jonka omistat.",
     "domains.refused.DOMAIN_TAKEN": "Toisella tämän palvelimen sovelluksella on jo tämä verkkotunnus.",
     "domains.refused.DOMAIN_ALREADY_ADDED": "Sovelluksella on jo tämä verkkotunnus.",
