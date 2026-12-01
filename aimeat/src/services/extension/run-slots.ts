@@ -24,6 +24,8 @@
  *   if (!slot.ok) return refuse(503, slot.code, slot.message, slot.retryAfterSec);
  *   try { ... run ... } finally { slot.release(); }
  * @version-history
+ *   v1.3.1 — 2026-12-01 — visitorRunShareKey leaves the IPv4-mapped address to ipRateKey, which now
+ *     handles it for every limiter.
  *   v1.3.0 — 2026-10-31 — waitExtensionRunSlot: an AI call served by an extension provider takes a slot
  *     too, and waits for one rather than being refused (secaudit2026oct31w2 round 10, W2-16).
  *   v1.2.0 — 2026-10-27 — createRunQueue and SELLER_RUNS_PER_RUN: the seller runs one buying run's
@@ -118,11 +120,10 @@ export async function waitExtensionRunSlot(
  * The share a visitor (no sign-in) on a public action is counted under: the client as the visitor
  * rate limiter keys it, an IPv6 address by its /64 network (ipRateKey), so one host does not hold
  * many shares by rotating its 64 host bits. An IPv4-mapped address (::ffff:a.b.c.d) is its IPv4
- * address, so every IPv4 visitor of a dual-stack socket keeps a share of its own.
+ * address (ipRateKey), so every IPv4 visitor of a dual-stack socket keeps a share of its own.
  */
 export function visitorRunShareKey(ip: string | undefined): string {
-    const mapped = ip ? /^::ffff:(\d{1,3}(?:\.\d{1,3}){3})$/i.exec(ip) : null;
-    return `visitor:${ipRateKey(mapped ? mapped[1] : ip)}`;
+    return `visitor:${ipRateKey(ip)}`;
 }
 
 /**

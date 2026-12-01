@@ -8,6 +8,8 @@
  * @usage app.use(rateLimit({ windowMs, max }, roleMultipliers))
  *        const loginLimit = rateLimit(() => ({ max: config.loginRateLimitMax, windowMs: config.loginRateLimitWindowMs }))
  * @version-history
+ *   v1.6.0 — 2026-12-01 — ipRateKey() keys an IPv4-mapped address (::ffff:a.b.c.d) by its IPv4
+ *     address; the /64 rule had put every IPv4 client of a dual-stack socket in one bucket.
  *   v1.5.0 — 2026-10-25 — secaudit2026oct22: the shared anonymous identity is keyed by address with
  *     the visitor multiplier, as a request without a credential is, so each visitor has a count of
  *     its own in anonymous mode.
@@ -34,9 +36,16 @@ import { isAnonymousPrincipal } from '../auth/anonymous-principal.js';
  * /64 network — providers hand out whole /64 (or larger) blocks to a single
  * customer, so without this an attacker rotates the 64 host bits to get an
  * unlimited supply of fresh buckets. IPv4 is keyed by the full address.
+ *
+ * An IPv4-mapped address (`::ffff:a.b.c.d`, what a dual-stack socket reports for an IPv4 client
+ * when no proxy names the client) is its IPv4 address. Its first 64 bits are all zero, so the /64
+ * rule put every IPv4 client of such a node in one bucket: five sign-in links per ten minutes
+ * for all of them together.
  */
 export function ipRateKey(ip: string | undefined): string {
     if (!ip) return 'unknown';
+    const mapped = /^::ffff:(\d{1,3}(?:\.\d{1,3}){3})$/i.exec(ip);
+    if (mapped) return mapped[1];
     if (!ip.includes(':')) return ip; // IPv4
     // Expand any `::` compression, then keep the first 4 hextets (the /64 network).
     const [head, tail = ''] = ip.split('::');
