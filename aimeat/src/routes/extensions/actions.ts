@@ -7,6 +7,8 @@
  *   node MCP tool aimeat_extension_invoke runs too, and render its answer as HTTP. Extracted from
  *   src/routes/extensions.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-01 — The header X-AIMEAT-Purchases names the purchase ids a call presents; the run reads
+ *     the paid ones of the gated app as ctx.caller.purchases (commerce/product-sale.ts).
  *   2026-11-21 — An agent's call of an action marked `decision: person` answers 202 with the approval
  *     request the person allows (services/extension/person-decision.ts); nothing ran.
  *   2026-11-08 — A refusal the script named (EXTENSION_REFUSED) carries the script's code as
@@ -115,6 +117,13 @@ export function registerExtensionActionRoutes(router: Router, config: AimeatConf
   });
 
   /**
+   * The purchase ids a call presents: the header X-AIMEAT-Purchases, comma-separated, at most five.
+   * They are only read: the run gets the paid ones of the app the extension gates.
+   */
+  const presentedPurchases = (req: Request): string[] =>
+    String(req.header('x-aimeat-purchases') ?? '').split(',').map(s => s.trim()).filter(Boolean).slice(0, 5);
+
+  /**
    * Run one action for this request and answer it. `:extName` may pin a version (`name@1.2.0`): the
    * call then runs that kept version's code, with the live record's status, settings and instances.
    */
@@ -139,6 +148,7 @@ export function registerExtensionActionRoutes(router: Router, config: AimeatConf
         scopes: [...session.scopes],
         appGrantId: req.auth!.app_grant ?? null,
       },
+      purchases: presentedPurchases(req),
       paywall: {
         res,
         payToken: req.header('x-aimeat-pay-token') ?? undefined,
@@ -202,6 +212,7 @@ export function registerExtensionActionRoutes(router: Router, config: AimeatConf
       method: req.method, input: (req.body ?? {}) as Record<string, unknown>,
       caller: { gaii: nobody, metered: nobody, owner: '', kind: 'anonymous', roles: [], scopes: [], appGrantId: null },
       paywall: { res },
+      purchases: presentedPurchases(req),
       correlationId: req.header('x-aimeat-correlation') ?? null,
       // A visitor has no account: its share of the run slots is counted per client address.
       admission: { account: visitorRunShareKey(req.ip) },
@@ -238,6 +249,7 @@ export function registerExtensionActionRoutes(router: Router, config: AimeatConf
       caller: { gaii: p.partyRef, metered: p.partyRef, owner: p.partyRef, kind: 'party', roles: [], scopes: [], appGrantId: null },
       party: { appId: p.appId, appOwner: p.owner, ref: p.partyRef, name: p.party.name, displayName: p.party.displayName },
       paywall: { res },
+      purchases: presentedPurchases(req),
       correlationId: req.header('x-aimeat-correlation') ?? null,
       // A party has no account: its share of the run slots is its own.
       admission: { account: p.partyRef },

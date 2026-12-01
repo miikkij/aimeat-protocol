@@ -14,6 +14,7 @@
  *   - setCorsHeaders(): writes Allow-Origin/Methods/Headers/Expose headers
  *
  * @version-history
+ *   2026-12-01 — A preflight allows X-AIMEAT-Purchases, which an app page sends to its own extension.
  *   2026-11-04 — No getMemory fallback for a storage without getMemoryMeta: it is required on Storage
  *     (codebase analysis 2026-11-03, item D-e).
  *   2026-11-04 — A memory key's origin list is read from the record's metadata (getMemoryMeta), not
@@ -119,7 +120,8 @@ function setCorsHeaders(res: { setHeader(name: string, value: string): void }, o
     // MCP 2026-07-28 requires MCP-Protocol-Version, Mcp-Method and Mcp-Name on every request POST
     // (SEP-2243). Mcp-Param-* headers have tool-defined names a static list cannot name; the SDK's
     // browser clients skip that mirroring for exactly this reason.
-    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, Idempotency-Key, mcp-session-id, MCP-Protocol-Version, Mcp-Method, Mcp-Name');
+    // X-AIMEAT-Purchases: the purchase ids an app page presents to its own extension (routes/extensions/actions.ts).
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, Idempotency-Key, mcp-session-id, MCP-Protocol-Version, Mcp-Method, Mcp-Name, X-AIMEAT-Purchases');
     res.setHeader('Access-Control-Expose-Headers', 'mcp-session-id');
 }
 

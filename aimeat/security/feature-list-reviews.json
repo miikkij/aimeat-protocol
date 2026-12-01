@@ -151,7 +151,7 @@
       "digest": "sha256:22e937b19f00947892081e3d"
     },
     "8. Automation: schedules, workflows and extensions": {
-      "reviewedOn": "2026-11-28",
+      "reviewedOn": "2026-12-01",
       "watches": [
         "aimeat/src/services/hooks.ts",
         "aimeat/src/mcp/agent-schedules.ts",
@@ -169,7 +169,7 @@
         "aimeat/src/services/packages/sale/package-grant-keys.ts",
         "aimeat/src/services/packages/sale/package-grant-key-migration.ts"
       ],
-      "digest": "sha256:3d96b7ba28fe32f1607dce0b"
+      "digest": "sha256:b0defa429ddc09e74c3430df"
     },
     "9. AI on the node": {
       "reviewedOn": "2026-11-27",
@@ -201,7 +201,7 @@
       "digest": "sha256:971a873f9e2cfef7c14ae308"
     },
     "10. Apps": {
-      "reviewedOn": "2026-11-28",
+      "reviewedOn": "2026-12-01",
       "watches": [
         "aimeat/src/services/app/config.ts",
         "aimeat/src/routes/apps/read.ts",
@@ -222,10 +222,10 @@
         "aimeat/src/services/dependency-map.ts",
         "aimeat/src/services/app/rollback-ops.ts"
       ],
-      "digest": "sha256:5ad3a2f1794b5af1b68f6d49"
+      "digest": "sha256:7f256b07458aa2f90922dc64"
     },
     "11. Served libraries and the Design Book": {
-      "reviewedOn": "2026-11-28",
+      "reviewedOn": "2026-12-01",
       "watches": [
         "aimeat/src/data/library-packs",
         "aimeat/src/tool-catalog/definitions/designbook.ts",
@@ -234,7 +234,7 @@
         "aimeat/src/routes/themes.ts",
         "aimeat/src/routes/ui-components.ts"
       ],
-      "digest": "sha256:49629b43b15ad8d91933e494"
+      "digest": "sha256:bd4eb1198d4112d11f624fe3"
     },
     "12. Messages, contacts and email": {
       "reviewedOn": "2026-11-28",
@@ -278,7 +278,7 @@
       "digest": "sha256:341e90452d4a4a76a49e5a3b"
     },
     "14. Economy, marketplace and payments": {
-      "reviewedOn": "2026-11-28",
+      "reviewedOn": "2026-12-01",
       "watches": [
         "aimeat/src/tool-catalog/definitions/commerce.ts",
         "aimeat/src/tool-catalog/definitions/exchange.ts",
@@ -293,7 +293,7 @@
         "aimeat/src/routes/agents/purchase-limit.ts",
         "aimeat/src/commerce/session-record.ts"
       ],
-      "digest": "sha256:bf6f1c19ea9414963280c8b2"
+      "digest": "sha256:93ecce0d66e70c46f07d400f"
     },
     "15. Bookkeeping and business": {
       "reviewedOn": "2026-11-22",
@@ -1031,7 +1031,7 @@
       "aimeat/src/services/schedule/run-limit.ts": "2b44c8c159d741d9",
       "aimeat/src/services/schedule/types.ts": "f90eef7c590ee88f",
       "aimeat/src/services/schedule/write.ts": "e964d8ddc942e30d",
-      "aimeat/src/tool-catalog/definitions/extensions-cortex.ts": "124a014b29131e4e",
+      "aimeat/src/tool-catalog/definitions/extensions-cortex.ts": "3b6cd7021503976c",
       "aimeat/src/routes/schedules.ts": "445717db006e0f07",
       "aimeat/src/routes/workflows.ts": "efaf105d6380eca6",
       "aimeat/src/routes/cortex.ts": "05d7830ff08fc276",
@@ -1073,7 +1073,7 @@
     "10. Apps": {
       "aimeat/src/services/app/config.ts": "40bbad5aede08707",
       "aimeat/src/routes/apps/read.ts": "9d259e1d72b2589d",
-      "aimeat/src/tool-catalog/definitions/app-manage.ts": "2dbf9637d5bc66f8",
+      "aimeat/src/tool-catalog/definitions/app-manage.ts": "c258129c707c1ba8",
       "aimeat/src/tool-catalog/definitions/apps-publish.ts": "fe5938f7a46b5409",
       "aimeat/src/services/app/fork-gate.ts": "532f9095f35a4de8",
       "aimeat/src/services/design-book/grown-genre.ts": "0d632fb12ce38db0",
@@ -1107,7 +1107,7 @@
       "aimeat/src/data/library-packs/sdk-validate.ts": "f5d19d902b3f8c86",
       "aimeat/src/data/library-packs/sdk-webhook.ts": "e8cd8123c3d9d65a",
       "aimeat/src/data/library-packs/sdk-workflows.ts": "f4a79e184d275a7e",
-      "aimeat/src/data/library-packs/sdk.ts": "46f0a9915627b0ce",
+      "aimeat/src/data/library-packs/sdk.ts": "c315ff525d2ee763",
       "aimeat/src/data/library-packs/translations.ts": "6cc2d2562515c967",
       "aimeat/src/data/library-packs/types.ts": "e9a3a4616aabd40e",
       "aimeat/src/data/library-packs/vendored-creative.ts": "5c1eacfebbd695a9",
@@ -1178,7 +1178,7 @@
     "14. Economy, marketplace and payments": {
       "aimeat/src/tool-catalog/definitions/commerce.ts": "3221b41ddcf0225e",
       "aimeat/src/tool-catalog/definitions/exchange.ts": "c3c1c9721aefc495",
-      "aimeat/src/routes/commerce-webhooks.ts": "5b4f839af1b998e2",
+      "aimeat/src/routes/commerce-webhooks.ts": "ce395f13440bf188",
       "aimeat/src/services/morsel.ts": "3d5e33c362495127",
       "aimeat/src/routes/commerce.ts": "56b0065a54d36e24",
       "aimeat/src/routes/exchange.ts": "24b56cee74596649",

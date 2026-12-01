@@ -13,6 +13,8 @@
  * @usage <script src="/v1/libs/aimeat-auth.js"></script><script src="/v1/libs/aimeat-data.js"></script>
  *   await AIMEAT.data.set('key', { value }); await AIMEAT.data.get('key');
  * @version-history
+ *   v1.10.0 — 2026-12-01 — action() sends the purchase ids this browser holds for the app (the header
+ *     X-AIMEAT-Purchases), so the app's extension reads the paid ones as ctx.caller.purchases.
  *   2026-11-28 — Comment only: action() has a JSDoc block.
  *   v1.9.0 — 2026-11-21 — set(key, value, { expectedVersion }) sends the node's optimistic lock
  *     (it went as an unknown field and locked nothing); patch(key, patch, { ifVersion }) merges fields
@@ -62,6 +64,7 @@
 import { NODE_URL, NODE_ID, APEX_URL } from '../_core/config.js';
 import { publicFetch } from '../_core/public-fetch.js';
 import { appRef } from '../_core/app-ref.js';
+import { thisApp, purchasesHeader } from '../_core/purchases.js';
 import { makeSession } from '../_core/session.js';
 const { authFetch } = makeSession('aimeat-data.js');
 import { attach } from '../_core/namespace.js';
@@ -571,14 +574,17 @@ const data = {
     const parts = String(ext).split('/');
     const segments = parts.length === 3 ? [parts[0] + '/' + parts[1], parts[2]] : parts;
     const path = '/v1/ext/' + segments.map(encodeURIComponent).join('/') + '/' + encodeURIComponent(actionId);
-    const opts = { method: 'POST', body: JSON.stringify(input || {}) };
+    // The purchases this browser holds for the app go with the call, so the extension reads the paid
+    // ones as ctx.caller.purchases (_core/purchases.js).
+    const held = purchasesHeader(thisApp());
+    const opts = { method: 'POST', body: JSON.stringify(input || {}), headers: held };
     const auth = window.AIMEAT && window.AIMEAT.auth;
     const signedIn = !!(auth && auth.getSession && auth.getSession());
     let res;
     if (signedIn) {
       res = await authFetch(path, opts);
     } else {
-      const r = await fetch(NODE_URL + path, { ...opts, headers: { 'Content-Type': 'application/json' } });
+      const r = await fetch(NODE_URL + path, { ...opts, headers: { 'Content-Type': 'application/json', ...held } });
       res = await r.json().catch(() => ({ ok: false, error: { code: 'HTTP_' + r.status, message: 'The action did not answer (HTTP ' + r.status + ').' } }));
     }
     if (!res || !res.ok) throw refusal(res, 'The action failed.', 'EXTENSION_ERROR');

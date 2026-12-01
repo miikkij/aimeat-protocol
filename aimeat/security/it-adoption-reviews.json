@@ -105,7 +105,7 @@
       "digest": "sha256:64fbf69f68e450fe5aaced0e"
     },
     "07-security.md": {
-      "reviewedOn": "2026-11-22",
+      "reviewedOn": "2026-12-01",
       "watches": [
         "aimeat/src/config/posture.ts",
         "aimeat/src/middleware/cors.ts",
@@ -117,7 +117,7 @@
         "aimeat/src/services/eudiw.ts",
         "aimeat/src/services/skill/publish-gate.ts"
       ],
-      "digest": "sha256:f98d1f6bc4eff91c6f564839"
+      "digest": "sha256:0f6f1613e08fd1761b68ab93"
     },
     "08-threat-model.md": {
       "reviewedOn": "2026-11-22",
@@ -387,7 +387,7 @@
     },
     "07-security.md": {
       "aimeat/src/config/posture.ts": "3d8a72310411e7ad",
-      "aimeat/src/middleware/cors.ts": "31b4016d9952255a",
+      "aimeat/src/middleware/cors.ts": "ead0491aaa75631d",
       "aimeat/src/utils/env-validator.ts": "6c998080a8228338",
       "docs/security/verification-matrix.md": "4f9f1e7494122478",
       "aimeat/src/services/sign-in-policy.ts": "abdf689f004d2cac",

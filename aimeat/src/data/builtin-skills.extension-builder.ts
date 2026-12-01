@@ -228,6 +228,11 @@ name answers 409 AMBIGUOUS_NAME and the full name is the one to use.
   credential holds). The node also resolves \`ctx.caller.adult\` (\`{ verified, method, at }\`, never a
   birth date) and \`ctx.caller.subscriptions\` (the caller's running subscriptions to this
   extension's plans): gate adult and subscribed content on these, never on the input.
+- An extension that gates an app (\`config.app\`) also gets \`ctx.caller.purchases\`: the paid
+  purchases the call presented, of one product of that app sold once to a buyer with no account
+  (\`[{ purchase, product, refs }]\`; the owner declares products with \`aimeat_app_manage\` action
+  \`products_set\`, and \`AIMEAT.data.action()\` sends the ids the browser holds). Set for a visitor
+  too. Hand out paid content on it; never write a payment check or a signature of your own.
 - An action needs a signed-in caller unless the manifest says \`public: true\` on it. A public action
   also answers a visitor with no account, read-only: \`ctx.caller.anonymous\` is true, memory writes
   throw VISITOR_READ_ONLY, and the capabilities that act for a person are absent. It takes no price

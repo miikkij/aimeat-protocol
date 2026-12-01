@@ -37,6 +37,8 @@
  * @usage
  *   const out = await applyOwnerLegalUpdate(storage, { ownerGaii, filename }, { legal: body.legal, actor });
  * @version-history
+ *   v1.3.0 — 2026-12-01 — appSellsForMoney also counts a product sold once (services/app/products.ts)
+ *     and a role with a price (members.ts RoleSale): both are a sale the seller answers for.
  *   v1.2.4 — 2026-11-21 — appSellsForMoney reads the tools document by appToolsKey(), not a hand-built
  *     key (check:single-entry rule app-record-key); the key is the same.
  *   v1.2.3 — 2026-11-08 — legalReadiness and LegalReadiness moved to ./app-build/legal-readiness.ts
@@ -65,6 +67,9 @@ import { appDisplayName } from './agent-surfaces.js';
 import { AppToolsDocSchema, toolMoneyPrices, appToolsKey } from '../../models/app-tool-schemas.js';
 import { provenanceForWrite, provenanceDeclarationRefusal, ProvenanceScopeError, type DeclaredProvenance } from '../ai/provenance.js';
 import { logger } from '../../utils/logger.js';
+import { localAccountName } from '../../utils/gaii.js';
+import { readAppProducts } from './products.js';
+import { getCarryPlan } from './members.js';
 import { escapeHtml as esc } from '../../utils/html-escape.js';
 import { legalReadiness, type LegalReadiness } from '../app-build/legal-readiness.js';
 export { legalReadiness, type LegalReadiness };
@@ -208,6 +213,11 @@ export function stripLegalContent(manifest: AppManifest): AppManifest {
  */
 export async function appSellsForMoney(storage: Storage, app: Pick<AppRecord, 'ownerGaii' | 'filename'>): Promise<boolean> {
   try {
+    // A product sold once (services/app/products.ts) or a role with a price (members.ts RoleSale)
+    // is a sale as much as a priced tool is.
+    const appId = `${localAccountName(app.ownerGaii)}/${app.filename}`;
+    if ((await readAppProducts(storage, appId))?.products.length) return true;
+    if (Object.keys((await getCarryPlan(storage, appId))?.sale ?? {}).length) return true;
     const rec = await storage.getMemory(app.ownerGaii, appToolsKey(app.filename));
     if (!rec) return false;
     const parsed = AppToolsDocSchema.safeParse(rec.value);

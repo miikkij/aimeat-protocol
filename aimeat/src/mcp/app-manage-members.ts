@@ -19,6 +19,7 @@
  *   v1.11.0 — 2026-11-28 — rollback passes `publishingApp`, the app a role-'app' bearer names, to
  *     rollbackAppFor (secaudit2026nov26).
  *   v1.10.1 — 2026-11-28 — criteria_set passes `still_hold` to writeCriteriaFor.
+ *   v1.11.0 — 2026-12-01 — products_get, products_set, purchases and sale_check (services/app/product-ops.ts).
  *   v1.10.0 — 2026-11-27 — member_plan_set passes `sale`, the roles the owner sells (commerce/membership-sale.ts).
  *   v1.10.0 — 2026-11-28 — scenarios_set is gone with the node's playtest (Jouni, 2026-11-28).
  *   v1.9.0 — 2026-11-26 — scenarios_set calls writeScenariosFor (services/app/design-spec-ops.ts).
@@ -42,6 +43,7 @@ import {
   rosterAuditTrail, cancelInvite,
 } from '../services/app/roster-ops.js';
 import { setCarryPlan, setMember, removeRosterMember } from '../services/app/roster-write.js';
+import { readProductsOp, setProductsOp, readSalesOp, readSaleCheckOp } from '../services/app/product-ops.js';
 import { listAppBuilders, setAppBuilder, removeAppBuilder } from '../services/app/dev-grant-ops.js';
 import { readDesignSpecFor, writeDesignSpecFor, writeCriteriaFor, clearDesignSpecFor } from '../services/app/design-spec-ops.js';
 import { rollbackAppFor } from '../services/app/rollback-ops.js';
@@ -111,6 +113,15 @@ export async function appManageMemberAction(
       if (present(args.manage_roles)) body.manageRoles = args.manage_roles;
       return opAnswer(await setCarryPlan(storage, config, caller, ref, body));
     }
+    // What the app sells once to a buyer with no account (services/app/product-ops.ts), as its routes do.
+    case 'products_get':
+      return opAnswer(await readProductsOp(storage, config, caller, ref));
+    case 'products_set':
+      return opAnswer(await setProductsOp(storage, config, caller, ref, pick(args, ['products', 'open'])));
+    case 'purchases':
+      return opAnswer(await readSalesOp(storage, config, caller, ref, { limit: args.limit, offset: args.offset, status: args.purchase_status }));
+    case 'sale_check':
+      return opAnswer(await readSaleCheckOp(storage, config, caller, ref));
     case 'member_sweep':
       return opAnswer(await sweepRoster(storage, config, caller, ref));
     case 'member_me':

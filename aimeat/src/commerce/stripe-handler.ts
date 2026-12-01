@@ -20,6 +20,8 @@
  * @structure STRIPE_HANDLER_ID · stripeIdempotencyKey · stripePaymentHandler · stripeApi (module-local)
  * @usage registerPaymentHandler(stripePaymentHandler(config));
  * @version-history
+ *   2026-12-01 — sellerKeyMode: whether the seller's stored key charges in Stripe's test mode
+ *     (commerce/product-sale.ts, services/app/sale-readiness.ts).
  *   2026-10-30 — A credit card payment on a seller's own Stripe account, which only that seller
  *     attests, no longer records the buyer as an adult by itself: the buyer confirms it with one press
  *     (recordCreditCardAdult → commerce/card-adult-ask.ts). A payment on an operator's own account
@@ -84,6 +86,17 @@ export function sellerKey(config: EncryptionConfig, seller: { psp?: unknown } | 
     );
   }
   return key;
+}
+
+/**
+ * Which Stripe mode the seller's stored key charges in: `live`, `test`, or `none` when no key is
+ * stored or it cannot be opened. Read from the key's own prefix (`sk_test_`, `rk_test_`), which is
+ * how Stripe names a test key; any other stored key is taken as live. The key itself never leaves.
+ */
+export function sellerKeyMode(config: EncryptionConfig, psp: unknown): 'live' | 'test' | 'none' {
+  const key = openPspSecret(config, (psp as { secretKey?: unknown } | undefined)?.secretKey);
+  if (!key) return 'none';
+  return /^(sk|rk)_test_/.test(key) ? 'test' : 'live';
 }
 
 /** What the buyer reads when Stripe refuses for a reason on the seller's side or Stripe's own. */

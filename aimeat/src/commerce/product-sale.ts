@@ -1,0 +1,427 @@
+/**
+ * @file src/commerce/product-sale.ts
+ * @author Jouni Miikki
+ * SPDX-License-Identifier: MIT
+ * @description One product of an app sold once, to a buyer who needs no account: the purchase, its
+ *   payment on the app owner's own Stripe, and the question an app asks afterwards: is this paid.
+ *
+ *   1. openProductPurchase (POST /v1/apps/:owner/:filename/purchases): the buyer names a product of
+ *      the app (services/app/products.ts) and, when the payment is for one thing, that thing (`ref`).
+ *      The node keeps a purchase record and opens Stripe's own card page on the owner's Stripe
+ *      account for exactly the product's price. The page returns to the address the app gave, so the
+ *      buyer comes back to the app that sold.
+ *   2. completeProductPurchase: when the buyer comes back (POST …/purchases/:id/complete with the
+ *      Stripe session id) or, when they never do, from the seller's webhook
+ *      (stripe-checkout-complete.ts). The payment is read back from Stripe by the card page handler's
+ *      collect: paid, for this purchase, in this amount. Nothing the caller sends says it was paid.
+ *   3. readProductPurchase and useProductPurchase: the purchase id is what the buyer holds. Whoever
+ *      holds it reads the purchase and binds its things, so a link that carries it can be given to
+ *      somebody else (a gift). One payment covers `uses` things; each is named by a `ref` the app
+ *      chooses, the same ref again keeps its place, and a ref past the last place is refused.
+ *
+ *   TEST AND LIVE. A purchase paid in Stripe's test mode, or on the test money rail, is marked
+ *   `test`. It reads as paid only while the seller's own key is a test key (or the node runs the
+ *   test money rail and the seller has no key). The day the seller stores a live key, every test
+ *   purchase stops opening anything, with no step for the app to forget.
+ *
+ *   A REFUND ENDS IT. The seller's `charge.refunded` ends the purchase the payment made
+ *   (endProductPurchasesByCharge).
+ *
+ *   THE RECORD. Platform namespace `app-product-purchase`, key
+ *   `appprodpur.<app key segment>.<purchase id>`, private. It holds no name and no address: the
+ *   buyer is whoever holds the id.
+ *
+ *   LIFECYCLE. sweepProductPurchases (the hourly member sweep) deletes an open purchase after 23
+ *   hours, a refunded one after 30 days and a paid one 30 days after its right ended. A paid
+ *   purchase with no end stays until the app or its author's account is removed
+ *   (deleteProductPurchasesOfApp, eraseProductPurchasesOf).
+ * @structure NS_PRODUCT_PURCHASE · ProductPurchase · PurchaseView · isProductPurchaseId ·
+ *   appOfProductBuyer · openProductPurchase · completeProductPurchase · readProductPurchase ·
+ *   useProductPurchase · purchasesForCall · listProductPurchases · endProductPurchasesByCharge ·
+ *   sweepProductPurchases · deleteProductPurchasesOfApp · eraseProductPurchasesOf
+ * @version-history
+ *   v1.0.0 — 2026-12-01 — Initial (wish-stripe-maksujen-nopea-k-ytt-notto-sovelluksiin-maksupohja-ja).
+ */
+import { randomUUID } from 'node:crypto';
+import type { AimeatConfig } from '../config.js';
+import type { Storage } from '../storage/interface.js';
+import type { CheckoutSessionRecord } from './types.js';
+import { CommerceError } from './errors.js';
+import { getPaymentHandler } from './payment-handlers.js';
+import { STRIPE_CHECKOUT_HANDLER_ID, openStripeCheckout } from './stripe-checkout.js';
+import { TEST_MONEY_HANDLER_ID } from './test-money-handler.js';
+import { sellerKeyMode } from './stripe-handler.js';
+import { readAppProducts, listProductAppsOf, type AppProduct } from '../services/app/products.js';
+import { resolveOwnerAppRef, appDisplayName } from '../services/app/app-ref.js';
+import { appKeySegment, equalAppId, canonicalAppId } from '../services/app/record-keys.js';
+import { updateRecord, UNCHANGED } from '../services/record-cas.js';
+import { resolveGhii } from '../utils/ghii-resolver.js';
+import { localAccountName } from '../utils/gaii.js';
+import { logger } from '../utils/logger.js';
+
+export const NS_PRODUCT_PURCHASE = 'app-product-purchase';
+const KEY_PREFIX = 'appprodpur.';
+// Under a day: Stripe refuses a card page whose expiry is 24 hours or more from its creation.
+const OPEN_MS = 23 * 3_600_000;
+const KEEP_ENDED_MS = 30 * 86_400_000;
+const DAY_MS = 86_400_000;
+/** What `aimeat_buyer` says in the card page's metadata: the app the purchase belongs to. */
+const BUYER_PREFIX = 'guest:app-product:';
+const OWNER_RE = /^[A-Za-z0-9_-]{1,60}$/;
+const FILENAME_RE = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,99}$/;
+/** A thing a payment is for, as the app names it: printable, no spaces, at most 200 characters. */
+const REF_RE = /^[\x21-\x7e]{1,200}$/;
+
+export interface ProductPurchase {
+  id: string;
+  appId: string;
+  product: string;
+  title: string;
+  amount: number;
+  currency: string;
+  uses: number;
+  /** The things this payment covers so far, in the order they were bound. */
+  refs: string[];
+  status: 'open' | 'paid' | 'refunded';
+  /** The Stripe card pages the node opened for this purchase; only these complete it. */
+  cardPages: string[];
+  /** Paid in Stripe's test mode or on the test money rail. */
+  test?: boolean;
+  trackingCode?: string;
+  validDays?: number;
+  createdAt: string;
+  /** Until when an open purchase can be paid. */
+  expiresAt: string;
+  paidAt?: string;
+  /** When the right ends; absent when it has no end. */
+  validUntil?: string;
+  refundedAt?: string;
+}
+
+/** The purchase as its holder and the app read it. */
+export interface PurchaseView {
+  purchase: string;
+  product: string;
+  title: string;
+  /** Paid, not refunded, not past its end, and not a test payment on a live seller. */
+  paid: boolean;
+  /** Why it is not paid, when it is not: OPEN, REFUNDED, EXPIRED or TEST_PURCHASE. */
+  reason?: 'OPEN' | 'REFUNDED' | 'EXPIRED' | 'TEST_PURCHASE';
+  test: boolean;
+  uses: number;
+  uses_left: number;
+  refs: string[];
+  paid_at: string | null;
+  valid_until: string | null;
+}
+
+export const isProductPurchaseId = (id: string): boolean => /^ap_[a-f0-9]{24}$/.test(id);
+const keyOf = (appId: string, id: string) => `${KEY_PREFIX}${appKeySegment(appId)}.${id}`;
+const prefixOf = (appId: string) => `${KEY_PREFIX}${appKeySegment(appId)}.`;
+const parse = (v: unknown): ProductPurchase | null => {
+  const p = v as ProductPurchase | undefined;
+  return p && typeof p.id === 'string' && typeof p.appId === 'string' && Array.isArray(p.refs) ? p : null;
+};
+
+/** The app a card page's `aimeat_buyer` names, for the webhook; null when it names none. */
+export function appOfProductBuyer(buyer: string): string | null {
+  return buyer.startsWith(BUYER_PREFIX) ? buyer.slice(BUYER_PREFIX.length) : null;
+}
+
+interface SoldProduct { appId: string; owner: string; filename: string; sellerGhii: string; product: AppProduct; open: boolean }
+
+/** The app and its product as the sale reads them, or the refusal that names what is missing. */
+async function readSoldProduct(storage: Storage, config: AimeatConfig, appRef: string, productId: string): Promise<SoldProduct> {
+  const resolved = await resolveOwnerAppRef(storage, String(appRef ?? ''));
+  const slash = resolved.indexOf('/');
+  const owner = slash > 0 ? resolved.slice(0, slash) : '';
+  const filename = slash > 0 ? resolved.slice(slash + 1) : '';
+  if (!OWNER_RE.test(owner) || !FILENAME_RE.test(filename)) throw new CommerceError('APP_NOT_FOUND', 404, 'No such app.');
+  const sellerGhii = await resolveGhii(storage, owner, config);
+  if (!(await storage.getApp(sellerGhii, filename))) throw new CommerceError('APP_NOT_FOUND', 404, `No app ${owner}/${filename} on this node.`);
+  const appId = `${owner}/${filename}`;
+  const declared = await readAppProducts(storage, appId);
+  const product = declared?.products.find(p => p.id === productId);
+  if (!declared || !product) {
+    throw new CommerceError('PRODUCT_NOT_FOUND', 404, `${appDisplayName(filename)} sells no product "${String(productId).slice(0, 40)}".`);
+  }
+  return { appId, owner, filename, sellerGhii, product, open: declared.open };
+}
+
+/** The purchase as Stripe's card page reads a checkout: the amount, the title, the metadata. */
+function asCheckout(p: ProductPurchase): CheckoutSessionRecord {
+  return {
+    id: p.id, status: 'open', total: p.amount, currency: p.currency, buyerGhii: `${BUYER_PREFIX}${canonicalAppId(p.appId)}`,
+    items: [{ kind: 'app-product', agent: p.appId, offerId: p.product, quantity: 1, title: p.title, unitPrice: p.amount }],
+    expiresAt: p.expiresAt, updatedAt: p.createdAt, createdAt: p.createdAt,
+  } as unknown as CheckoutSessionRecord;
+}
+
+function record(p: ProductPurchase) {
+  const now = new Date().toISOString();
+  return {
+    key: keyOf(p.appId, p.id), ownerGaii: NS_PRODUCT_PURCHASE, value: p as unknown as Record<string, unknown>, visibility: 'private' as const,
+    tags: ['app-product'], ttlHours: null, version: 1, createdAt: now, updatedAt: now,
+  };
+}
+
+/** Whether the seller charges in test mode now: a test key, or no key on a node that runs the test money rail. */
+function sellerInTestMode(config: AimeatConfig, psp: unknown): boolean {
+  const mode = sellerKeyMode(config, psp);
+  return mode === 'test' || (mode === 'none' && !!getPaymentHandler(TEST_MONEY_HANDLER_ID));
+}
+
+function view(p: ProductPurchase, sellerTest: boolean, now = Date.now()): PurchaseView {
+  const reason: PurchaseView['reason'] = p.status === 'open' ? 'OPEN'
+    : p.status === 'refunded' ? 'REFUNDED'
+      : p.validUntil && Date.parse(p.validUntil) < now ? 'EXPIRED'
+        : p.test && !sellerTest ? 'TEST_PURCHASE' : undefined;
+  return {
+    purchase: p.id, product: p.product, title: p.title, paid: !reason, ...(reason ? { reason } : {}),
+    test: !!p.test, uses: p.uses, uses_left: Math.max(0, p.uses - p.refs.length), refs: [...p.refs],
+    paid_at: p.paidAt ?? null, valid_until: p.validUntil ?? null,
+  };
+}
+
+async function sellerPsp(storage: Storage, sellerGhii: string): Promise<unknown> {
+  return (await storage.getMemory(sellerGhii, 'commerce.psp'))?.value ?? undefined;
+}
+
+/**
+ * Open the purchase and its card page. `returnUrl` is where the buyer comes back, with
+ * `aimeat_checkout=<purchase id>&stripe_session=<cs id>` after paying and `cancelled=1` when they
+ * gave up. `ref` names the one thing the payment is for; a pack leaves it out and binds later.
+ */
+export async function openProductPurchase(
+  storage: Storage, config: AimeatConfig,
+  a: { appRef: string; product: string; ref?: string; email?: string; returnUrl: string },
+): Promise<{ purchase: string; url: string | null; testMoney?: true }> {
+  const sold = await readSoldProduct(storage, config, a.appRef, a.product);
+  if (!sold.open) throw new CommerceError('SALE_NOT_OPEN', 409, `${appDisplayName(sold.filename)} has not opened its sale yet.`);
+  if (a.ref !== undefined && !REF_RE.test(a.ref)) throw new CommerceError('INVALID_INPUT', 400, 'ref must be 1 to 200 printable characters with no space.');
+  const email = typeof a.email === 'string' ? a.email.trim() : '';
+  const now = new Date();
+  const p: ProductPurchase = {
+    id: `ap_${randomUUID().replace(/-/g, '').slice(0, 24)}`, appId: sold.appId, product: sold.product.id,
+    title: `${appDisplayName(sold.filename)} · ${sold.product.title}`.slice(0, 250),
+    amount: sold.product.amount, currency: sold.product.currency, uses: sold.product.uses,
+    refs: a.ref !== undefined ? [a.ref] : [], status: 'open', cardPages: [],
+    ...(sold.product.validDays ? { validDays: sold.product.validDays } : {}),
+    createdAt: now.toISOString(), expiresAt: new Date(now.getTime() + OPEN_MS).toISOString(),
+  };
+  const psp = await sellerPsp(storage, sold.sellerGhii);
+  // The test money rail, where the node runs it, needs no card page: completion names the handler.
+  if (sellerKeyMode(config, psp) === 'none' && getPaymentHandler(TEST_MONEY_HANDLER_ID)) {
+    await storage.setMemory(record(p));
+    return { purchase: p.id, url: null, testMoney: true };
+  }
+  // The address only fills in the card page; the purchase record keeps none.
+  const page = await openStripeCheckout(config, asCheckout(p), psp, a.returnUrl, email ? { customerEmail: email.slice(0, 254) } : {});
+  p.cardPages = [page.stripeSession];
+  await storage.setMemory(record(p));
+  return { purchase: p.id, url: page.url };
+}
+
+/**
+ * Collect a purchase and mark it paid. `instrument` is the Stripe session id (`cs_…`), or, on a
+ * node running the test money rail, that rail's instrument. Paid already: answered as such, nothing
+ * charged again. `sellerGhii`, when the seller's webhook calls, must be the app's owner.
+ */
+export async function completeProductPurchase(
+  storage: Storage, config: AimeatConfig, appRef: string, id: string, instrument: unknown, opts: { handler?: string; sellerGhii?: string } = {},
+): Promise<{ already: boolean; view: PurchaseView }> {
+  const notFound = () => new CommerceError('NOT_FOUND', 404, 'No such purchase.');
+  if (!isProductPurchaseId(id)) throw notFound();
+  const appId = await resolveOwnerAppRef(storage, String(appRef ?? ''));
+  const p = parse((await storage.getMemory(NS_PRODUCT_PURCHASE, keyOf(appId, id)))?.value);
+  if (!p || !equalAppId(p.appId, appId)) throw notFound();
+  const sellerGhii = await resolveGhii(storage, p.appId.split('/')[0] ?? '', config);
+  if (opts.sellerGhii && opts.sellerGhii !== sellerGhii) throw notFound();
+  const psp = await sellerPsp(storage, sellerGhii);
+  if (p.status !== 'open') return { already: true, view: view(p, sellerInTestMode(config, psp)) };
+  if (Date.now() > Date.parse(p.expiresAt)) throw new CommerceError('PURCHASE_EXPIRED', 409, 'This purchase was opened more than a day ago. Start it again.');
+  const handlerId = opts.handler === TEST_MONEY_HANDLER_ID ? TEST_MONEY_HANDLER_ID : STRIPE_CHECKOUT_HANDLER_ID;
+  const handler = getPaymentHandler(handlerId);
+  if (!handler) throw new CommerceError('UNKNOWN_PAYMENT_HANDLER', 422, `Payment handler not available on this node: ${handlerId}`);
+  if (handlerId === STRIPE_CHECKOUT_HANDLER_ID && !(typeof instrument === 'string' && p.cardPages.includes(instrument))) {
+    throw new CommerceError('PAYMENT_MISMATCH', 409, 'That card payment was not made for this purchase.');
+  }
+  // The test money rail stands in for a card only for a seller with no key of their own.
+  if (handlerId === TEST_MONEY_HANDLER_ID && sellerKeyMode(config, psp) !== 'none') {
+    throw new CommerceError('PAYMENT_MISMATCH', 409, 'This seller takes card payments; the test money rail does not complete this purchase.');
+  }
+  const owner = localAccountName(sellerGhii);
+  const collected = await handler.collect({ config, storage }, {
+    buyerGhii: `${BUYER_PREFIX}${canonicalAppId(p.appId)}`, amount: p.amount, currency: p.currency, reference: p.id, fee: 0, instrument,
+    seller: { ghii: sellerGhii, owner, psp },
+  });
+  const test = handlerId === TEST_MONEY_HANDLER_ID || (typeof instrument === 'string' && instrument.startsWith('cs_test_'));
+  const paidAt = new Date();
+  // One completion marks it: the record changes on its version, so a webhook and a return that
+  // arrive together make one paid purchase.
+  let mine = false;
+  await updateRecord(storage, NS_PRODUCT_PURCHASE, keyOf(p.appId, id), parse, cur => {
+    mine = false;
+    if (!cur || cur.status !== 'open') return UNCHANGED;
+    mine = true;
+    return {
+      ...cur, status: 'paid' as const, trackingCode: collected.trackingCode, paidAt: paidAt.toISOString(),
+      ...(test ? { test: true } : {}),
+      ...(cur.validDays ? { validUntil: new Date(paidAt.getTime() + cur.validDays * DAY_MS).toISOString() } : {}),
+    };
+  }, { tag: 'app-product' });
+  const now = parse((await storage.getMemory(NS_PRODUCT_PURCHASE, keyOf(p.appId, id)))?.value) ?? p;
+  return { already: !mine, view: view(now, sellerInTestMode(config, psp)) };
+}
+
+/** Read one purchase of an app by its id. Unknown, or another app's: NOT_FOUND. */
+async function load(storage: Storage, appRef: string, id: string): Promise<ProductPurchase> {
+  const notFound = () => new CommerceError('NOT_FOUND', 404, 'No such purchase.');
+  if (!isProductPurchaseId(id)) throw notFound();
+  const appId = await resolveOwnerAppRef(storage, String(appRef ?? ''));
+  const p = parse((await storage.getMemory(NS_PRODUCT_PURCHASE, keyOf(appId, id)))?.value);
+  if (!p || !equalAppId(p.appId, appId)) throw notFound();
+  return p;
+}
+
+async function sellerTestOf(storage: Storage, config: AimeatConfig, appId: string): Promise<boolean> {
+  const sellerGhii = await resolveGhii(storage, appId.split('/')[0] ?? '', config);
+  return sellerInTestMode(config, await sellerPsp(storage, sellerGhii));
+}
+
+/** The purchase as its holder reads it. */
+export async function readProductPurchase(storage: Storage, config: AimeatConfig, appRef: string, id: string): Promise<PurchaseView> {
+  const p = await load(storage, appRef, id);
+  return view(p, await sellerTestOf(storage, config, p.appId));
+}
+
+/**
+ * Bind one thing to a paid purchase. The same `ref` again answers the same purchase and takes no
+ * new place; a ref past the last place is refused with USES_SPENT.
+ */
+export async function useProductPurchase(storage: Storage, config: AimeatConfig, appRef: string, id: string, ref: string): Promise<PurchaseView> {
+  if (typeof ref !== 'string' || !REF_RE.test(ref)) throw new CommerceError('INVALID_INPUT', 400, 'ref must be 1 to 200 printable characters with no space.');
+  const p = await load(storage, appRef, id);
+  const sellerTest = await sellerTestOf(storage, config, p.appId);
+  const before = view(p, sellerTest);
+  if (!before.paid) {
+    throw new CommerceError(before.reason === 'OPEN' ? 'NOT_PAID' : `PURCHASE_${before.reason}`, before.reason === 'OPEN' ? 402 : 409,
+      before.reason === 'OPEN' ? 'This purchase is not paid yet.' : `This purchase opens nothing any more (${before.reason}).`);
+  }
+  let spent = false;
+  await updateRecord(storage, NS_PRODUCT_PURCHASE, keyOf(p.appId, id), parse, cur => {
+    spent = false;
+    if (!cur || cur.refs.includes(ref)) return UNCHANGED;
+    if (cur.refs.length >= cur.uses) { spent = true; return UNCHANGED; }
+    return { ...cur, refs: [...cur.refs, ref] };
+  }, { tag: 'app-product' });
+  if (spent) throw new CommerceError('USES_SPENT', 409, `This purchase covers ${p.uses} and all of them are used.`);
+  return view(parse((await storage.getMemory(NS_PRODUCT_PURCHASE, keyOf(p.appId, id)))?.value) ?? p, sellerTest);
+}
+
+/**
+ * The paid purchases among the ids a call presented, for the extension that gates `appId`
+ * (services/extension/invoke.ts → ctx.caller.purchases). An id that is unknown, another app's or
+ * not paid is left out, and at most five are read.
+ */
+export async function purchasesForCall(storage: Storage, config: AimeatConfig, appId: string, ids: string[]): Promise<PurchaseView[]> {
+  const wanted = [...new Set(ids.filter(isProductPurchaseId))].slice(0, 5);
+  if (!wanted.length) return [];
+  const sellerTest = await sellerTestOf(storage, config, appId);
+  const out: PurchaseView[] = [];
+  for (const id of wanted) {
+    const p = parse((await storage.getMemory(NS_PRODUCT_PURCHASE, keyOf(appId, id)))?.value);
+    if (!p || !equalAppId(p.appId, appId)) continue;
+    const v = view(p, sellerTest);
+    if (v.paid) out.push(v);
+  }
+  return out;
+}
+
+/** The seller's view: the app's purchases, newest first, one page. Open ones are left out unless asked for. */
+export async function listProductPurchases(
+  storage: Storage, config: AimeatConfig, appId: string, opts: { limit?: number; offset?: number; status?: string } = {},
+): Promise<{ purchases: Array<PurchaseView & { status: ProductPurchase['status']; amount: number; currency: string; created_at: string; payment: string | null }>; total: number; offset: number; has_more: boolean }> {
+  const limit = Math.min(200, Math.max(1, opts.limit ?? 50));
+  const offset = Math.max(0, opts.offset ?? 0);
+  const sellerTest = await sellerTestOf(storage, config, appId);
+  const page = await storage.listAllMemory({ ownerPrefix: NS_PRODUCT_PURCHASE, prefix: prefixOf(appId), limit, offset, newestFirst: true });
+  const rows = page.items
+    .filter(r => r.ownerGaii === NS_PRODUCT_PURCHASE)
+    .map(r => parse(r.value))
+    .filter((p): p is ProductPurchase => !!p && equalAppId(p.appId, appId) && (!opts.status || p.status === opts.status));
+  return {
+    purchases: rows.map(p => ({
+      ...view(p, sellerTest), status: p.status, amount: p.amount, currency: p.currency, created_at: p.createdAt,
+      // The payment as the seller's Stripe names it, so a sale is found there and a refund matched here.
+      payment: p.trackingCode ?? null,
+    })),
+    total: page.total, offset, has_more: offset + page.items.length < page.total,
+  };
+}
+
+/** Every purchase record under a key prefix, read in pages. */
+async function scan(storage: Storage, prefix: string): Promise<Array<{ key: string; p: ProductPurchase | null }>> {
+  const out: Array<{ key: string; p: ProductPurchase | null }> = [];
+  for (let offset = 0; ; ) {
+    const page = await storage.listAllMemory({ ownerPrefix: NS_PRODUCT_PURCHASE, prefix, limit: 1000, offset });
+    for (const r of page.items) if (r.ownerGaii === NS_PRODUCT_PURCHASE) out.push({ key: r.key, p: parse(r.value) });
+    offset += page.items.length;
+    if (!page.items.length || offset >= page.total) break;
+  }
+  return out;
+}
+
+/**
+ * End every purchase one of `refs` paid for, among the apps of `sellerGhii`. Answers how many ended.
+ * Only the apps the seller authors are read, so a payment reference cannot reach another seller's sale.
+ */
+export async function endProductPurchasesByCharge(storage: Storage, sellerGhii: string, refs: string[]): Promise<number> {
+  const wanted = new Set(refs.filter(r => typeof r === 'string' && r));
+  if (!wanted.size) return 0;
+  let ended = 0;
+  for (const appId of await listProductAppsOf(storage, localAccountName(sellerGhii))) {
+    for (const row of await scan(storage, prefixOf(appId))) {
+      if (!row.p || row.p.status !== 'paid' || !row.p.trackingCode || !wanted.has(row.p.trackingCode)) continue;
+      try {
+        await updateRecord(storage, NS_PRODUCT_PURCHASE, row.key, parse, cur => (cur && cur.status === 'paid'
+          ? { ...cur, status: 'refunded' as const, refundedAt: new Date().toISOString() } : UNCHANGED), { tag: 'app-product' });
+        ended++;
+      } catch (err) {
+        logger.error('product-sale: a refunded purchase could not be ended', { app: appId, purchase: row.p.id, error: String(err) });
+      }
+    }
+  }
+  return ended;
+}
+
+/** Delete open purchases past their day, and refunded or ended ones after 30 days. Answers how many went. */
+export async function sweepProductPurchases(storage: Storage, now = Date.now()): Promise<number> {
+  const stale: string[] = [];
+  for (const { key, p } of await scan(storage, KEY_PREFIX)) {
+    const old = !p
+      || (p.status === 'open' && Date.parse(p.expiresAt) < now)
+      || (p.status === 'refunded' && Date.parse(p.refundedAt ?? p.createdAt) + KEEP_ENDED_MS < now)
+      || (p.status === 'paid' && !!p.validUntil && Date.parse(p.validUntil) + KEEP_ENDED_MS < now);
+    if (old) stale.push(key);
+  }
+  let n = 0;
+  for (const key of stale) if (await storage.deleteMemory(NS_PRODUCT_PURCHASE, key)) n++;
+  return n;
+}
+
+/** Delete every purchase of one app, when the app is removed. Answers how many went. */
+export async function deleteProductPurchasesOfApp(storage: Storage, appId: string): Promise<number> {
+  const refs = (await scan(storage, prefixOf(appId))).map(r => ({ ownerGaii: NS_PRODUCT_PURCHASE, key: r.key }));
+  if (refs.length) await storage.bulkDeleteMemory(refs);
+  return refs.length;
+}
+
+/** Delete the purchases of every app `account` authored, for the account erasure. Answers how many went. */
+export async function eraseProductPurchasesOf(storage: Storage, account: string): Promise<number> {
+  // The key segment encodes the canonical app id `<account>/<filename>`, so the account's apps are one prefix.
+  const refs = (await scan(storage, `${KEY_PREFIX}${appKeySegment(`${account.toLowerCase()}/`)}`))
+    .map(r => ({ ownerGaii: NS_PRODUCT_PURCHASE, key: r.key }));
+  if (refs.length) await storage.bulkDeleteMemory(refs);
+  return refs.length;
+}

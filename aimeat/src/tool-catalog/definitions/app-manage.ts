@@ -26,6 +26,8 @@
  *     criterion's check "scenario" is a walk-through the builder makes in a browser of their own.
  *   2026-11-28 — criteria_set takes `still_hold` in place of `criteria`: evidenced lines checked
  *     again after an update, by their ids.
+ *   2026-12-01 — products_get, products_set, purchases and sale_check: what an app sells once to a buyer
+ *     with no account, its sales and the check before real money (services/app/product-ops.ts).
  *   2026-11-27 — member_plan_set takes `sale`: the roles the owner sells, their price and renewal, and
  *     the owner's own Stripe Price ids (commerce/membership-sale.ts).
  *   2026-11-27 — scenarios_set and audit name the picture a scenario run answers per run at the
@@ -207,7 +209,9 @@ export const APP_MANAGE_FIELDS: Record<string, ToolInputField> = {
     // the app's users without an account (routes/app-parties.ts; plan doc-mvwxcas3dom3, D4)
     party: { type: 'string', description: 'For member_set, instead of account or email: an outside party of the app\'s owner, party:<owner>/<name>@<node> (a person registered to the app, or a party of aimeat_party). The role gives no free access, because a party has no account.', zod: z.string().max(INPUT_LIMITS.id) },
     party_name: { type: 'string', description: 'For party_remove, party_stop and party_resume: the name of a person registered to the app (ap-..., from parties).', zod: z.string().max(40) },
-    open: { type: 'boolean', description: 'For party_registration_set: true lets people without an account register to the app (when this server allows it), false closes the signup.' },
+    open: { type: 'boolean', description: 'For party_registration_set: true lets people without an account register to the app (when this server allows it), false closes the signup. For products_set: true opens the sale of the app\'s products, false closes it; omit it to keep what it is (a new record starts closed).' },
+    products: { type: 'array', description: 'For products_set: everything the app sells once, replacing what was there: [{ "id": "card", "title": "Christmas card", "amount": 5000000, "currency": "EUR", "uses": 1, "valid_days": 60 }]. id is what the app buys by (a-z, 0-9, - and _). amount is in 6-decimal micro-units (5 EUR is 5000000), currency EUR or USD. uses is how many things one payment covers (default 1; more is a pack). valid_days is how long the right lasts after the payment; omit it for no end. At most 50.', zod: z.array(z.record(z.string(), z.unknown())).max(50) },
+    purchase_status: { type: 'string', enum: ['open', 'paid', 'refunded'], description: 'For purchases: only the purchases in this state. Omit for all.' },
     // design spec (routes/apps/design-spec.ts)
     confirm: { type: 'boolean', description: 'For spec_set, in place of markdown: true says the design spec that is there still describes the app, and marks it current for the app\'s version without sending the text again. Use it after a publish that changed nothing the spec says.' },
     markdown: { type: 'string', description: 'For spec_set: the WHOLE design spec as one markdown document, at most 64 KB. It replaces what is there. When nothing in it changed, send confirm: true instead of the text. For face_set: the whole agent face as one markdown document, at most 256 KB; it replaces the face there.' },
@@ -274,6 +278,14 @@ const MEMBER_ACTION_SPECS: Record<string, AppManageAction> = {
         summary: 'what membership of the app means: the free access per role, seats, terms, who pays, who reads the roster, and which roles manage it. Owner only' },
     member_plan_set: { fields: F(['filename', 'roles'], ['owner', 'seats', 'terms', 'access', 'roster_visibility', 'manage_roles', 'sale']), scope: 'commerce:sell',
         summary: 'replace the whole membership plan (read it first with member_plan_get). It applies to approvals from now on; people approved before keep what they have until they are approved again. Owner only' },
+    products_get: { fields: F(['filename'], ['owner']), scope: 'app:write',
+        summary: 'what the app sells once to a buyer with no account (a card, a level, a pack), and whether its sale is open. Owner only; anyone reads the public list at GET /v1/apps/{owner}/{filename}/products' },
+    products_set: { fields: F(['filename', 'products'], ['owner', 'open']), scope: 'commerce:sell',
+        summary: 'replace the products the app sells once, and open or close the sale. The money goes to the owner\'s own Stripe on Stripe\'s card page, and the page asks AIMEAT.commerce.isPaid(product, ref). The answer carries the sale check. Owner only' },
+    purchases: { fields: F(['filename'], ['owner', 'limit', 'offset', 'purchase_status']), scope: 'commerce:sell',
+        summary: 'the purchases of the app\'s products, newest first, in pages (limit default 50, at most 200): what each covers, whether it is paid, and the payment as the owner\'s Stripe names it. Owner only' },
+    sale_check: { fields: F(['filename'], ['owner']), scope: 'commerce:sell',
+        summary: 'the check before real money: whether the stored Stripe key is a live or a test key, whether a webhook secret is stored, what is for sale and whether the sale is open, a price Stripe refuses, the legal pages a seller owes, and what happens to test purchases. Each line says ok, warn or blocker and what to do. Owner only' },
     member_sweep: { fields: F(['filename'], ['owner']), scope: 'exchange:grant',
         summary: 'close every membership whose end date has passed now, and take back its free access, instead of waiting for the hourly run. Owner only' },
     member_audit: { fields: F(['filename'], ['owner', 'limit', 'before']), scope: 'app:write',

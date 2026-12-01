@@ -77,6 +77,25 @@
       },
       "why": "Reviewed 2026-11-27 (app membership sale), the node's own read: the purchase record of a membership bought without an account (platform namespace app-member-purchase) and the seller's sealed selling key (commerce.psp) for the card page; the sweep lists the purchase records to delete old ones. No content."
     },
+    "src/commerce/product-sale.ts": {
+      "reads": {
+        "getMemory": 6,
+        "listAllMemory": 2
+      },
+      "why": "Reviewed 2026-12-01 (one product of an app sold once), the node's own read: the purchase record of a product bought without an account (platform namespace app-product-purchase, which holds no name and no address) and the seller's sealed selling key (commerce.psp) for the card page and its mode; the owner's sales list, the refund and the sweep list the purchase records of an app. No content."
+    },
+    "src/routes/apps/products.ts": {
+      "reads": {
+        "getMemory": 1
+      },
+      "why": "Reviewed 2026-12-01 (one product of an app sold once), the node's own read: the seller's sealed selling key (commerce.psp), to answer whether the card page is in test or live mode. The key is never answered. No content."
+    },
+    "src/services/app/sale-readiness.ts": {
+      "reads": {
+        "getMemory": 1
+      },
+      "why": "Reviewed 2026-12-01 (the sale check), the node's own read: the seller's sealed selling key and webhook secret (commerce.psp), to say whether each is stored and which mode the key charges in. Neither is answered. No content."
+    },
     "src/commerce/membership-sale.ts": {
       "reads": {
         "getMemory": 1

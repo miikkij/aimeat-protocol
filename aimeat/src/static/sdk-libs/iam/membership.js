@@ -20,6 +20,7 @@
  *   await AIMEAT.iam.membership.buy('member');           // sends the person to the card page
  *   const done = await AIMEAT.iam.membership.finish(); // on the return page: null, { cancelled }, or { member, guest }
  * @version-history
+ *   v1.0.1 — 2026-12-01 — finish() leaves a product purchase's return (ap_...) to AIMEAT.commerce.finishPurchase().
  *   v1.0.0 — 2026-11-27 — Initial (wish-sovelluksen-j-senyyden-voi-myyd-maksu-uusinta-ja-p-ttyminen-).
  */
 import { resolveNodeUrl } from '../_core/config.js';
@@ -116,7 +117,8 @@ export function makeMembership(appOf, call, signedIn) {
     async finish() {
       const q = new URLSearchParams(window.location.search);
       const id = q.get('aimeat_checkout');
-      if (!id) return null;
+      // A product bought once (ap_...) is AIMEAT.commerce.finishPurchase()'s to complete, not a membership's.
+      if (!id || /^ap_/.test(id)) return null;
       // The return address is read once: a reload or a second component does not complete it again.
       const clean = new URL(window.location.href);
       for (const k of ['aimeat_checkout', 'stripe_session', 'cancelled']) clean.searchParams.delete(k);

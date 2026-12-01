@@ -45532,6 +45532,260 @@ paths:
         '400': { $ref: '#/components/responses/BadRequest' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
+  /v1/apps/{owner}/{filename}/products:
+    get:
+      operationId: appProductsRead
+      summary: What an app sells once
+      description: >
+        No session. The products the app sells once to a buyer who needs no account (a card, a level,
+        a pack): `products` with `id`, `title`, `amount` in 6-decimal micro-units, `currency`, `uses`
+        (how many things one payment covers) and `valid_days` (null: no end). `open` says whether
+        they can be bought now. `mode` is the seller's: `live`, `test` (the card page takes test
+        cards only and no money moves, and a purchase made now is a test purchase) or `none` (no
+        payment account). Cached for a minute.
+      tags: [Apps]
+      parameters:
+        - { name: owner, in: path, required: true, schema: { type: string } }
+        - { name: filename, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AimeatEnvelope' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    put:
+      operationId: appProductsSet
+      summary: Declare what an app sells once, and open or close the sale
+      description: >
+        The app's owner replaces the products. `open: true` opens the sale and `false` closes it; a
+        write without `open` keeps what the record says, and a new record starts closed, so an app is
+        published with its products declared and sells nothing until its owner opens the sale. The
+        answer carries `sale_check`, the same check GET .../sale-check gives. A product that does not
+        fit is refused with every problem named and nothing written. Needs commerce:sell, or the
+        app's own token with the owner signed in. MCP: aimeat_app_manage action products_set.
+      tags: [Apps]
+      security:
+        - BearerAuth: []
+      parameters:
+        - { name: owner, in: path, required: true, schema: { type: string } }
+        - { name: filename, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [products]
+              properties:
+                open: { type: boolean }
+                products:
+                  type: array
+                  maxItems: 50
+                  items:
+                    type: object
+                    additionalProperties: false
+                    required: [id, title, amount, currency]
+                    properties:
+                      id: { type: string, pattern: '^[a-z0-9][a-z0-9_-]{0,39}$' }
+                      title: { type: string, maxLength: 120 }
+                      description: { type: string, maxLength: 500 }
+                      amount: { type: integer, minimum: 1, description: "6-decimal micro-units: 5 EUR is 5000000." }
+                      currency: { type: string, enum: [EUR, USD] }
+                      uses: { type: integer, minimum: 1, maximum: 1000, default: 1 }
+                      valid_days: { type: integer, minimum: 1, maximum: 36500 }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AimeatEnvelope' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /v1/apps/{owner}/{filename}/sale-check:
+    get:
+      operationId: appSaleCheck
+      summary: The owner's check before an app takes real money
+      description: >
+        `ready` (no line is a blocker), `mode` (`live` or `test`: the stored Stripe key's mode;
+        `test-money`: no key on a node that runs the test money rail; `none`), `sells` and `lines`.
+        Each line has `id` (payment, webhook, for_sale, price, legal, test_purchases), `state` (ok,
+        warn, blocker), `says` and, when there is something to do, `fix`. Nothing changes. Owner
+        only; needs commerce:sell, or the app's own token. MCP: aimeat_app_manage action sale_check.
+      tags: [Apps]
+      security:
+        - BearerAuth: []
+      parameters:
+        - { name: owner, in: path, required: true, schema: { type: string } }
+        - { name: filename, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AimeatEnvelope' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /v1/apps/{owner}/{filename}/purchases:
+    get:
+      operationId: appPurchasesList
+      summary: The purchases of an app's products, for its owner
+      description: >
+        Newest first, one page: `limit` (default 50, at most 200), `offset`, `status` (open, paid,
+        refunded). Each row is the purchase as its holder reads it, with `status`, `amount`,
+        `currency`, `created_at` and `payment` (the payment as the owner's Stripe names it). Answers
+        `total` and `has_more`. Owner only; needs commerce:sell, or the app's own token. MCP:
+        aimeat_app_manage action purchases.
+      tags: [Apps]
+      security:
+        - BearerAuth: []
+      parameters:
+        - { name: owner, in: path, required: true, schema: { type: string } }
+        - { name: filename, in: path, required: true, schema: { type: string } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 200 } }
+        - { name: offset, in: query, schema: { type: integer, minimum: 0 } }
+        - { name: status, in: query, schema: { type: string, enum: [open, paid, refunded] } }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AimeatEnvelope' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      operationId: appPurchaseOpen
+      summary: Buy one product of an app, without an account
+      description: >
+        No session. Opens Stripe's card page on the app owner's Stripe account for exactly the
+        product's price and answers its `url` and the purchase id (`ap_...`), which is what the buyer
+        holds. `ref` names the one thing the payment is for, in the app's own words (1 to 200
+        printable characters, no space); a pack leaves it out and binds its things later. `email`
+        only fills in the card page and is not kept. The buyer comes back to `return_url` with
+        `aimeat_checkout` (the purchase id) and `stripe_session`, or `cancelled=1`. 409 SALE_NOT_OPEN
+        until the owner opens the sale. On a node that runs the test money rail for a seller with no
+        Stripe key the answer is `test_money: true` and no card page. Limited per address.
+      tags: [Apps]
+      parameters:
+        - { name: owner, in: path, required: true, schema: { type: string } }
+        - { name: filename, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [product, return_url]
+              properties:
+                product: { type: string }
+                ref: { type: string, maxLength: 200 }
+                email: { type: string, format: email }
+                return_url: { type: string, pattern: '^https?://' }
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AimeatEnvelope' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /v1/apps/{owner}/{filename}/purchases/{id}:
+    get:
+      operationId: appPurchaseRead
+      summary: Is this purchase paid, and what does it cover
+      description: >
+        No session: the purchase id is what the buyer holds, and whoever holds it reads it. Answers
+        `paid`, `product`, `title`, `refs` (the things the payment covers), `uses`, `uses_left`,
+        `paid_at`, `valid_until` and `test`. `paid` false carries `reason`: OPEN, REFUNDED, EXPIRED,
+        or TEST_PURCHASE (paid in Stripe's test mode or on the test money rail, and the seller's key
+        is now a live key). An id that is unknown, or another app's, is 404.
+      tags: [Apps]
+      parameters:
+        - { name: owner, in: path, required: true, schema: { type: string } }
+        - { name: filename, in: path, required: true, schema: { type: string } }
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AimeatEnvelope' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /v1/apps/{owner}/{filename}/purchases/{id}/complete:
+    post:
+      operationId: appPurchaseComplete
+      summary: Finish a purchase when the buyer is back from the card page
+      description: >
+        No session. Reads the payment back from Stripe (paid, for this purchase, in its amount, on a
+        card page the node opened for it) and marks the purchase paid; the answer is the purchase as
+        GET reads it. A second completion answers the same and charges nothing. The seller's webhook
+        completes it when the buyer never comes back.
+      tags: [Apps]
+      parameters:
+        - { name: owner, in: path, required: true, schema: { type: string } }
+        - { name: filename, in: path, required: true, schema: { type: string } }
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                stripe_session: { type: string }
+                handler: { type: string, description: "Only test.money, on a node that runs the test money rail, for a seller with no Stripe key." }
+                instrument: { type: string }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AimeatEnvelope' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /v1/apps/{owner}/{filename}/purchases/{id}/use:
+    post:
+      operationId: appPurchaseUse
+      summary: Bind one thing to a paid purchase
+      description: >
+        No session: the holder of the purchase id binds `ref`. The same `ref` again answers the same
+        purchase and takes no new place; a ref past the last place is 409 USES_SPENT. 402 NOT_PAID
+        for an open purchase, 409 PURCHASE_REFUNDED, PURCHASE_EXPIRED or PURCHASE_TEST_PURCHASE for
+        one that opens nothing any more.
+      tags: [Apps]
+      parameters:
+        - { name: owner, in: path, required: true, schema: { type: string } }
+        - { name: filename, in: path, required: true, schema: { type: string } }
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [ref]
+              properties:
+                ref: { type: string, maxLength: 200 }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AimeatEnvelope' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '402':
+          description: The purchase is not paid yet (NOT_PAID).
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
   /v1/apps/{owner}/{filename}/members/requests:
     post:
       operationId: appMembersRequest

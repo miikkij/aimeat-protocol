@@ -16,6 +16,8 @@
  * @structure sweepLapsedMemberships(storage, config) → { swept, revoked, failed }
  * @usage started from server-bootstrap/service-init.ts on a low-frequency timer
  * @version-history
+ *   v1.2.0 — 2026-12-01 — The sweep also clears old purchases of one product of an app
+ *     (commerce/product-sale.ts).
  *   v1.1.0 — 2026-11-27 — A self-serve term's expiry notice leads to the app's join page, where a new
  *     term is bought; the sweep also clears old membership purchases made without an account.
  *   v1.0.2 — 2026-11-20 — The app name comes from services/app/app-ref.ts (appDisplayName) instead
@@ -32,6 +34,7 @@ import { syncGrantsForMember } from '../grant-sync.js';
 import { notify } from '../notify.js';
 import { logger } from '../../utils/logger.js';
 import { sweepGuestPurchases } from '../../commerce/membership-guest.js';
+import { sweepProductPurchases } from '../../commerce/product-sale.js';
 
 export interface SweepResult {
   swept: number;
@@ -129,6 +132,8 @@ export async function sweepLapsedMemberships(
   // month after they became memberships (commerce/membership-guest.ts).
   if (!appId) {
     await sweepGuestPurchases(storage).catch(err => logger.warn('app-member sweep: old membership purchases were not cleared', { error: String(err) }));
+    // And the purchases of one product of an app: never paid, refunded, or past their end (commerce/product-sale.ts).
+    await sweepProductPurchases(storage).catch(err => logger.warn('app-member sweep: old product purchases were not cleared', { error: String(err) }));
   }
   return out;
 }

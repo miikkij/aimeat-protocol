@@ -57,6 +57,8 @@
  * @usage
  *   await removeAppLeftovers(storage, config, { ownerName, ownerGhii, filename, buckets: [app.ownerGaii] });
  * @version-history
+ *   v1.3.0 — 2026-12-01 — Two stores join: the products an app sells once and the purchases made of
+ *     them (services/app/products.ts, commerce/product-sale.ts).
  *   v1.2.1 — 2026-11-28 — The picture step removes by the key prefix itself: the playtest that wrote
  *     the pictures is gone (Jouni, 2026-11-28), and the files it left are still the app's to lose.
  *   v1.2.0 — 2026-11-27 — A step for the pictures a scenario run keeps in the owner's files
@@ -84,6 +86,8 @@ import { holdAppLabels } from '../held-app-labels.js';
 import { removeAppPartiesOfApp } from '../app-parties/app-removal.js';
 import { DesignBookReasons, OWNER_NOTES_PREFIX } from '../design-book/reasons.js';
 import { appPlanKey } from './plan.js';
+import { appProductsKey } from './products.js';
+import { deleteProductPurchasesOfApp } from '../../commerce/product-sale.js';
 import { appKeySegment, equalAppId, legacyAppSegment } from './record-keys.js';
 import { appConfigKey } from './config.js';
 import { appWorkspacesKey } from './workspaces.js';
@@ -182,6 +186,10 @@ export const APP_SWEEP_STEPS: ReadonlyArray<{ name: string; run: (c: SweepCtx) =
   // The plan, or the structure page would list a deleted app as one being built.
   // For good rather than through deleteAppPlan, which puts the record in the bin.
   { name: 'plan', run: async c => dropRefs(c.storage, await refsOf(c.storage, null, appPlanKey(c.appId))) },
+  // What it sold once (services/app/products.ts) and the purchases made of it (commerce/product-sale.ts):
+  // a purchase names no person, and with the app gone it opens nothing.
+  { name: 'products', run: async c => dropRefs(c.storage, await refsOf(c.storage, null, appProductsKey(c.appId))) },
+  { name: 'product purchases', run: c => deleteProductPurchasesOfApp(c.storage, c.appId) },
   // The people who registered to it: their rows and addresses, what they kept, their roster rows and
   // the signup setting. Their e-mail addresses are the owner's personal data about them.
   { name: 'registered people', run: c => removeAppPartiesOfApp(c.storage, c.nodeId, c.t.ownerName, c.t.ownerGhii, c.t.filename) },

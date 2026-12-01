@@ -23,6 +23,8 @@
  * @structure eraseOwner(storage, nodeId, name, config) → { agentsDeleted, deletionLog }
  * @usage const { deletionLog } = await eraseOwner(storage, config.nodeId, name, config);
  * @version-history
+ *   2026-12-01 — Step app_builder_records also erases the products the person's apps sold once and
+ *     the purchases made of them (commerce/product-sale.ts).
  *   2026-11-27 — Step package_records: the person's package sales and purchases take the pseudonym,
  *     their seller list and node subscriptions go (secaudit2026nov26).
  *   2026-11-26 — The person's line leaves every operator service's ledger (step operator_service_lines),
@@ -189,6 +191,8 @@ import { holdAppLabelsOfErasedAccount } from '../held-app-labels.js';
 import { erasePublicActivityOf } from '../public-activity.js';
 import type { AimeatConfig } from '../../config.js';
 import { eraseAppPlansOf } from '../app/plan.js';
+import { eraseAppProductsOf } from '../app/products.js';
+import { eraseProductPurchasesOf } from '../../commerce/product-sale.js';
 import { eraseAppRoadmapsOf } from '../app/roadmap.js';
 import { revokeEntitlementsOfAccount } from '../entitlement/erasure.js';
 import { erasePackageRecordsOf } from '../packages/sale/package-erasure.js';
@@ -593,7 +597,9 @@ export async function eraseOwner(storage: Storage, nodeId: string, name: string,
     // (secaudit2026oct26, owner-erasure:app-builder-records-keyed-by-reusable-name-survive).
     await step('app_builder_records', async () => {
       const n = await eraseAppDesignSpecsOf(storage, name) + await eraseAppRoadmapsOf(storage, name)
-        + await eraseAppPlansOf(storage, name);
+        + await eraseAppPlansOf(storage, name)
+        // What this person's apps sold once, and the purchases made of them (commerce/product-sale.ts).
+        + await eraseAppProductsOf(storage, name) + await eraseProductPurchasesOf(storage, name);
       return n ? `app_builder_records:${n}` : null;
     }, deletionLog, storage);
 

@@ -27,6 +27,7 @@
  *   await attachApp(kit, owner, other, a, 'a');
  *   const hits = await sweepDatabase(storage, provider, [a.stripped, a.seg]);
  * @version-history
+ *   v1.2.0 — 2026-12-01 — Two stores join: the products an app sells once and their purchases.
  *   v1.1.1 — 2026-11-28 — The picture fixture is written with createStorageFile: the playtest that
  *     wrote such files is gone, and the sweep still removes the ones it left.
  *   v1.1.0 — 2026-11-27 — The store "the scenario pictures" and its fixture file
@@ -118,6 +119,8 @@ export const STORES: Store[] = [
     { name: 'the roster: carry plan', table: 'memory', key: exact(a => `appmemplan.${a.seg}`), fate: 'removed', fixture: true },
     { name: 'the roster: invitations', table: 'memory', key: under(a => `appmeminv.${a.seg}`), fate: 'removed', fixture: true },
     { name: 'the app plan', table: 'memory', key: exact(a => appPlanKey(a.id)), fate: 'removed', fixture: true },
+    { name: 'the products it sells once', table: 'memory', key: exact(a => `appprod.${a.seg}`), fate: 'removed', fixture: true },
+    { name: 'the purchases of its products', table: 'memory', key: under(a => `appprodpur.${a.seg}`), fate: 'removed', fixture: true },
     { name: 'the dependency edges', table: 'dependencyedge', fate: 'removed', fixture: true },
     { name: 'the internet opening', table: 'memory', key: exact(a => openingKey(a.owner, a.file)), fate: 'removed', fixture: true },
     { name: 'the visitor counts', table: 'memory', key: under(a => `signals.stream.${a.stream}`), fate: 'removed', fixture: true },
@@ -292,6 +295,8 @@ export async function attachApp(kit: SweepKit, owner: SweepOwner, other: SweepOw
     await put(NS_SEEN, seenKey(a.id, 'carol'), { appId: a.id, account: 'carol' });
     await put(NS_PLAN, planKey(a.id), { appId: a.id });
     await put('app-plan', appPlanKey(a.id), { appId: a.id, name: `Sweep ${letter}` });
+    await put('app-product', `appprod.${a.seg}`, { spec: 'aimeat.app-products/v1', appId: a.id, open: true, products: [] });
+    await put('app-product-purchase', `appprodpur.${a.seg}.ap_0123456789abcdef01234567`, { id: 'ap_0123456789abcdef01234567', appId: a.id, product: 'card', refs: [], status: 'paid' });
     // A picture the node's playtest kept in the owner's files while it existed (2026-11-27 to 2026-11-28).
     const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xd9]);
     await storage.createStorageFile({

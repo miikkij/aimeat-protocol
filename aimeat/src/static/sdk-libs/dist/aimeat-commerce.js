@@ -158,6 +158,262 @@
     return negative && value !== 0 ? -value : value;
   }
 
+  // src/static/sdk-libs/_core/app-ref.js
+  function appRef() {
+    try {
+      const node = document.getElementById("aimeat-app-ref");
+      if (!node) return null;
+      const raw = node.textContent || "";
+      let parsed;
+      try {
+        parsed = JSON.parse(raw);
+      } catch {
+        parsed = JSON.parse(raw.replace(/&quot;/g, '"').replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&"));
+      }
+      if (!parsed || !parsed.owner || !parsed.app_id) return null;
+      const ref = { owner: String(parsed.owner), filename: String(parsed.app_id) };
+      if (parsed.tour_invite === false) ref.tourInvite = false;
+      return ref;
+    } catch {
+      return null;
+    }
+  }
+
+  // src/static/sdk-libs/_core/purchases.js
+  var PURCHASE_ID_RE = /^ap_[a-f0-9]{24}$/;
+  var MAX_HELD = 20;
+  var STORE_PREFIX = "aimeat.purchases.";
+  function thisApp() {
+    const ref = appRef();
+    return ref ? String(ref.owner).split("@")[0] + "/" + ref.filename : null;
+  }
+  function stored(app) {
+    try {
+      const raw = window.localStorage.getItem(STORE_PREFIX + app);
+      const list = raw ? JSON.parse(raw) : [];
+      return Array.isArray(list) ? list.filter(function(id) {
+        return typeof id === "string" && PURCHASE_ID_RE.test(id);
+      }) : [];
+    } catch (e) {
+      console.warn("aimeat-commerce: the held purchases could not be read from this browser", e);
+      return [];
+    }
+  }
+  function store(app, ids) {
+    try {
+      window.localStorage.setItem(STORE_PREFIX + app, JSON.stringify(ids.slice(0, MAX_HELD)));
+    } catch (e) {
+      console.warn("aimeat-commerce: a purchase id could not be kept in this browser; keep the purchase link", e);
+    }
+  }
+  function holdPurchase(app, id) {
+    if (!app || !PURCHASE_ID_RE.test(id)) return;
+    store(app, [id].concat(stored(app).filter(function(x) {
+      return x !== id;
+    })));
+  }
+  function dropPurchase(app, id) {
+    if (!app) return;
+    store(app, stored(app).filter(function(x) {
+      return x !== id;
+    }));
+  }
+  function heldPurchaseIds(app) {
+    if (!app) return [];
+    try {
+      const carried = new URLSearchParams(window.location.search).get("aimeat_purchase");
+      if (carried && PURCHASE_ID_RE.test(carried)) holdPurchase(app, carried);
+    } catch (e) {
+      console.warn("aimeat-commerce: the page address could not be read for a purchase link", e);
+    }
+    return stored(app);
+  }
+
+  // src/static/sdk-libs/commerce/products.js
+  function base(app) {
+    const parts = String(app).split("/");
+    return "/v1/apps/" + encodeURIComponent(parts[0] || "") + "/" + encodeURIComponent(parts[1] || "");
+  }
+  async function plain(path, opts) {
+    const r = await fetch(resolveNodeUrl() + path, { ...opts, headers: { "Content-Type": "application/json", ...opts && opts.headers } });
+    let body;
+    try {
+      body = await r.json();
+    } catch (e) {
+      return { ok: false, status: r.status, data: void 0, error: { code: "UNREADABLE_ANSWER", message: "The node answered something that is not JSON (" + String(e) + ")" } };
+    }
+    return { ok: r.ok, status: r.status, data: body && body.data, error: body && body.error };
+  }
+  function makeProducts(refuse, call) {
+    const appOf = function(app) {
+      const a = app || thisApp();
+      if (!a) throw new Error('aimeat-commerce: this page is not a served app; pass { app: "owner/file.html" }');
+      return a;
+    };
+    const returnUrl = function(opts) {
+      return opts && opts.returnUrl || window.location.href.split("#")[0];
+    };
+    const api = {
+      /**
+       * What the app sells once: { app, name, seller, open, mode, products: [{ id, title, description?,
+       * amount, currency, uses, valid_days }] }. amount is in micro-units (fmtMoney shows it). `open`
+       * false: nothing can be bought yet. `mode` 'test': the card page takes test cards only and no
+       * money moves. Works logged out.
+       * @param {string} [app] owner/file.html; default: this page's app
+       */
+      async products(app) {
+        const res = await plain(base(appOf(app)) + "/products");
+        if (!res.ok) throw refuse(res, "The products could not be read");
+        return res.data;
+      },
+      /**
+       * Buy one product. Sends the person to Stripe's card page on the owner's Stripe account; they
+       * come back to this page (or `returnUrl`), where finishPurchase() completes it. No account is
+       * needed. `ref` names the one thing the payment is for (a card, a level, a document), in the
+       * app's own words; a pack leaves it out and binds its things later with usePurchase().
+       * On a node that runs the test money rail for a seller with no Stripe key, the purchase
+       * completes at once and the paid purchase is the answer, with no card page.
+       * @param {string} product the product's id
+       * @param {{ ref?: string, email?: string, returnUrl?: string, redirect?: boolean, app?: string }} [opts]
+       *   email only fills in the card page. redirect: false resolves with { purchase, url } instead of leaving.
+       */
+      async buyProduct(product, opts) {
+        const app = appOf(opts && opts.app);
+        const body = { product, return_url: returnUrl(opts) };
+        if (opts && opts.ref !== void 0) body.ref = String(opts.ref);
+        if (opts && opts.email) body.email = String(opts.email);
+        const open = await plain(base(app) + "/purchases", { method: "POST", body: JSON.stringify(body) });
+        if (!open.ok) throw refuse(open, "The purchase could not be opened");
+        holdPurchase(app, open.data.purchase);
+        if (open.data.test_money) {
+          const done = await plain(base(app) + "/purchases/" + encodeURIComponent(open.data.purchase) + "/complete", {
+            method: "POST",
+            body: JSON.stringify({ handler: "test.money", instrument: "testpm" })
+          });
+          if (!done.ok) throw refuse(done, "The test purchase could not be completed");
+          return done.data;
+        }
+        if (opts && opts.redirect === false) return { purchase: open.data.purchase, url: open.data.url };
+        window.location.assign(open.data.url);
+        return { purchase: open.data.purchase, url: open.data.url };
+      },
+      /**
+       * On the page the card page returned to: complete the purchase. Call it on every load. Resolves
+       * with null when this page was not opened by a card page for a product, { cancelled: true,
+       * purchase } when the person gave up, and the purchase ({ purchase, product, paid, refs, uses,
+       * uses_left, valid_until, test }) when it was paid.
+       * @param {{ app?: string }} [opts]
+       */
+      async finishPurchase(opts) {
+        const q = new URLSearchParams(window.location.search);
+        const id = q.get("aimeat_checkout");
+        if (!id || !PURCHASE_ID_RE.test(id)) return null;
+        const app = appOf(opts && opts.app);
+        const clean = new URL(window.location.href);
+        for (const k of ["aimeat_checkout", "stripe_session", "cancelled"]) clean.searchParams.delete(k);
+        window.history.replaceState(window.history.state, "", clean.toString());
+        if (q.get("cancelled") === "1") {
+          dropPurchase(app, id);
+          return { cancelled: true, purchase: id };
+        }
+        const res = await plain(base(app) + "/purchases/" + encodeURIComponent(id) + "/complete", {
+          method: "POST",
+          body: JSON.stringify({ stripe_session: q.get("stripe_session") })
+        });
+        if (!res.ok) throw refuse(res, "The purchase could not be completed");
+        holdPurchase(app, id);
+        return res.data;
+      },
+      /**
+       * One purchase by its id: { purchase, product, title, paid, reason?, test, uses, uses_left, refs,
+       * paid_at, valid_until }. `paid` false carries `reason`: OPEN (not paid yet), REFUNDED, EXPIRED,
+       * or TEST_PURCHASE (a test payment, and the seller now takes real cards).
+       * @param {string} id
+       * @param {{ app?: string }} [opts]
+       */
+      async purchase(id, opts) {
+        const res = await plain(base(appOf(opts && opts.app)) + "/purchases/" + encodeURIComponent(id));
+        if (!res.ok) throw refuse(res, "The purchase could not be read");
+        return res.data;
+      },
+      /**
+       * Bind one thing to a paid purchase (a pack). The same `ref` again answers the same purchase
+       * and takes no new place; one past the last place throws with code USES_SPENT.
+       * @param {string} id
+       * @param {string} ref
+       * @param {{ app?: string }} [opts]
+       */
+      async usePurchase(id, ref, opts) {
+        const res = await plain(base(appOf(opts && opts.app)) + "/purchases/" + encodeURIComponent(id) + "/use", {
+          method: "POST",
+          body: JSON.stringify({ ref: String(ref) })
+        });
+        if (!res.ok) throw refuse(res, "The purchase could not be used");
+        return res.data;
+      },
+      /**
+       * The purchases this browser holds for the app, as the node answers each now. An id the node no
+       * longer knows is forgotten here too.
+       * @param {{ app?: string }} [opts]
+       */
+      async heldPurchases(opts) {
+        const app = appOf(opts && opts.app);
+        const out = [];
+        for (const id of heldPurchaseIds(app)) {
+          const res = await plain(base(app) + "/purchases/" + encodeURIComponent(id));
+          if (res.ok) out.push(res.data);
+          else if (res.status === 404) dropPurchase(app, id);
+        }
+        return out;
+      },
+      /**
+       * The paid purchase of `product` that covers `ref`, among the ones this browser holds, or null.
+       * Without `ref`: any paid purchase of the product. A pack with a free place does not cover a
+       * new ref by itself: bind it with usePurchase() when the person chooses to.
+       * @param {string} product
+       * @param {string} [ref]
+       * @param {{ app?: string }} [opts]
+       */
+      async paidPurchase(product, ref, opts) {
+        const held = await api.heldPurchases(opts);
+        return held.find(function(p) {
+          return p.paid && p.product === product && (ref === void 0 || p.refs.indexOf(String(ref)) !== -1);
+        }) || null;
+      },
+      /**
+       * Whether this browser holds a paid purchase of `product` that covers `ref`. The page shows or
+       * hides with it; content the server hands out is gated in the extension (ctx.caller.purchases).
+       * @param {string} product
+       * @param {string} [ref]
+       * @param {{ app?: string }} [opts]
+       */
+      async isPaid(product, ref, opts) {
+        return !!await api.paidPurchase(product, ref, opts);
+      },
+      /**
+       * An address that carries a purchase: whoever opens it holds the purchase from then on (a gift).
+       * @param {string} id
+       * @param {string} [url] default: this page
+       */
+      purchaseLink(id, url) {
+        const u = new URL(url || window.location.href.split("#")[0]);
+        u.searchParams.set("aimeat_purchase", id);
+        return u.toString();
+      },
+      /**
+       * The owner's check before real money: { ready, mode, sells, lines: [{ id, state, says, fix? }] }.
+       * state is ok, warn or blocker. The app's owner, signed in.
+       * @param {{ app?: string }} [opts]
+       */
+      async saleCheck(opts) {
+        const res = await call(base(appOf(opts && opts.app)) + "/sale-check");
+        if (!res.ok) throw refuse(res, "The sale check could not be read");
+        return res.data;
+      }
+    };
+    return api;
+  }
+
   // src/static/sdk-libs/commerce/index.js
   var { authFetch: authFetch2 } = makeSession("aimeat-commerce.js");
   var NODE_URL2 = APEX_URL;
@@ -458,6 +714,10 @@
       const q = new URLSearchParams(window.location.search);
       const id = q.get("aimeat_checkout");
       if (!id) return null;
+      if (/^ap_/.test(id)) return (
+        /** @type {any} */
+        commerce.finishPurchase()
+      );
       if (q.get("cancelled") === "1") return { cancelled: true, id };
       const res = await authFetch2("/v1/commerce/checkout-sessions/" + encodeURIComponent(id) + "/complete", {
         method: "POST",
@@ -554,5 +814,6 @@
       }
     }
   };
+  Object.assign(commerce, makeProducts(commerceError, authFetch2));
   attach("commerce", commerce);
 })();

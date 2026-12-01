@@ -65,6 +65,54 @@
     }
   }
 
+  // src/static/sdk-libs/_core/purchases.js
+  var PURCHASE_ID_RE = /^ap_[a-f0-9]{24}$/;
+  var MAX_HELD = 20;
+  var STORE_PREFIX = "aimeat.purchases.";
+  function thisApp() {
+    const ref = appRef();
+    return ref ? String(ref.owner).split("@")[0] + "/" + ref.filename : null;
+  }
+  function stored(app) {
+    try {
+      const raw = window.localStorage.getItem(STORE_PREFIX + app);
+      const list = raw ? JSON.parse(raw) : [];
+      return Array.isArray(list) ? list.filter(function(id) {
+        return typeof id === "string" && PURCHASE_ID_RE.test(id);
+      }) : [];
+    } catch (e) {
+      console.warn("aimeat-commerce: the held purchases could not be read from this browser", e);
+      return [];
+    }
+  }
+  function store(app, ids) {
+    try {
+      window.localStorage.setItem(STORE_PREFIX + app, JSON.stringify(ids.slice(0, MAX_HELD)));
+    } catch (e) {
+      console.warn("aimeat-commerce: a purchase id could not be kept in this browser; keep the purchase link", e);
+    }
+  }
+  function holdPurchase(app, id) {
+    if (!app || !PURCHASE_ID_RE.test(id)) return;
+    store(app, [id].concat(stored(app).filter(function(x) {
+      return x !== id;
+    })));
+  }
+  function heldPurchaseIds(app) {
+    if (!app) return [];
+    try {
+      const carried = new URLSearchParams(window.location.search).get("aimeat_purchase");
+      if (carried && PURCHASE_ID_RE.test(carried)) holdPurchase(app, carried);
+    } catch (e) {
+      console.warn("aimeat-commerce: the page address could not be read for a purchase link", e);
+    }
+    return stored(app);
+  }
+  function purchasesHeader(app) {
+    const ids = heldPurchaseIds(app).slice(0, 5);
+    return ids.length ? { "X-AIMEAT-Purchases": ids.join(",") } : {};
+  }
+
   // src/static/sdk-libs/_core/session.js
   function getSession(libLabel) {
     const auth = window.AIMEAT && window.AIMEAT.auth;
@@ -532,14 +580,15 @@
       const parts = String(ext).split("/");
       const segments = parts.length === 3 ? [parts[0] + "/" + parts[1], parts[2]] : parts;
       const path = "/v1/ext/" + segments.map(encodeURIComponent).join("/") + "/" + encodeURIComponent(actionId);
-      const opts = { method: "POST", body: JSON.stringify(input || {}) };
+      const held = purchasesHeader(thisApp());
+      const opts = { method: "POST", body: JSON.stringify(input || {}), headers: held };
       const auth = window.AIMEAT && window.AIMEAT.auth;
       const signedIn = !!(auth && auth.getSession && auth.getSession());
       let res;
       if (signedIn) {
         res = await authFetch2(path, opts);
       } else {
-        const r = await fetch(NODE_URL + path, { ...opts, headers: { "Content-Type": "application/json" } });
+        const r = await fetch(NODE_URL + path, { ...opts, headers: { "Content-Type": "application/json", ...held } });
         res = await r.json().catch(() => ({ ok: false, error: { code: "HTTP_" + r.status, message: "The action did not answer (HTTP " + r.status + ")." } }));
       }
       if (!res || !res.ok) throw refusal(res, "The action failed.", "EXTENSION_ERROR");

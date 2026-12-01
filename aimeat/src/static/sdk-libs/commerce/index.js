@@ -12,6 +12,9 @@
  * @usage <script src="/v1/libs/aimeat-auth.js"></script><script src="/v1/libs/aimeat-commerce.js"></script>
  *   const s = await AIMEAT.commerce.buyOffer('vendor#alice@node', 'translate-doc');
  * @version-history
+ *   v1.5.0 — 2026-12-01 — One product of an app sold once, without an account (commerce/products.js):
+ *     products, buyProduct, finishPurchase, purchase, usePurchase, heldPurchases, paidPurchase, isPaid,
+ *     purchaseLink and saleCheck. finishCardPayment() hands a product's return to finishPurchase().
  *   v1.4.1 — 2026-10-19 — feed() goes through _core/public-fetch.js (signed-in-only node).
  *   v1.4.0 — 2026-10-18 — payByCard(id) and finishCardPayment(): a person pays by card on Stripe's own
  *     page, on the seller's Stripe account, and the return page completes the checkout (Comicland v3 A-4).
@@ -35,6 +38,7 @@ import { makeSession } from '../_core/session.js';
 const { authFetch } = makeSession('aimeat-commerce.js');
 import { attach } from '../_core/namespace.js';
 import { parseAmount } from './amount.js';
+import { makeProducts } from './products.js';
 
 const NODE_URL = APEX_URL;
 
@@ -347,6 +351,8 @@ const commerce = {
     const q = new URLSearchParams(window.location.search);
     const id = q.get('aimeat_checkout');
     if (!id) return null;
+    // A product bought once returns here with a purchase id, not a checkout (commerce/products.js).
+    if (/^ap_/.test(id)) return /** @type {any} */ (commerce).finishPurchase();
     if (q.get('cancelled') === '1') return { cancelled: true, id: id };
     const res = await authFetch('/v1/commerce/checkout-sessions/' + encodeURIComponent(id) + '/complete', {
       method: 'POST', body: JSON.stringify({ payment: { handler: 'com.stripe.checkout', instrument: q.get('stripe_session') } }),
@@ -446,6 +452,10 @@ const commerce = {
     }
   },
 };
+
+// One product of the app sold once, without an account (commerce/products.js): products, buyProduct,
+// finishPurchase, purchase, usePurchase, heldPurchases, paidPurchase, isPaid, purchaseLink, saleCheck.
+Object.assign(commerce, makeProducts(commerceError, authFetch));
 
 // ── Expose globally ──
 attach('commerce', commerce);

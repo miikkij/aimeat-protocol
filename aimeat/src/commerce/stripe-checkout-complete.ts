@@ -17,6 +17,8 @@
  *   services/exchange/party-buy.ts completePartyPurchaseFromStripe.
  * @structure completeFromStripeCheckout
  * @version-history
+ *   v1.4.0 — 2026-12-01 — A card page opened for one product of an app (`ap_…`) completes that
+ *     purchase (commerce/product-sale.ts).
  *   v1.3.0 — 2026-11-27 — A card page opened for a membership bought without an account (`gm_…`)
  *     completes that purchase (commerce/membership-guest.ts).
  *   v1.2.0 — 2026-11-03 — A party purchase's card page completes that purchase (secaudit2026nov02d
@@ -32,6 +34,7 @@ import { getSession, completeSession } from './session-service.js';
 import { STRIPE_CHECKOUT_HANDLER_ID } from './stripe-checkout.js';
 import { isPartyPurchaseId, completePartyPurchaseFromStripe } from '../services/exchange/party-buy.js';
 import { isGuestMembershipId, completeGuestPurchase } from './membership-guest.js';
+import { isProductPurchaseId, appOfProductBuyer, completeProductPurchase } from './product-sale.js';
 import { logger } from '../utils/logger.js';
 
 export async function completeFromStripeCheckout(
@@ -52,6 +55,21 @@ export async function completeFromStripeCheckout(
       const code = String((err as { code?: unknown }).code ?? '');
       if (code === 'NOT_FOUND' || code === 'PAYMENT_MISMATCH') return 'checkout_not_found';
       logger.error('[stripe-checkout] a paid membership purchase did not complete', { purchase: id, seller: sellerGhii, code, error: String(err) });
+      return 'checkout_not_completed';
+    }
+  }
+  // One product of an app bought without an account (commerce/product-sale.ts), by the same rule.
+  // The card page's `aimeat_buyer` names the app, which the node itself wrote when it opened the page.
+  if (isProductPurchaseId(id)) {
+    const appId = appOfProductBuyer(buyer);
+    if (!appId) return 'checkout_not_found';
+    try {
+      const r = await completeProductPurchase(storage, config, appId, id, cs, { sellerGhii });
+      return r.already ? 'checkout_already_closed' : 'checkout_completed';
+    } catch (err) {
+      const code = String((err as { code?: unknown }).code ?? '');
+      if (code === 'NOT_FOUND' || code === 'PAYMENT_MISMATCH') return 'checkout_not_found';
+      logger.error('[stripe-checkout] a paid product purchase did not complete', { purchase: id, seller: sellerGhii, code, error: String(err) });
       return 'checkout_not_completed';
     }
   }

@@ -13,6 +13,7 @@
  * @usage return out(await appManageCall(client, owner, input));
  * @version-history
  *   2026-11-28 -- criteria_set forwards `still_hold`.
+ *   2026-12-01 -- products_get, products_set, purchases and sale_check call the app's product routes.
  *   2026-11-27 -- member_plan_set sends `sale`, the roles the owner sells.
  *   2026-11-27 -- spec_set forwards `confirm`.
  *   2026-11-28 -- audit forwards no `playtest`, and scenarios_set is gone, with the node's playtest.
@@ -221,6 +222,16 @@ export async function appManageCall(client: AimeatClient, owner: string, input: 
             if (input.manage_roles !== undefined && input.manage_roles !== null) body.manageRoles = input.manage_roles;
             return client.put(`/v1/apps/${enc(ownerName)}/${file}/members/plan`, body);
         }
+        case 'products_get':
+            return client.get(`/v1/apps/${enc(ownerName)}/${file}/products`);
+        case 'products_set':
+            return client.put(`/v1/apps/${enc(ownerName)}/${file}/products`, pick(input, ['products', 'open']));
+        case 'purchases': {
+            const status = input.purchase_status !== undefined && input.purchase_status !== null ? { ...input, status: input.purchase_status } : input;
+            return client.get(`/v1/apps/${enc(ownerName)}/${file}/purchases${query(status, ['limit', 'offset', 'status'])}`);
+        }
+        case 'sale_check':
+            return client.get(`/v1/apps/${enc(ownerName)}/${file}/sale-check`);
         case 'member_sweep':
             return client.post(`/v1/apps/${enc(ownerName)}/${file}/members/sweep`, {});
         case 'member_me':

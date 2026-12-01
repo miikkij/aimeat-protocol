@@ -13,6 +13,7 @@
  * @structure MemoryWriteResult · ExtensionCtx · EXT_HASH_REFERENCE_JS · ExtensionLimits
  * @usage import type { ExtensionCtx } from './runtime.js';  // unchanged
  * @version-history
+ *   2026-12-01 — ctx.caller.purchases: the paid purchases a call presented, of the gated app.
  *   2026-11-09 — ctx.changed({ owners }): the extension's live domain to named owners' open pages.
  *   2026-11-01 — ctx.caller.party: a person registered to the gated app, with no account (WP9d).
  *   2026-10-30 — ctx.files.read answers `visibility` and `workspaceRef`.
@@ -330,6 +331,14 @@ export interface ExtensionCtx {
        * by the node from the records only it writes; empty for a visitor (Comicland v3 A-5).
        */
       subscriptions?: Array<{ plan: string; active_until: string }>;
+      /**
+       * The paid purchases the call presented, of the app this extension gates (`config.app`): one
+       * product of the app bought once, without an account (commerce/product-sale.ts). The node read
+       * each from its own record; an id that is unknown, another app's, refunded, past its end or a
+       * test payment on a live seller is left out. `refs` are the things the payment covers. Set for
+       * a visitor too: the buyer is whoever holds the purchase id.
+       */
+      purchases?: Array<{ purchase: string; product: string; refs: string[]; uses: number; valid_until: string | null; test: boolean }>;
       /**
        * Set when a person registered to the app the extension gates calls it with the app's sign-in
        * (services/app-parties/iam-gate.ts): its identity `party:<owner>/ap-…@<node>` (also `gaii` and

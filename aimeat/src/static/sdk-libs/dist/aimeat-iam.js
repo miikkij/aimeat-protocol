@@ -1299,7 +1299,7 @@
       async finish() {
         const q = new URLSearchParams(window.location.search);
         const id = q.get("aimeat_checkout");
-        if (!id) return null;
+        if (!id || /^ap_/.test(id)) return null;
         const clean = new URL(window.location.href);
         for (const k of ["aimeat_checkout", "stripe_session", "cancelled"]) clean.searchParams.delete(k);
         window.history.replaceState(window.history.state, "", clean.toString());

@@ -27,6 +27,8 @@
  *   const out = await invokeExtensionAction({ config, storage, enforcePaywall, extRef, actionId, input, caller, paywall: { res } });
  *   if (out.kind === 'ok') ... else if (out.kind === 'refused') ... // 'paywall': the responder already holds the answer
  * @version-history
+ *   2026-12-01 — ctx.caller.purchases: the paid purchases a call presented, of the app the extension
+ *     gates, for a visitor too (commerce/product-sale.ts).
  *   2026-11-21 — API_LIMIT_EXCEEDED says every ctx call counts, ctx.memory's included (appdev pitfall
  *     ext/memory-ops-count-as-api-calls).
  *   2026-11-21 — The refusals say what to do: EXTENSION_INACTIVE names aimeat_extension_activate and its
@@ -117,6 +119,7 @@ import { permissionAskText } from '../permission-ask.js';
 import { isPersonDecision, waitsForPerson, personDecidesText, PERSON_DECIDES } from './decision-mark.js';
 import { askPersonToDecide } from './person-decision.js';
 import { wherePersonDecides } from './decision-where.js';
+import { purchasesForCall } from '../../commerce/product-sale.js';
 
 /**
  * What kind of principal runs the action: the caller object's kind (services/caller-context.ts), or
@@ -205,6 +208,11 @@ export interface ExtensionInvokeArgs {
    * `appId`, and for a priced action.
    */
   party?: { appId: string; appOwner: string; ref: string; name: string; displayName: string };
+  /**
+   * The purchase ids the call presented (the header X-AIMEAT-Purchases, routes/extensions/actions.ts).
+   * The run reads the paid ones of the app the extension gates as ctx.caller.purchases.
+   */
+  purchases?: string[];
 }
 
 /** The one answer a party gets for an extension that is not its app's member check, or does not exist. */
@@ -295,6 +303,10 @@ async function invokeAdmitted(args: ExtensionInvokeArgs): Promise<ExtensionInvok
   const adult = bare ? NOT_VERIFIED : await readAdult(storage, ownerGhiiOf(caller.gaii));
   // The caller's running subscriptions to this extension's plans (commerce/subscriptions.ts).
   const subscriptions = bare ? [] : await activeSubscriptions(storage, ownerGhiiOf(caller.gaii), ext.name);
+  // The paid purchases the call presented, of the app this extension gates (commerce/product-sale.ts).
+  // Read for a visitor too: a buyer needs no account, and the purchase id is what they hold.
+  const purchaseApp = args.purchases?.length ? (gatedApp ?? await resolveGatedAppRef(storage, ext)) : null;
+  const purchases = purchaseApp ? await purchasesForCall(storage, config, purchaseApp, args.purchases ?? []) : [];
 
   let instanceConfig: Record<string, unknown> | undefined;
   if (instanceId) {
@@ -369,6 +381,7 @@ async function invokeAdmitted(args: ExtensionInvokeArgs): Promise<ExtensionInvok
       anonymous: visitor,
       adult: { ...adult },
       subscriptions,
+      purchases: purchases.map(p => ({ purchase: p.purchase, product: p.product, refs: p.refs, uses: p.uses, valid_until: p.valid_until, test: p.test })),
       // A person registered to the app: who it is, never the owner and never anonymous.
       ...(party ? { party: { ref: party.ref, name: party.name, displayName: party.displayName, app: party.appId } } : {}),
     };

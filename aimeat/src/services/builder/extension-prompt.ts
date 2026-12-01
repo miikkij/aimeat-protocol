@@ -18,6 +18,8 @@
  * @usage import { buildExtensionPrompt } from './extension-prompt.js';
  *   const { full, body } = buildExtensionPrompt(config, { lang: 'en', owner: 'alice' });
  * @version-history
+ *   2026-12-01 — ctx.caller.purchases: the paid purchases a call presented, of one product of the
+ *     gated app (commerce/product-sale.ts); an update keeps the config the owner set. Additive.
  *   2026-11-21 — `decision: person` on an action: an agent's call waits for the person's approval
  *     (services/extension/person-decision.ts). Additive.
  *   2026-11-15 — Words only (ruled by Jouni): the prompt says "four ways (the columns below)" and "an unattended run", not roads.
@@ -238,6 +240,13 @@ function sandboxSection(): string {
     'extension offers by writing `subscription.plans` = `{ plans: [{ id, title, amount, currency, period_days,',
     'beneficiaries? }] }` in its own memory). Gate adult content and subscribed content on these, never on',
     'something the caller sends.',
+    'An extension that gates an app (`config.app`) also gets `ctx.caller.purchases`: the PAID purchases the',
+    'call presented, of one product of that app sold once (`[{ purchase, product, refs, uses, valid_until,',
+    'test }]`; the app declares products, the buyer needs no account, and `AIMEAT.data.action()` sends the',
+    'ids the browser holds). The node read each from its own record, for a visitor too; a refunded, ended or',
+    'unknown one is left out. Hand out paid content on',
+    '`ctx.caller.purchases.some(p => p.product === "card" && p.refs.includes(input.card))`, never on a',
+    'signature, a key or a flag of your own.',
     'A workflow signal reads the OWNER\'s namespace, so it cannot see what an action wrote to',
     '`ext:{name}`: declare `result_to_key` on the extension step, and the engine writes the action\'s',
     'return value there for the signal to read.',

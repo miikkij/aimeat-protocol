@@ -9,6 +9,7 @@
  *   - mountRoutes(): async entrypoint that registers routers + middleware in the correct order
  *
  * @version-history
+ *   2026-12-01 — appProductsRouter (routes/apps/products.ts): the products an app sells once, their purchase without an account and the sale check.
  *   2026-11-27 — appMembershipRouter (routes/apps/membership.ts): an app membership's price and its purchase without an account.
  *   2026-11-26 — operatorServicesRouter (routes/agents/operator-services.ts): the operator services setting's routes.
  *   2026-11-26 — evalsRouter (routes/evals/evals.ts): stored eval sets for crews, skills and library packs.
@@ -217,6 +218,7 @@ import { libraryPacksRouter } from '../routes/library-packs.js';
 import { appsRouter } from '../routes/apps.js';
 import { appMembersRouter } from '../routes/app-members.js';
 import { appMembershipRouter } from '../routes/apps/membership.js';
+import { appProductsRouter } from '../routes/apps/products.js';
 import { appStoreRouter } from '../routes/app-store.js';
 import { flagsRouter } from '../routes/flags.js';
 import { appealsRouter } from '../routes/appeals.js';
@@ -756,6 +758,8 @@ export async function mountRoutes(
   app.use(appMembersRouter(config, storage));
   // What a membership costs and how to buy it, with or without an account (routes/apps/membership.ts).
   app.use(appMembershipRouter(config, storage));
+  // What an app sells once, and a purchase of it without an account (routes/apps/products.ts).
+  app.use(appProductsRouter(config, storage));
   app.use(appsRouter(config, storage, peers));
   app.use(appStoreRouter(config, storage));
   // Node Extensions (Sandboxed)

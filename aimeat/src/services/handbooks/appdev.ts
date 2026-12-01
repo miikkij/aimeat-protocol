@@ -8,6 +8,8 @@
  *   2026-11-28 — The package repository line says a grant is bound to the node's key and names action
  *     `rebind` (secaudit2026nov26).
  *   2026-11-28 — The criteria line names `still_hold`, for a line checked again after an update.
+ *   2026-12-01 — The member actions' line says how an app sells one thing once (products_set, purchases,
+ *     sale_check).
  *   2026-11-27 — The member actions' line says how a role is sold (`sale` in member_plan_set).
  *   2026-11-28 — The criteria paragraph says a line is proven in the builder's own browser: the
  *     node's playtest, its scenarios and its pictures are gone (Jouni, 2026-11-28, after secaudit2026nov26).
@@ -405,7 +407,13 @@ plan, the sweep or a managing role. To SELL a role, \`member_plan_set\` takes \`
 { amount (micro-units), currency, renews, stripePrices } } with the period in \`terms.<role>.days\`;
 the app's join page /v1/app-join?app=<owner>/<file> and its join panel then sell it, the money goes to
 the owner's own Stripe, no platform fee is taken, and the node renews, ends and refunds it. Never build
-a checkout or an outside payment service for a membership. \`member_sweep\` closes the memberships that have ended. Each
+a checkout or an outside payment service for a membership. To SELL ONE THING ONCE to a buyer with no
+account (a card, a level, a document, a pack), \`products_set\` declares the app's products ([{ id, title,
+amount (micro-units), currency, uses?, valid_days? }]) and \`open: true\` opens the sale; the page then
+calls AIMEAT.commerce.finishPurchase() on every load, isPaid(product, ref) and buyProduct(product, { ref }),
+and the app's extension reads the paid purchases as ctx.caller.purchases. \`purchases\` lists the sales and
+\`sale_check\` says, before real money, whether the stored Stripe key is live or a test key and what is
+missing. Never build a payment link, a payment check or a signature of your own for this. \`member_sweep\` closes the memberships that have ended. Each
 action needs the permission its route needs: app:write to read, app:manage to decline, dismiss or
 cancel an invitation, exchange:grant to approve, remove or sweep, commerce:sell to set the plan. Anybody can call two of them on somebody
 else's app: \`member_me\` answers your own role and request there, and \`member_request\` (with

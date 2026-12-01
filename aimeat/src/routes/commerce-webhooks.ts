@@ -32,6 +32,8 @@
  * @structure verifyStripeSignature · event mapping · commerceWebhooksRouter
  * @usage app.use(commerceWebhooksRouter(config, storage)) in routes-loader
  * @version-history
+ *   2026-12-01 — A full refund ends the purchase of one product of an app that the payment made
+ *     (commerce/product-sale.ts).
  *   2026-11-27 — An app membership the seller sells on their own Stripe: invoice.paid, a paid one-time
  *     checkout.session.completed, customer.subscription.deleted and .updated act on it
  *     (commerce/membership-stripe.ts); a full charge.refunded ends the membership it paid for, bought
@@ -65,6 +67,7 @@ import { completeFromStripeCheckout } from '../commerce/stripe-checkout-complete
 import { refundByTrackingCode } from '../services/packages/sale/package-account-sale.js';
 import { handleMembershipStripeEvent } from '../commerce/membership-stripe.js';
 import { endMembershipsByCharge } from '../commerce/membership-end.js';
+import { endProductPurchasesByCharge } from '../commerce/product-sale.js';
 
 const TOLERANCE_SECONDS = 300;
 
@@ -223,6 +226,9 @@ export function commerceWebhooksRouter(config: AimeatConfig, storage: Storage): 
             .filter((r): r is string => !!r);
           const ended = await endMembershipsByCharge(storage, config, ownerGhii, refs);
           if (ended) booked = { ...booked, action: booked.action === 'ignored' ? 'membership_refunded' : booked.action, detail: `memberships ended: ${ended}` };
+          // One product of an app bought without an account: the refund ends that purchase (commerce/product-sale.ts).
+          const products = await endProductPurchasesByCharge(storage, ownerGhii, refs);
+          if (products) booked = { ...booked, action: booked.action === 'ignored' ? 'product_purchase_refunded' : booked.action, detail: `${booked.detail ? `${booked.detail}; ` : ''}product purchases ended: ${products}` };
         }
       } else if (event.type === 'payout.paid') {
         const amount = Number(object.amount ?? 0);
