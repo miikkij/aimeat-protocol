@@ -24,6 +24,9 @@
  *     test/run-e2e-ci.ts --test=extension-doors
  *
  * @version-history
+ *   v1.2.0 — 2026-12-01 — Phase 8: an in-place update keeps the config values the owner set, follows
+ *     the new manifest for a value nobody set, and names both lists in its answer
+ *     (services/extension/owner-config.ts).
  *   v1.1.0 — 2026-09-24 — The action-script PATCH is a new version (secaudit 2026-09, A6-7): the
  *     answer names 1.0.1, and the versions list keeps 1.0.0 beside it. The list asserted 1.0.0 as
  *     current after the PATCH, which held only while a PATCH changed the code under the version.
@@ -722,11 +725,132 @@ await test('DELETE as a second owner → 403; the installer removes it', async (
   assert(gone.status === 404, `expected 404 after uninstall, got ${gone.status}`);
 });
 
+// ─── Phase 8: what an update does to the config the owner set ───
+//
+// Until 2026-12-01 an in-place update rebuilt the config from the new manifest, so a value the owner
+// had set with PATCH …/config returned to the manifest's default and nothing in the answer said so.
+// The run below reads the config through the action itself, because the stored record and what a
+// run sees are two things and only the second one is what the owner notices.
+console.log('Phase 8 — An update keeps the config values the owner set');
+
+const configManifest = (version: string, fields: string) => `
+extension: "1.0"
+metadata:
+  name: "doors-config"
+  version: "${version}"
+  description: "Answers with the config a run sees, to prove what an update keeps"
+  author: "test"
+required_apis:
+  - memory
+config:
+${fields}
+actions:
+  - id: read
+    description: "Answer with the config the run sees"
+    method: POST
+    path: "/v1/ext/doors-config/read"
+    script: "actions/read.js"
+limits:
+  memory_mb: 16
+  timeout_ms: 2000
+  max_api_calls: 10
+federation:
+  advertise: false
+`;
+const configV1 = configManifest('1.0.0', `  GREETING:
+    type: string
+    default: "Hello"
+  LIMIT:
+    type: number
+    default: 5
+  OLD:
+    type: string
+    default: "x"`);
+const configV2 = configManifest('2.0.0', `  GREETING:
+    type: string
+    default: "Hello"
+  LIMIT:
+    type: number
+    default: 9
+  ADDED:
+    type: string
+    default: "n"`);
+const configScripts: Record<string, string> = {
+  'actions/read.js': `export default async function(ctx) {
+    const c = ctx.config || {};
+    return { greeting: c.GREETING, limit: c.LIMIT, old: c.OLD === undefined ? null : c.OLD, added: c.ADDED === undefined ? null : c.ADDED };
+  }`,
+};
+const readConfig = async () => {
+  const run = await json('/v1/ext/doors-config/read', { method: 'POST', headers: ownerAuth(), body: JSON.stringify({}) });
+  assert(run.status === 200, `read action ${run.status}: ${JSON.stringify(run.body)}`);
+  return (run.body.data?.result ?? run.body.data) as { greeting: unknown; limit: unknown; old: unknown; added: unknown };
+};
+
+await test('install doors-config 1.0.0, activate it, and the run sees the manifest\'s values', async () => {
+  const inst = await json('/v1/extensions', {
+    method: 'POST', headers: ownerAuth(), body: JSON.stringify({ manifest: configV1, scripts: configScripts }),
+  });
+  assert(inst.status === 201, `install ${inst.status}: ${JSON.stringify(inst.body)}`);
+  const act = await json('/v1/extensions/doors-config/activate', { method: 'POST', headers: ownerAuth() });
+  assert(act.status === 200, `activate ${act.status}: ${JSON.stringify(act.body)}`);
+  const seen = await readConfig();
+  assert(seen.greeting === 'Hello' && seen.limit === 5 && seen.old === 'x', `the manifest's values: ${JSON.stringify(seen)}`);
+});
+
+await test('the owner sets two values, and the run sees them', async () => {
+  const set = await json('/v1/extensions/doors-config/config', {
+    method: 'PATCH', headers: ownerAuth(), body: JSON.stringify({ config: { GREETING: 'Moi', OLD: 'y' } }),
+  });
+  assert(set.status === 200, `config ${set.status}: ${JSON.stringify(set.body)}`);
+  const seen = await readConfig();
+  assert(seen.greeting === 'Moi' && seen.old === 'y' && seen.limit === 5, `the owner's values: ${JSON.stringify(seen)}`);
+});
+
+await test('an update to 2.0.0 keeps the value the owner set, follows the manifest for the rest, and says which', async () => {
+  const put = await json('/v1/extensions/doors-config', {
+    method: 'PUT', headers: ownerAuth(), body: JSON.stringify({ manifest: configV2, scripts: configScripts }),
+  });
+  assert(put.status === 200, `update ${put.status}: ${JSON.stringify(put.body)}`);
+  assert(put.body.data?.action === 'updated', `action ${put.body.data?.action}`);
+  assert(JSON.stringify(put.body.data?.config_kept) === '["GREETING"]', `config_kept ${JSON.stringify(put.body.data?.config_kept)}`);
+  // OLD was the owner's too, and 2.0.0 no longer declares it: named, never carried.
+  assert(JSON.stringify(put.body.data?.config_dropped) === '["OLD"]', `config_dropped ${JSON.stringify(put.body.data?.config_dropped)}`);
+  const seen = await readConfig();
+  assert(seen.greeting === 'Moi', `the owner's value is gone after the update: ${JSON.stringify(seen)}`);
+  // LIMIT was never set by the owner, so the author's new default reaches this install.
+  assert(seen.limit === 9, `a value nobody set must follow the new manifest: ${JSON.stringify(seen)}`);
+  assert(seen.old === null && seen.added === 'n', `the new manifest's fields: ${JSON.stringify(seen)}`);
+});
+
+await test('the same manifest again is unchanged, and the owner\'s value is still there', async () => {
+  // Before the mark, the owner's value made an identical manifest read as a change, and the
+  // "update" that followed was what reset it.
+  const put = await json('/v1/extensions/doors-config', {
+    method: 'PUT', headers: ownerAuth(), body: JSON.stringify({ manifest: configV2, scripts: configScripts }),
+  });
+  assert(put.status === 200, `status ${put.status}: ${JSON.stringify(put.body)}`);
+  assert(put.body.data?.action === 'unchanged', `expected unchanged, got ${put.body.data?.action}`);
+  const seen = await readConfig();
+  assert(seen.greeting === 'Moi' && seen.limit === 9, `after the no-op: ${JSON.stringify(seen)}`);
+});
+
+await test('a second owner cannot set the config, and the value stays the owner\'s', async () => {
+  const theirs = await json('/v1/extensions/doors-config/config', {
+    method: 'PATCH', headers: strangerAuth(), body: JSON.stringify({ config: { GREETING: 'Theirs' } }),
+  });
+  // 404 and not 403: on the config route "not found" and "not yours" read the same
+  // (routes/extensions/config.ts).
+  assert(theirs.status === 404, `expected 404, got ${theirs.status}`);
+  const seen = await readConfig();
+  assert(seen.greeting === 'Moi', `a refused PATCH changed the value: ${JSON.stringify(seen)}`);
+});
+
 // ─── Cleanup ───
 console.log('Cleanup');
 
 await test('remove both extensions and both owners', async () => {
-  for (const name of ['rest-connector', 'doors-solo']) {
+  for (const name of ['rest-connector', 'doors-solo', 'doors-config']) {
     const { status } = await json(`/v1/extensions/${name}`, { method: 'DELETE', headers: ownerAuth() });
     assert(status === 200, `delete ${name}: ${status}`);
   }

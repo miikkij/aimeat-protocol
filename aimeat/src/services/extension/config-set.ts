@@ -22,6 +22,8 @@
  *   const out = await setExtensionConfig({ storage, config }, ext, { WAZUH_HOST: 'wazuh.example.com' });
  *   if (!out.ok) return refuse(out.status, out.code, out.message);
  * @version-history
+ *   2026-12-01 — A plain field set here is marked as set by the owner, so an in-place update keeps
+ *     its value (services/extension/owner-config.ts).
  *   2026-10-25 — emailPolicy 'unrestricted' from a caller that is not an operator caller is asked of
  *     the operators (services/extension-email-policy-ask.ts) instead of 403 OPERATOR_REQUIRED; the
  *     rest of the change is written, and a narrowing is set at once (secaudit2026oct22, the developer's
@@ -40,6 +42,7 @@ import { getEncryptionKey } from '../encryption.js';
 import { hostFieldsOf, parseHostFieldValue, unvettedHostFields, HOST_FIELDS_UNVETTED_KEY } from './network-hosts.js';
 import { emitChange } from '../event-bus.js';
 import { NODE_OWNED_CONFIG_KEYS } from './manifest.js';
+import { markOwnerSet } from './owner-config.js';
 import {
     askOperatorsForEmailPolicy, grantsUnrestrictedEmail, EMAIL_POLICY_KEY, UNRESTRICTED_EMAIL, type EmailPolicyAsk,
 } from './email-policy-ask.js';
@@ -153,7 +156,8 @@ export async function setExtensionConfig(
         if (who.mayChooseSecretHosts || next[field] === '') unvetted.delete(field);
         else unvetted.add(field);
     }
-    const merged: Record<string, unknown> = { ...(ext.config ?? {}), ...next };
+    // A plain field set here is the owner's value: an update keeps it (owner-config.ts).
+    const merged: Record<string, unknown> = markOwnerSet({ ...(ext.config ?? {}), ...next }, Object.keys(next));
     if (unvetted.size) merged[HOST_FIELDS_UNVETTED_KEY] = [...unvetted].sort();
     else delete merged[HOST_FIELDS_UNVETTED_KEY];
 

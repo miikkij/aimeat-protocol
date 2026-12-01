@@ -39,6 +39,8 @@
  *     { existing, ownerName, actor, isOperator });
  *   if (!out.ok) return refuse(out.code, out.message);
  * @version-history
+ *   v1.13.0 — 2026-12-01 — An in-place update keeps the plain config values the owner set and names
+ *     them in the outcome (configKept, configDropped; services/extension/owner-config.ts).
  *   v1.12.0 — 2026-10-29 — writeExtensionRecord refuses a new name that starts with aimeat- to anyone
  *     but an operator, 409 NAME_RESERVED (component-name-prefix.ts; secaudit2026oct26 round 8c).
  *   v1.11.0 — 2026-10-25 — uninstallExtension writes a bare name down with its holder, and a new
@@ -89,6 +91,7 @@ import { snapshotExtensionVersion, forgetVersions, keptVersionRefusal, extension
 import { managedChangeRefusal } from '../packages/install/package-managed.js';
 import { carryHostFieldValues } from './network-hosts.js';
 import { carryFirstUseKeep } from './first-use-keep.js';
+import { carryOwnerConfig, OWNER_SET_KEY } from './owner-config.js';
 import { releaseBareName, settleReclaimed } from '../component/address.js';
 import { nodePrefixRefusal } from '../component/name-prefix.js';
 
@@ -115,7 +118,13 @@ export interface ExtensionWriteContext {
 }
 
 export type ExtensionWriteOutcome =
-    | { ok: true; record: ExtensionRecord; action: 'installed' | 'updated' | 'unchanged'; reinitialized: boolean }
+    | {
+        ok: true; record: ExtensionRecord; action: 'installed' | 'updated' | 'unchanged'; reinitialized: boolean;
+        /** Plain config fields that kept the value the owner set (services/extension/owner-config.ts). */
+        configKept?: string[];
+        /** Fields the owner had set that the new manifest no longer declares. */
+        configDropped?: string[];
+    }
     | { ok: false; status: number; code: string; message: string; details?: unknown };
 
 /**
@@ -216,11 +225,27 @@ export async function writeExtensionRecord(
     // Byte-identical code keeps the old-code first-use mark; a changed script drops it
     // (services/extension/first-use-keep.ts).
     record.config = carryFirstUseKeep(record.config, record.actions, existing);
+    // A plain field the owner set keeps the installed value; a value nobody set follows the new
+    // manifest (services/extension/owner-config.ts). A record with no mark is compared with the kept
+    // snapshot of the installed version.
+    const baseline = Array.isArray(existing.config?.[OWNER_SET_KEY])
+        ? null
+        : await storage.getComponentVersion('extension', name, existing.version).catch((err) => {
+            logger.warn('writeExtensionRecord: kept version not read, owner config judged by the mark alone', { name, error: String(err) });
+            return null;
+        });
+    const ownerConfig = carryOwnerConfig(record.config, existing.config,
+        (baseline?.snapshot as { config?: Record<string, unknown> } | undefined)?.config);
+    record.config = ownerConfig.config;
+    const carriedConfig = {
+        ...(ownerConfig.kept.length ? { configKept: ownerConfig.kept } : {}),
+        ...(ownerConfig.dropped.length ? { configDropped: ownerConfig.dropped } : {}),
+    };
 
     // Identical derived bytes are a safe no-op, and a no-op must not re-run the extension's
     // @activate work or re-register its schedules.
     if (recordSignature(record, encKey) === recordSignature(existing, encKey)) {
-        return { ok: true, record: existing, action: 'unchanged', reinitialized: false };
+        return { ok: true, record: existing, action: 'unchanged', reinitialized: false, ...carriedConfig };
     }
 
     // A kept version is immutable (services/component/versions.ts): `name@version` is an address
@@ -261,7 +286,7 @@ export async function writeExtensionRecord(
     await snapshotExtensionVersion(storage, upserted.record, ctx.actor)
         .catch(err => logger.warn('writeExtensionRecord: version not kept', { name, version: upserted.record?.version, error: String(err) }));
     emitChange('extensions');
-    return { ok: true, record: upserted.record, action: 'updated', reinitialized: upserted.reinitialized };
+    return { ok: true, record: upserted.record, action: 'updated', reinitialized: upserted.reinitialized, ...carriedConfig };
 }
 
 function encryptionRefusal(): ExtensionWriteOutcome {

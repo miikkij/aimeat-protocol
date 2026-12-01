@@ -32127,7 +32127,9 @@ paths:
             active. An extension ZIP is written the way POST and PUT /v1/extensions write one: it
             answers `name`, `version`, `status`, `updated`, `action` (installed, updated, or unchanged
             for the installed bytes), `reinitialized` (an active extension's schedules were registered
-            again from the new manifest and its @activate jobs ran) and `actions`; `activate` in the
+            again from the new manifest and its @activate jobs ran), `config_kept` and
+            `config_dropped` on an update (the owner's own config values it kept, and the ones whose
+            field the new manifest dropped) and `actions`; `activate` in the
             token switches it on as POST /v1/extensions/{name}/activate does, schedules included.
             A font upload (an address from PUT /v1/themes/fonts/{family}) answers with
             `ok`, `family`, `file`, `bytes`, `sha256` and `url`, the address the face file is served at.
@@ -61016,6 +61018,12 @@ paths:
         same version with other code (actions, limits or required APIs) is refused with 409
         VERSION_EXISTS before anything is written; give the change a new version. A change to
         config alone is not code and goes through.
+        An update keeps the config the owner set: a plain field set with
+        PATCH /v1/extensions/{name}/config keeps the installed value, as a stored secret the
+        manifest gives no value and a host field do. A field nobody set takes the new manifest's
+        value. The answer names them: `config_kept` (fields that kept the owner's value) and
+        `config_dropped` (fields the owner had set that the new manifest no longer declares); a
+        list with nothing in it is left out.
       tags: [Extensions]
       security:
         - BearerAuth: []
@@ -89076,7 +89084,8 @@ paths:
         conflict. The manifest is read and stored as on PUT /v1/extensions/{name}: the same builder
         (capabilities, network hosts and host fields, secret fields; 400 for a manifest it refuses,
         400 NAME_MISMATCH when the manifest names another extension than its folder), and an update
-        keeps the installed copy's status, stored secrets and host field values. A fresh install is
+        keeps the installed copy's status, stored secrets, host field values and the plain config
+        values the owner set. A fresh install is
         switched on.
       security:
         - BearerAuth: []

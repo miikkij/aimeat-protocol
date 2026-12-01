@@ -24,6 +24,8 @@
  *   import { uploadRouter } from '../routes/upload.js';
  *   app.use(uploadRouter(config, storage));
  * @version-history
+ *   2026-12-01 — An extension ZIP update answers config_kept and config_dropped
+ *     (services/extension/owner-config.ts).
  *   2026-11-21 — An extension ZIP is written by writeExtensionRecord (services/extension/lifecycle.ts),
  *     the write every install path runs: an update of an active extension registers the new
  *     manifest's schedules and runs its @activate jobs, a new name meets both install ceilings, and
@@ -193,6 +195,7 @@ import { accountOf } from '../services/app/members.js';
 import { logger } from '../utils/logger.js';
 import { emitResourceListChanged } from '../services/resource-events.js';
 import { writeExtensionRecord, activateExtension } from '../services/extension/lifecycle.js';
+import { carriedConfigAnswer } from '../services/extension/owner-config.js';
 import { nodeContext } from '../services/node/context.js';
 import { receiveFontUpload } from '../services/themes/fonts.js';
 import { uploadPublishGate } from '../services/publish-requests/upload-gate.js';
@@ -580,6 +583,8 @@ async function handleExtensionUpload(
         // says an active extension's schedules were registered again from the new manifest.
         action: written.action,
         reinitialized: written.reinitialized,
+        // The owner's own config values an update kept (services/extension/owner-config.ts).
+        ...carriedConfigAnswer(written),
         actions: saved.actions.map(a => ({ id: a.id, method: a.method, path: a.path })),
         // Non-blocking sandbox-capability notes (no crypto.subtle in QuickJS, non-deterministic
         // Date.now/Math.random). Surfaced here so a ZIP upload is not a way to miss them.

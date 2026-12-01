@@ -11,6 +11,8 @@
  *   import { registerExtensionsTools } from './extensions.js';
  *   registerExtensionsTools(mcp, storage, config, getAgentGaii, emitResourceUpdated, emitResourceListChanged, scopes, caller, getToken);
  * @version-history
+ *   2026-12-01 — aimeat_extension_install answers config_kept and config_dropped on an update: the
+ *     owner's own config values it kept (services/extension/owner-config.ts).
  *   2026-11-21 — aimeat_extension_get with include_source also answers `manifest` (YAML) and `scripts`,
  *     which install the extension again as it is (services/extension/manifest-export.ts).
  *   2026-11-21 — aimeat_extension_invoke of an action marked `decision: person` answers the approval
@@ -122,6 +124,7 @@ import { codeHoldRefusal, takeHoldOff } from '../services/extension/code-hold.js
 import {
     writeExtensionRecord, activateExtension, deactivateExtension, uninstallExtension,
 } from '../services/extension/lifecycle.js';
+import { carriedConfigAnswer } from '../services/extension/owner-config.js';
 import { nodeContext } from '../services/node/context.js';
 import { logger } from '../utils/logger.js';
 import { generateUploadToken, buildUploadMeta } from '../services/upload/token.js';
@@ -491,6 +494,9 @@ export function registerExtensionsTools(
                             version: result.version,
                             status,
                             action: written.action,
+                            // The owner's own config values an update kept, and the ones whose field
+                            // the new manifest dropped (services/extension/owner-config.ts).
+                            ...carriedConfigAnswer(written),
                             actions: result.actions.map(a => ({ id: a.id, method: a.method, path: a.path })),
                             // What the manifest lost or what the sandbox cannot do. The HTTP door has
                             // always returned these; an author installing through an agent learned

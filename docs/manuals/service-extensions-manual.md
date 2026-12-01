@@ -297,6 +297,12 @@ never disappears mid-redeploy. The `ext:{name}` memory, the instances and the ac
 for an active extension the schedules are re-registered from the new manifest and the `@activate`
 jobs run again. Identical bytes are a no-op. Over MCP: `aimeat_extension_install` with `update: true`.
 
+An update keeps the config the owner set. A field set with `PATCH /v1/extensions/{name}/config`
+keeps the installed value, as a stored secret the manifest gives no value and a host field do. A
+field nobody set takes the new manifest's value, so a changed default reaches every install that kept
+the default. The answer names the kept fields in `config_kept`, and in `config_dropped` the fields
+the owner had set that the new manifest no longer declares.
+
 Do not update by uninstalling and installing again: uninstalling deletes the extension's data.
 
 ### Deactivating

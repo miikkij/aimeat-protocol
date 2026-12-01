@@ -6,6 +6,8 @@
  *   inspect, action-script get/patch, uninstall (DELETE), activate/deactivate. Extracted from
  *   src/routes/extensions.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-01 — PUT /v1/extensions/:name answers config_kept and config_dropped: the owner's own
+ *     config values the update kept (services/extension/owner-config.ts).
  *   2026-11-21 — GET /v1/extensions/:name?full=true also answers `manifest` (YAML) and `scripts`, which
  *     install the extension again as it is (services/extension/manifest-export.ts).
  *   2026-10-29 — Activate answers 409 AWAITING_OPERATOR for an extension whose code a package brought in
@@ -81,6 +83,7 @@ import { logger } from '../../utils/logger.js';
 import {
   writeExtensionRecord, activateExtension, deactivateExtension, uninstallExtension,
 } from '../../services/extension/lifecycle.js';
+import { carriedConfigAnswer } from '../../services/extension/owner-config.js';
 import { ExtensionInstallSchema, validateBody } from '../../models/schemas.js';
 import { getExtSecretKeys, maskSecretFields } from '../../services/extension/secrets.js';
 import { usesSecretsOf } from '../../services/extension/secret-uses.js';
@@ -372,14 +375,14 @@ export function registerExtensionCrudRoutes(router: Router, config: AimeatConfig
 
       // Identical derived bytes ⇒ 200 no-op, and nothing was re-run.
       if (written.action === 'unchanged') {
-        res.json(success(config.nodeId, { extension: shownExtension(written.record), action: 'unchanged', message: 'Extension is already up to date' }, [
+        res.json(success(config.nodeId, { extension: shownExtension(written.record), action: 'unchanged', message: 'Extension is already up to date', ...carriedConfigAnswer(written) }, [
           { description: 'View extension details', method: 'GET', url: `/v1/extensions/${addressSegment(name)}` },
         ]));
         return;
       }
 
       logger.info(`Extension upserted: ${name}`, { version: record.version, by: req.auth!.sub, reinitialized: written.reinitialized });
-      res.json(success(config.nodeId, { extension: shownExtension(written.record), action: 'updated', reinitialized: written.reinitialized, ...warned }, [
+      res.json(success(config.nodeId, { extension: shownExtension(written.record), action: 'updated', reinitialized: written.reinitialized, ...carriedConfigAnswer(written), ...warned }, [
         { description: 'Execute an action', method: 'POST', url: `/v1/ext/${addressSegment(name)}/<actionId>` },
         { description: 'View extension details', method: 'GET', url: `/v1/extensions/${addressSegment(name)}` },
       ]));

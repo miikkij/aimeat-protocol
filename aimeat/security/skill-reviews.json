@@ -401,7 +401,7 @@
       "digest": "sha256:3bfeaef59953dc3bf05a49cc"
     },
     "node:aimeat-extension-builder": {
-      "reviewedOn": "2026-11-22",
+      "reviewedOn": "2026-12-01",
       "watches": [
         "aimeat/src/services/builder/extension-prompt.ts",
         "aimeat/src/services/extension/ctx-contract.ts",
@@ -411,7 +411,7 @@
         "aimeat/src/routes/extensions/instances.ts",
         "aimeat/src/services/extension/schedules.ts"
       ],
-      "digest": "sha256:747524c9e588ffddb41a52e9"
+      "digest": "sha256:59f29ebd47dfc2f276760b5b"
     },
     "node:aimeat-workspace-contracts": {
       "reviewedOn": "2026-11-26",
@@ -602,13 +602,13 @@
       "note": "The script for repo and marketing pictures, and the node tool an app's pictures come from instead."
     },
     "project:aimeat-library-authoring": {
-      "reviewedOn": "2026-11-25",
+      "reviewedOn": "2026-12-01",
       "watches": [
         "aimeat/scripts/build-sdk-libs.ts",
         ".githooks/pre-commit",
         "aimeat/src/services/builder/extension-prompt.ts"
       ],
-      "digest": "sha256:6349f228c7776bbf94bb96d8"
+      "digest": "sha256:c45712f62ce99ed7bd893a05"
     },
     "project:aimeat-organism-records": {
       "reviewedOn": "2026-11-23",
@@ -882,7 +882,7 @@
     "project:aimeat-library-authoring": {
       "aimeat/scripts/build-sdk-libs.ts": "24b31ccfd2328581",
       ".githooks/pre-commit": "1c185b3481bd051a",
-      "aimeat/src/services/builder/extension-prompt.ts": "4debe6e8dfa85867"
+      "aimeat/src/services/builder/extension-prompt.ts": "d018869263144e81"
     },
     "project:aimeat-organism-records": {
       "aimeat/src/services/exchange/odps.ts": "d3f4b8365c760ab0",
@@ -952,11 +952,11 @@
       "aimeat/src/services/agent/task-rules.ts": "6fe6b779efdd6d20"
     },
     "node:aimeat-extension-builder": {
-      "aimeat/src/services/builder/extension-prompt.ts": "4debe6e8dfa85867",
+      "aimeat/src/services/builder/extension-prompt.ts": "d018869263144e81",
       "aimeat/src/services/extension/ctx-contract.ts": "363c847bf469f1d6",
       "aimeat/src/services/extension/manifest.ts": "c0ef403cc2bf9af0",
       "aimeat/src/services/extension-access/paywall.ts": "891677781af794e9",
-      "aimeat/src/routes/extensions/crud.ts": "8bf27539b9eb69b0",
+      "aimeat/src/routes/extensions/crud.ts": "30c93a3c42900569",
       "aimeat/src/routes/extensions/instances.ts": "605862fb1d9f8a42",
       "aimeat/src/services/extension/schedules.ts": "94948c01d41b79b4"
     },

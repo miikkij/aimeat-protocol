@@ -150,6 +150,9 @@ may already do it.
 7. **Update in place**: \`aimeat_extension_install\` with \`update: true\`, or
    \`PUT /v1/extensions/{name}\`. It replaces the manifest and scripts and keeps the \`ext:{name}\`
    memory, the instances and the activation. Never DELETE and reinstall to update: that loses them.
+   An update also keeps the config the owner set (\`aimeat_extension_config_set\`), secrets
+   included, and the answer names the fields in \`config_kept\`; a field nobody set takes the new
+   manifest's value.
 
 **The owner is part of the address too.** The install answer gives \`name\` (the \`metadata.name\`),
 \`owner\` (the installing account) and \`full_name\` (\`<account>/<name>\`). Every address keeps working
