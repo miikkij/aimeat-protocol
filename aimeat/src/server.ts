@@ -13,6 +13,8 @@
  *   - buildServer: builds and wires the Express app and its background managers
  *
  * @version-history
+ *   2026-12-01 — appDomainRedirect() after subdomainMiddleware: an app's other own addresses redirect
+ *     to its primary one (services/app-domains/).
  *   2026-11-15 — POST /v1/ai/transcribe is parsed at the large body limit, so its own 8 MB guard and
  *     its storage advice answer an oversized inline audio instead of express's 413 (E2E audit M069).
  *   2026-11-15 — notFoundHandler takes the config: a browser's navigation to an unknown address gets the not-found page.
@@ -90,6 +92,7 @@ import { requestIdMiddleware } from './middleware/request-id.js';
 import { trailRecorder } from './middleware/trail-recorder.js';
 import { refusalRecorder } from './middleware/refusal-recorder.js';
 import { subdomainMiddleware } from './middleware/subdomain.js';
+import { appDomainRedirect } from './middleware/app-domain-redirect.js';
 import { pageHostOnly } from './middleware/page-host-only.js';
 import { robotsHeader } from './middleware/robots-header.js';
 import { apexPageRedirect } from './middleware/apex-page-redirect.js';
@@ -274,6 +277,8 @@ async function buildServer(config: AimeatConfig, configSources?: ConfigSources):
   // in a Sitemap: line naming a different host. The middleware only sets request properties, so
   // running it earlier changes nothing else. Serving still happens in subdomainServeRouter.
   app.use(subdomainMiddleware(config));
+  // An app's other own addresses send the visitor to its primary one, when its owner chose so.
+  app.use(appDomainRedirect());
   // The page host answers the page frame (/p/…) and nothing else, before the static files can.
   app.use(pageHostOnly(config));
 

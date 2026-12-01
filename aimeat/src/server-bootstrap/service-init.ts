@@ -195,6 +195,7 @@ import { sweepHeldPushes, sweepNotificationDigests } from '../services/notificat
 import { getNotifyPushService } from '../services/notify.js';
 import { registerCoreHandlers } from '../services/core-jobs.js';
 import { refreshOpenings } from '../services/internet-opening/opening-registry.js';
+import { refreshAppDomains } from '../services/app-domains/registry.js';
 import { registerScheduleKinds } from './schedule-kinds.js';
 import { bindLegacyExtensionSecrets } from '../services/extension/secrets.js';
 import { sealLegacyTransportSecrets } from '../services/mcp-client/transport-secrets.js';
@@ -266,6 +267,8 @@ export async function initializeServices(
   registerCoreHandlers(scheduler, config, storage);
   // The apps open to the internet on a closed node, loaded before the first request asks the gate.
   void refreshOpenings({ storage, config });
+  // The apps' own addresses this node answers, loaded before the first request asks the Host.
+  void refreshAppDomains({ storage, config });
   // The refinery, ai and dataproduct kinds (./schedule-kinds.ts).
   registerScheduleKinds(scheduler, storage, config);
 

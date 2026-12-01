@@ -477,6 +477,49 @@ components:
         signed-in: { type: integer }
         organism: { type: integer }
         named: { type: integer, description: 'Named shares and outside parties: one person or program the owner chose by name, with no account here.' }
+    AppDomain:
+      type: object
+      description: >-
+        One address of an app on a domain its owner holds (services/app-domains/): its state, whose
+        turn it is, the DNS records the owner adds, what the node's last DNS check saw, the approval,
+        the certificate and the last 30 events.
+      properties:
+        domain: { type: string, description: The ASCII form (punycode for a name with letters such as ä). }
+        display: { type: string, description: The form a person reads. }
+        app: { type: string, description: '`owner/filename`.' }
+        owner: { type: string }
+        filename: { type: string }
+        url: { type: string }
+        state: { type: string, enum: [waiting_dns, waiting_approval, waiting_certificate, live, failing, suspended, declined, ended] }
+        served: { type: boolean, description: The node answers on the address (live, or failing and not yet suspended). }
+        primary: { type: boolean }
+        others: { type: string, enum: [redirect, site] }
+        turn:
+          type: object
+          properties:
+            step: { type: integer, minimum: 1, maximum: 5 }
+            whose: { type: string, nullable: true, enum: [owner, node, operator] }
+            what: { type: string }
+        records:
+          type: array
+          items:
+            type: object
+            properties:
+              type: { type: string, enum: [TXT, A, AAAA, CNAME] }
+              name: { type: string }
+              value: { type: string }
+              why: { type: string, enum: [ownership, points_here] }
+        cname_instead: { type: object, nullable: true, description: 'For a name under the owner''s own domain, one CNAME that may replace the A and AAAA records.' }
+        dns: { type: object, nullable: true, description: 'What the last check saw: checked_at, txt, points_here, a, aaaa, cname, foreign, error, seen.' }
+        next_check_at: { type: string, format: date-time }
+        verified_at: { type: string, nullable: true, format: date-time }
+        approval: { type: object, description: 'required, status (not_needed, waiting, approved, declined), reason, until, under, decided_by, decided_at, note.' }
+        certificate: { type: object, description: 'status (none, issued, failed), issued_at, expires_at, last_error, next_try_at.' }
+        failing_since: { type: string, nullable: true, format: date-time }
+        suspended: { type: object, nullable: true }
+        added_by: { type: string }
+        added_at: { type: string, format: date-time }
+        history: { type: array, items: { type: object } }
     InternetOpeningForm:
       type: object
       description: One public intake form an opened app submits to (/v1/intake/{org}/{ws}/{form_id}).
@@ -43195,6 +43238,271 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
 
+  /v1/apps/{owner}/{filename}/domains:
+    get:
+      operationId: listAppDomains
+      summary: The app's addresses on domains its owner holds
+      description: >-
+        The node's `mode` (self, operator, off), whether it is `ready` (and what is `missing`),
+        `certificates` (the server's certificate task is set up), the limits, the addresses owners'
+        records point at (`ipv4`, `ipv6`, `cname_target`), `may_add_directly` and `adds_under`, the
+        app's `others` setting and its `domains`. The owner or an operator reads it; anyone else gets 404.
+      tags: [Apps]
+      security:
+        - BearerAuth: []
+      parameters:
+        - { name: owner, in: path, required: true, schema: { type: string } }
+        - { name: filename, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: The app's addresses
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/AimeatEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          mode: { type: string, enum: [self, operator, off] }
+                          ready: { type: boolean }
+                          missing: { type: array, items: { type: string } }
+                          certificates: { type: boolean }
+                          max_per_app: { type: integer }
+                          max_per_owner: { type: integer }
+                          ipv4: { type: array, items: { type: string } }
+                          ipv6: { type: array, items: { type: string } }
+                          cname_target: { type: string, nullable: true }
+                          may_add_directly: { type: boolean }
+                          adds_under: { type: string, nullable: true, enum: [self, operator, trusted-opener] }
+                          app: { type: string }
+                          others: { type: string, enum: [redirect, site] }
+                          domains: { type: array, items: { $ref: '#/components/schemas/AppDomain' } }
+        '404': { description: "Unknown app, or not the caller's" }
+    post:
+      operationId: addAppDomain
+      summary: Give the caller's own app an address on a domain they hold
+      description: >-
+        Adds the domain and checks its DNS at once. The answer names the DNS records the owner adds:
+        a TXT `_aimeat.<domain>` with `aimeat-verify=<token>`, and A/AAAA records (or one CNAME for a
+        name under their own domain) pointing at this server. The node checks them every 10 minutes on
+        the first day and hourly after, fetches the certificate through the server's certificate task,
+        and tells the owner when it is live. The app's first address is primary. Where an operator
+        approves (`mode` operator), `reason` is required, `until` may end it, and the answer is 202
+        `outcome` requested; elsewhere 201 `outcome` added and the operators are told. Adding a
+        declined or ended address of the same app asks again (202 `outcome` asked_again). Refusals:
+        400 INVALID_DOMAIN, 400 DOMAIN_OF_THIS_NODE, 400 REASON_REQUIRED, 400 INVALID_INPUT, 403
+        APP_DOMAINS_OFF, 403 APP_HIDDEN, 409 DOMAIN_TAKEN, 409 DOMAIN_ALREADY_ADDED, 409
+        TOO_MANY_DOMAINS, 409 NO_APP_ADDRESS, 422 NOT_A_PAGE, 503 APP_DOMAINS_NOT_SET_UP, 404 for an
+        unknown app or another account's.
+      tags: [Apps]
+      security:
+        - BearerAuth: []
+      parameters:
+        - { name: owner, in: path, required: true, schema: { type: string } }
+        - { name: filename, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                domain: { type: string, description: 'The address, e.g. calendar.example.com.' }
+                primary: { type: boolean }
+                reason: { type: string, maxLength: 500 }
+                until: { type: string, description: 'The last day, YYYY-MM-DD or ISO.' }
+      responses:
+        '201':
+          description: Added
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/AimeatEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          outcome: { type: string, enum: [added, requested, asked_again] }
+                          domain: { $ref: '#/components/schemas/AppDomain' }
+        '202': { description: Added, and an operator approves it (outcome requested or asked_again) }
+        '400': { description: INVALID_DOMAIN, DOMAIN_OF_THIS_NODE, REASON_REQUIRED or INVALID_INPUT }
+        '403': { description: APP_DOMAINS_OFF or APP_HIDDEN }
+        '404': { description: "Unknown app, or not the caller's" }
+        '409': { description: DOMAIN_TAKEN, DOMAIN_ALREADY_ADDED, TOO_MANY_DOMAINS or NO_APP_ADDRESS }
+        '503': { description: APP_DOMAINS_NOT_SET_UP }
+    patch:
+      operationId: setAppDomains
+      summary: The app's primary address, and what its other addresses do
+      description: >-
+        `primary` names one of the app's addresses; `others` is redirect (to the primary, 301 for
+        GET and HEAD, 308 otherwise) or site (each address serves the app on its own). Give either or
+        both. 400 INVALID_INPUT, 404 when the app has no addresses or is not the caller's.
+      tags: [Apps]
+      security:
+        - BearerAuth: []
+      parameters:
+        - { name: owner, in: path, required: true, schema: { type: string } }
+        - { name: filename, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                primary: { type: string }
+                others: { type: string, enum: [redirect, site] }
+      responses:
+        '200':
+          description: The app's addresses after the change
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/AimeatEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          domains: { type: array, items: { $ref: '#/components/schemas/AppDomain' } }
+        '400': { description: INVALID_INPUT }
+        '404': { description: No addresses, or not the caller's app }
+  /v1/apps/{owner}/{filename}/domains/{domain}/check:
+    post:
+      operationId: checkAppDomain
+      summary: Check one address's DNS records now
+      description: >-
+        Runs the node's DNS check at once instead of at the next due time, and answers the address
+        with what was seen. 404 for an address not of this app or not the caller's.
+      tags: [Apps]
+      security:
+        - BearerAuth: []
+      parameters:
+        - { name: owner, in: path, required: true, schema: { type: string } }
+        - { name: filename, in: path, required: true, schema: { type: string } }
+        - { name: domain, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: The address after the check
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/AimeatEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          domain: { $ref: '#/components/schemas/AppDomain' }
+        '404': { description: Unknown address }
+  /v1/apps/{owner}/{filename}/domains/{domain}:
+    delete:
+      operationId: removeAppDomain
+      summary: Remove one of the app's addresses
+      description: >-
+        The app stops answering at the address at once, and the server's certificate task removes its
+        certificate. When the primary one goes, the oldest one left becomes primary. 404 for an
+        address that is not the caller's.
+      tags: [Apps]
+      security:
+        - BearerAuth: []
+      parameters:
+        - { name: owner, in: path, required: true, schema: { type: string } }
+        - { name: filename, in: path, required: true, schema: { type: string } }
+        - { name: domain, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: Removed
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/AimeatEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          removed: { type: string }
+        '404': { description: Unknown address }
+  /v1/app-domains/task:
+    get:
+      operationId: appDomainsTaskWork
+      summary: The server's certificate task asks for its work
+      description: >-
+        For the certificate task on the node's own server (aimeat/deploy/app-domains-certs.sh), which
+        sends app_domains.task_token as a bearer token; without that token set, or with another
+        token, the route answers 404. `issue`: names to get a certificate for (their DNS points here
+        and, where an operator approves, they are approved; a failed one waits longer each time, up
+        to a day). `keep`: names whose certificate end date the task reports. `remove`: names whose
+        certificate the task deletes.
+      tags: [Apps]
+      responses:
+        '200':
+          description: The work
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/AimeatEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          issue: { type: array, items: { type: string } }
+                          keep: { type: array, items: { type: string } }
+                          remove: { type: array, items: { type: string } }
+                          at: { type: string, format: date-time }
+        '404': { description: No task token set, or another token }
+    post:
+      operationId: appDomainsTaskReport
+      summary: The server's certificate task reports what it did
+      description: >-
+        One result per name: issued (with `expires_at`), failed (with `error`), present (the
+        certificate is there; `expires_at`), absent (the server holds none for a name the node thought
+        had one) or removed. The run counts as the task's last run on the admin page; no run for 6 hours
+        opens an incident on the Security page. Same token rule as the GET.
+      tags: [Apps]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                results:
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      domain: { type: string }
+                      outcome: { type: string, enum: [issued, failed, present, absent, removed] }
+                      expires_at: { type: string }
+                      error: { type: string }
+      responses:
+        '200':
+          description: How many of each outcome were applied
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/AimeatEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          applied: { type: object, additionalProperties: { type: integer } }
+        '400': { description: INVALID_INPUT }
+        '404': { description: No task token set, or another token }
   /v1/apps/{owner}/{filename}/internet-opening:
     get:
       operationId: readAppInternetOpening
@@ -43563,6 +43871,126 @@ paths:
       responses:
         '200': { description: Decided }
         '400': { description: "No decision, or a decline or revoke without a note" }
+  /v1/admin/app-domains:
+    get:
+      operationId: adminListAppDomains
+      summary: Every app address on this node (operator)
+      description: >-
+        The node's `mode` and `policy`, whether it is `ready`, the addresses owners' records point at,
+        `counts` (all, live, waiting_operator, waiting_owner, failing, expiring, suspended), `task`
+        (the certificate task's last run and whether it is `late`) and `domains`. `state` narrows the
+        list; waiting_operator is the approval queue. Reserved to the node operator; an operator's agent
+        also needs the scope `operator:admin`.
+      tags: [Admin]
+      security:
+        - BearerAuth: []
+      parameters:
+        - { name: state, in: query, required: false, schema: { type: string, enum: [waiting_operator, waiting_dns, waiting_approval, waiting_certificate, live, failing, suspended, declined, ended] } }
+      responses:
+        '200':
+          description: The addresses
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/AimeatEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          mode: { type: string, enum: [self, operator, off] }
+                          policy: { type: string, enum: [auto, self, operator, off] }
+                          ready: { type: boolean }
+                          counts: { type: object, additionalProperties: { type: integer } }
+                          task: { type: object }
+                          domains: { type: array, items: { $ref: '#/components/schemas/AppDomain' } }
+        '403': { description: Not an operator }
+  /v1/admin/app-domains/{domain}:
+    delete:
+      operationId: adminRemoveAppDomain
+      summary: Remove any app address (operator)
+      description: >-
+        As the owner's removal: the app stops answering there, the certificate goes. Reserved to the
+        node operator; an operator's agent also needs the scope `operator:admin`.
+      tags: [Admin]
+      security:
+        - BearerAuth: []
+      parameters:
+        - { name: domain, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { description: Removed }
+        '404': { description: Unknown address }
+  /v1/admin/app-domains/{domain}/decision:
+    post:
+      operationId: adminDecideAppDomain
+      summary: Approve or decline an app address (operator)
+      description: >-
+        Approving before the DNS is right is allowed; the address then opens once its records are
+        found. A decline needs `note`, which the owner reads. The owner is told either way. 400
+        NOTE_REQUIRED or INVALID_INPUT, 409 NOT_NEEDED (no approval on this node for it) or
+        ALREADY_DECIDED, 404 for an unknown address. Reserved to the node operator; an operator's agent
+        also needs the scope `operator:admin`.
+      tags: [Admin]
+      security:
+        - BearerAuth: []
+      parameters:
+        - { name: domain, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                decision: { type: string, enum: [approve, decline] }
+                note: { type: string, maxLength: 500 }
+      responses:
+        '200': { description: Decided }
+        '400': { description: NOTE_REQUIRED or INVALID_INPUT }
+        '404': { description: Unknown address }
+        '409': { description: NOT_NEEDED or ALREADY_DECIDED }
+  /v1/admin/app-domains/{domain}/suspend:
+    post:
+      operationId: adminSuspendAppDomain
+      summary: Suspend an app address at once (operator)
+      description: >-
+        The app stops answering there; the owner's settings stay and the owner reads `reason`. 400
+        REASON_REQUIRED, 404 for an unknown address. Reserved to the node operator; an operator's agent
+        also needs the scope `operator:admin`.
+      tags: [Admin]
+      security:
+        - BearerAuth: []
+      parameters:
+        - { name: domain, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                reason: { type: string, maxLength: 500 }
+      responses:
+        '200': { description: Suspended }
+        '400': { description: REASON_REQUIRED }
+        '404': { description: Unknown address }
+  /v1/admin/app-domains/{domain}/resume:
+    post:
+      operationId: adminResumeAppDomain
+      summary: Serve a suspended app address again (operator)
+      description: >-
+        The address is checked again at once. 409 NOT_SUSPENDED, 404 for an unknown address. Reserved to
+        the node operator; an operator's agent also needs the scope `operator:admin`.
+      tags: [Admin]
+      security:
+        - BearerAuth: []
+      parameters:
+        - { name: domain, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { description: Resumed }
+        '404': { description: Unknown address }
+        '409': { description: NOT_SUSPENDED }
   /v1/admin/internet-openings:
     get:
       operationId: listInternetOpenings

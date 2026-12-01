@@ -13,6 +13,7 @@
  * @usage
  *   import { CLI_FALLBACK_TOOL_DEFINITIONS } from './definitions.js';
  * @version-history
+ *   v1.x -- 2026-12-01 -- appDomainTools: an app on its own domain (definitions/app-domains.ts).
  *   v1.x -- 2026-11-26 -- ownerExportTools: aimeat_account_export (definitions/owner-export.ts).
  *   v1.x -- 2026-11-26 -- definitions/operator-services.ts: aimeat_admin_service_access.
  *   v1.x -- 2026-11-26 -- evalTools: aimeat_eval_set, _get and _run (definitions/evals.ts).
@@ -137,6 +138,7 @@ import { complianceAgreementTools } from './definitions/compliance-agreements.js
 import { goalTools } from './definitions/goals.js';
 import { exposureTools } from './definitions/exposure.js';
 import { internetOpeningTools } from './definitions/internet-opening.js';
+import { appDomainTools } from './definitions/app-domains.js';
 import { fileStoreTools } from './definitions/file-store.js';
 import { dmGroupTools } from './definitions/dm-groups.js';
 import { dmReactionTools } from './definitions/dm-reactions.js';
@@ -215,6 +217,7 @@ const CATALOG: CatalogTool[] = [
     ...goalTools,
     ...exposureTools,
     ...internetOpeningTools,
+    ...appDomainTools,
     ...fileStoreTools,
     ...dmGroupTools,
     ...dmReactionTools,
@@ -269,6 +272,7 @@ export type CatalogTool =
     | (typeof refineryTools)[number] | (typeof contentTools)[number] | (typeof mcpProxyTools)[number]
     | (typeof visibilityTools)[number] | (typeof docsignTools)[number] | (typeof complianceAgreementTools)[number]
     | (typeof goalTools)[number] | (typeof exposureTools)[number] | (typeof internetOpeningTools)[number]
+    | (typeof appDomainTools)[number]
     | (typeof fileStoreTools)[number] | (typeof dmGroupTools)[number] | (typeof dmReactionTools)[number]
     | (typeof organismAgentTools)[number] | (typeof teamTools)[number] | (typeof organismJoinRequestTools)[number]
     | (typeof organismApprovalTools)[number] | (typeof publishRequestTools)[number] | (typeof accountRightsTools)[number]

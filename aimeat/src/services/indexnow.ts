@@ -36,6 +36,7 @@
  * @usage
  *   await announceApp(config, storage, { ownerGaii, ownerName, filename }, site?.subdomain);
  * @version-history
+ *   v1.3.0 — 2026-12-01 — appSubmitUrls names an app's primary own address first (services/app-domains/).
  *   v1.2.0 — 2026-10-01 — announceApp sends nothing while seo.announce_apps is off.
  *   v1.1.0 — 2026-09-11 — Grouped by host with a key location per host (the cross-host batch was
  *     wrong). announceApp stamps seo.announcedAt on the app. A run records hosts, refusals, scope
@@ -46,6 +47,7 @@ import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
 import { safeFetch } from '../utils/url-validator.js';
 import { logger } from '../utils/logger.js';
+import { primaryDomainOf } from './app-domains/registry.js';
 import { recordIndexNowRun, type IndexNowRun, type IndexNowScope } from './indexnow-log.js';
 
 const ENDPOINT = 'https://api.indexnow.org/indexnow';
@@ -180,6 +182,9 @@ export function appSubmitUrls(
   const b = config.baseUrl.replace(/\/$/, '');
   const urls = [`${b}/v1/apps/${encodeURIComponent(app.ownerName)}/${encodeURIComponent(app.filename)}`];
   if (subdomain && config.appHost) urls.unshift(`https://${subdomain}.${config.appHost}/`);
+  // The app's primary own address (services/app-domains/), the one its canonical link names, first.
+  const primary = primaryDomainOf(app.ownerName, app.filename);
+  if (primary) urls.unshift(`https://${primary}/`);
   return urls;
 }
 

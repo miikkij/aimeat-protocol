@@ -576,6 +576,18 @@ export interface AppPartyData {
   updatedAt: string;
 }
 
+/** One domain name attached to one app (migration 0140). `record` is the whole domain record as JSON text. */
+export interface AppDomain {
+  domain: string;
+  ownerGhii: string;
+  appId: string;
+  state: string;
+  record: string;
+  createdAt: string;
+  updatedAt: string;
+  version: Generated<number>;
+}
+
 /** One question in Ask someone who knows (migration 0131). JSON columns are TEXT; times are ISO strings. */
 export interface HelpQuestion {
   id: string;
@@ -2739,6 +2751,7 @@ export interface DB {
   GroupShare: GroupShare;
   AppParty: AppParty;
   AppPartyData: AppPartyData;
+  AppDomain: AppDomain;
   HelpParticipant: HelpParticipant;
   HelpQuestion: HelpQuestion;
   HelpRoute: HelpRoute;

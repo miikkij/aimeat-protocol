@@ -154,6 +154,7 @@ import type { AgentAccessConfig } from './config/types-agent-access.js';
 import type { VisibilityConfig } from './config/visibility.js';
 import type { TurnConfig } from './config/turn.js';
 import type { DocsignConfig } from './config/docsign.js';
+import type { AppDomainsConfig } from './config/app-domains.js';
 import type { PagesConfig } from './config/pages.js';
 import type { HelpConfig } from './config/help.js';
 import type { ContentClassConfig } from './config/content-class.js';
@@ -163,7 +164,7 @@ import type { NodeLimitsConfig } from './config/node-limits.js';
 import type { FileStoreConfig } from './config/file-store.js';
 import type { DataspaceConfig } from './config/dataspace.js';
 
-export interface AimeatConfig extends AiCapabilityConfig, SecurityDoorConfig, SealedConfig, SitePresenceConfig, SocialLoginConfig, ConnectionsConfig, McpProxyConfig, EnterpriseSsoConfig, AccountSecurityConfig, CapabilitiesConfig, ThemesConfig, PackagesConfig, ClassificationConfig, UpdateCheckConfig, AppAuditConfig, AgentAccessConfig, VisibilityConfig, TurnConfig, DocsignConfig, PagesConfig, HelpConfig, ContentClassConfig, RuntimeConfig, ExtensionLoadConfig, NodeLimitsConfig, FileStoreConfig, DataspaceConfig, SmtpConfig {
+export interface AimeatConfig extends AiCapabilityConfig, SecurityDoorConfig, SealedConfig, SitePresenceConfig, SocialLoginConfig, ConnectionsConfig, McpProxyConfig, EnterpriseSsoConfig, AccountSecurityConfig, CapabilitiesConfig, ThemesConfig, PackagesConfig, ClassificationConfig, UpdateCheckConfig, AppAuditConfig, AgentAccessConfig, VisibilityConfig, TurnConfig, DocsignConfig, AppDomainsConfig, PagesConfig, HelpConfig, ContentClassConfig, RuntimeConfig, ExtensionLoadConfig, NodeLimitsConfig, FileStoreConfig, DataspaceConfig, SmtpConfig {
   port: number;
   baseUrl: string;
   /**

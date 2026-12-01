@@ -12,6 +12,7 @@
  *   node --import tsx test/run-e2e-ci.ts --guards --production-settings   (the guard tier's lane)
  *   node --import tsx test/run-e2e-ci.ts --purpose --production-settings  (the purpose tier, same lane)
  * @version-history
+ *   2026-12-01 -- e2e-app-domains.ts joins the list (not the guard tier): an app on its own domain.
  *   2026-11-28 -- e2e-signup-optional-email.ts joins the list (not the guard tier): an optional email
  *     at sign-up on the runner's server, which keeps the email gate off.
  *   2026-11-28 -- e2e-ai-transparency-pool.ts, e2e-anonymous-build-request.ts, e2e-app-silent-rollback.ts,
@@ -762,6 +763,8 @@ const ALL_SUITES = [
     'test/e2e-content-access-browser.ts',
     // Self-spawns its own signed-in-only node: one app and its forms opened to the internet, watched.
     'test/e2e-app-internet-opening.ts',
+    // Self-spawns its own node (block 32600) with the DNS stand-in: an app on its own domain.
+    'test/e2e-app-domains.ts',
     // Self-spawns its own node (block 30500) with its file bytes in an S3 store inside the test
     // process (block 30900): the node's store, a person's own, the approval rule and the sweep.
     'test/e2e-file-store.ts',

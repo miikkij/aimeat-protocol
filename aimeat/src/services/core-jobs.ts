@@ -11,6 +11,7 @@
  *   - runDailyAllowanceJob / runWorkTimeoutJob / runMemoryTtlCleanupJob / runDisputeTimeoutJob / ...: the handlers
  *
  * @version-history
+ *   2026-12-01 — app-domains-sweep: apps' own addresses (services/app-domains/sweep.ts).
  *   2026-11-20 — report-subscriptions: the due report subscriptions are built and sent (services/reports/).
  *   2026-11-20 — value-fold: the value signals' old day counts become week counts (services/value/fold.ts).
  *   2026-11-19 — kyc-lists and kyc-daily: customer due diligence (services/kyc/jobs.ts).
@@ -163,6 +164,12 @@ export function registerCoreHandlers(
     const { sweepOpenings } = await import('./internet-opening/opening-version.js');
     const out = await sweepOpenings({ storage, config });
     if (out.closed || out.reminded || out.lapsed) logger.info('Internet opening sweep', out);
+  });
+  // Apps' own addresses: the DNS checks that are due, the 7- and 30-day rules, the certificate task's health.
+  scheduler.registerCoreHandler('app-domains-sweep', async () => {
+    const { sweepAppDomains } = await import('./app-domains/sweep.js');
+    const out = await sweepAppDomains({ storage, config });
+    if (out.suspended || out.removed || out.ended) logger.info('App domains sweep', out);
   });
   if (config.personalNodesEnabled) {
     scheduler.registerCoreHandler('mailbox-cleanup', () => runMailboxCleanupJob(storage));

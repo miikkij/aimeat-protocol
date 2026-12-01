@@ -123,6 +123,7 @@ import { fileStoreDefaults } from './config/file-store.js';
 import { x402Defaults } from './config/x402.js';
 import { aiLabelPublicFromEnv, aiProvenanceFromEnv } from './config/ai-label.js';
 import { docsignDefaults } from './config/docsign.js';
+import { appDomainsDefaults } from './config/app-domains.js';
 import { dataAccessDefaults } from './config/data-access.js';
 import { contentClassDefaults } from './config/content-class.js';
 import { smtpDefaults } from './config/smtp.js';
@@ -395,6 +396,7 @@ export function loadConfig(options?: LoadConfigOptions): LoadConfigResult {
     ...decideDefaults(),
     ...visibilityDefaults(),
     ...docsignDefaults(),
+    ...appDomainsDefaults(),
     ...themesDefaults(),
     maxActionsPerAgent: parseInt(process.env.AIMEAT_MAX_ACTIONS_PER_AGENT ?? '20', 10),
     minTrustForPaidActions: parseInt(process.env.AIMEAT_MIN_TRUST_PAID_ACTIONS ?? '10', 10),

@@ -39,6 +39,7 @@
  *   2026-11-14 — security.request_body_check (AIMEAT_REQUEST_BODY_CHECK: observe, enforce), mutable,
  *     default enforce: whether a request body that does not match openapi.yaml is refused
  *     (middleware/openapi-body-guard.ts; structure programme 2026-11, unit 1).
+ *   2026-12-01 — The app_domains rows (schema-app-domains.ts), after the visibility rows (wish-appille-oma-domain-fqdn).
  *   2026-11-14 — security.secret_share_max_bytes (AIMEAT_SECRET_SHARE_MAX_BYTES), mutable, default 1 MB;
  *     security.secret_share_check (AIMEAT_SECRET_SHARE_CHECK), mutable, default on.
  *   2026-10-25 — security.secret_host_ask_default (AIMEAT_SECRET_HOST_ASK_DEFAULT), mutable, default on (secaudit2026oct22).
@@ -160,6 +161,7 @@ import { eudiwSettingAllowed, EUDIW_SETTING_REFUSAL } from '../../config/eudiw-g
 import { SITE_LINK_CONFIG_FIELDS } from './schema-site-links.js';
 import { VISIBILITY_CONFIG_FIELDS } from './schema-visibility.js';
 import { DOCSIGN_CONFIG_FIELDS } from './schema-docsign.js';
+import { APP_DOMAINS_CONFIG_FIELDS } from './schema-app-domains.js';
 import { OPERATOR_CONFIG_FIELDS } from './schema-operator.js';
 import { PAGES_CONFIG_FIELDS } from './schema-pages.js';
 import { HELP_CONFIG_FIELDS } from './schema-help.js';
@@ -314,6 +316,8 @@ export const CONFIG_FIELDS: ConfigFieldDef[] = [
   { key: 'geoAttribution', dotPath: 'geo.attribution', envVar: 'AIMEAT_GEO_ATTRIBUTION', type: 'string', validate: v => typeof v === 'string' && (v as string).length <= 200, immutable: false, description: 'The credit line your proxy\'s address database asks for (DB-IP Lite is CC BY 4.0), shown under the visitor map. Empty shows nothing' },
   // ── Visibility and visitors ── one switch per layer (config-schema-visibility.ts).
   ...VISIBILITY_CONFIG_FIELDS,
+  // ── An app on its own domain ── config-schema-app-domains.ts
+  ...APP_DOMAINS_CONFIG_FIELDS,
 
   // ── Marketplace and the commerce core ── config-schema-commerce.ts
   ...COMMERCE_CONFIG_FIELDS,

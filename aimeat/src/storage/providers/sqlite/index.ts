@@ -15,6 +15,7 @@
  *   held by `pnpm check:storage-file-parity`.
  * @usage new SqliteStorage(dbPath) — dbPath may be ':memory:' or a file path.
  * @version-history
+ *   2026-12-01 — appDomainMethods bound (app_domains; schema-app-domains.ts).
  *   2026-11-20 — valueMethods bound (value_keys, value_daily; schema-value.ts).
  *   2026-11-15 — appPartyMethods bound (app_parties, app_party_data; schema-app-parties.ts).
  *   2026-11-14 — helpMethods bound (help_participants, help_questions, help_routes; schema-help.ts).
@@ -109,6 +110,7 @@ import { sealedColumnMethods } from './methods/sealed-columns.js';
 import { secretShareMethods } from './methods/secret-shares.js';
 import { helpMethods } from './methods/help.js';
 import { appPartyMethods } from './methods/app-parties.js';
+import { appDomainMethods } from './methods/app-domains.js';
 import { identityMethods } from './methods/identity.js';
 import { identityExtraMethods } from './methods/identity-extras.js';
 import { knowledgeMethods } from './methods/knowledge.js';
@@ -329,6 +331,7 @@ Object.assign(
   secretShareMethods,
   helpMethods,
   appPartyMethods,
+  appDomainMethods,
   identityMethods,
   identityExtraMethods,
   knowledgeMethods,

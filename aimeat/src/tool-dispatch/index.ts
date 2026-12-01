@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description Shared REST tool dispatch for node invoke, connector MCP and CLI.
  * @version-history
+ *   v1.35.0 -- 2026-12-01 -- appDomainCliTools: an app on its own domain (seven tools).
  *   v1.34.0 -- 2026-11-26 -- ownerExportCliTools: aimeat_account_export.
  *   v1.33.0 -- 2026-11-26 -- evalCliTools: aimeat_eval_set, _get and _run.
  *   v1.32.0 -- 2026-11-19 -- calibratorCliTools: aimeat_calibrator.
@@ -99,6 +100,7 @@ import { teamCliTools } from './tool-call-defs-teams.js';
 import { notifyUsageCliTools } from './tool-call-defs-notify-usage.js';
 import { exposureCliTools } from './tool-call-defs-exposure.js';
 import { internetOpeningCliTools } from './tool-call-defs-internet-opening.js';
+import { appDomainCliTools } from './tool-call-defs-app-domains.js';
 import { fileStoreCliTools } from './tool-call-defs-file-store.js';
 import { publishCliTools } from './tool-call-defs-publish.js';
 import { aiStandingCliTools } from './tool-call-defs-ai-standing.js';
@@ -175,6 +177,7 @@ export const CONNECT_CLI_TOOLS: ConnectCliToolDefinition[] = [
     ...notifyUsageCliTools,
     ...exposureCliTools,
     ...internetOpeningCliTools,
+    ...appDomainCliTools,
     ...fileStoreCliTools,
     ...publishCliTools,
     ...aiStandingCliTools,

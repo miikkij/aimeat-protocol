@@ -14,6 +14,8 @@
  *   - mountSitemapRoutes(router, config, storage, siteService?) — registers the sitemap GET endpoints
  * @usage mountSitemapRoutes(router, config, storage, siteService);
  * @version-history
+ *   v1.6.0 — 2026-12-01 — The sitemap index names an app's sitemap at its primary own address when it
+ *     has one (services/app-domains/).
  *   v1.5.0 — 2026-11-12 — sitemap.xml lists each language version of the operator's front page
  *     template at its own address, with the hreflang set on each.
  *   v1.0.0 — 2026-08-16 — Extracted from bootstrap.ts (line ceiling), sitemap-index.xml included
@@ -37,6 +39,7 @@ import { appSeoListable } from '../services/app/seo.js';
 import { resolvePublishedPortfolio } from './portfolio.js';
 import { portfolioSeoIndexable, type PortfolioSeoConfig } from '../services/portfolio/seo.js';
 import { localAccountName } from '../utils/gaii.js';
+import { primaryDomainOf } from '../services/app-domains/registry.js';
 import { indexedDatasetPages } from '../services/datapackage/copy-origin.js';
 import { escapeHtml } from '../utils/html-escape.js';
 import { signedInOnly } from '../config/visibility.js';
@@ -121,6 +124,10 @@ export function mountSitemapRoutes(router: Router, config: AimeatConfig, storage
         // index (TARGET-089 Y2); the operator sees which ones in the SEO status.
         if (!appSeoListable(app, config)) continue;
         const owner = localAccountName(app.ownerGaii);
+        // The app's primary own address when it has one (services/app-domains/): the address the
+        // app's canonical links name.
+        const primary = primaryDomainOf(owner, app.filename);
+        if (primary) { sitemaps.push(`https://${primary}/sitemap.xml`); continue; }
         const sub = subFor.get(`${owner}/${app.filename}`);
         if (!sub) continue;
         sitemaps.push(`https://${sub}.${config.appHost}/sitemap.xml`);

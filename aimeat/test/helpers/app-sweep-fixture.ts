@@ -27,6 +27,7 @@
  *   await attachApp(kit, owner, other, a, 'a');
  *   const hits = await sweepDatabase(storage, provider, [a.stripped, a.seg]);
  * @version-history
+ *   v1.3.0 — 2026-12-01 — The store "the own addresses" (AppDomain, services/app-domains/) and its row.
  *   v1.2.0 — 2026-12-01 — Two stores join: the products an app sells once and their purchases.
  *   v1.1.1 — 2026-11-28 — The picture fixture is written with createStorageFile: the playtest that
  *     wrote such files is gone, and the sweep still removes the ones it left.
@@ -130,6 +131,7 @@ export const STORES: Store[] = [
     { name: 'a person\'s AI budget settings', table: 'memory', key: exact(() => 'openrouter.settings'), fate: 'removed', fixture: true },
     { name: 'the push devices of the app\'s origin', table: 'pushsubscription', fate: 'removed', fixture: true },
     { name: 'the content label', table: 'contentlabel', fate: 'removed', fixture: true },
+    { name: 'the own addresses', table: 'appdomain', fate: 'removed', fixture: true },
     // Kept on purpose.
     { name: 'the audit log', table: 'memory', key: under(a => `audit.apps.${a.file}`), fate: 'kept', why: 'audit information stays unless the owner sets a limit (ruling 2026-10-01)' },
     { name: 'the grants people gave', table: 'appgrant', fate: 'kept', why: 'revoked, never removed: the proof of the consent given', fixture: true },
@@ -319,6 +321,12 @@ export async function attachApp(kit: SweepKit, owner: SweepOwner, other: SweepOw
         id: `label-sweep-${letter}-${stamp}`, kind: 'app', scope: O.ghii, key: a.slug, ownerGaii: O.ghii, label: 'internal',
         source: 'human', locked: false, suggestion: null, justification: null, humanSaid: null, history: [], setBy: O.ghii, updatedAt: now,
     } as never);
+    // An address of the app's own (services/app-domains/), still waiting for its DNS.
+    await storage.insertAppDomain({
+        domain: `sweep-${letter}-${stamp}.example.com`.toLowerCase(), ownerGhii: O.ghii, appId: a.id, state: 'waiting_dns',
+        record: { spec: 'aimeat.app-domain/v1', domain: `sweep-${letter}-${stamp}.example.com`.toLowerCase(), owner: O.name, filename: a.file },
+        createdAt: now, updatedAt: now, version: 1,
+    });
 }
 
 /** `person`'s AI settings name every app of `apps` in one record each. */

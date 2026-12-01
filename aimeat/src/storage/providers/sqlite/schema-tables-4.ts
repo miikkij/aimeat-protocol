@@ -6,6 +6,7 @@
  *   domain and the outbound door). Split from schema-tables-3.ts at the max-file-lines
  *   boundary; idempotent (IF NOT EXISTS), applied after part 3.
  * @version-history
+ *   2026-12-01 — Ends with applyAppDomainSchema: app_domains (an app's own domains). Mirrors Postgres 0140.
  *   2026-11-24 — usage_calls and usage_calls_archive carry answerChars; usage_rollup carries
  *     answerCharsSum, answerCharsMax and answersOverBudget. Mirrors Postgres 0137.
  *   v1.22.0 — 2026-11-20 — Ends with applyValueSchema: value_keys and value_daily (what happened to the
@@ -57,6 +58,7 @@ import { applyCsmVersionSchema } from './schema-csm-versions.js';
 import { applySecretShareSchema } from './schema-secret-shares.js';
 import { applyAppPartySchema } from './schema-app-parties.js';
 import { applyValueSchema } from './schema-value.js';
+import { applyAppDomainSchema } from './schema-app-domains.js';
 import { applyHelpSchema } from './schema-help.js';
 
 export function applySchemaTables4(db: Database.Database): void {
@@ -822,4 +824,6 @@ export function applySchemaTables4(db: Database.Database): void {
   applyAppPartySchema(db);
   // What happened to the records an AI made, per record and per day (Postgres 0135).
   applyValueSchema(db);
+  // An app's own domains (Postgres 0140).
+  applyAppDomainSchema(db);
 }

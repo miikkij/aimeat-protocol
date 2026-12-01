@@ -26,6 +26,7 @@ import type { MaintenanceCache } from '../services/maintenance-cache.js';
 import { startBusRelay, type RemoteReload } from '../services/bus-relay.js';
 import { reloadPeers } from '../services/federation/peer-reload.js';
 import { refreshOpenings } from '../services/internet-opening/opening-registry.js';
+import { refreshAppDomains } from '../services/app-domains/registry.js';
 import { createStoredConfigReload } from '../services/config/reload.js';
 import { singleProcess } from '../services/process-lease.js';
 import { logger } from '../utils/logger.js';
@@ -47,6 +48,7 @@ export async function startNodeBusRelay(deps: BusRelayDeps): Promise<void> {
     const reloads: RemoteReload[] = [
       { name: 'federation peers', domains: ['federation'], run: async () => { await reloadPeers(storage, peers, config.nodeId); } },
       { name: 'internet openings', domains: ['internet-openings'], run: () => refreshOpenings({ storage, config }) },
+      { name: 'app domains', domains: ['app-domains'], run: () => refreshAppDomains({ storage, config }) },
       { name: 'maintenance', domains: ['maintenance'], run: () => maintenance.refresh() },
       { name: 'settings', domains: ['config'], run: async () => { await settings.reload(); } },
     ];

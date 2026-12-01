@@ -20,6 +20,8 @@
  *     routes/app-grants-manage.ts.
  * @usage app.use(appGrantsRouter(config, storage));
  * @version-history
+ *   2026-12-01 — /authorize takes a redirect on an app's own address (services/app-domains/) and binds it
+ *     to the app that address serves, as it binds a per-app subdomain.
  *   2026-11-23 — POST /token with authorization_code answers the owner's display_name, as the silent bridge does; an app's login pill showed the full GHII after a sign-in through the consent window until a reload.
  *   2026-11-20 — /authorize and the silent bridge take `app` named without `.html`, settled before any
  *     check reads it (services/app/app-ref.ts).
@@ -155,6 +157,7 @@ import { issueJWT } from '../auth/jwt.js';
 import { ownerRefuses, recordIssuedAt } from '../auth/credential-age.js';
 import { readRefreshCookie, checkRefreshSession } from '../services/owner/session.js';
 import { appOriginHostFamily, resolveAppOriginTarget, resolveFrameAppTarget, draftBaseLabel, appRecordForAuthorize } from '../services/app/origin-target.js';
+import { servedDomain } from '../services/app-domains/registry.js';
 import { PORTFOLIO_GRANT_SCOPES, isPortfolioTarget, capPortfolioScopes } from '../services/app/grant-portfolio.js';
 import { portfolioReadHold } from '../services/portfolio/read-hold.js';
 import { ownAppConsentNeed } from '../services/own-app-consent.js';
@@ -409,6 +412,14 @@ export function appGrantsRouter(config: AimeatConfig, storage: Storage): Router 
     // The bare app host: the app's own path-form address, or its root in web_message mode (services/app/frame-redirect.ts).
     if (appHostL && rdHost === appHostL && !bareAppHostRedirectOk(redirectUri, app, responseMode)) {
       return res.status(400).json(error(config.nodeId, 'INVALID_REDIRECT_URI', 'redirect_uri on the shared app host must be this app\'s own address, /<owner>/<filename>'));
+    } else if (servedDomain(rdHost)) {
+      // An app's own address (services/app-domains/) binds like its address on the app host: the
+      // address serves exactly one app, and that app must be the one asking.
+      const own = servedDomain(rdHost);
+      if (!own || `${own.owner}/${own.filename}` !== app) {
+        return res.status(400).json(error(config.nodeId, 'INVALID_REDIRECT_URI', 'redirect_uri address is not bound to this app'));
+      }
+      originBound = true;
     } else if (appHostL && rdHost !== appHostL && rdHost.endsWith('.' + appHostL)) {
       const label = rdHost.slice(0, -(appHostL.length + 1));
       // The app's draft origin belongs to the app, but its code is unpublished: the consent screen is

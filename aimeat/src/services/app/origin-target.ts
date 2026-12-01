@@ -17,6 +17,9 @@
  *   resolveAppOriginTarget · resolveFrameAppTarget · appRecordForAuthorize
  * @usage const resolved = await resolveAppOriginTarget(config, storage, req.query.origin);
  * @version-history
+ *   2026-12-01 — appOriginHostFamily: an app's own address the node verified (services/app-domains/) is
+ *     the app family, with the app's own label, so the grant redirect check, the silent bridge and the
+ *     contact picker bind it to its app like the app's address on the app host.
  *   2026-11-13 — resolvePublishedPortfolio is imported from services/portfolio/published.ts, where it
  *     lives, and not through the re-export in routes/portfolio.ts (structure programme 2026-11, unit 4).
  *   v1.8.0 — 2026-11-02 — appRecordForAuthorize: authorize from an app's draft origin reads the draft
@@ -49,6 +52,7 @@ import type { Storage } from '../../storage/interface.js';
 import type { AppManifest } from '../../storage/types/apps.js';
 import { resolvePublishedPortfolio } from '../portfolio/published.js';
 import { RESERVED_SUBDOMAINS, SUBDOMAIN_RE, draftBaseLabel, DRAFT_LABEL_SUFFIX } from '../subdomain/names.js';
+import { servedDomain } from '../app-domains/registry.js';
 
 /**
  * A grant target for a portfolio origin reads `portfolio:<username>`. An app target reads
@@ -73,6 +77,10 @@ export function appOriginHostFamily(
   host: string,
 ): { family: 'app' | 'portfolio' | 'co'; label: string } | null {
   const h = host.toLowerCase();
+  // An app's own address the node verified (services/app-domains/) is that app's origin: the label
+  // returned is the app's own label on the app host, so every caller binds to the same app.
+  const own = servedDomain(h);
+  if (own) return { family: 'app', label: own.label };
   const families: Array<['app' | 'portfolio' | 'co', string]> = [
     ['app', (config.appHost || '').toLowerCase()],
     ['portfolio', (config.portfolioOriginEnabled ? (config.portfolioHost || '') : '').toLowerCase()],

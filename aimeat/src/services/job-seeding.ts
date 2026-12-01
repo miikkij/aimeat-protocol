@@ -13,6 +13,7 @@
  *   - coreJobSeedContent(job): the fields the seed owns and compares
  *
  * @version-history
+ *   2026-12-01 — Seed core:app-domains-sweep (every ten minutes).
  *   2026-11-21 — Seeded through seedStamped: a cron changed here reaches every node whose job nobody
  *     changed. Until now seeding was create-if-absent, so a changed cron did nothing to an existing node.
  *   2026-11-20 — Seed core:report-subscriptions (every 15 minutes): the due report subscriptions.
@@ -192,6 +193,10 @@ export async function seedCoreScheduledJobs(config: AimeatConfig, storage: Stora
   // closes, its owner is reminded a week before, a request nobody decided lapses. Hourly at :12, on
   // every node; a node with no opening reads one key prefix and stops.
   jobs.push({ id: 'core:internet-opening-sweep', name: 'Internet Opening Sweep', coreHandler: 'internet-opening-sweep', cron: '12 * * * *' });
+  // Apps' own addresses (services/app-domains/sweep.ts): the DNS checks that are due, the 7- and 30-day
+  // rules and the certificate task's health. Every ten minutes, on every node; a node with no address
+  // reads one empty table and stops.
+  jobs.push({ id: 'core:app-domains-sweep', name: 'App Domains Sweep', coreHandler: 'app-domains-sweep', cron: '*/10 * * * *' });
   // Webhook and mail retries kept in the stored outbox (services/outbox.ts) whose process stopped or
   // died: every minute, claimed per fire, on every node; a node with nothing waiting reads one prefix.
   jobs.push({ id: 'core:outbox-sweep', name: 'Outbox Retry Sweep', coreHandler: 'outbox-sweep', cron: '* * * * *' });

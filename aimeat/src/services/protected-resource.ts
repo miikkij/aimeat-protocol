@@ -27,6 +27,8 @@
  *   import { buildProtectedResourceMetadata } from '../services/protected-resource.js';
  *   res.json(await buildProtectedResourceMetadata(req, config, storage));
  * @version-history
+ *   v1.3.0 — 2026-12-01 — requestOrigin on an app's own address is that address (services/app-domains/),
+ *     not the app's label on the app host.
  *   v1.2.0 — 2026-10-05 — DEFAULT_APP_SCOPES and appScopesOf: the package approval and the install
  *     set's grant read an app's scopes here, the way the grant does. The approval had a regex of its
  *     own, which read the whole page and preferred a differently ordered tag, so the owner could
@@ -74,6 +76,8 @@ function apexSchemeAndPort(config: AimeatConfig): { scheme: string; portSuffix: 
  */
 export function requestOrigin(req: Request, config: AimeatConfig): string {
   const { scheme, portSuffix } = apexSchemeAndPort(config);
+  // An app's own address (services/app-domains/) is served over HTTPS by the server's own certificate.
+  if (req.appDomain) return `https://${req.appDomain.domain}`;
   if (req.appOrigin && config.appHost) {
     const host = req.subdomain ? `${req.subdomain}.${config.appHost}` : config.appHost;
     return `${scheme}://${host}${portSuffix}`;

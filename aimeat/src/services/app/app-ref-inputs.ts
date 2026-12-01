@@ -21,6 +21,7 @@
  * @usage await normalizeAppRefInput('aimeat_app_get', input, { storage, callerOwner });
  * @version-history
  *   v1.0.0 — 2026-11-20 — Initial (wish-sovelluksen-nimi-ilman-html-p-tett-kaikkialla).
+ *   v1.1.0 — 2026-12-01 — The five aimeat_app_domain_* tools (services/app-domains/).
  */
 import type { Storage } from '../../storage/interface.js';
 import { localAccountName } from '../../utils/gaii.js';
@@ -143,6 +144,11 @@ export const APP_REF_INPUTS: Readonly<Record<string, Step>> = {
   aimeat_app_internet_open: fname('app'),
   aimeat_app_internet_close: fname('app', 'owner'),
   aimeat_admin_internet_opening_decide: fname('app', 'owner'),
+  aimeat_app_domain_status: fname('app'),
+  aimeat_app_domain_add: fname('app'),
+  aimeat_app_domain_check: fname('app'),
+  aimeat_app_domain_set: fname('app'),
+  aimeat_app_domain_remove: fname('app'),
   aimeat_visibility_behaviour: fname('app'),
   aimeat_visibility_behaviour_set: fname('app'),
   aimeat_visibility_behaviour_fix: fname('app'),

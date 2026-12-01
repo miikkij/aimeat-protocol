@@ -24,6 +24,7 @@
  * @usage
  *   registerAllServerTools(mcp, { storage, config, agentGaii: () => gaii, ... });
  * @version-history
+ *   2026-12-01 — registerAppDomainTools: an app on its own domain (seven tools, mcp/app-domains.ts).
  *   2026-11-26 — registerOwnerExportTools: aimeat_account_export (mcp/owner-export.ts).
  *   2026-11-26 — registerEvalTools: aimeat_eval_set, _get and _run (mcp/evals.ts).
  *   2026-11-19 — registerCalibratorTools (aimeat_calibrator: the Prompt Calibrator, mcp/calibrator.ts).
@@ -157,6 +158,7 @@ import { registerSeoTools } from './seo.js';
 import { registerVisibilityTools } from './visibility.js';
 import { registerExposureTools } from './exposure.js';
 import { registerInternetOpeningTools } from './internet-opening.js';
+import { registerAppDomainTools } from './app-domains.js';
 import { registerFileStoreTools } from './file-store.js';
 import { registerDmGroupTools } from './dm-groups.js';
 import { registerDmReactionTools } from './dm-reactions.js';
@@ -333,6 +335,7 @@ export function registerAllServerTools(mcp: McpServer, deps: ServerToolDeps): vo
     registerVisibilityTools(mcp, storage, config, caller);
     registerExposureTools(mcp, storage, config, caller);
     registerInternetOpeningTools(mcp, storage, config, caller);
+    registerAppDomainTools(mcp, storage, config, caller);
     registerFileStoreTools(mcp, storage, config, caller);
     registerPublishRequestTools(mcp, storage, config, caller);
     registerAiStandingTools(mcp, storage, config, caller);

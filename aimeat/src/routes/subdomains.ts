@@ -15,6 +15,8 @@
  *            The operator CRUD lives in subdomain-admin.ts.
  * @usage app.use(subdomainServeRouter(config, storage)); // BEFORE bootstrapRouter
  * @version-history
+ *   v1.43.0 — 2026-12-01 — The served app's canonical address, og:url and discovery block name its
+ *     primary own address when it has one (services/app-domains/).
  *   v1.42.0 — 2026-11-28 — The app, its draft preview and the portfolio pages pass `badgeSite` (this
  *     AIMEAT's apex address and the page's language): the attribution badge names and links this
  *     AIMEAT instead of aimeat.io, and speaks the page's language on the draft and the portfolio too.
@@ -220,6 +222,7 @@ import { formatMdLang } from '../services/app/format-md.js';
 import { resolvePublishedPortfolio } from './portfolio.js';
 import { logger } from '../utils/logger.js';
 import { localAccountName, resolveIdentity } from '../utils/gaii.js';
+import { primaryDomainOf } from '../services/app-domains/registry.js';
 import { registerAppOriginWebmcp } from './subdomain-webmcp.js';
 import { registerAppOriginDocs, appOriginFor } from './subdomain-origin-docs.js';
 import { servedPageLocale, type Locale } from '../i18n.js';
@@ -692,10 +695,14 @@ export function subdomainServeRouter(config: AimeatConfig, storage: Storage): Ro
     // The label's origin clears its visitors' storage once when the label passed to another owner
     // since the browser last saw it (routes/origin-owner-cookie.ts; secaudit2026oct26).
     await markOriginOwner(req, res, storage, config, app);
+    // The canonical address, og:url and the discovery block name the app's primary own address when it
+    // has one (services/app-domains/): search engines and shared links see one site, whichever of the
+    // app's addresses served this request.
+    const primary = primaryDomainOf(localAccountName(app.ownerGaii), app.filename);
     const discover = {
       baseUrl: config.baseUrl,
       toolNames: await appToolNames(storage, app.ownerGaii, app.filename),
-      origin: appOriginFor(req, config),
+      origin: primary ? `https://${primary}` : appOriginFor(req, config),
     };
     await serveApp(res, storage, app, appCspForRequest, apexOrigin,
       { config, viewer: req.auth ? resolveIdentity(req.auth, config.nodeId) : 'anon', anonymous: !!req.auth?.anonymous, userAgent: req.get('user-agent'), geo: geoFromHeaders(config.geoHeaders, (n) => req.get(n)), visit: visitSignals((n) => req.get(n), req.query.utm_source, req.hostname, config.baseUrl) }, discover,

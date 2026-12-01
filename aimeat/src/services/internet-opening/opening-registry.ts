@@ -13,8 +13,11 @@
  * @usage if (isAppOpenToInternet(app.ownerName, app.filename)) ...
  * @version-history
  *   v1.0.0 — 2026-10-25 — Initial (wish-corp-moodissa-julkaistu-app-ulosp-in-vahdittuna-ja-listattun).
+ *   v1.1.0 — 2026-12-01 — An app served at an address of its own (services/app-domains/) is open to the
+ *     internet too: isAppOpenToInternet, isTargetOpenToInternet and anyOpenings say so.
  */
 import { logger } from '../../utils/logger.js';
+import { servedDomainsOf, anyServedDomains } from '../app-domains/registry.js';
 import { listOpenings, type OpeningCtx } from './opening-store.js';
 import type { InternetOpening, IntakeFormRef } from './opening-types.js';
 
@@ -52,8 +55,13 @@ export function openingOfApp(owner: string, filename: string): InternetOpening |
   return live(o, new Date().toISOString()) ? o : undefined;
 }
 
+/**
+ * True when the app is open to the internet: an opening is live, or the app is served at an address of
+ * its own (services/app-domains/). An address of its own opens the app to everyone who types it, which
+ * is why a node that shows content to signed-in accounts asks an operator first (app_domains.policy).
+ */
 export function isAppOpenToInternet(owner: string, filename: string): boolean {
-  return openingOfApp(owner, filename) !== undefined;
+  return openingOfApp(owner, filename) !== undefined || servedDomainsOf(owner, filename).length > 0;
 }
 
 export function isFormOpenToInternet(org: string, ws: string, formId: string): boolean {
@@ -63,12 +71,15 @@ export function isFormOpenToInternet(org: string, ws: string, formId: string): b
 
 /** True when the app `owner/filename` (a subdomain site's target) is open to the internet. */
 export function isTargetOpenToInternet(target: string | null | undefined): boolean {
-  return !!target && live(openApps.get(target), new Date().toISOString());
+  if (!target) return false;
+  if (live(openApps.get(target), new Date().toISOString())) return true;
+  const slash = target.indexOf('/');
+  return slash > 0 && servedDomainsOf(target.slice(0, slash), target.slice(slash + 1)).length > 0;
 }
 
 /** True when any app is open: the gate skips its lookups on a node with none. */
 export function anyOpenings(): boolean {
-  return openApps.size > 0;
+  return openApps.size > 0 || anyServedDomains();
 }
 
 /**

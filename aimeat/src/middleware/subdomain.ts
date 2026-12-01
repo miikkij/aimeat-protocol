@@ -18,6 +18,8 @@
  *   - labelFromHost(req) — leftmost label under app/portfolio/co/apex host
  * @usage app.use(subdomainMiddleware(config)); // before route mounting
  * @version-history
+ *   v1.8.0 — 2026-12-01 — An app's own address (services/app-domains/): a Host the node verified for an
+ *     app is that app's origin, `req.appDomain` names it (wish-appille-oma-domain-fqdn).
  *   v1.7.0 — 2026-10-25 — secaudit2026oct22 (subdomain-label-from-client-headers): X-Subdomain counts only
  *     when it equals the label the Host yields; one that differs is dropped and logged, and the label
  *     and the family come from the Host alone. No setting: nginx sets the header from the server name
@@ -49,6 +51,7 @@
 import type { Request, Response, NextFunction } from 'express';
 import type { AimeatConfig } from '../config.js';
 import { logger } from '../utils/logger.js';
+import { servedDomain, type ServedDomain } from '../services/app-domains/registry.js';
 
 declare global {
   // eslint-disable-next-line @typescript-eslint/no-namespace
@@ -79,6 +82,12 @@ declare global {
        * (routes/page-host.ts). An exact host, never a family: no label under it means anything.
        */
       pageOrigin?: boolean;
+      /**
+       * Set when the request arrived on an app's own address (services/app-domains/): a domain its
+       * owner attached and the node verified. The request is then handled as one on that app's own
+       * origin: `appOrigin` is true and `subdomain` is the app's label on the app host.
+       */
+      appDomain?: ServedDomain | null;
     }
   }
 }
@@ -196,6 +205,19 @@ export function subdomainMiddleware(config: AimeatConfig) {
     req.portfolioOrigin = false;
     req.coOrigin = false;
     req.pageOrigin = false;
+    req.appDomain = null;
+
+    // An app's own address (services/app-domains/registry.ts). Read off the raw Host like every family
+    // here: nginx routes a name it holds a certificate for, and the node answers only a name it
+    // verified. It is never one of the node's own names (services/app-domains/names.ts refuses those),
+    // so it cannot shadow a family below. The request is the app origin of the app it serves.
+    const own = servedDomain(hostOf(req));
+    if (own) {
+      req.appOrigin = true;
+      req.subdomain = own.label;
+      req.appDomain = own;
+      return next();
+    }
 
     // The page host is one exact host and is read off the raw Host before anything else: it is an
     // apex subdomain (`pages.aimeat.io`), and read below it would become the subdomain site "pages".

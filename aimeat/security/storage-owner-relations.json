@@ -120,6 +120,21 @@
       "verification": "behavior-tested",
       "decision": "existing-contract"
     },
+    "AppDomain.ownerGhii": {
+      "role": "ownership",
+      "current": "eraseOwner calls removeDomainsOfOwner (step app_domains): every address of the owner's apps goes and its certificate is handed to the server task's removal list; the whole-app delete sweep removes one app's addresses (step 'own addresses').",
+      "reason": "An address is the owner's own domain attached to their app; it cannot pass to a new registrant of the same name, who would otherwise be served at a domain they never proved they hold.",
+      "evidence": [
+        "src/services/owner/erasure.ts",
+        "src/services/app-domains/service.ts",
+        "src/services/app/delete-sweep.ts",
+        "src/storage/providers/postgres-kysely/methods/app-domains.ts",
+        "src/storage/providers/sqlite/methods/app-domains.ts"
+      ],
+      "test": "test/unit/app-domains-storage.test.ts",
+      "verification": "behavior-tested",
+      "decision": "existing-contract"
+    },
     "AppPartyData.ownerGhii": {
       "role": "ownership",
       "current": "eraseOwner calls deleteAppPartiesByOwner (step app_parties); a removed person's collections go with their row, and a deleted app's with the app.",

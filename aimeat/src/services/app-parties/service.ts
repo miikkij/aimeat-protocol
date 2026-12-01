@@ -32,6 +32,8 @@
  * @structure AppPartyCtx · signUp · signIn · verifyLink · partyMe · signOut · appPartyFromRequest · signInWith
  * @usage const out = await signUp(deps, { owner, filename }, body);
  * @version-history
+ *   v1.5.0 — 2026-12-01 — An app's own addresses (services/app-domains/): a party's sign-in is accepted
+ *     from them, and the link mail opens the app's primary own address when it has one.
  *   v1.4.1 — 2026-11-20 — The app name comes from services/app/app-ref.ts (appDisplayName) instead
  *     of a regex of this file's own; no change in behaviour.
  *   v1.4.0 — 2026-11-15 — The parties are rows (storage AppParty): a signup inserts under the node's cap
@@ -60,6 +62,7 @@ import { escapeHtml } from '../../utils/html-escape.js';
 import { nodeContext } from '../node/context.js';
 import { sendMail } from '../mail-gate.js';
 import { resolveAppUrls } from '../app/urls.js';
+import { primaryDomainOf, servedDomainsOf } from '../app-domains/registry.js';
 import { resolveGhii } from '../../utils/ghii-resolver.js';
 import { logger } from '../../utils/logger.js';
 import { getMember, putMember, removeMember } from '../app/members.js';
@@ -126,7 +129,11 @@ async function sendLink(deps: Deps, ref: AppRef, ownerGhii: string, appId: strin
     const stored = await changeAppParty(deps.storage, ownerGhii, appId, party.uid, cur =>
         ({ ...cur, link: { hash: sha(token), purpose, expiresAt: new Date(Date.now() + LINK_TTL_MS).toISOString() } }));
     if (!stored) return false;
-    const appUrl = Object.values(await resolveAppUrls(deps.config, deps.storage, [{ owner: ref.owner, filename: ref.filename }]))[0]
+    // The app's primary own address when it has one (services/app-domains/): the link opens where the
+    // person met the app, and the sign-in it carries is kept in that origin's storage.
+    const primary = primaryDomainOf(ref.owner, ref.filename);
+    const appUrl = (primary ? `https://${primary}/` : undefined)
+        ?? Object.values(await resolveAppUrls(deps.config, deps.storage, [{ owner: ref.owner, filename: ref.filename }]))[0]
         ?? `${deps.config.baseUrl.replace(/\/+$/, '')}/v1/apps/${encodeURIComponent(ref.owner)}/${encodeURIComponent(ref.filename)}`;
     const url = `${appUrl}${appUrl.includes('?') ? '&' : '?'}aimeat_party_link=${encodeURIComponent(token)}`;
     const m = linkMail(lang, appDisplayName(ref.filename), url, purpose === 'signin');
@@ -277,7 +284,9 @@ export async function appPartyFromRequest(
     const origin = Array.isArray(originRaw) ? originRaw[0] : originRaw;
     if (origin) {
         const urls = Object.values(await resolveAppUrls(deps.config, deps.storage, [{ owner: ref.owner, filename: ref.filename }]));
-        const allowed = new Set([...urls, deps.config.baseUrl].filter(u => u && URL.canParse(u)).map(u => new URL(u).origin));
+        // The app's own addresses (services/app-domains/) are the app too.
+        const own = servedDomainsOf(ref.owner, ref.filename).map(d => `https://${d.domain}/`);
+        const allowed = new Set([...urls, ...own, deps.config.baseUrl].filter(u => u && URL.canParse(u)).map(u => new URL(u).origin));
         if (!allowed.has(origin)) return refuse(403, 'ORIGIN_MISMATCH', 'This sign-in works only in the app it was made for.');
     }
     return { ok: true, ctx: { owner: ref.owner, ownerGhii: app.ownerGhii, appId, filename: ref.filename, party, partyRef: partyRefOf(ref.owner, party.name, deps.config.nodeId) } };

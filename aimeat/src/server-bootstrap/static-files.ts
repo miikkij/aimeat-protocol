@@ -11,6 +11,8 @@
  *   - setupStaticFiles() -- main entry, applied during server bootstrap
  *   - STATIC_HTML_REDIRECTS -- map of legacy .html paths to canonical /v1/ routes
  * @version-history
+ *   2026-12-01 — On an app's own address (req.appDomain) Strict-Transport-Security goes without
+ *     includeSubDomains: the domain is its owner's, not the node's (services/app-domains/).
  *   v1.20.0 -- 2026-11-22 -- The GET /app-catalog.html route and its own CSP are removed with the old
  *     page; the app catalogue is the SPA view at /v1/appcat.
  *   v1.19.0 -- 2026-11-15 -- /not-found.html, the not-found page's template (middleware/not-found-page.ts),
@@ -196,12 +198,14 @@ export function setupStaticFiles(app: express.Express, config: AimeatConfig): vo
   // Dev tree, compiled tree, npm install or scaffolded CWD — asset-dirs.ts holds the layouts.
   const publicDir = resolveAssetDir('public', __dirname, process.cwd());
   // Security headers applied to ALL responses (API and static)
-  app.use((_req, res, next) => {
+  app.use((req, res, next) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('X-Frame-Options', 'SAMEORIGIN');
     res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
     if (config.baseUrl?.startsWith('https://')) {
-      res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+      // On an app's own address the domain is its owner's, and includeSubDomains would force HTTPS on
+      // every other name under it for a year: only that name gets the header (services/app-domains/).
+      res.setHeader('Strict-Transport-Security', req.appDomain ? 'max-age=31536000' : 'max-age=31536000; includeSubDomains');
     }
     next();
   });

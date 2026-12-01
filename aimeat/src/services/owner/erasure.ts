@@ -23,6 +23,8 @@
  * @structure eraseOwner(storage, nodeId, name, config) → { agentsDeleted, deletionLog }
  * @usage const { deletionLog } = await eraseOwner(storage, config.nodeId, name, config);
  * @version-history
+ *   2026-12-01 — The app_domains step: the addresses of the person's apps (storage AppDomain), their
+ *     certificates handed to the server task's removal list.
  *   2026-12-01 — Step app_builder_records also erases the products the person's apps sold once and
  *     the purchases made of them (commerce/product-sale.ts).
  *   2026-11-27 — Step package_records: the person's package sales and purchases take the pseudonym,
@@ -203,6 +205,7 @@ import { serviceNamespaceOf } from '../../utils/service-namespace.js';
 import { isValidGHII } from '../../utils/gaii.js';
 import { nodeContext } from '../node/context.js';
 import { emitAccountErased } from '../event-bus.js';
+import { removeDomainsOfOwner } from '../app-domains/service.js';
 import { forgetPerson } from '../operator-services/ledger.js';
 import { announceOperatorServices } from '../operator-services/events.js';
 
@@ -571,6 +574,14 @@ export async function eraseOwner(storage: Storage, nodeId: string, name: string,
     await step('app_parties', async () => {
       const n = await storage.deleteAppPartiesByOwner(ghii);
       return n ? `app_parties:${n}` : null;
+    }, deletionLog, storage);
+
+    // The addresses of the person's apps (storage AppDomain, services/app-domains/). Each app's own
+    // sweep above removes its addresses; this takes any left by an app whose record was already gone,
+    // and hands every certificate to the server task's removal list.
+    await step('app_domains', async () => {
+      const n = await removeDomainsOfOwner({ storage, config }, name);
+      return n ? `app_domains:${n}` : null;
     }, deletionLog, storage);
 
     // The compliance documents of this person's apps (registers, requests, breaches, impact

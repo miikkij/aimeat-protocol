@@ -26,12 +26,15 @@
  *     html-inject helper), not the first — first-match landed inside app JS containing '</body>'.
  *   v1.1.1 — 2026-11-04 — decodeWatermark reads a watermark sealed under a later key of the key ring
  *     (`v3u:<kid>:`) too (codebase analysis 2026-11-03, item B9).
+ *   v1.2.0 — 2026-12-01 — domainLock lets the app run at its own addresses too (services/app-domains/);
+ *     they are part of the cache key, so an address added or removed changes the script.
  */
 import type { AimeatConfig } from '../config.js';
 import type { AppProtection } from '../storage/interface.js';
 import { encrypt, decrypt, getEncryptionKey } from '../services/encryption.js';
 import { obfuscateInlineScripts } from './app-obfuscate.js';
 import { injectBeforeClosingTag } from './html-inject.js';
+import { servedDomainsOf } from '../services/app-domains/registry.js';
 
 const PROTECTION_KEYS = ['obfuscate', 'domainLock', 'watermark', 'noRawDownload'] as const;
 const WM_MARKER = 'aimeat-wm';
@@ -109,12 +112,13 @@ export function decodeWatermark(token: string, config: AimeatConfig): DecodedWat
  * or a per-app subdomain of it; a rehosted copy blanks itself and redirects home.
  * HONEST: client-side, so a determined thief can strip it — it deters casual reuse.
  */
-function domainLockScript(config: AimeatConfig): string {
+function domainLockScript(config: AimeatConfig, ownHosts: string[]): string {
   const host = config.appHost || '';
   const home = config.baseUrl || '';
   if (!host) return '';
-  return '<script>(function(){try{var h=location.hostname,ah=' + JSON.stringify(host) + ';'
-    + "if(ah&&h!==ah&&h.indexOf('.'+ah)<0&&h!=='localhost'&&h!=='127.0.0.1'){"
+  // The app's own addresses (services/app-domains/) are its addresses too.
+  return '<script>(function(){try{var h=location.hostname,ah=' + JSON.stringify(host) + ',own=' + JSON.stringify(ownHosts) + ';'
+    + "if(ah&&h!==ah&&h.indexOf('.'+ah)<0&&own.indexOf(h)<0&&h!=='localhost'&&h!=='127.0.0.1'){"
     + 'document.documentElement.innerHTML="";location.replace(' + JSON.stringify(home) + ');}}catch(e){}})();</script>';
 }
 
@@ -127,12 +131,13 @@ export function applyAppProtection(html: Buffer, ctx: ProtectContext): Buffer {
   const p = ctx.protection;
   if (!p || (!p.obfuscate && !p.domainLock && !p.watermark)) return html;
   try {
-    const cacheKey = `${ctx.appOwner}/${ctx.appFilename}@${ctx.version}:${p.obfuscate ? 'o' : ''}${p.domainLock ? 'd' : ''}`;
+    const ownHosts = p.domainLock ? servedDomainsOf(ctx.appOwner, ctx.appFilename).map(d => d.domain) : [];
+    const cacheKey = `${ctx.appOwner}/${ctx.appFilename}@${ctx.version}:${p.obfuscate ? 'o' : ''}${p.domainLock ? 'd' : ''}:${ownHosts.join(',')}`;
     let base = baseCache.get(cacheKey);
     if (base === undefined) {
       let text = html.toString('utf8');
       if (p.obfuscate) text = obfuscateInlineScripts(text);
-      if (p.domainLock) text = injectBeforeClosingTag(text, domainLockScript(ctx.config));
+      if (p.domainLock) text = injectBeforeClosingTag(text, domainLockScript(ctx.config, ownHosts));
       base = text;
       if (baseCache.size >= BASE_CACHE_MAX) baseCache.clear();
       baseCache.set(cacheKey, base);

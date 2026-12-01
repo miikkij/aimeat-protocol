@@ -38,6 +38,8 @@
  * @usage
  *   await recordAppAudit(storage, { ownerGhii, filename, by: actorGhii, action: 'legal.set', detail: { kind: 'terms' } });
  * @version-history
+ *   2026-12-01 — `domain.added`, `domain.set`, `domain.decided`, `domain.suspended`, `domain.resumed`,
+ *     `domain.removed`: an address of the app's own (services/app-domains/).
  *   2026-11-28 — The node's playtest is gone (Jouni, 2026-11-28); `design_spec.scenarios` stays in
  *     the action list for the rows already written.
  *   2026-11-26 — ownerAppAudit runs no playtest and answers the owner name: the doors that offer
@@ -137,6 +139,9 @@ export type AppAuditAction =
   | 'scope_allowance.kept' | 'scope_allowance.removed'
   // The app opened to the internet on a closed node, asked for, extended or closed (services/internet-opening/).
   | 'internet.requested' | 'internet.opened' | 'internet.extended' | 'internet.closed'
+  // An address of the app's own (services/app-domains/): added, its primary or its other addresses'
+  // handling changed, an operator's decision, suspended or resumed, removed.
+  | 'domain.added' | 'domain.set' | 'domain.decided' | 'domain.suspended' | 'domain.resumed' | 'domain.removed'
   // An earlier version published again (services/app/rollback-ops.ts): from, to, new_version, reason.
   | 'version.rollback';
 

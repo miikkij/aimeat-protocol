@@ -57,6 +57,8 @@
  * @usage
  *   await removeAppLeftovers(storage, config, { ownerName, ownerGhii, filename, buckets: [app.ownerGaii] });
  * @version-history
+ *   v1.4.0 — 2026-12-01 — The app's own addresses (services/app-domains/): rows removed, certificates
+ *     handed to the server task's removal list.
  *   v1.3.0 — 2026-12-01 — Two stores join: the products an app sells once and the purchases made of
  *     them (services/app/products.ts, commerce/product-sale.ts).
  *   v1.2.1 — 2026-11-28 — The picture step removes by the key prefix itself: the playtest that wrote
@@ -110,6 +112,7 @@ import { getStream, deleteStream } from '../signals/signal-service.js';
 import { pageStreamId } from '../signals/page-views.js';
 import { openingKey, openingOwner } from '../internet-opening/opening-types.js';
 import { refreshOpenings } from '../internet-opening/opening-registry.js';
+import { removeDomainsOfApp } from '../app-domains/service.js';
 import { appTarget } from '../classification/containers.js';
 import { ROLES_KEY } from '../ai/roles.js';
 import { updateMemoryRecord, UNCHANGED } from '../record-cas.js';
@@ -284,6 +287,9 @@ export const APP_SWEEP_STEPS: ReadonlyArray<{ name: string; run: (c: SweepCtx) =
       await refreshOpenings({ storage: c.storage, config: c.config });
     },
   },
+  // Its own addresses (services/app-domains/): the rows go, and the server's certificate task removes
+  // their certificates. A later app of the same name gets no address it did not ask for.
+  { name: 'own addresses', run: c => removeDomainsOfApp({ storage: c.storage, config: c.config }, c.t.ownerName, c.t.filename) },
   {
     // The visitor counts of the app's page, when the stream was made for this app.
     name: 'visitor counts', run: async c => {
