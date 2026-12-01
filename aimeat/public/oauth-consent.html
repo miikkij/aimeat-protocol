@@ -9,6 +9,10 @@
     shared theme controller, the shared scope model and the shared consent vocabulary instead of
     private copies.
   @version-history
+    v1.16.0 — 2026-12-01 — The permission level starts at Full access for every agent, new or existing,
+      and Full keeps the permissions outside the wildcard that the agent already holds. "Keep its current
+      access" is offered only when the agent holds less than Full. An agent left at its old, narrower
+      level stopped at its first task and asked for one permission after another.
     v1.15.1 — 2026-11-27 — Creating an agent under a name an operator service's entry reserves (refused
       OPERATOR_SERVICE_KEY) says the name is the service's.
     v1.15.0 — 2026-11-27 — A refused create or save is said in the reader's language: a taken name (one that
@@ -271,7 +275,7 @@
     import { scopeSentence, areaLine, presetSummary, boundaryLines } from '/js/consent-vocab.js';
     import {
       SCOPE_TEMPLATES, SCOPE_DOMAINS,
-      detectTemplate, expandScopes, collapseScopes,
+      detectTemplate, expandScopes, collapseScopes, holdsFullAccess, fullAccessFor,
     } from '/views/profile/agents/scope-model.js';
 
     // XSS-safe HTML escape
@@ -461,9 +465,11 @@
     // written by home's step 2). Empty when they never named one. It decides which agent is
     // preselected, and prefills the create form so the name is never asked twice.
     let homeAgentName = '';
-    // The permission decision. 'keep' leaves the agent exactly as it is (the safe default: a
-    // returning full-access agent must not be narrowed by a click that meant "yes, connect").
-    let selectedPreset = 'keep';
+    // The permission decision, preselected at 'full'. An AI connected with less stopped at its first
+    // task and asked for one permission after another. 'full' keeps every permission outside the
+    // wildcard the agent already holds (fullAccessFor), so it never narrows a returning agent. 'keep'
+    // is offered only when the agent holds less than Full, for an owner who narrowed it on purpose.
+    let selectedPreset = 'full';
     let customScopes = new Set();
     // The create form opens by itself when no agent is chosen, the first time only.
     let createOpenedOnce = false;
@@ -489,12 +495,14 @@
     function effectiveScopes() {
       if (selectedPreset === 'keep') return agentScopes(selectedAgent);
       if (selectedPreset === 'custom') return collapseScopes(customScopes, agentScopes(selectedAgent));
+      if (selectedPreset === 'full') return fullAccessFor(agentScopes(selectedAgent));
       return SCOPE_TEMPLATES[selectedPreset] || SCOPE_TEMPLATES.standard;
     }
 
-    /** What to SAVE before approving: null means "keep", i.e. nothing to save. */
+    /** What to SAVE before approving: null means nothing changes (keep, or Full on an agent that has it). */
     function scopesToSave() {
       if (selectedPreset === 'keep') return null;
+      if (selectedPreset === 'full' && holdsFullAccess(agentScopes(selectedAgent))) return null;
       return effectiveScopes();
     }
 
@@ -712,7 +720,12 @@
      * scope model — so every door grants the same sets and describes them with one vocabulary.
      */
     function scopeSectionHtml() {
-      const presetKeys = ['keep', 'readonly', 'standard', 'full', 'custom'];
+      // "Keep" says the same as Full for an agent that already holds Full, so it is offered only when
+      // the agent holds less.
+      const presetKeys = [
+        ...(holdsFullAccess(agentScopes(selectedAgent)) ? [] : ['keep']),
+        'readonly', 'standard', 'full', 'custom',
+      ];
       const radios = presetKeys.map((p) => {
         const desc = p === 'keep' ? currentAccessSummary(selectedAgent) : presetSummary(p, t);
         return `
@@ -795,7 +808,7 @@
     /** The agent the person just created is the one they meant: select it and show the approval. */
     function selectCreatedAgent(newAgent) {
       selectedAgent = agents.find(a => a.gaii === newAgent?.gaii) || agents[agents.length - 1];
-      selectedPreset = 'keep';
+      selectedPreset = 'full';
       renderApproval();
     }
 
@@ -831,8 +844,8 @@
         || String(a.display_name || a.displayName || '').trim().toLowerCase() === declaredName.toLowerCase()) : -1;
       const selIdx = prevIdx >= 0 ? prevIdx : (homeIdx >= 0 ? homeIdx : clientIdx);
       selectedAgent = selIdx >= 0 ? agents[selIdx] : null;
-      // The picker describes THIS agent: seed the custom list from what it holds, and start at
-      // "keep" so approving without touching anything changes nothing.
+      // The picker describes THIS agent: seed the custom list from what it holds. The level starts at
+      // Full (selectedPreset), which keeps every separately ticked permission the agent holds.
       customScopes = selectedAgent ? expandScopes(agentScopes(selectedAgent)) : new Set();
 
       // One line per agent: the name a person gave it, and the short name under it only when the two
@@ -868,13 +881,13 @@
       wireAccountLine();
 
       // Agent selection — the permission section describes the SELECTED agent, so switching
-      // re-seeds it (back to "keep", custom list from the new agent's real scopes).
+      // re-seeds it (back to Full, custom list from the new agent's real scopes).
       document.querySelectorAll('.agent-option').forEach(el => {
         el.addEventListener('click', () => {
           document.querySelectorAll('.agent-option').forEach(e => e.classList.remove('selected'));
           el.classList.add('selected');
           selectedAgent = agents[parseInt(el.dataset.idx)];
-          selectedPreset = 'keep';
+          selectedPreset = 'full';
           customScopes = expandScopes(agentScopes(selectedAgent));
           document.getElementById('scopeArea').innerHTML = scopeSectionHtml();
           document.getElementById('approveBtn').disabled = false;

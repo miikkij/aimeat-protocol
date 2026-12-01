@@ -12,12 +12,15 @@
  *   granted and could never be SAVED. Both halves have to agree about what the wildcard carries,
  *   and now they agree here, once, under test/unit/agent-scope-model.test.ts.
  * @structure NOT_IN_WILDCARD · SCOPE_DOMAINS · SCOPE_TEMPLATES · wildcardScopes · expandScopes ·
- *   collapseScopes · bulkScopes · detectTemplate
+ *   collapseScopes · bulkScopes · detectTemplate · holdsFullAccess · fullAccessFor
  * @usage
  *   import { expandScopes, collapseScopes } from './scope-model.js';
  *   const checked = expandScopes(agent.default_scopes ?? ['*']);
  *   await save(collapseScopes(checked));
  * @version-history
+ *   2026-12-01 — holdsFullAccess() and fullAccessFor(): the consent screens preselect Full access, and
+ *     choosing it for an agent keeps the permissions outside the wildcard that the agent already holds.
+ *     SCOPE_TEMPLATES.full alone is ['*'], so choosing Full for an agent with share:manage removed it.
  *   2026-11-26 — operator:service-provision, outside every wildcard: an operator service's credential.
  *     Its checkbox in the operator row of SCOPE_DOMAINS, with its sentence in the locales
  *     (profile.agents.scopeUi.scopeText.operator.service-provision).
@@ -584,4 +587,25 @@ export function detectTemplate(scopes) {
     if (sorted.length === tplSorted.length && sorted.every((s, i) => s === tplSorted[i])) return name;
   }
   return 'custom';
+}
+
+/**
+ * Whether a stored scope list already gives everything Full access gives. A missing list is the
+ * legacy "everything" default, as in detectTemplate().
+ */
+export function holdsFullAccess(scopes) {
+  return !scopes || scopes.includes('*');
+}
+
+/**
+ * The scope list "Full access" saves for an agent that now holds `held`: the wildcard, plus every
+ * permission the agent holds that the wildcard does not carry (a separately ticked permission, or one
+ * the editor has no row for). Choosing Full never removes a permission the owner ticked on its own.
+ * The consent screens preselect it, so an agent connected without a second look can do its work
+ * instead of asking for each permission later.
+ */
+export function fullAccessFor(held = []) {
+  const list = Array.isArray(held) ? held : [];
+  const kept = list.filter(s => NOT_IN_WILDCARD.includes(s) || unknownScopes([s]).length > 0);
+  return ['*', ...new Set(kept)];
 }

@@ -15360,9 +15360,12 @@ paths:
                             description: >
                               True when an agent of this name already exists for the owner — the
                               request is a RETURN (expired token, reinstall), not a first approval.
-                              The consent screen preselects "keep its current access" and approves
-                              with no `scopes` field, which leaves the grant untouched. A boolean
-                              only: this endpoint is unauthenticated, so it never discloses scopes.
+                              The consent screen preselects Full access, which keeps every scope
+                              outside the wildcard the agent holds, and approves with no `scopes`
+                              field when the agent already holds `*`; an unproven return
+                              (`return_proven: false`) preselects "keep its current access". A
+                              boolean only: this endpoint is unauthenticated, so it never discloses
+                              scopes.
                           return_proven:
                             type: boolean
                             description: >
@@ -84849,8 +84852,11 @@ paths:
                                   description: >
                                     True when an agent of this name already exists — the request is
                                     a RETURN (expired token, reinstall), not a first approval. The
-                                    consent card then preselects "keep its current access" and
-                                    approves with no `scopes` field, leaving the grant untouched.
+                                    consent card preselects Full access, which keeps every scope
+                                    outside the wildcard the agent holds (`current_scopes`), and
+                                    approves with no `scopes` field when the agent already holds
+                                    `*`; an unproven return (`return_proven: false`) preselects
+                                    "keep its current access".
                                 return_proven:
                                   type: boolean
                                   description: >

@@ -21,6 +21,11 @@
  *   import { AgentConsent } from '/components/AgentConsent.js';
  *   html`<${AgentConsent} requests=${pending} onApprove=${fn} onDeny=${fn} />`
  * @version-history
+ *   v1.6.0 — 2026-12-01 — Full access is preselected for a first approval and for a returning agent; a
+ *     takeover still starts at "keep its current access". Full keeps the permissions outside the
+ *     wildcard the agent holds, and "keep" is offered only when the agent holds less than Full or on a
+ *     takeover. Before this a first approval preselected the agent's request or Standard, and an agent
+ *     approved that way stopped at its first task and asked for one permission after another.
  *   v1.5.1 — 2026-11-15 — The step title's fallback says "Your agent is asking to connect", as en.json does.
  *   v1.5.0 — 2026-10-25 — A request for an existing agent that did not prove it is the agent coming back
  *     (`return_proven: false`) says plainly that a new device is taking the agent over, before the
@@ -66,7 +71,7 @@ import { useState } from 'preact/hooks';
 import htm from 'htm';
 const html = htm.bind(h);
 import { t } from '/js/i18n.js';
-import { SCOPE_TEMPLATES, templateLabel } from '/views/profile/agents/scope-config.js';
+import { SCOPE_TEMPLATES, templateLabel, holdsFullAccess, fullAccessFor } from '/views/profile/agents/scope-config.js';
 import { presetSummary, requestedSummary, boundaryLines } from '/js/consent-vocab.js';
 
 const tr = (key, fallback) => { const v = t(key); return v && v !== key ? v : fallback; };
@@ -84,31 +89,42 @@ function countdown(seconds) {
  */
 function ConsentCard({ req, onApprove, onDeny, busy, variant }) {
   const [expanded, setExpanded] = useState(false);
-  // An agent coming BACK keeps what it has unless the owner says otherwise. Defaulting to
-  // 'standard' here narrowed a full-access agent every time its token expired, on a click that
-  // meant "yes, this is my agent" — the owner never chose 'standard', it was simply preselected.
-  // 'keep' approves with NO scopes field, which is exactly how the server reads "nothing was
-  // chosen" (approveDeviceAuth, scopesRequested=false).
+  // An agent coming BACK is never narrowed by the preselected choice: defaulting to 'standard' here
+  // once narrowed a full-access agent every time its token expired. 'keep' approves with NO scopes
+  // field, which is how the server reads "nothing was chosen" (approveDeviceAuth,
+  // scopesRequested=false).
   const returning = !!req.existing_agent;
   // An existing agent's request that did not prove it is the agent coming back (a signature by its
   // current key): a new device is taking the agent over. The owner is told so plainly, before the
   // first press, and may sign the agent's other sessions out with the approval (on by default here).
   const takeover = returning && req.return_proven === false;
   const [endOthers, setEndOthers] = useState(true);
-  // What the agent asked for in its device-authorize call. Offered as the FIRST choice and
-  // preselected for a first approval, because an agent that names its own scopes has said exactly
-  // what it needs, and granting the 'standard' template instead is how an agent arrives able to do
-  // the wrong things and not its own. A RETURNING agent still defaults to 'keep': a request cannot
-  // quietly rewrite a grant the owner already made.
+  // What the agent asked for in its device-authorize call, offered as a choice: an agent that names
+  // its own scopes has said what it needs, and the owner may grant exactly that instead of Full.
   const asked = Array.isArray(req.requested_scopes)
     ? req.requested_scopes.filter(s => typeof s === 'string') : [];
   const askedSummary = requestedSummary(asked, t);
-  const [preset, setPreset] = useState(returning ? 'keep' : (askedSummary ? 'asked' : 'standard'));
+  // Full access is preselected, for a first approval and for an agent coming back: an agent approved
+  // with less stopped at its first task and asked for one permission after another. Full keeps every
+  // permission outside the wildcard the agent already holds (fullAccessFor), so it never narrows a
+  // returning agent. A takeover still starts at "keep": a device that did not prove it is the agent
+  // must not get more than the agent had on a press that meant "yes, this is my agent".
+  const current = Array.isArray(req.current_scopes) ? req.current_scopes : null;
+  const holdsFull = holdsFullAccess(current);
+  const [preset, setPreset] = useState(takeover ? 'keep' : 'full');
   const choices = [
-    ...(returning ? ['keep'] : []),
+    // "Keep" says the same as Full for an agent that already holds Full, except on a takeover.
+    ...(returning && (takeover || !holdsFull) ? ['keep'] : []),
     ...(askedSummary ? ['asked'] : []),
     'readonly', 'standard', 'full',
   ];
+  /** The scopes the approval sends; undefined is how the server reads "nothing was chosen". */
+  const scopesFor = (p) => {
+    if (p === 'keep') return undefined;
+    if (p === 'asked') return asked;
+    if (p === 'full') return returning && holdsFull ? undefined : fullAccessFor(current || []);
+    return SCOPE_TEMPLATES[p] || SCOPE_TEMPLATES.standard;
+  };
 
   return html`
     <div class="card agent-consent-card ${variant === 'inline' ? 'poster-row--thing' : ''}" key=${req.user_code}>
@@ -178,10 +194,7 @@ function ConsentCard({ req, onApprove, onDeny, busy, variant }) {
         </div>
         <div class="agent-consent-actions">
           <button type="button" class="btn-success" disabled=${busy}
-            onClick=${() => onApprove(req.user_code,
-              preset === 'keep' ? undefined
-                : preset === 'asked' ? asked
-                : (SCOPE_TEMPLATES[preset] || SCOPE_TEMPLATES.standard),
+            onClick=${() => onApprove(req.user_code, scopesFor(preset),
               { endOtherSessions: takeover && endOthers })}>
             ${t('profile.agents.pendingRequests.confirmApprove')}
           </button>

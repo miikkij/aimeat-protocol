@@ -15,11 +15,14 @@
  * @usage pnpm test -- agent-scope-model
  * @version-history
  *   v1.0.0 — 2026-08-08 — Initial, with the fix that made the grant reachable.
+ *   v1.1.0 — 2026-12-01 — Full access as the preselected level: holdsFullAccess() and fullAccessFor(),
+ *     which keeps the separately ticked permissions an agent holds.
  */
 import { describe, it, expect } from 'vitest';
 import {
     NOT_IN_WILDCARD, SCOPE_DOMAINS, SCOPE_TEMPLATES,
     wildcardScopes, bulkScopes, expandScopes, collapseScopes, detectTemplate, unknownScopes,
+    holdsFullAccess, fullAccessFor,
 } from '../../public/views/profile/agents/scope-model.js';
 
 const RESERVED = 'memory:write-reserved';
@@ -196,5 +199,39 @@ describe('the template shown reflects what would be saved', () => {
     it('the presets keep their names through the round trip', () => {
         expect(detectTemplate(collapseScopes(expandScopes(SCOPE_TEMPLATES.readonly)))).toBe('readonly');
         expect(detectTemplate(collapseScopes(expandScopes(SCOPE_TEMPLATES.standard)))).toBe('standard');
+    });
+});
+
+describe('Full access as the preselected level', () => {
+    it('counts a list with the wildcard, and a missing list, as holding Full', () => {
+        expect(holdsFullAccess(['*'])).toBe(true);
+        expect(holdsFullAccess(['*', 'share:manage'])).toBe(true);
+        expect(holdsFullAccess(null)).toBe(true);
+        expect(holdsFullAccess(SCOPE_TEMPLATES.standard)).toBe(false);
+        expect(holdsFullAccess([])).toBe(false);
+    });
+
+    it('gives a new agent the wildcard alone', () => {
+        expect(fullAccessFor([])).toEqual(['*']);
+        expect(fullAccessFor(undefined)).toEqual(['*']);
+    });
+
+    it('keeps every separately ticked permission the agent holds', () => {
+        const held = ['memory:read', 'share:manage', RESERVED, 'account:security'];
+        expect(fullAccessFor(held)).toEqual(['*', 'share:manage', RESERVED, 'account:security']);
+    });
+
+    it('keeps a permission the editor has no row for', () => {
+        expect(fullAccessFor(['memory:read', 'zzfuture:thing'])).toEqual(['*', 'zzfuture:thing']);
+    });
+
+    it('drops what the wildcard already carries, and never repeats an entry', () => {
+        expect(fullAccessFor(['*', 'memory:*', 'memory:read', 'share:manage', 'share:manage'])).toEqual(['*', 'share:manage']);
+    });
+
+    it('never narrows: everything the agent held is still covered', () => {
+        const held = ['memory:read', 'storage:write', 'share:manage', RESERVED];
+        const full = expandScopes(fullAccessFor(held));
+        for (const s of expandScopes(held)) expect(full.has(s)).toBe(true);
     });
 });
