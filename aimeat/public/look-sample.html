@@ -4,9 +4,14 @@
   @author Jouni Miikki
   SPDX-License-Identifier: MIT
   @description One Atelier look on a small page, framed by components/LookSample.js on the app
-    structure page. The kit's own stylesheet draws it; /js/look-sample.js reads the look, the theme
-    and the title from the address's hash and sets them, so nothing here names a colour.
+    structure page. The page is built from the kit's own parts (the hero, the stat row, the list and
+    the buttons, with the class names the kit's components write), so each look's structure recipe in
+    looks.css draws the sample: editorial's masthead on rules, brutalist's hard shadows, terminal's
+    mono face. /js/look-sample.js reads the look, the theme and the title from the address's hash,
+    sets them, and scales the page from its design width to the frame. Nothing here names a colour.
   @version-history
+    v1.1.0 - 2026-12-01 - The kit's own parts instead of look-alike boxes, drawn at one design width and
+      scaled to the frame (wish-sovelluksen-rakenne-ulkoasun-yte-n-ytt-ulkoasun-oman-luontee).
     v1.0.0 - 2026-10-29 - Initial (wish-sovelluksen-rakenne-ja-tila-sivu-luonnoksesta-asti-josta-voi).
 -->
 <html lang="en" data-theme="light">
@@ -20,8 +25,30 @@
   <script src="/js/look-sample.js" defer></script>
 </head>
 <body>
-  <div class="ls-hero"><span class="ls-title" id="ls-title">Aa</span></div>
-  <div class="ls-card"><span class="ls-line"></span><span class="ls-action">OK</span></div>
-  <div class="ls-card ls-card--quiet"><span class="ls-line ls-line--short"></span></div>
+  <main class="ls-page">
+    <div class="ak-root ak-hero">
+      <span class="ak-hero__image" aria-hidden="true"></span>
+      <span class="ak-hero__scrim" aria-hidden="true"></span>
+      <div class="ak-hero__inner">
+        <h1 class="ak-hero__title" id="ls-title">Aa</h1>
+        <p class="ak-hero__sub"><span class="ls-words ls-words--long"></span></p>
+      </div>
+    </div>
+    <div class="ak-root ak-statrow">
+      <div class="ak-statrow__tile"><div class="ak-statrow__figure"><span class="ak-statrow__value">12</span></div><span class="ak-statrow__label"><span class="ls-words"></span></span></div>
+      <div class="ak-statrow__tile"><div class="ak-statrow__figure"><span class="ak-statrow__value">48</span></div><span class="ak-statrow__label"><span class="ls-words"></span></span></div>
+      <div class="ak-statrow__tile"><div class="ak-statrow__figure"><span class="ak-statrow__value">7</span></div><span class="ak-statrow__label"><span class="ls-words"></span></span></div>
+    </div>
+    <div class="ak-root ak-list">
+      <div class="ak-list__row">
+        <span class="ak-list__text"><span class="ak-list__title"><span class="ls-words ls-words--long"></span></span><span class="ak-list__sub"><span class="ls-words"></span></span></span>
+        <button class="ak-btn ak-btn--primary" type="button" tabindex="-1">OK</button>
+      </div>
+      <div class="ak-list__row">
+        <span class="ak-list__text"><span class="ak-list__title"><span class="ls-words"></span></span><span class="ak-list__sub"><span class="ls-words ls-words--long"></span></span></span>
+        <button class="ak-btn" type="button" tabindex="-1">OK</button>
+      </div>
+    </div>
+  </main>
 </body>
 </html>

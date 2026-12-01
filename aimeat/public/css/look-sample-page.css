@@ -2,18 +2,43 @@
  * @file look-sample-page.css
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description The parts of /look-sample.html, drawn only with the Atelier kit's --ak-* tokens, so the
- *   look set on the page decides every colour, face, corner and shadow. Linked by that page alone.
+ * @description The page frame of /look-sample.html: the page's own padding and gap, and the word
+ *   lines that stand for text. The parts themselves (.ak-hero, .ak-statrow, .ak-list, .ak-btn) are the
+ *   kit's and get no rule here, so the look set on the page decides every colour, face, corner and
+ *   shadow. The page is laid out at a design width of 480px; /js/look-sample.js scales it to the frame.
+ *   Linked by that page alone.
  * @version-history
+ *   v1.1.0 — 2026-12-01 — The kit's parts instead of look-alike boxes; only the frame and the word
+ *     lines stay here (wish-sovelluksen-rakenne-ulkoasun-yte-n-ytt-ulkoasun-oman-luontee).
  *   v1.0.0 — 2026-10-29 — Initial (wish-sovelluksen-rakenne-ja-tila-sivu-luonnoksesta-asti-josta-voi).
  */
 
 html, body { margin: 0; height: 100%; overflow: hidden; }
-body { box-sizing: border-box; display: flex; flex-direction: column; gap: 6px; padding: 8px; background: var(--ak-bg); color: var(--ak-ink); font-family: var(--ak-font); }
-.ls-hero { padding: 8px 10px; border-radius: var(--ak-radius); background: var(--ak-grad, var(--ak-surface)); color: var(--ak-hero-ink, var(--ak-ink)); }
-.ls-title { display: block; font-family: var(--ak-font-display); font-weight: 800; font-size: 19px; line-height: 1.05; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.ls-card { display: flex; gap: 8px; align-items: center; padding: 7px 9px; border: var(--ak-line-w, 1px) solid var(--ak-line); border-radius: var(--ak-radius-sm); background: var(--ak-surface); box-shadow: var(--ak-elev-1); }
-.ls-card--quiet { background: var(--ak-surface-2, var(--ak-surface)); }
-.ls-line { flex: 1; height: 6px; border-radius: 3px; background: var(--ak-ink-dim); opacity: .55; }
-.ls-line--short { flex: 0 0 55%; }
-.ls-action { padding: 4px 10px; border-radius: var(--ak-radius-pill); background: var(--ak-accent); color: var(--ak-accent-ink); font: 700 11px var(--ak-font); }
+body {
+  background-color: var(--ak-bg);
+  background-image: var(--ak-page-image, none);
+  color: var(--ak-ink);
+  font-family: var(--ak-font);
+  font-size: var(--ak-text-body);
+}
+.ls-page { box-sizing: border-box; width: 480px; display: flex; flex-direction: column; gap: 12px; padding: 14px; }
+/* The hero keeps the look's own height up to the frame's share of it: a look with a tall band shows
+   a tall band, and the parts below it still show. */
+.ls-page .ak-hero { min-height: min(var(--ak-hero-min, 11rem), 150px); }
+.ls-page .ak-hero__title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* Three tiles in one row, as an app on a wide screen shows them; the kit's 9.5rem minimum would
+   wrap them at the design width. */
+.ls-page .ak-statrow { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+/* The frame is a short viewport, and the kit shrinks its display sizes on one (shell.css, "Short
+   viewports"). The sample shows a look at the size an app shows it, so the same rules at the same
+   specificity, later in the cascade, put the sizes back; a look's own rule is more specific and wins. */
+@media (max-height: 540px) {
+  .ak-hero__title { font-size: var(--ak-hero-title-size); }
+  .ak-hero__inner { padding: calc(var(--ak-hero-pad) * 1.5) var(--ak-hero-pad) var(--ak-hero-pad); }
+  .ak-statrow__value { font-size: var(--ak-stat-figure-size); }
+  .ak-statrow__tile { padding: var(--ak-stat-pad); }
+}
+/* A word line stands for text the sample has no words for: it takes the colour of the text it
+   replaces, so a look's ink, dim ink and accent ink show in it. */
+.ls-words { display: inline-block; width: 5.5em; max-width: 100%; height: 0.55em; border-radius: 0.3em; background: currentColor; opacity: 0.45; vertical-align: middle; }
+.ls-words--long { width: 11em; }
