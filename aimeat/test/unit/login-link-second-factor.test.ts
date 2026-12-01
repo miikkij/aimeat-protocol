@@ -12,6 +12,7 @@
  *   An account without TOTP still gets its session straight from the link. POST
  *   /v1/ghii/login/attach-email, the other route that takes a password, asks for the code too.
  * @version-history
+ *   v1.0.3 — 2026-12-01 — A link is opened by its GET and the press (openLink): the GET spends nothing.
  *   v1.0.2 — 2026-10-23 — provisionOwner is called as a request from loopback (fromLoopback): a call with
  *     no request is asked for the setup code of a node without an operator (secaudit2026oct22).
  *   v1.0.1 — 2026-10-09 — The node under test has an encryption key: TOTP is not set up without one.
@@ -54,6 +55,15 @@ function request(method: string, url: string, opts: { cookie?: string; body?: un
     if (payload) req.write(payload);
     req.end();
   });
+}
+
+/** The emailed link as a browser and a person open it: the GET hands it on, the press spends it. */
+async function openLink(link: string): Promise<Raw> {
+  const got = await request('GET', link);
+  const hash = (got.location ?? '').split('#')[1] ?? '';
+  if (got.status !== 302 || !hash.startsWith('login_link=')) return got;
+  const p = new URLSearchParams(hash);
+  return request('POST', `${new URL(link).origin}/v1/ghii/magic-link/open`, { body: { token: p.get('login_link'), redirect: p.get('back') ?? '' } });
 }
 
 /** A live `name=value` pair from Set-Cookie; a clearing header (empty value) does not count. */
@@ -134,15 +144,42 @@ describe('an emailed sign-in link and two-step sign-in', () => {
 
   it('an account without TOTP gets its session straight from the link', async () => {
     const link = await linkFor('plainlink', false, '/v1/profile');
-    const r = await request('GET', link);
+    const r = await openLink(link);
     expect(r.status).toBe(302);
     expect(r.location).toBe(`${base}/v1/profile`);
     expect(cookieFrom(r.setCookie, 'aimeat_rt')).toBeTruthy();
   });
 
+  it('a fetch of the link (a mail scanner) opens nothing and spends nothing; a foreign press is refused', async () => {
+    const link = await linkFor('scannedlink', false, '/v1/profile');
+    const token = new URL(link).searchParams.get('token')!;
+    for (let k = 0; k < 3; k++) {
+      const scanned = await request('GET', link);
+      expect(scanned.status).toBe(302);
+      expect(scanned.location).toBe(`${base}/?auth_step=login_link#login_link=${token}&back=${encodeURIComponent('/v1/profile')}`);
+      expect(cookieFrom(scanned.setCookie, 'aimeat_rt')).toBeNull();
+    }
+    const foreign = await new Promise<Raw>((resolve, reject) => {
+      const payload = JSON.stringify({ token, redirect: '/v1/profile' });
+      const u = new URL(`${base}/v1/ghii/magic-link/open`);
+      const req = http.request({ method: 'POST', hostname: u.hostname, port: u.port, path: u.pathname,
+        headers: { 'Content-Type': 'application/json', 'Content-Length': String(Buffer.byteLength(payload)), Origin: 'https://elsewhere.example' } }, (res) => {
+        res.resume();
+        res.on('end', () => resolve({ status: res.statusCode ?? 0, location: res.headers.location, setCookie: res.headers['set-cookie'] ?? [], body: '' }));
+      });
+      req.on('error', reject);
+      req.end(payload);
+    });
+    expect(foreign.location).toBe(`${base}/?auth_error=LOGIN_LINK_FAILED`);
+    expect(cookieFrom(foreign.setCookie, 'aimeat_rt')).toBeNull();
+    const pressed = await openLink(link);
+    expect(pressed.location).toBe(`${base}/v1/profile`);
+    expect(cookieFrom(pressed.setCookie, 'aimeat_rt')).toBeTruthy();
+  });
+
   it('a TOTP account opens no session from the link; the code does it, once', async () => {
     const link = await linkFor('totplink', true, '/v1/profile?tab=security');
-    const opened = await request('GET', link);
+    const opened = await openLink(link);
     expect(opened.status).toBe(302);
     expect(opened.location).toBe(`${base}/?auth_step=second_factor`);
     expect(cookieFrom(opened.setCookie, 'aimeat_rt')).toBeNull();
@@ -203,7 +240,7 @@ describe('an emailed sign-in link and two-step sign-in', () => {
   });
 
   it('the ticket is gone after five wrong codes, even with the right code next', async () => {
-    const opened = await request('GET', await linkFor('totpfive', true));
+    const opened = await openLink(await linkFor('totpfive', true));
     const ticket = cookieFrom(opened.setCookie, TICKET_COOKIE)!;
     const url = `${base}/v1/ghii/magic-link/second-factor`;
     for (let n = 0; n < 5; n++) {

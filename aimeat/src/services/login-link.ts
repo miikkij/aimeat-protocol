@@ -30,8 +30,11 @@
  *   mailed, and when it is opened, because a link in a mailbox can be edited. Anything that fails
  *   either check goes to the front page.
  * @structure LOGIN_LINK_TTL_MS · WELCOME_LINK_TTL_MS · loginReturnTarget() · issueLoginLink() ·
- *   sendLoginLink() · sendWelcomeLink() · redeemLoginLink()
+ *   sendLoginLink() · sendWelcomeLink() · checkLoginLink() · redeemLoginLink()
  * @version-history
+ *   v1.7.0 — 2026-12-01 — checkLoginLink(): every check of redeemLoginLink() and no spend, for the
+ *     emailed GET, which no longer spends the link (a mail scanner's fetch had signed in and spent it
+ *     before the person opened it).
  *   2026-11-04 — The running mail service is read from nodeContext() (services/node-context.ts) in place of
  *     getActiveEmailService (codebase analysis 2026-11-03, item D-i).
  *   v1.6.2 — 2026-11-04 — The link and the welcome go through mail-gate.ts sendMail as sign-in mail
@@ -238,6 +241,21 @@ export type BeforeSpend = (ghii: GHIIRecord) => Promise<{ status: number; code: 
  * off, or changed their address, ends the links already in a mailbox, the seven-day welcome link
  * included. The spend is one conditional update, so two concurrent clicks cannot both sign in.
  */
+/** A check that refuses every link at the last step, so checkLoginLink() never spends one. */
+const CHECK_ONLY: BeforeSpend = async () => ({ status: 200, code: 'CHECK_ONLY', message: 'checked, not spent' });
+
+/**
+ * Every check redeemLoginLink() makes, and no spend: true when a POST of this token would sign in
+ * now. GET /v1/ghii/magic-link/open answers a refused link at once with it, and leaves a good one
+ * for the person's own press, because a mail scanner fetches the link before the person does.
+ */
+export async function checkLoginLink(storage: Storage, config: AimeatConfig, token: string):
+    Promise<{ ok: true } | { ok: false; code: 'INVALID_TOKEN' | 'EXPIRED' | 'ACCOUNT_DISABLED' }> {
+    const r = await redeemLoginLink(storage, config, token, CHECK_ONLY);
+    if (r.ok || r.code === 'REFUSED_BEFORE_SPEND') return { ok: true };
+    return { ok: false, code: r.code };
+}
+
 export async function redeemLoginLink(storage: Storage, config: AimeatConfig, token: string, beforeSpend?: BeforeSpend): Promise<RedeemResult> {
     const found = token ? await findLoginLinkRow(storage, token) : null;
     const record = found?.record ?? null;

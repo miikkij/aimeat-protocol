@@ -26,6 +26,8 @@
  *   const token = await ownerToken(BASE, name);
  *   await seedPassword(name, 'Pw12345678', { sqlitePath }); // a suite's own node
  * @version-history
+ *   v1.2.0 — 2026-12-01 — signInByLink opens the link with the press (open-sign-in-link.ts): the GET
+ *     no longer spends it.
  *   v1.1.1 — 2026-11-02 — signInByLink finds the refresh cookie on any Set-Cookie line, since
  *     aimeat_session_hint comes before it (fbf5ec149).
  *   v1.1.0 — 2026-10-13 — seedSignInLink(), the first half of signInByLink, for a suite whose subject
@@ -34,6 +36,7 @@
  */
 import { hashPassword } from '../../src/services/password.js';
 import { issueLoginLink } from '../../src/services/login-link.js';
+import { openSignInLink } from './open-sign-in-link.js';
 import { storageFor, markEmailVerified } from './verified-email.js';
 import { OWNER_PASSWORD } from './owner-login.js';
 
@@ -56,13 +59,14 @@ export async function seedSignInLink(base: string, username: string, email: stri
  * A session for an account WITHOUT a password, the way such an account signs in from 4.0.0: by an
  * emailed sign-in link. The address is marked verified and the link turned on behind the server's
  * back (as markEmailVerified does), a link is issued through the node's own issueLoginLink, opened
- * as a browser opens it (GET /v1/ghii/magic-link/open sets the refresh cookie), and the cookie is
+ * as a browser and a person open it (open-sign-in-link.ts: the GET hands it to the dialog, and the
+ * press, POST /v1/ghii/magic-link/open, sets the refresh cookie), and the cookie is
  * spent on POST /v1/auth/refresh for the access token. The account keeps no password, so a suite
  * whose subject is a password-less account stays about one.
  */
 export async function signInByLink(base: string, username: string, email: string, opts: { sqlitePath?: string; nodeId?: string } = {}): Promise<string> {
     const link = await seedSignInLink(base, username, email, opts);
-    const opened = await fetch(link, { redirect: 'manual' });
+    const opened = await openSignInLink(link);
     // One line per Set-Cookie header, in the order the node sets them: `m` finds the cookie on any line.
     const rt = /(?:^|;\s*)aimeat_rt=([^;]*)/m.exec(opened.headers.getSetCookie().join('\n'))?.[1];
     if (opened.status !== 302 || !rt) throw new Error(`signInByLink ${username}: the link opened no session (${opened.status} ${opened.headers.get('location')})`);

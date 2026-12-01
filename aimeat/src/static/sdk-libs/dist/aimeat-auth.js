@@ -2136,7 +2136,15 @@
   }
   function readAuthStep() {
     var step = takeParam("auth_step");
-    return step === "second_factor" || step === "two_step_setup" || step === "key_credentials" ? step : null;
+    return step === "second_factor" || step === "two_step_setup" || step === "key_credentials" || step === "login_link" ? step : null;
+  }
+  function readLoginLinkFragment() {
+    if (!/^#login_link=/.test(location.hash || "")) return null;
+    var params = new URLSearchParams(location.hash.slice(1));
+    var token = params.get("login_link") || "";
+    replaceAddress(location.pathname + location.search);
+    if (!/^[A-Za-z0-9_-]{16,128}$/.test(token)) return null;
+    return { token, back: params.get("back") || "" };
   }
   function readTwoStepToken() {
     var m = /(?:^#|&)two_step=([A-Za-z0-9_-]{43})(?:&|$)/.exec(location.hash || "");
@@ -3149,6 +3157,54 @@
     };
   }
 
+  // src/static/sdk-libs/auth/modal-link-confirm.js
+  function linkConfirmViewHtml(i) {
+    return '<div id="aimeat-link-confirm-view" class="aimeat-body" style="display:none"><h3 class="aimeat-sub-title">' + escHtml(i.linkConfirmTitle || "Sign in with your link") + '</h3><p class="aimeat-sub-desc">' + escHtml(i.linkConfirmDesc || "Press the button to sign in on this device. The link works once.") + '</p><form id="aimeat-lc-form" class="aimeat-lc-form" method="POST" action="' + escHtml(NODE_URL + "/v1/ghii/magic-link/open") + '"><input type="hidden" name="token" id="aimeat-lc-token"><input type="hidden" name="redirect" id="aimeat-lc-redirect"><div class="aimeat-actions"><button type="submit" id="aimeat-lc-go" class="aimeat-go">' + escHtml(i.linkConfirmGo || "Sign in") + "</button></div></form></div>";
+  }
+  function wireLinkConfirmStep(ctx) {
+    var i = ctx.i;
+    var form = document.getElementById("aimeat-lc-form");
+    var tokenEl = (
+      /** @type {any} */
+      document.getElementById("aimeat-lc-token")
+    );
+    var backEl = (
+      /** @type {any} */
+      document.getElementById("aimeat-lc-redirect")
+    );
+    var goBtn = (
+      /** @type {any} */
+      document.getElementById("aimeat-lc-go")
+    );
+    var held = null;
+    function open(link) {
+      if (!link || !link.token) return;
+      held = link;
+      tokenEl.value = link.token;
+      backEl.value = link.back || "";
+      ctx.showView("link-confirm");
+      setTimeout(function() {
+        if (goBtn && goBtn.focus) goBtn.focus();
+      }, 30);
+    }
+    if (form) {
+      form.addEventListener("submit", function() {
+        goBtn.textContent = i.working || "Working...";
+        goBtn.disabled = true;
+      });
+    }
+    return {
+      open,
+      /** The link this step holds, for the language switch (modal-view-keep.js). */
+      keep: function() {
+        return held;
+      },
+      resume: function(state) {
+        open(state);
+      }
+    };
+  }
+
   // src/static/sdk-libs/auth/modal-email-step.js
   function wireEmailStep(ctx) {
     var i = ctx.i, api2 = ctx.api, auth2 = ctx.auth, showView = ctx.showView;
@@ -3401,7 +3457,8 @@
     totp: "aimeat-totp-view",
     "two-step": "aimeat-two-step-view",
     key: "aimeat-key-view",
-    "login-link": "aimeat-login-link-view"
+    "login-link": "aimeat-login-link-view",
+    "link-confirm": "aimeat-link-confirm-view"
   };
   function viewOnScreen() {
     for (var name in VIEWS) {
@@ -3551,7 +3608,7 @@
         i2.displayNameOptional || "optional"
       ) + (EMAIL_REQUIRED || EMAIL_LOGIN ? "" : '<p class="aimeat-hint">' + escHtml(i2.registerNoEmailNote || "Add an email later in your settings: without one, a forgotten password cannot be reset.") + "</p>") + '<div class="aimeat-actions"><button type="submit" id="aimeat-reg-btn" class="aimeat-go">' + escHtml(i2.createAccountBtn || "Create account") + '</button><button type="button" id="aimeat-reg-cancel-btn" class="aimeat-cancel">' + escHtml(i2.cancelBtn || "Cancel") + '</button></div><p id="aimeat-reg-error" class="aimeat-err"></p></form></div>' + (AUTH_PROVIDERS.length ? '<div class="aimeat-or"><span></span><b>' + escHtml(i2.orLabel || "OR") + "</b><span></span></div>" + AUTH_PROVIDERS.map(function(p) {
         return '<button type="button" class="aimeat-oauth-btn" data-provider="' + escHtml(p.id) + '">' + (PROVIDER_ICONS[p.id] || "") + escHtml(i2[p.i18nKey] || p.label) + "</button>";
-      }).join("") : "") + "</div>" + recoveryViewsHtml(i2, field) + loginLinkViewHtml(i2, field, linkFirst, lang2) + totpViewHtml(i2, field) + twoStepViewHtml(i2, field) + keyCredentialsViewHtml(i2, field) + '<div id="aimeat-why" class="aimeat-why"' + (isReg ? "" : ' style="display:none"') + '><h4 class="aimeat-why-title">' + escHtml(i2.whyHeading || "Included in your account") + '</h4><div class="aimeat-why-row"><span class="aimeat-why-num">01</span><span>' + escHtml(i2.whyMemory || "A private memory of your own, which only you open with your password") + '</span></div><div class="aimeat-why-row"><span class="aimeat-why-num">02</span><span>' + escHtml(i2.whyAgentsNow || "Your AI connects here, remembers you and works on your behalf") + '</span></div><div class="aimeat-why-row"><span class="aimeat-why-num">03</span><span>' + escHtml(i2.whyOwn || "The account is yours: you decide who sees what, and you can remove any AI you connected") + '</span></div><div class="aimeat-why-row strong"><span class="aimeat-why-num">04</span><span>' + escHtml(i2.whyMorsels || "Your own AI-built apps and agents work for you: your own AI operating system.") + "</span></div></div></div></div>";
+      }).join("") : "") + "</div>" + recoveryViewsHtml(i2, field) + loginLinkViewHtml(i2, field, linkFirst, lang2) + linkConfirmViewHtml(i2) + totpViewHtml(i2, field) + twoStepViewHtml(i2, field) + keyCredentialsViewHtml(i2, field) + '<div id="aimeat-why" class="aimeat-why"' + (isReg ? "" : ' style="display:none"') + '><h4 class="aimeat-why-title">' + escHtml(i2.whyHeading || "Included in your account") + '</h4><div class="aimeat-why-row"><span class="aimeat-why-num">01</span><span>' + escHtml(i2.whyMemory || "A private memory of your own, which only you open with your password") + '</span></div><div class="aimeat-why-row"><span class="aimeat-why-num">02</span><span>' + escHtml(i2.whyAgentsNow || "Your AI connects here, remembers you and works on your behalf") + '</span></div><div class="aimeat-why-row"><span class="aimeat-why-num">03</span><span>' + escHtml(i2.whyOwn || "The account is yours: you decide who sees what, and you can remove any AI you connected") + '</span></div><div class="aimeat-why-row strong"><span class="aimeat-why-num">04</span><span>' + escHtml(i2.whyMorsels || "Your own AI-built apps and agents work for you: your own AI operating system.") + "</span></div></div></div></div>";
     }
     function wireModal() {
       modal.querySelectorAll(".aimeat-lang").forEach(function(b) {
@@ -3624,7 +3681,8 @@
         document.getElementById("aimeat-key-view").style.display = view === "key" ? "" : "none";
         var ll = document.getElementById("aimeat-login-link-view");
         if (ll) ll.style.display = view === "login-link" ? "" : "none";
-        var step = view === "totp" || view === "two-step" || view === "key" || view === "forgot-pw" || view === "forgot-user";
+        document.getElementById("aimeat-link-confirm-view").style.display = view === "link-confirm" ? "" : "none";
+        var step = view === "totp" || view === "two-step" || view === "key" || view === "link-confirm" || view === "forgot-pw" || view === "forgot-user";
         modal.querySelectorAll(".aimeat-headline, .aimeat-line, .aimeat-tabs").forEach(function(el) {
           el.style.display = step ? "none" : "";
         });
@@ -3662,6 +3720,12 @@
       var linkStep = wireLoginLinkStep({ i, api, showView, redirect: opts.redirect, openFirst: linkFirst && tab === "signin" ? opts : null, onSent: function() {
         opts.authError = null;
       } });
+      var linkConfirm = wireLinkConfirmStep({ i, showView });
+      if (opts.loginLink) {
+        var checkedLink = opts.loginLink;
+        opts.loginLink = null;
+        linkConfirm.open(checkedLink);
+      }
       var totpStep = wireTotpStep({
         i,
         showView,
@@ -3750,6 +3814,7 @@
         "two-step": twoStep,
         totp: totpStep,
         "login-link": linkStep,
+        "link-confirm": linkConfirm,
         email: emailStep,
         "forgot-pw": recovery.forgotPw,
         "forgot-user": recovery.forgotUser
@@ -5303,6 +5368,13 @@
       });
     }
     if (step === "key_credentials") showOwedKeyCredentials();
+    var checkedLink = step === "login_link" ? readLoginLinkFragment() : null;
+    if (checkedLink) {
+      loadModalI18n(currentModalLang()).then(function(i18n) {
+        showLoginModal2({ i18n: i18n || {}, loginLink: checkedLink }, function() {
+        });
+      });
+    }
   }
   function showOwedKeyCredentials() {
     Promise.all([loadModalI18n(currentModalLang()), auth._restore()]).then(function(got) {

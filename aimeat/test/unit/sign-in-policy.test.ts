@@ -11,6 +11,7 @@
  *   TOTP and open the session with the link's return address. A covered account with TOTP keeps the
  *   code step it had; an uncovered account keeps its session from the link.
  * @version-history
+ *   v1.2.1 — 2026-12-01 — A link is opened by its GET and the press (openLink): the GET spends nothing.
  *   v1.2.0 — 2026-11-04 — The operator's owner-level PAT may loosen the policy, as the person in person
  *     may (Jouni, 2026-11-04; codebase analysis 2026-11-03, PAT ruling); the agent is still refused.
  *   v1.1.0 — 2026-11-02 — Two-step required with totp.enabled false: the save refusal and the start warning.
@@ -55,6 +56,14 @@ function request(method: string, url: string, body?: unknown): Promise<Raw> {
     if (payload) req.write(payload);
     req.end();
   });
+}
+/** The emailed link as a browser and a person open it: the GET hands it on, the press spends it. */
+async function openLink(link: string): Promise<Raw> {
+  const got = await request('GET', link);
+  const hash = (got.location ?? '').split('#')[1] ?? '';
+  if (got.status !== 302 || !hash.startsWith('login_link=')) return got;
+  const p = new URLSearchParams(hash);
+  return request('POST', `${new URL(link).origin}/v1/ghii/magic-link/open`, { token: p.get('login_link'), redirect: p.get('back') ?? '' });
 }
 const hasRefreshCookie = (setCookie: string[]) => setCookie.some(c => /^(__Host-)?aimeat_rt=[^;]/.test(c));
 const codeOf = (base32: string) => new TOTP({ secret: Secret.fromBase32(base32), algorithm: 'SHA1', digits: 6, period: 30 }).generate();
@@ -168,7 +177,7 @@ describe('required two-step sign-in on an emailed link, and the setup token', ()
   it('a link on a covered account without TOTP opens no session, and the enrolment opens it once', async () => {
     const { ghii, email } = await account('linkenrol', false);
     const link = await issueLoginLink(storage, config, ghii, email, LOGIN_LINK_TTL_MS, '/v1/profile');
-    const opened = await request('GET', link);
+    const opened = await openLink(link);
     expect(opened.status).toBe(302);
     expect(opened.location).toMatch(new RegExp(`^${base}/\\?auth_step=two_step_setup#two_step=[A-Za-z0-9_-]{43}$`));
     expect(hasRefreshCookie(opened.setCookie)).toBe(false);
@@ -197,7 +206,7 @@ describe('required two-step sign-in on an emailed link, and the setup token', ()
   it('a covered account with TOTP keeps its code step; nothing changes for it', async () => {
     const { ghii, email } = await account('linktotp', true);
     const link = await issueLoginLink(storage, config, ghii, email, LOGIN_LINK_TTL_MS);
-    const opened = await request('GET', link);
+    const opened = await openLink(link);
     expect(opened.status).toBe(302);
     expect(opened.location).toBe(`${base}/?auth_step=second_factor`);
   });
@@ -207,7 +216,7 @@ describe('required two-step sign-in on an emailed link, and the setup token', ()
     try {
       const { ghii, email } = await account('linkplain', false);
       const link = await issueLoginLink(storage, config, ghii, email, LOGIN_LINK_TTL_MS);
-      const opened = await request('GET', link);
+      const opened = await openLink(link);
       expect(opened.status).toBe(302);
       expect(opened.location).toBe(`${base}/`);
       expect(hasRefreshCookie(opened.setCookie)).toBe(true);

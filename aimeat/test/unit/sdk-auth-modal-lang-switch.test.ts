@@ -19,7 +19,12 @@
  *   v1.10.0 the button came back enabled at once, both failures read "sent", and the reason sat in
  *   the hidden password form's line.
  * @usage cd aimeat && pnpm exec vitest run test/unit/sdk-auth-modal-lang-switch.test.ts
+ *
+ *   THE PRESS (2026-12-01): an emailed link the node checked without spending opens the dialog on
+ *   one Sign in button whose form posts the token (modal-link-confirm.js), read from the fragment
+ *   (auth-error.js readLoginLinkFragment). FIRST FAIL: neither existed before.
  * @version-history
+ *   2026-12-01 -- The press that spends a checked link, and the fragment it is read from.
  *   2026-12-01 -- The emailed-link step's send cases.
  *   2026-11-08 -- Initial (secaudit2026nov08b round 15b).
  */
@@ -261,6 +266,36 @@ describe('the sign-in dialog\'s language switch keeps the view on screen', () =>
     expect($('aimeat-tab-register').style.display).toBe('');
     expect($('aimeat-reg-username').value).toBe('carol');
     expect($('aimeat-modal-body').style.display).toBe('');
+  });
+});
+
+describe('an emailed link the node checked waits for the person\'s press (2026-12-01)', () => {
+  const TOKEN = 'ab'.repeat(32);
+
+  it('the fragment the GET hands on is read once and removed from the address', async () => {
+    const { readLoginLinkFragment } = await import('../../src/static/sdk-libs/auth/auth-error.js');
+    g.location.hash = `#login_link=${TOKEN}&back=${encodeURIComponent('/v1/profile?tab=agents')}`;
+    expect(readLoginLinkFragment()).toEqual({ token: TOKEN, back: '/v1/profile?tab=agents' });
+    g.location.hash = '#login_link=not a token';
+    expect(readLoginLinkFragment()).toBeNull();
+    g.location.hash = '';
+    expect(readLoginLinkFragment()).toBeNull();
+  });
+
+  it('the dialog opens on one Sign in button whose form posts the token, and keeps it through a language switch', async () => {
+    await open({ loginLink: { token: TOKEN, back: '/v1/profile' } });
+    expect($('aimeat-link-confirm-view').style.display).toBe('');
+    expect($('aimeat-modal-body').style.display).toBe('none');
+    expect($('aimeat-lc-form').getAttribute('method')).toBe('POST');
+    expect($('aimeat-lc-form').getAttribute('action')).toMatch(/\/v1\/ghii\/magic-link\/open$/);
+    expect($('aimeat-lc-token').value).toBe(TOKEN);
+    expect($('aimeat-lc-redirect').value).toBe('/v1/profile');
+    // Nothing was sent by script: the press is the browser's own form post.
+    expect(h.calls.filter(p => p.includes('magic-link'))).toHaveLength(0);
+
+    await pressLang('fi');
+    expect($('aimeat-link-confirm-view').style.display).toBe('');
+    expect($('aimeat-lc-token').value).toBe(TOKEN);
   });
 });
 

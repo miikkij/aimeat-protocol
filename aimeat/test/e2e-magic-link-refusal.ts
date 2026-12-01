@@ -24,6 +24,7 @@
  *   `E2E_MAGIC_LINK_PORT` moves it (default 28289, with the SMTP sink one port above).
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=magic-link-refusal
  * @version-history
+ *   2026-12-01 — The press that spends a link (POST /v1/ghii/magic-link/open) refuses a deactivated account too.
  *   2026-10-16 — The node(s) this suite starts follow the run's backend (test/helpers/own-node-db.ts); they were SQLite on both runs (QA audit P1-02).
  *   v1.2.0 — 2026-10-09 — The program endpoint answers no owner key and leaves the registered one in
  *     force (secrets audit 2026-10-09, S2).
@@ -41,6 +42,7 @@ import { join } from 'node:path';
 import { waitForServer } from './helpers/wait-for-server.js';
 import { ownerSignIn, OWNER_PASSWORD } from './helpers/owner-login.js';
 import { seedPassword } from './helpers/seed-password.js';
+import { pressSignInLink } from './helpers/open-sign-in-link.js';
 import { ownNodeDb, type OwnNodeDb } from './helpers/own-node-db.js';
 
 const PORT = Number(process.env.E2E_MAGIC_LINK_PORT ?? 28289);
@@ -311,6 +313,11 @@ async function run() {
         assert(r.status === 302 && r.headers.get('location') === `${BASE}/?auth_error=ACCOUNT_DISABLED`,
             `expected a redirect naming ACCOUNT_DISABLED, got ${r.status} ${r.headers.get('location')}`);
         assert(!r.headers.getSetCookie().some(c => c.startsWith('aimeat_rt=') && !/aimeat_rt=;/.test(c)), 'no session cookie may be set');
+        // The press that spends a link refuses it the same way.
+        const pressed = await pressSignInLink(BASE, magicToken);
+        assert(pressed.status === 302 && pressed.headers.get('location') === `${BASE}/?auth_error=ACCOUNT_DISABLED`
+            && !pressed.headers.getSetCookie().some(c => c.startsWith('aimeat_rt=') && !/aimeat_rt=;/.test(c)),
+            `the press must be refused too: ${pressed.status} ${pressed.headers.get('location')}`);
         // The token is not spent by a refusal: the API endpoint below still answers ACCOUNT_DISABLED,
         // not INVALID_TOKEN.
     });

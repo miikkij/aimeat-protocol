@@ -2,7 +2,10 @@
  * @file src/routes/ghii/login-link-open.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description GET /v1/ghii/magic-link/open: the address an emailed sign-in link points at. It spends
+ * @description GET /v1/ghii/magic-link/open: the address an emailed sign-in link points at. It
+ *   checks the link and spends nothing; a good link goes to the front page
+ *   (`/?auth_step=login_link#login_link=<token>&back=<redirect>`), where the sign-in dialog shows
+ *   one button that posts the token back. POST /v1/ghii/magic-link/open, that press, spends
  *   the link, opens an owner session the way a Google or Entra sign-in does (refresh cookie, then the
  *   SPA boots signed in), and redirects to the place the link was asked from: the `redirect` it
  *   carries, when loginReturnTarget() (services/login-link.ts) accepts it here, on open, and the
@@ -18,7 +21,15 @@
  *   five-minute ticket and sends the browser to the front page's code view, and
  *   POST /v1/ghii/magic-link/second-factor opens the session when the code is right
  *   (login-link-second-factor.ts).
+ *
+ *   WHY TWO STEPS. A mail scanner (a corporate mail filter, a link preview) fetches every link in a
+ *   message before the person opens it. When the GET spent the link, the scanner got the session and
+ *   the account's first sign-in, and the person got "this link has already been used". Scanners
+ *   fetch; they do not post a form, so the spend waits for the person's press.
  * @version-history
+ *   v1.6.0 — 2026-12-01 — The GET checks the link and hands it to the front page's sign-in dialog;
+ *     POST /v1/ghii/magic-link/open, a form post from that page, spends it and signs in. A POST
+ *     from another origin is refused.
  *   v1.5.0 — 2026-11-08 — A code key's first sign-in by the link goes to the sign-in details screen
  *     first, and the key stops being the password (secaudit2026nov08 round 14).
  *   v1.4.0 — 2026-11-02 — On an account the required two-step policy covers and that has no TOTP, the
@@ -33,12 +44,12 @@
  *     here, before the token is spent, because the link in a mailbox can be edited.
  *   v1.0.0 — 2026-09-29 — Initial (install packages: users created at install can sign in).
  */
-import type { Router } from 'express';
+import type { Response, Router } from 'express';
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { AccountDisabledError } from '../../auth/jwt.js';
 import { establishForGhii } from '../../services/external-login.js';
-import { loginReturnTarget, redeemLoginLink } from '../../services/login-link.js';
+import { checkLoginLink, loginReturnTarget, redeemLoginLink } from '../../services/login-link.js';
 import { startLinkSecondFactor, registerLoginLinkSecondFactorRoute } from './login-link-second-factor.js';
 import { twoStepCovers } from '../../services/sign-in-policy.js';
 import { twoStepSetupRedirect } from './login-two-step.js';
@@ -46,10 +57,39 @@ import { rateLimit } from '../../middleware/rate-limit.js';
 import { logger } from '../../utils/logger.js';
 
 export function registerLoginLinkOpenRoute(router: Router, config: AimeatConfig, storage: Storage): void {
-    router.get('/v1/ghii/magic-link/open', rateLimit({ max: 20, windowMs: 10 * 60 * 1000, keyBy: 'ip' }), async (req, res) => {
-        const fail = (code: string) => res.redirect(`${config.baseUrl}/?auth_error=${encodeURIComponent(code)}`);
+    const limit = rateLimit({ max: 20, windowMs: 10 * 60 * 1000, keyBy: 'ip' });
+    const failTo = (res: Response, code: string) => res.redirect(`${config.baseUrl}/?auth_error=${encodeURIComponent(code)}`);
+
+    // The address in the mail. It checks the link and spends nothing: a mail scanner fetches every
+    // link in a message before the person does, and a GET that signed in gave the scanner the
+    // session and left the person a spent link (2026-12-01). A good link goes on to the front page,
+    // whose sign-in dialog asks for one press that posts it back here. The token and the return
+    // address travel in the fragment, which no server log or Referer header carries.
+    router.get('/v1/ghii/magic-link/open', limit, async (req, res) => {
         res.set('Cache-Control', 'no-store');
+        res.set('Referrer-Policy', 'no-referrer');
         const token = typeof req.query.token === 'string' ? req.query.token : '';
+        try {
+            const checked = await checkLoginLink(storage, config, token);
+            if (!checked.ok) { failTo(res, checked.code); return; }
+            const back = typeof req.query.redirect === 'string' && req.query.redirect ? `&back=${encodeURIComponent(req.query.redirect)}` : '';
+            res.redirect(`${config.baseUrl}/?auth_step=login_link#login_link=${encodeURIComponent(token)}${back}`);
+        } catch (err) {
+            logger.error('login link check failed', { error: String(err) });
+            failTo(res, 'LOGIN_LINK_FAILED');
+        }
+    });
+
+    // The person's press: a form post from the node's own front page, with the token and the
+    // return address the GET handed on. This is where the link is spent and the session opened.
+    router.post('/v1/ghii/magic-link/open', limit, async (req, res) => {
+        const fail = (code: string) => failTo(res, code);
+        res.set('Cache-Control', 'no-store');
+        const body = (req.body ?? {}) as Record<string, unknown>;
+        const token = typeof body.token === 'string' ? body.token : '';
+        // Another site's form cannot post a link here: a browser names the page that posted.
+        const origin = req.get('origin');
+        if (origin && origin !== new URL(config.baseUrl).origin) { fail('LOGIN_LINK_FAILED'); return; }
         try {
             // Checked again on open: the link was mailed with an address that passed when it was
             // asked for, and anything in a mailbox can be edited before it is clicked. A failed check
@@ -58,7 +98,7 @@ export function registerLoginLinkOpenRoute(router: Router, config: AimeatConfig,
             // the account's own apps or one it holds a grant for (secaudit 2026-10, WEB-3).
             const result = await redeemLoginLink(storage, config, token);
             if (!result.ok) { fail(result.code); return; }
-            const back = await loginReturnTarget(storage, config, req.query.redirect, result.ghii.ownerName);
+            const back = await loginReturnTarget(storage, config, body.redirect || undefined, result.ghii.ownerName);
             // The same test checkSecondFactor() makes (services/password-check.ts): an account with
             // TOTP armed is asked for its code here as it is on the password sign-in. The link is
             // spent either way; the ticket carries the sign-in to the code (secaudit 2026-10-09, S1).

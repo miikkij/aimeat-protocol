@@ -105,7 +105,7 @@ const OPEN_CODE_ROUTES = new Set<string>([
     'POST /v1/ghii/login/two-step/start', 'POST /v1/ghii/login/two-step/finish',
     'GET /v1/ghii/login/pending', 'GET /v1/ghii/login/{}', 'GET /v1/ghii/login/{}/callback', 'POST /v1/ghii/login/{}/finalize',
     'GET /v1/ghii/login/saml/{}', 'POST /v1/ghii/login/saml/{}/acs', 'POST /v1/ghii/login/saml/{}/finalize',
-    'POST /v1/ghii/magic-link', 'GET /v1/ghii/magic-link/open', 'GET /v1/ghii/magic-link/verify', 'POST /v1/ghii/magic-link/second-factor',
+    'POST /v1/ghii/magic-link', 'GET /v1/ghii/magic-link/open', 'POST /v1/ghii/magic-link/open', 'GET /v1/ghii/magic-link/verify', 'POST /v1/ghii/magic-link/second-factor',
     'POST /v1/ghii/totp/verify', 'POST /v1/ghii/account/recover', 'POST /v1/ghii/email/confirm', 'POST /v1/ghii/email/verify', 'POST /v1/ghii/password/reset', 'POST /v1/ghii/password/reset-request',
     'GET /v1/ghii/verify/eudiw/request', 'POST /v1/ghii/verify/eudiw', 'POST /v1/ghii/verify/eudiw/callback', 'GET /v1/ghii/verify/ftn/authorize', 'GET /v1/ghii/verify/ftn/callback', 'POST /v1/ghii/verify/ftn',
     'POST /v1/registration-invites', 'GET /v1/invitations/{}', 'POST /v1/invitations/{}/accept',

@@ -27,6 +27,8 @@
  *   it (default 28454, with the SMTP sink one port above).
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=magic-link-return
  * @version-history
+ *   2026-12-01 — A link is opened by its GET and the person's press: a fetch (a mail scanner) spends
+ *     nothing, and a press from another site is refused.
  *   2026-10-31 — A link asked for from the consent page returns to it, and the mail is in the language
  *     the page sent (`lang`), not the account's (v27 P1, the store's sign-in).
  *   2026-10-24 — POST /v1/ghii/verify-email refuses a sign-in link's token and leaves the link live (secaudit2026oct22, verify-email:no-purpose-binding).
@@ -46,6 +48,7 @@ import { waitForServer } from './helpers/wait-for-server.js';
 import { startFakeSmtp, type FakeSmtp } from './helpers/fake-smtp.js';
 import { registerOwner, ownerToken as passwordToken, OWNER_PASSWORD } from './helpers/owner-login.js';
 import { seedPassword } from './helpers/seed-password.js';
+import { openSignInLink } from './helpers/open-sign-in-link.js';
 import { ownNodeDb, type OwnNodeDb } from './helpers/own-node-db.js';
 
 const PORT = Number(process.env.E2E_MAGIC_RETURN_PORT ?? 28454);
@@ -188,9 +191,9 @@ async function askLinkMail(email: string, redirect?: string, lang?: string): Pro
     return { link: m![1], subject: mail.subject };
 }
 
-/** Open a link as a browser does, and say where it went and whether a session was opened. */
+/** Open a link as a browser and the person's press do, and say where it went and whether a session was opened. */
 async function open(link: string): Promise<{ status: number; location: string; session: boolean }> {
-    const r = await fetch(link, { redirect: 'manual', headers: asClient() });
+    const r = await openSignInLink(link, { headers: asClient() });
     const session = r.headers.getSetCookie().some(c => c.startsWith('aimeat_rt=') && !/^aimeat_rt=;/.test(c));
     return { status: r.status, location: r.headers.get('location') ?? '', session };
 }
@@ -357,7 +360,7 @@ async function run() {
         // operator is a different person here (the first account); the link's session is refused
         // on the operator's endpoint, whatever address the link returned to.
         const link = await askLink(email, `${appOrigin}/`);
-        const r = await fetch(link, { redirect: 'manual', headers: asClient() });
+        const r = await openSignInLink(link, { headers: asClient() });
         assert(r.status === 302 && r.headers.get('location') === `${appOrigin}/`, `open: ${r.status} ${r.headers.get('location')}`);
         const cookie = r.headers.getSetCookie().find(c => c.startsWith('aimeat_rt=') && !/^aimeat_rt=;/.test(c));
         assert(!!cookie, 'the link must set the refresh cookie');
@@ -382,6 +385,36 @@ async function run() {
         assert(again.status === 302 && again.location === `${BASE}/?auth_error=INVALID_TOKEN`,
             `expected the front page with INVALID_TOKEN, got ${again.status} ${again.location}`);
         assert(!again.session, 'a refused link must not open a session');
+    });
+
+    // 2026-12-01: a mail scanner fetched the link before the person did, got the session, and left
+    // the person "this link has already been used". The GET now spends nothing; the press does.
+    await test('a fetch of the link (a mail scanner) opens no session and spends nothing; the press then signs in', async () => {
+        const link = await askLink(email, '/v1/profile');
+        for (let k = 0; k < 2; k++) {
+            const scanned = await fetch(link, { redirect: 'manual', headers: asClient() });
+            const loc = scanned.headers.get('location') ?? '';
+            assert(scanned.status === 302 && loc.startsWith(`${BASE}/?auth_step=login_link#login_link=`) && loc.endsWith(`&back=${encodeURIComponent('/v1/profile')}`),
+                `the fetch must hand the link to the dialog: ${scanned.status} ${loc}`);
+            assert(!scanned.headers.getSetCookie().some(c => c.startsWith('aimeat_rt=') && !/^aimeat_rt=;/.test(c)), 'a fetch must not open a session');
+        }
+        const r = await open(link);
+        assert(r.status === 302 && r.location === `${BASE}/v1/profile` && r.session, `the press must sign in: ${r.status} ${r.location}`);
+    });
+
+    await test('a press posted from another site is refused and leaves the link for the person', async () => {
+        const link = await askLink(email, '/v1/profile');
+        const token = new URL(link).searchParams.get('token') ?? '';
+        const forged = await fetch(`${BASE}/v1/ghii/magic-link/open`, {
+            method: 'POST', redirect: 'manual',
+            headers: { ...asClient(), 'Content-Type': 'application/x-www-form-urlencoded', Origin: 'https://elsewhere.example' },
+            body: new URLSearchParams({ token, redirect: '/v1/profile' }).toString(),
+        });
+        assert(forged.status === 302 && forged.headers.get('location') === `${BASE}/?auth_error=LOGIN_LINK_FAILED`,
+            `a foreign press must be refused: ${forged.status} ${forged.headers.get('location')}`);
+        assert(!forged.headers.getSetCookie().some(c => c.startsWith('aimeat_rt=') && !/^aimeat_rt=;/.test(c)), 'a foreign press must not open a session');
+        const r = await open(link);
+        assert(r.status === 302 && r.location === `${BASE}/v1/profile` && r.session, `the link still works for the person: ${r.status} ${r.location}`);
     });
 
     // ── Two-step sign-in (secaudit 2026-10-09, S1) ──
@@ -409,7 +442,7 @@ async function run() {
 
     await test('a link for an account with TOTP armed opens no session; it asks for the code', async () => {
         const link = await askLink(totpEmail, '/v1/profile');
-        const r = await fetch(link, { redirect: 'manual', headers: asClient() });
+        const r = await openSignInLink(link, { headers: asClient() });
         const cookies = r.headers.getSetCookie();
         assert(r.status === 302 && r.headers.get('location') === `${BASE}/?auth_step=second_factor`,
             `expected the front page's code step, got ${r.status} ${r.headers.get('location')}`);

@@ -14,6 +14,8 @@
  *   openEmailCompletion (modal-email-step.js), showView, capture/restoreInputs, keep/resumeView }.
  * @usage import { showLoginModal } from './modal.js';
  * @version-history
+ *   v1.30.0 — 2026-12-01 — opts.loginLink opens the press that spends an emailed link the node
+ *     checked without spending (modal-link-confirm.js; a mail scanner had spent the links).
  *   v1.29.0 — 2026-12-01 — A sign-in link sent from the dialog clears opts.authError, so a redraw no
  *     longer shows the old link's refusal (modal-login-link.js onSent).
  *   v1.28.0 — 2026-11-30 — The dialog measures its ink against its paper when it opens (ink.js
@@ -135,6 +137,7 @@ import { EMAIL_RE, OWNER_NAME_RE, passwordRefusalText, foreignAddressText, opera
 import { captureInputs, restoreInputs, wireUsernameRules, wireEnterSubmits } from './modal-fields.js';
 import { twoStepViewHtml, wireTwoStepStep } from './modal-two-step.js';
 import { keyCredentialsViewHtml, wireKeyCredentialsStep } from './modal-key-credentials.js';
+import { linkConfirmViewHtml, wireLinkConfirmStep } from './modal-link-confirm.js';
 import { wireEmailStep } from './modal-email-step.js';
 import { keepView, resumeView } from './modal-view-keep.js';
 
@@ -400,6 +403,8 @@ export function showLoginModal(opts, renderBtn, onClosed) {
       // The forgot-password, forgot-username and complete-account sub-views (all hidden here).
       + recoveryViewsHtml(i, field)
       + loginLinkViewHtml(i, field, linkFirst, lang)
+      // The press that spends an emailed link the node checked (modal-link-confirm.js).
+      + linkConfirmViewHtml(i)
       // Second-factor sub-view (hidden) — opened when the login answers TOTP_REQUIRED.
       + totpViewHtml(i, field)
       // Two-step enrolment (hidden): the operator requires two-step sign-in (modal-two-step.js).
@@ -497,9 +502,10 @@ export function showLoginModal(opts, renderBtn, onClosed) {
       document.getElementById('aimeat-two-step-view').style.display = view === 'two-step' ? '' : 'none';
       document.getElementById('aimeat-key-view').style.display = view === 'key' ? '' : 'none';
       var ll = document.getElementById('aimeat-login-link-view'); if (ll) ll.style.display = view === 'login-link' ? '' : 'none';
-      // The code step, the two-step enrolment, the sign-in details and the two recovery views carry
-      // their own heading, so "Welcome back." and the tabs leave while they are open.
-      var step = view === 'totp' || view === 'two-step' || view === 'key' || view === 'forgot-pw' || view === 'forgot-user';
+      document.getElementById('aimeat-link-confirm-view').style.display = view === 'link-confirm' ? '' : 'none';
+      // The code step, the two-step enrolment, the sign-in details, the link's press and the two
+      // recovery views carry their own heading, so "Welcome back." and the tabs leave while they are open.
+      var step = view === 'totp' || view === 'two-step' || view === 'key' || view === 'link-confirm' || view === 'forgot-pw' || view === 'forgot-user';
       modal.querySelectorAll('.aimeat-headline, .aimeat-line, .aimeat-tabs').forEach(function (el) { /** @type {any} */ (el).style.display = step ? 'none' : ''; });
     }
 
@@ -527,6 +533,9 @@ export function showLoginModal(opts, renderBtn, onClosed) {
     // "Email me a sign-in link": absent on a node that sends no mail.
     // A new link sent ends the old link's refusal: a redraw no longer shows its reason.
     var linkStep = wireLoginLinkStep({ i: i, api: api, showView: showView, redirect: opts.redirect, openFirst: linkFirst && tab === 'signin' ? opts : null, onSent: function () { opts.authError = null; } });
+    // An emailed link the node checked and did not spend: one press posts it (modal-link-confirm.js).
+    var linkConfirm = wireLinkConfirmStep({ i: i, showView: showView });
+    if (opts.loginLink) { var checkedLink = opts.loginLink; opts.loginLink = null; linkConfirm.open(checkedLink); }
 
     // The second-factor step. It holds the password for its own call and drops it when it closes.
     var totpStep = wireTotpStep({
@@ -607,7 +616,7 @@ export function showLoginModal(opts, renderBtn, onClosed) {
 
     // The steps of this drawing, by view name, for the language switch (modal-view-keep.js).
     steps = {
-      key: keyStep, 'two-step': twoStep, totp: totpStep, 'login-link': linkStep, email: emailStep,
+      key: keyStep, 'two-step': twoStep, totp: totpStep, 'login-link': linkStep, 'link-confirm': linkConfirm, email: emailStep,
       'forgot-pw': recovery.forgotPw, 'forgot-user': recovery.forgotUser,
     };
 

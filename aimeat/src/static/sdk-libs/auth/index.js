@@ -10,6 +10,8 @@
  *   listeners; attach('auth', auth) + version.
  * @usage <script src="/v1/libs/aimeat-auth.js"></script>  const s = await AIMEAT.auth.login();
  * @version-history
+ *   v1.11.0 — 2026-12-01 — `?auth_step=login_link` with the checked link in the fragment opens the
+ *     dialog on the press that spends it (modal-link-confirm.js). The surface apps see stays the same.
  *   v1.10.2 — 2026-11-28 — The owed sign-in details step restores the session with auth._restore(), so
  *     a page load never prints login()'s click warning. The surface apps see stays the same.
  *   2026-11-28 — Comments only: setLang, setPalette and getPalettes say what they do.
@@ -55,7 +57,7 @@
  */
 import { auth, refreshOnFocus, authApi } from './auth.js';
 import { maybeShowGoogleSignup } from './signup.js';
-import { readAuthError, readAuthStep, readTwoStepToken } from './auth-error.js';
+import { readAuthError, readAuthStep, readTwoStepToken, readLoginLinkFragment } from './auth-error.js';
 import { showLoginModal } from './modal.js';
 import { currentModalLang, loadModalI18n } from './i18n.js';
 import { attach } from '../_core/namespace.js';
@@ -95,6 +97,14 @@ function maybeShowAuthError() {
   // A code key's first sign-in by an emailed link or a provider: signed in, and the new sign-in
   // details wait for this browser's session, once (POST /v1/ghii/key-credentials).
   if (step === 'key_credentials') showOwedKeyCredentials();
+  // An emailed sign-in link the node checked and did not spend: the dialog asks for the press that
+  // spends it, because a mail scanner fetches the link too (modal-link-confirm.js).
+  var checkedLink = step === 'login_link' ? readLoginLinkFragment() : null;
+  if (checkedLink) {
+    loadModalI18n(currentModalLang()).then(function (i18n) {
+      showLoginModal({ i18n: i18n || {}, loginLink: checkedLink }, function () {});
+    });
+  }
 }
 
 function showOwedKeyCredentials() {

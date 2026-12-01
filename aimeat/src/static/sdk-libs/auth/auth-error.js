@@ -17,10 +17,14 @@
  *   has no authenticator app, and the setup token comes in the fragment (modal-two-step.js).
  *   The third is `key_credentials`: a code key's first sign-in by a link or a provider, signed in, and
  *   its new sign-in details wait for this browser (modal-key-credentials.js).
- * @structure takeParam(name) · readAuthError() · readAuthStep() · readTwoStepToken() · authErrorText(i, code) ·
- *   showAuthErrorIn(i, code)
+ *   The fourth is `login_link`: an emailed sign-in link the node checked and did not spend, its token
+ *   in the fragment, and the dialog asks for the press that spends it (modal-link-confirm.js).
+ * @structure takeParam(name) · readAuthError() · readAuthStep() · readTwoStepToken() · readLoginLinkFragment() ·
+ *   authErrorText(i, code) · showAuthErrorIn(i, code)
  * @usage import { readAuthError, readAuthStep, showAuthErrorIn } from './auth-error.js';
  * @version-history
+ *   v1.6.0 — 2026-12-01 — readAuthStep() knows `login_link`, and readLoginLinkFragment() reads the
+ *     checked link from the fragment.
  *   v1.5.0 — 2026-12-01 — showAuthErrorIn() writes the emailed-link step's line too: a dialog that
  *     opens on that step showed no reason for a refused link.
  *   v1.4.0 — 2026-11-08 — readAuthStep() knows `key_credentials` (secaudit2026nov08 round 14).
@@ -60,7 +64,23 @@ export function readAuthError() {
 /** The sign-in step the server asks for, removed from the address; null for none or an unknown one. */
 export function readAuthStep() {
   var step = takeParam('auth_step');
-  return step === 'second_factor' || step === 'two_step_setup' || step === 'key_credentials' ? step : null;
+  return step === 'second_factor' || step === 'two_step_setup' || step === 'key_credentials' || step === 'login_link' ? step : null;
+}
+
+/**
+ * An emailed sign-in link the node checked and did not spend (GET /v1/ghii/magic-link/open):
+ * `#login_link=<token>&back=<return address>`, removed from the address; null when there is none.
+ * The press that spends it is modal-link-confirm.js.
+ * @returns {{ token: string, back: string } | null}
+ */
+export function readLoginLinkFragment() {
+  if (!/^#login_link=/.test(location.hash || '')) return null;
+  // URLSearchParams decodes without throwing on a mangled address; the node checks `back` again.
+  var params = new URLSearchParams(location.hash.slice(1));
+  var token = params.get('login_link') || '';
+  replaceAddress(location.pathname + location.search);
+  if (!/^[A-Za-z0-9_-]{16,128}$/.test(token)) return null;
+  return { token: token, back: params.get('back') || '' };
 }
 
 /**

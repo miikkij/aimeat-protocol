@@ -16,6 +16,7 @@
  *   render(false);
  *   resumeView(steps, kept);      // after it, with the steps of the new drawing
  * @version-history
+ *   v1.1.0 -- 2026-12-01 -- The emailed link's press step (modal-link-confirm.js) is kept too.
  *   v1.0.0 -- 2026-11-08 -- Initial (secaudit2026nov08b round 15b).
  */
 
@@ -28,6 +29,7 @@ var VIEWS = {
   'two-step': 'aimeat-two-step-view',
   key: 'aimeat-key-view',
   'login-link': 'aimeat-login-link-view',
+  'link-confirm': 'aimeat-link-confirm-view',
 };
 
 /**

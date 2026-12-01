@@ -37,6 +37,8 @@
  * @structure SIGN_IN_ROUTES · isSignInRoute() · requestFromApp() · appOriginSignIn(config)
  * @usage app.use(appOriginSignIn(config));   // after corsMiddleware
  * @version-history
+ *   v1.1.2 — 2026-12-01 — The sign-in link's open route counts for every method: its POST now spends
+ *     the link and opens the session (routes/ghii/login-link-open.ts).
  *   v1.1.1 — 2026-11-19 — Comment only: the default stays off by ruling, and why; the earlier
  *     "turns on once the log is quiet" promised a change that will not come.
  *   v1.1.0 — 2026-10-27 — Portfolio pages and company front pages count as apps: they serve author
@@ -59,7 +61,7 @@ const SIGN_IN_ROUTES: Array<{ method: string | null; path: RegExp }> = [
     { method: 'POST', path: /^\/v1\/ghii\/register-web$/ },
     { method: 'POST', path: /^\/v1\/ghii\/verify-email$/ },         // answers with an agent token and keys
     { method: null, path: /^\/v1\/ghii\/login(\/.*)?$/ },           // password, passkey, Google/Entra, SAML, attach-email
-    { method: 'GET', path: /^\/v1\/ghii\/magic-link\/(open|verify)$/ },
+    { method: null, path: /^\/v1\/ghii\/magic-link\/(open|verify)$/ }, // the emailed GET and the press that posts it
     { method: 'POST', path: /^\/v1\/owners$/ },                     // returns the owner private key
     { method: 'POST', path: /^\/v1\/owners\/[^/]+\/recover$/ },
     { method: 'POST', path: /^\/v1\/auth\/refresh$/ },

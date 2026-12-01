@@ -33,12 +33,14 @@
  *   behind the server's back (helpers/seed-password.ts seedSignInLink).
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-code-key-first-sign-in
  * @version-history
+ *   v1.1.1 — 2026-12-01 — openLink presses Sign in after the GET, which no longer spends the link.
  *   v1.1.0 — 2026-11-08 — (3), secaudit2026nov08b round 15 (pre-first-sign-in-app-agent-key-survives-rotation).
  *   v1.0.0 — 2026-11-08 — Initial (secaudit2026nov08 round 14).
  */
 import { registerOwner } from './helpers/owner-login.js';
 import { seedSignInLink } from './helpers/seed-password.js';
 import { seedEmailVerification } from './helpers/verified-email.js';
+import { openSignInLink } from './helpers/open-sign-in-link.js';
 import { sign } from '../src/auth/keypair.js';
 
 const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
@@ -76,7 +78,7 @@ async function mintKey(token: string, orgId: string, username: string, code: str
 /** Open a sign-in link as a browser does: the redirect and the session's access token. */
 async function openLink(username: string): Promise<{ location: string; token: string }> {
     const link = await seedSignInLink(BASE, username, `${username}@example.test`);
-    const opened = await fetch(link, { redirect: 'manual' });
+    const opened = await openSignInLink(link);
     const rt = /(?:^|;\s*)aimeat_rt=([^;]*)/m.exec(opened.headers.getSetCookie().join('\n'))?.[1];
     assert(opened.status === 302 && !!rt, `the link opened no session: ${opened.status} ${opened.headers.get('location')}`);
     const refreshed = await fetch(`${BASE}/v1/auth/refresh`, {
