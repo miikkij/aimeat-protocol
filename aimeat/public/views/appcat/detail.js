@@ -36,6 +36,7 @@
  * @structure Detail({ app, onClose }) · SECTION_IDS
  * @usage html`<${Detail} app=${cat.detail} onClose=${closeDetail} />`
  * @version-history
+ *   2026-12-01 — The section "Own addresses" (domains): the app on a domain its owner holds.
  *   2026-11-28 — On somebody else's app (a visitor, not a builder) the group "What this is" comes
  *     first and the group with the actions after it, so the page opens on what the app is.
  *   2026-11-28 — shotUrl is empty for an app whose listing row says it has no screenshot
@@ -121,6 +122,7 @@ const SECTION_LOADERS = {
   visitors: () => import('/views/appcat/sections/visitors.js'),
   manage: () => import('/views/appcat/sections/manage.js'),
   internet: () => import('/views/appcat/sections/internet.js'),
+  domains: () => import('/views/appcat/sections/domains.js'),
   builders: () => import('/views/appcat/sections/builders.js'),
   members: () => import('/views/appcat/sections/members.js'),
   people: () => import('/views/appcat/sections/people.js'),

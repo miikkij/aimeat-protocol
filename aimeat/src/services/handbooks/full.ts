@@ -8,6 +8,7 @@
  * @structure FULL_HANDBOOK — markdown, served by GET /v1/agents/me/handbook?surface=full
  * @usage import { FULL_HANDBOOK } from './full.js';
  * @version-history
+ *   (2026-12-01) An app at a domain the person holds: aimeat_app_domain_add, aimeat_app_domain_check.
  *   (2026-11-21) Apps: before an app's own tool is called, load the skill bound to the app and read
  *     the one tool's schema (aimeat_app_tools_get `tool`). Additive.
  *   (2026-11-19) Apps: the Atelier specification for every app, section from-classic for a Classic
@@ -127,6 +128,10 @@ named shares and outside parties, each with its last read) and \`aimeat_party\` 
 data-request form), call \`aimeat_app_internet_open\` with their reason. The page and the forms it
 names in \`<meta name="aimeat-intake">\` open; the rest of the node stays closed. It opens at once or
 waits for an operator, as \`aimeat_app_internet_opening_get\` says; it closes itself at its end date.
+
+**When the person wants their app at a domain they hold** (calendar.example.com), call
+\`aimeat_app_domain_add\` and give them the DNS records it answers. Say each domain's \`turn\` in their
+words; \`aimeat_app_domain_check\` checks once they say the records are in.
 
 **When a write answers with \`publish_request\`**, making it public waits for the person: this node
 asks them first, and you do not hold publish:public. It is stored as it was. Tell them in one

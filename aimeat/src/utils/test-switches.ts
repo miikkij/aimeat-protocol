@@ -14,6 +14,7 @@
  * @usage for (const s of testSwitchesOnPublicNode(config)) logger.warn(s.message);
  * @version-history
  *   v1.0.0 — 2026-10-16 — Initial (QA audit D8-01).
+ *   v1.1.0 — 2026-12-01 — AIMEAT_APP_DOMAINS_DNS_FAKE (services/app-domains/dns.ts).
  */
 import { isLoopbackBaseUrl } from './test-money-guard.js';
 
@@ -30,6 +31,7 @@ export interface TestSwitchConfig {
   adminSetupOpenAfterFirstOperator: boolean;
   finvoiceOperator: string;
   connectFakeBaseUrl: string;
+  appDomainsDnsFake: string;
 }
 
 const TURN_OFF = 'To turn it off, remove the variable from this node\'s environment and restart the node.';
@@ -52,6 +54,9 @@ export function testSwitchesOnPublicNode(config: TestSwitchConfig): TestSwitch[]
   }
   if (config.finvoiceOperator === 'mock') {
     on.push({ env: 'AIMEAT_FINVOICE_OPERATOR', message: `AIMEAT_FINVOICE_OPERATOR=mock is ACTIVE on a public node: e-invoices are marked as sent to a test double and reach nobody. Set it to rest with a real operator, or remove it. ${TURN_OFF}` });
+  }
+  if (config.appDomainsDnsFake) {
+    on.push({ env: 'AIMEAT_APP_DOMAINS_DNS_FAKE', message: `AIMEAT_APP_DOMAINS_DNS_FAKE is set on a public node: the check of apps' own domains reads a file instead of DNS, so a domain nobody proved they hold can be served here. ${TURN_OFF}` });
   }
   if (config.connectFakeBaseUrl) {
     on.push({ env: 'AIMEAT_CONNECT_FAKE_BASE_URL', message: `AIMEAT_CONNECT_FAKE_BASE_URL is set on a public node: three test providers appear in the list of outside accounts people can connect. ${TURN_OFF}` });

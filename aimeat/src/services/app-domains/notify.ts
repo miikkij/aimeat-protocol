@@ -37,11 +37,11 @@ export async function tellOperators(ctx: DomainCtx, type: OperatorNotice, r: App
   ];
   const texts: Record<OperatorNotice, { title: string; body: string; actions?: NotifAction[] }> = {
     app_domain_added: {
-      title: `${r.owner} gave ${app} the address ${r.display}`,
-      body: 'It opens once its DNS records point here and the certificate is fetched. You can suspend it on the App addresses page.',
+      title: `${r.owner} gave ${app} the own domain ${r.display}`,
+      body: 'It opens once its DNS records point here and the certificate is fetched. You can suspend it on the Own domains page.',
     },
     app_domain_requested: {
-      title: `${r.owner} asks for the address ${r.display} for ${app}`,
+      title: `${r.owner} asks for the own domain ${r.display} for ${app}`,
       body: `Reason: ${all.reason}. ${all.until ? `Until ${all.until}.` : 'No end date.'} It opens only after an operator approves.`,
       actions: decide,
     },
@@ -63,11 +63,11 @@ export async function tellOwner(ctx: DomainCtx, r: AppDomainRecord, type: OwnerN
   const all: Record<string, string | number> = { app, domain: r.display, ...vars };
   const v = (k: string) => String(all[k] ?? '');
   const texts: Record<OwnerNotice, { title: string; body: string }> = {
-    app_domain_dns_ok: { title: `The records of ${v('domain')} were found`, body: r.approval.required && r.approval.status !== 'approved' ? 'Now an operator approves the address.' : 'Now the server fetches the certificate, usually within minutes.' },
+    app_domain_dns_ok: { title: `The records of ${v('domain')} were found`, body: 'Next the server fetches the certificate. Where an operator approves own domains, the operator approves it first.' },
     app_domain_approved: { title: `${v('domain')} was approved`, body: `${v('by')} approved it.` },
     app_domain_declined: { title: `${v('domain')} was declined`, body: `${v('by')}: ${v('note')}` },
     app_domain_live: { title: `${v('app')} opens at ${v('domain')}`, body: `https://${r.domain}/ is live.` },
-    app_domain_failing: { title: `${v('domain')} no longer points to this server`, body: `Fix its DNS records. The address is suspended in 7 days and removed in 30 if they stay wrong. Last seen: ${v('seen')}.` },
+    app_domain_failing: { title: `${v('domain')} no longer points to this server`, body: 'Fix its DNS records. The domain is suspended in 7 days and removed in 30 if they stay wrong. The App Catalog shows what the server saw.' },
     app_domain_suspended: { title: `${v('domain')} was suspended`, body: v('reason') },
     app_domain_resumed: { title: `${v('domain')} is served again`, body: `${v('by')} resumed it.` },
     app_domain_ended: { title: `${v('domain')} reached its end date`, body: 'Ask again with a new reason if the app still needs it.' },

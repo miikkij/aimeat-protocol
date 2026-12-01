@@ -26,6 +26,7 @@
  *   on the fleet door with this suite green.
  * @usage pnpm test -- cli-tool-param-forwarding
  * @version-history
+ *   2026-12-01 — aimeat_admin_domain_decide is probed with decision 'decline', the branch that carries `note`.
  *   2026-11-28 — aimeat_package_entitlements is probed with group_id and node_id held, which the schema no
  *     longer requires since action 'rebind' needs no group (secaudit2026nov26).
  *   2026-11-26 — aimeat_account_export is probed on action 'start', the branch that carries `parts`.
@@ -131,6 +132,10 @@ const PROBE_SETUP: Record<string, { shaped?: Record<string, unknown>; always?: J
     // action='settings' (the enum sentinel) carries only package and auto_agree; 'decline' carries the
     // negotiation and the reason. The list and settings branches are measured in dataspace-dispatch.test.ts.
     aimeat_dataspace: { always: { action: 'decline' } },
+    // decision='remove' (the enum sentinel) is a DELETE that carries nothing, and 'resume' a POST with no
+    // body; `note` rides on 'decline' (and 'approve'), and on 'suspend' as the reason. e2e-app-domains
+    // calls the other decisions.
+    aimeat_admin_domain_decide: { always: { decision: 'decline' } },
     // action='plan' (the enum sentinel) is a GET that carries nothing; `parts` rides on 'start', the
     // POST. The other actions are covered by e2e-owner-export-job.
     aimeat_account_export: { always: { action: 'start' } },

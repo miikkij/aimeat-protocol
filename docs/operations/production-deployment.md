@@ -73,6 +73,75 @@ network exit. The host is the second lock: should a response ever lose its sandb
 runs on an origin that holds nobody's session. Do not point the page host at the node's own name or
 an app's.
 
+### Apps on their own domains
+
+An app owner can give their app a domain they hold, such as `calendar.example.com`, beside its
+`<app>.apps.example.org` address. The owner adds two DNS records: a TXT record `_aimeat.<domain>`
+that proves the name is theirs, and A/AAAA records (or one CNAME for a name under their domain) that
+point it at your server. The node checks the records itself, a certificate task on the server gets a
+Let's Encrypt certificate with certbot, and the node then serves the app at that name as the app's
+own origin. Who may add one is `AIMEAT_APP_DOMAINS` (`auto`: the owner adds it on an open node, an
+operator approves on a signed-in one; `self`, `operator`, `off`). The admin page **Own domains**
+lists every domain, the approval queue and the task's health.
+
+1. Turn on the app origin (above): an own domain stands in for the app's `<app>.apps.example.org`.
+2. Tell the node what owners point at: `AIMEAT_APP_DOMAINS_IPV4` and `AIMEAT_APP_DOMAINS_IPV6` (the
+   server's public addresses), and optionally `AIMEAT_APP_DOMAINS_CNAME_TARGET`, a name of yours that
+   resolves to them (`domains.example.org`). The node refuses a domain that resolves to any other
+   address.
+3. Install certbot, make a webroot for its challenge (`/var/www/acme`), and give nginx two server
+   blocks for names it does not otherwise know. Mark them `default_server`, so a name that matches no
+   other block lands here and nowhere else:
+
+   ```nginx
+   server {                                  # the HTTP-01 challenge, then HTTPS
+       listen 80 default_server;
+       server_name _;
+       location /.well-known/acme-challenge/ { root /var/www/acme; }
+       location / { return 301 https://$host$request_uri; }
+   }
+   server {                                  # every own domain, each with its own certificate
+       listen 443 ssl default_server;
+       server_name _;
+       ssl_certificate     /etc/letsencrypt/live/$ssl_server_name/fullchain.pem;
+       ssl_certificate_key /etc/letsencrypt/live/$ssl_server_name/privkey.pem;
+       location / {
+           proxy_pass         http://127.0.0.1:40050;
+           proxy_http_version 1.1;
+           proxy_set_header   Host              $host;      # the node finds the app from it
+           proxy_set_header   X-Forwarded-For   $proxy_add_x_forwarded_for;
+           proxy_set_header   X-Forwarded-Proto $scheme;
+           proxy_set_header   X-Subdomain       "";          # no label; the node reads the Host
+           proxy_set_header   X-App-Origin      "";
+           proxy_set_header   X-Forwarded-Host  "";
+           proxy_set_header   Upgrade           $http_upgrade;
+           proxy_set_header   Connection        $connection_upgrade;
+           proxy_read_timeout 3600s;
+       }
+   }
+   ```
+
+   A certificate named by a variable (nginx 1.15.9 or later) is read at each handshake, so a new
+   domain needs no reload; a name with no certificate fails its TLS handshake. The node answers only
+   a name it verified, and refuses one under its own names. Keep your main server block's
+   `server_name` explicit so it never catches an owner's domain.
+4. Set a secret of at least 32 characters as `AIMEAT_APP_DOMAINS_TASK_TOKEN` and restart the node.
+5. Install the task: [`aimeat/deploy/app-domains-certs.mjs`](../../aimeat/deploy/app-domains-certs.mjs)
+   with its systemd units [`aimeat-app-domains-certs.service`](../../aimeat/deploy/aimeat-app-domains-certs.service)
+   and [`.timer`](../../aimeat/deploy/aimeat-app-domains-certs.timer). Write
+   `/etc/aimeat/app-domains-certs.env` with the same token, `AIMEAT_URL`, `ACME_WEBROOT` and
+   `CERTBOT_EMAIL`, then `systemctl enable --now aimeat-app-domains-certs.timer`. Every five minutes
+   it asks the node for its work (`GET /v1/app-domains/task`), runs certbot, and reports
+   (`POST /v1/app-domains/task`). Renewals are certbot's own timer; the task reports the new end date.
+6. Check: an owner adds a domain on the App Catalog's **Own domains** section, adds the records, and
+   the domain reaches "Live" within minutes. The admin page shows the task's last run; no run for six
+   hours turns it red and opens an incident on the Security page.
+
+The node sends HSTS without `includeSubDomains` on an own domain, because the rest of that domain
+is the owner's. A domain whose DNS stops pointing here is marked at once, suspended after 7 days and
+removed after 30; a removed domain's certificate is deleted by the task's next run. The node makes
+outbound DNS queries for these checks, through the resolver the machine is set up with.
+
 ## What the proxy must pass through
 
 - **The `Host` header, unchanged** (`proxy_set_header Host $host` in nginx). The node decides from the

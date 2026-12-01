@@ -1,0 +1,15 @@
+# Starts aimeat-app-domains-certs.service two minutes after boot and every five minutes after its
+# last run. A new own domain gets its certificate within minutes of its DNS being right; a run with
+# nothing to do is one request to the node and one report.
+
+[Unit]
+Description=AIMEAT certificates for apps' own domains, every five minutes
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=5min
+RandomizedDelaySec=30s
+Persistent=true
+
+[Install]
+WantedBy=timers.target

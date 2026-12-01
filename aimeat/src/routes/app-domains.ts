@@ -82,7 +82,7 @@ export function appDomainsRouter(config: AimeatConfig, storage: Storage): Router
     const actor = await ownerActor(req, res);
     if (!actor) return;
     const r = await checkOwnDomain(ctx, actor, req.params.domain);
-    if (!r.ok || r.data.filename !== req.params.filename) { refused(res, r.ok ? { ok: false, status: 404, code: 'NOT_FOUND', message: 'Address not found' } : r); return; }
+    if (!r.ok || r.data.filename !== req.params.filename) { refused(res, r.ok ? { ok: false, status: 404, code: 'NOT_FOUND', message: 'Domain not found' } : r); return; }
     res.json(success(config.nodeId, { domain: domainToApi(config, r.data) }));
   });
 

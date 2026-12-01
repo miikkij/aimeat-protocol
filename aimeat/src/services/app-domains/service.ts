@@ -66,7 +66,7 @@ export function audit(ctx: DomainCtx, r: AppDomainRecord, by: string, action: 'd
 
 function checkReason(reason: unknown): string | DomainFail {
   const r = typeof reason === 'string' ? reason.trim().replace(/\s+/g, ' ') : '';
-  if (r.length < 3) return fail(400, 'REASON_REQUIRED', 'An operator approves addresses on this server. Give the reason: who the address is for and what they do there.');
+  if (r.length < 3) return fail(400, 'REASON_REQUIRED', 'An operator approves own domains on this server. Give the reason: who the domain is for and what they do there.');
   if (r.length > 500) return fail(400, 'INVALID_INPUT', 'The reason is at most 500 characters.');
   return r;
 }
@@ -85,8 +85,8 @@ function checkUntil(until: unknown): string | undefined | DomainFail {
 async function ownApp(ctx: DomainCtx, owner: string, filename: string): Promise<DomainFail | null> {
   const app = await ctx.storage.getApp(`${owner}@${ctx.config.nodeId}`, filename);
   if (!app) return fail(404, 'NOT_FOUND', 'App not found');
-  if (!/html/i.test(app.mimeType)) return fail(422, 'NOT_A_PAGE', 'Only an HTML app can have an address of its own.');
-  if (app.operatorHidden) return fail(403, 'APP_HIDDEN', 'An operator has taken this app down, so it cannot have an address of its own.');
+  if (!/html/i.test(app.mimeType)) return fail(422, 'NOT_A_PAGE', 'Only an HTML app can have an own domain.');
+  if (app.operatorHidden) return fail(403, 'APP_HIDDEN', 'An operator has taken this app down, so it cannot have an own domain.');
   return null;
 }
 
@@ -94,16 +94,16 @@ export interface AddInput { filename: string; domain: unknown; primary?: unknown
 
 /** Add an address to the actor's own app, or ask again for a declined or ended one. */
 export async function addDomain(ctx: DomainCtx, actor: DomainActor, input: AddInput): Promise<DomainResult<{ domain: AppDomainRecord; outcome: 'added' | 'requested' | 'asked_again' }>> {
-  if (domainsMode(ctx.config) === 'off') return fail(403, 'APP_DOMAINS_OFF', 'The operators of this server have switched addresses of apps\' own off.');
+  if (domainsMode(ctx.config) === 'off') return fail(403, 'APP_DOMAINS_OFF', 'The operators of this server have switched own domains for apps off.');
   const ready = readiness(ctx.config);
-  if (!ready.ready) return fail(503, 'APP_DOMAINS_NOT_SET_UP', `This server is not set up to serve apps at their own addresses yet (missing: ${ready.missing.join(', ')}). Its operators set it up.`);
+  if (!ready.ready) return fail(503, 'APP_DOMAINS_NOT_SET_UP', `This server is not set up to serve apps on own domains yet (missing: ${ready.missing.join(', ')}). Its operators set it up.`);
   const name = normalizeDomain(ctx.config, input.domain, !!ctx.config.appDomainsDnsFake);
   if (!name.ok) return fail(400, name.code, name.message);
   const bad = await ownApp(ctx, actor.owner, input.filename);
   if (bad) return bad;
   // The address stands in for the app's own origin, so the app needs one (services/subdomain/names.ts).
   const label = await ensureAppSubdomain(ctx.storage, ctx.config, actor.owner, input.filename);
-  if (!label) return fail(409, 'NO_APP_ADDRESS', 'This app has no address of its own on the app host, which an address of its own stands in for. Ask an operator.');
+  if (!label) return fail(409, 'NO_APP_ADDRESS', 'This app has no address of its own on the app host, which an own domain stands in for. Ask an operator.');
 
   const under = await attachUnder(ctx, actor.owner, actor.operator);
   let reason: string | undefined;
@@ -122,14 +122,14 @@ export async function addDomain(ctx: DomainCtx, actor: DomainActor, input: AddIn
   const existing = await readDomain(ctx, name.ascii);
   if (existing) {
     if (existing.owner !== actor.owner || existing.filename !== input.filename) {
-      return fail(409, 'DOMAIN_TAKEN', `${name.display} is already the address of another app on this server.`);
+      return fail(409, 'DOMAIN_TAKEN', `${name.display} is already the own domain of another app on this server.`);
     }
     if (existing.approval.status !== 'declined' && !(existing.approval.until && existing.approval.until <= at)) {
-      return fail(409, 'DOMAIN_ALREADY_ADDED', `${name.display} is already an address of this app.`);
+      return fail(409, 'DOMAIN_ALREADY_ADDED', `${name.display} is already an own domain of this app.`);
     }
     // Asked again after a decline or past the end date: a new approval, the rest kept.
     const again = await updateDomain(ctx, name.ascii, cur => withEvent({ ...cur, approval }, { at, kind: 'requested', by: actor.principal, ...(reason ? { note: reason } : {}) }));
-    if (!again) return fail(404, 'NOT_FOUND', 'Address not found');
+    if (!again) return fail(404, 'NOT_FOUND', 'Domain not found');
     if (approval.required) await tellOperators(ctx, 'app_domain_requested', again);
     await changed(ctx);
     return { ok: true, data: { domain: again, outcome: 'asked_again' } };
@@ -137,11 +137,11 @@ export async function addDomain(ctx: DomainCtx, actor: DomainActor, input: AddIn
 
   const ofApp = await listDomainsOfApp(ctx, actor.owner, input.filename);
   if (ofApp.length >= ctx.config.appDomainsMaxPerApp) {
-    return fail(409, 'TOO_MANY_DOMAINS', `An app may have ${ctx.config.appDomainsMaxPerApp} addresses of its own on this server.`);
+    return fail(409, 'TOO_MANY_DOMAINS', `An app may have ${ctx.config.appDomainsMaxPerApp} own domains on this server.`);
   }
   const ofOwner = await listDomainsOfOwner(ctx, actor.owner);
   if (ofOwner.length >= ctx.config.appDomainsMaxPerOwner) {
-    return fail(409, 'TOO_MANY_DOMAINS', `One person may give their apps ${ctx.config.appDomainsMaxPerOwner} addresses on this server.`);
+    return fail(409, 'TOO_MANY_DOMAINS', `One person may give their apps ${ctx.config.appDomainsMaxPerOwner} own domains on this server.`);
   }
   const primary = ofApp.length === 0 || input.primary === true;
   const record: AppDomainRecord = {
@@ -151,7 +151,7 @@ export async function addDomain(ctx: DomainCtx, actor: DomainActor, input: AddIn
     cert: { status: 'none', attempts: 0 },
     history: [{ at, kind: 'added', by: actor.principal, ...(reason ? { note: reason } : {}) }],
   };
-  if (!(await insertDomain(ctx, record))) return fail(409, 'DOMAIN_TAKEN', `${name.display} is already the address of an app on this server.`);
+  if (!(await insertDomain(ctx, record))) return fail(409, 'DOMAIN_TAKEN', `${name.display} is already the own domain of an app on this server.`);
   await forgetRetired(ctx, [record.domain]);
   if (primary) {
     for (const other of ofApp.filter(d => d.primary)) {
@@ -169,9 +169,9 @@ export async function addDomain(ctx: DomainCtx, actor: DomainActor, input: AddIn
 /** The address, if it is the actor's own (or the actor is an operator). */
 export async function ownDomain(ctx: DomainCtx, actor: DomainActor, domain: unknown): Promise<DomainResult<AppDomainRecord>> {
   const name = normalizeDomain(ctx.config, domain, true);
-  if (!name.ok) return fail(404, 'NOT_FOUND', 'Address not found');
+  if (!name.ok) return fail(404, 'NOT_FOUND', 'Domain not found');
   const r = await readDomain(ctx, name.ascii);
-  if (!r || (r.owner !== actor.owner && !actor.operator)) return fail(404, 'NOT_FOUND', 'Address not found');
+  if (!r || (r.owner !== actor.owner && !actor.operator)) return fail(404, 'NOT_FOUND', 'Domain not found');
   return { ok: true, data: r };
 }
 
@@ -180,7 +180,7 @@ export async function checkOwnDomain(ctx: DomainCtx, actor: DomainActor, domain:
   const own = await ownDomain(ctx, actor, domain);
   if (!own.ok) return own;
   const after = await checkDomain(ctx, own.data.domain);
-  if (!after) return fail(404, 'NOT_FOUND', 'Address not found');
+  if (!after) return fail(404, 'NOT_FOUND', 'Domain not found');
   await changed(ctx);
   return { ok: true, data: after };
 }
@@ -190,12 +190,12 @@ export interface SetInput { filename: string; primary?: unknown; others?: unknow
 /** Set the app's primary address, and what its other addresses do. */
 export async function setDomains(ctx: DomainCtx, actor: DomainActor, input: SetInput): Promise<DomainResult<AppDomainRecord[]>> {
   const ofApp = await listDomainsOfApp(ctx, actor.owner, input.filename);
-  if (ofApp.length === 0) return fail(404, 'NOT_FOUND', 'This app has no addresses of its own.');
+  if (ofApp.length === 0) return fail(404, 'NOT_FOUND', 'This app has no own domains.');
   let primary: string | undefined;
   if (input.primary !== undefined) {
     const name = normalizeDomain(ctx.config, input.primary, true);
     primary = name.ok ? ofApp.find(d => d.domain === name.ascii)?.domain : undefined;
-    if (!primary) return fail(400, 'INVALID_INPUT', 'primary is one of this app\'s own addresses.');
+    if (!primary) return fail(400, 'INVALID_INPUT', 'primary is one of this app\'s own domains.');
   }
   let others: 'redirect' | 'site' | undefined;
   if (input.others !== undefined) {

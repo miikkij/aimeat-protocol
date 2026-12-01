@@ -287,3 +287,8 @@ newest at the top.
   kept apart from the style kit (*tyylipohja* / *plantilla de estilo*), which is the look alone.
   *Kehys* / *marco* for the frame, with the four names Sivut, Työkalu, Näyttämö and Lukusivu.
   *Hetki* / *momento* for a point where an app asks something of a person.
+- **2026-12-01**: an app on its own domain (wish-appille-oma-domain-fqdn). *Oma verkkotunnus* /
+  *dominio propio* for a domain the owner holds, kept apart from *oma osoite* / *dirección propia*,
+  which already names the app's address on the app host; the brief of 2026-11-15 proposed *oma
+  osoite* before that clash was seen. *Pääverkkotunnus* / *dominio principal* for the primary one, and
+  *varmennetehtävä* / *tarea de certificados* for the server's certbot job.

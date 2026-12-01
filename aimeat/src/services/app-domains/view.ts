@@ -18,6 +18,7 @@ import { domainsMode, attachUnder, readiness } from './policy.js';
 import { listDomainsOfApp, listAllDomains, type DomainCtx } from './store.js';
 import { seenText } from './check.js';
 import { taskHealth } from './cert-task.js';
+import { resolveAppUrls } from '../app/urls.js';
 
 export interface DnsRecordToAdd { type: 'TXT' | 'A' | 'AAAA' | 'CNAME'; name: string; value: string; why: 'ownership' | 'points_here' }
 
@@ -40,7 +41,7 @@ export function turnOf(r: AppDomainRecord, state: AppDomainState, now: string): 
     case 'waiting_dns':
       return { step: 1, whose: 'owner', what: `Add the DNS records where the domain was bought. The node checks them by itself; last check: ${seenText(r.dns)}.` };
     case 'waiting_approval':
-      return { step: 3, whose: 'operator', what: 'The records are right. An operator of this server approves the address next.' };
+      return { step: 3, whose: 'operator', what: 'The records are right. An operator of this server approves the domain next.' };
     case 'waiting_certificate': {
       const retry = r.cert.status === 'failed' && r.cert.nextTryAt && r.cert.nextTryAt > now ? ` The last try failed (${r.cert.lastError ?? 'no reason given'}); the next is after ${r.cert.nextTryAt.slice(0, 16).replace('T', ' ')} UTC.` : '';
       return { step: 4, whose: 'node', what: `The server fetches the certificate, usually within minutes.${retry}` };
@@ -48,13 +49,13 @@ export function turnOf(r: AppDomainRecord, state: AppDomainState, now: string): 
     case 'live':
       return { step: 5, whose: null, what: `Live at https://${r.domain}/.` };
     case 'failing':
-      return { step: 5, whose: 'owner', what: `The address no longer points to this server (${seenText(r.dns)}). Fix the DNS records: it is suspended ${FAIL_SUSPEND_DAYS} days and removed ${FAIL_REMOVE_DAYS} days after ${String(r.failingSince).slice(0, 10)}.` };
+      return { step: 5, whose: 'owner', what: `The domain no longer points to this server (${seenText(r.dns)}). Fix the DNS records: it is suspended ${FAIL_SUSPEND_DAYS} days and removed ${FAIL_REMOVE_DAYS} days after ${String(r.failingSince).slice(0, 10)}.` };
     case 'suspended':
       return { step: 5, whose: r.suspended?.by === 'node' ? 'owner' : 'operator', what: `Suspended: ${r.suspended?.reason ?? ''}` };
     case 'declined':
-      return { step: 3, whose: 'owner', what: `Declined: ${r.approval.note ?? ''} Ask again with a new reason, or remove the address.` };
+      return { step: 3, whose: 'owner', what: `Declined: ${r.approval.note ?? ''} Ask again with a new reason, or remove the domain.` };
     case 'ended':
-      return { step: 3, whose: 'owner', what: 'The end date the operators approved has passed. Ask again with a new reason, or remove the address.' };
+      return { step: 3, whose: 'owner', what: 'The end date the operators approved has passed. Ask again with a new reason, or remove the domain.' };
   }
 }
 
@@ -101,11 +102,14 @@ export async function appDomainsView(ctx: DomainCtx, owner: string, filename: st
   const list = await listDomainsOfApp(ctx, owner, filename);
   const now = new Date().toISOString();
   const under = await attachUnder(ctx, owner, isOperator);
+  const urls = await resolveAppUrls(ctx.config, ctx.storage, [{ owner, filename }]);
   return {
     ...settingsView(ctx),
     // Whether this owner adds without an operator's approval, and on what grounds.
     may_add_directly: under !== null, adds_under: under,
     app: `${owner}/${filename}`,
+    // The app's address on this node, which keeps working beside its own addresses.
+    app_url: urls[`${owner}/${filename}`] ?? null,
     others: list[0]?.others ?? 'redirect',
     domains: list.map(r => domainToApi(ctx.config, r, now)),
   };

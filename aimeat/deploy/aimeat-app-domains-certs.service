@@ -1,0 +1,29 @@
+# The certificate task for apps' own domains (deploy/app-domains-certs.mjs), one run.
+#
+# It asks the node which own domains need a certificate, runs certbot with the HTTP-01 webroot
+# challenge, and reports back. Runs as root because certbot writes /etc/letsencrypt. The timer of the
+# same name starts it; the admin page "Own domains" turns red when no run reports for 6 hours.
+#
+# Install:
+#   sudo install -m 600 /dev/null /etc/aimeat/app-domains-certs.env   # then write the variables below
+#   sudo cp deploy/aimeat-app-domains-certs.service deploy/aimeat-app-domains-certs.timer /etc/systemd/system/
+#   sudo systemctl daemon-reload && sudo systemctl enable --now aimeat-app-domains-certs.timer
+#   journalctl -u aimeat-app-domains-certs -n 50
+#
+# /etc/aimeat/app-domains-certs.env:
+#   AIMEAT_URL=http://127.0.0.1:40050
+#   AIMEAT_APP_DOMAINS_TASK_TOKEN=<the same value as the node's>
+#   ACME_WEBROOT=/var/www/acme
+#   CERTBOT_EMAIL=ops@example.org
+
+[Unit]
+Description=AIMEAT certificates for apps' own domains
+Documentation=https://github.com/miikkij/aimeat-protocol/blob/main/docs/operations/production-deployment.md
+After=network-online.target aimeat.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+EnvironmentFile=/etc/aimeat/app-domains-certs.env
+ExecStart=/usr/bin/node /opt/aimeat/aimeat/deploy/app-domains-certs.mjs
+TimeoutStartSec=900

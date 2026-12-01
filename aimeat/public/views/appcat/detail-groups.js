@@ -21,6 +21,7 @@
  * @structure GROUPS · SECTION_IDS · attentionOf(d, flags)
  * @usage const att = attentionOf(d, kunto(row, bound)); att.spec → ['…'] or undefined
  * @version-history
+ *   v1.6.0 — 2026-12-01 — "Own addresses" (domains) after "Open to the internet" in Publishing and visibility.
  *   v1.5.0 — 2026-11-27 — "Members" (members) before the people registered without an account in
  *     Building together: who holds a role, how far they paid, and what a role costs.
  *   v1.4.0 — 2026-11-01 — "People registered without an account" (people) after the builders in
@@ -38,7 +39,7 @@ export const GROUPS = [
   { id: 'edit', title: 'detail.groupEdit', ids: ['work', 'ai', 'history', 'versions', 'actions'] },
   { id: 'what', title: 'detail.groupWhat', ids: ['about', 'structure', 'spec', 'datamap', 'needs', 'skills'] },
   { id: 'together', title: 'detail.groupTogether', ids: ['roadmap', 'builders', 'members', 'people', 'audit'] },
-  { id: 'publish', title: 'detail.groupPublish', ids: ['manage', 'internet', 'visitors', 'search', 'marks', 'aiact', 'legal', 'promote'] },
+  { id: 'publish', title: 'detail.groupPublish', ids: ['manage', 'internet', 'domains', 'visitors', 'search', 'marks', 'aiact', 'legal', 'promote'] },
   { id: 'money', title: 'detail.groupMoney', ids: ['odps', 'monetize', 'cost', 'agents'] },
 ];
 

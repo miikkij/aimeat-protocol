@@ -33,6 +33,7 @@
  *   - configLabel / configGroupLabel — a setting's and a group's name, for the admin menu find too
  *   - ConfigTab (default)
  * @version-history
+ *   2026-12-01 -- The app_domains section (apps on their owners' own domains) under Integrations.
  *   2026-11-26 -- The Agents group shows the operator services' accounts and the operator's switch per account
  *     under its settings (config-operator-services.js).
  *   2026-11-26 -- A row the admin view marks `json: true` (a list of JSON objects: agents.operator_services,
@@ -174,7 +175,7 @@ const DOMAINS = [
   { id: 'node', groups: ['node', 'operator', 'storage', 'setup', 'consul', 'stats', 'metrics', 'usage', 'features', 'packages'] },
   { id: 'limits', groups: ['quota', 'file_store', 'rate_limits', 'boards', 'extensions', 'realtime', 'schedules'] },
   { id: 'federation', groups: ['federation', 'federation_sync', 'cross_federation', 'personal_nodes', 'connect_tunnel', 'msm'] },
-  { id: 'integrations', groups: ['email', 'push', 'indexing', 'seo', 'cors', 'site', 'themes', 'apps', 'cookies', 'connections', 'csm', 'visibility', 'geo'] },
+  { id: 'integrations', groups: ['email', 'push', 'indexing', 'seo', 'cors', 'site', 'themes', 'apps', 'app_domains', 'cookies', 'connections', 'csm', 'visibility', 'geo'] },
 ];
 
 /**

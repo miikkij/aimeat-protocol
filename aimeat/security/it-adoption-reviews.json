@@ -25,7 +25,7 @@
       "digest": "sha256:c62aee7cd720b2be37df70a6"
     },
     "02-architecture.md": {
-      "reviewedOn": "2026-11-28",
+      "reviewedOn": "2026-12-01",
       "watches": [
         "aimeat/src/storage/storage-factory.ts",
         "aimeat/deploy/aimeat.service",
@@ -36,7 +36,7 @@
         "aimeat/src/services/connections/providers-calendar.ts",
         "aimeat/src/server-bootstrap/drain.ts"
       ],
-      "digest": "sha256:df3d36c5f4f41a3a994652dd"
+      "digest": "sha256:cbc4e808bc14adc60da0a1ac"
     },
     "03-shared-responsibility.md": {
       "reviewedOn": "2026-11-22",
@@ -150,7 +150,7 @@
       "digest": "sha256:a03de45ab994ba1538cb7df0"
     },
     "11-backup-recovery.md": {
-      "reviewedOn": "2026-11-26",
+      "reviewedOn": "2026-12-01",
       "watches": [
         "docs/operations/backup-and-restore.md",
         "aimeat/src/auth/node-keys.ts",
@@ -159,7 +159,7 @@
         "aimeat/src/storage/providers/postgres-kysely/read-retry.ts",
         "aimeat/src/server-bootstrap/bus-relay-start.ts"
       ],
-      "digest": "sha256:015a889f15b28f3d4494008f"
+      "digest": "sha256:113c92b52ff2b37d747acca2"
     },
     "12-updates-releases.md": {
       "reviewedOn": "2026-11-23",
@@ -170,7 +170,7 @@
       "digest": "sha256:3328bae9553bc4a38bd31f59"
     },
     "13-apps-agents-endpoints.md": {
-      "reviewedOn": "2026-11-27",
+      "reviewedOn": "2026-12-01",
       "watches": [
         "aimeat/src/cli/connect/command-trust.ts",
         "aimeat/src/routes/connect-install.ts",
@@ -195,12 +195,12 @@
       "digest": "sha256:25e58450eddb399fe88ad7e9"
     },
     "15-operations-runbook.md": {
-      "reviewedOn": "2026-11-23",
+      "reviewedOn": "2026-12-01",
       "watches": [
         "docs/operations/production-deployment.md",
         "aimeat/deploy/aimeat.service"
       ],
-      "digest": "sha256:5db00ed2643f2e055eb59164"
+      "digest": "sha256:3c0e5846dc6aaae5e310757a"
     },
     "16-known-limitations.md": {
       "reviewedOn": "2026-11-26",
@@ -251,7 +251,7 @@
         "aimeat/src/services/workflow/engine-lock.ts",
         "aimeat/src/services/ephemeral-claims.ts"
       ],
-      "digest": "sha256:034cf2c73e5a736cab83027a"
+      "digest": "sha256:4ef1ed9256e600c1b9c922af"
     },
     "README.md": {
       "reviewedOn": "2026-11-04",
@@ -325,7 +325,7 @@
       "aimeat/deploy/aimeat.service": "e43be11816ba9577",
       "aimeat/Dockerfile": "ef8fcf55b8d35181",
       "aimeat/src/services/ai/openrouter-region.ts": "35855149762a3935",
-      "docs/operations/production-deployment.md": "a8eb2dedd66b37e6",
+      "docs/operations/production-deployment.md": "e43ca7a19a277312",
       "aimeat/src/services/connections/providers-files.ts": "da32d7a599fad1c0",
       "aimeat/src/services/connections/providers-calendar.ts": "1b7f34dbf07e1234",
       "aimeat/src/server-bootstrap/drain.ts": "742832ec688b9b52"
@@ -428,7 +428,7 @@
       "aimeat/src/services/encryption.ts": "b0a16df9e1d5c2cb",
       "docs/operations/database-high-availability.md": "7343bad9bc41c61b",
       "aimeat/src/storage/providers/postgres-kysely/read-retry.ts": "9c1d34ab26d00182",
-      "aimeat/src/server-bootstrap/bus-relay-start.ts": "790633a2a1ba78eb"
+      "aimeat/src/server-bootstrap/bus-relay-start.ts": "0864dd367b8ac306"
     },
     "12-updates-releases.md": {
       ".github/SECURITY.md": "3298fcc91e6ba5ee",
@@ -452,7 +452,7 @@
       "aimeat/src/tool-catalog/definitions/compliance.ts": "b58ab66f4ea898ae"
     },
     "15-operations-runbook.md": {
-      "docs/operations/production-deployment.md": "a8eb2dedd66b37e6",
+      "docs/operations/production-deployment.md": "e43ca7a19a277312",
       "aimeat/deploy/aimeat.service": "e43be11816ba9577"
     },
     "16-known-limitations.md": {
@@ -510,7 +510,7 @@
       "aimeat/src/server-bootstrap/drain.ts": "742832ec688b9b52",
       "aimeat/src/services/notifications/sweeps.ts": "8e95bc8733b94507",
       "aimeat/src/services/bus-relay.ts": "cd9d487584979f5e",
-      "aimeat/src/server-bootstrap/bus-relay-start.ts": "790633a2a1ba78eb",
+      "aimeat/src/server-bootstrap/bus-relay-start.ts": "0864dd367b8ac306",
       "aimeat/src/services/process-lease.ts": "56b5c28544c3d11b",
       "aimeat/src/services/ai-jobs/reclaim.ts": "46edaddf7925f44c",
       "aimeat/src/services/workflow/engine-lock.ts": "51637ef3a2de157d",

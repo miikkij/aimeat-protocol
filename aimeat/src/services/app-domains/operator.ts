@@ -44,10 +44,10 @@ export async function decideDomain(
 ): Promise<DomainResult<AppDomainRecord>> {
   if (input.decision !== 'approve' && input.decision !== 'decline') return fail(400, 'INVALID_INPUT', 'decision is "approve" or "decline".');
   const note = typeof input.note === 'string' ? input.note.trim().slice(0, 500) : '';
-  if (input.decision === 'decline' && note.length < 3) return fail(400, 'NOTE_REQUIRED', 'Say why the address is declined; the owner reads it.');
+  if (input.decision === 'decline' && note.length < 3) return fail(400, 'NOTE_REQUIRED', 'Say why the domain is declined; the owner reads it.');
   const before = await target(ctx, input.domain);
-  if (!before) return fail(404, 'NOT_FOUND', 'Address not found');
-  if (!before.approval.required) return fail(409, 'NOT_NEEDED', 'This address needs no approval on this server.');
+  if (!before) return fail(404, 'NOT_FOUND', 'Domain not found');
+  if (!before.approval.required) return fail(409, 'NOT_NEEDED', 'This domain needs no approval on this server.');
   if (before.approval.status !== 'waiting') return fail(409, 'ALREADY_DECIDED', `This request was ${before.approval.status} already.`);
   const at = new Date().toISOString();
   const status = input.decision === 'approve' ? 'approved' as const : 'declined' as const;
@@ -55,7 +55,7 @@ export async function decideDomain(
     { ...cur, approval: { ...cur.approval, status, under: 'operator', decidedBy: actor.principal, decidedAt: at, ...(note ? { note } : {}) } },
     { at, kind: status, by: actor.principal, ...(note ? { note } : {}) },
   )));
-  if (!after) return fail(404, 'NOT_FOUND', 'Address not found');
+  if (!after) return fail(404, 'NOT_FOUND', 'Domain not found');
   audit(ctx, after, actor.principal, 'domain.decided', { decision: status });
   operatorAudit(ctx, actor, after, status === 'approved' ? 'approve' : 'decline');
   await tellOwner(ctx, after, status === 'approved' ? 'app_domain_approved' : 'app_domain_declined', { by: actor.owner, note });
@@ -66,12 +66,12 @@ export async function decideDomain(
 
 export async function suspendDomain(ctx: DomainCtx, actor: DomainActor, input: { domain: unknown; reason?: unknown }): Promise<DomainResult<AppDomainRecord>> {
   const reason = typeof input.reason === 'string' ? input.reason.trim().slice(0, 500) : '';
-  if (reason.length < 3) return fail(400, 'REASON_REQUIRED', 'Say why the address is suspended; the owner reads it.');
+  if (reason.length < 3) return fail(400, 'REASON_REQUIRED', 'Say why the domain is suspended; the owner reads it.');
   const before = await target(ctx, input.domain);
-  if (!before) return fail(404, 'NOT_FOUND', 'Address not found');
+  if (!before) return fail(404, 'NOT_FOUND', 'Domain not found');
   const at = new Date().toISOString();
   const after = await updateDomain(ctx, before.domain, cur => withEvent({ ...cur, suspended: { by: actor.principal, at, reason } }, { at, kind: 'suspended', by: actor.principal, note: reason }));
-  if (!after) return fail(404, 'NOT_FOUND', 'Address not found');
+  if (!after) return fail(404, 'NOT_FOUND', 'Domain not found');
   audit(ctx, after, actor.principal, 'domain.suspended');
   operatorAudit(ctx, actor, after, 'suspend');
   await tellOwner(ctx, after, 'app_domain_suspended', { reason });
@@ -81,15 +81,15 @@ export async function suspendDomain(ctx: DomainCtx, actor: DomainActor, input: {
 
 export async function resumeDomain(ctx: DomainCtx, actor: DomainActor, input: { domain: unknown }): Promise<DomainResult<AppDomainRecord>> {
   const before = await target(ctx, input.domain);
-  if (!before) return fail(404, 'NOT_FOUND', 'Address not found');
-  if (!before.suspended) return fail(409, 'NOT_SUSPENDED', 'This address is not suspended.');
+  if (!before) return fail(404, 'NOT_FOUND', 'Domain not found');
+  if (!before.suspended) return fail(409, 'NOT_SUSPENDED', 'This domain is not suspended.');
   const at = new Date().toISOString();
   const after = await updateDomain(ctx, before.domain, cur => {
     if (!cur.suspended) return UNCHANGED;
     // Resumed by a person, the DNS clock starts again: a failing address is checked anew.
     return withEvent({ ...cleared(cur, true), nextCheckAt: at }, { at, kind: 'resumed', by: actor.principal });
   });
-  if (!after) return fail(404, 'NOT_FOUND', 'Address not found');
+  if (!after) return fail(404, 'NOT_FOUND', 'Domain not found');
   audit(ctx, after, actor.principal, 'domain.resumed');
   operatorAudit(ctx, actor, after, 'resume');
   await tellOwner(ctx, after, 'app_domain_resumed', { by: actor.owner });

@@ -6,6 +6,7 @@
  * @structure Single `loadAll` fetches all dashboard data; tabs render slices of it. SSE
  *            live-updates trigger a debounced, silent background refresh.
  * @version-history
+ *   v1.21.0 — 2026-12-01 — The page "App addresses" (app-domains): apps on their owners' own domains.
  *   v1.20.1 — 2026-12-01 — A boards list that fails (503 with the extended features off) no longer shows the
  *     page as "you need the operator role"; access is decided on the answer's status and code, not its words.
  *   v1.20.0 — 2026-11-19 — The page "Customer due diligence" (aml, views/admin/aml-tab.js) after
@@ -82,6 +83,7 @@ import EconomyTab      from './admin/economy-tab.js';
 import ConfigTab, { configLabel, configGroupLabel } from './admin/config-tab.js';
 import SecurityTab     from './admin/security-tab.js';
 import InternetOpeningsTab from './admin/internet-openings-tab.js';
+import AppDomainsTab from './admin/app-domains-tab.js';
 import ReceiversAdminTab from './admin/receivers-tab.js';
 import ComplianceTab   from './admin/compliance-tab.js';
 import AmlAdminTab     from './admin/aml-tab.js';
@@ -145,6 +147,7 @@ const NAV_GROUPS = [
     { id: 'config',       key: 'dashboard.config',     component: ConfigTab },
     { id: 'security',     key: 'admin.security.title',  component: SecurityTab },
     { id: 'internet-openings', key: 'admin.internetOpenings.title', component: InternetOpeningsTab },
+    { id: 'app-domains',  key: 'admin.appDomains.title', component: AppDomainsTab },
     { id: 'receivers',    key: 'receivers.admin.title', component: ReceiversAdminTab },
     { id: 'compliance',   key: 'admin.compliance.title', component: ComplianceTab },
     { id: 'aml',          key: 'admin.aml.title',       component: AmlAdminTab },

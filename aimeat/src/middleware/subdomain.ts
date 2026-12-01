@@ -19,7 +19,8 @@
  * @usage app.use(subdomainMiddleware(config)); // before route mounting
  * @version-history
  *   v1.8.0 — 2026-12-01 — An app's own address (services/app-domains/): a Host the node verified for an
- *     app is that app's origin, `req.appDomain` names it (wish-appille-oma-domain-fqdn).
+ *     app is that app's origin, `req.appDomain` names it (wish-appille-oma-domain-fqdn). An own domain the
+ *     node knows and does not serve answers 404 here.
  *   v1.7.0 — 2026-10-25 — secaudit2026oct22 (subdomain-label-from-client-headers): X-Subdomain counts only
  *     when it equals the label the Host yields; one that differs is dropped and logged, and the label
  *     and the family come from the Host alone. No setting: nginx sets the header from the server name
@@ -51,7 +52,7 @@
 import type { Request, Response, NextFunction } from 'express';
 import type { AimeatConfig } from '../config.js';
 import { logger } from '../utils/logger.js';
-import { servedDomain, type ServedDomain } from '../services/app-domains/registry.js';
+import { servedDomain, isUnservedDomain, type ServedDomain } from '../services/app-domains/registry.js';
 
 declare global {
   // eslint-disable-next-line @typescript-eslint/no-namespace
@@ -199,7 +200,7 @@ export function subdomainMiddleware(config: AimeatConfig) {
     return null;
   };
 
-  return (req: Request, _res: Response, next: NextFunction) => {
+  return (req: Request, res: Response, next: NextFunction) => {
     req.subdomain = null;
     req.appOrigin = false;
     req.portfolioOrigin = false;
@@ -217,6 +218,13 @@ export function subdomainMiddleware(config: AimeatConfig) {
       req.subdomain = own.label;
       req.appDomain = own;
       return next();
+    }
+    // An own domain the node knows and does not serve now (waiting, suspended, removed while its
+    // certificate may still be on the server): nothing answers there, so the node's own pages and
+    // sign-in never stand on somebody else's domain.
+    if (isUnservedDomain(hostOf(req))) {
+      res.status(404).type('text/plain').send('Nothing is served at this address.');
+      return;
     }
 
     // The page host is one exact host and is read off the raw Host before anything else: it is an

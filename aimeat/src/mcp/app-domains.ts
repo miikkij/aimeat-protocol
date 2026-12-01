@@ -58,7 +58,7 @@ export function registerAppDomainTools(
     if (c.visitor) return toolError('FORBIDDEN', VISITOR);
     const r = await checkOwnDomain(ctx, { ...(await actorOf(c)), operator: false }, domain);
     if (!r.ok) return toolError(r.code, r.message);
-    if (r.data.filename !== String(app)) return toolError('NOT_FOUND', 'Address not found');
+    if (r.data.filename !== String(app)) return toolError('NOT_FOUND', 'Domain not found');
     return text({ domain: domainToApi(config, r.data) });
   });
 
@@ -86,7 +86,7 @@ export function registerAppDomainTools(
     const view = await appDomainsView(ctx, owner, filename, false);
     if (!view) return toolError('NOT_FOUND', 'App not found');
     const name = String(domain ?? '').trim().toLowerCase().replace(/^https?:\/\//, '').replace(/[/].*$/, '');
-    return view.domains.some(d => d.domain === name || d.display === name) ? null : toolError('NOT_FOUND', 'Address not found');
+    return view.domains.some(d => d.domain === name || d.display === name) ? null : toolError('NOT_FOUND', 'Domain not found');
   }
 
   mcp.registerTool('aimeat_admin_domains', reg('aimeat_admin_domains'), async ({ state }) => {

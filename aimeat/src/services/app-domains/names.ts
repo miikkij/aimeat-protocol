@@ -42,7 +42,7 @@ export function normalizeDomain(config: Hosts, input: unknown, allowTestNames = 
   const bad = (code: string, message: string): NormalizedDomain => ({ ok: false, code, message });
   let text = typeof input === 'string' ? input.trim().toLowerCase() : '';
   text = text.replace(/^[a-z][a-z0-9+.-]*:\/\//, '').replace(/[/?#].*$/, '').replace(/:\d+$/, '').replace(/\.$/, '');
-  if (!text) return bad('INVALID_DOMAIN', 'Give the address without https://, for example calendar.example.com.');
+  if (!text) return bad('INVALID_DOMAIN', 'Give the domain without https://, for example calendar.example.com.');
   if (isIP(text) || text.startsWith('[')) return bad('INVALID_DOMAIN', 'Give a name, not an IP address.');
   const ascii = domainToASCII(text);
   if (!ascii || ascii.length > 253) return bad('INVALID_DOMAIN', `"${text}" is not a valid domain name.`);
@@ -55,7 +55,7 @@ export function normalizeDomain(config: Hosts, input: unknown, allowTestNames = 
   }
   for (const own of nodeOwnHosts(config)) {
     if (ascii === own || ascii.endsWith('.' + own)) {
-      return bad('DOMAIN_OF_THIS_NODE', `${ascii} is one of this server's own addresses. Give a domain you hold yourself.`);
+      return bad('DOMAIN_OF_THIS_NODE', `${ascii} is one of this server's own names. Give a domain you hold yourself.`);
     }
   }
   return { ok: true, ascii, display: domainToUnicode(ascii) || ascii };

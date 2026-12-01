@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description The node's side of the server's certificate task (decided 2026-11-15: certbot, which
- *   production already runs). A systemd timer on the server (aimeat/deploy/app-domains-certs.sh) asks
+ *   production already runs). A systemd timer on the server (aimeat/deploy/app-domains-certs.mjs) asks
  *   the node which addresses need a certificate and which certificates to remove, runs certbot with the
  *   HTTP-01 challenge, and reports what happened. The node never runs certbot and never holds a key;
  *   it holds the list and the answers.

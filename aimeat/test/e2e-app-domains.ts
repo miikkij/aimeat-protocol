@@ -166,8 +166,9 @@ async function main() {
             assert(d.records.some((x: Body) => x.type === 'A' && x.value === SERVER_IP), JSON.stringify(d.records));
             const n = await call('/v1/notifications?limit=50', { token: op.token });
             assert(JSON.stringify(n.body).includes('app_domain_added'), 'the operator was not told');
+            // Nothing answers there yet: neither the app nor the node's own pages and sign-in.
             const page0 = await at(MAIN);
-            assert(!page0.body.includes(APP_TEXT), `served before its DNS was right: ${page0.status}`);
+            assert(page0.status === 404 && page0.body === 'Nothing is served at this address.', `before its DNS was right: ${page0.status} ${page0.body.slice(0, 120)}`);
         });
 
         await test('FAILURE: another app cannot take the address, and A cannot add it twice', async () => {
@@ -259,7 +260,7 @@ async function main() {
             assert(no.status === 400 && no.body.error?.code === 'REASON_REQUIRED', `${no.status}`);
             const s = await call(`/v1/admin/app-domains/${MAIN}/suspend`, { token: op.token, body: { reason: 'A complaint to look into' } });
             assert(s.status === 200 && s.body.data.domain.state === 'suspended', JSON.stringify(s.body));
-            assert(!(await at(MAIN)).body.includes(APP_TEXT), 'served while suspended');
+            assert((await at(MAIN)).status === 404, 'answered while suspended');
             const r = await call(`/v1/admin/app-domains/${MAIN}/resume`, { token: op.token, body: {} });
             assert(r.status === 200 && r.body.data.domain.state === 'live', JSON.stringify(r.body.data?.domain?.state));
             assert((await at(MAIN)).body.includes(APP_TEXT), 'not served after the resume');
@@ -313,7 +314,7 @@ async function main() {
         await test('the owner removes an address: it stops at once and the task is told to delete its certificate', async () => {
             const r = await call(`/v1/apps/${A.name}/${file}/domains/${WWW}`, { token: A.token, method: 'DELETE' });
             assert(r.status === 200 && r.body.data.removed === WWW, JSON.stringify(r.body));
-            assert(!(await at(WWW)).body.includes(APP_TEXT), 'served after removal');
+            assert((await at(WWW)).status === 404, 'answered after removal, while its certificate may still be on the server');
             const w = await task();
             assert(w.body.data.remove.includes(WWW), JSON.stringify(w.body.data));
             const rep = await task({ results: [{ domain: WWW, outcome: 'removed' }] });
@@ -326,7 +327,7 @@ async function main() {
             assert(del.status === 200, `delete ${del.status} ${JSON.stringify(del.body.error)}`);
             const list = await call('/v1/admin/app-domains', { token: op.token });
             assert(!list.body.data.domains.some((d: Body) => d.owner === A.name), JSON.stringify(list.body.data.domains.map((d: Body) => d.domain)));
-            assert(!(await at(MAIN)).body.includes(APP_TEXT), 'served after the app was deleted');
+            assert((await at(MAIN)).status === 404, 'answered after the app was deleted');
             const w = await task();
             assert(w.body.data.remove.includes(MAIN) && w.body.data.remove.includes(ASKED), JSON.stringify(w.body.data));
         });

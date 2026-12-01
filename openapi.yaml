@@ -43278,6 +43278,7 @@ paths:
                           may_add_directly: { type: boolean }
                           adds_under: { type: string, nullable: true, enum: [self, operator, trusted-opener] }
                           app: { type: string }
+                          app_url: { type: string, nullable: true, description: The app's address on this node, which keeps working. }
                           others: { type: string, enum: [redirect, site] }
                           domains: { type: array, items: { $ref: '#/components/schemas/AppDomain' } }
         '404': { description: "Unknown app, or not the caller's" }
@@ -43437,7 +43438,7 @@ paths:
       operationId: appDomainsTaskWork
       summary: The server's certificate task asks for its work
       description: >-
-        For the certificate task on the node's own server (aimeat/deploy/app-domains-certs.sh), which
+        For the certificate task on the node's own server (aimeat/deploy/app-domains-certs.mjs), which
         sends app_domains.task_token as a bearer token; without that token set, or with another
         token, the route answers 404. `issue`: names to get a certificate for (their DNS points here
         and, where an operator approves, they are approved; a failed one waits longer each time, up

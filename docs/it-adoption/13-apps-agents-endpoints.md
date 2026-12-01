@@ -1,6 +1,6 @@
 # 13 Apps, agents and endpoints
 
-> Checked against AIMEAT node 4.3.1 (commit 380ed791f) on 2026-11-27. Maintained with the code: see the README for how.
+> Checked against AIMEAT node 4.3.1 (commit ff5c2841a) on 2026-12-01. Maintained with the code: see the README for how.
 
 This page covers the code that runs on behalf of people: apps published on the node, extensions and packages installed into it, the connector on a person's own computer, AI chats that connect over MCP, outside MCP servers the node calls, and the `aimeat-crewai` agent runtime. It is for the security officer and the workstation and network owners. Each section says what runs where, who approves it, and how to remove it.
 
@@ -80,6 +80,22 @@ flowchart LR
 | Owners trusted to open without asking | `aimeat_admin_internet_opener_set` | `aimeat/src/routes/internet-opening.ts` |
 | Which apps qualify | Its own setting lets anyone open it, it has no access code, it is not unlisted and no operator hid it | `aimeat/src/services/internet-opening/opening-service.ts` |
 | Record | Every opening has a reason, a requester, a time and an end date; every change is an event in its history | `aimeat/src/services/internet-opening/opening-service.ts` |
+
+### An app on its own domain
+
+An owner can give an app a domain they hold (`calendar.example.com`). The app then also answers there, as its own origin: the same isolation, CSP and sign-in binding as its address on the app host. The node checks the owner's DNS records itself; a certbot task on the server gets the certificate and reports to the node over a token (`aimeat/src/services/app-domains/`, [Production deployment](../operations/production-deployment.md#apps-on-their-own-domains)). On a node with `AIMEAT_CONTENT_ACCESS=signed-in`, a served own domain opens that app to the internet, so the default there is an operator's approval.
+
+| Control | Tool or setting | Source |
+|---|---|---|
+| Who adds one | `AIMEAT_APP_DOMAINS`: `auto` (default: `self` on an open node, `operator` on a signed-in one), `self`, `operator`, `off`; owners trusted to open apps to the internet add on their own | `aimeat/src/services/app-domains/policy.ts` |
+| Limits | `AIMEAT_APP_DOMAINS_MAX_PER_APP` (5), `AIMEAT_APP_DOMAINS_MAX_PER_OWNER` (20) | `aimeat/.env.example` |
+| What a domain must point at | `AIMEAT_APP_DOMAINS_IPV4`, `AIMEAT_APP_DOMAINS_IPV6`, `AIMEAT_APP_DOMAINS_CNAME_TARGET`; a domain resolving to any other address is refused | `aimeat/src/services/app-domains/dns.ts` |
+| Refused names | the node's own names and every name under them, IP addresses, reserved test names | `aimeat/src/services/app-domains/names.ts` |
+| The certificate task | `AIMEAT_APP_DOMAINS_TASK_TOKEN`; `aimeat/deploy/app-domains-certs.mjs` with its systemd timer; no run for 6 hours opens a Security page incident | `aimeat/src/services/app-domains/cert-task.ts` |
+| The owner's tools | `aimeat_app_domain_status`, `_add`, `_check`, `_set`, `_remove` | `aimeat/src/routes/app-domains.ts` |
+| The operators' list and decision | `aimeat_admin_domains`, `aimeat_admin_domain_decide` (approve, decline, suspend, resume, remove) | `aimeat/src/routes/app-domains.ts` |
+| Lifecycle | DNS lost: marked at once, suspended after 7 days, removed after 30; a removed domain's certificate is deleted by the task; an unserved known domain answers 404 | `aimeat/src/services/app-domains/sweep.ts` |
+| HSTS | without `includeSubDomains` on an own domain | `aimeat/src/server-bootstrap/static-files.ts` |
 
 ### App data maps
 

@@ -7,6 +7,7 @@
  *   and the other surface handbooks so they never get tangled). Tool list mirrors
  *   src/tool-catalog/surfaces.ts → MCP_SURFACES.agent.
  * @version-history
+ *   v1.92.0 -- 2026-12-01 -- An app on its own domain: aimeat_app_domain_add, _status, _check, _set, _remove.
  *   v1.91.0 -- 2026-11-28 -- A Google calendar: google-calendar reads the main calendar, over REST read/events.
  *   v1.90.0 -- 2026-11-27 -- An app's membership is bought with a checkout item { kind: "membership" }.
  *   v1.89.1 -- 2026-11-27 -- An operator service is switched on for the owner's account, not "for everyone".
@@ -225,6 +226,14 @@ takes a \`reason\` (who it is for, what they do there) and \`days\`; it opens at
 may, and otherwise waits for an operator, who decides. \`aimeat_app_internet_opening_get\` says which,
 and \`aimeat_app_internet_close\` closes it. Ask your owner before you open anything, and tell them
 whether it is open now or waits, and until when.
+
+**An app on its own domain.** When your owner wants their app at a domain they hold (calendar.example.com),
+\`aimeat_app_domain_add\` adds it and answers the DNS records they add where they bought the domain:
+give them \`records\` exactly as they are. Each domain answers \`turn\` (step 1-5, whose turn: owner,
+node or operator, and what); say it in their words. After they say the records are in,
+\`aimeat_app_domain_check\` checks at once; \`aimeat_app_domain_status\` reads every domain of the app,
+\`aimeat_app_domain_set\` picks the primary one and whether the others redirect to it, and
+\`aimeat_app_domain_remove\` removes one. Where an operator approves, add needs a \`reason\`.
 
 **Your owner's files in their own storage.** Your owner may keep their files in an S3 bucket or an
 Azure Blob container of their own, so they do not use the node's space. \`aimeat_file_store_get\` says

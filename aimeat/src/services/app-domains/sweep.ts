@@ -101,7 +101,7 @@ async function lateTask(ctx: DomainCtx): Promise<void> {
   if (!(await noteTaskIncident(ctx, since))) return;
   await recordSecurityIncident(ctx.storage, ctx.config, {
     type: 'app_domains_task_late', code: 'APP_DOMAINS_TASK_LATE', actorGhii: securityOwner(ctx.config.nodeId),
-    detail: `The server's certificate task for apps' own addresses has not run since ${since}. New addresses get no certificate, and an expiring one is not renewed. Check its systemd timer (aimeat-app-domains-certs.timer) and its log.`,
+    detail: `The server's certificate task for apps' own domains has not run since ${since}. New domains get no certificate, and an expiring one is not renewed. Check its systemd timer (aimeat-app-domains-certs.timer) and its log.`,
     source: 'app-domains', params: { since },
   }).catch(err => { logger.warn('app-domains: the late-task incident was not recorded', { error: String(err) }); });
 }

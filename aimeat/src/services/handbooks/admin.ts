@@ -6,6 +6,7 @@
  *   list mirrors MCP_SURFACES.admin. Operator/owner governance — the operator tools are offered only
  *   to an operator's agent holding the operator:admin permission, and ask again at call time.
  * @version-history
+ *   v1.47.0 -- 2026-12-01 -- Apps on their own domains: aimeat_admin_domains, aimeat_admin_domain_decide.
  *   v1.46.1 -- 2026-11-27 -- An operator service's id is reserved for it while the entry exists; a refused
  *     request from the service is answered OPERATOR_SERVICE_REFUSED and stored nowhere.
  *   v1.46.0 -- 2026-11-26 -- Operator services phase 2: audience, required, the private read with its reason,
@@ -243,6 +244,14 @@ version at opening and now), what waits for a decision, and the owners who open 
 owner); \`aimeat_app_internet_close\` with \`owner\` closes any opening; \`aimeat_admin_internet_opener_set\`
 lets an owner open on their own or takes that back. Decide only as the operator says. How apps are
 opened is the setting \`visibility.app_internet_opening\` (operator, self, off).
+
+**Apps on their own domains (operator).** Owners can give an app a domain they hold. \`aimeat_admin_domains\`
+lists every one with its state, whose turn it is, what DNS showed and its certificate, the approval
+queue (\`state\` "waiting_operator") and the server's certificate task (\`late\` after 6 hours without
+a run). \`aimeat_admin_domain_decide\` approves or declines (approving before the DNS is right is
+allowed; a decline names its reason), suspends at once, resumes or removes. Who may add one is
+\`app_domains.policy\` (auto, self, operator, off); the server addresses owners point at are
+\`app_domains.ipv4\`, \`app_domains.ipv6\` and \`app_domains.cname_target\`.
 
 Incoming webhooks (the tool and the setting keep the older name receiver) are the addresses outside
 programs (a Lambda, a sensor, a CRM export) write into owners' data through, each with its own API key
