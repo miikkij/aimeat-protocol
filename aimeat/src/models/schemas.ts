@@ -559,6 +559,11 @@ export const TwoStepFinishSchema = z.object({
     code: z.string().min(1).max(16),
     request_owner_key: z.boolean().optional(),
 });
+/** POST /v1/ghii/magic-link/open: the press that spends an emailed sign-in link (a form post). */
+export const MagicLinkOpenPressSchema = z.object({
+    token: z.string().min(1).max(256),
+    redirect: z.string().max(2048).optional(),
+});
 
 // ── Flags (security audit -- authenticated endpoints) ──
 

@@ -25,7 +25,7 @@
  *     trusted package source (I18)
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-install-set-grants
  * @version-history
- *   v1.3.2 — 2026-12-01 — openInBrowser presses Sign in after the GET, which no longer spends the link.
+ *   v1.3.2 — 2026-12-01 — openInBrowser comes from helpers/open-sign-in-link.ts and presses Sign in after the GET, which no longer spends the link.
  *   v1.3.1 — 2026-10-23 — setupOwner and the repository's vendor use setupOperator, mintAgain the
  *     password sign-in; the reserved-name refusal sends a password, so the name is what it refuses.
  *     POST /v1/admin/setup/token answers 410 from 4.0.0 (secaudit2026oct22).
@@ -50,7 +50,7 @@ import { sign } from '../src/auth/keypair.js';
 import { installSetRepositories } from '../src/services/install/set-trust.js';
 import { ownNodeDb } from './helpers/own-node-db.js';
 import { ownerToken, setupOperator, OWNER_PASSWORD } from './helpers/owner-login.js';
-import { openSignInLink } from './helpers/open-sign-in-link.js';
+import { openInBrowser } from './helpers/open-sign-in-link.js';
 
 let passed = 0;
 let failed = 0;
@@ -105,14 +105,6 @@ function welcomeLink(email: string): string {
     return link!;
 }
 
-/** A browser opening a link and the person pressing Sign in: no redirect followed, the refresh cookie kept. */
-async function openInBrowser(url: string): Promise<{ status: number; location: string; rt: string | null }> {
-    const res = await openSignInLink(url, { headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' } });
-    const h = res.headers as Headers & { getSetCookie?: () => string[] };
-    const cookies = typeof h.getSetCookie === 'function' ? h.getSetCookie() : [res.headers.get('set-cookie') ?? ''];
-    const rt = cookies.map(c => /(?:^|;\s*)aimeat_rt=([^;]*)/.exec(c)?.[1]).find(Boolean) ?? null;
-    return { status: res.status, location: res.headers.get('location') ?? '', rt: rt ? decodeURIComponent(rt) : null };
-}
 
 /** The silent bridge as the apex bridge page calls it: the session cookie and the app's origin. */
 async function silent(origin: string, scope: string, rt: string) {

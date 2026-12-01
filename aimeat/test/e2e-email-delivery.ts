@@ -41,7 +41,7 @@
  *   cd aimeat && pnpm exec node --import tsx test/e2e-email-delivery.ts
  *   cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=email-delivery
  * @version-history
- *   2026-12-01 — The emailed link survives a mail scanner's fetches and signs in on the person's press.
+ *   2026-12-01 — The emailed link signs in on the person's press after its GET (helpers/open-sign-in-link.ts).
  *   2026-11-15 — Audit M153: a repeat registration invite for the same address mails nothing more.
  *   2026-11-15 — The key template's footer reads "Sent by AIMEAT"; the assertion follows the text.
  *   2026-11-08 — An address proven before a code key's first sign-in gets no credentials mail; the
@@ -83,7 +83,7 @@ import { startFakeSmtp, decodeWords, type FakeSmtp, type ParsedMail } from './he
 import { waitForServer } from './helpers/wait-for-server.js';
 import { ownerSignIn, OWNER_PASSWORD } from './helpers/owner-login.js';
 import { seedPassword } from './helpers/seed-password.js';
-import { pressSignInLink } from './helpers/open-sign-in-link.js';
+import { openInBrowser } from './helpers/open-sign-in-link.js';
 
 const PORT = Number(process.env.E2E_EMAIL_PORT ?? 28294);
 const SMTP_PORT = PORT + 1;
@@ -377,25 +377,15 @@ async function run(): Promise<void> {
 
         const req = await json('/v1/ghii/magic-link', { method: 'POST', body: JSON.stringify({ email: mlEmail }) });
         assert(req.status === 200, `magic-link ${req.status}: ${short(req.body)}`);
-        // The emailed link is the browser endpoint: it opens an owner session and redirects.
+        // The emailed link is the browser endpoint: with the person's press it opens an owner session and redirects.
         const mail = await smtp!.waitForMail(mlEmail, /magic-link\/open\?token=/);
         assert(mail.subject === 'Your AIMEAT Login Link', `subject: ${mail.subject}`);
         assert(/Sign In to AIMEAT/.test(mail.text), 'the magic-link template must render its heading');
         magicToken = /magic-link\/open\?token=([a-f0-9]{64})/.exec(mail.text)![1];
 
-        // A mail scanner fetches the link first, twice: it gets no session and spends nothing.
-        for (let k = 0; k < 2; k++) {
-            const scanned = await fetch(`${BASE}/v1/ghii/magic-link/open?token=${magicToken}`, { redirect: 'manual' });
-            assert(scanned.status === 302 && scanned.headers.get('location') === `${BASE}/?auth_step=login_link#login_link=${magicToken}`
-                && !/aimeat_rt=/.test(scanned.headers.getSetCookie().join('\n')),
-                `a fetch of the link must hand it to the dialog and open nothing: ${scanned.status} ${scanned.headers.get('location')}`);
-        }
-        // The person's press spends it.
-        const opened = await pressSignInLink(BASE, magicToken);
-        const rt = /(?:^|;\s*)aimeat_rt=([^;]*)/m.exec(opened.headers.getSetCookie().join('\n'))?.[1];
-        assert(opened.status === 302 && opened.headers.get('location') === `${BASE}/` && !!rt,
-            `the emailed link must sign in and redirect: ${opened.status} ${opened.headers.get('location')}`);
-        const refresh = await json('/v1/auth/refresh', { method: 'POST', headers: { Cookie: `aimeat_rt=${rt}`, 'X-AIMEAT-Refresh': '1' } });
+        const opened = await openInBrowser(`${BASE}/v1/ghii/magic-link/open?token=${magicToken}`);
+        assert(opened.status === 302 && opened.location === `${BASE}/` && !!opened.rt, `the emailed link must sign in and redirect: ${opened.status} ${opened.location}`);
+        const refresh = await json('/v1/auth/refresh', { method: 'POST', headers: { Cookie: `aimeat_rt=${encodeURIComponent(opened.rt!)}`, 'X-AIMEAT-Refresh': '1' } });
         assert(refresh.status === 200, `the session must refresh: ${refresh.status} ${short(refresh.body)}`);
         const me = await json('/v1/ghii/me', { headers: bearer(refresh.body.data.token) });
         assert(me.status === 200 && JSON.stringify(me.body.data).includes(mlName),

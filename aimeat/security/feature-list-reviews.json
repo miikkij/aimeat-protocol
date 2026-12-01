@@ -18,7 +18,7 @@
       "digest": "sha256:20ad21af90fc40a422fece92"
     },
     "2. Accounts and sign-in": {
-      "reviewedOn": "2026-11-24",
+      "reviewedOn": "2026-12-01",
       "watches": [
         "aimeat/src/services/sign-in-policy.ts",
         "aimeat/src/services/external-login.ts",
@@ -41,7 +41,7 @@
         "aimeat/src/services/adult-assurance.ts",
         "aimeat/src/services/vc-issuer.ts"
       ],
-      "digest": "sha256:bc4a15eeda1aabd14a71c5fb"
+      "digest": "sha256:62c9b25cf4b5da777d036214"
     },
     "3. Agents and machine identity": {
       "reviewedOn": "2026-11-28",
@@ -378,7 +378,7 @@
       "digest": "sha256:206d48381c876aa2efce3069"
     },
     "20. Security": {
-      "reviewedOn": "2026-11-22",
+      "reviewedOn": "2026-12-01",
       "watches": [
         "aimeat/src/middleware/app-origin-sign-in.ts",
         "aimeat/src/middleware/rate-limit.ts",
@@ -389,7 +389,7 @@
         "aimeat/src/services/web-bot-auth.ts",
         "aimeat/src/services/single-use-tickets.ts"
       ],
-      "digest": "sha256:a03f17769e92b8aa75381a12"
+      "digest": "sha256:5381b60c0bc4e559dcb188b7"
     },
     "21. Standards the node speaks": {
       "reviewedOn": "2026-11-25",
@@ -846,7 +846,7 @@
       "aimeat/src/services/oidc-providers.ts": "e784e39b32c1fe2a",
       "aimeat/src/services/two-step-setup.ts": "e8f73c13e7d1f680",
       "aimeat/src/services/passkeys.ts": "91ed59b8f3c114cc",
-      "aimeat/src/services/login-link.ts": "76fdd11dc54058ed",
+      "aimeat/src/services/login-link.ts": "6ac0c7a70d0026e9",
       "aimeat/src/services/totp.ts": "9a92ca37a4cb195c",
       "aimeat/src/services/saml-sp.ts": "b8b94ea66b49b52a",
       "aimeat/src/services/scim-users.ts": "6ba1824c252bad73",
@@ -854,7 +854,7 @@
       "aimeat/src/services/sso/connections.ts": "27cef1bd5c02d38a",
       "aimeat/src/services/sso/membership.ts": "c2882858f83eacce",
       "aimeat/src/services/sso/overview.ts": "dc32ff6c7c3e5223",
-      "aimeat/src/routes/ghii/login-link-open.ts": "a0cb91664f009eef",
+      "aimeat/src/routes/ghii/login-link-open.ts": "baf597a28a222e32",
       "aimeat/src/routes/ghii/login-link-second-factor.ts": "3d5ec4f392a1e2de",
       "aimeat/src/routes/ghii/login-two-step.ts": "6f891b378570d7b8",
       "aimeat/src/routes/registration-invites.ts": "11d85b14b7549139",
@@ -1300,8 +1300,8 @@
       "aimeat/src/services/consul-config.ts": "2590de340ce557d8"
     },
     "20. Security": {
-      "aimeat/src/middleware/app-origin-sign-in.ts": "648ab771017cd2d1",
-      "aimeat/src/middleware/rate-limit.ts": "4b1242a9d37451ff",
+      "aimeat/src/middleware/app-origin-sign-in.ts": "d38a1c14cc93e030",
+      "aimeat/src/middleware/rate-limit.ts": "15a92f49e46614b8",
       "aimeat/src/config/posture.ts": "3d8a72310411e7ad",
       "aimeat/src/utils/url-validator.ts": "d708733642f5456b",
       "aimeat/src/services/network-policy.ts": "777e4d6752094619",

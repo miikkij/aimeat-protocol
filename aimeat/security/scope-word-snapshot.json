@@ -1741,6 +1741,7 @@
     "src/routes/ghii/attach-email.ts:POST:/v1/ghii/login/attach-email": [],
     "src/routes/ghii/key-credentials-screen.ts:POST:/v1/ghii/key-credentials": [],
     "src/routes/ghii/login-link-open.ts:GET:/v1/ghii/magic-link/open": [],
+    "src/routes/ghii/login-link-open.ts:POST:/v1/ghii/magic-link/open": [],
     "src/routes/ghii/login-link-second-factor.ts:POST:/v1/ghii/magic-link/second-factor": [],
     "src/routes/ghii/login-two-step.ts:POST:/v1/ghii/login/two-step/finish": [],
     "src/routes/ghii/login-two-step.ts:POST:/v1/ghii/login/two-step/start": [],

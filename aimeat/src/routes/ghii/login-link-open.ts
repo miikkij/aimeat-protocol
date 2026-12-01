@@ -55,6 +55,7 @@ import { twoStepCovers } from '../../services/sign-in-policy.js';
 import { twoStepSetupRedirect } from './login-two-step.js';
 import { rateLimit } from '../../middleware/rate-limit.js';
 import { logger } from '../../utils/logger.js';
+import { MagicLinkOpenPressSchema, validateBody } from '../../models/schemas.js';
 
 export function registerLoginLinkOpenRoute(router: Router, config: AimeatConfig, storage: Storage): void {
     const limit = rateLimit({ max: 20, windowMs: 10 * 60 * 1000, keyBy: 'ip' });
@@ -82,7 +83,7 @@ export function registerLoginLinkOpenRoute(router: Router, config: AimeatConfig,
 
     // The person's press: a form post from the node's own front page, with the token and the
     // return address the GET handed on. This is where the link is spent and the session opened.
-    router.post('/v1/ghii/magic-link/open', limit, async (req, res) => {
+    router.post('/v1/ghii/magic-link/open', limit, validateBody(MagicLinkOpenPressSchema, config.nodeId), async (req, res) => {
         const fail = (code: string) => failTo(res, code);
         res.set('Cache-Control', 'no-store');
         const body = (req.body ?? {}) as Record<string, unknown>;

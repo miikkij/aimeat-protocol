@@ -28,7 +28,7 @@
  *     node that is not a seller, an agent without operator:admin and a replayed signature are refused
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-install-sets
  * @version-history
- *   2026-12-01 — openInBrowser presses Sign in after the GET, which no longer spends the link.
+ *   2026-12-01 — openInBrowser comes from helpers/open-sign-in-link.ts and presses Sign in after the GET, which no longer spends the link.
  *   2026-11-15 — Phase 7: a key that is not an Ed25519 key, or is small-order, is refused 400
  *     INVALID_PEER_KEY as a new install-set repository, a sale repository, a granted node and a
  *     seller, with a card that publishes that very key; nothing is linked, pending or granted. A new
@@ -80,7 +80,7 @@ import { refreshInstalledPackages, UPDATES_ENDED_SENTENCE } from '../src/service
 import type { Storage } from '../src/storage/interface.js';
 import { ownNodeDb } from './helpers/own-node-db.js';
 import { ownerToken, setupOperator } from './helpers/owner-login.js';
-import { openSignInLink } from './helpers/open-sign-in-link.js';
+import { openInBrowser } from './helpers/open-sign-in-link.js';
 
 ed.hashes.sha512 = (m: Uint8Array) => new Uint8Array(createHash('sha512').update(m).digest());
 
@@ -211,15 +211,6 @@ const captureMail = new Proxy({ enabled: true } as Record<string | symbol, unkno
     },
 }) as unknown as EmailService;
 const mailsTo = (email: string) => mails.filter(m => m.to === email);
-
-/** A browser opening a link and the person pressing Sign in: no redirect followed, the refresh cookie kept. */
-async function openInBrowser(url: string): Promise<{ status: number; location: string; rt: string | null }> {
-    const res = await openSignInLink(url, { headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' } });
-    const h = res.headers as Headers & { getSetCookie?: () => string[] };
-    const cookies = typeof h.getSetCookie === 'function' ? h.getSetCookie() : [res.headers.get('set-cookie') ?? ''];
-    const rt = cookies.map(c => /(?:^|;\s*)aimeat_rt=([^;]*)/.exec(c)?.[1]).find(Boolean) ?? null;
-    return { status: res.status, location: res.headers.get('location') ?? '', rt: rt ? decodeURIComponent(rt) : null };
-}
 
 console.log('\n=== AIMEAT Install Sets E2E ===\n');
 

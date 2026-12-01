@@ -1086,7 +1086,7 @@
    "ownHarness": 1,
    "deviceFlow": 1,
    "looseRefusal": 1,
-   "lines": 1086
+   "lines": 1085
   },
   "test/e2e-email.ts": {
    "ownHarness": 1,
@@ -1328,7 +1328,7 @@
   },
   "test/e2e-install-sets.ts": {
    "ownHarness": 1,
-   "lines": 881
+   "lines": 873
   },
   "test/e2e-intake-form-owner.ts": {
    "ownHarness": 1
