@@ -25,6 +25,8 @@
  *   mgr.startHeartbeatMonitor();
  *   mgr.handleConnection(ws, verifiedToken, rawToken);
  * @version-history
+ *   2026-12-01 -- An identity attached again on the same socket (a credential renewal) keeps its record
+ *     subscriptions; they were cleared, and the agent stopped receiving record pushes with no error.
  *   2026-11-08 -- Several processes: the held identities are checked again every HELD_IDENTITY_RECHECK_MS, so a
  *     revocation or a stop whose tunnelControl event was lost is in force here within that bound
  *     (./connect-tunnel/recheck.ts; secaudit2026nov08b round 15).
@@ -370,7 +372,7 @@ export class ConnectTunnelManager implements TunnelControlTarget {
    * outright would take out every OTHER identity riding it, so the old session is detached and the
    * socket closes only if that identity was the last one on it.
    */
-  private replaceIdentity(principal: string): void {
+  private replaceIdentity(principal: string, opts: { keepSubscriptions?: boolean } = {}): void {
     const existing = this.connections.get(principal);
     if (existing) {
       this.connections.delete(principal);
@@ -381,7 +383,7 @@ export class ConnectTunnelManager implements TunnelControlTarget {
       }
     }
     this.ackedDeliveries.delete(principal);
-    this.clearSubscriptions(principal);
+    if (!opts.keepSubscriptions) this.clearSubscriptions(principal);
     this.fairness.forget(principal);
   }
 
@@ -425,7 +427,13 @@ export class ConnectTunnelManager implements TunnelControlTarget {
 
       const rec = this.sockets.get(socketId);
       if (!rec) { refuse('ATTACH_FAILED', 'This connection is no longer open.'); return; }
-      this.replaceIdentity(payload.sub);
+      // A re-attach on the SAME socket is a credential renewal, and the connector re-sends its
+      // subscriptions only after a reconnect. Clearing them here left the agent subscribed on its
+      // side and silent on ours, with no error on either. Each push re-checks read access with the
+      // connection's current credential (connect-tunnel/push.ts), so keeping them grants nothing
+      // the new credential does not. A move to another socket still starts from none.
+      const renewal = this.connections.get(payload.sub)?.socketId === socketId;
+      this.replaceIdentity(payload.sub, { keepSubscriptions: renewal });
       this.sockets.attach(socketId, payload.sub);
       const conn: ConnectConnection = {
         principal: payload.sub, ws, socketId, identity: payload, rawToken: token,

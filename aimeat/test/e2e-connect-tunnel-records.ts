@@ -9,6 +9,7 @@
 // 8b-8d (secaudit 2026-10, r48): a cancel marker pushes task.cancelled only for a task of its own
 // account; another account's marker pushes nothing, and a same-owner coordinator agent's still does.
 // @version-history
+//   2026-12-01 — Test 9: an identity re-attached on the same socket (a credential renewal) still receives the record push.
 //   2026-11-15 — Audit M267: tests 3 and 6 end their silence window with a push that must arrive inside the same window.
 
 import * as ed from '@noble/ed25519';
@@ -537,6 +538,76 @@ await test('6e. An agent holding every word gets the same whole payload as befor
   const p = d?.payload as any;
   assert(p?.subject === 'Ennallaan' && p?.conversationId === send.body.data.message.conversationId && p?.readable === undefined,
     `payload changed: ${JSON.stringify(p)}`);
+});
+
+// ─── Re-attach on the same socket ───
+// An agent riding another agent's socket renews its credential and is attached again on the SAME
+// socket, as the connector does when a short-lived key-and-card credential expires. The connector
+// re-sends a subscription only after a reconnect, never after a re-attach, so whatever the node
+// held for the identity has to survive the re-attach or the agent stops hearing records without
+// any error. Reported from an organisation node, where the agent went quiet within hours.
+console.log('\nPhase 9 — An identity re-attached on the same socket keeps its record push');
+
+await test('9. An identity re-attached on the same socket still receives the record push', async () => {
+  const rider = await setupAgent(A.name, A.token, 'recbotrider');
+  const hub = await TunnelClient.connect(BASE, await agentToken(aAgent.gaii, aAgent.priv));
+  try {
+    await hub.waitForBacklog(1000);
+    const first = await hub.attach(rider.gaii, rider.token);
+    assert(first.type === 'attached', `first attach: ${JSON.stringify(first)}`);
+    hub.subscribe([{ organism_id: orgId, ws: WS, space: SPACE }], rider.gaii);
+    const ack = await hub.waitForSubscribed(2000);
+    assert((ack?.payload as any)?.accepted?.length === 1, `subscribe not accepted: ${JSON.stringify(ack)}`);
+
+    // Control: before the re-attach the rider hears a write.
+    const w1 = await writeRecord(A.token, 'reatt1', { id: 'reatt1', title: 'Before re-attach' });
+    assert(w1.status === 201, `write before ${w1.status}`);
+    const before = await hub.waitForDeliver(3000);
+    assert(before?.agent === rider.gaii && (before?.payload as any)?.id === 'reatt1', `no push before the re-attach: ${JSON.stringify(before)}`);
+
+    // The renewal: a fresh credential for the same agent, attached on the same socket.
+    const second = await hub.attach(rider.gaii, await agentToken(rider.gaii, rider.priv));
+    assert(second.type === 'attached', `re-attach: ${JSON.stringify(second)}`);
+    assert(hub.isOpen, 'the socket stays open across the re-attach');
+
+    const w2 = await writeRecord(A.token, 'reatt2', { id: 'reatt2', title: 'After re-attach' });
+    assert(w2.status === 201, `write after ${w2.status}`);
+    const after = await hub.waitForDeliver(3000);
+    assert(after?.agent === rider.gaii && (after?.payload as any)?.id === 'reatt2',
+      `the re-attached identity heard nothing for a record written after the re-attach: ${JSON.stringify(after)}`);
+  } finally {
+    await hub.close();
+  }
+});
+
+await test('9b. An identity attached on ANOTHER socket does not carry its subscriptions there', async () => {
+  // The bound of test 9: only a renewal on the same socket keeps what was subscribed. A move to a
+  // different socket (another machine, another connector process) starts from none and must
+  // subscribe again, where the read gate is asked afresh.
+  const mover = await setupAgent(A.name, A.token, 'recbotmover');
+  // Each socket opened by its own agent: the same agent opening both would close the first.
+  const hub2Opener = await setupAgent(A.name, A.token, 'recbothubtwo');
+  const hub1 = await TunnelClient.connect(BASE, await agentToken(aAgent.gaii, aAgent.priv));
+  const hub2 = await TunnelClient.connect(BASE, hub2Opener.token);
+  try {
+    await hub1.waitForBacklog(1000);
+    assert((await hub1.attach(mover.gaii, mover.token)).type === 'attached', 'attach on socket 1');
+    hub1.subscribe([{ organism_id: orgId, ws: WS, space: SPACE }], mover.gaii);
+    assert((((await hub1.waitForSubscribed(2000))?.payload) as any)?.accepted?.length === 1, 'subscribed on socket 1');
+
+    const moved = await hub2.attach(mover.gaii, await agentToken(mover.gaii, mover.priv));
+    assert(moved.type === 'attached', `attach on socket 2: ${JSON.stringify(moved)}`);
+
+    const w = await writeRecord(A.token, 'moved1', { id: 'moved1', title: 'After the move' });
+    assert(w.status === 201, `write ${w.status}`);
+    const on2 = await hub2.waitForDeliver(2000);
+    const on1 = await hub1.waitForDeliver(500);
+    assert(!(on2?.agent === mover.gaii && on2?.kind === 'workspace.record'), `the moved identity got a record it never subscribed to on socket 2: ${JSON.stringify(on2)}`);
+    assert(!(on1?.agent === mover.gaii), `socket 1 still got a push for the identity that left it: ${JSON.stringify(on1)}`);
+  } finally {
+    await hub1.close();
+    await hub2.close();
+  }
 });
 
 // ─── Cleanup ───
