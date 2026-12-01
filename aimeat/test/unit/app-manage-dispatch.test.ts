@@ -7,6 +7,8 @@
  * @usage pnpm test -- app-manage-dispatch
  * @version-history
  *   2026-11-28 — criteria_set sends `still_hold`.
+ *   2026-12-01 — products_get, products_set, purchases and sale_check reach the app's product routes;
+ *     purchase_status travels as the route's `status`.
  *   2026-11-27 — member_plan_set sends `sale`.
  *   2026-11-26 — scenarios_set reaches PUT /v1/apps/:owner/:filename/design-spec/scenarios.
  *   2026-11-26 — freshness reaches GET /v1/apps/:owner/:filename/freshness.
@@ -87,6 +89,7 @@ const VALUE: Record<string, unknown> = {
     purpose: 'zqxpurpose', data: { summary: 'zqxdata', personalData: 'no' }, choices: { look: { value: 'zqxlook' } }, now: 'zqxnow',
     proposals: { layout: [{ id: 'zqxproposal', name: 'n', note: 'n', sketch: [{ height: 'l', cells: [{ w: 'full' }] }] }] },
     party: 'party:alice/ap-zqxparty@node', party_name: 'ap-zqxname', open: true,
+    products: [{ id: 'zqxprod', title: 'zqxproduct', amount: 5000000, currency: 'EUR' }], purchase_status: 'paid',
 };
 
 /** Where each action goes: method and path. The body is checked field by field below. */
@@ -132,6 +135,10 @@ const EXPECT: Record<string, [string, string]> = {
     member_plan_get: ['GET', '/v1/apps/alice/shop.html/members/plan'],
     member_plan_set: ['PUT', '/v1/apps/alice/shop.html/members/plan'],
     member_sweep: ['POST', '/v1/apps/alice/shop.html/members/sweep'],
+    products_get: ['GET', '/v1/apps/alice/shop.html/products'],
+    products_set: ['PUT', '/v1/apps/alice/shop.html/products'],
+    purchases: ['GET', '/v1/apps/alice/shop.html/purchases?limit=7&offset=11&status=paid'],
+    sale_check: ['GET', '/v1/apps/alice/shop.html/sale-check'],
     member_me: ['GET', '/v1/apps/alice/shop.html/members/me'],
     member_request: ['POST', '/v1/apps/alice/shop.html/members/requests'],
     member_audit: ['GET', '/v1/apps/alice/shop.html/members/audit?limit=7&before=2026-09-01T00%3A00%3A00Z'],
