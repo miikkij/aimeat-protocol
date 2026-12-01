@@ -43,7 +43,8 @@ export function turnOf(r: AppDomainRecord, state: AppDomainState, now: string): 
     case 'waiting_approval':
       return { step: 3, whose: 'operator', what: 'The records are right. An operator of this server approves the domain next.' };
     case 'waiting_certificate': {
-      const retry = r.cert.status === 'failed' && r.cert.nextTryAt && r.cert.nextTryAt > now ? ` The last try failed (${r.cert.lastError ?? 'no reason given'}); the next is after ${r.cert.nextTryAt.slice(0, 16).replace('T', ' ')} UTC.` : '';
+      // The owner hears that it failed and when it is tried again; the error is the operator's to read.
+      const retry = r.cert.status === 'failed' && r.cert.nextTryAt && r.cert.nextTryAt > now ? ` The last try failed; the next is after ${r.cert.nextTryAt.slice(0, 16).replace('T', ' ')} UTC.` : '';
       return { step: 4, whose: 'node', what: `The server fetches the certificate, usually within minutes.${retry}` };
     }
     case 'live':
@@ -120,12 +121,16 @@ export async function operatorDomainsView(ctx: DomainCtx, filter: { state?: stri
   const all = await listAllDomains(ctx);
   const now = new Date().toISOString();
   const rows = all.map(r => domainToApi(ctx.config, r, now));
+  // Not working: its DNS points away, it is suspended, or its last certificate try failed.
+  const broken = (r: DomainApi) => r.state === 'failing' || r.state === 'suspended' || (r.state === 'waiting_certificate' && r.certificate.status === 'failed');
   const counts = {
     all: rows.length,
     live: rows.filter(r => r.state === 'live').length,
     waiting_operator: rows.filter(r => r.approval.required && r.approval.status === 'waiting').length,
-    waiting_owner: rows.filter(r => r.turn.whose === 'owner').length,
-    failing: rows.filter(r => r.state === 'failing' || (r.state === 'suspended' && r.suspended?.by === 'node')).length,
+    waiting_owner: rows.filter(r => !broken(r) && r.turn.whose === 'owner').length,
+    // The server's turn and going well: the certificate is being fetched.
+    in_progress: rows.filter(r => r.state === 'waiting_certificate' && r.certificate.status !== 'failed').length,
+    failing: rows.filter(broken).length,
     expiring: rows.filter(r => r.certificate.expires_at && Date.parse(r.certificate.expires_at) - Date.parse(now) < 30 * 86_400_000).length,
     suspended: rows.filter(r => r.state === 'suspended').length,
   };

@@ -50,13 +50,15 @@ export function normalizeDomain(config: Hosts, input: unknown, allowTestNames = 
   if (labels.length < 2 || !labels.every(l => LABEL.test(l))) return bad('INVALID_DOMAIN', `"${text}" is not a valid domain name.`);
   const tld = labels[labels.length - 1];
   if (/^\d+$/.test(tld)) return bad('INVALID_DOMAIN', `"${text}" is not a valid domain name.`);
-  if (RESERVED_TLDS.has(tld) && !(allowTestNames && tld === 'test')) {
-    return bad('INVALID_DOMAIN', `.${tld} is a reserved name that no certificate authority signs. Use a domain you have registered.`);
-  }
+  // The node's own names first: on a node whose app host is under a reserved name (apps.localhost),
+  // a name under it is the node's, and that is the reason the owner reads.
   for (const own of nodeOwnHosts(config)) {
     if (ascii === own || ascii.endsWith('.' + own)) {
       return bad('DOMAIN_OF_THIS_NODE', `${ascii} is one of this server's own names. Give a domain you hold yourself.`);
     }
+  }
+  if (RESERVED_TLDS.has(tld) && !(allowTestNames && tld === 'test')) {
+    return bad('INVALID_DOMAIN', `.${tld} is a reserved name that no certificate authority signs. Use a domain you have registered.`);
   }
   return { ok: true, ascii, display: domainToUnicode(ascii) || ascii };
 }

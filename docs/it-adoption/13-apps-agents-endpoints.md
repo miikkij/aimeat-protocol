@@ -92,8 +92,8 @@ An owner can give an app a domain they hold (`calendar.example.com`). The app th
 | What a domain must point at | `AIMEAT_APP_DOMAINS_IPV4`, `AIMEAT_APP_DOMAINS_IPV6`, `AIMEAT_APP_DOMAINS_CNAME_TARGET`; a domain resolving to any other address is refused | `aimeat/src/services/app-domains/dns.ts` |
 | Refused names | the node's own names and every name under them, IP addresses, reserved test names | `aimeat/src/services/app-domains/names.ts` |
 | The certificate task | `AIMEAT_APP_DOMAINS_TASK_TOKEN`; `aimeat/deploy/app-domains-certs.mjs` with its systemd timer; no run for 6 hours opens a Security page incident | `aimeat/src/services/app-domains/cert-task.ts` |
-| The owner's tools | `aimeat_app_domain_status`, `_add`, `_check`, `_set`, `_remove` | `aimeat/src/routes/app-domains.ts` |
-| The operators' list and decision | `aimeat_admin_domains`, `aimeat_admin_domain_decide` (approve, decline, suspend, resume, remove) | `aimeat/src/routes/app-domains.ts` |
+| The owner's tools | `aimeat_app_domain_status`, `_add`, `_check`, `_set`, `_remove` | `aimeat/src/routes/apps/app-domains.ts` |
+| The operators' list and decision | `aimeat_admin_domains`, `aimeat_admin_domain_decide` (approve, decline, suspend, resume, remove) | `aimeat/src/routes/apps/app-domains.ts` |
 | Lifecycle | DNS lost: marked at once, suspended after 7 days, removed after 30; a removed domain's certificate is deleted by the task; an unserved known domain answers 404 | `aimeat/src/services/app-domains/sweep.ts` |
 | HSTS | without `includeSubDomains` on an own domain | `aimeat/src/server-bootstrap/static-files.ts` |
 

@@ -38,7 +38,7 @@ export function turnWords(dom) {
     case 'waiting_approval': return W('turn.waiting_approval');
     case 'waiting_certificate':
       return dom.certificate.status === 'failed' && dom.certificate.next_try_at
-        ? W('turn.waiting_certificateRetry', { error: dom.certificate.last_error || '', when: dateTime(dom.certificate.next_try_at) })
+        ? W('turn.waiting_certificateRetry', { when: dateTime(dom.certificate.next_try_at) })
         : W('turn.waiting_certificate');
     case 'live': return W('turn.live', { url: dom.url });
     case 'failing': return W('turn.failing', { seen, since: date(dom.failing_since) });

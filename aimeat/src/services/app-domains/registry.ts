@@ -35,13 +35,16 @@ export interface ServedDomain {
   others: 'redirect' | 'site';
 }
 
+// process-local: a copy of the stored domains, read again when another process changes one (the `app-domains` event)
 let byHost = new Map<string, ServedDomain>();
+// process-local: the same copy, by app
 let byApp = new Map<string, ServedDomain[]>();
 /**
  * Every own domain the node knows and does not serve: waiting, suspended, declined, ended, or removed
  * with its certificate maybe still on the server. A request there must not reach the node's own pages
  * and sign-in, which would then stand on somebody's domain (middleware/subdomain.ts answers 404).
  */
+// process-local: the same copy, the names not served
 let unserved = new Set<string>();
 
 function index(list: ServedDomain[]): void {
@@ -70,13 +73,10 @@ export async function refreshAppDomains(ctx: { storage: Storage; config: AimeatC
     const served = rows.map(r => parseRecord(r.record)).filter(r => r !== null && isServed(stateOf(r, now)));
     const servedNames = new Set(served.map(r => r?.domain));
     unserved = new Set([...rows.map(r => r.domain), ...(await readRetired(ctx))].filter(d => !servedNames.has(d)));
-    if (served.length === 0) { index([]); return; }
-    const sites = await ctx.storage.listSubdomainSites();
-    const labelOf = new Map(sites.filter(s => s.enabled && s.kind === 'app').map(s => [s.target, s.subdomain]));
     const list: ServedDomain[] = [];
     for (const r of served) {
       if (!r) continue;
-      const label = labelOf.get(`${r.owner}/${r.filename}`);
+      const label = r.label;
       if (!label) {
         logger.warn('app-domains: a served address has no app label, so it is not answered', { domain: r.domain, app: `${r.owner}/${r.filename}` });
         continue;

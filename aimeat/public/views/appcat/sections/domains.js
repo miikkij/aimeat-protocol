@@ -23,8 +23,10 @@ import { date, dateTime } from '/js/format.js';
 import { onLiveUpdate } from '/lib/live-updates.js';
 import { Action, Actions, Loud } from '/components/Action.js';
 import { Note } from '/components/Note.js';
-import { Mark, Marks, Code } from '/components/Mark.js';
+import { Mark, Code } from '/components/Mark.js';
 import { Facts } from '/components/Facts.js';
+import { Box } from '/components/Box.js';
+import { Stack } from '/components/Layout.js';
 import { TextField, TextArea } from '/components/TextField.js';
 import { Fields } from '/components/Field.js';
 import { Choice } from '/components/Choice.js';
@@ -66,9 +68,9 @@ function Records({ dom }) {
     sub: r.why === 'ownership' ? X('records.ownership') : X('records.pointsHere'),
   });
   return html`
-    <${Note} kind="lead" chapter>${X('records.lead')}<//>
+    <${Note} kind="quiet">${X('records.lead')}<//>
     <${Facts} rows=${dom.records.map(row)} />
-    ${dom.cname_instead ? html`<${Note} kind="aside" size="small" chapter>${X('records.cname', { target: dom.cname_instead.value })}<//>` : null}`;
+    ${dom.cname_instead ? html`<${Note} kind="aside" size="small">${X('records.cname', { target: dom.cname_instead.value })}<//>` : null}`;
 }
 
 function stateWords(dom) {
@@ -80,21 +82,19 @@ function stateWords(dom) {
 function DomainRow({ dom, onCheck, onPrimary, onRemove }) {
   const waiting = dom.state === 'waiting_dns' || dom.state === 'failing';
   return html`
-    <${Marks}>
-      <${Code}>${dom.display}<//>
-      ${dom.primary ? html`<${Mark} kind="status">${X('primary')}<//>` : null}
-      <${Mark} kind="status" tone=${TONE[dom.state] || 'off'}>${stateWords(dom)}<//>
-    <//>
-    <${Note} kind=${dom.turn.whose === 'owner' ? 'report' : 'hint'} chapter>${dom.turn.whose ? X('whose.' + dom.turn.whose) + ' ' : ''}${turnWords(dom)}<//>
-    ${dom.state === 'live' && !dom.primary && dom.others === 'redirect' ? html`<${Note} kind="quiet" chapter>${X('redirects')}<//>` : null}
-    ${waiting ? html`<${Records} dom=${dom} />` : null}
-    ${dom.state !== 'live' ? html`<${Steps} dom=${dom} />` : null}
-    ${dom.dns ? html`<${Note} kind="quiet" size="small" chapter>${X('lastCheck', { when: dateTime(dom.dns.checked_at) })}<//>` : null}
-    <${Actions} chapter>
-      ${dom.served ? html`<${Action} small tone="link" href=${dom.url} newTab>${X('open')}<//>` : null}
-      ${dom.state === 'live' ? null : html`<${Action} small onClick=${() => onCheck(dom)}>${X('checkNow')}<//>`}
-      ${dom.primary ? null : html`<${Action} small onClick=${() => onPrimary(dom)}>${X('makePrimary')}<//>`}
-      <${Action} small tone="danger" onClick=${() => onRemove(dom)}>${X('remove')}<//>
+    <${Box} tone=${dom.turn.whose === 'owner' ? 'waiting' : undefined} name=${dom.display}
+      marks=${dom.primary ? html` <${Mark} kind="status">${X('primary')}<//>` : null}
+      end=${html`<${Mark} kind="status" tone=${TONE[dom.state] || 'off'}>${stateWords(dom)}<//>`}
+      doors=${html`
+        ${dom.served ? html`<${Action} small href=${dom.url} newTab>${X('open')}<//>` : null}
+        ${dom.state === 'live' ? null : html`<${Action} small onClick=${() => onCheck(dom)}>${X('checkNow')}<//>`}
+        ${dom.primary ? null : html`<${Action} small onClick=${() => onPrimary(dom)}>${X('makePrimary')}<//>`}
+        <${Action} small tone="danger" onClick=${() => onRemove(dom)}>${X('remove')}<//>`}>
+      <${Note} kind=${dom.turn.whose === 'owner' ? 'report' : 'hint'}>${dom.turn.whose ? X('whose.' + dom.turn.whose) + ' ' : ''}${turnWords(dom)}<//>
+      ${dom.state === 'live' && !dom.primary && dom.others === 'redirect' ? html`<${Note} kind="quiet">${X('redirects')}<//>` : null}
+      ${waiting ? html`<${Records} dom=${dom} />` : null}
+      ${dom.state !== 'live' ? html`<${Steps} dom=${dom} />` : null}
+      ${dom.dns ? html`<${Note} kind="quiet" size="small">${X('lastCheck', { when: dateTime(dom.dns.checked_at) })}<//>` : null}
     <//>`;
 }
 
@@ -189,7 +189,7 @@ export default function DomainsSection({ d }) {
   const full = view.domains.length >= view.max_per_app;
   return html`
     <${Note} kind="lead" chapter>${X('lead')}<//>
-    ${view.domains.map((dom) => html`<${DomainRow} key=${dom.domain} dom=${dom} onCheck=${check} onPrimary=${primary} onRemove=${remove} />`)}
+    ${view.domains.length ? html`<${Stack} gap="medium">${view.domains.map((dom) => html`<${DomainRow} key=${dom.domain} dom=${dom} onCheck=${check} onPrimary=${primary} onRemove=${remove} />`)}<//>` : null}
     ${view.app_url ? html`<${Facts} rows=${[{ key: 'own', k: X('appHost'), v: html`<${Code}>${view.app_url}<//>`, sub: X('appHostSub') }]} />` : null}
     ${view.domains.length > 1 ? html`<${OthersChoice} value=${view.others} onChange=${others} />` : null}
     ${view.mode === 'off'

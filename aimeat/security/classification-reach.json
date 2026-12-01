@@ -3696,6 +3696,18 @@
         "listAllMemory": 2
       },
       "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: Manifest namespace policy and the latest version for write guards."
+    },
+    "src/services/app-domains/cert-task.ts": {
+      "reads": {
+        "getMemory": 1
+      },
+      "why": "Reviewed 2026-12-01, the node's own read: the certificate task's run record (app-domains.task) under system@<node>. No content."
+    },
+    "src/services/app-domains/store.ts": {
+      "reads": {
+        "getMemory": 1
+      },
+      "why": "Reviewed 2026-12-01, the node's own read: the list of removed own domains whose certificates the server task deletes (app-domains.retired) under system@<node>. Domain names only, no content."
     }
   }
 }

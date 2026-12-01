@@ -2537,6 +2537,7 @@
         "live": "Käytössä",
         "waitingYou": "Odottaa sinua",
         "waitingOwner": "Odottaa omistajaa",
+        "inProgress": "Varmennetta haetaan",
         "failing": "Ei toimi"
       },
       "waiting": {
@@ -2587,6 +2588,8 @@
           "suspended": "Keskeytetyt"
         },
         "none": "Tällä palvelimella ei ole omia verkkotunnuksia.",
+        "noneFiltered": "Tässä näkymässä ei ole yhtään.",
+        "certFailed": "Viimeisin yritys epäonnistui",
         "colAddress": "Verkkotunnus",
         "colApp": "Sovellus ja omistaja",
         "colState": "Tila",
@@ -2626,7 +2629,7 @@
         "task": "Varmennetehtävä",
         "notReady": "Puuttuu",
         "none": "Ei asetettu",
-        "toConfig": "Muuta rajoja ja osoitteita Asetukset-sivulla",
+        "toConfig": "Avaa Asetukset-sivu",
         "refused": "Palvelin ei hyväksynyt arvoa.",
         "saved": "Tallennettu."
       },
@@ -2643,7 +2646,7 @@
       "task": {
         "notSet": "Ei käytössä: tunnus puuttuu (app_domains.task_token). Yksikään verkkotunnus ei saa varmennetta.",
         "late": "✗ Ei ole käynyt {when} jälkeen. Uudet verkkotunnukset eivät saa varmennetta. Tietoturva-sivulla on tapahtuma.",
-        "fine": "✓ Toimii. Kävi viimeksi {when}: {issued} uutta, {present} luettua.",
+        "fine": "✓ Toimii. Kävi viimeksi {when}: {issued} varmennetta haettu, {present} tarkistettu.",
         "waiting": "Käytössä, ei vielä käynyt.",
         "never": "ei koskaan"
       },
@@ -31954,7 +31957,7 @@
     "domains.turn.waiting_dns": "Lisää DNS-tietueet siellä, mistä ostit verkkotunnuksen. Palvelin tarkistaa ne itse, ja muutos voi näkyä vasta tunnin päästä. Viimeisin tarkistus: {seen}",
     "domains.turn.waiting_approval": "Tietueet ovat oikein. Seuraavaksi palvelimen ylläpitäjä hyväksyy verkkotunnuksen.",
     "domains.turn.waiting_certificate": "Palvelin hakee varmenteen, yleensä muutamassa minuutissa.",
-    "domains.turn.waiting_certificateRetry": "Viimeisin yritys epäonnistui ({error}). Palvelin yrittää uudelleen {when} jälkeen.",
+    "domains.turn.waiting_certificateRetry": "Viimeisin yritys epäonnistui. Palvelin yrittää uudelleen {when} jälkeen, ja sen ylläpitäjä näkee syyn.",
     "domains.turn.live": "Sovellus vastaa osoitteessa {url}.",
     "domains.turn.failing": "Verkkotunnus ei enää osoita tälle palvelimelle. {seen} Korjaa DNS-tietueet: verkkotunnus keskeytetään 7 päivän ja poistetaan 30 päivän kuluttua päivästä {since}.",
     "domains.turn.suspended": "Ylläpitäjä keskeytti verkkotunnuksen: {reason}",
@@ -34174,7 +34177,7 @@
         "ipv4": {
           "title": "Palvelimen IPv4-osoitteet omille verkkotunnuksille",
           "short": "Osoitteet, jotka omistajan A-tietue nimeää, yksi riville. Ilman osoitetta tai CNAME-kohdetta omistajat eivät voi lisätä verkkotunnuksia.",
-          "what": "Palvelin näyttää nämä omistajalle lisättävinä A-tietueina ja hyväksyy verkkotunnuksen vain, kun jokainen sen osoite on yksi näistä. Ne ovat sen koneen julkiset osoitteet, jonka verkkopalvelin vastaa omiin verkkotunnuksiin (katso docs/operations/production-deployment.md, kohta Apps on their own domains)."
+          "what": "Palvelin näyttää nämä omistajalle lisättävinä A-tietueina ja hyväksyy verkkotunnuksen vain, kun jokainen sen osoite on yksi näistä. Ne ovat sen koneen julkiset osoitteet, jonka verkkopalvelin vastaa omiin verkkotunnuksiin."
         },
         "ipv6": {
           "title": "Palvelimen IPv6-osoitteet omille verkkotunnuksille",

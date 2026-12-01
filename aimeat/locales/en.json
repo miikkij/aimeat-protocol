@@ -2492,6 +2492,7 @@
         "live": "Live",
         "waitingYou": "Waiting for you",
         "waitingOwner": "Waiting for the owner",
+        "inProgress": "Fetching the certificate",
         "failing": "Not working"
       },
       "waiting": {
@@ -2542,6 +2543,8 @@
           "suspended": "Suspended"
         },
         "none": "No own domains on this server.",
+        "noneFiltered": "None in this view.",
+        "certFailed": "Last try failed",
         "colAddress": "Domain",
         "colApp": "App and owner",
         "colState": "State",
@@ -2581,7 +2584,7 @@
         "task": "Certificate task",
         "notReady": "Missing",
         "none": "None set",
-        "toConfig": "Change the limits and addresses on the Config page",
+        "toConfig": "Open the Config page",
         "refused": "The server did not take the value.",
         "saved": "Saved."
       },
@@ -2598,7 +2601,7 @@
       "task": {
         "notSet": "Not set up: no token (app_domains.task_token). No domain gets a certificate.",
         "late": "✗ Has not run since {when}. New domains get no certificate. An incident is on the Security page.",
-        "fine": "✓ Works. Last ran {when}: {issued} new, {present} read.",
+        "fine": "✓ Works. Last ran {when}: {issued} certificates fetched, {present} checked.",
         "waiting": "Set up, not run yet.",
         "never": "never"
       },
@@ -31188,7 +31191,7 @@
     "domains.turn.waiting_dns": "Add the DNS records where you bought the domain. The server checks them by itself, and a change can take an hour to show. Last check: {seen}",
     "domains.turn.waiting_approval": "The records are right. An operator of this server approves the domain next.",
     "domains.turn.waiting_certificate": "The server fetches the certificate, usually within minutes.",
-    "domains.turn.waiting_certificateRetry": "The last try failed ({error}). The server tries again after {when}.",
+    "domains.turn.waiting_certificateRetry": "The last try failed. The server tries again after {when}; its operator sees why.",
     "domains.turn.live": "The app answers at {url}.",
     "domains.turn.failing": "The domain no longer points to this server. {seen} Fix the DNS records: the domain is suspended 7 days and removed 30 days after {since}.",
     "domains.turn.suspended": "An operator suspended the domain: {reason}",
@@ -33408,7 +33411,7 @@
         "ipv4": {
           "title": "Server IPv4 addresses for own domains",
           "short": "The addresses an owner's A record names, one per line. Without an address or a CNAME target, owners cannot add domains.",
-          "what": "The server shows these to the owner as the A records to add, and accepts a domain only when every address it resolves to is one of them. They are the public addresses of the machine whose web server answers the own domains (see docs/operations/production-deployment.md, Apps on their own domains)."
+          "what": "The server shows these to the owner as the A records to add, and accepts a domain only when every address it resolves to is one of them. They are the public addresses of the machine whose web server answers the own domains."
         },
         "ipv6": {
           "title": "Server IPv6 addresses for own domains",

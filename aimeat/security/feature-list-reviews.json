@@ -68,7 +68,7 @@
       "digest": "sha256:582c3e5245867620e679af43"
     },
     "4. Access, consent and sharing": {
-      "reviewedOn": "2026-11-28",
+      "reviewedOn": "2026-12-01",
       "watches": [
         "aimeat/src/services/access-guard.ts",
         "aimeat/src/services/consent.ts",
@@ -87,7 +87,7 @@
         "aimeat/src/routes/account-events.ts",
         "aimeat/src/routes/permissions.ts"
       ],
-      "digest": "sha256:766c40ed3d2c001f3c34fcab"
+      "digest": "sha256:c96cf5ed4997926cf1a9fc18"
     },
     "5. Memory, files and search": {
       "reviewedOn": "2026-11-27",
@@ -312,7 +312,7 @@
       "digest": "sha256:7f65d011ca907fe48c607e02"
     },
     "16. Public presence and discovery": {
-      "reviewedOn": "2026-11-22",
+      "reviewedOn": "2026-12-01",
       "watches": [
         "aimeat/src/routes/sitemaps.ts",
         "aimeat/src/routes/site.ts",
@@ -325,7 +325,7 @@
         "aimeat/src/routes/admin/seo.ts",
         "aimeat/src/tool-catalog/definitions/site-template.ts"
       ],
-      "digest": "sha256:8c2e58268a2878527f57a454"
+      "digest": "sha256:5d54159b5098d9209f8aa3d3"
     },
     "17. AI transparency and compliance": {
       "reviewedOn": "2026-11-26",
@@ -901,14 +901,14 @@
       "aimeat/src/services/consent/consent-read.ts": "3c7055035950899c",
       "aimeat/src/services/consent/write.ts": "6cd8bd4cab9acc57",
       "aimeat/src/routes/consent.ts": "6213aa166ff91905",
-      "aimeat/src/routes/app-grants.ts": "feae44d6756dd138",
+      "aimeat/src/routes/app-grants.ts": "20b2cd58871f1382",
       "aimeat/src/tool-catalog/definitions/exposure.ts": "95757219276e7f53",
       "aimeat/src/services/publish-gate.ts": "cd5ee0a0b03ff157",
       "aimeat/src/services/internet-opening/opening-door.ts": "41a835d8a373d62d",
       "aimeat/src/services/internet-opening/opening-mark.ts": "927535d9d0538388",
       "aimeat/src/services/internet-opening/opening-notify.ts": "f1b63eb7d5640140",
       "aimeat/src/services/internet-opening/opening-policy.ts": "3c441b7f3dd480cf",
-      "aimeat/src/services/internet-opening/opening-registry.ts": "b462feba7ca7b4fa",
+      "aimeat/src/services/internet-opening/opening-registry.ts": "992e3c00d890fb67",
       "aimeat/src/services/internet-opening/opening-service.ts": "2066d1fac101d4b5",
       "aimeat/src/services/internet-opening/opening-store.ts": "d11261fc9fb98c01",
       "aimeat/src/services/internet-opening/opening-types.ts": "667b49f6fc9658a9",
@@ -1216,7 +1216,7 @@
       "aimeat/src/services/finance/vouchers.ts": "cd65fb24d7c2a658"
     },
     "16. Public presence and discovery": {
-      "aimeat/src/routes/sitemaps.ts": "a8968f6091f1ac28",
+      "aimeat/src/routes/sitemaps.ts": "de1f64880faaab28",
       "aimeat/src/routes/site.ts": "ad086217b43740ad",
       "aimeat/src/routes/site-layout.ts": "4c36c62c38626493",
       "aimeat/src/routes/portfolio.ts": "03f972de922c4f0f",

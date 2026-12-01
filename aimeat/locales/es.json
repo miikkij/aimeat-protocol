@@ -1632,6 +1632,7 @@
         "live": "Activos",
         "waitingYou": "Esperándote",
         "waitingOwner": "Esperando al propietario",
+        "inProgress": "Obteniendo el certificado",
         "failing": "No funcionan"
       },
       "waiting": {
@@ -1682,6 +1683,8 @@
           "suspended": "Suspendidos"
         },
         "none": "No hay dominios propios en este servidor.",
+        "noneFiltered": "Ninguno en esta vista.",
+        "certFailed": "Falló el último intento",
         "colAddress": "Dominio",
         "colApp": "Aplicación y propietario",
         "colState": "Estado",
@@ -1721,7 +1724,7 @@
         "task": "Tarea de certificados",
         "notReady": "Falta",
         "none": "No definido",
-        "toConfig": "Cambia los límites y las direcciones en la página Configuración",
+        "toConfig": "Abrir Configuración",
         "refused": "El servidor no aceptó el valor.",
         "saved": "Guardado."
       },
@@ -1738,7 +1741,7 @@
       "task": {
         "notSet": "Sin preparar: falta el token (app_domains.task_token). Ningún dominio obtiene certificado.",
         "late": "✗ No se ejecuta desde {when}. Los dominios nuevos no obtienen certificado. Hay un incidente en la página Seguridad.",
-        "fine": "✓ Funciona. Se ejecutó por última vez {when}: {issued} nuevos, {present} leídos.",
+        "fine": "✓ Funciona. Se ejecutó por última vez {when}: {issued} certificados obtenidos, {present} comprobados.",
         "waiting": "Preparada, aún no se ha ejecutado.",
         "never": "nunca"
       },
@@ -29753,7 +29756,7 @@
     "domains.turn.waiting_dns": "Añade los registros DNS donde compraste el dominio. El servidor los comprueba solo, y un cambio puede tardar una hora en verse. Última comprobación: {seen}",
     "domains.turn.waiting_approval": "Los registros están bien. Ahora quien gestiona el servidor aprueba el dominio.",
     "domains.turn.waiting_certificate": "El servidor obtiene el certificado, normalmente en unos minutos.",
-    "domains.turn.waiting_certificateRetry": "El último intento falló ({error}). El servidor lo intenta de nuevo después de {when}.",
+    "domains.turn.waiting_certificateRetry": "El último intento falló. El servidor lo intenta de nuevo después de {when}; quien lo gestiona ve el motivo.",
     "domains.turn.live": "La aplicación responde en {url}.",
     "domains.turn.failing": "El dominio ya no apunta a este servidor. {seen} Corrige los registros DNS: el dominio se suspende 7 días y se quita 30 días después del {since}.",
     "domains.turn.suspended": "Quien gestiona el servidor suspendió el dominio: {reason}",
@@ -31973,7 +31976,7 @@
         "ipv4": {
           "title": "Direcciones IPv4 del servidor para dominios propios",
           "short": "Las direcciones que nombra el registro A del propietario, una por línea. Sin dirección ni destino CNAME, los propietarios no pueden añadir dominios.",
-          "what": "El servidor se las muestra al propietario como los registros A que añadir, y acepta un dominio solo cuando todas sus direcciones son una de ellas. Son las direcciones públicas de la máquina cuyo servidor web responde a los dominios propios (ver docs/operations/production-deployment.md, Apps on their own domains)."
+          "what": "El servidor se las muestra al propietario como los registros A que añadir, y acepta un dominio solo cuando todas sus direcciones son una de ellas. Son las direcciones públicas de la máquina cuyo servidor web responde a los dominios propios."
         },
         "ipv6": {
           "title": "Direcciones IPv6 del servidor para dominios propios",

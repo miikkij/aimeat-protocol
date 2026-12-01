@@ -48,8 +48,12 @@ export const A = (key, params) => t('admin.appDomains.' + key, params);
 const AI_TOOLS = ['aimeat_admin_domains', 'aimeat_admin_domain_decide'];
 const TONE = { live: 'fine', failing: 'attention', waiting_dns: 'off', waiting_approval: 'attention', waiting_certificate: 'attention', suspended: 'danger', declined: 'danger', ended: 'off' };
 const FILTERS = ['all', 'failing', 'expiring', 'suspended'];
+/** The history kinds whose note a person wrote (a reason, a decision) or the operator needs (a certificate error). */
+const NOTE_KINDS = new Set(['added', 'requested', 'approved', 'declined', 'suspended', 'certificate_failed']);
 const quoted = (s) => (s ? `“${s}”` : '');
 const who = (p) => (!p || p === 'node' ? A('who.node') : String(p).split('@')[0]);
+/** Not working: its DNS points away, it is suspended, or its last certificate try failed. */
+const broken = (d) => d.state === 'failing' || d.state === 'suspended' || (d.state === 'waiting_certificate' && d.certificate.status === 'failed');
 const expiring = (d) => !!d.certificate.expires_at && new Date(d.certificate.expires_at).getTime() - Date.now() < 30 * 86_400_000;
 
 function Strip({ counts, toSection }) {
@@ -57,6 +61,7 @@ function Strip({ counts, toSection }) {
     { key: 'live', n: num(counts.live), label: A('strip.live'), onClick: () => toSection('adm-ad-all') },
     { key: 'op', n: num(counts.waiting_operator), label: A('strip.waitingYou'), tone: counts.waiting_operator > 0 ? 'notice' : undefined, onClick: () => toSection('adm-ad-waiting') },
     { key: 'owner', n: num(counts.waiting_owner), label: A('strip.waitingOwner'), onClick: () => toSection('adm-ad-all') },
+    { key: 'progress', n: num(counts.in_progress), label: A('strip.inProgress'), onClick: () => toSection('adm-ad-all') },
     { key: 'failing', n: num(counts.failing), label: A('strip.failing'), tone: counts.failing > 0 ? 'warn' : undefined, onClick: () => toSection('adm-ad-all') },
   ]} />`;
 }
@@ -114,7 +119,7 @@ function HistoryList({ history }) {
         <${Row} key=${i}>
           <${When}>${dateTime(e.at)}<//>
           <${Cell}>${t('admin.appDomains.history.kind.' + e.kind, {}) || e.kind}<//>
-          <${Name}>${e.note || '—'}<//>
+          <${Name}>${NOTE_KINDS.has(e.kind) && e.note ? e.note : '—'}<//>
           <${Who}>${who(e.by)}<//>
         <//>`)}
     <//>`;
@@ -145,23 +150,23 @@ function AllSection({ number, domains, onSuspend, onResume, onRemove }) {
   const [filter, setFilter] = useState('all');
   const [shown, setShown] = useState(null);
   const [suspending, setSuspending] = useState(null);
-  const pick = (d) => filter === 'all' || (filter === 'failing' && (d.state === 'failing' || (d.state === 'suspended' && d.suspended?.by === 'node')))
+  const pick = (d) => filter === 'all' || (filter === 'failing' && broken(d))
     || (filter === 'expiring' && expiring(d)) || (filter === 'suspended' && d.state === 'suspended');
   const rows = domains.filter(pick);
   return html`
     <${Section} id="adm-ad-all" num=${number} title=${A('all.title')} count=${domains.length ? num(domains.length) : undefined}>
       <${Choice} tone="filter" ariaLabel=${A('all.filter')} value=${filter} onChange=${(v) => setFilter(v || 'all')}
-        options=${FILTERS.map(f => ({ value: f, label: A('all.f.' + f), count: f === 'all' ? domains.length : domains.filter(d => f === 'failing' ? d.state === 'failing' : f === 'expiring' ? expiring(d) : d.state === 'suspended').length }))} />
-      <${List} cols="name-who-state-when-cell-doors" labels apart empty=${A('all.none')}
+        options=${FILTERS.map(f => ({ value: f, label: A('all.f.' + f), count: f === 'all' ? domains.length : domains.filter(d => f === 'failing' ? broken(d) : f === 'expiring' ? expiring(d) : d.state === 'suspended').length }))} />
+      <${List} cols="name-who-state-count-when-doors" labels apart empty=${domains.length ? A('all.noneFiltered') : A('all.none')}
         head=${[A('all.colAddress'), A('all.colApp'), A('all.colState'), A('all.colCert'), A('all.colDns'), '']}>
         ${rows.map(d => html`
           <${Row} key=${d.domain} open=${shown === d.domain} panel=${html`<${HistoryList} history=${d.history} />`}
             below=${suspending === d.domain ? html`<${SuspendLine} d=${d} onSuspend=${onSuspend} onCancel=${() => setSuspending(null)} />` : undefined}>
-            <${Name} href=${d.served ? d.url : undefined} newTab meta=${d.primary ? A('all.primary') : undefined}>${d.display}<//>
+            <${Name} href=${d.served ? d.url : undefined} newTab meta=${d.primary ? A('all.primary') : undefined} desc=${seenWords(d.dns)}>${d.display}<//>
             <${Who} sub=${d.owner}>${d.filename}<//>
             <${Cell} line><${Mark} kind="status" tone=${TONE[d.state] || 'off'}>${A('state.' + d.state)}<//><//>
-            <${When} warn=${expiring(d)}>${d.certificate.expires_at ? date(d.certificate.expires_at) : A('all.noCert')}<//>
-            <${Cell} meta>${d.dns ? `${seenWords(d.dns)} · ${dateTime(d.dns.checked_at)}` : seenWords(null)}<//>
+            <${Cell} meta>${d.certificate.expires_at ? date(d.certificate.expires_at) : d.certificate.status === 'failed' ? A('all.certFailed') : A('all.noCert')}<//>
+            <${When} warn=${broken(d)}>${d.dns ? dateTime(d.dns.checked_at) : '—'}<//>
             <${Doors}>
               <${Action} small row expanded=${shown === d.domain} onClick=${() => setShown(shown === d.domain ? null : d.domain)}>${A('all.details')}<//>
               ${d.state === 'suspended'

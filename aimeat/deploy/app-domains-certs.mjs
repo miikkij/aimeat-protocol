@@ -87,7 +87,10 @@ async function main() {
     const expires = await endDate(domain);
     if (r.ok && expires) { results.push({ domain, outcome: 'issued', expires_at: expires }); log('issued', { domain, expires }); }
     else {
-      const error = r.out.split('\n').filter(Boolean).slice(-3).join(' ').slice(0, 300) || 'certbot failed';
+      // certbot's own reason: its Detail and error lines, not the command it ran.
+      const lines = r.out.split('\n').map(l => l.trim()).filter(Boolean);
+      const reason = lines.filter(l => /detail:|error|failed|problem|timeout|unauthorized|refused/i.test(l) && !l.startsWith('certbot ')).slice(-2);
+      const error = (reason.length ? reason : lines.slice(-1)).join(' ').slice(0, 300) || 'certbot failed';
       results.push({ domain, outcome: 'failed', error });
       log('failed', { domain, error });
     }

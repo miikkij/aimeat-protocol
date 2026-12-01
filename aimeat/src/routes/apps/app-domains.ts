@@ -1,5 +1,5 @@
 /**
- * @file src/routes/app-domains.ts
+ * @file src/routes/apps/app-domains.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description The REST routes of an app's own addresses (services/app-domains/). Thin: each calls the
@@ -23,18 +23,43 @@
  * @version-history
  *   v1.0.0 — 2026-12-01 — Initial (wish-appille-oma-domain-fqdn).
  */
-import { Router, type Request, type Response } from 'express';
-import type { AimeatConfig } from '../config.js';
-import type { Storage } from '../storage/interface.js';
-import { requireAuth, requireScope, requireOperator } from '../auth/middleware.js';
-import { success, error } from '../middleware/envelope.js';
-import { callerOf } from '../middleware/caller.js';
-import { localAccountName } from '../utils/gaii.js';
-import { actorOf } from '../services/internet-opening/opening-door.js';
-import { addDomain, setDomains, removeDomain, checkOwnDomain, type DomainFail } from '../services/app-domains/service.js';
-import { decideDomain, suspendDomain, resumeDomain } from '../services/app-domains/operator.js';
-import { appDomainsView, operatorDomainsView, domainToApi } from '../services/app-domains/view.js';
-import { taskTokenOk, taskWork, taskReport, type TaskResult } from '../services/app-domains/cert-task.js';
+import { Router, type Request, type Response, type NextFunction } from 'express';
+import { z } from 'zod';
+import type { AimeatConfig } from '../../config.js';
+import type { Storage } from '../../storage/interface.js';
+import { requireAuth, requireScope, requireOperator } from '../../auth/middleware.js';
+import { success, error } from '../../middleware/envelope.js';
+import { callerOf } from '../../middleware/caller.js';
+import { localAccountName } from '../../utils/gaii.js';
+import { actorOf } from '../../services/internet-opening/opening-door.js';
+import { addDomain, setDomains, removeDomain, checkOwnDomain, type DomainFail } from '../../services/app-domains/service.js';
+import { decideDomain, suspendDomain, resumeDomain } from '../../services/app-domains/operator.js';
+import { appDomainsView, operatorDomainsView, domainToApi } from '../../services/app-domains/view.js';
+import { taskTokenOk, taskWork, taskReport, type TaskResult } from '../../services/app-domains/cert-task.js';
+import { validateBody } from '../../models/schemas.js';
+import { INPUT_LIMITS } from '../../models/input-limits.js';
+
+// The bodies, bounded. The service checks what each value means (the domain's shape, the reason's length,
+// a date after today) and answers with its own codes; these hold the types and the sizes.
+const AddSchema = z.object({
+  domain: z.string().max(INPUT_LIMITS.url),
+  primary: z.boolean().optional(),
+  reason: z.string().max(INPUT_LIMITS.line).optional(),
+  until: z.string().max(INPUT_LIMITS.id).optional(),
+}).strict();
+const SetSchema = z.object({ primary: z.string().max(INPUT_LIMITS.url).optional(), others: z.enum(['redirect', 'site']).optional() }).strict();
+const DecisionSchema = z.object({ decision: z.enum(['approve', 'decline']), note: z.string().max(INPUT_LIMITS.line).optional() }).strict();
+const SuspendSchema = z.object({ reason: z.string().max(INPUT_LIMITS.line).optional() }).strict();
+// A route that takes no body: none, or an empty object.
+const EmptySchema = z.object({}).strict().optional();
+const ReportSchema = z.object({
+  results: z.array(z.object({
+    domain: z.string().max(INPUT_LIMITS.url),
+    outcome: z.enum(['issued', 'failed', 'present', 'absent', 'removed']),
+    expires_at: z.string().max(INPUT_LIMITS.id).optional(),
+    error: z.string().max(INPUT_LIMITS.line).optional(),
+  }).strict()).max(5000),
+}).strict();
 
 export function appDomainsRouter(config: AimeatConfig, storage: Storage): Router {
   const router = Router();
@@ -60,7 +85,7 @@ export function appDomainsRouter(config: AimeatConfig, storage: Storage): Router
     res.json(success(config.nodeId, view));
   });
 
-  router.post('/v1/apps/:owner/:filename/domains', requireAuth(), requireScope('app:write'), async (req, res) => {
+  router.post('/v1/apps/:owner/:filename/domains', requireAuth(), requireScope('app:write'), validateBody(AddSchema, config.nodeId), async (req, res) => {
     const actor = await ownerActor(req, res);
     if (!actor) return;
     const body = (req.body ?? {}) as Record<string, unknown>;
@@ -69,7 +94,7 @@ export function appDomainsRouter(config: AimeatConfig, storage: Storage): Router
     res.status(r.data.outcome === 'added' ? 201 : 202).json(success(config.nodeId, { outcome: r.data.outcome, domain: domainToApi(config, r.data.domain) }));
   });
 
-  router.patch('/v1/apps/:owner/:filename/domains', requireAuth(), requireScope('app:write'), async (req, res) => {
+  router.patch('/v1/apps/:owner/:filename/domains', requireAuth(), requireScope('app:write'), validateBody(SetSchema, config.nodeId), async (req, res) => {
     const actor = await ownerActor(req, res);
     if (!actor) return;
     const body = (req.body ?? {}) as Record<string, unknown>;
@@ -78,7 +103,7 @@ export function appDomainsRouter(config: AimeatConfig, storage: Storage): Router
     res.json(success(config.nodeId, { domains: r.data.map(d => domainToApi(config, d)) }));
   });
 
-  router.post('/v1/apps/:owner/:filename/domains/:domain/check', requireAuth(), requireScope('app:write'), async (req, res) => {
+  router.post('/v1/apps/:owner/:filename/domains/:domain/check', requireAuth(), requireScope('app:write'), validateBody(EmptySchema, config.nodeId), async (req, res) => {
     const actor = await ownerActor(req, res);
     if (!actor) return;
     const r = await checkOwnDomain(ctx, actor, req.params.domain);
@@ -103,20 +128,20 @@ export function appDomainsRouter(config: AimeatConfig, storage: Storage): Router
     res.json(success(config.nodeId, await operatorDomainsView(ctx, { state })));
   });
 
-  router.post('/v1/admin/app-domains/:domain/decision', requireAuth(), requireOperator(storage), async (req, res) => {
+  router.post('/v1/admin/app-domains/:domain/decision', requireAuth(), requireOperator(storage), validateBody(DecisionSchema, config.nodeId), async (req, res) => {
     const body = (req.body ?? {}) as Record<string, unknown>;
     const r = await decideDomain(ctx, await operatorActor(req), { domain: req.params.domain, decision: body.decision, note: body.note });
     if (!r.ok) { refused(res, r); return; }
     res.json(success(config.nodeId, { domain: domainToApi(config, r.data) }));
   });
 
-  router.post('/v1/admin/app-domains/:domain/suspend', requireAuth(), requireOperator(storage), async (req, res) => {
+  router.post('/v1/admin/app-domains/:domain/suspend', requireAuth(), requireOperator(storage), validateBody(SuspendSchema, config.nodeId), async (req, res) => {
     const r = await suspendDomain(ctx, await operatorActor(req), { domain: req.params.domain, reason: (req.body ?? {}).reason });
     if (!r.ok) { refused(res, r); return; }
     res.json(success(config.nodeId, { domain: domainToApi(config, r.data) }));
   });
 
-  router.post('/v1/admin/app-domains/:domain/resume', requireAuth(), requireOperator(storage), async (req, res) => {
+  router.post('/v1/admin/app-domains/:domain/resume', requireAuth(), requireOperator(storage), validateBody(EmptySchema, config.nodeId), async (req, res) => {
     const r = await resumeDomain(ctx, await operatorActor(req), { domain: req.params.domain });
     if (!r.ok) { refused(res, r); return; }
     res.json(success(config.nodeId, { domain: domainToApi(config, r.data) }));
@@ -137,18 +162,16 @@ export function appDomainsRouter(config: AimeatConfig, storage: Storage): Router
     return false;
   };
 
-  router.get('/v1/app-domains/task', async (req, res) => {
-    if (!taskOnly(req, res)) return;
+  /** The task's token, checked before anything else is read; without it the route does not exist. */
+  const taskGate = (req: Request, res: Response, next: NextFunction) => { if (taskOnly(req, res)) next(); };
+
+  router.get('/v1/app-domains/task', taskGate, async (_req, res) => {
     res.json(success(config.nodeId, await taskWork(ctx)));
   });
 
-  router.post('/v1/app-domains/task', async (req, res) => {
-    if (!taskOnly(req, res)) return;
-    const results = (req.body ?? {}).results;
-    if (!Array.isArray(results)) { res.status(400).json(error(config.nodeId, 'INVALID_INPUT', 'results is a list of { domain, outcome, expires_at?, error? }.')); return; }
-    const valid = results.filter((x): x is TaskResult => !!x && typeof x === 'object' && typeof (x as TaskResult).domain === 'string'
-      && ['issued', 'failed', 'present', 'absent', 'removed'].includes(String((x as TaskResult).outcome)));
-    res.json(success(config.nodeId, { applied: await taskReport(ctx, valid) }));
+  router.post('/v1/app-domains/task', taskGate, validateBody(ReportSchema, config.nodeId), async (req, res) => {
+    const results = (req.body as { results: TaskResult[] }).results;
+    res.json(success(config.nodeId, { applied: await taskReport(ctx, results) }));
   });
 
   return router;

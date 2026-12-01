@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description An owner gives their app addresses of its own (wish-appille-oma-domain-fqdn, brief
- *   doc-mwh5tj0322hx). ONE IMPLEMENTATION: the REST routes (routes/app-domains.ts) and the MCP tools
+ *   doc-mwh5tj0322hx). ONE IMPLEMENTATION: the REST routes (routes/apps/app-domains.ts) and the MCP tools
  *   (mcp/app-domains.ts) call these functions, so a chat and a screen read and change one record the
  *   same way. The operator's side is operator.ts.
  *
@@ -128,7 +128,7 @@ export async function addDomain(ctx: DomainCtx, actor: DomainActor, input: AddIn
       return fail(409, 'DOMAIN_ALREADY_ADDED', `${name.display} is already an own domain of this app.`);
     }
     // Asked again after a decline or past the end date: a new approval, the rest kept.
-    const again = await updateDomain(ctx, name.ascii, cur => withEvent({ ...cur, approval }, { at, kind: 'requested', by: actor.principal, ...(reason ? { note: reason } : {}) }));
+    const again = await updateDomain(ctx, name.ascii, cur => withEvent({ ...cur, label, approval }, { at, kind: 'requested', by: actor.principal, ...(reason ? { note: reason } : {}) }));
     if (!again) return fail(404, 'NOT_FOUND', 'Domain not found');
     if (approval.required) await tellOperators(ctx, 'app_domain_requested', again);
     await changed(ctx);
@@ -146,7 +146,7 @@ export async function addDomain(ctx: DomainCtx, actor: DomainActor, input: AddIn
   const primary = ofApp.length === 0 || input.primary === true;
   const record: AppDomainRecord = {
     spec: APP_DOMAIN_SPEC, domain: name.ascii, display: name.display, owner: actor.owner, filename: input.filename,
-    primary, others: ofApp[0]?.others ?? 'redirect', token: randomBytes(10).toString('hex'),
+    label, primary, others: ofApp[0]?.others ?? 'redirect', token: randomBytes(10).toString('hex'),
     addedBy: actor.principal, addedAt: at, approval, dns: null, nextCheckAt: at,
     cert: { status: 'none', attempts: 0 },
     history: [{ at, kind: 'added', by: actor.principal, ...(reason ? { note: reason } : {}) }],

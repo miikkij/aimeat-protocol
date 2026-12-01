@@ -7,7 +7,7 @@
  *   the primary address and removes one; an operator lists every address and approves, declines,
  *   suspends, resumes or removes one. On all three surfaces: the node's MCP endpoint
  *   (src/mcp/app-domains.ts), the connector MCP and the CLI dispatch
- *   (src/tool-dispatch/tool-call-defs-app-domains.ts), the last two over routes/app-domains.ts.
+ *   (src/tool-dispatch/tool-call-defs-app-domains.ts), the last two over routes/apps/app-domains.ts.
  * @structure appDomainTools
  * @usage imported by tool-catalog/definitions.ts
  * @version-history

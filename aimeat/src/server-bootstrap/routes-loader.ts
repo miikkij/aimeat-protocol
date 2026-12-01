@@ -9,7 +9,7 @@
  *   - mountRoutes(): async entrypoint that registers routers + middleware in the correct order
  *
  * @version-history
- *   2026-12-01 — appDomainsRouter (routes/app-domains.ts): an app on its own domain, the operators' list and the certificate task.
+ *   2026-12-01 — appDomainsRouter (routes/apps/app-domains.ts): an app on its own domain, the operators' list and the certificate task.
  *   2026-12-01 — appProductsRouter (routes/apps/products.ts): the products an app sells once, their purchase without an account and the sale check.
  *   2026-11-27 — appMembershipRouter (routes/apps/membership.ts): an app membership's price and its purchase without an account.
  *   2026-11-26 — operatorServicesRouter (routes/agents/operator-services.ts): the operator services setting's routes.
@@ -157,7 +157,7 @@ import { memoryHandsRouter } from '../routes/memory-hands.js';
 import { dataMapRouter } from '../routes/data-map.js';
 import { exposureRouter } from '../routes/exposure.js';
 import { internetOpeningRouter } from '../routes/internet-opening.js';
-import { appDomainsRouter } from '../routes/app-domains.js';
+import { appDomainsRouter } from '../routes/apps/app-domains.js';
 import { fileStoreRouter } from '../routes/file-store.js';
 import { classificationRouter } from '../routes/classification.js';
 import { librarianRouter } from '../routes/librarian.js';

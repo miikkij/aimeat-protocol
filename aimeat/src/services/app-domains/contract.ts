@@ -113,6 +113,12 @@ export interface AppDomainRecord {
   /** Bare account name of the app owner. */
   owner: string;
   filename: string;
+  /**
+   * The app's label on the app host when the domain was added (services/subdomain/names.ts), which the
+   * domain stands in for. The serving path reads the label's binding again on every request, so a
+   * label an operator turned off serves nothing here either.
+   */
+  label: string;
   /** This is the app's primary address: links, search engines and mail use it. */
   primary: boolean;
   /** The app's other addresses: `redirect` to the primary (recommended), or `site`, each its own. */

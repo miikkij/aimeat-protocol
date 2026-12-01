@@ -27,6 +27,8 @@
  * @structure DATA_OWNERSHIP_SKILL_ENTRY
  * @usage import { DATA_OWNERSHIP_SKILL_ENTRY } from './builtin-skills.data-ownership.js';
  * @version-history
+ *   2026-12-01 — Section 6: erasure also removes the own domains of the person's apps, and the server
+ *     deletes their certificates (services/owner/erasure.ts step app_domains).
  *   2026-11-28 — Section 4: unpaid checkout sessions expire, and the person deletes an unfinished one;
  *     a paid or paying one answers SESSION_COMPLETED or SESSION_COMPLETING (commerce/session-record.ts,
  *     services/memory/bin.ts, routes/memory/bulk.ts). Section 2: an imported manifest that newly names
@@ -408,8 +410,8 @@ let knowledge age, and you should offer them, not wait to be asked:
   (a question someone else asked them goes from their side too), and apps, with the people who
   registered to those apps without an account and everything those people kept in them. Each app
   goes the way its own delete goes, so what only that app used goes with it: the permissions other
-  people gave the app, the devices that took its notifications and the AI settings of other people
-  that name it. No log of the node names them after the erasure: the lines of the site change log
+  people gave the app, the devices that took its notifications, the AI settings of other people
+  that name it, and its own domains, whose certificates the server deletes. No log of the node names them after the erasure: the lines of the site change log
   about their app deletes and forks name a pseudonym instead of their name, flags on their content
   and their appeals go, a review they made names the pseudonym, and the public activity feed drops
   the events about their apps. The counts of what their AI made and what happened to it, and of what

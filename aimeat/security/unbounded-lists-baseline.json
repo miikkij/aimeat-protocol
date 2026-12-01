@@ -98,7 +98,9 @@
     "listWorkByProviders": "DEBT: WorkRepository.listWorkByProviders(providerGaiis) returns every match for its scope, with no limit or cursor",
     "listWorkByRequester": "DEBT: WorkRepository.listWorkByRequester(gaii) returns every match for its scope, with no limit or cursor",
     "listWorkByRequesters": "DEBT: WorkRepository.listWorkByRequesters(requesterGaiis) returns every match for its scope, with no limit or cursor",
-    "listWorkspaceRowRevisions": "One row's kept revisions: both providers cap the read at 100, and services/workspace-rows/row-service.ts prunes a row to REVISIONS_PER_ROW (20) kept revisions."
+    "listWorkspaceRowRevisions": "One row's kept revisions: both providers cap the read at 100, and services/workspace-rows/row-service.ts prunes a row to REVISIONS_PER_ROW (20) kept revisions.",
+    "listAppDomainsOfApp": "Cannot grow with the data: the own domains of ONE app, at most app_domains.max_per_app (1-50, default 5); addDomain refuses past it (services/app-domains/service.ts). Written 2026-12-01.",
+    "listAppDomainsOfOwner": "Cannot grow with the data: the own domains of ONE owner, at most app_domains.max_per_owner (1-1000, default 20); addDomain refuses past it (services/app-domains/service.ts). Written 2026-12-01."
   },
   "wholeTableCalls": {
     "src/config/overrides.ts": {

@@ -66,6 +66,14 @@ export async function readTaskRun(ctx: DomainCtx): Promise<TaskRun> {
   return parseRun((await ctx.storage.getMemory(systemOwner(ctx.config.nodeId), TASK_KEY))?.value);
 }
 
+/**
+ * A certbot error as the node keeps it: one line, no file system path (the server's paths are nobody's
+ * business on a page), at most 300 characters.
+ */
+export function cleanError(raw: unknown): string {
+  return String(raw ?? '').replace(/\s+/g, ' ').replace(/(?:[A-Za-z]:)?[\\/](?:[\w.~-]+[\\/])+[\w.~-]*/g, '…').trim().slice(0, 300) || 'no reason given';
+}
+
 const backoff = (attempts: number) => Math.min(15 * 60_000 * 2 ** Math.max(0, attempts - 1), 24 * 3_600_000);
 
 /** Apply one run's report. Unknown names are ignored. Answers how many of each outcome were applied. */
@@ -87,7 +95,7 @@ export async function taskReport(ctx: DomainCtx, results: TaskResult[]): Promise
           return withEvent({ ...cur, cert: { status: 'issued', issuedAt: at, ...(expires ? { expiresAt: expires } : {}), attempts: 0, reportedAt: at } }, { at, kind: 'certificate', by: 'node', ...(expires ? { note: `valid until ${expires.slice(0, 10)}` } : {}) });
         case 'failed': {
           const attempts = cur.cert.attempts + 1;
-          return withEvent({ ...cur, cert: { ...cur.cert, status: cur.cert.status === 'issued' ? 'issued' : 'failed', attempts, lastError: String(res.error ?? '').slice(0, 300), nextTryAt: new Date(now.getTime() + backoff(attempts)).toISOString(), reportedAt: at } }, { at, kind: 'certificate_failed', by: 'node', note: String(res.error ?? '').slice(0, 300) });
+          return withEvent({ ...cur, cert: { ...cur.cert, status: cur.cert.status === 'issued' ? 'issued' : 'failed', attempts, lastError: cleanError(res.error), nextTryAt: new Date(now.getTime() + backoff(attempts)).toISOString(), reportedAt: at } }, { at, kind: 'certificate_failed', by: 'node', note: cleanError(res.error) });
         }
         case 'present':
           if (cur.cert.status === 'issued' && cur.cert.expiresAt === expires) return UNCHANGED;
@@ -121,7 +129,7 @@ async function afterReport(ctx: DomainCtx, before: AppDomainRecord, after: AppDo
     }
     // The operators hear of the first failure and every fifth after it, not of each retry.
     if (res.outcome === 'failed' && (after.cert.attempts === 1 || after.cert.attempts % 5 === 0)) {
-      await tellOperators(ctx, 'app_domain_certificate_failed', after, { error: String(res.error ?? 'no reason given').slice(0, 200) });
+      await tellOperators(ctx, 'app_domain_certificate_failed', after, { error: cleanError(res.error).slice(0, 200) });
     }
   } catch (err) {
     logger.warn('app-domains: a report was applied but not announced', { domain: before.domain, error: String(err) });

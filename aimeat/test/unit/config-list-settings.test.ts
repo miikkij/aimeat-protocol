@@ -6,6 +6,7 @@
  *   reads as an array and `allowed.includes(origin)` became a substring test.
  * @usage pnpm test -- config-list-settings
  * @version-history
+ *   v1.1.7 — 2026-12-01 — app_domains.ipv4 and app_domains.ipv6, list rows whose entries are addresses of one IP family.
  *   v1.1.6 — 2026-11-30 — connections.google_services, a list row whose entries are Google services.
  *   v1.1.5 — 2026-11-21 — compliance.regulated_ai_modes, a list row whose entries are domain=mode.
  *   v1.1.4 — 2026-11-14 — help.report_recipients, a list row that takes account names only.
@@ -49,6 +50,9 @@ const ENUM_LIST_PATHS: Record<string, string> = {
     'compliance.regulated_ai_modes': 'health=local',
     // The Google services the node's own Google app offers (schema-connections.ts).
     'connections.google_services': 'google-calendar',
+    // The server addresses an own domain points at, one IP family each (schema-app-domains.ts).
+    'app_domains.ipv4': '203.0.113.10',
+    'app_domains.ipv6': '2001:db8::10',
 };
 
 describe('the list helpers', () => {

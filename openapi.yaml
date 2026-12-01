@@ -491,7 +491,7 @@ components:
         filename: { type: string }
         url: { type: string }
         state: { type: string, enum: [waiting_dns, waiting_approval, waiting_certificate, live, failing, suspended, declined, ended] }
-        served: { type: boolean, description: The node answers on the address (live, or failing and not yet suspended). }
+        served: { type: boolean, description: 'The node answers on the domain: live, or failing and not yet suspended.' }
         primary: { type: boolean }
         others: { type: string, enum: [redirect, site] }
         turn:
@@ -43278,7 +43278,7 @@ paths:
                           may_add_directly: { type: boolean }
                           adds_under: { type: string, nullable: true, enum: [self, operator, trusted-opener] }
                           app: { type: string }
-                          app_url: { type: string, nullable: true, description: The app's address on this node, which keeps working. }
+                          app_url: { type: string, nullable: true, description: "The app's address on this node, which keeps working." }
                           others: { type: string, enum: [redirect, site] }
                           domains: { type: array, items: { $ref: '#/components/schemas/AppDomain' } }
         '404': { description: "Unknown app, or not the caller's" }
@@ -43330,11 +43330,11 @@ paths:
                         properties:
                           outcome: { type: string, enum: [added, requested, asked_again] }
                           domain: { $ref: '#/components/schemas/AppDomain' }
-        '202': { description: Added, and an operator approves it (outcome requested or asked_again) }
-        '400': { description: INVALID_DOMAIN, DOMAIN_OF_THIS_NODE, REASON_REQUIRED or INVALID_INPUT }
+        '202': { description: 'Added; an operator approves it (outcome requested or asked_again)' }
+        '400': { description: 'INVALID_DOMAIN, DOMAIN_OF_THIS_NODE, REASON_REQUIRED or INVALID_INPUT' }
         '403': { description: APP_DOMAINS_OFF or APP_HIDDEN }
         '404': { description: "Unknown app, or not the caller's" }
-        '409': { description: DOMAIN_TAKEN, DOMAIN_ALREADY_ADDED, TOO_MANY_DOMAINS or NO_APP_ADDRESS }
+        '409': { description: 'DOMAIN_TAKEN, DOMAIN_ALREADY_ADDED, TOO_MANY_DOMAINS or NO_APP_ADDRESS' }
         '503': { description: APP_DOMAINS_NOT_SET_UP }
     patch:
       operationId: setAppDomains
@@ -43373,7 +43373,7 @@ paths:
                         properties:
                           domains: { type: array, items: { $ref: '#/components/schemas/AppDomain' } }
         '400': { description: INVALID_INPUT }
-        '404': { description: No addresses, or not the caller's app }
+        '404': { description: "No own domains, or not the caller's app" }
   /v1/apps/{owner}/{filename}/domains/{domain}/check:
     post:
       operationId: checkAppDomain
@@ -43462,7 +43462,7 @@ paths:
                           keep: { type: array, items: { type: string } }
                           remove: { type: array, items: { type: string } }
                           at: { type: string, format: date-time }
-        '404': { description: No task token set, or another token }
+        '404': { description: 'No task token set, or another token' }
     post:
       operationId: appDomainsTaskReport
       summary: The server's certificate task reports what it did
@@ -43503,7 +43503,7 @@ paths:
                         properties:
                           applied: { type: object, additionalProperties: { type: integer } }
         '400': { description: INVALID_INPUT }
-        '404': { description: No task token set, or another token }
+        '404': { description: 'No task token set, or another token' }
   /v1/apps/{owner}/{filename}/internet-opening:
     get:
       operationId: readAppInternetOpening

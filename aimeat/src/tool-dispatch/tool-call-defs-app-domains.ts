@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description The tools of an app on its own domain, for the shell / local-call dispatch and the
- *   connector MCP: thin proxies over the REST routes in routes/app-domains.ts, which decide who may do
+ *   connector MCP: thin proxies over the REST routes in routes/apps/app-domains.ts, which decide who may do
  *   what. test/unit/cli-tool-param-forwarding.test.ts invokes every handler.
  * @structure appDomainCliTools[]
  * @usage import { appDomainCliTools } from './tool-call-defs-app-domains.js';

@@ -1125,6 +1125,18 @@
       "count": 1,
       "reason": "DEBT"
     },
+    "src/services/app-domains/registry.ts :: let :: byApp": {
+      "count": 1,
+      "reason": "A copy of the stored app domains in each process, read again when another process changes one (its `app-domains` event over services/bus-relay.ts, PostgreSQL), and by the ten-minute sweep."
+    },
+    "src/services/app-domains/registry.ts :: let :: byHost": {
+      "count": 1,
+      "reason": "A copy of the stored app domains in each process, read again when another process changes one (its `app-domains` event over services/bus-relay.ts, PostgreSQL), and by the ten-minute sweep."
+    },
+    "src/services/app-domains/registry.ts :: let :: unserved": {
+      "count": 1,
+      "reason": "A copy of the stored app domains in each process, read again when another process changes one (its `app-domains` event over services/bus-relay.ts, PostgreSQL), and by the ten-minute sweep."
+    },
     "src/services/internet-opening/opening-registry.ts :: let :: openApps": {
       "count": 1,
       "reason": "A copy of the stored openings in each process, read again when another process changes one (its `internet-openings` event over services/bus-relay.ts, PostgreSQL)."
