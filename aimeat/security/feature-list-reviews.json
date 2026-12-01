@@ -172,7 +172,7 @@
       "digest": "sha256:b0defa429ddc09e74c3430df"
     },
     "9. AI on the node": {
-      "reviewedOn": "2026-11-27",
+      "reviewedOn": "2026-12-01",
       "watches": [
         "aimeat/src/tool-catalog/definitions/living.ts",
         "aimeat/src/tool-catalog/definitions/calibrator.ts",
@@ -198,7 +198,7 @@
         "aimeat/src/tool-catalog/definitions/ai-models.ts",
         "aimeat/src/tool-catalog/definitions/decide.ts"
       ],
-      "digest": "sha256:971a873f9e2cfef7c14ae308"
+      "digest": "sha256:570866104cfc0f3781ceae85"
     },
     "10. Apps": {
       "reviewedOn": "2026-12-01",
@@ -1060,7 +1060,7 @@
       "aimeat/src/services/ai/transcription.ts": "994b10f23a26e665",
       "aimeat/src/services/ai/voice.ts": "87d6b0f6a2227a69",
       "aimeat/src/routes/ai.ts": "438589fb1ceceffa",
-      "aimeat/src/routes/llm-proxy.ts": "027d67cf9f0f75cc",
+      "aimeat/src/routes/llm-proxy.ts": "920497d2312922fc",
       "aimeat/src/routes/ai-providers.ts": "223c9be9d18fb28c",
       "aimeat/src/routes/ai-decide.ts": "a24ebb94effd126a",
       "aimeat/src/routes/ai-decide-rules.ts": "b365b7b7be6079ea",
