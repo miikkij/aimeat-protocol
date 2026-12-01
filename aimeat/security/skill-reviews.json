@@ -411,7 +411,7 @@
         "aimeat/src/static/sdk-libs/_core/purchases.js",
         "aimeat/src/static/sdk-libs/iam/membership.js"
       ],
-      "digest": "sha256:426332e7915c10f4b63fa5c5"
+      "digest": "sha256:87a20f9c0dba531659cb2499"
     },
     "node:aimeat-extension-builder": {
       "reviewedOn": "2026-12-01",
@@ -1122,7 +1122,7 @@
       "aimeat/src/services/app/products.ts": "84a90b0a573d5c93",
       "aimeat/src/commerce/product-sale.ts": "de723d9848042dac",
       "aimeat/src/services/app/sale-readiness.ts": "bc21e2ca79884f4b",
-      "aimeat/src/routes/apps/products.ts": "93c9a52060e9d33a",
+      "aimeat/src/routes/apps/products.ts": "d013893db1680e32",
       "aimeat/src/static/sdk-libs/commerce/products.js": "dd9f3a32f721d34a",
       "aimeat/src/static/sdk-libs/_core/purchases.js": "4ee0b98c93f2bb83",
       "aimeat/src/static/sdk-libs/iam/membership.js": "b6362ebfcaa941ee"

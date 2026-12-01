@@ -8,7 +8,7 @@
  * @version-history
  *   2026-11-28 — criteria_set sends `still_hold`.
  *   2026-12-01 — products_get, products_set, purchases and sale_check reach the app's product routes;
- *     purchase_status travels as the route's `status`.
+ *     the filter is named `status`, as the route reads it.
  *   2026-11-27 — member_plan_set sends `sale`.
  *   2026-11-26 — scenarios_set reaches PUT /v1/apps/:owner/:filename/design-spec/scenarios.
  *   2026-11-26 — freshness reaches GET /v1/apps/:owner/:filename/freshness.
@@ -89,7 +89,7 @@ const VALUE: Record<string, unknown> = {
     purpose: 'zqxpurpose', data: { summary: 'zqxdata', personalData: 'no' }, choices: { look: { value: 'zqxlook' } }, now: 'zqxnow',
     proposals: { layout: [{ id: 'zqxproposal', name: 'n', note: 'n', sketch: [{ height: 'l', cells: [{ w: 'full' }] }] }] },
     party: 'party:alice/ap-zqxparty@node', party_name: 'ap-zqxname', open: true,
-    products: [{ id: 'zqxprod', title: 'zqxproduct', amount: 5000000, currency: 'EUR' }], purchase_status: 'paid',
+    products: [{ id: 'zqxprod', title: 'zqxproduct', amount: 5000000, currency: 'EUR' }], status: 'paid',
 };
 
 /** Where each action goes: method and path. The body is checked field by field below. */

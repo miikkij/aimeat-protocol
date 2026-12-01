@@ -119,7 +119,7 @@ export async function appManageMemberAction(
     case 'products_set':
       return opAnswer(await setProductsOp(storage, config, caller, ref, pick(args, ['products', 'open'])));
     case 'purchases':
-      return opAnswer(await readSalesOp(storage, config, caller, ref, { limit: args.limit, offset: args.offset, status: args.purchase_status }));
+      return opAnswer(await readSalesOp(storage, config, caller, ref, { limit: args.limit, offset: args.offset, status: args.status }));
     case 'sale_check':
       return opAnswer(await readSaleCheckOp(storage, config, caller, ref));
     case 'member_sweep':

@@ -129,7 +129,9 @@ export function appProductsRouter(config: AimeatConfig, storage: Storage): Route
     sendAppOp(res, config.nodeId, await readSaleCheckOp(storage, config, req.auth!, refOf(req))));
 
   router.get('/v1/apps/:owner/:filename/purchases', requireAuth(), requireScopeOrOwnApp('commerce:sell'), async (req, res) =>
-    sendAppOp(res, config.nodeId, await readSalesOp(storage, config, req.auth!, refOf(req), req.query as Record<string, unknown>)));
+    sendAppOp(res, config.nodeId, await readSalesOp(storage, config, req.auth!, refOf(req),
+      // Named one by one, so the tool parameters and the fields this route reads are the same list (check:field-reach).
+      { limit: req.query.limit, offset: req.query.offset, status: req.query.status })));
 
   router.post('/v1/apps/:owner/:filename/purchases', buyLimit, async (req, res) => {
     const app = await appOf(req, res);

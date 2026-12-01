@@ -226,10 +226,8 @@ export async function appManageCall(client: AimeatClient, owner: string, input: 
             return client.get(`/v1/apps/${enc(ownerName)}/${file}/products`);
         case 'products_set':
             return client.put(`/v1/apps/${enc(ownerName)}/${file}/products`, pick(input, ['products', 'open']));
-        case 'purchases': {
-            const status = input.purchase_status !== undefined && input.purchase_status !== null ? { ...input, status: input.purchase_status } : input;
-            return client.get(`/v1/apps/${enc(ownerName)}/${file}/purchases${query(status, ['limit', 'offset', 'status'])}`);
-        }
+        case 'purchases':
+            return client.get(`/v1/apps/${enc(ownerName)}/${file}/purchases${query(input, ['limit', 'offset', 'status'])}`);
         case 'sale_check':
             return client.get(`/v1/apps/${enc(ownerName)}/${file}/sale-check`);
         case 'member_sweep':
