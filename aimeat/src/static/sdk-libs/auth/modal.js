@@ -14,6 +14,8 @@
  *   openEmailCompletion (modal-email-step.js), showView, capture/restoreInputs, keep/resumeView }.
  * @usage import { showLoginModal } from './modal.js';
  * @version-history
+ *   v1.29.0 — 2026-12-01 — A sign-in link sent from the dialog clears opts.authError, so a redraw no
+ *     longer shows the old link's refusal (modal-login-link.js onSent).
  *   v1.28.0 — 2026-11-30 — The dialog measures its ink against its paper when it opens (ink.js
  *     guardInk), so a page that broke the pair still gets a dialog whose words read.
  *   v1.27.0 — 2026-11-28 — Each field's <label> names its input with for= (field() reads the input's
@@ -523,7 +525,8 @@ export function showLoginModal(opts, renderBtn, onClosed) {
     });
 
     // "Email me a sign-in link": absent on a node that sends no mail.
-    var linkStep = wireLoginLinkStep({ i: i, api: api, showView: showView, redirect: opts.redirect, openFirst: linkFirst && tab === 'signin' ? opts : null });
+    // A new link sent ends the old link's refusal: a redraw no longer shows its reason.
+    var linkStep = wireLoginLinkStep({ i: i, api: api, showView: showView, redirect: opts.redirect, openFirst: linkFirst && tab === 'signin' ? opts : null, onSent: function () { opts.authError = null; } });
 
     // The second-factor step. It holds the password for its own call and drops it when it closes.
     var totpStep = wireTotpStep({

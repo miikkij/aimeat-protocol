@@ -21,6 +21,8 @@
  *   showAuthErrorIn(i, code)
  * @usage import { readAuthError, readAuthStep, showAuthErrorIn } from './auth-error.js';
  * @version-history
+ *   v1.5.0 — 2026-12-01 — showAuthErrorIn() writes the emailed-link step's line too: a dialog that
+ *     opens on that step showed no reason for a refused link.
  *   v1.4.0 — 2026-11-08 — readAuthStep() knows `key_credentials` (secaudit2026nov08 round 14).
  *   v1.3.0 — 2026-11-02 — readAuthStep() knows `two_step_setup`, and readTwoStepToken() reads its token
  *     from the fragment (required two-step sign-in).
@@ -83,10 +85,18 @@ export function authErrorText(i, code) {
   return i.authErrorGeneric || 'Sign-in did not go through. Try again, or choose another way to sign in.';
 }
 
-/** Put the sentence in the open dialog's error line. */
+/**
+ * Put the sentence in the open dialog's error lines: the password form's, and the emailed-link
+ * step's (modal-login-link.js). A dialog that opens on the link step hides the password form, and
+ * the reason with it, so a refused link looked like a dialog that asked for the address again with
+ * no word about why.
+ */
 export function showAuthErrorIn(i, code) {
-  var el = document.getElementById('aimeat-error');
-  if (!el) return;
-  el.textContent = authErrorText(i, code);
-  el.style.display = 'block';
+  var text = authErrorText(i, code);
+  ['aimeat-error', 'aimeat-ll-refused'].forEach(function (id) {
+    var el = document.getElementById(id);
+    if (!el) return;
+    el.textContent = text;
+    el.style.display = 'block';
+  });
 }

@@ -12,8 +12,15 @@
  *
  *   FIRST FAIL: against modal.js v1.21.0 the key-credentials case finds the step hidden and the
  *   password empty after the switch, and so do the two-step, code, link and recovery cases for theirs.
+ *
+ *   THE SEND BUTTON (2026-12-01), on the same stub: the emailed-link step's button waits and counts
+ *   down after a send, a 429 and a request with no answer say nothing was sent, and a refused link's
+ *   reason shows on the link step a dialog opened on. FIRST FAIL: against modal-login-link.js
+ *   v1.10.0 the button came back enabled at once, both failures read "sent", and the reason sat in
+ *   the hidden password form's line.
  * @usage cd aimeat && pnpm exec vitest run test/unit/sdk-auth-modal-lang-switch.test.ts
  * @version-history
+ *   2026-12-01 -- The emailed-link step's send cases.
  *   2026-11-08 -- Initial (secaudit2026nov08b round 15b).
  */
 import { describe, it, expect, beforeAll, beforeEach, afterEach, vi } from 'vitest';
@@ -254,5 +261,88 @@ describe('the sign-in dialog\'s language switch keeps the view on screen', () =>
     expect($('aimeat-tab-register').style.display).toBe('');
     expect($('aimeat-reg-username').value).toBe('carol');
     expect($('aimeat-modal-body').style.display).toBe('');
+  });
+});
+
+/** An error shaped as http.js api() throws it. */
+function apiError(status: number | undefined): Error {
+  const e: any = status === undefined ? new TypeError('Load failed') : new Error('refused');
+  if (status !== undefined) e.status = status;
+  return e;
+}
+
+/** Open the link step first and send to carol's address once. */
+async function sendOnce(opts: Record<string, unknown> = {}) {
+  await open(Object.assign({ linkFirst: true }, opts));
+  $('aimeat-ll-email').value = 'carol@example.com';
+  $('aimeat-ll-send').click();
+  await settle();
+}
+
+describe('the emailed-link step says what a press did (2026-12-01)', () => {
+  afterEach(() => { vi.useRealTimers(); });
+
+  it('after a send the button waits and counts down, and a second press sends nothing', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] });
+    await sendOnce();
+    expect($('aimeat-ll-msg').style.display).toBe('block');
+    expect($('aimeat-ll-send').disabled).toBe(true);
+    expect($('aimeat-ll-send').textContent).toBe('Send again in 60 s');
+    $('aimeat-ll-send').click();
+    await settle();
+    expect(h.calls.filter(p => p === '/v1/ghii/magic-link')).toHaveLength(1);
+
+    vi.advanceTimersByTime(20_000);
+    expect($('aimeat-ll-send').textContent).toBe('Send again in 40 s');
+    vi.advanceTimersByTime(40_000);
+    expect($('aimeat-ll-send').disabled).toBe(false);
+    expect($('aimeat-ll-send').textContent).toBe('Send again');
+  });
+
+  it('the wait goes on through a language switch', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] });
+    await sendOnce();
+    vi.advanceTimersByTime(15_000);
+    await pressLang('fi');
+    expect($('aimeat-ll-send').disabled).toBe(true);
+    expect($('aimeat-ll-send').textContent).toBe('Send again in 45 s');
+  });
+
+  it('a 429 says that nothing was sent, and the button can be pressed again', async () => {
+    h.api = async (path: string) => { h.calls.push(path); throw apiError(429); };
+    await sendOnce();
+    expect($('aimeat-ll-msg').style.display).toBe('none');
+    expect($('aimeat-ll-err').style.display).toBe('block');
+    expect($('aimeat-ll-err').textContent).toMatch(/^Too many sign-in links/);
+    expect($('aimeat-ll-send').disabled).toBe(false);
+  });
+
+  it('a request that got no answer says so', async () => {
+    h.api = async (path: string) => { h.calls.push(path); throw apiError(undefined); };
+    await sendOnce();
+    expect($('aimeat-ll-msg').style.display).toBe('none');
+    expect($('aimeat-ll-err').textContent).toMatch(/^The request did not go through/);
+  });
+
+  it('any other answer from the node reads as sent, so the step never says whether the account exists', async () => {
+    h.api = async (path: string) => { h.calls.push(path); throw apiError(500); };
+    await sendOnce();
+    expect($('aimeat-ll-err').style.display).not.toBe('block');
+    expect($('aimeat-ll-msg').textContent).toBe('We sent a link.');
+  });
+
+  it('a refused link shows its reason on the link step the dialog opened on', async () => {
+    await open({ linkFirst: true, authError: 'INVALID_TOKEN' });
+    expect($('aimeat-modal-body').style.display).toBe('none');
+    expect($('aimeat-ll-refused').style.display).toBe('block');
+    expect($('aimeat-ll-refused').textContent).toMatch(/already been used/);
+
+    // A new link sent ends it, and a redraw does not bring it back.
+    $('aimeat-ll-email').value = 'carol@example.com';
+    $('aimeat-ll-send').click();
+    await settle();
+    expect($('aimeat-ll-refused').style.display).toBe('none');
+    await pressLang('fi');
+    expect($('aimeat-ll-refused').style.display).not.toBe('block');
   });
 });

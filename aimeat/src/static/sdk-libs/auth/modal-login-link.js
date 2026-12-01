@@ -22,9 +22,17 @@
  *   IT IS NOT RENDERED WHERE IT CANNOT WORK. On a node that sends no mail (EMAIL_LOGIN false) there
  *   is no link, because the request would answer 200 and nothing would ever arrive.
  *
- * @structure loginLinkAskHtml(i) · loginLinkViewHtml(i, field, linkFirst, lang) · hereAddress() · wireLoginLinkStep(ctx) → { open, keep, resume }
+ * @structure loginLinkAskHtml(i) · loginLinkViewHtml(i, field, linkFirst, lang) · RESEND_WAIT_MS ·
+ *   sendFailureText(i, failure) · hereAddress() · wireLoginLinkStep(ctx) → { open, keep, resume }
  * @usage import { loginLinkAskHtml, loginLinkViewHtml, wireLoginLinkStep } from './modal-login-link.js';
  * @version-history
+ *   v1.11.0 — 2026-12-01 — After a send the button waits RESEND_WAIT_MS and counts down ("Send again
+ *     in 42 s"), then reads "Send again"; before, it came back at once with nothing changed and could
+ *     be pressed ten times. A 429 and a request that got no answer say that nothing was sent
+ *     (sendFailureText) instead of "sent". The sent line sits right under the button, above the
+ *     notes. A refused link's reason has a line of its own on this step (#aimeat-ll-refused,
+ *     auth-error.js): opened first, the dialog hid the password form and the reason with it. The
+ *     button gets back its own drawn label, not loginLinkSend.
  *   v1.10.0 — 2026-11-30 — Opened first, the way to the password is a button beside Send ("Sign in
  *     with a password", modal.loginLinkUsePassword), not a link under the notes (Jouni's decision of
  *     2026-11-30 replaces v1.5.0's placement): on aimeat.io a person with a password went through
@@ -84,6 +92,10 @@ export function loginLinkViewHtml(i, field, linkFirst, lang) {
   return '<div id="aimeat-login-link-view" class="aimeat-body" style="display:none">'
     + (said ? '' : '<h3 class="aimeat-sub-title">' + escHtml(first('loginLinkTitleFirst', 'loginLinkTitle', 'Sign in with an emailed link')) + '</h3>'
       + '<p class="aimeat-sub-desc">' + escHtml(first('loginLinkDescFirst', 'loginLinkDesc', 'Enter the email address of your account. We send a link that signs you in. It works once, for 15 minutes.')) + '</p>')
+    // Why the last link did not sign the person in (?auth_error=, auth-error.js showAuthErrorIn),
+    // above the field where a new one is asked for. A dialog that opens on this step hides the
+    // password form, and with it the form's own error line.
+    + '<p id="aimeat-ll-refused" class="aimeat-err"></p>'
     + field(first('emailLabelFirst', 'emailLabel', 'Email'), '<input id="aimeat-ll-email" class="aimeat-inp" type="email" autocomplete="email" placeholder="' + escHtml(i.emailPlaceholder || 'you@example.com') + '">')
     // A refusal of what was typed, under the field it is about.
     + '<p id="aimeat-ll-err" class="aimeat-err"></p>'
@@ -94,11 +106,32 @@ export function loginLinkViewHtml(i, field, linkFirst, lang) {
     // end that K24 with K62 had placed there on 2026-11-01).
     + '<button id="aimeat-ll-back" class="aimeat-cancel">' + escHtml(back) + '</button>'
     + '</div>'
+    // What the press did, right under the button that was pressed, before the notes.
+    + '<p id="aimeat-ll-msg" class="aimeat-msg"></p>'
     + (linkFirst && i.loginLinkNoteFirst ? '<p class="aimeat-sub-desc">' + escHtml(i.loginLinkNoteFirst) + '</p>' : '')
     // Why this place asks again although the store already knows the buyer (K62).
     + (linkFirst && i.loginLinkPlacesFirst ? '<p class="aimeat-sub-desc">' + escHtml(i.loginLinkPlacesFirst) + '</p>' : '')
-    + '<p id="aimeat-ll-msg" class="aimeat-msg"></p>'
     + '</div>';
+}
+
+/** How long the Send button waits after a link went out, before it sends another. */
+export var RESEND_WAIT_MS = 60 * 1000;
+
+/**
+ * The sentence for a send that did not go out, or null when the node answered and the step says
+ * "sent". Only two cases are told apart, because neither depends on the account: the node's rate
+ * limit (429, counted per connection: 5 in 10 minutes) and a request that got no answer from the
+ * node at all. Any other answer gets the "sent" sentence, so the step never says whether the
+ * address has an account.
+ * @param {Record<string, string>} i Modal strings.
+ * @param {any} failure What the request threw; null when it answered 200.
+ * @returns {string | null}
+ */
+export function sendFailureText(i, failure) {
+  if (!failure) return null;
+  if (failure.status === 429) return i.loginLinkTooMany || 'Too many sign-in links were asked for from this connection. Wait a few minutes and try again.';
+  if (typeof failure.status !== 'number') return i.loginLinkNotReached || 'The request did not go through. Check your connection and try again.';
+  return null;
 }
 
 /**
@@ -125,6 +158,7 @@ export function hereAddress() {
  * @param {(view: string) => void} ctx.showView Shows one view of the modal.
  * @param {string} [ctx.redirect] The place the link returns to; this page when absent.
  * @param {{ linkFirstOpened?: boolean } | null} [ctx.openFirst] The dialog's options, when it opens on this step.
+ * @param {() => void} [ctx.onSent] Called when the node answered a send.
  * @returns {{ open: () => void, keep?: () => any, resume?: (state: any) => void }}
  */
 export function wireLoginLinkStep(ctx) {
@@ -135,6 +169,9 @@ export function wireLoginLinkStep(ctx) {
   var sendBtn = /** @type {any} */ (document.getElementById('aimeat-ll-send'));
   var msgEl = document.getElementById('aimeat-ll-msg');
   var errEl = /** @type {HTMLElement} */ (document.getElementById('aimeat-ll-err'));
+  var refusedEl = /** @type {HTMLElement} */ (document.getElementById('aimeat-ll-refused'));
+  // The button's own words as drawn: the store-bought wording when the step opened first.
+  var label = sendBtn.textContent;
 
   function open() {
     // An email address already typed into the sign-in field comes along. Only an email: an AIMEAT
@@ -167,20 +204,60 @@ export function wireLoginLinkStep(ctx) {
       emailEl.focus();
       return;
     }
-    var label = i.loginLinkSend || 'Send the link';
     sendBtn.textContent = i.working || 'Working...';
     sendBtn.disabled = true;
+    msgEl.style.display = 'none';
     /** @type {Record<string, string>} */
     var body = { email: email, lang: currentModalLang() };
     var back = (typeof ctx.redirect === 'string' && ctx.redirect) ? ctx.redirect : hereAddress();
     if (back) body.redirect = back;
+    /** @type {any} */ var failure = null;
     try {
       await ctx.api('/v1/ghii/magic-link', { method: 'POST', body: JSON.stringify(body) });
-    } catch { /* the same sentence either way: the answer must not say whether the account exists */ }
+    } catch (e) { failure = e; }
+    var notSent = sendFailureText(i, failure);
+    if (notSent) {
+      // Nothing was sent, and saying so tells nothing about the account: the rate limit counts
+      // this connection, and a request that never reached the node never asked about anyone.
+      errEl.textContent = notSent;
+      errEl.style.display = 'block';
+      sendBtn.textContent = label;
+      sendBtn.disabled = false;
+      return;
+    }
+    // Any answer from the node gets the same sentence: the answer must not say whether the account exists.
+    refusedEl.style.display = 'none';
+    if (typeof ctx.onSent === 'function') ctx.onSent();
     msgEl.textContent = i.loginLinkSent || 'If an account here has this verified address, we sent a sign-in link to it. Check your inbox.';
     msgEl.style.display = 'block';
-    sendBtn.textContent = label;
-    sendBtn.disabled = false;
+    waitBeforeNext(Date.now() + RESEND_WAIT_MS);
+  }
+
+  // Each press sent a mail, and the button came back at once with nothing changed on screen, so a
+  // person who saw no mail yet pressed it again and again (2026-12-01: ten presses, and the sixth
+  // on had answered 429 while the step still said "sent"). The button now waits, and counts down.
+  /** @type {any} */ var waitTimer = null;
+  var waitUntil = 0;
+  function waitBeforeNext(until) {
+    waitUntil = until;
+    clearInterval(waitTimer);
+    waitTimer = null;
+    /** @returns {boolean} true while the wait goes on */
+    function tick() {
+      var left = Math.ceil((waitUntil - Date.now()) / 1000);
+      // A redraw (the language switch) replaced the button: the new drawing's resume() counts on.
+      if (left <= 0 || !document.body.contains(sendBtn)) {
+        clearInterval(waitTimer);
+        waitTimer = null;
+        sendBtn.disabled = false;
+        sendBtn.textContent = i.loginLinkSendAgain || 'Send again';
+        return false;
+      }
+      sendBtn.disabled = true;
+      sendBtn.textContent = String(i.loginLinkSendAgainIn || 'Send again in {s} s').replace('{s}', String(left));
+      return true;
+    }
+    if (tick()) waitTimer = setInterval(tick, 1000);
   }
   sendBtn.addEventListener('click', send);
   emailEl.addEventListener('keydown', function (e) {
@@ -197,7 +274,7 @@ export function wireLoginLinkStep(ctx) {
   return {
     open: open,
     /** The typed address and whether the link was sent, for the language switch (modal-view-keep.js). */
-    keep: function () { return { email: emailEl.value, sent: msgEl.style.display === 'block' }; },
+    keep: function () { return { email: emailEl.value, sent: msgEl.style.display === 'block', waitUntil: waitUntil }; },
     /** Draw the step again with what keep() returned, the sent line in this drawing's words. Sends nothing. */
     resume: function (state) {
       open();
@@ -205,6 +282,8 @@ export function wireLoginLinkStep(ctx) {
       if (!state.sent) return;
       msgEl.textContent = i.loginLinkSent || 'If an account here has this verified address, we sent a sign-in link to it. Check your inbox.';
       msgEl.style.display = 'block';
+      // The wait goes on where it was; a wait already over leaves the button at "Send again".
+      waitBeforeNext(state.waitUntil || 0);
     },
   };
 }
