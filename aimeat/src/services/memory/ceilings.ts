@@ -27,6 +27,7 @@
  *   if (refusal) return { ok: false, ...refusal };
  *   const kept = await flipWithinCeilings({ storage, config }, [owner], () => storage.restoreMemory(owner, key), words);
  * @version-history
+ *   2026-12-01 — The key-limit refusal says that published workspace records hold keys too (PUBLISHED_RECORDS_COUNT).
  *   2026-11-28 — memoryCeilings takes `measureOnly`, which answers without charging overage, for a set
  *     measured before each record is written through writeMemoryRecord (secaudit2026nov26 F1).
  *   2026-11-08 — archiveWithinCeiling: archived memory keys get a ceiling of their own,
@@ -49,6 +50,7 @@
 import type { AimeatConfig } from '../../config.js';
 import type { MemoryRecord, Storage } from '../../storage/interface.js';
 import { checkMemoryQuota, chargeOverage } from '../quota.js';
+import { PUBLISHED_RECORDS_COUNT } from '../quota-alarm.js';
 import { MEMORY_COUNT_EXCLUDED_PREFIXES } from '../../storage/memory-totals.js';
 
 export interface CeilingRefusal {
@@ -141,7 +143,7 @@ export async function memoryCeilings(
                     status: 413, code: 'QUOTA_EXCEEDED',
                     message: `Memory key limit reached (${config.memoryMaxKeysPerAgent}). One value may hold `
                         + `${config.memoryMaxValueSizeKb} kB, so fold a set of small keys into one record holding `
-                        + 'an array or an object keyed by id, rather than deleting data.',
+                        + `an array or an object keyed by id, rather than deleting data. ${PUBLISHED_RECORDS_COUNT}`,
                 },
             };
         }

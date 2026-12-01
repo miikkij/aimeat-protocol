@@ -10,6 +10,8 @@
  * @structure
  *   - checkMemoryQuotaAlarm(config, storage, gaii, { keyCount?, usedBytes? }) — fire-and-forget from
  *     a write path; computes the bands, throttles, and notifies the owner GHII.
+ *   - checkMemoryQuotaAlarmFromTotals(config, storage, gaiis) — the same for a write that measured
+ *     nothing itself (a workspace publish): reads each principal's kept totals first.
  *   - QUOTA_ALARM_BANDS / QUOTA_ALARM_WINDOW_MS — the thresholds and the per-band repeat window.
  *   - __resetQuotaAlarmThrottle() — test seam.
  * @usage import { checkMemoryQuotaAlarm } from '../services/quota-alarm.js';
@@ -23,12 +25,22 @@
  *     visitor's namespace never goes to the local namesake (secaudit 2026-09, F-1).
  *   v1.0.2 — 2026-11-14 — notify() passes i18n so the notification is written in its recipient's
  *     language (notiftext.quota_warning_<keys|bytes>_<account|agent|extension>).
+ *   v1.1.0 — 2026-12-01 — checkMemoryQuotaAlarmFromTotals: a workspace publish and a workspace draft write
+ *     raise the same bands as /v1/memory; an account filled by published records was first told at 97%.
  */
 import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
 import { notify } from './notify.js';
 import { localAccountOf } from '../utils/gaii.js';
 import { logger } from '../utils/logger.js';
+
+/**
+ * Where keys come from that nobody wrote one by one: a workspace publish (services/organism/gate.ts)
+ * stores `.latest` under the record's first publisher's account and `.version.N` under whoever
+ * published that version. Named in the key-limit refusal and in the alarm, because an account
+ * filled by published records was told to fold small keys it never wrote.
+ */
+export const PUBLISHED_RECORDS_COUNT = 'Published workspace records count too: each one keeps a .latest key with the account that first published it, and a .version key for each kept version with whoever published it.';
 
 /** Percentages at which the owner is told. 80 leaves room to reshape; 95 says it is nearly over. */
 export const QUOTA_ALARM_BANDS = [80, 95] as const;
@@ -145,7 +157,7 @@ export async function checkMemoryQuotaAlarm(
       // said only "you are at 80%" would send the reader to delete data, which is the wrong fix for
       // the shape that got them here.
       const remedy = d.dim === 'keys'
-        ? `One value may hold ${config.memoryMaxValueSizeKb} kB, so a set of small keys usually belongs in one record holding an array or an object keyed by id. Check which key prefix is growing before deleting anything.`
+        ? `One value may hold ${config.memoryMaxValueSizeKb} kB, so a set of small keys usually belongs in one record holding an array or an object keyed by id. Check which key prefix is growing before deleting anything. ${PUBLISHED_RECORDS_COUNT}`
         : 'Check which key prefix is growing. Data that has stopped mattering can be archived or aged out; a prefix that grows one key per event usually wants one record per period instead.';
       await notify(storage, recipient, {
         type: 'quota_warning',
@@ -160,5 +172,27 @@ export async function checkMemoryQuotaAlarm(
     }
   } catch (err) {
     logger.warn('memory quota alarm is best-effort', { gaii, error: String(err) });
+  }
+}
+
+/**
+ * The same alarm for a write that measured nothing itself: a workspace publish writes `.version.N`
+ * under the publisher and `.latest` under the record's holder straight through storage, so the bands
+ * were never asked there, and an account filled by published records heard first at 97%. One read
+ * of the kept totals per principal written for (storage/memory-totals.ts), then the same bands and
+ * the same throttle. Never throws; callers do not await it.
+ */
+export async function checkMemoryQuotaAlarmFromTotals(
+  config: AimeatConfig,
+  storage: Storage,
+  gaiis: Iterable<string>,
+): Promise<void> {
+  for (const gaii of new Set(gaiis)) {
+    try {
+      const totals = await storage.getMemoryTotals(gaii);
+      await checkMemoryQuotaAlarm(config, storage, gaii, { keyCount: totals.keys, usedBytes: totals.bytes });
+    } catch (err) {
+      logger.warn('memory quota alarm is best-effort', { gaii, error: String(err) });
+    }
   }
 }

@@ -34,6 +34,7 @@
  *   const res = await appendToDocument({ storage, config }, caller,
  *     { organismId, wsId, space: 'notes', id: 'doc-x', markdown: '## Found\n\n…' });
  * @version-history
+ *   v1.5.1 — 2026-12-01 — An edit that fits raises the memory bands (80% and 95%), as /v1/memory does.
  *   v1.5.0 — 2026-10-16 — An HTML page is refused (NOT_A_MARKDOWN_PAGE): its text is written from its HTML.
  *   v1.4.0 — 2026-10-13 — The caller carries the session's scopes, and the organism namespace rule
  *     is asked with them: a session that covers organism:direct edits a document of a space that
@@ -68,6 +69,7 @@ import { storeHeldProvenance } from '../ai/provenance.js';
 import { provenanceForDocEdit } from './doc-provenance.js';
 import { documentContentBytes } from '../../utils/memory-content.js';
 import { emitChange } from '../event-bus.js';
+import { checkMemoryQuotaAlarm } from '../quota-alarm.js';
 import { insertAt, isHeadingLine, locateSection, replaceRange } from './doc-markdown.js';
 
 /**
@@ -311,6 +313,8 @@ async function editDocument(
         if (!ceiling.ok) {
             throw new WorkspaceDocError(ceiling.refusal.code, ceiling.refusal.status, ceiling.refusal.message);
         }
+        // The memory bands from what the check measured, as on every other write (services/quota-alarm.ts).
+        void checkMemoryQuotaAlarm(deps.config, deps.storage, ownerGhii, ceiling.measured);
 
         // Provenance is stamped against the bytes that end up stored, the way PATCH /v1/memory does
         // it: the merged document is what a reader gets, and a statement about only the added block

@@ -23,6 +23,7 @@
  *   const bad = await archivedRefusal(storage, `${root}.`);
  *   if (bad) return fail(bad);
  * @version-history
+ *   v1.2.0 — 2026-12-01 — A draft write that fits raises the memory bands (80% and 95%), as /v1/memory does.
  *   v1.1.1 — 2026-08-11 — Pointer only: the owner-collapse write these guard is now
  *     services/workspace-write.ts, not a helper inside mcp/workspaces.ts.
  *   v1.1.0 — 2026-08-11 — The byte budget and the per-RECORD archive flag, both of which the
@@ -35,6 +36,7 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { isKeyArchived } from '../archive.js';
 import { memoryCeilings } from '../memory/ceilings.js';
+import { checkMemoryQuotaAlarm } from '../quota-alarm.js';
 
 /**
  * Is this key inside something the owner archived? Archived is read-only, and it means it on every
@@ -79,7 +81,9 @@ export async function checkWorkspaceWriteLimits(
     // write calls. This wrapper exists for the batch's own reporting: it names WHICH item of up to
     // fifty was too big, which the generic refusal cannot phrase.
     const out = await memoryCeilings({ storage, config }, ownerGhii, planned.map(p => ({ key: p.key, value: p.v })));
-    if (out.ok) return null;
+    // The same 80% and 95% bands /v1/memory raises, from the numbers the check just measured; the
+    // draft write raised none, so an account filled through workspaces was told only at the wall.
+    if (out.ok) { void checkMemoryQuotaAlarm(config, storage, ownerGhii, out.measured); return null; }
     const at = out.refusal.index !== undefined ? label(out.refusal.index) : '';
     return `${at}${out.refusal.message}`;
 }

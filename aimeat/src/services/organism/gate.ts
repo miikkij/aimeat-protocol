@@ -11,6 +11,8 @@
  * @structure createOrganismGate(config, storage) · OrganismGate · BatchPublishItemResult
  * @usage const H = createOrganismGate(config, storage); await H.writeDecision(organismId, by, summary, refs);
  * @version-history
+ *   2026-12-01 — publishDraft and publishDraftsBatch raise the memory bands (80% and 95%) for the principals
+ *     they wrote keys for (checkMemoryQuotaAlarmFromTotals); a publish asked none of them before.
  *   2026-11-21 — The batch publish applies the lock's mode through effectiveSchemaOf, its hand copy
  *     gone, and a strict lock over a schema that says additionalProperties: true names that in the
  *     refusal (explainStrictClose), as the single write does.
@@ -139,6 +141,7 @@ import type { ResolvedShare } from '../../routes/organisms/share-types.js';
 import { readShareMetaOf, redactShareOf, memberRoleOf } from '../workspace/share.js';
 import { htmlPageRetention, isHtmlPageValue, schemaViewOfDocument } from '../html-page.js';
 import { recordMemoryTouch } from '../data-map/write-tally-buffer.js';
+import { checkMemoryQuotaAlarmFromTotals } from '../quota-alarm.js';
 import { valueBytes } from '../value/signal-buffer.js';
 import { holderLivingStatus } from '../living/config-publish.js';
 import { contentRiskAfterWrite } from '../content/risk-intake.js';
@@ -345,6 +348,9 @@ export function createOrganismGate(config: AimeatConfig, storage: Storage) {
     // .latest. Re-editing the published instance starts a fresh draft. (Without this the workspace
     // shows a stale draft alongside the identical published copy.) EVERY copy: see draftCopies.
     for (const d of draftCopies(items, base)) await storage.deleteMemory(d.ownerGaii, `${base}.draft`);
+    // The memory bands for whoever now holds the new keys; the publish asks no ceiling, so it is the
+    // only place they hear the account filling. Never awaited, never fails the publish.
+    void checkMemoryQuotaAlarmFromTotals(config, storage, versioned ? [publisher, latestOwner] : [latestOwner]);
     return { ok: true, version: n };
   };
 
@@ -543,6 +549,8 @@ export function createOrganismGate(config: AimeatConfig, storage: Storage) {
       classifyAfterWrite({ storage, config }, e.owner, e.key, e.value);
       contentRiskAfterWrite({ storage, config }, { kind: 'memory', owner: e.owner, key: e.key }, { point: 'shared-write', writer: publisher });
     }
+    // The memory bands for every principal the batch wrote keys for (see publishDraft).
+    if (toUpsert.length) void checkMemoryQuotaAlarmFromTotals(config, storage, toUpsert.map(r => r.ownerGaii));
     return { results };
   };
 

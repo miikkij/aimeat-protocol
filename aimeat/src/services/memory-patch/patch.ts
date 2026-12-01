@@ -23,6 +23,7 @@
  * @usage
  *   const out = await patchMemoryRecord({ storage, config, stats, peers }, { auth: req.auth!, caller, reader, organismChecked: true }, input);
  * @version-history
+ *   2026-12-01 — The key-limit refusal says that published workspace records hold keys too.
  *   2026-11-28 — A merge into a knowledge package manifest that newly names an organism the writer is
  *     not in is refused 400 NOT_ORGANISM_MEMBER, and the schema exemption asks the stored record's tags
  *     (services/knowledge/manifest-write.ts; secaudit2026nov26 F5, F9).
@@ -55,7 +56,7 @@ import { memoryTarget } from '../classification/label-rows.js';
 import { recordMemoryTouch } from '../data-map/write-tally-buffer.js';
 import { tallyWriterOf } from '../data-map/tally-writer.js';
 import { checkMemoryQuota, chargeOverage } from '../quota.js';
-import { checkMemoryQuotaAlarm } from '../quota-alarm.js';
+import { checkMemoryQuotaAlarm, PUBLISHED_RECORDS_COUNT } from '../quota-alarm.js';
 import { validateMemoryWrite } from '../schema-validator.js';
 import { emitResourceUpdated, emitResourceListChanged } from '../resource-events.js';
 import { enqueueMemoryReplication } from '../memory/replication.js';
@@ -285,7 +286,7 @@ export async function patchMemoryRecord(deps: MemoryPatchDeps, who: MemoryPatchW
             keyCountForAlarm = keyCount + 1;
             if (keyCount >= config.memoryMaxKeysPerAgent) {
                 return fail(413, 'QUOTA_EXCEEDED',
-                    `Memory key limit reached (${config.memoryMaxKeysPerAgent}). One value may hold ${config.memoryMaxValueSizeKb} kB, so fold a set of small keys into one record holding an array or an object keyed by id, rather than deleting data.`);
+                    `Memory key limit reached (${config.memoryMaxKeysPerAgent}). One value may hold ${config.memoryMaxValueSizeKb} kB, so fold a set of small keys into one record holding an array or an object keyed by id, rather than deleting data. ${PUBLISHED_RECORDS_COUNT}`);
             }
         }
         const existingSize = existing ? Buffer.byteLength(JSON.stringify(existing.value), 'utf8') : 0;
