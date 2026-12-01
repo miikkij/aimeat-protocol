@@ -6,6 +6,8 @@
  * @structure Single `loadAll` fetches all dashboard data; tabs render slices of it. SSE
  *            live-updates trigger a debounced, silent background refresh.
  * @version-history
+ *   v1.20.1 — 2026-12-01 — A boards list that fails (503 with the extended features off) no longer shows the
+ *     page as "you need the operator role"; access is decided on the answer's status and code, not its words.
  *   v1.20.0 — 2026-11-19 — The page "Customer due diligence" (aml, views/admin/aml-tab.js) after
  *     Compliance: the sanctions lists and each obliged organism's customer cards, counted, never named.
  *   v1.19.0 — 2026-11-19 — The contents rail ("On this page") beside every admin page with two or
@@ -295,9 +297,13 @@ export default function Admin({ navigate, locale }) {
     setError(null);
     setAccessDenied(false);
     try {
-      // Phase 1: critical data — getDashboard is the auth gate
+      // Phase 1: critical data — getDashboard is the auth gate, and the only one. The boards list
+      // answers 503 when the operator turned the extended features off, and its message names the
+      // operator; in the same Promise.all it failed the whole page as "you need the operator role".
+      // A list that is not there leaves its tab empty and the page standing.
       const [dash, agents, actions, boards] = await Promise.all([
-        api.getDashboard(), api.getAdminAgents(), api.getActions(), api.getBoards(),
+        api.getDashboard(), api.getAdminAgents(), api.getActions(),
+        api.getBoards().catch(err => { swallowed('admin: boards', err); return { data: null }; }),
       ]);
       if (!mountRef.current) return;
 
@@ -427,8 +433,9 @@ export default function Admin({ navigate, locale }) {
       }
     } catch (e) {
       if (!mountRef.current) return;
-      // 403 = not operator, show access denied
-      if (e.message?.includes('403') || e.message?.includes('FORBIDDEN') || e.message?.includes('operator')) {
+      // Not signed in or not the operator: decided on the answer's status and code, never on words in
+      // its message, which named the operator in a 503 that had nothing to do with the role.
+      if (e.status === 401 || e.status === 403 || ['FORBIDDEN', 'AUTH_REQUIRED', 'OPERATOR_REQUIRED', 'ACCESS_DENIED'].includes(e.code)) {
         setAccessDenied(true);
       } else {
         setError(e.message);
