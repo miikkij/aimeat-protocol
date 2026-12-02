@@ -3,9 +3,12 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description Agents-tab list rendering: tag filter bar, fleet "running now" panel, and the
- *   grouped agent-card renderer (none / custom groups / mode / tag). Extracted from
+ *   grouped agent-card renderer (none / custom groups / mode). Extracted from
  *   ../agents-tab.js to satisfy max-file-lines.
  * @version-history
+ *   v2.21.0 -- 2026-12-02 -- No grouping by tag: it drew an agent once under every tag it carries, so
+ *     an agent with five tags stood five times in one list. The tag filter stays; every agent is in
+ *     the list once (Jouni, 2026-12-02).
  *   v2.20.0 -- 2026-11-27 -- The head row names the columns in every view (by tag, by kind, own groups),
  *     not only the plain one; a tag the node puts on an agent (agent.proposed, unlisted) reads as words
  *     in the group heading and the filter (tagWords).
@@ -110,8 +113,6 @@ function doingOf(activeTasksMap, name) {
  */
 const NODE_TAGS = { 'agent.proposed': 'proposed', unlisted: 'unlisted' };
 export const tagWords = (tag) => (NODE_TAGS[tag] ? t('profile.agents.tagWords.' + NODE_TAGS[tag]) : tag);
-/** A group heading's title for a tag: a node tag in words, the person's own tag as the identifier it is. */
-const tagTitle = (tag) => (NODE_TAGS[tag] ? tagWords(tag) : html`<${Mark}>${tag}<//>`);
 
 function collectTags(agents) {
   const set = new Set();
@@ -167,7 +168,6 @@ export function FilterBar({ agents, tagFilter, setTagFilter, groupBy, setGroupBy
           options=${[
             ['none', t('profile.agents.filter.groupByNone')],
             ['custom', t('profile.agents.filter.groupByCustom')],
-            ['tag', t('profile.agents.filter.groupByTag')],
             ['mode', t('profile.agents.filter.groupByMode')],
           ]} />
       <//>
@@ -260,7 +260,9 @@ export function renderAgentGroups({ agents, tagFilter, query, groupBy, onboardin
     <div data-agent-name=${a.name} key=${a.name}>${card(a, drag)}</div>
   `;
 
-  if (groupBy === 'none') {
+  // No grouping is also what any other value draws: a page left on the group by tag that was removed
+  // (2026-12-02) shows the plain list.
+  if (groupBy !== 'custom' && groupBy !== 'mode') {
     // Apply the per-browser saved order, then (when reorderable) the closed row is draggable, by
     // its grip in the gutter or anywhere on it; an open card is not, so its controls stay usable.
     const orderedNames = effectiveOrderedNames(agents, agentOrder || []);
@@ -357,55 +359,19 @@ export function renderAgentGroups({ agents, tagFilter, query, groupBy, onboardin
     `;
   }
 
-  if (groupBy === 'mode') {
-    const byMode = new Map();
-    for (const a of filtered) {
-      const m = a.mode || 'interactive';
-      if (!byMode.has(m)) byMode.set(m, []);
-      byMode.get(m).push(a);
-    }
-    const order = AGENT_MODES.filter(m => byMode.has(m));
-    return [tableHead(), ...order.map(mode => html`
-      <div key=${'mode-' + mode}>
-        <${Group} apart title=${t('profile.agents.mode.' + mode) || mode} count=${byMode.get(mode).length}>
-          ${byMode.get(mode).map(a => renderCard(a))}
-        <//>
-      </div>
-    `)];
-  }
-
-  // groupBy === 'tag' -- an agent appears under every tag it carries; untagged agents grouped at end
-  const byTag = new Map();
-  const untagged = [];
+  // groupBy === 'mode': one group per way the agent runs. Each agent is in exactly one group.
+  const byMode = new Map();
   for (const a of filtered) {
-    const ts = a.tags ?? [];
-    if (ts.length === 0) {
-      untagged.push(a);
-    } else {
-      for (const tag of ts) {
-        if (!byTag.has(tag)) byTag.set(tag, []);
-        byTag.get(tag).push(a);
-      }
-    }
+    const m = a.mode || 'interactive';
+    if (!byMode.has(m)) byMode.set(m, []);
+    byMode.get(m).push(a);
   }
-  const sortedTags = [...byTag.keys()].sort();
-  const sections = sortedTags.map(tag => html`
-    <div key=${'tag-' + tag}>
-      <${Group} apart title=${tagTitle(tag)} count=${byTag.get(tag).length}>
-        ${byTag.get(tag).map(a => renderCard(a))}
+  const order = AGENT_MODES.filter(m => byMode.has(m));
+  return [tableHead(), ...order.map(mode => html`
+    <div key=${'mode-' + mode}>
+      <${Group} apart title=${t('profile.agents.mode.' + mode) || mode} count=${byMode.get(mode).length}>
+        ${byMode.get(mode).map(a => renderCard(a))}
       <//>
     </div>
-  `);
-  // The head row names the columns once, over the first group (each group's rows share its cut).
-  sections.unshift(tableHead());
-  if (untagged.length > 0) {
-    sections.push(html`
-      <div key="tag-untagged">
-        <${Group} apart title=${t('profile.agents.filter.untagged')} count=${untagged.length}>
-          ${untagged.map(a => renderCard(a))}
-        <//>
-      </div>
-    `);
-  }
-  return sections;
+  `)];
 }

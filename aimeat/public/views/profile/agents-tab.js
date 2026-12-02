@@ -7,6 +7,8 @@
  *   the agents as a table that opens into a card), the ink rail, the device-auth approvals, the
  *   scope modal.
  * @version-history
+ *   v4.31.0 -- 2026-12-02 -- The list no longer switches itself to grouping by tag when an agent has a
+ *     tag, and that grouping is gone (groups-render.js v2.21.0): an agent stood once per tag.
  *   v4.30.2 -- 2026-11-28 -- The pasted connect prompt's copy reads common.copyForAi as well.
  *   v4.30.1 -- 2026-11-28 -- The agent instruction and the CrewAI prompt copy under common.copyForAi
  *     ("Copy the prompt for your AI"), the one name of a prompt copy. The connect prompt keeps
@@ -276,12 +278,9 @@ export default function AgentsTab({ session, showToast, onStats }) {
   // (see matchesAgentQuery). Deliberately not persisted: a filter that is still on when you come
   // back tomorrow is a fleet that looks like it lost agents.
   const [query, setQuery] = useState('');
-  const [groupBy, setGroupBy] = useState('none'); // 'none' | 'tag' | 'mode' | 'custom'
-  // "Group by: Tag" becomes the default once the user actually uses tags — but never
-  // override a grouping the user picked themselves (or re-apply after they change it).
-  const userPickedGroupBy = useRef(false);
-  const groupByDefaultApplied = useRef(false);
-  const pickGroupBy = (v) => { userPickedGroupBy.current = true; setGroupBy(v); };
+  // 'none' | 'mode' | 'custom'. The list opens with no grouping; there is no grouping by tag, which
+  // drew an agent once per tag (Jouni, 2026-12-02). The tag filter narrows the list instead.
+  const [groupBy, setGroupBy] = useState('none');
   // Per-browser drag-to-reorder of the agent bars (localStorage-backed).
   const [agentOrder, setAgentOrder] = useState(() => loadAgentOrder(session?.owner));
   const [draggingName, setDraggingName] = useState(null);
@@ -389,10 +388,6 @@ export default function AgentsTab({ session, showToast, onStats }) {
       setAgents(list);
       fleetLoad.ok();
       onStats?.({ agents: list.length });
-      if (!groupByDefaultApplied.current && !userPickedGroupBy.current && list.some(a => (a.tags ?? []).length > 0)) {
-        groupByDefaultApplied.current = true;
-        setGroupBy('tag');
-      }
 
       const obMap = {};
       const tsMap = {};
@@ -711,7 +706,7 @@ export default function AgentsTab({ session, showToast, onStats }) {
                   shown=${agents.filter(a => matchesAgentQuery(a, query)).length}
                   total=${agents.length}
                 />
-                <${FilterBar} agents=${agents} tagFilter=${tagFilter} setTagFilter=${setTagFilter} groupBy=${groupBy} setGroupBy=${pickGroupBy} />
+                <${FilterBar} agents=${agents} tagFilter=${tagFilter} setTagFilter=${setTagFilter} groupBy=${groupBy} setGroupBy=${setGroupBy} />
                 ${running > 0 ? html`<${ActiveTasksPanel}
                   activeTasksMap=${activeTasksMap}
                   agents=${agents}
