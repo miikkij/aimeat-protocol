@@ -22,6 +22,7 @@
  * @structure relativeModulePaths(publicDir) · addModulesToImportmap(html, paths)
  * @usage html = addModulesToImportmap(html, relativeModulePaths(publicDir));
  * @version-history
+ *   2026-12-02 — bundle/ is skipped: the build's module bundles are not shell modules.
  *   2026-11-11 — addModulesToImportmap finds the map's closing line with one forward scan instead of
  *     a lazy regex that was quadratic in a run of blank lines (CodeQL js/polynomial-redos); same output.
  *   2026-11-10 — Initial.
@@ -29,7 +30,9 @@
 import { readdirSync, readFileSync, statSync, existsSync } from 'node:fs';
 import { join, posix, relative, sep } from 'node:path';
 
-const SKIPPED_DIRS = new Set(['lib', 'cortex-bundled', 'vendor', 'node_modules']);
+// bundle/: the build's module bundles (scripts/bundle-spa.mjs) import their chunks by relative path
+// themselves; they are not shell modules and get no importmap entry.
+const SKIPPED_DIRS = new Set(['lib', 'cortex-bundled', 'vendor', 'node_modules', 'bundle']);
 const RELATIVE_IMPORT = /(?:\bfrom|\bimport)\s*\(?\s*['"](\.\.?\/[^'"\s]+\.m?js)['"]/g;
 
 /** Every module under `publicDir` that a relative import reaches, as a URL path ("/views/…/x.js"). */

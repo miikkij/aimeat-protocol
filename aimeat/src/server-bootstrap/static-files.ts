@@ -100,11 +100,11 @@
  */
 import express from 'express';
 import { existsSync, readFileSync } from 'node:fs';
-import { join, dirname, relative } from 'node:path';
+import { join, dirname, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { AimeatConfig } from '../config.js';
 import { serveSpa } from '../routes/portal.js';
-import { isCurrentAssetTag, BUILD_ID, PROCESS_BUILD_ID } from '../routes/portal-spa.js';
+import { isCurrentAssetTag, BUILD_ID, PROCESS_BUILD_ID, resolvePublicFile } from '../routes/portal-spa.js';
 import { buildAuthMd } from '../services/auth-md.js';
 import { resolveAssetDir } from './asset-dirs.js';
 import { appOriginServiceWorker, appOriginOfflineWorker } from '../utils/app-sw-source.js';
@@ -337,15 +337,30 @@ export function setupStaticFiles(app: express.Express, config: AimeatConfig): vo
       });
     }
 
-    // The build's module bundles (scripts/bundle-spa.mjs; utils/module-bundle.ts reads the manifest).
-    // The files under /bundle/ are served by the static handler below, kept for good (content hashes).
-    loadModuleBundles(publicDir, BUILD_ID !== PROCESS_BUILD_ID);
+    // The directory the shell is read from (routes/portal-spa.ts resolvePublicFile): a built node reads
+    // dist/public/spa.html while the static handler below may serve the source public/ (CWD first), so
+    // the bundles made from the shell are found and served from the shell's own directory.
+    const shellPath = resolvePublicFile('spa.html') ?? spaFile;
+    const shellDir = dirname(shellPath);
+
+    // The build's module bundles (scripts/bundle-spa.mjs; utils/module-bundle.ts reads the manifest),
+    // named by content hash and kept for good.
+    loadModuleBundles(shellDir, BUILD_ID !== PROCESS_BUILD_ID);
+    const bundleRoot = resolve(shellDir, 'bundle');
+    app.get(/^\/bundle\/[A-Za-z0-9_\-/.]+\.js$/, (req, res, next) => {
+      const file = resolve(shellDir, '.' + req.path);
+      if (!file.startsWith(bundleRoot + sep) || !existsSync(file)) { next(); return; }
+      res.setHeader('Cache-Control', KEPT_ASSET);
+      // Relative to the shell's directory: with an absolute path, send() refuses one with a dot
+      // directory anywhere in it (a checkout under .worktrees/) as a dotfile.
+      res.sendFile(relative(shellDir, file), { root: shellDir }, (err) => { if (err) next(err); });
+    });
 
     // The shell's joined stylesheets (utils/stylesheet-bundle.ts). The address is the content hash, so
     // the browser keeps it for good; a hash this process has not built is rebuilt from the shell.
     app.get('/css/bundle/:file', (req, res, next) => {
       const m = /^([0-9a-f]{16})\.css$/.exec(String(req.params.file));
-      const text = m ? stylesheetBundle(m[1], spaFile, publicDir) : undefined;
+      const text = m ? stylesheetBundle(m[1], shellPath, shellDir) : undefined;
       if (text === undefined) { next(); return; }
       res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
       res.type('text/css').send(text);
@@ -478,11 +493,6 @@ export function setupStaticFiles(app: express.Express, config: AimeatConfig): vo
         // (pdfjs@6/, chartjs@4.js), where minor updates DO land in place and must revalidate.
         if (/[/\\]lib[/\\][^/\\]+@\d+\.\d+\.\d+[/\\]/.test(filePath)) {
           res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
-        }
-        // A module bundle (scripts/bundle-spa.mjs) is named by its content hash: its bytes never change
-        // under its name. The manifest beside them is read by the server only, and stays no-cache.
-        if (/^bundle[/\\].+\.js$/.test(relative(publicDir, filePath))) {
-          res.setHeader('Cache-Control', KEPT_ASSET);
         }
         // Fonts are CORS-gated by the font-fetch spec even between our own subdomains: a published
         // app on <name>.apps.<domain> loads /lib/aimeat-theme.css (or /lib/fonts.css) from the apex,
