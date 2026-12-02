@@ -13,8 +13,17 @@ Three shorter sources sit beside this guide and win where they disagree with it:
 
 ## Architecture Overview
 
-The SPA uses **Preact + HTM** with no build step. Every file under `public/` runs in the browser as
-a native ES module.
+The SPA uses **Preact + HTM** with no build step while you develop. Every file under `public/` runs
+in the browser as a native ES module, and an edit reaches the next reload.
+
+A production build bundles them: `pnpm build` runs `scripts/bundle-spa.mjs`, which writes
+`dist/public/bundle/` (rolldown: one shared chunk for `js/` and `components/`, the views split where
+they are lazily imported, minified, named by content hash) and a manifest. The server points the
+importmap entries the shell imports at run time to their bundles (`src/utils/module-bundle.ts`), so a
+first visit loads a dozen or two files instead of 150-500 modules. Without a manifest, as in a source
+checkout, the page loads the files themselves. `pnpm bundle:spa` writes the bundles to `public/bundle/`
+to try them from source; the server uses them only while no module has changed since. The shell's
+stylesheet links are joined the same way at serve time (`src/utils/stylesheet-bundle.ts`).
 
 | Layer | Technology |
 |-------|-----------|

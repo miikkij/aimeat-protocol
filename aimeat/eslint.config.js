@@ -50,6 +50,8 @@ export default tseslint.config(
     ignores: [
       'dist/**',
       'node_modules/**',
+      // The SPA's module bundles: build output (scripts/bundle-spa.mjs; gitignored).
+      'public/bundle/**',
       // test/** was ignored until 2026-08-15, so "zero warnings, every rule an error" described
       // src/ and public/ and nothing else — the 241 E2E suites and 142 unit files were linted by
       // nothing at all. The E2E test-quality audit measured 591 findings behind that line. It is

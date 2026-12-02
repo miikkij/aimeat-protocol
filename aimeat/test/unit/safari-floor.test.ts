@@ -27,7 +27,7 @@ const ROOT = join(__dirname, '..', '..');
 /** Served browser code: the SPA, the cortex packs and the SDK lib sources (dist is built from them). */
 const DIRS = ['public', 'src/static'];
 /** Vendored libraries and built bundles are not written here. */
-const SKIP_DIR = /^(lib|node_modules|vendor|dist)$/;
+const SKIP_DIR = /^(lib|node_modules|vendor|dist|bundle)$/;
 
 /** What Safari 15.4 lacks, with the version that added it. */
 const NEWER: Array<[string, RegExp]> = [

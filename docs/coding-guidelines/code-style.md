@@ -215,7 +215,7 @@ The full procedure, with the migration, the deletion cascade and the tests, is [
 
 See [Frontend Development Guide](../frontend-development-guide.md) for complete frontend conventions. Key rules:
 
-- **Preact + HTM** with no build step, native ESM
+- **Preact + HTM** with no build step while developing, native ESM (a production build bundles the modules: `scripts/bundle-spa.mjs`)
 - **CSS classes prefixed** per view (e.g., `adm-*` for admin, `agd-*` for agent detail)
 - **No inline styles** for layout/colors: use CSS classes
 - **View CSS is linked from `spa.html`.** `useViewCSS()` is a no-op kept so old call sites still work; do not rely on it to load a stylesheet.

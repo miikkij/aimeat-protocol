@@ -16,6 +16,8 @@
  *   - flatten(): internal — collapses nested translation objects to dot-notation keys
  *
  * @version-history
+ *   v1.1.1 — 2026-12-02 — Bundled, the module's address has no ?v=; the build id then comes from the
+ *     shell's window.__B, so the locale files stay cached between builds.
  *   v1.1.0 — 2026-10-31 — The locale files are keyed by the node's build id (from this module's own
  *     ?v=) instead of the time of each page load, and English and the page's language are fetched
  *     together: every page view had downloaded both files, one after the other (Jouni v27 P7).
@@ -63,6 +65,10 @@ const _v = (() => {
   } catch (err) {
     swallowed('i18n: build id from the module address', err);
   }
+  // Bundled (src/utils/module-bundle.ts), this module's address carries no tag; the shell's build
+  // stamp (window.__B, "?v=<build>") changes when the files can have changed, as the tag did.
+  const shellStamp = typeof window !== 'undefined' && typeof window.__B === 'string' ? /[?&]v=([^&]+)/.exec(window.__B) : null;
+  if (shellStamp) return shellStamp[1];
   return typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : Date.now();
 })();
 

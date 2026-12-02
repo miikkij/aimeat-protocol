@@ -278,7 +278,7 @@ aimeat-protocol/                  pnpm workspace (root package.json proxies to a
 ├── .githooks/                    pre-commit, pre-push, commit-msg, prepare-commit-msg
 ├── aimeat/                       the reference implementation (Node 24, TypeScript, Express 5)
 │   ├── src/                      backend (table below)
-│   ├── public/                   Preact + HTM SPA, no build step (table below)
+│   ├── public/                   Preact + HTM SPA, no build step in development; `pnpm build` bundles it (table below)
 │   ├── locales/                  en.json (source of truth), fi.json, es.json
 │   ├── test/                     E2E suites, unit tests, the run-e2e-ci.ts runner
 │   ├── scripts/                  gates, build and operations scripts

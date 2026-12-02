@@ -363,11 +363,18 @@ async function main() {
         await test('the shell tags each module and stylesheet with its own content hash, the same on every request', async () => {
             const one = (await on('apex', '/')).body;
             const two = (await on('apex', '/')).body;
-            const mark = `/components/Mark.js?v=${tagOf('/components/Mark.js')}`;
-            const landing = `/views/landing.js?v=${tagOf('/views/landing.js')}`;
-            for (const want of [mark, landing]) {
-                assert(one.includes(`"${want}"`), `${want} not in the shell`);
-                assert(two.includes(`"${want}"`), `${want} not in the second answer`);
+            // A module the shell imports points at its own file under its content tag, or, in a bundled
+            // build (scripts/bundle-spa.mjs), at its bundle, which is named by its content hash.
+            for (const spec of ['/components/Mark.js', '/views/landing.js']) {
+                const valueOf = (html: string) => new RegExp(`"${spec.replace(/[.]/g, '\\.')}"\\s*:\\s*"([^"]+)"`).exec(html)?.[1];
+                const got = valueOf(one);
+                const tagged = `${spec}?v=${tagOf(spec)}`;
+                assert(got === tagged || /^\/bundle\/.+\.js$/.test(got ?? ''), `${spec} maps to ${got}`);
+                assert(valueOf(two) === got, `${spec}: ${got} then ${valueOf(two)}`);
+                if (got?.startsWith('/bundle/')) {
+                    const b = await on('apex', got);
+                    assert(b.status === 200 && /immutable/.test(b.header('cache-control') ?? ''), `${got}: ${b.status} ${b.header('cache-control')}`);
+                }
             }
             // The stylesheets are joined into one file named by its content hash (utils/stylesheet-bundle.ts):
             // the same address on every request, kept by the browser for good, poster.css inside it.

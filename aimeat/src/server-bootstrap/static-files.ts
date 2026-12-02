@@ -12,7 +12,8 @@
  *   - STATIC_HTML_REDIRECTS -- map of legacy .html paths to canonical /v1/ routes
  * @version-history
  *   v1.22.0 -- 2026-12-02 -- GET /css/bundle/<hash>.css serves the shell's joined stylesheets
- *     (utils/stylesheet-bundle.ts), immutable for a year.
+ *     (utils/stylesheet-bundle.ts), immutable for a year; the build's module bundles under /bundle/
+ *     (scripts/bundle-spa.mjs) are kept the same way, and their manifest is read at start.
  *   v1.21.0 -- 2026-12-02 -- WebKit before 16.4 (utils/old-webkit.ts) gets blob: in script-src: the
  *     import map polyfill spa.html loads for it runs modules from blob: URLs, and that WebKit does not
  *     give them the nonce. Every other browser's policy is unchanged.
@@ -103,7 +104,7 @@ import { join, dirname, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { AimeatConfig } from '../config.js';
 import { serveSpa } from '../routes/portal.js';
-import { isCurrentAssetTag } from '../routes/portal-spa.js';
+import { isCurrentAssetTag, BUILD_ID, PROCESS_BUILD_ID } from '../routes/portal-spa.js';
 import { buildAuthMd } from '../services/auth-md.js';
 import { resolveAssetDir } from './asset-dirs.js';
 import { appOriginServiceWorker, appOriginOfflineWorker } from '../utils/app-sw-source.js';
@@ -111,6 +112,7 @@ import { appFrameHostScript, appFrameCoreScript } from '../utils/app-frame-asset
 import { pageOriginOf } from '../services/html-page.js';
 import { lacksImportMaps } from '../utils/old-webkit.js';
 import { stylesheetBundle } from '../utils/stylesheet-bundle.js';
+import { loadModuleBundles } from '../utils/module-bundle.js';
 
 /**
  * This module's own directory, which is what asset-dirs.ts measures the asset trees against:
@@ -335,6 +337,10 @@ export function setupStaticFiles(app: express.Express, config: AimeatConfig): vo
       });
     }
 
+    // The build's module bundles (scripts/bundle-spa.mjs; utils/module-bundle.ts reads the manifest).
+    // The files under /bundle/ are served by the static handler below, kept for good (content hashes).
+    loadModuleBundles(publicDir, BUILD_ID !== PROCESS_BUILD_ID);
+
     // The shell's joined stylesheets (utils/stylesheet-bundle.ts). The address is the content hash, so
     // the browser keeps it for good; a hash this process has not built is rebuilt from the shell.
     app.get('/css/bundle/:file', (req, res, next) => {
@@ -472,6 +478,11 @@ export function setupStaticFiles(app: express.Express, config: AimeatConfig): vo
         // (pdfjs@6/, chartjs@4.js), where minor updates DO land in place and must revalidate.
         if (/[/\\]lib[/\\][^/\\]+@\d+\.\d+\.\d+[/\\]/.test(filePath)) {
           res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+        }
+        // A module bundle (scripts/bundle-spa.mjs) is named by its content hash: its bytes never change
+        // under its name. The manifest beside them is read by the server only, and stays no-cache.
+        if (/^bundle[/\\].+\.js$/.test(relative(publicDir, filePath))) {
+          res.setHeader('Cache-Control', KEPT_ASSET);
         }
         // Fonts are CORS-gated by the font-fetch spec even between our own subdomains: a published
         // app on <name>.apps.<domain> loads /lib/aimeat-theme.css (or /lib/fonts.css) from the apex,

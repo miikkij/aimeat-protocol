@@ -37,6 +37,7 @@
   "exclude": [
     "node_modules",
     "public/lib/**",
+    "public/bundle/**",
     "public/cortex-bundled/**",
     "public/samples/**",
     "public/sw.js"

@@ -204,6 +204,7 @@ async function main(): Promise<void> {
         // Vendored/minified/generated bundles are not ours to clean.
         ignores: [
           '**/node_modules/**', '**/*.min.js', 'public/lib/**', 'public/cortex-bundled/**',
+          'public/bundle/**', // the SPA's module bundles (scripts/bundle-spa.mjs)
           'src/static/sdk-libs/**/dist/**', '**/dist/**',
         ],
       },

@@ -12,7 +12,7 @@ AIMEAT multiplies what AI can do and makes those powers easy to use, so people a
 |---|---|---|
 | The node | One Node.js 24 process (TypeScript, Express 5), plain HTTP on port 40050 by default, behind a reverse proxy that holds TLS | `aimeat/src/index.ts`, `AIMEAT_PORT`, [Production deployment](../operations/production-deployment.md) |
 | Storage | PostgreSQL (`postgres-kysely`, the production backend) or SQLite, chosen with `AIMEAT_STORAGE` | `aimeat/src/storage/providers/postgres-kysely/migrate.ts`, `aimeat/.env.example` |
-| Web UI | A Preact single-page app with no build step, served by the node | `aimeat/public/spa.html` |
+| Web UI | A Preact single-page app served by the node; a production build bundles its modules into a few files | `aimeat/public/spa.html`, `aimeat/scripts/bundle-spa.mjs` |
 | MCP server | The interface for AI clients (Claude, ChatGPT, Cursor, VS Code and others) | `aimeat/src/mcp/index.ts`, `aimeat/src/tool-catalog/definitions.ts` |
 | REST API | The documented HTTP contract | `openapi.yaml` |
 | CLI | `aimeat start`, `aimeat init`, `aimeat validate`, `aimeat connect` and others | `aimeat/bin/aimeat.ts` |

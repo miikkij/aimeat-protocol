@@ -253,6 +253,10 @@ scripts/.env
 !aimeat/src/static/sdk-libs/dist/
 !aimeat/src/static/sdk-libs/dist/**
 
+# The SPA's module bundles are a build output (scripts/bundle-spa.mjs): `pnpm build` writes them to
+# dist/public/bundle/, and `pnpm bundle:spa` to aimeat/public/bundle/ to try them from a source checkout.
+aimeat/public/bundle/
+
 # Vendored WebAssembly binaries are fetched, not committed: @ffmpeg/core alone is 32 MB and a
 # repo carries every version it ever held. `pnpm vendor:libs` (postinstall, dev and build all run
 # it) downloads them from the pinned URL in aimeat/public/lib/vendored-assets.json and verifies
