@@ -10331,6 +10331,7 @@
   "aipage.offDo.UNAVAILABLE": "Open your AI settings to see why.",
   "aipage.offDo.BALANCE_SPENT": "Buy more, use your own key, or switch to the free model.",
   "aipage.pv.testCostAsk": "Run it anyway?",
+  "aipage.pv.testCostImage": "An image test makes one small picture, and the provider charges you for it.",
   "aipage.pv.delete": "Delete provider",
   "aipage.pv.confirmDelete": "Delete {name}? Its key is deleted too.",
   "aipage.pv.confirmRemoveKey": "Remove this provider's key? Calls that need it stop until you add a new one.",

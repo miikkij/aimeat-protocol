@@ -13,6 +13,8 @@
  *   askedFor · testableCapOf · untestedIn
  * @usage const pv = useProviders(); … renderProviders(ctx) reads ctx.pv
  * @version-history
+ *   v1.7.1 — 2026-12-02 — The image test asks before it costs: the refusal code is read with
+ *     refusalCode (api.js puts it on err.code), and the question is the page's own words.
  *   v1.7.0 — 2026-11-30 — changedCaps and saveAllCaps: every changed capability editor of a provider
  *     saved in one write, for Save all beside each capability's own Save (Jouni, 2026-11-30).
  *   v1.6.0 — 2026-11-20 — pv.models: the models an opened provider's capability may use (GET
@@ -39,6 +41,7 @@
 import { useState, useEffect, useCallback, useRef } from 'preact/hooks';
 import { swallowed } from '/js/swallowed.js';
 import { apiGet, apiPut, apiPost, apiDelete } from '/js/api.js';
+import { refusalCode } from '/js/refusal-words.js';
 import { listingOf } from '/js/services/ai-connection.js';
 import { readPolicy, writePolicy } from '/js/services/classification.js';
 import { x } from './frame.js';
@@ -450,9 +453,11 @@ export function useProviders({ confirm, toast }) {
       flash(x('pv.testOk', { cap: x('cap.' + cap), model: d.model || '', ms: d.latency_ms ?? 0, cost: d.cost_usd != null ? `$${Number(d.cost_usd).toFixed(4)}` : '–' }));
       await load();
     } catch (e) {
-      if (e?.error?.code === 'AI_TEST_COSTS_MONEY') {
+      // api.js throws the refusal with its code on err.code, so refusalCode reads it there (the
+      // check read err.error.code, never matched, and the server's sentence for an AI showed).
+      if (refusalCode(e) === 'AI_TEST_COSTS_MONEY') {
         setBusy(false);
-        confirm(`${e.error.message} ${x('pv.testCostAsk')}`, () => test(p, true, cap));
+        confirm(`${x('pv.testCostImage')} ${x('pv.testCostAsk')}`, () => test(p, true, cap));
         return;
       }
       flash(`${x('testFail')}: ${errText(e, '')}`, true);

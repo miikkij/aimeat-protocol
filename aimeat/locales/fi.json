@@ -11097,6 +11097,7 @@
   "aipage.offDo.UNAVAILABLE": "Avaa tekoälyasetukset, niin näet syyn.",
   "aipage.offDo.BALANCE_SPENT": "Osta lisää tekoälyä, ota käyttöön oma avain tai vaihda ilmaiseen malliin.",
   "aipage.pv.testCostAsk": "Testataanko silti?",
+  "aipage.pv.testCostImage": "Kuvatesti tekee yhden pienen kuvan, ja tarjoaja laskuttaa siitä sinua.",
   "aipage.pv.delete": "Poista tarjoaja",
   "aipage.pv.confirmDelete": "Poistetaanko {name}? Myös sen avain poistetaan.",
   "aipage.pv.confirmRemoveKey": "Poistetaanko tämän tarjoajan avain? Kutsut, jotka tarvitsevat sitä, eivät toimi ennen kuin annat uuden avaimen.",

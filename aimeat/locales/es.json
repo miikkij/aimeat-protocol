@@ -9841,6 +9841,7 @@
   "aipage.offDo.UNAVAILABLE": "Abre los ajustes de IA para ver por qué.",
   "aipage.offDo.BALANCE_SPENT": "Compra más saldo, usa tu propia clave o cambia al modelo gratuito.",
   "aipage.pv.testCostAsk": "¿Probar de todos modos?",
+  "aipage.pv.testCostImage": "Una prueba de imagen crea una imagen pequeña, y el proveedor te la cobra.",
   "aipage.pv.delete": "Eliminar proveedor",
   "aipage.pv.confirmDelete": "¿Eliminar {name}? Su clave también se elimina.",
   "aipage.pv.confirmRemoveKey": "¿Quitar la clave de este proveedor? Las llamadas que la necesitan se detienen hasta que añadas una nueva.",
