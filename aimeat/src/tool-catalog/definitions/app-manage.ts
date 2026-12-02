@@ -27,6 +27,8 @@
  *     criterion's check "scenario" is a walk-through the builder makes in a browser of their own.
  *   2026-11-28 — criteria_set takes `still_hold` in place of `criteria`: evidenced lines checked
  *     again after an update, by their ids.
+ *   2026-12-02 — compliance: what the law still asks of an app, or of the owner's apps
+ *     (services/app/compliance-check.ts).
  *   2026-12-01 — products_get, products_set, purchases and sale_check: what an app sells once to a buyer
  *     with no account, its sales and the check before real money (services/app/product-ops.ts).
  *   2026-11-27 — member_plan_set takes `sale`: the roles the owner sells, their price and renewal, and
@@ -287,6 +289,8 @@ const MEMBER_ACTION_SPECS: Record<string, AppManageAction> = {
         summary: 'the purchases of the app\'s products, newest first, in pages (limit default 50, at most 200): what each covers, whether it is paid, and the payment as the owner\'s Stripe names it. Owner only' },
     sale_check: { fields: F(['filename'], ['owner']), scope: 'commerce:sell',
         summary: 'the check before real money: whether the stored Stripe key is a live or a test key, whether a webhook secret is stored, what is for sale and whether the sale is open, a price Stripe refuses, the legal pages a seller owes, and what happens to test purchases. Each line says ok, warn or blocker and what to do. Owner only' },
+    compliance: { fields: F([], ['filename', 'owner', 'limit', 'offset']), scope: 'app:write',
+        summary: 'what the law still asks of the app: the legal pages it ought to have, its data map, its record of processing and the other compliance documents, its AI label and EU AI Act questions, and for an app that sells, the sale check. Each matter says whether a law requires it (must) or it is recommended (should), which law, what the server found, what to do with which tool, and the app page section that holds it; `prompt` is the text for the owner\'s own AI. Explain each matter to the person in plain words before you act, and wait for their yes before you publish or save. Without a filename: the owner\'s apps with something open, those with a required matter first, a page of `limit` apps (default 50, at most 200) from `offset`; `next_offset` names the next page. Owner only' },
     member_sweep: { fields: F(['filename'], ['owner']), scope: 'exchange:grant',
         summary: 'close every membership whose end date has passed now, and take back its free access, instead of waiting for the hourly run. Owner only' },
     member_audit: { fields: F(['filename'], ['owner', 'limit', 'before']), scope: 'app:write',

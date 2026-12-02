@@ -6,6 +6,7 @@
  *   end by test/e2e-app-manage.ts.
  * @usage pnpm test -- app-manage-dispatch
  * @version-history
+ *   2026-12-02 — compliance with a filename reaches GET /v1/apps/:owner/:filename/compliance.
  *   2026-11-28 — criteria_set sends `still_hold`.
  *   2026-12-01 — products_get, products_set, purchases and sale_check reach the app's product routes;
  *     the filter is named `status`, as the route reads it.
@@ -139,6 +140,7 @@ const EXPECT: Record<string, [string, string]> = {
     products_set: ['PUT', '/v1/apps/alice/shop.html/products'],
     purchases: ['GET', '/v1/apps/alice/shop.html/purchases?limit=7&offset=11&status=paid'],
     sale_check: ['GET', '/v1/apps/alice/shop.html/sale-check'],
+    compliance: ['GET', '/v1/apps/alice/shop.html/compliance'],
     member_me: ['GET', '/v1/apps/alice/shop.html/members/me'],
     member_request: ['POST', '/v1/apps/alice/shop.html/members/requests'],
     member_audit: ['GET', '/v1/apps/alice/shop.html/members/audit?limit=7&before=2026-09-01T00%3A00%3A00Z'],

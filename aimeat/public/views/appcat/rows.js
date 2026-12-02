@@ -12,6 +12,8 @@
  * @structure AppRow({ sa, i, own, open, onToggle, starred }) · openApp(sa) · openDraft(sa)
  * @usage html`<${AppRow} key=${ref} sa=${sa} i=${i} own open=${ref === openRef} onToggle=${…} starred=${favs.has(ref)} />`
  * @version-history
+ *   v1.7.0 — 2026-12-02 — An own row names what the law still asks of the app: a mark after the name
+ *     and the matters in the open row (compliance-box.js).
  *   v1.6.1 — 2026-11-28 — No star for a signed-out visitor: the stars are the signed-in person's,
  *     kept on the node, and a visitor's star filled, saved nothing and was gone on reload.
  *   v1.6.0 — 2026-11-28 — Usability review: the count of opens says what it counts ("8 opens"), and
@@ -42,6 +44,7 @@ import { openDialog } from '/views/appcat/dialogs/host.js';
 import { openPublished, openDraftPreview, appUrl, isOperator } from '/views/appcat/dialogs/app-io.js';
 import { appName, appIcon, appDesc, shipsAgents, fmtKb, fmtDate, stateOf } from '/views/appcat/model.js';
 import { GapLine } from '/views/appcat/gaps.js';
+import { ComplianceMark, ComplianceLine } from '/views/appcat/compliance-box.js';
 
 const html = htm.bind(h);
 
@@ -64,6 +67,8 @@ export function openDraft(sa) {
  *  and the forks (other people's rows). */
 function markers(sa, own) {
   const out = [];
+  // What the law still asks of an own app stands first: it is the one marker that can be a duty.
+  if (own) out.push(html`<${ComplianceMark} key="law" sa=${sa} />`);
   if (shipsAgents(sa)) out.push(html`<${Fragment} key="agent"> <${Mark} tone="dim" title=${x('card.agentHint')}>${x('card.agent')}<//><//>`);
   // The AI markers are the own list's only: the old community and favourites rows
   // (server-io.js publishedRowHtml) never drew them.
@@ -123,7 +128,7 @@ export function AppRow({ sa, i, own, open, onToggle, starred }) {
     <${Cell}>${state}<//>
     <${Num}>${opens}<//>
     <${Cell}>${open ? '↓' : '→'}<//>
-    ${open ? html`<${Panel}><${Actions}>${doors}<//><${Note} kind="hint">${line}<//>${own ? html`<${GapLine} sa=${sa} />` : null}<//>` : null}
+    ${open ? html`<${Panel}><${Actions}>${doors}<//><${Note} kind="hint">${line}<//>${own ? html`<${ComplianceLine} sa=${sa} /><${GapLine} sa=${sa} />` : null}<//>` : null}
   <//>`;
 }
 

@@ -7,6 +7,7 @@
  *   and the other surface handbooks so they never get tangled). Tool list mirrors
  *   src/tool-catalog/surfaces.ts → MCP_SURFACES.agent.
  * @version-history
+ *   v1.93.0 -- 2026-12-02 -- What the law still asks of the owner's apps: aimeat_app_manage action compliance.
  *   v1.92.0 -- 2026-12-01 -- An app on its own domain: aimeat_app_domain_add, _status, _check, _set, _remove.
  *   v1.91.0 -- 2026-11-28 -- A Google calendar: google-calendar reads the main calendar, over REST read/events.
  *   v1.90.0 -- 2026-11-27 -- An app's membership is bought with a checkout item { kind: "membership" }.
@@ -234,6 +235,14 @@ node or operator, and what); say it in their words. After they say the records a
 \`aimeat_app_domain_check\` checks at once; \`aimeat_app_domain_status\` reads every domain of the app,
 \`aimeat_app_domain_set\` picks the primary one and whether the others redirect to it, and
 \`aimeat_app_domain_remove\` removes one. Where an operator approves, add needs a \`reason\`.
+
+**What the law still asks of your owner's apps.** \`aimeat_app_manage\` action \`compliance\` with a
+\`filename\` lists what is open in that app: legal pages, the data map, the record of processing, the AI
+label and EU AI Act questions, and for a shop the sale check. Each matter says \`level\` (must: a law asks
+it now; should: recommended), \`law\`, what the server found (\`says\`) and what to do with which tool
+(\`fix\`). Without a filename it lists the owner's apps with something open, 50 a page. Explain each
+matter in plain words first, propose the text, and wait for their yes before you publish or save.
+It is a reading of the rules, not legal advice: say so when they ask whether they are compliant.
 
 **Your owner's files in their own storage.** Your owner may keep their files in an S3 bucket or an
 Azure Blob container of their own, so they do not use the node's space. \`aimeat_file_store_get\` says

@@ -18,6 +18,8 @@
  * @structure DetailHead({ d }) · DetailBand({ d }) · fmtSize(bytes)
  * @usage html`<${DetailHead} d=${d} /><${DetailBand} d=${d} />`
  * @version-history
+ *   v1.5.0 — 2026-12-02 — The legal chip names what the law still asks of the app (d.compliance): the
+ *     matters a law requires, else the recommended ones, and takes the reader to the first section.
  *   v1.4.1 — 2026-11-28 — The state chip ("Listed · v1") is the owner's and the builders' only.
  *   v1.4.0 — 2026-11-28 — Usability review: on somebody else's app the band is gone (its only figure was
  *     the file's size, the largest thing on a visitor's screen) and so is the line on what Open app and
@@ -42,7 +44,7 @@ import { Loud, Action } from '/components/Action.js';
 import { Note } from '/components/Note.js';
 import { NumberBand } from '/components/NumberBand.js';
 import { date } from '/js/format.js';
-import { x } from '/views/appcat/i18n.js';
+import { x, xn } from '/views/appcat/i18n.js';
 import { stateOf, openToSentenceKey } from '/views/appcat/model.js';
 import { signedInOnly } from '/js/site.js';
 
@@ -57,6 +59,21 @@ export function fmtSize(bytes) {
 }
 
 /** The masthead and its side (F60–F62). */
+/**
+ * The masthead chip for what the law still asks of the app, which takes the reader to the first
+ * section: the matters a law requires, else the recommended ones. Until that view is read, the
+ * legal pages still to write (F331).
+ */
+function lawChip(d, legalMissing) {
+  const c = d.compliance;
+  if (c && (c.must || c.should)) {
+    const words = c.must ? xn('compliance.chip', c.must) : xn('compliance.mark.should', c.should);
+    return html`<${Mark} key="law" kind="status" tone=${c.must ? 'danger' : 'attention'} onClick=${() => d.scrollTo('compliance')}>■ ${words}<//>`;
+  }
+  if (c || !legalMissing) return null;
+  return html`<${Mark} key="legal" onClick=${() => d.scrollTo('legal')}>■ ${x('legal.chip', { n: legalMissing })}<//>`;
+}
+
 export function DetailHead({ d }) {
   const { app, meta, work } = d;
   const own = d.isOwn ? app : null;
@@ -79,7 +96,7 @@ export function DetailHead({ d }) {
         : { key: 'state', label: '■ ' + x('status.published') + (v ? ' · ' + v : '') },
     draftWaits ? { key: 'draft', label: '■ ' + x('detail.draftWaiting') } : null,
     favRef && d.isFavourite(favRef) ? { key: 'fav', label: '★ ' + x('detail.favBadge') } : null,
-    missing ? html`<${Mark} key="legal" onClick=${() => d.scrollTo('legal')}>■ ${x('legal.chip', { n: missing })}<//>` : null,
+    lawChip(d, missing),
   ];
 
   const line = [

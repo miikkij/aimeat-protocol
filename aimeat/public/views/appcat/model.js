@@ -15,6 +15,8 @@
  *   stateCounts(rows, bound) · fmtKb(bytes) · fmtDate(iso) · fmtNum(n) · host()
  * @usage import { filterRows, sortRows } from '/views/appcat/model.js';
  * @version-history
+ *   v1.6.0 — 2026-12-02 — filterRows takes `law` and the filters lawMust and lawShould: the own apps
+ *     with a matter a law requires, or only recommended ones (compliance-box.js).
  *   v1.5.0 — 2026-11-14 — resting(sa, opened): an own app its owner has neither used nor changed in
  *     six months (STALE_DAYS), for the section of its own under Your apps.
  *   v1.4.0 — 2026-10-25 — openToSentenceKey says an app opened to the internet on a closed node is open to anyone (`open_to_internet`).
@@ -161,12 +163,17 @@ export function tagCounts(rows) {
   return Object.keys(counts).sort((a, b) => (counts[b] - counts[a]) || a.localeCompare(b)).map((k) => ({ key: k, label: casing[k], n: counts[k] }));
 }
 
+/** The two filters of Your apps for what the law asks (compliance-box.js): a duty open, only recommendations. */
+export const LAW_FILTERS = ['lawMust', 'lawShould'];
+
 /**
  * The rows a list shows under the filters (F73–F75): the tag (exact, ignoring case), the state or
  * condition row (the own list only), and the search (the name, what it does, a tag; for the other
  * two lists the name, the tags and the words, as the old data-filter held them).
  * @param {any[]} rows
- * @param {{ tag?: string|null, state?: string|null, q?: string, bound?: Set<string>, own?: boolean }} f
+ * @param {{ tag?: string|null, state?: string|null, q?: string, bound?: Set<string>, own?: boolean,
+ *   law?: (sa: any) => ({ must: number, should: number }|null) }} f `law` reads an own app's open
+ *   legal matters (store.js complianceOf) for the filters lawMust and lawShould
  */
 export function filterRows(rows, f) {
   let out = rows;
@@ -175,6 +182,9 @@ export function filterRows(rows, f) {
     if (LISTINGS.includes(f.state)) out = out.filter((sa) => stateOf(sa) === f.state);
     else if (f.state === 'draft') out = out.filter((sa) => !!sa.has_draft);
     else if (KUNTO_KEYS.includes(f.state)) out = out.filter((sa) => kunto(sa, f.bound || new Set())[f.state]);
+    // What the law asks (compliance-box.js): an app with a matter a law requires, or only recommended ones.
+    else if (f.state === 'lawMust' && f.law) out = out.filter((sa) => { const v = f.law(sa); return !!v && v.must > 0; });
+    else if (f.state === 'lawShould' && f.law) out = out.filter((sa) => { const v = f.law(sa); return !!v && v.must === 0 && v.should > 0; });
   }
   const q = (f.q || '').trim().toLowerCase();
   if (q) {

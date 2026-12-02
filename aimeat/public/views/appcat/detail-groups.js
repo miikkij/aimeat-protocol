@@ -21,6 +21,8 @@
  * @structure GROUPS · SECTION_IDS · attentionOf(d, flags)
  * @usage const att = attentionOf(d, kunto(row, bound)); att.spec → ['…'] or undefined
  * @version-history
+ *   v1.7.0 — 2026-12-02 — "Laws and obligations" (compliance) is the first group, on the owner's own
+ *     app: what the law still asks of it. Each open matter marks the section that fixes it in the rail.
  *   v1.6.0 — 2026-12-01 — "Own addresses" (domains) after "Open to the internet" in Publishing and visibility.
  *   v1.5.0 — 2026-11-27 — "Members" (members) before the people registered without an account in
  *     Building together: who holds a role, how far they paid, and what a role costs.
@@ -36,6 +38,7 @@ import { x } from '/views/appcat/i18n.js';
 
 /** The groups in page order; each names its sections in page order. */
 export const GROUPS = [
+  { id: 'law', title: 'compliance.title', ids: ['compliance'] },
   { id: 'edit', title: 'detail.groupEdit', ids: ['work', 'ai', 'history', 'versions', 'actions'] },
   { id: 'what', title: 'detail.groupWhat', ids: ['about', 'structure', 'spec', 'datamap', 'needs', 'skills'] },
   { id: 'together', title: 'detail.groupTogether', ids: ['roadmap', 'builders', 'members', 'people', 'audit'] },
@@ -56,12 +59,21 @@ const KUNTO_SECTION = { noMap: 'datamap', noAi: 'marks', specOff: 'ai', seoOff: 
 export function attentionOf(d, flags) {
   const out = {};
   if (!d || !d.isOwn) return out;
-  const add = (id, why) => { (out[id] = out[id] || []).push(why); };
+  // A reason is said once per section: a missing data map is both a "something missing" condition and a matter of law.
+  const add = (id, why) => { const list = (out[id] = out[id] || []); if (!list.includes(why)) list.push(why); };
   for (const [key, id] of Object.entries(KUNTO_SECTION)) if (flags && flags[key]) add(id, x('kunto.' + key));
   const stamp = d.manifest && d.manifest.designSpec;
   if (!stamp) add('spec', x('detail.specMissing'));
   else if (typeof stamp.version === 'number' && stamp.version < (d.version || 0)) add('spec', x('detail.specBehind'));
-  const missing = d.legal && d.legal.readiness && Array.isArray(d.legal.readiness.missing) ? d.legal.readiness.missing.length : 0;
-  if (missing) add('legal', x('legal.chip', { n: missing }));
+  // What the law asks: each open matter marks the section that holds its controls, and the summary
+  // section when one is required. Until it is read, the legal pages' own count stands in.
+  const law = d.compliance && Array.isArray(d.compliance.matters) ? d.compliance.matters : null;
+  if (law) {
+    for (const m of law) add(m.section, x('compliance.m.' + m.id + '.title'));
+    if (law.some((m) => m.level === 'must')) add('compliance', x('compliance.level.must'));
+  } else {
+    const missing = d.legal && d.legal.readiness && Array.isArray(d.legal.readiness.missing) ? d.legal.readiness.missing.length : 0;
+    if (missing) add('legal', x('legal.chip', { n: missing }));
+  }
   return out;
 }

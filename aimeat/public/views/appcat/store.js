@@ -17,9 +17,12 @@
  *   skill" row) are read beside it; a star is flipped at once and the whole set written back.
  * @structure useCatalog() · getCatalog() · reloadCatalog() · toggleFavourite(ref) · notice(text, kind) ·
  *   clearNotice() · openDetail(app) · closeDetail() · appRef(app) · openedOn(app) · isOwn(app) ·
- *   findApp(owner, filename) · subscribe(fn) · setState(patch)
+ *   findApp(owner, filename) · subscribe(fn) · setState(patch) · reloadCompliance() · complianceOf(app)
  * @usage const cat = useCatalog(); cat.own.map(…)
  * @version-history
+ *   v1.5.0 — 2026-12-02 — `compliance`: what the law still asks of each own app (GET
+ *     /v1/compliance/apps), read after the lists and again by reloadCompliance(); complianceOf(app)
+ *     reads one app's matters (wish-compliance-asiat-n-kyviin-app-catalogin-listaan-ja-sovelluks).
  *   v1.4.0 — 2026-11-20 — findApp finds an app named without `.html`, so a link `?app=owner/notes`
  *     opens `notes.html` (the node's order, src/services/app/app-ref.ts).
  *   v1.3.0 — 2026-11-14 — `opened`: the day the signed-in person last used each app, from their own
@@ -47,12 +50,14 @@ import { t } from '/js/i18n.js';
  * @typedef {{ loaded: boolean, error: string|null, me: string|null, all: any[], own: any[],
  *   community: any[], building: any[], favourites: Set<string>, favouritesLoaded: boolean,
  *   skillsBound: Set<string>, skillsLoaded: boolean, opened: Map<string, string>|null,
- *   detail: any|null, notice: { text: string, kind: string, at: number }|null }} CatalogState
+ *   detail: any|null, notice: { text: string, kind: string, at: number }|null,
+ *   compliance: { byRef: Map<string, any>, withRequired: number, withRecommended: number, prompt: string }|null }} CatalogState
  */
 /** @type {CatalogState} */
 const state = {
   loaded: false, error: null, me: null, all: [], own: [], community: [], building: [], favourites: new Set(),
   favouritesLoaded: false, skillsBound: new Set(), skillsLoaded: false, opened: null, detail: null, notice: null,
+  compliance: null,
 };
 
 /**
@@ -96,6 +101,15 @@ export function appRef(app) { return app ? `${app.owner}/${app.filename}` : ''; 
 export function openedOn(app) {
   if (!state.opened || !app) return null;
   return state.opened.get(`${bare(app.owner)}/${app.filename}`) || '';
+}
+
+/**
+ * What the law still asks of one own app, from GET /v1/compliance/apps: { must, should, matters }, or
+ * null when nothing is open in it or the list has not been read.
+ */
+export function complianceOf(app) {
+  const c = state.compliance;
+  return (c && app && c.byRef.get(`${bare(app.owner)}/${app.filename}`)) || null;
 }
 
 /** Whether the signed-in person owns the app (bare names, as the old page compared them). */
@@ -194,6 +208,33 @@ async function fetchOpened() {
   }
 }
 
+let complianceRound = 0;
+
+/**
+ * Read what the law still asks of the person's own apps (GET /v1/compliance/apps), after the listing
+ * and on the `apps` and `compliance` change events. A failed read leaves the box out; nothing on the
+ * page says an app is clear when the read failed.
+ */
+export async function reloadCompliance() {
+  const mine = ++complianceRound;
+  if (!getSession()) { setState({ compliance: null }); return; }
+  try {
+    const json = await api('/v1/compliance/apps', { method: 'GET' });
+    const d = json?.data || {};
+    const byRef = new Map();
+    for (const a of d.apps || []) {
+      const slash = String(a.app || '').indexOf('/');
+      if (slash > 0) byRef.set(`${bare(a.app.slice(0, slash))}/${a.app.slice(slash + 1)}`, a);
+    }
+    if (mine === complianceRound) {
+      setState({ compliance: { byRef, withRequired: d.with_required || 0, withRecommended: d.with_recommended || 0, prompt: d.prompt || '' } });
+    }
+  } catch (err) {
+    console.warn('[appcat] what the law asks of your apps could not be read', err);
+    if (mine === complianceRound) setState({ compliance: null });
+  }
+}
+
 let round = 0;
 
 /**
@@ -215,7 +256,9 @@ export async function reloadCatalog() {
   const own = me ? all.filter((a) => sameOwner(a.owner, me)) : [];
   const community = me ? all.filter((a) => !sameOwner(a.owner, me)) : all;
   setState({ loaded: true, error: listing.error || null, me, all, own, community, building, favourites: fav.refs, favouritesLoaded: fav.ok, opened });
-  if (!me || listing.error) { setState({ skillsBound: new Set(), skillsLoaded: !!me }); return; }
+  if (!me || listing.error) { setState({ skillsBound: new Set(), skillsLoaded: !!me, compliance: null }); return; }
+  // What the law asks of the own apps is read beside the skills; it reads every app, so it waits for the lists.
+  reloadCompliance();
   // The skills are read after the lists are up, so a slow or refused read only delays that one row.
   try {
     const bound = await fetchSkillsBound();

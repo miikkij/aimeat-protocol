@@ -1112,6 +1112,8 @@
     "src/routes/apps/catalogue-admin.ts:GET:/v1/apps": [],
     "src/routes/apps/catalogue-admin.ts:POST:/v1/admin/apps/:owner/:filename/moderate": [],
     "src/routes/apps/catalogue-admin.ts:POST:/v1/admin/apps/watermark/decode": [],
+    "src/routes/apps/compliance.ts:GET:/v1/apps/:owner/:filename/compliance": ["app:write"],
+    "src/routes/apps/compliance.ts:GET:/v1/compliance/apps": ["app:write"],
     "src/routes/apps/design-spec.ts:DELETE:/v1/apps/:owner/:filename/design-spec": ["app:write"],
     "src/routes/apps/design-spec.ts:GET:/v1/apps/:owner/:filename/design-spec": ["app:write"],
     "src/routes/apps/design-spec.ts:PUT:/v1/apps/:owner/:filename/design-spec": ["app:write"],

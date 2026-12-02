@@ -36,6 +36,9 @@
  * @structure Detail({ app, onClose }) · SECTION_IDS
  * @usage html`<${Detail} app=${cat.detail} onClose=${closeDetail} />`
  * @version-history
+ *   2026-12-02 — The section "What the law asks" (sections/compliance.js) first on the owner's own
+ *     app: the detail reads GET .../compliance once, as d.compliance, for the section, the masthead
+ *     chip and the rail's marks, and again on the `apps` and `compliance` change events.
  *   2026-12-01 — The section "Own addresses" (domains): the app on a domain its owner holds.
  *   2026-11-28 — On somebody else's app (a visitor, not a builder) the group "What this is" comes
  *     first and the group with the actions after it, so the page opens on what the app is.
@@ -87,6 +90,7 @@ import { railFold } from '/components/SettingsPage.js';
 import { Section } from '/components/Section.js';
 import { apiGet } from '/js/api.js';
 import { getSession } from '/js/services/auth.js';
+import { onLiveUpdate } from '/lib/live-updates.js';
 import { x, lang } from '/views/appcat/i18n.js';
 import { useCatalog, closeDetail, notice, reloadCatalog, appRef } from '/views/appcat/store.js';
 import { openDialog, anyDialogOpen } from '/views/appcat/dialogs/host.js';
@@ -123,6 +127,7 @@ const SECTION_LOADERS = {
   manage: () => import('/views/appcat/sections/manage.js'),
   internet: () => import('/views/appcat/sections/internet.js'),
   domains: () => import('/views/appcat/sections/domains.js'),
+  compliance: () => import('/views/appcat/sections/compliance.js'),
   builders: () => import('/views/appcat/sections/builders.js'),
   members: () => import('/views/appcat/sections/members.js'),
   people: () => import('/views/appcat/sections/people.js'),
@@ -219,6 +224,27 @@ function DetailView({ given, onClose }) {
     return () => { live = false; };
   }, [owner, filename, isOwnPublished]);
 
+  // What the law still asks of an own published app: the first section, the masthead chip and the
+  // rail's marks read it. Read again when the app, its legal pages, its data map or a compliance
+  // document changes.
+  const [compliance, setCompliance] = useState(null);
+  const [complianceError, setComplianceError] = useState('');
+  useEffect(() => {
+    setCompliance(null);
+    setComplianceError('');
+    if (!isOwnPublished) return undefined;
+    let live = true;
+    const load = () => apiGet(appUrl(owner, filename, 'compliance'))
+      .then((j) => { if (live) { setCompliance((j && j.data) || null); setComplianceError(''); } })
+      .catch((err) => {
+        console.warn('[appcat] what the law asks of the app could not be read', err);
+        if (live) setComplianceError(x('compliance.failed'));
+      });
+    load();
+    const off = onLiveUpdate(['apps', 'compliance'], load);
+    return () => { live = false; off(); };
+  }, [owner, filename, isOwnPublished]);
+
   // Escape closes the detail when nothing above it is open (F122, F170).
   useEffect(() => {
     const onKey = (e) => {
@@ -272,6 +298,8 @@ function DetailView({ given, onClose }) {
       : '',
     legal,
     legalLoaded: (data) => setLegal(data || null),
+    compliance,
+    complianceError,
     isFavourite: (r) => !!(cat.favourites && cat.favourites.has && cat.favourites.has(r)),
   };
   // The groups with the sections that show for this app. For somebody else's app the first group holds

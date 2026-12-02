@@ -1,0 +1,82 @@
+/**
+ * @file src/services/app/compliance-ops.ts
+ * @author Jouni Miikki
+ * SPDX-License-Identifier: MIT
+ * @description The owner reads what the law still asks of their apps (compliance-check.ts), with the
+ *   caller as data, so the REST routes (routes/apps/compliance.ts) and the MCP tool aimeat_app_manage
+ *   (action compliance) run one implementation:
+ *
+ *   - readAppComplianceOp   one app: its open matters and the prompt for the owner's AI
+ *   - readOwnComplianceOp   every app of the caller's account, the apps with a duty first
+ *
+ *   Each is the owner's: the caller's account is the app's account (rosterContext), whichever of the
+ *   owner's principals calls. A scope word is the surface's to check before this.
+ * @structure readAppComplianceOp · readOwnComplianceOp
+ * @usage sendAppOp(res, config.nodeId, await readAppComplianceOp(storage, config, req.auth!, { owner, filename }));
+ * @version-history
+ *   v1.0.0 — 2026-12-02 — Initial (wish-compliance-asiat-n-kyviin-app-catalogin-listaan-ja-sovelluks).
+ */
+import type { AimeatConfig } from '../../config.js';
+import type { Storage } from '../../storage/interface.js';
+import { rosterContext, rosterBucketOf, type RosterCaller } from './roster-context.js';
+import { done, refuse, type AppOpOutcome } from './op-outcome.js';
+import { appCompliance, ownAppsCompliance, compliancePrompt, matterPrompt } from './compliance-check.js';
+import { resolveIdentity, isForeignPrincipal } from '../../utils/gaii.js';
+import { bareOwner } from './members.js';
+
+export interface AppRefIn { owner: string; filename: string }
+
+export async function readAppComplianceOp(storage: Storage, config: AimeatConfig, caller: RosterCaller, ref: AppRefIn): Promise<AppOpOutcome> {
+  const c = await rosterContext(storage, config, caller, ref.owner, ref.filename);
+  if (!c.ok) return c;
+  if (!c.isOwner) return refuse(403, 'FORBIDDEN', 'Only the app\'s owner reads what the law still asks of it.');
+  const record = await storage.getApp(await rosterBucketOf(storage, config, c.owner), c.filename);
+  if (!record) return refuse(404, 'NOT_FOUND', 'No such app.');
+  const view = await appCompliance({ storage, config }, record);
+  return done({
+    ...view,
+    matters: view.matters.map(m => ({ ...m, prompt: matterPrompt(view, m, config.baseUrl) })),
+    prompt: compliancePrompt([view], config.baseUrl),
+  } as unknown as Record<string, unknown>);
+}
+
+/** A whole number from a query or a tool argument, or undefined. */
+const whole = (v: unknown): number | undefined => {
+  const n = typeof v === 'number' ? v : typeof v === 'string' && /^\d{1,6}$/.test(v) ? Number(v) : NaN;
+  return Number.isInteger(n) && n >= 0 ? n : undefined;
+};
+
+/** The most apps one page of the list names (an MCP answer stays well under the answer budget). */
+export const COMPLIANCE_PAGE_MAX = 200;
+
+/**
+ * Every app of the caller's account. `matters` only names each matter's id and level, unless `full`.
+ * `limit` and `offset` page the apps; the counts and the prompt cover every app read. Without
+ * `limit`, every app is in one answer (the App Catalog page, which marks each row).
+ */
+export async function readOwnComplianceOp(
+  storage: Storage, config: AimeatConfig, caller: RosterCaller,
+  opts: { full?: boolean; limit?: unknown; offset?: unknown } = {},
+): Promise<AppOpOutcome> {
+  // A session from another node has no apps here; its owner field is not a local account.
+  if (isForeignPrincipal(caller)) return refuse(403, 'FORBIDDEN', 'Only an account of this node has apps here.');
+  const ownerGhii = await rosterBucketOf(storage, config, bareOwner(resolveIdentity(caller, config.nodeId)));
+  const { total, read, apps } = await ownAppsCompliance({ storage, config }, ownerGhii);
+  const open = apps.filter(a => a.matters.length)
+    .sort((a, b) => b.must - a.must || b.should - a.should || a.name.localeCompare(b.name));
+  const limit = whole(opts.limit);
+  const offset = whole(opts.offset) ?? 0;
+  const pageOf = limit === undefined ? open.slice(offset) : open.slice(offset, offset + Math.min(Math.max(limit, 1), COMPLIANCE_PAGE_MAX));
+  const next = offset + pageOf.length;
+  return done({
+    total, read,
+    with_required: open.filter(a => a.must > 0).length,
+    with_recommended: open.filter(a => a.must === 0).length,
+    offset, shown: pageOf.length, next_offset: next < open.length ? next : null,
+    apps: pageOf.map(a => opts.full ? a : {
+      app: a.app, name: a.name, must: a.must, should: a.should,
+      matters: a.matters.map(m => ({ id: m.id, level: m.level, law: m.law, section: m.section, facts: m.facts })),
+    }),
+    prompt: compliancePrompt(open, config.baseUrl),
+  });
+}

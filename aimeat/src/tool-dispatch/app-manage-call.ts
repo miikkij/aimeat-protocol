@@ -13,6 +13,7 @@
  * @usage return out(await appManageCall(client, owner, input));
  * @version-history
  *   2026-11-28 -- criteria_set forwards `still_hold`.
+ *   2026-12-02 -- compliance calls GET .../compliance, or GET /v1/compliance/apps in pages without a filename.
  *   2026-12-01 -- products_get, products_set, purchases and sale_check call the app's product routes.
  *   2026-11-27 -- member_plan_set sends `sale`, the roles the owner sells.
  *   2026-11-27 -- spec_set forwards `confirm`.
@@ -230,6 +231,13 @@ export async function appManageCall(client: AimeatClient, owner: string, input: 
             return client.get(`/v1/apps/${enc(ownerName)}/${file}/purchases${query(input, ['limit', 'offset', 'status'])}`);
         case 'sale_check':
             return client.get(`/v1/apps/${enc(ownerName)}/${file}/sale-check`);
+        case 'compliance':
+            // No filename: every app of the owner with something open.
+            if (!input.filename) {
+                const page = { limit: input.limit ?? 50, ...(input.offset !== undefined ? { offset: input.offset } : {}) };
+                return client.get(`/v1/compliance/apps${query(page, ['limit', 'offset'])}`);
+            }
+            return client.get(`/v1/apps/${enc(ownerName)}/${file}/compliance`);
         case 'member_sweep':
             return client.post(`/v1/apps/${enc(ownerName)}/${file}/members/sweep`, {});
         case 'member_me':

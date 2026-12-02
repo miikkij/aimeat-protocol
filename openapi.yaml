@@ -46110,6 +46110,64 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+  /v1/apps/{owner}/{filename}/compliance:
+    get:
+      operationId: appComplianceRead
+      summary: What the law still asks of one app, for its owner
+      description: >
+        The open matters of the app, joined from the legal pages it ought to have, the gaps in its
+        compliance documents (record of processing, balancing test, impact assessment, requests and
+        breaches), its data map, its AI label and EU AI Act questions, and, when it sells for money,
+        the sale check. `must` and `should` count the matters; each matter has `id` (legal_pages,
+        data_map, personal_data, register, balancing_test, impact_assessment, requests, ai_label,
+        ai_unknown, ai_act, sale_blocked, sale_unfinished), `level` (must: a law asks it now; should:
+        recommended, or a question only the owner answers), `law` (gdpr, ai_act, consumer, payments),
+        `section` (the app page section with the controls), `facts`, `says` and `fix` (English, for an
+        AI) and `prompt`. `prompt` at the top is the text for the owner's own AI. Nothing changes.
+        Owner only; an agent needs app:write. MCP: aimeat_app_manage action compliance.
+      tags: [Apps]
+      security:
+        - BearerAuth: []
+      parameters:
+        - { name: owner, in: path, required: true, schema: { type: string } }
+        - { name: filename, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AimeatEnvelope' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /v1/compliance/apps:
+    get:
+      operationId: ownAppsComplianceRead
+      summary: What the law still asks of each of the caller's own apps
+      description: >
+        Every app of the caller's account with an open matter, the apps with the most matters a law
+        requires first: `app`, `name`, `must`, `should` and `matters` (each `id`, `level`, `law`,
+        `section` and `facts`; with full=true also `says` and `fix`). `total` is how many apps the
+        account has, `read` how many were read (at most 1000), `with_required` and `with_recommended`
+        count the apps, and `prompt` is the text for the owner's own AI. `limit` (at most 200) and
+        `offset` page the apps, and `next_offset` names the next page; without `limit` every app read
+        is in the answer. Nothing changes. An agent needs app:write. MCP: aimeat_app_manage action
+        compliance without a filename, 50 apps a page by default.
+      tags: [Apps]
+      security:
+        - BearerAuth: []
+      parameters:
+        - { name: full, in: query, required: false, schema: { type: string, enum: ['true', 'false'] } }
+        - { name: limit, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 200 } }
+        - { name: offset, in: query, required: false, schema: { type: integer, minimum: 0 } }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AimeatEnvelope' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
   /v1/apps/{owner}/{filename}/purchases:
     get:
       operationId: appPurchasesList

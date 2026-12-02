@@ -20,6 +20,9 @@
  * @structure AppCat({ navigate }) (default) · readView() · writeView(v)
  * @usage routed at /v1/appcat by spa.html (and portal.ts spaRoutes).
  * @version-history
+ *   v1.11.0 — 2026-12-02 — What the law still asks of the owner's apps stands first on Your apps
+ *     (compliance-box.js ComplianceBox), with the filters lawMust and lawShould; it is read again on
+ *     the `apps` and `compliance` change events.
  *   v1.10.0 — 2026-11-28 — Usability review of the catalogue: a signed-out visitor lands on the
  *     community's apps (an address without ?view= opens Your apps only for a signed-in person, and a
  *     signed-out ?view=library, favorites or templates falls back to the community); the masthead
@@ -61,7 +64,9 @@ import { useSession } from '/js/use-session.js';
 import { relayLiveUpdates } from '/lib/live-updates.js';
 import { onLocaleChange } from '/js/i18n.js';
 import { x } from '/views/appcat/i18n.js';
-import { useCatalog, reloadCatalog, closeDetail, clearNotice, appRef, findApp, isOwn, openDetail, notice, openedOn } from '/views/appcat/store.js';
+import { useCatalog, reloadCatalog, reloadCompliance, complianceOf, closeDetail, clearNotice, appRef, findApp, isOwn, openDetail, notice, openedOn } from '/views/appcat/store.js';
+import { ComplianceBox } from '/views/appcat/compliance-box.js';
+import { onLiveUpdate } from '/lib/live-updates.js';
 import { DialogHost, openDialog } from '/views/appcat/dialogs/host.js';
 import * as detailModule from '/views/appcat/detail.js';
 import { CatRail } from '/views/appcat/rail.js';
@@ -75,7 +80,7 @@ import { TemplatesView, useTemplates } from '/views/appcat/templates.js';
 import { InstallCta } from '/components/InstallCta.js';
 import { installAs } from '/js/install-prompt.js';
 import { t } from '/js/i18n.js';
-import { KUNTO_KEYS, STATES, filterRows, sortRows, stateCounts, resting } from '/views/appcat/model.js';
+import { KUNTO_KEYS, LAW_FILTERS, STATES, filterRows, sortRows, stateCounts, resting } from '/views/appcat/model.js';
 import { GapLead, GapBox } from '/views/appcat/gaps.js';
 import { customerNode } from '/js/site.js';
 
@@ -110,7 +115,7 @@ export default function AppCat() {
   const [tag, setTag] = useState(null);
   const [stateFilter, setStateFilter] = useState(() => {
     const f = params.get('filter');
-    return STATES.includes(f) || KUNTO_KEYS.includes(f) ? f : null;
+    return STATES.includes(f) || KUNTO_KEYS.includes(f) || LAW_FILTERS.includes(f) ? f : null;
   });
   const [sort, setSort] = useState('newest');
   const [tagsOpen, setTagsOpen] = useState(false);
@@ -137,6 +142,8 @@ export default function AppCat() {
   // The stream that dispatches `aimeat-live-update` to the blocks that listen for it (started.js,
   // sections/internet.js): this route opens it, as the home's routes do.
   useEffect(() => (session ? relayLiveUpdates(() => getSession()?.jwt) : undefined), [session]);
+  // What the law asks of the own apps changes with an app, a legal page or a compliance document.
+  useEffect(() => (session ? onLiveUpdate(['apps', 'compliance'], () => reloadCompliance()) : undefined), [session]);
 
   // Installed from this page, the app is My Apps itself (src/static/manifest-apps.json): its icon on
   // a phone's home screen opens straight to the apps, not to the site's home.
@@ -237,7 +244,7 @@ export default function AppCat() {
 
   const favRowsAll = cat.all.filter((sa) => cat.favourites.has(appRef(sa)));
   const filtering = !!(q.trim() || tag);
-  const ownRows = sortRows(filterRows(cat.own, { tag, state: stateFilter, q, bound: cat.skillsBound, own: true }), sort);
+  const ownRows = sortRows(filterRows(cat.own, { tag, state: stateFilter, q, bound: cat.skillsBound, own: true, law: complianceOf }), sort);
   // The own apps not used nor changed in six months rest in a section of their own under Your apps,
   // while no search or tag is on: a search looks through every app in Your apps. When every app
   // rests, Your apps keeps them all, since an empty list over a folded one would read as no apps.
@@ -279,6 +286,7 @@ export default function AppCat() {
   return html`
     <${IndexFrame} dense index=${rail} label=${x('header.title')}>
       ${templatesView ? html`<${TemplatesView} data=${tpl} />` : html`<${CatMasthead} view=${view} n=${shownCount} own=${cat.own} me=${cat.me} loaded=${cat.loaded} />`}
+      ${ownStates ? html`<${ComplianceBox} active=${stateFilter} onPick=${chooseState} />` : null}
       ${ownStates && !customerNode() ? html`<${GapBox} counts=${counts.kunto} skillsLoaded=${!!cat.skillsLoaded} active=${stateFilter} onPick=${chooseState} />` : null}
       ${cat.me && !wall ? html`<${InstallCta} id="apps" title=${t('install.titleApps')} body=${t('install.bodyApps')} />` : null}
       ${ownStates && customerNode() ? html`<${CatBand} counts=${counts} n=${cat.own.length} />` : null}

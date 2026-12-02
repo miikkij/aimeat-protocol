@@ -19,6 +19,8 @@
  *   v1.11.0 — 2026-11-28 — rollback passes `publishingApp`, the app a role-'app' bearer names, to
  *     rollbackAppFor (secaudit2026nov26).
  *   v1.10.1 — 2026-11-28 — criteria_set passes `still_hold` to writeCriteriaFor.
+ *   v1.12.0 — 2026-12-02 — compliance: what the law still asks of one app, or of the owner's apps in
+ *     pages of 50 (services/app/compliance-ops.ts).
  *   v1.11.0 — 2026-12-01 — products_get, products_set, purchases and sale_check (services/app/product-ops.ts).
  *   v1.10.0 — 2026-11-27 — member_plan_set passes `sale`, the roles the owner sells (commerce/membership-sale.ts).
  *   v1.10.0 — 2026-11-28 — scenarios_set is gone with the node's playtest (Jouni, 2026-11-28).
@@ -44,6 +46,7 @@ import {
 } from '../services/app/roster-ops.js';
 import { setCarryPlan, setMember, removeRosterMember } from '../services/app/roster-write.js';
 import { readProductsOp, setProductsOp, readSalesOp, readSaleCheckOp } from '../services/app/product-ops.js';
+import { readAppComplianceOp, readOwnComplianceOp } from '../services/app/compliance-ops.js';
 import { listAppBuilders, setAppBuilder, removeAppBuilder } from '../services/app/dev-grant-ops.js';
 import { readDesignSpecFor, writeDesignSpecFor, writeCriteriaFor, clearDesignSpecFor } from '../services/app/design-spec-ops.js';
 import { rollbackAppFor } from '../services/app/rollback-ops.js';
@@ -122,6 +125,12 @@ export async function appManageMemberAction(
       return opAnswer(await readSalesOp(storage, config, caller, ref, { limit: args.limit, offset: args.offset, status: args.status }));
     case 'sale_check':
       return opAnswer(await readSaleCheckOp(storage, config, caller, ref));
+    // What the law still asks of one app, or of every app of the owner (services/app/compliance-ops.ts).
+    case 'compliance':
+      return opAnswer(filename
+        ? await readAppComplianceOp(storage, config, caller, ref)
+        // A page of 50 apps unless the caller names another: the answer grows with the owner's apps.
+        : await readOwnComplianceOp(storage, config, caller, { limit: args.limit ?? 50, offset: args.offset }));
     case 'member_sweep':
       return opAnswer(await sweepRoster(storage, config, caller, ref));
     case 'member_me':

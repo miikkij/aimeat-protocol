@@ -9,6 +9,7 @@
  *   - mountRoutes(): async entrypoint that registers routers + middleware in the correct order
  *
  * @version-history
+ *   2026-12-02 — appComplianceRouter (routes/apps/compliance.ts): what the law still asks of an owner's apps.
  *   2026-12-02 — shellRouter (routes/shell/shell.ts): GET /v1/shell, the shell's reads in one answer.
  *   2026-12-01 — appDomainsRouter (routes/apps/app-domains.ts): an app on its own domain, the operators' list and the certificate task.
  *   2026-12-01 — appProductsRouter (routes/apps/products.ts): the products an app sells once, their purchase without an account and the sale check.
@@ -159,6 +160,7 @@ import { dataMapRouter } from '../routes/data-map.js';
 import { exposureRouter } from '../routes/exposure.js';
 import { internetOpeningRouter } from '../routes/internet-opening.js';
 import { appDomainsRouter } from '../routes/apps/app-domains.js';
+import { appComplianceRouter } from '../routes/apps/compliance.js';
 import { fileStoreRouter } from '../routes/file-store.js';
 import { classificationRouter } from '../routes/classification.js';
 import { librarianRouter } from '../routes/librarian.js';
@@ -561,6 +563,7 @@ export async function mountRoutes(
   app.use(exposureRouter(config, storage));   // what of a person someone outside can read (V6.3)
   app.use(internetOpeningRouter(config, storage)); // one app opened to the internet on a closed node
   app.use(appDomainsRouter(config, storage)); // an app on its own domain
+  app.use(appComplianceRouter(config, storage)); // what the law still asks of an owner's apps
   app.use(classificationRouter(config, storage)); // TARGET-082: content classification and its policy
   app.use(memoryRouter(config, storage, stats, notifyDirectoryChange, peers));
   app.use(librarianRouter(config, storage));  // Tier-1 fan-across full-text retrieval

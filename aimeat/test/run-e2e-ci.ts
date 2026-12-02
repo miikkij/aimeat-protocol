@@ -12,6 +12,7 @@
  *   node --import tsx test/run-e2e-ci.ts --guards --production-settings   (the guard tier's lane)
  *   node --import tsx test/run-e2e-ci.ts --purpose --production-settings  (the purpose tier, same lane)
  * @version-history
+ *   2026-12-02 -- e2e-app-compliance.ts joins the list (not the guard tier): what the law still asks of an owner's apps.
  *   2026-12-03 -- e2e-designbook-grown-genre.ts joins the list (not the guard tier): a grown genre's
  *     list row and part read say why its preview is empty (wish-design-book-kortti-n-ytt-syyn-eik-virheviesti-kun-esikatselu).
  *   2026-12-02 -- e2e-password-reset-email.ts joins the list (not the guard tier): the password reset
@@ -770,6 +771,8 @@ const ALL_SUITES = [
     'test/e2e-app-internet-opening.ts',
     // Self-spawns its own node (block 32600) with the DNS stand-in: an app on its own domain.
     'test/e2e-app-domains.ts',
+    // What the law still asks of an owner's apps: one app, the owner's list, the MCP action.
+    'test/e2e-app-compliance.ts',
     // Self-spawns its own node (block 30500) with its file bytes in an S3 store inside the test
     // process (block 30900): the node's store, a person's own, the approval rule and the sweep.
     'test/e2e-file-store.ts',

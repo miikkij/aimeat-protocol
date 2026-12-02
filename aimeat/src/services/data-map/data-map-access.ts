@@ -12,6 +12,8 @@
  * @structure readProgramMap · stateProgramMap · putProgramMap · handsOnKey · splitAppRef
  * @usage import { readProgramMap } from './data-map-access.js';
  * @version-history
+ *   2026-12-02 — A map write emits the change domain `apps`: the stamp in the app's row and what the
+ *     law asks of the app (services/app/compliance-check.ts) changed, and an open page heard nothing.
  *   2026-11-28 — readProgramMap answers `privacyNoticeRecommended`: whether the app's reach and its
  *     map call for a privacy notice (app-build/legal-readiness.ts), so a page says "no privacy
  *     notice yet" only for an app that is recommended one.
@@ -73,6 +75,7 @@ import { appDataMapId } from '../app/app-ref.js';
 import { forgetOwnerAppKeyPrefixes } from '../app/declared-key-prefixes.js';
 import { appDomainModes, type AppDomainMode } from '../compliance/regulated-ai.js';
 import { legalReadiness } from '../app-build/legal-readiness.js';
+import { emitChange } from '../event-bus.js';
 
 export interface DataMapRefusal {
   refusal: { status: number; code: string; message: string };
@@ -442,6 +445,8 @@ export async function putProgramMap(
   const scopes = declaredScopesOf(await storage.getApp(ownerGhii, filename));
   const stamp = stampFor(parsed, appId, at, scopes);
   await storage.updateAppMeta(ownerGhii, filename, { dataMap: stamp });
+  // The app's stamp changed, and with it what the law asks of the app: an open App Catalog reads both again.
+  emitChange('apps');
   // The key prefixes an agent's write is checked against come from the maps (services/app/declared-key-prefixes.ts).
   forgetOwnerAppKeyPrefixes(ownerGhii);
   return { map: parsed, stamp, findings: checkMap(parsed, at, scopes, { registersParties: await registersParties(storage, config, ownerGhii, caller.ownerName, filename) }).findings };
