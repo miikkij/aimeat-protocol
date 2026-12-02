@@ -11,7 +11,8 @@
  *   NOTE: this file must be linked in spa.html.
  * @version-history
  *   v1.1.0 — 2026-12-02 — The home's fold: a closed section (surface-fold--shut) and the button at
- *     the end of its heading (surface-fold, surface-fold-btn, its summary and what is new).
+ *     the end of its heading (surface-fold, surface-fold-btn and its summary; what is new is the
+ *     poster's sun chip).
  *   v1.0.0 — 2026-11-09 — Initial.
  */
 
@@ -39,13 +40,9 @@
   font-family: var(--font-mono); font-size: .8rem; font-weight: 500; line-height: 1.2;
   letter-spacing: normal; text-transform: none;
 }
-.surface-fold-btn:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
 .surface-fold-sum { white-space: nowrap; }
-/* Something arrived after the person last opened or closed the section. */
-.surface-fold-new {
-  padding: .2rem .5rem; border-radius: var(--shape-corner-control);
-  background: var(--sun); color: var(--on-sun); font-weight: 700; white-space: nowrap;
-}
+/* What arrived after the person last opened or closed the section is the sun chip (poster.css
+   .poster-chip--sun), drawn by home-fold.js. */
 /* A phone: the summary goes under the title, the arrow stays at the row's end. */
 @media (max-width: 560px) {
   .surface-fold-btn { gap: .4rem; font-size: .72rem; }

@@ -140,7 +140,7 @@ function FoldControl({ shut, summary, fresh, onToggle }) {
     <button type="button" class=${`surface-fold-btn${shut ? ' surface-fold-btn--shut' : ''}`}
       aria-expanded=${shut ? 'false' : 'true'} aria-label=${label} title=${label} onClick=${onToggle}>
       ${shut && summary ? html`<span class="surface-fold-sum">${summary}</span>` : null}
-      ${shut && fresh > 0 ? html`<span class="surface-fold-new">${news}</span>` : null}
+      ${shut && fresh > 0 ? html`<span class="poster-chip poster-chip--sun">${news}</span>` : null}
       <${Chevron} down=${!shut} />
     </button>`;
 }
