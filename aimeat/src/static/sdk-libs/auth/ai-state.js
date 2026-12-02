@@ -23,6 +23,8 @@
  *   pillHtml += aiStatusHtml(st, i, 'led') + name + aiStatusHtml(st, i, 'bolt');
  *   wireAiState(container);
  * @version-history
+ *   v1.1.1 — 2026-12-02 — The account email is read through own-profile.js, so it shares one
+ *     GET /v1/ghii/me with display-prefs.js; a refused read keeps the email unread as before.
  *   v1.1.0 — 2026-12-02 — The popup starts with who is signed in: the GHII (not on a node the store
  *     sold, which keeps it out of sight) and, on the node's own pages only, the account's email and
  *     whether it is confirmed. An app's page gets no email: its script could read it from the popup.
@@ -45,6 +47,7 @@ import { escHtml } from './theme.js';
 import { clampPopover } from './cluster.js';
 import { money } from '../_core/format.js';
 import { parseJwt } from './crypto.js';
+import { ownProfile, forgetOwnProfile } from './own-profile.js';
 
 /** @type {{ key: string|null, data: any, pending: Promise<any>|null, session: any, listeners: Set<() => void> }} */
 var cache = { key: null, data: null, pending: null, session: null, listeners: new Set() };
@@ -68,10 +71,15 @@ function readAccount(session) {
   var key = keyOf(session);
   if (account.key === key) return;
   account.key = key; account.email = null; account.confirmed = false;
-  authApi('/v1/ghii/me', session.jwt)
+  // The read display-prefs.js makes for the same session, shared (own-profile.js).
+  ownProfile(session, function () { return authApi('/v1/ghii/me', session.jwt); })
     .then(function (r) {
       if (account.key !== key) return;
-      var d = (r && r.data) || {};
+      if (!r || !r.ok) {
+        console.debug('[aimeat-auth] the account email was not read:', r && r.error);
+        return;
+      }
+      var d = r.data || {};
       account.email = d.notification_email || '';
       account.confirmed = !!d.email_verified_at;
       cache.listeners.forEach(function (fn) { fn(); });
@@ -139,7 +147,7 @@ function listenOnce() {
     if (d && typeof d.forEach === 'function') {
       var mine = false;
       d.forEach(function (x) { if (x === 'ghii') mine = true; });
-      if (mine && cache.session) { account.key = null; readAccount(cache.session); }
+      if (mine && cache.session) { account.key = null; forgetOwnProfile(); readAccount(cache.session); }
     }
     // The SPA names the domains in an array and the served live library in a Set; either one that
     // names none of ours is somebody else's change. A missing or null list means "anything".
@@ -182,6 +190,7 @@ export function readAiState(session, onChange) {
 export function forgetAiState() {
   cache.key = null; cache.data = null; cache.pending = null; cache.session = null;
   account.key = null; account.email = null; account.confirmed = false;
+  forgetOwnProfile();
 }
 
 // ── Icons: inline SVG in currentColor, so they follow the pill's ink in every theme ──

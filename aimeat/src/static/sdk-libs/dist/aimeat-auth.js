@@ -3475,10 +3475,10 @@
     var step = steps[view];
     return { view, state: step && typeof step.keep === "function" ? step.keep() : null };
   }
-  function resumeView(steps, kept) {
-    if (!kept || kept.view === "login" || kept.state == null) return;
-    var step = steps[kept.view];
-    if (step && typeof step.resume === "function") step.resume(kept.state);
+  function resumeView(steps, kept2) {
+    if (!kept2 || kept2.view === "login" || kept2.state == null) return;
+    var step = steps[kept2.view];
+    if (step && typeof step.resume === "function") step.resume(kept2.state);
   }
 
   // src/static/sdk-libs/auth/modal.js
@@ -3526,13 +3526,13 @@
       if (next === lang) return;
       writeLang(next);
       var vals = captureInputs();
-      var kept = keepView(steps);
+      var kept2 = keepView(steps);
       loadModalI18n(next).then(function(fresh) {
         lang = next;
         if (fresh && Object.keys(fresh).length) i = fresh;
         render(false);
         restoreInputs(vals);
-        resumeView(steps, kept);
+        resumeView(steps, kept2);
       });
     }
     function busyOrAway() {
@@ -4106,23 +4106,66 @@
     }
   }
 
+  // src/static/sdk-libs/auth/own-profile.js
+  var kept = { key: null, answer: null };
+  function keyOf(session) {
+    return session && session.jwt ? String(session.jwt) + "|" + (session._app || "") : null;
+  }
+  function refusalOf(err) {
+    return { ok: false, error: { code: err && err.code || "READ_FAILED", message: err && err.message || String(err) } };
+  }
+  function ownProfile(session, read) {
+    var key = keyOf(session);
+    var run = function() {
+      var p;
+      try {
+        p = Promise.resolve(read());
+      } catch (e) {
+        p = Promise.reject(e);
+      }
+      return p.then(function(body) {
+        return body;
+      }, refusalOf);
+    };
+    if (!key) return run();
+    if (kept.key !== key || !kept.answer) {
+      var answer = run();
+      kept.key = key;
+      kept.answer = answer;
+      answer.then(function(body) {
+        if ((!body || !body.ok) && kept.answer === answer) kept.answer = null;
+      });
+    }
+    return kept.answer;
+  }
+  function forgetOwnProfile() {
+    kept.key = null;
+    kept.answer = null;
+  }
+
   // src/static/sdk-libs/auth/ai-state.js
   var cache = { key: null, data: null, pending: null, session: null, listeners: /* @__PURE__ */ new Set() };
   var DOMAINS = ["ai-usage", "ai-providers", "agents"];
-  function keyOf(session) {
+  function keyOf2(session) {
     return session && session.jwt ? session.jwt + "|" + (session._app || "") : null;
   }
   var account = { key: null, email: null, confirmed: false };
   function readAccount(session) {
     if (!session || session._app || !session.jwt) return;
-    var key = keyOf(session);
+    var key = keyOf2(session);
     if (account.key === key) return;
     account.key = key;
     account.email = null;
     account.confirmed = false;
-    authApi("/v1/ghii/me", session.jwt).then(function(r) {
+    ownProfile(session, function() {
+      return authApi("/v1/ghii/me", session.jwt);
+    }).then(function(r) {
       if (account.key !== key) return;
-      var d = r && r.data || {};
+      if (!r || !r.ok) {
+        console.debug("[aimeat-auth] the account email was not read:", r && r.error);
+        return;
+      }
+      var d = r.data || {};
       account.email = d.notification_email || "";
       account.confirmed = !!d.email_verified_at;
       cache.listeners.forEach(function(fn) {
@@ -4143,7 +4186,7 @@
     return p.scopes.indexOf("ai:use") >= 0 || p.scopes.indexOf("ai:*") >= 0 || p.scopes.indexOf("*") >= 0;
   }
   function fetchState(session) {
-    var key = keyOf(session);
+    var key = keyOf2(session);
     if (!tokenReadsAiState(session)) {
       cache.data = { unavailable: true, reason: "SCOPE_DENIED", refused: true };
       cache.pending = null;
@@ -4180,6 +4223,7 @@
         });
         if (mine && cache.session) {
           account.key = null;
+          forgetOwnProfile();
           readAccount(cache.session);
         }
       }
@@ -4192,13 +4236,13 @@
       }
       if (cache.data && cache.data.unavailable && cache.data.refused) return;
       var s = cache.session;
-      if (s && keyOf(s) === cache.key && !cache.pending) fetchState(s);
+      if (s && keyOf2(s) === cache.key && !cache.pending) fetchState(s);
     };
     window.addEventListener("aimeat-live-update", invalidate);
     window.addEventListener("aimeat-ai-used", invalidate);
   }
   function readAiState(session, onChange) {
-    var key = keyOf(session);
+    var key = keyOf2(session);
     if (!key) return null;
     if (onChange) cache.listeners.add(onChange);
     listenOnce();
@@ -4219,6 +4263,7 @@
     account.key = null;
     account.email = null;
     account.confirmed = false;
+    forgetOwnProfile();
   }
   var BOLT = "M13 2 3 14h9l-1 8 10-12h-9l1-8z";
   var GLYPH = {
@@ -5341,15 +5386,16 @@
       }
     }
     function read(s, forWho) {
-      var answer;
-      try {
-        answer = Promise.resolve(s.fetch("/v1/ghii/me"));
-      } catch (e) {
-        answer = Promise.reject(e);
-      }
-      answer.then(function(body) {
+      ownProfile(s, function() {
+        return s.fetch("/v1/ghii/me");
+      }).then(function(body) {
         if (who !== forWho) return;
-        if (!body || !body.ok || !body.data) return;
+        if (!body || !body.ok || !body.data) {
+          if (body && body.error && body.error.code === "READ_FAILED") {
+            console.warn("[aimeat-auth] Reading the display settings failed; dates follow the browser:", body.error.message);
+          }
+          return;
+        }
         var r = body.data.region || null;
         var z = body.data.timezone || null;
         keep.save(KEEP_KEY, { who: forWho, region: r, timezone: z });
@@ -5382,10 +5428,10 @@
       if (id !== who) {
         who = id;
         asked = false;
-        var kept = keep.load(KEEP_KEY);
-        var mine = kept && kept.who === id;
-        region = mine ? kept.region || null : null;
-        timezone = mine ? kept.timezone || null : null;
+        var kept2 = keep.load(KEEP_KEY);
+        var mine = kept2 && kept2.who === id;
+        region = mine ? kept2.region || null : null;
+        timezone = mine ? kept2.timezone || null : null;
       }
       if (!asked) {
         asked = true;

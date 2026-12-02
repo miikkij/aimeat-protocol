@@ -26,9 +26,12 @@
  *   var prefs = makeDisplayPrefs(function () { return auth.getSession(); });
  *   auth.displayPrefs = prefs.current; on('logout', prefs.forget);
  * @version-history
+ *   v1.0.1 — 2026-12-02 — The profile is read through own-profile.js, so the popup's account email and
+ *     these settings share one GET /v1/ghii/me per session.
  *   v1.0.0 — 2026-11-05 — Initial (codebase analysis 2026-11-03, decision 10b of 2026-11-05).
  */
 import { save, load, remove } from './crypto.js';
+import { ownProfile } from './own-profile.js';
 
 /** The localStorage key (crypto.js adds its `aimeat_` prefix). */
 var KEEP_KEY = 'display-prefs';
@@ -64,13 +67,17 @@ export function makeDisplayPrefs(getSession, store) {
 
   /** @param {any} s @param {string} forWho */
   function read(s, forWho) {
-    /** @type {Promise<any>} */ var answer;
-    try { answer = Promise.resolve(s.fetch('/v1/ghii/me')); } catch (e) { answer = Promise.reject(e); }
-    answer.then(function (body) {
+    // The read ai-state.js makes for the same session, shared (own-profile.js).
+    ownProfile(s, function () { return s.fetch('/v1/ghii/me'); }).then(function (body) {
       // Signed out, or somebody else signed in, while the read was on its way.
       if (who !== forWho) return;
       // A refusal is not "no preference": keep what is there.
-      if (!body || !body.ok || !body.data) return;
+      if (!body || !body.ok || !body.data) {
+        if (body && body.error && body.error.code === 'READ_FAILED') {
+          console.warn('[aimeat-auth] Reading the display settings failed; dates follow the browser:', body.error.message);
+        }
+        return;
+      }
       var r = body.data.region || null;
       var z = body.data.timezone || null;
       keep.save(KEEP_KEY, { who: forWho, region: r, timezone: z });
