@@ -364,12 +364,20 @@ async function main() {
             const one = (await on('apex', '/')).body;
             const two = (await on('apex', '/')).body;
             const mark = `/components/Mark.js?v=${tagOf('/components/Mark.js')}`;
-            const poster = `/css/poster.css?v=${tagOf('/css/poster.css')}`;
             const landing = `/views/landing.js?v=${tagOf('/views/landing.js')}`;
-            for (const want of [mark, poster, landing]) {
+            for (const want of [mark, landing]) {
                 assert(one.includes(`"${want}"`), `${want} not in the shell`);
                 assert(two.includes(`"${want}"`), `${want} not in the second answer`);
             }
+            // The stylesheets are joined into one file named by its content hash (utils/stylesheet-bundle.ts):
+            // the same address on every request, kept by the browser for good, poster.css inside it.
+            const sheetOf = (html: string) => /<link rel="stylesheet" href="(\/css\/bundle\/[0-9a-f]{16}\.css)">/.exec(html)?.[1];
+            const sheet = sheetOf(one);
+            assert(!!sheet && sheet === sheetOf(two), `the joined sheet: ${sheet} then ${sheetOf(two)}`);
+            const css = await on('apex', sheet!);
+            assert(css.status === 200 && css.body.includes('/* /css/poster.css */'), `joined sheet ${css.status}, poster.css inside: ${css.body.includes('/* /css/poster.css */')}`);
+            assert(/immutable/.test(css.header('cache-control') ?? ''), `cache-control ${css.header('cache-control')}`);
+            assert(!/<link rel="stylesheet" href="\/css\/poster\.css/.test(one), 'poster.css is still linked on its own');
             const build = /<meta name="aimeat-build" content="([^"]+)">/.exec(one)?.[1] ?? '';
             const stamped = one.match(new RegExp(`"[^"]+\\.(?:m?js|css)\\?v=${build}"`, 'g')) ?? [];
             assert(build !== '' && stamped.length === 0, `assets still carry the build stamp ${build}: ${stamped.slice(0, 5).join(' ')}`);

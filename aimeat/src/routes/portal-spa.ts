@@ -22,6 +22,8 @@
  *   const spaPath = resolvePublicFile('spa.html');
  *   if (spaPath) serveSpa(res, spaPath, config, '/v1/glossary');
  * @version-history
+ *   v1.19.0 — 2026-12-02 — The shell's stylesheet links are joined, run by run, into one file each
+ *     (utils/stylesheet-bundle.ts): a first visit made 273 stylesheet requests.
  *   v1.18.1 — 2026-11-28 — window.__SITE says `anonymous: true` when the node gives the shared
  *     anonymous identity its read scopes (config.anonymousMode), so a view asks for that identity
  *     only where a read with it can succeed.
@@ -90,6 +92,7 @@ import { SIGN_IN_STEP_PATHS } from '../data/sign-in-steps.js';
 import { pageBuildId, runningBuild } from '../utils/build-stamp.js';
 import { publicAssetVersioner, type AssetVersioner } from '../utils/asset-version.js';
 import { relativeModulePaths, addModulesToImportmap } from '../utils/relative-modules.js';
+import { bundleStylesheets } from '../utils/stylesheet-bundle.js';
 
 /**
  * The site-link block handed to the browser, with empty entries dropped so the injected
@@ -317,6 +320,9 @@ export function serveSpa(
   // browser like the rest (utils/relative-modules.ts).
   html = addModulesToImportmap(html, relativeModulesOf(dirname(spaPath)));
   html = stampAssets(html, v, assetVersionOf);
+  // The shell's 271 stylesheet links become a few: each run of consecutive sheets is one file
+  // (utils/stylesheet-bundle.ts), served at /css/bundle/<hash>.css by server-bootstrap/static-files.ts.
+  html = bundleStylesheets(html, dirname(spaPath));
 
   res.setHeader('Cache-Control', 'no-cache');
   res.type('text/html').send(html);

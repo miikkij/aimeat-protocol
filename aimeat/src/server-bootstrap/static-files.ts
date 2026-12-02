@@ -11,6 +11,8 @@
  *   - setupStaticFiles() -- main entry, applied during server bootstrap
  *   - STATIC_HTML_REDIRECTS -- map of legacy .html paths to canonical /v1/ routes
  * @version-history
+ *   v1.22.0 -- 2026-12-02 -- GET /css/bundle/<hash>.css serves the shell's joined stylesheets
+ *     (utils/stylesheet-bundle.ts), immutable for a year.
  *   v1.21.0 -- 2026-12-02 -- WebKit before 16.4 (utils/old-webkit.ts) gets blob: in script-src: the
  *     import map polyfill spa.html loads for it runs modules from blob: URLs, and that WebKit does not
  *     give them the nonce. Every other browser's policy is unchanged.
@@ -108,6 +110,7 @@ import { appOriginServiceWorker, appOriginOfflineWorker } from '../utils/app-sw-
 import { appFrameHostScript, appFrameCoreScript } from '../utils/app-frame-assets.js';
 import { pageOriginOf } from '../services/html-page.js';
 import { lacksImportMaps } from '../utils/old-webkit.js';
+import { stylesheetBundle } from '../utils/stylesheet-bundle.js';
 
 /**
  * This module's own directory, which is what asset-dirs.ts measures the asset trees against:
@@ -331,6 +334,16 @@ export function setupStaticFiles(app: express.Express, config: AimeatConfig): vo
         serveSpa(res, spaFile, config);
       });
     }
+
+    // The shell's joined stylesheets (utils/stylesheet-bundle.ts). The address is the content hash, so
+    // the browser keeps it for good; a hash this process has not built is rebuilt from the shell.
+    app.get('/css/bundle/:file', (req, res, next) => {
+      const m = /^([0-9a-f]{16})\.css$/.exec(String(req.params.file));
+      const text = m ? stylesheetBundle(m[1], spaFile, publicDir) : undefined;
+      if (text === undefined) { next(); return; }
+      res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+      res.type('text/css').send(text);
+    });
 
     // /index.html is the front page's conventional second address. There is no such file, so it
     // answered 404, and Google had found the address (TARGET-091 Y2, Search Console 2026-11-05). One
