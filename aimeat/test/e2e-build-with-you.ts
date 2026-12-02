@@ -346,6 +346,12 @@ try {
             assert(!read.text.includes('RK-0000-1111-3333'), 'the refusal carries no code');
             const send = await json('/v1/build-with-you/request', bearer(customerToken, { method: 'POST', body: JSON.stringify(spec) }));
             assert(send.status === 403 && send.body.error?.code === 'NOT_THE_BUYER', `another account's send: ${send.status} ${send.text}`);
+            // The same store place's admin page measures no morsel economy: the burn-mint ratio is not
+            // applicable and raises no warning (Solo walk 2026-12-02, B10).
+            const dash = await json('/v1/admin/dashboard', bearer(operatorToken));
+            assert(dash.status === 200, `dashboard ${dash.status}`);
+            assert(dash.body.data.health.burn_mint_ratio.applicable === false, `burn-mint ${JSON.stringify(dash.body.data.health.burn_mint_ratio)}`);
+            assert(!(dash.body.data.warnings ?? []).some((w: any) => w.metric === 'burn_mint_ratio'), `warnings ${JSON.stringify(dash.body.data.warnings)}`);
         } finally {
             await put('site.purchase_plan', '');
             await put('site.build_code', '');

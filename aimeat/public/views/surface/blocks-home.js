@@ -116,9 +116,9 @@ import { InstallCta } from '/components/InstallCta.js';
 import { McpQuickConnect } from '/components/McpInstall.js';
 import { listApps } from '/js/services/apps.js';
 import { swallowed } from '/js/swallowed.js';
-import { storeHref, storeOpensSoon, storeSoonCode, customerNode } from '/js/site.js';
+import { storeHref, storeOpensSoon, storeSoonCode, customerNode, storeOrdersHref } from '/js/site.js';
 import { aiCredit, topupHref } from '/js/ai-credit.js';
-import { Actions, Loud } from '/components/Action.js';
+import { Action, Actions, Loud } from '/components/Action.js';
 import { money } from '/js/format.js';
 import { LinkLine } from '/components/LinkLine.js';
 import { OwnAimeat } from '/components/OwnAimeat.js';
@@ -138,6 +138,17 @@ const identityOf = (session) =>
  * a buyer who wants more before it runs out found no way to buy it (v28 #19). Nothing on a node the
  * store did not sell (ai-credit.js).
  */
+/**
+ * "Orders and invoices" under the buyer's name, on every visit. It stood only in the welcome, which
+ * leaves the home once the person's AI is connected, and then only Settings had it (Solo walk
+ * 2026-12-02, B6). The buyer's alone (place-buyer.js); nothing where the store gave no orders address.
+ */
+function OrdersLine(/** @type {{ buyer: boolean }} */ { buyer }) {
+  const orders = buyer ? storeOrdersHref(getLocale()) : '';
+  if (!orders) return null;
+  return html`<${Actions}><${Action} small soft href=${orders} newTab>${tr('profile.landing.ordersInvoices', 'Orders and invoices')}<//><//>`;
+}
+
 function CreditPlate(/** @type {{ buyer: boolean }} */ { buyer }) {
   // The credit and its top-up are the buyer's: a person the buyer invited sees neither (place-buyer.js).
   const customer = customerNode() && buyer;
@@ -177,7 +188,7 @@ export function NameplateBlock(/** @type {{ ctx?: any, props?: Record<string, an
     name=${idOnly ? '' : state.displayName}
     owner=${state.owner}
     identity=${customerNode() ? '' : identityOf(ctx?.session) ?? state.ghii}
-    plate=${html`<${AccountEmailLine} /><${CreditPlate} buyer=${placeBuyer(ctx?.session)} />`}
+    plate=${html`<${AccountEmailLine} /><${CreditPlate} buyer=${placeBuyer(ctx?.session)} /><${OrdersLine} buyer=${placeBuyer(ctx?.session)} />`}
     onOpenSettings=${ctx?.openSettings} />`;
 }
 

@@ -10,6 +10,7 @@
  *   config side by side with the words that take you to their pages.
  * @structure OverviewTab({ data, switchPage }) — status section · numeral strip · economy + config
  * @version-history
+ *   v3.1.0 -- 2026-12-02 -- The burn-mint row is left out where the node says it is not applicable.
  *   v3.0.0 -- 2026-09-27 -- Library components only: the status is the Verdict with the Readings
  *     beside it, the strip the FigureStrip whose figures are doors, the sections Section, the
  *     economy and config rows Readings (shared.js EconRow is gone), side by side in Columns. The
@@ -92,7 +93,8 @@ export default function OverviewTab(props) {
       <${Verdict} word=${h_.status} tone=${STATUS_TONE[h_.status]} line=${alertLine}
         stamp=${`${t('dashboard.uptime')}: ${fmtUp(d.uptime_seconds)} · ${t('dashboard.storage')}: ${d.storage_type}`}>
         <${Readings} rows=${[
-          metricRow('burn_mint_ratio', 'healthBurnMintRatio', 'ovWhyBurnMint', h_.burn_mint_ratio),
+          // Left out where there is no morsel economy to measure (nothing minted, or a store place).
+          h_.burn_mint_ratio.applicable !== false && metricRow('burn_mint_ratio', 'healthBurnMintRatio', 'ovWhyBurnMint', h_.burn_mint_ratio),
           metricRow('agent_churn_rate_30d', 'healthAgentChurn', 'ovWhyChurn', h_.agent_churn_rate_30d),
           metricRow('work_expiry_rate_30d', 'healthWorkExpiry', 'ovWhyExpiry', h_.work_expiry_rate_30d),
           metricRow('dispute_rate_30d', 'healthDisputeRate', 'ovWhyDispute', h_.dispute_rate_30d),

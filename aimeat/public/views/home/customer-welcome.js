@@ -16,6 +16,8 @@
  * @structure CustomerWelcome({ session, initialized })
  * @usage html`<${CustomerWelcome} session=${session} initialized=${state.initialized} />`
  * @version-history
+ *   v1.4.1 — 2026-12-02 — The orders link left the welcome for the nameplate, where the buyer has it on
+ *     every visit (views/surface/blocks-home.js OrdersLine; Solo walk, B6).
  *   v1.4.0 — 2026-12-02 — What was bought and the orders link are the buyer's only (place-buyer.js): a
  *     person the buyer invited gets the welcome and the steps without them (Solo walk, A1).
  *   v1.3.1 — 2026-11-07 — The lead's fallback follows the new story (docs/AIMEAT-Story.md): connecting multiplies what the AI can do.
@@ -34,8 +36,8 @@
 import { h } from 'preact';
 import htm from 'htm';
 const html = htm.bind(h);
-import { t, getLocale } from '/js/i18n.js';
-import { customerNode, siteLink, storeOrdersHref, contactHref } from '/js/site.js';
+import { t } from '/js/i18n.js';
+import { customerNode, siteLink, contactHref } from '/js/site.js';
 import { Band, BandNote } from '/components/Band.js';
 import { NamedRow } from '/components/NamedRow.js';
 import { IndexList, IndexStep } from '/components/NumberedIndex.js';
@@ -74,7 +76,6 @@ export function CustomerWelcome({ session, initialized }) {
   const buyer = placeBuyer(session);
   const plan = siteLink('purchasePlan');
   const pkg = siteLink('purchasePackage');
-  const orders = buyer ? storeOrdersHref(getLocale()) : '';
   const support = contactHref(tr('profile.landing.supportSubject', 'Help with my AIMEAT')) || '/v1/help';
   const bought = (pkg
     ? tr('home.buyerWelcome.boughtPackage', 'You bought AIMEAT {plan} with the package {package}.')
@@ -116,7 +117,6 @@ export function CustomerWelcome({ session, initialized }) {
       <//>
 
       <${Actions}>
-        ${orders && html`<${Action} small soft href=${orders} newTab>${tr('profile.landing.ordersInvoices', 'Orders and invoices')}<//>`}
         <${Action} small soft href=${support}>${tr('profile.landing.contactSupport', 'Contact support')}<//>
         <${Action} small soft href="/v1/profile">${tr('home.buyerWelcome.settings', 'Settings')}<//>
       <//>

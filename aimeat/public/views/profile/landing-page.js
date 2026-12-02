@@ -17,6 +17,8 @@
  *   - PresencePill + PresenceDialog — header status pill that opens the availability settings dialog
  *   - LandingPage — main orchestrator (default export)
  * @version-history
+ *   v3.30.0 — 2026-12-02 — A ?tab= no page answers (or such a tab remembered in this browser tab) opens the
+ *     overview: ?tab=people drew the bare word as the whole page (Solo walk 2026-12-02, B11).
  *   v3.29.0 — 2026-11-30 — Every menu row passes its mark (the item's, the overview's, the customer's
  *     two links, the admin link), for the menu's column of marks (SettingsFrame v1.4.0).
  *   v3.28.0 — 2026-11-26 — The overview's "Waiting for you" gets the answer the menu counts from
@@ -233,6 +235,9 @@ export function tierLevel(tier) {
 /* ───── Main landing page ───── */
 
 export default function LandingPage({ tier, stats, homeUsage, homeAgents, session, showToast, renderTab, getTabLabel }) {
+  // A tab id a page answers: one in the menu, or one the profile's registry names (getTabLabel gives
+  // an unknown id back unchanged).
+  const knownTab = useCallback((id) => !!SIDEBAR_ITEM_BY_ID[id] || (typeof getTabLabel === 'function' && getTabLabel(id) !== id), [getTabLabel]);
   const [apps, setApps] = useState([]);
   const [editOpen, setEditOpen] = useState(false);
   const [pwOpen, setPwOpen] = useState(false);
@@ -249,7 +254,9 @@ export default function LandingPage({ tier, stats, homeUsage, homeAgents, sessio
       // An old address of an item that moved tab (?tab=offers&product=…) names its new tab first (WP11).
       redirectMovedTab();
       const asked = canonicalTab(new URLSearchParams(window.location.search).get('tab'));
-      if (asked) {
+      // A tab no page answers (?tab=people, typed or from an old link) opens the overview: it drew
+      // the bare word as the whole page (Solo walk 2026-12-02, B11).
+      if (asked && knownTab(asked)) {
         const v = { tabId: asked, slot: 'main' };
         try { sessionStorage.setItem('aimeat-profile-tab', JSON.stringify(v)); } catch { /* noop */ }   // eslint-disable-line aimeat/no-silent-catch -- noop
         return v;
@@ -257,7 +264,7 @@ export default function LandingPage({ tier, stats, homeUsage, homeAgents, sessio
       const saved = sessionStorage.getItem('aimeat-profile-tab');
       if (saved) {
         const parsed = JSON.parse(saved);
-        if (parsed && parsed.tabId && parsed.slot) return { ...parsed, tabId: canonicalTab(parsed.tabId) };
+        if (parsed && parsed.tabId && parsed.slot && knownTab(canonicalTab(parsed.tabId))) return { ...parsed, tabId: canonicalTab(parsed.tabId) };
       }
     // eslint-disable-next-line aimeat/no-silent-catch -- ignore
     } catch { /* ignore */ }
@@ -455,7 +462,7 @@ export default function LandingPage({ tier, stats, homeUsage, homeAgents, sessio
       const tabId = canonicalTab(new URLSearchParams(window.location.search).get('tab'));
       fromPopRef.current = true;
       try {
-        if (tabId && !(INFRA_TAB_IDS.has(tabId) && !isOperator)) {
+        if (tabId && knownTab(tabId) && !(INFRA_TAB_IDS.has(tabId) && !isOperator)) {
           const v = { tabId, slot: 'main' };
           try { sessionStorage.setItem('aimeat-profile-tab', JSON.stringify(v)); } catch { /* noop */ }   // eslint-disable-line aimeat/no-silent-catch -- noop
           setOpenView(v);
@@ -477,7 +484,7 @@ export default function LandingPage({ tier, stats, homeUsage, homeAgents, sessio
       window.removeEventListener('popstate', onPop);
       window.removeEventListener('aimeat-navigated', onNavigated);
     };
-  }, [isOperator]);
+  }, [isOperator, knownTab]);
 
   /* On first mount, reflect a sessionStorage/?tab=-restored tab in the URL via
    * replaceState so there is a consistent /v1/profile?tab= entry for Back to return to. The id

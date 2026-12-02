@@ -12,6 +12,8 @@
  *   - imports adminConfig/Monitoring/Agents/Maintenance/Economy/Memory sub-routers
  *
  * @version-history
+ *   2026-12-02 -- The dashboard's burn-mint ratio is not applicable (`applicable: false`, no warning, no
+ *     effect on the status) when nothing was minted in 30 days or on a store place (Solo walk, B10).
  *   2026-11-15 -- adminTestMoneyRouter mounted: GET /v1/admin/test-money/ledger, the test money books (audit M139).
  *   2026-11-13 -- GET /v1/admin/dashboard reads the agents, actions, boards, work items and the 24-hour count
  *     through services/node-admin/activity.ts, which aimeat_admin_stats reads too (structure programme 2026-11, unit 2b).
@@ -456,7 +458,13 @@ export function adminRouter(
         }
 
         // Thresholds per RFC Table 14.3
-        const bmrZone = evaluateThreshold('burn_mint_ratio', burnMintRatio, 0, 0.1, 'below');
+        // The burn-mint ratio measures a morsel economy, and there is none to measure when nothing was
+        // minted in the window (the ratio is then 0, which read as danger) or on a place the store sold,
+        // whose morsels only pace its owner's own agents. Neither raises a warning or the overall status;
+        // the page leaves the row out (`applicable: false`). A new Solo place's admin page opened on a red
+        // DANGER about burned morsels (Solo walk 2026-12-02, B10).
+        const bmrApplicable = minted30d > 0 && !(config.siteLinks?.purchasePlan ?? '').trim();
+        const bmrZone: HealthZone = bmrApplicable ? evaluateThreshold('burn_mint_ratio', burnMintRatio, 0, 0.1, 'below') : 'healthy';
         const churnZone = evaluateThreshold('agent_churn_rate_30d', agentChurnRate, 0.3, 0.5, 'above');
         const expiryZone = evaluateThreshold('work_expiry_rate_30d', workExpiryRate, 0.1, 0.25, 'above');
         const disputeZone = evaluateThreshold('dispute_rate_30d', disputeRate, 0.05, 0.15, 'above');
@@ -471,7 +479,7 @@ export function adminRouter(
             storage_type: config.storageProvider,
             health: {
                 status: overallHealth,
-                burn_mint_ratio: { value: burnMintRatio, zone: bmrZone },
+                burn_mint_ratio: { value: burnMintRatio, zone: bmrZone, applicable: bmrApplicable },
                 agent_churn_rate_30d: { value: agentChurnRate, zone: churnZone },
                 work_expiry_rate_30d: { value: workExpiryRate, zone: expiryZone },
                 dispute_rate_30d: { value: disputeRate, zone: disputeZone },
