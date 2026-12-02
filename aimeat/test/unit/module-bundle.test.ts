@@ -8,14 +8,16 @@
  *   entries at their bundles; a source checkout whose modules changed after bundling is served as
  *   its files.
  * @version-history
+ *   v1.1.0 — 2026-12-02 — resolvePublicId with Linux paths: an entry under the public root is a file,
+ *     not a URL path (the production build failed with UNRESOLVED_ENTRY).
  *   v1.0.0 — 2026-12-02 — Initial.
  */
 import { describe, expect, it, beforeAll, afterAll } from 'vitest';
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, readdirSync, rmSync, utimesSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, posix } from 'node:path';
 import { tmpdir } from 'node:os';
 // @ts-expect-error -- a plain .mjs script without type declarations
-import { bundleSpa, shellEntries } from '../../scripts/bundle-spa.mjs';
+import { bundleSpa, shellEntries, resolvePublicId } from '../../scripts/bundle-spa.mjs';
 import { loadModuleBundles, bundledImportmap } from '../../src/utils/module-bundle.js';
 
 let dir: string;
@@ -95,5 +97,32 @@ describe('bundledImportmap', () => {
     loadModuleBundles(empty, true);
     expect(bundledImportmap(SHELL, empty)).toBe(SHELL);
     rmSync(empty, { recursive: true, force: true });
+  });
+});
+
+describe('resolvePublicId on a Linux build machine', () => {
+  // The production build runs on Linux, where a file path starts with `/` as a URL path does.
+  const root = '/data/services/aimeat-build/aimeat/dist/public';
+  const files = new Set([`${root}/js/services/auth.js`, `${root}/js/api.js`]);
+  const deps = { exists: (p: string) => files.has(p), path: posix };
+
+  it('keeps an entry that is a file under the public root as that file', () => {
+    expect(resolvePublicId(`${root}/js/services/auth.js`, root, deps)).toBe(`${root}/js/services/auth.js`);
+  });
+
+  it('resolves a URL path import to its file under the public root', () => {
+    expect(resolvePublicId('/js/api.js', root, deps)).toBe(`${root}/js/api.js`);
+    expect(resolvePublicId('/js/api.js?v=abc', root, deps)).toBe(`${root}/js/api.js`);
+  });
+
+  it('keeps preact, /lib/, /v1/ and a path that is no file outside', () => {
+    expect(resolvePublicId('preact', root, deps)).toEqual({ id: 'preact', external: true });
+    expect(resolvePublicId('/lib/htm@3.js', root, deps)).toEqual({ id: '/lib/htm@3.js', external: true });
+    expect(resolvePublicId('/v1/libs/aimeat-auth.js', root, deps)).toEqual({ id: '/v1/libs/aimeat-auth.js', external: true });
+    expect(resolvePublicId('/js/missing.js', root, deps)).toEqual({ id: '/js/missing.js', external: true });
+  });
+
+  it('leaves a relative import to rolldown', () => {
+    expect(resolvePublicId('./rows.js', root, deps)).toBeNull();
   });
 });

@@ -27,6 +27,8 @@
  *   `tree` is the module tree's size and mtime key (treeKey below); a source checkout uses the
  *   bundles only while the tree still matches, so an edited module is served as itself.
  * @version-history
+ *   v1.0.1 — 2026-12-02 — resolvePublicId reads a file path under the public root before a URL path: on
+ *     Linux both start with `/`, and every entry was made external (UNRESOLVED_ENTRY on the production build).
  *   v1.0.0 — 2026-12-02 — Initial.
  */
 import { rolldown } from 'rolldown';
@@ -62,6 +64,33 @@ export function treeKey(publicDir) {
   return `${n}:${size}:${Math.floor(latest)}`;
 }
 
+/**
+ * What an import in a public module names, for rolldown's resolveId: a file under the public root, an
+ * external import, or null for rolldown's own resolution (a relative path).
+ *
+ * A file path under the root is checked FIRST. On Linux an entry and a resolved import are absolute
+ * paths that start with `/`, as a URL path does; read as a URL path, `/data/…/public/js/api.js` became
+ * `<root>/data/…`, which does not exist, so every entry was made external and the production build
+ * failed with UNRESOLVED_ENTRY (2026-12-02). On Windows the path starts with a drive letter, so the
+ * mistake never showed there.
+ * @param {string} id
+ * @param {string} root  the public directory, absolute
+ * @param {{ exists?: (p: string) => boolean, path?: typeof import('node:path') }} [deps]
+ * @returns {string | { id: string, external: true } | null}
+ */
+export function resolvePublicId(id, root, deps = {}) {
+  const exists = deps.exists ?? existsSync;
+  const p = deps.path ?? { resolve, sep };
+  if (EXTERNAL_BARE.has(id)) return { id, external: true };
+  if (id.startsWith(root + p.sep)) return exists(id) ? id : { id, external: true };
+  if (!id.startsWith('/')) return null;
+  const urlPath = id.split('?')[0];
+  if (urlPath.startsWith('/lib/') || urlPath.startsWith('/v1/')) return { id, external: true };
+  const file = p.resolve(root, '.' + urlPath);
+  if (file.startsWith(root + p.sep) && exists(file)) return file;
+  return { id, external: true };
+}
+
 export async function bundleSpa(publicDir) {
   const root = resolve(publicDir);
   const shell = readFileSync(join(root, 'spa.html'), 'utf-8');
@@ -75,15 +104,7 @@ export async function bundleSpa(publicDir) {
     transform: { target: 'safari15' },
     plugins: [{
       name: 'aimeat-public',
-      resolveId(id) {
-        if (EXTERNAL_BARE.has(id)) return { id, external: true };
-        if (!id.startsWith('/')) return null;
-        const path = id.split('?')[0];
-        if (path.startsWith('/lib/') || path.startsWith('/v1/')) return { id, external: true };
-        const file = resolve(root, '.' + path);
-        if (file.startsWith(root + sep) && existsSync(file)) return file;
-        return { id, external: true };
-      },
+      resolveId(id) { return resolvePublicId(id, root); },
     }],
   });
   const core = (id) => {
