@@ -6,6 +6,7 @@
  *   counting the ceiling depends on; e2e-chat-agent holds the turn around it.
  * @usage cd aimeat && pnpm exec vitest run test/unit/chat-turn-guard.test.ts
  * @version-history
+ *   v1.4.0 — 2026-12-02 — An app turn's extra rounds; the shared-data and owner sentences (Solo walk).
  *   v1.3.1 — 2026-10-31 — The sentences between steps are in the person's language (crew36).
  *   v1.3.0 — 2026-10-31 — The publish ends the turn, and the node knows the published app's address
  *     only from a publish (crew34 K35).
@@ -83,6 +84,28 @@ describe('TurnWatch', () => {
         w.observe({ kind: 'tool_call', id: 'a', status: 'completed' }, 6);
         expect(w.reached(TURN_LIMITS.wrapUpMs)).toBeNull();
     });
+
+    it('gives a turn that took a genre the rounds an app needs, and no other turn (Solo walk A4)', () => {
+        // Four rounds: the specification, the shared place, the genre, the publish.
+        const rounds = (w: TurnWatch, genre: boolean) => {
+            const titles = ['aimeat: aimeat handbook get', 'aimeat: aimeat organism list',
+                genre ? 'aimeat: aimeat app template get' : 'aimeat: aimeat discover', 'aimeat: aimeat app publish'];
+            titles.forEach((title, i) => {
+                w.observe(thought, i);
+                w.observe(call(`r${i}`, title), i);
+                w.observe({ kind: 'tool_call', id: `r${i}`, status: 'completed' }, i);
+            });
+        };
+        const app = new TurnWatch({ toolCalls: 12, rounds: 3, ms: 100_000 }, 0);
+        rounds(app, true);
+        expect(app.reached(10)).toBeNull();
+        const other = new TurnWatch({ toolCalls: 12, rounds: 3, ms: 100_000 }, 0);
+        rounds(other, false);
+        expect(other.reached(10)).toBe('rounds');
+        // The extra rounds end too: three more past the main phase's three.
+        for (let i = 0; i < TURN_LIMITS.appExtraRounds; i++) { app.observe(thought, 20 + i); app.observe(call(`x${i}`, 'aimeat: aimeat discover'), 20 + i); }
+        expect(app.reached(30)).toBe('rounds');
+    });
 });
 
 describe('what the node tells the model', () => {
@@ -121,6 +144,13 @@ describe('what the node tells the model', () => {
         expect(note).toMatch(/When aimeat_app_publish has answered, the app is done/);
         expect(note).toMatch(/do not read it after the publish/);
         expect(wrapUpPrompt('rounds')).toMatch(/publish it now with aimeat_app_publish/);
+    });
+    it('the turn note keeps an app two people use in one shared set, and the person is the owner (Solo walk A4, C18)', () => {
+        const note = turnNote();
+        expect(note).toMatch(/someone else uses the app too/);
+        expect(note).toMatch(/never each person's own copy/);
+        expect(note).toMatch(/AIMEAT\.atelier\.workspacePicker/);
+        expect(note).toMatch(/never "your owner"/);
     });
     it('the node knows the address of an app the turn published, and only from a publish (crew34 K35)', () => {
         const card = { kind: 'app', url: 'https://ostoslista.example.io/' };

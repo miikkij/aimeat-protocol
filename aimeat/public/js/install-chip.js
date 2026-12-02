@@ -14,6 +14,7 @@
  *   prompt on click
  * @usage <script src="/js/install-chip.js" defer></script> (injected at serve time)
  * @version-history
+ *   v1.5.0 — 2026-12-02 — The words follow the app's own language (<html lang>) before the browser's.
  *   v1.4.0 — 2026-10-18 — Placed after the app-info mark too (--aimeat-mark-info-w); the tucked row
  *     (utils/app-info-badge.ts) hides it with the other optional marks.
  *   v1.3.0 — 2026-10-11 — Placed after the cookie mark too (--aimeat-mark-cookie-w).
@@ -41,8 +42,11 @@
     fi: { install: 'Asenna tämä appi', dismiss: 'Sulje' },
     es: { install: 'Instalar esta app', dismiss: 'Cerrar' },
   };
-  var lang = (navigator.language || '').slice(0, 2);
-  var T = LABELS[lang] || LABELS.en;
+  // The app's own language first (its <html lang>, which the node fills from what the app declares),
+  // then the browser's: a Finnish app opened in an English browser said "Install this app" (Solo walk C17).
+  var pageLang = (document.documentElement.getAttribute('lang') || '').slice(0, 2).toLowerCase();
+  var browserLang = (navigator.language || '').slice(0, 2).toLowerCase();
+  var T = LABELS[pageLang] || LABELS[browserLang] || LABELS.en;
 
   var offer = null;
   var pill = null;

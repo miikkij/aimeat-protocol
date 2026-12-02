@@ -33,6 +33,12 @@
  *   - progressText(locale, step) / stoppedText(locale) / appReadyText(locale, url) — the person's
  *     language, from locales/
  * @version-history
+ *   v1.5.0 — 2026-12-02 — A turn that took a genre (app template get) gets three more rounds, six more
+ *     tool calls and a minute more (TURN_LIMITS.appExtra*): in the Solo walk a family list that the
+ *     spouse sees too ran out of rounds three times and was never published. Two added sentences: an
+ *     app someone else uses keeps one shared set of data in a shared place's workspace, and the
+ *     person is the owner the tools speak of ("ehdotan agentin suoraan omistajallesi" was said to the
+ *     owner). The rest unchanged.
  *   v1.4.3 — 2026-11-02 — The clock line writes the date in the turn's language, not the account's
  *     region (crew74: a fi account on an English page got a Finnish date and answered in Finnish).
  *   v1.4.2 — 2026-11-02 — The sentence asking the model to convert tool answers' UTC times is gone: on
@@ -103,6 +109,15 @@ export const TURN_LIMITS = {
     softToolCalls: 12,
     softRounds: 3,
     softMs: 100_000,
+    /**
+     * What a turn that has started an app (it took a genre: app template get) gets on top of the
+     * main phase: the read, the genre and the publish fill three rounds alone, and an app two people
+     * share needs a round for their shared place too. In the Solo walk (2.12.2026) a shared family
+     * list ran out of rounds three times in a row and was never published.
+     */
+    appExtraRounds: 3,
+    appExtraToolCalls: 6,
+    appExtraMs: 60_000,
     /** The answer phase: past either of these the node stops the turn and says so. */
     wrapUpToolCalls: 3,
     wrapUpMs: 45_000,
@@ -144,8 +159,10 @@ export function turnNote(clock?: string): string {
         'When the person asks for a new agent: read their organisms with aimeat_organism_list (the handbook is not needed for this), and the workspaces of the organism the job needs with aimeat_workspace_list, which takes that organism\'s id. One step of reading is enough; when they have no organisms, go straight on. Then call aimeat_agent_propose in the next step, with a crew_def in the smallest shape its description gives. Propose also when the data the agent needs does not exist yet: then name what is missing in `purpose` and in your answer. Give them the approval address from the answer.',
         'An agent can read the web: give a news agent the tools ["news", "article_fetch", "notify"] (Finnish publishers\' feeds; topics politiikka, kotimaa, paauutiset) and any other subject ["web", "article_fetch", "notify"]. When it runs on a schedule, send `schedule` with the proposal as a five-field cron ("0 7 * * *" every morning at 7), so their one press starts it on that schedule. Its result goes to them by email unless they said otherwise: its last task sends the result with the notify tool, and the proposal\'s scopes include notifications:send. Tell them that, and that they can ask for it in their AIMEAT instead.',
         'When the person asks for an app: finish it in this turn, with their sentence as the whole brief and no interview. Read the build specification once, aimeat_handbook_get with tier "build-app-atelier", and no other part unless the app cannot work without it. Then take a genre with aimeat_app_template_get, one that comes whole in one answer: id "genre-receipt" for a list, "genre-almanac" for a calendar or a log, "genre-departures" for a board of items. Every AIMEAT ships these, so one is always there. When an answer says it has more parts, do not fetch them: build on the first part. Build the page from its `content` and keep every script tag it has, and publish with aimeat_app_publish. A template you did not find is never a reason to stop: write the page yourself from the specification and publish it. Give them `url` from the answer.',
+        'When the person says someone else uses the app too (a spouse, the family, a colleague), its data is one set they share, never each person\'s own copy: the page keeps it in one workspace of a shared place through AIMEAT.organism, and AIMEAT.atelier.workspacePicker picks or creates that workspace when the app first opens, as the build specification says for shared data. Tell them that whoever opens it first chooses the shared place, the other person chooses the same one, and both must be members of it.',
         'When aimeat_app_publish has answered, the app is done: give them its `url` in your next words and end the turn. Their own data is not part of building it, so do not read it after the publish.',
         'The person is signed in here, and an app of their own signs them in by itself when they open it, so never ask them to sign in.',
+        'The person you talk to is the owner the tools speak of: an agent you propose goes to them for approval, so say "you approve it", never "your owner".',
     ].join('\n');
 }
 
@@ -240,14 +257,18 @@ export class TurnWatch {
      * steps, because cancelling a running call or an answer being written loses the work.
      */
     reached(now: number): GuardReason | null {
-        if (this.toolCalls > this.limits.toolCalls) return 'tool_calls';
-        if (this.rounds > this.limits.rounds) return 'rounds';
+        // A turn that has taken a genre is building an app, which the person sees only once it is
+        // published: it gets the rounds an app needs (TURN_LIMITS.appExtra*).
+        const app = this.completed(/\bapp template get\b/);
+        if (this.toolCalls > this.limits.toolCalls + (app ? TURN_LIMITS.appExtraToolCalls : 0)) return 'tool_calls';
+        if (this.rounds > this.limits.rounds + (app ? TURN_LIMITS.appExtraRounds : 0)) return 'rounds';
         const writing = now - this.writingAt < 3_000;
         // A proposal that went through leaves only the answer to write, which is what a stop would
         // ask for anyway; it gets the answer phase's time rather than a cancel and a new round.
         // The same for a published app: what is left is to give the person its address.
         const grace = this.completed(/\b(agent propose|app publish)\b/) ? TURN_LIMITS.wrapUpMs : 0;
-        if (now - this.startedAt > this.limits.ms + grace && !this.inFlight && !writing) return 'time';
+        const appTime = app ? TURN_LIMITS.appExtraMs : 0;
+        if (now - this.startedAt > this.limits.ms + appTime + grace && !this.inFlight && !writing) return 'time';
         return null;
     }
 }
