@@ -19,12 +19,22 @@
  *   that address as a second one a reset code and the username may go to: the code reaches the
  *   mailbox the invitation was sent to, so whoever opened the link gets nothing from it, and the
  *   code coming back is the proof the account was missing.
+ *
+ *   The password reset takes what the person typed in its field the way the sign-in takes it
+ *   (resetAccountName): a username, the account's full identity on this node, or an email address.
+ *   An email address selects the account whose verified address it is, or the one account an
+ *   invitation to it made. The code still goes only to the address the two functions above name,
+ *   and for an account selected by email that is the address the person typed.
  * @structure EMAIL_CHANGED_MESSAGE · recoveryAddressIs · provenRecoveryAddress · invitedRecoveryAddress ·
- *   accountsInvitedAt
+ *   accountsInvitedAt · resetAccountName
  * @usage
  *   if (!(await recoveryAddressIs(storage, ghii, row.emailHash))) refuse 409 EMAIL_CHANGED
  *   const to = provenRecoveryAddress(ghiiRecord) ?? await invitedRecoveryAddress(storage, ghiiRecord); if (to) send(to, ...)
+ *   const name = await resetAccountName(storage, config.nodeId, req.body.username); if (!name) answer as for no account
  * @version-history
+ *   v1.2.0 — 2026-12-02 — resetAccountName: the password reset accepts an email address as the sign-in
+ *     does. An email typed in the reset field was read as a username, matched no account, and the
+ *     answer still said a code was sent.
  *   v1.1.0 — 2026-11-12 — invitedRecoveryAddress and accountsInvitedAt: an account made from an
  *     invitation recovers through the invited address it never confirmed (reported from an
  *     organisation node on 4.3.0).
@@ -32,6 +42,8 @@
  */
 import type { Storage, GHIIRecord } from '../storage/interface.js';
 import { emailHashOf } from './owner/provisioning.js';
+import { resolveOwnerByVerifiedEmail } from './contacts.js';
+import { parseLoginIdentifier } from '../utils/login-identifier.js';
 
 /** The refusal when a code arrives for an address that is no longer the account's recovery address. */
 export const EMAIL_CHANGED_MESSAGE = 'The address changed after this code was sent, so the code no longer proves it. '
@@ -108,4 +120,26 @@ export async function accountsInvitedAt(
     if (rec && await invitedRecoveryAddress(storage, rec)) found.push(rec);
   }
   return found;
+}
+
+/**
+ * The account name a password reset is for, from what was typed in the reset field, or null when it
+ * names no account here. Parsed as the sign-in parses it (utils/login-identifier.ts): a bare name, a
+ * name with this node's id, or an email address. An address selects the account that verified it,
+ * and else the one account an invitation to it made and which never confirmed it (accountsInvitedAt);
+ * with two such accounts it selects none, because the field cannot say which. An identity on another
+ * node is null: its password is reset at its home node.
+ *
+ * The reset request and the reset both resolve the field with this, so the code mailed for an
+ * address is the code the reset with that same address looks up.
+ */
+export async function resetAccountName(storage: Storage, nodeId: string, typed: unknown): Promise<string | null> {
+  if (typeof typed !== 'string' || !typed.trim()) return null;
+  const id = parseLoginIdentifier(typed, nodeId);
+  if (id.kind === 'local') return id.localName || null;
+  if (id.kind !== 'email') return null;
+  const verified = await resolveOwnerByVerifiedEmail(storage, id.localName);
+  if (verified.ok) return verified.ownerName;
+  const invited = await accountsInvitedAt(storage, nodeId, id.localName);
+  return invited.length === 1 ? (invited[0].ownerName ?? invited[0].username) : null;
 }

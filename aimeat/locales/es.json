@@ -20091,7 +20091,7 @@
     "authErrorSecondFactorExpired": "Se acabó el tiempo para escribir el código. Vuelve a iniciar sesión.",
     "authErrorGeneric": "No se pudo iniciar sesión. Inténtalo de nuevo o elige otra forma de iniciar sesión.",
     "resetPasswordTitle": "Restablecer la contraseña",
-    "resetPasswordDesc": "Escribe tu nombre de usuario. El código llega al correo que confirmaste en tu cuenta. Si tu cuenta no tiene correo, no puedes restablecer la contraseña aquí.",
+    "resetPasswordDesc": "Escribe tu nombre de usuario o tu correo. El código llega al correo que confirmaste en tu cuenta. Si tu cuenta no tiene correo, no puedes restablecer la contraseña aquí.",
     "sendResetCode": "Enviar el código",
     "backToLogin": "Volver al inicio de sesión",
     "resetCodeSent": "Si tu cuenta tiene un correo confirmado, te enviamos el código allí. Escríbelo abajo con tu nueva contraseña. Si tu cuenta no tiene correo, no llega ningún código.",

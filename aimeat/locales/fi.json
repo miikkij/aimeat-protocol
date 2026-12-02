@@ -21976,7 +21976,7 @@
     "authErrorSecondFactorExpired": "Koodille varattu aika loppui. Kirjaudu uudelleen.",
     "authErrorGeneric": "Kirjautuminen ei onnistunut. Yritä uudelleen tai valitse toinen tapa kirjautua.",
     "resetPasswordTitle": "Palauta salasana",
-    "resetPasswordDesc": "Kirjoita käyttäjänimesi. Lähetämme palautuskoodin sähköpostiin, jonka olet vahvistanut tilillesi. Jos tililläsi ei ole sähköpostia, et voi palauttaa salasanaa täällä.",
+    "resetPasswordDesc": "Kirjoita käyttäjänimesi tai sähköpostiosoitteesi. Lähetämme palautuskoodin sähköpostiin, jonka olet vahvistanut tilillesi. Jos tililläsi ei ole sähköpostia, et voi palauttaa salasanaa täällä.",
     "sendResetCode": "Lähetä palautuskoodi",
     "backToLogin": "Takaisin kirjautumiseen",
     "resetCodeSent": "Jos tililläsi on vahvistettu sähköposti, lähetimme koodin sinne. Kirjoita koodi ja uusi salasana alle. Jos tililläsi ei ole sähköpostia, koodia ei tule.",

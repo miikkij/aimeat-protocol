@@ -6,6 +6,9 @@
  *   POST /v1/ghii/email/verify, /email/confirm, /password/reset-request, /password/reset,
  *   /password/change, /account/recover. Extracted from src/routes/ghii.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-02 — /password/reset-request and /password/reset take an email address in `username` as the
+ *     sign-in does (services/recovery-address.ts resetAccountName). An address in the field was read as
+ *     a name, matched nothing, and the answer still said a code was sent.
  *   2026-11-12 — An account made from an emailed invitation, whose invited address was never proven,
  *     gets the reset code and the username reminder at that address, and a reset made with that code
  *     proves the address (services/recovery-address.ts invitedRecoveryAddress). Such an account had no
@@ -86,7 +89,7 @@ import { recordAuthFailure } from '../../services/auth-audit.js';
 import { auditContext } from '../../auth/deny.js';
 import { sixDigitCode } from '../../utils/one-time-code.js';
 import { endPersonSessionsAfterPasswordChange } from '../../services/owner/session.js';
-import { recoveryAddressIs, provenRecoveryAddress, invitedRecoveryAddress, accountsInvitedAt, EMAIL_CHANGED_MESSAGE } from '../../services/recovery-address.js';
+import { recoveryAddressIs, provenRecoveryAddress, invitedRecoveryAddress, accountsInvitedAt, resetAccountName, EMAIL_CHANGED_MESSAGE } from '../../services/recovery-address.js';
 import { emailHashOf } from '../../services/owner/provisioning.js';
 import { tellOwnerTokensKept } from '../../services/owner/tokens-kept-notice.js';
 import { passwordSignInRefusal, newPasswordRefusal } from '../../services/sign-in-policy.js';
@@ -312,11 +315,13 @@ export function registerRecoveryRoutes(
             }));
             return;
         }
-        // Account names are stored lower-case; the reset below looks the code up by this same form.
-        const username = rawUsername.trim().toLowerCase();
+        // A username, this node's full identity or an email address, read as the sign-in reads it
+        // (resetAccountName). Account names are stored lower-case; the reset below resolves the field
+        // the same way, so it looks the code up under this same name.
+        const username = await resetAccountName(storage, config.nodeId, rawUsername);
 
-        const ghii = `${username}@${config.nodeId}`;
-        const ghiiRecord = await storage.getGHII(ghii);
+        const ghii = username ? `${username}@${config.nodeId}` : null;
+        const ghiiRecord = ghii ? await storage.getGHII(ghii) : null;
 
         // Only to the address that was proven: notificationEmail whose hash is the proven emailHash
         // (secaudit2026oct26). An account made from an invitation, whose invited address was never
@@ -326,7 +331,7 @@ export function registerRecoveryRoutes(
         const provenTo = ghiiRecord?.emailVerifiedAt ? provenRecoveryAddress(ghiiRecord) : null;
         const invitedTo = !provenTo && ghiiRecord ? await invitedRecoveryAddress(storage, ghiiRecord) : null;
         const resetTo = provenTo ?? invitedTo;
-        if (ghiiRecord && resetTo && emailService?.enabled) {
+        if (username && ghiiRecord && resetTo && emailService?.enabled) {
             const code = sixDigitCode();
             const codeHash = createHash('sha256').update(code).digest('hex');
             const now = new Date().toISOString();
@@ -399,7 +404,9 @@ export function registerRecoveryRoutes(
             res.status(400).json(error(config.nodeId, 'INVALID_INPUT', 'username is required'));
             return;
         }
-        const username = rawUsername.trim().toLowerCase();
+        // Resolved as the request above resolved it, so an email address finds the code mailed for it.
+        // A field that names no account answers as an unknown code does, so it tells nothing.
+        const username = await resetAccountName(storage, config.nodeId, rawUsername);
         if (!code || typeof code !== 'string') {
             res.status(400).json(error(config.nodeId, 'INVALID_INPUT', 'code is required'));
             return;
@@ -417,8 +424,8 @@ export function registerRecoveryRoutes(
         }
 
         // Find pending password_reset verification for this user
-        const record = await storage.getActiveEmailVerification(username, 'password_reset');
-        if (!record || record.status !== 'pending') {
+        const record = username ? await storage.getActiveEmailVerification(username, 'password_reset') : null;
+        if (!username || !record || record.status !== 'pending') {
             res.status(400).json(error(config.nodeId, 'INVALID_CODE', 'Invalid or expired reset code'));
             return;
         }

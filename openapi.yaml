@@ -87689,8 +87689,11 @@ paths:
         same response regardless of whether the account exists, to avoid account enumeration.
         The code is valid for 10 minutes, and only the newest code works: a new request expires
         the codes sent before it, and the new code keeps their failed attempts, so asking again does
-        not reset the five-attempt cap. The username is taken case-insensitively. Three requests per
-        ten minutes per client address, whatever token the request sends.
+        not reset the five-attempt cap. `username` takes what the sign-in takes: a username, a full
+        identity on this node, or an email address, case-insensitively. An email address selects the
+        account whose verified address it is, or else the one account an emailed invitation to it made,
+        so the code goes to the address typed. Three requests per ten minutes per client address,
+        whatever token the request sends.
       requestBody:
         required: false
         content:
@@ -87724,7 +87727,9 @@ paths:
         strength-validated. A code that went to an invited address the account never confirmed
         confirms that address too. Five failed attempts end the code (429 TOO_MANY_ATTEMPTS), counted across
         the codes a new request replaces. Three requests per ten minutes per client address, whatever
-        token the request sends (429 RATE_LIMITED).
+        token the request sends (429 RATE_LIMITED). `username` is resolved as in the reset request, so
+        the email address the code was asked with finds it; a value that names no account answers 400
+        INVALID_CODE.
       requestBody:
         required: true
         content:

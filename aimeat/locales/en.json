@@ -21210,7 +21210,7 @@
     "authErrorSecondFactorExpired": "The time to enter the code has run out. Sign in again.",
     "authErrorGeneric": "Sign-in did not go through. Try again, or choose another way to sign in.",
     "resetPasswordTitle": "Reset Password",
-    "resetPasswordDesc": "Enter your username. The reset code goes to the email your account has confirmed. An account without an email cannot reset its password here.",
+    "resetPasswordDesc": "Enter your username or your email. The reset code goes to the email your account has confirmed. An account without an email cannot reset its password here.",
     "sendResetCode": "Send Reset Code",
     "backToLogin": "Back to Login",
     "resetCodeSent": "If your account has a confirmed email, the code is on its way there. Enter it below with your new password. An account without an email gets no code.",
