@@ -25,6 +25,9 @@
  *   const { layout, freeform, ready } = useSurfaceLayout('home');
  *   html`<${SurfaceRenderer} surface="home" layout=${layout} freeform=${freeform} ctx=${ctx} placeholders=${true} />`
  * @version-history
+ *   2026-12-02: `fold` (the home): the blocks in the person's own order, and each section with a
+ *     heading closes to one row that says what it holds (views/surface/home-fold.js). A group is one
+ *     section; its blocks report to it. Without the prop nothing changes (the front page).
  *   2026-11-25: `lead` and `leadAfter`: a part of the page no layout can remove, drawn after the
  *     leading blocks the page names and first in any other layout (the home's system updates, which
  *     now stand under the nameplate and what waits for the person).
@@ -59,6 +62,7 @@ import { Band } from '/components/Band.js';
 import { Note } from '/components/Note.js';
 import { HelpTip } from '/components/HelpTip.js';
 import { explainOf } from '/components/ExplainDialog.js';
+import { FoldContext, orderBlocks, useFoldUnit } from '/views/surface/home-fold.js';
 
 /** Resolved components, by block id. Identity has to be stable across renders. */
 const resolved = new Map();
@@ -234,11 +238,16 @@ function drawnTitle(el) {
   return [...heading.childNodes].filter(n => n.nodeType === 3).map(n => n.textContent).join('').trim();
 }
 
-function Block({ block, ctx, freeform, freeformProvenance, locale, placeholders = false }) {
+function Block({ block, ctx, freeform, freeformProvenance, locale, placeholders = false, fold = null, inGroup = false }) {
   const [, bump] = useState(0);
   const Cmp = componentFor(block.id, () => bump(n => n + 1));
   const content = useRef(null);
   const [waiting, setWaiting] = useState(() => placeholders && rememberedOf(block.key).h > 0);
+  // The home's fold (views/surface/home-fold.js): a block on its own folds under its heading; a block
+  // inside a group reports to the group's section and has no fold of its own.
+  const unit = useFoldUnit(block.key, inGroup ? null : fold);
+  const setUnitRoot = unit.setRoot;
+  const setContent = useCallback((el) => { content.current = el; setUnitRoot(el); }, [setUnitRoot]);
 
   // The block drew something: it waits no more, and its height and heading are kept for the next visit.
   useEffect(() => {
@@ -290,12 +299,36 @@ function Block({ block, ctx, freeform, freeformProvenance, locale, placeholders 
   const kept = rememberedOf(block.key);
   const title = titleOf(block, locale) || (kept.l === locale ? kept.t : '');
   const keepHeight = (el) => { if (el) el.style.minHeight = `${kept.h}px`; };
+  // A closed section waits at the height of its heading row, not at the height it had open.
+  const waitShut = fold && !inGroup && fold.isShut(block.key, false);
+  const body = unit.report ? html`<${FoldContext.Provider} value=${unit.report}>${drawn}<//>` : drawn;
   return html`
     <div class="surface-slot">
-      ${waiting && html`<div class="surface-slot-wait" ref=${keepHeight}>
+      ${waiting && html`<div class="surface-slot-wait" ref=${waitShut ? null : keepHeight}>
         ${title ? html`<${Band} tight=${true} title=${title}><${Note} kind="loading" /><//>` : html`<${Note} kind="loading" />`}
       </div>`}
-      <div class="surface-slot-content" ref=${content} data-rail=${block.key}>${drawn}</div>
+      <div class=${`surface-slot-content${unit.shut ? ' surface-fold--shut' : ''}`} ref=${setContent} data-rail=${block.key}>${body}</div>
+    </div>`;
+}
+
+/**
+ * A group of blocks under one heading. On the home it is one foldable section: its blocks report to
+ * it and have no fold of their own.
+ */
+function Group({ block, ctx, freeform, freeformProvenance, locale, placeholders, fold }) {
+  const unit = useFoldUnit(block.key, fold);
+  const kids = block.children.filter(c => !c.hidden);
+  const heading = titleOf(block, locale);
+  const term = helpTermOf(block);
+  const inner = html`
+    <${Band} tight=${true} title=${heading && term ? html`${heading} <${HelpTip} term=${term} label=${heading} />` : heading}>
+      ${kids.map(child => html`<${Block} key=${child.key} block=${child} ctx=${ctx} freeform=${freeform} freeformProvenance=${freeformProvenance} locale=${locale} placeholders=${placeholders} fold=${fold} inGroup=${true} />`)}
+    <//>`;
+  // A group is one section of the home's contents rail, under its own heading; the blocks inside
+  // it are not listed again (components/ContentsRail.js). The marker draws no box.
+  return html`
+    <div class=${`rail-mark${unit.shut ? ' surface-fold--shut' : ''}`} data-rail=${block.key} ref=${unit.setRoot}>
+      ${unit.report ? html`<${FoldContext.Provider} value=${unit.report}>${inner}<//>` : inner}
     </div>`;
 }
 
@@ -305,7 +338,7 @@ function Block({ block, ctx, freeform, freeformProvenance, locale, placeholders 
  * `ctx` is the only surface-specific input — what a block needs that it cannot fetch for itself,
  * such as the router's navigate. A block that needs data goes and gets it.
  */
-export function SurfaceRenderer({ layout, ctx = {}, freeform = {}, freeformProvenance = {}, locale = 'en', placeholders = false, lead = null, leadAfter = [] }) {
+export function SurfaceRenderer({ layout, ctx = {}, freeform = {}, freeformProvenance = {}, locale = 'en', placeholders = false, lead = null, leadAfter = [], fold = null }) {
   const blocks = Array.isArray(layout?.blocks) ? layout.blocks : [];
   if (blocks.length === 0) return lead;
 
@@ -313,25 +346,16 @@ export function SurfaceRenderer({ layout, ctx = {}, freeform = {}, freeformProve
   // the leading run of blocks whose ids `leadAfter` names, so on the built-in home the person's name
   // and what waits for them come before it; a layout that starts with any other block has it first,
   // where it always stood.
-  const shown = blocks.filter(b => !b.hidden);
+  // `fold` (the home): the person's own order of the sections, and each section closes to its row.
+  const shown = /** @type {any[]} */ (orderBlocks(blocks.filter(b => !b.hidden), fold?.order ?? []));
   let leadAt = 0;
   if (lead) while (leadAt < shown.length && leadAfter.includes(shown[leadAt].id)) leadAt += 1;
 
   const parts = shown.map(block => {
     if (Array.isArray(block.children)) {
-      const kids = block.children.filter(c => !c.hidden);
-      const heading = titleOf(block, locale);
-      const term = helpTermOf(block);
-      // A group is one section of the home's contents rail, under its own heading; the blocks inside
-      // it are not listed again (components/ContentsRail.js). The marker draws no box.
-      return html`
-        <div class="rail-mark" data-rail=${block.key} key=${block.key}>
-        <${Band} tight=${true} title=${heading && term ? html`${heading} <${HelpTip} term=${term} label=${heading} />` : heading}>
-          ${kids.map(child => html`<${Block} key=${child.key} block=${child} ctx=${ctx} freeform=${freeform} freeformProvenance=${freeformProvenance} locale=${locale} placeholders=${placeholders} />`)}
-        <//>
-        </div>`;
+      return html`<${Group} key=${block.key} block=${block} ctx=${ctx} freeform=${freeform} freeformProvenance=${freeformProvenance} locale=${locale} placeholders=${placeholders} fold=${fold} />`;
     }
-    return html`<${Block} key=${block.key} block=${block} ctx=${ctx} freeform=${freeform} freeformProvenance=${freeformProvenance} locale=${locale} placeholders=${placeholders} />`;
+    return html`<${Block} key=${block.key} block=${block} ctx=${ctx} freeform=${freeform} freeformProvenance=${freeformProvenance} locale=${locale} placeholders=${placeholders} fold=${fold} />`;
   });
   return lead ? html`${parts.slice(0, leadAt)}${lead}${parts.slice(leadAt)}` : html`${parts}`;
 }

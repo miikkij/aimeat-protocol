@@ -17,6 +17,9 @@
  *   OwnAimeatBlock · TrustBlock · StepsBlock
  * @usage Reached through views/surface/block-map.js, never imported directly by a view.
  * @version-history
+ *   2026-12-02: What a closed section shows (FoldFacts, views/surface/home-fold.js): what waits and
+ *     what waits for an answer with their moments, what has gone quiet, the agents at work and the
+ *     proposals, how far the setup is (done: it starts closed), and the latest events.
  *   2026-12-02: The AI credit under the name is the buyer's only on a store place (home/place-buyer.js):
  *     an invited person's nameplate shows neither the credit nor its top-up (Solo walk, A1).
  *   2026-12-02: The nameplate shows the account's email under the identity (home/account-email.js).
@@ -89,7 +92,7 @@ import { h } from 'preact';
 import { useState, useEffect } from 'preact/hooks';
 import htm from 'htm';
 const html = htm.bind(h);
-import { t, getLocale } from '/js/i18n.js';
+import { t, tn, getLocale } from '/js/i18n.js';
 import { useShared } from '/views/surface/shared-read.js';
 import { WAITING_MAX, WAITING_DOMAINS, waitingKey, waitingPath } from '/views/home/waiting-data.js';
 
@@ -97,6 +100,7 @@ import { WAITING_MAX, WAITING_DOMAINS, waitingKey, waitingPath } from '/views/ho
 const TURN_PREVIEW = 240;
 import { useHomeState } from '/views/surface/home-state.js';
 import { useHomePrefs } from '/views/surface/home-prefs.js';
+import { FoldFacts } from '/views/surface/home-fold.js';
 import {
   MailboxRow, YourTurn, FleetLine, Things, FavoriteApps, Playbooks, TrustLine, Achievements, turnWindow,
 } from '/views/home/status-parts.js';
@@ -125,6 +129,11 @@ import { OwnAimeat } from '/components/OwnAimeat.js';
 import { Note } from '/components/Note.js';
 
 const tr = (key, fallback) => { const v = t(key); return v && v !== key ? v : fallback; };
+/** A closed section's summary: a count in words, in the person's language (views/surface/home-fold.js). */
+const counted = (key, fallback, n) => {
+  const v = tn(key, n);
+  return v && !v.startsWith(key) ? v : fallback.replace('{n}', String(n));
+};
 
 /** The session carries the identity either as a string or wrapped; the nameplate wants the string. */
 const identityOf = (session) =>
@@ -260,6 +269,8 @@ export function YourTurnBlock(/** @type {{ ctx?: any, props?: Record<string, any
   // The count the home's contents rail shows beside this band: every thread waiting in the window.
   const waiting = data.total ?? data.threads.length;
   return html`<div class="rail-mark" data-rail-count=${waiting ? String(waiting) : ''}>
+    <${FoldFacts} summary=${waiting ? counted('home.fold.sum.turn', '{n} waiting for your answer', waiting) : tr('home.fold.sum.none', 'nothing waits')}
+      times=${data.threads.map((r) => r.at)} />
     <${YourTurn} threads=${threads} total=${data.total} anyTime=${data.anyTime} max=${max}
       days=${prefs?.turnDays} onDays=${(d) => writePrefs({ turnDays: d })} />
   </div>`;
@@ -285,6 +296,8 @@ export function WaitingBlock(/** @type {{ ctx?: any, props?: Record<string, any>
   if (!state.initialized && !(Number(data.total) > 0 || Number(data.by_kind?.unread) > 0)) return null;
   // The count the home's contents rail shows beside this band: everything that waits.
   return html`<div class="rail-mark" data-rail-count=${data.total ? String(data.total) : ''}>
+    <${FoldFacts} summary=${Number(data.total) > 0 ? counted('home.fold.sum.waiting', '{n} waiting', Number(data.total)) : tr('home.fold.sum.none', 'nothing waits')}
+      times=${(data.items ?? []).map((it) => it.at)} />
     <${WaitingBand} data=${data} navigate=${ctx?.navigate} />
   </div>`;
 }
@@ -321,7 +334,10 @@ export function OverviewBlock(/** @type {{ ctx?: any }} */ { ctx }) {
   const { data } = useShared('home-overview', state?.initialized ? '/v1/overview?range=7d&limit=2' : '',
     ['agents', 'agent-tasks', 'apps', 'organisms']);
   if (!state?.initialized || !data) return null;
-  return html`<${OverviewBand} data=${data} navigate=${ctx?.navigate} />`;
+  const quiet = Number(data?.totals?.quiet) || 0;
+  return html`
+    <${FoldFacts} summary=${quiet ? counted('home.fold.sum.quiet', '{n} gone quiet', quiet) : tr('home.fold.sum.allFine', 'nothing has gone quiet')} />
+    <${OverviewBand} data=${data} navigate=${ctx?.navigate} />`;
 }
 
 /**
@@ -337,7 +353,13 @@ export function AgentsBlock(/** @type {{ ctx?: any, props?: Record<string, any>,
   if (!state?.initialized || !data) return null;
   // The count the home's contents rail shows beside this band: the agents at work, all of them.
   const atWork = data.worker_total ?? (data.workers ?? []).length;
+  const proposed = (data.proposals ?? []).length;
+  const summary = [
+    counted('home.fold.sum.atWork', '{n} at work', atWork),
+    proposed ? counted('home.fold.sum.proposals', '{n} proposals wait', proposed) : '',
+  ].filter(Boolean).join(' · ');
   return html`<div class="rail-mark" data-rail-count=${atWork ? String(atWork) : ''}>
+    <${FoldFacts} summary=${summary} />
     <${AgentsBand} data=${data} navigate=${ctx?.navigate} />
   </div>`;
 }
@@ -372,11 +394,18 @@ const pickPackages = (d) => (d?.packages ?? []).filter((p) => String(p.key || ''
   .map((p) => ({ key: p.key, name: p.value?.name || p.value?.title || p.key.split('/')[1], updatedAt: p.updated_at }));
 
 export function ChatDoorBlock() {
-  const { state } = useHomeState();
+  const { state, journey } = useHomeState();
   // While a wish waits, its card at the top of the home is the next step, so the path names none.
   const [wish] = useWaitingWish();
   // The onboarding layout already mounts this through home.steps.
-  return state?.initialized ? html`<${HomeJourney} nextAbove=${!!wish} />` : null;
+  if (!state?.initialized) return null;
+  // Closed, the section says how far the setup is; with every stage done it starts closed.
+  const stages = journey?.stages ?? [];
+  const done = stages.filter((s) => s.done).length;
+  return html`
+    ${stages.length > 0 && html`<${FoldFacts} done=${done === stages.length}
+      summary=${t('home.fold.sum.setup', { done, total: stages.length })} />`}
+    <${HomeJourney} nextAbove=${!!wish} />`;
 }
 
 /**
@@ -487,7 +516,11 @@ export function FeedBlock(/** @type {{ ctx?: any, props?: Record<string, any>, t
   const limit = Number.isFinite(props.limit) ? props.limit : 6;
   const { data } = useShared('home-feed', '/v1/home/feed', ['home'], (d) => d?.items ?? []);
   if (!data?.length) return null;
-  return html`<${HomeFeed} items=${data.slice(0, limit)} band=${true} />`;
+  const items = data.slice(0, limit);
+  return html`
+    <${FoldFacts} summary=${counted('home.fold.sum.events', '{n} latest events', items.length)}
+      times=${data.map((it) => it.at)} />
+    <${HomeFeed} items=${items} band=${true} />`;
 }
 
 export function OpenItemsBlock(/** @type {{ ctx?: any, props?: Record<string, any>, title?: string, text?: string, blockKey?: string }} */ { props = {} }) {

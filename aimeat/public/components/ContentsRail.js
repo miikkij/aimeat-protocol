@@ -32,6 +32,9 @@
  *   html`${rail && railFold([rail])}
  *     <div class="og-grid"><div class="og-main og-main--flow" ref=${setRoot}>…</div>${rail && html`<${Rail} ...${rail} />`}</div>`
  * @version-history
+ *   v1.4.0 — 2026-12-02 — contentsRail's `onGo(key)` runs before the page moves to a section (the
+ *     home opens a closed one), and a heading's fold button and summary (.surface-fold) are not part
+ *     of the section's name.
  *   v1.3.0 — 2026-11-26 — A marker's headline may be a title that is no heading element (a panel's
  *     .poster-section-title, or a list group's title when there is neither): the Settings overview's
  *     panels carry their own numbers, and a panel's number no longer lands on an h3 inside it.
@@ -50,7 +53,8 @@ import { scrollToElement } from '/components/Rail.js';
  * names more children to leave out (a page-kit heading's number or count in its small).
  */
 function headingWords(heading, skip) {
-  const controls = `button, [role="button"], .help-tip, svg${skip ? `, ${skip}` : ''}`;
+  // .surface-fold: the home's fold button and its summary at the end of a heading (views/surface/home-fold.js).
+  const controls = `button, [role="button"], .help-tip, .surface-fold, svg${skip ? `, ${skip}` : ''}`;
   let words = '';
   for (const node of heading.childNodes) {
     if (node.nodeType === 3) words += node.textContent;
@@ -177,16 +181,18 @@ export function useRailSections(root, opts = {}) {
  * The rail as data for Rail and RailFold: the drawn sections, then the sibling pages. Null while no
  * section has drawn, so the page shows no empty box while its parts load.
  * @param {{ title: string, sections: ReturnType<typeof readSections>, pagesLabel?: string,
- *   pages?: Array<{ key: string, label: string, onClick?: () => void, href?: string }|null|false> }} props
+ *   pages?: Array<{ key: string, label: string, onClick?: () => void, href?: string, mark?: string, count?: string }|null|false>,
+ *   onGo?: (key: string) => void }} props `onGo` runs before the page moves to a section (the home
+ *   opens a closed one there).
  */
-export function contentsRail({ title, sections, pagesLabel, pages }) {
+export function contentsRail({ title, sections, pagesLabel, pages, onGo }) {
   if (!sections.length) return null;
   const own = sections.map((s, i) => ({
     key: s.key,
     mark: s.num || String(i + 1).padStart(2, '0'),
     label: s.label,
     count: s.count || undefined,
-    onClick: () => scrollToElement(s.el),
+    onClick: () => { onGo?.(s.key); scrollToElement(s.el); },
   }));
   const links = (pages || []).filter(Boolean).map((p) => ({ mark: '→', count: '→', ...p }));
   return {

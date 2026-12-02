@@ -10,11 +10,44 @@
  *   the data arrives (Jouni, 2026-11-09).
  *   NOTE: this file must be linked in spa.html.
  * @version-history
+ *   v1.1.0 — 2026-12-02 — The home's fold: a closed section (surface-fold--shut) and the button at
+ *     the end of its heading (surface-fold, surface-fold-btn, its summary and what is new).
  *   v1.0.0 — 2026-11-09 — Initial.
  */
 
 .surface-slot,
-.surface-slot-content { display: contents; }
+.surface-slot-content,
+.surface-fold-root { display: contents; }
 /* The waiting place is the one that draws a box: it holds the heading and the line, and the
    renderer sets its min-height to the block's remembered height. Its row spacing is in band.css. */
 .surface-slot-wait { display: block; }
+
+/* ── The home's fold (views/surface/home-fold.js) ──
+   A closed section keeps its heading and hides what follows it. The state is a hidden one, so it
+   wins over any display rule a block's own sheet or a theme gives its rows. */
+.surface-fold--shut .poster-section-title ~ * { display: none !important; }
+.surface-fold--shut .poster-section-title { margin-bottom: 0; }
+/* The section around a closed heading is one row: the air of an open band (72px above it on the
+   poster face) would leave a column of rows with a band's gap between each. */
+.surface-fold--shut :has(> .poster-section-title) { margin-top: 1.5rem; margin-bottom: 0; }
+/* The button at the end of the heading: a flex heading (a theme's) pushes it to the end, a block
+   heading (the poster slab) floats it there. It reads in the heading's own colour. */
+.surface-fold { float: right; margin-left: auto; display: inline-flex; align-items: center; }
+.surface-fold-btn {
+  display: inline-flex; align-items: center; gap: .6rem; min-height: 2rem; padding: .2rem .4rem;
+  background: none; border: 0; color: inherit; cursor: pointer;
+  font-family: var(--font-mono); font-size: .8rem; font-weight: 500; line-height: 1.2;
+  letter-spacing: normal; text-transform: none;
+}
+.surface-fold-btn:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+.surface-fold-sum { white-space: nowrap; }
+/* Something arrived after the person last opened or closed the section. */
+.surface-fold-new {
+  padding: .2rem .5rem; border-radius: var(--shape-corner-control);
+  background: var(--sun); color: var(--on-sun); font-weight: 700; white-space: nowrap;
+}
+/* A phone: the summary goes under the title, the arrow stays at the row's end. */
+@media (max-width: 560px) {
+  .surface-fold-btn { gap: .4rem; font-size: .72rem; }
+  .surface-fold-sum { white-space: normal; text-align: right; }
+}

@@ -16,6 +16,9 @@
  * @structure default HomeView; shared HomeJourney and HomeSettingsDialog
  * @usage routed at /v1/home by spa.html (and portal.ts spaRoutes, or F5 is a 404)
  * @version-history
+ *   2026-12-02: The finished home's sections close to one row and stand in the person's own order
+ *     (views/surface/home-fold.js, home.prefs): the rail opens a closed section it moves to, its
+ *     Pages list closes or opens every section, and the home settings list the sections to move.
  *   2026-12-02: A store's node draws no morning digest card of its own: the offer is the agent step of
  *     the getting-started path (buyer-steps.js; Solo walk, B5).
  *   2026-11-28: A new person's home has one next step at the top with one loud action: the wish card
@@ -111,6 +114,7 @@ import { HomeJourney } from './journey.js';
 import NewsBand from '/views/home/news-band.js';
 import { HomeSettingsDialog } from '/views/home/settings-dialog.js';
 import { SurfaceRenderer, useSurfaceLayout } from '/views/surface/renderer.js';
+import { useHomeFold } from '/views/surface/home-fold.js';
 import { useHomeState } from '/views/surface/home-state.js';
 import { CustomerWelcome } from './customer-welcome.js';
 import { WishTask, useWaitingWish } from './wish-task.js';
@@ -122,7 +126,7 @@ import { MadeForYouOffer } from './made-for-you.js';
 import { useHomeVisit } from './visits.js';
 import { Rail } from '/components/Rail.js';
 import { railFold } from '/components/SettingsPage.js';
-import { useRailSections, contentsRail } from '/components/ContentsRail.js';
+import { useRailSections, contentsRail, readSections } from '/components/ContentsRail.js';
 
 const tr = (key, fallback) => { const v = t(key); return v && v !== key ? v : fallback; };
 const addressAsksForSettings = () => new URLSearchParams(location.search).get('settings') === '1';
@@ -193,6 +197,10 @@ export default function HomeView({ navigate }) {
   // The contents rail reads the sections the page column has drawn (components/ContentsRail.js).
   const [railRoot, setRailRoot] = useState(null);
   const railSections = useRailSections(railRoot);
+  // The person's own fold and order of the sections (views/surface/home-fold.js, home.prefs).
+  const fold = useHomeFold();
+  // The page column when there is no rail: the home settings list its sections from it.
+  const [pageRoot, setPageRoot] = useState(null);
 
   // One line of feedback, and only for things that went wrong: the steps themselves report by
   // changing, which is louder than a message that fades.
@@ -265,11 +273,31 @@ export default function HomeView({ navigate }) {
   // The contents rail: on the finished home, unless the operator turned it off in Admin > Portal >
   // Home (the layout's `contentsMenu`). The onboarding home has its steps instead (Jouni, 2026-11-14).
   const withRail = !!initialized && surface.layout?.contentsMenu !== false;
+  // The sections the person can close and move: those the layout draws with a heading, in the order
+  // they stand on the page (the rail's list, without the system updates, which keep their own place).
+  // Without the rail (the operator turned it off) the page column is read the same way, unnumbered.
+  const layoutKeys = new Set((surface.layout?.blocks ?? []).map((b) => b.key));
+  const drawnSections = withRail ? railSections : (pageRoot ? readSections(pageRoot) : []);
+  const foldRoot = withRail ? railRoot : pageRoot;
+  const homeSections = drawnSections.filter((s) => layoutKeys.has(s.key)).map((s) => ({
+    key: s.key,
+    label: s.label,
+    // Closed on the page as it stands: the person's choice, or a section whose work is done.
+    shut: !!foldRoot?.querySelector(`[data-rail="${CSS.escape(s.key)}"].surface-fold--shut`),
+  }));
+  const allShut = (shut) => fold.setAll(homeSections.map((s) => s.key), shut);
   const rail = withRail ? contentsRail({
     title: tr('home.rail.title', 'On your home'),
     sections: railSections,
+    // A press on a closed section opens it where the page moves to.
+    // A section closed because its work is done is closed by its own facts, so the page is asked.
+    onGo: (key) => {
+      if (foldRoot?.querySelector(`[data-rail="${CSS.escape(key)}"].surface-fold--shut`)) fold.setShut(key, false);
+    },
     pagesLabel: tr('home.rail.pages', 'Pages'),
     pages: [
+      homeSections.length > 1 && { key: 'fold-shut', label: tr('home.fold.allShut', 'Close every section'), mark: '', count: '', onClick: () => allShut(true) },
+      homeSections.length > 1 && { key: 'fold-open', label: tr('home.fold.allOpen', 'Open every section'), mark: '', count: '', onClick: () => allShut(false) },
       // The new entry: what the person wants, in their own words, and one message for their AI.
       { key: 'goal-start', label: tr('home.rail.goalStart', 'Start something bigger'), onClick: () => navigate('/v1/goal-start') },
       { key: 'updates', label: tr('home.rail.allUpdates', 'All system updates'), onClick: () => navigate('/v1/changelog') },
@@ -301,7 +329,8 @@ export default function HomeView({ navigate }) {
         freeformProvenance=${surface.freeformProvenance}
         ctx=${ctx}
         locale=${getLocale()}
-        placeholders=${true} />
+        placeholders=${true}
+        fold=${initialized ? fold : null} />
       ${/* The system updates are one row at the end, outside the layout's blocks so no layout removes
             it: the home leads with what waits for the person and their work (news-band.js). */''}
       <${NewsBand} key="news" session=${session} navigate=${navigate} />`;
@@ -314,9 +343,10 @@ export default function HomeView({ navigate }) {
           <div class="og-main og-main--flow" ref=${setRailRoot}>${page}</div>
           ${/* An empty column while no section has drawn keeps the page column at its width. */''}
           ${rail ? html`<${Rail} ...${rail} />` : html`<div></div>`}
-        </div>` : page}
+        </div>` : html`<div class="surface-fold-root" ref=${setPageRoot}>${page}</div>`}
       <${HomeSettingsDialog} open=${settingsOpen} onClose=${closeSettings}
-        session=${session} showToast=${showToast} />
+        session=${session} showToast=${showToast}
+        sections=${initialized ? homeSections : []} fold=${fold} />
       <${ToastBox} toast=${toast ? { msg: toast, type: 'error' } : null} hold role="status" />
     <//>`;
 }

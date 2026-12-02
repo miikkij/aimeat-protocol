@@ -9,6 +9,7 @@
  * @structure PAGE_ENTRIES
  * @usage import { PAGE_ENTRIES } from './entries-page.js';
  * @version-history
+ *   v1.8.4 — 2026-12-02 — The block slot: the home's sections close to one row (variant `closed`).
  *   v1.8.3 — 2026-11-26 — PageStart is closed until the person opens it; `done` is no longer read.
  *   v1.8.2 — 2026-11-15 — Masthead and SettingsDoor summaries name actions and a link, not doors.
  *   v1.8.1 — 2026-11-03 — PageStart's example identity ends in a node id (alice@aimeat-fi-001-genesis), not
@@ -236,12 +237,15 @@ export const PAGE_ENTRIES: UiEntryWritten[] = [
     },
     {
         id: 'surface-slot', name: 'Block slot', kind: 'component', status: 'active',
-        summary: 'A home block\'s place while its code or data is on its way: the block\'s heading in a Band and the loading line, at the height the block had on the last visit in this browser, so nothing below it jumps. The two wrappers draw no box, so a block that has arrived lays out as it did without them.',
+        summary: 'A home block\'s place while its code or data is on its way: the block\'s heading in a Band and the loading line, at the height the block had on the last visit in this browser, so nothing below it jumps. The two wrappers draw no box, so a block that has arrived lays out as it did without them. On the home a section with a heading also closes to one row: the button at the end of its heading, and closed, a few words on what it holds and how many things are new (views/surface/home-fold.js).',
         module: '/views/surface/renderer.js', sheet: '/css/components/surface-slot.css',
-        classes: ['surface-slot', 'surface-slot-content', 'surface-slot-wait'],
-        data: { shape: 'SurfaceRenderer({ layout, ctx, placeholders: true })', fields: { placeholders: 'draw each block in a slot that waits with its heading and the loading line (the home); without it the blocks draw as before' } },
-        useFor: ['The home, where blocks fetch their own data and the frame draws before it arrives (Jouni, 2026-11-09).'],
-        variants: [{ name: 'waiting', class: 'surface-slot-wait', prop: 'placeholders', when: 'the block\'s code or data is still on its way' }],
+        classes: ['surface-slot', 'surface-slot-content', 'surface-slot-wait', 'surface-fold-root', 'surface-fold--shut', 'surface-fold', 'surface-fold-btn', 'surface-fold-btn--shut', 'surface-fold-sum', 'surface-fold-new'],
+        data: { shape: 'SurfaceRenderer({ layout, ctx, placeholders: true, fold })', fields: { placeholders: 'draw each block in a slot that waits with its heading and the loading line (the home); without it the blocks draw as before', fold: 'useHomeFold(): the person\'s order of the sections, and each section closes to one row (the finished home); a block says what its row shows with FoldFacts' } },
+        useFor: ['The home, where blocks fetch their own data and the frame draws before it arrives (Jouni, 2026-11-09).', 'The finished home, where a person keeps open what matters to them and closes the rest to one row each (2026-12-02).'],
+        variants: [
+            { name: 'waiting', class: 'surface-slot-wait', prop: 'placeholders', when: 'the block\'s code or data is still on its way' },
+            { name: 'closed', class: 'surface-fold--shut', prop: 'fold', when: 'the person closed the section, or its work is done and they have not opened it' },
+        ],
         example: { placeholders: true },
     },
     {

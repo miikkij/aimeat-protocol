@@ -15,11 +15,14 @@
  *   defined here rather than inside HomeView, because HomeView re-renders on every
  *   `aimeat-live-update` and a component whose identity is recreated per render makes Preact
  *   unmount and remount the OPEN dialog, the documented strobe in components/Modal.js.
- * @structure HomeSettingsDialog({ open, onClose })
+ * @structure HomeSettingsDialog({ open, onClose, session, showToast, sections, fold }) · SectionsSetting
  * @usage
  *   import { HomeSettingsDialog } from '/views/home/settings-dialog.js';
  *   html`<${HomeSettingsDialog} open=${open} onClose=${close} />`
  * @version-history
+ *   2026-12-02: Sections of the home: each section open or closed and moved up or down, every section
+ *     closed or opened at once, and the node's order back (views/surface/home-fold.js, home.prefs
+ *     `sections` and `sectionOrder`).
  *   2026-10-31: The switch for the help on a word (HelpHoverToggle, home.prefs.helpOnHover), in the
  *     appearance section (wish-ohje-sanan-p-ll-kysymysmerkkikursori-viiveell-tooltip-ja-kli). Every
  *     setting here writes through writeHomePrefs, which starts from the stored record, so one switch
@@ -61,7 +64,9 @@ import { EditProfileModal, ChangePasswordModal } from '../profile/landing-page.m
 import { MARGIN_PATTERNS, applyMarginPattern, marginPatternOf } from '/js/margin-pattern.js';
 import { helpHoverOf, applyHelpHover } from '/js/help-hover.js';
 import { SettingsStack, SettingsSection } from '/components/SettingsStack.js';
-import { Action } from '/components/Action.js';
+import { Action, Actions } from '/components/Action.js';
+import { Readings } from '/components/Readings.js';
+import { MoveButtons } from '/components/MoveButtons.js';
 import { SettingsAccount } from '/components/SettingsAccount.js';
 import { SettingsSwitch } from '/components/SettingsSwitch.js';
 import { SwatchPicker } from '/components/SwatchPicker.js';
@@ -168,7 +173,44 @@ function HelpHoverToggle() {
     <//>`;
 }
 
-export function HomeSettingsDialog({ open, onClose, session, showToast }) {
+/**
+ * The home's sections in the order they stand: each one open or closed, and moved one place up or
+ * down. The choice is the person's home.prefs record (views/surface/home-fold.js), the same one the
+ * page and the person's own AI read, so the list and the page cannot disagree.
+ * @param {{ sections: Array<{ key: string, label: string, shut: boolean }>, fold: any }} props
+ */
+function SectionsSetting({ sections, fold }) {
+  if (!fold || sections.length < 2) return null;
+  const shutOf = (s) => (fold.chosen(s.key) ? fold.isShut(s.key, false) : s.shut);
+  const keys = sections.map((s) => s.key);
+  const move = (i, by) => {
+    const next = [...keys];
+    const [k] = next.splice(i, 1);
+    next.splice(i + by, 0, k);
+    fold.setOrder(next);
+  };
+  return html`
+    <${SettingsSection} title=${tr('home.fold.settingsTitle', 'Sections of the home')}>
+      <${Hint}>${tr('home.fold.settingsHint', 'A closed section shows one row: what it holds, and how many things are new since you last opened or closed it. Put first what matters most to you.')}<//>
+      <${Readings} rows=${sections.map((s, i) => ({
+        key: s.key,
+        name: s.label,
+        mark: html`<${Action} small soft onClick=${() => fold.setShut(s.key, !shutOf(s))}>
+          ${shutOf(s) ? tr('home.fold.stateShut', 'Closed') : tr('home.fold.stateOpen', 'Open')}<//>`,
+        end: html`<${MoveButtons} across first=${i === 0} last=${i === sections.length - 1}
+          onUp=${() => move(i, -1)} onDown=${() => move(i, 1)}
+          upLabel=${tr('home.fold.moveUp', 'Move up')} downLabel=${tr('home.fold.moveDown', 'Move down')} />`,
+        last: i === sections.length - 1,
+      }))} />
+      <${Actions}>
+        <${Action} small onClick=${() => fold.setAll(keys, true)}>${tr('home.fold.allShut', 'Close every section')}<//>
+        <${Action} small onClick=${() => fold.setAll(keys, false)}>${tr('home.fold.allOpen', 'Open every section')}<//>
+        ${fold.order.length > 0 && html`<${Action} small onClick=${() => fold.setOrder([])}>${tr('home.fold.resetOrder', 'Back to the node\'s order')}<//>`}
+      <//>
+    <//>`;
+}
+
+export function HomeSettingsDialog({ open, onClose, session, showToast, sections = [], fold = null }) {
   const [panel, setPanel] = useState('settings');
   useEffect(() => { if (!open) setPanel('settings'); }, [open]);
   if (!open) return null;
@@ -195,6 +237,7 @@ export function HomeSettingsDialog({ open, onClose, session, showToast }) {
           <${MarginPatternSetting} />
           <${StartPageSetting} dialog />
         <//>
+        <${SectionsSetting} sections=${sections} fold=${fold} />
         ${/* Everything that is not the home's own. A full page load rather than a router call: the
               dialog is open over the home, and the cleanest way out of a modal into another shell
               is to leave. */''}
