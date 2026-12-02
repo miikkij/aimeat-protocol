@@ -21,9 +21,11 @@
  * @structure appDomainsRouter(config, storage)
  * @usage app.use(appDomainsRouter(config, storage));
  * @version-history
+ *   v1.0.1 — 2026-12-02 — The task routes declare acceptCredential('app-domains-task') instead of their own
+ *     middleware; the same token check and the same 404.
  *   v1.0.0 — 2026-12-01 — Initial (wish-appille-oma-domain-fqdn).
  */
-import { Router, type Request, type Response, type NextFunction } from 'express';
+import { Router, type Request, type Response } from 'express';
 import { z } from 'zod';
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
@@ -35,7 +37,8 @@ import { actorOf } from '../../services/internet-opening/opening-door.js';
 import { addDomain, setDomains, removeDomain, checkOwnDomain, type DomainFail } from '../../services/app-domains/service.js';
 import { decideDomain, suspendDomain, resumeDomain } from '../../services/app-domains/operator.js';
 import { appDomainsView, operatorDomainsView, domainToApi } from '../../services/app-domains/view.js';
-import { taskTokenOk, taskWork, taskReport, type TaskResult } from '../../services/app-domains/cert-task.js';
+import { taskWork, taskReport, type TaskResult } from '../../services/app-domains/cert-task.js';
+import { acceptCredential } from '../../auth/credential-strategies.js';
 import { validateBody } from '../../models/schemas.js';
 import { INPUT_LIMITS } from '../../models/input-limits.js';
 
@@ -155,21 +158,12 @@ export function appDomainsRouter(config: AimeatConfig, storage: Storage): Router
 
   // ── The server's certificate task ─────────────────────────────────────────────────────────────
 
-  const taskOnly = (req: Request, res: Response): boolean => {
-    res.setHeader('Cache-Control', 'no-store');
-    if (taskTokenOk(config, req.get('authorization'))) return true;
-    res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'Not found'));
-    return false;
-  };
-
-  /** The task's token, checked before anything else is read; without it the route does not exist. */
-  const taskGate = (req: Request, res: Response, next: NextFunction) => { if (taskOnly(req, res)) next(); };
-
-  router.get('/v1/app-domains/task', taskGate, async (_req, res) => {
+  // The task's token, checked before anything else is read; without it the route does not exist.
+  router.get('/v1/app-domains/task', acceptCredential('app-domains-task', { config }), async (_req, res) => {
     res.json(success(config.nodeId, await taskWork(ctx)));
   });
 
-  router.post('/v1/app-domains/task', taskGate, validateBody(ReportSchema, config.nodeId), async (req, res) => {
+  router.post('/v1/app-domains/task', acceptCredential('app-domains-task', { config }), validateBody(ReportSchema, config.nodeId), async (req, res) => {
     const results = (req.body as { results: TaskResult[] }).results;
     res.json(success(config.nodeId, { applied: await taskReport(ctx, results) }));
   });

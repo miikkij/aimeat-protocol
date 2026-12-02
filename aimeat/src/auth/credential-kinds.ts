@@ -15,6 +15,7 @@
  * @structure CREDENTIAL_KINDS · CredentialKind
  * @usage import { CREDENTIAL_KINDS, type CredentialKind } from './credential-kinds.js';
  * @version-history
+ *   v1.4.0 — 2026-12-02 — 'app-domains-task': the certificate task's bearer token on /v1/app-domains/task.
  *   v1.3.1 — 2026-11-15 — The 'party-optional' and 'federation-peer' texts say endpoint, not door.
  *   v1.3.0 — 2026-11-14 — 'secret-share-code' and 'secret-share-deposit': a secret share's pickup code
  *     and a secret request's deposit token.
@@ -116,6 +117,12 @@ export const CREDENTIAL_KINDS = {
         credential: 'A holder of a secret request\'s deposit link: the token in the body\'s `token`, compared as an HMAC under '
             + 'the node key for the route\'s :id (services/secret-shares/service.ts verifyDepositToken). No token, a wrong one '
             + 'and an unknown request are the same 404.',
+        admitsNoCredential: false,
+    },
+    'app-domains-task': {
+        credential: 'The server\'s certificate task for apps on their own domains: the bearer token set in '
+            + 'app_domains.task_token, compared in constant time (services/app-domains/cert-task.ts taskTokenOk). '
+            + 'No token, a wrong one and a node with no token set are the same 404.',
         admitsNoCredential: false,
     },
 } as const satisfies Record<string, CredentialKindInfo>;

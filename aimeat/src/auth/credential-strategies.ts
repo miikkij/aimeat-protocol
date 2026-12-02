@@ -31,6 +31,8 @@
  *     const participant = credentialOf(req, 'dsp-participant');
  *   });
  * @version-history
+ *   v1.7.0 — 2026-12-02 — 'app-domains-task' (services/app-domains/cert-task.ts): the certificate task's
+ *     bearer token, which routes/apps/app-domains.ts checked inside its own middleware.
  *   v1.6.0 — 2026-11-14 — 'secret-share-code' and 'secret-share-deposit' (services/secret-shares/): a
  *     share's pickup code and a request's deposit token, each with its one verifier.
  *   v1.5.0 — 2026-11-07 — 'receiver' (services/receivers/verify.ts): the route's :owner and :name and
@@ -58,6 +60,7 @@ import { verifyMessage } from '../services/ucp/http-signatures.js';
 import { visitorThread, type VisitorThread } from '../services/intake/visitor-thread.js';
 import { walletSessionFor, openWalletSessionByState, type WalletSession } from '../services/docsign/eudi.js';
 import { DocsignError } from '../services/docsign/records.js';
+import { taskTokenOk } from '../services/app-domains/cert-task.js';
 import { verifyReceiverRequest, type ReceiverContext } from '../services/receivers/verify.js';
 import { verifyShareCode } from '../services/secret-shares/pickup.js';
 import { verifyDepositToken } from '../services/secret-shares/service.js';
@@ -84,6 +87,7 @@ export interface CredentialPrincipals {
     receiver: ReceiverContext;
     'secret-share-code': { shareId: string };
     'secret-share-deposit': { shareId: string };
+    'app-domains-task': { task: true };
 }
 
 /** A UCP platform: the profile its UCP-Agent header names, whose keys verified the signature when one was sent. */
@@ -115,6 +119,8 @@ export interface StrategyOptions {
     'secret-share-code': { storage: Storage; config: AimeatConfig };
     /** The request is the route's :id; the token is the body's `token`. */
     'secret-share-deposit': { storage: Storage; config: AimeatConfig };
+    /** The token is the Authorization header's bearer token. */
+    'app-domains-task': { config: AimeatConfig };
 }
 
 /** A principal on the request, tagged with its kind. */
@@ -294,8 +300,20 @@ const secretShareDeposit: Strategy<'secret-share-deposit'> = deps => async (req,
     return null;
 };
 
+/**
+ * The certificate task's bearer token (services/app-domains/cert-task.ts taskTokenOk, the one verifier).
+ * Its answers are never cached, and without the token the route answers as if it did not exist.
+ */
+const appDomainsTask: Strategy<'app-domains-task'> = deps => async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    if (taskTokenOk(deps.config, req.get('authorization'))) return { task: true };
+    res.status(404).json(error(deps.config.nodeId, 'NOT_FOUND', 'Not found'));
+    return null;
+};
+
 const STRATEGIES: { [K in CredentialKind]: Strategy<K> } = {
     receiver: receiverKey,
+    'app-domains-task': appDomainsTask,
     'secret-share-code': secretShareCode,
     'secret-share-deposit': secretShareDeposit,
     'dsp-participant': dspParticipant,
