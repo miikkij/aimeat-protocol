@@ -8,6 +8,8 @@
  * @usage Linked from public/spa.html in the component block, whose order keeps the order these
  *   rules had when they were one sheet.
  * @version-history
+ *   v1.5.0 — 2026-12-02 — The head keeps the bands' space when a band stands above it on the home:
+ *     the next step's door overlapped the name.
  *   v1.4.0 — 2026-10-31 — .poster-masthead-status: a line under the name that wraps (the AI credit,
  *     Jouni v27 P6).
  *   v1.3.1 — 2026-09-27 — The preview's own name: .pf-avatar-preview → .poster-masthead-preview (a
@@ -53,7 +55,12 @@
 .poster-masthead-cog { flex: none; opacity: 0.8; }
 /* ── The masthead on a phone: the name shrinks, the actions drop under it ── */
 .poster-masthead-button { flex: none; }
+/* A band above the nameplate (the home's next step) ends in its door, and the name's headline
+   started right under the door's shadow: the band's space is only between bands, and the nameplate's
+   block is not one. The head keeps the bands' space from a band before it. */
+.poster-band + .surface-slot > .surface-slot-content > .poster-masthead:first-child { margin-top: 4.5rem; }
 @media (max-width: 560px) {
+  .poster-band + .surface-slot > .surface-slot-content > .poster-masthead:first-child { margin-top: 3rem; }
   .poster-masthead { flex-wrap: wrap; align-items: flex-start; }
   .poster-masthead-avatar { width: 64px; height: 64px; }
   .poster-masthead-name { font-size: 2.6rem; }

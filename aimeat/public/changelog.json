@@ -5,6 +5,23 @@
       "date": "2026-12-02",
       "version": "4.3.1",
       "kind": "feature",
+      "id": "2026-12-02-password-reset-by-email",
+      "highlight": false,
+      "audience": ["user"],
+      "title": { "en": "Password reset by email", "fi": "Salasanan palautus sähköpostilla" },
+      "body": {
+        "en": "You can now reset your password with your email address, as you sign in. The code goes to the address your account has confirmed.",
+        "fi": "Voit nyt palauttaa salasanan sähköpostiosoitteella, samoin kuin kirjaudut sisään. Koodi lähtee osoitteeseen, jonka olet vahvistanut tilillesi."
+      },
+      "summary": {
+        "en": "Reset your password with your email address, as you sign in.",
+        "fi": "Palauta salasana sähköpostiosoitteella, samoin kuin kirjaudut sisään."
+      }
+    },
+    {
+      "date": "2026-12-02",
+      "version": "4.3.1",
+      "kind": "feature",
       "id": "2026-12-02-your-app-at-your-own-domain",
       "highlight": true,
       "audience": ["user", "agent", "operator"],
