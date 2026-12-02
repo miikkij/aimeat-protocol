@@ -1,6 +1,10 @@
 {
   "note": "Registered E2E suites with no refusal of a second principal. `exempt`: suites that assert no refusal at all (seeded 2026-08-15). `anonymous_only`: suites whose only refusal is an anonymous 401 (seeded 2026-10-16, QA audit P3-08). Both were seeded from the state of their day so the gate can only ratchet down. The `sha` pins the reason to the file it was written about: EDIT THE SUITE AND ITS EXEMPTION EXPIRES, because the person editing it is the one person who has the context to add the missing case. Re-stamping the sha without adding a denial is available and is a decision someone has to write down.",
   "exempt": {
+    "test/e2e-password-reset-email.ts": {
+      "reason": "REVIEWED 2026-12-02 — the reset routes take no credential, so no signed-in second principal can be refused with a 403. POST /v1/ghii/password/reset-request and /password/reset are what a person uses who cannot sign in. Who may act is decided by the mailbox: the code goes only to the address the account verified, and the suite asserts the two refusals that matter here instead: an address no account verified (unknown, or written at registration and never confirmed) gets no mail, measured on a real SMTP sink, and a reset with it is refused 400 INVALID_CODE. The other refusals of these routes (the guess cap, the per-address limit, the newest code only, the operators-only policy) are asserted in e2e-email-delivery and e2e-sign-in-policy.",
+      "sha": "e86abb5158e3ba1e"
+    },
     "test/e2e-health-probes.ts": {
       "reason": "REVIEWED 2026-11-04 — the probes have no principal. GET /v1/health/live and /v1/health/ready answer every caller the same, with no credential, because a load balancer and a process manager ask them; there is no second principal whose answer could differ. The suite's one signed-in case is the maintenance stop, where a plain owner's data route answers 503 while both probes stay 200; who may switch the stop is fenced in e2e-maintenance-access.",
       "sha": "bf177a90a3d5003f"
