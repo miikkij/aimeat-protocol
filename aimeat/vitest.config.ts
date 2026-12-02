@@ -1,3 +1,13 @@
+/**
+ * @file vitest.config.ts
+ * @author Jouni Miikki
+ * SPDX-License-Identifier: MIT
+ * @description The unit test runner's configuration: one project for the unit, integration and
+ *   in-source tests, run in parallel, with the browser modules' absolute paths mapped to public/.
+ * @version-history
+ *   v1.1.0 — 2026-12-02 — The serial tree-mutating project is gone: no test writes into the tree.
+ *   v1.0.0 — Initial (header added 2026-12-02).
+ */
 import { defineConfig } from 'vitest/config';
 import { fileURLToPath } from 'node:url';
 import { tmpdir } from 'node:os';

@@ -168,7 +168,8 @@ describe('drop a label on purpose and the build fails', () => {
         discoveryWorkBoardsTools: real.discoveryWorkBoardsTools.map((t) => {
           if (t.name !== 'aimeat_board_post' || !t.input?.ai_provenance) return t;
           dropped = true;
-          const { ai_provenance: _gone, ...input } = t.input;
+          const input = { ...t.input };
+          delete input.ai_provenance;
           return { ...t, input };
         }),
       };
