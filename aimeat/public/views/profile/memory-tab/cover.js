@@ -17,6 +17,8 @@
  *   renderRecord · renderOther · renderPage · crumb · pageDoors · spaceTable · placeOfFile · fileRows
  * @usage import { renderMemoryView } from './memory-tab/cover.js';
  * @version-history
+ *   v1.37.1 -- 2026-12-02 -- The choice of whose memory is read stands a section's step above the table
+ *     of key spaces: its column heads stood right on the drop-down.
  *   v1.37.0 -- 2026-11-27 -- Usability round 3: Mine stays open; the shared places, files, what has
  *     happened, stale and who else sees are closed rows whose words say their state (ctx.memFolds), and
  *     the rail and the stale figure open a row before they scroll; a section's doors stand inside its
@@ -456,9 +458,11 @@ function renderCover(ctx) {
     changedToday ? { label: c('changedToday', '{n} changed today').replace('{n}', String(changedToday)), tone: 'sun' } : null,
     agents.length > 1 ? null : { label: agentName, tone: 'dim' },
   ];
+  // The field stands a section's step above the table it narrows: right on it, the table's column
+  // heads read as part of the drop-down.
   const agentPick = agents.length > 1
-    ? html`<${Select} label=${c('whoseMemory', 'Whose memory')} value=${selectedAgent} onChange=${(v) => setSelectedAgent(v)}
-        placeholder=${c('everyone', 'You and all your agents')} options=${agents.map(a => [a.gaii, agentLabel(a)])} />`
+    ? html`<${Space} below="section"><${Select} label=${c('whoseMemory', 'Whose memory')} value=${selectedAgent} onChange=${(v) => setSelectedAgent(v)}
+        placeholder=${c('everyone', 'You and all your agents')} options=${agents.map(a => [a.gaii, agentLabel(a)])} /><//>`
     : null;
   const actions = html`
     <${Loud} onClick=${() => setShowSearch(true)}>${c('searchSlab', 'Search memory')}<//>

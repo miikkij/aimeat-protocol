@@ -12,6 +12,9 @@
  *   one and writes no grid of its own.
  *   NOTE: this file must be linked in spa.html.
  * @version-history
+ *   v1.39.2 — 2026-12-02 — An opened row's box keeps its bottom frame (the rule that takes the
+ *     open row's hairline away reached the box too), and n-name-meta-latest-doors' count column grows
+ *     to its widest figure (Memory's "1282" stood on the key space's name).
  *   v1.39.1 — 2026-11-26 — name-n-when under 860px: the figure column is at least 4rem and grows to
  *     its heading word, which stood past the column on a phone (the sessions list of Access).
  *   v1.39.0 — 2026-11-25 — name-state-count-last-doors (Boards): the visibility column is the width of
@@ -126,7 +129,7 @@
 .listing-row > div { padding: .7rem 0; border-bottom: 1px solid var(--border); min-width: 0; display: grid; align-content: center; }
 /* The heading row: its cells carry the row label (.poster-label). */
 .listing-row--head > div { padding: 0 0 .35rem; border-bottom: 0; }
-.listing-row.is-open > div { border-bottom: 0; }
+.listing-row.is-open > div:not(.listing-open) { border-bottom: 0; }
 .listing-row > .listing-name { display: block; align-content: center; font-size: .95rem; font-weight: 800; color: var(--text); overflow-wrap: anywhere; }
 /* The line under a name: small grey typewriter letters. .listing-meta draws the same line under a name
    outside a Listing row (Jouni's decision "Meta line"). */
@@ -138,6 +141,10 @@
 .listing-row > .listing-doors { display: flex; justify-content: flex-end; align-items: center; gap: .8rem; white-space: nowrap; }
 /* The panel a row opens: it spans the row, the Object box's raised tone (.poster-box .poster-box--raised). */
 .listing-row > .listing-open { grid-column: 1 / -1; display: block; margin: 0 0 .4rem; padding: 1rem 1.2rem 1.1rem; box-shadow: var(--shape-shadow-raised); font-size: .9rem; line-height: 1.55; color: var(--text); }
+/* Its bottom edge is the box's frame, not a cell's hairline: the cell rule above outranks the box's
+   own frame (poster.css .poster-box--raised), and a theme without the raised shadow showed a box with
+   no bottom edge. */
+.listing-row > .listing-open { border-bottom: var(--shape-frame-heavy) solid var(--shape-frame-colour); }
 .listing-open-doors { margin-top: 1rem; }
 
 /* The cuts: which columns a listing has, named by what they hold. */
@@ -321,9 +328,10 @@
 /* An agent's delivery log (Integration): when, the event, the channel, the result, the latency. */
 .listing--when-name-who-state-n { grid-template-columns: 6rem minmax(0, 1fr) minmax(0, .8fr) 3.5rem 4rem; }
 /* The og kit's table of spaces (memory, workspace): at 1100px the head row and the two middle columns went. */
-.listing--n-name-meta-latest-doors { grid-template-columns: 2.6rem minmax(0, 1fr) auto minmax(0, 18rem) auto; }
+/* The count column is at least 2.6rem and grows to its widest figure: a four-figure count ran into the name. */
+.listing--n-name-meta-latest-doors { grid-template-columns: minmax(2.6rem, auto) minmax(0, 1fr) auto minmax(0, 18rem) auto; }
 @media (max-width: 1100px) {
-  .listing--n-name-meta-latest-doors { grid-template-columns: 2.6rem minmax(0, 1fr) auto; }
+  .listing--n-name-meta-latest-doors { grid-template-columns: minmax(2.6rem, auto) minmax(0, 1fr) auto; }
   .listing--n-name-meta-latest-doors > .listing-row > :nth-child(3), .listing--n-name-meta-latest-doors > .listing-row > :nth-child(4) { display: none; }
   .listing--n-name-meta-latest-doors > .listing-row--head > div { display: none; }
 }

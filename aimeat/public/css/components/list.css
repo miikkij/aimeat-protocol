@@ -15,6 +15,8 @@
  *   thumbnail's second bar, a found word) are poster.css's .poster-chip--sun in the markup.
  *   NOTE: this file must be linked in spa.html, after listing.css.
  * @version-history
+ *   v1.15.2 — 2026-12-02 — A list's loading line keeps the room of its blinking mark: the empty line's
+ *     padding took it away, and the mark stood on "Loading…" (Document templates).
  *   v1.15.1 — 2026-11-28 — The word actions in an open catalogue row (Details, Fork) keep 4px between
  *     their letters and the line under them; at 1px the letters touched it (usability review).
  *   v1.15.0 — 2026-10-19 — .list-flag (Name `flag`): a short line under the mark before the name, in
@@ -86,6 +88,10 @@
 /* ── The line in the list's place while it loads or has nothing (the place seven Settings sheets
    gave their empty line: sk, ex, lb, ap, cp, ad, pk-empty). ── */
 .list-empty > .poster-quiet { margin: 0; padding: .3rem 0 .6rem; }
+/* The loading line keeps the room its blinking mark stands in (loading-mark.css), and the mark moves
+   down by the line's own top padding: with the padding above the mark stood on the first letter. */
+.list-empty > .poster-quiet.loading-mark { padding-left: 1.1rem; }
+.list-empty > .poster-quiet.loading-mark::before { top: calc(.3rem + .35em); }
 
 /* ── The name cell's parts ──────────────────────────────────────────────────────────────────── */
 .list-name .status-dot:first-child { margin-right: .45rem; vertical-align: middle; }

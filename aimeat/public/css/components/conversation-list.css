@@ -11,6 +11,8 @@
  *   from outside.
  * @usage Linked from public/spa.html in the component block, after thread-list.css.
  * @version-history
+ *   v1.3.1 — 2026-12-02 — A row with tags shows its whole name; the tags go under it when they do not
+ *     fit beside it (the contexts list showed names as "A…").
  *   v1.3.0 — 2026-11-30 — The column of pictures (ConversationMarks): .conversation-marks,
  *     .conversation-mark and its count; the open one wears the open row's .poster-thread--active.
  *   v1.2.0 — 2026-11-27 — .conversation-tools-lead: a control at the selection line's start.
@@ -118,6 +120,11 @@
 .conversation-row-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .conversation-row-line { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .conversation-row-name { flex: 1; min-width: 0; }
+/* A name line with tags shows the whole name first: the tags go to a line of their own under it when
+   they do not fit beside it, and only a name wider than the row is cut. Three tags left a context's
+   name as "A…". A line without tags (a conversation's name and its time) is unchanged. */
+.conversation-row-main > .conversation-row-line:first-child:has(> .poster-chip) { flex-wrap: wrap; row-gap: 4px; }
+.conversation-row-main > .conversation-row-line:first-child:has(> .poster-chip) > .conversation-row-name { flex: 1 1 auto; min-width: min(100%, max-content); }
 .conversation-row-line .poster-chip, .conversation-row-line .poster-time, .conversation-row-line .poster-count { flex: none; white-space: nowrap; }
 .conversation-row-subject {
   flex: none; max-width: 60%; font-family: var(--font-mono); font-size: 11px; color: var(--accent);

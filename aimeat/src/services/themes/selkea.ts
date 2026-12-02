@@ -24,6 +24,11 @@
  * @structure SELKEA_ID · SELKEA_COLOURS · styleTokens · SHAPES · themeCss · selkeaTheme
  * @usage import { selkeaTheme, SELKEA_ID } from './selkea.js';
  * @version-history
+ *   v1.4.0 — 2026-12-02 — Five places where the base sheets' poster values broke this theme's boxes:
+ *     a list's section and a chapter (the app catalogue) are whole cards with padding, not three
+ *     sides with the words on the frame; a row in the column of marks is the column's width; an
+ *     opened catalogue row's actions and a tab row under a heavy rule get air; an opened row's box
+ *     keeps its right padding.
  *   v1.3.4 — 2026-11-28 — A word action in a low page head's doors and a tab in a caption row get
  *     the framed action's padding: the base sheets zero it for the underlined word (page-head.css,
  *     tab-row.css), so under this theme's frame the words touched the line (the app catalogue's
@@ -120,6 +125,13 @@ function themeCss(): string {
 .og-fold-sec.og-sec--sub > .og-fold { border-top: 1px solid var(--border); padding-top: 12px; }
 .og-sec--sub > .og-sec-h .poster-section-title { font-size: 1.15rem; }
 .og-sec--sub > .og-sec-h .poster-section-title small.og-sec-num { min-width: 34px; height: 30px; font-size: .8rem; }
+/* A list's section and a chapter of a long page (PageSection list and chapter, the app catalogue) are
+   cards too. page-section.css takes their padding and their top rule away for the poster look, which
+   left a card with three sides and its words on the frame. */
+@media (min-width: 701px) {
+  .og-sec.og-sec--list { border-top: 1px solid var(--card-border); padding: 24px; }
+  .og-sec.og-sec--chapter, .og-sec.og-sec--chapter.og-sec--first { padding: 24px; }
+}
 
 /* A section's headline is a plain heading with its number in a sun tile, not a dark block. */
 .poster-section-title { background: transparent; color: var(--text); border-bottom: 0; padding: 0; display: flex; align-items: center; gap: 12px; font-size: 1.375rem; }
@@ -139,6 +151,11 @@ function themeCss(): string {
 .settings-frame-menu .side-menu-item:hover { background: var(--bg-surface); color: var(--text); }
 .settings-frame-menu .side-menu-item--active, .settings-frame-menu .side-menu-item--active:hover { background: var(--sun); color: var(--on-sun); }
 .settings-frame-menu .side-menu-home { margin-bottom: .6rem; }
+/* In the column of marks a row is the column's width: the wider row above ran past both edges of the
+   80px column, and a mark's count stood on the scrollbar. */
+@media (min-width: 901px) {
+  .settings-frame--marks .settings-frame-menu .side-menu-item { width: 100%; margin: 0; padding: 0; }
+}
 /* "Show all tools" is an action, so it is an outlined button here like every other action of the theme. */
 .settings-frame-menu .side-menu-more { width: 100%; height: 40px; margin: 1.2rem 0 0; padding: 0 12px; justify-content: center; border: 1.5px solid var(--text-dim); background: var(--card-bg); color: var(--text); font-family: inherit; font-size: .875rem; font-weight: 700; text-decoration: none; }
 .settings-frame-menu .side-menu-more:hover { background: var(--sun); color: var(--on-sun); }
@@ -239,6 +256,12 @@ function themeCss(): string {
 :root .og-mast .poster-slab:hover { border-color: var(--accent-deep); }
 :root .poster-action, :root .poster-action--small, :root .btn-outline, :root .poster-tab { padding-left: 14px; padding-right: 14px; }
 :root .og-mast--low .og-mast-actions .og-doors .poster-action, :root .tab-row.tab-row--caption > .poster-tab.poster-tab--line { padding: 6px 12px; }
+/* The same for the actions of an opened row in the app catalogue's list (list.css draws them as
+   underlined words with no padding): Details and Copy fix prompt had their words on the frame. */
+:root .listing.list--index > .listing-row > .listing-open .og-doors .poster-action:not(.poster-action--text) { padding: 9px 14px; font-size: .875rem; line-height: 19px; }
+/* The row of tabs under a heavy rule (Tabs bar) stands clear of the rule: its tabs are framed
+   buttons here, and they touched it (the notebook's librarian). */
+:root .tab-row--bar.poster-row--thing { padding-top: 14px; }
 :root .field-row > .og-input, :root .search-line > .og-input { min-height: 40px; height: 40px; }
 :root .poster-slab--control { min-height: 40px; height: auto; }
 :root .tab-row--filter > .poster-tab { font-size: .85rem; }
@@ -303,6 +326,13 @@ function themeCss(): string {
    and it wraps between its words. The boards list sizes its visibility column to the tag in every
    theme (css/components/listing.css, name-state-count-last-doors). */
 :root .listing-row .poster-chip { box-sizing: border-box; white-space: normal; }
+/* An opened row's box is the row's last cell, so the rule above that takes a last cell's right padding
+   away took the box's too: its status and its times stood on its right frame (an agent's task). The
+   box keeps the padding listing.css gives it on its left. */
+:root .listing--cols > .listing-row > .listing-open:last-child { padding-right: 1.2rem; }
+@media (max-width: 700px) {
+  :root .listing--cols > .listing-row > .listing-open:last-child { padding-right: .8rem; }
+}
 
 /* The home. A band is a white card like a section of a Settings page, and its headline says the
    contents rail's number in the same sun tile (ContentsRail.js writes data-rail-n). */
