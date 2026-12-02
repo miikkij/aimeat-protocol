@@ -2,6 +2,23 @@
   "_format": "Node change log, newest entry FIRST. Served at /changelog.json, rendered by public/views/landing-changelog.js. Add an entry in the same change that ships the thing. Fields: date (YYYY-MM-DD), version (optional, the node version it shipped in), kind (feature|fix|security|notice), title and body. title/body are either a plain string (shown to everyone) or { en, fi } when the wording deserves both languages. Write what a person gets, not what the code does. Since 2026-10-18 every entry also carries: id (unique, date plus a slug of the English title; never changed once shipped, because a person's 'seen' record points at it), audience (one or more of user | agent | operator | developer: who the change reaches), highlight (true only for what most of that audience should notice now, about one entry in seven), summary ({ en, fi }, one sentence of what the person gets, at most about 110 characters: the home's news band shows only this), and for a fix or security entry impact ({ en, fi }, one sentence: does the person's use change, and must they do anything). The home's band (views/home/news-band.js) lists what a person has not confirmed yet; /v1/changelog is the whole history.",
   "entries": [
     {
+      "date": "2026-12-02",
+      "version": "4.3.1",
+      "kind": "feature",
+      "id": "2026-12-02-your-app-at-your-own-domain",
+      "highlight": true,
+      "audience": ["user", "agent", "operator"],
+      "title": { "en": "Your app at your own domain", "fi": "Sovellus omassa verkkotunnuksessa" },
+      "body": {
+        "en": "Give your app a domain you hold, such as calendar.example.com. The node shows the DNS records to add, checks them and gets the certificate; people sign in and buy there. Your AI can do it for you, and the app's page in App Catalog shows whose turn each step is.",
+        "fi": "Anna sovelluksellesi verkkotunnus, jonka omistat, esimerkiksi kalenteri.example.fi. Node näyttää lisättävät DNS-tietueet, tarkistaa ne ja hakee varmenteen. Ihmiset kirjautuvat ja ostavat siellä. Tekoälysi voi tehdä tämän puolestasi, ja sovelluksen sivu App Catalogissa näyttää, kenen vuoro kukin vaihe on."
+      },
+      "summary": {
+        "en": "Give your app a domain you hold; the node checks the DNS and gets the certificate.",
+        "fi": "Anna sovelluksellesi oma verkkotunnus. Node tarkistaa DNS:n ja hakee varmenteen."
+      }
+    },
+    {
       "date": "2026-12-01",
       "version": "4.3.1",
       "kind": "fix",
