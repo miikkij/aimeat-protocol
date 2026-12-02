@@ -9,16 +9,19 @@
  *   routes (routes/build-with-you.ts) and the MCP tools aimeat_build_request_submit and
  *   aimeat_build_request_status (mcp/build-with-you.ts) call the operations here, so who may do what exists once.
  *
- *   A STORE PLACE SENDS IT WITH THE PERSON'S OWN ACCOUNT. With the store's build code (site.build_code)
- *   the place calls the queue's app tool through the MCP server the person attached for the builders'
- *   node, with their own sign-in there (sendWithOwnAccount, build-with-you-send.ts), and keeps the
- *   queue's answer. No key of the operator's is involved.
+ *   A STORE PLACE KEEPS THE CODE WITH THE REQUEST. With the store's build code (site.build_code) the
+ *   request is stored with the code, and the buyer is never asked to connect to the builders' node
+ *   (decision-a-store-place-s-build-request-is-stored-on-the-place-and-rel, 2026-12-02). Only when the
+ *   person has already attached a server for that node does the place call the queue's app tool at
+ *   once, with their own sign-in there (sendWithOwnAccount, build-with-you-send.ts), and keep the
+ *   queue's answer.
  *
- *   WITHOUT A CODE THE PLACE DOES NOT SUBMIT. The queue's write key reaches every extension of the operator's account,
+ *   THE PLACE DOES NOT SUBMIT WITH A KEY. The queue's write key reaches every extension of the operator's account,
  *   so it never sits on a customer's place. The request waits here as `waiting-for-operator`; the
- *   operator's fleet service reads it (GET /v1/operator/build-request), submits it from where the key
- *   lives, and writes the queue's answer back (PUT /v1/operator/build-request). From then on the node
- *   asks the queue's public getStatus with the request's id and status token, which needs no key.
+ *   operator's fleet service reads it with its build code (GET /v1/operator/build-request), submits it
+ *   from where the key lives, and writes the queue's answer back (PUT /v1/operator/build-request). From
+ *   then on the node asks the queue's public getStatus with the request's id and status token, which
+ *   needs no key.
  *
  *   THE OFFER opens once per place, on the first sign that the owner works through an AI: the first MCP
  *   call of an outside AI (a usage listener on the MCP tool stream), or, on a place bought from the store
@@ -33,6 +36,10 @@
  *   startBuildWithYou · stopBuildWithYou
  * @usage res.json(success(nodeId, await submitOp(deps, callerOf(req, nodeId, storage), req.body)));
  * @version-history
+ *   v1.4.0 — 2026-12-02 — With a build code and no server attached for the builders' node, the request
+ *     is stored with the code (`buildCode`, also in the operator's `pending`) for the operator's fleet
+ *     to submit; BUILD_CONNECT_FIRST is gone (Solo walk B5: two connections and a third account before
+ *     the first help).
  *   v1.3.0 — 2026-12-02 — On a store place the request and the build code are the buyer's: readOp and
  *     submitOp refuse 403 NOT_THE_BUYER to an account that is not the place's operator account and to
  *     its agents (buyerOnly; Solo walk, A1: an invited spouse's home showed the owner's build code).
@@ -104,6 +111,8 @@ interface StoredRequest {
   submittedBy: string;
   lang: string;
   email: string;
+  /** The store's build code the request was made with, for the operator's fleet to submit it with. */
+  buildCode?: string;
   requestId?: string;
   statusToken?: string;
   position: number | null;
@@ -248,9 +257,9 @@ function specOf(body: Record<string, unknown>): Spec {
 }
 
 /**
- * The place's one request. With the store's build code the place sends it at once, through the server
- * the person attached for the builders' node and with their own sign-in there (sendWithOwnAccount);
- * without one it is stored for the operator to take to the queue.
+ * The place's one request, stored for the operator's fleet to take to the queue, with the store's build
+ * code when the place has one. Only a person who attached a server for the builders' node has it sent
+ * at once, with their own sign-in there (sendWithOwnAccount).
  */
 export async function submitOp(deps: Deps, caller: CallerContext, body: Record<string, unknown>) {
   try {
@@ -277,7 +286,15 @@ async function submit(deps: Deps, caller: CallerContext, body: Record<string, un
   const lang = wanted || ghii?.locale || deps.config.siteLinks?.defaultLocale || 'en';
   const email = (typeof body.email === 'string' ? body.email.trim() : '') || ghii?.notificationEmail || '';
   const code = buildCodeOf(deps.config);
-  if (code) return sendWithOwnAccount(deps, caller, { spec, lang, email, code });
+  // With the code, a person who attached a server for the builders' node sends it at once with their
+  // own account there; everyone else's request waits here with the code, and the operator's fleet
+  // submits it (decision-a-store-place-s-build-request-is-stored-on-the-place-and-rel: the buyer is
+  // never asked for a second connection).
+  if (code) {
+    const via = sendVia(deps.config, queueBase(deps.config), code);
+    const row = via ? await attachedQueueServer(deps.storage, caller.ownerGhii, via.mcp) : null;
+    if (via && row && row.status !== 'needs_reauth') return sendWithOwnAccount(deps, caller, { spec, lang, email, code, via, row });
+  }
   const now = new Date().toISOString();
   const rec = await write(deps, (cur) => {
     if (cur.request) throw new BuildError(409, 'BUILD_REQUEST_EXISTS', 'This place has already sent its build request. Read its status instead.');
@@ -286,6 +303,7 @@ async function submit(deps: Deps, caller: CallerContext, body: Record<string, un
       offeredAt: cur.offeredAt ?? now, via: cur.via ?? 'mcp',
       request: {
         id: randomUUID(), state: WAITING, spec, submittedAt: now, submittedBy: caller.ownerGhii, lang, email,
+        ...(code ? { buildCode: code } : {}),
         position: null, queueLength: null, organismInviteSent: false, organism: null, inviteEmail: null, note: '',
       },
     };
@@ -303,18 +321,12 @@ const CALLER_KIND = { owner: 'owner', agent: 'agent', app: 'app', ecosystem: 'ec
  * sends at once make one call, and released again when the far side did not take it, so the person can
  * send it again.
  */
-async function sendWithOwnAccount(deps: Deps, caller: CallerContext, req: { spec: Spec; lang: string; email: string; code: string }) {
-  const via = sendVia(deps.config, queueBase(deps.config), req.code);
-  if (!via) throw new BuildError(409, 'BUILD_WITH_YOU_OFF', 'This node\'s build queue setting names no queue extension, so the request has nowhere to go.');
+async function sendWithOwnAccount(deps: Deps, caller: CallerContext, req: {
+  spec: Spec; lang: string; email: string; code: string;
+  via: NonNullable<ReturnType<typeof sendVia>>; row: NonNullable<Awaited<ReturnType<typeof attachedQueueServer>>>;
+}) {
+  const { via, row } = req;
   const host = new URL(via.mcp).host;
-  const where = '/v1/profile?tab=access&section=ac-mcp';
-  const row = await attachedQueueServer(deps.storage, caller.ownerGhii, via.mcp);
-  if (!row) {
-    throw new BuildError(409, 'BUILD_CONNECT_FIRST', `Connect this place to ${host} first, with your own account there: Settings & Controls, Access, MCP servers, "Connect to ${host}" (${where}). Then send the request again.`);
-  }
-  if (row.status === 'needs_reauth') {
-    throw new BuildError(409, 'BUILD_CONNECT_FIRST', `Sign in to ${host} again first: Settings & Controls, Access, MCP servers, "${row.slug}" (${where}). Then send the request again.`);
-  }
   const id = randomUUID();
   const now = new Date().toISOString();
   await write(deps, (cur) => {
@@ -364,6 +376,8 @@ export async function operatorPendingOp(deps: Deps) {
     pending: {
       id: r.id, node: deps.config.baseUrl, nodeId: deps.config.nodeId,
       customerEmail: r.email, lang: r.lang, spec: r.spec, at: r.submittedAt,
+      // The store's code the request was made with: the fleet submits it to the queue with this code.
+      buildCode: r.buildCode ?? null,
     },
   };
 }

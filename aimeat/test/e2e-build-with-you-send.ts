@@ -1,9 +1,10 @@
-// E2E: a store place sends its one build request itself, with the person's own account on the
-// builders' node, through the MCP server the person attached for that node.
+// E2E: a store place whose person attached an MCP server for the builders' node sends its one build
+// request at once, with the person's own account there. Without that server the request waits on the
+// place for the operator's fleet (test/e2e-build-with-you.ts).
 // Run: cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=build-with-you-send
 //
 // What it guards:
-//   1. Not connected: 409 BUILD_CONNECT_FIRST, nothing stored, nothing called.
+//   1. No credential: 401, nothing stored, nothing called.
 //   2. An agent without mcp:use is refused by the attached server's grant check: 403, nothing stored.
 //   3. The builders' node saying no is 502 BUILD_SEND_FAILED, nothing stored, so it can be sent again.
 //   4. Sent: the queue's app tool got the code, the node id, the language and the four fields, over the
@@ -12,6 +13,8 @@
 //      to take.
 // Written after the test lane's chat could not send it by itself (aimeat-commercial-1c, crew54).
 //
+// v1.2.0 -- 2026-12-02 -- BUILD_CONNECT_FIRST is gone: without an attached server the request waits
+//   for the operator with the code (Solo walk B5).
 // v1.1.0 -- 2026-11-01 -- The fields under `spec` too, on REST and over MCP (crew55: the chat sent them nested).
 // v1.0.0 -- 2026-11-01 -- Initial.
 
@@ -161,12 +164,12 @@ try {
         assert(put.status === 200, `settings: ${put.status} ${put.text}`);
     });
 
-    await test('no credential is refused, and not connected is BUILD_CONNECT_FIRST with nothing stored or called', async () => {
+    // Without an attached server the request now waits on the place with the code, for the operator's
+    // fleet (test/e2e-build-with-you.ts); this suite sends it through an attached one, so nothing is
+    // submitted before the attach.
+    await test('no credential is refused, with nothing stored or called', async () => {
         const anon = await json('/v1/build-with-you/request', { method: 'POST', body: JSON.stringify(spec) });
         assert(anon.status === 401, `no credential: ${anon.status}`);
-        const post = await send(customerToken, spec);
-        assert(post.status === 409 && post.body.error?.code === 'BUILD_CONNECT_FIRST', `post ${post.status} ${post.text}`);
-        assert(post.text.includes('section=ac-mcp'), 'the answer says where to connect');
         assert(await stored() === null && toolCalls.length === 0, 'nothing stored, nothing called');
     });
 

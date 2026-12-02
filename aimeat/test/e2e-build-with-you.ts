@@ -12,6 +12,8 @@
 //   5. notify-owner tells the owner once per code.
 //   6. On a store place the request and its build code are the buyer's (the operator account) only.
 //
+// v1.4.0 -- 2026-12-02 -- The first request is a store place's: with the build code and no server
+//   attached it waits for the operator with the code (pending.buildCode); BUILD_CONNECT_FIRST is gone.
 // v1.3.0 -- 2026-12-02 -- On a store place another account is refused 403 NOT_THE_BUYER on the read
 //   and the send, and the buyer reads the code (Solo walk, A1).
 // v1.2.1 -- 2026-11-28 -- The owner routes refuse the minted anonymous token (secaudit2026nov26).
@@ -144,13 +146,28 @@ try {
         assert(post.status === 400 && post.body.error?.code === 'VALIDATION_ERROR' && post.text.includes('readyWhen'), `post ${post.status} ${post.text}`);
     });
 
-    await test('the request is stored for the operator: waiting-for-operator, no queue call', async () => {
-        const post = await json('/v1/build-with-you/request', bearer(customerToken, { method: 'POST', body: JSON.stringify(spec) }));
-        assert(post.status === 201, `post ${post.status} ${post.text}`);
-        const r = post.body.data.request;
-        assert(r.state === 'waiting-for-operator' && r.position === null && r.spec.readyWhen === spec.readyWhen, `request ${JSON.stringify(r)}`);
-        assert(post.body.data.offer.reason === 'used', `offer ${JSON.stringify(post.body.data.offer)}`);
-        assert(statusCalls.length === 0, `the place called the queue: ${JSON.stringify(statusCalls)}`);
+    // A store place: the build code and a queue extension's address, and no server attached for the
+    // builders' node. The request waits with the code for the operator's fleet; the buyer is never
+    // asked to connect (Solo walk B5; until 2026-12-02 this was 409 BUILD_CONNECT_FIRST).
+    await test('the request is stored for the operator with the store\'s build code: waiting-for-operator, no queue call, no connection asked', async () => {
+        const put = (path: string, value: unknown) => json('/v1/admin/config', bearer(operatorToken, {
+            method: 'PUT', body: JSON.stringify({ changes: [{ path, value }] }),
+        }));
+        assert((await put('site.build_code', 'RK-0000-1111-0000')).status === 200, 'the code is set');
+        await setQueue(`${queueUrl}/v1/ext/builder/rakennamme`);
+        try {
+            const post = await json('/v1/build-with-you/request', bearer(customerToken, { method: 'POST', body: JSON.stringify(spec) }));
+            assert(post.status === 201, `post ${post.status} ${post.text}`);
+            const r = post.body.data.request;
+            assert(r.state === 'waiting-for-operator' && r.position === null && r.spec.readyWhen === spec.readyWhen, `request ${JSON.stringify(r)}`);
+            assert(post.body.data.buildCode === 'RK-0000-1111-0000', `the answer names the code: ${JSON.stringify(post.body.data.buildCode)}`);
+            assert(statusCalls.length === 0, `the place called the queue: ${JSON.stringify(statusCalls)}`);
+            const pending = await json('/v1/operator/build-request', admin());
+            assert(pending.body.data.pending?.buildCode === 'RK-0000-1111-0000', `the operator gets the code: ${pending.text}`);
+        } finally {
+            await put('site.build_code', '');
+            await setQueue(queueUrl);
+        }
     });
 
     await test('a second request from the place is refused with BUILD_REQUEST_EXISTS', async () => {
@@ -303,7 +320,7 @@ try {
         assert(approved, 'agent.approved when the customer made the agent');
     });
 
-    await test('a store place\'s build code: the owner reads it and where the request goes, and a submit before connecting is refused', async () => {
+    await test('a store place\'s build code: the owner reads it and where the request goes, and a second request with it is refused', async () => {
         const put = (path: string, value: unknown) => json('/v1/admin/config', bearer(operatorToken, {
             method: 'PUT', body: JSON.stringify({ changes: [{ path, value }] }),
         }));
@@ -318,10 +335,11 @@ try {
             assert(d.send?.mcp === `${queueUrl}/v1/mcp` && d.send.tool === 'aimeat_app_tool_invoke', `send ${JSON.stringify(d.send)}`);
             assert(d.send.arguments.owner === 'builder' && d.send.arguments.app === 'rakennamme.html' && d.send.arguments.tool === 'submitRequest'
                 && d.send.arguments.input.code === 'RK-0000-1111-2222' && d.send.arguments.input.nodeId === NODE_ID, `send arguments ${JSON.stringify(d.send.arguments)}`);
-            // Not connected to the builders' node: the place has nothing to send it through
-            // (the sending itself is test/e2e-build-with-you-send.ts).
+            // The place's one request is already made, and a code does not open a second one; nothing
+            // asks the person to connect (the sending through an attached server is
+            // test/e2e-build-with-you-send.ts).
             const own = await json('/v1/build-with-you/request', bearer(customerToken, { method: 'POST', body: JSON.stringify(spec) }));
-            assert(own.status === 409 && own.body.error?.code === 'BUILD_CONNECT_FIRST', `own submit ${own.status} ${own.text}`);
+            assert(own.status === 409 && own.body.error?.code === 'BUILD_REQUEST_EXISTS', `own submit ${own.status} ${own.text}`);
             const site = await fetch(`${BASE}/v1/chat`).then((r) => r.text());
             assert(!site.includes('RK-0000-1111-2222'), 'the code is not on a page a visitor loads');
         } finally {

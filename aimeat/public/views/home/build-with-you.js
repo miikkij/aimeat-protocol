@@ -12,19 +12,21 @@
  *   The card draws nothing until the offer is open, while the node has no queue, or when the read
  *   fails, so an older node without the route shows the home as it was.
  *
- *   THE BUILD CODE (1.11, after Jouni turned down the queue submit agent at 18.18): when the node
- *   holds a code for the order (`buildCode`, AIMEAT_SITE_BUILD_CODE), the person's own AI sends the
- *   request from their own aimeat.io account, and the card shows the code and the three steps
- *   instead of the form. The form and the queue states stay for a node that still has a queue.
+ *   THE BUILD CODE: when the node holds a code for the order (`buildCode`, AIMEAT_SITE_BUILD_CODE), the
+ *   card shows the code above the same form, and the request is sent from here; the person connects
+ *   nothing else, and the operator's fleet takes it to the queue with the code
+ *   (decision-a-store-place-s-build-request-is-stored-on-the-place-and-rel, 2026-12-02).
  *
  *   NO TIME PROMISES. The queue's position and length are shown as numbers, and the state as a word;
  *   nothing on the card says when the work will be done.
  *
  *   Composed from library components only; it has no sheet of its own.
- * @structure BuildWithYou() · internal: BuildCodeCard, OfferForm, QueueStatus, InvitedGuide, Finished,
- *   SpecRows
+ * @structure BuildWithYou() · internal: OfferForm, QueueStatus, InvitedGuide, Finished, SpecRows
  * @usage html`<${BuildWithYou} />` (views/home/index.js, under the buyer's welcome)
  * @version-history
+ *   v1.3.0 — 2026-12-02 — With a build code the card is the form with the code above it: the three steps
+ *     that asked to connect the AI to aimeat.io and to the place are gone (Solo walk B5). The form sends the
+ *     page's language, so the builders answer in it.
  *   v1.2.0 — 2026-12-02 — The card is the buyer's only (place-buyer.js): a person the buyer invited saw
  *     the owner's build code on their first home (Solo walk, A1).
  *   v1.1.4 — 2026-12-02 — parseUrl() instead of URL.canParse, which Safari has only from 17.
@@ -49,7 +51,7 @@ import { h } from 'preact';
 import { useState } from 'preact/hooks';
 import htm from 'htm';
 const html = htm.bind(h);
-import { t } from '/js/i18n.js';
+import { t, getLocale } from '/js/i18n.js';
 import { apiPost } from '/js/api.js';
 import { customerNode } from '/js/site.js';
 import { getSession } from '/js/services/auth.js';
@@ -117,8 +119,7 @@ export function BuildWithYou() {
   const buildCode = typeof data.buildCode === 'string' ? data.buildCode.trim() : '';
 
   if (!request && buildCode) {
-    return html`<${BuildCodeCard} code=${buildCode} aimeatOrigin=${queueOrigin || AIMEAT_ORIGIN}
-      chatPath=${!!queueOrigin} />`;
+    return html`<${OfferForm} code=${buildCode} host=${hostOf(queueOrigin || AIMEAT_ORIGIN) || 'aimeat.io'} />`;
   }
   if (!request) return offer?.available ? html`<${OfferForm} />` : null;
   if (request.state === 'done') return html`<${Finished} />`;
@@ -129,52 +130,12 @@ export function BuildWithYou() {
 }
 
 /**
- * The build code and the three steps: the person's own AI, connected to aimeat.io and to this place,
- * sends the request from their own aimeat.io account with the code; the work is followed in the
- * request's workspace there. The words follow the store panel's (commercial-1c, 1.11). `chatPath`:
- * the node has the queue's address, so Access and security offers "Connect to aimeat.io" for the
- * place's own chat, the second way in.
+ * The offer: the promise, what it covers, and the four-part request sent with one button. With the
+ * store's build code (`code`) the card shows the code and where the work is followed (`host`, the
+ * builders' node); the request is sent from here like any other, and the person connects nothing
+ * else (decision-a-store-place-s-build-request-is-stored-on-the-place-and-rel).
  */
-function BuildCodeCard({ code, aimeatOrigin, chatPath }) {
-  const host = hostOf(aimeatOrigin) || 'aimeat.io';
-  const say = fill(tr('home.buildWithYou.codeSay', 'Send my build request to {host} with the code {code}.'), { host, code });
-  return html`
-    <${Band} title=${title()}>
-      <${Note} kind="lead">${tr('home.buildWithYou.promise', 'We build your first complete piece of work with you.')}<//>
-      <${BandNote}>${tr('home.buildWithYou.scope', 'Tell us with your AI what you need: one agent or one small app. Bigger work is priced separately.')}<//>
-      <${NamedRow} label=${tr('home.buildWithYou.codeLabel', 'Your build code')}>
-        <code>${code}</code> <${CopyButton} text=${code} label=${tr('home.buildWithYou.codeCopy', 'Copy the code')} />
-      <//>
-      <${IndexList} steps>
-        <${IndexStep}>
-          ${fill(tr('home.buildWithYou.codeStepConnect', 'Connect your own AI (Claude, ChatGPT or Grok) to {host} and to your AIMEAT.'), { host })}
-          <${Actions}>
-            <${Action} small href=${`${aimeatOrigin}/v1/profile?tab=mcp`} newTab>${fill(tr('home.buildWithYou.codeConnectThere', 'Connect to {host}'), { host })} →<//>
-            <${Action} small href="/v1/profile?tab=mcp">${tr('home.buildWithYou.codeConnectHere', 'Connect to your AIMEAT')} →<//>
-          <//>
-          <${Note} kind="hint">${fill(tr('home.buildWithYou.codeFullAccess', 'When {host} asks, choose an agent with full access.'), { host })}<//>
-          ${chatPath && html`
-            <${Note} kind="hint">${fill(tr('home.buildWithYou.codeChatPath', 'You can also use the chat in your AIMEAT: connect it to {host} under Access and security.'), { host })}<//>
-            <${Actions}>
-              <${Action} small soft href="/v1/profile?tab=access&section=ac-mcp">${fill(tr('home.buildWithYou.codeChatButton', 'Connect the chat to {host}'), { host })} →<//>
-            <//>`}
-        <//>
-        <${IndexStep}>
-          ${tr('home.buildWithYou.codeStepAsk', 'Ask your AI to send your build request with this code.')}
-          <${Note} kind="hint">${fill(tr('home.buildWithYou.codeSayHint', 'You can say, for example: "{say}"'), { say })}<//>
-        <//>
-        <${IndexStep}>
-          ${fill(tr('home.buildWithYou.codeStepFollow', 'When your request is taken on, you get an invitation to its own workspace on {host}. You follow the work there.'), { host })}
-        <//>
-      <//>
-      <${Actions}>
-        <${Action} small soft href="/v1/home?trail=1">${tr('home.buildWithYou.trailLink', 'Everything done in your AIMEAT')} →<//>
-      <//>
-    <//>`;
-}
-
-/** The offer: the promise, what it covers, and the four-part request sent with one button. */
-function OfferForm() {
+function OfferForm({ code = '', host = '' }) {
   const [spec, setSpec] = useState({ what: '', forWhom: '', use: '', readyWhen: '' });
   const [missing, setMissing] = useState([]);
   const [error, setError] = useState('');
@@ -187,7 +148,8 @@ function OfferForm() {
     setBusy(true);
     setError('');
     try {
-      await apiPost(PATH, Object.fromEntries(SPEC.map((p) => [p.id, spec[p.id].trim()])));
+      // The page's language goes with it, so the builders answer in the language the person reads.
+      await apiPost(PATH, { ...Object.fromEntries(SPEC.map((p) => [p.id, spec[p.id].trim()])), lang: getLocale() });
       invalidateShared(KEY, PATH);
     } catch (e) {
       // A request already sent from another tab or by the person's AI: show it rather than refuse.
@@ -211,6 +173,10 @@ function OfferForm() {
     <${Band} title=${title()}>
       <${Note} kind="lead">${tr('home.buildWithYou.promise', 'We build your first complete piece of work with you.')}<//>
       <${BandNote}>${tr('home.buildWithYou.scope', 'Tell us with your AI what you need: one agent or one small app. Bigger work is priced separately.')}<//>
+      ${code && html`
+        <${NamedRow} label=${tr('home.buildWithYou.codeLabel', 'Your build code')}>
+          <code>${code}</code> <${CopyButton} text=${code} label=${tr('home.buildWithYou.codeCopy', 'Copy the code')} />
+        <//>`}
       <${Fields} column>
         ${SPEC.map((p) => {
           const Control = p.long ? TextArea : TextField;
@@ -224,6 +190,7 @@ function OfferForm() {
         <${Loud} disabled=${busy} onClick=${send}>${tr('home.buildWithYou.send', 'Send the request')}<//>
       <//>
       <${Note} kind="hint">${tr('home.buildWithYou.aiCanDo', 'You can also ask your AI to fill in the request with you. It can send it and tell you where you are in the queue.')}<//>
+      ${code && html`<${Note} kind="hint">${fill(tr('home.buildWithYou.codeStepFollow', 'When your request is taken on, you get an invitation to its own workspace on {host}. You follow the work there.'), { host })}<//>`}
     <//>`;
 }
 

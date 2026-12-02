@@ -28511,9 +28511,9 @@ paths:
         operator takes it to the queue, then queued, building, invited, done or declined), position and
         queueLength (no time estimate), and the organism and invitation address once the builders invited
         the person. A status older than a minute is asked again from the queue. On a place the store sold,
-        `buildCode` is the store's code for the one request (site.build_code, RK-XXXX-XXXX-XXXX) and `send`
-        describes how POST sends it with the person's own account: the MCP server `send.mcp`, the tool
-        `send.tool`, the arguments `send.arguments`; the offer is then open. The code is never on a
+        `buildCode` is the store's code for the one request (site.build_code, RK-XXXX-XXXX-XXXX), and the
+        offer is then open; `send` describes the queue's own tool (the MCP server `send.mcp`, the tool
+        `send.tool`, the arguments `send.arguments`) for an AI connected to the builders' node itself. The code is never on a
         page a visitor loads. The owner, or the owner's agent with `memory:read`. On a place the store
         sold (site.purchase_plan set) only the buyer's account, which is the place's operator account,
         and its agents: another account is refused 403 NOT_THE_BUYER. Live domain
@@ -28529,13 +28529,12 @@ paths:
       summary: Send the place's one build request
       tags: [Build With You]
       description: >
-        The place's one build request: one agent or one small app. A second request is refused. Without a
-        build code it is stored for the operator to take to the build queue. On a place with a build code
-        the place sends it at once, with the person's own account on the builders' node: through the MCP
-        server the person attached for that node's address, calling the queue's app tool as GET's `send`
-        describes, and it keeps the queue's answer. 409 BUILD_CONNECT_FIRST when no such server is attached
-        or it needs a new sign-in; 502 BUILD_SEND_FAILED when that node did not take it, and nothing is
-        stored. The owner, or the owner's agent with `memory:write`; on a place the store sold only the
+        The place's one build request: one agent or one small app. A second request is refused. It is
+        stored for the operator's fleet to take to the build queue, with the store's build code when the
+        place has one, and the person connects nothing else. Only when the person attached an MCP server
+        for the builders' node's address does the place send it at once with their own account there,
+        calling the queue's app tool as GET's `send` describes, and keep the queue's answer; 502
+        BUILD_SEND_FAILED when that node did not take it, and nothing is stored. The owner, or the owner's agent with `memory:write`; on a place the store sold only the
         buyer's account and its agents (403 NOT_THE_BUYER for another account). MCP:
         aimeat_build_request_submit.
       security:
@@ -28781,7 +28780,8 @@ paths:
       tags: [Build With You]
       description: >
         The place's build request while it waits for the operator to take it to the build queue
-        (`pending`: id, node, nodeId, customerEmail, lang, spec, at), or, once taken, the queue's
+        (`pending`: id, node, nodeId, customerEmail, lang, spec, at, and buildCode, the store's code the
+        request was made with or null, which the fleet submits it with), or, once taken, the queue's
         requestId, statusToken and state. The place never submits to the queue itself: the queue's write
         key stays with the operator. An operator JWT, or the admin password in `X-Admin-Password`.
       security:
