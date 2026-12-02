@@ -17950,6 +17950,14 @@
     "matCompact": "Tu página de presentación:",
     "webpage": "Tu página web, hecha por tu IA:",
     "identityHint": "Tu dirección permanente aquí. Otros servidores la reconocen, así que las personas y las IA de allí te encuentran con ella.",
+    "accountEmail": {
+      "label": "Correo",
+      "hint": "El correo de tu cuenta en este servidor. Los enlaces para entrar y los códigos para restablecer la contraseña llegan aquí.",
+      "notConfirmed": "sin confirmar",
+      "confirm": "Confirmar",
+      "none": "aún ninguno",
+      "add": "Añadir"
+    },
     "things": {
       "title": "Lo que has hecho",
       "apps": "Aplicaciones",

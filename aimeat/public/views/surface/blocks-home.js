@@ -17,6 +17,7 @@
  *   OwnAimeatBlock · TrustBlock · StepsBlock
  * @usage Reached through views/surface/block-map.js, never imported directly by a view.
  * @version-history
+ *   2026-12-02: The nameplate shows the account's email under the identity (home/account-email.js).
  *   2026-11-28: ChatDoorBlock's path names no next step of its own while a wish waits: the wish card at
  *     the top of the home is that step (wish-task.js).
  *   2026-11-28: WaitingBlock shows before the first connection too, when something already waits: the
@@ -99,6 +100,7 @@ import {
 } from '/views/home/status-parts.js';
 import { HomeHeader } from '/views/home/header.js';
 import { HomeJourney } from '../home/journey.js';
+import { AccountEmailLine } from '../home/account-email.js';
 import { useWaitingWish } from '../home/wish-task.js';
 import { HomeFeed } from '/views/home/feed.js';
 import { AgentsBand } from '/views/home/agents-band.js';
@@ -168,7 +170,7 @@ export function NameplateBlock(/** @type {{ ctx?: any, props?: Record<string, an
     name=${idOnly ? '' : state.displayName}
     owner=${state.owner}
     identity=${customerNode() ? '' : identityOf(ctx?.session) ?? state.ghii}
-    plate=${html`<${CreditPlate} />`}
+    plate=${html`<${AccountEmailLine} /><${CreditPlate} />`}
     onOpenSettings=${ctx?.openSettings} />`;
 }
 

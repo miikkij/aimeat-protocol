@@ -19774,6 +19774,14 @@
     "matCompact": "Esittelysivusi:",
     "webpage": "Verkkosivusi, tekoälysi tekemä:",
     "identityHint": "Pysyvä osoitteesi täällä. Muutkin palvelimet tunnistavat sen, joten niiden ihmiset ja tekoälyt löytävät sinut sillä.",
+    "accountEmail": {
+      "label": "Sähköposti",
+      "hint": "Tilisi sähköpostiosoite tällä palvelimella. Kirjautumislinkit ja salasanan palautuskoodit tulevat tähän osoitteeseen.",
+      "notConfirmed": "ei vahvistettu",
+      "confirm": "Vahvista",
+      "none": "ei vielä",
+      "add": "Lisää"
+    },
     "things": {
       "title": "Mitä olet tehnyt",
       "apps": "Sovellukset",

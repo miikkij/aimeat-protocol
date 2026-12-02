@@ -4,6 +4,8 @@
  * SPDX-License-Identifier: MIT
  * @description Profile home dashboard cards, home sub-components, and the sidebar group model. Extracted from landing-page.js to satisfy max-file-lines.
  * @version-history
+ *   2026-12-02 — The overview's head shows the account's email under the identity, on every node
+ *     (home/account-email.js).
  *   2026-11-30 — Every SIDEBAR_GROUPS item and the Messages row name their `mark` (components/MenuMark.js),
  *     drawn while the menu is the narrow column of marks; the words stay the row everywhere else.
  *   2026-11-27 — Continue's kind marks (folder, app, people, note), an agent without an avatar (agent),
@@ -77,6 +79,7 @@
 import { h } from "preact";
 import { OpenItemsList } from '/components/OpenItemsList.js';
 import { Masthead } from '/components/Masthead.js';
+import { AccountEmailLine } from '../home/account-email.js';
 import { IndexList, IndexItem } from '/components/NumberedIndex.js';
 import { useState, useEffect, useCallback, useRef } from "preact/hooks";
 import htm from "htm";
@@ -531,6 +534,7 @@ export function ProfileCard({ tier, stats, session, onEditProfile, switchTab }) 
       onAvatar=${() => onEditProfile?.()} avatarTitle=${t('profile.landing.editProfile')}
       plate=${html`
         ${!customer && html`<${Note} kind="meta" mono>${t('profile.node')}: ${NODE_URL}<//>`}
+        <${AccountEmailLine} />
         <${Space} above="small"><${Marks}>
           <${McpConnectedBadge} />
           ${customer ? null : federated

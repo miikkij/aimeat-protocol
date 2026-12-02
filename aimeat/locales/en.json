@@ -19008,6 +19008,14 @@
     "matCompact": "Your introduction page:",
     "webpage": "Your webpage, made by your AI:",
     "identityHint": "Your permanent address here. Other servers recognise it, so people and AIs there can find you by it.",
+    "accountEmail": {
+      "label": "Email",
+      "hint": "The email of your account on this server. Sign-in links and password reset codes go here.",
+      "notConfirmed": "not confirmed",
+      "confirm": "Confirm",
+      "none": "none yet",
+      "add": "Add"
+    },
     "things": {
       "title": "What you have made",
       "apps": "Apps",
