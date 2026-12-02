@@ -112,7 +112,7 @@ import { getStream, deleteStream } from '../signals/signal-service.js';
 import { pageStreamId } from '../signals/page-views.js';
 import { openingKey, openingOwner } from '../internet-opening/opening-types.js';
 import { refreshOpenings } from '../internet-opening/opening-registry.js';
-import { removeDomainsOfApp } from '../app-domains/service.js';
+import { removeDomainsOfApp } from '../app-domains/remove-all.js';
 import { appTarget } from '../classification/containers.js';
 import { ROLES_KEY } from '../ai/roles.js';
 import { updateMemoryRecord, UNCHANGED } from '../record-cas.js';

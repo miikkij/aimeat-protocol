@@ -18,26 +18,27 @@
  *
  *   REMOVE. The row goes, the certificate goes to the server task's removal list (store.ts retire).
  * @structure DomainActor · DomainResult · addDomain · setDomains · removeDomain · checkOwnDomain ·
- *   removeDomainsOfApp · removeDomainsOfOwner · changed
+ *   changed (re-exported from remove-all.ts)
  * @usage const r = await addDomain(ctx, actor, { filename: 'calendar.html', domain: 'calendar.example.com' });
  * @version-history
+ *   v1.0.1 — 2026-12-02 — changed, removeDomainsOfApp and removeDomainsOfOwner moved to remove-all.ts:
+ *     the delete sweep imported them from here, and this file's audit import led back to the sweep.
  *   v1.0.0 — 2026-12-01 — Initial.
  */
 import { randomBytes } from 'node:crypto';
 import { recordAppAudit } from '../app/audit.js';
 import { ensureAppSubdomain } from '../subdomain/names.js';
-import { emitChange } from '../event-bus.js';
 import { logger } from '../../utils/logger.js';
+import { changed } from './remove-all.js';
 import { normalizeDomain } from './names.js';
 import { domainsMode, attachUnder, readiness } from './policy.js';
 import {
   readDomain, listDomainsOfApp, listDomainsOfOwner, insertDomain, updateDomain, retire, forgetRetired, UNCHANGED,
   type DomainCtx,
 } from './store.js';
-import { refreshAppDomains } from './registry.js';
 import { checkDomain } from './check.js';
 import { tellOperators } from './notify.js';
-import { APP_DOMAIN_SPEC, withEvent, appIdOf, type AppDomainRecord, type AppDomainApproval } from './contract.js';
+import { APP_DOMAIN_SPEC, withEvent, type AppDomainRecord, type AppDomainApproval } from './contract.js';
 
 /** Who acts: the principal, the account it acts for, and whether that account is an operator's. */
 export interface DomainActor {
@@ -52,12 +53,7 @@ export type DomainResult<T> = { ok: true; data: T } | DomainFail;
 
 export const fail = (status: number, code: string, message: string): DomainFail => ({ ok: false, status, code, message });
 
-/** Read the served addresses again and tell the pages. */
-export async function changed(ctx: DomainCtx): Promise<void> {
-  await refreshAppDomains(ctx);
-  emitChange('app-domains');
-  emitChange('apps');
-}
+export { changed };
 
 export function audit(ctx: DomainCtx, r: AppDomainRecord, by: string, action: 'domain.added' | 'domain.set' | 'domain.decided' | 'domain.suspended' | 'domain.resumed' | 'domain.removed', detail: Record<string, string | number> = {}): void {
   recordAppAudit(ctx.storage, { ownerGhii: `${r.owner}@${ctx.config.nodeId}`, filename: r.filename, by, action, detail: { domain: r.domain, ...detail } })
@@ -234,20 +230,3 @@ export async function removeDomain(ctx: DomainCtx, actor: DomainActor, domain: u
   return { ok: true, data: { removed: r.domain } };
 }
 
-/** Every address of one app goes (the app is deleted): rows, and certificates to the removal list. */
-export async function removeDomainsOfApp(ctx: DomainCtx, owner: string, filename: string): Promise<number> {
-  const rows = await ctx.storage.deleteAppDomainsByApp(appIdOf(owner, filename));
-  if (rows.length === 0) return 0;
-  await retire(ctx, rows.map(r => r.domain));
-  await changed(ctx);
-  return rows.length;
-}
-
-/** Every address of one owner goes (account erasure). */
-export async function removeDomainsOfOwner(ctx: DomainCtx, owner: string): Promise<number> {
-  const list = await listDomainsOfOwner(ctx, owner);
-  const n = await ctx.storage.deleteAppDomainsByOwner(`${owner}@${ctx.config.nodeId}`);
-  if (list.length) await retire(ctx, list.map(r => r.domain));
-  if (n) await changed(ctx);
-  return n;
-}

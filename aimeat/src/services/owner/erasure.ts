@@ -205,7 +205,7 @@ import { serviceNamespaceOf } from '../../utils/service-namespace.js';
 import { isValidGHII } from '../../utils/gaii.js';
 import { nodeContext } from '../node/context.js';
 import { emitAccountErased } from '../event-bus.js';
-import { removeDomainsOfOwner } from '../app-domains/service.js';
+import { removeDomainsOfOwner } from '../app-domains/remove-all.js';
 import { forgetPerson } from '../operator-services/ledger.js';
 import { announceOperatorServices } from '../operator-services/events.js';
 
