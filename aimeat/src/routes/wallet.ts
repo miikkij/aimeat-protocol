@@ -11,6 +11,7 @@
  *   - GET  /v1/wallet/history      — deprecated alias for /transactions
  *   - POST /v1/wallet/request      — request daily allowance morsels
  * @version-history
+ *   2026-12-02 — GET /v1/wallet is a part of GET /v1/shell (routes/shell.ts); same answer.
  *   2026-11-14 — GET /v1/wallet/transactions reads `limit` as aimeat_wallet_transactions takes it (1 to
  *     200), which the connector's copy of the tool sends (unit 2b, B18).
  *   2026-11-14 — GET /v1/wallet reads the balance and the account's escrow through walletStanding
@@ -57,6 +58,7 @@ import { createWalletTabService } from '../services/db/wallet-tab-db-service.js'
 import { lifetimeFromTypeSums } from '../services/wallet-stats.js';
 import { resolvePacingToll } from '../services/extension-access/pacing.js';
 import { pacingPackOffer } from '../commerce/pacing-pack.js';
+import { registerShellPart, sendAnswer } from './shell.js';
 
 export function walletRouter(config: AimeatConfig, storage: Storage): Router {
   const router = Router();
@@ -75,14 +77,13 @@ export function walletRouter(config: AimeatConfig, storage: Storage): Router {
   });
 
   // GET /v1/wallet — check balance (single GHII-based balance)
-  router.get('/v1/wallet', requireAuth(), requireScope('wallet:read'), async (req, res) => {
+  const balanceAnswer = async (req: Express.Request) => {
     const ownerName = req.auth!.owner as string;
     // The balance and the escrow of the person and all their agents (services/wallet/wallet-standing.ts,
     // which aimeat_wallet_balance asks too).
     const standing = await walletStanding(storage, ownerName);
     if (!standing) {
-      res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'GHII record not found'));
-      return;
+      return { status: 404, body: error(config.nodeId, 'NOT_FOUND', 'GHII record not found') };
     }
 
     const identity = standing.ghii.ghii;
@@ -96,7 +97,7 @@ export function walletRouter(config: AimeatConfig, storage: Storage): Router {
 
     const isAgentSession = req.auth!.roles.includes('agent') && !req.auth!.roles.includes('owner');
     const defaultToll = resolvePacingToll(config, null);
-    res.json(success(config.nodeId, {
+    return { status: 200, body: success(config.nodeId, {
       '@context': DEFAULT_CONTEXT,
       '@type': 'aimeat:Wallet',
       gaii: identity,
@@ -122,8 +123,15 @@ export function walletRouter(config: AimeatConfig, storage: Storage): Router {
       { description: 'View transaction history', method: 'GET', url: '/v1/wallet/transactions' },
       { description: 'Browse the action catalogue', method: 'GET', url: '/v1/catalogue' },
       { description: 'Request more morsels', method: 'POST', url: '/v1/wallet/request' },
-    ]));
+    ]) };
+  };
+  router.get('/v1/wallet', requireAuth(), requireScope('wallet:read'), async (req, res) => {
+    sendAnswer(res, await balanceAnswer(req));
   });
+  // GET /v1/shell takes the account holder in person, whom requireScope passes. A relay node refuses
+  // /v1/wallet before this router (rejectForRelay in server-bootstrap/middleware-guards.ts), so the
+  // shell leaves the part out there and the header asks the route and gets that refusal.
+  registerShellPart(storage, '/v1/wallet', async (req) => (config.nodeType === 'relay' ? null : balanceAnswer(req)));
 
   // GET /v1/wallet/transactions — transaction history (spec path)
   router.get('/v1/wallet/transactions', requireAuth(), requireScope('wallet:read'), async (req, res) => {

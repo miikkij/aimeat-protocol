@@ -60908,6 +60908,45 @@ paths:
         '409':
           description: READ_ONLY (a built-in theme)
 
+  /v1/shell:
+    get:
+      operationId: getShell
+      summary: The site header's reads in one answer
+      description: |
+        What the web app's header reads on every page load of a signed-in person, in one response:
+        the answers of `GET /v1/ghii/me`, `GET /v1/open-items/count`, `GET /v1/themes/choice`,
+        `GET /v1/notifications`, `GET /v1/home/waiting?limit=12`, `GET /v1/site/header-nav` and
+        `GET /v1/wallet`, each keyed by that path. Each answer is the envelope the route itself
+        returns, byte for byte, because the route registers the same function.
+
+        Only answers that are 200 are included. A route that would refuse this caller, or that
+        failed, is left out, and the client asks that route itself. For the account holder in
+        person only, because that is the web app's session.
+      tags: [Site]
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: The answers, keyed by the path each answers
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/AimeatEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          parts:
+                            type: object
+                            additionalProperties:
+                              $ref: '#/components/schemas/AimeatEnvelope'
+        '401':
+          description: Not signed in
+        '403':
+          description: ACCESS_DENIED, not the account holder in person (an agent, an app or a visitor from another node)
+
   /v1/site/header-nav:
     get:
       operationId: getSiteHeaderNav

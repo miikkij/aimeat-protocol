@@ -17,6 +17,7 @@
  *   - DELETE /v1/notifications          — clear notifications (all, or a given { ids }) — the bell's "Clear all"
  * @usage app.use(notificationsRouter(config, storage));
  * @version-history
+ *   2026-12-02 — GET /v1/notifications with no query is a part of GET /v1/shell (routes/shell.ts); same answer.
  *   2026-11-08 — GET /senders lists the owner's outside apps (kind `ecosystem`) that hold
  *     notifications:send or mail an automation report, each with the owner's decision, so the owner
  *     can mute one (secaudit2026nov08 round 14, notification-create:ecosystem-sender-labelled-as-owner).
@@ -74,8 +75,29 @@ import { logger } from '../utils/logger.js';
 import { answerNotifications, outcomeOfAction, type NotifAnswer } from '../services/notifications/answers.js';
 import { isOwnerInPerson, resolveIdentity } from '../utils/gaii.js';
 import { scopeIsCovered } from '../utils/scope-coverage.js';
+import { registerShellPart } from './shell.js';
 
 interface NotifValue { id: string; type: string; title: string; body: string; link: string; actions?: NotifAction[]; read: boolean; createdAt: string; source?: NotifSource; i18n?: unknown; held?: boolean; answered?: NotifAnswer }
+
+/** The data of GET /v1/notifications: the newest page of the owner's inbox and the unread and total counts. */
+async function notificationInboxData(
+  storage: Storage, ghii: string, owner: string, opts: { limit: number; unreadOnly: boolean },
+): Promise<{ notifications: unknown[]; unread: number; total: number }> {
+  // The page, newest first, and the two counts, read in SQL: the rows a sort and a slice of every
+  // notification of 90 days gave, without loading the rest (codebase analysis 2026-11-03, item C7).
+  const inbox = await readNotificationInbox(storage, ghii, opts);
+  const list = inbox.rows
+    .map(r => r.value as NotifValue)
+    // Who sent it and which group it belongs to travel with every row, derived for the rows
+    // written before the source did, so the page and the bell never have to guess. The buttons
+    // travel only when the page may run them: the owner's browser runs an `api` button with the
+    // owner's own session, so one that does not call a door of this node is dropped and logged,
+    // whatever wrote the record and whenever (services/notify.ts servableNotifActions).
+    .map(v => ({ ...v, actions: servableNotifActions(v.actions, { recipient: ghii, notif: v.id }), source: sourceOf(v), group: groupOfType(v.type) }))
+    // An answered notice says whether the reader gave the answer, so the page can say "You allowed this".
+    .map(v => (v.answered ? { ...v, answered: { ...v.answered, by_you: v.answered.by === ghii || v.answered.by === owner } } : v));
+  return { notifications: list, unread: inbox.unread, total: inbox.total };
+}
 
 export function notificationsRouter(config: AimeatConfig, storage: Storage): Router {
   const router = Router();
@@ -90,25 +112,17 @@ export function notificationsRouter(config: AimeatConfig, storage: Storage): Rou
    * on THIS owner's identity with no window at all (bounded by the 90-day TTL); a window of
    * 1000 in key order still cut an owner's newest rows past 1000 (QA audit F13-01). The newest
    * page and the unread and total counts come from SQL over this owner's rows (readNotificationInbox). */
+  const inbox = async (req: Express.Request, query: Record<string, unknown>) => {
+    const onlyUnread = query.unread === '1' || query.unread === 'true';
+    const limit = Math.min(200, Math.max(1, Number(query.limit) || 50));
+    return success(config.nodeId, await notificationInboxData(storage, ownerGhii(req), req.auth!.owner, { limit, unreadOnly: onlyUnread }));
+  };
   router.get('/v1/notifications', requireAuth(), requireScope('memory:read'), async (req, res) => {
-    const ghii = ownerGhii(req);
-    const onlyUnread = req.query.unread === '1' || req.query.unread === 'true';
-    const limit = Math.min(200, Math.max(1, Number(req.query.limit) || 50));
-    // The page, newest first, and the two counts, read in SQL: the rows a sort and a slice of every
-    // notification of 90 days gave, without loading the rest (codebase analysis 2026-11-03, item C7).
-    const inbox = await readNotificationInbox(storage, ghii, { limit, unreadOnly: onlyUnread });
-    const list = inbox.rows
-      .map(r => r.value as NotifValue)
-      // Who sent it and which group it belongs to travel with every row, derived for the rows
-      // written before the source did, so the page and the bell never have to guess. The buttons
-      // travel only when the page may run them: the owner's browser runs an `api` button with the
-      // owner's own session, so one that does not call a door of this node is dropped and logged,
-      // whatever wrote the record and whenever (services/notify.ts servableNotifActions).
-      .map(v => ({ ...v, actions: servableNotifActions(v.actions, { recipient: ghii, notif: v.id }), source: sourceOf(v), group: groupOfType(v.type) }))
-      // An answered notice says whether the reader gave the answer, so the page can say "You allowed this".
-      .map(v => (v.answered ? { ...v, answered: { ...v.answered, by_you: v.answered.by === ghii || v.answered.by === req.auth!.owner } } : v));
-    res.json(success(config.nodeId, { notifications: list, unread: inbox.unread, total: inbox.total }));
+    res.json(await inbox(req, req.query));
   });
+  // The header's bell asks the path with no query; GET /v1/shell takes the account holder in person,
+  // whom requireScope passes.
+  registerShellPart(storage, '/v1/notifications', async (req) => ({ status: 200, body: await inbox(req, {}) }));
 
   /**
    * The settings could not be read, so neither shown nor saved. Defaults in their place would look

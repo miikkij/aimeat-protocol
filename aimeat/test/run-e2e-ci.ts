@@ -14,6 +14,7 @@
  * @version-history
  *   2026-12-02 -- e2e-password-reset-email.ts joins the list (not the guard tier): the password reset
  *     takes the account's verified email as the sign-in does, on its own node with mail on (28614).
+ *   2026-12-02 -- e2e-shell.ts joins the list (not the guard tier): GET /v1/shell, the header's reads in one answer.
  *   2026-12-01 -- e2e-app-domains.ts joins the list (not the guard tier): an app on its own domain.
  *   2026-11-28 -- e2e-signup-optional-email.ts joins the list (not the guard tier): an optional email
  *     at sign-up on the runner's server, which keeps the email gate off.
@@ -1173,6 +1174,8 @@ const ALL_SUITES = [
     'test/e2e-memory-patch-mcp.ts',
     'test/e2e-agent-health.ts',
     'test/e2e-open-items.ts',
+    // The header's reads in one answer, each the answer of its own route.
+    'test/e2e-shell.ts',
     'test/e2e-app-access-code.ts',
     'test/e2e-onboarding-funnel.ts',
     'test/e2e-remake-funnel.ts',

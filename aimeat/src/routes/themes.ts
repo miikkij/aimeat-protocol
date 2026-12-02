@@ -37,6 +37,7 @@
  * @structure themesRouter(config, storage, requireNotLb?, provenance?)
  * @usage router.use(themesRouter(config, storage, requireNotLb));  (mounted by routes/site.ts)
  * @version-history
+ *   2026-12-02 — GET /v1/themes/choice is a part of GET /v1/shell (routes/shell.ts); same answer.
  *   v2.1.0 — 2026-10-03 — The font manager's five routes; /v1/themes/all carries `fonts`, the
  *     operator's view for the operator.
  *   v2.0.0 — 2026-09-24 — The two-level model of 07: styles, component CSS, versions, previews,
@@ -56,6 +57,7 @@ import type { StyleInput } from '../services/themes/styles.js';
 import type { ConfigProvenance } from '../services/config/provenance.js';
 import { requireOwnerSession } from './home/welcome-mat.js';
 import { onChangeEvent } from '../services/event-bus.js';
+import { registerShellPart, sendAnswer } from './shell.js';
 
 export function themesRouter(config: AimeatConfig, storage: Storage, requireNotLb?: RequestHandler, provenance?: ConfigProvenance): Router {
     const router = Router();
@@ -140,12 +142,22 @@ export function themesRouter(config: AimeatConfig, storage: Storage, requireNotL
         try { res.json(success(config.nodeId, await svc.fonts.remove(String(req.params.family)))); } catch (err) { sendError(res, err); }
     });
 
-    router.get('/v1/themes/choice', requireAuth(), requireRole('owner'), requireOwnerSession(config.nodeId), async (req, res) => {
+    const choiceAnswer = async (req: Parameters<RequestHandler>[0]) => {
         try {
             const snap = await svc.offered();
-            res.json(success(config.nodeId, { ...(await svc.choiceGet(by(req))), personalChoice: snap.policy.personalChoice, default: snap.policy.default }));
-        } catch (err) { sendError(res, err); }
+            return { status: 200, body: success(config.nodeId, { ...(await svc.choiceGet(by(req))), personalChoice: snap.policy.personalChoice, default: snap.policy.default }) };
+        } catch (err) {
+            if (err instanceof ThemeError || err instanceof FontError) {
+                return { status: err.httpStatus, body: error(config.nodeId, err.code, err.message, err.httpStatus, err.details) };
+            }
+            throw err;
+        }
+    };
+    router.get('/v1/themes/choice', requireAuth(), requireRole('owner'), requireOwnerSession(config.nodeId), async (req, res) => {
+        sendAnswer(res, await choiceAnswer(req));
     });
+    // GET /v1/shell has the same gate: the account holder in person.
+    registerShellPart(storage, '/v1/themes/choice', choiceAnswer);
 
     router.put('/v1/themes/choice', requireAuth(), requireRole('owner'), requireOwnerSession(config.nodeId), async (req, res) => {
         const { theme, style } = (req.body ?? {}) as { theme?: unknown; style?: unknown };

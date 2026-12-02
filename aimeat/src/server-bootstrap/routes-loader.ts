@@ -9,6 +9,7 @@
  *   - mountRoutes(): async entrypoint that registers routers + middleware in the correct order
  *
  * @version-history
+ *   2026-12-02 — shellRouter (routes/shell.ts): GET /v1/shell, the shell's reads in one answer.
  *   2026-12-01 — appDomainsRouter (routes/apps/app-domains.ts): an app on its own domain, the operators' list and the certificate task.
  *   2026-12-01 — appProductsRouter (routes/apps/products.ts): the products an app sells once, their purchase without an account and the sale check.
  *   2026-11-27 — appMembershipRouter (routes/apps/membership.ts): an app membership's price and its purchase without an account.
@@ -180,6 +181,7 @@ import { organismsRouter } from '../routes/organisms.js';
 import { teamsRouter } from '../routes/organisms/teams.js';
 import { valueRouter } from '../routes/organisms/value.js';
 import { notificationsRouter } from '../routes/notifications.js';
+import { shellRouter } from '../routes/shell.js';
 import { adminSecurityRouter } from '../routes/admin/security.js';
 import { adminCorsRouter } from '../routes/admin/cors.js';
 import { sharingGroupsRouter } from '../routes/sharing-groups.js';
@@ -632,6 +634,8 @@ export async function mountRoutes(
   // The organism's value report (routes/organisms/value.ts); the person's and the node's ride the usage reports.
   app.use(valueRouter(config, storage));
   app.use(notificationsRouter(config, storage));
+  // The shell's reads in one answer; each part is the answer its own route registered (routes/shell.ts).
+  app.use(shellRouter(config, storage));
   app.use(adminSecurityRouter(config, storage));
   app.use(adminCorsRouter(config, storage));
   app.use(sharingGroupsRouter(config, storage));

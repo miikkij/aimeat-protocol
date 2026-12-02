@@ -13,6 +13,8 @@
  *   - NotificationBell({ t, onNavigate }) — t = i18n fn, onNavigate(path) = SPA navigate.
  * @usage import { NotificationBell } from '/components/NotificationBell.js';  html`<${NotificationBell} t=${t} onNavigate=${navigate} />`
  * @version-history
+ *   v1.13.2 — 2026-12-02 — The inbox is read through /js/api.js apiGet, so the page load's first read
+ *     comes from GET /v1/shell (js/shell-prime.js). A failed read still leaves the bell as it was.
  *   v1.13.1 — 2026-11-27 — The bell button draws the bell Glyph instead of the emoji; a failed
  *     action's result line starts with ✗ instead of the warning emoji.
  *   v1.13.0 — 2026-11-10 — A notice's text can be selected and copied: the notice is no longer one
@@ -62,6 +64,7 @@ import htm from 'htm';
 import { onLiveUpdate } from '/lib/live-updates.js';
 import { swallowed } from '/js/swallowed.js';
 import { getJwt } from '/js/services/auth.js';
+import { apiGet } from '/js/api.js';
 import { titleOf, bodyOf, sourceName, isRunnableActionEndpoint, actionTextOf, markAnswered, alreadyDecided, answerTextOf, answerChangeOf, helpTermOf } from '/js/services/notifications.js';
 import { HelpTip } from '/components/HelpTip.js';
 import { Tooltip } from '/components/Tooltip.js';
@@ -213,7 +216,9 @@ export function NotificationBell({ t, onNavigate }) {
   const [clearing, setClearing] = useState(false);
 
   const load = useCallback(async () => {
-    const r = await api('/v1/notifications');
+    // Through /js/api.js, so the page load's first read comes from the one GET /v1/shell (js/shell-prime.js).
+    if (!getJwt()) return;
+    const r = await apiGet('/v1/notifications').catch((err) => { swallowed('NotificationBell: load', err); return null; });
     if (r && r.data) {
       setItems(r.data.notifications || []);
       setUnread(r.data.unread || 0);

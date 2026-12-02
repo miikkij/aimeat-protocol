@@ -587,6 +587,7 @@
       "/js/ask-ai-prompt.js": "/js/ask-ai-prompt.js",
       "/js/amount.js": "/js/amount.js",
       "/js/api.js": "/js/api.js",
+      "/js/shell-prime.js": "/js/shell-prime.js",
       "/js/input-limits.js": "/js/input-limits.js",
       "/js/field-errors.js": "/js/field-errors.js",
       "/js/refusal-words.js": "/js/refusal-words.js",
@@ -1196,6 +1197,7 @@
     import { Mark } from '/components/Mark.js';
     import { useWaiting } from '/views/home/waiting-data.js';
     import { isRunnableActionEndpoint } from '/js/services/notifications.js';
+    import { apiGet } from '/js/api.js';
     import { pageOwnsTitle } from '/js/page-identity.js';
     import { OpenItemsButton } from '/components/OpenItemsButton.js';
     import { Tooltip } from '/components/Tooltip.js';
@@ -1846,11 +1848,11 @@
         return () => { document.removeEventListener('click', onPress, true); document.removeEventListener('keydown', onKey); };
       }, [menuOpen]);
 
-      // Load operator-configured header nav (public endpoint, no auth needed).
+      // Load operator-configured header nav (public endpoint, no auth needed). Through apiGet, so a
+      // signed-in page load takes it from the one GET /v1/shell (js/shell-prime.js).
       useEffect(() => {
         let cancelled = false;
-        fetch('/v1/site/header-nav')
-          .then(r => r.json())
+        apiGet('/v1/site/header-nav')
           .then(d => {
             if (cancelled || !d?.ok || !d.data) return;
             const stored = Array.isArray(d.data.order) ? d.data.order : PUBLIC_NAV_LINKS.map(l => l.id);
@@ -1865,10 +1867,7 @@
       // Fetch morsels when session is available
       useEffect(() => {
         if (!session) { setMorsels(null); return; }
-        fetch('/v1/wallet', {
-          headers: { 'Authorization': 'Bearer ' + session.jwt }
-        })
-          .then(r => r.json())
+        apiGet('/v1/wallet')
           .then(d => { if (d.ok) setMorsels(d.data?.balance ?? null); })
           .catch(e => console.warn('Wallet fetch failed:', e.message));
       }, [session]);

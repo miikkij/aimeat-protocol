@@ -6,6 +6,8 @@
  *   get/put, GET /v1/ghii/me, GET /v1/ghii/:ghii, PUT /v1/ghii, DELETE /v1/ghii. Extracted from
  *   src/routes/ghii.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-02 — The GET /v1/ghii/me answer is built by ownProfileAnswer() and registered as a part of
+ *     GET /v1/shell (routes/shell.ts); same body on both.
  *   2026-11-04 — No per-user getMemory for a storage without getMemoryByKeysAnyOwner: it is required on
  *     Storage (codebase analysis 2026-11-03, item D-e).
  *   2026-10-27 — PUT /v1/ghii checks its body with validateBody (models/write-body-schemas.ts): a
@@ -46,7 +48,7 @@
  *     (getMemoryByKeysAnyOwner) instead of a getMemory per listed user (Phase 3).
  *   v1.0.0 — 2026-07-13 — Extracted from src/routes/ghii.ts (max-file-lines)
  */
-import type { Router } from 'express';
+import type { Request, Router } from 'express';
 import { createHash } from 'node:crypto';
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
@@ -64,6 +66,7 @@ import { callerOf } from '../../middleware/caller.js';
 import { readAvatarsOrEmpty } from '../../services/agent/avatar.js';
 import { logger } from '../../utils/logger.js';
 import { membersSeeEachOther, nodeColleagues } from '../../services/colleagues.js';
+import { registerShellPart, sendAnswer } from '../shell.js';
 
 export function registerProfileRoutes(
     router: Router,
@@ -224,68 +227,9 @@ export function registerProfileRoutes(
 
     // GET /v1/ghii/me — Own profile with private fields (auth required)
     // Must be registered before GET /v1/ghii/:ghii to avoid :ghii matching "me"
-    router.get('/v1/ghii/me', requireAuth(), async (req, res) => {
-        const ownerName = req.auth!.owner;
-        // A visitor signed in from another node has no profile HERE, and the lookup below is by the
-        // bare owner NAME: for a visitor that name is the local part of an account on their home
-        // node, so it answered with the profile of whichever local account shares it — including
-        // the account-security half. Their profile lives on their home node.
-        if (isForeignPrincipal(req.auth)) {
-            res.status(404).json(error(config.nodeId, 'NOT_FOUND',
-                `This account is on ${req.auth!.homeNode ?? 'another node'}, and its profile is read there.`));
-            return;
-        }
-        const ghiiRecord = await storage.getGHIIByOwner(ownerName);
-        if (!ghiiRecord) {
-            res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'No GHII profile found'));
-            return;
-        }
-
-        // Directory opt-in state (the member "phone book") — owner-controlled memory key.
-        const dirKey = await storage.getMemory(ghiiRecord.ghii, `profile.${ghiiRecord.username}.directory_listed`);
-
-        // WHO SEES THE ACCOUNT-SECURITY HALF. The door stays open to everything acting in this
-        // person's name, because every caller needs the identity half to learn who it works for,
-        // and no other person's account is reachable here at all: the record is looked up by
-        // req.auth.owner, so another human's agent reads that human's own row. What is fenced is
-        // the half that is the INPUT to taking an account over — the recovery address, whether a
-        // password exists, how far verification got — which is the reconnaissance the H-5 work
-        // closed the writes against while the read stayed open.
-        //
-        // A person and their own agents see it. Ruled 2026-09-12: an agent acting for someone
-        // should be able to tell them the recovery address is stale or that they never set a
-        // password, and gating that on a per-agent permission would refuse every agent on the node
-        // until each owner went and ticked a box. Software a third party wrote and this person
-        // merely approved does not see it, unless they granted it the account-security word
-        // deliberately — the same word, tested the same way, as the doors that CHANGE the account.
-        const showsAccount = !isThirdPartyPrincipal(req.auth) || isOwnerPrincipal(req.auth);
-        res.json(success(config.nodeId, {
-            ghii: ghiiRecord.ghii,
-            display_name: ghiiRecord.displayName,
-            bio: ghiiRecord.bio,
-            avatar: ghiiRecord.avatar,
-            locale: ghiiRecord.locale,
-            // Personal display preferences: only on the OWN-profile read and the write below. The
-            // public reads of somebody else deliberately leave them out — which clock a person
-            // keeps is nobody else's business.
-            region: ghiiRecord.region ?? null,
-            timezone: ghiiRecord.timezone ?? null,
-            directory_listed: dirKey?.value === true,
-            verification_level: ghiiRecord.verificationLevel,
-            ...(showsAccount ? {
-                notification_email: ghiiRecord.notificationEmail ?? null,
-                email_verified_at: ghiiRecord.emailVerifiedAt ?? null,
-                // Whether a password has been set. Accounts created via OAuth (e.g. Google
-                // sign-in) start without one; the portal uses this to offer "set a password"
-                // (no current password required) instead of "change password".
-                has_password: !!ghiiRecord.passwordHash,
-                // The Ed25519 PUBLIC key generated at registration (stored on the owner
-                // record) — the Access tab shows it. The private key is never retrievable;
-                // it was returned once at creation.
-                public_key: (await storage.getOwner(ownerName))?.publicKey ?? null,
-            } : {}),
-        }));
-    });
+    const ownProfile = (req: Request) => ownProfileAnswer(config, storage, req.auth!);
+    router.get('/v1/ghii/me', requireAuth(), async (req, res) => { sendAnswer(res, await ownProfile(req)); });
+    registerShellPart(storage, '/v1/ghii/me', ownProfile);
 
     // GET /v1/ghii/:ghii — Public profile (Tier 0, no auth)
     router.get('/v1/ghii/:ghii', async (req, res) => {
@@ -445,4 +389,73 @@ export function registerProfileRoutes(
         }));
         emitChange('ghii');
     });
+}
+
+/**
+ * The answer of GET /v1/ghii/me as a status and an envelope, for the route and for GET /v1/shell,
+ * which hands the shell the same body in its boot load (routes/shell.ts).
+ */
+export async function ownProfileAnswer(
+    config: AimeatConfig,
+    storage: Storage,
+    auth: NonNullable<Request['auth']>,
+): Promise<{ status: number; body: unknown }> {
+    const ownerName = auth.owner;
+    // A visitor signed in from another node has no profile HERE, and the lookup below is by the
+    // bare owner NAME: for a visitor that name is the local part of an account on their home
+    // node, so it answered with the profile of whichever local account shares it — including
+    // the account-security half. Their profile lives on their home node.
+    if (isForeignPrincipal(auth)) {
+        return { status: 404, body: error(config.nodeId, 'NOT_FOUND',
+            `This account is on ${auth.homeNode ?? 'another node'}, and its profile is read there.`) };
+    }
+    const ghiiRecord = await storage.getGHIIByOwner(ownerName);
+    if (!ghiiRecord) {
+        return { status: 404, body: error(config.nodeId, 'NOT_FOUND', 'No GHII profile found') };
+    }
+
+    // Directory opt-in state (the member "phone book") — owner-controlled memory key.
+    const dirKey = await storage.getMemory(ghiiRecord.ghii, `profile.${ghiiRecord.username}.directory_listed`);
+
+    // WHO SEES THE ACCOUNT-SECURITY HALF. The route stays open to everything acting in this
+    // person's name, because every caller needs the identity half to learn who it works for,
+    // and no other person's account is reachable here at all: the record is looked up by
+    // auth.owner, so another human's agent reads that human's own row. What is fenced is
+    // the half that is the INPUT to taking an account over — the recovery address, whether a
+    // password exists, how far verification got — which is the reconnaissance the H-5 work
+    // closed the writes against while the read stayed open.
+    //
+    // A person and their own agents see it. Ruled 2026-09-12: an agent acting for someone
+    // should be able to tell them the recovery address is stale or that they never set a
+    // password, and gating that on a per-agent permission would refuse every agent on the node
+    // until each owner went and ticked a box. Software a third party wrote and this person
+    // merely approved does not see it, unless they granted it the account-security word
+    // deliberately — the same word, tested the same way, as the routes that CHANGE the account.
+    const showsAccount = !isThirdPartyPrincipal(auth) || isOwnerPrincipal(auth);
+    return { status: 200, body: success(config.nodeId, {
+        ghii: ghiiRecord.ghii,
+        display_name: ghiiRecord.displayName,
+        bio: ghiiRecord.bio,
+        avatar: ghiiRecord.avatar,
+        locale: ghiiRecord.locale,
+        // Personal display preferences: only on the OWN-profile read and the write below. The
+        // public reads of somebody else deliberately leave them out — which clock a person
+        // keeps is nobody else's business.
+        region: ghiiRecord.region ?? null,
+        timezone: ghiiRecord.timezone ?? null,
+        directory_listed: dirKey?.value === true,
+        verification_level: ghiiRecord.verificationLevel,
+        ...(showsAccount ? {
+            notification_email: ghiiRecord.notificationEmail ?? null,
+            email_verified_at: ghiiRecord.emailVerifiedAt ?? null,
+            // Whether a password has been set. Accounts created via OAuth (e.g. Google
+            // sign-in) start without one; the portal uses this to offer "set a password"
+            // (no current password required) instead of "change password".
+            has_password: !!ghiiRecord.passwordHash,
+            // The Ed25519 PUBLIC key generated at registration (stored on the owner
+            // record) — the Access tab shows it. The private key is never retrievable;
+            // it was returned once at creation.
+            public_key: (await storage.getOwner(ownerName))?.publicKey ?? null,
+        } : {}),
+    }) };
 }

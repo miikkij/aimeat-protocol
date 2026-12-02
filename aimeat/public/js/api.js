@@ -14,6 +14,8 @@
  *   - parseJwtPayload/sleep: internal helpers (unverified JWT expiry check, backoff delay)
  *
  * @version-history
+ *   v1.7.0 -- 2026-12-02 -- A GET of one of the header's paths takes its answer from the page load's one
+ *     GET /v1/shell (shell-prime.js) while that answer is fresh; a write drops it.
  *   v1.6.0 -- 2026-11-27 -- hasDotSegment: a path with a `.` or `..` segment is refused before fetch, which
  *     would resolve it to another route with the person's session (secaudit2026nov26, file-open).
  *   v1.5.1 -- 2026-11-27 -- OPERATOR_SERVICE_REFUSED (a service's own request the server refused) is said in
@@ -32,6 +34,7 @@
  */
 import { getSession } from '/js/services/auth.js';
 import { swallowed } from '/js/swallowed.js';
+import { SHELL_PATHS, primedAnswer, dropPrimed } from '/js/shell-prime.js';
 
 /**
  * Make an authenticated API call.
@@ -69,9 +72,19 @@ export async function api(path, opts = {}) {
     err.status = 400;
     throw err;
   }
+  const method = (opts.method || 'GET').toUpperCase();
+  // The header's reads come from the one GET /v1/shell of the page load (shell-prime.js); a write
+  // may change what that answer said, so it is dropped.
+  if (method === 'GET' && !opts.rawText && SHELL_PATHS.has(path)) {
+    const s = getSession();
+    const primed = await primedAnswer(path, s?.jwt ? (s.owner || s.jwt) : null,
+      () => api('/v1/shell', { retries: 0, timeoutMs: 15_000 }));
+    if (primed) return primed;
+  } else if (method !== 'GET' && method !== 'HEAD' && method !== 'OPTIONS') {
+    dropPrimed();
+  }
   const headers = new Headers(opts.headers);
   if (!headers.has('Content-Type')) headers.set('Content-Type', 'application/json');
-  const method = (opts.method || 'GET').toUpperCase();
   if ((method === 'POST' || method === 'PUT') && !headers.has('Idempotency-Key')) {
     headers.set('Idempotency-Key', requestKey());
   }
