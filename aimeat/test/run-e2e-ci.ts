@@ -12,6 +12,8 @@
  *   node --import tsx test/run-e2e-ci.ts --guards --production-settings   (the guard tier's lane)
  *   node --import tsx test/run-e2e-ci.ts --purpose --production-settings  (the purpose tier, same lane)
  * @version-history
+ *   2026-12-02 -- e2e-password-reset-email.ts joins the list (not the guard tier): the password reset
+ *     takes the account's verified email as the sign-in does, on its own node with mail on (28614).
  *   2026-12-01 -- e2e-app-domains.ts joins the list (not the guard tier): an app on its own domain.
  *   2026-11-28 -- e2e-signup-optional-email.ts joins the list (not the guard tier): an optional email
  *     at sign-up on the runner's server, which keeps the email gate off.
@@ -1228,6 +1230,9 @@ const ALL_SUITES = [
     // The email service, which no other suite executes: every .env.test.* leaves AIMEAT_SMTP_HOST
     // unset. Runs its own node on 28294 with a real SMTP sink and drives all eight send methods.
     'test/e2e-email-delivery.ts',
+    // The password reset takes a username, the full identity or the verified email, as the sign-in
+    // does. Own node on 28614 with a real SMTP sink, so "no mail went out" is measured.
+    'test/e2e-password-reset-email.ts',
     // BR-04: SAML organisation sign-in over live HTTP — doors, discovery, invite/disable refusals.
     'test/e2e-saml-login.ts',
     // BR-04: SCIM provisioning — the directory's lifecycle, and every isolation boundary as a refusal.

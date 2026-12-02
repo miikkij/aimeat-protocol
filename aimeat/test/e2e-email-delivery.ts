@@ -41,8 +41,6 @@
  *   cd aimeat && pnpm exec node --import tsx test/e2e-email-delivery.ts
  *   cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=email-delivery
  * @version-history
- *   2026-12-02 — The password reset takes the account's verified email in place of the username, and an
- *     email no account verified gets no code.
  *   2026-12-01 — The emailed link signs in on the person's press after its GET (helpers/open-sign-in-link.ts).
  *   2026-11-15 — Audit M153: a repeat registration invite for the same address mails nothing more.
  *   2026-11-15 — The key template's footer reads "Sent by AIMEAT"; the assertion follows the text.
@@ -661,45 +659,6 @@ async function run(): Promise<void> {
         const me = await json('/v1/ghii/me', { headers: bearer(login.body.data.token) });
         assert(me.status === 200 && typeof me.body.data.email_verified_at === 'string' && me.body.data.verification_level === 1,
             `the code came back from the address, so the address is confirmed: ${short(me.body.data)}`);
-    });
-
-    // The reset field takes what the sign-in field takes. An email address in it was read as a username,
-    // matched no account, and the answer still said a code was sent, so the person waited for nothing.
-    await test('a password reset asked with the account\'s verified email mails the code there, and the reset takes the same address', async () => {
-        smtp!.clear();
-        const ip = client();
-        const ask = await json('/v1/ghii/password/reset-request', { method: 'POST', headers: ip, body: JSON.stringify({ username: recEmail.toUpperCase() }) });
-        assert(ask.status === 200, `reset-request ${ask.status}: ${short(ask.body)}`);
-        const mail = await smtp!.waitForMail(recEmail, /\b\d{6}\b/);
-        assert(mail.subject === 'Your AIMEAT password reset code', `the reset mail must say it is a reset code: ${mail.subject}`);
-        const newPassword = 'ByEmailReset9x';
-        const reset = await json('/v1/ghii/password/reset', {
-            method: 'POST', headers: ip, body: JSON.stringify({ username: recEmail, code: sixDigits(mail), newPassword }),
-        });
-        assert(reset.status === 200, `password/reset by email ${reset.status}: ${short(reset.body)}`);
-        const login = await json('/v1/ghii/login', { method: 'POST', body: JSON.stringify({ username: recName, password: newPassword }) });
-        assert(login.status === 200, `the new password must sign in the account the email selected: ${login.status} ${short(login.body)}`);
-        // The later refusal tests sign in as this plain owner; the reset ended the earlier session.
-        recToken = login.body.data.token as string;
-    });
-
-    await test('an email no account verified gets no reset code, and a reset with it is refused as an unknown code', async () => {
-        const nobody = `nobody${STAMP}@aimeat.test`;
-        const selfName = `edself${STAMP}`;
-        smtp!.clear();
-        const ip = client();
-        const ask = await json('/v1/ghii/password/reset-request', { method: 'POST', headers: ip, body: JSON.stringify({ username: nobody }) });
-        assert(ask.status === 200, `an unknown address answers as a known one does: ${ask.status} ${short(ask.body)}`);
-        // The account above was registered with this address and never confirmed it: it selects nothing.
-        const unproven = await json('/v1/ghii/password/reset-request', { method: 'POST', headers: ip, body: JSON.stringify({ username: `${selfName}@aimeat.test` }) });
-        assert(unproven.status === 200, `reset-request ${unproven.status}: ${short(unproven.body)}`);
-        await sleep(1500);
-        assert(smtp!.mailTo(nobody).length === 0 && smtp!.mailTo(`${selfName}@aimeat.test`).length === 0,
-            'no code may go to an address no account verified');
-        const reset = await json('/v1/ghii/password/reset', {
-            method: 'POST', headers: ip, body: JSON.stringify({ username: nobody, code: '123456', newPassword: 'NotApplied9x' }),
-        });
-        assert(reset.status === 400 && reset.body.error?.code === 'INVALID_CODE', `a reset for an unknown address: ${reset.status} ${short(reset.body)}`);
     });
 
     await test('the code mailed at acceptance confirms the address from the new account\'s own session', async () => {
