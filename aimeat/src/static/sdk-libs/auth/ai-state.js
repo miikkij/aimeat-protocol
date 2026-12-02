@@ -23,6 +23,9 @@
  *   pillHtml += aiStatusHtml(st, i, 'led') + name + aiStatusHtml(st, i, 'bolt');
  *   wireAiState(container);
  * @version-history
+ *   v1.1.0 — 2026-12-02 — The popup starts with who is signed in: the GHII (not on a node the store
+ *     sold, which keeps it out of sight) and, on the node's own pages only, the account's email and
+ *     whether it is confirmed. An app's page gets no email: its script could read it from the popup.
  *   v1.0.3 — 2026-11-28 — "Connect your AI" in the popover goes to the person's connect settings
  *     (/v1/profile?tab=mcp), not the signed-out visitor's page: the popover is shown to a session only.
  *   v1.0.2 — 2026-11-11 — A session whose token does not carry ai:use is not asked for at all. The
@@ -50,6 +53,34 @@ var cache = { key: null, data: null, pending: null, session: null, listeners: ne
 var DOMAINS = ['ai-usage', 'ai-providers', 'agents'];
 
 function keyOf(session) { return session && session.jwt ? session.jwt + '|' + (session._app || '') : null; }
+
+/**
+ * Who is signed in, for the popup's first lines: the GHII from the session, and the account's email
+ * from GET /v1/ghii/me. The email is read only on the node's own pages: on an app's page the app's
+ * own script could read it from the popup, and the app was never given it. Read once per session and
+ * again when the account record changes (live domain `ghii`: the address confirmed or changed).
+ * @type {{ key: string|null, email: string|null, confirmed: boolean }}
+ */
+var account = { key: null, email: null, confirmed: false };
+
+function readAccount(session) {
+  if (!session || session._app || !session.jwt) return;
+  var key = keyOf(session);
+  if (account.key === key) return;
+  account.key = key; account.email = null; account.confirmed = false;
+  authApi('/v1/ghii/me', session.jwt)
+    .then(function (r) {
+      if (account.key !== key) return;
+      var d = (r && r.data) || {};
+      account.email = d.notification_email || '';
+      account.confirmed = !!d.email_verified_at;
+      cache.listeners.forEach(function (fn) { fn(); });
+    })
+    .catch(function (err) { console.debug('[aimeat-auth] the account email was not read:', err); });
+}
+
+/** A node the store sold keeps the full identity out of sight (the auth prelude's linkFirst). */
+function customerNode() { return typeof window !== 'undefined' && !!(window.__AIMEAT_AUTH_CFG__ && window.__AIMEAT_AUTH_CFG__.linkFirst); }
 
 /**
  * Whether the node would answer GET /v1/ai/capabilities for this session's token. The route asks
@@ -104,6 +135,12 @@ function listenOnce() {
   if (invalidate || typeof window === 'undefined') return;
   invalidate = function (ev) {
     var d = ev && ev.detail && ev.detail.domains;
+    // The account's own record changed: its email is read again.
+    if (d && typeof d.forEach === 'function') {
+      var mine = false;
+      d.forEach(function (x) { if (x === 'ghii') mine = true; });
+      if (mine && cache.session) { account.key = null; readAccount(cache.session); }
+    }
     // The SPA names the domains in an array and the served live library in a Set; either one that
     // names none of ours is somebody else's change. A missing or null list means "anything".
     if (d && typeof d.forEach === 'function') {
@@ -137,11 +174,15 @@ export function readAiState(session, onChange) {
     cache.key = key; cache.data = null; cache.session = session;
     fetchState(session);
   }
+  readAccount(session);
   return cache.data;
 }
 
 /** Drop the kept answer (a sign-out), so the next session reads its own. */
-export function forgetAiState() { cache.key = null; cache.data = null; cache.pending = null; cache.session = null; }
+export function forgetAiState() {
+  cache.key = null; cache.data = null; cache.pending = null; cache.session = null;
+  account.key = null; account.email = null; account.confirmed = false;
+}
 
 // ── Icons: inline SVG in currentColor, so they follow the pill's ink in every theme ──
 var BOLT = 'M13 2 3 14h9l-1 8 10-12h-9l1-8z';
@@ -187,6 +228,19 @@ function popupHtml(st, i) {
   var caps = st.capabilities || {};
   var w = words(st, i);
   var out = '<div class="aimeat-ai-pop" role="dialog" aria-label="' + escHtml(i.powerName || 'AI power') + '">';
+  // Who is signed in: the identity, and on the node's own pages the account's email.
+  var who = cache.session || {};
+  var ghii = customerNode() ? '' : (who.ghii || '');
+  var email = who._app ? null : account.email;
+  if (ghii || email != null) {
+    if (ghii) out += '<p class="aimeat-ai-who">' + escHtml(ghii) + '</p>';
+    if (email != null) {
+      out += '<p class="aimeat-ai-sub">' + escHtml(email
+        ? fill(i.whoEmail || 'Email: {email}', { email: email }) + (account.confirmed ? '' : ' · ' + (i.whoUnconfirmed || 'not confirmed'))
+        : (i.whoNoEmail || 'Email: none yet')) + '</p>';
+    }
+    out += '<hr class="aimeat-ai-rule">';
+  }
   // The connection.
   out += '<p class="aimeat-ai-line"><span class="aimeat-ai-led-mini' + (main.connected ? '' : ' is-off') + '" aria-hidden="true"></span>'
     + '<strong>' + escHtml(w.led) + '</strong></p>';
@@ -346,6 +400,9 @@ function aiStateCss(ink, paper, frame) {
     '.aimeat-ai-led-mini{display:inline-block;width:10px;height:10px;flex:0 0 auto;background:var(--aimeat-pill-live,var(--success,#10B981))}',
     '.aimeat-ai-led-mini.is-off{background:color-mix(in oklab,' + ink + ' 38%,transparent)}',
     '.aimeat-ai-sub{opacity:.78;font-size:12.5px}',
+    /* The identity in the typewriter face, as the pages print it; a long one breaks rather than overflows. */
+    '.aimeat-ai-who{font-family:var(--font-mono,ui-monospace,monospace);font-size:12.5px;font-weight:700;overflow-wrap:anywhere}',
+    '.aimeat-ai-pop .aimeat-ai-sub{overflow-wrap:anywhere}',
     '.aimeat-ai-rule{border:0;border-top:1px solid color-mix(in oklab,' + ink + ' 18%,transparent);margin:10px 0}',
     '.aimeat-ai-head{font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.06em;opacity:.75;margin-top:10px!important}',
     '.aimeat-ai-list{list-style:none;margin:0 0 8px;padding:0}',

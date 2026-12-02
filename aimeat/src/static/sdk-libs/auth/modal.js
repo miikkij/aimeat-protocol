@@ -14,6 +14,8 @@
  *   openEmailCompletion (modal-email-step.js), showView, capture/restoreInputs, keep/resumeView }.
  * @usage import { showLoginModal } from './modal.js';
  * @version-history
+ *   v1.30.1 — 2026-12-02 — "Forgot password" carries a typed email into the reset field too: the reset
+ *     takes an email address as the sign-in does.
  *   v1.30.0 — 2026-12-01 — opts.loginLink opens the press that spends an emailed link the node
  *     checked without spending (modal-link-confirm.js; a mail scanner had spent the links).
  *   v1.29.0 — 2026-12-01 — A sign-in link sent from the dialog clears opts.authError, so a redraw no
@@ -583,7 +585,8 @@ export function showLoginModal(opts, renderBtn, onClosed) {
     document.getElementById('aimeat-forgot-pw').addEventListener('click', function (e) {
       e.preventDefault();
       var typed = valueOf('aimeat-username');
-      if (typed && !EMAIL_RE.test(typed)) fillIfEmpty('aimeat-fpw-username', typed.toLowerCase());
+      // The reset takes what the sign-in takes, an email address too (services/recovery-address.ts).
+      if (typed) fillIfEmpty('aimeat-fpw-username', typed.toLowerCase());
       showView('forgot-pw');
       document.getElementById('aimeat-fpw-step1').style.display = '';
       document.getElementById('aimeat-fpw-step2').style.display = 'none';

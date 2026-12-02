@@ -2337,7 +2337,7 @@
     return '<p id="aimeat-fpw-help" class="aimeat-hint">' + escHtml(i.resetNoEmailNoContact || "No email on your account? This service publishes no contact address. Ask whoever gave you its address: they know who runs it.") + "</p>";
   }
   function recoveryViewsHtml(i, field) {
-    return '<div id="aimeat-forgot-pw-view" class="aimeat-body" style="display:none"><form id="aimeat-fpw-step1" class="aimeat-form" novalidate><h3 class="aimeat-sub-title">' + escHtml(i.resetPasswordTitle || "Reset Password") + '</h3><p class="aimeat-sub-desc">' + escHtml(i.resetPasswordDesc || "Enter your username to receive a reset code by email.") + "</p>" + field(i.usernameLabel || "Username", '<input id="aimeat-fpw-username" class="aimeat-inp" autocomplete="username" autocapitalize="none" spellcheck="false">') + '<div class="aimeat-actions"><button type="submit" id="aimeat-fpw-send" class="aimeat-go">' + escHtml(i.sendResetCode || "Send Reset Code") + '</button><button type="button" id="aimeat-fpw-back" class="aimeat-cancel">' + escHtml(i.backToLogin || "Back to Login") + '</button></div><p id="aimeat-fpw-msg" class="aimeat-msg"></p><p id="aimeat-fpw-err" class="aimeat-err"></p></form><form id="aimeat-fpw-step2" class="aimeat-form" novalidate style="display:none"><h3 class="aimeat-sub-title">' + escHtml(i.enterNewPasswordTitle || "Enter New Password") + '</h3><p class="aimeat-sub-desc">' + escHtml(i.resetCodeSent || "A reset code was sent to your email. Enter it below with your new password.") + "</p>" + field(i.codeLabel || "Reset Code", '<input id="aimeat-fpw-code" class="aimeat-inp" inputmode="numeric" autocomplete="one-time-code" placeholder="' + escHtml(i.codePlaceholder || "6 digits") + '" maxlength="6">') + field(
+    return '<div id="aimeat-forgot-pw-view" class="aimeat-body" style="display:none"><form id="aimeat-fpw-step1" class="aimeat-form" novalidate><h3 class="aimeat-sub-title">' + escHtml(i.resetPasswordTitle || "Reset Password") + '</h3><p class="aimeat-sub-desc">' + escHtml(i.resetPasswordDesc || "Enter your username to receive a reset code by email.") + "</p>" + field(i.identifierLabel || "Username or email", '<input id="aimeat-fpw-username" class="aimeat-inp" autocomplete="username" autocapitalize="none" spellcheck="false">') + '<div class="aimeat-actions"><button type="submit" id="aimeat-fpw-send" class="aimeat-go">' + escHtml(i.sendResetCode || "Send Reset Code") + '</button><button type="button" id="aimeat-fpw-back" class="aimeat-cancel">' + escHtml(i.backToLogin || "Back to Login") + '</button></div><p id="aimeat-fpw-msg" class="aimeat-msg"></p><p id="aimeat-fpw-err" class="aimeat-err"></p></form><form id="aimeat-fpw-step2" class="aimeat-form" novalidate style="display:none"><h3 class="aimeat-sub-title">' + escHtml(i.enterNewPasswordTitle || "Enter New Password") + '</h3><p class="aimeat-sub-desc">' + escHtml(i.resetCodeSent || "A reset code was sent to your email. Enter it below with your new password.") + "</p>" + field(i.codeLabel || "Reset Code", '<input id="aimeat-fpw-code" class="aimeat-inp" inputmode="numeric" autocomplete="one-time-code" placeholder="' + escHtml(i.codePlaceholder || "6 digits") + '" maxlength="6">') + field(
       i.newPasswordLabel || "New Password",
       '<input id="aimeat-fpw-newpass" type="password" autocomplete="new-password" class="aimeat-inp">',
       '<p class="aimeat-hint">' + escHtml(i.passwordRule || "At least 8 characters.") + "</p>"
@@ -3786,7 +3786,7 @@
       document.getElementById("aimeat-forgot-pw").addEventListener("click", function(e) {
         e.preventDefault();
         var typed = valueOf("aimeat-username");
-        if (typed && !EMAIL_RE.test(typed)) fillIfEmpty("aimeat-fpw-username", typed.toLowerCase());
+        if (typed) fillIfEmpty("aimeat-fpw-username", typed.toLowerCase());
         showView("forgot-pw");
         document.getElementById("aimeat-fpw-step1").style.display = "";
         document.getElementById("aimeat-fpw-step2").style.display = "none";
@@ -4112,6 +4112,29 @@
   function keyOf(session) {
     return session && session.jwt ? session.jwt + "|" + (session._app || "") : null;
   }
+  var account = { key: null, email: null, confirmed: false };
+  function readAccount(session) {
+    if (!session || session._app || !session.jwt) return;
+    var key = keyOf(session);
+    if (account.key === key) return;
+    account.key = key;
+    account.email = null;
+    account.confirmed = false;
+    authApi("/v1/ghii/me", session.jwt).then(function(r) {
+      if (account.key !== key) return;
+      var d = r && r.data || {};
+      account.email = d.notification_email || "";
+      account.confirmed = !!d.email_verified_at;
+      cache.listeners.forEach(function(fn) {
+        fn();
+      });
+    }).catch(function(err) {
+      console.debug("[aimeat-auth] the account email was not read:", err);
+    });
+  }
+  function customerNode() {
+    return typeof window !== "undefined" && !!(window.__AIMEAT_AUTH_CFG__ && window.__AIMEAT_AUTH_CFG__.linkFirst);
+  }
   function tokenReadsAiState(session) {
     var p = parseJwt(session && session.jwt || "") || {};
     if (!Array.isArray(p.scopes)) return true;
@@ -4151,6 +4174,16 @@
     invalidate = function(ev) {
       var d = ev && ev.detail && ev.detail.domains;
       if (d && typeof d.forEach === "function") {
+        var mine = false;
+        d.forEach(function(x) {
+          if (x === "ghii") mine = true;
+        });
+        if (mine && cache.session) {
+          account.key = null;
+          readAccount(cache.session);
+        }
+      }
+      if (d && typeof d.forEach === "function") {
         var ours = false;
         d.forEach(function(x) {
           if (DOMAINS.indexOf(x) >= 0) ours = true;
@@ -4175,6 +4208,7 @@
       cache.session = session;
       fetchState(session);
     }
+    readAccount(session);
     return cache.data;
   }
   function forgetAiState() {
@@ -4182,6 +4216,9 @@
     cache.data = null;
     cache.pending = null;
     cache.session = null;
+    account.key = null;
+    account.email = null;
+    account.confirmed = false;
   }
   var BOLT = "M13 2 3 14h9l-1 8 10-12h-9l1-8z";
   var GLYPH = {
@@ -4217,6 +4254,16 @@
     var caps = st.capabilities || {};
     var w = words(st, i);
     var out = '<div class="aimeat-ai-pop" role="dialog" aria-label="' + escHtml(i.powerName || "AI power") + '">';
+    var who = cache.session || {};
+    var ghii = customerNode() ? "" : who.ghii || "";
+    var email = who._app ? null : account.email;
+    if (ghii || email != null) {
+      if (ghii) out += '<p class="aimeat-ai-who">' + escHtml(ghii) + "</p>";
+      if (email != null) {
+        out += '<p class="aimeat-ai-sub">' + escHtml(email ? fill(i.whoEmail || "Email: {email}", { email }) + (account.confirmed ? "" : " · " + (i.whoUnconfirmed || "not confirmed")) : i.whoNoEmail || "Email: none yet") + "</p>";
+      }
+      out += '<hr class="aimeat-ai-rule">';
+    }
     out += '<p class="aimeat-ai-line"><span class="aimeat-ai-led-mini' + (main.connected ? "" : " is-off") + '" aria-hidden="true"></span><strong>' + escHtml(w.led) + "</strong></p>";
     if (main.latest && main.latest.name) out += '<p class="aimeat-ai-sub">' + escHtml(fill(i.aiLatest || "Last active: {name}", { name: main.latest.name })) + "</p>";
     if (main.agents) out += '<p class="aimeat-ai-sub">' + escHtml(fill(i.aiAgents || "Agents: {n}", { n: main.agents })) + "</p>";
@@ -4350,6 +4397,9 @@
       ".aimeat-ai-led-mini{display:inline-block;width:10px;height:10px;flex:0 0 auto;background:var(--aimeat-pill-live,var(--success,#10B981))}",
       ".aimeat-ai-led-mini.is-off{background:color-mix(in oklab," + ink2 + " 38%,transparent)}",
       ".aimeat-ai-sub{opacity:.78;font-size:12.5px}",
+      /* The identity in the typewriter face, as the pages print it; a long one breaks rather than overflows. */
+      ".aimeat-ai-who{font-family:var(--font-mono,ui-monospace,monospace);font-size:12.5px;font-weight:700;overflow-wrap:anywhere}",
+      ".aimeat-ai-pop .aimeat-ai-sub{overflow-wrap:anywhere}",
       ".aimeat-ai-rule{border:0;border-top:1px solid color-mix(in oklab," + ink2 + " 18%,transparent);margin:10px 0}",
       ".aimeat-ai-head{font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.06em;opacity:.75;margin-top:10px!important}",
       ".aimeat-ai-list{list-style:none;margin:0 0 8px;padding:0}",
@@ -4502,7 +4552,10 @@
       capOn: "On",
       capOff: "Off",
       aiSettings: "AI settings",
-      needRole: "Connect this app's AI roles in your AI settings."
+      needRole: "Connect this app's AI roles in your AI settings.",
+      whoEmail: "Email: {email}",
+      whoUnconfirmed: "not confirmed",
+      whoNoEmail: "Email: none yet"
     },
     fi: {
       loggedIn: "kirjautuneena",
@@ -4555,7 +4608,10 @@
       capOn: "Käytössä",
       capOff: "Ei käytössä",
       aiSettings: "Tekoälyn asetukset",
-      needRole: "Yhdistä tämän sovelluksen tekoälyroolit tekoälyn asetuksissa."
+      needRole: "Yhdistä tämän sovelluksen tekoälyroolit tekoälyn asetuksissa.",
+      whoEmail: "Sähköposti: {email}",
+      whoUnconfirmed: "ei vahvistettu",
+      whoNoEmail: "Sähköposti: ei vielä"
     },
     es: {
       loggedIn: "sesión iniciada",
@@ -4608,7 +4664,10 @@
       capOn: "Activo",
       capOff: "Inactivo",
       aiSettings: "Ajustes de IA",
-      needRole: "Conecta los roles de IA de esta aplicación en tus ajustes de IA."
+      needRole: "Conecta los roles de IA de esta aplicación en tus ajustes de IA.",
+      whoEmail: "Correo: {email}",
+      whoUnconfirmed: "sin confirmar",
+      whoNoEmail: "Correo: aún ninguno"
     }
   };
   function pillStrings(lang) {

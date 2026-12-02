@@ -15,6 +15,8 @@
  *   and { forgotPw, forgotUser } each with keep() and resume(state)
  * @usage import { recoveryViewsHtml, wireRecoveryViews } from './modal-recovery-views.js';
  * @version-history
+ *   v1.6.1 -- 2026-12-02 -- The reset field's label is the sign-in's "Username or email": the reset takes
+ *     an email address as the sign-in does.
  *   v1.6.0 -- 2026-11-28 -- The reset view ends with resetHelpHtml(): for an account without an email, the
  *     node's public contact address as a mail link, or whom to ask when the node publishes none (it said
  *     "ask the operator" with no way to reach them).
@@ -67,7 +69,7 @@ export function recoveryViewsHtml(i, field) {
     + '<form id="aimeat-fpw-step1" class="aimeat-form" novalidate>'
     + '<h3 class="aimeat-sub-title">' + escHtml(i.resetPasswordTitle || 'Reset Password') + '</h3>'
     + '<p class="aimeat-sub-desc">' + escHtml(i.resetPasswordDesc || 'Enter your username to receive a reset code by email.') + '</p>'
-    + field(i.usernameLabel || 'Username', '<input id="aimeat-fpw-username" class="aimeat-inp" autocomplete="username" autocapitalize="none" spellcheck="false">')
+    + field(i.identifierLabel || 'Username or email', '<input id="aimeat-fpw-username" class="aimeat-inp" autocomplete="username" autocapitalize="none" spellcheck="false">')
     + '<div class="aimeat-actions">'
     + '<button type="submit" id="aimeat-fpw-send" class="aimeat-go">' + escHtml(i.sendResetCode || 'Send Reset Code') + '</button>'
     + '<button type="button" id="aimeat-fpw-back" class="aimeat-cancel">' + escHtml(i.backToLogin || 'Back to Login') + '</button>'

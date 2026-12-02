@@ -18,6 +18,8 @@
  * @usage import { pillStrings } from './pill-strings.js';
  *   const i = Object.assign({}, pillStrings(lang), opts.i18n);   // a caller's strings always win
  * @version-history
+ *   v1.6.0 — 2026-12-02 — The popup's first lines: the account's email and whether it is confirmed
+ *     (`whoEmail`, `whoUnconfirmed`, `whoNoEmail`).
  *   v1.5.0 — 2026-11-07 — The words of the pill's AI state (ai-state.js): the light, the bolt and its
  *     popup, and of the one-button light/dark switch (`toDark`, `toLight`).
  *   v1.4.0 — 2026-11-04 — `homeSettings`: where the name goes on a page that makes it a link, with the
@@ -59,6 +61,7 @@ export var PILL_STRINGS = {
     capTranscription: 'Speech to text', capSpeech: 'Text to speech',
     capOn: 'On', capOff: 'Off', aiSettings: 'AI settings',
     needRole: "Connect this app's AI roles in your AI settings.",
+    whoEmail: 'Email: {email}', whoUnconfirmed: 'not confirmed', whoNoEmail: 'Email: none yet',
   },
   fi: {
     loggedIn: 'kirjautuneena', logoutBtn: 'Kirjaudu ulos', signInBtn: '❤️ Kirjaudu', account: 'Tili',
@@ -83,6 +86,7 @@ export var PILL_STRINGS = {
     capTranscription: 'Kuuntelu (puhe tekstiksi)', capSpeech: 'Puhe (teksti ääneksi)',
     capOn: 'Käytössä', capOff: 'Ei käytössä', aiSettings: 'Tekoälyn asetukset',
     needRole: 'Yhdistä tämän sovelluksen tekoälyroolit tekoälyn asetuksissa.',
+    whoEmail: 'Sähköposti: {email}', whoUnconfirmed: 'ei vahvistettu', whoNoEmail: 'Sähköposti: ei vielä',
   },
   es: {
     loggedIn: 'sesión iniciada', logoutBtn: 'Cerrar sesión', signInBtn: '❤️ Entrar', account: 'Cuenta',
@@ -107,6 +111,7 @@ export var PILL_STRINGS = {
     capTranscription: 'Escuchar (voz a texto)', capSpeech: 'Hablar (texto a voz)',
     capOn: 'Activo', capOff: 'Inactivo', aiSettings: 'Ajustes de IA',
     needRole: 'Conecta los roles de IA de esta aplicación en tus ajustes de IA.',
+    whoEmail: 'Correo: {email}', whoUnconfirmed: 'sin confirmar', whoNoEmail: 'Correo: aún ninguno',
   },
 };
 
