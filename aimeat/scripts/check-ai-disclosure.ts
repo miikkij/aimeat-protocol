@@ -30,6 +30,9 @@
  * @usage  pnpm check:ai-disclosure          (exit 1 on any violation)
  *         pnpm check:ai-disclosure --list   (print what each assertion currently protects)
  * @version-history
+ *   v1.9.0 — 2026-12-02 — CHECK_AI_DISCLOSURE_OVERLAY names a JSON file of replacement text per path,
+ *     which every read of this run takes instead of the file. The unit test breaks a file through it
+ *     and no longer writes into the tree, where a check running beside it read the broken file.
  *   v1.8.4 — 2026-11-14 — aimeat_help_report_write joins AI_PROVENANCE_REVIEWED_WITHOUT (the operator's internal report, its writer recorded on it).
  *   v1.8.3 — 2026-11-14 — aimeat_secret_share_create joins AI_PROVENANCE_REVIEWED_WITHOUT (a credential and its note).
  *   v1.8.2 — 2026-11-02 — aimeat_files_write joins AI_PROVENANCE_REVIEWED_WITHOUT (the person's own SharePoint).
@@ -85,7 +88,20 @@ import { PUBLICLY_LINKED_CONTAINERS } from '../src/storage/types/ai-provenance.j
 const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, '..');            // aimeat/
 const rel = (p: string) => relative(root, p).replace(/\\/g, '/');
-const read = (p: string) => readFileSync(join(root, p), 'utf8');
+/**
+ * Replacement text for files this run reads, keyed by path from aimeat/, from the JSON file that
+ * CHECK_AI_DISCLOSURE_OVERLAY names. The unit test that proves this gate breaks a file this way
+ * instead of writing it into the tree: a file written into the tree for a moment is read by every
+ * other check and test running beside it (2026-12-02: check:locales failed on the placeholder the
+ * test had put into locales/fi.json). It replaces the text of a file that exists and adds no file.
+ */
+const overlay: ReadonlyMap<string, string> = (() => {
+  const file = process.env.CHECK_AI_DISCLOSURE_OVERLAY;
+  if (!file) return new Map<string, string>();
+  return new Map(Object.entries(JSON.parse(readFileSync(file, 'utf8')) as Record<string, string>));
+})();
+const textOf = (abs: string): string => overlay.get(rel(abs)) ?? readFileSync(abs, 'utf8');
+const read = (p: string) => textOf(join(root, p));
 
 const failures: string[] = [];
 const notes: string[] = [];
@@ -102,7 +118,7 @@ const strippedCache = new Map<string, string>();
 function stripped(file: string): string {
   let s = strippedCache.get(file);
   if (s === undefined) {
-    s = stripComments(readFileSync(file, 'utf8'));
+    s = stripComments(textOf(file));
     strippedCache.set(file, s);
   }
   return s;

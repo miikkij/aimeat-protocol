@@ -2,11 +2,16 @@
  * @file test/unit/check-ai-disclosure.test.ts
  * @description Proof that `pnpm check:ai-disclosure` fails when something is dropped (TARGET-058
  *   Phase 8). A gate whose failing case has never been seen is a gate that checks nothing, so each
- *   assertion here is exercised by BREAKING the thing it protects, running the real script, and
- *   restoring — including the one false positive we know the naive version has: the comment in
+ *   assertion here is exercised by BREAKING the thing it protects (in an overlay the gate reads, never
+ *   in the tree) and running the real script — including the one false positive we know the naive version has: the comment in
  *   ai-provenance-marks.ts that names the forbidden vocabulary in order to forbid it.
  * @usage pnpm test -- check-ai-disclosure
  * @version-history
+ *   v1.4.0 — 2026-12-02 — Nothing is written into the tree any more. A broken file is handed to the
+ *     gate as replacement text in a temporary overlay file (CHECK_AI_DISCLOSURE_OVERLAY), and the
+ *     catalog case replaces the catalog module with vi.doMock instead of editing it and starting a
+ *     child process. Writing the real files made check:locales, run beside this test, fail on the
+ *     [TODO:fi] placeholder the test had put into locales/fi.json for a moment.
  *   v1.3.1 — 2026-10-08 — The derived-visibility case removes every clause reading the apps table: the
  *     legal-page clause (aiprov D3) also reads it, so removing one left the table covered and the
  *     case green against a gate that had not been tripped. Its setup no longer matched the source.
@@ -26,9 +31,9 @@
  *     pre-commit hook. Nothing about what is asserted changed.
  *   v1.0.0 — 2026-08-01 — TARGET-058 Phase 8.
  */
-import { describe, it, expect, afterEach, vi } from 'vitest';
-import { readFileSync, writeFileSync } from 'node:fs';
-import { spawnSync } from 'node:child_process';
+import { describe, it, expect, afterEach, afterAll, vi } from 'vitest';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
 import { stripComments } from '../../scripts/check-ai-disclosure.js';
@@ -49,7 +54,19 @@ class Exit extends Error {
   constructor(public readonly code: number) { super(`process.exit(${code})`); }
 }
 
+/**
+ * The files a test has broken, as the gate is to read them. Never written into the tree: a check or
+ * a test running beside this file reads the tree, and on 2026-12-02 check:locales failed on the
+ * placeholder this file had put into locales/fi.json for a moment.
+ */
+const overlay = new Map<string, string>();
+const overlayDir = mkdtempSync(join(tmpdir(), 'ai-disclosure-overlay-'));
+afterAll(() => rmSync(overlayDir, { recursive: true, force: true }));
+
 async function runGate(): Promise<{ code: number; out: string }> {
+  const overlayFile = join(overlayDir, 'overlay.json');
+  writeFileSync(overlayFile, JSON.stringify(Object.fromEntries(overlay)), 'utf8');
+  process.env.CHECK_AI_DISCLOSURE_OVERLAY = overlayFile;
   const lines: string[] = [];
   const log = vi.spyOn(console, 'log').mockImplementation((...a: unknown[]) => { lines.push(a.map(String).join(' ')); });
   const err = vi.spyOn(console, 'error').mockImplementation((...a: unknown[]) => { lines.push(a.map(String).join(' ')); });
@@ -64,29 +81,25 @@ async function runGate(): Promise<{ code: number; out: string }> {
     log.mockRestore();
     err.mockRestore();
     exit.mockRestore();
+    delete process.env.CHECK_AI_DISCLOSURE_OVERLAY;
   }
   return { code, out: lines.join('\n') };
 }
 
-/** Break a file, run the gate, put it back whatever happens. */
-const restores: Array<() => void> = [];
-/**
- * The gate in a child process. Needed where a mutation changes a MODULE the gate imports (the tool
- * catalog, read through the registered MCP schemas): the in-process re-import keeps serving the
- * cached module, so the mutation is not seen there.
- */
-function runGateProcess(): { code: number; out: string } {
-  const r = spawnSync(process.execPath, ['--import', 'tsx', 'scripts/check-ai-disclosure.ts'], { cwd: ROOT, encoding: 'utf8' });
-  return { code: r.status ?? 1, out: `${r.stdout}\n${r.stderr}` };
+/** Break a file for the next gate run, in the overlay only. A mutation that changes nothing fails. */
+function breakFile(relPath: string, mutate: (src: string) => string): void {
+  const original = overlay.get(relPath) ?? readFileSync(join(ROOT, relPath), 'utf8');
+  const broken = mutate(original);
+  expect(broken, `the mutation of ${relPath} no longer matches its source`).not.toBe(original);
+  overlay.set(relPath, broken);
 }
 
-function breakFile(relPath: string, mutate: (src: string) => string): void {
-  const full = join(ROOT, relPath);
-  const original = readFileSync(full, 'utf8');
-  restores.push(() => writeFileSync(full, original, 'utf8'));
-  writeFileSync(full, mutate(original), 'utf8');
-}
-afterEach(() => { while (restores.length) restores.pop()!(); });
+/** The board-post catalog entry, which a case replaces as a module: the gate imports the catalog. */
+const BOARDS_CATALOG = '../../src/tool-catalog/definitions/discovery-work-boards.js';
+afterEach(() => {
+  overlay.clear();
+  vi.doUnmock(BOARDS_CATALOG);
+});
 
 describe('the gate passes on the tree as it stands', () => {
   it('exits 0 and reports its known exceptions rather than hiding them', async () => {
@@ -144,10 +157,24 @@ describe('drop a label on purpose and the build fails', () => {
 
   it('[mcp-provenance] dropping ai_provenance from a required write tool', async () => {
     // Both MCP surfaces register the catalog's schema (zodShapeFor) since 2026-10-05, so the field
-    // leaves the tool by leaving its catalog entry.
-    breakFile('src/tool-catalog/definitions/discovery-work-boards.ts', (src) =>
-      src.replace(/(name: 'aimeat_board_post'[\s\S]*?)\.\.\.aiProvenanceCatalogInput,/, '$1'));
-    const { code, out } = runGateProcess();
+    // leaves the tool by leaving its catalog entry. The gate imports the catalog, so the entry is
+    // replaced as a module; the re-import in runGate() then builds the surfaces from it.
+    type Entry = { name: string; input?: Record<string, unknown> };
+    let dropped = false;
+    vi.doMock(BOARDS_CATALOG, async (importOriginal) => {
+      const real = await importOriginal<{ discoveryWorkBoardsTools: Entry[] }>();
+      return {
+        ...real,
+        discoveryWorkBoardsTools: real.discoveryWorkBoardsTools.map((t) => {
+          if (t.name !== 'aimeat_board_post' || !t.input?.ai_provenance) return t;
+          dropped = true;
+          const { ai_provenance: _gone, ...input } = t.input;
+          return { ...t, input };
+        }),
+      };
+    });
+    const { code, out } = await runGate();
+    expect(dropped, 'aimeat_board_post no longer carries ai_provenance in its catalog entry').toBe(true);
     expect(code).toBe(1);
     expect(out).toContain('no longer declares the ai_provenance input');
   });
