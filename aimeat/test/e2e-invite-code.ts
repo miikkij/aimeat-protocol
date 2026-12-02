@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description An emailed invitation is accepted with a code to the invited address, not a password
- *   (routes/invite-accept.ts, services/invitations-code.ts; Jouni, 2026-12-02,
+ *   (routes/invite-accept.ts, services/invitation/code.ts; Jouni, 2026-12-02,
  *   decision-an-emailed-invitation-is-accepted-with-a-code-to-the-invited).
  *
  *   It runs its own node with email on (a real SMTP sink), because the code is the whole point and the
@@ -27,18 +27,13 @@ import { waitForServer } from './helpers/wait-for-server.js';
 import { startFakeSmtp, type FakeSmtp } from './helpers/fake-smtp.js';
 import { registerOwner } from './helpers/owner-login.js';
 import { ownNodeDb, type OwnNodeDb } from './helpers/own-node-db.js';
+import { test, assert, expectRefusal, finish } from './helpers/harness.js';
 
 const PORT = Number(process.env.E2E_INVITE_CODE_PORT ?? 28636);
 const SMTP_PORT = PORT + 1;
+// Its own node, so its own address: the harness's json() reads the runner's E2E_BASE.
 const BASE = `http://127.0.0.1:${PORT}`;
 
-let passed = 0;
-let failed = 0;
-async function test(name: string, fn: () => Promise<void>) {
-    try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-    catch (err) { failed++; console.error(`  ❌ ${name}: ${(err as Error).message}`); if (process.env.E2E_IC_DEBUG) console.error(nodeLog.slice(-4000)); }
-}
-function assert(cond: boolean, msg: string) { if (!cond) throw new Error(msg); }
 function sleep(ms: number) { return new Promise(r => setTimeout(r, ms)); }
 
 // Every request comes from its own documentation address: the accept allows ten per ten minutes per
@@ -148,6 +143,21 @@ async function run() {
         token = await invite(email);
     });
 
+    await test('DENIAL: the inviter, who holds the link, signed in can neither ask a code nor take the invitation', async () => {
+        smtp!.clear();
+        const asked = await json(`/v1/invitations/${encodeURIComponent(token)}/accept`, {
+            method: 'POST', headers: { Authorization: `Bearer ${inviterToken}` }, body: JSON.stringify({ request_code: true }),
+        });
+        expectRefusal(asked, 403, 'EMAIL_MISMATCH');
+        const took = await json(`/v1/invitations/${encodeURIComponent(token)}/accept`, {
+            method: 'POST', headers: { Authorization: `Bearer ${inviterToken}` }, body: '{}',
+        });
+        expectRefusal(took, 403, 'EMAIL_MISMATCH');
+        assert((await json(`/v1/invitations/${encodeURIComponent(token)}`)).status === 200, 'the invitation stays open');
+        await sleep(500);
+        assert(smtp!.mailTo(email).length === 0, `no code was mailed: ${smtp!.mailTo(email).length}`);
+    });
+
     await test('DENIAL: a code before any was asked is refused, and no account is made', async () => {
         const r = await accept(token, { username: name, code: '123456' });
         assert(r.status === 400 && r.body.error?.code === 'CODE_EXPIRED', `accept ${r.status}: ${JSON.stringify(r.body?.error)}`);
@@ -182,7 +192,7 @@ async function run() {
         const members = await json(`/v1/organisms/${orgId}`, { headers: { Authorization: `Bearer ${session}` } });
         assert(members.status === 200, `the new member reads the organism: ${members.status}`);
         const pw = await json('/v1/ghii/login', { method: 'POST', body: JSON.stringify({ username: name, password: 'anything-at-all-1' }) });
-        assert(pw.status !== 200, `a password signs nobody in: ${pw.status}`);
+        expectRefusal(pw, 400, 'NO_PASSWORD');
     });
 
     await test('the address is verified: a sign-in link asked for it arrives', async () => {
@@ -221,10 +231,8 @@ async function run() {
 try {
     await run();
 } catch (err) {
-    failed++;
-    console.error(`  ❌ the run stopped: ${(err as Error).message}\n${nodeLog.slice(-3000)}`);
+    await test('the run reached its end', () => { throw new Error(`${(err as Error).message}\n${nodeLog.slice(-3000)}`); });
 } finally {
     await stopAll();
 }
-console.log(`\n  ${passed} passed, ${failed} failed\n`);
-process.exit(failed > 0 ? 1 : 0);
+finish();

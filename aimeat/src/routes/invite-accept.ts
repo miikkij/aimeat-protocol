@@ -27,7 +27,7 @@
  * @version-history
  *   2026-12-02 — The accept takes `request_code: true`, which mails a code to the invited address and makes
  *     nothing, and then `code` in place of a password: the account is made with the address verified and
- *     no password (services/invitations-code.ts; decision-an-emailed-invitation-is-accepted-with-a-code-to-the-invited).
+ *     no password (services/invitation/code.ts; decision-an-emailed-invitation-is-accepted-with-a-code-to-the-invited).
  *     A wrong code, a taken name or an address another account holds refuse before anything is made.
  *     The invitation's checks are liveInvitation().
  *   2026-11-15 — The inviter's notice opens the shared place the invitation was for (wish-ilmoitus-vie-jonnekin-ja-sen-tekstin-voi-kopioida).
@@ -106,7 +106,7 @@ import { createEmailService } from '../services/email.js';
 import type { InvitationRecord } from '../storage/repositories/invitation.repository.js';
 import { logger } from '../utils/logger.js';
 import { promotePendingLead } from '../services/team/leads.js';
-import { sendInvitationCode, checkInvitationCode } from '../services/invitations-code.js';
+import { sendInvitationCode, checkInvitationCode } from '../services/invitation/code.js';
 
 /** The one organism helper this flow needs: resolve a workspace's registry entry for display. */
 export interface InviteAcceptDeps {
@@ -305,7 +305,7 @@ export function inviteAcceptRouter(config: AimeatConfig, storage: Storage, deps:
         return; // the invite is NOT consumed — it works again if the node reopens
       }
       // THE CODE, ASKED FIRST. `request_code: true` mails the six digits that accept this invitation
-      // with a new account to the invited address, and makes nothing (services/invitations-code.ts). It
+      // with a new account to the invited address, and makes nothing (services/invitation/code.ts). It
       // is asked on this route because the invitation token is its credential too, so the node gains no
       // second door open to every host. `sent: false` when the node sends no mail.
       if (req.body?.request_code === true) {

@@ -93,7 +93,6 @@ export const RUNNER_NODE_FREE: readonly string[] = [
     'e2e-iam-parties',
     'e2e-install-set-grants',
     'e2e-install-sets',
-    'e2e-invite-code',
     'e2e-key-reencrypt',
     'e2e-magic-link-refusal',
     'e2e-magic-link-return',

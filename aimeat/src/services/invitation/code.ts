@@ -1,5 +1,5 @@
 /**
- * @file src/services/invitations-code.ts
+ * @file src/services/invitation/code.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description The code an emailed invitation is accepted with, in place of a password: six digits
@@ -28,12 +28,12 @@
  *   v1.0.0 — 2026-12-02 — Initial (wish-kutsu-ilman-salasanaa-kutsulinkki-kirjaa-sis-n-kuten-valmis-).
  */
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
-import type { AimeatConfig } from '../config.js';
-import type { Storage } from '../storage/interface.js';
-import type { InvitationRecord } from '../storage/repositories/invitation.repository.js';
-import { createEmailService } from './email.js';
-import { sendMail } from './mail-gate.js';
-import { sixDigitCode } from '../utils/one-time-code.js';
+import type { AimeatConfig } from '../../config.js';
+import type { Storage } from '../../storage/interface.js';
+import type { InvitationRecord } from '../../storage/repositories/invitation.repository.js';
+import { createEmailService } from '../email.js';
+import { sendMail } from '../mail-gate.js';
+import { sixDigitCode } from '../../utils/one-time-code.js';
 
 /** The purpose the record is stored under; the owner name says which invitation it is for. */
 export const INVITE_CODE_PURPOSE = 'registration' as const;
