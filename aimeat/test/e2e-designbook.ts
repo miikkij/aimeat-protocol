@@ -9,6 +9,8 @@
  *   cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx \
  *     test/run-e2e-ci.ts --test=designbook
  * @version-history
+ *   2026-12-03 — A grown genre's list row and part read carry `preview_unavailable` with the code of
+ *     the condition it no longer meets, and none while it stands.
  *   2026-11-08 — A genre the node serves previews anonymously while a part by its id is in proposal
  *     (the template, never the proposal): the spec's See-it link for genre-receipt answered 404.
  *   2026-10-17 — A part in proposal: its preview answers 404 anonymously and 200 to a frame holding
@@ -993,6 +995,16 @@ const GOOD_BODY = {
         assert(keep1.status === 200 && !/GENRE the next builder forks/.test(keep1.body.data.next), 'a fork of a shipped genre is not told it can be a genre');
         const closed = await propose(id, body());
         assert(closed.body.data.status === 'proposed' && /not open for forking/.test(why(closed)) && /do not decide it for them/.test(why(closed)), `the owner's consent is the owner's: ${why(closed)}`);
+        // A gallery reads why the preview shows nothing from the list row and the part read, by code,
+        // instead of framing the preview route's 404 JSON.
+        const gapOf = async (token: string) => {
+            const list = await json('/v1/designbook?kind=genre&limit=200', { headers: auth(token) });
+            const detail = await json(`/v1/designbook/${id}`, { headers: auth(token) });
+            return { row: ((list.body.data?.parts ?? []) as any[]).find(p => p.id === id)?.preview_unavailable, detail: detail.body.data?.preview_unavailable };
+        };
+        const closedGap = await gapOf(other.token);
+        assert(closedGap.row?.code === 'not-forkable' && /not open for forking/.test(closedGap.row?.why ?? '') && closedGap.detail?.code === 'not-forkable',
+            `the list row and the part read say why the preview is empty: ${JSON.stringify(closedGap)}`);
         const open = await json(`/v1/apps/${f}`, { method: 'PATCH', headers: auth(other.token), body: JSON.stringify({ forkable: true }) });
         assert(open.status === 200, `forkable on: ${open.status}`);
         const notOwn = await propose(id, body());
@@ -1008,6 +1020,8 @@ const GOOD_BODY = {
         assert(special.body.data.status === 'proposed' && /judged the look special/.test(why(special)), `a special look stays proposed: ${why(special)}`);
         const earned = await propose(id, body());
         assert(earned.status === 200 && earned.body.data.status === 'published' && earned.body.data.publishing.earned === true, `all four together publish it: ${why(earned)}`);
+        const standingGap = await gapOf(op.token);
+        assert(standingGap.row === undefined && standingGap.detail === undefined, `a genre that stands carries no reason: ${JSON.stringify(standingGap)}`);
 
         // Every door a builder forks through answers it, with the version the owner kept.
         const map = await json('/v1/designbook?view=map');
@@ -1048,6 +1062,8 @@ const GOOD_BODY = {
         assert((await json(`/v1/appdev/templates/${id}`, { headers: auth(op.token) })).status === 404, '… and so does the tool door');
         assert(!(await json('/v1/designbook?view=map')).body.data.map.includes('`' + id + '`'), '… and the map no longer lists it');
         assert((await fetch(`${BASE}/v1/designbook/${id}/preview`, { redirect: 'manual' })).status === 404, '… and the preview has nothing to show');
+        const shutGap = await gapOf(op.token);
+        assert(shutGap.row?.code === 'not-forkable' && shutGap.detail?.code === 'not-forkable', `… and another signed-in reader's list says why: ${JSON.stringify(shutGap)}`);
         await json(`/v1/apps/${f}`, { method: 'DELETE', headers: auth(other.token) });
     });
 

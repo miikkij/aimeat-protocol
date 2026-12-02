@@ -34,6 +34,9 @@
  *   const book = new DesignBookService(storage, config);
  *   const out = await book.propose(callerGaii, raw, provenance);
  * @version-history
+ *   v1.16.0 — 2026-12-03 — list() rows and get() carry `preview_unavailable` ({ code, why }) for a
+ *     grown genre whose preview cannot be shown (grown-genre.ts grownGenrePreviewGap): the gallery
+ *     framed the preview route's 404 JSON for a genre whose app was parked or closed for forking.
  *   v1.15.0 — 2026-11-19 — grownGenre(), grownGenres() and map() take the reader, and list() and get()
  *     leave out a grown genre whose app's audience does not admit the reader (grown-genre.ts
  *     genreAudienceAdmits): an app opened to one organism offered its source to every builder on the
@@ -118,7 +121,7 @@ import { getAppTemplateIndex } from '../../data/app-templates.js';
 import { buildDesignBookMap } from './map.js';
 import { DesignBookReasons } from './reasons.js';
 import { componentAsRead, componentBench, componentSnippet, type ComponentBenchRead, type ComponentBody } from './component.js';
-import { genreReaderOf, grownGenreAdmits, grownGenrePage, grownGenrePublishing, isGrownGenreBody, type GrownGenrePage, type GenreReader } from './grown-genre.js';
+import { genreReaderOf, grownGenreAdmits, grownGenrePage, grownGenrePreviewGap, grownGenrePublishing, isGrownGenreBody, type GrownGenrePage, type GenreReader, type PreviewUnavailable } from './grown-genre.js';
 import { componentPublishing, kitPublishing, proposeChecksFor } from './propose-checks.js';
 import { ornamentSnippet, type OrnamentBody } from './ornament.js';
 import { kitReach, kitReadable, kitSnippet, kitStatusOnPropose, kitVisibility, type KitBody } from './kit.js';
@@ -178,6 +181,8 @@ export interface PartSummaryRow {
   reach?: 'own' | 'organism' | 'node'; organism?: string;
   /** When it was last published — so a gallery can say "new this week" from the truth. */
   published_at?: string;
+  /** A grown genre whose preview cannot be shown: the condition that fails and why. */
+  preview_unavailable?: PreviewUnavailable;
 }
 
 export class DesignBookService {
@@ -340,6 +345,7 @@ export class DesignBookService {
     part: DesignBookPart; version: number; usage: number; owner: string;
     reasons: Awaited<ReturnType<DesignBookReasons['forPart']>>;
     bench?: ComponentBenchRead;
+    preview_unavailable?: PreviewUnavailable;
   }> {
     const record = await this.findRecord(id);
     if (!record) {
@@ -352,9 +358,11 @@ export class DesignBookService {
       throw new DesignBookError('NOT_FOUND', `No Design Book part "${id}".`, 404);
     }
     // A genre that grew out of an app opened to some people only answers to those people.
-    if (!(await this.genreShown(part, await genreReaderOf(this.storage, this.config, reader)))) {
+    const genreReader = await genreReaderOf(this.storage, this.config, reader);
+    if (!(await this.genreShown(part, genreReader))) {
       throw new DesignBookError('NOT_FOUND', `No Design Book part "${id}".`, 404);
     }
+    const gap = await this.previewGap(part, genreReader);
     let bench: ComponentBenchRead | undefined;
     if (part.kind === 'component') {
       const now = componentBench(part.body);
@@ -367,6 +375,7 @@ export class DesignBookService {
       part, version: record.version, usage: await this.usageOf(id), owner: part.proposed_by_owner,
       reasons: await new DesignBookReasons(this.storage, this.config).forPart(id),
       ...(bench ? { bench } : {}),
+      ...(gap ? { preview_unavailable: gap } : {}),
     };
   }
 
@@ -418,6 +427,7 @@ export class DesignBookService {
       if (part.kind === 'component' && !withFailing && !componentBench(part.body).passes) continue;
       if (!withFailing && !(await kitReadable(this.storage, this.config.nodeId, part, readerOwner))) continue;
       if (!(await this.genreShown(part, genreReader))) continue;
+      const gap = withFailing ? null : await this.previewGap(part, genreReader);
       rows.push({
         id: part.id, kind: part.kind, title: part.title, summary: part.summary, tags: part.tags,
         status: part.status, proposed_by: part.proposed_by, updated_at: part.updated_at,
@@ -425,6 +435,7 @@ export class DesignBookService {
         usage: await this.usageOf(part.id),
         ...(part.kind === 'kit' ? { reach: kitReach(part), ...((part.body as unknown as KitBody).organism ? { organism: (part.body as unknown as KitBody).organism } : {}) } : {}),
         ...(part.published_at ? { published_at: part.published_at } : {}),
+        ...(gap ? { preview_unavailable: gap } : {}),
       });
       if (rows.length >= limit) break;
     }
@@ -496,6 +507,12 @@ export class DesignBookService {
   private async genreShown(part: DesignBookPart, reader: GenreReader): Promise<boolean> {
     if (part.kind !== 'genre' || !isGrownGenreBody(part.body)) return true;
     return grownGenreAdmits(this.storage, this.config, part.proposed_by_owner, part.body, reader);
+  }
+
+  /** Why a grown genre's preview shows nothing for this reader; null for one that stands and every other part. */
+  private async previewGap(part: DesignBookPart, reader: GenreReader): Promise<PreviewUnavailable | null> {
+    if (part.kind !== 'genre' || !isGrownGenreBody(part.body)) return null;
+    return grownGenrePreviewGap(this.storage, this.config, part.proposed_by_owner, part.body, reader);
   }
 
   /**

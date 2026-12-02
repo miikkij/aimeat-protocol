@@ -37,9 +37,13 @@
  *   app's address refuses to stand, the preview is the node's own script-free card of it
  *   (grownGenreFramePage).
  * @structure GrownGenreBody · isGrownGenreBody · validateGrownGenreBody · grownGenrePublishing ·
- *   GenreReader · genreReaderOf · genreAudienceAdmits · grownGenreAdmits · grownGenrePage · grownGenreFramePage
+ *   GenreReader · genreReaderOf · genreAudienceAdmits · grownGenreAdmits · grownGenrePage · grownGenreFramePage ·
+ *   GrownGenreGap · PreviewUnavailable · grownGenrePreviewGap
  * @usage const page = await grownGenrePage(storage, config, ownerGhii, body, await genreReaderOf(storage, config, reader));   // null when it does not stand for this reader
  * @version-history
+ *   v1.3.0 — 2026-12-03 — grownGenreStanding names the condition that fails as a `code`, and
+ *     grownGenrePreviewGap answers it with the reason, so the listing and the part read say why a
+ *     preview cannot be shown: the gallery framed the preview route's 404 JSON instead.
  *   v1.2.0 — 2026-11-19 — A grown genre is offered only to the readers the app's audience admits
  *     (genreAudienceAdmits, the read gate's signInGateOf): an app opened to one organism handed its
  *     source to every builder on the node through the template routes (feature audit 2026-11-19, 1.2).
@@ -114,6 +118,12 @@ export interface GrownGenrePage {
   light: 'follows' | 'fixed';
 }
 
+/** The first condition a grown genre no longer meets, in the order grownGenreStanding asks them. */
+export type GrownGenreGap = 'app-gone' | 'app-closed' | 'audience' | 'not-kept' | 'not-forkable' | 'kept-version-gone' | 'no-register';
+
+/** What a listing row and a part read say about a preview that cannot be shown. */
+export interface PreviewUnavailable { code: GrownGenreGap; why: string }
+
 /**
  * Who asks for a grown genre: the caller's credential and account name, or null for a caller with
  * no account on this node. 'admitted' is the app's owner asking about their own proposal, or a
@@ -167,34 +177,46 @@ export async function grownGenreAdmits(
 export async function grownGenreStanding(
   // A caller that names no reader is a stranger: the app's audience decides as for one signed out.
   storage: Storage, config: AimeatConfig, ownerGhii: string, body: GrownGenreBody, reader: GenreReader = null,
-): Promise<{ page: GrownGenrePage; why?: undefined } | { page: null; why: string }> {
+): Promise<{ page: GrownGenrePage; code?: undefined; why?: undefined } | { page: null; code: GrownGenreGap; why: string }> {
   // `ownerGhii` is the part's proposer, the canonical bucket the app and its owner's notes live
   // under (propose refused any other owner's app), never an address composed from the name.
   const { owner, filename } = body.app;
   const name = `"${filename}"`;
   const live = await storage.getApp(ownerGhii, filename);
-  if (!live) return { page: null, why: `There is no published app ${name} under ${owner}.` };
+  if (!live) return { page: null, code: 'app-gone', why: `There is no published app ${name} under ${owner}.` };
   if (live.parked || live.operatorHidden || live.accessCode) {
-    return { page: null, why: `${name} is parked, hidden or behind an access code, so nobody else can open it. A genre is a page every builder can look at.` };
+    return { page: null, code: 'app-closed', why: `${name} is parked, hidden or behind an access code, so nobody else can open it. A genre is a page every builder can look at.` };
   }
   if (!(await genreAudienceAdmits(storage, config, live, reader))) {
-    return { page: null, why: `${name} opens only for the people its owner chose, and this reader is not among them.` };
+    return { page: null, code: 'audience', why: `${name} opens only for the people its owner chose, and this reader is not among them.` };
   }
   const state = await new DesignBookReasons(storage, config).keptState(ownerGhii, filename);
   if (!state.kept || state.version === null) {
-    return { page: null, why: `The owner has not said ${name} turned out well (aimeat_designbook_keep). A finished build is not that.` };
+    return { page: null, code: 'not-kept', why: `The owner has not said ${name} turned out well (aimeat_designbook_keep). A finished build is not that.` };
   }
   if (!live.forkable) {
-    return { page: null, why: `${name} is not open for forking. A genre gives the page's source to every builder on this node, and that is the owner's to allow: they turn it on for the app (PATCH /v1/apps/${filename} { "forkable": true }, or the app's settings). Ask them; do not decide it for them.` };
+    return { page: null, code: 'not-forkable', why: `${name} is not open for forking. A genre gives the page's source to every builder on this node, and that is the owner's to allow: they turn it on for the app (PATCH /v1/apps/${filename} { "forkable": true }, or the app's settings). Ask them; do not decide it for them.` };
   }
   const kept = state.version === live.versionNumber ? live : await storage.getApp(ownerGhii, filename, state.version);
-  if (!kept) return { page: null, why: `Version ${state.version} of ${name}, the one its owner kept, is no longer in the catalogue.` };
+  if (!kept) return { page: null, code: 'kept-version-gone', why: `Version ${state.version} of ${name}, the one its owner kept, is no longer in the catalogue.` };
   const html = kept.data.toString('utf8');
   const register = metaOf(html, 'aimeat-register');
   if (!register || !/^custom:[a-z0-9][a-z0-9-]{1,40}$/i.test(register)) {
-    return { page: null, why: `The head of ${name} says its register is ${register ? `"${register}"` : 'nothing'}. A page that grew a look of its own says so (<meta name="aimeat-register" content="custom:<name>">); a fork of an existing genre is that genre, and is not offered back as a new one.` };
+    return { page: null, code: 'no-register', why: `The head of ${name} says its register is ${register ? `"${register}"` : 'nothing'}. A page that grew a look of its own says so (<meta name="aimeat-register" content="custom:<name>">); a fork of an existing genre is that genre, and is not offered back as a new one.` };
   }
   return { page: { owner, filename, version: kept.versionNumber, html, register, light: metaOf(html, 'aimeat-light') === 'follows' ? 'follows' : 'fixed' } };
+}
+
+/**
+ * Why a grown genre's preview shows nothing for this reader, or null when it stands. A listing and a
+ * part read carry it as `preview_unavailable`, so a gallery says the reason in its own words (by
+ * `code`) instead of framing the preview route's 404 JSON. `why` is the standing's own sentence.
+ */
+export async function grownGenrePreviewGap(
+  storage: Storage, config: AimeatConfig, ownerGhii: string, body: GrownGenreBody, reader: GenreReader,
+): Promise<PreviewUnavailable | null> {
+  const standing = await grownGenreStanding(storage, config, ownerGhii, body, reader);
+  return standing.page ? null : { code: standing.code, why: standing.why };
 }
 
 /**
