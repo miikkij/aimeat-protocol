@@ -5,6 +5,8 @@
  * @description Portfolio view — builder (select content, generate AI prompt,
  *   upload HTML) and public viewer (sandboxed iframe render).
  * @version-history
+ *   v1.7.3 — 2026-12-02 — /v1/portfolio without a session shows the Settings & Controls sign-in door;
+ *     the builder loads nothing without one and stayed at its loading text in every browser.
  *   v1.7.2 — 2026-10-31 — The fetch bridge reads for the page without the owner's session while the node
  *     says viewer_reads_memory false: a page a writer without memory:read wrote waits for the owner
  *     (services/portfolio-read-hold.ts; audit H-9).
@@ -63,6 +65,7 @@ import { NODE_URL, tr, stampCspNonce, getSession } from './portfolio/shared.js';
 import { onAuthChange } from '/js/services/auth.js';
 import { useSession } from '/js/use-session.js';
 import { PortfolioBuilder } from './portfolio/builder.js';
+import SignedOutDoor from './profile/door.js';
 import { swallowed } from '/js/swallowed.js';
 import { AiLabel } from '/components/ai-label.js';
 
@@ -286,6 +289,9 @@ export default function Portfolio({ navigate }) {
     return html`<${PortfolioViewer} username=${username} navigate=${navigate} />`;
   }
 
-  // /v1/portfolio → builder mode (requires auth)
+  // /v1/portfolio → builder mode (requires auth). Without a session the builder loads nothing and
+  // stayed at its loading text forever; a visitor gets the Settings & Controls sign-in door instead,
+  // since the builder is that area's Portfolio page.
+  if (!session) return html`<${SignedOutDoor} navigate=${navigate} tabLabel=${t('portfolio.tabLabel')} />`;
   return html`<${PortfolioBuilder} session=${session} navigate=${navigate} />`;
 }

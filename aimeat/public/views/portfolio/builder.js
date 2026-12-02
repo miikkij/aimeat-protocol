@@ -6,6 +6,7 @@
  *   prompt, and upload/publish the resulting HTML. Extracted from portfolio.js
  *   to satisfy max-file-lines.
  * @version-history
+ *   v1.4.3 -- 2026-12-02 -- The loading line reads common.loading; the key `loading` does not exist, so it showed the bare word.
  *   v1.4.2 -- 2026-10-27 -- Its text fields stop at the server's input limits (js/input-limits.js; wish wish-sy-tteiden-validointi-pituusrajat-ja-roskan-torjunta-palveli).
  *   v1.4.1 -- 2026-09-28 -- No escHtml() on the error text: preact escapes text itself, so an
  *     error message with a quote or an ampersand showed as &quot; / &amp;. The srcdoc preview is unchanged.
@@ -310,7 +311,7 @@ export function PortfolioBuilder({ session, navigate }) {
   };
 
   // Render
-  if (loading) return html`<div class="portfolio-container"><div class="view-loading">${t('loading') || 'Loading...'}</div></div>`;
+  if (loading) return html`<div class="portfolio-container"><div class="view-loading">${t('common.loading')}</div></div>`;
   if (errMsg) return html`<div class="portfolio-container"><div class="alert alert-error">${errMsg}</div></div>`;
   if (!session) return html`<div class="portfolio-container"><div class="portfolio-not-found"><h2>${t('nav.signIn')}</h2><p>Sign in to build your portfolio.</p></div></div>`;
 
