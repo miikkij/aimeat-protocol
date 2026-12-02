@@ -208,6 +208,7 @@ server {
 
     client_max_body_size 64m;          # at least the largest node limit you set
     proxy_buffer_size    16k;          # room for headers the proxy adds
+    keepalive_requests   100000;       # one page load makes several hundred requests; see below
 
     location / {
         proxy_pass         http://127.0.0.1:40050;
@@ -223,6 +224,14 @@ server {
     }
 }
 ```
+
+`keepalive_requests` is the number of requests one browser connection may carry before nginx closes
+it; over HTTP/2 the default is 1000. The node's pages load their modules one file at a time, so one
+page load makes several hundred requests (438 on a signed-out Settings page, 804 on an admin page,
+measured on 2026-12-02), and the default closes a connection every one to three page loads. With
+the default, Safari on macOS and iOS showed some pages at their loading text until the page's
+30-second request timeout; Chrome, Edge and Firefox did not. A high value keeps one connection for
+the whole visit.
 
 ## Process manager
 
