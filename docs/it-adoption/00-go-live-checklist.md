@@ -1,6 +1,6 @@
 # 00 Go-live checklist
 
-> Checked against AIMEAT node 4.4.0 (commit ff0c20425) on 2026-12-02. Maintained with the code: see the README for how.
+> Checked against AIMEAT node 4.4.0 (commit c5c2b87f9) on 2026-12-02. Maintained with the code: see the README for how.
 
 Everything to do when an AIMEAT node goes online, in the order it must be done. It is for the person who runs the installation and for the people who supply what the installation needs: the DNS admin, the identity provider (IdP) admin, the mail admin and the data protection officer (DPO). Each item says what to do, why, which setting or tool does it, what goes wrong if it is skipped, and who provides it. The detail is in the linked guides; this page is the order.
 

@@ -13,7 +13,7 @@
         "aimeat/src/services/sign-in-policy.ts",
         "aimeat/src/routes/admin/setup-register.ts"
       ],
-      "digest": "sha256:ef73ed850691e80a41e7453b"
+      "digest": "sha256:7e9fcfdec66629a77d347d6b"
     },
     "01-overview.md": {
       "reviewedOn": "2026-11-15",
@@ -76,7 +76,7 @@
         "aimeat/src/services/operator-services/required-restore.ts",
         "aimeat/src/services/operator-services/pending.ts"
       ],
-      "digest": "sha256:c243cea4c9591a415bb3d744"
+      "digest": "sha256:e363b92534e02b0460f90e39"
     },
     "05-data-protection.md": {
       "reviewedOn": "2026-11-28",
@@ -308,7 +308,7 @@
     "00-go-live-checklist.md": {
       "aimeat/src/routes/setup.ts": "8b179b64ab0d188c",
       "aimeat/src/services/setup-code.ts": "d154381795f6720e",
-      "aimeat/src/config/types-account-security.ts": "a0393b2338ad5cf7",
+      "aimeat/src/config/types-account-security.ts": "8f03c2c58ec9cd68",
       "aimeat/src/services/config/schema-email.ts": "d861ffacd319922e",
       "aimeat/src/services/config/schema-seo.ts": "aacb857884b0a833",
       "aimeat/src/config/posture.ts": "3d8a72310411e7ad",
@@ -339,7 +339,7 @@
       "aimeat/src/services/oidc-providers.ts": "e784e39b32c1fe2a",
       "aimeat/src/routes/scim.ts": "2a7149ea1dc93d7c",
       "aimeat/src/routes/saml-login.ts": "35f1a1c0dab26f1c",
-      "aimeat/src/config/types-account-security.ts": "a0393b2338ad5cf7",
+      "aimeat/src/config/types-account-security.ts": "8f03c2c58ec9cd68",
       "aimeat/src/routes/setup.ts": "8b179b64ab0d188c",
       "aimeat/src/services/sign-in-policy.ts": "abdf689f004d2cac",
       "aimeat/src/services/two-step-setup.ts": "e8f73c13e7d1f680",
