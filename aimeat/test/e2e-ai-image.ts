@@ -23,6 +23,7 @@
  */
 
 import { registerOwner } from './helpers/owner-login.js';
+import { connectAgentByDevice } from './helpers/agent-device.js';
 
 const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const ownerName = `img${Date.now() % 100000}`;
@@ -86,13 +87,8 @@ await test('An unauthenticated request is refused', async () => {
 
 await test('An agent of the owner without ai:use is refused before any provider is called', async () => {
     // A second principal acting in the owner's name, on a permission the owner did not grant.
-    const started = await json('/v1/agents/device-authorize', { method: 'POST', body: JSON.stringify({ agent_name: `imgagent${Date.now() % 100000}`, owner: ownerName }) });
-    assert(started.status === 200, `device-authorize ${started.status}`);
-    const approved = await json('/v1/agents/verify', { method: 'POST', body: JSON.stringify({ user_code: started.body.data.user_code, action: 'approve', scopes: ['memory:read'], owner_token: token }) });
-    assert(approved.status === 200, `verify ${approved.status}`);
-    const issued = await json('/v1/agents/device-token', { method: 'POST', body: JSON.stringify({ device_code: started.body.data.device_code, grant_type: 'urn:ietf:params:oauth:grant-type:device_code' }) });
-    assert(issued.status === 200 && typeof issued.body.token === 'string', `device-token ${issued.status}`);
-    const { status } = await json('/v1/ai/image', { method: 'POST', headers: { Authorization: `Bearer ${issued.body.token}` }, body: JSON.stringify({ prompt: 'a red bicycle' }) });
+    const agent = await connectAgentByDevice(BASE, { owner: ownerName, ownerToken: token, name: `imgagent${Date.now() % 100000}`, scopes: ['memory:read'] });
+    const { status } = await json('/v1/ai/image', { method: 'POST', headers: { Authorization: `Bearer ${agent.token}` }, body: JSON.stringify({ prompt: 'a red bicycle' }) });
     assert(status === 403, `an agent without ai:use is 403, got ${status}`);
 });
 
