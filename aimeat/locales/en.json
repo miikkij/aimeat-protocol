@@ -19775,6 +19775,8 @@
         "agentProposalBy": "{from} proposes an agent: {subject}",
         "agentProposal": "Proposed agent: {subject}",
         "agentSignIn": "{subject} asks to connect as your agent",
+        "agentTask": "{from} waits for your OK to start: {subject}",
+        "agentTaskOwn": "{from} waits for your OK to start its work",
         "helpQuestionBy": "{from} asks",
         "helpQuestion": "A question for you",
         "team": "Waiting for you in this team: {n}",
@@ -19793,10 +19795,12 @@
         "join": "Join",
         "refuse": "Decline",
         "answer": "Answer",
-        "open": "Open"
+        "open": "Open",
+        "start": "Start"
       },
       "done": {
         "approve": "Approved.",
+        "started": "Started. The result comes to Latest work.",
         "decline": "Declined.",
         "failed": "That did not work. Open it and try there."
       },

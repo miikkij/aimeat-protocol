@@ -28,6 +28,8 @@
  * @usage
  *   import { HOME_BLOCKS } from './blocks-home.js';
  * @version-history
+ *   2026-12-02 — home.waiting is offered on the onboarding home too, where it draws only when something
+ *     waits, and re-reads on a change to an agent's task (`agent-tasks`).
  *   2026-11-25 — home.waiting: everything that waits for the person, in one list (GET /v1/home/waiting).
  *   2026-11-14 — home.teams ("Your teams", team setup T15) on both homes.
  *   2026-11-14 — home.ask ("Who knows?", Ask someone who knows; shown when help.enabled is on), and
@@ -64,10 +66,10 @@ export const HOME_BLOCKS: readonly SurfaceBlockDef[] = [
         // the same answer an AI reads with aimeat_home_waiting). It keeps its place on a quiet day
         // and says that nothing waits, so the page's first content block never moves.
         id: 'home.waiting',
-        surfaces: ['home'],
+        surfaces: ['home', 'home-onboarding'],
         presence: { kind: 'always' },
         localeStem: 'home.waiting',
-        liveDomains: ['agents', 'messages', 'help', 'organisms', 'memory', 'open-items', 'work'],
+        liveDomains: ['agents', 'agent-tasks', 'messages', 'help', 'organisms', 'memory', 'open-items', 'work'],
         props: {
             max: {
                 type: 'number',

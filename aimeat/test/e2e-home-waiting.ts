@@ -14,6 +14,9 @@
  *   reads only the kinds its words cover, and is told which ones it could not read.
  * @usage pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=home-waiting
  * @version-history
+ *   v1.2.0 — 2026-12-02 — The kind agent_task: a task of the person's agent that waits for their OK
+ *     with its plan is listed with a one-press start and no one-press no, not before its plan, never
+ *     for another owner, withheld from an agent without task:read, and gone once started.
  *   v1.1.0 — 2026-11-26 — The kinds approval and join_request: in the list of the person who can
  *     decide them, absent for a person who only asked and for a member whose role does not decide,
  *     withheld from an agent without organism:read, gone once decided.
@@ -24,7 +27,7 @@ import { createHash } from 'node:crypto';
 import { registerOwner, type RegisteredOwner } from './helpers/owner-login.js';
 import { BASE, test, assert, json, finish } from './helpers/harness.js';
 
-const KINDS = ['agent_proposal', 'agent_sign_in', 'invitation', 'publish_request', 'reply', 'help_question', 'workflow_input', 'team', 'open_item', 'unread', 'approval', 'join_request'];
+const KINDS = ['agent_proposal', 'agent_sign_in', 'agent_task', 'invitation', 'publish_request', 'reply', 'help_question', 'workflow_input', 'team', 'open_item', 'unread', 'approval', 'join_request'];
 
 ed.hashes.sha512 = (m: Uint8Array) => new Uint8Array(createHash('sha512').update(m).digest());
 async function sign(privB64: string, msg: string): Promise<string> {
@@ -264,6 +267,50 @@ const waiting = (tok: string, q = '') => json(`/v1/home/waiting${q}`, { headers:
         assert(r.status === 200, `decide ${r.status}: ${JSON.stringify(r.body?.error)}`);
         const a = (await waiting(alice.token)).body.data;
         assert(a.by_kind.approval === 0 && !a.items.some((i: any) => i.kind === 'approval'), `alice's list ${JSON.stringify(a.by_kind)}`);
+    });
+
+    // ── An agent's task that waits for the person's OK (kind agent_task). Until 2026-12-02 no row
+    //    named it, and the Home said nothing waits over a first run that waited all day. ──
+    let waitingTaskId = '';
+
+    await test('a task of alice\'s agent that waits for her OK with its plan is listed, with one press that starts it and no one-press no', async () => {
+        // An interactive agent's task waits for the owner (task-rules agentStartDefault).
+        const desk = await agentWith(alice, 'newsdesk', ['memory:read', 'memory:write', 'task:read', 'task:write']);
+        const created = await json(`/v1/agents/newsdesk/tasks`, { method: 'POST', headers: auth(alice.token), body: JSON.stringify({ title: 'Morning news', description: 'Collect the news of the morning.' }) });
+        assert(created.status === 201, `task ${created.status}: ${JSON.stringify(created.body?.error)}`);
+        waitingTaskId = created.body.data.task.id;
+        assert(created.body.data.task.status === 'queued', `status ${created.body.data.task.status}`);
+        // With no plan yet it waits for its agent, not for the person.
+        const before = (await waiting(alice.token)).body.data;
+        assert(before.by_kind.agent_task === 0 && !before.items.some((i: any) => i.kind === 'agent_task'), `listed before its plan: ${JSON.stringify(before.items)}`);
+        const plan = await json(`/v1/agents/newsdesk/tasks/${waitingTaskId}/propose-todos`, {
+            method: 'POST', headers: auth(desk.token),
+            body: JSON.stringify({ todos: [{ title: 'Read the feeds', verification: 'three items' }, { title: 'Write the summary', verification: 'one paragraph' }] }),
+        });
+        assert(plan.status === 200, `plan ${plan.status}: ${JSON.stringify(plan.body?.error)}`);
+        const d = (await waiting(alice.token)).body.data;
+        const row = d.items.find((i: any) => i.kind === 'agent_task');
+        assert(row && row.id === waitingTaskId && row.group === 'decide' && row.subject === 'Morning news' && row.from === 'newsdesk', `row ${JSON.stringify(row)}`);
+        assert(row.href === `/v1/home?agent=newsdesk&work=${encodeURIComponent(waitingTaskId)}` && row.act_with === 'aimeat_task_start', `row page ${JSON.stringify(row)}`);
+        assert(row.decide?.approve?.method === 'POST' && row.decide.approve.url === `/v1/agents/newsdesk/tasks/${encodeURIComponent(waitingTaskId)}/start` && row.decide.decline === undefined, `row links ${JSON.stringify(row.decide)}`);
+        assert(d.by_kind.agent_task === 1, `by_kind ${JSON.stringify(d.by_kind)}`);
+    });
+
+    await test('ISOLATION: bob never sees alice\'s waiting task; an agent without task:read is told the kind is withheld', async () => {
+        const b = (await waiting(bob.token)).body.data;
+        assert(b.by_kind.agent_task === 0 && !JSON.stringify(b).includes(waitingTaskId), `bob sees: ${JSON.stringify(b.items).slice(0, 300)}`);
+        const s = (await waiting(scout.token)).body.data;
+        assert(s.withheld?.includes('agent_task') && !('agent_task' in s.by_kind), `the agent: withheld ${JSON.stringify(s.withheld)} by_kind ${JSON.stringify(s.by_kind)}`);
+    });
+
+    await test('starting it through its own decide.approve link starts the task and takes it off the list', async () => {
+        const row = (await waiting(alice.token)).body.data.items.find((i: any) => i.kind === 'agent_task');
+        const r = await json(row.decide.approve.url, { method: row.decide.approve.method, headers: auth(alice.token), body: '{}' });
+        assert(r.status === 200, `start ${r.status}: ${JSON.stringify(r.body?.error)}`);
+        const t = await json(`/v1/agents/newsdesk/tasks/${waitingTaskId}`, { headers: auth(alice.token) });
+        assert(t.body?.data?.task?.status === 'active', `status ${t.body?.data?.task?.status}`);
+        const after = (await waiting(alice.token)).body.data;
+        assert(after.by_kind.agent_task === 0 && !after.items.some((i: any) => i.kind === 'agent_task'), `still listed: ${JSON.stringify(after.items)}`);
     });
 
     finish();

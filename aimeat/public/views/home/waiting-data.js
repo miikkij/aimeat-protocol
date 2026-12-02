@@ -19,6 +19,8 @@
  * @structure WAITING_MAX · WAITING_DOMAINS · waitingKey(max) · waitingPath(max) · useWaiting(on) · waitingByTab(data)
  * @usage const waiting = useWaiting(!!session); // waiting.total, waiting.unread, waiting.byTab.agents
  * @version-history
+ *   v1.2.0 — 2026-12-02 — An agent's task that waits for the person's OK counts on the Agents row, and a
+ *     change to a task (live domain `agent-tasks`) reads the list again.
  *   v1.1.0 — 2026-11-26 — useWaiting also gives the whole answer (`data`), which the Settings overview
  *     lists; an organism's approvals and a request to join one count on the Organisms row.
  *   v1.0.0 — 2026-11-26 — Initial: the home band's read under a shared name, so the top bar and the
@@ -30,7 +32,7 @@ import { useShared } from '/views/surface/shared-read.js';
 export const WAITING_MAX = 12;
 
 /** The live-update domains that can change what waits. */
-export const WAITING_DOMAINS = ['agents', 'messages', 'help', 'organisms', 'memory', 'open-items', 'work'];
+export const WAITING_DOMAINS = ['agents', 'agent-tasks', 'messages', 'help', 'organisms', 'memory', 'open-items', 'work'];
 
 export const waitingKey = (max = WAITING_MAX) => `home-waiting|${max}`;
 export const waitingPath = (max = WAITING_MAX) => `/v1/home/waiting?limit=${max}`;
@@ -39,6 +41,7 @@ export const waitingPath = (max = WAITING_MAX) => `/v1/home/waiting?limit=${max}
 const TAB_OF_KIND = {
   agent_proposal: 'agents',
   agent_sign_in: 'agents',
+  agent_task: 'agents',
   invitation: 'organisms',
   team: 'organisms',
   approval: 'organisms',

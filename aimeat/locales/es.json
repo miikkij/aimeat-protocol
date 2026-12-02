@@ -18717,6 +18717,8 @@
         "agentProposalBy": "{from} propone un agente: {subject}",
         "agentProposal": "Agente propuesto: {subject}",
         "agentSignIn": "{subject} pide conectarse como tu agente",
+        "agentTask": "{from} espera tu permiso para empezar: {subject}",
+        "agentTaskOwn": "{from} espera tu permiso para empezar su trabajo",
         "helpQuestionBy": "{from} pregunta",
         "helpQuestion": "Una pregunta para ti",
         "team": "Te espera en este equipo: {n}",
@@ -18735,10 +18737,12 @@
         "join": "Entrar",
         "refuse": "Rechazar",
         "answer": "Responder",
-        "open": "Abrir"
+        "open": "Abrir",
+        "start": "Iniciar"
       },
       "done": {
         "approve": "Aprobado.",
+        "started": "Iniciado. El resultado llega a Trabajo reciente.",
         "decline": "Rechazado.",
         "failed": "No funcionó. Ábrelo e inténtalo allí."
       },

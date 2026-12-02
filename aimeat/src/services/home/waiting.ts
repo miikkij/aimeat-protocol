@@ -31,6 +31,9 @@
  *   WAITING_SOURCES · homeWaitingFor(deps, caller, opts) · WAITING_LIMIT_DEFAULT · WAITING_LIMIT_MAX
  * @usage const answer = await homeWaitingFor({ storage, config }, callerOf(req, config.nodeId, storage), { limit: 20 });
  * @version-history
+ *   v1.2.0 — 2026-12-02 — Kind `agent_task`: a task of the person's agent that waits for their OK with
+ *     its plan in hand, with a one-press start and no one-press no (`decide.decline` is optional now).
+ *     Until then the Home said nothing waits over a first run that waited all day (Solo walk, A2).
  *   v1.1.3 — 2026-11-28 — An agent sign-in row clips its shown name as the reply row clips its subject, and
  *     carries the content risk marks of the shown name and the description for an AI reader
  *     (services/agent/sign-in-text.ts; secaudit2026nov26).
@@ -72,7 +75,7 @@ import { signInRiskItems } from '../agent/sign-in-text.js';
 export type WaitingKind =
     | 'agent_proposal' | 'agent_sign_in' | 'reply' | 'help_question' | 'team'
     | 'invitation' | 'publish_request' | 'workflow_input' | 'open_item' | 'unread'
-    | 'approval' | 'join_request';
+    | 'approval' | 'join_request' | 'agent_task';
 
 /** decide: a yes or no · answer: someone waits for words · look: a count to open. */
 export type WaitingGroup = 'decide' | 'answer' | 'look';
@@ -95,8 +98,8 @@ export interface HomeWaitingItem {
     count?: number;
     /** The path on this node where a person opens it. */
     href: string;
-    /** Present only when the yes and the no need nothing more than the press. */
-    decide?: { approve: WaitingAction; decline: WaitingAction };
+    /** Present only when the yes (and the no, when there is one) need nothing more than the press. */
+    decide?: { approve: WaitingAction; decline?: WaitingAction };
     /** The MCP tool an AI acts on it with. Absent when only the person decides it, on the page at `href`. */
     act_with?: string;
     /**
@@ -405,6 +408,46 @@ const workflowInputs: WaitingSource = {
     },
 };
 
+/** At most this many waiting tasks are read per answer; a person with more opens their agents. */
+const AGENT_TASKS_READ = 50;
+
+/**
+ * GET /v1/agents/:name/tasks?status=queued (task:read), across the person's agents: a task that waits
+ * for the owner's OK with its plan in hand. A queued task with a live plan is exactly that: the agent
+ * proposed its steps, and the start decision (services/agent/task-rules.ts) held the task for the owner,
+ * by the agent's setting, its permissions or the plan's declared effects. A queued task with no plan
+ * waits for its agent, not for the person, and a stopped agent's task waits for the agent to be
+ * started, so neither is listed. Until 2026-12-02 no source listed such a task, and the Home said
+ * "Nothing waits for you" over a first run that waited all day (Solo purchase walk, item A2).
+ * The yes is POST .../start, the press the agent's page has; there is no one-press no, because the
+ * person's other answers (ask for changes, remove the task) are on the task's page.
+ */
+const agentTasks: WaitingSource = {
+    kind: 'agent_task',
+    readable: c => isPersonOrAgent(c) && c.has('task:read'),
+    async read(deps, caller) {
+        const { tasks } = await deps.storage.listAgentTasksByOwner(caller.ownerGhii, { status: 'queued', page: 1, perPage: AGENT_TASKS_READ });
+        const planned = tasks.filter(t => (t.todos ?? []).some(td => td.status !== 'outdated'));
+        if (!planned.length) return [];
+        const agents = new Map((await loadOwnerAgents(deps.storage, caller.owner)).map(a => [a.gaii, a]));
+        return planned.flatMap(t => {
+            const agent = agents.get(t.agentGaii);
+            if (!agent || agent.stoppedAt) return [];
+            const base = `/v1/agents/${encodeURIComponent(agent.name)}/tasks/${encodeURIComponent(t.id)}`;
+            return [{
+                kind: 'agent_task' as const, id: t.id, group: 'decide' as const,
+                from: agent.displayName?.trim() || agent.name,
+                subject: clip(t.title, DETAIL_MAX) || t.id,
+                ...detailOf(t.description),
+                at: t.updatedAt,
+                href: `/v1/home?agent=${encodeURIComponent(agent.name)}&work=${encodeURIComponent(t.id)}`,
+                decide: { approve: { method: 'POST' as const, url: `${base}/start` } },
+                act_with: 'aimeat_task_start',
+            }];
+        });
+    },
+};
+
 /** GET /v1/open-items/count (the account holder): one row with the number the top bar shows. */
 const openItems: WaitingSource = {
     kind: 'open_item',
@@ -431,7 +474,7 @@ const unread: WaitingSource = {
 
 /** Every source, in the order the kinds are listed in `by_kind`. */
 export const WAITING_SOURCES: readonly WaitingSource[] = [
-    agentProposals, agentSignIns, invitations, publishRequests, approvals, joinRequests,
+    agentProposals, agentSignIns, agentTasks, invitations, publishRequests, approvals, joinRequests,
     replies, helpQuestions, workflowInputs, teams,
     openItems, unread,
 ];

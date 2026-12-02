@@ -12356,7 +12356,9 @@ paths:
         with a sample of what a person would give the agent; without one it is the agent's purpose
         (what a schedule of the agent gives it). The owner sees that the agent works and has a
         first result. The task follows the ordinary start rules, so it waits when the agent's
-        computer is away. `first_run: false` in the body asks for none.
+        computer is away. `first_run: false` in the body asks for none. Unless the body says
+        `task_start: confirm`, the agent is made with `taskStart: automatic`, so the first run starts
+        without a second OK (`agent.task_start` in the answer says which was stored).
 
         ONE OFFER IN THE DEFINITION. The definition is seeded with one entry in `offers`: each entry
         the proposer wrote is kept and completed with the keys the crew runtime reads (id, title,
@@ -12385,6 +12387,17 @@ paths:
                 first_run:
                   type: boolean
                   description: False asks for no first run. Default true.
+                task_start:
+                  type: string
+                  enum: [automatic, confirm]
+                  description: |
+                    How the agent's work starts. `automatic` (the default when the approver may loosen
+                    how an agent's work starts, which the owner in person always may): the first run and
+                    each scheduled run start on their own, because the approval is the owner's OK.
+                    `confirm`: each task waits for the owner's OK. The safety floor holds either way: an
+                    agent that can spend, send or delete as the owner waits for the owner, and its
+                    waiting task is listed by `GET /v1/home/waiting` as an `agent_task` row. Another
+                    value is refused 400 with nothing created.
                 llm_choice:
                   type: object
                   nullable: true
@@ -19422,11 +19435,14 @@ paths:
         proposal also makes an open item, and a thread that waits for an answer holds unread messages.
         `from`, `subject` and `detail` are data (names, previews), never sentences: a client words a
         row from its `kind`. `subject` is empty on the two `look` rows. `decide` is present only when
-        the yes and the no need nothing more than a POST to the URL; `act_with` names the MCP tool
+        the yes and the no need nothing more than a POST to the URL; an `agent_task` row (a task of
+        the person's agent that waits for their OK, with its plan) has a yes, which starts it, and no
+        `decline`. `act_with` names the MCP tool
         an AI acts with, and an item without it is the person's own decision on the page at `href`.
 
         Requires `memory:read`, which the person in person always holds. Each kind is then read only
         when the caller also holds the word its own route asks (agent proposals `memory:read`,
+        waiting agent tasks `task:read`,
         invitations, teams, an organism's approvals and join requests `organism:read`, publish requests `memory:write`, workflow questions
         `workflow:read`, help questions `help:ask` or `help:answer`, message rows the owner's mailbox
         read, open items the person in person); a kind it does not hold is named in `withheld` and
@@ -19469,7 +19485,7 @@ paths:
                               properties:
                                 kind:
                                   type: string
-                                  enum: [agent_proposal, agent_sign_in, reply, help_question, team, invitation, publish_request, workflow_input, open_item, unread, approval, join_request]
+                                  enum: [agent_proposal, agent_sign_in, agent_task, reply, help_question, team, invitation, publish_request, workflow_input, open_item, unread, approval, join_request]
                                 id: { type: string }
                                 group: { type: string, enum: [decide, answer, look] }
                                 from: { type: string, description: The shown name of who or what asks. }

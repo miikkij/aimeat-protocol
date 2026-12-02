@@ -12,6 +12,9 @@
  *   agent sends its work, and cannot read the build instructions about it.
  * @usage pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=agent-ties
  * @version-history
+ *   2026-12-02 — Section 1a: an agent proposed in mode autonomous starts its first run on the owner's
+ *     approval (task_start automatic); task_start confirm keeps it waiting; an agent holding a floor
+ *     permission still waits; another task_start value is refused 400 with nothing made.
  *   v1.0.2 — 2026-10-16 — The spaces read expects `tool_only: false` on a space that names no extension.
  *     The suite's expectation no longer matched the product: 6bd43d125 (2026-10-13) added the field to
  *     every watchable space (services/agent-ties.ts v1.3.0) and left this exact comparison unchanged, so
@@ -175,6 +178,58 @@ console.log('\n=== Agent ties: apps, the workplace, the first run, the build ins
         assert(ok.body.data.first_run === null, `first_run: ${JSON.stringify(ok.body.data.first_run)}`);
         const list = await json('/v1/agents/quiet/tasks', { headers: authA });
         assert((list.body?.data?.tasks ?? []).length === 0, `tasks: ${(list.body?.data?.tasks ?? []).length}`);
+    });
+
+    // ── 1a. The owner's press is the OK ──────────────────────────────────────────
+    // A store's test place, 2026-12-02: a chat proposed a news agent in mode `autonomous`, the owner
+    // pressed Start, and the first run waited all day for a second OK no page asked for. The approval
+    // now stores the owner's answer `automatic`; the safety floor still holds.
+    const proposeAs = (name: string, extra: Record<string, unknown>) => json('/v1/agents/v2/agent-proposals', {
+        method: 'POST', headers: authA,
+        body: JSON.stringify({ name, display_name: name, purpose: PURPOSE, scopes: ['memory:read'], crew_def: DEF, ...extra }),
+    });
+    const taskOf = async (agent: string, id: string) => (await json(`/v1/agents/${agent}/tasks/${id}`, { headers: authA })).body?.data?.task;
+
+    await test('an agent proposed in a mode that waits starts its first run anyway: the owner\'s approval is the OK', async () => {
+        const p = await proposeAs('newsauto', { mode: 'autonomous' });
+        assert(p.status === 201 || p.status === 200, `propose ${p.status}: ${JSON.stringify(p.body?.error)}`);
+        const ok = await approve(p.body.data.proposal.id);
+        assert(ok.status === 200, `approve ${ok.status}: ${JSON.stringify(ok.body?.error)}`);
+        assert(ok.body.data.agent.task_start === 'automatic', `task_start: ${JSON.stringify(ok.body.data.agent)}`);
+        assert(ok.body.data.first_run?.started === true, `first_run: ${JSON.stringify(ok.body.data.first_run)}`);
+        const task = await taskOf('newsauto', ok.body.data.first_run.task_id);
+        assert(task?.status === 'active', `status: ${task?.status}`);
+    });
+
+    await test('task_start confirm: the first run waits for the owner, as asked', async () => {
+        const p = await proposeAs('newsask', { mode: 'autonomous' });
+        const ok = await approve(p.body.data.proposal.id, { task_start: 'confirm' });
+        assert(ok.status === 200, `approve ${ok.status}: ${JSON.stringify(ok.body?.error)}`);
+        assert(ok.body.data.agent.task_start === 'confirm' && ok.body.data.first_run?.started === false, `answer: ${JSON.stringify(ok.body.data.agent)} ${JSON.stringify(ok.body.data.first_run)}`);
+        const task = await taskOf('newsask', ok.body.data.first_run.task_id);
+        assert(task?.status === 'queued', `status: ${task?.status}`);
+    });
+
+    await test('the safety floor still holds: an agent that can send as the owner waits, approval or not', async () => {
+        const p = await proposeAs('newsmail', { mode: 'autonomous', scopes: ['memory:read', 'outbound:send'] });
+        assert(p.status === 201 || p.status === 200, `propose ${p.status}: ${JSON.stringify(p.body?.error)}`);
+        const ok = await approve(p.body.data.proposal.id);
+        assert(ok.status === 200, `approve ${ok.status}: ${JSON.stringify(ok.body?.error)}`);
+        assert(ok.body.data.first_run?.started === false, `first_run: ${JSON.stringify(ok.body.data.first_run)}`);
+        const task = await taskOf('newsmail', ok.body.data.first_run.task_id);
+        assert(task?.status === 'queued', `status: ${task?.status}`);
+    });
+
+    await test('DENIAL: a task_start that is neither answer is refused 400, and nothing is created', async () => {
+        const p = await proposeAs('newsbad', {});
+        const bad = await approve(p.body.data.proposal.id, { task_start: 'always' });
+        // The contract names the two answers, so the request check refuses any other before the route.
+        assert(bad.status === 400 && ['VALIDATION_ERROR', 'INVALID_INPUT'].includes(bad.body?.error?.code), `approve ${bad.status}: ${JSON.stringify(bad.body?.error)}`);
+        const agents = await json(`/v1/agents?owner=${a.name}`, { headers: authA });
+        const names = (agents.body?.data?.agents ?? []).map((x: any) => x.name);
+        assert(!names.includes('newsbad'), `the agent was made: ${names.join(',')}`);
+        const again = await approve(p.body.data.proposal.id);
+        assert(again.status === 200, `the proposal stays open: ${again.status} ${JSON.stringify(again.body?.error)}`);
     });
 
     // ── 1b. The offer a new agent's definition carries ─────────────────────────

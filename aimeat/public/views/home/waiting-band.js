@@ -23,6 +23,8 @@
  *   moreThanShown(data) · moreWords(n) · GROUPS
  * @usage html`<${WaitingBand} data=${data} navigate=${ctx?.navigate} />` (views/surface/blocks-home.js)
  * @version-history
+ *   v1.3.0 — 2026-12-02 — Kind `agent_task`: an agent's task that waits for the person's OK, with one
+ *     Start press and no no (a row without `decide.decline` draws only its yes).
  *   v1.2.0 — 2026-11-27 — The count stands in the heading (a count Mark); the state bar under it that
  *     said the heading again ("9 things wait for you") is drawn only when nothing waits.
  *   v1.1.0 — 2026-11-26 — Two kinds more: an organism's approvals the person can decide and a request to
@@ -72,6 +74,14 @@ export function wordsOf(item) {
       };
     case 'agent_sign_in':
       return { name: fill(tr('home.waiting.kind.agentSignIn', '{subject} asks to connect as your agent'), v), desc: detail };
+    case 'agent_task':
+      // A first run's title is the agent's own name, so the name is said once.
+      return {
+        name: v.from && v.from === v.subject
+          ? fill(tr('home.waiting.kind.agentTaskOwn', '{from} waits for your OK to start its work'), v)
+          : fill(tr('home.waiting.kind.agentTask', '{from} waits for your OK to start: {subject}'), v),
+        desc: detail,
+      };
     case 'reply':
       return { name: v.from || v.subject, desc: detail || (v.from ? v.subject : '') };
     case 'help_question':
@@ -115,11 +125,20 @@ export function wordsOf(item) {
   }
 }
 
-/** The two words of a row's yes and no: an invitation is joined or declined, everything else approved or declined. */
+/**
+ * The two words of a row's yes and no: an invitation is joined or declined, an agent's waiting task
+ * is started, everything else approved or declined.
+ */
 function decideWords(kind) {
-  return kind === 'invitation'
-    ? { yes: tr('home.waiting.do.join', 'Join'), no: tr('home.waiting.do.refuse', 'Decline') }
-    : { yes: tr('profile.agents.new.approve', 'Approve'), no: tr('profile.agents.new.decline', 'Decline') };
+  if (kind === 'invitation') return { yes: tr('home.waiting.do.join', 'Join'), no: tr('home.waiting.do.refuse', 'Decline') };
+  if (kind === 'agent_task') return { yes: tr('home.waiting.do.start', 'Start'), no: '' };
+  return { yes: tr('profile.agents.new.approve', 'Approve'), no: tr('profile.agents.new.decline', 'Decline') };
+}
+
+/** What a decided row says until the list is read again. */
+function settledWords(kind, answer) {
+  if (answer !== 'approve') return tr('home.waiting.done.decline', 'Declined.');
+  return kind === 'agent_task' ? tr('home.waiting.done.started', 'Started. The result comes under its recent work.') : tr('home.waiting.done.approve', 'Approved.');
 }
 
 /** The word on the action of a row that opens its place. */
@@ -160,9 +179,7 @@ export function WaitingRows({ data, navigate, groups }) {
     setBusy(true);
     try {
       await apiPost(call.url, {});
-      setSettled((s) => ({ ...s, [keyOf(item)]: answer === 'approve'
-        ? tr('home.waiting.done.approve', 'Approved.')
-        : tr('home.waiting.done.decline', 'Declined.') }));
+      setSettled((s) => ({ ...s, [keyOf(item)]: settledWords(item.kind, answer) }));
     } catch (err) {
       setSettled((s) => ({ ...s, [keyOf(item)]: err?.message || tr('home.waiting.done.failed', 'That did not work. Open it and try there.') }));
     } finally {
@@ -188,7 +205,7 @@ export function WaitingRows({ data, navigate, groups }) {
           ${done ? null : item.decide
             ? html`
               <${Loud} control disabled=${busy} onClick=${() => decide(item, 'approve')}>${yesNo.yes}<//>
-              <${Action} small row disabled=${busy} onClick=${() => decide(item, 'decline')}>${yesNo.no}<//>`
+              ${item.decide.decline ? html`<${Action} small row disabled=${busy} onClick=${() => decide(item, 'decline')}>${yesNo.no}<//>` : null}`
             : html`<${Action} small row href=${item.href} onClick=${follow(item.href)}>${openWord(item.group)}<//>`}
         <//>
       <//>`;

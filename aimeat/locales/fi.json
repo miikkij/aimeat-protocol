@@ -20541,6 +20541,8 @@
         "agentProposalBy": "{from} ehdottaa agenttia: {subject}",
         "agentProposal": "Ehdotettu agentti: {subject}",
         "agentSignIn": "{subject} pyytää lupaa yhdistyä agentiksesi",
+        "agentTask": "{from} odottaa lupaasi aloittaa työn: {subject}",
+        "agentTaskOwn": "{from} odottaa lupaasi aloittaa työnsä",
         "helpQuestionBy": "{from} kysyy",
         "helpQuestion": "Kysymys sinulle",
         "team": "Tässä tiimissä odottaa sinua: {n}",
@@ -20559,10 +20561,12 @@
         "join": "Liity",
         "refuse": "Kieltäydy",
         "answer": "Vastaa",
-        "open": "Avaa"
+        "open": "Avaa",
+        "start": "Käynnistä"
       },
       "done": {
         "approve": "Hyväksytty.",
+        "started": "Käynnistetty. Tulos tulee kohtaan Viimeisimmät työt.",
         "decline": "Hylätty.",
         "failed": "Tämä ei onnistunut. Avaa asia ja yritä siellä."
       },

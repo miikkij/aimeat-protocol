@@ -28,6 +28,9 @@
  *   import { blocksForSurface, defaultLayout } from './registry.js';
  *   const offered = blocksForSurface('home', config);
  * @version-history
+ *   v1.8.0 — 2026-12-02 — The onboarding home has home.waiting under the nameplate. WaitingBlock has
+ *     drawn there since 2026-11-28 when something waits, but no onboarding layout named it, so a task
+ *     waiting for a new buyer's OK was listed nowhere on their home (Solo walk, A2).
  *   v1.7.0 — 2026-11-25 — The default home has home.waiting under the nameplate: everything that
  *     waits for the person in one list. home.mailbox and home.your-turn left the default, because
  *     that list holds what they said; a stored layout is untouched.
@@ -236,6 +239,10 @@ export const DEFAULT_BLOCKS: Record<SurfaceId, SurfaceBlockInstance[]> = {
     ],
     'home-onboarding': [
         b('home.nameplate'),
+        // What waits for the person, when anything does: it draws nothing on a new home with nothing
+        // waiting (views/surface/blocks-home.js WaitingBlock). A buyer who works through the place's
+        // own chat sees a task of their agent that waits for their OK here (Solo walk 2026-12-02, A2).
+        b('home.waiting'),
         b('home.steps'),
         // Right under the steps, where the chat used to be the whole landing page for a new account.
         // Filtered out with the rest on a node that has no chat, so it never renders empty.

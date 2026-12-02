@@ -23,6 +23,9 @@
  * @structure nextStep() · registerAgentProposalRoutes()
  * @usage registerAgentProposalRoutes(router, config, storage);
  * @version-history
+ *   2026-12-02 — Approval takes `task_start` and, by default, makes the agent with `taskStart: automatic`:
+ *     the owner's press is the OK, so the first run and the scheduled runs start on their own
+ *     (wish-agentin-ensimm-inen-ajo-j-suunnitelmaan-teht-v-ehdotetaan-jo). The safety floor still holds.
  *   2026-11-27 — Approving a proposal for an operator service entry's id is refused 403 OPERATOR_SERVICE_KEY.
  *   2026-11-05 — On a store place the approval gives the agent the place's default (codebase analysis 2026-11-03,
  *     decision 8b of 2026-11-05).
@@ -93,6 +96,8 @@ import { agentListingTags } from '../../services/content-defaults.js';
 import { newAgentClearance } from '../../services/agent/clearance.js';
 import { applyPlaceDefault } from '../../services/place-agent-scopes.js';
 import { serviceNameRefusal } from '../../services/operator-services/service-key.js';
+import { mayLoosenStart } from '../../services/agent/task-rules.js';
+import { startCallerOf } from '../agent-tasks/helpers.js';
 
 const VALID_MODES = ['autonomous', 'interactive', 'task-runner', 'coordinator', 'workstation'];
 const VALID_RUN_MODES = ['resident', 'spawn'];
@@ -223,6 +228,26 @@ export function registerAgentProposalRoutes(router: Router, config: AimeatConfig
       target = hit;
     }
 
+    // HOW ITS WORK STARTS. The owner's press on the approval page is the OK the page asks for: it
+    // says the agent does its work once now and then on its schedule. Unless the body asks
+    // `task_start: 'confirm'`, the agent is made with the owner's standing answer `automatic`
+    // (services/agent/task-rules.ts agentStartDefault), so its first run and its scheduled runs start
+    // on their own. Without it an agent proposed in any mode but task-runner waited for a second OK
+    // that no page asked for: on a store's test place on 2026-12-02 the first run of a news agent
+    // stayed queued all day while its runtime planned it again every hour. The safety floor still
+    // holds an agent that can spend, send or delete as the owner, and such a task is listed under
+    // "Waiting for you" (services/home/waiting.ts). Only a caller who may loosen how an agent's work
+    // starts sets `automatic`; another caller's approval leaves the setting unset, as before.
+    const askedStart = req.body?.task_start;
+    if (askedStart !== undefined && askedStart !== null && askedStart !== 'automatic' && askedStart !== 'confirm') {
+      res.status(400).json(error(config.nodeId, 'INVALID_INPUT',
+        'task_start is "automatic" (the agent starts its work on its own) or "confirm" (each task waits for your OK). Nothing was created.'));
+      return;
+    }
+    const mayLoosen = mayLoosenStart(startCallerOf(req.auth!, resolveIdentity(req.auth!, config.nodeId)), buildGAII(proposal.name, owner, config.nodeId));
+    const taskStart: 'automatic' | 'confirm' | undefined = askedStart === 'confirm' ? 'confirm'
+      : mayLoosen ? 'automatic' : undefined;
+
     // WHICH MODEL, when the owner picked one for this agent on the approval (`llm_choice`). Checked
     // before any write, as the connector is: a choice the node would not store is refused with
     // nothing created. `null` or absent means no choice, and the owner's default or the agent's
@@ -280,6 +305,7 @@ export function registerAgentProposalRoutes(router: Router, config: AimeatConfig
       createdAt: now,
       lastSeen: now,
       mode: proposal.mode as never,
+      ...(taskStart ? { taskStart } : {}),
       // `unlisted` too when new agents are listed nowhere (visibility.agent_listed_default, plan V5.8).
       ...agentListingTags(config, ['agent.proposed']),
       ...newAgentClearance(config),
@@ -414,7 +440,7 @@ export function registerAgentProposalRoutes(router: Router, config: AimeatConfig
     });
     res.json(success(config.nodeId, {
       created: true,
-      agent: { name: proposal.name, gaii, mode: proposal.mode, run_mode: runMode.run_mode, scopes },
+      agent: { name: proposal.name, gaii, mode: proposal.mode, run_mode: runMode.run_mode, scopes, task_start: taskStart ?? null },
       // The run mode the proposer asked for and this account's connector cannot run, when the
       // agent was made with the one it can; null when what was asked is what was made.
       run_mode_corrected: runModeCorrected,
