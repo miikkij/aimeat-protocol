@@ -279,7 +279,7 @@ export default function UseWithAi({ navigate }) {
           <span class="bs-num">1</span>
           <h2 class="ld-sh-h2"><span>${tr('useWithAi.mcpTitle1', 'Your AI connects:')}</span><span class="ld-sh-accent">${tr('useWithAi.mcpTitle2', 'it does the work')}</span></h2>
           <p class="ld-sh-text">${tr('useWithAi.mcpText', 'An AI chat that connects over MCP calls the app tools itself. You need an account here: your AI connects to it, and you approve the connection once. Then paste the text below into your chat.')}</p>
-          <div class="ld-sh-box poster-aside">${tr('common.aiWorksWith', 'Connect over MCP: Claude (a free account is enough to start), ChatGPT on a paid plan, Grok, Claude Code, Cursor, VS Code and Codex CLI. Only with a copied prompt: Gemini, Microsoft 365 Copilot and other AI chats without MCP. You paste the prompt into the chat and bring the answer back here.')}</div>
+          <div class="ld-sh-box poster-aside">${tr('common.aiWorksWith', 'Connect over MCP: Claude on Pro or a higher plan, ChatGPT and Grok on a paid plan, Claude Code, Cursor, VS Code and Codex CLI. Only with a copied prompt: Gemini, Microsoft 365 Copilot and other AI chats without MCP. You paste the prompt into the chat and bring the answer back here.')}</div>
           <div class="cs-door-actions">
             ${signedIn
               ? html`<a class="ld-sh-btn showroom-slab ld-sh-btn--hot showroom-slab--hot" href="/v1/connect-your-ai" onClick=${signIn('signin')}>${tr('common.connectAiCta', 'Connect the AI you already use →')}</a>`

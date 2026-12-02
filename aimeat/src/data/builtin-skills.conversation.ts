@@ -33,6 +33,7 @@
  * @usage
  *   import { CONVERSATION_SKILL_ENTRIES } from './builtin-skills.conversation.js';
  * @version-history
+ *   2026-12-02 -- aimeat-first-conversation: Claude needs Pro or a higher plan; a free account is no longer called enough (Solo walk C13).
  *   2026-11-30 -- aimeat-mail-to-data: Gmail listed with nodeConfigured false means the node's Google app does not offer it (AIMEAT_CONNECT_GOOGLE_SERVICES); the person's own Google app still connects.
  *   2026-11-15 -- Options, not roads: aimeat-paying-for-the-ai names option one and option two, aimeat-first-conversation names the claude.ai connector as the easiest way, and aimeat-welcome-pages asks "is this a page or an app?".
  *   2026-11-07 --aimeat-paying-for-the-ai: the chat's own key pays for the chat alone; the operator's model lock sets the person's model aside.
@@ -190,7 +191,7 @@ steps:
 
 Say two things before they start, because each is the most common way this fails:
 
-- A free Claude account holds exactly one custom connector, and one is all this needs.
+- Claude needs Pro or a higher plan: a free account holds one custom connector, but its limits run out in real work.
 - A chat that was already open does not get the tools; a conversation started after connecting does.
 
 Recommend the model as part of the instructions, always with reasoning or thinking turned on:

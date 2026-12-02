@@ -253,7 +253,7 @@ export function buildPlaybook(answers, mcpUrl) {
   const connect = { title: { k: 'start.pb.s2.title', f: 'Step 2: Connect your AI' }, items: [] };
   if (tool === 'claude') {
     connect.items.push({ text: { k: 'start.pb.s2.claude', f: 'Open Claude: Settings → Connectors → Add custom connector, and paste this address:' }, code: mcpUrl });
-    connect.items.push({ text: { k: 'start.pb.s2.claudeNote', f: 'The free claude.ai tier fits one custom connector, and that is enough for this.' } });
+    connect.items.push({ text: { k: 'start.pb.s2.claudeNote', f: 'On claude.ai you need Pro or a higher plan: the free plan\'s limits run out in real work.' } });
   } else if (tool === 'claudeCode') {
     connect.items.push({ text: { k: 'start.pb.s2.cli', f: 'Run this in a terminal:' }, code: `claude mcp add aimeat --transport http ${mcpUrl}` });
   } else if (tool === 'copilot') {

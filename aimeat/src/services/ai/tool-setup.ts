@@ -44,6 +44,8 @@
  *   (aliases, resolveAiClient, decideBranch, the question options) is in ai-tool-branch.ts.
  * @usage import { buildAiToolSetup } from './tool-setup.js';
  * @version-history
+ *   v1.11.3 — 2026-12-02 — Claude's plan line says to use Pro or higher, not that a free account is
+ *     enough (a paid AI is needed: Solo walk C13).
  *   v1.11.2 — 2026-11-15 — The ChatGPT step says where you can also start, not "the way in".
  *   v1.11.1 — 2026-11-05 — Moved unchanged from src/services/ai-tool-setup.ts to src/services/ai/tool-setup.ts (codebase analysis 2026-11-03, item D-h).
  *   v1.11.0 — 2026-11-04 — Codex: `codex mcp add` starts the sign-in itself and waits for it, and the
@@ -276,8 +278,8 @@ export function buildAiToolSetup(config: AimeatConfig, opts: { lang?: string } =
                     s(l, 'Start a NEW conversation.', 'Aloita UUSI keskustelu.'),
                 ],
                 params: [nameParam(), { label: 'Remote MCP server URL', value: mcpUrl }, oauthParam()],
-                plans: s(l, 'Free, Pro, Max, Team and Enterprise. A free account can hold one custom connector, which is enough for this. On Team and Enterprise an owner adds it under Organization settings > Connectors > Add > Custom > Web, and until they do, you cannot. This server must be reachable from the public internet.',
-                    'Free, Pro, Max, Team ja Enterprise. Ilmaisella tilillä voi olla yksi oma konnektori, mikä riittää tähän. Team- ja Enterprise-tileillä omistaja lisää sen kohdassa Organization settings > Connectors > Add > Custom > Web, ja ennen sitä sinä et voi. Tämän palvelimen pitää olla saavutettavissa julkisesta internetistä.'),
+                plans: s(l, 'Pro, Max, Team and Enterprise. A free account can hold one custom connector, but its limits run out in real work, so use Pro or a higher plan. On Team and Enterprise an owner adds it under Organization settings > Connectors > Add > Custom > Web, and until they do, you cannot. This server must be reachable from the public internet.',
+                    'Pro, Max, Team ja Enterprise. Ilmaisella tilillä voi olla yksi oma konnektori, mutta sen käyttörajat loppuvat oikeassa työssä, joten käytä Pro-tasoa tai ylempää. Team- ja Enterprise-tileillä omistaja lisää sen kohdassa Organization settings > Connectors > Add > Custom > Web, ja ennen sitä sinä et voi. Tämän palvelimen pitää olla saavutettavissa julkisesta internetistä.'),
                 note: s(l, `Pick ${MODEL.claude} or better in the model menu, with thinking on (on the newest models it is always on). The connection steps and the first conversations go right the first time on a strong model.`,
                     `Valitse mallivalikosta ${MODEL.claude} tai parempi, ajattelu päällä (uusimmissa malleissa se on aina päällä). Vahvalla mallilla kytkentä ja ensimmäiset keskustelut menevät kerralla oikein.`),
             },
@@ -304,8 +306,8 @@ export function buildAiToolSetup(config: AimeatConfig, opts: { lang?: string } =
                         'Aloita UUSI keskustelu. Jo auki ollut chat ei saa työkaluja.'),
                 ],
                 params: [nameParam(), { label: 'Remote MCP server URL', value: mcpUrl }, oauthParam()],
-                plans: s(l, 'Free, Pro, Max, Team and Enterprise. A free account can hold exactly one custom connector, which is enough for this.',
-                    'Free, Pro, Max, Team ja Enterprise. Ilmaisella tilillä voi olla tasan yksi oma konnektori, mikä riittää tähän.'),
+                plans: s(l, 'Pro, Max, Team and Enterprise. A free account can hold exactly one custom connector, but its limits run out in real work, so use Pro or a higher plan.',
+                    'Pro, Max, Team ja Enterprise. Ilmaisella tilillä voi olla tasan yksi oma konnektori, mutta sen käyttörajat loppuvat oikeassa työssä, joten käytä Pro-tasoa tai ylempää.'),
                 note: s(l, `Pick ${MODEL.claude} or better in the model menu, with thinking on (on the newest models it is always on). The connection steps and the first conversations go right the first time on a strong model.`,
                     `Valitse mallivalikosta ${MODEL.claude} tai parempi, ajattelu päällä (uusimmissa malleissa se on aina päällä). Vahvalla mallilla kytkentä ja ensimmäiset keskustelut menevät kerralla oikein.`),
             },

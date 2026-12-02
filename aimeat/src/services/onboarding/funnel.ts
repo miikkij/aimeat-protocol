@@ -25,6 +25,7 @@
  *   import { recordFirstMcpCall } from './funnel.js';
  *   void recordFirstMcpCall(storage, config, owner, platform);   // fire-and-forget at MCP init
  * @version-history
+ *   2026-12-02 — The reminder's checklist says Claude needs Pro or higher (Solo walk C13).
  *   2026-11-30 — FIRST_MCP_CALL_KEY is ONBOARDING_KEYS.firstMcpCall, so home/state.ts reads it without
  *     importing this file.
  *   2026-11-13 — ONBOARDING_KEYS, the track, branch and room types, writeMarkerOnce and
@@ -564,7 +565,7 @@ function rescueEmailContent(
                 'Yleisimmät kaatumiskohdat, tässä järjestyksessä:',
             ],
             checklist: [
-                'Ilmainen Claude-tili riittää: siihen mahtuu tasan yksi oma konnektori, ja se on tarpeeksi.',
+                'Claudessa tarvitset Pro-tason tai ylemmän: ilmaiselle tilille mahtuu yksi oma konnektori, mutta sen käyttörajat loppuvat oikeassa työssä.',
                 'ChatGPT vaatii maksullisen tason (Plus tai ylempi) ja toimii vain selaimessa.',
                 'Kytkennän jälkeen aloita UUSI keskustelu. Jo auki ollut chat ei saa työkaluja.',
                 'Valitse työkalusi vahvin malli ja kytke ajattelu päälle. Vahvalla mallilla kytkennän askeleet menevät kerralla oikein.',
@@ -581,7 +582,7 @@ function rescueEmailContent(
             'The most common failure points, in this order:',
         ],
         checklist: [
-            'A free Claude account is enough: it holds exactly one custom connector, and that is all this needs.',
+            'Claude needs Pro or a higher plan: a free account holds one custom connector, but its limits run out in real work.',
             'ChatGPT requires a paid tier (Plus or higher) and works only in the browser.',
             'After connecting, start a NEW conversation. A chat that was already open does not get the tools.',
             'Pick the strongest model your AI offers and turn thinking on. The connection steps go right the first time on a strong model.',

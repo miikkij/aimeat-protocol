@@ -139,7 +139,7 @@ export default function ConnectStory({ navigate }) {
                 <span>${p.name}</span>
               </span>`)}
           </div>
-          <div class="ld-sh-box poster-aside"><span class="ld-sh-box-label">${tr('connectStory.b1WorksLabel', 'Works with:')}</span> ${tr('common.aiWorksWith', 'Connect over MCP: Claude (a free account is enough to start), ChatGPT on a paid plan, Grok, Claude Code, Cursor, VS Code and Codex CLI. Only with a copied prompt: Gemini, Microsoft 365 Copilot and other AI chats without MCP. You paste the prompt into the chat and bring the answer back here.')} ${tr('connectStory.guidedChecks', 'The guided path checks your setup at every step.')}</div>
+          <div class="ld-sh-box poster-aside"><span class="ld-sh-box-label">${tr('connectStory.b1WorksLabel', 'Works with:')}</span> ${tr('common.aiWorksWith', 'Connect over MCP: Claude on Pro or a higher plan, ChatGPT and Grok on a paid plan, Claude Code, Cursor, VS Code and Codex CLI. Only with a copied prompt: Gemini, Microsoft 365 Copilot and other AI chats without MCP. You paste the prompt into the chat and bring the answer back here.')} ${tr('connectStory.guidedChecks', 'The guided path checks your setup at every step.')}</div>
         </div>
         <img class="bs-picture bs-picture--sun" src="/img/connect-story/beat1-pick.jpg" width="1200" height="900" loading="lazy"
           alt=${tr('connectStory.b1Alt', 'A person at a bright showroom counter choosing between four friendly retro robots, each holding up a small name sign')} />

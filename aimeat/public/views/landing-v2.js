@@ -62,7 +62,7 @@ const tr = (key, fallback) => { const v = t(key); return v && v !== key ? v : fa
 // The one name of the action that connects the visitor's AI, and the one statement of which AIs
 // connect: the same keys every public page reads (common.connectAiCta, common.aiWorksWith).
 const CONNECT_AI = 'Connect the AI you already use →';
-const AI_WORKS_WITH = 'Connect over MCP: Claude (a free account is enough to start), ChatGPT on a paid plan, Grok, Claude Code, Cursor, VS Code and Codex CLI. Only with a copied prompt: Gemini, Microsoft 365 Copilot and other AI chats without MCP. You paste the prompt into the chat and bring the answer back here.';
+const AI_WORKS_WITH = 'Connect over MCP: Claude on Pro or a higher plan, ChatGPT and Grok on a paid plan, Claude Code, Cursor, VS Code and Codex CLI. Only with a copied prompt: Gemini, Microsoft 365 Copilot and other AI chats without MCP. You paste the prompt into the chat and bring the answer back here.';
 
 const hasJwt = () => {
   try { const raw = localStorage.getItem('aimeat_session'); return !!(raw && JSON.parse(raw)?.jwt); }

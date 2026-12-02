@@ -123,7 +123,7 @@ export function ConnectInvite({ onNavigate }) {
           <span class="ld-loop-arrow">→</span>
           <span class="ld-loop-step">③ ${tr('landing.connectLoop3', 'Your chat can now read and write your own space here')}</span>
         </div>
-        <p class="ld-connect-note">${tr('common.aiWorksWith', 'Connect over MCP: Claude (a free account is enough to start), ChatGPT on a paid plan, Grok, Claude Code, Cursor, VS Code and Codex CLI. Only with a copied prompt: Gemini, Microsoft 365 Copilot and other AI chats without MCP. You paste the prompt into the chat and bring the answer back here.')} ${tr('connectStory.guidedChecks', 'The guided path checks your setup at every step.')}</p>
+        <p class="ld-connect-note">${tr('common.aiWorksWith', 'Connect over MCP: Claude on Pro or a higher plan, ChatGPT and Grok on a paid plan, Claude Code, Cursor, VS Code and Codex CLI. Only with a copied prompt: Gemini, Microsoft 365 Copilot and other AI chats without MCP. You paste the prompt into the chat and bring the answer back here.')} ${tr('connectStory.guidedChecks', 'The guided path checks your setup at every step.')}</p>
         <div class="ld-connect-cta">
           <a class="btn-primary" href="/v1/connect-your-ai"
             onClick=${(e) => { e.preventDefault(); onNavigate('/v1/connect-your-ai'); }}>
