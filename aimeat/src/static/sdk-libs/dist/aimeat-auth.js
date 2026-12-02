@@ -199,10 +199,17 @@
   }
   var SIGN_IN_BAND = (function() {
     var b = window.__AIMEAT_AUTH_CFG__ && window.__AIMEAT_AUTH_CFG__.signInBand;
-    var text = b && typeof b.text === "string" ? b.text.trim().slice(0, 24) : "";
-    if (!text) return null;
-    var color = b && (b.color === "red" || b.color === "blue") ? b.color : "black";
-    return { text, color };
+    if (!b) return null;
+    var hex = /^#[0-9A-Fa-f]{6}$/;
+    var text = typeof b.text === "string" ? b.text.trim().slice(0, 24) : "";
+    var path = typeof b.image === "string" && /^\/(?!\/)[^\s\\"'<>]{1,499}$/.test(b.image) ? b.image : "";
+    if (!text && !path) return null;
+    return {
+      text,
+      background: typeof b.background === "string" && hex.test(b.background) ? b.background : "#1A1A2E",
+      color: typeof b.color === "string" && hex.test(b.color) ? b.color : "#FFFFFF",
+      image: path ? NODE_URL.replace(/\/+$/, "") + path : ""
+    };
   })();
   var OPERATOR_CONTACT = (function() {
     var v = window.__AIMEAT_AUTH_CFG__ && window.__AIMEAT_AUTH_CFG__.operatorContact;
@@ -3491,53 +3498,53 @@
   // src/static/sdk-libs/auth/modal-band.js
   var ink2 = "var(--aimeat-ink)";
   var wordmark2 = "var(--font-wordmark,'Archivo Black','Archivo',system-ui,sans-serif)";
-  var COLORS = {
-    black: ["#1A1A2E", "#FFFFFF"],
-    red: ["#B91C1C", "#FFB52E"],
-    blue: ["#1D4ED8", "#FFFFFF"]
-  };
   function bandLetters(text) {
     return Math.max(1, Array.from(String(text || "")).length);
   }
   function bandOpenHtml(anim) {
-    if (!SIGN_IN_BAND) return "";
-    var letters = Array.from(SIGN_IN_BAND.text).map(function(ch) {
+    var b = SIGN_IN_BAND;
+    if (!b) return "";
+    var letters = Array.from(b.text).map(function(ch) {
       return "<span>" + (ch === " " ? "&nbsp;" : escHtml(ch)) + "</span>";
     }).join("");
-    return '<div class="aimeat-frame' + (anim ? " aimeat-in" : "") + '"><div class="aimeat-band aimeat-band--' + SIGN_IN_BAND.color + '" role="note" aria-label="' + escHtml(SIGN_IN_BAND.text) + '"><span class="aimeat-band-word" aria-hidden="true">' + letters + "</span></div>";
+    var label = b.text ? ' role="note" aria-label="' + escHtml(b.text) + '"' : ' aria-hidden="true"';
+    return '<div class="aimeat-frame' + (anim ? " aimeat-in" : "") + '"><div class="aimeat-band' + (b.image ? " aimeat-band--image" : "") + '"' + label + ">" + (b.image ? '<img class="aimeat-band-img" src="' + escHtml(b.image) + '" alt="" aria-hidden="true">' : "") + (b.text ? '<span class="aimeat-band-word" aria-hidden="true">' + letters + "</span>" : "") + "</div>";
   }
   function bandCloseHtml() {
     return SIGN_IN_BAND ? "</div>" : "";
   }
   function bandCss() {
-    if (!SIGN_IN_BAND) return "";
-    var css = [
+    var b = SIGN_IN_BAND;
+    if (!b) return "";
+    return [
       // The frame carries the dialog's place on the page and its entrance; the dialog inside it neither.
-      ".aimeat-frame{--aimeat-band-w:128px;--aimeat-band-n:" + bandLetters(SIGN_IN_BAND.text) + ";display:flex;align-items:stretch;",
+      ".aimeat-frame{--aimeat-band-w:128px;--aimeat-band-n:" + bandLetters(b.text) + ";display:flex;align-items:stretch;",
       "margin:auto;width:100%;max-width:calc(420px + var(--aimeat-band-w));box-sizing:border-box}",
       ".aimeat-frame.aimeat-in{animation:aimeatModalIn .3s ease}",
       ".aimeat-frame .aimeat-dlg{margin:0;flex:1 1 auto;min-width:0;max-width:420px}",
       ".aimeat-frame .aimeat-dlg.aimeat-in{animation:none}",
       // The band shares the dialog's ink frame on three sides; its right edge is the dialog's left one.
+      // The two colours were checked as #RRGGBB in config.js.
       ".aimeat-band{flex:0 0 var(--aimeat-band-w);box-sizing:border-box;border:3px solid " + ink2 + ";border-right:0;",
-      "container-type:size;display:flex;align-items:center;justify-content:center;overflow:hidden}",
+      "container-type:size;display:flex;align-items:center;justify-content:center;overflow:hidden;",
+      "background:" + b.background + ";color:" + b.color + "}",
       // Upright letters one under the other, one line each. The first size is for a browser without
       // container units.
       ".aimeat-band-word{display:flex;flex-direction:column;align-items:center;white-space:nowrap;text-transform:uppercase;",
       "font-family:" + wordmark2 + ";font-weight:400;line-height:1;letter-spacing:0;font-size:48px;",
       "font-size:min(calc(92cqh / var(--aimeat-band-n)), 80cqw)}",
-      ".aimeat-band-word span{display:block}"
-    ];
-    Object.keys(COLORS).forEach(function(c) {
-      css.push(".aimeat-band--" + c + "{background:" + COLORS[c][0] + ";color:" + COLORS[c][1] + "}");
-    });
-    css.push(
+      ".aimeat-band-word span{display:block}",
+      // The picture whole, in place of the letters; the background fills what it leaves.
+      ".aimeat-band-img{display:block;width:100%;height:100%;object-fit:contain;object-position:center}",
+      ".aimeat-band--image .aimeat-band-word{display:none}",
+      // A phone: the band lies across the top of the dialog, the word on one line, a long name smaller;
+      // the picture only when there is no word, cropped to the strip.
       "@media (max-width:560px){.aimeat-frame{flex-direction:column;max-width:420px}",
       ".aimeat-band{flex:0 0 auto;height:56px;border-right:3px solid " + ink2 + ";border-bottom:0;container-type:inline-size}",
-      // A letter and its gap take about one em across, so a long name gets smaller letters here too.
-      ".aimeat-band-word{flex-direction:row;gap:.14em;font-size:30px;font-size:min(30px, calc(100cqw / var(--aimeat-band-n)))}}"
-    );
-    return css.join("");
+      ".aimeat-band-word{flex-direction:row;gap:.14em;font-size:30px;font-size:min(30px, calc(100cqw / var(--aimeat-band-n)))}",
+      b.text ? ".aimeat-band--image .aimeat-band-img{display:none}.aimeat-band--image .aimeat-band-word{display:flex}" : ".aimeat-band-img{object-fit:cover}",
+      "}"
+    ].join("");
   }
 
   // src/static/sdk-libs/auth/modal.js

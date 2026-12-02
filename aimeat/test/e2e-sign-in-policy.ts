@@ -33,9 +33,11 @@
  *   The setup token's expiry is proven in test/unit/sign-in-policy.test.ts, which can move time.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=sign-in-policy
  * @version-history
- *   2026-12-02 — The band that names the server (auth.sign_in_band, auth.sign_in_band_color): none by
- *     default, the operator sets the word and the colour and the prelude carries them; a non-operator, a
- *     word over 24 characters, a line break and an unknown colour are refused.
+ *   2026-12-02 — The band that names the server (auth.sign_in_band, _background, _text_color, _image):
+ *     none by default; the operator sets the word, both colours and a picture, and the prelude carries
+ *     them; the node serves its two pictures; a picture alone makes a band, and the operator's public file
+ *     is read at /v1/pub without signing in; a non-operator, a long word, a line break, a colour not
+ *     #RRGGBB and a picture on another host or with a space or a quote are refused.
  *   2026-11-11 — The sign-in dialog's own words (auth.sign_in_title_*, auth.sign_in_line_*): the
  *     operator sets them per language and the auth prelude carries them; a non-operator, a text on two
  *     lines and one over 200 characters are refused.
@@ -124,7 +126,7 @@ async function startNode(): Promise<ChildProcess> {
         AIMEAT_TWO_STEP_REQUIRED: 'off', AIMEAT_PASSWORD_SIGN_IN: 'on', AIMEAT_SIGN_IN_LOCKOUT: 'off',
         AIMEAT_SIGN_IN_TITLE_EN: '', AIMEAT_SIGN_IN_TITLE_FI: '', AIMEAT_SIGN_IN_TITLE_ES: '',
         AIMEAT_SIGN_IN_LINE_EN: '', AIMEAT_SIGN_IN_LINE_FI: '', AIMEAT_SIGN_IN_LINE_ES: '',
-        AIMEAT_SIGN_IN_BAND: '', AIMEAT_SIGN_IN_BAND_COLOR: 'black',
+        AIMEAT_SIGN_IN_BAND: '', AIMEAT_SIGN_IN_BAND_BACKGROUND: '#1A1A2E', AIMEAT_SIGN_IN_BAND_TEXT_COLOR: '#FFFFFF', AIMEAT_SIGN_IN_BAND_IMAGE: '',
     };
     const child = spawn('node', [...nodeEntryArgs(), 'start', ...db.args], { env, stdio: ['ignore', 'pipe', 'pipe'], cwd: process.cwd() });
     return waitForServer(child, BASE, { label: 'the sign-in policy node' });
@@ -217,40 +219,68 @@ async function main() {
             assert(JSON.stringify(t) === '{"title":{},"line":{}}', `emptied: ${JSON.stringify(t)}`);
         });
 
-        // ── The band that names the server (auth.sign_in_band, auth.sign_in_band_color) ──
+        // ── The band that names the server (auth.sign_in_band, _background, _text_color, _image) ──
+        type Band = { text: string; background: string; color: string; image: string };
         const band = async () => {
             const src = await (await fetch(`${BASE}/v1/libs/aimeat-auth.js`)).text();
             const m = src.match(/window\.__AIMEAT_AUTH_CFG__=(\{.*\});/);
             assert(!!m, 'the auth prelude is in the library');
-            return JSON.parse(m![1]).signInBand as { text: string; color: string } | null;
+            return JSON.parse(m![1]).signInBand as Band | null;
         };
         await test('BAND: by default the prelude carries none, so the dialog shows no band', async () => {
             const b = await band();
             assert(b === null, `default: ${JSON.stringify(b)}`);
         });
 
-        await test('BAND: the operator sets the word and the colour, and the prelude carries both', async () => {
-            const r = await setPolicy(op.token, [{ path: 'auth.sign_in_band', value: 'Demo' }, { path: 'auth.sign_in_band_color', value: 'red' }]);
+        await test('BAND: the operator sets the word, both colours and a picture the node serves; the prelude carries all four', async () => {
+            const r = await setPolicy(op.token, [
+                { path: 'auth.sign_in_band', value: 'Demo' }, { path: 'auth.sign_in_band_background', value: '#FF2309' },
+                { path: 'auth.sign_in_band_text_color', value: '#FFB52E' }, { path: 'auth.sign_in_band_image', value: '/img/sign-in-band/demo.jpg' },
+            ]);
             assert(r.status === 200, `set: ${r.status} ${JSON.stringify(r.body?.error)}`);
             const b = await band();
-            assert(b?.text === 'Demo' && b?.color === 'red', `set: ${JSON.stringify(b)}`);
+            assert(b?.text === 'Demo' && b.background === '#FF2309' && b.color === '#FFB52E' && b.image === '/img/sign-in-band/demo.jpg', `set: ${JSON.stringify(b)}`);
+            for (const name of ['demo', 'store']) {
+                const pic = await fetch(`${BASE}/img/sign-in-band/${name}.jpg`);
+                assert(pic.status === 200 && (pic.headers.get('content-type') ?? '').startsWith('image/jpeg'), `${name}.jpg: ${pic.status} ${pic.headers.get('content-type')}`);
+            }
         });
 
-        await test('BAND refused: an account without the operator role sets none; a word over 24 characters, a line break and an unknown colour are refused', async () => {
+        await test('BAND: a picture alone makes a band; the operator\'s own public file is read at /v1/pub without signing in', async () => {
+            const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+            const up = await post('/v1/storage', { key: `band-${stamp}.png`, data: png, mime_type: 'image/png', visibility: 'public' }, auth(op.token));
+            assert(up.status === 200 || up.status === 201, `upload: ${up.status} ${JSON.stringify(up.body?.error)}`);
+            const path = `/v1/pub/${encodeURIComponent(`${op.name}@aimeat-local-001-dev`)}/band-${stamp}.png`;
+            const anon = await fetch(`${BASE}${path}`);
+            assert(anon.status === 200 && (anon.headers.get('content-type') ?? '').startsWith('image/png'), `anonymous read: ${anon.status} ${anon.headers.get('content-type')}`);
+            const r = await setPolicy(op.token, [{ path: 'auth.sign_in_band', value: '' }, { path: 'auth.sign_in_band_image', value: path }]);
+            assert(r.status === 200, `set: ${r.status} ${JSON.stringify(r.body?.error)}`);
+            const b = await band();
+            assert(b?.text === '' && b.image === path, `picture alone: ${JSON.stringify(b)}`);
+        });
+
+        await test('BAND refused: an account without the operator role sets none; a long word, a line break, a colour not #RRGGBB and a picture on another host are refused', async () => {
             const alicesTry = await setPolicy(alice.token, [{ path: 'auth.sign_in_band', value: 'Alice' }]);
             assert(alicesTry.status === 403, `alice: ${alicesTry.status} ${JSON.stringify(alicesTry.body?.error)}`);
-            const long = await setPolicy(op.token, [{ path: 'auth.sign_in_band', value: 'x'.repeat(25) }]);
-            assert(long.status === 400, `25 characters: ${long.status} ${JSON.stringify(long.body?.error)}`);
-            const twoLines = await setPolicy(op.token, [{ path: 'auth.sign_in_band', value: 'De\nmo' }]);
-            assert(twoLines.status === 400, `two lines: ${twoLines.status} ${JSON.stringify(twoLines.body?.error)}`);
-            const green = await setPolicy(op.token, [{ path: 'auth.sign_in_band_color', value: 'green' }]);
-            assert(green.status === 400, `green: ${green.status} ${JSON.stringify(green.body?.error)}`);
+            const refused: Array<[string, string]> = [
+                ['auth.sign_in_band', 'x'.repeat(25)], ['auth.sign_in_band', 'De\nmo'],
+                ['auth.sign_in_band_background', 'red'], ['auth.sign_in_band_text_color', '#FFF'],
+                ['auth.sign_in_band_image', 'https://example.com/band.jpg'], ['auth.sign_in_band_image', '//example.com/band.jpg'],
+                ['auth.sign_in_band_image', '/img/a b.jpg'], ['auth.sign_in_band_image', '/img/x.jpg"onerror="alert(1)'],
+            ];
+            for (const [path, value] of refused) {
+                const r = await setPolicy(op.token, [{ path, value }]);
+                assert(r.status === 400, `${path}=${JSON.stringify(value)}: ${r.status} ${JSON.stringify(r.body?.error)}`);
+            }
             const b = await band();
-            assert(b?.text === 'Demo' && b?.color === 'red', `nothing moved: ${JSON.stringify(b)}`);
+            assert(b?.text === '' && b.image.startsWith('/v1/pub/') && b.background === '#FF2309', `nothing moved: ${JSON.stringify(b)}`);
         });
 
         await test('BAND: emptied again, the prelude carries none', async () => {
-            const r = await setPolicy(op.token, [{ path: 'auth.sign_in_band', value: '' }, { path: 'auth.sign_in_band_color', value: 'black' }]);
+            const r = await setPolicy(op.token, [
+                { path: 'auth.sign_in_band', value: '' }, { path: 'auth.sign_in_band_image', value: '' },
+                { path: 'auth.sign_in_band_background', value: '#1A1A2E' }, { path: 'auth.sign_in_band_text_color', value: '#FFFFFF' },
+            ]);
             assert(r.status === 200, `empty: ${r.status} ${JSON.stringify(r.body?.error)}`);
             assert((await band()) === null, 'no band');
         });

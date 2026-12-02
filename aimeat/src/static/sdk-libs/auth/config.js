@@ -10,7 +10,8 @@
  *   AUTH_PROVIDERS · PROVIDER_ICONS.
  * @usage import { NODE_URL, APEX_URL, AUTH_PROVIDERS, appDeclaredScopes } from './config.js';
  * @version-history
- *   v1.6.0 — 2026-12-02 — SIGN_IN_BAND: the band beside the sign-in dialog that names the server, from the auth prelude.
+ *   v1.6.0 — 2026-12-02 — SIGN_IN_BAND: the band beside the sign-in dialog that names the server (a word in
+ *     two colours, or a picture on the node), from the auth prelude.
  *   v1.4.0 — 2026-11-11 — signInText(kind, lang): the operator's sign-in headline and line per language, from the auth prelude.
  *   v1.5.0 — 2026-11-28 — OPERATOR_CONTACT: the node's public contact address, read from the auth prelude.
  *   v1.3.0 — 2026-11-02 — PASSWORD_SIGN_IN: the node's password sign-in policy, read from the auth prelude.
@@ -20,6 +21,7 @@
  *     scope word (refuses the whole sign-in) instead of the opposite.
  *   v1.0.0 — 2026-07-19 — Extracted from src/routes/libs/auth-lib-part1.ts (SDK-libs migration Phase 3).
  */
+import { NODE_URL } from '../_core/config.js';
 export { NODE_URL, APEX_URL, NODE_ID } from '../_core/config.js';
 
 // Default scopes an app asks for in the H-2 silent SSO / grant flow when it does not declare its own.
@@ -82,15 +84,25 @@ export function signInText(kind, lang) {
   return typeof v === 'string' ? v : '';
 }
 
-// The vertical band beside the sign-in dialog that names this server (auth.sign_in_band, for example
-// DEMO, STORE or the organisation's name) and its colour (auth.sign_in_band_color), or null when the
-// operator set no word. An unknown colour reads as black, the default.
+// The vertical band beside the sign-in dialog that names this server (auth.sign_in_band*): the word
+// (DEMO, STORE or the organisation's name), its background and letter colours, and a picture on this
+// node shown in place of the letters, as an address on the node. null when the operator set neither a
+// word nor a picture. The node checked every value; they are checked again here because they reach
+// a stylesheet and an address: a colour that is not #RRGGBB takes the default, a picture that is not
+// a path on the node is dropped.
 export const SIGN_IN_BAND = (function () {
   var b = window.__AIMEAT_AUTH_CFG__ && window.__AIMEAT_AUTH_CFG__.signInBand;
-  var text = b && typeof b.text === 'string' ? b.text.trim().slice(0, 24) : '';
-  if (!text) return null;
-  var color = b && (b.color === 'red' || b.color === 'blue') ? b.color : 'black';
-  return { text: text, color: color };
+  if (!b) return null;
+  var hex = /^#[0-9A-Fa-f]{6}$/;
+  var text = typeof b.text === 'string' ? b.text.trim().slice(0, 24) : '';
+  var path = typeof b.image === 'string' && /^\/(?!\/)[^\s\\"'<>]{1,499}$/.test(b.image) ? b.image : '';
+  if (!text && !path) return null;
+  return {
+    text: text,
+    background: typeof b.background === 'string' && hex.test(b.background) ? b.background : '#1A1A2E',
+    color: typeof b.color === 'string' && hex.test(b.color) ? b.color : '#FFFFFF',
+    image: path ? NODE_URL.replace(/\/+$/, '') + path : '',
+  };
 })();
 
 // The node's public contact address (the first site.contacts email, which the public pages already

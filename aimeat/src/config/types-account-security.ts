@@ -24,14 +24,15 @@
  *   2026-11-02 08.02). A lock lets anyone who knows a username keep its owner out; the per-address
  *   tarpit and the login rate limit bound guessing without doing that.
  *
- * @structure AccountSecurityConfig · TwoStepRequired · PasswordSignIn · SignInLockout · SignInBandColor ·
- *   TWO_STEP_REQUIRED_VALUES · PASSWORD_SIGN_IN_VALUES · SIGN_IN_LOCKOUT_VALUES · SIGN_IN_BAND_COLOR_VALUES ·
+ * @structure AccountSecurityConfig · TwoStepRequired · PasswordSignIn · SignInLockout ·
+ *   TWO_STEP_REQUIRED_VALUES · PASSWORD_SIGN_IN_VALUES · SIGN_IN_LOCKOUT_VALUES · BAND_COLOR_RE · BAND_IMAGE_RE ·
  *   accountSecurityDefaults()
  * @usage import type { AccountSecurityConfig } from './types-account-security.js';
  * @version-history
- *   v1.5.0 — 2026-12-02 — signInBand (AIMEAT_SIGN_IN_BAND) and signInBandColor (AIMEAT_SIGN_IN_BAND_COLOR:
- *     black, red, blue): the word on a vertical band beside the sign-in dialog that says which node the
- *     person signs in to (DEMO, STORE, the node's name); empty shows no band.
+ *   v1.5.0 — 2026-12-02 — signInBand, signInBandBackground, signInBandTextColor and signInBandImage
+ *     (AIMEAT_SIGN_IN_BAND, _BACKGROUND, _TEXT_COLOR, _IMAGE): the vertical band beside the sign-in dialog
+ *     that says which node the person signs in to (DEMO, STORE, the node's name), as a word in two
+ *     colours or as a picture on this node; with neither a word nor a picture there is no band.
  *   v1.4.0 — 2026-11-11 — signInTitle{En,Fi,Es} and signInLine{En,Fi,Es} (AIMEAT_SIGN_IN_TITLE_* and
  *     AIMEAT_SIGN_IN_LINE_*): the sign-in dialog's headline and line per node and language; empty keeps
  *     the built-in text (wish sign-in-dialog-texts-settable-per-node-and-language).
@@ -56,9 +57,14 @@ export type PasswordSignIn = typeof PASSWORD_SIGN_IN_VALUES[number];
 export const SIGN_IN_LOCKOUT_VALUES = ['off', 'on'] as const;
 export type SignInLockout = typeof SIGN_IN_LOCKOUT_VALUES[number];
 
-/** The colours of the band beside the sign-in dialog: ink with white letters, red with sun letters, blue with white letters. */
-export const SIGN_IN_BAND_COLOR_VALUES = ['black', 'red', 'blue'] as const;
-export type SignInBandColor = typeof SIGN_IN_BAND_COLOR_VALUES[number];
+/** A colour the band beside the sign-in dialog takes: #RRGGBB. */
+export const BAND_COLOR_RE = /^#[0-9A-Fa-f]{6}$/;
+/**
+ * A picture the band shows: a path on this node, such as /img/sign-in-band/demo.jpg or a public file
+ * at /v1/pub/<owner>/<key>. Only this node, because the node's own pages load pictures from
+ * themselves alone; no space, backslash, quote or angle bracket.
+ */
+export const BAND_IMAGE_RE = /^\/(?!\/)[^\s\\"'<>]{1,499}$/;
 
 /** The environment's value when it is one of `values`, the default otherwise. The start check reports a wrong one. */
 function pick<T extends string>(raw: string | undefined, values: readonly T[], fallback: T): T {
@@ -104,10 +110,14 @@ export interface AccountSecurityConfig {
   signInLineEn: string;
   signInLineFi: string;
   signInLineEs: string;
-  /** The word on the vertical band beside the dialog (DEMO, STORE, the node's name). Empty: no band. */
+  /** The word on the vertical band beside the dialog (DEMO, STORE, the node's name). With no word and no picture: no band. */
   signInBand: string;
-  /** The band's colour. */
-  signInBandColor: SignInBandColor;
+  /** The band's background, #RRGGBB. */
+  signInBandBackground: string;
+  /** The colour of the band's letters, #RRGGBB. */
+  signInBandTextColor: string;
+  /** A picture on this node the band shows in place of the letters; empty: the letters. */
+  signInBandImage: string;
 
   // General-purpose encryption key (fallback: totpSecretEncryptionKey)
   encryptionKey: string | null;
@@ -149,11 +159,19 @@ export function accountSecurityDefaults(baseUrl: string, siteName: string): Acco
     signInLineFi: (process.env.AIMEAT_SIGN_IN_LINE_FI ?? '').trim(),
     signInLineEs: (process.env.AIMEAT_SIGN_IN_LINE_ES ?? '').trim(),
     signInBand: (process.env.AIMEAT_SIGN_IN_BAND ?? '').trim(),
-    signInBandColor: pick(process.env.AIMEAT_SIGN_IN_BAND_COLOR, SIGN_IN_BAND_COLOR_VALUES, 'black'),
+    signInBandBackground: colorOr(process.env.AIMEAT_SIGN_IN_BAND_BACKGROUND, '#1A1A2E'),
+    signInBandTextColor: colorOr(process.env.AIMEAT_SIGN_IN_BAND_TEXT_COLOR, '#FFFFFF'),
+    signInBandImage: BAND_IMAGE_RE.test((process.env.AIMEAT_SIGN_IN_BAND_IMAGE ?? '').trim()) ? (process.env.AIMEAT_SIGN_IN_BAND_IMAGE ?? '').trim() : '',
     encryptionKey: process.env.AIMEAT_ENCRYPTION_KEY ?? null,
     encryptionKey1: process.env.AIMEAT_ENCRYPTION_KEY_1 || null,
     encryptionKeyCurrent: process.env.AIMEAT_ENCRYPTION_KEY_CURRENT === '1' ? 1 : 0,
   };
+}
+
+/** The environment's colour when it is #RRGGBB, the default otherwise. */
+function colorOr(raw: string | undefined, fallback: string): string {
+  const v = (raw ?? '').trim();
+  return BAND_COLOR_RE.test(v) ? v : fallback;
 }
 
 /** The host of an address, with no port and no scheme: what a passkey is actually bound to. */

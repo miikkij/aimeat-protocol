@@ -49,8 +49,8 @@ interface Window {
     twoStepRequired?: string;
     /** The operator's sign-in dialog headline and line per language (auth.sign_in_title_*, auth.sign_in_line_*). */
     signInTexts?: { title?: Record<string, string>; line?: Record<string, string> };
-    /** The band beside the sign-in dialog that names this server (auth.sign_in_band, auth.sign_in_band_color), or null. */
-    signInBand?: { text: string; color: string } | null;
+    /** The band beside the sign-in dialog that names this server (auth.sign_in_band*), or null. */
+    signInBand?: { text: string; background?: string; color?: string; image?: string } | null;
     /** The node's public contact address (the first site.contacts email), or '' when it publishes none. */
     operatorContact?: string;
   };

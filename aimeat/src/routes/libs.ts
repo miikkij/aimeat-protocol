@@ -8,7 +8,7 @@
  *   bundles from src/static/sdk-libs/dist/ via sdkLibSource(); the /v1/libs catalogue; the dev harness.
  * @usage app.use(libsRouter(config, storage)) from the server setup.
  * @version-history
- * v2.21.0 - 2026-12-02 - The aimeat-auth prelude carries the band beside the sign-in dialog (signInBand: auth.sign_in_band and auth.sign_in_band_color), or null when the operator set no word.
+ * v2.21.0 - 2026-12-02 - The aimeat-auth prelude carries the band beside the sign-in dialog (signInBand: auth.sign_in_band, _background, _text_color and _image), or null when the operator set neither a word nor a picture.
  * v2.20.0 - 2026-11-28 - The aimeat-auth prelude carries the node's public contact address (operatorContact, the first site.contacts email), which the password reset step names for an account without an email.
  * v2.19.0 - 2026-11-14 - The aimeat-header prelude says what the bar needs from the node (headerPrelude: the Learn link, a customer's node, a signed-in-only node).
  * v2.18.0 - 2026-11-11 - The aimeat-auth prelude carries the operator's sign-in dialog texts per language (signInTexts: auth.sign_in_title_*, auth.sign_in_line_*).
@@ -324,9 +324,12 @@ export function libsRouter(config: AimeatConfig, _storage: Storage): Router {
       // (auth.sign_in_title_* and auth.sign_in_line_*). A language left empty is left out, and the
       // dialog shows its built-in text for it.
       signInTexts: dialogTexts(config),
-      // The vertical band beside the dialog that names this server (auth.sign_in_band, DEMO, STORE or
-      // the organisation's name) and its colour; null when the operator set no word, and no band shows.
-      signInBand: config.signInBand.trim() ? { text: config.signInBand.trim(), color: config.signInBandColor } : null,
+      // The vertical band beside the dialog that names this server (auth.sign_in_band*: DEMO, STORE or
+      // the organisation's name, its two colours, or a picture on this node); null when the operator set
+      // neither a word nor a picture, and no band shows.
+      signInBand: config.signInBand.trim() || config.signInBandImage
+        ? { text: config.signInBand.trim(), background: config.signInBandBackground, color: config.signInBandTextColor, image: config.signInBandImage }
+        : null,
       // The address the reset step names for an account without an email: the first public contact
       // with an email (site.contacts), the same one every "talk to us" control on the public pages
       // mails. Already printed to every anonymous visitor there; '' when the node publishes none.
