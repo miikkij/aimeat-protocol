@@ -34,6 +34,8 @@
  * @usage
  *   const journey = await readJourney(storage, config, owner, homeState);
  * @version-history
+ *   v1.7.0 — 2026-12-03 — The free road is gone (JOURNEY_ROADS is subscription and prompt); a stored
+ *     `free` reads as `subscription` (Jouni, 2026-12-03: a paid AI is needed).
  *   v1.6.2 — 2026-11-30 — "Connect your AI" reads the home's `connected` (home/state.ts), and
  *     isOutsideMcpAgent moved to node/resident-agent.ts: the finished home asked for the proof key
  *     alone while this step took an MCP call too, and the two now share one rule.
@@ -87,11 +89,13 @@ export const JOURNEY_STAGES = ['first-result', 'ai', 'connect', 'share', 'organi
 export type JourneyStageId = typeof JOURNEY_STAGES[number];
 
 /**
- * The three roads in. `subscription`: a paid Claude, ChatGPT or Grok, or an AI coding tool, over
- * MCP. `free`: the free Claude plan with the connector, or the person's own OpenRouter credit.
- * `prompt`: an AI that cannot connect, used through copied prompts whose answer is brought back.
+ * The two roads in. `subscription`: a paid Claude (Pro or higher), ChatGPT or Grok, or an AI coding
+ * tool, over MCP. `prompt`: an AI that cannot connect, used through copied prompts whose answer is
+ * brought back. The `free` road (the free Claude plan, or one's own OpenRouter credit) is gone: using
+ * AIMEAT through one's own AI needs a paid AI (Jouni, 2026-12-02); a record that still says `free`
+ * reads as `subscription`, the road its person connected by.
  */
-export const JOURNEY_ROADS = ['subscription', 'free', 'prompt'] as const;
+export const JOURNEY_ROADS = ['subscription', 'prompt'] as const;
 export type JourneyRoad = typeof JOURNEY_ROADS[number];
 
 /**
@@ -186,6 +190,8 @@ export function parseJourneyRecord(value: unknown): JourneyRecord {
         if (line) out[field] = line;
     }
     if (isRoad(v.road)) out.road = v.road;
+    // The removed free road connected an AI over MCP as the subscription road does.
+    else if (v.road === 'free') out.road = 'subscription';
     if (Array.isArray(v.declined)) {
         out.declined = v.declined
             .filter((d): d is { stage: JourneyStageId; at: string } =>

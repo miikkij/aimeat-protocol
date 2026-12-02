@@ -207,7 +207,8 @@ await test('4. the AI writes the interview, the road and a declined stage; the p
     await writeOwnerMemory(rpc, 'journey.state', INTERVIEW, 4);
     const j = await journeyOf(me.ownerToken);
     assert(j.want === 'run my bakery orders', `want: ${j.want}`);
-    assert(j.road === 'free', `road: ${j.road}`);
+    // The AI wrote the removed free road; it reads as subscription (2026-12-03).
+    assert(j.road === 'subscription', `road: ${j.road}`);
     assert(stage(j, 'organise').declined === true, 'organise declined');
     assert(j.profile.work === 'I run a bakery with two staff', `work: ${j.profile.work}`);
     assert(j.profile.challenges === 'orders get lost; no time for the books', `challenges: ${j.profile.challenges}`);

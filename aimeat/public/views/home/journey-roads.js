@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description The two parts of the home that come before any task: the person's path in seven
  *   stages, and the first question, "Which AI do you use?", with its three roads in (guided
- *   journey P1 and P2, brief doc-mupor242l3cq).
+ *   journey P1 and P2, brief doc-mupor242l3cq); two roads since 2026-12-03.
  *
  *   The path is drawn from GET /v1/home/state `journey`, the same answer the person's AI reads at
  *   the end of its handbook. The road a person picks is their own word, so it is written into the
@@ -16,6 +16,8 @@
  * @structure nextStage(journey, connected) · NextStep · JourneyPath · RoadChooser · ConnectBox (moved from journey.js) · PromptRoad
  * @usage html`<${JourneyPath} journey=${journey} />  <${RoadChooser} journey=${journey} />`
  * @version-history
+ *   v1.7.0 — 2026-12-03 — The free road (free Claude plan, own OpenRouter credit) is gone: a paid AI is
+ *     needed (Jouni, 2026-12-03). ConnectBox takes no claudeNote and RoadChooser no chatEnabled.
  *   v1.6.0 — 2026-11-28 — Usability review of the new person's home: NextStep, the home's one next step
  *     with one loud action (connecting goes to the connect settings as common.connectAiCta); the path's
  *     row is state (no link per stage) in the server's stage order, the path as ruled; `showNext` lets the home
@@ -65,8 +67,9 @@ import { swallowed } from '/js/swallowed.js';
 
 const html = htm.bind(h);
 const JOURNEY_KEY = 'journey.state';
-const ROADS = ['subscription', 'free', 'prompt'];
-const ROAD_LABEL = { subscription: 'roadSubscription', free: 'roadFree', prompt: 'roadPrompt' };
+// The free road is gone: using AIMEAT through one's own AI needs a paid AI (Jouni, 2026-12-03).
+const ROADS = ['subscription', 'prompt'];
+const ROAD_LABEL = { subscription: 'roadSubscription', prompt: 'roadPrompt' };
 
 /** Where each stage is looked after, so a stage in the row is a door as well as a mark. */
 const STAGE_HREF = {
@@ -158,11 +161,11 @@ async function saveRoad(road) {
 }
 
 /** How to connect an AI and prove it: the block journey.js drew under "Connect my AI". */
-export function ConnectBox({ onMessage, claudeNote = null }) {
+export function ConnectBox({ onMessage }) {
   const { data: proof } = useShared('home-proof-prompt', '/v1/prompts/hello-mcp?lang=en', []);
   return html`<${ChooserBox}>
     <p>${t('homeJourney.consent')}</p>
-    <${McpSetupGuide} poster claudeNote=${claudeNote} />
+    <${McpSetupGuide} poster />
     <h3>${t('homeJourney.prove')}</h3>
     <p>${t('homeJourney.proveHint')}</p>
     <${PromptCard} label=${t('homeJourney.prove')} prompt=${proof?.prompt || ''} quiet showPrompt=${false}
@@ -239,7 +242,7 @@ function PromptRoad() {
 }
 
 /** "Which AI do you use?" and the road each answer opens. */
-export function RoadChooser({ road, onRoad, chatEnabled, onMessage }) {
+export function RoadChooser({ road, onRoad, onMessage }) {
   const pick = (id) => {
     onRoad(id);
     saveRoad(id).then(refreshHome).catch(e => swallowed('home journey: road write', e));
@@ -255,14 +258,6 @@ export function RoadChooser({ road, onRoad, chatEnabled, onMessage }) {
       ${road === 'subscription' && html`
         <${Hint}>${t('homeJourney.roadSubscriptionHint')}<//>
         <${ConnectBox} onMessage=${onMessage} />`}
-      ${road === 'free' && html`
-        <${Hint}>${t('homeJourney.roadFreeHint')}<//>
-        <${ConnectBox} onMessage=${onMessage} claudeNote=${t('homeJourney.freeModelNote')} />
-        <p>${t('homeJourney.roadFreeOpenRouter')}</p>
-        <${ChooserLinks}>
-          <${Action} href="/v1/profile?tab=generator">${t('homeJourney.openRouterKey')} →<//>
-          ${chatEnabled && html`<${Action} href="/v1/chat">${t('homeJourney.localChat')} →<//>`}
-        <//>`}
       ${road === 'prompt' && html`
         <${Hint}>${t('homeJourney.roadPromptHint')}<//>
         <${PromptRoad} />`}

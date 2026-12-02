@@ -60,7 +60,7 @@
   "src/data/builtin-skills-games.world.ts::door::50ec5e1d1bf2": "A real door or road in a game: a map tile, a locked door, a dialogue choice.",
   "src/data/builtin-skills-games.world.ts::road::5920d9e90ed3": "A real door or road in a game: a map tile, a locked door, a dialogue choice.",
   "src/data/builtin-skills.guided-journey.ts::road::052635c5dff1": "A code name: the journey profile's field `road`.",
-  "src/data/builtin-skills.guided-journey.ts::road::d6573ced13b4": "A code name: the journey profile's field `road`.",
+  "src/data/builtin-skills.guided-journey.ts::road::830bd6bb70d8": "A code name: the journey profile's field `road`.",
   "src/data/builtin-skills.guided-journey.ts::way in::3fc5be3543af": "Not the picture: \"a copy-prompt way\" followed by \"in every lesson\".",
   "src/data/company-brain-app.ts::door::74c0d371f677": "A comment inside shipped source text (a package manifest or an app): developers read it, never a person on a page.",
   "src/data/library-packs/sdk-living.ts::ovella::0da5e55d68fa": "A real door: the sample sensor reads the air at a glasshouse door.",

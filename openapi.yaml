@@ -18975,7 +18975,11 @@ paths:
                                 enum: [first-result, ai, connect, organise, apps, agents, share]
                                 description: The first stage neither done nor declined. Null once the path is walked.
                               want: { type: string, nullable: true }
-                              road: { type: string, enum: [subscription, free, prompt], nullable: true }
+                              road:
+                                type: string
+                                enum: [subscription, prompt]
+                                nullable: true
+                                description: How the person's AI connects. A record that still says free (a road removed on 2026-12-03) reads as subscription.
                               profile:
                                 type: object
                                 description: >-

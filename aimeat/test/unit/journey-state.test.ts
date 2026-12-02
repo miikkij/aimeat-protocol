@@ -5,6 +5,7 @@
  *   path is walked. The profile comes first, and the interview's answers reach the handbook.
  * @usage cd aimeat && pnpm exec vitest run test/unit/journey-state.test.ts
  * @version-history
+ *   2026-12-03 — The free road is gone; a stored `free` reads as subscription.
  *   2026-11-14 — Sharing with someone is the fourth stage: next after the connection is share.
  *   v1.4.0 — 2026-11-01 — The place's own chat agent does not count as a connected AI (isOutsideMcpAgent).
  *   v1.3.0 — 2026-10-31 — "Agents at work" needs an agent that has done work (workersRun, v31 K27).
@@ -34,8 +35,15 @@ describe('the journey', () => {
     it('once the card is published, the AI comes next; a chosen road counts as having one, and a connection counts for both', () => {
         const card = { ...nothing, firstResult: true };
         expect(deriveJourney(card, {}).next).toBe('ai');
-        expect(deriveJourney(card, { road: 'free' }).next).toBe('connect');
+        expect(deriveJourney(card, { road: 'subscription' }).next).toBe('connect');
         expect(deriveJourney({ ...card, connected: true }, {}).next).toBe('share');
+    });
+
+    it('a record that still says the removed free road reads as subscription, and keeps the AI stage done', () => {
+        const record = parseJourneyRecord({ road: 'free' });
+        expect(record.road).toBe('subscription');
+        expect(deriveJourney({ ...nothing, firstResult: true }, record).next).toBe('connect');
+        expect(parseJourneyRecord({ road: 'something-else' }).road).toBeUndefined();
     });
 
     it('a connected AI without a card is still offered the profile first', () => {
@@ -78,7 +86,7 @@ describe('the journey', () => {
     });
 
     it('the handbook section names the skill, the open stages and what the person said', () => {
-        const text = journeyHandbookSection(deriveJourney({ ...nothing, connected: true }, { want: 'run my shop', road: 'free' }))!;
+        const text = journeyHandbookSection(deriveJourney({ ...nothing, connected: true }, { want: 'run my shop', road: 'subscription' }))!;
         expect(text).toContain('aimeat-guided-journey');
         expect(text).toContain('[done] that AI connected to this node');
         expect(text).toContain('[open] their profile');

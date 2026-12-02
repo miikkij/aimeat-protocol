@@ -6,6 +6,7 @@
  *   work for their AI: the profile first (an interview that becomes their business card), then a
  *   shared place, an agent, a schedule or an app, with the result shown at home.
  * @version-history
+ *   v1.9.1 — 2026-12-03 — RoadChooser gets no chatEnabled: the free road that used it is gone.
  *   v1.9.0 — 2026-11-28 — `nextAbove`: on a new person's home the next step stands at the top of the
  *     page (NextStep or the wish card), so the path here leaves out its own "Next:" line.
  *   v1.8.0 — 2026-11-28 — Usability review of the new person's home: the tasks wait until an AI is
@@ -126,8 +127,7 @@ export function HomeJourney({ nextAbove = false } = {}) {
     <${Chooser} titleId="home-journey-title" title=${customerNode() ? t('buyerSteps.more') : t('homeJourney.destinationTitle')}
       lead=${t(connected ? 'homeJourney.returning' : 'homeJourney.destinationLead')}>
       ${customerNode() ? null : html`<${JourneyPath} journey=${journey} connected=${connected} taskShown=${connected ? action : null} showNext=${!nextAbove} />`}
-      ${!connected && html`<${RoadChooser} road=${chosenRoad} onRoad=${setRoad}
-        chatEnabled=${!!chat?.enabled} onMessage=${setMessage} />`}
+      ${!connected && html`<${RoadChooser} road=${chosenRoad} onRoad=${setRoad} onMessage=${setMessage} />`}
       ${/* Every task below runs in a connected AI, so before the first connection the page asks only
             which AI the person uses and how to connect it; the road for an AI that cannot connect
             carries the one task it can (the profile). Showing the tasks as well put "Make your profile"
