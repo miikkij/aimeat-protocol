@@ -591,7 +591,7 @@
         "aimeat/src/services/themes/tiilitaivas.ts",
         "aimeat/src/services/themes/selkea.ts"
       ],
-      "digest": "sha256:d0175bc34df6bc7eebb4136e",
+      "digest": "sha256:204386e4e6cd64e6f5985b77",
       "note": "The repo copy is the source of node:aimeat-design-language; security/design-language-publish.json and pnpm check:design-language-publish say whether the node holds this text."
     },
     "project:aimeat-frontend-verify": {
@@ -879,8 +879,8 @@
       "aimeat/public/lib/aimeat-fonts.css": "8e1826590b7d1bc9",
       "aimeat/src/services/themes/tokens.ts": "7178b915f0c271ee",
       "aimeat/src/services/app-ui/signature-tokens.ts": "3e2b6b25cc6e44d8",
-      "aimeat/src/services/themes/tiilitaivas.ts": "5b4513bcfaeaa121",
-      "aimeat/src/services/themes/selkea.ts": "89bad6d6ad17fb77"
+      "aimeat/src/services/themes/tiilitaivas.ts": "2557f8d7789ba782",
+      "aimeat/src/services/themes/selkea.ts": "726e3d3dc42d821b"
     },
     "project:aimeat-frontend-verify": {
       "aimeat/scripts/sandbox.ts": "211c8fbd99a62b9c",
