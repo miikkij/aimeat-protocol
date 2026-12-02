@@ -55,6 +55,7 @@
  *     async () => (await apiGet('/v1/openrouter/settings')).data,
  *     async () => (await readConnection()).settings);
  * @version-history
+ *   v1.1.2 — 2026-12-02 — parseUrl() instead of URL.canParse, which Safari has only from 17.
  *   v1.1.1 — 2026-11-01 — The 410 the legacy routes answered is remembered for the tab's session, so a
  *     4.x node is asked once per tab, not on every page load (WP10e B15); a 3.x node is asked as before.
  *   v1.1.0 — 2026-10-13 — legacyOr(): the screens call the legacy routes first and take the provider
@@ -70,6 +71,7 @@
  */
 import { apiGet, apiPut, apiPost, apiDelete } from '/js/api.js';
 import { swallowed } from '/js/swallowed.js';
+import { parseUrl } from '/js/parse-url.js';
 
 /* ── The switch ─────────────────────────────────────────────────────────────────────────────── */
 
@@ -139,7 +141,7 @@ const isLoopbackHost = (host) => host === 'localhost' || host === '::1' || host 
 function typeFor(id, url) {
   if (id === 'openrouter') return 'openrouter';
   // An address that does not parse has no host; the node refuses it on the PUT and says why.
-  const host = URL.canParse(url) ? new URL(url).hostname.toLowerCase() : '';
+  const host = parseUrl(url)?.hostname.toLowerCase() ?? '';
   return id === 'lmstudio' && isLoopbackHost(host) ? 'local' : 'openai-compatible';
 }
 

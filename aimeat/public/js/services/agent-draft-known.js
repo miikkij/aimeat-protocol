@@ -38,6 +38,10 @@
  *   const named = namedIn(draft.crewDef, { apps, places });
  *   const def = withRecordSpaces(draft.crewDef, { organism_id, workspace_id, spaces: ['shared.requests'] });
  * @version-history
+ *   v1.8.1 — 2026-12-02 — No regex lookbehind: Safari before 16.4 cannot parse a lookbehind literal,
+ *     and this module is in the home page's import graph, so the home page did not load there. The
+ *     "nothing stands before it" rule is a captured prefix kept in a replacement; a first sentence is
+ *     cut at the first end mark followed by a space. Same results (test/unit/safari-floor.test.ts).
  *   v1.8.0 — 2026-10-13 — A space an agent writes only through the app's own tool (`tool_only`):
  *     withSpaceNote() says so on that space's line, and withToolOnlySpaces() gives every member
  *     "app_tools". The node refuses the direct write from the same day (Jouni).
@@ -127,7 +131,7 @@ function nameLine(s) {
 export function clipLine(text, max) {
   const s = String(text ?? '').replace(/\s+/g, ' ').trim();
   if (s.length <= max) return s;
-  const first = s.split(/(?<=[.!?])\s/)[0];
+  const first = firstSentence(s);
   if (first.length <= max) return first;
   const cut = s.slice(0, max - 1);
   const space = cut.lastIndexOf(' ');
@@ -198,6 +202,25 @@ export function knownBlock(menu, known) {
 const escapeRe = (s) => String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /**
+ * The text up to and with its first ".", "!" or "?" that a whitespace follows; all of it when there
+ * is none. Written without lookbehind, which Safari before 16.4 cannot parse.
+ * @param {string} s
+ */
+function firstSentence(s) {
+  const m = /[.!?]\s/.exec(s);
+  return m ? s.slice(0, m.index + 1) : s;
+}
+
+/**
+ * What may not stand before an address, as a captured prefix: the start of the text or one other
+ * character. Group 1 holds that prefix, so a replacement puts it back (keepBefore). A lookbehind
+ * would say the same, and Safari before 16.4 has none.
+ */
+const BEFORE = '(^|[^A-Za-z0-9_/:.-])';
+/** A replacer for a BEFORE regex: the prefix it took, then `to`. */
+const keepBefore = (to) => (_m, before) => before + to;
+
+/**
  * Whether a token can be told from a word: it has a digit, a hyphen, an underscore, a colon or a
  * slash. A workspace id a person typed by hand can be a plain word ("notes"), and a sentence that
  * says "take notes" does not name that workspace. Such an id is never read out of a definition.
@@ -214,7 +237,7 @@ const isAddress = (token) => /[0-9_:/-]/.test(String(token ?? ''));
  */
 function mentions(text, token) {
   if (!token || !isAddress(token)) return false;
-  return new RegExp(`(?<![A-Za-z0-9_/:.-])${escapeRe(token)}(?![A-Za-z0-9_-]|\\.[A-Za-z0-9])`).test(text);
+  return new RegExp(`${BEFORE}${escapeRe(token)}(?![A-Za-z0-9_-]|\\.[A-Za-z0-9])`).test(text);
 }
 
 /** Every string a value holds, at any depth. Keys are not text a model wrote. */
@@ -252,7 +275,7 @@ export function namedIn(crewDef, known) {
 const SKU_PREFIX = 'app-tool:';
 /** `text` with every whole occurrence of the address `token` replaced. `mentions` has the rule for "whole". */
 const replaceAddress = (text, token, to) =>
-  text.replace(new RegExp(`(?<![A-Za-z0-9_/:.-])${escapeRe(token)}(?![A-Za-z0-9_-]|\\.[A-Za-z0-9])`, 'g'), () => to);
+  text.replace(new RegExp(`${BEFORE}${escapeRe(token)}(?![A-Za-z0-9_-]|\\.[A-Za-z0-9])`, 'g'), keepBefore(to));
 
 /**
  * A definition whose tasks name the person's app tools by an address the runtime can call.
@@ -295,16 +318,16 @@ export function withToolSkus(crewDef, known) {
       text = text.split(open.slice(SKU_PREFIX.length)).join(open).split(SKU_PREFIX + open).join(open);
       // The app's address with no tool part ("<owner>/<file>", with the prefix or without it): not
       // followed by a tool's name or the open form, and not part of a longer name.
-      const bare = new RegExp(`(?<![A-Za-z0-9_/:.-])(?:${escapeRe(SKU_PREFIX)})?${escapeRe(stem.slice(SKU_PREFIX.length, -1))}(?!:[A-Za-z0-9_<]|[A-Za-z0-9_/-]|\\.[A-Za-z0-9])`, 'g');
+      const bare = new RegExp(`${BEFORE}(?:${escapeRe(SKU_PREFIX)})?${escapeRe(stem.slice(SKU_PREFIX.length, -1))}(?!:[A-Za-z0-9_<]|[A-Za-z0-9_/-]|\\.[A-Za-z0-9])`, 'g');
       const hasBare = bare.test(text);
       if (!text.includes(open) && !hasBare) continue;
       // The tools the task names beside it: as a whole word, outside any address.
-      let beside = text.split(open).join(' ').replace(bare, ' ');
+      let beside = text.split(open).join(' ').replace(bare, keepBefore(' '));
       for (const tool of app.tools) beside = replaceAddress(beside, tool.sku, ' ');
-      const named = app.tools.filter((tool) => new RegExp(`(?<![A-Za-z0-9_/:.-])${escapeRe(tool.name)}(?![A-Za-z0-9_-])`).test(beside));
+      const named = app.tools.filter((tool) => new RegExp(`${BEFORE}${escapeRe(tool.name)}(?![A-Za-z0-9_-])`).test(beside));
       if (named.length > 0) {
         const addresses = named.map((tool) => tool.sku).join(', ');
-        text = text.split(open).join(addresses).replace(bare, () => addresses);
+        text = text.split(open).join(addresses).replace(bare, keepBefore(addresses));
       }
     }
     if (text === task.description) return task;
@@ -512,7 +535,7 @@ export function withSpaceNote(crewDef, watch) {
   if (tasks.every((x) => typeof x?.description === 'string' && x.description.includes(SPACES_NOTE))) return crewDef;
   const watched = new Set(Array.isArray(watch.spaces) ? watch.spaces : []);
   const lines = all.map((s) => {
-    const what = clipLine(String(s.description ?? '').replace(/\s+/g, ' ').trim().split(/(?<=[.!?])\s/)[0], SPACE_DESCRIPTION_MAX);
+    const what = clipLine(firstSentence(String(s.description ?? '').replace(/\s+/g, ' ').trim()), SPACE_DESCRIPTION_MAX);
     const named = what ? `- ${nameLine(s.name)}: ${what}` : `- ${nameLine(s.name)}`;
     const stop = /[.!?…]$/.test(named) ? '' : '.';
     if (watched.has(s.namespace)) return `${named}${stop} You watch this space: its records are your work.`;

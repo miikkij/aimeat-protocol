@@ -10,6 +10,8 @@
  * @usage <script src="/v1/libs/aimeat-auth.js"></script><script src="/v1/libs/aimeat-capabilities.js"></script>
  *   await AIMEAT.capabilities.list(); await AIMEAT.capabilities.invoke('id', input);
  * @version-history
+ *   v1.0.2 — 2026-12-02 — nodeCortexLibUrl() parses with new URL in a try, not URL.canParse, which
+ *     Safari has only from 17 (test/unit/safari-floor.test.ts).
  *   v1.0.1 — 2026-10-25 — secaudit2026oct22: invoke() of a cortex capability loads a script only from
  *     this node's /v1/cortex/<name>/libs/ for the cortex the record names (nodeCortexLibUrl), never
  *     an address taken from the record's usage text.
@@ -39,13 +41,23 @@ async function loadCortexLib(url) {
  * '<name>'), or null when `raw` is anything else: another origin, another cortex, or a path that is
  * not /v1/cortex/<name>/libs/<file>.js. Exported for its unit test.
  */
+function parseUrl(url, base) {
+  try {
+    return new URL(url, base);
+  } catch {
+    // An address that does not parse is an answer (null), not a failure to record.
+    return null;
+  }
+}
+
 export function nodeCortexLibUrl(raw, ref) {
   var name = String(ref || '').replace(/^cortex:/, '');
   if (!name || /[/\\?#]/.test(name)) return null;
   var base = NODE_URL || location.href;
-  if (!URL.canParse(base) || !URL.canParse(String(raw), base)) return null;
-  var u = new URL(String(raw), base);
-  var nodeOrigin = new URL(base).origin;
+  var baseUrl = parseUrl(base);
+  var u = baseUrl && parseUrl(String(raw), base);
+  if (!u) return null;
+  var nodeOrigin = baseUrl.origin;
   if (u.origin !== nodeOrigin && u.origin !== location.origin) return null;
   var prefix = '/v1/cortex/' + encodeURIComponent(name) + '/libs/';
   if (u.pathname.indexOf(prefix) !== 0) return null;

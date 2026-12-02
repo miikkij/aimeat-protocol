@@ -21,6 +21,7 @@
  * @structure McpServersSection — GET /v1/mcp-servers, attach, switch off, remove, and the tool list
  *   on demand.
  * @version-history
+ *   v1.13.1 — 2026-12-02 — parseUrl() instead of URL.canParse, which Safari has only from 17.
  *   v1.13.0 — 2026-11-02 — "Connect Atlassian (Jira, Confluence)": attaches the ready-made server by its
  *     template name (POST /v1/mcp-servers { template }) and goes straight on to the sign-in. Shown until
  *     a server called atlassian is attached.
@@ -82,6 +83,7 @@ import { Select } from '/components/Select.js';
 import { api, apiGet, apiPatch, apiDelete } from '/js/api.js';
 import { swallowed } from '/js/swallowed.js';
 import { siteLink, customerNode } from '/js/site.js';
+import { parseUrl } from '/js/parse-url.js';
 
 const EMPTY_DRAFT = { name: '', url: '', title: '', token: '', header: '', auth: 'token' };
 
@@ -92,8 +94,9 @@ const EMPTY_DRAFT = { name: '', url: '', title: '', token: '', header: '', auth:
  */
 function buildersServer() {
   const queue = siteLink('buildQueue');
-  if (!queue || !URL.canParse(queue)) return null;
-  const { origin, hostname } = new URL(queue);
+  const parsed = queue ? parseUrl(queue) : null;
+  if (!parsed) return null;
+  const { origin, hostname } = parsed;
   return { name: hostname.split('.')[0].replace(/[^a-z0-9-]/gi, '').toLowerCase() || 'builders', url: `${origin}/v1/mcp`, title: hostname, auth: 'oauth' };
 }
 

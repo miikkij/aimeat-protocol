@@ -75,13 +75,21 @@
       document.head.appendChild(s);
     });
   }
+  function parseUrl(url, base) {
+    try {
+      return new URL(url, base);
+    } catch {
+      return null;
+    }
+  }
   function nodeCortexLibUrl(raw, ref) {
     var name = String(ref || "").replace(/^cortex:/, "");
     if (!name || /[/\\?#]/.test(name)) return null;
     var base = NODE_URL || location.href;
-    if (!URL.canParse(base) || !URL.canParse(String(raw), base)) return null;
-    var u = new URL(String(raw), base);
-    var nodeOrigin = new URL(base).origin;
+    var baseUrl = parseUrl(base);
+    var u = baseUrl && parseUrl(String(raw), base);
+    if (!u) return null;
+    var nodeOrigin = baseUrl.origin;
     if (u.origin !== nodeOrigin && u.origin !== location.origin) return null;
     var prefix = "/v1/cortex/" + encodeURIComponent(name) + "/libs/";
     if (u.pathname.indexOf(prefix) !== 0) return null;

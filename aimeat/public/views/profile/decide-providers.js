@@ -20,6 +20,7 @@
  * @usage import { DecideProviders } from './decide-providers.js';
  *   html`<${DecideProviders} view=${settings.providers} onSaved=${load} />`
  * @version-history
+ *   v1.14.1 — 2026-12-02 — parseUrl() instead of URL.canParse, which Safari has only from 17.
  *   v1.14.0 — 2026-10-02 — The question marks that explain the price and what a provider can carry: decide.price_per_mtok on the price field, decide.provider_limits on the limits heading (components/HelpTip.js); the limits' grey line goes, the explanation carries it.
  *   v1.13.0 — 2026-09-26 — Every part is a kit component (Touch keeps every control 44px; BoxList and BoxLine for the providers, their address never translated; the form in the dashed field Box with TextField, Select, Check and Fields; SubHeading; Note with a refusal kept one problem per line; Action; Layout): the part writes no class (page group G8).
  *   v1.12.0 — 2026-09-26 — A provider's lines beside its name are the Listing's typewriter line (.listing-meta), a unification: Jouni's decision "Meta line".
@@ -61,6 +62,7 @@ import { Check } from '/components/Check.js';
 import { Note } from '/components/Note.js';
 import { Action, Actions } from '/components/Action.js';
 import { Stack, Space, Touch } from '/components/Layout.js';
+import { parseUrl } from '/js/parse-url.js';
 
 const EMPTY = { id: '', title: '', kind: 'hosted', url: '', model: '', takesKey: true, apiKey: '', maxOptions: '', context: '', price: '' };
 
@@ -127,8 +129,9 @@ const LOOPBACK = ['127.0.0.1', 'localhost', '::1', '[::1]'];
 
 /** True when a "local" draft points somewhere else: said on the form, before the node refuses it. */
 export function localButNotHere(draft) {
-  if (draft.kind !== 'local' || !draft.url.trim() || !URL.canParse(draft.url.trim())) return false;
-  const host = new URL(draft.url.trim()).hostname.toLowerCase();
+  const parsed = draft.kind === 'local' && draft.url.trim() ? parseUrl(draft.url.trim()) : null;
+  if (!parsed) return false;
+  const host = parsed.hostname.toLowerCase();
   return !LOOPBACK.includes(host) && !/^127\./.test(host);
 }
 

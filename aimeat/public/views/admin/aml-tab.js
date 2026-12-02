@@ -17,6 +17,7 @@
  * @structure SOURCE_ORDER · sourcesValue · totalsOf · countWords · toSetting · AmlAdminTab (default)
  * @usage Registered in views/admin.js NAV_GROUPS as the `aml` page.
  * @version-history
+ *   v1.0.3 — 2026-12-02 — parseUrl() instead of URL.canParse, which Safari has only from 17.
  *   v1.0.2 — 2026-11-19 — The organisms list says each column's name on a phone (`labels`); a card's
  *     status and risk in the KYC page's words (kyc.status.*, kyc.risk.*).
  *   v1.0.1 — 2026-11-19 — The answers are read from the envelope's `data`; settings in words, the key
@@ -29,6 +30,7 @@ import htm from 'htm';
 import { t, tOr } from '/js/i18n.js';
 import { apiGet, apiPost } from '/js/api.js';
 import { swallowed } from '/js/swallowed.js';
+import { parseUrl } from '/js/parse-url.js';
 import { dateTime, num } from '/js/format.js';
 import { onLiveUpdate } from '/lib/live-updates.js';
 import { Section } from '/components/Section.js';
@@ -51,7 +53,7 @@ const OFFICIAL_HOSTS = ['webgate.ec.europa.eu', 'scsanctions.un.org'];
 /** The value of compliance.kyc_sanctions_sources in words: official, none or other addresses. */
 export function sourcesValue(sources, lists) {
   if (!sources.length) return 'none';
-  const hostOf = (u) => (URL.canParse(u) ? new URL(u).hostname : '');
+  const hostOf = (u) => parseUrl(u)?.hostname ?? '';
   return (lists || []).some((l) => l.url && !OFFICIAL_HOSTS.includes(hostOf(l.url))) ? 'other' : 'official';
 }
 const STATUS_ORDER = ['open', 'active', 'blocked', 'ended'];

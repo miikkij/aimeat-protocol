@@ -25,6 +25,7 @@
  *   SpecRows
  * @usage html`<${BuildWithYou} />` (views/home/index.js, under the buyer's welcome)
  * @version-history
+ *   v1.1.4 — 2026-12-02 — parseUrl() instead of URL.canParse, which Safari has only from 17.
  *   v1.1.3 — 2026-11-02 — The invitation step is true whether or not the person has accepted it (the place
  *     cannot see that), and the follow link says "Open it on <host>" instead of the organism's name, which
  *     ran past the edge at 390 px (first-timer round on crew60).
@@ -49,6 +50,7 @@ const html = htm.bind(h);
 import { t } from '/js/i18n.js';
 import { apiPost } from '/js/api.js';
 import { customerNode } from '/js/site.js';
+import { parseUrl } from '/js/parse-url.js';
 import { useShared, invalidateShared } from '/views/surface/shared-read.js';
 import { Band, BandNote } from '/components/Band.js';
 import { NamedRow } from '/components/NamedRow.js';
@@ -300,7 +302,7 @@ function SpecRows({ spec }) {
 
 /** The host part of an address, or '' when there is none to read. */
 function hostOf(url) {
-  return url && URL.canParse(url) ? new URL(url).host : '';
+  return (url && parseUrl(url)?.host) || '';
 }
 
 export default BuildWithYou;

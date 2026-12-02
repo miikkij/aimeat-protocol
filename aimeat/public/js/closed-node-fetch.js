@@ -20,10 +20,13 @@
  * @structure carriesSession(url, origin) · withSession(fetchFn, jwtOf, origin) · install (side effect)
  * @usage import '/js/closed-node-fetch.js';   // spa.html's main module, before any view loads
  * @version-history
+ *   v1.0.1 — 2026-12-02 — parseUrl() instead of URL.canParse, which Safari has only from 17: on an
+ *     older Safari every signed-in request of a signed-in-only node threw.
  *   v1.0.0 — 2026-10-19 — Initial.
  */
 import { signedInOnly } from '/js/site.js';
 import { getSession } from '/js/services/auth.js';
+import { parseUrl } from '/js/parse-url.js';
 
 /**
  * Whether a request to `url` gets the session: same origin, and not one of the auth lib's own rounds.
@@ -33,8 +36,8 @@ import { getSession } from '/js/services/auth.js';
  */
 export function carriesSession(url, origin) {
   // An address that does not parse goes out as it was, without the session.
-  if (!URL.canParse(url, origin)) return false;
-  const u = new URL(url, origin);
+  const u = parseUrl(url, origin);
+  if (!u) return false;
   return u.origin === origin && !u.pathname.startsWith('/v1/auth/');
 }
 

@@ -464,9 +464,10 @@
     },
     "src/static/sdk-libs/capabilities/index.js": {
       "counts": {
-        "empty": 2
+        "empty": 2,
+        "absence": 1
       },
-      "reason": "SEEDED 2026-10-16, NOT REVIEWED — these handlers were in this file when src/static came under the gate, and whether each one is a deliberate swallow or a failure shown as an empty result is a question nobody has read yet. Kept so the gate can refuse a NEW one."
+      "reason": "SEEDED 2026-10-16, NOT REVIEWED — the two empty handlers were in this file when src/static came under the gate, and whether each one is a deliberate swallow or a failure shown as an empty result is a question nobody has read yet. Kept so the gate can refuse a NEW one. The absence (2026-12-02) is parseUrl(): an address that does not parse answers null, as URL.parse does; it replaces URL.canParse, which Safari has only from 17."
     },
     "src/static/sdk-libs/commerce/index.js": {
       "counts": {
