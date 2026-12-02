@@ -11,6 +11,9 @@
  *   - setupStaticFiles() -- main entry, applied during server bootstrap
  *   - STATIC_HTML_REDIRECTS -- map of legacy .html paths to canonical /v1/ routes
  * @version-history
+ *   v1.21.0 -- 2026-12-02 -- WebKit before 16.4 (utils/old-webkit.ts) gets blob: in script-src: the
+ *     import map polyfill spa.html loads for it runs modules from blob: URLs, and that WebKit does not
+ *     give them the nonce. Every other browser's policy is unchanged.
  *   2026-12-01 — On an app's own address (req.appDomain) Strict-Transport-Security goes without
  *     includeSubDomains: the domain is its owner's, not the node's (services/app-domains/).
  *   v1.20.0 -- 2026-11-22 -- The GET /app-catalog.html route and its own CSP are removed with the old
@@ -104,6 +107,7 @@ import { resolveAssetDir } from './asset-dirs.js';
 import { appOriginServiceWorker, appOriginOfflineWorker } from '../utils/app-sw-source.js';
 import { appFrameHostScript, appFrameCoreScript } from '../utils/app-frame-assets.js';
 import { pageOriginOf } from '../services/html-page.js';
+import { lacksImportMaps } from '../utils/old-webkit.js';
 
 /**
  * This module's own directory, which is what asset-dirs.ts measures the asset trees against:
@@ -287,16 +291,20 @@ export function setupStaticFiles(app: express.Express, config: AimeatConfig): vo
     });
 
     // Security headers — CSP with per-request nonce, anti-clickjacking, content-type enforcement
-    app.use((_req, res, next) => {
+    app.use((req, res, next) => {
       // SECURITY P3-2: Generate a per-request nonce for CSP script/style allowlisting
       const nonce = crypto.randomUUID().replace(/-/g, '');
       res.locals.cspNonce = nonce;
+      // WebKit before 16.4 has no import maps; the pages load the polyfill there, which runs each
+      // module through import() of a blob: URL that this WebKit does not give the nonce. Only that
+      // browser gets blob: (utils/old-webkit.ts); every other one keeps the policy without it.
+      const blob = lacksImportMaps(req.get('user-agent')) ? ' blob:' : '';
       res.setHeader('Content-Security-Policy', [
         "default-src 'self'",
         // No script host but the node: no page of the node loads a script from a CDN, and a CDN that
         // serves any npm or GitHub content would let one injected tag load a stranger's script past
         // the nonce (codebase analysis 2026-11-03, item A13). Apps and HTML pages set their own CSP.
-        `script-src 'self' 'nonce-${nonce}'`,
+        `script-src 'self' 'nonce-${nonce}'${blob}`,
         // Every face the node serves is self-hosted under /lib/fonts (2026-08-29); no page links a
         // font CDN any more, so the policy no longer allows one.
         "style-src 'self' 'unsafe-inline'",

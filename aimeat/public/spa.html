@@ -510,6 +510,19 @@
       }
     })();
   </script>
+  <!-- Import map polyfill. Safari before 16.4 has no import maps, so it cannot resolve the bare
+       specifier "preact" and every module on the page fails before it runs: a blank page. Only such a
+       browser loads es-module-shims, which reads the map below and runs the module scripts itself from
+       blob: URLs. That WebKit does not give those imports the nonce, so the server adds blob: to
+       script-src for it alone (src/utils/old-webkit.ts). Plain inline JS, ES5 only. -->
+  <script>
+    if (!(window.HTMLScriptElement && HTMLScriptElement.supports && HTMLScriptElement.supports('importmap'))) {
+      var esms = document.createElement('script');
+      esms.async = true;
+      esms.src = '/lib/es-module-shims@2.js';
+      document.head.appendChild(esms);
+    }
+  </script>
   <script type="importmap">
   {
     "imports": {

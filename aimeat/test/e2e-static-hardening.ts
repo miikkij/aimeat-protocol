@@ -107,6 +107,21 @@ await test('the node\'s own pages allow scripts from the node and the request\'s
     }
 });
 
+// WebKit before 16.4 has no import maps: the page loads a polyfill that runs modules from blob: URLs,
+// which that WebKit does not give the nonce. That browser alone gets blob: (utils/old-webkit.ts).
+const OLD_SAFARI = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/15.6.1 Safari/605.1.15';
+const NEW_SAFARI = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.2 Safari/605.1.15';
+await test('Safari before 16.4 gets blob: in script-src, and only that browser', async () => {
+    const scriptSrcFor = async (ua: string) => {
+        const res = await fetch(`${BASE}/v1/portal`, { redirect: 'manual', headers: { 'User-Agent': ua } });
+        return ((res.headers.get('content-security-policy') ?? '').match(/script-src ([^;]*)/) ?? ['', ''])[1].trim();
+    };
+    const old = await scriptSrcFor(OLD_SAFARI);
+    assert(/^'self' 'nonce-[A-Za-z0-9]+' blob:$/.test(old), `Safari 15.6: script-src is "${old}"`);
+    const current = await scriptSrcFor(NEW_SAFARI);
+    assert(/^'self' 'nonce-[A-Za-z0-9]+'$/.test(current), `Safari 26.2: script-src is "${current}"`);
+});
+
 await test('usage kept: the portal page still carries its own scripts under the nonce', async () => {
     const res = await fetch(`${BASE}/v1/portal`);
     const html = await res.text();

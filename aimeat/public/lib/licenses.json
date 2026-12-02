@@ -529,6 +529,22 @@
       "purl": "pkg:npm/htm@3.1.1"
     },
     {
+      "id": "es-module-shims",
+      "name": "ES Module Shims",
+      "version": "2.8.4",
+      "spdx": "MIT",
+      "copyright": "Copyright (C) 2018-2021 Guy Bedford",
+      "homepage": "https://github.com/guybedford/es-module-shims",
+      "source": "https://registry.npmjs.org/es-module-shims/-/es-module-shims-2.8.4.tgz (dist/es-module-shims.js, the CSP build; tarball integrity checked against the registry's dist.integrity)",
+      "licenseFile": "LICENSES/es-module-shims.txt",
+      "files": [
+        "es-module-shims@2.js"
+      ],
+      "modified": false,
+      "purl": "pkg:npm/es-module-shims@2.8.4",
+      "note": "Import map polyfill for browsers without import maps (Safari before 16.4). spa.html and echat.html load it only when HTMLScriptElement.supports('importmap') is not true; without it those browsers cannot resolve the bare specifier preact and the page stays blank. The polyfill runs modules from blob: URLs, and WebKit before 16.4 does not give them the page's nonce, so the node adds blob: to script-src for that browser only (src/utils/old-webkit.ts)."
+    },
+    {
       "id": "minidenticons",
       "name": "minidenticons",
       "version": "4.2.1",

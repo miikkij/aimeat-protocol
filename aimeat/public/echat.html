@@ -4,6 +4,15 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>AIMEAT Encrypted Chat</title>
+  <!-- Import map polyfill for Safari before 16.4 (no import maps): see the same block in spa.html. -->
+  <script>
+    if (!(window.HTMLScriptElement && HTMLScriptElement.supports && HTMLScriptElement.supports('importmap'))) {
+      var esms = document.createElement('script');
+      esms.async = true;
+      esms.src = '/lib/es-module-shims@2.js';
+      document.head.appendChild(esms);
+    }
+  </script>
   <script type="importmap">
   {
     "imports": {

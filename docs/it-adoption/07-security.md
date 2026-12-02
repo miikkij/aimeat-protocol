@@ -105,7 +105,7 @@ Sign-in policy in detail (tenant allowlist, registration modes, SAML, SCIM) is i
 - SQL goes through prepared statements (SQLite) or Kysely parameters (PostgreSQL) ([Security practices](../coding-guidelines/security.md)).
 - A request path with a dotfile segment is refused with 403 before the static handlers, `.well-known` excepted (`aimeat/src/server-bootstrap/static-files.ts`, asserted by `aimeat/test/e2e-static-hardening.ts`).
 - Every outbound HTTP call to a URL that is not a constant goes through `safeFetch`, which checks the address and every DNS answer, and re-checks every redirect hop (`aimeat/src/utils/url-validator.ts`).
-- The node's own pages send a CSP with a per-request nonce; published apps get their own CSP (`aimeat/src/routes/apps/read.ts`; [Security practices](../coding-guidelines/security.md)).
+- The node's own pages send a CSP with a per-request nonce; published apps get their own CSP (`aimeat/src/routes/apps/read.ts`; [Security practices](../coding-guidelines/security.md)). The node's pages allow scripts from the node and the nonce only. One exception: a WebKit browser older than 16.4 (Safari, and every browser on iOS), told apart by its User-Agent, also gets `blob:` in `script-src`. That browser has no import maps, so the page loads an import map polyfill, which runs the page's modules from `blob:` URLs, and that browser does not give those imports the nonce (`aimeat/src/utils/old-webkit.ts`, `aimeat/src/server-bootstrap/static-files.ts`).
 - JSON body limits: `AIMEAT_JSON_BODY_LIMIT_MB` (5) and a larger limit on app, extension, storage and MCP routes ([Production deployment](../operations/production-deployment.md)).
 
 ## CORS
