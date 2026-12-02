@@ -1,6 +1,6 @@
 # 15 Operations runbook
 
-> Checked against AIMEAT node 4.3.1 (commit ff5c2841a) on 2026-12-01. Maintained with the code: see the README for how.
+> Checked against AIMEAT node 4.3.1 (commit 23712b61a) on 2026-12-02. Maintained with the code: see the README for how.
 
 How an AIMEAT node is installed, configured and run day to day, what to do when a common symptom appears, and who is responsible for what. It is for the operator (the account with the node's admin role, `docs/coding-guidelines/identity-model.md`) and for the IT and security staff behind that account. The order of first-time steps is on [00 Go-live checklist](00-go-live-checklist.md); this page is what comes after, plus the short install sequence.
 
@@ -92,6 +92,7 @@ Every setting is in `aimeat/.env.example` and in the [configuration reference](.
 | No mail at all, the Email tab says disabled | `AIMEAT_SMTP_HOST` is not set | Set the SMTP settings | `aimeat/src/config/smtp.ts` |
 | Passkeys stop working after a domain change | A passkey is bound to the RP ID, which is the old host | People register new passkeys on the new domain; to keep old ones, the RP ID must stay the old registrable domain (`AIMEAT_PASSKEY_RP_ID`) and the new origin must be under it | `aimeat/src/services/config/schema.ts`, [W3C WebAuthn, RP ID](https://www.w3.org/TR/webauthn-3/#relying-party-identifier) |
 | Chat answers, live updates or MCP sessions stop after some seconds | The proxy buffers or times out streams | Turn buffering off for the stream paths (the node sends `X-Accel-Buffering: no`, which nginx honours) and set a long read timeout | [what the proxy must pass through, streams](../operations/production-deployment.md#what-the-proxy-must-pass-through) |
+| In Safari on macOS or iOS, some pages stay at their loading text for about 30 seconds, then load | nginx closes an HTTP/2 connection after `keepalive_requests` requests (1000 by default), and a first page load makes several hundred | Set `keepalive_requests 100000;` in the node's `server` block | [production deployment, an nginx starting point](../operations/production-deployment.md#an-nginx-starting-point) |
 | Uploads fail with the proxy's 413, not the node's `QUOTA_EXCEEDED` | The proxy's body limit is below the node's | Raise `client_max_body_size` to at least the largest node limit | [body size](../operations/production-deployment.md#what-the-proxy-must-pass-through) |
 | The node refuses to start and names a key variable | The data key or key passphrase differs from the one the database was written with, and no matching key file exists | Restore the original values; the node never makes a new identity | [backup and restore, what a node is](../operations/backup-and-restore.md#what-a-node-is) |
 | AI keys, vault secrets or two-step sign-in stop working after a restore | The restore used a different data key: `AIMEAT_ENCRYPTION_KEY`, or `AIMEAT_TOTP_ENCRYPTION_KEY` when the first is not set | Restore with the original key | [backup and restore](../operations/backup-and-restore.md#what-a-node-is) |

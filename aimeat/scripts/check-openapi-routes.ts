@@ -25,6 +25,7 @@
  * @structure norm · contractPairs · codePairs · NOT_API · DECLARED_ELSEWHERE · main
  * @usage pnpm check:openapi-routes   (add --list to print every pair the code declares)
  * @version-history
+ *   v1.0.11 — 2026-12-02 — GET /css/bundle/{} answered as a static asset (the shell's joined stylesheets).
  *   v1.0.10 — 2026-11-22 — GET /app-catalog.html leaves NOT_API: the route is removed.
  *   v1.0.9 — 2026-11-06 — GET /index.html is a redirect to the front page (TARGET-091).
  *   v1.0.8 — 2026-11-01 — GET /v1/dataset/{owner}/{name} is a page (the public dataset page, WP9b).
@@ -98,6 +99,7 @@ const NOT_API: Record<string, string> = {
     'GET /sitemap-datasets.xml': ASSET,
     'GET /sw.js': ASSET,
     'GET /sw-offline.js': ASSET,
+    'GET /css/bundle/{}': ASSET, // the shell's joined stylesheets (utils/stylesheet-bundle.ts)
     'GET /{}.txt': ASSET,
     'GET /v1/portal/cookie-consent.js': ASSET,
     // The contract documents GET /v1/libs, the catalogue that lists every library with its URL and

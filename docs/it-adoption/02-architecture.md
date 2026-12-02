@@ -1,6 +1,6 @@
 # 02 Architecture
 
-> Checked against AIMEAT node 4.3.1 (commit ff5c2841a) on 2026-12-01. Maintained with the code: see the README for how.
+> Checked against AIMEAT node 4.3.1 (commit 23712b61a) on 2026-12-02. Maintained with the code: see the README for how.
 
 This page is for the architect and the network or firewall owner. It names the components a node is made of, the traffic that comes in, every outbound destination the code can reach with the setting that turns it on, the egress guards, the resource figures the repository gives, and what changes between an on-premises and a cloud installation. The outbound tables are written so that you can copy them into a firewall request. How many nodes and processes to run, and what runs beside a node, is on [18 Scope and deployment patterns](18-scope-and-deployment-patterns.md).
 
@@ -9,7 +9,7 @@ This page is for the architect and the network or firewall owner. It names the c
 | Component | Required | What it is | Source |
 |---|---|---|---|
 | Node process | Yes | A Node.js process (engine `>=24.22.1`), plain HTTP on `AIMEAT_PORT` (40050). With `AIMEAT_BIND_HOST` empty it listens on every address. Several processes on one PostgreSQL database are supported, as a standby or as more active processes, with `AIMEAT_NODE_PROCESSES=multiple` on every process; the default is one process ([18](18-scope-and-deployment-patterns.md#several-node-processes-on-one-database)) | `aimeat/package.json`, `aimeat/src/index.ts`, `aimeat/.env.example` |
-| Reverse proxy | Yes, on any shared network | nginx, Caddy or a cloud load balancer. Holds TLS, passes `Host`, WebSocket upgrades and unbuffered streams | [Production deployment](../operations/production-deployment.md) |
+| Reverse proxy | Yes, on any shared network | nginx, Caddy or a cloud load balancer. Holds TLS, passes `Host`, WebSocket upgrades and unbuffered streams, and keeps one browser connection for a whole visit (nginx `keepalive_requests`) | [Production deployment](../operations/production-deployment.md) |
 | Database | Yes | PostgreSQL 16 or 17 (`AIMEAT_STORAGE=postgres-kysely`, `DATABASE_URL`), or SQLite (`AIMEAT_STORAGE=sqlite`, `AIMEAT_SQLITE_PATH`). The node warns below PostgreSQL 16 and starts | `aimeat/src/storage/providers/postgres-kysely/server-version.ts`, `aimeat/src/storage/storage-factory.ts` |
 | File store | No | Stored file bytes: in the database (the default), in S3 or an S3-compatible service, or in Azure Blob (`AIMEAT_FILE_STORE`, `AIMEAT_FILE_STORE_S3_ENDPOINT`, `AIMEAT_FILE_STORE_AZURE_ACCOUNT`). A store takes a file from 1 MB up, and every video and sound; a smaller file of another kind stays in the database (`AIMEAT_FILE_STORE_MIN_MB`, `AIMEAT_FILE_STORE_KINDS`, and `takes` on a named or a person's store) | `aimeat/src/storage/blob/s3-client.ts`, `aimeat/src/storage/blob/azure-client.ts`, `aimeat/.env.example` |
 | Secrets | Yes | `.env` or the process manager's environment: `AIMEAT_ENCRYPTION_KEY` encrypts stored secrets, `AIMEAT_KEY_PASSPHRASE` protects the node key | [Backup and restore](../operations/backup-and-restore.md) |

@@ -25,7 +25,7 @@
       "digest": "sha256:c62aee7cd720b2be37df70a6"
     },
     "02-architecture.md": {
-      "reviewedOn": "2026-12-01",
+      "reviewedOn": "2026-12-02",
       "watches": [
         "aimeat/src/storage/storage-factory.ts",
         "aimeat/deploy/aimeat.service",
@@ -36,7 +36,7 @@
         "aimeat/src/services/connections/providers-calendar.ts",
         "aimeat/src/server-bootstrap/drain.ts"
       ],
-      "digest": "sha256:cbc4e808bc14adc60da0a1ac"
+      "digest": "sha256:31560f49645ef02c29cc4d52"
     },
     "03-shared-responsibility.md": {
       "reviewedOn": "2026-11-22",
@@ -195,12 +195,12 @@
       "digest": "sha256:25e58450eddb399fe88ad7e9"
     },
     "15-operations-runbook.md": {
-      "reviewedOn": "2026-12-01",
+      "reviewedOn": "2026-12-02",
       "watches": [
         "docs/operations/production-deployment.md",
         "aimeat/deploy/aimeat.service"
       ],
-      "digest": "sha256:3c0e5846dc6aaae5e310757a"
+      "digest": "sha256:27b7fd4e552c1db5fa921a65"
     },
     "16-known-limitations.md": {
       "reviewedOn": "2026-11-26",
@@ -224,7 +224,7 @@
       "digest": "sha256:99a08baa2840444c88662167"
     },
     "18-scope-and-deployment-patterns.md": {
-      "reviewedOn": "2026-12-01",
+      "reviewedOn": "2026-12-02",
       "watches": [
         "aimeat/src/services/schedule/fire-claim.ts",
         "aimeat/src/services/once-only-step.ts",
@@ -251,7 +251,7 @@
         "aimeat/src/services/workflow/engine-lock.ts",
         "aimeat/src/services/ephemeral-claims.ts"
       ],
-      "digest": "sha256:6f000c9a75901f7e58284d55"
+      "digest": "sha256:538cafe02d9c1ac6f1bbe7f7"
     },
     "README.md": {
       "reviewedOn": "2026-11-04",
@@ -325,7 +325,7 @@
       "aimeat/deploy/aimeat.service": "e43be11816ba9577",
       "aimeat/Dockerfile": "ef8fcf55b8d35181",
       "aimeat/src/services/ai/openrouter-region.ts": "35855149762a3935",
-      "docs/operations/production-deployment.md": "e43ca7a19a277312",
+      "docs/operations/production-deployment.md": "080258d2ff61ae93",
       "aimeat/src/services/connections/providers-files.ts": "da32d7a599fad1c0",
       "aimeat/src/services/connections/providers-calendar.ts": "1b7f34dbf07e1234",
       "aimeat/src/server-bootstrap/drain.ts": "742832ec688b9b52"
@@ -452,7 +452,7 @@
       "aimeat/src/tool-catalog/definitions/compliance.ts": "b58ab66f4ea898ae"
     },
     "15-operations-runbook.md": {
-      "docs/operations/production-deployment.md": "e43ca7a19a277312",
+      "docs/operations/production-deployment.md": "080258d2ff61ae93",
       "aimeat/deploy/aimeat.service": "e43be11816ba9577"
     },
     "16-known-limitations.md": {
@@ -504,7 +504,7 @@
       "aimeat/src/config/private-host.ts": "a29cc0391a3a29f0",
       "docs/operations/federation.md": "20a4413865f94c1e",
       "docs/coding-guidelines/environment-configs.md": "15c681d86fd6391b",
-      "aimeat/security/process-local-baseline.json": "e00f77c567cada13",
+      "aimeat/security/process-local-baseline.json": "5ff2996cf4897c53",
       "aimeat/src/storage/providers/postgres-kysely/migrate.ts": "a781a101482401fe",
       "aimeat/src/services/maintenance-cache.ts": "404838b62fc539a8",
       "aimeat/src/server-bootstrap/drain.ts": "742832ec688b9b52",

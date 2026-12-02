@@ -24,8 +24,10 @@ import { readFileSync, statSync } from 'node:fs';
 import { join, normalize, sep } from 'node:path';
 
 /** The joined text of each bundle this process has built, by content hash. */
+// process-local: nothing breaks; another process rebuilds a bundle it lacks from the shell (stylesheetBundle), and the same files give the same hash.
 const bundles = new Map<string, string>();
 /** Each run's hash, by the run's paths and their files' size and mtime, so an unchanged run is not re-read. */
+// process-local: a per-process cache of the map above; each process fills its own.
 const runHashes = new Map<string, string>();
 
 const LINK = /<link rel="stylesheet" href="(\/(?!\/)[^"?]+\.css)(?:\?v=[^"]*)?">/;
