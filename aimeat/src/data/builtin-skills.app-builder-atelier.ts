@@ -13,6 +13,8 @@
  * @structure APP_BUILDER_ATELIER_SKILL_ENTRY
  * @usage import { APP_BUILDER_ATELIER_SKILL_ENTRY } from './builtin-skills.app-builder-atelier.js';
  * @version-history
+ *   2026-12-03 — Step 1, ADDITIVE: the name is the address, chosen once: clear, descriptive English,
+ *     a valid subdomain label, refused otherwise with APP_NAME_INVALID (services/app/new-app-name.ts).
  *   2026-11-28 — Step 4 names the sections `lib-auth`, `lib-data`, `lib-i18n` and `lib-fmt`
  *     (services/builder/lib-reference.ts): every builder searched aimeat-auth.js for the session's shape.
  *   2026-11-28 — Step 9: terms and privacy pages by who the app is offered to, never for an app
@@ -325,6 +327,13 @@ changed after you fetched it says so.
    finest, or with no answer, all of it.
    **WHEN THE PERSON HAS ALREADY ANSWERED AND TOLD YOU TO DECIDE**, ask nothing and draw no layouts: write the plan once with \`structure_set\`, your own choices each \`"state": "done"\`, and build.
    **WHO THE APP IS FOR IS SETTLED FIRST, EVEN THEN.** Your first sentence says who opens the app (only the owner, a named group, or anyone) and whose each kind of data is (each person's own, one set the group shares, or public), as you read the order. When the order does not say who uses the app, ask that one question and wait: an app for one person and an app a group shares keep their data in different places, and changing it later means moving the data.
+   **THE NAME IS THE ADDRESS, CHOSEN ONCE.** A new app's filename without .html becomes its address
+   (<name>.apps.<host>) and the prefix of its memory keys, and it never changes after the first
+   publish. Make it clear, descriptive English words that say what the app does, lowercase and joined
+   by hyphens: a-z, 0-9 and -, 2 to 63 characters, no hyphen at either end (\`team-calendar.html\`,
+   \`recipe-box.html\`; never \`app1\`, \`test\`, \`new-app\` or words in another language). The display
+   \`name\` is clear, descriptive English too. The node refuses any other filename for a new app with
+   APP_NAME_INVALID and a \`suggested\` name, at the plan, the draft, the fork and the publish.
    **START THE STRUCTURE PAGE BEFORE THE FIRST QUESTION** on a new app: pick a filename, call
    \`aimeat_app_manage\` \`{ action: "structure_set", filename, name, purpose, proposals }\` and put
    \`page_url\` from the answer in your first message. Unless the level is \`proto\`,

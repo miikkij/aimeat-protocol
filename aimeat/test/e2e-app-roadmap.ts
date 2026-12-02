@@ -10,6 +10,8 @@
  *   shared app the person who loses by the silence is somebody else.
  * @usage pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-app-roadmap
  * @version-history
+ *   2026-12-03 — The punctuation-collision case asserts that a new app named a.b.html is refused
+ *     (APP_NAME_INVALID); the key separation for apps published before is a unit test now.
  *   2026-10-20 — Imports the MCP SDK v2 packages (@modelcontextprotocol/server, /node, /client) in place of @modelcontextprotocol/sdk, through the official codemod (SDK v2 migration step 4b).
  *   2026-10-05 — The connector case takes aimeat_app_draft_publish from the whole connector (registerAllTools):
  *     it runs its CLI dispatch definition now (secaudit 2026-10, M3).
@@ -251,21 +253,13 @@ await test('roadmap writes require an existing app', async () => {
     assert(result.status === 404, `missing app ${result.status}`);
 });
 
-await test('punctuation collisions do not transfer development rights or roadmaps', async () => {
-    for (const filename of ['a.b.html', 'a-b.html']) {
-        const pub = await publish(owner.token, filename, filename);
-        assert(pub.status === 201, `setup ${pub.status}`);
-    }
-    await json(`/v1/apps/${owner.name}/a.b.html/dev-grants/${builder.name}`, {
-        method: 'PUT', headers: auth(owner.token), body: JSON.stringify({ level: 'publisher' }),
-    });
-    const escaped = await publish(builder.token, 'a-b.html', 'unauthorized', { owner: owner.name, roadmap: 'Should not land.' });
-    assert(escaped.status === 403, `colliding grant ${escaped.status}`);
-    await json(`/v1/apps/${owner.name}/a-b.html/roadmap`, {
-        method: 'POST', headers: auth(owner.token), body: JSON.stringify({ what: 'Unshared private plan.' }),
-    });
-    const other = await json(`/v1/apps/${owner.name}/a.b.html/roadmap`, { headers: auth(builder.token) });
-    assert(other.status === 200 && other.body.data.roadmap === null, 'other roadmap stays separate');
+// A new app named `a.b.html` is refused since 2026-12-03 (services/app/new-app-name.ts: a new app's
+// name is its address), so the collision can no longer be created through a publish. An app published
+// under such a name before then still exists, and test/unit/app-record-keys.test.ts holds its keys apart.
+await test('punctuation collisions cannot be created: a new app named a.b.html is refused', async () => {
+    const pub = await publish(owner.token, 'a.b.html', 'a.b.html');
+    assert(pub.status === 400 && pub.body?.error?.code === 'APP_NAME_INVALID', `a.b.html ${pub.status}: ${JSON.stringify(pub.body?.error)}`);
+    assert(pub.body?.error?.details?.suggested === 'a-b', `suggested ${JSON.stringify(pub.body?.error?.details)}`);
 });
 
 await test('colliding owner and filename boundaries stay isolated with real accounts', async () => {

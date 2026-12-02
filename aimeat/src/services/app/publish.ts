@@ -40,6 +40,8 @@
  *   });
  *   if ('refusal' in out) return res.status(out.refusal.status).json(error(...));
  * @version-history
+ *   2026-12-03 — A new HTML app whose name is not a valid subdomain label is refused, 400
+ *     APP_NAME_INVALID with a suggested name (services/app/new-app-name.ts); not a package install.
  *   2026-11-26 — The owed gate reads the design spec's open acceptance criteria, and next_steps counts
  *     them (acceptance-criteria.ts).
  *   2026-11-26 — Source `rollback` (services/app/rollback-ops.ts) is not held to the owed-documents gate;
@@ -201,6 +203,7 @@ export type { RequestedManifest, PublishAppInput, PublishAppRefusal } from './pu
 import type { PublishAppInput, PublishAppRefusal } from './publish-types.js';
 import { byAnotherAuthorsApp, tellOwnerAppPublishedByApp } from './published-by-app.js';
 import { appDataMapId, appDisplayName, isHtmlAppFile } from './app-ref.js';
+import { newAppNameRefusal } from './new-app-name.js';
 
 export interface PublishAppResult {
   roadmapHint?: string;
@@ -291,6 +294,12 @@ export async function publishApp(
   const existingVersion = await storage.getLatestVersionNumber(ownerGhii, filename);
   const isUpdate = existingVersion > 0;
   const newVersion = existingVersion + 1;
+
+  // A NEW app's name is its address and cannot change later, so it must be a valid subdomain label
+  // as it is (services/app/new-app-name.ts). A published app keeps its name, and a package install
+  // keeps the names its author shipped.
+  const badName = !isUpdate && input.source !== 'package-install' ? newAppNameRefusal(filename) : null;
+  if (badName) return badName;
 
   // The per-owner app quota, on EVERY door. The presigned door skipped it, which made the upload
   // route the recommended way past a limit the inline route enforced — the same shape of hole the

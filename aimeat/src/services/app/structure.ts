@@ -24,6 +24,8 @@
  * @structure STEP_IDS · structurePageUrl · computeStructure · readStructureFor · writePlanFor · listPlansFor
  * @usage const out = await readStructureFor(storage, config, req.auth!, { owner, filename });
  * @version-history
+ *   v1.4.0 — 2026-12-03 — Writing the plan of an app not yet published is refused, 400 APP_NAME_INVALID,
+ *     when its name cannot be the app's address (services/app/new-app-name.ts).
  *   v1.3.1 — 2026-11-28 — The requirements step counts the legal pages the app's reach calls for
  *     (legal-readiness.ts), none for an app only its owner or one organism opens.
  *   v1.3.0 — 2026-11-27 — The layout step carries the `frame` and `moments` choices, and a person's one
@@ -46,6 +48,7 @@ import { readProgramMap, NODE_READ } from '../data-map/data-map-access.js';
 import { legalReadiness } from './legal.js';
 import { readAppPlan, writeAppPlan, readPlanPatch, listAppPlansOf, allowedChoiceValues, PLAN_CHOICE_KEYS, type AppPlan, type AppPlanChoice, type PlanProposal } from './plan.js';
 import { done, refuse, type AppOpCaller, type AppOpOutcome, type AppOpRefusal } from './op-outcome.js';
+import { newAppNameRefusal } from './new-app-name.js';
 
 const FILENAME_RE = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,99}$/;
 
@@ -242,6 +245,10 @@ export async function readStructureFor(storage: Storage, config: AimeatConfig, c
 export async function writePlanFor(storage: Storage, config: AimeatConfig, caller: AppOpCaller, ref: Ref, rawBody: unknown): Promise<AppOpOutcome> {
   const t = await target(storage, config, caller, ref);
   if (!t.ok) return t;
+  // The plan of an app not yet published is where its name is chosen, so the name rule the publish
+  // applies is met here first (services/app/new-app-name.ts).
+  const badName = t.app ? null : newAppNameRefusal(ref.filename);
+  if (badName) return refuse(badName.refusal.status, badName.refusal.code, badName.refusal.message, badName.refusal.details);
   const read = readPlanPatch(rawBody);
   if (!read.ok) return refuse(400, 'INVALID_INPUT', read.message);
   const expected = (rawBody as Record<string, unknown> | null)?.expected_revision;

@@ -16,8 +16,12 @@
  *   - Phase 1: fixtures (two owners, an agent of each, an app with a tool manifest)
  *   - Phase 2: the designed use (REST path, MCP read and call, publish by the bare name, PATCH, DELETE)
  *   - Phase 3: the refusals (another owner's prefix, another owner's PATCH and DELETE)
+ *   - Phase 4: a new app's name is its address (services/app/new-app-name.ts): the publish, the draft,
+ *     the plan, the fork and the MCP publish refuse a name that cannot be a subdomain, with a
+ *     suggested name, and an app already published keeps its name
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=app-ref-bare-name
  * @version-history
+ *   v1.1.0 — 2026-12-03 — Phase 4 (wish-appin-nimi-selke-kuvaava-englanninkielinen-ja-aliverkkotunnu).
  *   v1.0.0 — 2026-11-20 — Initial (wish-sovelluksen-nimi-ilman-html-p-tett-kaikkialla).
  */
 
@@ -134,6 +138,52 @@ await test('10. DELETE /v1/apps/<name> by the owner removes the .html app', asyn
     assert(d.status === 200, `delete ${d.status}: ${JSON.stringify(d.body?.error)}`);
     const gone = await json(`/v1/apps/${alice.name}/${NEW}.html/news`, { headers: authed(alice.token) });
     expectRefusal(gone, 404, 'NOT_FOUND');
+});
+
+console.log('\nPhase 4 — a new app\'s name is its address');
+
+const BAD = `Team_Calendar_${STAMP}`;
+const GOOD = `team-calendar-${STAMP}`;
+
+await test('11. A new app whose name cannot be a subdomain is refused with a name that can, and nothing is stored', async () => {
+    const pub = await json('/v1/apps', { method: 'POST', headers: authed(alice.token), body: publishBody(`${BAD}.html`, 'Team calendar') });
+    expectRefusal(pub, 400, 'APP_NAME_INVALID');
+    assert(pub.body.error?.details?.suggested === GOOD, `suggested ${JSON.stringify(pub.body.error?.details)}`);
+    const none = await json(`/v1/apps/${alice.name}/${BAD}.html/news`, { headers: authed(alice.token) });
+    expectRefusal(none, 404, 'NOT_FOUND');
+    const ok = await json('/v1/apps', { method: 'POST', headers: authed(alice.token), body: publishBody(`${GOOD}.html`, 'Team calendar') });
+    assert(ok.status === 200 || ok.status === 201, `the suggested name publishes: ${ok.status} ${JSON.stringify(ok.body?.error)}`);
+});
+
+await test('12. The draft and the plan of a new app, and a fork, are refused the same way', async () => {
+    const draft = await json(`/v1/apps/${alice.name}/${BAD}.html/draft`, {
+        method: 'PUT', headers: authed(alice.token),
+        body: JSON.stringify({ content: Buffer.from('<!doctype html><title>d</title>').toString('base64'), name: 'Draft' }),
+    });
+    expectRefusal(draft, 400, 'APP_NAME_INVALID');
+    const plan = await json(`/v1/apps/${alice.name}/${BAD}.html/structure`, {
+        method: 'PUT', headers: authed(alice.token), body: JSON.stringify({ purpose: 'A calendar for the team.' }),
+    });
+    expectRefusal(plan, 400, 'APP_NAME_INVALID');
+    const fork = await json(`/v1/apps/${alice.name}/${FILE}/fork`, {
+        method: 'POST', headers: authed(alice.token), body: JSON.stringify({ new_filename: `${BAD}.html` }),
+    });
+    expectRefusal(fork, 400, 'APP_NAME_INVALID');
+});
+
+await test('13. aimeat_app_publish refuses it too and says the name that passes', async () => {
+    const out = await callTool(session, 'aimeat_app_publish', {
+        filename: BAD, name: 'Team calendar', description: 'A calendar for the team',
+        content: '<!doctype html><title>Team calendar</title><h1>Team calendar</h1>',
+        ai_provenance: { level: 'ai-generated', model: 'e2e-test-model' },
+    });
+    assert(out.isError && /APP_NAME_INVALID|cannot be this app's name/.test(out.text) && out.text.includes(GOOD), `expected the name refusal: ${out.text.slice(0, 400)}`);
+});
+
+await test('14. An app already published keeps publishing under its name (the rule is for new apps)', async () => {
+    const pub = await json('/v1/apps', { method: 'POST', headers: authed(alice.token), body: publishBody(`${GOOD}.html`, 'Team calendar two') });
+    assert(pub.status === 200 || pub.status === 201, `update ${pub.status}: ${JSON.stringify(pub.body?.error)}`);
+    assert(Number(pub.body.data?.version_number ?? pub.body.data?.versionNumber) === 2, `second version: ${JSON.stringify(pub.body.data).slice(0, 300)}`);
 });
 
 finish();

@@ -21,6 +21,7 @@
  *   const checked = checkAppManageInput(input);
  *   if (!checked.ok) return toolError('INVALID_INPUT', checked.message);
  * @version-history
+ *   2026-12-03 — filename and name state the new-app name rule for structure_set (services/app/new-app-name.ts).
  *   2026-11-28 — scenarios_set, the `scenarios` field and audit's `playtest` are gone: the node opens
  *     no app in a browser of its own for a test (Jouni, 2026-11-28, after secaudit2026nov26). A
  *     criterion's check "scenario" is a walk-through the builder makes in a browser of their own.
@@ -122,7 +123,7 @@ export function uiReadQuery(detail: unknown): string {
 
 /** Every field any action takes. A field's description names the actions that read it. */
 export const APP_MANAGE_FIELDS: Record<string, ToolInputField> = {
-    filename: { type: 'string', description: 'The app\'s name, e.g. "shop" (its file name "shop.html" works too).' },
+    filename: { type: 'string', description: 'The app\'s name, e.g. "shop" (its file name "shop.html" works too). For structure_set on an app not yet published, the name becomes its address and never changes: clear, descriptive English, lowercase words joined by hyphens (a-z, 0-9 and -, 2 to 63 characters), e.g. "team-calendar"; any other is refused with APP_NAME_INVALID and a suggested name.' },
     owner: { type: 'string', description: 'The app\'s owner. Omit for your own apps; another owner\'s app needs a development grant, or is read only where the action is public.' },
     // seo
     index: { type: 'boolean', description: 'For seo: true makes the app findable in search engines, false takes it back out. Off until you ask.' },
@@ -154,7 +155,7 @@ export const APP_MANAGE_FIELDS: Record<string, ToolInputField> = {
     note: { type: 'string', description: 'For ui_set: one line on what this change was for. For member_set and builder_set: the owner\'s own note on the decision (at most 400 characters; the person does not see it). For member_request: your message to the owner, who sees it with the request. For rollback: why the version is put back, at most 400 characters; it goes into the audit log.' },
     version: { type: 'number', description: 'For ui_restore: the layout version to put back (ui_set answers with the one it replaced). For rollback: the published version number to put back, earlier than the live one (versions lists them).', zod: z.number().int().min(1) },
     // settings
-    name: { type: 'string', description: 'For settings: the app\'s display name. Changes it without a new version. For structure_set: the app\'s name while it is not published yet.' },
+    name: { type: 'string', description: 'For settings: the app\'s display name. Changes it without a new version. For structure_set: the app\'s name while it is not published yet. Clear, descriptive English.' },
     descriptions: { type: 'object', description: 'For settings: the description per language, { "fi": "…", "es": "…" }.', zod: z.record(z.string(), z.string().max(INPUT_LIMITS.description)) },
     about: { type: 'string', description: 'For settings: a longer text about the app for people, in markdown, 150 to 400 words: what it does, for whom and how it is used. The app page shows it under the description, also to a reader without JavaScript such as a search engine, headed "About this app" in the text\'s language. Write facts the app really has, and no instructions to an AI. Send about_lang with a new text. An empty string removes it.', zod: z.string().max(8000) },
     about_lang: { type: 'string', description: 'For settings: the language the about text is written in, such as "fi" or "en". The page states it to search engines.', zod: z.string().max(20) },

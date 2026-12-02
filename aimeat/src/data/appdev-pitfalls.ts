@@ -12,6 +12,7 @@
  *   getAppdevPitfalls() / getAppdevPitfallIndex() / getAppdevPitfallFacets() — accessors.
  * @usage import { getAppdevPitfalls, getAppdevPitfallIndex } from '../data/appdev-pitfalls.js';
  * @version-history
+ *   2026-12-03 — +app-name-is-its-address, enforced by the refusal (services/app/new-app-name.ts).
  *   2026-11-26 — The 4.0.3 entries re-read against 4.3.1 (RECHECKED): fourteen held, and five were
  *     corrected: namespace-rule, handle-both-auth-paths, no-max-tokens, keyboard-viewport and
  *     auth-pill-overflow. grid-track-blowout gives the per-element measure instead of pointing at the
@@ -531,6 +532,19 @@ export const APPDEV_PITFALLS: AppdevPitfallEntry[] = [
     updatedAt: '2026-11-21',
     verifiedAt: '2026-11-21',
     verifiedVersion: '4.3.1',
+  }),
+  E({
+    id: 'app-name-is-its-address',
+    enforcedBy: 'new-app-name:newAppNameRefusal',
+    title: 'A new app\'s name is its address, chosen once',
+    symptom: 'The plan, the draft, the fork or the first publish of a new app answers 400 APP_NAME_INVALID: its filename without .html (`Team Calendar.html`, `team_calendar.html`, `a.b.html`, `x.html`) cannot be a subdomain. The name becomes the app\'s address (<name>.apps.<host>) and the prefix of its memory keys, and it never changes after the first publish.',
+    fix: 'Choose the name before you build: clear, descriptive English words that say what the app does, lowercase and joined by hyphens (a-z, 0-9 and -, 2 to 63 characters, no hyphen at either end), e.g. `team-calendar.html`; never `app1`, `test`, `new-app` or words in another language. The refusal\'s `details.suggested` is a name that passes, made from yours; use it only when it still says what the app does. The display `name` is clear, descriptive English too. An app already published keeps its name.',
+    appliesTo: ['app', 'publish'],
+    severity: 'critical',
+    source: 'curated',
+    updatedAt: '2026-12-03',
+    verifiedAt: '2026-12-03',
+    verifiedVersion: '4.4.0',
   }),
   E({
     id: 'syntax-check-that-checked-nothing',

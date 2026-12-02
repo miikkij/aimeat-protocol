@@ -5,6 +5,8 @@
  * @description Operating handbook for the v2 `appdev` surface (/v2/mcp/appdev · `aimeat connect serve
  *   --surface appdev`). Self-contained; tool list mirrors MCP_SURFACES.appdev.
  * @version-history
+ *   2026-12-03 — The structure-page paragraph states the new-app name rule: clear, descriptive English,
+ *     a valid subdomain label, refused otherwise with APP_NAME_INVALID (services/app/new-app-name.ts).
  *   2026-11-28 — The package repository line says a grant is bound to the node's key and names action
  *     `rebind` (secaudit2026nov26).
  *   2026-11-28 — The criteria line names `still_hold`, for a line checked again after an update.
@@ -484,6 +486,11 @@ lets them pick a layout and a look by seeing them. It exists from the first mome
 or publish. When you start a new app, call \`aimeat_app_manage\` \`structure_set\` with \`filename\`,
 \`name\`, \`purpose\` and two or three layouts you drew for the app in \`proposals.layout\` (the page
 shows them as sketches beside the node's presets), and give the person \`page_url\` from the answer.
+The filename is chosen once: without .html it becomes the app's address and never changes, so it is
+clear, descriptive English that says what the app does, lowercase words joined by hyphens (a-z, 0-9
+and -, 2 to 63 characters, for example \`team-calendar.html\`), and the display \`name\` is clear,
+descriptive English too. Any other filename for a new app is refused with APP_NAME_INVALID and a
+\`suggested\` name, at the plan, the draft, the fork and the publish.
 Write \`data\` after the
 data map questions and \`now\` while you build. Before you build the screens, read \`structure\`: a
 choice with state \`waiting\` is the person's, so build it and write the same value with state

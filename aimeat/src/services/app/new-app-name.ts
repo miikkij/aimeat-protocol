@@ -1,0 +1,79 @@
+/**
+ * @file src/services/app/new-app-name.ts
+ * @author Jouni Miikki
+ * SPDX-License-Identifier: MIT
+ * @description The name rule for a NEW HTML app. The filename without `.html` becomes the app's
+ *   own address, `<name>.<appHost>` (services/subdomain/names.ts ensureAppSubdomain), and it is also
+ *   the prefix of the app's memory keys, so it cannot change after the first publish. A new app's
+ *   name is therefore a valid subdomain label as it is: lowercase a-z, 0-9 and hyphens, 2 to 63
+ *   characters, no hyphen at either end, and not a draft label. Before this rule the node turned any
+ *   filename into a label by itself (autoLabelCandidates), so `Uusi Sovellus.html` was published and
+ *   answered at `uusi-sovellus` without the builder learning that the two differ.
+ *
+ *   The rule refuses; it does not rewrite. The refusal carries `suggested`, a name that passes, so the
+ *   caller can publish again in one step. That the words are English, clear and descriptive is the
+ *   builder's guidance (NEW_APP_NAME_GUIDANCE); no code can judge it.
+ *
+ *   Only a new app is held to it. An app already published keeps its filename, its address and its
+ *   data, whatever the name looks like, and a package install keeps the names its author shipped.
+ * @structure
+ *   - NEW_APP_NAME_GUIDANCE — the rule in one sentence, for prompts, skills and refusals
+ *   - suggestAppName(filename) — a name that passes, made from the one given
+ *   - newAppNameRefusal(filename) — the 400 APP_NAME_INVALID refusal, or null
+ * @usage
+ *   const bad = isUpdate ? null : newAppNameRefusal(filename);
+ *   if (bad) return bad;
+ * @version-history
+ *   v1.0.0 — 2026-12-03 — Created (wish-appin-nimi-selke-kuvaava-englanninkielinen-ja-aliverkkotunnu).
+ */
+import { SUBDOMAIN_RE, draftBaseLabel } from '../subdomain/names.js';
+import { appDisplayName, isHtmlAppFile } from './app-ref.js';
+import type { PublishAppRefusal } from './publish-types.js';
+
+/** The rule as a builder reads it. One wording, used by the refusal and by the guidance. */
+export const NEW_APP_NAME_GUIDANCE =
+  'A new app\'s filename without .html becomes its address (<name>.apps.<host>) and cannot change later, '
+  + 'so choose it once: clear, descriptive English words that say what the app does, lowercase, joined by '
+  + 'hyphens (a-z, 0-9 and -, 2 to 63 characters, no hyphen at either end), for example "team-calendar" '
+  + 'or "recipe-box", never "app1", "test" or "new-app". The display name is clear, descriptive English too.';
+
+/** Leading and trailing hyphens removed, in linear time. */
+function trimHyphens(s: string): string {
+  let start = 0;
+  let end = s.length;
+  while (start < end && s.charCodeAt(start) === 45) start++;
+  while (end > start && s.charCodeAt(end - 1) === 45) end--;
+  return s.slice(start, end);
+}
+
+/**
+ * A name that passes the rule, made from the one given: accents dropped (ä → a), lowercase, every
+ * run of other characters one hyphen, cut to 63. `.html` is not part of it.
+ */
+export function suggestAppName(filename: string): string {
+  const base = appDisplayName(filename)
+    .normalize('NFKD').replace(/[̀-ͯ]/g, '')
+    .toLowerCase().replace(/[^a-z0-9]+/g, '-');
+  const name = trimHyphens(trimHyphens(base).slice(0, 63));
+  return name.length >= 2 ? name : trimHyphens(`app-${name}`) || 'app-name';
+}
+
+/**
+ * The refusal for a new HTML app whose name cannot be its address, or null when it can. A name with
+ * no extension at all is an HTML app's (the node stores `notes` as `notes.html`); a file of another
+ * kind gets no address and is not held to the rule.
+ */
+export function newAppNameRefusal(filename: string): PublishAppRefusal | null {
+  if (!isHtmlAppFile(filename) && filename.includes('.')) return null;
+  const name = appDisplayName(filename);
+  if (SUBDOMAIN_RE.test(name) && draftBaseLabel(name) === null) return null;
+  const suggested = suggestAppName(filename);
+  return {
+    refusal: {
+      status: 400, code: 'APP_NAME_INVALID',
+      message: `"${name}" cannot be this app's name. ${NEW_APP_NAME_GUIDANCE} `
+        + `Publish it again as "${suggested}" if that says what the app does, or choose a better English name.`,
+      details: { name, suggested, rule: NEW_APP_NAME_GUIDANCE },
+    },
+  };
+}

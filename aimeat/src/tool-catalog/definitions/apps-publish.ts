@@ -8,6 +8,8 @@
  *   so the catalog order is what it was.
  * @usage imported by ./organisms-workspaces-apps.ts
  * @version-history
+ *   2026-12-03 — The tools that can create an app state the new-app name rule (NEW_APP_NAME_NOTE,
+ *     services/app/new-app-name.ts) on filename and new_filename; the display name is English.
  *   2026-12-02 — aimeat_image_generate names the AI models page for the image model, not "Profile > OpenRouter".
  *   2026-11-27 — aimeat_app_draft_seed takes `template`: a genre or a shell the node ships as the source.
  *   2026-11-20 — The app is named without `.html` in every example (services/app/app-ref.ts).
@@ -81,6 +83,12 @@ const DRAFT_NOTICE_INPUT = {
     },
 } as const;
 
+/**
+ * The new-app name rule in one clause, on every tool that can create an app
+ * (services/app/new-app-name.ts holds the rule and the wording of its refusal).
+ */
+const NEW_APP_NAME_NOTE = 'A NEW app\'s name is its address and never changes: clear, descriptive English that says what the app does, lowercase words joined by hyphens (a-z, 0-9 and -, 2 to 63 characters), e.g. "team-calendar". Any other new name is refused with APP_NAME_INVALID and a suggested name.';
+
 export const appPublishTools = [
     {
         name: 'aimeat_app_publish',
@@ -97,8 +105,8 @@ export const appPublishTools = [
             roadmap: { type: 'string', description: 'What this version changes. Required when the app is shared with another developer.' },
             ...SPEC_GATE_INPUT,
             ...aiProvenanceCatalogInput,
-            filename: { type: 'string', required: true, description: 'The app\'s name, e.g. "starwars". A name you already use updates that app; a new name without an extension is stored as "starwars.html". Alphanumeric, dots, hyphens, underscores.' },
-            name: { type: 'string', required: true, description: 'Display name shown in the catalogue.' },
+            filename: { type: 'string', required: true, description: 'The app\'s name, e.g. "team-calendar". A name you already use updates that app; a new name without an extension is stored as "team-calendar.html". ' + NEW_APP_NAME_NOTE },
+            name: { type: 'string', required: true, description: 'Display name shown in the catalogue: clear, descriptive English.' },
             content: { type: 'string', description: 'The app HTML as plain text; the tool encodes it. Omit both content fields for upload mode. Use @file:path with the CLI fallback.' },
             content_base64: { type: 'string', description: 'Already base64-encoded HTML, if you did the encoding yourself. Give this or content, not both.' },
             description: { type: 'string', description: 'Short description.' },
@@ -170,7 +178,7 @@ export const appPublishTools = [
         input: {
             owner: { type: 'string', required: true, description: 'Owner name of the source app.' },
             filename: { type: 'string', required: true, description: 'Filename of the source app.' },
-            new_filename: { type: 'string', required: true, description: 'Filename for the fork in your catalogue.' },
+            new_filename: { type: 'string', required: true, description: 'Filename for the fork in your catalogue, e.g. "team-calendar.html". ' + NEW_APP_NAME_NOTE },
             version: { type: 'number', description: 'Source version to fork (default: latest).' },
             access_code: { type: 'string', description: 'The access code of a source app behind one, the code that opens it. Not needed for your own app.' },
         },
@@ -185,7 +193,7 @@ export const appPublishTools = [
         surfaces: ['appdev'],
         input: {
             owner: { type: 'string', description: 'App owner. Omit for your own apps; another owner requires a development grant.' },
-            filename: { type: 'string', required: true, description: 'The app this draft stages, e.g. "drumpad" (its file name "drumpad.html" works too; a new name is stored as "drumpad.html").' },
+            filename: { type: 'string', required: true, description: 'The app this draft stages, e.g. "drumpad" (its file name "drumpad.html" works too; a new name is stored as "drumpad.html"). ' + NEW_APP_NAME_NOTE },
             // Base64 under both names: the connector and the shell have read `content` as base64 since
             // the tool was written, and the node's MCP named it content_base64. One of the two is needed.
             content: { type: 'string', description: 'Base64-encoded HTML of the draft (the next version to test). Give this or content_base64. Use @file:path with the CLI fallback.' },
@@ -244,7 +252,7 @@ export const appPublishTools = [
         surfaces: ['appdev'],
         input: {
             owner: { type: 'string', description: 'App owner. Omit for your own apps; another owner requires a development grant.' },
-            filename: { type: 'string', required: true, description: 'The app this draft stages, e.g. "pong" (its file name "pong.html" works too; a new name is stored as "pong.html").' },
+            filename: { type: 'string', required: true, description: 'The app this draft stages, e.g. "pong" (its file name "pong.html" works too; a new name is stored as "pong.html"). ' + NEW_APP_NAME_NOTE },
             content: { type: 'string', required: true, description: 'The text to write. Plain UTF-8, not base64.' },
             mode: { type: 'string', enum: ['append', 'replace'], description: 'append (default) adds to the end; replace overwrites the whole draft.' },
             expected_size_bytes: { type: 'number', description: 'Refuse unless the draft is currently this many bytes. Guards a multi-call build against a lost update.', zod: z.number().int().nonnegative() },
@@ -294,7 +302,7 @@ export const appPublishTools = [
         surfaces: ['appdev'],
         input: {
             owner: { type: 'string', description: 'App owner. Omit for your own apps; another owner requires a development grant.' },
-            filename: { type: 'string', required: true, description: 'The draft slot to write into.' },
+            filename: { type: 'string', required: true, description: 'The draft slot to write into. ' + NEW_APP_NAME_NOTE },
             from_filename: { type: 'string', description: 'The published app to copy from. Defaults to filename.' },
             version: { type: 'number', description: 'Which published version. Defaults to the newest.', zod: z.number().int().min(1) },
             template: { type: 'string', description: 'In place of from_filename and version: the id of a genre or a shell this node ships (aimeat_app_template_list names them, e.g. "genre-workbench", "shell-atelier"). Its page is copied into the draft slot.', zod: z.string().min(1).max(80) },

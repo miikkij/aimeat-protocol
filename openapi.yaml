@@ -42221,6 +42221,9 @@ paths:
         agent face (not on a quick prototype or a declared presentation), or a `roadmap` line for the
         update; `error.details.missing` names each item and `error.details.how` how to write it.
         The node setting `apps.owed_on_publish` = `warn` lets the update through instead.
+        A NEW HTML app whose name without .html is not a valid subdomain label answers
+        `400 APP_NAME_INVALID` and stores nothing; `error.details.suggested` is a name that passes.
+        The same rule refuses the draft and the plan of an app not yet published, and a fork.
       tags: [Apps]
       security:
         - BearerAuth: []
@@ -42234,11 +42237,13 @@ paths:
               properties:
                 owner: { type: string, description: App owner. Omit for your own catalogue; another owner requires a development grant. }
                 roadmap: { type: string, minLength: 3, maxLength: 600, description: What this version changes. Required for shared apps on inline and presigned paths. }
-                filename: { type: string }
+                filename:
+                  type: string
+                  description: The app's file, for example team-calendar.html. A NEW HTML app's name without .html becomes its address and never changes, so it must be a valid subdomain label (a-z, 0-9 and -, 2 to 63 characters, no hyphen at either end) and should be clear, descriptive English. Any other new name is refused with 400 APP_NAME_INVALID, whose details carry `suggested`. An app already published keeps its name.
                 content: { type: string, description: Base64-encoded file content (omit when mode=presigned) }
                 mode: { type: string, enum: [presigned], description: Request a presigned upload URL instead of inline content }
                 mime_type: { type: string, default: text/html }
-                name: { type: string }
+                name: { type: string, description: 'The display name in the catalogue: clear, descriptive English.' }
                 description: { type: string, description: Required for a NEW app }
                 version:
                   type: string

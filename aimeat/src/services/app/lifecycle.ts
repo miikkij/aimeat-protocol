@@ -41,6 +41,8 @@
  *   const out = await forkApp(storage, config, { source, callerOwner, callerGhii, callerGaii, newFilename });
  *   if ('refusal' in out) { res.status(out.refusal.status).json(error(...)); return; }
  * @version-history
+ *   v1.16.0 — 2026-12-03 — The draft of a new app and a fork are refused, 400 APP_NAME_INVALID, when the
+ *     name cannot be the app's address (services/app/new-app-name.ts), as the publish refuses it.
  *   v1.15.1 — 2026-11-20 — The app name comes from services/app/app-ref.ts (appDisplayName) instead
  *     of a regex of this file's own; no change in behaviour.
  *   v1.15.0 — 2026-11-19 — removeWholeApp: the whole-app half of deleteOwnedApp, extracted unchanged,
@@ -148,6 +150,7 @@ import type { PublishAsk } from '../publish-requests/ask.js';
 import { removeAppLeftovers } from './delete-sweep.js';
 import { managedIntakeForms } from './intake-forms.js';
 import { appDisplayName } from './app-ref.js';
+import { newAppNameRefusal } from './new-app-name.js';
 export { resolveAppOwnerScope, type AppOwnerScope } from './owner-scope.js';
 
 /**
@@ -255,6 +258,10 @@ export async function stageAppDraft(
   // The live app's manifest is the base, so a draft that only changes the HTML keeps its name,
   // description, category and icon.
   const live = await storage.getApp(ownerGhii, filename);
+  // The draft of a NEW app is held to the name rule the publish applies (services/app/new-app-name.ts),
+  // so the builder learns it before the app is built rather than at the end.
+  const badNewName = live ? null : newAppNameRefusal(filename);
+  if (badNewName) return badNewName;
   const base = live?.manifest;
   // A stated display version is judged by the rule the publish applies; the live app's own is not.
   const badVersion = requested.version !== base?.version ? appDisplayVersionRefusal(requested.version) : null;
@@ -491,6 +498,9 @@ export async function forkApp(
       },
     };
   }
+  // A fork is a new app, so its name is its address too (services/app/new-app-name.ts).
+  const badNewName = newAppNameRefusal(newFilename);
+  if (badNewName) return badNewName;
 
   // A fork is a NEW app in the caller's catalogue — refuse to shadow an app they already own by that
   // filename. To update one, publish; do not fork.
