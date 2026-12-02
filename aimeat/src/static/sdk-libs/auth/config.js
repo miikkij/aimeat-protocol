@@ -10,6 +10,7 @@
  *   AUTH_PROVIDERS · PROVIDER_ICONS.
  * @usage import { NODE_URL, APEX_URL, AUTH_PROVIDERS, appDeclaredScopes } from './config.js';
  * @version-history
+ *   v1.6.0 — 2026-12-02 — SIGN_IN_BAND: the band beside the sign-in dialog that names the server, from the auth prelude.
  *   v1.4.0 — 2026-11-11 — signInText(kind, lang): the operator's sign-in headline and line per language, from the auth prelude.
  *   v1.5.0 — 2026-11-28 — OPERATOR_CONTACT: the node's public contact address, read from the auth prelude.
  *   v1.3.0 — 2026-11-02 — PASSWORD_SIGN_IN: the node's password sign-in policy, read from the auth prelude.
@@ -80,6 +81,17 @@ export function signInText(kind, lang) {
   var v = byLang && byLang[String(lang || '').slice(0, 2).toLowerCase()];
   return typeof v === 'string' ? v : '';
 }
+
+// The vertical band beside the sign-in dialog that names this server (auth.sign_in_band, for example
+// DEMO, STORE or the organisation's name) and its colour (auth.sign_in_band_color), or null when the
+// operator set no word. An unknown colour reads as black, the default.
+export const SIGN_IN_BAND = (function () {
+  var b = window.__AIMEAT_AUTH_CFG__ && window.__AIMEAT_AUTH_CFG__.signInBand;
+  var text = b && typeof b.text === 'string' ? b.text.trim().slice(0, 24) : '';
+  if (!text) return null;
+  var color = b && (b.color === 'red' || b.color === 'blue') ? b.color : 'black';
+  return { text: text, color: color };
+})();
 
 // The node's public contact address (the first site.contacts email, which the public pages already
 // print), or '' when the node publishes none. The password reset step names it for an account that

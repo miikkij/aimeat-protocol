@@ -494,6 +494,15 @@
      "plain": "The sign-in dialog in the node's own words The operator writes the headline of the sign-in dialog and the line under it in each language, so the dialog says what a person signs in to: a store says \"Sign in to the AIMEAT store\" and asks for the address the order was made with. A language left empty keeps the dialog's own text. The change shows the next time the dialog opens, with no restart. Limits: English, Finnish and Spanish; plain text of one line, at most 200 characters; the sign-in side only, the create-account side keeps its own words; a page that opens the dialog with its own reason line keeps that line. auth.sign_in_title_en, _fi, _es and auth.sign_in_line_en, _fi, _es (AIMEAT_SIGN_IN_TITLE_*, AIMEAT_SIGN_IN_LINE_*), PUT /v1/admin/config, aimeat_admin_config_set"
     },
     {
+     "slug": "g-2-the-sign-in-dialog-band-that-names-the-server",
+     "cells": [
+      "<strong>The sign-in dialog band that names the server</strong>",
+      "A vertical band at the left of the sign-in dialog carries one word, so a person sees at once which server they sign in to: DEMO on a demo server, STORE on the store, the organisation's name on its own server. The letters stand one under the other and grow or shrink with the dialog's height; on a phone the band lies across the top. The operator picks the word and a colour (black, red or blue); the change shows the next time the dialog opens, with no restart. Limits: one word or name of at most 24 characters, shown in capitals; empty shows no band, which is the default; the same word in every language.",
+      "<code>auth.sign_in_band</code>, <code>auth.sign_in_band_color</code> (<code>AIMEAT_SIGN_IN_BAND</code>, <code>AIMEAT_SIGN_IN_BAND_COLOR</code>), <code>PUT /v1/admin/config</code>, <code>aimeat_admin_config_set</code>"
+     ],
+     "plain": "The sign-in dialog band that names the server A vertical band at the left of the sign-in dialog carries one word, so a person sees at once which server they sign in to: DEMO on a demo server, STORE on the store, the organisation's name on its own server. The letters stand one under the other and grow or shrink with the dialog's height; on a phone the band lies across the top. The operator picks the word and a colour (black, red or blue); the change shows the next time the dialog opens, with no restart. Limits: one word or name of at most 24 characters, shown in capitals; empty shows no band, which is the default; the same word in every language. auth.sign_in_band, auth.sign_in_band_color (AIMEAT_SIGN_IN_BAND, AIMEAT_SIGN_IN_BAND_COLOR), PUT /v1/admin/config, aimeat_admin_config_set"
+    },
+    {
      "slug": "g-2-sign-in-with-google-microsoft-entra-id-or-casdoor",
      "cells": [
       "<strong>Sign in with Google, Microsoft Entra ID or Casdoor</strong> <span class=\"ev-mark showroom-slab--sun\">off</span>",

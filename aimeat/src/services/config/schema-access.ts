@@ -15,6 +15,9 @@
  *   switching it off makes every agent's scopes advisory, which whoever runs the node decides.
  * @structure ACCESS_CONFIG_FIELDS
  * @version-history
+ *   v1.7.0 — 2026-12-02 — auth.sign_in_band (at most 24 characters, empty = no band) and
+ *     auth.sign_in_band_color (black, red, blue), mutable: the vertical band beside the sign-in dialog that
+ *     names the server, read on every load of /v1/libs/aimeat-auth.js.
  *   v1.6.2 — 2026-11-26 — agents.operator_services says that an entry's description is required.
  *   v1.6.1 — 2026-11-26 — agents.operator_services is `jsonList`, so the Config tab edits it as JSON.
  *   v1.6.0 — 2026-11-26 — agents.operator_services (AIMEAT_OPERATOR_SERVICES, a JSON list, default none),
@@ -45,7 +48,7 @@
 // config-types.ts; config-schema.ts checks each key against AimeatConfig where it spreads the rows.
 import type { ConfigFieldShape, TightenOnly } from './field-def.js';
 import { isEmptyOrHttpUrl, oneOf } from './schema-validators.js';
-import { TWO_STEP_REQUIRED_VALUES, PASSWORD_SIGN_IN_VALUES, SIGN_IN_LOCKOUT_VALUES } from '../../config/types-account-security.js';
+import { TWO_STEP_REQUIRED_VALUES, PASSWORD_SIGN_IN_VALUES, SIGN_IN_LOCKOUT_VALUES, SIGN_IN_BAND_COLOR_VALUES } from '../../config/types-account-security.js';
 import { MCP_CAPABILITY_USE_APPROVAL_VALUES, CAPABILITY_USE_APPROVAL_LABEL } from '../../config/types-agent-access.js';
 import { isOperatorServiceList, operatorServiceProblem } from '../../config/operator-services.js';
 
@@ -82,7 +85,12 @@ type AccessKey = 'accessTtlSeconds' | 'refreshIdleDays' | 'refreshAbsoluteDays' 
   | 'casdoorOAuthEnabled' | 'casdoorOAuthEndpoint' | 'casdoorOAuthClientId' | 'casdoorOAuthClientSecret' | 'casdoorOAuthRedirectUri'
   | 'defaultEcoScopes' | 'maxEcoScopes' | 'sameOwnerAutoApprove' | 'operatorServices' | 'mcpEnforceScopes' | 'mcpTaskAfterMs'
   | 'mcpCapabilityUseApproval' | 'twoStepRequired' | 'passwordSignIn' | 'signInLockout'
-  | 'signInTitleEn' | 'signInTitleFi' | 'signInTitleEs' | 'signInLineEn' | 'signInLineFi' | 'signInLineEs';
+  | 'signInTitleEn' | 'signInTitleFi' | 'signInTitleEs' | 'signInLineEn' | 'signInLineFi' | 'signInLineEs'
+  | 'signInBand' | 'signInBandColor';
+
+/** The band's word: one line of at most 24 characters, no control characters; empty shows no band. */
+const bandText = (v: unknown): boolean => typeof v === 'string' && v.trim().length <= 24
+  && Array.from(v).every((ch) => { const c = ch.codePointAt(0) ?? 0; return c >= 0x20 && c !== 0x7f; });
 
 /** A sign-in dialog text: plain text on one line, at most 200 characters; empty keeps the built-in one. */
 const dialogText = (v: unknown): boolean => typeof v === 'string' && v.length <= 200 && !/[\r\n]/.test(v);
@@ -114,6 +122,10 @@ export const ACCESS_CONFIG_FIELDS: ConfigFieldShape<AccessKey>[] = [
 
   // ── What the sign-in dialog says (sdk-libs/auth/modal.js, carried in the aimeat-auth prelude) ──
   ...DIALOG_TEXT_ROWS,
+  { key: 'signInBand', dotPath: 'auth.sign_in_band', envVar: 'AIMEAT_SIGN_IN_BAND', type: 'string', validate: bandText, immutable: false,
+    description: 'The word on a vertical band at the left of the sign-in dialog, so a person sees at once which server they sign in to, for example DEMO, STORE or the organisation\'s name. Shown in capitals, the letters one under the other and sized to the band\'s height. Empty (default) shows no band. At most 24 characters' },
+  { key: 'signInBandColor', dotPath: 'auth.sign_in_band_color', envVar: 'AIMEAT_SIGN_IN_BAND_COLOR', type: 'string', ...oneOf(...SIGN_IN_BAND_COLOR_VALUES), immutable: false,
+    description: 'The colour of that band: black (default, white letters), red (yellow letters) or blue (white letters)' },
 
   // ── Sign in with Google ──
   { key: 'googleOAuthEnabled', dotPath: 'auth.google_enabled', envVar: 'AIMEAT_GOOGLE_OAUTH_ENABLED', type: 'boolean', validate: bool, immutable: false, applies: 'restart', description: 'Offer "Sign in with Google"' },

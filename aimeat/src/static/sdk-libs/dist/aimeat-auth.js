@@ -197,6 +197,13 @@
     var v = byLang && byLang[String(lang || "").slice(0, 2).toLowerCase()];
     return typeof v === "string" ? v : "";
   }
+  var SIGN_IN_BAND = (function() {
+    var b = window.__AIMEAT_AUTH_CFG__ && window.__AIMEAT_AUTH_CFG__.signInBand;
+    var text = b && typeof b.text === "string" ? b.text.trim().slice(0, 24) : "";
+    if (!text) return null;
+    var color = b && (b.color === "red" || b.color === "blue") ? b.color : "black";
+    return { text, color };
+  })();
   var OPERATOR_CONTACT = (function() {
     var v = window.__AIMEAT_AUTH_CFG__ && window.__AIMEAT_AUTH_CFG__.operatorContact;
     return typeof v === "string" && /^[^\s@<>"]+@[^\s@<>"]+$/.test(v) ? v : "";
@@ -1843,11 +1850,11 @@
     if (document.getElementById("aimeat-auth-pill-css")) return;
     var st = document.createElement("style");
     st.id = "aimeat-auth-pill-css";
-    var ink2 = "var(--aimeat-ink)";
+    var ink3 = "var(--aimeat-ink)";
     var paper2 = "var(--aimeat-paper)";
     var font2 = "var(--aimeat-pill-font,var(--font-showroom-body,var(--font,system-ui,sans-serif)))";
     var frame = "var(--shape-frame,2px) solid ";
-    var frameInk = "var(--shape-frame-colour," + ink2 + ")";
+    var frameInk = "var(--shape-frame-colour," + ink3 + ")";
     var frameCur = "var(--shape-frame-colour,currentColor)";
     var hot = "var(--aimeat-pill-name,var(--accent,#E8564A))";
     var labelCase = "text-transform:var(--shape-case-label,uppercase);letter-spacing:calc(var(--shape-tracking-label,.1em) * .6)";
@@ -1855,7 +1862,7 @@
     st.textContent = [
       inkVarsCss([".aimeat-auth-wrap", ".aimeat-auth-out", ".aimeat-auth-pill"]),
       ".aimeat-auth-pill{display:inline-flex;align-items:center;gap:10px;padding:4px 11px;",
-      "border:" + frame + frameInk + ";background:" + paper2 + ";color:" + ink2 + ";",
+      "border:" + frame + frameInk + ";background:" + paper2 + ";color:" + ink3 + ";",
       "border-radius:var(--aimeat-pill-radius,0);font-family:" + font2 + ";font-size:13px;line-height:1.4}",
       ".aimeat-auth-dot{display:inline-block;flex:0 0 auto;width:9px;height:9px;",
       "background:var(--aimeat-pill-live,var(--success,#10B981))}",
@@ -1879,9 +1886,9 @@
       /* Signed out: the cluster beside one quiet framed control, ink on the page in both modes. A filled
          slab here (a white block in dark mode) was louder than the page's own one loud action
          (usability review 2026-11-28). A page that sets --aimeat-pill-cta-bg still gets its fill. */
-      ".aimeat-auth-out{display:inline-flex;align-items:center;gap:10px;color:" + ink2 + "}",
+      ".aimeat-auth-out{display:inline-flex;align-items:center;gap:10px;color:" + ink3 + "}",
       ".aimeat-sign-btn{appearance:none;padding:6px 14px;background:var(--aimeat-pill-cta-bg,transparent);",
-      "color:var(--aimeat-pill-cta-fg," + ink2 + ");border:" + frame + frameInk + ";border-radius:var(--aimeat-pill-radius,0);cursor:pointer;",
+      "color:var(--aimeat-pill-cta-fg," + ink3 + ");border:" + frame + frameInk + ";border-radius:var(--aimeat-pill-radius,0);cursor:pointer;",
       "font-family:" + font2 + ";font-size:12px;font-weight:800;" + actionCase + ";line-height:1.4;",
       "transition:color .12s,border-color .12s}",
       ".aimeat-sign-btn:hover{color:" + hot + ";border-color:" + hot + "}",
@@ -1889,7 +1896,7 @@
       /* Compact: the account button, and the pill as its popover. */
       ".aimeat-auth-wrap{position:relative;display:inline-flex;align-items:center}",
       ".aimeat-auth-compact{display:none;align-items:center;gap:7px;padding:5px 11px 5px 9px;cursor:pointer;",
-      "background:" + paper2 + ";color:" + ink2 + ";border:" + frame + frameInk + ";border-radius:var(--aimeat-pill-radius,0);",
+      "background:" + paper2 + ";color:" + ink3 + ";border:" + frame + frameInk + ";border-radius:var(--aimeat-pill-radius,0);",
       "font-family:" + font2 + ";font-size:13px}",
       ".aimeat-auth-compact .cdot{width:8px;height:8px;flex:0 0 auto;background:var(--aimeat-pill-live,var(--success,#10B981))}",
       ".aimeat-auth-compact .cini{font-weight:800;letter-spacing:.3px;max-width:96px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}",
@@ -1911,7 +1918,7 @@
       ".aimeat-auth-out>.aimeat-auth-wrap{position:static}",
       ".aimeat-auth-wrap>.aimeat-ctl{position:absolute;top:calc(100% + 8px);right:0;z-index:1000;",
       "display:none!important;flex-wrap:wrap;gap:8px;padding:10px 12px;",
-      "background:" + paper2 + ";color:" + ink2 + ";border:" + frame + frameInk + ";border-radius:var(--aimeat-pill-radius,0);",
+      "background:" + paper2 + ";color:" + ink3 + ";border:" + frame + frameInk + ";border-radius:var(--aimeat-pill-radius,0);",
       "max-width:calc(100vw - 24px);box-shadow:6px 6px 0 var(--aimeat-pill-cta-shadow,var(--sun,#FFB52E))}",
       ".aimeat-auth-wrap.aimeat-open>.aimeat-ctl{display:flex!important}",
       "}"
@@ -3481,6 +3488,58 @@
     if (step && typeof step.resume === "function") step.resume(kept2.state);
   }
 
+  // src/static/sdk-libs/auth/modal-band.js
+  var ink2 = "var(--aimeat-ink)";
+  var wordmark2 = "var(--font-wordmark,'Archivo Black','Archivo',system-ui,sans-serif)";
+  var COLORS = {
+    black: ["#1A1A2E", "#FFFFFF"],
+    red: ["#B91C1C", "#FFB52E"],
+    blue: ["#1D4ED8", "#FFFFFF"]
+  };
+  function bandLetters(text) {
+    return Math.max(1, Array.from(String(text || "")).length);
+  }
+  function bandOpenHtml(anim) {
+    if (!SIGN_IN_BAND) return "";
+    var letters = Array.from(SIGN_IN_BAND.text).map(function(ch) {
+      return "<span>" + (ch === " " ? "&nbsp;" : escHtml(ch)) + "</span>";
+    }).join("");
+    return '<div class="aimeat-frame' + (anim ? " aimeat-in" : "") + '"><div class="aimeat-band aimeat-band--' + SIGN_IN_BAND.color + '" role="note" aria-label="' + escHtml(SIGN_IN_BAND.text) + '"><span class="aimeat-band-word" aria-hidden="true">' + letters + "</span></div>";
+  }
+  function bandCloseHtml() {
+    return SIGN_IN_BAND ? "</div>" : "";
+  }
+  function bandCss() {
+    if (!SIGN_IN_BAND) return "";
+    var css = [
+      // The frame carries the dialog's place on the page and its entrance; the dialog inside it neither.
+      ".aimeat-frame{--aimeat-band-w:128px;--aimeat-band-n:" + bandLetters(SIGN_IN_BAND.text) + ";display:flex;align-items:stretch;",
+      "margin:auto;width:100%;max-width:calc(420px + var(--aimeat-band-w));box-sizing:border-box}",
+      ".aimeat-frame.aimeat-in{animation:aimeatModalIn .3s ease}",
+      ".aimeat-frame .aimeat-dlg{margin:0;flex:1 1 auto;min-width:0;max-width:420px}",
+      ".aimeat-frame .aimeat-dlg.aimeat-in{animation:none}",
+      // The band shares the dialog's ink frame on three sides; its right edge is the dialog's left one.
+      ".aimeat-band{flex:0 0 var(--aimeat-band-w);box-sizing:border-box;border:3px solid " + ink2 + ";border-right:0;",
+      "container-type:size;display:flex;align-items:center;justify-content:center;overflow:hidden}",
+      // Upright letters one under the other, one line each. The first size is for a browser without
+      // container units.
+      ".aimeat-band-word{display:flex;flex-direction:column;align-items:center;white-space:nowrap;text-transform:uppercase;",
+      "font-family:" + wordmark2 + ";font-weight:400;line-height:1;letter-spacing:0;font-size:48px;",
+      "font-size:min(calc(92cqh / var(--aimeat-band-n)), 80cqw)}",
+      ".aimeat-band-word span{display:block}"
+    ];
+    Object.keys(COLORS).forEach(function(c) {
+      css.push(".aimeat-band--" + c + "{background:" + COLORS[c][0] + ";color:" + COLORS[c][1] + "}");
+    });
+    css.push(
+      "@media (max-width:560px){.aimeat-frame{flex-direction:column;max-width:420px}",
+      ".aimeat-band{flex:0 0 auto;height:56px;border-right:3px solid " + ink2 + ";border-bottom:0;container-type:inline-size}",
+      // A letter and its gap take about one em across, so a long name gets smaller letters here too.
+      ".aimeat-band-word{flex-direction:row;gap:.14em;font-size:30px;font-size:min(30px, calc(100cqw / var(--aimeat-band-n)))}}"
+    );
+    return css.join("");
+  }
+
   // src/static/sdk-libs/auth/modal.js
   var NODE_HOST = (function() {
     try {
@@ -3576,7 +3635,7 @@
         var idm = /\bid="([^"]+)"/.exec(input);
         return '<div class="aimeat-field"><label class="aimeat-label"' + (idm ? ' for="' + idm[1] + '"' : "") + "><span>" + escHtml(label) + "</span>" + (opt ? '<span class="aimeat-opt">' + escHtml(opt) + "</span>" : "") + "</label>" + input + (hint || "") + "</div>";
       }
-      return "<style>" + MODAL_CSS + '</style><div class="aimeat-scrim"><div class="aimeat-dlg' + (anim ? " aimeat-in" : "") + '"><div class="aimeat-head"><div class="aimeat-crumb"><div class="aimeat-brand"><span class="aimeat-mark">AIME' + HEART_SVG + "<b>AT</b></span>" + (NODE_HOST ? '<span class="aimeat-host">' + escHtml(NODE_HOST) + " /</span>" : "") + '</div><div class="aimeat-crumb-right">' + (pageLangSwitch ? "" : '<div class="aimeat-langsw" role="group" aria-label="' + escHtml(i2.switchLanguage || "Language") + '">' + MODAL_LANGS.map(function(l) {
+      return "<style>" + MODAL_CSS + bandCss() + '</style><div class="aimeat-scrim">' + bandOpenHtml(anim) + '<div class="aimeat-dlg' + (anim ? " aimeat-in" : "") + '"><div class="aimeat-head"><div class="aimeat-crumb"><div class="aimeat-brand"><span class="aimeat-mark">AIME' + HEART_SVG + "<b>AT</b></span>" + (NODE_HOST ? '<span class="aimeat-host">' + escHtml(NODE_HOST) + " /</span>" : "") + '</div><div class="aimeat-crumb-right">' + (pageLangSwitch ? "" : '<div class="aimeat-langsw" role="group" aria-label="' + escHtml(i2.switchLanguage || "Language") + '">' + MODAL_LANGS.map(function(l) {
         return '<button type="button" class="aimeat-lang' + (lang2 === l ? " active" : "") + '" data-lang="' + l + '">' + l.toUpperCase() + "</button>";
       }).join("") + "</div>") + '<button type="button" id="aimeat-close-btn" class="aimeat-close" aria-label="' + escHtml(i2.closeDialog || "Close") + '"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13"></path></svg></button></div></div><h2 class="aimeat-headline">' + escHtml(isReg ? i2.headlineNew || "Welcome in." : signInText("title", lang2) || (signInOnly || linkFirst) && i2.loginLinkTitleFirst || i2.headlineReturning || "Welcome back.") + '</h2><p class="aimeat-line">' + escHtml(opts.line || (isReg ? i2.lineNew || "Pick a username and password." : signInText("line", lang2) || (signInOnly || linkFirst) && i2.loginLinkDescFirst || i2.descReturning || "Enter the username or email you signed up with.")) + "</p>" + (noRegister ? "" : '<div class="aimeat-tabs" role="tablist"><button type="button" role="tab" class="aimeat-tab' + (isReg ? "" : " active") + '" data-tab="signin" aria-selected="' + (isReg ? "false" : "true") + '">' + escHtml(i2.tabSignIn || "Sign in") + '</button><button type="button" role="tab" class="aimeat-tab' + (isReg ? " active" : "") + '" data-tab="register" aria-selected="' + (isReg ? "true" : "false") + '">' + escHtml(i2.tabRegister || "Create account") + "</button></div>") + '</div><div id="aimeat-modal-body" class="aimeat-body"><div id="aimeat-tab-signin"' + (isReg ? ' style="display:none"' : "") + ">" + passkeyButtonHtml(i2) + '<form id="aimeat-pw-form" class="aimeat-form" novalidate' + (passwordOff ? ' style="display:none"' : "") + ">" + operatorsOnlyNoteHtml(i2, !!passkeyButtonHtml(i2)) + field(
         i2.identifierLabel || "Username or email",
@@ -3608,7 +3667,7 @@
         i2.displayNameOptional || "optional"
       ) + (EMAIL_REQUIRED || EMAIL_LOGIN ? "" : '<p class="aimeat-hint">' + escHtml(i2.registerNoEmailNote || "Add an email later in your settings: without one, a forgotten password cannot be reset.") + "</p>") + '<div class="aimeat-actions"><button type="submit" id="aimeat-reg-btn" class="aimeat-go">' + escHtml(i2.createAccountBtn || "Create account") + '</button><button type="button" id="aimeat-reg-cancel-btn" class="aimeat-cancel">' + escHtml(i2.cancelBtn || "Cancel") + '</button></div><p id="aimeat-reg-error" class="aimeat-err"></p></form></div>' + (AUTH_PROVIDERS.length ? '<div class="aimeat-or"><span></span><b>' + escHtml(i2.orLabel || "OR") + "</b><span></span></div>" + AUTH_PROVIDERS.map(function(p) {
         return '<button type="button" class="aimeat-oauth-btn" data-provider="' + escHtml(p.id) + '">' + (PROVIDER_ICONS[p.id] || "") + escHtml(i2[p.i18nKey] || p.label) + "</button>";
-      }).join("") : "") + "</div>" + recoveryViewsHtml(i2, field) + loginLinkViewHtml(i2, field, linkFirst, lang2) + linkConfirmViewHtml(i2) + totpViewHtml(i2, field) + twoStepViewHtml(i2, field) + keyCredentialsViewHtml(i2, field) + '<div id="aimeat-why" class="aimeat-why"' + (isReg ? "" : ' style="display:none"') + '><h4 class="aimeat-why-title">' + escHtml(i2.whyHeading || "Included in your account") + '</h4><div class="aimeat-why-row"><span class="aimeat-why-num">01</span><span>' + escHtml(i2.whyMemory || "A private memory of your own, which only you open with your password") + '</span></div><div class="aimeat-why-row"><span class="aimeat-why-num">02</span><span>' + escHtml(i2.whyAgentsNow || "Your AI connects here, remembers you and works on your behalf") + '</span></div><div class="aimeat-why-row"><span class="aimeat-why-num">03</span><span>' + escHtml(i2.whyOwn || "The account is yours: you decide who sees what, and you can remove any AI you connected") + '</span></div><div class="aimeat-why-row strong"><span class="aimeat-why-num">04</span><span>' + escHtml(i2.whyMorsels || "Your own AI-built apps and agents work for you: your own AI operating system.") + "</span></div></div></div></div>";
+      }).join("") : "") + "</div>" + recoveryViewsHtml(i2, field) + loginLinkViewHtml(i2, field, linkFirst, lang2) + linkConfirmViewHtml(i2) + totpViewHtml(i2, field) + twoStepViewHtml(i2, field) + keyCredentialsViewHtml(i2, field) + '<div id="aimeat-why" class="aimeat-why"' + (isReg ? "" : ' style="display:none"') + '><h4 class="aimeat-why-title">' + escHtml(i2.whyHeading || "Included in your account") + '</h4><div class="aimeat-why-row"><span class="aimeat-why-num">01</span><span>' + escHtml(i2.whyMemory || "A private memory of your own, which only you open with your password") + '</span></div><div class="aimeat-why-row"><span class="aimeat-why-num">02</span><span>' + escHtml(i2.whyAgentsNow || "Your AI connects here, remembers you and works on your behalf") + '</span></div><div class="aimeat-why-row"><span class="aimeat-why-num">03</span><span>' + escHtml(i2.whyOwn || "The account is yours: you decide who sees what, and you can remove any AI you connected") + '</span></div><div class="aimeat-why-row strong"><span class="aimeat-why-num">04</span><span>' + escHtml(i2.whyMorsels || "Your own AI-built apps and agents work for you: your own AI operating system.") + "</span></div></div></div>" + bandCloseHtml() + "</div>";
     }
     function wireModal() {
       modal.querySelectorAll(".aimeat-lang").forEach(function(b) {
@@ -4412,25 +4471,25 @@
     st.textContent = aiStateCss("var(--aimeat-ink)", "var(--aimeat-paper)", "var(--shape-frame,2px) solid ");
     (document.head || document.documentElement).appendChild(st);
   }
-  function aiStateCss(ink2, paper2, frame) {
+  function aiStateCss(ink3, paper2, frame) {
     var on2 = "var(--aimeat-pill-ok,var(--success-fg,#047857))";
     var off2 = "var(--aimeat-pill-bad,var(--danger-fg,#C8322A))";
     return [
       ".aimeat-ai-led{appearance:none;border:0;padding:0;margin:0;cursor:pointer}",
       /* Before the answer arrives the light says nothing: neither green nor off. */
-      ".aimeat-ai-led:not(.is-on):not(.is-off){background:color-mix(in oklab," + ink2 + " 18%,transparent);cursor:default}",
-      ".aimeat-ai-led.is-off,.aimeat-auth-compact .cdot.is-off{background:color-mix(in oklab," + ink2 + " 38%,transparent)}",
-      ".aimeat-ai-led:focus-visible,.aimeat-ai-bolt:focus-visible{outline:2px solid " + ink2 + ";outline-offset:2px}",
+      ".aimeat-ai-led:not(.is-on):not(.is-off){background:color-mix(in oklab," + ink3 + " 18%,transparent);cursor:default}",
+      ".aimeat-ai-led.is-off,.aimeat-auth-compact .cdot.is-off{background:color-mix(in oklab," + ink3 + " 38%,transparent)}",
+      ".aimeat-ai-led:focus-visible,.aimeat-ai-bolt:focus-visible{outline:2px solid " + ink3 + ";outline-offset:2px}",
       ".aimeat-ai{position:relative;display:inline-flex;align-items:center;gap:6px}",
       ".aimeat-ai-bolt{appearance:none;display:inline-flex;align-items:center;justify-content:center;background:none;border:0;",
-      "padding:2px;margin:0;color:" + ink2 + ";cursor:pointer;line-height:0}",
+      "padding:2px;margin:0;color:" + ink3 + ";cursor:pointer;line-height:0}",
       ".aimeat-ai-bolt.is-ok path{fill:var(--aimeat-pill-power,var(--sun,#FFB52E))}",
       ".aimeat-ai-bolt.is-over path{fill:var(--aimeat-pill-over,var(--danger,#E0453A))}",
       ".aimeat-ai-bolt.is-none{opacity:.5}.aimeat-ai-bolt.is-none path{fill:none}",
       ".aimeat-ai-need{display:inline-flex;line-height:0}.aimeat-ai-need.is-on{color:" + on2 + "}.aimeat-ai-need.is-off{color:" + off2 + "}",
       ".aimeat-ai-pop{position:absolute;top:100%;right:0;z-index:1100;display:none;box-sizing:border-box;width:280px;",
       "max-width:calc(100vw - 24px);margin-top:8px;padding:12px 14px;text-align:left;white-space:normal;",
-      "background:" + paper2 + ";color:" + ink2 + ";border:" + frame + ink2 + ";",
+      "background:" + paper2 + ";color:" + ink3 + ";border:" + frame + ink3 + ";",
       "box-shadow:0 8px 24px rgb(15 18 25 / .16);font-size:13px;line-height:1.45;font-weight:400}",
       /* The hover bridge: the gap above the popup belongs to it, so the pointer can move in. */
       '.aimeat-ai-pop::before{content:"";position:absolute;left:0;right:0;top:-10px;height:10px}',
@@ -4440,19 +4499,19 @@
       ".aimeat-ai-line{display:flex;align-items:center;gap:8px;font-size:14px}",
       ".aimeat-ai-line .aimeat-ai-bolt{padding:0;cursor:default}",
       ".aimeat-ai-led-mini{display:inline-block;width:10px;height:10px;flex:0 0 auto;background:var(--aimeat-pill-live,var(--success,#10B981))}",
-      ".aimeat-ai-led-mini.is-off{background:color-mix(in oklab," + ink2 + " 38%,transparent)}",
+      ".aimeat-ai-led-mini.is-off{background:color-mix(in oklab," + ink3 + " 38%,transparent)}",
       ".aimeat-ai-sub{opacity:.78;font-size:12.5px}",
       /* The identity in the typewriter face, as the pages print it; a long one breaks rather than overflows. */
       ".aimeat-ai-who{font-family:var(--font-mono,ui-monospace,monospace);font-size:12.5px;font-weight:700;overflow-wrap:anywhere}",
       ".aimeat-ai-pop .aimeat-ai-sub{overflow-wrap:anywhere}",
-      ".aimeat-ai-rule{border:0;border-top:1px solid color-mix(in oklab," + ink2 + " 18%,transparent);margin:10px 0}",
+      ".aimeat-ai-rule{border:0;border-top:1px solid color-mix(in oklab," + ink3 + " 18%,transparent);margin:10px 0}",
       ".aimeat-ai-head{font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.06em;opacity:.75;margin-top:10px!important}",
       ".aimeat-ai-list{list-style:none;margin:0 0 8px;padding:0}",
       ".aimeat-ai-list li{display:flex;justify-content:space-between;gap:12px;padding:2px 0}",
       ".aimeat-ai-list .is-on{color:" + on2 + "}.aimeat-ai-list .is-off{color:" + off2 + "}",
       /* Specific enough to win over a host header's own link rules (the SPA's `.topnav-right a`). */
       ".aimeat-ai-pop a.aimeat-ai-link{display:inline-block;margin:2px 0 4px;padding:0;background:none;font-size:13px;font-weight:800;",
-      "color:" + ink2 + ";text-decoration:underline;text-underline-offset:3px}",
+      "color:" + ink3 + ";text-decoration:underline;text-underline-offset:3px}",
       ".aimeat-ai-pop a.aimeat-ai-link:hover{color:var(--aimeat-pill-name,var(--accent,#E8564A))}",
       ".aimeat-auth-compact .aimeat-ai-bolt{padding:0}",
       /* In the compact popover (a phone) the detail is part of the panel: shown, not hovered. */

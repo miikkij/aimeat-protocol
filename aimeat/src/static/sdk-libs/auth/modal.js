@@ -14,6 +14,8 @@
  *   openEmailCompletion (modal-email-step.js), showView, capture/restoreInputs, keep/resumeView }.
  * @usage import { showLoginModal } from './modal.js';
  * @version-history
+ *   v1.31.0 — 2026-12-02 — The band that names the server (auth.sign_in_band) stands at the dialog's left
+ *     when the operator set one (modal-band.js); without it the markup is as before.
  *   v1.30.1 — 2026-12-02 — "Forgot password" carries a typed email into the reset field too: the reset
  *     takes an email address as the sign-in does.
  *   v1.30.0 — 2026-12-01 — opts.loginLink opens the press that spends an emailed link the node
@@ -142,6 +144,7 @@ import { keyCredentialsViewHtml, wireKeyCredentialsStep } from './modal-key-cred
 import { linkConfirmViewHtml, wireLinkConfirmStep } from './modal-link-confirm.js';
 import { wireEmailStep } from './modal-email-step.js';
 import { keepView, resumeView } from './modal-view-keep.js';
+import { bandOpenHtml, bandCloseHtml, bandCss } from './modal-band.js';
 
 /** The domain in the crumb above the headline: this node's own, so a self-hosted node shows its
  *  domain there and the wordmark beside it says what the software is. */
@@ -270,8 +273,10 @@ export function showLoginModal(opts, renderBtn, onClosed) {
         + (opt ? '<span class="aimeat-opt">' + escHtml(opt) + '</span>' : '') + '</label>'
         + input + (hint || '') + '</div>';
     }
-    return '<style>' + MODAL_CSS + '</style>'
+    return '<style>' + MODAL_CSS + bandCss() + '</style>'
       + '<div class="aimeat-scrim">'
+      // The band that names this server, at the dialog's left, when the operator set one (modal-band.js).
+      + bandOpenHtml(anim)
       + '<div class="aimeat-dlg' + (anim ? ' aimeat-in' : '') + '">'
       + '<div class="aimeat-head">'
       // The crumb: the wordmark (AIME, the heart, AT) and this node's own domain, so a self-hosted
@@ -425,7 +430,7 @@ export function showLoginModal(opts, renderBtn, onClosed) {
       + '<div class="aimeat-why-row"><span class="aimeat-why-num">03</span><span>' + escHtml(i.whyOwn || 'The account is yours: you decide who sees what, and you can remove any AI you connected') + '</span></div>'
       + '<div class="aimeat-why-row strong"><span class="aimeat-why-num">04</span><span>' + escHtml(i.whyMorsels || 'Your own AI-built apps and agents work for you: your own AI operating system.') + '</span></div>'
       + '</div>'
-      + '</div></div>';
+      + '</div>' + bandCloseHtml() + '</div>';
   } // end buildModalInner
 
   function wireModal() {

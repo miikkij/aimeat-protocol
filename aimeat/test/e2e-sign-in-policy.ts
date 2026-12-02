@@ -33,6 +33,9 @@
  *   The setup token's expiry is proven in test/unit/sign-in-policy.test.ts, which can move time.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=sign-in-policy
  * @version-history
+ *   2026-12-02 — The band that names the server (auth.sign_in_band, auth.sign_in_band_color): none by
+ *     default, the operator sets the word and the colour and the prelude carries them; a non-operator, a
+ *     word over 24 characters, a line break and an unknown colour are refused.
  *   2026-11-11 — The sign-in dialog's own words (auth.sign_in_title_*, auth.sign_in_line_*): the
  *     operator sets them per language and the auth prelude carries them; a non-operator, a text on two
  *     lines and one over 200 characters are refused.
@@ -121,6 +124,7 @@ async function startNode(): Promise<ChildProcess> {
         AIMEAT_TWO_STEP_REQUIRED: 'off', AIMEAT_PASSWORD_SIGN_IN: 'on', AIMEAT_SIGN_IN_LOCKOUT: 'off',
         AIMEAT_SIGN_IN_TITLE_EN: '', AIMEAT_SIGN_IN_TITLE_FI: '', AIMEAT_SIGN_IN_TITLE_ES: '',
         AIMEAT_SIGN_IN_LINE_EN: '', AIMEAT_SIGN_IN_LINE_FI: '', AIMEAT_SIGN_IN_LINE_ES: '',
+        AIMEAT_SIGN_IN_BAND: '', AIMEAT_SIGN_IN_BAND_COLOR: 'black',
     };
     const child = spawn('node', [...nodeEntryArgs(), 'start', ...db.args], { env, stdio: ['ignore', 'pipe', 'pipe'], cwd: process.cwd() });
     return waitForServer(child, BASE, { label: 'the sign-in policy node' });
@@ -211,6 +215,44 @@ async function main() {
             assert(r.status === 200, `empty: ${r.status} ${JSON.stringify(r.body?.error)}`);
             const t = await dialogTexts();
             assert(JSON.stringify(t) === '{"title":{},"line":{}}', `emptied: ${JSON.stringify(t)}`);
+        });
+
+        // ── The band that names the server (auth.sign_in_band, auth.sign_in_band_color) ──
+        const band = async () => {
+            const src = await (await fetch(`${BASE}/v1/libs/aimeat-auth.js`)).text();
+            const m = src.match(/window\.__AIMEAT_AUTH_CFG__=(\{.*\});/);
+            assert(!!m, 'the auth prelude is in the library');
+            return JSON.parse(m![1]).signInBand as { text: string; color: string } | null;
+        };
+        await test('BAND: by default the prelude carries none, so the dialog shows no band', async () => {
+            const b = await band();
+            assert(b === null, `default: ${JSON.stringify(b)}`);
+        });
+
+        await test('BAND: the operator sets the word and the colour, and the prelude carries both', async () => {
+            const r = await setPolicy(op.token, [{ path: 'auth.sign_in_band', value: 'Demo' }, { path: 'auth.sign_in_band_color', value: 'red' }]);
+            assert(r.status === 200, `set: ${r.status} ${JSON.stringify(r.body?.error)}`);
+            const b = await band();
+            assert(b?.text === 'Demo' && b?.color === 'red', `set: ${JSON.stringify(b)}`);
+        });
+
+        await test('BAND refused: an account without the operator role sets none; a word over 24 characters, a line break and an unknown colour are refused', async () => {
+            const alicesTry = await setPolicy(alice.token, [{ path: 'auth.sign_in_band', value: 'Alice' }]);
+            assert(alicesTry.status === 403, `alice: ${alicesTry.status} ${JSON.stringify(alicesTry.body?.error)}`);
+            const long = await setPolicy(op.token, [{ path: 'auth.sign_in_band', value: 'x'.repeat(25) }]);
+            assert(long.status === 400, `25 characters: ${long.status} ${JSON.stringify(long.body?.error)}`);
+            const twoLines = await setPolicy(op.token, [{ path: 'auth.sign_in_band', value: 'De\nmo' }]);
+            assert(twoLines.status === 400, `two lines: ${twoLines.status} ${JSON.stringify(twoLines.body?.error)}`);
+            const green = await setPolicy(op.token, [{ path: 'auth.sign_in_band_color', value: 'green' }]);
+            assert(green.status === 400, `green: ${green.status} ${JSON.stringify(green.body?.error)}`);
+            const b = await band();
+            assert(b?.text === 'Demo' && b?.color === 'red', `nothing moved: ${JSON.stringify(b)}`);
+        });
+
+        await test('BAND: emptied again, the prelude carries none', async () => {
+            const r = await setPolicy(op.token, [{ path: 'auth.sign_in_band', value: '' }, { path: 'auth.sign_in_band_color', value: 'black' }]);
+            assert(r.status === 200, `empty: ${r.status} ${JSON.stringify(r.body?.error)}`);
+            assert((await band()) === null, 'no band');
         });
 
         // ── Who changes it ──
