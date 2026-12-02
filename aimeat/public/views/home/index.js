@@ -16,6 +16,8 @@
  * @structure default HomeView; shared HomeJourney and HomeSettingsDialog
  * @usage routed at /v1/home by spa.html (and portal.ts spaRoutes, or F5 is a 404)
  * @version-history
+ *   2026-12-02: A store's node draws no morning digest card of its own: the offer is the agent step of
+ *     the getting-started path (buyer-steps.js; Solo walk, B5).
  *   2026-11-28: A new person's home has one next step at the top with one loud action: the wish card
  *     while a wish waits, otherwise the path's next stage (NextStep, journey-roads.js); the steps lower
  *     on the page then name no second one (usability review of the new person's home).
@@ -116,7 +118,6 @@ import { NextStep } from './journey-roads.js';
 import { customerNode } from '/js/site.js';
 import { AwayCard } from './away.js';
 import { BuildWithYou } from './build-with-you.js';
-import { MorningDigestOffer } from './morning-digest.js';
 import { MadeForYouOffer } from './made-for-you.js';
 import { useHomeVisit } from './visits.js';
 import { Rail } from '/components/Rail.js';
@@ -288,9 +289,8 @@ export default function HomeView({ navigate }) {
       ${/* A buyer's first page on the node the store made for them says what they bought and what to
             do first (customer-welcome.js); it draws nothing anywhere else. */''}
       <${CustomerWelcome} session=${session} initialized=${connected} />
-      ${/* On the same node, the first visit's offer of a morning digest agent and, from the third,
-            one piece of work made from the person's profile (morning-digest.js, made-for-you.js). */''}
-      <${MorningDigestOffer} visit=${visit} />
+      ${/* On the same node, from the third visit, one piece of work made from the person's profile
+            (made-for-you.js); the morning digest is the agent step of the getting-started path. */''}
       <${MadeForYouOffer} visit=${visit} />
       ${/* On the same node, once the node opens it: "Rakennamme kanssasi", the offer and then the
             request's way through the queue (build-with-you.js). */''}

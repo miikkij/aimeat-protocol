@@ -18681,7 +18681,6 @@
     "paragraph": "Data is at the centre, above all the refined knowledge people bring and own. People, their AIs, agents and apps work on the same data: each person decides who sees it and what an AI may do with it, and sees what was done. The whole system can be used through AI from start to finish, because every part has instructions an AI understands at once. And everyone can build their own view of shared data, with their own tools and agents: the same knowledge, seen at the angle each person needs."
   },
   "homeConnect": {
-    "lead": "Connect ChatGPT, Claude or Grok here, and what it can do multiplies: it remembers your work, builds what you need and works with the people you choose, under your control.",
     "button": "Connect {ai}",
     "other": "Another AI",
     "mcpQ": "What is this?",
@@ -18689,24 +18688,22 @@
   },
   "buyerSteps": {
     "title": "Getting started: {done}/{total} done",
-    "lead": "Do these in order. Each step opens the next.",
+    "lead": "Do these in any order. A step is ticked when it is really done.",
     "allDone": "All the first steps are done.",
     "more": "More you can do",
     "done": "✓ done",
-    "next": "Next: {step} →",
     "connect": "Connect your AI (ChatGPT, Claude or Grok)",
-    "connectShort": "Connect your AI",
     "connectLine": "Your AI gets a memory here and can take care of things for you.",
-    "profile": "Tell us about yourself – your AI learns where it can help you",
-    "profileShort": "Tell us about yourself",
-    "profileLine": "A few questions about your work. Your answers become your profile.",
     "agent": "Give an agent its first job",
     "agentShort": "Give an agent a job",
     "agentLine": "An agent does an agreed job on a schedule, also while you are away.",
+    "agentOther": "Give an agent some other job",
     "app": "Make your first app",
     "appShort": "Make an app",
     "appLine": "Ask for an app in the chat, and you get a link to the finished app.",
-    "locked": "Opens when the step before is done."
+    "invite": "Invite someone in",
+    "inviteShort": "Invite someone",
+    "inviteLine": "Create a shared place and invite a person there by email. The step is done when they join."
   },
   "homeJourney": {
     "promptFold": "Advanced: a ready prompt for an AI you use elsewhere",
@@ -18855,10 +18852,6 @@
       "titlePlain": "Welcome to your own AIMEAT",
       "bought": "You bought AIMEAT {plan}.",
       "boughtPackage": "You bought AIMEAT {plan} with the package {package}.",
-      "stepsLabel": "Two steps",
-      "step2": "Say in one sentence what you want done. AIMEAT makes an agent for it and shows it to you before it starts.",
-      "step2Waits": "This opens when your AI is connected.",
-      "step2Open": "Open the chat",
       "settings": "Settings"
     },
     "wishTask": {
@@ -18870,7 +18863,6 @@
       "connectFirst": "First connect the AI you already use. Then this card gives you the message for it."
     },
     "digest": {
-      "title": "A morning digest for tomorrow",
       "lead": "Your first agent can put together a short digest for you every morning at 7: at most five news items or facts that touch your work. It comes to your email.",
       "workLine": "The work it follows: {work}",
       "purpose": "Every morning at 7, at most five news items or facts from the last day that touch your work ({work}). In short, to your email.",
@@ -18878,7 +18870,6 @@
       "agentName": "Morning digest",
       "start": "Start the morning digest",
       "starting": "Starting…",
-      "notNow": "Not now",
       "done": "Done. Your first digest comes tomorrow morning at 7. The agent is called Morning digest, and you can change or stop it on the Agents page.",
       "scheduleProblem": "The agent was made, but its time was not set: {reason} Set the time on the Agents page.",
       "agentsLink": "Agents page",

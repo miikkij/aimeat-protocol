@@ -17623,7 +17623,6 @@
     "paragraph": "En el centro están los datos, sobre todo el conocimiento depurado que las personas aportan y que les pertenece. Las personas, sus IA, los agentes y las aplicaciones trabajan con los mismos datos: cada persona decide quién los ve y qué puede hacer una IA con ellos, y ve lo que se ha hecho. Todo el sistema se puede usar con IA de principio a fin, porque cada parte incluye instrucciones que una IA entiende al momento. Y cada persona puede construir su propia vista de los datos compartidos, con sus propias herramientas y agentes: el mismo conocimiento, visto desde el ángulo que cada uno necesita."
   },
   "homeConnect": {
-    "lead": "Conecta aquí ChatGPT, Claude o Grok, y lo que puede hacer se multiplica: recuerda tu trabajo, construye lo que necesitas y trabaja con las personas que eliges, bajo tu control.",
     "button": "Conectar {ai}",
     "other": "Otra IA",
     "mcpQ": "¿Qué es esto?",
@@ -17631,24 +17630,22 @@
   },
   "buyerSteps": {
     "title": "Para empezar: {done}/{total} hecho",
-    "lead": "Hazlos en orden. Cada paso abre el siguiente.",
+    "lead": "Hazlos en el orden que quieras. Un paso se marca cuando está hecho de verdad.",
     "allDone": "Todos los primeros pasos están hechos.",
     "more": "Más cosas que puedes hacer",
     "done": "✓ hecho",
-    "next": "Siguiente: {step} →",
     "connect": "Conecta tu IA (ChatGPT, Claude o Grok)",
-    "connectShort": "Conecta tu IA",
     "connectLine": "Tu IA obtiene aquí memoria y puede ocuparse de tus cosas por ti.",
-    "profile": "Cuéntanos sobre ti: tu IA aprende en qué puede ayudarte",
-    "profileShort": "Cuéntanos sobre ti",
-    "profileLine": "Unas preguntas sobre tu trabajo. Tus respuestas se convierten en tu perfil.",
     "agent": "Da a un agente su primer trabajo",
     "agentShort": "Da un trabajo a un agente",
     "agentLine": "Un agente hace un trabajo acordado con un horario, también cuando no estás.",
+    "agentOther": "Da otro trabajo a un agente",
     "app": "Haz tu primera aplicación",
     "appShort": "Haz una aplicación",
     "appLine": "Pide una aplicación en el chat y recibes un enlace a la aplicación terminada.",
-    "locked": "Se abre cuando el paso anterior está hecho."
+    "invite": "Invita a alguien",
+    "inviteShort": "Invita a alguien",
+    "inviteLine": "Crea un lugar compartido e invita allí a una persona por correo. El paso está hecho cuando se une."
   },
   "homeJourney": {
     "promptFold": "Avanzado: una instrucción lista para una IA que usas en otro sitio",
@@ -17797,10 +17794,6 @@
       "titlePlain": "Te damos la bienvenida a tu propio AIMEAT",
       "bought": "Compraste AIMEAT {plan}.",
       "boughtPackage": "Compraste AIMEAT {plan} con el paquete {package}.",
-      "stepsLabel": "Dos pasos",
-      "step2": "Di en una frase lo que quieres conseguir. AIMEAT crea un agente para ello y te lo muestra antes de que empiece.",
-      "step2Waits": "Esto se abre cuando tu IA esté conectada.",
-      "step2Open": "Abrir el chat",
       "settings": "Ajustes"
     },
     "wishTask": {
@@ -17812,7 +17805,6 @@
       "connectFirst": "Primero conecta la IA que ya usas. Después esta tarjeta te da el mensaje para ella."
     },
     "digest": {
-      "title": "Un resumen matinal para mañana",
       "lead": "Tu primer agente puede prepararte cada mañana a las 7 un resumen breve: como mucho cinco noticias o datos que tocan tu trabajo. Te llega al correo.",
       "workLine": "El trabajo que sigue: {work}",
       "purpose": "Cada mañana a las 7, como mucho cinco noticias o datos del último día que tocan tu trabajo ({work}). Breve, a tu correo.",
@@ -17820,7 +17812,6 @@
       "agentName": "Resumen matinal",
       "start": "Empezar el resumen matinal",
       "starting": "Empezando…",
-      "notNow": "Ahora no",
       "done": "Listo. Tu primer resumen llega mañana a las 7. El agente se llama Resumen matinal, y puedes cambiarlo o pararlo en la página Agentes.",
       "scheduleProblem": "El agente está hecho, pero su hora no quedó fijada: {reason} Fíjala en la página Agentes.",
       "agentsLink": "Página Agentes",

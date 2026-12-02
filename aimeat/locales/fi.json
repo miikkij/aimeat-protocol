@@ -19447,7 +19447,6 @@
     "paragraph": "Keskiössä on data, ennen kaikkea jalostettu tieto, jonka ihmiset tuovat ja omistavat. Ihmiset, heidän tekoälynsä, agentit ja sovellukset tekevät työtä saman datan parissa: jokainen päättää, kuka sitä näkee ja mitä tekoäly saa sillä tehdä, ja näkee, mitä on tehty. Koko järjestelmää voi käyttää tekoälyllä alusta loppuun, koska jokaisessa osassa on ohjeet, jotka tekoäly ymmärtää heti. Jokainen voi myös rakentaa yhteiseen dataan oman näkymän, omat työkalut ja omat agentit: sama tieto siinä kulmassa, jota kukin tarvitsee."
   },
   "homeConnect": {
-    "lead": "Yhdistä ChatGPT, Claude tai Grok tähän, niin sen kyvyt moninkertaistuvat: se muistaa työsi, rakentaa sen, mitä tarvitset, ja tekee työtä valitsemiesi ihmisten kanssa sinun hallinnassasi.",
     "button": "Yhdistä {ai}",
     "other": "Muu tekoäly",
     "mcpQ": "Mikä tämä on?",
@@ -19455,24 +19454,22 @@
   },
   "buyerSteps": {
     "title": "Alkuun pääseminen: {done}/{total} tehty",
-    "lead": "Tee nämä järjestyksessä. Jokainen askel avaa seuraavan.",
+    "lead": "Tee nämä missä järjestyksessä haluat. Askel merkitään tehdyksi, kun se on oikeasti tehty.",
     "allDone": "Kaikki alkuaskeleet on tehty.",
     "more": "Muuta, mitä voit tehdä",
     "done": "✓ tehty",
-    "next": "Seuraavaksi: {step} →",
     "connect": "Yhdistä tekoälysi (ChatGPT, Claude tai Grok)",
-    "connectShort": "Yhdistä tekoälysi",
     "connectLine": "Tekoälysi saa muistin täältä ja voi hoitaa asioitasi puolestasi.",
-    "profile": "Kerro itsestäsi – tekoälysi oppii, missä se voi auttaa sinua",
-    "profileShort": "Kerro itsestäsi",
-    "profileLine": "Muutama kysymys työstäsi. Vastauksista tulee profiilisi.",
     "agent": "Anna ensimmäinen työ agentille",
     "agentShort": "Anna työ agentille",
     "agentLine": "Agentti tekee sovitun työn aikataululla, myös kun olet poissa.",
+    "agentOther": "Anna agentille muu työ",
     "app": "Tee ensimmäinen sovellus",
     "appShort": "Tee sovellus",
     "appLine": "Pyydä chatissa sovellusta, niin saat linkin valmiiseen sovellukseen.",
-    "locked": "Aukeaa, kun edellinen on tehty."
+    "invite": "Kutsu joku mukaan",
+    "inviteShort": "Kutsu joku",
+    "inviteLine": "Perusta yhteinen paikka ja kutsu sinne ihminen sähköpostilla. Askel on tehty, kun hän liittyy."
   },
   "homeJourney": {
     "promptFold": "Lisäasetukset: valmis kehote tekoälylle, jota käytät muualla",
@@ -19621,10 +19618,6 @@
       "titlePlain": "Tervetuloa omaan AIMEATiisi",
       "bought": "Ostit AIMEAT {plan} -tilauksen.",
       "boughtPackage": "Ostit AIMEAT {plan} -tilauksen ja paketin {package}.",
-      "stepsLabel": "Kaksi askelta",
-      "step2": "Kerro yhdellä lauseella, mitä haluat saada tehdyksi. AIMEAT tekee siihen agentin ja näyttää sen sinulle ennen kuin se aloittaa.",
-      "step2Waits": "Tämä aukeaa, kun tekoälysi on yhdistetty.",
-      "step2Open": "Avaa chat",
       "settings": "Asetukset"
     },
     "wishTask": {
@@ -19636,7 +19629,6 @@
       "connectFirst": "Yhdistä ensin tekoäly, jota jo käytät. Sen jälkeen saat tähän viestin, jonka annat sille."
     },
     "digest": {
-      "title": "Aamukatsaus huomisaamuksi",
       "lead": "Ensimmäinen agenttisi voi koota sinulle joka aamu kello 7 lyhyen katsauksen: enintään viisi uutista tai tietoa, jotka koskevat työtäsi. Katsaus tulee sähköpostiisi.",
       "workLine": "Työ, jota se seuraa: {work}",
       "purpose": "Joka aamu kello 7 enintään viisi edellisen vuorokauden uutista tai tietoa, jotka koskevat työtäsi ({work}). Lyhyesti, sähköpostiisi.",
@@ -19644,7 +19636,6 @@
       "agentName": "Aamukatsaus",
       "start": "Aloita aamukatsaus",
       "starting": "Aloitan…",
-      "notNow": "Ei nyt",
       "done": "Valmista. Ensimmäinen katsaus tulee huomenna kello 7. Agentin nimi on Aamukatsaus, ja voit muuttaa tai pysäyttää sen Agentit-sivulla.",
       "scheduleProblem": "Agentti on tehty, mutta sen aikaa ei asetettu: {reason} Aseta aika Agentit-sivulla.",
       "agentsLink": "Agentit-sivu",

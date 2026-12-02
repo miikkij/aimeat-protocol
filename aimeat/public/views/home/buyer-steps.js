@@ -2,19 +2,25 @@
  * @file public/views/home/buyer-steps.js
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description Getting started on a node the store sold: four steps in doing-words, each ticked
- *   from the account's real state, and one button to the next one (Jouni's review of v31, K27,
- *   2026-10-31: "Alkuun pääseminen: 1/4 tehty", "Seuraavaksi: Kerro itsestäsi →").
+ * @description Getting started on a node the store sold: the one path a buyer has, four steps in
+ *   doing-words, each ticked from the account's real state in whatever order the person does them
+ *   (decision-a-bought-place-s-home-has-one-getting-started-path-ticked-fr, 2026-12-02).
  *
  *   The states come from the journey the server derives (services/journey-state.ts): connect = an
- *   AI of theirs has reached this node; first-result = their profile is saved; agents = an agent they
- *   made has finished work; apps = they have an app. Nothing is ticked that has not happened.
+ *   AI of theirs has reached this node; apps = they have an app; agents = an agent they made has
+ *   finished work; share = another person is in a shared place of theirs. Nothing is ticked that has
+ *   not happened. The connect step carries the connect buttons the welcome had, and the agent step
+ *   carries the morning digest's one press (morning-digest.js useMorningDigest) while it is offered.
+ *   The first step not done has the loud action; the rest are plain links.
  *
- *   Composed from library components only (Chooser, IndexList, IndexStep, Action, Loud, Hint); no
- *   sheet of its own.
- * @structure buyerSteps(journey) · BuyerSteps({ journey })
+ *   Composed from library components only (Chooser, ChooserFold, IndexList, IndexStep, Action, Loud,
+ *   Actions, Note); no sheet of its own.
+ * @structure buyerSteps(journey) · BuyerSteps({ journey }) · ConnectStep · AgentStep
  * @usage html`<${BuyerSteps} journey=${journey} />`
  * @version-history
+ *   v2.0.0 — 2026-12-02 — The one getting-started path (Solo walk, B5): the steps are AI connected, an
+ *     app, an agent and someone invited, ticked in any order; the welcome's "Two steps" and the
+ *     morning digest card merged into it, and the profile step and the order lock are gone.
  *   v1.3.0 — 2026-11-02 — A step is ticked only in order: one done before a step it follows keeps its
  *     link without ✓ until the steps before it are done, and the count says the same.
  *   v1.2.0 — 2026-11-01 — While the place's chat answers (ai-credit.js chatWorks), an unconnected
@@ -26,22 +32,29 @@
 import { h } from 'preact';
 import htm from 'htm';
 import { t } from '/js/i18n.js';
-import { Chooser } from '/components/Chooser.js';
+import { Chooser, ChooserFold } from '/components/Chooser.js';
 import { IndexList, IndexStep } from '/components/NumberedIndex.js';
 import { Action, Actions, Loud } from '/components/Action.js';
 import { Note } from '/components/Note.js';
-import { useShared } from '/views/surface/shared-read.js';
-import { chatWorks } from '/js/ai-credit.js';
+import { rememberTool } from '/components/SetupGuide.js';
+import { useMorningDigest } from './morning-digest.js';
 
 const html = htm.bind(h);
+const fill = (s, vars) => Object.entries(vars).reduce((out, [k, v]) => out.split(`{${k}}`).join(String(v)), s);
 
-/** The four steps: the journey stage that ticks each, its words, and where it is done. */
+/** The four steps: the journey stage that ticks each, and where it is done. */
 const STEPS = [
   { id: 'connect', stage: 'connect', href: '/v1/profile?tab=mcp' },
-  { id: 'profile', stage: 'first-result', href: '/v1/chat' },
-  { id: 'agent', stage: 'agents', href: '/v1/home?new-agent=1' },
   { id: 'app', stage: 'apps', href: '/v1/chat' },
+  { id: 'agent', stage: 'agents', href: '/v1/home?new-agent=1' },
+  { id: 'invite', stage: 'share', href: '/v1/profile?tab=organisms' },
 ];
+
+/**
+ * The AIs a buyer most likely has, as the connect guide names them (GET /v1/ai-tools ids). Each
+ * button opens the connect page's guide on that AI (v31 K26).
+ */
+const CONNECT_TOOLS = [['chatgpt', 'ChatGPT'], ['claude-web', 'Claude'], ['grok', 'Grok']];
 
 /** The steps with their state, in order. */
 export function buyerSteps(journey) {
@@ -51,38 +64,73 @@ export function buyerSteps(journey) {
 
 /** @param {{ journey: any }} props */
 export function BuyerSteps({ journey }) {
-  const { data: chatStatus } = useShared('chat-status', '/v1/chat/status', ['chat']);
-  // While the place's own chat answers, connecting an outside AI does not hold back the steps after
-  // it: the profile is made in that chat (commercial's crew52 check: step 2 looked locked although
-  // the chat worked). The next action still names the first step not done.
-  const holds = (s) => !s.done && !(s.id === 'connect' && chatWorks(chatStatus));
-  const raw = buyerSteps(journey);
-  const held = raw.find(holds);
-  const nextAt = held ? raw.indexOf(held) : raw.length;
-  // A step is ticked only in order: one done before a step it follows is not, keeps its link and
-  // no tick until the order reaches it (aimeat-protocol-4e's first-timer round on crew60: step 3
-  // showed ✓ before step 2).
-  const steps = raw.map((s, i) => ({ ...s, ticked: s.done && i < nextAt }));
-  const count = steps.filter((s) => s.ticked).length;
-  const next = steps.find((s) => !s.ticked);
+  const digest = useMorningDigest();
+  const steps = buyerSteps(journey);
+  const count = steps.filter((s) => s.done).length;
+  const first = steps.find((s) => !s.done);
   return html`
     <${Chooser} titleId="home-journey-title"
       title=${t('buyerSteps.title', { done: count, total: steps.length })}
-      lead=${next ? t('buyerSteps.lead') : t('buyerSteps.allDone')}>
+      lead=${first ? t('buyerSteps.lead') : t('buyerSteps.allDone')}>
       <${IndexList} steps>
-        ${steps.map((s, i) => (!s.done && i > nextAt)
-          // A step after the next one is not pressed yet: no link and no arrow, and it says when it
-          // opens (Jouni's review of v34: steps 3 and 4 looked like links).
-          ? html`
-            <${IndexStep} key=${s.id} locked line=${t('buyerSteps.locked')}>
-              <${Note} kind="quiet" inline>${t('buyerSteps.' + s.id)}<//>
-            <//>`
-          : html`
-            <${IndexStep} key=${s.id} line=${t('buyerSteps.' + s.id + 'Line')} endWord=${s.ticked ? t('buyerSteps.done') : null}>
-              <${Action} href=${s.href}>${t('buyerSteps.' + s.id)}<//>
-            <//>`)}
+        ${steps.map((s) => html`
+          <${IndexStep} key=${s.id} line=${t('buyerSteps.' + s.id + 'Line')} endWord=${s.done ? t('buyerSteps.done') : null}>
+            ${s.id === 'connect' && !s.done
+              ? html`<${ConnectStep} loud=${s === first} />`
+              : s.id === 'agent' && !s.done
+                ? html`<${AgentStep} step=${s} loud=${s === first} digest=${digest} />`
+                : html`<${StepLink} step=${s} loud=${s === first} />`}
+          <//>`)}
       <//>
-      ${next && html`<${Actions}><${Loud} href=${next.href}>${t('buyerSteps.next', { step: t('buyerSteps.' + next.id + 'Short') })}<//><//>`}
+    <//>`;
+}
+
+/** A step's name as its link; the first step not done has a loud button under its name instead. */
+function StepLink({ step, loud }) {
+  return loud
+    ? html`${t('buyerSteps.' + step.id)}<${Actions}><${Loud} href=${step.href}>${t('buyerSteps.' + step.id + 'Short')} →<//><//>`
+    : html`<${Action} href=${step.href}>${t('buyerSteps.' + step.id)}<//>`;
+}
+
+/** Connect: one button for each AI a buyer most likely has, and one for another AI. */
+function ConnectStep({ loud }) {
+  const Btn = loud ? Loud : Action;
+  return html`
+    ${t('buyerSteps.connect')}
+    <${Actions}>
+      ${CONNECT_TOOLS.map(([id, label]) => html`
+        <${Btn} key=${id} href="/v1/profile?tab=mcp" onClick=${() => rememberTool(id)}>${t('homeConnect.button').replace('{ai}', label)}<//>`)}
+      <${Action} small soft href="/v1/profile?tab=mcp">${t('homeConnect.other')} →<//>
+    <//>
+    <${ChooserFold} summary=${t('homeConnect.mcpQ')}>
+      <p>${t('homeConnect.mcpWhat')}</p>
+    <//>`;
+}
+
+/**
+ * The agent: while the morning digest is offered, its one press is the step's action, with a link
+ * to give an agent some other work; after the press, what happens next.
+ */
+function AgentStep({ step, loud, digest }) {
+  if (!digest.offered) return html`<${StepLink} step=${step} loud=${loud} />`;
+  const Btn = loud ? Loud : Action;
+  if (digest.phase === 'done') {
+    return html`
+      ${t('buyerSteps.agent')}
+      <${Note} kind="hint" role="status">${t('home.digest.done')}<//>
+      ${digest.problem && html`<${Note} kind="hint">${fill(t('home.digest.scheduleProblem'), { reason: digest.problem })}<//>`}
+      <${Actions}><${Action} small soft href="/v1/profile?tab=agents">${t('home.digest.agentsLink')} →<//><//>`;
+  }
+  return html`
+    ${t('buyerSteps.agent')}
+    <${Note} kind="hint">${t('home.digest.lead')}<//>
+    ${digest.work && html`<${Note} kind="hint">${fill(t('home.digest.workLine'), { work: digest.work })}<//>`}
+    ${digest.phase === 'error' && html`<${Note} kind="report" tone="err" role="alert">${fill(t('home.digest.failed'), { reason: digest.problem })}<//>`}
+    <${Actions}>
+      <${Btn} onClick=${digest.start} disabled=${digest.phase === 'busy'}>${digest.phase === 'busy'
+        ? t('home.digest.starting')
+        : t('home.digest.start')}<//>
+      <${Action} small soft href=${step.href}>${t('buyerSteps.agentOther')} →<//>
     <//>`;
 }
 
