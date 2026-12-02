@@ -12321,9 +12321,9 @@ paths:
                             items:
                               type: object
                               properties:
-                                holds: { type: array, items: { type: string }, description: On a waiting proposal, every permission an approval now would give. }
-                                place_default: { type: boolean, description: On a waiting proposal, whether the place's default for agents is part of holds. }
-                                beyond_place: { type: array, items: { type: string }, description: On a waiting proposal on a store place, the words in holds beyond the place's default. }
+                                holds: { type: array, items: { type: string }, description: "On a waiting proposal, every permission an approval now would give." }
+                                place_default: { type: boolean, description: "On a waiting proposal, whether the place's default for agents is part of holds." }
+                                beyond_place: { type: array, items: { type: string }, description: "On a waiting proposal on a store place, the words in holds beyond the place's default." }
         '403': { description: An app or ecosystem principal }
 
   /v1/agents/v2/agent-proposals/{id}/approve:
