@@ -11,8 +11,8 @@
  *   - text, vision, files: one short completion, with no token cap (a reasoning model would spend a
  *     small one on hidden thinking and answer with nothing).
  *   - transcription: one second of silence, made here, so no file is carried in the repo.
- *   - image: the smallest picture. It costs money, so the caller says it accepts that
- *     (`acceptCost`); the settings page shows the price first.
+ *   - image: one picture at the model's own default size. It costs money, so the caller says it
+ *     accepts that (`acceptCost`); the settings page asks first.
  *   - speech: the word "ok", spoken (V5).
  *   - embeddings: the vector of "ok" (V5).
  *
@@ -20,6 +20,8 @@
  *   key can be tested again; a pass marks it `ok` and records when it was tested.
  * @structure testProvider · silentWav
  * @version-history
+ *   v1.3.1 — 2026-12-02 — The image test names no size: models whose smallest picture is larger than
+ *     256x256, or which take a resolution tier, refused the fixed one.
  *   2026-11-04 — The AI call limit is counted in the node's storage (requireAiCallTurnOnNode; codebase analysis 2026-11-03, HA stage 2).
  *   v1.3.0 — 2026-10-05 — The AI call limit is counted per account in the service, so the MCP tools share it (secaudit 2026-10, C5).
  *   v1.2.0 — 2026-10-05 — `caller` is required: every call says who asks (secaudit 2026-10, AI-3).
@@ -106,7 +108,9 @@ export async function testProvider(
   const started = Date.now();
   let model: string; let cost: number; let keySource: ProviderTestResult['key_source'];
   if (capability === 'image') {
-    const r = await generateForOwner(storage, config, gaii, { ...who, ...counted, prompt: 'A small plain blue square.', size: '256x256' });
+    // No size: the model makes its own default. A fixed 256x256 was refused by models whose smallest
+    // picture is larger, or which take a resolution tier instead of pixels.
+    const r = await generateForOwner(storage, config, gaii, { ...who, ...counted, prompt: 'A small plain blue square.' });
     model = r.model; cost = r.usage.costUsd; keySource = r.keySource;
   } else if (capability === 'transcription') {
     const r = await transcribeForOwner(storage, config, gaii, { ...who, ...counted, audio: { data: silentWav(), mime: 'audio/wav', filename: 'silence.wav' } });

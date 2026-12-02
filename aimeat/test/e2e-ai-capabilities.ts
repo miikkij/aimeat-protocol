@@ -17,6 +17,9 @@
  *   calls aimeat_ai_capabilities and gets a fix for a capability that is off.
  * @usage cd aimeat && pnpm exec node --import tsx test/e2e-ai-capabilities.ts
  * @version-history
+ *   v1.5.0 — 2026-12-02 — 3: the image provider test runs and names no size, so the model makes its
+ *     own default (a fixed 256x256 was refused by larger-minimum models). 10c: an OpenRouter speech
+ *     model OpenRouter lists with no voices is tested with no voice; a listed one still needs a voice.
  *   v1.4.0 — 2026-11-07 — 12b: the sign-in pill's `main` and `power` in every state (yellow, red, grey;
  *     the light on and off), and an app's `needs`, where an app reads `connected` alone.
  *   v1.3.0 — 2026-10-27 — 7b: an agent of the same owner without ai:use is refused with a 403 naming
@@ -269,6 +272,12 @@ const toolJson = (r: any) => JSON.parse(String(r?.result?.content?.[0]?.text ?? 
       const after = (await caps(a.token)).body.data.capabilities;
       assert(after.text.on === true && after.embed.on === true && after.speech.on === true, `after the tests: text ${after.text.on}, embed ${after.embed.on}, speech ${after.speech.on}`);
       assert(after.image.on === false && after.image.reason === 'UNTESTED', `image still untested: ${JSON.stringify(after.image)}`);
+      // The image test asks for no size, so the model makes its own default: a model whose smallest
+      // picture is larger than 256x256 refused the test's fixed size before 2026-12-02.
+      const imageTest = await json('/v1/ai/providers/my-openai/test', { method: 'POST', headers: auth(a.token), body: JSON.stringify({ capability: 'image', accept_cost: true }) });
+      assert(imageTest.status === 200 && imageTest.body.data.ok === true, `image test ${imageTest.status}: ${JSON.stringify(imageTest.body?.error)}`);
+      const sentImage = (stub.lastRequest('images')?.json ?? {}) as Record<string, unknown>;
+      assert(!('size' in sentImage), `the image test named no size: ${JSON.stringify(sentImage)}`);
     });
 
     await test('4. PASS: with every capability on, the answer names the model, the provider and the catalogue price, and a picture is made', async () => {
@@ -421,6 +430,25 @@ const toolJson = (r: any) => JSON.parse(String(r?.result?.content?.[0]?.text ?? 
       const route = moved.body.data.route;
       assert(route?.fellBack === true && route.answeredBy?.provider === 'e-oa' && route.attempts?.[0]?.provider === 'e-or', `route: ${JSON.stringify(route)}`);
       assert((stub.lastRequest('speech')?.json as any)?.voice === 'alloy', 'the second provider\'s voice was used');
+    });
+
+    await test('10c. speech: an OpenRouter model OpenRouter lists with no voices is tested and spoken with no voice; with a voice list it is still NO_TTS_VOICE', async () => {
+      // Its voice comes from the prompt or a speaker id, so there is nothing to pick; the provider
+      // test answered NO_TTS_VOICE until 2026-12-02 and the person could not turn speech on.
+      const f = await setupOwner('f');
+      assert((await put(f, 'f-or', { title: 'F OpenRouter', type: 'openrouter', capabilities: { speech: { enabled: true, model: 'bytedance-seed/seed-audio-1-0', pool: true } } })).status === 200, 'put f-or');
+      assert((await setKey(f, 'f-or', 'sk-or-f')).status === 200, 'f-or key');
+      stub.queue('speech', speechPcm(4800));
+      const tested = await json('/v1/ai/providers/f-or/test', { method: 'POST', headers: auth(f.token), body: JSON.stringify({ capability: 'speech' }) });
+      assert(tested.status === 200 && tested.body.data.ok === true, `speech test ${tested.status}: ${JSON.stringify(tested.body?.error)}`);
+      const sent = (stub.lastRequest('speech')?.json ?? {}) as Record<string, unknown>;
+      assert(sent.model === 'bytedance-seed/seed-audio-1-0' && !('voice' in sent), `sent: ${JSON.stringify(sent)}`);
+      // A model with a voice list and no voice set stays refused before the provider is called.
+      assert((await put(f, 'f-or', { title: 'F OpenRouter', type: 'openrouter', capabilities: { speech: { enabled: true, model: 'google/gemini-3.8-flash-tts', pool: true } } })).status === 200, 'put f-or gemini');
+      const heard = stub.requestsFor('speech').length;
+      const refused = await json('/v1/ai/providers/f-or/test', { method: 'POST', headers: auth(f.token), body: JSON.stringify({ capability: 'speech' }) });
+      assert(refused.status === 400 && refused.body.error.code === 'NO_TTS_VOICE', `listed voices, none set: ${refused.status} ${JSON.stringify(refused.body?.error)}`);
+      assert(stub.requestsFor('speech').length === heard, 'the provider was not called without a voice');
     });
 
     await test('11. GET /v1/ai/available reads the provider records', async () => {

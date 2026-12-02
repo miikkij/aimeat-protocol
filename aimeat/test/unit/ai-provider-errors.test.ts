@@ -7,6 +7,7 @@
  *   (services/openrouter.ts sniffImage). aiprov plan, workstream A (A1, A2, A4, A6, A8, A13): until
  *   2026-10-08 a permanent 4xx was 502 "try again shortly" on six of seven AI paths.
  * @version-history
+ *   v1.1.0 — 2026-12-02 — speechTakesNoVoice: a catalogued speech model with no voice list takes no voice.
  *   v1.0.0 — 2026-10-08 — Initial.
  */
 import { describe, it, expect } from 'vitest';
@@ -14,7 +15,7 @@ import {
   AiCompletionError, PROVIDER_KEY_REFUSED_STATUS, nodeFailureOf, providerFailureOf, providerReason,
   providerReasonFromText, providerStatusError, redactKeyShaped, retryAfterHeader,
 } from '../../src/services/ai/errors.js';
-import { speechAudioOf, checkSpeechVoice, speechFormatHint } from '../../src/services/ai/voice-audio.js';
+import { speechAudioOf, checkSpeechVoice, speechFormatHint, speechTakesNoVoice } from '../../src/services/ai/voice-audio.js';
 import { sniffImage } from '../../src/services/openrouter.js';
 import type { AiCandidate } from '../../src/services/ai/route-plan.js';
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
@@ -141,6 +142,23 @@ describe('the speech audio block and the voice check', () => {
     expect(() => checkSpeechVoice(gemini, 'kore')).not.toThrow();
     expect(() => checkSpeechVoice(gemini, 'alloy')).toThrow(expect.objectContaining({ code: 'INVALID_VOICE', status: 400 }));
     expect(() => checkSpeechVoice({ provider: { type: 'openai-compatible' }, model: 'anything' } as never, 'whatever')).not.toThrow();
+  });
+  it('a speech model the catalogue lists without voices takes no voice; a listed set or an unknown model still needs one', async () => {
+    const storage = new SqliteStorage(':memory:');
+    const caps = {
+      textIn: true, imageIn: false, fileIn: false, audioIn: false, videoIn: false, textOut: false, imageOut: false, audioOut: true,
+      tools: false, reasoning: false, structuredOutput: false, embeddings: false, speech: true, transcription: false,
+    };
+    await writeCatalog(storage as never, { nodeId: 'unit-node' } as never, [
+      { type: 'openrouter', id: 'seed/audio-tts', name: 'tts', caps, limits: {}, price: {}, status: 'active', sources: ['openrouter'], seenAt: '2026-12-02T00:00:00.000Z' },
+      { type: 'openrouter', id: 'google/gemini-3.8-flash-tts', name: 'tts', caps: { ...caps, voices: ['Kore'] }, limits: {}, price: {}, status: 'active', sources: ['openrouter'], seenAt: '2026-12-02T00:00:00.000Z' },
+      { type: 'openai', id: 'tts-1', name: 'tts', caps, limits: {}, price: {}, status: 'active', sources: ['models.dev'], seenAt: '2026-12-02T00:00:00.000Z' },
+    ], { snapshot: 's', refreshedAt: '2026-12-02T00:00:00.000Z', origin: 'refresh', sources: {}, sizes: {} });
+    expect(speechTakesNoVoice({ provider: { type: 'openrouter' }, model: 'seed/audio-tts' } as never)).toBe(true);
+    expect(speechTakesNoVoice({ provider: { type: 'openrouter' }, model: 'google/gemini-3.8-flash-tts' } as never)).toBe(false);
+    // Only OpenRouter publishes voices: another source's empty list does not mean "no voice".
+    expect(speechTakesNoVoice({ provider: { type: 'openai' }, model: 'tts-1' } as never)).toBe(false);
+    expect(speechTakesNoVoice({ provider: { type: 'openai-compatible' }, model: 'anything' } as never)).toBe(false);
   });
 });
 

@@ -21,9 +21,13 @@
  *   THE VOICE. A catalogue model that lists its voices (services/ai/catalog, `caps.voices`) refuses
  *   any other one, and the provider charged nothing to say so only because the node asked first: a
  *   call naming a voice the model does not have is 400 INVALID_VOICE with the valid ones, before the
- *   provider is called (A6). A model the catalogue lists no voices for passes as it is.
- * @structure SpeechAudio · speechAudioOf · checkSpeechVoice · speechFormatHint
+ *   provider is called (A6). A model the catalogue lists no voices for passes as it is, and may be
+ *   asked with no voice at all (speechTakesNoVoice).
+ * @structure SpeechAudio · speechAudioOf · checkSpeechVoice · speechTakesNoVoice · speechFormatHint
  * @version-history
+ *   v1.1.0 — 2026-12-02 — speechTakesNoVoice: an OpenRouter speech model whose OpenRouter listing has
+ *     no voices is asked with no voice, instead of NO_TTS_VOICE (its provider test failed with nothing
+ *     to pick).
  *   v1.0.1 — 2026-11-05 — Moved unchanged from src/services/ai-voice-audio.ts to src/services/ai/voice-audio.ts (codebase analysis 2026-11-03, item D-h).
  *   v1.0.0 — 2026-10-08 — Initial (aiprov plan, A4, A6).
  */
@@ -93,6 +97,19 @@ export function checkSpeechVoice(c: Pick<AiCandidate, 'provider' | 'model'>, voi
   const shown = voices.slice(0, VOICES_IN_MESSAGE).join(', ') + (voices.length > VOICES_IN_MESSAGE ? ', …' : '');
   throw new AiCompletionError('INVALID_VOICE', 400,
     `${c.model} has no voice '${voice}'. Its voices: ${shown}.`, { voice, model: c.model, voices });
+}
+
+/**
+ * Whether the speech request may name no voice: an OpenRouter speech model whose OpenRouter listing
+ * has no voices (some models take the voice from the prompt or a speaker id, not from a list). Only
+ * OpenRouter publishes voices (catalog/normalize.ts, supported_voices), so for any other source an
+ * empty list says nothing, and a model the catalogue does not know still needs a voice: a missing
+ * one stays NO_TTS_VOICE there.
+ */
+export function speechTakesNoVoice(c: Pick<AiCandidate, 'provider' | 'model'>): boolean {
+  if (c.provider.type !== 'openrouter') return false;
+  const m = catalogModel('openrouter', c.model);
+  return !!m && m.sources.includes('openrouter') && m.caps.speech === true && !(m.caps.voices && m.caps.voices.length > 0);
 }
 
 /** The sentence a refused mp3 call carries: pcm is the format every speech model here makes. */

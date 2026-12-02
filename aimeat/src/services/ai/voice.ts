@@ -6,6 +6,8 @@
  * @structure streamReply, streamSpeech; bounded SSE parsing; speech price cache
  * @usage await streamReply(storage, config, principal, options, signal, emit)
  * @version-history
+ *   v1.13.0 - 2026-12-02 - A speech model the catalogue lists without voices is asked with no voice
+ *     (speechTakesNoVoice) instead of NO_TTS_VOICE; an unknown model still needs one.
  *   2026-11-05 — Moved unchanged from src/services/ai-voice.ts to src/services/ai/voice.ts (codebase analysis 2026-11-03, item D-h).
  *   2026-11-04 — The AI call limit is counted in the node's storage (requireAiCallTurnOnNode; codebase analysis 2026-11-03, HA stage 2).
  *   v1.12.1 - 2026-10-31 - The speech price is read from OpenRouter's in-region hosts too (isOpenRouterApiUrl).
@@ -57,7 +59,7 @@ import { chatCompletionRaw, speechRaw, generationCost, listModels } from '../ope
 import { openAiChat, speaksOpenAiChat } from './gateway.js';
 import { runRoute, type AiRoute } from './route-run.js';
 import type { AiCandidate } from './route-plan.js';
-import { checkSpeechVoice, speechAudioOf, speechFormatHint } from './voice-audio.js';
+import { checkSpeechVoice, speechAudioOf, speechFormatHint, speechTakesNoVoice } from './voice-audio.js';
 import { callCost } from './catalog/price.js';
 import { isOpenRouterApiUrl } from './types.js';
 import { servedProvenanceOf } from './provenance-marks.js';
@@ -270,11 +272,11 @@ export async function streamSpeech(storage: Storage, config: AimeatConfig, gaii:
   const attempt = async (c: AiCandidate) => {
     const plan = planFor(first, c);
     const voice = options.voice || c.provider.capabilities.speech?.voice || resolveTtsVoice(config, first.prefs);
-    if (!voice) {
+    if (!voice && !speechTakesNoVoice(c)) {
       throw new AiCompletionError('NO_TTS_VOICE', 400,
         'No voice is set for speech. Name one in the call (`voice`), set one for speech on your AI provider, or ask the operator for a node default.');
     }
-    checkSpeechVoice(c, voice);
+    if (voice) checkSpeechVoice(c, voice);
     const unitPrice = await speechPrice(plan);
     const estimate = (unitPrice ?? 0) * Array.from(options.input).length;
     const usage = await getTodayUsage(storage, gaii);
@@ -290,7 +292,7 @@ export async function streamSpeech(storage: Storage, config: AimeatConfig, gaii:
     let extAnswer: Record<string, unknown> | undefined;
     const response = c.provider.type === 'extension' && c.target.runExtension
       ? await (async () => {
-        const r = await c.target.runExtension!('speak', { model: c.model, text: options.input, voice,
+        const r = await c.target.runExtension!('speak', { model: c.model, text: options.input, ...(voice ? { voice } : {}),
           format: options.response_format, speed: options.speed, ...(options.instructions ? { instructions: options.instructions } : {}) }, signal);
         if (typeof r.audio !== 'string' || !r.audio) throw Object.assign(new Error('The extension answered ai.speak without `audio`.'), { status: 502 });
         extCost = typeof r.costUsd === 'number' && r.costUsd >= 0 ? r.costUsd : undefined;
@@ -299,7 +301,7 @@ export async function streamSpeech(storage: Storage, config: AimeatConfig, gaii:
         return new Response(new Uint8Array(Buffer.from(r.audio, 'base64')), { headers: { 'content-type': mime } });
       })()
       : await speechRaw(plan.key, plan.baseUrl, { model: c.model, input: options.input,
-        voice, response_format: options.response_format, speed: options.speed,
+        ...(voice ? { voice } : {}), response_format: options.response_format, speed: options.speed,
         ...(options.instructions ? { provider: { options: { openai: { instructions: options.instructions } } } } : {}) }, signal);
     if (!response.ok) throw await statusFailure(response, 'The speech');
     const contentType = response.headers.get('content-type') || '';

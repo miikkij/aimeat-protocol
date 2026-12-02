@@ -12,6 +12,8 @@
  *   cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx \
  *     test/run-e2e-ci.ts --test=e2e-ai-image
  * @version-history
+ *   v1.1.1 -- 2026-12-02 -- The no-model refusal names the AI models page; it named "Profile >
+ *     OpenRouter", a page that no longer exists, and the suite asserted that wording.
  *   v1.1.0 -- 2026-10-12 -- The image model is set and cleared on a provider of the owner's own
  *     (PUT /v1/ai/providers/:id, read back from GET /v1/ai/providers) instead of PUT
  *     /v1/openrouter/settings, which node 4.0.0 removes (the 4.0.0 sweep). The refusals asserted are
@@ -99,7 +101,8 @@ await test('With no image model configured it refuses by name, not by falling ba
     const { status, body } = await generate({ prompt: 'a red bicycle' });
     assert(status === 400, `unset model is 400, got ${status}: ${JSON.stringify(body.error)}`);
     assert(body.error?.code === 'NO_IMAGE_MODEL', `code NO_IMAGE_MODEL, got ${body.error?.code}`);
-    assert(/Profile > OpenRouter/.test(String(body.error?.message)), 'the refusal names where to set it');
+    // The page that exists since node 4.0.0 (it named "Profile > OpenRouter" until 2026-12-02).
+    assert(/AI models/.test(String(body.error?.message)), 'the refusal names where to set it');
 });
 
 await test('Setting an image model moves the refusal on to the missing key', async () => {

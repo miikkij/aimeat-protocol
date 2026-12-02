@@ -13,6 +13,9 @@
  *   askedFor · testableCapOf · untestedIn
  * @usage const pv = useProviders(); … renderProviders(ctx) reads ctx.pv
  * @version-history
+ *   v1.7.2 — 2026-12-02 — Test now scrolls the opened provider's test and its message into view
+ *     (scrollToTest, shared with the arrival by a settingsUrl): the result landed below the model
+ *     list, out of sight, and the button seemed to do nothing.
  *   v1.7.1 — 2026-12-02 — The image test asks before it costs: the refusal code is read with
  *     refusalCode (api.js puts it on err.code), and the question is the page's own words.
  *   v1.7.0 — 2026-11-30 — changedCaps and saveAllCaps: every changed capability editor of a provider
@@ -106,6 +109,23 @@ const flashFor = (setter) => (text, error = false) => {
   if (!error) setTimeout(() => setter((cur) => (cur === m ? null : cur)), 6000);
 };
 const errText = (e, fallback) => e?.error?.message || e?.response?.error?.message || e?.message || fallback;
+
+/**
+ * Bring the opened provider's test into view (the capability select, with the test's message right
+ * under it), or the providers section when no provider is open. The page draws a panel only once its
+ * data has arrived, so the target is looked for until it is there, for five seconds at most.
+ * @param {boolean} provider true for the opened provider's test, false for the providers section
+ */
+function scrollToTest(provider) {
+  let tries = 0;
+  const timer = setInterval(() => {
+    const el = provider ? document.querySelector(`[aria-label="${CSS.escape(x('pv.testCap'))}"]`) : document.getElementById('ai-providers');
+    if (el || ++tries > 50) {
+      clearInterval(timer);
+      el?.scrollIntoView({ block: provider ? 'center' : 'start' });
+    }
+  }, 100);
+}
 
 /** A provider as the PUT body takes it back: its fields, with the capabilities as the record keeps them. */
 function bodyOf(p, capabilities) {
@@ -307,14 +327,7 @@ export function useProviders({ confirm, toast }) {
     // looked for until it is there, for five seconds at most. With a provider the target is its test
     // (the capability select), at the foot of the opened panel, the only one open; else the
     // providers section.
-    let tries = 0;
-    const timer = setInterval(() => {
-      const el = p ? document.querySelector(`[aria-label="${CSS.escape(x('pv.testCap'))}"]`) : document.getElementById('ai-providers');
-      if (el || ++tries > 50) {
-        clearInterval(timer);
-        el?.scrollIntoView({ block: p ? 'center' : 'start' });
-      }
-    }, 100);
+    scrollToTest(!!p);
   }, [view, asked]);
 
   /** What is off and worth a line above the providers, in the capabilities' order. */
@@ -541,7 +554,9 @@ export function useProviders({ confirm, toast }) {
   };
 
   /** Test now: the provider opens at that capability's test, which runs, so its answer shows there. */
-  const testNow = (p, cap) => { openAt(p, cap); test(p, false, cap); };
+  // The panel opens at its foot, below the model list: the test and its message are scrolled into
+  // view, or the result lands out of sight and the button seems to do nothing.
+  const testNow = (p, cap) => { openAt(p, cap); scrollToTest(true); test(p, false, cap).then(() => scrollToTest(true)); };
 
   return {
     view, policy, classifier, decideProviders, ccDraft, setCcDraft, error, providers, owned, openId, adding, draft, keyDraft, modelDraft, testCap, models,

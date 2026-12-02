@@ -8,6 +8,7 @@
  *   so the catalog order is what it was.
  * @usage imported by ./organisms-workspaces-apps.ts
  * @version-history
+ *   2026-12-02 — aimeat_image_generate names the AI models page for the image model, not "Profile > OpenRouter".
  *   2026-11-27 — aimeat_app_draft_seed takes `template`: a genre or a shell the node ships as the source.
  *   2026-11-20 — The app is named without `.html` in every example (services/app/app-ref.ts).
  *   2026-11-19 — spec_token names the Atelier specification only; the Classic one is retired.
@@ -330,7 +331,7 @@ export const appPublishTools = [
     },
     {
         name: 'aimeat_image_generate',
-        description: 'Make a picture from a description, on the owner\'s AI key, and store it. Returns a storage key and a URL rather than the image itself, so the bytes never pass through your context. Pass public: true when a model or a web page has to fetch it back by URL; leave it off for anything private. To keep a character, a place or a style the same from picture to picture, pass the earlier pictures as reference_images (stored files by key: your own, or a picture you made with this tool before); the model sees them as pictures. To redraw only part of a picture, give it as the first reference and pass a mask. Needs an IMAGE model to be configured (Profile > OpenRouter, or a node default), and for references one that takes pictures as input — it refuses by name rather than passing the request to a chat model, because a chat model answers an image request with prose. Spends the owner\'s daily AI budget and reports what it cost.',
+        description: 'Make a picture from a description, on the owner\'s AI key, and store it. Returns a storage key and a URL rather than the image itself, so the bytes never pass through your context. Pass public: true when a model or a web page has to fetch it back by URL; leave it off for anything private. To keep a character, a place or a style the same from picture to picture, pass the earlier pictures as reference_images (stored files by key: your own, or a picture you made with this tool before); the model sees them as pictures. To redraw only part of a picture, give it as the first reference and pass a mask. Needs an IMAGE model to be configured (on one of the owner\'s AI providers in Settings & Controls > AI models, or a node default), and for references one that takes pictures as input — it refuses by name rather than passing the request to a chat model, because a chat model answers an image request with prose. Spends the owner\'s daily AI budget and reports what it cost.',
         caller: 'agent',
         visibility: agentEverywhere,
         annotations: { title: 'Generate Image', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
