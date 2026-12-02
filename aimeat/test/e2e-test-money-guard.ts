@@ -12,6 +12,8 @@
  *   URL, the way the E2E runner and `pnpm sandbox` start a node: test.money works and nothing warns.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=test-money-guard
  * @version-history
+ *   2026-12-02 — startNode waits up to 120 s, stops at once when the process exits, and puts the end of
+ *     the node's log in the error: the nightly of 2026-12-02 reported only "did not start".
  *   2026-11-15 — With the flag off, GET /v1/admin/test-money/ledger answers the operator 404 NOT_FOUND.
  *   v2.0.2 — 2026-11-03 — The first operator of each public node sends the one-time setup code from
  *     the node's start log: from 2026-11-02 the admin setup route asks for it (4fc091e8d), and the
@@ -72,7 +74,12 @@ async function startNode(port: string, publicUrl: string, label: string, testMon
   // The setup code is a logger.warn line, which may go to either stream.
   proc.stdout?.on('data', (d: Buffer) => { node.log += d.toString(); });
   proc.stderr?.on('data', (d: Buffer) => { node.log += d.toString(); });
-  for (let i = 0; i < 60; i++) {
+  // A process that exits says so at once, with its log, instead of after the whole wait.
+  let exited: number | null = null;
+  proc.on('exit', (code) => { exited = code ?? -1; });
+  // Up to 120 s: the nightly runs four lanes on one runner, and on 2026-12-02 the third node of this
+  // suite was not up within 60 s there while every assertion before it had passed.
+  for (let i = 0; i < 120 && exited === null; i++) {
     try {
       const r = await fetch(`${node.base}/v1/spec`);
       if (r.ok) {
@@ -85,7 +92,8 @@ async function startNode(port: string, publicUrl: string, label: string, testMon
     await new Promise(r => setTimeout(r, 1000));
   }
   proc.kill();
-  throw new Error(`node ${label} did not start on ${port}`);
+  const why = exited === null ? 'no answer in 120 s' : `the process exited with ${exited}`;
+  throw new Error(`node ${label} did not start on ${port} (${why}); its log ends:\n${node.log.slice(-3000)}`);
 }
 
 function stopNode(node: Node): void {
