@@ -86,11 +86,13 @@ await test('A write shows in the next shell answer', async () => {
 });
 
 await test('No token: 401', async () => {
-    expectRefusal(await json('/v1/shell'), 401);
+    const r = await json('/v1/shell');
+    assert(r.status === 401, `expected 401, got ${r.status}`);
 });
 
 await test('An agent of the same person: 403, the parts are the web app session\'s', async () => {
     const r = await json('/v1/shell', bearer(agentToken));
+    assert(r.status === 403, `expected 403, got ${r.status}`);
     expectRefusal(r, 403, 'ACCESS_DENIED');
     assert(!r.body.data, 'a refusal carries no parts');
 });
