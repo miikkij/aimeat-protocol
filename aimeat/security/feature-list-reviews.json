@@ -172,7 +172,7 @@
       "digest": "sha256:b0defa429ddc09e74c3430df"
     },
     "9. AI on the node": {
-      "reviewedOn": "2026-12-01",
+      "reviewedOn": "2026-12-02",
       "watches": [
         "aimeat/src/tool-catalog/definitions/living.ts",
         "aimeat/src/tool-catalog/definitions/calibrator.ts",
@@ -198,10 +198,10 @@
         "aimeat/src/tool-catalog/definitions/ai-models.ts",
         "aimeat/src/tool-catalog/definitions/decide.ts"
       ],
-      "digest": "sha256:570866104cfc0f3781ceae85"
+      "digest": "sha256:d79f3d339e4c3957fca70e60"
     },
     "10. Apps": {
-      "reviewedOn": "2026-12-01",
+      "reviewedOn": "2026-12-02",
       "watches": [
         "aimeat/src/services/app/config.ts",
         "aimeat/src/routes/apps/read.ts",
@@ -222,10 +222,10 @@
         "aimeat/src/services/dependency-map.ts",
         "aimeat/src/services/app/rollback-ops.ts"
       ],
-      "digest": "sha256:c53135f566e2b9d8daade4cc"
+      "digest": "sha256:ed3bd9654f28d142b1da382a"
     },
     "11. Served libraries and the Design Book": {
-      "reviewedOn": "2026-12-01",
+      "reviewedOn": "2026-12-02",
       "watches": [
         "aimeat/src/data/library-packs",
         "aimeat/src/tool-catalog/definitions/designbook.ts",
@@ -234,7 +234,7 @@
         "aimeat/src/routes/themes.ts",
         "aimeat/src/routes/ui-components.ts"
       ],
-      "digest": "sha256:bd4eb1198d4112d11f624fe3"
+      "digest": "sha256:2bbd097d6fe10df5b498d25b"
     },
     "12. Messages, contacts and email": {
       "reviewedOn": "2026-11-28",
@@ -1058,7 +1058,7 @@
       "aimeat/src/services/ai/node-model-rules.ts": "270cb40ab665ef61",
       "aimeat/src/services/ai/openrouter-region.ts": "35855149762a3935",
       "aimeat/src/services/ai/transcription.ts": "994b10f23a26e665",
-      "aimeat/src/services/ai/voice.ts": "87d6b0f6a2227a69",
+      "aimeat/src/services/ai/voice.ts": "a205419e75269b84",
       "aimeat/src/routes/ai.ts": "438589fb1ceceffa",
       "aimeat/src/routes/llm-proxy.ts": "920497d2312922fc",
       "aimeat/src/routes/ai-providers.ts": "223c9be9d18fb28c",
@@ -1074,7 +1074,7 @@
       "aimeat/src/services/app/config.ts": "40bbad5aede08707",
       "aimeat/src/routes/apps/read.ts": "9d259e1d72b2589d",
       "aimeat/src/tool-catalog/definitions/app-manage.ts": "adb7a254b8cfb912",
-      "aimeat/src/tool-catalog/definitions/apps-publish.ts": "fe5938f7a46b5409",
+      "aimeat/src/tool-catalog/definitions/apps-publish.ts": "1d35db3df197d7fd",
       "aimeat/src/services/app/fork-gate.ts": "532f9095f35a4de8",
       "aimeat/src/services/design-book/grown-genre.ts": "0d632fb12ce38db0",
       "aimeat/src/services/app/lineage.ts": "626a0b907ec974eb",
@@ -1107,7 +1107,7 @@
       "aimeat/src/data/library-packs/sdk-validate.ts": "f5d19d902b3f8c86",
       "aimeat/src/data/library-packs/sdk-webhook.ts": "e8cd8123c3d9d65a",
       "aimeat/src/data/library-packs/sdk-workflows.ts": "f4a79e184d275a7e",
-      "aimeat/src/data/library-packs/sdk.ts": "c315ff525d2ee763",
+      "aimeat/src/data/library-packs/sdk.ts": "7f0278ab4bec7125",
       "aimeat/src/data/library-packs/translations.ts": "6cc2d2562515c967",
       "aimeat/src/data/library-packs/types.ts": "e9a3a4616aabd40e",
       "aimeat/src/data/library-packs/vendored-creative.ts": "5c1eacfebbd695a9",

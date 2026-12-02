@@ -13,7 +13,8 @@
  *     test/run-e2e-ci.ts --test=e2e-ai-image
  * @version-history
  *   v1.1.1 -- 2026-12-02 -- The no-model refusal names the AI models page; it named "Profile >
- *     OpenRouter", a page that no longer exists, and the suite asserted that wording.
+ *     OpenRouter", a page that no longer exists, and the suite asserted that wording. A second
+ *     principal: the owner's agent without ai:use is 403 on the image route.
  *   v1.1.0 -- 2026-10-12 -- The image model is set and cleared on a provider of the owner's own
  *     (PUT /v1/ai/providers/:id, read back from GET /v1/ai/providers) instead of PUT
  *     /v1/openrouter/settings, which node 4.0.0 removes (the 4.0.0 sweep). The refusals asserted are
@@ -81,6 +82,18 @@ await test('Setup: register an owner', async () => {
 await test('An unauthenticated request is refused', async () => {
     const { status } = await json('/v1/ai/image', { method: 'POST', body: JSON.stringify({ prompt: 'a red bicycle' }) });
     assert(status === 401, `unauthenticated is 401, got ${status}`);
+});
+
+await test('An agent of the owner without ai:use is refused before any provider is called', async () => {
+    // A second principal acting in the owner's name, on a permission the owner did not grant.
+    const started = await json('/v1/agents/device-authorize', { method: 'POST', body: JSON.stringify({ agent_name: `imgagent${Date.now() % 100000}`, owner: ownerName }) });
+    assert(started.status === 200, `device-authorize ${started.status}`);
+    const approved = await json('/v1/agents/verify', { method: 'POST', body: JSON.stringify({ user_code: started.body.data.user_code, action: 'approve', scopes: ['memory:read'], owner_token: token }) });
+    assert(approved.status === 200, `verify ${approved.status}`);
+    const issued = await json('/v1/agents/device-token', { method: 'POST', body: JSON.stringify({ device_code: started.body.data.device_code, grant_type: 'urn:ietf:params:oauth:grant-type:device_code' }) });
+    assert(issued.status === 200 && typeof issued.body.token === 'string', `device-token ${issued.status}`);
+    const { status } = await json('/v1/ai/image', { method: 'POST', headers: { Authorization: `Bearer ${issued.body.token}` }, body: JSON.stringify({ prompt: 'a red bicycle' }) });
+    assert(status === 403, `an agent without ai:use is 403, got ${status}`);
 });
 
 await test('A missing prompt is refused as INVALID_BODY, before any provider is called', async () => {
