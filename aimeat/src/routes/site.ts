@@ -7,7 +7,7 @@
  *              the operator-authored portal template).
  * @usage Mounted in server.ts via siteRouter(config, storage).
  * @version-history
- *   2026-12-02 — GET /v1/site/header-nav is a part of GET /v1/shell (routes/shell.ts); same answer.
+ *   2026-12-02 — GET /v1/site/header-nav is a part of GET /v1/shell (routes/shell/shell.ts); same answer.
  *   v1.10.0 — 2026-11-19 — GET, POST and DELETE /v1/site/template run services/site/template-ops.ts,
  *            the code the MCP tool aimeat_site_template runs, on the node's one SiteService
  *            (nodeSiteService). Answers and codes unchanged.
@@ -45,7 +45,7 @@ import type { ConfigProvenance } from '../services/config/provenance.js';
 import { isReservedSurfaceKey } from '../services/surface-layout/keys.js';
 import { safeFetch } from '../utils/url-validator.js';
 import { logger } from '../utils/logger.js';
-import { registerShellPart, sendAnswer } from './shell.js';
+import { registerShellPart, sendAnswer } from './shell/shell.js';
 
 /** The store's price record, held for five minutes so the front page never waits on the store. */
 const STORE_TIERS_TTL_MS = 5 * 60 * 1000;

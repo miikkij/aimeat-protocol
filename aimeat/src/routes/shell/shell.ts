@@ -1,5 +1,5 @@
 /**
- * @file src/routes/shell.ts
+ * @file src/routes/shell/shell.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description GET /v1/shell: the reads the SPA shell makes on every page load of a signed-in person,
@@ -28,12 +28,12 @@
  *   2026-12-02 — Initial.
  */
 import { Router, type Request, type Response } from 'express';
-import type { AimeatConfig } from '../config.js';
-import type { Storage } from '../storage/interface.js';
-import { requireAuth } from '../auth/middleware.js';
-import { requireOwnerSession } from './home/welcome-mat.js';
-import { success } from '../middleware/envelope.js';
-import { logger } from '../utils/logger.js';
+import type { AimeatConfig } from '../../config.js';
+import type { Storage } from '../../storage/interface.js';
+import { requireAuth } from '../../auth/middleware.js';
+import { requireOwnerSession } from '../home/welcome-mat.js';
+import { success } from '../../middleware/envelope.js';
+import { logger } from '../../utils/logger.js';
 
 /** A route's answer as its handler sends it: the status and the envelope. */
 export interface ShellAnswer { status: number; body: unknown }

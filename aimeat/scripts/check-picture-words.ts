@@ -29,6 +29,7 @@
  *   pnpm check:picture-words           (exit 1 on a new hit or a stale entry)
  *   pnpm check:picture-words --list    (every current hit with its key and text, always exit 0)
  * @version-history
+ *   2026-12-02 — public/bundle (the build's generated module bundles) is skipped; its sources are read.
  *   v1.2.0 — 2026-11-22 — PICTURE_CODE: the families the open read of the prose in code replaced
  *     (hand over and hand back, lives in and lands in, the far side, the paved path, the clock, the
  *     ladder, the shelf, the floor, the vault, solmu), read in code strings and pages.
@@ -79,7 +80,8 @@ const PICTURE_CODE = new RegExp('(?<![\\p{L}\\d_-])(' + [
 ].join('|') + ')(?![\\p{L}\\d_-])', 'iu');
 /** Code names that the word boundary alone does not catch: a `doors=` attribute, `${Doors}`, `.door`. */
 const CODE_NAME = /(?:\b(?:doors?|Doors?)\s*=|\$\{Doors?\}|\.doors?\b|class(?:Name)?=)/;
-const SKIP_DIR = /node_modules|[\\/]dist[\\/]|[\\/]public[\\/]lib[\\/]|[\\/]public[\\/]data[\\/]|facts\.generated|[\\/]generated[\\/]/;
+// public/bundle: the build's module bundles (scripts/bundle-spa.mjs), generated and gitignored; their sources are read.
+const SKIP_DIR = /node_modules|[\\/]dist[\\/]|[\\/]public[\\/]lib[\\/]|[\\/]public[\\/]bundle[\\/]|[\\/]public[\\/]data[\\/]|facts\.generated|[\\/]generated[\\/]/;
 
 export interface Hit { file: string; word: string; text: string; key: string }
 

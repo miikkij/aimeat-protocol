@@ -37,7 +37,7 @@
  * @structure themesRouter(config, storage, requireNotLb?, provenance?)
  * @usage router.use(themesRouter(config, storage, requireNotLb));  (mounted by routes/site.ts)
  * @version-history
- *   2026-12-02 — GET /v1/themes/choice is a part of GET /v1/shell (routes/shell.ts); same answer.
+ *   2026-12-02 — GET /v1/themes/choice is a part of GET /v1/shell (routes/shell/shell.ts); same answer.
  *   v2.1.0 — 2026-10-03 — The font manager's five routes; /v1/themes/all carries `fonts`, the
  *     operator's view for the operator.
  *   v2.0.0 — 2026-09-24 — The two-level model of 07: styles, component CSS, versions, previews,
@@ -57,7 +57,7 @@ import type { StyleInput } from '../services/themes/styles.js';
 import type { ConfigProvenance } from '../services/config/provenance.js';
 import { requireOwnerSession } from './home/welcome-mat.js';
 import { onChangeEvent } from '../services/event-bus.js';
-import { registerShellPart, sendAnswer } from './shell.js';
+import { registerShellPart, sendAnswer } from './shell/shell.js';
 
 export function themesRouter(config: AimeatConfig, storage: Storage, requireNotLb?: RequestHandler, provenance?: ConfigProvenance): Router {
     const router = Router();

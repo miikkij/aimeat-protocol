@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description The header's reads from one request: GET /v1/shell answers the paths below in one
- *   response (src/routes/shell.ts), and api.js hands each answer to the apiGet() of that path, so a
+ *   response (src/routes/shell/shell.ts), and api.js hands each answer to the apiGet() of that path, so a
  *   signed-in page load makes one request where it made seven.
  *
  *   WHEN. The first apiGet() of a covered path in a session starts the one GET /v1/shell; every

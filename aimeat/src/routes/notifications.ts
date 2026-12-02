@@ -17,7 +17,7 @@
  *   - DELETE /v1/notifications          — clear notifications (all, or a given { ids }) — the bell's "Clear all"
  * @usage app.use(notificationsRouter(config, storage));
  * @version-history
- *   2026-12-02 — GET /v1/notifications with no query is a part of GET /v1/shell (routes/shell.ts); same answer.
+ *   2026-12-02 — GET /v1/notifications with no query is a part of GET /v1/shell (routes/shell/shell.ts); same answer.
  *   2026-11-08 — GET /senders lists the owner's outside apps (kind `ecosystem`) that hold
  *     notifications:send or mail an automation report, each with the owner's decision, so the owner
  *     can mute one (secaudit2026nov08 round 14, notification-create:ecosystem-sender-labelled-as-owner).
@@ -75,7 +75,7 @@ import { logger } from '../utils/logger.js';
 import { answerNotifications, outcomeOfAction, type NotifAnswer } from '../services/notifications/answers.js';
 import { isOwnerInPerson, resolveIdentity } from '../utils/gaii.js';
 import { scopeIsCovered } from '../utils/scope-coverage.js';
-import { registerShellPart } from './shell.js';
+import { registerShellPart } from './shell/shell.js';
 
 interface NotifValue { id: string; type: string; title: string; body: string; link: string; actions?: NotifAction[]; read: boolean; createdAt: string; source?: NotifSource; i18n?: unknown; held?: boolean; answered?: NotifAnswer }
 

@@ -7,7 +7,7 @@
  *   src/routes/ghii.ts to satisfy max-file-lines.
  * @version-history
  *   2026-12-02 — The GET /v1/ghii/me answer is built by ownProfileAnswer() and registered as a part of
- *     GET /v1/shell (routes/shell.ts); same body on both.
+ *     GET /v1/shell (routes/shell/shell.ts); same body on both.
  *   2026-11-04 — No per-user getMemory for a storage without getMemoryByKeysAnyOwner: it is required on
  *     Storage (codebase analysis 2026-11-03, item D-e).
  *   2026-10-27 — PUT /v1/ghii checks its body with validateBody (models/write-body-schemas.ts): a
@@ -66,7 +66,7 @@ import { callerOf } from '../../middleware/caller.js';
 import { readAvatarsOrEmpty } from '../../services/agent/avatar.js';
 import { logger } from '../../utils/logger.js';
 import { membersSeeEachOther, nodeColleagues } from '../../services/colleagues.js';
-import { registerShellPart, sendAnswer } from '../shell.js';
+import { registerShellPart, sendAnswer } from '../shell/shell.js';
 
 export function registerProfileRoutes(
     router: Router,
@@ -393,7 +393,7 @@ export function registerProfileRoutes(
 
 /**
  * The answer of GET /v1/ghii/me as a status and an envelope, for the route and for GET /v1/shell,
- * which hands the shell the same body in its boot load (routes/shell.ts).
+ * which hands the shell the same body in its boot load (routes/shell/shell.ts).
  */
 export async function ownProfileAnswer(
     config: AimeatConfig,

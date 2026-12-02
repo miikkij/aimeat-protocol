@@ -234,7 +234,7 @@
         "aimeat/src/routes/themes.ts",
         "aimeat/src/routes/ui-components.ts"
       ],
-      "digest": "sha256:2bbd097d6fe10df5b498d25b"
+      "digest": "sha256:5863d7e3a88b1864dfaa147c"
     },
     "12. Messages, contacts and email": {
       "reviewedOn": "2026-11-28",
@@ -256,7 +256,7 @@
       "digest": "sha256:fef7f5579bd7d3970c89fc12"
     },
     "13. Notifications, boards and live updates": {
-      "reviewedOn": "2026-11-29",
+      "reviewedOn": "2026-12-02",
       "watches": [
         "aimeat/src/tool-catalog/definitions/boards.ts",
         "aimeat/src/routes/sse.ts",
@@ -275,7 +275,7 @@
         "aimeat/src/services/moderation",
         "aimeat/src/tool-catalog/definitions/moderation.ts"
       ],
-      "digest": "sha256:341e90452d4a4a76a49e5a3b"
+      "digest": "sha256:ea487e1d6c73d2eea7837bc3"
     },
     "14. Economy, marketplace and payments": {
       "reviewedOn": "2026-12-01",
@@ -312,7 +312,7 @@
       "digest": "sha256:7f65d011ca907fe48c607e02"
     },
     "16. Public presence and discovery": {
-      "reviewedOn": "2026-12-01",
+      "reviewedOn": "2026-12-02",
       "watches": [
         "aimeat/src/routes/sitemaps.ts",
         "aimeat/src/routes/site.ts",
@@ -325,7 +325,7 @@
         "aimeat/src/routes/admin/seo.ts",
         "aimeat/src/tool-catalog/definitions/site-template.ts"
       ],
-      "digest": "sha256:5d54159b5098d9209f8aa3d3"
+      "digest": "sha256:ba2c933daf79bf2e9b58ef67"
     },
     "17. AI transparency and compliance": {
       "reviewedOn": "2026-11-26",
@@ -1118,7 +1118,7 @@
       "aimeat/src/tool-catalog/definitions/designbook.ts": "a749a4a99ff66fbe",
       "aimeat/src/services/design-book/grown-genre.ts": "0d632fb12ce38db0",
       "aimeat/src/services/design-book/kit-defaults.ts": "65653540823c7163",
-      "aimeat/src/routes/themes.ts": "8933e5426eaec4eb",
+      "aimeat/src/routes/themes.ts": "0b0e5675bb6d0595",
       "aimeat/src/routes/ui-components.ts": "812106b2987756e5"
     },
     "12. Messages, contacts and email": {
@@ -1156,7 +1156,7 @@
       "aimeat/src/services/boards/subscribers.ts": "f07428e93c3a4415",
       "aimeat/src/services/boards/visibility.ts": "4266a45bd03cc0d0",
       "aimeat/src/services/boards/write.ts": "46e10f6ff5c7d3b3",
-      "aimeat/src/routes/notifications.ts": "d220234b4f53f0ba",
+      "aimeat/src/routes/notifications.ts": "0d57974cdbaffe12",
       "aimeat/src/services/notifications/agent-gone.ts": "6aa32d5ef5b9254e",
       "aimeat/src/services/notifications/answers.ts": "e8bcccb7bd187a61",
       "aimeat/src/services/notifications/create.ts": "49f7eef0b50f1394",
@@ -1217,7 +1217,7 @@
     },
     "16. Public presence and discovery": {
       "aimeat/src/routes/sitemaps.ts": "de1f64880faaab28",
-      "aimeat/src/routes/site.ts": "ad086217b43740ad",
+      "aimeat/src/routes/site.ts": "c59ed05f44c0d6da",
       "aimeat/src/routes/site-layout.ts": "4c36c62c38626493",
       "aimeat/src/routes/portfolio.ts": "03f972de922c4f0f",
       "aimeat/src/routes/markdown-mirrors.ts": "7f3e3fbe90805fbb",

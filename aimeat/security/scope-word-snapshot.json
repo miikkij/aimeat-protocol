@@ -2475,6 +2475,7 @@
     "src/routes/sharing-groups.ts:POST:/v1/groups": ["consent:groups"],
     "src/routes/sharing-groups.ts:POST:/v1/groups/:id/members": ["consent:groups"],
     "src/routes/sharing-groups.ts:POST:/v1/groups/:id/shares": ["share:manage"],
+    "src/routes/shell/shell.ts:GET:/v1/shell": [],
     "src/routes/signals.ts:DELETE:/v1/signals/streams/:streamId": ["signals:write"],
     "src/routes/signals.ts:GET:/v1/signals/:owner/:streamId/px.svg": [],
     "src/routes/signals.ts:GET:/v1/signals/streams": ["signals:read"],

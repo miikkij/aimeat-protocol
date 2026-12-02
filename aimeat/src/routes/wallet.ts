@@ -11,7 +11,7 @@
  *   - GET  /v1/wallet/history      — deprecated alias for /transactions
  *   - POST /v1/wallet/request      — request daily allowance morsels
  * @version-history
- *   2026-12-02 — GET /v1/wallet is a part of GET /v1/shell (routes/shell.ts); same answer.
+ *   2026-12-02 — GET /v1/wallet is a part of GET /v1/shell (routes/shell/shell.ts); same answer.
  *   2026-11-14 — GET /v1/wallet/transactions reads `limit` as aimeat_wallet_transactions takes it (1 to
  *     200), which the connector's copy of the tool sends (unit 2b, B18).
  *   2026-11-14 — GET /v1/wallet reads the balance and the account's escrow through walletStanding
@@ -58,7 +58,7 @@ import { createWalletTabService } from '../services/db/wallet-tab-db-service.js'
 import { lifetimeFromTypeSums } from '../services/wallet-stats.js';
 import { resolvePacingToll } from '../services/extension-access/pacing.js';
 import { pacingPackOffer } from '../commerce/pacing-pack.js';
-import { registerShellPart, sendAnswer } from './shell.js';
+import { registerShellPart, sendAnswer } from './shell/shell.js';
 
 export function walletRouter(config: AimeatConfig, storage: Storage): Router {
   const router = Router();

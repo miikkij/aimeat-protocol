@@ -14,7 +14,7 @@
  *   DELETE /v1/open-items/:id
  * @usage app.use(openItemsRouter(config, storage))
  * @version-history
- *   2026-12-02 — GET /v1/open-items/count is a part of GET /v1/shell (routes/shell.ts); same answer.
+ *   2026-12-02 — GET /v1/open-items/count is a part of GET /v1/shell (routes/shell/shell.ts); same answer.
  *   2026-11-04 — announce() uses emitRecordChangePriorUnknown: the same streams hear it, and the read
  *     cache drops as before (codebase analysis 2026-11-03, item C4).
  *   v1.1.1 — 2026-11-04 — A create, a change and a switch-off tell the owner's open pages as the
@@ -32,7 +32,7 @@ import { success, error } from '../middleware/envelope.js';
 import { requireAuth, requireRole } from '../auth/middleware.js';
 import { resolveIdentity } from '../utils/gaii.js';
 import { emitRecordChangePriorUnknown } from '../services/event-bus.js';
-import { registerShellPart, sendAnswer } from './shell.js';
+import { registerShellPart, sendAnswer } from './shell/shell.js';
 import {
     ITEM_KINDS, CLOSES_CHECKS, MAX_ITEMS, OpenItemsConflict,
     showItems, openCount, addItem, patchItem, closeItem, getItem, itemStats,

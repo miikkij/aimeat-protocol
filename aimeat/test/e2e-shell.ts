@@ -1,6 +1,6 @@
 /**
  * @file test/e2e-shell.ts
- * @description GET /v1/shell: the header's reads in one answer (src/routes/shell.ts).
+ * @description GET /v1/shell: the header's reads in one answer (src/routes/shell/shell.ts).
  *
  *   What it proves: each part is the answer of its own route, except for the envelope's timestamp
  *   and request id; the account holder in person gets it, and nobody else does (no token, an agent of
@@ -61,7 +61,9 @@ async function post(path: string, token: string, body: unknown) {
 
 /** The envelope without the two fields that differ on every response. */
 function comparable(envelope: any): string {
-    const { timestamp: _t, request_id: _r, ...rest } = envelope;
+    const rest = { ...envelope };
+    delete rest.timestamp;
+    delete rest.request_id;
     return JSON.stringify(rest);
 }
 
@@ -75,6 +77,7 @@ await test('Register two people and an agent of the first', async () => {
     aliceToken = (await registerOwner(BASE, alice)).token;
     bobToken = (await registerOwner(BASE, bob)).token;
     agentToken = (await connectAgentByDevice(BASE, { owner: alice, ownerToken: aliceToken, name: 'shell-reader', scopes: ['memory:read', 'wallet:read'] })).token;
+    assert(!!aliceToken && !!bobToken && !!agentToken, 'a token is missing');
 });
 
 await test('Every part is the answer of its own route', async () => {
@@ -102,7 +105,7 @@ await test('Each person gets their own parts', async () => {
 await test('A write shows in the next shell answer', async () => {
     const before = (await get('/v1/shell', aliceToken)).body.data.parts['/v1/open-items/count'].data.count as number;
     const made = await post('/v1/open-items', aliceToken, { title: 'Read the shell answer' });
-    assert(made.status === 200 || made.status === 201, `open item ${made.status} ${JSON.stringify(made.body.error)}`);
+    assert(made.status === 201, `open item ${made.status} ${JSON.stringify(made.body.error)}`);
     const after = (await get('/v1/shell', aliceToken)).body.data.parts['/v1/open-items/count'].data.count as number;
     assert(after === before + 1, `count ${before} → ${after}`);
 });

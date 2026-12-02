@@ -40,6 +40,7 @@
  *   cd aimeat && pnpm check:single-entry --list    # every file each rule counts
  *   cd aimeat && pnpm check:single-entry --seed operator-role   # rewrite one rule's ceilings
  * @version-history
+ *   2026-12-02 — public/bundle (the build's generated module bundles) is skipped; its sources are read.
  *   v1.14.0 — 2026-11-21 — A public/ mode (`tree: 'public'`) and `onlyDirs`; eight rules from the
  *     pitfall analysis of 2026-11-21: task-create (§58), flag-mount (§79), app-record-key (§107),
  *     child-env (§12), and in public/ long-ai-call (§9), closed-node-fetch (§124), locale-format
@@ -425,7 +426,8 @@ function walkPublic(dir: string, out: string[] = []): string[] {
   for (const name of readdirSync(dir)) {
     const full = path.join(dir, name);
     if (statSync(full).isDirectory()) {
-      if (name === 'node_modules' || full === path.join(ROOT, 'public', 'lib')) continue;
+      // public/bundle: the build's module bundles (scripts/bundle-spa.mjs), generated and gitignored; their sources are read.
+      if (name === 'node_modules' || full === path.join(ROOT, 'public', 'lib') || full === path.join(ROOT, 'public', 'bundle')) continue;
       walkPublic(full, out);
     } else if (name.endsWith('.js') || name.endsWith('.mjs')) {
       out.push(full);

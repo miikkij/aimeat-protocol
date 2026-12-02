@@ -13,7 +13,7 @@
  * @structure registerHomeWaitingRoutes(router, ctx): GET /v1/home/waiting
  * @usage Registered from src/routes/home.ts.
  * @version-history
- *   2026-12-02 — The header's read (limit 12) is a part of GET /v1/shell (routes/shell.ts); same answer.
+ *   2026-12-02 — The header's read (limit 12) is a part of GET /v1/shell (routes/shell/shell.ts); same answer.
  *   v1.0.0 — 2026-11-25 — Initial.
  */
 import type { Request, Router } from 'express';
@@ -22,7 +22,7 @@ import { success, error } from '../../middleware/envelope.js';
 import { callerOf } from '../../middleware/caller.js';
 import { homeWaitingFor, WAITING_LIMIT_DEFAULT, WAITING_LIMIT_MAX } from '../../services/home/waiting.js';
 import type { HomeRouteCtx } from './welcome-mat.js';
-import { registerShellPart, sendAnswer } from '../shell.js';
+import { registerShellPart, sendAnswer } from '../shell/shell.js';
 
 /** The limit the shell asks with: WAITING_MAX in public/views/home/waiting-data.js. */
 export const SHELL_WAITING_LIMIT = 12;
