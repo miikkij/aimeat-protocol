@@ -235,12 +235,12 @@ async function main() {
         await test('BAND: the operator sets the word, both colours and a picture the node serves; the prelude carries all four', async () => {
             const r = await setPolicy(op.token, [
                 { path: 'auth.sign_in_band', value: 'Demo' }, { path: 'auth.sign_in_band_background', value: '#FF2309' },
-                { path: 'auth.sign_in_band_text_color', value: '#FFB52E' }, { path: 'auth.sign_in_band_image', value: '/img/sign-in-band/demo.jpg' },
+                { path: 'auth.sign_in_band_text_color', value: '#FFB52E' }, { path: 'auth.sign_in_band_image', value: '/img/sign-in-band/demo-ink.jpg' },
             ]);
             assert(r.status === 200, `set: ${r.status} ${JSON.stringify(r.body?.error)}`);
             const b = await band();
-            assert(b?.text === 'Demo' && b.background === '#FF2309' && b.color === '#FFB52E' && b.image === '/img/sign-in-band/demo.jpg', `set: ${JSON.stringify(b)}`);
-            for (const name of ['demo', 'store']) {
+            assert(b?.text === 'Demo' && b.background === '#FF2309' && b.color === '#FFB52E' && b.image === '/img/sign-in-band/demo-ink.jpg', `set: ${JSON.stringify(b)}`);
+            for (const name of ['demo-ink', 'store-neon']) {
                 const pic = await fetch(`${BASE}/img/sign-in-band/${name}.jpg`);
                 assert(pic.status === 200 && (pic.headers.get('content-type') ?? '').startsWith('image/jpeg'), `${name}.jpg: ${pic.status} ${pic.headers.get('content-type')}`);
             }

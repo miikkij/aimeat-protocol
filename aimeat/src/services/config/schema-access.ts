@@ -135,7 +135,7 @@ export const ACCESS_CONFIG_FIELDS: ConfigFieldShape<AccessKey>[] = [
   { key: 'signInBandTextColor', dotPath: 'auth.sign_in_band_text_color', envVar: 'AIMEAT_SIGN_IN_BAND_TEXT_COLOR', type: 'string', validate: bandColor, immutable: false,
     description: 'The colour of the band\'s letters as #RRGGBB (default #FFFFFF). Pick one that stands out from the background' },
   { key: 'signInBandImage', dotPath: 'auth.sign_in_band_image', envVar: 'AIMEAT_SIGN_IN_BAND_IMAGE', type: 'string', validate: bandImage, immutable: false,
-    description: 'A picture the band shows in place of the letters: a path on this server, such as /img/sign-in-band/demo.jpg or /img/sign-in-band/store.jpg, which every server has, or a public file at /v1/pub/<owner>/<key>. The whole picture is shown and the background colour fills the rest; about 280 by 1344 pixels fills the band. The word is then what a screen reader says and what a phone shows. Empty (default) shows the letters' },
+    description: 'A picture the band shows in place of the letters: a path on this server, such as /img/sign-in-band/demo-ink.jpg or /img/sign-in-band/store-neon.jpg, which every server has, or a public file at /v1/pub/<owner>/<key>. Browsers keep a picture for up to 7 days, so a changed picture gets a new name. The whole picture is shown and the background colour fills the rest; about 280 by 1344 pixels fills the band. The word is then what a screen reader says and what a phone shows. Empty (default) shows the letters' },
 
   // ── Sign in with Google ──
   { key: 'googleOAuthEnabled', dotPath: 'auth.google_enabled', envVar: 'AIMEAT_GOOGLE_OAUTH_ENABLED', type: 'boolean', validate: bool, immutable: false, applies: 'restart', description: 'Offer "Sign in with Google"' },

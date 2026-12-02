@@ -13,7 +13,7 @@
  *   The picture: shown whole in place of the letters (object-fit contain), the background colour
  *   filling what it leaves, so no part of a picture's lettering is ever cut off as the dialog grows
  *   taller. The word is then what a screen reader says. Every node serves two pictures for this,
- *   /img/sign-in-band/demo.jpg and store.jpg.
+ *   /img/sign-in-band/demo-ink.jpg and store-neon.jpg.
  *
  *   On a phone the band lies across the top of the dialog as a strip: the word on one line when there
  *   is one, and otherwise the picture, cropped to the strip.

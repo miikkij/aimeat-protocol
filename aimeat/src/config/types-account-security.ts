@@ -60,7 +60,7 @@ export type SignInLockout = typeof SIGN_IN_LOCKOUT_VALUES[number];
 /** A colour the band beside the sign-in dialog takes: #RRGGBB. */
 export const BAND_COLOR_RE = /^#[0-9A-Fa-f]{6}$/;
 /**
- * A picture the band shows: a path on this node, such as /img/sign-in-band/demo.jpg or a public file
+ * A picture the band shows: a path on this node, such as /img/sign-in-band/demo-ink.jpg or a public file
  * at /v1/pub/<owner>/<key>. Only this node, because the node's own pages load pictures from
  * themselves alone; no space, backslash, quote or angle bracket.
  */
