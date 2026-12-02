@@ -8,6 +8,7 @@
  *   handbook read the nested ones only, and 98 explanations (the Goals page's six concepts among
  *   them) answered NOT_FOUND to an AI although the page showed them.
  * @version-history
+ *   v1.1.0 — 2026-12-02 — Atelier is served as a concept (wish-atelier-sanastoon-teko-ly-osaa-kertoa-mik-atelier-on).
  *   v1.0.0 — 2026-11-09 — Initial (guidance audit 2026-11-09, item 1).
  */
 import { describe, it, expect } from 'vitest';
@@ -45,6 +46,17 @@ describe('setting explanations written as flat locale keys', () => {
         expect(goal!.text).toContain('## English');
         expect(goal!.text).toContain('## Suomi');
         expect(goal!.text).toContain('## Español');
+    });
+
+    it('Atelier, the way an app is built, is a concept an AI can read in three languages', () => {
+        // A client AI asked "what is Atelier" found only build-prompt routes and guessed (2026-12-01).
+        const piece = settingsExplainPiece('concept.atelier');
+        expect(piece).not.toBeNull();
+        expect(piece!.text).toContain('## Suomi');
+        expect(piece!.text).toContain('## Español');
+        expect(piece!.text).toContain('build guide');
+        expect(piece!.text).toContain('rakennusohje');
+        expect(piece!.text).toContain('guía de construcción');
     });
 
     it('a nested explanation is still served', () => {
