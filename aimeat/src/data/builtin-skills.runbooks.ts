@@ -12,6 +12,8 @@
  * @usage
  *   import { RUNBOOK_SKILL_ENTRIES } from './builtin-skills.runbooks.js';
  * @version-history
+ *   2026-12-02 -- manage-my-agents: an agent made from an approved proposal starts by itself, and a
+ *     task that waits for the owner is in aimeat_home_waiting as kind agent_task.
  *   2026-11-27 -- node-operations: an operator service's id is reserved for it while the entry exists.
  *   2026-11-27 -- manage-my-agents: an operator service is switched on for the owner's account, not "for everyone".
  *   2026-11-26 -- Phase 2 of the operator services: node-operations names audience, required, the private read
@@ -295,7 +297,8 @@ Ask what the agent should do, then name the kind, where it runs and who pays:
     \`aimeat_agent_propose\` (a name, its purpose naming that data, a crew definition, and
     \`schedule\` when it works on a schedule); the owner approves it at the \`approval_url\` the answer
     gives (the proposal's own page, also in their open items), and approving creates it, on its
-    schedule when the proposal named one. This node makes and runs it, so an outside agent builder is
+    schedule when the proposal named one. Their press is their OK: the agent's first run and its
+    scheduled runs start by themselves. This node makes and runs it, so an outside agent builder is
     never the answer. Ask only the permissions the work needs: one that can spend money, or send or
     delete in their name, makes every task of the agent wait for their OK, on each scheduled run too,
     and the proposal's \`warnings\` say so. To call app tools or capabilities they already accepted,
@@ -319,8 +322,11 @@ Ask what the agent should do, then name the kind, where it runs and who pays:
 - **Starts work by itself** is \`aimeat_agent_task_start_set\` with \`automatic\`: the agent proposes
   its plan and goes on, and the owner sees what was done. \`confirm\` makes each task wait for the
   owner's OK. Say that in those words before you set it. An agent that can spend money, send mail
-  or delete things in the owner's name always waits, whatever this says. When a task waits and the
-  owner says "go ahead", start it with \`aimeat_task_start\`.
+  or delete things in the owner's name always waits, whatever this says. An agent made from an
+  approved proposal starts by itself unless the approval asked \`task_start: "confirm"\`. A task that
+  waits for the owner with its plan is in \`aimeat_home_waiting\` (kind \`agent_task\`) and on their
+  home under "Waiting for you". When a task waits and the owner says "go ahead", start it with
+  \`aimeat_task_start\`.
 - **An app the owner let start tasks** (\`task:write\`) can start such a waiting task, and the owner
   gets a notification each time. When the owner says "don't let apps start its tasks", call
   \`aimeat_agent_task_start_set\` with \`task_start_app_waits: true\`; \`false\` lets the app start it

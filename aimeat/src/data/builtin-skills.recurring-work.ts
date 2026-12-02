@@ -31,6 +31,8 @@
  * @usage
  *   import { RECURRING_WORK_SKILL_ENTRIES } from './builtin-skills.recurring-work.js';
  * @version-history
+ *   2026-12-02 — Section 4: the approval is the person's OK, so the first run and the scheduled runs
+ *     start by themselves; a floor-held agent's waiting work is under "Waiting for you".
  *   2026-11-27 — aimeat_agent_propose: a name an operator service holds is refused OPERATOR_SERVICE_KEY.
  *   2026-11-05 — Section 5: an `ai` schedule's answer at `group` needs an output record that has a group (services/schedule-write.ts).
  *   2026-11-02 — Section 5: an agent_task schedule's `deliver: "owner"`, the node hands the result to the
@@ -207,7 +209,12 @@ definition (\`id\`, \`title\`, \`ask\`) is what puts the agent on the person's "
 it has started; the node adds one from the name and the purpose when the definition has none.
 
 The approval gives the new agent its work once, as a task with its name and the offer's \`example\`
-(its purpose when the offer has none), so the person sees a first result without waiting for the schedule. Once it runs, section 2 applies: a
+(its purpose when the offer has none), so the person sees a first result without waiting for the schedule.
+Their press on the approval is their OK: the agent is made with its work starting by itself
+(\`agent.task_start\` \`automatic\` in the answer), so the first run and every scheduled run start
+without a second question. An agent that can spend money, or send or delete in their name, still
+waits for them each time, and that work is listed under "Waiting for you" on their home with one
+Start press (\`aimeat_home_waiting\`, kind \`agent_task\`). Once it runs, section 2 applies: a
 schedule of \`kind: "agent_task"\` gives it the work on a schedule. How to write the definition and how
 to check it is in the skill \`node:add-a-crew-agent\`.
 

@@ -130,7 +130,7 @@
       "digest": "sha256:6ef496cebb0f0d884ff3e725"
     },
     "7. The agent fleet": {
-      "reviewedOn": "2026-11-27",
+      "reviewedOn": "2026-12-02",
       "watches": [
         "aimeat/src/services/agent/task-rules.ts",
         "aimeat/src/services/agent/task-start-write.ts",
@@ -148,7 +148,7 @@
         "aimeat/src/routes/connect-tunnel.ts",
         "aimeat/src/services/basic-agents.ts"
       ],
-      "digest": "sha256:22e937b19f00947892081e3d"
+      "digest": "sha256:178d010d576aca87f734f538"
     },
     "8. Automation: schedules, workflows and extensions": {
       "reviewedOn": "2026-12-01",
@@ -237,7 +237,7 @@
       "digest": "sha256:5863d7e3a88b1864dfaa147c"
     },
     "12. Messages, contacts and email": {
-      "reviewedOn": "2026-11-28",
+      "reviewedOn": "2026-12-02",
       "watches": [
         "aimeat/src/routes/outbound.ts",
         "aimeat/src/tool-catalog/definitions/agent-messaging.ts",
@@ -253,7 +253,7 @@
         "aimeat/src/services/message/broadcast.ts",
         "aimeat/src/tool-catalog/definitions/broadcast-summary.ts"
       ],
-      "digest": "sha256:fef7f5579bd7d3970c89fc12"
+      "digest": "sha256:e2b5cf15a16149ae0aff5d50"
     },
     "13. Notifications, boards and live updates": {
       "reviewedOn": "2026-12-02",
@@ -1001,7 +1001,7 @@
       "aimeat/src/routes/agent-tasks/helpers.ts": "8e532f5f296ce335",
       "aimeat/src/routes/agent-tasks/lifecycle.ts": "e721781e12c40bd8",
       "aimeat/src/routes/agents/stop-start.ts": "54a0541d8332600c",
-      "aimeat/src/routes/agents-v2/agent-proposals.ts": "d2ee0984b1f5a5d8",
+      "aimeat/src/routes/agents-v2/agent-proposals.ts": "b1d87e468633f074",
       "aimeat/src/routes/agent-webhook.ts": "452266b4acdca379",
       "aimeat/src/routes/agent-telemetry.ts": "5ef1103a905f5c2a",
       "aimeat/src/routes/connect-tunnel.ts": "537a868bfc4b94fe",
@@ -1123,7 +1123,7 @@
     },
     "12. Messages, contacts and email": {
       "aimeat/src/routes/outbound.ts": "bdb77e334bc4bd61",
-      "aimeat/src/tool-catalog/definitions/agent-messaging.ts": "3a6188b28bd8acbb",
+      "aimeat/src/tool-catalog/definitions/agent-messaging.ts": "b05e1aa2b551b0f3",
       "aimeat/src/tool-catalog/definitions/dm-groups.ts": "abb2efa534fe1126",
       "aimeat/src/tool-catalog/definitions/dm-reactions.ts": "7aed76c7b8c2db88",
       "aimeat/src/tool-catalog/definitions/connections.ts": "b389d841979c0c09",
