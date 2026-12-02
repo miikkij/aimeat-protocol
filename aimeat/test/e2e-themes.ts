@@ -12,6 +12,8 @@
  *   Q2), and nobody but the operator writes a theme.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=themes
  * @version-history
+ *   v1.5.0 — 2026-12-03 — Selkeä is the default and first on a node with no list of its own, the theme
+ *     with id aimeat is named Poster, and the node's own list of three is saved empty.
  *   v1.4.0 — 2026-11-25 — Selkeä: not offered until the operator lists it, yet listed as built in and
  *     its sheet served; offered with the policy and chosen; a choice while not offered refused; read
  *     only, its name and id kept, a copy the operator's own.
@@ -126,7 +128,7 @@ await test('A theme name another theme has → 409 NAME_TAKEN, retired themes an
     const same = await json('/v1/themes', op(post({ name: 'harbour ', basedOn: 'aimeat' })));
     assert(same.status === 409 && same.body.error?.code === 'NAME_TAKEN', `copy named like Harbour: ${same.status} ${same.body.error?.code}`);
     assert(/Harbour/.test(same.body.error?.message ?? ''), `the reason names the other theme: ${same.body.error?.message}`);
-    const builtin = await json('/v1/themes', op(post({ name: 'AIMEAT' })));
+    const builtin = await json('/v1/themes', op(post({ name: 'Poster' })));
     assert(builtin.status === 409 && builtin.body.error?.code === 'NAME_TAKEN', `named like the built-in: ${builtin.status}`);
     // Renames go to a second theme, so Harbour's own versions (restored by number below) stay as they were.
     const other = await json('/v1/themes', op(post({ name: 'Retired later', basedOn: 'aimeat' })));
@@ -345,11 +347,13 @@ await test('People do not choose → FIXED; leave the node on its defaults', asy
 
 console.log('\nThe shipped theme Tiilitaivas');
 
-await test('On a node with no list of its own, Tiilitaivas can be chosen and AIMEAT stays the default', async () => {
+await test('On a node with no list of its own, Tiilitaivas can be chosen and Selkeä is the default', async () => {
     const { status, body } = await json('/v1/themes');
     assert(status === 200, `status ${status}`);
-    assert(body.data.policy.default === 'aimeat', `default ${body.data.policy.default}`);
-    assert(body.data.policy.offered.join(',') === 'aimeat,tiilitaivas', `offered ${body.data.policy.offered}`);
+    assert(body.data.policy.default === 'selkea', `default ${body.data.policy.default}`);
+    assert(body.data.policy.offered.join(',') === 'selkea,aimeat,tiilitaivas', `offered ${body.data.policy.offered}`);
+    const poster = body.data.themes.find((x: any) => x.id === 'aimeat');
+    assert(!!poster && poster.name === 'Poster' && poster.builtin === true && poster.sheet === null, JSON.stringify(poster && { name: poster.name, sheet: poster.sheet }));
     const t = body.data.themes.find((x: any) => x.id === 'tiilitaivas');
     assert(!!t && t.name === 'Tiilitaivas' && t.builtin === true, JSON.stringify(t));
     assert(t.sheet?.startsWith('/v1/themes/tiilitaivas/theme.css?v='), `sheet ${t.sheet}`);
@@ -357,10 +361,10 @@ await test('On a node with no list of its own, Tiilitaivas can be chosen and AIM
     assert(t.styles[0].swatch.light.bg === '#eaf8f6' && t.styles[0].swatch.dark.bg === '#1b1726', JSON.stringify(t.styles[0].swatch));
 });
 
-await test('The page shell lets a first visitor keep AIMEAT and carries Tiilitaivas for the pill', async () => {
+await test('The page shell gives a first visitor Selkeä and carries Poster and Tiilitaivas for the pill', async () => {
     const shell = await fetch(`${BASE}/v1/home`).then((r) => r.text());
-    assert(shell.includes('"id":"tiilitaivas"'), 'the snapshot names the theme');
-    assert(shell.includes('"default":"aimeat"'), 'the default stays AIMEAT');
+    assert(shell.includes('"id":"tiilitaivas"') && shell.includes('"name":"Poster"'), 'the snapshot names the themes');
+    assert(shell.includes('"default":"selkea"'), 'the default is Selkeä');
 });
 
 await test('Its stylesheet is served from the node: light and dark values, its shapes, no outside address', async () => {
@@ -404,7 +408,7 @@ await test('A person chooses it and the choice is kept on their account', async 
     assert(read.body.data.theme === 'tiilitaivas' && read.body.data.style === 'tiilitaivas', JSON.stringify(read.body.data));
 });
 
-await test('The operator takes it off the list: only AIMEAT is saved as written, the choice → 422, and it comes back', async () => {
+await test('The operator takes it off the list: only Poster is saved as written, the choice → 422, and it comes back', async () => {
     const only = await json('/v1/themes/policy', op(put({ offered: ['aimeat'], default: 'aimeat' })));
     assert(only.status === 200, `policy ${only.status}: ${JSON.stringify(only.body.error)}`);
     const after = await json('/v1/themes');
@@ -412,16 +416,18 @@ await test('The operator takes it off the list: only AIMEAT is saved as written,
     assert(!after.body.data.themes.some((x: any) => x.id === 'tiilitaivas'), 'not offered any more');
     const refused = await json('/v1/themes/choice', member(put({ theme: 'tiilitaivas' })));
     assert(refused.status === 422 && refused.body.error?.code === 'NOT_OFFERED', `choice ${refused.status} ${refused.body.error?.code}`);
-    const back = await json('/v1/themes/policy', op(put({ offered: ['aimeat', 'tiilitaivas'], default: 'aimeat' })));
-    assert(back.status === 200 && back.body.data.policy.offered.join(',') === 'aimeat,tiilitaivas', JSON.stringify(back.body.data?.policy));
+    const back = await json('/v1/themes/policy', op(put({ offered: ['selkea', 'aimeat', 'tiilitaivas'], default: 'selkea' })));
+    assert(back.status === 200 && back.body.data.policy.offered.join(',') === 'selkea,aimeat,tiilitaivas', JSON.stringify(back.body.data?.policy));
+    const cfg = await json('/v1/admin/config', op());
+    assert(cfg.body.data?.schema?.['themes.offered']?.value === '', `the node's own list is saved empty: ${JSON.stringify(cfg.body.data?.schema?.['themes.offered']?.value)}`);
 });
 
 console.log('\nThe shipped theme Selkeä');
 
-await test('On a node with no list of its own Selkeä is not offered, yet the operator sees it built in and its sheet is served', async () => {
+await test('On a node with no list of its own Selkeä is offered first and is the default; it is built in and its sheet is served', async () => {
     const offered = await json('/v1/themes');
-    assert(offered.body.data.policy.offered.join(',') === 'aimeat,tiilitaivas', `offered ${offered.body.data.policy.offered}`);
-    assert(!offered.body.data.themes.some((x: any) => x.id === 'selkea'), 'not offered by default');
+    assert(offered.body.data.policy.offered[0] === 'selkea' && offered.body.data.policy.default === 'selkea', JSON.stringify(offered.body.data.policy));
+    assert(offered.body.data.themes[0]?.id === 'selkea', 'listed first in the pill');
     const all = await json('/v1/themes/all', op());
     const t = all.body.data.themes.find((x: any) => x.id === 'selkea');
     assert(!!t && t.name === 'Selkeä' && t.builtin === true, JSON.stringify(t && { id: t.id, name: t.name, builtin: t.builtin }));
@@ -435,14 +441,7 @@ await test('On a node with no list of its own Selkeä is not offered, yet the op
     assert(!/url\(|@import|https?:/i.test(css), 'no outside address');
 });
 
-await test('A member\'s choice of Selkeä while it is not offered → 422 NOT_OFFERED', async () => {
-    const refused = await json('/v1/themes/choice', member(put({ theme: 'selkea' })));
-    assert(refused.status === 422 && refused.body.error?.code === 'NOT_OFFERED', `choice ${refused.status} ${refused.body.error?.code}`);
-});
-
-await test('The operator offers it with the policy and may make it the default; a member then chooses it', async () => {
-    const on = await json('/v1/themes/policy', op(put({ offered: ['aimeat', 'tiilitaivas', 'selkea'], default: 'aimeat' })));
-    assert(on.status === 200 && on.body.data.policy.offered.join(',') === 'aimeat,tiilitaivas,selkea', JSON.stringify(on.body.data?.policy ?? on.body.error));
+await test('A member chooses it; the operator may make Poster the default, and a list without Selkeä refuses the choice → 422', async () => {
     const listed = (await json('/v1/themes')).body.data.themes.find((x: any) => x.id === 'selkea');
     assert(listed?.sheet?.startsWith('/v1/themes/selkea/theme.css?v='), `sheet ${listed?.sheet}`);
     assert(listed.styles.length === 1 && listed.styles[0].onlyMode === 'light' && listed.styles[0].swatch.light.bg === '#fafaf8', JSON.stringify(listed.styles[0]));
@@ -450,10 +449,14 @@ await test('The operator offers it with the policy and may make it the default; 
     assert(ok.status === 200 && ok.body.data.style === 'selkea', `choice ${ok.status}: ${JSON.stringify(ok.body)}`);
     const read = await json('/v1/themes/choice', member());
     assert(read.body.data.theme === 'selkea' && read.body.data.style === 'selkea', JSON.stringify(read.body.data));
-    const def = await json('/v1/themes/policy', op(put({ default: 'selkea' })));
-    assert(def.status === 200 && def.body.data.policy.default === 'selkea', JSON.stringify(def.body.data?.policy ?? def.body.error));
-    const back = await json('/v1/themes/policy', op(put({ offered: ['aimeat', 'tiilitaivas'], default: 'aimeat' })));
-    assert(back.status === 200 && back.body.data.policy.offered.join(',') === 'aimeat,tiilitaivas' && back.body.data.policy.default === 'aimeat', JSON.stringify(back.body.data?.policy));
+    const def = await json('/v1/themes/policy', op(put({ default: 'aimeat' })));
+    assert(def.status === 200 && def.body.data.policy.default === 'aimeat', JSON.stringify(def.body.data?.policy ?? def.body.error));
+    const off = await json('/v1/themes/policy', op(put({ offered: ['aimeat', 'tiilitaivas'], default: 'aimeat' })));
+    assert(off.status === 200 && off.body.data.policy.offered.join(',') === 'aimeat,tiilitaivas', JSON.stringify(off.body.data?.policy ?? off.body.error));
+    const refused = await json('/v1/themes/choice', member(put({ theme: 'selkea' })));
+    assert(refused.status === 422 && refused.body.error?.code === 'NOT_OFFERED', `choice ${refused.status} ${refused.body.error?.code}`);
+    const back = await json('/v1/themes/policy', op(put({ offered: ['selkea', 'aimeat', 'tiilitaivas'], default: 'selkea' })));
+    assert(back.status === 200 && back.body.data.policy.offered.join(',') === 'selkea,aimeat,tiilitaivas' && back.body.data.policy.default === 'selkea', JSON.stringify(back.body.data?.policy));
 });
 
 await test('It is read only, its name and id cannot be taken → 409, and a copy of it is the operator\'s own', async () => {

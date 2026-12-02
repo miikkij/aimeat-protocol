@@ -6,14 +6,14 @@
  *   page. A paper ground, white boxes with an ink frame, corners of 3 to 4 px, the sun as a solid
  *   colour (a number tile, a label, the chosen item), one height (40 px) for every button and field,
  *   and outlined and filled buttons instead of underlined words. Light only. Its values were tried as
- *   a custom theme record before it shipped and are ported here as they were saved. It is optional:
- *   AIMEAT stays the default theme, and it is not offered until the operator's themes.offered list
- *   names it.
+ *   a custom theme record before it shipped and are ported here as they were saved. It is the
+ *   default theme: first in the list a node with an empty themes.offered offers, before Poster (id
+ *   aimeat) and Tiilitaivas.
  *
  *   IT GOES THROUGH THE THEME SYSTEM, like Tiilitaivas. The colours become the tokens a style sets
  *   (tokens.ts), the corners, frames and shadows the theme's shape values (shapes.ts), and the rest the
  *   theme CSS served in its sheet (sheet.ts), so no component carries a Selkeä value. Read only, like
- *   the AIMEAT theme; an operator who wants it changed copies it and edits the copy.
+ *   the Poster theme; an operator who wants it changed copies it and edits the copy.
  *
  *   LIGHT ONLY. The one style has onlyMode 'light', and its dark map is the light map, which is how the
  *   tried record was saved: a page that asks for dark mode still gets these values.
@@ -24,6 +24,7 @@
  * @structure SELKEA_ID · SELKEA_COLOURS · styleTokens · SHAPES · themeCss · selkeaTheme
  * @usage import { selkeaTheme, SELKEA_ID } from './selkea.js';
  * @version-history
+ *   v1.4.1 — 2026-12-03 — Header: this is the default theme now (service.ts v2.8.0).
  *   v1.4.0 — 2026-12-02 — Five places where the base sheets' poster values broke this theme's boxes:
  *     a list's section and a chapter (the app catalogue) are whole cards with padding, not three
  *     sides with the words on the frame; a row in the column of marks is the column's width; an

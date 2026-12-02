@@ -8,6 +8,8 @@
  *   it as a shipped theme (read only, its id reserved, not offered by default, offered when the
  *   operator lists it, giving way to a custom record that already has its id).
  * @version-history
+ *   v1.1.0 — 2026-12-03 — Selkeä is the default on a node with no list of its own; Poster is the
+ *     name of the theme with id aimeat.
  *   v1.0.0 — 2026-11-25 — Initial.
  */
 import { describe, it, expect } from 'vitest';
@@ -135,13 +137,23 @@ describe('Selkeä as a theme record', () => {
 });
 
 describe('Selkeä in the theme service', () => {
-    it('is listed after Tiilitaivas, read only, and not offered on a node with no list of its own', async () => {
+    it('is read only, and on a node with no list of its own it is offered first and is the default', async () => {
         const svc = service();
         const all = await svc.listAll();
         expect(all.map((t) => t.id).slice(0, 3)).toEqual(['aimeat', 'tiilitaivas', SELKEA_ID]);
+        expect(all[0].name).toBe('Poster');
         expect((await svc.get(SELKEA_ID))?.builtin).toBe(true);
         await expect(svc.update(SELKEA_ID, { name: 'Mine' }, 'op')).rejects.toMatchObject({ code: 'READ_ONLY' });
-        expect(svc.policyFrom(all).offered).toEqual(['aimeat', 'tiilitaivas']);
+        const policy = svc.policyFrom(all);
+        expect(policy.offered).toEqual([SELKEA_ID, 'aimeat', 'tiilitaivas']);
+        expect(policy.default).toBe(SELKEA_ID);
+    });
+
+    it('keeps an operator list without it, and the default falls to that list\'s first theme', async () => {
+        const svc = new ThemeService({ nodeId: NODE, themesOffered: 'aimeat,tiilitaivas', themesDefault: SELKEA_ID } as unknown as AimeatConfig, memoryStorage());
+        const policy = svc.policyFrom(await svc.listAll());
+        expect(policy.offered).toEqual(['aimeat', 'tiilitaivas']);
+        expect(policy.default).toBe('aimeat');
     });
 
     it('is offered when the operator lists it, and may be the default', async () => {

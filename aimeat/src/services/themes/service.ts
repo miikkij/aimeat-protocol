@@ -7,9 +7,9 @@
  *   HTTP routes, the MCP tools on three surfaces, the SPA shell) comes through here, so the checks,
  *   the warnings and the refusals are written once.
  *
- *   TWO LEVELS. Jouni ruled that a style belongs to a theme: the default AIMEAT theme holds the
- *   styles AIMEAT, Circuit, Paper, Voltage and more. A theme holds styles (styles.ts), its default style, which styles the
- *   pill offers, its component CSS ({ componentId: css }) and its theme CSS. The built-in AIMEAT
+ *   TWO LEVELS. Jouni ruled that a style belongs to a theme: the built-in Poster theme (id `aimeat`)
+ *   holds the styles AIMEAT, Circuit, Paper, Voltage and more. A theme holds styles (styles.ts), its default style, which styles the
+ *   pill offers, its component CSS ({ componentId: css }) and its theme CSS. The built-in Poster
  *   theme holds the six built-in styles, read from the sheets; it is read only and can be copied. A
  *   custom theme is one memory record under the node's own `system@<node>`, key `ui.theme.<id>`,
  *   private, written `trackable`, so every save keeps the one before ("Back to the version of").
@@ -29,6 +29,9 @@
  * @structure ThemeError · Theme · ThemeInput · ThemeService · themeSnapshot · INNER_PATHS
  * @usage const svc = new ThemeService(config, storage); await svc.offered();
  * @version-history
+ *   v2.8.0 — 2026-12-03 — Selkeä is the default theme: first in the default offered list, before the
+ *     theme with id `aimeat`, whose name is Poster now (it was AIMEAT). The id stays, so a person's
+ *     saved choice, an operator's list and `?theme=aimeat` keep working (Jouni, 2026-12-03).
  *   v2.7.0 — 2026-11-25 — The shipped theme Selkeä (selkea.ts): read only, reserved as an id, served,
  *     copyable, and not in the default offered list, so an operator offers it with themes.offered. The
  *     shipped themes are one list (SHIPPED); Tiilitaivas behaves as before.
@@ -77,11 +80,13 @@ import { THEME_WRITE_SCOPE } from '../../utils/scope-coverage.js';
 export const THEME_KEY_PREFIX = 'ui.theme.';
 export const THEME_CHOICE_KEY = 'settings.theme';
 export const BUILTIN_THEME = 'aimeat';
-/** What people may choose from on a node whose themes.offered is empty; the first is the default. */
-const DEFAULT_OFFERED: readonly string[] = [BUILTIN_THEME, TIILITAIVAS_ID];
+/** What people may choose from on a node whose themes.offered is empty; the first, Selkeä, is the default. */
+const DEFAULT_OFFERED: readonly string[] = [SELKEA_ID, BUILTIN_THEME, TIILITAIVAS_ID];
+/** The theme with id BUILTIN_THEME: the base sheets' own look, with no sheet of its own. */
+const BUILTIN_THEME_NAME = 'Poster';
 /**
- * The read-only themes that ship with the node beside AIMEAT, in the order they are listed. A shipped
- * theme not in DEFAULT_OFFERED (Selkeä) is offered only when the operator's themes.offered names it.
+ * The read-only themes that ship with the node beside Poster, in the order they are listed. A shipped
+ * theme not in DEFAULT_OFFERED is offered only when the operator's themes.offered names it.
  */
 const SHIPPED: ReadonlyArray<{ id: string; theme: () => Theme }> = [
     { id: TIILITAIVAS_ID, theme: tiilitaivasTheme },
@@ -147,7 +152,7 @@ const hash = (s: string, n = 12) => createHash('sha1').update(s).digest('hex').s
 function builtinTheme(): Theme {
     const styles = builtinStyles();
     return {
-        id: BUILTIN_THEME, name: 'AIMEAT', builtin: true, styles, defaultStyle: 'aimeat', offeredStyles: styles.map((s) => s.id),
+        id: BUILTIN_THEME, name: BUILTIN_THEME_NAME, builtin: true, styles, defaultStyle: 'aimeat', offeredStyles: styles.map((s) => s.id),
         componentCss: {}, css: null, retired: false, basedOn: null, createdBy: null, createdAt: null, updatedBy: null, updatedAt: null,
     };
 }
@@ -387,7 +392,7 @@ export class ThemeService {
     }
 
     /**
-     * A new theme, a copy of `basedOn` (the AIMEAT theme by default): its styles, CSS and choices. The
+     * A new theme, a copy of `basedOn` (the Poster theme, id `aimeat`, by default): its styles, CSS and choices. The
      * theme's own fields may come in the same call; a style id there may name the copied style by its
      * old id (`paper`), since the caller cannot know the copy's new ids yet.
      */
@@ -544,7 +549,7 @@ export class ThemeService {
         const changes = [
             ...(input.personalChoice !== undefined ? [{ path: 'themes.personal_choice', value: input.personalChoice }] : []),
             // The node's own default list is written as empty; anything else is written out, so
-            // "AIMEAT only" stays that way when a later version ships another theme.
+            // "Poster only" stays that way when a later version ships another theme.
             { path: 'themes.offered', value: list === DEFAULT_OFFERED.join(',') ? '' : list },
             { path: 'themes.default', value: def },
         ];

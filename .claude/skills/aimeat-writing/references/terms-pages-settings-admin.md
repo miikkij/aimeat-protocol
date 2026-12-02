@@ -36,10 +36,10 @@ forbidden, and how a row is added or changed. `language-context.md` lists the ot
 | the values a theme sets | colours, faces and sizes that a component reads from the theme | theme tokens | teeman arvot | valores del tema |
 | the admin view that shows the components | its name, on the Design group of the admin pages | aimeat-design-lab | aimeat-design-lab | aimeat-design-lab |
 | the whole look of this AIMEAT's own pages | its styles, the CSS the operator gave single components and the whole of it; the operator makes it, people pick it when it is offered; never an app's look | theme | teema | tema |
-| one look inside a theme | a set of colours in light and dark, three faces and its mode; Paper is a style of the AIMEAT theme | style | tyyli | estilo |
+| one look inside a theme | a set of colours in light and dark, three faces and its mode; Paper is a style of the Poster theme | style | tyyli | estilo |
 | the operator's CSS for one component, in one theme | served only in that theme and only to that component | component CSS | komponentin CSS | CSS del componente |
 | the operator's CSS for a whole theme | for what no single component owns | theme CSS | teeman CSS | CSS del tema |
-| shipped with this server | the AIMEAT theme and its six styles: read only, can be copied | built-in | valmis | incorporado |
+| shipped with this server | the themes Selkeä (the default), Poster with its six styles, and Tiilitaivas: read only, can be copied | built-in | valmis | incorporado |
 | a theme's corners, frames, shadows and letter case | the same in every style and in light and dark; every component reads them, so a component added later follows them | shapes (one of them: a shape value) | muodot (yksi: muoto) | formas (una: forma) |
 | the admin view that manages themes | its name, on the Design group of the admin pages | Themes & Styles | Teemat ja tyylit | Temas y estilos |
 | where a person picks the look | the control at the top of the page, beside language and light or dark, that offers the themes and styles (the "pill") | look picker | ulkoasun valitsin | selector de aspecto |

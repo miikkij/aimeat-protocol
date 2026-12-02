@@ -4,13 +4,13 @@
  * SPDX-License-Identifier: MIT
  * @description The shipped theme Tiilitaivas: a dawn turquoise ground, warm brick actions and thick
  *   hard-edged shadows, light by default with a dark mode (Jouni's decision, 2026-11-04 02:03, source
- *   tiilitaivas.json v1.0). It is optional: AIMEAT stays the default theme, and an operator's
+ *   tiilitaivas.json v1.0). It is optional: Selkeä is the default theme, and an operator's
  *   themes.offered list decides whether people see this one.
  *
  *   IT GOES THROUGH THE THEME SYSTEM. The colours become the tokens a style sets (tokens.ts), the
  *   corners, frames and shadows the theme's shape values (shapes.ts), and the rest the theme CSS
  *   served in its sheet (sheet.ts), so no component carries a Tiilitaivas colour. Read only, like the
- *   AIMEAT theme; an operator who wants it changed copies it and edits the copy.
+ *   Poster theme; an operator who wants it changed copies it and edits the copy.
  *
  *   TOKEN MAP. The source's `accent` is the site's --accent (links, labels), its `secondary` the sun
  *   and its `textMuted` both quiet text tokens. The source's `border` is the heavy frame, so the site's
@@ -28,6 +28,7 @@
  * @structure TIILITAIVAS_ID · TIILITAIVAS_COLOURS · styleTokens · SHAPES · themeCss · tiilitaivasTheme
  * @usage import { tiilitaivasTheme, TIILITAIVAS_ID } from './tiilitaivas.js';
  * @version-history
+ *   v1.0.1 — 2026-12-03 — Header: Selkeä is the default theme, and the AIMEAT theme is named Poster.
  *   v1.0.0 — 2026-11-04 — Initial, from tiilitaivas.json v1.0.
  */
 import type { Style } from './styles.js';

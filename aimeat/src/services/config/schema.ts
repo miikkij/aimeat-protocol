@@ -12,6 +12,8 @@
  *   - CONFIG_FIELDS: the exhaustive field list grouped by domain (node, morsel policy, auth, features, work, quotas, federation, ...)
  *
  * @version-history
+ *   2026-12-03 — themes.offered names the three built-in themes an empty list means: Selkeä, Poster
+ *     and Tiilitaivas.
  *   2026-11-20 — scopes.standing_enabled, scopes.standing_money and scopes.standing_delete: the node's
  *     ceiling for an owner's "Allow always" setting (services/ai-standing/words.ts).
  *   2026-11-19 —auth.app_origin_sign_in_refuse no longer says to turn it on once the log is quiet:
@@ -338,7 +340,7 @@ export const CONFIG_FIELDS: ConfigFieldDef[] = [
   // An id that names no theme is dropped where the values are read, so a stale setting never offers
   // a theme that does not exist; the Themes & Styles view offers only real ids.
   { key: 'themesPersonalChoice', dotPath: 'themes.personal_choice', envVar: 'AIMEAT_THEMES_PERSONAL_CHOICE', type: 'boolean', validate: v => typeof v === 'boolean', immutable: false, description: 'People choose a theme and a style in the pill. Off: every page uses the default theme in its default style, and the pill shows no choice' },
-  { key: 'themesOffered', dotPath: 'themes.offered', envVar: 'AIMEAT_THEMES_OFFERED', type: 'string', validate: v => typeof v === 'string' && /^([a-z0-9-]{2,40}(\s*,\s*[a-z0-9-]{2,40})*)?$/.test(v.trim()), immutable: false, description: 'The themes available to people, comma separated theme ids; empty means the two built-in themes, AIMEAT and Tiilitaivas, and aimeat offers AIMEAT alone' },
+  { key: 'themesOffered', dotPath: 'themes.offered', envVar: 'AIMEAT_THEMES_OFFERED', type: 'string', validate: v => typeof v === 'string' && /^([a-z0-9-]{2,40}(\s*,\s*[a-z0-9-]{2,40})*)?$/.test(v.trim()), immutable: false, description: 'The themes available to people, comma separated theme ids; empty means the three built-in themes, Selkeä, Poster and Tiilitaivas, and aimeat offers Poster alone' },
   { key: 'themesDefault', dotPath: 'themes.default', envVar: 'AIMEAT_THEMES_DEFAULT', type: 'string', validate: v => typeof v === 'string' && /^[a-z0-9-]{2,40}$/.test(v), immutable: false, description: 'The default theme: what a person sees before choosing, and what everybody sees when people do not choose (a theme id among the available)' },
 
   // ── Extensions (Phase 2.7, mutable) ──

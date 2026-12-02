@@ -68,16 +68,17 @@ theme on 2026-11-04, and on the same day Source Serif 4 and Source Sans 3 for th
 look and Hanken Grotesk for the konserni look).
 
 **A second theme ships with the node: Tiilitaivas** (`src/services/themes/tiilitaivas.ts`), optional
-and read only like AIMEAT, which stays the default. Its rules differ from the poster's on purpose:
+and read only like Poster (id `aimeat`, the base sheets' own look). Its rules differ from the poster's on purpose:
 rounded corners, hard offset shadows in its own shadow colour, and a pixel headline face that stops
 at 20 px. It sets `--font-poster`, `--font-showroom` and `--font-display` to the body face and names
 `--font-headline` only on the large headings, so a new component that reads a headline alias at a
 small size stays readable in it. A component that reads `--font-headline` directly at a small size
 goes on the list in that file.
 
-**A third theme ships with the node: Selkeä** (`src/services/themes/selkea.ts`), optional and read
-only, and not offered until the operator lists it in `themes.offered` (the operator may also make it
-the default). It is a businesslike look for Settings & Controls and every inner page, light only: a
+**The default theme is Selkeä** (`src/services/themes/selkea.ts`), read only, and first in the list
+a node with an empty `themes.offered` offers, before Poster and Tiilitaivas (since 2026-12-03; it
+shipped as an optional theme on 2026-11-25, and the theme with id `aimeat` was named AIMEAT until
+then). An operator's own `themes.offered` and `themes.default` still decide on their node. It is a businesslike look for Settings & Controls and every inner page, light only: a
 paper ground, white boxes with an ink frame, corners of 3 to 4 px, and the sun as a solid colour on a
 number tile, a label and the chosen item. Every button and field is 40 px high, and an action is an
 outlined or a filled button, never an underlined word. Its rules go through the theme system like

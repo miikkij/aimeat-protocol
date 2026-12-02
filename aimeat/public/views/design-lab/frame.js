@@ -14,6 +14,9 @@
  *   &preview=<key>&style=<style> wears the draft Themes & Styles sends under that key ·
  *   &look=<theme>&style=<style> wears a saved theme · &fk=<key> sends what it measured to the editor
  * @version-history
+ *   v1.6.1 — 2026-12-03 — A saved look links its theme's sheet unless it is Poster (id aimeat), the
+ *     one theme with no sheet. It skipped every built-in theme, so Selkeä and Tiilitaivas showed
+ *     their colours without their shapes and theme CSS.
  *   v1.6.0 — 2026-09-26 — The values carry `shadow`, so "What changes" can say a shadow grows,
  *     shrinks, comes or goes (the last round: the contents rail's phone shadow). With `look=`, the
  *     frame measures again after the theme's sheet has settled.
@@ -162,7 +165,8 @@ function useSavedLook(look, style) {
       const theme = r?.data?.theme;
       if (!alive || !theme || !L) return;
       const st = theme.styles.find((s) => s.id === style) || theme.styles.find((s) => s.id === theme.defaultStyle);
-      L.show({ theme: theme.builtin ? null : theme.id, style: st?.id, sheet: theme.builtin ? null : `/v1/themes/${encodeURIComponent(theme.id)}/theme.css?v=${encodeURIComponent(theme.updatedAt || '')}` });
+      const sheetless = theme.id === 'aimeat';
+      L.show({ theme: sheetless ? null : theme.id, style: st?.id, sheet: sheetless ? null : `/v1/themes/${encodeURIComponent(theme.id)}/theme.css?v=${encodeURIComponent(theme.updatedAt || '')}` });
     }).catch((e) => swallowed('design-lab frame: saved theme', e));
     return () => { alive = false; };
   }, [look, style]);
