@@ -114,7 +114,7 @@
         "aimeat/src/routes/agents-v2/agent-proposals.ts",
         "aimeat/src/services/schedule/write.ts"
       ],
-      "digest": "sha256:7dd692b3e72ded458dada2c3"
+      "digest": "sha256:4b47600395f4f127d68739f9"
     },
     "node:aimeat-first-conversation": {
       "reviewedOn": "2026-11-08",
@@ -362,7 +362,7 @@
         "aimeat/src/routes/agents-v2/agent-proposals.ts",
         "aimeat/src/data/basic-agents.ts"
       ],
-      "digest": "sha256:9724e2887e9d6a749c77f957"
+      "digest": "sha256:9419c701dc1bd36e3616a1d7"
     },
     "node:set-up-content-pipeline": {
       "reviewedOn": "2026-11-15",
@@ -834,7 +834,7 @@
       "aimeat/src/routes/agents/device-auth.ts": "6b07804216f48974",
       "aimeat/src/tool-catalog/scopes.ts": "f499b8c05ac25a9e",
       "aimeat/src/tool-catalog/definitions/crew.ts": "3c76fad00f358240",
-      "aimeat/src/routes/agents-v2/agent-proposals.ts": "b1d87e468633f074",
+      "aimeat/src/routes/agents-v2/agent-proposals.ts": "def0f5021cb64d2b",
       "aimeat/src/data/basic-agents.ts": "f324574fb3eba46f"
     },
     "node:set-up-content-pipeline": {
@@ -918,7 +918,7 @@
     "node:aimeat-recurring-work": {
       "aimeat/src/services/schedule/gate.ts": "4071f6e834a03cff",
       "aimeat/src/mcp/agent-schedules.ts": "6859d64c0491fabf",
-      "aimeat/src/routes/agents-v2/agent-proposals.ts": "b1d87e468633f074",
+      "aimeat/src/routes/agents-v2/agent-proposals.ts": "def0f5021cb64d2b",
       "aimeat/src/services/schedule/write.ts": "e964d8ddc942e30d"
     },
     "node:aimeat-decide": {

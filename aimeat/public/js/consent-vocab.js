@@ -20,6 +20,8 @@
  *   import { scopeSentence, boundaryLines } from '/js/consent-vocab.js';
  *   scopeSentence('storage:write', t)  // "Upload, replace and delete files in your storage."
  * @version-history
+ *   v1.5.0 — 2026-12-02 — presetSummary('work'): the preselected level, Full access less moving money
+ *     and managing agents, says what it leaves out (decision-the-mcp-consent-page-preselects-full-access-without-payments).
  *   v1.4.0 — 2026-10-18 — invitesPeople(scopes) and invitesSentence(t): an agent whose permissions
  *     cover organism:invite may invite people, and an invitation can create an account; the agent
  *     page, the agent card and the proposal list say so (wish-datakarttaan-ja-agentin-kuvaukseen-tieto-kutsuista-ja-tilien).
@@ -87,6 +89,9 @@ export function presetSummary(preset, t) {
   if (preset === 'asked') return '';
   if (preset === 'custom') return t('consent.preset.custom');
   if (preset === 'full') return t('consent.preset.full');
+  // The preselected level is the wildcard less WORK_EXCLUDED: what it leaves out is the sentence,
+  // because a list of the areas it covers would be every area there is.
+  if (preset === 'work') return t('consent.preset.work');
   const tpl = SCOPE_TEMPLATES[preset];
   if (!tpl) return '';
   // Sending is not "reading and writing your messages": the set reaches no mailbox. So the messages

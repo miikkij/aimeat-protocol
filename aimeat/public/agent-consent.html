@@ -8,6 +8,8 @@
     the shared scope model and the shared consent vocabulary, so its presets and sentences can never
     diverge from the SPA's AgentConsent panel again.
   @version-history
+    2026-12-02 — "Full, without payments" is offered beside the other levels, as on the MCP consent page
+        and the SPA's panel; this page's preselection is unchanged.
     2026-11-04 — The page signs nobody in, and reads the session from the refresh cookie as
         oauth-consent.html does, again on each press. A stored token could be expired, and the approval
         then failed on "Invalid or expired owner token" with no way to sign in. An owner with no session
@@ -225,7 +227,7 @@
       ? translate('profile.agents.pendingRequests.keepCurrent')
       : p === 'asked'
         ? translate('profile.agents.pendingRequests.asRequested')
-        : translate(`profile.agents.scopeUi.${{ readonly: 'readOnly', standard: 'standard', full: 'fullAccess', custom: 'custom' }[p]}`);
+        : translate(`profile.agents.scopeUi.${{ readonly: 'readOnly', standard: 'standard', work: 'workAccess', full: 'fullAccess', custom: 'custom' }[p]}`);
 
     const app = document.getElementById('app');
     let session = null;
@@ -337,7 +339,7 @@
       const presetKeys = [
         ...(info.existing_agent ? ['keep'] : []),
         ...(askedDesc ? ['asked'] : []),
-        'readonly', 'standard', 'full', 'custom',
+        'readonly', 'standard', 'work', 'full', 'custom',
       ];
       const scopeOptions = presetKeys.map((p) => ({
         key: p, name: presetLabel(p), desc: p === 'asked' ? askedDesc : presetSummary(p, t),

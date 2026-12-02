@@ -23,6 +23,8 @@
  * @structure nextStep() · registerAgentProposalRoutes()
  * @usage registerAgentProposalRoutes(router, config, storage);
  * @version-history
+ *   2026-12-02 — GET lists each waiting proposal with `holds` and `place_default`: every permission its
+ *     approval would give, the place's default included (Solo walk, A3).
  *   2026-12-02 — Approval takes `task_start` and, by default, makes the agent with `taskStart: automatic`:
  *     the owner's press is the OK, so the first run and the scheduled runs start on their own
  *     (wish-agentin-ensimm-inen-ajo-j-suunnitelmaan-teht-v-ehdotetaan-jo). The safety floor still holds.
@@ -89,7 +91,7 @@ import { readerFor } from '../../services/classification/reader.js';
 import { checkLlmChoice, writeLlmChoice } from '../../services/crews/menu.js';
 import {
   proposeAgent, listProposals, readProposal, settleProposal, proposalApprovalUrl, proposalNextStep,
-  proposalRunModeFor, proposalScopesFor, type ProposerPrincipal,
+  proposalRunModeFor, proposalScopesFor, approvalPreview, type ProposerPrincipal,
 } from '../../services/agent/proposals.js';
 import { logger } from '../../utils/logger.js';
 import { agentListingTags } from '../../services/content-defaults.js';
@@ -178,7 +180,14 @@ export function registerAgentProposalRoutes(router: Router, config: AimeatConfig
         'This is for the account holder and their own agents.'));
       return;
     }
-    const proposals = await listProposals({ config, storage }, req.auth!.owner);
+    const owner = req.auth!.owner;
+    const listed = await listProposals({ config, storage }, owner);
+    // A waiting proposal carries what its approval would give the agent (`holds`, `place_default`),
+    // so the page shows the whole list before the press, the place's default included
+    // (services/agent/proposals.ts approvalPreview; decision of 2026-12-02).
+    const proposals = await Promise.all(listed.map(async p => p.state === 'proposed'
+      ? { ...p, ...await approvalPreview({ config, storage }, owner, p.scopes) }
+      : p));
     res.json(success(config.nodeId, { proposals, waiting: proposals.filter(p => p.state === 'proposed').length }));
   });
 

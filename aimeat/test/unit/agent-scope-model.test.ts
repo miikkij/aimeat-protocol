@@ -17,12 +17,13 @@
  *   v1.0.0 — 2026-08-08 — Initial, with the fix that made the grant reachable.
  *   v1.1.0 — 2026-12-01 — Full access as the preselected level: holdsFullAccess() and fullAccessFor(),
  *     which keeps the separately ticked permissions an agent holds.
+ *   v1.2.0 — 2026-12-02 — "Full, without payments" (SCOPE_TEMPLATES.work, workAccessFor, defaultPresetFor).
  */
 import { describe, it, expect } from 'vitest';
 import {
     NOT_IN_WILDCARD, SCOPE_DOMAINS, SCOPE_TEMPLATES,
     wildcardScopes, bulkScopes, expandScopes, collapseScopes, detectTemplate, unknownScopes,
-    holdsFullAccess, fullAccessFor,
+    holdsFullAccess, fullAccessFor, workAccessFor, defaultPresetFor, WORK_EXCLUDED,
 } from '../../public/views/profile/agents/scope-model.js';
 
 const RESERVED = 'memory:write-reserved';
@@ -233,5 +234,40 @@ describe('Full access as the preselected level', () => {
         const held = ['memory:read', 'storage:write', 'share:manage', RESERVED];
         const full = expandScopes(fullAccessFor(held));
         for (const s of expandScopes(held)) expect(full.has(s)).toBe(true);
+    });
+});
+
+// Jouni, 2026-12-02 (decision-the-mcp-consent-page-preselects-full-access-without-payments): the
+// consent screens preselect everything Full gives except moving money and managing agents.
+describe('"Full, without payments" as the preselected level', () => {
+    it('is the wildcard less exactly WORK_EXCLUDED', () => {
+        const wild = wildcardScopes();
+        expect(new Set(SCOPE_TEMPLATES.work)).toEqual(new Set([...wild].filter(s => !WORK_EXCLUDED.includes(s))));
+        for (const s of ['commerce:buy', 'commerce:sell', 'exchange:write', 'agent:write', 'agent:delete']) {
+            expect(SCOPE_TEMPLATES.work).not.toContain(s);
+        }
+        for (const s of ['memory:write', 'exchange:invoke', 'work:request', 'notifications:send', 'agent:read']) {
+            if (wild.has(s)) expect(SCOPE_TEMPLATES.work).toContain(s);
+        }
+    });
+
+    it('keeps a separately ticked permission, but never an excluded one', () => {
+        const out = workAccessFor(['memory:read', 'share:manage', 'agent:permissions', 'zzfuture:thing']);
+        expect(out).toContain('share:manage');
+        expect(out).toContain('zzfuture:thing');
+        expect(out).not.toContain('agent:permissions');
+        expect(out).not.toContain('*');
+    });
+
+    it('reads back as its own template, not as custom', () => {
+        expect(detectTemplate(SCOPE_TEMPLATES.work)).toBe('work');
+    });
+
+    it('is preselected for a new or narrower agent; Full only for one that already holds it', () => {
+        expect(defaultPresetFor([])).toBe('work');
+        expect(defaultPresetFor(SCOPE_TEMPLATES.standard)).toBe('work');
+        expect(defaultPresetFor(undefined)).toBe('work');
+        expect(defaultPresetFor(['*'])).toBe('full');
+        expect(defaultPresetFor(['*', 'share:manage'])).toBe('full');
     });
 });

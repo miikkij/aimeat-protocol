@@ -23,6 +23,9 @@
  * @usage routed at /v1/home?new-agent=1 by spa.html (optional say=<sentence>, proposal=<id>, and from a
  *   goal's proposal tag=<skill>&goal=<id>)
  * @version-history
+ *   v1.13.0 — 2026-12-02 — A waiting proposal shows what its approval would give (`holds`): on a store
+ *     place one sentence for the place's default, what it asks beyond it, and the whole list one press
+ *     away (decision-an-agent-proposal-shows-every-permission-the-agent-will-hold; Solo walk, A3).
  *   v1.12.1 — 2026-11-28 — The own-AI prompt copies under PromptCard's default words, common.copyForAi
  *     ("Copy the prompt for your AI"); it read common.copyPrompt.
  *   v1.12.0 — 2026-10-31 — A proposal that names its clock (`schedule`) opens on "On a clock" at that
@@ -103,7 +106,8 @@ import { apiGet, apiPost, apiPatch } from '/js/api.js';
 import { useSession } from '/js/use-session.js';
 import { showLoginModal } from '/js/services/auth.js';
 import { swallowed } from '/js/swallowed.js';
-import { areaLine } from '/js/consent-vocab.js';
+import { areaLine, scopeSentence } from '/js/consent-vocab.js';
+import { ChooserFold } from '/components/Chooser.js';
 import { PageFrame } from '/components/PageFrame.js';
 import { PageIntro } from '/components/PageIntro.js';
 import { BackLink } from '/components/BackLink.js';
@@ -135,6 +139,25 @@ import { IdeasDialog } from './ideas-dialog.js';
 
 const tr = (key, fallback) => { const v = t(key); return v && v !== key ? v : fallback; };
 const n = (key, fallback) => tr('home.agentNew.' + key, fallback);
+
+/**
+ * What a waiting proposal's agent will be able to do, said before the press. On a store place the
+ * approval gives the place's default for agents, so the page says that in one sentence, names what the
+ * proposal asks beyond it, and lists every permission one press away (Jouni, 2026-12-02,
+ * decision-an-agent-proposal-shows-every-permission-the-agent-will-hold). Elsewhere the areas line.
+ * @param {{ place_default?: boolean, beyond_place?: string[] }} proposal
+ * @param {string[]} scopes what the approval would give (`holds`)
+ */
+function proposalReach(proposal, scopes) {
+  if (!proposal.place_default) return areaLine(scopes, t);
+  const beyond = Array.isArray(proposal.beyond_place) ? proposal.beyond_place : [];
+  return html`
+    <${FactLine}>${n('reachPlace', 'Every tool of this AIMEAT, so its work does not stop at a missing permission. It cannot pay, read your secrets, share your data, change permissions, send in your name or delete anything for good.')}<//>
+    ${beyond.length > 0 && html`<${FactLine} subTone="notice" sub=${beyond.map((s) => scopeSentence(s, t)).join(' ')}>${n('reachBeyond', 'This proposal also gives it:')}<//>`}
+    <${ChooserFold} summary=${n('reachAll', 'Everything it will be able to do ({n})').replace('{n}', String(scopes.length))}>
+      ${scopes.map((s) => html`<${FactLine} key=${s}>${scopeSentence(s, t)}<//>`)}
+    <//>`;
+}
 
 const NAME_SHAPE = /^[a-z][a-z0-9-]{1,38}[a-z0-9]$/;
 const HOME = '/v1/home';
@@ -504,7 +527,10 @@ export default function AgentNewView({ navigate }) {
   // ── The form: the agent, and the person's four choices ──
   // The spaces of the watched workspace go in as well: a space written only through an app's
   // tool gives the agent that tool, and the tool asks a permission the person must see here.
-  const scopes = proposal ? (proposal.scopes ?? []) : scopesFor(draft, { when, watch: { all: watchSpaces } });
+  // A waiting proposal says what its approval would give (`holds`, the place's default included), not
+  // only what the proposer asked: the Solo walk's buyer read three things and started an agent holding
+  // about 25 (decision of 2026-12-02). A node without the field shows the asked list, as before.
+  const scopes = proposal ? (proposal.holds ?? proposal.scopes ?? []) : scopesFor(draft, { when, watch: { all: watchSpaces } });
   // The offer in the definition: the draft's own, or the one the proposer wrote.
   const offered = offerShown(draft.crewDef ?? proposal?.crew_def);
   // The person's apps and workspaces the definition names, for a draft and a proposal alike.
@@ -575,7 +601,7 @@ export default function AgentNewView({ navigate }) {
           <${WatchedFacts} spaces=${proposalWatches} places=${places} />`}
 
         ${proposal
-          ? html`<${Facts} wide rows=${[{ k: n('reach', 'What it can access'), v: areaLine(scopes, t) }]} />`
+          ? html`<${Facts} wide rows=${[{ k: n('reach', 'What it can access'), v: proposalReach(proposal, scopes) }]} />`
           : html`<${Choice} label=${n('reach', 'What it can access')} hint=${areaLine(scopes, t)}
               value=${draft.reach} onChange=${set('reach')}
               options=${[['readonly', n('reachRead', 'Reads only')], ['standard', n('reachWrite', 'Reads and writes')]]} />`}

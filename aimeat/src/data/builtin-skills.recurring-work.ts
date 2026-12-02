@@ -31,6 +31,7 @@
  * @usage
  *   import { RECURRING_WORK_SKILL_ENTRIES } from './builtin-skills.recurring-work.js';
  * @version-history
+ *   2026-12-02 — Section 4: the proposal's page lists every permission the agent will hold.
  *   2026-12-02 — Section 4: the approval is the person's OK, so the first run and the scheduled runs
  *     start by themselves; a floor-held agent's waiting work is under "Waiting for you".
  *   2026-11-27 — aimeat_agent_propose: a name an operator service holds is refused OPERATOR_SERVICE_KEY.
@@ -214,7 +215,9 @@ Their press on the approval is their OK: the agent is made with its work startin
 (\`agent.task_start\` \`automatic\` in the answer), so the first run and every scheduled run start
 without a second question. An agent that can spend money, or send or delete in their name, still
 waits for them each time, and that work is listed under "Waiting for you" on their home with one
-Start press (\`aimeat_home_waiting\`, kind \`agent_task\`). Once it runs, section 2 applies: a
+Start press (\`aimeat_home_waiting\`, kind \`agent_task\`). The proposal's page lists every permission
+the agent will hold, the place's default included on a place bought from the store. Once it runs,
+section 2 applies: a
 schedule of \`kind: "agent_task"\` gives it the work on a schedule. How to write the definition and how
 to check it is in the skill \`node:add-a-crew-agent\`.
 

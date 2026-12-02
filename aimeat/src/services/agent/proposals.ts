@@ -27,11 +27,13 @@
  *   disagree), and no proposal may exceed what this node allows at all. Neither is re-implemented
  *   here.
  * @structure AgentProposal · RunModeCorrection · heldTaskWarnings() · proposalApprovalUrl() · proposalNextStep() · proposalRunModeFor() ·
- *   proposalScopesFor() · proposerIsOwnerSession() · proposeAgent() · listProposals() · readProposal() ·
+ *   proposalScopesFor() · approvalPreview() · proposerIsOwnerSession() · proposeAgent() · listProposals() · readProposal() ·
  *   recordProposalDefinition() · settleProposal()
  * @usage
  *   const out = await proposeAgent({ config, storage }, principal, { name, purpose, scopes });
  * @version-history
+ *   v1.13.0 — 2026-12-02 — approvalPreview(): every permission an approval would give, the place's
+ *     default and the owner's "Allow always" words included, read without writing (Solo walk, A3).
  *   v1.12.1 — 2026-11-27 — A proposal for an operator service entry's id is refused 403 OPERATOR_SERVICE_KEY.
  *   v1.12.0 — 2026-11-12 — A proposal's `warnings` name a permission that holds every task of the
  *     agent for the owner's OK (heldTaskWarnings, code TASKS_WAIT_FOR_OWNER).
@@ -71,7 +73,9 @@ import { randomUUID } from 'node:crypto';
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import type { CrewDefDoc } from '../../data/basic-agents.js';
-import { uncoveredScopes } from '../../utils/scope-coverage.js';
+import { uncoveredScopes, scopeIsCovered } from '../../utils/scope-coverage.js';
+import { placeAgentScopes } from '../place-agent-scopes.js';
+import { readStanding, standingWordsFor } from '../ai-standing/settings.js';
 import { withCrewRuntimeScopes } from '../../data/crew-runtime-scopes.js';
 import { addItem, listItems, closeItem } from '../open-items.js';
 import { basicAgentsApprovalUrl, residentRunnable } from '../basic-agents.js';
@@ -188,6 +192,47 @@ export async function proposalScopesFor(ctx: ProposalContext, owner: string, ask
   const scopes = withCrewRuntimeScopes(asked);
   if (!scopes.includes('ai:use') && await ownerDefaultIsNode(ctx, owner)) scopes.push('ai:use');
   return scopes;
+}
+
+/** What an approval now would give the agent, read without writing anything. */
+export interface ApprovalPreview {
+  /** Every permission word the agent would hold, in the order the approval adds them. */
+  holds: string[];
+  /** True when the place's default for agents is part of it (a node the store sold). */
+  place_default: boolean;
+  /**
+   * On a store place, the words the agent would hold beyond the place's default: what the proposal
+   * asked that the default leaves with the owner (sending in their name, a payment). The page names
+   * them, because its one sentence about the default says the agent cannot do them. Empty elsewhere.
+   */
+  beyond_place: string[];
+}
+
+/**
+ * The permissions an approval of this proposal would give the agent, the same three sources the
+ * approval route writes (routes/agents-v2/agent-proposals.ts): the proposal's own words with the
+ * runtime's (proposalScopesFor), the place's default on a store place (services/place-agent-scopes.ts
+ * placeAgentScopes), and the owner's "Allow always" words (services/ai-standing/settings.ts). Nothing
+ * is recorded: the approval's own steps mark the agent as having had the default.
+ *
+ * WHY. The proposal page said "your saved data, notifications to you, your AI budget", and the agent
+ * the owner started held about 25 permissions, agent deletion and the marketplace among them (Solo
+ * walk 2026-12-02, A3). Jouni kept the place's default and asked the page to say it before the press
+ * (decision-an-agent-proposal-shows-every-permission-the-agent-will-hold).
+ */
+export async function approvalPreview(ctx: ProposalContext, owner: string, asked: readonly string[]): Promise<ApprovalPreview> {
+  const holds = await proposalScopesFor(ctx, owner, asked);
+  const place = placeAgentScopes(ctx.config);
+  for (const w of place ?? []) if (!scopeIsCovered(holds, w)) holds.push(w);
+  try {
+    const standing = standingWordsFor(ctx.config, await readStanding(ctx.storage, `${owner}@${ctx.config.nodeId}`));
+    for (const w of standing) if (!scopeIsCovered(holds, w)) holds.push(w);
+  } catch (err) {
+    // The preview without them still says everything the place's default gives; the approval adds them.
+    logger.warn(`[agent-proposals] the owner's "Allow always" words were not read for a preview: ${(err as Error).message}`);
+  }
+  const beyond = place ? holds.filter(w => !scopeIsCovered(place, w)) : [];
+  return { holds, place_default: place !== null, beyond_place: beyond };
 }
 
 export interface AgentProposal {

@@ -12,6 +12,8 @@
  *   agent sends its work, and cannot read the build instructions about it.
  * @usage pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=agent-ties
  * @version-history
+ *   2026-12-02 — Section 6: a waiting proposal lists `holds`, `place_default` and `beyond_place`, and on a
+ *     store place the approved agent holds exactly the listed words.
  *   2026-12-02 — Section 1a: an agent proposed in mode autonomous starts its first run on the owner's
  *     approval (task_start automatic); task_start confirm keeps it waiting; an agent holding a floor
  *     permission still waits; another task_start value is refused 400 with nothing made.
@@ -698,6 +700,40 @@ console.log('\n=== Agent ties: apps, the workplace, the first run, the build ins
         const callB = await mcpSession(theirs.token);
         const not = await callB('aimeat_handbook_get', { tier: `build-app/agent/${writer.name}` });
         assert(not.isError && not.text.includes('AGENT_NOT_FOUND'), `another account: ${not.text.slice(0, 200)}`);
+    });
+
+    // ── 6. What a proposal says it gives is what the approval gives ────────────
+    // Last, because a store place gives its default to every agent that exists (Solo walk 2026-12-02,
+    // A3; decision-an-agent-proposal-shows-every-permission-the-agent-will-hold).
+    const listed = async (name: string) => ((await json('/v1/agents/v2/agent-proposals', { headers: authA })).body?.data?.proposals ?? [])
+        .find((p: any) => p.name === name && p.state === 'proposed');
+
+    await test('a waiting proposal off a store place lists what it asked, with no place default', async () => {
+        const p = await proposeAs('plainprev', {});
+        assert(p.status === 201 || p.status === 200, `propose ${p.status}`);
+        const row = await listed('plainprev');
+        assert(row && row.place_default === false && Array.isArray(row.beyond_place) && row.beyond_place.length === 0, `row ${JSON.stringify(row)}`);
+        assert(row.holds.includes('memory:read') && row.holds.includes('memory:write'), `holds ${JSON.stringify(row.holds)}`);
+    });
+
+    await test('on a store place a waiting proposal lists every permission its approval gives, the asked send among them, and the approved agent holds exactly that', async () => {
+        const put = (value: string) => json('/v1/admin/config', { method: 'PUT', headers: authA, body: JSON.stringify({ changes: [{ path: 'site.purchase_plan', value }] }) });
+        assert((await put('Solo')).status === 200, 'the place is a store place');
+        try {
+            const p = await proposeAs('placeprev', { scopes: ['memory:read', 'outbound:send'] });
+            assert(p.status === 201 || p.status === 200, `propose ${p.status}: ${JSON.stringify(p.body?.error)}`);
+            const row = await listed('placeprev');
+            assert(row && row.place_default === true, `row ${JSON.stringify(row)}`);
+            assert(row.holds.length > row.scopes.length && row.holds.includes('exchange:invoke'), `holds ${row.holds.length}: ${JSON.stringify(row.holds)}`);
+            assert(row.beyond_place.includes('outbound:send') && !row.beyond_place.includes('memory:read'), `beyond ${JSON.stringify(row.beyond_place)}`);
+            const ok = await approve(row.id, { first_run: false });
+            assert(ok.status === 200, `approve ${ok.status}: ${JSON.stringify(ok.body?.error)}`);
+            const held = [...ok.body.data.agent.scopes].sort();
+            assert(JSON.stringify(held) === JSON.stringify([...row.holds].sort()),
+                `the approved agent holds what the page showed: ${JSON.stringify(held)} vs ${JSON.stringify([...row.holds].sort())}`);
+        } finally {
+            await put('');
+        }
     });
 
     console.log(`\n  ${passed} passed, ${failed} failed\n`);

@@ -12293,6 +12293,12 @@ paths:
     get:
       operationId: listAgentProposals
       summary: What has been proposed on this account, and what was decided
+      description: |
+        Each proposal still waiting (`state: proposed`) also says what its approval would give the agent
+        now, read without writing anything: `holds` (the proposal's words with the crew runtime's, the
+        place's default for agents on a node the store sold, and the owner's "Allow always" words),
+        `place_default` (true on such a node) and `beyond_place` (the words beyond the place's default,
+        which the owner otherwise keeps). The proposal page shows them before the owner starts the agent.
       tags: [Identity]
       security:
         - BearerAuth: []
@@ -12312,7 +12318,12 @@ paths:
                           waiting: { type: integer }
                           proposals:
                             type: array
-                            items: { type: object }
+                            items:
+                              type: object
+                              properties:
+                                holds: { type: array, items: { type: string }, description: On a waiting proposal, every permission an approval now would give. }
+                                place_default: { type: boolean, description: On a waiting proposal, whether the place's default for agents is part of holds. }
+                                beyond_place: { type: array, items: { type: string }, description: On a waiting proposal on a store place, the words in holds beyond the place's default. }
         '403': { description: An app or ecosystem principal }
 
   /v1/agents/v2/agent-proposals/{id}/approve:

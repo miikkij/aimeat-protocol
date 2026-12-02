@@ -11,13 +11,17 @@
  *   `memory:write-reserved` — which the server grants on the exact string only — always LOOKED
  *   granted and could never be SAVED. Both halves have to agree about what the wildcard carries,
  *   and now they agree here, once, under test/unit/agent-scope-model.test.ts.
- * @structure NOT_IN_WILDCARD · SCOPE_DOMAINS · SCOPE_TEMPLATES · wildcardScopes · expandScopes ·
- *   collapseScopes · bulkScopes · detectTemplate · holdsFullAccess · fullAccessFor
+ * @structure NOT_IN_WILDCARD · SCOPE_DOMAINS · WORK_EXCLUDED · SCOPE_TEMPLATES · wildcardScopes · expandScopes ·
+ *   collapseScopes · bulkScopes · detectTemplate · holdsFullAccess · fullAccessFor · workAccessFor · defaultPresetFor
  * @usage
  *   import { expandScopes, collapseScopes } from './scope-model.js';
  *   const checked = expandScopes(agent.default_scopes ?? ['*']);
  *   await save(collapseScopes(checked));
  * @version-history
+ *   2026-12-02 — SCOPE_TEMPLATES.work ("Full, without payments"): the wildcard less WORK_EXCLUDED (moving
+ *     money, making or re-permitting or deleting agents); workAccessFor() and defaultPresetFor(): the
+ *     consent screens preselect it, and Full only for an agent that already holds it (Jouni,
+ *     2026-12-02, decision-the-mcp-consent-page-preselects-full-access-without-payments).
  *   2026-12-01 — holdsFullAccess() and fullAccessFor(): the consent screens preselect Full access, and
  *     choosing it for an agent keeps the permissions outside the wildcard that the agent already holds.
  *     SCOPE_TEMPLATES.full alone is ['*'], so choosing Full for an agent with share:manage removed it.
@@ -465,6 +469,19 @@ export const SCOPE_DOMAINS = [
   { key: 'site',       permissions: ['layout-write', 'theme-write'] },
 ];
 
+/**
+ * What the preselected level leaves out of Full access: moving money (buying, selling in the owner's
+ * name, opening a paid contract, granting one, payouts) and making, re-permitting or deleting agents.
+ * Each stays one choice away, under Full access or a tick of its own. The Solo purchase walk of
+ * 2026-12-02 found a buyer's AI approved with payments and agent creation because Full was preselected
+ * and the page did not say so. Declared before SCOPE_TEMPLATES, which reads it.
+ */
+export const WORK_EXCLUDED = [
+  'commerce:buy', 'commerce:sell',
+  'exchange:write', 'exchange:grant', 'exchange:beneficiary',
+  'agent:write', 'agent:permissions', 'agent:permissions-add', 'agent:delete',
+];
+
 export const SCOPE_TEMPLATES = {
   readonly:  ['memory:read', 'storage:read', 'catalogue:read', 'social:read'],
   // organism:read and organism:write: the workspace tools ask them since 2026-10-06, so an agent
@@ -474,8 +491,16 @@ export const SCOPE_TEMPLATES = {
   // preset writes an app's closed space through the app's own tool; writing it directly is a tick.
   // messages:send: a person's own AI sends a message for them from the first day (Jouni, 2026-10-17).
   standard:  ['memory:read', 'memory:write', 'storage:read', 'storage:write', 'catalogue:read', 'social:read', 'messages:send', 'work:request', 'work:read', 'organism:read', 'organism:write', 'agent:read'],
+  // Everything Full access gives except WORK_EXCLUDED: the level the consent screens preselect
+  // (Jouni, 2026-12-02, decision-the-mcp-consent-page-preselects-full-access-without-payments).
+  work:      workScopes(),
   full:      ['*'],
 };
+
+/** Every permission the wildcard carries except WORK_EXCLUDED, sorted. */
+function workScopes() {
+  return [...wildcardScopes()].filter((s) => !WORK_EXCLUDED.includes(s)).sort();
+}
 
 /** Every scope `*` actually carries — each box in the editor except the out-of-wildcard ones. */
 export function wildcardScopes() {
@@ -608,4 +633,25 @@ export function fullAccessFor(held = []) {
   const list = Array.isArray(held) ? held : [];
   const kept = list.filter(s => NOT_IN_WILDCARD.includes(s) || unknownScopes([s]).length > 0);
   return ['*', ...new Set(kept)];
+}
+
+/**
+ * The scope list the preselected level ("Full, without payments") saves for an agent that holds
+ * `held`: SCOPE_TEMPLATES.work, plus every permission the agent holds that the wildcard does not
+ * carry, as fullAccessFor keeps them. It leaves out WORK_EXCLUDED even when the agent held one: the
+ * level is a choice, and the person sees it before they approve.
+ */
+export function workAccessFor(held = []) {
+  const list = Array.isArray(held) ? held : [];
+  const kept = list.filter(s => (NOT_IN_WILDCARD.includes(s) || unknownScopes([s]).length > 0) && !WORK_EXCLUDED.includes(s));
+  return [...new Set([...SCOPE_TEMPLATES.work, ...kept])];
+}
+
+/**
+ * The level a consent screen opens on for an agent that holds `held`: Full access for an agent that
+ * already holds it, so a returning agent is never narrowed by a press nobody thought about; for every
+ * other agent "Full, without payments" (Jouni, 2026-12-02).
+ */
+export function defaultPresetFor(held) {
+  return Array.isArray(held) && held.includes('*') ? 'full' : 'work';
 }

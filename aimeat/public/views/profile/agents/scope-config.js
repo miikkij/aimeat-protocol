@@ -5,6 +5,8 @@
  * @description Agent scope labels for the agents tab and the scope-management modal, over the
  *   pure scope model in ./scope-model.js (re-exported here so both consumers keep one import).
  * @version-history
+ *   2026-12-02 — The preset "work" (Full, without payments) has its label; re-exports workAccessFor,
+ *     defaultPresetFor and WORK_EXCLUDED.
  *   2026-12-01 — Re-exports holdsFullAccess and fullAccessFor from ./scope-model.js.
  *   v1.0.0 — 2026-07-13 — Extracted from views/profile/agents-tab.js (max-file-lines)
  *   v1.1.0 — 2026-08-08 — memory:write-as-owner, so an owner can let one agent write into their own
@@ -18,11 +20,11 @@ import { t } from '/js/i18n.js';
 export {
   SCOPE_DOMAINS, SCOPE_TEMPLATES, NOT_IN_WILDCARD,
   wildcardScopes, bulkScopes, expandScopes, collapseScopes, detectTemplate,
-  knownScopes, unknownScopes, holdsFullAccess, fullAccessFor,
+  knownScopes, unknownScopes, holdsFullAccess, fullAccessFor, workAccessFor, defaultPresetFor, WORK_EXCLUDED,
 } from './scope-model.js';
 
 export function templateLabel(name) {
-  const map = { readonly: 'readOnly', standard: 'standard', full: 'fullAccess', custom: 'custom' };
+  const map = { readonly: 'readOnly', standard: 'standard', work: 'workAccess', full: 'fullAccess', custom: 'custom' };
   return t(`profile.agents.scopeUi.${map[name] || 'custom'}`);
 }
 

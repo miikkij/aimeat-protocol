@@ -21,6 +21,9 @@
  *   import { AgentConsent } from '/components/AgentConsent.js';
  *   html`<${AgentConsent} requests=${pending} onApprove=${fn} onDeny=${fn} />`
  * @version-history
+ *   v1.7.0 — 2026-12-02 — "Full, without payments" is a choice and the preselected one for a first
+ *     approval; a returning agent that holds Full opens on Full; a takeover still starts at "keep" (Jouni,
+ *     2026-12-02, decision-the-mcp-consent-page-preselects-full-access-without-payments).
  *   v1.6.0 — 2026-12-01 — Full access is preselected for a first approval and for a returning agent; a
  *     takeover still starts at "keep its current access". Full keeps the permissions outside the
  *     wildcard the agent holds, and "keep" is offered only when the agent holds less than Full or on a
@@ -71,7 +74,7 @@ import { useState } from 'preact/hooks';
 import htm from 'htm';
 const html = htm.bind(h);
 import { t } from '/js/i18n.js';
-import { SCOPE_TEMPLATES, templateLabel, holdsFullAccess, fullAccessFor } from '/views/profile/agents/scope-config.js';
+import { SCOPE_TEMPLATES, templateLabel, holdsFullAccess, fullAccessFor, workAccessFor, defaultPresetFor } from '/views/profile/agents/scope-config.js';
 import { presetSummary, requestedSummary, boundaryLines } from '/js/consent-vocab.js';
 
 const tr = (key, fallback) => { const v = t(key); return v && v !== key ? v : fallback; };
@@ -111,18 +114,22 @@ function ConsentCard({ req, onApprove, onDeny, busy, variant }) {
   // must not get more than the agent had on a press that meant "yes, this is my agent".
   const current = Array.isArray(req.current_scopes) ? req.current_scopes : null;
   const holdsFull = holdsFullAccess(current);
-  const [preset, setPreset] = useState(takeover ? 'keep' : 'full');
+  // The preselected level is "Full, without payments" (Jouni, 2026-12-02): everything Full gives except
+  // moving money and managing agents. An agent coming back that already holds Full opens on Full, so it
+  // is not narrowed by a press nobody thought about (defaultPresetFor).
+  const [preset, setPreset] = useState(takeover ? 'keep' : returning ? defaultPresetFor(current ?? ['*']) : 'work');
   const choices = [
     // "Keep" says the same as Full for an agent that already holds Full, except on a takeover.
     ...(returning && (takeover || !holdsFull) ? ['keep'] : []),
     ...(askedSummary ? ['asked'] : []),
-    'readonly', 'standard', 'full',
+    'readonly', 'standard', 'work', 'full',
   ];
   /** The scopes the approval sends; undefined is how the server reads "nothing was chosen". */
   const scopesFor = (p) => {
     if (p === 'keep') return undefined;
     if (p === 'asked') return asked;
     if (p === 'full') return returning && holdsFull ? undefined : fullAccessFor(current || []);
+    if (p === 'work') return workAccessFor(current || []);
     return SCOPE_TEMPLATES[p] || SCOPE_TEMPLATES.standard;
   };
 

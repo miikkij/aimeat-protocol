@@ -12,6 +12,8 @@
  * @structure CREW_AGENT_SKILL_ENTRY
  * @usage import { CREW_AGENT_SKILL_ENTRY } from './builtin-skills.crew-agent.js';
  * @version-history
+ *   2026-12-02 -- Step 4: the proposal's page lists every permission the agent will hold (`holds`), the
+ *     place's default included on a store place.
  *   2026-12-02 -- Step 4: the owner's press is their OK, so the agent's first run and scheduled runs
  *     start by themselves (agent.task_start); the safety floor still holds.
  *   2026-11-28 -- Section 2: device-authorize takes display_name up to 256 characters and description up to
@@ -191,7 +193,10 @@ examples: email, a calendar, meeting notes from a recording.
    owner's press is their OK: the agent is made with its work starting by itself (the answer's
    \`agent.task_start\`), so that first run and its scheduled runs need no second question; a
    permission that can spend, or send or delete as the owner, still makes each task wait for them,
-   and such a task is under "Waiting for you" on their home. The
+   and such a task is under "Waiting for you" on their home. The proposal's page shows every
+   permission the agent will hold before the press (the list answer's \`holds\`): on a place bought
+   from the store that is the place's default for agents too, so tell the owner the agent gets the
+   place's tools, not only the words you asked. The
    task's text is the \`example\` of the definition's first offer, so write that example as one real
    request with a sample of what a person would give the agent ("Make a slogan for the product
    Morning Coffee"), never as an input with its result. A definition whose offer has no example is
