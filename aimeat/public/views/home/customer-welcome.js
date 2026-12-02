@@ -16,6 +16,8 @@
  * @structure CustomerWelcome({ session, initialized })
  * @usage html`<${CustomerWelcome} session=${session} initialized=${state.initialized} />`
  * @version-history
+ *   v1.4.0 — 2026-12-02 — What was bought and the orders link are the buyer's only (place-buyer.js): a
+ *     person the buyer invited gets the welcome and the steps without them (Solo walk, A1).
  *   v1.3.1 — 2026-11-07 — The lead's fallback follows the new story (docs/AIMEAT-Story.md): connecting multiplies what the AI can do.
  *   v1.3.0 — 2026-11-01 — While the place's own chat answers (ai-credit.js chatWorks), step 2 is open
  *     with a link to the chat, not greyed as waiting for the outside AI.
@@ -43,6 +45,7 @@ import { Note } from '/components/Note.js';
 import { rememberTool } from '/components/SetupGuide.js';
 import { useShared } from '/views/surface/shared-read.js';
 import { chatWorks } from '/js/ai-credit.js';
+import { placeBuyer } from './place-buyer.js';
 
 /**
  * The AIs a buyer most likely has, as the connect guide names them (GET /v1/ai-tools ids). Each
@@ -66,9 +69,12 @@ export function CustomerWelcome({ session, initialized }) {
   // A real name only: a buyer the store named no one gets the account id as their name, and a machine
   // id in the heading reads as a fault (v31 K26: "KOEUUSI417276" was the big heading).
   const name = realName(session);
+  // What was bought, and where its orders and invoices are, is the buyer's: a person the buyer
+  // invited gets the same welcome and steps without them (place-buyer.js).
+  const buyer = placeBuyer(session);
   const plan = siteLink('purchasePlan');
   const pkg = siteLink('purchasePackage');
-  const orders = storeOrdersHref(getLocale());
+  const orders = buyer ? storeOrdersHref(getLocale()) : '';
   const support = contactHref(tr('profile.landing.supportSubject', 'Help with my AIMEAT')) || '/v1/help';
   const bought = (pkg
     ? tr('home.buyerWelcome.boughtPackage', 'You bought AIMEAT {plan} with the package {package}.')
@@ -81,7 +87,7 @@ export function CustomerWelcome({ session, initialized }) {
       ? tr('home.buyerWelcome.titleNamed', 'Welcome to your own AIMEAT, {name}').replace('{name}', name)
       : tr('home.buyerWelcome.titlePlain', 'Welcome to your own AIMEAT')}>
       <${BandNote}>${window.location.host}<//>
-      <${BandNote}>${bought}<//>
+      ${buyer && html`<${BandNote}>${bought}<//>`}
 
       <${NamedRow} stack label=${tr('home.buyerWelcome.stepsLabel', 'Two steps')}>
         <${IndexList} steps>

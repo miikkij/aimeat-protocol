@@ -9,6 +9,8 @@
  * @structure buildWithYouTools — the three definitions
  * @usage imported by catalog/definitions.ts into CLI_FALLBACK_TOOL_DEFINITIONS
  * @version-history
+ *   v1.3.1 — 2026-12-02 — aimeat_build_request_submit says that on a store place the request is the buyer's
+ *     and another account is refused NOT_THE_BUYER.
  *   v1.3.0 — 2026-11-26 — aimeat_trail_list takes actor, app and summary, and says it is the node's own record.
  *   v1.2.1 — 2026-11-01 — aimeat_build_request_submit takes the four fields flat or under `spec`, the
  *     shape the status's `send` shows; the test lane's chat sent them nested and was refused before the call.
@@ -23,7 +25,7 @@ import { agentEverywhere, type AimeatToolDefinition } from './types.js';
 export const buildWithYouTools = [
   {
     name: 'aimeat_build_request_submit',
-    description: 'Send this place\'s one build request: the first thing the person wants built WITH the operator\'s builders, one agent or one small app (bigger work is a separate paid service). FILL IT IN WITH THE PERSON FIRST, in their words: what to build, who it is for, what it is used for, and when it is ready (a sentence the person can check). Read aimeat_build_request_status before you offer it: it says whether the offer is open and whether a request was already sent. One request per place; a second one is refused. The request waits on the place until the operator takes it to their build queue, usually within minutes, and its status then shows the queue\'s state and place in line. Never promise a time. ON A PLACE WITH A BUILD CODE (aimeat_build_request_status answers buildCode) this one call sends it at once, with the person\'s own account on the builders\' node, through the server they attached for it: call nothing else to send it. BUILD_CONNECT_FIRST means that server is not attached or needs a new sign-in; tell the person the answer\'s sentence. BUILD_SEND_FAILED means the builders\' node did not take it; nothing was stored, so it can be sent again.',
+    description: 'Send this place\'s one build request: the first thing the person wants built WITH the operator\'s builders, one agent or one small app (bigger work is a separate paid service). FILL IT IN WITH THE PERSON FIRST, in their words: what to build, who it is for, what it is used for, and when it is ready (a sentence the person can check). Read aimeat_build_request_status before you offer it: it says whether the offer is open and whether a request was already sent. One request per place; a second one is refused. On a place the store sold it is the buyer\'s: a person the buyer invited is refused NOT_THE_BUYER, so tell them the person who bought this AIMEAT sends it. The request waits on the place until the operator takes it to their build queue, usually within minutes, and its status then shows the queue\'s state and place in line. Never promise a time. ON A PLACE WITH A BUILD CODE (aimeat_build_request_status answers buildCode) this one call sends it at once, with the person\'s own account on the builders\' node, through the server they attached for it: call nothing else to send it. BUILD_CONNECT_FIRST means that server is not attached or needs a new sign-in; tell the person the answer\'s sentence. BUILD_SEND_FAILED means the builders\' node did not take it; nothing was stored, so it can be sent again.',
     caller: 'agent',
     visibility: agentEverywhere,
     annotations: { title: 'Build request: send', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },

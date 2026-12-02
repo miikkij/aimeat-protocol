@@ -17,6 +17,8 @@
  *   OwnAimeatBlock · TrustBlock · StepsBlock
  * @usage Reached through views/surface/block-map.js, never imported directly by a view.
  * @version-history
+ *   2026-12-02: The AI credit under the name is the buyer's only on a store place (home/place-buyer.js):
+ *     an invited person's nameplate shows neither the credit nor its top-up (Solo walk, A1).
  *   2026-12-02: The nameplate shows the account's email under the identity (home/account-email.js).
  *   2026-11-28: ChatDoorBlock's path names no next step of its own while a wish waits: the wish card at
  *     the top of the home is that step (wish-task.js).
@@ -101,6 +103,7 @@ import {
 import { HomeHeader } from '/views/home/header.js';
 import { HomeJourney } from '../home/journey.js';
 import { AccountEmailLine } from '../home/account-email.js';
+import { placeBuyer } from '../home/place-buyer.js';
 import { useWaitingWish } from '../home/wish-task.js';
 import { HomeFeed } from '/views/home/feed.js';
 import { AgentsBand } from '/views/home/agents-band.js';
@@ -135,9 +138,13 @@ const identityOf = (session) =>
  * a buyer who wants more before it runs out found no way to buy it (v28 #19). Nothing on a node the
  * store did not sell (ai-credit.js).
  */
-function CreditPlate() {
-  const customer = customerNode();
+function CreditPlate(/** @type {{ buyer: boolean }} */ { buyer }) {
+  // The credit and its top-up are the buyer's: a person the buyer invited sees neither (place-buyer.js).
+  const customer = customerNode() && buyer;
   const { data } = useShared('chat-status', customer ? '/v1/chat/status' : null, ['chat']);
+  // The read is shared under one key, and the welcome fills it for everyone, so not asking is not
+  // enough: a person who is not the buyer gets nothing drawn.
+  if (!customer) return null;
   const credit = aiCredit(data);
   if (!credit) return null;
   const amount = money(credit.eur, 'EUR');
@@ -170,7 +177,7 @@ export function NameplateBlock(/** @type {{ ctx?: any, props?: Record<string, an
     name=${idOnly ? '' : state.displayName}
     owner=${state.owner}
     identity=${customerNode() ? '' : identityOf(ctx?.session) ?? state.ghii}
-    plate=${html`<${AccountEmailLine} /><${CreditPlate} />`}
+    plate=${html`<${AccountEmailLine} /><${CreditPlate} buyer=${placeBuyer(ctx?.session)} />`}
     onOpenSettings=${ctx?.openSettings} />`;
 }
 

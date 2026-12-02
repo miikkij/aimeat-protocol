@@ -33,6 +33,9 @@
  *   startBuildWithYou · stopBuildWithYou
  * @usage res.json(success(nodeId, await submitOp(deps, callerOf(req, nodeId, storage), req.body)));
  * @version-history
+ *   v1.3.0 — 2026-12-02 — On a store place the request and the build code are the buyer's: readOp and
+ *     submitOp refuse 403 NOT_THE_BUYER to an account that is not the place's operator account and to
+ *     its agents (buyerOnly; Solo walk, A1: an invited spouse's home showed the owner's build code).
  *   v1.2.4 — 2026-11-28 — access() refuses caller.anonymous, so the token POST /v1/auth/anonymous mints neither reads nor files the build request (secaudit2026nov26).
  *   v1.2.3 — 2026-11-20 — The queue app's file name comes from htmlFilenameOf (services/app/app-ref.ts).
  *   v1.2.2 — 2026-11-04 — A setting changed on another process of the node is told to the card's
@@ -69,6 +72,7 @@ import { logger } from '../../utils/logger.js';
 import { callRemoteTool, statusForRemoteRefusal } from '../mcp-client/invoke.js';
 import { attachedQueueServer, queueAnswerOf, answerText } from './with-you-send.js';
 import { htmlFilenameOf } from '../app/app-ref.js';
+import { isOperatorAccount } from '../../utils/operator-account.js';
 
 export const BUILD_DOMAIN = 'build-with-you';
 const KEY = 'build-with-you.request';
@@ -139,6 +143,21 @@ function access(caller: CallerContext, mode: 'read' | 'write'): void {
   if (!caller.has(word)) throw new BuildError(403, 'SCOPE_DENIED', `This needs the permission ${word}.`);
 }
 
+/**
+ * On a node the store sold (`site.purchase_plan` set), the build request is part of what the buyer
+ * bought, and the build code is the buyer's order: the buyer's account (the place's operator
+ * account) and its agents read and send it, and a person the buyer invited does not. The question
+ * is the ACCOUNT's role, not the caller's operator check: the buyer's own AI sends the request and
+ * holds no operator word. Until 2026-12-02 every account on the place read the code and could send
+ * the request; an invited spouse's home showed the owner's build code (Solo walk, A1).
+ */
+async function buyerOnly(deps: Deps, caller: CallerContext): Promise<void> {
+  if (!(deps.config.siteLinks?.purchasePlan ?? '').trim()) return;
+  if (isOperatorAccount(await deps.storage.getOwner(caller.owner))) return;
+  throw new BuildError(403, 'NOT_THE_BUYER',
+    'Building with you belongs to the person who bought this AIMEAT, so only their account can read or send the build request. Ask them to send it.');
+}
+
 // ── What a caller reads ──────────────────────────────────────────────────────────────────────────
 
 /** The queue's origin, or null for no queue (the setting is checked as an http(s) address when it is saved). */
@@ -203,6 +222,7 @@ function view(config: AimeatConfig, rec: BuildWithYouRecord) {
 /** The offer and the request as they stand, with the queue asked again when its answer is old. */
 export async function readOp(deps: Deps, caller: CallerContext) {
   access(caller, 'read');
+  await buyerOnly(deps, caller);
   let rec = await readRecord(deps);
   const r = rec.request;
   if (r?.requestId && !TERMINAL.has(r.state) && (!r.checkedAt || Date.now() - Date.parse(r.checkedAt) > STATUS_FRESH_MS)) {
@@ -245,6 +265,7 @@ export async function submitOp(deps: Deps, caller: CallerContext, body: Record<s
 
 async function submit(deps: Deps, caller: CallerContext, body: Record<string, unknown>) {
   access(caller, 'write');
+  await buyerOnly(deps, caller);
   const spec = specOf(body);
   if (!queueBase(deps.config)) throw new BuildError(409, 'BUILD_WITH_YOU_OFF', 'This node has no build queue, so a build request cannot be sent from here.');
   // The account's language and notification address are defaults only; without them the request still goes.

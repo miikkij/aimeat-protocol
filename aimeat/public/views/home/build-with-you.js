@@ -25,6 +25,8 @@
  *   SpecRows
  * @usage html`<${BuildWithYou} />` (views/home/index.js, under the buyer's welcome)
  * @version-history
+ *   v1.2.0 — 2026-12-02 — The card is the buyer's only (place-buyer.js): a person the buyer invited saw
+ *     the owner's build code on their first home (Solo walk, A1).
  *   v1.1.4 — 2026-12-02 — parseUrl() instead of URL.canParse, which Safari has only from 17.
  *   v1.1.3 — 2026-11-02 — The invitation step is true whether or not the person has accepted it (the place
  *     cannot see that), and the follow link says "Open it on <host>" instead of the organism's name, which
@@ -50,6 +52,8 @@ const html = htm.bind(h);
 import { t } from '/js/i18n.js';
 import { apiPost } from '/js/api.js';
 import { customerNode } from '/js/site.js';
+import { getSession } from '/js/services/auth.js';
+import { placeBuyer } from './place-buyer.js';
 import { parseUrl } from '/js/parse-url.js';
 import { useShared, invalidateShared } from '/views/surface/shared-read.js';
 import { Band, BandNote } from '/components/Band.js';
@@ -103,7 +107,9 @@ function title() {
 
 /** The card, or nothing: not a customer's node, no queue, the offer not open yet, or no answer. */
 export function BuildWithYou() {
-  const enabled = customerNode();
+  // The buyer's alone: the build code is their order, and the node refuses the request to anyone else
+  // (services/builder/with-you.ts buyerOnly; place-buyer.js).
+  const enabled = customerNode() && placeBuyer(getSession());
   const { data } = useShared(KEY, enabled ? PATH : '', [KEY]);
   if (!enabled || !data) return null;
   const { offer, request } = data;

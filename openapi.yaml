@@ -28503,7 +28503,9 @@ paths:
         `buildCode` is the store's code for the one request (site.build_code, RK-XXXX-XXXX-XXXX) and `send`
         describes how POST sends it with the person's own account: the MCP server `send.mcp`, the tool
         `send.tool`, the arguments `send.arguments`; the offer is then open. The code is never on a
-        page a visitor loads. The owner, or the owner's agent with `memory:read`. Live domain
+        page a visitor loads. The owner, or the owner's agent with `memory:read`. On a place the store
+        sold (site.purchase_plan set) only the buyer's account, which is the place's operator account,
+        and its agents: another account is refused 403 NOT_THE_BUYER. Live domain
         `build-with-you`, also when a setting changes. MCP: aimeat_build_request_status.
       security:
         - BearerAuth: []
@@ -28522,7 +28524,9 @@ paths:
         server the person attached for that node's address, calling the queue's app tool as GET's `send`
         describes, and it keeps the queue's answer. 409 BUILD_CONNECT_FIRST when no such server is attached
         or it needs a new sign-in; 502 BUILD_SEND_FAILED when that node did not take it, and nothing is
-        stored. The owner, or the owner's agent with `memory:write`. MCP: aimeat_build_request_submit.
+        stored. The owner, or the owner's agent with `memory:write`; on a place the store sold only the
+        buyer's account and its agents (403 NOT_THE_BUYER for another account). MCP:
+        aimeat_build_request_submit.
       security:
         - BearerAuth: []
       requestBody:

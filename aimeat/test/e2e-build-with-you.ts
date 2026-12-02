@@ -10,7 +10,10 @@
 //   3. The operator's answer is taken once; the place then reads the queue's public getStatus.
 //   4. An owner's trail is their own account's; the operator's activity is the whole node's.
 //   5. notify-owner tells the owner once per code.
+//   6. On a store place the request and its build code are the buyer's (the operator account) only.
 //
+// v1.3.0 -- 2026-12-02 -- On a store place another account is refused 403 NOT_THE_BUYER on the read
+//   and the send, and the buyer reads the code (Solo walk, A1).
 // v1.2.1 -- 2026-11-28 -- The owner routes refuse the minted anonymous token (secaudit2026nov26).
 // v1.2.0 -- 2026-11-04 -- After the lockout, seed-examples and the setup sign-in refuse the same
 //   address too: one count of wrong admin passwords for every route (codebase analysis 2026-11-03, A12).
@@ -324,6 +327,28 @@ try {
         } finally {
             await put('site.build_code', '');
             await put('site.build_queue_url', queueUrl);
+        }
+    });
+
+    // A store place (site.purchase_plan set) belongs to its buyer, the operator account: a person the
+    // buyer invited saw the owner's build code on their home (Solo walk 2026-12-02, A1).
+    await test('DENIAL: on a store place the build request is the buyer\'s: another account is refused 403 NOT_THE_BUYER on the read and the send, and the buyer reads the code', async () => {
+        const put = (path: string, value: unknown) => json('/v1/admin/config', bearer(operatorToken, {
+            method: 'PUT', body: JSON.stringify({ changes: [{ path, value }] }),
+        }));
+        assert((await put('site.build_code', 'RK-0000-1111-3333')).status === 200, 'the code is set');
+        assert((await put('site.purchase_plan', 'Solo')).status === 200, 'the place is a store place');
+        try {
+            const buyer = await json('/v1/build-with-you/request', bearer(operatorToken));
+            assert(buyer.status === 200 && buyer.body.data.buildCode === 'RK-0000-1111-3333', `the buyer reads the code: ${buyer.status} ${buyer.text}`);
+            const read = await json('/v1/build-with-you/request', bearer(customerToken));
+            assert(read.status === 403 && read.body.error?.code === 'NOT_THE_BUYER', `another account's read: ${read.status} ${read.text}`);
+            assert(!read.text.includes('RK-0000-1111-3333'), 'the refusal carries no code');
+            const send = await json('/v1/build-with-you/request', bearer(customerToken, { method: 'POST', body: JSON.stringify(spec) }));
+            assert(send.status === 403 && send.body.error?.code === 'NOT_THE_BUYER', `another account's send: ${send.status} ${send.text}`);
+        } finally {
+            await put('site.purchase_plan', '');
+            await put('site.build_code', '');
         }
     });
 
