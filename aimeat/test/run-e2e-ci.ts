@@ -1236,6 +1236,9 @@ const ALL_SUITES = [
     // The password reset takes a username, the full identity or the verified email, as the sign-in
     // does. Own node on 28614 with a real SMTP sink, so "no mail went out" is measured.
     'test/e2e-password-reset-email.ts',
+    // An emailed invitation is accepted with a code to the invited address, not a password. Own node
+    // on 28636 with a real SMTP sink, because the code arrives only by mail.
+    'test/e2e-invite-code.ts',
     // BR-04: SAML organisation sign-in over live HTTP — doors, discovery, invite/disable refusals.
     'test/e2e-saml-login.ts',
     // BR-04: SCIM provisioning — the directory's lifecycle, and every isolation boundary as a refusal.

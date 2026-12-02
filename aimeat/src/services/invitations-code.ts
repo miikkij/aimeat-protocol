@@ -1,0 +1,96 @@
+/**
+ * @file src/services/invitations-code.ts
+ * @author Jouni Miikki
+ * SPDX-License-Identifier: MIT
+ * @description The code an emailed invitation is accepted with, in place of a password: six digits
+ *   mailed to the invited address, which sign the person in and prove the address is theirs.
+ *
+ *   WHY A CODE AND NOT THE LINK. The link alone proves nothing about who opened it: the inviter always
+ *   gets it back (the invitation routes answer `accept_url`), so redeeming it cannot mark the address
+ *   theirs (secaudit 2026-10, APP-2). A code that goes only to the invited address does prove it. Jouni
+ *   ruled on 2026-12-02 that the invitation page asks no password: a name and this code
+ *   (decision-an-emailed-invitation-is-accepted-with-a-code-to-the-invited), after the Solo purchase walk's
+ *   invited spouse had to invent a password and then type a code anyway.
+ *
+ *   THE RECORD. One email verification per code (storage EmailVerification, purpose 'registration'),
+ *   owned by `invite:<invitation id>` because no account exists yet. A new code expires the one before
+ *   it, so one code is live at a time. Five guesses per code, counted before the compare in one
+ *   conditional write, and the code is spent in one conditional write, as the password reset does
+ *   (routes/ghii/recovery.ts).
+ * @structure INVITE_CODE_PURPOSE · inviteCodeOwner(id) · sendInvitationCode(deps, inv, locale?) ·
+ *   checkInvitationCode(storage, inv, code)
+ *   Both halves are asked on POST /v1/invitations/:token/accept (routes/invite-accept.ts): `request_code`
+ *   mails the code, and `code` accepts with it.
+ * @usage
+ *   const sent = await sendInvitationCode({ storage, config }, inv, 'fi');
+ *   const ok = await checkInvitationCode(storage, inv, req.body.code);   // before any account is made
+ * @version-history
+ *   v1.0.0 — 2026-12-02 — Initial (wish-kutsu-ilman-salasanaa-kutsulinkki-kirjaa-sis-n-kuten-valmis-).
+ */
+import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
+import type { AimeatConfig } from '../config.js';
+import type { Storage } from '../storage/interface.js';
+import type { InvitationRecord } from '../storage/repositories/invitation.repository.js';
+import { createEmailService } from './email.js';
+import { sendMail } from './mail-gate.js';
+import { sixDigitCode } from '../utils/one-time-code.js';
+
+/** The purpose the record is stored under; the owner name says which invitation it is for. */
+export const INVITE_CODE_PURPOSE = 'registration' as const;
+
+/** How long a code answers, and how many guesses one code takes. */
+const CODE_TTL_MS = 15 * 60 * 1000;
+const MAX_GUESSES = 5;
+
+/** The owner name of an invitation's code: no account exists yet, so the invitation names it. */
+export const inviteCodeOwner = (invitationId: string): string => `invite:${invitationId}`;
+
+const sha256 = (s: string): string => createHash('sha256').update(s).digest('hex');
+
+/**
+ * Mail a fresh code to the invited address and expire the one before it. `sent` is false when the
+ * node sends no mail; the page then keeps its password form, because there is no other way in.
+ */
+export async function sendInvitationCode(
+  deps: { storage: Storage; config: AimeatConfig }, inv: InvitationRecord, locale?: string,
+): Promise<{ sent: boolean }> {
+  const emailService = createEmailService(deps.config, deps.storage);
+  if (!emailService?.enabled) return { sent: false };
+  const owner = inviteCodeOwner(inv.id);
+  const before = await deps.storage.getActiveEmailVerification(owner, INVITE_CODE_PURPOSE);
+  if (before) await deps.storage.updateEmailVerification(before.id, { status: 'expired' });
+  const to = inv.email.toLowerCase().trim();
+  const code = sixDigitCode();
+  const now = new Date();
+  await deps.storage.createEmailVerification({
+    id: randomBytes(16).toString('hex'), ownerName: owner,
+    emailHash: sha256(to), code: sha256(code),
+    purpose: INVITE_CODE_PURPOSE, status: 'pending', attempts: 0,
+    expiresAt: new Date(now.getTime() + CODE_TTL_MS).toISOString(), createdAt: now.toISOString(), verifiedAt: null,
+  });
+  await sendMail(emailService, { kind: 'sign-in', to, why: 'The code that accepts an invitation, to the invited address.' },
+    { form: 'verification-code', code, locale });
+  return { sent: true };
+}
+
+export type CodeCheck =
+  | { ok: true }
+  | { ok: false; status: number; code: 'INVALID_CODE' | 'CODE_EXPIRED' | 'TOO_MANY_ATTEMPTS' };
+
+/**
+ * Is `code` the live code of this invitation? Counted before it is compared, and spent when it is
+ * right, so a right code accepts once. Called before any account is made: a wrong code leaves nothing.
+ */
+export async function checkInvitationCode(storage: Storage, inv: InvitationRecord, code: unknown): Promise<CodeCheck> {
+  const record = await storage.getActiveEmailVerification(inviteCodeOwner(inv.id), INVITE_CODE_PURPOSE);
+  if (!record) return { ok: false, status: 400, code: 'CODE_EXPIRED' };
+  if (record.emailHash !== sha256(inv.email.toLowerCase().trim())) return { ok: false, status: 400, code: 'INVALID_CODE' };
+  if (record.attempts >= MAX_GUESSES || !(await storage.reserveEmailVerificationAttempt(record.id, MAX_GUESSES))) {
+    return { ok: false, status: 429, code: 'TOO_MANY_ATTEMPTS' };
+  }
+  const given = Buffer.from(sha256(typeof code === 'string' ? code.trim() : ''), 'hex');
+  const stored = Buffer.from(record.code, 'hex');
+  if (given.length !== stored.length || !timingSafeEqual(given, stored)) return { ok: false, status: 400, code: 'INVALID_CODE' };
+  if (!(await storage.spendEmailVerification(record.id, new Date().toISOString()))) return { ok: false, status: 400, code: 'CODE_EXPIRED' };
+  return { ok: true };
+}

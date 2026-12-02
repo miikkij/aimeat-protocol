@@ -65060,8 +65060,16 @@ paths:
         Public — accept an email invitation. With an authenticated session, joins as the current
         account ONLY when that account's verified email matches the invited address (recipient
         binding — otherwise 403 EMAIL_MISMATCH and the invite is NOT consumed); a wrong signed-in
-        session can never absorb the grant. Otherwise creates a new account from { username, password,
-        display_name }. The invited email is recorded unconfirmed and a six-digit code is mailed to it;
+        session can never absorb the grant. Otherwise, first `{ request_code: true }` mails a six-digit
+        code to the invited address and makes nothing (answer `status: code_sent`, `sent` false when the
+        node sends no mail; a new code expires the one before it, a code answers 15 minutes and five
+        guesses). The link alone proves nothing about who opened it, because the inviter gets it back,
+        so the code is what shows the address is the person's own. Then { username, code,
+        display_name } creates the account with no password and that address verified (it signs in by
+        email link later). A wrong code answers 400 INVALID_CODE, a spent or expired one CODE_EXPIRED,
+        the sixth guess of one code 429 TOO_MANY_ATTEMPTS; a taken name and an address another account
+        holds are answered before the code is spent, and nothing is made. With { username, password,
+        display_name } instead, the invited email is recorded unconfirmed and a six-digit code is mailed to it;
         the answer names it as `email_verification` { verification_id, sent }, and the new session
         confirms it at POST /v1/ghii/email/confirm with that verification_id. Applies organism membership + the
         workspace grants and marks the invitation accepted (single-use). Only an account created here
@@ -65089,9 +65097,11 @@ paths:
           application/json:
             schema:
               type: object
-              description: Required only when NOT authenticated (creating a new account).
+              description: Required only when NOT authenticated (creating a new account), with `code` or `password`.
               properties:
                 username: { type: string }
+                request_code: { type: boolean, description: "True: mail the six-digit code to the invited address and make nothing." }
+                code: { type: string, description: "The six-digit code request_code mailed. With it no password is asked." }
                 password: { type: string }
                 display_name: { type: string }
                 locale: { type: string }

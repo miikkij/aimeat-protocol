@@ -25,6 +25,11 @@
  * @structure inviteAcceptRouter(config, storage, deps): the two public routes
  * @usage app.use(inviteAcceptRouter(config, storage, { findWsEntry }));
  * @version-history
+ *   2026-12-02 — The accept takes `request_code: true`, which mails a code to the invited address and makes
+ *     nothing, and then `code` in place of a password: the account is made with the address verified and
+ *     no password (services/invitations-code.ts; decision-an-emailed-invitation-is-accepted-with-a-code-to-the-invited).
+ *     A wrong code, a taken name or an address another account holds refuse before anything is made.
+ *     The invitation's checks are liveInvitation().
  *   2026-11-15 — The inviter's notice opens the shared place the invitation was for (wish-ilmoitus-vie-jonnekin-ja-sen-tekstin-voi-kopioida).
  *   2026-11-14 — notify() passes i18n so the notification is written in its recipient's language
  *     (notiftext.organism_invitation_accepted).
@@ -101,6 +106,7 @@ import { createEmailService } from '../services/email.js';
 import type { InvitationRecord } from '../storage/repositories/invitation.repository.js';
 import { logger } from '../utils/logger.js';
 import { promotePendingLead } from '../services/team/leads.js';
+import { sendInvitationCode, checkInvitationCode } from '../services/invitations-code.js';
 
 /** The one organism helper this flow needs: resolve a workspace's registry entry for display. */
 export interface InviteAcceptDeps {
@@ -210,25 +216,39 @@ export function inviteAcceptRouter(config: AimeatConfig, storage: Storage, deps:
     }));
   });
 
-  /* POST /v1/invitations/:token/accept — PUBLIC: register (or use current session) + join org + workspaces */
-  router.post('/v1/invitations/:token/accept', optionalAuth(), rateLimit({ max: 10, windowMs: 10 * 60 * 1000 }), async (req, res) => {
-    const token = req.params.token as string;
+  /**
+   * The invitation `token` names when it can still be accepted, with its app invitation for an app
+   * link; otherwise the refusal to answer. Shared by the accept and the code route, so a code is never
+   * mailed for an invitation the accept would refuse.
+   */
+  async function liveInvitation(token: string, req: Request): Promise<
+    | { ok: true; inv: InvitationRecord; appInvite: { meta: AppInviteMeta; role: string } | null }
+    | { ok: false; status: number; code: string; message: string }
+  > {
     const inv = await invitationFor(token, req);
-    if (!inv || inv.status === 'cancelled') { res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'Invitation not found')); return; }
+    if (!inv || inv.status === 'cancelled') return { ok: false, status: 404, code: 'NOT_FOUND', message: 'Invitation not found' };
     // Only magic-link invites are redeemable via a token. A 'code' invite provisions its account at
     // mint time and its uuid tokenHash is never surfaced anywhere — defence in depth: refuse to run the
     // grant-applying accept path against a code invite even if its token were somehow presented.
-    if (!TOKEN_TYPES.has(inv.type)) { res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'Invitation not found')); return; }
-    if (inv.status === 'accepted') { res.status(410).json(error(config.nodeId, 'INVITE_USED', 'This invitation has already been accepted')); return; }
+    if (!TOKEN_TYPES.has(inv.type)) return { ok: false, status: 404, code: 'NOT_FOUND', message: 'Invitation not found' };
+    if (inv.status === 'accepted') return { ok: false, status: 410, code: 'INVITE_USED', message: 'This invitation has already been accepted' };
     if (inv.status === 'expired' || new Date(inv.expiresAt) <= new Date()) {
       if (inv.status === 'pending') await storage.updateInvitation(inv.id, { status: 'expired' });
-      res.status(410).json(error(config.nodeId, 'INVITE_EXPIRED', 'This invitation has expired'));
-      return;
+      return { ok: false, status: 410, code: 'INVITE_EXPIRED', message: 'This invitation has expired' };
     }
     // REFUSE BEFORE ANY ACCOUNT IS MADE: an app invitation that was cancelled, used up or expired
     // must not leave a fresh account behind.
     const appInvite = inv.type === 'app' ? await openAppInvitation(inv) : null;
-    if (inv.type === 'app' && !appInvite) { res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'Invitation not found')); return; }
+    if (inv.type === 'app' && !appInvite) return { ok: false, status: 404, code: 'NOT_FOUND', message: 'Invitation not found' };
+    return { ok: true, inv, appInvite };
+  }
+
+  /* POST /v1/invitations/:token/accept — PUBLIC: register (or use current session) + join org + workspaces */
+  router.post('/v1/invitations/:token/accept', optionalAuth(), rateLimit({ max: 10, windowMs: 10 * 60 * 1000 }), async (req, res) => {
+    const token = req.params.token as string;
+    const live = await liveInvitation(token, req);
+    if (!live.ok) { res.status(live.status).json(error(config.nodeId, live.code, live.message)); return; }
+    const { inv, appInvite } = live;
     // A NODE-level invitation (the agent door) has no organism. Everything up to here — the token,
     // the expiry, the single-use check, the recipient binding and the account creation below — is
     // shared verbatim; only the joining is skipped. That sharing is the point: there is ONE place
@@ -284,24 +304,51 @@ export function inviteAcceptRouter(config: AimeatConfig, storage: Storage, deps:
         res.status(403).json(error(config.nodeId, 'REGISTRATION_CLOSED', modeRefusal));
         return; // the invite is NOT consumed — it works again if the node reopens
       }
+      // THE CODE, ASKED FIRST. `request_code: true` mails the six digits that accept this invitation
+      // with a new account to the invited address, and makes nothing (services/invitations-code.ts). It
+      // is asked on this route because the invitation token is its credential too, so the node gains no
+      // second door open to every host. `sent: false` when the node sends no mail.
+      if (req.body?.request_code === true) {
+        const { sent } = await sendInvitationCode({ storage, config }, inv, typeof req.body?.locale === 'string' ? req.body.locale : undefined);
+        res.set('Cache-Control', 'no-store');
+        res.json(success(config.nodeId, { status: 'code_sent', sent }));
+        return;
+      }
       let { username } = req.body ?? {};
-      const { password, display_name, locale } = req.body ?? {};
+      const { password, display_name, locale, code } = req.body ?? {};
       if (!username || typeof username !== 'string') { res.status(400).json(error(config.nodeId, 'INVALID_INPUT', 'username is required')); return; }
       username = username.trim().toLowerCase();
       if (username.includes('@')) username = username.split('@')[0];
       const nameErr = validateOwnerName(username);
       if (nameErr) { res.status(400).json(error(config.nodeId, 'INVALID_INPUT', nameErr)); return; }
-      if (!password || typeof password !== 'string') { res.status(400).json(error(config.nodeId, 'INVALID_INPUT', 'password is required')); return; }
-      // The password sign-in policy (services/sign-in-policy.ts): with it off, or for operators only,
-      // the account this form makes gets no password. The invite is NOT consumed.
-      if (config.passwordSignIn !== 'on') {
-        const noPassword = newPasswordRefusal(config, await createdAccountIsOperator(storage));
-        if (noPassword) { res.status(noPassword.status).json(error(config.nodeId, noPassword.code, noPassword.message)); return; }
+      // TWO WAYS IN. With `code` (the six digits `request_code` mailed to the invited address) the account
+      // gets no password: the code proves the address, so it is made verified and signs in by email
+      // link later (decision-an-emailed-invitation-is-accepted-with-a-code-to-the-invited, 2026-12-02).
+      // Without one, the password way as before, with the address unproven until its code comes back.
+      const byCode = code !== undefined && code !== null && code !== '';
+      if (!byCode && (!password || typeof password !== 'string')) { res.status(400).json(error(config.nodeId, 'INVALID_INPUT', 'code or password is required')); return; }
+      if (!byCode) {
+        // The password sign-in policy (services/sign-in-policy.ts): with it off, or for operators only,
+        // the account this form makes gets no password. The invite is NOT consumed.
+        if (config.passwordSignIn !== 'on') {
+          const noPassword = newPasswordRefusal(config, await createdAccountIsOperator(storage));
+          if (noPassword) { res.status(noPassword.status).json(error(config.nodeId, noPassword.code, noPassword.message)); return; }
+        }
+        const pwErr = validatePasswordStrength(password);
+        if (pwErr) { res.status(400).json(error(config.nodeId, 'WEAK_PASSWORD', pwErr)); return; }
       }
-      const pwErr = validatePasswordStrength(password);
-      if (pwErr) { res.status(400).json(error(config.nodeId, 'WEAK_PASSWORD', pwErr)); return; }
       if (await storage.getOwner(username)) { res.status(409).json(error(config.nodeId, 'NAME_TAKEN', `Username "${username}" is already registered`)); return; }
-      const passwordHash = await hashPassword(password);
+      if (byCode) {
+        // Every refusal that does not need the code comes first, so a right code is spent only on an
+        // account that will be made: an address another account holds is answered before it.
+        if (await storage.getGHIIByEmailHash(inv.emailHash)) {
+          res.status(409).json(error(config.nodeId, 'EMAIL_TAKEN', 'An account already exists for this email. Sign in with it, then open the invitation link again.'));
+          return;
+        }
+        const check = await checkInvitationCode(storage, inv, code);
+        if (!check.ok) { res.status(check.status).json(error(config.nodeId, check.code, check.code === 'TOO_MANY_ATTEMPTS' ? 'Too many wrong codes. Ask for a new code.' : 'The code is not right or has expired. Ask for a new code.')); return; }
+      }
+      const passwordHash = byCode ? undefined : await hashPassword(password);
       let owner;
       try {
         ({ owner } = await provisionOwner(storage, config, {
@@ -316,7 +363,8 @@ export function inviteAcceptRouter(config: AimeatConfig, storage: Storage, deps:
           // here marked the address theirs (secaudit 2026-10, APP-2; Jouni: an account made from an
           // invitation link starts with its email unverified). The address gets the usual code
           // below, and what needs a verified address (other invitations to it, the sign-in link,
-          // being found by it) waits for that.
+          // being found by it) waits for that. With the code it is verified: the code went only to it.
+          ...(byCode ? { verifiedEmail: inv.email, enableMagicLink: true } : {}),
         }));
       } catch (e) {
         // An extension bound to pre_owner_registration refused the account (feature-list audit 89).
@@ -333,12 +381,15 @@ export function inviteAcceptRouter(config: AimeatConfig, storage: Storage, deps:
       ownerName = owner.name;
       createdAccount = true;
       emitChange('ghii');
-      // The invited address, unverified until its code comes back (POST /v1/ghii/email/verify).
       await storage.updateGHII(`${ownerName}@${config.nodeId}`, { notificationEmail: inv.email.toLowerCase().trim() });
-      await startRegistrationEmailVerification(storage, createEmailService(config, storage), ownerName, inv.email,
-        typeof locale === 'string' ? locale : undefined)
-        .then(({ verificationId, emailSent }) => { emailVerification = { verification_id: verificationId, sent: emailSent }; })
-        .catch(err => logger.warn('invite accept: the verification code could not be sent', { error: String(err) }));
+      // The invited address, unverified until its code comes back (POST /v1/ghii/email/verify). An
+      // account made with the code has it verified already, and is sent no second code.
+      if (!byCode) {
+        await startRegistrationEmailVerification(storage, createEmailService(config, storage), ownerName, inv.email,
+          typeof locale === 'string' ? locale : undefined)
+          .then(({ verificationId, emailSent }) => { emailVerification = { verification_id: verificationId, sent: emailSent }; })
+          .catch(err => logger.warn('invite accept: the verification code could not be sent', { error: String(err) }));
+      }
     }
 
     const nowIso = new Date().toISOString();

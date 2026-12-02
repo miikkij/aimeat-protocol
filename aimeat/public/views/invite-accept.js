@@ -39,6 +39,10 @@
  *     "no free place" (status app_waiting) is shown on the page instead of leaving it.
  *   v1.4.1 — 2026-10-05 — Comments only: the account made here keeps the invited address unverified
  *     until its code comes back (secaudit 2026-10, APP-2).
+ *   v1.6.0 — 2026-12-02 — No password: the name, then a code mailed to the invited address (the accept's
+ *     `request_code`), which signs in and proves the address (decision-an-emailed-invitation-is-accepted-
+ *     with-a-code-to-the-invited). The password form only where the node sends no mail. Who invited and as
+ *     what is one sentence in the reader's language, not "as admin" (Solo walk 2026-12-02, B8).
  *   v1.5.0 — 2026-11-12 — After a new account, the page asks for the address code the accept mailed
  *     (POST /v1/ghii/email/confirm with the new session), with "send a new code" and "confirm later".
  *     It went straight on before, so most invited people never typed the code, and a forgotten
@@ -66,6 +70,17 @@ const html = htm.bind(h);
 const tr = (key, fallback) => { const v = t(key); return v && v !== key ? v : fallback; };
 const fill = (s, vars) => Object.keys(vars).reduce((acc, k) => acc.split(`{${k}}`).join(vars[k]), s);
 
+/**
+ * Who invited, and as what, in one sentence of the reader's language. The role's own word ("admin")
+ * read as a technical term in English inside a Finnish sentence (Solo walk 2026-12-02, B8): an
+ * administrator or a member is said in words, any other role is left out.
+ */
+function invitedLine(who, role) {
+  if (role === 'admin') return fill(tr('invite.invitedAsAdmin', '{who} invited you as an administrator.'), { who });
+  if (role === 'member') return fill(tr('invite.invitedAsMember', '{who} invited you as a member.'), { who });
+  return fill(tr('invite.invitedPlain', '{who} invited you.'), { who });
+}
+
 export default function InviteAccept() {
   const token = new URLSearchParams(window.location.search).get('token') || '';
   const [state, setState] = useState({ status: 'loading', inv: null, viewer: null, error: '' });
@@ -84,6 +99,9 @@ export default function InviteAccept() {
   const [confirmStep, setConfirmStep] = useState(null);
   const [code, setCode] = useState('');
   const [confirmNote, setConfirmNote] = useState('');
+  // The code that accepts as a new account went to the invited address; or the node sends no mail.
+  const [codeSent, setCodeSent] = useState(false);
+  const [noMail, setNoMail] = useState(false);
 
   // Social sign-in providers, rendered as co-equal buttons — an invited first-timer should not
   // conclude a password is mandatory when the node offers Google & co.
@@ -143,7 +161,11 @@ export default function InviteAccept() {
       leave(after);
     } catch (e) {
       if (e && e.code === 'EMAIL_MISMATCH') { setMismatch(true); setSubmitting(false); return; }
-      setFormError(e.message || tr('invite.acceptFailed', 'Could not accept the invitation.'));
+      // A refused code, in the reader's language (the accept with `code`).
+      const codeWords = e && e.code === 'INVALID_CODE' ? tr('invite.confirmFailed', 'The code is wrong. Check it and try again.')
+        : e && ['CODE_EXPIRED', 'TOO_MANY_ATTEMPTS'].includes(e.code) ? tr('invite.confirmExpired', 'This code no longer works. Send a new code.')
+          : '';
+      setFormError(codeWords || e.message || tr('invite.acceptFailed', 'Could not accept the invitation.'));
       setSubmitting(false);
     }
   }, [token]);
@@ -205,6 +227,35 @@ export default function InviteAccept() {
     accept({ username, password, display_name: form.display_name.trim() || undefined });
   }
 
+  // NO PASSWORD (Jouni, 2026-12-02, decision-an-emailed-invitation-is-accepted-with-a-code-to-the-invited):
+  // the name, then a code mailed to the invited address, which signs the person in and proves the address.
+  // The password form is only for a node that sends no mail (`sent: false`).
+  async function requestCode() {
+    if (!form.username.trim()) { setFormError(tr('invite.usernameRequired', 'Choose a username.')); return; }
+    setSubmitting(true); setFormError(''); setConfirmNote('');
+    try {
+      const res = await api('/v1/invitations/' + encodeURIComponent(token) + '/accept', {
+        method: 'POST', body: JSON.stringify({ request_code: true, locale: document.documentElement.lang || undefined }),
+      });
+      if (res?.data?.sent) {
+        if (codeSent) setConfirmNote(tr('invite.confirmResent', 'We sent a new code.'));
+        setCodeSent(true);
+        setCode('');
+      } else {
+        setNoMail(true);
+      }
+    } catch (e) {
+      setFormError((e && e.message) || tr('invite.acceptFailed', 'Could not accept the invitation.'));
+    }
+    setSubmitting(false);
+  }
+
+  function acceptWithCode() {
+    const typed = code.trim();
+    if (!typed) { setFormError(tr('invite.confirmCodeRequired', 'Type the code from the email.')); return; }
+    accept({ username: form.username.trim(), code: typed, display_name: form.display_name.trim() || undefined });
+  }
+
   function signInInstead() {
     showLoginModal({});
   }
@@ -236,7 +287,7 @@ export default function InviteAccept() {
   const summary = html`
     <${Box} tone="dim" name=${app ? app.name : (org.name || '')}>
       ${!app && org.description ? html`<${Note}>${org.description}<//>` : null}
-      <${Note} kind="lead">${tr('invite.invitedBy', 'Invited by')} <strong>${inv.invited_by || ''}</strong> ${tr('invite.asRole', 'as')} <strong>${app ? app.role : (inv.org_role || 'member')}</strong>.<//>
+      <${Note} kind="lead">${invitedLine(inv.invited_by || '', app ? app.role : (inv.org_role || 'member'))}<//>
       ${workspaces.length ? html`
         <${Label} block>${tr('invite.workspacesLabel', "You'll get access to:")}<//>
         <${Stack} list gap="tight">
@@ -301,15 +352,25 @@ export default function InviteAccept() {
       <//>`;
   }
 
-  // Not signed in: register right here (email locked, verified later by its code) and join in one step.
+  // Not signed in: a name, then the code mailed to the invited address, which signs in and proves the
+  // address. A node that sends no mail keeps the password form (`noMail`).
+  const door = noMail
+    ? html`<${Loud} onClick=${acceptAsNew} disabled=${submitting}>
+        ${submitting ? tr('invite.creating', 'Creating account…') : tr('invite.registerCta', 'Create account & join')}
+      <//>`
+    : codeSent
+      ? html`<${Loud} onClick=${acceptWithCode} disabled=${submitting}>
+          ${submitting ? tr('invite.creating', 'Creating account…') : tr('invite.codeAcceptCta', 'Join')}
+        <//>`
+      : html`<${Loud} onClick=${requestCode} disabled=${submitting}>
+          ${submitting ? tr('invite.codeSending', 'Sending…') : tr('invite.codeSendCta', 'Email me a code')}
+        <//>`;
   return html`
     <${AskPage} tag=${tag} title=${tr('invite.acceptTitle', "You're invited")}
-      doors=${html`
-        <${Loud} onClick=${acceptAsNew} disabled=${submitting}>
-          ${submitting ? tr('invite.creating', 'Creating account…') : tr('invite.registerCta', 'Create account & join')}
-        <//>`}
+      doors=${door}
       or=${tr('invite.or', 'OR')}
       ways=${html`
+        ${codeSent ? html`<${Action} onClick=${requestCode} disabled=${submitting}>${tr('invite.confirmResend', 'Send a new code')}<//>` : null}
         ${providers.map((p) => html`
           <${Action} key=${p.id} onClick=${() => socialSignIn(p)}>
             ${fill(tr('invite.continueWith', 'Continue with {label}'), { label: p.label || p.id })}
@@ -320,13 +381,21 @@ export default function InviteAccept() {
       ${summary}
       <${Fields}>
         <${TextField} label=${tr('invite.emailLabel', 'Your email')} type="email" value=${inv.email || ''} readOnly />
-        <${TextField} label=${tr('invite.usernameLabel', 'Choose a username')} autoFocus value=${form.username}
+        <${TextField} label=${tr('invite.usernameLabel', 'Choose a username')} autoFocus=${!codeSent} value=${form.username}
           onInput=${(v) => setForm((f) => ({ ...f, username: v }))} placeholder=${tr('invite.usernamePlaceholder', 'e.g. alice')} />
-        <${TextField} label=${tr('invite.passwordLabel', 'Choose a password')} type="password" value=${form.password}
-          onInput=${(v) => setForm((f) => ({ ...f, password: v }))} placeholder=${tr('invite.passwordPlaceholder', 'At least 8 characters')} />
         <${TextField} label=${tr('invite.displayNameLabel', 'Display name (optional)')} value=${form.display_name}
           onInput=${(v) => setForm((f) => ({ ...f, display_name: v }))} />
+        ${noMail ? html`
+          <${TextField} label=${tr('invite.passwordLabel', 'Choose a password')} type="password" value=${form.password}
+            onInput=${(v) => setForm((f) => ({ ...f, password: v }))} placeholder=${tr('invite.passwordPlaceholder', 'At least 8 characters')} />` : null}
+        ${codeSent ? html`
+          <${TextField} label=${tr('invite.confirmCodeLabel', 'Code')} autoFocus inputMode="numeric" autoComplete="one-time-code"
+            maxLength=${6} value=${code} onInput=${(v) => setCode(v)} onEnter=${acceptWithCode} />` : null}
       <//>
+      ${!codeSent && !noMail ? html`<${Note} kind="quiet">${tr('invite.codeHow', 'No password is needed. We email a six-digit code to the address above, and the code signs you in.')}<//>` : null}
+      ${codeSent ? html`<${Note} kind="lead">${fill(tr('invite.codeSentBody', 'We sent a six-digit code to {email}. Type it here to join.'), { email: inv.email || '' })}<//>` : null}
+      ${noMail ? html`<${Note} kind="quiet">${tr('invite.noMailBody', 'This AIMEAT sends no email, so choose a password instead.')}<//>` : null}
+      ${confirmNote ? html`<${Note} kind="message">${confirmNote}<//>` : null}
       ${formError ? html`<${Note} kind="message" error>${formError}<//>` : null}
     <//>`;
 }
