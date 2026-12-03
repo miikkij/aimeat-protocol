@@ -8,7 +8,8 @@
  * @structure identityMethods
  * @usage Object.assign(SqliteStorage.prototype, identityMethods) in ../index.ts
  * @version-history
- *   v1.13.0 — 2026-12-03 — An agent's pinned ML-DSA-65 key: pqPublicKey and pqPinnedAt (migration 0142).
+ *   v1.14.0 — 2026-12-03 — listAgentsPage: a keyset page of agents in GAII byte order.
+ *   v1.13.0 — 2026-12-03 —An agent's pinned ML-DSA-65 key: pqPublicKey and pqPinnedAt (migration 0142).
  *   v1.12.0 — 2026-11-19 — countAgents: the total and the recently seen agents in one aggregate query.
  *   2026-11-08 — deleteOwner keeps the person's schema locks in force under the erasure's pseudonym
  *     (repos/schema-lock-erasure.ts; secaudit2026nov08 round 14).
@@ -462,6 +463,15 @@ export const identityMethods = {
 
   async listAgents(this: SqliteStorage): Promise<AgentRecord[]> {
     const rows = this.db.prepare('SELECT * FROM agents').all() as Record<string, unknown>[];
+    return rows.map(r => this.deserializeAgent(r));
+  },
+
+  async listAgentsPage(this: SqliteStorage, query: { after?: string; limit: number }): Promise<AgentRecord[]> {
+    const limit = Math.min(Math.max(Math.floor(query.limit) || 1, 1), 500);
+    // TEXT compares by bytes here, the order the Postgres twin asks for with COLLATE "C".
+    const rows = (query.after
+      ? this.db.prepare('SELECT * FROM agents WHERE gaii > ? ORDER BY gaii LIMIT ?').all(query.after, limit)
+      : this.db.prepare('SELECT * FROM agents ORDER BY gaii LIMIT ?').all(limit)) as Record<string, unknown>[];
     return rows.map(r => this.deserializeAgent(r));
   },
 

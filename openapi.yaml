@@ -77127,7 +77127,7 @@ paths:
                           version: { type: string, description: Content hash version the notice names }
                           runtime: { type: string }
                           message_id: { type: string }
-                          webhook: { type: boolean, description: True when the agent has a working webhook, so the message also went out as message.inbound }
+                          webhook: { type: boolean, description: "True when the agent has a working webhook, so the message also went out as message.inbound" }
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':

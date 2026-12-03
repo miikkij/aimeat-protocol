@@ -252,7 +252,7 @@
         "aimeat/src/services/workflow/engine-lock.ts",
         "aimeat/src/services/ephemeral-claims.ts"
       ],
-      "digest": "sha256:b9b0a793e54ec98d64a7aae6"
+      "digest": "sha256:d5040b8b21ae47ed8f0ee9a8"
     },
     "README.md": {
       "reviewedOn": "2026-11-04",
@@ -498,7 +498,7 @@
       "aimeat/src/services/event-bus.ts": "fa4303b35386f9f8",
       "aimeat/src/mcp/oauth.ts": "a47e04669f3a2985",
       "aimeat/src/mcp/legacy-sessions.ts": "00cf232e02a68804",
-      "aimeat/src/services/passkeys.ts": "91ed59b8f3c114cc",
+      "aimeat/src/services/passkeys.ts": "a28dcaca79e198b0",
       "aimeat/src/middleware/rate-limit.ts": "15a92f49e46614b8",
       "aimeat/src/services/ai-jobs/service.ts": "eeff7843acade118",
       "aimeat/src/services/config/apply.ts": "a50009bed31d0cf1",

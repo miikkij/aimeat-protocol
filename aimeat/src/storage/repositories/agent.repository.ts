@@ -11,6 +11,7 @@
  *   - balance ops: debitBalance, creditBalance, creditBalanceCapped (atomic)
  *
  * @version-history
+ *   2026-12-03 — listAgentsPage: a keyset page, for an operator action that tells every agent.
  *   2026-11-19 — countAgents: the two numbers of the front page counters, counted in the database.
  *   2026-11-04 — setAgentScopesIf is required: both providers implement it (codebase analysis
  *     2026-11-03, item D-e).
@@ -59,6 +60,11 @@ export interface AgentRepository {
    */
   clearGrantsToIdentity(gaii: string): Promise<GrantsToIdentityCleared>;
   listAgents(): Promise<AgentRecord[]>;
+  /**
+   * One keyset page of agents in byte order of their GAII, after `after` (exclusive), at most `limit`
+   * (1 to 500). A caller that must reach every agent walks the pages instead of reading the table.
+   */
+  listAgentsPage(query: { after?: string; limit: number }): Promise<AgentRecord[]>;
   /**
    * How many agents the node holds (`total`), and how many of them were last seen after `seenAfterIso`
    * (`seen`). Counted in the database, so the front page counters (services/live/node-totals.ts)

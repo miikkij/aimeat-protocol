@@ -33,6 +33,12 @@ import { currentBundle } from '../services/skill-bundle/current.js';
 import { notifySkillBundleUpdate } from '../services/skill-bundle/notify.js';
 import { createWebhookDispatcher } from '../services/webhook-dispatcher.js';
 import { emitResourceUpdated } from '../services/resource-events.js';
+import { requireOwnerPrincipal } from '../auth/middleware.js';
+import { validateBody } from '../models/schemas.js';
+import { z } from 'zod';
+
+/** POST .../skill-bundle/update: the runtime the notice names, else the agent's platform. */
+const UpdateBody = z.object({ runtime: z.enum(['hermes', 'generic']).optional() }).strict().optional();
 
 export function agentSkillBundleRouter(config: AimeatConfig, storage: Storage): Router {
   const router = Router();
@@ -115,18 +121,19 @@ export function agentSkillBundleRouter(config: AimeatConfig, storage: Storage): 
   });
 
   /* -- POST /v1/agents/:name/skill-bundle/update -- Tell the agent to install the current bundle (owner in person) -- */
-  router.post('/v1/agents/:name/skill-bundle/update', requireAuth(), async (req, res) => {
+  // The owner in person only: the agent asks for its own bundle with GET .../version.
+  router.post('/v1/agents/:name/skill-bundle/update', requireAuth(), requireOwnerPrincipal(), validateBody(UpdateBody, config.nodeId), async (req, res) => {
     const agentName = req.params.name as string;
-    // The owner in person only: the agent asks for its own bundle with GET .../version.
     if (!isOwnerInPerson(req.auth)) {
       res.status(403).json(refuseNotYours(config, { thing: 'agent', action: 'use', listUrl: '/v1/agents' }));
       return;
     }
+    const body = (req as typeof req & { validated?: z.infer<typeof UpdateBody> }).validated;
     const agentGaii = buildGAII(agentName, req.auth!.owner as string, config.nodeId);
     const r = await notifySkillBundleUpdate(
       { config, storage, webhooks, emitResourceUpdated },
       { agentName, agentGaii, senderGaii: resolveIdentity(req.auth!, config.nodeId), pipeline: 'rest.skill_bundle_update',
-        runtime: typeof req.body?.runtime === 'string' ? req.body.runtime : undefined },
+        runtime: body?.runtime },
     );
     if (!r.ok) {
       res.status(r.status).json(error(config.nodeId, r.code, r.message));

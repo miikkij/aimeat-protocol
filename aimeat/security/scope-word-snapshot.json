@@ -816,6 +816,7 @@
     "src/routes/agent-onboarding.ts:PUT:/v1/agents/:name/onboarding/override": [],
     "src/routes/agent-skill-bundle.ts:GET:/v1/agents/:name/skill-bundle": [],
     "src/routes/agent-skill-bundle.ts:GET:/v1/agents/:name/skill-bundle/version": [],
+    "src/routes/agent-skill-bundle.ts:POST:/v1/agents/:name/skill-bundle/update": [],
     "src/routes/agent-skills-discovery.ts:GET:/.well-known/agent-skills/:name/SKILL.md": [],
     "src/routes/agent-skills-discovery.ts:GET:/.well-known/agent-skills/index.json": [],
     "src/routes/agent-tasks/completion.ts:GET:/v1/agents/:name/tasks/:id/events": [],

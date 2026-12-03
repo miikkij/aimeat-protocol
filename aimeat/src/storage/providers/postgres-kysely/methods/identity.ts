@@ -7,6 +7,7 @@
  *   RevokedToken tables. These are the methods the server's anonymous-identity bootstrap and the
  *   register→token→request path exercise. Mappers are module-local (row → *Record).
  * @version-history
+ *   2026-12-03 — listAgentsPage: a keyset page of agents in GAII byte order (COLLATE "C").
  *   2026-12-03 — pqPublicKey and pqPinnedAt on read (migration 0142); updateAgent passes them through.
  *   2026-11-19 — countAgents: the total and the recently seen agents in one aggregate query.
  *   2026-11-19 — taskStartAppWaits on create, update and read, TRUE or NULL (migration 0134).
@@ -247,6 +248,13 @@ export const identityMethods = {
   },
   async listAgents(this: PostgresKyselyStorage): Promise<AgentRecord[]> {
     return (await this.db.selectFrom('Agent').selectAll().execute()).map(toAgentRecord);
+  },
+  async listAgentsPage(this: PostgresKyselyStorage, query: { after?: string; limit: number }): Promise<AgentRecord[]> {
+    const limit = Math.min(Math.max(Math.floor(query.limit) || 1, 1), 500);
+    // Byte order (COLLATE "C"), the order SQLite gives TEXT, so both twins draw the same page boundary.
+    let q = this.db.selectFrom('Agent').selectAll();
+    if (query.after) q = q.where(sql<boolean>`"gaii" COLLATE "C" > ${query.after}`);
+    return (await q.orderBy(sql`"gaii" COLLATE "C"`).limit(limit).execute()).map(toAgentRecord);
   },
   async countAgents(this: PostgresKyselyStorage, seenAfterIso: string): Promise<{ total: number; seen: number }> {
     const r = await this.db.selectFrom('Agent').select([

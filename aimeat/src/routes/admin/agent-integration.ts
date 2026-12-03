@@ -194,24 +194,30 @@ export function adminAgentIntegrationRouter(config: AimeatConfig, storage: Stora
    * message each in the agent's message log (services/skill-bundle/notify.ts). The bundle is built on
    * each download, so there is nothing to regenerate; the count of agents told is the answer.
    */
-  async function notifyAgents(req: import('express').Request, platform: string | null) {
-    const sender = resolveIdentity(req.auth!, config.nodeId);
+  async function notifyAgents(sender: string, platform: string | null) {
     let notified = 0;
     let failed = 0;
-    for (const agent of await storage.listAgents()) {
-      if (platform && (agent.platform ?? 'generic') !== platform) continue;
-      const r = await notifySkillBundleUpdate(
-        { config, storage, webhooks, emitResourceUpdated },
-        { agentName: parseGaiiLoose(agent.gaii).agent, agentGaii: agent.gaii, senderGaii: sender, pipeline: 'rest.admin_skill_bundle_notify' },
-      );
-      if (r.ok) notified++; else failed++;
+    // A page at a time (listAgentsPage), so a node with many agents is never read as one table.
+    let after: string | undefined;
+    for (;;) {
+      const page = await storage.listAgentsPage({ after, limit: 200 });
+      for (const agent of page) {
+        if (platform && (agent.platform ?? 'generic') !== platform) continue;
+        const r = await notifySkillBundleUpdate(
+          { config, storage, webhooks, emitResourceUpdated },
+          { agentName: parseGaiiLoose(agent.gaii).agent, agentGaii: agent.gaii, senderGaii: sender, pipeline: 'rest.admin_skill_bundle_notify' },
+        );
+        if (r.ok) notified++; else failed++;
+      }
+      if (page.length < 200) break;
+      after = page[page.length - 1].gaii;
     }
     return { notified, failed };
   }
 
   /* ── POST /v1/admin/skill-bundles/regenerate ── */
   router.post('/v1/admin/skill-bundles/regenerate', requireAuth(), requireOperator(storage), async (req, res) => {
-    const { notified, failed } = await notifyAgents(req, null);
+    const { notified, failed } = await notifyAgents(resolveIdentity(req.auth!, config.nodeId), null);
     res.json(success(config.nodeId, {
       regenerated: false, notified, failed,
       message: 'A bundle is built on each download, so there is nothing to regenerate. Every agent was told to install its current bundle.',
@@ -290,7 +296,7 @@ export function adminAgentIntegrationRouter(config: AimeatConfig, storage: Stora
   /* ── POST /v1/admin/skill-bundles/:platform/notify ── */
   router.post('/v1/admin/skill-bundles/:platform/notify', requireAuth(), requireOperator(storage), async (req, res) => {
     const platform = req.params.platform as string;
-    const { notified, failed } = await notifyAgents(req, platform);
+    const { notified, failed } = await notifyAgents(resolveIdentity(req.auth!, config.nodeId), platform);
     res.json(success(config.nodeId, { platform, notified, failed }));
   });
 
