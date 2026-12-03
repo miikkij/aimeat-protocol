@@ -4,6 +4,22 @@
     {
       "date": "2026-12-03",
       "kind": "feature",
+      "id": "2026-12-03-tell-your-agent-to-install-its-new-skills",
+      "highlight": false,
+      "audience": ["user"],
+      "title": { "en": "Tell your agent to install its new skills", "fi": "Kerro agentille, että uudet taidot odottavat asennusta" },
+      "body": {
+        "en": "On the agent's Integration tab, Update sends the agent a message with the new skill bundle version and where to download it.",
+        "fi": "Agentin Integraatio-välilehden Päivitä-painike lähettää agentille viestin: uuden taitopaketin versio ja osoite, josta sen saa ladattavaksi."
+      },
+      "summary": {
+        "en": "Update on the agent's Integration tab tells the agent which skill bundle to install.",
+        "fi": "Agentin Integraatio-välilehden Päivitä kertoo agentille, mikä taitopaketti asennetaan."
+      }
+    },
+    {
+      "date": "2026-12-03",
+      "kind": "feature",
       "id": "2026-12-03-eu-security-classes",
       "highlight": false,
       "audience": ["operator"],
