@@ -21,6 +21,8 @@
  *   const plan = planPackageConfig(pkg.components, plannedComponents, input.config, { config, owner });
  *   if (!plan.ok) return plan;
  * @version-history
+ *   2026-12-03 — extensionPartsOf: the one parse of an extension component's content, which the dry run
+ *     (package-validate.ts) reads too.
  *   2026-12-03 — A setting value `{ "$app": "<component id>" }` names an app of the same package, in the
  *     install's config or as an extension manifest default; the plan writes `<installer>/<its installed name>`
  *     and refuses a reference to anything but an app of the package (app catalogue plan, B9).
@@ -54,11 +56,17 @@ export type PackageConfigPlan =
 
 const refuse = (status: number, code: string, message: string): PackageConfigPlan => ({ ok: false, status, code, message });
 
-function extensionFields(content: string, config: AimeatConfig, owner: string): { fields: string[]; secretFields: string[]; hostFields: NetworkHostField[]; appRefDefaults: Record<string, string> } | null {
-    let parsed: { manifest?: string; scripts?: Record<string, string> };
-    try { parsed = JSON.parse(content); }
+/** An extension component's content: `{ manifest, scripts }` as JSON, or the manifest text itself. */
+export function extensionPartsOf(content: string): { manifest?: string; scripts?: Record<string, string> } {
+    let parsed: { manifest?: string; scripts?: Record<string, string> } | null;
+    try { parsed = JSON.parse(content) as { manifest?: string; scripts?: Record<string, string> } | null; }
     // eslint-disable-next-line aimeat/no-silent-catch -- the exception IS the answer here: the input is not of that shape
     catch { parsed = { manifest: content }; }
+    return parsed ?? {};
+}
+
+function extensionFields(content: string, config: AimeatConfig, owner: string): { fields: string[]; secretFields: string[]; hostFields: NetworkHostField[]; appRefDefaults: Record<string, string> } | null {
+    const parsed = extensionPartsOf(content);
     const built = buildExtensionRecordFromManifest(parsed.manifest ?? '', parsed.scripts ?? {}, config, owner, new Date().toISOString(), false);
     if (!built.ok) return null;
     const secretFields = getExtSecretKeys(built.record);

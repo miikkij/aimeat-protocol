@@ -12,6 +12,8 @@
  *   node --import tsx test/run-e2e-ci.ts --guards --production-settings   (the guard tier's lane)
  *   node --import tsx test/run-e2e-ci.ts --purpose --production-settings  (the purpose tier, same lane)
  * @version-history
+ *   2026-12-03 -- e2e-package-dry-run.ts joins the list (not the guard tier): the content checks on the
+ *     package writes and their dry run (aimeat-apps RELEASE.md V1).
  *   2026-12-02 -- e2e-app-compliance.ts joins the list (not the guard tier): what the law still asks of an owner's apps.
  *   2026-12-03 -- e2e-designbook-grown-genre.ts joins the list (not the guard tier): a grown genre's
  *     list row and part read say why its preview is empty (wish-design-book-kortti-n-ytt-syyn-eik-virheviesti-kun-esikatselu).
@@ -1417,6 +1419,8 @@ const ALL_SUITES = [
     // The app catalogue: catalogue fields on a package, the repository the settings name (the test node
     // itself) and a free install from it (wish-sovelluskatalogi-sovellukset-n-kym-oletusrepository-ja-asenn).
     'test/e2e-package-catalogue.ts',
+    // The content checks on the package writes and their dry run (aimeat-apps RELEASE.md V1).
+    'test/e2e-package-dry-run.ts',
     // Owns its node on 28492 and boots one database three times: a new node takes the default audience
     // caps, the same database made a pre-cap node is offered them on the Security page and takes each
     // on the operator's decision, with no content level changed (plan doc-mvdipuyqraas, L5).

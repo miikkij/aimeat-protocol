@@ -9364,6 +9364,50 @@ components:
                           approve_url: { type: string }
                           next_step: { type: string }
 
+    PackageDryRun:
+      description: |
+        A package write with `dry_run`: nothing was written. `ok` is true when `problems` is empty.
+        `problems` lists every check the write and the install would refuse on, each naming its
+        component id. `package` is the record the write would store, its components without `content`.
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/AimeatEnvelope'
+              - type: object
+                properties:
+                  data:
+                    type: object
+                    required: [dry_run, ok, problems, package]
+                    properties:
+                      dry_run: { type: boolean, enum: [true] }
+                      ok: { type: boolean }
+                      problems: { type: array, items: { type: string } }
+                      package: { type: object, additionalProperties: true }
+
+    PackageInvalid:
+      description: |
+        The request is refused and nothing was written. `PACKAGE_INVALID`: the components carry content
+        the install would refuse; `error.details.problems` lists every problem, each naming its
+        component id. Other codes are the route's input refusals (INVALID_INPUT, INVALID_CATALOG,
+        NOT_ORGANISM_MEMBER, VALIDATION_ERROR, an invalid ZIP).
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/AimeatEnvelope'
+              - type: object
+                properties:
+                  error:
+                    type: object
+                    properties:
+                      code: { type: string }
+                      message: { type: string }
+                      details:
+                        type: object
+                        properties:
+                          problems: { type: array, items: { type: string } }
+
     PublishRequestedPerEntry:
       description: |
         Stored, and at least one entry is not public yet. An entry that asked to make its record public,
@@ -66256,6 +66300,17 @@ paths:
       description: >-
         Create a new package with components. Created private and published unless the body says
         otherwise, so the version is installable by its author and invisible to everyone else.
+        Before anything is written the components get the checks the install runs: a known type,
+        unique ids, dependencies that name components of the package and form no cycle, an app's
+        publish lint (its refusing findings), crew-defs, tour and workspace declarations, an extension
+        manifest that builds, a cortex manifest that is a YAML object, a skill's files and binding, a
+        memory component's reserved keys, the package's own config declarations, and for an install
+        bundle its parse, its workspace manifests, that every package it lists exists on this node and
+        that its config fits that package. A write with problems is 400 PACKAGE_INVALID with every
+        problem in `error.details.problems`. With `dry_run: true` nothing is written and no publish
+        request is filed: 200 with { dry_run: true, ok, problems, package }, where `package` is the
+        record that would be written with its components without content, and `problems` also lists
+        the ceiling, catalogue, quota and conflict refusals the write would meet.
       tags: [Packages]
       security:
         - BearerAuth: []
@@ -66285,9 +66340,11 @@ paths:
                     What the Apps view shows (spec aimeat-apps.catalog/1, with `about` holding the text): name,
                     summary and about per language ({ en, fi, es }, en required), screenshots ([{ src: https,
                     form: phone | desktop, alt? }]), demo (https), audience (person | team | node, one or more),
-                    category, requires ([{ kind: ai | mail | api-key | oauth | service, why: { en, ... }, name? }]).
+                    category, requires ([{ kind: ai | own-ai | mail | api-key | oauth | service, why: { en, ... }, name? }];
+                    ai is a key on this node, own-ai the person's own assistant over MCP).
                     Every problem is listed at once in 400 INVALID_CATALOG. Kept in the version's manifest record.
                   additionalProperties: true
+                dry_run: { type: boolean, default: false, description: 'true: run every check, write nothing, answer 200 with the problems and the record that would be written.' }
                 components:
                   type: array
                   items:
@@ -66307,10 +66364,14 @@ paths:
                           icon and usesCortex, so an installed app is not a nameless blob.
                         additionalProperties: true
       responses:
+        '200':
+          $ref: '#/components/responses/PackageDryRun'
         '201':
           $ref: '#/components/responses/AimeatSuccess'
         '202':
           $ref: '#/components/responses/PublishRequested'
+        '400':
+          $ref: '#/components/responses/PackageInvalid'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '413':
@@ -67836,9 +67897,18 @@ paths:
         component metadata check out. A ZIP whose attestation has no metadata signature, or
         whose signer this node does not know, is imported with an unverified `upstream`. A signature
         from a known peer that does not check out is refused (400 INVALID_SIGNATURE).
+        The components get the checks POST /v1/packages runs before anything is written; a ZIP with
+        problems is 400 PACKAGE_INVALID with every problem in `error.details.problems`. With
+        `?dry_run=true` nothing is written: 200 with { dry_run: true, ok, problems, package }, the
+        component limit, conflict and quota refusals listed among the problems.
       tags: [Packages]
       security:
         - BearerAuth: []
+      parameters:
+        - name: dry_run
+          in: query
+          description: 'true: run every check, write nothing, answer 200 with the problems and the record that would be written.'
+          schema: { type: string, enum: ['true', 'false'] }
       requestBody:
         required: true
         content:
@@ -67852,8 +67922,12 @@ paths:
                   format: binary
                   description: ZIP archive containing manifest.yaml and component files
       responses:
+        '200':
+          $ref: '#/components/responses/PackageDryRun'
         '201':
           $ref: '#/components/responses/AimeatSuccess'
+        '400':
+          $ref: '#/components/responses/PackageInvalid'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '413':
@@ -68047,6 +68121,11 @@ paths:
       description: >-
         Publish a new version of an existing package group. Only its author. Requires packages:write, and
         the operator role on a node whose package create role is operator, as creating a package does.
+        Components handed in get the checks POST /v1/packages runs before anything is written (omitted
+        components keep the previous version's and are not checked again); problems are 400
+        PACKAGE_INVALID with every problem in `error.details.problems`. With `dry_run: true` nothing is
+        written: 200 with { dry_run: true, ok, problems, package }, the ceiling and catalogue refusals
+        listed among the problems. The 404 and the author check (403) answer a dry run as a write.
       tags: [Packages]
       security:
         - BearerAuth: []
@@ -68073,6 +68152,7 @@ paths:
                   nullable: true
                   description: 'The catalogue fields, as on create. Absent keeps the previous version''s; null removes them.'
                   additionalProperties: true
+                dry_run: { type: boolean, default: false, description: 'true: run every check, write nothing, answer 200 with the problems and the record that would be written.' }
                 components:
                   type: array
                   description: Absent keeps the previous version's components.
@@ -68087,8 +68167,12 @@ paths:
                       dependencies: { type: array, items: { type: string } }
                       meta: { type: object, additionalProperties: true }
       responses:
+        '200':
+          $ref: '#/components/responses/PackageDryRun'
         '201':
           $ref: '#/components/responses/AimeatSuccess'
+        '400':
+          $ref: '#/components/responses/PackageInvalid'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':

@@ -21,6 +21,10 @@
  *   import { packagesRouter } from '../routes/packages.js';
  *   app.use(packagesRouter(config, storage));
  * @version-history
+ *   2026-12-03 — POST /v1/packages and POST /v1/packages/:groupId/versions take `dry_run: true` in the
+ *     body, POST /v1/packages/import takes `?dry_run=true`: 200 with { dry_run, ok, problems, package }
+ *     and nothing written. A write whose content the install would refuse is 400 PACKAGE_INVALID with
+ *     `error.details.problems` (services/packages/compose/package-validate.ts; aimeat-apps RELEASE.md V1).
  *   2026-12-03 — POST /v1/packages keeps `changelog` on the first version (aimeat-apps RELEASE.md C1).
  *   2026-11-20 — compose and compose-set take apps named without `.html` (services/app/app-ref-inputs.ts).
  *   2026-11-04 — The running scheduler is read from nodeContext() (services/node-context.ts) in place of
@@ -82,7 +86,7 @@ import { Router } from 'express';
 import { randomUUID } from 'node:crypto';
 import Busboy from 'busboy';
 import type { AimeatConfig } from '../config.js';
-import type { Storage, TemplateListingRecord } from '../storage/interface.js';
+import type { Storage, TemplateListingRecord, PackageRecord } from '../storage/interface.js';
 import { requireAuth, requireRole, requireScope } from '../auth/middleware.js';
 import { success, error } from '../middleware/envelope.js';
 import { createPackagesTabService } from '../services/db/packages-tab-db-service.js';
@@ -134,6 +138,16 @@ export function packagesRouter(
   registerPackageSaleRoutes(router, config, storage, peers);
   // An author selling their own package to accounts of this node: price, sales, refund, purchases.
   registerPackageAccountSaleRoutes(router, config, storage);
+
+  // The three package writes (create, versions, import) answer a refusal with its content problems in
+  // `error.details.problems`, and a dry run with the record it would write, its components without
+  // their content, and every problem (services/packages/compose/package-validate.ts).
+  const writeRefusal = (out: { status: number; code: string; message: string; problems?: string[] }) =>
+    error(config.nodeId, out.code, out.message, out.status, out.problems ? { problems: out.problems } : undefined);
+  const dryRunAnswer = (pkg: PackageRecord, problems: string[]) => success(config.nodeId, {
+    dry_run: true, ok: problems.length === 0, problems,
+    package: { ...pkg, components: pkg.components.map(({ content: _content, ...rest }) => rest) },
+  });
 
   // ── Static routes FIRST (before parameterized :groupId) ──────────
 
@@ -331,9 +345,13 @@ export function packagesRouter(
     }
 
     const out = await importParsedPackage({ storage, config },
-      { owner }, { parsed, upstream, via: 'zip' });
+      { owner }, { parsed, upstream, via: 'zip', dryRun: req.query.dry_run === 'true' });
     if (!out.ok) {
-      res.status(out.status).json(error(config.nodeId, out.code, out.message));
+      res.status(out.status).json(writeRefusal(out));
+      return;
+    }
+    if (out.dryRun) {
+      res.json(dryRunAnswer(out.package, out.problems));
       return;
     }
 
@@ -403,10 +421,15 @@ export function packagesRouter(
     }
     const out = await createPackageGroup({ storage, config }, { owner }, {
       name, description, category, tags, visibility: gate.visibility as string | undefined, status, components, manifest,
-      changelog: typeof changelog === 'string' ? changelog : undefined, catalog,
+      changelog: typeof changelog === 'string' ? changelog : undefined, catalog, dryRun: req.body?.dry_run === true,
     });
     if (!out.ok) {
-      res.status(out.status).json(error(config.nodeId, out.code, out.message));
+      res.status(out.status).json(writeRefusal(out));
+      return;
+    }
+    // A dry run files no publish request: nothing was written for the owner to approve.
+    if (out.dryRun) {
+      res.json(dryRunAnswer(out.package, out.problems));
       return;
     }
 
@@ -501,10 +524,14 @@ export function packagesRouter(
     const { changelog, components, manifest, status, catalog } = req.body ?? {};
 
     const out = await addPackageVersion({ storage, config }, { owner }, {
-      groupId, changelog, components, manifest, status, catalog,
+      groupId, changelog, components, manifest, status, catalog, dryRun: req.body?.dry_run === true,
     });
     if (!out.ok) {
-      res.status(out.status).json(error(config.nodeId, out.code, out.message));
+      res.status(out.status).json(writeRefusal(out));
+      return;
+    }
+    if (out.dryRun) {
+      res.json(dryRunAnswer(out.package, out.problems));
       return;
     }
 

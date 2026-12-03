@@ -16,7 +16,7 @@
  *   REFUSALS ARE RETURNED, NOT THROWN, in the same union shape package-install.ts uses. Every status
  *   code and message below is the one the route already answered; the route maps the union back to a
  *   response and changed none of them.
- * @structure PackageWriteResult · RawComponentInput · normalizeComponents · hashContent ·
+ * @structure PackageWriteResult · RawComponentInput · normalizeComponents · wellFormed · hashContent ·
  *   nextPackageVersion · createPackageGroup(deps, caller, input) · addPackageVersion(deps, caller, input)
  *   · setPackageVersionStatus · updatePackageGroup(deps, caller, input)
  * @usage
@@ -24,6 +24,11 @@
  *   const out = await createPackageGroup({ storage, config }, caller, { name, components });
  *   if (!out.ok) return res.status(out.status).json(error(nodeId, out.code, out.message));
  * @version-history
+ *   v1.9.0 — 2026-12-03 — Create and a new version run the content checks the install runs
+ *     (package-validate.ts) before the ceilings, the quota and any write: problems refuse the write with
+ *     400 PACKAGE_INVALID and `problems`. `dryRun` on either input writes nothing and answers the record
+ *     it would write with every problem, the ceiling, catalogue, quota and conflict refusals listed among
+ *     them (aimeat-apps RELEASE.md V1).
  *   v1.8.0 — 2026-12-03 — Create and a new version take `catalog`, the fields the Apps view shows
  *     (catalogue/package-catalog.ts), kept in the manifest record; a version that names none keeps the
  *     previous version's (wish-sovelluskatalogi-sovellukset-n-kym-oletusrepository-ja-asenn, B2).
@@ -72,6 +77,7 @@ import { checkAudienceWrite, writerAuthOf } from '../../audience-write.js';
 import { emitChange } from '../../event-bus.js';
 import { saleVisibilityRefusal } from '../sale/package-account-entitlement.js';
 import { parseCatalog, catalogOf, withCatalog } from '../catalogue/package-catalog.js';
+import { validatePackageComponents, packageInvalidRefusal } from './package-validate.js';
 
 /**
  * The manifest record a write stores: `base` with the catalogue the caller sent (`raw`), or, when
@@ -136,9 +142,15 @@ export interface RawComponentInput {
     meta?: Record<string, unknown>;
 }
 
+/**
+ * A write's answer. A dry run (`dryRun` on the input) answers `dryRun: true` with the record it would
+ * have written and every content problem (package-validate.ts), and writes nothing. A refusal for
+ * content problems is 400 PACKAGE_INVALID and carries them in `problems`.
+ */
 export type PackageWriteResult =
-    | { ok: true; package: PackageRecord }
-    | { ok: false; status: number; code: string; message: string };
+    | { ok: true; package: PackageRecord; dryRun?: undefined }
+    | { ok: true; dryRun: true; problems: string[]; package: PackageRecord }
+    | { ok: false; status: number; code: string; message: string; problems?: string[] };
 
 export interface PackageCreateDeps {
     storage: Storage;
@@ -167,6 +179,8 @@ export interface PackageCreateInput {
     manifest?: string;
     /** The catalogue fields (package-catalog.ts), checked before anything is written. */
     catalog?: unknown;
+    /** Run every check and write nothing; the answer lists the content problems (package-validate.ts). */
+    dryRun?: boolean;
 }
 
 export interface PackageVersionInput {
@@ -178,6 +192,8 @@ export interface PackageVersionInput {
     status?: string;
     /** Omitted keeps the previous version's catalogue; null removes it. */
     catalog?: unknown;
+    /** Run every check and write nothing; the answer lists the content problems (package-validate.ts). */
+    dryRun?: boolean;
 }
 
 export interface PackageStatusInput {
@@ -213,6 +229,17 @@ export function normalizeComponents(raw: RawComponentInput[]): PackageComponent[
         dependencies: c.dependencies ?? [],
         ...(c.meta && Object.keys(c.meta).length > 0 ? { meta: c.meta } : {}),
     }));
+}
+
+/**
+ * The components a dry run can still normalise: objects only, with string content. What is dropped
+ * or emptied here is already a problem in the dry run's list (package-validate.ts), and a real write
+ * with such a component was refused before this is called.
+ */
+export function wellFormed(raw: RawComponentInput[]): RawComponentInput[] {
+    return raw
+        .filter(c => c !== null && typeof c === 'object')
+        .map(c => (c.content === undefined || typeof c.content === 'string' ? c : { ...c, content: '' }));
 }
 
 /** Generate a date-based version string: v{YYYY}-{MM}-{DD}-{HHmm}. */
@@ -324,25 +351,38 @@ export async function createPackageGroup(
     const refused = await packageVisibilityRefusal(storage, visibility, owner);
     if (refused) return refused;
 
-    const components = normalizeComponents(input.components);
+    const packageGroupId = `${input.name}::${owner}`;
+    // The content checks the install will run, before the ceilings, the quota and any write
+    // (package-validate.ts). A real write with problems is refused; a dry run collects the refusals
+    // below as problems too, so one answer lists everything that would stop the write.
+    const problems = await validatePackageComponents(deps, input.components, { owner, packageName: input.name });
+    if (problems.length && !input.dryRun) return packageInvalidRefusal(problems);
+    const orProblem = (r: PackageWriteResult | Extract<PackageWriteResult, { ok: false }> | null): PackageWriteResult | null => {
+        if (!r || r.ok) return null;
+        if (!input.dryRun) return r;
+        problems.push(`${r.code}: ${r.message}`);
+        return null;
+    };
 
-    const ceiling = checkCeilings(config, components);
+    // Only a dry run reaches here with a malformed component, and its problem is already listed.
+    const components = normalizeComponents(wellFormed(input.components));
+
+    const ceiling = orProblem(checkCeilings(config, components));
     if (ceiling) return ceiling;
 
     const withCat = manifestWithCatalog(input.manifest ?? '', input.catalog, null);
-    if (!withCat.ok) return withCat;
+    const catalogRefused = orProblem(withCat.ok ? null : withCat);
+    if (catalogRefused) return catalogRefused;
 
-    const quota = await checkAuthorQuota(deps, owner);
+    const quota = orProblem(await checkAuthorQuota(deps, owner));
     if (quota) return quota;
 
-    const packageGroupId = `${input.name}::${owner}`;
     const existingGroup = await storage.listVersions(packageGroupId, 1, 0);
-    if (existingGroup.total > 0) {
-        return {
-            ok: false, status: 409, code: 'CONFLICT',
-            message: `Package "${input.name}" already exists for this author. Use POST /v1/packages/${encodeURIComponent(packageGroupId)}/versions to publish a new version.`,
-        };
-    }
+    const conflict = orProblem(existingGroup.total > 0 ? {
+        ok: false, status: 409, code: 'CONFLICT',
+        message: `Package "${input.name}" already exists for this author. Use POST /v1/packages/${encodeURIComponent(packageGroupId)}/versions to publish a new version.`,
+    } : null);
+    if (conflict) return conflict;
 
     const now = new Date().toISOString();
     const record: PackageRecord = {
@@ -359,11 +399,12 @@ export async function createPackageGroup(
         visibility,
         status,
         components,
-        manifest: withCat.manifest,
+        manifest: withCat.ok ? withCat.manifest : (input.manifest ?? ''),
         createdAt: now,
         updatedAt: now,
     };
 
+    if (input.dryRun) return { ok: true, dryRun: true, problems, package: record };
     return persist(storage, record, input.name);
 }
 
@@ -396,17 +437,31 @@ export async function addPackageVersion(
         return { ok: false, status: 400, code: 'INVALID_INPUT', message: `status must be one of: ${VALID_STATUSES.join(', ')}` };
     }
 
+    // The content checks on the components handed in, before anything is written (package-validate.ts).
+    // Omitted components carry the stored ones, which this write does not change, so they are not checked.
+    const given: unknown = input.components;
+    const problems = given === undefined || given === null ? []
+        : Array.isArray(given) ? await validatePackageComponents(deps, given, { owner: anyVersion.author, packageName: anyVersion.name })
+            : ['components is a list of components, or omitted to keep the previous version\'s.'];
+    if (problems.length && !input.dryRun) return packageInvalidRefusal(problems);
+
     // Omitted components mean "the same parts, new version": the stored ones are already normalised,
     // so they pass through rather than being re-hashed.
-    const components = input.components
-        ? normalizeComponents(input.components)
-        : anyVersion.components;
+    const components = given === undefined || given === null
+        ? anyVersion.components
+        : normalizeComponents(wellFormed(Array.isArray(given) ? given as RawComponentInput[] : []));
 
     const ceiling = checkCeilings(config, components);
-    if (ceiling) return ceiling;
+    if (ceiling && !ceiling.ok) {
+        if (!input.dryRun) return ceiling;
+        problems.push(`${ceiling.code}: ${ceiling.message}`);
+    }
 
     const withCat = manifestWithCatalog(input.manifest ?? anyVersion.manifest, input.catalog, anyVersion.manifest);
-    if (!withCat.ok) return withCat;
+    if (!withCat.ok) {
+        if (!input.dryRun) return withCat;
+        problems.push(`${withCat.code}: ${withCat.message}`);
+    }
 
     const now = new Date().toISOString();
     const record: PackageRecord = {
@@ -423,11 +478,12 @@ export async function addPackageVersion(
         visibility: anyVersion.visibility,
         status,
         components,
-        manifest: withCat.manifest,
+        manifest: withCat.ok ? withCat.manifest : (input.manifest ?? anyVersion.manifest),
         createdAt: now,
         updatedAt: now,
     };
 
+    if (input.dryRun) return { ok: true, dryRun: true, problems, package: record };
     return persist(storage, record, anyVersion.name);
 }
 

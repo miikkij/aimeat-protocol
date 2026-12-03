@@ -29,6 +29,8 @@
  *   import { applyInstanceMigration } from './package-migrate.js';
  *   const out = await applyInstanceMigration({ storage, config }, caller, { instanceId, targetVersion, actions });
  * @version-history
+ *   2026-12-03 — An update to a version that changes no part, removes none and leaves nothing for the owner
+ *     moves the install to that version (versionOnly), so it is not offered again (app catalogue).
  *   2026-11-26 — An operator service's agent migrates no component that writes the person's memory
  *     (services/operator-services/write-fence.ts).
  *   2026-11-08 — Each registration names the migrating caller (`lockCaller`), so a cortex's schema parts
@@ -150,6 +152,11 @@ export interface InstanceUpdateAnswer {
     /** Components the new version no longer has. Reported, never removed by this act. */
     removed: { componentId: string; type: PackageComponentType }[];
     applied: MigrateOutcome | null;
+    /**
+     * The new version changes no part this install has and removes none, and nothing waits for the
+     * owner: the install now names the new version, so it is not offered as an update again.
+     */
+    versionOnly?: true;
 }
 
 export type InstanceUpdateResult =
@@ -692,6 +699,18 @@ export async function updateInstanceToLatest(
         removed,
         applied: null,
     };
+
+    // A new version that changes no part of this install and removes none, with nothing waiting for the
+    // owner, only moves the install to that version: otherwise the same update is offered forever.
+    if (plan.updateAvailable && !dryRun && actions.length === 0 && needsYou.length === 0 && removed.length === 0) {
+        const instance = await deps.storage.getInstance(instanceId);
+        const target = instance ? await deps.storage.getPackageByGroupAndVersion(instance.packageGroupId, plan.latestVersion) : null;
+        if (instance && target) {
+            await deps.storage.updateInstance(instanceId, { packageVersion: plan.latestVersion, packageRecordId: target.id, updatedAt: new Date().toISOString() });
+            emitChange('instances');
+            return { ok: true, answer: { ...answer, currentVersion: plan.latestVersion, updateAvailable: false, versionOnly: true } };
+        }
+    }
 
     // Nothing is applied when there is nothing safe to apply. An instance whose every changed
     // component the owner edited answers here, with the list of what to merge.

@@ -23,6 +23,10 @@
  *   import { importParsedPackage } from './package-import.js';
  *   const out = await importParsedPackage({ storage, config }, caller, { parsed, via: 'zip' });
  * @version-history
+ *   v1.4.0 — 2026-12-03 — A ZIP import runs the content checks the install runs (package-validate.ts)
+ *     before the conflict, the quota and any write, and is refused 400 PACKAGE_INVALID with `problems`;
+ *     `dryRun` writes nothing and lists every problem and refusal. A pull is not checked here
+ *     (aimeat-apps RELEASE.md V1).
  *   v1.3.0 — 2026-12-03 — The ZIP's catalogue (manifest.yaml `catalog`) is kept in the manifest record,
  *     so an import and a pull keep what the Apps view shows (catalogue/package-catalog.ts).
  *   v1.2.1 — 2026-12-03 — The author quota is asked only for a new group: a new version of the
@@ -53,6 +57,7 @@ import {
 } from './package-create.js';
 import { emitChange } from '../../event-bus.js';
 import { manifestOf } from '../catalogue/package-catalog.js';
+import { validatePackageComponents, packageInvalidRefusal } from './package-validate.js';
 
 export interface PackageImportDeps { storage: Storage; config: AimeatConfig }
 
@@ -114,6 +119,8 @@ export interface PackageImportInput {
     upstream?: UpstreamRef;
     /** How they arrived. Decides the changelog line when the package carries none. */
     via: 'zip' | 'pull';
+    /** Run every check and write nothing (ZIP only); the answer lists the content problems. */
+    dryRun?: boolean;
 }
 
 export async function importParsedPackage(
@@ -124,29 +131,46 @@ export async function importParsedPackage(
     const { storage, config } = deps;
     const { parsed } = input;
     const owner = caller.owner;
+    const dryRun = input.dryRun === true && input.via === 'zip';
+    const problems: string[] = [];
+    /** A refusal: returned on a write, listed among the problems on a dry run. */
+    const refused = (r: Extract<PackageWriteResult, { ok: false }> | PackageWriteResult | null): PackageWriteResult | null => {
+        if (!r || r.ok) return null;
+        if (!dryRun) return r;
+        problems.push(`${r.code}: ${r.message}`);
+        return null;
+    };
 
-    if (parsed.components.length > config.packageMaxComponents) {
-        return {
-            ok: false, status: 413, code: 'COMPONENT_LIMIT_EXCEEDED',
-            message: `Package has ${parsed.components.length} components, max is ${config.packageMaxComponents}`,
-        };
+    const tooMany = refused(parsed.components.length > config.packageMaxComponents ? {
+        ok: false, status: 413, code: 'COMPONENT_LIMIT_EXCEEDED',
+        message: `Package has ${parsed.components.length} components, max is ${config.packageMaxComponents}`,
+    } : null);
+    if (tooMany) return tooMany;
+
+    // The content checks the install will run, before the conflict, the quota and any write
+    // (package-validate.ts; aimeat-apps RELEASE.md V1). A ZIP is a write by the person who uploads it.
+    // A pull is not checked here: its bytes are the signed copy of a package another node already
+    // holds, and the install on this node still runs its own checks.
+    if (input.via === 'zip') {
+        const found = await validatePackageComponents(deps, parsed.components, { owner, packageName: parsed.name });
+        if (found.length && !dryRun) return packageInvalidRefusal(found);
+        problems.push(...found);
     }
 
     // Same name by a DIFFERENT author is a refusal; by the same author it is a new version. The
     // group id carries the owner, so the second case can only mean this person's own package.
     const packageGroupId = `${parsed.name}::${owner}`;
     const existingGroup = await storage.listVersions(packageGroupId, 1, 0);
-    if (existingGroup.total > 0 && existingGroup.versions[0].author !== owner) {
-        return {
-            ok: false, status: 409, code: 'CONFLICT',
-            message: `Package "${parsed.name}" already exists by a different author`,
-        };
-    }
+    const conflict = refused(existingGroup.total > 0 && existingGroup.versions[0].author !== owner ? {
+        ok: false, status: 409, code: 'CONFLICT',
+        message: `Package "${parsed.name}" already exists by a different author`,
+    } : null);
+    if (conflict) return conflict;
 
     // The quota counts groups. A new version of a group the author already holds adds none, as
     // POST /versions has never checked it; only a new group is asked for (bundles/RELEASE.md Q1).
     if (existingGroup.total === 0) {
-        const quota = await checkAuthorQuota({ storage, config }, owner);
+        const quota = refused(await checkAuthorQuota({ storage, config }, owner));
         if (quota) return quota;
     }
 
@@ -173,6 +197,7 @@ export async function importParsedPackage(
         updatedAt: now,
     };
 
+    if (dryRun) return { ok: true, dryRun: true, problems, package: record };
     try {
         const created = await storage.createPackage(record);
         emitChange('packages');

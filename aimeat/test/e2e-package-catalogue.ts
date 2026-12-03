@@ -171,5 +171,19 @@ await test('UPDATE: a newer version at the repository shows as an update for the
     assert(entry?.version === v3.body.data.version && entry.state.update_available === true, `update: ${JSON.stringify({ version: entry?.version, state: entry?.state })}`);
 });
 
+// The version above changes no part. The update moves the install to it, so it is not offered again;
+// before, the instance kept its old version and the catalogue said "update" for ever.
+await test('UPDATE: pulling and updating to a version that changes no part moves the install, and the update is gone', async () => {
+    const pull = await call('POST', '/v1/federation/packages/pull', bob.token, { group_id: groupId, repository: true });
+    assert(pull.status === 201 && pull.body.data.applied === true, `pull: ${pull.status} ${JSON.stringify(pull.body?.error ?? pull.body?.data)}`);
+    const before = await call('GET', '/v1/package-catalogue', bob.token);
+    const id = (before.body.data.packages as Body[]).find(p => p.group_id === groupId)?.state?.instance_id;
+    const up = await call('POST', `/v1/instances/${id}/update`, bob.token, {});
+    assert(up.status === 200 && up.body.data?.versionOnly === true, `update: ${up.status} ${JSON.stringify(up.body?.data ?? up.body?.error)}`);
+    const after = await call('GET', '/v1/package-catalogue', bob.token);
+    const state = (after.body.data.packages as Body[]).find(p => p.group_id === groupId)?.state;
+    assert(state?.instance_id === id && state.update_available === false, `after: ${JSON.stringify(state)}`);
+});
+
 await setRepository([{ path: 'packages.repository_url', value: '' }]);
 finish();
