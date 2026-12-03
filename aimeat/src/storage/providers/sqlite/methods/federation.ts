@@ -401,9 +401,9 @@ export const federationMethods = {
   },
 
   async countPeerPqPins(this: SqliteStorage): Promise<PeerPqPinCounts> {
-    const count = (table: string) => this.db.prepare(`SELECT COUNT(*) AS active, COUNT(pqPublicKey) AS pinned FROM ${table} WHERE status = 'active'`).get() as { active: number; pinned: number };
-    const f = count('federation_peers');
-    const g = count('genesis_peers');
+    // Two fixed queries: a read whose table is chosen at run time is one no reader can check (check:runtime-read-targets).
+    const f = this.db.prepare(`SELECT COUNT(*) AS active, COUNT(pqPublicKey) AS pinned FROM federation_peers WHERE status = 'active'`).get() as { active: number; pinned: number };
+    const g = this.db.prepare(`SELECT COUNT(*) AS active, COUNT(pqPublicKey) AS pinned FROM genesis_peers WHERE status = 'active'`).get() as { active: number; pinned: number };
     return { federation: { active: f.active, pinned: f.pinned }, genesis: { active: g.active, pinned: g.pinned } };
   },
 
