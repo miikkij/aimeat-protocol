@@ -198,6 +198,7 @@
  *     read the new band; scripts/check-suite-ports.ts refuses a fixed suite port outside it.
  *   2026-10-25 -- e2e-ext-operator-limits.ts joins the list (not the guard tier): the operator's limits on extension load, each refusal naming its setting (secaudit2026oct22, round 7).
  *   2026-10-25 -- e2e-sse-revocation.ts joins the list (not the guard tier): a live event stream ends when its credential is revoked (secaudit2026oct22).
+ *   2026-12-04 -- e2e-realtime-visitor-rooms.ts joins the list (not the guard tier): a realtime room its creator opened to visitors who are not signed in (wish-reaaliaikahuoneen-luoja-saa-avata-huoneen-kirjautumattomille).
  *   2026-10-25 -- e2e-realtime-signed-in-only.ts joins the list (not the guard tier): the realtime upgrade on a signed-in-only node admits its own accounts only (secaudit2026oct22).
  *   2026-10-25 -- e2e-admin-backup-reader.ts joins the list (not the guard tier): the classification reader and the export trail on GET /v1/admin/backup (secaudit2026oct22).
  *   2026-10-25 -- e2e-admin-operator-trail.ts joins the list (not the guard tier): the operator trail on the identity and scheduler routes (secaudit2026oct22).
@@ -1211,6 +1212,8 @@ const ALL_SUITES = [
     'test/e2e-admin-restore-trail.ts',
     // The realtime upgrade on a node set to signed-in content access admits its own accounts only.
     'test/e2e-realtime-signed-in-only.ts',
+    // A room its creator opened to visitors admits a connection with no credential, and nothing else does.
+    'test/e2e-realtime-visitor-rooms.ts',
     // A live event stream ends when the credential that opened it is revoked.
     'test/e2e-sse-revocation.ts',
     'test/e2e-app-format-md.ts',

@@ -4,6 +4,9 @@
  * SPDX-License-Identifier: MIT
  * @description `aimeat start` / `serve` runtime: asset self-heal, server listen + banner, WebSocket upgrade routing (personal tunnel / connector tunnel / realtime P2P + echat), and graceful shutdown. Extracted from index.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-04 — The realtime upgrade admits a connection without a credential to a room its creator
+ *     opened to visitors, while realtime.visitor_rooms is on, counted per address
+ *     (realtime.visitor_joins_per_minute). Everything else answers as before.
  *   2026-11-05 — The TOTP key warning counts AIMEAT_ENCRYPTION_KEY_1 as a key (codebase analysis
  *     2026-11-03, decision 4a of 2026-11-05).
  *   2026-11-04 — The stop reaches the workflow engine and the scheduler through nodeContext()
@@ -336,7 +339,7 @@ export async function runStart(config: AimeatConfig, sources: ConfigSources, pkg
     const { isAnonymousMode, isOwnerPrincipal } = await import('./auth/middleware.js');
     const { isNodeAccount } = await import('./services/audience.js');
     const { CONNECT_TUNNEL_PATH } = await import('./services/connect-tunnel.js');
-    const { realtimeMaxPayload, upgradeClientKey, EchatDoor } = await import('./services/realtime/upgrade-guards.js');
+    const { realtimeMaxPayload, upgradeClientKey, visitorMayJoin, EchatDoor } = await import('./services/realtime/upgrade-guards.js');
     // Cap forward-tunnel frame size (ws defaults to 100 MiB). An authenticated
     // agent could otherwise buffer huge frames in memory (cheap DoS). Sized a
     // little above the largest JSON body the routes accept; bulk uploads use
@@ -361,6 +364,7 @@ export async function runStart(config: AimeatConfig, sources: ConfigSources, pkg
     const { rateBuckets } = await import('./services/rate-buckets.js');
     const echatTake = rateBuckets(60_000);
     const echatRateCheck = (ip: string): boolean => echatTake(`echat:${ip}`, 10).ok;
+    const visitorTake = rateBuckets(60_000);
 
     const onUpgrade = async (request: IncomingMessage, socket: Duplex, head: Buffer): Promise<void> => {
       const url = new URL(request.url ?? '', `http://${request.headers.host}`);
@@ -521,9 +525,26 @@ export async function runStart(config: AimeatConfig, sources: ConfigSources, pkg
           // to anonymous mode.
           const auth = await authenticateUpgrade(request, url, 'realtime', config.wsQueryToken);
           if (auth.outcome === 'refused') { refuseUpgrade(socket, auth.status, auth.code, auth.message); return; }
+          // No credential and no anonymous mode: the one room that admits this connection is a room
+          // its creator opened to visitors, on a node whose operator allows that
+          // (realtime.visitor_rooms; services/realtime/upgrade-guards.ts visitorMayJoin). The socket
+          // joins as a visitor: no identity, no token, the messages of that room only. A missing room
+          // and a room closed to visitors get the same 401, as before this existed.
+          let visitor = false;
           if (auth.outcome === 'none' && (!isAnonymousMode() || signedInOnly(config))) {
-            refuseUpgrade(socket, 401, 'AUTH_REQUIRED', 'Authentication required');
-            return;
+            if (!visitorMayJoin(realtimeManager.getRoom(roomId), config, signedInOnly(config))) {
+              refuseUpgrade(socket, 401, 'AUTH_REQUIRED', 'Authentication required');
+              return;
+            }
+            // Counted per address as req.ip would give it; the phones of one hall share one address,
+            // so the operator sets the count (realtime.visitor_joins_per_minute, 0 is no limit).
+            const perMinute = config.realtimeVisitorJoinsPerMinute;
+            const clientKey = upgradeClientKey(request, app.get('trust proxy fn') as Parameters<typeof upgradeClientKey>[1]);
+            if (perMinute > 0 && !visitorTake(`visitor:${clientKey}`, perMinute).ok) {
+              refuseUpgrade(socket, 429, 'RATE_LIMITED', 'Too many connections without a sign-in from this network address. Try again in a minute.');
+              return;
+            }
+            visitor = true;
           }
           // The REST content-access gate's rule on this path, where no Express middleware runs: a
           // signed-in-only node admits its own accounts, not an anonymous session minted while it
@@ -543,7 +564,7 @@ export async function runStart(config: AimeatConfig, sources: ConfigSources, pkg
           }
 
           realtimeWss.handleUpgrade(request, socket, head, (ws) => {
-            realtimeManager.handleUpgrade(ws, roomId, nick);
+            realtimeManager.handleUpgrade(ws, roomId, nick, visitor);
           });
         } catch (err) {
           logger.warn('index-start: suppressed failure, continuing', { error: String(err) });

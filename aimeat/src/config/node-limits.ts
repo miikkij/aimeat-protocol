@@ -13,6 +13,8 @@
  *   import { nodeLimitsDefaults } from './node-limits.js';
  *   const config = { ...nodeLimitsDefaults(), ... };
  * @version-history
+ *   2026-12-04 — realtimeVisitorRooms and realtimeVisitorJoinsPerMinute: a room its creator opened to
+ *     visitors who are not signed in (wish-reaaliaikahuoneen-luoja-saa-avata-huoneen-kirjautumattomille).
  *   2026-11-26 — exportDir, exportKeepDays, exportVolumeMb, exportMaxDiskGb: the owner data export as a
  *     background job (wish-owner-data-export-as-a-chosen-parts-background-job).
  *   2026-11-25 — mcpToolAnswerChars: the size of one tool answer is a setting, default 250 000.
@@ -124,6 +126,20 @@ export interface NodeLimitsConfig {
    */
   realtimeRoomsPerOwner: number;
   /**
+   * May the creator of a realtime room open that one room to visitors who are not signed in
+   * (open_to_visitors on POST /v1/realtime/rooms)? AIMEAT_REALTIME_VISITOR_ROOMS, default false, so a
+   * node admits no connection without a credential until its operator turns this on. It is read at
+   * each upgrade: turned off, no new visitor joins, and the visitors already in a room stay until
+   * they leave. A node that shows its content to signed-in accounts only admits no visitor either way.
+   */
+  realtimeVisitorRooms: boolean;
+  /**
+   * Connections without a credential one network address may open to visitor rooms per minute.
+   * AIMEAT_REALTIME_VISITOR_JOINS_PER_MINUTE, default 120, because the phones of one hall share one
+   * address; 0 is no limit. A room's own max_peers and the message limits hold besides.
+   */
+  realtimeVisitorJoinsPerMinute: number;
+  /**
    * The PostgreSQL statement limit, in milliseconds, for a statement made while an HTTP request is
    * being answered (utils/request-context.ts onRequestPath). AIMEAT_DB_REQUEST_STATEMENT_MS, default
    * 120000, which is the pool's own limit (storage/providers/postgres-kysely/pool-limits.ts), so
@@ -199,6 +215,8 @@ export function nodeLimitsDefaults(env: NodeJS.ProcessEnv = process.env): NodeLi
     scheduleMaxPerOwner: wholeOr(env.AIMEAT_SCHEDULE_MAX_PER_OWNER, 1000),
     scheduleMinIntervalSeconds: wholeOr(env.AIMEAT_SCHEDULE_MIN_INTERVAL_SECONDS, 60),
     realtimeRoomsPerOwner: wholeOr(env.AIMEAT_REALTIME_ROOMS_PER_OWNER, 50),
+    realtimeVisitorRooms: env.AIMEAT_REALTIME_VISITOR_ROOMS === 'true',
+    realtimeVisitorJoinsPerMinute: wholeOr(env.AIMEAT_REALTIME_VISITOR_JOINS_PER_MINUTE, 120),
     dbRequestStatementMs: wholeOr(env.AIMEAT_DB_REQUEST_STATEMENT_MS, 120_000),
     mcpLegacySessionsPerPrincipal: wholeOr(env.AIMEAT_MCP_LEGACY_SESSIONS_PER_PRINCIPAL, 100),
     mcpLegacySessionsPerOwner: wholeOr(env.AIMEAT_MCP_LEGACY_SESSIONS_PER_OWNER, 300),

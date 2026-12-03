@@ -8,6 +8,8 @@
  * @usage Imported by test/run-e2e-ci.ts. Not a suite; it runs nothing on its own.
  * @version-history
  *   2026-11-30 -- AIMEAT_CONNECT_GOOGLE_SERVICES passes through beside the Google client.
+ *   2026-12-04 -- e2e-realtime-visitor-rooms joins ANONYMOUS_OFF_SUITES (a connection with no credential
+ *            is refused outside a room opened to visitors).
  *   2026-11-26 -- e2e-operator-service-phase2 joins ANONYMOUS_OFF_SUITES, for the same reason.
  *   2026-11-26 -- e2e-operator-service-agents joins ANONYMOUS_OFF_SUITES (operator services: a refused
  *            credential must not read as the anonymous identity).
@@ -275,6 +277,10 @@ export const ANONYMOUS_OFF_SUITES: readonly string[] = [
     // after the operator switched a service off for an account) must not read as the anonymous identity.
     // Not yet measured three times.
     'e2e-operator-service-phase2',
+    // A connection with no credential joins a room opened to visitors and is refused everywhere else:
+    // with the setting on, every such connection would join as the anonymous identity and no refusal
+    // could be proved. Three green runs alone on each backend with the setting off, 2026-12-04.
+    'e2e-realtime-visitor-rooms',
 ];
 
 /**

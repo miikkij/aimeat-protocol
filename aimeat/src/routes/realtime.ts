@@ -13,6 +13,10 @@
  *   - additional room listing/lookup routes over realtimeManager
  *
  * @version-history
+ *   2026-12-04 — POST /v1/realtime/rooms takes open_to_visitors: the creator opens that one room to
+ *     connections without a credential. 403 VISITOR_ROOMS_DISABLED while realtime.visitor_rooms is
+ *     off or the node is signed-in only. Every room answer carries open_to_visitors, and the admin
+ *     list marks a peer that joined as a visitor.
  *   2026-10-31 — POST /v1/realtime/rooms answers 429 OWNER_ROOM_LIMIT past realtime.rooms_per_owner,
  *     naming the caller's rooms and how to close one (secaudit2026oct31w2 round 10, f-2026aug-dos-ratelimit-3).
  *   2026-10-21 — The TURN caller asks isAnonymousPrincipal, so the minted anonymous token gets no TURN
@@ -43,6 +47,7 @@ import { operatorOverride } from '../services/operator/override.js';
 import { turnEntryFor, type IceServer } from '../services/turn-credentials.js';
 import { callerOf } from '../middleware/caller.js';
 import { resolveIdentity } from '../utils/gaii.js';
+import { signedInOnly } from '../config/visibility.js';
 
 export function realtimeRouter(config: AimeatConfig, storage: Storage, realtimeManager: RealtimeManager, peers?: Map<string, PeerInfo>): Router {
   const router = Router();
@@ -54,13 +59,28 @@ export function realtimeRouter(config: AimeatConfig, storage: Storage, realtimeM
       return;
     }
 
-    const { app_type, name, max_peers, is_public, tags } = req.body ?? {};
+    const { app_type, name, max_peers, is_public, open_to_visitors, tags } = req.body ?? {};
     if (!app_type || typeof app_type !== 'string') {
       res.status(400).json(error(config.nodeId, 'INVALID_INPUT', 'app_type is required'));
       return;
     }
     if (!name || typeof name !== 'string') {
       res.status(400).json(error(config.nodeId, 'INVALID_INPUT', 'name is required'));
+      return;
+    }
+    // open_to_visitors: the creator lets connections without a credential join this one room. Refused
+    // before the room is made when the node admits no visitor, so no caller holds a room it believes
+    // is open while every visitor gets 401.
+    if (open_to_visitors !== undefined && typeof open_to_visitors !== 'boolean') {
+      res.status(400).json(error(config.nodeId, 'INVALID_INPUT', 'open_to_visitors is true or false'));
+      return;
+    }
+    if (open_to_visitors === true && (!config.realtimeVisitorRooms || signedInOnly(config))) {
+      res.status(403).json(error(config.nodeId, 'VISITOR_ROOMS_DISABLED',
+        signedInOnly(config)
+          ? 'This node shows its content to its own signed-in accounts only, so a room cannot be opened to visitors who are not signed in. Create the room without open_to_visitors.'
+          : 'This node does not let a room be opened to visitors who are not signed in. Its operator turns that on with the setting realtime.visitor_rooms. Without open_to_visitors the room is made for signed-in people.',
+        undefined, { setting: 'realtime.visitor_rooms' }));
       return;
     }
 
@@ -73,6 +93,7 @@ export function realtimeRouter(config: AimeatConfig, storage: Storage, realtimeM
         createdBy: resolveIdentity(req.auth!, config.nodeId),
         maxPeers: max_peers,
         isPublic: is_public,
+        openToVisitors: open_to_visitors === true,
         tags,
       });
 
@@ -83,6 +104,7 @@ export function realtimeRouter(config: AimeatConfig, storage: Storage, realtimeM
         created_by: room.createdBy,
         max_peers: room.maxPeers,
         is_public: room.isPublic,
+        open_to_visitors: room.openToVisitors,
         tags: room.tags,
         peer_count: room.peers.size,
         created_at: room.createdAt.toISOString(),
@@ -128,6 +150,7 @@ export function realtimeRouter(config: AimeatConfig, storage: Storage, realtimeM
       created_by: r.createdBy,
       max_peers: r.maxPeers,
       is_public: r.isPublic,
+      open_to_visitors: r.openToVisitors,
       tags: r.tags,
       peer_count: r.peers.size,
       created_at: r.createdAt.toISOString(),
@@ -158,6 +181,7 @@ export function realtimeRouter(config: AimeatConfig, storage: Storage, realtimeM
       nick: p.nick,
       state: p.state,
       joined_at: p.joinedAt.toISOString(),
+      ...(p.visitor ? { visitor: true } : {}),
     }));
 
     res.json(success(config.nodeId, {
@@ -167,6 +191,7 @@ export function realtimeRouter(config: AimeatConfig, storage: Storage, realtimeM
       created_by: room.createdBy,
       max_peers: room.maxPeers,
       is_public: room.isPublic,
+      open_to_visitors: room.openToVisitors,
       tags: room.tags,
       peer_count: room.peers.size,
       peers,
@@ -378,12 +403,14 @@ export function realtimeRouter(config: AimeatConfig, storage: Storage, realtimeM
       created_by: r.createdBy,
       max_peers: r.maxPeers,
       is_public: r.isPublic,
+      open_to_visitors: r.openToVisitors,
       tags: r.tags,
       peer_count: r.peers.size,
       peers: [...r.peers.values()].map(p => ({
         peer_id: p.peerId,
         nick: p.nick,
         joined_at: p.joinedAt.toISOString(),
+        ...(p.visitor ? { visitor: true } : {}),
       })),
       yjs_docs: [...r.yjsSnapshots.keys()].map(docId => ({
         doc_id: docId,

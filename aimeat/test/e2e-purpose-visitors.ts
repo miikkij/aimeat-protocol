@@ -7,7 +7,9 @@
  *   visitor with no credential reads an owner's public record and opens a published app. On a node
  *   whose operator turned anonymous mode on, started here: the token anybody can mint writes and reads
  *   its own `anonymous.*` record, runs a public extension action, and opens the App Catalog's cortex
- *   detail popup (`GET /v1/cortex/:name`). AIMEAT-PURPOSE.md use 5, invariant 20.
+ *   detail popup (`GET /v1/cortex/:name`). AIMEAT-PURPOSE.md use 5, invariant 20. Back on the runner's
+ *   node, with anonymous mode off there: a person opens a realtime room to visitors, and a browser
+ *   with no credential joins it and is heard by the host (the audience of a show on their phones).
  *
  *   WHY IT EXISTS. The October 2026 audit's second wave made the minted anonymous token "nobody"
  *   everywhere, which was right for the people directory and wrong for the App Catalog popups and the
@@ -17,13 +19,18 @@
  *
  *   FAIL FIRST, 2026-10-21, both backends: with GET /v1/cortex/:name refusing the anonymous principal
  *   (routes/cortex.ts, the shape that removed the popup), test 6 is red; restored byte for byte.
+ *   2026-12-04, SQLite, production-settings lane: with visitorMayJoin answering false
+ *   (services/realtime/upgrade-guards.ts), test 7 is red (the upgrade answers 401); restored.
  *
  *   THE NODE runs on the run's backend (test/helpers/own-node-db.ts) on E2E_PURPOSE_ANON_PORT, 28820
  *   by default, with production settings apart from anonymous mode.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-purpose-visitors
  * @version-history
+ *   2026-12-04 -- Test 7: a visitor in a room its creator opened to visitors
+ *     (wish-reaaliaikahuoneen-luoja-saa-avata-huoneen-kirjautumattomille).
  *   v1.0.0 -- 2026-10-21 -- Initial (wish wish-tarkoitustestit-e2e-sarjat-jotka-varmistavat-aimeatin-suunni).
  */
+import { WebSocket } from 'ws';
 import { spawn, type ChildProcess } from 'node:child_process';
 import { once } from 'node:events';
 import { nodeEntryArgs } from './helpers/node-entry.js';
@@ -147,5 +154,38 @@ try {
 } finally {
     await stopNode();
 }
+
+// ── The runner's node again: a visitor in a room its creator opened ──
+await h.test('7. A visitor with no credential joins a room its creator opened to visitors, and the host hears what it sends', async () => {
+    // The first owner on the runner's node is its operator, who allows visitor rooms.
+    const on = await json('/v1/admin/config', { method: 'PUT', headers: auth(owner.token), body: JSON.stringify({ changes: [{ path: 'realtime.visitor_rooms', value: true }] }) });
+    assert(on.status === 200, `the operator turns visitor rooms on: ${on.status} ${JSON.stringify(on.body?.error)}`);
+    const room = await json('/v1/realtime/rooms', { method: 'POST', headers: auth(owner.token), body: JSON.stringify({ app_type: 'show', name: `purpose-show-${STAMP}`, is_public: false, open_to_visitors: true }) });
+    assert(room.status === 201 && room.body.data?.open_to_visitors === true, `the room: ${room.status} ${JSON.stringify(room.body?.error ?? room.body?.data)}`);
+    const wsUrl = `${BASE.replace(/^http/, 'ws')}/v1/realtime/ws?room=${room.body.data.id}`;
+    const frames = (ws: WebSocket, type: string) => new Promise<Record<string, unknown>>((resolve, reject) => {
+        const timer = setTimeout(() => reject(new Error(`no "${type}" frame within 5 s`)), 5000);
+        ws.on('message', data => {
+            const m = JSON.parse(data.toString('utf-8')) as Record<string, unknown>;
+            if (m.type === type) { clearTimeout(timer); resolve(m); }
+        });
+        ws.once('error', err => { clearTimeout(timer); reject(err); });
+    });
+    const host = new WebSocket(`${wsUrl}&nick=host`, { headers: auth(owner.token) });
+    try {
+        await frames(host, 'joined');
+        const arrival = frames(host, 'peer-joined');
+        const heard = frames(host, 'broadcast');
+        const phone = new WebSocket(`${wsUrl}&nick=phone`);
+        try {
+            await frames(phone, 'joined');
+            // The visitor mark on the peer is held by e2e-realtime-visitor-rooms, whose node never runs
+            // anonymous mode; with that mode on, this connection joins as the anonymous identity.
+            assert((await arrival).nick === 'phone', 'the host is not told that the phone joined');
+            phone.send(JSON.stringify({ type: 'broadcast', payload: { vote: 'lake' } }));
+            assert(((await heard).payload as { vote?: string })?.vote === 'lake', 'the host did not hear the visitor');
+        } finally { phone.close(); }
+    } finally { host.close(); }
+});
 
 h.finish();

@@ -17,12 +17,18 @@
  *     so they cannot take every room the node's apps use; and a room made for an upgrade whose
  *     handshake then failed is closed when its socket closes, instead of waiting an hour for the
  *     idle reaper.
- * @structure realtimeMaxPayload(limitChars) · upgradeClientKey(request, trust) · EchatDoor
+ *   - visitorMayJoin: may an upgrade that carries no credential join this room? Only a room its
+ *     creator opened to visitors, on a node whose operator allows visitor rooms and that does not
+ *     keep its content to signed-in accounts. The setting is read at each upgrade.
+ * @structure realtimeMaxPayload(limitChars) · upgradeClientKey(request, trust) · visitorMayJoin · EchatDoor
  * @usage
  *   realtimeWss.options.maxPayload = realtimeMaxPayload(config.realtimeMaxMessageSizeBytes);
  *   const key = upgradeClientKey(request, app.get('trust proxy fn'));
  *   const { room, settle } = await echatDoor.open(roomName);
+ *   if (!visitorMayJoin(realtimeManager.getRoom(roomId), config, signedInOnly(config))) refuse401();
  * @version-history
+ *   2026-12-04 — visitorMayJoin: a room its creator opened to visitors admits a connection without a
+ *     credential (wish-reaaliaikahuoneen-luoja-saa-avata-huoneen-kirjautumattomille).
  *   2026-10-27 — Initial (secaudit2026oct26: realtimeWss:no-maxPayload, echat-rate-key-socket-address,
  *     getOrCreateRoomByName:anonymous-room-cap-exhaustion).
  */
@@ -60,6 +66,22 @@ export function upgradeClientKey(request: Pick<IncomingMessage, 'socket' | 'head
     }
   }
   return ipRateKey(client || undefined);
+}
+
+/**
+ * May a connection that carries no credential join `room` as a visitor? Three conditions, all of
+ * them: the room exists and its creator opened it to visitors (open_to_visitors at creation), the
+ * operator allows visitor rooms (realtime.visitor_rooms, read now, so turning it off stops the next
+ * join), and the node does not keep its content to its own signed-in accounts. A room that is
+ * missing and a room that is closed to visitors answer the same, so the answer does not say whether
+ * a room id exists.
+ */
+export function visitorMayJoin(
+  room: Pick<RealtimeRoom, 'openToVisitors'> | null,
+  config: Pick<AimeatConfig, 'realtimeVisitorRooms'>,
+  signedInOnlyNode: boolean,
+): boolean {
+  return room !== null && room.openToVisitors === true && config.realtimeVisitorRooms === true && !signedInOnlyNode;
 }
 
 /** The room an anonymous echat upgrade joins, with the visitors' room limit and the unjoined-room cleanup. */

@@ -82556,6 +82556,20 @@ paths:
         Creates a room for realtime/multiplayer apps and returns a WebSocket URL.
         Requires `config.realtimeEnabled` (503 FEATURE_DISABLED otherwise).
         Returns 429 when the node's room limit is reached.
+
+        `open_to_visitors: true` opens this one room to people who are not signed in, for example
+        the audience of a show who scan an address with their phones. A visitor connects to
+        `ws_url` with no `Authorization` header and no `ticket`, joins as a peer marked
+        `visitor: true` in `joined`, `peer-joined` and the room's peer list, and can send and
+        receive the room's messages (`broadcast`, `signal`, `presence`). A visitor gets no identity,
+        no token and no TURN credential, and reaches nothing else on the node. A document update a
+        visitor sends (`yjs-sync`) is relayed and not kept. Treat what a visitor sends as untrusted
+        input. The operator allows this with `realtime.visitor_rooms` (default off: 403
+        `VISITOR_ROOMS_DISABLED`), and counts the connections of one network address with
+        `realtime.visitor_joins_per_minute` (default 120; past it the upgrade answers 429
+        `RATE_LIMITED`). The room's `max_peers` holds for visitors. A room made without the field
+        admits signed-in callers only, as before; an upgrade with no credential to such a room, or
+        to a room id that does not exist, answers 401 `AUTH_REQUIRED`.
       security:
         - BearerAuth: []
       requestBody:
@@ -82570,6 +82584,9 @@ paths:
                 name: { type: string }
                 max_peers: { type: integer }
                 is_public: { type: boolean }
+                open_to_visitors:
+                  type: boolean
+                  description: Open this room to connections that carry no credential. Default false. Needs the operator's `realtime.visitor_rooms`.
                 tags:
                   type: array
                   items: { type: string }
@@ -82592,6 +82609,7 @@ paths:
                           created_by: { type: string }
                           max_peers: { type: integer }
                           is_public: { type: boolean }
+                          open_to_visitors: { type: boolean }
                           tags:
                             type: array
                             items: { type: string }
@@ -82602,6 +82620,15 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: >
+            `VISITOR_ROOMS_DISABLED` — `open_to_visitors` was true and the node admits no visitor:
+            its operator has `realtime.visitor_rooms` off, or the node shows its content to its own
+            signed-in accounts only. No room was made. `error.details.setting` names the setting.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AimeatEnvelope'
         '429':
           description: >
             `QUOTA_EXCEEDED` — the node holds `realtime.max_rooms` rooms. `OWNER_ROOM_LIMIT` — the
@@ -82654,6 +82681,7 @@ paths:
                                 created_by: { type: string }
                                 max_peers: { type: integer }
                                 is_public: { type: boolean }
+                                open_to_visitors: { type: boolean }
                                 tags:
                                   type: array
                                   items: { type: string }
@@ -82695,6 +82723,7 @@ paths:
                           created_by: { type: string }
                           max_peers: { type: integer }
                           is_public: { type: boolean }
+                          open_to_visitors: { type: boolean }
                           tags:
                             type: array
                             items: { type: string }
@@ -82708,6 +82737,7 @@ paths:
                                 nick: { type: string }
                                 state: { type: string }
                                 joined_at: { type: string, format: date-time }
+                                visitor: { type: boolean, description: Present and true when the peer joined without a credential. }
                           created_at: { type: string, format: date-time }
                           ws_url: { type: string }
         '404':
@@ -90645,6 +90675,7 @@ paths:
                                 created_by: { type: string }
                                 max_peers: { type: integer }
                                 is_public: { type: boolean }
+                                open_to_visitors: { type: boolean, description: The creator opened this room to connections that carry no credential. }
                                 tags:
                                   type: array
                                   items: { type: string }
@@ -90659,6 +90690,7 @@ paths:
                                         type: string
                                         description: What the peer called itself when it joined. Not an account — the socket asks nobody who they are.
                                       joined_at: { type: string }
+                                      visitor: { type: boolean, description: Present and true when the peer joined without a credential. }
                                 yjs_docs:
                                   type: array
                                   description: The shared documents of THIS room. Documents are per room; there is no node-wide list.

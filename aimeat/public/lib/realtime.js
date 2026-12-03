@@ -5,6 +5,10 @@
  * @description AimeatRealtime — browser client for AIMEAT P2P realtime rooms (WS rooms +
  *   WebRTC data channels + Yjs CRDT sync) and SharedClock (network-synced timeline).
  * @version-history
+ *   v1.6.0 — 2026-12-04 — createRoom takes open_to_visitors: the creator opens that one room to people
+ *     who are not signed in (the node's operator allows it with realtime.visitor_rooms). A visitor's
+ *     page constructs AimeatRealtime with no token and calls connect(roomId, nick); peers that joined
+ *     that way carry visitor: true in 'joined' and 'peer-joined'.
  *   v1.5.0 — 2026-10-22 — What Band Jam had to build itself, for every realtime app. A broadcast or a
  *     signal whose JSON is over FRAME_LIMIT (10 000 characters; the relay refuses frames over 16 KB) is
  *     sent as 'part' frames and joined again on the other side before any handler sees it. pace(n)
@@ -83,14 +87,19 @@ class AimeatRealtime {
 
   // ── HTTP API ──
 
-  async createRoom({ app_type, name, max_peers, is_public, tags }) {
+  /**
+   * Create a room. open_to_visitors: true lets people who are not signed in join this one room (403
+   * VISITOR_ROOMS_DISABLED when the node's operator has not turned visitor rooms on). Left out, the
+   * room admits signed-in callers only.
+   */
+  async createRoom({ app_type, name, max_peers, is_public, open_to_visitors, tags }) {
     const res = await fetch(`${this.baseUrl}/v1/realtime/rooms`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
         'Authorization': `Bearer ${this.token}`,
       },
-      body: JSON.stringify({ app_type, name, max_peers, is_public, tags }),
+      body: JSON.stringify({ app_type, name, max_peers, is_public, open_to_visitors, tags }),
     });
     const json = await res.json();
     if (!json.ok) throw new Error(json.error?.message || 'Failed to create room');
@@ -144,7 +153,8 @@ class AimeatRealtime {
   /**
    * Join a room. The session token never goes in the socket URL, which reverse proxies log: with a
    * token, the client first POSTs /v1/ws/ticket for a single-use 60-second ticket and connects with
-   * ?ticket=. Without a token (anonymous mode) it connects bare. Returns a promise that resolves once
+   * ?ticket=. Without a token it connects bare, which a room opened to visitors admits (and any room
+   * on a node in anonymous mode). Returns a promise that resolves once
    * the socket is being opened; it never rejects, a failure arrives as 'error' and 'close' events.
    * Frames sent before the socket opens are queued, as before.
    */

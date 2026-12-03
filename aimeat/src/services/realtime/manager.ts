@@ -14,6 +14,9 @@
  *   - Cleanup + metrics: idle-room reaper, message/peer counters, getStats()
  *
  * @version-history
+ *   2026-12-04 — A room carries openToVisitors, and a peer that joined without a credential is marked
+ *     visitor: its entry in joined and peer-joined says so, and a document update it sends is relayed
+ *     and never kept, so nothing a visitor sent is filed under the room's creator at shutdown.
  *   2026-10-31 — createRoom refuses past realtime.rooms_per_owner (OwnerRoomLimitError): one owner and
  *     their agents hold a share of the rooms, inside realtime.max_rooms (secaudit2026oct31w2 round 10,
  *     f-2026aug-dos-ratelimit-3). Open rooms stay.
@@ -124,6 +127,7 @@ export class RealtimeManager {
       createdBy: opts.createdBy,
       maxPeers: Math.min(opts.maxPeers ?? this.config.realtimeMaxPeersPerRoom, this.config.realtimeMaxPeersPerRoom),
       isPublic: opts.isPublic ?? true,
+      openToVisitors: opts.openToVisitors === true,
       tags: opts.tags ?? [],
       peers: new Map(),
       yjsSnapshots: new Map(),
@@ -180,7 +184,8 @@ export class RealtimeManager {
     return room;
   }
 
-  joinRoom(roomId: string, ws: WebSocket, nick: string): PeerConnection | null {
+  /** `visitor` is true for a socket the upgrade admitted without a credential (a room opened to visitors). */
+  joinRoom(roomId: string, ws: WebSocket, nick: string, visitor = false): PeerConnection | null {
     const room = this.rooms.get(roomId);
     if (!room) return null;
 
@@ -197,6 +202,7 @@ export class RealtimeManager {
       roomId,
       state: {},
       joinedAt: new Date(),
+      ...(visitor ? { visitor: true } : {}),
     };
 
     room.peers.set(peerId, peer);
@@ -214,7 +220,7 @@ export class RealtimeManager {
     // Notify the new peer
     const peerList = [...room.peers.values()]
       .filter(p => p.peerId !== peerId)
-      .map(p => ({ peerId: p.peerId, nick: p.nick, state: p.state }));
+      .map(p => ({ peerId: p.peerId, nick: p.nick, state: p.state, ...(p.visitor ? { visitor: true } : {}) }));
 
     this.sendToWs(ws, {
       type: 'joined',
@@ -229,6 +235,7 @@ export class RealtimeManager {
       peerId,
       nick,
       state: {},
+      ...(visitor ? { visitor: true } : {}),
     });
 
     // Broadcast echat participant join event
@@ -437,8 +444,9 @@ export class RealtimeManager {
         }
 
         // Store latest update as snapshot for late-joining peers, up to the room's document limit
-        // (./realtime-yjs.ts). A document past it is still relayed below.
-        if (msg.update && !keepYjsSnapshot(room, msg.docId, msg.update, this.config.realtimeMaxDocsPerRoom)) {
+        // (./realtime-yjs.ts). A document past it is still relayed below. A visitor's update is relayed
+        // and not kept: the kept state is filed under the room's creator at shutdown.
+        if (msg.update && !room.peers.get(peerId)?.visitor && !keepYjsSnapshot(room, msg.docId, msg.update, this.config.realtimeMaxDocsPerRoom)) {
           const peer = room.peers.get(peerId);
           if (peer) {
             this.sendToWs(peer.ws, {
@@ -609,8 +617,8 @@ export class RealtimeManager {
 
   // ── WS connection handler (called from index.ts upgrade) ──
 
-  handleUpgrade(ws: WebSocket, roomId: string, nick: string): PeerConnection | null {
-    return this.joinRoom(roomId, ws, nick);
+  handleUpgrade(ws: WebSocket, roomId: string, nick: string, visitor = false): PeerConnection | null {
+    return this.joinRoom(roomId, ws, nick, visitor);
   }
 
   // ── Metrics ──

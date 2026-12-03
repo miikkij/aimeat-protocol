@@ -9,6 +9,7 @@
  * @structure NODE_LIMITS_CONFIG_FIELDS
  * @usage import { NODE_LIMITS_CONFIG_FIELDS } from './schema-node-limits.js';
  * @version-history
+ *   2026-12-04 — realtime.visitor_rooms and realtime.visitor_joins_per_minute.
  *   2026-11-26 — storage.export_dir, storage.export_keep_days, storage.export_volume_mb and
  *     storage.export_max_disk_gb (wish-owner-data-export-as-a-chosen-parts-background-job).
  *   2026-11-25 — mcp.tool_answer_chars.
@@ -80,6 +81,11 @@ export const NODE_LIMITS_CONFIG_FIELDS: ConfigFieldShape<keyof NodeLimitsConfig>
   { key: 'realtimeRoomsPerOwner', dotPath: 'realtime.rooms_per_owner', envVar: 'AIMEAT_REALTIME_ROOMS_PER_OWNER', type: 'number', validate: wholeOrOff, immutable: false,
     description: 'The most realtime rooms one owner and their agents hold open together, inside realtime.max_rooms, so one account cannot take every room. Rooms that are open stay. 0 = no separate limit',
     range: '0-10000' },
+  { key: 'realtimeVisitorRooms', dotPath: 'realtime.visitor_rooms', envVar: 'AIMEAT_REALTIME_VISITOR_ROOMS', type: 'boolean', validate: v => typeof v === 'boolean', immutable: false,
+    description: 'Let the person who creates a realtime room open that one room to visitors who are not signed in, for example the audience of a show. A visitor gets no account and no access to data: only the messages of that room. Off, every connection needs a sign-in. Turning it off lets no new visitor in; visitors already in a room stay until they leave' },
+  { key: 'realtimeVisitorJoinsPerMinute', dotPath: 'realtime.visitor_joins_per_minute', envVar: 'AIMEAT_REALTIME_VISITOR_JOINS_PER_MINUTE', type: 'number', validate: wholeOrOff, immutable: false,
+    description: 'Connections without a sign-in one network address may open to visitor rooms per minute. The phones of one hall share one address, so keep it above the size of the audience. 0 = no limit',
+    range: '0-100000' },
   { key: 'dbRequestStatementMs', dotPath: 'storage.request_statement_ms', envVar: 'AIMEAT_DB_REQUEST_STATEMENT_MS', type: 'number', validate: v => wholeOrOff(v) && (v as number) <= 3_600_000, immutable: false,
     description: 'On PostgreSQL, the longest time in milliseconds one database statement may run while the node answers a web or MCP request; a longer one is stopped and the request fails. Scheduled jobs and background work keep the database\'s own limit of 120 seconds. The default 120000 is that same limit. 0 = no limit',
     range: '0-3600000' },

@@ -1839,6 +1839,7 @@ Create and manage real-time communication rooms.
 POST {{BASE_URL}}/v1/realtime/rooms — Create a room
   Authorization: Bearer <jwt>
   Body: { "app_type": "voice-chat", "name": "Team standup", "max_peers": 10, "is_public": false, "tags": ["team"] }
+  Optional "open_to_visitors": true opens this one room to people who are not signed in: they connect to ws_url with no credential and reach only that room's messages. The operator allows it with realtime.visitor_rooms (default off: 403 VISITOR_ROOMS_DISABLED).
   → 201: { "ok": true, "data": { "id": "...", "app_type": "voice-chat", "name": "Team standup", "created_by": "...", "max_peers": 10, "is_public": false, "peer_count": 0, "ws_url": "wss://..." } }
 
 GET {{BASE_URL}}/v1/realtime/rooms — List rooms (no auth)

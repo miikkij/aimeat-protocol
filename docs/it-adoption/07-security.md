@@ -17,6 +17,7 @@ Every request runs as exactly one principal, and every check is made against tha
 | App grant | A published app running in the owner's browser | The scopes the owner approved; never the owner's session | [Security DNA](../coding-guidelines/security-development-dna.md) |
 | Federated visitor | A person signed in on another AIMEAT node | Role `federated` only, never the local account with the same name | `.claude/rules/security.md` |
 | Anonymous | A shared identity, only when anonymous mode is on | Only `anonymous.*` records | [Security DNA](../coding-guidelines/security-development-dna.md) |
+| Room visitor | A browser with no credential in a realtime room that the room's creator opened to visitors, only when `realtime.visitor_rooms` is on | The messages of that one room. It has no identity and no token, and reaches no record, file or other route | `aimeat/src/services/realtime/upgrade-guards.ts` |
 
 The boundaries that must hold:
 
@@ -60,6 +61,7 @@ The same code runs a single-user laptop node and a multi-user public node. The d
 | Apps opened to the internet | `AIMEAT_APP_INTERNET_OPENING` | `operator`: the owner asks with a reason, an operator approves; each opening ends after `AIMEAT_APP_INTERNET_OPENING_MAX_DAYS` (90) | yes. Applies only when `AIMEAT_CONTENT_ACCESS=signed-in` | `aimeat/src/config/visibility.ts` |
 | CORS | `AIMEAT_CORS_ALLOWED_ORIGINS` | `*` for Bearer-token routes; cookie-authenticated paths are fenced to listed origins | acceptable by design, warned on `public` | `aimeat/src/middleware/cors.ts`, [Verification matrix](../security/verification-matrix.md) |
 | Anonymous mode | `AIMEAT_ANONYMOUS` | off | yes | `aimeat/src/config.ts` |
+| Visitor rooms | `AIMEAT_REALTIME_VISITOR_ROOMS`, `AIMEAT_REALTIME_VISITOR_JOINS_PER_MINUTE` | off: every realtime connection needs a sign-in. On, a signed-in person may open a room of their own to connections with no credential (`open_to_visitors`), for example the audience of a show; one network address opens at most 120 such connections a minute | yes. Turn it on when an app needs an audience that does not sign in. With `AIMEAT_CONTENT_ACCESS=signed-in` no visitor is admitted either way | `aimeat/src/config/node-limits.ts`, `aimeat/src/services/realtime/upgrade-guards.ts` |
 | Statistics | `AIMEAT_STATS_ACCESS` | `public` in code; the shipped `.env.example` sets `operator` | set `operator` | `aimeat/src/config.ts`, `aimeat/.env.example` |
 | Prometheus metrics | `AIMEAT_METRICS_ENABLED`, `AIMEAT_METRICS_ACCESS` | off, `operator` | yes | `aimeat/.env.example`, `aimeat/src/config.ts` |
 | Extension install | `AIMEAT_EXT_INSTALL_ROLE` | `owner`: every account holder | **no** on a shared node. Set `operator` | `aimeat/src/config.ts` |
