@@ -21,6 +21,7 @@
  *   import { packagesRouter } from '../routes/packages.js';
  *   app.use(packagesRouter(config, storage));
  * @version-history
+ *   2026-12-03 — POST /v1/packages keeps `changelog` on the first version (aimeat-apps RELEASE.md C1).
  *   2026-11-20 — compose and compose-set take apps named without `.html` (services/app/app-ref-inputs.ts).
  *   2026-11-04 — The running scheduler is read from nodeContext() (services/node-context.ts) in place of
  *     getActiveScheduler (codebase analysis 2026-11-03, item D-i).
@@ -392,7 +393,7 @@ export function packagesRouter(
       return;
     }
 
-    const { name, description, category, tags, visibility, status, components, manifest } = req.body ?? {};
+    const { name, description, category, tags, visibility, status, components, manifest, changelog } = req.body ?? {};
 
     // A new group asked to be public asks the publish gate first; on an ask it is created private.
     const gate = packagePublishGate({ storage, config }, callerOf(req, config.nodeId, storage), req.auth?.app, visibility, undefined);
@@ -402,6 +403,7 @@ export function packagesRouter(
     }
     const out = await createPackageGroup({ storage, config }, { owner }, {
       name, description, category, tags, visibility: gate.visibility as string | undefined, status, components, manifest,
+      changelog: typeof changelog === 'string' ? changelog : undefined,
     });
     if (!out.ok) {
       res.status(out.status).json(error(config.nodeId, out.code, out.message));

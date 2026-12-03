@@ -23,6 +23,8 @@
  *   import { importParsedPackage } from './package-import.js';
  *   const out = await importParsedPackage({ storage, config }, caller, { parsed, via: 'zip' });
  * @version-history
+ *   v1.2.1 — 2026-12-03 — The author quota is asked only for a new group: a new version of the
+ *     author's own group passes at the ceiling, as POST /versions does (aimeat-apps RELEASE.md Q1).
  *   v1.2.0 — 2026-10-31 — upstreamFromZip lands a known peer's attestation without the metadata
  *     signature as unverified (no verifiedAt, no pinned key) instead of verified; the import itself
  *     still goes through (decision Jouni 2026-10-31; secaudit 2026-10-31 inv-26).
@@ -128,9 +130,6 @@ export async function importParsedPackage(
         };
     }
 
-    const quota = await checkAuthorQuota({ storage, config }, owner);
-    if (quota) return quota;
-
     // Same name by a DIFFERENT author is a refusal; by the same author it is a new version. The
     // group id carries the owner, so the second case can only mean this person's own package.
     const packageGroupId = `${parsed.name}::${owner}`;
@@ -140,6 +139,13 @@ export async function importParsedPackage(
             ok: false, status: 409, code: 'CONFLICT',
             message: `Package "${parsed.name}" already exists by a different author`,
         };
+    }
+
+    // The quota counts groups. A new version of a group the author already holds adds none, as
+    // POST /versions has never checked it; only a new group is asked for (bundles/RELEASE.md Q1).
+    if (existingGroup.total === 0) {
+        const quota = await checkAuthorQuota({ storage, config }, owner);
+        if (quota) return quota;
     }
 
     const now = new Date().toISOString();

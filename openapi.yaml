@@ -66278,6 +66278,7 @@ paths:
                   default: published
                   description: Only a published version can be installed.
                 manifest: { type: string, description: 'The package manifest text, stored with the version.' }
+                changelog: { type: string, description: 'What the first version brings, stored with it as a later version keeps its own.' }
                 components:
                   type: array
                   items:
