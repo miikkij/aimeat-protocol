@@ -33,23 +33,28 @@
  *   (`typ`, the purpose claims of auth/jwt.ts) stay for those tokens. The algorithm each path accepts
  *   follows its key (HS512 for an HMAC kid, EdDSA otherwise), so a caller does not choose it.
  *
- *   WHAT A QUANTUM ATTACKER COULD STILL USE. The no-kid path verifies with the node's published
- *   Ed25519 key, so a forger who can break Ed25519 could mint a token there. That path ends when
- *   the node stops accepting tokens from before 2026-11-04; the date is a decision on the wish
- *   wish-core-a-key-names-its-algorithm-and-the-node-signs-with-hybri. The v1 purpose keys' public
- *   halves are never published, so they give such a forger nothing to start from.
+ *   THE NO-KID PATH ENDS ON 2027-02-03 (decision of 2026-12-03, "Tokens without a key id are refused
+ *   from 2027-02-03"). It verifies with the node's published Ed25519 key, so a forger who can break
+ *   Ed25519 could mint a token there, with any claims and any expiry. On the default lifetimes the
+ *   last real such token (an agent token of 90 days, issued before 2026-11-04) has expired by
+ *   2027-02-02, so from LEGACY_NODE_KEY_TOKENS_UNTIL a token with no kid is refused before its
+ *   signature is read (LegacyNodeKeyTokenError). The v1 purpose keys' public halves are never
+ *   published, so they give such a forger nothing to start from, and they keep verifying.
  *
  *   WHAT IS NOT HERE. Tokens that someone outside the node verifies with the node's published key keep
  *   the node key: a verifiable credential (services/vc-issuer.ts), the dataspace identity token
  *   (services/dataspace/identity.ts) and its published JWK (routes/dsp/index.ts), and the signed agent
  *   card (routes/agents-v2/card.ts). A derived key would not verify there. Federation messages are
  *   signed with the node key through auth/keypair.ts, for the same reason.
- * @structure TokenPurpose · TOKEN_PURPOSES · TokenPurposeError · derive / derivedFor (the keys of one
+ * @structure TokenPurpose · TOKEN_PURPOSES · TokenPurposeError · LEGACY_NODE_KEY_TOKENS_UNTIL ·
+ *   LegacyNodeKeyTokenError · derive / derivedFor (the keys of one
  *   node key) · signFor(purpose, jwt, privateKey) · kidOf(token) · verifyFor(purpose, token, keys, options)
  * @usage
  *   const token = await signFor('download', new SignJWT(claims).setSubject(sub).setExpirationTime('1h'), privateKey);
  *   const { payload } = await verifyFor('download', token, { privateKey, publicKey }, {});
  * @version-history
+ *   v2.1.0 — 2026-12-03 — From LEGACY_NODE_KEY_TOKENS_UNTIL (2027-02-03) a token with no kid is
+ *     refused with LegacyNodeKeyTokenError (decision of 2026-12-03).
  *   v2.0.0 — 2026-12-03 — New tokens are signed with HMAC-SHA-512 purpose keys; the Ed25519 purpose
  *     keys verify what they signed until it expires. verifyFor sets the accepted algorithm from the
  *     key and no longer takes `algorithms` from the caller (post-quantum decision of 2026-12-03).
@@ -75,6 +80,21 @@ export class TokenPurposeError extends Error {
   constructor(readonly signedFor: TokenPurpose, readonly wanted: TokenPurpose) {
     super(`The token was signed for ${signedFor}, not for ${wanted}.`);
     this.name = 'TokenPurposeError';
+  }
+}
+
+/** From this moment a token with no kid (signed with the node key before 2026-11-04) is refused. */
+export const LEGACY_NODE_KEY_TOKENS_UNTIL = Date.parse('2027-02-03T00:00:00.000Z');
+
+/**
+ * A token with no kid, read on or after LEGACY_NODE_KEY_TOKENS_UNTIL. Its message says "expired", so
+ * a service that maps an expired token to its own answer gives that answer, as it would have for the
+ * token's own expiry.
+ */
+export class LegacyNodeKeyTokenError extends Error {
+  constructor() {
+    super('This token was signed with the node key before 2026-11-04, which this node no longer accepts from 2027-02-03: it has expired. Sign in again for a new one.');
+    this.name = 'LegacyNodeKeyTokenError';
   }
 }
 
@@ -160,7 +180,8 @@ function kidOf(token: string): unknown {
  * key, or a v1 Ed25519 key) is verified with that key and that key's algorithm alone, and refused
  * with TokenPurposeError when the purpose is another one; the signature and the times are checked
  * first, so an expired token of another purpose is refused as expired, as before. Any other token
- * (no kid: a token from before 2026-11-04) is verified with the node key under EdDSA, as before.
+ * (no kid: a token from before 2026-11-04) is verified with the node key under EdDSA, as before,
+ * until LEGACY_NODE_KEY_TOKENS_UNTIL, and refused with LegacyNodeKeyTokenError from then on.
  * jose's own errors pass through unchanged.
  */
 export async function verifyFor(
@@ -171,7 +192,12 @@ export async function verifyFor(
 ): Promise<JWTVerifyResult> {
   const kid = kidOf(token);
   const signedWith = typeof kid === 'string' ? (await derivedFor(node.privateKey))?.byKid.get(kid) : undefined;
-  if (!signedWith) return jwtVerify(token, node.publicKey, { ...options, algorithms: ['EdDSA'] });
+  if (!signedWith) {
+    // The published node key's path, which a forger who can break Ed25519 could use, ends on 2027-02-03.
+    const now = options.currentDate?.getTime() ?? Date.now();
+    if (now >= LEGACY_NODE_KEY_TOKENS_UNTIL) throw new LegacyNodeKeyTokenError();
+    return jwtVerify(token, node.publicKey, { ...options, algorithms: ['EdDSA'] });
+  }
   const result = await jwtVerify(token, signedWith.verifyKey, { ...options, algorithms: [signedWith.alg] });
   if (signedWith.purpose !== purpose) throw new TokenPurposeError(signedWith.purpose, purpose);
   return result;

@@ -187,16 +187,41 @@ Offer the hybrid group `X25519MLKEM768` (X25519 combined with ML-KEM-768, FIPS 2
 classical groups. Traffic that someone records today can otherwise be decrypted later by a quantum
 computer, and current browsers already offer the group. The proxy's TLS library decides it: nginx
 needs OpenSSL 3.5 or later at run time (`nginx -V` names the version it was built with, `ldd` the one
-it loads), then `ssl_ecdh_curve X25519MLKEM768:X25519:prime256v1:secp384r1;` as in the starting point
-below; Caddy offers it by default from version 2.10. To check, connect with a client that offers only
-that group; it fails the handshake when the proxy does not have it:
+it loads). OpenSSL 3.5's default group list already offers `X25519MLKEM768` first, so nginx needs no
+line for it; a config that sets its own `ssl_ecdh_curve` must name it first, as the starting point
+below does. Caddy offers it by default from version 2.10. To check, connect with a client that offers
+only that group; it fails the handshake when the proxy does not have it:
 
 ```bash
 node -e "const s=require('tls').connect({host:'example.org',port:443,servername:'example.org',ecdhCurve:'X25519MLKEM768'},()=>{console.log(s.getEphemeralKeyInfo());s.end()}).on('error',e=>console.log('refused:',e.message))"
 ```
 
 Run it on Node 24 or later, whose OpenSSL has the group. Check the node's name, the app host, one app
-name and one app's own domain, because each can be served by a different certificate block.
+name and one app's own domain, because each can be served by a different certificate block. The node
+asks its own public address the same question when an operator reads the security overview, and says
+the answer there (`post_quantum.key_exchange`, the Security page, `aimeat_admin_security_overview`).
+
+#### When the system OpenSSL is older than 3.5
+
+Ubuntu 22.04 and 24.04 ship OpenSSL 3.0, and the nginx packages for them, the distribution's and
+nginx.org's alike, load that library. A config line cannot help there. The ways that do, smallest first:
+
+1. **Build nginx with OpenSSL 3.5 inside it.** Take the configure arguments `nginx -V` prints, add
+   `--with-openssl=<OpenSSL 3.5 source directory>` and the modules your config loads, build, and install
+   the result beside the package binary (for example `/usr/local/sbin/nginx-pq`). Check the OpenSSL
+   source's SHA-256 and signature first. Test the running config with the new binary (`nginx-pq -t`)
+   while the old one serves, then point the service at it with a systemd drop-in and restart nginx: the
+   break is under a second, and open WebSocket and event-stream connections reconnect. To go back,
+   remove the drop-in and restart. From then on you rebuild it, not the package manager, when nginx or
+   OpenSSL 3.5 has a security fix; keep the build in a script. OpenSSL 3.5 is a long-term release.
+2. **Run nginx from a container image whose OpenSSL is 3.5 or later** (`nginx -V` inside the image says
+   which), with the same config and certificate directories mounted. Check first that the image has
+   every module your config loads.
+3. **Caddy 2.10 or later**, if you can move the config.
+4. **A load balancer or CDN in front** that terminates TLS with the hybrid group.
+
+Mail servers and other TLS listeners on the host use their own TLS library; the same probe shows what
+each one offers.
 
 The node itself sends `X-Content-Type-Options`, `X-Frame-Options` and `Referrer-Policy`, and
 `Strict-Transport-Security` when `AIMEAT_BASE_URL` is `https://`. Do not add a second copy of these at
