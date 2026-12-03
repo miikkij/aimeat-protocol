@@ -25,9 +25,21 @@ import { writeAgentFace, faceSetAnswer } from '../../services/app/agent-face-wri
 import { parseDeclaredProvenanceInput } from '../../services/ai/provenance-input.js';
 import { isForeignPrincipal, resolveIdentity } from '../../utils/gaii.js';
 import { isSameAccount } from '../../utils/same-account.js';
+import { z } from 'zod';
+import { validateBody } from '../../models/schemas.js';
+import { documentText } from '../../models/input-limits.js';
+
+/** The body: the whole face (its byte ceiling is the service's, AGENT_FACE_MAX_BYTES) and how it was made. */
+const AgentFaceWriteSchema = z.object({
+    markdown: documentText(),
+    // Parsed by parseDeclaredProvenanceInput below, which names each violation.
+    ai_provenance: z.unknown().optional(),
+    ai_provenance_id: z.string().max(100).optional(),
+});
 
 export function registerAgentFaceRoutes(router: Router, config: AimeatConfig, storage: Storage): void {
-    router.put('/v1/apps/:owner/:filename/agent-face', requireAuth(), requireExternalPrincipal(), requireScope('memory:write'), async (req, res) => {
+    router.put('/v1/apps/:owner/:filename/agent-face', requireAuth(), requireExternalPrincipal(), requireScope('memory:write'),
+        validateBody(AgentFaceWriteSchema, config.nodeId), async (req, res) => {
         const auth = req.auth!;
         const owner = String(req.params.owner ?? '');
         const ownerName = String(auth.owner ?? '');

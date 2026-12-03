@@ -1088,6 +1088,7 @@
     "src/routes/apps-cost.ts:GET:/v1/apps/cost": ["exchange:read"],
     "src/routes/apps-visitors.ts:GET:/v1/apps/visitors": ["signals:read"],
     "src/routes/apps-visitors.ts:PUT:/v1/apps/visitors/measurement": ["signals:write"],
+    "src/routes/apps/agent-face.ts:PUT:/v1/apps/:owner/:filename/agent-face": ["memory:write"],
     "src/routes/apps/agents-deploy.ts:GET:/v1/apps/:owner/:filename/agents/:agentName/instances": [],
     "src/routes/apps/agents-deploy.ts:GET:/v1/apps/:owner/:filename/agents/:agentName/status": [],
     "src/routes/apps/agents-deploy.ts:POST:/v1/apps/:owner/:filename/agents/:agentName/deploy": ["task:write"],
