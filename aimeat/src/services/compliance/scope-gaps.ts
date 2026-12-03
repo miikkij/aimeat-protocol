@@ -19,6 +19,7 @@
  *   const gaps = await scopeGaps({ storage, config }, { kind: 'organism', organismId });
  *   const all = await nodeWideScopeGaps({ storage, config });
  * @version-history
+ *   v1.4.2 — 2026-12-03 — The not-accredited gap names EU accreditation (the EU pack).
  *   v1.4.1 — 2026-11-20 — The data-map id comes from services/app/app-ref.ts (appDataMapId) instead
  *     of a regex of this file's own; no change in behaviour.
  *   v1.4.0 — 2026-11-13 — An app's register that rests on legitimate interests: a missing, unapproved,
@@ -345,7 +346,7 @@ export async function nodeOnlyGaps(deps: Deps, opts: { domainsInUse?: Set<string
   }
   for (const pack of packStatus(await readNodePolicy(storage, config.nodeId))) {
     if (!pack.top) continue;
-    out.push({ kind: 'classification-pack-not-accredited', detail: `${pack.name.en} is on up to ${pack.upTo}. This node is not an accredited system (Katakri, Traficom, NATO accreditation) for its two highest classes.`, evidence: { scope: 'node', pack: pack.id, upTo: pack.upTo } });
+    out.push({ kind: 'classification-pack-not-accredited', detail: `${pack.name.en} is on up to ${pack.upTo}. This node is not an accredited system (Katakri, Traficom approval, EU or NATO accreditation) for its two highest classes.`, evidence: { scope: 'node', pack: pack.id, upTo: pack.upTo } });
   }
   return out;
 }

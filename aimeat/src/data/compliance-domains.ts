@@ -29,6 +29,8 @@
  *   const d = complianceDomainById('health');   // { minLabel: 'erittain-luottamuksellinen', dpiaRequired: true, ... }
  *   aiModesOf(['health=local'])                 // { health: 'local' }
  * @version-history
+ *   v1.2.1 — 2026-12-03 — defence-classified names the EU classes and Council Decision 2013/488/EU;
+ *     law 588/2004 under its statute title.
  *   v1.2.0 — 2026-11-21 — The mode drop, between protect and local: identifying details removed.
  *   v1.1.0 — 2026-11-21 — RegulatedAiMode: what an outside model gets of a domain's content (plan
  *     doc-mwnnp9xz9814, feature audit item 1.3); externalAi is now the law row's suggestion.
@@ -128,9 +130,9 @@ export const COMPLIANCE_DOMAINS: readonly ComplianceDomain[] = [
   {
     id: 'defence-classified',
     name: { fi: 'Puolustus ja turvallisuusluokiteltu tieto', en: 'Defence and security-classified information', es: 'Defensa e información clasificada' },
-    laws: ['Laki julkisen hallinnon tiedonhallinnasta 906/2019 18 §', 'VNA 1101/2019', 'Laki ulkomaisista ja kansainvälisistä tietoturvallisuusvelvoitteista 588/2004'],
+    laws: ['Laki julkisen hallinnon tiedonhallinnasta 906/2019 18 §', 'VNA 1101/2019', 'Laki kansainvälisistä tietoturvallisuusvelvoitteista 588/2004', 'Council Decision 2013/488/EU'],
     minLabel: 'erittain-luottamuksellinen', dpiaRequired: false, externalAi: 'refused', mayLeaveOrganism: false,
-    requires: 'Each document has its TL or NATO class; readers need clearance and a need to know. This node is not an accredited system.',
+    requires: 'Each document has its TL, EU or NATO class; readers need clearance and a need to know. This node is not an accredited system.',
     jurisdictions: ['fi', 'eu'],
   },
   {

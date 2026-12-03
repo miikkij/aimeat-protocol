@@ -2,11 +2,11 @@
  * @file test/e2e-classification-packs.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description E2E for the TL and NATO label packs and a label that refuses an outside model (plan
+ * @description E2E for the TL, EU and NATO label packs and a label that refuses an outside model (plan
  *   doc-mvlftkh9zmc9, C3, decisions 10.4, 10.5 and 10.8):
  *     - the operator switches a pack on up to a class; a top class needs the acknowledgement that
  *       this node is not accredited (400 without it); another owner switches nothing (403);
- *     - an upper-case marking ("TL III", "NATO SECRET") raises the record it is in, the word
+ *     - an upper-case marking ("TL III", "R-UE", "NATO SECRET") raises the record it is in, the word
  *       "salainen" in lower case does not, and a marking above what is on raises to the highest on;
  *     - such a record is absent for an agent whose model runs elsewhere, on REST and the node MCP,
  *       and readable for one whose runtime report says llm "local";
@@ -15,6 +15,8 @@
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-classification-packs
  * @version-history
  *   v1.0.0 — 2026-10-23 — Initial (plan doc-mvlftkh9zmc9, C3).
+ *   v1.1.0 — 2026-12-03 — The EU pack: its markings, LIMITE as Internal, its top classes in the gaps
+ *     and the compliance catalog.
  */
 import { registerOwner, type RegisteredOwner } from './helpers/owner-login.js';
 import { makeAgent, openSession, callTool, type McpAgent, type McpSession } from './helpers/mcp-session.js';
@@ -45,7 +47,7 @@ async function call(method: 'GET' | 'POST' | 'PUT' | 'PATCH', path: string, toke
 }
 const q = (o: Record<string, string>) => new URLSearchParams(o).toString();
 
-console.log('\n=== TL and NATO label packs, and content only a local model reads (plan doc-mvlftkh9zmc9, C3) ===\n');
+console.log('\n=== TL, EU and NATO label packs, and content only a local model reads (plan doc-mvlftkh9zmc9, C3) ===\n');
 
 let op!: RegisteredOwner, alice!: RegisteredOwner;
 let far!: McpAgent, near!: McpAgent, farMcp!: McpSession;
@@ -77,9 +79,9 @@ await test('Setup: the operator turns classification on; alice has two agents', 
     farMcp = await openSession(BASE, far.token, 'packs, a model elsewhere');
 });
 
-await test('PACKS: both are off; another owner switches nothing (403)', async () => {
+await test('PACKS: TL, EU and NATO are all off; another owner switches nothing (403)', async () => {
     const list = await packs();
-    assert(list.length === 2 && list.every(p => p.on === false), `packs: ${JSON.stringify(list)}`);
+    assert(list.map(p => p.id).join() === 'tl,eu,nato' && list.every(p => p.on === false), `packs: ${JSON.stringify(list)}`);
     const r = await call('PUT', '/v1/classification/packs', alice.token, { pack: 'tl', on: true });
     assert(r.status === 403, `alice: ${r.status} ${JSON.stringify(r.body?.error)}`);
     assert((await packOf('tl')).on === false, 'POSITIVE CONTROL, still off');
@@ -136,6 +138,41 @@ await test('NATO: up to NATO SECRET with the acknowledgement; the marking raises
     assert(ns?.data?.label === 'nato-secret', `NATO SECRET: ${JSON.stringify(ns?.data ?? ns?.error)}`);
     const g = await call('GET', '/v1/compliance/gaps', op.token);
     assert(g.status === 200 && (g.body.data.gaps as Body[]).some(x => x.kind === 'classification-pack-not-accredited' && x.evidence?.pack === 'nato'), `gaps: ${JSON.stringify((g.body?.data?.gaps ?? []).map((x: Body) => x.kind))}`);
+});
+
+await test('EU ON: by default up to CONFIDENTIEL UE; up to SECRET UE is refused without the acknowledgement (400)', async () => {
+    const r = await call('PUT', '/v1/classification/packs', op.token, { pack: 'eu', on: true });
+    assert(r.status === 200 && r.body.data.pack.upTo === 'eu-confidential' && r.body.data.pack.top === false, `on: ${r.status} ${JSON.stringify(r.body?.data?.pack ?? r.body?.error)}`);
+    const top = await call('PUT', '/v1/classification/packs', op.token, { pack: 'eu', on: true, upTo: 'eu-secret' });
+    assert(top.status === 400 && top.body.error.code === 'ACKNOWLEDGEMENT_REQUIRED', `top: ${top.status} ${JSON.stringify(top.body?.error)}`);
+    assert((await packOf('eu')).upTo === 'eu-confidential', 'POSITIVE CONTROL, still up to CONFIDENTIEL UE');
+});
+
+await test('EU MARKINGS: "R-UE" and "CONFIDENTIEL UE" raise; "EU SECRET" raises to the highest on; LIMITE only to Internal', async () => {
+    const r = await writeAndLabel(far, `pk.eur.${stamp}`, 'R-UE/EU-R\nCouncil working paper', 'eu-restricted');
+    assert(r?.data?.label === 'eu-restricted' && r.data.source === 'rule', `R-UE: ${JSON.stringify(r?.data ?? r?.error)}`);
+    const c = await writeAndLabel(far, `pk.euc.${stamp}`, 'CONFIDENTIEL UE / EU CONFIDENTIAL\nNegotiation brief', 'eu-confidential');
+    assert(c?.data?.label === 'eu-confidential', `CONFIDENTIEL UE: ${JSON.stringify(c?.data ?? c?.error)}`);
+    const s = await writeAndLabel(far, `pk.eus.${stamp}`, 'SECRET UE / EU SECRET\nAnnex', 'eu-confidential');
+    assert(s?.data?.label === 'eu-confidential', `above what is on: ${JSON.stringify(s?.data ?? s?.error)}`);
+    const l = await writeAndLabel(far, `pk.eul.${stamp}`, 'LIMITE\nDraft council conclusions', 'sisainen');
+    assert(l?.data?.label === 'sisainen', `LIMITE: ${JSON.stringify(l?.data ?? l?.error)}`);
+    const read = await call('GET', `/v1/memory/${encodeURIComponent(`pk.euc.${stamp}`)}`, far.token);
+    assert(read.status === 404, `an EU record is absent for a model elsewhere: ${read.status}`);
+    const limite = await call('GET', `/v1/memory/${encodeURIComponent(`pk.eul.${stamp}`)}`, far.token);
+    assert(limite.status === 200, `POSITIVE CONTROL, LIMITE stays readable: ${limite.status}`);
+});
+
+await test('EU TOP: up to TRÈS SECRET UE with the acknowledgement; the node\'s gaps and the compliance catalog name the EU pack', async () => {
+    const r = await call('PUT', '/v1/classification/packs', op.token, { pack: 'eu', on: true, upTo: 'eu-top-secret', acknowledgeNotAccredited: true });
+    assert(r.status === 200 && r.body.data.pack.top === true && r.body.data.pack.upTo === 'eu-top-secret', `on: ${r.status} ${JSON.stringify(r.body?.data?.pack ?? r.body?.error)}`);
+    const ts = await writeAndLabel(far, `pk.eut.${stamp}`, 'TRÈS SECRET UE / EU TOP SECRET\nPlan', 'eu-top-secret');
+    assert(ts?.data?.label === 'eu-top-secret', `TRÈS SECRET UE: ${JSON.stringify(ts?.data ?? ts?.error)}`);
+    const g = await call('GET', '/v1/compliance/gaps', op.token);
+    assert(g.status === 200 && (g.body.data.gaps as Body[]).some(x => x.kind === 'classification-pack-not-accredited' && x.evidence?.pack === 'eu'), `gaps: ${JSON.stringify((g.body?.data?.gaps ?? []).map((x: Body) => x.evidence?.pack ?? x.kind))}`);
+    const cat = await call('GET', '/v1/compliance/catalog', op.token);
+    const eu = (cat.body?.data?.packs as Body[] | undefined)?.find(p => p.id === 'eu');
+    assert(cat.status === 200 && eu?.on === true && eu.top === true, `catalog: ${cat.status} ${JSON.stringify(eu)}`);
 });
 
 await test('OFF: switching TL off retires its classes and keeps the records as protected as they were', async () => {

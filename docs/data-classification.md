@@ -76,24 +76,31 @@ everything that has a label. Only agents have one: a personal access token, an e
 visitor from another node are not limited this way
 (`aimeat/src/services/classification/clearance.ts`).
 
-### Security class packs (TL and NATO)
+### Security class packs (TL, EU and NATO)
 
-The operator switches two packs on from the admin Security page, or with `PUT /v1/classification/packs`
+The operator switches three packs on from the admin Security page, or with `PUT /v1/classification/packs`
 (`aimeat_classification` action `pack_set`):
 
 | Pack | Classes, lowest first | Rank |
 |---|---|---|
 | `tl` (Finnish security classes, laki 906/2019, VNA 1101/2019) | TL IV Käyttö rajoitettu, TL III Luottamuksellinen, TL II Salainen, TL I Erittäin salainen | 40, 50, 60, 70 |
-| `nato` | NATO RESTRICTED, NATO CONFIDENTIAL, NATO SECRET, COSMIC TOP SECRET | 45, 55, 65, 75 |
+| `eu` (EU classified information, Council Decision 2013/488/EU, laki 588/2004) | RESTREINT UE / EU RESTRICTED, CONFIDENTIEL UE / EU CONFIDENTIAL, SECRET UE / EU SECRET, TRÈS SECRET UE / EU TOP SECRET | 43, 53, 63, 73 |
+| `nato` (NATO Security Policy C-M(2002)49, laki 588/2004) | NATO RESTRICTED, NATO CONFIDENTIAL, NATO SECRET, COSMIC TOP SECRET | 45, 55, 65, 75 |
+
+An EU or NATO class sits above its TL counterpart, as the Ministry for Foreign Affairs' handling guide
+for international classified information (2024) pairs them: RESTRICTED with TL IV, CONFIDENTIAL with
+TL III, SECRET with TL II, and TOP SECRET with TL I.
 
 Every class: an AI sees it with a warning and only a `local` model (above) reads it, every use is
 audited, it never leaves its organism, lowering needs a reason, and it is shown to at most the
 organism's members. The need to know is the label's reader list (a group of cleared people). A pack's
-rules recognise its markings in upper case ("TL III", "ST II", "KÄYTTÖ RAJOITETTU", "NATO SECRET",
-"COSMIC TOP SECRET"), never the bare words LUOTTAMUKSELLINEN or SALAINEN. A pack is switched on up to
-a class (`upTo`); a marking above it raises content to the highest class that is on. The two highest
-classes of each pack need the operator's acknowledgement that this node is not an accredited system
-(Katakri, Traficom approval, NATO accreditation), and the compliance report warns for as long as they
+rules recognise its markings in upper case ("TL III", "ST II", "KÄYTTÖ RAJOITETTU", "SECRET UE",
+"EU SECRET", "S-UE", "EU-S", "NATO SECRET", "COSMIC TOP SECRET"), never the bare words
+LUOTTAMUKSELLINEN or SALAINEN. "LIMITE" (EU) and "NATO UNCLASSIFIED" are distribution markings, not
+classes, and raise content to Internal only. A pack is switched on up to a class (`upTo`); a marking
+above it raises content to the highest class that is on. The two highest classes of each pack need
+the operator's acknowledgement that this node is not an accredited system (Katakri, Traficom
+approval, EU or NATO accreditation), and the compliance report warns for as long as they
 are on. Switching a pack off retires its classes with every field kept, so labelled content stays as
 protected as it was. Source: `aimeat/src/data/classification-packs.ts`. Policies are kept at three levels, node, owner and organism, and a
 lower level can only make the node's policy stricter (`aimeat/src/services/classification/levels.ts`).

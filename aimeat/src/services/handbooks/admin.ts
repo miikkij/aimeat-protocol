@@ -6,6 +6,7 @@
  *   list mirrors MCP_SURFACES.admin. Operator/owner governance — the operator tools are offered only
  *   to an operator's agent holding the operator:admin permission, and ask again at call time.
  * @version-history
+ *   v1.47.1 -- 2026-12-03 -- Security classes: the EU pack beside TL and NATO.
  *   v1.47.0 -- 2026-12-01 -- Apps on their own domains: aimeat_admin_domains, aimeat_admin_domain_decide.
  *   v1.46.1 -- 2026-11-27 -- An operator service's id is reserved for it while the entry exists; a refused
  *     request from the service is answered OPERATOR_SERVICE_REFUSED and stored nowhere.
@@ -336,13 +337,15 @@ database. \`takes: { min_mb, kinds }\` on \`aimeat_admin_file_store_set\` sets i
 \`file_store.min_mb\` and \`file_store.kinds\` for the environment's store. A file a store holds and no
 longer takes moves to the database by itself, once after start and then daily.
 
-**Security classes (operator).** \`aimeat_classification\` with \`action: "pack_list"\` shows the two
-label packs, the Finnish security classes (TL IV to TL I) and the NATO classes (NATO RESTRICTED to
-COSMIC TOP SECRET), and \`pack_set\` (\`pack\`, \`on\`, \`up_to\`) switches one on up to a class. The
-two highest classes of each need \`acknowledge_not_accredited: true\`: tell the operator first that
-this node is not an accredited system (Katakri, Traficom, NATO), and set it only when they say so.
-Every class reaches only a model on this machine (\`externalAi: refused\`), never leaves its
-organism and is audited; the markings in upper case ("TL III", "NATO SECRET") raise what they are in.
+**Security classes (operator).** \`aimeat_classification\` with \`action: "pack_list"\` shows the three
+label packs, the Finnish security classes (TL IV to TL I), the EU classes (RESTREINT UE / EU
+RESTRICTED to TRÈS SECRET UE / EU TOP SECRET) and the NATO classes (NATO RESTRICTED to COSMIC TOP
+SECRET), and \`pack_set\` (\`pack\` tl, eu or nato, \`on\`, \`up_to\`) switches one on up to a class.
+The two highest classes of each need \`acknowledge_not_accredited: true\`: tell the operator first
+that this node is not an accredited system (Katakri, Traficom approval, EU or NATO accreditation),
+and set it only when they say so. Every class reaches only a model on this machine
+(\`externalAi: refused\`), never leaves its organism and is audited; the markings in upper case
+("TL III", "EU SECRET", "NATO SECRET") raise what they are in.
 
 **Records of processing (operator).** \`aimeat_compliance_register_read\` with \`part: "catalog"\`
 lists the data domains, the frameworks with their questions and the packs. \`part: "registers_draft"\`

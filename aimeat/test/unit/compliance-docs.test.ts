@@ -4,12 +4,13 @@
  * SPDX-License-Identifier: MIT
  * @description The pure parts of plan doc-mvlftkh9zmc9: the catalog's list of compliance documents
  *   is the service's list; a document key goes to its scope and back; an unanswered framework is
- *   unclassified, never "does not apply"; the TL and NATO markings are recognised in upper case only
+ *   unclassified, never "does not apply"; the TL, EU and NATO markings are recognised in upper case only
  *   and not inside one another; a label that refuses an outside model stays refused through a lower
  *   level, and allowing it again is a weaker field; a model reference is local only as `local:`.
  * @usage cd aimeat && pnpm exec vitest run test/unit/compliance-docs.test.ts
  * @version-history
  *   v1.0.0 — 2026-10-23 — Initial (plan doc-mvlftkh9zmc9).
+ *   v1.1.0 — 2026-12-03 — The EU markings, and LIMITE as a distribution marking.
  */
 import { describe, it, expect } from 'vitest';
 import { COMPLIANCE_DOC_KINDS } from '../../src/services/compliance/docs-schemas.js';
@@ -51,7 +52,7 @@ describe('frameworks', () => {
     });
 });
 
-describe('TL and NATO markings', () => {
+describe('TL, EU and NATO markings', () => {
     const rules = CLASSIFICATION_PACKS.flatMap(p => p.rules);
     const hit = (text: string) => rules.filter(r => new RegExp(r.pattern, r.flags).test(text)).map(r => r.minLabel);
 
@@ -66,11 +67,21 @@ describe('TL and NATO markings', () => {
         expect(hit('NATO UNCLASSIFIED')).toEqual(['sisainen']);
     });
 
-    it('finds nothing in lower case, in ordinary words, or in a business label', () => {
-        for (const t of ['tl iii', 'salainen', 'LUOTTAMUKSELLINEN', 'FIRST IV', 'nato secret', 'STILL']) expect(hit(t)).toEqual([]);
+    it('finds each EU class by its French and English name and its two abbreviations', () => {
+        for (const t of ['RESTREINT UE', 'EU RESTRICTED', 'R-UE', 'EU-R']) expect(hit(t)).toEqual(['eu-restricted']);
+        for (const t of ['CONFIDENTIEL UE', 'EU CONFIDENTIAL', 'C-UE', 'EU-C']) expect(hit(t)).toEqual(['eu-confidential']);
+        for (const t of ['SECRET UE', 'EU SECRET', 'S-UE', 'EU-S']) expect(hit(t)).toEqual(['eu-secret']);
+        for (const t of ['TRÈS SECRET UE', 'TRES SECRET UE', 'EU TOP SECRET', 'TS-UE', 'EU-TS']) expect(hit(t)).toEqual(['eu-top-secret']);
+        expect(hit('RESTREINT UE / EU RESTRICTED')).toEqual(['eu-restricted']);
+        expect(hit('LIMITE')).toEqual(['sisainen']);
     });
 
-    it('a node policy with both packs on validates: one label per rank', () => {
+    it('finds nothing in lower case, in ordinary words, or in a business label', () => {
+        for (const t of ['tl iii', 'salainen', 'LUOTTAMUKSELLINEN', 'FIRST IV', 'nato secret', 'STILL',
+            'secret ue', 'eu restricted', 'EU-RAHOITUS', 'EU-CERT', 'EU-SOPIMUS', 'ABC-UE', 'DATE LIMITED', 'LIMITES']) expect(hit(t)).toEqual([]);
+    });
+
+    it('a node policy with every pack on validates: one label per rank', () => {
         const p = defaultPolicy();
         p.labels.push(...CLASSIFICATION_PACKS.flatMap(pk => pk.labels.map(({ top: _t, ...l }) => l)));
         p.rules.push(...rules);

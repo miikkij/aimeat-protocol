@@ -2586,7 +2586,7 @@
       },
       "packs": {
         "title": "Clases de seguridad",
-        "lead": "Las clases de seguridad finlandesas TL IV, TL III, TL II y TL I, y las clases de la OTAN. El contenido con una de estas clases solo lo lee un modelo en esta máquina, nunca sale de su lugar compartido y cada uso queda registrado. Una marca en mayúsculas, como \"TL III\" o \"NATO SECRET\", sube la clasificación del contenido en el que aparece.",
+        "lead": "Las clases de seguridad finlandesas TL IV, TL III, TL II y TL I, las clases de la UE y las clases de la OTAN. El contenido con una de estas clases solo lo lee un modelo en esta máquina, nunca sale de su lugar compartido y cada uso queda registrado. Una marca en mayúsculas, como \"TL III\", \"EU SECRET\" o \"NATO SECRET\", sube la clasificación del contenido en el que aparece.",
         "upTo": "Clase más alta",
         "acknowledge": "Entiendo que esta instalación no es un sistema acreditado para esta clase.",
         "on": "Activar",
@@ -2601,7 +2601,7 @@
         "switchedOn": "Activadas.",
         "switchedOff": "Desactivadas. El contenido que tiene una de estas clases la conserva.",
         "failed": "El cambio no se guardó.",
-        "notAccredited": "Esta instalación marca y restringe el contenido clasificado. No es un sistema acreditado para ese contenido (Katakri, Traficom, OTAN)."
+        "notAccredited": "Esta instalación marca y restringe el contenido clasificado. No es un sistema acreditado para ese contenido (Katakri, Traficom, UE, OTAN)."
       }
     },
     "ext": {
@@ -4918,7 +4918,7 @@
         "shares-open-only": "Aquí cuenta como pública una página de un espacio de trabajo compartida con un enlace abierto. Una página compartida con contraseña o solo con cuentas que iniciaron sesión no cuenta: quienes la leen no son el público en general, así que no necesita la etiqueta de IA y no se cuenta como pública.",
         "registers-are-statements": "Los registros de actividades de tratamiento, las evaluaciones de impacto y las respuestas sobre normas son lo que escribieron el operador, los administradores de los lugares compartidos y los dueños de las aplicaciones. Aquí se contrastan con lo que registra esta instalación (mapas de datos, clasificaciones, plazos). No se pueden contrastar con la realidad.",
         "external-ai-claim-unverified": "Un agente que declara un modelo local lee contenido cuya clasificación rechaza un modelo externo. Esta instalación anota esa declaración y no puede comprobarla. Se da por hecho que un modelo cuyo nombre empieza por local: funciona en esta máquina.",
-        "not-accredited": "Las clases TL y OTAN marcan, reconocen y restringen el contenido clasificado. No convierten esta instalación en un sistema acreditado (Katakri, aprobación de Traficom, acreditación de la OTAN).",
+        "not-accredited": "Las clases TL, UE y OTAN marcan, reconocen y restringen el contenido clasificado. No convierten esta instalación en un sistema acreditado (Katakri, aprobación de Traficom, acreditación de la UE o de la OTAN).",
         "app-scan-listed-only": "El informe lee los mapas de datos de las aplicaciones que muestra el catálogo y de toda aplicación con un registro. Una aplicación no listada u oculta solo se lee cuando tiene un registro.",
         "federation-peers-not-processors": "Las instalaciones socias no están en la lista de encargados. Una copia que va a otra instalación la detiene su clasificación (no puede salir de su lugar compartido) y no se anota como transferencia."
       },
@@ -5197,6 +5197,7 @@
         },
         "pack": {
           "tl": "TL",
+          "eu": "UE",
           "nato": "OTAN"
         },
         "kind": {

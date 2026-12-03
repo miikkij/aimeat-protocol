@@ -3447,7 +3447,7 @@
       },
       "packs": {
         "title": "Security classes",
-        "lead": "The Finnish security classes TL IV, TL III, TL II and TL I, and the NATO classes. Content with one of these classes is read only by a model on this machine, never leaves its organism, and every use is logged. A marking in upper case, such as \"TL III\" or \"NATO SECRET\", raises the content it is in.",
+        "lead": "The Finnish security classes TL IV, TL III, TL II and TL I, the EU classes and the NATO classes. Content with one of these classes is read only by a model on this machine, never leaves its organism, and every use is logged. A marking in upper case, such as \"TL III\", \"EU SECRET\" or \"NATO SECRET\", raises the content it is in.",
         "upTo": "Highest class",
         "acknowledge": "I understand that this installation is not an accredited system for this class.",
         "on": "Switch on",
@@ -3462,7 +3462,7 @@
         "switchedOn": "Switched on.",
         "switchedOff": "Switched off. Content that has one of these classes keeps it.",
         "failed": "The change was not saved.",
-        "notAccredited": "This installation marks and restricts classified content. It is not an accredited system for it (Katakri, Traficom, NATO)."
+        "notAccredited": "This installation marks and restricts classified content. It is not an accredited system for it (Katakri, Traficom, EU, NATO)."
       }
     },
     "ext": {
@@ -5935,7 +5935,7 @@
         "shares-open-only": "A workspace page shared on an open link counts as public here. A page shared behind a password or only with signed-in accounts does not: its readers are not the general public, so it owes no AI label and is not counted as public.",
         "registers-are-statements": "The records of processing, the impact assessments and the answers about laws are what the operator, the admins of shared places and app owners wrote. They are checked here against what this installation records (data maps, classifications, deadlines). They cannot be checked against the world.",
         "external-ai-claim-unverified": "An agent that reports a local model reads content whose classification refuses an outside model. This installation records that report and cannot check it. A model named local: is taken to run on this machine.",
-        "not-accredited": "The TL and NATO classes mark, recognise and restrict classified content. They do not make this installation an accredited system (Katakri, Traficom approval, NATO accreditation).",
+        "not-accredited": "The TL, EU and NATO classes mark, recognise and restrict classified content. They do not make this installation an accredited system (Katakri, Traficom approval, EU or NATO accreditation).",
         "app-scan-listed-only": "The report reads the data maps of the apps the catalogue lists, and of every app with a register. An unlisted or hidden app is read only when it has a register.",
         "federation-peers-not-processors": "Partner installations are not in the list of processors. A copy that goes to another installation is stopped by its classification (it may not leave its shared place), not recorded as a transfer."
       },
@@ -6125,6 +6125,7 @@
         },
         "pack": {
           "tl": "TL",
+          "eu": "EU",
           "nato": "NATO"
         },
         "kind": {

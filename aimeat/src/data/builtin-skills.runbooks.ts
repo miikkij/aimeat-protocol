@@ -12,6 +12,7 @@
  * @usage
  *   import { RUNBOOK_SKILL_ENTRIES } from './builtin-skills.runbooks.js';
  * @version-history
+ *   2026-12-03 -- The EU security classes join TL and NATO among the classes an outside model never reads.
  *   2026-12-02 -- manage-my-agents: an agent made from an approved proposal starts by itself, and a
  *     task that waits for the owner is in aimeat_home_waiting as kind agent_task.
  *   2026-11-27 -- node-operations: an operator service's id is reserved for it while the entry exists.
@@ -425,7 +426,7 @@ flowchart LR
   when that organism gives the agent access. An organism that admits only the agents on its list leaves
   its records out for every other agent, in a read and in a list, as a read of the key itself does;
   the fix is that the owner adds the agent in the Agents section of the organism's page, not another
-  permission. Content whose classification refuses an outside model (every TL and NATO class, and
+  permission. Content whose classification refuses an outside model (every TL, EU and NATO class, and
   what a register with health, biometric, defence or export-controlled data raises) is absent for
   every agent whose model runs somewhere else, whatever its permissions. Only an agent whose runtime
   report says \`llm: "local"\` (its model runs on its own machine, \`aimeat_agent_runtime_report\`)

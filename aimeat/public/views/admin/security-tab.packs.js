@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description The admin Security page's security classes (plan doc-mvlftkh9zmc9, C7.5): the Finnish
- *   classes (TL IV to TL I) and the NATO classes, each pack with the classes that are on, a choice of
+ *   classes (TL IV to TL I), the EU classes and the NATO classes, each pack with the classes that are on, a choice of
  *   the highest class to switch on, and Switch on / Switch off. GET and PUT /v1/classification/packs,
  *   the same service the MCP tool's pack_list and pack_set call.
  *
@@ -14,6 +14,7 @@
  * @usage imported by security-tab.js
  * @version-history
  *   v1.0.0 — 2026-10-24 — Initial (plan doc-mvlftkh9zmc9, C7.5).
+ *   v1.0.1 — 2026-12-03 — The EU pack is listed between TL and NATO; nothing in this file names a pack.
  */
 import { h } from 'preact';
 import { useState, useEffect, useCallback } from 'preact/hooks';

@@ -3491,7 +3491,7 @@
       },
       "packs": {
         "title": "Turvallisuusluokat",
-        "lead": "Suomen turvallisuusluokat TL IV, TL III, TL II ja TL I sekä NATO-luokat. Sisältöä, jolla on jokin näistä luokista, lukee vain tällä koneella toimiva malli. Sisältö ei lähde organismista, ja jokainen käyttö kirjataan. Isoilla kirjaimilla kirjoitettu merkintä, kuten \"TL III\" tai \"NATO SECRET\", nostaa sen sisällön luokkaa, jossa merkintä on.",
+        "lead": "Suomen turvallisuusluokat TL IV, TL III, TL II ja TL I sekä EU- ja NATO-luokat. Sisältöä, jolla on jokin näistä luokista, lukee vain tällä koneella toimiva malli. Sisältö ei lähde organismista, ja jokainen käyttö kirjataan. Isoilla kirjaimilla kirjoitettu merkintä, kuten \"TL III\", \"EU SECRET\" tai \"NATO SECRET\", nostaa sen sisällön luokkaa, jossa merkintä on.",
         "upTo": "Ylin luokka",
         "acknowledge": "Ymmärrän, että tätä asennusta ei ole hyväksytty tämän luokan tiedoille.",
         "on": "Kytke päälle",
@@ -3506,7 +3506,7 @@
         "switchedOn": "Kytketty päälle.",
         "switchedOff": "Kytketty pois. Sisältö, jolla on jokin näistä luokista, säilyttää luokkansa.",
         "failed": "Muutosta ei tallennettu.",
-        "notAccredited": "Tämä asennus merkitsee ja rajoittaa luokiteltua sisältöä. Sitä ei ole hyväksytty luokitellun tiedon käsittelyyn (Katakri, Traficom, NATO)."
+        "notAccredited": "Tämä asennus merkitsee ja rajoittaa luokiteltua sisältöä. Sitä ei ole hyväksytty luokitellun tiedon käsittelyyn (Katakri, Traficom, EU, NATO)."
       }
     },
     "ext": {
@@ -5984,7 +5984,7 @@
         "shares-open-only": "Työtilan sivu, joka on jaettu avoimella linkillä, lasketaan tässä julkiseksi. Salasanan taakse tai vain kirjautuneille jaettua sivua ei lasketa: sen lukijat eivät ole suurta yleisöä, joten sivulle ei tarvita tekoälymerkintää eikä sitä lasketa julkiseksi.",
         "registers-are-statements": "Selosteet, vaikutustenarvioinnit ja vastaukset säädösten kysymyksiin ovat sitä, mitä ylläpitäjä, yhteisten paikkojen ylläpitäjät ja sovellusten omistajat kirjoittivat. Ne verrataan täällä siihen, mitä tämä asennus kirjaa (datakartat, luokitukset, määräajat). Todellisuuteen niitä ei voi verrata.",
         "external-ai-claim-unverified": "Agentti, joka ilmoittaa paikallisen mallin, lukee sisältöä, jonka luokitus estää ulkoisen mallin. Tämä asennus kirjaa ilmoituksen mutta ei voi tarkistaa sitä. Mallin, jonka nimi alkaa local:, oletetaan toimivan tällä koneella.",
-        "not-accredited": "TL- ja NATO-luokat merkitsevät, tunnistavat ja rajoittavat luokiteltua sisältöä. Ne eivät tee tästä asennuksesta hyväksyttyä järjestelmää (Katakri, Traficomin hyväksyntä, NATO-akkreditointi).",
+        "not-accredited": "TL-, EU- ja NATO-luokat merkitsevät, tunnistavat ja rajoittavat luokiteltua sisältöä. Ne eivät tee tästä asennuksesta hyväksyttyä järjestelmää (Katakri, Traficomin hyväksyntä, EU- tai NATO-akkreditointi).",
         "app-scan-listed-only": "Raportti lukee niiden sovellusten datakartat, jotka luettelo näyttää, sekä jokaisen sovelluksen, jolla on rekisteri. Sovellus, joka ei ole listalla tai on piilotettu, luetaan vain, jos sillä on rekisteri.",
         "federation-peers-not-processors": "Kumppaniasennukset eivät ole käsittelijöiden luettelossa. Toiseen asennukseen lähtevän kopion pysäyttää sen luokitus (se ei saa lähteä yhteisestä paikastaan). Sitä ei kirjata siirroksi."
       },
@@ -6263,6 +6263,7 @@
         },
         "pack": {
           "tl": "TL",
+          "eu": "EU",
           "nato": "NATO"
         },
         "kind": {

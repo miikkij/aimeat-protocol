@@ -7,6 +7,7 @@
  *   and the other surface handbooks so they never get tangled). Tool list mirrors
  *   src/tool-catalog/surfaces.ts → MCP_SURFACES.agent.
  * @version-history
+ *   v1.93.1 -- 2026-12-03 -- The EU security classes refuse an outside model, as TL and NATO do.
  *   v1.93.0 -- 2026-12-02 -- What the law still asks of the owner's apps: aimeat_app_manage action compliance.
  *   v1.92.0 -- 2026-12-01 -- An app on its own domain: aimeat_app_domain_add, _status, _check, _set, _remove.
  *   v1.91.0 -- 2026-11-28 -- A Google calendar: google-calendar reads the main calendar, over REST read/events.
@@ -333,7 +334,7 @@ service), what a classification hides from AI stays behind, and so does an organ
 may not leave it; the answer names each item. Only your owner can make an exception, signed in
 themselves in their Data Wallet with a written reason, so tell them what you wanted to send and why;
 \`exception_set\` answers \`PERSON_REQUIRED\` for you, and \`exception_list\` shows the exceptions and
-their reasons. Some classifications (every TL and NATO class, and what a register with health,
+their reasons. Some classifications (every TL, EU and NATO class, and what a register with health,
 biometric, defence or export-controlled data raises) refuse an outside model: such content is absent
 for you unless your runtime report says your model runs on your own machine
 (\`llm: "local"\` in \`PATCH /v1/agents/{name}/runtime-source\`), and no exception opens it. When an organism's

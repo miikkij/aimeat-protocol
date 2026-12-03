@@ -233,7 +233,7 @@ export function classificationRouter(config: AimeatConfig, storage: Storage): Ro
     } catch (err) { fail(res, err); }
   });
 
-  // The TL and NATO label packs (plan doc-mvlftkh9zmc9, C3.2): which are on, and switching one.
+  // The TL, EU and NATO label packs (plan doc-mvlftkh9zmc9, C3.2): which are on, and switching one.
   // Anyone signed in reads them, as the node policy; switching one is a node policy write.
   router.get('/v1/classification/packs', requireAuth(), requireScope('memory:read'), async (_req, res) => {
     try {

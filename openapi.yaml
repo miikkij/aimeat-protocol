@@ -21717,11 +21717,12 @@ paths:
   /v1/classification/packs:
     get:
       operationId: listClassificationPacks
-      summary: The classification label packs (TL, NATO) and which of their classes are on
+      summary: The classification label packs (TL, EU, NATO) and which of their classes are on
       tags: [Classification]
       description: >
-        The Finnish security classes (TL IV to TL I) and the NATO classes (NATO RESTRICTED to COSMIC
-        TOP SECRET) the operator can switch on in the node policy. Each pack names its classes, which
+        The Finnish security classes (TL IV to TL I), the EU classes (RESTREINT UE / EU RESTRICTED to
+        TRÈS SECRET UE / EU TOP SECRET) and the NATO classes (NATO RESTRICTED to COSMIC TOP SECRET)
+        the operator can switch on in the node policy. Each pack names its classes, which
         are on, the highest one that is on (`upTo`), and whether a top class is on (`top`). Anyone
         signed in reads it, as the node policy. The MCP tool aimeat_classification action pack_list
         answers the same.
@@ -21740,11 +21741,11 @@ paths:
         A node policy write, so the operator, or their agent with operator:admin; an AI's change that
         gives protection away waits for the operator in person (PERSON_APPROVES). On adds the pack's
         labels up to `upTo` (default: the highest that is not one of the two top classes) and the
-        detection rules that recognise its markings in upper case ("TL III", "NATO SECRET"); a
-        marking above `upTo` raises content to `upTo`. Every class refuses an outside model
-        (externalAi refused), never leaves its organism, is audited, shows an AI a warning and is
-        shown to at most the organism's members. A top class (TL II, TL I, NATO SECRET, COSMIC TOP
-        SECRET) needs `acknowledgeNotAccredited: true`, because this node is not an accredited
+        detection rules that recognise its markings in upper case ("TL III", "EU SECRET",
+        "NATO SECRET"); a marking above `upTo` raises content to `upTo`. Every class refuses an
+        outside model (externalAi refused), never leaves its organism, is audited, shows an AI a
+        warning and is shown to at most the organism's members. A top class (TL II, TL I, SECRET UE,
+        TRÈS SECRET UE, NATO SECRET, COSMIC TOP SECRET) needs `acknowledgeNotAccredited: true`, because this node is not an accredited
         system (400 ACKNOWLEDGEMENT_REQUIRED). Off retires the pack's labels with every field kept
         and takes its rules out, so content that has one stays as protected as it was.
       security:
@@ -21757,9 +21758,9 @@ paths:
               type: object
               required: [pack, on]
               properties:
-                pack: { type: string, enum: [tl, nato] }
+                pack: { type: string, enum: [tl, eu, nato] }
                 on: { type: boolean }
-                upTo: { type: string, description: 'The highest class to switch on, e.g. tl-iii or nato-confidential.' }
+                upTo: { type: string, description: 'The highest class to switch on, e.g. tl-iii, eu-confidential or nato-confidential.' }
                 acknowledgeNotAccredited: { type: boolean }
                 humanSaid: { type: string, description: "The person's own words, when an AI relays their instruction." }
       responses:

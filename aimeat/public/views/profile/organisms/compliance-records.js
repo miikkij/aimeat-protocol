@@ -19,6 +19,7 @@
  * @structure recordsGaps() · gapNames() · buildOrganismRecordsPrompt() · OrganismRecords({ org, canEdit, num, first })
  * @usage imported by views/profile/organisms/home-settings.js and views/admin/compliance-tab.records.js
  * @version-history
+ *   v1.1.2 — 2026-12-03 — A security class pack's gap is named by the pack's word (TL, EU, NATO), not its id.
  *   v1.1.1 — 2026-11-28 — The prompt copies under common.copyForAi, the one name of a prompt copy;
  *     organisms.records.copy had the same words.
  *   v1.1.0 — 2026-11-13 — The reading order names the balancing test gaps.
@@ -56,6 +57,7 @@ export function gapName(ev) { return nameOf(ev); }
 function nameOf(ev) {
   if (!ev) return '';
   if (ev.framework) return tOr(`admin.compliance.records.framework.${ev.framework}`, ev.framework);
+  if (ev.pack) return tOr(`admin.compliance.records.pack.${ev.pack}`, ev.pack);
   return ev.title || ev.name || ev.subject || ev.app || ev.register || ev.pack || ev.request || ev.dpia || '';
 }
 

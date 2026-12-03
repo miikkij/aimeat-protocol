@@ -22,6 +22,7 @@
  *     personal data and its AI use (compliance-apps-overview.ts), for the report's app table.
  *   v1.1.0 — 2026-10-26 — registers.drafts counts the registers the node can draft where none is
  *     stored, so a node that stored none shows what it holds rather than 0.
+ *   v1.0.2 — 2026-12-03 — The not-accredited limit names the EU pack.
  *   v1.0.1 — 2026-10-25 — The limit app-scan-listed-only is gone: the scan reads every app now.
  *   v1.0.0 — 2026-10-23 — Initial (plan doc-mvlftkh9zmc9, C1.5, C3.6, C4, C5, C6, C7).
  */
@@ -73,7 +74,7 @@ export const PROCESSING_LIMITS = [
   },
   {
     code: 'not-accredited',
-    text: 'The TL and NATO label packs mark, recognise and restrict classified content. They do not make this node an accredited system (Katakri, Traficom approval, NATO accreditation).',
+    text: 'The TL, EU and NATO label packs mark, recognise and restrict classified content. They do not make this node an accredited system (Katakri, Traficom approval, EU or NATO accreditation).',
   },
   {
     code: 'federation-peers-not-processors',
