@@ -2,7 +2,7 @@
  * @file test/unit/pqc-crypto-posture.test.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description The post-quantum block of the security overview (services/crypto-posture.ts).
+ * @description The post-quantum block of the security overview (services/security/crypto-posture.ts).
  *
  *   WHAT THIS PINS (wish-ask-your-ai-whether-the-node-is-post-quantum-safe-crypto-sta).
  *   - The TLS probe tells a TLS edge that accepts X25519MLKEM768 from one that offers X25519 only,
@@ -21,7 +21,7 @@ import type { AddressInfo } from 'node:net';
 import { rmSync, existsSync } from 'node:fs';
 import { requirePostgresWhenAsked } from './postgres-arm.js';
 import { FAKE_IDP } from '../helpers/fake-saml-idp.js';
-import { probeHybridKeyExchange, buildPostQuantumPosture, type KeyExchangeProbe } from '../../src/services/crypto-posture.js';
+import { probeHybridKeyExchange, buildPostQuantumPosture, type KeyExchangeProbe } from '../../src/services/security/crypto-posture.js';
 import { generateKeyPair } from '../../src/auth/keypair.js';
 import { deriveNodeMlDsaKey } from '../../src/auth/node-pq-key.js';
 import { createStorage } from '../../src/storage/storage-factory.js';

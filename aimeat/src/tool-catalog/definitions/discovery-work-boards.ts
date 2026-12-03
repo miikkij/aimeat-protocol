@@ -6,7 +6,7 @@
  *   One slice of CLI_FALLBACK_TOOL_DEFINITIONS; re-assembled in order by definitions.ts.
  * @version-history
  *   2026-12-03 — aimeat_admin_security_overview names post_quantum: the node's keys, its TLS edge's hybrid
- *     key exchange and the pinned peers (services/crypto-posture.ts).
+ *     key exchange and the pinned peers (services/security/crypto-posture.ts).
  *   2026-11-25 — The three aimeat_datapackage_* descriptions end with DATA_PACKAGE_KIND and
  *     aimeat_admin_knowledge's with KNOWLEDGE_PACKAGE_KIND (./package-kinds.ts).
  *   2026-11-21 — aimeat_admin_incident_resolve names the workspace_write_role incident and "enforce".

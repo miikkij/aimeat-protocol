@@ -27,7 +27,7 @@
  * @usage
  *   const overview = await buildSecurityOverview(config, storage);
  * @version-history
- *   2026-12-03 -- `post_quantum` (services/crypto-posture.ts): the node's keys, its own tokens' algorithm,
+ *   2026-12-03 -- `post_quantum` (services/security/crypto-posture.ts): the node's keys, its own tokens' algorithm,
  *     its TLS edge's hybrid key exchange and the pinned peers; its zone counts toward `now.status`.
  *   2026-11-09 -- cors_wildcard: whether the default list holds *, so the page stops saying other
  *     origins are refused when every origin is answered (guidance audit 2026-11-09).
@@ -61,7 +61,7 @@ import { appIsolationStatus, type AppIsolationStatus } from './app/isolation-sta
 import { testMoneyHandlerActive, testMoneyHandlerOnPublicNode } from '../utils/test-money-guard.js';
 import { testSwitchesOnPublicNode } from '../utils/test-switches.js';
 import { partySecurityCounts } from './parties/admin.js';
-import { buildPostQuantumPosture, type PostQuantumPosture } from './crypto-posture.js';
+import { buildPostQuantumPosture, type PostQuantumPosture } from './security/crypto-posture.js';
 
 /** The rolling window the headline counts cover. */
 export const REFUSAL_WINDOW_HOURS = 24;
@@ -147,7 +147,7 @@ export interface SecurityOverview {
    */
   parties: Record<string, number>;
   /**
-   * Where the node stands on post-quantum cryptography (services/crypto-posture.ts): its keys, its
+   * Where the node stands on post-quantum cryptography (services/security/crypto-posture.ts): its keys, its
    * own tokens' algorithm, whether its TLS edge accepts the hybrid key exchange, and how many peers
    * are pinned to an ML-DSA-65 key. Its zone counts toward `now.status`.
    */

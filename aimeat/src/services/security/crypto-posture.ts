@@ -1,5 +1,5 @@
 /**
- * @file src/services/crypto-posture.ts
+ * @file src/services/security/crypto-posture.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description Where this node stands on post-quantum cryptography, for the security overview
@@ -23,9 +23,9 @@
  *   v1.0.0 — 2026-12-03 — Initial (wish-ask-your-ai-whether-the-node-is-post-quantum-safe-crypto-sta).
  */
 import { connect } from 'node:tls';
-import type { AimeatConfig } from '../config.js';
-import type { Storage } from '../storage/interface.js';
-import { deriveNodeMlDsaKey, ML_DSA_65 } from '../auth/node-pq-key.js';
+import type { AimeatConfig } from '../../config.js';
+import type { Storage } from '../../storage/interface.js';
+import { deriveNodeMlDsaKey, ML_DSA_65 } from '../../auth/node-pq-key.js';
 
 /** The hybrid group a client offers for a post-quantum key exchange (X25519 with ML-KEM-768). */
 export const HYBRID_GROUP = 'X25519MLKEM768';
@@ -107,7 +107,7 @@ export async function buildPostQuantumPosture(
   };
   const messages: string[] = [];
   if (keyExchange.hybrid === false) {
-    messages.push(`The TLS edge at ${keyExchange.host} refuses the post-quantum key exchange ${HYBRID_GROUP}: traffic recorded today could be decrypted later. Run the proxy on OpenSSL 3.5 or later with that group first (docs/operations/production-deployment.md, post-quantum key exchange).`);
+    messages.push(`The TLS edge at ${keyExchange.host} refuses the post-quantum key exchange ${HYBRID_GROUP}: traffic recorded today could be decrypted later. Run the proxy on OpenSSL 3.5 or later and offer that group first, as the operator guide's production deployment page shows under "Post-quantum key exchange".`);
   }
   const unpinned = peers.federation.ed25519_only + peers.genesis.ed25519_only;
   if (unpinned > 0) {
