@@ -22,6 +22,8 @@
  *   - requestIdMiddleware(): sets/generates the id, echoes the header, opens the log context
  *
  * @version-history
+ *   2026-12-03 — The context carries signedRequest(): the request as a node-to-node check reads it,
+ *     for the ML-DSA-65 request signature (services/signed-node-request.ts, auth/pq-request.ts).
  *   2026-11-04 — The context carries the request's scope (utils/request-context.ts RequestScope): open
  *     while the request is answered, closed when the response finishes or the connection closes. The
  *     request memo and the request-path statement limit read it (codebase analysis 2026-11-03, items
@@ -35,7 +37,7 @@
  */
 import type { Request, Response, NextFunction } from 'express';
 import { requestContext } from '../utils/request-context.js';
-import type { RequestContext, RequestScope } from '../utils/request-context.js';
+import type { RequestContext, RequestScope, SignedRequestView } from '../utils/request-context.js';
 import { generateRequestId } from '../utils/tracking-code.js';
 
 declare global {
@@ -80,6 +82,8 @@ export function requestIdMiddleware() {
         if (name.toLowerCase() === 'link') res.append('Link', value);
         else res.setHeader(name, value);
       },
+      // Read when a node-to-node check runs, after the body was parsed (services/signed-node-request.ts).
+      signedRequest: () => req as unknown as SignedRequestView,
     };
 
     // The request's life: open now, closed once the answer is sent or the client went away. The memo

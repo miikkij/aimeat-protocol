@@ -30,6 +30,8 @@
  *   v1.10.0 — 2026-10-11 — Comments only: an extension action's tollMorsels is pacing (burn share plus
  *     provider credit), commercial.payMorsels and KnowledgeSharing.morsel_price are deprecated morsel
  *     prices read as pacing (ruling decision-morseli-on-tahdistus-ei-hinta-tarjouksen-kaksi-arvoa).
+ *   v1.12.0 — 2026-12-03 — FederationPeerRecord and GenesisPeerRecord pqPublicKey and pqPinnedAt: the
+ *     peer's pinned ML-DSA-65 key (migration 0141; wish-core-a-key-names-its-algorithm-and-the-node-signs-with-hybri).
  *   v1.9.0 — 2026-10-10 — FederationPeerRecord.deliveryProofAt and GenesisPeerRecord.deliveryProofAt:
  *     the first verified delivery proof pins the peer to sending one (migration 0100; secaudit 2026-10-10 I21).
  *   v1.8.0 — 2026-10-09 — ExtensionRecord.limits.fetchMaxBytes: the manifest's `limits.fetch_max_mb`,
@@ -302,6 +304,10 @@ export interface GenesisPeerRecord {
   /** When this genesis peer first sent a catalogue ingest with a delivery proof this node verified;
    *  from then on one without the proof is refused (as FederationPeerRecord.deliveryProofAt). */
   deliveryProofAt?: string | null;
+  /** The genesis peer's pinned ML-DSA-65 key and when it was pinned, as FederationPeerRecord.pqPublicKey.
+   *  An update that changes `publicKey` drops both. */
+  pqPublicKey?: string | null;
+  pqPinnedAt?: string | null;
 }
 
 // Federation Peers — persisted active peer connections
@@ -372,6 +378,15 @@ export interface FederationPeerRecord {
    *  captured message cannot be replayed with the proof stripped. A save never clears it: both
    *  providers keep the stored value when the record carries none (secaudit 2026-10-10 I21). */
   deliveryProofAt?: string | null;
+  /** The peer's ML-DSA-65 public key (base64 of 1952 bytes), pinned from the first post-quantum
+   *  request signature this node verified from it (auth/pq-request.ts). Once set, a request from the
+   *  peer without a valid ML-DSA-65 signature is refused (decision of 2026-12-03, "Once a peer has
+   *  published an ML-DSA key, an Ed25519-only message from it is refused"). A save that carries
+   *  none keeps the stored key while `publicKey` is unchanged; a new Ed25519 key drops it, because
+   *  the ML-DSA key is derived from the same seed and changes with it. */
+  pqPublicKey?: string | null;
+  /** When pqPublicKey was pinned. */
+  pqPinnedAt?: string | null;
 }
 
 // Phase B.1 — Replication Queue (federation data sync)

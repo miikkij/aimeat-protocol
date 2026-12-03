@@ -14,12 +14,14 @@
  *   multi-node E2E suites do, node A's credentials are checked against node A's storage whichever
  *   node booted last.
  * @structure
- *   - PerNode<T>: a value per node, and the value registered last for code that runs as no node
+ *   - PerNode<T>: a value per node, and the value registered last for code that runs as no node;
+ *     getFor(nodeId) reads a named node's value (the request signer, auth/pq-request.ts)
  *   - registerSessionAuth / sessionStorage / sessionConfig: registered by middleware.ts initSessionAuth
  *   - enableAnonymousAuth / isAnonymousMode / getAnonymousCredentials: the anonymous fallback, re-exported
  *     from middleware.ts
  * @usage import { sessionStorage } from './node-auth.js';
  * @version-history
+ *   2026-12-03 — PerNode.getFor(nodeId): the value of a named node of this process.
  *   2026-10-27 — secaudit2026oct26: isAnonymousMode also reads the live node.anonymous_mode, so the
  *     operator switching it off ends injection and minting at once (decision 2026-10-27).
  *   v1.0.0 — 2026-09-26 — Initial: the auth layer's storage, config and anonymous identity, per node.
@@ -58,6 +60,12 @@ export class PerNode<T> {
     const node = currentNodeId();
     if (node !== null && this.byNode.has(node)) return this.byNode.get(node);
     return node === null || this.otherwise === 'last' ? this.last : undefined;
+  }
+
+  /** The value filed for `nodeId` when this process holds one, else what get() answers. */
+  getFor(nodeId: string | null | undefined): T | undefined {
+    if (nodeId && this.byNode.has(nodeId)) return this.byNode.get(nodeId);
+    return this.get();
   }
 }
 

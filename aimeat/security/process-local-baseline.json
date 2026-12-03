@@ -153,6 +153,10 @@
       "count": 1,
       "reason": "The node's ML-DSA-65 key, derived in initNodeKeys from the node key (auth/node-pq-key.ts). Every process derives the same key from the same node key, so nothing breaks with a second process."
     },
+    "src/services/federation/pq-peer.ts :: map :: unreadable": {
+      "count": 1,
+      "reason": "When this process last failed to read a peer's ML-DSA-65 key, so it asks that peer at most every ten minutes. A second process asks the peer once more; nothing else breaks."
+    },
     "src/auth/node-pq-key.ts :: map :: derived": {
       "count": 1,
       "reason": "A cache of a pure derivation: the ML-DSA-65 key of each node key seed. Another process derives the same key from the same seed, so nothing breaks with a second process."

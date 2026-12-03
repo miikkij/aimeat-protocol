@@ -29,6 +29,8 @@
  *   const fake = await startFakePeer();
  *   await addPeer(A, 'aimeat-fake-001', fake.url, peerPublicKey);
  * @version-history
+ *   2026-12-03 — makeJson signs a request sent as a node of this process with that node's ML-DSA-65
+ *     request signature, as the node's own peerFetch does (auth/pq-request.ts).
  *   2026-10-23 — setupOperator registers through owner-login.ts setupOperator (a password and the
  *     password sign-in); POST /v1/admin/setup/token answers 410 from 4.0.0 (secaudit2026oct22).
  *   2026-10-16 — The node(s) this suite starts follow the run's backend (test/helpers/own-node-db.ts); they were SQLite on both runs (QA audit P1-02).
@@ -53,6 +55,7 @@ import type { AimeatConfig } from '../../src/config.js';
 import type { Storage } from '../../src/storage/interface.js';
 import { ownNodeDb } from './own-node-db.js';
 import { setupOperator as registerOperator } from './owner-login.js';
+import { pqRequestHeaders, PQ_SIGNATURE_HEADER } from '../../src/auth/pq-request.js';
 
 export type Json = (p: string, o?: RequestInit) => Promise<{ status: number; body: any }>;
 
@@ -65,7 +68,14 @@ export function sleep(ms: number): Promise<void> {
 
 export function makeJson(baseUrl: string): Json {
     return async (path, opts: RequestInit = {}) => {
-        const res = await fetch(`${baseUrl}${path}`, { ...opts, headers: { 'Content-Type': 'application/json', ...opts.headers } });
+        const url = `${baseUrl}${path}`;
+        const headers: Record<string, string> = { 'Content-Type': 'application/json', ...(opts.headers as Record<string, string> | undefined) };
+        // A request a suite sends as a node of this process (x-source-node, or a source field in the
+        // body) carries that node's ML-DSA-65 request signature, as the node's own peerFetch adds it
+        // (auth/pq-request.ts); a peer refuses a pinned sender's request without it. One the suite
+        // signed itself keeps its own.
+        if (!headers[PQ_SIGNATURE_HEADER]) Object.assign(headers, pqRequestHeaders(url, { method: opts.method ?? 'GET', body: opts.body, headers }));
+        const res = await fetch(url, { ...opts, headers });
         const ct = res.headers.get('content-type') ?? '';
         const body = res.status === 204 ? null : ct.includes('json') ? await res.json() as any : { _raw: await res.text() };
         return { status: res.status, body };

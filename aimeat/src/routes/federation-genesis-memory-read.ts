@@ -10,6 +10,8 @@
  *   genesisMemoryReadFields.
  * @structure genesisMemoryReadFields(query) · registerGenesisMemoryReadAnswer(router, config, storage)
  * @version-history
+ *   v1.1.0 — 2026-12-03 — The genesis peer's pinned ML-DSA-65 key goes to the check, so its request
+ *     without its post-quantum signature is refused (services/signed-node-request.ts).
  *   v1.0.0 — 2026-10-15 — Moved out of federation-genesis.ts when the peer check and the consent
  *     pattern check made it pass 800 lines (feature-list audit 166).
  */
@@ -52,7 +54,8 @@ export function registerGenesisMemoryReadAnswer(router: Router, config: AimeatCo
                     if (!peer || peer.status !== 'active' || !peer.publicKey) {
                         return { ok: false as const, status: 403, code: 'FORBIDDEN', message: 'Only an approved genesis peer can read memory from this node.' };
                     }
-                    return { publicKey: peer.publicKey };
+                    // With its pinned ML-DSA-65 key, so its post-quantum signature is required too.
+                    return { publicKey: peer.publicKey, pqPublicKey: peer.pqPublicKey, pqPinnedAt: peer.pqPinnedAt };
                 },
                 missingMessage: 'A genesis memory read is signed by the asking genesis peer (x-source-node, x-timestamp, x-signature).',
                 badSignatureMessage: 'The signature on this genesis memory read does not match the peer\'s key.',

@@ -43,7 +43,7 @@ export function registerRetractRoute(router: Router, config: AimeatConfig, stora
     // through, so a peer that may no longer replicate may still take its copies back. Verified by the
     // 'federation-peer' credential strategy (src/auth/credential-strategies-node.ts).
     router.post('/v1/federation/retract', acceptCredential('federation-peer', {
-        config, peers, capability: 'replicateMemory', node: (req) => bodyOf(req).source_node,
+        config, peers, storage, capability: 'replicateMemory', node: (req) => bodyOf(req).source_node,
         before: (req) => {
             const { source_node, gaii, key } = bodyOf(req);
             return !source_node || !gaii || !key ? badInput('source_node, gaii and key are required') : null;

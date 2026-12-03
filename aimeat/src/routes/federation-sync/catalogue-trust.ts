@@ -62,7 +62,7 @@ export function registerCatalogueTrustRoutes(router: Router, config: AimeatConfi
     // P1-11: a signed catalogue sync, the peer and its signature verified by the 'federation-peer'
     // credential strategy (src/auth/credential-strategies-node.ts).
     router.post('/v1/federation/catalogue-sync', acceptCredential('federation-peer', {
-        config, peers, capability: 'shareCatalogue', node: (req) => bodyOf(req).source_node,
+        config, peers, storage, capability: 'shareCatalogue', node: (req) => bodyOf(req).source_node,
         before: (req) => {
             const { source_node, actions } = bodyOf(req);
             return !source_node || !Array.isArray(actions) ? badInput('source_node and actions array required') : null;
@@ -169,7 +169,7 @@ export function registerCatalogueTrustRoutes(router: Router, config: AimeatConfi
     // advisories) and acts on nothing: a peer's word does not ban or demote a third node here. Until
     // 2026-10-16 the sender posted unsigned to the operator-only handler, which refused it (QA audit S6-06).
     router.post('/v1/federation/trust-advisory', acceptCredential('federation-peer', {
-        config, peers, capability: null, node: (req) => bodyOf(req).source_node, unsignedPassesOn: true,
+        config, peers, storage, capability: null, node: (req) => bodyOf(req).source_node, unsignedPassesOn: true,
         before: (req) => {
             const { source_node, target_node, advisory_type, reason, evidence_hash, timestamp } = bodyOf(req);
             if (typeof source_node !== 'string' || typeof target_node !== 'string' || typeof advisory_type !== 'string'

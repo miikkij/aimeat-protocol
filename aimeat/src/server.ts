@@ -13,6 +13,8 @@
  *   - buildServer: builds and wires the Express app and its background managers
  *
  * @version-history
+ *   2026-12-03 — A request carrying an ML-DSA-65 signature header keeps its raw body (req.rawBody),
+ *     which the signature covers (auth/pq-request.ts).
  *   2026-12-01 — appDomainRedirect() after subdomainMiddleware: an app's other own addresses redirect
  *     to its primary one (services/app-domains/).
  *   2026-11-15 — POST /v1/ai/transcribe is parsed at the large body limit, so its own 8 MB guard and
@@ -119,6 +121,7 @@ import { notFoundHandler, errorHandler } from './middleware/fallback-handlers.js
 import { perfTraceMiddleware } from './services/perf-trace.js';
 import { markReady } from './services/node/lifecycle.js';
 import { registerInProcessApp } from './services/request/injector.js';
+import { PQ_SIGNATURE_HEADER } from './auth/pq-request.js';
 
 export interface ServerResult {
   app: express.Express;
@@ -254,8 +257,9 @@ async function buildServer(config: AimeatConfig, configSources?: ConfigSources):
     const limit = req.path === '/v1/mcp/register' ? '64kb'
       : needsLargeBody ? `${config.jsonBodyLimitLargeMb}mb` : `${config.jsonBodyLimitMb}mb`;
     // A UCP request may be signed (RFC 9421), and its Content-Digest is over the exact bytes, so the
-    // UCP paths keep the raw body beside the parsed one (routes/ucp-checkout.ts).
-    const keepRaw = req.path.startsWith('/ucp/')
+    // UCP paths keep the raw body beside the parsed one (routes/ucp-checkout.ts). So does a request
+    // from another node that carries an ML-DSA-65 signature, which covers the exact bytes (auth/pq-request.ts).
+    const keepRaw = req.path.startsWith('/ucp/') || typeof req.headers[PQ_SIGNATURE_HEADER] === 'string'
       ? (r: express.Request, _res: express.Response, buf: Buffer) => { (r as express.Request & { rawBody?: Buffer }).rawBody = Buffer.from(buf); }
       : undefined;
     express.json({ limit, ...(keepRaw ? { verify: keepRaw as never } : {}) })(req, res, next);

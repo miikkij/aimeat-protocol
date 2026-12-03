@@ -23,6 +23,8 @@
  *   const headers = await signedSaleHeaders(storage, config, 'PUT', path, body);   // the seller
  *   const who = await verifySaleRequest(req.headers, peers, req.method, req.originalUrl, req.body);   // the repository
  * @version-history
+ *   v1.4.0 — 2026-12-03 — The selling peer's pinned ML-DSA-65 key goes to the check, so its request
+ *     without its post-quantum signature is refused (services/signed-node-request.ts).
  *   v1.3.0 — 2026-10-05 — Signing and checking are services/signed-node-request.ts, which the package
  *     requests use too; the signed string is the same (secaudit 2026-10, C6).
  *   v1.2.0 — 2026-10-05 — The signed message names the node it is for (x-audience) and a one-time
@@ -101,7 +103,8 @@ export async function verifySaleRequest(
             if (!peer || peer.status !== 'active' || !peer.publicKey) {
                 return { ok: false, status: 403, code: 'FORBIDDEN', message: `${sourceNode} is not an active peer of this repository. Its author names it a seller first (aimeat_package_sellers).` };
             }
-            return { publicKey: peer.publicKey };
+            // With the peer's pinned ML-DSA-65 key, so its post-quantum signature is required too.
+            return { publicKey: peer.publicKey, pqPublicKey: peer.pqPublicKey, pqPinnedAt: peer.pqPinnedAt };
         },
     });
 }

@@ -35,6 +35,8 @@
  *   test is what crosses the wire, and the storage of both is the same code either way.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-federation-two-real-nodes
  * @version-history
+ *   2026-12-03 — The heartbeat sent by hand as A carries A's ML-DSA-65 request signature, as A's own
+ *     heartbeat does: B pins A's key from the first real request and refuses one without it after that.
  *   2026-10-20 — The replica's retention and its retraction: B's cleanup cycle removes an aged replica
  *     that sits under a principal of A, POST /v1/federation/retract removes it at once when A deletes
  *     the record, an unsigned retraction is refused and one peer cannot take back another peer's copy
@@ -59,6 +61,7 @@ import { serviceSummaryForm, UNSIGNED_SERVICE_SUMMARY_REMOVED_IN } from '../src/
 import { audienceProof } from '../src/services/signed-node-request.js';
 import { getSoftwareVersion, versionAtLeast } from '../src/utils/version.js';
 import { sign, generateKeyPair } from '../src/auth/keypair.js';
+import { pqRequestHeaders } from '../src/auth/pq-request.js';
 import type { PeerInfo } from '../src/services/federation.js';
 import { runHeartbeatCycle } from '../src/services/federation.js';
 import { syncCatalogueToPeer } from '../src/services/catalogue-sync.js';
@@ -419,9 +422,10 @@ try {
     const pingBAs = async (softwareVersion: string): Promise<void> => {
         const payload = { node_id: A_ID, timestamp: new Date().toISOString(), version: 'v1', software_version: softwareVersion, stats: { uptime_hours: 1 } };
         const signed = JSON.stringify(payload);
+        const body = JSON.stringify({ ...payload, signature: await sign(A.nodeKey.privateKey, signed), ...await audienceProof(A.nodeKey.privateKey, signed, B_ID) });
+        // As A sends it: with A's ML-DSA-65 request signature, which B requires once it pinned A's key.
         const r = await B.json('/v1/federation/ping', {
-            method: 'POST',
-            body: JSON.stringify({ ...payload, signature: await sign(A.nodeKey.privateKey, signed), ...await audienceProof(A.nodeKey.privateKey, signed, B_ID) }),
+            method: 'POST', body, headers: pqRequestHeaders(`${B.baseUrl}/v1/federation/ping`, { method: 'POST', body }),
         });
         assert(r.status === 200, `signed heartbeat to B: ${r.status} ${JSON.stringify(r.body)}`);
     };

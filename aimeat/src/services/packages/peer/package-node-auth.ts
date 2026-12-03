@@ -22,6 +22,8 @@
  *   const headers = await signedPackageHeaders(storage, config, groupId, repositoryNodeId);
  *   const who = await verifyPackageNode(req.headers, peers, groupId, config.nodeId);   // null when unsigned
  * @version-history
+ *   v1.5.0 — 2026-12-03 — The peer's pinned ML-DSA-65 key goes to the check, so a pinned peer's
+ *     request without its post-quantum signature is refused (services/signed-node-request.ts).
  *   v1.4.0 — 2026-11-28 — A verified request answers the peer key its signature verified with
  *     (`publicKey`), which the repository compares to the key a grant is bound to (secaudit2026nov26).
  *   v1.3.1 — 2026-10-10 — fieldsOf is exported, so the pending-peer check verifies the same fields
@@ -88,7 +90,8 @@ export async function verifyPackageNode(
         badSignatureMessage: 'The node signature on this package request does not check out.',
         keyOf: async (sourceNode) => {
             const gate = gatePeer(peers, sourceNode, 'shareCatalogue');
-            if (gate.ok) { usedKey = gate.peer.publicKey; return { publicKey: gate.peer.publicKey }; }
+            // With the peer's pinned ML-DSA-65 key, so its post-quantum signature is required too.
+            if (gate.ok) { usedKey = gate.peer.publicKey; return { publicKey: gate.peer.publicKey, pqPublicKey: gate.peer.pqPublicKey, pqPinnedAt: gate.peer.pqPinnedAt }; }
             // Only the catalogue flag may be answered by an entitlement: an unknown node, an inactive
             // peer or one without a key is refused as before.
             const known = peers.get(sourceNode);
@@ -97,7 +100,7 @@ export async function verifyPackageNode(
                 return { ok: false, status: gate.status, code: gate.code, message: gate.message };
             }
             usedKey = known!.publicKey;
-            return { publicKey: known!.publicKey };
+            return { publicKey: known!.publicKey, pqPublicKey: known!.pqPublicKey, pqPinnedAt: known!.pqPinnedAt };
         },
     });
     return out.ok ? { ok: true, nodeId: out.nodeId, publicKey: usedKey } : out;

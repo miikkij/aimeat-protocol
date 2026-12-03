@@ -9,6 +9,7 @@
  * @structure RequestContext · RequestScope · requestContext · currentRequestId() · onRequestPath()
  * @usage const id = currentRequestId(); // undefined outside an HTTP request
  * @version-history
+ *   2026-12-03 — RequestContext.signedRequest and SignedRequestView, for the ML-DSA-65 request signature.
  *   2026-11-04 — RequestScope: whether the request is still being answered, and the request memo of
  *     principal reads (services/request-memo.ts). onRequestPath() answers whether a storage call is
  *     made for a request still being answered (the PostgreSQL request-path statement limit) (codebase
@@ -45,6 +46,20 @@ export interface RequestContext {
   setHeader?: (name: string, value: string) => void;
   /** The request's life and its memo. Absent outside an HTTP request. */
   scope?: RequestScope;
+  /**
+   * The request as a node-to-node check reads it, for the ML-DSA-65 signature over the whole request
+   * (auth/pq-request.ts): read when the check runs, after the body was parsed. Absent outside an HTTP request.
+   */
+  signedRequest?: () => SignedRequestView;
+}
+
+/** The parts of an arriving request a request signature covers (the same shape as auth/pq-request.ts PqSignedRequest). */
+export interface SignedRequestView {
+  method: string;
+  originalUrl: string;
+  headers: Record<string, string | string[] | undefined>;
+  rawBody?: Buffer;
+  body?: unknown;
 }
 
 export const requestContext = new AsyncLocalStorage<RequestContext>();

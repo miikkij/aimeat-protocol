@@ -23,6 +23,7 @@
  *   2026-10-25 — subdomain_sites.heldSince (migration 0119, secaudit2026oct22).
  *   2026-10-25 — subdomain_sites.origin (migration 0116, secaudit2026oct22).
  *   2026-10-18 — companies.frontPageAccess (migration 0106).
+ *   2026-12-03 — federation_peers and genesis_peers pqPublicKey and pqPinnedAt (migration 0141).
  *   2026-10-17 — direct_messages.sentByAgent and sentByAgentName (migration 0105).
  *   2026-10-15 — memory.searchValues: the FTS triggers index the scalar values to six levels without field names, the PostgreSQL rule; rows that predate it are filled at start (schema-memory-search.ts, feature-list audit #52).
  *   2026-10-11 — agents.stoppedAt and agents.stoppedBy: an agent can be stopped (migration 0101 says
@@ -303,6 +304,12 @@ export function initializeSchema(db: Database.Database): void {
   // The delivery-proof pin, NULL until a peer's first verified proof (Postgres 0100; secaudit 2026-10-10 I21).
   safeAddColumn('federation_peers', 'deliveryProofAt', 'TEXT');
   safeAddColumn('genesis_peers', 'deliveryProofAt', 'TEXT');
+  // The peer's pinned ML-DSA-65 key and when it was pinned, NULL until its first verified
+  // post-quantum request signature (Postgres 0141; auth/pq-request.ts).
+  safeAddColumn('federation_peers', 'pqPublicKey', 'TEXT');
+  safeAddColumn('federation_peers', 'pqPinnedAt', 'TEXT');
+  safeAddColumn('genesis_peers', 'pqPublicKey', 'TEXT');
+  safeAddColumn('genesis_peers', 'pqPinnedAt', 'TEXT');
 
   // The `contact` tier (federation's floor: messages and nothing else) needs words for three doors
   // that had none, so they could be refused. DEFAULT 1 is deliberate: every peer that exists today

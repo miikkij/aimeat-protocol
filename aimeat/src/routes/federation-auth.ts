@@ -87,7 +87,7 @@ export function federationAuthRouter(config: AimeatConfig, storage: Storage, pee
         // anything about the person is read, so a caller that is not such a peer learns nothing
         // about any account here.
         acceptCredential('federation-peer', {
-            config, peers, capability: null, node: (req) => bodyOf(req).requesting_node,
+            config, peers, storage, capability: null, node: (req) => bodyOf(req).requesting_node,
             before: (req) => {
                 const { username, password, requesting_node, timestamp } = bodyOf(req);
                 // --- Input validation ---

@@ -5,6 +5,8 @@
  * @description Federation peer directory + node-to-node introduction/handshake routes (directory,
  *   service-summary, signed introduce, peering-request CRUD, readiness test). Extracted from federation-peer.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-03 — The signed service summary request takes the peer's ML-DSA-65 request signature:
+ *     pinned from the first, required once pinned (services/federation/pq-peer.ts).
  *   2026-11-15 — The introduction refuses a public_key that is not an Ed25519 public key, or is a
  *     small-order one, with 400 INVALID_PEER_KEY before the signature is checked against it: a
  *     small-order key verifies a forged signature (ed25519PublicKeyProblem; audit 2026-11 L056).
@@ -80,6 +82,8 @@ import { selfNodeIdMessage } from '../../services/federation/peer-gate.js';
 import { askPeerReplacement } from '../../services/peer/replace-ask.js';
 import { sweepExpiredPeeringRequests, peeringRequestExpired, expiredRequestMessage } from '../../services/peering-request-expiry.js';
 import { unsignedServiceSummaryAccepted, UNSIGNED_SERVICE_SUMMARY_REMOVED_IN } from '../../config/federation.js';
+import { pqPeerRefusal } from '../../services/federation/pq-peer.js';
+import type { PqSignedRequest } from '../../auth/pq-request.js';
 
 /** Peers whose unsigned service summary request was answered since this process started, logged once each. */
 const unsignedSummaryPeersLogged = new Set<string>();
@@ -228,6 +232,9 @@ export function registerIntroduceRoutes(router: Router, config: AimeatConfig, st
             res.status(401).json(error(config.nodeId, 'UNAUTHORIZED', 'The signature on this service summary request is not the sending node\'s.'));
             return;
         }
+        // The post-quantum half: required once the peer's ML-DSA-65 key is pinned (services/federation/pq-peer.ts).
+        const pq = await pqPeerRefusal(req as PqSignedRequest, peer, { storage });
+        if (pq) { res.status(pq.status).json(error(config.nodeId, pq.code, pq.message)); return; }
         const refusal = await signedGetRefusal({
             pin: await federationPeerProofPin(storage, peer), headers: req.headers, signed, sourceNode,
             timestamp, signature, publicKey: peer.publicKey, thisNodeId: config.nodeId, required: config.federationAudienceRequired,

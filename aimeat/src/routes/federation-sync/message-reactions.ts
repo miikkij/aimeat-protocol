@@ -31,7 +31,7 @@ export function registerMessageReactionFederationRoute(router: Router, config: A
     // signed text from the fields, so a field the signature does not cover cannot ride along. `op`
     // other than add/remove is refused below, after the signature.
     router.post('/v1/federation/message/reaction', acceptCredential('federation-peer', {
-        config, peers, capability: 'allowMessaging', node: (req) => bodyOf(req).source_node,
+        config, peers, storage, capability: 'allowMessaging', node: (req) => bodyOf(req).source_node,
         before: (req) => {
             const { source_node, signature } = bodyOf(req);
             return typeof source_node !== 'string' || !source_node || typeof signature !== 'string' || !signature ? badInput('source_node and signature are required') : null;

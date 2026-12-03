@@ -32,6 +32,9 @@
  *   const who = await checkNodeRequest(req.headers, { thisNodeId, fields, keyOf: (node) => ... });
  *   const refusal = await signedMessageRefusalOnNode(source_node, timestamp, signature);   // an older format, after verify
  * @version-history
+ *   2026-12-03 — checkNodeRequest: when keyOf answers the peer's pinned ML-DSA-65 key, the request must
+ *     carry a valid ML-DSA-65 signature over the whole request, read from the request context
+ *     (auth/pq-request.ts); PQ_SIGNATURE_REQUIRED or PQ_SIGNATURE_INVALID otherwise.
  *   2026-11-04 — The nonce and the single use of an older-format message are spent in the node's
  *     storage (request-nonce.ts nonceAccepted), so a request accepted by one process is refused by
  *     another; signedMessageRefusalOnNode is what the routes call, and signedMessageRefusal keeps the
@@ -70,6 +73,8 @@ import { newNonce, nonceAccepted, nonceAcceptedHere, NONCE_WINDOW_MS } from './r
 import { AUDIENCE_REQUIRED_BY_DEFAULT_IN, UNPROVEN_FORMAT_REMOVED_IN, unprovenFormatLive } from '../config/federation.js';
 import { noteDeprecatedUse } from './deprecation.js';
 import { logger } from '../utils/logger.js';
+import { requestContext } from '../utils/request-context.js';
+import { checkPqRequest } from '../auth/pq-request.js';
 
 /**
  * The two versions that end the unproven format: from AUDIENCE_REQUIRED_BY_DEFAULT_IN a node refuses
@@ -91,6 +96,9 @@ export type NodeRequestCheck =
   | { ok: false; status: number; code: string; message: string };
 
 type Refusal = Extract<NodeRequestCheck, { ok: false }>;
+
+/** The key a node signs with, and its pinned ML-DSA-65 key when this node holds one (FederationPeerRecord.pqPublicKey). */
+export interface PeerKey { publicKey: string; pqPublicKey?: string | null; pqPinnedAt?: string | null }
 
 /** The string a node signs. The key order is the wire format. */
 function message(sourceNode: string, timestamp: string, fields: Record<string, string>, audience: string, nonce: string): string {
@@ -124,7 +132,12 @@ export async function checkNodeRequest(
   opts: {
     thisNodeId: string;
     fields: Record<string, string>;
-    keyOf: (sourceNode: string) => Promise<{ publicKey: string } | Refusal> | { publicKey: string } | Refusal;
+    /**
+     * The key the named node must have signed with, or the refusal. With `pqPublicKey` (the peer's
+     * pinned ML-DSA-65 key, services/federation/pq-peer.ts), the request must also carry a valid
+     * ML-DSA-65 signature over the whole request (auth/pq-request.ts).
+     */
+    keyOf: (sourceNode: string) => Promise<PeerKey | Refusal> | PeerKey | Refusal;
     missingMessage: string;
     badSignatureMessage: string;
     now?: number;
@@ -154,6 +167,16 @@ export async function checkNodeRequest(
   }
   if (!await verify(key.publicKey, message(sourceNode, timestamp, opts.fields, audience, nonce), signature)) {
     return { ok: false, status: 401, code: 'UNAUTHORIZED', message: opts.badSignatureMessage };
+  }
+  // The post-quantum half, once the peer's ML-DSA-65 key is pinned: over the whole request, which
+  // the request context hands over (middleware/request-id.ts). Before the nonce is taken, as above.
+  if (key.pqPublicKey) {
+    const request = requestContext.getStore()?.signedRequest?.();
+    const pq = request ? checkPqRequest(request, key.pqPublicKey, now) : { present: false as const };
+    if (!pq.present) {
+      return { ok: false, status: 401, code: 'PQ_SIGNATURE_REQUIRED', message: `${sourceNode} has signed its requests with ML-DSA-65 since ${key.pqPinnedAt ?? 'earlier'}, so this node refuses one from it without that signature.` };
+    }
+    if (!pq.ok) return { ok: false, status: 401, code: 'PQ_SIGNATURE_INVALID', message: pq.reason };
   }
   // After the signature, so a forged request cannot use up a real node's nonce.
   if (!await nonceAccepted(sourceNode, nonce, now)) {

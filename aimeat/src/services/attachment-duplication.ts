@@ -12,6 +12,7 @@
  *   - requestStorageGrant(ctx, message, attachment) — recipient→origin signed grant + download
  * @usage import { duplicateMessageAttachments } from '../services/attachment-duplication.js';
  * @version-history
+ *   v1.8.0 -- 2026-12-03 -- The grant request carries the ML-DSA-65 request signature (auth/pq-request.ts).
  *   v1.7.0 -- 2026-11-15 -- The storage-full notice opens the conversation the file came in (wish-ilmoitus-vie-jonnekin-ja-sen-tekstin-voi-kopioida).
  *   v1.6.1 -- 2026-11-14 -- notify() passes i18n so the notification is written in its recipient's
  *     language (notiftext.direct_message_attachment_quota, _changed, _expired).
@@ -60,6 +61,7 @@ import { notify } from './notify.js';
 import { logger } from '../utils/logger.js';
 import { parseGaiiLoose, localAccountName } from '../utils/gaii.js';
 import { safeFetch } from '../utils/url-validator.js';
+import { pqRequestHeaders } from '../auth/pq-request.js';
 import { peerTakesMessages } from './federation/peer-gate.js';
 import { readBodyCapped } from '../utils/read-capped.js';
 import { systemReader } from './classification/reader.js';
@@ -232,10 +234,13 @@ async function pullFromOrigin(ctx: AttachmentCtx, message: DirectMessageRecord, 
     // safeFetch validates + re-validates every redirect hop. The grant POST targets the peer-registry
     // URL; the download targets a URL the PEER returns in its JSON response (fully peer-controlled) —
     // safeFetch stops a malicious/compromised peer from pointing it at an internal/metadata address.
-    const resp = await safeFetch(`${peer.url}/v1/federation/storage/grant`, {
+    const grantUrl = `${peer.url}/v1/federation/storage/grant`;
+    const grantBody = JSON.stringify({ ...payload, signature, ...audience });
+    const resp = await safeFetch(grantUrl, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'x-source-node': ctx.config.nodeId },
-      body: JSON.stringify({ ...payload, signature, ...audience }),
+      // The ML-DSA-65 half over the whole request, as peerFetch adds it (auth/pq-request.ts).
+      headers: { 'Content-Type': 'application/json', 'x-source-node': ctx.config.nodeId, ...pqRequestHeaders(grantUrl, { method: 'POST', body: grantBody }) },
+      body: grantBody,
       signal: AbortSignal.timeout(ctx.config.federationTimeoutMs),
     });
     if (resp.status === 409) {

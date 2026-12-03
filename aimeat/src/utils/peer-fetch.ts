@@ -13,17 +13,21 @@
  *   becomes another address, which the operator never approved.
  *
  *   WHAT IT DOES. Refuses a redirect (`redirect: 'error'`), stops after `timeoutMs`, and hands back the
- *   status, the headers and the body read under `maxBytes` (utils/read-capped.ts). It does not sign:
- *   the caller adds its signed headers, as each signed request type has its own message.
+ *   status, the headers and the body read under `maxBytes` (utils/read-capped.ts). The caller adds
+ *   its own Ed25519 signature, as each signed request type has its own message; this adds the
+ *   ML-DSA-65 signature over the whole request beside it (auth/pq-request.ts), so every request to a
+ *   peer carries the post-quantum half without each caller writing it.
  * @structure PEER_ANSWER_MAX_BYTES · PeerAnswer · peerFetch(url, init, opts)
  * @usage
  *   const out = await peerFetch(`${peer.url}/v1/federation/card`, { headers }, { timeoutMs: 10_000 });
  *   if (!out.ok) return refuse(out.reason);
  *   const card = out.json;
  * @version-history
+ *   v1.1.0 — 2026-12-03 — Adds the ML-DSA-65 request signature headers (auth/pq-request.ts).
  *   v1.0.0 — 2026-10-05 — Initial (secaudit 2026-10, C6).
  */
 import { readBodyCapped } from './read-capped.js';
+import { pqRequestHeaders } from '../auth/pq-request.js';
 
 /** The most of one answer this node reads from a peer: 4 MB, the outbound read ceiling. */
 export const PEER_ANSWER_MAX_BYTES = 4 * 1024 * 1024;
@@ -42,9 +46,12 @@ export async function peerFetch(
   opts: { timeoutMs?: number; maxBytes?: number } = {},
 ): Promise<PeerAnswer> {
   const timeoutMs = opts.timeoutMs ?? 10_000;
+  // The post-quantum half of every request to a peer (auth/pq-request.ts), over the whole request.
+  const headers = new Headers(init.headers);
+  for (const [k, v] of Object.entries(pqRequestHeaders(url, { method: init.method, body: init.body, headers: init.headers }))) headers.set(k, v);
   let res: Response;
   try {
-    res = await fetch(url, { ...init, redirect: 'error', signal: init.signal ?? AbortSignal.timeout(timeoutMs) });
+    res = await fetch(url, { ...init, headers, redirect: 'error', signal: init.signal ?? AbortSignal.timeout(timeoutMs) });
   } catch (err) {
     const e = err as { name?: string; cause?: { message?: string } };
     if (e?.name === 'TimeoutError' || e?.name === 'AbortError') {

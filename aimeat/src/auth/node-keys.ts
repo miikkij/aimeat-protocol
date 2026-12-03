@@ -14,6 +14,8 @@
  *   - initializeNode(config, storage): resolve/generate keys and init all token signers
  *
  * @version-history
+ *   v1.8.0 — 2026-12-03 — initializeNode files the node's ML-DSA-65 key as the key its requests to
+ *     peers are signed with, under its node id (auth/pq-request.ts).
  *   v1.7.0 — 2026-11-05 — nodeKeyDataKeys(): with a second data key the database copy is sealed with
  *     the current data key and opens under either (codebase analysis 2026-11-03, decision 4a of
  *     2026-11-05). One data key: unchanged.
@@ -79,6 +81,8 @@ import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
 import { generateKeyPair } from './keypair.js';
 import { initNodeKeys, getNodeCryptoKeys } from './jwt.js';
+import { deriveNodeMlDsaKey } from './node-pq-key.js';
+import { setRequestSigningKey } from './pq-request.js';
 import { initUploadTokenKeys } from '../services/upload/token.js';
 import { initConfirmTokenKeys } from '../services/operator/confirm.js';
 import { initDownloadTokenKeys } from '../services/download-token.js';
@@ -537,6 +541,9 @@ export async function initializeNode(config: AimeatConfig, storage: Storage): Pr
       }
     }
     await initNodeKeys(nodeKey.publicKey, nodeKey.privateKey);
+    // This node's requests to its peers are signed with its own ML-DSA-65 key from now on, filed under
+    // its node id, so a process that serves two nodes signs each node's requests with that node's key.
+    setRequestSigningKey(deriveNodeMlDsaKey(nodeKey.privateKey), config.nodeId);
     const { privateKey, publicKey } = getNodeCryptoKeys();
     initUploadTokenKeys(privateKey, publicKey);
     initDownloadTokenKeys(privateKey, publicKey);

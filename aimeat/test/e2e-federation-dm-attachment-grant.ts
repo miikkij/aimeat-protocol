@@ -24,12 +24,15 @@
  *   below the range the system hands out (test/helpers/free-port.ts, blocks 32000 and 32100).
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-federation-dm-attachment-grant
  * @version-history
+ *   2026-12-03 — grantAsB carries B's ML-DSA-65 request signature, as B's duplicator does: A pins B's
+ *     key from the first real request and refuses one without it after that.
  *   2026-10-22 — Initial (secaudit 2026-10 wave 3, v81 and v82).
  */
 import { randomUUID } from 'node:crypto';
 import type { Server } from 'node:http';
 import { audienceProof } from '../src/services/signed-node-request.js';
 import { sign } from '../src/auth/keypair.js';
+import { pqRequestHeaders } from '../src/auth/pq-request.js';
 import { bootNode, setupOperator, addPeer, auth, sleep, type NodeState } from './helpers/federation-two-node.js';
 import { suitePort } from './helpers/free-port.js';
 import { registerOwner } from './helpers/owner-login.js';
@@ -114,9 +117,12 @@ async function grantAsB(p: { message_id: string; conversation_id: string; storag
         owner_ghii: p.owner_ghii, recipient_ghii: p.recipient_ghii, timestamp: new Date().toISOString(),
     };
     const signed = JSON.stringify(payload);
+    const body = JSON.stringify({ ...payload, signature: await sign(B.nodeKey.privateKey, signed), ...await audienceProof(B.nodeKey.privateKey, signed, A.nodeId) });
+    const headers = { 'x-source-node': B.nodeId };
+    // With B's ML-DSA-65 request signature, as B's duplicator sends it (auth/pq-request.ts).
     return A.json('/v1/federation/storage/grant', {
-        method: 'POST', headers: { 'x-source-node': B.nodeId },
-        body: JSON.stringify({ ...payload, signature: await sign(B.nodeKey.privateKey, signed), ...await audienceProof(B.nodeKey.privateKey, signed, A.nodeId) }),
+        method: 'POST', body,
+        headers: { ...headers, ...pqRequestHeaders(`${A.baseUrl}/v1/federation/storage/grant`, { method: 'POST', body, headers }) },
     });
 }
 
@@ -243,9 +249,12 @@ try {
         };
         const payload = { source_node: B.nodeId, message, timestamp: new Date().toISOString() };
         const signed = JSON.stringify(payload);
+        const body = JSON.stringify({ ...payload, signature: await sign(B.nodeKey.privateKey, signed), ...await audienceProof(B.nodeKey.privateKey, signed, A.nodeId) });
+        const headers = { 'x-source-node': B.nodeId };
+        // With B's ML-DSA-65 request signature, as B's delivery sends it (auth/pq-request.ts).
         const r = await A.json('/v1/federation/message', {
-            method: 'POST', headers: { 'x-source-node': B.nodeId },
-            body: JSON.stringify({ ...payload, signature: await sign(B.nodeKey.privateKey, signed), ...await audienceProof(B.nodeKey.privateKey, signed, A.nodeId) }),
+            method: 'POST', body,
+            headers: { ...headers, ...pqRequestHeaders(`${A.baseUrl}/v1/federation/message`, { method: 'POST', body, headers }) },
         });
         assert(r.status === 200, `the message itself is accepted as a request: ${r.status} ${JSON.stringify(r.body)}`);
     });

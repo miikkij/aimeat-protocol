@@ -5,6 +5,9 @@
  * @description Peer de-peering (grace + emergency), federation ping (cached service-summary hash), and
  *   Ed25519 key-exchange with key-continuity rotation guard. Extracted from federation-peer.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-03 — The signed ping takes the peer's ML-DSA-65 request signature: pinned from the first,
+ *     required once pinned (services/federation/pq-peer.ts). The key exchange does not: a peer that
+ *     changes its node key signs with the new ML-DSA key, and the stored pin drops with the old key.
  *   2026-11-28 — A key rotation that key-exchange accepts (signed with the current key) moves the package
  *     grants bound to the old key to the new one (services/packages/sale/package-grant-keys.ts moveGrantKeys;
  *     secaudit2026nov26).
@@ -72,6 +75,8 @@ import { moveGrantKeys } from '../../services/packages/sale/package-grant-keys.j
 import { reportPeerIncident } from '../../services/peer/incidents.js';
 import { removePeer } from '../../services/federation/peer-remove.js';
 import { selfNodeIdMessage } from '../../services/federation/peer-gate.js';
+import { pqPeerRefusal } from '../../services/federation/pq-peer.js';
+import type { PqSignedRequest } from '../../auth/pq-request.js';
 
 /** Cached service summary hash to avoid recomputing on every ping (60s TTL). */
 let cachedSummaryHash = '';
@@ -121,6 +126,9 @@ export function registerLifecycleRoutes(router: Router, config: AimeatConfig, st
                     pingValid = false;
                 }
             }
+            // The post-quantum half: required once the peer's ML-DSA-65 key is pinned (services/federation/pq-peer.ts).
+            const pq = pingValid ? await pqPeerRefusal(req as PqSignedRequest, peer, { storage }) : null;
+            if (pq) { res.status(pq.status).json(error(config.nodeId, pq.code, pq.message)); return; }
             if (!pingValid) {
                 res.status(401).json(error(config.nodeId, 'UNAUTHORIZED', 'Missing or invalid signature on federation ping'));
                 return;

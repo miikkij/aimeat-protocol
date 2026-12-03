@@ -5,6 +5,8 @@
  * @description Peering-request admin decisions + peer lifecycle routes (approve/reject/delete requests,
  *   activate, heartbeat, presence, peer list/add/update, visiting→member promotion). Extracted from federation-peer.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-03 — The heartbeat and the presence message take the peer's ML-DSA-65 request signature:
+ *     pinned from the first, required once pinned (services/federation/pq-peer.ts).
  *   2026-11-15 — Approving a peering request whose stored key is not an Ed25519 public key, or is a
  *     small-order one, answers 400 INVALID_PEER_KEY and marks nothing; this covers the replacement
  *     approval of peer-replace-ask.ts too. A key equal to the peer's key on file is not checked again
@@ -91,6 +93,8 @@ import { describePeerOrigins } from '../../services/peer/origin-view.js';
 import { pendingRegistrationView } from '../../services/peer/origin.js';
 import { peerUrlRefusal } from '../../services/peer/url-policy.js';
 import { sweepExpiredPeeringRequests, peeringRequestExpired, expiredRequestMessage } from '../../services/peering-request-expiry.js';
+import { pqPeerRefusal } from '../../services/federation/pq-peer.js';
+import type { PqSignedRequest } from '../../auth/pq-request.js';
 
 export function registerPeersRoutes(router: Router, config: AimeatConfig, storage: Storage, peers: Map<string, PeerInfo>): void {
     // GET /v1/admin/peering/requests — list pending peering requests (operator)
@@ -329,6 +333,12 @@ export function registerPeersRoutes(router: Router, config: AimeatConfig, storag
                     'Heartbeat signature verification failed'));
                 return;
             }
+            // The post-quantum half: required once the peer's ML-DSA-65 key is pinned (services/federation/pq-peer.ts).
+            const pq = await pqPeerRefusal(req as PqSignedRequest, peer, { storage });
+            if (pq) {
+                res.status(pq.status).json(error(config.nodeId, pq.code, pq.message));
+                return;
+            }
             // For this node, inside the five-minute window and once, as the ping (secaudit 2026-10 follow-up, A7).
             // A peer that has once sent the proof is held to it (pinnedRefusal; secaudit 2026-10-10 I21).
             const stale = await pinnedRefusal(await federationPeerProofPin(storage, peer), req.body ?? {}, provenSince => audienceRefusal({
@@ -391,6 +401,9 @@ export function registerPeersRoutes(router: Router, config: AimeatConfig, storag
               logger.warn('peers: suppressed failure, continuing', { error: String(err) });
                 valid = false;
             }
+            // The post-quantum half: required once the peer's ML-DSA-65 key is pinned (services/federation/pq-peer.ts).
+            const pq = valid ? await pqPeerRefusal(req as PqSignedRequest, peer, { storage }) : null;
+            if (pq) { res.status(pq.status).json(error(config.nodeId, pq.code, pq.message)); return; }
             if (!valid) {
                 res.status(401).json(error(config.nodeId, 'INVALID_SIGNATURE', 'Presence signature verification failed'));
                 return;

@@ -13,6 +13,8 @@
  *   - genesis-memory-read (POST/GET): forwards reads to peers or answers peer reads under federation consent
  *   - subscriptions + network-stats + /v1/organisms/:id/reputation
  * @version-history
+ *   2026-12-03 — The genesis catalogue ingest takes the genesis peer's ML-DSA-65 request signature:
+ *     pinned from the first, required once pinned (services/federation/pq-peer.ts).
  *   2026-11-15 — POST /v1/federation/genesis-peer refuses a publicKey that is not an Ed25519 public
  *     key, or is a small-order one, with 400 INVALID_PEER_KEY (ed25519PublicKeyProblem; audit 2026-11 L056).
  *   2026-11-08 — GET /v1/federation/cross-catalogue lists a local CSM only when it is public as well as
@@ -70,6 +72,8 @@ import {
 import { logger } from '../utils/logger.js';
 import { actionPricingFromPeer, presentActionPricing } from '../services/action-pacing.js';
 import { csmMayRead } from '../services/csm-service.js';
+import { genesisPinnable, pqPeerRefusal } from '../services/federation/pq-peer.js';
+import type { PqSignedRequest } from '../auth/pq-request.js';
 
 export function federationGenesisRouter(config: AimeatConfig, storage: Storage, peers: Map<string, PeerInfo>, networkDirectory?: Map<string, ServiceSummary>): Router {
     const router = Router();
@@ -366,6 +370,13 @@ export function federationGenesisRouter(config: AimeatConfig, storage: Storage, 
             const isValid = await verify(genesisPeer.publicKey, payload, signature);
             if (!isValid) {
                 res.status(401).json(error(config.nodeId, 'UNAUTHORIZED', 'Invalid signature on genesis catalogue ingest'));
+                return;
+            }
+            // The post-quantum half: pinned from the first, required once pinned (services/federation/pq-peer.ts).
+            const pinnable = genesisPinnable(storage, genesisPeer);
+            const pq = await pqPeerRefusal(req as PqSignedRequest, pinnable.peer, { save: pinnable.save });
+            if (pq) {
+                res.status(pq.status).json(error(config.nodeId, pq.code, pq.message));
                 return;
             }
             // Nothing above says when it was sent, so the delivery proof does (secaudit 2026-10, D3); a peer that sent one is held to it (2026-10-10 I21).

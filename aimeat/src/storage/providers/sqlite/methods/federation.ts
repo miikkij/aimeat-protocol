@@ -8,6 +8,8 @@
  * @structure federationMethods · rowToFederationPeer(row)
  * @usage Object.assign(SqliteStorage.prototype, federationMethods) in ../index.ts
  * @version-history
+ *   v1.3.0 — 2026-12-03 — pqPublicKey and pqPinnedAt on a federation peer; a save without them keeps
+ *     the stored pin while the peer's Ed25519 key is unchanged (migration 0141).
  *   v1.2.0 — 2026-11-28 — getFederationPeer(nodeId): one peer by its node id, so a caller that needs
  *     the peers of named node ids reads no whole table; the row mapper is rowToFederationPeer, shared
  *     with listFederationPeers (secaudit2026nov26).
@@ -284,12 +286,13 @@ export const federationMethods = {
 
   async createGenesisPeer(this: SqliteStorage, record: GenesisPeerRecord): Promise<GenesisPeerRecord> {
     this.db.prepare(
-      `INSERT INTO genesis_peers (id, genesisNodeId, genesisUrl, publicKey, status, lastSyncAt, catalogueHash, createdAt, updatedAt, deliveryProofAt)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      `INSERT INTO genesis_peers (id, genesisNodeId, genesisUrl, publicKey, status, lastSyncAt, catalogueHash, createdAt, updatedAt, deliveryProofAt, pqPublicKey, pqPinnedAt)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     ).run(
       record.id, record.genesisNodeId, record.genesisUrl, record.publicKey,
       record.status, record.lastSyncAt, record.catalogueHash,
       record.createdAt, record.updatedAt, record.deliveryProofAt ?? null,
+      record.pqPublicKey ?? null, record.pqPinnedAt ?? null,
     );
     return record;
   },
@@ -316,13 +319,18 @@ export const federationMethods = {
     const existing = await this.getGenesisPeer(id);
     if (!existing) return null;
     const updated = { ...existing, ...updates };
+    // A new Ed25519 key drops the ML-DSA-65 pin, which was derived from the old one's seed.
+    if (updates.publicKey !== undefined && updates.publicKey !== existing.publicKey && updates.pqPublicKey === undefined) {
+      updated.pqPublicKey = null;
+      updated.pqPinnedAt = null;
+    }
     this.db.prepare(
       `UPDATE genesis_peers SET genesisNodeId = ?, genesisUrl = ?, publicKey = ?, status = ?,
-       lastSyncAt = ?, catalogueHash = ?, createdAt = ?, updatedAt = ?, deliveryProofAt = ? WHERE id = ?`
+       lastSyncAt = ?, catalogueHash = ?, createdAt = ?, updatedAt = ?, deliveryProofAt = ?, pqPublicKey = ?, pqPinnedAt = ? WHERE id = ?`
     ).run(
       updated.genesisNodeId, updated.genesisUrl, updated.publicKey, updated.status,
       updated.lastSyncAt, updated.catalogueHash, updated.createdAt, updated.updatedAt,
-      updated.deliveryProofAt ?? null, id,
+      updated.deliveryProofAt ?? null, updated.pqPublicKey ?? null, updated.pqPinnedAt ?? null, id,
     );
     return updated;
   },
@@ -344,6 +352,8 @@ export const federationMethods = {
       createdAt: row.createdAt as string,
       updatedAt: row.updatedAt as string,
       deliveryProofAt: (row.deliveryProofAt as string) ?? null,
+      pqPublicKey: (row.pqPublicKey as string) ?? null,
+      pqPinnedAt: (row.pqPinnedAt as string) ?? null,
     };
   },
 
@@ -356,9 +366,13 @@ export const federationMethods = {
       // deliveryProofAt keeps the stored pin when the record carries none: a peer record built
       // without it (a tier change, a re-add) must not undo the pin (secaudit 2026-10-10 I21). The
       // subquery reads the row before REPLACE deletes it.
-      `INSERT OR REPLACE INTO federation_peers (nodeId, url, publicKey, status, addedAt, lastSeen, shareCatalogue, replicateMemory, allowRouting, allowMessaging, allowBroadcast, allowSettlement, supportUpstream, peerMode, allowFederatedAuth, federationAuthScopes, tier, availability, expiresAt, heartbeatOk, heartbeatTotal, availabilityWindow, availabilityPct, softwareVersion, nodeCardHash, relayClaimAt, relayClaim, lastClaimedRelayAt, lastUnclaimedRelayAt, deliveryProofAt)
+      // The ML-DSA-65 pin likewise, but only while the stored Ed25519 key is the one saved: the
+      // ML-DSA key is derived from the same seed, so a new node key brings a new key to learn.
+      `INSERT OR REPLACE INTO federation_peers (nodeId, url, publicKey, status, addedAt, lastSeen, shareCatalogue, replicateMemory, allowRouting, allowMessaging, allowBroadcast, allowSettlement, supportUpstream, peerMode, allowFederatedAuth, federationAuthScopes, tier, availability, expiresAt, heartbeatOk, heartbeatTotal, availabilityWindow, availabilityPct, softwareVersion, nodeCardHash, relayClaimAt, relayClaim, lastClaimedRelayAt, lastUnclaimedRelayAt, deliveryProofAt, pqPublicKey, pqPinnedAt)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
-         COALESCE(?, (SELECT deliveryProofAt FROM federation_peers WHERE nodeId = ?)))`
+         COALESCE(?, (SELECT deliveryProofAt FROM federation_peers WHERE nodeId = ?)),
+         COALESCE(?, (SELECT pqPublicKey FROM federation_peers WHERE nodeId = ? AND publicKey = ?)),
+         COALESCE(?, (SELECT pqPinnedAt FROM federation_peers WHERE nodeId = ? AND publicKey = ?)))`
     ).run(peer.nodeId, peer.url, peer.publicKey, peer.status, peer.addedAt, peer.lastSeen,
       peer.shareCatalogue ? 1 : 0, peer.replicateMemory ? 1 : 0, peer.allowRouting ? 1 : 0,
       peer.allowMessaging ? 1 : 0, peer.allowBroadcast ? 1 : 0, peer.allowSettlement ? 1 : 0,
@@ -369,7 +383,9 @@ export const federationMethods = {
       peer.heartbeatOk ?? 0, peer.heartbeatTotal ?? 0, peer.availabilityWindow ?? null, peer.availabilityPct ?? null,
       peer.softwareVersion ?? null, peer.nodeCardHash ?? null, peer.relayClaimAt ?? null,
       peer.relayClaim ?? null, peer.lastClaimedRelayAt ?? null, peer.lastUnclaimedRelayAt ?? null,
-      peer.deliveryProofAt ?? null, peer.nodeId);
+      peer.deliveryProofAt ?? null, peer.nodeId,
+      peer.pqPublicKey ?? null, peer.nodeId, peer.publicKey,
+      peer.pqPinnedAt ?? null, peer.nodeId, peer.publicKey);
   },
 
   async listFederationPeers(this: SqliteStorage): Promise<FederationPeerRecord[]> {
@@ -424,5 +440,7 @@ function rowToFederationPeer(r: Record<string, unknown>): FederationPeerRecord {
       lastClaimedRelayAt: (r.lastClaimedRelayAt as string) ?? null,
       lastUnclaimedRelayAt: (r.lastUnclaimedRelayAt as string) ?? null,
       deliveryProofAt: (r.deliveryProofAt as string) ?? null,
+      pqPublicKey: (r.pqPublicKey as string) ?? null,
+      pqPinnedAt: (r.pqPinnedAt as string) ?? null,
     };
 }

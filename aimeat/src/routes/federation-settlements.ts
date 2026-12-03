@@ -105,7 +105,7 @@ export function federationSettlementsRouter(config: AimeatConfig, storage: Stora
     // is checked BEFORE the replay lookup and long before the credit. `depeering` still passes: money
     // already owed must land while a link is being taken down.
     router.post('/v1/federation/settle', acceptCredential('federation-peer', {
-        config, peers, capability: 'allowSettlement', acceptStatuses: ['active', 'depeering'], node: (req) => bodyOf(req).from_node,
+        config, peers, storage, capability: 'allowSettlement', acceptStatuses: ['active', 'depeering'], node: (req) => bodyOf(req).from_node,
         before: (req) => {
             const { from_node, to_node, gaii, amount, tracking_code, signature } = bodyOf(req);
             // Validate required fields

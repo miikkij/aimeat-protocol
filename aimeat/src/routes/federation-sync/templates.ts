@@ -109,7 +109,7 @@ export function registerTemplatesRoutes(router: Router, config: AimeatConfig, st
     const header = (req: Request, name: string) => req.headers[name] as string | undefined;
     const UNSIGNED_LISTING = 'Missing x-signature / x-timestamp on template listing request';
     router.get('/v1/federation/templates', acceptCredential('federation-peer', {
-        config, peers, capability: 'shareCatalogue', node: (req) => header(req, 'x-source-node'), signature: (req) => header(req, 'x-signature'),
+        config, peers, storage, capability: 'shareCatalogue', node: (req) => header(req, 'x-source-node'), signature: (req) => header(req, 'x-signature'),
         before: (req) => {
             if (!config.packageFederationEnabled) return { status: 403, code: 'FORBIDDEN', message: 'Package federation is not enabled on this node' };
             return header(req, 'x-source-node') ? null : badInput('x-source-node header is required');
@@ -213,7 +213,7 @@ export function registerTemplatesRoutes(router: Router, config: AimeatConfig, st
     // person's whole key list — a tier that exists to browse a catalogue, reading the inventory.
     // The peer and its signature are verified by the 'federation-peer' credential strategy.
     router.post('/v1/federation/memory/list', acceptCredential('federation-peer', {
-        config, peers, capability: 'replicateMemory', node: (req) => bodyOf(req).requesting_node,
+        config, peers, storage, capability: 'replicateMemory', node: (req) => bodyOf(req).requesting_node,
         before: (req) => {
             const { requesting_node, gaii } = bodyOf(req);
             return !requesting_node || !gaii ? badInput('requesting_node and gaii are required') : null;

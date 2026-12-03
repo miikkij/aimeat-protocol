@@ -1,0 +1,104 @@
+/**
+ * @file test/e2e-pqc-federation.ts
+ * @author Jouni Miikki
+ * SPDX-License-Identifier: MIT
+ * @description Two real nodes in this process and the post-quantum half of what they send each other
+ *   (auth/pq-request.ts, services/federation/pq-peer.ts).
+ *
+ *   WHAT THIS PROVES (decisions of 2026-12-03: "A post-quantum signature is Ed25519 and ML-DSA-65 side
+ *   by side, both must verify" and "Once a peer has published an ML-DSA key, an Ed25519-only message
+ *   from it is refused").
+ *   - Each node publishes its ML-DSA-65 key in /.well-known/aimeat beside its Ed25519 key.
+ *   - A's real heartbeat reaches B with both signatures, and B pins A's ML-DSA-65 key from it: the
+ *     key B stores is the one A publishes.
+ *   - After that, a heartbeat with A's good Ed25519 signature and no ML-DSA-65 signature is refused
+ *     (PQ_SIGNATURE_REQUIRED), and one whose ML-DSA-65 signature is B's own key is refused
+ *     (PQ_SIGNATURE_INVALID). The same heartbeat signed as A sends it passes.
+ * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-pqc-federation
+ * @version-history
+ *   v1.0.0 — 2026-12-03 — Initial (wish-core-a-key-names-its-algorithm-and-the-node-signs-with-hybri).
+ */
+import type { Server } from 'node:http';
+import { test, assert, expectRefusal, finish, BASE } from './helpers/harness.js';
+import { bootNode, setupOperator, addPeer, type NodeState } from './helpers/federation-two-node.js';
+import { suitePort } from './helpers/free-port.js';
+import { sign } from '../src/auth/keypair.js';
+import { audienceProof } from '../src/services/signed-node-request.js';
+import { pqRequestHeaders, setRequestSigningKey, PQ_SIGNATURE_HEADER } from '../src/auth/pq-request.js';
+import { deriveNodeMlDsaKey } from '../src/auth/node-pq-key.js';
+import { runHeartbeatCycle, type PeerInfo } from '../src/services/federation.js';
+
+const stamp = Date.now().toString(36);
+const A_ID = `aimeat-pq-a-${stamp}`;
+const B_ID = `aimeat-pq-b-${stamp}`;
+
+let A!: NodeState;
+let B!: NodeState;
+const servers: Server[] = [];
+
+/** A heartbeat from A to B, signed with A's Ed25519 key, and with the ML-DSA-65 headers `pq` gives. */
+async function pingAsA(pq: (url: string, body: string) => Record<string, string>): Promise<{ status: number; body: any }> {
+  const payload = { node_id: A_ID, timestamp: new Date().toISOString(), version: 'v1', software_version: '4.4.0', stats: { uptime_hours: 1 } };
+  const signed = JSON.stringify(payload);
+  const body = JSON.stringify({ ...payload, signature: await sign(A.nodeKey.privateKey, signed), ...await audienceProof(A.nodeKey.privateKey, signed, B_ID) });
+  const url = `${B.baseUrl}/v1/federation/ping`;
+  // A raw fetch, so nothing adds a signature the case does not name.
+  const res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', ...pq(url, body) }, body });
+  return { status: res.status, body: await res.json() };
+}
+
+/** B's stored record of A. */
+async function aOnB(): Promise<PeerInfo | undefined> {
+  return (await B.storage.listFederationPeers()).find(p => p.nodeId === A_ID) as PeerInfo | undefined;
+}
+
+console.log('\n=== Post-quantum signatures between two real nodes ===\n');
+
+try {
+  await test('A and B boot, each publishes its ML-DSA-65 key, and each holds the other as a peer', async () => {
+    A = await bootNode(suitePort(31700, BASE), A_ID);
+    servers.push(A.server);
+    B = await bootNode(suitePort(31800, BASE), B_ID);
+    servers.push(B.server);
+    await setupOperator(A, `pqa${stamp}`);
+    await setupOperator(B, `pqb${stamp}`);
+    const tune = { allow_routing: true, share_catalogue: true, replicate_memory: true, tier: 'member' };
+    await addPeer(A, B_ID, B.baseUrl, B.nodeKey.publicKey, tune);
+    await addPeer(B, A_ID, A.baseUrl, A.nodeKey.publicKey, tune);
+    const disc = await (await fetch(`${A.baseUrl}/.well-known/aimeat`)).json() as { data: { public_keys: Array<{ alg: string; public_key: string }> } };
+    const pq = disc.data.public_keys.find(k => k.alg === 'ML-DSA-65');
+    assert(pq?.public_key === deriveNodeMlDsaKey(A.nodeKey.privateKey).publicKey, `A publishes its ML-DSA-65 key: ${JSON.stringify(disc.data.public_keys?.map(k => k.alg))}`);
+    assert((await aOnB())?.pqPublicKey == null, 'B holds no ML-DSA-65 key of A before A has sent anything');
+  });
+
+  await test('A\'s real heartbeat pins A\'s ML-DSA-65 key on B: the key A publishes', async () => {
+    const peers = new Map<string, PeerInfo>([[B_ID, (await A.storage.listFederationPeers()).find(p => p.nodeId === B_ID) as PeerInfo]]);
+    await runHeartbeatCycle(A.config, A.storage, peers, undefined, { everyPeer: true });
+    const stored = await aOnB();
+    assert(stored?.pqPublicKey === deriveNodeMlDsaKey(A.nodeKey.privateKey).publicKey, `B pinned A's key: ${String(stored?.pqPublicKey).slice(0, 16)}`);
+    assert(typeof stored?.pqPinnedAt === 'string', 'B records when it pinned the key');
+  });
+
+  await test('REFUSED: after the pin, A\'s good Ed25519 heartbeat without the ML-DSA-65 signature', async () => {
+    const r = await pingAsA(() => ({}));
+    assert(r.status === 401, `an Ed25519-only heartbeat from a pinned peer: ${r.status}`);
+    expectRefusal(r, 401, 'PQ_SIGNATURE_REQUIRED');
+  });
+
+  await test('REFUSED: an ML-DSA-65 signature made with B\'s own key, not A\'s', async () => {
+    setRequestSigningKey(deriveNodeMlDsaKey(B.nodeKey.privateKey), 'aimeat-pq-forger');
+    const forged = await pingAsA((url, body) => pqRequestHeaders(url, { method: 'POST', body, headers: { 'x-source-node': 'aimeat-pq-forger' } }));
+    assert(forged.status === 401, `a heartbeat with another key's ML-DSA-65 signature: ${forged.status}`);
+    expectRefusal(forged, 401, 'PQ_SIGNATURE_INVALID');
+  });
+
+  await test('the same heartbeat signed as A sends it passes', async () => {
+    const r = await pingAsA((url, body) => pqRequestHeaders(url, { method: 'POST', body }));
+    assert(r.status === 200, `signed as A: ${r.status} ${JSON.stringify(r.body?.error)}`);
+    assert(typeof pqRequestHeaders(`${B.baseUrl}/x`, { method: 'GET', headers: { 'x-source-node': A_ID } })[PQ_SIGNATURE_HEADER] === 'string', 'A signs');
+  });
+} finally {
+  for (const s of servers) await new Promise<void>(r => s.close(() => r()));
+}
+
+finish();

@@ -143,7 +143,7 @@ export function registerMessagingRoutes(router: Router, config: AimeatConfig, st
      * `capability` with its key on file, a signature (401), and the signature over the door's text.
      */
     const peerDoor = (capability: PeerCapability, o: Pick<FederationPeerOptions, 'before' | 'unsigned' | 'signed' | 'forged'>): FederationPeerOptions =>
-        ({ config, peers, capability, node: req => bodyOf(req).source_node, ...o });
+        ({ config, peers, storage, capability, node: req => bodyOf(req).source_node, ...o });
 
     /**
      * After the signature: a message names this node as its audience (or, from a peer on an older

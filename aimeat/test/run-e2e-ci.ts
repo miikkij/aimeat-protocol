@@ -1136,6 +1136,10 @@ const ALL_SUITES = [
     // A direct-message attachment crosses to another node, and to another person on one node, as the
     // file that was sent and as nothing else (secaudit 2026-10 wave 3, v81 and v82).
     'test/e2e-federation-dm-attachment-grant.ts',
+    // The post-quantum half between two real nodes: each publishes its ML-DSA-65 key, a real heartbeat
+    // pins the sender's key, and after that a request without that signature, or with another key's,
+    // is refused (2026-12-03).
+    'test/e2e-pqc-federation.ts',
     // A mark on one direct message, on one node and across two real ones: the designed uses, the
     // agent's wake-up, and the refusals, a forged mark from a peer among them (2026-10-26).
     'test/e2e-message-reactions.ts',

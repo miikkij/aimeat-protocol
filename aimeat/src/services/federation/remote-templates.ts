@@ -19,6 +19,7 @@
  *   - deleteRemoteTemplates(storage, peerId): the cleanup on peer removal
  * @usage import { syncRemoteTemplates, readRemoteTemplates } from './remote-templates.js';
  * @version-history
+ *   2026-12-03 — The listing request carries the ML-DSA-65 request signature (auth/pq-request.ts).
  *   2026-10-16 — The listing request carries the audience headers the receiving route checks (QA audit S6-09).
  *   v1.0.0 — 2026-10-16 — Initial: the sync stores what it fetched and the Packages page reads it
  *     through an owner-session route (QA audit F1-04).
@@ -27,6 +28,7 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import type { PeerInfo } from '../federation.js';
 import { validateOutboundUrl, safeFetch } from '../../utils/url-validator.js';
+import { pqRequestHeaders } from '../../auth/pq-request.js';
 import { sign } from '../../auth/keypair.js';
 import { audienceHeaders } from '../signed-node-request.js';
 import { readJson, OUTBOUND_READ_MAX_BYTES } from '../../utils/read-capped.js';
@@ -149,7 +151,8 @@ export async function syncRemoteTemplates(
         const listAudience = await audienceHeaders(nodeKey.privateKey, listSigned, peer.nodeId);
         // safeFetch re-validates every redirect hop (invariant 3).
         const response = await safeFetch(peerUrl, {
-          headers: { 'Content-Type': 'application/json', 'x-source-node': config.nodeId, 'x-timestamp': timestamp, 'x-signature': listSignature, ...listAudience },
+          // The ML-DSA-65 half over the whole request, as peerFetch adds it (auth/pq-request.ts).
+          headers: { 'Content-Type': 'application/json', 'x-source-node': config.nodeId, 'x-timestamp': timestamp, 'x-signature': listSignature, ...listAudience, ...pqRequestHeaders(peerUrl, { method: 'GET' }) },
           signal: AbortSignal.timeout(30_000),
         });
         if (!response.ok) {

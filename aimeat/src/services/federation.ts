@@ -28,6 +28,7 @@
  *     peer or a dead one, nor the grace purge it carries (QA audit F18-03). Behaviour unchanged.
  *   2026-10-16 — The service summary fetch is signed as this node for the peer (signedGetHeaders; QA
  *     audit S6-09).
+ *   2026-12-03 — PeerInfo.pqPublicKey and pqPinnedAt: the peer's pinned ML-DSA-65 key (auth/pq-request.ts).
  *   v1.8.1 — 2026-10-10 — PeerInfo.deliveryProofAt: the delivery-proof pin (secaudit 2026-10-10 I21).
  *   v1.8.0 — 2026-10-06 — The heartbeat ping names the peer it is for (audienceProof; secaudit 2026-10 follow-up, A7).
  *   v1.7.0 — 2026-10-05 — Requests to peer nodes go through peerFetch (utils/peer-fetch.ts): no redirect, a time limit, and the answer read under a ceiling (secaudit 2026-10, C6).
@@ -153,6 +154,10 @@ export interface PeerInfo {
      *  catalogue sync or read receipt without one is refused. Undefined until read from storage
      *  (services/signed-node-request.ts peerDeliveryPin), null when it never sent one. */
     deliveryProofAt?: string | null;
+    /** The peer's pinned ML-DSA-65 key and when it was pinned (auth/pq-request.ts): once set, a
+     *  request from it without a valid post-quantum signature is refused. */
+    pqPublicKey?: string | null;
+    pqPinnedAt?: string | null;
 }
 
 /**

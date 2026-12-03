@@ -27,6 +27,9 @@
  * @structure Refusal · FederationPeer · FederationPeerOptions · federationPeer · PackageSeller ·
  *   packageSeller · PackageClaimant · packageClaimant
  * @version-history
+ *   v1.1.0 — 2026-12-03 — A federation peer's ML-DSA-65 request signature is checked after the
+ *     Ed25519 one: verified when present, its key pinned from the first, required once pinned
+ *     (services/federation/pq-peer.ts). The options name `storage`, where the pin is saved.
  *   v1.0.0 — 2026-11-05 — Initial: the checks moved out of the handlers unchanged (codebase analysis
  *     2026-11-03, decision 2 of 2026-11-05).
  */
@@ -39,6 +42,8 @@ import { verifySaleRequest, verifyRequestWithKey } from '../services/packages/sa
 import { isSellerFor } from '../services/packages/sale/package-sellers.js';
 import { error } from '../middleware/envelope.js';
 import { verify } from './keypair.js';
+import type { PqSignedRequest } from './pq-request.js';
+import { pqPeerRefusal } from '../services/federation/pq-peer.js';
 
 /** A refusal a door gives before or around the signature: its status, code, sentence and details. */
 export interface Refusal { status: number; code: string; message: string; details?: unknown }
@@ -49,6 +54,8 @@ export interface FederationPeer { peer: PeerInfo; signed: string; signature: str
 export interface FederationPeerOptions {
     config: AimeatConfig;
     peers: Map<string, PeerInfo>;
+    /** Where a peer's ML-DSA-65 key is pinned on its first verified post-quantum signature (services/federation/pq-peer.ts). */
+    storage: Pick<Storage, 'saveFederationPeer'>;
     /** What the door refuses before it looks at the peer (a missing field, the feature off), or null. */
     before?: (req: Request) => Refusal | null;
     /** The node the request says it comes from. */
@@ -122,6 +129,13 @@ export const federationPeer = (o: FederationPeerOptions) => async (req: Request,
     if (!await verify(gate.peer.publicKey, signed, signature as string)) {
         o.onForged?.(req);
         return send(res, o.config, { status: 401, code: 'UNAUTHORIZED', message: o.forged });
+    }
+    // The post-quantum half, after the Ed25519 one: verified when present, pinned from the first one,
+    // and required once pinned (services/federation/pq-peer.ts).
+    const pq = await pqPeerRefusal(req as PqSignedRequest, gate.peer, { storage: o.storage });
+    if (pq) {
+        o.onForged?.(req);
+        return send(res, o.config, pq);
     }
     return { peer: gate.peer, signed, signature: signature as string };
 };

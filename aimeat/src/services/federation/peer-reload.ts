@@ -20,6 +20,7 @@
  * @structure peerInfoFromRow(row) · reloadPeers(storage, peers, nodeId)
  * @usage await reloadPeers(storage, peers, config.nodeId);
  * @version-history
+ *   v1.1.0 — 2026-12-03 — peerInfoFromRow carries the pinned ML-DSA-65 key (pqPublicKey, pqPinnedAt).
  *   v1.0.0 — 2026-11-04 — Initial. peerInfoFromRow moved unchanged from service-init.ts (codebase
  *     analysis 2026-11-03, HA stage 2, e2-bus).
  */
@@ -60,6 +61,8 @@ export function peerInfoFromRow(sp: FederationPeerRecord): PeerInfo {
     relayClaim: sp.relayClaim ?? null,
     lastClaimedRelayAt: sp.lastClaimedRelayAt ?? null,
     lastUnclaimedRelayAt: sp.lastUnclaimedRelayAt ?? null,
+    pqPublicKey: sp.pqPublicKey ?? null,
+    pqPinnedAt: sp.pqPinnedAt ?? null,
   };
 }
 

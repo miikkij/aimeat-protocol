@@ -8,6 +8,8 @@
  *   queue (with best-effort mailboxUsedBytes accounting), and the genesis-peer registry. Translated
  *   1:1 from the Prisma (Mongo) provider against the same tables.
  * @version-history
+ *   v1.4.0 — 2026-12-03 — pqPublicKey and pqPinnedAt on a federation peer; a save without them keeps
+ *     the stored pin while the peer's Ed25519 key is unchanged (migration 0141).
  *   v1.3.0 — 2026-11-28 — getFederationPeer(nodeId): one peer by its node id, so a caller that needs
  *     the peers of named node ids reads no whole table (secaudit2026nov26).
  *   v1.2.0 — 2026-10-10 — deliveryProofAt on federation and genesis peers; a federation peer saved
@@ -58,6 +60,8 @@ function toFederationPeer(r: Selectable<FederationPeer>): FederationPeerRecord {
     lastClaimedRelayAt: r.lastClaimedRelayAt ? iso(r.lastClaimedRelayAt) : null,
     lastUnclaimedRelayAt: r.lastUnclaimedRelayAt ? iso(r.lastUnclaimedRelayAt) : null,
     deliveryProofAt: r.deliveryProofAt ? iso(r.deliveryProofAt) : null,
+    pqPublicKey: r.pqPublicKey ?? null,
+    pqPinnedAt: r.pqPinnedAt ? iso(r.pqPinnedAt) : null,
   };
 }
 function toPeeringRequest(r: Selectable<PeeringRequest>): PeeringRequestRecord {
@@ -91,6 +95,8 @@ function toGenesisPeer(r: Selectable<GenesisPeer>): GenesisPeerRecord {
     status: r.status as GenesisPeerRecord['status'], lastSyncAt: iso(r.lastSyncAt), catalogueHash: r.catalogueHash,
     createdAt: iso(r.createdAt), updatedAt: iso(r.updatedAt),
     deliveryProofAt: r.deliveryProofAt ? iso(r.deliveryProofAt) : null,
+    pqPublicKey: r.pqPublicKey ?? null,
+    pqPinnedAt: r.pqPinnedAt ? iso(r.pqPinnedAt) : null,
   };
 }
 
@@ -116,11 +122,17 @@ export const federationMethods = {
     // The delivery-proof pin is only ever set: a record without it keeps the stored one, so a peer
     // record built without the field (a tier change, a re-add) cannot undo it (secaudit 2026-10-10 I21).
     const deliveryProofAt = peer.deliveryProofAt ? new Date(peer.deliveryProofAt) : null;
+    // The ML-DSA-65 pin likewise, but only while the peer's Ed25519 key is the same one: the ML-DSA
+    // key is derived from the same seed, so a new node key brings a new ML-DSA key to learn.
+    const pqPublicKey = peer.pqPublicKey ?? null;
+    const pqPinnedAt = peer.pqPinnedAt ? new Date(peer.pqPinnedAt) : null;
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    await this.db.insertInto('FederationPeer').values({ nodeId: peer.nodeId, addedAt: new Date(peer.addedAt), ...shared, deliveryProofAt } as any)
+    await this.db.insertInto('FederationPeer').values({ nodeId: peer.nodeId, addedAt: new Date(peer.addedAt), ...shared, deliveryProofAt, pqPublicKey, pqPinnedAt } as any)
       .onConflict(oc => oc.column('nodeId').doUpdateSet({
         ...shared,
         deliveryProofAt: sql`COALESCE(EXCLUDED."deliveryProofAt", "FederationPeer"."deliveryProofAt")`,
+        pqPublicKey: sql`COALESCE(EXCLUDED."pqPublicKey", CASE WHEN "FederationPeer"."publicKey" = EXCLUDED."publicKey" THEN "FederationPeer"."pqPublicKey" END)`,
+        pqPinnedAt: sql`COALESCE(EXCLUDED."pqPinnedAt", CASE WHEN "FederationPeer"."publicKey" = EXCLUDED."publicKey" THEN "FederationPeer"."pqPinnedAt" END)`,
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
       } as any)).execute();
   },
@@ -280,6 +292,8 @@ export const federationMethods = {
       status: record.status, lastSyncAt: new Date(record.lastSyncAt), catalogueHash: record.catalogueHash,
       createdAt: new Date(record.createdAt), updatedAt: new Date(record.updatedAt ?? record.createdAt),
       deliveryProofAt: record.deliveryProofAt ? new Date(record.deliveryProofAt) : null,
+      pqPublicKey: record.pqPublicKey ?? null,
+      pqPinnedAt: record.pqPinnedAt ? new Date(record.pqPinnedAt) : null,
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
     } as any).execute();
     return record;
@@ -308,6 +322,13 @@ export const federationMethods = {
       if (updates.catalogueHash !== undefined) data.catalogueHash = updates.catalogueHash;
       if (updates.createdAt !== undefined) data.createdAt = new Date(updates.createdAt);
       if (updates.deliveryProofAt) data.deliveryProofAt = new Date(updates.deliveryProofAt);
+      if (updates.pqPublicKey !== undefined) data.pqPublicKey = updates.pqPublicKey;
+      if (updates.pqPinnedAt !== undefined) data.pqPinnedAt = updates.pqPinnedAt ? new Date(updates.pqPinnedAt) : null;
+      // A new Ed25519 key drops the ML-DSA-65 pin, which was derived from the old one's seed.
+      if (updates.publicKey !== undefined && updates.pqPublicKey === undefined) {
+        data.pqPublicKey = sql`CASE WHEN "publicKey" = ${updates.publicKey} THEN "pqPublicKey" END`;
+        data.pqPinnedAt = sql`CASE WHEN "publicKey" = ${updates.publicKey} THEN "pqPinnedAt" END`;
+      }
       data.updatedAt = updates.updatedAt ? new Date(updates.updatedAt) : new Date();
       const rows = await this.db.updateTable('GenesisPeer').set(data as never).where('id', '=', id).returningAll().execute();
       return rows[0] ? toGenesisPeer(rows[0]) : null;
