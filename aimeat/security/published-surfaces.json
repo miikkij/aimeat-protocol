@@ -1,9 +1,9 @@
 {
   "npm": {
     "package": "aimeat",
-    "version": "3.14.3",
-    "fingerprint": "4073a6f67abba8a5",
-    "toolCount": 337
+    "version": "4.4.0",
+    "fingerprint": "44c243c303d7072b",
+    "toolCount": 572
   },
   "pypi": {
     "package": "aimeat-crewai",
