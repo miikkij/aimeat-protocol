@@ -76,7 +76,7 @@ function bodyBytes(body: unknown): Buffer | null {
  * choose among the nodes this process serves.
  */
 function namedSender(headers: unknown, bytes: Buffer): string | null {
-  const h = new Headers(headers as HeadersInit | undefined).get('x-source-node');
+  const h = new Headers(headers as ConstructorParameters<typeof Headers>[0]).get('x-source-node');
   if (h) return h;
   // The first sender field in the JSON text. It only chooses among the nodes of this process (one in
   // production), so a field read from the wrong level can do no more than fail that request's check.
