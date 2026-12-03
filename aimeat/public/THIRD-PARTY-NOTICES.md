@@ -108,7 +108,7 @@ Components AIMEAT changed rather than copied verbatim: **world-atlas (Natural Ea
 
 ## Production dependencies
 
-The 459 npm packages that travel inside the `aimeat` package. Build and test
+The 458 npm packages that travel inside the `aimeat` package. Build and test
 tools are not listed: they do not ship, so they put no obligation on you.
 
 | Package | Version | Licence |
@@ -275,7 +275,7 @@ tools are not listed: they do not ship, so they put no obligation on you.
 | [crc-32](https://sheetjs.com/) | 1.2.2 | Apache-2.0 |
 | [crc32-stream](https://github.com/archiverjs/node-crc32-stream) | 7.0.1 | MIT |
 | [croner](https://croner.56k.guru) | 11.0.0 | MIT |
-| [cross-spawn](https://github.com/moxystudio/node-cross-spawn) | 7.0.6 | MIT |
+| [cross-spawn](https://github.com/moxystudio/node-cross-spawn) | 7.1.2 | MIT |
 | [crypt](https://github.com/pvorb/node-crypt#readme) | 0.0.2 | BSD-3-Clause |
 | [css-tree](https://github.com/csstree/csstree#readme) | 3.2.1 | MIT |
 | [debug](https://github.com/debug-js/debug#readme) | 2.6.9 | MIT |
@@ -398,8 +398,7 @@ tools are not listed: they do not ship, so they put no obligation on you.
 | [mimic-fn](https://github.com/sindresorhus/mimic-fn#readme) | 2.1.0 | MIT |
 | [minidenticons](https://laurentpayot.github.io/minidenticons) | 4.2.1 | MIT |
 | [minimalistic-assert](https://github.com/calvinmetcalf/minimalistic-assert) | 1.0.1 | ISC |
-| [minimatch](https://github.com/isaacs/minimatch#readme) | 11.0.4 | BlueOak-1.0.0 |
-| [minimatch](https://github.com/isaacs/minimatch#readme) | 11.0.5 | BlueOak-1.0.0 |
+| [minimatch](https://github.com/isaacs/minimatch#readme) | 11.0.10 | BlueOak-1.0.0 |
 | [minimist](https://github.com/minimistjs/minimist) | 1.2.8 | MIT |
 | [ms](https://github.com/vercel/ms#readme) | 2.0.0 | MIT |
 | [ms](https://github.com/vercel/ms#readme) | 2.1.3 | MIT |
@@ -553,7 +552,7 @@ tools are not listed: they do not ship, so they put no obligation on you.
 | [word-wrap](https://github.com/jonschlinkert/word-wrap) | 1.2.5 | MIT |
 | [wrap-ansi](https://github.com/chalk/wrap-ansi#readme) | 6.2.0 | MIT |
 | [wrappy](https://github.com/npm/wrappy) | 1.0.2 | ISC |
-| [ws](https://github.com/websockets/ws) | 8.22.1 | MIT |
+| [ws](https://github.com/websockets/ws) | 8.23.1 | MIT |
 | [xdg-app-paths](https://github.com/rivy/js.xdg-app-paths#readme) | 5.5.1 | MIT |
 | [xdg-portable](https://github.com/rivy/js.xdg-portable#readme) | 7.3.0 | MIT |
 | [xml-crypto](https://github.com/node-saml/xml-crypto#readme) | 6.4.0 | MIT |
@@ -4428,7 +4427,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### cross-spawn 7.0.6
+### cross-spawn 7.1.2
 
 ```text
 The MIT License (MIT)
@@ -8913,7 +8912,7 @@ OR OTHER TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR
 PERFORMANCE OF THIS SOFTWARE.
 ```
 
-### minimatch 11.0.4, minimatch 11.0.5
+### minimatch 11.0.10
 
 ```text
 # Blue Oak Model License
@@ -12576,7 +12575,7 @@ TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF
 THIS SOFTWARE.
 ```
 
-### ws 8.22.1
+### ws 8.23.1
 
 ```text
 Copyright (c) 2011 Einar Otto Stangvik <einaros@gmail.com>
