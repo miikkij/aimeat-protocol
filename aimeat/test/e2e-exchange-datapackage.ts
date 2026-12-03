@@ -25,6 +25,8 @@
  *     its promised run has passed (the pointer's time set back).
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=exchange-datapackage
  * @version-history
+ *   2026-12-03 -- The offering detail's money_mode: test on the seller's Stripe test key, live on a live
+ *     key, and the key itself never in the answer (last in the file, since it stores a key for A).
  *   2026-11-08 -- D5.4: a deactivated provider's package is neither opened nor completed for a buyer
  *     without an account (403 ACCOUNT_DISABLED, nothing charged), and the same purchase completes and
  *     reads after reactivation (secaudit2026nov08b round 15,
@@ -466,6 +468,19 @@ await test('D7.1 owners refuses until an organism A manages keeps a notification
     const after = await sell(NEW2, { model: 'per_read', prices_money: [{ amount: 10_000, currency: 'EUR' }], usage_terms: terms });
     assert(after.status === 200 && after.body.data.listing.listed?.[0]?.change === 'created', `a declared provider lists: ${show(after)}`);
     assert((await setMode('report')).status === 200, 'mode report again');
+});
+
+// Last in the file: it stores a selling key for A, and the tests above need A without one.
+await test('The offering detail says whether money paid to the seller is real: test on a Stripe test key, live on a live one', async () => {
+    const before = (await call(`/v1/exchange/offerings/${offering}`)).body.data;
+    assert(['none', 'test'].includes(before.money_mode), `a seller with no key takes no real money: ${before.money_mode}`);
+    const store = (key: string) => call('/v1/commerce/payout/stripe', { token: A.token, method: 'PUT', body: { secret_key: key, webhook_secret: 'whsec_e2e_dp' } });
+    assert((await store('sk_test_e2e_dp_not_used')).status === 200, 'A stores a test key');
+    assert((await call(`/v1/exchange/offerings/${offering}`)).body.data.money_mode === 'test', 'a test key is test money');
+    assert((await store('sk_live_e2e_dp_not_used')).status === 200, 'A stores a live key');
+    const live = await call(`/v1/exchange/offerings/${offering}`);
+    assert(live.body.data.money_mode === 'live', `a live key is real money: ${show(live)}`);
+    assert(!JSON.stringify(live.body).includes('e2e_dp_not_used'), 'the key itself never leaves');
 });
 
 console.log(`\n${passed} passed, ${failed} failed\n`);

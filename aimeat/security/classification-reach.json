@@ -372,9 +372,9 @@
     },
     "src/routes/exchange-market.ts": {
       "reads": {
-        "getMemory": 1
+        "getMemory": 2
       },
-      "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: The provider's tool manifest, read to create an offering."
+      "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: The provider's tool manifest, read to create an offering. Reviewed 2026-12-03: the seller's sealed selling key (commerce.psp), read to answer an offering's money_mode (live, test or none); the key is never answered. No content."
     },
     "src/routes/extensions/instances.ts": {
       "reads": {
