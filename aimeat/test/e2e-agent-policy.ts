@@ -1,0 +1,154 @@
+/**
+ * @file test/e2e-agent-policy.ts
+ * @author Jouni Miikki
+ * SPDX-License-Identifier: MIT
+ * @description The AI rules of an organism and a workspace, end to end (services/organism/agent-policy.ts):
+ *   with no rules nothing waits; a workspace at L1 holds an agent's draft write, files one approval,
+ *   tells the agent its rules on the read, and the same call runs after the agent's own person
+ *   approves; another member, the agent itself, a hand-filed approval and an edit are refused; a
+ *   workspace never loosens its organism; an agent's change that lets AIs do more always waits; the
+ *   person in person is not held; the node's floor holds where nothing else is set.
+ * @structure t01..t10 in order; each later test reads what the earlier ones made.
+ * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=agent-policy
+ * @version-history
+ *   v1.0.0 — 2026-12-03 — Initial (wish-organismin-ja-ty-tilan-agenttis-nn-t-ja-kysy-ennen-kuin-toim).
+ */
+import { registerOwner, setupOperator, type RegisteredOwner } from './helpers/owner-login.js';
+import { makeAgent, openSession, callTool, type McpSession } from './helpers/mcp-session.js';
+import { BASE, assert, finish, json, test } from './helpers/harness.js';
+
+const ADMIN_PW = process.env.AIMEAT_ADMIN_PASSWORD ?? 'TestAdminPw123!';
+const auth = (t: string) => ({ Authorization: `Bearer ${t}` });
+const stamp = Date.now().toString(36).slice(-5);
+console.log('\n=== AI rules of an organism and a workspace E2E ===\n');
+
+let alice!: RegisteredOwner, bob!: RegisteredOwner;
+let orgId = '', wsId = '';
+let agent!: { name: string; gaii: string; token: string };
+let ai!: McpSession;
+
+const notesManifest = {
+    manifestVersion: '1.0', name: 'Notes', kind: 'project', status: 'active',
+    objectTypes: [{ name: 'notes', schemaRef: 'schema:notes@1', namespace: 'shared.notes', backing: 'memory', writeRole: 'member', mode: 'document' }],
+};
+const write = (id: string) => callTool(ai, 'aimeat_workspace_write', { organism_id: orgId, ws: wsId, space: 'notes', id, value: { title: id, markdown: `text ${stamp}` } });
+const pending = async (action: string) => {
+    const r = await json(`/v1/organisms/${orgId}/approvals?status=pending`, { headers: auth(alice.token) });
+    return ((r.body?.data?.approvals ?? []) as any[]).filter(a => a.action === action);
+};
+
+await test('t01 setup: alice owns an organism with a document workspace, bob is a member, alice has an agent', async () => {
+    alice = await registerOwner(BASE, `apa${stamp}`);
+    bob = await registerOwner(BASE, `apb${stamp}`);
+    const o = await json('/v1/organisms', { method: 'POST', headers: auth(alice.token), body: JSON.stringify({ name: `Policy ${stamp}`, type: 'project', join_policy: 'open', visibility: 'private' }) });
+    assert(o.status === 201, `organism ${o.status} ${JSON.stringify(o.body.error ?? '')}`);
+    orgId = o.body.data.organism?.id ?? o.body.data.id;
+    const w = await json(`/v1/organisms/${orgId}/workspaces`, { method: 'POST', headers: auth(alice.token), body: JSON.stringify({ name: 'Notes', manifest: notesManifest }) });
+    assert(w.status === 201, `workspace ${w.status} ${JSON.stringify(w.body.error ?? '')}`);
+    wsId = w.body.data.ws;
+    const join = await json(`/v1/organisms/${orgId}/join`, { method: 'POST', headers: auth(bob.token), body: '{}' });
+    assert(join.status < 300, `bob joins ${join.status} ${JSON.stringify(join.body.error ?? '')}`);
+    agent = await makeAgent(BASE, alice, ['organism:read', 'organism:write', 'memory:read', 'memory:write']);
+    ai = await openSession(BASE, agent.token, 'agent-policy');
+});
+
+await test('t02 with no rules anywhere, an agent writes a draft at once and the read names no AI rules', async () => {
+    const r = await write(`free-${stamp}`);
+    assert(!r.isError, `write: ${r.text.slice(0, 300)}`);
+    const read = await callTool(ai, 'aimeat_workspace_read', { organism_id: orgId, ws: wsId });
+    assert(!read.isError && read.data.agent_policy === undefined, `no agent_policy: ${read.text.slice(0, 200)}`);
+});
+
+await test('t03 alice sets the workspace to L1 with a rule; the agent reads the rule and which acts wait', async () => {
+    const set = await json(`/v1/organisms/${orgId}/workspace?ws=${wsId}`, { method: 'PUT', headers: auth(alice.token), body: JSON.stringify({ agent_policy: { level: 'L1', rules: ['Write every name as it is in the contract.'] } }) });
+    assert(set.status === 200, `set ${set.status} ${JSON.stringify(set.body.error ?? '')}`);
+    const read = await callTool(ai, 'aimeat_workspace_read', { organism_id: orgId, ws: wsId });
+    const p = read.data?.agent_policy;
+    assert(p?.level === 'L1' && p.asks_first.includes('write') && p.rules.some((r: any) => r.source === 'workspace' && /contract/.test(r.text)), `agent_policy: ${JSON.stringify(p)}`);
+});
+
+let approvalId = '';
+await test('t04 at L1 the agent\'s draft write waits: one approval, nothing written, alice sees it in what waits', async () => {
+    const first = await write(`held-${stamp}`);
+    assert(first.isError && first.text.startsWith('AGENT_APPROVAL_REQUIRED'), `first: ${first.text.slice(0, 300)}`);
+    const again = await write(`held-${stamp}`);
+    assert(again.isError && again.text.startsWith('AGENT_APPROVAL_REQUIRED'), 'asked again');
+    const filed = await pending('agent-policy:write');
+    assert(filed.length === 1, `one approval: ${JSON.stringify(filed)}`);
+    approvalId = filed[0].id;
+    assert(filed[0].actor === agent.gaii, `the actor is the agent: ${filed[0].actor}`);
+    const read = await json(`/v1/organisms/${orgId}/workspace?ws=${wsId}`, { headers: auth(alice.token) });
+    assert(!JSON.stringify(read.body).includes(`held-${stamp}`), 'nothing was written');
+    const waiting = await json('/v1/organisms/waiting', { headers: auth(alice.token) });
+    assert(waiting.status === 200 && JSON.stringify(waiting.body).includes(orgId), `alice sees it waiting: ${JSON.stringify(waiting.body).slice(0, 300)}`);
+});
+
+await test('t05 bob, the agent and an edit are refused; alice approves and the same call then runs', async () => {
+    const byBob = await json(`/v1/organisms/${orgId}/approvals/${approvalId}`, { method: 'POST', headers: auth(bob.token), body: JSON.stringify({ decision: 'approve' }) });
+    assert(byBob.status === 403, `another member: ${byBob.status}`);
+    const byAgent = await json(`/v1/organisms/${orgId}/approvals/${approvalId}`, { method: 'POST', headers: auth(agent.token), body: JSON.stringify({ decision: 'approve' }) });
+    assert(byAgent.status === 403, `the agent itself: ${byAgent.status}`);
+    const edit = await json(`/v1/organisms/${orgId}/approvals/${approvalId}`, { method: 'POST', headers: auth(alice.token), body: JSON.stringify({ decision: 'edit', editedArguments: {} }) });
+    assert(edit.status === 400, `edit: ${edit.status}`);
+    const ok = await json(`/v1/organisms/${orgId}/approvals/${approvalId}`, { method: 'POST', headers: auth(alice.token), body: JSON.stringify({ decision: 'approve' }) });
+    assert(ok.status === 200, `alice approves ${ok.status} ${JSON.stringify(ok.body.error ?? '')}`);
+    const run = await write(`held-${stamp}`);
+    assert(!run.isError, `after approval: ${run.text.slice(0, 300)}`);
+    const other = await write(`other-${stamp}`);
+    assert(other.isError && other.text.startsWith('AGENT_APPROVAL_REQUIRED'), 'a different write needs its own approval');
+});
+
+await test('t06 an approval of the policy is not filed by hand', async () => {
+    const forged = await json(`/v1/organisms/${orgId}/approvals`, { method: 'POST', headers: auth(agent.token), body: JSON.stringify({ action: 'agent-policy:write', arguments: { fingerprint: 'x' } }) });
+    assert(forged.status === 400, `filed by hand: ${forged.status}`);
+});
+
+await test('t07 a workspace never loosens its organism: organism L1, workspace L5, the write still waits', async () => {
+    const org = await json(`/v1/organisms/${orgId}`, { method: 'PUT', headers: auth(alice.token), body: JSON.stringify({ agent_policy: { level: 'L1', rules: ['Answer in Finnish.'] } }) });
+    assert(org.status === 200 && org.body.data.agent_policy?.agentAutonomy === 'L1', `organism ${org.status} ${JSON.stringify(org.body.error ?? org.body.data.agent_policy)}`);
+    const ws = await json(`/v1/organisms/${orgId}/workspace?ws=${wsId}`, { method: 'PUT', headers: auth(alice.token), body: JSON.stringify({ agent_policy: { level: 'L5' } }) });
+    assert(ws.status === 200, `workspace L5 ${ws.status}`);
+    const r = await write(`loose-${stamp}`);
+    assert(r.isError && r.text.startsWith('AGENT_APPROVAL_REQUIRED'), `held under the organism: ${r.text.slice(0, 200)}`);
+    const read = await callTool(ai, 'aimeat_workspace_read', { organism_id: orgId, ws: wsId });
+    const rules = read.data?.agent_policy?.rules ?? [];
+    assert(read.data?.agent_policy?.level === 'L1' && rules.some((x: any) => x.source === 'organism') && rules.some((x: any) => x.source === 'workspace'), `merged: ${JSON.stringify(read.data?.agent_policy)}`);
+    const get = await json(`/v1/organisms/${orgId}`, { headers: auth(alice.token) });
+    assert(get.body.data.agent_policy_settings?.level === 'L1', `settings read: ${JSON.stringify(get.body.data.agent_policy_settings)}`);
+});
+
+await test('t08 an agent\'s change that lets AIs do more waits for a person, on the organism and the workspace', async () => {
+    const orgUp = await callTool(ai, 'aimeat_organism_update', { organism_id: orgId, agent_policy: { level: 'L5' } });
+    assert(orgUp.isError && orgUp.text.startsWith('AGENT_APPROVAL_REQUIRED'), `organism: ${orgUp.text.slice(0, 200)}`);
+    const wsUp = await callTool(ai, 'aimeat_workspace_update', { organism_id: orgId, ws: wsId, agent_policy: { always_ask: [] } });
+    assert(wsUp.isError && wsUp.text.startsWith('AGENT_APPROVAL_REQUIRED'), `workspace: ${wsUp.text.slice(0, 200)}`);
+    assert((await pending('agent-policy:escalate')).length === 2, 'two escalations wait');
+    const get = await json(`/v1/organisms/${orgId}`, { headers: auth(alice.token) });
+    assert(get.body.data.agent_policy_settings?.level === 'L1', 'the organism kept L1');
+});
+
+await test('t09 the person in person is not held', async () => {
+    const own = await json('/v1/memory', { method: 'POST', headers: auth(alice.token), body: JSON.stringify({ key: `organism.${orgId}.w.${wsId}.shared.notes.mine-${stamp}.draft`, value: { title: 'mine', markdown: 'x' } }) });
+    assert(own.status === 201 || own.status === 200, `alice's own write ${own.status} ${JSON.stringify(own.body.error ?? '')}`);
+});
+
+await test('t10 the node\'s floor holds where nothing else is set, and only tightens', async () => {
+    const operator = await setupOperator(BASE, ADMIN_PW, `apop${stamp}`);
+    const o = await json('/v1/organisms', { method: 'POST', headers: auth(alice.token), body: JSON.stringify({ name: `Plain ${stamp}`, type: 'project', join_policy: 'invite', visibility: 'private' }) });
+    const plainOrg = o.body.data.organism?.id ?? o.body.data.id;
+    const w = await json(`/v1/organisms/${plainOrg}/workspaces`, { method: 'POST', headers: auth(alice.token), body: JSON.stringify({ name: 'Notes', manifest: notesManifest }) });
+    const plainWs = w.body.data.ws;
+    const on = await json('/v1/admin/config', { method: 'PUT', headers: auth(operator.token), body: JSON.stringify({ changes: [{ path: 'agents.policy_level', value: 'L1' }] }) });
+    assert(on.status === 200, `floor on ${on.status} ${JSON.stringify(on.body.error ?? '')}`);
+    try {
+        const r = await callTool(ai, 'aimeat_workspace_write', { organism_id: plainOrg, ws: plainWs, space: 'notes', id: `floor-${stamp}`, value: { title: 't', markdown: 'x' } });
+        assert(r.isError && r.text.startsWith('AGENT_APPROVAL_REQUIRED'), `held by the node: ${r.text.slice(0, 200)}`);
+    } finally {
+        const off = await json('/v1/admin/config', { method: 'PUT', headers: auth(operator.token), body: JSON.stringify({ changes: [{ path: 'agents.policy_level', value: '' }] }) });
+        assert(off.status === 200, `floor off ${off.status}`);
+    }
+    const after = await callTool(ai, 'aimeat_workspace_write', { organism_id: plainOrg, ws: plainWs, space: 'notes', id: `free2-${stamp}`, value: { title: 't', markdown: 'x' } });
+    assert(!after.isError, `without the floor: ${after.text.slice(0, 200)}`);
+});
+
+finish();

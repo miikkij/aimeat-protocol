@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description Public-memory, organism, workspace and schedule connect-call tool definitions. Extracted from cli/connect/tool-call.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-03 — aimeat_organism_update and aimeat_workspace_update forward agent_policy, the AI rules.
  *   2026-11-29 — aimeat_organism_update forwards join_apps, the apps that may add their person.
  *   2026-11-24 — aimeat_workspace_read asks .../workspace/index for the bounded read on every call
  *     and forwards limit, cursor and q.
@@ -114,6 +115,7 @@ export const organismTools: ConnectCliToolDefinition[] = [
             const agentAccess = optionalString(input, 'agent_access'); if (agentAccess) body.agent_access = agentAccess;
             const accessRequests = optionalString(input, 'access_requests'); if (accessRequests) body.access_requests = accessRequests;
             const joinApps = optionalArray(input, 'join_apps'); if (joinApps) body.join_apps = joinApps;
+            if (input.agent_policy !== undefined) body.agent_policy = coerceObject(input.agent_policy) as JsonObject;
             copyOrganismPlaceAndRoster(input, body);
             return client.put(`/v1/organisms/${encodeURIComponent(requiredString(input, 'organism_id'))}`, body);
         },
@@ -552,7 +554,8 @@ export const organismTools: ConnectCliToolDefinition[] = [
             if (input.schemas !== undefined) body.schemas = coerceObject(input.schemas);
             const apps = coerceObject(input.apps); if (Array.isArray(apps)) body.apps = apps;
             const memberChanges = optionalString(input, 'member_changes'); if (memberChanges !== undefined) body.member_changes = memberChanges;
-            if (Object.keys(body).length === 0) throw new Error('Provide a name, readme, add_spaces, manifest, schemas, apps and/or member_changes.');
+            if (input.agent_policy !== undefined) body.agent_policy = coerceObject(input.agent_policy) as JsonObject;
+            if (Object.keys(body).length === 0) throw new Error('Provide a name, readme, add_spaces, manifest, schemas, apps, member_changes and/or agent_policy.');
             // Added after the check above: a version alone changes nothing, so it does not count as a change.
             const expected = optionalNumber(input, 'expected_version'); if (expected !== undefined) body.expected_version = expected;
             return client.put(`/v1/organisms/${encodeURIComponent(requiredString(input, 'organism_id'))}/workspace${query({ ws: requiredString(input, 'ws') })}`, body);

@@ -23,6 +23,8 @@
  * @usage
  *   const out = await patchMemoryRecord({ storage, config, stats, peers }, { auth: req.auth!, caller, reader, organismChecked: true }, input);
  * @version-history
+ *   2026-12-03 — An organism key's patch meets the organism's and the workspace's agent policy
+ *     (services/organism/agent-policy.ts).
  *   2026-12-01 — The key-limit refusal says that published workspace records hold keys too.
  *   2026-11-28 — A merge into a knowledge package manifest that newly names an organism the writer is
  *     not in is refused 400 NOT_ORGANISM_MEMBER, and the schema exemption asks the stored record's tags
@@ -173,7 +175,7 @@ export async function patchMemoryRecord(deps: MemoryPatchDeps, who: MemoryPatchW
     if (!who.organismChecked && key.startsWith('organism.')) {
         const refusal = await checkOrganismNamespaceAccess({ storage, config }, {
             principal: auth.sub, owner: auth.owner, roles: auth.roles, scopes: auth.scopes,
-        }, key, 'write');
+        }, key, 'write', undefined, { act: 'auto' });
         if (refusal) return fail(refusal.status, refusal.code, refusal.message, refusal.details);
     }
 

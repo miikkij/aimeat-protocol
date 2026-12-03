@@ -18,6 +18,7 @@
  * @usage
  *   await assertWsSkillWrite(storage, config, org, ws, name, accessor);   // throws SkillAccessError
  * @version-history
+ *   v1.1.0 — 2026-12-03 — A workspace skill write meets the workspace's agent policy as a publish.
  *   v1.0.0 — 2026-10-20 — Initial (secaudit 2026-10, defect 2).
  */
 import type { AimeatConfig } from '../../config.js';
@@ -55,6 +56,9 @@ export async function assertWsSkillWrite(
 ): Promise<void> {
   const refusal = await checkOrganismNamespaceAccess(
     { storage, config }, wsWriteCaller(config, accessor), wsManifestKey(org, ws, name), 'write',
+    // A workspace skill is what its agents read as current, so writing one is a publish for the
+    // workspace's agent policy (services/organism/agent-policy.ts).
+    undefined, { act: 'publish' },
   );
   if (refusal) throw new SkillAccessError('FORBIDDEN', refusal.message);
 }

@@ -2183,6 +2183,9 @@ const ALL_SUITES = [
     'test/e2e-team-setup.ts',
     'test/e2e-team-changes.ts',
     'test/e2e-team-governance.ts',
+    // The AI rules of an organism and a workspace: an agent's act waits for a person by the level, a
+    // workspace only tightens, the node's floor holds (services/organism/agent-policy.ts).
+    'test/e2e-agent-policy.ts',
     'test/e2e-value-signals.ts',
     'test/e2e-mcp-workspace-content-tools.ts',
     'test/e2e-mcp-memory-misc-tools.ts',

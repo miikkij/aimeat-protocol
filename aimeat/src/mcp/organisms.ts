@@ -11,6 +11,8 @@
  *   import { registerOrganismsTools } from './organisms.js';
  *   registerOrganismsTools(mcp, storage, config, getAgentGaii, emitResourceUpdated, emitResourceListChanged, scopes, caller);
  * @version-history
+ *   2026-12-03 — aimeat_organism_update takes agent_policy, the organism's AI rules, as PUT
+ *     /v1/organisms/:id does (services/organism/agent-policy-set.ts).
  *   2026-11-21 — aimeat_organism_get carries the organism's own `objectives` for a member, with level,
  *     serves, until and their KPIs (services/structure/organism-objectives.ts).
  *   2026-11-21 — aimeat_workspace_comment hands the config to addComment (content risk marks);
@@ -160,6 +162,7 @@ import { resourceRefusal } from './resource-refusal.js';
 import { registerOrganismJoinRequestTools } from './organism-join-requests.js';
 import { registerTeamTools } from './teams.js';
 import { directiveFields } from '../services/organism/directives.js';
+import { agentPolicyFields } from '../services/organism/agent-policy.js';
 import { objectiveFields } from '../services/structure/organism-objectives.js';
 import { perMemberFields } from '../services/value/per-member.js';
 
@@ -361,6 +364,10 @@ export function registerOrganismsTools(
                         updated_at: organism.updatedAt,
                         // What the organism's creators ask a member's AI to do (services/organism/directives.ts).
                         ...await directiveFields({ storage, config }, getOwnerName(), organism.id),
+                        // The organism's AI rules and which acts wait for a person, for an active
+                        // member only (services/organism/agent-policy.ts).
+                        ...(allMembers.some(m => m.ghii === getOwnerName() && m.status === 'active')
+                            ? await agentPolicyFields({ storage, config }, organism.id) : {}),
                         // Whether the creators see the value report per member, and your own numbers.
                         ...await perMemberFields({ storage, config }, getOwnerName(), organism.id),
                         // The organism's own objectives, for a member (services/structure/organism-objectives.ts).
@@ -668,7 +675,7 @@ export function registerOrganismsTools(
             inputSchema: zodShapeFor('aimeat_organism_update'),
             annotations: annotationsFor('aimeat_organism_update'),
         },
-        async ({ organism_id, name, description, readme, interests, join_policy, visibility, agent_access, access_requests, join_apps, location, max_members, member_visibility }) => {
+        async ({ organism_id, name, description, readme, interests, join_policy, visibility, agent_access, access_requests, join_apps, location, max_members, member_visibility, agent_policy }) => {
             // The read and the owner-or-admin rule: services/organism-read/manager.ts, which
             // PUT /v1/organisms/:id asks too.
             const gate = await organismForManager(storage, organism_id, { owner: getOwnerName() });
@@ -684,13 +691,19 @@ export function registerOrganismsTools(
                 agentAccess: agent_access, callerIsPerson: false,
                 accessRequests: access_requests,
                 joinApps: join_apps,
+                // The organism's AI rules (services/organism/agent-policy-set.ts).
+                agentPolicy: agent_policy,
                 // Making it public asks the node's publish gate, as PUT /v1/organisms/:id does.
                 publishGate: { caller: caller() },
             });
+            // A change of the AI rules that waits for a person reads `CODE: message`, with the code
+            // the REST route answers; the older refusals keep their sentence.
+            if (!result.ok && result.code.startsWith('AGENT_APPROVAL_')) return { ...toolError(result.code, result.message) };
             if (!result.ok) return { content: [{ type: 'text' as const, text: result.message }], isError: true };
             emitResourceUpdated(agentGaii, `aimeat://organisms/${encodeURIComponent(organism_id)}`);
             return { content: [{ type: 'text' as const, text: JSON.stringify({
                 updated: true, organism_id, name: result.organism.name, visibility: result.organism.visibility, readme_set: result.readmeSet,
+                ...(result.agentPolicy ? { agent_policy: result.agentPolicy } : {}),
                 ...(join_apps !== undefined ? { join_apps: result.organism.joinApps ?? [] } : {}),
                 ...(result.publishRequest ? { publish_request: result.publishRequest } : {}),
                 ...(result.warnings ? { warnings: result.warnings } : {}),

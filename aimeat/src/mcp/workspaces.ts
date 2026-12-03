@@ -18,6 +18,7 @@
  *   - _access (request/list/decide) + _member_grant / _member_revoke / _members (creator-managed roles)
  * @usage import { registerWorkspaceTools } from './workspaces.js';
  * @version-history
+ *   2026-12-03 — Reopening a record meets the workspace's agent policy (services/organism/agent-policy.ts).
  *   2026-11-21 — A refusal of a space's writeRole (services/organism/write-role.ts) reads
  *     `ACCESS_DENIED: …`, as the fenced-space refusals do.
  *   2026-11-21 — aimeat_workspace_update takes expected_version: a stale manifest version answers
@@ -306,7 +307,9 @@ export function registerWorkspaceTools(
             // door's code reads in: `SCOPE_DENIED: what happened`. The two refusals of the
             // fenced-space rule (services/fenced-space.ts) are new too and take the same shape, and
             // so does the space's writeRole (services/organism/write-role.ts, 2026-11-21).
+            // The agent policy's hold (services/organism/agent-policy.ts) is new as well.
             : r.code === 'SCOPE_DENIED' || r.details?.reason === 'FENCED_SPACE' || r.details?.reason === 'FENCE_CHANGE' || r.details?.reason === 'WRITE_ROLE'
+                || r.code === 'AGENT_APPROVAL_REQUIRED' || r.code === 'AGENT_APPROVAL_DECLINED'
                 ? fail(`${r.code}: ${r.message}`) : fail(r.message);
     /** The fenced-space rule for one record, as a tool error, or null: a record space that names
      *  extensions takes an agent's reopen or delete only through one of them, unless the session
@@ -530,7 +533,7 @@ export function registerWorkspaceTools(
             const revertCaller = opsCaller();
             const revertWrite = await checkOrganismNamespaceAccess({ storage, config },
                 { principal: revertCaller.principal, owner: revertCaller.ownerName, roles: revertCaller.roles, scopes: revertCaller.scopes },
-                `${wsRoot(organism_id, ws)}.${namespace}.${id}.draft`, 'write');
+                `${wsRoot(organism_id, ws)}.${namespace}.${id}.draft`, 'write', undefined, { act: 'write' });
             if (revertWrite) return failRefusal(revertWrite);
             const base = `${wsRoot(organism_id, ws)}.${namespace}.${id}`;
             // The same revertToDraft POST /v1/organisms/:id/revert calls: copy `.latest` (or the bare
@@ -553,7 +556,7 @@ export function registerWorkspaceTools(
     mcp.registerTool('aimeat_workspace_update', { description: descriptionFor('aimeat_workspace_update'),
         inputSchema: zodShapeFor('aimeat_workspace_update'),
         annotations: annotationsFor('aimeat_workspace_update') },
-        async ({ organism_id, ws, name, readme, add_spaces, manifest, schemas, apps, member_changes, expected_version }): Promise<TextResult> => {
+        async ({ organism_id, ws, name, readme, add_spaces, manifest, schemas, apps, member_changes, agent_policy, expected_version }): Promise<TextResult> => {
             const role = await roleOf(organism_id);
             if (!role) return fail('You are not a member of this organism.');
             // Archived is read-only, and structure is exactly what it protects. The web door has
@@ -579,6 +582,7 @@ export function registerWorkspaceTools(
                     schemas: parseObj(schemas) as Record<string, Record<string, unknown>> | undefined,
                     apps: Array.isArray(appsParsed) ? appsParsed as Array<Record<string, unknown>> : undefined,
                     memberChanges: member_changes,
+                    agentPolicy: parseObj(agent_policy),
                     expectedVersion: expected_version,
                 });
                 emitChange('organisms');
@@ -589,7 +593,8 @@ export function registerWorkspaceTools(
             } catch (e) {
                 // The refusal of a protected change is new on this tool and takes the toolError
                 // shape, with the code the REST route answers; the older refusals keep their sentence.
-                if (e instanceof WorkspaceMetaError && (e.code === 'ACCESS_DENIED' || e.code === 'VERSION_CONFLICT')) return toolError(e.code, e.message);
+                if (e instanceof WorkspaceMetaError && (e.code === 'ACCESS_DENIED' || e.code === 'VERSION_CONFLICT'
+                    || e.code === 'AGENT_APPROVAL_REQUIRED' || e.code === 'AGENT_APPROVAL_DECLINED')) return toolError(e.code, e.message);
                 if (e instanceof WorkspaceMetaError) return fail(e.message);
                 return withCaughtError(fail((e as Error).message || 'Update failed'), e);
             }

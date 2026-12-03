@@ -9,6 +9,8 @@
  *   mcpCapabilityUseApprovalFrom · AgentAccessConfig
  * @usage import type { AgentAccessConfig } from './types-agent-access.js';
  * @version-history
+ *   2026-12-03 — agentPolicyLevel, agentPolicyAlwaysAsk: the node's floor for the agent policy of
+ *     every organism and workspace (services/organism/agent-policy.ts).
  *   2026-11-26 — operatorServices (agents.operator_services, config/operator-services.ts).
  *   2026-11-20 — standingEnabled, standingMoney, standingDelete (services/ai-standing/words.ts).
  *   2026-11-04 —CAPABILITY_USE_APPROVAL_LABEL moved here from services/mcp-client/capability-use-setting.ts
@@ -52,6 +54,12 @@ export interface AgentAccessConfig {
   standingMoney: boolean;
   /** An owner may give the delete permissions that way too (purge memory, delete an agent, delete mail). Default false. */
   standingDelete: boolean;
+  /** The node's floor for every organism's and workspace's agent policy (services/organism/agent-policy.ts):
+   *  the loosest autonomy level any of them may have, L1 to L5, or '' for no floor. Default ''. */
+  agentPolicyLevel: string;
+  /** Acts every agent asks a person before on this node, whatever an organism or a workspace says
+   *  (write, publish, structure, delete, send, pay, or an always-gate class). Default empty. */
+  agentPolicyAlwaysAsk: string[];
   /** Same-owner device-auth auto-approval (owner or same-owner agent; no cross-owner, no scope escalation). Default true. */
   sameOwnerAutoApprove: boolean;
   /** The outside services the operator switched on for every account (agents.operator_services,

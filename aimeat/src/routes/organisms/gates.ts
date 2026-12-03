@@ -6,6 +6,9 @@
  *   publish-gate + change-guard), revert-to-draft, and human approval resolution. Extracted from
  *   src/routes/organisms.ts to satisfy max-file-lines.
  * @version-history
+ *   v1.11.0 — 2026-12-03 — An approval the agent policy filed (services/organism/agent-policy.ts) is
+ *     decided by the agent's own person or an organism creator or admin, in person, and never edited.
+ *     Publish and reopen meet the agent policy as a publish and a write.
  *   v1.10.0 — 2026-11-19 — POST and GET /v1/organisms/:id/approvals run services/organism/approvals.ts
  *     (requestApprovalOp, listApprovalsOp, with mergeWorkspaceGatePolicy), which the MCP tools
  *     aimeat_organism_approval_request and aimeat_organism_approvals run too; moved there unchanged
@@ -84,6 +87,7 @@ import { parseDeclaredProvenanceInput } from '../../services/ai/provenance-input
 import { fencedSpaceRefusal } from '../../services/fenced-space.js';
 import { checkOrganismNamespaceAccess } from '../../services/organism/namespace-access.js';
 import { isTeamGateAction } from '../../services/team/action-gate.js';
+import { isAgentPolicyAction, mayDecideAgentAct } from '../../services/organism/agent-policy.js';
 import { siemEmit } from '../../services/node-admin/siem-export.js';
 
 export function registerOrganismGateRoutes(router: Router, config: AimeatConfig, storage: Storage, H: OrganismHelpers): void {
@@ -120,12 +124,13 @@ export function registerOrganismGateRoutes(router: Router, config: AimeatConfig,
    * test a draft write asks. The flat organism namespace (no ws) keeps its membership rule. True when
    * the refusal was sent.
    */
-  const refusedWorkspaceWrite = async (req: Request, res: Response, orgId: string, wsId: string | undefined, namespace: string, instance: string): Promise<boolean> => {
+  const refusedWorkspaceWrite = async (req: Request, res: Response, orgId: string, wsId: string | undefined, namespace: string, instance: string, act: 'publish' | 'write'): Promise<boolean> => {
     if (!wsId) return false;
     const who = callerOf(req, config.nodeId, storage);
+    // `act` is what the route is about to do, for the agent policy (services/organism/agent-policy.ts).
     const refusal = await checkOrganismNamespaceAccess({ storage, config },
       { principal: who.principal, owner: who.owner, roles: [...who.roles], scopes: who.scopes },
-      `organism.${orgId}.w.${wsId}.${namespace}.${instance}.draft`, 'write');
+      `organism.${orgId}.w.${wsId}.${namespace}.${instance}.draft`, 'write', undefined, { act });
     if (!refusal) return false;
     res.status(refusal.status).json(error(config.nodeId, refusal.code, refusal.message, refusal.status, refusal.details));
     return true;
@@ -191,7 +196,7 @@ export function registerOrganismGateRoutes(router: Router, config: AimeatConfig,
     if (await refusedByFence(req, res, id, wsId, namespace, instance)) return;
     // Before the publish gate files an approval: a caller who may not write the draft neither
     // publishes it nor asks a reviewer to.
-    if (await refusedWorkspaceWrite(req, res, id, wsId, namespace, instance)) return;
+    if (await refusedWorkspaceWrite(req, res, id, wsId, namespace, instance, 'publish')) return;
     // Archived content is read-only — block publishing into an archived organism/workspace.
     const pubGuard = await isKeyArchived(storage, wsId ? `organism.${id}.w.${wsId}.` : `organism.${id}.`);
     if (pubGuard.archived) {
@@ -347,7 +352,7 @@ export function registerOrganismGateRoutes(router: Router, config: AimeatConfig,
       return;
     }
     // Reading is not writing: a viewer reads the record and does not write its draft.
-    if (await refusedWorkspaceWrite(req, res, id, wsId, namespace, instance)) return;
+    if (await refusedWorkspaceWrite(req, res, id, wsId, namespace, instance, 'write')) return;
     const result = await revertToDraft(id, wsId, namespace, instance, reverter);
     if (!result.ok) {
       if (result.code === 'UNDECLARED_SPACE') {
@@ -408,7 +413,16 @@ export function registerOrganismGateRoutes(router: Router, config: AimeatConfig,
 
     // Approver must be an active member whose role satisfies the approval's approverRole.
     const role = await memberRole(req, organism, id);
-    if (!role || !roleSatisfies(approval.approverRole, role)) {
+    // An act the agent policy held (services/organism/agent-policy.ts) is decided by the agent's own
+    // person or an organism creator or admin, and only by a person in person: an AI never approves
+    // what an AI was asked to wait for.
+    if (isAgentPolicyAction(approval.action)) {
+      const who = callerOf(req, config.nodeId, storage);
+      if (!who.inPerson || !mayDecideAgentAct(approval, who.owner, role)) {
+        res.status(403).json(error(config.nodeId, 'ACCESS_DENIED', "This approval is decided by the person whose AI asked, or by an organism owner or admin, signed in as themselves."));
+        return;
+      }
+    } else if (!role || !roleSatisfies(approval.approverRole, role)) {
       res.status(403).json(error(config.nodeId, 'ACCESS_DENIED', `Resolving this approval requires role "${approval.approverRole}"`));
       return;
     }
@@ -420,7 +434,7 @@ export function registerOrganismGateRoutes(router: Router, config: AimeatConfig,
     }
     // A team's approval gate (services/team/action-gate.ts, T7) passes exactly the ask it holds, so
     // it is approved or declined as asked; the AI asks again for something different.
-    if (d === 'edit' && isTeamGateAction(approval.action)) {
+    if (d === 'edit' && (isTeamGateAction(approval.action) || isAgentPolicyAction(approval.action))) {
       res.status(400).json(error(config.nodeId, 'INVALID_INPUT', 'A team approval is approved or declined as it was asked. To change it, decline it and ask the AI for the changed action.'));
       return;
     }

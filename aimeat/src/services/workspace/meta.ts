@@ -92,6 +92,10 @@
  *     refuses with VERSION_CONFLICT (409) before any write, and the manifest write lands on that
  *     version only (setMemoryIfVersion). The answer carries manifest_version
  *     (wish-suunta-n-kyviin-organismin-manifestin-tavoitteet-ja-tasot-yl).
+ *   v1.16.0 — 2026-12-03 — updateWorkspaceMeta takes agentPolicy ({ level, always_ask, rules }) into the
+ *     manifest's policy, and an agent's change of structure or of the AI rules meets the agent policy
+ *     before any write: one that loosens the rules always waits for a person
+ *     (services/organism/agent-policy-set.ts).
  */
 import type { Storage, MemoryRecord } from '../../storage/interface.js';
 import type { AimeatConfig } from '../../config.js';
@@ -101,6 +105,7 @@ import {
   type WorkspaceManifest, type WorkspaceRegistryEntry,
 } from './meta-read.js';
 import { fenceChangeRefusal, type FenceCaller } from '../fenced-space.js';
+import { parseAgentPolicyInput, applyAgentPolicyInput, agentPolicyChangeHold } from '../organism/agent-policy-set.js';
 import { isNodeReservedPart } from './record-key.js';
 
 // The read half (who registered a workspace, which copy of a meta record counts, the one reader)
@@ -119,7 +124,10 @@ export class WorkspaceMetaError extends Error {
       // make it (services/fenced-space.ts fenceChangeRefusal). The HTTP status is 403.
       | 'ACCESS_DENIED'
       // The manifest is at another version than the caller's expected_version. The HTTP status is 409.
-      | 'VERSION_CONFLICT',
+      | 'VERSION_CONFLICT'
+      // An agent's change of structure or of the AI rules that waits for a person
+      // (services/organism/agent-policy.ts). The HTTP status is 403, and `details` names the approval.
+      | 'AGENT_APPROVAL_REQUIRED' | 'AGENT_APPROVAL_DECLINED',
     message: string,
     /** Set with ACCESS_DENIED: the spaces the refused change touches. */
     public details?: Record<string, unknown>,
@@ -436,6 +444,11 @@ export interface UpdateWorkspaceOpts {
   /** The workspace's rule for its plain members' changes ('direct' | 'suggest'), stored as `…meta.rules`. */
   memberChanges?: unknown;
   /**
+   * The workspace's agent policy, `{ level, always_ask, rules }` (services/organism/agent-policy-set.ts):
+   * written into the manifest's `policy`, on top of a full `manifest` when one is sent too.
+   */
+  agentPolicy?: unknown;
+  /**
    * The manifest version the caller read (aimeat_workspace_read, GET …/workspace). When given, a
    * manifest at any other version refuses the whole update with VERSION_CONFLICT before anything is
    * written, and the manifest write itself lands only on that version. Without it the update
@@ -452,13 +465,18 @@ export async function updateWorkspaceMeta(
   const { orgId, ws, callerOwner, isAdmin } = opts;
   const name = typeof opts.name === 'string' ? opts.name.trim() : undefined;
   const readme = typeof opts.readme === 'string' ? opts.readme : undefined;
-  const manifest = (opts.manifest && typeof opts.manifest === 'object' && !Array.isArray(opts.manifest)) ? opts.manifest : undefined;
+  const sentManifest = (opts.manifest && typeof opts.manifest === 'object' && !Array.isArray(opts.manifest)) ? opts.manifest : undefined;
+  const policyParsed = opts.agentPolicy === undefined ? undefined : parseAgentPolicyInput(opts.agentPolicy);
+  if (policyParsed && !policyParsed.ok) throw new WorkspaceMetaError('INVALID_MANIFEST', policyParsed.message);
+  const policyInput = policyParsed?.ok ? policyParsed.input : undefined;
+  // A full manifest sent with an agent_policy takes the policy on top of it.
+  const manifest = sentManifest && policyInput ? applyAgentPolicyInput(sentManifest, policyInput) : sentManifest;
   const addObjectTypes = (Array.isArray(opts.addObjectTypes) && opts.addObjectTypes.length) ? opts.addObjectTypes : undefined;
   const schemas = (opts.schemas && typeof opts.schemas === 'object') ? opts.schemas : undefined;
   const apps = Array.isArray(opts.apps) ? opts.apps : undefined;
   const memberChanges = opts.memberChanges === undefined ? undefined : normalizeMemberChangeRule(opts.memberChanges);
   if (opts.memberChanges !== undefined && !memberChanges) throw new WorkspaceMetaError('INVALID_RULE', "member_changes is 'direct' (members change the workspace at once) or 'suggest' (members suggest, and the creator or an admin approves).");
-  if (!name && readme === undefined && !manifest && !addObjectTypes && !schemas && apps === undefined && !memberChanges) throw new WorkspaceMetaError('NOTHING_TO_UPDATE', 'Provide a new name, readme, manifest, add_spaces, schemas, apps and/or member_changes.');
+  if (!name && readme === undefined && !manifest && !addObjectTypes && !schemas && apps === undefined && !memberChanges && !policyInput) throw new WorkspaceMetaError('NOTHING_TO_UPDATE', 'Provide a new name, readme, manifest, add_spaces, schemas, apps, member_changes and/or agent_policy.');
 
   const root = `organism.${orgId}.w.${ws}`;
   // The workspace's registry entry lives in its creator's registry record — find it across members.
@@ -498,6 +516,18 @@ export async function updateWorkspaceMeta(
   if (manifest) {
     const changed = fenceChangeRefusal(manRec?.value, manifest, opts.caller);
     if (changed) throw new WorkspaceMetaError('ACCESS_DENIED', changed.message, changed.details);
+  }
+
+  // THE AGENT POLICY (services/organism/agent-policy.ts), before any write: an agent's change of the
+  // structure or of the AI rules waits where the policy says so, and one that loosens the rules
+  // always waits for a person. A person in person, an app's extension and a name or readme change
+  // alone are not held.
+  const policyOnly = policyInput && !manifest ? applyAgentPolicyInput(manRec?.value, policyInput) : undefined;
+  if (manifest || addObjectTypes || policyOnly) {
+    const held = await agentPolicyChangeHold({ storage, config },
+      { principal: opts.caller.principal, roles: opts.caller.roles ?? [], ...(opts.caller.extension ? { extension: opts.caller.extension } : {}) },
+      { orgId, wsId: ws }, manRec?.value, manifest ?? policyOnly ?? manRec?.value, `${root}.meta.manifest`);
+    if (held) throw new WorkspaceMetaError(held.code as 'AGENT_APPROVAL_REQUIRED', held.message, held.details);
   }
 
   const now = new Date().toISOString();
@@ -565,6 +595,13 @@ export async function updateWorkspaceMeta(
     } else if (name) {
       await syncRegistryName(name);
     }
+  } else if (policyOnly) {
+    // The agent policy alone (with a new name, if one came): the manifest's `policy` changes and the
+    // structure stays as it is.
+    if (!manRec) throw new WorkspaceMetaError('WS_NOT_FOUND', 'Workspace has no manifest to set the AI rules on.');
+    await writeManifest(manRec.key, manRec.ownerGaii, name ? { ...policyOnly, name } : policyOnly);
+    updated.push('manifest', 'agent_policy');
+    if (name) await syncRegistryName(name);
   } else if (name) {
     // Name-only: patch the manifest's name + the registry, leaving structure untouched.
     if (manRec && manRec.value && typeof manRec.value === 'object') { await writeManifest(manRec.key, manRec.ownerGaii, { ...(manRec.value as object), name }); updated.push('manifest'); }

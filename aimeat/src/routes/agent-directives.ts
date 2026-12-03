@@ -10,6 +10,8 @@
  *   - GET    /v1/owner/agent-defaults         -- Get owner-level defaults
  *   - PUT    /v1/owner/agent-defaults         -- Upsert owner defaults
  * @version-history
+ *   2026-12-03 — GET carries the written rules of the agent's workplace, its organism's and its
+ *     workspace's, after the node's (services/organism/agent-policy.ts).
  *   2026-11-26 — PUT refuses budget_limits on a required operator service's agent with 403
  *     OPERATOR_SERVICE_REQUIRED; purpose, rules, memory areas and resources stay the person's
  *     (services/operator-services/required.ts).
@@ -47,7 +49,9 @@ import { success, error } from '../middleware/envelope.js';
 import { refuseNotYours, refuseNeedsPermission } from '../middleware/refusals.js';
 import { requireAuth, requireRole } from '../auth/middleware.js';
 import { scopeIsCovered } from '../utils/scope-coverage.js';
-import { agentGaiiFromIdentifier, mayActOnAgent, isOwnerInPerson, isForeignPrincipal, isSameOwner } from '../utils/gaii.js';
+import { agentGaiiFromIdentifier, mayActOnAgent, isOwnerInPerson, isForeignPrincipal, isSameOwner, parseGAII, ownerGhiiOf } from '../utils/gaii.js';
+import { readWorkplace } from '../services/agent/ties.js';
+import { readAgentPolicy } from '../services/organism/agent-policy.js';
 import { emitChange } from '../services/event-bus.js';
 import { emitResourceUpdated } from '../services/resource-events.js';
 import { AgentDirectivesSchema, OwnerAgentDefaultsSchema } from '../models/agent-directives-schemas.js';
@@ -183,8 +187,19 @@ export function agentDirectivesRouter(config: AimeatConfig, storage: Storage, we
       source: 'agent' as const,
     }));
 
-    // Merge: system + owner + agent
-    const mergedRules = [...systemRules, ...ownerRules, ...agentRules];
+    // Layer 1b: the written rules of the agent's workplace, its organism's and then its workspace's
+    // (services/organism/agent-policy.ts). They come after the node's and before the person's own, as
+    // the place's rules bind whoever works there.
+    const shortName = parseGAII(agentGaii)?.agent;
+    const workplace = shortName ? await readWorkplace(storage, ownerGhiiOf(agentGaii), shortName) : null;
+    const placeRules = workplace?.organismId
+      ? (await readAgentPolicy({ storage, config }, workplace.organismId, workplace.workspaceId || null)).rules
+        .filter(r => r.source !== 'node')
+        .map((r, idx) => ({ id: `${r.source}-${idx + 1}`, description: r.text, source: r.source }))
+      : [];
+
+    // Merge: system + workplace + owner + agent
+    const mergedRules = [...systemRules, ...placeRules, ...ownerRules, ...agentRules];
 
     const responseData: Record<string, unknown> = {
       purpose: agentDirectives?.purpose ?? '',

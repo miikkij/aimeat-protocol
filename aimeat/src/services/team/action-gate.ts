@@ -29,16 +29,19 @@
  *   const held = await teamDeleteGate(deps, { principal, roles }, keys);
  *   if (held) → answer held.status with held.code, held.message and held.details
  * @version-history
+ *   v1.1.0 — 2026-12-03 — The hold itself moved to services/organism/held-approval.ts, unchanged. After
+ *     the team's gate, a delete, a send and a payment meet the organism's and the workspace's agent
+ *     policy (services/organism/agent-policy.ts), except in a team whose gate is on, which decides
+ *     them through its leads: one approval for one act.
  *   v1.0.0 — 2026-11-15 — Initial (wish-tiimipaketti-viisi-syyt-valita-aimeat-nopeasti-k-ytt-n, T7).
  */
-import { createHash } from 'node:crypto';
-import { v4 as uuidv4 } from 'uuid';
-import type { Storage, PendingApprovalRecord } from '../../storage/interface.js';
+import type { Storage } from '../../storage/interface.js';
 import type { AimeatConfig } from '../../config.js';
 import { isOwnerInPerson, parseGAII, ownerGhiiOf } from '../../utils/gaii.js';
 import { readWorkplace } from '../agent/ties.js';
-import { emitChange } from '../event-bus.js';
 import { siemEmit } from '../node-admin/siem-export.js';
+import { holdForApproval } from '../organism/held-approval.js';
+import { agentActHold } from '../organism/agent-policy.js';
 import { readTeamRecord, teamGateOn, teamDisplayName } from './record.js';
 
 type Deps = { storage: Storage; config: AimeatConfig };
@@ -50,25 +53,36 @@ const ACTIONS = new Set(Object.values(TEAM_GATE_ACTIONS));
 /** An approval this gate filed: it is approved or declined as asked, never edited. */
 export function isTeamGateAction(action: string): boolean { return ACTIONS.has(action); }
 
-/** How long an approved ask stays usable. */
-const APPROVAL_LIFETIME_MS = 7 * 24 * 60 * 60 * 1000;
-/** How long an approval passes the same ask after its first use. */
-const USE_WINDOW_MS = 10 * 60 * 1000;
 /** A key's record: the key without its `.draft`, `.latest` or `.version.N`. */
 const recordOf = (key: string) => key.replace(/\.(draft|latest|version\.\d+)$/, '');
 
-export interface TeamGateCaller { principal: string; roles: readonly string[] }
+/**
+ * The caller of a held action. `extension` is set only when an app's extension action makes the call
+ * (services/extension/workspace.ts): an organism's agent policy leaves such a call to the app's own
+ * rules (services/organism/agent-policy.ts). The team gate holds it as before.
+ */
+export interface TeamGateCaller { principal: string; roles: readonly string[]; extension?: string }
+/**
+ * The refusal of a held action: the team's (TEAM_APPROVAL_REQUIRED, TEAM_APPROVAL_DECLINED, with
+ * `details.team`) or the organism's or workspace's agent policy (AGENT_APPROVAL_REQUIRED,
+ * AGENT_APPROVAL_DECLINED, with `details.act`).
+ */
 export interface TeamGateRefusal {
     status: 403;
-    code: 'TEAM_APPROVAL_REQUIRED' | 'TEAM_APPROVAL_DECLINED';
+    code: string;
     message: string;
-    details: { approval_id: string; organism_id: string; team: string; status: 'pending' | 'rejected'; decide_url: string; retry: string };
+    details: { approval_id: string; organism_id: string; status: 'pending' | 'rejected'; decide_url: string; retry: string } & Record<string, unknown>;
 }
 
 const ORG_OF_KEY = /^organism\.([0-9a-fA-F-]{8,})\./;
+const WS_OF_KEY = /^organism\.[^.]+\.w\.([^.]+)\./;
 
-function fingerprintOf(kind: TeamGateKind, parts: unknown): string {
-    return createHash('sha256').update(JSON.stringify([kind, parts])).digest('hex').slice(0, 40);
+/** True when the organism is a team whose approval gate is on and the organism is live. */
+async function teamGateIsOn(storage: Storage, orgId: string): Promise<boolean> {
+    const team = await readTeamRecord(storage, orgId);
+    if (!team || !teamGateOn(team)) return false;
+    const organism = await storage.getOrganism(orgId);
+    return !!organism && !organism.archived;
 }
 
 async function gateIn(deps: Deps, principal: string, orgId: string, kind: TeamGateKind, parts: unknown, summary: string): Promise<TeamGateRefusal | null> {
@@ -78,54 +92,20 @@ async function gateIn(deps: Deps, principal: string, orgId: string, kind: TeamGa
     const organism = await storage.getOrganism(orgId);
     if (!organism || organism.archived) return null;
     const action = TEAM_GATE_ACTIONS[kind];
-    const fingerprint = fingerprintOf(kind, parts);
-    const now = Date.now();
-    const mine = (await storage.listPendingApprovals(orgId))
-        .filter(a => a.action === action && a.actor === principal && a.arguments?.fingerprint === fingerprint)
-        .sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
-    const usedAt = (a: PendingApprovalRecord) => (typeof a.arguments?.used_at === 'string' ? Date.parse(a.arguments.used_at) : null);
-    const usable = mine.find(a => a.status === 'approved'
-        && now - Date.parse(a.decidedAt ?? a.updatedAt) < APPROVAL_LIFETIME_MS
-        && (usedAt(a) === null || now - (usedAt(a) as number) < USE_WINDOW_MS));
-    if (usable) {
-        // The first use starts a short window, so a record removed key by key (its draft, its
-        // published copy, its versions) passes on one approval; after it the same ask waits again.
-        if (usedAt(usable) === null) {
-            await storage.updatePendingApproval(usable.id, { arguments: { ...usable.arguments, used_at: new Date(now).toISOString() }, updatedAt: new Date(now).toISOString() });
-        }
-        return null;
-    }
     const name = teamDisplayName(team, null, organism.name);
     const where = `/v1/profile?tab=organisms&org=${encodeURIComponent(orgId)}&ws=${encodeURIComponent(team.workspaces.waiting)}`;
-    const retry = 'After a lead approves, make the same call again with the same input; it then runs once.';
-    const pending = mine.find(a => a.status === 'pending');
-    const latest = mine[0];
-    if (!pending && latest?.status === 'rejected' && now - Date.parse(latest.decidedAt ?? latest.updatedAt) < 24 * 60 * 60 * 1000) {
-        return {
-            status: 403, code: 'TEAM_APPROVAL_DECLINED',
-            message: `A lead of the team "${name}" declined this${latest.resolutionNote ? `: ${latest.resolutionNote}` : ''} (approval ${latest.id}). Tell the person; do not try it again today.`,
-            details: { approval_id: latest.id, organism_id: orgId, team: name, status: 'rejected', decide_url: where, retry },
-        };
-    }
-    let id = pending?.id;
-    if (!id) {
-        id = uuidv4();
-        const at = new Date(now).toISOString();
-        const record: PendingApprovalRecord = {
-            id, organismId: orgId, actor: principal, action,
-            arguments: { kind, fingerprint, summary: summary.slice(0, 500) },
-            risk: 'high', approverRole: 'owner', prompt: summary.slice(0, 500),
-            status: 'pending', createdAt: at, updatedAt: at,
-        };
-        await storage.createPendingApproval(record);
-        emitChange('organisms');
-        siemEmit('team', { approval_id: id, organism_id: orgId, action, actor: principal, status: 'pending', summary: summary.slice(0, 200) });
-    }
-    return {
-        status: 403, code: 'TEAM_APPROVAL_REQUIRED',
-        message: `The team "${name}" asks a lead to approve this first: ${summary.slice(0, 200)}. Approval ${id} waits for a lead at ${where}. Tell the person; after the approval, make the same call again with the same input.`,
-        details: { approval_id: id, organism_id: orgId, team: name, status: 'pending', decide_url: where, retry },
-    };
+    const held = await holdForApproval(storage, {
+        orgId, principal, action, kind, parts, summary, approverRole: 'owner', decideUrl: where,
+        extraDetails: { team: name },
+        retry: 'After a lead approves, make the same call again with the same input; it then runs once.',
+        codes: { required: 'TEAM_APPROVAL_REQUIRED', declined: 'TEAM_APPROVAL_DECLINED' },
+        words: {
+            required: id => `The team "${name}" asks a lead to approve this first: ${summary.slice(0, 200)}. Approval ${id} waits for a lead at ${where}. Tell the person; after the approval, make the same call again with the same input.`,
+            declined: (id, note) => `A lead of the team "${name}" declined this${note ? `: ${note}` : ''} (approval ${id}). Tell the person; do not try it again today.`,
+        },
+        onFiled: id => siemEmit('team', { approval_id: id, organism_id: orgId, action, actor: principal, status: 'pending', summary: summary.slice(0, 200) }),
+    });
+    return held as TeamGateRefusal | null;
 }
 
 /**
@@ -144,6 +124,24 @@ export async function teamDeleteGate(deps: Deps, caller: TeamGateCaller, keys: r
         const what = summary ?? (sorted.length === 1 ? `delete ${sorted[0]}` : `delete ${sorted.length} keys, first ${sorted[0]}`);
         const held = await gateIn(deps, caller.principal, orgId, 'delete', sorted, what);
         if (held) return held;
+        // A team whose gate is on decides its deletes through its leads, and one approval is asked
+        // for one act: the agent policy is not asked a second time.
+        if (await teamGateIsOn(deps.storage, orgId)) continue;
+        // The organism's and the workspace's agent policy, after the team's: a delete is a high-risk
+        // act and on the default always-ask list (services/organism/agent-policy.ts). One approval
+        // per workspace the keys lie in; keys outside a workspace take the organism's policy.
+        const byWs = new Map<string | null, string[]>();
+        for (const r of sorted) {
+            const ws = WS_OF_KEY.exec(`${r}.`)?.[1] ?? null;
+            (byWs.get(ws) ?? byWs.set(ws, []).get(ws)!).push(r);
+        }
+        for (const [wsId, records] of byWs) {
+            const policyHeld = await agentActHold(deps, caller, {
+                orgId, wsId, act: 'delete', parts: records,
+                summary: summary ?? (records.length === 1 ? `delete ${records[0]}` : `delete ${records.length} records, first ${records[0]}`),
+            });
+            if (policyHeld) return policyHeld;
+        }
     }
     return null;
 }
@@ -159,5 +157,13 @@ export async function teamAgentGate(deps: Deps, principal: string, kind: 'send' 
     if (!agent) return null;
     const workplace = await readWorkplace(deps.storage, ownerGhiiOf(principal), agent.agent);
     if (!workplace?.organismId) return null;
-    return gateIn(deps, principal, workplace.organismId, kind, parts, summary);
+    const held = await gateIn(deps, principal, workplace.organismId, kind, parts, summary);
+    if (held) return held;
+    // A team whose gate is on decided this through its leads: one approval for one act.
+    if (await teamGateIsOn(deps.storage, workplace.organismId)) return null;
+    // The agent policy of the agent's workplace: a send or a payment is a high-risk act on the
+    // default always-ask list (services/organism/agent-policy.ts).
+    return agentActHold(deps, { principal, roles: ['agent'] }, {
+        orgId: workplace.organismId, wsId: workplace.workspaceId || null, act: kind, parts, summary,
+    });
 }

@@ -8,6 +8,9 @@
  *   consent access (403 paths), and GENERICITY — a second `kind:'research-study'` manifest
  *   with different object types reads through the SAME engine.
  * @version-history
+ *   2026-12-03 -- A workspace at L5 no longer loosens the organism's L3: both L5 cases now assert the
+ *     high-risk action is gated (ruled by the developer on 2026-12-03, services/organism/agent-policy.ts).
+ *     The source changed by that ruling; the old cases asserted the loosening it forbids.
  *   2026-11-15 -- Audit M086, L110: a member cannot publish into meta.*; the always-gate approval is
  *     read back as pending from the approval inbox.
  *   2026-10-25 -- The publish gate follows the newest meta.config copy of a current creator or admin;
@@ -543,11 +546,14 @@ await test('Control: a high-risk action with no workspace is gated (organism L3)
   assert(r.body.data.gated === true, `organism L3 gates high: ${r.body.data.reason}`);
 });
 
-await test('Workspace at L5 auto-runs a high-risk action the organism L3 would gate', async () => {
+// A workspace tightens its organism and never loosens it (services/organism/agent-policy.ts, ruled by
+// the developer on 2026-12-03): until then this case asserted that a workspace at L5 auto-ran what the
+// organism's L3 gates, which was the loosening the ruling forbids.
+await test('Workspace at L5 does not loosen the organism: a high-risk action is still gated at L3', async () => {
   const r = await requestApproval({ action: 'flow:advance', risk: 'high', arguments: { ws: wsL5 } });
   assert(r.status === 201, `create ${r.status}`);
-  assert(r.body.data.gated === false && r.body.data.approval.status === 'approved', `L5 auto-runs, got ${r.body.data.reason}`);
-  assert(r.body.data.reason === 'autonomy_L5', `reason ${r.body.data.reason}`);
+  assert(r.body.data.gated === true && r.body.data.approval.status === 'pending', `L3 still gates, got ${r.body.data.reason}`);
+  assert(r.body.data.reason === 'autonomy_L3_risk_high', `reason ${r.body.data.reason}`);
 });
 
 await test('Workspace at L1 gates a low-risk action the organism L3 would auto-run', async () => {
@@ -580,8 +586,9 @@ await test('A workspace the caller cannot read lends no policy: a third member n
   u3 = await registerOwnerAndAgent('projthird');
   const j = await json(`/v1/organisms/${orgId}/join`, { method: 'POST', headers: bearer(u3.ownerToken), body: JSON.stringify({}) });
   assert(j.status === 201, `join ${j.status}: ${JSON.stringify(j.body)}`);
+  // Member 2's own L5 does not loosen the organism's L3 for member 2 either (ruled 2026-12-03).
   const own = await json(`/v1/organisms/${orgId}/approvals`, { method: 'POST', headers: bearer(u2.ownerToken), body: JSON.stringify({ action: 'flow:advance', risk: 'high', arguments: { ws: wsU2 } }) });
-  assert(own.status === 201 && own.body.data.gated === false, `member 2's own L5 applies to member 2, got ${own.body.data?.reason}`);
+  assert(own.status === 201 && own.body.data.gated === true, `member 2's L5 does not loosen L3, got ${own.body.data?.reason}`);
   const read = await json(`/v1/organisms/${orgId}/workspace?ws=${wsU2}`, { headers: bearer(u3.ownerToken) });
   // The workspace read answers a member who may not read it 200 without the manifest.
   assert(read.status === 200 && !read.body.data?.manifest, `premise: member 3 cannot read the manifest, got ${read.status} ${read.body.data?.manifest ? 'with' : 'without'} a manifest`);

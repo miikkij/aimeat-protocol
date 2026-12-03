@@ -23,6 +23,9 @@
  * @usage html`<${OrgApprovals} org=${org} ghii=${ghii} isCreator=${isCreator} isAdmin=${isAdmin}
  *   showToast=${showToast} onOpenWs=${onOpenWs} id="og-approvals" num="01" first onCount=${setN} />`
  * @version-history
+ *   v1.1.0 — 2026-12-03 — An act an organism's or a workspace's AI rules held (`agent-policy:*`) is
+ *     decided by the AI's own person or an owner or admin, and a row an AI asked for names the AI
+ *     and its person (services/organism/agent-policy.ts).
  *   v1.0.0 — 2026-11-26 — Initial.
  */
 import { h } from 'preact';
@@ -53,6 +56,13 @@ function accountOf(identity) {
   return hash >= 0 ? whole.slice(hash + 1) : whole;
 }
 
+/** The agent's own name when an AI agent asked (`helper#bob@node` gives helper), else null. */
+function agentOf(identity) {
+  const s = String(identity || '');
+  const hash = s.indexOf('#');
+  return hash > 0 && !s.startsWith('eco:') ? s.slice(0, hash) : null;
+}
+
 /**
  * Whether this reader decides the approval, and when not, which sentence says who does. The rule is
  * the server's (routes/organisms/gates.ts, services/workspace/suggestions.ts); this only keeps a
@@ -62,6 +72,12 @@ function accountOf(identity) {
  * @returns {{ may: boolean, why?: string }}
  */
 export function decides(approval, { ghii, isCreator, isAdmin }) {
+  // An act an organism's or a workspace's AI rule held: the AI's own person or an owner or admin
+  // decides it (services/organism/agent-policy.ts mayDecideAgentAct).
+  if (String(approval.action || '').startsWith('agent-policy:')) {
+    if (isCreator || isAdmin || accountOf(approval.actor) === ghii) return { may: true };
+    return { may: false, why: x('needsAgentPerson') };
+  }
   if (SUGGESTION_ACTIONS.includes(approval.action)) {
     if (accountOf(approval.actor) === ghii) return { may: false, why: x('own') };
     return isCreator || isAdmin ? { may: true } : { may: false, why: x('needsAdmin') };
@@ -116,7 +132,9 @@ export function OrgApprovals({ org, ghii, isCreator, isAdmin, showToast, onOpenW
           return html`
             <${Row} key=${a.id}>
               <${Name}>${a.prompt || a.action}<//>
-              <${Desc} sub=${who.may ? null : who.why}>${x('by', { who: accountOf(a.actor), when: fmtDate(a.createdAt) })}<//>
+              <${Desc} sub=${who.may ? null : who.why}>${agentOf(a.actor)
+                ? x('byAgent', { agent: agentOf(a.actor), who: accountOf(a.actor), when: fmtDate(a.createdAt) })
+                : x('by', { who: accountOf(a.actor), when: fmtDate(a.createdAt) })}<//>
               <${Doors}>
                 ${ws && onOpenWs ? html`<${Action} small row soft onClick=${() => onOpenWs(ws)}>${x('openWs')}<//>` : null}
                 ${who.may ? html`

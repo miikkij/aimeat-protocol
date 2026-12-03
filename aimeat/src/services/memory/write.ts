@@ -29,6 +29,8 @@
  *   const out = await writeMemoryRecord({ storage, config }, caller, input);
  *   if (!out.ok) return renderRefusal(out);   // each door renders its own way
  * @version-history
+ *   2026-12-03 — An organism key's write meets the organism's and the workspace's agent policy
+ *     (services/organism/agent-policy.ts).
  *   2026-11-28 — A knowledge package manifest that newly names an organism its writer is not an active
  *     member of is refused 400 NOT_ORGANISM_MEMBER (F5), and the schema check's exemption for a stored
  *     manifest that fails asks the stored record's tags (F9) (services/knowledge/manifest-write.ts;
@@ -333,7 +335,7 @@ export async function writeMemoryRecord(
         // caller that may not make it.
         const refusal = await checkOrganismNamespaceAccess({ storage, config }, {
             principal: caller.principal, owner: ownerName, roles: caller.roles, scopes: caller.scopes,
-        }, input.key, 'write', { after: input.value });
+        }, input.key, 'write', { after: input.value }, { act: 'auto' });
         if (refusal) return { ok: false, ...refusal };
     }
     // 1d. A crew definition (crews.registry.<agent>, crews.runtime.<agent>) belongs in the namespace

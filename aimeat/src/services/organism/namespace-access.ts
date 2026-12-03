@@ -30,6 +30,10 @@
  *   if (refusal) return { ok: false, ...refusal };
  *   const shown = await organismReadableRecords({ storage, config }, callerContext, records);
  * @version-history
+ *   2026-12-03 — A write whose code path passes `opts.act` meets the organism's and the workspace's
+ *     agent policy last (services/organism/agent-policy.ts): an agent's act that the policy holds is
+ *     refused with AGENT_APPROVAL_REQUIRED and an approval is filed. A probe passes no act and files
+ *     nothing (wish-organismin-ja-ty-tilan-agenttis-nn-t-ja-kysy-ennen-kuin-toim).
  *   2026-11-21 — A write into a workspace record space meets the space's writeRole: `owner` is the
  *     workspace's creator or an organism admin, `admin` an organism admin, for the caller's person
  *     (services/organism/write-role.ts, asked through fencedSpaceRefusal with the caller's owner).
@@ -101,6 +105,10 @@ import { isOwnerInPerson, parseGaiiLoose } from '../../utils/gaii.js';
 import { fencedSpaceRefusal, type ManifestWrite } from '../fenced-space.js';
 import { wsRoleOf } from '../workspace/roles.js';
 import type { CallerContext } from '../caller-context.js';
+import { readWorkspaceMetaRecord } from '../workspace/meta-read.js';
+import { gatePolicyFromManifest, loosensPolicy } from '../gate-policy.js';
+import { readOrganismMetaValue } from './record-helpers.js';
+import { actOfKey, agentActHold, type AgentAct } from './agent-policy.js';
 
 /** The session asking, in the terms this rule decides on. */
 export interface OrganismAccessCaller {
@@ -129,7 +137,7 @@ export interface OrganismAccessCaller {
 /** What to answer when the access is refused. `status` and `code` match what the HTTP door sent. */
 export interface OrganismAccessRefusal {
     status: number;
-    code: 'AUTH_REQUIRED' | 'NOT_FOUND' | 'ACCESS_DENIED' | 'CONSENT_REQUIRED';
+    code: 'AUTH_REQUIRED' | 'NOT_FOUND' | 'ACCESS_DENIED' | 'CONSENT_REQUIRED' | 'AGENT_APPROVAL_REQUIRED' | 'AGENT_APPROVAL_DECLINED';
     message: string;
     /** Set by the fenced-space refusal: the space and the extensions that open it. */
     details?: Record<string, unknown>;
@@ -152,6 +160,12 @@ export async function checkOrganismNamespaceAccess(
     key: string,
     mode: 'read' | 'write',
     write?: ManifestWrite,
+    /**
+     * `act` is set by a code path that is about to write, never by a probe: the agent policy of the
+     * organism and the workspace then decides whether the act waits for a person
+     * (services/organism/agent-policy.ts). 'auto' reads the act from the key.
+     */
+    opts?: { act?: AgentAct | 'auto' },
 ): Promise<OrganismAccessRefusal | null> {
     const { storage, config } = deps;
 
@@ -317,7 +331,41 @@ export async function checkOrganismNamespaceAccess(
         if (fenced) return fenced;
     }
 
+    // The organism's and the workspace's agent policy (services/organism/agent-policy.ts), asked last
+    // and only by a code path that is about to write (`opts.act`), never by a probe that asks whether
+    // a write would be allowed: a probe that filed an approval would ask a person about nothing.
+    if (mode === 'write' && opts?.act) {
+        const act = opts.act === 'auto' ? actOfKey(key, caller.owner) : opts.act;
+        if (act) {
+            const held = await agentActHold({ storage, config }, caller, {
+                orgId: organismId, wsId, parts: key.replace(/\.(draft|latest|version\.\d+)$/, ''),
+                act: act === 'structure' && await loosensStoredPolicy({ storage, config }, organismId, wsId, key, write) ? 'escalate' : act,
+                // What the person reads on the approval: the record inside its workspace, without the
+                // organism and workspace ids, which the approval already names.
+                summary: `${act === 'structure' ? 'change the structure:' : act === 'write' ? 'write the draft' : act} ${key.replace(/^organism\.[^.]+\.(w\.[^.]+\.)?/, '').replace(/\.(draft|latest)$/, '')}`,
+            });
+            if (held) return { ...held, code: held.code as 'AGENT_APPROVAL_REQUIRED' | 'AGENT_APPROVAL_DECLINED' };
+        }
+    }
+
     return null;
+}
+
+/**
+ * True when a write of a manifest record would let agents do more than the stored one: the policy
+ * after the write (`write.after`) against the policy now. A write that names no value is not read as
+ * a loosening here; the manifest route asks updateWorkspaceMeta, which holds the value.
+ */
+async function loosensStoredPolicy(
+    deps: { storage: Storage; config: AimeatConfig }, orgId: string, wsId: string | null, key: string, write?: ManifestWrite,
+): Promise<boolean> {
+    if (!write || !('after' in write)) return false;
+    const isManifest = wsId ? key.startsWith(`organism.${orgId}.w.${wsId}.meta.manifest`) : key.startsWith(`organism.${orgId}.meta.manifest`);
+    if (!isManifest) return false;
+    const before = wsId
+        ? (await readWorkspaceMetaRecord(deps.storage, orgId, wsId, 'meta.manifest', deps.config.nodeId))?.value
+        : await readOrganismMetaValue(deps.storage, orgId, 'meta.manifest');
+    return loosensPolicy(gatePolicyFromManifest(before), gatePolicyFromManifest(write.after));
 }
 
 /** The caller of organismReadableRecords: the session's CallerContext (services/caller-context.ts). */

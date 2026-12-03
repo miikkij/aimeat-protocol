@@ -1423,6 +1423,33 @@ components:
         since: { type: string, format: date-time, nullable: true, description: When the machine came to trust it }
         reported_at: { type: string, format: date-time }
         request_id: { type: string, nullable: true, description: "The approval request that waits for the owner, while one does" }
+    AgentPolicyInput:
+      type: object
+      additionalProperties: false
+      description: >-
+        The AI rules of an organism or a workspace (services/organism/agent-policy.ts). Each field is
+        optional: a field left out keeps its value, null removes it. `level` decides which acts of an
+        AI agent wait for a person: L1 every act, L2 publishing, structure changes, deleting, sending
+        and paying, L3 (the default) deleting, sending and paying, L4 and L5 only the `always_ask`
+        acts. A held act answers 403 AGENT_APPROVAL_REQUIRED with `details.approval_id` and
+        `details.decide_url`; the agent's own person or an organism creator or admin decides it
+        (POST /v1/organisms/{id}/approvals/{aid}) and the same call then runs once. A workspace only
+        tightens its organism; the node's floor (agents.policy_level, agents.policy_always_ask)
+        holds under both. An agent's change that loosens the rules always waits for a person.
+      properties:
+        level: { type: string, enum: [L1, L2, L3, L4, L5], nullable: true }
+        always_ask:
+          type: array
+          nullable: true
+          maxItems: 30
+          items: { type: string, maxLength: 60 }
+          description: "Acts that always wait: write, publish, structure, delete, send, pay, or the classes destructive, egress, data-egress, spend, money, data-model-change, external-release. Null = the default list."
+        rules:
+          type: array
+          nullable: true
+          maxItems: 50
+          items: { type: string, maxLength: 1000 }
+          description: Written rules every AI working here gets on its read of the organism or the workspace.
     AimeatEnvelope:
       type: object
       required: [ok, protocol, version, node, timestamp, request_id]
@@ -54142,6 +54169,11 @@ paths:
         `organism.{id}.meta.manifest`, the copy a creator or admin wrote last), with `level`, `serves`,
         `until` and the KPIs; `[]` when the organism has no manifest or no objectives. Anyone else gets
         no `objectives` field.
+
+        AI rules: an active member gets `agent_policy_settings` (the organism's own `level`,
+        `always_ask` and `rules`, and the node's `node_floor`), and `agent_policy` ({ level,
+        asks_first, always_ask, rules, rule }) when the node or the organism set AI rules: which acts
+        of an AI agent wait for a person here and the written rules it follows (AgentPolicyInput).
       tags: [Organisms]
       parameters:
         - name: id
@@ -54176,6 +54208,23 @@ paths:
                             properties:
                               role: { type: string }
                               status: { type: string }
+                          agent_policy_settings:
+                            type: object
+                            description: An active member only. The organism's own AI rules as its settings page edits them, and the node's floor.
+                            properties:
+                              level: { type: string, nullable: true }
+                              always_ask: { type: array, nullable: true, items: { type: string } }
+                              rules: { type: array, items: { type: string } }
+                              node_floor: { type: object, properties: { level: { type: string, nullable: true }, always_ask: { type: array, items: { type: string } } } }
+                          agent_policy:
+                            type: object
+                            description: An active member only, when AI rules are set. Which acts of an AI agent wait for a person here, and the written rules.
+                            properties:
+                              level: { type: string }
+                              asks_first: { type: array, items: { type: string } }
+                              always_ask: { type: array, items: { type: string } }
+                              rules: { type: array, items: { type: object, properties: { source: { type: string, enum: [node, organism, workspace] }, text: { type: string } } } }
+                              rule: { type: string }
                           objectives:
                             type: array
                             description: >-
@@ -54284,6 +54333,8 @@ paths:
                     none). Only for a person whose grant to the app holds organism:join, and the
                     join_policy still decides. An unknown app is refused with 400 APP_NOT_FOUND.
                     The organism record has the list as `joinApps`.
+                agent_policy:
+                  $ref: '#/components/schemas/AgentPolicyInput'
       responses:
         '200':
           description: Organism updated
@@ -54915,6 +54966,8 @@ paths:
                     another version, the update answers 409 VERSION_CONFLICT and writes nothing, the
                     schema locks included; the manifest write itself applies only to this version.
                     Without it the update replaces what is there.
+                agent_policy:
+                  $ref: '#/components/schemas/AgentPolicyInput'
       responses:
         '200':
           description: Updated. Returns the list of meta records changed.

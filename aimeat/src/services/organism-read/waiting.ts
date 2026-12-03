@@ -30,6 +30,8 @@
  *   joinRequestsToReviewFor
  * @usage const items = await organismWaitingFor({ storage, config }, { owner, principal });
  * @version-history
+ *   v1.1.0 — 2026-12-03 — An act the agent policy held is listed for the agent's own person as well
+ *     as for an organism creator or admin (services/organism/agent-policy.ts).
  *   v1.0.0 — 2026-11-26 — Initial: the read of GET /v1/organisms/waiting moved out of
  *     routes/organisms/crud.ts unchanged, and the two reads the home's waiting list asks.
  */
@@ -44,6 +46,7 @@ import { openJoinRequests } from '../organism-join-requests/requests.js';
 import { isMemberChangeAction, ownerNameOf } from '../workspace/suggestion-notices.js';
 import { findWorkspaceRegistration } from '../workspace/meta.js';
 import { readTeamRecord } from '../team/record.js';
+import { isAgentPolicyAction, mayDecideAgentAct } from '../organism/agent-policy.js';
 
 interface Deps { storage: Storage; config: AimeatConfig }
 
@@ -134,6 +137,12 @@ export async function approvalsToDecideFor(deps: Deps, who: WaitingWho): Promise
         const kept: PendingApprovalRecord[] = [];
         for (const a of pending[org.id]!) {
             if (isOverdue(a, nowIso)) continue;
+            // An act the agent policy held waits for the agent's own person as well as for a manager
+            // (services/organism/agent-policy.ts mayDecideAgentAct).
+            if (isAgentPolicyAction(a.action)) {
+                if (mayDecideAgentAct(a, who.owner, role)) kept.push(a);
+                continue;
+            }
             if (!isMemberChangeAction(a.action)) {
                 if (roleSatisfies(a.approverRole, role)) kept.push(a);
                 continue;

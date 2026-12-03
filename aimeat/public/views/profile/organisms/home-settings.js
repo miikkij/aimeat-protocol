@@ -17,6 +17,7 @@
  *   import { OrganismSettings } from '/views/profile/organisms/home-settings.js';
  *   <OrganismSettings org ghii isCreator isMember canEdit showToast confirm onBack onChanged onLeave onDeleted />
  * @version-history
+ *   v1.16.0 -- 2026-12-03 -- Section 05 "AI rules" (agent-policy-setting.js): the AI autonomy level and the written rules every AI in the organism gets; Archive and delete is section 06.
  *   v1.15.0 -- 2026-11-20 -- "Who sees" has the check line that shows the value report per member to the creators and admins (per-member-setting.js), with its question mark organism.value_per_member; only a creator changes it.
  *   v1.15.0 -- 2026-11-29 -- "Who gets in" has the apps that may add members (join_apps), as tags
  *     "owner/filename", with a sentence on what they do. Sent only when changed.
@@ -77,6 +78,7 @@ import { INPUT_LIMITS } from '/js/input-limits.js';
 import { refreshUntouched } from './form-baseline.js';
 import { OrganismRecords } from '/views/profile/organisms/compliance-records.js';
 import { PerMemberSetting } from '/views/profile/organisms/per-member-setting.js';
+import { AgentPolicySetting } from '/views/profile/organisms/agent-policy-setting.js';
 
 const TYPE_PRESETS = ['community', 'team', 'club', 'cooperative', 'project'];
 const JOIN = ['open', 'approval_required', 'invite_only'];
@@ -237,7 +239,8 @@ export function OrganismSettings({ org, isCreator, isMember, canEdit, showToast,
     ['og-set-access', '02', label('setAccess', 'Who gets in')],
     ['og-set-vis', '03', label('setVisibility', 'Who sees')],
     ['og-set-records', '04', t('organisms.records.title')],
-    ['og-set-danger', '05', label('setDanger', 'Archive and delete')],
+    ['og-set-ai', '05', t('organisms.agentPolicyTitle')],
+    ['og-set-danger', '06', label('setDanger', 'Archive and delete')],
   ].map(([id, num, words], i) => ({ section: id, href: '#' + id, mark: num, label: words, on: i === 0, key: id }));
   const back = { back: true, label: label('backToOrganism', 'Back to the organism'), onClick: leave, key: 'back' };
   const rail = {
@@ -317,7 +320,11 @@ export function OrganismSettings({ org, isCreator, isMember, canEdit, showToast,
 
         <${OrganismRecords} org=${org} canEdit=${canEdit} num="04" />
 
-        <${Section} id="og-set-danger" num="05" title=${label('setDanger', 'Archive and delete')}>
+        <${Section} id="og-set-ai" num="05" title=${t('organisms.agentPolicyTitle')}>
+          <${AgentPolicySetting} org=${org} canEdit=${canEdit} showToast=${showToast} />
+        <//>
+
+        <${Section} id="og-set-danger" num="06" title=${label('setDanger', 'Archive and delete')}>
           <${SettingBox} label=${label('reversible', 'Reversible')}>
             <${SettingRow}>
               <span><b>${org.archived ? (t('organisms.unarchiveOrganismTitle') || 'Unarchive this organism') : (t('organisms.archiveOrganismTitle') || 'Archive this organism')}.</b> ${org.archived

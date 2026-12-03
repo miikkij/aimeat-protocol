@@ -14,6 +14,9 @@
  *   const out = await requestApprovalOp({ storage, config }, req.auth!, orgId, req.body ?? {});
  *   if (!out.ok) res.status(out.status).json(error(config.nodeId, out.code, out.message));
  * @version-history
+ *   v1.1.0 — 2026-12-03 — A workspace's level counts only when it is stricter than the organism's, and
+ *     the node's floor holds on top (services/organism/agent-policy.ts). The agent policy's own
+ *     approvals are filed by the node, never through this request.
  *   v1.0.0 — 2026-11-19 — Initial: moved out of routes/organisms/gates.ts for the MCP tools (feature
  *     audit 2026-11-19, 4.4 item 1).
  */
@@ -22,7 +25,8 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage, PendingApprovalRecord } from '../../storage/interface.js';
 import { resolveIdentity, isOwnerInPerson } from '../../utils/gaii.js';
 import { emitChange } from '../event-bus.js';
-import { shouldGate, gatePolicyFromManifest, approverRoleFor, DEFAULT_ALWAYS_GATE, type GatePolicy, type Risk } from '../gate-policy.js';
+import { shouldGate, gatePolicyFromManifest, approverRoleFor, stricterAutonomy, DEFAULT_ALWAYS_GATE, type GatePolicy, type Risk } from '../gate-policy.js';
+import { mergeOrganismWorkspacePolicy, nodeAgentPolicy, isAgentPolicyAction } from './agent-policy.js';
 import { readWorkspaceMetaRecord } from '../workspace/meta.js';
 import { expireOverdueApprovals } from '../gate-expiry.js';
 import { canReadWorkspace } from '../workspace/access.js';
@@ -38,17 +42,22 @@ type Refusal = { ok: false; status: number; code: string; message: string };
 const refuse = (status: number, code: string, message: string): Refusal => ({ ok: false, status, code, message });
 
 /**
- * The policy for an action in a workspace: the workspace manifest's autonomy when it sets one, else the
- * organism's. The always-gate list is the UNION of the organism's floor (its own list, or the default
- * when it declares none) and the workspace's list, so a workspace can add classes to the floor and can
- * never remove one, an empty `alwaysGate: []` included. A workspace that declares no list leaves the
- * organism's value as it is.
+ * The policy for an action in a workspace: the stricter of the workspace's and the organism's
+ * autonomy, and the workspace's always-gate list added to the organism's floor (its own list, or the
+ * default when it declares none), so a workspace tightens the organism and never loosens it, an empty
+ * `alwaysGate: []` included. Until 2026-12-03 a workspace's level replaced the organism's in both
+ * directions, so a workspace at L5 loosened an organism at L1 (services/organism/agent-policy.ts).
  */
 export function mergeWorkspaceGatePolicy(org: GatePolicy, ws: GatePolicy): GatePolicy {
-    const autonomy = ws.autonomy ?? org.autonomy;
-    const alwaysGate = ws.alwaysGate === undefined
-        ? org.alwaysGate
-        : [...new Set([...(org.alwaysGate ?? DEFAULT_ALWAYS_GATE), ...ws.alwaysGate])];
+    return mergeOrganismWorkspacePolicy(org, ws);
+}
+
+/** The node's floor on top (config agentPolicyLevel, agentPolicyAlwaysAsk): it only tightens. */
+function withNodeFloor(config: AimeatConfig, policy: GatePolicy): GatePolicy {
+    const node = nodeAgentPolicy(config);
+    if (!node.declared) return policy;
+    const autonomy = stricterAutonomy(node.autonomy, policy.autonomy ?? 'L3');
+    const alwaysGate = node.alwaysGate ? [...new Set([...(policy.alwaysGate ?? DEFAULT_ALWAYS_GATE), ...node.alwaysGate])] : policy.alwaysGate;
     return { ...(autonomy ? { autonomy } : {}), ...(alwaysGate ? { alwaysGate } : {}) };
 }
 
@@ -89,6 +98,11 @@ export async function requestApprovalOp(deps: Deps, auth: ApprovalAuth, id: stri
     if (isTeamGateAction(action)) {
         return refuse(400, 'INVALID_INPUT', `${action} is filed by the node when the action itself is asked for: make the call, and it waits for a lead.`);
     }
+    // The same for the agent policy's approvals (services/organism/agent-policy.ts): the node files one
+    // with its own words of the act when the act is asked for.
+    if (isAgentPolicyAction(action)) {
+        return refuse(400, 'INVALID_INPUT', `${action} is filed by the node when the act itself is asked for: make the call, and it waits for a person.`);
+    }
     const riskVal: Risk = typeof risk === 'string' && ['low', 'medium', 'high'].includes(risk) ? risk as Risk : 'medium';
 
     const orgManifest = await H.readManifest(id);
@@ -110,6 +124,7 @@ export async function requestApprovalOp(deps: Deps, auth: ApprovalAuth, id: stri
         }
     }
     manifests.push(orgManifest);
+    policy = withNodeFloor(config, policy);
     // Whose word `risk` is. A human member describing what they are about to do is the party the
     // policy protects; an agent, an app grant or an ecosystem token describing its OWN action is the
     // party it constrains, and its word cannot lower the gate below the default. Same test the rest

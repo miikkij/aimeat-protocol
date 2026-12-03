@@ -32,6 +32,9 @@
  *   const r = await createOrganismRecord({ storage, config }, ownerName, { name, visibility });
  *   if (!r.ok) { res.status(r.status).json(error(config.nodeId, r.code, r.message)); return; }
  * @version-history
+ *   2026-12-03 — updateOrganismRecord takes agentPolicy, the organism's AI rules, set before the first
+ *     write; an agent's change that waits for a person refuses the whole update with its details
+ *     (services/organism/agent-policy-set.ts).
  *   2026-11-29 — updateOrganismRecord takes joinApps (services/organism/app-join.ts joinAppsUpdate).
  *     joinOrganism takes the app a join came through: a request names it, and the joiner's and the
  *     creator's feeds say it.
@@ -95,6 +98,7 @@ import { AGENT_ACCESS_VALUES, agentAccessOf, type AgentAccess } from './agent-ac
 import { ACCESS_REQUESTS_VALUES, membershipRefusal, fileJoinRequest, type AccessRequests } from '../organism-join-requests/requests.js';
 import { revokeDepartedMemberAccess } from '../invitations.js';
 import { joinAppsUpdate } from './app-join.js';
+import { parseAgentPolicyInput, setOrganismAgentPolicy } from './agent-policy-set.js';
 import type { JoinRequestVia } from '../../storage/types/organisms-federation.js';
 import { isRaiseToPublic } from '../publish-gate.js';
 import { publishAskOf, type PublishAsk } from '../publish-requests/ask.js';
@@ -120,6 +124,8 @@ export interface OrganismRefusal {
   status: number;
   code: string;
   message: string;
+  /** Set when an agent's change waits for a person: the approval and where it is decided. */
+  details?: Record<string, unknown>;
 }
 
 function refuse(status: number, code: string, message: string): OrganismRefusal {
@@ -345,6 +351,8 @@ export interface UpdateOrganismInput {
   /** The apps that may bring their signed-in person in, each "owner/filename" (services/organism/app-join.ts). */
   joinApps?: unknown;
   readme?: unknown;
+  /** The organism's AI rules, `{ level, always_ask, rules }` (services/organism/agent-policy-set.ts). */
+  agentPolicy?: unknown;
   /** The caller is the person in person (isOwnerPrincipal), not an agent: needed to widen agentAccess. */
   callerIsPerson?: boolean;
   /** The door's caller: making the organism public by one the node asks the owner about keeps its level. */
@@ -363,7 +371,7 @@ export async function updateOrganismRecord(
   deps: OrganismDeps,
   organism: OrganismRecord,
   input: UpdateOrganismInput,
-): Promise<OrganismRefusal | ({ ok: true; organism: OrganismRecord; readme: string; readmeSet: boolean } & DoorAsk)> {
+): Promise<OrganismRefusal | ({ ok: true; organism: OrganismRecord; readme: string; readmeSet: boolean; agentPolicy?: Record<string, unknown> } & DoorAsk)> {
   const { storage, config } = deps;
   const updates: Partial<OrganismRecord> = { updatedAt: new Date().toISOString() };
 
@@ -446,6 +454,18 @@ export async function updateOrganismRecord(
   if (input.readme !== undefined && typeof input.readme !== 'string') {
     return refuse(400, 'INVALID_INPUT', 'readme must be a string');
   }
+  // The organism's AI rules, before the first write: an agent's change that waits for a person
+  // (services/organism/agent-policy-set.ts) refuses the whole update, so nothing half-applies.
+  let agentPolicy: Record<string, unknown> | undefined;
+  if (input.agentPolicy !== undefined) {
+    const parsed = parseAgentPolicyInput(input.agentPolicy);
+    if (!parsed.ok) return refuse(400, 'INVALID_INPUT', parsed.message);
+    const who = input.publishGate?.caller;
+    if (!who) return refuse(400, 'INVALID_INPUT', 'agent_policy needs the caller of the update.');
+    const set = await setOrganismAgentPolicy(deps, organism.id, { principal: who.principal, roles: [...who.roles], owner: who.owner }, parsed.input);
+    if (!set.ok) return { ok: false, status: set.status, code: set.code, message: set.message, ...(set.details ? { details: set.details } : {}) };
+    agentPolicy = set.policy;
+  }
   // The publish gate (plan doc-mvcn6c7e4e5q, V4), before the first write: asked by a caller the node
   // asks the owner about, the rest of the change applies and the organism keeps the level it had.
   // The organism's label caps its level (plan doc-mvdipuyqraas, L3.5), before the publish gate.
@@ -475,7 +495,7 @@ export async function updateOrganismRecord(
   const asked = ask && input.publishGate ? await fileOrganismAsk(deps, input.publishGate, ask, organism.id, organism.visibility) : {};
   const now = updated ?? { ...organism, ...updates };
   if (updates.name !== undefined || updates.description !== undefined) classifyContainerAfterWrite(deps, organismTarget(organism.id), now.name, now.description);
-  return { ok: true, organism: now, readme, readmeSet, ...asked };
+  return { ok: true, organism: now, readme, readmeSet, ...asked, ...(agentPolicy ? { agentPolicy } : {}) };
 }
 
 export type JoinOrganismResult =

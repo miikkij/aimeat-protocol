@@ -10,6 +10,8 @@
  * @structure PRIMARY_FIELD (const), Workspace
  * @usage import { Workspace } from '/views/profile/organisms/workspace.js';
  * @version-history
+ *   2026-12-03 — The settings take the workspace's written rules for its agents, one per line
+ *     (manifest policy.agentRules, services/organism/agent-policy.ts).
  *   2026-11-27 — The cover's README, map and AI folds become one map of open rows (wsRows, for the
  *     "Workspace" rows of workspace/cover-sections.js); the suggestions that wait here are read
  *     (workspace-suggestions.js) and loadShare is passed so the Share row loads what it shows.
@@ -116,6 +118,16 @@ const refusedText = (e) => (t('organisms.change.refused') || 'Not saved: {reason
  * manifest's object types with the draft → publish → version loop, the publish
  * gate, the approval inbox, and the decision log. */
 
+/** A manifest's written agent rules as the settings field shows them: one rule per line. */
+function rulesText(manifest) {
+  const r = manifest?.policy?.agentRules;
+  return Array.isArray(r) ? r.filter((s) => typeof s === 'string').join('\n') : '';
+}
+/** The settings field's lines as the rules the manifest stores: trimmed, empty lines dropped. */
+function rulesOf(text) {
+  return String(text || '').split('\n').map((s) => s.trim()).filter(Boolean);
+}
+
 export function Workspace({ org, wsId, showToast, onBack, onBackToList, initialSpace }) {
   const orgId = org.id;
   // Registry name for the breadcrumb (the manifest's name can differ from the workspace's name).
@@ -148,6 +160,8 @@ export function Workspace({ org, wsId, showToast, onBack, onBackToList, initialS
   const [sName, setSName] = useState('');
   const [sSummary, setSSummary] = useState('');
   const [sAutonomy, setSAutonomy] = useState('L3');
+  // The workspace's written rules for its agents, one per line (manifest policy.agentRules).
+  const [sRules, setSRules] = useState('');
   // The generator (fresh-workspace + restructure) owns its own draft/paste state inside
   // <WorkspaceGenerator/>; the parent keeps only genBusy so the "Set up workspace" button can
   // disable while a generation is in flight.
@@ -583,13 +597,13 @@ export function Workspace({ org, wsId, showToast, onBack, onBackToList, initialS
   useEffect(() => {
     if (!showSettings || !ws?.manifest) return;
     const sv = seededRef.current;
-    const untouched = !sv || (sName === sv.name && sSummary === sv.summary && sAutonomy === sv.autonomy);
+    const untouched = !sv || (sName === sv.name && sSummary === sv.summary && sAutonomy === sv.autonomy && sRules === sv.rules);
     if (untouched) {
-      const next = { name: ws.manifest.name || '', summary: ws.manifest.summary || '', autonomy: ws.manifest.policy?.agentAutonomy || 'L3' };
-      setSName(next.name); setSSummary(next.summary); setSAutonomy(next.autonomy);
+      const next = { name: ws.manifest.name || '', summary: ws.manifest.summary || '', autonomy: ws.manifest.policy?.agentAutonomy || 'L3', rules: rulesText(ws.manifest) };
+      setSName(next.name); setSSummary(next.summary); setSAutonomy(next.autonomy); setSRules(next.rules);
       seededRef.current = next;
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- seeds only when the panel opens or ws changes; sName/sSummary/sAutonomy are read via the seededRef untouched-guard and must not re-seed on each keystroke.
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- seeds only when the panel opens or ws changes; sName/sSummary/sAutonomy/sRules are read via the seededRef untouched-guard and must not re-seed on each keystroke.
   }, [showSettings, ws]);
   // Public sharing lives in its own tab — lazy-load the share state the first time it opens.
   useEffect(() => {
@@ -600,10 +614,11 @@ export function Workspace({ org, wsId, showToast, onBack, onBackToList, initialS
   // unsaved-changes indicator), Cancel resets the fields, and closing a dirty panel asks first.
   const wsDirty = !!ws?.manifest && (sName !== (ws.manifest.name || '')
     || sSummary !== (ws.manifest.summary || '')
-    || sAutonomy !== (ws.manifest.policy?.agentAutonomy || 'L3'));
+    || sAutonomy !== (ws.manifest.policy?.agentAutonomy || 'L3')
+    || sRules !== rulesText(ws.manifest));
   const resetSettingsForm = () => {
-    const next = { name: ws?.manifest?.name || '', summary: ws?.manifest?.summary || '', autonomy: ws?.manifest?.policy?.agentAutonomy || 'L3' };
-    setSName(next.name); setSSummary(next.summary); setSAutonomy(next.autonomy);
+    const next = { name: ws?.manifest?.name || '', summary: ws?.manifest?.summary || '', autonomy: ws?.manifest?.policy?.agentAutonomy || 'L3', rules: rulesText(ws?.manifest) };
+    setSName(next.name); setSSummary(next.summary); setSAutonomy(next.autonomy); setSRules(next.rules);
     seededRef.current = next;
   };
   const guardWsDirty = (fn) => {
@@ -618,7 +633,7 @@ export function Workspace({ org, wsId, showToast, onBack, onBackToList, initialS
         ...ws.manifest,
         name: sName.trim() || ws.manifest.name,
         summary: sSummary.trim(),
-        policy: { ...(ws.manifest.policy || {}), agentAutonomy: sAutonomy },
+        policy: { ...(ws.manifest.policy || {}), agentAutonomy: sAutonomy, agentRules: rulesOf(sRules) },
         updatedAt: new Date().toISOString(),
       };
       await orgService.saveManifest(orgId, wsId, m);
@@ -626,7 +641,7 @@ export function Workspace({ org, wsId, showToast, onBack, onBackToList, initialS
       await load();
     } catch (e) { showToast((e && e.message) || 'Failed to save settings'); }
     finally { setBusy(false); }
-  }, [ws, sName, sSummary, sAutonomy, orgId, wsId, showToast, load]);
+  }, [ws, sName, sSummary, sAutonomy, sRules, orgId, wsId, showToast, load]);
 
   // Wipe the workspace entirely (all data + schemas). The organism stays → back to "no workspace".
   // The typed-name field already gates the button; this adds a final "are you sure?" dialog.
@@ -765,7 +780,7 @@ export function Workspace({ org, wsId, showToast, onBack, onBackToList, initialS
     sectionsByType, wsEvents, wsObjectives, wsGraph, wsTocSeed, saveWsReadme, onWsMapNav,
     wsRows, toggleWsRow, openWsRow, suggestions, decideSuggestion, loadShare, showSearch, setShowSearch, railTree, setRailTree,
     share, shareBusy, sharePw, setSharePw, gateOn, showFlow, setShowFlow, showRegenerate, setShowRegenerate,
-    delConfirm, setDelConfirm, sName, setSName, sSummary, setSSummary, sAutonomy, setSAutonomy,
+    delConfirm, setDelConfirm, sName, setSName, sSummary, setSSummary, sAutonomy, setSAutonomy, sRules, setSRules,
     newSpaceName, setNewSpaceName, genBusy, setGenBusy, wsQuery, wsHits, wsSearching, setWsQuery, setWsHits,
     wsSearchCounts, approvals, groups, activeTab, activeSpace, unseenOf, setShowSettings, showSpaces, setShowSpaces,
     mergedDocs, mergedRecords, itemColor, setItemColor, setRecordArchived, removeObject, moveDocToSection,

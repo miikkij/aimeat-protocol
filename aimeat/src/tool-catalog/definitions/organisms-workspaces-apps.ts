@@ -5,6 +5,8 @@
  * @description Public memory reads, organism + workspace lifecycle, wallet transactions, HTML apps, extensions, IAM design, and cortex tool definitions (incl. operator-only aimeat_admin_mint).
  *   One slice of CLI_FALLBACK_TOOL_DEFINITIONS; re-assembled in order by definitions.ts.
  * @version-history
+ *   2026-12-03 — aimeat_organism_update and aimeat_workspace_update take agent_policy, the AI rules of
+ *     the organism or the workspace (services/organism/agent-policy-set.ts).
  *   2026-11-25 — aimeat_workspace_read says what its `mode` means and that a row space's rows are read
  *     with aimeat_workspace_rows_read.
  *   2026-11-24 — aimeat_workspace_read takes limit, cursor and q: the index is one page per space,
@@ -116,6 +118,7 @@ import { agentEverywhere } from './types.js';
 import { AI_PROVENANCE_TOOL_NOTE, aiProvenanceCatalogInput } from './ai-provenance-note.js';
 import { REST_SCOPE_GATES_ENFORCED_IN } from '../../utils/rest-scope-release.js';
 import { ANSWER_PAGE_DEFAULT, ANSWER_PAGE_MAX } from '../../models/answer-budget.js';
+import { AGENT_POLICY_ZOD, AGENT_POLICY_FIELD_DESCRIPTION } from './agent-policy-input.js';
 
 /**
  * Where an organism is, how many may join and who sees its members: fields POST /v1/organisms and
@@ -628,6 +631,7 @@ export const organismsWorkspacesAppsTools = [
             schemas: { type: 'object', required: false, description: "Map of namespace → JSON Schema (object) to lock (strict) for a records space or a row space. On a ROW space the schema describes each row's `body` and binds every writer (the owner, an agent, an app, an extension): an append whose row does not match is refused whole with SCHEMA_VALIDATION_FAILED naming the row index and field path. A new or changed schema applies to writes from then on; rows already stored are not rewritten or removed. READ THE CURRENT SCHEMAS FIRST: this REPLACES the locked schema, it does not merge into it, so a schema you write without having read drops whatever else the old one said. aimeat_workspace_read (the default index call) returns them as `schemas`, keyed by namespace, in exactly this shape — read, edit the one entry, send the map back. And do not invent a maxLength: the real ceiling is the memory value budget the node enforces on the whole record (1024 kB by default), and a field cap smaller than that is a number somebody guessed, which is how a notes field filled up at 4000 characters for no reason anyone could name.", zod: z.any() },
             apps: { type: 'array', required: false, description: 'FULL replacement list of apps pinned to this workspace ([] clears): an array of { owner, filename, label? } naming published apps. Pinning is launch context only; access to the workspace data is still checked on every call. Creator or admin only.', zod: z.any() },
             member_changes: { type: 'string', required: false, enum: ['direct', 'suggest'], description: "How this workspace takes a change from a member who is neither its creator nor an organism admin (aimeat_workspace_space_add, aimeat_workspace_sections_set): 'direct' = it is applied at once with their name on it; 'suggest' = it waits until the creator or an admin approves it (the default)." },
+            agent_policy: { type: 'object', required: false, description: AGENT_POLICY_FIELD_DESCRIPTION('workspace'), zod: AGENT_POLICY_ZOD },
             expected_version: { type: 'number', required: false, description: 'The version of the manifest you read (aimeat_workspace_read answers it as manifest_version, and so does this tool). When it is not the current version, nothing is changed and the answer is VERSION_CONFLICT: read the manifest again, apply your change to that version and send again. Use it whenever you send a full `manifest` built from one you read, so a change someone made in between is not overwritten.' },
         },
     },
@@ -671,6 +675,7 @@ export const organismsWorkspacesAppsTools = [
             join_policy: { type: 'string', required: false, description: 'open | approval_required | invite_only.' },
             visibility: { type: 'string', required: false, description: 'public | listed | private.' },
             agent_access: { type: 'string', required: false, enum: ['all', 'listed'], description: 'Which members\' agents may act here: "all" (every member\'s agents, the default) or "listed" (only the agents in the Agents section of the organism\'s page; any other agent is refused as a non-member). An agent can set "listed"; only the owner signed in can set "all" again.' },
+            agent_policy: { type: 'object', required: false, description: AGENT_POLICY_FIELD_DESCRIPTION('organism'), zod: AGENT_POLICY_ZOD },
             // As PUT /v1/organisms/:id takes them on organism:write (unit 3b).
             ...ORGANISM_PLACE_AND_ROSTER_INPUT,
             access_requests: { type: 'string', required: false, enum: ['on', 'off'], description: 'Whether a person refused by an app or a page that is opened to this organism\'s members may ask for access from the refusal page: "on" (the default; each request comes to the owners and admins to decide, see aimeat_organism_join_requests) or "off" (nothing can be asked, and the refusal page offers nothing). Separate from join_policy.' },

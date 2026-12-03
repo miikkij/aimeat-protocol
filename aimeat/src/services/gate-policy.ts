@@ -19,6 +19,9 @@
  *   const d = shouldGate({ action, risk, rule, policy: gatePolicyFromManifest(manifest) });
  *   if (d.gate) { ...create PendingApproval... } else { ...auto-approve + audit... }
  * @version-history
+ *   v1.3.0 -- 2026-12-03 -- stricterAutonomy, loosensPolicy and agentRulesFromManifest for the agent
+ *     policy of an organism and a workspace (services/organism/agent-policy.ts): a workspace and the
+ *     node only tighten, and an agent's change that loosens a policy waits for a person.
  *   v1.2.0 -- 2026-11-13 -- approverRoleFor: an approval's approverRole from a caller that is not the
  *     person in person is held to the default, as its risk is, unless a manifest flow gate it names
  *     sets the role (structure programme 2026-11, unit 7).
@@ -74,6 +77,45 @@ const SELF_DECLARED_FLOOR: Risk = 'medium';
 export interface GatePolicy {
   autonomy?: Autonomy;     // manifest.policy.agentAutonomy
   alwaysGate?: string[];   // manifest.policy.alwaysGate (replaces the default floor when present)
+}
+
+const AUTONOMY_RANK: Record<Autonomy, number> = { L1: 1, L2: 2, L3: 3, L4: 4, L5: 5 };
+
+/** The stricter of two autonomy levels (L1 is the strictest); undefined when neither is set. */
+export function stricterAutonomy(a?: Autonomy, b?: Autonomy): Autonomy | undefined {
+  if (!a) return b;
+  if (!b) return a;
+  return AUTONOMY_RANK[a] <= AUTONOMY_RANK[b] ? a : b;
+}
+
+/**
+ * True when `after` lets an agent do more than `before`: a higher autonomy level, or a class taken off
+ * the always-gate list. An absent level reads as the default L3 and an absent list as the default
+ * floor, the values shouldGate takes for them. Changing this is the autonomy escalation the floor
+ * names, so an agent's change of a policy in this direction always waits for a person
+ * (services/organism/agent-policy.ts).
+ */
+export function loosensPolicy(before: GatePolicy, after: GatePolicy): boolean {
+  if (AUTONOMY_RANK[after.autonomy ?? 'L3'] > AUTONOMY_RANK[before.autonomy ?? 'L3']) return true;
+  const kept = new Set(after.alwaysGate ?? DEFAULT_ALWAYS_GATE);
+  return (before.alwaysGate ?? DEFAULT_ALWAYS_GATE).some(c => !kept.has(c));
+}
+
+/** The longest written agent rule kept, and how many one manifest keeps. */
+export const AGENT_RULE_MAX_CHARS = 1000;
+export const AGENT_RULES_MAX = 50;
+
+/**
+ * The written rules a manifest gives the agents that work under it (`policy.agentRules`): plain
+ * sentences, trimmed, empty ones dropped, each cut to AGENT_RULE_MAX_CHARS and at most AGENT_RULES_MAX.
+ */
+export function agentRulesFromManifest(manifest: unknown): string[] {
+  const policy = (manifest as { policy?: Record<string, unknown> } | null | undefined)?.policy;
+  const raw = policy && typeof policy === 'object' ? policy.agentRules : undefined;
+  if (!Array.isArray(raw)) return [];
+  return raw.filter((x): x is string => typeof x === 'string')
+    .map(s => s.trim()).filter(Boolean)
+    .map(s => s.slice(0, AGENT_RULE_MAX_CHARS)).slice(0, AGENT_RULES_MAX);
 }
 
 /** Extract the gate policy from a manifest value (safe on partial/absent manifests). */

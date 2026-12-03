@@ -6,6 +6,8 @@
  * @structure batchKeyRefusal; storageReferenceRefusal; visibilityRefusal; organismWriteRefusalFor;
  *   routePublishAsk; batchCapRefusalFor; batchWriteAsks; fileBatchWriteAsks; batchPublishAnswer
  * @version-history
+ *   2026-12-03 — organismWriteRefusalFor asks the organism's and the workspace's agent policy
+ *     (services/organism/agent-policy.ts).
  *   2026-10-27 — batchWriteAsks and fileBatchWriteAsks: an entry of the welcome page's switch asks the
  *     publish gate as PUT /v1/portfolio/config does, and an entry that changes where a mail refinery
  *     reads and files mail, by a writer that may not run it, asks the owner (services/memory-write-asks.ts;
@@ -90,7 +92,7 @@ export function organismWriteRefusalFor(ctx: { storage: Storage; config: AimeatC
     const caller = callerOf(req, ctx.config.nodeId, ctx.storage);
     return checkOrganismNamespaceAccess({ storage: ctx.storage, config: ctx.config }, {
       principal, owner: caller.owner, roles: [...caller.roles], scopes: [...caller.scopes],
-    }, key, 'write', write);
+    }, key, 'write', write, { act: 'auto' });
   };
 }
 

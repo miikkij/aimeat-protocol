@@ -179,6 +179,9 @@ export type MemoryWriteResult =
             // A write of an agent's live crew definition that changes its browser site list, not by
             // the owner in person (QA audit F07b-02).
             | 'OWNER_APPROVES_SITES'
+            // An agent's write the organism's or the workspace's agent policy holds for a person
+            // (services/organism/agent-policy.ts), or one a person declined today.
+            | 'AGENT_APPROVAL_REQUIRED' | 'AGENT_APPROVAL_DECLINED'
             // visibility 'organism:<id>' naming an organism the writer's account is not an active
             // member of (services/organism/visibility.ts).
             | 'NOT_ORGANISM_MEMBER'

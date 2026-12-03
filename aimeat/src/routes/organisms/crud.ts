@@ -41,6 +41,8 @@
  *     delete sequence that stood here.
  *   2026-11-11 — DELETE detaches the organism's own remote MCP servers (with their personal sign-ins)
  *     and unlinks every SSO connection that joined people to it; both outlived the organism.
+ *   2026-12-03 — PUT takes agent_policy, the organism's AI rules (services/organism/agent-policy-set.ts);
+ *     an agent's change that waits for a person answers 403 AGENT_APPROVAL_REQUIRED with its details.
  *   2026-11-12 — PUT takes access_requests ('on' | 'off'): whether a person an app or page of the
  *     organism refused may ask for access (services/organism-join-requests/requests.ts).
  *   2026-11-10 — PUT lets only the account holder in person widen agent_access back to "all"
@@ -135,6 +137,7 @@ import { requireRestScope } from '../../auth/rest-scope-gate.js';
 import { callerOf } from '../../middleware/caller.js';
 import { teamDeleteGate } from '../../services/team/action-gate.js';
 import { directiveFields } from '../../services/organism/directives.js';
+import { agentPolicyFields, organismPolicySettings } from '../../services/organism/agent-policy.js';
 import { perMemberFields } from '../../services/value/per-member.js';
 import { objectiveFields } from '../../services/structure/organism-objectives.js';
 
@@ -317,6 +320,11 @@ export function registerOrganismCrudRoutes(router: Router, config: AimeatConfig,
       your_membership: yourMembership ? { role: yourMembership.role, status: yourMembership.status } : null,
       // What the organism's creators ask a member's AI to do (services/organism/directives.ts).
       ...await directiveFields({ storage, config }, detailCaller.ownerName ?? undefined, id),
+      // The organism's AI rules and which acts wait for a person, for an active member only
+      // (services/organism/agent-policy.ts).
+      ...(yourMembership?.status === 'active' ? await agentPolicyFields({ storage, config }, id) : {}),
+      // The organism's own AI rules as its settings page edits them (services/organism/agent-policy.ts).
+      ...(yourMembership?.status === 'active' ? await organismPolicySettings({ storage, config }, id) : {}),
       // Whether the creators see the value report per member, and this member's own numbers (services/value/per-member.ts).
       ...await perMemberFields({ storage, config }, detailCaller.ownerName ?? undefined, id),
       // The organism's own objectives, for a member (services/structure/organism-objectives.ts).
@@ -344,12 +352,12 @@ export function registerOrganismCrudRoutes(router: Router, config: AimeatConfig,
     }
     const organism = gate.organism;
 
-    const { name, description, type, location, interests, join_policy, max_members, visibility, readme, member_visibility, agent_access, access_requests, join_apps } = req.body ?? {};
+    const { name, description, type, location, interests, join_policy, max_members, visibility, readme, member_visibility, agent_access, access_requests, join_apps, agent_policy } = req.body ?? {};
 
     // Field validation, the update itself and the README memory key live in
     // services/organism/lifecycle.ts, shared with aimeat_organism_update.
     const result = await updateOrganismRecord({ storage, config }, organism, {
-      name, description, type, location, interests, readme,
+      name, description, type, location, interests, readme, agentPolicy: agent_policy,
       joinPolicy: join_policy, maxMembers: max_members, visibility, memberVisibility: member_visibility,
       agentAccess: agent_access, callerIsPerson: isOwnerInPerson(req.auth),
       accessRequests: access_requests,
@@ -358,12 +366,13 @@ export function registerOrganismCrudRoutes(router: Router, config: AimeatConfig,
       publishGate: { caller: callerOf(req, config.nodeId, storage), ...(req.auth?.app ? { app: req.auth.app } : {}) },
     });
     if (!result.ok) {
-      res.status(result.status).json(error(config.nodeId, result.code, result.message));
+      res.status(result.status).json(error(config.nodeId, result.code, result.message, result.status, result.details));
       return;
     }
     // 202 when the rest applied and making it public waits for the owner.
     res.status(result.publishRequest ? 202 : 200).json(success(config.nodeId, {
       organism: result.organism, readme: result.readme,
+      ...(result.agentPolicy ? { agent_policy: result.agentPolicy } : {}),
       ...(result.publishRequest ? { publish_request: result.publishRequest } : {}),
       ...(result.warnings ? { warnings: result.warnings } : {}),
     }));

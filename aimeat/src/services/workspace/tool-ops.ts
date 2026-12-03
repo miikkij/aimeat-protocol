@@ -30,6 +30,9 @@
  *   const r = await readWorkspaceOp({ storage, config }, caller, { organismId, ws });
  *   if (!r.ok) return fail(r.message);
  * @version-history
+ *   2026-12-03 — A draft write, a publish and a batch publish meet the organism's and the workspace's
+ *     agent policy (services/organism/agent-policy.ts): an agent's act the policy holds waits for a
+ *     person; the read answers the policy the agent works under (`agent_policy`).
  *   2026-11-25 — The bounded read stops at the setting mcp.tool_answer_chars (models/answer-budget.ts).
  *   2026-11-21 — The content risk read is given each record's writer from its provenance, so a
  *     document the reader's own person wrote is not checked (wish-riskimerkinn-t-oma-sis-lt-ei-merkitse-ja-ihminen-voi-hyv-ksy).
@@ -157,6 +160,7 @@ import type { Storage, MemoryRecord, AiProvenanceRecordRow } from '../../storage
 import { canWriteNamespaceRule, readOrganismConfig, fresherRec } from '../organism/record-helpers.js';
 import { createOrganismGate, type BatchPublishItemResult } from '../organism/gate.js';
 import { checkOrganismNamespaceAccess } from '../organism/namespace-access.js';
+import { agentActHold, agentPolicyFields } from '../organism/agent-policy.js';
 import { workspaceRowIndex } from '../workspace-rows/row-service.js';
 import type { RowObjectType } from '../workspace-rows/row-space.js';
 import { archivedRefusal, checkWorkspaceWriteLimits } from './write-guards.js';
@@ -454,6 +458,9 @@ export async function readWorkspaceOp(
         // On the index only: a batch open reads nothing but the records it opens (C7), and the AI
         // reads the index before it opens records.
         ...await directiveFields(deps, caller.ownerName, organismId, ws),
+        // The AI rules of this workspace and its organism, and which acts wait for a person here
+        // (services/organism/agent-policy.ts). On the index only, as the directive is.
+        ...await agentPolicyFields(deps, organismId, ws),
         // More rows than one read loads: the index is not the whole workspace (services/workspace/content.ts).
         ...(got.truncated ? { truncated: true } : {}),
         // Every warning-classified record this read showed, the manifest and meta records included.
@@ -567,8 +574,8 @@ export async function writeWorkspaceDraftsOp(
     for (const [i, item] of resolved.entries()) {
         const key = `${root}.${item.namespace}.${item.instanceId}.draft`;
         const itemRefusal = await checkOrganismNamespaceAccess({ storage, config },
-            { principal: caller.principal, owner: caller.ownerName, roles: caller.roles, scopes: caller.scopes, extension: caller.extension }, key, 'write');
-        if (itemRefusal) return refuse(itemRefusal.status, itemRefusal.code, `${batch ? `items[${i}]: ` : ''}${itemRefusal.message}`);
+            { principal: caller.principal, owner: caller.ownerName, roles: caller.roles, scopes: caller.scopes, extension: caller.extension }, key, 'write', undefined, { act: 'auto' });
+        if (itemRefusal) return refuse(itemRefusal.status, itemRefusal.code, `${batch ? `items[${i}]: ` : ''}${itemRefusal.message}`, itemRefusal.details);
     }
     const planned: { key: string; v: unknown; item: ResolvedWriteItem }[] = [];
     for (const [i, item] of resolved.entries()) {
@@ -709,7 +716,7 @@ export async function publishWorkspaceOp(
     // admin, or a holder of the creator's contributor grant. Publishing consumes the draft.
     const access = await checkOrganismNamespaceAccess({ storage, config },
         { principal: caller.principal, owner: caller.ownerName, roles: caller.roles, scopes: caller.scopes, extension: caller.extension },
-        `${wsRoot(organismId, ws)}.${namespace}.${id}.draft`, 'write');
+        `${wsRoot(organismId, ws)}.${namespace}.${id}.draft`, 'write', undefined, { act: 'publish' });
     if (access) return refuse(access.status, access.code, access.message, access.details);
     const archived = await archivedRefusal(storage, `${wsRoot(organismId, ws)}.`);
     if (archived) return refuse(409, 'ARCHIVED', archived);
@@ -827,6 +834,14 @@ export async function publishRecordsBatchOp(
             accessKey, 'write');
         if (access) return refuse(access.status, access.code, access.message, access.details);
     }
+    // The agent policy holds the batch as one publish, with every record it names in the ask, so an
+    // approval of one batch does not pass another (services/organism/agent-policy.ts).
+    const heldIds = list.map(r => (typeof r === 'string' ? r : (r as { id?: unknown } | null)?.id)).filter((x): x is string => typeof x === 'string').sort();
+    const held = await agentActHold({ storage, config }, { principal: caller.principal, roles: caller.roles, extension: caller.extension }, {
+        orgId: organismId, wsId: ws ?? null, act: 'publish', parts: { namespace, ids: heldIds, records: useRecords ? list : null },
+        summary: `publish ${list.length} record${list.length === 1 ? '' : 's'} in ${namespace}${heldIds.length ? `, first ${heldIds[0]}` : ''}`,
+    });
+    if (held) return refuse(held.status, held.code, held.message, held.details);
     // A record space that names extensions takes the publish of a caller that is not a person only
     // through one of them (services/fenced-space.ts). Asked for EVERY record of the batch, a draft
     // id as much as a direct value: the access check above reads one key of a batch of direct values

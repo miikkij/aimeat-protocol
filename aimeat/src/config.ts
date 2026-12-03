@@ -16,6 +16,8 @@
  *   - missingOperatorConfig() / operatorTypeLabel() (helpers)
  * @version-history
  *   2026-11-26 — operatorServices (AIMEAT_OPERATOR_SERVICES, default none; config/operator-services.ts).
+ *   2026-12-03 — agentPolicyLevel, agentPolicyAlwaysAsk (AIMEAT_AGENT_POLICY_LEVEL, AIMEAT_AGENT_POLICY_ALWAYS_ASK):
+ *     the node's floor for every organism's and workspace's agent policy.
  *   2026-11-20 — standingEnabled, standingMoney, standingDelete: what an owner may give every AI at once.
  *   2026-11-19 —The EUDIW boot refusal (assertEudiwNotHalfBuilt) is no longer called: holder binding, nonce and audience checks exist (config/eudiw-guard.ts).
  *   2026-11-14 — helpDefaults(): the settings of Ask someone who knows (config/help.ts, AIMEAT_HELP_*).
@@ -637,6 +639,9 @@ export function loadConfig(options?: LoadConfigOptions): LoadConfigResult {
     standingEnabled: process.env.AIMEAT_STANDING_ENABLED !== 'false',
     standingMoney: process.env.AIMEAT_STANDING_MONEY === 'true',
     standingDelete: process.env.AIMEAT_STANDING_DELETE === 'true',
+    // The node's floor for every organism's and workspace's agent policy (services/organism/agent-policy.ts).
+    agentPolicyLevel: /^L[1-5]$/.test((process.env.AIMEAT_AGENT_POLICY_LEVEL ?? '').trim()) ? (process.env.AIMEAT_AGENT_POLICY_LEVEL ?? '').trim() : '',
+    agentPolicyAlwaysAsk: (process.env.AIMEAT_AGENT_POLICY_ALWAYS_ASK ?? '').split(',').map(s => s.trim()).filter(Boolean),
     // Same-owner device-auth auto-approval (Agent-Bundled Apps): a device-authorize call
     // authenticated as the SAME owner it registers for (owner session, or one of that owner's
     // agents — e.g. crew-forge spawning a deployed sibling) is approved without the manual

@@ -33,6 +33,8 @@
  *   - rowSpaceSchema
  * @usage const res = await appendRows(deps, caller, { organismId, wsId, space, rows });
  * @version-history
+ *   2026-12-03 — Appending rows and restoring a revision meet the workspace's agent policy
+ *     (services/organism/agent-policy.ts): an agent's write the policy holds waits for a person.
  *   2026-11-21 — The space's writeRole is the shared rule (services/organism/write-role.ts): `owner` is
  *     the workspace's creator or an organism admin, no longer the organism's creator alone, as on a
  *     memory space (ruling 2026-11-21). The refusal names the space and its writeRole.
@@ -120,6 +122,7 @@ import {
 } from './row-revisions.js';
 import { lockedRowSchema, checkRowBodies } from './row-schema.js';
 import { teamDeleteGate } from '../team/action-gate.js';
+import { agentActHold } from '../organism/agent-policy.js';
 import { dropWorkspaceRiskEntry, pruneRowRiskEntries } from '../content/risk-keys.js';
 import { riskForRead, riskReaderOf, withRisk } from '../content/risk-read.js';
 import { contentRiskTextOf } from '../content/risk-intake.js';
@@ -480,6 +483,8 @@ export async function appendRows(
 
   const space = await loadSpace(deps, organismId, wsId, input.space);
   await gate(deps, caller, organismId, wsId, space, 'write');
+  await rowWriteHold(deps, caller, organismId, wsId, { space: space.namespace, rows: input.rows },
+    `append ${input.rows.length} row${input.rows.length === 1 ? '' : 's'} to ${space.name}`);
 
   const now = new Date().toISOString();
   const maxRowBytes = config.wsRowsMaxRowKb * 1024;
@@ -703,6 +708,17 @@ async function teamRowGate(deps: RowServiceDeps, caller: RowCaller, organismId: 
   if (held) throw new WorkspaceRowError(held.code, held.status, held.message, held.details);
 }
 
+/**
+ * The workspace's agent policy for a row write (services/organism/agent-policy.ts): appending rows and
+ * restoring a revision are writes, low risk, and wait for a person where the level says so. `parts` is
+ * what exactly is asked, so only the same ask passes on the approval.
+ */
+async function rowWriteHold(deps: RowServiceDeps, caller: RowCaller, organismId: string, wsId: string, parts: unknown, summary: string): Promise<void> {
+  const held = await agentActHold(deps, { principal: caller.principal, roles: caller.roles, extension: caller.extension },
+    { orgId: organismId, wsId, act: 'write', parts, summary });
+  if (held) throw new WorkspaceRowError(held.code, held.status, held.message, held.details);
+}
+
 export async function deleteRow(
   deps: RowServiceDeps, caller: RowCaller,
   organismId: string, wsId: string, spaceName: string, rowId: string,
@@ -782,6 +798,7 @@ export async function restoreRowRevision(
   const { storage, config } = deps;
   const space = await loadSpace(deps, organismId, wsId, spaceName);
   await gate(deps, caller, organismId, wsId, space, 'write');
+  await rowWriteHold(deps, caller, organismId, wsId, { space: space.namespace, rowId, revisionId }, `restore row ${rowId} in ${space.name} to an earlier revision`);
   const stored = await storage.getWorkspaceRowRevision(organismId, wsId, space.namespace, revisionId);
   const [rev] = stored && stored.rowId === rowId
     ? await reader.show([stored], v => rowTarget(organismId, wsId, space.name, v.rowId)) : [];

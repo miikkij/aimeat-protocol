@@ -34,6 +34,8 @@
  *   const res = await appendToDocument({ storage, config }, caller,
  *     { organismId, wsId, space: 'notes', id: 'doc-x', markdown: '## Found\n\n…' });
  * @version-history
+ *   v1.6.0 — 2026-12-03 — An edit meets the workspace's agent policy as a write
+ *     (services/organism/agent-policy.ts).
  *   v1.5.1 — 2026-12-01 — An edit that fits raises the memory bands (80% and 95%), as /v1/memory does.
  *   v1.5.0 — 2026-10-16 — An HTML page is refused (NOT_A_MARKDOWN_PAGE): its text is written from its HTML.
  *   v1.4.0 — 2026-10-13 — The caller carries the session's scopes, and the organism namespace rule
@@ -254,8 +256,8 @@ async function editDocument(
     // 2. May this caller write here? The one rule the HTTP memory door answers to, asked with the
     //    key that is actually about to be written rather than with a stand-in.
     const refusal = await checkOrganismNamespaceAccess(deps,
-        { principal: caller.principal, owner: caller.owner, roles: caller.roles, scopes: caller.scopes }, draftKey, 'write');
-    if (refusal) throw new WorkspaceDocError(refusal.code, refusal.status, refusal.message);
+        { principal: caller.principal, owner: caller.owner, roles: caller.roles, scopes: caller.scopes }, draftKey, 'write', undefined, { act: 'write' });
+    if (refusal) throw new WorkspaceDocError(refusal.code, refusal.status, refusal.message, refusal.details);
 
     // 3. Archived is read-only, and it means it on every surface.
     const wsArchived = await archivedRefusal(storage, `${root}.`);
