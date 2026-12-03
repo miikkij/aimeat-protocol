@@ -37,6 +37,9 @@ export interface KeyExchangeProbe {
   hybrid: boolean | null;
   /** The group the handshake chose, when it completed. */
   group: string | null;
+  /** Why, as a code a page translates: accepted, refused, not-https, unreachable or bad-address. */
+  reason: 'accepted' | 'refused' | 'not-https' | 'unreachable' | 'bad-address';
+  /** The same in English words, with the TLS library's own message when there is one. */
   detail: string | null;
   checked_at: string;
 }
@@ -55,10 +58,10 @@ export async function probeHybridKeyExchange(baseUrl: string, now = Date.now()):
   try {
     url = new URL(baseUrl);
   } catch (err) {
-    return { host: baseUrl, hybrid: null, group: null, detail: `The base address does not parse: ${(err as Error).message}`, checked_at: checkedAt };
+    return { host: baseUrl, hybrid: null, group: null, reason: 'bad-address', detail: `The base address does not parse: ${(err as Error).message}`, checked_at: checkedAt };
   }
   if (url.protocol !== 'https:') {
-    return { host: url.host, hybrid: null, group: null, detail: 'The node\'s base address is not https, so its TLS edge was not asked.', checked_at: checkedAt };
+    return { host: url.host, hybrid: null, group: null, reason: 'not-https', detail: 'The node\'s base address is not https, so its TLS edge was not asked.', checked_at: checkedAt };
   }
   const key = url.host;
   const kept = probes.get(key);
@@ -70,13 +73,14 @@ export async function probeHybridKeyExchange(baseUrl: string, now = Date.now()):
     const socket = connect({ host: url.hostname, port, servername: url.hostname, ecdhCurve: HYBRID_GROUP, timeout: 5_000, rejectUnauthorized: false }, () => {
       const info = socket.getEphemeralKeyInfo() as { name?: string };
       socket.end();
-      resolve({ host: key, hybrid: info.name === HYBRID_GROUP, group: info.name ?? null, detail: null, checked_at: checkedAt });
+      const hybrid = info.name === HYBRID_GROUP;
+      resolve({ host: key, hybrid, group: info.name ?? null, reason: hybrid ? 'accepted' : 'refused', detail: null, checked_at: checkedAt });
     });
-    socket.on('timeout', () => { socket.destroy(); resolve({ host: key, hybrid: null, group: null, detail: 'The address did not answer within 5 seconds.', checked_at: checkedAt }); });
+    socket.on('timeout', () => { socket.destroy(); resolve({ host: key, hybrid: null, group: null, reason: 'unreachable', detail: 'The address did not answer within 5 seconds.', checked_at: checkedAt }); });
     socket.on('error', (err: Error & { code?: string }) => {
       // A handshake failure is the edge refusing the group; anything else is an address that did not answer.
       const refused = /handshake failure|alert number 40|no shared group|NO_SUITABLE_KEY_SHARE/i.test(err.message);
-      resolve({ host: key, hybrid: refused ? false : null, group: null, detail: err.message.slice(0, 200), checked_at: checkedAt });
+      resolve({ host: key, hybrid: refused ? false : null, group: null, reason: refused ? 'refused' : 'unreachable', detail: err.message.slice(0, 200), checked_at: checkedAt });
     });
   });
   probes.set(key, answer);

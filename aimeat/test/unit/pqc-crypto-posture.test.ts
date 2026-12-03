@@ -47,7 +47,7 @@ afterAll(async () => {
 describe('the TLS probe', () => {
   it('an edge that offers the hybrid group answers hybrid: true', async () => {
     const r = await probeHybridKeyExchange(await edge('X25519MLKEM768:X25519'));
-    expect(r).toMatchObject({ hybrid: true, group: 'X25519MLKEM768' });
+    expect(r).toMatchObject({ hybrid: true, group: 'X25519MLKEM768', reason: 'accepted' });
   });
 
   it('an edge that offers X25519 only answers hybrid: false', async () => {
@@ -57,13 +57,13 @@ describe('the TLS probe', () => {
 
   it('an http base address is not asked', async () => {
     const r = await probeHybridKeyExchange('http://node.example.invalid');
-    expect(r).toMatchObject({ hybrid: null, detail: expect.stringMatching(/not https/) });
+    expect(r).toMatchObject({ hybrid: null, reason: 'not-https', detail: expect.stringMatching(/not https/) });
   });
 });
 
 describe('the post-quantum block', () => {
-  const refused: KeyExchangeProbe = { host: 'example.org', hybrid: false, group: null, detail: 'alert 40', checked_at: '2026-12-03T00:00:00.000Z' };
-  const accepted: KeyExchangeProbe = { ...refused, hybrid: true, group: 'X25519MLKEM768', detail: null };
+  const refused: KeyExchangeProbe = { host: 'example.org', hybrid: false, group: null, reason: 'refused', detail: 'alert 40', checked_at: '2026-12-03T00:00:00.000Z' };
+  const accepted: KeyExchangeProbe = { ...refused, hybrid: true, group: 'X25519MLKEM768', reason: 'accepted', detail: null };
 
   it('names both keys and HS512, and is healthy with a hybrid edge and every peer pinned', async () => {
     const nodeKey = await generateKeyPair();

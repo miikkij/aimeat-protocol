@@ -2552,6 +2552,37 @@
         "shown": "{n} filas mostradas",
         "shownOne": "1 fila mostrada"
       },
+      "pq": {
+        "title": "Protección poscuántica",
+        "markFine": "Correcto",
+        "markAttention": "Requiere acción",
+        "edge": {
+          "on": "{host} acepta el intercambio de claves poscuántico",
+          "onWhy": "Los navegadores y los demás servidores acuerdan las claves con un método que un ordenador cuántico no puede romper más tarde. Por eso el tráfico grabado hoy sigue siendo privado.",
+          "off": "{host} no acepta el intercambio de claves poscuántico",
+          "offWhy": "Alguien puede grabar el tráfico hoy y descifrarlo más tarde con un ordenador cuántico. El proxy TLS delante de este servidor necesita OpenSSL 3.5 o posterior; la página de despliegue en producción de la guía del operador explica los pasos.",
+          "unknown": "No se consultó la dirección de este servidor",
+          "unknownWhy": "Este servidor consulta su propia dirección solo cuando es https.",
+          "unreachableWhy": "Este servidor no pudo llegar a su propia dirección. Vuelve a preguntar dentro de una hora."
+        },
+        "keys": {
+          "both": "Este servidor firma con dos claves a la vez",
+          "none": "Este servidor aún no tiene clave de firma",
+          "why": "Una clave Ed25519 y una clave poscuántica ML-DSA-65. Los sellos de documentos, las credenciales y los mensajes a los pares llevan ambas firmas, así que siguen siendo prueba cuando un ordenador cuántico pueda romper la primera."
+        },
+        "tokens": {
+          "name": "Los inicios de sesión y los enlaces se firman con HMAC-SHA-512",
+          "why": "Solo este servidor los comprueba, y un ordenador cuántico no puede falsificarlos. Los tokens emitidos antes del 4-11-2026 dejan de funcionar el 3-2-2027."
+        },
+        "peers": {
+          "none": "Este servidor no tiene pares",
+          "noneWhy": "Cuando se une un par, este servidor aprende su clave poscuántica de su primer mensaje firmado.",
+          "all": "Los {active} pares firman con una clave poscuántica",
+          "allWhy": "Este servidor conoce la clave poscuántica de cada par y rechaza un mensaje suyo sin esa firma.",
+          "some": "{pinned} de {active} pares firman con una clave poscuántica",
+          "someWhy": "{old} aún envían solo la firma antigua, porque usan una versión anterior. Este servidor exige a cada par la firma poscuántica desde el primer mensaje que la lleva."
+        }
+      },
       "packs": {
         "title": "Clases de seguridad",
         "lead": "Las clases de seguridad finlandesas TL IV, TL III, TL II y TL I, y las clases de la OTAN. El contenido con una de estas clases solo lo lee un modelo en esta máquina, nunca sale de su lugar compartido y cada uso queda registrado. Una marca en mayúsculas, como \"TL III\" o \"NATO SECRET\", sube la clasificación del contenido en el que aparece.",
@@ -12669,6 +12700,13 @@
   "pageStart.admin.help.purpose": "Mira qué ayuda necesitaron los miembros y dónde, y decide qué arreglar después.",
   "pageStart.admin.help.prompt": "Lee el último informe de Pregunta a quien sabe de mi AIMEAT con aimeat_help_report_data. Si su texto no está escrito, escríbelo como dice su instrucción, muéstramelo y guárdalo con aimeat_help_report_write después de mi sí.",
   "pageStart.admin.help.next": "Añade a tu cola de desarrollo las sugerencias con las que estés de acuerdo. El siguiente informe dice si las preguntas bajaron.",
+  "explain.concept.postQuantum.title": "Protección poscuántica",
+  "explain.concept.postQuantum.short": "Protección frente a un futuro ordenador cuántico que podría romper los intercambios de claves y las firmas de hoy.",
+  "explain.concept.postQuantum.what": "Un ordenador cuántico grande podría romper los métodos de clave pública más usados hoy (X25519 y Ed25519). Aquí importan dos cosas. Alguien puede grabar el tráfico hoy y descifrarlo más tarde, así que el proxy TLS delante de este servidor debe ofrecer el intercambio de claves poscuántico X25519MLKEM768. Las firmas podrían falsificarse más tarde, así que este servidor firma lo que debe seguir siendo prueba (sellos de documentos, credenciales, mensajes a los pares, inicios de sesión de agentes) con una clave poscuántica ML-DSA-65 junto a su clave Ed25519, y firma sus propios inicios de sesión y enlaces con HMAC-SHA-512. Aprende la clave poscuántica de cada par con su primer mensaje firmado y después rechaza un mensaje de ese par sin ella.",
+  "explain.concept.postQuantum.ex1": "Preparas una revisión de seguridad y preguntas a tu IA: \"¿Está nuestro AIMEAT protegido frente a los ordenadores cuánticos?\"",
+  "explain.concept.postQuantum.ex2": "Un par aún envía solo la firma antigua, y preguntas a tu IA: \"¿Qué pares nuestros todavía no firman con una clave poscuántica?\"",
+  "explain.concept.postQuantum.tipLabel": "Qué puedes hacer",
+  "explain.concept.postQuantum.tip": "Si la dirección de este servidor no acepta el intercambio de claves poscuántico, actualiza el proxy que tiene delante a OpenSSL 3.5 o posterior. Nada más requiere tu acción: el servidor firma y aprende las claves por sí mismo.",
   "explain.concept.help.title": "Pregunta a quien sabe",
   "explain.concept.help.short": "Los miembros de este AIMEAT se hacen preguntas entre sí. Quien ayuda responde por sí mismo o a través de su IA.",
   "explain.concept.help.what": "Escribes tu pregunta, y AIMEAT primero muestra una respuesta guardada y quién podría responder, según los temas que cada persona eligió. La pregunta va a una o dos personas como hilo de mensajes. Responden ellas, o su IA redacta un borrador que aprueban, o responde por sí sola en los temas que eligieron. Cuando se resuelve, les das las gracias y pueden recibir morsels.",

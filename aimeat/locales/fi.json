@@ -3457,6 +3457,37 @@
         "shown": "Näytetään {n} riviä",
         "shownOne": "Näytetään 1 rivi"
       },
+      "pq": {
+        "title": "Kvanttisuojaus",
+        "markFine": "Kunnossa",
+        "markAttention": "Vaatii toimia",
+        "edge": {
+          "on": "{host} hyväksyy kvanttiturvallisen avaintenvaihdon",
+          "onWhy": "Selaimet ja muut palvelimet sopivat avaimista tavalla, jota kvanttitietokone ei pysty myöhemmin murtamaan. Tänään tallennettu liikenne pysyy siksi salassa.",
+          "off": "{host} ei hyväksy kvanttiturvallista avaintenvaihtoa",
+          "offWhy": "Joku voi tallentaa liikenteen nyt ja purkaa sen myöhemmin kvanttitietokoneella. Tämän palvelimen edessä olevan TLS-välityspalvelimen pitää käyttää OpenSSL 3.5:tä tai uudempaa. Ylläpidon oppaan tuotantokäytön sivu kertoo, miten se tehdään.",
+          "unknown": "Tämän palvelimen osoitetta ei kysytty",
+          "unknownWhy": "Palvelin kysyy omalta osoitteeltaan vain, kun osoite alkaa https.",
+          "unreachableWhy": "Palvelin ei tavoittanut omaa osoitettaan. Se kysyy uudelleen tunnin kuluessa."
+        },
+        "keys": {
+          "both": "Palvelin allekirjoittaa kahdella avaimella rinnakkain",
+          "none": "Palvelimella ei ole vielä allekirjoitusavainta",
+          "why": "Toinen on Ed25519-avain ja toinen kvanttiturvallinen ML-DSA-65-avain. Asiakirjojen sinetit, todistukset ja viestit vertaisille saavat molemmat allekirjoitukset. Ne ovat siksi todisteita myös silloin, kun kvanttitietokone pystyy murtamaan ensimmäisen."
+        },
+        "tokens": {
+          "name": "Kirjautumiset ja linkit allekirjoitetaan HMAC-SHA-512:lla",
+          "why": "Vain tämä palvelin tarkistaa ne, eikä kvanttitietokone pysty väärentämään niitä. Ennen 4.11.2026 annetut tokenit lakkaavat toimimasta 3.2.2027."
+        },
+        "peers": {
+          "none": "Tällä palvelimella ei ole vertaisia",
+          "noneWhy": "Kun vertainen liitetään, palvelin oppii sen kvanttiturvallisen avaimen sen ensimmäisestä allekirjoitetusta viestistä.",
+          "all": "Kaikki {active} vertaista allekirjoittavat kvanttiturvallisella avaimella",
+          "allWhy": "Palvelin tuntee jokaisen vertaisen kvanttiturvallisen avaimen. Se hylkää vertaisen viestin, josta tämä allekirjoitus puuttuu.",
+          "some": "{pinned}/{active} vertaisesta allekirjoittaa kvanttiturvallisella avaimella",
+          "someWhy": "{old} lähettää vielä vain vanhan allekirjoituksen, koska ne käyttävät vanhempaa versiota. Palvelin vaatii vertaiselta kvanttiturvallisen allekirjoituksen siitä alkaen, kun vertainen on lähettänyt ensimmäisen."
+        }
+      },
       "packs": {
         "title": "Turvallisuusluokat",
         "lead": "Suomen turvallisuusluokat TL IV, TL III, TL II ja TL I sekä NATO-luokat. Sisältöä, jolla on jokin näistä luokista, lukee vain tällä koneella toimiva malli. Sisältö ei lähde organismista, ja jokainen käyttö kirjataan. Isoilla kirjaimilla kirjoitettu merkintä, kuten \"TL III\" tai \"NATO SECRET\", nostaa sen sisällön luokkaa, jossa merkintä on.",
@@ -13926,6 +13957,13 @@
   "pageStart.admin.help.purpose": "Näe, millaista apua jäsenet tarvitsivat ja missä, ja päätä, mitä korjataan seuraavaksi.",
   "pageStart.admin.help.prompt": "Lue AIMEATini uusin Kysy osaajalta -raportti työkalulla aimeat_help_report_data. Jos sen tekstiä ei ole kirjoitettu, kirjoita se raportin kehotteen mukaan, näytä se minulle ja tallenna se työkalulla aimeat_help_report_write, kun hyväksyn.",
   "pageStart.admin.help.next": "Vie hyväksymäsi ehdotukset kehitysjonoon. Seuraava raportti kertoo, vähenivätkö kysymykset.",
+  "explain.concept.postQuantum.title": "Kvanttisuojaus",
+  "explain.concept.postQuantum.short": "Suoja tulevaa kvanttitietokonetta vastaan, joka voisi murtaa nykyiset avaintenvaihdot ja allekirjoitukset.",
+  "explain.concept.postQuantum.what": "Suuri kvanttitietokone voisi murtaa nykyään yleiset julkisen avaimen menetelmät (X25519 ja Ed25519). Tässä on kaksi asiaa. Joku voi tallentaa liikenteen nyt ja purkaa sen myöhemmin. Siksi tämän palvelimen edessä olevan TLS-välityspalvelimen kannattaa tarjota kvanttiturvallista avaintenvaihtoa X25519MLKEM768. Allekirjoituksia voitaisiin väärentää myöhemmin. Siksi tämä palvelin allekirjoittaa kaiken, minkä pitää säilyä todisteena (asiakirjojen sinetit, todistukset, viestit vertaisille, agenttien kirjautumiset), kvanttiturvallisella ML-DSA-65-avaimella Ed25519-avaimen rinnalla. Omat kirjautumisensa ja linkkinsä palvelin allekirjoittaa HMAC-SHA-512:lla. Palvelin oppii kunkin vertaisen kvanttiturvallisen avaimen vertaisen ensimmäisestä allekirjoitetusta viestistä. Sen jälkeen se hylkää vertaisen viestin, josta tämä allekirjoitus puuttuu.",
+  "explain.concept.postQuantum.ex1": "Valmistelet tietoturvakatselmusta ja kysyt tekoälyltäsi: \"Onko AIMEATimme suojattu kvanttitietokoneita vastaan?\"",
+  "explain.concept.postQuantum.ex2": "Vertainen lähettää vielä vain vanhan allekirjoituksen, ja kysyt tekoälyltäsi: \"Mitkä vertaisistamme eivät vielä allekirjoita kvanttiturvallisella avaimella?\"",
+  "explain.concept.postQuantum.tipLabel": "Mitä voit tehdä",
+  "explain.concept.postQuantum.tip": "Jos tämän palvelimen osoite ei hyväksy kvanttiturvallista avaintenvaihtoa, päivitä sen edessä olevan välityspalvelimen OpenSSL versioon 3.5 tai uudempaan. Muu ei vaadi sinulta mitään: palvelin allekirjoittaa ja oppii avaimet itse.",
   "explain.concept.help.title": "Kysy osaajalta",
   "explain.concept.help.short": "Tämän AIMEATin jäsenet kysyvät toisiltaan. Auttaja vastaa itse tai tekoälynsä kautta.",
   "explain.concept.help.what": "Kirjoitat kysymyksesi, ja AIMEAT näyttää ensin säilytetyn vastauksen ja sen, kuka voisi vastata. Tieto tulee aiheista, jotka ihmiset ovat itse valinneet. Kysymys lähtee yhdelle tai kahdelle auttajalle viestiketjuna. He vastaavat itse, tai heidän tekoälynsä kirjoittaa luonnoksen, jonka he hyväksyvät, tai vastaa itse heidän valitsemissaan aiheissa. Kun asia ratkeaa, kiität heitä, ja he voivat saada murusia.",

@@ -3413,6 +3413,37 @@
         "shown": "{n} rows shown",
         "shownOne": "1 row shown"
       },
+      "pq": {
+        "title": "Post-quantum protection",
+        "markFine": "OK",
+        "markAttention": "Needs you",
+        "edge": {
+          "on": "{host} accepts the post-quantum key exchange",
+          "onWhy": "Browsers and other servers agree on keys with a method that a quantum computer cannot break later, so traffic recorded today stays private.",
+          "off": "{host} does not accept the post-quantum key exchange",
+          "offWhy": "Someone who records the traffic today could decrypt it later with a quantum computer. The TLS proxy in front of this server needs OpenSSL 3.5 or later; the operator guide's production deployment page shows the steps.",
+          "unknown": "This server's address was not asked",
+          "unknownWhy": "This server asks its own address only when that address is https.",
+          "unreachableWhy": "This server could not reach its own address. It asks again within an hour."
+        },
+        "keys": {
+          "both": "This server signs with two keys side by side",
+          "none": "This server has no signing key yet",
+          "why": "An Ed25519 key and a post-quantum ML-DSA-65 key. Document seals, credentials and messages to peers carry both signatures, so they stay proof after a quantum computer can break the first."
+        },
+        "tokens": {
+          "name": "Sign-ins and links are signed with HMAC-SHA-512",
+          "why": "Only this server checks them, and a quantum computer cannot forge them. Tokens issued before 2026-11-04 stop working on 2027-02-03."
+        },
+        "peers": {
+          "none": "This server has no peers",
+          "noneWhy": "When a peer joins, this server learns its post-quantum key from its first signed message.",
+          "all": "All {active} peers sign with a post-quantum key",
+          "allWhy": "This server knows each peer's post-quantum key and refuses a message from it without that signature.",
+          "some": "{pinned} of {active} peers sign with a post-quantum key",
+          "someWhy": "{old} still send only the older signature, because they run an older version. This server holds each peer to its post-quantum signature from the first message that carries one."
+        }
+      },
       "packs": {
         "title": "Security classes",
         "lead": "The Finnish security classes TL IV, TL III, TL II and TL I, and the NATO classes. Content with one of these classes is read only by a model on this machine, never leaves its organism, and every use is logged. A marking in upper case, such as \"TL III\" or \"NATO SECRET\", raises the content it is in.",
@@ -13160,6 +13191,13 @@
   "pageStart.admin.help.purpose": "See what help members needed and where, and decide what to fix next.",
   "pageStart.admin.help.prompt": "Read the latest report of Ask someone who knows on my AIMEAT with aimeat_help_report_data. If its text is not written, write it as its prompt says, show it to me, and store it with aimeat_help_report_write after my yes.",
   "pageStart.admin.help.next": "Add the suggestions you agree with to your development queue. The next report says whether the questions went down.",
+  "explain.concept.postQuantum.title": "Post-quantum protection",
+  "explain.concept.postQuantum.short": "Protection against a future quantum computer that could break today's key exchanges and signatures.",
+  "explain.concept.postQuantum.what": "A large quantum computer could break the public-key methods in wide use today (X25519 and Ed25519). Two things matter here. Traffic someone records today could be decrypted later, so the TLS proxy in front of this server should offer the post-quantum key exchange X25519MLKEM768. Signatures could be forged later, so this server signs what must stay proof (document seals, credentials, messages to peers, agents' sign-ins) with a post-quantum ML-DSA-65 key beside its Ed25519 key, and signs its own sign-ins and links with HMAC-SHA-512. It learns each peer's post-quantum key from the peer's first signed message and then refuses a message from that peer without it.",
+  "explain.concept.postQuantum.ex1": "You prepare an IT security review and ask your AI: \"Is our AIMEAT protected against quantum computers?\"",
+  "explain.concept.postQuantum.ex2": "A peer still sends only the older signature, and you ask your AI: \"Which of our peers do not sign with a post-quantum key yet?\"",
+  "explain.concept.postQuantum.tipLabel": "What you can do",
+  "explain.concept.postQuantum.tip": "If this server's address does not accept the post-quantum key exchange, update the proxy in front of it to OpenSSL 3.5 or later. Nothing else needs you: the server signs and learns keys on its own.",
   "explain.concept.help.title": "Ask someone who knows",
   "explain.concept.help.short": "Members of this AIMEAT ask each other questions. A helper answers themselves or through their AI.",
   "explain.concept.help.what": "You write your question, and AIMEAT first shows a kept answer and who could answer, by the topics people chose for themselves. The question goes to one or two helpers as a message thread. They answer, or their AI drafts an answer they approve, or answers on its own in topics they chose. When it is solved, you thank them and they may get morsels.",
