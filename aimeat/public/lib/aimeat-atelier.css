@@ -56,6 +56,8 @@
  *   wearLook reads the page's look for a dialog, a menu or a toast. Inside an app frame the
  *   frame's own data-ak-look wins.
  * @version-history
+ *   v0.73.1 — 2026-12-03 — shell.css: while the sign-in card shows, the bottom navigation is hidden,
+ *     and on a narrow or low window the card stands at the top of the page.
  *   v0.73.0 — 2026-11-27 — moments.css joins the imports: the one frame of a stop (ask), a
  *     proposal (propose) and a hand-off (handoff), with its inline variant, and the area requires()
  *     holds. frames.css joins them too, with the two frames app({ frame }) names: stage (the

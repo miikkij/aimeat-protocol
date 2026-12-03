@@ -57,6 +57,9 @@
  *   <script src="/v1/libs/aimeat-atelier.js"></script>
  *   const a = AIMEAT.atelier.app({ title: 'Errands', onReady(session) { render(a); } });
  * @version-history
+ *   v0.73.1 — 2026-12-03 — While the sign-in card shows, the bottom navigation is hidden, and on a
+ *     window narrower than 1024px or lower than 701px the card stands at the top of the page, above
+ *     the node's cookie notice (shell.css). No component changes.
  *   v0.73.0 — 2026-11-27 — THE MOMENTS AND TWO FRAMES, all additions: no component that existed
  *     changes. ask (a stop: eight kinds, each with its words in three languages and the way out the
  *     page's own libraries know), propose (a draft, an extracted value, a change or a plan the
@@ -535,7 +538,7 @@ const atelier = {
    * match the newest entry in the /lib/aimeat-atelier.css version history; e2e-libs.ts fails
    * when the two drift, because a version string that never moves is worse than none.
    */
-  version: '0.73.0',
+  version: '0.73.1',
 
   /**
    * WHAT YOU MAY CHANGE IN THIS COMPONENT WITHOUT FORKING IT. Answers with the component's

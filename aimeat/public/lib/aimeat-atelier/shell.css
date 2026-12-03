@@ -17,6 +17,9 @@
  *   fade, for every scroller in the kit) · shared primitives (ak-btn, ak-scroll, focus, ak-busy)
  * @usage  Imported by ../aimeat-atelier.css — never link this part directly.
  * @version-history
+ *   v0.73.1 — 2026-12-03 — While the sign-in card shows (.ak-app--gate), the bottom navigation is
+ *     hidden, and on a window narrower than 1024px or lower than 701px the card stands at the top of
+ *     the page, above the node's cookie notice.
  *   v0.72.0 — 2026-11-22 — A button straight in a section's body or in the main region keeps its own
  *     width (align-self: flex-start); the column stretched it, so a Save button ran 1143px wide on a
  *     1920 desktop.
@@ -206,6 +209,14 @@
   padding: var(--ak-pad);
 }
 .ak-app--gate .ak-empty { width: 100%; max-width: 32rem; margin-inline: auto; }
+/* The navigation waits for sign-in: its tabs open pages a signed-out visitor cannot use. The side
+ * column is already gone with its frame (workbench.css); the bottom bar sits on .ak-app itself. */
+.ak-app--gate > .ak-bottomnav { display: none; }
+/* On a phone or a low window the card stands at the top. The node's cookie notice covers the lower
+ * half of the screen until it is answered, and a centred card sat under it. */
+@media (max-width: 1023px), (max-height: 700px) {
+  .ak-app--gate .ak-app__status:not([hidden]) { justify-content: flex-start; }
+}
 .ak-app__main {
   flex: 1;
   min-height: 0;
