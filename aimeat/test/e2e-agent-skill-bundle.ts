@@ -1,7 +1,9 @@
 /**
  * @file e2e-agent-skill-bundle.ts
- * @description E2E tests for skill bundle download and version check endpoints.
+ * @description E2E tests for skill bundle download, version check and update notice endpoints.
  * @version-history
+ *   v1.2.0 -- 2026-12-03 -- Phase 4: POST .../skill-bundle/update writes the notice into the agent's
+ *     message log with the current version; the agent itself and another owner's principals are refused.
  *   v1.1.0 -- 2026-11-15 -- Audit M147: SKILL.md is checked for the full GAII, not a bare '#'.
  *   v1.0.0 -- 2026-05-23 -- Initial creation for Agent Integration Phase A
  */
@@ -347,6 +349,57 @@ await test('15. Owner B cannot check version for Owner A\'s agent (404)', async 
 
 await test('16. Agent B cannot check version for Agent A\'s bundle (403)', async () => {
     const { status } = await json(`/v1/agents/${agentName}/skill-bundle/version?runtime=hermes`, {
+        headers: { Authorization: `Bearer ${otherAgentToken}` },
+    });
+    assert(status === 403, `expected 403, got ${status}`);
+});
+
+// ─── Phase 4: Update notice ───
+console.log('\nPhase 4 -- Update Notice');
+
+await test('17. Owner tells the agent to install the current bundle; the notice is in its message log', async () => {
+    const ver = await json(`/v1/agents/${agentName}/skill-bundle/version?runtime=hermes`, {
+        headers: { Authorization: `Bearer ${ownerToken}` },
+    });
+    const { status, body } = await json(`/v1/agents/${agentName}/skill-bundle/update`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${ownerToken}` },
+        body: JSON.stringify({ runtime: 'hermes' }),
+    });
+    assert(status === 200, `expected 200, got ${status}: ${JSON.stringify(body.error)}`);
+    assert(body.data.notified === true, 'notified');
+    assert(body.data.version === ver.body.data.version, `the notice names the current version ${ver.body.data.version}, got ${body.data.version}`);
+    assert(body.data.webhook === false, 'no webhook is set, so the notice waits in the inbox');
+    const log = await json(`/v1/agents/${agentName}/messages`, {
+        headers: { Authorization: `Bearer ${agentToken}` },
+    });
+    const items = log.body.data?.messages ?? log.body.data?.items ?? log.body.data ?? [];
+    const notice = (Array.isArray(items) ? items : []).find((m: any) => m.id === body.data.message_id);
+    assert(!!notice, `the agent reads the notice in its log: ${JSON.stringify(log.body).slice(0, 300)}`);
+    assert(notice.direction === 'inbound', `inbound, got ${notice.direction}`);
+    assert(String(notice.content).includes(body.data.version) && String(notice.content).includes('/skill-bundle?runtime=hermes'),
+        `the notice names the version and the download: ${notice.content}`);
+});
+
+await test('18. The agent itself cannot send the notice (403)', async () => {
+    const { status } = await json(`/v1/agents/${agentName}/skill-bundle/update`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${agentToken}` },
+    });
+    assert(status === 403, `expected 403, got ${status}`);
+});
+
+await test('19. Owner B cannot reach Owner A\'s agent with the notice (404)', async () => {
+    const { status } = await json(`/v1/agents/${agentName}/skill-bundle/update`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${otherOwnerToken}` },
+    });
+    assert(status === 404, `expected 404, got ${status}`);
+});
+
+await test('20. Agent B cannot send Agent A the notice (403)', async () => {
+    const { status } = await json(`/v1/agents/${agentName}/skill-bundle/update`, {
+        method: 'POST',
         headers: { Authorization: `Bearer ${otherAgentToken}` },
     });
     assert(status === 403, `expected 403, got ${status}`);

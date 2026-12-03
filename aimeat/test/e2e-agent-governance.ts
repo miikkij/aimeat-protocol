@@ -1,7 +1,9 @@
 // E2E Tests for Agent Governance (budget controls, owner-only start, task pause, readiness gates, admin endpoints)
 // Run: cd aimeat && pnpm exec tsx test/e2e-agent-governance.ts
 // @version-history
-//   2026-11-15 — Audit M149: a non-operator is refused the onboarding, readiness and skill-bundle
+//   2026-12-03 — Regenerate answers regenerated: false and the number of agents it told; the case
+//     asserted the stub's regenerated: true.
+//   2026-11-15 —Audit M149: a non-operator is refused the onboarding, readiness and skill-bundle
 //     admin routes (403), and an anonymous regenerate is 401.
 
 const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
@@ -292,7 +294,10 @@ await test('Operator can POST /admin/skill-bundles/regenerate', async () => {
         headers: { Authorization: `Bearer ${ownerToken}` },
     });
     assert(status === 200, `status ${status}`);
-    assert(body.data.regenerated === true, 'regenerated flag');
+    // A bundle is built on each download: the route says so and answers how many agents it told.
+    // It answered regenerated: true and told nobody, and this case asserted that answer.
+    assert(body.data.regenerated === false, 'nothing to regenerate');
+    assert(typeof body.data.notified === 'number' && body.data.failed === 0, `agents told: ${JSON.stringify(body.data)}`);
 });
 
 await test('Non-operator gets 403 on the agent onboarding, readiness and skill-bundle admin routes', async () => {

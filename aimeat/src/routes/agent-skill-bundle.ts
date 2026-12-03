@@ -8,7 +8,12 @@
  * @structure
  *   - GET /v1/agents/:name/skill-bundle          -- Download ZIP bundle
  *   - GET /v1/agents/:name/skill-bundle/version   -- Version check (lightweight)
+ *   - POST /v1/agents/:name/skill-bundle/update   -- Tell the agent to install the current bundle
  * @version-history
+ *   v1.1.0 -- 2026-12-03 -- POST .../skill-bundle/update: the owner in person tells the agent to install
+ *     the current bundle (services/skill-bundle/notify.ts, a message in the agent's message log). The
+ *     Integration tab's Update button called it since 2026-05-24 and got 404. The bundle context and
+ *     adapters moved to services/skill-bundle/current.ts unchanged.
  *   v1.0.3 -- 2026-10-05 -- The account holder in person is asked with isOwnerInPerson (utils/gaii.ts; secaudit 2026-10, C4).
  *   v1.0.0 -- 2026-05-23 -- Initial creation for Agent Integration Phase A
  *   v1.0.1 -- 2026-06-13 -- archiver v8: archiver('zip') -> new ZipArchive()
@@ -23,54 +28,15 @@ import type { Storage } from '../storage/interface.js';
 import { success, error } from '../middleware/envelope.js';
 import { refuseNotYours } from '../middleware/refusals.js';
 import { requireAuth } from '../auth/middleware.js';
-import { buildGAII, localAccountName, isOwnerInPerson } from '../utils/gaii.js';
-import { generateBundle } from '../services/skill-bundle/generator.js';
-import { HermesAdapter } from '../services/skill-bundle/hermes-adapter.js';
-import { GenericAdapter } from '../services/skill-bundle/generic-adapter.js';
-import type { RuntimeAdapter, BundleContext } from '../services/skill-bundle/types.js';
-
-const ADAPTERS: Record<string, RuntimeAdapter> = {
-  hermes: new HermesAdapter(),
-  generic: new GenericAdapter(),
-};
+import { buildGAII, isOwnerInPerson, resolveIdentity } from '../utils/gaii.js';
+import { currentBundle } from '../services/skill-bundle/current.js';
+import { notifySkillBundleUpdate } from '../services/skill-bundle/notify.js';
+import { createWebhookDispatcher } from '../services/webhook-dispatcher.js';
+import { emitResourceUpdated } from '../services/resource-events.js';
 
 export function agentSkillBundleRouter(config: AimeatConfig, storage: Storage): Router {
   const router = Router();
-
-  async function buildContext(agentName: string, agentGaii: string): Promise<BundleContext> {
-    const agent = await storage.getAgent(agentGaii);
-
-    const ownerName = localAccountName(agentGaii);
-    const ownerGhii = `${ownerName}@${config.nodeId}`;
-
-    const systemRules = (config.agentSystemPrinciples ?? []).map((text, idx) => ({
-      id: `system-${idx + 1}`,
-      description: text,
-      source: 'system',
-    }));
-    const ownerDefaults = await storage.getOwnerAgentDefaults(ownerGhii);
-    const ownerRules = (ownerDefaults?.rules ?? []).map(r => ({ ...r, source: 'owner' }));
-    const agentDirectives = await storage.getAgentDirectives(agentGaii);
-    const agentRules = (agentDirectives?.rules ?? []).map(r => ({ ...r, source: 'agent' }));
-
-    return {
-      agentName,
-      agentGaii,
-      nodeId: config.nodeId,
-      nodeUrl: config.baseUrl,
-      directives: {
-        purpose: agentDirectives?.purpose,
-        rules: [...systemRules, ...ownerRules, ...agentRules],
-        memoryAreas: agentDirectives?.memoryAreas?.map(a => a.keyPrefix),
-        resources: agentDirectives?.resources?.map(r => ({ key: r.reference, description: r.description })),
-      },
-      capabilities: {
-        technical: agent?.technicalCapabilities?.map(c => c.name),
-        domain: agent?.domainCapabilities,
-      },
-      webhookUrl: agent?.webhookUrl,
-    };
-  }
+  const webhooks = createWebhookDispatcher({ config, storage });
 
   function resolveAndAuthorize(req: Express.Request, agentName: string): string | null {
     const roles = req.auth!.roles as string[];
@@ -96,11 +62,7 @@ export function agentSkillBundleRouter(config: AimeatConfig, storage: Storage): 
       return;
     }
 
-    const runtimeParam = (req.query.runtime as string)?.toLowerCase() || agent?.platform?.toLowerCase() || 'generic';
-    const adapter = ADAPTERS[runtimeParam] ?? ADAPTERS.generic;
-
-    const ctx = await buildContext(agentName, agentGaii);
-    const bundle = generateBundle(ctx, adapter);
+    const bundle = await currentBundle(config, storage, agentName, agentGaii, req.query.runtime as string | undefined);
 
     const archive = new ZipArchive({ zlib: { level: 6 } });
     const chunks: Buffer[] = [];
@@ -142,11 +104,7 @@ export function agentSkillBundleRouter(config: AimeatConfig, storage: Storage): 
       return;
     }
 
-    const runtimeParam = (req.query.runtime as string)?.toLowerCase() || agent?.platform?.toLowerCase() || 'generic';
-    const adapter = ADAPTERS[runtimeParam] ?? ADAPTERS.generic;
-
-    const ctx = await buildContext(agentName, agentGaii);
-    const bundle = generateBundle(ctx, adapter);
+    const bundle = await currentBundle(config, storage, agentName, agentGaii, req.query.runtime as string | undefined);
 
     res.json(success(config.nodeId, {
       version: bundle.metadata.version,
@@ -154,6 +112,29 @@ export function agentSkillBundleRouter(config: AimeatConfig, storage: Storage): 
       bundle_name: bundle.metadata.bundleName,
       generated_at: bundle.metadata.generatedAt,
     }));
+  });
+
+  /* -- POST /v1/agents/:name/skill-bundle/update -- Tell the agent to install the current bundle (owner in person) -- */
+  router.post('/v1/agents/:name/skill-bundle/update', requireAuth(), async (req, res) => {
+    const agentName = req.params.name as string;
+    // The owner in person only: the agent asks for its own bundle with GET .../version.
+    if (!isOwnerInPerson(req.auth)) {
+      res.status(403).json(refuseNotYours(config, { thing: 'agent', action: 'use', listUrl: '/v1/agents' }));
+      return;
+    }
+    const agentGaii = buildGAII(agentName, req.auth!.owner as string, config.nodeId);
+    const r = await notifySkillBundleUpdate(
+      { config, storage, webhooks, emitResourceUpdated },
+      { agentName, agentGaii, senderGaii: resolveIdentity(req.auth!, config.nodeId), pipeline: 'rest.skill_bundle_update',
+        runtime: typeof req.body?.runtime === 'string' ? req.body.runtime : undefined },
+    );
+    if (!r.ok) {
+      res.status(r.status).json(error(config.nodeId, r.code, r.message));
+      return;
+    }
+    res.json(success(config.nodeId, {
+      notified: true, version: r.version, runtime: r.runtime, message_id: r.messageId, webhook: r.webhook,
+    }, [{ description: 'Read the notice in the agent\'s message log', method: 'GET', url: `/v1/agents/${encodeURIComponent(agentName)}/messages` }]));
   });
 
   return router;

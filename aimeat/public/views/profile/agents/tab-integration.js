@@ -6,6 +6,9 @@
  *   during onboarding or production status (readiness, connection, platform, identity,
  *   what came after onboarding, and how to attach the agent elsewhere) after completion.
  * @version-history
+ *   v1.27.0 -- 2026-12-03 -- Update tells the agent to install the current skill bundle (POST
+ *     .../skill-bundle/update, which did not exist until now) and says what happened: the message was
+ *     sent, its webhook was called, or why it was not sent. It showed the button's label and hid a 404.
  *   v1.26.0 -- 2026-12-03 -- A finished onboarding whose optional steps the agent skipped says so
  *     (readinessHintSkipped) instead of "Some steps have not passed yet", which told the owner to run
  *     a complete onboarding again; only a required step that has not passed is a gap.
@@ -107,6 +110,7 @@ import { Space } from '/components/Layout.js';
 import { useConfirm } from '/components/Modal.js';
 import { agentState } from './state-detector.js';
 import { swallowed } from '/js/swallowed.js';
+import { refusalMessage } from '/js/refusal-words.js';
 import { date as fmtDate } from '/js/format.js';
 import {
   getOnboarding, startOnboarding, getIntegrationOverview,
@@ -294,10 +298,15 @@ curl -H "Authorization: Bearer <jwt>" -o skill-bundle.zip "${skillBundleUrl}" &&
     e.stopPropagation();
     setUpdatingBundle(true);
     try {
-      await updateSkillBundle(agentName);
-      showToast(t('profile.agents.detail.integration.update'));
+      const r = await updateSkillBundle(agentName);
+      const vars = { name: agentName, version: r?.data?.version ?? '' };
+      showToast(t(r?.data?.webhook ? 'profile.agents.detail.integration.updateSentWebhook'
+        : 'profile.agents.detail.integration.updateSent', vars));
       loadData();
-    } catch (err) { swallowed('tab-integration: handleUpdateBundle', err); }
+    } catch (err) {
+      swallowed('tab-integration: handleUpdateBundle', err);
+      showToast(refusalMessage(err, t('profile.agents.detail.integration.updateFailed', { name: agentName })), true);
+    }
     setUpdatingBundle(false);
   }
 

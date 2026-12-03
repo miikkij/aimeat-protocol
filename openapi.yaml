@@ -77080,6 +77080,61 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
 
+  /v1/agents/{name}/skill-bundle/update:
+    post:
+      operationId: notifyAgentSkillBundleUpdate
+      summary: Tell the agent to install its current skill bundle
+      description: |
+        The owner in person only. Writes one inbound message into the agent's message log that names
+        the current bundle version and where to download it. The message reaches the agent like any
+        message from its owner: the message.inbound webhook when the agent has one, the MCP resource
+        update, and the inbox. The bundle is built on each download, so nothing is regenerated.
+      tags: [Agent Integration]
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: name
+          in: path
+          required: true
+          schema:
+            type: string
+          description: Agent name
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                runtime:
+                  type: string
+                  enum: [hermes, generic]
+                  description: Runtime the notice names; default the agent's platform
+      responses:
+        '200':
+          description: The notice was written
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/AimeatEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          notified: { type: boolean }
+                          version: { type: string, description: Content hash version the notice names }
+                          runtime: { type: string }
+                          message_id: { type: string }
+                          webhook: { type: boolean, description: True when the agent has a working webhook, so the message also went out as message.inbound }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
   # ============================================================
   # Agent Onboarding (Hello Integration)
   # ============================================================
@@ -81836,13 +81891,17 @@ paths:
   /v1/admin/skill-bundles/regenerate:
     post:
       operationId: adminRegenerateSkillBundles
-      summary: Force regenerate skill bundles and notify outdated agents
+      summary: Tell every agent to install its current skill bundle
+      description: |
+        Operator only. A bundle is built on each download, so there is nothing to regenerate
+        (regenerated is always false). Every agent on the node gets one message in its message log
+        that names its current bundle version and where to download it.
       tags: [Admin, Agent Integration]
       security:
         - BearerAuth: []
       responses:
         '200':
-          description: Regeneration queued
+          description: How many agents were told
           content:
             application/json:
               schema:
@@ -81855,6 +81914,9 @@ paths:
                         properties:
                           regenerated:
                             type: boolean
+                          notified: { type: integer }
+                          failed: { type: integer }
+                          message: { type: string }
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -90933,8 +90995,8 @@ paths:
     post:
       operationId: notifyAdminSkillBundle
       tags: [Agents, Admin]
-      summary: Notify a skill-bundle platform
-      description: Operator only. Triggers a notification for the named skill-bundle platform.
+      summary: Tell one platform's agents to install their current skill bundle
+      description: Operator only. Every agent whose platform is the named one (an agent with none counts as generic) gets one message in its message log that names its current bundle version and where to download it.
       security:
         - BearerAuth: []
       parameters:
@@ -90944,7 +91006,7 @@ paths:
           schema: { type: string }
       responses:
         '200':
-          description: Notification sent
+          description: How many of the platform's agents were told
           content:
             application/json:
               schema:
@@ -90955,7 +91017,8 @@ paths:
                       data:
                         type: object
                         properties:
-                          notified: { type: boolean }
+                          notified: { type: integer }
+                          failed: { type: integer }
                           platform: { type: string }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }

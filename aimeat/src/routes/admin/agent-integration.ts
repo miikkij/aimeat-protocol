@@ -11,11 +11,15 @@
  *   - GET  /v1/admin/agents/onboarding      -- Aggregate onboarding status
  *   - GET  /v1/admin/agents/readiness       -- Readiness distribution
  *   - GET  /v1/admin/skill-bundles          -- Bundle version status per platform
- *   - POST /v1/admin/skill-bundles/regenerate -- Force regenerate + notify
- *   - POST /v1/admin/skill-bundles/:platform/notify -- Notify outdated agents
+ *   - POST /v1/admin/skill-bundles/regenerate -- Tell every agent to install its current bundle
+ *   - POST /v1/admin/skill-bundles/:platform/notify -- Tell one platform's agents the same
  *   - POST /v1/admin/agents/:gaii/remind    -- Send reminder to stuck agent
  *   - POST /v1/admin/agents/:gaii/onboarding/skip -- Skip onboarding step
  * @version-history
+ *   v1.4.0 -- 2026-12-03 -- The two skill bundle routes tell the agents (services/skill-bundle/notify.ts,
+ *     one message each in the agent's message log) and answer how many were told; they answered
+ *     "notified" and "regeneration queued" and did nothing. A bundle is built on each download, so
+ *     regenerate says there is nothing to regenerate.
  *   v1.3.0 -- 2026-10-05 -- The operator routes ask requireOperator (askOperator with operator:admin), so the operator's agent holding operator:admin passes as on MCP (secaudit 2026-10, C2).
  *   v1.2.0 -- 2026-09-12 -- The registry emits a row for every platform value that has agents, not
  *     only the ones it knows, and returns total_agents: the page used to add up the rows it drew
@@ -34,6 +38,10 @@ import { success, error } from '../../middleware/envelope.js';
 import { requireAuth, requireOperator } from '../../auth/middleware.js';
 import { getKnownPlatforms } from '../../services/platform-detector.js';
 import { emitChange } from '../../services/event-bus.js';
+import { notifySkillBundleUpdate } from '../../services/skill-bundle/notify.js';
+import { createWebhookDispatcher } from '../../services/webhook-dispatcher.js';
+import { emitResourceUpdated } from '../../services/resource-events.js';
+import { parseGaiiLoose, resolveIdentity } from '../../utils/gaii.js';
 
 interface CustomPlatform {
   id: string;
@@ -57,6 +65,7 @@ const customPlatforms: CustomPlatform[] = [];
 
 export function adminAgentIntegrationRouter(config: AimeatConfig, storage: Storage): Router {
   const router = Router();
+  const webhooks = createWebhookDispatcher({ config, storage });
 
   /* ── GET /v1/admin/platforms ── */
   router.get('/v1/admin/platforms', requireAuth(), requireOperator(storage), async (_req, res) => {
@@ -180,9 +189,33 @@ export function adminAgentIntegrationRouter(config: AimeatConfig, storage: Stora
     res.json(success(config.nodeId, { bundles: platformBundles }));
   });
 
+  /**
+   * Tell every agent of one platform (or of every platform) to install its current bundle, one
+   * message each in the agent's message log (services/skill-bundle/notify.ts). The bundle is built on
+   * each download, so there is nothing to regenerate; the count of agents told is the answer.
+   */
+  async function notifyAgents(req: import('express').Request, platform: string | null) {
+    const sender = resolveIdentity(req.auth!, config.nodeId);
+    let notified = 0;
+    let failed = 0;
+    for (const agent of await storage.listAgents()) {
+      if (platform && (agent.platform ?? 'generic') !== platform) continue;
+      const r = await notifySkillBundleUpdate(
+        { config, storage, webhooks, emitResourceUpdated },
+        { agentName: parseGaiiLoose(agent.gaii).agent, agentGaii: agent.gaii, senderGaii: sender, pipeline: 'rest.admin_skill_bundle_notify' },
+      );
+      if (r.ok) notified++; else failed++;
+    }
+    return { notified, failed };
+  }
+
   /* ── POST /v1/admin/skill-bundles/regenerate ── */
-  router.post('/v1/admin/skill-bundles/regenerate', requireAuth(), requireOperator(storage), async (_req, res) => {
-    res.json(success(config.nodeId, { regenerated: true, message: 'Bundle regeneration queued' }));
+  router.post('/v1/admin/skill-bundles/regenerate', requireAuth(), requireOperator(storage), async (req, res) => {
+    const { notified, failed } = await notifyAgents(req, null);
+    res.json(success(config.nodeId, {
+      regenerated: false, notified, failed,
+      message: 'A bundle is built on each download, so there is nothing to regenerate. Every agent was told to install its current bundle.',
+    }));
   });
 
   /* ── POST /v1/admin/platforms ── */
@@ -257,7 +290,8 @@ export function adminAgentIntegrationRouter(config: AimeatConfig, storage: Stora
   /* ── POST /v1/admin/skill-bundles/:platform/notify ── */
   router.post('/v1/admin/skill-bundles/:platform/notify', requireAuth(), requireOperator(storage), async (req, res) => {
     const platform = req.params.platform as string;
-    res.json(success(config.nodeId, { notified: true, platform }));
+    const { notified, failed } = await notifyAgents(req, platform);
+    res.json(success(config.nodeId, { platform, notified, failed }));
   });
 
   return router;
