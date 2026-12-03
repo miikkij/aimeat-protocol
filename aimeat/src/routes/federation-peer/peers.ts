@@ -6,7 +6,8 @@
  *   activate, heartbeat, presence, peer list/add/update, visiting→member promotion). Extracted from federation-peer.ts to satisfy max-file-lines.
  * @version-history
  *   2026-12-03 — The heartbeat and the presence message take the peer's ML-DSA-65 request signature:
- *     pinned from the first, required once pinned (services/federation/pq-peer.ts).
+ *     pinned from the first, required once pinned (services/federation/pq-peer.ts). An operator's
+ *     change of a peer's key drops its ML-DSA-65 pin.
  *   2026-11-15 — Approving a peering request whose stored key is not an Ed25519 public key, or is a
  *     small-order one, answers 400 INVALID_PEER_KEY and marks nothing; this covers the replacement
  *     approval of peer-replace-ask.ts too. A key equal to the peer's key on file is not checked again
@@ -570,6 +571,9 @@ export function registerPeersRoutes(router: Router, config: AimeatConfig, storag
         if (keyProblem) { res.status(400).json(error(config.nodeId, 'INVALID_PEER_KEY', keyProblem)); return; }
         if (url) next.url = url;
         if (public_key) next.publicKey = public_key;
+        // A new Ed25519 key drops the ML-DSA-65 pin of the old one's seed; the peer's next signed
+        // request pins its new key (services/federation/pq-peer.ts).
+        if (public_key && public_key !== peer.publicKey) { next.pqPublicKey = null; next.pqPinnedAt = null; }
         if (status) next.status = status;
 
         // Tier change (e.g. promote visiting → member) re-derives the canonical flags first,

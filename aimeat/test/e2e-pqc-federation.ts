@@ -18,6 +18,8 @@
  *     own keys: the post-quantum signature proves the sender, never that it may speak.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-pqc-federation
  *   - B's operator reads it in the security overview: both node keys, HS512, A counted as pinned.
+ *   - A key change of the pinned peer needs signature_pq from its pinned key beside the Ed25519
+ *     signature; with both it goes through and the old pin goes with the old key.
  * @version-history
  *   v1.1.0 — 2026-12-03 — The security overview's post_quantum block (wish-ask-your-ai-whether-the-node-is-post-quantum-safe-crypto-sta).
  *   v1.0.0 — 2026-12-03 — Initial (wish-core-a-key-names-its-algorithm-and-the-node-signs-with-hybri).
@@ -29,7 +31,7 @@ import { suitePort } from './helpers/free-port.js';
 import { sign, generateKeyPair } from '../src/auth/keypair.js';
 import { audienceProof } from '../src/services/signed-node-request.js';
 import { pqRequestHeaders, setRequestSigningKey, PQ_SIGNATURE_HEADER } from '../src/auth/pq-request.js';
-import { deriveNodeMlDsaKey } from '../src/auth/node-pq-key.js';
+import { deriveNodeMlDsaKey, mlDsaSign } from '../src/auth/node-pq-key.js';
 import { runHeartbeatCycle, type PeerInfo } from '../src/services/federation.js';
 
 const stamp = Date.now().toString(36);
@@ -125,6 +127,37 @@ try {
     const r = await pingAsA((url, body) => pqRequestHeaders(url, { method: 'POST', body }));
     assert(r.status === 200, `signed as A: ${r.status} ${JSON.stringify(r.body?.error)}`);
     assert(typeof pqRequestHeaders(`${B.baseUrl}/x`, { method: 'GET', headers: { 'x-source-node': A_ID } })[PQ_SIGNATURE_HEADER] === 'string', 'A signs');
+  });
+
+  // A key change of a pinned peer, signed with A's current Ed25519 key. Last, because it moves A to a new key.
+  const newKey = await generateKeyPair();
+  const changeBody = async (withPq: boolean) => {
+    const timestamp = new Date().toISOString();
+    const text = `${A_ID}:${newKey.publicKey}:${timestamp}`;
+    return JSON.stringify({
+      node_id: A_ID, node_url: A.baseUrl, node_public_key: newKey.publicKey, timestamp,
+      signature: await sign(A.nodeKey.privateKey, text),
+      ...(withPq ? { signature_pq: mlDsaSign(deriveNodeMlDsaKey(A.nodeKey.privateKey), text) } : {}),
+    });
+  };
+  const keyExchange = async (body: string) => {
+    const res = await fetch(`${B.baseUrl}/v1/federation/key-exchange`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body });
+    return { status: res.status, body: await res.json() };
+  };
+
+  await test('REFUSED: a key change of a pinned peer signed with its Ed25519 key alone', async () => {
+    const r = await keyExchange(await changeBody(false));
+    assert(r.status === 409 && /signature_pq/.test(r.body?.error?.message ?? ''), `Ed25519-only key change: ${r.status} ${JSON.stringify(r.body?.error)}`);
+    expectRefusal(r, 409, 'KEY_ROTATION_DENIED');
+    assert((await aOnB())?.publicKey === A.nodeKey.publicKey, 'B still holds A\'s old key');
+  });
+
+  await test('the same key change with signature_pq from the pinned key goes through, and drops the old pin', async () => {
+    const r = await keyExchange(await changeBody(true));
+    assert(r.status === 200, `key change with signature_pq: ${r.status} ${JSON.stringify(r.body?.error)}`);
+    const stored = await aOnB();
+    assert(stored?.publicKey === newKey.publicKey, 'B holds A\'s new key');
+    assert(stored?.pqPublicKey == null && stored?.pqPinnedAt == null, `the old ML-DSA-65 pin is gone: ${String(stored?.pqPublicKey).slice(0, 12)}`);
   });
 } finally {
   for (const s of servers) await new Promise<void>(r => s.close(() => r()));

@@ -6,8 +6,9 @@
  *   Ed25519 key-exchange with key-continuity rotation guard. Extracted from federation-peer.ts to satisfy max-file-lines.
  * @version-history
  *   2026-12-03 — The signed ping takes the peer's ML-DSA-65 request signature: pinned from the first,
- *     required once pinned (services/federation/pq-peer.ts). The key exchange does not: a peer that
- *     changes its node key signs with the new ML-DSA key, and the stored pin drops with the old key.
+ *     required once pinned (services/federation/pq-peer.ts). A key change of a pinned peer also needs
+ *     `signature_pq` over the rotation text with the pinned ML-DSA-65 key; the accepted change drops
+ *     the pin with the old key, and the peer's next signed request pins its new one.
  *   2026-11-28 — A key rotation that key-exchange accepts (signed with the current key) moves the package
  *     grants bound to the old key to the new one (services/packages/sale/package-grant-keys.ts moveGrantKeys;
  *     secaudit2026nov26).
@@ -76,6 +77,7 @@ import { reportPeerIncident } from '../../services/peer/incidents.js';
 import { removePeer } from '../../services/federation/peer-remove.js';
 import { selfNodeIdMessage } from '../../services/federation/peer-gate.js';
 import { pqPeerRefusal } from '../../services/federation/pq-peer.js';
+import { mlDsaVerify } from '../../auth/node-pq-key.js';
 import type { PqSignedRequest } from '../../auth/pq-request.js';
 
 /** Cached service summary hash to avoid recomputing on every ping (60s TTL). */
@@ -324,7 +326,12 @@ export function registerLifecycleRoutes(router: Router, config: AimeatConfig, st
         if (peer.publicKey && node_public_key !== peer.publicKey) {
             const sig = (req.body?.signature as string | undefined) ?? '';
             const rotationPayload = `${node_id}:${node_public_key}:${timestamp ?? ''}`;
-            const rotationOk = sig.length > 0 && await verify(peer.publicKey, rotationPayload, sig);
+            // Once the peer's ML-DSA-65 key is pinned, the change also needs `signature_pq` over the same
+            // text with that pinned key, so a forger who can break Ed25519 cannot move the peer to a key
+            // of their own (services/federation/pq-peer.ts).
+            const pqSig = typeof req.body?.signature_pq === 'string' ? req.body.signature_pq as string : '';
+            const pqOk = !peer.pqPublicKey || (pqSig.length > 0 && mlDsaVerify(peer.pqPublicKey, rotationPayload, pqSig));
+            const rotationOk = sig.length > 0 && await verify(peer.publicKey, rotationPayload, sig) && pqOk;
             if (!rotationOk) {
                 void reportPeerIncident(storage, config.nodeId, {
                     kind: 'id-held', nodeId: node_id as string, via: 'key-exchange', actor: node_id as string,
@@ -332,7 +339,9 @@ export function registerLifecycleRoutes(router: Router, config: AimeatConfig, st
                     other: { key: peer.publicKey, url: peer.url },
                 });
                 res.status(409).json(error(config.nodeId, 'KEY_ROTATION_DENIED',
-                    'Changing an established peer key requires a signature from the current key. Re-establish the peer via the operator introduce/approval flow to rotate.'));
+                    peer.pqPublicKey
+                        ? 'Changing an established peer key requires a signature from the current key and, since this peer\'s ML-DSA-65 key is pinned, `signature_pq` with that key over the same text. Re-establish the peer via the operator introduce/approval flow to rotate.'
+                        : 'Changing an established peer key requires a signature from the current key. Re-establish the peer via the operator introduce/approval flow to rotate.'));
                 return;
             }
         }
@@ -349,6 +358,10 @@ export function registerLifecycleRoutes(router: Router, config: AimeatConfig, st
         if (node_public_key !== peer.publicKey) {
             const previousKey = peer.publicKey;
             peer.publicKey = node_public_key;
+            // The ML-DSA-65 pin belongs to the old key's seed: it goes with it, and the peer's next
+            // signed request pins its new key (services/federation/pq-peer.ts).
+            peer.pqPublicKey = null;
+            peer.pqPinnedAt = null;
             await storage.saveFederationPeer(peer);
             // A rotation signed with the old key (checked above) moves the package grants bound to the
             // old key to the new one, so the node keeps what it was sold (package-grant-keys.ts). A first

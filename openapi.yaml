@@ -39990,7 +39990,9 @@ paths:
         this node's own join has none, and a peer may have none) is taken only when the
         card at the approved address (`/.well-known/aimeat`) publishes it for that node id;
         otherwise 403 KEY_NOT_PROVEN and nothing is admitted. Changing an established key
-        needs a signature by the current key (409 KEY_ROTATION_DENIED), and a refused
+        needs a signature by the current key (409 KEY_ROTATION_DENIED) and, from 2026-12-03, when
+        the peer's ML-DSA-65 key is pinned, `signature_pq`: an ML-DSA-65 signature with that key over
+        the same text; an accepted change drops the pin with the old key, and a refused
         rotation is recorded on the Security page as a node id held under another key. An accepted
         rotation moves the package grants bound to the old key to the new one, so the node keeps
         what it was sold.
