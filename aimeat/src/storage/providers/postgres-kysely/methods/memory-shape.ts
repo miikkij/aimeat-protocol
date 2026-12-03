@@ -10,13 +10,15 @@
  * @structure ShapeHost · truthy · inboxWhere · keyShapeWhere · memoryShapeMethods
  * @usage Object.assign(PostgresKyselyStorage.prototype, memoryShapeMethods) in ../index.ts
  * @version-history
+ *   v1.1.0 — 2026-12-03 — listAllMemoryByKeyShape takes `infix` and `valueEquals` (the skills
+ *     registry's manifest reads; repositories/memory-shape.repository.ts).
  *   v1.0.0 — 2026-11-04 — Initial (codebase analysis 2026-11-03, item C7).
  */
 import { sql, type Kysely, type RawBuilder } from 'kysely';
 import type { MemoryRecord } from '../../../types/commerce.js';
 import type { InboxCounts, InboxRowOpts, KeyShapeOpts } from '../../../repositories/memory-shape.repository.js';
 import type { DB } from '../db-types.js';
-import { likePrefix, likeShape } from '../../../key-prefix.js';
+import { likePrefix, likeShape, valueField } from '../../../key-prefix.js';
 import { rowToRecord } from '../helpers.js';
 import { completeInboxPage } from '../../../inbox-order.js';
 
@@ -53,8 +55,14 @@ function inboxWhere(q: any, ownerGaii: string, prefix: string) {
 /** The filters of listAllMemory, for a key shape. */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function keyShapeWhere(q: any, prefix: string, suffix: string, opts?: KeyShapeOpts) {
-  q = q.where('key', 'like', likeShape(prefix, suffix)).where('archived', '=', false).where('deletedAt', 'is', null).where(live(new Date()));
+  q = q.where('key', 'like', likeShape(prefix, suffix, opts?.infix)).where('archived', '=', false).where('deletedAt', 'is', null).where(live(new Date()));
   if (opts?.visibility) q = q.where('visibility', '=', opts.visibility);
+  const field = valueField(opts?.valueEquals?.field);
+  if (field !== undefined) {
+    // `->>` answers NULL for a value that is not an object or lacks the field, so it never matches.
+    // The field is a literal (checked to be a plain identifier), as in truthy() above.
+    q = q.where(sql<boolean>`("value" ->> ${sql.lit(field)}) = ${opts!.valueEquals!.value}`);
+  }
   q = q.orderBy('key').orderBy('ownerGaii');
   return opts?.limit !== undefined ? q.limit(opts.limit) : q;
 }

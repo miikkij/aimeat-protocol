@@ -29,7 +29,7 @@ number is never reused.
 
 ## The five shapes
 
-1. **Silent success.** Something answers ok, 200, delivered or true, or logs green, on a path where the work did not happen: a branch that returns normally after skipping, `continue` inside a loop that decides, a catch that returns a plausible value, a parameter accepted and never read, a counter or a filter nobody can see working. *Ask what the caller sees when the work did NOT happen.* §4, 5, 64, 75, 84, 98, 107, 122
+1. **Silent success.** Something answers ok, 200, delivered or true, or logs green, on a path where the work did not happen: a branch that returns normally after skipping, `continue` inside a loop that decides, a catch that returns a plausible value, a parameter accepted and never read, a counter or a filter nobody can see working. *Ask what the caller sees when the work did NOT happen.* §4, 5, 64, 75, 84, 98, 107, 122, 131
 2. **A test or a measurement that cannot fail.** A test nobody saw red, a fixture smaller than the limit it tests, a comparison two empty results satisfy, a concurrency test run on sqlite only, a flag tested switched on only, a sweep total read as a regression. *Ask which line of the change turns the test red when it is reverted.* §17, 18, 21, 26, 37, 45, 50, 54, 123, 126
 3. **One rule, N entry points, and one forgets.** A rule changed in one place while other entry points reach the same capability: the REST route, the node MCP tool, the connector MCP tool, the CLI dispatch, an operator route, a second writer of the same record, a second backend. *Grep the capability's name and ask whether every entry point goes through the changed code.* §3, 7, 44, 58, 81, 124, 128
 4. **A name is not a principal.** A comparison or a storage key built from `req.auth.owner`, `sub`, a bare account name, a delivery target or a display identity where the holder or the addressed principal is meant. *Ask what the value holds for an agent, an app grant, a federated session and a namesake.* §6, 43
@@ -79,6 +79,7 @@ number is never reused.
 | 126 | A security fix is green everywhere, and something the product is for stopped working | 2 |
 | 128 | A search engine reports a page as a duplicate of the same page on another node or account | 3 |
 | 130 | A pure `git mv` refactor typechecks, and one route answers 404 or an empty list | · |
+| 131 | A record exists, and a cross-owner list that should name it does not | 1 |
 
 ---
 
@@ -386,3 +387,11 @@ Two SESSIONS in one checkout is forbidden now (`CLAUDE.md`), so the case below i
 - **The case.** On 2026-11-13 a refactor moved `routes/admin-extensions.ts` to `routes/admin/extensions.ts`. The file finds `docs/extensions` with `join(__dirname, '..', '..', '..', 'docs', 'extensions')`, so one folder deeper the same line named a different folder. Nine assertions of `e2e-admin-doors` failed; the fix was one more `..` on each of two lines (dev tree and built tree). No diff review could see it, because the line did not change, its meaning did.
 - **The rule.** Before a move lands, grep every moved file for `__dirname|import.meta.url|fileURLToPath|createRequire` and check each hit for both the source tree (`src/…`) and the built tree (`dist/src/…`). About 51 files under `aimeat/src` built a path this way on 2026-11-15.
 - **The tell.** A move commit whose only non-import changes are path strings, and a suite that reads a folder on disk going red in an area nobody edited.
+
+## 131. A record exists, and a cross-owner list that should name it does not
+
+*Symptoms: one item is missing from a list of every owner's records (an app's bound skills, a workspace's skills), the record reads fine by its key, and the items that are found have names early in the alphabet.*
+
+- **The case.** `services/skill/records.ts` `listAcrossOwners` read `listAllMemory({ prefix: 'skills.', limit: 2000 })` and `services/skills.ts` filtered manifests and the binding in JavaScript. Both backends order that read by key, then owner, so the window is the first 2000 rows in the alphabet, file and version rows included, and on aimeat.io on 2026-12-03 every skill whose key sorted later was cut without a word: an app's bound skill was not listed and the app's update was refused with APP_OWES_ITEMS. Fixed by reading the manifests alone by key shape with the binding in SQL (`listAllMemoryByKeyShape` with `infix` and `valueEquals`), tested past the old window in `test/unit/skill-registry-window.test.ts`.
+- **The rule.** A cross-owner read is either complete or a page the caller pages through. Never take a fixed `limit` and then filter in JavaScript: put the filter in the query (`listAllMemoryByKeyShape`, `ownerPrefix`, `visibility`), or page with `offset` until a page comes back short. A test of such a read seeds more rows than the old limit, sorting before the one it looks for. About 90 calls under `aimeat/src` took `listAllMemory` with a fixed `limit` and no `offset` on 2026-12-03; each one is this trap where its prefix can outgrow the limit.
+- **The tell.** `listAllMemory({ prefix, limit: N })` followed by `.filter(`, and a fixture with a handful of rows.

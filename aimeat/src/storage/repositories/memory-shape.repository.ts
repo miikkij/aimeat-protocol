@@ -18,9 +18,13 @@
  *
  *   KEY SHAPE. Every owner's rows whose key starts with `prefix` and ends with `suffix`, in the order
  *   and with the filters of listAllMemory (key, then owner; live, not archived, not in the bin).
+ *   Optionally a literal `infix` between them and one top-level value field equal to a string.
  * @structure InboxCounts · InboxRowOpts · KeyShapeOpts · MemoryShapeRepository
  * @usage implemented by both storage providers (methods/memory-shape.ts); called through Storage.
  * @version-history
+ *   v1.1.0 — 2026-12-03 — KeyShapeOpts.infix and .valueEquals: the skills registry reads only the
+ *     manifests it answers with (an app's bound skills, an organism's workspace skills) instead of a
+ *     2000-row window of every row under the prefix, which cut late-sorting skills without a word.
  *   v1.0.0 — 2026-11-04 — Initial (codebase analysis 2026-11-03, item C7): the notification bell and
  *     the app-tool scan read only the rows they answer with.
  */
@@ -50,6 +54,19 @@ export interface KeyShapeOpts {
   visibility?: string;
   /** At most this many rows, taken after every filter. Omitted: every row. */
   limit?: number;
+  /**
+   * Only keys that hold this literal between `prefix` and `suffix`: the key is
+   * `<prefix>…<infix>…<suffix>`. The workspace skill manifests of a whole organism are
+   * `organism.<id>.w.` … `.skills.` … `.manifest`, which keeps out the workspaces' own `meta.manifest`.
+   */
+  infix?: string;
+  /**
+   * Only rows whose value is an object whose top-level `field` is the string `value`, compared in
+   * SQL. `field` is a plain identifier (`[A-Za-z_][A-Za-z0-9_]*`, key-prefix.ts valueField); any other
+   * name is refused with an error before a query is built. A value that is not an object, or has no
+   * such field, never matches.
+   */
+  valueEquals?: { field: string; value: string };
 }
 
 export interface MemoryShapeRepository {
@@ -60,6 +77,9 @@ export interface MemoryShapeRepository {
   listInboxRows(ownerGaii: string, prefix: string, opts?: InboxRowOpts): Promise<MemoryRecord[]>;
   /** The number of rows listInboxRows(ownerGaii, prefix) returns, and how many of them are unread. */
   countInboxRows(ownerGaii: string, prefix: string): Promise<InboxCounts>;
-  /** Every owner's rows whose key starts with `prefix` and ends with `suffix`, as listAllMemory orders them. */
+  /**
+   * Every owner's rows whose key starts with `prefix` and ends with `suffix` (holding `infix` between
+   * them when given, and with `valueEquals` when given), as listAllMemory orders them.
+   */
   listAllMemoryByKeyShape(prefix: string, suffix: string, opts?: KeyShapeOpts): Promise<MemoryRecord[]>;
 }

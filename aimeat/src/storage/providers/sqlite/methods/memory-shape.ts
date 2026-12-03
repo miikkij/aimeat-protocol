@@ -12,12 +12,14 @@
  * @structure ShapeHost · truthy · INBOX_WHERE · memoryShapeMethods
  * @usage Object.assign(SqliteStorage.prototype, memoryShapeMethods) in ../index.ts
  * @version-history
+ *   v1.1.0 — 2026-12-03 — listAllMemoryByKeyShape takes `infix` and `valueEquals` (the skills
+ *     registry's manifest reads; repositories/memory-shape.repository.ts).
  *   v1.0.0 — 2026-11-04 — Initial (codebase analysis 2026-11-03, item C7).
  */
 import type Database from 'better-sqlite3';
 import type { MemoryRecord } from '../../../types/commerce.js';
 import type { InboxCounts, InboxRowOpts, KeyShapeOpts } from '../../../repositories/memory-shape.repository.js';
-import { globPrefix, globShape } from '../../../key-prefix.js';
+import { globPrefix, globShape, valueField } from '../../../key-prefix.js';
 import { LIVE_SQL } from '../repos/memory.js';
 import { completeInboxPage } from '../../../inbox-order.js';
 
@@ -76,8 +78,16 @@ export const memoryShapeMethods = {
   async listAllMemoryByKeyShape(this: ShapeHost, prefix: string, suffix: string, opts?: KeyShapeOpts): Promise<MemoryRecord[]> {
     // The filters, the order and the window of listAllMemory, for a key shape.
     let sql = `SELECT * FROM memory WHERE key GLOB ? AND archived = 0 AND deletedAt IS NULL${LIVE_SQL}`;
-    const params: unknown[] = [globShape(prefix, suffix), new Date().toISOString()];
+    const params: unknown[] = [globShape(prefix, suffix, opts?.infix), new Date().toISOString()];
     if (opts?.visibility) { sql += ' AND visibility = ?'; params.push(opts.visibility); }
+    const field = valueField(opts?.valueEquals?.field);
+    if (field !== undefined) {
+      // json_extract answers NULL for a value that is not an object or lacks the field, so it never
+      // matches; json_valid first (CASE evaluates lazily), because json_extract raises on text that
+      // is not JSON.
+      sql += ` AND (CASE WHEN json_valid(value) THEN json_extract(value, '$.${field}') END) = ?`;
+      params.push(opts!.valueEquals!.value);
+    }
     sql += ' ORDER BY key, ownerGaii';
     if (opts?.limit !== undefined) { sql += ' LIMIT ?'; params.push(opts.limit); }
     return (this.db.prepare(sql).all(...params) as Record<string, unknown>[]).map(r => this.deserializeMemory(r));

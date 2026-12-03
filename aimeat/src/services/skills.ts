@@ -32,6 +32,12 @@
  * @usage
  *   import { publishSkill, resolveSkillRef, listSkillLibrary } from '../services/skills.js';
  * @version-history
+ *   2026-12-03 — No cross-owner read is windowed any more. listSkillsByBinding, listSkills (workspace)
+ *     and the library's workspace group read the skill manifests alone by key shape (the binding
+ *     compared in SQL) instead of the first 2000 rows under `skills.` or `organism.<id>.w.`, which cut
+ *     every skill whose key sorted after them: an app's bound skill went missing and its update was
+ *     refused for a missing bound skill. deleteSkill (workspace) reads every copy's address, and the
+ *     version lists read meta rows, not the snapshots.
  *   2026-11-21 — publishSkill answers `ownerScopeIssues` for a skill bound to an app: each paragraph
  *     that writes the app's keys with aimeat_memory_write and no owner_scope (skill/owner-scope-check.ts).
  *   2026-11-21 — publishSkill answers `toolFieldIssues` for a skill bound to an app: each field its
@@ -114,7 +120,7 @@ import { canReadWorkspace } from './workspace/access.js';
 import { assertWsSkillWrite, mayActOnEveryWsSkillCopy, wsWriteCaller } from './skill/workspace-gate.js';
 import { localAccountName } from '../utils/gaii.js';
 import { showSkillRecords } from './skill/reader.js';
-import { listAcrossOwners, freshestByKey, writtenByWsWriters } from './skill/records.js';
+import { listAcrossOwners, listMetaAcrossOwners, manifestsAcrossOwners, freshestByKey, writtenByWsWriters } from './skill/records.js';
 import { CAS_ATTEMPTS } from './record-cas.js';
 import { skillProvenanceId, type SkillPublishProvenance } from './skill/provenance.js';
 import { settleRequestsForRemovedTarget } from './publish-requests/store.js';
@@ -467,10 +473,11 @@ export async function deleteSkill(
     await assertWsSkillWrite(storage, config, opts.org, opts.ws, name, accessor);
     const everyCopy = await mayActOnEveryWsSkillCopy(storage, config, opts.org, opts.ws, accessor);
     const mine = wsWriteCaller(config, accessor).owner;
+    // Every copy's address, without the values: the manifest, each file and each version snapshot.
     const records = [
-      ...await listAcrossOwners(storage, wsManifestKey(opts.org, opts.ws, name)),
-      ...await listAcrossOwners(storage, wsFilePrefix(opts.org, opts.ws, name)),
-      ...await listAcrossOwners(storage, wsVersionPrefix(opts.org, opts.ws, name)),
+      ...await storage.listMemoryKeysByPrefix(wsManifestKey(opts.org, opts.ws, name)),
+      ...await storage.listMemoryKeysByPrefix(wsFilePrefix(opts.org, opts.ws, name)),
+      ...await storage.listMemoryKeysByPrefix(wsVersionPrefix(opts.org, opts.ws, name)),
     ].filter(r => everyCopy || localAccountName(r.ownerGaii) === mine);
     if (records.length === 0) return false;
     for (const r of records) await storage.deleteMemory(r.ownerGaii, r.key);
@@ -503,7 +510,7 @@ export async function listSkills(
     const prefix = `organism.${wsTarget.org}.w.${wsTarget.ws}.skills.`;
     // A copy whose owner may not write this workspace's content is not one of its skills.
     const records = await writtenByWsWriters({ storage, config }, wsTarget.org, wsTarget.ws,
-      (await listAcrossOwners(storage, prefix)).filter(r => WS_MANIFEST_KEY_RE.test(r.key)));
+      await manifestsAcrossOwners(storage, prefix, WS_MANIFEST_KEY_RE));
     // The check runs after freshest-wins, so a hidden newest copy never lets an older one through.
     return (await showSkillRecords({ storage, config }, accessor, [...freshestByKey(records).values()]))
       .map(r => toSummary(r, 'workspace', null, wsTarget.org, wsTarget.ws));
@@ -535,9 +542,9 @@ export async function listSkillsByBinding(
   // `app:alice/notes` reads the skills bound to `app:alice/notes.html` (services/app/app-ref.ts).
   const binding = await resolveBindingRef(storage, asked);
   const systemGhii = scopeOwnerGhii(config, 'node');
-  const records = (await listAcrossOwners(storage, 'skills.'))
-    .filter(r => MANIFEST_KEY_RE.test(r.key))
-    .filter(r => (r.value as SkillManifestValue)?.binding === binding);
+  // The manifests that carry this binding, every owner's, compared in SQL: no file or version row
+  // and no other app's skill is loaded.
+  const records = await manifestsAcrossOwners(storage, 'skills.', MANIFEST_KEY_RE, { binding });
   const ownerOf = (r: MemoryRecord) => (r.ownerGaii === systemGhii ? null : localAccountName(r.ownerGaii));
   // A user skill counts only when its owner owns the app; one bound to another account's app
   // before publish refused it (2026-10-09) stays in its owner's registry and is not listed here.
@@ -588,9 +595,8 @@ async function listSkillLibraryPlain(
   if (accessor.ownerName) {
     const memberships = (await storage.listMembershipsByGhii(accessor.ownerName)).filter(m => m.status === 'active');
     for (const m of memberships) {
-      // One prefix scan per organism; workspace manifests carry org+ws in their key.
-      const records = (await listAcrossOwners(storage, `organism.${m.organismId}.w.`))
-        .filter(r => WS_MANIFEST_KEY_RE.test(r.key));
+      // One read per organism of its workspaces' skill manifests alone; they carry org+ws in their key.
+      const records = await manifestsAcrossOwners(storage, `organism.${m.organismId}.w.`, WS_MANIFEST_KEY_RE, { infix: '.skills.' });
       const byWs = new Map<string, MemoryRecord[]>();
       for (const r of records) {
         const km = r.key.match(WS_MANIFEST_KEY_RE)!;
@@ -660,7 +666,7 @@ export async function resolveSkillRef(
     const fileContents = await readFileBodies(storage, config, accessor,
       record.ownerGaii, filesToRead(summary.files, opts, refStr).map(f => [f.path, wsFileKey(org!, ws!, name, f.path)]));
     const versions = retainedVersions(await writtenByWsWriters({ storage, config }, org!, ws!,
-      await listAcrossOwners(storage, wsVersionPrefix(org!, ws!, name))), wsVersionPrefix(org!, ws!, name));
+      await listMetaAcrossOwners(storage, wsVersionPrefix(org!, ws!, name))), wsVersionPrefix(org!, ws!, name));
     return { ...summary, fileContents, versions };
   }
 
@@ -685,7 +691,7 @@ export async function resolveSkillRef(
   if (ref.version) summary.ref = formatSkillRef(ref);
   const fileContents = await readFileBodies(storage, config, accessor,
     ownerGaii, filesToRead(summary.files, opts, refStr).map(f => [f.path, fileKey(ref.name, f.path)]));
-  const versions = retainedVersions(await storage.listMemory(ownerGaii, { prefix: versionPrefix(ref.name) }), versionPrefix(ref.name));
+  const versions = retainedVersions(await storage.listMemoryMeta(ownerGaii, { prefix: versionPrefix(ref.name) }), versionPrefix(ref.name));
   return { ...summary, fileContents, versions };
 }
 
@@ -701,7 +707,7 @@ async function readFileBodies(
 }
 
 /** The retained snapshots under a version prefix as (version, publishedAt), oldest first. */
-function retainedVersions(records: MemoryRecord[], prefix: string): Array<{ version: string; publishedAt: string }> {
+function retainedVersions(records: Array<{ key: string; createdAt: string }>, prefix: string): Array<{ version: string; publishedAt: string }> {
   const semver = (v: string) => v.split('.').map(Number);
   return records
     .filter(r => r.key.startsWith(prefix) && /^\d+\.\d+\.\d+$/.test(r.key.slice(prefix.length)))
@@ -729,7 +735,7 @@ async function resolvePinned(
   );
   summary.ref = formatSkillRef(ref);
   const prefix = snapshotKey.slice(0, snapshotKey.length - ref.version!.length);
-  const versions = retainedVersions(await storage.listMemory(liveManifest.ownerGaii, { prefix }), prefix);
+  const versions = retainedVersions(await storage.listMemoryMeta(liveManifest.ownerGaii, { prefix }), prefix);
   const fileContents: Record<string, string> = {};
   for (const f of filesToRead(summary.files, opts, summary.ref)) if (typeof files[f.path] === 'string') fileContents[f.path] = files[f.path];
   return { ...summary, fileContents, versions };
