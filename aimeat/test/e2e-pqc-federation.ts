@@ -14,6 +14,8 @@
  *   - After that, a heartbeat with A's good Ed25519 signature and no ML-DSA-65 signature is refused
  *     (PQ_SIGNATURE_REQUIRED), and one whose ML-DSA-65 signature is B's own key is refused
  *     (PQ_SIGNATURE_INVALID). The same heartbeat signed as A sends it passes.
+ *   - A node that is not B's peer is refused (403) although both its signatures are valid for its
+ *     own keys: the post-quantum signature proves the sender, never that it may speak.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-pqc-federation
  * @version-history
  *   v1.0.0 — 2026-12-03 — Initial (wish-core-a-key-names-its-algorithm-and-the-node-signs-with-hybri).
@@ -22,7 +24,7 @@ import type { Server } from 'node:http';
 import { test, assert, expectRefusal, finish, BASE } from './helpers/harness.js';
 import { bootNode, setupOperator, addPeer, type NodeState } from './helpers/federation-two-node.js';
 import { suitePort } from './helpers/free-port.js';
-import { sign } from '../src/auth/keypair.js';
+import { sign, generateKeyPair } from '../src/auth/keypair.js';
 import { audienceProof } from '../src/services/signed-node-request.js';
 import { pqRequestHeaders, setRequestSigningKey, PQ_SIGNATURE_HEADER } from '../src/auth/pq-request.js';
 import { deriveNodeMlDsaKey } from '../src/auth/node-pq-key.js';
@@ -90,6 +92,21 @@ try {
     const forged = await pingAsA((url, body) => pqRequestHeaders(url, { method: 'POST', body, headers: { 'x-source-node': 'aimeat-pq-forger' } }));
     assert(forged.status === 401, `a heartbeat with another key's ML-DSA-65 signature: ${forged.status}`);
     expectRefusal(forged, 401, 'PQ_SIGNATURE_INVALID');
+  });
+
+  await test('REFUSED: a node that is not B\'s peer, with both signatures valid for its own keys, is not heard', async () => {
+    const C_ID = `aimeat-pq-c-${stamp}`;
+    const c = await generateKeyPair();
+    setRequestSigningKey(deriveNodeMlDsaKey(c.privateKey), C_ID);
+    const payload = { source_node: C_ID, message: { id: `m-${stamp}`, senderGhii: `mallory@${C_ID}`, recipientGhii: `x@${B_ID}` }, timestamp: new Date().toISOString() };
+    const signed = JSON.stringify(payload);
+    const body = JSON.stringify({ ...payload, signature: await sign(c.privateKey, signed), ...await audienceProof(c.privateKey, signed, B_ID) });
+    const url = `${B.baseUrl}/v1/federation/message`;
+    const res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', ...pqRequestHeaders(url, { method: 'POST', body, headers: { 'x-source-node': C_ID } }), 'x-source-node': C_ID }, body });
+    const r = { status: res.status, body: await res.json() };
+    assert(r.status === 403, `a node that is not a peer: ${r.status} ${JSON.stringify(r.body?.error)}`);
+    expectRefusal(r, 403, 'FORBIDDEN');
+    assert((await B.storage.listFederationPeers()).every(p => p.nodeId !== C_ID), 'B stored nothing for the stranger');
   });
 
   await test('the same heartbeat signed as A sends it passes', async () => {

@@ -345,7 +345,7 @@
       "digest": "sha256:55e17db40fcc4e7fc5c8a3f1"
     },
     "18. Federation and your own node": {
-      "reviewedOn": "2026-11-28",
+      "reviewedOn": "2026-12-03",
       "watches": [
         "aimeat/src/routes/federation.ts",
         "aimeat/src/services/federation.ts",
@@ -356,7 +356,7 @@
         "aimeat/src/routes/federation-genesis.ts",
         "aimeat/src/services/personal-tunnel.ts"
       ],
-      "digest": "sha256:042c4fdb14fd7a3802ea469c"
+      "digest": "sha256:d6054dc35dd702dd2ae38b2c"
     },
     "19. Operating a node": {
       "reviewedOn": "2026-11-26",
@@ -1260,18 +1260,18 @@
     },
     "18. Federation and your own node": {
       "aimeat/src/routes/federation.ts": "e9bada8b7a5915c3",
-      "aimeat/src/services/federation.ts": "2e12cd4333480d2d",
+      "aimeat/src/services/federation.ts": "490aae2078d1e1b1",
       "aimeat/src/services/settlement-ceiling.ts": "52f0cdf4cc08fc18",
-      "aimeat/src/routes/federation-peer/introduce.ts": "6ee7adbe954b28eb",
-      "aimeat/src/routes/federation-peer/lifecycle.ts": "36f48385c72dc43c",
+      "aimeat/src/routes/federation-peer/introduce.ts": "ed30b35adebc67be",
+      "aimeat/src/routes/federation-peer/lifecycle.ts": "594534ed8e8ea711",
       "aimeat/src/routes/federation-peer/link-invites.ts": "ed52588b41698676",
       "aimeat/src/routes/federation-peer/overview.ts": "f0751a919c1b52d9",
-      "aimeat/src/routes/federation-peer/peers.ts": "c7de3acfd2b2bed0",
+      "aimeat/src/routes/federation-peer/peers.ts": "681a9a9a8f804aef",
       "aimeat/src/routes/federation-peer/policy-book.ts": "1c97de6cc38d4d22",
       "aimeat/src/routes/federation-peer/promotion.ts": "0533825a9bc7af91",
-      "aimeat/src/routes/federation-auth.ts": "df1ad7619a3a37ef",
-      "aimeat/src/routes/federation-settlements.ts": "87490ac4d17d9d2d",
-      "aimeat/src/routes/federation-genesis.ts": "f2f3fd01c920041d",
+      "aimeat/src/routes/federation-auth.ts": "65edb164fb43ed0c",
+      "aimeat/src/routes/federation-settlements.ts": "e291a1277acc1ec0",
+      "aimeat/src/routes/federation-genesis.ts": "88f1fb83d7e3bc7f",
       "aimeat/src/services/personal-tunnel.ts": "83ec92d077dd4645"
     },
     "19. Operating a node": {

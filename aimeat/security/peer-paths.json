@@ -49,12 +49,20 @@
       "count": 2,
       "why": "The operator's relay-claim setting for one peer, and the timestamps of verified relays. Neither touches the url or the key."
     },
+    "src/services/federation/pq-peer.ts": {
+      "count": 1,
+      "why": "pqPeerRefusal: sets pqPublicKey and pqPinnedAt on the stored peer record, and only after the request's Ed25519 signature verified against that peer's key on file (the callers run it after their own check) and its ML-DSA-65 signature verified under the key read from the peer's own /.well-known/aimeat, which is taken only when that document names the peer's Ed25519 key on file. It saves the peer record this process holds, as the heartbeat loop does; the url, the key, the status and the tier are written back as held."
+    },
     "src/services/signed-node-request.ts": {
       "count": 1,
       "why": "federationPeerProofPin: sets deliveryProofAt on the stored peer record, and only after the message's delivery or audience proof verified against that peer's pinned key. It saves the peer record this process holds in memory, as the heartbeat loop in federation.ts does; the message changes no other field, so the url, the key, the status and the tier are written back as held (secaudit 2026-10-10 I21)."
     }
   },
   "readers": {
+    "src/services/federation/pq-peer.ts": {
+      "count": 2,
+      "why": "learnPeerPqKey reads the url and the key of a peer the caller already admitted (an active peer whose Ed25519 signature verified): it fetches that peer's own /.well-known/aimeat through peerFetch at the url the operator linked, and takes the ML-DSA-65 key only when the document's public_key is the peer's Ed25519 key on file. genesisPinnable reads a genesis peer record the caller found active, for the same check."
+    },
     "src/auth/credential-strategies-node.ts": {
       "count": 1,
       "why": "The 'federation-peer' credential strategy: the peer comes from gatePeer (an active peer, entitled to the door's capability, with a key on file) and its pinned key verifies the Ed25519 signature over the exact text the door signs, unconditionally, before the handler runs. The key is read, never the url. These are the first lines the inbound federation handlers below ran themselves until 2026-11-05 (codebase analysis 2026-11-03, decision 2 of 2026-11-05)."
