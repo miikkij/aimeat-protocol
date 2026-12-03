@@ -97,7 +97,7 @@
         "aimeat/src/services/usage/usage-read.ts",
         "aimeat/public/views/appcat.js"
       ],
-      "digest": "sha256:3bc1f7698ebf8545f187ae0a"
+      "digest": "sha256:397e8c165a1b89697290b04b"
     },
     "node:aimeat-open-items": {
       "reviewedOn": "2026-11-15",
@@ -666,7 +666,7 @@
         "aimeat/scripts/gate.ts",
         "aimeat/test/run-e2e-ci.ts"
       ],
-      "digest": "sha256:45070efb08a1cac1b662d692",
+      "digest": "sha256:c5df8f58c42f996597bd3007",
       "note": "Cloudflare's skill pinned at c1c8a8c (UPSTREAM.md); the AIMEAT purpose guard states the test order and the purpose tier that gate.ts and run-e2e-ci.ts implement."
     },
     "agent:browser-verifier": {
@@ -683,7 +683,7 @@
         "aimeat/scripts/gate.ts",
         "aimeat/test/run-e2e-ci.ts"
       ],
-      "digest": "sha256:45070efb08a1cac1b662d692",
+      "digest": "sha256:c5df8f58c42f996597bd3007",
       "note": "It runs pnpm gate and names the tiers and the E2E runner's command line."
     },
     "agent:module-builder": {
@@ -1071,7 +1071,7 @@
       "aimeat/src/mcp/apps.ts": "cdf93786bdd2c7bc",
       "aimeat/src/tool-catalog/definitions/apps-publish.ts": "b93051dc4d5467d3",
       "aimeat/src/services/usage/usage-read.ts": "84149fb8bd919615",
-      "aimeat/public/views/appcat.js": "3b50186cd84bd80a"
+      "aimeat/public/views/appcat.js": "4f236a5a81eb2c44"
     },
     "node:aimeat-ask-someone-who-knows": {
       "aimeat/src/services/help/questions.ts": "48bd731a5654dfa6",
@@ -1082,14 +1082,14 @@
     },
     "project:security-audit": {
       "aimeat/scripts/gate.ts": "89d16397c4217803",
-      "aimeat/test/run-e2e-ci.ts": "f8234a245cfc69eb"
+      "aimeat/test/run-e2e-ci.ts": "1b5c6d6a5746d3aa"
     },
     "agent:browser-verifier": {
       "aimeat/scripts/sandbox.ts": "211c8fbd99a62b9c"
     },
     "agent:gatekeeper": {
       "aimeat/scripts/gate.ts": "89d16397c4217803",
-      "aimeat/test/run-e2e-ci.ts": "f8234a245cfc69eb"
+      "aimeat/test/run-e2e-ci.ts": "1b5c6d6a5746d3aa"
     },
     "agent:module-builder": {
       "aimeat/test/unit/phaser-stub.mjs": "92093f158d0eb222"
