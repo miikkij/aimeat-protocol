@@ -19,11 +19,16 @@
  *     dist/docs/{msm-examples,extensions,specs}/x        ← the repo-root docs/ of the same name
  *     dist/openapi.yaml                                  ← the repo-root openapi.yaml
  *     dist/locales, dist/docs, the migrations, .env.example ← the same path
- *   plus the few files the build itself writes (GENERATED, each with its reason).
+ *   plus the few files the build itself writes (GENERATED, each with its reason), and the SPA's
+ *   module bundles: dist/public/bundle/manifest.json and dist/public/bundle/**.js, which
+ *   scripts/bundle-spa.mjs writes from the modules in dist/public. This check holds every one of
+ *   those modules to a tracked source, so the bundles' input is checked here too.
  *
  *   Plain .mjs, matching the other build steps.
  * @usage node scripts/check-pack-contents.mjs   # prepublishOnly runs it after `pnpm build`
  * @version-history
+ *   v1.3.0 — 2026-12-03 — dist/public/bundle/ (manifest.json and .js) is written by scripts/bundle-spa.mjs;
+ *     the check had refused all 270 of its files on the 4.4.0 publish.
  *   v1.2.0 — 2026-10-11 — dist/docs/specs/x comes from the repo-root docs/specs (the public record contracts).
  *   v1.1.0 — 2026-09-28 — dist/openapi.yaml comes from the repo-root contract.
  *   v1.0.0 — 2026-09-15 — Initial.
@@ -44,6 +49,9 @@ const GENERATED = new Map([
   ['src/generated/api-types.js.map', 'as above'],
   ['src/generated/api-types.d.ts.map', 'as above'],
 ]);
+
+/** The SPA's module bundles, written by scripts/bundle-spa.mjs from the modules in dist/public. */
+const SPA_BUNDLE = /^public\/bundle\/(manifest\.json|.+\.js)$/;
 
 const COMPILED_ROOTS = new Set(['src', 'bin', 'scripts']);
 const COMPILED_EXT = /(\.d\.ts\.map|\.js\.map|\.d\.ts|\.js)$/;
@@ -95,7 +103,7 @@ function main() {
 
   const orphans = [];
   for (const rel of walk(DIST)) {
-    if (GENERATED.has(rel)) continue;
+    if (GENERATED.has(rel) || SPA_BUNDLE.test(rel)) continue;
     const candidates = sourcesFor(rel);
     if (candidates.some(c => git.has(c) || vendored.has(c))) continue;
     orphans.push(rel);
