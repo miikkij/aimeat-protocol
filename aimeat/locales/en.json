@@ -18096,7 +18096,7 @@
     "cfgDesc_packages_max_per_author": "Most packages one account may publish (default 50).",
     "cfg_packages_federation_enabled": "Packages across federation",
     "cfg_packages_repository_url": "Package repository address",
-    "cfg_packages_repository_node_id": "Package repository node id",
+    "cfg_packages_repository_node_id": "Package repository identifier",
     "cfg_packages_repository_public_key": "Package repository public key",
     "cfgDesc_packages_federation_enabled": "Show packages of federated servers here and offer this server's to them. Takes effect at the next start.",
     "cfg_packages_templates_enabled": "Templates",
