@@ -12,6 +12,8 @@
  *   node --import tsx test/run-e2e-ci.ts --guards --production-settings   (the guard tier's lane)
  *   node --import tsx test/run-e2e-ci.ts --purpose --production-settings  (the purpose tier, same lane)
  * @version-history
+ *   2026-12-03 -- e2e-designbook-grown-genre.ts joins the list (not the guard tier): a grown genre's
+ *     list row and part read say why its preview is empty (wish-design-book-kortti-n-ytt-syyn-eik-virheviesti-kun-esikatselu).
  *   2026-12-02 -- e2e-password-reset-email.ts joins the list (not the guard tier): the password reset
  *     takes the account's verified email as the sign-in does, on its own node with mail on (28614).
  *   2026-12-02 -- e2e-shell.ts joins the list (not the guard tier): GET /v1/shell, the header's reads in one answer.
@@ -1368,6 +1370,8 @@ const ALL_SUITES = [
     // The Design Book's style kits: a kit inside its reach and refused outside it, an organism's
     // default and who chooses it, the kit in force, and the two MCP tools.
     'test/e2e-designbook-kits.ts',
+    // A genre grown out of an app: the list row and the part read say why its preview is empty.
+    'test/e2e-designbook-grown-genre.ts',
     // A label's audience cap: the refusal at every kind of place that sets who may read, the owner's
     // override with a reason, the publish request held to it again, a rise that lowers (plan doc-mvdipuyqraas, L3).
     'test/e2e-classification-audience-cap.ts',

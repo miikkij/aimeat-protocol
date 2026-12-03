@@ -222,10 +222,10 @@
         "aimeat/src/services/dependency-map.ts",
         "aimeat/src/services/app/rollback-ops.ts"
       ],
-      "digest": "sha256:a482ef3dfa6423fb3f73ffb6"
+      "digest": "sha256:c2301322f8dd18032b955b7f"
     },
     "11. Served libraries and the Design Book": {
-      "reviewedOn": "2026-12-02",
+      "reviewedOn": "2026-12-03",
       "watches": [
         "aimeat/src/data/library-packs",
         "aimeat/src/tool-catalog/definitions/designbook.ts",
@@ -234,7 +234,7 @@
         "aimeat/src/routes/themes.ts",
         "aimeat/src/routes/ui-components.ts"
       ],
-      "digest": "sha256:5863d7e3a88b1864dfaa147c"
+      "digest": "sha256:3fc9487ec8882dfb3c9cd8cf"
     },
     "12. Messages, contacts and email": {
       "reviewedOn": "2026-12-02",
@@ -1076,7 +1076,7 @@
       "aimeat/src/tool-catalog/definitions/app-manage.ts": "8b66e5613cf900d9",
       "aimeat/src/tool-catalog/definitions/apps-publish.ts": "b93051dc4d5467d3",
       "aimeat/src/services/app/fork-gate.ts": "532f9095f35a4de8",
-      "aimeat/src/services/design-book/grown-genre.ts": "0d632fb12ce38db0",
+      "aimeat/src/services/design-book/grown-genre.ts": "2c90599723ca8b18",
       "aimeat/src/services/app/lineage.ts": "626a0b907ec974eb",
       "aimeat/src/services/app/publish-gate.ts": "5599761335d61220",
       "aimeat/src/services/app/read-gate.ts": "622627cce5b3004c",
@@ -1116,7 +1116,7 @@
       "aimeat/src/data/library-packs/vendored-motion.ts": "87703b54531c8c86",
       "aimeat/src/data/library-packs/vendored.ts": "c49838f76f3e9327",
       "aimeat/src/tool-catalog/definitions/designbook.ts": "a749a4a99ff66fbe",
-      "aimeat/src/services/design-book/grown-genre.ts": "0d632fb12ce38db0",
+      "aimeat/src/services/design-book/grown-genre.ts": "2c90599723ca8b18",
       "aimeat/src/services/design-book/kit-defaults.ts": "65653540823c7163",
       "aimeat/src/routes/themes.ts": "0b0e5675bb6d0595",
       "aimeat/src/routes/ui-components.ts": "812106b2987756e5"
