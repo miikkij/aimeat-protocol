@@ -201,7 +201,7 @@
       "digest": "sha256:d79f3d339e4c3957fca70e60"
     },
     "10. Apps": {
-      "reviewedOn": "2026-12-02",
+      "reviewedOn": "2026-12-03",
       "watches": [
         "aimeat/src/services/app/config.ts",
         "aimeat/src/routes/apps/read.ts",
@@ -222,7 +222,7 @@
         "aimeat/src/services/dependency-map.ts",
         "aimeat/src/services/app/rollback-ops.ts"
       ],
-      "digest": "sha256:ed3bd9654f28d142b1da382a"
+      "digest": "sha256:a482ef3dfa6423fb3f73ffb6"
     },
     "11. Served libraries and the Design Book": {
       "reviewedOn": "2026-12-02",
@@ -1073,8 +1073,8 @@
     "10. Apps": {
       "aimeat/src/services/app/config.ts": "40bbad5aede08707",
       "aimeat/src/routes/apps/read.ts": "9d259e1d72b2589d",
-      "aimeat/src/tool-catalog/definitions/app-manage.ts": "adb7a254b8cfb912",
-      "aimeat/src/tool-catalog/definitions/apps-publish.ts": "1d35db3df197d7fd",
+      "aimeat/src/tool-catalog/definitions/app-manage.ts": "8b66e5613cf900d9",
+      "aimeat/src/tool-catalog/definitions/apps-publish.ts": "b93051dc4d5467d3",
       "aimeat/src/services/app/fork-gate.ts": "532f9095f35a4de8",
       "aimeat/src/services/design-book/grown-genre.ts": "0d632fb12ce38db0",
       "aimeat/src/services/app/lineage.ts": "626a0b907ec974eb",

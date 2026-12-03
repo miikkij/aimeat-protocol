@@ -38,6 +38,7 @@ describe('newAppNameRefusal', () => {
       expect(newAppNameRefusal(`${suggested}.html`), suggested).toBeNull();
       expect(out!.refusal.message).toContain(suggested);
       expect(out!.refusal.message).toContain(NEW_APP_NAME_GUIDANCE);
+      expect(out!.refusal.details?.pitfall).toBe('app-name-is-its-address');
     }
   });
 

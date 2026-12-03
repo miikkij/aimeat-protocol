@@ -253,6 +253,11 @@ await test('roadmap writes require an existing app', async () => {
     assert(result.status === 404, `missing app ${result.status}`);
 });
 
+await test('roadmap writes need a signed-in caller', async () => {
+    const result = await json(road(), { method: 'POST', body: JSON.stringify({ what: 'Nobody signed in.' }) });
+    assert(result.status === 401, `anonymous POST ${result.status}`);
+});
+
 // A new app named `a.b.html` is refused since 2026-12-03 (services/app/new-app-name.ts: a new app's
 // name is its address), so the collision can no longer be created through a publish. An app published
 // under such a name before then still exists, and test/unit/app-record-keys.test.ts holds its keys apart.

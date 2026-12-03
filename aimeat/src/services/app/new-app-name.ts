@@ -73,7 +73,8 @@ export function newAppNameRefusal(filename: string): PublishAppRefusal | null {
       status: 400, code: 'APP_NAME_INVALID',
       message: `"${name}" cannot be this app's name. ${NEW_APP_NAME_GUIDANCE} `
         + `Publish it again as "${suggested}" if that says what the app does, or choose a better English name.`,
-      details: { name, suggested, rule: NEW_APP_NAME_GUIDANCE },
+      // The curated pitfall that explains the rule (data/appdev-pitfalls.ts).
+      details: { name, suggested, rule: NEW_APP_NAME_GUIDANCE, pitfall: 'app-name-is-its-address' },
     },
   };
 }

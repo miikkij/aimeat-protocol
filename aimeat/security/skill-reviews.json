@@ -90,14 +90,14 @@
       "digest": "sha256:5b0d1a09be4ad29617569679"
     },
     "node:aimeat-find-my-app": {
-      "reviewedOn": "2026-12-02",
+      "reviewedOn": "2026-12-03",
       "watches": [
         "aimeat/src/mcp/apps.ts",
         "aimeat/src/tool-catalog/definitions/apps-publish.ts",
         "aimeat/src/services/usage/usage-read.ts",
         "aimeat/public/views/appcat.js"
       ],
-      "digest": "sha256:8b1b4cbc378ada5b9f5cc0a8"
+      "digest": "sha256:3bc1f7698ebf8545f187ae0a"
     },
     "node:aimeat-open-items": {
       "reviewedOn": "2026-11-15",
@@ -565,7 +565,7 @@
       "digest": "sha256:6b51d371aeec9c142fdfeb82"
     },
     "project:aimeat-app-building": {
-      "reviewedOn": "2026-11-28",
+      "reviewedOn": "2026-12-03",
       "watches": [
         "aimeat/src/services/builder/app-layers.ts",
         "aimeat/src/routes/app-templates.ts",
@@ -577,7 +577,7 @@
         "aimeat/src/services/app/agent-deploy.ts",
         "aimeat/src/services/builder/data-map-step.ts"
       ],
-      "digest": "sha256:b10f3c071bf8ae93b54bb8e5",
+      "digest": "sha256:b8e132991870b114c897d439",
       "note": "The build specs it routes to, the publish answer's next_steps it tells the builder to read whole, and the bundled-agent files it names."
     },
     "project:aimeat-design-language": {
@@ -867,7 +867,7 @@
       "aimeat/src/routes/app-templates.ts": "0a8ffcc61866cb38",
       "aimeat/src/services/builder/atelier-prompt.ts": "5277bfeb5aa22879",
       "aimeat/src/services/builder/app-prompt.ts": "3070b9001df78f02",
-      "aimeat/src/services/app/publish.ts": "61bb05ed36beb503",
+      "aimeat/src/services/app/publish.ts": "8aec6cc3bd12bf6c",
       "aimeat/src/services/app/bundled-crews.ts": "54f54991ef832487",
       "aimeat/src/services/app/agent-propose.ts": "7cd196a896f8bde1",
       "aimeat/src/services/app/agent-deploy.ts": "51d9c51950e79205",
@@ -1069,7 +1069,7 @@
     },
     "node:aimeat-find-my-app": {
       "aimeat/src/mcp/apps.ts": "cdf93786bdd2c7bc",
-      "aimeat/src/tool-catalog/definitions/apps-publish.ts": "1d35db3df197d7fd",
+      "aimeat/src/tool-catalog/definitions/apps-publish.ts": "b93051dc4d5467d3",
       "aimeat/src/services/usage/usage-read.ts": "84149fb8bd919615",
       "aimeat/public/views/appcat.js": "3b50186cd84bd80a"
     },

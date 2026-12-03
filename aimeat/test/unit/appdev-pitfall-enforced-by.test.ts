@@ -12,6 +12,7 @@
  *   catch, and the publish finding did not say that it was the same entry. Now the entry names its
  *   check, the overview lists it under `enforced`, and the finding carries the entry's id and url.
  * @version-history
+ *   v1.2.0 — 2026-12-03 — ENFORCED names app-name-is-its-address (services/app/new-app-name.ts).
  *   v1.0.0 — 2026-11-21 — Initial (pitfall round B3).
  *   v1.1.0 — 2026-11-26 — ENFORCED names all 28 enforced entries (six were missing), with
  *     key-in-page-source and html-built-from-values, and a fixture for each new one.
@@ -56,6 +57,7 @@ const ENFORCED: Record<string, string> = {
   'keyframe-hides-under-less-motion': 'page-code-lint:keyframeHideFindings',
   'body-first-child-is-node-block': 'page-code-lint:bodyPositionFindings',
   'key-in-page-source': 'generated-code-lint:secretFindings',
+  'app-name-is-its-address': 'new-app-name:newAppNameRefusal',
   'html-built-from-values': 'generated-code-lint:htmlSinkFindings',
 };
 

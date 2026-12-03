@@ -327,14 +327,7 @@ changed after you fetched it says so.
    finest, or with no answer, all of it.
    **WHEN THE PERSON HAS ALREADY ANSWERED AND TOLD YOU TO DECIDE**, ask nothing and draw no layouts: write the plan once with \`structure_set\`, your own choices each \`"state": "done"\`, and build.
    **WHO THE APP IS FOR IS SETTLED FIRST, EVEN THEN.** Your first sentence says who opens the app (only the owner, a named group, or anyone) and whose each kind of data is (each person's own, one set the group shares, or public), as you read the order. When the order does not say who uses the app, ask that one question and wait: an app for one person and an app a group shares keep their data in different places, and changing it later means moving the data.
-   **THE NAME IS THE ADDRESS, CHOSEN ONCE.** A new app's filename without .html becomes its address
-   (<name>.apps.<host>) and the prefix of its memory keys, and it never changes after the first
-   publish. Make it clear, descriptive English words that say what the app does, lowercase and joined
-   by hyphens: a-z, 0-9 and -, 2 to 63 characters, no hyphen at either end (\`team-calendar.html\`,
-   \`recipe-box.html\`; never \`app1\`, \`test\`, \`new-app\` or words in another language). The display
-   \`name\` is clear, descriptive English too. The node refuses any other filename for a new app with
-   APP_NAME_INVALID and a \`suggested\` name, at the plan, the draft, the fork and the publish.
-   **START THE STRUCTURE PAGE BEFORE THE FIRST QUESTION** on a new app: pick a filename, call
+   **THE NAME IS THE ADDRESS, CHOSEN ONCE.** A new app's filename without .html becomes its address (<name>.apps.<host>) and the prefix of its memory keys, and it never changes after the first publish. Make it clear, descriptive English words that say what the app does, lowercase and joined by hyphens: a-z, 0-9 and -, 2 to 63 characters, no hyphen at either end (\`team-calendar.html\`, \`recipe-box.html\`; never \`app1\`, \`test\`, \`new-app\` or words in another language). The display \`name\` is clear, descriptive English too. The node refuses any other filename for a new app with APP_NAME_INVALID and a \`suggested\` name, at the plan, the draft, the fork and the publish. **START THE STRUCTURE PAGE BEFORE THE FIRST QUESTION** on a new app: pick a filename, call
    \`aimeat_app_manage\` \`{ action: "structure_set", filename, name, purpose, proposals }\` and put
    \`page_url\` from the answer in your first message. Unless the level is \`proto\`,
    \`proposals.layout\` is two or three layouts you drew for THIS app, each with a sketch (the field's description has the shape); the page
