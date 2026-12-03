@@ -14,6 +14,8 @@
  *   rounds that keeps what it does not name, on REST and over MCP, and a clock round's empty cron
  *   refused on update.
  * @version-history
+ *   v1.4.2 — 2026-12-03 — Test 6 waits for the writer's work to carry its task id, not only to be
+ *     claimed: the claim and the task id are two writes, and the nightly read the task between them.
  *   v1.4.1 — 2026-11-15 — Test 20 waits for the goal's status, which the advance pass writes after
  *     the work's own write, instead of reading it from the response that showed the work done.
  *   v1.4.0 — 2026-11-08 — Tests 28 and 29: updating the rounds with only the cron keeps the time zone
@@ -193,9 +195,11 @@ await test('6. completing the three research tasks starts the writer\'s work by 
   await finish(tokenA, grok1, task1, 'Competitor A: six findings.');
   await finish(tokenA, grok2, task2, 'Competitor B: seven findings.');
   await finish(tokenA, grok1, task3, 'Competitor C: two product lines.');
-  const g = await waitFor('the writer\'s work', async () => {
+  // A taken work is written as claimed first and gets its task id once the task exists, so wait for
+  // both: reading the task between the two writes asked for tasks/undefined (nightly 2026-12-03).
+  const g = await waitFor('the writer\'s work and its task', async () => {
     const goal = await readGoal(tokenA, goalId);
-    return goal.works.find((w: any) => w.agent === 'writer' && w.status === 'claimed') ? goal : null;
+    return goal.works.find((w: any) => w.agent === 'writer' && w.status === 'claimed' && w.task_id) ? goal : null;
   });
   const writing = g.works.find((w: any) => w.agent === 'writer');
   assert(writing.hop === 1, `the next work is one hop on: ${writing.hop}`);
