@@ -36,7 +36,7 @@
         "aimeat/src/services/connections/providers-calendar.ts",
         "aimeat/src/server-bootstrap/drain.ts"
       ],
-      "digest": "sha256:ad0f13ef3da25ca4efe3c324"
+      "digest": "sha256:b40591e7498c36cd207e4911"
     },
     "03-shared-responsibility.md": {
       "reviewedOn": "2026-12-03",
@@ -201,7 +201,7 @@
         "docs/operations/production-deployment.md",
         "aimeat/deploy/aimeat.service"
       ],
-      "digest": "sha256:0b0da2ddadb0d98df24cd8bc"
+      "digest": "sha256:084ba9e9e9be09f4a1711101"
     },
     "16-known-limitations.md": {
       "reviewedOn": "2026-11-26",
@@ -326,7 +326,7 @@
       "aimeat/deploy/aimeat.service": "e43be11816ba9577",
       "aimeat/Dockerfile": "ef8fcf55b8d35181",
       "aimeat/src/services/ai/openrouter-region.ts": "35855149762a3935",
-      "docs/operations/production-deployment.md": "c0576c020a562a1a",
+      "docs/operations/production-deployment.md": "970b40af1e6c6e83",
       "aimeat/src/services/connections/providers-files.ts": "da32d7a599fad1c0",
       "aimeat/src/services/connections/providers-calendar.ts": "1b7f34dbf07e1234",
       "aimeat/src/server-bootstrap/drain.ts": "742832ec688b9b52"
@@ -454,7 +454,7 @@
       "aimeat/src/tool-catalog/definitions/compliance.ts": "b58ab66f4ea898ae"
     },
     "15-operations-runbook.md": {
-      "docs/operations/production-deployment.md": "c0576c020a562a1a",
+      "docs/operations/production-deployment.md": "970b40af1e6c6e83",
       "aimeat/deploy/aimeat.service": "e43be11816ba9577"
     },
     "16-known-limitations.md": {
