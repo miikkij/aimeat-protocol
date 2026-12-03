@@ -1,6 +1,6 @@
 # 02 Architecture
 
-> Checked against AIMEAT node 4.4.0 (commit b7e9752f1) on 2026-12-03. Maintained with the code: see the README for how.
+> Checked against AIMEAT node 4.4.0 (commit 50071a471) on 2026-12-03. Maintained with the code: see the README for how.
 
 This page is for the architect and the network or firewall owner. It names the components a node is made of, the traffic that comes in, every outbound destination the code can reach with the setting that turns it on, the egress guards, the resource figures the repository gives, and what changes between an on-premises and a cloud installation. The outbound tables are written so that you can copy them into a firewall request. How many nodes and processes to run, and what runs beside a node, is on [18 Scope and deployment patterns](18-scope-and-deployment-patterns.md).
 
@@ -90,6 +90,7 @@ Every outbound call whose address is not a constant in the code goes through `sa
 | `ec.europa.eu` (EU list of trusted lists), the trusted lists it names, and the OCSP, CRL and issuer addresses inside certificates | Signature validation, only when somebody checks a signed document | `AIMEAT_DOCSIGN_ENABLED`, `AIMEAT_DOCSIGN_ONLINE_CHECKS`, `AIMEAT_DOCSIGN_LOTL_URL` | On, on demand | `aimeat/src/services/docsign/trust-list.ts`, `aimeat/src/services/docsign/revocation.ts` |
 | `api.elevenlabs.io`, `openrouter.ai`, `api.anthropic.com`, `api.openai.com`, `api.stripe.com`, `api.github.com` | The check of a deposited secret share: one GET to the service's fixed account address with the key, only when a person shares or deposits a key of that service. The addresses are constants in the code; no person or agent can name another | `AIMEAT_SECRET_SHARE_CHECK` | On, on demand | `aimeat/src/services/secret-shares/check.ts` |
 | `api.finto.fi` | The built-in vocabulary extension `vocab-finto`, only when an app or agent calls it | Deactivate with `aimeat_extension_deactivate` | Active, on demand | `aimeat/src/data/builtin-extensions/vocab-finto.ts`, `aimeat/src/services/builtin-extension-seeder.ts` |
+| The node's own public address (the host of `AIMEAT_BASE_URL`, `https` only) | Whether the node's TLS edge accepts the post-quantum key exchange `X25519MLKEM768`: a TLS handshake that sends no request and no data, when an operator reads the security overview, at most once an hour | `AIMEAT_BASE_URL` (an `http` base address is not asked) | On, on demand | `aimeat/src/services/security/crypto-posture.ts` |
 
 ### B. Fixed destinations, off until configured
 
