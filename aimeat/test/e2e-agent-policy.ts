@@ -7,10 +7,12 @@
  *   tells the agent its rules on the read, and the same call runs after the agent's own person
  *   approves; another member, the agent itself, a hand-filed approval and an edit are refused; a
  *   workspace never loosens its organism; an agent's change that lets AIs do more always waits; the
- *   person in person is not held; the node's floor holds where nothing else is set.
- * @structure t01..t10 in order; each later test reads what the earlier ones made.
+ *   person in person is not held; the node's floor holds where nothing else is set; L5 still asks
+ *   before a delete until every always-ask box is off.
+ * @structure t01..t11 in order; each later test reads what the earlier ones made.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=agent-policy
  * @version-history
+ *   v1.1.0 — 2026-12-03 — t11: the always-ask boxes, and L5 with none ticked.
  *   v1.0.0 — 2026-12-03 — Initial (wish-organismin-ja-ty-tilan-agenttis-nn-t-ja-kysy-ennen-kuin-toim).
  */
 import { registerOwner, setupOperator, type RegisteredOwner } from './helpers/owner-login.js';
@@ -48,7 +50,7 @@ await test('t01 setup: alice owns an organism with a document workspace, bob is 
     wsId = w.body.data.ws;
     const join = await json(`/v1/organisms/${orgId}/join`, { method: 'POST', headers: auth(bob.token), body: '{}' });
     assert(join.status < 300, `bob joins ${join.status} ${JSON.stringify(join.body.error ?? '')}`);
-    agent = await makeAgent(BASE, alice, ['organism:read', 'organism:write', 'memory:read', 'memory:write']);
+    agent = await makeAgent(BASE, alice, ['organism:read', 'organism:write', 'memory:read', 'memory:write', 'memory:delete']);
     ai = await openSession(BASE, agent.token, 'agent-policy');
 });
 
@@ -149,6 +151,32 @@ await test('t10 the node\'s floor holds where nothing else is set, and only tigh
     }
     const after = await callTool(ai, 'aimeat_workspace_write', { organism_id: plainOrg, ws: plainWs, space: 'notes', id: `free2-${stamp}`, value: { title: 't', markdown: 'x' } });
     assert(!after.isError, `without the floor: ${after.text.slice(0, 200)}`);
+});
+
+await test('t11 L5 still asks before a delete; with every always-ask box off nothing waits', async () => {
+    const o = await json('/v1/organisms', { method: 'POST', headers: auth(alice.token), body: JSON.stringify({ name: `Free ${stamp}`, type: 'project', join_policy: 'invite', visibility: 'private' }) });
+    const freeOrg = o.body.data.organism?.id ?? o.body.data.id;
+    const w = await json(`/v1/organisms/${freeOrg}/workspaces`, { method: 'POST', headers: auth(alice.token), body: JSON.stringify({ name: 'Notes', manifest: notesManifest }) });
+    const freeWs = w.body.data.ws;
+    const l5 = await json(`/v1/organisms/${freeOrg}`, { method: 'PUT', headers: auth(alice.token), body: JSON.stringify({ agent_policy: { level: 'L5' } }) });
+    assert(l5.status === 200, `L5 ${l5.status} ${JSON.stringify(l5.body.error ?? '')}`);
+    const on = (await json(`/v1/organisms/${freeOrg}`, { headers: auth(alice.token) })).body.data.agent_policy_settings;
+    assert(['structure', 'delete', 'send', 'pay'].every(a => on?.ask_acts?.[a]?.on === true), `every box on by default: ${JSON.stringify(on)}`);
+    const where = { organism_id: freeOrg, ws: freeWs };
+    const wr = await callTool(ai, 'aimeat_workspace_write', { ...where, space: 'notes', id: `gone-${stamp}`, value: { title: 't', markdown: 'x' } });
+    assert(!wr.isError, `L5 write: ${wr.text.slice(0, 200)}`);
+    const pub = await callTool(ai, 'aimeat_workspace_publish', { ...where, namespace: 'shared.notes', id: `gone-${stamp}` });
+    assert(!pub.isError, `L5 publish: ${pub.text.slice(0, 200)}`);
+    const held = await callTool(ai, 'aimeat_workspace_object_delete', { ...where, namespace: 'shared.notes', id: `gone-${stamp}` });
+    assert(held.isError && held.text.startsWith('AGENT_APPROVAL_REQUIRED'), `L5 with the default list holds a delete: ${held.text.slice(0, 200)}`);
+    const free = await json(`/v1/organisms/${freeOrg}`, { method: 'PUT', headers: auth(alice.token), body: JSON.stringify({ agent_policy: { always_ask: [] } }) });
+    assert(free.status === 200, `boxes off ${free.status} ${JSON.stringify(free.body.error ?? '')}`);
+    const off = (await json(`/v1/organisms/${freeOrg}`, { headers: auth(alice.token) })).body.data.agent_policy_settings;
+    assert(['structure', 'delete', 'send', 'pay'].every(a => off?.ask_acts?.[a]?.on === false) && off.always_ask?.length === 0, `every box off: ${JSON.stringify(off)}`);
+    const read = await callTool(ai, 'aimeat_workspace_read', where);
+    assert(read.data?.agent_policy?.asks_first?.length === 0, `nothing asks first: ${JSON.stringify(read.data?.agent_policy)}`);
+    const del = await callTool(ai, 'aimeat_workspace_object_delete', { ...where, namespace: 'shared.notes', id: `gone-${stamp}` });
+    assert(!del.isError, `the delete runs: ${del.text.slice(0, 200)}`);
 });
 
 finish();

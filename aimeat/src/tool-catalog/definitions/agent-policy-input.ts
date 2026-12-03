@@ -7,6 +7,7 @@
  * @structure AGENT_POLICY_ZOD · AGENT_POLICY_FIELD_DESCRIPTION
  * @usage agent_policy: { type: 'object', description: AGENT_POLICY_FIELD_DESCRIPTION('workspace'), zod: AGENT_POLICY_ZOD }
  * @version-history
+ *   v1.1.0 — 2026-12-03 — Says what the default list holds and how an organism frees every act.
  *   v1.0.0 — 2026-12-03 — Initial (wish-organismin-ja-ty-tilan-agenttis-nn-t-ja-kysy-ennen-kuin-toim).
  */
 import { z } from 'zod';
@@ -20,7 +21,10 @@ export const AGENT_POLICY_ZOD = z.object({
 export const AGENT_POLICY_FIELD_DESCRIPTION = (place: 'organism' | 'workspace'): string =>
     `The AI rules of this ${place}: { level, always_ask, rules }, each optional; a field left out keeps its value and null removes it. `
     + "level L1 to L5: which acts of an agent wait for a person first. L1 = every act; L2 = publishing, structure changes and higher; L3 (the default) = deleting, sending and paying; L4 and L5 = only the always_ask acts. "
-    + 'always_ask: acts that always wait whatever the level: write, publish, structure, delete, send, pay, or the classes destructive, egress, data-egress, spend, money, data-model-change, external-release; absent = the default list. '
+    + 'always_ask: acts that always wait whatever the level: write, publish, structure, delete, send, pay, or the classes destructive, egress, data-egress, spend, money, data-model-change, external-release; null = the default list, which holds structure, delete, send and pay. '
+    + (place === 'organism'
+        ? 'Every act free: { level: "L5", always_ask: [] }; nothing then waits for a person. '
+        : "A workspace's list is added to the organism's, so an empty list here frees nothing; set the organism's. ")
     + 'rules: written instructions every agent working here gets, one sentence each. '
     + (place === 'workspace'
         ? "A workspace's rules only tighten its organism's: its level counts when it is stricter, its always_ask list and its rules are added to the organism's. "

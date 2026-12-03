@@ -22913,6 +22913,14 @@
     "agentPolicySaved": "Tekoälyjen säännöt tallennettu",
     "agentPolicyFailed": "Tekoälyjen sääntöjä ei tallennettu.",
     "agentPolicyFloor": "Tämän AIMEATin ylläpitäjät pitävät jokaisen organismin tasolla {level} tai tiukempana. Tämän sivun taso pätee, kun se on tiukempi.",
+    "agentPolicyAllAllowed": "Taso L5 eikä yhtään ruutua valittuna: tämän organismin tekoälyt toimivat kysymättä ihmiseltä. Jos tekoäly yrittää antaa tekoälyille lisää vapautta, muutos odottaa ihmisen hyväksyntää.",
+    "alwaysAsk": "Kysy aina ihmiseltä ensin",
+    "alwaysAskActs": {
+      "structure": "Rakenteen muutos, kuten asetukset ja työtilat",
+      "delete": "Poistaminen",
+      "send": "Viestien tai tietojen lähettäminen ulos",
+      "pay": "Maksaminen tai rahan käyttö"
+    },
     "autonomyNotSet": "Ei asetettu: mikään ei odota",
     "agentPolicyTitle": "Tekoälyjen säännöt",
     "agentPolicyDesc": "Kuinka paljon tämän organismin tekoälyt saavat tehdä ennen kuin ihminen hyväksyy, ja mitkä säännöt ne saavat. Jokainen työtila pitää nämä ja voi vain lisätä niihin.",
@@ -33301,6 +33309,16 @@
         "ex2": "Vastaa suomeksi, ja pidä jokainen yhteenveto alle kymmenessä rivissä.",
         "ex3": "Älä koskaan kirjoita hintaa dokumenttiin ennen kuin myyntivastaava on vahvistanut sen.",
         "tip": "Kirjoita sääntö yhdeksi selkeäksi lauseeksi, jota tekoäly voi noudattaa. Jos säännön on pidettävä tekoälyn toimista riippumatta, se kuuluu autonomian tasoon tai aina odottaviin tekoihin, ei tänne."
+      },
+      "always_ask": {
+        "title": "Kysy aina ensin",
+        "short": "Teot, joita tekoäly ei tee täällä omin päin millään tasolla. Ihminen hyväksyy jokaisen ensin.",
+        "what": "Kun ruutu on valittuna, AIMEAT pysäyttää tekoälyn teon, kunnes ihminen hyväksyy sen. Tämä pätee jokaisella tasolla. Taso pysäyttää lisäksi omat tekonsa: tasolla L3 poisto, lähetys ja maksu odottavat aina, ja tasolla L2 myös julkaisu ja rakenteen muutos. Tasoilla L4 ja L5 odottavat vain valitut teot. Siksi tasolla L5 ilman valittuja ruutuja tekoälyt toimivat kysymättä. Työtila voi valita itselleen lisää ruutuja mutta ei vähemmän. Ruudut koskevat tekoälyagentteja. Ihmistä, joka työskentelee täällä itse, ne eivät pysäytä.",
+        "range": "Neljä ruutua, oletuksena kaikki valittuina. Ruudut näkyvät, kun taso on asetettu.",
+        "ex1": "Tiimi luottaa siihen, että tekoälyt siivoavat oikein: taso L4, poisto ei valittuna, maksu valittuna.",
+        "ex2": "Oma kokeilupaikka: taso L5 eikä yhtään ruutua valittuna, jolloin tekoäly tekee työtä pysähtymättä.",
+        "ex3": "Asiakasrekisteri: pidä kaikki ruudut valittuina, jolloin mitään ei lähde eikä poistu ilman sinua.",
+        "tip": "Poista valinta vain, jos väärän teon voi helposti korjata. Poiston voi usein palauttaa historiasta, mutta lähetettyä viestiä tai maksua ei saa takaisin."
       },
       "member_changes": {
         "title": "Hänen muutoksensa",

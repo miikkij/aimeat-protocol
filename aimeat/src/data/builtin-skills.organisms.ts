@@ -13,6 +13,7 @@
  * @structure ORGANISMS_SKILL_ENTRY
  * @usage import { ORGANISMS_SKILL_ENTRY } from './builtin-skills.organisms.js';
  * @version-history
+ *   2026-12-03 — The AI rules say what the default always_ask list holds and how an organism frees every act.
  *   2026-12-03 — "Who can see and change what" has the AI rules of an organism and a workspace:
  *     agent_policy, agent_policy in the reads, AGENT_APPROVAL_REQUIRED (services/organism/agent-policy.ts).
  *   2026-11-29 — "Who can see and change what" has an app's own join button: join_apps and
@@ -121,7 +122,8 @@ it connects to this node and finds it with \`aimeat_discover { scope: "shared" }
   (\`aimeat_organism_update { agent_policy: { level, always_ask, rules } }\`, the same field on
   \`aimeat_workspace_update\`). L1 holds every act, a draft too; L2 publishing, structure changes,
   deleting, sending and paying; L3 deleting, sending and paying; L4 and L5 only the \`always_ask\` acts.
-  The organism's rules hold in every workspace, a workspace only tightens them, and the node's
+  The default \`always_ask\` list holds structure changes, deleting, sending and paying; an organism the
+  person wants fully free is \`{ level: "L5", always_ask: [] }\`, and then nothing waits. The organism's rules hold in every workspace, a workspace only tightens them, and the node's
   operator may set a floor. Your read of the organism or workspace answers \`agent_policy\`: follow its
   \`rules\`, and expect the acts in \`asks_first\` to wait. A held call answers AGENT_APPROVAL_REQUIRED:
   tell your person where it waits; after they approve, make the same call again. A change you make that

@@ -54214,6 +54214,8 @@ paths:
                             properties:
                               level: { type: string, nullable: true }
                               always_ask: { type: array, nullable: true, items: { type: string } }
+                              always_ask_effective: { type: array, items: { type: string }, description: "The list that holds, the default one when always_ask is null." }
+                              ask_acts: { type: object, description: 'structure, delete, send and pay: each with the list names it is held under and whether one of them is on the list now.', additionalProperties: { type: object, properties: { names: { type: array, items: { type: string } }, on: { type: boolean } } } }
                               rules: { type: array, items: { type: string } }
                               node_floor: { type: object, properties: { level: { type: string, nullable: true }, always_ask: { type: array, items: { type: string } } } }
                           agent_policy:

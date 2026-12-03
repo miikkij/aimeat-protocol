@@ -21028,6 +21028,14 @@
     "agentPolicySaved": "Reglas de las IA guardadas",
     "agentPolicyFailed": "Las reglas de las IA no se guardaron.",
     "agentPolicyFloor": "Quienes gestionan este AIMEAT mantienen cada organismo en {level} o más estricto. Un nivel aquí cuenta cuando es más estricto.",
+    "agentPolicyAllAllowed": "Nivel L5 sin ninguna casilla marcada: las IA de este organismo actúan sin preguntar a una persona. Solo un cambio hecho por una IA que les dé más libertad espera a una persona.",
+    "alwaysAsk": "Preguntar siempre antes a una persona",
+    "alwaysAskActs": {
+      "structure": "Cambiar la estructura, como ajustes y espacios de trabajo",
+      "delete": "Borrar",
+      "send": "Enviar mensajes o datos fuera",
+      "pay": "Pagar o gastar dinero"
+    },
     "autonomyNotSet": "Sin fijar: nada espera",
     "agentPolicyTitle": "Reglas de las IA",
     "agentPolicyDesc": "Cuánto pueden hacer las IA que trabajan en este organismo antes de que una persona lo apruebe, y qué reglas reciben. Cada espacio de trabajo las mantiene y solo puede añadirles más.",
@@ -31100,6 +31108,16 @@
         "ex2": "Responde en finés y deja cada resumen en menos de diez líneas.",
         "ex3": "No pongas nunca un precio en un documento antes de que lo confirme el responsable de ventas.",
         "tip": "Escribe cada regla como una frase clara que una IA pueda seguir. Una regla que tiene que cumplirse haga lo que haga la IA va en el nivel de autonomía o en las acciones que siempre esperan, no aquí."
+      },
+      "always_ask": {
+        "title": "Preguntar siempre antes",
+        "short": "Acciones que una IA nunca hace aquí por su cuenta, sea cual sea el nivel. Una persona aprueba cada una antes.",
+        "what": "Con una casilla marcada, AIMEAT detiene esa acción de una IA hasta que una persona la aprueba, en cualquier nivel. El nivel detiene además otras acciones: en L3 borrar, enviar y pagar esperan siempre, y en L2 también publicar y cambiar la estructura. En L4 y L5 solo esperan las acciones marcadas, así que en L5 sin ninguna casilla marcada las IA de aquí actúan sin preguntar. Un espacio de trabajo puede marcar más casillas para sí, nunca menos. Las casillas valen para los agentes de IA; a una persona que trabaja aquí no la detienen.",
+        "range": "Cuatro casillas, todas marcadas por defecto. Aparecen cuando hay un nivel fijado.",
+        "ex1": "Un equipo que confía en que sus IA ordenen bien: L4, Borrar sin marcar, Pagar marcada.",
+        "ex2": "Tu propio lugar de pruebas: L5 sin ninguna casilla marcada, para que tu IA trabaje sin pararse.",
+        "ex3": "Un registro de clientes: deja todas las casillas marcadas, para que nada salga ni se borre sin ti.",
+        "tip": "Desmarca una casilla solo si una acción equivocada se corrige con facilidad. Un borrado a menudo se recupera del historial; un mensaje enviado o un pago no se pueden deshacer."
       },
       "member_changes": {
         "title": "Su cambio",

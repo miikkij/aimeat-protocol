@@ -37,6 +37,8 @@
  *   const held = await agentActHold(deps, caller, { orgId, wsId, act: 'write', parts: key, summary });
  *   if (held) → answer held.status with held.code, held.message and held.details
  * @version-history
+ *   v1.1.0 — 2026-12-03 — organismPolicySettings names the always-ask acts the settings page ticks
+ *     (always_ask_effective, ask_acts), so L5 with every box off lets an agent act unasked.
  *   v1.0.0 — 2026-12-03 — Initial (wish-organismin-ja-ty-tilan-agenttis-nn-t-ja-kysy-ennen-kuin-toim).
  */
 import type { Storage, PendingApprovalRecord } from '../../storage/interface.js';
@@ -259,14 +261,21 @@ export async function agentPolicyFields(deps: Deps, orgId: string, wsId?: string
  * set on the organism (not merged with a workspace or the node), and the node's floor beside it so the
  * page can say what the node holds. For an active member's read of the organism.
  */
+/** The acts the settings page offers as "always ask" boxes: the ones the default list holds. */
+const ASK_ACTS: AgentAct[] = ['structure', 'delete', 'send', 'pay'];
+
 export async function organismPolicySettings(deps: Deps, orgId: string): Promise<{ agent_policy_settings: Record<string, unknown> }> {
     const manifest = await readOrganismMetaValue(deps.storage, orgId, 'meta.manifest');
     const own = gatePolicyFromManifest(manifest);
     const node = nodeAgentPolicy(deps.config);
+    const effective = own.alwaysGate ?? DEFAULT_ALWAYS_GATE;
     return {
         agent_policy_settings: {
             level: own.autonomy ?? null,
             always_ask: own.alwaysGate ?? null,
+            always_ask_effective: effective,
+            /** The names each act the page lets a person tick is listed under; an act is on when one of its names is in the list. */
+            ask_acts: Object.fromEntries(ASK_ACTS.map(a => [a, { names: AGENT_ACTS[a].names, on: AGENT_ACTS[a].names.some(n => effective.includes(n)) }])),
             rules: agentRulesFromManifest(manifest),
             node_floor: { level: node.autonomy ?? null, always_ask: node.alwaysGate ?? [] },
         },

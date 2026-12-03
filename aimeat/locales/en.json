@@ -22147,6 +22147,14 @@
     "agentPolicySaved": "AI rules saved",
     "agentPolicyFailed": "The AI rules were not saved.",
     "agentPolicyFloor": "The people who run this AIMEAT hold every organism at {level} or stricter. A level here counts when it is stricter than that.",
+    "agentPolicyAllAllowed": "Level L5 and no box ticked: the AIs in this organism act without asking a person. Only a change by an AI that gives them more freedom waits for a person.",
+    "alwaysAsk": "Always ask a person first",
+    "alwaysAskActs": {
+      "structure": "Changing the structure, such as settings and workspaces",
+      "delete": "Deleting",
+      "send": "Sending messages or data out",
+      "pay": "Paying or spending money"
+    },
     "autonomyNotSet": "Not set: nothing waits",
     "agentPolicyTitle": "AI rules",
     "agentPolicyDesc": "How much the AIs working in this organism may do before a person approves, and the rules they get. Every workspace keeps these and may only add to them.",
@@ -32535,6 +32543,16 @@
         "ex2": "Answer in Finnish, and keep each summary under ten lines.",
         "ex3": "Never put a price in a document before the sales lead has confirmed it.",
         "tip": "Write a rule as one clear sentence an AI can follow. A rule that has to hold whatever the AI does belongs in the autonomy level or in the acts that always wait, not here."
+      },
+      "always_ask": {
+        "title": "Always ask first",
+        "short": "Acts an AI never does here on its own, whatever the level. A person approves each one first.",
+        "what": "When a box is ticked, AIMEAT holds that act of an AI until a person approves it, at every level. The level holds more acts on top: at L3 deleting, sending and paying always wait, and at L2 publishing and structure changes wait too. At L4 and L5 only the ticked acts wait, so at L5 with no box ticked the AIs here act without asking. A workspace may tick more boxes for itself, never fewer. The boxes apply to AI agents; a person who works here is not held.",
+        "range": "Four boxes, all ticked by default. They show when a level is set.",
+        "ex1": "A team that trusts its AIs to tidy up: L4, Deleting unticked, Paying ticked.",
+        "ex2": "Your own test place: L5 and no box ticked, so your AI works without stopping.",
+        "ex3": "A customer register: keep every box ticked, so nothing leaves and nothing is removed without you.",
+        "tip": "Untick a box only when a wrong act is easy to put right. A deletion can often be restored from history; a sent message or a payment cannot be taken back."
       },
       "member_changes": {
         "title": "Their change",
