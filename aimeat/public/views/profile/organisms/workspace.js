@@ -10,6 +10,8 @@
  * @structure PRIMARY_FIELD (const), Workspace
  * @usage import { Workspace } from '/views/profile/organisms/workspace.js';
  * @version-history
+ *   2026-12-03 — The level may be left not set (the organism's holds), and saving the settings no longer
+ *     writes L3 into a workspace that had no level.
  *   2026-12-03 — The settings take the workspace's written rules for its agents, one per line
  *     (manifest policy.agentRules, services/organism/agent-policy.ts).
  *   2026-11-27 — The cover's README, map and AI folds become one map of open rows (wsRows, for the
@@ -159,7 +161,7 @@ export function Workspace({ org, wsId, showToast, onBack, onBackToList, initialS
   const [showSettings, setShowSettings] = useState(false);
   const [sName, setSName] = useState('');
   const [sSummary, setSSummary] = useState('');
-  const [sAutonomy, setSAutonomy] = useState('L3');
+  const [sAutonomy, setSAutonomy] = useState('');   // '' = not set: the organism's level holds
   // The workspace's written rules for its agents, one per line (manifest policy.agentRules).
   const [sRules, setSRules] = useState('');
   // The generator (fresh-workspace + restructure) owns its own draft/paste state inside
@@ -599,7 +601,7 @@ export function Workspace({ org, wsId, showToast, onBack, onBackToList, initialS
     const sv = seededRef.current;
     const untouched = !sv || (sName === sv.name && sSummary === sv.summary && sAutonomy === sv.autonomy && sRules === sv.rules);
     if (untouched) {
-      const next = { name: ws.manifest.name || '', summary: ws.manifest.summary || '', autonomy: ws.manifest.policy?.agentAutonomy || 'L3', rules: rulesText(ws.manifest) };
+      const next = { name: ws.manifest.name || '', summary: ws.manifest.summary || '', autonomy: ws.manifest.policy?.agentAutonomy || '', rules: rulesText(ws.manifest) };
       setSName(next.name); setSSummary(next.summary); setSAutonomy(next.autonomy); setSRules(next.rules);
       seededRef.current = next;
     }
@@ -614,10 +616,10 @@ export function Workspace({ org, wsId, showToast, onBack, onBackToList, initialS
   // unsaved-changes indicator), Cancel resets the fields, and closing a dirty panel asks first.
   const wsDirty = !!ws?.manifest && (sName !== (ws.manifest.name || '')
     || sSummary !== (ws.manifest.summary || '')
-    || sAutonomy !== (ws.manifest.policy?.agentAutonomy || 'L3')
+    || sAutonomy !== (ws.manifest.policy?.agentAutonomy || '')
     || sRules !== rulesText(ws.manifest));
   const resetSettingsForm = () => {
-    const next = { name: ws?.manifest?.name || '', summary: ws?.manifest?.summary || '', autonomy: ws?.manifest?.policy?.agentAutonomy || 'L3', rules: rulesText(ws?.manifest) };
+    const next = { name: ws?.manifest?.name || '', summary: ws?.manifest?.summary || '', autonomy: ws?.manifest?.policy?.agentAutonomy || '', rules: rulesText(ws?.manifest) };
     setSName(next.name); setSSummary(next.summary); setSAutonomy(next.autonomy); setSRules(next.rules);
     seededRef.current = next;
   };
@@ -629,11 +631,14 @@ export function Workspace({ org, wsId, showToast, onBack, onBackToList, initialS
   const saveSettings = useCallback(async () => {
     setBusy(true);
     try {
+      // A level left "not set" is not written, so saving a name never turns AI rules on.
+      const rest = { ...(ws.manifest.policy || {}) };
+      delete rest.agentAutonomy;
       const m = {
         ...ws.manifest,
         name: sName.trim() || ws.manifest.name,
         summary: sSummary.trim(),
-        policy: { ...(ws.manifest.policy || {}), agentAutonomy: sAutonomy, agentRules: rulesOf(sRules) },
+        policy: { ...rest, ...(sAutonomy ? { agentAutonomy: sAutonomy } : {}), agentRules: rulesOf(sRules) },
         updatedAt: new Date().toISOString(),
       };
       await orgService.saveManifest(orgId, wsId, m);

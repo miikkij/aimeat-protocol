@@ -21036,7 +21036,8 @@
       "send": "Enviar mensajes o datos fuera",
       "pay": "Pagar o gastar dinero"
     },
-    "autonomyNotSet": "Sin fijar: nada espera",
+    "autonomyNotSet": "Sin fijar: las IA actúan sin preguntar",
+    "wsAutonomyNotSet": "Sin fijar: vale el nivel del organismo",
     "agentPolicyTitle": "Reglas de las IA",
     "agentPolicyDesc": "Cuánto pueden hacer las IA que trabajan en este organismo antes de que una persona lo apruebe, y qué reglas reciben. Cada espacio de trabajo las mantiene y solo puede añadirles más.",
     "autonomyHint": "Pauta para los agentes que trabajan aquí: L1 pregunta casi por todo, L5 actúa a su aire. La revisión de publicación (pestaña Revisión) sigue valiendo igual.",
@@ -31089,7 +31090,7 @@
         "title": "Autonomía de la IA (L1 cauta → L5 libre)",
         "short": "Cuánto pueden hacer los agentes de IA que trabajan aquí antes de que una persona lo apruebe. Con L1, cada acción espera aprobación; con L5, solo las acciones que siempre esperan.",
         "what": "AIMEAT detiene las acciones de un agente de IA aquí según su riesgo: escribir un borrador es riesgo bajo, publicar y cambiar la estructura son riesgo medio, y borrar, enviar y pagar son riesgo alto. El nivel decide cuáles esperan a una persona. Una acción detenida no se hace: AIMEAT crea una solicitud de aprobación, y la aprueba o la rechaza en la página del organismo la persona cuya IA la pidió, o un propietario o administrador del organismo. Tras la aprobación, la IA repite la misma llamada y la acción se hace una vez. Algunas acciones esperan siempre, en cualquier nivel: un cambio en el modelo de datos, una publicación hacia fuera, una salida de datos, un gasto de dinero, un borrado definitivo y una subida de la autonomía. El nivel del organismo vale en todos sus espacios de trabajo; el de un espacio de trabajo solo cuenta cuando es más estricto, y quienes gestionan este AIMEAT pueden fijar un mínimo que nada de aquí afloja. Si una IA cambia estas reglas para que las IA hagan más, el cambio espera siempre a una persona. Tus propias acciones, y lo que una aplicación hace con sus propias herramientas, no se detienen. La revisión antes de publicar, en la pestaña Revisión, es un ajuste aparte y vale en todos los niveles.",
-        "range": "L1, L2, L3, L4 o L5. Si no hay reglas de IA fijadas aquí, en el organismo ni por quienes gestionan este AIMEAT, nada espera. Si hay reglas sin nivel, vale L3.",
+        "range": "L1, L2, L3, L4 o L5. Si no hay reglas de IA fijadas aquí, en el organismo ni por quienes gestionan este AIMEAT, las IA actúan sin preguntar. Si hay reglas sin nivel, vale L3.",
         "lowLabel": "Más aprobaciones",
         "highLabel": "Menos aprobaciones",
         "low": "L1: cada acción de una IA espera a una persona, también un borrador. L2: esperan publicar, cambiar la estructura y las acciones de riesgo alto; los borradores se escriben al momento.",

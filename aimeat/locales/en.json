@@ -22155,7 +22155,8 @@
       "send": "Sending messages or data out",
       "pay": "Paying or spending money"
     },
-    "autonomyNotSet": "Not set: nothing waits",
+    "autonomyNotSet": "Not set: AIs act without asking",
+    "wsAutonomyNotSet": "Not set: the organism's level holds",
     "agentPolicyTitle": "AI rules",
     "agentPolicyDesc": "How much the AIs working in this organism may do before a person approves, and the rules they get. Every workspace keeps these and may only add to them.",
     "autonomyHint": "Guidance for agents working here: L1 asks before nearly everything, L5 acts freely. The publish review (Review tab) still applies regardless.",
@@ -32524,7 +32525,7 @@
         "title": "AI autonomy (L1 cautious → L5 free)",
         "short": "How much the AI agents working here may do before a person approves. At L1 every act waits for approval; at L5 only the acts that always wait.",
         "what": "AIMEAT holds an AI agent's acts here by their risk: writing a draft is low risk, publishing and changing the structure are medium, and deleting, sending and paying are high. The level decides which of them wait for a person. A held act does not happen: AIMEAT files an approval, and the person whose AI asked, or an owner or admin of the organism, approves or declines it on the organism's page. After the approval the AI makes the same call again, and it then runs once. Some acts always wait, at every level: a change to the data model, a release to the outside, data leaving, spending money, deleting for good, and raising the autonomy. The organism's level holds in all its workspaces; a workspace's level counts only when it is stricter, and the people who run this AIMEAT may set a floor that nothing here loosens. An AI that changes these rules to let AIs do more always waits for a person. Your own acts, and what an app does through its own tools, are not held. The publish review on the Review tab is a separate setting and applies at every level.",
-        "range": "L1, L2, L3, L4 or L5. With no AI rules set here, in the organism or by the people who run this AIMEAT, nothing waits. When rules are set without a level, L3 applies.",
+        "range": "L1, L2, L3, L4 or L5. With no AI rules set here, in the organism or by the people who run this AIMEAT, AIs act without asking. When rules are set without a level, L3 applies.",
         "lowLabel": "More approvals",
         "highLabel": "Fewer approvals",
         "low": "L1: every act of an AI waits for a person, a draft too. L2: publishing, structure changes and the high-risk acts wait; drafts are written at once.",

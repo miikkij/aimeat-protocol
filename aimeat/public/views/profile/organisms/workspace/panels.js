@@ -10,6 +10,7 @@
  * @structure renderSpacesAdd, renderSettingsPanel, renderShareTab, renderReviewTab, renderActivityTab
  * @usage import { renderSettingsPanel } from '/views/profile/organisms/workspace/panels.js';
  * @version-history
+ *   v2.28.0 -- 2026-12-03 -- The autonomy level offers "not set: the organism's level holds".
  *   v2.27.0 -- 2026-12-03 -- The workspace's written rules for its agents under the autonomy level
  *     (workspace.agent_rules), one per line.
  *   v2.26.1 -- 2026-11-27 -- No emoji: How editing works here and Restructure say their words alone;
@@ -135,7 +136,7 @@ export function renderSettingsPanel(ctx) {
         <${Space} above="large"><${Label} block>${t('organisms.formAgentPolicy') || 'Agent policy'}<//><//>
         <${Select} label=${t('organisms.autonomy') || 'AI autonomy (L1 cautious → L5 free)'} value=${sAutonomy} onChange=${setSAutonomy}
           help="workspace.autonomy"
-          options=${['L1', 'L2', 'L3', 'L4', 'L5'].map(l => [l, `${l}: ${t(`organisms.autonomyLevels.${l}`) || ''}`])} />
+          options=${[['', t('organisms.wsAutonomyNotSet')], ...['L1', 'L2', 'L3', 'L4', 'L5'].map(l => [l, `${l}: ${t(`organisms.autonomyLevels.${l}`) || ''}`])]} />
         <${TextArea} label=${t('organisms.agentRules')} rows=${4} value=${sRules} onInput=${setSRules}
           help="workspace.agent_rules" placeholder=${t('organisms.agentRulesPlaceholder')} />
 

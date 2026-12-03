@@ -22921,7 +22921,8 @@
       "send": "Viestien tai tietojen lähettäminen ulos",
       "pay": "Maksaminen tai rahan käyttö"
     },
-    "autonomyNotSet": "Ei asetettu: mikään ei odota",
+    "autonomyNotSet": "Ei asetettu: tekoäly toimii kysymättä",
+    "wsAutonomyNotSet": "Ei asetettu: organismin taso pätee",
     "agentPolicyTitle": "Tekoälyjen säännöt",
     "agentPolicyDesc": "Kuinka paljon tämän organismin tekoälyt saavat tehdä ennen kuin ihminen hyväksyy, ja mitkä säännöt ne saavat. Jokainen työtila pitää nämä ja voi vain lisätä niihin.",
     "autonomyHint": "Ohje täällä toimiville agenteille: L1 kysyy lähes kaikesta, L5 toimii vapaasti. Julkaisujen tarkastus (Tarkastus-välilehti) pätee silti aina.",
@@ -33290,7 +33291,7 @@
         "title": "Tekoälyn autonomia (L1 varovainen → L5 vapaa)",
         "short": "Kuinka paljon täällä toimivat agentit saavat tehdä ennen kuin ihminen hyväksyy. L1:llä jokainen teko odottaa hyväksyntää, L5:llä vain ne teot, jotka odottavat aina.",
         "what": "AIMEAT pysäyttää agentin teot täällä niiden riskin mukaan. Luonnoksen kirjoitus on pieni riski. Julkaisu ja rakenteen muutos ovat keskisuuri riski. Poisto, lähetys ja maksu ovat suuri riski. Taso ratkaisee, mitkä teot odottavat ihmistä. Pysäytetty teko ei tapahdu. AIMEAT tekee hyväksyntäpyynnön, ja sen hyväksyy tai hylkää organismin sivulla se ihminen, jonka tekoäly pyysi, tai organismin omistaja tai ylläpitäjä. Hyväksynnän jälkeen tekoäly tekee saman kutsun uudelleen, ja teko tehdään kerran. Jotkin teot odottavat aina tasosta riippumatta: tietomallin muutos, julkaisu ulos, tiedon lähtö, rahan käyttö, lopullinen poisto ja autonomian nosto. Organismin taso pätee sen kaikissa työtiloissa. Työtilan taso pätee vain, kun se on tiukempi. Tämän AIMEATin ylläpitäjät voivat asettaa alarajan, jota mikään täällä ei löysennä. Jos tekoäly muuttaa näitä sääntöjä niin, että tekoälyt saavat tehdä enemmän, muutos odottaa aina ihmistä. Sinun omat tekosi ja sovelluksen omien työkalujen teot eivät pysähdy. Tarkastus-välilehden julkaisun tarkistus on erillinen asetus, ja se pätee kaikilla tasoilla.",
-        "range": "L1, L2, L3, L4 tai L5. Jos tähän, organismiin tai tämän AIMEATin ylläpitoon ei ole asetettu tekoälyjen sääntöjä, mikään ei odota. Jos säännöt on asetettu ilman tasoa, pätee L3.",
+        "range": "L1, L2, L3, L4 tai L5. Jos tähän, organismiin tai tämän AIMEATin ylläpitoon ei ole asetettu tekoälyjen sääntöjä, tekoäly toimii kysymättä. Jos säännöt on asetettu ilman tasoa, pätee L3.",
         "lowLabel": "Enemmän hyväksyntöjä",
         "highLabel": "Vähemmän hyväksyntöjä",
         "low": "L1: jokainen tekoälyn teko odottaa ihmistä, myös luonnos. L2: julkaisu, rakenteen muutos ja suuren riskin teot odottavat. Luonnokset kirjoitetaan heti.",
