@@ -1,5 +1,9 @@
 # AIMEAT Core 2026-11: conformance evidence for the reference node
 
+> Historical document.
+>
+> **Continued in the [evidence for Core 2026-12](AIMEAT-Core-2026-12-evidence.md)** from 2026-12-03, when Core 2026-12 replaced 2026-11. This file is not updated after that date; a requirement's later status is in the 2026-12 file, under the same id.
+
 **For:** [AIMEAT Core 2026-11](AIMEAT-Core-2026-11.md), which is normative since node 4.0.0 (released 2026-10-13).
 **Checked against:** `origin/main` at `9902b6287` (node 3.26.1), 2026-10-12, with the updates below for what closed after that. Paths are relative to the repository root. A line number is where the behaviour is, read from the file; a few rows say "not verified" where nobody read every code path.
 **Gaps and the wish bucket:** every gap names the wish in the Lifecycle Central wish bucket (organism AIMEAT CODING CENTRAL, workspace `ws-mtemu9rieuk`) that tracks the fix. The list is at the end.

@@ -16,7 +16,7 @@ AIMEAT multiplies what AI can do and makes those powers easy to use, so people a
 | MCP server | The interface for AI clients (Claude, ChatGPT, Cursor, VS Code and others) | `aimeat/src/mcp/index.ts`, `aimeat/src/tool-catalog/definitions.ts` |
 | REST API | The documented HTTP contract | `openapi.yaml` |
 | CLI | `aimeat start`, `aimeat init`, `aimeat validate`, `aimeat connect` and others | `aimeat/bin/aimeat.ts` |
-| Protocol specification | AIMEAT Core, normative since node 4.0.0 | `docs/AIMEAT-Core-2026-11.md`, `docs/AIMEAT-Platform-reference.md` |
+| Protocol specification | AIMEAT Core, normative since node 4.0.0; edition 2026-12 since 2026-12-03 | `docs/AIMEAT-Core-2026-12.md`, `docs/AIMEAT-Platform-reference.md` |
 | CrewAI package | A Python package that connects CrewAI agents to a node, with its own version line | `python/aimeat-crewai/pyproject.toml` |
 | Desktop app | A packaged personal node, with its own version line | `aimeat-desktop/package.json` |
 

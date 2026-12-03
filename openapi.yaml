@@ -59,8 +59,9 @@ info:
 
     ## Versions and removals
     `info.version` is the node's software version. `x-aimeat-protocol` names the edition of AIMEAT
-    Core this contract is written to (docs/AIMEAT-Core-2026-11.md); a node states it in discovery as
-    `protocol_version` from node 4.0.0, the release in which that edition became normative.
+    Core this contract is written to (docs/AIMEAT-Core-2026-12.md); a node states it in discovery as
+    `protocol_version` from node 4.0.0, the release in which Core became normative, and lists the
+    earlier editions whose peers it accepts in `protocol_versions_accepted` (`2026-11`).
     A form that a release removes is refused from that release whatever the node's configuration
     says. Before it, each use is answered with `Deprecation: true`, `X-AIMEAT-Removed-In: <release>`
     and, where one exists, `Link: <successor>; rel="successor-version"`, and is counted in
@@ -77,7 +78,7 @@ info:
     5.0.0: `sharing.morsel_price` on a knowledge package and `cost.morsels` on a capability, the old
     names of `toll_morsels`.
   version: 4.5.0
-  x-aimeat-protocol: '2026-11'
+  x-aimeat-protocol: '2026-12'
   contact:
     name: Jouni Miikki
     email: jouni.miikki@overscalesolutions.com
@@ -36745,24 +36746,27 @@ paths:
       operationId: nodeDiscovery
       summary: Node discovery endpoint
       description: |
-        Standard well-known endpoint for AIMEAT node discovery (AIMEAT Core 2026-11 DISC-01). No
+        Standard well-known endpoint for AIMEAT node discovery (AIMEAT Core 2026-12 DISC-01). No
         authentication. `data` contains `node_id`, `type`, `protocol` (`aimeat`), `version` (the API
         path version, `v1`), `software_version`, `public_key` (the node's Ed25519 key, base64),
         `public_keys` (every signing key of the node, each `{ alg, public_key, kid? }`: `Ed25519`, and
         from 2026-12-03 `ML-DSA-65`, base64 of its 1952 raw bytes with its RFC 7638 thumbprint as `kid`;
         a hybrid signature carries one signature by each), the capability set, the federation
-        settings and `endpoints`. From node 4.0.0 it also includes `protocol_version` (`2026-11`) and
-        `profiles` (the Core profiles the node claims) and `profile_gaps` (for each claimed profile
+        settings and `endpoints`. From node 4.0.0 it also includes `protocol_version` (`2026-12` since
+        2026-12-03, `2026-11` before), `protocol_versions_accepted` (the earlier editions whose peers
+        the node hears: `["2026-11"]`), `profiles` (the Core profiles the node claims, Post-quantum
+        among them) and `profile_gaps` (for each claimed profile
         with a requirement the node does not meet yet, the requirement ids, e.g.
         `{"Base": ["AUTH-06"]}`; Core §0.3: a client reads a listed requirement as not met); before
-        4.0.0 all three are left out, because a 3.x node does not yet keep the edition's removals. `payment_bindings` lists the payment
+        4.0.0 all four are left out, because a 3.x node does not yet keep the 2026-11 removals. `payment_bindings` lists the payment
         bindings the node accepts (`stripe`, `invoice`, `ucp`, `acp`, `x402`), empty while commerce
         is off. `endpoints.mcp` is the MCP endpoint. `endpoints.auth` is a string, as it has been
         since v1 began: the owner sign-in, `/v1/ghii/login` (until 2026-10-12 it named
         `/v1/auth/token`, whose owner branch 4.0.0 removes). `endpoints.sign_in` is an object naming
         each way to get a token: `owner_password`, `owner_refresh`, `agent_device_authorization`,
         `agent_device_token`, `agent_token_renewal` and `mcp_oauth_metadata`. The bootstrap document (`GET /`) includes the
-        same `protocol_version`, `profiles`, `profile_gaps` and `payment_bindings` in `this_node`.
+        same `protocol_version`, `protocol_versions_accepted`, `profiles`, `profile_gaps` and
+        `payment_bindings` in `this_node`.
       tags: [Catalogue]
       responses:
         '200':

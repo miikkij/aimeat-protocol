@@ -112,7 +112,7 @@ The MIT licence is there so that anyone can continue the software: an organisati
 | The hooks | Lint and type checks before a commit, a boot check before a push, a commit message check | `.githooks/pre-commit`, `.githooks/pre-push`, `.githooks/commit-msg` |
 | The tests | E2E suites run on both databases, PostgreSQL and SQLite, the security guard tier (`pnpm test:e2e:guards:postgres-kysely`), and the unit tests | `aimeat/test/`, [testing requirements](../coding-guidelines/testing-requirements.md), [verification matrix](../security/verification-matrix.md) |
 | CI | The same checks and CodeQL on every push, dependency review on pull requests, and a scheduled vulnerability scan | `.github/workflows/ci.yml`, `.github/workflows/codeql.yml`, `.github/workflows/dependency-review.yml`, `.github/workflows/vulnerability-scan.yml` |
-| The contract | The API contract and the protocol specification | `openapi.yaml`, `docs/AIMEAT-Core-2026-11.md` |
+| The contract | The API contract and the protocol specification | `openapi.yaml`, `docs/AIMEAT-Core-2026-12.md` |
 | The record of what each page of this package claims | The pages are tied to the code they describe, and the check names the page when that code changes | `aimeat/security/it-adoption-reviews.json`, `aimeat/scripts/check-it-adoption.ts` |
 
 The steps:

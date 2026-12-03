@@ -12,12 +12,14 @@
  *   - FED-13: a public node refuses a plain-http peer address from 4.0.0; a local node takes it.
  *   - PROV-07: a public node records provenance from 4.0.0 whatever AIMEAT_AI_PROVENANCE says; a
  *     local node keeps the switch.
- *   - DISC-01: /.well-known/aimeat and the bootstrap document's this_node state protocol_version
- *     2026-11 and the claimed profiles from 4.0.0 and leave both out before it; endpoints.auth names
+ *   - DISC-01, DISC-02: /.well-known/aimeat and the bootstrap document's this_node state
+ *     protocol_version 2026-12 (the edition since 2026-12-03), protocol_versions_accepted [2026-11]
+ *     and the claimed profiles from 4.0.0, and leave them out before it; endpoints.auth names
  *     the current ways in, not /v1/auth/token alone; the payment bindings are listed (DISC-05).
  *   - The MCP serverInfo.version is the node's software version.
  * @usage cd aimeat && pnpm exec vitest run test/unit/core-2026-11-from-4-0-0.test.ts
  * @version-history
+ *   v1.1.0 — 2026-12-03 — Discovery states Core 2026-12, accepts 2026-11 and claims Post-quantum.
  *   v1.0.0 — 2026-10-12 — Initial (wish-core-2026-11-gaps-with-no-wish-consent-reach-local-discovery,
  *     wish-core-luonnoksen-pienemm-t-aukot-tilin-poisto-peerit-http-ll-, wish-discovery-ei-mainosta-vanhaa-kirjautumista-well-known-aimeat).
  */
@@ -228,13 +230,15 @@ describe('provenance recording on a public node (PROV-07)', () => {
 });
 
 describe('discovery (DISC-01, DISC-05)', () => {
-    it('4.0.0 states protocol_version 2026-11 and the profiles, in /.well-known/aimeat and in GET / this_node', async () => {
+    it('4.0.0 states protocol_version 2026-12, accepts 2026-11, and states the profiles, in /.well-known/aimeat and in GET / this_node', async () => {
         v.version = NEW;
         const wk = (await call('GET', '/.well-known/aimeat')).body.data;
-        expect(wk.protocol_version).toBe('2026-11');
-        expect(wk.profiles).toEqual(expect.arrayContaining(['Base', 'MCP', 'Collaboration', 'Pacing', 'Transparency', 'Federation', 'Agent Keys', 'Classification']));
+        expect(wk.protocol_version).toBe('2026-12');
+        expect(wk.protocol_versions_accepted).toEqual(['2026-11']);
+        expect(wk.profiles).toEqual(expect.arrayContaining(['Base', 'MCP', 'Collaboration', 'Pacing', 'Transparency', 'Federation', 'Agent Keys', 'Classification', 'Post-quantum']));
         const root = (await call('GET', '/', undefined, { Accept: 'application/json' })).body.data.this_node;
         expect(root.protocol_version).toBe(wk.protocol_version);
+        expect(root.protocol_versions_accepted).toEqual(wk.protocol_versions_accepted);
         expect(root.profiles).toEqual(wk.profiles);
         expect(root.payment_bindings).toEqual(wk.payment_bindings);
     });
@@ -243,6 +247,7 @@ describe('discovery (DISC-01, DISC-05)', () => {
         v.version = OLD;
         const wk = (await call('GET', '/.well-known/aimeat')).body.data;
         expect(wk).not.toHaveProperty('protocol_version');
+        expect(wk).not.toHaveProperty('protocol_versions_accepted');
         expect(wk).not.toHaveProperty('profiles');
         const root = (await call('GET', '/', undefined, { Accept: 'application/json' })).body.data.this_node;
         expect(root).not.toHaveProperty('protocol_version');

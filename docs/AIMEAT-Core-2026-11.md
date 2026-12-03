@@ -2,6 +2,10 @@
 
 **AI Memory Exchange and Action Transfer: the Core protocol**
 
+> Historical document.
+>
+> **Superseded on 2026-12-03 by [AIMEAT Core 2026-12](AIMEAT-Core-2026-12.md)**, which keeps every requirement below with the same id and meaning and adds the optional Post-quantum profile. A node of 2026-12 accepts messages from a node of this edition. This text stays as published, with its errata.
+
 | | |
 |---|---|
 | Status | Current. Normative since node 4.0.0 (released 2026-10-13). A node from that release reports `protocol_version` `2026-11` in discovery. |
@@ -1147,7 +1151,7 @@ One line per requirement. The profile column says which profile the line belongs
 | SEC-07 | 12 | Base | Principals' secrets encrypted at rest and never returned |
 | SEC-08 | 12 | Base | A resolved security profile; public values as defaults |
 
-Totals: 209 lines. 205 contain at least one MUST or MUST NOT; 4 are SHOULD only (AUTHZ-17, PROV-14, MCP-08, MCP-12).
+Totals: 214 lines. 210 contain at least one MUST or MUST NOT; 4 are SHOULD only (AUTHZ-17, PROV-14, MCP-08, MCP-12). ([Erratum E2](AIMEAT-Core-2026-11-errata.md))
 
 ---
 

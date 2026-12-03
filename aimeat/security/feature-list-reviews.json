@@ -44,7 +44,7 @@
       "digest": "sha256:da6052fa743c8788ec8cefe5"
     },
     "3. Agents and machine identity": {
-      "reviewedOn": "2026-11-28",
+      "reviewedOn": "2026-12-03",
       "watches": [
         "aimeat/src/routes/agents/device-auth.ts",
         "aimeat/src/routes/agents/rekey.ts",
@@ -65,7 +65,7 @@
         "aimeat/src/routes/docsign-wallet.ts",
         "aimeat/src/services/agent/sign-in-text.ts"
       ],
-      "digest": "sha256:582c3e5245867620e679af43"
+      "digest": "sha256:3c74b331ccc4f20537284177"
     },
     "4. Access, consent and sharing": {
       "reviewedOn": "2026-12-01",
@@ -403,7 +403,7 @@
         "aimeat/src/mcp/oauth-metadata.ts",
         "aimeat/src/routes/odata.ts"
       ],
-      "digest": "sha256:8dc36fa0d70fe6a9b9e9cae1"
+      "digest": "sha256:a20961afb33719ab9c7b3f01"
     },
     "22. Companion projects": {
       "reviewedOn": "2026-11-23",
@@ -867,7 +867,7 @@
     },
     "3. Agents and machine identity": {
       "aimeat/src/routes/agents/device-auth.ts": "6b07804216f48974",
-      "aimeat/src/routes/agents/rekey.ts": "b3f2c5f9f467a742",
+      "aimeat/src/routes/agents/rekey.ts": "87322ba718ad8469",
       "aimeat/src/routes/agents/avatar.ts": "3763b0fbaf724693",
       "aimeat/src/routes/agents/permission-allow.ts": "f5698f57173a2cb5",
       "aimeat/src/services/agent/refusals.ts": "f8353846562df23f",
@@ -1310,7 +1310,7 @@
       "aimeat/src/services/single-use-tickets.ts": "294c96016dcf0222"
     },
     "21. Standards the node speaks": {
-      "aimeat/security/protocol-versions.json": "73305755a3ef4fd2",
+      "aimeat/security/protocol-versions.json": "8781af4f02bbf177",
       "aimeat/src/routes/wellknown.ts": "468537046b0e265d",
       "aimeat/src/routes/a2a.ts": "76914839c2692535",
       "aimeat/src/routes/agui.ts": "2331f91b0ce3eb0b",

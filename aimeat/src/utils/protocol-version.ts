@@ -17,6 +17,8 @@
  * Within one format the numbers compare as numbers; across formats a later format is the newer one.
  *
  * @version-history
+ *   v1.2.0 — 2026-12-03 — CORE_PROTOCOL_VERSION is 2026-12 (the Post-quantum profile), and
+ *     CORE_PROTOCOL_VERSIONS_ACCEPTED lists 2026-11 (DISC-02). Parsing is unchanged.
  *   v1.1.0 — 2026-10-12 — CORE_PROTOCOL_VERSION, the edition this node states in discovery from node
  *     4.0.0 (services/core-discovery.ts, Core 2026-11 DISC-01). security/protocol-versions.json row
  *     `aimeat-core` holds it to the openapi.yaml `x-aimeat-protocol`. Parsing is unchanged.
@@ -28,8 +30,15 @@
 /** What a peer that states no protocol version speaks: every node before the field existed. */
 export const DEFAULT_PROTOCOL_VERSION = 'v1';
 
-/** The AIMEAT Core edition this implementation is written to (docs/AIMEAT-Core-2026-11.md). */
-export const CORE_PROTOCOL_VERSION = '2026-11';
+/** The AIMEAT Core edition this implementation is written to (docs/AIMEAT-Core-2026-12.md). */
+export const CORE_PROTOCOL_VERSION = '2026-12';
+
+/**
+ * The earlier editions whose peers this node accepts messages from (Core DISC-02). 2026-12 only adds
+ * the optional Post-quantum profile, and a peer that never signed with ML-DSA-65 is still heard on
+ * Ed25519 (PQ-07), so a peer on 2026-11 is accepted.
+ */
+export const CORE_PROTOCOL_VERSIONS_ACCEPTED: readonly string[] = ['2026-11'];
 
 const API_TAG = /^v(\d{1,4})$/i;
 const RFC_NUMBER = /^(\d{1,4})(?:\.(\d{1,4}))?(?:\.(\d{1,4}))?$/;

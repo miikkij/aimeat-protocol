@@ -116,16 +116,16 @@
     {
       "id": "aimeat-core",
       "name": "AIMEAT Core",
-      "spec": "docs/AIMEAT-Core-2026-11.md",
-      "weDeclare": "2026-11",
+      "spec": "docs/AIMEAT-Core-2026-12.md",
+      "weDeclare": "2026-12",
       "declaredIn": [
         { "file": "src/utils/protocol-version.ts", "template": "export const CORE_PROTOCOL_VERSION = '{version}';" },
         { "file": "../openapi.yaml", "template": "x-aimeat-protocol: '{version}'" }
       ],
-      "current": "2026-11",
-      "verifiedOn": "2026-10-12",
+      "current": "2026-12",
+      "verifiedOn": "2026-12-03",
       "verdict": "current",
-      "note": "Our own protocol, normative from node 4.0.0 (it was a Draft before that release). Discovery (/.well-known/aimeat and GET / this_node) states protocol_version 2026-11 and the claimed profiles from node 4.0.0 and leaves both out before it (services/core-discovery.ts CORE_PROTOCOL_FROM), because a 3.x node does not yet keep the edition's removals. Ruling decision-core-2026-11-avoimet-kysymykset-ja-agenttien-automaattinen-l Q2. A new edition moves both declaration sites together; docs/AIMEAT-Core-2026-11-evidence.md says which requirements the node meets."
+      "note": "Our own protocol. Edition 2026-11 became normative with node 4.0.0; edition 2026-12, published 2026-12-03, is 2026-11 plus the optional Post-quantum profile. Discovery (/.well-known/aimeat and GET / this_node) states protocol_version 2026-12, protocol_versions_accepted [2026-11] and the claimed profiles from node 4.0.0 and leaves them out before it (services/core-discovery.ts CORE_PROTOCOL_FROM), because a 3.x node does not yet keep the 2026-11 removals. Ruling decision-core-2026-11-avoimet-kysymykset-ja-agenttien-automaattinen-l Q2. A new edition moves both declaration sites together; docs/AIMEAT-Core-2026-12-evidence.md says which requirements the node meets."
     }
   ]
 }

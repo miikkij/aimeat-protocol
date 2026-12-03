@@ -9,6 +9,7 @@
  * @structure registerRekeyRoute(router, config, storage)
  * @usage registerRekeyRoute(router, config, storage) inside registerManagementRoutes (./management.ts).
  * @version-history
+ *   2026-12-03 — The rekey clears the agent's ML-DSA-65 pin with its old Ed25519 key (Core 2026-12 PQ-10).
  *   2026-11-26 — An agent an operator service made, required or not, is not rekeyed by the person: 403
  *     OPERATOR_SERVICE_KEY (services/operator-services/service-key.ts).
  *   2026-11-04 — The running connector tunnel manager is read from nodeContext() (services/node-context.ts) in place of
@@ -60,7 +61,10 @@ export function registerRekeyRoute(router: Router, config: AimeatConfig, storage
     // credentialsValidAfter: an agent credential issued before this instant is refused on every
     // request (auth/agent-alive.ts). An MCP OAuth access token carries no session id, so this stamp is
     // what ends it; the session rows below end the rest.
-    await storage.updateAgent(gaii, { publicKey: keyPair.publicKey, credentialsValidAfter: new Date().toISOString() });
+    // A new Ed25519 key drops the ML-DSA-65 pin of the old one (Core 2026-12 PQ-10), as enrolment does
+    // (routes/agents-v2/enrolment.ts): a pin left in place would hold the agent to a key the new one
+    // never signed with.
+    await storage.updateAgent(gaii, { publicKey: keyPair.publicKey, pqPublicKey: null, pqPinnedAt: null, credentialsValidAfter: new Date().toISOString() });
     // The tokens issued before the rekey stop now. A key is rotated because the old one may have
     // leaked, and the answer below, openapi.yaml and the feature list all say they are invalidated;
     // they worked until they expired (feature-list audit row 34).

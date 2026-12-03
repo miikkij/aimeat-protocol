@@ -8,6 +8,7 @@
  *   evidence file, written against 3.26.1, still counted 31 gaps.
  * @usage pnpm exec vitest run test/unit/core-open-requirements.test.ts
  * @version-history
+ *   v1.1.0 — 2026-12-03 — Reads the evidence of Core 2026-12, the edition discovery states.
  *   v1.0.0 — 2026-10-16 — Initial (QA audit D3-06).
  */
 import { describe, it, expect } from 'vitest';
@@ -15,7 +16,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { CORE_OPEN_REQUIREMENTS, coreDiscoveryFields } from '../../src/services/core-discovery.js';
 
-const EVIDENCE = readFileSync(join(process.cwd(), '..', 'docs', 'AIMEAT-Core-2026-11-evidence.md'), 'utf8');
+const EVIDENCE = readFileSync(join(process.cwd(), '..', 'docs', 'AIMEAT-Core-2026-12-evidence.md'), 'utf8');
 
 /** The item numbers a sentence like "Items 1 to 9, 12 to 14, 16 and 28 are closed" names. */
 function closedItems(text: string): Set<number> {

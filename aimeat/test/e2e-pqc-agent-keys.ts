@@ -16,10 +16,13 @@
  *     the same assertion then passes with its own assertion_pq.
  *   - The token minted on the hybrid path is an agent's token and nothing more: an operator route
  *     refuses it (403).
+ *   - The owner's rekey gives the agent a new Ed25519 key and clears the ML-DSA-65 pin of the old one
+ *     (Core 2026-12 PQ-10; routes/agents/rekey.ts).
  *   The agent record is written to the node's storage as enrolment writes it (identityVersion 2, its
  *   Ed25519 key pinned), so the exchange runs through the real route over HTTP without a tunnel.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-pqc-agent-keys
  * @version-history
+ *   v1.1.0 — 2026-12-03 — The rekey clears the pin (PQ-10); red before routes/agents/rekey.ts cleared it.
  *   v1.0.0 — 2026-12-03 — Initial (wish-core-a-key-names-its-algorithm-and-the-node-signs-with-hybri).
  */
 import type { Server } from 'node:http';
@@ -114,6 +117,14 @@ try {
     const admin = await N.json('/v1/admin/config', { headers: auth(r.body.access_token) });
     assert(admin.status === 403, `an agent token on an operator route: ${admin.status}`);
     expectRefusal(admin, 403);
+  });
+
+  await test('the owner\'s rekey gives the agent a new Ed25519 key and clears its ML-DSA-65 pin (PQ-10)', async () => {
+    const r = await N.json(`/v1/agents/${encodeURIComponent(gaii)}/rekey`, { method: 'POST', headers: auth(N.ownerToken) });
+    assert(r.status === 200, `rekey: ${r.status} ${JSON.stringify(r.body?.error)}`);
+    const rec = await N.storage.getAgent(gaii);
+    assert(rec?.publicKey !== ed.publicKey, 'the agent has a new Ed25519 key');
+    assert(rec?.pqPublicKey == null && rec?.pqPinnedAt == null, `the pin of the old key is cleared: ${rec?.pqPublicKey ? 'still pinned' : 'cleared'}`);
   });
 } finally {
   for (const s of servers) await new Promise<void>(r => s.close(() => r()));
