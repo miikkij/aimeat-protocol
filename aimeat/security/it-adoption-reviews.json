@@ -77,7 +77,7 @@
         "aimeat/src/services/operator-services/required-restore.ts",
         "aimeat/src/services/operator-services/pending.ts"
       ],
-      "digest": "sha256:47c0a689849d019a38f2b1a9"
+      "digest": "sha256:55eaf5ad587fd60685d101dc"
     },
     "05-data-protection.md": {
       "reviewedOn": "2026-11-28",
