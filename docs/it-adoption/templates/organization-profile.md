@@ -1,6 +1,6 @@
 # Template: organisation profile
 
-> Checked against AIMEAT node 4.2.0 (commit 959664aab) on 2026-11-02. Maintained with the code: see the README for how.
+> Checked against AIMEAT node 4.5.0 (commit 6c81c12fe) on 2026-12-03. Maintained with the code: see the README for how.
 
 ## How to use
 

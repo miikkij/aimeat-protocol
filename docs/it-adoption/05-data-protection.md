@@ -1,6 +1,6 @@
 # 05 Data protection
 
-> Checked against AIMEAT node 4.3.1 (commit 846297a1a) on 2026-11-28. Maintained with the code: see the README for how.
+> Checked against AIMEAT node 4.5.0 (commit 6c81c12fe) on 2026-12-03. Maintained with the code: see the README for how.
 
 This page is for the DPO, the security officer and the database administrator. It answers: which data the node keeps, where it keeps it, whether it is personal data, how long it stays and how it is deleted; what the node encrypts itself and what it leaves to the operator; how data classification works and how to set it for an organisation; what the GDPR export and the account deletion do; and which data leaves the operator's own systems.
 
@@ -81,7 +81,7 @@ Off by default. Summary of [Data classification](../data-classification.md), whi
 | Where enforced | one reader component answers show, use for AI and leave; federation exits ask the egress check | `aimeat/src/services/classification/reader.ts`, `aimeat/src/services/classification/egress.ts` |
 | For an AI | `aimeat_classification` | `aimeat/src/tool-catalog/definitions/classification.ts` |
 
-**Recommended setting for an organisation:** `all`, so that no person or team opts out; keep Internal as the default label; switch on the TL or NATO pack only up to the class the organisation is cleared to hold, and only after deciding that the node is not used for anything above it; give every class that must not reach a cloud model `externalAi: refused` and provide a local model for it. Turn it on before people start writing, because content written while it is off has no label until a rule or a scan gives it one.
+**Recommended setting for an organisation:** `all`, so that no person or team opts out; keep Internal as the default label; switch on the TL, EU or NATO pack only up to the class the organisation is cleared to hold, and only after deciding that the node is not used for anything above it; give every class that must not reach a cloud model `externalAi: refused` and provide a local model for it. Turn it on before people start writing, because content written while it is off has no label until a rule or a scan gives it one.
 
 ## Retention and deletion
 

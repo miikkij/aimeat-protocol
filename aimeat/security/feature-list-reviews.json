@@ -328,7 +328,7 @@
       "digest": "sha256:ba2c933daf79bf2e9b58ef67"
     },
     "17. AI transparency and compliance": {
-      "reviewedOn": "2026-11-26",
+      "reviewedOn": "2026-12-03",
       "watches": [
         "aimeat/src/data/compliance-domains.ts",
         "aimeat/src/services/compliance/domain-floor.ts",
@@ -342,7 +342,7 @@
         "aimeat/src/services/data-intermediation",
         "aimeat/src/services/provenance-embed"
       ],
-      "digest": "sha256:55e17db40fcc4e7fc5c8a3f1"
+      "digest": "sha256:ad81735af673a985fb9b3610"
     },
     "18. Federation and your own node": {
       "reviewedOn": "2026-12-03",
@@ -421,7 +421,7 @@
       "digest": "sha256:e5e051b90b29888d43b64f05"
     },
     "24. Data classification": {
-      "reviewedOn": "2026-11-22",
+      "reviewedOn": "2026-12-03",
       "watches": [
         "aimeat/src/services/classification/defaults.ts",
         "aimeat/src/services/classification/levels.ts",
@@ -432,7 +432,7 @@
         "aimeat/src/tool-catalog/definitions/classification.ts",
         "aimeat/src/services/classify-on-write.ts"
       ],
-      "digest": "sha256:14383a2d460d56c0da739938"
+      "digest": "sha256:daf7eeee1bcd3cee8f1c5374"
     }
   },
   "promises": [
@@ -1238,7 +1238,7 @@
       "aimeat/src/tool-catalog/definitions/site-template.ts": "a93389ae61e054b8"
     },
     "17. AI transparency and compliance": {
-      "aimeat/src/data/compliance-domains.ts": "830e481580beab96",
+      "aimeat/src/data/compliance-domains.ts": "1f1085be3ef61f91",
       "aimeat/src/services/compliance/domain-floor.ts": "f8ed5d1f6183ffa0",
       "aimeat/src/tool-catalog/definitions/compliance.ts": "b58ab66f4ea898ae",
       "aimeat/src/services/owner-export/export-sections.ts": "3e39777ebb37c30f",
@@ -1330,13 +1330,13 @@
       "aimeat/src/services/classification/defaults.ts": "851cf51b1f331380",
       "aimeat/src/services/classification/levels.ts": "fdec7ded5eb8b0a5",
       "aimeat/src/services/classification/external-ai.ts": "6ce3e98eb475a54e",
-      "aimeat/src/data/classification-packs.ts": "ffbb4b6a6349fce1",
+      "aimeat/src/data/classification-packs.ts": "881d477e5ebbb508",
       "aimeat/src/services/classification-run/audience-settle.ts": "4d48f95d6b426f0d",
       "aimeat/src/services/classification-run/classifier.ts": "3671d4a417649d32",
       "aimeat/src/services/classification-run/scan.ts": "4a1961275529658a",
       "aimeat/src/services/classification-run/switch.ts": "a2b6b4c5d5c7ecfa",
-      "aimeat/src/routes/classification.ts": "aa8c8aed96e44932",
-      "aimeat/src/tool-catalog/definitions/classification.ts": "aac7b15e7660d09c",
+      "aimeat/src/routes/classification.ts": "2eea7b2555cbcb2c",
+      "aimeat/src/tool-catalog/definitions/classification.ts": "f0b734ce708606a3",
       "aimeat/src/services/classify-on-write.ts": "7de28fba83f7644f"
     }
   }
