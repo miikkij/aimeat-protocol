@@ -25,6 +25,7 @@
  *   const out = await crewPublish({ storage, config }, caller, 'json-demo', doc);
  *   if (!out.ok) return renderRefusal(out);
  * @version-history
+ *   v1.3.1 — 2026-12-03 — Texts that sent a person to "Profile → …" name the page as the menu shows it, "Settings & Controls > …".
  *   2026-11-19 — A trial run that ends emits the live domain `crew-try` to the agent's owner, so the
  *     crew tab reads the result on the event instead of every 2 s (feature audit 2026-11-19, 4.6).
  *   2026-11-04 — The running connector tunnel manager is read from nodeContext() (services/node-context.ts) in place of
@@ -115,10 +116,10 @@ export async function resolveCrewAgent(
   const gaii = identifier.includes('#') ? identifier : buildGAII(identifier, caller.owner, deps.config.nodeId);
   const agent = await deps.storage.getAgent(gaii);
   if (!agent) {
-    return { ok: false, status: 404, code: 'AGENT_NOT_FOUND', message: `There is no agent called ${identifier} on your account. Check the name in Profile → Agents.` };
+    return { ok: false, status: 404, code: 'AGENT_NOT_FOUND', message: `There is no agent called ${identifier} on your account. Check the name in Settings & Controls > Agents.` };
   }
   if (agent.owner !== caller.owner) {
-    return { ok: false, status: 403, code: 'ACCESS_DENIED', message: `${identifier} belongs to someone else, so its definition cannot be reached from here. See your own agents in Profile → Agents.` };
+    return { ok: false, status: 403, code: 'ACCESS_DENIED', message: `${identifier} belongs to someone else, so its definition cannot be reached from here. See your own agents in Settings & Controls > Agents.` };
   }
   return { ok: true, agent };
 }
@@ -128,7 +129,7 @@ function refuseAppGrant(caller: CrewCaller): CrewRefusal | null {
   if (!caller.roles.includes('app')) return null;
   return {
     ok: false, status: 403, code: 'ACCESS_DENIED',
-    message: 'An app cannot change an agent\'s definition. Do it from the Crew tab in Profile → Agents, or from your own AI connected over MCP.',
+    message: 'An app cannot change an agent\'s definition. Do it from the Crew tab in Settings & Controls > Agents, or from your own AI connected over MCP.',
   };
 }
 
@@ -141,7 +142,7 @@ function refuseAppRun(caller: CrewCaller): CrewRefusal | null {
   if (!caller.roles.includes('app')) return null;
   return {
     ok: false, status: 403, code: 'ACCESS_DENIED',
-    message: 'An app cannot run or check an agent\'s crew. Do it from the Crew tab in Profile → Agents, or from your own AI connected over MCP.',
+    message: 'An app cannot run or check an agent\'s crew. Do it from the Crew tab in Settings & Controls > Agents, or from your own AI connected over MCP.',
   };
 }
 
@@ -341,7 +342,7 @@ async function browserListRefusal(deps: CrewDeps, caller: CrewCaller, agent: Age
   if (isOwnerInPerson({ roles: caller.roles })) return null;
   return {
     ok: false, status: 403, code: 'OWNER_APPROVES_SITES',
-    message: `This changes the sites ${agent.displayName ?? agent.name}'s browser may open, and the owner approves that list. Ask your owner to publish it from the Crew tab in Profile → Agents.`,
+    message: `This changes the sites ${agent.displayName ?? agent.name}'s browser may open, and the owner approves that list. Ask your owner to publish it from the Crew tab in Settings & Controls > Agents.`,
   };
 }
 

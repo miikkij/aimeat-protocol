@@ -11,6 +11,7 @@
  * @structure GenRulesSection({ num })
  * @usage html`<${GenRulesSection} num="06" />`
  * @version-history
+ *   v1.1.1 — 2026-12-03 — A refusal is read by refusalMessage (/js/refusal-words.js): the shared words for its code, else the server's sentence; the page read the envelope's English sentence for an AI first.
  *   v1.1.0 — 2026-11-24 — `plain`: the section without its headline and id, for the page's
  *     "Fine-tuning" rows (ai/page.js v1.44.0).
  *   v1.0.0 — 2026-10-31 — Initial.
@@ -29,9 +30,10 @@ import { Note } from '/components/Note.js';
 import { Action, Actions } from '/components/Action.js';
 import { HelpLabel } from '/components/HelpTip.js';
 import { x } from './frame.js';
+import { refusalMessage } from '/js/refusal-words.js';
 
 const html = htm.bind(h);
-const errText = (e, fallback) => e?.error?.message || e?.response?.error?.message || e?.message || fallback;
+const errText = (e, fallback) => refusalMessage(e, fallback);
 const msgLine = (m) => (m ? html`<${Note} kind="message" error=${!!m.error}>${m.text}<//>` : null);
 
 /** What the node says about one rule, in the person's words. */

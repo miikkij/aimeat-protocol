@@ -20,6 +20,7 @@
  *   const ex = useExceptions({ level: 'owner', off: federated, confirm, ok: toast, fail: (m) => toast(m, true) });
  *   html`${exceptionsGroup(ex)}${exceptionDialog(ex)}`; ex.open(item) opens the dialog for an explorer item.
  * @version-history
+ *   v1.3.1 — 2026-12-03 — A refusal is read by refusalMessage (/js/refusal-words.js): the shared words for its code, else the server's sentence; the page read the envelope's English sentence for an AI first.
  *   v1.3.0 — 2026-10-18 — The dialog offers the third act a person makes: the item may be shown more
  *     widely than its classification allows ('audience'; plan doc-mvdipuyqraas, L3.3).
  *   v1.2.0 — 2026-10-02 — The question mark that explains an exception: classification.exception (components/HelpTip.js).
@@ -50,13 +51,14 @@ import { Fields } from '/components/Field.js';
 import { TextArea, TextField } from '/components/TextField.js';
 import { Choice } from '/components/Choice.js';
 import { t } from '/js/i18n.js';
+import { refusalMessage } from '/js/refusal-words.js';
 
 const W = (key, vars) => t('classification.exc.' + key, vars);
 /** Exceptions read at once. A month record holds at most 1000; the list shows the newest. */
 const LIMIT = 500;
 /** The longest reason the server takes (exception-admin.ts). */
 const REASON_MAX = 1000;
-const errText = (e) => e?.error?.message || e?.response?.error?.message || e?.message || t('common.error');
+const errText = (e) => refusalMessage(e, t('common.error'));
 const dateWord = (iso) => (iso ? fmtDate(iso, { day: 'numeric', month: 'numeric', year: 'numeric' }) : '');
 /** An identity's account name: `alice@node` → alice, `ghii:alice@node` → alice. */
 const local = (s) => { const v = String(s || '').replace(/^ghii:/, ''); const i = v.lastIndexOf('@'); return i > 0 ? v.slice(0, i) : v; };

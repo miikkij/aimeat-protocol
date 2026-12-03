@@ -13,6 +13,7 @@
  * @structure ExtensionsTab
  * @usage <ExtensionsTab session={session} showToast={showToast} />
  * @version-history
+ *   v2.2.1 — 2026-12-03 — A refusal is read by refusalMessage (/js/refusal-words.js): the shared words for its code, else the server's sentence; the page read the envelope's English sentence for an AI first.
  *   v2.2.0 — 2026-11-27 — Usability pass: the cortexes and "A new extension or cortex" are folds
  *     whose open state lives here (cxOpen, newOpen); "Add from files" and the menu find open the fold
  *     they need. A refusal is said by its code in the page's words (refusalText) instead of the
@@ -41,6 +42,7 @@ import { swallowed } from '/js/swallowed.js';
 import { useOpenItem } from '/js/open-item.js';
 import { renderPage } from './extensions/page.js';
 import { x, appName, refusalText } from './extensions/frame.js';
+import { refusalMessage } from '/js/refusal-words.js';
 
 const emptyForm = () => ({ open: false, kind: 'extension', manifest: '', files: [{ name: '', code: '' }] });
 
@@ -214,7 +216,7 @@ export default function ExtensionsTab({ session, showToast }) {
       const elapsed = Math.round(performance.now() - t0);
       setTest((s) => ({ ...s, running: false, elapsed, result: { ok: r?.ok !== false, text: JSON.stringify(r?.data ?? r?.error ?? r, null, 2) } }));
     } catch (e) {
-      setTest((s) => ({ ...s, running: false, elapsed: Math.round(performance.now() - t0), result: { ok: false, text: e?.response?.error?.message || e?.message || String(e) } }));
+      setTest((s) => ({ ...s, running: false, elapsed: Math.round(performance.now() - t0), result: { ok: false, text: refusalMessage(e) } }));
     }
   };
 

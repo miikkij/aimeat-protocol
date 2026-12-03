@@ -28,6 +28,7 @@
  *   const all = readsAsOwner(callerOf(req, config.nodeId, storage));
  *   const shown = ownerScopeView(records, caller.principal, all);
  * @version-history
+ *   2026-12-03 — Texts that sent a person to "Profile → …" name the page as the menu shows it, "Settings & Controls > …".
  *   2026-11-09 — ownerScopeViewAdmitting: an agent reading its owner's memory also sees a record kept at
  *     organism:<id> when that organism admits it (the owner an active member, the agent not barred).
  *     The organism level came after this file and was left out, so the owner's own agent read a record
@@ -111,9 +112,9 @@ export function hiddenRecordRelabel(
   if (visibleToSameOwnerReader(record, principal)) return null;
   return `"${record.key}" is a record the owner or another of their agents keeps ${record.visibility}, and you read it as absent, `
     + `so changing who may read it is not yours to do. You may still change its value and tags. Changing its visibility needs the "${READ_AS_OWNER_SCOPE}" permission, `
-    + 'which the owner grants per agent in Profile -> Agents -> this agent -> permissions -> Memory.';
+    + 'which the owner grants per agent in Settings & Controls > Agents > this agent > permissions > Memory.';
 }
 
 /** The note an answer carries when records were left out, so an agent knows what to ask for. */
 export const READ_AS_OWNER_NOTE = `Records the owner or another of their agents keeps private are left out. `
-  + `Reading them needs the "${READ_AS_OWNER_SCOPE}" permission, which the owner grants per agent in Profile -> Agents -> this agent -> permissions -> Memory.`;
+  + `Reading them needs the "${READ_AS_OWNER_SCOPE}" permission, which the owner grants per agent in Settings & Controls > Agents > this agent > permissions > Memory.`;

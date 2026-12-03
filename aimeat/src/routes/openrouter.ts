@@ -14,6 +14,7 @@
  *   - POST /v1/openrouter/test — test API key validity
  *   - POST /v1/openrouter/complete — run AI completion for generator step
  * @version-history
+ *   v1.22.1 -- 2026-12-03 -- Texts that sent a person to "Profile → …" name the page as the menu shows it, "Settings & Controls > …".
  *   v1.22.0 -- 2026-10-18 -- PUT /v1/openrouter/settings merges into `openrouter.settings` on the
  *     record's version (updatePrivateRecord), the way POST /v1/ai/settings does
  *     (wish-ei-atomisen-kirjoituksen-107-avointa-kohtaa-korjataan-raha-j).
@@ -502,7 +503,7 @@ export function openrouterRouter(config: AimeatConfig, storage: Storage): Router
         if (!encKey) return;
         decryptedKey = decrypt(encrypted, encKey);
       } else if (provider === 'openrouter') {
-        return res.status(400).json(error(config.nodeId, 'NO_API_KEY', 'No AI key is set up yet. Add yours in Profile → AI and this will work.'));
+        return res.status(400).json(error(config.nodeId, 'NO_API_KEY', 'No AI key is set up yet. Add yours in Settings & Controls > AI models and this will work.'));
       }
 
       try {

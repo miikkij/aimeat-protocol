@@ -10,6 +10,7 @@
  * @structure useRoles() → rl (state + handlers) · MAX_PLACES
  * @usage const rl = useRoles({ confirm, toast }); … secRoles(ctx) reads ctx.rl
  * @version-history
+ *   v1.1.1 — 2026-12-03 — A refusal is read by refusalMessage (/js/refusal-words.js): the shared words for its code, else the server's sentence; the page read the envelope's English sentence for an AI first.
  *   v1.1.0 — 2026-09-28 — Dismissing an app's request is an unbind (the server drops the request too).
  *   v1.0.0 — 2026-09-28 — Initial.
  */
@@ -17,12 +18,13 @@ import { useState, useEffect, useCallback } from 'preact/hooks';
 import { apiGet, apiPut } from '/js/api.js';
 import { x } from './frame.js';
 import { slug } from './use-providers.js';
+import { refusalMessage } from '/js/refusal-words.js';
 
 /** The places a role's order shows per capability. The server takes up to five. */
 export const MAX_PLACES = 3;
 
 const flashFor = (setter) => (text, error = false) => { setter({ text, error }); setTimeout(() => setter(null), 6000); };
-const errText = (e, fallback) => e?.error?.message || e?.response?.error?.message || e?.message || fallback;
+const errText = (e, fallback) => refusalMessage(e, fallback);
 
 /** A role as the editor holds it: capability → places of { provider, model }. */
 function draftOf(role) {

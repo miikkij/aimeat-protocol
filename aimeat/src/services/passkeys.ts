@@ -36,6 +36,8 @@
  *   - PasskeyCeremony: what a caller gets back, and the refusal shape both doors render
  * @usage const r = await beginLogin(config, storage, 'alice');
  * @version-history
+ *   v1.5.1 — 2026-12-03 — PASSKEY_UNKNOWN and NO_PASSKEY name the Access and security page; "Account
+ *     security" is no page.
  *   v1.5.0 — 2026-11-04 — The ceremonies in flight are kept in the node's storage (oneTimeStore
  *     'passkey-ceremony'): the same minute, the same limit, the same answers, on every process
  *     (codebase analysis 2026-11-03, HA stage 2).
@@ -324,12 +326,12 @@ export async function finishLogin(
   const credentialId = typeof args.response?.id === 'string' ? args.response.id : '';
   const stored = credentialId ? await storage.getPasskey(credentialId) : null;
   if (!stored) {
-    return { ok: false, status: 401, code: 'PASSKEY_UNKNOWN', message: 'That device is not registered here. Sign in with your password, then add it under Account security.' };
+    return { ok: false, status: 401, code: 'PASSKEY_UNKNOWN', message: 'That device is not registered here. Sign in with your password, then add it on the Access and security page.' };
   }
   // A ceremony started under a name must finish under the same account, or naming one person and
   // answering as another would be a way in.
   if (ceremony.owner && ceremony.owner !== stored.owner) {
-    return { ok: false, status: 401, code: 'PASSKEY_UNKNOWN', message: 'That device is not registered here. Sign in with your password, then add it under Account security.' };
+    return { ok: false, status: 401, code: 'PASSKEY_UNKNOWN', message: 'That device is not registered here. Sign in with your password, then add it on the Access and security page.' };
   }
 
   let verification;
@@ -368,14 +370,14 @@ export async function finishLogin(
   // Invariant 14. Found by the AI triage of 2026-09-13.
   const ghiiRecord = await storage.getGHIIByOwner(stored.owner);
   if (!ghiiRecord) {
-    return { ok: false, status: 401, code: 'PASSKEY_UNKNOWN', message: 'That device is not registered here. Sign in with your password, then add it under Account security.' };
+    return { ok: false, status: 401, code: 'PASSKEY_UNKNOWN', message: 'That device is not registered here. Sign in with your password, then add it on the Access and security page.' };
   }
   const owner = await storage.getOwner(stored.owner);
   // A device registered before this account existed belongs to an earlier holder of the name: an
   // erased name is released for reuse, and the name alone is what this row and the account share.
   // Erasure deletes the rows; this refuses one that survived it (secrets audit 2026-10-09, 1.2).
   if (owner?.createdAt && Date.parse(stored.createdAt) < Date.parse(owner.createdAt)) {
-    return { ok: false, status: 401, code: 'PASSKEY_UNKNOWN', message: 'That device is not registered here. Sign in with your password, then add it under Account security.' };
+    return { ok: false, status: 401, code: 'PASSKEY_UNKNOWN', message: 'That device is not registered here. Sign in with your password, then add it on the Access and security page.' };
   }
   if (owner?.disabledAt) {
     return { ok: false, status: 403, code: 'ACCOUNT_DISABLED', message: 'This account has been deactivated' };
@@ -434,7 +436,7 @@ export async function beginSigning(
   // Only this holder's devices: one registered before the account existed is an earlier holder's.
   const keys = (await storage.listPasskeysByOwner(owner)).filter(p => Date.parse(p.createdAt) >= since);
   if (!keys.length) {
-    return { ok: false, status: 409, code: 'NO_PASSKEY', message: 'You have no passkey on this account. Add one under Account security, then sign.' };
+    return { ok: false, status: 409, code: 'NO_PASSKEY', message: 'You have no passkey on this account. Add one on the Access and security page, then sign.' };
   }
   const options = await generateAuthenticationOptions({
     rpID: config.passkeyRpId,

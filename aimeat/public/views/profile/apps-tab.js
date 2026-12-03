@@ -11,6 +11,7 @@
  * @structure AppsTab — state, loads, handlers, the ctx bag, render
  * @usage Registered in views/profile.js TABS as id 'apps'.
  * @version-history
+ *   v2.5.1 — 2026-12-03 — A refusal is read by refusalMessage (/js/refusal-words.js): the shared words for its code, else the server's sentence; the page read the envelope's English sentence for an AI first.
  *   v2.5.0 — 2026-11-27 — `folds`, `toggleFold`, `openFold` in the ctx: the closed rows of the page
  *     (agents and skills, build, builders, style kit), closed until the person opens one.
  *   (2026-11-04) A new app is sent to the Atelier track; Classic stays for an app already on it.
@@ -54,6 +55,7 @@ import { onLiveUpdate } from '/lib/live-updates.js';
 import { a, appRef, appUrl, nameOf, computeKunto, lineDiff } from './apps/frame.js';
 import { buildAgentAuthoringPrompt } from './apps/build.js';
 import { renderPage } from './apps/page.js';
+import { refusalMessage } from '/js/refusal-words.js';
 
 export default function AppsTab({ session, showToast, onStats }) {
   const { confirm, ConfirmUI } = useConfirm();
@@ -79,7 +81,7 @@ export default function AppsTab({ session, showToast, onStats }) {
   const [agentPick, setAgentPick] = useState('');
   const [agentJson, setAgentJson] = useState('[]');
 
-  const fail = (e, fallback) => showToast?.(e?.error?.message || e?.response?.error?.message || e?.message || fallback || t('profile.error'), true);
+  const fail = (e, fallback) => showToast?.(refusalMessage(e, fallback || t('profile.error')), true);
 
   /* ── loads ── */
 

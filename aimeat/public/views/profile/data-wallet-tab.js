@@ -16,6 +16,7 @@
  * @structure DataWalletTab() — state + handlers → renderPage(ctx)
  * @usage registered in profile.js TABS as id 'dataWallet'
  * @version-history
+ *   v2.8.1 — 2026-12-03 — A refusal is read by refusalMessage (/js/refusal-words.js): the shared words for its code, else the server's sentence; the page read the envelope's English sentence for an AI first.
  *   v2.8.0 — 2026-11-27 — `folds`, `openFold`, `toggleFold` for the page's closed rows; goToExport opens
  *     the export's row before it scrolls.
  *   v2.7.0 — 2026-11-26 — The export is a background job of the parts the person chooses (routes/owners/
@@ -66,6 +67,7 @@ import { useClassification } from './data-wallet/classification.js';
 import { useContentClasses } from './data-wallet/content-classes.js';
 import { useContentRisk } from './data-wallet/content-risk.js';
 import { useParties } from './data-wallet/parties.js';
+import { refusalMessage } from '/js/refusal-words.js';
 
 const ENTRY_LIMIT = 20;
 const ROWS_PAGE = 50;
@@ -82,7 +84,7 @@ function dayBounds() {
   return { todayFrom: today.toISOString(), yesterdayFrom: yesterday.toISOString() };
 }
 const flashFor = (setter) => (text, error = false) => { setter({ text, error }); setTimeout(() => setter(null), 7000); };
-const errText = (e, fallback) => e?.error?.message || e?.response?.error?.message || e?.message || (typeof e === 'string' ? e : '') || fallback || t('profile.error');
+const errText = (e, fallback) => refusalMessage(e, fallback || t('profile.error'));
 
 export default function DataWalletTab({ session, showToast }) {
   const { confirm, ConfirmUI } = useConfirm();

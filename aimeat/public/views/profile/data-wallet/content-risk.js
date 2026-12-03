@@ -22,6 +22,7 @@
  * @structure useContentRisk() → risk · riskCount(risk) · secContentRisk(ctx, num)
  * @usage const risk = useContentRisk({ federated, confirm, toast }); … secContentRisk({ ...ctx, risk }, '08')
  * @version-history
+ *   v1.1.1 — 2026-12-03 — A refusal is read by refusalMessage (/js/refusal-words.js): the shared words for its code, else the server's sentence; the page read the envelope's English sentence for an AI first.
  *   v1.1.0 — 2026-11-27 — The section is one of the page's closed rows (foldOf), its state words the row's.
  *   v1.0.0 — 2026-11-22 — Initial (wish-riskimerkinn-t-oma-sis-lt-ei-merkitse-ja-ihminen-voi-hyv-ksy).
  */
@@ -40,11 +41,12 @@ import { Action } from '/components/Action.js';
 import { HelpTip } from '/components/HelpTip.js';
 import { Facts } from '/components/Facts.js';
 import { n, dateWord, whoOf, wsName, foldOf } from './frame.js';
+import { refusalMessage } from '/js/refusal-words.js';
 
 const html = htm.bind(h);
 const cr = (key, vars) => t('dwpage.cr.' + key, vars);
 const STATUSES = ['open', 'held', 'accepted'];
-const errText = (e, fallback) => e?.error?.message || e?.response?.error?.message || e?.message || fallback;
+const errText = (e, fallback) => refusalMessage(e, fallback);
 
 /**
  * The section's reads and decisions: every item the person decides, and accept, unaccept and release.

@@ -10,6 +10,7 @@
  * @structure McpTab — state, loads, handlers, the ctx bag, render
  * @usage Registered in views/profile.js TABS as id 'mcp'.
  * @version-history
+ *   v2.1.1 — 2026-12-03 — A refusal is read by refusalMessage (/js/refusal-words.js): the shared words for its code, else the server's sentence; the page read the envelope's English sentence for an AI first.
  *   v2.1.0 — 2026-11-27 — The fold state holds the page's three rows (connect, instr, suggest), which
  *     mcp/page.js draws once an AI is connected; nothing else changes.
  *   v2.0.0 — 2026-09-02 — The poster face (design canvas "AIMEAT MCP-sivu", direction A). The list
@@ -37,6 +38,7 @@ import { apiGet, apiPut } from '/js/api.js';
 import { swallowed } from '/js/swallowed.js';
 import { m, buildRows, goTab } from './mcp/frame.js';
 import { renderPage } from './mcp/page.js';
+import { refusalMessage } from '/js/refusal-words.js';
 
 export default function McpTab({ session, showToast, onStats }) {
   const { confirm, ConfirmUI } = useConfirm();
@@ -59,7 +61,7 @@ export default function McpTab({ session, showToast, onStats }) {
   const [orgBusy, setOrgBusy] = useState(false);
   const [found, setFound] = useState(null);         // what the last explicit refresh found
 
-  const fail = (e, fallback) => showToast?.(e?.error?.message || e?.response?.error?.message || e?.message || fallback || t('profile.error'), 'error');
+  const fail = (e, fallback) => showToast?.(refusalMessage(e, fallback || t('profile.error')), 'error');
 
   /* ── loads ── */
 

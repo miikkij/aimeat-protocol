@@ -15,6 +15,7 @@
  * @structure DecisionFold({ decisionId, classes, title }) · decisionRows · answerRows
  * @usage html`<${DecisionFold} decisionId=${m.decisionId} classes=${classes} title=${label} />`
  * @version-history
+ *   v1.0.1 — 2026-12-03 — A refusal is read by refusalMessage (/js/refusal-words.js): the shared words for its code, else the server's sentence; the page read the envelope's English sentence for an AI first.
  *   v1.0.0 — 2026-10-21 — Initial (browser check of the second round).
  */
 import { h } from 'preact';
@@ -28,9 +29,10 @@ import { Note } from '/components/Note.js';
 import { Label } from '/components/Mark.js';
 import { Space } from '/components/Layout.js';
 import { cc, classLabel, percent, readDecision } from '../data-wallet/content-facts.js';
+import { refusalMessage } from '/js/refusal-words.js';
 
 const html = htm.bind(h);
-const errText = (e) => e?.error?.message || e?.response?.error?.message || e?.message || cc('decisionFailed');
+const errText = (e) => refusalMessage(e, cc('decisionFailed'));
 /** Below this probability a class is counted, not listed. */
 const SHOWN_FROM = 0.1;
 

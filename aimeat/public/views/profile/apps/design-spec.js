@@ -18,6 +18,7 @@
  * @structure DesignSpecBlock({ ctx, app, path, owner, heading })
  * @usage html`<${DesignSpecBlock} key=${path} ctx=${ctx} app=${app} path=${path} owner=${owner} />`
  * @version-history
+ *   v1.3.2 — 2026-12-03 — A refusal is read by refusalMessage (/js/refusal-words.js): the shared words for its code, else the server's sentence; the page read the envelope's English sentence for an AI first.
  *   v1.3.1 — 2026-11-28 — Both prompts copy under PromptCard's default words, common.copyForAi ("Copy
  *     the prompt for your AI"); they read specCopy.
  *   v1.3.0 — 2026-10-05 — The spec shows whole, without a scroll box of its own: in a 60vh box its
@@ -44,6 +45,7 @@ import { getNodeUrl } from '/js/services/auth.js';
 import { swallowed } from '/js/swallowed.js';
 import { a, nameOf, day } from './frame.js';
 import { buildSpecMcpPrompt, buildSpecPastePrompt, readSpecAnswer } from './design-spec.prompt.js';
+import { refusalMessage } from '/js/refusal-words.js';
 
 const html = htm.bind(h);
 
@@ -88,7 +90,7 @@ export function DesignSpecBlock({ ctx, app, path, owner, heading = true }) {
     } catch (err) {
       // The person sees the refusal in a toast; the text they typed stays in the field.
       swallowed('apps: design spec save', err);
-      ctx.showToast?.(codeOf(err) === 'REVISION_MISMATCH' ? a('specConflict') : (err?.error?.message || err?.message || a('specFailed')), true);
+      ctx.showToast?.(codeOf(err) === 'REVISION_MISMATCH' ? a('specConflict') : (refusalMessage(err, a('specFailed'))), true);
     } finally { setBusy(false); }
   }
 
@@ -101,7 +103,7 @@ export function DesignSpecBlock({ ctx, app, path, owner, heading = true }) {
       load();
     } catch (err) {
       swallowed('apps: design spec remove', err);
-      ctx.showToast?.(err?.error?.message || err?.message || a('specFailed'), true);
+      ctx.showToast?.(refusalMessage(err, a('specFailed')), true);
     } finally { setBusy(false); }
   }
 

@@ -27,6 +27,7 @@
  * @structure DATA_OWNERSHIP_SKILL_ENTRY
  * @usage import { DATA_OWNERSHIP_SKILL_ENTRY } from './builtin-skills.data-ownership.js';
  * @version-history
+ *   v1.3.4 — 2026-12-03 — Texts that sent a person to "Profile → …" name the page as the menu shows it, "Settings & Controls > …".
  *   2026-12-01 — Section 6: erasure also removes the own domains of the person's apps, and the server
  *     deletes their certificates (services/owner/erasure.ts step app_domains).
  *   2026-11-28 — Section 4: unpaid checkout sessions expire, and the person deletes an unfinished one;
@@ -315,7 +316,7 @@ What an export leaves out, and why:
 - Both act on your own records. With \`owner_scope: true\` they also reach a record another agent of
   the same person wrote, and a record stored under the person's own identity when you hold
   \`memory:write-as-owner\` (the permission a write with \`owner_scope\` needs). A \`NOT_FOUND\` that
-  names that permission means the person grants it on your card in Profile -> Agents.
+  names that permission means the person grants it on your card in Settings & Controls > Agents.
 - \`GET /v1/memory/deleted\` lists everything waiting in the bin with its last day. No MCP tool reads it
   today.
 - An hourly sweep removes for good what has passed its window.

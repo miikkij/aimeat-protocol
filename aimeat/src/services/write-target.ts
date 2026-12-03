@@ -29,6 +29,7 @@
  *   const t = resolveWriteTarget(req, config, body.owner_scope === true);
  *   if ('deny' in t) { res.status(403).json(error(...t.deny)); return; }
  * @version-history
+ *   v1.2.1 — 2026-12-03 — Texts that sent a person to "Profile → …" name the page as the menu shows it, "Settings & Controls > …".
  *   v1.2.0 — 2026-11-09 — resolveWriteTarget takes the fields it reads (WriteTargetAuth), so an MCP
  *     session's caller auth reaches the same decision as a verified token (services/memory-patch).
  *   v1.1.0 — 2026-11-04 — Moved unchanged from routes/memory/owner-target.ts, so the MCP tools and the
@@ -128,7 +129,7 @@ export function resolveWriteTarget(
     if (!hasWriteAsOwner(req.auth!.scopes)) {
         return { deny: {
             code: 'SCOPE_DENIED',
-            message: `Scope "${WRITE_AS_OWNER_SCOPE}" required to write into the owner's namespace. Your owner grants it per agent in Profile → Agents → the agent → permissions.`,
+            message: `Scope "${WRITE_AS_OWNER_SCOPE}" required to write into the owner's namespace. Your owner grants it per agent in Settings & Controls > Agents > the agent > permissions.`,
         } };
     }
 
@@ -157,7 +158,7 @@ export function resolveMcpWriteTarget(args: {
             error: 'SCOPE_DENIED',
             message: `Scope "${WRITE_AS_OWNER_SCOPE}" is required to write into the owner's namespace.`,
             your_scopes: args.scopes,
-            how_to_fix: 'The owner grants it in Profile -> Agents -> this agent -> permissions -> Memory.',
+            how_to_fix: 'The owner grants it in Settings & Controls > Agents > this agent > permissions > Memory.',
         } };
     }
     if (!args.ownerName) {
@@ -173,7 +174,7 @@ export function resolveMcpWriteTarget(args: {
         return { deny: {
             error: 'RESERVED_KEY',
             message: `"${args.key}" is one of the keys the server itself trusts (the AI-provider URL, the spend cap, the public profile). Writing it on the owner's behalf needs the separate "${WRITE_RESERVED_SCOPE}" grant, which is not part of full access.`,
-            how_to_fix: 'The owner ticks it in Profile -> Agents -> this agent -> permissions -> Memory.',
+            how_to_fix: 'The owner ticks it in Settings & Controls > Agents > this agent > permissions > Memory.',
         } };
     }
     return { gaii: `${args.ownerName}@${args.nodeId}` };

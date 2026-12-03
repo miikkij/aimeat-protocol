@@ -19,6 +19,7 @@
  *   - Apps (apps.ts): app storage, versioning, manifest, search
  *
  * @version-history
+ *   v1.5.1 — 2026-12-03 — Texts that sent a person to "Profile → …" name the page as the menu shows it, "Settings & Controls > …".
  *   2026-11-20 — /purchase and /license-check take the app named without `.html` (services/app/app-ref.ts).
  *   2026-10-27 — POST /purchase asks the app's own gates first (services/app-purchase-gate.ts): a hidden
  *     app answers 404, an app open to chosen people refuses a buyer outside them, and without the right
@@ -182,12 +183,12 @@ export function appStoreRouter(config: AimeatConfig, storage: Storage): Router {
             if (spendRefusal.kind === 'scope_required') {
                 res.status(403).json(error(config.nodeId, 'SCOPE_DENIED',
                     `This app may not spend on your behalf. It needs the "${spendRefusal.scope}" permission, `
-                    + 'which you can grant it from Profile > Access. Reading your data and buying with your '
+                    + 'which you can grant it from Settings & Controls > Access and security. Reading your data and buying with your '
                     + 'money are separate permissions.'));
             } else {
                 res.status(402).json(error(config.nodeId, 'APP_SPEND_CAP',
                     `This app has spent the ${spendRefusal.capMorsels}-morsel limit you set for it `
-                    + `(${spendRefusal.spentMorsels} used). Raise or clear the limit in Profile > Access.`));
+                    + `(${spendRefusal.spentMorsels} used). Raise or clear the limit in Settings & Controls > Access and security.`));
             }
             return;
         }

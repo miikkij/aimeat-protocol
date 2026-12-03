@@ -19,6 +19,7 @@
  * @structure DecideCard — the collapsible card, mounted on the AI models page
  * @usage import { DecideCard } from './decide-card.js'; html`<${DecideCard} />`
  * @version-history
+ *   v1.18.1 — 2026-12-03 — A failed key test is said by its code in the reader's words (keyTestWords); it showed the server's English sentence.
  *   v1.18.0 — 2026-10-02 — The question marks that explain the two policy switches: decide.store_state, decide.public_opt_out on their Checks (components/HelpTip.js). The policy's description stays.
  *   v1.17.0 — 2026-09-26 — Every part is a kit component (Touch keeps every control 44px, FoldSection, TextField, Check in BoxList and BoxLine rows, the verdict as the row's doors, SubHeading, Note, Action, Layout): the card writes no class; the anchor #decide-card and ?open=decide-card are unchanged (page group G8).
  *   v1.16.0 — 2026-09-26 — A decision's line beside its subject is the Listing's typewriter line (.listing-meta), a unification: Jouni's decision "Meta line".
@@ -74,6 +75,18 @@ import { Space, Touch } from '/components/Layout.js';
 const sub = (words) => html`<${Space} above="large"><${SubHeading} level=${4}>${words}<//><//>`;
 
 const shortTime = (iso) => String(iso ?? '').slice(0, 16).replace('T', ' ');
+
+/**
+ * A failed key test in the reader's words, by its code (decideCard.keyTest.<CODE>); '' for a code
+ * with none, where the server's sentence is shown. The shared refusal words do not fit here: they
+ * send a person to the AI models page, and this key is set on this card.
+ */
+function keyTestWords(code) {
+  if (!code) return '';
+  const key = `decideCard.keyTest.${code}`;
+  const w = t(key);
+  return w && w !== key ? w : '';
+}
 
 /** One answer as a short phrase: the option picked, a percentage, or a level. */
 function answerText(a) {
@@ -174,7 +187,7 @@ export function DecideCard() {
       const d = r?.data ?? {};
       setMsg(d.ok
         ? { key: 'decideCard.keyTestOk', params: { model: d.model || '' }, error: false }
-        : { text: d.message || t('decideCard.keyTestFailed'), error: true });
+        : { text: keyTestWords(d.code) || d.message || t('decideCard.keyTestFailed'), error: true });
     } catch (err) {
       setMsg({ text: err?.message || t('decideCard.keyTestFailed'), error: true });
     } finally {

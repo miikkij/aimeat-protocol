@@ -24,6 +24,7 @@
  * @structure FileFacts({ file }) · fieldClasses(facts, classes) · TextPart({ source, kept })
  * @usage html`<${FileFacts} file=${file} />`
  * @version-history
+ *   v1.2.1 — 2026-12-03 — A refusal is read by refusalMessage (/js/refusal-words.js): the shared words for its code, else the server's sentence; the page read the envelope's English sentence for an AI first.
  *   v1.2.0 — 2026-10-21 — Browser check of the second round: the scroll waits until the fold's content
  *     has loaded; every class of the file that extracts fields gets its part, with or without an
  *     entity (fieldClasses); the text fold asks the server only when the facts name a kept text.
@@ -51,9 +52,10 @@ import {
 } from '../data-wallet/content-facts.js';
 import { ClassesPart } from './file-facts-classes.js';
 import { EntityPart } from './file-facts-fields.js';
+import { refusalMessage } from '/js/refusal-words.js';
 
 const html = htm.bind(h);
-const errText = (e) => e?.error?.message || e?.response?.error?.message || e?.message || cc('inspectFailed');
+const errText = (e) => refusalMessage(e, cc('inspectFailed'));
 /** Whether the reader asked for less motion; a browser without matchMedia scrolls at once too. */
 const reducedMotion = () => (typeof window.matchMedia === 'function' ? window.matchMedia('(prefers-reduced-motion: reduce)').matches : true);
 

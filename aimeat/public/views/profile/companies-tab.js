@@ -11,6 +11,7 @@
  * @structure CompaniesTab — state, loads, handlers, the ctx bag, render
  * @usage Registered in views/profile.js TABS as id 'companies'.
  * @version-history
+ *   v2.3.1 -- 2026-12-03 -- A refusal is read by refusalMessage (/js/refusal-words.js): the shared words for its code, else the server's sentence; the page read the envelope's English sentence for an AI first.
  *   v2.3.0 -- 2026-11-27 -- organismName names a linked shared place the person is not a member of by
  *     a word (companypage.rowPlaceUnknown), never by its id.
  *   v2.2.0 — 2026-11-08 — ctx.loaded says the list has been read once, so the cover's start
@@ -38,6 +39,7 @@ import { buildSettingsPrompt, buildPortfolioPrompt, buildAppPrompt, buildCompani
 import { c, FIELDS } from './companies/frame.js';
 import { renderCover } from './companies/cover.js';
 import { renderCompany } from './companies/company.js';
+import { refusalMessage } from '/js/refusal-words.js';
 
 const EMPTY_SMTP = { host: '', port: '587', secure: false, username: '', password: '', from_address: '', from_name: '', reply_to: '' };
 
@@ -62,7 +64,7 @@ export default function CompaniesTab({ showToast, session }) {
   const [smtpForm, setSmtpForm] = useState(EMPTY_SMTP);
   const [orgPick, setOrgPick] = useState('');
 
-  const fail = (e, fallback) => showToast?.(e?.error?.message || e?.response?.error?.message || e?.message || fallback || t('profile.error'), 'error');
+  const fail = (e, fallback) => showToast?.(refusalMessage(e, fallback || t('profile.error')), 'error');
 
   /* ── loads ── */
 

@@ -16,6 +16,7 @@
  * @structure AiSettingsTab() — state + handlers (each a legacy call, and the provider call on a 410) → renderPage(ctx)
  * @usage registered in profile.js TABS as id 'ai' (alias 'generator')
  * @version-history
+ *   v1.9.1 — 2026-12-03 — A refusal is read by refusalMessage (/js/refusal-words.js): the shared words for its code, else the server's sentence; the page read the envelope's English sentence for an AI first.
  *   v1.9.0 — 2026-11-24 — `folds`, `toggleFold` and `openFold`: which parts of the page's "Fine-tuning"
  *     section are open (ai/page.js v1.44.0); all shut until opened.
  *   v1.8.0 — 2026-11-01 — `ownAi`: in the simple view, whether the person chose an AI account of their
@@ -59,6 +60,7 @@ import { renderPage } from './ai/page.js';
 import { x, rollup } from './ai/frame.js';
 import { useProviders } from './ai/use-providers.js';
 import { useRoles } from './ai/use-roles.js';
+import { refusalMessage } from '/js/refusal-words.js';
 
 const flashFor = (setter) => (text, error = false) => { setter({ text, error }); setTimeout(() => setter(null), 6000); };
 
@@ -94,7 +96,7 @@ export default function AiSettingsTab({ navigate, showToast, extras = null }) {
   const toast = (m, isErr) => showToast?.(m, !!isErr);
   const pv = useProviders({ confirm, toast });
   const rl = useRoles({ confirm, toast, reloadProviders: pv.load });
-  const errText = (e, fallback) => e?.error?.message || e?.response?.error?.message || e?.message || (typeof e === 'string' ? e : '') || fallback || t('profile.error');
+  const errText = (e, fallback) => refusalMessage(e, fallback || t('profile.error'));
   const host = window.location.hostname;
 
   const keyedFor = (s) => !!(s && (s.hasApiKey || (s.provider && s.provider !== 'openrouter')));
@@ -196,7 +198,7 @@ export default function AiSettingsTab({ navigate, showToast, extras = null }) {
       else {
         // A spent budget is not a broken connection, and the head says which it was.
         const spent = e?.code === 'QUOTA_EXHAUSTED' || e?.code === 'APP_QUOTA_EXHAUSTED';
-        const why = e?.response?.error?.message || e?.message || '';
+        const why = refusalMessage(e);
         flash((spent ? x('testBudgetSpent') : x('testFail')) + (why ? ': ' + why : ''), true);
       }
     }

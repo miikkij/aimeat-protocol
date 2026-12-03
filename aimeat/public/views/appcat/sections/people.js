@@ -20,6 +20,7 @@
  * @structure meta · PAGE · PeopleSection({ d })
  * @usage const mod = await import('./sections/people.js'); html`<${mod.default} d=${d} />`
  * @version-history
+ *   v1.1.1 — 2026-12-03 — A refusal is read by refusalMessage (/js/refusal-words.js): the shared words for its code, else the server's sentence; the page read the envelope's English sentence for an AI first.
  *   v1.1.0 — 2026-11-15 — The places taken against the server's limit per app, a warning near it, and
  *     the list a page at a time (the people are rows of their own now).
  *   v1.0.0 — 2026-11-01 — Initial (WP9d).
@@ -39,6 +40,7 @@ import { x } from '/views/appcat/i18n.js';
 import { num as fmtNum } from '/js/format.js';
 import { dateText } from '/views/appcat/sections/app-write.js';
 import { buildCtx } from '/views/appcat/sections/build-ctx.js';
+import { refusalMessage } from '/js/refusal-words.js';
 
 const html = htm.bind(h);
 
@@ -117,7 +119,7 @@ export default function PeopleSection({ d }) {
       setTick((n) => n + 1);
     } catch (err) {
       swallowed('appcat: people write', err);
-      b.ctx.showToast(x('people.failed', { why: err?.error?.message || err?.message || '' }), true);
+      b.ctx.showToast(x('people.failed', { why: refusalMessage(err) }), true);
     } finally { setBusy(false); }
   }
 

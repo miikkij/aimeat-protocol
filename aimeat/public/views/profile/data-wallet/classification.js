@@ -16,6 +16,7 @@
  * @structure acceptStep(policy, item, decision) · useClassification() → cls · secClassification(ctx, num)
  * @usage const cls = useClassification({ federated, confirm, toast }); … secClassification({ ...ctx, cls }, '05')
  * @version-history
+ *   v1.10.1 — 2026-12-03 — A refusal is read by refusalMessage (/js/refusal-words.js): the shared words for its code, else the server's sentence; the page read the envelope's English sentence for an AI first.
  *   v1.10.0 — 2026-11-27 — The section is one of the page's closed rows (foldOf); its state words are the
  *     row's (classificationCount).
  *   v1.9.0 — 2026-10-18 — protectsLess counts a wider audience cap (maxAudience) as protecting less,
@@ -80,12 +81,13 @@ import { TextArea } from '/components/TextField.js';
 import { t } from '/js/i18n.js';
 import { x, n, dateWord, timeWord, accessorWords, whoOf, foldOf } from './frame.js';
 import { useExceptions, exceptionsGroup, exceptionDialog } from './classification-exceptions.js';
+import { refusalMessage } from '/js/refusal-words.js';
 
 const PAGE = 50;
 const MAX_ROWS = 1000;
 /** Waiting suggestions shown at once. More than this is rare; the rest come after these are answered. */
 const PENDING_MAX = 100;
-const errText = (e, fallback) => e?.error?.message || e?.response?.error?.message || e?.message || fallback || t('profile.error');
+const errText = (e, fallback) => refusalMessage(e, fallback || t('profile.error'));
 
 const VIS = { allowed: 0, warning: 1, hidden: 2 };
 const audienceEmpty = (a) => !a || (!a.roles?.length && !a.groups?.length && !a.people?.length);

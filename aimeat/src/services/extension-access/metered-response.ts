@@ -14,6 +14,7 @@
  *   default would let a door skip saying anything useful.
  * @structure respondMeteredRefusal · meteredRefusalText
  * @version-history
+ *   v1.5.2 — 2026-12-03 — Texts that sent a person to "Profile → …" name the page as the menu shows it, "Settings & Controls > …".
  *   v1.0.0 — 2026-07-28 — Split out when the metered chokepoint stopped writing HTTP itself.
  *   v1.1.0 — 2026-08-10 — PaywallResponder + createRefusalRecorder: a refusal can be captured
  *                         instead of sent, for a caller that answers in another protocol.
@@ -85,12 +86,12 @@ export function meteredRefusalText(outcome: Refusal, label: string, config?: Aim
     case 'scope_required':
       return { status: 403, code: 'SCOPE_DENIED',
         message: `This app may not spend on your behalf. It needs the "${outcome.scope}" permission, `
-          + 'which you can grant it from Profile > Access. Reading your data and buying with your '
+          + 'which you can grant it from Settings & Controls > Access and security. Reading your data and buying with your '
           + 'money are separate permissions.' };
     case 'app_cap_reached':
       return { status: 402, code: 'APP_SPEND_CAP',
         message: `This app has spent the ${outcome.capMorsels}-morsel limit you set for it `
-          + `(${outcome.spentMorsels} used). Raise or clear the limit in Profile > Access to let it `
+          + `(${outcome.spentMorsels} used). Raise or clear the limit in Settings & Controls > Access and security to let it `
           + 'keep buying on your behalf.' };
     case 'settlement_failed':
       return { status: 500, code: 'SETTLEMENT_FAILED',

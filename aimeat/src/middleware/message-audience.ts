@@ -30,6 +30,7 @@
  *   import { audienceOf } from '../middleware/message-audience.js';
  *   if (audienceOf(code) === 'person') { ...it must read like a sentence... }
  * @version-history
+ *   v1.2.3 — 2026-12-03 — Texts that sent a person to "Profile → …" name the page as the menu shows it, "Settings & Controls > …".
  *   v1.2.2 — 2026-10-27 — VALIDATION_ERROR has its own next step (change the fields the details name):
  *     the _ERROR pattern told a person their own input was the node's fault.
  *   v1.2.1 — 2026-10-09 — PROVENANCE_HASH_MISMATCH (machine) has its next step: attach the record made
@@ -140,13 +141,13 @@ export const NEXT_STEP_BY_CODE: Readonly<Record<string, string>> = Object.freeze
     ACCESS_DENIED: 'If you need this, ask the person who owns it to share it with you.',
     NOT_MEMBER: 'Ask to be let into this space, and whoever runs it can add you.',
     // Permission the owner has not granted this assistant
-    SCOPE_DENIED: 'You can turn this on for your assistant in Profile → Agents.',
-    INVALID_SCOPES: 'You can choose what your assistant may do in Profile → Agents.',
+    SCOPE_DENIED: 'You can turn this on for your assistant in Settings & Controls > Agents.',
+    INVALID_SCOPES: 'You can choose what your assistant may do in Settings & Controls > Agents.',
     // It ends in _ERROR, and the pattern below would read it as the node's fault. It is the caller's
     // input, and `details` names each field to change (models/validation-issues.ts).
     VALIDATION_ERROR: 'Change what the details name for each field, then send it again.',
-    INSUFFICIENT_ROLE: 'You can turn this on for your assistant in Profile → Agents.',
-    DATA_AREA_DENIED: 'You can widen what this app may reach in Profile → Apps.',
+    INSUFFICIENT_ROLE: 'You can turn this on for your assistant in Settings & Controls > Agents.',
+    DATA_AREA_DENIED: 'You can widen what this app may reach in Settings & Controls > Apps.',
     POLICY_DENIED: 'You can change this in your settings, or ask whoever runs this server.',
     RESERVED_KEY: 'This one is managed in your own settings rather than by an assistant.',
     // Nobody is signed in
@@ -183,7 +184,7 @@ export const NEXT_STEP_BY_CODE: Readonly<Record<string, string>> = Object.freeze
     // Switched off here
     FEATURE_DISABLED: 'Ask whoever runs this server whether it can be turned on.',
     SEALED_CONFIG: 'Ask whoever runs this server to change it. You can still see what it is set to.',
-    EXTENSION_INACTIVE: 'Turn it on in Profile → Extensions, then try again.',
+    EXTENSION_INACTIVE: 'Turn it on in Settings & Controls > Extensions, then try again.',
     USAGE_TERMS_REQUIRED: 'Read the terms and accept them, then this will go through.',
     NOT_FEDERATED: 'This server does not talk to that one yet.',
     // Ours, and somebody else's

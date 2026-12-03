@@ -29,6 +29,7 @@
  *   - UsageTab (default) — the reads, and the six sections
  * @usage Mounted by the admin dashboard tab router (views/admin.js).
  * @version-history
+ *   v3.1.1 — 2026-12-03 — A refusal is read by refusalMessage (/js/refusal-words.js): the shared words for its code, else the server's sentence; the page read the envelope's English sentence for an AI first.
  *   v3.1.0 — 2026-10-02 — The chat row says "metered" when the chat runs through the node (no shared
  *     chat key): its calls are in the server's and people's own figures. It said "not measured" on
  *     every node with a chat, which turned false when hosted places moved off the shared key.
@@ -69,6 +70,7 @@ import { swallowed } from '/js/swallowed.js';
 import { WhereItWent, ByDay, usd } from './usage-tab.models.js';
 import { WhoSpent, WhatWasCalled } from './usage-tab.people.js';
 import { buildUsagePrompt } from './usage-tab.prompt.js';
+import { refusalMessage } from '/js/refusal-words.js';
 
 const S = (key, params) => t('admin.usage.' + key, params);
 
@@ -230,7 +232,7 @@ export default function UsageTab() {
       api.getUsageHouse(range.from, range.to).catch(quiet),
     ]);
     if (page?.data) { setData(page.data); setFailed(null); }
-    else setFailed(page?.error?.message || S('failed'));
+    else setFailed(refusalMessage(page, S('failed')));
     setCalls({ surface: cs?.data ?? null, tool: ct?.data ?? null });
     setHouse(hs?.data ?? null);
   }, []);

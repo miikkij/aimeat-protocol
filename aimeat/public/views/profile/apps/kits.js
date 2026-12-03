@@ -15,6 +15,7 @@
  * @structure KitsSection({ num, gallery, showToast })
  * @usage html`<${KitsSection} num="07" gallery=${galleryUrl} showToast=${showToast} />`
  * @version-history
+ *   v1.1.1 — 2026-12-03 — A refusal is read by refusalMessage (/js/refusal-words.js): the shared words for its code, else the server's sentence; the page read the envelope's English sentence for an AI first.
  *   v1.1.0 — 2026-11-27 — `fold` ({ open, onToggle }): a closed row that names the kit the person's
  *     own new apps start from, or that none is chosen.
  *   v1.0.0 — 2026-10-30 — Initial (wish-omat-tyylipohjat-yrityksen-ja-k-ytt-j-n-jaettavissa).
@@ -32,6 +33,7 @@ import { Note } from '/components/Note.js';
 import { Select } from '/components/Select.js';
 import { Space } from '/components/Layout.js';
 import { a } from './frame.js';
+import { refusalMessage } from '/js/refusal-words.js';
 
 const usable = (k) => k.status === 'published' || k.status === 'aging';
 
@@ -74,7 +76,7 @@ export function KitsSection({ num, gallery, showToast, fold = null }) {
       await apiPut('/v1/designbook/kits/default', { kit: kit || null, ...(subject.organism ? { organism: subject.organism } : {}) });
       showToast?.(kit ? a('kitSavedToast') : a('kitClearedToast'));
       await load();
-    } catch (e) { showToast?.(e?.error?.message || e?.message || a('kitFailed'), true); }
+    } catch (e) { showToast?.(refusalMessage(e, a('kitFailed')), true); }
     finally { setBusy(false); }
   }
 

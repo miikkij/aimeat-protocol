@@ -26,6 +26,7 @@
  * @structure useContentClasses() → content · contentCount(content) · secContentClasses(ctx, num)
  * @usage const content = useContentClasses({ federated, confirm, toast }); … secContentClasses({ ...ctx, content }, '06')
  * @version-history
+ *   v1.1.1 — 2026-12-03 — A refusal is read by refusalMessage (/js/refusal-words.js): the shared words for its code, else the server's sentence; the page read the envelope's English sentence for an AI first.
  *   v1.1.0 — 2026-11-27 — The section is one of the page's closed rows (foldOf), its state words the row's.
  *   v1.0.0 — 2026-10-20 — Initial (wish-sis-ll-n-purku-luokittelu-ja-owl).
  */
@@ -53,11 +54,12 @@ import {
   cc, classLabel, itemRow, readOverview, readLatest, readClasses, readProposals, decideProposal, startScan, readScan,
   saveSettings, readRules, downloadOntology,
 } from './content-facts.js';
+import { refusalMessage } from '/js/refusal-words.js';
 
 const html = htm.bind(h);
 const LATEST = 10;
 const AI_STAGES = ['describe', 'classify', 'extract', 'propose'];
-const errText = (e, fallback) => e?.error?.message || e?.response?.error?.message || e?.message || fallback || t('profile.error');
+const errText = (e, fallback) => refusalMessage(e, fallback || t('profile.error'));
 
 /**
  * The section's reads and handlers: the overview, the newest items, the content classes, the waiting

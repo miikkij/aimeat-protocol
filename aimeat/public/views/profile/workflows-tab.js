@@ -10,6 +10,7 @@
  * @structure WorkflowsTab (default) — state, loads, handlers, the ctx bag, render
  * @usage Registered in profile.js TABS as { id:'workflows', component: WorkflowsTab }.
  * @version-history
+ *   v2.3.3 -- 2026-12-03 -- A refusal is read by refusalMessage (/js/refusal-words.js): the shared words for its code, else the server's sentence; the page read the envelope's English sentence for an AI first.
  *   v2.3.2 -- 2026-11-08 -- The folds no longer hold `how`: the cover's "How to read this" section went into the page's question mark, concept.workflow (.claude/rules/page-guidance.md).
  *   v2.3.1 -- 2026-10-19 -- The step pickers' agents come from listAgents as the array it returns, in alphabetical order.
  *   v2.3.0 -- 2026-10-16 -- The menu find opens one workflow here (useOpenItem, js/open-item.js).
@@ -40,6 +41,7 @@ import { useLoadState } from '/js/load-state.js';
 import { c, loc, observedWords } from './workflows/frame.js';
 import { renderWorkflowsView } from './workflows/cover.js';
 import { formOf, defOf, blankStep } from './workflows/form.js';
+import { refusalMessage } from '/js/refusal-words.js';
 
 export default function WorkflowsTab({ showToast }) {
   const { confirm, ConfirmUI } = useConfirm();
@@ -77,7 +79,7 @@ export default function WorkflowsTab({ showToast }) {
   const [saveErrors, setSaveErrors] = useState([]);
 
   const itemById = useCallback((id) => items.find(i => i.def.id === id), [items]);
-  const fail = (e, fallback) => showToast?.(e?.response?.error?.message || e?.error?.message || e?.message || fallback || t('profile.error'), true);
+  const fail = (e, fallback) => showToast?.(refusalMessage(e, fallback || t('profile.error')), true);
 
   const loadAll = useCallback(async ({ showSpinner = true } = {}) => {
     if (showSpinner) setLoading(true);
@@ -237,7 +239,7 @@ export default function WorkflowsTab({ showToast }) {
       pickView({ kind: 'detail', id });
     } catch (e) {
       const list = e?.response?.error?.details?.errors || e?.error?.details?.errors;
-      setSaveErrors(Array.isArray(list) && list.length ? list : [e?.response?.error?.message || e?.error?.message || e?.message || t('profile.error')]);
+      setSaveErrors(Array.isArray(list) && list.length ? list : [refusalMessage(e, t('profile.error'))]);
     } finally { setSaving(false); }
   }
   function handleDelete(id) {

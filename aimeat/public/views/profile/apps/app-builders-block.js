@@ -16,6 +16,7 @@
  * @structure AppBuildersBlock({ ctx, path })
  * @usage html`<${AppBuildersBlock} key=${path} ctx=${{ showToast }} path=${path} />`
  * @version-history
+ *   v1.0.1 — 2026-12-03 — A refusal is read by refusalMessage (/js/refusal-words.js): the shared words for its code, else the server's sentence; the page read the envelope's English sentence for an AI first.
  *   v1.0.0 — 2026-10-04 — Initial (wish-appcatin-sovellussivulle-design-spec-roadmap-rakentajat-ja-l).
  */
 import { h } from 'preact';
@@ -32,6 +33,7 @@ import { Space } from '/components/Layout.js';
 import { apiGet, apiPut, apiDelete } from '/js/api.js';
 import { swallowed } from '/js/swallowed.js';
 import { a } from './frame.js';
+import { refusalMessage } from '/js/refusal-words.js';
 
 const html = htm.bind(h);
 
@@ -67,7 +69,7 @@ export function AppBuildersBlock({ ctx, path }) {
       setTick((n) => n + 1);
     } catch (err) {
       swallowed('apps: app builders write', err);
-      ctx.showToast?.(err?.error?.message || err?.message || a('bldFailed'), true);
+      ctx.showToast?.(refusalMessage(err, a('bldFailed')), true);
     } finally { setBusy(false); }
   }
 

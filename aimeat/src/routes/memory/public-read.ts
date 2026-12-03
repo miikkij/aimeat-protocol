@@ -16,6 +16,7 @@
  * @structure registerPublicReadRoute(router, ctx)
  * @usage registerPublicReadRoute(router, ctx);   // from registerKeyRoutes, last
  * @version-history
+ *   v1.1.3 — 2026-12-03 — Texts that sent a person to "Profile → …" name the page as the menu shows it, "Settings & Controls > …".
  *   2026-11-28 — The read decision (visibility gate, access guard, organism label, classification
  *     reader) moved unchanged to services/memory/record-read.ts, which the knowledge package export asks
  *     too; the route maps each refusal to the answer it gave (secaudit2026nov26 F7).
@@ -120,7 +121,7 @@ export function registerPublicReadRoute(router: Router, ctx: MemoryRouteCtx): vo
             'This record is visible to the active members of one organism, and you are not one of them. Ask its owner to share it with you another way.'));
           return;
         case 'consent':
-          res.status(403).json(error(config.nodeId, 'CONSENT_DENIED', `You have not given permission for this: ${decided.reason}. You can change what you share in Profile → Consent.`));
+          res.status(403).json(error(config.nodeId, 'CONSENT_DENIED', `You have not given permission for this: ${decided.reason}. You can change what you share in Settings & Controls > Data Wallet.`));
           return;
         case 'kept_inside':
           // The plain sentence and the way forward come from the builder; the label and the reader's

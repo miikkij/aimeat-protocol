@@ -25,6 +25,7 @@
  *   A class with no entity yet (removed and added back, or never extracted) still gets its part:
  *   "Nothing picked out for this class yet." and Extract again, without Edit and JSON-LD.
  * @version-history
+ *   v1.1.2 — 2026-12-03 — A refusal is read by refusalMessage (/js/refusal-words.js): the shared words for its code, else the server's sentence; the page read the envelope's English sentence for an AI first.
  *   v1.1.1 — 2026-10-21 — A property's English `describe` shows as its hint on an English page only
  *     (propertyHint); in Finnish or Spanish the label carries the field.
  *   v1.1.0 — 2026-10-21 — A part without an entity (`entry` absent) says nothing was picked out and
@@ -46,9 +47,10 @@ import { Fields, FormActions } from '/components/Field.js';
 import { TextField } from '/components/TextField.js';
 import { Check } from '/components/Check.js';
 import { cc, classLabel, correctItem, inspectItem, readOwlClass, percent, propertyLabel, propertyHint } from '../data-wallet/content-facts.js';
+import { refusalMessage } from '/js/refusal-words.js';
 
 const html = htm.bind(h);
-const errText = (e, fallback) => e?.error?.message || e?.response?.error?.message || e?.message || fallback;
+const errText = (e, fallback) => refusalMessage(e, fallback);
 const has = (v) => v !== undefined && v !== null && v !== '';
 
 /** A stored value in words: yes or no for a boolean, the value itself otherwise. */

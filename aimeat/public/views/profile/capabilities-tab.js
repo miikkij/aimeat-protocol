@@ -12,6 +12,7 @@
  * @structure CapabilitiesTab() — state (caps, policy, details, filters, queries, expanded, test, form) + handlers → renderPage(ctx)
  * @usage registered in profile.js TABS as id 'capabilities'.
  * @version-history
+ *   v3.2.1 -- 2026-12-03 -- A refusal is read by refusalMessage (/js/refusal-words.js): the shared words for its code, else the server's sentence; the page read the envelope's English sentence for an AI first.
  *   v3.2.0 -- 2026-11-27 -- Usability pass: the open state of the two folds ("Hand-added and other"
  *     while empty, and the rule for one's AI) lives here, and a refusal is said by its code in the
  *     page's words (refusalText) instead of the server's sentence, which was written for an AI.
@@ -40,6 +41,7 @@ import { swallowed } from '/js/swallowed.js';
 import { renderPage } from './capabilities/page.js';
 import { x, groupCapabilities, agentTextFor, schemaProps, refusalText } from './capabilities/frame.js';
 import { manualCreateBody, visibilityPatch, waitsForReview } from './capabilities/publish.js';
+import { refusalMessage } from '/js/refusal-words.js';
 
 const emptyFilter = () => ({ who: '', use: '', priced: false, vouched: false });
 // Unticked when the form opens: ticked publishes at once (capabilities/publish.js), so it is a choice
@@ -122,7 +124,7 @@ export default function CapabilitiesTab({ session, showToast }) {
       setTest((s) => ({ ...s, running: false, elapsed: Math.round(performance.now() - t0), result: { ok: r?.ok !== false, text: JSON.stringify(r?.data ?? r?.error ?? r, null, 2) } }));
       load();
     } catch (e) {
-      setTest((s) => ({ ...s, running: false, elapsed: Math.round(performance.now() - t0), result: { ok: false, text: e?.response?.error?.message || e?.message || String(e) } }));
+      setTest((s) => ({ ...s, running: false, elapsed: Math.round(performance.now() - t0), result: { ok: false, text: refusalMessage(e) } }));
     }
   };
 

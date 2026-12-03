@@ -12,7 +12,9 @@
  *   - POST /v1/ghii/totp/setup: create encrypted secret, backup codes, and provisioning URI/QR
  *
  * @version-history
- *   2026-10-25 — DELETE /v1/ghii/totp and POST /v1/ghii/totp/backup-codes check the code with the
+ *   2026-12-03 — TOTP_NOT_SETUP names the Access and security page; it named "Profile → Security",
+ *     a page that no longer exists.
+ *   2026-10-25 —DELETE /v1/ghii/totp and POST /v1/ghii/totp/backup-codes check the code with the
  *     sign-in's TOTP lock (services/password-check.ts checkTotpManagementCode): a wrong code counts
  *     toward it and the lock answers 429 TOTP_LOCKED. They checked it with no count, so a held session
  *     could guess codes without limit (secaudit2026oct22, totp-code-check-without-lock-or-replay).
@@ -116,7 +118,7 @@ export function totpRouter(config: AimeatConfig, storage: Storage): Router {
     }
 
     if (!ghiiRecord.totpSecret) {
-      res.status(400).json(error(config.nodeId, 'TOTP_NOT_SETUP', 'Two-step sign-in is not set up yet. Set it up first in Profile → Security, then come back.'));
+      res.status(400).json(error(config.nodeId, 'TOTP_NOT_SETUP', 'Two-step sign-in is not set up yet. Set it up first on the Access and security page in Settings & Controls, then come back.'));
       return;
     }
 

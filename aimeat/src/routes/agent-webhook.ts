@@ -12,6 +12,7 @@
  *   - GET    /v1/agents/:name/webhook/log   -- Get delivery log
  *   - GET    /v1/agents/:name/integration/overview -- Integration subtab composite (webhook + delivery log + onboarding checklist)
  * @version-history
+ *   v1.1.2 -- 2026-12-03 -- Texts that sent a person to "Profile → …" name the page as the menu shows it, "Settings & Controls > …".
  *   2026-11-26 — PUT and DELETE by the owner refuse a required operator service's agent with 403
  *     OPERATOR_SERVICE_REQUIRED (services/operator-services/required.ts); the agent itself is not refused.
  *   2026-10-24 — PUT, DELETE and POST .../test refuse the shared anonymous principal with 401
@@ -240,7 +241,7 @@ export function agentWebhookRouter(config: AimeatConfig, storage: Storage): Rout
     }
 
     if (!agent.webhookUrl || !agent.webhookSecret) {
-      res.status(400).json(error(config.nodeId, 'NO_WEBHOOK', 'This agent has no delivery address set up yet. Add one in Profile → Agents and it will start receiving.'));
+      res.status(400).json(error(config.nodeId, 'NO_WEBHOOK', 'This agent has no delivery address set up yet. Add one in Settings & Controls > Agents and it will start receiving.'));
       return;
     }
 

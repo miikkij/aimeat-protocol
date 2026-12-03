@@ -13,6 +13,7 @@
  * @structure CalibratorTab() — state + handlers → renderList(ctx) | renderPage(ctx)
  * @usage registered in profile.js TABS as id 'calibrator'
  * @version-history
+ *   v3.3.1 — 2026-12-03 — A refusal is read by refusalMessage (/js/refusal-words.js): the shared words for its code, else the server's sentence; the page read the envelope's English sentence for an AI first.
  *   v3.3.0 — 2026-11-27 — Settings usability pass: templatesFold holds whether section 04 (the
  *     instruction prompts) is open, now that it is one row while shut (calibrator/page.js); it shuts
  *     again when another calibration opens.
@@ -48,10 +49,11 @@ import { x, STEPS, isEmptyRun, judgeOf, stepsDone } from './calibrator/frame.js'
 import { runAll, runStep1, runStep2, runStep3, runStep4, applyOption as applyOptionApi, composeApply, optionProposals, pasteInto } from './calibrator/engine.js';
 import { renderList } from './calibrator/list.js';
 import { renderPage, TEMPLATE_FIELDS } from './calibrator/page.js';
+import { refusalMessage } from '/js/refusal-words.js';
 
 const STEP_RUNNERS = { generate: runStep1, analyze: runStep2, reflect: runStep3, synthesize: runStep4 };
 const flashFor = (setter) => (text, error = false) => { setter({ text, error }); setTimeout(() => setter(null), 6000); };
-const errText = (e, fallback) => e?.error?.message || e?.response?.error?.message || e?.message || (typeof e === 'string' ? e : '') || fallback || t('profile.error');
+const errText = (e, fallback) => refusalMessage(e, fallback || t('profile.error'));
 
 /** A full run record reduced to the summary shape the list endpoint returns. */
 const summarize = (b) => ({

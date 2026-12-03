@@ -13,6 +13,7 @@
  * @structure PackagesTab() — state (data, remote, expanded, versions, updates, installForm, filter) + handlers → renderPage(ctx)
  * @usage registered in profile.js TABS as id 'packages'
  * @version-history
+ *   v2.8.1 -- 2026-12-03 -- A refusal is read by refusalMessage (/js/refusal-words.js): the shared words for its code, else the server's sentence; the page read the envelope's English sentence for an AI first.
  *   v2.8.0 -- 2026-11-27 -- The fold state of the page's two rows (a new package, how an agent installs),
  *     which were open sections (usability pass of the Settings pages).
  *   v2.7.0 — 2026-10-31 — A package its author sells to accounts: Buy (a checkout paid on Stripe's card
@@ -57,6 +58,7 @@ import * as pkgService from '/js/services/packages.js';
 import { renderPage } from './packages/page.js';
 import { x, joinOffers } from './packages/frame.js';
 import { missingAsks } from './packages/sheet.js';
+import { refusalMessage } from '/js/refusal-words.js';
 
 export default function PackagesTab({ session, showToast }) {
   const sess = session || getSession();
@@ -89,7 +91,7 @@ export default function PackagesTab({ session, showToast }) {
   const [priceForm, setPriceForm] = useState({});
   const [sales, setSales] = useState({});
 
-  const fail = (e, fallback) => showToast?.(e?.error?.message || e?.response?.error?.message || e?.message || (typeof e === 'string' ? e : '') || fallback || t('profile.error'), true);
+  const fail = (e, fallback) => showToast?.(refusalMessage(e, fallback || t('profile.error')), true);
 
   const load = useCallback(async () => {
     try {

@@ -17,6 +17,7 @@
  * @structure ClassesPart({ facts, classes, source, onFacts })
  * @usage html`<${ClassesPart} facts=${facts} classes=${classes} source=${source} onFacts=${setFacts} />`
  * @version-history
+ *   v1.1.1 — 2026-12-03 — A refusal is read by refusalMessage (/js/refusal-words.js): the shared words for its code, else the server's sentence; the page read the envelope's English sentence for an AI first.
  *   v1.1.0 — 2026-10-21 — The model's decision is shown in a fold here (file-facts-decision.js); the
  *     link to the AI page's decision card is gone, because in the dialog it changed only the address.
  *   v1.0.0 — 2026-10-21 — Initial (Jouni's look of 2026-10-21).
@@ -33,9 +34,10 @@ import { Fields, FormActions } from '/components/Field.js';
 import { Check } from '/components/Check.js';
 import { cc, classLabel, classesForKind, correctItem, percent } from '../data-wallet/content-facts.js';
 import { DecisionFold } from './file-facts-decision.js';
+import { refusalMessage } from '/js/refusal-words.js';
 
 const html = htm.bind(h);
-const errText = (e) => e?.error?.message || e?.response?.error?.message || e?.message || cc('saveFailed');
+const errText = (e) => refusalMessage(e, cc('saveFailed'));
 
 /** One membership as a Facts row: the class, who decided, how certain. */
 function membershipRow(m, classes) {

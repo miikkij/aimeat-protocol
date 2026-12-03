@@ -12,6 +12,7 @@
  * @structure WalletTab() — state + handlers → renderPage(ctx)
  * @usage registered in profile.js TABS as id 'wallet'
  * @version-history
+ *   v2.3.1 — 2026-12-03 — A refusal is read by refusalMessage (/js/refusal-words.js): the shared words for its code, else the server's sentence; the page read the envelope's English sentence for an AI first.
  *   v2.3.0 — 2026-11-28 — Removes an unfinished purchase with one press and a confirmation
  *     (DELETE /v1/commerce/checkout-sessions/:id).
  *   v2.2.0 — 2026-11-27 — Reads the person's subscriptions (GET /v1/commerce/subscriptions) and stops a
@@ -36,12 +37,13 @@ import { swallowed } from '/js/swallowed.js';
 import { apiGet, apiPut, apiPost, apiDelete } from '/js/api.js';
 import { renderPage } from './wallet/page.js';
 import { x, GRANTED, openTab, morsels, dateWord } from './wallet/frame.js';
+import { refusalMessage } from '/js/refusal-words.js';
 
 const PAGE = 200;
 const MAX_PAGES = 5;
 const FIRST_SHOWN = 10;
 const flashFor = (setter) => (text, error = false) => { setter({ text, error }); setTimeout(() => setter(null), 7000); };
-const errText = (e, fallback) => e?.error?.message || e?.response?.error?.message || e?.message || (typeof e === 'string' ? e : '') || fallback || t('profile.error');
+const errText = (e, fallback) => refusalMessage(e, fallback || t('profile.error'));
 
 export default function WalletTab({ session, showToast, onStats }) {
   const { confirm, ConfirmUI } = useConfirm();

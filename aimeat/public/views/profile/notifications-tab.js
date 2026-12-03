@@ -10,6 +10,7 @@
  * @structure NotificationsTab (default) — state, loads, handlers, the ctx bag, render
  * @usage Registered in views/profile.js TABS as id 'notifications'.
  * @version-history
+ *   v2.5.1 -- 2026-12-03 -- A refusal is read by refusalMessage (/js/refusal-words.js): the shared words for its code, else the server's sentence; the page read the envelope's English sentence for an AI first.
  *   v2.5.0 -- 2026-11-27 -- The fold state covers the senders and the devices, which the cover now draws
  *     as rows that say their state (usability pass of the Settings pages); `how` is gone, its fold was
  *     removed on 2026-11-08.
@@ -41,6 +42,7 @@ import { swallowed } from '/js/swallowed.js';
 import { useLoadState } from '/js/load-state.js';
 import { c } from './notifications/frame.js';
 import { renderCover } from './notifications/cover.js';
+import { refusalMessage } from '/js/refusal-words.js';
 
 const openTabEvent = (tabId) => window.dispatchEvent(new CustomEvent('aimeat-open-tab', { detail: { tabId } }));
 const senderKeyOf = (r) => (r.kind === 'aimeat' ? null : r.key);
@@ -68,7 +70,7 @@ export default function NotificationsTab({ session, showToast }) {
   const [folds, setFolds] = useState({ senders: false, devices: false, quiet: false });
   const [quietForm, setQuietForm] = useState({ enabled: false, start: '22:00', end: '07:00', tz: (Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'), breakthrough: ['organisms', 'messages'], throttleMinutes: 10 });
 
-  const fail = (e, fallback) => showToast?.(e?.error?.message || e?.response?.error?.message || e?.message || fallback || t('profile.error'), true);
+  const fail = (e, fallback) => showToast?.(refusalMessage(e, fallback || t('profile.error')), true);
 
   const load = useCallback(async ({ showSpinner = true } = {}) => {
     if (showSpinner) setLoading(true);

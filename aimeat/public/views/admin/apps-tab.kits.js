@@ -18,6 +18,7 @@
  * @structure NodeKits({ number, onError, onDone })
  * @usage html`<${NodeKits} number=${n()} onError=${showError} onDone=${showOk} />`
  * @version-history
+ *   v1.0.1 — 2026-12-03 — A refusal is read by refusalMessage (/js/refusal-words.js): the shared words for its code, else the server's sentence; the page read the envelope's English sentence for an AI first.
  *   v1.0.0 — 2026-10-30 — Initial (wish-omat-tyylipohjat-yrityksen-ja-k-ytt-j-n-jaettavissa).
  */
 import { h } from 'preact';
@@ -33,6 +34,7 @@ import { Note } from '/components/Note.js';
 import { Label } from '/components/Mark.js';
 import { Select } from '/components/Select.js';
 import { Space } from '/components/Layout.js';
+import { refusalMessage } from '/js/refusal-words.js';
 
 const html = htm.bind(h);
 const A = (key, params) => t('admin.apps.kits.' + key, params);
@@ -88,7 +90,7 @@ export function NodeKits({ number, onError, onDone }) {
       await apiPut('/v1/designbook/kits/default', { node: true, kit: kit || null });
       onDone?.(kit ? A('savedToast') : A('clearedToast'));
       await load();
-    } catch (e) { onError?.(e?.error?.message || e?.message || String(e)); }
+    } catch (e) { onError?.(refusalMessage(e)); }
     finally { setBusy(false); }
   }
 
@@ -98,7 +100,7 @@ export function NodeKits({ number, onError, onDone }) {
       await apiPost(`/v1/designbook/${encodeURIComponent(kit.id)}/status`, { status: 'published' });
       onDone?.(A('publishedToast', { title: kit.title }));
       await load();
-    } catch (e) { onError?.(e?.error?.message || e?.message || String(e)); }
+    } catch (e) { onError?.(refusalMessage(e)); }
     finally { setBusy(false); }
   }
 

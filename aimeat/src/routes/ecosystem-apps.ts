@@ -22,6 +22,7 @@
  *     eco-capability schedules/pending advisories cleaned up; deposited data preserved)
  * @usage app.use(ecosystemAppsRouter(config, storage, scheduler));
  * @version-history
+ *   v1.13.1 — 2026-12-03 — Texts that sent a person to "Profile → …" name the page as the menu shows it, "Settings & Controls > …".
  *   2026-11-19 — GET /v1/ecosystem-apps and DELETE /v1/ecosystem-apps/:app admit the owner's own
  *     agent holding account:security as well as the owner, never an app grant or an ecosystem app,
  *     and run services/ecosystem/owner-apps.ts, which the MCP tools aimeat_ecosystem_app_list and
@@ -243,7 +244,7 @@ export function ecosystemAppsRouter(config: AimeatConfig, storage: Storage, sche
       interval: 5,
       validation: validationResult ? { ok: validationResult.ok, checks: validationResult.checks } : null,
       user_instructions: `Ask the AIMEAT owner "${owner}" to approve this integration in their portal ` +
-        `(Profile → Ecosystem apps) using the code ${userCode}. Poll POST /v1/ecosystem-apps/token ` +
+        `(Settings & Controls > Outside apps) using the code ${userCode}. Poll POST /v1/ecosystem-apps/token ` +
         `with the device_code until approved.`,
     }, [
       { description: 'Poll for the credential once approved', method: 'POST', url: '/v1/ecosystem-apps/token' },

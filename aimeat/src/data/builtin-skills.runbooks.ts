@@ -12,6 +12,7 @@
  * @usage
  *   import { RUNBOOK_SKILL_ENTRIES } from './builtin-skills.runbooks.js';
  * @version-history
+ *   2026-12-03 -- Texts that sent a person to "Profile → …" name the page as the menu shows it, "Settings & Controls > …".
  *   2026-12-03 -- The EU security classes join TL and NATO among the classes an outside model never reads.
  *   2026-12-02 -- manage-my-agents: an agent made from an approved proposal starts by itself, and a
  *     task that waits for the owner is in aimeat_home_waiting as kind agent_task.
@@ -403,7 +404,7 @@ flowchart LR
   when last), and \`scope_request\` says what the agent asked for at its last approval. A refusal is
   often why a task waits or a run looked fine and wrote nothing. Tell the owner what the agent could
   not do, in words, and give them the address \`/v1/allow?agent=<name>&need=<permissions>\`, where they
-  allow it with one press; a powerful permission is given in Profile → Agents → Manage access rights. The
+  allow it with one press; a powerful permission is given in Settings & Controls > Agents > Manage access rights. The
   owner also hears of each new refusal from the node itself, in the bell and by email: with an Allow
   button for a one-press permission, and with the agent's page for the rest. A refusal
   goes away when the permission is given. When a row says \`refusals_unreadable: true\`, the node

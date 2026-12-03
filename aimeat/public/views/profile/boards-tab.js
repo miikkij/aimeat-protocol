@@ -12,6 +12,7 @@
  *   import BoardsTab from './boards-tab.js';
  *   html`<${BoardsTab} session=${session} showToast=${showToast} />`
  * @version-history
+ *   v2.2.1 -- 2026-12-03 -- A refusal is read by refusalMessage (/js/refusal-words.js): the shared words for its code, else the server's sentence; the page read the envelope's English sentence for an AI first.
  *   v2.2.0 -- 2026-11-27 -- Every board row the cover draws without a page of notices (a followed board
  *     past the twelfth, a public board while its fold is open) reads its newest three notices once per
  *     newest notice (last_post_at), so the row names the newest notice by title and who posts there.
@@ -34,6 +35,7 @@ import * as boardsService from '/js/services/boards.js';
 import { swallowed } from '/js/swallowed.js';
 import { bid, followedOf, c } from './boards/frame.js';
 import { renderBoardsView } from './boards/cover.js';
+import { refusalMessage } from '/js/refusal-words.js';
 
 const PAGE = 20;
 const EMPTY_FORM = { name: '', description: '', visibility: 'private', posting: 'anyone', categories: '', ttl: '168', price: '5' };
@@ -164,7 +166,7 @@ export default function BoardsTab({ session, showToast }) {
   }, [boardById, loadPage, loadNotice]);
 
   const setFold = (k, open) => setFolds(f => ({ ...f, [k]: open }));
-  const fail = (e, fallback) => showToast(e?.error?.message || e?.message || fallback || t('profile.error'), true);
+  const fail = (e, fallback) => showToast(refusalMessage(e, fallback || t('profile.error')), true);
   const copy = async (text, done) => { try { await copyToClipboard(text); showToast(done); } catch (e) { fail(e); } };
 
   /** The slab on the cover: open the freshest followed board at its composer, or the own-board fold. */

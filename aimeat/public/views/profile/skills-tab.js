@@ -12,6 +12,7 @@
  * @structure SkillsTab() — state (library, apps, orgs, details, filters, editor, picker) + handlers → renderPage(ctx)
  * @usage registered in profile.js TABS as id 'skills'
  * @version-history
+ *   v2.2.1 — 2026-12-03 — A refusal is read by refusalMessage (/js/refusal-words.js): the shared words for its code, else the server's sentence; the page read the envelope's English sentence for an AI first.
  *   v2.2.0 — 2026-11-27 — The page's rows that open in place (new, node, ai) keep their state here
  *     (folds, setFold); opening the editor opens its row (usability pass, skills/page.js v1.27.0).
  *   v2.1.2 — 2026-10-26 — Publishing from the editor keeps the skill's other files (keepFiles); it had
@@ -38,6 +39,7 @@ import { listAgents, agentLabel } from '/js/services/agents.js';
 import { listOrganisms } from '/js/services/organisms.js';
 import { renderPage } from './skills/page.js';
 import { x, splitSkillMd, bindingFile } from './skills/frame.js';
+import { refusalMessage } from '/js/refusal-words.js';
 
 export { splitSkillMd };
 
@@ -75,7 +77,7 @@ export default function SkillsTab({ session, showToast }) {
   const [folds, setFolds] = useState({});
   const setFold = (key, open) => setFolds((f) => ({ ...f, [key]: open }));
 
-  const fail = (e, fallback) => showToast?.(e?.error?.message || e?.response?.error?.message || e?.message || fallback || t('profile.error'), true);
+  const fail = (e, fallback) => showToast?.(refusalMessage(e, fallback || t('profile.error')), true);
 
   const load = useCallback(async () => {
     try {

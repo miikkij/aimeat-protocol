@@ -21,6 +21,7 @@
  *   const refusal = misdirectedCrewKey(key, targetGaii, visibility);
  *   const live = unwrapEnvelope(record.value, agent.name);
  * @version-history
+ *   v1.0.1 — 2026-12-03 — Texts that sent a person to "Profile → …" name the page as the menu shows it, "Settings & Controls > …".
  *   v1.0.0 — 2026-11-13 — Moved unchanged from services/crew-def-store.ts (its v1.1.0 of 2026-08-28 and
  *     its 2026-10-16 entry hold the history), which ends the crew-def-store ↔ memory-write import
  *     cycle (structure programme 2026-11, unit 4).
@@ -74,7 +75,7 @@ export async function crewSitesWriteRefusal(
   const before = stored ? unwrapEnvelope(stored.value, m[1]!)?.doc : null;
   const after = unwrapEnvelope(value, m[1]!)?.doc ?? null;
   if (sites(after) === sites(before)) return null;
-  return `This changes the sites ${m[1]}'s browser may open, and the owner approves that list. Ask your owner to publish it from the Crew tab in Profile → Agents.`;
+  return `This changes the sites ${m[1]}'s browser may open, and the owner approves that list. Ask your owner to publish it from the Crew tab in Settings & Controls > Agents.`;
 }
 
 /** What sits at `crews.registry.<agent>`. `doc` is the crew definition itself. */

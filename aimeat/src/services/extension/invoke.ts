@@ -27,6 +27,7 @@
  *   const out = await invokeExtensionAction({ config, storage, enforcePaywall, extRef, actionId, input, caller, paywall: { res } });
  *   if (out.kind === 'ok') ... else if (out.kind === 'refused') ... // 'paywall': the responder already holds the answer
  * @version-history
+ *   v1.5.1 -- 2026-12-03 -- Texts that sent a person to "Profile → …" name the page as the menu shows it, "Settings & Controls > …".
  *   2026-12-01 — ctx.caller.purchases: the paid purchases a call presented, of the app the extension
  *     gates, for a visitor too (commerce/product-sale.ts).
  *   2026-11-21 — API_LIMIT_EXCEEDED says every ctx call counts, ctx.memory's included (appdev pitfall
@@ -316,7 +317,7 @@ async function invokeAdmitted(args: ExtensionInvokeArgs): Promise<ExtensionInvok
     }
     if (instance.status !== 'active') {
       return { kind: 'refused', status: 503, code: 'INSTANCE_INACTIVE',
-        message: `This copy of "${extName}" is switched off. Turn it on in Profile → Extensions and try again.` };
+        message: `This copy of "${extName}" is switched off. Turn it on in Settings & Controls > Extensions and try again.` };
     }
     instanceConfig = instance.config;
   }

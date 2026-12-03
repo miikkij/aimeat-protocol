@@ -15,6 +15,7 @@
  * @structure registerFirstAgentRoutes(router, ctx): POST /v1/home/first-agent
  * @usage Registered from src/routes/home.ts.
  * @version-history
+ *   v1.1.1 — 2026-12-03 — Texts that sent a person to "Profile → …" name the page as the menu shows it, "Settings & Controls > …".
  *   v1.0.0 — 2026-08-07 — Initial (remake phase 4).
  *   v1.1.0 — 2026-08-09 — Records the agent the submitted `user_code` actually names. It ignored
  *     the code and wrote agents[0], so the marker — which the home card renders — could show one
@@ -40,7 +41,7 @@ export function registerFirstAgentRoutes(router: Router, ctx: HomeRouteCtx): voi
             const agents = await storage.getAgentsByOwner(owner);
             if (!agents.length) {
                 res.status(409).json(error(config.nodeId, 'NO_AGENT',
-                    'No assistant has connected to this account yet. Connect one from Profile → Agents.'));
+                    'No assistant has connected to this account yet. Connect one from Settings & Controls > Agents.'));
                 return;
             }
 

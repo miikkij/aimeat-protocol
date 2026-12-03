@@ -51,6 +51,7 @@
  *   noteAgentRefusal(req.auth, ['agent:write'], false, 'PATCH /v1/agents/:name/tags');
  *   const { refusals, request } = await readAgentAccess(storage, ownerGhii, 'concierge', agent.defaultScopes ?? ['*']);
  * @version-history
+ *   v1.2.1 — 2026-12-03 — Texts that sent a person to "Profile → …" name the page as the menu shows it, "Settings & Controls > …".
  *   2026-11-14 — holdAgentRefusalsForErasure: before the erasure cascade, the account's agents' notes in
  *     their windows are dropped and their writes in progress answer, and no refusal of the account's
  *     agents is noted until it ends. A note that had read the agent before the cascade was stored
@@ -337,7 +338,7 @@ async function persistRefusal(
 /** The English sentence stored on the task event. The task view says it in the reader's language. */
 export function refusalSentence(e: { needed: string[]; anyOf: boolean; call: string }): string {
   const words = e.needed.join(e.anyOf ? '" or "' : '" and "');
-  return `AIMEAT refused this agent's call ${e.call}: it needs the permission "${words}". The owner grants it in Profile → Agents → Manage access rights.`;
+  return `AIMEAT refused this agent's call ${e.call}: it needs the permission "${words}". The owner grants it in Settings & Controls > Agents > Manage access rights.`;
 }
 
 /**

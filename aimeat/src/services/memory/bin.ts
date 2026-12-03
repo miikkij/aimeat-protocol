@@ -21,6 +21,7 @@
  *   deleteMemoryRecord() · restoreLevel() · restoreMemoryRecord()
  * @usage const out = await deleteMemoryRecord({ storage, config }, { caller, ownerName, key });
  * @version-history
+ *   v1.7.1 — 2026-12-03 — Texts that sent a person to "Profile → …" name the page as the menu shows it, "Settings & Controls > …".
  *   2026-11-28 — A restored knowledge package manifest has its inline entry values moved into the entry
  *     records before the restore answers (services/knowledge/manifest-entry-values.ts; secaudit2026nov26 F4).
  *   2026-11-28 — The account holder in person deletes an unfinished checkout session of their own; a
@@ -386,7 +387,7 @@ export async function deleteMemoryRecord(deps: MemoryBinDeps, req: MemoryBinRequ
     return {
       ok: false, code: 'NOT_FOUND',
       message: `Memory key not found: ${req.key}` + (needsGrant
-        ? `. With owner_scope you reach your own records and the other agents' of your owner. A record stored under your owner's own identity also needs the ${WRITE_AS_OWNER_SCOPE} permission, which the owner grants per agent in Profile -> Agents.`
+        ? `. With owner_scope you reach your own records and the other agents' of your owner. A record stored under your owner's own identity also needs the ${WRITE_AS_OWNER_SCOPE} permission, which the owner grants per agent in Settings & Controls > Agents.`
         : ''),
     };
   }

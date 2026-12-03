@@ -16,6 +16,7 @@
  *   import { notInYourNamespace } from './memory-namespace-hints.js';
  *   return { content: [{ type: 'text', text: JSON.stringify(notInYourNamespace(...)) }], isError: true };
  * @version-history
+ *   v1.1.1 — 2026-12-03 — Texts that sent a person to "Profile → …" name the page as the menu shows it, "Settings & Controls > …".
  *   v1.1.0 — 2026-09-13 — shadowedByOwnerCopy removed: the shadow warning is written once, by
  *     services/memory-write.ts, for every door, and this copy had no caller left. Its advice to use
  *     an app-grant credential had already gone stale beside APP_GRANT_ADVICE.
@@ -27,7 +28,7 @@
 const APP_GRANT_ADVICE =
     'Your own writes go to YOUR namespace and are shadowed by the owner\'s copy. To write the '
     + 'owner\'s records instead, ask for it: aimeat_memory_write { key, value, owner_scope: true }, '
-    + 'which needs the memory:write-as-owner scope your owner grants per agent in Profile -> Agents. '
+    + 'which needs the memory:write-as-owner scope your owner grants per agent in Settings & Controls > Agents. '
     + 'An app (not an agent) uses an app-grant credential instead (sub = the owner GHII, '
     + 'roles ["app"]) via GET /v1/app-grants/authorize and POST /v1/app-grants/token.';
 

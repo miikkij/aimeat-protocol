@@ -13,6 +13,7 @@
  *   identity. What the fan-out then SHOWS is decided by services/owner/scope-read.ts.
  * @usage app.use(librarianRouter(config, storage))
  * @version-history
+ *   v1.4.2 — 2026-12-03 — Texts that sent a person to "Profile → …" name the page as the menu shows it, "Settings & Controls > …".
  *   2026-10-20 — The `own` search passes the caller to the organism read rule (organismReadableRecords
  *     in services/librarian.ts): an agent that a 'listed' organism does not admit got that
  *     organism's records as snippets, while GET /v1/memory/:key answered it 403 (secaudit 2026-10,
@@ -93,7 +94,7 @@ export function librarianRouter(config: AimeatConfig, storage: Storage): Router 
     // The human sentence stays jargon-free; the machine-readable scope word rides in `details` so an
     // agent reads exactly which permission to ask its owner for without the person meeting "ai:use".
     res.status(403).json(error(config.nodeId, 'FORBIDDEN',
-      'Sign in, or give your assistant permission to use AI on your behalf in Profile → Agents.',
+      'Sign in, or give your assistant permission to use AI on your behalf in Settings & Controls > Agents.',
       undefined, { required_scope: 'ai:use' }));
     return false;
   }

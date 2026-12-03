@@ -10,6 +10,7 @@
  * @structure OWNER_SCOPE_FIX · shadowWarning · appPrefixWarning
  * @usage if (shadowedBy) warnings.push(shadowWarning(key, targetGaii, shadowedBy));
  * @version-history
+ *   2026-12-03 — Texts that sent a person to "Profile → …" name the page as the menu shows it, "Settings & Controls > …".
  *   2026-11-21 — appPrefixWarning: an agent's write under an app's declared key prefix names the fix
  *     (owner_scope: true) also when the owner holds no copy yet; the write itself is unchanged.
  *   2026-10-27 — Extracted from services/memory-write.ts, unchanged (secaudit2026oct26 needed the lines).
@@ -22,7 +23,7 @@ export interface AppPrefixWarning { code: 'APP_READS_OWNER_NAMESPACE'; message: 
 /** What an agent does about either warning, worded once for both. */
 export const OWNER_SCOPE_FIX = 'Write the owner\'s record itself with owner_scope: true (aimeat_memory_write, or POST '
     + '/v1/memory), which needs the memory:write-as-owner permission the owner grants per agent in '
-    + 'Profile -> Agents. Without that permission, tell the person what you meant to write so they can save it.';
+    + 'Settings & Controls > Agents. Without that permission, tell the person what you meant to write so they can save it.';
 
 /**
  * The SHADOWED_BY_OWNER_COPY warning, worded once for every door. `landedIn` is the namespace this

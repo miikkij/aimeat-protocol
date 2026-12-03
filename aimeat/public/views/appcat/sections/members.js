@@ -21,6 +21,7 @@
  * @structure meta · rolesOf · priceText · MembersSection({ d })
  * @usage const mod = await import('./sections/members.js'); html`<${mod.default} d=${d} />`
  * @version-history
+ *   v1.0.1 — 2026-12-03 — A refusal is read by refusalMessage (/js/refusal-words.js): the shared words for its code, else the server's sentence; the page read the envelope's English sentence for an AI first.
  *   v1.0.0 — 2026-11-27 — Initial.
  */
 import { h } from 'preact';
@@ -40,6 +41,7 @@ import { money as fmtMoney } from '/js/format.js';
 import { x } from '/views/appcat/i18n.js';
 import { dateText } from '/views/appcat/sections/app-write.js';
 import { buildCtx } from '/views/appcat/sections/build-ctx.js';
+import { refusalMessage } from '/js/refusal-words.js';
 
 const html = htm.bind(h);
 
@@ -110,7 +112,7 @@ export default function MembersSection({ d }) {
       setTick((n) => n + 1);
     } catch (err) {
       swallowed('appcat: members write', err);
-      b.ctx.showToast(x('members.failed', { why: err?.error?.message || err?.response?.error?.message || err?.message || '' }), true);
+      b.ctx.showToast(x('members.failed', { why: refusalMessage(err) }), true);
     } finally { setBusy(false); }
   }
 

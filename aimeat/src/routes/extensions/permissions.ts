@@ -5,6 +5,7 @@
  * @description Extension write/manage permission helpers — role/scope gates and ownership guard.
  *   Extracted from src/routes/extensions.ts to satisfy max-file-lines.
  * @version-history
+ *   v1.3.3 — 2026-12-03 — Texts that sent a person to "Profile → …" name the page as the menu shows it, "Settings & Controls > …".
  *   2026-11-04 — ExtensionCaller, ExtensionAct, canManageExtensionAs and canSeeExtensionInstanceAs,
  *     the rule without an Express request, moved unchanged to services/extension-access/manage.ts,
  *     which the MCP tools import; the Express forms here ask it (codebase analysis 2026-11-03, D-f).
@@ -68,7 +69,7 @@ export async function hasExtWritePermission(req: Request, config: AimeatConfig, 
  */
 export async function extWriteRefusalText(req: Request, config: AimeatConfig, storage: Storage): Promise<string> {
   const byRole = req.auth ? await installRoleRefusal(storage, config, req.auth.owner) : null;
-  return byRole ?? 'Your assistant would need your permission to install add-ons for you. You can turn this on in Profile → Agents.';
+  return byRole ?? 'Your assistant would need your permission to install add-ons for you. You can turn this on in Settings & Controls > Agents.';
 }
 
 /** Why a code write on an installed extension is refused: the install role when the caller's own

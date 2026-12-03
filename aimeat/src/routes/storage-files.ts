@@ -11,6 +11,7 @@
  *   import { storageFilesRouter } from '../routes/storage-files.js';
  *   app.use(storageFilesRouter(config, storage));
  * @version-history
+ *   v1.19.1 -- 2026-12-03 -- Texts that sent a person to "Profile → …" name the page as the menu shows it, "Settings & Controls > …".
  *   2026-11-23 -- GET /v1/pub sends a browser navigation with no credential to /v1/file-open where it
  *     answered 404, so a file link opened in a new tab reaches a signed-in person on an open node too
  *     (middleware/file-open-redirect.ts).
@@ -684,7 +685,7 @@ export function storageFilesRouter(config: AimeatConfig, storage: Storage): Rout
                     'This file is visible to the active members of one organism, and you are not one of them. Ask its owner to share it with you another way.'));
                 return;
             }
-            res.status(403).json(error(config.nodeId, 'CONSENT_DENIED', `You have not given permission for this: ${result.reason}. You can change what you share in Profile → Consent.`));
+            res.status(403).json(error(config.nodeId, 'CONSENT_DENIED', `You have not given permission for this: ${result.reason}. You can change what you share in Settings & Controls > Data Wallet.`));
             return;
         }
         if (await hiddenFromCaller()) { absent(); return; }

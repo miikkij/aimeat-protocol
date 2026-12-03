@@ -12,6 +12,7 @@
  * @structure AppDevTab — state, loads, handlers, the ctx bag, render
  * @usage registered in views/profile.js TABS as id 'appdev'.
  * @version-history
+ *   v2.2.1 — 2026-12-03 — A refusal is read by refusalMessage (/js/refusal-words.js): the shared words for its code, else the server's sentence; the page read the envelope's English sentence for an AI first.
  *   v2.2.0 — 2026-11-27 — The filed pitfalls are read most severe first (sort=severity, which the
  *     route already takes), so a critical one leads the list; the page's rows that open in place
  *     (start, curated) keep their state here (usability pass, appdev/page.js v2.2.0).
@@ -40,6 +41,7 @@ import {
 } from '/js/services/appdev.js';
 import { a, goTab } from './appdev/frame.js';
 import { renderPage } from './appdev/page.js';
+import { refusalMessage } from '/js/refusal-words.js';
 
 const PAGE = 20;
 const FILTERS0 = { severity: '', category: '', model: '', status: 'active', shared: undefined, includeShared: false };
@@ -67,7 +69,7 @@ export default function AppDevTab({ showToast }) {
   const [folds, setFolds] = useState({});
   const setFold = (key, open) => setFolds((f) => ({ ...f, [key]: open }));
 
-  const fail = (e, fallback) => showToast?.(e?.error?.message || e?.response?.error?.message || e?.message || fallback || t('profile.error'), true);
+  const fail = (e, fallback) => showToast?.(refusalMessage(e, fallback || t('profile.error')), true);
 
   /* ── loads ── */
 

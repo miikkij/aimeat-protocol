@@ -17,6 +17,7 @@
  *   calibratorTools
  * @usage const checked = checkCalibratorInput(input); if (!checked.ok) return toolError('INVALID_INPUT', checked.message);
  * @version-history
+ *   v1.0.1 — 2026-12-03 — Texts that sent a person to "Profile → …" name the page as the menu shows it, "Settings & Controls > …".
  *   v1.0.0 — 2026-11-19 — Initial: the calibrator had no chat path, only its page and REST (feature
  *     audit 2026-11-19, 4.4 item 5).
  */
@@ -93,7 +94,7 @@ export const calibratorTools = [
         description: 'The owner\'s Prompt Calibrator: projects that test one prompt on several AI models against the output it should give, version by version, and collect what to change in the prompt. The same projects the person sees on the Calibrator page (/v1/profile?tab=calibrator). '
             + 'A project holds the candidate models, a judge model (reasoning_llm) and four prompt templates; each prompt version holds the prompt, the target output and a changelog; a batch runs one version on every candidate in four steps (1 generate, 2 analyze against the target, 3 reflect, 4 synthesize proposals) and keeps each model\'s results. The page runs the models; you read the results, add a version with a better prompt, and record results you produced yourself with batch_update. '
             + `Actions: ${actionList}. `
-            + 'Reading needs memory:read-as-owner, the permission to read your owner\'s private records; a change also needs memory:write-as-owner. Your owner ticks each for you in Profile > Agents; "Full access" does not give the first. '
+            + 'Reading needs memory:read-as-owner, the permission to read your owner\'s private records; a change also needs memory:write-as-owner. Your owner ticks each for you in Settings & Controls > Agents; "Full access" does not give the first. '
             + 'Refusals come back as CODE: message with the codes the /v1/calibrator routes answer (NOT_FOUND, INVALID_BODY, INVALID_INPUT, SCOPE_DENIED).',
         caller: 'agent',
         visibility: agentEverywhere,

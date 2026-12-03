@@ -19,6 +19,8 @@
  * @structure meta · LegalSection({ d }) · Editor({ d, kind, doc, isNew, busy, onSave, onCancel })
  * @usage const mod = await import('./sections/legal.js'); html`<${mod.default} d=${d} />`
  * @version-history
+ *   v1.2.1 — 2026-12-03 — A refused save is shown as an error whatever its words: noticeKind read only
+ *     English words, and a refusal now arrives in the reader's language.
  *   v1.2.0 — 2026-11-22 — The readiness reason and each kind's why come from the locale
  *     (appcat.legal.reason.*, appcat.legal.why.*): the server sends them in English, and a Finnish or
  *     Spanish page showed them untranslated.
@@ -90,8 +92,8 @@ export default function LegalSection({ d }) {
       // Re-read: the answer carries the state, the editor needs the documents too.
       reloadLegal(d.owner, d.filename);
     } catch (err) {
-      const said = errorText(err, x('legal.saveFailed'));
-      d.notice(said, noticeKind(said));
+      // A refusal is an error whatever its words: noticeKind reads English words only.
+      d.notice(errorText(err, x('legal.saveFailed')), 'error');
     }
     setBusy(false);
   };

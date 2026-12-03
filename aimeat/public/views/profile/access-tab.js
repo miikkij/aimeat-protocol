@@ -23,6 +23,7 @@
  * @structure AccessTab() — state + handlers → renderPage(ctx)
  * @usage registered in profile.js TABS as id 'access'
  * @version-history
+ *   v2.7.1 — 2026-12-03 — A refusal is read by refusalMessage (/js/refusal-words.js): the shared words for its code, else the server's sentence; the page read the envelope's English sentence for an AI first.
  *   v2.7.0 — 2026-11-27 — `folds`, `openFold`, `toggleFold`: every section but how you sign in is a closed
  *     row (access/page.js); opening the token form opens section 02 first.
  *   v2.6.0 — 2026-11-07 — `receivers`: how many receivers the account has (GET /v1/receivers), for the
@@ -57,6 +58,7 @@ import { apiGet, apiPost, apiPut, apiDelete, apiPatch } from '/js/api.js';
 import { getNodeUrl, passkeySupported, addPasskey } from '/js/services/auth.js';
 import { renderPage } from './access/page.js';
 import { x, keyRows, filterRows } from './access/frame.js';
+import { refusalMessage } from '/js/refusal-words.js';
 
 const FIRST_KEYS = 12;
 /** What the vault accepts as a name, and how much value it carries. Both are the route's own. */
@@ -69,7 +71,7 @@ const byteLength = (s) => (typeof TextEncoder === 'function' ? new TextEncoder()
 const TOKEN_SCOPES = ['memory:read', 'memory:write', 'memory:delete', 'work:request', 'work:read', 'work:accept', 'work:publish', 'social:read', 'social:write', 'wallet:read', 'consent:manage', 'catalogue:read', 'task:read', 'task:write', 'task:manage', 'cortex:write', 'ext:write'];
 const EMPTY_FORM = { open: false, label: '', level: 'scoped', scopes: {}, expiry: '2592000' };
 const flashFor = (setter) => (text, error = false) => { setter({ text, error }); setTimeout(() => setter(null), 7000); };
-const errText = (e, fallback) => e?.error?.message || e?.response?.error?.message || e?.message || (typeof e === 'string' ? e : '') || fallback || t('profile.error');
+const errText = (e, fallback) => refusalMessage(e, fallback || t('profile.error'));
 
 /**
  * The prompt a person hands their AI with a fresh token. English, like every prompt string on the

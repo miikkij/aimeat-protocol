@@ -13,6 +13,7 @@
  *   askedFor · testableCapOf · untestedIn
  * @usage const pv = useProviders(); … renderProviders(ctx) reads ctx.pv
  * @version-history
+ *   v1.7.3 — 2026-12-03 — A refusal is read by refusalMessage (/js/refusal-words.js): the shared words for its code, else the server's sentence; the page read the envelope's English sentence for an AI first.
  *   v1.7.2 — 2026-12-02 — Test now scrolls the opened provider's test and its message into view
  *     (scrollToTest, shared with the arrival by a settingsUrl): the result landed below the model
  *     list, out of sight, and the button seemed to do nothing.
@@ -44,7 +45,7 @@
 import { useState, useEffect, useCallback, useRef } from 'preact/hooks';
 import { swallowed } from '/js/swallowed.js';
 import { apiGet, apiPut, apiPost, apiDelete } from '/js/api.js';
-import { refusalCode } from '/js/refusal-words.js';
+import { refusalCode, refusalMessage } from '/js/refusal-words.js';
 import { listingOf } from '/js/services/ai-connection.js';
 import { readPolicy, writePolicy } from '/js/services/classification.js';
 import { x } from './frame.js';
@@ -108,7 +109,7 @@ const flashFor = (setter) => (text, error = false) => {
   setter(m);
   if (!error) setTimeout(() => setter((cur) => (cur === m ? null : cur)), 6000);
 };
-const errText = (e, fallback) => e?.error?.message || e?.response?.error?.message || e?.message || fallback;
+const errText = (e, fallback) => refusalMessage(e, fallback);
 
 /**
  * Bring the opened provider's test into view (the capability select, with the test's message right

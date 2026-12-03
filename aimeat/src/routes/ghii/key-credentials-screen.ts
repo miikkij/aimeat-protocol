@@ -16,6 +16,7 @@
  * @structure registerKeyCredentialsScreenRoute(router, config, storage)
  * @usage registerKeyCredentialsScreenRoute(router, config, storage) from routes/ghii.ts
  * @version-history
+ *   v1.0.1 — 2026-12-03 — The refusal names the Access and security page; "Account security" is no page.
  *   v1.0.0 — 2026-11-08 — Initial (secaudit2026nov08 round 14,
  *     key-credentials:rotation-gated-on-login-count-not-pending-invitation).
  */
@@ -37,7 +38,7 @@ export function registerKeyCredentialsScreenRoute(router: Router, config: Aimeat
         if (!taken) {
             res.status(404).json(error(config.nodeId, 'NOT_FOUND',
                 'No new sign-in details wait for this sign-in. They are shown once, to the browser that signed in. '
-                + 'If you did not see them, sign in with your email link again and set a password under Account security.'));
+                + 'If you did not see them, sign in with your email link again and set a password on the Access and security page.'));
             return;
         }
         res.json(success(config.nodeId, { key_credentials: taken.credentials, continue_to: taken.back }, [

@@ -14,6 +14,8 @@
  *   - parseJwtPayload/sleep: internal helpers (unverified JWT expiry check, backoff delay)
  *
  * @version-history
+ *   v1.8.0 -- 2026-12-03 -- A refusal whose code has shared words (`refusal.<CODE>`) throws with those
+ *     words (sharedRefusalWords); the server's English sentence for an AI stays in err.response.
  *   v1.7.0 -- 2026-12-02 -- A GET of one of the header's paths takes its answer from the page load's one
  *     GET /v1/shell (shell-prime.js) while that answer is fresh; a write drops it.
  *   v1.6.0 -- 2026-11-27 -- hasDotSegment: a path with a `.` or `..` segment is refused before fetch, which
@@ -150,7 +152,8 @@ export async function api(path, opts = {}) {
       const json = await resp.json();
       if (json && json.ok === false && json.error) {
         const words = json.error.code === 'INSUFFICIENT_MORSELS' ? await insufficientMorselsWords()
-          : OPERATOR_SERVICE_CODES[json.error.code] ? await operatorServiceWords(json.error.code) : '';
+          : OPERATOR_SERVICE_CODES[json.error.code] ? await operatorServiceWords(json.error.code)
+            : await sharedRefusalWords(json.error.code, json.error.details);
         const err = new Error(words || json.error.message || json.error.code || 'Request failed');
         err.code = json.error.code;
         err.status = resp.status;
@@ -222,6 +225,28 @@ async function operatorServiceWords(code) {
     return s && s !== key ? s : '';
   } catch (err) {
     swallowed('api.operatorServiceWords', err);
+    return '';
+  }
+}
+
+/**
+ * The words every page shares for a refusal code (`refusal.<CODE>` in the locale): what happened and
+ * what the person does next, in their language. The server's `error.message` is English written for
+ * an AI; a code with words is said in the words, so every page that shows `err.message` says them
+ * without a change of its own. '' keeps the server's sentence: a code with no words yet, and the
+ * generic codes (NOT_FOUND, INVALID_INPUT, FORBIDDEN), whose sentence names the thing that failed.
+ * The words may name the refusal's details ({limit}, {name}); words left with a `{name}` the
+ * details did not fill are not said, and the server's sentence is.
+ */
+async function sharedRefusalWords(code, details) {
+  if (!code) return '';
+  try {
+    const [{ t }, { refusalVars }] = await Promise.all([import('/js/i18n.js'), import('/js/refusal-words.js')]);
+    const key = `refusal.${code}`;
+    const s = t(key, refusalVars(details));
+    return s && s !== key && !/\{[a-zA-Z_]+\}/.test(s) ? s : '';
+  } catch (err) {
+    swallowed('api.sharedRefusalWords', err);
     return '';
   }
 }
