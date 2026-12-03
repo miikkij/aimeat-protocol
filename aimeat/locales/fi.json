@@ -25314,6 +25314,7 @@
         "integration": {
           "readinessHintFull": "Jokainen Hello Integrationin askel meni läpi, eikä mitään puutu. Aja se uudestaan, kun agentin koodi tai alusta muuttuu.",
           "readinessHintGaps": "Osa askelista ei ole vielä mennyt läpi. Aja Hello Integration uudestaan, kun agentti pystyy tekemään ne.",
+          "readinessHintSkipped": "Hello Integrationin jokainen pakollinen askel meni läpi. Agentti ohitti valinnaiset askeleet, ja se voi tehdä ne myöhemmin. Aja Hello Integration uudestaan, kun agentin koodi tai alusta muuttuu.",
           "onboardingHint": "Mitään ei ole vielä merkitty. Agentti tekee nämä askeleet itse yllä olevan yhteyden yli, kun se saa yhteyden tähän palveluun.",
           "pollingEvery": "Kysely {interval} välein",
           "deliveries": "Toimitukset",

@@ -23249,6 +23249,7 @@
         "integration": {
           "readinessHintFull": "Todos los pasos de Hello Integration han pasado y no falta nada. Vuelve a ejecutarlo cuando cambie el código del agente o su plataforma.",
           "readinessHintGaps": "Algunos pasos aún no han pasado. Vuelve a ejecutar Hello Integration cuando el agente pueda completarlos.",
+          "readinessHintSkipped": "Todos los pasos obligatorios de Hello Integration han pasado. El agente omitió los opcionales y puede hacerlos más tarde. Vuelve a ejecutarlo cuando cambie el código del agente o su plataforma.",
           "onboardingHint": "Todavía no hay nada marcado. El agente hace estos pasos por sí mismo, por la conexión de arriba, en cuanto llega a este servicio.",
           "pollingEvery": "Sondeo cada {interval}",
           "deliveries": "Entregas",

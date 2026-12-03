@@ -11,12 +11,22 @@
  *   aimeat_onboarding_status — with the MCP copy's own comment saying it "mirrors the REST GET
  *   handler so the MCP and REST surfaces stay byte-identical". They were byte-identical. Keeping
  *   them that way was a person's job until now.
+ *
+ *   Two calls can work on one onboarding at once: an agent confirming a step, and the owner's agent
+ *   page refreshing it on every live event. Each reads the record, does slow work, and writes the
+ *   whole step list back, so the later write used to put back the copy it had read and a step the
+ *   agent had just passed turned pending again (seen on aimeat.io, 2026-12-03). Both writers now read
+ *   the record again just before they write and keep every step's furthest state (mergeStepProgress),
+ *   and neither writes over a re-run started in the meantime.
  * @structure
+ *   - mergeStepProgress() — the stored steps and a copy, each step at its furthest state
  *   - refreshOnboarding() — auto-steps, completion, readiness; returns the record as it now stands
  *   - persistStepResult() — write a validated step back, completing the onboarding if it was the last
  *   - confirmOnboardingStep() — validate one step's payload, apply its side effects, persist
  * @usage const { onboarding, completed } = await refreshOnboarding(storage, agentGaii, record);
  * @version-history
+ *   v1.3.0 — 2026-12-03 — Both writers re-read the record before writing and merge each step at its
+ *     furthest state, so a refresh no longer reverts a step confirmed while it ran.
  *   v1.2.0 — 2026-08-11 — identify_platform can now change the agent's mode (a workstation agent
  *     reporting Claude Desktop / VS Code), so the step list is re-derived in the same pass and the
  *     outcome carries `modeSetTo`. Without it such an agent kept the 13-step flow and sat forever on
@@ -34,6 +44,31 @@ import { emitChange } from '../event-bus.js';
 import { recordSelfReportedPlatform } from '../agent/profile-write.js';
 import { ONBOARDING_STEP_IDS, STEP_SCHEMAS, deriveStepsForMode, type OnboardingStepId } from '../../models/agent-onboarding-schemas.js';
 
+/** How far a step has come. A step never goes back to a lower rank except through a re-run. */
+const STEP_RANK: Record<AgentOnboardingStep['status'], number> = { pending: 0, failed: 1, skipped: 2, passed: 3 };
+
+/**
+ * The steps of `candidate`, each at the furthest state either list holds for it. A write built from
+ * a copy read earlier keeps what was confirmed since, and adds what the copy itself moved forward.
+ */
+export function mergeStepProgress(stored: AgentOnboardingStep[], candidate: AgentOnboardingStep[]): AgentOnboardingStep[] {
+    const storedById = new Map(stored.map(s => [s.id, s] as const));
+    return candidate.map(step => {
+        const kept = storedById.get(step.id);
+        return kept && STEP_RANK[kept.status] > STEP_RANK[step.status] ? { ...step, ...kept } : step;
+    });
+}
+
+/**
+ * The record as stored now, when it is still the same run `read` came from and still in progress;
+ * null when it is gone, finished, or restarted since (a re-run's steps are not the old run's).
+ */
+async function sameRunNow(storage: Storage, agentGaii: string, read: AgentOnboardingRecord): Promise<AgentOnboardingRecord | null> {
+    const now = await storage.getOnboarding(agentGaii);
+    if (!now || now.startedAt !== read.startedAt || now.status !== 'in_progress') return null;
+    return now;
+}
+
 /**
  * Bring an in-progress onboarding up to date.
  *
@@ -47,7 +82,10 @@ export async function refreshOnboarding(
 ): Promise<{ onboarding: AgentOnboardingRecord; completed: boolean }> {
     if (onboarding.status !== 'in_progress') return { onboarding, completed: false };
 
-    const updatedSteps = await checkAutoSteps(agentGaii, onboarding, storage);
+    const checked = await checkAutoSteps(agentGaii, onboarding, storage);
+    const stored = await sameRunNow(storage, agentGaii, onboarding);
+    if (!stored) return { onboarding: (await storage.getOnboarding(agentGaii)) ?? onboarding, completed: false };
+    const updatedSteps = mergeStepProgress(stored.steps, checked);
     const allRequiredPassed = updatedSteps.filter(s => s.required).every(s => s.status === 'passed');
 
     if (!allRequiredPassed) {
@@ -98,6 +136,9 @@ export async function persistStepResult(
     onboarding: AgentOnboardingRecord,
     passed: boolean,
 ): Promise<AgentOnboardingRecord | null> {
+    const stored = await sameRunNow(storage, agentGaii, onboarding);
+    if (!stored) return null;
+    onboarding.steps = mergeStepProgress(stored.steps, onboarding.steps);
     const allRequiredPassed = onboarding.steps.filter(s => s.required).every(s => s.status === 'passed');
     const carried = {
         detectedPlatform: onboarding.detectedPlatform,

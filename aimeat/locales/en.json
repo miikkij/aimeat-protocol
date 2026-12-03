@@ -24544,6 +24544,7 @@
         "integration": {
           "readinessHintFull": "Every step of Hello Integration passed, and nothing is missing. Run it again after the agent code or its platform changes.",
           "readinessHintGaps": "Some steps have not passed yet. Run Hello Integration again once the agent can complete them.",
+          "readinessHintSkipped": "Every required step of Hello Integration passed. The agent skipped the optional ones, and it can do them later. Run it again after the agent code or its platform changes.",
           "onboardingHint": "Nothing is ticked yet. The agent does these steps itself, over the connection above, once it can reach this service.",
           "pollingEvery": "Polling, every {interval}",
           "deliveries": "Deliveries",

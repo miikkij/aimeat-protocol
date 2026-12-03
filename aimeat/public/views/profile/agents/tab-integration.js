@@ -6,6 +6,9 @@
  *   during onboarding or production status (readiness, connection, platform, identity,
  *   what came after onboarding, and how to attach the agent elsewhere) after completion.
  * @version-history
+ *   v1.26.0 -- 2026-12-03 -- A finished onboarding whose optional steps the agent skipped says so
+ *     (readinessHintSkipped) instead of "Some steps have not passed yet", which told the owner to run
+ *     a complete onboarding again; only a required step that has not passed is a gap.
  *   v1.25.1 -- 2026-11-28 -- The agent prompt copies under common.copyForAi ("Copy the prompt for your
  *     AI"), the one name of a prompt copy.
  *   v1.25.0 -- 2026-11-26 -- An agent the operator set up (set_by_operator) shows one line in place of the
@@ -426,12 +429,18 @@ function readinessSection({ steps, onboarding, handleRerun, rerunning }) {
     ? `${t('profile.agents.detail.integration.lastValidated')} ${timeAgo(lastValidatedTs)}`
     : '';
 
-  const hasGaps = steps.some(s => s.status !== 'passed') || steps.length === 0;
+  // A required step that has not passed is a gap; an optional step the agent skipped is not one,
+  // and a finished onboarding with skipped optional steps must not tell the owner to run it again.
+  const hasGaps = steps.length === 0 || steps.some(s => s.required !== false && s.status !== 'passed');
+  const hasSkipped = steps.some(s => s.status !== 'passed');
   const hint = hasGaps
     ? tOr('profile.agents.detail.integration.readinessHintGaps',
       'Some steps have not passed yet. Run Hello Integration again once the agent can complete them.')
-    : tOr('profile.agents.detail.integration.readinessHintFull',
-      'Every step of Hello Integration passed, and nothing is missing. Run it again after the agent code or its platform changes.');
+    : hasSkipped
+      ? tOr('profile.agents.detail.integration.readinessHintSkipped',
+        'Every required step of Hello Integration passed. The agent skipped the optional ones, and it can do them later. Run it again after the agent code or its platform changes.')
+      : tOr('profile.agents.detail.integration.readinessHintFull',
+        'Every step of Hello Integration passed, and nothing is missing. Run it again after the agent code or its platform changes.');
 
   return html`
     <${Card} tone="section" wide title=${label} aside=${aside ? html`<${Mark} kind="time">${aside}<//>` : null}>
