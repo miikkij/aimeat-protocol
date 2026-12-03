@@ -13,9 +13,7 @@
  *   - Phase 7: Auth & Validation
  *   - Phase 8: Template Moderation Lifecycle
  * @version-history
- *   2026-12-03 — The malformed crew-def fixture is now refused when the package is written (400
- *     PACKAGE_INVALID naming the crew-defs) instead of at install: the package write runs the install's
- *     checks (aimeat-apps RELEASE.md V1). Its setup no longer matched what the node lets be stored.
+ *   2026-12-03 — The malformed crew-def package is refused when written (PACKAGE_INVALID, RELEASE.md V1): setup no longer matched.
  *   2026-11-15 — Audit M214: the exported ZIP is imported by the second owner and must keep the
  *     second version's 3 components and changelog (import mints a new version string by design,
  *     package-import.ts); the ZIP helpers moved unchanged to helpers/package-zip.ts.
@@ -1762,26 +1760,17 @@ await test('Bundled crew-defs survive a package install', async () => {
 });
 
 await test('An app declaring a malformed crew-def is refused, not installed empty', async () => {
-  // Missing `tasks` entirely — the publish route refuses this shape, and so must the package routes.
-  // Since aimeat-apps RELEASE.md V1 the package write runs the install's checks, so the package is
-  // refused when it is written (400 PACKAGE_INVALID) and never reaches an install.
+  // Missing `tasks` entirely: the publish route refuses this shape, and the package write does too (V1).
   const broken = { agent_name: 'shopkeeper', agents: [{ role: 'Interviewer', goal: 'Ask.' }] };
   const name = `crews-bad-${Date.now()}`;
-  const { status, body } = await json('/v1/packages', {
-    method: 'POST',
-    headers: authed(ownerToken),
-    body: JSON.stringify({
-      name, description: 'Crew-def carrier fixture',
-      components: [{ id: 'app-shop', type: 'app', label: 'Shop', content: CREWS_APP_HTML([broken]), dependencies: [] }],
-    }),
-  });
+  const { status, body } = await json('/v1/packages', { method: 'POST', headers: authed(ownerToken), body: JSON.stringify({
+    name, description: 'Crew-def carrier fixture', components: [{ id: 'app-shop', type: 'app', label: 'Shop', content: CREWS_APP_HTML([broken]), dependencies: [] }] }) });
   assert(status === 400 && body.error?.code === 'PACKAGE_INVALID', `Expected the write to be refused, got ${status}: ${JSON.stringify(body)}`);
   assert(
     (body.error?.details?.problems ?? []).some((p: string) => p.includes('crew-defs')),
     `Expected the reason to name the crew-defs, got: ${JSON.stringify(body.error)}`,
   );
-  const got = await json(`/v1/packages/${encodeURIComponent(`${name}::${ownerName}`)}`, { headers: authed(ownerToken) });
-  assert(got.status === 404, `the package was written: ${got.status}`);
+  assert((await json(`/v1/packages/${encodeURIComponent(`${name}::${ownerName}`)}`, { headers: authed(ownerToken) })).status === 404, 'the package was written');
 });
 
 // ─── The two doors a false clearance left open ───

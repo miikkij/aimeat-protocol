@@ -28,11 +28,7 @@
  *   Part G reserved keys · Part H the owner-write words · Part I a cortex component
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=package-components
  * @version-history
- *   v1.6.0 -- 2026-12-03 -- Part G: a package naming a reserved key is refused when it is written
- *     (400 PACKAGE_INVALID with RESERVED_KEY; aimeat-apps RELEASE.md V1), so G1 to G3 assert that
- *     refusal for the owner, a dry run and an agent instead of installing a stored copy, which no
- *     write can store any more; G4 asserts the refused version and keeps the migration's `custom`
- *     refusal. The fixture's setup no longer matched what the node lets be stored.
+ *   v1.6.0 -- 2026-12-03 -- Part G: a reserved key is refused at the package write (PACKAGE_INVALID, RELEASE.md V1); setup no longer matched.
  *   v1.5.0 -- 2026-09-26 -- Part I2: a package's cortex in the standard form (components under `spec`)
  *     registers its schema lock and prompt, the record lists them, and removing the package takes both.
  *   v1.4.0 -- 2026-09-26 -- Part I: removing a package whose cortex is live takes the cortex down
@@ -597,37 +593,22 @@ async function instancesOf(token: string, groupId: string): Promise<string[]> {
     return (r.body.data?.instances ?? []).filter((i: any) => i.packageGroupId === groupId).map((i: any) => i.id);
 }
 
-// Since aimeat-apps RELEASE.md V1 a package write runs the install's checks, so a package naming a
-// reserved key is refused when it is written (400 PACKAGE_INVALID with RESERVED_KEY among the
-// problems) and is never stored for anyone to install. G1 to G3 assert that refusal for the owner, a
-// dry run and an agent; the install's own refusal stays for a package that arrives by a pull, and G4
-// still reaches it through the migration's `custom` action, whose content comes from the request.
+// Since RELEASE.md V1 a package naming a reserved key is refused when written and never stored; the install's own
+// refusal stays for a pulled package, and G4 reaches it through the migration's `custom` action.
 const reservedName = `reserved-kit-${Date.now()}`;
-const reservedComponents = [
-    { id: 'sync', type: 'msm', label: 'Sync', content: MSM_YAML, dependencies: [] },
-    { id: 'seed', type: 'memory', label: 'Seed', content: RESERVED_ENTRIES, dependencies: [] },
-];
-/** Whether the reserved package exists for `owner` (it must not). */
-async function reservedStored(owner: { name: string; token: string }): Promise<number> {
-    return (await json(`/v1/packages/${encodeURIComponent(`${reservedName}::${owner.name}`)}`, { headers: authH(owner.token) })).status;
-}
+const reservedComponents = [{ id: 'sync', type: 'msm', label: 'Sync', content: MSM_YAML, dependencies: [] }, { id: 'seed', type: 'memory', label: 'Seed', content: RESERVED_ENTRIES, dependencies: [] }];
+const reservedStored = async (owner: { name: string; token: string }): Promise<number> => (await json(`/v1/packages/${encodeURIComponent(`${reservedName}::${owner.name}`)}`, { headers: authH(owner.token) })).status;
 
 await test('G1. A PUBLIC package whose memory component names a reserved key is refused when it is written', async () => {
-    const r = await json('/v1/packages', {
-        method: 'POST', headers: authH(A.token),
-        body: JSON.stringify({ name: reservedName, components: reservedComponents, visibility: 'public' }),
+    const r = await json('/v1/packages', { method: 'POST', headers: authH(A.token), body: JSON.stringify({ name: reservedName, components: reservedComponents, visibility: 'public' }),
     });
     assert(r.status === 400 && r.body.error?.code === 'PACKAGE_INVALID', `expected 400 PACKAGE_INVALID, got ${r.status}: ${JSON.stringify(r.body.error ?? r.body.data)}`);
-    const problems: string[] = r.body.error?.details?.problems ?? [];
-    assert(problems.some(p => p.includes('RESERVED_KEY') && p.includes(RESERVED_PROBE)), `the refusal names the key: ${JSON.stringify(problems)}`);
+    assert((r.body.error?.details?.problems as string[] ?? []).some(p => p.includes('RESERVED_KEY') && p.includes(RESERVED_PROBE)), `the refusal names the key: ${JSON.stringify(r.body.error)}`);
     assert(await reservedStored(A) === 404, 'the package was stored');
 });
 
 await test('G2. A dry run of the same write lists the reserved key, and nothing is written', async () => {
-    const dry = await json('/v1/packages', {
-        method: 'POST', headers: authH(A.token),
-        body: JSON.stringify({ name: reservedName, components: reservedComponents, visibility: 'public', dry_run: true }),
-    });
+    const dry = await json('/v1/packages', { method: 'POST', headers: authH(A.token), body: JSON.stringify({ name: reservedName, components: reservedComponents, visibility: 'public', dry_run: true }) });
     assert(dry.status === 200 && dry.body.data?.ok === false, `dry run: ${dry.status} ${JSON.stringify(dry.body.error ?? dry.body.data).slice(0, 300)}`);
     assert((dry.body.data.problems as string[]).some(p => p.includes('RESERVED_KEY')), `problems: ${JSON.stringify(dry.body.data.problems)}`);
     assert(await reservedStored(A) === 404, 'the package was stored');
@@ -639,9 +620,7 @@ await test('G2. A dry run of the same write lists the reserved key, and nothing 
 
 await test('G3. An agent writing the same package is refused the same way', async () => {
     const agentToken = await setupAgent(B, 'pkg-installer', ['packages:write', 'memory:read']);
-    const r = await json('/v1/packages', {
-        method: 'POST', headers: authH(agentToken),
-        body: JSON.stringify({ name: reservedName, components: reservedComponents }),
+    const r = await json('/v1/packages', { method: 'POST', headers: authH(agentToken), body: JSON.stringify({ name: reservedName, components: reservedComponents }),
     });
     assert(r.status === 400 && r.body.error?.code === 'PACKAGE_INVALID', `expected 400 PACKAGE_INVALID, got ${r.status}: ${JSON.stringify(r.body.error ?? r.body.data)}`);
     assert(await reservedStored(B) === 404, 'the package was stored');
@@ -663,12 +642,8 @@ await test('G4. A new version naming a reserved key is refused when written, and
     });
     assert(refused.status === 400 && refused.body.error?.code === 'PACKAGE_INVALID', `v2 with a reserved key: ${refused.status} ${JSON.stringify(refused.body.error)}`);
     // A valid v2, so the migration's `custom` action can hand the reserved content in by request.
-    const v2 = await json(`/v1/packages/${migPkg.encoded}/versions`, {
-        method: 'POST', headers: authH(A.token),
-        body: JSON.stringify({ changelog: 'a second version', status: 'published', components: [
-            { id: 'seed', type: 'memory', label: 'Seed', content: MEMORY_ENTRIES('pkgcomp.mig2'), dependencies: [] },
-        ] }),
-    });
+    const v2 = await json(`/v1/packages/${migPkg.encoded}/versions`, { method: 'POST', headers: authH(A.token), body: JSON.stringify({ changelog: 'a second version',
+        status: 'published', components: [{ id: 'seed', type: 'memory', label: 'Seed', content: MEMORY_ENTRIES('pkgcomp.mig2'), dependencies: [] }] }) });
     assert(v2.status === 201, `v2 ${v2.status}: ${JSON.stringify(v2.body.error)}`);
 
     for (const action of [{ action: 'custom', content: RESERVED_ENTRIES }]) {
