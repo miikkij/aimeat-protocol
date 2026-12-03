@@ -60,7 +60,11 @@ one of them is wrong even when it closes the hole.
    `wish-sovellus-pyyt-puuttuvan-luvan-k-ytt-j-lt-yhdell-painalluksel`).
 5. **Anonymous mode and visitors without registration are a supported path.** Landing pages and
    no-sign-in apps read public content, write their own `anonymous.*` data and run public extension
-   actions.
+   actions. With anonymous mode off, a person may still open one realtime room of their own to
+   visitors (`open_to_visitors`, while the operator has `realtime.visitor_rooms` on): a browser with
+   no credential joins that room, sends and receives its messages and reaches nothing else. The
+   audience of a show joins from their phones this way; a "no credential on a socket" finding that
+   closes it removes the use (`test/e2e-purpose-visitors.ts`, test 7).
 6. **What exists at the update keeps working.** Installed extensions, schedules, workflow runs in
    flight, download links already given out, records written by an older rule. Mark existing state at
    the update with a once-only boot step (awaited before the node serves); new rules govern new
