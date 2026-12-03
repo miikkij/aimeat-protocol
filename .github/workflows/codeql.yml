@@ -4,6 +4,10 @@
 # (default setup was turned off via the API on 2026-08-23) with the same query suite scoped to the
 # code we actually ship. Advisory like the other scanning workflows: findings land on the Security
 # tab; enforcement lives in ci.yml.
+#
+# rust covers the desktop app (aimeat-desktop/src-tauri). Default setup scanned it, this workflow
+# did not until 2026-12-03, so the desktop code went unscanned from 2026-08-23 to then. Every
+# language here is analysed from source without a build (build-mode none).
 
 name: CodeQL
 
@@ -27,7 +31,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        language: [javascript-typescript, python, actions]
+        language: [javascript-typescript, python, actions, rust]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -36,6 +40,7 @@ jobs:
       - uses: github/codeql-action/init@db488ddef3bf6cb639b32c2e9a7c0a7ea8271d28 # v4.37.8
         with:
           languages: ${{ matrix.language }}
+          build-mode: none
           # Default query suite, deliberately. security-extended was tried on 2026-08-24 and added
           # ~197 findings on this codebase — almost all from its low-precision audit queries
           # (log-injection, user-controlled-bypass, remote-property-injection, http-to-file-access),
