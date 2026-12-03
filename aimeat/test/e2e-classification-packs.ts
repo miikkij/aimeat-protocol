@@ -16,7 +16,7 @@
  * @version-history
  *   v1.0.0 — 2026-10-23 — Initial (plan doc-mvlftkh9zmc9, C3).
  *   v1.1.0 — 2026-12-03 — The EU pack: its markings, LIMITE as Internal, its top classes in the gaps
- *     and the compliance catalog.
+ *     and the compliance catalog. The Swedish TL markings BEGRÄNSAD TILLGÅNG and YTTERST HEMLIG.
  */
 import { registerOwner, type RegisteredOwner } from './helpers/owner-login.js';
 import { makeAgent, openSession, callTool, type McpAgent, type McpSession } from './helpers/mcp-session.js';
@@ -104,6 +104,10 @@ await test('MARKINGS: "TL III" raises a record to TL III; "salainen" in lower ca
     assert(plain.body.data.label === 'tl-iii', 'the first one stays');
     const lower = await writeAndLabel(far, `pk.plain.${stamp}`, 'tämä on salainen juttu, ei luokiteltu', 'tl-iii');
     assert(lower?.data?.source === 'default', `lower case stays: ${JSON.stringify(lower?.data)}`);
+    const sv = await writeAndLabel(far, `pk.sv4.${stamp}`, 'BEGRÄNSAD TILLGÅNG\nPromemoria', 'tl-iv');
+    assert(sv?.data?.label === 'tl-iv' && sv.data.source === 'rule', `the Swedish TL IV marking: ${JSON.stringify(sv?.data ?? sv?.error)}`);
+    const svTop = await writeAndLabel(far, `pk.sv1.${stamp}`, 'YTTERST HEMLIG\nPlan', 'tl-iii');
+    assert(svTop?.data?.label === 'tl-iii', `the Swedish TL I marking raises to the highest on: ${JSON.stringify(svTop?.data ?? svTop?.error)}`);
 });
 
 await test('OUTSIDE MODEL: a TL record is absent for an agent whose model runs elsewhere, on REST and MCP; a plain one is not', async () => {

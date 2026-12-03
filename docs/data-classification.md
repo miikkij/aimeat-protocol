@@ -94,9 +94,11 @@ TL III, SECRET with TL II, and TOP SECRET with TL I.
 Every class: an AI sees it with a warning and only a `local` model (above) reads it, every use is
 audited, it never leaves its organism, lowering needs a reason, and it is shown to at most the
 organism's members. The need to know is the label's reader list (a group of cleared people). A pack's
-rules recognise its markings in upper case ("TL III", "ST II", "KÄYTTÖ RAJOITETTU", "SECRET UE",
-"EU SECRET", "S-UE", "EU-S", "NATO SECRET", "COSMIC TOP SECRET"), never the bare words
-LUOTTAMUKSELLINEN or SALAINEN. "LIMITE" (EU) and "NATO UNCLASSIFIED" are distribution markings, not
+rules recognise its markings in upper case ("TL III", "ST II", "KÄYTTÖ RAJOITETTU", "BEGRÄNSAD
+TILLGÅNG", "YTTERST HEMLIG", "SECRET UE", "EU SECRET", "S-UE", "EU-S", "NATO SECRET", "COSMIC TOP
+SECRET"), never the bare words LUOTTAMUKSELLINEN, SALAINEN, KONFIDENTIELL or HEMLIG. Switching a pack
+on copies its rules into the node policy, so a later change to a pack's markings reaches a node whose
+pack is already on only when the operator switches it off and on again. "LIMITE" (EU) and "NATO UNCLASSIFIED" are distribution markings, not
 classes, and raise content to Internal only. A pack is switched on up to a class (`upTo`); a marking
 above it raises content to the highest class that is on. The two highest classes of each pack need
 the operator's acknowledgement that this node is not an accredited system (Katakri, Traficom

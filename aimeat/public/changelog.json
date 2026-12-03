@@ -3,6 +3,22 @@
   "entries": [
     {
       "date": "2026-12-03",
+      "kind": "feature",
+      "id": "2026-12-03-eu-security-classes",
+      "highlight": false,
+      "audience": ["operator"],
+      "title": { "en": "EU security classes", "fi": "EU-turvallisuusluokat" },
+      "body": {
+        "en": "The Security page can now switch on the EU classes, from RESTREINT UE / EU RESTRICTED to TRÈS SECRET UE / EU TOP SECRET, beside the Finnish TL classes and the NATO classes. A marking such as EU SECRET or R-UE raises the content it is in, and so do the Swedish names of the Finnish classes, such as BEGRÄNSAD TILLGÅNG. The compliance report shows which classes are on.",
+        "fi": "Turvallisuus-sivulla voit nyt kytkeä päälle EU-luokat RESTREINT UE / EU RESTRICTED -luokasta TRÈS SECRET UE / EU TOP SECRET -luokkaan. Ne toimivat Suomen TL-luokkien ja NATO-luokkien rinnalla. Merkintä, kuten EU SECRET tai R-UE, nostaa sisällön luokkaa. Samoin tekevät TL-luokkien ruotsinkieliset nimet, kuten BEGRÄNSAD TILLGÅNG. Compliance-raportti näyttää, mitkä luokat ovat päällä."
+      },
+      "summary": {
+        "en": "Switch on the EU security classes beside the TL and NATO classes on the Security page.",
+        "fi": "Kytke EU-turvallisuusluokat päälle Turvallisuus-sivulla TL- ja NATO-luokkien rinnalle."
+      }
+    },
+    {
+      "date": "2026-12-03",
       "version": "4.4.0",
       "kind": "security",
       "id": "2026-12-03-post-quantum-signatures",

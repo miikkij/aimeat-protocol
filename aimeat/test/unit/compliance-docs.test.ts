@@ -10,7 +10,8 @@
  * @usage cd aimeat && pnpm exec vitest run test/unit/compliance-docs.test.ts
  * @version-history
  *   v1.0.0 — 2026-10-23 — Initial (plan doc-mvlftkh9zmc9).
- *   v1.1.0 — 2026-12-03 — The EU markings, and LIMITE as a distribution marking.
+ *   v1.1.0 — 2026-12-03 — The EU markings, and LIMITE as a distribution marking; the Swedish names
+ *     of TL IV and TL I.
  */
 import { describe, it, expect } from 'vitest';
 import { COMPLIANCE_DOC_KINDS } from '../../src/services/compliance/docs-schemas.js';
@@ -62,6 +63,9 @@ describe('TL, EU and NATO markings', () => {
         expect(hit('ST II')).toEqual(['tl-ii']);
         expect(hit('TL I')).toEqual(['tl-i']);
         expect(hit('KÄYTTÖ RAJOITETTU')).toEqual(['tl-iv']);
+        expect(hit('BEGRÄNSAD TILLGÅNG')).toEqual(['tl-iv']);
+        expect(hit('ERITTÄIN SALAINEN')).toEqual(['tl-i']);
+        expect(hit('YTTERST HEMLIG')).toEqual(['tl-i']);
         expect(hit('NATO SECRET')).toEqual(['nato-secret']);
         expect(hit('COSMIC TOP SECRET')).toEqual(['cosmic-top-secret']);
         expect(hit('NATO UNCLASSIFIED')).toEqual(['sisainen']);
@@ -78,7 +82,7 @@ describe('TL, EU and NATO markings', () => {
 
     it('finds nothing in lower case, in ordinary words, or in a business label', () => {
         for (const t of ['tl iii', 'salainen', 'LUOTTAMUKSELLINEN', 'FIRST IV', 'nato secret', 'STILL',
-            'secret ue', 'eu restricted', 'EU-RAHOITUS', 'EU-CERT', 'EU-SOPIMUS', 'ABC-UE', 'DATE LIMITED', 'LIMITES']) expect(hit(t)).toEqual([]);
+            'secret ue', 'eu restricted', 'HEMLIG', 'KONFIDENTIELL', 'begränsad tillgång', 'EU-RAHOITUS', 'EU-CERT', 'EU-SOPIMUS', 'ABC-UE', 'DATE LIMITED', 'LIMITES']) expect(hit(t)).toEqual([]);
     });
 
     it('a node policy with every pack on validates: one label per rank', () => {

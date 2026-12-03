@@ -22,9 +22,10 @@
  *   know is the label's reader list, which the operator fills (a group of cleared people).
  *
  *   MARKINGS (C3.3). Upper case only, as the markings are written on a document: "TL III", "ST II"
- *   (the class names used before 2019), "KÄYTTÖ RAJOITETTU", "NATO SECRET", "COSMIC TOP SECRET". The
- *   bare words LUOTTAMUKSELLINEN and SALAINEN are not recognised, because a business document uses
- *   them too and a rule only raises. "NATO UNCLASSIFIED" is a release marking, not a class: it
+ *   (the class names used before 2019), "KÄYTTÖ RAJOITETTU" and its Swedish "BEGRÄNSAD TILLGÅNG",
+ *   "ERITTÄIN SALAINEN" and its Swedish "YTTERST HEMLIG", "NATO SECRET", "COSMIC TOP SECRET". The
+ *   bare words LUOTTAMUKSELLINEN and SALAINEN, and the Swedish KONFIDENTIELL and HEMLIG, are not
+ *   recognised, because a business document uses them too and a rule only raises. "NATO UNCLASSIFIED" is a release marking, not a class: it
  *   raises to nothing above Internal. The EU markings are the class names in French and English
  *   and their abbreviations ("SECRET UE", "EU SECRET", "S-UE", "EU-S"); "LIMITE" is a distribution
  *   marking, not a class, and raises to Internal as "NATO UNCLASSIFIED" does.
@@ -39,6 +40,9 @@
  *   v1.0.0 — 2026-10-23 — Initial (plan doc-mvlftkh9zmc9, C3.1, C3.3, decisions 10.4 and 10.8).
  *   v1.1.0 — 2026-12-03 — The EU pack (EUCI, Council Decision 2013/488/EU) between TL and NATO;
  *     the name of law 588/2004 corrected to its statute title.
+ *   v1.2.0 — 2026-12-03 — The TL rules recognise the Swedish names of TL IV and TL I (BEGRÄNSAD
+ *     TILLGÅNG, YTTERST HEMLIG). A node whose TL pack is already on keeps the rules it copied until
+ *     the pack is switched off and on again.
  */
 import type { ClassificationLabel, ClassificationRule } from '../services/classification/defaults.js';
 
@@ -88,10 +92,10 @@ export const CLASSIFICATION_PACKS: readonly ClassificationPack[] = [
         description: 'Security class I: exceptionally grave harm if disclosed. This node is not an accredited system for it.' },
     ],
     rules: [
-      rule('tl-iv-marking', 'TL IV marking', `${mark('(?:TL|ST) ?IV')}|KÄYTTÖ RAJOITETTU`, 'tl-iv'),
+      rule('tl-iv-marking', 'TL IV marking', `${mark('(?:TL|ST) ?IV')}|KÄYTTÖ RAJOITETTU|${mark('BEGRÄNSAD TILLGÅNG')}`, 'tl-iv'),
       rule('tl-iii-marking', 'TL III marking', mark('(?:TL|ST) ?III'), 'tl-iii'),
       rule('tl-ii-marking', 'TL II marking', mark('(?:TL|ST) ?II'), 'tl-ii'),
-      rule('tl-i-marking', 'TL I marking', `${mark('(?:TL|ST) ?I')}|ERITTÄIN SALAINEN`, 'tl-i'),
+      rule('tl-i-marking', 'TL I marking', `${mark('(?:TL|ST) ?I')}|ERITTÄIN SALAINEN|${mark('YTTERST HEMLIG')}`, 'tl-i'),
     ],
   },
   {

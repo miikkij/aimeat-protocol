@@ -432,7 +432,7 @@
         "aimeat/src/tool-catalog/definitions/classification.ts",
         "aimeat/src/services/classify-on-write.ts"
       ],
-      "digest": "sha256:daf7eeee1bcd3cee8f1c5374"
+      "digest": "sha256:ac973c1c693e74d23a9019a4"
     }
   },
   "promises": [
@@ -1330,7 +1330,7 @@
       "aimeat/src/services/classification/defaults.ts": "851cf51b1f331380",
       "aimeat/src/services/classification/levels.ts": "fdec7ded5eb8b0a5",
       "aimeat/src/services/classification/external-ai.ts": "6ce3e98eb475a54e",
-      "aimeat/src/data/classification-packs.ts": "881d477e5ebbb508",
+      "aimeat/src/data/classification-packs.ts": "867f50da2922eb61",
       "aimeat/src/services/classification-run/audience-settle.ts": "4d48f95d6b426f0d",
       "aimeat/src/services/classification-run/classifier.ts": "3671d4a417649d32",
       "aimeat/src/services/classification-run/scan.ts": "4a1961275529658a",
