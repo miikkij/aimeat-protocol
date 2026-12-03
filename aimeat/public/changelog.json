@@ -5,6 +5,23 @@
       "date": "2026-12-03",
       "version": "4.4.0",
       "kind": "feature",
+      "id": "2026-12-03-ai-rules-for-organisms-and-workspaces",
+      "highlight": true,
+      "audience": ["user", "agent", "operator"],
+      "title": { "en": "AI rules for organisms and workspaces", "fi": "Tekoälyjen säännöt organismeille ja työtiloille" },
+      "body": {
+        "en": "Decide how much the AIs in an organism or a workspace may do before a person approves, and give them written rules. Pick a level from L1 to L5 and tick the acts that always wait: changing the structure, deleting, sending and paying. An act that waits is not done until the AI's own person or the organism's owner approves it. A workspace only tightens its organism's rules, and the people who run AIMEAT can set a floor for every organism. Set it on the organism's settings page or through your AI.",
+        "fi": "Päätä, kuinka paljon organismin tai työtilan tekoälyt saavat tehdä ennen kuin ihminen hyväksyy, ja anna niille kirjoitetut säännöt. Valitse taso L1–L5 ja merkitse teot, jotka odottavat aina: rakenteen muutos, poisto, lähetys ja maksu. Odottava teko tapahtuu vasta, kun tekoälyn oma ihminen tai organismin omistaja hyväksyy sen. Työtila voi vain tiukentaa organismin sääntöjä, ja AIMEATin ylläpitäjät voivat asettaa alarajan kaikille organismeille. Asetat säännöt organismin asetuksissa tai tekoälysi kautta."
+      },
+      "summary": {
+        "en": "Decide what the AIs in an organism may do before a person approves, and give them written rules.",
+        "fi": "Päätä, mitä organismin tekoälyt saavat tehdä ennen ihmisen hyväksyntää, ja anna niille säännöt."
+      }
+    },
+    {
+      "date": "2026-12-03",
+      "version": "4.4.0",
+      "kind": "feature",
       "id": "2026-12-03-the-sign-in-dialog-names-the-server",
       "highlight": false,
       "audience": ["user", "operator"],
