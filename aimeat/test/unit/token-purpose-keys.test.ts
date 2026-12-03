@@ -16,12 +16,17 @@
  *   - Two processes of one node derive the same keys from the same node key, so a token signed on
  *     one verifies on the other; a different node key gives different keys.
  * @usage cd aimeat && pnpm exec vitest run test/unit/token-purpose-keys.test.ts
+ *   - Since 2026-12-03 the purpose keys sign with HMAC-SHA-512; a token signed with a v1 Ed25519
+ *     purpose key still opens until it expires, and an alg switched in the header opens nothing.
  * @version-history
+ *   v1.1.0 — 2026-12-03 — HS512 purpose keys, the v1 tokens and the switched alg (post-quantum
+ *     decision of 2026-12-03).
  *   v1.0.0 — 2026-11-04 — Initial (codebase analysis 2026-11-03, item B9).
  */
 import { describe, it, expect, beforeAll, vi } from 'vitest';
 import { SignJWT, decodeJwt, decodeProtectedHeader } from 'jose';
-import { randomUUID } from 'node:crypto';
+import { createHash, hkdfSync, randomUUID } from 'node:crypto';
+import * as ed from '@noble/ed25519';
 
 vi.mock('../../src/utils/logger.js', () => ({
   logger: { warn: vi.fn(), info: vi.fn(), error: vi.fn(), debug: vi.fn() },
@@ -47,6 +52,20 @@ const fresh: Record<string, string> = {};
 const legacy: Record<string, string> = {};
 /** Each verifier, reduced to a comparable answer. */
 const verifiers: Record<string, (token: string) => Promise<unknown>> = {};
+
+/**
+ * The same claims signed as a service signed them from 2026-11-04 until the HMAC change: the v1
+ * Ed25519 key of the purpose, derived here the way auth/node-signer.ts v1.0.0 derived it.
+ */
+async function signV1(purpose: string, token: string): Promise<string> {
+  const jwk = await crypto.subtle.exportKey('jwk', jwt.getNodeCryptoKeys().privateKey);
+  const seed = Buffer.from(String(jwk.d), 'base64url');
+  const d = Buffer.from(hkdfSync('sha256', seed, 'aimeat-node-signer-v1', `aimeat token purpose: ${purpose}`, 32));
+  const x = Buffer.from(await ed.getPublicKeyAsync(d));
+  const kid = `${purpose}.${createHash('sha256').update(x).digest('base64url').slice(0, 8)}`;
+  const key = await crypto.subtle.importKey('jwk', { kty: 'OKP', crv: 'Ed25519', x: x.toString('base64url'), d: d.toString('base64url') }, { name: 'Ed25519' }, false, ['sign']);
+  return new SignJWT(decodeJwt(token)).setProtectedHeader({ alg: 'EdDSA', typ: 'JWT', kid }).sign(key);
+}
 
 /** What a verifier answered: its value, or the error's name, code and message. */
 async function answer(fn: () => Promise<unknown>): Promise<unknown> {
@@ -127,13 +146,34 @@ beforeAll(async () => {
 }, 120_000);
 
 describe('each token kind is signed with its purpose key', () => {
-  it('every kind names its purpose key in the header', () => {
+  it('every kind names its purpose key in the header, signed with HMAC-SHA-512', () => {
     expect(Object.keys(fresh).sort()).toEqual([...signer.TOKEN_PURPOSES].sort());
     for (const [kind, token] of Object.entries(fresh)) {
       const h = decodeProtectedHeader(token);
-      expect(h, kind).toMatchObject({ alg: 'EdDSA', typ: 'JWT' });
-      expect(String(h.kid), kind).toMatch(new RegExp(`^${kind}\\.[A-Za-z0-9_-]{8}$`));
+      expect(h, kind).toMatchObject({ alg: 'HS512', typ: 'JWT' });
+      expect(String(h.kid), kind).toMatch(new RegExp(`^${kind}\\.h\\.[A-Za-z0-9_-]{8}$`));
     }
+  });
+
+  it('a token signed with the v1 Ed25519 purpose key (2026-11-04 to the HMAC change) still opens', async () => {
+    for (const kind of Object.keys(fresh)) {
+      if (kind === 'confirm') continue; // single use: the own-kind row above spends it
+      const v1 = await signV1(kind, fresh[kind]);
+      expect(decodeProtectedHeader(v1).alg, kind).toBe('EdDSA');
+      const a = await answer(() => verifiers[kind](v1)) as { ok?: unknown };
+      expect(a.ok, kind).toBeTruthy();
+    }
+  });
+
+  it('a token whose alg is switched is refused: the algorithm follows the key, never the header', async () => {
+    const [h, p, s] = fresh.session.split('.');
+    const header = JSON.parse(Buffer.from(h, 'base64url').toString('utf8')) as Record<string, unknown>;
+    const switched = `${Buffer.from(JSON.stringify({ ...header, alg: 'EdDSA' })).toString('base64url')}.${p}.${s}`;
+    expect(await jwt.verifyJWT(switched)).toBeNull();
+    // The classic confusion: HS512 under no kid, keyed with the node's PUBLISHED public key.
+    const published = Buffer.from(nodeKeys.publicKey, 'base64');
+    const forged = await new SignJWT(decodeJwt(fresh.session)).setProtectedHeader({ alg: 'HS512', typ: 'JWT' }).sign(published);
+    expect(await jwt.verifyJWT(forged)).toBeNull();
   });
 
   it('each verifier accepts its own kind, signed now and signed before', async () => {

@@ -322,7 +322,7 @@ export async function verifyUploadToken(tokenOrHandle: string, store: UploadSpen
 
     let payload;
     try {
-        const result = await verifyFor('upload', token, nodeKeys, { algorithms: ['EdDSA'] });
+        const result = await verifyFor('upload', token, nodeKeys, {});
         payload = result.payload;
     } catch (err) {
         // A token this node signed for another purpose gets the answer a token of another type always got.

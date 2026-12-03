@@ -181,6 +181,23 @@ outbound DNS queries for these checks, through the resolver the machine is set u
   nginx's default 4 kB `proxy_buffer_size`: every app address answered 502. If your proxy adds headers of its
   own, raise its response-header buffer to leave room.
 
+### Post-quantum key exchange
+
+Offer the hybrid group `X25519MLKEM768` (X25519 combined with ML-KEM-768, FIPS 203) before the
+classical groups. Traffic that someone records today can otherwise be decrypted later by a quantum
+computer, and current browsers already offer the group. The proxy's TLS library decides it: nginx
+needs OpenSSL 3.5 or later at run time (`nginx -V` names the version it was built with, `ldd` the one
+it loads), then `ssl_ecdh_curve X25519MLKEM768:X25519:prime256v1:secp384r1;` as in the starting point
+below; Caddy offers it by default from version 2.10. To check, connect with a client that offers only
+that group; it fails the handshake when the proxy does not have it:
+
+```bash
+node -e "const s=require('tls').connect({host:'example.org',port:443,servername:'example.org',ecdhCurve:'X25519MLKEM768'},()=>{console.log(s.getEphemeralKeyInfo());s.end()}).on('error',e=>console.log('refused:',e.message))"
+```
+
+Run it on Node 24 or later, whose OpenSSL has the group. Check the node's name, the app host, one app
+name and one app's own domain, because each can be served by a different certificate block.
+
 The node itself sends `X-Content-Type-Options`, `X-Frame-Options` and `Referrer-Policy`, and
 `Strict-Transport-Security` when `AIMEAT_BASE_URL` is `https://`. Do not add a second copy of these at
 the proxy.
@@ -205,6 +222,9 @@ server {
     server_name example.org apps.example.org *.apps.example.org;
     ssl_certificate     /etc/ssl/example.org/fullchain.pem;
     ssl_certificate_key /etc/ssl/example.org/privkey.pem;
+    # Post-quantum key exchange first, classical after it for old clients. Needs nginx linked to
+    # OpenSSL 3.5 or later (nginx -V); with an older OpenSSL, nginx -t refuses the first name.
+    ssl_ecdh_curve X25519MLKEM768:X25519:prime256v1:secp384r1;
 
     client_max_body_size 64m;          # at least the largest node limit you set
     proxy_buffer_size    16k;          # room for headers the proxy adds

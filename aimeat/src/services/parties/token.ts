@@ -70,7 +70,7 @@ export async function verifyPartyToken(token: string): Promise<PartyTokenClaims 
     if (!_publicKey || !_privateKey || typeof token !== 'string' || !token.startsWith(PARTY_TOKEN_PREFIX)) return null;
     let payload: Record<string, unknown>;
     try {
-        payload = (await verifyFor('party', token.slice(PARTY_TOKEN_PREFIX.length), { privateKey: _privateKey, publicKey: _publicKey }, { algorithms: ['EdDSA'] })).payload as Record<string, unknown>;
+        payload = (await verifyFor('party', token.slice(PARTY_TOKEN_PREFIX.length), { privateKey: _privateKey, publicKey: _publicKey }, {})).payload as Record<string, unknown>;
     } catch (err) {
         // A token this node signed for another purpose is no party token, as one of another type never was.
         if (err instanceof TokenPurposeError) return null;

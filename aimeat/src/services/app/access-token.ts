@@ -139,7 +139,7 @@ export async function appAccessGranted(token: unknown, ownerBare: string, filena
     try {
         // Inside the try on purpose: on a node whose key init failed, every gated app must answer
         // 404 like an unknown one rather than 500 and announce that it is there.
-        const { payload } = await verifyFor('app-access', token, getNodeCryptoKeys(), { algorithms: ['EdDSA'] });
+        const { payload } = await verifyFor('app-access', token, getNodeCryptoKeys(), {});
         if (payload.typ !== 'app-access') return false;
         if (payload.filename !== filename) return false;
         if (bare(String(payload.sub ?? '')) !== bare(ownerBare)) return false;
@@ -176,7 +176,7 @@ export async function generateAppShotToken(ownerBare: string, filename: string, 
 export async function appShotGranted(token: unknown, ownerBare: string, filename: string): Promise<boolean> {
     if (typeof token !== 'string' || token === '' || token.length > 4096) return false;
     try {
-        const { payload } = await verifyFor('app-shot', token, getNodeCryptoKeys(), { algorithms: ['EdDSA'] });
+        const { payload } = await verifyFor('app-shot', token, getNodeCryptoKeys(), {});
         return payload.typ === 'app-shot' && payload.filename === filename && bare(String(payload.sub ?? '')) === bare(ownerBare);
     } catch (err) {
         // A token this node signed for another purpose shows nothing here, as a token of another type never did.
@@ -217,7 +217,7 @@ export async function generatePageAccessToken(
 export async function pageAccessGranted(token: unknown, ref: PageRef): Promise<boolean> {
     if (typeof token !== 'string' || token === '') return false;
     try {
-        const { payload } = await verifyFor('page-access', token, getNodeCryptoKeys(), { algorithms: ['EdDSA'] });
+        const { payload } = await verifyFor('page-access', token, getNodeCryptoKeys(), {});
         if (payload.typ !== 'page-access' || payload.page !== pageRefId(ref)) return false;
         return !(await grantSessionEnded(payload.sid));
     } catch (err) {

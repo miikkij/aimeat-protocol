@@ -78,7 +78,7 @@ export async function verifyPageFrameToken(token: string): Promise<PageFrameClai
     if (typeof token !== 'string' || token.length > 4096) throw new PageFrameTokenError('Malformed page frame token');
     let p: Record<string, unknown>;
     try {
-        p = (await verifyFor('pageframe', token, { privateKey: _privateKey, publicKey: _publicKey }, { algorithms: ['EdDSA'] })).payload as Record<string, unknown>;
+        p = (await verifyFor('pageframe', token, { privateKey: _privateKey, publicKey: _publicKey }, {})).payload as Record<string, unknown>;
     } catch (err) {
         // A token this node signed for another purpose gets the answer a token of another kind always got.
         if (err instanceof TokenPurposeError) throw new PageFrameTokenError('Not a page frame token');

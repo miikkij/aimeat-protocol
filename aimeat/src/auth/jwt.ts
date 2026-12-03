@@ -282,9 +282,7 @@ export async function verifyJWT(token: string): Promise<VerifiedToken | null> {
     // A session signed since 2026-11-04 verifies with the session key alone, and a token signed for
     // any other purpose is refused here by its key (TokenPurposeError, caught below as null). A token
     // with no key id, signed with the node key before then, verifies with the node key as before.
-    const { payload, protectedHeader } = await verifyFor('session', token, { privateKey: nodePrivateKey, publicKey: nodePublicKey }, {
-      algorithms: ['EdDSA'],
-    });
+    const { payload, protectedHeader } = await verifyFor('session', token, { privateKey: nodePrivateKey, publicKey: nodePublicKey }, {});
     // A download, upload, share or app-access token, a draft preview, a frame grant, an operator
     // confirmation, a pending signup and a verifiable credential were signed with the node key too,
     // and a credential still is. They are not sessions, so they authenticate nothing here.

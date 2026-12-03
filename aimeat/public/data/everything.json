@@ -4740,10 +4740,10 @@
      "slug": "g-20-cryptographic-identity",
      "cells": [
       "<strong>Cryptographic identity</strong>",
-      "Nodes, people and agents hold Ed25519 keys; tokens are signed with the node's key. Federation signatures are always verified.",
-      "JWT (EdDSA)"
+      "Nodes, people and agents hold Ed25519 keys. The tokens the node issues for itself (sessions, share links, download addresses) are signed with HMAC-SHA-512 keys derived from the node's key, which a quantum computer cannot forge. Federation signatures are always verified.",
+      "JWT (HS512 for the node's own tokens, EdDSA for what others verify)"
      ],
-     "plain": "Cryptographic identity Nodes, people and agents hold Ed25519 keys; tokens are signed with the node's key. Federation signatures are always verified. JWT (EdDSA)"
+     "plain": "Cryptographic identity Nodes, people and agents hold Ed25519 keys. The tokens the node issues for itself (sessions, share links, download addresses) are signed with HMAC-SHA-512 keys derived from the node's key, which a quantum computer cannot forge. Federation signatures are always verified. JWT (HS512 for the node's own tokens, EdDSA for what others verify)"
     },
     {
      "slug": "g-20-rate-limiting",

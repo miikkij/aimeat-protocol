@@ -159,7 +159,7 @@ async function verifyPendingPayload(token: string): Promise<{ pending: PendingSi
   try {
     // A token this node signed for another purpose throws TokenPurposeError here, answered null below
     // as a token without this purpose always was.
-    const { payload } = await verifyFor('external-login-pending', token, getNodeCryptoKeys(), { algorithms: ['EdDSA'] });
+    const { payload } = await verifyFor('external-login-pending', token, getNodeCryptoKeys(), {});
     if (payload.purpose !== PENDING_PURPOSE || typeof payload.providerSub !== 'string' || typeof payload.provider !== 'string') return null;
     return { hostCookie: payload.hc === 1, pending: {
       provider: payload.provider,

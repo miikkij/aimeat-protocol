@@ -133,7 +133,7 @@ export async function verifyFrameToken(token: string): Promise<VerifiedFrameToke
 
     let payload;
     try {
-        const result = await verifyFor('frame-grant', token, { privateKey: _privateKey, publicKey: _publicKey }, { algorithms: ['EdDSA'] });
+        const result = await verifyFor('frame-grant', token, { privateKey: _privateKey, publicKey: _publicKey }, {});
         payload = result.payload;
     } catch (err) {
         // A token this node signed for another purpose gets the answer a token of another type always got.
@@ -167,7 +167,7 @@ export async function verifyDraftToken(token: string): Promise<VerifiedDraftToke
 
     let payload;
     try {
-        const result = await verifyFor('draft-preview', token, { privateKey: _privateKey, publicKey: _publicKey }, { algorithms: ['EdDSA'] });
+        const result = await verifyFor('draft-preview', token, { privateKey: _privateKey, publicKey: _publicKey }, {});
         payload = result.payload;
     } catch (err) {
         // A token this node signed for another purpose gets the answer a token of another type always got.

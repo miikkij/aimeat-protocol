@@ -77,7 +77,7 @@ export async function verifyConfirmToken(token: string, sub: string, action: str
 
     let claims;
     try {
-        claims = (await verifyFor('confirm', token, { privateKey: _privateKey, publicKey: _publicKey }, { algorithms: ['EdDSA'] })).payload;
+        claims = (await verifyFor('confirm', token, { privateKey: _privateKey, publicKey: _publicKey }, {})).payload;
     } catch (err) {
         // A token this node signed for another purpose gets the answer a token of another type always got.
         if (err instanceof TokenPurposeError) throw new ConfirmTokenError('TOKEN_INVALID', 'Confirm token does not match this caller/action');

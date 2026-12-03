@@ -118,7 +118,7 @@ export async function verifyDownloadToken(token: string): Promise<VerifiedDownlo
 
     let payload;
     try {
-        const result = await verifyFor('download', token, { privateKey: _privateKey, publicKey: _publicKey }, { algorithms: ['EdDSA'] });
+        const result = await verifyFor('download', token, { privateKey: _privateKey, publicKey: _publicKey }, {});
         payload = result.payload;
     } catch (err) {
         // A token this node signed for another purpose gets the answer a token of another type always got.

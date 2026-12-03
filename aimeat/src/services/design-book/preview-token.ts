@@ -48,7 +48,7 @@ export async function designBookPreviewToken(id: string): Promise<string> {
 export async function designBookPreviewTokenOpens(token: unknown, id: string): Promise<boolean> {
   if (!_publicKey || !_privateKey || typeof token !== 'string' || !token || token.length > 4096) return false;
   try {
-    const p = (await verifyFor('dbpreview', token, { privateKey: _privateKey, publicKey: _publicKey }, { algorithms: ['EdDSA'] })).payload as Record<string, unknown>;
+    const p = (await verifyFor('dbpreview', token, { privateKey: _privateKey, publicKey: _publicKey }, {})).payload as Record<string, unknown>;
     return p.typ === 'dbpreview' && p.id === id;
   } catch (err) {
     // A token this node signed for another purpose opens nothing here, as a token of another type never did.

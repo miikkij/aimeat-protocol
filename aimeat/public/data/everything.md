@@ -738,7 +738,7 @@ The operator dashboard is the one place with server-built screens. An operator's
 
 | Feature | What you get | Reach |
 |---|---|---|
-| <a id="g-20-cryptographic-identity"></a> **Cryptographic identity** | Nodes, people and agents hold Ed25519 keys; tokens are signed with the node's key. Federation signatures are always verified. | JWT (EdDSA) |
+| <a id="g-20-cryptographic-identity"></a> **Cryptographic identity** | Nodes, people and agents hold Ed25519 keys. The tokens the node issues for itself (sessions, share links, download addresses) are signed with HMAC-SHA-512 keys derived from the node's key, which a quantum computer cannot forge. Federation signatures are always verified. | JWT (HS512 for the node's own tokens, EdDSA for what others verify) |
 | <a id="g-20-rate-limiting"></a> **Rate limiting** | Per identity or per address, with multipliers by role and separate buckets for sign-in, work, memory, boards and flags. The counts are kept in each process's memory: a restart clears them, and a node run as several processes gives each process its own limit. | rate-limit middleware |
 | <a id="g-20-login-tarpit"></a> **Login tarpit** | Each failed sign-in from an address adds delay. | login-tarpit middleware |
 | <a id="g-20-idempotency"></a> **Idempotency** | A retried POST or PUT with the same key returns the first answer for 24 hours, per caller and route, and a copy sent while the first is still running is refused. The answers are kept in the process's memory, up to 10 000, so a restart forgets them. An answer that contained a secret is not given out again. | `Idempotency-Key` |
