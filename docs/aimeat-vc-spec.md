@@ -15,8 +15,13 @@ are excluded (see [account-security.ts](../aimeat/src/auth/account-security.ts))
 another owner's credential.
 
 - Default, or `?format=json`: an unsigned object in `data.credential`.
-- `?format=jwt`: an Ed25519-signed JWT in `data.credential`, with
-  `data.format: "vc+ld+jwt"`.
+- `?format=jwt`: an Ed25519-signed JWT in `data.credential` (kid `#key-1`), with
+  `data.format: "vc+ld+jwt"`. From 2026-12-03 the answer also carries `data.credential_pq`: a
+  compact JWS with `alg: "ML-DSA-65"` (FIPS 204, kid `#key-pq-1`, the key in
+  `/.well-known/did.json`) over the same payload segment as `data.credential`. Together they are a
+  hybrid signature: a verifier that checks both requires identical payload bytes and both
+  signatures to verify, so the credential stays proof after Ed25519 can be broken. A verifier that
+  knows only EdDSA reads `data.credential` as before.
 - The JWT lifetime is fixed to 365 days in the issuer. There is no implemented
   `validity_days` query option.
 
@@ -54,10 +59,12 @@ serves that old address, so an external JSON-LD processor cannot fetch it.
 
 ## Verifying a credential
 
-The issuer's `verifyIdentityCredential(jwt)` checks a signed credential this node issued: the
-Ed25519 signature against the node key, `typ: vc+ld+jwt`, the issuer DID, the type
+The issuer's `verifyIdentityCredential(jwt, credentialPq?)` checks a signed credential this node
+issued: the Ed25519 signature against the node key, `typ: vc+ld+jwt`, the issuer DID, the type
 `AIMEATIdentityCredential`, and a context list of exactly the W3C context followed by one of
-the two AIMEAT contexts above. Any other context is refused. No HTTP route exposes it yet.
+the two AIMEAT contexts above. Any other context is refused. Given the ML-DSA-65 half, it also
+requires that half to carry the same payload segment and to verify under the node's ML-DSA-65
+key. No HTTP route exposes it yet.
 
 ## Issuer configuration
 

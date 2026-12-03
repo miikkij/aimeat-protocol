@@ -41,7 +41,7 @@
         "aimeat/src/services/adult-assurance.ts",
         "aimeat/src/services/vc-issuer.ts"
       ],
-      "digest": "sha256:f969dfe6f409e3ae4d6ed77b"
+      "digest": "sha256:da6052fa743c8788ec8cefe5"
     },
     "3. Agents and machine identity": {
       "reviewedOn": "2026-11-28",
@@ -858,12 +858,12 @@
       "aimeat/src/routes/ghii/login-link-second-factor.ts": "3d5ec4f392a1e2de",
       "aimeat/src/routes/ghii/login-two-step.ts": "6f891b378570d7b8",
       "aimeat/src/routes/registration-invites.ts": "11d85b14b7549139",
-      "aimeat/src/routes/verification.ts": "d5b77370c0cd4113",
+      "aimeat/src/routes/verification.ts": "d6ae6de4d52373de",
       "aimeat/src/routes/passkeys.ts": "2fd468bfd1baa71f",
       "aimeat/src/routes/totp.ts": "494d66ab99aa9bfb",
       "aimeat/src/routes/scim.ts": "2a7149ea1dc93d7c",
       "aimeat/src/services/adult-assurance.ts": "76573002fb7d23f5",
-      "aimeat/src/services/vc-issuer.ts": "abcd750b519d38bc"
+      "aimeat/src/services/vc-issuer.ts": "6b33be8b5159fca5"
     },
     "3. Agents and machine identity": {
       "aimeat/src/routes/agents/device-auth.ts": "6b07804216f48974",

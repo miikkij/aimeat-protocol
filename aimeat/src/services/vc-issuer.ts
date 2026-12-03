@@ -14,6 +14,9 @@
  *     address (baseUrl), which resolves; it was did:web:<nodeId>.aimeat.example, which does not.
  *     A configured vcIssuerDid still wins. verifyIdentityCredential accepts the old default as the
  *     issuer of credentials this node signed before (decision of 2026-11-24 in Lifecycle Central).
+ *   v2.3.0 — 2026-12-03 — issueHybridCredential: the EdDSA JWT and an ML-DSA-65 JWS over the same
+ *     payload; verifyIdentityCredential checks the second half when given
+ *     (wish-docsign-statements-and-issued-credentials-signed-hybrid-ed25).
  */
 
 import { SignJWT, importJWK, jwtVerify, type JWK } from 'jose';
@@ -21,6 +24,7 @@ import type { AimeatConfig } from '../config.js';
 import type { GHIIRecord } from '../storage/interface.js';
 import { ACCEPTED_CREDENTIALS_CONTEXTS, CREDENTIALS_CONTEXT, W3C_CREDENTIALS_CONTEXT } from './vc-context.js';
 import { nodeDidWeb } from './dataspace/settings.js';
+import { deriveNodeMlDsaKey, mlDsaJws, mlDsaJwsVerify } from '../auth/node-pq-key.js';
 
 /** The default issuer DID before 2026-11-24: a host nobody serves, kept only to verify what it signed. */
 export const legacyIssuerDid = (nodeId: string): string => `did:web:${nodeId}.aimeat.example`;
@@ -40,15 +44,27 @@ export interface VerifiableCredential {
   credentialSubject: Record<string, unknown>;
 }
 
+/**
+ * A hybrid signed credential (decision of 2026-12-03, "A post-quantum signature is Ed25519 and
+ * ML-DSA-65 side by side, both must verify"): `credential` is the EdDSA vc+ld+jwt as before, and
+ * `credentialPq` a compact JWS with alg ML-DSA-65 and kid `#key-pq-1` over the SAME payload segment.
+ * A verifier that knows only EdDSA reads `credential`; one that checks both requires the two to carry
+ * the same payload bytes and both signatures to verify.
+ */
+export interface HybridCredential { credential: string; credentialPq: string }
+
 export interface VcIssuerService {
   issueIdentityCredential(ghiiRecord: GHIIRecord): VerifiableCredential;
   issueSignedCredential(ghiiRecord: GHIIRecord): Promise<string>;
+  /** The credential signed both ways: the EdDSA JWT, and the ML-DSA-65 JWS beside it. */
+  issueHybridCredential(ghiiRecord: GHIIRecord): Promise<HybridCredential>;
   /**
    * Check a signed credential this node issued: its signature against the node key, the issuer, the
-   * type, and a context this node issues now or issued before (services/vc-context.ts). Returns the
-   * credential, or throws with the reason.
+   * type, and a context this node issues now or issued before (services/vc-context.ts). With
+   * `credentialPq`, also that it carries the same payload as `jwt` and verifies under the node's
+   * ML-DSA-65 key. Returns the credential, or throws with the reason.
    */
-  verifyIdentityCredential(jwt: string): Promise<VerifiableCredential>;
+  verifyIdentityCredential(jwt: string, credentialPq?: string): Promise<VerifiableCredential>;
   getIssuerDid(): string;
   getPublicJwk(): Promise<JWK>;
   setNodeKeyPair(kp: { publicKey: string; privateKey: string }): void;
@@ -92,34 +108,50 @@ export function createVcIssuerService(
     return importJWK(jwk, 'EdDSA');
   }
 
+  async function signCredential(ghiiRecord: GHIIRecord): Promise<string> {
+    const credential = buildCredentialPayload(ghiiRecord);
+    const privateKey = await getPrivateKey();
+
+    const now = Math.floor(Date.now() / 1000);
+    const validityDays = 365;
+
+    return new SignJWT({ vc: credential })
+      .setProtectedHeader({
+        alg: 'EdDSA',
+        typ: 'vc+ld+jwt',
+        kid: `${issuerDid}#key-1`,
+      })
+      .setIssuer(issuerDid)
+      .setSubject(`did:aimeat:${ghiiRecord.ghii}`)
+      .setNotBefore(now)
+      .setExpirationTime(now + validityDays * 86400)
+      .setIssuedAt(now)
+      .sign(privateKey);
+  }
+
   return {
     issueIdentityCredential(ghiiRecord: GHIIRecord): VerifiableCredential {
       return buildCredentialPayload(ghiiRecord);
     },
 
-    async issueSignedCredential(ghiiRecord: GHIIRecord): Promise<string> {
-      const credential = buildCredentialPayload(ghiiRecord);
-      const privateKey = await getPrivateKey();
+    issueSignedCredential: signCredential,
 
-      const now = Math.floor(Date.now() / 1000);
-      const validityDays = 365;
-
-      return new SignJWT({ vc: credential })
-        .setProtectedHeader({
-          alg: 'EdDSA',
-          typ: 'vc+ld+jwt',
-          kid: `${issuerDid}#key-1`,
-        })
-        .setIssuer(issuerDid)
-        .setSubject(`did:aimeat:${ghiiRecord.ghii}`)
-        .setNotBefore(now)
-        .setExpirationTime(now + validityDays * 86400)
-        .setIssuedAt(now)
-        .sign(privateKey);
+    async issueHybridCredential(ghiiRecord: GHIIRecord): Promise<HybridCredential> {
+      if (!nodeKeyPair) throw new Error('Node keypair not available for VC signing');
+      const credential = await signCredential(ghiiRecord);
+      const payloadSegment = credential.split('.')[1];
+      const credentialPq = mlDsaJws(deriveNodeMlDsaKey(nodeKeyPair.privateKey), { typ: 'vc+ld+jwt', kid: `${issuerDid}#key-pq-1` }, payloadSegment);
+      return { credential, credentialPq };
     },
 
-    async verifyIdentityCredential(jwt: string): Promise<VerifiableCredential> {
+    async verifyIdentityCredential(jwt: string, credentialPq?: string): Promise<VerifiableCredential> {
       if (!nodeKeyPair) throw new Error('Node keypair not available for VC verification');
+      if (credentialPq !== undefined) {
+        const pq = mlDsaJwsVerify(deriveNodeMlDsaKey(nodeKeyPair.privateKey).publicKey, credentialPq);
+        if (!pq) throw new Error('The ML-DSA-65 half of the credential does not verify under this node\'s key');
+        if (pq.payloadSegment !== jwt.split('.')[1]) throw new Error('The two halves of the credential carry different payloads');
+        if (pq.header.typ !== 'vc+ld+jwt') throw new Error('The ML-DSA-65 half is not a vc+ld+jwt');
+      }
       const publicKey = await importJWK({
         kty: 'OKP', crv: 'Ed25519', x: Buffer.from(nodeKeyPair.publicKey, 'base64').toString('base64url'),
       }, 'EdDSA');

@@ -290,11 +290,11 @@
       "digest": "sha256:4d5373155111175bddaf6caf"
     },
     "templates/regulated-sector-addendum.md": {
-      "reviewedOn": "2026-11-22",
+      "reviewedOn": "2026-12-03",
       "watches": [
         "aimeat/src/services/docsign/statement.ts"
       ],
-      "digest": "sha256:33d3919f1825fe2e0154a322"
+      "digest": "sha256:c0252a926ff847f73ff8a24e"
     },
     "templates/risk-assessment.md": {
       "reviewedOn": "2026-11-19",
@@ -485,7 +485,7 @@
       "aimeat/src/services/compliance/derived.ts": "39f4d91c7190bd9b"
     },
     "templates/regulated-sector-addendum.md": {
-      "aimeat/src/services/docsign/statement.ts": "3e2f788d5b6fa802"
+      "aimeat/src/services/docsign/statement.ts": "d811f36f4eac7035"
     },
     "templates/risk-assessment.md": {
       "docs/security/threat-model.md": "10cf3cf1952417f9"

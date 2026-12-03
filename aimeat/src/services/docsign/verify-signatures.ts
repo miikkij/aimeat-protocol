@@ -10,6 +10,8 @@
  * @structure SignatureCheck · verifyRecordSignatures(ctx, rec)
  * @usage const checks = await verifyRecordSignatures(ctx, rec);
  * @version-history
+ *   v1.3.0 -- 2026-12-03 -- A hybrid seal is this node's only when both halves name this node's keys;
+ *     a check carries sealPostQuantum (wish-docsign-statements-and-issued-credentials-signed-hybrid-ed25).
  *   v1.2.1 -- 2026-10-25 -- The request's shape is written out here instead of imported from records.ts, which imports this file (check:deps no-circular).
  *   v1.2.0 -- 2026-10-25 -- A check carries the sealed certificate subject and issuer (secaudit2026oct22, lead 3924).
  *   v1.1.0 -- 2026-10-25 -- A check carries the caveats sealed into the statement (secaudit2026oct22, lead 3895).
@@ -18,6 +20,7 @@
 import { verifyAuthenticationResponse } from '@simplewebauthn/server';
 import type { AimeatConfig } from '../../config.js';
 import { verify as verifyEd25519 } from '../../auth/keypair.js';
+import { deriveNodeMlDsaKey } from '../../auth/node-pq-key.js';
 import type { Storage } from '../../storage/interface.js';
 import {
   intentChallenge, keyMessage, evidenceHash, verifySeal,
@@ -48,6 +51,8 @@ export interface SignatureCheck {
   /** The node's seal verifies, with this node's current key. */
   sealValid: boolean;
   sealByThisNode: boolean;
+  /** The seal is hybrid and both halves verify: it stays proof after Ed25519 can be broken. False for a seal from before 2026-12-03. */
+  sealPostQuantum: boolean;
   /** The signer's own evidence verifies (passkey assertion or key signature); null for session. */
   evidenceValid: boolean | null;
   valid: boolean;
@@ -67,7 +72,9 @@ export async function verifyRecordSignatures(ctx: DocsignCtx, rec: DocSignRecord
     const consistent = st.request === rec.id && st.document.sha256 === rec.document.sha256 && st.signer === signer
       && st.evidence === evidenceHash(sig.passkey ?? sig.key ?? sig.wallet ?? null);
     const sealValid = await verifySeal(st, sig.seal);
-    const sealByThisNode = !!nodeKey && sig.seal.publicKey === nodeKey.publicKey;
+    // Both halves must name this node's keys; a seal from before 2026-12-03 has the Ed25519 half only.
+    const sealByThisNode = !!nodeKey && sig.seal.publicKey === nodeKey.publicKey
+      && (sig.seal.pq === undefined || sig.seal.pq.publicKey === deriveNodeMlDsaKey(nodeKey.privateKey).publicKey);
     let evidenceValid: boolean | null = null;
     if (sig.key) {
       evidenceValid = sig.key.message === keyMessage(rec.id, rec.document.sha256, signer)
@@ -79,6 +86,7 @@ export async function verifyRecordSignatures(ctx: DocsignCtx, rec: DocSignRecord
     out.push({
       signer, signerName: st.signerName, signedAt: st.signedAt, method: st.method, assurance: st.assurance,
       consistent, sealValid, sealByThisNode, evidenceValid,
+      sealPostQuantum: sealValid && sig.seal.pq !== undefined,
       valid: consistent && sealValid && sealByThisNode && evidenceValid !== false,
       // The sealed mark, or for a statement sealed before the mark existed, the stored wallet evidence.
       test: st.test === true || sig.wallet?.validation.test === true,

@@ -59038,6 +59038,12 @@ paths:
         The credential attests to the identity verification level
         and attributes verified through EUDIW, FTN, or other methods.
         Only available for GHIIs that have completed verification.
+
+        With `format=jwt`, `credential` is the EdDSA-signed vc+ld+jwt (kid `#key-1`) and, from
+        2026-12-03, `credential_pq` is a compact JWS with `alg: ML-DSA-65` (kid `#key-pq-1`, the key in
+        `/.well-known/did.json`) over the same payload segment. A verifier that checks both requires
+        the two to carry identical payload bytes and both signatures to verify; one that knows only
+        EdDSA reads `credential` as before.
       tags: [Verification]
       security:
         - BearerAuth: []
@@ -59062,7 +59068,16 @@ paths:
                         type: object
                         properties:
                           credential:
-                            $ref: '#/components/schemas/VerifiableCredential'
+                            description: The credential as JSON, or with format=jwt the EdDSA-signed vc+ld+jwt.
+                            oneOf:
+                              - $ref: '#/components/schemas/VerifiableCredential'
+                              - type: string
+                          credential_pq:
+                            type: string
+                            description: With format=jwt, the ML-DSA-65 compact JWS over the same payload as `credential`.
+                          format:
+                            type: string
+                            example: vc+ld+jwt
         '401':
           $ref: '#/components/responses/Unauthorized'
         '404':

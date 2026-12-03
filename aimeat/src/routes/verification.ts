@@ -5,6 +5,8 @@
  * @description Routes for identity verification (EUDIW, FTN), W3C VC issuance,
  *   MyData consent receipts, and trusted issuer management.
  * @version-history
+ *   2026-12-03 — GET /v1/ghii/:ghii/credential?format=jwt answers credential_pq beside credential: the
+ *     ML-DSA-65 JWS over the same payload (wish-docsign-statements-and-issued-credentials-signed-hybrid-ed25).
  *   2026-11-19 — GET /v1/ghii/verify/ftn/authorize takes return_to: after the bank the person comes back to
  *     the customer due diligence identify link they started from (that exact path shape only).
  *   2026-11-19 — Each FTN and EU wallet verification is also kept as an entry of the person's verification
@@ -506,8 +508,10 @@ export function verificationRouter(
 
       const format = (req.query.format as string) ?? 'json';
       if (format === 'jwt') {
-        const signedJwt = await vcIssuerService.issueSignedCredential(ghiiRecord);
-        res.json(success(config.nodeId, { credential: signedJwt, format: 'vc+ld+jwt' }));
+        // Hybrid since 2026-12-03: `credential` is the EdDSA JWT as before, and `credential_pq` the
+        // ML-DSA-65 JWS over the same payload (services/vc-issuer.ts issueHybridCredential).
+        const { credential, credentialPq } = await vcIssuerService.issueHybridCredential(ghiiRecord);
+        res.json(success(config.nodeId, { credential, credential_pq: credentialPq, format: 'vc+ld+jwt' }));
         return;
       }
 

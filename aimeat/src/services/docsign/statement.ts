@@ -18,7 +18,11 @@
  *        this authenticated principal confirmed. The weakest of the three, and the report says so.
  *   3. The node's seal: an Ed25519 signature with the node key (published at /.well-known/aimeat)
  *      over the canonical statement (document, signer, time, method, assurance, and a hash of the
- *      evidence in 2). It fixes the time and the identity the node vouched for.
+ *      evidence in 2). It fixes the time and the identity the node vouched for. Since 2026-12-03 the
+ *      seal is hybrid: an ML-DSA-65 signature with the node's post-quantum key over the same bytes
+ *      stands beside the Ed25519 one, and the seal is valid only when both verify, so it stays proof
+ *      after Ed25519 can be broken (decision of 2026-12-03, "A post-quantum signature is Ed25519 and
+ *      ML-DSA-65 side by side, both must verify"). A seal from before has the Ed25519 half only.
  *
  *   An AIMEAT signature is an electronic signature in the eIDAS sense (article 3(10)); with a
  *   passkey and a bank-verified identity it carries most of what an advanced one needs, but it is
@@ -27,6 +31,8 @@
  *   verifySeal · evidenceHash · canonicalJson
  * @usage const challenge = intentChallenge(intent);
  * @version-history
+ *   v1.4.0 -- 2026-12-03 -- Hybrid seals: Seal.pq, the ML-DSA-65 half; verifySeal requires it to verify
+ *     when present (wish-docsign-statements-and-issued-credentials-signed-hybrid-ed25).
  *   v1.3.0 -- 2026-10-25 -- SealedStatement.certificate (a wallet signature's certificate subject and
  *     issuer) and the caveat NAME_NOT_VERIFIED (secaudit2026oct22, lead 3924).
  *   v1.2.0 -- 2026-10-25 -- SealedStatement.caveats: what the node could not establish when it sealed a
@@ -39,6 +45,7 @@
 import { createHash } from 'node:crypto';
 import { canonicalJson } from '../attestation.js';
 import { sign, verify } from '../../auth/keypair.js';
+import { deriveNodeMlDsaKey, mlDsaSign, mlDsaVerify, ML_DSA_65 } from '../../auth/node-pq-key.js';
 
 export { canonicalJson };
 
@@ -120,6 +127,12 @@ export interface Seal {
   /** The node's public key, base64 (raw 32 bytes): the same value /.well-known/aimeat publishes. */
   publicKey: string;
   signature: string;
+  /**
+   * The post-quantum half of a hybrid seal, from 2026-12-03: an ML-DSA-65 signature with the node's
+   * ML-DSA-65 key (published in /.well-known/aimeat `public_keys` and did.json `#key-pq-1`) over the
+   * same canonical statement. A seal made before has none and is checked by its Ed25519 half alone.
+   */
+  pq?: { alg: typeof ML_DSA_65; publicKey: string; signature: string };
 }
 
 export const sha256Hex = (data: string | Buffer): string => createHash('sha256').update(data).digest('hex');
@@ -138,14 +151,28 @@ export const keyMessage = (request: string, sha256: string, signer: string): str
 
 export const evidenceHash = (evidence: unknown): string | null => (evidence ? sha256Hex(canonicalJson(evidence)) : null);
 
+/** A hybrid seal: the Ed25519 signature and, beside it, the ML-DSA-65 signature over the same bytes. */
 export async function sealStatement(statement: SealedStatement, nodeKey: { publicKey: string; privateKey: string }): Promise<Seal> {
-  return { alg: 'Ed25519', publicKey: nodeKey.publicKey, signature: await sign(nodeKey.privateKey, canonicalJson(statement)) };
+  const message = canonicalJson(statement);
+  const pq = deriveNodeMlDsaKey(nodeKey.privateKey);
+  return {
+    alg: 'Ed25519', publicKey: nodeKey.publicKey, signature: await sign(nodeKey.privateKey, message),
+    pq: { alg: ML_DSA_65, publicKey: pq.publicKey, signature: mlDsaSign(pq, message) },
+  };
 }
 
-/** The seal verifies with the key it names. Whether that key is THE node's is the caller's question. */
+/**
+ * The seal verifies with the keys it names: the Ed25519 half always, and the ML-DSA-65 half when the
+ * seal has one, both over the same statement. A seal whose pq half is there and does not verify is
+ * false, whatever its Ed25519 half says. Whether those keys are THE node's is the caller's question.
+ */
 export async function verifySeal(statement: SealedStatement, seal: Seal): Promise<boolean> {
+  const message = canonicalJson(statement);
+  if (seal.pq !== undefined) {
+    if (seal.pq?.alg !== ML_DSA_65 || !mlDsaVerify(seal.pq.publicKey, message, seal.pq.signature)) return false;
+  }
   try {
-    return await verify(seal.publicKey, canonicalJson(statement), seal.signature);
+    return await verify(seal.publicKey, message, seal.signature);
   } catch {
     // eslint-disable-next-line aimeat/no-silent-catch -- a seal whose key or signature will not decode does not verify; false is the answer
     return false;

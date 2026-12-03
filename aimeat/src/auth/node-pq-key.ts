@@ -27,12 +27,15 @@
  *   this module is the ML-DSA half only.
  * @structure ML_DSA_65 · NodeMlDsaKey · deriveNodeMlDsaKey(ed25519PrivateKeyBase64) ·
  *   mlDsaSign(key, message) · mlDsaVerify(publicKeyBase64, message, signatureBase64) ·
+ *   mlDsaJws(key, header, payloadSegment) · mlDsaJwsVerify(publicKeyBase64, jws) ·
  *   mlDsaPublicKeyProblem(publicKeyBase64)
  * @usage
  *   const pq = deriveNodeMlDsaKey(nodeKey.privateKey);
  *   const signature = mlDsaSign(pq, canonicalJson(statement));
  *   mlDsaVerify(pq.publicKey, canonicalJson(statement), signature); // true
  * @version-history
+ *   v1.1.0 — 2026-12-03 — mlDsaJws / mlDsaJwsVerify: a compact ML-DSA-65 JWS beside an Ed25519 one
+ *     (wish-docsign-statements-and-issued-credentials-signed-hybrid-ed25).
  *   v1.0.0 — 2026-12-03 — Initial (wish-core-a-key-names-its-algorithm-and-the-node-signs-with-hybri).
  */
 import { createHash, createPrivateKey, createPublicKey, hkdfSync, sign, verify, type KeyObject } from 'node:crypto';
@@ -84,6 +87,38 @@ export function deriveNodeMlDsaKey(ed25519PrivateKeyBase64: string): NodeMlDsaKe
 /** Sign `message` (UTF-8 when a string) with the ML-DSA-65 key; base64 of the 3309-byte signature. */
 export function mlDsaSign(key: Pick<NodeMlDsaKey, 'privateKey'>, message: string | Buffer): string {
   return sign(null, typeof message === 'string' ? Buffer.from(message, 'utf8') : message, key.privateKey).toString('base64');
+}
+
+/**
+ * A compact JWS with `alg: "ML-DSA-65"` (draft-ietf-cose-dilithium, JOSE) over an existing payload
+ * segment, so it can stand beside an Ed25519 JWS of the same payload: the two carry the same bytes,
+ * and a verifier checks that before it checks either signature.
+ */
+export function mlDsaJws(key: Pick<NodeMlDsaKey, 'privateKey'>, header: Record<string, unknown>, payloadSegment: string): string {
+  const h = Buffer.from(JSON.stringify({ ...header, alg: ML_DSA_65 }), 'utf8').toString('base64url');
+  const signature = sign(null, Buffer.from(`${h}.${payloadSegment}`, 'ascii'), key.privateKey).toString('base64url');
+  return `${h}.${payloadSegment}.${signature}`;
+}
+
+/**
+ * The header and payload segment of `jws` when it is a compact ML-DSA-65 JWS signed by the key
+ * `publicKeyBase64`; null otherwise (another alg, a broken shape, a signature that does not verify).
+ * Throws when the header segment is not JSON, so the caller's own refusal names that.
+ */
+export function mlDsaJwsVerify(publicKeyBase64: string, jws: unknown): { header: Record<string, unknown>; payloadSegment: string } | null {
+  if (typeof jws !== 'string') return null;
+  const parts = jws.split('.');
+  if (parts.length !== 3 || parts.some((p) => !/^[A-Za-z0-9_-]*$/.test(p))) return null;
+  const [h, p, s] = parts;
+  let header: Record<string, unknown>;
+  try {
+    header = JSON.parse(Buffer.from(h, 'base64url').toString('utf8')) as Record<string, unknown>;
+  } catch (err) {
+    throw new Error(`The ML-DSA-65 JWS header is not JSON: ${(err as Error).message}`, { cause: err });
+  }
+  if (header.alg !== ML_DSA_65) return null;
+  if (!mlDsaVerify(publicKeyBase64, Buffer.from(`${h}.${p}`, 'ascii'), Buffer.from(s, 'base64url').toString('base64'))) return null;
+  return { header, payloadSegment: p };
 }
 
 /** Why a text is not an ML-DSA-65 public key in the encoding mlDsaVerify reads, or null when it is one. */
