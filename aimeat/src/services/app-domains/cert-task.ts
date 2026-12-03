@@ -17,6 +17,7 @@
  * @structure taskTokenOk · taskWork · taskReport · taskHealth · readTaskRun · noteTaskIncident
  * @usage if (!taskTokenOk(config, req.get('authorization'))) return 404; res.json(await taskWork(ctx));
  * @version-history
+ *   v1.0.1 — 2026-12-03 — The Authorization pattern is linear in the header's length (CodeQL alert 1847).
  *   v1.0.0 — 2026-12-01 — Initial.
  */
 import { timingSafeEqual, createHash } from 'node:crypto';
@@ -35,7 +36,9 @@ const systemOwner = (nodeId: string) => `system@${nodeId}`;
 export function taskTokenOk(config: DomainCtx['config'], authorization: string | undefined): boolean {
   const want = config.appDomainsTaskToken;
   if (!want) return false;
-  const got = /^Bearer\s+(.+)$/i.exec(authorization ?? '')?.[1]?.trim() ?? '';
+  // `\s+` then a character that is not a space: the two parts cannot take the same characters, so the
+  // match is linear in the header's length (CodeQL alert 1847: `\s+(.+)` was quadratic).
+  const got = /^Bearer\s+(\S[^\r\n]*)$/i.exec(authorization ?? '')?.[1]?.trim() ?? '';
   const a = createHash('sha256').update(want).digest();
   const b = createHash('sha256').update(got).digest();
   return timingSafeEqual(a, b);

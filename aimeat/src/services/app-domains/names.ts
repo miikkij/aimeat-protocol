@@ -13,6 +13,8 @@
  * @structure normalizeDomain · nodeOwnHosts
  * @usage const n = normalizeDomain(config, 'Jouluisäkalenteri.fi'); // { ok, ascii: 'xn--jouluiskalenteri-...', display }
  * @version-history
+ *   v1.0.1 — 2026-12-03 — The host part is cut by index scans (hostOf), not by a pattern whose work
+ *     grew with the square of the input's length (CodeQL alert 1848).
  *   v1.0.0 — 2026-12-01 — Initial.
  */
 import { domainToASCII, domainToUnicode } from 'node:url';
@@ -32,7 +34,23 @@ export function nodeOwnHosts(config: Hosts): string[] {
 const RESERVED_TLDS = new Set(['localhost', 'local', 'test', 'example', 'invalid', 'internal', 'lan', 'home', 'arpa', 'onion']);
 const LABEL = /^(?!-)[a-z0-9-]{1,63}(?<!-)$/;
 
-export type NormalizedDomain = { ok: true; ascii: string; display: string } | { ok: false; code: string; message: string };
+/**
+ * The host part of what an owner typed: the scheme, the path, query or fragment, a port and a final
+ * dot taken off. Index scans, so a long input costs time linear in its length (CodeQL 1848: the
+ * `[/?#].*$` pattern it replaces scanned to the end from every separator before a line break).
+ */
+function hostOf(raw: string): string {
+  let t = raw;
+  const scheme = /^[a-z][a-z0-9+.-]*:\/\//.exec(t);
+  if (scheme) t = t.slice(scheme[0].length);
+  const cut = t.search(/[/?#]/);
+  if (cut >= 0) t = t.slice(0, cut);
+  const colon = t.lastIndexOf(':');
+  if (colon >= 0 && colon < t.length - 1 && /^\d+$/.test(t.slice(colon + 1))) t = t.slice(0, colon);
+  return t.endsWith('.') ? t.slice(0, -1) : t;
+}
+
+export type NormalizedDomain ={ ok: true; ascii: string; display: string } | { ok: false; code: string; message: string };
 
 /**
  * The domain as stored, or why it is refused. `allowTestNames` admits the reserved test names
@@ -40,8 +58,7 @@ export type NormalizedDomain = { ok: true; ascii: string; display: string } | { 
  */
 export function normalizeDomain(config: Hosts, input: unknown, allowTestNames = false): NormalizedDomain {
   const bad = (code: string, message: string): NormalizedDomain => ({ ok: false, code, message });
-  let text = typeof input === 'string' ? input.trim().toLowerCase() : '';
-  text = text.replace(/^[a-z][a-z0-9+.-]*:\/\//, '').replace(/[/?#].*$/, '').replace(/:\d+$/, '').replace(/\.$/, '');
+  const text = hostOf(typeof input === 'string' ? input.trim().toLowerCase() : '');
   if (!text) return bad('INVALID_DOMAIN', 'Give the domain without https://, for example calendar.example.com.');
   if (isIP(text) || text.startsWith('[')) return bad('INVALID_DOMAIN', 'Give a name, not an IP address.');
   const ascii = domainToASCII(text);
