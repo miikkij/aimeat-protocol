@@ -181,7 +181,11 @@ export function decideAgentAct(view: AgentPolicyView, act: AgentAct): { hold: bo
 
 export interface AgentActCaller {
     principal: string;
-    roles: readonly string[];
+    /**
+     * The session's roles. Absent where a code path holds the agent's identity and no session (a
+     * send or a payment the team gate checks): an agent's GAII is never the person in person.
+     */
+    roles?: readonly string[];
     /** Set only when an app's extension action makes the call: the app's own rules decide it. */
     extension?: string;
 }
@@ -195,7 +199,7 @@ export async function agentActHold(
     deps: Deps, caller: AgentActCaller,
     where: { orgId: string; wsId?: string | null; act: AgentAct; parts: unknown; summary: string },
 ): Promise<HeldRefusal | null> {
-    if (isOwnerInPerson({ roles: [...caller.roles] })) return null;
+    if (caller.roles && isOwnerInPerson({ roles: [...caller.roles] })) return null;
     if (caller.extension) return null;
     if (!parseGAII(caller.principal)) return null;
     const organism = await deps.storage.getOrganism(where.orgId);

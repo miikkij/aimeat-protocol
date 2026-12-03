@@ -107,7 +107,7 @@
       "digest": "sha256:96e6b13d89f9adad0ca2e860"
     },
     "6. Organisms, workspaces and knowledge": {
-      "reviewedOn": "2026-11-29",
+      "reviewedOn": "2026-12-03",
       "watches": [
         "aimeat/src/tool-catalog/definitions/organisms-workspaces-apps.ts",
         "aimeat/src/tool-catalog/definitions/workspace-spaces.ts",
@@ -127,7 +127,7 @@
         "aimeat/src/services/living",
         "aimeat/src/services/organism/app-join.ts"
       ],
-      "digest": "sha256:6ef496cebb0f0d884ff3e725"
+      "digest": "sha256:7dd7394487dc2e992ba70529"
     },
     "7. The agent fleet": {
       "reviewedOn": "2026-12-02",
@@ -945,7 +945,7 @@
       "aimeat/src/services/open-items.ts": "7f41fc9dab8fd03a"
     },
     "6. Organisms, workspaces and knowledge": {
-      "aimeat/src/tool-catalog/definitions/organisms-workspaces-apps.ts": "ef1cbbfa779acc72",
+      "aimeat/src/tool-catalog/definitions/organisms-workspaces-apps.ts": "8f4184bfdc72a92f",
       "aimeat/src/tool-catalog/definitions/workspace-spaces.ts": "56d1206ca672b86d",
       "aimeat/src/services/organism-join-requests/access-targets.ts": "e65a66f0ad193e20",
       "aimeat/src/services/organism-join-requests/requests.ts": "f3e492962906414a",
@@ -957,11 +957,11 @@
       "aimeat/src/services/calendar-feed.ts": "8f7f8a44603aefc9",
       "aimeat/src/services/workspace/share.ts": "efbf9aab898e95eb",
       "aimeat/src/services/workspace/share-input.ts": "704c313c49d49621",
-      "aimeat/src/services/organism/approvals.ts": "54f87adf9ea74925",
+      "aimeat/src/services/organism/approvals.ts": "054c2109a6a71973",
       "aimeat/src/tool-catalog/definitions/organism-approvals.ts": "5644a92e75ef5b49",
       "aimeat/src/services/workspace-rows/row-revisions.ts": "2f605de731f5cceb",
       "aimeat/src/services/workspace-rows/row-schema.ts": "31e80cbaff854066",
-      "aimeat/src/services/workspace-rows/row-service.ts": "d11d68697a4264cd",
+      "aimeat/src/services/workspace-rows/row-service.ts": "46a88364dfa55780",
       "aimeat/src/services/workspace-rows/row-space.ts": "81e86a414994de22",
       "aimeat/src/services/knowledge/audience.ts": "8c94baddaa15ed72",
       "aimeat/src/services/knowledge/link-owner-keep.ts": "822037c470099c01",

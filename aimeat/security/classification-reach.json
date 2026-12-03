@@ -2702,6 +2702,12 @@
       },
       "why": "Moved 2026-11-13 from src/mcp/workspace-members.ts and two reads of src/routes/organisms/workspace-access.ts with listWorkspaceAccessRequests (structure programme unit 2). Reviewed 2026-09-29 (TARGET-082 V4) there, the node's own read: workspace access-request state records."
     },
+    "src/services/organism/agent-policy-set.ts": {
+      "reads": {
+        "getMemory": 1
+      },
+      "why": "Written 2026-12-03, the node's own read: the updating manager's own copy of the organism manifest, read for its version, visibility and tags so the AI rules are written on that version. Nothing of it is handed to a caller."
+    },
     "src/services/organism/comments.ts": {
       "reads": {
         "listAllMemory": 2

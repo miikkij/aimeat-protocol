@@ -30,6 +30,8 @@
  * @structure WORKSPACE_CONTRACTS_SKILL_ENTRY
  * @usage import { WORKSPACE_CONTRACTS_SKILL_ENTRY } from './builtin-skills.workspace-contracts.js';
  * @version-history
+ *   v1.1.7 — 2026-12-03 — Section 11: the workspace's AI rules (agent_policy) and the held structure
+ *     change (AGENT_APPROVAL_REQUIRED, services/organism/agent-policy.ts).
  *   v1.1.6 — 2026-11-21 — Section 11: the organism's own objectives (organism.<id>.meta.manifest, a KPI
  *     source names its workspace with `ws`), level/serves/until, where members read them, and
  *     expected_version on aimeat_workspace_update.
@@ -319,6 +321,11 @@ of it.
   whole manifest. Send the \`manifest_version\` that \`aimeat_workspace_read\` gave you as
   \`expected_version\`: if someone changed the manifest meanwhile, nothing is written and the answer is
   \`VERSION_CONFLICT\`; read it again and apply your change to that version.
+- **AI rules of the workspace.** \`aimeat_workspace_update { agent_policy: { level, always_ask, rules } }\`
+  sets which acts of an AI wait for a person here and the written rules AIs follow; it only tightens
+  the organism's. When the workspace's AI rules hold structure changes, your \`add_spaces\` or
+  \`manifest\` waits too and answers AGENT_APPROVAL_REQUIRED: tell your person where it waits, and after
+  they approve send the same call again. A change that lets AIs do more always waits for a person.
 - **\`servesObjective: "<objective id>"\`** on a space says which objective it serves.
 - **\`_meta\`** inside a record: \`{ why, value: { metric, amount, unit }, log: [{ at, by, note }] }\`, one
   line per change that matters. It says why the record changed, which the version history cannot. A

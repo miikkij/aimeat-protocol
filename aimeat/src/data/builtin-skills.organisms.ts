@@ -13,6 +13,8 @@
  * @structure ORGANISMS_SKILL_ENTRY
  * @usage import { ORGANISMS_SKILL_ENTRY } from './builtin-skills.organisms.js';
  * @version-history
+ *   2026-12-03 — "Who can see and change what" has the AI rules of an organism and a workspace:
+ *     agent_policy, agent_policy in the reads, AGENT_APPROVAL_REQUIRED (services/organism/agent-policy.ts).
  *   2026-11-29 — "Who can see and change what" has an app's own join button: join_apps and
  *     organism:join (services/organism/app-join.ts).
  *   2026-11-14 — A team with people, or several teams at once, is set up with aimeat_team_setup
@@ -114,6 +116,17 @@ it connects to this node and finds it with \`aimeat_discover { scope: "shared" }
   person viewer or contributor access to a workspace (\`aimeat_workspace_member_grant\`).
 - **Drafts and publishing**: a write is a draft until it is published; a workspace can require a person
   to publish. Approvals and anything that spends money wait for a person.
+- **AI rules ("ask before you act")**: an organism and each workspace can set how much an AI may do
+  before a person approves, and written rules every AI there follows
+  (\`aimeat_organism_update { agent_policy: { level, always_ask, rules } }\`, the same field on
+  \`aimeat_workspace_update\`). L1 holds every act, a draft too; L2 publishing, structure changes,
+  deleting, sending and paying; L3 deleting, sending and paying; L4 and L5 only the \`always_ask\` acts.
+  The organism's rules hold in every workspace, a workspace only tightens them, and the node's
+  operator may set a floor. Your read of the organism or workspace answers \`agent_policy\`: follow its
+  \`rules\`, and expect the acts in \`asks_first\` to wait. A held call answers AGENT_APPROVAL_REQUIRED:
+  tell your person where it waits; after they approve, make the same call again. A change you make that
+  lets AIs do more always waits for a person, so set the rules the way the person asks and never loosen
+  them on your own.
 - **Inviting** another person happens with \`aimeat_organism_invite\` or by email
   (\`aimeat_organism_invite_email\`); the invited person accepts on their own page.
 - **Asking for access**: an app or a page can be opened to one organism's members only. A person it

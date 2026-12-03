@@ -163,7 +163,7 @@ export async function teamAgentGate(deps: Deps, principal: string, kind: 'send' 
     if (await teamGateIsOn(deps.storage, workplace.organismId)) return null;
     // The agent policy of the agent's workplace: a send or a payment is a high-risk act on the
     // default always-ask list (services/organism/agent-policy.ts).
-    return agentActHold(deps, { principal, roles: ['agent'] }, {
+    return agentActHold(deps, { principal }, {
         orgId: workplace.organismId, wsId: workplace.workspaceId || null, act: kind, parts, summary,
     });
 }
