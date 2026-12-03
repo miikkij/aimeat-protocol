@@ -15,11 +15,12 @@
  *     X25519MLKEM768. The node does not terminate TLS, so it asks its own address the way a client
  *     does: a TLS handshake that offers only that group. The answer is kept an hour.
  *   - A zone and one sentence for what needs the operator: the TLS edge that refuses the group is
- *     `watch`, as is a peer that still sends Ed25519 alone; nothing here is `critical`, because
- *     nothing here is broken today.
+ *     `watch`; nothing here is `critical`, because nothing here is broken today. A peer that still
+ *     sends Ed25519 alone is a note, not `watch`: only the peer's own update changes it.
  * @structure KeyExchangeProbe · probeHybridKeyExchange(baseUrl) · PostQuantumPosture · buildPostQuantumPosture(config, storage)
  * @usage const pq = await buildPostQuantumPosture(config, storage);
  * @version-history
+ *   v1.1.0 — 2026-12-03 — A peer still on Ed25519 alone is a note (`notes`) and leaves the zone healthy.
  *   v1.0.0 — 2026-12-03 — Initial (wish-ask-your-ai-whether-the-node-is-post-quantum-safe-crypto-sta).
  */
 import { connect } from 'node:tls';
@@ -89,7 +90,10 @@ export async function probeHybridKeyExchange(baseUrl: string, now = Date.now()):
 
 export interface PostQuantumPosture {
   zone: 'healthy' | 'watch';
+  /** What this node's operator can act on; each one makes the zone `watch`. */
   messages: string[];
+  /** Information that changes without the operator, such as a peer still on Ed25519 alone. */
+  notes: string[];
   node_keys: Array<{ alg: string; kid?: string }>;
   own_tokens: 'HS512';
   key_exchange: KeyExchangeProbe;
@@ -113,13 +117,17 @@ export async function buildPostQuantumPosture(
   if (keyExchange.hybrid === false) {
     messages.push(`The TLS edge at ${keyExchange.host} refuses the post-quantum key exchange ${HYBRID_GROUP}: traffic recorded today could be decrypted later. Run the proxy on OpenSSL 3.5 or later and offer that group first, as the operator guide's production deployment page shows under "Post-quantum key exchange".`);
   }
+  // A peer on Ed25519 alone is information: only its own update changes it, so it does not raise
+  // the zone, which says what this node's operator can act on.
+  const notes: string[] = [];
   const unpinned = peers.federation.ed25519_only + peers.genesis.ed25519_only;
   if (unpinned > 0) {
-    messages.push(`${unpinned} active peer(s) have not sent an ML-DSA-65 signature yet, so their messages are checked by Ed25519 alone; a peer is pinned from its first one, which a node running this release or a later one sends.`);
+    notes.push(`${unpinned} active peer(s) have not sent an ML-DSA-65 signature yet, so their messages are checked by Ed25519 alone. The operator has nothing to do here: a peer is pinned from its first such signature, which it sends once it runs a release with post-quantum signatures.`);
   }
   return {
     zone: messages.length ? 'watch' : 'healthy',
     messages,
+    notes,
     node_keys: nodeKey ? [{ alg: 'Ed25519' }, { alg: ML_DSA_65, kid: pq!.kid }] : [],
     own_tokens: 'HS512',
     key_exchange: keyExchange,

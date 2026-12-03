@@ -2556,6 +2556,7 @@
         "title": "Protección poscuántica",
         "markFine": "Correcto",
         "markAttention": "Requiere acción",
+        "markWaiting": "Esperando a los pares",
         "edge": {
           "on": "{host} acepta el intercambio de claves poscuántico",
           "onWhy": "Los navegadores y los demás servidores acuerdan las claves con un método que un ordenador cuántico no puede romper más tarde. Por eso el tráfico grabado hoy sigue siendo privado.",
@@ -2580,7 +2581,7 @@
           "all": "Los {active} pares firman con una clave poscuántica",
           "allWhy": "Este servidor conoce la clave poscuántica de cada par y rechaza un mensaje suyo sin esa firma.",
           "some": "{pinned} de {active} pares firman con una clave poscuántica",
-          "someWhy": "{old} aún envían solo la firma antigua, porque usan una versión anterior. Este servidor exige a cada par la firma poscuántica desde el primer mensaje que la lleva."
+          "someWhy": "{old} aún envían solo la firma antigua, porque usan una versión anterior. No tienes que hacer nada: esta línea cambia cuando un par se actualiza a una versión con la firma poscuántica. Este servidor exige a cada par la firma poscuántica desde el primer mensaje que la lleva."
         }
       },
       "packs": {

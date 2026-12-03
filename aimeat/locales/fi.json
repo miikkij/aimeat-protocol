@@ -3461,6 +3461,7 @@
         "title": "Kvanttisuojaus",
         "markFine": "Kunnossa",
         "markAttention": "Vaatii toimia",
+        "markWaiting": "Odottaa vertaisia",
         "edge": {
           "on": "{host} hyväksyy kvanttiturvallisen avaintenvaihdon",
           "onWhy": "Selaimet ja muut palvelimet sopivat avaimista tavalla, jota kvanttitietokone ei pysty myöhemmin murtamaan. Tänään tallennettu liikenne pysyy siksi salassa.",
@@ -3485,7 +3486,7 @@
           "all": "Kaikki {active} vertaista allekirjoittavat kvanttiturvallisella avaimella",
           "allWhy": "Palvelin tuntee jokaisen vertaisen kvanttiturvallisen avaimen. Se hylkää vertaisen viestin, josta tämä allekirjoitus puuttuu.",
           "some": "{pinned}/{active} vertaisesta allekirjoittaa kvanttiturvallisella avaimella",
-          "someWhy": "{old} lähettää vielä vain vanhan allekirjoituksen, koska ne käyttävät vanhempaa versiota. Palvelin vaatii vertaiselta kvanttiturvallisen allekirjoituksen siitä alkaen, kun vertainen on lähettänyt ensimmäisen."
+          "someWhy": "{old} lähettää vielä vain vanhan allekirjoituksen, koska ne käyttävät vanhempaa versiota. Sinun ei tarvitse tehdä mitään: rivi muuttuu, kun vertainen päivitetään versioon, jossa on kvanttiturvallinen allekirjoitus. Palvelin vaatii vertaiselta kvanttiturvallisen allekirjoituksen siitä alkaen, kun vertainen on lähettänyt ensimmäisen."
         }
       },
       "packs": {

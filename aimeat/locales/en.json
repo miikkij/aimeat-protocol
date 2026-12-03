@@ -3417,6 +3417,7 @@
         "title": "Post-quantum protection",
         "markFine": "OK",
         "markAttention": "Needs you",
+        "markWaiting": "Waiting for peers",
         "edge": {
           "on": "{host} accepts the post-quantum key exchange",
           "onWhy": "Browsers and other servers agree on keys with a method that a quantum computer cannot break later, so traffic recorded today stays private.",
@@ -3441,7 +3442,7 @@
           "all": "All {active} peers sign with a post-quantum key",
           "allWhy": "This server knows each peer's post-quantum key and refuses a message from it without that signature.",
           "some": "{pinned} of {active} peers sign with a post-quantum key",
-          "someWhy": "{old} still send only the older signature, because they run an older version. This server holds each peer to its post-quantum signature from the first message that carries one."
+          "someWhy": "{old} still send only the older signature, because they run an older version. You have nothing to do: this line changes when a peer updates to a version with the post-quantum signature. This server holds each peer to its post-quantum signature from the first message that carries one."
         }
       },
       "packs": {

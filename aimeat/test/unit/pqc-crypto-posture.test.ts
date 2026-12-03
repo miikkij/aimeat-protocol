@@ -8,11 +8,13 @@
  *   - The TLS probe tells a TLS edge that accepts X25519MLKEM768 from one that offers X25519 only,
  *     over real handshakes, and says nothing for an http base address.
  *   - The block names both node keys, HS512 for the node's own tokens, the pinned and unpinned peers,
- *     and is `watch` with a sentence for an edge that refuses the group or a peer still on Ed25519.
+ *     and is `watch` with a sentence for an edge that refuses the group. A peer still on Ed25519 is a
+ *     note and leaves the zone healthy: only the peer's own update changes it.
  *   - On both storage providers, countPeerPqPins counts the active peers and the pinned ones, and
  *     leaves an inactive peer out. PostgreSQL runs when DATABASE_URL is set, SQLite always.
  * @usage cd aimeat && pnpm exec vitest run test/unit/pqc-crypto-posture.test.ts
  * @version-history
+ *   v1.1.0 — 2026-12-03 — A peer still on Ed25519 is a note, not watch.
  *   v1.0.0 — 2026-12-03 — Initial (wish-ask-your-ai-whether-the-node-is-post-quantum-safe-crypto-sta).
  */
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
@@ -71,16 +73,27 @@ describe('the post-quantum block', () => {
     const pq = await buildPostQuantumPosture({ baseUrl: 'https://example.org' }, storage as never, async () => accepted);
     expect(pq.node_keys).toEqual([{ alg: 'Ed25519' }, { alg: 'ML-DSA-65', kid: deriveNodeMlDsaKey(nodeKey.privateKey).kid }]);
     expect(pq.own_tokens).toBe('HS512');
-    expect(pq).toMatchObject({ zone: 'healthy', messages: [], peers: { federation: { active: 2, pinned: 2, ed25519_only: 0 } } });
+    expect(pq).toMatchObject({ zone: 'healthy', messages: [], notes: [], peers: { federation: { active: 2, pinned: 2, ed25519_only: 0 } } });
   });
 
-  it('is watch, with a sentence each, for an edge that refuses the group and a peer still on Ed25519', async () => {
+  it('is watch, with a sentence, for an edge that refuses the group: the operator can change the edge', async () => {
     const storage = { getNodeKey: async () => generateKeyPair(), countPeerPqPins: async () => ({ federation: { active: 3, pinned: 1 }, genesis: { active: 1, pinned: 1 } }) };
     const pq = await buildPostQuantumPosture({ baseUrl: 'https://example.org' }, storage as never, async () => refused);
     expect(pq.zone).toBe('watch');
-    expect(pq.messages).toHaveLength(2);
+    expect(pq.messages).toHaveLength(1);
     expect(pq.messages[0]).toMatch(/X25519MLKEM768/);
-    expect(pq.messages[1]).toMatch(/^2 active peer/);
+    expect(pq.notes).toHaveLength(1);
+    expect(pq.notes[0]).toMatch(/^2 active peer/);
+  });
+
+  it('a peer still on Ed25519 is information, not watch: only the peer\'s own update changes it', async () => {
+    const storage = { getNodeKey: async () => generateKeyPair(), countPeerPqPins: async () => ({ federation: { active: 3, pinned: 0 }, genesis: { active: 0, pinned: 0 } }) };
+    const pq = await buildPostQuantumPosture({ baseUrl: 'https://example.org' }, storage as never, async () => accepted);
+    expect(pq.zone).toBe('healthy');
+    expect(pq.messages).toEqual([]);
+    expect(pq.notes).toHaveLength(1);
+    expect(pq.notes[0]).toMatch(/^3 active peer.*nothing to do here/);
+    expect(pq.peers.federation.ed25519_only).toBe(3);
   });
 });
 

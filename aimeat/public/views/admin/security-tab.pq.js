@@ -11,6 +11,7 @@
  * @structure PostQuantumSection({ ov, number, switchPage })
  * @usage html`<${PostQuantumSection} ov=${ov} number=${n()} switchPage=${switchPage} />`
  * @version-history
+ *   v1.1.0 — 2026-12-03 — Peers still on the old signature are information ("Waiting for peers"), not a task.
  *   v1.0.0 — 2026-12-03 — Initial (wish-ask-your-ai-whether-the-node-is-post-quantum-safe-crypto-sta).
  */
 import { h } from 'preact';
@@ -29,6 +30,9 @@ const S = (key, params) => t('admin.security.pq.' + key, params);
 /** A status mark in words: fine, or something that needs the operator. */
 const mark = (fine) => html`<${Mark} kind="status" tone=${fine ? 'fine' : 'attention'}>${S(fine ? 'markFine' : 'markAttention')}<//>`;
 
+/** Information, not a task: something that changes without the operator, said in grey words. */
+const waiting = () => html`<${Mark} kind="word" tone="ink">${S('markWaiting')}<//>`;
+
 /** The TLS edge's reading: accepted, refused, or not asked (an http base address, or no answer). */
 function edgeRow(kx) {
   if (kx.hybrid === true) return { key: 'edge', name: S('edge.on', { host: kx.host }), why: S('edge.onWhy'), mark: mark(true) };
@@ -37,7 +41,10 @@ function edgeRow(kx) {
   return { key: 'edge', name: S('edge.unknown'), why: S(kx.reason === 'unreachable' ? 'edge.unreachableWhy' : 'edge.unknownWhy') };
 }
 
-/** The peers' reading: none, every one pinned, or some still on the old signature alone. */
+/**
+ * The peers' reading: none, every one pinned, or some still on the old signature alone. The last is
+ * information: only the peer's own update changes it, so it never says the operator must act.
+ */
 function peersRow(peers, switchPage) {
   const active = peers.federation.active + peers.genesis.active;
   const pinned = peers.federation.pinned + peers.genesis.pinned;
@@ -48,7 +55,7 @@ function peersRow(peers, switchPage) {
     key: 'peers',
     name: S(all ? 'peers.all' : 'peers.some', { pinned: num(pinned), active: num(active) }),
     why: S(all ? 'peers.allWhy' : 'peers.someWhy', { old: num(active - pinned) }),
-    mark: mark(all),
+    mark: all ? mark(true) : waiting(),
     end: door,
     last: true,
   };

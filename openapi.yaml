@@ -83054,8 +83054,10 @@ paths:
         `own_tokens`, `key_exchange` — whether the node's public https address accepts the hybrid key
         exchange X25519MLKEM768, probed at most once an hour, with `reason` (accepted, refused,
         not-https, unreachable, bad-address) and an English `detail` — and `peers`, the active federation and
-        genesis peers with a pinned ML-DSA-65 key and the ones still on Ed25519 alone, with `zone` and
-        `messages`; its zone counts toward `now.status`), and the sign-in and security settings. The same data the
+        genesis peers with a pinned ML-DSA-65 key and the ones still on Ed25519 alone, with `zone`,
+        `messages` (what the operator can act on: an edge that refuses the group makes the zone `watch`)
+        and `notes` (information that changes without the operator: peers still on Ed25519 alone, which
+        leave the zone healthy); its zone counts toward `now.status`), and the sign-in and security settings. The same data the
         `aimeat_admin_security_overview` tool returns.
         Requires the `operator` role.
       security:
