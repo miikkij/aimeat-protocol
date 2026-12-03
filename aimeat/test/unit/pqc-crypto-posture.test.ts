@@ -1,0 +1,124 @@
+/**
+ * @file test/unit/pqc-crypto-posture.test.ts
+ * @author Jouni Miikki
+ * SPDX-License-Identifier: MIT
+ * @description The post-quantum block of the security overview (services/crypto-posture.ts).
+ *
+ *   WHAT THIS PINS (wish-ask-your-ai-whether-the-node-is-post-quantum-safe-crypto-sta).
+ *   - The TLS probe tells a TLS edge that accepts X25519MLKEM768 from one that offers X25519 only,
+ *     over real handshakes, and says nothing for an http base address.
+ *   - The block names both node keys, HS512 for the node's own tokens, the pinned and unpinned peers,
+ *     and is `watch` with a sentence for an edge that refuses the group or a peer still on Ed25519.
+ *   - On both storage providers, countPeerPqPins counts the active peers and the pinned ones, and
+ *     leaves an inactive peer out. PostgreSQL runs when DATABASE_URL is set, SQLite always.
+ * @usage cd aimeat && pnpm exec vitest run test/unit/pqc-crypto-posture.test.ts
+ * @version-history
+ *   v1.0.0 — 2026-12-03 — Initial (wish-ask-your-ai-whether-the-node-is-post-quantum-safe-crypto-sta).
+ */
+import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { createServer, type Server } from 'node:tls';
+import type { AddressInfo } from 'node:net';
+import { rmSync, existsSync } from 'node:fs';
+import { requirePostgresWhenAsked } from './postgres-arm.js';
+import { FAKE_IDP } from '../helpers/fake-saml-idp.js';
+import { probeHybridKeyExchange, buildPostQuantumPosture, type KeyExchangeProbe } from '../../src/services/crypto-posture.js';
+import { generateKeyPair } from '../../src/auth/keypair.js';
+import { deriveNodeMlDsaKey } from '../../src/auth/node-pq-key.js';
+import { createStorage } from '../../src/storage/storage-factory.js';
+import type { Storage, FederationPeerRecord } from '../../src/storage/interface.js';
+
+requirePostgresWhenAsked('pqc-crypto-posture');
+
+const certPem = `-----BEGIN CERTIFICATE-----\n${FAKE_IDP.cert.match(/.{1,64}/g)!.join('\n')}\n-----END CERTIFICATE-----\n`;
+const servers: Server[] = [];
+
+/** A TLS server that offers the given groups; answers its https base address. */
+async function edge(groups: string): Promise<string> {
+  const s = createServer({ key: FAKE_IDP.key, cert: certPem, ecdhCurve: groups }, (sock) => sock.end());
+  await new Promise<void>(r => s.listen(0, '127.0.0.1', () => r()));
+  servers.push(s);
+  return `https://127.0.0.1:${(s.address() as AddressInfo).port}`;
+}
+
+afterAll(async () => {
+  for (const s of servers) await new Promise<void>(r => s.close(() => r()));
+});
+
+describe('the TLS probe', () => {
+  it('an edge that offers the hybrid group answers hybrid: true', async () => {
+    const r = await probeHybridKeyExchange(await edge('X25519MLKEM768:X25519'));
+    expect(r).toMatchObject({ hybrid: true, group: 'X25519MLKEM768' });
+  });
+
+  it('an edge that offers X25519 only answers hybrid: false', async () => {
+    const r = await probeHybridKeyExchange(await edge('X25519'));
+    expect(r.hybrid).toBe(false);
+  });
+
+  it('an http base address is not asked', async () => {
+    const r = await probeHybridKeyExchange('http://node.example.invalid');
+    expect(r).toMatchObject({ hybrid: null, detail: expect.stringMatching(/not https/) });
+  });
+});
+
+describe('the post-quantum block', () => {
+  const refused: KeyExchangeProbe = { host: 'example.org', hybrid: false, group: null, detail: 'alert 40', checked_at: '2026-12-03T00:00:00.000Z' };
+  const accepted: KeyExchangeProbe = { ...refused, hybrid: true, group: 'X25519MLKEM768', detail: null };
+
+  it('names both keys and HS512, and is healthy with a hybrid edge and every peer pinned', async () => {
+    const nodeKey = await generateKeyPair();
+    const storage = { getNodeKey: async () => nodeKey, countPeerPqPins: async () => ({ federation: { active: 2, pinned: 2 }, genesis: { active: 0, pinned: 0 } }) };
+    const pq = await buildPostQuantumPosture({ baseUrl: 'https://example.org' }, storage as never, async () => accepted);
+    expect(pq.node_keys).toEqual([{ alg: 'Ed25519' }, { alg: 'ML-DSA-65', kid: deriveNodeMlDsaKey(nodeKey.privateKey).kid }]);
+    expect(pq.own_tokens).toBe('HS512');
+    expect(pq).toMatchObject({ zone: 'healthy', messages: [], peers: { federation: { active: 2, pinned: 2, ed25519_only: 0 } } });
+  });
+
+  it('is watch, with a sentence each, for an edge that refuses the group and a peer still on Ed25519', async () => {
+    const storage = { getNodeKey: async () => generateKeyPair(), countPeerPqPins: async () => ({ federation: { active: 3, pinned: 1 }, genesis: { active: 1, pinned: 1 } }) };
+    const pq = await buildPostQuantumPosture({ baseUrl: 'https://example.org' }, storage as never, async () => refused);
+    expect(pq.zone).toBe('watch');
+    expect(pq.messages).toHaveLength(2);
+    expect(pq.messages[0]).toMatch(/X25519MLKEM768/);
+    expect(pq.messages[1]).toMatch(/^2 active peer/);
+  });
+});
+
+describe('countPeerPqPins, on both providers', () => {
+  const SQLITE_PATH = `./test/.pqposture-${process.pid}.db`;
+  const PG_URL = process.env.DATABASE_URL ?? '';
+  const provs: Array<{ name: string; storage: Storage }> = [];
+
+  beforeAll(async () => {
+    provs.push({ name: 'sqlite', storage: await createStorage({ provider: 'sqlite', sqlitePath: SQLITE_PATH }) });
+    if (PG_URL) provs.push({ name: 'postgres-kysely', storage: await createStorage({ provider: 'postgres-kysely', dbUrl: PG_URL }) });
+  }, 60_000);
+
+  afterAll(async () => {
+    for (const { storage } of provs) await (storage as unknown as { close?: () => void | Promise<void> }).close?.();
+    for (const suffix of ['', '-wal', '-shm']) if (existsSync(SQLITE_PATH + suffix)) rmSync(SQLITE_PATH + suffix);
+  });
+
+  const peer = (nodeId: string, extra: Partial<FederationPeerRecord>): FederationPeerRecord => {
+    const now = new Date().toISOString();
+    return {
+      nodeId, url: `https://${nodeId}.example`, publicKey: `ed-${nodeId}`, status: 'active', addedAt: now, lastSeen: now,
+      shareCatalogue: true, replicateMemory: true, allowRouting: true, allowMessaging: true, allowBroadcast: true,
+      allowSettlement: true, peerMode: 'federation', allowFederatedAuth: false, federationAuthScopes: [], tier: 'member', ...extra,
+    };
+  };
+
+  it('counts the active peers and the pinned ones; an inactive peer is left out', async () => {
+    for (const { name, storage } of provs) {
+      const before = await storage.countPeerPqPins();
+      const tag = `${name}-${process.pid}`;
+      await storage.saveFederationPeer(peer(`pqc-a-${tag}`, { pqPublicKey: 'k', pqPinnedAt: new Date().toISOString() }));
+      await storage.saveFederationPeer(peer(`pqc-b-${tag}`, {}));
+      await storage.saveFederationPeer(peer(`pqc-c-${tag}`, { status: 'depeering', pqPublicKey: 'k', pqPinnedAt: new Date().toISOString() }));
+      const after = await storage.countPeerPqPins();
+      expect(after.federation.active - before.federation.active, `${name}: active`).toBe(2);
+      expect(after.federation.pinned - before.federation.pinned, `${name}: pinned`).toBe(1);
+      for (const id of ['a', 'b', 'c']) await storage.deleteFederationPeer(`pqc-${id}-${tag}`);
+    }
+  });
+});

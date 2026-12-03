@@ -17,12 +17,14 @@
  *   - A node that is not B's peer is refused (403) although both its signatures are valid for its
  *     own keys: the post-quantum signature proves the sender, never that it may speak.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-pqc-federation
+ *   - B's operator reads it in the security overview: both node keys, HS512, A counted as pinned.
  * @version-history
+ *   v1.1.0 — 2026-12-03 — The security overview's post_quantum block (wish-ask-your-ai-whether-the-node-is-post-quantum-safe-crypto-sta).
  *   v1.0.0 — 2026-12-03 — Initial (wish-core-a-key-names-its-algorithm-and-the-node-signs-with-hybri).
  */
 import type { Server } from 'node:http';
 import { test, assert, expectRefusal, finish, BASE } from './helpers/harness.js';
-import { bootNode, setupOperator, addPeer, type NodeState } from './helpers/federation-two-node.js';
+import { bootNode, setupOperator, addPeer, auth, type NodeState } from './helpers/federation-two-node.js';
 import { suitePort } from './helpers/free-port.js';
 import { sign, generateKeyPair } from '../src/auth/keypair.js';
 import { audienceProof } from '../src/services/signed-node-request.js';
@@ -79,6 +81,16 @@ try {
     const stored = await aOnB();
     assert(stored?.pqPublicKey === deriveNodeMlDsaKey(A.nodeKey.privateKey).publicKey, `B pinned A's key: ${String(stored?.pqPublicKey).slice(0, 16)}`);
     assert(typeof stored?.pqPinnedAt === 'string', 'B records when it pinned the key');
+  });
+
+  await test('B\'s operator asks the security overview: both of B\'s keys, and A counted as pinned', async () => {
+    const r = await B.json('/v1/admin/security/overview', { headers: auth(B.ownerToken) });
+    assert(r.status === 200, `overview: ${r.status} ${JSON.stringify(r.body?.error)}`);
+    const pq = r.body.data.post_quantum as { node_keys: Array<{ alg: string }>; own_tokens: string; peers: { federation: { active: number; pinned: number } }; key_exchange: { hybrid: boolean | null } };
+    assert(JSON.stringify(pq.node_keys.map(k => k.alg)) === JSON.stringify(['Ed25519', 'ML-DSA-65']), `node keys: ${JSON.stringify(pq.node_keys)}`);
+    assert(pq.own_tokens === 'HS512', `own tokens: ${pq.own_tokens}`);
+    assert(pq.peers.federation.active >= 1 && pq.peers.federation.pinned >= 1, `A is counted as pinned: ${JSON.stringify(pq.peers)}`);
+    assert(pq.key_exchange.hybrid === null, 'an http test node\'s TLS edge is not asked');
   });
 
   await test('REFUSED: after the pin, A\'s good Ed25519 heartbeat without the ML-DSA-65 signature', async () => {

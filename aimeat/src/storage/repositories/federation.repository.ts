@@ -14,16 +14,28 @@
  *   - *GenesisPeer: genesis-peer registry
  *
  * @version-history
+ *   v1.2.0 — 2026-12-03 — countPeerPqPins(): active peers and the ones with a pinned ML-DSA-65 key.
  *   v1.1.0 — 2026-11-28 — getFederationPeer(nodeId): one peer by its node id (secaudit2026nov26).
  *   v1.0.0 — 2026-07-13 — Header added; file pre-dates header standard
  */
 import type { PeeringRequestRecord, PersonalNodeRecord, MailboxItemRecord, GenesisPeerRecord, FederationPeerRecord } from '../interface.js';
+
+/** Active peers and the ones with a pinned ML-DSA-65 key, per peer table. */
+export interface PeerPqPinCounts {
+  federation: { active: number; pinned: number };
+  genesis: { active: number; pinned: number };
+}
 
 export interface FederationRepository {
   saveFederationPeer(peer: FederationPeerRecord): Promise<void>;
   listFederationPeers(): Promise<FederationPeerRecord[]>;
   /** One peer by its node id, or null. */
   getFederationPeer(nodeId: string): Promise<FederationPeerRecord | null>;
+  /**
+   * The active federation and genesis peers, and how many of each have a pinned ML-DSA-65 key
+   * (pqPublicKey): one aggregate per table, for the security overview's post-quantum block.
+   */
+  countPeerPqPins(): Promise<PeerPqPinCounts>;
   deleteFederationPeer(nodeId: string): Promise<boolean>;
   createPeeringRequest(req: PeeringRequestRecord): Promise<PeeringRequestRecord>;
   getPeeringRequest(id: string): Promise<PeeringRequestRecord | null>;

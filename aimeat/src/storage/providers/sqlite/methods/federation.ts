@@ -8,6 +8,7 @@
  * @structure federationMethods · rowToFederationPeer(row)
  * @usage Object.assign(SqliteStorage.prototype, federationMethods) in ../index.ts
  * @version-history
+ *   v1.4.0 — 2026-12-03 — countPeerPqPins(): active federation and genesis peers, and the pinned ones.
  *   v1.3.0 — 2026-12-03 — pqPublicKey and pqPinnedAt on a federation peer; a save without them keeps
  *     the stored pin while the peer's Ed25519 key is unchanged (migration 0141).
  *   v1.2.0 — 2026-11-28 — getFederationPeer(nodeId): one peer by its node id, so a caller that needs
@@ -24,6 +25,7 @@
 import type {
   PeeringRequestRecord, PersonalNodeRecord, MailboxItemRecord, GenesisPeerRecord, FederationPeerRecord,
 } from '../../../interface.js';
+import type { PeerPqPinCounts } from '../../../repositories/federation.repository.js';
 import type { SqliteStorage } from '../index.js';
 
 export const federationMethods = {
@@ -396,6 +398,13 @@ export const federationMethods = {
   async getFederationPeer(this: SqliteStorage, nodeId: string): Promise<FederationPeerRecord | null> {
     const row = this.db.prepare('SELECT * FROM federation_peers WHERE nodeId = ?').get(nodeId) as Record<string, unknown> | undefined;
     return row ? rowToFederationPeer(row) : null;
+  },
+
+  async countPeerPqPins(this: SqliteStorage): Promise<PeerPqPinCounts> {
+    const count = (table: string) => this.db.prepare(`SELECT COUNT(*) AS active, COUNT(pqPublicKey) AS pinned FROM ${table} WHERE status = 'active'`).get() as { active: number; pinned: number };
+    const f = count('federation_peers');
+    const g = count('genesis_peers');
+    return { federation: { active: f.active, pinned: f.pinned }, genesis: { active: g.active, pinned: g.pinned } };
   },
 
   async deleteFederationPeer(this: SqliteStorage, nodeId: string): Promise<boolean> {

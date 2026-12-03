@@ -83044,7 +83044,11 @@ paths:
         how apps are kept apart (`apps`, with a warning and the settings to change on a node several
         people share with no app origin), the outside parties (`parties`: total, stopped,
         stopped_by_operator, failed_key_attempts, refused_reads_7d, served_reads_7d; stop one with
-        POST /v1/admin/parties/{owner}/{name}/stop), and the sign-in and security settings. The same data the
+        POST /v1/admin/parties/{owner}/{name}/stop), `post_quantum` (from 2026-12-03: `node_keys`,
+        `own_tokens`, `key_exchange` — whether the node's public https address accepts the hybrid key
+        exchange X25519MLKEM768, probed at most once an hour — and `peers`, the active federation and
+        genesis peers with a pinned ML-DSA-65 key and the ones still on Ed25519 alone, with `zone` and
+        `messages`; its zone counts toward `now.status`), and the sign-in and security settings. The same data the
         `aimeat_admin_security_overview` tool returns.
         Requires the `operator` role.
       security:

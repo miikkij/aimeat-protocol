@@ -8,6 +8,7 @@
  *   queue (with best-effort mailboxUsedBytes accounting), and the genesis-peer registry. Translated
  *   1:1 from the Prisma (Mongo) provider against the same tables.
  * @version-history
+ *   v1.5.0 — 2026-12-03 — countPeerPqPins(): active federation and genesis peers, and the pinned ones.
  *   v1.4.0 — 2026-12-03 — pqPublicKey and pqPinnedAt on a federation peer; a save without them keeps
  *     the stored pin while the peer's Ed25519 key is unchanged (migration 0141).
  *   v1.3.0 — 2026-11-28 — getFederationPeer(nodeId): one peer by its node id, so a caller that needs
@@ -27,6 +28,7 @@ import type { FederationPeer, PeeringRequest, PersonalNode, MailboxItem, Genesis
 import { dbError, jsonb } from '../helpers.js';
 import { logger } from '../../../../utils/logger.js';
 import type { PostgresKyselyStorage } from '../index.js';
+import type { PeerPqPinCounts } from '../../../repositories/federation.repository.js';
 
 const iso = (t: Date | string): string => (t instanceof Date ? t : new Date(t)).toISOString();
 
@@ -142,6 +144,16 @@ export const federationMethods = {
   async getFederationPeer(this: PostgresKyselyStorage, nodeId: string): Promise<FederationPeerRecord | null> {
     const r = await this.db.selectFrom('FederationPeer').selectAll().where('nodeId', '=', nodeId).limit(1).executeTakeFirst();
     return r ? toFederationPeer(r) : null;
+  },
+  async countPeerPqPins(this: PostgresKyselyStorage): Promise<PeerPqPinCounts> {
+    const f = await this.db.selectFrom('FederationPeer').where('status', '=', 'active')
+      .select(eb => [eb.fn.countAll<string>().as('active'), eb.fn.count<string>('pqPublicKey').as('pinned')]).limit(1).executeTakeFirst();
+    const g = await this.db.selectFrom('GenesisPeer').where('status', '=', 'active')
+      .select(eb => [eb.fn.countAll<string>().as('active'), eb.fn.count<string>('pqPublicKey').as('pinned')]).limit(1).executeTakeFirst();
+    return {
+      federation: { active: Number(f?.active ?? 0), pinned: Number(f?.pinned ?? 0) },
+      genesis: { active: Number(g?.active ?? 0), pinned: Number(g?.pinned ?? 0) },
+    };
   },
   async deleteFederationPeer(this: PostgresKyselyStorage, nodeId: string): Promise<boolean> {
     const r = await this.db.deleteFrom('FederationPeer').where('nodeId', '=', nodeId).executeTakeFirst();

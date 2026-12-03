@@ -27,6 +27,8 @@
  * @usage
  *   const overview = await buildSecurityOverview(config, storage);
  * @version-history
+ *   2026-12-03 -- `post_quantum` (services/crypto-posture.ts): the node's keys, its own tokens' algorithm,
+ *     its TLS edge's hybrid key exchange and the pinned peers; its zone counts toward `now.status`.
  *   2026-11-09 -- cors_wildcard: whether the default list holds *, so the page stops saying other
  *     origins are refused when every origin is answered (guidance audit 2026-11-09).
  *   2026-11-02 -- password_lockout.enabled: the lockout is off unless auth.sign_in_lockout turns it on.
@@ -59,6 +61,7 @@ import { appIsolationStatus, type AppIsolationStatus } from './app/isolation-sta
 import { testMoneyHandlerActive, testMoneyHandlerOnPublicNode } from '../utils/test-money-guard.js';
 import { testSwitchesOnPublicNode } from '../utils/test-switches.js';
 import { partySecurityCounts } from './parties/admin.js';
+import { buildPostQuantumPosture, type PostQuantumPosture } from './crypto-posture.js';
 
 /** The rolling window the headline counts cover. */
 export const REFUSAL_WINDOW_HOURS = 24;
@@ -143,6 +146,12 @@ export interface SecurityOverview {
    * The operator stops one with POST /v1/admin/parties/{owner}/{name}/stop.
    */
   parties: Record<string, number>;
+  /**
+   * Where the node stands on post-quantum cryptography (services/crypto-posture.ts): its keys, its
+   * own tokens' algorithm, whether its TLS edge accepts the hybrid key exchange, and how many peers
+   * are pinned to an ML-DSA-65 key. Its zone counts toward `now.status`.
+   */
+  post_quantum: PostQuantumPosture;
   settings: {
     login_rate_limit: { max: number; window_ms: number };
     /** Agent credentials minted per minute per IP (POST /v1/agents/v2/token). */
@@ -275,7 +284,9 @@ export async function buildSecurityOverview(config: AimeatConfig, storage: Stora
   const testSwitches = testSwitchesOnPublicNode(config);
   const topSource = refusals.by_source[0] ?? null;
   const topShare = topSource && refusals.in_window > 0 ? topSource.count / refusals.in_window : null;
+  const postQuantum = await buildPostQuantumPosture(config, storage);
   const zones = {
+    postQuantum: postQuantum.zone as Zone,
     refusals: refusalZone(refusals.in_window, refusals.mean_per_day),
     sources: sourcesZone(refusals.in_window, topShare),
     rateLimit: counterZone(rateLimitHits),
@@ -318,6 +329,7 @@ export async function buildSecurityOverview(config: AimeatConfig, storage: Stora
     },
     apps: await appIsolationStatus(config, storage),
     parties: await partySecurityCounts(storage),
+    post_quantum: postQuantum,
     settings: {
       login_rate_limit: { max: config.loginRateLimitMax, window_ms: config.loginRateLimitWindowMs },
       agent_token_rate_limit: { max: config.agentTokenRateLimitMax, window_ms: 60_000 },
