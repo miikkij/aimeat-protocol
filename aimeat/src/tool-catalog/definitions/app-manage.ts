@@ -21,6 +21,8 @@
  *   const checked = checkAppManageInput(input);
  *   if (!checked.ok) return toolError('INVALID_INPUT', checked.message);
  * @version-history
+ *   2026-12-03 — face_set writes the face in the app owner's own memory, and its answer names the
+ *     record the address serves (services/app/agent-face-write.ts).
  *   2026-12-03 — filename and name state the new-app name rule for structure_set (services/app/new-app-name.ts).
  *   2026-11-28 — scenarios_set, the `scenarios` field and audit's `playtest` are gone: the node opens
  *     no app in a browser of its own for a test (Jouni, 2026-11-28, after secaudit2026nov26). A
@@ -413,7 +415,7 @@ export const APP_MANAGE_ACTIONS: Record<string, AppManageAction> = {
     // The agent face (services/app/agent-face-write.ts): one of the four owed items, and the one the
     // appdev surface had no tool for.
     face_set: { fields: F(['filename', 'markdown'], []), provenance: true, scope: 'memory:write',
-        summary: 'write the app\'s agent face, one of the four things an app owes: the markdown an AI reads at the app\'s address instead of the page. It replaces the face there. It is one PUBLIC record (apps.<filename>.agentface), so it says what the app does, its views and how to act on it, never a person\'s records. The app\'s own code may also keep it current with AIMEATAgentFace.publish' },
+        summary: 'write the app\'s agent face, one of the four things an app owes: the markdown an AI reads at the app\'s address instead of the page. It replaces the face there. It is one PUBLIC record (apps.<filename>.agentface) in the app owner\'s own memory, also when an agent writes it, so it says what the app does, its views and how to act on it, never a person\'s records. The answer\'s `served` names the record the address serves after the write. The app\'s own code may also keep it current with AIMEATAgentFace.publish, which writes the same record' },
     config_get: { fields: F(['filename'], ['owner']), scope: null,
         summary: 'the config the app declares it needs: each field, its value (defaults filled in) and which required ones are still empty' },
     config_set: { fields: F(['filename', 'values'], []), scope: 'app:write',

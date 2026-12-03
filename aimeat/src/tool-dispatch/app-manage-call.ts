@@ -12,6 +12,8 @@
  * @structure appManageCall
  * @usage return out(await appManageCall(client, owner, input));
  * @version-history
+ *   2026-12-03 -- face_set reaches PUT /v1/apps/me/:filename/agent-face, which writes the face in the
+ *     app owner's record; POST /v1/memory wrote an agent's own copy, which the address does not serve.
  *   2026-11-28 -- criteria_set forwards `still_hold`.
  *   2026-12-02 -- compliance calls GET .../compliance, or GET /v1/compliance/apps in pages without a filename.
  *   2026-12-01 -- products_get, products_set, purchases and sale_check call the app's product routes.
@@ -149,12 +151,10 @@ export async function appManageCall(client: AimeatClient, owner: string, input: 
         case 'ui_restore':
             return client.post(`/v1/apps/${enc(owner)}/${file}/ui/restore`, { version: input.version });
         case 'face_set':
-            // The face is one public memory record, apps.<filename>.agentface (services/agent/face.ts
-            // agentFaceKey), written through POST /v1/memory as the node MCP writes it through the
-            // same service (services/app/agent-face-write.ts).
-            return client.post('/v1/memory', {
-                key: `apps.${htmlFilenameOf(String(input.filename ?? ''))}.agentface`,
-                value: input.markdown, visibility: 'public', ...provenance,
+            // The face in the app owner's own record, the one the app's address serves, through the
+            // service the node MCP calls (services/app/agent-face-write.ts). Always the caller's own app.
+            return client.put(`/v1/apps/me/${enc(htmlFilenameOf(String(input.filename ?? '')))}/agent-face`, {
+                markdown: input.markdown, ...provenance,
             });
         case 'config_get':
             return client.get(`${app}/config`);

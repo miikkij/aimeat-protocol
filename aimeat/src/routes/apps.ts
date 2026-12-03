@@ -109,6 +109,8 @@
  *   2026-09-24 -- canonicalOwner and appTarget shorten the caller's `owner` claim with
  *     localAccountName: `name@node` of THIS node is still the bare name, and a visitor's home GHII
  *     stays whole, so it no longer lands in the local namesake's app bucket (secaudit 2026-09, F-1).
+ *   2026-12-03 -- registerAgentFaceRoutes: PUT /v1/apps/:owner/:filename/agent-face writes the face in
+ *     the app owner's record, for the connector's and the CLI's face_set (apps/agent-face.ts).
  *   2026-11-26 -- registerFreshnessRoutes: what beside the app is behind it (apps/freshness.ts).
  *   2026-11-26 -- registerRollbackRoutes: an earlier version back in one call (apps/rollback.ts).
  *   2026-10-02 -- registerDesignSpecRoutes: the design spec beside the app (apps/design-spec.ts).
@@ -137,6 +139,7 @@ import { registerLegalRoutes } from './apps/legal.js';
 import { registerRoadmapRoutes } from './apps/roadmap.js';
 import { registerAppNewsRoutes } from './apps/news.js';
 import { registerDesignSpecRoutes } from './apps/design-spec.js';
+import { registerAgentFaceRoutes } from './apps/agent-face.js';
 import { registerRollbackRoutes } from './apps/rollback.js';
 import { registerFreshnessRoutes } from './apps/freshness.js';
 import { registerStructureRoutes } from './apps/structure.js';
@@ -208,6 +211,7 @@ export function appsRouter(config: AimeatConfig, storage: Storage, peers: Map<st
     registerRoadmapRoutes(router, config, storage, appTarget);
     registerAppNewsRoutes(router, config, storage);
     registerDesignSpecRoutes(router, config, storage);
+    registerAgentFaceRoutes(router, config, storage);
     registerRollbackRoutes(router, config, storage);
     registerFreshnessRoutes(router, config, storage);
     registerStructureRoutes(router, config, storage);

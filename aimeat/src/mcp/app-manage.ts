@@ -23,6 +23,8 @@
  * @structure registerAppManageTool
  * @usage registerAppManageTool(mcp, storage, config, agentGaii, scopes, caller, publishingApp)
  * @version-history
+ *   2026-12-03 — face_set writes the face in the app owner's namespace, the record the app's address
+ *     serves, and answers `served` (services/app/agent-face-write.ts faceSetAnswer).
  *   2026-11-28 — registerAppManageTool takes `publishingApp`, the app a role-'app' bearer names; action
  *     rollback passes it, so a rollback through an app's grant names that app (secaudit2026nov26).
  *   2026-11-28 — audit no longer takes `playtest`, and scenarios_set is gone: the node opens no app
@@ -115,7 +117,7 @@ import {
     listSubdomainSites, createSubdomainSite, updateSubdomainSite, deleteSubdomainSite,
 } from '../services/subdomain/sites.js';
 import { appManageMemberAction } from './app-manage-members.js';
-import { writeAgentFace } from '../services/app/agent-face-write.js';
+import { writeAgentFace, faceSetAnswer } from '../services/app/agent-face-write.js';
 import { zodShapeFor } from '../tool-catalog/zod-shape.js';
 import type { CallerContext } from '../services/caller-context.js';
 import { publishAskedFields } from '../services/app/publish-gate.js';
@@ -351,18 +353,12 @@ export function registerAppManageTool(
                 return answer(await ui.restore(app.ownerGaii, filename, Number(args.version), { principal: callerGaii }));
             }
             case 'face_set': {
-                // The shared memory write with the face's key and level (services/app/agent-face-write.ts),
-                // in this session's own namespace, as aimeat_memory_write writes without owner_scope.
-                const out = await writeAgentFace({ storage, config }, { ...caller().principalView, targetGaii: callerGaii },
-                    callerOwner, filename, args.markdown, { declared, declaredId });
+                // The shared memory write with the face's key and level, in the app owner's own namespace
+                // whoever calls (services/app/agent-face-write.ts): the record the app's address serves.
+                const out = await writeAgentFace({ storage, config }, caller().principalView,
+                    callerOwner, filename, args.markdown, { declared, declaredId }, 'mcp.app_manage.face_set');
                 if (!out.ok) return toolError(out.code, out.message);
-                return answer({
-                    filename: out.filename, key: out.record.key, version: out.record.version, visibility: out.record.visibility,
-                    ...(out.publishRequest ? { publish_request: out.publishRequest } : {}),
-                    note: out.publishRequest
-                        ? 'Stored, and waiting for the owner to allow it public; until then the app\'s address shows its converted page to an AI.'
-                        : 'An AI that opens the app\'s address now reads this face. Write it again when the app changes what it does.',
-                });
+                return answer(faceSetAnswer(out));
             }
             case 'config_get': {
                 // The same gates as the REST read: this session's owner, or an operator, passes them.

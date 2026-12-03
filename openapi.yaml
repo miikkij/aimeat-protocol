@@ -46890,6 +46890,51 @@ paths:
               schema: { $ref: '#/components/schemas/AimeatEnvelope' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+  /v1/apps/{owner}/{filename}/agent-face:
+    put:
+      operationId: appAgentFaceWrite
+      summary: Write the app's agent face in the app owner's record
+      description: >
+        Body `{ markdown, ai_provenance?, ai_provenance_id? }`. `markdown` is the whole agent face,
+        at most 256 KB: the markdown an AI reads at the app's address instead of the page. It is
+        written as the PUBLIC memory record `apps.<filename>.agentface` in the app owner's own
+        namespace, also when one of the owner's agents calls, because that is the record the
+        address serves first. `owner` is `me` or the caller's own account. Returns `{ filename, key,
+        version, visibility, owner_gaii, served, note, publish_request? }`: `served` is the record
+        the address serves after the write (`owner_gaii`, `version`, `this_write`). 202 when making
+        the record public waits for the owner, as for POST /v1/memory. This is what aimeat_app_manage
+        face_set calls from the connector and the CLI. Needs `memory:write`.
+      tags: [Apps]
+      security:
+        - BearerAuth: []
+      parameters:
+        - { name: owner, in: path, required: true, schema: { type: string } }
+        - { name: filename, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [markdown]
+              properties:
+                markdown: { type: string, maxLength: 262144 }
+                ai_provenance: { type: object, description: 'How the face was made, declared with the write.' }
+                ai_provenance_id: { type: string }
+      responses:
+        '200':
+          description: Written, and the address serves it.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AimeatEnvelope' }
+        '202':
+          description: Stored; making it public waits for the owner. `publish_request` says what to tell them.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AimeatEnvelope' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
   /v1/apps/{owner}/{filename}/structure:
     get:
       operationId: appStructureGet

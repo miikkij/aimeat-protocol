@@ -22,7 +22,8 @@
  *   included) and the account that holds the record owns none of them. The holder is the record's
  *   owner identity, resolved to its account (ownerGhiiOf, then localAccountOf): an agent's or an
  *   ecosystem app's copy counts as its owner's, so a face an agent of the app's owner wrote is not
- *   stray (services/app/agent-face-write.ts: an agent's write lands in its own namespace by design).
+ *   stray (an agent's face_set wrote its own namespace until 2026-12-03; it writes the owner's record
+ *   now, services/app/agent-face-write.ts, and the copies it left stay the owner's).
  *   An identity of another node owns no app here, so its copy is stray when the app exists. A face
  *   whose filename no app on the node has is not listed and not touched: nothing shows whose it is.
  *   A record whose owner is not an identity (an `ext:` namespace) is not listed either. Archived

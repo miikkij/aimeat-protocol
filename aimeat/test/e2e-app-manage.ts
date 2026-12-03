@@ -15,9 +15,11 @@
  *   - Phase 2: the field list and the permission words
  *   - Phase 3: settings, versions, lineage, thumbnail, preview link, layout restore
  *   - Phase 4: grants, backup, cost, bundled agents, subdomains, cortex source
- *   - Phase 6: face_set writes the agent face the app's address serves (25, 26)
+ *   - Phase 6: face_set writes the agent face the app's address serves (25 to 28)
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=app-manage
  * @version-history
+ *   2026-12-03 — 27 and 28: face_set writes the app owner's record over an owner copy, and
+ *     PUT /v1/apps/:owner/:filename/agent-face does the same for the connector and the CLI.
  *   2026-11-25 — 25 and 26: face_set, the agent face over MCP; refused without memory:write and for an
  *     unknown app (wish-agentti-saa-nykyiset-aimeat-ohjeet-ja-tekee-sovitun-ty-n-lop, item 4).
  *   2026-10-19 — 24: aimeat_app_draft_save and aimeat_app_draft_publish set the display version that
@@ -519,6 +521,34 @@ await test('26. FAILURE: face_set without memory:write is refused naming the wor
     assert(r.isError && r.text.startsWith('SCOPE_DENIED') && r.text.includes('memory:write'), `expected SCOPE_DENIED memory:write: ${r.text}`);
     const none = await manage(s, { action: 'face_set', filename: `am${STAMP}-none`, markdown: '# Nothing' });
     assert(none.isError && none.text.startsWith('NOT_FOUND'), `expected NOT_FOUND: ${none.text}`);
+});
+
+await test('27. face_set by an agent replaces the owner\'s own copy, which the address serves first', async () => {
+    // The owner's copy, as the app's own AIMEATAgentFace.publish writes it when the owner opens the app.
+    const own = await json('/v1/memory', {
+        method: 'POST', headers: authed(A.token),
+        body: JSON.stringify({ key: `apps.${FACE_APP}.html.agentface`, value: '# Old\n\nThe face zqxold.', visibility: 'public' }),
+    });
+    assert(own.status === 200 || own.status === 201, `owner copy ${own.status}: ${JSON.stringify(own.body?.error)}`);
+    const r = await manage(s, { action: 'face_set', filename: FACE_APP, markdown: '# New\n\nThe face zqxnew.' });
+    assert(!r.isError && String(r.data.owner_gaii).startsWith(`${A.owner}@`), `written in the owner's record: ${r.text.slice(0, 400)}`);
+    assert(r.data.served?.this_write === true && r.data.served.owner_gaii === r.data.owner_gaii, `the answer names the record served: ${r.text.slice(0, 400)}`);
+    const text = await (await fetch(`${BASE}/v1/apps/${A.owner}/${FACE_APP}.html?format=md`)).text();
+    assert(text.includes('zqxnew') && !text.includes('zqxold'), `the address serves the new face: ${text.slice(0, 300)}`);
+});
+
+await test('28. PUT .../agent-face, which the connector and the CLI call, writes the owner\'s record; another owner\'s app is FORBIDDEN', async () => {
+    const r = await json(`/v1/apps/me/${FACE_APP}.html/agent-face`, {
+        method: 'PUT', headers: authed(agent), body: JSON.stringify({ markdown: '# Rest\n\nThe face zqxrest.' }),
+    });
+    assert(r.status === 200 && String(r.body.data?.owner_gaii).startsWith(`${A.owner}@`) && r.body.data?.served?.this_write === true,
+        `PUT agent-face: ${r.status} ${JSON.stringify(r.body).slice(0, 400)}`);
+    const text = await (await fetch(`${BASE}/v1/apps/${A.owner}/${FACE_APP}.html?format=md`)).text();
+    assert(text.includes('zqxrest'), `the address serves it: ${text.slice(0, 300)}`);
+    const other = await json(`/v1/apps/${B.owner}/${FACE_APP}.html/agent-face`, {
+        method: 'PUT', headers: authed(agent), body: JSON.stringify({ markdown: '# Not mine' }),
+    });
+    assert(other.status === 403 && other.body.error?.code === 'FORBIDDEN', `expected 403 FORBIDDEN: ${other.status} ${JSON.stringify(other.body)}`);
 });
 
 console.log(`\n${passed} passed, ${failed} failed out of ${passed + failed}`);
