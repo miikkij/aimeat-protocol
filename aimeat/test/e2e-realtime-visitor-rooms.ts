@@ -127,6 +127,9 @@ await test('The setting ships off', async () => {
     assert(r.status === 200, `config: ${r.status}`);
     const row = r.body.data?.schema?.['realtime.visitor_rooms'] ?? r.body.schema?.['realtime.visitor_rooms'];
     assert(row && row.value === false, `realtime.visitor_rooms: ${JSON.stringify(row)}`);
+    // The public room list says so to a client that has no sign-in, before it asks for an open room.
+    const list = await json('/v1/realtime/rooms');
+    assert(list.status === 200 && list.body.data.visitor_rooms === false, `the room list: ${list.status} ${JSON.stringify(list.body?.data)}`);
 });
 
 await test('FAILURE: with the setting off, a room opened to visitors is refused and no room is made', async () => {
@@ -143,6 +146,8 @@ await test('FAILURE: an account that is not the operator cannot turn the setting
 await test('The operator turns the setting on, with no restart', async () => {
     const r = await setConfig('realtime.visitor_rooms', true);
     assert(r.status === 200, `config: ${r.status} ${JSON.stringify(r.body?.error)}`);
+    const list = await json('/v1/realtime/rooms');
+    assert(list.status === 200 && list.body.data.visitor_rooms === true, `the room list after the switch: ${list.status} ${JSON.stringify(list.body?.data)}`);
 });
 
 await test('FAILURE: open_to_visitors takes true or false and nothing else', async () => {

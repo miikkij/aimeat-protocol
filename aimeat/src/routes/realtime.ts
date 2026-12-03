@@ -16,7 +16,8 @@
  *   2026-12-04 — POST /v1/realtime/rooms takes open_to_visitors: the creator opens that one room to
  *     connections without a credential. 403 VISITOR_ROOMS_DISABLED while realtime.visitor_rooms is
  *     off or the node is signed-in only. Every room answer carries open_to_visitors, and the admin
- *     list marks a peer that joined as a visitor.
+ *     list marks a peer that joined as a visitor. GET /v1/realtime/rooms says whether the node allows
+ *     visitor rooms now (visitor_rooms), so a client asks only where the answer is yes.
  *   2026-10-31 — POST /v1/realtime/rooms answers 429 OWNER_ROOM_LIMIT past realtime.rooms_per_owner,
  *     naming the caller's rooms and how to close one (secaudit2026oct31w2 round 10, f-2026aug-dos-ratelimit-3).
  *   2026-10-21 — The TURN caller asks isAnonymousPrincipal, so the minted anonymous token gets no TURN
@@ -157,7 +158,9 @@ export function realtimeRouter(config: AimeatConfig, storage: Storage, realtimeM
       ws_url: `/v1/realtime/ws?room=${r.id}`,
     }));
 
-    res.json(success(config.nodeId, { rooms: data, total: data.length }, [
+    // visitor_rooms: may a room be opened to visitors here now? A client reads it before it asks for
+    // open_to_visitors, so a node that does not allow it is never asked and refuses nothing.
+    res.json(success(config.nodeId, { rooms: data, total: data.length, visitor_rooms: config.realtimeVisitorRooms && !signedInOnly(config) }, [
       { description: 'Create a room', method: 'POST', url: '/v1/realtime/rooms' },
     ]));
   });

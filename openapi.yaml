@@ -82565,7 +82565,8 @@ paths:
         no token and no TURN credential, and reaches nothing else on the node. A document update a
         visitor sends (`yjs-sync`) is relayed and not kept. Treat what a visitor sends as untrusted
         input. The operator allows this with `realtime.visitor_rooms` (default off: 403
-        `VISITOR_ROOMS_DISABLED`), and counts the connections of one network address with
+        `VISITOR_ROOMS_DISABLED`; `GET /v1/realtime/rooms` answers `visitor_rooms` true or false, so
+        a client reads it before it asks), and counts the connections of one network address with
         `realtime.visitor_joins_per_minute` (default 120; past it the upgrade answers 429
         `RATE_LIMITED`). The room's `max_peers` holds for visitors. A room made without the field
         admits signed-in callers only, as before; an upgrade with no credential to such a room, or
@@ -82689,6 +82690,9 @@ paths:
                                 created_at: { type: string, format: date-time }
                                 ws_url: { type: string }
                           total: { type: integer }
+                          visitor_rooms:
+                            type: boolean
+                            description: Whether a room can be opened to visitors on this node now (`realtime.visitor_rooms` is on and the node is not signed-in only). Read it before sending `open_to_visitors`.
         '503':
           description: Realtime disabled on this node
   /v1/realtime/rooms/{roomId}:
