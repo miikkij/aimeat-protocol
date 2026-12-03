@@ -75,6 +75,7 @@ import { PerNode } from './node-auth.js';
 
 let nodePrivateKey: CryptoKey | null = null;
 let nodePublicKey: CryptoKey | null = null;
+// process-local: nothing breaks; every process derives the same key from the same node key in initNodeKeys.
 let nodeMlDsaKey: NodeMlDsaKey | null = null;
 
 export function getNodeCryptoKeys(): { privateKey: CryptoKey; publicKey: CryptoKey } {

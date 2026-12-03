@@ -149,6 +149,14 @@
       "count": 1,
       "reason": "DEBT"
     },
+    "src/auth/jwt.ts :: let :: nodeMlDsaKey": {
+      "count": 1,
+      "reason": "The node's ML-DSA-65 key, derived in initNodeKeys from the node key (auth/node-pq-key.ts). Every process derives the same key from the same node key, so nothing breaks with a second process."
+    },
+    "src/auth/node-pq-key.ts :: map :: derived": {
+      "count": 1,
+      "reason": "A cache of a pure derivation: the ML-DSA-65 key of each node key seed. Another process derives the same key from the same seed, so nothing breaks with a second process."
+    },
     "src/auth/jwt.ts :: map :: cleanupSweeps": {
       "count": 1,
       "reason": "DEBT"

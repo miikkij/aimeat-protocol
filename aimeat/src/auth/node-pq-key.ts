@@ -58,6 +58,7 @@ export interface NodeMlDsaKey {
   kid: string;
 }
 
+// process-local: nothing breaks; a cache of a pure derivation, which another process repeats with the same result.
 const derived = new Map<string, NodeMlDsaKey>();
 
 /**
