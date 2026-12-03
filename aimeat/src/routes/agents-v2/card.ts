@@ -35,6 +35,7 @@
  * @structure registerAgentCardRoutes(router, config, storage)
  * @usage registerAgentCardRoutes(router, config, storage);
  * @version-history
+ *   2026-12-03 — jwks.json lists the agent's pinned ML-DSA-65 key beside the Ed25519 key.
  *   2026-11-15 — The NOT_ENROLLED refusal says "this call", not "this door".
  *   2026-11-13 — cardUri, jwksUri and nodeKeyUri moved to services/agent-card.ts, so the enrolment
  *     offer service no longer imports a route file (structure programme 2026-11, unit 4).
@@ -252,7 +253,12 @@ export function registerAgentCardRoutes(router: Router, config: AimeatConfig, st
     // for one reason: the card is what a verifier checks, so the key set has to be the one that
     // verifies it. Reading the two from two sources is how they come to disagree.
     const { kty, crv, x, kid } = found.card.publicKey;
-    res.json({ keys: [{ kty, crv, x, kid, use: 'sig', alg: 'EdDSA' }] });
+    // And the agent's ML-DSA-65 key once it is pinned (services/agent/pq-assertion.ts), as a JWK of
+    // kty AKP (draft-ietf-cose-dilithium), so a verifier of its hybrid assertions finds both keys here.
+    const pq = found.agent.pqPublicKey
+      ? [{ kty: 'AKP', alg: 'ML-DSA-65', pub: Buffer.from(found.agent.pqPublicKey, 'base64').toString('base64url'), use: 'sig' }]
+      : [];
+    res.json({ keys: [{ kty, crv, x, kid, use: 'sig', alg: 'EdDSA' }, ...pq] });
   });
 
   // ── GET /v1/agents/:gaii/card/info — the same split, as JSON ──

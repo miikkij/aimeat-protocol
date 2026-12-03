@@ -29,6 +29,8 @@
  *   const jws = await signCompact(card, key.privateKey, key.kid);
  *   const token = await resolveToken(agent, owner, nodeUrl);
  * @version-history
+ *   2026-12-03 — mintAgentToken sends assertion_pq: the same payload signed with the agent's ML-DSA-65
+ *     key, derived from its Ed25519 seed, naming its public key as `pub` (services/agent/pq-assertion.ts).
  *   2026-11-13 — getConfigDir comes from home-dir.ts, not config.ts, which imports this file
  *     (structure programme 2026-11, unit 4).
  *   v1.3.0 — 2026-10-11 — A key the node refuses as not pinned (`key_not_pinned`) is `KeyRefusedError`,
@@ -53,6 +55,7 @@ import { CompactSign, importJWK, calculateJwkThumbprint, generateKeyPair, export
 import { getToken } from './keychain.js';
 import { parseTokenFilename } from './keychain.js';
 import { logger } from '../../utils/logger.js';
+import { deriveNodeMlDsaKey, mlDsaJws } from '../../auth/node-pq-key.js';
 
 /** The grant type the node's /v1/agents/v2/token accepts. Kept in step with routes/agents-v2/token.ts. */
 export const AGENT_KEY_GRANT = 'urn:aimeat:params:oauth:grant-type:agent-key';
@@ -210,11 +213,16 @@ export async function mintAgentToken(
     exp: now + ASSERTION_LIFETIME_SECONDS,
     jti: randomUUID(),
   }, key.privateKey, key.publicKey, key.kid);
+  // The post-quantum half: the same payload signed with the agent's ML-DSA-65 key, derived from its
+  // Ed25519 seed, which names its public key in `pub` so the node can pin it on first sight
+  // (services/agent/pq-assertion.ts). The node requires it once pinned.
+  const pq = deriveNodeMlDsaKey(Buffer.from(key.privateKey, 'base64url').toString('base64'));
+  const assertionPq = mlDsaJws(pq, { kid: pq.kid, pub: pq.publicJwk.pub }, assertion.split('.')[1]);
 
   const res = await fetch(`${nodeUrl.replace(/\/+$/, '')}/v1/agents/v2/token`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Connection: 'close' },
-    body: JSON.stringify({ grant_type: AGENT_KEY_GRANT, assertion }),
+    body: JSON.stringify({ grant_type: AGENT_KEY_GRANT, assertion, assertion_pq: assertionPq }),
   });
   const text = await res.text();
   let body: { access_token?: string; expires_in?: number; error?: { message?: string; details?: { reason?: string } } } | null;

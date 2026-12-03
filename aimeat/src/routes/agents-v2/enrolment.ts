@@ -34,6 +34,8 @@
  * @structure registerAgentV2EnrolRoute(router, config, storage)
  * @usage registerAgentV2EnrolRoute(router, config, storage);
  * @version-history
+ *   2026-12-03 — Pinning an agent's Ed25519 key clears its ML-DSA-65 pin (pqPublicKey, pqPinnedAt): the
+ *     agent pins its new post-quantum key on its next token exchange (routes/agents-v2/token.ts).
  *   2026-11-26 — A card for an agent an operator service made is refused, whatever grant names it: its key
  *     is the service's (operator services review, S2).
  *   2026-11-15 — The ACCESS_DENIED refusal says "The connector daemon makes this call", not door.
@@ -271,6 +273,10 @@ export function registerAgentV2EnrolRoute(router: Router, config: AimeatConfig, 
       if (grant.kind === 'move') await storage.revokeSessionsByGaii(gaii);
       await storage.updateAgent(gaii, {
         publicKey: item.publicKeyBase64,
+        // A new Ed25519 key drops the ML-DSA-65 pin of the old one: the agent pins its new
+        // post-quantum key on its next token exchange (routes/agents-v2/token.ts).
+        pqPublicKey: null,
+        pqPinnedAt: null,
         cardJws: item.jws,
         cardIssuedAt: item.issuedAt,
         enrolledAt: now,

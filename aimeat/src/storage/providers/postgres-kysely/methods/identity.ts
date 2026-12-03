@@ -7,6 +7,7 @@
  *   RevokedToken tables. These are the methods the server's anonymous-identity bootstrap and the
  *   register→token→request path exercise. Mappers are module-local (row → *Record).
  * @version-history
+ *   2026-12-03 — pqPublicKey and pqPinnedAt on read (migration 0142); updateAgent passes them through.
  *   2026-11-19 — countAgents: the total and the recently seen agents in one aggregate query.
  *   2026-11-19 — taskStartAppWaits on create, update and read, TRUE or NULL (migration 0134).
  *   2026-11-02 — listOperatorNames: the active operator accounts' names, one filtered query with a limit.
@@ -98,6 +99,7 @@ function toAgentRecord(r: Selectable<Agent>): AgentRecord {
     ...(r.clearance ? { clearance: r.clearance } : {}),
     ...(floorListOf(r.taskStartFloor) ? { taskStartFloor: floorListOf(r.taskStartFloor) } : {}),
     ...(r.credentialsValidAfter ? { credentialsValidAfter: r.credentialsValidAfter } : {}),
+    ...(r.pqPublicKey ? { pqPublicKey: r.pqPublicKey, pqPinnedAt: r.pqPinnedAt ?? null } : {}),
     ...(r.taskStartAppWaits === true ? { taskStartAppWaits: true } : {}),
     scheduleConstraintDefaults: (r.scheduleConstraintDefaults ?? undefined) as AgentRecord['scheduleConstraintDefaults'],
     createdAt: iso(r.createdAt), lastSeen: iso(r.lastSeen),

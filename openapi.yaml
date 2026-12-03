@@ -13144,6 +13144,13 @@ paths:
         agent's GAII), `aud` (this node's id), `iat`, `exp` (at most 300 seconds out) and `jti`. It
         is spent once: a replay is refused with 401 `ASSERTION_REPLAYED`.
 
+        `assertion_pq` (from 2026-12-03) is the post-quantum half: a compact JWS with
+        `alg: ML-DSA-65` over the same payload segment as `assertion`, whose header names the agent's
+        ML-DSA-65 public key as `pub` (base64url). The node pins that key from the first exchange in
+        which it verifies, and from then on refuses an exchange without a valid one with 401
+        `PQ_SIGNATURE_REQUIRED` or `PQ_SIGNATURE_INVALID`. An agent that never sends one keeps working
+        on its Ed25519 assertion alone. Enrolment, which pins a new Ed25519 key, clears the pin.
+
         The minted token's roles are always `["agent"]` and its scopes are the agent's stored
         `defaultScopes` — what the owner granted. Neither is taken from the assertion.
       tags: [Identity]
@@ -13160,6 +13167,9 @@ paths:
                   enum: ['urn:aimeat:params:oauth:grant-type:agent-key']
                 assertion:
                   type: string
+                assertion_pq:
+                  type: string
+                  description: ML-DSA-65 compact JWS over the same payload as `assertion`; required once the agent's ML-DSA-65 key is pinned.
       responses:
         '200':
           description: A short-lived credential (flat OAuth-style JSON, not the AIMEAT envelope)
@@ -14349,8 +14359,10 @@ paths:
       operationId: getAgentJwks
       summary: The key that verifies an agent's card
       description: |
-        Public and unauthenticated, for the same reason as the card. Exactly one Ed25519 key, taken
-        from the pinned card itself so the key set and the document it verifies cannot drift apart.
+        Public and unauthenticated, for the same reason as the card. The Ed25519 key, taken
+        from the pinned card itself so the key set and the document it verifies cannot drift apart,
+        and from 2026-12-03 the agent's ML-DSA-65 key (`kty: AKP`, `alg: ML-DSA-65`) once this node
+        has pinned it from a token exchange with `assertion_pq`.
       tags: [Identity]
       parameters:
         - name: gaii

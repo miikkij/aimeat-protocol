@@ -1140,6 +1140,9 @@ const ALL_SUITES = [
     // pins the sender's key, and after that a request without that signature, or with another key's,
     // is refused (2026-12-03).
     'test/e2e-pqc-federation.ts',
+    // A v2 agent's token exchange with the post-quantum half: Ed25519 alone works until the agent's
+    // ML-DSA-65 key is pinned, and after that it is refused, as is another key's (2026-12-03).
+    'test/e2e-pqc-agent-keys.ts',
     // A mark on one direct message, on one node and across two real ones: the designed uses, the
     // agent's wake-up, and the refusals, a forged mark from a peer among them (2026-10-26).
     'test/e2e-message-reactions.ts',

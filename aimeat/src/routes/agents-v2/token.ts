@@ -24,6 +24,8 @@
  * @structure registerAgentV2TokenRoute(router, config, storage)
  * @usage registerAgentV2TokenRoute(router, config, storage);
  * @version-history
+ *   2026-12-03 — `assertion_pq`, an ML-DSA-65 JWS over the same payload: pinned from the first that
+ *     verifies, required once pinned (PQ_SIGNATURE_REQUIRED, PQ_SIGNATURE_INVALID; services/agent/pq-assertion.ts).
  *   2026-11-05 — The minted scopes are the record's and nothing is added: a store place's default is given at
  *     approval and when the plan is set (codebase analysis 2026-11-03, decision 8b of 2026-11-05).
  *   v1.4.0 — 2026-11-02 — The minted scopes carry a store place's default for agents (services/place-agent-scopes.ts).
@@ -44,6 +46,7 @@ import { error } from '../../middleware/envelope.js';
 import { isValidGAII } from '../../utils/gaii.js';
 import { verifyCardJws, base64KeyToJwkX } from '../../services/agent/card.js';
 import { spendAssertion } from '../../services/assertion-spend.js';
+import { pqAssertionCheck } from '../../services/agent/pq-assertion.js';
 import { issueJWT, generateSessionId, AccountDisabledError } from '../../auth/jwt.js';
 import { rateLimit } from '../../middleware/rate-limit.js';
 import { logger } from '../../utils/logger.js';
@@ -90,7 +93,7 @@ export function registerAgentV2TokenRoute(router: Router, config: AimeatConfig, 
   // number is a setting (default 600): every agent of one computer mints from the same address when
   // its connector starts, and the 60 this was refused two of 74 on 2026-10-31.
   router.post('/v1/agents/v2/token', rateLimit(() => ({ max: config.agentTokenRateLimitMax, windowMs: 60_000 })), async (req, res) => {
-    const { grant_type, assertion } = (req.body ?? {}) as { grant_type?: unknown; assertion?: unknown };
+    const { grant_type, assertion, assertion_pq: assertionPq } = (req.body ?? {}) as { grant_type?: unknown; assertion?: unknown; assertion_pq?: unknown };
 
     if (grant_type !== AGENT_KEY_GRANT) {
       res.status(400).json(error(config.nodeId, 'UNSUPPORTED_GRANT_TYPE', `grant_type must be "${AGENT_KEY_GRANT}".`));
@@ -164,11 +167,20 @@ export function registerAgentV2TokenRoute(router: Router, config: AimeatConfig, 
     // an assertion is worth one call ACROSS them rather than one call each. Written BEFORE the
     // token is minted, so a failure below burns this assertion rather than leaving a replayable one
     // in the caller's hands.
+    // The post-quantum half, before anything is written: required once the agent's ML-DSA-65 key is
+    // pinned, and pinned from the first one that verifies (services/agent/pq-assertion.ts).
+    const pq = pqAssertionCheck(assertion, assertionPq, agent.pqPublicKey, agent.pqPinnedAt);
+    if (!pq.ok) {
+      res.status(401).json(error(config.nodeId, pq.code, pq.message));
+      return;
+    }
+
     const spend = await spendAssertion(storage, assertion, claims.exp);
     if (!spend.ok) {
       res.status(401).json(error(config.nodeId, 'ASSERTION_REPLAYED', spend.message));
       return;
     }
+    if (pq.pin) await storage.updateAgent(agent.gaii, { pqPublicKey: pq.pin, pqPinnedAt: new Date().toISOString() });
 
     const sessionId = generateSessionId();
     const ttl = config.agentV2TokenTtlSeconds;

@@ -7,6 +7,7 @@
  *   v1.15.0 — 2026-11-19 — AgentRecord.taskStartAppWaits: the owner makes an app's start of a task
  *     that waits for them wait as any other caller's does (migration 0134).
  *   2026-11-19 — verificationLevel's comment says what the code writes: 3 is FTN or the EU wallet, 2 the operator.
+ *   2026-12-03 — AgentRecord.pqPublicKey and pqPinnedAt: a v2 agent's pinned ML-DSA-65 key (migration 0142).
  *   v1.14.0 — 2026-10-25 — AgentRecord.credentialsValidAfter: a key rotation ends every credential issued
  *     before it (migration 0117; secaudit2026oct22, mcp-oauth:rekey-leaves-oauth-grant-live).
  *   v1.13.0 — 2026-10-23 — AgentRuntimeSource.llm takes 'local': the model runs on the crew's own
@@ -336,6 +337,15 @@ export interface AgentRecord {
    * rotated (migration 0117).
    */
   credentialsValidAfter?: string | null;
+  /**
+   * A v2 agent's ML-DSA-65 public key (base64 of 1952 bytes), pinned from the first token exchange
+   * whose post-quantum assertion verified (routes/agents-v2/token.ts). Once set, a token exchange
+   * without a valid ML-DSA-65 assertion is refused. Enrolment, which pins a new Ed25519 key, clears
+   * it, so the agent pins its new ML-DSA key on its next exchange (migration 0142).
+   */
+  pqPublicKey?: string | null;
+  /** When pqPublicKey was pinned. */
+  pqPinnedAt?: string | null;
 }
 
 /**

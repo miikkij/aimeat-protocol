@@ -142,6 +142,7 @@
     "0138_package_author_after_erasure.sql": "3262b48cf46a22436ec0f342af58b1c0db6ac25491029e7cb69b2da3210a6879",
     "0139_join_apps.sql": "17c64b3140862c739e4f350d1c9dca60c452d2072195065e4dcdcd1445da5392",
     "0140_app_domains.sql": "2d2557bb3f38e60ffbcd2ba89f55a69855e520fd383dbaf139b599c669efda47",
-    "0141_peer_pq_key_pin.sql": "9c2457f7d46b155d10ba4ca5eb5837bf0e692e9a0c33c5fd3b3e8a736edb4f60"
+    "0141_peer_pq_key_pin.sql": "9c2457f7d46b155d10ba4ca5eb5837bf0e692e9a0c33c5fd3b3e8a736edb4f60",
+    "0142_agent_pq_key_pin.sql": "f493321da60ae074c552879198b4ec79157d490db4ac4292d9b6c444c4c3be2d"
   }
 }

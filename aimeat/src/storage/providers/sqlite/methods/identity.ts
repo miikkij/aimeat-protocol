@@ -8,6 +8,7 @@
  * @structure identityMethods
  * @usage Object.assign(SqliteStorage.prototype, identityMethods) in ../index.ts
  * @version-history
+ *   v1.13.0 — 2026-12-03 — An agent's pinned ML-DSA-65 key: pqPublicKey and pqPinnedAt (migration 0142).
  *   v1.12.0 — 2026-11-19 — countAgents: the total and the recently seen agents in one aggregate query.
  *   2026-11-08 — deleteOwner keeps the person's schema locks in force under the erasure's pseudonym
  *     (repos/schema-lock-erasure.ts; secaudit2026nov08 round 14).
@@ -382,7 +383,7 @@ export const identityMethods = {
        dailySpendLimit = ?, scheduleConstraintDefaults = ?, consoleUrl = ?, registeredBy = ?,
        runMode = ?, runtimeSource = ?, identityVersion = ?, cardJws = ?, cardIssuedAt = ?, enrolledAt = ?,
        mcpClient = ?, mcpLastSeen = ?, taskStart = ?, stoppedAt = ?, stoppedBy = ?, clearance = ?, taskStartFloor = ?,
-       credentialsValidAfter = ?, taskStartAppWaits = ?
+       credentialsValidAfter = ?, taskStartAppWaits = ?, pqPublicKey = ?, pqPinnedAt = ?
        WHERE gaii = ?`
     ).run(
       updated.name, updated.owner,
@@ -430,6 +431,8 @@ export const identityMethods = {
       updated.taskStartFloor?.length ? JSON.stringify(updated.taskStartFloor) : null,
       updated.credentialsValidAfter ?? null,
       updated.taskStartAppWaits ? 1 : null,
+      updated.pqPublicKey ?? null,
+      updated.pqPinnedAt ?? null,
       gaii,
     );
     return updated;
@@ -541,6 +544,7 @@ export const identityMethods = {
     if (floor) record.taskStartFloor = floor;
     if (row.credentialsValidAfter) record.credentialsValidAfter = row.credentialsValidAfter as string;
     if (row.taskStartAppWaits === 1) record.taskStartAppWaits = true;
+    if (row.pqPublicKey) { record.pqPublicKey = row.pqPublicKey as string; record.pqPinnedAt = (row.pqPinnedAt as string | null) ?? null; }
     return record;
   },
 

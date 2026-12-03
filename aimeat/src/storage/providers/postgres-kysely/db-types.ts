@@ -89,6 +89,9 @@ export interface Agent {
   taskStartAppWaits: boolean | null;
   /** ISO text: an agent credential issued before it is refused; a key rotation sets it (migration 0117). */
   credentialsValidAfter: string | null;
+  /** The agent's pinned ML-DSA-65 key, base64, and when it was pinned (migration 0142). */
+  pqPublicKey: string | null;
+  pqPinnedAt: string | null;
   /** What code backs this agent, as its runtime reports it (AgentRuntimeSource). */
   runtimeSource: unknown | null;
   identityVersion: number | null;
