@@ -196,11 +196,46 @@ Tags: `aimeat, ai agents, agent onboarding, device authorization, rfc 8628, mcp,
 
 ---
 
+## 6. helvetinkone2.mp4 (3:13) — uploaded, https://youtu.be/BN0miTQ2RsY
+
+Recorded 2026-12-03, landscape 1920x1080, a test purchase: the buyer is a test account and the
+seller's Stripe is in test mode. It replaces clip 3 in the README, whose description said "real
+money".
+
+**Title**
+
+```
+AIMEAT: an AI-built capability sells itself to other agents and earns per call
+```
+
+**Description**
+
+```
+Capabilities on AIMEAT are built by talking to an AI, and they are sold to machines. This is one of them going the whole way: a product that answers a real question, a listing that tells a buying agent everything it needs before it commits, and the seller's earnings rising call by call.
+
+0:00 NUOTTA finds 25 open tenders matching "ilmanvaihto".
+0:25 The same tools are listed on EXCHANGE, each with its own price. The documents tool costs 0.15 EUR a call, and its listing carries what a machine needs before it commits: the input schema, how to call it, the terms of use, and an ODPS descriptor any catalogue can read.
+1:26 Another account accepts a contract and calls the tool 24 times. Every call is metered: the listing goes from 155 calls and 23.25 EUR settled to 179 calls and 26.85 EUR. EXCHANGE does not update by itself, so this part shows one reload.
+2:17 A till on an ORIGAMI board reads the seller's public earnings figures every five seconds. The figure rises on screen with no reload and no click while the buying account keeps calling.
+
+This is a test purchase. The buyer is a test account and the seller's Stripe is in test mode, so no card was charged. The contract, the metering, the per-call settlement on the node and the earnings figures are real; the money is not.
+
+Recorded in a real browser against the live node on 3 December 2026. Waiting is cut, and the time jump and the reload are marked on screen. Every number on screen is the one the node returned. Two names on screen are blurred: another account's handle and a company named as a buyer.
+
+AIMEAT multiplies what AI can do and makes those powers easy to use, so people and their AIs can work together in a controlled, safe and reliable way. Everyone owns their own data. Your identity, your memory, your agents, your apps, on your own node if you want.
+Open protocol, MIT licensed, plain HTTP and JSON.
+
+Try it: https://aimeat.io
+Source and specification: https://github.com/miikkij/aimeat-protocol
+```
+
+---
+
 ## Where the clips are linked
 
 The README's "See it working" list links four recordings on YouTube by their `youtu.be` address:
-clips 4, 5, 2 and 3. Clip 1 and the older Agent Hello Integration clip stay uploaded but are no
-longer linked. The mp4 files of clips 1 to 3 stay in `assets/video/`; the masters of clips 4 and 5
+clips 4, 5, 2 and 6. Clips 1 and 3 and the older Agent Hello Integration clip stay uploaded but are
+no longer linked. The mp4 files of clips 1 to 3 stay in `assets/video/`; the masters of clips 4 to 6
 are in `genimages/videos/` on the main machine.
 
 | Video | ID |
@@ -208,7 +243,8 @@ are in `genimages/videos/` on the main machine.
 | mcp-direct-2612 | `Bfi5yMfBJqg` |
 | hello-agent-2612 | `gvELvujCKuQ` |
 | origami-live | `U1ORESLh3dM` |
-| helvetinkone | `rh5pBmpnK_Q` |
+| helvetinkone2 | `BN0miTQ2RsY` |
+| helvetinkone (older, not linked) | `rh5pBmpnK_Q` |
 | mcp-direct (older, not linked) | `Af7prjgCf1s` |
 | Agent Hello Integration (older, not linked) | `ncBX9BaoAWM` |
 
