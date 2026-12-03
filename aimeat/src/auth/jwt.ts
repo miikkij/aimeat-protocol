@@ -2,13 +2,16 @@
  * @file jwt.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description EdDSA JWT minting/verification signed with the node's Ed25519 key, plus storage-backed
- *   token revocation. Issues credentials for every authenticated principal — owner (GHII), agent
+ * @description Session JWT minting/verification signed with a key derived from the node's key
+ *   (HMAC-SHA-512 since 2026-12-03, auth/node-signer.ts), plus storage-backed token revocation. Holds
+ *   the node's keys for the process: the Ed25519 pair and the ML-DSA-65 key derived from it. Issues credentials for every authenticated principal — owner (GHII), agent
  *   (GAII), and ecosystem app (GEAI). Optional claims (mcp_client, federated, eco_app, …) are threaded
  *   conditionally so tokens stay minimal.
  * @structure initNodeKeys / AccountDisabledError / issueJWT / verifyJWT (+ asVisitor) / generateSessionId / tokenIdOf / revokeToken / isRevoked
  * @usage import { issueJWT, verifyJWT } from '../auth/jwt.js';
  * @version-history
+ *   v1.13.0 — 2026-12-03 — initNodeKeys also derives the node's ML-DSA-65 key (getNodeMlDsaKey), and
+ *     sessions are HS512 through node-signer v2 (post-quantum decisions of 2026-12-03).
  *   v1.12.0 — 2026-11-04 — issueJWT signs with the session's own key, derived from the node key and
  *     named in the header (auth/node-signer.ts), and verifyJWT refuses a token signed for any other
  *     purpose by its key. A token without a key id, signed with the node key before this change,
@@ -61,24 +64,32 @@
  */
 import { SignJWT } from 'jose';
 import { signFor, verifyFor } from './node-signer.js';
+import { deriveNodeMlDsaKey, type NodeMlDsaKey } from './node-pq-key.js';
 import { createHash, randomBytes } from 'node:crypto';
 import type { Storage } from '../storage/interface.js';
 import { logger } from '../utils/logger.js';
 import { FEDERATED_ROLE, currentNodeId, homeIdentityOf, isForeignPrincipal } from '../utils/gaii.js';
 import { PerNode } from './node-auth.js';
 
-// We use EdDSA JWTs signed with the node's private key
-// jose requires CryptoKey objects, so we convert from raw Ed25519 bytes
+// jose requires CryptoKey objects, so the raw Ed25519 bytes are imported as such.
 
 let nodePrivateKey: CryptoKey | null = null;
 let nodePublicKey: CryptoKey | null = null;
+let nodeMlDsaKey: NodeMlDsaKey | null = null;
 
 export function getNodeCryptoKeys(): { privateKey: CryptoKey; publicKey: CryptoKey } {
   if (!nodePrivateKey || !nodePublicKey) throw new Error('Node keys not initialized');
   return { privateKey: nodePrivateKey, publicKey: nodePublicKey };
 }
 
+/** The node's ML-DSA-65 key, the post-quantum half of its hybrid signatures (auth/node-pq-key.ts). */
+export function getNodeMlDsaKey(): NodeMlDsaKey {
+  if (!nodeMlDsaKey) throw new Error('Node keys not initialized');
+  return nodeMlDsaKey;
+}
+
 export async function initNodeKeys(publicKeyBase64: string, privateKeyBase64: string): Promise<void> {
+  nodeMlDsaKey = deriveNodeMlDsaKey(privateKeyBase64);
   const publicKeyBytes = Buffer.from(publicKeyBase64, 'base64');
   const privateKeyBytes = Buffer.from(privateKeyBase64, 'base64');
 

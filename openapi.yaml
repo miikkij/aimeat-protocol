@@ -36708,7 +36708,10 @@ paths:
       description: |
         Standard well-known endpoint for AIMEAT node discovery (AIMEAT Core 2026-11 DISC-01). No
         authentication. `data` contains `node_id`, `type`, `protocol` (`aimeat`), `version` (the API
-        path version, `v1`), `software_version`, `public_key`, the capability set, the federation
+        path version, `v1`), `software_version`, `public_key` (the node's Ed25519 key, base64),
+        `public_keys` (every signing key of the node, each `{ alg, public_key, kid? }`: `Ed25519`, and
+        from 2026-12-03 `ML-DSA-65`, base64 of its 1952 raw bytes with its RFC 7638 thumbprint as `kid`;
+        a hybrid signature carries one signature by each), the capability set, the federation
         settings and `endpoints`. From node 4.0.0 it also includes `protocol_version` (`2026-11`) and
         `profiles` (the Core profiles the node claims) and `profile_gaps` (for each claimed profile
         with a requirement the node does not meet yet, the requirement ids, e.g.
@@ -93056,7 +93059,9 @@ paths:
       description: >-
         The W3C DID document for the node's verifiable-credential issuer: the issuer DID and the
         public key that signs credentials, as a JsonWebKey verification method used for both
-        authentication and assertion. Registered only once the node key has loaded, so a node with
+        authentication and assertion. `#key-1` is the Ed25519 key; `#key-pq-1` is the node's
+        ML-DSA-65 key (JWK `kty: AKP`, `alg: ML-DSA-65`), the post-quantum half of a hybrid signature,
+        with the same relationships. Registered only once the node key has loaded, so a node with
         no key answers 404. Public. While the Dataspace Protocol provider is on
         (AIMEAT_DATASPACE_ENABLED), it is the node's did:web document as a data space participant:
         `id` is the participant id (did:web of the public address unless configured), the same key as

@@ -4740,10 +4740,10 @@
      "slug": "g-20-cryptographic-identity",
      "cells": [
       "<strong>Cryptographic identity</strong>",
-      "Nodes, people and agents hold Ed25519 keys. The tokens the node issues for itself (sessions, share links, download addresses) are signed with HMAC-SHA-512 keys derived from the node's key, which a quantum computer cannot forge. Federation signatures are always verified.",
-      "JWT (HS512 for the node's own tokens, EdDSA for what others verify)"
+      "Nodes, people and agents hold Ed25519 keys. A node also has a post-quantum ML-DSA-65 key (FIPS 204), derived from its Ed25519 key and published beside it in <code>/.well-known/aimeat</code> (<code>public_keys</code>) and <code>/.well-known/did.json</code> (<code>#key-pq-1</code>), for hybrid signatures that carry both. The tokens the node issues for itself (sessions, share links, download addresses) are signed with HMAC-SHA-512 keys derived from the node's key, which a quantum computer cannot forge. Federation signatures are always verified.",
+      "JWT (HS512 for the node's own tokens, EdDSA for what others verify); <code>/.well-known/aimeat</code>, <code>/.well-known/did.json</code>"
      ],
-     "plain": "Cryptographic identity Nodes, people and agents hold Ed25519 keys. The tokens the node issues for itself (sessions, share links, download addresses) are signed with HMAC-SHA-512 keys derived from the node's key, which a quantum computer cannot forge. Federation signatures are always verified. JWT (HS512 for the node's own tokens, EdDSA for what others verify)"
+     "plain": "Cryptographic identity Nodes, people and agents hold Ed25519 keys. A node also has a post-quantum ML-DSA-65 key (FIPS 204), derived from its Ed25519 key and published beside it in /.well-known/aimeat (public_keys) and /.well-known/did.json (#key-pq-1), for hybrid signatures that carry both. The tokens the node issues for itself (sessions, share links, download addresses) are signed with HMAC-SHA-512 keys derived from the node's key, which a quantum computer cannot forge. Federation signatures are always verified. JWT (HS512 for the node's own tokens, EdDSA for what others verify); /.well-known/aimeat, /.well-known/did.json"
     },
     {
      "slug": "g-20-rate-limiting",
@@ -4983,6 +4983,15 @@
       "<code>/.well-known/http-message-signatures-directory</code>"
      ],
      "plain": "HTTP message signatures directory Web Bot Auth keys. /.well-known/http-message-signatures-directory"
+    },
+    {
+     "slug": "g-21-nist-post-quantum-signatures-fips-204-ml-dsa-65",
+     "cells": [
+      "<strong>NIST post-quantum signatures (FIPS 204, ML-DSA-65)</strong>",
+      "The node has an ML-DSA-65 key beside its Ed25519 key and publishes both, each naming its algorithm, so another party can check a hybrid signature that carries one signature by each. The node's own tokens use HMAC-SHA-512 (RFC 7518 HS512), which a quantum computer cannot forge. Limits: the node does not yet sign anything with the ML-DSA key; hybrid signatures on credentials, signed documents and messages between nodes are being built.",
+      "<code>/.well-known/aimeat</code> (<code>public_keys</code>), <code>/.well-known/did.json</code> (<code>#key-pq-1</code>)"
+     ],
+     "plain": "NIST post-quantum signatures (FIPS 204, ML-DSA-65) The node has an ML-DSA-65 key beside its Ed25519 key and publishes both, each naming its algorithm, so another party can check a hybrid signature that carries one signature by each. The node's own tokens use HMAC-SHA-512 (RFC 7518 HS512), which a quantum computer cannot forge. Limits: the node does not yet sign anything with the ML-DSA key; hybrid signatures on credentials, signed documents and messages between nodes are being built. /.well-known/aimeat (public_keys), /.well-known/did.json (#key-pq-1)"
     },
     {
      "slug": "g-21-saml-2-0-scim-2-0-openid-connect",
@@ -5459,6 +5468,6 @@
  "outro": "AIMEAT Feature List. The node version and the day of the review are in the line under the title. The contract is <code>openapi.yaml</code>; the specification is AIMEAT Core 2026-11 (normative since node 4.0.0; RFC v4.0 Core and Platform before it), and the Platform reference describes what the node builds on it; later changes are at <a href=\"/v1/changelog\">the change log</a>.",
  "counts": {
   "groups": 24,
-  "rows": 563
+  "rows": 564
  }
 }

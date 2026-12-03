@@ -20,6 +20,9 @@
  *   - the ARD manifest (/.well-known/ard.json, /.well-known/ai-catalog.json) is routes/ard-manifest.ts, mounted here
  *
  * @version-history
+ *   v1.16.0 — 2026-12-03 — /.well-known/aimeat lists `public_keys`, each naming its algorithm: the
+ *     Ed25519 key and the node's ML-DSA-65 key (post-quantum decision of 2026-12-03). `public_key`
+ *     stays as it was.
  *   v1.15.0 — 2026-11-01 — api-catalog links the DCAT data catalogue (/v1/catalogue/dcat) and anchors the
  *     data package API (/v1/datapackages) and the OData feeds (/v1/odata) to it (plan doc-mvwxcas3dom3, D1.5).
  *   v1.14.0 — 2026-10-27 — The SEP-2127 Server Card at /v1/mcp/server-card (the location the SEP
@@ -83,6 +86,7 @@ import {
 } from '../services/web-bot-auth.js';
 import { aiCatalogRouter } from './ard-manifest.js';
 import { mcpServerCard, SERVER_CARD_MEDIA_TYPE } from '../mcp/server-card.js';
+import { deriveNodeMlDsaKey } from '../auth/node-pq-key.js';
 
 /**
  * RFC 8288 discovery Link headers on every GET/HEAD response, so agents that land on
@@ -133,6 +137,7 @@ export function wellknownRouter(config: AimeatConfig, storage: Storage): Router 
 
   router.get('/.well-known/aimeat', async (_req, res) => {
     const nodeKey = await storage.getNodeKey();
+    const pq = nodeKey ? deriveNodeMlDsaKey(nodeKey.privateKey) : null;
 
     const capsByType = {
       full: ['memory', 'actions', 'work', 'wallet', 'boards', 'federation'],
@@ -152,6 +157,13 @@ export function wellknownRouter(config: AimeatConfig, storage: Storage): Router 
       // protocol_version and profiles from 4.0.0, payment_bindings always (services/core-discovery.ts).
       ...coreDiscoveryFields(config),
       public_key: nodeKey?.publicKey ?? null,
+      // Every signing key of the node, each naming its algorithm: the Ed25519 key above and the
+      // ML-DSA-65 key derived from it (auth/node-pq-key.ts). A hybrid signature carries one
+      // signature by each; a client that knows only Ed25519 keeps reading `public_key`.
+      public_keys: nodeKey && pq ? [
+        { alg: 'Ed25519', public_key: nodeKey.publicKey },
+        { alg: pq.alg, public_key: pq.publicKey, kid: pq.kid },
+      ] : [],
       capabilities: capsByType[config.nodeType],
       features_enabled: descriptor.capabilities,
       federation_settings: descriptor.settings,

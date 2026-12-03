@@ -18,7 +18,7 @@
       "digest": "sha256:20ad21af90fc40a422fece92"
     },
     "2. Accounts and sign-in": {
-      "reviewedOn": "2026-12-01",
+      "reviewedOn": "2026-12-03",
       "watches": [
         "aimeat/src/services/sign-in-policy.ts",
         "aimeat/src/services/external-login.ts",
@@ -41,7 +41,7 @@
         "aimeat/src/services/adult-assurance.ts",
         "aimeat/src/services/vc-issuer.ts"
       ],
-      "digest": "sha256:62c9b25cf4b5da777d036214"
+      "digest": "sha256:f969dfe6f409e3ae4d6ed77b"
     },
     "3. Agents and machine identity": {
       "reviewedOn": "2026-11-28",
@@ -172,7 +172,7 @@
       "digest": "sha256:b0defa429ddc09e74c3430df"
     },
     "9. AI on the node": {
-      "reviewedOn": "2026-12-02",
+      "reviewedOn": "2026-12-03",
       "watches": [
         "aimeat/src/tool-catalog/definitions/living.ts",
         "aimeat/src/tool-catalog/definitions/calibrator.ts",
@@ -198,7 +198,7 @@
         "aimeat/src/tool-catalog/definitions/ai-models.ts",
         "aimeat/src/tool-catalog/definitions/decide.ts"
       ],
-      "digest": "sha256:d79f3d339e4c3957fca70e60"
+      "digest": "sha256:2d2142011e8bd96702c97fc3"
     },
     "10. Apps": {
       "reviewedOn": "2026-12-03",
@@ -392,7 +392,7 @@
       "digest": "sha256:5381b60c0bc4e559dcb188b7"
     },
     "21. Standards the node speaks": {
-      "reviewedOn": "2026-11-25",
+      "reviewedOn": "2026-12-03",
       "watches": [
         "aimeat/security/protocol-versions.json",
         "aimeat/src/routes/wellknown.ts",
@@ -403,7 +403,7 @@
         "aimeat/src/mcp/oauth-metadata.ts",
         "aimeat/src/routes/odata.ts"
       ],
-      "digest": "sha256:8972009a6f06f760858f4bc7"
+      "digest": "sha256:8dc36fa0d70fe6a9b9e9cae1"
     },
     "22. Companion projects": {
       "reviewedOn": "2026-11-23",
@@ -842,7 +842,7 @@
     },
     "2. Accounts and sign-in": {
       "aimeat/src/services/sign-in-policy.ts": "abdf689f004d2cac",
-      "aimeat/src/services/external-login.ts": "699b02d54907389e",
+      "aimeat/src/services/external-login.ts": "1e3ea156832cdff3",
       "aimeat/src/services/oidc-providers.ts": "e784e39b32c1fe2a",
       "aimeat/src/services/two-step-setup.ts": "e8f73c13e7d1f680",
       "aimeat/src/services/passkeys.ts": "91ed59b8f3c114cc",
@@ -1053,7 +1053,7 @@
       "aimeat/src/services/ai/roles.ts": "1f3d081517970758",
       "aimeat/src/services/ai/policy-store.ts": "4f4c8e2abba6f06c",
       "aimeat/src/services/ai/gen-rules-store.ts": "2f8415970c2bfebb",
-      "aimeat/src/services/operator/confirm.ts": "348eaf355869e551",
+      "aimeat/src/services/operator/confirm.ts": "fc9ec7a477477488",
       "aimeat/src/services/ai/allowance.ts": "d77d33042b513f2a",
       "aimeat/src/services/ai/node-model-rules.ts": "270cb40ab665ef61",
       "aimeat/src/services/ai/openrouter-region.ts": "35855149762a3935",
@@ -1311,7 +1311,7 @@
     },
     "21. Standards the node speaks": {
       "aimeat/security/protocol-versions.json": "73305755a3ef4fd2",
-      "aimeat/src/routes/wellknown.ts": "ce51fcd2804c4878",
+      "aimeat/src/routes/wellknown.ts": "468537046b0e265d",
       "aimeat/src/routes/a2a.ts": "76914839c2692535",
       "aimeat/src/routes/agui.ts": "2331f91b0ce3eb0b",
       "aimeat/src/routes/ard-manifest.ts": "36edb39d7da3d3fc",

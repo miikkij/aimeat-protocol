@@ -1,6 +1,6 @@
 # 02 Architecture
 
-> Checked against AIMEAT node 4.3.1 (commit 23712b61a) on 2026-12-02. Maintained with the code: see the README for how.
+> Checked against AIMEAT node 4.4.0 (commit b7e9752f1) on 2026-12-03. Maintained with the code: see the README for how.
 
 This page is for the architect and the network or firewall owner. It names the components a node is made of, the traffic that comes in, every outbound destination the code can reach with the setting that turns it on, the egress guards, the resource figures the repository gives, and what changes between an on-premises and a cloud installation. The outbound tables are written so that you can copy them into a firewall request. How many nodes and processes to run, and what runs beside a node, is on [18 Scope and deployment patterns](18-scope-and-deployment-patterns.md).
 
@@ -67,7 +67,7 @@ Solid lines are always present. Dotted lines exist only when the setting in the 
 | What | Detail | Source |
 |---|---|---|
 | Port | The node: `AIMEAT_PORT` (40050), plain HTTP. Only the proxy may reach it; block it in the firewall | [Production deployment](../operations/production-deployment.md#what-the-node-does-and-does-not-do) |
-| TLS | At the proxy. The node sends `Strict-Transport-Security` when `AIMEAT_BASE_URL` is `https://`, and also `X-Content-Type-Options`, `X-Frame-Options` and `Referrer-Policy`: do not add second copies at the proxy | [Production deployment](../operations/production-deployment.md#what-the-proxy-must-pass-through) |
+| TLS | At the proxy. The node sends `Strict-Transport-Security` when `AIMEAT_BASE_URL` is `https://`, and also `X-Content-Type-Options`, `X-Frame-Options` and `Referrer-Policy`: do not add second copies at the proxy. Offer the post-quantum hybrid key exchange `X25519MLKEM768` first (nginx on OpenSSL 3.5 or later, `ssl_ecdh_curve X25519MLKEM768:X25519:prime256v1:secp384r1`; Caddy 2.10 or later by default), so traffic recorded today cannot be decrypted later by a quantum computer | [Production deployment](../operations/production-deployment.md#post-quantum-key-exchange) |
 | Names | Up to five: the node (`AIMEAT_BASE_URL`), apps (`AIMEAT_APP_HOST`, wildcard `*.apps.<domain>`), portfolios (`AIMEAT_PORTFOLIO_HOST`), companies (`AIMEAT_CO_HOST`), and one page host (`AIMEAT_PAGE_HOST`). The app origin is on by default on the `public` security profile, so the app wildcard needs DNS and a certificate (DNS-01 for a wildcard). Optional: apps' own domains, which owners point at the server; they arrive on a catch-all server block, each with its own certificate from certbot (HTTP-01 on port 80) | [Production deployment](../operations/production-deployment.md#names-and-certificates) |
 | Proxy trust | `AIMEAT_TRUST_PROXY`: a hop count or the proxy's address. The node reads `Host` as sent and does not trust `X-Forwarded-Host` | [Production deployment](../operations/production-deployment.md#what-the-proxy-must-pass-through) |
 | WebSocket | `/v1/realtime/ws`, `/v1/connect/tunnel` (agents' connector tunnel), `/v1/personal/tunnel` (personal nodes). The node closes an upgrade on any other path. Use a long read timeout | [Production deployment](../operations/production-deployment.md#what-the-proxy-must-pass-through), [Connector forward tunnel](../connector-forward-tunnel.md) |

@@ -34,6 +34,7 @@
  *   - POST /dsp/2025-1/transfers/:pid/{start,completion,suspension,termination}
  * @usage app.use(dspRouter(config, storage))
  * @version-history
+ *   2026-12-03 — The participant DID document lists the node's ML-DSA-65 key as `#key-pq-1`.
  *   2026-11-08 — Installs the step that ends a share-offer agreement when the share it stood on ends
  *     (services/dataspace/source-share.ts; secaudit2026nov08 round 14b).
  *   2026-11-04 — The participant is verified by the declared credential strategy
@@ -59,7 +60,7 @@ import {
 import { readTransferFor, requestTransfer, transferMessage } from '../../services/dataspace/transfer.js';
 import { logger } from '../../utils/logger.js';
 import { exportJWK } from 'jose';
-import { getNodeCryptoKeys } from '../../auth/jwt.js';
+import { getNodeCryptoKeys, getNodeMlDsaKey } from '../../auth/jwt.js';
 import { dataspaceDidDocument } from '../../services/dataspace/identity.js';
 import { installSourceShareEnd } from '../../services/dataspace/source-share.js';
 
@@ -108,7 +109,7 @@ export function dspRouter(config: AimeatConfig, storage: Storage): Router {
         if (!config.dataspaceEnabled) { next(); return; }
         try {
             const jwk = await exportJWK(getNodeCryptoKeys().publicKey);
-            res.json(dataspaceDidDocument(config, jwk, config.vcIssuerDid || undefined));
+            res.json(dataspaceDidDocument(config, jwk, config.vcIssuerDid || undefined, getNodeMlDsaKey().publicJwk));
         } catch (err) {
             logger.warn('dataspace: the DID document could not be built', { error: String(err) });
             next();

@@ -20,6 +20,8 @@
  * @structure KEY_FRAGMENT · nodeKeyId · dataspaceDidDocument · signSelfIssuedToken
  * @usage const token = await signSelfIssuedToken(config, participantDid);
  * @version-history
+ *   v1.1.0 — 2026-12-03 — The DID document lists the node's ML-DSA-65 key as `#key-pq-1` beside
+ *     `#key-1` (post-quantum decision of 2026-12-03).
  *   v1.0.0 — 2026-11-01 — Initial (plan doc-mvwxcas3dom3, D8.5).
  */
 import { randomUUID } from 'node:crypto';
@@ -30,6 +32,8 @@ import { DSP_PATH } from './contract.js';
 import { nodeParticipantId } from './settings.js';
 
 export const KEY_FRAGMENT = 'key-1';
+/** The fragment of the node's ML-DSA-65 key, the same as in services/did-document.ts. */
+export const PQ_KEY_FRAGMENT = 'key-pq-1';
 
 /** The verification method id of the node key in its DID document. */
 export const nodeKeyId = (did: string): string => `${did}#${KEY_FRAGMENT}`;
@@ -37,18 +41,25 @@ export const nodeKeyId = (did: string): string => `${did}#${KEY_FRAGMENT}`;
 /** The DID document /.well-known/did.json serves while the dataspace is on. */
 export function dataspaceDidDocument(
     config: Pick<AimeatConfig, 'baseUrl' | 'dataspaceParticipantId'>, publicJwk: JWK, earlierDid?: string,
+    /** The node's ML-DSA-65 key (auth/node-pq-key.ts), listed as `#key-pq-1` with the same relationships. */
+    pqPublicJwk?: { kty: 'AKP'; alg: string; pub: string },
 ): Record<string, unknown> {
     const did = nodeParticipantId(config);
     const kid = nodeKeyId(did);
+    const pqKid = `${did}#${PQ_KEY_FRAGMENT}`;
+    const ids = pqPublicJwk ? [kid, pqKid] : [kid];
     const base = config.baseUrl.replace(/\/+$/, '');
     return {
         '@context': ['https://www.w3.org/ns/did/v1', 'https://w3id.org/security/suites/jws-2020/v1'],
         id: did,
         ...(earlierDid && earlierDid !== did ? { alsoKnownAs: [earlierDid] } : {}),
-        verificationMethod: [{ id: kid, type: 'JsonWebKey2020', controller: did, publicKeyJwk: { kty: publicJwk.kty, crv: publicJwk.crv, x: publicJwk.x } }],
-        authentication: [kid],
-        assertionMethod: [kid],
-        capabilityInvocation: [kid],
+        verificationMethod: [
+            { id: kid, type: 'JsonWebKey2020', controller: did, publicKeyJwk: { kty: publicJwk.kty, crv: publicJwk.crv, x: publicJwk.x } },
+            ...(pqPublicJwk ? [{ id: pqKid, type: 'JsonWebKey2020', controller: did, publicKeyJwk: { kty: pqPublicJwk.kty, alg: pqPublicJwk.alg, pub: pqPublicJwk.pub } }] : []),
+        ],
+        authentication: ids,
+        assertionMethod: ids,
+        capabilityInvocation: ids,
         service: [
             { id: `${did}#dsp`, type: 'DataService', serviceEndpoint: `${base}/.well-known/dspace-version` },
             { id: `${did}#catalog`, type: 'CatalogService', serviceEndpoint: `${base}${DSP_PATH}/catalog` },

@@ -20,6 +20,7 @@
  *     packages with instances, templates, connector tunnel, personal nodes) mount through
  *     flaggedMounts(): switched off, their paths answer 503 FEATURE_DISABLED naming the setting,
  *     not 404 (retires docs/pitfalls.md §79). The site sync route keeps its 404 (test/api-full.ts).
+ *   2026-12-03 — did.json lists the node's ML-DSA-65 key as `#key-pq-1` beside the Ed25519 key.
  *   2026-11-20 — appRefPathMiddleware before the routers: an app named without `.html` in a
  *     `/v1/apps/<owner>/<name>` path reaches the app's routes.
  *   2026-11-20 — valueRouter mounted: GET /v1/organisms/:id/value, the organism's value report.
@@ -324,6 +325,7 @@ import { createEudiwService } from '../services/eudiw.js';
 import { createSdJwtVerifier } from '../services/sd-jwt.js';
 import { createOidcClient, type OidcClient } from '../services/oidc-client.js';
 import { createDidDocumentService } from '../services/did-document.js';
+import { deriveNodeMlDsaKey } from '../auth/node-pq-key.js';
 import { createVcIssuerService } from '../services/vc-issuer.js';
 import { createMyDataReceiptService } from '../services/mydata-receipt.js';
 import { createEmailService } from '../services/email.js';
@@ -728,7 +730,7 @@ export async function mountRoutes(
     if (!nodeKeyPair) return null;
     vcIssuerService.setNodeKeyPair(nodeKeyPair);
     const publicJwk = await vcIssuerService.getPublicJwk();
-    return createDidDocumentService(vcIssuerService.getIssuerDid(), publicJwk);
+    return createDidDocumentService(vcIssuerService.getIssuerDid(), publicJwk, deriveNodeMlDsaKey(nodeKeyPair.privateKey).publicJwk);
   }).catch((err) => { logger.warn('DID Document setup failed', { error: String(err) }); return null; });
   app.get('/.well-known/did.json', async (_req, res, next) => {
     const didDocService = await didDocReady;
