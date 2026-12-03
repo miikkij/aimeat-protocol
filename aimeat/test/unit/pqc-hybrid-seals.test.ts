@@ -57,7 +57,7 @@ describe('the docsign seal is hybrid', () => {
   });
 
   it('a seal from before (Ed25519 only) still verifies', async () => {
-    const { pq: _pq, ...legacy } = await sealStatement(statement, node);
+    const legacy = { ...(await sealStatement(statement, node)), pq: undefined };
     expect(await verifySeal(statement, legacy)).toBe(true);
   });
 
@@ -72,8 +72,7 @@ describe('the docsign seal is hybrid', () => {
     expect(mine).toMatchObject({ sealValid: true, sealByThisNode: true, sealPostQuantum: true, valid: true });
     const [theirs] = await verifyRecordSignatures(ctx, rec(swapped));
     expect(theirs).toMatchObject({ sealByThisNode: false, valid: false });
-    const { pq: _pq, ...legacy } = seal;
-    const [old] = await verifyRecordSignatures(ctx, rec(legacy));
+    const [old] = await verifyRecordSignatures(ctx, rec({ ...seal, pq: undefined }));
     expect(old).toMatchObject({ sealValid: true, sealByThisNode: true, sealPostQuantum: false, valid: true });
   });
 });
