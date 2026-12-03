@@ -37,6 +37,11 @@ describe('parseCatalog', () => {
         expect(r.catalog).not.toHaveProperty('packages');
     });
 
+    it('own-ai is a need of its own: the person\'s assistant over MCP, not a key here', () => {
+        const r = parseCatalog({ ...lattice, requires: [{ kind: 'own-ai', why: { en: 'Your own assistant does the work in a chat.' } }] });
+        expect(r.ok && r.catalog?.requires[0]?.kind).toBe('own-ai');
+    });
+
     it('no catalogue is no error', () => {
         expect(parseCatalog(undefined)).toEqual({ ok: true, catalog: null });
         expect(parseCatalog(null)).toEqual({ ok: true, catalog: null });

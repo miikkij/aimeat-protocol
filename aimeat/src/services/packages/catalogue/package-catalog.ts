@@ -26,6 +26,7 @@
  *   if (!c.ok) return res.status(400).json(error(nodeId, 'INVALID_CATALOG', c.problems.join(' ')));
  * @version-history
  *   v1.0.0 — 2026-12-03 — Initial (wish-sovelluskatalogi-sovellukset-n-kym-oletusrepository-ja-asenn, B2).
+ *   v1.1.0 — 2026-12-03 — The requirement kind `own-ai`: the person's own assistant over MCP, apart from `ai`.
  */
 import type { PackageExpects } from '../compose/package-expects.js';
 
@@ -37,7 +38,12 @@ export type CatalogTexts = { en: string } & Partial<Record<Exclude<CatalogLang, 
 
 export const AUDIENCES = ['person', 'team', 'node'] as const;
 export type CatalogAudience = (typeof AUDIENCES)[number];
-export const REQUIREMENT_KINDS = ['ai', 'mail', 'api-key', 'oauth', 'service'] as const;
+/**
+ * What a package needs from the person. `ai` is an AI key or OpenRouter on this node, which an app calls
+ * (scope ai:use); `own-ai` is the person's own AI assistant connected over MCP, which does the work in a
+ * chat and needs no key here.
+ */
+export const REQUIREMENT_KINDS = ['ai', 'own-ai', 'mail', 'api-key', 'oauth', 'service'] as const;
 export type RequirementKind = (typeof REQUIREMENT_KINDS)[number];
 export const SCREENSHOT_FORMS = ['phone', 'desktop'] as const;
 
