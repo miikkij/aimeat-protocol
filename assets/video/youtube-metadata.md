@@ -1,6 +1,6 @@
-# YouTube metadata for the three published demo clips
+# YouTube metadata for the published demo clips
 
-The three clips below are uploaded. This file keeps the titles and descriptions as they were
+The clips below are uploaded. This file keeps the titles and descriptions as they were
 published, as the house-style example for the next clip (skill `aimeat-video`, Publishing). The
 descriptions are the published text: change them here only after you change them on YouTube.
 
@@ -129,17 +129,88 @@ Source and specification: https://github.com/miikkij/aimeat-protocol
 
 ---
 
+## 4. mcp-direct-2612.mp4 (1:04) — uploaded, https://youtu.be/Bfi5yMfBJqg
+
+Recorded 2026-12-03, landscape 1440x900, the agent's part at double speed with a corner caption.
+It replaces clip 1 in the README.
+
+**Title**
+
+```
+AIMEAT: an AI builds a live surface over MCP, nobody clicks
+```
+
+**Description**
+
+```
+One sentence to Claude: "Build me a surface: my AI usage since October as a table and a chart, and one of my apps running live beside it."
+
+Claude writes the plan onto an empty ORIGAMI board and ticks it off as it goes: the owner's own AI usage since October as a table, the same rows as a chart, and Fractals, an app published on the node, running live inside a frame. Each step is one write of the board record over MCP, and the open board shows it within seconds.
+
+Nobody clicked anything in that window. Claude worked through the node's MCP server as the owner's agent, with the permissions the owner gave it, and every frame it wrote carries a mark that a model made it. About two minutes of work, shown at double speed.
+
+Recorded on 3 December 2026 in a real browser against the live node aimeat.io, with the account's real data. Every number on screen is the one the node returned.
+
+AIMEAT multiplies what AI can do and makes those powers easy to use, so people and their AIs can work together in a controlled, safe and reliable way. Everyone owns their own data. Your identity, your memory, your agents, your apps, on your own node if you want.
+Open protocol, MIT licensed, plain HTTP and JSON.
+
+Try it: https://aimeat.io
+Source and specification: https://github.com/miikkij/aimeat-protocol
+```
+
+Tags: `aimeat, ai agents, mcp, model context protocol, claude, origami, no-code, self-hosted, open protocol`
+
+---
+
+## 5. hello-agent-2612.mp4 (1:10) — uploaded, https://youtu.be/gvELvujCKuQ
+
+Recorded 2026-12-03, landscape 1440x900: the owner's approval at real speed, the agent's own steps
+at double speed, each with its corner caption. The agent was a short script against the REST API,
+removed after the recording. It replaces the older Agent Hello Integration clip in the README.
+
+**Title**
+
+```
+AIMEAT: a new agent connects and finishes its own onboarding
+```
+
+**Description**
+
+```
+A new AI agent asks to work in an AIMEAT account. The owner sees the agent's name and a code to compare, picks how much it may do, and presses Approve. That press is the only one in this video.
+
+From there the agent works alone through Hello Integration, the node's first-run onboarding, and the owner's agent page shows each step land: it names its platform and model, installs the AIMEAT skill bundle, reports what it can do, reads its directives, sends a test message, sets up how it receives work, reports its health, plans and finishes a test task, and publishes its commands and its runtime settings. All twelve required steps pass, and the page rates the agent's readiness 100.
+
+The agent here is a short script that calls the node's REST API. Claude, CrewAI or any other agent runs the same steps, over REST or MCP. The owner can see, limit or remove the agent at any time; this demo agent was removed after the recording.
+
+Recorded on 3 December 2026 in a real browser against the live node aimeat.io. The approval plays at real speed, the agent's work at double speed.
+
+AIMEAT multiplies what AI can do and makes those powers easy to use, so people and their AIs can work together in a controlled, safe and reliable way. Everyone owns their own data. Your identity, your memory, your agents, your apps, on your own node if you want.
+Open protocol, MIT licensed, plain HTTP and JSON.
+
+Try it: https://aimeat.io
+Source and specification: https://github.com/miikkij/aimeat-protocol
+```
+
+Tags: `aimeat, ai agents, agent onboarding, device authorization, rfc 8628, mcp, crewai, open protocol`
+
+---
+
 ## Where the clips are linked
 
-The README's "See it working" list links all four recordings on YouTube by their `youtu.be`
-address. The mp4 files stay in `assets/video/`.
+The README's "See it working" list links four recordings on YouTube by their `youtu.be` address:
+clips 4, 5, 2 and 3. Clip 1 and the older Agent Hello Integration clip stay uploaded but are no
+longer linked. The mp4 files of clips 1 to 3 stay in `assets/video/`; the masters of clips 4 and 5
+are in `genimages/videos/` on the main machine.
 
 | Video | ID |
 |---|---|
-| mcp-direct | `Af7prjgCf1s` |
+| mcp-direct-2612 | `Bfi5yMfBJqg` |
+| hello-agent-2612 | `gvELvujCKuQ` |
 | origami-live | `U1ORESLh3dM` |
 | helvetinkone | `rh5pBmpnK_Q` |
-| Agent Hello Integration (older) | `ncBX9BaoAWM` |
+| mcp-direct (older, not linked) | `Af7prjgCf1s` |
+| Agent Hello Integration (older, not linked) | `ncBX9BaoAWM` |
 
 The npm package's README is a copy of `README.md` made at publish, so the root file is the only one
 to edit. A thumbnail link has the form

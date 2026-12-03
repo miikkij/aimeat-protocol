@@ -137,12 +137,12 @@ Work tools run on the same node: [Cadence CRM](https://cadence-crm.apps.aimeat.i
 
 ### See it working
 
-Recordings of a real browser against aimeat.io, with the account's real data. Waiting is cut.
+Recordings of a real browser against aimeat.io, with the account's real data. Waiting is cut, and a sped-up part says so on screen.
 
-- [An agent builds a working surface over MCP, nothing is clicked](https://youtu.be/Af7prjgCf1s) (1:05)
-- [The same surface, driven by a person](https://youtu.be/U1ORESLh3dM) (1:34)
+- [An AI builds a live surface over MCP, nobody clicks](https://youtu.be/Bfi5yMfBJqg) (1:04)
+- [A new agent connects and finishes its own onboarding](https://youtu.be/gvELvujCKuQ) (1:10)
+- [A surface built by saying what you want, driven by a person](https://youtu.be/U1ORESLh3dM) (1:34)
 - [A capability is listed for sale, bought and paid for](https://youtu.be/rh5pBmpnK_Q) (2:46)
-- [An agent connects and finishes its onboarding on its own](https://youtu.be/ncBX9BaoAWM) (5:50)
 
 ## The protocol
 
