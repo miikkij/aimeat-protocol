@@ -3297,9 +3297,11 @@
     },
     "src/services/skill/records.ts": {
       "reads": {
-        "listAllMemory": 1
+        "listAllMemory": 1,
+        "listAllMemoryByKeyShape": 1,
+        "listAllMemoryMeta": 1
       },
-      "why": "Moved out of skills.ts unchanged on 2026-10-09 (max-file-lines, aiprov E12); reviewed there 2026-09-29 (TARGET-082 V4): listAcrossOwners collects the registry's own records under a skill key prefix, and the bodies it returns pass the reader (skill-reader.ts) in listing, resolve and pinned reads."
+      "why": "Moved out of skills.ts unchanged on 2026-10-09 (max-file-lines, aiprov E12); reviewed there 2026-09-29 (TARGET-082 V4): listAcrossOwners collects the registry's own records under a skill key prefix, and the bodies it returns pass the reader (skill-reader.ts) in listing, resolve and pinned reads. 2026-12-03: manifestsAcrossOwners reads the same registry's manifests by key shape (listAllMemoryByKeyShape), and every caller passes them through the same reader before a summary leaves; listMetaAcrossOwners reads key, owner and timestamps of a skill's version snapshots (no value) to list the version numbers."
     },
     "src/services/skill/refs.ts": {
       "reads": {
@@ -3316,9 +3318,11 @@
     "src/services/skills.ts": {
       "reads": {
         "getMemory": 9,
-        "listMemory": 8
+        "listMemory": 6,
+        "listMemoryKeysByPrefix": 3,
+        "listMemoryMeta": 2
       },
-      "why": "Reviewed 2026-09-29 (TARGET-082 V4), checked: Skill bodies and manifests pass the reader (skill-reader.ts) in listing, resolve and pinned reads; publish, delete, visibility, version lists and links are the node's own. 2026-10-26: publishSkill reads the publisher's own manifest before writing (whether the skill is new to the registry, for the Agent Skills standard's rules) and, with keepFiles, the file records of that same copy to publish them again; a workspace copy is the freshest one its writers made, which the publisher has already passed the workspace read and write rules for. Neither hands content to another caller."
+      "why": "Reviewed 2026-09-29 (TARGET-082 V4), checked: Skill bodies and manifests pass the reader (skill-reader.ts) in listing, resolve and pinned reads; publish, delete, visibility, version lists and links are the node's own. 2026-10-26: publishSkill reads the publisher's own manifest before writing (whether the skill is new to the registry, for the Agent Skills standard's rules) and, with keepFiles, the file records of that same copy to publish them again; a workspace copy is the freshest one its writers made, which the publisher has already passed the workspace read and write rules for. Neither hands content to another caller. 2026-12-03: deleteSkill (workspace) lists addresses alone (listMemoryKeysByPrefix, no value) of the copies it deletes, and the version lists of resolve read meta rows (listMemoryMeta, no value) where they read whole snapshots before."
     },
     "src/services/stored-files/publish.ts": {
       "reads": {
