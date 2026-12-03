@@ -3689,10 +3689,10 @@
      "slug": "g-14-exchange",
      "cells": [
       "<strong>EXCHANGE</strong>",
-      "A marketplace where providers list offerings, buyers post needs, others bid, and an accepted bid becomes a contract. The price comes from the provider, each call is metered against the buyer's budget, and the operator's cut is taken on the way.",
-      "<code>/v1/exchange/*</code>, <code>aimeat_exchange_*</code>"
+      "A marketplace where providers list offerings, buyers post needs, others bid, and an accepted bid becomes a contract. The price comes from the provider, each call is metered against the buyer's budget, and the operator's cut is taken on the way. Before you pay, an offering's detail says whether money paid to its seller is real: <code>money_mode</code> is <code>test</code> when the seller's Stripe key is a test key (a card paid then moves no money), <code>live</code> when it is a live key, and <code>none</code> when the seller cannot take money yet.",
+      "<code>/v1/exchange/*</code>, <code>GET /v1/exchange/offerings/:id</code> (<code>money_mode</code>), <code>aimeat_exchange_*</code>"
      ],
-     "plain": "EXCHANGE A marketplace where providers list offerings, buyers post needs, others bid, and an accepted bid becomes a contract. The price comes from the provider, each call is metered against the buyer's budget, and the operator's cut is taken on the way. /v1/exchange/*, aimeat_exchange_*"
+     "plain": "EXCHANGE A marketplace where providers list offerings, buyers post needs, others bid, and an accepted bid becomes a contract. The price comes from the provider, each call is metered against the buyer's budget, and the operator's cut is taken on the way. Before you pay, an offering's detail says whether money paid to its seller is real: money_mode is test when the seller's Stripe key is a test key (a card paid then moves no money), live when it is a live key, and none when the seller cannot take money yet. /v1/exchange/*, GET /v1/exchange/offerings/:id (money_mode), aimeat_exchange_*"
     },
     {
      "slug": "g-14-odps-product-descriptions",

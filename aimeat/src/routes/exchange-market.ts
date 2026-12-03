@@ -13,6 +13,8 @@
  *   DELETE) · needs (POST/GET/close) · bids (POST/GET/accept) · offeringContext (shared detail/ODPS builder)
  * @usage import { exchangeMarketRouter } from './routes/exchange-market.js'; app.use(exchangeMarketRouter(config, storage));
  * @version-history
+ *   v1.10.0 — 2026-12-03 — The offering detail says `money_mode` (live, test, none): whether money paid
+ *     to the seller now is real, so a listing on a Stripe test key stops reading as real money.
  *   v1.9.1 — 2026-11-20 — POST /v1/exchange/needs and an app-tool offering take `app_id` named without
  *     `.html` (services/app/app-ref-inputs.ts, services/app-tools/manifest-read.ts).
  *   v1.9.0 — 2026-11-01 — A datapackage offering's detail and ODPS document name its pinned Table Schemas,
@@ -58,6 +60,7 @@ import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
 import { requireAuth, requireScope } from '../auth/middleware.js';
 import { success, error } from '../middleware/envelope.js';
+import { sellerMoneyMode } from '../commerce/seller-money-mode.js';
 import { resolveIdentity } from '../utils/gaii.js';
 import { commerceFeePercent } from '../services/marketplace-fee.js';
 import {
@@ -495,9 +498,14 @@ export function exchangeMarketRouter(config: AimeatConfig, storage: Storage): Ro
     const o = await getOffering(storage, str(req.params.id));
     if (!o) return res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'No such offering'));
     const ctx = await offeringContext(o);
+    const psp = (await storage.getMemory(o.providerGhii, 'commerce.psp'))?.value ?? undefined;
     return res.json(success(config.nodeId, {
       offering: presentOffering(config, o, { declaredToll: ctx.tollMorsels }),
       capability: ctx.capability, call_recipe: ctx.callRecipe, stats: ctx.stats,
+      // Whether money paid to this seller now is real, said before the buyer pays: `test` is a Stripe
+      // test key (or the node's test money rail), so a card paid now moves no money; `none` is a seller
+      // who cannot take money yet. The listing said "Real money" on a test key until 2026-12-03.
+      money_mode: sellerMoneyMode(config, psp),
       // Stated before the contract is signed, because every call is charged it. `source` says who set
       // it: the seller (a toll or a morsel-rail amount they declared), or the node's default.
       pacing: {

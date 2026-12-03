@@ -30561,7 +30561,10 @@ paths:
         Everything a human or agent needs to judge fit and integrate: the offering, the capability's
         `input_schema`/`output_schema`, a `call_recipe` (the contract IS the access — you call `POST
         /v1/ext/{ext}/{action}` as yourself, no separate API key), and usage `stats` (reputation). Public.
-        Returns `{ offering, capability, call_recipe, stats, pacing, odps }`. `pacing.toll_morsels` is the
+        Returns `{ offering, capability, call_recipe, stats, money_mode, pacing, odps }`. `money_mode`
+        says, before anyone pays, whether money paid to this seller now is real: `live`, `test` (the
+        seller's Stripe key is a test key, or the node runs its test money rail, so a card paid now
+        moves no money) or `none` (the seller cannot take money yet). `pacing.toll_morsels` is the
         pacing amount each call takes from the consumer's owner, to bound the consumption rate. It is
         not a price: the burn rate's share burns, the contract's operator share goes where the fee
         policy sends it, and the provider's owner gets the rest. Calling your own capability is free.

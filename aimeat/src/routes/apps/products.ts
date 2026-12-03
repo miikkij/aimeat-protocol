@@ -23,6 +23,8 @@
  * @structure appProductsRouter
  * @usage app.use(appProductsRouter(config, storage)) in routes-loader, before the parameterized app routes
  * @version-history
+ *   v1.0.1 — 2026-12-03 — The products' `mode` comes from sellerMoneyMode, the one rule an EXCHANGE
+ *     offering's detail uses too.
  *   v1.0.0 — 2026-12-01 — Initial (wish-stripe-maksujen-nopea-k-ytt-notto-sovelluksiin-maksupohja-ja).
  */
 import { Router, type Request, type Response } from 'express';
@@ -37,9 +39,7 @@ import { requireScopeOrOwnApp } from '../../auth/app-own-gate.js';
 import { resolveGhii } from '../../utils/ghii-resolver.js';
 import { CommerceError } from '../../commerce/errors.js';
 import { PaymentError } from '../../commerce/payment-handlers.js';
-import { sellerKeyMode } from '../../commerce/stripe-handler.js';
-import { getPaymentHandler } from '../../commerce/payment-handlers.js';
-import { TEST_MONEY_HANDLER_ID } from '../../commerce/test-money-handler.js';
+import { sellerMoneyMode } from '../../commerce/seller-money-mode.js';
 import { appDisplayName, resolveAppFilename } from '../../services/app/app-ref.js';
 import { readAppProducts } from '../../services/app/products.js';
 import { shownProduct, setProductsOp, readSalesOp, readSaleCheckOp } from '../../services/app/product-ops.js';
@@ -105,7 +105,6 @@ export function appProductsRouter(config: AimeatConfig, storage: Storage): Route
     if (!app) return;
     const declared = await readAppProducts(storage, app.appId);
     const psp = (await storage.getMemory(app.ownerGhii, 'commerce.psp'))?.value ?? undefined;
-    const key = sellerKeyMode(config, psp);
     const seller = await storage.getGHII(app.ownerGhii);
     res.setHeader('Cache-Control', 'public, max-age=60');
     res.json(success(config.nodeId, {
@@ -113,7 +112,7 @@ export function appProductsRouter(config: AimeatConfig, storage: Storage): Route
       seller: { name: app.owner, display_name: seller?.displayName || app.owner },
       open: !!declared?.open,
       // `test`: the card page takes test cards only and no money moves; a purchase made now is a test purchase.
-      mode: key !== 'none' ? key : getPaymentHandler(TEST_MONEY_HANDLER_ID) ? 'test' : 'none',
+      mode: sellerMoneyMode(config, psp),
       products: (declared?.products ?? []).map(shownProduct),
     }, [
       { description: 'Buy one product, no account needed', method: 'POST', url: `/v1/apps/${app.owner}/${app.filename}/purchases` },

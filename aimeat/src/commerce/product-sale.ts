@@ -40,6 +40,8 @@
  *   useProductPurchase · purchasesForCall · listProductPurchases · endProductPurchasesByCharge ·
  *   sweepProductPurchases · deleteProductPurchasesOfApp · eraseProductPurchasesOf
  * @version-history
+ *   v1.0.1 — 2026-12-03 — sellerInTestMode reads sellerMoneyMode, the rule the products' `mode` and an
+ *     EXCHANGE offering's detail share.
  *   v1.0.0 — 2026-12-01 — Initial (wish-stripe-maksujen-nopea-k-ytt-notto-sovelluksiin-maksupohja-ja).
  */
 import { randomUUID } from 'node:crypto';
@@ -51,6 +53,7 @@ import { getPaymentHandler } from './payment-handlers.js';
 import { STRIPE_CHECKOUT_HANDLER_ID, openStripeCheckout } from './stripe-checkout.js';
 import { TEST_MONEY_HANDLER_ID } from './test-money-handler.js';
 import { sellerKeyMode } from './stripe-handler.js';
+import { sellerMoneyMode } from './seller-money-mode.js';
 import { readAppProducts, listProductAppsOf, type AppProduct } from '../services/app/products.js';
 import { resolveOwnerAppRef, appDisplayName } from '../services/app/app-ref.js';
 import { appKeySegment, equalAppId, canonicalAppId } from '../services/app/record-keys.js';
@@ -167,8 +170,7 @@ function record(p: ProductPurchase) {
 
 /** Whether the seller charges in test mode now: a test key, or no key on a node that runs the test money rail. */
 function sellerInTestMode(config: AimeatConfig, psp: unknown): boolean {
-  const mode = sellerKeyMode(config, psp);
-  return mode === 'test' || (mode === 'none' && !!getPaymentHandler(TEST_MONEY_HANDLER_ID));
+  return sellerMoneyMode(config, psp) === 'test';
 }
 
 function view(p: ProductPurchase, sellerTest: boolean, now = Date.now()): PurchaseView {

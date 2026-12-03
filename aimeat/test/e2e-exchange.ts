@@ -10,6 +10,8 @@
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=exchange
  *   (the .env.test.* file turns on the extensions and the EUR test money handler the money tests need)
  * @version-history
+ *   2026-12-03 — The offering detail's money_mode: test on the seller's Stripe test key, live on a
+ *     live key, and the key itself never in the answer.
  *   2026-11-18 — ODPS v4.2: the document validates whole against the v4.2 schema (the dataAccess and
  *     paymentGateways exclusion and its tripwire are gone), the data holder sits under its language key,
  *     SLA and data quality are named mappings with `default`, and the node stamps 4.2.
@@ -414,6 +416,20 @@ await test('Offering DETAIL exposes the I/O schema, call recipe, and usage stats
   // 'validate' was consumed by the capped consumer (2 calls) + the bid buyer (1 call) → real usage across ≥2 consumers.
   assert(d.stats.totalCalls >= 3, `stats.totalCalls should reflect metered use, got ${d.stats.totalCalls}`);
   assert(d.stats.consumers >= 2, `stats.consumers should count distinct consumers, got ${d.stats.consumers}`);
+});
+
+await test('Offering DETAIL says whether money paid to the seller is real: test on a Stripe test key, live on a live one', async () => {
+  const before = (await json(`/v1/exchange/offerings/${offeringId}`)).body.data;
+  assert(['none', 'test'].includes(before.money_mode), `a seller with no key cannot take real money: ${before.money_mode}`);
+  const store = (key: string) => json('/v1/commerce/payout/stripe', {
+    method: 'PUT', headers: auth(provider.token), body: JSON.stringify({ secret_key: key, webhook_secret: 'whsec_e2e_exchange' }) });
+  assert((await store('sk_test_e2e_exchange_not_used')).status === 200, 'the seller stores a test key');
+  const onTest = (await json(`/v1/exchange/offerings/${offeringId}`)).body.data;
+  assert(onTest.money_mode === 'test', `a test key is test money, not real money: ${onTest.money_mode}`);
+  assert((await store('sk_live_e2e_exchange_not_used')).status === 200, 'the seller stores a live key');
+  const onLive = (await json(`/v1/exchange/offerings/${offeringId}`)).body.data;
+  assert(onLive.money_mode === 'live', `a live key is real money: ${onLive.money_mode}`);
+  assert(!JSON.stringify(onLive).includes('e2e_exchange_not_used'), 'the key itself never leaves');
 });
 
 await test('Offering carries provider USAGE TERMS (derivatives/resale/attribution)', async () => {
