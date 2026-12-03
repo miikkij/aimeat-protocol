@@ -24,6 +24,11 @@
  *   import { pullPackage } from './package-pull.js';
  *   const out = await pullPackage({ storage, config, peers }, caller, { groupId, nodeId });
  * @version-history
+ *   v1.9.0 — 2026-12-03 — `repository: true` pulls from the package repository the node's settings name
+ *     (catalogue/default-repository.ts), with federation off too, and a refresh of a copy from it passes
+ *     the federation switch the same way. A signed request a repository refuses with 401 or 403 is asked
+ *     once more unsigned, which a public package is served to; the attestation check is unchanged
+ *     (wish-sovelluskatalogi-sovellukset-n-kym-oletusrepository-ja-asenn, B1, B4).
  *   v1.8.1 — 2026-10-31 — An unpinned copy (an unverified ZIP import, stored publicKey '') holds no pin:
  *     a pull from the same node under that peer's federation key is not KEY_CHANGED and pins the key,
  *     and the not-newer gate does not read the archive's unchecked instant. `fromUpstream` on such a
@@ -82,6 +87,7 @@ import {
 import { importParsedPackage } from '../compose/package-import.js';
 import { getPackageFor } from '../compose/package-read.js';
 import { signedPackageHeaders } from './package-node-auth.js';
+import { defaultRepository } from '../catalogue/default-repository.js';
 import { logger } from '../../../utils/logger.js';
 import {
     PACKAGE_METADATA_SIGNATURE_PEER_FROM, UNSIGNED_PACKAGE_METADATA_REMOVED_IN, unsignedPackageMetadataAccepted,
@@ -128,6 +134,13 @@ export interface PackagePullInput {
      * package federation off. Set by that service only; no endpoint passes it.
      */
     installSet?: boolean;
+    /**
+     * Pull from the package repository this node's settings name (packageRepositoryUrl, _NodeId,
+     * _PublicKey; catalogue/default-repository.ts): the Apps view's install. Its address and key come
+     * from the settings, never from the request, and it is reached with package federation off, as an
+     * install set's repository is: the operator's settings are that decision already.
+     */
+    repository?: boolean;
 }
 
 export type PackagePullResult =
@@ -203,7 +216,7 @@ export async function pullPackage(
         ok: false, status: 403, code: 'PACKAGE_FEDERATION_DISABLED',
         message: 'This node does not exchange packages with other nodes. An operator turns it on with AIMEAT_PACKAGE_FEDERATION_ENABLED; the repository an install set names is reached without it.',
     };
-    if (federationOff && !input.nodeId && !input.fromUpstream) return federationRefusal;
+    if (federationOff && !input.nodeId && !input.fromUpstream && !input.repository) return federationRefusal;
     // A named node is known before anything else is looked up, so it is answered here too.
     if (federationOff && input.nodeId && !input.installSet && !(await installSetRepositories(storage)).has(input.nodeId)) {
         return federationRefusal;
@@ -222,7 +235,13 @@ export async function pullPackage(
     let source: ResolvedSource;
     // True when source.publicKey is the federation peer record's key (not a pinned one, not tofu).
     let keyFromPeerRecord = false;
-    if (input.fromUpstream) {
+    const repo = defaultRepository(config);
+    if (input.repository) {
+        if (!repo) {
+            return { ok: false, status: 404, code: 'NO_REPOSITORY', message: 'This node names no package repository. An operator sets one with AIMEAT_PACKAGE_REPOSITORY_URL.' };
+        }
+        source = { nodeId: repo.nodeId, baseUrl: repo.url, publicKey: repo.publicKey };
+    } else if (input.fromUpstream) {
         const mine = await getPackageFor(storage, `${groupId.split('::')[0]}::${caller.owner}`, caller.owner);
         const up = mine?.upstream;
         // An unpinned copy (an unverified ZIP import) names a node but holds no key. When that node
@@ -282,7 +301,8 @@ export async function pullPackage(
     }
 
     // 3b. With federation off, only the repository an install set named (step 1).
-    if (federationOff && !input.installSet && !(await installSetRepositories(storage)).has(source.nodeId)) {
+    const fromDefaultRepository = !!repo && source.nodeId === repo.nodeId && source.publicKey === repo.publicKey;
+    if (federationOff && !input.installSet && !fromDefaultRepository && !(await installSetRepositories(storage)).has(source.nodeId)) {
         return federationRefusal;
     }
 
@@ -317,11 +337,19 @@ export async function pullPackage(
     try {
         // Signed as this node, so a package repository can serve a private package to the nodes it
         // is entitled to (package-node-auth.ts). A public package is served whether or not it is.
-        const res = await safeFetch(path, {
+        let res = await safeFetch(path, {
             headers: await signedPackageHeaders(storage, config, groupId, source.nodeId),
             signal: AbortSignal.timeout(timeoutMs),
         });
         const ended = res.status === 403 ? await updatesEnded(res) : null;
+        // A repository that does not hold this node as a peer refuses the signed request before it
+        // looks at the package. A public package is served to anyone, so it is asked for once more
+        // unsigned; the attestation below is checked against the same key either way.
+        // When that fails too, the signed answer stands: it is the one that says why.
+        if (!ended && (res.status === 401 || res.status === 403)) {
+            const unsigned = await safeFetch(path, { signal: AbortSignal.timeout(timeoutMs) });
+            if (unsigned.ok) res = unsigned;
+        }
         if (ended) return { ok: false, status: 403, code: 'UPDATES_ENDED', message: ended };
         if (res.status === 404) {
             return { ok: false, status: 404, code: 'NOT_FOUND', message: `${source.nodeId} does not serve a package "${groupId}" you may read.` };

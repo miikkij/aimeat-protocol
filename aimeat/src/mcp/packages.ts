@@ -23,6 +23,9 @@
  *   aimeat_package_check_updates, aimeat_package_repository, aimeat_package_entitlements.
  * @usage import { registerPackageTools } from './packages.js';
  * @version-history
+ *   2026-12-03 — aimeat_package_repository without node_id reads the catalogue of the repository the
+ *     node's settings name (one line per package, or one package in full with group_id), and
+ *     aimeat_package_pull takes `repository: true` (wish-sovelluskatalogi-sovellukset-n-kym-oletusrepository-ja-asenn).
  *   2026-11-28 — aimeat_package_entitlements: action rebind calls rebindNodeGrants, as POST
  *     /v1/package-entitlements/:nodeId/rebind does, and list names each grant's key state (secaudit2026nov26).
  *   2026-11-13 — aimeat_package_list filters by category, as GET /v1/packages does (unit 3b).
@@ -112,6 +115,7 @@ import { toolError } from './tool-error.js';
 import { setPackageVersionStatus } from '../services/packages/compose/package-create.js';
 import { composeWithPublishGate, composeSetWithPublishGate } from '../services/packages/compose/package-publish-ask.js';
 import { pullPackage, listRepositoryPackages } from '../services/packages/peer/package-pull.js';
+import { catalogueFor, catalogueLine } from '../services/packages/catalogue/default-repository.js';
 import type { PeerInfo } from '../services/federation.js';
 import { nodeContext } from '../services/node/context.js';
 import { resolveGhii } from '../utils/ghii-resolver.js';
@@ -369,7 +373,7 @@ export function registerPackageTools(
             isOperator: false,
         }, {
             groupId: args.group_id, nodeId: args.node_id, sourceUrl: args.source_url,
-            trust: args.trust, version: args.version,
+            trust: args.trust, version: args.version, repository: args.repository === true,
         });
 
         if (!out.ok) {
@@ -546,7 +550,18 @@ export function registerPackageTools(
         });
 
     // What a repository peer serves this node, before pulling one of them.
-    mcp.registerTool('aimeat_package_repository', { description: descriptionFor('aimeat_package_repository'), inputSchema: zodShapeFor('aimeat_package_repository'), annotations: annotationsFor('aimeat_package_repository') }, async ({ node_id }) => {
+    mcp.registerTool('aimeat_package_repository', { description: descriptionFor('aimeat_package_repository'), inputSchema: zodShapeFor('aimeat_package_repository'), annotations: annotationsFor('aimeat_package_repository') }, async ({ node_id, group_id, fresh }) => {
+        // The repository the settings name: the same read GET /v1/package-catalogue makes.
+        if (!node_id) {
+            const cat = await catalogueFor({ storage, config }, ownerOf(), { fresh: fresh === true });
+            if (!cat.ok) return { ...toolError(cat.code, cat.message) };
+            if (group_id) {
+                const one = cat.entries.find(e => e.group_id === group_id);
+                if (!one) return { ...toolError('NOT_FOUND', `The repository's catalogue has no package ${group_id}.`) };
+                return { content: [{ type: 'text' as const, text: JSON.stringify(one) }] };
+            }
+            return { content: [{ type: 'text' as const, text: JSON.stringify({ repository: cat.repository, packages: cat.entries.map(catalogueLine) }) }] };
+        }
         const out = await listRepositoryPackages({ storage, config, peers }, node_id);
         if (!out.ok) return { ...toolError(out.code, out.message) };
         return { content: [{ type: 'text' as const, text: JSON.stringify({ node: out.node, packages: out.packages }) }] };

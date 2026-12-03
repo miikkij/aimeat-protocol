@@ -15,6 +15,7 @@
  *   - loadConfig() (function)
  *   - missingOperatorConfig() / operatorTypeLabel() (helpers)
  * @version-history
+ *   2026-12-03 — packageRepositoryUrl, packageRepositoryNodeId and packageRepositoryPublicKey (AIMEAT_PACKAGE_REPOSITORY_URL, _NODE_ID, _PUBLIC_KEY; default AIMEAT's repository).
  *   2026-11-26 — operatorServices (AIMEAT_OPERATOR_SERVICES, default none; config/operator-services.ts).
  *   2026-12-03 — agentPolicyLevel, agentPolicyAlwaysAsk (AIMEAT_AGENT_POLICY_LEVEL, AIMEAT_AGENT_POLICY_ALWAYS_ASK):
  *     the node's floor for every organism's and workspace's agent policy.
@@ -138,6 +139,7 @@ import { seoDefaults } from './config/site-presence.js';
 import { runtimeConfigFromEnv, siteKvFromEnv } from './config/runtime.js';
 import { extensionLoadDefaults } from './config/extension-load.js';
 import { loadFileSource } from './services/config/loader.js';
+import { DEFAULT_PACKAGE_REPOSITORY } from './config/types-packages.js';
 import { CONFIG_FIELDS, DOT_PATH_TO_ENV } from './services/config/schema.js';
 import { sealedKeysFromEnv } from './services/config/sealing.js';
 
@@ -721,6 +723,10 @@ export function loadConfig(options?: LoadConfigOptions): LoadConfigResult {
     packageFederationEnabled: process.env.AIMEAT_PACKAGE_FEDERATION_ENABLED === 'true',
     packageRepository: process.env.AIMEAT_PACKAGE_REPOSITORY === 'true',
     packagePeerCap: parseInt(process.env.AIMEAT_PACKAGE_PEER_CAP ?? '500', 10),
+    // The default repository of the Apps view (catalogue/default-repository.ts). An empty URL is none.
+    packageRepositoryUrl: (process.env.AIMEAT_PACKAGE_REPOSITORY_URL ?? DEFAULT_PACKAGE_REPOSITORY.url).trim(),
+    packageRepositoryNodeId: (process.env.AIMEAT_PACKAGE_REPOSITORY_NODE_ID || DEFAULT_PACKAGE_REPOSITORY.nodeId).trim(),
+    packageRepositoryPublicKey: (process.env.AIMEAT_PACKAGE_REPOSITORY_PUBLIC_KEY || DEFAULT_PACKAGE_REPOSITORY.publicKey).trim(),
     installSetPath: process.env.AIMEAT_INSTALL_SET || null,
     installSetSecretsPath: process.env.AIMEAT_INSTALL_SET_SECRETS || null,
 

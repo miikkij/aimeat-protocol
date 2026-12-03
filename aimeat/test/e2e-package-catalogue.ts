@@ -1,0 +1,162 @@
+/**
+ * @file test/e2e-package-catalogue.ts
+ * @author Jouni Miikki
+ * SPDX-License-Identifier: MIT
+ * @description E2E for the app catalogue, phase 1 (wish-sovelluskatalogi-sovellukset-n-kym-oletusrepository-ja-asenn,
+ *   B1, B2, B4). The test node is its own package repository: the operator names it in the settings
+ *   with its own node id and key, as a bought node names repository.aimeat.io.
+ *     - a package takes catalogue fields at create, refuses a catalogue that does not check out (400),
+ *       and a new version without one keeps the previous version's;
+ *     - GET /v1/packages/catalogue lists a public package with its catalogue to anyone, no sign-in,
+ *       and never a private one;
+ *     - with no repository named, GET /v1/package-catalogue answers 404 NO_REPOSITORY;
+ *     - a second person reads the catalogue, makes their own copy (pull with repository: true, with
+ *       package federation off) and installs it; the catalogue then says installed, and says update
+ *       when the repository has a newer version;
+ *     - a key in the settings that is not the repository's own is refused before anything is shown
+ *       (REPOSITORY_KEY_MISMATCH), and a pull under it is refused by the attestation check.
+ * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-package-catalogue
+ * @version-history
+ *   v1.0.0 — 2026-12-03 — Initial.
+ */
+import { registerOwner, type RegisteredOwner } from './helpers/owner-login.js';
+
+const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
+const stamp = Date.now();
+
+let passed = 0, failed = 0;
+async function test(name: string, fn: () => Promise<void>) {
+    try { await fn(); passed++; console.log(`  ✅ ${name}`); }
+    catch (err) { failed++; console.error(`  ❌ ${name}: ${(err as Error).message}`); }
+}
+function assert(cond: unknown, msg: string): asserts cond { if (!cond) throw new Error(msg); }
+
+// Runtime assertions below check the HTTP contract at this untyped JSON boundary.
+type Body = Record<string, any>;
+async function call(method: 'GET' | 'POST' | 'PUT', path: string, token?: string, body?: unknown): Promise<{ status: number; body: Body }> {
+    const res = await fetch(BASE + path, {
+        method,
+        headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+        signal: AbortSignal.timeout(60_000),
+    });
+    const text = await res.text();
+    return { status: res.status, body: (res.headers.get('content-type') ?? '').includes('json') ? JSON.parse(text) as Body : { _raw: text } };
+}
+
+console.log('\n=== App catalogue: catalogue fields, the default repository, a free install (B1, B2, B4) ===\n');
+
+let op!: RegisteredOwner, bob!: RegisteredOwner;
+let nodeId = '', nodeKey = '';
+const pkgName = `cat-crm-${stamp}`;
+let groupId = '';
+const catalog = {
+    spec: 'aimeat-apps.catalog/1',
+    name: { en: 'Catalogue CRM', fi: 'Katalogi-CRM' },
+    summary: { en: 'Customers and deals in one place.', fi: 'Asiakkaat ja kaupat yhdessä paikassa.' },
+    about: { en: '## What you get\nA customer list your AI keeps up to date.', fi: '## Mitä saat\nAsiakaslistan, jota tekoälysi pitää ajan tasalla.' },
+    screenshots: [{ src: 'https://example.org/crm-phone.png', form: 'phone' }],
+    demo: 'https://example.org/crm/',
+    audience: ['person', 'team'],
+    category: 'business',
+    requires: [{ kind: 'ai', why: { en: 'Summaries use your AI key or OpenRouter.', fi: 'Tiivistelmät käyttävät tekoälyavaintasi tai OpenRouteria.' } }],
+};
+const components = [{ id: 'csm-main', type: 'csm', label: 'Customers', content: '{"fields":[]}' }];
+const setRepository = (changes: Array<{ path: string; value: string }>) => call('PUT', '/v1/admin/config', op.token, { changes });
+
+await test('Setup: the operator and a second person; the node\'s own id and key', async () => {
+    op = await registerOwner(BASE, `catop${stamp}`);
+    bob = await registerOwner(BASE, `catbob${stamp}`);
+    const card = await call('GET', '/.well-known/aimeat');
+    nodeId = card.body?.data?.node_id; nodeKey = card.body?.data?.public_key;
+    assert(typeof nodeId === 'string' && typeof nodeKey === 'string', `card: ${JSON.stringify(card.body).slice(0, 200)}`);
+});
+
+await test('CATALOG: a catalogue that does not check out is refused, every problem named (400 INVALID_CATALOG)', async () => {
+    const r = await call('POST', '/v1/packages', op.token, {
+        name: `${pkgName}-bad`, visibility: 'public', components,
+        catalog: { name: { fi: 'Vain suomeksi' }, summary: { en: 'x' }, audience: ['everyone'], about: { en: 'about/en.md' }, colour: 'red' },
+    });
+    assert(r.status === 400 && r.body.error?.code === 'INVALID_CATALOG', `bad: ${r.status} ${JSON.stringify(r.body?.error)}`);
+    const msg = String(r.body.error.message);
+    for (const bit of ['catalog.name.en', 'catalog.audience', 'about/en.md', 'catalog.colour']) assert(msg.includes(bit), `the refusal names ${bit}: ${msg}`);
+    const list = await call('GET', '/v1/packages?status=published', op.token);
+    assert(!JSON.stringify(list.body).includes(`${pkgName}-bad`), 'POSITIVE CONTROL, nothing was written');
+});
+
+await test('CATALOG: create keeps the catalogue; a new version without one keeps it too', async () => {
+    const r = await call('POST', '/v1/packages', op.token, { name: pkgName, visibility: 'public', changelog: 'First release.', components, catalog });
+    assert(r.status === 201, `create: ${r.status} ${JSON.stringify(r.body?.error)}`);
+    groupId = r.body.data.packageGroupId;
+    assert(JSON.parse(r.body.data.manifest).catalog?.name?.fi === 'Katalogi-CRM', `manifest: ${r.body.data.manifest}`);
+    const v2 = await call('POST', `/v1/packages/${encodeURIComponent(groupId)}/versions`, op.token, { changelog: 'Second.', status: 'published' });
+    assert(v2.status === 201 && JSON.parse(v2.body.data.manifest).catalog?.demo === 'https://example.org/crm/', `v2: ${v2.status} ${v2.body?.data?.manifest}`);
+});
+
+await test('LISTING: GET /v1/packages/catalogue lists the public package with its catalogue to anyone; a private one never', async () => {
+    const priv = await call('POST', '/v1/packages', op.token, { name: `${pkgName}-private`, components, catalog });
+    assert(priv.status === 201, `private: ${priv.status}`);
+    const r = await call('GET', '/v1/packages/catalogue');
+    assert(r.status === 200, `listing: ${r.status}`);
+    const mine = (r.body.data.packages as Body[]).find(p => p.group_id === groupId);
+    assert(mine?.catalog?.summary?.en === catalog.summary.en && mine.changelog === 'Second.' && mine.price === null, `entry: ${JSON.stringify(mine)}`);
+    assert(mine.parts?.[0]?.type === 'csm', `parts: ${JSON.stringify(mine.parts)}`);
+    assert(!(r.body.data.packages as Body[]).some(p => p.group_id === priv.body.data.packageGroupId), 'a private package is not listed');
+});
+
+await test('NO REPOSITORY: with none named, the reader\'s catalogue is 404 NO_REPOSITORY', async () => {
+    const r = await call('GET', '/v1/package-catalogue', bob.token);
+    assert(r.status === 404 && r.body.error?.code === 'NO_REPOSITORY', `none: ${r.status} ${JSON.stringify(r.body?.error)}`);
+});
+
+await test('WRONG KEY: a key that is not the repository\'s own is refused before anything is shown, and a pull under it fails', async () => {
+    const otherKey = 'A'.repeat(43) + '=';
+    const set = await setRepository([
+        { path: 'packages.repository_url', value: BASE }, { path: 'packages.repository_node_id', value: nodeId },
+        { path: 'packages.repository_public_key', value: otherKey },
+    ]);
+    assert(set.status === 200 && !(set.body?.data?.errors ?? []).length, `settings: ${set.status} ${JSON.stringify(set.body?.error ?? set.body?.data?.errors)}`);
+    const r = await call('GET', '/v1/package-catalogue?fresh=true', bob.token);
+    assert(r.status === 502 && r.body.error?.code === 'REPOSITORY_KEY_MISMATCH', `mismatch: ${r.status} ${JSON.stringify(r.body?.error)}`);
+    const pull = await call('POST', '/v1/federation/packages/pull', bob.token, { group_id: groupId, repository: true });
+    assert(pull.status >= 400 && pull.status < 600 && pull.status !== 404, `pull under the wrong key: ${pull.status} ${JSON.stringify(pull.body?.error)}`);
+    const mine = await call('GET', `/v1/packages/${encodeURIComponent(`${pkgName}::${bob.name}`)}`, bob.token);
+    assert(mine.status === 404, `no copy was written: ${mine.status}`);
+});
+
+await test('INSTALL: the right key; the second person reads the catalogue, makes a copy with federation off, and installs it', async () => {
+    const set = await setRepository([{ path: 'packages.repository_public_key', value: nodeKey }]);
+    assert(set.status === 200 && !(set.body?.data?.errors ?? []).length, `settings: ${set.status} ${JSON.stringify(set.body?.data?.errors)}`);
+    const before = await call('GET', '/v1/package-catalogue?fresh=true', bob.token);
+    assert(before.status === 200, `catalogue: ${before.status} ${JSON.stringify(before.body?.error)}`);
+    const entry = (before.body.data.packages as Body[]).find(p => p.group_id === groupId);
+    assert(entry?.catalog?.name?.en === 'Catalogue CRM' && entry.state.instance_id === null && entry.state.local_group_id === null, `before: ${JSON.stringify(entry?.state)}`);
+
+    const pull = await call('POST', '/v1/federation/packages/pull', bob.token, { group_id: groupId, repository: true });
+    assert(pull.status === 201 && pull.body.data.applied === true, `pull: ${pull.status} ${JSON.stringify(pull.body?.error ?? pull.body?.data)}`);
+    const local = pull.body.data.package.packageGroupId as string;
+    assert(local === `${pkgName}::${bob.name}` && pull.body.data.upstream?.node === nodeId, `copy: ${local} ${JSON.stringify(pull.body.data.upstream)}`);
+    assert(JSON.parse(pull.body.data.package.manifest).catalog?.name?.fi === 'Katalogi-CRM', 'the copy keeps the catalogue');
+
+    const inst = await call('POST', `/v1/packages/${encodeURIComponent(local)}/install`, bob.token, {});
+    assert(inst.status === 201, `install: ${inst.status} ${JSON.stringify(inst.body?.error)}`);
+
+    const after = await call('GET', '/v1/package-catalogue', bob.token);
+    const state = (after.body.data.packages as Body[]).find(p => p.group_id === groupId)?.state;
+    assert(state?.instance_id === inst.body.data.id && state.local_group_id === local && state.update_available === false, `after: ${JSON.stringify(state)}`);
+    const opView = await call('GET', '/v1/package-catalogue', op.token);
+    assert((opView.body.data.packages as Body[]).find(p => p.group_id === groupId)?.state?.instance_id === null, 'the operator\'s own state is theirs, not bob\'s');
+});
+
+await test('UPDATE: a newer version at the repository shows as an update for the person who installed it', async () => {
+    // A version in the same minute gets a "-2" suffix, which sorts after the one before it.
+    const v3 = await call('POST', `/v1/packages/${encodeURIComponent(groupId)}/versions`, op.token, { changelog: 'Third.', status: 'published' });
+    assert(v3.status === 201, `v3: ${v3.status}`);
+    const r = await call('GET', '/v1/package-catalogue?fresh=true', bob.token);
+    const entry = (r.body.data.packages as Body[]).find(p => p.group_id === groupId);
+    assert(entry?.version === v3.body.data.version && entry.state.update_available === true, `update: ${JSON.stringify({ version: entry?.version, state: entry?.state })}`);
+});
+
+await setRepository([{ path: 'packages.repository_url', value: '' }]);
+console.log(`\n${passed} passed, ${failed} failed`);
+process.exit(failed ? 1 : 0);

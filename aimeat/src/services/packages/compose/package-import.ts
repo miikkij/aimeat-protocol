@@ -23,6 +23,8 @@
  *   import { importParsedPackage } from './package-import.js';
  *   const out = await importParsedPackage({ storage, config }, caller, { parsed, via: 'zip' });
  * @version-history
+ *   v1.3.0 — 2026-12-03 — The ZIP's catalogue (manifest.yaml `catalog`) is kept in the manifest record,
+ *     so an import and a pull keep what the Apps view shows (catalogue/package-catalog.ts).
  *   v1.2.1 — 2026-12-03 — The author quota is asked only for a new group: a new version of the
  *     author's own group passes at the ceiling, as POST /versions does (aimeat-apps RELEASE.md Q1).
  *   v1.2.0 — 2026-10-31 — upstreamFromZip lands a known peer's attestation without the metadata
@@ -50,7 +52,7 @@ import {
     type PackageWriteResult, type PackageCreateCaller,
 } from './package-create.js';
 import { emitChange } from '../../event-bus.js';
-import { manifestWithExpects } from './package-expects.js';
+import { manifestOf } from '../catalogue/package-catalog.js';
 
 export interface PackageImportDeps { storage: Storage; config: AimeatConfig }
 
@@ -165,7 +167,7 @@ export async function importParsedPackage(
         status: 'published',
         components: normalizeComponents(parsed.components),
         // What the package needs the installing node to have, which the install checks (package-expects.ts).
-        manifest: manifestWithExpects(parsed.expects ?? { cortex: [], extensions: [], packs: [] }),
+        manifest: manifestOf(parsed.expects ?? { cortex: [], extensions: [], packs: [] }, parsed.catalog ?? null),
         ...(input.upstream ? { upstream: input.upstream } : {}),
         createdAt: now,
         updatedAt: now,

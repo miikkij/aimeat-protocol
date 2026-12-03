@@ -1,0 +1,79 @@
+/**
+ * @file test/unit/package-catalog.test.ts
+ * @description The catalogue fields of a package (services/packages/catalogue/package-catalog.ts): the
+ *   shape of aimeat-apps' catalog.json is taken as it is written, every problem is named at once, the
+ *   catalogue lives in the manifest record beside `expects`, and adding one never loses what else the
+ *   manifest holds.
+ * @usage pnpm exec vitest run test/unit/package-catalog.test.ts
+ * @version-history
+ *   v1.0.0 — 2026-12-03 — Initial.
+ */
+import { describe, it, expect } from 'vitest';
+import { parseCatalog, catalogOf, manifestOf, withCatalog } from '../../src/services/packages/catalogue/package-catalog.js';
+import { expectsOf } from '../../src/services/packages/compose/package-expects.js';
+
+// aimeat-apps' example item (catalogue/sovelluskatalogi-suunnitelma.md), with `about` holding the text.
+const lattice = {
+    spec: 'aimeat-apps.catalog/1',
+    app: 'lattice.html',
+    name: { en: 'Lattice AI Sheets', fi: 'Lattice AI Sheets' },
+    summary: { en: 'Spreadsheets where a cell can ask AI to summarise, sort or translate text.', fi: 'Taulukkolaskenta, jossa solu voi pyytää tekoälyä tiivistämään.' },
+    about: { en: '## What you get\nFormulas that ask AI.', fi: '## Mitä saat\nKaavoja, jotka kysyvät tekoälyltä.' },
+    demo: 'https://lattice-ai-sheets.apps.aimeat.io/',
+    audience: ['team'],
+    category: 'business',
+    requires: [{ kind: 'ai', why: { en: 'AI formulas use your own AI key or OpenRouter.', fi: 'Tekoälykaavat käyttävät omaa avaintasi.' } }],
+    packages: ['yrittajan-peruspaketti'],
+};
+
+describe('parseCatalog', () => {
+    it('takes the catalog.json item as aimeat-apps writes it, and keeps only the catalogue fields', () => {
+        const r = parseCatalog(lattice);
+        expect(r.ok).toBe(true);
+        if (!r.ok) return;
+        expect(r.catalog?.name.fi).toBe('Lattice AI Sheets');
+        expect(r.catalog?.audience).toEqual(['team']);
+        expect(r.catalog).not.toHaveProperty('app');
+        expect(r.catalog).not.toHaveProperty('packages');
+    });
+
+    it('no catalogue is no error', () => {
+        expect(parseCatalog(undefined)).toEqual({ ok: true, catalog: null });
+        expect(parseCatalog(null)).toEqual({ ok: true, catalog: null });
+    });
+
+    it('names every problem at once: English missing, a file path in about, an unknown field, http, a bad kind', () => {
+        const r = parseCatalog({
+            ...lattice, name: { fi: 'Vain suomeksi' }, about: { en: 'about/en.md' }, colour: 'red',
+            demo: 'http://example.org/', audience: ['everyone'], requires: [{ kind: 'money', why: { en: 'x' } }],
+        });
+        expect(r.ok).toBe(false);
+        if (r.ok) return;
+        const all = r.problems.join(' ');
+        for (const bit of ['catalog.name.en', 'about/en.md', 'catalog.colour', 'catalog.demo', 'catalog.audience', 'catalog.requires[0].kind']) {
+            expect(all).toContain(bit);
+        }
+    });
+});
+
+describe('the manifest record', () => {
+    it('holds the catalogue beside the expectations, and reads it back', () => {
+        const c = parseCatalog(lattice);
+        if (!c.ok || !c.catalog) throw new Error('setup');
+        const m = manifestOf({ cortex: ['aimeat-cadence'], extensions: [], packs: [] }, c.catalog);
+        expect(catalogOf(m)?.demo).toBe('https://lattice-ai-sheets.apps.aimeat.io/');
+        expect(expectsOf(m).cortex).toEqual(['aimeat-cadence']);
+        expect(manifestOf({ cortex: [], extensions: [], packs: [] }, null)).toBe('');
+    });
+
+    it('adding or removing a catalogue keeps every other key, and refuses text that is not a JSON object', () => {
+        const c = parseCatalog(lattice);
+        if (!c.ok || !c.catalog) throw new Error('setup');
+        const base = JSON.stringify({ expects: { cortex: ['x'], extensions: [], packs: [] }, note: 'kept' });
+        const added = withCatalog(base, c.catalog)!;
+        expect(JSON.parse(added).note).toBe('kept');
+        expect(catalogOf(added)?.name.en).toBe('Lattice AI Sheets');
+        expect(JSON.parse(withCatalog(added, null)!)).toEqual(JSON.parse(base));
+        expect(withCatalog('a free text manifest', c.catalog)).toBeNull();
+    });
+});

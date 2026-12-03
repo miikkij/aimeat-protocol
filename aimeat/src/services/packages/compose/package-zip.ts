@@ -27,6 +27,9 @@
  *   v1.4.0 — 2026-09-28 — `expects` travels in manifest.yaml (package-expects.ts), written only when
  *     there is some; a ZIP had dropped what the package needs the installing node to have.
  *   v1.5.0 — 2026-09-30 — A `skill` component is written as `components/<id>.json` (its files as JSON).
+ *   v1.6.0 — 2026-12-03 — `catalog` travels in manifest.yaml (catalogue/package-catalog.ts), written
+ *     only when there is one; parseZip checks it and refuses a ZIP whose catalogue does not check out.
+ *     An empty `description` is a description: a package created without one could not be pulled.
  */
 
 import { createHash } from 'node:crypto';
@@ -37,6 +40,7 @@ import type { PackageRecord, PackageComponentType } from '../../../storage/inter
 import { isUnsafeName } from '../../safe-zip.js';
 import { yamlErrorText } from '../../extension/manifest.js';
 import { expectsOf, type PackageExpects } from './package-expects.js';
+import { parseCatalog, catalogOf, type PackageCatalog } from '../catalogue/package-catalog.js';
 
 // ---------------------------------------------------------------------------
 // Types
@@ -91,6 +95,8 @@ export interface ParsedPackage {
   changelog?: string;
   /** What the installing node must have already (package-expects.ts). Empty lists when none. */
   expects?: PackageExpects;
+  /** What the Apps view shows (catalogue/package-catalog.ts), when the package has it. */
+  catalog?: PackageCatalog;
   components: ParsedComponent[];
   /** The serving node's signed statement, if the ZIP carried one. Read, never verified here. */
   attestation?: unknown;
@@ -132,6 +138,7 @@ export async function buildZip(pkg: PackageRecord, attestation?: unknown): Promi
 
     // Build manifest object
     const pkgExpects = expectsOf(pkg.manifest);
+    const pkgCatalog = catalogOf(pkg.manifest);
     const manifest: Record<string, unknown> = {
       'aimeat-package': '1.0',
       name: pkg.name,
@@ -155,6 +162,8 @@ export async function buildZip(pkg: PackageRecord, attestation?: unknown): Promi
       // What the installing node must have already (package-expects.ts); only when there is some,
       // so a package without expectations produces the same manifest bytes as before.
       ...(pkgExpects.cortex.length + pkgExpects.extensions.length + pkgExpects.packs.length > 0 ? { expects: pkgExpects } : {}),
+      // What the Apps view shows (package-catalog.ts); only when there is one, for the same reason.
+      ...(pkgCatalog ? { catalog: pkgCatalog } : {}),
     };
 
     // Append manifest.yaml
@@ -343,7 +352,8 @@ export async function parseZip(buffer: Buffer, options: ZipOptions): Promise<Par
 
   const requiredFields = ['name', 'author', 'version', 'description', 'category'];
   for (const field of requiredFields) {
-    if (!manifest[field]) {
+    // A description may be empty: a package created without one has '', and its own export must import.
+    if (field === 'description' ? typeof manifest[field] !== 'string' : !manifest[field]) {
       throw new ZipValidationError('INVALID_MANIFEST', `manifest.yaml missing required field: ${field}`);
     }
   }
@@ -402,7 +412,13 @@ export async function parseZip(buffer: Buffer, options: ZipOptions): Promise<Par
     }
   }
 
+  // The catalogue is checked as the create body's is: a field that does not check out is an error the
+  // author sees at import, not an empty line on a customer's screen later.
+  const catalog = parseCatalog(manifest.catalog);
+  if (!catalog.ok) throw new ZipValidationError('INVALID_MANIFEST', `manifest.yaml catalog: ${catalog.problems.join(' ')}`);
+
   return {
+    ...(catalog.catalog ? { catalog: catalog.catalog } : {}),
     name: manifest.name as string,
     author: manifest.author as string,
     authorGhii: manifest.authorGhii as string | undefined,

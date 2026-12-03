@@ -24,6 +24,9 @@
  *   const out = await createPackageGroup({ storage, config }, caller, { name, components });
  *   if (!out.ok) return res.status(out.status).json(error(nodeId, out.code, out.message));
  * @version-history
+ *   v1.8.0 — 2026-12-03 — Create and a new version take `catalog`, the fields the Apps view shows
+ *     (catalogue/package-catalog.ts), kept in the manifest record; a version that names none keeps the
+ *     previous version's (wish-sovelluskatalogi-sovellukset-n-kym-oletusrepository-ja-asenn, B2).
  *   v1.7.0 — 2026-10-31 — updatePackageGroup refuses any visibility but private while the group is on
  *     sale to accounts (409 PACKAGE_PRICED; sale/package-account-entitlement.ts saleVisibilityRefusal).
  *   2026-10-31 — updatePackageGroup checks every visibility it writes (`!== undefined`), so an empty
@@ -68,6 +71,24 @@ import { resolveGhii } from '../../../utils/ghii-resolver.js';
 import { checkAudienceWrite, writerAuthOf } from '../../audience-write.js';
 import { emitChange } from '../../event-bus.js';
 import { saleVisibilityRefusal } from '../sale/package-account-entitlement.js';
+import { parseCatalog, catalogOf, withCatalog } from '../catalogue/package-catalog.js';
+
+/**
+ * The manifest record a write stores: `base` with the catalogue the caller sent (`raw`), or, when
+ * they sent none, with the one `base` already holds or else the previous version's. A refusal is
+ * returned, not thrown, like every other refusal here.
+ */
+function manifestWithCatalog(base: string, raw: unknown, previousManifest: string | null): { ok: true; manifest: string } | Extract<PackageWriteResult, { ok: false }> {
+    const parsed = parseCatalog(raw);
+    if (!parsed.ok) return { ok: false, status: 400, code: 'INVALID_CATALOG', message: parsed.problems.join(' ') };
+    const catalog = raw !== undefined ? parsed.catalog : (catalogOf(base) ?? (previousManifest ? catalogOf(previousManifest) : null));
+    if (raw === undefined && (!catalog || catalogOf(base))) return { ok: true, manifest: base };
+    const manifest = withCatalog(base, catalog);
+    if (manifest === null) {
+        return { ok: false, status: 400, code: 'INVALID_MANIFEST', message: 'The manifest is a JSON object when the package has a catalogue, so the catalogue can be kept beside it.' };
+    }
+    return { ok: true, manifest };
+}
 
 /** The per-author ceiling when config carries none. config.packageMaxPerAuthor normally wins. */
 const MAX_PACKAGES_PER_AUTHOR = 100;
@@ -144,6 +165,8 @@ export interface PackageCreateInput {
     status?: string;
     changelog?: string;
     manifest?: string;
+    /** The catalogue fields (package-catalog.ts), checked before anything is written. */
+    catalog?: unknown;
 }
 
 export interface PackageVersionInput {
@@ -153,6 +176,8 @@ export interface PackageVersionInput {
     changelog?: string;
     manifest?: string;
     status?: string;
+    /** Omitted keeps the previous version's catalogue; null removes it. */
+    catalog?: unknown;
 }
 
 export interface PackageStatusInput {
@@ -304,6 +329,9 @@ export async function createPackageGroup(
     const ceiling = checkCeilings(config, components);
     if (ceiling) return ceiling;
 
+    const withCat = manifestWithCatalog(input.manifest ?? '', input.catalog, null);
+    if (!withCat.ok) return withCat;
+
     const quota = await checkAuthorQuota(deps, owner);
     if (quota) return quota;
 
@@ -331,7 +359,7 @@ export async function createPackageGroup(
         visibility,
         status,
         components,
-        manifest: input.manifest ?? '',
+        manifest: withCat.manifest,
         createdAt: now,
         updatedAt: now,
     };
@@ -377,6 +405,9 @@ export async function addPackageVersion(
     const ceiling = checkCeilings(config, components);
     if (ceiling) return ceiling;
 
+    const withCat = manifestWithCatalog(input.manifest ?? anyVersion.manifest, input.catalog, anyVersion.manifest);
+    if (!withCat.ok) return withCat;
+
     const now = new Date().toISOString();
     const record: PackageRecord = {
         id: randomUUID(),
@@ -392,7 +423,7 @@ export async function addPackageVersion(
         visibility: anyVersion.visibility,
         status,
         components,
-        manifest: input.manifest ?? anyVersion.manifest,
+        manifest: withCat.manifest,
         createdAt: now,
         updatedAt: now,
     };

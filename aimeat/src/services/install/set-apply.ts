@@ -34,6 +34,9 @@
  * @usage
  *   const out = await applyInstallSet({ storage, config, peers }, { installSet, secrets, dryRun: true });
  * @version-history
+ *   2026-12-03 — One organism per key: a set whose organism key an earlier set already made joins that
+ *     organism and adds only its own workspaces, when the installer is its creator or admin (decision 10
+ *     of the app catalogue plan; wish-sovelluskatalogi-sovellukset-n-kym-oletusrepository-ja-asenn, B8).
  *   2026-11-20 — An app component's file name comes from htmlFilenameOf (services/app/app-ref.ts): an id
  *     that already ends in `.html` no longer becomes `x.html.html`.
  *   2026-11-15 — linkRepository refuses a repository public_key that is not an Ed25519 public key, or
@@ -581,11 +584,35 @@ async function installPackages(deps: ApplyDeps, set: InstallSet, bundle: Install
 }
 
 /** Each organism of the bundle and its workspaces, under the owner's own names; one made before is reused. */
+/**
+ * The organism an earlier set made under `key` that `owner` runs (creator or admin), with the
+ * workspaces it made there, or null. Another person's organism is never joined: a person's own
+ * install does not add workspaces to a place somebody else runs.
+ */
+async function sharedOrganismOf(storage: Storage, owner: string, key: string, record: AppliedRecord): Promise<AppliedRecord['organisms'][string] | null> {
+    for (const other of await listAppliedSets(storage)) {
+        if (other === record || (other.owner === record.owner && other.bundle.local_group_id === record.bundle.local_group_id)) continue;
+        const made = other.organisms?.[key];
+        if (!made || !(await storage.getOrganism(made.id))) continue;
+        const membership = await storage.getMembership(made.id, owner);
+        if (membership?.status !== 'active' || (membership.role !== 'creator' && membership.role !== 'admin')) continue;
+        return { id: made.id, workspaces: { ...made.workspaces } };
+    }
+    return null;
+}
+
 export async function createOrganisms(deps: ApplyDeps, owner: string, organismNames: Record<string, string>, bundle: InstallBundle, record: AppliedRecord): Promise<void> {
     const { storage, config } = deps;
     const ownerGhii = `${owner}@${config.nodeId}`;
     for (const org of bundle.organisms) {
         let made = record.organisms[org.key];
+        // One organism per key: a set that names a key an earlier set already made joins that organism
+        // and adds only its own workspaces, when the installer runs it (decision 10 of the app catalogue
+        // plan, 2026-12-03). A workspace an earlier set made under the same key is used, not made again.
+        if (!made || !(await storage.getOrganism(made.id))) {
+            const joined = await sharedOrganismOf(storage, owner, org.key, record);
+            if (joined) { made = joined; record.organisms[org.key] = joined; }
+        }
         if (!made || !(await storage.getOrganism(made.id))) {
             const named = organismNames[org.key];
             const out = await createOrganismRecord({ storage, config }, owner, {

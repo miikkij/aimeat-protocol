@@ -5,6 +5,7 @@
  * @description Operating handbook for the v2 `appdev` surface (/v2/mcp/appdev · `aimeat connect serve
  *   --surface appdev`). Self-contained; tool list mirrors MCP_SURFACES.appdev.
  * @version-history
+ *   2026-12-03 — The app catalogue: aimeat_package_repository without node_id, a pull with repository true, `catalog` at publish.
  *   2026-12-03 — The structure-page paragraph states the new-app name rule: clear, descriptive English,
  *     a valid subdomain label, refused otherwise with APP_NAME_INVALID (services/app/new-app-name.ts).
  *   2026-11-28 — The package repository line says a grant is bound to the node's key and names action
@@ -197,6 +198,11 @@ version. \`aimeat_package_compose_set\` makes a set to sell: one package per app
 with the workspaces the apps declare, their crews and your default config. Run it with \`dry_run\` first
 and tell your owner the \`questions\` a buyer will be asked and every \`problem\`. A buyer's AI installs
 the set with \`aimeat_package_install\`, which makes its organism and workspaces for the buyer.
+The app catalogue: \`aimeat_package_repository\` without \`node_id\` lists what the repository this node's
+settings name offers your owner (default AIMEAT's own), with \`group_id\` one package in full; take a free
+one with \`aimeat_package_pull\` (\`group_id\`, \`repository: true\`) and install the \`local_group_id\` it
+answers with \`aimeat_package_install\`. Give a package you publish its catalogue fields with \`catalog\`
+(POST /v1/packages, name, summary and about per language, demo, audience, requires, screenshots).
 A package repository is a peer node that serves private packages to the nodes entitled to them:
 \`aimeat_package_repository\` lists what it serves this node, \`aimeat_package_pull\` takes one, and the
 node's daily check (\`aimeat_package_check_updates\` runs it now) pulls newer versions and updates the

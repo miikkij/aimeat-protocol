@@ -17,6 +17,8 @@
  * @structure packageTools[] -- the shell handler table, registered by tool-call.ts
  * @usage import { packageTools } from './tool-call-defs-packages.js';
  * @version-history
+ *   2026-12-03 — aimeat_package_pull forwards `repository`; aimeat_package_repository without node_id reads
+ *     GET /v1/package-catalogue, one package with group_id (the app catalogue).
  *   2026-11-28 -- aimeat_package_entitlements: action rebind posts node.public_key and node.url to
  *     /v1/package-entitlements/:nodeId/rebind; group_id is asked by the other actions only (secaudit2026nov26).
  *   2026-11-13 -- aimeat_package_list forwards category (unit 3b).
@@ -231,6 +233,7 @@ export const packageTools: ConnectCliToolDefinition[] = [
             source_url: { type: 'string', description: 'A node that is not a peer. Operator only, and only with trust:"tofu".' },
             trust: { type: 'string', enum: ['tofu'], description: 'Accept and pin the key that node publishes. Needed only with source_url.' },
             version: { type: 'string', description: 'A specific version. Defaults to the latest one published there.' },
+            repository: { type: 'boolean', description: 'true: pull from the package repository this node\'s settings name. Needs no node_id.' },
         },
         handler: ({ client }, input) => {
             const body: JsonObject = { group_id: requiredString(input, 'group_id') };
@@ -238,6 +241,7 @@ export const packageTools: ConnectCliToolDefinition[] = [
                 const value = optionalString(input, key);
                 if (value !== undefined) body[key] = value;
             }
+            if (input.repository !== undefined) body.repository = input.repository === true;
             return client.post('/v1/federation/packages/pull', body);
         },
     },
@@ -328,9 +332,21 @@ export const packageTools: ConnectCliToolDefinition[] = [
     },
     {
         name: 'aimeat_package_repository',
-        description: 'List what a package repository peer serves this node: its public packages and the private ones this node is entitled to.',
-        input: { node_id: { type: 'string', required: true, description: 'The repository node, a peer of this node.' } },
-        handler: ({ client }, input) => client.get(`/v1/federation/peers/${encodeURIComponent(requiredString(input, 'node_id'))}/packages`),
+        description: 'List what a package repository offers: without node_id the catalogue of the repository this node\'s settings name, with node_id what that repository peer serves this node.',
+        input: {
+            node_id: { type: 'string', description: 'A repository peer of this node. Leave out for the repository this node\'s settings name.' },
+            group_id: { type: 'string', description: 'Without node_id: one package of the catalogue, answered in full.' },
+            fresh: { type: 'boolean', description: 'Without node_id: read the repository again instead of the copy kept for five minutes.' },
+        },
+        handler: ({ client }, input) => {
+            const nodeId = optionalString(input, 'node_id');
+            if (nodeId) return client.get(`/v1/federation/peers/${encodeURIComponent(nodeId)}/packages`);
+            const q = new URLSearchParams();
+            const groupId = optionalString(input, 'group_id');
+            if (groupId) q.set('group_id', groupId);
+            if (input.fresh === true) q.set('fresh', 'true');
+            return client.get(`/v1/package-catalogue${q.size ? `?${q}` : ''}`);
+        },
     },
     {
         name: 'aimeat_package_entitlements',

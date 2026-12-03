@@ -12,6 +12,8 @@
  * @structure registerFederationPackageRoutes(router, config, storage, peers)
  * @usage import { registerFederationPackageRoutes } from './federation-sync/packages.js';
  * @version-history
+ *   2026-12-03 — POST /v1/federation/packages/pull takes `repository: true`: the package repository the node's
+ *     settings name, the Apps view's install (wish-sovelluskatalogi-sovellukset-n-kym-oletusrepository-ja-asenn, B4).
  *   v1.3.0 — 2026-10-17 — The attestation passes the request's auth to package-read.ts and serves no
  *     'members' or 'organism:<id>' package: those stay on this node's own routes (plan V3.7).
  *   v1.2.0 — 2026-10-05 — Operator checks ask isOperatorCaller/operatorOverride: the operator's agent holding operator:admin passes as on MCP, and a pass in another person's account writes the operator trail (secaudit 2026-10, C2).
@@ -100,12 +102,16 @@ export function registerFederationPackageRoutes(
     // owner's quota and group id. The one operator gate is inside, on the branch that pulls from an
     // address rather than from a peer this node already knows.
     router.post('/v1/federation/packages/pull', requireAuth(), requireScope('packages:write'), async (req, res) => {
-        const { group_id: groupId, node_id: nodeId, source_url: sourceUrl, trust, version } = req.body ?? {};
+        const { group_id: groupId, node_id: nodeId, source_url: sourceUrl, trust, version, repository } = req.body ?? {};
+        if (repository !== undefined && typeof repository !== 'boolean') {
+            res.status(400).json(error(config.nodeId, 'INVALID_INPUT', 'repository is true (the package repository named in this node\'s settings) or left out.'));
+            return;
+        }
 
         const out = await pullPackage({ storage, config, peers }, {
             owner: req.auth!.owner,
             isOperator: await isOperatorCaller(storage, req.auth),
-        }, { groupId, nodeId, sourceUrl, trust, version });
+        }, { groupId, nodeId, sourceUrl, trust, version, repository: repository === true });
 
         if (!out.ok) {
             res.status(out.status).json(error(config.nodeId, out.code, out.message));

@@ -12,6 +12,8 @@
  * @structure packagesTools[] -- catalog entries, folded into definitions.ts
  * @usage import { packagesTools } from './packages.js';
  * @version-history
+ *   2026-12-03 — aimeat_package_pull takes `repository`; aimeat_package_repository takes no node_id for
+ *     the repository the node's settings name, with group_id and fresh (the app catalogue).
  *   2026-11-28 — aimeat_package_entitlements: action `rebind` takes `node` { public_key, url? } (url is
  *     optional in the schema; a grant still needs it), and group_id is asked only by list, grant and
  *     revoke; the description names the node key a grant is bound to (secaudit2026nov26).
@@ -275,6 +277,7 @@ export const packagesTools = [
             source_url: { type: 'string', description: 'A node that is not a peer. Operator only, and only with trust:"tofu".' },
             trust: { type: 'string', enum: ['tofu'], description: 'Accept and pin the key that node publishes. Needed only with source_url.' },
             version: { type: 'string', description: 'A specific version. Defaults to the latest one published there.' },
+            repository: { type: 'boolean', description: 'true: pull from the package repository this node\'s settings name, the one aimeat_package_repository lists without node_id. Needs no node_id.' },
         },
     },
     {
@@ -367,14 +370,16 @@ export const packagesTools = [
     },
     {
         name: 'aimeat_package_repository',
-        description: 'List what a package repository serves this node: its public packages and the private ones this node is entitled to, each with the version its entitlement reaches and when its updates end. The repository must be a peer of this node. Take one with aimeat_package_pull (node_id and group_id), then install it with aimeat_package_install, usually with mode "managed".' + COMPONENT_PACKAGE_KIND,
+        description: 'List what a package repository offers. Without node_id: the catalogue of the repository this node\'s settings name (the Apps view), each package with its name, summary, who it is for, what it needs, its price (null is free) and its state for your owner (installed, update available); give group_id for one package in full, with its presentation, screenshots, demo address and what each app stores. Take one with aimeat_package_pull (group_id and repository: true), then install the local_group_id it answers with aimeat_package_install. With node_id: what that repository peer serves this node, public and the private ones this node is entitled to; take one with aimeat_package_pull (node_id and group_id).' + COMPONENT_PACKAGE_KIND,
         caller: 'agent',
         visibility: agentEverywhere,
         annotations: { title: 'List Repository Packages', readOnlyHint: true, openWorldHint: true },
         scope: 'packages:write',
         surfaces: ['appdev', 'agent'],
         input: {
-            node_id: { type: 'string', required: true, description: 'The repository node, a peer of this node.' },
+            node_id: { type: 'string', description: 'A repository peer of this node. Leave out for the repository this node\'s settings name.' },
+            group_id: { type: 'string', description: 'Without node_id: one package of the catalogue, answered in full.' },
+            fresh: { type: 'boolean', description: 'Without node_id: read the repository again instead of the copy kept for five minutes.' },
         },
     },
     {

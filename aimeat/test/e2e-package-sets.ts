@@ -220,6 +220,23 @@ await test('Installing the set again makes nothing twice', async () => {
     assert(Object.values(r.body.data.record.packages).every((p: any) => p.result === 'present'), `packages present: ${JSON.stringify(r.body.data.record.packages)}`);
 });
 
+// Decision 10 of the app catalogue plan (2026-12-03): one organism per key. A second set naming the same
+// organism key joins the organism the first one made, and its workspace of the same key is the same one.
+// Someone who does not run that organism gets their own (B8).
+await test('A second set with the same organism key joins the buyer\'s organism; another person gets their own (B8)', async () => {
+    const SET2 = `sets-kit2-${stamp}`;
+    const w = await composeSet({ name: SET2, apps: [SHOP, BACK], title: 'Shop kit 2', visibility: 'public', defaults: { [SHOP]: { shop_name: 'Acme' } } });
+    assert(w.status === 201, `second set: ${w.status} ${JSON.stringify(w.body?.error)}`);
+    const install2 = (token: string) => json(`/v1/packages/${encodeURIComponent(`${SET2}::${author}`)}/install`, { method: 'POST', headers: authed(token), body: JSON.stringify({ label: 'Kit 2' }) });
+    const mine = await install2(buyerToken);
+    assert(mine.status === 201, `buyer's second set: ${mine.status} ${JSON.stringify(mine.body?.error)}`);
+    const org2 = mine.body.data.record.organisms.main;
+    assert(org2?.id === record.organisms.main.id, `joined, not a second organism: ${org2?.id} vs ${record.organisms.main.id}`);
+    assert(JSON.stringify(org2.workspaces) === JSON.stringify(record.organisms.main.workspaces), `the same workspace: ${JSON.stringify(org2.workspaces)} vs ${JSON.stringify(record.organisms.main.workspaces)}`);
+    const theirs = await install2(authorToken);
+    assert(theirs.status === 201 && theirs.body.data.record.organisms.main.id !== record.organisms.main.id, `another person's own organism: ${theirs.status} ${JSON.stringify(theirs.body?.data?.record?.organisms ?? theirs.body?.error)}`);
+});
+
 console.log('\nPhase 6 — Refusals');
 
 await test('An agent of the buyer without organism:write cannot install a set that makes organisms', async () => {

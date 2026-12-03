@@ -9,6 +9,7 @@
  *   - mountRoutes(): async entrypoint that registers routers + middleware in the correct order
  *
  * @version-history
+ *   2026-12-03 — packageCatalogueRouter (GET /v1/packages/catalogue, GET /v1/package-catalogue) mounts with packages, before packagesRouter.
  *   2026-12-02 — appComplianceRouter (routes/apps/compliance.ts): what the law still asks of an owner's apps.
  *   2026-12-02 — shellRouter (routes/shell/shell.ts): GET /v1/shell, the shell's reads in one answer.
  *   2026-12-01 — appDomainsRouter (routes/apps/app-domains.ts): an app on its own domain, the operators' list and the certificate task.
@@ -246,6 +247,7 @@ import { setupRouter } from '../routes/setup.js';
 import { extensionsRouter } from '../routes/extensions.js';
 import { cortexRouter } from '../routes/cortex.js';
 import { packagesRouter } from '../routes/packages.js';
+import { packageCatalogueRouter } from '../routes/package-catalogue.js';
 import { instancesRouter } from '../routes/instances.js';
 import { templatesRouter } from '../routes/templates.js';
 import { adminSchedulerRouter } from '../routes/admin/scheduler.js';
@@ -791,8 +793,9 @@ export async function mountRoutes(
   // Packages, Instances & Templates. peers: the import route checks a signature on an uploaded ZIP
   // against the key of the node that signed it, when that node is a peer this one knows.
   flagged.mount({ on: config.packagesEnabled, setting: 'AIMEAT_PACKAGES_ENABLED', feature: 'packages',
-    paths: ['/v1/packages', '/v1/instances', '/v1/install-sets', '/v1/package-install-requests'] },
-  () => [packagesRouter(config, storage, peers), instancesRouter(config, storage, scheduler, peers)]);
+    paths: ['/v1/packages', '/v1/instances', '/v1/install-sets', '/v1/package-install-requests', '/v1/package-catalogue'] },
+  // The catalogue first: packagesRouter's /v1/packages/:groupId would take "catalogue" for a group id.
+  () => [packageCatalogueRouter(config, storage), packagesRouter(config, storage, peers), instancesRouter(config, storage, scheduler, peers)]);
   flagged.mount({ on: config.packagesEnabled && config.templatesEnabled,
     setting: config.packagesEnabled ? 'AIMEAT_TEMPLATES_ENABLED' : 'AIMEAT_PACKAGES_ENABLED', feature: 'package templates',
     paths: ['/v1/templates'] }, () => templatesRouter(config, storage));

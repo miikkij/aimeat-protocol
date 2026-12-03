@@ -378,6 +378,9 @@ export function pinnedEnv(target: RunnerTarget, suite?: string): Record<string, 
         // proves the refusal. Pinned here, not in .env.test.*, because those files are written once
         // per worktree and a new line in the examples never reaches the existing ones.
         AIMEAT_APP_OWED_ON_PUBLISH: process.env.AIMEAT_APP_OWED_ON_PUBLISH ?? 'warn',
+        // No suite reaches AIMEAT's own package repository, the production default. e2e-package-catalogue
+        // names the test node itself as its repository through the admin config, with its own key.
+        AIMEAT_PACKAGE_REPOSITORY_URL: process.env.AIMEAT_PACKAGE_REPOSITORY_URL ?? '',
 
         // ── Features that are opt-in in production and have to be ON to be provable ──
         // Capability publishing is 'disabled' by default in prod, so every capability assertion in

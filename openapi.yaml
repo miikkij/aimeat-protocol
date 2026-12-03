@@ -66279,6 +66279,15 @@ paths:
                   description: Only a published version can be installed.
                 manifest: { type: string, description: 'The package manifest text, stored with the version.' }
                 changelog: { type: string, description: 'What the first version brings, stored with it as a later version keeps its own.' }
+                catalog:
+                  type: object
+                  description: >-
+                    What the Apps view shows (spec aimeat-apps.catalog/1, with `about` holding the text): name,
+                    summary and about per language ({ en, fi, es }, en required), screenshots ([{ src: https,
+                    form: phone | desktop, alt? }]), demo (https), audience (person | team | node, one or more),
+                    category, requires ([{ kind: ai | mail | api-key | oauth | service, why: { en, ... }, name? }]).
+                    Every problem is listed at once in 400 INVALID_CATALOG. Kept in the version's manifest record.
+                  additionalProperties: true
                 components:
                   type: array
                   items:
@@ -67689,6 +67698,7 @@ paths:
                 source_url: { type: string, description: A node that is not a peer. Operator only. }
                 trust: { type: string, enum: [tofu], description: Accept and pin the key that node publishes. }
                 version: { type: string, description: A specific version. Defaults to the latest published there. }
+                repository: { type: boolean, description: 'true: the package repository this node''s settings name (AIMEAT_PACKAGE_REPOSITORY_URL, _NODE_ID, _PUBLIC_KEY), reached with package federation off too; its key is the settings'' key. 404 NO_REPOSITORY when none is named.' }
       responses:
         '201':
           description: The package was stored
@@ -68058,6 +68068,11 @@ paths:
                   enum: [draft, published, beta, archived]
                   default: draft
                 manifest: { type: string, description: 'Absent: the previous version''s manifest.' }
+                catalog:
+                  type: object
+                  nullable: true
+                  description: 'The catalogue fields, as on create. Absent keeps the previous version''s; null removes them.'
+                  additionalProperties: true
                 components:
                   type: array
                   description: Absent keeps the previous version's components.
@@ -68446,6 +68461,47 @@ paths:
         '503':
           $ref: '#/components/responses/FeatureDisabled'
 
+  /v1/packages/catalogue:
+    get:
+      operationId: listPackageCatalogue
+      summary: This node's public package catalogue, for other nodes
+      description: >-
+        Every public, published package once, at its newest version, with its catalogue fields
+        (catalog, or null), changelog, parts (each with its kind; an app with its name, version and
+        public data map) and price (null is free to install). No sign-in: the same packages are
+        served to anyone by GET /v1/packages/{groupId}/export. A node reads it from the repository its
+        settings name for its Apps view (GET /v1/package-catalogue).
+      tags: [Packages]
+      security: []
+      responses:
+        '200':
+          $ref: '#/components/responses/AimeatSuccess'
+  /v1/package-catalogue:
+    get:
+      operationId: readPackageCatalogue
+      summary: The catalogue of the package repository this node's settings name, with your state
+      description: >-
+        The repository named by AIMEAT_PACKAGE_REPOSITORY_URL (default https://repository.aimeat.io),
+        after its node card was checked against the node id and key the settings name. Each package
+        carries `state` for the caller's owner: local_group_id (their copy pulled from there),
+        instance_id, auto_update and update_available. Kept five minutes; `fresh=true` reads again.
+        Install one: POST /v1/federation/packages/pull with repository true, then
+        POST /v1/packages/{local_group_id}/install.
+      tags: [Packages]
+      security:
+        - BearerAuth: []
+      parameters:
+        - { name: fresh, in: query, schema: { type: string, enum: ['true'] } }
+        - { name: group_id, in: query, schema: { type: string }, description: 'One package of the catalogue (404 NOT_FOUND when it has none).' }
+      responses:
+        '200':
+          $ref: '#/components/responses/AimeatSuccess'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          description: NO_REPOSITORY (none named), or NOT_FOUND for a group_id the catalogue does not have
+        '502':
+          description: REPOSITORY_UNREACHABLE, REPOSITORY_NO_CATALOGUE (it runs an older version) or REPOSITORY_KEY_MISMATCH (its card names another node or key than the settings)
   /v1/package-install-requests:
     get:
       operationId: listPackageInstallRequests

@@ -393,7 +393,7 @@ export function packagesRouter(
       return;
     }
 
-    const { name, description, category, tags, visibility, status, components, manifest, changelog } = req.body ?? {};
+    const { name, description, category, tags, visibility, status, components, manifest, changelog, catalog } = req.body ?? {};
 
     // A new group asked to be public asks the publish gate first; on an ask it is created private.
     const gate = packagePublishGate({ storage, config }, callerOf(req, config.nodeId, storage), req.auth?.app, visibility, undefined);
@@ -403,7 +403,7 @@ export function packagesRouter(
     }
     const out = await createPackageGroup({ storage, config }, { owner }, {
       name, description, category, tags, visibility: gate.visibility as string | undefined, status, components, manifest,
-      changelog: typeof changelog === 'string' ? changelog : undefined,
+      changelog: typeof changelog === 'string' ? changelog : undefined, catalog,
     });
     if (!out.ok) {
       res.status(out.status).json(error(config.nodeId, out.code, out.message));
@@ -498,10 +498,10 @@ export function packagesRouter(
       res.status(403).json(error(config.nodeId, 'FORBIDDEN', 'Only operators can publish package versions'));
       return;
     }
-    const { changelog, components, manifest, status } = req.body ?? {};
+    const { changelog, components, manifest, status, catalog } = req.body ?? {};
 
     const out = await addPackageVersion({ storage, config }, { owner }, {
-      groupId, changelog, components, manifest, status,
+      groupId, changelog, components, manifest, status, catalog,
     });
     if (!out.ok) {
       res.status(out.status).json(error(config.nodeId, out.code, out.message));

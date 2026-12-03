@@ -1414,6 +1414,9 @@ const ALL_SUITES = [
     // The TL and NATO label packs: switching, the markings they recognise, and content that only a
     // model on this machine reads (plan doc-mvlftkh9zmc9, C3).
     'test/e2e-classification-packs.ts',
+    // The app catalogue: catalogue fields on a package, the repository the settings name (the test node
+    // itself) and a free install from it (wish-sovelluskatalogi-sovellukset-n-kym-oletusrepository-ja-asenn).
+    'test/e2e-package-catalogue.ts',
     // Owns its node on 28492 and boots one database three times: a new node takes the default audience
     // caps, the same database made a pre-cap node is offered them on the Security page and takes each
     // on the operator's decision, with no content level changed (plan doc-mvdipuyqraas, L5).
