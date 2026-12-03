@@ -11,7 +11,7 @@
  * @version-history
  *   v1.0.0 — 2026-12-03 — Initial (wish-design-book-kortti-n-ytt-syyn-eik-virheviesti-kun-esikatselu).
  */
-import { BASE, test, assert, json, finish } from './helpers/harness.js';
+import { BASE, test, assert, json, expectRefusal, finish } from './helpers/harness.js';
 import { registerOwner } from './helpers/owner-login.js';
 
 const stamp = Date.now().toString(36);
@@ -49,6 +49,13 @@ await test('setup: the app is published and kept, and its genre is proposed whil
     assert(keep.status === 200, `keep ${keep.status}: ${JSON.stringify(keep.body?.error)}`);
     const p = await propose();
     assert(p.status === 201 && p.body.data.status === 'proposed', `propose ${p.status} ${p.body?.data?.status}`);
+});
+
+await test('another owner cannot offer the genre of A\'s app: 403 NOT_YOUR_APP, and the part stays A\'s', async () => {
+    const theirs = await json('/v1/designbook', { method: 'POST', headers: auth(B.token), body: JSON.stringify({ part: { id: `${ID}-b`, kind: 'genre', title: 'Ruled page',
+        summary: 'A ruled page: rows of entries against dates, in ink on paper.',
+        body: { app: { owner: A.name, filename: FILE }, judgement: { reach: 'general', why: 'Any app that keeps rows of entries against dates can start from a ruled page.' } } } }) });
+    expectRefusal(theirs, 403, 'NOT_YOUR_APP');
 });
 
 await test('closed for forking: the owner\'s and another reader\'s list row and part read say why, by code', async () => {
