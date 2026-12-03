@@ -10,6 +10,9 @@
  *   paths (prepublishOnly and the nightly pack-smoke job) write the shrinkwrap before packing.
  * @usage pnpm exec vitest run test/unit/npm-shrinkwrap.test.ts
  * @version-history
+ *   2026-12-03 -- The good tree carries minimatch 11.0.10, and the minimatch cases quote the rules
+ *     package.json now writes (<11.0.8, ^11.0.10; GHSA-c859-jr93-m5j4): the fixture had not followed
+ *     the override, so every case saw two extra violations.
  *   2026-11-21 -- The advisory-floor case quotes hono's override as package.json now writes it,
  *     ^4.13.7 (check:overrides); the case still refuses 4.13.6 for the same rule.
  *   v1.1.0 -- 2026-11-03 -- The good tree carries minimatch 11.0.4 and the parent rule pins ^11.0.1
@@ -43,7 +46,7 @@ function goodTree(): Record<string, Entry> {
         'node_modules/zod': at('4.6.7'),
         'node_modules/cbor-x': at('1.6.8'),
         'node_modules/readdir-glob': at('3.0.0', { dependencies: { minimatch: '^10.2.2' } }),
-        'node_modules/minimatch': at('11.0.4'),
+        'node_modules/minimatch': at('11.0.10'),
         'node_modules/multimatch/node_modules/minimatch': at('3.1.5'),
         'node_modules/qs': at('6.16.1'),
     };
@@ -101,14 +104,14 @@ describe('overrideViolations: a shrinkwrap version that breaks an override is re
         // parent rule speaks.
         const tree = { ...goodTree(), 'node_modules/readdir-glob/node_modules/minimatch': at('12.0.0') };
         expect(overrideViolations(tree, OVERRIDES)).toEqual([
-            'node_modules/readdir-glob reaches node_modules/readdir-glob/node_modules/minimatch 12.0.0; override "readdir-glob@3>minimatch" requires ^11.0.1',
+            'node_modules/readdir-glob reaches node_modules/readdir-glob/node_modules/minimatch 12.0.0; override "readdir-glob@3>minimatch" requires ^11.0.10',
         ]);
     });
 
     it('a minimatch 10.x anywhere in the tree breaks the advisory floor (GHSA-g3hv-75wg-m249)', () => {
         const tree = { ...goodTree(), 'node_modules/@eslint/config-array/node_modules/minimatch': at('10.2.6') };
         expect(overrideViolations(tree, OVERRIDES)).toEqual([
-            'node_modules/@eslint/config-array/node_modules/minimatch is 10.2.6; override "minimatch@>=10.0.0 <11.0.1" requires ^11.0.1',
+            'node_modules/@eslint/config-array/node_modules/minimatch is 10.2.6; override "minimatch@>=10.0.0 <11.0.8" requires ^11.0.10',
         ]);
     });
 
