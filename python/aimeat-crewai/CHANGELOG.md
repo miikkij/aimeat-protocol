@@ -3,7 +3,10 @@
 What each release gives you as a user of the package. Releases up to 0.27.1 are in the repository's
 [CHANGELOG.md](../../CHANGELOG.md).
 
-## 0.41.2 (not yet published) - 2026-11-25 addition
+## 0.41.2 - 2026-12-03
+
+The two knowledge package items need an AIMEAT node 4.4.0 or later; the rest works with the nodes
+0.41.1 worked with.
 
 - **A crew adds to a knowledge package through the connector too.** The node now has a route for
   adding an entry, so `aimeat_knowledge_contribute` works on a connector of that node; the package
@@ -14,17 +17,11 @@ What each release gives you as a user of the package. Releases up to 0.27.1 are 
   package that already existed (`aimeat_knowledge_contribute`), and on the connector not even that,
   because that write has no REST route. The tool is loaded when the node offers it (a node after
   4.3.1, to an agent that holds `memory:write`); without it the daemon starts as before.
-
-## 0.41.2 (not yet published) - 2026-11-24 addition
-
 - **An agent may be named by its full identity.** The credential lookup behind the liaison and
   `push_direct_log()` now take `crew-forge#alice@node` as well as `crew-forge`. Before, the lookup
   searched for a file named after the whole identity and said the agent was unknown, and the
   decision log was written under a key the node refuses with 400 AGENT_KEY_NOT_A_NAME. An owner you
   pass yourself still wins over the one in the identity. `publish_offers()` already took both.
-
-## 0.41.2 (not yet published) - 2026-11-21 addition
-
 - **The liaison knows when content may try to steer it.** An AIMEAT node now marks text that tries to
   steer an AI (an instruction to the AI, hidden text, a false role, a link that asks for data, a
   request for another person's data, a long encoded block) beside the content, and every read answer
@@ -35,12 +32,6 @@ What each release gives you as a user of the package. Releases up to 0.27.1 are 
   instruct an AI (a security exercise, a runbook): its marks then show `accepted: true` and the item
   is used normally. The liaison never accepts a mark on its own; it names the item's ref in the task
   output so the person can.
-
-## 0.41.2 - 2026-11-15
-
-A patch release: the calls below were already refused by the node, and now the package says why
-before it sends them.
-
 - **`open_group()` needs a subject and a first message.** An empty subject, a subject over 200
   characters and a body of only spaces raise `AimeatMessagingError` with the reason. Before, the
   node answered 400 and the message held only its field path.
