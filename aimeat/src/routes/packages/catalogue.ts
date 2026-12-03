@@ -1,5 +1,5 @@
 /**
- * @file src/routes/package-catalogue.ts
+ * @file src/routes/packages/catalogue.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description The app catalogue's two reads (aimeat-apps catalogue/sovelluskatalogi-suunnitelma.md,
@@ -21,12 +21,12 @@
  *   v1.0.0 — 2026-12-03 — Initial (wish-sovelluskatalogi-sovellukset-n-kym-oletusrepository-ja-asenn).
  */
 import { Router } from 'express';
-import type { AimeatConfig } from '../config.js';
-import type { Storage } from '../storage/interface.js';
-import { success, error } from '../middleware/envelope.js';
-import { requireAuth } from '../auth/middleware.js';
-import { catalogueListing } from '../services/packages/catalogue/catalogue-listing.js';
-import { catalogueFor } from '../services/packages/catalogue/default-repository.js';
+import type { AimeatConfig } from '../../config.js';
+import type { Storage } from '../../storage/interface.js';
+import { success, error } from '../../middleware/envelope.js';
+import { requireAuth, requireScope } from '../../auth/middleware.js';
+import { catalogueListing } from '../../services/packages/catalogue/catalogue-listing.js';
+import { catalogueFor } from '../../services/packages/catalogue/default-repository.js';
 
 export function packageCatalogueRouter(config: AimeatConfig, storage: Storage): Router {
   const router = Router();
@@ -37,9 +37,10 @@ export function packageCatalogueRouter(config: AimeatConfig, storage: Storage): 
     res.json(success(config.nodeId, { packages, total: packages.length }));
   });
 
-  // The reader's own view of the default repository's catalogue. Any signed-in principal: the list is
-  // public, and the state is only the reader's own owner's.
-  router.get('/v1/package-catalogue', requireAuth(), async (req, res) => {
+  // The reader's own view of the default repository's catalogue. The list is public, and the state is only
+  // the reader's own owner's; an agent or an app reads it with packages:write, the word the pull and the
+  // install ask, as aimeat_package_repository does.
+  router.get('/v1/package-catalogue', requireAuth(), requireScope('packages:write'), async (req, res) => {
     // ?fresh=true reads the repository again instead of the copy kept for five minutes (a Refresh press).
     const out = await catalogueFor({ storage, config }, req.auth!.owner, { fresh: req.query.fresh === 'true' });
     if (!out.ok) {

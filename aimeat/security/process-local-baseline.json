@@ -1908,6 +1908,14 @@
     "src/services/content/risk-read.ts :: map :: cache": {
       "count": 1,
       "reason": "The rules' marks for a hash are the same in every process; a second process computes its own once."
+    },
+    "src/services/packages/catalogue/default-repository.ts :: map :: cards": {
+      "count": 1,
+      "reason": "The package repository's node card check, kept an hour. A second process reads the card once more; the answer is the same, so nothing breaks, only one more request."
+    },
+    "src/services/packages/catalogue/default-repository.ts :: map :: lists": {
+      "count": 1,
+      "reason": "The repository's catalogue, kept five minutes. A second process reads it once more and gets the same list; a person's own state is read from storage every time."
     }
   }
 }

@@ -13,7 +13,6 @@
  *   - Phase 7: Auth & Validation
  *   - Phase 8: Template Moderation Lifecycle
  * @version-history
- *   2026-12-03 — POST /v1/packages keeps the first version's changelog (aimeat-apps RELEASE.md C1).
  *   2026-11-15 — Audit M214: the exported ZIP is imported by the second owner and must keep the
  *     second version's 3 components and changelog (import mints a new version string by design,
  *     package-import.ts); the ZIP helpers moved unchanged to helpers/package-zip.ts.
@@ -220,23 +219,6 @@ await test('Create package defaults: published and private', async () => {
   assert(status === 201, `Expected 201, got ${status}: ${JSON.stringify(body)}`);
   assert(body.data?.status === 'published', `Expected status=published, got ${body.data?.status}`);
   assert(body.data?.visibility === 'private', `Expected visibility=private, got ${body.data?.visibility}`);
-});
-
-// The first version keeps its changelog, as every later version does. The create body's changelog was
-// never read, so every set's first version reached the repository with an empty one (RELEASE.md C1).
-await test('Create package keeps the changelog of the first version (C1)', async () => {
-  const { status, body } = await json('/v1/packages', {
-    method: 'POST',
-    headers: authed(ownerToken),
-    body: JSON.stringify({
-      name: `${pkgName}-changelog`, changelog: 'First release: the CSM and its fields.',
-      components: [{ id: 'csm-main', type: 'csm', label: 'Main CSM', content: '{"fields":[]}' }],
-    }),
-  });
-  assert(status === 201, `Expected 201, got ${status}: ${JSON.stringify(body)}`);
-  assert(body.data?.changelog === 'First release: the CSM and its fields.', `changelog: ${JSON.stringify(body.data?.changelog)}`);
-  const read = await json(`/v1/packages/${encodeURIComponent(body.data.packageGroupId)}`, { headers: authed(ownerToken) });
-  assert(read.body?.data?.changelog === 'First release: the CSM and its fields.', `stored changelog: ${JSON.stringify(read.body?.data?.changelog)}`);
 });
 
 // The list door has no authentication on it, and it used to pass `?visibility=` straight into a

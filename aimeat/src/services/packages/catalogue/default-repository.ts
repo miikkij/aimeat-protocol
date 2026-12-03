@@ -50,7 +50,9 @@ type Deps = { storage: Storage; config: AimeatConfig };
 const CARD_TTL_MS = 60 * 60_000;
 const LIST_TTL_MS = 5 * 60_000;
 const MAX_LIST_BYTES = 8 * 1024 * 1024;
+// process-local: a second process reads the repository's card once more; nothing is wrong, only one more request.
 const cards = new Map<string, { at: number; ok: true } | { at: number; ok: false; fail: Fail }>();
+// process-local: a second process reads the catalogue once more within five minutes; the same list comes back.
 const lists = new Map<string, { at: number; entries: CatalogueEntry[] }>();
 
 /** Whether the repository's own card names the node id and key the settings name. */

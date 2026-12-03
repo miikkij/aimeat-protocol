@@ -21,6 +21,9 @@
  *   const plan = planPackageConfig(pkg.components, plannedComponents, input.config, { config, owner });
  *   if (!plan.ok) return plan;
  * @version-history
+ *   2026-12-03 — A setting value `{ "$app": "<component id>" }` names an app of the same package, in the
+ *     install's config or as an extension manifest default; the plan writes `<installer>/<its installed name>`
+ *     and refuses a reference to anything but an app of the package (app catalogue plan, B9).
  *   v1.2.0 — 2026-10-09 — mergeExtensionConfig takes the stored extension name: given values that
  *     carry an encrypted wrapper are dropped (stripClientEncryptedValues), and secrets are encrypted
  *     bound to that extension (secrets audit 2026-10-09, finding 1.1).
@@ -51,7 +54,7 @@ export type PackageConfigPlan =
 
 const refuse = (status: number, code: string, message: string): PackageConfigPlan => ({ ok: false, status, code, message });
 
-function extensionFields(content: string, config: AimeatConfig, owner: string): { fields: string[]; secretFields: string[]; hostFields: NetworkHostField[] } | null {
+function extensionFields(content: string, config: AimeatConfig, owner: string): { fields: string[]; secretFields: string[]; hostFields: NetworkHostField[]; appRefDefaults: Record<string, string> } | null {
     let parsed: { manifest?: string; scripts?: Record<string, string> };
     try { parsed = JSON.parse(content); }
     // eslint-disable-next-line aimeat/no-silent-catch -- the exception IS the answer here: the input is not of that shape
@@ -60,7 +63,24 @@ function extensionFields(content: string, config: AimeatConfig, owner: string): 
     if (!built.ok) return null;
     const secretFields = getExtSecretKeys(built.record);
     const plain = Object.keys(built.record.config ?? {}).filter(k => !EXTENSION_RESERVED_KEY.test(k));
-    return { fields: [...new Set([...plain, ...secretFields])], secretFields, hostFields: hostFieldsOf(built.record.config) };
+    const appRefDefaults: Record<string, string> = {};
+    for (const [k, v] of Object.entries(built.record.config ?? {})) {
+        const ref = appRefOf(v);
+        if (ref) appRefDefaults[k] = ref;
+    }
+    return { fields: [...new Set([...plain, ...secretFields])], secretFields, hostFields: hostFieldsOf(built.record.config), appRefDefaults };
+}
+
+/**
+ * A setting value that names an app of the same package, `{ "$app": "<component id>" }`: the app's
+ * installed name is not known when the package is built, so the install writes it
+ * (`<installer>/<registered name>`, the owner/file form an app reference takes). The component id, or null.
+ */
+export function appRefOf(v: unknown): string | null {
+    if (!v || typeof v !== 'object' || Array.isArray(v)) return null;
+    const keys = Object.keys(v);
+    const id = (v as { $app?: unknown }).$app;
+    return keys.length === 1 && typeof id === 'string' && id ? id : null;
 }
 
 /**
@@ -81,6 +101,11 @@ export function planPackageConfig(
     const given = (input ?? {}) as Record<string, unknown>;
     const byId = new Map(components.map(c => [c.id, c]));
     const nameOf = new Map(planned.map(p => [p.componentId, p.registeredAs]));
+    const appIds = new Set(components.filter(c => c.type === 'app').map(c => c.id));
+    /** An app reference as the installed app's owner/file, or a problem naming what it should name. */
+    const resolveRef = (where: string, id: string): { ok: true; value: string } | { ok: false; problem: string } => appIds.has(id)
+        ? { ok: true, value: `${deps.owner}/${nameOf.get(id) ?? id}` }
+        : { ok: false, problem: `${where} names "${id}" with $app, which is not an app of this package (its apps: ${[...appIds].join(', ') || 'none'})` };
 
     const unknownIds = Object.keys(given).filter(id => !byId.has(id));
     if (unknownIds.length) {
@@ -95,7 +120,15 @@ export function planPackageConfig(
             problems.push(`${comp.id}: its config must be an object of field: value`);
             continue;
         }
-        const vals = (values ?? {}) as Record<string, unknown>;
+        const vals: Record<string, unknown> = { ...((values ?? {}) as Record<string, unknown>) };
+        const refProblems: string[] = [];
+        for (const [k, v] of Object.entries(vals)) {
+            const id = appRefOf(v);
+            if (!id) continue;
+            const r = resolveRef(`${comp.id}.${k}`, id);
+            if (r.ok) vals[k] = r.value; else refProblems.push(r.problem);
+        }
+        if (refProblems.length) { problems.push(...refProblems); continue; }
         const registeredAs = nameOf.get(comp.id) ?? comp.id;
 
         if (comp.type === 'app') {
@@ -120,7 +153,7 @@ export function planPackageConfig(
                 if (values !== undefined) problems.push(`${comp.id}: the extension's manifest does not build, so its config cannot be checked`);
                 continue;
             }
-            if (decl.fields.length === 0 && values === undefined) continue;
+            if (decl.fields.length === 0 && values === undefined && Object.keys(decl.appRefDefaults).length === 0) continue;
             const foreign = Object.keys(vals).filter(k => !decl.fields.includes(k));
             if (foreign.length) {
                 problems.push(`${comp.id}: the extension does not declare ${foreign.join(', ')}${decl.fields.length ? ` (it declares ${decl.fields.join(', ')})` : ' (it declares no config)'}`);
@@ -130,6 +163,12 @@ export function planPackageConfig(
             // nothing else, checked here before anything registers (extension-network-hosts.ts).
             const hostProblems: string[] = [];
             const normalized = { ...vals };
+            // A manifest default that names an app of the package is written as that app's installed name.
+            for (const [field, id] of Object.entries(decl.appRefDefaults)) {
+                if (normalized[field] !== undefined) continue;
+                const r = resolveRef(`${comp.id}.${field} (its default)`, id);
+                if (r.ok) normalized[field] = r.value; else hostProblems.push(r.problem);
+            }
             for (const { field } of decl.hostFields) {
                 if (vals[field] === undefined) continue;
                 const parsed = parseHostFieldValue(vals[field]);

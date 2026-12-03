@@ -247,7 +247,7 @@ import { setupRouter } from '../routes/setup.js';
 import { extensionsRouter } from '../routes/extensions.js';
 import { cortexRouter } from '../routes/cortex.js';
 import { packagesRouter } from '../routes/packages.js';
-import { packageCatalogueRouter } from '../routes/package-catalogue.js';
+import { packageCatalogueRouter } from '../routes/packages/catalogue.js';
 import { instancesRouter } from '../routes/instances.js';
 import { templatesRouter } from '../routes/templates.js';
 import { adminSchedulerRouter } from '../routes/admin/scheduler.js';

@@ -5,6 +5,8 @@
  * @description E2E for the app catalogue, phase 1 (wish-sovelluskatalogi-sovellukset-n-kym-oletusrepository-ja-asenn,
  *   B1, B2, B4). The test node is its own package repository: the operator names it in the settings
  *   with its own node id and key, as a bought node names repository.aimeat.io.
+ *     - create keeps the first version's changelog (RELEASE.md C1);
+ *     - an agent without packages:write reads no catalogue (403);
  *     - a package takes catalogue fields at create, refuses a catalogue that does not check out (400),
  *       and a new version without one keeps the previous version's;
  *     - GET /v1/packages/catalogue lists a public package with its catalogue to anyone, no sign-in,
@@ -19,17 +21,11 @@
  * @version-history
  *   v1.0.0 — 2026-12-03 — Initial.
  */
+import { BASE, test, assert, finish } from './helpers/harness.js';
 import { registerOwner, type RegisteredOwner } from './helpers/owner-login.js';
+import { makeAgent } from './helpers/mcp-session.js';
 
-const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const stamp = Date.now();
-
-let passed = 0, failed = 0;
-async function test(name: string, fn: () => Promise<void>) {
-    try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-    catch (err) { failed++; console.error(`  ❌ ${name}: ${(err as Error).message}`); }
-}
-function assert(cond: unknown, msg: string): asserts cond { if (!cond) throw new Error(msg); }
 
 // Runtime assertions below check the HTTP contract at this untyped JSON boundary.
 type Body = Record<string, any>;
@@ -93,6 +89,15 @@ await test('CATALOG: create keeps the catalogue; a new version without one keeps
     assert(v2.status === 201 && JSON.parse(v2.body.data.manifest).catalog?.demo === 'https://example.org/crm/', `v2: ${v2.status} ${v2.body?.data?.manifest}`);
 });
 
+// The create body's changelog was never read, so every set's first version reached the repository with an
+// empty one (aimeat-apps bundles/RELEASE.md C1).
+await test('C1: create keeps the changelog of the first version', async () => {
+    const r = await call('POST', '/v1/packages', op.token, { name: `${pkgName}-changelog`, changelog: 'First release: the CSM.', components });
+    assert(r.status === 201 && r.body.data?.changelog === 'First release: the CSM.', `create: ${r.status} ${JSON.stringify(r.body?.data?.changelog ?? r.body?.error)}`);
+    const read = await call('GET', `/v1/packages/${encodeURIComponent(r.body.data.packageGroupId)}`, op.token);
+    assert(read.body?.data?.changelog === 'First release: the CSM.', `stored: ${JSON.stringify(read.body?.data?.changelog)}`);
+});
+
 await test('LISTING: GET /v1/packages/catalogue lists the public package with its catalogue to anyone; a private one never', async () => {
     const priv = await call('POST', '/v1/packages', op.token, { name: `${pkgName}-private`, components, catalog });
     assert(priv.status === 201, `private: ${priv.status}`);
@@ -102,6 +107,15 @@ await test('LISTING: GET /v1/packages/catalogue lists the public package with it
     assert(mine?.catalog?.summary?.en === catalog.summary.en && mine.changelog === 'Second.' && mine.price === null, `entry: ${JSON.stringify(mine)}`);
     assert(mine.parts?.[0]?.type === 'csm', `parts: ${JSON.stringify(mine.parts)}`);
     assert(!(r.body.data.packages as Body[]).some(p => p.group_id === priv.body.data.packageGroupId), 'a private package is not listed');
+});
+
+await test('SCOPE: an agent without packages:write reads no catalogue state (403); one with it does', async () => {
+    const narrow = await makeAgent(BASE, bob, ['memory:read'], `catnarrow${stamp % 100000}`);
+    const r = await call('GET', '/v1/package-catalogue', narrow.token);
+    assert(r.status === 403, `narrow agent: ${r.status} ${JSON.stringify(r.body?.error)}`);
+    const wide = await makeAgent(BASE, bob, ['packages:write'], `catwide${stamp % 100000}`);
+    const ok = await call('GET', '/v1/package-catalogue', wide.token);
+    assert(ok.status === 404 && ok.body.error?.code === 'NO_REPOSITORY', `POSITIVE CONTROL, the scope reaches the route: ${ok.status} ${JSON.stringify(ok.body?.error)}`);
 });
 
 await test('NO REPOSITORY: with none named, the reader\'s catalogue is 404 NO_REPOSITORY', async () => {
@@ -119,7 +133,7 @@ await test('WRONG KEY: a key that is not the repository\'s own is refused before
     const r = await call('GET', '/v1/package-catalogue?fresh=true', bob.token);
     assert(r.status === 502 && r.body.error?.code === 'REPOSITORY_KEY_MISMATCH', `mismatch: ${r.status} ${JSON.stringify(r.body?.error)}`);
     const pull = await call('POST', '/v1/federation/packages/pull', bob.token, { group_id: groupId, repository: true });
-    assert(pull.status >= 400 && pull.status < 600 && pull.status !== 404, `pull under the wrong key: ${pull.status} ${JSON.stringify(pull.body?.error)}`);
+    assert(pull.status === 401 && pull.body.error?.code === 'INVALID_SIGNATURE', `pull under the wrong key: ${pull.status} ${JSON.stringify(pull.body?.error)}`);
     const mine = await call('GET', `/v1/packages/${encodeURIComponent(`${pkgName}::${bob.name}`)}`, bob.token);
     assert(mine.status === 404, `no copy was written: ${mine.status}`);
 });
@@ -158,5 +172,4 @@ await test('UPDATE: a newer version at the repository shows as an update for the
 });
 
 await setRepository([{ path: 'packages.repository_url', value: '' }]);
-console.log(`\n${passed} passed, ${failed} failed`);
-process.exit(failed ? 1 : 0);
+finish();
