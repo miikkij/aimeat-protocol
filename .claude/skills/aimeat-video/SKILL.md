@@ -38,6 +38,14 @@ video, ten scenes, 2:56).
   (`browser_resize` first). Sign in through the app's own Sign In button: it opens the
   app-grant page on aimeat.io, and the credentials go into `#aimeat-username` /
   `#aimeat-password` there. Apps on their own subdomains share that session afterwards.
+- **When `watch.mjs` films a blank page**, record from the Playwright MCP browser instead: in
+  `browser_run_code_unsafe`, open a new context with `recordVideo` and the MCP page's own
+  `storageState()`, and find that page again in each later call through
+  `page.context().browser().contexts()` (a call's variables do not survive to the next). The
+  headless shell `watch.mjs` launches drew ORIGAMI white and wrote a still every 30 s instead of 5
+  on 2026-12-03; the MCP browser recorded the same board. An app's consent banner is a
+  `cc_cookie` per app origin; a frame on a board loads the app from `<filename>.apps.aimeat.io`,
+  which can differ from the app's own address.
 - **A capture is saved to the repo root by default.** Move it into the project's `src/` at once;
   no scratch files stay in the root.
 
@@ -126,7 +134,8 @@ same link. "Set as instant Premiere" stays off, since a juror opening the link w
 not a waiting room. The description names what is on screen, states that everything is the
 production node with real data and that time jumps are marked, and ends with the two links
 (aimeat.io, the GitHub repo); `assets/video/youtube-metadata.md` holds the house-style
-descriptions of the three published clips. The 30 MB chat upload limit means the file is given
+descriptions of every published clip and says which ones the README links. Public is fine for a
+cut that shows none of those three things (Jouni chose it for both clips of 2026-12-03). The 30 MB chat upload limit means the file is given
 by its path, not attached.
 
 ## Reporting

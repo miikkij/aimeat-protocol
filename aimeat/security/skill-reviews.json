@@ -642,11 +642,11 @@
       "digest": "sha256:e32d3dedc543ee736128a36d"
     },
     "project:aimeat-video": {
-      "reviewedOn": "2026-11-15",
+      "reviewedOn": "2026-12-03",
       "watches": [
         "assets/video/youtube-metadata.md"
       ],
-      "digest": "sha256:dfc669f2ad9fb438b544b8ba",
+      "digest": "sha256:333beebce920ca6278c88753",
       "note": "Its tools (aimeat/scripts/demo-video/) and masters (genimages/) are gitignored and live on the developer's main machine only, so a watch cannot reach them; the tracked file it describes is the house-style metadata of the published clips."
     },
     "project:aimeat-writing": {
@@ -907,7 +907,7 @@
       "aimeat/src/routes/organisms/workspace-ops.ts": "2c7d818d88fc43ee"
     },
     "project:aimeat-video": {
-      "assets/video/youtube-metadata.md": "2be6bc1f45851846"
+      "assets/video/youtube-metadata.md": "f45387eff9b553f1"
     },
     "project:aimeat-writing": {
       "aimeat/src/i18n.ts": "d2d70c782a9c5e45",
