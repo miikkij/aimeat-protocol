@@ -14,6 +14,8 @@
  * @structure readDesignSpecFor · writeDesignSpecFor · writeCriteriaFor · clearDesignSpecFor
  * @usage const out = await writeDesignSpecFor(storage, config, caller, { owner, filename }, req.body);
  * @version-history
+ *   v1.6.1 — 2026-12-03 — `confirm: true` beside an empty markdown ("") confirms too; it was refused
+ *     as a document with no text.
  *   v1.6.0 — 2026-11-28 — The spec read and the criteria write answer `acceptance_state`: accepted or not
  *     at the live version. An open line no longer refuses an update.
  *   v1.5.0 — 2026-11-28 — writeScenariosFor is gone with the node's playtest (Jouni, 2026-11-28).
@@ -99,7 +101,7 @@ export async function writeDesignSpecFor(
   // write below then gets the stored text, which marks the spec current without a new revision.
   // Confirming used to mean sending the whole document back, a few thousand tokens to say "yes".
   let text = body.markdown;
-  if (body.confirm === true && (text === undefined || text === null)) {
+  if (body.confirm === true && (text === undefined || text === null || text === '')) {
     const stored = await readAppDesignSpec(storage, found.appId);
     if (!stored) return refuse(400, 'INVALID_INPUT', 'There is no design spec to confirm: write it with markdown first.');
     text = stored.markdown;

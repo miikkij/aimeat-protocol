@@ -7,6 +7,8 @@
  *   caller as data: one refusal and one success per family, with the route's status and code.
  * @usage cd aimeat && pnpm exec vitest run test/unit/app-manage-shared-services.test.ts
  * @version-history
+ *   v1.1.0 — 2026-12-03 — spec_set through appManageMemberAction (the node MCP's own call) with
+ *     confirm: true and no markdown marks the stored spec current for the version now published.
  *   v1.0.0 — 2026-10-05 — Initial (secaudit 2026-10, M6).
  */
 import { describe, it, expect } from 'vitest';
@@ -20,6 +22,8 @@ import { archiveAuditFor, setAuditKeep } from '../../src/services/app/audit-keep
 import { setAppBuilder } from '../../src/services/app/dev-grant-ops.js';
 import { readDesignSpecFor, writeDesignSpecFor, clearDesignSpecFor } from '../../src/services/app/design-spec-ops.js';
 import { putDevGrant, APP_DEV_LEVELS } from '../../src/services/app/dev-grant.js';
+import { readAppDesignSpec } from '../../src/services/app/design-spec.js';
+import { appManageMemberAction } from '../../src/mcp/app-manage-members.js';
 
 const NODE = 'm6-test';
 const config = { nodeId: NODE, baseUrl: 'http://localhost:40050', appAuditKeepDefault: 0, appOriginEnabled: false } as AimeatConfig;
@@ -114,5 +118,35 @@ describe('design spec: writeDesignSpecFor and clearDesignSpecFor', () => {
     expect(!removal.ok && removal.message).toMatch(/Only the app owner removes the design spec/);
     const cleared = await clearDesignSpecFor(s, config, agentOf('alice'), club);
     expect(cleared.ok && cleared.data).toEqual({ removed: true });
+  });
+});
+
+describe('design spec over the node MCP: aimeat_app_manage spec_set with confirm', () => {
+  /** Publish version `n` of club.html, so the spec written at version 1 is stale. */
+  async function publish(s: Storage, n: number): Promise<void> {
+    await s.createApp({
+      ownerGaii: `alice@${NODE}`, ownerName: 'alice', filename: 'club.html', versionNumber: n,
+      manifest: { name: 'club', description: 'fixture', version: String(n), category: 'tool', tags: [], authorDisplay: 'alice', usesCortex: [] },
+      mimeType: 'text/html', size: 4, data: Buffer.from('test'), createdAt: new Date().toISOString(),
+    });
+  }
+
+  it.each([{}, { markdown: '' }])('marks the stored spec current for the new version without the text (%j)', async (extra) => {
+    const s = await world();
+    expect((await writeDesignSpecFor(s, config, agentOf('alice'), club, { markdown: '# Club\n\nWhat it is for.' })).ok).toBe(true);
+    await publish(s, 2);
+    const out = await appManageMemberAction(s, config, agentOf('alice'), 'spec_set', { filename: 'club.html', confirm: true, ...extra });
+    expect(out?.isError, out?.content[0]?.text).toBeFalsy();
+    const data = JSON.parse(out!.content[0]!.text) as { unchanged: boolean; app_version: number };
+    expect(data).toMatchObject({ unchanged: true, app_version: 2 });
+    const stored = await readAppDesignSpec(s, 'alice/club.html');
+    expect(stored).toMatchObject({ version: 2, revision: 1, markdown: '# Club\n\nWhat it is for.\n' });
+  });
+
+  it('refuses confirm when there is no spec to confirm', async () => {
+    const s = await world();
+    const out = await appManageMemberAction(s, config, agentOf('alice'), 'spec_set', { filename: 'club.html', confirm: true });
+    expect(out?.isError).toBe(true);
+    expect(out?.content[0]?.text).toMatch(/no design spec to confirm/);
   });
 });

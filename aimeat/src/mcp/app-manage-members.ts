@@ -16,6 +16,9 @@
  * @structure appManageMemberAction(storage, config, caller, action, args, publishingApp?) → ToolAnswer | null
  * @usage const out = await appManageMemberAction(storage, config, caller, action, args, publishingApp); if (out) return out;
  * @version-history
+ *   v1.12.1 — 2026-12-03 — spec_set passes `confirm` to writeDesignSpecFor; it was dropped, so
+ *     confirm: true without markdown was refused with "markdown is required". Every other action's
+ *     pick was compared with its field list in tool-catalog/definitions/app-manage.ts.
  *   v1.11.0 — 2026-11-28 — rollback passes `publishingApp`, the app a role-'app' bearer names, to
  *     rollbackAppFor (secaudit2026nov26).
  *   v1.10.1 — 2026-11-28 — criteria_set passes `still_hold` to writeCriteriaFor.
@@ -160,7 +163,7 @@ export async function appManageMemberAction(
     case 'spec':
       return opAnswer(await readDesignSpecFor(storage, config, caller, ref));
     case 'spec_set':
-      return opAnswer(await writeDesignSpecFor(storage, config, caller, ref, pick(args, ['markdown', 'expected_revision'])));
+      return opAnswer(await writeDesignSpecFor(storage, config, caller, ref, pick(args, ['markdown', 'confirm', 'expected_revision'])));
     case 'spec_clear':
       return opAnswer(await clearDesignSpecFor(storage, config, caller, ref));
     case 'criteria_set':
