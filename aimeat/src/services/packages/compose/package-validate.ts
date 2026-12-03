@@ -46,7 +46,8 @@ import { validateSkillFiles, SkillValidationError } from '../../skill/md.js';
 import { skillFileBytes } from '../../skill/files.js';
 import { bundleOfComponents } from '../../install/set-spec.js';
 import { checkWorkspaceManifest } from '../../workspace/provision.js';
-import { planPackageConfig, extensionPartsOf } from './package-config.js';
+import { planPackageConfig } from './package-config.js';
+import { extensionPartsOf } from '../../extension/component-content.js';
 
 /** Every component type a package may carry. A Record, so a new PackageComponentType fails to compile here. */
 const TYPES: Record<PackageComponentType, true> = {
@@ -160,6 +161,7 @@ async function appProblems(deps: PackageValidateDeps, id: string, html: string, 
 /** An extension component: the manifest builder the registrar calls, the stored name, and the ODPS ceilings. */
 function extensionProblems(deps: PackageValidateDeps, opts: PackageValidateOptions, id: string, content: string): string[] {
     const parts = extensionPartsOf(content);
+    if (parts.sharedProblem) return [`${label(id)}: ${parts.sharedProblem}`];
     const built = buildExtensionRecordFromManifest(parts.manifest ?? '', parts.scripts ?? {}, deps.config, opts.owner, new Date().toISOString(), false);
     if (!built.ok) return [`${label(id)}: the extension manifest does not build: ${built.code}: ${built.message}`];
     // The install registers it as {package}-{installer}-{8 hex}-{component id} (package-install.ts

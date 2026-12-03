@@ -18,7 +18,7 @@
       "reason": "SEEDED 2026-10-16 from the directives in place that day, NOT RE-READ — each directive carries the reason its author wrote after `--` on its own line; this entry only records how many findings they suppress, so that adding one is a visible change."
     },
     "src/services/component/registrar.ts": {
-      "count": 5,
+      "count": 3,
       "reason": "SEEDED 2026-10-16 from the directives in place that day, NOT RE-READ — each directive carries the reason its author wrote after `--` on its own line; this entry only records how many findings they suppress, so that adding one is a visible change."
     },
     "src/services/docsign/cms-verify.ts": {
@@ -242,7 +242,7 @@
       "reason": "SEEDED 2026-10-16 from the directives in place that day, NOT RE-READ — each directive carries the reason its author wrote after `--` on its own line; this entry only records how many findings they suppress, so that adding one is a visible change."
     },
     "src/services/packages/install/package-capabilities.ts": {
-      "count": 2,
+      "count": 1,
       "reason": "SEEDED 2026-10-16 from the directives in place that day, NOT RE-READ — each directive carries the reason its author wrote after `--` on its own line; this entry only records how many findings they suppress, so that adding one is a visible change."
     },
     "src/services/packages/install/package-memory-component.ts": {
@@ -713,10 +713,6 @@
       "count": 1,
       "reason": "SEEDED 2026-10-16 from the directives in place that day, NOT RE-READ — each directive carries the reason its author wrote after `--` on its own line; this entry only records how many findings they suppress, so that adding one is a visible change."
     },
-    "src/services/packages/compose/package-config.ts": {
-      "count": 1,
-      "reason": "SEEDED 2026-10-16 from the directives in place that day, NOT RE-READ — each directive carries the reason its author wrote after `--` on its own line; this entry only records how many findings they suppress, so that adding one is a visible change."
-    },
     "src/services/packages/compose/package-expects.ts": {
       "count": 1,
       "reason": "SEEDED 2026-10-16 from the directives in place that day, NOT RE-READ — each directive carries the reason its author wrote after `--` on its own line; this entry only records how many findings they suppress, so that adding one is a visible change."
@@ -804,6 +800,10 @@
     "public/views/profile/kyc/fill.js": {
       "count": 1,
       "reason": "Read 2026-11-19: JSON.parse of the answer a person pasted from their own AI. A text that is not JSON tries the next form (a fenced block, then the first {...}); when none parses, the page tells the person in a sentence and keeps the text. The failure is the expected answer, not a fault to trace."
+    },
+    "src/services/extension/component-content.ts": {
+      "count": 1,
+      "reason": "2026-12-03: the one parse of a package's extension component content, which is JSON { manifest, scripts, shared } or the manifest text itself; the parse error is that answer. It replaces four copies (registrar.ts two, package-config.ts, package-capabilities.ts)."
     }
   }
 }

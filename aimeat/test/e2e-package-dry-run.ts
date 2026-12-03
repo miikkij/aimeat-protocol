@@ -90,6 +90,14 @@ await test('a valid body with dry_run answers ok:true and the record without con
     assert(got.status === 404, `the package was written: ${got.status}`);
 });
 
+// An extension may carry its common code once as `shared` (B10); a `shared` that is not one text is named.
+await test('an extension component whose `shared` is not one text is a problem of the dry run', async () => {
+    const ext = [{ id: 'ext-main', type: 'extension', label: 'Ext', content: JSON.stringify({ manifest: 'metadata: { name: x }', shared: 42, scripts: {} }) }];
+    const r = await call('POST', '/v1/packages', alice.token, { name: `${validName}-shared`, components: ext, dry_run: true });
+    assert(r.status === 200 && r.body.data?.ok === false, `got ${r.status} ${JSON.stringify(r.body).slice(0, 300)}`);
+    assert((r.body.data.problems as string[]).some(p => p.includes('"ext-main"') && p.includes('`shared`')), `problems: ${JSON.stringify(r.body.data.problems)}`);
+});
+
 await test('a new version: dry_run lists a dependency cycle and writes no version', async () => {
     const created = await call('POST', '/v1/packages', alice.token, { name: validName, components: valid });
     assert(created.status === 201, `create: ${created.status} ${JSON.stringify(created.body).slice(0, 300)}`);

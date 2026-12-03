@@ -24,6 +24,7 @@
  *   const caps = packageCapabilities(pkg.components, config, owner);
  *   if (caps.carriesCode) ...   // an extension, app, cortex or skill part
  * @version-history
+ *   2026-12-03 — An extension component's content is read by extension/component-content.ts, which puts its `shared` code before each script (app catalogue, B10).
  *   v1.4.1 — 2026-10-27 — widenedItems reports `extension:<c>:network-any-host` when an update drops
  *     every host item of an extension that keeps network access, so an auto-update that removes a
  *     host allowlist waits for the owner (secaudit2026oct26).
@@ -45,6 +46,7 @@ import { createHash } from 'node:crypto';
 import type { AimeatConfig } from '../../../config.js';
 import type { PackageComponent } from '../../../storage/interface.js';
 import { buildExtensionRecordFromManifest } from '../../extension/manifest.js';
+import { extensionPartsOf } from '../../extension/component-content.js';
 import { WORKSPACE_DECLARATION_KEY } from '../../extension/workspace-declaration.js';
 import { AI_PROVIDER_DECLARATION_KEY } from '../../extension/ai-provider-declaration.js';
 import { SECRET_KEYS_FIELD } from '../../extension/secrets.js';
@@ -91,10 +93,7 @@ export interface CapabilitySummary {
 }
 
 function extensionCapabilities(comp: PackageComponent, config: AimeatConfig, owner: string): ExtensionCapabilities | null {
-  let parsed: { manifest?: string; scripts?: Record<string, string> };
-  try { parsed = JSON.parse(comp.content); }
-  // eslint-disable-next-line aimeat/no-silent-catch -- the exception IS the answer here: the input is not of that shape
-  catch { parsed = { manifest: comp.content }; }
+  const parsed = extensionPartsOf(comp.content);
   const built = buildExtensionRecordFromManifest(parsed.manifest ?? '', parsed.scripts ?? {}, config, owner, new Date().toISOString(), false);
   if (!built.ok) return null;
   const rec = built.record;

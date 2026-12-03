@@ -15,6 +15,7 @@
  * @usage
  *   import { registerComponent, deleteComponent, fetchComponentContent, computeHash } from './registrar.js';
  * @version-history
+ *   2026-12-03 — An extension component's content is read by extension/component-content.ts, which puts its `shared` code before each script (app catalogue, B10).
  *   2026-11-08 — A cortex component's schema parts ask the schema lock rule (package-schema-lock.ts)
  *     as the installer (`lockCaller`), before the first write and on a dry run (secaudit2026nov08 round 14).
  *   2026-11-08 — A CSM component takes csm.default_visibility (secaudit2026nov08 round 14).
@@ -89,6 +90,7 @@
 import { createHash } from 'node:crypto';
 import type { AimeatConfig } from '../../config.js';
 import { buildExtensionRecordFromManifest, EXT_NAME_PATTERN } from '../extension/manifest.js';
+import { extensionPartsOf } from '../extension/component-content.js';
 import { aggregateExtensionNow } from '../capabilities/aggregator.js';
 import YAML from 'yaml';
 import type { Storage, PackageComponentType, CortexComponent, CortexActivationArtifacts } from '../../storage/interface.js';
@@ -236,10 +238,8 @@ export function validateComponentContent(
 ): { ok: true } | { ok: false; error: string } {
   if (type !== 'extension') return { ok: true };
 
-  let parsed: { manifest?: string; scripts?: Record<string, string> };
-  try { parsed = JSON.parse(content); }
-  // eslint-disable-next-line aimeat/no-silent-catch -- the exception IS the answer here: the input is not of that shape
-  catch { parsed = { manifest: content }; }
+  const parsed = extensionPartsOf(content);
+  if (parsed.sharedProblem) return { ok: false, error: `INVALID_INPUT: ${parsed.sharedProblem}` };
 
   const built = buildExtensionRecordFromManifest(
     parsed.manifest ?? '', parsed.scripts ?? {}, config, owner, new Date().toISOString(), false,
@@ -296,10 +296,8 @@ export async function registerComponent(
 
       case 'extension': {
         // Content: JSON { manifest: "YAML", scripts: { "name": "code" } } or raw string
-        let parsed: { manifest?: string; scripts?: Record<string, string> };
-        try { parsed = JSON.parse(content); }
-        // eslint-disable-next-line aimeat/no-silent-catch -- the exception IS the answer here: the input is not of that shape
-        catch { parsed = { manifest: content }; }
+        const parsed = extensionPartsOf(content);
+        if (parsed.sharedProblem) return { success: false, componentId, registeredAs, error: `INVALID_INPUT: ${parsed.sharedProblem}` };
 
         // ONE builder, the same one POST /v1/extensions uses. This branch used to parse the manifest
         // itself and write `config: meta.config` straight through — a second, lenient implementation

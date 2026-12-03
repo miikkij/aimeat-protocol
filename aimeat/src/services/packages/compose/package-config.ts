@@ -37,6 +37,7 @@ import type { AimeatConfig } from '../../../config.js';
 import type { PackageComponent, InstalledComponent } from '../../../storage/interface.js';
 import { parseAppConfigSchema, checkAppConfigValues, configMissing, type AppConfigSchema, type AppConfigValues } from '../../app/config.js';
 import { buildExtensionRecordFromManifest } from '../../extension/manifest.js';
+import { extensionPartsOf } from '../../extension/component-content.js';
 import { getExtSecretKeys, prepareSecretConfigForWrite, stripClientEncryptedValues } from '../../extension/secrets.js';
 import { getEncryptionKey } from '../../encryption.js';
 import { hostFieldsOf, parseHostFieldValue, type NetworkHostField } from '../../extension/network-hosts.js';
@@ -55,15 +56,6 @@ export type PackageConfigPlan =
     | { ok: false; status: number; code: string; message: string };
 
 const refuse = (status: number, code: string, message: string): PackageConfigPlan => ({ ok: false, status, code, message });
-
-/** An extension component's content: `{ manifest, scripts }` as JSON, or the manifest text itself. */
-export function extensionPartsOf(content: string): { manifest?: string; scripts?: Record<string, string> } {
-    let parsed: { manifest?: string; scripts?: Record<string, string> } | null;
-    try { parsed = JSON.parse(content) as { manifest?: string; scripts?: Record<string, string> } | null; }
-    // eslint-disable-next-line aimeat/no-silent-catch -- the exception IS the answer here: the input is not of that shape
-    catch { parsed = { manifest: content }; }
-    return parsed ?? {};
-}
 
 function extensionFields(content: string, config: AimeatConfig, owner: string): { fields: string[]; secretFields: string[]; hostFields: NetworkHostField[]; appRefDefaults: Record<string, string> } | null {
     const parsed = extensionPartsOf(content);
