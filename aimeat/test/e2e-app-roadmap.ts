@@ -254,7 +254,7 @@ await test('roadmap writes require an existing app', async () => {
 });
 
 await test('roadmap writes need a signed-in caller', async () => {
-    const result = await json(road(), { method: 'POST', body: JSON.stringify({ what: 'Nobody signed in.' }) });
+    const result = await json(`/v1/apps/${owner.name}/${APP}/roadmap`, { method: 'POST', body: JSON.stringify({ what: 'Nobody signed in.' }) });
     assert(result.status === 401, `anonymous POST ${result.status}`);
 });
 
