@@ -92,8 +92,8 @@
       "why": "Key exchange: compares the presented key with the pinned one (rotation needs a signature by it), proves an unpinned key against the card at the operator-approved address, and verifies a ping's signature with the pinned key. The audience check reads the same pinned key again, after the message's own signature verified against it: it verifies the second signature that names this node (secaudit 2026-10 follow-up, A7). The pinned key is read once more as the previous key of a rotation that verified with it, to move the package grants bound to that key to the new one; a peer with no previous key moves nothing (secaudit2026nov26)."
     },
     "src/routes/federation-peer/peers.ts": {
-      "count": 17,
-      "why": "Operator listing and editing of peers, the activate key exchange (bound to the peer's id; it passes the peer's stored key as the key on file, 2026-11-15, E2E audit L056), and inbound heartbeat and presence verified with the pinned key after gatePeer. The audience check reads the same pinned key again, after the message's own signature verified against it: it verifies the second signature that names this node (secaudit 2026-10 follow-up, A7)."
+      "count": 18,
+      "why": "Operator listing and editing of peers, the activate key exchange (bound to the peer's id; it passes the peer's stored key as the key on file, 2026-11-15, E2E audit L056), and inbound heartbeat and presence verified with the pinned key after gatePeer. The audience check reads the same pinned key again, after the message's own signature verified against it: it verifies the second signature that names this node (secaudit 2026-10 follow-up, A7). The operator's edit compares a new key with the stored one only to drop the ML-DSA-65 pin of the old key's seed (2026-12-03); it trusts nothing from the comparison."
     },
     "src/routes/federation-peer/promotion.ts": {
       "count": 2,

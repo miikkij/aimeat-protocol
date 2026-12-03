@@ -356,7 +356,7 @@
         "aimeat/src/routes/federation-genesis.ts",
         "aimeat/src/services/personal-tunnel.ts"
       ],
-      "digest": "sha256:d6054dc35dd702dd2ae38b2c"
+      "digest": "sha256:0e6c5867723104c709a81627"
     },
     "19. Operating a node": {
       "reviewedOn": "2026-11-26",
@@ -1263,10 +1263,10 @@
       "aimeat/src/services/federation.ts": "490aae2078d1e1b1",
       "aimeat/src/services/settlement-ceiling.ts": "52f0cdf4cc08fc18",
       "aimeat/src/routes/federation-peer/introduce.ts": "ed30b35adebc67be",
-      "aimeat/src/routes/federation-peer/lifecycle.ts": "594534ed8e8ea711",
+      "aimeat/src/routes/federation-peer/lifecycle.ts": "523667625c39e924",
       "aimeat/src/routes/federation-peer/link-invites.ts": "ed52588b41698676",
       "aimeat/src/routes/federation-peer/overview.ts": "f0751a919c1b52d9",
-      "aimeat/src/routes/federation-peer/peers.ts": "681a9a9a8f804aef",
+      "aimeat/src/routes/federation-peer/peers.ts": "81beac5c65a27ce7",
       "aimeat/src/routes/federation-peer/policy-book.ts": "1c97de6cc38d4d22",
       "aimeat/src/routes/federation-peer/promotion.ts": "0533825a9bc7af91",
       "aimeat/src/routes/federation-auth.ts": "65edb164fb43ed0c",
