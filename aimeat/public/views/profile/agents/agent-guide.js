@@ -24,6 +24,8 @@
  *   NoComputersHere({ session }) · nodeTakesComputers() · NoAgentsYet({ onPick })
  * @usage <${AgentGuide} session=${session} onConnect=${openConnect} onNew=${openNew} first />
  * @version-history
+ *   v1.3.1 — 2026-12-04 — "Get apps →" opens Get apps on the Apps page (/v1/appcat?view=get), where
+ *     an app with its own agent is installed now; it opened the Packages page.
  *   v1.3.0 — 2026-11-24 — AgentGuide takes `num`: the Agents page numbers it 02.1, a part of its
  *     "Add an agent" section (agents-tab.js v4.28.0).
  *   v1.2.0 — 2026-11-08 — The "Where agents run" fold is gone: the four places are explained in the
@@ -125,7 +127,7 @@ function Result({ answer, where, setWhere, session, onConnect, onNew }) {
   }
   if (answer === 'app') {
     return html`<${Note} kind="lead">${g('appResult')}<//>
-      <${Actions}><${Action} small href="/v1/profile?tab=packages">${g('appDoor')} →<//><//>`;
+      <${Actions}><${Action} small href="/v1/appcat?view=get">${g('appDoor')} →<//><//>`;
   }
   return html`
     <${Choice} label=${g('whereTitle')} value=${where} onChange=${setWhere} boxed cols=${2}

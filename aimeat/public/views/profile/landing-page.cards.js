@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description Profile home dashboard cards, home sub-components, and the sidebar group model. Extracted from landing-page.js to satisfy max-file-lines.
  * @version-history
+ *   2026-12-04 — The Packages item is named Packages again: Get apps is now the Apps page's view.
  *   2026-12-02 — The overview's head shows the account's email under the identity, on every node
  *     (home/account-email.js).
  *   2026-11-30 — Every SIDEBAR_GROUPS item and the Messages row name their `mark` (components/MenuMark.js),
@@ -667,10 +668,10 @@ export const SIDEBAR_GROUPS = [
   ] },
   { titleKey: 'profile.landing.menuBuildShare', items: [
     { id: 'apps', labelKey: 'profile.tabs.apps', mark: 'app' },
-    /* The Packages page, named for what a person comes to it for and placed under Apps
-     * (Jouni's decision D8, 2026-10-01). The page keeps its own title, since it also lists
-     * the packages you made and the ones you installed. */
-    { id: 'packages', labelKey: 'profile.tabs.getApps', mark: 'cart' },
+    /* The Packages page, placed under Apps (Jouni's decision D8, 2026-10-01). It was named Get apps
+     * until that name went to the Apps page's view that installs from the package repository; since
+     * 4.12.2026 it carries its own name, Packages: the installed packages and the ones you make. */
+    { id: 'packages', labelKey: 'profile.tabs.packages', mark: 'cart' },
     { id: 'appdev', labelKey: 'profile.tabs.appDev', mark: 'bulb' },
     /* foundry removed from the menu 2026-06-10 (owner: not in use). The tab module and
      * its route id still exist — restore by re-adding this item. */
