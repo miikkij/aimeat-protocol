@@ -11512,6 +11512,7 @@
   "accesspage.level.ownerOpt": "Everything you can",
   "accesspage.level.operatorOpt": "Run the whole server",
   "accesspage.form.levelHintScoped": "Pick only what the agent uses. \"Everything you can\" and \"run the whole server\" are keys that open everything, and the list says so in red.",
+  "accesspage.form.onlyPublish": "Only publish packages and apps",
   "accesspage.level.scoped": "limited",
   "accesspage.level.owner": "acts as you",
   "accesspage.level.ownerText": "Everything you can: every app and every piece of data.",
@@ -23929,7 +23930,7 @@
           },
           "packages": {
             "read": "See which packages are installed for you, which version each one runs and whether its parts work.",
-            "write": "Install packages for you. That sets up the package's app, its extensions and any scheduled jobs it brings, under your name.",
+            "write": "Publish, install and update packages for you. An install sets up the package's apps, its extensions and any scheduled jobs it brings, under your name.",
             "install-code": "Install a package that brings code (an app, an extension, a browser library or instructions for your AI) without asking you first. Without this, such an install waits for your approval, and you see what the package can do before you say yes."
           },
           "compliance": {

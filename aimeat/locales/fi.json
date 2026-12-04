@@ -12278,6 +12278,7 @@
   "accesspage.level.ownerOpt": "Kaiken, minkä sinäkin",
   "accesspage.level.operatorOpt": "Koko palvelimen hallinta",
   "accesspage.form.levelHintScoped": "Valitse vain se, mitä agentti käyttää. \"Kaiken, minkä sinäkin\" ja \"koko palvelimen hallinta\" ovat avaimia, joilla pääsee kaikkeen, ja lista sanoo sen punaisella.",
+  "accesspage.form.onlyPublish": "Vain pakettien ja sovellusten julkaisu",
   "accesspage.level.scoped": "rajattu",
   "accesspage.level.owner": "toimii sinuna",
   "accesspage.level.ownerText": "Kaiken, minkä sinäkin: jokaisen sovelluksen ja jokaisen tiedon.",
@@ -24699,7 +24700,7 @@
           },
           "packages": {
             "read": "Katso, mitkä paketit sinulle on asennettu, mikä versio kustakin on käytössä ja toimivatko niiden osat.",
-            "write": "Asenna puolestasi paketteja. Se ottaa käyttöön paketin sovelluksen, laajennukset ja mahdolliset ajastetut työt sinun nimissäsi.",
+            "write": "Julkaise, asenna ja päivitä paketteja puolestasi. Asennus ottaa käyttöön paketin sovellukset, sen laajennukset ja sen tuomat ajastetut työt sinun nimissäsi.",
             "install-code": "Asenna paketti, jossa on koodia (sovellus, laajennus, selainkirjasto tai ohjeita tekoälyllesi), kysymättä sinulta ensin. Ilman tätä oikeutta asennus odottaa hyväksyntääsi, ja näet ennen hyväksymistä, mitä paketti voi tehdä."
           },
           "compliance": {

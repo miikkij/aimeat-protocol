@@ -9,6 +9,7 @@
  * @structure APP_GRANTABLE_SCOPES — the one list, keyed by scope word.
  * @usage import { APP_GRANTABLE_SCOPES } from './grant-vocabulary.js';
  * @version-history
+ *   2026-12-04 — packages:write says it publishes packages too, as POST /v1/packages asks it.
  *   2026-11-29 — organism:join: an app adds its person to a group that named it, and takes them out.
  *   2026-11-19 — task:write says that the app can also start a task that waits for the owner, and
  *     that the owner is told each time.
@@ -74,7 +75,7 @@ export const APP_GRANTABLE_SCOPES: Record<string, string> = {
   // manifest declares, under the installer's identity. Until 2026-08-15 that door asked for nothing,
   // so it arrived inside whatever single scope the owner had approved. Named here so the consent
   // screen can say what it is and the owner can uncheck it.
-  'packages:write': 'Install packages for you (registers their apps, extensions and scheduled jobs)',
+  'packages:write': 'Publish, install and update packages for you (an install registers their apps, extensions and scheduled jobs)',
   // The install reads (GET /v1/instances and its two siblings) ask it from 4.0.0 (auth/rest-scope-gate.ts).
   // An app that reads installs declares it; a grant follows its app's declaration, so the one-time grant
   // (services/rest-scope-gates-migration.ts) writes it onto agents only.

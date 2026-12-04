@@ -27,6 +27,7 @@
  *   tokenFold · secAccounts · secMcp · secSecrets · hostAskSwitch · secretFold · secGroups · secAddresses · secRoads
  * @usage import { renderPage } from './access/page.js';
  * @version-history
+ *   v1.39.0 -- 2026-12-04 -- The key form's "Only publish packages and apps" choice ticks exactly packages:write and app:write.
  *   v1.38.1 -- 2026-11-28 -- The new key's instruction and the chat road's request copy under
  *     common.copyForAi ("Copy the prompt for your AI"), the one name of a prompt copy.
  *   v1.38.0 -- 2026-11-27 -- Usability round 3: how you sign in stays open; every other section is a
@@ -391,8 +392,10 @@ function tokenFold(ctx) {
         <${Field} group label=${x('form.level')} help="access.scopes" hint=${scoped ? x('form.levelHintScoped') : f.level === 'owner' ? x('level.ownerText') : x('level.operatorText')}>
           <${Tabs} tone="tile" label=${x('form.level')} value=${f.level} onSelect=${(v) => ctx.setForm({ level: v })}
             items=${[opt('scoped', x('level.scopedOpt')), opt('owner', x('level.ownerOpt'), true), ctx.isOperator ? opt('operator', x('level.operatorOpt'), true) : null]} />
-          ${scoped ? html`<${Tabs} tone="tile" kind="toggle" value=${chosen} onSelect=${(s) => ctx.toggleScope(s)}
-            items=${ctx.tokenScopes.map((s) => ({ value: s, label: scopeSentence(s) }))} />` : null}
+          ${scoped ? html`
+            <${Actions}><${Action} small onClick=${() => ctx.onlyPublish()}>${x('form.onlyPublish')}<//><//>
+            <${Tabs} tone="tile" kind="toggle" value=${chosen} onSelect=${(s) => ctx.toggleScope(s)}
+              items=${ctx.tokenScopes.map((s) => ({ value: s, label: scopeSentence(s) }))} />` : null}
         <//>
         <${Choice} tone="tile" label=${x('form.expiry')} hint=${x('form.expiryHint')} value=${f.expiry} onChange=${(v) => ctx.setForm({ expiry: v })}
           options=${[opt('86400', x('expiry.day')), opt('604800', x('expiry.week')), opt('2592000', x('expiry.month')), opt('', x('expiry.never'), true)]} />

@@ -11022,6 +11022,7 @@
   "accesspage.level.ownerOpt": "Todo lo que tú puedes",
   "accesspage.level.operatorOpt": "Administrar todo el servidor",
   "accesspage.form.levelHintScoped": "Elige solo lo que el agente usa. \"Todo lo que tú puedes\" y \"administrar todo el servidor\" son llaves que abren todo, y la lista lo dice en rojo.",
+  "accesspage.form.onlyPublish": "Solo publicar paquetes y aplicaciones",
   "accesspage.level.scoped": "limitado",
   "accesspage.level.owner": "actúa como tú",
   "accesspage.level.ownerText": "Todo lo que tú puedes: cada aplicación y cada dato.",
@@ -22814,7 +22815,7 @@
           },
           "packages": {
             "read": "Ver qué paquetes tienes instalados, qué versión usa cada uno y si sus partes funcionan.",
-            "write": "Instalar paquetes por ti. Eso pone en marcha la aplicación del paquete, sus extensiones y las tareas programadas que traiga, a tu nombre.",
+            "write": "Publica, instala y actualiza paquetes por ti. Una instalación configura las aplicaciones del paquete, sus extensiones y las tareas programadas que trae, a tu nombre.",
             "install-code": "Instalar un paquete que trae código (una aplicación, una extensión, una biblioteca del navegador o instrucciones para tu IA) sin preguntarte antes. Sin este permiso, esa instalación espera tu aprobación, y ves lo que el paquete puede hacer antes de decir que sí."
           },
           "compliance": {

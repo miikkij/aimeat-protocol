@@ -23,6 +23,8 @@
  * @structure AccessTab() — state + handlers → renderPage(ctx)
  * @usage registered in profile.js TABS as id 'access'
  * @version-history
+ *   v2.8.0 — 2026-12-04 — A key may publish packages and apps (packages:write, app:write in the form's list), and
+ *     one choice ticks exactly those two (onlyPublish; wish-p-syavain-joka-saa-vain-julkaista-paketit).
  *   v2.7.1 — 2026-12-03 — A refusal is read by refusalMessage (/js/refusal-words.js): the shared words for its code, else the server's sentence; the page read the envelope's English sentence for an AI first.
  *   v2.7.0 — 2026-11-27 — `folds`, `openFold`, `toggleFold`: every section but how you sign in is a closed
  *     row (access/page.js); opening the token form opens section 02 first.
@@ -68,7 +70,13 @@ const EMPTY_SECRET = { open: false, name: '', value: '', host: '' };
 /** The value's size as the server counts it: bytes, not characters. */
 const byteLength = (s) => (typeof TextEncoder === 'function' ? new TextEncoder().encode(s).length : String(s).length);
 /** The rights a scoped token may be given, in the order the form lists them. */
-const TOKEN_SCOPES = ['memory:read', 'memory:write', 'memory:delete', 'work:request', 'work:read', 'work:accept', 'work:publish', 'social:read', 'social:write', 'wallet:read', 'consent:manage', 'catalogue:read', 'task:read', 'task:write', 'task:manage', 'cortex:write', 'ext:write'];
+const TOKEN_SCOPES = ['memory:read', 'memory:write', 'memory:delete', 'work:request', 'work:read', 'work:accept', 'work:publish', 'social:read', 'social:write', 'wallet:read', 'consent:manage', 'catalogue:read', 'task:read', 'task:write', 'task:manage', 'cortex:write', 'ext:write', 'packages:write', 'app:write'];
+/**
+ * The one choice that ticks exactly the rights a publishing script needs: packages and apps, and
+ * nothing else (wish-p-syavain-joka-saa-vain-julkaista-paketit). Before it, a regular publish to a
+ * package repository took a key that opens everything.
+ */
+const PUBLISH_SCOPES = ['packages:write', 'app:write'];
 const EMPTY_FORM = { open: false, label: '', level: 'scoped', scopes: {}, expiry: '2592000' };
 const flashFor = (setter) => (text, error = false) => { setter({ text, error }); setTimeout(() => setter(null), 7000); };
 const errText = (e, fallback) => refusalMessage(e, fallback || t('profile.error'));
@@ -375,6 +383,8 @@ export default function AccessTab({ session, showToast }) {
     if (next) window.setTimeout(() => document.getElementById('ac-token')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 30);
   };
   const toggleScope = (s) => setFormState((f) => ({ ...f, scopes: { ...f.scopes, [s]: !f.scopes[s] } }));
+  // The publish choice: exactly the publishing rights, every other right unticked.
+  const onlyPublish = () => setFormState((f) => ({ ...f, level: 'scoped', scopes: Object.fromEntries(PUBLISH_SCOPES.map((s) => [s, true])) }));
   const clearCreated = () => { setCreated(null); setFormState({ ...EMPTY_FORM, open: false }); };
   const createToken = async () => {
     const flash = flashFor(setFormMsg);
@@ -493,9 +503,9 @@ export default function AccessTab({ session, showToast }) {
     setSecretForm, toggleSecretForm, openReplace, setReplaceValue, setHostDraft, writeSecret, deleteSecret, saveSecretHost, withdrawApproval,
     hostAsk, setHostAsk, moreOpen, setMoreOpen,
     folds, openFold, toggleFold: (id) => setFolds((f) => ({ ...f, [id]: !f[id] })),
-    isOperator, nodeUrl, nodeId, ghii, ownerKey, tokenScopes: TOKEN_SCOPES, passkeysSupported: passkeySupported(), showToast: toast, ConfirmUI,
+    isOperator, nodeUrl, nodeId, ghii, ownerKey, tokenScopes: TOKEN_SCOPES, publishScopes: PUBLISH_SCOPES, passkeysSupported: passkeySupported(), showToast: toast, ConfirmUI,
     load, setFilter, toggleKey, showMoreKeys, setSpendDraft, revokeKey, takeAway, setSpendCap, revokeUnused, signOutOthers, addPasskeyNow,
-    toggleFedAll, addFedNode, removeFedNode, setFedInput, setKeyShown, setForm, toggleForm, toggleScope, clearCreated, createToken,
+    toggleFedAll, addFedNode, removeFedNode, setFedInput, setKeyShown, setForm, toggleForm, toggleScope, onlyPublish, clearCreated, createToken,
   };
   return renderPage(ctx);
 }
