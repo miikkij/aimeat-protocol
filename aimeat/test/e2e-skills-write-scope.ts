@@ -88,10 +88,14 @@ await test('A key holding neither is refused publishing, changing and deleting a
     assert(gone.status === 403 && gone.body.error?.code === 'SCOPE_DENIED', `delete: ${gone.status} ${JSON.stringify(gone.body?.error)}`);
 });
 
-await test('MCP: an agent holding skills:write publishes a skill; one holding memory:read is refused', async () => {
+await test('MCP: an agent holding skills:write, or memory:write as before, publishes a skill; one holding memory:read is refused', async () => {
     const writer = await openSession(BASE, (await makeAgent(BASE, owner, ['skills:write'], `skwagent${stamp % 100000}`)).token);
     const ok = await callTool(writer, 'aimeat_skill_publish', { skill_md: skillMd(`skw-e-${stamp}`, 'Over MCP.') });
     assert(!ok.isError, `publish over MCP: ${ok.text.slice(0, 300)}`);
+    // An agent approved before the split, with memory:write, keeps the tool: memory:write covers skills:write.
+    const older = await openSession(BASE, (await makeAgent(BASE, owner, ['memory:write'], `skwolder${stamp % 100000}`)).token);
+    const kept = await callTool(older, 'aimeat_skill_publish', { skill_md: skillMd(`skw-g-${stamp}`, 'Approved before.') });
+    assert(!kept.isError, `memory:write agent over MCP: ${kept.text.slice(0, 300)}`);
     const reader = await openSession(BASE, (await makeAgent(BASE, owner, ['memory:read'], `skwreader${stamp % 100000}`)).token);
     const no = await callTool(reader, 'aimeat_skill_publish', { skill_md: skillMd(`skw-f-${stamp}`, 'No.') });
     assert(no.isError && /SCOPE_DENIED/.test(no.text), `refused over MCP: ${no.text.slice(0, 200)}`);
