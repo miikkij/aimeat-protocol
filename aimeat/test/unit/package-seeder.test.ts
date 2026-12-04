@@ -10,6 +10,7 @@
  *   state (an older published version whose component bytes differ) and boots the seeder over it.
  * @usage cd aimeat && pnpm vitest run test/unit/package-seeder.test.ts
  * @version-history
+ *   v1.1.0 — 2026-12-04 — seed: false withdraws the published example packages and publishes none.
  *   v1.0.0 — 2026-09-15 — initial: a changed package gets a new version, an unchanged one does not,
  *     the listing keeps its counts, key order does not count as a change, versions sort forward.
  */
@@ -76,6 +77,34 @@ describe('example package sync at boot', () => {
     expect(await seedExamplePackages(storage, SYSTEM)).toBe(0);
     expect(await seedExamplePackages(storage, SYSTEM)).toBe(0);
     expect((await storage.getLatestPublished(GROUP))!.version).toBe(versionBefore);
+  });
+});
+
+// A package repository publishes none of them (Jouni, 2026-12-04). A manual withdraw did not hold:
+// the next boot found nothing published and published the package again.
+describe('a node that does not publish the example packages (seed: false)', () => {
+  it('withdraws every published one, deletes nothing, unlists its listing, and stays that way at the next boot', async () => {
+    const storage = freshStorage();
+    await seedExamplePackages(storage, SYSTEM);
+    const before = (await storage.getLatestPublished(GROUP))!;
+
+    const n = await seedExamplePackages(storage, SYSTEM, { seed: false });
+    expect(n).toBe(getExamplePackages().length);
+    expect(await storage.getLatestPublished(GROUP)).toBeNull();
+    expect((await storage.getPackage(before.id))?.status).toBe('withdrawn');
+    expect((await storage.getListingByPackage(GROUP))?.status).toBe('unlisted');
+    const { packages } = await storage.listPackages({ status: 'published', author: 'system', limit: 100, offset: 0 });
+    expect(packages).toHaveLength(0);
+
+    expect(await seedExamplePackages(storage, SYSTEM, { seed: false })).toBe(0);
+    expect(await storage.getLatestPublished(GROUP)).toBeNull();
+  });
+
+  it('publishes nothing on a node that never had them', async () => {
+    const storage = freshStorage();
+    expect(await seedExamplePackages(storage, SYSTEM, { seed: false })).toBe(0);
+    const { packages } = await storage.listPackages({ author: 'system', limit: 100, offset: 0 });
+    expect(packages).toHaveLength(0);
   });
 });
 

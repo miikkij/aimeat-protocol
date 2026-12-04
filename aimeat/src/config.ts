@@ -15,6 +15,7 @@
  *   - loadConfig() (function)
  *   - missingOperatorConfig() / operatorTypeLabel() (helpers)
  * @version-history
+ *   2026-12-04 — seedExamplePackages (AIMEAT_SEED_EXAMPLE_PACKAGES; default true).
  *   2026-12-03 — packageRepositoryUrl, packageRepositoryNodeId and packageRepositoryPublicKey (AIMEAT_PACKAGE_REPOSITORY_URL, _NODE_ID, _PUBLIC_KEY; default AIMEAT's repository).
  *   2026-11-26 — operatorServices (AIMEAT_OPERATOR_SERVICES, default none; config/operator-services.ts).
  *   2026-12-03 — agentPolicyLevel, agentPolicyAlwaysAsk (AIMEAT_AGENT_POLICY_LEVEL, AIMEAT_AGENT_POLICY_ALWAYS_ASK):
@@ -727,6 +728,7 @@ export function loadConfig(options?: LoadConfigOptions): LoadConfigResult {
     packageRepositoryUrl: (process.env.AIMEAT_PACKAGE_REPOSITORY_URL ?? DEFAULT_PACKAGE_REPOSITORY.url).trim(),
     packageRepositoryNodeId: (process.env.AIMEAT_PACKAGE_REPOSITORY_NODE_ID || DEFAULT_PACKAGE_REPOSITORY.nodeId).trim(),
     packageRepositoryPublicKey: (process.env.AIMEAT_PACKAGE_REPOSITORY_PUBLIC_KEY || DEFAULT_PACKAGE_REPOSITORY.publicKey).trim(),
+    seedExamplePackages: process.env.AIMEAT_SEED_EXAMPLE_PACKAGES !== 'false',
     installSetPath: process.env.AIMEAT_INSTALL_SET || null,
     installSetSecretsPath: process.env.AIMEAT_INSTALL_SET_SECRETS || null,
 

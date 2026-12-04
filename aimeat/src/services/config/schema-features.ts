@@ -18,6 +18,7 @@
  *   switch, whose legal coercion lives in the loader (config/ai-label.ts).
  * @structure FEATURE_CONFIG_FIELDS
  * @version-history
+ *   v1.3.0 — 2026-12-04 — packages.seed_examples: a node may stop publishing the example packages.
  *   v1.2.0 — 2026-12-03 — packages.repository_url, repository_node_id, repository_public_key: the default
  *     package repository of the Apps view.
  *   v1.1.1 — 2026-11-15 — site.home_room_monetise describes a card, not a room.
@@ -42,7 +43,7 @@ const textPairs = (v: unknown): boolean => !!v && typeof v === 'object' && !Arra
 type FeatureKey = 'aiProvenance' | 'aiProvenanceDetail' | 'aiProviderAllowlist' | 'aiCopSections' | 'aiCopSignedOn'
   | 'aiSupervisoryName' | 'aiSupervisoryUrl' | 'sttMaxMb' | 'sttMaxSeconds' | 'voiceMsgMaxSeconds' | 'calibratorEnabled'
   | 'packagesEnabled' | 'packageCreateRole' | 'packageMaxSizeMb' | 'packageMaxComponents' | 'packageMaxPerAuthor'
-  | 'packageFederationEnabled' | 'packageRepositoryUrl' | 'packageRepositoryNodeId' | 'packageRepositoryPublicKey' | 'templatesEnabled' | 'templateReviewsEnabled' | 'templateDiscussionsEnabled'
+  | 'packageFederationEnabled' | 'packageRepositoryUrl' | 'packageRepositoryNodeId' | 'packageRepositoryPublicKey' | 'seedExamplePackages' | 'templatesEnabled' | 'templateReviewsEnabled' | 'templateDiscussionsEnabled'
   | 'extensionMaxDebitPerCall' | 'extensionMaxPayMorsels' | 'capabilityPublishing' | 'capabilityWebhooks'
   | 'capabilityWebhookDomainAllowlist' | 'federationAvailabilityWindowDays' | 'federationAvailabilityPermanentThreshold'
   | 'federationAvailabilityMinSamples' | 'x402Enabled' | 'x402Network' | 'x402FacilitatorUrl' | 'x402RpcUrl'
@@ -75,6 +76,7 @@ export const FEATURE_CONFIG_FIELDS: ConfigFieldShape<FeatureKey>[] = [
   { key: 'packageRepositoryUrl', dotPath: 'packages.repository_url', envVar: 'AIMEAT_PACKAGE_REPOSITORY_URL', type: 'string', validate: v => v === '' || (typeof v === 'string' && v.length <= 300 && /^(https:\/\/[^\s/@]+|http:\/\/(localhost|127\.0\.0\.1)(:\d+)?)(\/\S*)?$/.test(v)), immutable: false, description: 'The package repository whose catalogue the Apps view lists and whose free packages anyone here installs (default https://repository.aimeat.io; http only on this machine, for a local repository); empty for none' },
   { key: 'packageRepositoryNodeId', dotPath: 'packages.repository_node_id', envVar: 'AIMEAT_PACKAGE_REPOSITORY_NODE_ID', type: 'string', validate: v => typeof v === 'string' && /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/.test(v), immutable: false, description: 'The node id of that repository, checked against its node card' },
   { key: 'packageRepositoryPublicKey', dotPath: 'packages.repository_public_key', envVar: 'AIMEAT_PACKAGE_REPOSITORY_PUBLIC_KEY', type: 'string', validate: v => typeof v === 'string' && /^[A-Za-z0-9+/]{43}=$/.test(v), immutable: false, description: 'The Ed25519 key of that repository (base64); every package installed from it must be signed with it' },
+  { key: 'seedExamplePackages', dotPath: 'packages.seed_examples', envVar: 'AIMEAT_SEED_EXAMPLE_PACKAGES', type: 'boolean', validate: bool, immutable: false, applies: 'restart', description: 'Publish the bundled example packages (company-brain, digital-signage, …) at every start. Off: none is published, and those already published are withdrawn (not deleted), so a package repository does not offer them' },
   { key: 'templatesEnabled', dotPath: 'packages.templates_enabled', envVar: 'AIMEAT_TEMPLATES_ENABLED', type: 'boolean', validate: bool, immutable: false, applies: 'restart', description: 'Templates: app starting points people fork' },
   { key: 'templateReviewsEnabled', dotPath: 'packages.template_reviews_enabled', envVar: 'AIMEAT_TEMPLATE_REVIEWS_ENABLED', type: 'boolean', validate: bool, immutable: false, description: 'People may review a template' },
   { key: 'templateDiscussionsEnabled', dotPath: 'packages.template_discussions_enabled', envVar: 'AIMEAT_TEMPLATE_DISCUSSIONS_ENABLED', type: 'boolean', validate: bool, immutable: false, description: 'People may discuss a template' },

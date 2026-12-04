@@ -380,8 +380,10 @@ export async function initializeServices(
 
   // Auto-seed bundled example packages (digital-signage, aimeat-iam, …) into the catalog so
   // every user can install them without an operator running `aimeat seed`. Idempotent.
-  bootSeeds.track(seedExamplePackages(storage, `system@${config.nodeId}`)
-    .then(count => { if (count > 0) logger.info(`Auto-seeded ${count} example package(s)`); })
+  // A node with AIMEAT_SEED_EXAMPLE_PACKAGES=false (a package repository) publishes none and withdraws
+  // the ones it published before.
+  bootSeeds.track(seedExamplePackages(storage, `system@${config.nodeId}`, { seed: config.seedExamplePackages })
+    .then(count => { if (count > 0) logger.info(`Example packages: ${count} ${config.seedExamplePackages ? 'published' : 'withdrawn'}`); })
     .catch(err => logger.error('Failed to seed example packages', { error: String(err) })));
 
   // Grandfather existing principals onto the scope words added 2026-08-10. An MCP tool with a scope

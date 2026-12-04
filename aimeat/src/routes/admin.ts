@@ -677,15 +677,16 @@ export function adminRouter(
             // republish all of them, so every installer saw an update for a package that had not
             // changed, and a second press inside one minute collided on the version.
             const { syncExamplePackages } = await import('../services/packages/compose/package-seeder.js');
-            const r = await syncExamplePackages(storage, `${operator}@${config.nodeId}`);
+            // A node that does not publish the example packages withdraws them here too, as its boot does.
+            const r = await syncExamplePackages(storage, `${operator}@${config.nodeId}`, { seed: config.seedExamplePackages });
             const seeded = [...r.created, ...r.updated].map(name => ({ name, packageGroupId: `${name}::${operator}` }));
-            if (seeded.length > 0) emitChange('packages');
+            if (seeded.length > 0 || r.withdrawn.length > 0) emitChange('packages');
             if (r.failed.length > 0) {
                 res.status(500).json(error(config.nodeId, 'SEED_FAILED',
                     `These example packages could not be published: ${r.failed.join(', ')}. The node log names the cause.`));
                 return;
             }
-            res.json(success(config.nodeId, { seeded, created: r.created, updated: r.updated, unchanged: r.unchanged }));
+            res.json(success(config.nodeId, { seeded, created: r.created, updated: r.updated, unchanged: r.unchanged, withdrawn: r.withdrawn }));
         } catch (e) {
             res.status(500).json(error(config.nodeId, 'SEED_FAILED', e instanceof Error ? e.message : 'Seed failed'));
         }

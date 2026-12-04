@@ -8,6 +8,7 @@
  * @structure PackagesConfig
  * @usage import type { PackagesConfig } from './types-packages.js';
  * @version-history
+ *   v1.4.0 — 2026-12-04 — seedExamplePackages: a node may stop publishing the example packages.
  *   v1.3.0 — 2026-12-03 — packageRepositoryUrl, packageRepositoryNodeId, packageRepositoryPublicKey:
  *     the default package repository of the Apps view.
  *   v1.2.1 — 2026-10-16 — packageFederationAutoAccept removed: no code read it (QA audit D8-05).
@@ -54,6 +55,12 @@ export interface PackagesConfig {
   packageRepositoryUrl: string;
   packageRepositoryNodeId: string;
   packageRepositoryPublicKey: string;
+  /**
+   * Whether this node publishes the bundled example packages (company-brain, digital-signage, …) as
+   * `system` at every start (compose/package-seeder.ts). Off: none is published, and the ones already
+   * published are withdrawn, not deleted, so a package repository does not offer them.
+   */
+  seedExamplePackages: boolean;
   /**
    * A JSON file holding an install set this node applies at start-up (install-set-startup.ts), or
    * null. Applying again creates nothing twice, so the file may stay in place across restarts.

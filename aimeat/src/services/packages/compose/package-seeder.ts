@@ -37,12 +37,21 @@
  * @structure
  *   - packageFingerprint(pkg) — the pure comparison key
  *   - nextSeedVersion(candidate, taken) — a version that sorts after every one already used
- *   - syncExamplePackages(storage, systemGhii) — apply it to every bundled package, return the counts
- *   - seedExamplePackages(storage, systemGhii) — the boot call, returns how many were published
+ *   - syncExamplePackages(storage, systemGhii, { seed }) — apply it to every bundled package, return the counts
+ *   - seedExamplePackages(storage, systemGhii, { seed }) — the boot call, returns how many were published or withdrawn
+ *
+ *   A NODE MAY PUBLISH NONE. With AIMEAT_SEED_EXAMPLE_PACKAGES=false (`seed: false`) nothing is
+ *   published, and every published version of an example package is withdrawn and its listing
+ *   unlisted. Nothing is deleted: an install keeps working, and so does a copy another node pulled. A
+ *   package repository runs this way, so its catalogue and package list offer only what an author
+ *   published there (Jouni, 2026-12-04). A manual withdraw did not hold, because the boot published
+ *   the package again when no version was published.
  * @usage
  *   seedExamplePackages(storage, `system@${config.nodeId}`)  // fire-and-forget at boot
  *   const r = await syncExamplePackages(storage, `system@${config.nodeId}`);  // the admin door
  * @version-history
+ *   v2.1.0 — 2026-12-04 — `seed: false` (AIMEAT_SEED_EXAMPLE_PACKAGES=false): publish none, withdraw the
+ *     published ones.
  *   v2.0.0 — 2026-09-15 — Follows the bundled content: a changed package gets a new version on the
  *     next boot. The admin re-seed runs the same function and stops republishing unchanged packages.
  *   v1.0.0 — 2026-06-26 — initial: boot auto-seed of example packages (seed-if-missing).
@@ -97,16 +106,43 @@ export interface PackageSyncResult {
   created: string[];
   updated: string[];
   unchanged: string[];
+  /** Withdrawn because this node does not publish the example packages (seed: false). */
+  withdrawn: string[];
   failed: string[];
 }
 
-/** Bring every bundled example package into step with this build. */
-export async function syncExamplePackages(storage: Storage, systemGhii: string): Promise<PackageSyncResult> {
-  const result: PackageSyncResult = { created: [], updated: [], unchanged: [], failed: [] };
+/**
+ * A node that does not publish the example packages (AIMEAT_SEED_EXAMPLE_PACKAGES=false): every
+ * published version of one is withdrawn and its listing unlisted. Nothing is deleted, so an install
+ * of it here and a copy another node pulled keep working; the package only stops being offered.
+ */
+async function withdrawExample(storage: Storage, groupId: string): Promise<boolean> {
+  const { versions } = await storage.listVersions(groupId, 100, 0);
+  const published = versions.filter(p => p.status === 'published');
+  const at = new Date().toISOString();
+  for (const p of published) await storage.updatePackage(p.id, { status: 'withdrawn', updatedAt: at });
+  const listing = await storage.getListingByPackage(groupId);
+  if (listing && listing.status === 'listed') await storage.updateTemplateListing(listing.id, { status: 'unlisted', updatedAt: at });
+  return published.length > 0;
+}
+
+/**
+ * Bring every bundled example package into step with this build, or, with `seed: false`, withdraw the
+ * ones this node published before.
+ */
+export async function syncExamplePackages(storage: Storage, systemGhii: string, opts: { seed?: boolean } = {}): Promise<PackageSyncResult> {
+  const result: PackageSyncResult = { created: [], updated: [], unchanged: [], withdrawn: [], failed: [] };
 
   for (const def of getExamplePackages()) {
     const groupId = `${def.name}::${SYSTEM_AUTHOR}`;
     try {
+      if (opts.seed === false) {
+        if (await withdrawExample(storage, groupId)) {
+          result.withdrawn.push(def.name);
+          logger.info(`Example package ${def.name} withdrawn: this node does not publish the example packages (AIMEAT_SEED_EXAMPLE_PACKAGES=false)`);
+        }
+        continue;
+      }
       const latest = await storage.getLatestPublished(groupId);
       const built = buildRecords(def, SYSTEM_AUTHOR, systemGhii);
 
@@ -154,10 +190,10 @@ export async function syncExamplePackages(storage: Storage, systemGhii: string):
 }
 
 /**
- * The boot call: publish what is missing or changed.
- * @returns Number of packages published, new or updated
+ * The boot call: publish what is missing or changed, or, with `seed: false`, withdraw what was published.
+ * @returns Number of packages published (new or updated) or withdrawn
  */
-export async function seedExamplePackages(storage: Storage, systemGhii: string): Promise<number> {
-  const r = await syncExamplePackages(storage, systemGhii);
-  return r.created.length + r.updated.length;
+export async function seedExamplePackages(storage: Storage, systemGhii: string, opts: { seed?: boolean } = {}): Promise<number> {
+  const r = await syncExamplePackages(storage, systemGhii, opts);
+  return r.created.length + r.updated.length + r.withdrawn.length;
 }
