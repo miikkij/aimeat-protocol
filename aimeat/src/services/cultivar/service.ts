@@ -27,6 +27,8 @@
  *   const out = await offerPart({ storage, config }, caller, body);
  *   if (!out.ok) return res.status(out.status).json(error(config.nodeId, out.code, out.message));
  * @version-history
+ *   v1.1.0 — 2026-12-04 — The sentences about a run name the promises this node's machine could not
+ *     judge, and count them neither as kept nor as broken (promise-run.ts summarise).
  *   v1.0.0 — 2026-12-04 — Initial.
  */
 import type { CallerContext } from '../caller-context.js';
@@ -136,11 +138,17 @@ export function promiseSentences(part: CultivarPart): string[] {
     return [`The promises have not run on version ${newest.label} on this node${run?.reason ? `: ${run.reason}` : '.'}`];
   }
   const own = summarise(run, newest.label)!;
-  out.push(own.passed === own.of
-    ? `Version ${newest.label} keeps all ${own.of} of its promises.`
-    : `Version ${newest.label} fails ${own.of - own.passed} of its ${own.of} promises: ${own.failed.join('; ')}.`);
+  if (own.of > 0) {
+    out.push(own.passed === own.of
+      ? `Version ${newest.label} keeps all ${own.of} of its promises.`
+      : `Version ${newest.label} fails ${own.of - own.passed} of its ${own.of} promises: ${own.failed.join('; ')}.`);
+  }
+  // A promise about the machine, where this node's machine cannot show it: counted nowhere, and said.
+  if (own.unjudged.length) {
+    out.push(`${own.unjudged.length} promise${own.unjudged.length === 1 ? '' : 's'} of version ${newest.label} could not be judged on this node's machine, and ${own.unjudged.length === 1 ? 'counts' : 'count'} neither as kept nor as broken: ${own.unjudged.join('; ')}.`);
+  }
   const prev = part.versions[part.versions.length - 2];
-  if (prev) {
+  if (prev && own.of > 0) {
     const kept = summarise(run, prev.label)!;
     out.push(kept.passed === kept.of
       ? `Version ${newest.label} keeps all ${kept.of} promises of version ${prev.label}.`

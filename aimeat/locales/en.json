@@ -2682,7 +2682,8 @@
         "urgentRow": "version {version}: {why}",
         "offer": "Offer to everyone",
         "withdraw": "Stop offering",
-        "retire": "Retire"
+        "retire": "Retire",
+        "unjudged": "Tests this server cannot judge"
       },
       "queue": {
         "title": "Apps to look for parts in",
@@ -2718,6 +2719,14 @@
         "retired": "{part} is retired."
       },
       "retireAsk": "Retire {part}? After this nobody can take it into a new app. Apps that hold a copy ({n}) keep running it.",
+      "many": {
+        "title": "Written in three or more apps",
+        "hint": "A thing that three or more apps wrote again is not a part. It belongs in Atelier, where every new app gets it. An app's page shows no notice for it.",
+        "none": "Nothing was written in three or more apps.",
+        "colThing": "Thing",
+        "colApps": "Apps",
+        "apps": "{n} apps"
+      },
       "ai": {
         "title": "With your AI:",
         "text": "Your AI reads this list, offers a part to everyone and retires a part with these tools."

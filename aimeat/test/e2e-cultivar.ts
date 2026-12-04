@@ -358,6 +358,28 @@ const REASON = 'This app shows an empty list for a file that is not a ZIP, so zi
     expectRefusal(await get('/v1/cultivar/parts?view=everything'), 400, 'UNKNOWN_VIEW');
   });
 
+  await test('a promise the node\'s machine cannot judge counts neither as kept nor as broken, and the card names it', async () => {
+    needsRun();
+    const name = `judge-${stamp}`;
+    const script = `promise(1, 'adds two numbers', function () { assert.equal(addTwo(2, 3), 5); });
+promise(1, 'answers within one frame', function () { cannotJudge('this machine has no graphics card'); });`;
+    const offered = await post('/v1/cultivar/parts', {
+      part: card(name, { job: 'Adds two numbers', use_when: 'An app adds two numbers a person typed', not_when: 'The numbers are money', entry_points: ['addTwo(a, b) gives the sum'], needs: ['Nothing'] }),
+      text: 'function addTwo(a, b) { return a + b; }\n', promises: { script },
+    });
+    assert(offered.status === 201, `offered: ${offered.status} ${JSON.stringify(offered.body?.error)}`);
+    const part = (await get(`/v1/cultivar/parts/${name}`)).body.data.part;
+    const own = part.versions[0].promises.own;
+    assert(own.passed === 1 && own.of === 1, `one promise judged, and kept: ${JSON.stringify(part.versions[0].promises)}`);
+    assert(part.stage === 'tried', `the part is tried on what could be judged: ${part.stage}`);
+    const said = part.computed.join(' ');
+    assert(said.includes('keeps all 1 of its promises') && said.includes('could not be judged') && said.includes('answers within one frame (this machine has no graphics card)'),
+      `the card says which promise was not judged and why: ${said}`);
+    const taken = await get(`/v1/cultivar/parts/${name}/take`);
+    assert(taken.status === 200 && taken.body.data.version.version === 1, `the version is the one handed out: ${taken.status} ${JSON.stringify(taken.body?.data?.version ?? taken.body?.error)}`);
+    assert((await del(`/v1/cultivar/parts/${name}`)).status === 200, 'cleaned up');
+  });
+
   await test('two apps whose builders wrote down the same thing: each app\'s sign says so, the operator sees the pair, and it ends with the app', async () => {
     const A = `suma${stamp}.html`;
     const B = `sumb${stamp}.html`;
@@ -378,6 +400,17 @@ const REASON = 'This app shows an empty list for a file that is not a ZIP, so zi
     const h = await get('/v1/admin/cultivar', operator.token);
     const pairs = h.body.data.same_job.filter((p: any) => [p.a, p.b].includes(`${alice.name}/${A}`) && [p.a, p.b].includes(`${alice.name}/${B}`));
     assert(pairs.length === 1, `the operator sees the pair once: ${JSON.stringify(h.body.data.same_job)}`);
+    assert(Array.isArray(h.body.data.in_many_apps) && !h.body.data.in_many_apps.some((m: any) => m.apps.includes(`${alice.name}/${A}`)), `a thing two apps wrote is not listed as written in many: ${JSON.stringify(h.body.data.in_many_apps)}`);
+
+    // A third app with the same thing: it is the builder's kit's now, so no app's sign is on, and the operator's list names it.
+    const C = `sumc${stamp}.html`;
+    assert((await put(C, noted('sum-rows', 'rows with prices in a table and a sum line that recalculates when a price changes'))).status === 201, 'the third app is published');
+    const three = await get(`/v1/cultivar/apps/${alice.name}/${A}`);
+    assert(three.body.data.sign.state === 'growing', `with three apps the first app's sign is off: ${JSON.stringify(three.body.data.sign)}`);
+    const many = (await get('/v1/admin/cultivar', operator.token)).body.data.in_many_apps.find((m: any) => m.apps.includes(`${alice.name}/${C}`));
+    assert(many?.apps.length === 3, `the operator's list names the thing and its three apps: ${JSON.stringify(many)}`);
+    assert((await del(`/v1/apps/${C}`)).status === 200, 'the third app is deleted');
+    assert((await get(`/v1/cultivar/apps/${alice.name}/${A}`)).body.data.sign.state === 'same-job', 'with the third app gone the two are a pair again');
     // Another owner's app with the same words is no pair: the two accounts share nothing.
     assert(!(await get('/v1/cultivar/queue', bob.token)).body.data.queue.length, 'another owner\'s queue has neither app');
 

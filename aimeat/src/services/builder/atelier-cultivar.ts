@@ -82,7 +82,7 @@ export const ATELIER_CULTIVAR_PLATFORM_SECTION = '## Cultivar: a newer version, 
   + '- `growing`: nothing to do.\n'
   + '- `settled`: used in at least three of the last four weeks, AND its owner said it turned out well. A reading is offered.\n'
   + '- `part-leaving`: a publish removed a large part of an app in use, or a draft is about to. Read the version that still holds it, before it is forgotten.\n'
-  + '- `same-job`: another app of the same owner, or of an organism they share, made the same thing by hand. The strongest sign that a part exists.\n\n'
+  + '- `same-job`: one other app of the same owner, or of an organism they share, made the same thing by hand. The strongest sign that a part exists. A thing three or more apps wrote again is no sign: it belongs in this kit, not in a part.\n\n'
   + 'How many versions an app has is not a sign, and neither is how long it has stood unchanged. Both were measured on 500 versions of eight apps and say nothing about whether an app has settled.\n\n'
   + '### The harvest reading\n\n'
   + 'Offer it when the owner says the app turned out well, or when the sign is on, in their words: other apps could use pieces of this one; you read the app and lift those pieces out as copies with tests; nothing in their app changes. '

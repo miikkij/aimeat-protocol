@@ -1822,7 +1822,8 @@
         "urgentRow": "versión {version}: {why}",
         "offer": "Ofrecer a todos",
         "withdraw": "Dejar de ofrecer",
-        "retire": "Dar de baja"
+        "retire": "Dar de baja",
+        "unjudged": "Pruebas que este servidor no puede evaluar"
       },
       "queue": {
         "title": "Aplicaciones donde conviene buscar piezas",
@@ -1858,6 +1859,14 @@
         "retired": "{part} se dio de baja."
       },
       "retireAsk": "¿Dar de baja {part}? Nadie podrá usarla en una aplicación nueva. Las aplicaciones que ya tienen una copia ({n}) seguirán funcionando igual.",
+      "many": {
+        "title": "Escrito en tres o más aplicaciones",
+        "hint": "Algo que tres o más aplicaciones volvieron a escribir no es una pieza. Va en Atelier, donde lo recibe cada aplicación nueva. En la página de la aplicación no aparece ningún aviso.",
+        "none": "No hay nada escrito en tres o más aplicaciones.",
+        "colThing": "Qué",
+        "colApps": "Aplicaciones",
+        "apps": "{n} aplicaciones"
+      },
       "ai": {
         "title": "Con tu IA:",
         "text": "Tu IA lee esta lista, ofrece una pieza a todos o la da de baja con estas herramientas."

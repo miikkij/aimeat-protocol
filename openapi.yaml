@@ -45802,8 +45802,11 @@ paths:
         /v1/cultivar/parts/{name}/status). Which apps wait for a harvest reading (`queue`) and
         which hold a version older than one marked urgent (`behind_urgent`), over every app on the
         node, at most 5000. Which pairs of apps made the same thing by hand (`same_job`, at most 50
-        pairs), matched on the words their builders wrote in the build notes; the code of two apps
-        is never compared. MCP: aimeat_cultivar_search with view `health`.
+        pairs), matched on the words their builders described it with in the build notes; the code
+        of two apps is never compared. Two apps that share three or more such things are variants
+        of one another and are no pair. A thing three or more apps wrote is no pair either: it is
+        listed in `in_many_apps` (at most 50), because what every app writes again belongs in the
+        app builder's kit and not in a part. MCP: aimeat_cultivar_search with view `health`.
       tags: [Admin]
       security:
         - BearerAuth: []
@@ -45811,14 +45814,18 @@ paths:
         '200':
           description: >-
             { parts: [{ name, job, use, reach, organism?, status, stage, offered_by, versions,
-            take?: { version, hash }, has_promises, promises: { passed, of, failed: [name] } | null,
+            take?: { version, hash }, has_promises, promises: { passed, of, failed: [name],
+            unjudged?: [name (reason)] } | null,
             not_run?, held_by: { apps, changed_with_a_reason, changed_without_a_reason }, versions_in_use:
             [{ version, hash, apps }], apps_on_a_version_not_held_here?, urgent: [{ version, why
             }], updated_at }], waiting_for_the_operator: [name], apps_read, queue: [{ app, version,
             sign }], behind_urgent: [{ app, part, holds, urgent, copy }], same_job: [{ a, b, job_a,
-            job_b }] }. In a `parts` row, `versions` is how many versions the part has, `promises`
-            counts the newest version's own promises and is null when they have not run, with the
-            reason in `not_run`, and `versions_in_use` lists only the versions some app holds.
+            job_b }], in_many_apps: [{ name, what, apps: [app] }] }. In a `parts` row, `versions` is
+            how many versions the part has, `promises` counts the newest version's own promises and
+            is null when they have not run, with the reason in `not_run`, and `versions_in_use`
+            lists only the versions some app holds. `unjudged` names the promises this node's
+            machine could not judge (the promise script called `cannotJudge(reason)`, as for a frame
+            time on a server with no graphics card); they are in neither `passed` nor `of`.
             `queue` and `behind_urgent` have the shapes GET /v1/cultivar/queue answers. In a
             `same_job` row, `a` and `b` are the two apps and `job_a` and `job_b` the names their
             builders gave what they made.

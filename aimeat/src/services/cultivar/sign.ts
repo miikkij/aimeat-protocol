@@ -10,8 +10,10 @@
  *                    it turned out well: a reading is offered
  *     part-leaving   a publish removed a large part of an app in use, or a draft is about to: read
  *                    the version that still holds it
- *     same-job       another app of the same owner, or of an organism they share, made the same
- *                    thing by hand: the strongest sign that a part exists
+ *     same-job       one other app of the same owner, or of an organism they share, made the same
+ *                    thing by hand: the strongest sign that a part exists. A thing three or more
+ *                    apps wrote is the builder's kit's and lights nothing, and neither does an
+ *                    app's own variant (same-thing.ts has the rule and its measurement)
  *
  *   WHAT IS NOT A SIGN, because it was measured on 500 versions of eight apps: how many versions an
  *   app has, and how long it has stood without a change. Versions come in bursts, and an app that
@@ -23,17 +25,22 @@
  *   by hand, matched on the words; the code of the two apps is never compared. A removal: the
  *   lines of the earlier version that the next one no longer has. That last one only says that
  *   something large left; which part it was is for the reading to say.
- * @structure signFor · signFrom · removalBetween · removalByPublish · removalOfLive · sameJobPairs ·
- *   sameJobFor · weeksUsed · usedIn · AppSign · SignState · SIGN_RULES
+ * @structure signFor · signFrom · removalBetween · removalByPublish · removalOfLive · sameThingsOf ·
+ *   togetherReader · weeksUsed · usedIn · AppSign · SignState · SIGN_RULES
  * @usage
  *   const sign = await signFor(deps, { ownerName, ownerGhii, filename }, { liveText, draftText });
  * @version-history
+ *   v1.1.0 — 2026-12-04 — The same-job state reads same-thing.ts: on a node's real notes the first
+ *     rule lit the sign on a third of the apps that had notes. sameJob, sameJobFor and sameJobPairs
+ *     are gone; sameThingsOf answers all three questions in one pass.
  *   v1.0.0 — 2026-12-04 — Initial.
  */
 import { queryUsageRollupLive, dayNDaysAgo } from '../usage/usage-read.js';
 import { DesignBookReasons, type MadeRow } from '../design-book/reasons.js';
-import { situationWords, wordsMatch } from './search.js';
+import { sameThings, type SameJob, type SameThings } from './same-thing.js';
 import type { CultivarDeps } from './store.js';
+
+export type { SameJob };
 
 export const SIGN_RULES = {
   /** The window use is read over, and how many of its weeks must have had use. */
@@ -61,8 +68,6 @@ export interface Removal {
   of_bytes: number;
   at: string;
 }
-
-export interface SameJob { app: string; name: string; what: string; mine: string }
 
 export interface AppSign {
   state: SignState;
@@ -166,17 +171,6 @@ export async function madeRows(deps: CultivarDeps): Promise<MadeRow[]> {
   return new DesignBookReasons(deps.storage, deps.config).madeRows();
 }
 
-/** Whether two things made by hand are the same job, by the words their builders used for them. */
-export function sameJob(a: { name: string; what: string }, b: { name: string; what: string }): boolean {
-  const wa = situationWords(`${a.name} ${a.what ?? ''}`);
-  const wb = situationWords(`${b.name} ${b.what ?? ''}`);
-  if (!wa.length || !wb.length) return false;
-  const shared = wa.filter((w) => wb.some((x) => wordsMatch(w, x))).length;
-  return shared >= 3 && shared / Math.min(wa.length, wb.length) >= 0.5;
-}
-
-const ownerOf = (appRef: string): string => appRef.slice(0, appRef.indexOf('/'));
-
 /** A reader of which accounts stand together: the same account, or two that share a closed organism. */
 export function togetherReader(deps: CultivarDeps): (a: string, b: string) => Promise<boolean> {
   const orgs = new Map<string, Promise<Set<string>>>();
@@ -206,39 +200,12 @@ export function togetherReader(deps: CultivarDeps): (a: string, b: string) => Pr
   };
 }
 
-/** The other apps that made the same thing by hand as this app did, among apps that stand together with it. */
-export async function sameJobFor(appRef: string, rows: MadeRow[], together: (a: string, b: string) => Promise<boolean>): Promise<SameJob[]> {
-  const mine = rows.filter((r) => r.app === appRef);
-  if (!mine.length) return [];
-  const out: SameJob[] = [];
-  for (const other of rows) {
-    if (other.app === appRef || out.some((o) => o.app === other.app)) continue;
-    const match = mine.find((m) => sameJob(m, other));
-    if (!match || !(await together(ownerOf(appRef), ownerOf(other.app)))) continue;
-    out.push({ app: other.app, name: other.name, what: other.what ?? '', mine: match.name });
-    if (out.length >= 5) break;
-  }
-  return out;
-}
-
-/** Every pair of apps that stand together and made the same thing by hand, each pair once. */
-export async function sameJobPairs(deps: CultivarDeps, rows: MadeRow[]): Promise<Array<{ a: string; b: string; job_a: string; job_b: string }>> {
-  const together = togetherReader(deps);
-  const out: Array<{ a: string; b: string; job_a: string; job_b: string }> = [];
-  const seen = new Set<string>();
-  for (let i = 0; i < rows.length && out.length < 50; i++) {
-    for (let j = i + 1; j < rows.length && out.length < 50; j++) {
-      const a = rows[i]!;
-      const b = rows[j]!;
-      if (a.app === b.app) continue;
-      const key = [a.app, b.app].sort().join('|');
-      if (seen.has(key) || !sameJob(a, b)) continue;
-      if (!(await together(ownerOf(a.app), ownerOf(b.app)))) continue;
-      seen.add(key);
-      out.push({ a: a.app, b: b.app, job_a: a.name, job_b: b.name });
-    }
-  }
-  return out;
+/**
+ * Which apps wrote the same thing, over every row of the node: the pairs that light a sign, the
+ * things three or more apps wrote, and the app pairs that are variants of one another (same-thing.ts).
+ */
+export async function sameThingsOf(deps: CultivarDeps, rows?: MadeRow[]): Promise<SameThings> {
+  return sameThings(rows ?? await madeRows(deps), togetherReader(deps));
 }
 
 export interface SignInputs {
@@ -311,5 +278,5 @@ export async function signFor(
     if (diff && isLarge(diff)) removed = { version: null, from_version: app.versionNumber, bytes: diff.bytes, of_bytes: diff.of_bytes, at: new Date().toISOString() };
   }
   const ageDays = app.firstPublishedAt ? Math.floor((Date.now() - Date.parse(app.firstPublishedAt)) / 86_400_000) : 0;
-  return signFrom(ref, { used, kept: kept.kept, ageDays, ...(removed ? { removed } : {}), sameJob: await sameJobFor(ref, rows, togetherReader(deps)) });
+  return signFrom(ref, { used, kept: kept.kept, ageDays, ...(removed ? { removed } : {}), sameJob: (await sameThingsOf(deps, rows)).byApp.get(ref) ?? [] });
 }

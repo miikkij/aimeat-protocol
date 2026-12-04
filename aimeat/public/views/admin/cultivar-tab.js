@@ -12,6 +12,8 @@
  *     03 Behind an urgent version: the apps that hold a version older than one marked urgent.
  *     04 The same thing made twice: pairs of apps whose builders wrote down making the same thing
  *        by hand.
+ *     05 Written in three or more apps: a thing that many apps wrote again. It is the app
+ *        builder's kit's, not a part, and it lights no sign on an app.
  *
  *   The page's opening sentence and its start row are drawn by the admin shell
  *   (`admin.pageHead.cultivar`, `pageStart.admin.cultivar.*`). One read (GET /v1/admin/cultivar)
@@ -22,6 +24,8 @@
  * @structure CultivarTab(props) · A(key, params)
  * @usage registered in views/admin.js NAV_GROUPS as { id: 'cultivar', … }
  * @version-history
+ *   v1.1.0 — 2026-12-04 — Section 05 (the things three or more apps wrote), and a part's row names
+ *     the tests this server's machine cannot judge.
  *   v1.0.0 — 2026-12-04 — Initial.
  */
 import { h } from 'preact';
@@ -83,6 +87,8 @@ function PartsSection({ number, parts, waiting, onStatus, busy }) {
                   ...(p.held_by.changed_with_a_reason || p.held_by.changed_without_a_reason ? [{ key: 'changed', k: A('parts.changed'),
                     v: A('parts.changedCounts', { reason: num(p.held_by.changed_with_a_reason), none: num(p.held_by.changed_without_a_reason) }) }] : []),
                   ...(p.promises && p.promises.failed.length ? [{ key: 'failed', k: A('parts.failed'), v: p.promises.failed.join(' · ') }] : []),
+                  // A test about the machine (a frame time), on a server whose machine cannot show it: counted nowhere.
+                  ...(p.promises && p.promises.unjudged && p.promises.unjudged.length ? [{ key: 'unjudged', k: A('parts.unjudged'), v: p.promises.unjudged.join(' · ') }] : []),
                   // The node's own sentence for why a run did not happen; a part with no tests says so in its mark.
                   ...(p.not_run && p.has_promises !== false ? [{ key: 'notrun', k: A('parts.notRunWhy'), v: p.not_run }] : []),
                   ...(p.urgent.length ? [{ key: 'urgent', k: A('parts.urgent'), v: p.urgent.map((u) => A('parts.urgentRow', { version: num(u.version), why: u.why })).join(' · ') }] : []),
@@ -163,6 +169,26 @@ function PairsSection({ number, pairs }) {
     <//>`;
 }
 
+/** The things three or more apps wrote again: the app builder's kit's, never a part and never a sign. */
+function ManySection({ number, many }) {
+  const [shown, setShown] = useState(null);
+  return html`
+    <${Section} id="adm-cv-many" num=${number} title=${A('many.title')} count=${many.length ? num(many.length) : undefined}>
+      <${Note} kind="hint" size="small">${A('many.hint')}<//>
+      <${List} cols="name-state" labels apart empty=${A('many.none')} head=${[A('many.colThing'), A('many.colApps')]}>
+        ${many.map((m) => {
+          const key = m.name + ' ' + m.apps[0];
+          return html`
+            <${Row} key=${key} open=${shown === key} onToggle=${() => setShown(shown === key ? null : key)}
+              panel=${html`<${Facts} rows=${[{ key: 'apps', k: A('many.colApps'), v: m.apps.join(' · ') }]} />`}>
+              <${Name} meta=${m.what}>${m.name}<//>
+              <${Cell}><${Mark}>${A('many.apps', { n: num(m.apps.length) })}<//><//>
+            <//>`;
+        })}
+      <//>
+    <//>`;
+}
+
 export default function CultivarTab() {
   const [data, setData] = useState(null);
   const [failed, setFailed] = useState(false);
@@ -217,6 +243,7 @@ export default function CultivarTab() {
     <${QueueSection} number="02" queue=${data.queue} appsRead=${data.apps_read} />
     <${BehindSection} number="03" behind=${data.behind_urgent} />
     <${PairsSection} number="04" pairs=${data.same_job} />
+    <${ManySection} number="05" many=${data.in_many_apps || []} />
     <${Note} kind="aside" size="small">
       <b>${A('ai.title')}</b> ${A('ai.text')}
       <${Marks}>${AI_TOOLS.map((n) => html`<${Code} key=${n}>${n}<//>`)}<//>

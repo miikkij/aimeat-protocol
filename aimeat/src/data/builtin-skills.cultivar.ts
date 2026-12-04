@@ -18,6 +18,8 @@
  * @structure CULTIVAR_SKILL_ENTRY
  * @usage import { CULTIVAR_SKILL_ENTRY } from './builtin-skills.cultivar.js';
  * @version-history
+ *   v1.2.0 — 2026-12-04 — cannotJudge(reason) for a promise about the machine, and the same-job
+ *     sign is for one other app: a thing three or more apps wrote belongs in the Atelier kit.
  *   v1.1.0 — 2026-12-04 — Section 4: where the app's owner and the node's operator see the same
  *     facts on a page (App Catalog's Parts section, the admin page Cultivar parts).
  *   v1.0.0 — 2026-12-04 — Initial.
@@ -70,8 +72,9 @@ Never while an app is being built. A reading is done when one of these is true:
 - The owner asks for it, as with a showpiece that is good from its first versions.
 
 \`aimeat_cultivar_copies { app }\` answers the app's \`sign\`, the node's own reading of the first
-and third case and of a fourth: another app of the same owner or organism made the same thing by
-hand. \`aimeat_cultivar_search { view: "queue" }\` lists the person's apps whose sign is on.
+and third case and of a fourth: one other app of the same owner or organism made the same thing by
+hand. A thing three or more apps wrote again lights no sign: it belongs in the Atelier kit, not in
+a part. \`aimeat_cultivar_search { view: "queue" }\` lists the person's apps whose sign is on.
 
 ### Ask first
 
@@ -171,6 +174,11 @@ promise(2, 'an encrypted file is refused in words', async function () {
 - \`assert(value, message)\`, and \`.equal\`, \`.notEqual\`, \`.deepEqual\`, \`.throws\`,
   \`.doesNotThrow\`, \`.rejects\`, \`.doesNotReject\`.
 - \`fixture(name)\`: the bytes of a file you sent with the promises, for input made by a real tool.
+- \`cannotJudge(reason)\`: ends a promise that the machine cannot judge. The node runs promises on
+  its own machine, which may have no graphics card. A promise about the machine (a frame time, a
+  sensor) first checks that the machine can show it, and calls \`cannotJudge("why")\` when it
+  cannot. That promise then counts neither as kept nor as broken, and the card names it with your
+  reason. Never use it for a promise the part does not keep.
 - The part's text is loaded first, so its top-level functions are globals.
 
 Name each promise as a sentence a person can check. Write a helper that makes test input apart

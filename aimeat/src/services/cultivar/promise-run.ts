@@ -21,6 +21,9 @@
  *   const run = await runPromises(config, { text, script, fixtures, libs, label, promisesHash });
  *   if (run.ran) console.log(summarise(run, label));
  * @version-history
+ *   v1.1.0 — 2026-12-04 — A result may be `unjudged` (the harness's cannotJudge). summarise counts
+ *     it neither as passed nor in `of`, and names it, so a promise about the machine never makes a
+ *     version stand as failed on a node whose machine cannot show it.
  *   v1.0.0 — 2026-12-04 — Initial.
  */
 import type { AimeatConfig } from '../../config.js';
@@ -33,7 +36,8 @@ import { BENCH_ORIGIN, benchResources, HARNESS_LIMITS, LIB_PATH_RE } from './pro
 export const PROMISE_RUN_DEADLINE_MS = 90_000;
 const PAGE_TIMEOUT_MS = 30_000;
 
-export interface PromiseResult { name: string; since: number; ok: boolean; note: string }
+/** `unjudged` is a promise this machine could not judge (the harness's cannotJudge): neither kept nor broken. */
+export interface PromiseResult { name: string; since: number; ok: boolean; note: string; unjudged?: true }
 
 /** One run of a part's promises on one text. */
 export interface PromiseRun {
@@ -124,6 +128,8 @@ export async function runPromises(
       since: Number.isInteger(r.since) && r.since >= 1 ? r.since : 1,
       ok: r.ok === true,
       note: String(r.note ?? '').slice(0, HARNESS_LIMITS.noteChars),
+      // Only a promise that did not pass can be unjudged: a pass was judged.
+      ...(r.unjudged === true && r.ok !== true ? { unjudged: true as const } : {}),
     }));
     const pageErrors = (Array.isArray(answer.errors) ? answer.errors : []).slice(0, 10).map((e) => String(e).slice(0, HARNESS_LIMITS.noteChars));
     if (results.length === 0) {
@@ -144,11 +150,20 @@ export async function runPromises(
   }
 }
 
-export interface PromiseCount { passed: number; of: number; failed: string[] }
+/** `of` counts the promises this machine could judge; `unjudged` names the others with their reason. */
+export interface PromiseCount { passed: number; of: number; failed: string[]; unjudged: string[] }
 
-/** Of the promises that hold from version `upTo` or earlier, how many held in this run. */
+/**
+ * Of the promises that hold from version `upTo` or earlier, how many held in this run. A promise
+ * the machine could not judge is in neither count, so it never makes a version stand as failed.
+ */
 export function summarise(run: PromiseRun | undefined, upTo: number): PromiseCount | null {
   if (!run?.ran || !run.results) return null;
   const mine = run.results.filter((r) => r.since <= upTo);
-  return { passed: mine.filter((r) => r.ok).length, of: mine.length, failed: mine.filter((r) => !r.ok).map((r) => r.name) };
+  const judged = mine.filter((r) => !r.unjudged);
+  return {
+    passed: judged.filter((r) => r.ok).length, of: judged.length,
+    failed: judged.filter((r) => !r.ok).map((r) => r.name),
+    unjudged: mine.filter((r) => r.unjudged).map((r) => (r.note ? `${r.name} (${r.note})` : r.name)),
+  };
 }

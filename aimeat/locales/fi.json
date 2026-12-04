@@ -2727,7 +2727,8 @@
         "urgentRow": "versio {version}: {why}",
         "offer": "Tarjoa kaikille",
         "withdraw": "Lopeta tarjoaminen",
-        "retire": "Poista käytöstä"
+        "retire": "Poista käytöstä",
+        "unjudged": "Testit, joita tämä palvelin ei voi arvioida"
       },
       "queue": {
         "title": "Sovellukset, joista kannattaa etsiä osia",
@@ -2763,6 +2764,14 @@
         "retired": "{part} on poistettu käytöstä."
       },
       "retireAsk": "Poistetaanko {part} käytöstä? Sen jälkeen sitä ei voi ottaa käyttöön uusissa sovelluksissa. Sovellukset, joissa on kopio ({n}), toimivat kuten ennenkin.",
+      "many": {
+        "title": "Tehty kolmessa tai useammassa sovelluksessa",
+        "hint": "Asia, jonka kolme tai useampi sovellus on kirjoittanut uudelleen, ei ole osa. Se kuuluu Atelieriin, josta jokainen uusi sovellus saa sen. Sovelluksen sivulla siitä ei näy ilmoitusta.",
+        "none": "Mitään ei ole tehty kolmessa tai useammassa sovelluksessa.",
+        "colThing": "Asia",
+        "colApps": "Sovellukset",
+        "apps": "{n} sovellusta"
+      },
       "ai": {
         "title": "Tekoälysi kanssa:",
         "text": "Tekoälysi lukee tämän sivun tiedot, tarjoaa osan kaikille ja poistaa osan käytöstä näillä työkaluilla."
