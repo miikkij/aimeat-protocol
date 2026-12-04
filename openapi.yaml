@@ -45344,20 +45344,14 @@ paths:
           description: >-
             { parts: [{ name, job, use, domain?, use_when, not_when, entry_points, take?: { hash,
             version }, versions, promises: { passed, of } | null, held_by_apps, reach, status,
-            stage, matched? }], count, written_by_hand: [{ job, what, apps: [app] }],
-            situation_words?, note }. `take` names the version a builder
+            stage, matched? }], count, situation_words?, note }. `take` names the version a builder
             gets when it asks for none: the newest whose own promises did not fail. `versions` is
             how many versions the part has. `promises` counts the promises of the `take` version
             that held on this node, and is null when they have not run. `held_by_apps` is how many
             apps hold a copy. `stage` is `read` (the part has a card), `tried` (the promises of its
             newest version ran on this node and all held) or `offered` (everyone in its reach may
-            take it). `written_by_hand` lists, at most 20, the jobs that apps the caller can see
-            (its own, and those of a closed organism it is in) do in their own code, as their
-            builders marked it in the source with `/* cultivar:wrote <job> <sentence> */`; with a
-            situation, only the jobs whose name or sentence fits it. A builder that writes one of
-            those jobs too marks its code with the same job name, which is what the app sign
-            `same-job` compares. `situation_words` are the words the search read from `situation`.
-            `note` says what to do next, also when nothing matched.
+            take it). `situation_words` are the words the search read from `situation`. `note` says
+            what to do next, also when nothing matched.
         '400': { description: "UNKNOWN_USE: `use` is not one of general, domain, showpiece. UNKNOWN_VIEW: `view` is neither queue nor health" }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -45736,9 +45730,8 @@ paths:
         `state` is the strongest that holds. `growing`: nothing to do. `settled`: the app was used
         in at least three of the last four weeks and its owner said it turned out well (POST
         /v1/designbook/keep). `part-leaving`: a publish removed a large part of the app while it
-        was in use, or its draft is about to. `same-job`: another app of the same owner, or of an
-        organism they share, made the same thing by hand. How many versions an app has, and how
-        long it has stood unchanged, are not signs. For the app's owner or one of their agents, and
+        was in use, or its draft is about to. How many versions an app has, how long it has stood
+        unchanged, and whether another app seems to do the same thing are not signs. For the app's owner or one of their agents, and
         for the node's operator; anyone else answers 404, so the answer does not confirm an app.
         Requires memory:read. MCP: aimeat_cultivar_copies.
       tags: [Apps]
@@ -45753,8 +45746,7 @@ paths:
             { app, version, holds: [{ part, known, job?, use?, taken: { hash, version }, state,
             why, now, update, retired? }], harvested: [{ part, job, use, status, versions,
             held_by_apps }], sign: { state, says, next, facts: { weeks_used, of_weeks, kept,
-            removed?: { version, from_version, bytes, of_bytes, at }, same_job?: [{ app, name,
-            what, mine }] } } }. `app` is `owner/filename` and `version` the live version's number.
+            removed?: { version, from_version, bytes, of_bytes, at } } } }. `app` is `owner/filename` and `version` the live version's number.
             In a `holds` row, `known` is false when this node's registry has no such part the
             caller can read; `taken.version` is null when this node does not hold the version the
             mark names; `state` is `as-taken`, `changed` or `changed-without-reason`; `why` is the
@@ -45762,10 +45754,8 @@ paths:
             between the marks now; `update` is null, or the newer version that is offered: { hash,
             version, what, urgent?, keeps: { passed, of } | null }, where `keeps` counts the
             promises of the taken version that the newer one keeps. `sign.state` is `growing`,
-            `settled`, `part-leaving` or `same-job`; `says` is what it rests on in one sentence and
-            `next` what to do. `removed.version` is null for a draft that is not published yet. In
-            a `same_job` row, `app` is the other app, `name` the job both apps marked in their own
-            code (`cultivar:wrote`), `what` the other app's sentence about it and `mine` this app's.
+            `settled` or `part-leaving`; `says` is what it rests on in one sentence and `next` what
+            to do. `removed.version` is null for a draft that is not published yet.
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
@@ -45776,8 +45766,8 @@ paths:
       summary: The apps waiting for a harvest reading
       description: >-
         The caller's own apps whose sign is anything but `growing` (see GET
-        /v1/cultivar/apps/{owner}/{app}), the strongest sign first: `same-job`, then
-        `part-leaving`, then `settled`. `behind_urgent` lists the caller's apps that hold a copy of
+        /v1/cultivar/apps/{owner}/{app}), the strongest sign first: `part-leaving`, then
+        `settled`. `behind_urgent` lists the caller's apps that hold a copy of
         a part in a version older than one marked urgent. With `node=true` the answer covers every
         app on the node, for the node's operator only (403 OPERATOR_ONLY). One call reads at most
         5000 apps. Requires memory:read. MCP: aimeat_cultivar_search with view `queue`.
@@ -45804,17 +45794,12 @@ paths:
       operationId: adminCultivarHealth
       summary: The health of the Cultivar registry (operator)
       description: >-
-        Answers the four questions an operator has about the registry. Which parts exist, do their
+        Answers the three questions an operator has about the registry. Which parts exist, do their
         promises hold, and how many apps hold each one and on which versions. Which parts of reach
         `node` wait for the operator to offer them (`waiting_for_the_operator`; offer one with POST
         /v1/cultivar/parts/{name}/status). Which apps wait for a harvest reading (`queue`) and
         which hold a version older than one marked urgent (`behind_urgent`), over every app on the
-        node, at most 5000. Which pairs of apps have their own code for the same job (`same_job`,
-        at most 50 pairs): both apps' sources carry a `cultivar:wrote` mark with the same job name,
-        which a builder's AI chose after reading the job other apps marked. Names are compared,
-        never words and never code. Two apps whose sentences for the job are one text are one
-        writing copied (a fork, an install, a test copy) and are no pair. MCP: aimeat_cultivar_search
-        with view `health`.
+        node, at most 5000. MCP: aimeat_cultivar_search with view `health`.
       tags: [Admin]
       security:
         - BearerAuth: []
@@ -45822,21 +45807,15 @@ paths:
         '200':
           description: >-
             { parts: [{ name, job, use, reach, organism?, status, stage, offered_by, versions,
-            take?: { version, hash }, has_promises, promises: { passed, of, failed: [name],
-            unjudged?: [name (reason)] } | null,
+            take?: { version, hash }, has_promises, promises: { passed, of, failed: [name] } | null,
             not_run?, held_by: { apps, changed_with_a_reason, changed_without_a_reason }, versions_in_use:
             [{ version, hash, apps }], apps_on_a_version_not_held_here?, urgent: [{ version, why
             }], updated_at }], waiting_for_the_operator: [name], apps_read, queue: [{ app, version,
-            sign }], behind_urgent: [{ app, part, holds, urgent, copy }], same_job: [{ a, b, job,
-            what_a, what_b }] }. In a `parts` row, `versions` is
+            sign }], behind_urgent: [{ app, part, holds, urgent, copy }] }. In a `parts` row, `versions` is
             how many versions the part has, `promises` counts the newest version's own promises and
             is null when they have not run, with the reason in `not_run`, and `versions_in_use`
-            lists only the versions some app holds. `unjudged` names the promises this node's
-            machine could not judge (the promise script called `cannotJudge(reason)`, as for a frame
-            time on a server with no graphics card); they are in neither `passed` nor `of`.
-            `queue` and `behind_urgent` have the shapes GET /v1/cultivar/queue answers. In a
-            `same_job` row, `a` and `b` are the two apps, `job` the name both marked, and `what_a`
-            and `what_b` each app's own sentence about it.
+            lists only the versions some app holds. `queue` and `behind_urgent` have the shapes GET
+            /v1/cultivar/queue answers.
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { description: "Operator only" }
 

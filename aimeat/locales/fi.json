@@ -2689,7 +2689,6 @@
         "node": "Kaikki tämän palvelimen käyttäjät"
       },
       "sign": {
-        "same-job": "sama tehtävä kirjoitettu kahdesti",
         "part-leaving": "iso pala koodia poistui",
         "settled": "säännöllisessä käytössä"
       },
@@ -2727,19 +2726,17 @@
         "urgentRow": "versio {version}: {why}",
         "offer": "Tarjoa kaikille",
         "withdraw": "Lopeta tarjoaminen",
-        "retire": "Poista käytöstä",
-        "unjudged": "Testit, joita tämä palvelin ei voi arvioida"
+        "retire": "Poista käytöstä"
       },
       "queue": {
         "title": "Sovellukset, joista kannattaa etsiä osia",
         "hint": "Tarkistettuja sovelluksia: {n}. Sovellus on listalla, kun siitä kannattaa etsiä osia.",
-        "none": "Listalla ei ole yhtään sovellusta. Sovellus tulee tänne kolmesta syystä. Sitä on käytetty säännöllisesti, ja omistaja on sanonut, että siitä tuli hyvä. Siitä on poistunut iso pala koodia. Samaan tehtävään on kirjoitettu oma koodi toiseenkin sovellukseen.",
+        "none": "Listalla ei ole yhtään sovellusta. Sovellus tulee tänne kahdesta syystä. Sitä on käytetty säännöllisesti, ja omistaja on sanonut, että siitä tuli hyvä. Tai siitä on poistunut iso pala koodia.",
         "colApp": "Sovellus",
         "colSign": "Syy",
         "settled": "Käytetty {weeks} viikkona {of} viime viikosta, ja omistaja sanoi, että siitä tuli hyvä.",
         "leaving": "Versiosta {version} on poistettu noin {kb} kt koodia, joka oli vielä versiossa {from}.",
-        "leavingDraft": "Luonnoksesta on poistettu noin {kb} kt koodia, joka on versiossa {from}.",
-        "sameJob": "Tähän on kirjoitettu oma koodi tehtävään \"{job}\", kuten sovellukseen \"{app}\"."
+        "leavingDraft": "Luonnoksesta on poistettu noin {kb} kt koodia, joka on versiossa {from}."
       },
       "behind": {
         "title": "Sovellukset, joissa kiireellinen päivitys on tekemättä",
@@ -2750,13 +2747,6 @@
         "holds": "käytössä versio {version}",
         "unknownVersion": "käytössä versio, jota tällä palvelimella ei ole",
         "urgent": "versio {version}"
-      },
-      "pairs": {
-        "title": "Sama tehtävä kirjoitettu kahdesti",
-        "hint": "Listalla on kaksi saman omistajan tai saman organismin sovellusta, kun kummassakin on oma koodi samaan tehtävään. Rakentajan tekoäly merkitsee tällaisen koodin tehtävän nimellä ja käyttää samaa nimeä, jonka toinen sovellus on jo antanut, kun tehtävä on sama. Nimiä verrataan, koodia ei koskaan.",
-        "none": "Kahteen sovellukseen ei ole vielä merkitty samaa tehtävää omana koodina. Rakentajat merkitsevät tehtävät tästä lähtien, joten lista täyttyy, kun sovelluksia rakennetaan ja julkaistaan.",
-        "colOne": "Sovellus",
-        "colOther": "Toinen sovellus"
       },
       "done": {
         "offered": "{part} on nyt tarjolla kaikille.",
@@ -31511,9 +31501,6 @@
     "parts.sign.leaving": "Versiosta {version} on poistettu noin {kb} kt koodia, joka oli vielä versiossa {from}. Versiossa {from} se on tallessa. Jos jokin pala siitä voi olla hyödyksi muille sovelluksille, pyydä tekoälyäsi lukemaan versio {from} nyt.",
     "parts.sign.leavingDraft": "Luonnoksesta on poistettu noin {kb} kt koodia, joka on versiossa {from}. Jos jokin pala siitä voi olla hyödyksi muille sovelluksille, pyydä tekoälyäsi lukemaan versio {from} ennen julkaisua.",
     "parts.sign.leavingPrompt": "Lue sovellukseni \"{app}\" versio {from} ja etsi siitä osia, joita muut sovellukset voisivat käyttää (keruuluenta), ennen kuin poistettu koodi unohtuu. Kerro, mitä löysit, ennen kuin tarjoat yhtään osaa muille.",
-    "parts.sign.sameJobTitle": "Toisessa sovelluksessa on oma koodi samaan tehtävään.",
-    "parts.sign.sameJob": "Tähän sovellukseen ja sovellukseen \"{app}\" on kumpaankin kirjoitettu oma koodi tehtävään \"{job}\". Yksi osa voisi hoitaa sen molemmissa.",
-    "parts.sign.sameJobPrompt": "Sovelluksiini \"{app}\" ja \"{other}\" on kumpaankin kirjoitettu oma koodi samaan tehtävään. Lue molemmat ja etsi yksi osa, joka hoitaa tehtävän (keruuluenta). Kerro, mitä löysit, ennen kuin tarjoat yhtään osaa muille.",
     "detail.railTitle": "Tällä sivulla",
     "detail.loadingVersions": "Ladataan versioita…",
     "detail.noVersions": "Ei vielä julkaistuja versioita.",

@@ -1784,7 +1784,6 @@
         "node": "Todos en este servidor"
       },
       "sign": {
-        "same-job": "la misma tarea escrita dos veces",
         "part-leaving": "perdió una parte grande",
         "settled": "lleva un tiempo en uso"
       },
@@ -1822,19 +1821,17 @@
         "urgentRow": "versión {version}: {why}",
         "offer": "Ofrecer a todos",
         "withdraw": "Dejar de ofrecer",
-        "retire": "Dar de baja",
-        "unjudged": "Pruebas que este servidor no puede evaluar"
+        "retire": "Dar de baja"
       },
       "queue": {
         "title": "Aplicaciones donde conviene buscar piezas",
         "hint": "Aplicaciones revisadas: {n}. Una aplicación aparece aquí cuando hay un motivo para buscar piezas en ella.",
-        "none": "No hay ninguna aplicación en la lista. Una aplicación aparece aquí en tres casos: lleva un tiempo en uso y su propietario dijo que quedó bien; perdió una parte grande de su código; o otra aplicación tiene su propio código para la misma tarea.",
+        "none": "No hay ninguna aplicación en la lista. Una aplicación aparece aquí en dos casos: lleva un tiempo en uso y su propietario dijo que quedó bien, o perdió una parte grande de su código.",
         "colApp": "Aplicación",
         "colSign": "Motivo",
         "settled": "Se usó en {weeks} de las últimas {of} semanas, y su propietario dijo que quedó bien.",
         "leaving": "La versión {version} ya no tiene unos {kb} kB de código que tenía la versión {from}.",
-        "leavingDraft": "El borrador ya no tiene unos {kb} kB de código que tiene la versión {from}.",
-        "sameJob": "Tiene su propio código para la tarea \"{job}\", igual que \"{app}\"."
+        "leavingDraft": "El borrador ya no tiene unos {kb} kB de código que tiene la versión {from}."
       },
       "behind": {
         "title": "Aplicaciones a las que les falta una versión urgente",
@@ -1845,13 +1842,6 @@
         "holds": "tiene la versión {version}",
         "unknownVersion": "tiene una versión que este servidor no tiene",
         "urgent": "versión {version}"
-      },
-      "pairs": {
-        "title": "La misma tarea escrita dos veces",
-        "hint": "Aquí aparecen dos aplicaciones del mismo propietario, o del mismo organismo, cuando ambas tienen su propio código para una misma tarea. La IA que construye marca ese código con el nombre de la tarea, y usa el nombre que ya usó otra aplicación cuando la tarea es la misma. Se comparan los nombres, nunca el código.",
-        "none": "Todavía no hay dos aplicaciones que hayan marcado la misma tarea en su propio código. Desde ahora quienes construyen marcan sus tareas, así que la lista se llena a medida que se construyen y publican aplicaciones.",
-        "colOne": "Aplicación",
-        "colOther": "Otra aplicación"
       },
       "done": {
         "offered": "{part} ya se ofrece a todos.",
@@ -29310,9 +29300,6 @@
     "parts.sign.leaving": "La versión {version} ya no tiene unos {kb} kB de código que tenía la versión {from}. La versión {from} todavía lo tiene. Si algún fragmento les puede servir a otras aplicaciones, pídele a tu IA que lea la versión {from} ahora.",
     "parts.sign.leavingDraft": "El borrador ya no tiene unos {kb} kB de código que tiene la versión {from}. Si algún fragmento les puede servir a otras aplicaciones, pídele a tu IA que lea la versión {from} antes de publicar.",
     "parts.sign.leavingPrompt": "Lee la versión {from} de mi aplicación \"{app}\" y busca piezas que otras aplicaciones podrían usar (una lectura de cosecha), antes de que el código quitado se olvide. Antes de ofrecer una pieza a otras personas, dime qué encontraste.",
-    "parts.sign.sameJobTitle": "Otra aplicación tiene su propio código para la misma tarea.",
-    "parts.sign.sameJob": "Esta aplicación y \"{app}\" tienen cada una su propio código para la tarea \"{job}\". Una sola pieza podría servir para las dos.",
-    "parts.sign.sameJobPrompt": "Mis aplicaciones \"{app}\" y \"{other}\" tienen cada una su propio código para la misma tarea. Lee las dos y busca una pieza que sirva para ambas (una lectura de cosecha). Antes de ofrecer una pieza a otras personas, dime qué encontraste.",
     "detail.railTitle": "En esta página",
     "detail.loadingVersions": "Cargando versiones…",
     "detail.noVersions": "Todavía no hay versiones publicadas.",

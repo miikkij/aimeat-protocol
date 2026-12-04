@@ -10,18 +10,18 @@
  *     02 Waiting for a reading: the apps with a reason to be read for new parts, the strongest
  *        reason first.
  *     03 Behind an urgent version: the apps that hold a version older than one marked urgent.
- *     04 The same job written twice: pairs of apps that marked the same job in their own code
- *        (`cultivar:wrote`), each with its own sentence about it.
  *
  *   The page's opening sentence and its start row are drawn by the admin shell
  *   (`admin.pageHead.cultivar`, `pageStart.admin.cultivar.*`). One read (GET /v1/admin/cultivar)
- *   feeds all four sections. The only writes are a part's status: offer
+ *   feeds all three sections. The only writes are a part's status: offer
  *   it to everyone, take that back, or retire it. Everything else about a part is done by an AI in
  *   chat, and the page names the tools. The page re-reads on the `apps` live event, because a
  *   publish changes which app holds which version.
  * @structure CultivarTab(props) · A(key, params)
  * @usage registered in views/admin.js NAV_GROUPS as { id: 'cultivar', … }
  * @version-history
+ *   v1.3.0 — 2026-12-04 — Section 04 (pairs) is gone with the pair mechanism, which the developer
+ *     ruled useless, and a part's row no longer names unjudged tests.
  *   v1.2.0 — 2026-12-04 — Section 05 is gone, and section 04 lists the apps that marked one job in
  *     their own code: the Design Book's notes it read describe looks, not jobs.
  *   v1.1.0 — 2026-12-04 — Section 05 (the things three or more apps wrote), and a part's row names
@@ -51,7 +51,7 @@ export const A = (key, params) => t('admin.cultivar.' + key, params);
 
 const AI_TOOLS = ['aimeat_cultivar_search', 'aimeat_cultivar_get', 'aimeat_cultivar_offer', 'aimeat_cultivar_status'];
 const STATUS_TONE = { offered: 'fine', proposed: 'attention', retired: 'off' };
-const SIGN_TONE = { 'same-job': 'attention', 'part-leaving': 'attention', settled: 'fine' };
+const SIGN_TONE = { 'part-leaving': 'attention', settled: 'fine' };
 const appLink = (ref) => '/v1/appcat?app=' + encodeURIComponent(ref);
 
 /** A part's tests in a few words, and the tone they have. */
@@ -87,8 +87,6 @@ function PartsSection({ number, parts, waiting, onStatus, busy }) {
                   ...(p.held_by.changed_with_a_reason || p.held_by.changed_without_a_reason ? [{ key: 'changed', k: A('parts.changed'),
                     v: A('parts.changedCounts', { reason: num(p.held_by.changed_with_a_reason), none: num(p.held_by.changed_without_a_reason) }) }] : []),
                   ...(p.promises && p.promises.failed.length ? [{ key: 'failed', k: A('parts.failed'), v: p.promises.failed.join(' · ') }] : []),
-                  // A test about the machine (a frame time), on a server whose machine cannot show it: counted nowhere.
-                  ...(p.promises && p.promises.unjudged && p.promises.unjudged.length ? [{ key: 'unjudged', k: A('parts.unjudged'), v: p.promises.unjudged.join(' · ') }] : []),
                   // The node's own sentence for why a run did not happen; a part with no tests says so in its mark.
                   ...(p.not_run && p.has_promises !== false ? [{ key: 'notrun', k: A('parts.notRunWhy'), v: p.not_run }] : []),
                   ...(p.urgent.length ? [{ key: 'urgent', k: A('parts.urgent'), v: p.urgent.map((u) => A('parts.urgentRow', { version: num(u.version), why: u.why })).join(' · ') }] : []),
@@ -114,9 +112,6 @@ function PartsSection({ number, parts, waiting, onStatus, busy }) {
 /** What a sign rests on, in the page's language, from the facts the node sent. */
 function signLine(row) {
   const f = row.sign.facts || {};
-  if (row.sign.state === 'same-job' && f.same_job && f.same_job.length) {
-    return A('queue.sameJob', { job: f.same_job[0].name, what: f.same_job[0].what, app: f.same_job[0].app });
-  }
   if (row.sign.state === 'part-leaving' && f.removed) {
     const kb = num(Math.max(1, Math.round(f.removed.bytes / 1024)));
     // A removal with no version is the app's unpublished draft.
@@ -150,20 +145,6 @@ function BehindSection({ number, behind }) {
             <${Name} href=${appLink(b.app)} meta=${A('copy.' + b.copy)}>${b.app}<//>
             <${Cell}>${b.part} · ${b.holds.version === null ? A('behind.unknownVersion') : A('behind.holds', { version: num(b.holds.version) })} → ${A('behind.urgent', { version: num(b.urgent.version) })}<//>
             <${Cell}>${b.urgent.why}<//>
-          <//>`)}
-      <//>
-    <//>`;
-}
-
-function PairsSection({ number, pairs }) {
-  return html`
-    <${Section} id="adm-cv-pairs" num=${number} title=${A('pairs.title')} count=${pairs.length ? num(pairs.length) : undefined}>
-      <${Note} kind="hint" size="small">${A('pairs.hint')}<//>
-      <${List} cols="name-name" labels apart empty=${A('pairs.none')} head=${[A('pairs.colOne'), A('pairs.colOther')]}>
-        ${pairs.map((p) => html`
-          <${Row} key=${p.a + ' ' + p.b}>
-            <${Name} href=${appLink(p.a)} meta=${p.job + ': ' + p.what_a}>${p.a}<//>
-            <${Name} href=${appLink(p.b)} meta=${p.job + ': ' + p.what_b}>${p.b}<//>
           <//>`)}
       <//>
     <//>`;
@@ -222,7 +203,6 @@ export default function CultivarTab() {
     <${PartsSection} number="01" parts=${data.parts} waiting=${data.waiting_for_the_operator} onStatus=${onStatus} busy=${busy} />
     <${QueueSection} number="02" queue=${data.queue} appsRead=${data.apps_read} />
     <${BehindSection} number="03" behind=${data.behind_urgent} />
-    <${PairsSection} number="04" pairs=${data.same_job} />
     <${Note} kind="aside" size="small">
       <b>${A('ai.title')}</b> ${A('ai.text')}
       <${Marks}>${AI_TOOLS.map((n) => html`<${Code} key=${n}>${n}<//>`)}<//>

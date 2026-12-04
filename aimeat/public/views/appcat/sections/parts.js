@@ -6,8 +6,8 @@
  *   in words a person who never heard of the part registry understands. Three things, in the order
  *   a person acts on them:
  *
- *   - the app's sign, when it is on: the app is ready to be read for parts, a large piece is
- *     leaving it, or another app made the same thing by hand. Each says what to tell one's own AI;
+ *   - the app's sign, when it is on: the app is ready to be read for parts, or a large piece is
+ *     leaving it. Each says what to tell one's own AI;
  *   - what the app uses: each part, which version, whether the copy is as taken or changed and
  *     why, and whether a newer version is offered, with the sentence that takes it;
  *   - the parts that were made from the app, and how many apps hold a copy of each. While the app
@@ -17,7 +17,7 @@
  *   itself. Taking a newer version is the owner's AI's work, in chat; the page gives the sentence
  *   to say and performs no write. It is shown to the app's owner only: the facts are read from the
  *   app's source, and GET /v1/cultivar/apps/:owner/:app answers nobody else but the operator.
- * @structure meta · PartsSection({ d }) · signWords(sign, filename, owner)
+ * @structure meta · PartsSection({ d }) · signWords(sign, filename)
  * @usage registered in views/appcat/detail.js SECTION_LOADERS and detail-groups.js (group "what")
  * @version-history
  *   v1.0.0 — 2026-12-04 — Initial.
@@ -49,31 +49,11 @@ const STATE = {
 /** The app's name as a person says it: the file name without `.html`. */
 const appName = (filename) => String(filename || '').replace(/\.html?$/i, '');
 
-/**
- * Another app as its owner says it: `owner/name.html` is "name" for an app of the same owner, and
- * "owner/name" for a colleague's app, where the owner is what tells the two apart.
- */
-const otherAppName = (ref, owner) => {
-  const at = String(ref || '').indexOf('/');
-  const name = appName(at < 0 ? ref : ref.slice(at + 1));
-  return at < 0 || ref.slice(0, at) === owner ? name : ref.slice(0, at) + '/' + name;
-};
-
 /** What the sign says and the sentence for the person's own AI; null while the app is growing. */
-export function signWords(sign, filename, owner) {
+export function signWords(sign, filename) {
   if (!sign || sign.state === 'growing') return null;
   const app = appName(filename);
   const f = sign.facts || {};
-  if (sign.state === 'same-job' && f.same_job && f.same_job.length) {
-    const other = f.same_job[0];
-    const otherApp = otherAppName(other.app, owner);
-    return {
-      title: x('parts.sign.sameJobTitle'),
-      // The job both apps marked in their own code, and the other app's sentence for it.
-      text: x('parts.sign.sameJob', { job: other.name, what: other.what, app: otherApp }),
-      prompt: x('parts.sign.sameJobPrompt', { app, other: otherApp }),
-    };
-  }
   if (sign.state === 'part-leaving' && f.removed) {
     const kb = String(Math.max(1, Math.round(f.removed.bytes / 1024)));
     const draft = f.removed.version === null;
@@ -142,7 +122,7 @@ export default function PartsSection({ d }) {
   if (failed) return html`${lead}<${Note} kind="quiet" size="small" role="alert">${x('parts.loadFailed')}<//>`;
   if (!data) return html`${lead}<${Note} kind="loading" />`;
 
-  const sign = signWords(data.sign, filename, owner);
+  const sign = signWords(data.sign, filename);
   const holds = data.holds || [];
   const harvested = data.harvested || [];
   return html`

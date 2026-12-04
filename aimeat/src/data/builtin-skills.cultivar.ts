@@ -18,6 +18,8 @@
  * @structure CULTIVAR_SKILL_ENTRY
  * @usage import { CULTIVAR_SKILL_ENTRY } from './builtin-skills.cultivar.js';
  * @version-history
+ *   v1.4.0 — 2026-12-04 — The pair mechanism and cannotJudge are gone: the developer ruled them
+ *     useless. A frame time is evidence on the card, never a promise the server runs.
  *   v1.3.0 — 2026-12-04 — "When no part does the job": the `cultivar:wrote <job> <sentence>` mark,
  *     named after the search's `written_by_hand`, which is what the same-job sign reads.
  *   v1.2.0 — 2026-12-04 — cannotJudge(reason) for a promise about the machine, and the same-job
@@ -74,8 +76,7 @@ Never while an app is being built. A reading is done when one of these is true:
 - The owner asks for it, as with a showpiece that is good from its first versions.
 
 \`aimeat_cultivar_copies { app }\` answers the app's \`sign\`, the node's own reading of the first
-and third case and of a fourth: another app of the same owner or organism has its own code for the
-same job, as its builder marked it (\`cultivar:wrote\`, section 2).
+and third case.
 \`aimeat_cultivar_search { view: "queue" }\` lists the person's apps whose sign is on.
 
 ### Ask first
@@ -96,9 +97,7 @@ The code alone does not say why something was built or how it failed. Gather all
 3. How much it is used (\`aimeat_app_manage\` with action "visitors"), and what the owner says
    went wrong with it over time.
 4. The owner's other apps and their organisms' apps (\`aimeat_app_list\`,
-   \`aimeat_organism_apps\`), to see the same job done twice. The \`cultivar:wrote\` marks in
-   the app's source are its builder's own list of jobs it wrote by hand: start from them, and
-   \`aimeat_cultivar_search\` lists under \`written_by_hand\` the apps that marked the same job.
+   \`aimeat_organism_apps\`), to see the same job done twice.
 5. What the Atelier kit and the node's libraries already offer
    (\`aimeat_handbook_get { tier: "build-app-atelier/kit" }\` and \`"build-app-atelier/lib"\`), so
    you do not lift out something the platform owns, and what Cultivar already holds
@@ -178,11 +177,9 @@ promise(2, 'an encrypted file is refused in words', async function () {
 - \`assert(value, message)\`, and \`.equal\`, \`.notEqual\`, \`.deepEqual\`, \`.throws\`,
   \`.doesNotThrow\`, \`.rejects\`, \`.doesNotReject\`.
 - \`fixture(name)\`: the bytes of a file you sent with the promises, for input made by a real tool.
-- \`cannotJudge(reason)\`: ends a promise that the machine cannot judge. The node runs promises on
-  its own machine, which may have no graphics card. A promise about the machine (a frame time, a
-  sensor) first checks that the machine can show it, and calls \`cannotJudge("why")\` when it
-  cannot. That promise then counts neither as kept nor as broken, and the card names it with your
-  reason. Never use it for a promise the part does not keep.
+- A promise is about the part's code. How smoothly something plays depends on the viewer's
+  device, and the node's server has no screen of its own, so a frame time is evidence on the card
+  (\`evidence\`), never a promise the node runs.
 - The part's text is loaded first, so its top-level functions are globals.
 
 Name each promise as a sentence a person can check. Write a helper that makes test input apart
@@ -237,23 +234,6 @@ Tell the owner what was offered, in a line, and what you judged to be the app's 
    \`/* cultivar:changed This app never shows a row for a folder, so zipEntries leaves them out. */\`
 5. Publish. The publish answer's \`cultivar\` says which version the app holds and where the
    copy stands. A copy changed without a reason is named there; the publish is not refused.
-6. When the app had its own code for this job, marked \`/* cultivar:wrote <job> ... */\`, the copy
-   replaces that code and the mark goes with it.
-
-### When no part does the job
-
-Write the code in the app, and mark it with one line above it:
-
-\`\`\`js
-/* cultivar:wrote business-id-check Checks a Finnish business ID and its check digit while the person types it. */
-\`\`\`
-
-Name the job after the search: \`written_by_hand\` in the answer of \`aimeat_cultivar_search\` lists
-the jobs other apps you can see have marked. When one of them is the same job, use the same name
-and write your own sentence; when none is, make a short name of lower-case words and hyphens. Two
-apps with one job name are the app sign \`same-job\`: the job was written twice, and a part is
-waiting to be made from it. Mark working code for a job a person can name. Never mark the look,
-the layout or the small helpers every app rewrites.
 
 Never load a part with a script address. A part loaded from an address is a library again, and
 the next version would reach the app without anyone testing it there.

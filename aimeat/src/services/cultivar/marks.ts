@@ -17,15 +17,6 @@
  *       ...the part's code...
  *       cultivar:end <part>
  *
- *   A JOB THE APP'S OWN CODE DOES is marked the same way, above that code, when the builder wrote it
- *   by hand because no part did it:
- *
- *       cultivar:wrote <job> <one sentence about what the code does>
- *
- *   The job's name is chosen after a Cultivar search, which lists the jobs other apps marked, so two
- *   apps that wrote the same job carry the same name. That equality is what the app's sign reads:
- *   a builder's AI read both descriptions and judged them one job (sign.ts, same-thing.ts).
- *
  *   The format was settled in two trial lifts before this file existed, and a command-line tool
  *   outside this repository prints the same hashes; `normalise` and `hashOf` are held to its
  *   output by test/unit/cultivar-marks.test.ts. Change neither without changing both.
@@ -33,12 +24,12 @@
  *   The marks are read with `indexOf`, never with one lazy pattern over the whole source: a source
  *   with many opening marks and no closing one would make such a pattern read the text once per
  *   mark. The count of blocks read from one source is capped for the same reason.
- * @structure normalise · hashOf · blocksIn · jobsIn · wrapInMarks · CultivarBlock · WrittenJob · PART_NAME_RE · HASH_RE
+ * @structure normalise · hashOf · blocksIn · wrapInMarks · CultivarBlock · PART_NAME_RE · HASH_RE
  * @usage
  *   const blocks = blocksIn(html);            // every copied part in one source
- *   const jobs = jobsIn(html);                // every job the app's own code does, as marked
  *   const name = hashOf(partText);            // the version's name
  * @version-history
+ *   v1.2.0 — 2026-12-04 — jobsIn and the `cultivar:wrote` mark are gone with the pair mechanism.
  *   v1.1.0 — 2026-12-04 — jobsIn: the `cultivar:wrote` mark, the source of the same-job sign.
  *   v1.0.0 — 2026-12-04 — Initial.
  */
@@ -125,46 +116,6 @@ export function blocksIn(text: string): CultivarBlock[] {
     }
     out.push({ part, taken: m[2]!, now: hashOf(code), why, code: normalise(code) });
     BEGIN_RE.lastIndex = bodyEnd + endMark.length;
-  }
-  return out;
-}
-
-/** One job an app's own code does, as its builder marked it above that code. */
-export interface WrittenJob {
-  /** The job's name: a part's name shape, and the SAME name another app used for the same job. */
-  job: string;
-  /** The builder's one sentence about what the code does. */
-  what: string;
-}
-
-/** How many jobs one source is read for, and how long the sentence of one is kept. */
-export const MAX_JOBS_PER_SOURCE = 50;
-export const MAX_JOB_SENTENCE = 300;
-const WROTE_OPEN = '/* cultivar:wrote ';
-
-/**
- * Every job an app's own code does for which no part was taken, as its builder marked it:
- * `cultivar:wrote <job> <one sentence>` in a block comment of its own, above that code. Read with
- * `indexOf` like the copy marks. A job named twice in one source counts once, the first time.
- */
-export function jobsIn(text: string): WrittenJob[] {
-  const out: WrittenJob[] = [];
-  let from = 0;
-  let seen = 0;
-  while (out.length < MAX_JOBS_PER_SOURCE && seen < MAX_OPENING_MARKS) {
-    const at = text.indexOf(WROTE_OPEN, from);
-    if (at < 0) break;
-    seen++;
-    const start = at + WROTE_OPEN.length;
-    const close = text.indexOf(COMMENT_CLOSE, start);
-    if (close < 0) break;
-    from = close + COMMENT_CLOSE.length;
-    const inner = text.slice(start, Math.min(close, start + 64 + 1 + MAX_JOB_SENTENCE * 2)).replace(/\s+/g, ' ').trim();
-    const space = inner.indexOf(' ');
-    const job = space < 0 ? inner : inner.slice(0, space);
-    const what = space < 0 ? '' : inner.slice(space + 1).trim().slice(0, MAX_JOB_SENTENCE);
-    if (!PART_NAME_RE.test(job) || !what || out.some((j) => j.job === job)) continue;
-    out.push({ job, what });
   }
   return out;
 }

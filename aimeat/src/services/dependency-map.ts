@@ -20,6 +20,8 @@
  *   await refreshAppDependencies(storage, { ownerName, filename, versionNumber, mimeType, data, manifest });
  *   const { apps, cortexes } = await dependentsOf(storage, 'extension', 'prh-api');
  * @version-history
+ *   v1.5.1 — 2026-12-04 — 'job' edges are gone with the pair mechanism. None was ever written on a
+ *     running node: no source carried the mark.
  *   v1.5.0 — 2026-12-04 — 'job' edges: a job the source's own code does, as its builder marked it
  *     (`cultivar:wrote <job> <sentence>`), with the sentence in toVersion. The source of the
  *     Cultivar same-job sign. No source carried the mark before this version, so the scan
@@ -53,12 +55,12 @@ import type { DependencyEdge, DependencyFromKind, DependencyToKind } from '../st
 import { logger } from '../utils/logger.js';
 import { getLibraryPacks } from '../data/library-packs.js';
 import { findExtension, splitComponentAddress } from './component/address.js';
-import { blocksIn, jobsIn, type WrittenJob } from './cultivar/marks.js';
+import { blocksIn } from './cultivar/marks.js';
 
 export interface Dep { name: string; version: string | null; via: 'source' | 'manifest' }
 /** A Cultivar part the source holds a copy of: the version taken, and where the copy stands. */
 export interface PartCopy { name: string; taken: string; state: 'copy' | 'copy-changed' | 'copy-unexplained' }
-export interface ExtractedDependencies { cortex: Dep[]; extensions: Dep[]; packs: Dep[]; parts: PartCopy[]; jobs?: WrittenJob[] }
+export interface ExtractedDependencies { cortex: Dep[]; extensions: Dep[]; packs: Dep[]; parts: PartCopy[] }
 
 /**
  * The scan generation. Bumped when the scan learns to see something new (2: library packs) or
@@ -134,7 +136,7 @@ export function extractDependencies(text: string, declaredCortex: string[] = [])
   for (const p of packNeedlesOnce()) {
     if (p.paths.some(path => text.includes(path))) packs.push({ name: p.id, version: null, via: 'source' });
   }
-  return { cortex: [...cortex.values()], extensions: [...extensions.values()], packs, parts: extractPartCopies(text), jobs: jobsIn(text) };
+  return { cortex: [...cortex.values()], extensions: [...extensions.values()], packs, parts: extractPartCopies(text) };
 }
 
 /**
@@ -160,8 +162,6 @@ function edgesOf(fromKind: DependencyFromKind, fromRef: string, fromVersion: str
     ...found.extensions.map(d => ({ fromKind, fromRef, fromVersion, toKind: 'extension' as DependencyToKind, toName: d.name, toVersion: d.version, via: d.via, updatedAt: now })),
     ...found.packs.map(d => ({ fromKind, fromRef, fromVersion, toKind: 'pack' as DependencyToKind, toName: d.name, toVersion: d.version, via: d.via, updatedAt: now })),
     ...found.parts.map(p => ({ fromKind, fromRef, fromVersion, toKind: 'part' as DependencyToKind, toName: p.name, toVersion: p.taken, via: p.state, updatedAt: now })),
-    // A job the source's own code does, as its builder marked it (cultivar/marks.ts jobsIn); the sentence rides in toVersion.
-    ...(found.jobs ?? []).map(j => ({ fromKind, fromRef, fromVersion, toKind: 'job' as DependencyToKind, toName: j.job, toVersion: j.what, via: 'source' as const, updatedAt: now })),
   ];
   // The marker: scanned by THIS generation of the scan. Without it the backfill would read this
   // source on every boot; with an older generation's marker it is read once more, then not again.

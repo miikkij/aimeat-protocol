@@ -26,10 +26,6 @@
  *     reads and takes it; its offerer may not offer it to the node themselves;
  *   - the operator's health view lists the part, the app that holds it and the app behind the
  *     urgent version; an owner who is not the operator is refused it, and the node-wide queue;
- *   - two apps that marked one job in their own code (`cultivar:wrote`) light each other's sign;
- *     the search offers the job's name to a builder who can see it, and to nobody else; a copy that
- *     carries the first app's sentence is no pair with it; the sign ends with the other app;
- *   - a promise the node's machine cannot judge counts neither as kept nor as broken;
  *   - a part an app holds is not removed, only retired; once the app is gone it is removed whole;
  *   - the seven MCP tools answer what the routes answer.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=cultivar
@@ -349,7 +345,8 @@ const REASON = 'This app shows an empty list for a file that is not a ZIP, so zi
     assert(row && row.held_by.apps === 1 && row.versions_in_use[0].version === 1 && row.versions_in_use[0].apps === 1, `the part's row: ${JSON.stringify(row)}`);
     assert(row.has_promises === true, `the row says the part has promises, whether or not they ran: ${JSON.stringify(row)}`);
     assert(h.body.data.behind_urgent.some((b: any) => b.app === `${alice.name}/${APP}` && b.part === PART && b.urgent.version === 2), `behind the urgent version: ${JSON.stringify(h.body.data.behind_urgent)}`);
-    assert(Array.isArray(h.body.data.queue) && Array.isArray(h.body.data.same_job), 'the queue and the pairs are lists');
+    assert(Array.isArray(h.body.data.queue), 'the queue is a list');
+    assert(!('same_job' in h.body.data) && !('in_many_apps' in h.body.data), `the health view pairs no apps: ${Object.keys(h.body.data).join(', ')}`);
     const q = await get('/v1/cultivar/queue?node=true', operator.token);
     assert(q.status === 200 && q.body.data.scope === 'node', `the operator reads the node's queue: ${q.status}`);
     // The same two lists through the parts route, which is how the search tool reaches them.
@@ -360,77 +357,6 @@ const REASON = 'This app shows an empty list for a file that is not a ZIP, so zi
     const refused = await get('/v1/cultivar/parts?view=health', bob.token);
     assert(refused.status === 403 && refused.body?.error?.code === 'OPERATOR_ONLY', `view=health for another owner: ${refused.status} ${JSON.stringify(refused.body?.error)}`);
     expectRefusal(await get('/v1/cultivar/parts?view=everything'), 400, 'UNKNOWN_VIEW');
-  });
-
-  await test('a promise the node\'s machine cannot judge counts neither as kept nor as broken, and the card names it', async () => {
-    needsRun();
-    const name = `judge-${stamp}`;
-    const script = `promise(1, 'adds two numbers', function () { assert.equal(addTwo(2, 3), 5); });
-promise(1, 'answers within one frame', function () { cannotJudge('this machine has no graphics card'); });`;
-    const offered = await post('/v1/cultivar/parts', {
-      part: card(name, { job: 'Adds two numbers', use_when: 'An app adds two numbers a person typed', not_when: 'The numbers are money', entry_points: ['addTwo(a, b) gives the sum'], needs: ['Nothing'] }),
-      text: 'function addTwo(a, b) { return a + b; }\n', promises: { script },
-    });
-    assert(offered.status === 201, `offered: ${offered.status} ${JSON.stringify(offered.body?.error)}`);
-    const part = (await get(`/v1/cultivar/parts/${name}`)).body.data.part;
-    const own = part.versions[0].promises.own;
-    assert(own.passed === 1 && own.of === 1, `one promise judged, and kept: ${JSON.stringify(part.versions[0].promises)}`);
-    assert(part.stage === 'tried', `the part is tried on what could be judged: ${part.stage}`);
-    const said = part.computed.join(' ');
-    assert(said.includes('keeps all 1 of its promises') && said.includes('could not be judged') && said.includes('answers within one frame (this machine has no graphics card)'),
-      `the card says which promise was not judged and why: ${said}`);
-    const taken = await get(`/v1/cultivar/parts/${name}/take`);
-    assert(taken.status === 200 && taken.body.data.version.version === 1, `the version is the one handed out: ${taken.status} ${JSON.stringify(taken.body?.data?.version ?? taken.body?.error)}`);
-    assert((await del(`/v1/cultivar/parts/${name}`)).status === 200, 'cleaned up');
-  });
-
-  await test('two apps that marked one job in their own code: each app\'s sign names the other, the search offers the name, a copy is no pair', async () => {
-    const A = `suma${stamp}.html`;
-    const B = `sumb${stamp}.html`;
-    const C = `sumc${stamp}.html`;
-    const JOB = `invoice-total-${stamp}`;
-    const SENTENCE_A = 'Adds up the rows of an invoice and shows the total under them.';
-    const SENTENCE_B = 'Sums the price column of an invoice table while the person edits it.';
-    const marked = (title: string, line: string): string => `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>${title}</title></head><body><table id="t"></table>
-<script>
-  ${line}
-  function total(rows) { return rows.reduce(function (s, r) { return s + r.price; }, 0); }
-</script></body></html>`;
-    const put = (filename: string, html: string) => post('/v1/apps', { filename, content: Buffer.from(html).toString('base64'), mime_type: 'text/html', name: filename, description: 'An invoice with a total.', roadmap: 'First version.' });
-    assert((await put(A, marked('A', `/* cultivar:wrote ${JOB} ${SENTENCE_A} */`))).status === 201, 'the first app is published');
-    const alone = await get(`/v1/cultivar/apps/${alice.name}/${A}`);
-    assert(alone.status === 200 && alone.body.data.sign.state === 'growing', `one app alone is growing: ${JSON.stringify(alone.body?.data?.sign ?? alone.body?.error)}`);
-
-    // The builder of the second app searches first, and the search offers the name the first app used.
-    const search = await get(`/v1/cultivar/parts?situation=${encodeURIComponent('add up the rows of an invoice')}`);
-    const offered = search.body.data.written_by_hand.find((j: any) => j.job === JOB);
-    assert(offered && offered.apps.length === 1 && offered.apps[0] === `${alice.name}/${A}`, `the search lists the marked job with its app: ${JSON.stringify(search.body.data.written_by_hand)}`);
-    const bobSearch = await get(`/v1/cultivar/parts?situation=${encodeURIComponent('add up the rows of an invoice')}`, bob.token);
-    assert(!bobSearch.body.data.written_by_hand.some((j: any) => j.job === JOB), 'another owner, who shares nothing with the app, is not offered the job');
-
-    assert((await put(B, marked('B', `/* cultivar:wrote ${JOB} ${SENTENCE_B} */`))).status === 201, 'the second app is published with the same job name');
-    const a = await get(`/v1/cultivar/apps/${alice.name}/${A}`);
-    const same = a.body.data.sign.facts.same_job;
-    assert(a.body.data.sign.state === 'same-job' && same?.[0]?.app === `${alice.name}/${B}` && same[0].name === JOB && same[0].what === SENTENCE_B && same[0].mine === SENTENCE_A,
-      `the first app's sign names the second, the job and both sentences: ${JSON.stringify(a.body.data.sign)}`);
-    const own = await get('/v1/cultivar/queue');
-    assert([A, B].every((f) => own.body.data.queue.some((q: any) => q.app === `${alice.name}/${f}` && q.sign.state === 'same-job')), `both apps are in their owner's queue: ${JSON.stringify(own.body.data.queue)}`);
-    const h = await get('/v1/admin/cultivar', operator.token);
-    const pairs = h.body.data.same_job.filter((p: any) => p.job === JOB);
-    assert(pairs.length === 1 && pairs[0].a === `${alice.name}/${A}` && pairs[0].what_b === SENTENCE_B, `the operator sees the pair once, with its job: ${JSON.stringify(h.body.data.same_job)}`);
-    assert(!('in_many_apps' in h.body.data), 'the health view lists no look pieces from the Design Book\'s notes');
-    assert(!(await get('/v1/cultivar/queue', bob.token)).body.data.queue.length, 'another owner\'s queue has neither app');
-
-    // A copy of the first app carries its sentence byte for byte: one writing copied, no new pair.
-    assert((await put(C, marked('C', `/* cultivar:wrote ${JOB} ${SENTENCE_A} */`))).status === 201, 'a copy of the first app is published');
-    const c = await get(`/v1/cultivar/apps/${alice.name}/${C}`);
-    assert(c.body.data.sign.state === 'same-job' && c.body.data.sign.facts.same_job.every((m: any) => m.app !== `${alice.name}/${A}`),
-      `the copy pairs with the second app, which wrote the job itself, and never with the app it was copied from: ${JSON.stringify(c.body.data.sign)}`);
-
-    assert((await del(`/v1/apps/${B}`)).status === 200, 'the second app is deleted');
-    const after = await get(`/v1/cultivar/apps/${alice.name}/${A}`);
-    assert(after.body.data.sign.state === 'growing', `with the second app gone the first app and its copy light nothing: ${JSON.stringify(after.body.data.sign)}`);
-    assert((await del(`/v1/apps/${A}`)).status === 200 && (await del(`/v1/apps/${C}`)).status === 200, 'cleaned up');
   });
 
   await test('a part an app holds is not removed, only retired; once the app is gone it is removed whole', async () => {

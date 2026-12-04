@@ -8,10 +8,9 @@
  *   THE HARVEST QUEUE for a person is their own apps; for the operator it is every app on the
  *   node. An app is on it when its sign is anything but "growing" (sign.ts).
  *
- *   THE HEALTH VIEW answers four questions an operator has: which parts exist and do their
+ *   THE HEALTH VIEW answers three questions an operator has: which parts exist and do their
  *   promises hold (with how many apps hold each and on which versions); which apps wait for a
- *   reading; which apps hold a version older than one marked urgent; and which pairs of apps have
- *   their own code for the same job, as their builders marked it.
+ *   reading; and which apps hold a version older than one marked urgent.
  *
  *   A list over every app reads the usage rollup once and the removals record once, and asks an
  *   app's owner's word only for the apps whose use is steady, so the cost grows with the apps in
@@ -20,6 +19,8 @@
  * @usage
  *   const out = await registryHealth({ storage, config }, caller);
  * @version-history
+ *   v2.0.0 — 2026-12-04 — No pairs: the developer ruled the pair mechanism useless, so `same_job`
+ *     and the same-job sign are gone. `unjudged` is gone with cannotJudge.
  *   v1.2.0 — 2026-12-04 — The pairs come from the `cultivar:wrote` marks (same-thing.ts), each pair
  *     with its job and both apps' sentences; `in_many_apps` is gone with the Design Book source.
  *   v1.1.0 — 2026-12-04 — The health view lists the things three or more apps wrote
@@ -37,8 +38,7 @@ import { queryUsageRollupLive, dayNDaysAgo } from '../usage/usage-read.js';
 import { DesignBookReasons } from '../design-book/reasons.js';
 import { summarise } from './promise-run.js';
 import { actorOf, refuse, recommendedVersion, versionStanding, type Outcome, type Refusal } from './service.js';
-import { removalOfLive, removalStillShown, sameThingsOf, signFrom, usedIn, SIGN_RULES, type AppSign } from './sign.js';
-import type { SameThings } from './same-thing.js';
+import { removalOfLive, removalStillShown, signFrom, usedIn, SIGN_RULES, type AppSign } from './sign.js';
 import { currentRun, listParts, newestOf, stageOf, type CultivarDeps, type CultivarPart } from './store.js';
 
 /** How many apps one queue reads. A node past this lists its newest. */
@@ -51,7 +51,7 @@ const isRefusal = (v: unknown): v is Refusal => !!v && typeof v === 'object' && 
 interface QueueRow { app: string; version: number; sign: AppSign }
 
 /** The signs of many apps, with one read of each shared record. */
-async function signsOf(deps: CultivarDeps, apps: Array<{ ownerName: string; ownerGaii: string; filename: string; versionNumber: number; createdAt?: string }>, ownOnly: boolean, given?: SameThings): Promise<QueueRow[]> {
+async function signsOf(deps: CultivarDeps, apps: Array<{ ownerName: string; ownerGaii: string; filename: string; versionNumber: number; createdAt?: string }>, ownOnly: boolean): Promise<QueueRow[]> {
   const days = SIGN_RULES.weeks * 7;
   const byApp = new Map<string, Array<{ bucket: string; calls: number }>>();
   if (ownOnly) {
@@ -70,7 +70,6 @@ async function signsOf(deps: CultivarDeps, apps: Array<{ ownerName: string; owne
       byApp.set(r.appId, list);
     }
   }
-  const same = given ?? await sameThingsOf(deps);
   const reasons = new DesignBookReasons(deps.storage, deps.config);
   const out: QueueRow[] = [];
   let removalReads = 0;
@@ -84,20 +83,19 @@ async function signsOf(deps: CultivarDeps, apps: Array<{ ownerName: string; owne
       removalReads++;
       removed = await removalOfLive(deps, a);
     }
-    const sameJob = same.byApp.get(ref) ?? [];
     let kept = false;
     let ageDays = 0;
     // The owner's word and the app's age are read only where they can change the answer.
-    if (!sameJob.length && !removed && used.weeks >= SIGN_RULES.weeksUsed) {
+    if (!removed && used.weeks >= SIGN_RULES.weeksUsed) {
       kept = (await reasons.keptState(a.ownerGaii, a.filename)).kept;
       const sizes = kept ? await deps.storage.listAppVersionSizes(a.ownerGaii, a.filename) : [];
       const first = sizes[sizes.length - 1]?.createdAt;
       ageDays = first ? Math.floor((Date.now() - Date.parse(first)) / 86_400_000) : 0;
     }
-    const sign = signFrom(ref, { used, kept, ageDays, ...(removed ? { removed } : {}), sameJob });
+    const sign = signFrom(ref, { used, kept, ageDays, ...(removed ? { removed } : {}) });
     if (sign.state !== 'growing') out.push({ app: ref, version: a.versionNumber, sign });
   }
-  const rank = { 'same-job': 0, 'part-leaving': 1, settled: 2, growing: 3 } as const;
+  const rank = { 'part-leaving': 0, settled: 1, growing: 2 } as const;
   return out.sort((x, y) => rank[x.sign.state] - rank[y.sign.state] || x.app.localeCompare(y.app));
 }
 
@@ -143,12 +141,12 @@ export async function harvestQueue(deps: CultivarDeps, c: CallerContext, opts: {
       scope: opts.node ? 'node' : 'own', apps_read: apps.length, queue, behind_urgent: behind,
       note: queue.length
         ? 'Each app here has a reason for a harvest reading; its sign says which. The reading is skill aimeat-cultivar.'
-        : 'No app is waiting for a harvest reading. An app comes here when it settled in use and its owner said it turned out well, when a large part leaves it, or when another app has its own code for the same job.',
+        : 'No app is waiting for a harvest reading. An app comes here when it settled in use and its owner said it turned out well, or when a large part leaves it.',
     },
   };
 }
 
-/** The registry's health, for the node's operator: the parts, the queue, the apps behind, the pairs. */
+/** The registry's health, for the node's operator: the parts, the queue and the apps behind. */
 export async function registryHealth(deps: CultivarDeps, c: CallerContext): Promise<Outcome> {
   const actor = await actorOf(c);
   if (isRefusal(actor)) return actor;
@@ -169,7 +167,7 @@ export async function registryHealth(deps: CultivarDeps, c: CallerContext): Prom
       versions: part.versions.length,
       ...(take ? { take: { version: take.label, hash: take.hash } } : {}),
       has_promises: !!part.promises_hash,
-      promises: own ? { passed: own.passed, of: own.of, failed: own.failed, ...(own.unjudged.length ? { unjudged: own.unjudged } : {}) } : null,
+      promises: own ? { passed: own.passed, of: own.of, failed: own.failed } : null,
       ...(run && !run.ran ? { not_run: run.reason } : {}),
       ...(!part.promises_hash ? { not_run: 'This part has no promises.' } : {}),
       held_by: { apps: edges.length, changed_with_a_reason: edges.filter((e) => e.via === 'copy-changed').length, changed_without_a_reason: edges.filter((e) => e.via === 'copy-unexplained').length },
@@ -180,15 +178,13 @@ export async function registryHealth(deps: CultivarDeps, c: CallerContext): Prom
     });
   }
   const { apps } = await deps.storage.listApps({ limit: QUEUE_APPS_MAX, offset: 0, adminView: true });
-  // One read of the job marks answers both the queue's signs and the pairs.
-  const same = await sameThingsOf(deps);
-  const [queue, behind] = await Promise.all([signsOf(deps, apps, false, same), behindUrgent(deps, all)]);
+  const [queue, behind] = await Promise.all([signsOf(deps, apps, false), behindUrgent(deps, all)]);
   return {
     ok: true,
     data: {
       parts,
       waiting_for_the_operator: all.filter((p) => p.status === 'proposed' && p.reach === 'node').map((p) => p.name),
-      apps_read: apps.length, queue, behind_urgent: behind, same_job: same.pairs,
+      apps_read: apps.length, queue, behind_urgent: behind,
     },
   };
 }

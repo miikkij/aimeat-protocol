@@ -12,11 +12,6 @@
  *     assert                     assert(value, message), and assert.equal, notEqual, deepEqual,
  *                                throws, doesNotThrow, rejects, doesNotReject.
  *     fixture(name)              the bytes of a file offered with the promises, as a Uint8Array.
- *     cannotJudge(reason)        ends a promise that THIS MACHINE cannot judge: a frame time on a
- *                                server with no graphics card, a sensor it does not have. The
- *                                promise then counts neither as kept nor as broken, and the card
- *                                names it with the reason. It is for what the machine lacks,
- *                                never for a promise the part does not keep.
  *   The part's own text is loaded before the script, as a classic script, so its top-level
  *   functions are globals. `cultivar.version` is the number of the version under test.
  *
@@ -35,6 +30,8 @@
  *   const files = benchResources({ text, script, fixtures, libs, label, nodeOrigin });
  *   // answer a request for `${BENCH_ORIGIN}${path}` with files.get(path)
  * @version-history
+ *   v1.2.0 — 2026-12-04 — cannotJudge is gone. A promise about how smoothly a film plays measures
+ *     the viewer's device, not the part's code, so it is not a promise the server runs at all.
  *   v1.1.0 — 2026-12-04 — cannotJudge(reason): on a server with no graphics card a part's
  *     frame-time promise failed, so the node handed out no version of a part that works.
  *   v1.0.0 — 2026-12-04 — Initial.
@@ -142,12 +139,6 @@ function harnessJs(fixtures: Record<string, string>, label: number): string {
     for (var i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
     return out;
   };
-  // A promise about the machine (frame time, a graphics card) says so where the machine cannot show it.
-  window.cannotJudge = function (reason) {
-    var e = new Error(reason ? String(reason) : 'this cannot be judged on this machine');
-    e.cultivarCannotJudge = true;
-    throw e;
-  };
   window.cultivar = { version: ${Math.max(0, Math.floor(label))} };
   addEventListener('error', function (e) { if (errors.length < 10) errors.push(String(e.message || e.error || 'script error').slice(0, LIMITS.noteChars)); });
   addEventListener('unhandledrejection', function (e) { if (errors.length < 10) errors.push(String(e.reason && e.reason.message || e.reason).slice(0, LIMITS.noteChars)); });
@@ -162,9 +153,7 @@ function harnessJs(fixtures: Record<string, string>, label: number): string {
         ]);
         out.push({ name: p.name, since: p.since, ok: true, note: typeof note === 'string' ? note.slice(0, LIMITS.noteChars) : '' });
       } catch (e) {
-        var result = { name: p.name, since: p.since, ok: false, note: String(e && e.message !== undefined ? e.message : e).slice(0, LIMITS.noteChars) };
-        if (e && e.cultivarCannotJudge === true) result.unjudged = true;
-        out.push(result);
+        out.push({ name: p.name, since: p.since, ok: false, note: String(e && e.message !== undefined ? e.message : e).slice(0, LIMITS.noteChars) });
       } finally { clearTimeout(timer); }
     }
     return { results: out, errors: errors };

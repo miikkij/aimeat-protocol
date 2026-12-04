@@ -16,6 +16,7 @@
  *     marks in its source. toVersion is the version the copy was taken from, and `via` says
  *     whether the copy is as taken, changed with a reason, or changed without one.
  *   v1.3.0 — 2026-12-04 — 'job' edges: a job the app's own code does, as its builder marked it.
+ *   v1.4.0 — 2026-12-04 — 'job' edges are gone again with the pair mechanism.
  */
 
 /** Who depends: an app (fromRef "owner/filename") or a cortex (fromRef its name). */
@@ -25,11 +26,9 @@ export type DependencyFromKind = 'app' | 'cortex';
  * pack from the registry, matched by its include path); 'none' marks a scanned source with no
  * dependencies, and its toName carries the scan generation ('scan:2') so a later, wider scan can
  * tell an old scan from a current one. A 'part' is a Cultivar part: the app does not load it, it
- * holds a copy of it between two marks (services/cultivar/marks.ts). A 'job' is a job the source's
- * own code does that its builder marked (`cultivar:wrote <job> <sentence>`): the name is the job,
- * and two apps with the same name wrote the same job.
+ * holds a copy of it between two marks (services/cultivar/marks.ts).
  */
-export type DependencyToKind = 'cortex' | 'extension' | 'pack' | 'part' | 'job' | 'none';
+export type DependencyToKind = 'cortex' | 'extension' | 'pack' | 'part' | 'none';
 
 /**
  * How the edge is known. 'source' = read from the bytes; 'manifest' = declared in the app manifest
@@ -49,8 +48,7 @@ export interface DependencyEdge {
   toName: string;
   /**
    * The version pinned in the address (`name@1.2.0`), or null when the source takes the latest.
-   * On a 'part' edge: the 12-character name of the version the copy was taken from. On a 'job'
-   * edge: the builder's one sentence about what the code does (at most 300 characters).
+   * On a 'part' edge: the 12-character name of the version the copy was taken from.
    */
   toVersion: string | null;
   via: DependencyVia;
