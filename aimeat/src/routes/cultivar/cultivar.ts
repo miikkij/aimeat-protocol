@@ -56,7 +56,7 @@ export function cultivarRouter(config: AimeatConfig, storage: Storage): Router {
     const view = word(req.query.view);
     if (view === 'queue') { send(res, await harvestQueue(deps, who(req))); return; }
     if (view === 'health') { send(res, await registryHealth(deps, who(req))); return; }
-    if (view) { res.status(400).json(error(config.nodeId, 'UNKNOWN_VIEW', 'view is "queue" or "health". Leave it out to find parts.')); return; }
+    if (view) { res.status(400).json(error(config.nodeId, 'UNKNOWN_VIEW', 'There is no such view. Ask again with view "queue" or "health", or leave view out to find parts.')); return; }
     const limit = Number(req.query.limit);
     send(res, await searchParts(deps, who(req), {
       ...(word(req.query.use) ? { use: word(req.query.use)! } : {}),

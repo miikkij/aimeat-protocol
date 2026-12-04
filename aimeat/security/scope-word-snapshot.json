@@ -1478,7 +1478,7 @@
     "src/routes/csm.ts:PUT:/v1/csm/:name": [],
     "src/routes/cultivar/cultivar.ts:DELETE:/v1/cultivar/parts/:name": ["memory:write"],
     "src/routes/cultivar/cultivar.ts:GET:/v1/admin/cultivar": [],
-    "src/routes/cultivar/cultivar.ts:GET:/v1/cultivar/apps/:owner/:name": ["memory:read"],
+    "src/routes/cultivar/cultivar.ts:GET:/v1/cultivar/apps/:owner/:app": ["memory:read"],
     "src/routes/cultivar/cultivar.ts:GET:/v1/cultivar/parts": ["memory:read"],
     "src/routes/cultivar/cultivar.ts:GET:/v1/cultivar/parts/:name": ["memory:read"],
     "src/routes/cultivar/cultivar.ts:GET:/v1/cultivar/parts/:name/take": ["memory:read"],
