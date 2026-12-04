@@ -46,16 +46,16 @@ export interface CardScore {
   score: number;
 }
 
-/** Words that carry no situation. */
-const STOP = new Set(('a an and are as at be by can do for from has have how i in is it its of on or our so that the their them '
+/** Words that carry no situation, as one pattern: a constant, with nothing kept between calls. */
+const STOP_WORD = new RegExp('^(?:' + ('a an and are as at be by can do for from has have how i in is it its of on or our so that the their them '
   + 'then there this to was we what when where which who will with you your my me need needs want wants should would '
-  + 'app apps part parts thing things something some any use used using make makes give gives').split(' '));
+  + 'app apps part parts thing things something some any use used using make makes give gives').split(' ').join('|') + ')$');
 
 /** The words of a text that say something, lower-cased, each once. */
 export function situationWords(text: string): string[] {
   const out: string[] = [];
   for (const raw of text.toLowerCase().split(/[^\p{L}\p{N}]+/u)) {
-    if (raw.length < 2 || STOP.has(raw) || out.includes(raw)) continue;
+    if (raw.length < 2 || STOP_WORD.test(raw) || out.includes(raw)) continue;
     out.push(raw);
   }
   return out;

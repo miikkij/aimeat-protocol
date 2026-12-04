@@ -38,7 +38,7 @@
         "aimeat/src/services/cultivar/promise-run.ts",
         "aimeat/src/services/cultivar/promise-page.ts"
       ],
-      "digest": "sha256:74e1b24bfe4591bdb4cd2155"
+      "digest": "sha256:ecc1039e4b17b8f4c64befc4"
     },
     "03-shared-responsibility.md": {
       "reviewedOn": "2026-12-03",
@@ -332,7 +332,7 @@
       "aimeat/src/services/connections/providers-files.ts": "da32d7a599fad1c0",
       "aimeat/src/services/connections/providers-calendar.ts": "1b7f34dbf07e1234",
       "aimeat/src/server-bootstrap/drain.ts": "742832ec688b9b52",
-      "aimeat/src/services/cultivar/promise-run.ts": "917ea3c211a939fb",
+      "aimeat/src/services/cultivar/promise-run.ts": "760195ec29d53bff",
       "aimeat/src/services/cultivar/promise-page.ts": "078854843eac0c4d"
     },
     "03-shared-responsibility.md": {

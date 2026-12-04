@@ -30,6 +30,8 @@
  * @structure DesignBookReasons: record · keep · forPart · queue · forget
  * @usage await new DesignBookReasons(storage, config).record({ ... });
  * @version-history
+ *   v1.3.0 — 2026-12-04 — madeRows(): every row of what builders made by hand, which queue() now
+ *     reads through; Cultivar reads the same rows to see the same job made twice (cultivar/sign.ts).
  *   v1.2.0 — 2026-10-19 — record, keep and forget change each record on the version that was read
  *     (record-cas.ts updateMemoryRecord) and re-apply their change on a fresh read after a conflict,
  *     where they wrote back the copy they had read (check:atomic-writes).
@@ -195,7 +197,7 @@ export class DesignBookReasons {
     made: Array<{ name: string; times: number; kept: number; rows: MadeRow[] }>;
     passed_over: Array<{ part: string; times: number; reasons: ReasonRow[] }>;
   }> {
-    const made = parse<MadeRecord>(await this.storage.getMemory(this.book(), MADE_KEY))?.rows ?? [];
+    const made = await this.madeRows();
     const byName = new Map<string, MadeRow[]>();
     for (const r of made) byName.set(r.name, [...(byName.get(r.name) ?? []), r]);
     const records = await this.storage.listMemory(this.book(), { prefix: REASONS_KEY_PREFIX, tags: ['designbook'] });
@@ -209,6 +211,15 @@ export class DesignBookReasons {
         .sort((a, b) => b.kept - a.kept || b.times - a.times),
       passed_over: passedOver,
     };
+  }
+
+  /**
+   * Every thing an app's builder wrote down as made by hand, one row per app and thing. Also what
+   * Cultivar reads to see the same job made twice (cultivar/sign.ts).
+   */
+  async madeRows(): Promise<MadeRow[]> {
+    const rows = parse<MadeRecord>(await this.storage.getMemory(this.book(), MADE_KEY))?.rows;
+    return Array.isArray(rows) ? rows.filter((r) => r && typeof r.app === 'string' && typeof r.name === 'string') : [];
   }
 
   /** An app was deleted: its rows leave the Book's records. The owner's own record is theirs to keep. */

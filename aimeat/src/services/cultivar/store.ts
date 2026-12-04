@@ -38,7 +38,7 @@
  *   package has no component type for a part yet (storage/types/packages.ts). When it gets one,
  *   the export is these three records of one part, and the import is `offer` with the same texts,
  *   which names every version by its text again and runs the promises on this node.
- * @structure CultivarPart · PartVersion · StoredPromises · partKey · textKey · promisesKey · readPart ·
+ * @structure CultivarPart · PartVersion · StoredPromises · partRecordKey · textRecordKey · promisesRecordKey · readPart ·
  *   listParts · readText · readPromises · writeTextOnce · stageOf · USE_KINDS · REACHES · STATUSES · LIMITS
  * @usage
  *   const part = await readPart(deps, 'zip-read');
@@ -52,9 +52,9 @@ import { systemGhiiFor } from '../compliance/register.js';
 import { logger } from '../../utils/logger.js';
 import { summarise, type PromiseRun } from './promise-run.js';
 
-export const PART_KEY_PREFIX = 'cultivar.part.';
-export const TEXT_KEY_PREFIX = 'cultivar.text.';
-export const PROMISES_KEY_PREFIX = 'cultivar.promises.';
+export const CULTIVAR_PART_PREFIX = 'cultivar.part.';
+export const CULTIVAR_TEXT_PREFIX = 'cultivar.text.';
+export const CULTIVAR_PROMISES_PREFIX = 'cultivar.promises.';
 
 /** What kind of use a part has. A showpiece is a striking part for a named situation. */
 export const USE_KINDS = ['general', 'domain', 'showpiece'] as const;
@@ -145,9 +145,9 @@ interface StoredText { spec: 'aimeat.cultivar.text/v1'; name: string; hash: stri
 
 export interface CultivarDeps { storage: Storage; config: AimeatConfig }
 
-export const partKey = (name: string): string => `${PART_KEY_PREFIX}${name}`;
-export const textKey = (name: string, hash: string): string => `${TEXT_KEY_PREFIX}${name}.${hash}`;
-export const promisesKey = (name: string): string => `${PROMISES_KEY_PREFIX}${name}`;
+export const partRecordKey = (name: string): string => `${CULTIVAR_PART_PREFIX}${name}`;
+export const textRecordKey = (name: string, hash: string): string => `${CULTIVAR_TEXT_PREFIX}${name}.${hash}`;
+export const promisesRecordKey = (name: string): string => `${CULTIVAR_PROMISES_PREFIX}${name}`;
 /** The identity every Cultivar record is stored under. */
 export const cultivarOwner = (config: Pick<AimeatConfig, 'nodeId'>): string => systemGhiiFor(config.nodeId);
 
@@ -163,13 +163,13 @@ function parse<T>(rec: MemoryRecord | null): T | null {
 
 /** One part as stored, or null. The caller applies the reach (service.ts). */
 export async function readPart(deps: CultivarDeps, name: string): Promise<CultivarPart | null> {
-  const part = parse<CultivarPart>(await deps.storage.getMemory(cultivarOwner(deps.config), partKey(name)));
+  const part = parse<CultivarPart>(await deps.storage.getMemory(cultivarOwner(deps.config), partRecordKey(name)));
   return part && part.spec === 'aimeat.cultivar.part/v1' ? part : null;
 }
 
 /** Every part as stored, by name. The registry is a curated set; the caller applies the reach. */
 export async function listParts(deps: CultivarDeps): Promise<CultivarPart[]> {
-  const rows = await deps.storage.listMemory(cultivarOwner(deps.config), { prefix: PART_KEY_PREFIX, tags: ['cultivar'] });
+  const rows = await deps.storage.listMemory(cultivarOwner(deps.config), { prefix: CULTIVAR_PART_PREFIX, tags: ['cultivar'] });
   const out: CultivarPart[] = [];
   for (const row of rows) {
     const part = parse<CultivarPart>(row);
@@ -180,7 +180,7 @@ export async function listParts(deps: CultivarDeps): Promise<CultivarPart[]> {
 
 /** The text of one version, or null when this node does not hold it. */
 export async function readText(deps: CultivarDeps, name: string, hash: string): Promise<string | null> {
-  const rec = parse<StoredText>(await deps.storage.getMemory(cultivarOwner(deps.config), textKey(name, hash)));
+  const rec = parse<StoredText>(await deps.storage.getMemory(cultivarOwner(deps.config), textRecordKey(name, hash)));
   return rec && typeof rec.text === 'string' ? rec.text : null;
 }
 
@@ -189,14 +189,14 @@ export async function writeTextOnce(deps: CultivarDeps, name: string, hash: stri
   const now = new Date().toISOString();
   const value: StoredText = { spec: 'aimeat.cultivar.text/v1', name, hash, text };
   await deps.storage.createMemoryIfAbsent({
-    key: textKey(name, hash), ownerGaii: cultivarOwner(deps.config), value: JSON.stringify(value),
+    key: textRecordKey(name, hash), ownerGaii: cultivarOwner(deps.config), value: JSON.stringify(value),
     visibility: 'private', tags: ['cultivar', 'text'], ttlHours: null, version: 1, createdAt: now, updatedAt: now,
   });
 }
 
 /** The promise script of a part and the files it reads, or null. */
 export async function readPromises(deps: CultivarDeps, name: string): Promise<StoredPromises | null> {
-  const rec = parse<StoredPromises>(await deps.storage.getMemory(cultivarOwner(deps.config), promisesKey(name)));
+  const rec = parse<StoredPromises>(await deps.storage.getMemory(cultivarOwner(deps.config), promisesRecordKey(name)));
   return rec && typeof rec.script === 'string' ? { ...rec, fixtures: rec.fixtures ?? {} } : null;
 }
 

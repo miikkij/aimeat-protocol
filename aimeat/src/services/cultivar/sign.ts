@@ -30,12 +30,10 @@
  * @version-history
  *   v1.0.0 — 2026-12-04 — Initial.
  */
-import type { MemoryRecord } from '../../storage/interface.js';
-import { logger } from '../../utils/logger.js';
 import { queryUsageRollupLive, dayNDaysAgo } from '../usage/usage-read.js';
-import { DesignBookReasons, MADE_KEY, type MadeRow } from '../design-book/reasons.js';
+import { DesignBookReasons, type MadeRow } from '../design-book/reasons.js';
 import { situationWords, wordsMatch } from './search.js';
-import { cultivarOwner, type CultivarDeps } from './store.js';
+import type { CultivarDeps } from './store.js';
 
 export const SIGN_RULES = {
   /** The window use is read over, and how many of its weeks must have had use. */
@@ -77,16 +75,6 @@ export interface AppSign {
     removed?: Removal;
     same_job?: SameJob[];
   };
-}
-
-function parse<T>(rec: MemoryRecord | null): T | null {
-  if (!rec) return null;
-  try {
-    return (typeof rec.value === 'string' ? JSON.parse(rec.value) : rec.value) as T;
-  } catch (err) {
-    logger.warn('cultivar: the record of things made by hand is not readable JSON and is read as empty', { error: String(err) });
-    return null;
-  }
 }
 
 /**
@@ -175,8 +163,7 @@ export async function removalOfLive(
 
 /** What every app wrote in its build notes as made by hand (the Design Book's shared record). */
 export async function madeRows(deps: CultivarDeps): Promise<MadeRow[]> {
-  const rec = parse<{ rows?: MadeRow[] }>(await deps.storage.getMemory(cultivarOwner(deps.config), MADE_KEY));
-  return Array.isArray(rec?.rows) ? rec.rows.filter((r) => r && typeof r.app === 'string' && typeof r.name === 'string') : [];
+  return new DesignBookReasons(deps.storage, deps.config).madeRows();
 }
 
 /** Whether two things made by hand are the same job, by the words their builders used for them. */

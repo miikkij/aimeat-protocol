@@ -66,9 +66,14 @@ interface RunPage extends HeadlessRoutable {
   close(): Promise<void>;
 }
 
-/** The node's origin as the headless guard knows it: its loopback, which it can always reach. */
-function nodeOrigin(config: Pick<AimeatConfig, 'port'>): string {
-  return `http://127.0.0.1:${config.port}`;
+/**
+ * The origin the page names the node's libraries by: the node's public address. The headless guard
+ * knows that origin as the node's own and fetches from the node's loopback itself, so this module
+ * builds no loopback address. A node whose base URL does not parse serves the page no library, and
+ * a part that needs one then fails its promises with the browser's own words.
+ */
+function nodeOrigin(config: Pick<AimeatConfig, 'baseUrl'>): string {
+  return URL.canParse(config.baseUrl) ? new URL(config.baseUrl).origin : 'https://node.invalid';
 }
 
 /** Run the promises. Never throws for something the page did: every failure is an answer. */

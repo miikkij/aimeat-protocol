@@ -1594,6 +1594,13 @@
       },
       "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: LLM-choice settings and the agent's published LLM catalogue."
     },
+    "src/services/cultivar/store.ts": {
+      "reads": {
+        "getMemory": 3,
+        "listMemory": 1
+      },
+      "why": "Reviewed 2026-12-04, the node's own read: Cultivar's own records (a part's card, one version's text, its promise script), written only by services/cultivar/ under the node's system identity and stored private. Who reads a part is decided where every read ends, by the part's reach (services/cultivar/service.ts canRead: its offerer, the members of its organism, or everyone once the operator offered it)."
+    },
     "src/services/dangling-refs.ts": {
       "reads": {
         "listAllMemory": 3

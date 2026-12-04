@@ -39,8 +39,8 @@ import { runPromises, summarise, type PromiseCount, type PromiseRun } from './pr
 import { scoreCard, situationWords } from './search.js';
 import { OfferSchema, StatusSchema, TrySchema, firstIssue } from './input.js';
 import {
-  cultivarOwner, currentRun, isTried, listParts, newestOf, partKey, promisesKey, readPart, readPromises, readText,
-  stageOf, textKey, writeTextOnce, LIMITS, USE_KINDS,
+  cultivarOwner, currentRun, isTried, listParts, newestOf, partRecordKey, promisesRecordKey, readPart, readPromises, readText,
+  stageOf, textRecordKey, writeTextOnce, LIMITS, USE_KINDS,
   type CultivarDeps, type CultivarPart, type PartStatus, type PartVersion, type StoredPromises,
 } from './store.js';
 
@@ -223,7 +223,7 @@ function statusAfterOffer(next: CultivarPart, prev: CultivarPart | null): PartSt
 /** Write the part record on the version that was read (record-cas.ts). */
 async function writePart(deps: CultivarDeps, name: string, change: (cur: CultivarPart | null) => CultivarPart | null): Promise<CultivarPart | null> {
   let written: CultivarPart | null = null;
-  await updateMemoryRecord(deps.storage, cultivarOwner(deps.config), partKey(name), (rec) => {
+  await updateMemoryRecord(deps.storage, cultivarOwner(deps.config), partRecordKey(name), (rec) => {
     let cur: CultivarPart | null = null;
     if (rec) cur = (typeof rec.value === 'string' ? JSON.parse(rec.value) : rec.value) as CultivarPart;
     const next = change(cur);
@@ -356,7 +356,7 @@ export async function offerPart(deps: CultivarDeps, c: CallerContext, raw: unkno
   if (input.promises) {
     promisesHash = hashOf(input.promises.script);
     const value: StoredPromises = { spec: 'aimeat.cultivar.promises/v1', name, script: input.promises.script, fixtures };
-    await updateMemoryRecord(deps.storage, cultivarOwner(deps.config), promisesKey(name),
+    await updateMemoryRecord(deps.storage, cultivarOwner(deps.config), promisesRecordKey(name),
       () => ({ value: JSON.stringify(value), visibility: 'private', tags: ['cultivar', 'promises'], ttlHours: null }));
   }
 
@@ -616,9 +616,9 @@ export async function removePart(deps: CultivarDeps, c: CallerContext, name: str
     return refuse(409, 'PART_IN_USE', `${holders.apps} app${holders.apps === 1 ? ' holds' : 's hold'} a copy of "${name}". Retire it (status "retired"): the apps keep their copies, and nobody new takes it.`);
   }
   const owner = cultivarOwner(deps.config);
-  for (const v of part.versions) await deps.storage.deleteMemory(owner, textKey(name, v.hash));
-  await deps.storage.deleteMemory(owner, promisesKey(name));
-  await deps.storage.deleteMemory(owner, partKey(name));
+  for (const v of part.versions) await deps.storage.deleteMemory(owner, textRecordKey(name, v.hash));
+  await deps.storage.deleteMemory(owner, promisesRecordKey(name));
+  await deps.storage.deleteMemory(owner, partRecordKey(name));
   return { ok: true, data: { part: name, removed: true, versions: part.versions.length } };
 }
 
