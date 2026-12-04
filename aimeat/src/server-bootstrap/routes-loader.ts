@@ -250,7 +250,7 @@ import { extensionsRouter } from '../routes/extensions.js';
 import { cortexRouter } from '../routes/cortex.js';
 import { packagesRouter } from '../routes/packages.js';
 import { packageCatalogueRouter } from '../routes/packages/catalogue.js';
-import { packageDistributionRouter } from '../routes/package-distribution.js';
+import { packageDistributionRouter } from '../routes/packages/distribution.js';
 import { instancesRouter } from '../routes/instances.js';
 import { templatesRouter } from '../routes/templates.js';
 import { adminSchedulerRouter } from '../routes/admin/scheduler.js';

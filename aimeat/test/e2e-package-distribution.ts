@@ -21,16 +21,9 @@
 
 import { bootNode, type BootedNode } from './helpers/boot-node.js';
 import { setupOperator, registerOwner } from './helpers/owner-login.js';
+import { makeAgent, openSession, callTool } from './helpers/mcp-session.js';
+import { test, assert, expectRefusal, finish } from './helpers/harness.js';
 import { signedPackageHeaders } from '../src/services/packages/peer/package-node-auth.js';
-
-let passed = 0;
-let failed = 0;
-
-async function test(name: string, fn: () => Promise<void>) {
-    try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-    catch (err: any) { failed++; console.error(`  ❌ ${name}: ${err.message}`); }
-}
-function assert(cond: boolean, msg: string) { if (!cond) throw new Error(msg); }
 
 type Node = BootedNode & { token: string; owner: string; key: string };
 
@@ -61,6 +54,7 @@ console.log('\n=== AIMEAT groups: private packages distributed to AIMEATs, seen 
 
 let R!: Node, C1!: Node, C2!: Node;
 let bobToken = '';
+let bobName = '';
 let groupOnR = '';
 let v1 = '';
 let dgId = '';
@@ -69,8 +63,8 @@ let inst1 = '';
 const keyOf = async (n: { baseUrl: string }): Promise<string> => (await call(n, 'GET', '/.well-known/aimeat')).body.data.public_key;
 
 await test('Setup: R (repository), C1 and C2 (R as their default repository, federation off), an owner each', async () => {
-    // 28741-28743: clear of the ports other suites hardcode.
-    const r = await bootNode({ port: 28741, nodeId: `aimeat-test-001-drepo${ts}`, configure: c => {
+    // 28771-28773: clear of the ports other suites hardcode (pnpm check:suite-ports).
+    const r = await bootNode({ port: 28771, nodeId: `aimeat-test-001-drepo${ts}`, configure: c => {
         c.packagesEnabled = true; c.packageFederationEnabled = true; c.packageCreateRole = 'owner'; c.packageRepository = true;
     } });
     const rKey = await keyOf(r);
@@ -78,14 +72,15 @@ await test('Setup: R (repository), C1 and C2 (R as their default repository, fed
         c.packagesEnabled = true; c.packageFederationEnabled = false; c.packageCreateRole = 'owner'; c.packageRepository = false;
         c.packageRepositoryUrl = r.baseUrl; c.packageRepositoryNodeId = r.nodeId; c.packageRepositoryPublicKey = rKey;
     } });
-    const c1 = await customer(28742, `aimeat-test-001-dc1${ts}`);
-    const c2 = await customer(28743, `aimeat-test-001-dc2${ts}`);
+    const c1 = await customer(28772, `aimeat-test-001-dc1${ts}`);
+    const c2 = await customer(28773, `aimeat-test-001-dc2${ts}`);
     // Every token after the last boot: the process-wide signing key is final now (helpers/boot-node.ts).
     const own = async (n: BootedNode, name: string): Promise<Node> => ({ ...n, owner: name, token: (await setupOperator(n.baseUrl, n.adminPw, name)).token, key: await keyOf(n) });
     R = await own(r, `drepo${ts}`);
     C1 = await own(c1, `dcone${ts}`);
     C2 = await own(c2, `dctwo${ts}`);
-    bobToken = (await registerOwner(R.baseUrl, `dbob${ts}`)).token;
+    bobName = `dbob${ts}`;
+    bobToken = (await registerOwner(R.baseUrl, bobName)).token;
     assert(!!R.key && !!C1.key && !!C2.key && R.key !== C1.key, 'each node has a key of its own');
 });
 
@@ -118,16 +113,31 @@ await test('R\'s author makes a group, adds C1 and C2 by address and key, and di
     assert(d.status === 200 && d.body.data.members === 2, `distribute: ${d.status} ${JSON.stringify(d.body?.error ?? d.body)}`);
 });
 
-await test('Another account on R cannot change the group or distribute the package (403)', async () => {
-    const rename = await call(R, 'PATCH', `/v1/package-distribution/groups/${dgId}`, bobToken, { name: 'Mine' });
-    assert(rename.status === 403 && rename.body.error?.code === 'NOT_YOUR_GROUP', `rename: ${rename.status} ${JSON.stringify(rename.body?.error)}`);
-    const read = await call(R, 'GET', `/v1/package-distribution/groups/${dgId}`, bobToken);
-    assert(read.status === 403, `read: ${read.status}`);
+await test('Another account on R cannot read or change the group, nor distribute the package (403)', async () => {
+    const g = `/v1/package-distribution/groups/${dgId}`;
+    expectRefusal(await call(R, 'PATCH', g, bobToken, { name: 'Mine' }), 403, 'NOT_YOUR_GROUP');
+    expectRefusal(await call(R, 'GET', g, bobToken), 403, 'NOT_YOUR_GROUP');
+    expectRefusal(await call(R, 'POST', `${g}/members`, bobToken, { node_id: C1.nodeId }), 403, 'NOT_YOUR_GROUP');
+    expectRefusal(await call(R, 'DELETE', `${g}/members/${C2.nodeId}`, bobToken), 403, 'NOT_YOUR_GROUP');
+    expectRefusal(await call(R, 'DELETE', `${g}/packages/${encodeURIComponent(groupOnR)}`, bobToken), 403, 'NOT_YOUR_GROUP');
+    expectRefusal(await call(R, 'DELETE', g, bobToken), 403, 'NOT_YOUR_GROUP');
     const bobs = await call(R, 'POST', '/v1/package-distribution/groups', bobToken, { name: 'Bob' });
-    const d = await call(R, 'PUT', `/v1/package-distribution/groups/${bobs.body.data.group.id}/packages/${encodeURIComponent(groupOnR)}`, bobToken, {});
-    assert(d.status === 403, `distribute another's package: ${d.status} ${JSON.stringify(d.body?.error)}`);
+    expectRefusal(await call(R, 'PUT', `/v1/package-distribution/groups/${bobs.body.data.group.id}/packages/${encodeURIComponent(groupOnR)}`, bobToken, {}), 403, 'FORBIDDEN');
     const list = await call(R, 'GET', '/v1/package-distribution/groups', bobToken);
-    assert((list.body.data.groups as any[]).every(g => g.id !== dgId), 'bob does not see alice\'s group');
+    assert((list.body.data.groups as any[]).every(x => x.id !== dgId), 'bob does not see the group');
+    const still = await call(R, 'GET', g, R.token);
+    assert(still.status === 200 && still.body.data.members.length === 2 && still.body.data.packages.length === 1, `nothing changed: ${JSON.stringify(still.body.data?.group)}`);
+});
+
+await test('MCP: aimeat_package_distribution lists the owner\'s group; another account\'s agent is refused NOT_YOUR_GROUP', async () => {
+    const mine = await openSession(R.baseUrl, (await makeAgent(R.baseUrl, { name: R.owner, token: R.token }, ['packages:write'], `dagent${ts % 100000}`)).token);
+    const list = await callTool(mine, 'aimeat_package_distribution', { action: 'list' });
+    assert(!list.isError && (list.data.groups as any[]).some(x => x.id === dgId && x.members === 2), `list: ${list.text.slice(0, 300)}`);
+    const one = await callTool(mine, 'aimeat_package_distribution', { action: 'get', group: dgId });
+    assert(!one.isError && one.data.packages[0]?.package_group_id === groupOnR, `get: ${one.text.slice(0, 300)}`);
+    const theirs = await openSession(R.baseUrl, (await makeAgent(R.baseUrl, { name: bobName, token: bobToken }, ['packages:write'], `dbobagent${ts % 100000}`)).token);
+    const refused = await callTool(theirs, 'aimeat_package_distribution', { action: 'rename', group: dgId, name: 'Mine' });
+    assert(refused.isError && refused.text.startsWith('NOT_YOUR_GROUP'), `refused: ${refused.text.slice(0, 200)}`);
 });
 
 console.log('\nPhase 3 — Get apps on the receiving AIMEAT');
@@ -243,5 +253,4 @@ await test('A revoke that the group would undo is refused, and nothing changes (
 });
 
 for (const n of [R, C1, C2]) n?.server.close();
-console.log(`\n${passed} passed, ${failed} failed`);
-process.exit(failed > 0 ? 1 : 0);
+finish();

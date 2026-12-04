@@ -100,8 +100,8 @@ export interface PackageDistributionRepository {
   deleteDistributionPackage(groupId: string, packageGroupId: string): Promise<boolean>;
   /** The packages of these groups. */
   listDistributionPackages(groupIds: string[]): Promise<DistributionPackageRow[]>;
-  /** Every group a package is distributed to. */
-  listDistributionPackagesOfPackage(packageGroupId: string): Promise<DistributionPackageRow[]>;
+  /** The groups a package is distributed to, by group id, `limit` (500 by default, at most 5000) from `offset`. */
+  listDistributionPackagesOfPackage(packageGroupId: string, opts?: { limit?: number; offset?: number }): Promise<DistributionPackageRow[]>;
   /** Record the version served to a node, replacing the earlier one. */
   recordPackageServed(row: PackageServedRow): Promise<void>;
   /** What these nodes were last served, every package. */

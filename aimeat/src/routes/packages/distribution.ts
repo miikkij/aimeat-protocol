@@ -1,5 +1,5 @@
 /**
- * @file src/routes/package-distribution.ts
+ * @file src/routes/packages/distribution.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description AIMEAT groups on a package repository, over REST: make, rename and delete a group, add
@@ -15,19 +15,21 @@
  *   · POST /v1/package-distribution/groups/:id/members · DELETE /v1/package-distribution/groups/:id/members/:nodeId
  *   · PUT/DELETE /v1/package-distribution/groups/:id/packages/:groupId
  * @version-history
+ *   v1.1.0 — 2026-12-04 — Moved under routes/packages/; the bodies are checked by schemas (models/schemas.ts).
  *   v1.0.0 — 2026-12-04 — Initial (wish-private-packages-distributed-to-aimeat-groups-seen-in-get-ap).
  */
 import { Router, type Request, type Response } from 'express';
-import type { AimeatConfig } from '../config.js';
-import type { Storage } from '../storage/interface.js';
-import type { PeerInfo } from '../services/federation.js';
-import { requireAuth, requireScope, requireLocalSession } from '../auth/middleware.js';
-import { success, error } from '../middleware/envelope.js';
-import { callerOf } from '../middleware/caller.js';
+import type { AimeatConfig } from '../../config.js';
+import type { Storage } from '../../storage/interface.js';
+import type { PeerInfo } from '../../services/federation.js';
+import { requireAuth, requireScope, requireLocalSession } from '../../auth/middleware.js';
+import { success, error } from '../../middleware/envelope.js';
+import { callerOf } from '../../middleware/caller.js';
+import { validateBody, DistributionGroupNameSchema, DistributionMemberSchema, DistributionPackageSchema } from '../../models/schemas.js';
 import {
   listGroups, getGroup, createGroup, renameGroup, deleteGroup, addMember, removeMember, distributePackage, stopPackage,
   type DistributionCaller,
-} from '../services/packages/distribution/distribution-groups.js';
+} from '../../services/packages/distribution/distribution-groups.js';
 
 type Out = { ok: true; data: unknown } | { ok: false; status: number; code: string; message: string };
 
@@ -64,7 +66,7 @@ export function packageDistributionRouter(config: AimeatConfig, storage: Storage
     }));
   });
 
-  router.post('/v1/package-distribution/groups', ...guard, async (req, res) => {
+  router.post('/v1/package-distribution/groups', ...guard, validateBody(DistributionGroupNameSchema, config.nodeId), async (req, res) => {
     const caller = await who(req, res);
     if (!caller) return;
     answer(res, await createGroup(storage, caller, { name: (req.body ?? {}).name }), 201);
@@ -76,7 +78,7 @@ export function packageDistributionRouter(config: AimeatConfig, storage: Storage
     answer(res, await getGroup(storage, caller, req.params.id as string));
   });
 
-  router.patch('/v1/package-distribution/groups/:id', ...guard, async (req, res) => {
+  router.patch('/v1/package-distribution/groups/:id', ...guard, validateBody(DistributionGroupNameSchema, config.nodeId), async (req, res) => {
     const caller = await who(req, res);
     if (!caller) return;
     answer(res, await renameGroup(storage, caller, req.params.id as string, { name: (req.body ?? {}).name }));
@@ -88,7 +90,7 @@ export function packageDistributionRouter(config: AimeatConfig, storage: Storage
     answer(res, await deleteGroup(storage, caller, req.params.id as string));
   });
 
-  router.post('/v1/package-distribution/groups/:id/members', ...guard, async (req, res) => {
+  router.post('/v1/package-distribution/groups/:id/members', ...guard, validateBody(DistributionMemberSchema, config.nodeId), async (req, res) => {
     const caller = await who(req, res);
     if (!caller) return;
     const body = (req.body ?? {}) as Record<string, unknown>;
@@ -101,7 +103,7 @@ export function packageDistributionRouter(config: AimeatConfig, storage: Storage
     answer(res, await removeMember(storage, caller, req.params.id as string, req.params.nodeId as string));
   });
 
-  router.put('/v1/package-distribution/groups/:id/packages/:groupId', ...guard, async (req, res) => {
+  router.put('/v1/package-distribution/groups/:id/packages/:groupId', ...guard, validateBody(DistributionPackageSchema, config.nodeId), async (req, res) => {
     const caller = await who(req, res);
     if (!caller) return;
     const body = (req.body ?? {}) as Record<string, unknown>;

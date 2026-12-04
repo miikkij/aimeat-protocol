@@ -1863,7 +1863,7 @@
    "ownHarness": 1,
    "mcpOauth": 1,
    "looseRefusal": 1,
-   "lines": 953
+   "lines": 952
   },
   "test/e2e-package-compose-holder.ts": {
    "ownHarness": 1

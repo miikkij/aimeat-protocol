@@ -168,9 +168,9 @@ export const packageDistributionMethods = {
     return rows.map(r => toPackage(r as unknown as Row));
   },
 
-  async listDistributionPackagesOfPackage(this: Db, packageGroupId: string): Promise<DistributionPackageRow[]> {
+  async listDistributionPackagesOfPackage(this: Db, packageGroupId: string, opts?: { limit?: number; offset?: number }): Promise<DistributionPackageRow[]> {
     const rows = await this.db.selectFrom('PackageDistributionPackage').selectAll().where('packageGroupId', '=', packageGroupId)
-      .orderBy('groupId', 'asc').execute();
+      .orderBy('groupId', 'asc').limit(listLimit(opts?.limit)).offset(Math.max(0, Math.floor(Number(opts?.offset ?? 0)) || 0)).execute();
     return rows.map(r => toPackage(r as unknown as Row));
   },
 

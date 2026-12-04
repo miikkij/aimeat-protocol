@@ -100,7 +100,11 @@
     "listWorkByRequesters": "DEBT: WorkRepository.listWorkByRequesters(requesterGaiis) returns every match for its scope, with no limit or cursor",
     "listWorkspaceRowRevisions": "One row's kept revisions: both providers cap the read at 100, and services/workspace-rows/row-service.ts prunes a row to REVISIONS_PER_ROW (20) kept revisions.",
     "listAppDomainsOfApp": "Cannot grow with the data: the own domains of ONE app, at most app_domains.max_per_app (1-50, default 5); addDomain refuses past it (services/app-domains/service.ts). Written 2026-12-01.",
-    "listAppDomainsOfOwner": "Cannot grow with the data: the own domains of ONE owner, at most app_domains.max_per_owner (1-1000, default 20); addDomain refuses past it (services/app-domains/service.ts). Written 2026-12-01."
+    "listAppDomainsOfOwner": "Cannot grow with the data: the own domains of ONE owner, at most app_domains.max_per_owner (1-1000, default 20); addDomain refuses past it (services/app-domains/service.ts). Written 2026-12-01.",
+    "listDistributionMembers": "Cannot grow past a ceiling: the AIMEATs of ONE group, which addMember holds at MAX_MEMBERS (5000, services/packages/distribution/distribution-groups.ts) and refuses past it with GROUP_FULL. Written 2026-12-04 (cc-jouni-distribution).",
+    "listDistributionMembershipsOfNode": "Grows only with the groups ONE AIMEAT is in: each is a group its owner added it to, and a sale, a claim or a grant writes at most one per owner and node (findSingleNodeGroup); the grant of that node is computed from all of them, so it reads them whole. Written 2026-12-04 (cc-jouni-distribution).",
+    "listDistributionPackages": "Bounded by its argument: the packages of the groups the caller names (one group on the owner's page, one AIMEAT's groups when its grant is computed), each a package its author or an operator distributed. Written 2026-12-04 (cc-jouni-distribution).",
+    "listPackageServed": "Bounded by its argument: one row per (node, package) for the nodes the caller names, which is one group's AIMEATs (at most 5000) on the owner's page. Written 2026-12-04 (cc-jouni-distribution)."
   },
   "wholeTableCalls": {
     "src/config/overrides.ts": {

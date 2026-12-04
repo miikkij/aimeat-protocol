@@ -172,8 +172,10 @@ export const packageDistributionMethods = {
       .sort((a, b) => a.groupId.localeCompare(b.groupId) || a.packageGroupId.localeCompare(b.packageGroupId));
   },
 
-  async listDistributionPackagesOfPackage(this: SqliteStorage, packageGroupId: string): Promise<DistributionPackageRow[]> {
-    return (this.db.prepare('SELECT * FROM package_distribution_packages WHERE packageGroupId = ? ORDER BY groupId ASC').all(packageGroupId) as Row[]).map(toPackage);
+  async listDistributionPackagesOfPackage(this: SqliteStorage, packageGroupId: string, opts?: { limit?: number; offset?: number }): Promise<DistributionPackageRow[]> {
+    const offset = Math.max(0, Math.floor(Number(opts?.offset ?? 0)) || 0);
+    return (this.db.prepare('SELECT * FROM package_distribution_packages WHERE packageGroupId = ? ORDER BY groupId ASC LIMIT ? OFFSET ?')
+      .all(packageGroupId, listLimit(opts?.limit), offset) as Row[]).map(toPackage);
   },
 
   async recordPackageServed(this: SqliteStorage, row: PackageServedRow): Promise<void> {

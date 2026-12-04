@@ -107,7 +107,7 @@ export async function listGroups(storage: Storage, caller: DistributionCaller, o
     const pkg = await authorOf(storage, opts.package);
     if (!pkg) return refuse(404, 'NOT_FOUND', `Package not found: ${opts.package}`);
     if (pkg.author !== caller.owner && !caller.isOperator) return refuse(403, 'FORBIDDEN', 'Only the package\'s author or an operator sees which groups it is distributed to.');
-    const dists = await storage.listDistributionPackagesOfPackage(opts.package);
+    const dists = await storage.listDistributionPackagesOfPackage(opts.package, { limit: 5000 });
     groups = await storage.getDistributionGroups(dists.map(d => d.groupId));
     groups.sort((a, b) => a.name.localeCompare(b.name));
   } else if (opts.all && caller.isOperator) {

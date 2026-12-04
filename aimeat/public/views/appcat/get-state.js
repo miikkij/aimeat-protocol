@@ -31,7 +31,7 @@
  */
 import { useState, useEffect, useCallback } from 'preact/hooks';
 import { getLocale } from '/js/i18n.js';
-import { money as fmtMoney, date as fmtDate, date } from '/js/format.js';
+import { money as fmtMoney, date as fmtDate, calendar } from '/js/format.js';
 import { api, apiGet } from '/js/api.js';
 import { onLiveUpdate } from '/lib/live-updates.js';
 import { refusalCode, refusalMessage } from '/js/refusal-words.js';
@@ -116,8 +116,8 @@ export function updatesWord(e) {
   const until = e.distribution?.updates_until;
   if (!until) return x('cat.updatesContinue');
   return Date.parse(until) <= Date.now()
-    ? x('cat.updatesEnded', { date: date(until) })
-    : x('cat.updatesUntil', { date: date(until) });
+    ? x('cat.updatesEnded', { date: calendar(until.slice(0, 10)) })
+    : x('cat.updatesUntil', { date: calendar(until.slice(0, 10)) });
 }
 /** The short line under a name: the price of a public entry, where a private one comes from. */
 export const offerShort = (e) => heldWord(e) || priceShort(e.price);

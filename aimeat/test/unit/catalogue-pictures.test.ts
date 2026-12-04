@@ -5,6 +5,8 @@
  *   by its type and its bytes, at most 5 MB, kept a day, a refusal kept a minute.
  * @usage pnpm exec vitest run test/unit/catalogue-pictures.test.ts
  * @version-history
+ *   v1.1.0 — 2026-12-04 — The repository mock answers the signed listing too (fetchPrivateListing): the
+ *     setup no longer matched the code once a private package's pictures were served. A private entry's picture.
  *   v1.0.0 — 2026-12-04 — Initial (the app page of the app catalogue).
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
@@ -24,8 +26,15 @@ const ENTRY = {
     },
 };
 
+/** A private package the repository serves this node: listed in its signed listing, not the public catalogue. */
+const PRIVATE = {
+    ...ENTRY, group_id: 'pilot::author', distribution: { source: 'distributed', updates_until: null },
+    catalog: { ...ENTRY.catalog, screenshots: [{ src: 'https://pics.example/pilot.png', form: 'desktop' }] },
+};
+
 vi.mock('../../src/services/packages/catalogue/default-repository.js', () => ({
     fetchCatalogue: vi.fn(async () => ({ ok: true, repository: { url: 'https://repo.example', nodeId: 'r', publicKey: 'k' }, entries: [ENTRY] })),
+    fetchPrivateListing: vi.fn(async () => ({ ok: true, entries: [PRIVATE] })),
 }));
 
 const { cataloguePicture, forgetPictures, sniffPicture, PICTURE_MAX_BYTES } = await import('../../src/services/packages/catalogue/catalogue-pictures.js');
@@ -61,6 +70,13 @@ describe('catalogue pictures', () => {
         const big = Buffer.concat([PNG, Buffer.alloc(PICTURE_MAX_BYTES)]);
         const r = await cataloguePicture(deps, 'lattice::member', 0, { fetcher: async () => answer(big, 'image/png') });
         expect(!r.ok && r.code).toBe('PICTURE_TOO_LARGE');
+    });
+
+    it('serves the picture of a private package the signed listing names', async () => {
+        const fetcher = vi.fn(async () => answer(PNG, 'image/png'));
+        const r = await cataloguePicture(deps, 'pilot::author', 0, { fetcher });
+        expect(r.ok).toBe(true);
+        expect(fetcher).toHaveBeenCalledWith('https://pics.example/pilot.png', expect.anything());
     });
 
     it('fetches nothing for an entry or a number the catalogue does not name, or an address that is not https', async () => {

@@ -151,7 +151,7 @@
       "digest": "sha256:24aabf0ee8bf0ba77ac8699e"
     },
     "8. Automation: schedules, workflows and extensions": {
-      "reviewedOn": "2026-12-03",
+      "reviewedOn": "2026-12-04",
       "watches": [
         "aimeat/src/services/hooks.ts",
         "aimeat/src/mcp/agent-schedules.ts",
@@ -169,7 +169,7 @@
         "aimeat/src/services/packages/sale/package-grant-keys.ts",
         "aimeat/src/services/packages/sale/package-grant-key-migration.ts"
       ],
-      "digest": "sha256:e4a46d422f13ecc79a91d224"
+      "digest": "sha256:861d7040d195d53d914802fd"
     },
     "9. AI on the node": {
       "reviewedOn": "2026-12-03",
@@ -256,7 +256,7 @@
       "digest": "sha256:e2b5cf15a16149ae0aff5d50"
     },
     "13. Notifications, boards and live updates": {
-      "reviewedOn": "2026-12-03",
+      "reviewedOn": "2026-12-04",
       "watches": [
         "aimeat/src/tool-catalog/definitions/boards.ts",
         "aimeat/src/routes/sse.ts",
@@ -275,7 +275,7 @@
         "aimeat/src/services/moderation",
         "aimeat/src/tool-catalog/definitions/moderation.ts"
       ],
-      "digest": "sha256:f76702cd3e91f5eeff63a457"
+      "digest": "sha256:953261713f8dc28990abd7eb"
     },
     "14. Economy, marketplace and payments": {
       "reviewedOn": "2026-12-01",
@@ -1036,12 +1036,12 @@
       "aimeat/src/routes/workflows.ts": "efaf105d6380eca6",
       "aimeat/src/routes/cortex.ts": "05d7830ff08fc276",
       "aimeat/src/tool-catalog/definitions/install-sets.ts": "871411aeb42fe872",
-      "aimeat/src/tool-catalog/definitions/packages.ts": "d5ee4cfcdfe19a52",
+      "aimeat/src/tool-catalog/definitions/packages.ts": "908fe1da8811d1fa",
       "aimeat/src/routes/tracked-responses.ts": "c909e26202eb2db3",
       "aimeat/src/routes/signals.ts": "8d30230fbe030bb6",
       "aimeat/src/routes/commerce-ucp.ts": "61be124c31e96974",
       "aimeat/src/routes/commerce-acp.ts": "1c00a01db41356c7",
-      "aimeat/src/services/packages/sale/package-grant-keys.ts": "0c7e0902b0ffbc7f",
+      "aimeat/src/services/packages/sale/package-grant-keys.ts": "ecabf60e36874d3b",
       "aimeat/src/services/packages/sale/package-grant-key-migration.ts": "ca0356afbf8f65f3"
     },
     "9. AI on the node": {
@@ -1160,7 +1160,7 @@
       "aimeat/src/services/notifications/agent-gone.ts": "6aa32d5ef5b9254e",
       "aimeat/src/services/notifications/answers.ts": "e8bcccb7bd187a61",
       "aimeat/src/services/notifications/create.ts": "49f7eef0b50f1394",
-      "aimeat/src/services/notifications/links.ts": "f103b1adcd714296",
+      "aimeat/src/services/notifications/links.ts": "070023593e8da0e8",
       "aimeat/src/services/notifications/recipient-words.ts": "75bc4beba5d8cbad",
       "aimeat/src/services/notifications/settings.ts": "d701520d4a83b2ea",
       "aimeat/src/services/notifications/sweeps.ts": "8e95bc8733b94507",

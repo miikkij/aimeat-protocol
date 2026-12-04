@@ -1917,6 +1917,10 @@
       "count": 1,
       "reason": "The repository's catalogue, kept five minutes. A second process reads it once more and gets the same list; a person's own state is read from storage every time."
     },
+    "src/services/packages/catalogue/default-repository.ts :: map :: privateLists": {
+      "count": 1,
+      "reason": "The repository's signed listing of the private packages it serves this node, kept five minutes. A second process reads it once more and gets the same rows; which of them the operators were told about is one record in storage, so each notice goes out once."
+    },
     "src/services/packages/catalogue/catalogue-pictures.ts :: map :: kept": {
       "count": 1,
       "reason": "The catalogue's screenshots, kept a day (64 MB at most). A second process fetches a picture once more and gets the same bytes."

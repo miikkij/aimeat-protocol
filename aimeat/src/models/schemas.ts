@@ -15,6 +15,8 @@
  *   - validateBody(schema, nodeId): Express middleware wiring a schema to the request pipeline
  *
  * @version-history
+ *   2026-12-04 — DistributionGroupNameSchema, DistributionMemberSchema and DistributionPackageSchema for
+ *     /v1/package-distribution/groups (AIMEAT groups).
  *   2026-11-28 — PackageGrantRebindSchema for POST /v1/package-entitlements/:nodeId/rebind: the body
  *     was read by hand; public_key and url are now type-checked and bounded (secaudit2026nov26).
  *   2026-11-21 — ExtensionInstallSchema.manifest over 100 000 characters is refused with a message that
@@ -376,6 +378,24 @@ export const PeerSettlementCeilingSchema = z.object({
 export const PackageGrantRebindSchema = z.looseObject({
     public_key: z.string().max(INPUT_LIMITS.text),
     url: z.string().max(INPUT_LIMITS.url).nullable().optional(),
+});
+
+/** POST /v1/package-distribution/groups and PATCH …/groups/:id: an AIMEAT group's name. */
+export const DistributionGroupNameSchema = z.looseObject({
+    name: z.string().max(120),
+});
+
+/** POST /v1/package-distribution/groups/:id/members: an AIMEAT, with its address and key when it is not a peer yet. */
+export const DistributionMemberSchema = z.looseObject({
+    node_id: z.string().max(INPUT_LIMITS.id),
+    url: z.string().max(INPUT_LIMITS.url).nullable().optional(),
+    public_key: z.string().max(INPUT_LIMITS.text).nullable().optional(),
+});
+
+/** PUT /v1/package-distribution/groups/:id/packages/:groupId: the end of updates and the channel. */
+export const DistributionPackageSchema = z.looseObject({
+    updates_until: z.string().max(INPUT_LIMITS.id).nullable().optional(),
+    channel: z.enum(['stable', 'beta']).optional(),
 });
 
 export const HeartbeatSchema = z.object({
