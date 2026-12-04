@@ -11,6 +11,9 @@
  *   - GET /v1/package-catalogue: the catalogue of the repository this node's settings name, as the signed-in
  *     reader sees it: each entry with their own state (not installed, installed, update available)
  *     (services/packages/catalogue/default-repository.ts). The Apps view and the MCP tool read this.
+ *   - GET /v1/package-catalogue/picture?group_id=&n=: an entry's screenshot, fetched from the address
+ *     the catalogue names and served from this origin, so the SPA's img-src 'self' shows it
+ *     (services/packages/catalogue/catalogue-pictures.ts).
  *   Installing is the pull (POST /v1/federation/packages/pull with `repository: true`) and then the
  *   install every package has (POST /v1/packages/:groupId/install), so nothing about installing is
  *   written twice.
@@ -18,6 +21,7 @@
  * @usage app.use(packageCatalogueRouter(config, storage)) — before packagesRouter, whose
  *   /v1/packages/:groupId would take "catalogue" for a group id.
  * @version-history
+ *   v1.1.0 — 2026-12-04 — GET /v1/package-catalogue/picture: the app page shows the screenshots large.
  *   v1.0.0 — 2026-12-03 — Initial (wish-sovelluskatalogi-sovellukset-n-kym-oletusrepository-ja-asenn).
  */
 import { Router } from 'express';
@@ -27,6 +31,7 @@ import { success, error } from '../../middleware/envelope.js';
 import { requireAuth, requireScope } from '../../auth/middleware.js';
 import { catalogueListing } from '../../services/packages/catalogue/catalogue-listing.js';
 import { catalogueFor } from '../../services/packages/catalogue/default-repository.js';
+import { cataloguePicture } from '../../services/packages/catalogue/catalogue-pictures.js';
 
 export function packageCatalogueRouter(config: AimeatConfig, storage: Storage): Router {
   const router = Router();
@@ -58,7 +63,32 @@ export function packageCatalogueRouter(config: AimeatConfig, storage: Storage): 
     res.json(success(config.nodeId, { repository: out.repository, packages: out.entries, total: out.entries.length }, [
       { description: 'Make your own copy of a package', method: 'POST', url: '/v1/federation/packages/pull' },
       { description: 'Then install it', method: 'POST', url: '/v1/packages/{local_group_id}/install' },
+      { description: 'A screenshot of an entry, from this origin', method: 'GET', url: '/v1/package-catalogue/picture?group_id={group_id}&n={index}' },
     ]));
+  });
+
+  // Public by design, as the catalogue is: an <img> sends no session. The caller names an entry and a
+  // number, never an address; the address is the repository's catalogue's, fetched through safeFetch
+  // and served only as a raster picture (services/packages/catalogue/catalogue-pictures.ts).
+  router.get('/v1/package-catalogue/picture', async (req, res) => {
+    const groupId = typeof req.query.group_id === 'string' ? req.query.group_id : '';
+    const n = typeof req.query.n === 'string' && /^\d{1,2}$/.test(req.query.n) ? Number(req.query.n) : -1;
+    if (!groupId || n < 0) {
+      res.status(400).json(error(config.nodeId, 'VALIDATION_ERROR', 'Name the entry with ?group_id= and the picture with ?n= (0 is the first).'));
+      return;
+    }
+    const pic = await cataloguePicture({ storage, config }, groupId, n);
+    if (!pic.ok) {
+      res.status(pic.status).json(error(config.nodeId, pic.code, pic.message));
+      return;
+    }
+    res.set({
+      'Content-Type': pic.type,
+      'X-Content-Type-Options': 'nosniff',
+      'Content-Security-Policy': "default-src 'none'; sandbox",
+      'Cache-Control': 'public, max-age=3600',
+    });
+    res.send(pic.bytes);
   });
 
   return router;

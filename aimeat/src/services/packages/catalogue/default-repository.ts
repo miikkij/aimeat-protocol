@@ -21,6 +21,8 @@
  * @structure DefaultRepository · defaultRepository(config) · fetchCatalogue(deps) · catalogueFor(deps, owner)
  * @usage const view = await catalogueFor({ storage, config }, owner);
  * @version-history
+ *   v1.1.0 — 2026-12-04 — An entry without catalogue fields is left out, also from a repository of an
+ *     older version that still lists one.
  *   v1.0.0 — 2026-12-03 — Initial (wish-sovelluskatalogi-sovellukset-n-kym-oletusrepository-ja-asenn, B1, B3).
  */
 import type { AimeatConfig } from '../../../config.js';
@@ -111,9 +113,12 @@ export async function fetchCatalogue(deps: Deps, opts: { now?: number; fresh?: b
     return { ok: true, repository: repo, entries };
 }
 
+/** An entry the Apps view can show: a package with its catalogue fields. A repository of an older
+ *  version lists packages without them too (a node's reference packages), and those are left out. */
 function isEntry(v: unknown): v is CatalogueEntry {
     const e = v as Partial<CatalogueEntry> | null;
-    return !!e && typeof e.group_id === 'string' && e.group_id.includes('::') && typeof e.name === 'string' && typeof e.version === 'string';
+    return !!e && typeof e.group_id === 'string' && e.group_id.includes('::') && typeof e.name === 'string' && typeof e.version === 'string'
+        && !!e.catalog && typeof e.catalog === 'object';
 }
 
 export interface CatalogueState {

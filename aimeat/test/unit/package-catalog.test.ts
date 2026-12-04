@@ -42,6 +42,33 @@ describe('parseCatalog', () => {
         expect(r.ok && r.catalog?.requires[0]?.kind).toBe('own-ai');
     });
 
+    it('keeps the languages, the support, the setup help and the legal pages', () => {
+        const r = parseCatalog({
+            ...lattice, languages: ['fi', 'en', 'pt-BR'],
+            support: { en: 'Write to support@example.org.', fi: 'Kirjoita osoitteeseen support@example.org.' },
+            setup: { en: 'We set it up with you in one call.' },
+            legal: [{ kind: 'privacy', url: 'https://example.org/privacy' }, { kind: 'terms', url: 'https://example.org/terms' }],
+            changes: { en: 'Sheets open faster.', fi: 'Taulukot aukeavat nopeammin.' },
+            stores: { en: 'Your sheets, in your shared space.', fi: 'Taulukkosi yhteisessä työtilassa.' },
+        });
+        expect(r.ok && r.catalog).toMatchObject({
+            stores: { fi: 'Taulukkosi yhteisessä työtilassa.' },
+            changes: { fi: 'Taulukot aukeavat nopeammin.' },
+            languages: ['fi', 'en', 'pt-BR'], support: { fi: 'Kirjoita osoitteeseen support@example.org.' },
+            setup: { en: 'We set it up with you in one call.' }, legal: [{ kind: 'privacy' }, { kind: 'terms' }],
+        });
+    });
+
+    it('names a bad language tag, a legal page of an unknown kind or on http, and a support text with no English', () => {
+        const r = parseCatalog({
+            ...lattice, languages: ['finnish'], support: { fi: 'Vain suomeksi' },
+            legal: [{ kind: 'cookies', url: 'https://example.org/c' }, { kind: 'privacy', url: 'http://example.org/p' }],
+        });
+        expect(r.ok).toBe(false);
+        const all = r.ok ? '' : r.problems.join(' ');
+        for (const bit of ['catalog.languages', 'catalog.support.en', 'catalog.legal[0].kind', 'catalog.legal[1].url']) expect(all).toContain(bit);
+    });
+
     it('no catalogue is no error', () => {
         expect(parseCatalog(undefined)).toEqual({ ok: true, catalog: null });
         expect(parseCatalog(null)).toEqual({ ok: true, catalog: null });

@@ -98,15 +98,17 @@ await test('C1: create keeps the changelog of the first version', async () => {
     assert(read.body?.data?.changelog === 'First release: the CSM.', `stored: ${JSON.stringify(read.body?.data?.changelog)}`);
 });
 
-await test('LISTING: GET /v1/packages/catalogue lists the public package with its catalogue to anyone; a private one never', async () => {
+await test('LISTING: GET /v1/packages/catalogue lists the public package with its catalogue to anyone; a private one or one without a catalogue never', async () => {
     const priv = await call('POST', '/v1/packages', op.token, { name: `${pkgName}-private`, components, catalog });
-    assert(priv.status === 201, `private: ${priv.status}`);
+    const plain = await call('POST', '/v1/packages', op.token, { name: `${pkgName}-plain`, visibility: 'public', components });
+    assert(priv.status === 201 && plain.status === 201, `private: ${priv.status}, plain: ${plain.status}`);
     const r = await call('GET', '/v1/packages/catalogue');
     assert(r.status === 200, `listing: ${r.status}`);
     const mine = (r.body.data.packages as Body[]).find(p => p.group_id === groupId);
     assert(mine?.catalog?.summary?.en === catalog.summary.en && mine.changelog === 'Second.' && mine.price === null, `entry: ${JSON.stringify(mine)}`);
     assert(mine.parts?.[0]?.type === 'csm', `parts: ${JSON.stringify(mine.parts)}`);
     assert(!(r.body.data.packages as Body[]).some(p => p.group_id === priv.body.data.packageGroupId), 'a private package is not listed');
+    assert(!(r.body.data.packages as Body[]).some(p => p.group_id === plain.body.data.packageGroupId), 'a public package without a catalogue is not listed');
 });
 
 await test('SCOPE: an agent without packages:write reads no catalogue state (403); one with it does', async () => {
@@ -183,6 +185,19 @@ await test('UPDATE: pulling and updating to a version that changes no part moves
     const after = await call('GET', '/v1/package-catalogue', bob.token);
     const state = (after.body.data.packages as Body[]).find(p => p.group_id === groupId)?.state;
     assert(state?.instance_id === id && state.update_available === false, `after: ${JSON.stringify(state)}`);
+});
+
+// The picture route takes an entry and a number, never an address (catalogue-pictures.ts). The entry's
+// one picture is on example.org, which answers no PNG, so the route reaches the fetch and says so.
+await test('PICTURE: no sign-in needed; an unknown entry or number is 404, a named picture that is no PNG is 502', async () => {
+    const enc = encodeURIComponent(groupId);
+    const none = await call('GET', '/v1/package-catalogue/picture');
+    assert(none.status === 400 && none.body.error?.code === 'VALIDATION_ERROR', `no params: ${none.status}`);
+    const ghost = await call('GET', '/v1/package-catalogue/picture?group_id=ghost%3A%3Ax&n=0');
+    const far = await call('GET', `/v1/package-catalogue/picture?group_id=${enc}&n=5`);
+    assert(ghost.status === 404 && far.status === 404, `unknown: ${ghost.status} ${far.status}`);
+    const named = await call('GET', `/v1/package-catalogue/picture?group_id=${enc}&n=0`);
+    assert(named.status === 502 && /^PICTURE_/.test(named.body.error?.code ?? ''), `POSITIVE CONTROL, the named picture is fetched: ${named.status} ${JSON.stringify(named.body?.error)}`);
 });
 
 await setRepository([{ path: 'packages.repository_url', value: '' }]);

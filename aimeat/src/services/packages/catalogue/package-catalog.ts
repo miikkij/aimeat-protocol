@@ -5,7 +5,13 @@
  * @description The catalogue fields of a package: what the Apps view shows a person before they
  *   install it (aimeat-apps catalogue/sovelluskatalogi-suunnitelma.md, B2). The name, a short
  *   summary and a long presentation per language, screenshots, a demo address, who it is for
- *   (`audience`), what it needs from the person (`requires`) and a category.
+ *   (`audience`), what it needs from the person (`requires`) and a category; and the languages of the
+ *   app's own interface (`languages`, BCP 47 tags), who helps and how (`support`), what the setup
+ *   help in the price contains (`setup`) and the app's legal pages (`legal`: privacy, terms, imprint,
+ *   accessibility, support, each an https address), and what changed in this version for a person
+ *   (`changes`; the version's `changelog` is the builder's), and what the app keeps, whose it is and
+ *   where in the person's words (`stores`; the data maps are the builder's). A new version that names no catalogue
+ *   keeps the previous one's, `changes` too, so a build that publishes a version sends its catalogue.
  *
  *   THE SHAPE is the item of aimeat-apps' catalog.json (spec `aimeat-apps.catalog/1`), so its build
  *   puts the file into a package unchanged except for one thing: `about` holds the text itself, per
@@ -27,6 +33,7 @@
  * @version-history
  *   v1.0.0 — 2026-12-03 — Initial (wish-sovelluskatalogi-sovellukset-n-kym-oletusrepository-ja-asenn, B2).
  *   v1.1.0 — 2026-12-03 — The requirement kind `own-ai`: the person's own assistant over MCP, apart from `ai`.
+ *   v1.2.0 — 2026-12-04 — `languages`, `support`, `setup`, `legal`, `changes` and `stores` (Jouni's review of the entry page).
  */
 import type { PackageExpects } from '../compose/package-expects.js';
 
@@ -62,6 +69,14 @@ export interface CatalogScreenshot {
     alt?: CatalogTexts;
 }
 
+/** The kinds of legal page an entry may link to. */
+export const LEGAL_KINDS = ['privacy', 'terms', 'imprint', 'accessibility', 'support'] as const;
+export interface CatalogLegalPage {
+    kind: (typeof LEGAL_KINDS)[number];
+    /** An https address of the page. */
+    url: string;
+}
+
 export interface PackageCatalog {
     name: CatalogTexts;
     summary: CatalogTexts;
@@ -73,10 +88,24 @@ export interface PackageCatalog {
     audience: CatalogAudience[];
     category?: string;
     requires: CatalogRequirement[];
+    /** The languages of the app's own interface, as BCP 47 tags ("fi", "en", "pt-BR"). */
+    languages?: string[];
+    /** Who helps and how, in plain words. */
+    support?: CatalogTexts;
+    /** What the setup help in the price contains; only for an entry whose price includes it. */
+    setup?: CatalogTexts;
+    /** The app's legal pages: privacy notice, terms of use and the rest. */
+    legal?: CatalogLegalPage[];
+    /** What changed in this version, for a person (the version's `changelog` is the builder's). */
+    changes?: CatalogTexts;
+    /** What the app keeps, whose it is and where, in the person's words (the data maps are the builder's). */
+    stores?: CatalogTexts;
 }
 
-const LIMITS = { name: 120, summary: 300, about: 20_000, why: 500, alt: 200, url: 2000, screenshots: 12, requires: 20 } as const;
-const KNOWN = new Set(['spec', 'app', 'packages', 'name', 'summary', 'about', 'screenshots', 'demo', 'audience', 'category', 'requires']);
+const LIMITS = { name: 120, summary: 300, about: 20_000, why: 500, alt: 200, url: 2000, screenshots: 12, requires: 20, languages: 20, support: 400, setup: 800, legal: 7, changes: 600, stores: 600 } as const;
+const KNOWN = new Set(['spec', 'app', 'packages', 'name', 'summary', 'about', 'screenshots', 'demo', 'audience', 'category', 'requires', 'languages', 'support', 'setup', 'legal', 'changes', 'stores']);
+/** A BCP 47 language tag in its usual short form: a language, then an optional script or region. */
+const LANG_TAG = /^[a-z]{2,3}(-[A-Z][a-z]{3})?(-([A-Z]{2}|\d{3}))?$/;
 
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
 
@@ -189,12 +218,44 @@ export function parseCatalog(raw: unknown): { ok: true; catalog: PackageCatalog 
         }
     }
 
+    let languages: string[] | undefined;
+    if (raw.languages !== undefined) {
+        if (!Array.isArray(raw.languages) || raw.languages.length === 0) problems.push('catalog.languages is a list of one or more language tags, such as ["fi", "en"].');
+        else if (raw.languages.length > LIMITS.languages) problems.push(`catalog.languages has ${raw.languages.length} languages, over ${LIMITS.languages}.`);
+        else {
+            const bad = raw.languages.filter(l => typeof l !== 'string' || !LANG_TAG.test(l));
+            if (bad.length) problems.push(`catalog.languages: ${bad.map(String).join(', ')} is not a language tag such as "fi", "en" or "pt-BR".`);
+            else languages = [...new Set(raw.languages as string[])];
+        }
+    }
+    const support = texts(raw.support, 'catalog.support', LIMITS.support, problems, false);
+    const setup = texts(raw.setup, 'catalog.setup', LIMITS.setup, problems, false);
+    const changes = texts(raw.changes, 'catalog.changes', LIMITS.changes, problems, false);
+    const stores = texts(raw.stores, 'catalog.stores', LIMITS.stores, problems, false);
+    const legal: CatalogLegalPage[] = [];
+    if (raw.legal !== undefined) {
+        if (!Array.isArray(raw.legal)) problems.push('catalog.legal is a list of { "kind": ..., "url": "https://..." }.');
+        else {
+            if (raw.legal.length > LIMITS.legal) problems.push(`catalog.legal has ${raw.legal.length} pages, over ${LIMITS.legal}.`);
+            raw.legal.slice(0, LIMITS.legal).forEach((p, i) => {
+                const where = `catalog.legal[${i}]`;
+                if (!isObj(p)) { problems.push(`${where} is { "kind": ..., "url": "https://..." }.`); return; }
+                const url = httpsUrl(p.url);
+                if (!(LEGAL_KINDS as readonly unknown[]).includes(p.kind)) problems.push(`${where}.kind is one of ${LEGAL_KINDS.join(', ')}.`);
+                if (!url) problems.push(`${where}.url is an https address.`);
+                if (url && (LEGAL_KINDS as readonly unknown[]).includes(p.kind)) legal.push({ kind: p.kind as CatalogLegalPage['kind'], url });
+            });
+        }
+    }
+
     if (problems.length > 0 || !name || !summary) return { ok: false, problems };
     return {
         ok: true,
         catalog: {
             name, summary, ...(about ? { about } : {}), screenshots, ...(demo ? { demo } : {}),
             audience, ...(category ? { category } : {}), requires,
+            ...(languages ? { languages } : {}), ...(support ? { support } : {}), ...(setup ? { setup } : {}),
+            ...(legal.length ? { legal } : {}), ...(changes ? { changes } : {}), ...(stores ? { stores } : {}),
         },
     };
 }

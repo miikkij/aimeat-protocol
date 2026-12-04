@@ -66341,7 +66341,12 @@ paths:
                     summary and about per language ({ en, fi, es }, en required), screenshots ([{ src: https,
                     form: phone | desktop, alt? }]), demo (https), audience (person | team | node, one or more),
                     category, requires ([{ kind: ai | own-ai | mail | api-key | oauth | service, why: { en, ... }, name? }];
-                    ai is a key on this node, own-ai the person's own assistant over MCP).
+                    ai is a key on this node, own-ai the person's own assistant over MCP), languages (BCP 47
+                    tags of the app's own interface), support (texts, at most 400 characters), setup (texts,
+                    at most 800: what the setup help in the price contains) and legal ([{ kind: privacy |
+                    terms | imprint | accessibility | support, url: https }], at most 7), changes (texts,
+                    at most 600: what changed in this version, for a person) and stores (texts, at most
+                    600: what the app keeps, whose it is and where, for a person).
                     Every problem is listed at once in 400 INVALID_CATALOG. Kept in the version's manifest record.
                   additionalProperties: true
                 dry_run: { type: boolean, default: false, description: 'true: run every check, write nothing, answer 200 with the problems and the record that would be written.' }
@@ -68550,9 +68555,11 @@ paths:
       operationId: listPackageCatalogue
       summary: This node's public package catalogue, for other nodes
       description: >-
-        Every public, published package once, at its newest version, with its catalogue fields
-        (catalog, or null), changelog, parts (each with its kind; an app with its name, version and
-        public data map) and price (null is free to install). No sign-in: the same packages are
+        Every public, published package that carries catalogue fields, once, at its newest version,
+        with its catalog, changelog, parts (each with its kind; an app with its name, version, icon,
+        description, descriptions per language and public data map), price (null is free to install)
+        and, for a package that carries an install
+        bundle, includes (the group ids of the packages it installs). No sign-in: the same packages are
         served to anyone by GET /v1/packages/{groupId}/export. A node reads it from the repository its
         settings name for its Apps view (GET /v1/package-catalogue).
       tags: [Packages]
@@ -68586,6 +68593,36 @@ paths:
           description: NO_REPOSITORY (none named), or NOT_FOUND for a group_id the catalogue does not have
         '502':
           description: REPOSITORY_UNREACHABLE, REPOSITORY_NO_CATALOGUE (it runs an older version) or REPOSITORY_KEY_MISMATCH (its card names another node or key than the settings)
+  /v1/package-catalogue/picture:
+    get:
+      operationId: readPackageCataloguePicture
+      summary: One screenshot of a catalogue entry, served from this node
+      description: >-
+        The `n`th screenshot (0 is the first) of the entry `group_id` in the catalogue of the
+        repository this node's settings name. The node fetches the https address the catalogue names
+        and serves the bytes from its own origin, so a page whose Content-Security-Policy allows
+        images from this origin only can show it. Only PNG, JPEG, WebP, GIF and AVIF, at most 5 MB;
+        kept a day. Public, as the catalogue is.
+      tags: [Packages]
+      security: []
+      parameters:
+        - { name: group_id, in: query, required: true, schema: { type: string } }
+        - { name: n, in: query, required: true, schema: { type: integer, minimum: 0, maximum: 99 } }
+      responses:
+        '200':
+          description: The picture.
+          content:
+            image/png: { schema: { type: string, format: binary } }
+            image/jpeg: { schema: { type: string, format: binary } }
+            image/webp: { schema: { type: string, format: binary } }
+            image/gif: { schema: { type: string, format: binary } }
+            image/avif: { schema: { type: string, format: binary } }
+        '400':
+          description: VALIDATION_ERROR (no group_id, or n is not a number)
+        '404':
+          description: NO_REPOSITORY, or NOT_FOUND (no such entry or no such picture)
+        '502':
+          description: REPOSITORY_UNREACHABLE, REPOSITORY_KEY_MISMATCH, PICTURE_UNREACHABLE, PICTURE_NOT_IMAGE (not a raster picture, by its type or its bytes) or PICTURE_TOO_LARGE
   /v1/package-install-requests:
     get:
       operationId: listPackageInstallRequests
@@ -90934,7 +90971,9 @@ paths:
         Brings the bundled example packages and their template listings into step with this build.
         A package that is missing is published; a package whose bundled content differs from its
         latest published version gets a new version and the old one is archived; an unchanged
-        package is left alone. The node runs the same step at every startup. Authenticated by an
+        package is left alone. The node runs the same step at every startup. On a node with
+        AIMEAT_SEED_EXAMPLE_PACKAGES=false nothing is published, and every published example package
+        is withdrawn (not deleted); `withdrawn` names them. Authenticated by an
         operator JWT (Bearer) OR the admin password via the `X-Admin-Password` header /
         `admin_session` cookie. System-seeded packages are authored as `system`. A wrong admin password
         counts in the one count of wrong admin passwords per address that every admin-password route

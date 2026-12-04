@@ -1916,6 +1916,14 @@
     "src/services/packages/catalogue/default-repository.ts :: map :: lists": {
       "count": 1,
       "reason": "The repository's catalogue, kept five minutes. A second process reads it once more and gets the same list; a person's own state is read from storage every time."
+    },
+    "src/services/packages/catalogue/catalogue-pictures.ts :: map :: kept": {
+      "count": 1,
+      "reason": "The catalogue's screenshots, kept a day (64 MB at most). A second process fetches a picture once more and gets the same bytes."
+    },
+    "src/services/packages/catalogue/catalogue-pictures.ts :: let :: keptBytes": {
+      "count": 1,
+      "reason": "The size of this process's picture copies, for the 64 MB ceiling. A second process counts its own copies."
     }
   }
 }
