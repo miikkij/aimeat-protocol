@@ -20,6 +20,8 @@
  * @usage
  *   const out = await registryHealth({ storage, config }, caller);
  * @version-history
+ *   v1.0.2 — 2026-12-04 — The operator's two lists read every app on the node (adminView): an
+ *     unlisted or operator-hidden app was left out of the node's queue.
  *   v1.0.1 — 2026-12-04 — The health view says for each part whether it has promises
  *     (`has_promises`), so a page tells a part with no tests from one whose run did not happen.
  *   v1.0.0 — 2026-12-04 — Initial.
@@ -124,8 +126,9 @@ export async function harvestQueue(deps: CultivarDeps, c: CallerContext, opts: {
   if (isRefusal(actor)) return actor;
   if (opts.node && !actor.operator) return refuse(403, 'OPERATOR_ONLY', 'The queue of every app on the node is the operator\'s. Leave `node` out for your own apps.');
   const account = localAccountName(actor.ownerGhii);
+  // The operator's list is every app on the node, unlisted and hidden ones too (adminView).
   const { apps } = await deps.storage.listApps(opts.node
-    ? { limit: QUEUE_APPS_MAX, offset: 0 }
+    ? { limit: QUEUE_APPS_MAX, offset: 0, adminView: true }
     : { ownerGaii: actor.ownerGhii, viewerGhii: actor.ownerGhii, limit: QUEUE_APPS_MAX, offset: 0 });
   const queue = await signsOf(deps, apps, !opts.node);
   const behind = await behindUrgent(deps, await listParts(deps), opts.node ? undefined : account);
@@ -171,7 +174,7 @@ export async function registryHealth(deps: CultivarDeps, c: CallerContext): Prom
       updated_at: part.updated_at,
     });
   }
-  const { apps } = await deps.storage.listApps({ limit: QUEUE_APPS_MAX, offset: 0 });
+  const { apps } = await deps.storage.listApps({ limit: QUEUE_APPS_MAX, offset: 0, adminView: true });
   const [queue, behind, pairs] = await Promise.all([
     signsOf(deps, apps, false),
     behindUrgent(deps, all),

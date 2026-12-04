@@ -20,6 +20,9 @@
  *   await refreshAppDependencies(storage, { ownerName, filename, versionNumber, mimeType, data, manifest });
  *   const { apps, cortexes } = await dependentsOf(storage, 'extension', 'prh-api');
  * @version-history
+ *   v1.4.1 — 2026-12-04 — The boot backfill reads every app (adminView). It listed apps as a visitor
+ *     does, so an unlisted or operator-hidden app got no edges until it was published again, and a
+ *     part two apps held answered one holder. Such an app carries no marker, so the next boot reads it.
  *   v1.4.0 — 2026-12-04 — Cultivar parts join the map. A part is not loaded: the app holds a copy of
  *     it between two marks (cultivar/marks.ts), so the edge records the version the copy was taken
  *     from and whether the copy is as taken, changed with a reason, or changed without one. Scan
@@ -212,7 +215,9 @@ export async function backfillDependencyMap(storage: Storage): Promise<{ apps: n
   const seen = new Set((await storage.listDependencyEdges({ toKind: 'none', toName: SCAN_MARKER })).map(e => `${e.fromKind}:${e.fromRef}`));
   let apps = 0;
   let cortexes = 0;
-  const { apps: list } = await storage.listApps({ limit: 10000, offset: 0 });
+  // Every app, whatever its listing: an unlisted or operator-hidden app holds what it holds, and
+  // dependentsOf counts it. The visitor's listing left those apps without edges until republished.
+  const { apps: list } = await storage.listApps({ limit: 10000, offset: 0, adminView: true });
   for (const a of list) {
     if (seen.has(`app:${appRef(a.ownerName, a.filename)}`)) continue;
     const full = await storage.getAppByOwnerName(a.ownerName, a.filename);
