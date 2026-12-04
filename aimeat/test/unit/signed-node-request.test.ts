@@ -25,7 +25,7 @@ beforeAll(async () => {
 
 describe('the signed string is the wire format of the previous version', () => {
   it('a package request verifies against the string the old signer built', async () => {
-    const h = await signedPackageHeaders(storage, config, 'grp-1', 'node-b');
+    const h = await signedPackageHeaders(storage, config, 'grp-1', 'node-b', 'https://node-b.example/v1/packages/grp-1/export');
     const old = JSON.stringify({ source_node: 'node-a', timestamp: h['x-timestamp'], purpose: 'package', group_id: 'grp-1', audience: 'node-b', nonce: h['x-nonce'] });
     expect(await verify(keys.publicKey, old, h['x-signature']!)).toBe(true);
   });

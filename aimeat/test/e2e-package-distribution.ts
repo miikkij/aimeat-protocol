@@ -160,7 +160,7 @@ await test('C1\'s Get apps shows the package with its catalogue fields, distribu
 
 await test('Nothing C1 reads names the group or C2: the entry, and R\'s signed listing itself', async () => {
     const r = await call(C1, 'GET', '/v1/package-catalogue', C1.token);
-    const raw = await fetch(`${R.baseUrl}/v1/federation/packages`, { headers: await signedPackageHeaders(C1.storage, C1.config, '*', R.nodeId) });
+    const raw = await fetch(`${R.baseUrl}/v1/federation/packages`, { headers: await signedPackageHeaders(C1.storage, C1.config, '*', R.nodeId, `${R.baseUrl}/v1/federation/packages`) });
     assert(raw.status === 200, `signed listing: ${raw.status}`);
     const listing = await raw.text();
     for (const text of [JSON.stringify(r.body), listing]) {

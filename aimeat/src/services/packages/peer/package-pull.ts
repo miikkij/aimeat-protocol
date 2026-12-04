@@ -349,7 +349,7 @@ export async function pullPackage(
         // Signed as this node, so a package repository can serve a private package to the nodes it
         // is entitled to (package-node-auth.ts). A public package is served whether or not it is.
         let res = await safeFetch(path, {
-            headers: await signedPackageHeaders(storage, config, groupId, source.nodeId),
+            headers: await signedPackageHeaders(storage, config, groupId, source.nodeId, path),
             signal: AbortSignal.timeout(timeoutMs),
         });
         const ended = res.status === 403 ? await updatesEnded(res) : null;
@@ -557,7 +557,7 @@ export async function checkUpstream(
     let doc: AttestationDoc;
     try {
         const res = await safeFetch(url, {
-            headers: await signedPackageHeaders(deps.storage, config, up.groupId, up.node),
+            headers: await signedPackageHeaders(deps.storage, config, up.groupId, up.node, url),
             signal: AbortSignal.timeout(timeoutMs),
         });
         if (!res.ok) {
@@ -627,7 +627,7 @@ export async function listRepositoryPackages(
     const url = `${stripTrailingSlashes(gate.peer.url)}/v1/federation/packages`;
     try {
         const res = await safeFetch(url, {
-            headers: await signedPackageHeaders(deps.storage, deps.config, '*', nodeId),
+            headers: await signedPackageHeaders(deps.storage, deps.config, '*', nodeId, url),
             signal: AbortSignal.timeout(deps.config.federationTimeoutMs ?? 10000),
         });
         if (res.status === 404) return { ok: false, status: 404, code: 'NOT_A_REPOSITORY', message: `${nodeId} does not serve packages as a repository.` };

@@ -10,7 +10,9 @@
  *   replicate, the headers of a package request, a dozen formats). The ML-DSA-65 signature does not
  *   repeat each of them: it covers the method, the target host and path, a time, and the SHA-256 of
  *   the exact body bytes, which hold every field the Ed25519 signature covers. So one function on the
- *   sending side (utils/peer-fetch.ts, and the two senders that use safeFetch) signs every message,
+ *   sending side (utils/peer-fetch.ts, and the senders that use safeFetch: attachment-duplication.ts,
+ *   federation/remote-templates.ts, the package requests through packages/peer/package-node-auth.ts
+ *   signedPackageHeaders, and the sale requests in packages/sale/package-sale-client.ts) signs every message,
  *   and one check on the receiving side verifies any of them (decision of 2026-12-03, "A post-quantum
  *   signature is Ed25519 and ML-DSA-65 side by side, both must verify").
  *
@@ -29,6 +31,8 @@
  *   const headers = { ...ownHeaders, ...pqRequestHeaders(url, { method: 'POST', body }) };
  *   const check = checkPqRequest(req, peer.pqPublicKey);   // { present, ok, reason }
  * @version-history
+ *   v1.0.1 — 2026-12-04 — The description names every safeFetch sender: the package and sale requests
+ *     had been left without the signature, and a repository that pinned a node's key refused them.
  *   v1.0.0 — 2026-12-03 — Initial (wish-core-a-key-names-its-algorithm-and-the-node-signs-with-hybri).
  */
 import { createHash } from 'node:crypto';

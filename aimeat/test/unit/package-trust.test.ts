@@ -239,7 +239,7 @@ describe('PKG-10: a signed package request is for one node and works once', () =
         const keys = await generateKeyPair();
         const storage = { getNodeKey: async () => ({ privateKey: keys.privateKey, publicKey: keys.publicKey }) } as unknown as Storage;
         const peers = new Map([['aimeat-buyer-001', { nodeId: 'aimeat-buyer-001', url: 'https://b.example', publicKey: keys.publicKey, status: 'active' } as never]]);
-        const headers = await signedPackageHeaders(storage, { nodeId: 'aimeat-buyer-001' } as AimeatConfig, 'g', 'aimeat-repo-001');
+        const headers = await signedPackageHeaders(storage, { nodeId: 'aimeat-buyer-001' } as AimeatConfig, 'g', 'aimeat-repo-001', 'https://repo.example/v1/packages/g/export');
         expect(await verifyPackageNode(headers, peers, 'g', 'aimeat-other-repo')).toMatchObject({ ok: false, code: 'UNAUTHORIZED' });
         expect(await verifyPackageNode(headers, peers, 'g', 'aimeat-repo-001')).toEqual({ ok: true, nodeId: 'aimeat-buyer-001', publicKey: keys.publicKey });
         expect(await verifyPackageNode(headers, peers, 'g', 'aimeat-repo-001')).toMatchObject({ ok: false, code: 'REPLAYED' });

@@ -176,8 +176,9 @@ export async function fetchPrivateListing(deps: Deps, repo: DefaultRepository, o
     const timeoutMs = deps.config.federationTimeoutMs ?? 10_000;
     let res: Response;
     try {
-        res = await safeFetch(`${repo.url}/v1/federation/packages`, {
-            headers: await signedPackageHeaders(deps.storage, deps.config, '*', repo.nodeId),
+        const url = `${repo.url}/v1/federation/packages`;
+        res = await safeFetch(url, {
+            headers: await signedPackageHeaders(deps.storage, deps.config, '*', repo.nodeId, url),
             signal: AbortSignal.timeout(timeoutMs),
         });
     } catch (err) {

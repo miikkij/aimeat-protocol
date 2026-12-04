@@ -64,7 +64,7 @@ const OPERATOR = { owner: 'op', isOperator: true };
 /** Headers a node holding `keys` signs a package request with, for the repository. */
 async function signedBy(keys: { publicKey: string; privateKey: string }, groupId: string): Promise<Record<string, string>> {
   const nodeStore = { getNodeKey: async () => keys } as unknown as Storage;
-  return signedPackageHeaders(nodeStore, { nodeId: NODE } as AimeatConfig, groupId, REPO);
+  return signedPackageHeaders(nodeStore, { nodeId: NODE } as AimeatConfig, groupId, REPO, 'https://repo.example/v1/federation/packages');
 }
 const repoConfig = { packageRepository: true, nodeId: REPO, federationTimeoutMs: 100 };
 

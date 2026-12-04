@@ -17,6 +17,9 @@
  * @structure SaleRepositoryRef · saleRequest() · saleConfigNeeds() · saleGrant() · saleRevoke() ·
  *   saleOffer() · saleClaim() · redeemClaimAt()
  * @version-history
+ *   v1.4.0 — 2026-12-04 — A sale request carries the ML-DSA-65 request signature (auth/pq-request.ts)
+ *     beside the Ed25519 one: a repository that had pinned the seller's key refused every sale, claim
+ *     and end with PQ_SIGNATURE_REQUIRED.
  *   2026-10-27 — The repository link passes config.securityProfile, so a public node takes only an https
  *     repository address (secaudit2026oct26, linkPackagePeer-no-peerUrlRefusal).
  *   v1.3.0 — 2026-10-05 — A sale request names the repository it is for (signedSaleHeaders audience;
@@ -36,6 +39,7 @@ import type { PeerInfo } from '../../federation.js';
 import { signedSaleHeaders, CLAIM_PURPOSE } from './package-sale-auth.js';
 import { linkPackagePeer } from '../peer/package-peer-register.js';
 import { safeFetch, stripTrailingSlashes } from '../../../utils/url-validator.js';
+import { pqRequestHeaders } from '../../../auth/pq-request.js';
 import { readBodyCapped } from '../../../utils/read-capped.js';
 import { rememberClaimedRepository } from '../../install/set-trust.js';
 
@@ -79,12 +83,16 @@ export async function saleRequest(
     const body = input.method === 'PUT' || input.method === 'POST' ? (input.body ?? {}) : undefined;
     const headers = await signedSaleHeaders(deps.storage, deps.config, repo.nodeId, input.method, input.path, body, input.purpose);
     if (!headers['x-signature']) return { ok: false, status: 503, code: 'NODE_KEY_MISSING', message: 'This node has no key yet, so it cannot sign a sale.' };
+    const url = `${repo.url}${input.path}`;
+    const text = body ? JSON.stringify(body) : undefined;
     let res: Response;
     try {
-        res = await safeFetch(`${repo.url}${input.path}`, {
+        res = await safeFetch(url, {
             method: input.method,
-            headers: { ...headers, ...(body ? { 'Content-Type': 'application/json' } : {}) },
-            ...(body ? { body: JSON.stringify(body) } : {}),
+            // The ML-DSA-65 half beside the Ed25519 one: a repository that pinned this node's key
+            // refuses a sale, a claim or an end without it (signed-node-request.ts, PQ_SIGNATURE_REQUIRED).
+            headers: { ...headers, ...(body ? { 'Content-Type': 'application/json' } : {}), ...pqRequestHeaders(url, { method: input.method, body: text, headers }) },
+            ...(text ? { body: text } : {}),
             signal: AbortSignal.timeout(deps.config.federationTimeoutMs ?? 10000),
         });
     } catch (err) {

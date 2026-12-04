@@ -669,8 +669,9 @@ await test('When D\'s bundle update period is over, the repository says so, and 
     });
     assert(end.status === 200, `end D's updates: ${end.status} ${JSON.stringify(end.body)}`);
     try {
-        const headers = await signedPackageHeaders(D!.storage, D!.config, shopOnR, R.nodeId);
-        const read = await fetch(`${R.baseUrl}/v1/federation/packages/${encodeURIComponent(shopOnR)}/attestation`, { headers });
+        const attestationUrl = `${R.baseUrl}/v1/federation/packages/${encodeURIComponent(shopOnR)}/attestation`;
+        const headers = await signedPackageHeaders(D!.storage, D!.config, shopOnR, R.nodeId, attestationUrl);
+        const read = await fetch(attestationUrl, { headers });
         const body = await read.json() as any;
         assert(read.status === 403 && body.error?.code === 'UPDATES_ENDED', `the repository says the updates ended: ${read.status} ${JSON.stringify(body.error)}`);
 

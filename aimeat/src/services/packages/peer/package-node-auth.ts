@@ -19,9 +19,12 @@
  *   the packages-only peer a grant registers.
  * @structure fieldsOf() · signedPackageHeaders() · verifyPackageNode()
  * @usage
- *   const headers = await signedPackageHeaders(storage, config, groupId, repositoryNodeId);
+ *   const headers = await signedPackageHeaders(storage, config, groupId, repositoryNodeId, url);
  *   const who = await verifyPackageNode(req.headers, peers, groupId, config.nodeId);   // null when unsigned
  * @version-history
+ *   v1.6.0 — 2026-12-04 — signedPackageHeaders takes the request's URL and adds the ML-DSA-65 request
+ *     signature: a pull sent through safeFetch carried only the Ed25519 one, so a repository that had
+ *     pinned the customer node's key refused its export, attestation and listing.
  *   v1.5.0 — 2026-12-03 — The peer's pinned ML-DSA-65 key goes to the check, so a pinned peer's
  *     request without its post-quantum signature is refused (services/signed-node-request.ts).
  *   v1.4.0 — 2026-11-28 — A verified request answers the peer key its signature verified with
@@ -43,14 +46,21 @@ import type { Storage } from '../../../storage/interface.js';
 import type { PeerInfo } from '../../federation.js';
 import { gatePeer } from '../../federation/peer-gate.js';
 import { signNodeRequest, checkNodeRequest } from '../../signed-node-request.js';
+import { pqRequestHeaders } from '../../../auth/pq-request.js';
 
 /** What a package request signs besides the common fields (services/signed-node-request.ts). Exported
  *  for the pending-peer check that runs before verifyPackageNode (sale/package-entitlements.ts). */
 export const fieldsOf =(groupId: string): Record<string, string> => ({ purpose: 'package', group_id: groupId });
 
-/** Headers that prove this node asked `audience` for `groupId`, or none when the node has no key yet. */
-export async function signedPackageHeaders(storage: Storage, config: AimeatConfig, groupId: string, audience: string): Promise<Record<string, string>> {
-    return signNodeRequest(storage, config, audience, fieldsOf(groupId));
+/**
+ * Headers that prove this node asked `audience` for `groupId` with a GET of `url`, or none when the
+ * node has no key yet: the Ed25519 signature over the package fields, and the ML-DSA-65 signature over
+ * the whole request (auth/pq-request.ts), which a repository that pinned this node's key requires.
+ */
+export async function signedPackageHeaders(storage: Storage, config: AimeatConfig, groupId: string, audience: string, url: string): Promise<Record<string, string>> {
+    const headers = await signNodeRequest(storage, config, audience, fieldsOf(groupId));
+    if (!headers['x-signature']) return headers;
+    return { ...headers, ...pqRequestHeaders(url, { method: 'GET', headers }) };
 }
 
 export type PackageNodeCheck =
