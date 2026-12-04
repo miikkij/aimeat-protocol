@@ -5,6 +5,8 @@
  * @description Capabilities, catalogue directories, consent, flags, sharing groups, chat instances, knowledge packages and skills registry tool definitions.
  *   One slice of CLI_FALLBACK_TOOL_DEFINITIONS; re-assembled in order by definitions.ts.
  * @version-history
+ *   2026-12-04 — aimeat_skill_publish, aimeat_skill_update and aimeat_skill_delete ask skills:write (memory:write
+ *     still covers it); link and unlink stay memory:write.
  *   2026-11-27 — aimeat_app_template_propose takes `recipe` (models/template-recipe.ts TemplateRecipeSchema)
  *     (wish-omistaja-tekee-omia-sovelluspohjia-ja-aloittaa-seuraavan-app).
  *   2026-11-25 — The knowledge package tools moved to ./knowledge.ts (max-file-lines), spread in place;
@@ -701,7 +703,7 @@ export const capabilitiesGroupsSkillsTools = [
         caller: 'agent',
         visibility: agentEverywhere,
         annotations: { title: 'Publish Skill', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
-        scope: 'memory:write',
+        scope: 'skills:write',
         surfaces: ['appdev', 'agent', 'service'],
         input: {
             skill_md: { type: 'string', description: 'SKILL.md content (frontmatter + body). Omit for presigned ZIP upload mode.' },
@@ -779,7 +781,7 @@ export const capabilitiesGroupsSkillsTools = [
         caller: 'agent',
         visibility: agentEverywhere,
         annotations: { title: 'Change Skill Visibility', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
-        scope: 'memory:write',
+        scope: 'skills:write',
         surfaces: ['appdev', 'agent', 'service'],
         input: {
             name: { type: 'string', required: true, description: 'The skill name (the bare name from its frontmatter).' },
@@ -794,7 +796,7 @@ export const capabilitiesGroupsSkillsTools = [
         visibility: agentEverywhere,
         annotations: { title: 'Remove a Skill', readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
         // The word DELETE /v1/skills/:name asks.
-        scope: 'memory:write',
+        scope: 'skills:write',
         surfaces: ['appdev', 'agent', 'service'],
         input: {
             name: { type: 'string', required: true, description: 'The skill name (the bare name from its frontmatter).', zod: z.string().min(1).max(200) },

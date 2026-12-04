@@ -9,6 +9,7 @@
  * @structure APP_GRANTABLE_SCOPES — the one list, keyed by scope word.
  * @usage import { APP_GRANTABLE_SCOPES } from './grant-vocabulary.js';
  * @version-history
+ *   2026-12-04 — skills:write: publishing skills, split out of memory:write.
  *   2026-12-04 — packages:write says it publishes packages too, as POST /v1/packages asks it.
  *   2026-11-29 — organism:join: an app adds its person to a group that named it, and takes them out.
  *   2026-11-19 — task:write says that the app can also start a task that waits for the owner, and
@@ -52,6 +53,7 @@
 export const APP_GRANTABLE_SCOPES: Record<string, string> = {
   'memory:read': 'Read your stored memories and data',
   'memory:write': 'Create and update your memories and data',
+  'skills:write': 'Publish, update and delete your skills (instructions for an AI)',
   // What memory:delete removes goes to the deleted-memory bin first (Jouni, 2026-10-16).
   'memory:delete': 'Delete your memories and data (they go to the bin first and can be restored)',
   // 2026-10-02: removing shared workspace records for good, with no grace window to take them back.

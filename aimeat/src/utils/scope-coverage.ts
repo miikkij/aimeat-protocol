@@ -31,6 +31,8 @@
  *   const added = uncoveredScopes(agent.defaultScopes ?? [], proposed.scopes);
  *   if (added.length > 0) return err(`…${added.join(', ')}`);
  * @version-history
+ *   2026-12-04 — skills:write is covered by memory:write and memory:* (COVERED_BY_WIDER_WORD): writing skills,
+ *     split out of memory:write, so a publishing key does not open all memory.
  *   2026-11-26 — READ_AS_OWNER_SCOPE's comment names its one exception: an operator service entry with
  *     private_read_reason (ruling 2026-11-26). Nothing executable changed here.
  *   2026-11-26 — operator:service-provision (OPERATOR_SERVICE_PROVISION_SCOPE), outside the wildcard: an
@@ -457,6 +459,10 @@ const COVERED_BY_WIDER_WORD: Readonly<Record<string, readonly string[]>> = {
     'exchange:invoke': ['exchange:write'],
     // Managing receivers includes seeing them: an agent ticked only receivers:manage reads the list too.
     'receivers:read': ['receivers:manage'],
+    // Writing skills was part of memory:write until 2026-12-04 (Jouni, 4.12.2026): a key that publishes
+    // packages, apps and their AI instructions no longer needs a word that opens all memory. Whoever held
+    // memory:write, or memory:*, writes skills as before.
+    'skills:write': ['memory:write', 'memory:*'],
 };
 
 /**

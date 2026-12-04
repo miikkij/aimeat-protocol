@@ -42,6 +42,8 @@
  *   const reserved = reservedKeysInComponent(comp.type, comp.content, registeredAs);
  *   if (reserved.length > 0) return refusal;   // before the first write
  * @version-history
+ *   v1.5.0 — 2026-12-04 — A skill component costs skills:write, what POST /v1/skills asks now; memory:write
+ *     still covers it (utils/scope-coverage.ts).
  *   v1.4.0 — 2026-10-20 — A memory component may write neither `skills.` nor `organism.` keys
  *     (secaudit 2026-10, defects `component-registrar.ts:memory-component:organism-workspace-skill-
  *     key-write` and `reservedKeysInComponent:skill-registry-keys-unguarded`). A non-member owner
@@ -172,7 +174,7 @@ export function memoryWordsFor(caller: ComponentWriteCaller, ownerGhii: string):
  * into its own namespace, so it is refused, and `missing` is empty because no word would change that.
  * The owner in person passes, as at every door. A translation component costs nothing here (the file
  * header says why). A skill component writes the owner's skill registry, which POST /v1/skills
- * guards with memory:write alone, so that is what it costs.
+ * guards with skills:write (memory:write still covers it), so that is what it costs.
  */
 export function memoryComponentWriteRefusal(
     components: Array<{ id: string; type: PackageComponentType }>,
@@ -188,7 +190,7 @@ export function memoryComponentWriteRefusal(
             message: `Component "${memory.id}" writes into the owner's memory, and an ecosystem app writes only into its own.`,
         };
     }
-    const words = memory.type === 'memory' ? memoryWordsFor(caller, ownerGhii) : ['memory:write'];
+    const words = memory.type === 'memory' ? memoryWordsFor(caller, ownerGhii) : ['skills:write'];
     const missing = words.filter(s => !scopeIsCovered(caller.scopes, s));
     if (missing.length === 0) return null;
     return {

@@ -9022,6 +9022,7 @@
       "app": "nimissäsi julkaistut sovellukset",
       "work": "agenttiesi välinen työ",
       "packages": "sinulle asennetut paketit",
+      "skills": "taitosi eli ohjeet tekoälylle",
       "connections": "kytkemäsi tilit",
       "provenance": "sisällön merkinnät",
       "contract": "ostaminen rahoillasi",
@@ -12278,7 +12279,7 @@
   "accesspage.level.ownerOpt": "Kaiken, minkä sinäkin",
   "accesspage.level.operatorOpt": "Koko palvelimen hallinta",
   "accesspage.form.levelHintScoped": "Valitse vain se, mitä agentti käyttää. \"Kaiken, minkä sinäkin\" ja \"koko palvelimen hallinta\" ovat avaimia, joilla pääsee kaikkeen, ja lista sanoo sen punaisella.",
-  "accesspage.form.onlyPublish": "Vain pakettien ja sovellusten julkaisu",
+  "accesspage.form.onlyPublish": "Vain pakettien, sovellusten ja taitojen julkaisu",
   "accesspage.level.scoped": "rajattu",
   "accesspage.level.owner": "toimii sinuna",
   "accesspage.level.ownerText": "Kaiken, minkä sinäkin: jokaisen sovelluksen ja jokaisen tiedon.",
@@ -12452,6 +12453,7 @@
   "accesspage.fam.capability": "kyvykkyytesi",
   "accesspage.fam.ext": "laajennukset",
   "accesspage.fam.packages": "paketit",
+  "accesspage.fam.skills": "taitosi",
   "accesspage.fam.wallet": "saldosi",
   "accesspage.fam.account": "tilisi",
   "accesspage.fam.consent": "antamasi luvat",
@@ -12527,6 +12529,7 @@
   "accesspage.scope.organism.write": "luo jaettuja tiloja ja kirjoittaa niihin",
   "accesspage.scope.organism.invite": "kutsuu ihmisiä jaettuihin tiloihisi",
   "accesspage.scope.packages.write": "julkaisee ja asentaa paketteja puolestasi",
+  "accesspage.scope.skills.write": "julkaisee taitoja nimissäsi",
   "accesspage.scope.packages.install-code": "asentaa koodia sisältäviä paketteja kysymättä sinulta joka kerta",
   "dwpage.titleSub": "mitä omistat ja kuka siihen pääsee",
   "dwpage.loading": "Ladataan…",
@@ -24703,6 +24706,9 @@
             "write": "Julkaise, asenna ja päivitä paketteja puolestasi. Asennus ottaa käyttöön paketin sovellukset, sen laajennukset ja sen tuomat ajastetut työt sinun nimissäsi.",
             "install-code": "Asenna paketti, jossa on koodia (sovellus, laajennus, selainkirjasto tai ohjeita tekoälyllesi), kysymättä sinulta ensin. Ilman tätä oikeutta asennus odottaa hyväksyntääsi, ja näet ennen hyväksymistä, mitä paketti voi tehdä."
           },
+          "skills": {
+            "write": "Julkaise, päivitä ja poista taitojasi: ohjeita, jotka kertovat tekoälylle, miten sovellusta tai kyvykkyyttä käytetään. Muihin muistisi osiin se ei ulotu."
+          },
           "compliance": {
             "read": "Lukea vaatimustenmukaisuusraportin: jokaisen tilin tekoälytoiminta täällä yhtenä asiakirjana, mukaan lukien kenen agentit julkaisivat ilman merkintää. Toimii vain sille, joka pyörittää tätä asennusta; millä tahansa muulla tilillä tämä lupa ei tee mitään. \"Täydet oikeudet\" ei sisällä sitä.",
             "write": "Muuttaa sitä, mitä vaatimustenmukaisuusraportti kertoo tapahtuvan: listaa siitä mihin tekoälyä käytetään, ja kysymyksiä jotka ratkaisevat kunkin riskiluokan. Toimii vain sille, joka pyörittää tätä asennusta. Lukeminen ja muuttaminen ovat eri lupia, eikä \"Täydet oikeudet\" sisällä kumpaakaan."
@@ -24739,6 +24745,7 @@
         "domainOperator": "Tämän palvelimen ylläpito",
         "permInvoke": "Aja",
         "domainPackages": "Paketit",
+        "domainSkills": "Taidot",
         "domainCompliance": "Vaatimustenmukaisuus",
         "domainSignals": "Tavoittavuus",
         "domainSite": "Sivut, jotka näkyvät ensimmäisenä",

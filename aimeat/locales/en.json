@@ -8256,6 +8256,7 @@
       "app": "apps published in your name",
       "work": "work between your agents",
       "packages": "the packages installed for you",
+      "skills": "your skills, the instructions for an AI",
       "connections": "accounts you have connected",
       "provenance": "how content is labelled",
       "contract": "buying with your money",
@@ -11512,7 +11513,7 @@
   "accesspage.level.ownerOpt": "Everything you can",
   "accesspage.level.operatorOpt": "Run the whole server",
   "accesspage.form.levelHintScoped": "Pick only what the agent uses. \"Everything you can\" and \"run the whole server\" are keys that open everything, and the list says so in red.",
-  "accesspage.form.onlyPublish": "Only publish packages and apps",
+  "accesspage.form.onlyPublish": "Only publish packages, apps and skills",
   "accesspage.level.scoped": "limited",
   "accesspage.level.owner": "acts as you",
   "accesspage.level.ownerText": "Everything you can: every app and every piece of data.",
@@ -11686,6 +11687,7 @@
   "accesspage.fam.capability": "your capabilities",
   "accesspage.fam.ext": "extensions",
   "accesspage.fam.packages": "packages",
+  "accesspage.fam.skills": "your skills",
   "accesspage.fam.wallet": "your balance",
   "accesspage.fam.account": "your account",
   "accesspage.fam.consent": "permissions you gave",
@@ -11761,6 +11763,7 @@
   "accesspage.scope.organism.write": "creates shared spaces and writes in them",
   "accesspage.scope.organism.invite": "invites people into your shared spaces",
   "accesspage.scope.packages.write": "publishes and installs packages for you",
+  "accesspage.scope.skills.write": "publishes skills in your name",
   "accesspage.scope.packages.install-code": "installs packages with code without asking you each time",
   "dwpage.titleSub": "what you own and who has access to it",
   "dwpage.loading": "Loading…",
@@ -23933,6 +23936,9 @@
             "write": "Publish, install and update packages for you. An install sets up the package's apps, its extensions and any scheduled jobs it brings, under your name.",
             "install-code": "Install a package that brings code (an app, an extension, a browser library or instructions for your AI) without asking you first. Without this, such an install waits for your approval, and you see what the package can do before you say yes."
           },
+          "skills": {
+            "write": "Publish, update and delete your skills: the instructions that tell an AI how to use an app or a capability. It reaches no other part of your memory."
+          },
           "compliance": {
             "read": "Read the compliance report: every account's AI activity here in one document, including whose agents published without a label. Only works for whoever runs this installation; on any other account this permission does nothing. \"Full access\" does not include it.",
             "write": "Change what the compliance report says is going on: the list of what AI is used for, and the questions that decide each one's risk class. Only works for whoever runs this installation. Reading and changing are separate permissions, and \"Full access\" includes neither."
@@ -23969,6 +23975,7 @@
         "domainOperator": "Running this server",
         "permInvoke": "Run",
         "domainPackages": "Packages",
+        "domainSkills": "Skills",
         "domainCompliance": "Compliance",
         "domainSignals": "Reach",
         "domainSite": "The pages people see first",

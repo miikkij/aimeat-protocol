@@ -1,0 +1,100 @@
+/**
+ * @file test/e2e-skills-write-scope.ts
+ * @description skills:write end to end (wish-skills-write-a-key-that-writes-skills-without-opening-all-me):
+ *   a key holding only skills:write publishes, changes the visibility of and deletes a skill and is refused a memory
+ *   write; a key holding the publish choice (packages, apps, skills) publishes a package and a skill;
+ *   a key holding memory:write still writes skills as before; a key holding neither is refused, on REST
+ *   and over MCP.
+ * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=skills-write-scope
+ * @version-history
+ *   v1.0.0 — 2026-12-04 — Initial.
+ */
+import { BASE, test, assert, json, finish } from './helpers/harness.js';
+import { registerOwner } from './helpers/owner-login.js';
+import { makeAgent, openSession, callTool } from './helpers/mcp-session.js';
+
+const stamp = Date.now() % 1000000;
+const skillMd = (name: string, body: string) => `---
+name: ${name}
+description: How an AI uses the test app ${name}. Use when asked about it.
+license: MIT
+---
+
+# ${name}
+
+${body}
+`;
+
+console.log('\n=== skills:write: a key that writes skills without opening all memory ===\n');
+
+const owner = await registerOwner(BASE, `skw${stamp}`);
+const auth = (token: string) => ({ Authorization: `Bearer ${token}` });
+
+async function key(label: string, scopes: string[]): Promise<string> {
+    const r = await json('/v1/access/tokens', { method: 'POST', headers: auth(owner.token), body: JSON.stringify({ label, scopes, expires_in: 3600 }) });
+    assert(r.status === 201 && typeof r.body.data?.token === 'string', `key ${label}: ${r.status} ${JSON.stringify(r.body?.error)}`);
+    return r.body.data.token as string;
+}
+
+let skillsOnly = '';
+let publishOnly = '';
+let memoryWrite = '';
+let readOnly = '';
+
+await test('Setup: four keys of one owner', async () => {
+    skillsOnly = await key('skills only', ['skills:write']);
+    publishOnly = await key('publish only', ['packages:write', 'app:write', 'skills:write']);
+    memoryWrite = await key('memory write', ['memory:write']);
+    readOnly = await key('read only', ['memory:read']);
+    assert(new Set([skillsOnly, publishOnly, memoryWrite, readOnly]).size === 4, 'four different keys');
+});
+
+await test('A key holding only skills:write publishes a skill, changes its visibility and deletes it', async () => {
+    const name = `skw-a-${stamp}`;
+    const made = await json('/v1/skills', { method: 'POST', headers: auth(skillsOnly), body: JSON.stringify({ skill_md: skillMd(name, 'First.') }) });
+    assert(made.status === 201 && made.body.data.skill.name === name, `publish: ${made.status} ${JSON.stringify(made.body?.error)}`);
+    const changed = await json(`/v1/skills/${name}`, { method: 'PATCH', headers: auth(skillsOnly), body: JSON.stringify({ visibility: 'members' }) });
+    assert(changed.status === 200, `update: ${changed.status} ${JSON.stringify(changed.body?.error)}`);
+    const gone = await json(`/v1/skills/${name}`, { method: 'DELETE', headers: auth(skillsOnly) });
+    assert(gone.status === 200, `delete: ${gone.status} ${JSON.stringify(gone.body?.error)}`);
+});
+
+await test('The same key is refused a memory write (403 SCOPE_DENIED): skills:write opens no other memory', async () => {
+    const r = await json('/v1/memory', { method: 'POST', headers: auth(skillsOnly), body: JSON.stringify({ key: `skw.note.${stamp}`, value: 'x' }) });
+    assert(r.status === 403 && r.body.error?.code === 'SCOPE_DENIED', `memory write: ${r.status} ${JSON.stringify(r.body?.error)}`);
+});
+
+await test('The publish choice publishes a package and its skill with one key', async () => {
+    const pkg = await json('/v1/packages', {
+        method: 'POST', headers: auth(publishOnly),
+        body: JSON.stringify({ name: `skwpkg${stamp}`, description: 'x', category: 'utility', visibility: 'private', changelog: 'x', components: [{ id: 'csm-core', type: 'csm', label: 'Core', content: '{"fields":["a"]}', dependencies: [] }] }),
+    });
+    assert(pkg.status === 201, `package: ${pkg.status} ${JSON.stringify(pkg.body?.error)}`);
+    const sk = await json('/v1/skills', { method: 'POST', headers: auth(publishOnly), body: JSON.stringify({ skill_md: skillMd(`skw-b-${stamp}`, 'With the package.') }) });
+    assert(sk.status === 201, `skill: ${sk.status} ${JSON.stringify(sk.body?.error)}`);
+});
+
+await test('A key holding memory:write still writes skills, as before the split', async () => {
+    const r = await json('/v1/skills', { method: 'POST', headers: auth(memoryWrite), body: JSON.stringify({ skill_md: skillMd(`skw-c-${stamp}`, 'Old key.') }) });
+    assert(r.status === 201, `publish with memory:write: ${r.status} ${JSON.stringify(r.body?.error)}`);
+});
+
+await test('A key holding neither is refused publishing, changing and deleting a skill (403 SCOPE_DENIED)', async () => {
+    const made = await json('/v1/skills', { method: 'POST', headers: auth(readOnly), body: JSON.stringify({ skill_md: skillMd(`skw-d-${stamp}`, 'No.') }) });
+    assert(made.status === 403 && made.body.error?.code === 'SCOPE_DENIED', `publish: ${made.status} ${JSON.stringify(made.body?.error)}`);
+    const changed = await json(`/v1/skills/skw-c-${stamp}`, { method: 'PATCH', headers: auth(readOnly), body: JSON.stringify({ visibility: 'members' }) });
+    assert(changed.status === 403 && changed.body.error?.code === 'SCOPE_DENIED', `update: ${changed.status} ${JSON.stringify(changed.body?.error)}`);
+    const gone = await json(`/v1/skills/skw-c-${stamp}`, { method: 'DELETE', headers: auth(readOnly) });
+    assert(gone.status === 403 && gone.body.error?.code === 'SCOPE_DENIED', `delete: ${gone.status} ${JSON.stringify(gone.body?.error)}`);
+});
+
+await test('MCP: an agent holding skills:write publishes a skill; one holding memory:read is refused', async () => {
+    const writer = await openSession(BASE, (await makeAgent(BASE, owner, ['skills:write'], `skwagent${stamp % 100000}`)).token);
+    const ok = await callTool(writer, 'aimeat_skill_publish', { skill_md: skillMd(`skw-e-${stamp}`, 'Over MCP.') });
+    assert(!ok.isError, `publish over MCP: ${ok.text.slice(0, 300)}`);
+    const reader = await openSession(BASE, (await makeAgent(BASE, owner, ['memory:read'], `skwreader${stamp % 100000}`)).token);
+    const no = await callTool(reader, 'aimeat_skill_publish', { skill_md: skillMd(`skw-f-${stamp}`, 'No.') });
+    assert(no.isError && /SCOPE_DENIED/.test(no.text), `refused over MCP: ${no.text.slice(0, 200)}`);
+});
+
+finish();

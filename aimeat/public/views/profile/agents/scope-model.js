@@ -18,6 +18,7 @@
  *   const checked = expandScopes(agent.default_scopes ?? ['*']);
  *   await save(collapseScopes(checked));
  * @version-history
+ *   2026-12-04 — skills:write, split out of memory:write: publishing skills without all of memory.
  *   2026-12-02 — SCOPE_TEMPLATES.work ("Full, without payments"): the wildcard less WORK_EXCLUDED (moving
  *     money, making or re-permitting or deleting agents); workAccessFor() and defaultPresetFor(): the
  *     consent screens preselect it, and Full only for an agent that already holds it (Jouni,
@@ -368,6 +369,10 @@ export const SCOPE_DOMAINS = [
   //   aimeat_package_instances). New on 2026-10-12 with the REST scope gates of 4.0.0; every agent that
   //   existed then was given it once (services/rest-scope-gates-migration.ts).
   { key: 'packages', permissions: ['read', 'write'] },
+  // skills:write — publish, update and delete skills (instructions for an AI). Split out of memory:write
+  //   on 2026-12-04, which still covers it (utils/scope-coverage.ts), so a publishing key needs no word
+  //   that opens all memory.
+  { key: 'skills', permissions: ['write'] },
   // secrets:manage — set, replace and delete the named credentials in the owner's vault. One word
   //   rather than a read and a write: the list is names and dates, and an agent that could see a
   //   name and not set it has learned nothing it can act on. Without a row here an owner could not

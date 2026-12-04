@@ -7794,6 +7794,7 @@
       "app": "las aplicaciones publicadas a tu nombre",
       "work": "el trabajo entre tus agentes",
       "packages": "los paquetes instalados para ti",
+      "skills": "tus habilidades, las instrucciones para una IA",
       "connections": "las cuentas que has conectado",
       "provenance": "cómo se etiqueta el contenido",
       "contract": "compras con tu dinero",
@@ -11022,7 +11023,7 @@
   "accesspage.level.ownerOpt": "Todo lo que tú puedes",
   "accesspage.level.operatorOpt": "Administrar todo el servidor",
   "accesspage.form.levelHintScoped": "Elige solo lo que el agente usa. \"Todo lo que tú puedes\" y \"administrar todo el servidor\" son llaves que abren todo, y la lista lo dice en rojo.",
-  "accesspage.form.onlyPublish": "Solo publicar paquetes y aplicaciones",
+  "accesspage.form.onlyPublish": "Solo publicar paquetes, aplicaciones y habilidades",
   "accesspage.level.scoped": "limitado",
   "accesspage.level.owner": "actúa como tú",
   "accesspage.level.ownerText": "Todo lo que tú puedes: cada aplicación y cada dato.",
@@ -11196,6 +11197,7 @@
   "accesspage.fam.capability": "tus capacidades",
   "accesspage.fam.ext": "extensiones",
   "accesspage.fam.packages": "paquetes",
+  "accesspage.fam.skills": "tus habilidades",
   "accesspage.fam.wallet": "tu saldo",
   "accesspage.fam.account": "tu cuenta",
   "accesspage.fam.consent": "los permisos que diste",
@@ -11271,6 +11273,7 @@
   "accesspage.scope.organism.write": "crea espacios compartidos y escribe en ellos",
   "accesspage.scope.organism.invite": "invita personas a tus espacios compartidos",
   "accesspage.scope.packages.write": "publica e instala paquetes por ti",
+  "accesspage.scope.skills.write": "publica habilidades en tu nombre",
   "accesspage.scope.packages.install-code": "instala paquetes con código sin preguntarte cada vez",
   "dwpage.titleSub": "qué posees y quién tiene acceso",
   "dwpage.loading": "Cargando…",
@@ -22818,6 +22821,9 @@
             "write": "Publica, instala y actualiza paquetes por ti. Una instalación configura las aplicaciones del paquete, sus extensiones y las tareas programadas que trae, a tu nombre.",
             "install-code": "Instalar un paquete que trae código (una aplicación, una extensión, una biblioteca del navegador o instrucciones para tu IA) sin preguntarte antes. Sin este permiso, esa instalación espera tu aprobación, y ves lo que el paquete puede hacer antes de decir que sí."
           },
+          "skills": {
+            "write": "Publica, actualiza y elimina tus habilidades: las instrucciones que le dicen a una IA cómo usar una aplicación o una capacidad. No llega a ninguna otra parte de tu memoria."
+          },
           "compliance": {
             "read": "Leer el informe de cumplimiento: la actividad de IA de todas las cuentas aquí, en un solo documento, incluyendo qué agentes publicaron sin etiqueta. Solo funciona para quien administra esta instalación; en cualquier otra cuenta este permiso no hace nada. \"Acceso total\" no lo incluye.",
             "write": "Cambiar lo que el informe de cumplimiento dice que está pasando: la lista de para qué se usa la IA, y las preguntas que deciden la clase de riesgo de cada uso. Solo funciona para quien administra esta instalación. Leer y cambiar son permisos separados, y \"Acceso total\" no incluye ninguno de los dos."
@@ -22854,6 +22860,7 @@
         "domainOperator": "Administración de este servidor",
         "permInvoke": "Ejecutar",
         "domainPackages": "Paquetes",
+        "domainSkills": "Habilidades",
         "domainCompliance": "Cumplimiento",
         "domainSignals": "Alcance",
         "domainSite": "Las páginas que se ven primero",

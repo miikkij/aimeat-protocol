@@ -19,6 +19,8 @@
  *   import { skillsRouter } from '../routes/skills.js';
  *   app.use(skillsRouter(config, storage));
  * @version-history
+ *   2026-12-04 -- POST, PATCH and DELETE /v1/skills ask skills:write, which memory:write still covers
+ *     (utils/scope-coverage.ts); attaching a skill to an agent stays memory:write.
  *   2026-11-21 — POST /v1/skills: a new user skill bound to an app with no visibility named asks for
  *     public (services/skill/publish-gate.ts boundSkillLevel), and the answer says so in visibility_default.
  *   2026-10-26 — Agent Skills standard (wish-agent-skills-standardin-t-ysi-tuki-skill-rekisteriss): POST
@@ -186,7 +188,7 @@ export function skillsRouter(config: AimeatConfig, storage: Storage): Router {
 
   /* ── POST /v1/skills — publish or update. Body: { skill_md, files?, keep_files?, scope?, visibility? }.
    *    A file is its text, or { content, encoding: "base64" } for one that is not text. ── */
-  router.post('/v1/skills', requireAuth(), requireScope('memory:write'), async (req, res) => {
+  router.post('/v1/skills', requireAuth(), requireScope('skills:write'), async (req, res) => {
     try {
       const accessor = await accessorOf(req);
       if (!accessor.ownerName) {
@@ -404,7 +406,7 @@ export function skillsRouter(config: AimeatConfig, storage: Storage): Router {
 
   /* ── PATCH /v1/skills/:name — visibility without a republish. Body: { visibility }. Own user
    *    skill, or node scope for operators; a workspace skill is always workspace-visible. ── */
-  router.patch('/v1/skills/:name', requireAuth(), requireScope('memory:write'), async (req, res) => {
+  router.patch('/v1/skills/:name', requireAuth(), requireScope('skills:write'), async (req, res) => {
     try {
       const name = req.params.name as string;
       const accessor = await accessorOf(req);
@@ -464,7 +466,7 @@ export function skillsRouter(config: AimeatConfig, storage: Storage): Router {
   });
 
   /* ── DELETE /v1/skills/:name — own user skill, or node scope for operators ── */
-  router.delete('/v1/skills/:name', requireAuth(), requireScope('memory:write'), async (req, res) => {
+  router.delete('/v1/skills/:name', requireAuth(), requireScope('skills:write'), async (req, res) => {
     try {
       const name = req.params.name as string;
       const accessor = await accessorOf(req);

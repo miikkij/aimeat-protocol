@@ -1894,6 +1894,8 @@ const ALL_SUITES = [
     // AIMEAT groups: a repository and two receiving AIMEATs; a private package distributed to a group,
     // seen in Get apps, installed and updated; a removed AIMEAT keeps its install and takes nothing newer.
     'test/e2e-package-distribution.ts',
+    // skills:write: a key that writes skills without opening all memory; memory:write still covers it.
+    'test/e2e-skills-write-scope.ts',
     // An install set applied to a customer node: a bundle from a repository, the owner, the members
     // (an account now or an email invitation), the organism, the config, and the crew agent.
     'test/e2e-install-sets.ts',

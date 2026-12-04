@@ -63409,7 +63409,7 @@ paths:
       operationId: publishSkill
       summary: Publish or update a skill
       description: >-
-        Publish a SKILL.md pack into the registry, in the Agent Skills format
+        Requires skills:write; memory:write and memory:* cover it. Publish a SKILL.md pack into the registry, in the Agent Skills format
         (agentskills.io/specification). Frontmatter (name, description, optional
         license/compatibility/metadata) is validated against the shared contract; republishing
         the same name bumps the version. scope=node is operator-only. The skill's other files are
@@ -63586,7 +63586,7 @@ paths:
       operationId: setSkillVisibility
       summary: Change a skill's visibility without a republish
       description: >-
-        Set who may read a node- or user-scope skill (owner, members, public, or for a user skill
+        Requires skills:write; memory:write and memory:* cover it. Set who may read a node- or user-scope skill (owner, members, public, or for a user skill
         organism:<id>, the active members of one organism the caller is in; otherwise 400
         NOT_ORGANISM_MEMBER before anything changes). The manifest and
         its file records take the new visibility; the registry version stays and no snapshot is
@@ -63632,7 +63632,7 @@ paths:
       operationId: deleteSkill
       summary: Delete a skill
       description: >-
-        Delete a skill (manifest + files). Own user-scope skills; scope=node is operator-only;
+        Requires skills:write; memory:write and memory:* cover it. Delete a skill (manifest + files). Own user-scope skills; scope=node is operator-only;
         scope=workspace (organism + ws) is membership-gated and removes every member's copies.
       tags: [Skills]
       security:
@@ -69213,7 +69213,7 @@ paths:
         packs, stored in its manifest and its ZIP) is refused with 409 EXPECTS_MISSING naming each one
         this node lacks; a dry run lists them as `expects_missing`. A skill component is published in
         the owner's skills under its own name, bound to this install's copy of its app, and costs
-        memory:write as POST /v1/skills does. When the owner already has a skill of that name that
+        skills:write (memory:write covers it) as POST /v1/skills does. When the owner already has a skill of that name that
         this package did not publish, that component is left out, the owner's skill stays as it is,
         and `warnings` names it, on the answer and on a dry run. Removing the instance with
         removeComponents removes only a skill this instance published. A memory component that would

@@ -23,6 +23,8 @@
  * @structure AccessTab() — state + handlers → renderPage(ctx)
  * @usage registered in profile.js TABS as id 'access'
  * @version-history
+ *   v2.9.0 — 2026-12-04 — skills:write in the form's list and in the publish choice: a publish carries the
+ *     apps' skills, which asked memory:write before.
  *   v2.8.0 — 2026-12-04 — A key may publish packages and apps (packages:write, app:write in the form's list), and
  *     one choice ticks exactly those two (onlyPublish; wish-p-syavain-joka-saa-vain-julkaista-paketit).
  *   v2.7.1 — 2026-12-03 — A refusal is read by refusalMessage (/js/refusal-words.js): the shared words for its code, else the server's sentence; the page read the envelope's English sentence for an AI first.
@@ -70,13 +72,13 @@ const EMPTY_SECRET = { open: false, name: '', value: '', host: '' };
 /** The value's size as the server counts it: bytes, not characters. */
 const byteLength = (s) => (typeof TextEncoder === 'function' ? new TextEncoder().encode(s).length : String(s).length);
 /** The rights a scoped token may be given, in the order the form lists them. */
-const TOKEN_SCOPES = ['memory:read', 'memory:write', 'memory:delete', 'work:request', 'work:read', 'work:accept', 'work:publish', 'social:read', 'social:write', 'wallet:read', 'consent:manage', 'catalogue:read', 'task:read', 'task:write', 'task:manage', 'cortex:write', 'ext:write', 'packages:write', 'app:write'];
+const TOKEN_SCOPES = ['memory:read', 'memory:write', 'memory:delete', 'work:request', 'work:read', 'work:accept', 'work:publish', 'social:read', 'social:write', 'wallet:read', 'consent:manage', 'catalogue:read', 'task:read', 'task:write', 'task:manage', 'cortex:write', 'ext:write', 'packages:write', 'app:write', 'skills:write'];
 /**
- * The one choice that ticks exactly the rights a publishing script needs: packages and apps, and
- * nothing else (wish-p-syavain-joka-saa-vain-julkaista-paketit). Before it, a regular publish to a
+ * The one choice that ticks exactly the rights a publishing script needs: packages, apps and their
+ * skills (the apps' instructions for an AI), and nothing else (wish-p-syavain-joka-saa-vain-julkaista-paketit). Before it, a regular publish to a
  * package repository took a key that opens everything.
  */
-const PUBLISH_SCOPES = ['packages:write', 'app:write'];
+const PUBLISH_SCOPES = ['packages:write', 'app:write', 'skills:write'];
 const EMPTY_FORM = { open: false, label: '', level: 'scoped', scopes: {}, expiry: '2592000' };
 const flashFor = (setter) => (text, error = false) => { setter({ text, error }); setTimeout(() => setter(null), 7000); };
 const errText = (e, fallback) => refusalMessage(e, fallback || t('profile.error'));
