@@ -1891,6 +1891,9 @@ const ALL_SUITES = [
     // A package repository and a customer node: a private package served only on an entitlement,
     // the update check that applies a newer version, and the end of updates.
     'test/e2e-package-repository.ts',
+    // AIMEAT groups: a repository and two receiving AIMEATs; a private package distributed to a group,
+    // seen in Get apps, installed and updated; a removed AIMEAT keeps its install and takes nothing newer.
+    'test/e2e-package-distribution.ts',
     // An install set applied to a customer node: a bundle from a repository, the owner, the members
     // (an account now or an email invitation), the organism, the config, and the crew agent.
     'test/e2e-install-sets.ts',

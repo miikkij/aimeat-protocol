@@ -22,6 +22,8 @@
  * @structure GetAppPage({ get, e, loading, refusal, entries, entry, host, onOpen })
  * @usage html`<${GetAppPage} get=${get} e=${e} entries=${entries} entry=${id} host=${host} onOpen=${openEntry} />`
  * @version-history
+ *   2026-12-04 -- A private package the repository serves this AIMEAT: the head line and the Version facts say
+ *     where it comes from and until when it gets updates, in place of a price.
  *   v2.0.0 — 2026-12-04 — Jouni's second review: the actions directly under the pictures, Try it among
  *     them; the "On this page" rail and numbered parts with their headings; a package names each of
  *     its apps or packages with its summary; what it keeps in plain words, the whole map only for
@@ -50,7 +52,7 @@ import { x as ax } from '/views/appcat/i18n.js';
 import { useDetailRail } from '/views/appcat/detail-rail.js';
 import { x, categoryWord } from '/views/profile/packages/frame.js';
 import { partList } from '/views/profile/packages/rows.js';
-import { pick, nameOf, summaryOf, categoryOf, pictureOf, priceShort, priceLong, stateWord, appsOf, appSummary, signOf,
+import { pick, nameOf, summaryOf, categoryOf, pictureOf, priceLong, stateWord, offerShort, heldWord, updatesWord, appsOf, appSummary, signOf,
   versionWhen, hostOf, isInstalled, answerKey, questionTitle } from '/views/appcat/get-state.js';
 import { appsWithMaps, KeepsSection, BuildersPart, LawPart } from '/views/appcat/get-data.js';
 
@@ -213,7 +215,9 @@ function sectionsOf(get, e, entries, host, onOpen, builders) {
       id: 'version', title: x('cat.sec.version'),
       body: html`
         <${Facts} wide rows=${[
-          { k: x('cat.priceK'), v: priceLong(e.price) },
+          // A private package distributed to or bought for this AIMEAT: where it comes from and until when it
+          // gets updates, in place of a price. Never a group or another AIMEAT.
+          e.distribution ? { k: x('cat.sourceK'), v: heldWord(e), sub: updatesWord(e) } : { k: x('cat.priceK'), v: priceLong(e.price) },
           pick(c.setup) && { k: x('cat.setupK'), v: pick(c.setup) },
           pick(c.support) && { k: x('cat.supportK'), v: pick(c.support) },
           // The same for every entry: a copy the person changed with their own AI is theirs (Jouni's pricing principle).
@@ -270,7 +274,7 @@ export function GetAppPage({ get, e, loading, refusal, entries, entry, host, onO
     groups: [{ label: name, items: sections.map((s, i) => ({ key: s.id, mark: two(i + 1), label: s.title, on: rail.current === i, onClick: () => rail.goTo(i) })) }],
   };
   return frame(name, html`
-    <${PageHead} thing title=${name} line=${[categoryWord(categoryOf(e)), priceShort(e.price), stateWord(e)].filter(Boolean).join(' · ')}
+    <${PageHead} thing title=${name} line=${[categoryWord(categoryOf(e)), offerShort(e), stateWord(e)].filter(Boolean).join(' · ')}
       desc=${summaryOf(e)} picture=${shots.length ? null : { glyph: signOf(e) }} />
     ${shots.length ? html`<${Shots} large items=${shotItems(e, 0, 1)} />` : null}
     ${actions(get, e)}

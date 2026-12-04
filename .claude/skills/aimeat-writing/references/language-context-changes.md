@@ -300,3 +300,11 @@ newest at the top.
   which already names the app's address on the app host; the brief of 2026-11-15 proposed *oma
   osoite* before that clash was seen. *Pääverkkotunnus* / *dominio principal* for the primary one, and
   *varmennetehtävä* / *tarea de certificados* for the server's certbot job.
+- **2026-12-04**: private packages distributed to AIMEAT groups
+  (wish-private-packages-distributed-to-aimeat-groups-seen-in-get-ap). *AIMEAT group* / *AIMEAT-ryhmä*
+  / *grupo de AIMEAT*; *distribute a package to a group* / *jaella paketti ryhmälle* / *distribuir un
+  paquete a un grupo*, the author's side *Distribution* / *Jakelu* / *Distribución*; on Get apps
+  *Bought* / *Ostettu* / *Comprado* and *Distributed to this AIMEAT* / *Jaeltu tälle AIMEATille* /
+  *Distribuido a este AIMEAT*. The proposed *jakaa* / *jaettu* and *compartir* were set aside: they
+  mean sharing with people on 344 Finnish and 871 Spanish screens. Decided by the developer on
+  2026-12-04.

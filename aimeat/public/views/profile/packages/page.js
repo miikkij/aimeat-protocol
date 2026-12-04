@@ -11,6 +11,7 @@
  * @structure renderPage · secInstalled · secOffers · secOwn · secNew · composeForm · secAgent
  * @usage import { renderPage } from './packages/page.js';
  * @version-history
+ *   2026-12-04 -- Distribution: the owner's AIMEAT groups, a row after their publications (packages/distribution.js).
  *   2026-12-03 -- A copy pulled from another server (upstream) is not among the owner's publications; its installed row names its author (app catalogue, B3).
  *   v1.24.1 -- 2026-11-28 -- The request for the person's AI (in the head and on its road) and the rule
  *     copy under common.copyForAi ("Copy the prompt for your AI"), the one name of a prompt copy.
@@ -86,6 +87,7 @@ import { Roads, Road } from '/components/Roads.js';
 import { List, Row, Name, Desc, Filters, Filter, SearchLine, More } from '/components/List.js';
 import { x, crumb, pageLinks, agentRule, categoryWord } from './frame.js';
 import { instanceRow, offerRow, ownRow, loadingRow } from './rows.js';
+import { DistributionSection } from './distribution.js';
 
 const PAGE = 20;
 const facet = (on, label, n, onClick, key) => html`<${Filter} key=${key} on=${on} count=${n} onClick=${onClick}>${label}<//>`;
@@ -132,6 +134,7 @@ export function renderPage(ctx) {
     { id: 'pk-installed', label: x('secInstalled'), count: d ? instances.length : '' },
     { id: 'pk-offers', label: x('secOffers'), count: d ? offers.length : '' },
     own.length ? { id: 'pk-own', label: x('secOwn'), count: own.length } : null,
+    own.length || ctx.isOperator ? { id: 'pk-dist', label: x('dist.title'), count: '' } : null,
     { id: 'pk-new', label: x('secNew'), count: '' },
     { id: 'pk-ai', label: x('secAi'), count: '' },
   ].filter(Boolean).map((s, i) => ({ ...s, num: String(i + 1).padStart(2, '0') }));
@@ -150,6 +153,8 @@ export function renderPage(ctx) {
       ${secInstalled(ctx, byRank(instances, (i) => (newerOf(ctx, i) ? 0 : i.status !== 'installed' ? 1 : 2)))}
       ${secOffers(ctx, offers, numOf['pk-offers'])}
       ${numOf['pk-own'] ? secOwn(ctx, byRank(own, (p) => (p.status === 'draft' ? 0 : 1)), numOf['pk-own']) : null}
+      ${numOf['pk-dist'] ? html`<${DistributionSection} num=${numOf['pk-dist']} own=${own} open=${!!ctx.folds.dist}
+        onToggle=${() => ctx.setFold('dist', !ctx.folds.dist)} say=${ctx.showToast} confirm=${ctx.confirm} />` : null}
       ${secNew(ctx, numOf['pk-new'])}
       ${secAgent(ctx, numOf['pk-ai'])}
     <//>`;

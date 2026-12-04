@@ -5,6 +5,7 @@
  * @description Operating handbook for the v2 `appdev` surface (/v2/mcp/appdev · `aimeat connect serve
  *   --surface appdev`). Self-contained; tool list mirrors MCP_SURFACES.appdev.
  * @version-history
+ *   2026-12-04 — aimeat_package_distribution: AIMEAT groups that private packages are distributed to.
  *   2026-12-04 — Cultivar: the seven tools for working parts of app code, under "Your tools".
  *   2026-12-03 — The app catalogue: aimeat_package_repository without node_id, a pull with repository true, `catalog` at publish.
  *   2026-12-03 — The structure-page paragraph states the new-app name rule: clear, descriptive English,
@@ -218,7 +219,11 @@ A package repository is a peer node that serves private packages to the nodes en
 \`aimeat_package_repository\` lists what it serves this node, \`aimeat_package_pull\` takes one, and the
 node's daily check (\`aimeat_package_check_updates\` runs it now) pulls newer versions and updates the
 installs whose \`auto_update\` is on (\`aimeat_package_instance_set\`). On the repository itself,
-\`aimeat_package_entitlements\` grants and revokes the nodes and sets when their updates end, and
+\`aimeat_package_distribution\` keeps your AIMEAT groups: name a group, add AIMEATs by id (and address
+and public key for one that is not a peer yet), and distribute a private package to it with the end of
+its updates. Every person on such an AIMEAT who installs apps sees the package in Get apps; the AIMEAT
+never sees the group or its other members. Removing an AIMEAT ends what only that group gave it, and its
+installs stay. \`aimeat_package_entitlements\` grants and revokes the nodes and sets when their updates end, and
 \`channel\` beta gives a node the versions you set to \`beta\` with \`aimeat_package_status_set\`. A grant
 with \`node\` ({ url, public_key }) registers a node this repository does not know yet, which can then
 pull only what it is entitled to. Every grant is bound to the node's key and serves only that key; a

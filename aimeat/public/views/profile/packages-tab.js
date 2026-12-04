@@ -13,6 +13,7 @@
  * @structure PackagesTab() — state (data, remote, expanded, versions, updates, installForm, filter) + handlers → renderPage(ctx)
  * @usage registered in profile.js TABS as id 'packages'
  * @version-history
+ *   2026-12-04 -- The Distribution row's fold, and confirm in the ctx for its removals (packages/distribution.js).
  *   2026-12-03 -- A copy pulled from another server (upstream) is not among the owner's publications; its installed row names its author (app catalogue, B3).
  *   v2.8.1 -- 2026-12-03 -- A refusal is read by refusalMessage (/js/refusal-words.js): the shared words for its code, else the server's sentence; the page read the envelope's English sentence for an AI first.
  *   v2.8.0 -- 2026-11-27 -- The fold state of the page's two rows (a new package, how an agent installs),
@@ -86,7 +87,7 @@ export default function PackagesTab({ session, showToast }) {
   const [busy, setBusy] = useState(false);
   const [compose, setCompose] = useState({ open: false, name: '', picked: [] });
   // The page's two rows that open in place: a new package, and how an agent installs.
-  const [folds, setFolds] = useState({ new: false, ai: false });
+  const [folds, setFolds] = useState({ new: false, ai: false, dist: false });
   const [myApps, setMyApps] = useState(null);   // null until the compose road is opened
   // group → the price typed on an own package's row; group → its sales (GET /v1/packages/:group/sales).
   const [priceForm, setPriceForm] = useState({});
@@ -448,7 +449,7 @@ export default function PackagesTab({ session, showToast }) {
   };
 
   const ctx = {
-    nodeUrl: getNodeUrl(), ownerName, isOperator, remoteEnabled, showToast, ConfirmUI, fileRef,
+    nodeUrl: getNodeUrl(), ownerName, isOperator, remoteEnabled, showToast, confirm, ConfirmUI, fileRef,
     data, instances, own, offers, offerByGroup, ownByGroup, pulledByGroup, listingByGroup,
     expanded, versions, updates, installForm, filter, query, shown, busy,
     compose, myApps, sheets, installConfig, grantApps, folds,

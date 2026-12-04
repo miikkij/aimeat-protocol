@@ -17,6 +17,7 @@
  * @structure packageTools[] -- the shell handler table, registered by tool-call.ts
  * @usage import { packageTools } from './tool-call-defs-packages.js';
  * @version-history
+ *   2026-12-04 -- aimeat_package_distribution: AIMEAT groups over /v1/package-distribution/groups.
  *   2026-12-03 — aimeat_package_pull forwards `repository`; aimeat_package_repository without node_id reads
  *     GET /v1/package-catalogue, one package with group_id (the app catalogue).
  *   2026-11-28 -- aimeat_package_entitlements: action rebind posts node.public_key and node.url to
@@ -382,6 +383,54 @@ export const packageTools: ConnectCliToolDefinition[] = [
             const note = optionalString(input, 'note');
             if (note !== undefined) body.note = note;
             return client.put(node, body);
+        },
+    },
+    {
+        name: 'aimeat_package_distribution',
+        description: 'On a package repository: your AIMEAT groups, the lists of AIMEATs your private packages are distributed to: list, get, create, rename, delete; add or remove an AIMEAT; distribute a package to a group or stop it.',
+        input: {
+            action: { type: 'string', required: true, enum: ['list', 'get', 'create', 'rename', 'delete', 'add', 'remove', 'distribute', 'stop'], description: 'list groups, get one, create, rename or delete one, add or remove an AIMEAT, distribute a package to a group or stop it.' },
+            group: { type: 'string', description: 'For every action but list and create: the group id.' },
+            name: { type: 'string', description: 'For create and rename: the group\'s name.' },
+            node_id: { type: 'string', description: 'For add and remove: the AIMEAT\'s node id.' },
+            url: { type: 'string', description: 'For add: the address of an AIMEAT that is not a peer yet, with public_key.' },
+            public_key: { type: 'string', description: 'For add: the public key its /.well-known/aimeat publishes, with url.' },
+            package: { type: 'string', description: 'For distribute and stop: your package group id. For list: the groups this package is distributed to.' },
+            updates_until: { type: 'string', description: 'For distribute: the end of updates (ISO date-time), or null for updates that continue.' },
+            channel: { type: 'string', enum: ['stable', 'beta'], description: 'For distribute: stable (the default) or beta.' },
+            all: { type: 'boolean', description: 'For list: every group on this node (an operator only).' },
+        },
+        handler: ({ client }, input) => {
+            const action = requiredString(input, 'action');
+            const base = '/v1/package-distribution/groups';
+            if (action === 'list') {
+                const q = new URLSearchParams();
+                if (input.all === true) q.set('all', 'true');
+                const pkg = optionalString(input, 'package');
+                if (pkg) q.set('package', pkg);
+                return client.get(`${base}${q.size ? `?${q}` : ''}`);
+            }
+            if (action === 'create') return client.post(base, { name: optionalString(input, 'name') ?? null });
+            const one = `${base}/${encodeURIComponent(requiredString(input, 'group'))}`;
+            if (action === 'get') return client.get(one);
+            if (action === 'rename') return client.patch(one, { name: optionalString(input, 'name') ?? null });
+            if (action === 'delete') return client.delete(one);
+            if (action === 'add') {
+                const body: JsonObject = { node_id: requiredString(input, 'node_id') };
+                const url = optionalString(input, 'url');
+                if (url !== undefined) body.url = url;
+                const key = optionalString(input, 'public_key');
+                if (key !== undefined) body.public_key = key;
+                return client.post(`${one}/members`, body);
+            }
+            if (action === 'remove') return client.delete(`${one}/members/${encodeURIComponent(requiredString(input, 'node_id'))}`);
+            const pkg = `${one}/packages/${encodeURIComponent(requiredString(input, 'package'))}`;
+            if (action === 'stop') return client.delete(pkg);
+            const body: JsonObject = {};
+            if (input.updates_until !== undefined) body.updates_until = input.updates_until === null ? null : String(input.updates_until);
+            const channel = optionalString(input, 'channel');
+            if (channel !== undefined) body.channel = channel;
+            return client.put(pkg, body);
         },
     },
     {

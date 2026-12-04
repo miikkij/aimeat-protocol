@@ -12,6 +12,8 @@
  * @structure packagesTools[] -- catalog entries, folded into definitions.ts
  * @usage import { packagesTools } from './packages.js';
  * @version-history
+ *   2026-12-04 — aimeat_package_distribution: AIMEAT groups, the lists of AIMEATs a private package is
+ *     distributed to (wish-private-packages-distributed-to-aimeat-groups-seen-in-get-ap).
  *   2026-12-03 — aimeat_package_pull takes `repository`; aimeat_package_repository takes no node_id for
  *     the repository the node's settings name, with group_id and fresh (the app catalogue).
  *   2026-11-28 — aimeat_package_entitlements: action `rebind` takes `node` { public_key, url? } (url is
@@ -400,6 +402,29 @@ export const packagesTools = [
             channel: { type: 'string', enum: ['stable', 'beta'], description: 'For grant: stable serves published versions (the default); beta serves versions set to beta too, whichever is newest.' },
             node: { type: 'object', description: 'For grant: { url, public_key } of a node this repository does not know yet. It is registered with the grant as a packages-only peer (active, contact tier, messages off), which can pull only what it is entitled to. A peer of that id under another key, or switched off, is refused. For rebind: { public_key, url? }, the key to bind the node\'s grants to, and its address when it is to be registered under that key.', zod: z.object({ url: z.string().max(INPUT_LIMITS.url).optional(), public_key: z.string().max(INPUT_LIMITS.text) }) },
             note: { type: 'string', description: 'For grant: why, e.g. the order it came from.' },
+        },
+    },
+    {
+        // AIMEAT groups: the repository's way to decide which AIMEATs get a private package.
+        name: 'aimeat_package_distribution',
+        description: 'On a package repository: your AIMEAT groups, the named lists of AIMEATs (nodes) that your private packages are distributed to. A package is distributed to an AIMEAT, never to a person: every person on that AIMEAT who installs apps sees it in Get apps. list your groups (`all` for every group, operator only; `package` for the groups one package of yours is distributed to); get one with what each AIMEAT last pulled from this repository and until when it gets updates (nothing is read from the AIMEAT itself); create, rename and delete a group; add an AIMEAT (node_id, and url with public_key for an AIMEAT that is not a peer yet: it is registered once its own card answers with the same id and key) and remove one; distribute a package to a group (updates_until, channel) and stop it. Adding an AIMEAT gives it the group\'s packages at once. One AIMEAT in many groups gets each package once, with the latest end of updates. Removing an AIMEAT, stopping a package or deleting a group ends the updates of what only that group gave: the AIMEAT keeps its installs and may still pull the versions made before. A sale and aimeat_package_entitlements grant write one-member groups. The same as /v1/package-distribution/groups.' + COMPONENT_PACKAGE_KIND,
+        caller: 'agent',
+        visibility: agentEverywhere,
+        // Destructive: removing an AIMEAT or stopping a package ends its updates. Idempotent: distributing twice is one distribution.
+        annotations: { title: 'AIMEAT Groups', readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
+        scope: 'packages:write',
+        surfaces: ['appdev', 'agent'],
+        input: {
+            action: { type: 'string', required: true, enum: ['list', 'get', 'create', 'rename', 'delete', 'add', 'remove', 'distribute', 'stop'], description: 'list groups, get one, create, rename or delete one, add or remove an AIMEAT, distribute a package to a group or stop it.' },
+            group: { type: 'string', description: 'For every action but list and create: the group id.' },
+            name: { type: 'string', description: 'For create and rename: the group\'s name, 1 to 120 characters.', zod: z.string().max(120) },
+            node_id: { type: 'string', description: 'For add and remove: the AIMEAT\'s node id.' },
+            url: { type: 'string', description: 'For add: the address of an AIMEAT that is not a peer yet, with public_key.', zod: z.string().max(INPUT_LIMITS.url) },
+            public_key: { type: 'string', description: 'For add: the public key its /.well-known/aimeat publishes, with url.', zod: z.string().max(INPUT_LIMITS.text) },
+            package: { type: 'string', description: 'For distribute and stop: your package group id. For list: the groups this package is distributed to.' },
+            updates_until: { type: 'string', description: 'For distribute: versions published after this ISO date-time are not served through this group. Null for updates that continue; omit to keep what the group had.', zod: z.string().max(INPUT_LIMITS.id).nullable() },
+            channel: { type: 'string', enum: ['stable', 'beta'], description: 'For distribute: stable serves published versions (the default); beta serves beta versions too.' },
+            all: { type: 'boolean', description: 'For list: every group on this node (an operator only).' },
         },
     },
     {

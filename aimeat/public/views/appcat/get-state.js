@@ -24,12 +24,14 @@
  *   · categoryOf · appsOf · appSummary · signOf · pictureOf(e, n) · priceShort(p) · priceLong(p) · stateWord(e) · answerKey · questionTitle
  * @usage const get = useGetApps({ active: view === 'get', me: cat.me, say: notice });
  * @version-history
+ *   2026-12-04 -- heldWord, updatesWord, offerShort: a private package the repository serves this AIMEAT
+ *     (`distribution`) says where it comes from and until when it gets updates.
  *   v1.0.0 — 2026-12-04 — Initial: moved from views/profile/packages/catalogue.js when Get apps left
  *     Settings & Controls for the Apps page, each entry with a page of its own (Jouni's review of B3).
  */
 import { useState, useEffect, useCallback } from 'preact/hooks';
 import { getLocale } from '/js/i18n.js';
-import { money as fmtMoney, date as fmtDate } from '/js/format.js';
+import { money as fmtMoney, date as fmtDate, date } from '/js/format.js';
 import { api, apiGet } from '/js/api.js';
 import { onLiveUpdate } from '/lib/live-updates.js';
 import { refusalCode, refusalMessage } from '/js/refusal-words.js';
@@ -100,6 +102,26 @@ export function priceShort(p) {
   return x('cat.paid');
 }
 /** The price in full: what is paid once, how long updates come, and what keeps them coming. */
+/**
+ * Where a private package comes from, for an entry the repository serves this AIMEAT
+ * (`distribution`, GET /v1/package-catalogue): bought, or distributed to this AIMEAT. Never a group
+ * or another AIMEAT: the server does not say. Null for a public entry.
+ */
+export function heldWord(e) {
+  if (!e.distribution) return null;
+  return e.distribution.source === 'bought' ? x('cat.bought') : x('cat.distributed');
+}
+/** Until when a private package gets new versions here, in words. */
+export function updatesWord(e) {
+  const until = e.distribution?.updates_until;
+  if (!until) return x('cat.updatesContinue');
+  return Date.parse(until) <= Date.now()
+    ? x('cat.updatesEnded', { date: date(until) })
+    : x('cat.updatesUntil', { date: date(until) });
+}
+/** The short line under a name: the price of a public entry, where a private one comes from. */
+export const offerShort = (e) => heldWord(e) || priceShort(e.price);
+
 export function priceLong(p) {
   if (!p) return x('cat.freeLong');
   return [

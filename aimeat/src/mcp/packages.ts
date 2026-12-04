@@ -20,9 +20,12 @@
  * @structure registerPackageTools(mcp, storage, config, getAgentGaii, peers, sessionScopes, caller) — registers
  *   aimeat_package_list, aimeat_package_get, aimeat_package_status_set, aimeat_package_install,
  *   aimeat_package_instances, aimeat_package_fork, aimeat_package_instance_set,
- *   aimeat_package_check_updates, aimeat_package_repository, aimeat_package_entitlements.
+ *   aimeat_package_check_updates, aimeat_package_repository, aimeat_package_entitlements,
+ *   aimeat_package_distribution.
  * @usage import { registerPackageTools } from './packages.js';
  * @version-history
+ *   2026-12-04 — aimeat_package_distribution: AIMEAT groups, the same service as /v1/package-distribution/groups
+ *     (wish-private-packages-distributed-to-aimeat-groups-seen-in-get-ap).
  *   2026-12-03 — aimeat_package_repository without node_id reads the catalogue of the repository the
  *     node's settings name (one line per package, or one package in full with group_id), and
  *     aimeat_package_pull takes `repository: true` (wish-sovelluskatalogi-sovellukset-n-kym-oletusrepository-ja-asenn).
@@ -106,6 +109,9 @@ import { forkPackageInstance, setPackageInstance } from '../services/packages/in
 import { refreshInstalledPackages } from '../services/packages/peer/package-upstream-refresh.js';
 import { listEntitlements, grantEntitlement, revokeEntitlement } from '../services/packages/sale/package-entitlements.js';
 import { rebindNodeGrants } from '../services/packages/sale/package-grant-keys.js';
+import {
+    listGroups, getGroup, createGroup, renameGroup, deleteGroup, addMember, removeMember, distributePackage, stopPackage,
+} from '../services/packages/distribution/distribution-groups.js';
 import { isOperatorCaller } from '../services/operator/override.js';
 import { packageConfigNeeds } from '../services/packages/compose/package-config-needs.js';
 import { packageSheet } from '../services/packages/compose/package-sheet.js';
@@ -595,6 +601,35 @@ export function registerPackageTools(
         const out = await grantEntitlement(storage, caller, { groupId: group_id, nodeId: node_id, updatesUntil: updates_until, note, channel, node }, peers, { timeoutMs: config.federationTimeoutMs, thisNodeId: config.nodeId, peerCap: config.packagePeerCap, repository: config.packageRepository, securityProfile: config.securityProfile });
         if (!out.ok) return { ...toolError(out.code, out.message) };
         return { content: [{ type: 'text' as const, text: JSON.stringify({ entitlement: out.entitlement, peer_registered: out.peerRegistered === true, peer_pending: out.peerPending === true, repository_role: config.packageRepository }) }] };
+    });
+
+    // AIMEAT groups: the same service /v1/package-distribution/groups calls (distribution-groups.ts).
+    mcp.registerTool('aimeat_package_distribution', { description: descriptionFor('aimeat_package_distribution'), inputSchema: zodShapeFor('aimeat_package_distribution'), annotations: annotationsFor('aimeat_package_distribution') }, async (input) => {
+        const { action, group } = input;
+        const text = (v: unknown) => ({ content: [{ type: 'text' as const, text: JSON.stringify(v) }] });
+        const caller = { owner: ownerOf(), isOperator: await isOperatorCaller(storage, sessionCaller().auth) };
+        type Out = { ok: true; data: unknown } | { ok: false; code: string; message: string };
+        const answer = (out: Out) => (out.ok ? text(out.data) : { ...toolError(out.code, out.message) });
+        if (action === 'list') return answer(await listGroups(storage, caller, { all: input.all === true, ...(input.package ? { package: input.package } : {}) }));
+        if (action === 'create') return answer(await createGroup(storage, caller, { name: input.name }));
+        if (!group) return { ...toolError('INVALID_INPUT', `action "${action}" needs group.`) };
+        switch (action) {
+            case 'get': return answer(await getGroup(storage, caller, group));
+            case 'rename': return answer(await renameGroup(storage, caller, group, { name: input.name }));
+            case 'delete': return answer(await deleteGroup(storage, caller, group));
+            case 'add': return answer(await addMember({
+                storage, peers, timeoutMs: config.federationTimeoutMs, thisNodeId: config.nodeId, peerCap: config.packagePeerCap,
+                repository: config.packageRepository, securityProfile: config.securityProfile,
+            }, caller, group, { node_id: input.node_id, url: input.url, public_key: input.public_key }));
+            case 'remove':
+                if (!input.node_id) return { ...toolError('INVALID_INPUT', 'action "remove" needs node_id.') };
+                return answer(await removeMember(storage, caller, group, input.node_id));
+            case 'distribute': return answer(await distributePackage(storage, caller, group, { package_group_id: input.package, updates_until: input.updates_until, channel: input.channel }));
+            case 'stop':
+                if (!input.package) return { ...toolError('INVALID_INPUT', 'action "stop" needs package.') };
+                return answer(await stopPackage(storage, caller, group, input.package));
+            default: return { ...toolError('INVALID_INPUT', `Unknown action "${String(action)}".`) };
+        }
     });
 
     // The nodes that sell this author's packages with no token: the same service /v1/package-sellers calls.

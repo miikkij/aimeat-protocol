@@ -15,6 +15,7 @@
  * @structure GetAppsView({ get, signedIn, loaded, entry, onOpen })
  * @usage html`<${GetAppsView} get=${get} signedIn=${!!cat.me} entry=${entry} onOpen=${openEntry} />`
  * @version-history
+ *   2026-12-04 -- A private package the repository serves this AIMEAT says where it comes from (Bought, Distributed to this AIMEAT) in place of a price.
  *   v1.0.0 — 2026-12-04 — Initial: the cards and the page of each entry, in place of the list rows on
  *     the Packages page of Settings & Controls.
  */
@@ -29,7 +30,7 @@ import { signInAddress } from '/js/sign-in-return.js';
 import { x, categoryWord } from '/views/profile/packages/frame.js';
 import { InkFoot } from '/components/InkFoot.js';
 import { SubHeading } from '/components/SubHeading.js';
-import { nameOf, summaryOf, categoryOf, pictureOf, priceShort, stateWord, signOf, hostOf } from '/views/appcat/get-state.js';
+import { nameOf, summaryOf, categoryOf, pictureOf, offerShort, stateWord, signOf, hostOf } from '/views/appcat/get-state.js';
 import { GetAppPage } from '/views/appcat/get-page.js';
 
 const html = htm.bind(h);
@@ -110,5 +111,5 @@ function card(e, onOpen, kicker) {
     <${Card} key=${e.group_id} tone="framed" onOpen=${() => onOpen(e.group_id)} openLabel=${x('cat.openPage', { name: nameOf(e) })}
       picture=${{ src: (e.catalog?.screenshots ?? []).length ? pictureOf(e, 0) : '', alt: '', glyph: signOf(e), title: nameOf(e) }}
       kicker=${kicker ? categoryWord(categoryOf(e)) : undefined} name=${nameOf(e)} text=${summaryOf(e)}
-      meta=${`${priceShort(e.price)} · ${stateWord(e)}`} />`;
+      meta=${`${offerShort(e)} · ${stateWord(e)}`} />`;
 }
