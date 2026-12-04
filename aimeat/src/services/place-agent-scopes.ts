@@ -46,6 +46,8 @@
  * @usage defaultScopes: await applyPlaceDefault(storage, config, gaii, requested)   // a door that approves
  *   await givePlaceDefaultToEveryAgent(storage, config)                             // the boot step
  * @version-history
+ *   2026-12-04 — placeAgentScopes leaves out a word another word of the list covers (skills:write, which
+ *     memory:write covers): the step never added it, so the list named a word no agent got.
  *   2026-11-20 — applyPlaceDefault also gives the owner's "Allow always" words, on every node, through
  *     services/ai-standing/settings.ts withStandingWords, bounded by `within` like the place's default.
  *   2026-11-05 — The default is given at approval and to every existing agent by givePlaceDefaultToEveryAgent
@@ -96,6 +98,9 @@ export function placeAgentScopes(config: AimeatConfig): string[] | null {
             if (typeof w === 'string' && w && !isOutsideWildcard(w) && !floor.has(w) && !PLACE_OWNER_KEEPS.includes(w)) words.add(w);
         }
     }
+    // A word another word of the list covers says nothing more (skills:write under memory:write,
+    // utils/scope-coverage.ts COVERED_BY_WIDER_WORD), and the step would not add it to an agent anyway.
+    for (const w of [...words]) if (scopeIsCovered([...words].filter(v => v !== w), w)) words.delete(w);
     // The operator's ceiling on what an agent may hold (scopes.max_agent_scopes) still holds.
     const over = new Set(config.maxAgentScopes?.length ? exceedsCeiling(config.maxAgentScopes, [...words]) : []);
     return [...words].filter(w => !over.has(w)).sort();

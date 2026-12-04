@@ -10,6 +10,7 @@
  *   E2E half is e2e-package-components Part H.
  * @usage pnpm exec vitest run test/unit/package-memory-component.test.ts
  * @version-history
+ *   2026-12-04 — A skill component costs skills:write (POST /v1/skills asks it now); memory:write still covers it.
  *   v1.2.1 — 2026-10-05 — The owner test is isOwnerInPerson (secaudit 2026-10, C4).
  *   v1.2.0 — 2026-09-30 — A skill component costs memory:write. Failed on the old code, which let it
  *     through with no word at all.
@@ -78,12 +79,15 @@ describe('memoryComponentWriteRefusal', () => {
         expect(both?.message).toContain('Component "seed"');
     });
 
-    it('a skill component costs memory:write, what POST /v1/skills asks of every caller', () => {
+    it('a skill component costs skills:write, what POST /v1/skills asks of every caller; memory:write still covers it', () => {
         const SKILL = [{ id: 'skill-guide', type: 'skill' as const }];
         const out = memoryComponentWriteRefusal(SKILL, agent(['packages:write']), OWNER);
         expect(out?.code).toBe('SCOPE_DENIED');
-        expect(out?.missing).toEqual(['memory:write']);
+        // skills:write since 2026-12-04 (split out of memory:write, wish-skills-write-a-key-that-writes-skills-
+        // without-opening-all-me): the design changed, so the word this asserts changed with it.
+        expect(out?.missing).toEqual(['skills:write']);
         expect(out?.message).toContain('Component "skill-guide"');
+        expect(memoryComponentWriteRefusal(SKILL, agent(['packages:write', 'skills:write']), OWNER)).toBeNull();
         expect(memoryComponentWriteRefusal(SKILL, agent(['packages:write', 'memory:write']), OWNER)).toBeNull();
         expect(memoryComponentWriteRefusal(SKILL, appGrant(['packages:write', 'memory:write']), OWNER)).toBeNull();
         expect(memoryComponentWriteRefusal(SKILL, { roles: ['owner'], scopes: [], sub: 'alice' }, OWNER)).toBeNull();
