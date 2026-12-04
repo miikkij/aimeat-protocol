@@ -10,6 +10,8 @@
  *     and owe the owner one line about it, as the proposal owes one about the Design Book.
  *   - BUILDING (part `book`, atelier-prompt.ts): a part is copied into the app between two marks
  *     and never loaded from an address, and an app that changes its copy writes the reason.
+ *     Code the app writes itself for a job no part does is marked `cultivar:wrote <job> <sentence>`,
+ *     with a job name another app already used when it is the same job.
  *   - AFTER THE OWNER SAYS THE APP TURNED OUT WELL (part `book`, and platform section `cultivar`,
  *     atelier-platform.ts): offer the harvest reading in the person's own words, with what it means
  *     for their app, which is that nothing in it changes.
@@ -24,6 +26,7 @@
  *   ATELIER_CULTIVAR_PLATFORM_SECTION · CULTIVAR_HARVEST_OFFER_AFTER_KEEP
  * @usage import { ATELIER_CULTIVAR_SECTION } from './atelier-cultivar.js';
  * @version-history
+ *   v1.1.0 — 2026-12-04 — The `cultivar:wrote` mark: the source of the same-job sign.
  *   v1.0.0 — 2026-12-04 — Initial.
  */
 
@@ -54,6 +57,10 @@ export const ATELIER_CULTIVAR_SECTION = '## Cultivar: a part is copied between t
   + 'The publish records the reason. A copy changed without that line is named in the publish answer and refused nothing. Nobody has to take your change, and you take nobody else\'s.\n'
   + '- **A library the card lists under `libs`** is loaded from this node before the part, with an ordinary script line.\n'
   + '- **A newer version** is said in the publish answer (`next_steps.cultivar`) and by `aimeat_cultivar_copies { app }`. Taking it is your judgement and the owner\'s, never automatic; `aimeat_handbook_get { tier: "build-app-atelier/cultivar" }` has the steps.\n'
+  + '- **When no part does a job and you write the code yourself, mark that code.** One line above it: `/* cultivar:wrote <job> <one sentence: what this code does> */`, for example `/* cultivar:wrote business-id-check Checks a Finnish business ID and its check digit while the person types it. */`. '
+  + 'Name the job after the search: `aimeat_cultivar_search` lists under `written_by_hand` the jobs other apps you can see have marked. When one of them is the same job, use THE SAME NAME, and write your own sentence. When none is, make a short name of lower-case words and hyphens. '
+  + 'Two apps with one job name are how the node sees that the same job was written twice, which is the strongest sign that a part is waiting to be made. '
+  + 'Mark working code that does a job a person can name (reads a file format, plays a chart as a film, checks an invoice number). Do not mark the look or the layout, and do not mark the small helpers below.\n'
   + '- **What is not a part**: the small helpers every app rewrites (the extension call and its unwrap, an id maker, date words, a toast). Those are the kit\'s, so use the kit\'s.\n\n';
 
 /** Appended to the Design Book section that ends with the owner's word (atelier-people.ts ATELIER_MOSAIC_IN_GENRE). */
@@ -82,7 +89,7 @@ export const ATELIER_CULTIVAR_PLATFORM_SECTION = '## Cultivar: a newer version, 
   + '- `growing`: nothing to do.\n'
   + '- `settled`: used in at least three of the last four weeks, AND its owner said it turned out well. A reading is offered.\n'
   + '- `part-leaving`: a publish removed a large part of an app in use, or a draft is about to. Read the version that still holds it, before it is forgotten.\n'
-  + '- `same-job`: one other app of the same owner, or of an organism they share, made the same thing by hand. The strongest sign that a part exists. A thing three or more apps wrote again is no sign: it belongs in this kit, not in a part.\n\n'
+  + '- `same-job`: another app of the same owner, or of an organism they share, marked the same job in its own code (`cultivar:wrote`, part `book`). The strongest sign that a part exists.\n\n'
   + 'How many versions an app has is not a sign, and neither is how long it has stood unchanged. Both were measured on 500 versions of eight apps and say nothing about whether an app has settled.\n\n'
   + '### The harvest reading\n\n'
   + 'Offer it when the owner says the app turned out well, or when the sign is on, in their words: other apps could use pieces of this one; you read the app and lift those pieces out as copies with tests; nothing in their app changes. '

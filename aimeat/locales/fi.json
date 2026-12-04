@@ -2689,7 +2689,7 @@
         "node": "Kaikki tämän palvelimen käyttäjät"
       },
       "sign": {
-        "same-job": "sama asia tehty kahdesti",
+        "same-job": "sama tehtävä kirjoitettu kahdesti",
         "part-leaving": "iso pala koodia poistui",
         "settled": "säännöllisessä käytössä"
       },
@@ -2733,13 +2733,13 @@
       "queue": {
         "title": "Sovellukset, joista kannattaa etsiä osia",
         "hint": "Tarkistettuja sovelluksia: {n}. Sovellus on listalla, kun siitä kannattaa etsiä osia.",
-        "none": "Listalla ei ole yhtään sovellusta. Sovellus tulee tänne kolmesta syystä. Sitä on käytetty säännöllisesti, ja omistaja on sanonut, että siitä tuli hyvä. Siitä on poistunut iso pala koodia. Sama asia on kirjoitettu alusta asti toiseenkin sovellukseen.",
+        "none": "Listalla ei ole yhtään sovellusta. Sovellus tulee tänne kolmesta syystä. Sitä on käytetty säännöllisesti, ja omistaja on sanonut, että siitä tuli hyvä. Siitä on poistunut iso pala koodia. Samaan tehtävään on kirjoitettu oma koodi toiseenkin sovellukseen.",
         "colApp": "Sovellus",
         "colSign": "Syy",
         "settled": "Käytetty {weeks} viikkona {of} viime viikosta, ja omistaja sanoi, että siitä tuli hyvä.",
         "leaving": "Versiosta {version} on poistettu noin {kb} kt koodia, joka oli vielä versiossa {from}.",
         "leavingDraft": "Luonnoksesta on poistettu noin {kb} kt koodia, joka on versiossa {from}.",
-        "sameJob": "Tähän on kirjoitettu alusta asti \"{mine}\" ja sovellukseen \"{app}\" \"{name}\"."
+        "sameJob": "Tähän on kirjoitettu oma koodi tehtävään \"{job}\", kuten sovellukseen \"{app}\"."
       },
       "behind": {
         "title": "Sovellukset, joissa kiireellinen päivitys on tekemättä",
@@ -2752,9 +2752,9 @@
         "urgent": "versio {version}"
       },
       "pairs": {
-        "title": "Sama asia tehty kahdesti",
-        "hint": "Listalla on kaksi saman omistajan tai saman organismin sovellusta, kun kummankin rakentaja on kirjannut kirjoittaneensa saman asian alusta asti. Vertailu perustuu siihen, mitä rakentajat ovat kirjanneet. Sovellusten koodia ei verrata.",
-        "none": "Samaa alusta asti kirjoitettua asiaa ei ole kirjattu kahteen eri sovellukseen.",
+        "title": "Sama tehtävä kirjoitettu kahdesti",
+        "hint": "Listalla on kaksi saman omistajan tai saman organismin sovellusta, kun kummassakin on oma koodi samaan tehtävään. Rakentajan tekoäly merkitsee tällaisen koodin tehtävän nimellä ja käyttää samaa nimeä, jonka toinen sovellus on jo antanut, kun tehtävä on sama. Nimiä verrataan, koodia ei koskaan.",
+        "none": "Kahteen sovellukseen ei ole vielä merkitty samaa tehtävää omana koodina. Rakentajat merkitsevät tehtävät tästä lähtien, joten lista täyttyy, kun sovelluksia rakennetaan ja julkaistaan.",
         "colOne": "Sovellus",
         "colOther": "Toinen sovellus"
       },
@@ -2764,14 +2764,6 @@
         "retired": "{part} on poistettu käytöstä."
       },
       "retireAsk": "Poistetaanko {part} käytöstä? Sen jälkeen sitä ei voi ottaa käyttöön uusissa sovelluksissa. Sovellukset, joissa on kopio ({n}), toimivat kuten ennenkin.",
-      "many": {
-        "title": "Tehty kolmessa tai useammassa sovelluksessa",
-        "hint": "Asia, jonka kolme tai useampi sovellus on kirjoittanut uudelleen, ei ole osa. Se kuuluu Atelieriin, josta jokainen uusi sovellus saa sen. Sovelluksen sivulla siitä ei näy ilmoitusta.",
-        "none": "Mitään ei ole tehty kolmessa tai useammassa sovelluksessa.",
-        "colThing": "Asia",
-        "colApps": "Sovellukset",
-        "apps": "{n} sovellusta"
-      },
       "ai": {
         "title": "Tekoälysi kanssa:",
         "text": "Tekoälysi lukee tämän sivun tiedot, tarjoaa osan kaikille ja poistaa osan käytöstä näillä työkaluilla."
@@ -31443,9 +31435,9 @@
     "parts.sign.leaving": "Versiosta {version} on poistettu noin {kb} kt koodia, joka oli vielä versiossa {from}. Versiossa {from} se on tallessa. Jos jokin pala siitä voi olla hyödyksi muille sovelluksille, pyydä tekoälyäsi lukemaan versio {from} nyt.",
     "parts.sign.leavingDraft": "Luonnoksesta on poistettu noin {kb} kt koodia, joka on versiossa {from}. Jos jokin pala siitä voi olla hyödyksi muille sovelluksille, pyydä tekoälyäsi lukemaan versio {from} ennen julkaisua.",
     "parts.sign.leavingPrompt": "Lue sovellukseni \"{app}\" versio {from} ja etsi siitä osia, joita muut sovellukset voisivat käyttää (keruuluenta), ennen kuin poistettu koodi unohtuu. Kerro, mitä löysit, ennen kuin tarjoat yhtään osaa muille.",
-    "parts.sign.sameJobTitle": "Sama asia on tehty myös toiseen sovellukseen.",
-    "parts.sign.sameJob": "Tähän sovellukseen on kirjoitettu alusta asti \"{mine}\" ja sovellukseen \"{app}\" \"{name}\". Yksi osa voisi hoitaa asian molemmissa.",
-    "parts.sign.sameJobPrompt": "Sovelluksiini \"{app}\" ja \"{other}\" on kumpaankin kirjoitettu sama asia alusta asti. Lue molemmat ja etsi yksi osa, joka hoitaa asian (keruuluenta). Kerro, mitä löysit, ennen kuin tarjoat yhtään osaa muille.",
+    "parts.sign.sameJobTitle": "Toisessa sovelluksessa on oma koodi samaan tehtävään.",
+    "parts.sign.sameJob": "Tähän sovellukseen ja sovellukseen \"{app}\" on kumpaankin kirjoitettu oma koodi tehtävään \"{job}\". Yksi osa voisi hoitaa sen molemmissa.",
+    "parts.sign.sameJobPrompt": "Sovelluksiini \"{app}\" ja \"{other}\" on kumpaankin kirjoitettu oma koodi samaan tehtävään. Lue molemmat ja etsi yksi osa, joka hoitaa tehtävän (keruuluenta). Kerro, mitä löysit, ennen kuin tarjoat yhtään osaa muille.",
     "detail.railTitle": "Tällä sivulla",
     "detail.loadingVersions": "Ladataan versioita…",
     "detail.noVersions": "Ei vielä julkaistuja versioita.",

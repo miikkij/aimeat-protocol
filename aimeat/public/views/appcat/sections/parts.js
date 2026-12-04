@@ -69,7 +69,8 @@ export function signWords(sign, filename, owner) {
     const otherApp = otherAppName(other.app, owner);
     return {
       title: x('parts.sign.sameJobTitle'),
-      text: x('parts.sign.sameJob', { mine: other.mine, name: other.name, app: otherApp }),
+      // The job both apps marked in their own code, and the other app's sentence for it.
+      text: x('parts.sign.sameJob', { job: other.name, what: other.what, app: otherApp }),
       prompt: x('parts.sign.sameJobPrompt', { app, other: otherApp }),
     };
   }

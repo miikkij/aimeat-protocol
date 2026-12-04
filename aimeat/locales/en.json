@@ -2644,7 +2644,7 @@
         "node": "Everyone on this server"
       },
       "sign": {
-        "same-job": "same thing written twice",
+        "same-job": "same job written twice",
         "part-leaving": "a large piece of code left",
         "settled": "in steady use"
       },
@@ -2688,13 +2688,13 @@
       "queue": {
         "title": "Apps to look for parts in",
         "hint": "Apps checked: {n}. An app is listed when there is a reason to look for parts in it.",
-        "none": "No app is listed. An app comes here for one of three reasons: it has been in steady use and its owner said it turned out well, a large piece of code left it, or the same thing was written from scratch for another app too.",
+        "none": "No app is listed. An app comes here for one of three reasons: it has been in steady use and its owner said it turned out well, a large piece of code left it, or another app has its own code for the same job.",
         "colApp": "App",
         "colSign": "Reason",
         "settled": "Used in {weeks} of the last {of} weeks, and its owner said it turned out well.",
         "leaving": "Version {version} no longer has about {kb} kB of code that version {from} had.",
         "leavingDraft": "The draft no longer has about {kb} kB of code that version {from} has.",
-        "sameJob": "\"{mine}\" was written from scratch here, and \"{name}\" for \"{app}\"."
+        "sameJob": "Has its own code for the job \"{job}\", as \"{app}\" does."
       },
       "behind": {
         "title": "Apps missing an urgent version",
@@ -2707,9 +2707,9 @@
         "urgent": "version {version}"
       },
       "pairs": {
-        "title": "The same thing written twice",
-        "hint": "Two apps of one owner, or of one organism, are listed when their builders wrote down that the same thing was written from scratch for each. The builders' notes are compared. The code of the apps is not compared.",
-        "none": "No two apps have a note of the same thing written from scratch.",
+        "title": "The same job written twice",
+        "hint": "Two apps of one owner, or of one organism, are listed when both have their own code for one job. The builder's AI marks such code with the job's name, and uses the name another app already used when it is the same job. The names are compared, never the code.",
+        "none": "No two apps have marked the same job in their own code yet. Builders mark their jobs from now on, so this list fills as apps are built and published.",
         "colOne": "App",
         "colOther": "Other app"
       },
@@ -2719,14 +2719,6 @@
         "retired": "{part} is retired."
       },
       "retireAsk": "Retire {part}? After this nobody can take it into a new app. Apps that hold a copy ({n}) keep running it.",
-      "many": {
-        "title": "Written in three or more apps",
-        "hint": "A thing that three or more apps wrote again is not a part. It belongs in Atelier, where every new app gets it. An app's page shows no notice for it.",
-        "none": "Nothing was written in three or more apps.",
-        "colThing": "Thing",
-        "colApps": "Apps",
-        "apps": "{n} apps"
-      },
       "ai": {
         "title": "With your AI:",
         "text": "Your AI reads this list, offers a part to everyone and retires a part with these tools."
@@ -30677,9 +30669,9 @@
     "parts.sign.leaving": "Version {version} no longer has about {kb} kB of code that version {from} had. Version {from} still has it. If a piece of it can be useful to other apps, ask your AI to read version {from} now.",
     "parts.sign.leavingDraft": "The draft no longer has about {kb} kB of code that version {from} has. If a piece of it can be useful to other apps, ask your AI to read version {from} before you publish.",
     "parts.sign.leavingPrompt": "Read version {from} of my app \"{app}\" and look for parts other apps could use (a harvest reading), before the removed code is forgotten. Tell me what you found before you offer any part to others.",
-    "parts.sign.sameJobTitle": "The same thing was written for another app too.",
-    "parts.sign.sameJob": "\"{mine}\" was written from scratch for this app, and \"{name}\" for \"{app}\". One part could do the job for both.",
-    "parts.sign.sameJobPrompt": "The same thing was written from scratch for my apps \"{app}\" and \"{other}\". Read both and look for one part that does the job (a harvest reading). Tell me what you found before you offer any part to others.",
+    "parts.sign.sameJobTitle": "Another app has its own code for the same job.",
+    "parts.sign.sameJob": "This app and \"{app}\" each have their own code for the job \"{job}\". One part could do it for both.",
+    "parts.sign.sameJobPrompt": "My apps \"{app}\" and \"{other}\" each have their own code for the same job. Read both and look for one part that does the job (a harvest reading). Tell me what you found before you offer any part to others.",
     "detail.railTitle": "On this page",
     "detail.loadingVersions": "Loading versions…",
     "detail.noVersions": "No published versions yet.",

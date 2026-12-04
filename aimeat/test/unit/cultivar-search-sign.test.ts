@@ -10,20 +10,21 @@
  *   rules that are easiest to get wrong are the ones that say what is NOT a sign: use without the
  *   owner's word, the owner's word without use, and an app too young to have weeks to show.
  *
- *   THE SAME THING IN TWO APPS (src/services/cultivar/same-thing.ts): a pair, a thing three or more
- *   apps wrote, and two apps that are variants of one another. The thresholds were measured on a
- *   node's real notes, and the cases here are the shapes that measurement found.
+ *   THE SAME JOB IN TWO APPS (src/services/cultivar/same-thing.ts): two apps that marked one job
+ *   name in their own code (`cultivar:wrote`) are a pair; words never make one, and one writing
+ *   copied is none. The search lists the jobs a builder may reuse the name of.
  *
  *   A PROMISE THE MACHINE CANNOT JUDGE (promise-run.ts summarise): counted nowhere, and named.
  * @usage cd aimeat && pnpm vitest run test/unit/cultivar-search-sign.test.ts
  * @version-history
+ *   v1.2.0 — 2026-12-04 — The same job by the name in the `cultivar:wrote` mark.
  *   v1.1.0 — 2026-12-04 — The same-thing rule and the unjudged promise.
  *   v1.0.0 — 2026-12-04 — Initial.
  */
 import { describe, it, expect } from 'vitest';
 import { scoreCard, situationWords, wordsMatch, type SearchableCard } from '../../src/services/cultivar/search.js';
 import { removalBetween, signFrom, usedIn, SIGN_RULES, type SignInputs } from '../../src/services/cultivar/sign.js';
-import { sameJob, sameThings, SAME_RULES } from '../../src/services/cultivar/same-thing.js';
+import { markedJobsFor, sameThings } from '../../src/services/cultivar/same-thing.js';
 import { summarise } from '../../src/services/cultivar/promise-run.js';
 
 const ZIP: SearchableCard = {
@@ -127,16 +128,6 @@ describe('what counts as a large part leaving, and as the same job', () => {
     expect(removalBetween('x'.repeat(50_000), 'y'.repeat(50_000))).toBeNull();
   });
 
-  it('two things made by hand are the same job when their builders described them with the same words', () => {
-    expect(sameJob({ what: 'lists the files inside an attached ZIP archive' }, { what: 'reads a ZIP archive and lists its files' })).toBe(true);
-    expect(sameJob({ what: 'lists the files inside an attached ZIP archive' }, { what: 'shows which holes a flute player covers' })).toBe(false);
-  });
-
-  it('a shared word in two names is not the same job: the descriptions decide', () => {
-    // Measured on a node's real notes: "card", "map" and "facts" in two names matched things that had nothing in common.
-    expect(sameJob({ what: 'the facts of one angle as a definition list' }, { what: 'one lore entry with a picture and three tags' })).toBe(false);
-    expect(sameJob({ what: 'a map' }, { what: 'a map' })).toBe(false);
-  });
 });
 
 describe('Cultivar: a promise the machine cannot judge', () => {
@@ -167,53 +158,66 @@ describe('Cultivar: a promise the machine cannot judge', () => {
   });
 });
 
-describe('Cultivar: which apps wrote the same thing', () => {
-  const row = (app: string, name: string, what: string) => ({ app, name, what, why: 'the Book had nothing', at: '2026-12-01T00:00:00.000Z', kept: false }) as never;
+describe('Cultivar: which apps wrote the same job in their own code', () => {
+  const row = (app: string, job: string, what: string) => ({ app, job, what });
   const sameOwner = async (a: string, b: string): Promise<boolean> => a === b;
-  const SUM = 'a table of rows with prices and a sum line that recalculates when a row changes';
-  const SUM2 = 'price rows in a table with a sum line that recalculates on every change';
-  const SAY = 'a sentence a person copies to their home to make an agent';
+  const ZIP_A = 'Reads the files inside a ZIP the person attached.';
+  const ZIP_B = 'Lists what is inside an uploaded ZIP and gives one file as bytes.';
 
-  it('two apps of one owner that wrote the same thing are a pair, and each one\'s sign names the other', async () => {
-    const map = await sameThings([row('alice/a.html', 'sum-table', SUM), row('alice/b.html', 'price-rows', SUM2)], sameOwner);
-    expect(map.pairs).toEqual([{ a: 'alice/a.html', b: 'alice/b.html', job_a: 'sum-table', job_b: 'price-rows' }]);
-    expect(map.byApp.get('alice/a.html')).toEqual([{ app: 'alice/b.html', name: 'price-rows', what: SUM2, mine: 'sum-table' }]);
-    expect(map.byApp.get('alice/b.html')![0]).toMatchObject({ app: 'alice/a.html', mine: 'price-rows' });
-    expect(map.inMany).toEqual([]);
+  it('two apps of one owner that marked one job are a pair, and each one\'s sign names the other', async () => {
+    const map = await sameThings([row('alice/a.html', 'zip-read-attached', ZIP_A), row('alice/b.html', 'zip-read-attached', ZIP_B)], sameOwner);
+    expect(map.pairs).toEqual([{ a: 'alice/a.html', b: 'alice/b.html', job: 'zip-read-attached', what_a: ZIP_A, what_b: ZIP_B }]);
+    expect(map.byApp.get('alice/a.html')).toEqual([{ app: 'alice/b.html', name: 'zip-read-attached', what: ZIP_B, mine: ZIP_A }]);
+    expect(map.byApp.get('alice/b.html')).toEqual([{ app: 'alice/a.html', name: 'zip-read-attached', what: ZIP_A, mine: ZIP_B }]);
   });
 
-  it('a thing three apps wrote lights no sign: it is listed as written in many apps', async () => {
-    const rows = ['a', 'b', 'c'].map((x) => row(`alice/${x}.html`, `${x}-say`, SAY));
-    const map = await sameThings(rows, sameOwner);
-    expect(map.byApp.size).toBe(0);
+  it('the names decide, never the words: two sentences alike under two names are no pair', async () => {
+    const map = await sameThings([row('alice/a.html', 'zip-read-attached', ZIP_A), row('alice/b.html', 'zip-listing', ZIP_A.replace('Reads', 'Lists'))], sameOwner);
     expect(map.pairs).toEqual([]);
-    expect(map.inMany).toEqual([{ name: 'a-say', what: SAY, apps: ['alice/a.html', 'alice/b.html', 'alice/c.html'] }]);
+    expect(map.byApp.size).toBe(0);
   });
 
-  it('the count is over every app on the node: two apps of one owner are no pair for a thing a third owner wrote too', async () => {
-    const map = await sameThings([row('alice/a.html', 'a-say', SAY), row('alice/b.html', 'b-say', SAY), row('bob/c.html', 'c-say', SAY)], sameOwner);
-    expect(map.byApp.size).toBe(0);
-    expect(map.inMany[0]!.apps).toHaveLength(3);
+  it('one writing copied (a fork, an install, a test copy) carries the same sentence and is no pair', async () => {
+    const map = await sameThings([row('alice/app.html', 'zip-read-attached', ZIP_A), row('alice/app-test.html', 'zip-read-attached', `  ${ZIP_A.toUpperCase()} `)], sameOwner);
+    expect(map.pairs).toEqual([]);
   });
 
   it('two apps of accounts that share nothing are no pair', async () => {
-    const map = await sameThings([row('alice/a.html', 'sum-table', SUM), row('bob/b.html', 'price-rows', SUM2)], sameOwner);
+    const map = await sameThings([row('alice/a.html', 'zip-read-attached', ZIP_A), row('bob/b.html', 'zip-read-attached', ZIP_B)], sameOwner);
     expect(map.byApp.size).toBe(0);
-    expect(map.pairs).toEqual([]);
   });
 
-  it('two apps that share three things are variants of one another, and light nothing', async () => {
-    const things = [SUM, 'a dark stage where each of the nine instruments has its own colour', 'a lesson that calibrates the microphone before the first note is played'];
-    const rows = things.flatMap((what, i) => [row('alice/app.html', `t${i}`, what), row('alice/app-test.html', `t${i}`, what)]);
-    const map = await sameThings(rows, sameOwner);
-    expect(map.byApp.size).toBe(0);
-    expect(map.pairs).toEqual([]);
-    expect(map.variants).toEqual([{ a: 'alice/app-test.html', b: 'alice/app.html', things: 3 }]);
-    // With two shared things they are still two apps that wrote the same thing.
-    expect((await sameThings(rows.slice(0, 4), sameOwner)).pairs).toHaveLength(1);
+  it('three apps that marked one job are three pairs, and each app\'s sign names both others', async () => {
+    const map = await sameThings([row('alice/a.html', 'j', 'one'), row('alice/b.html', 'j', 'two'), row('alice/c.html', 'j', 'three')], sameOwner);
+    expect(map.pairs).toHaveLength(3);
+    expect(map.byApp.get('alice/a.html')!.map((m) => m.app)).toEqual(['alice/b.html', 'alice/c.html']);
+  });
+});
+
+describe('Cultivar: the jobs a builder may name its code after', () => {
+  const rows = [
+    { app: 'alice/a.html', job: 'zip-read-attached', what: 'Reads the files inside a ZIP the person attached.' },
+    { app: 'alice/b.html', job: 'zip-read-attached', what: 'Lists what is inside an uploaded ZIP.' },
+    { app: 'alice/c.html', job: 'business-id-check', what: 'Checks a Finnish business ID and its check digit.' },
+    { app: 'bob/d.html', job: 'invoice-total', what: 'Adds up the rows of an invoice.' },
+    { app: 'carol/e.html', job: 'zip-read-attached', what: 'Reads a ZIP.' },
+  ];
+  const together = async (a: string, b: string): Promise<boolean> => a === b || (a === 'alice' && b === 'carol') || (a === 'carol' && b === 'alice');
+  const all = (): boolean => true;
+
+  it('lists the jobs of the viewer\'s own apps and of the accounts it stands together with, most apps first', async () => {
+    const jobs = await markedJobsFor(rows, 'alice', () => true, together, all);
+    expect(jobs.map((j) => [j.job, j.apps.length])).toEqual([['zip-read-attached', 3], ['business-id-check', 1]]);
   });
 
-  it('the rule keeps its measured thresholds', () => {
-    expect(SAME_RULES).toEqual({ sharedWords: 4, share: 0.6, manyApps: 3, variantThings: 3 });
+  it('never lists a job of an account the viewer shares nothing with, nor of an app the viewer cannot see', async () => {
+    expect((await markedJobsFor(rows, 'alice', () => true, together, all)).some((j) => j.job === 'invoice-total')).toBe(false);
+    const hidden = await markedJobsFor(rows, 'alice', (app) => app !== 'carol/e.html', together, all);
+    expect(hidden.find((j) => j.job === 'zip-read-attached')!.apps).toEqual(['alice/a.html', 'alice/b.html']);
+  });
+
+  it('with words, only the jobs whose name or sentence fits them', async () => {
+    const fits = (job: string, what: string): boolean => scoreCard({ name: job, job: what, use_when: '', not_when: '', entry_points: [] }, situationWords('read the files in a ZIP')).fits;
+    expect((await markedJobsFor(rows, 'alice', () => true, together, fits)).map((j) => j.job)).toEqual(['zip-read-attached']);
   });
 });

@@ -1784,7 +1784,7 @@
         "node": "Todos en este servidor"
       },
       "sign": {
-        "same-job": "lo mismo escrito dos veces",
+        "same-job": "la misma tarea escrita dos veces",
         "part-leaving": "perdió una parte grande",
         "settled": "lleva un tiempo en uso"
       },
@@ -1828,13 +1828,13 @@
       "queue": {
         "title": "Aplicaciones donde conviene buscar piezas",
         "hint": "Aplicaciones revisadas: {n}. Una aplicación aparece aquí cuando hay un motivo para buscar piezas en ella.",
-        "none": "No hay ninguna aplicación en la lista. Una aplicación aparece aquí en tres casos: lleva un tiempo en uso y su propietario dijo que quedó bien; perdió una parte grande de su código; o en otra aplicación se escribió lo mismo desde cero.",
+        "none": "No hay ninguna aplicación en la lista. Una aplicación aparece aquí en tres casos: lleva un tiempo en uso y su propietario dijo que quedó bien; perdió una parte grande de su código; o otra aplicación tiene su propio código para la misma tarea.",
         "colApp": "Aplicación",
         "colSign": "Motivo",
         "settled": "Se usó en {weeks} de las últimas {of} semanas, y su propietario dijo que quedó bien.",
         "leaving": "La versión {version} ya no tiene unos {kb} kB de código que tenía la versión {from}.",
         "leavingDraft": "El borrador ya no tiene unos {kb} kB de código que tiene la versión {from}.",
-        "sameJob": "Aquí se escribió desde cero \"{mine}\", y en \"{app}\" se escribió \"{name}\"."
+        "sameJob": "Tiene su propio código para la tarea \"{job}\", igual que \"{app}\"."
       },
       "behind": {
         "title": "Aplicaciones a las que les falta una versión urgente",
@@ -1847,9 +1847,9 @@
         "urgent": "versión {version}"
       },
       "pairs": {
-        "title": "Lo mismo escrito dos veces",
-        "hint": "Aquí aparecen dos aplicaciones del mismo propietario, o del mismo organismo, cuando en ambas quedó anotado que se escribió lo mismo desde cero. Se comparan las anotaciones, no el código de las aplicaciones.",
-        "none": "Todavía no hay dos aplicaciones donde se haya anotado lo mismo.",
+        "title": "La misma tarea escrita dos veces",
+        "hint": "Aquí aparecen dos aplicaciones del mismo propietario, o del mismo organismo, cuando ambas tienen su propio código para una misma tarea. La IA que construye marca ese código con el nombre de la tarea, y usa el nombre que ya usó otra aplicación cuando la tarea es la misma. Se comparan los nombres, nunca el código.",
+        "none": "Todavía no hay dos aplicaciones que hayan marcado la misma tarea en su propio código. Desde ahora quienes construyen marcan sus tareas, así que la lista se llena a medida que se construyen y publican aplicaciones.",
         "colOne": "Aplicación",
         "colOther": "Otra aplicación"
       },
@@ -1859,14 +1859,6 @@
         "retired": "{part} se dio de baja."
       },
       "retireAsk": "¿Dar de baja {part}? Nadie podrá usarla en una aplicación nueva. Las aplicaciones que ya tienen una copia ({n}) seguirán funcionando igual.",
-      "many": {
-        "title": "Escrito en tres o más aplicaciones",
-        "hint": "Algo que tres o más aplicaciones volvieron a escribir no es una pieza. Va en Atelier, donde lo recibe cada aplicación nueva. En la página de la aplicación no aparece ningún aviso.",
-        "none": "No hay nada escrito en tres o más aplicaciones.",
-        "colThing": "Qué",
-        "colApps": "Aplicaciones",
-        "apps": "{n} aplicaciones"
-      },
       "ai": {
         "title": "Con tu IA:",
         "text": "Tu IA lee esta lista, ofrece una pieza a todos o la da de baja con estas herramientas."
@@ -29242,9 +29234,9 @@
     "parts.sign.leaving": "La versión {version} ya no tiene unos {kb} kB de código que tenía la versión {from}. La versión {from} todavía lo tiene. Si algún fragmento les puede servir a otras aplicaciones, pídele a tu IA que lea la versión {from} ahora.",
     "parts.sign.leavingDraft": "El borrador ya no tiene unos {kb} kB de código que tiene la versión {from}. Si algún fragmento les puede servir a otras aplicaciones, pídele a tu IA que lea la versión {from} antes de publicar.",
     "parts.sign.leavingPrompt": "Lee la versión {from} de mi aplicación \"{app}\" y busca piezas que otras aplicaciones podrían usar (una lectura de cosecha), antes de que el código quitado se olvide. Antes de ofrecer una pieza a otras personas, dime qué encontraste.",
-    "parts.sign.sameJobTitle": "En otra aplicación se resolvió lo mismo.",
-    "parts.sign.sameJob": "En esta aplicación se escribió desde cero \"{mine}\", y en \"{app}\" se escribió \"{name}\". Una sola pieza podría servir para las dos.",
-    "parts.sign.sameJobPrompt": "En mis aplicaciones \"{app}\" y \"{other}\" se escribió lo mismo desde cero. Lee las dos y busca una pieza que sirva para ambas (una lectura de cosecha). Antes de ofrecer una pieza a otras personas, dime qué encontraste.",
+    "parts.sign.sameJobTitle": "Otra aplicación tiene su propio código para la misma tarea.",
+    "parts.sign.sameJob": "Esta aplicación y \"{app}\" tienen cada una su propio código para la tarea \"{job}\". Una sola pieza podría servir para las dos.",
+    "parts.sign.sameJobPrompt": "Mis aplicaciones \"{app}\" y \"{other}\" tienen cada una su propio código para la misma tarea. Lee las dos y busca una pieza que sirva para ambas (una lectura de cosecha). Antes de ofrecer una pieza a otras personas, dime qué encontraste.",
     "detail.railTitle": "En esta página",
     "detail.loadingVersions": "Cargando versiones…",
     "detail.noVersions": "Todavía no hay versiones publicadas.",

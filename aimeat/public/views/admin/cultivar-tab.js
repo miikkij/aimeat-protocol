@@ -10,10 +10,8 @@
  *     02 Waiting for a reading: the apps with a reason to be read for new parts, the strongest
  *        reason first.
  *     03 Behind an urgent version: the apps that hold a version older than one marked urgent.
- *     04 The same thing made twice: pairs of apps whose builders wrote down making the same thing
- *        by hand.
- *     05 Written in three or more apps: a thing that many apps wrote again. It is the app
- *        builder's kit's, not a part, and it lights no sign on an app.
+ *     04 The same job written twice: pairs of apps that marked the same job in their own code
+ *        (`cultivar:wrote`), each with its own sentence about it.
  *
  *   The page's opening sentence and its start row are drawn by the admin shell
  *   (`admin.pageHead.cultivar`, `pageStart.admin.cultivar.*`). One read (GET /v1/admin/cultivar)
@@ -24,6 +22,8 @@
  * @structure CultivarTab(props) · A(key, params)
  * @usage registered in views/admin.js NAV_GROUPS as { id: 'cultivar', … }
  * @version-history
+ *   v1.2.0 — 2026-12-04 — Section 05 is gone, and section 04 lists the apps that marked one job in
+ *     their own code: the Design Book's notes it read describe looks, not jobs.
  *   v1.1.0 — 2026-12-04 — Section 05 (the things three or more apps wrote), and a part's row names
  *     the tests this server's machine cannot judge.
  *   v1.0.0 — 2026-12-04 — Initial.
@@ -115,7 +115,7 @@ function PartsSection({ number, parts, waiting, onStatus, busy }) {
 function signLine(row) {
   const f = row.sign.facts || {};
   if (row.sign.state === 'same-job' && f.same_job && f.same_job.length) {
-    return A('queue.sameJob', { mine: f.same_job[0].mine, name: f.same_job[0].name, app: f.same_job[0].app });
+    return A('queue.sameJob', { job: f.same_job[0].name, what: f.same_job[0].what, app: f.same_job[0].app });
   }
   if (row.sign.state === 'part-leaving' && f.removed) {
     const kb = num(Math.max(1, Math.round(f.removed.bytes / 1024)));
@@ -162,29 +162,9 @@ function PairsSection({ number, pairs }) {
       <${List} cols="name-name" labels apart empty=${A('pairs.none')} head=${[A('pairs.colOne'), A('pairs.colOther')]}>
         ${pairs.map((p) => html`
           <${Row} key=${p.a + ' ' + p.b}>
-            <${Name} href=${appLink(p.a)} meta=${p.job_a}>${p.a}<//>
-            <${Name} href=${appLink(p.b)} meta=${p.job_b}>${p.b}<//>
+            <${Name} href=${appLink(p.a)} meta=${p.job + ': ' + p.what_a}>${p.a}<//>
+            <${Name} href=${appLink(p.b)} meta=${p.job + ': ' + p.what_b}>${p.b}<//>
           <//>`)}
-      <//>
-    <//>`;
-}
-
-/** The things three or more apps wrote again: the app builder's kit's, never a part and never a sign. */
-function ManySection({ number, many }) {
-  const [shown, setShown] = useState(null);
-  return html`
-    <${Section} id="adm-cv-many" num=${number} title=${A('many.title')} count=${many.length ? num(many.length) : undefined}>
-      <${Note} kind="hint" size="small">${A('many.hint')}<//>
-      <${List} cols="name-state" labels apart empty=${A('many.none')} head=${[A('many.colThing'), A('many.colApps')]}>
-        ${many.map((m) => {
-          const key = m.name + ' ' + m.apps[0];
-          return html`
-            <${Row} key=${key} open=${shown === key} onToggle=${() => setShown(shown === key ? null : key)}
-              panel=${html`<${Facts} rows=${[{ key: 'apps', k: A('many.colApps'), v: m.apps.join(' · ') }]} />`}>
-              <${Name} meta=${m.what}>${m.name}<//>
-              <${Cell}><${Mark}>${A('many.apps', { n: num(m.apps.length) })}<//><//>
-            <//>`;
-        })}
       <//>
     <//>`;
 }
@@ -243,7 +223,6 @@ export default function CultivarTab() {
     <${QueueSection} number="02" queue=${data.queue} appsRead=${data.apps_read} />
     <${BehindSection} number="03" behind=${data.behind_urgent} />
     <${PairsSection} number="04" pairs=${data.same_job} />
-    <${ManySection} number="05" many=${data.in_many_apps || []} />
     <${Note} kind="aside" size="small">
       <b>${A('ai.title')}</b> ${A('ai.text')}
       <${Marks}>${AI_TOOLS.map((n) => html`<${Code} key=${n}>${n}<//>`)}<//>

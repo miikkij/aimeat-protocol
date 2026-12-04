@@ -10,8 +10,8 @@
  *
  *   THE HEALTH VIEW answers four questions an operator has: which parts exist and do their
  *   promises hold (with how many apps hold each and on which versions); which apps wait for a
- *   reading; which apps hold a version older than one marked urgent; and which pairs of apps made
- *   the same thing by hand.
+ *   reading; which apps hold a version older than one marked urgent; and which pairs of apps have
+ *   their own code for the same job, as their builders marked it.
  *
  *   A list over every app reads the usage rollup once and the removals record once, and asks an
  *   app's owner's word only for the apps whose use is steady, so the cost grows with the apps in
@@ -20,6 +20,8 @@
  * @usage
  *   const out = await registryHealth({ storage, config }, caller);
  * @version-history
+ *   v1.2.0 — 2026-12-04 — The pairs come from the `cultivar:wrote` marks (same-thing.ts), each pair
+ *     with its job and both apps' sentences; `in_many_apps` is gone with the Design Book source.
  *   v1.1.0 — 2026-12-04 — The health view lists the things three or more apps wrote
  *     (`in_many_apps`), which light no sign, and the signs and the pairs come from one pass
  *     (same-thing.ts).
@@ -41,8 +43,6 @@ import { currentRun, listParts, newestOf, stageOf, type CultivarDeps, type Culti
 
 /** How many apps one queue reads. A node past this lists its newest. */
 export const QUEUE_APPS_MAX = 5000;
-/** How many things written in three or more apps the health view lists. */
-const IN_MANY_MAX = 50;
 /** For how many apps one list reads two versions to see whether a large part left. */
 const REMOVAL_READS_MAX = 40;
 
@@ -143,7 +143,7 @@ export async function harvestQueue(deps: CultivarDeps, c: CallerContext, opts: {
       scope: opts.node ? 'node' : 'own', apps_read: apps.length, queue, behind_urgent: behind,
       note: queue.length
         ? 'Each app here has a reason for a harvest reading; its sign says which. The reading is skill aimeat-cultivar.'
-        : 'No app is waiting for a harvest reading. An app comes here when it settled in use and its owner said it turned out well, when a large part leaves it, or when another app made the same thing by hand.',
+        : 'No app is waiting for a harvest reading. An app comes here when it settled in use and its owner said it turned out well, when a large part leaves it, or when another app has its own code for the same job.',
     },
   };
 }
@@ -180,7 +180,7 @@ export async function registryHealth(deps: CultivarDeps, c: CallerContext): Prom
     });
   }
   const { apps } = await deps.storage.listApps({ limit: QUEUE_APPS_MAX, offset: 0, adminView: true });
-  // One pass over the builders' notes answers the queue's signs, the pairs and the things many apps wrote.
+  // One read of the job marks answers both the queue's signs and the pairs.
   const same = await sameThingsOf(deps);
   const [queue, behind] = await Promise.all([signsOf(deps, apps, false, same), behindUrgent(deps, all)]);
   return {
@@ -189,8 +189,6 @@ export async function registryHealth(deps: CultivarDeps, c: CallerContext): Prom
       parts,
       waiting_for_the_operator: all.filter((p) => p.status === 'proposed' && p.reach === 'node').map((p) => p.name),
       apps_read: apps.length, queue, behind_urgent: behind, same_job: same.pairs,
-      // A thing three or more apps wrote is the app builder's kit's, not a part's: listed, never a sign.
-      in_many_apps: same.inMany.slice(0, IN_MANY_MAX),
     },
   };
 }

@@ -2,137 +2,114 @@
  * @file src/services/cultivar/same-thing.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description Which apps wrote the same thing by hand, read from what their builders wrote down
- *   (the Design Book's record of things made by hand, design-book/reasons.ts). Code is never
- *   compared. Three answers come out of one pass over the rows:
+ * @description Which apps wrote the same job in their own code: the source of the app sign
+ *   "the same job elsewhere" (sign.ts) and of the operator's list of pairs.
  *
- *   - A PAIR: two apps that stand together (one owner, or one closed organism) each wrote the same
- *     thing, and nobody else did. This is what lights an app's sign "the same job elsewhere"
- *     (sign.ts): one part could do the job for both.
- *   - IN MANY: the same thing in three or more apps. That is no sign. A thing every app writes
- *     again is a role of the app builder's kit, not a part, so it goes to the operator as its own
- *     list and lights nothing on an app.
- *   - VARIANTS: two apps that share three or more things are one app in two forms (a test copy, a
- *     next version, a sibling). Neither is "elsewhere" to the other, so they light nothing.
+ *   THE SOURCE IS WHAT A BUILDER'S AI MARKED IN THE CODE. When it writes working code for a job
+ *   because no part does it, it marks that code `cultivar:wrote <job> <one sentence>` (marks.ts
+ *   jobsIn), and the publish records the mark in the dependency map as a 'job' edge. Before it
+ *   names the job it runs a Cultivar search, which also lists the jobs other apps it can see have
+ *   marked; when one of those is the same job, it uses the same name. So two apps that wrote one
+ *   job carry ONE NAME, and the node compares names, never words and never code. The judgement
+ *   that two jobs are one was made by an AI that read both sentences.
  *
- *   THE RULE WAS MEASURED, not guessed (2026-12-04, a node with 469 rows from 112 apps). The first
- *   rule compared name and description together at three shared words, and lit the sign on 37
- *   apps: 36 of its 73 pairs were one sentence block in nine apps, about 26 were an app and its
- *   own variant, and about six were chance ("card", "map", "facts" in the names). Descriptions
- *   only, at four shared words and 60 % of the shorter one, removed the chance matches.
- * @structure sameJob · sameThings · SAME_RULES · SameJob · SameThings
+ *   WHY NOT THE DESIGN BOOK'S NOTES. The first version of this sign read the Book's record of
+ *   things made by hand. That record is where a builder notes what the LOOK kit lacked: layouts,
+ *   wrappers, cards. On a node with 477 such rows from 114 apps it paired layout pieces and never
+ *   found the case Cultivar exists for: two apps that each read the files inside a ZIP had no row
+ *   in it at all (2026-12-04).
+ *
+ *   A PAIR IS TWO WRITINGS, NOT TWO COPIES. An app forked from another, an app installed from a
+ *   package and a test copy carry the other app's marks byte for byte. Two apps whose sentences for
+ *   the job are the same text are one writing copied, and light nothing. Two writings by two AIs
+ *   come with two sentences.
+ *
+ *   A pair lights the sign only for two apps that stand together: one account, or two accounts in
+ *   one closed organism (sign.ts togetherReader).
+ * @structure jobRows · markedJobsFor · sameThings · SameJob · SameThings · JobRow · MarkedJob
  * @usage
- *   const map = await sameThings(rows, togetherReader(deps));
+ *   const map = await sameThings(await jobRows(deps), togetherReader(deps));
  *   map.byApp.get('alice/quotes.html');   // what lights that app's sign
  * @version-history
+ *   v2.0.0 — 2026-12-04 — The source is the `cultivar:wrote` mark, matched by name. The Design
+ *     Book's notes, matched by words, are no longer read: they describe looks, not jobs.
  *   v1.0.0 — 2026-12-04 — Initial: moved out of sign.ts and measured on real rows.
  */
-import type { MadeRow } from '../design-book/reasons.js';
-import { situationWords, wordsMatch } from './search.js';
+import type { CultivarDeps } from './store.js';
 
-/** The thresholds of the rule, in one place. */
-export const SAME_RULES = {
-  /** Words two descriptions must share. */
-  sharedWords: 4,
-  /** And that share of the shorter description's words. */
-  share: 0.6,
-  /** From this many apps a thing is the kit's, not a part's. */
-  manyApps: 3,
-  /** From this many shared things two apps are variants of one another. */
-  variantThings: 3,
-} as const;
+/** One job one app marked: the app, the job's name and the app's own sentence for it. */
+export interface JobRow { app: string; job: string; what: string }
 
+/** What lights one app's sign: the other app, the job's name, its sentence there and this app's. */
 export interface SameJob { app: string; name: string; what: string; mine: string }
 
 export interface SameThings {
-  /** What lights each app's sign: the other app and both names. */
+  /** What lights each app's sign. */
   byApp: Map<string, SameJob[]>;
   /** Each pair once, for the operator. */
-  pairs: Array<{ a: string; b: string; job_a: string; job_b: string }>;
-  /** A thing written in three or more apps: the kit's, not a part's. */
-  inMany: Array<{ name: string; what: string; apps: string[] }>;
-  /** App pairs left out because they share so much that they are one app in two forms. */
-  variants: Array<{ a: string; b: string; things: number }>;
+  pairs: Array<{ a: string; b: string; job: string; what_a: string; what_b: string }>;
 }
 
-const shared = (a: string[], b: string[]): number => a.filter((w) => b.some((x) => wordsMatch(w, x))).length;
-const sameWords = (wa: string[], wb: string[]): boolean => {
-  if (!wa.length || !wb.length) return false;
-  const n = shared(wa, wb);
-  return n >= SAME_RULES.sharedWords && n / Math.min(wa.length, wb.length) >= SAME_RULES.share;
-};
-
-/** Whether two things made by hand are the same job, by the words their builders described them with. */
-export function sameJob(a: { what?: string }, b: { what?: string }): boolean {
-  return sameWords(situationWords(a.what ?? ''), situationWords(b.what ?? ''));
-}
-
-const ownerOf = (appRef: string): string => appRef.slice(0, appRef.indexOf('/'));
-const pairKey = (a: string, b: string): string => (a < b ? `${a}|${b}` : `${b}|${a}`);
 const PAIRS_MAX = 50;
 const SIGN_MATCHES_MAX = 5;
+const ownerOf = (appRef: string): string => appRef.slice(0, appRef.indexOf('/'));
+/** Two sentences are one text when they differ only in spaces and letter case. */
+const oneText = (a: string, b: string): boolean => a.replace(/\s+/g, ' ').trim().toLowerCase() === b.replace(/\s+/g, ' ').trim().toLowerCase();
+
+/** Every job an app marked, from the dependency map. Cortex sources are not apps and are left out. */
+export async function jobRows(deps: CultivarDeps): Promise<JobRow[]> {
+  const edges = await deps.storage.listDependencyEdges({ toKind: 'job' });
+  return edges.filter((e) => e.fromKind === 'app').map((e) => ({ app: e.fromRef, job: e.toName, what: e.toVersion ?? '' }));
+}
+
+/** One job other apps marked, as a search answers it: the name to reuse, a sentence and the apps. */
+export interface MarkedJob { job: string; what: string; apps: string[] }
 
 /**
- * One pass over the rows. A thing is counted over EVERY app on the node, so a block nine apps of
- * one owner wrote is the kit's for another owner's two apps as well. A pair lights a sign only for
- * two apps that stand together, which `together` answers; it is asked only for a thing two apps hold.
+ * The jobs a builder may name its own code after: the ones marked in apps the viewer can see that
+ * stand together with the viewer's account (its own apps, and those of a closed organism it is in).
+ * With words, only the jobs whose name or sentence fits them (search.ts scoreCard).
  */
-export async function sameThings(rows: MadeRow[], together: (a: string, b: string) => Promise<boolean>): Promise<SameThings> {
-  const words = rows.map((r) => situationWords(r.what ?? ''));
-  // Two words match only when their first four letters do (wordsMatch), so the first four letters
-  // of each word decide cheaply which of the n² row pairs are worth the full comparison. The record
-  // holds at most 500 rows, and one app's page asks for this on every open.
-  const starts = words.map((ws) => new Set(ws.map((w) => w.slice(0, 4))));
-  const mayMatch = (i: number, j: number): boolean => {
-    if (words[i]!.length < SAME_RULES.sharedWords || words[j]!.length < SAME_RULES.sharedWords) return false;
-    // Counted per word of the one row, as the full comparison counts, so nothing it would pass is cut here.
-    let n = 0;
-    for (const w of words[i]!) if (starts[j]!.has(w.slice(0, 4)) && ++n >= SAME_RULES.sharedWords) return true;
-    return false;
+export async function markedJobsFor(
+  rows: JobRow[], viewer: string, canSee: (app: string) => boolean, together: (a: string, b: string) => Promise<boolean>,
+  fits: (job: string, what: string) => boolean, limit = 20,
+): Promise<MarkedJob[]> {
+  const byJob = new Map<string, MarkedJob>();
+  const owners = new Map<string, boolean>();
+  for (const r of rows) {
+    if (!canSee(r.app)) continue;
+    const owner = ownerOf(r.app);
+    if (!owners.has(owner)) owners.set(owner, owner === viewer || await together(viewer, owner));
+    if (!owners.get(owner) || !fits(r.job, r.what)) continue;
+    const cur = byJob.get(r.job) ?? { job: r.job, what: r.what, apps: [] };
+    if (!cur.apps.includes(r.app)) cur.apps.push(r.app);
+    byJob.set(r.job, cur);
+  }
+  return [...byJob.values()].sort((a, b) => b.apps.length - a.apps.length || a.job.localeCompare(b.job)).slice(0, limit);
+}
+
+/** The pairs among the rows. `together` is asked only for two apps that marked one job. */
+export async function sameThings(rows: JobRow[], together: (a: string, b: string) => Promise<boolean>): Promise<SameThings> {
+  const byJob = new Map<string, JobRow[]>();
+  for (const r of rows) byJob.set(r.job, [...(byJob.get(r.job) ?? []), r]);
+  const out: SameThings = { byApp: new Map(), pairs: [] };
+  const add = (app: string, mine: JobRow, other: JobRow): void => {
+    const cur = out.byApp.get(app) ?? [];
+    if (cur.length < SIGN_MATCHES_MAX) cur.push({ app: other.app, name: other.job, what: other.what, mine: mine.what });
+    out.byApp.set(app, cur);
   };
-  // Rows that say the same thing are one thing: a set per thing.
-  const parent = rows.map((_, i) => i);
-  const find = (i: number): number => { while (parent[i] !== i) { parent[i] = parent[parent[i]!]!; i = parent[i]!; } return i; };
-  for (let i = 0; i < rows.length; i++) {
-    for (let j = i + 1; j < rows.length; j++) {
-      if (rows[i]!.app === rows[j]!.app || !mayMatch(i, j) || find(i) === find(j) || !sameWords(words[i]!, words[j]!)) continue;
-      parent[find(i)] = find(j);
-    }
-  }
-  const things = new Map<number, number[]>();
-  rows.forEach((_, i) => things.set(find(i), [...(things.get(find(i)) ?? []), i]));
-
-  const out: SameThings = { byApp: new Map(), pairs: [], inMany: [], variants: [] };
-  const between = new Map<string, Array<[number, number]>>();
-  for (const members of things.values()) {
-    const apps = [...new Set(members.map((i) => rows[i]!.app))];
-    if (apps.length < 2) continue;
-    if (apps.length >= SAME_RULES.manyApps) {
-      const first = rows[members[0]!]!;
-      out.inMany.push({ name: first.name, what: first.what ?? '', apps: apps.sort() });
-      continue;
-    }
-    if (!(await together(ownerOf(apps[0]!), ownerOf(apps[1]!)))) continue;
-    const i = members.find((m) => rows[m]!.app === apps[0])!;
-    const j = members.find((m) => rows[m]!.app === apps[1])!;
-    const key = pairKey(apps[0]!, apps[1]!);
-    between.set(key, [...(between.get(key) ?? []), rows[i]!.app < rows[j]!.app ? [i, j] : [j, i]]);
-  }
-  out.inMany.sort((x, y) => y.apps.length - x.apps.length || x.name.localeCompare(y.name));
-
-  for (const [key, list] of [...between].sort((x, y) => x[0].localeCompare(y[0]))) {
-    const [a, b] = key.split('|') as [string, string];
-    if (list.length >= SAME_RULES.variantThings) { out.variants.push({ a, b, things: list.length }); continue; }
-    const [i, j] = list[0]!;
-    if (out.pairs.length < PAIRS_MAX) out.pairs.push({ a, b, job_a: rows[i]!.name, job_b: rows[j]!.name });
-    for (const [x, y] of list) {
-      const add = (app: string, mine: number, other: number): void => {
-        const cur = out.byApp.get(app) ?? [];
-        if (cur.length < SIGN_MATCHES_MAX) cur.push({ app: rows[other]!.app, name: rows[other]!.name, what: rows[other]!.what ?? '', mine: rows[mine]!.name });
-        out.byApp.set(app, cur);
-      };
-      add(a, x, y);
-      add(b, y, x);
+  for (const [job, list] of [...byJob].sort((x, y) => x[0].localeCompare(y[0]))) {
+    const apps = [...list].sort((x, y) => x.app.localeCompare(y.app));
+    for (let i = 0; i < apps.length; i++) {
+      for (let j = i + 1; j < apps.length; j++) {
+        const a = apps[i]!;
+        const b = apps[j]!;
+        if (a.app === b.app || oneText(a.what, b.what)) continue;
+        if (!(await together(ownerOf(a.app), ownerOf(b.app)))) continue;
+        add(a.app, a, b);
+        add(b.app, b, a);
+        if (out.pairs.length < PAIRS_MAX) out.pairs.push({ a: a.app, b: b.app, job, what_a: a.what, what_b: b.what });
+      }
     }
   }
   return out;

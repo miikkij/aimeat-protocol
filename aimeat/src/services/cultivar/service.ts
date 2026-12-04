@@ -39,6 +39,9 @@ import { hashOf, normalise, wrapInMarks, HASH_RE, PART_NAME_RE } from './marks.j
 import { LIB_PATH_RE } from './promise-page.js';
 import { runPromises, summarise, type PromiseCount, type PromiseRun } from './promise-run.js';
 import { scoreCard, situationWords } from './search.js';
+import { jobRows, markedJobsFor } from './same-thing.js';
+import { togetherReader } from './sign.js';
+import { visibleAppRefs } from '../dependency-map.js';
 import { OfferSchema, StatusSchema, TrySchema, firstIssue } from './input.js';
 import {
   cultivarOwner, currentRun, isTried, listParts, newestOf, partRecordKey, promisesRecordKey, readPart, readPromises, readText,
@@ -466,16 +469,25 @@ export async function searchParts(deps: CultivarDeps, c: CallerContext, query: S
   found.sort((a, b) => b.score - a.score || a.part.name.localeCompare(b.part.name));
   const parts: Record<string, unknown>[] = [];
   for (const f of found.slice(0, limit)) parts.push(rowView(f.part, (await holdersOf(deps, f.part.name)).apps, f.matched));
+  // The jobs other apps marked as their own code: a builder about to write one of them by hand
+  // names it with the same job, and that one name is what the same-job sign compares.
+  const { visible } = await visibleAppRefs(deps.storage, actor.ownerGhii);
+  const written = await markedJobsFor(await jobRows(deps), localAccountName(actor.ownerGhii), (app) => visible.has(app), togetherReader(deps),
+    (job, what) => !words.length || scoreCard({ name: job, job: what, use_when: '', not_when: '', entry_points: [] }, words).fits);
   return {
     ok: true,
     data: {
       parts, count: parts.length,
+      written_by_hand: written,
       ...(words.length ? { situation_words: words } : {}),
-      note: parts.length
+      note: (parts.length
         ? 'Read not_when before you take a part: it says where the part does not belong. aimeat_cultivar_get reads one card whole; aimeat_cultivar_take answers the text to copy.'
         : (words.length
           ? 'No part\'s card says it is for this. Say the situation in other words, list everything by leaving situation out, or build it in the app: a part is harvested later, from an app that settled in use.'
-          : 'No parts yet. A part is harvested from an app that settled in real use, with the harvest reading (skill aimeat-cultivar).'),
+          : 'No parts yet. A part is harvested from an app that settled in real use, with the harvest reading (skill aimeat-cultivar).'))
+        + (written.length
+          ? ' written_by_hand lists jobs that apps you can see do in their own code. When you write one of those jobs by hand too, mark your code with the SAME job name: /* cultivar:wrote <job> <your own sentence> */.'
+          : ''),
     },
   };
 }

@@ -18,6 +18,8 @@
  * @structure CULTIVAR_SKILL_ENTRY
  * @usage import { CULTIVAR_SKILL_ENTRY } from './builtin-skills.cultivar.js';
  * @version-history
+ *   v1.3.0 — 2026-12-04 — "When no part does the job": the `cultivar:wrote <job> <sentence>` mark,
+ *     named after the search's `written_by_hand`, which is what the same-job sign reads.
  *   v1.2.0 — 2026-12-04 — cannotJudge(reason) for a promise about the machine, and the same-job
  *     sign is for one other app: a thing three or more apps wrote belongs in the Atelier kit.
  *   v1.1.0 — 2026-12-04 — Section 4: where the app's owner and the node's operator see the same
@@ -72,9 +74,9 @@ Never while an app is being built. A reading is done when one of these is true:
 - The owner asks for it, as with a showpiece that is good from its first versions.
 
 \`aimeat_cultivar_copies { app }\` answers the app's \`sign\`, the node's own reading of the first
-and third case and of a fourth: one other app of the same owner or organism made the same thing by
-hand. A thing three or more apps wrote again lights no sign: it belongs in the Atelier kit, not in
-a part. \`aimeat_cultivar_search { view: "queue" }\` lists the person's apps whose sign is on.
+and third case and of a fourth: another app of the same owner or organism has its own code for the
+same job, as its builder marked it (\`cultivar:wrote\`, section 2).
+\`aimeat_cultivar_search { view: "queue" }\` lists the person's apps whose sign is on.
 
 ### Ask first
 
@@ -94,7 +96,9 @@ The code alone does not say why something was built or how it failed. Gather all
 3. How much it is used (\`aimeat_app_manage\` with action "visitors"), and what the owner says
    went wrong with it over time.
 4. The owner's other apps and their organisms' apps (\`aimeat_app_list\`,
-   \`aimeat_organism_apps\`), to see the same job done twice.
+   \`aimeat_organism_apps\`), to see the same job done twice. The \`cultivar:wrote\` marks in
+   the app's source are its builder's own list of jobs it wrote by hand: start from them, and
+   \`aimeat_cultivar_search\` lists under \`written_by_hand\` the apps that marked the same job.
 5. What the Atelier kit and the node's libraries already offer
    (\`aimeat_handbook_get { tier: "build-app-atelier/kit" }\` and \`"build-app-atelier/lib"\`), so
    you do not lift out something the platform owns, and what Cultivar already holds
@@ -233,6 +237,23 @@ Tell the owner what was offered, in a line, and what you judged to be the app's 
    \`/* cultivar:changed This app never shows a row for a folder, so zipEntries leaves them out. */\`
 5. Publish. The publish answer's \`cultivar\` says which version the app holds and where the
    copy stands. A copy changed without a reason is named there; the publish is not refused.
+6. When the app had its own code for this job, marked \`/* cultivar:wrote <job> ... */\`, the copy
+   replaces that code and the mark goes with it.
+
+### When no part does the job
+
+Write the code in the app, and mark it with one line above it:
+
+\`\`\`js
+/* cultivar:wrote business-id-check Checks a Finnish business ID and its check digit while the person types it. */
+\`\`\`
+
+Name the job after the search: \`written_by_hand\` in the answer of \`aimeat_cultivar_search\` lists
+the jobs other apps you can see have marked. When one of them is the same job, use the same name
+and write your own sentence; when none is, make a short name of lower-case words and hyphens. Two
+apps with one job name are the app sign \`same-job\`: the job was written twice, and a part is
+waiting to be made from it. Mark working code for a job a person can name. Never mark the look,
+the layout or the small helpers every app rewrites.
 
 Never load a part with a script address. A part loaded from an address is a library again, and
 the next version would reach the app without anyone testing it there.

@@ -10,10 +10,9 @@
  *                    it turned out well: a reading is offered
  *     part-leaving   a publish removed a large part of an app in use, or a draft is about to: read
  *                    the version that still holds it
- *     same-job       one other app of the same owner, or of an organism they share, made the same
- *                    thing by hand: the strongest sign that a part exists. A thing three or more
- *                    apps wrote is the builder's kit's and lights nothing, and neither does an
- *                    app's own variant (same-thing.ts has the rule and its measurement)
+ *     same-job       another app of the same owner, or of an organism they share, has its own
+ *                    code for the same job: the strongest sign that a part exists. Read from the
+ *                    `cultivar:wrote` marks the builders' AIs put above such code (same-thing.ts)
  *
  *   WHAT IS NOT A SIGN, because it was measured on 500 versions of eight apps: how many versions an
  *   app has, and how long it has stood without a change. Versions come in bursts, and an app that
@@ -21,8 +20,8 @@
  *
  *   WHERE EACH FACT COMES FROM. Use: the node's own usage rollup (`call.app`, every call tied to
  *   the app, by day). The owner's word: the keep the Design Book records (reasons.ts keptState),
- *   never a finished build. The same job: what each app's builder WROTE in its build notes as made
- *   by hand, matched on the words; the code of the two apps is never compared. A removal: the
+ *   never a finished build. The same job: the `cultivar:wrote <job>` mark a builder's AI put above
+ *   code it wrote for a job no part did, matched on the job's name; the code is never compared. A removal: the
  *   lines of the earlier version that the next one no longer has. That last one only says that
  *   something large left; which part it was is for the reading to say.
  * @structure signFor · signFrom · removalBetween · removalByPublish · removalOfLive · sameThingsOf ·
@@ -30,14 +29,17 @@
  * @usage
  *   const sign = await signFor(deps, { ownerName, ownerGhii, filename }, { liveText, draftText });
  * @version-history
+ *   v1.2.0 — 2026-12-04 — The same-job state reads the `cultivar:wrote` marks by name. The Design
+ *     Book's notes are no longer read: they describe looks, and on a node's real notes they paired
+ *     layout pieces and missed the two apps that each read ZIP files. madeRows is gone.
  *   v1.1.0 — 2026-12-04 — The same-job state reads same-thing.ts: on a node's real notes the first
  *     rule lit the sign on a third of the apps that had notes. sameJob, sameJobFor and sameJobPairs
  *     are gone; sameThingsOf answers all three questions in one pass.
  *   v1.0.0 — 2026-12-04 — Initial.
  */
 import { queryUsageRollupLive, dayNDaysAgo } from '../usage/usage-read.js';
-import { DesignBookReasons, type MadeRow } from '../design-book/reasons.js';
-import { sameThings, type SameJob, type SameThings } from './same-thing.js';
+import { DesignBookReasons } from '../design-book/reasons.js';
+import { jobRows, sameThings, type JobRow, type SameJob, type SameThings } from './same-thing.js';
 import type { CultivarDeps } from './store.js';
 
 export type { SameJob };
@@ -166,11 +168,6 @@ export async function removalOfLive(
   return { version: app.versionNumber, from_version: app.versionNumber - 1, bytes: diff.bytes, of_bytes: diff.of_bytes, at: app.createdAt! };
 }
 
-/** What every app wrote in its build notes as made by hand (the Design Book's shared record). */
-export async function madeRows(deps: CultivarDeps): Promise<MadeRow[]> {
-  return new DesignBookReasons(deps.storage, deps.config).madeRows();
-}
-
 /** A reader of which accounts stand together: the same account, or two that share a closed organism. */
 export function togetherReader(deps: CultivarDeps): (a: string, b: string) => Promise<boolean> {
   const orgs = new Map<string, Promise<Set<string>>>();
@@ -201,11 +198,22 @@ export function togetherReader(deps: CultivarDeps): (a: string, b: string) => Pr
 }
 
 /**
- * Which apps wrote the same thing, over every row of the node: the pairs that light a sign, the
- * things three or more apps wrote, and the app pairs that are variants of one another (same-thing.ts).
+ * Which apps wrote the same job in their own code, by the name their builders marked it with
+ * (same-thing.ts). With `appRef` only that app's jobs are read, and the other apps that marked them.
  */
-export async function sameThingsOf(deps: CultivarDeps, rows?: MadeRow[]): Promise<SameThings> {
-  return sameThings(rows ?? await madeRows(deps), togetherReader(deps));
+export async function sameThingsOf(deps: CultivarDeps, appRef?: string): Promise<SameThings> {
+  let rows: JobRow[];
+  if (appRef) {
+    const mine = await deps.storage.listDependencyEdges({ fromKind: 'app', fromRef: appRef, toKind: 'job' });
+    rows = [];
+    for (const job of new Set(mine.map((e) => e.toName))) {
+      const edges = await deps.storage.listDependencyEdges({ toKind: 'job', toName: job });
+      rows.push(...edges.filter((e) => e.fromKind === 'app').map((e) => ({ app: e.fromRef, job: e.toName, what: e.toVersion ?? '' })));
+    }
+  } else {
+    rows = await jobRows(deps);
+  }
+  return sameThings(rows, togetherReader(deps));
 }
 
 export interface SignInputs {
@@ -225,7 +233,7 @@ export function signFrom(app: string, f: SignInputs): AppSign {
     const other = f.sameJob[0]!;
     return {
       state: 'same-job', facts,
-      says: `${app} made "${other.mine}" by hand, and ${other.app} made "${other.name}": the same job, written twice.`,
+      says: `${app} and ${other.app} each have their own code for one job, "${other.name}": ${other.what}`,
       next: `Read both apps for one part that does this job. ${reading}`,
     };
   }
@@ -264,10 +272,10 @@ export async function signFor(
   texts: { liveText?: string; draftText?: string } = {},
 ): Promise<AppSign> {
   const ref = `${app.ownerName}/${app.filename}`;
-  const [used, kept, rows] = await Promise.all([
+  const [used, kept, same] = await Promise.all([
     weeksUsed(deps, ref),
     new DesignBookReasons(deps.storage, deps.config).keptState(app.ownerGhii, app.filename),
-    madeRows(deps),
+    sameThingsOf(deps, ref),
   ]);
   let removed: Removal | undefined = used.lately
     ? await removalOfLive(deps, { ownerGaii: app.ownerGhii, filename: app.filename, versionNumber: app.versionNumber, ...(app.createdAt ? { createdAt: app.createdAt } : {}) }, texts.liveText)
@@ -278,5 +286,5 @@ export async function signFor(
     if (diff && isLarge(diff)) removed = { version: null, from_version: app.versionNumber, bytes: diff.bytes, of_bytes: diff.of_bytes, at: new Date().toISOString() };
   }
   const ageDays = app.firstPublishedAt ? Math.floor((Date.now() - Date.parse(app.firstPublishedAt)) / 86_400_000) : 0;
-  return signFrom(ref, { used, kept: kept.kept, ageDays, ...(removed ? { removed } : {}), sameJob: (await sameThingsOf(deps, rows)).byApp.get(ref) ?? [] });
+  return signFrom(ref, { used, kept: kept.kept, ageDays, ...(removed ? { removed } : {}), sameJob: same.byApp.get(ref) ?? [] });
 }

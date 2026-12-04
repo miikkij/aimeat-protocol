@@ -8,14 +8,15 @@
  *   holds a copy would read as changed, so the algorithm is not free to drift.
  * @usage cd aimeat && pnpm vitest run test/unit/cultivar-marks.test.ts
  * @version-history
+ *   v1.1.0 — 2026-12-04 — The `cultivar:wrote` mark (jobsIn).
  *   v1.0.0 — 2026-12-04 — Initial.
  */
 import { describe, it, expect } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { blocksIn, hashOf, normalise, wrapInMarks, MAX_BLOCKS_PER_SOURCE } from '../../src/services/cultivar/marks.js';
-import { extractPartCopies } from '../../src/services/dependency-map.js';
+import { blocksIn, hashOf, jobsIn, normalise, wrapInMarks, MAX_BLOCKS_PER_SOURCE, MAX_JOB_SENTENCE } from '../../src/services/cultivar/marks.js';
+import { extractDependencies, extractPartCopies } from '../../src/services/dependency-map.js';
 
 const fx = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'fixtures', 'cultivar');
 const v1 = fs.readFileSync(path.join(fx, 'zip-read.v1.part.txt'), 'utf8');
@@ -109,5 +110,32 @@ describe('what the dependency map records for an app', () => {
 
   it('one row per part, by the copy that most needs a look', () => {
     expect(extractPartCopies(page(v1) + page(changed))).toEqual([{ name: 'zip-read', taken: '968b68544a2f', state: 'copy-unexplained' }]);
+  });
+});
+
+describe('a job the own code of an app does, as its builder marked it', () => {
+  it('reads the job name and the sentence of each mark, once per job', () => {
+    const src = `<script>
+  /* cultivar:wrote business-id-check Checks a Finnish business ID
+     and its check digit. */
+  function check() {}
+  /* cultivar:wrote invoice-total Adds up the rows of an invoice. */
+  /* cultivar:wrote business-id-check A second mark of the same job. */
+</script>`;
+    expect(jobsIn(src)).toEqual([
+      { job: 'business-id-check', what: 'Checks a Finnish business ID and its check digit.' },
+      { job: 'invoice-total', what: 'Adds up the rows of an invoice.' },
+    ]);
+  });
+
+  it('skips a mark with no sentence or a name that is no job name, and cuts a long sentence', () => {
+    expect(jobsIn('/* cultivar:wrote lonely */ /* cultivar:wrote Bad_Name Does things. */')).toEqual([]);
+    const long = jobsIn(`/* cultivar:wrote long-one ${'word '.repeat(200)}*/`)[0]!;
+    expect(long.what.length).toBe(MAX_JOB_SENTENCE);
+  });
+
+  it('the dependency map carries the jobs beside the copies', () => {
+    const found = extractDependencies('<script>/* cultivar:wrote invoice-total Adds up the rows of an invoice. */</script>');
+    expect(found.jobs).toEqual([{ job: 'invoice-total', what: 'Adds up the rows of an invoice.' }]);
   });
 });
