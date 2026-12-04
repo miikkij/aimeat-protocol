@@ -24,6 +24,8 @@
  *   import { pullPackage } from './package-pull.js';
  *   const out = await pullPackage({ storage, config, peers }, caller, { groupId, nodeId });
  * @version-history
+ *   v1.10.0 — 2026-12-04 — A pull over a package the caller publishes here themselves is refused (409
+ *     OWN_PACKAGE) before anything is fetched: it wrote a new version into their own group.
  *   v1.9.0 — 2026-12-03 — `repository: true` pulls from the package repository the node's settings name
  *     (catalogue/default-repository.ts), with federation off too, and a refresh of a copy from it passes
  *     the federation switch the same way. A signed request a repository refuses with 401 or 403 is asked
@@ -309,6 +311,15 @@ export async function pullPackage(
     // 4. What is already here, and whether this may be written at all — BEFORE the download.
     const localGroupId = `${groupId.split('::')[0]}::${caller.owner}`;
     const existing = await getPackageFor(storage, localGroupId, caller.owner);
+    // The caller publishes a package of this name here themselves: a pull would write a new version
+    // into their own group and turn it into a copy. On a node that is its own repository that group is
+    // the very source, and the new private version hid the package from everyone else (2026-12-04).
+    if (existing && !existing.upstream && existing.author === caller.owner) {
+        return {
+            ok: false, status: 409, code: 'OWN_PACKAGE',
+            message: `You publish ${localGroupId} on this node yourself, so nothing is pulled over it. Install it as it is.`,
+        };
+    }
     if (existing?.upstream && existing.upstream.node !== source.nodeId) {
         return {
             ok: false, status: 409, code: 'CONFLICT',

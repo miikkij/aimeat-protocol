@@ -206,6 +206,20 @@ await test('SET: the second person installs a set from the catalogue with federa
     assert(mine.status === 200 && mine.body.data?.upstream?.node === nodeId, `the part's copy: ${mine.status} ${JSON.stringify(mine.body?.data?.upstream ?? mine.body?.error)}`);
 });
 
+// On a node that is its own repository the author's own Install pulled the group onto itself as a new
+// private version, and everyone else's pull then answered 404 (package-pull.ts, 2026-12-04).
+await test('OWN: the author pulling their own package is refused with 409 OWN_PACKAGE, and nothing is written over it', async () => {
+    const before = await call('GET', `/v1/packages/${encodeURIComponent(groupId)}/versions`, op.token);
+    const own = await call('POST', '/v1/federation/packages/pull', op.token, { group_id: groupId, repository: true });
+    assert(own.status === 409 && own.body.error?.code === 'OWN_PACKAGE', `own pull: ${own.status} ${JSON.stringify(own.body?.error)}`);
+    const after = await call('GET', `/v1/packages/${encodeURIComponent(groupId)}/versions`, op.token);
+    const count = (r: { body: Body }) => (r.body.data?.versions ?? r.body.data ?? []).length;
+    assert(count(after) === count(before), `versions: ${count(before)} → ${count(after)}`);
+    const other = await call('POST', '/v1/federation/packages/pull', bob.token, { group_id: groupId, repository: true });
+    // Bob pulled the newest version in the UPDATE tests above, so the pull reaches the source and finds nothing newer.
+    assert(other.status === 200 && other.body.data?.reason === 'not_newer', `POSITIVE CONTROL, another person still reads it: ${other.status} ${JSON.stringify(other.body?.error ?? other.body?.data)}`);
+});
+
 // The picture route takes an entry and a number, never an address (catalogue-pictures.ts). The entry's
 // one picture is on example.org, which answers no PNG, so the route reaches the fetch and says so.
 await test('PICTURE: no sign-in needed; an unknown entry or number is 404, a named picture that is no PNG is 502', async () => {

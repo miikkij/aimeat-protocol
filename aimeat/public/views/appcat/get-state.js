@@ -159,8 +159,13 @@ export function useGetApps({ active, me, say }) {
 
   /** The pull: the reader's own copy of the entry, current with the repository. */
   const pull = async (e) => {
-    const r = await pkgService.pullPackage({ group_id: e.group_id, repository: true });
-    if (!r?.ok) throw r;
+    // The reader publishes a package of this name here themselves (409 OWN_PACKAGE): nothing is pulled
+    // over it, and their own package is the one to install.
+    const own = (err) => refusalCode(err) === 'OWN_PACKAGE';
+    let r;
+    try { r = await pkgService.pullPackage({ group_id: e.group_id, repository: true }); }
+    catch (err) { if (own(err)) return localOf(e, me); throw err; }
+    if (!r?.ok) { if (own(r)) return localOf(e, me); throw r; }
     return r.data?.package?.packageGroupId || localOf(e, me);
   };
 

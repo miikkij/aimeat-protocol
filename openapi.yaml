@@ -67784,7 +67784,7 @@ paths:
         '404':
           description: That node does not serve a package by that name that this caller may read
         '409':
-          description: A name conflict, or the source is signing with a different key than the pinned one
+          description: A name conflict, the source is signing with a different key than the pinned one, or OWN_PACKAGE (the caller publishes a package of this name here themselves; install that one)
         '413':
           description: Over this node's package size or per-author limit
         '502':
