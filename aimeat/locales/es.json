@@ -11270,7 +11270,7 @@
   "accesspage.scope.capability.write": "ofrece servicios en tu nombre",
   "accesspage.scope.organism.write": "crea espacios compartidos y escribe en ellos",
   "accesspage.scope.organism.invite": "invita personas a tus espacios compartidos",
-  "accesspage.scope.packages.write": "instala paquetes por ti",
+  "accesspage.scope.packages.write": "publica e instala paquetes por ti",
   "accesspage.scope.packages.install-code": "instala paquetes con código sin preguntarte cada vez",
   "dwpage.titleSub": "qué posees y quién tiene acceso",
   "dwpage.loading": "Cargando…",

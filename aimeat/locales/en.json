@@ -11760,7 +11760,7 @@
   "accesspage.scope.capability.write": "offers services in your name",
   "accesspage.scope.organism.write": "creates shared spaces and writes in them",
   "accesspage.scope.organism.invite": "invites people into your shared spaces",
-  "accesspage.scope.packages.write": "installs packages for you",
+  "accesspage.scope.packages.write": "publishes and installs packages for you",
   "accesspage.scope.packages.install-code": "installs packages with code without asking you each time",
   "dwpage.titleSub": "what you own and who has access to it",
   "dwpage.loading": "Loading…",

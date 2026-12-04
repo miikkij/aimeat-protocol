@@ -12526,7 +12526,7 @@
   "accesspage.scope.capability.write": "tarjoaa palveluja nimissäsi",
   "accesspage.scope.organism.write": "luo jaettuja tiloja ja kirjoittaa niihin",
   "accesspage.scope.organism.invite": "kutsuu ihmisiä jaettuihin tiloihisi",
-  "accesspage.scope.packages.write": "asentaa paketteja puolestasi",
+  "accesspage.scope.packages.write": "julkaisee ja asentaa paketteja puolestasi",
   "accesspage.scope.packages.install-code": "asentaa koodia sisältäviä paketteja kysymättä sinulta joka kerta",
   "dwpage.titleSub": "mitä omistat ja kuka siihen pääsee",
   "dwpage.loading": "Ladataan…",
