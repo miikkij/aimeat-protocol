@@ -163,7 +163,7 @@
           { "id": "ap-build", "num": "", "labelKey": "appspage.secBuild" },
           { "id": "ap-builders", "num": "", "labelKey": "appspage.secBuilders" }
         ] },
-        { "id": "packages", "labelKey": "profile.tabs.getApps", "sections": [
+        { "id": "packages", "labelKey": "profile.tabs.packages", "sections": [
           { "id": "pk-installed", "num": "01", "labelKey": "pkpage.secInstalled" },
           { "id": "pk-offers", "num": "02", "labelKey": "pkpage.secOffers" },
           { "id": "pk-own", "num": "03", "labelKey": "pkpage.secOwn" },
