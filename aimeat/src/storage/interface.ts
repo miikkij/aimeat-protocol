@@ -13,6 +13,8 @@
  *   - Storage interface: the full CRUD surface aggregated from the per-domain repositories
  *
  * @version-history
+ *   2026-12-04 — PackageDistributionRepository: AIMEAT groups on a package repository, in their own
+ *     tables (types/package-distribution.ts).
  *   2026-12-01 — AppDomainRepository: an app's own domains, in their own table (types/app-domains.ts).
  *   2026-11-20 — ValueRepository: what happened to the records an AI made, per record and per day
  *     (types/value.ts).
@@ -85,6 +87,7 @@ export * from './types/agent-v2-tasks.js';
 export * from './types/ai-provenance.js';
 export * from './types/app-parties.js';
 export * from './types/app-domains.js';
+export * from './types/package-distribution.js';
 export * from './types/ai-decisions.js';
 export * from './types/content-labels.js';
 export * from './types/classification-audit.js';
@@ -180,6 +183,7 @@ import type { SecretShareRepository } from './repositories/secret-share.reposito
 import type { HelpRepository } from './repositories/help.repository.js';
 import type { AppPartyRepository } from './repositories/app-party.repository.js';
 import type { AppDomainRepository } from './repositories/app-domain.repository.js';
+import type { PackageDistributionRepository } from './repositories/package-distribution.repository.js';
 
 export interface Storage extends
   OwnerRepository, AgentRepository, MemoryRepository, MemoryTallyRepository, MemoryShapeRepository, ValueRepository,
@@ -231,6 +235,7 @@ export interface Storage extends
   HelpRepository,
   AppPartyRepository,
   AppDomainRepository,
+  PackageDistributionRepository,
   StatsRepository {
   /**
    * Run `fn` inside ONE database transaction: every storage call made underneath it commits together

@@ -31,6 +31,8 @@
  * @usage
  *   for (const rule of ERASED_ACCOUNT_RECORDS) { … rule.pg or rule.sqlite, rule.column, rule.action }
  * @version-history
+ *   v1.5.0 — 2026-12-04 — An AIMEAT group's owner, its maker and who added a member, pseudonymised:
+ *     the group stays for its members, and the next holder of the name does not own it.
  *   v1.4.0 — 2026-11-27 — Package.author, pseudonymised: the next holder of an account name is no
  *     longer the author of the erased person's packages (secaudit2026nov26).
  *   v1.3.0 — 2026-11-08 — The person's receiver principals (`receiver:<name>/<receiver>@<node>`), found
@@ -99,6 +101,11 @@ export const ERASED_ACCOUNT_RECORDS: readonly ErasedAccountRecordRule[] = [
   { pg: 'Package', sqlite: 'packages', column: 'author', action: 'pseudonymise' },
   { pg: 'TemplateDiscussion', sqlite: 'template_discussions', column: 'authorGhii', action: 'pseudonymise' },
   { pg: 'TemplateReview', sqlite: 'template_reviews', column: 'authorGhii', action: 'pseudonymise' },
+  // An AIMEAT group outlives its owner: its members keep the packages distributed to them
+  // (services/packages/distribution/), and only an operator changes the group after the erasure.
+  { pg: 'PackageDistributionGroup', sqlite: 'package_distribution_groups', column: 'ownerRef', action: 'pseudonymise' },
+  { pg: 'PackageDistributionGroup', sqlite: 'package_distribution_groups', column: 'createdBy', action: 'pseudonymise' },
+  { pg: 'PackageDistributionMember', sqlite: 'package_distribution_members', column: 'addedBy', action: 'pseudonymise' },
   // An installation is the account's own.
   { pg: 'PackageInstance', sqlite: 'package_instances', column: 'ownerGhii', action: 'delete' },
   // Shared published resources: the creator's identity must not pass to the next holder of the name.

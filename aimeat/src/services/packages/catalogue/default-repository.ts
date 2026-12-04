@@ -18,9 +18,13 @@
  *
  *   EACH ENTRY'S STATE is the reader's own: whether they hold a copy pulled from this repository,
  *   whether it is installed, and whether the repository has a newer version than the copy.
- * @structure DefaultRepository · defaultRepository(config) · fetchCatalogue(deps) · catalogueFor(deps, owner)
+ * @structure DefaultRepository · Distribution · CatalogueView · defaultRepository(config) · fetchCatalogue(deps) ·
+ *   fetchPrivateListing(deps, repo) · catalogueFor(deps, owner) · catalogueLine(e) · forgetCatalogue()
  * @usage const view = await catalogueFor({ storage, config }, owner);
  * @version-history
+ *   v1.3.0 — 2026-12-04 — The private packages the repository serves this AIMEAT come after the public
+ *     catalogue, from its signed listing, each with `distribution` (wish-private-packages-distributed-
+ *     to-aimeat-groups-seen-in-get-ap, D).
  *   v1.2.0 — 2026-12-04 — A set's state: `set_installed` when the record its install keeps names a
  *     package, and an update when the repository has a newer version; a set has no instance of its
  *     own, so it read "not installed" after every install.
@@ -38,6 +42,9 @@ import { bundleOfPackage } from '../../install/set-spec.js';
 import { appliedRecordKey, RECORD_SPEC } from '../../install/set-record-key.js';
 import { NS_INSTALL_SETS } from '../../install/set-trust.js';
 import type { CatalogueEntry } from './catalogue-listing.js';
+import { signedPackageHeaders } from '../peer/package-node-auth.js';
+import { noticeDistributions } from '../distribution/distribution-notices.js';
+import { logger } from '../../../utils/logger.js';
 
 export interface DefaultRepository {
     url: string;
@@ -119,6 +126,111 @@ export async function fetchCatalogue(deps: Deps, opts: { now?: number; fresh?: b
     return { ok: true, repository: repo, entries };
 }
 
+/** How this AIMEAT holds a private package, as the repository's signed listing says. */
+export interface Distribution {
+    /** `bought` through a seller, or `distributed` to this AIMEAT by an AIMEAT group. */
+    source: 'bought' | 'distributed';
+    /** Versions made after this are not served to this AIMEAT; null while the updates continue. */
+    updates_until: string | null;
+}
+
+type PrivateEntry = CatalogueEntry & { distribution: Distribution };
+
+// process-local: a second process reads the signed listing once more within five minutes; the same rows come back.
+const privateLists = new Map<string, { at: number; entries: PrivateEntry[] }>();
+
+/** A private row of the signed listing as a catalogue entry, or null when it is not one. */
+function privateEntryOf(v: unknown): PrivateEntry | null {
+    const r = v as Record<string, unknown> | null;
+    if (!r || r.visibility !== 'private' || typeof r.group_id !== 'string' || !r.group_id.includes('::')
+        || typeof r.name !== 'string' || typeof r.version !== 'string') return null;
+    const str = (x: unknown, d = ''): string => (typeof x === 'string' ? x : d);
+    return {
+        group_id: r.group_id, name: r.name, version: r.version, published_at: str(r.published_at),
+        changelog: str(r.changelog), description: str(r.description), category: str(r.category, 'other'),
+        // A private package with no catalogue fields is shown with its name and description
+        // (Jouni, 4.12.2026, decision 5): it was distributed to this AIMEAT, so it can be installed.
+        catalog: r.catalog && typeof r.catalog === 'object' ? r.catalog as CatalogueEntry['catalog'] : null,
+        parts: Array.isArray(r.parts) ? r.parts as CatalogueEntry['parts'] : [],
+        price: null,
+        ...(Array.isArray(r.includes) ? { includes: (r.includes as unknown[]).filter((x): x is string => typeof x === 'string') } : {}),
+        distribution: {
+            source: r.source === 'bought' ? 'bought' : 'distributed',
+            updates_until: typeof r.updates_until === 'string' ? r.updates_until : null,
+        },
+    };
+}
+
+/**
+ * The private packages the repository serves this AIMEAT: its signed listing (GET
+ * /v1/federation/packages there, signed as this node), each row with its catalogue fields. An AIMEAT
+ * the repository holds in no group is refused there, which reads as no private packages. Called after
+ * fetchCatalogue, which checked the repository's card against the configured key.
+ */
+export async function fetchPrivateListing(deps: Deps, repo: DefaultRepository, opts: { now?: number; fresh?: boolean } = {}): Promise<
+    { ok: true; entries: PrivateEntry[] } | Fail
+> {
+    const now = opts.now ?? Date.now();
+    const cached = privateLists.get(repo.url);
+    if (cached && !opts.fresh && now - cached.at < LIST_TTL_MS) return { ok: true, entries: cached.entries };
+    const timeoutMs = deps.config.federationTimeoutMs ?? 10_000;
+    let res: Response;
+    try {
+        res = await safeFetch(`${repo.url}/v1/federation/packages`, {
+            headers: await signedPackageHeaders(deps.storage, deps.config, '*', repo.nodeId),
+            signal: AbortSignal.timeout(timeoutMs),
+        });
+    } catch (err) {
+        return { ok: false, status: 502, code: 'REPOSITORY_UNREACHABLE', message: `The package repository at ${repo.url} did not answer (${String(err).slice(0, 160)}).` };
+    }
+    if (res.status === 401 || res.status === 403 || res.status === 404) {
+        // Not a peer there, or no repository role: nothing is distributed to this AIMEAT.
+        await readBodyCapped(res, 64 * 1024);   // the status is the answer; the body is only released
+        privateLists.set(repo.url, { at: now, entries: [] });
+        return { ok: true, entries: [] };
+    }
+    if (!res.ok) {
+        await readBodyCapped(res, 64 * 1024);   // the status is the answer; the body is only released
+        return { ok: false, status: 502, code: 'REPOSITORY_UNREACHABLE', message: `The package repository at ${repo.url} answered ${res.status}.` };
+    }
+    const raw = await readBodyCapped(res, MAX_LIST_BYTES);
+    if (!raw) return { ok: false, status: 502, code: 'REPOSITORY_UNREACHABLE', message: 'The signed listing is larger than this node reads.' };
+    let entries: PrivateEntry[];
+    try {
+        const body = JSON.parse(raw.toString('utf8')) as { data?: { packages?: unknown } };
+        entries = (Array.isArray(body?.data?.packages) ? body.data.packages : []).map(privateEntryOf)
+            .filter((e): e is PrivateEntry => e !== null);
+    } catch (err) {
+        return { ok: false, status: 502, code: 'REPOSITORY_UNREACHABLE', message: `The signed listing is not JSON: ${String(err).slice(0, 120)}` };
+    }
+    privateLists.set(repo.url, { at: now, entries });
+    return { ok: true, entries };
+}
+
+/** How this AIMEAT holds a private package of the default repository, or null when it is not one. */
+export async function distributionOf(deps: Deps, groupId: string): Promise<Distribution | null> {
+    const read = await fetchCatalogue(deps);
+    if (!read.ok) return null;
+    const priv = await fetchPrivateListing(deps, read.repository);
+    return priv.ok ? priv.entries.find(e => e.group_id === groupId)?.distribution ?? null : null;
+}
+
+/**
+ * The daily check: read the signed listing again and tell this AIMEAT's operators what is new, ending
+ * or ended (distribution-notices.ts). Never throws; a repository that does not answer is tried tomorrow.
+ */
+export async function checkDistributedPackages(deps: Deps): Promise<number> {
+    try {
+        const read = await fetchCatalogue(deps, { fresh: true });
+        if (!read.ok) return 0;
+        const priv = await fetchPrivateListing(deps, read.repository, { fresh: true });
+        return priv.ok && priv.entries.length ? await noticeDistributions(deps, priv.entries) : 0;
+    } catch (err) {
+        logger.warn('The daily check of the distributed packages stopped', { error: String(err) });
+        return 0;
+    }
+}
+
 /** An entry the Apps view can show: a package with its catalogue fields. A repository of an older
  *  version lists packages without them too (a node's reference packages), and those are left out. */
 function isEntry(v: unknown): v is CatalogueEntry {
@@ -141,14 +253,31 @@ export interface CatalogueState {
     update_available: boolean;
 }
 
-/** The catalogue with each entry's state for `owner`. */
+export type CatalogueView = CatalogueEntry & { state: CatalogueState; distribution?: Distribution };
+
+/**
+ * The catalogue with each entry's state for `owner`: the repository's public catalogue, and after it the
+ * private packages the repository serves this AIMEAT, each with `distribution` (how it is held and until
+ * when it gets updates). A failed read of the private ones leaves the public catalogue standing and
+ * names the failure in `private_error`.
+ */
 export async function catalogueFor(deps: Deps, owner: string, opts: { now?: number; fresh?: boolean } = {}): Promise<
-    { ok: true; repository: { url: string; node_id: string }; entries: Array<CatalogueEntry & { state: CatalogueState }> } | Fail
+    { ok: true; repository: { url: string; node_id: string }; entries: CatalogueView[]; private_error?: string } | Fail
 > {
     const read = await fetchCatalogue(deps, opts);
     if (!read.ok) return read;
-    const entries: Array<CatalogueEntry & { state: CatalogueState }> = [];
-    for (const e of read.entries) {
+    const priv = await fetchPrivateListing(deps, read.repository, opts);
+    // What is new in them is told to this AIMEAT's operators once (distribution-notices.ts).
+    if (priv.ok && priv.entries.length) {
+        await noticeDistributions(deps, priv.entries)
+            .catch(err => logger.warn('Could not tell the operators about the distributed packages', { error: String(err) }));
+    }
+    const listed = new Set(read.entries.map(e => e.group_id));
+    const all: Array<CatalogueEntry & { distribution?: Distribution }> = [
+        ...read.entries, ...(priv.ok ? priv.entries.filter(e => !listed.has(e.group_id)) : []),
+    ];
+    const entries: CatalogueView[] = [];
+    for (const e of all) {
         const localGroupId = `${e.group_id.split('::')[0]}::${owner}`;
         const copy = await getPackageFor(deps.storage, localGroupId, owner);
         const fromHere = copy?.upstream && copy.upstream.node === read.repository.nodeId && copy.upstream.groupId === e.group_id ? copy : null;
@@ -176,7 +305,10 @@ export async function catalogueFor(deps: Deps, owner: string, opts: { now?: numb
             },
         });
     }
-    return { ok: true, repository: { url: read.repository.url, node_id: read.repository.nodeId }, entries };
+    return {
+        ok: true, repository: { url: read.repository.url, node_id: read.repository.nodeId }, entries,
+        ...(priv.ok ? {} : { private_error: priv.message }),
+    };
 }
 
 /**
@@ -184,8 +316,9 @@ export async function catalogueFor(deps: Deps, owner: string, opts: { now?: numb
  * where the reader stands, without the long presentation and the data maps, which one entry asked by
  * its group id carries in full.
  */
-export function catalogueLine(e: CatalogueEntry & { state: CatalogueState }): Record<string, unknown> {
+export function catalogueLine(e: CatalogueView): Record<string, unknown> {
     return {
+        ...(e.distribution ? { distribution: e.distribution } : {}),
         group_id: e.group_id, name: e.catalog?.name ?? e.name, summary: e.catalog?.summary ?? e.description,
         version: e.version, category: e.catalog?.category ?? e.category, audience: e.catalog?.audience ?? [],
         requires: (e.catalog?.requires ?? []).map(r => ({ kind: r.kind, ...(r.name ? { name: r.name } : {}), why: r.why.en })),
@@ -197,4 +330,5 @@ export function catalogueLine(e: CatalogueEntry & { state: CatalogueState }): Re
 export function forgetCatalogue(): void {
     cards.clear();
     lists.clear();
+    privateLists.clear();
 }

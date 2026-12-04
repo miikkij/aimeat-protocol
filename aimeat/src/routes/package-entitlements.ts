@@ -11,6 +11,8 @@
  *   GET /v1/federation/packages (signed by the calling node) · GET /v1/packages/:groupId/config-needs
  *   · POST /v1/package-entitlements/:nodeId/rebind
  * @version-history
+ *   2026-12-04 — The signed listing's private rows carry the catalogue fields and how the node holds
+ *     each (`source`), for the node's Get apps (wish-private-packages-distributed-to-aimeat-groups-seen-in-get-ap).
  *   2026-11-28 — The rebind body is checked by PackageGrantRebindSchema through validateBody, its
  *     public_key and url bounded from models/input-limits.ts (secaudit2026nov26).
  *   2026-11-28 — A grant is bound to its node's key: the grant list names each grant's key state, the
@@ -30,7 +32,8 @@
  */
 import type { Router } from 'express';
 import type { AimeatConfig } from '../config.js';
-import type { Storage } from '../storage/interface.js';
+import type { Storage, PackageRecord } from '../storage/interface.js';
+import { catalogueEntryOf } from '../services/packages/catalogue/catalogue-listing.js';
 import type { PeerInfo } from '../services/federation.js';
 import { requireAuth, requireScope, requireLocalSession } from '../auth/middleware.js';
 import { success, error } from '../middleware/envelope.js';
@@ -127,6 +130,8 @@ export function registerPackageEntitlementRoutes(
         const includePublic = peers.get(who.nodeId)?.shareCatalogue !== false;
         // A seller's address, from this node's peer table, tells the customer node where to renew.
         const urlOf = (nodeId: string): string | undefined => peers.get(nodeId)?.url;
-        res.json(success(config.nodeId, { node: config.nodeId, packages: await repositoryListing(storage, who.nodeId, { includePublic, urlOf, nodeKey: who.publicKey }) }));
+        // A private row carries the catalogue fields, so the node's Get apps shows it as a public entry.
+        const entryOf = (pkg: PackageRecord) => catalogueEntryOf(storage, pkg, { price: false });
+        res.json(success(config.nodeId, { node: config.nodeId, packages: await repositoryListing(storage, who.nodeId, { includePublic, urlOf, nodeKey: who.publicKey, entryOf }) }));
     });
 }

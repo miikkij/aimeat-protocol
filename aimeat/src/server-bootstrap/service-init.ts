@@ -11,6 +11,9 @@
  *   shared service handles consumed by route mounting.
  * @usage const services = await initializeServices(config, storage);
  * @version-history
+ *   2026-12-04 — The daily package-peer-cleanup also writes every package grant again from the AIMEAT groups.
+ *     The daily package-upstream-check tells the operators about the private packages the default
+ *     repository serves this AIMEAT, and runs with federation off when a default repository is set.
  *   2026-11-26 — scheduleOwnerExports: the data export queue and its hourly sweep (services/owner-export/runner.ts).
  *   2026-11-24 — After the stored peers load, the Core FED-16 step names the peers whose sign-in checks
  *     stopped, from the same rows (services/federation/signin-permission-step.ts).
@@ -504,8 +507,14 @@ export async function initializeServices(
   // The daily package update check needs the peers, so its handler is registered here rather than
   // with the other core handlers above (services/packages/peer/package-upstream-refresh.ts).
   scheduler.registerCoreHandler('package-upstream-check', async () => {
-    // With federation off, the repository an install set named is still checked (install-set-trust.ts).
-    if (!config.packageFederationEnabled) {
+    // The private packages the default repository serves this AIMEAT: what is new, ending or ended is
+    // told to the operators (services/packages/distribution/distribution-notices.ts).
+    const { checkDistributedPackages, defaultRepository } = await import('../services/packages/catalogue/default-repository.js');
+    const repo = defaultRepository(config);
+    if (repo) await checkDistributedPackages({ storage, config });
+    // With federation off, the repository an install set named, and the default repository, are still
+    // checked (install-set-trust.ts; package-pull.ts passes a copy from the default repository).
+    if (!config.packageFederationEnabled && !repo) {
       const { installSetRepositories } = await import('../services/install/set-trust.js');
       if ((await installSetRepositories(storage)).size === 0) return;
     }
@@ -536,6 +545,10 @@ export async function initializeServices(
     const { cleanupPackagePeers } = await import('../services/packages/peer/package-peer-limits.js');
     const removed = await cleanupPackagePeers({ storage, config, peers });
     if (removed.length > 0) logger.info(`Package peer cleanup: removed ${removed.length} unused packages-only peer(s): ${removed.join(', ')}`);
+    // Every grant written again from the AIMEAT groups: an end of updates a group change wrote before a
+    // stop reaches the grants here (services/packages/distribution/distribution-grants.ts).
+    const { reconcileAllGrants } = await import('../services/packages/distribution/distribution-grants.js');
+    await reconcileAllGrants(storage);
   });
 
   // The install set a new customer node applies at start-up (AIMEAT_INSTALL_SET). It needs the peers

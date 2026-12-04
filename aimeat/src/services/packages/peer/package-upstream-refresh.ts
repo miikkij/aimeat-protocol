@@ -25,6 +25,8 @@
  * @usage
  *   const outcomes = await refreshInstalledPackages({ storage, config, peers }, { owner }, { notify: false });
  * @version-history
+ *   2026-12-04 — The end of updates of a package distributed to this AIMEAT (not bought) is told without
+ *     a renewal (package_distribution_updates_ended).
  *   2026-11-10 — The update notices open the package they are about (packageLink); a renewal sold elsewhere still opens the seller (wish-ilmoitus-vie-jonnekin-ja-sen-tekstin-voi-kopioida).
  *   2026-11-04 — The running scheduler is read from nodeContext() (services/node-context.ts) in place of
  *     getActiveScheduler (codebase analysis 2026-11-03, item D-i).
@@ -58,6 +60,7 @@ import { stripTrailingSlashes } from '../../../utils/url-validator.js';
 import { firstNoticeFor } from '../compose/package-notices.js';
 import { actOnWithdrawn } from '../compose/package-withdrawals.js';
 import { nodeContext } from '../../node/context.js';
+import { distributionOf } from '../catalogue/default-repository.js';
 
 
 /** What the owner reads when the update service has ended. */
@@ -175,7 +178,15 @@ async function refreshOne(
         // the moment they decide whether to renew it, and "answered 403" told them nothing.
         if (opts.notify && await firstNoticeFor(storage, inst.id, UPDATES_ENDED_NOTICE)) {
             const ownerGhii = await resolveGhii(storage, inst.owner, config);
-            await notify(storage, ownerGhii, {
+            // A package distributed to this AIMEAT (not bought) has no update service to renew.
+            const distributed = (await distributionOf({ storage, config }, upstreamGroupId))?.source === 'distributed';
+            await notify(storage, ownerGhii, distributed ? {
+                type: 'package_updates_ended',
+                title: `Updates for ${inst.label} have ended`,
+                body: `${inst.label} keeps working as it is. This AIMEAT gets no new versions of it.`,
+                link: packageLink(inst.packageGroupId),
+                i18n: { key: 'package_distribution_updates_ended', vars: { label: inst.label } },
+            } : {
                 type: 'package_updates_ended',
                 title: `The update service for ${inst.label} has ended`,
                 body: `${inst.label} keeps working as it is. New versions come again when you renew the update service.`,

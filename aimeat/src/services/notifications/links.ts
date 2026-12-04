@@ -6,9 +6,10 @@
  *   one of its workspaces, a package, a data product, one item a Settings page opens by id. Each
  *   shape is one the target page reads (named per function), so a press opens the thing the notice
  *   is about and not the list it sits in. A notice about a list keeps the list's own address.
- * @structure organismLink · packageLink · sharedDataLink · openItemLink
+ * @structure organismLink · getAppsLink · packageLink · sharedDataLink · openItemLink
  * @usage link: organismLink(org.id, ws)
  * @version-history
+ *   v1.1.0 — 2026-12-04 — getAppsLink: one entry's page in Get apps, for a package distributed to this AIMEAT.
  *   v1.0.0 — 2026-11-10 — Initial (wish-ilmoitus-vie-jonnekin-ja-sen-tekstin-voi-kopioida): a press on
  *     a shared-place, package or data-product notice opened the list, often the page the person was on.
  */
@@ -21,6 +22,11 @@ export function organismLink(orgId: string, ws?: string | null): string {
 }
 
 /** One package by its group id: the Packages page reads ?package= (packages-tab.js). */
+/** One entry's own page in Get apps (public/views/appcat.js, ?view=get&entry=). */
+export function getAppsLink(groupId: string): string {
+  return `/v1/appcat?view=get&entry=${enc(groupId)}`;
+}
+
 export function packageLink(groupId: string): string {
   return `/v1/profile?tab=packages&package=${enc(groupId)}`;
 }

@@ -5,6 +5,8 @@
  *   for the capabilities its approval showed; an aliased or computed call and the raw `__*` host
  *   functions get nothing. PKG-4: the package approval and the grant read an app's scopes the same way.
  * @version-history
+ *   v1.3.0 — 2026-12-04 — The fake stores carry the AIMEAT group tables (groupTables): a grant is written
+ *     through a one-member group. The assertions are unchanged.
  *   v1.2.0 — 2026-11-28 — The granted nodes are peers, because a grant is bound to its node's key, and a
  *     verified package request answers the key it verified with (secaudit2026nov26).
  *   v1.1.0 — 2026-10-10 — An owner account named "startup" is not the start-up apply (secaudit 2026-10-10, I18).
@@ -29,6 +31,8 @@ import { peerCarriesAgents } from '../../src/services/federation.js';
 import { signedPackageHeaders, verifyPackageNode } from '../../src/services/packages/peer/package-node-auth.js';
 import { generateKeyPair } from '../../src/auth/keypair.js';
 import type { PackageRecord } from '../../src/storage/interface.js';
+import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
+import { packageDistributionMethods } from '../../src/storage/providers/sqlite/methods/package-distribution.js';
 
 const config = {
     nodeId: 'test-node',
@@ -124,11 +128,21 @@ export default async function (ctx) {
     });
 });
 
+/**
+ * The AIMEAT group tables, from a real in-memory SQLite store: a grant is written through a one-member
+ * group (services/packages/distribution/), and the grant records stay each test's own map.
+ */
+function groupTables(): Record<string, (...a: unknown[]) => unknown> {
+    const sql = new SqliteStorage(':memory:') as unknown as Record<string, (...a: unknown[]) => unknown>;
+    return Object.fromEntries(Object.keys(packageDistributionMethods).map(n => [n, (...a: unknown[]) => sql[n](...a)]));
+}
+
 describe('PKG-2: a sale onto a grant another seller or the author made keeps its channel', () => {
     /** The repository's storage, as much of it as grantEntitlement reads and writes. */
     function repo(): Storage {
         const mem = new Map<string, any>();
         return {
+            ...groupTables(),
             listVersions: async () => ({ versions: [{ author: 'alice' }] }),
             getMemory: async (ns: string, key: string) => mem.get(`${ns}/${key}`) ?? null,
             setMemory: async (rec: any) => { mem.set(`${rec.ownerGaii}/${rec.key}`, rec); },
@@ -187,6 +201,7 @@ describe('PKG-7: concurrent grants and redeems do not overwrite each other', () 
         const tick = () => new Promise(r => setTimeout(r, 1));
         const id = (o: string, k: string) => `${o}/${k}`;
         return {
+            ...groupTables(),
             listVersions: async () => { await tick(); return { versions: [{ author: 'alice' }] }; },
             getMemory: async (o: string, k: string) => { await tick(); return mem.get(id(o, k)) ?? null; },
             setMemory: async (rec: any) => { await tick(); mem.set(id(rec.ownerGaii, rec.key), rec); },
@@ -235,6 +250,7 @@ describe('PKG-8: a grant adds no peer on a node that is not a repository, and ne
     function repo(): Storage {
         const mem = new Map<string, any>();
         return {
+            ...groupTables(),
             listVersions: async () => ({ versions: [{ author: 'alice' }] }),
             getMemory: async (ns: string, key: string) => mem.get(`${ns}/${key}`) ?? null,
             setMemory: async (rec: any) => { mem.set(`${rec.ownerGaii}/${rec.key}`, rec); },

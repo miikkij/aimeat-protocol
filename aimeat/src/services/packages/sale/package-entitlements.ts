@@ -33,6 +33,11 @@
  * @usage
  *   const pkg = await entitledVersion(storage, groupId, nodeId, versionParam, nodeKey);
  * @version-history
+ *   2026-12-04 — A grant is written through a one-member AIMEAT group and computed from every group
+ *     that gives the package to the node (services/packages/distribution/; wish-private-packages-
+ *     distributed-to-aimeat-groups-seen-in-get-ap). A revoke removes the one-member groups and is refused
+ *     IN_AIMEAT_GROUP while a group of several AIMEATs gives the package. `fromGroups` on the grant. A
+ *     private row of the listing carries `source` and the catalogue fields.
  *   2026-11-28 — A grant records the node's key (`nodeKey`, package-grant-keys.ts grantKeyFor) and is
  *     refused NODE_KEY_REQUIRED for a node that is not a peer and names no key; resolveNodeRead and the
  *     listing serve a grant only to the key it holds (403 GRANT_KEY_MISMATCH); listEntitlements names
@@ -89,6 +94,9 @@ import { nodeRequestSignedBy } from '../../signed-node-request.js';
 import { withdrawnVersions } from '../compose/package-withdrawals.js';
 import { NS_PACKAGE_ENTITLEMENTS, readGrants, writeGrant, listAllGrants } from './package-grant-shards.js';
 import { grantKeyFor, grantKeyView, grantKeyMismatchMessage, type GrantKeyView } from './package-grant-keys.js';
+import { applyGrant } from '../distribution/distribution-grants.js';
+import type { CatalogueEntry } from '../catalogue/catalogue-listing.js';
+import { singleNodeGroup } from '../distribution/distribution-groups.js';
 
 export { NS_PACKAGE_ENTITLEMENTS };
 
@@ -125,6 +133,12 @@ export interface PackageEntitlement {
     /** When the key was bound, and by which code path: the grant itself, a copy of the peer's key, a key rotation, a rebind or the start step. */
     keyBoundAt?: string;
     keyBoundVia?: 'grant' | 'peer' | 'rotation' | 'rebind' | 'migration';
+    /**
+     * Written from the AIMEAT groups that give the package to the node (services/packages/distribution/
+     * distribution-grants.ts). A grant without it is from before groups, and no group code changes it
+     * until the start step moved it into a group.
+     */
+    fromGroups?: boolean;
     grantedAt: string;
     grantedBy: string;
     updatedAt: string;
@@ -255,23 +269,27 @@ export async function grantEntitlement(
         peerPending = link.pending;
     }
     const now = new Date().toISOString();
-    const soldBy = peerOpts.seller ?? (prev ? sellerOf(prev) : undefined);
-    const channel = othersGrant ? prev!.channel : ((input.channel as PackageChannel | undefined) ?? prev?.channel ?? 'stable');
-    const entitlement: PackageEntitlement = {
-        nodeId: input.nodeId,
-        updatesUntil,
+    const channel = othersGrant ? (prev!.channel ?? 'stable') : ((input.channel as PackageChannel | undefined) ?? prev?.channel ?? 'stable');
+    // THE GRANT IS WRITTEN THROUGH A ONE-MEMBER AIMEAT GROUP (services/packages/distribution/): the
+    // seller's for a sale or a claim, else the caller's. The grant is then computed from every group
+    // that gives the package to the node, so a later end another group gives still counts.
+    const owner = peerOpts.seller ? { kind: 'seller' as const, ref: peerOpts.seller } : { kind: 'account' as const, ref: caller.owner };
+    const nodeUrl = input.node && typeof (input.node as { url?: unknown }).url === 'string' ? (input.node as { url: string }).url : null;
+    const group = await singleNodeGroup(storage, owner, input.nodeId, { nodeKey: key.nodeKey, nodeUrl, actor: peerOpts.seller ?? caller.owner, now });
+    const had = (await storage.listDistributionPackages([group.id])).find(d => d.packageGroupId === input.groupId);
+    await storage.putDistributionPackage({
+        groupId: group.id, packageGroupId: input.groupId,
+        // An omitted date keeps this group's own date, or the grant's for a group made now.
+        updatesUntil: input.updatesUntil === undefined ? (had ? had.updatesUntil : updatesUntil) : updatesUntil,
         channel,
-        ...(typeof input.note === 'string' && input.note ? { note: input.note.slice(0, 500) } : prev?.note ? { note: prev.note } : {}),
-        ...(soldBy ? { soldBy } : {}),
-        ...(input.terms ? { terms: input.terms } : prev?.terms ? { terms: prev.terms } : {}),
-        nodeKey: key.nodeKey,
-        keyBoundAt: key.nodeKey === prev?.nodeKey ? (prev.keyBoundAt ?? now) : now,
-        keyBoundVia: key.nodeKey === prev?.nodeKey ? (prev.keyBoundVia ?? key.via) : key.via,
-        grantedAt: prev?.grantedAt ?? now,
-        grantedBy: prev?.grantedBy ?? caller.owner,
-        updatedAt: now,
-    };
-    await writeNode(storage, input.groupId, input.nodeId, entitlement);
+        terms: (input.terms ?? had?.terms ?? (peerOpts.seller && prev?.terms ? prev.terms : null)) as Record<string, unknown> | null,
+        since: had?.since ?? now, updatedAt: now,
+    });
+    const entitlement = await applyGrant(storage, input.groupId, input.nodeId, {
+        mode: 'end', actor: caller.owner, explicitKey: key.nodeKey, explicitVia: key.via, now,
+        ...(typeof input.note === 'string' && input.note ? { note: input.note.slice(0, 500) } : {}),
+    });
+    if (!entitlement) throw new Error(`The grant of ${input.nodeId} to ${input.groupId} was not written.`);
     return { ok: true, entitlement, peerRegistered, peerPending };
 }
 
@@ -282,11 +300,37 @@ export async function revokeEntitlement(
 ): Promise<{ ok: true } | { ok: false; status: number; code: string; message: string }> {
     const refused = await mayManage(storage, groupId, caller);
     if (refused) return refused as { ok: false; status: number; code: string; message: string };
-    const current = Object.fromEntries((await readEntitlements(storage, groupId)).map(e => [e.nodeId, e]));
-    if (!current[nodeId]) return { ok: false, status: 404, code: 'NOT_FOUND', message: `${nodeId} holds no entitlement to ${groupId}.` };
-    const notYours = notYourGrant(current[nodeId], seller);
+    const current = (await readEntitlements(storage, groupId)).find(e => e.nodeId === nodeId);
+    if (!current) return { ok: false, status: 404, code: 'NOT_FOUND', message: `${nodeId} holds no entitlement to ${groupId}.` };
+    const notYours = notYourGrant(current, seller);
     if (notYours) return notYours as { ok: false; status: number; code: string; message: string };
-    await writeNode(storage, groupId, nodeId, null);
+    // The groups that give the package to the node. A revoke removes the one-member groups (a seller's
+    // only its own); a group of several AIMEATs is changed on the group, so a revoke that one of them
+    // would undo is refused before anything is written.
+    const memberships = await storage.listDistributionMembershipsOfNode(nodeId);
+    const groups = await storage.getDistributionGroups(memberships.map(m => m.groupId));
+    const giving = new Set((await storage.listDistributionPackages(groups.map(g => g.id))).filter(d => d.packageGroupId === groupId).map(d => d.groupId));
+    const rows = groups.filter(g => giving.has(g.id));
+    const removable = rows.filter(g => g.singleNode === nodeId && (!seller || (g.ownerKind === 'seller' && g.ownerRef === seller)));
+    const shared = seller ? [] : rows.filter(g => g.singleNode !== nodeId);
+    if (shared.length) {
+        return {
+            ok: false, status: 409, code: 'IN_AIMEAT_GROUP',
+            message: `${nodeId} gets ${groupId} through the AIMEAT group${shared.length > 1 ? 's' : ''} ${shared.map(g => `"${g.name}"`).join(', ')}. `
+                + 'Remove the AIMEAT from the group, or stop the package for the group (aimeat_package_distribution). Nothing was changed.',
+        };
+    }
+    if (!rows.length) {
+        // A grant from before groups, which no group gives: removed as before.
+        await writeNode(storage, groupId, nodeId, null);
+        return { ok: true };
+    }
+    // The grant first, computed without the groups being removed; nothing left means nothing served.
+    await applyGrant(storage, groupId, nodeId, { mode: 'delete', actor: caller.owner, exclude: removable.map(g => ({ groupId: g.id, packageGroupId: groupId })) });
+    for (const g of removable) {
+        await storage.deleteDistributionPackage(g.id, groupId);
+        if (!(await storage.listDistributionPackages([g.id])).length) await storage.deleteDistributionGroup(g.id);
+    }
     return { ok: true };
 }
 
@@ -474,6 +518,16 @@ export interface RepositoryListingEntry {
     sold_by_url?: string;
     /** The group's withdrawn versions, each with the reason its author gave. */
     withdrawn?: Array<{ version: string; reason: string; at: string }>;
+    /**
+     * A private row only: how the node holds it, `bought` (a seller's group gives it) or `distributed`,
+     * and the catalogue fields of the version it may have, so Get apps shows it with the same page as a
+     * public entry (catalogue-listing.ts catalogueEntryOf). No group, no group name, no other member.
+     */
+    source?: 'bought' | 'distributed';
+    catalog?: CatalogueEntry['catalog'];
+    parts?: CatalogueEntry['parts'];
+    changelog?: string;
+    includes?: string[];
 }
 
 /**
@@ -482,8 +536,12 @@ export interface RepositoryListingEntry {
  */
 export async function repositoryListing(
     storage: Storage, nodeId: string,
-    /** `nodeKey`: the key the listing request verified with; only grants bound to it are listed. */
-    opts: { includePublic?: boolean; urlOf?: (nodeId: string) => string | undefined; nodeKey?: string } = {},
+    /**
+     * `nodeKey`: the key the listing request verified with; only grants bound to it are listed.
+     * `entryOf`: a private row's catalogue fields (catalogue-listing.ts catalogueEntryOf, passed by the
+     * route: that module reads this one, so this one does not import it).
+     */
+    opts: { includePublic?: boolean; urlOf?: (nodeId: string) => string | undefined; nodeKey?: string; entryOf?: (pkg: PackageRecord) => Promise<CatalogueEntry> } = {},
 ): Promise<RepositoryListingEntry[]> {
     const out: RepositoryListingEntry[] = [];
     const { packages } = opts.includePublic === false
@@ -504,10 +562,14 @@ export async function repositoryListing(
         const pkg = await entitledVersion(storage, groupId, nodeId, undefined, opts.nodeKey)
             ?? (Object.keys(await withdrawnVersions(storage, groupId)).length ? (await storage.listVersions(groupId, 1, 0)).versions[0] ?? null : null);
         if (!pkg || seen.has(groupId)) continue;
+        const entry = opts.entryOf ? await opts.entryOf(pkg) : null;
         out.push({
             group_id: groupId, name: pkg.name, version: pkg.version, published_at: pkg.createdAt,
             description: pkg.description, category: pkg.category, visibility: 'private', updates_until: entitlement.updatesUntil,
             channel: entitlement.channel ?? 'stable',
+            source: sellerOf(entitlement) ? 'bought' : 'distributed',
+            ...(entry ? { catalog: entry.catalog, parts: entry.parts, changelog: entry.changelog } : {}),
+            ...(entry?.includes ? { includes: entry.includes } : {}),
             ...(() => {
                 const seller = sellerOf(entitlement);
                 const url = seller ? opts.urlOf?.(seller) : undefined;

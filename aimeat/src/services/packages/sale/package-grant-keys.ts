@@ -38,6 +38,8 @@
  *   const key = grantKeyFor(peers, nodeId, groupId, input.node, prev, othersGrant); if (!key.ok) return key;
  *   await moveGrantKeys(storage, nodeId, oldKey, newKey);   // after a signed key rotation
  * @version-history
+ *   v1.1.0 — 2026-12-04 — A rotation and a rebind move the AIMEAT groups' member keys too, so a package
+ *     distributed to the node later is bound to its current key.
  *   v1.0.0 — 2026-11-28 — Initial (secaudit2026nov26).
  */
 import type { Storage } from '../../../storage/interface.js';
@@ -202,6 +204,16 @@ export async function rebindNodeGrants(
     await writeGrant<PackageEntitlement>(storage, groupId, nodeId, { ...grant, nodeKey: publicKey, keyBoundAt: now, keyBoundVia: 'rebind', updatedAt: now });
     rebound.push(groupId);
   }
+  // The AIMEAT groups' member rows take the key too, so a package distributed to the node later is
+  // bound to it: every group for an operator, the caller's own groups for an author.
+  for (const m of await storage.listDistributionMembershipsOfNode(nodeId)) {
+    if (m.nodeKey === publicKey) continue;
+    if (!caller.isOperator) {
+      const g = await storage.getDistributionGroup(m.groupId);
+      if (!g || g.ownerKind !== 'account' || g.ownerRef !== caller.owner) continue;
+    }
+    await storage.putDistributionMember({ ...m, nodeKey: publicKey });
+  }
   const peerKey = peers.get(nodeId)?.publicKey;
   logger.info('Package grants rebound to a node key', { nodeId, by: caller.owner, operator: caller.isOperator, rebound: rebound.length, unchanged });
   return {
@@ -229,5 +241,7 @@ export async function moveGrantKeys(storage: Storage, nodeId: string, fromKey: s
     await writeGrant<PackageEntitlement>(storage, groupId, nodeId, { ...grant, nodeKey: toKey, keyBoundAt: now, keyBoundVia: 'rotation', updatedAt: now });
     moved++;
   }
+  // The AIMEAT groups' member rows under the old key move with the grants (services/packages/distribution/).
+  await storage.setDistributionMemberKeys(nodeId, fromKey, toKey);
   return moved;
 }

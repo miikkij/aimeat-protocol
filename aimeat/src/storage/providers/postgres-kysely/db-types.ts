@@ -591,6 +591,47 @@ export interface AppDomain {
   version: Generated<number>;
 }
 
+/** An AIMEAT group on a package repository (migration 0143). Times are ISO strings. */
+export interface PackageDistributionGroup {
+  id: string;
+  name: string;
+  ownerKind: string;
+  ownerRef: string;
+  singleNode: string | null;
+  createdAt: string;
+  updatedAt: string;
+  createdBy: string;
+}
+
+/** One AIMEAT in one group (migration 0143). */
+export interface PackageDistributionMember {
+  groupId: string;
+  nodeId: string;
+  nodeKey: string | null;
+  nodeUrl: string | null;
+  addedAt: string;
+  addedBy: string;
+}
+
+/** One package distributed to one group (migration 0143). `terms` is JSON text. */
+export interface PackageDistributionPackage {
+  groupId: string;
+  packageGroupId: string;
+  updatesUntil: string | null;
+  channel: Generated<string>;
+  terms: string | null;
+  since: string;
+  updatedAt: string;
+}
+
+/** The version this repository last served a node of a package (migration 0143). */
+export interface PackageServed {
+  nodeId: string;
+  packageGroupId: string;
+  version: string;
+  servedAt: string;
+}
+
 /** One question in Ask someone who knows (migration 0131). JSON columns are TEXT; times are ISO strings. */
 export interface HelpQuestion {
   id: string;
@@ -2759,6 +2800,10 @@ export interface DB {
   AppParty: AppParty;
   AppPartyData: AppPartyData;
   AppDomain: AppDomain;
+  PackageDistributionGroup: PackageDistributionGroup;
+  PackageDistributionMember: PackageDistributionMember;
+  PackageDistributionPackage: PackageDistributionPackage;
+  PackageServed: PackageServed;
   HelpParticipant: HelpParticipant;
   HelpQuestion: HelpQuestion;
   HelpRoute: HelpRoute;

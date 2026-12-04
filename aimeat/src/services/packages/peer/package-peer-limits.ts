@@ -22,6 +22,7 @@
  * @structure PACKAGE_PEER_SOURCES · DEFAULT_PACKAGE_PEER_CAP · packagePeerCount() · capRefusal() ·
  *   cleanupPackagePeers()
  * @version-history
+ *   2026-12-04 — A node in an AIMEAT group is in use, also before a package is distributed to the group.
  *   2026-11-25 — The cleanup reads the entitlement grants through listAllGrants
  *     (package-grant-shards.ts): a group's grants are in shards now, so a node whose grant sits in a
  *     shard is not taken for unused.
@@ -85,7 +86,7 @@ export async function capRefusal(
 }
 
 /**
- * Remove the packages-only peers nothing uses: no entitlement names the node, it is nobody's seller,
+ * Remove the packages-only peers nothing uses: no entitlement names the node, no AIMEAT group holds it, it is nobody's seller,
  * and it was registered more than 30 days ago. Returns the node ids removed. Never throws.
  */
 export async function cleanupPackagePeers(
@@ -97,6 +98,13 @@ export async function cleanupPackagePeers(
         const used = new Set<string>();
         for (const { grants } of await listAllGrants(storage)) {
             for (const g of grants) used.add(g.nodeId);
+        }
+        // An AIMEAT in a group is in use even before a package is distributed to the group
+        // (services/packages/distribution/).
+        for (let offset = 0; ; offset += 500) {
+            const groups = await storage.listDistributionGroups({ limit: 500, offset });
+            for (const g of groups) for (const m of await storage.listDistributionMembers(g.id)) used.add(m.nodeId);
+            if (groups.length < 500) break;
         }
         for (const row of await storage.listMemory('package-entitlements', { prefix: 'sellers.' })) {
             for (const nodeId of Object.keys((row.value as { nodes?: Record<string, unknown> } | undefined)?.nodes ?? {})) used.add(nodeId);

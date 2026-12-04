@@ -9,6 +9,7 @@
  *   - mountRoutes(): async entrypoint that registers routers + middleware in the correct order
  *
  * @version-history
+ *   2026-12-04 — packageDistributionRouter (/v1/package-distribution/groups…) mounts with packages.
  *   2026-12-03 — packageCatalogueRouter (GET /v1/packages/catalogue, GET /v1/package-catalogue) mounts with packages, before packagesRouter.
  *   2026-12-02 — appComplianceRouter (routes/apps/compliance.ts): what the law still asks of an owner's apps.
  *   2026-12-02 — shellRouter (routes/shell/shell.ts): GET /v1/shell, the shell's reads in one answer.
@@ -249,6 +250,7 @@ import { extensionsRouter } from '../routes/extensions.js';
 import { cortexRouter } from '../routes/cortex.js';
 import { packagesRouter } from '../routes/packages.js';
 import { packageCatalogueRouter } from '../routes/packages/catalogue.js';
+import { packageDistributionRouter } from '../routes/package-distribution.js';
 import { instancesRouter } from '../routes/instances.js';
 import { templatesRouter } from '../routes/templates.js';
 import { adminSchedulerRouter } from '../routes/admin/scheduler.js';
@@ -797,7 +799,7 @@ export async function mountRoutes(
   flagged.mount({ on: config.packagesEnabled, setting: 'AIMEAT_PACKAGES_ENABLED', feature: 'packages',
     paths: ['/v1/packages', '/v1/instances', '/v1/install-sets', '/v1/package-install-requests', '/v1/package-catalogue'] },
   // The catalogue first: packagesRouter's /v1/packages/:groupId would take "catalogue" for a group id.
-  () => [packageCatalogueRouter(config, storage), packagesRouter(config, storage, peers), instancesRouter(config, storage, scheduler, peers)]);
+  () => [packageCatalogueRouter(config, storage), packageDistributionRouter(config, storage, peers), packagesRouter(config, storage, peers), instancesRouter(config, storage, scheduler, peers)]);
   flagged.mount({ on: config.packagesEnabled && config.templatesEnabled,
     setting: config.packagesEnabled ? 'AIMEAT_TEMPLATES_ENABLED' : 'AIMEAT_PACKAGES_ENABLED', feature: 'package templates',
     paths: ['/v1/templates'] }, () => templatesRouter(config, storage));

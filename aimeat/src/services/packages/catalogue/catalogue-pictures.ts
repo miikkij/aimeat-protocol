@@ -21,13 +21,15 @@
  * @structure cataloguePicture(deps, groupId, n, opts) · forgetPictures()
  * @usage const pic = await cataloguePicture({ storage, config }, groupId, 0);
  * @version-history
+ *   v1.1.0 — 2026-12-04 — A private package distributed to this AIMEAT: its pictures by the addresses
+ *     the repository's signed listing names (wish-private-packages-distributed-to-aimeat-groups-seen-in-get-ap).
  *   v1.0.0 — 2026-12-04 — Initial (the app page, wish-sovelluskatalogi-sovellukset-n-kym-oletusrepository-ja-asenn).
  */
 import type { AimeatConfig } from '../../../config.js';
 import type { Storage } from '../../../storage/interface.js';
 import { safeFetch } from '../../../utils/url-validator.js';
 import { readBodyCapped } from '../../../utils/read-capped.js';
-import { fetchCatalogue } from './default-repository.js';
+import { fetchCatalogue, fetchPrivateListing } from './default-repository.js';
 
 export const PICTURE_MAX_BYTES = 5 * 1024 * 1024;
 const CACHE_MAX_BYTES = 64 * 1024 * 1024;
@@ -105,7 +107,10 @@ export async function cataloguePicture(
 ): Promise<Picture> {
     const read = await fetchCatalogue(deps, opts.now === undefined ? {} : { now: opts.now });
     if (!read.ok) return read;
-    const entry = read.entries.find(e => e.group_id === groupId);
+    // A private package distributed to this AIMEAT shows its pictures the same way: the address is the
+    // one the repository's signed listing names, an https address its author published elsewhere.
+    const priv = read.entries.some(e => e.group_id === groupId) ? null : await fetchPrivateListing(deps, read.repository, opts.now === undefined ? {} : { now: opts.now });
+    const entry = read.entries.find(e => e.group_id === groupId) ?? (priv?.ok ? priv.entries.find(e => e.group_id === groupId) : undefined);
     if (!entry) return refusal(404, 'NOT_FOUND', `The repository's catalogue has no package ${groupId}.`);
     const shot = Number.isInteger(n) && n >= 0 ? entry.catalog?.screenshots?.[n] : undefined;
     // The address is the catalogue's, and an address that is not https is not served (the

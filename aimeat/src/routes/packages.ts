@@ -21,6 +21,8 @@
  *   import { packagesRouter } from '../routes/packages.js';
  *   app.use(packagesRouter(config, storage));
  * @version-history
+ *   2026-12-04 — The export records the version it served a signed node (PackageServed), for the AIMEAT
+ *     group owner's page.
  *   2026-12-03 — POST /v1/packages and POST /v1/packages/:groupId/versions take `dry_run: true` in the
  *     body, POST /v1/packages/import takes `?dry_run=true`: 200 with { dry_run, ok, problems, package }
  *     and nothing written. A write whose content the install would refuse is 400 PACKAGE_INVALID with
@@ -82,6 +84,7 @@
  *     as POST /v1/packages does (it asked app:write and no role).
  */
 
+import { logger } from '../utils/logger.js';
 import { Router } from 'express';
 import { randomUUID } from 'node:crypto';
 import Busboy from 'busboy';
@@ -583,6 +586,12 @@ export function packagesRouter(
     const pkg = nodeRead.kind === 'served' ? nodeRead.pkg : versionParam
       ? await getPackageVersionFor(storage, groupId, versionParam, req.auth, config)
       : await getPackageFor(storage, groupId, req.auth, config);
+    // What this repository served the node: its AIMEAT group owner's page shows it as "last pulled"
+    // (services/packages/distribution/distribution-groups.ts). Nothing is read from the node.
+    if (nodeRead.kind === 'served') {
+      await storage.recordPackageServed({ nodeId: nodeRead.nodeId, packageGroupId: groupId, version: nodeRead.pkg.version, servedAt: new Date().toISOString() })
+        .catch(err => logger.warn('Could not record the package version served to a node', { nodeId: nodeRead.nodeId, groupId, error: String(err) }));
+    }
 
     if (!pkg) {
       const unpaid = await listedSaleRefusal(storage, groupId);

@@ -20,9 +20,11 @@
  *
  *   NOTHING PRIVATE. Only `visibility: 'public'` and `status: 'published'` rows are read. A private
  *   package sold to some nodes is listed to them by GET /v1/federation/packages, signed, as before.
- * @structure CatalogueEntry · catalogueListing(storage)
+ * @structure CatalogueEntry · catalogueListing(storage) · catalogueEntryOf(storage, p)
  * @usage const entries = await catalogueListing(storage);
  * @version-history
+ *   v1.2.0 — 2026-12-04 — catalogueEntryOf: one version as an entry, for the signed listing's private
+ *     rows too (wish-private-packages-distributed-to-aimeat-groups-seen-in-get-ap).
  *   v1.1.0 — 2026-12-04 — `includes`: the packages an install bundle installs (Get apps' entry page).
  *     Only packages with catalogue fields are listed. An app part carries its icon and descriptions.
  *   v1.0.0 — 2026-12-03 — Initial (wish-sovelluskatalogi-sovellukset-n-kym-oletusrepository-ja-asenn, B2).
@@ -116,15 +118,24 @@ export async function catalogueListing(storage: Storage): Promise<CatalogueEntry
         seen.add(p.packageGroupId);
         // Only a package its author presented for the catalogue (B2): the reference packages a node seeds
         // are public for other reasons and are not something a person installs from a catalogue.
-        const catalog = catalogOf(p.manifest);
-        if (!catalog) continue;
-        const bundle = bundleOfPackage(p);
-        out.push({
-            group_id: p.packageGroupId, name: p.name, version: p.version, published_at: p.createdAt,
-            changelog: p.changelog ?? '', description: p.description ?? '', category: p.category ?? 'other',
-            catalog, parts: partsOf(p), price: await priceOf(storage, p.packageGroupId),
-            ...(bundle?.ok ? { includes: bundle.value.packages.map(b => b.groupId) } : {}),
-        });
+        if (!catalogOf(p.manifest)) continue;
+        out.push(await catalogueEntryOf(storage, p));
     }
     return out;
+}
+
+/**
+ * One package version as a catalogue entry: the public catalogue's entries, and the private rows of the
+ * signed listing a node gets of what was distributed to it (package-entitlements.ts repositoryListing),
+ * so Get apps shows both with the same page. `catalog` is null for a package its author presented with
+ * no catalogue fields; `price` is left out for a private package the node holds already.
+ */
+export async function catalogueEntryOf(storage: Storage, p: PackageRecord, opts: { price?: boolean } = {}): Promise<CatalogueEntry> {
+    const bundle = bundleOfPackage(p);
+    return {
+        group_id: p.packageGroupId, name: p.name, version: p.version, published_at: p.createdAt,
+        changelog: p.changelog ?? '', description: p.description ?? '', category: p.category ?? 'other',
+        catalog: catalogOf(p.manifest), parts: partsOf(p), price: opts.price === false ? null : await priceOf(storage, p.packageGroupId),
+        ...(bundle?.ok ? { includes: bundle.value.packages.map(b => b.groupId) } : {}),
+    };
 }

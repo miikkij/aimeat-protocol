@@ -21,6 +21,9 @@
  * @structure runOnceOnlyKeepSteps(storage, config)
  * @usage await runOnceOnlyKeepSteps(storage, config);   // server-bootstrap/service-init.ts
  * @version-history
+ *   2026-12-04 -- startDistribution, after the grant key step: every package grant moves into a
+ *     one-member AIMEAT group, and every grant is written again from the groups
+ *     (services/packages/distribution/distribution-migration.ts). Runs at every start; idempotent.
  *   2026-11-28 -- eraseRetiredPlaytestMembers, last: the throwaway accounts the removed playtest left
  *     behind are erased and its list removed (services/app/retired-playtest-members.ts). Idempotent.
  *   2026-11-28 -- moveManifestEntryValuesOnce, after the knowledge link step: the inline entry values on stored
@@ -141,6 +144,7 @@ import { sweepOperatorServices } from '../services/operator-services/sweep.js';
 import { eraseRetiredPlaytestMembers } from '../services/app/retired-playtest-members.js';
 import { holdMemberWrittenSpacesOnce } from '../services/workspace/write-role-hold.js';
 import { bindPackageGrantKeysOnce } from '../services/packages/sale/package-grant-key-migration.js';
+import { startDistribution } from '../services/packages/distribution/distribution-migration.js';
 
 /** Run the once-only keep steps. Never throws: a failed step is logged and tried at the next start. */
 export async function runOnceOnlyKeepSteps(storage: Storage, config: AimeatConfig): Promise<void> {
@@ -310,6 +314,12 @@ export async function runOnceOnlyKeepSteps(storage: Storage, config: AimeatConfi
   // step has not looked at.
   await bindPackageGrantKeysOnce(storage, config)
     .catch(err => logger.error('Failed to bind the older package grants to their node keys; the next boot tries again', { error: String(err) }));
+  // Every package grant not yet written from AIMEAT groups moves into a one-member group, with no
+  // change in what any node is served, and every grant is written again from the groups
+  // (services/packages/distribution/distribution-migration.ts). After the key step, so a grant moves
+  // with the key it was bound to; awaited, so no pull meets a grant the step has not looked at.
+  await startDistribution(storage, config)
+    .catch(err => logger.error('Failed to move the package grants into AIMEAT groups; the next boot tries again', { error: String(err) }));
   // On a store place (site.purchase_plan set) every agent that has not had the place's default gets it
   // now, once per agent, so a token mint only copies the record (services/place-agent-scopes.ts; codebase
   // analysis 2026-11-03, decision 8b of 2026-11-05). Last, so no step above sees a list it widened;

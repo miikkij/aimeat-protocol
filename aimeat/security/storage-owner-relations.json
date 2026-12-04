@@ -605,6 +605,19 @@
       "verification": "behavior-tested",
       "decision": "existing-contract"
     },
+    "PackageDistributionGroup.createdBy": {
+      "role": "authorship",
+      "current": "Kept, with the column rewritten to the erasure's pseudonym by the owner cascade on both providers (src/storage/erased-account-records.ts, action pseudonymise), as are the group's ownerRef and its members' addedBy, so the next holder of the name neither owns nor changes the group.",
+      "reason": "An AIMEAT group outlives its owner: its member nodes keep the private packages distributed to them, and only an operator changes the group after the erasure.",
+      "evidence": [
+        "src/storage/erased-account-records.ts",
+        "src/storage/providers/postgres-kysely/methods/account-records-erasure.ts",
+        "src/storage/providers/sqlite/repos/account-records-erasure.ts"
+      ],
+      "test": "test/unit/account-records-erasure.test.ts",
+      "verification": "behavior-tested",
+      "decision": "existing-contract"
+    },
     "Organism.createdBy": {
       "role": "authorship",
       "current": "Kept, with the column rewritten to the erasure's pseudonym by the owner cascade on both providers (src/storage/erased-account-records.ts, action pseudonymise), so the next holder of the name reads none of it.",

@@ -67212,6 +67212,258 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
 
+  /v1/package-distribution/groups:
+    get:
+      operationId: listDistributionGroups
+      summary: Your AIMEAT groups
+      description: >-
+        On a package repository: the AIMEAT groups the caller owns. An AIMEAT group is a named list of
+        AIMEATs (nodes, each by node id and key) that private packages are distributed to; each AIMEAT
+        gets each package once, with the latest end of updates of its groups. `?all=true` lists every
+        group for an operator. `?package=<group id>` lists the groups a package is distributed to, for
+        its author or an operator (a seller's one-member groups among them). A one-member group made for
+        one AIMEAT by a sale, a claim or PUT /v1/packages/{groupId}/entitlements/{nodeId} has
+        `single_node`. Requires packages:write; a session from another node is refused 403.
+      tags: [Packages]
+      security:
+        - BearerAuth: []
+      parameters:
+        - { name: all, in: query, required: false, schema: { type: string, enum: ['true'] } }
+        - { name: package, in: query, required: false, schema: { type: string } }
+      responses:
+        '200':
+          description: '`data` is `{ groups: [{ id, name, owner_kind, owner, single_node, members, packages: [groupId], created_at, updated_at }] }`.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AimeatEnvelope'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      operationId: createDistributionGroup
+      summary: Make an AIMEAT group
+      description: >-
+        Body `{ name }` (1 to 120 characters). The caller owns the group. 409 TOO_MANY_GROUPS past
+        1000 groups of one account.
+      tags: [Packages]
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: { type: string, maxLength: 120 }
+      responses:
+        '201':
+          description: '`data` is `{ group }`, as the list shows one.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AimeatEnvelope'
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /v1/package-distribution/groups/{id}:
+    get:
+      operationId: getDistributionGroup
+      summary: One AIMEAT group with its AIMEATs and packages
+      description: >-
+        For the group's owner or an operator (403 NOT_YOUR_GROUP otherwise). Per AIMEAT and package:
+        the version this repository last served it (`last_pulled_version`, `last_pulled_at`) and the
+        end of updates it has from all its groups together (`updates_until`). Nothing is read from the
+        AIMEAT itself: what it has installed now is not known here.
+      tags: [Packages]
+      security:
+        - BearerAuth: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: '`data` is `{ group, packages: [{ package_group_id, name, updates_until, channel, since }], members: [{ node_id, node_url, has_key, added_at, packages: [{ package_group_id, last_pulled_version, last_pulled_at, updates_until, key_bound }] }] }`.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AimeatEnvelope'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    patch:
+      operationId: renameDistributionGroup
+      summary: Rename an AIMEAT group
+      tags: [Packages]
+      security:
+        - BearerAuth: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: { type: string, maxLength: 120 }
+      responses:
+        '200':
+          description: '`data` is `{ group }`.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AimeatEnvelope'
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      operationId: deleteDistributionGroup
+      summary: Delete an AIMEAT group
+      description: >-
+        Each AIMEAT keeps what its other groups give it. What only this group gave it gets no new
+        versions from now on; its installs stay, and it may still pull the versions made before.
+        `ended` counts those grants.
+      tags: [Packages]
+      security:
+        - BearerAuth: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: '`data` is `{ deleted: true, ended }`.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AimeatEnvelope'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /v1/package-distribution/groups/{id}/members:
+    post:
+      operationId: addDistributionGroupMember
+      summary: Add an AIMEAT to a group
+      description: >-
+        Body `{ node_id, url?, public_key? }`. With `url` and `public_key` (both or neither) the AIMEAT
+        is registered under that key once its own /.well-known/aimeat answers with the same node id and
+        key (on a node in the repository role; 409 NOT_A_REPOSITORY otherwise). Without them it must be
+        a peer here already, and it is added under the peer's key (400 NODE_KEY_REQUIRED otherwise). It
+        gets the group's packages at once. 409 GROUP_FULL past 5000 AIMEATs.
+      tags: [Packages]
+      security:
+        - BearerAuth: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [node_id]
+              properties:
+                node_id: { type: string, maxLength: 128 }
+                url: { type: string, maxLength: 2000 }
+                public_key: { type: string, maxLength: 200 }
+      responses:
+        '200':
+          description: '`data` is `{ node_id, registered, pending, packages }`.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AimeatEnvelope'
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /v1/package-distribution/groups/{id}/members/{nodeId}:
+    delete:
+      operationId: removeDistributionGroupMember
+      summary: Remove an AIMEAT from a group
+      description: >-
+        The AIMEAT keeps its installs and what its other groups give it. What only this group gave it
+        gets no new versions from now on; it may still pull the versions made before.
+      tags: [Packages]
+      security:
+        - BearerAuth: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - { name: nodeId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: '`data` is `{ removed: true }`.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AimeatEnvelope'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /v1/package-distribution/groups/{id}/packages/{groupId}:
+    put:
+      operationId: distributePackageToGroup
+      summary: Distribute a private package to a group
+      description: >-
+        Body `{ updates_until?, channel? }`: the end of updates (ISO date-time, or null for updates that
+        continue; omitted keeps what the group had) and `stable` or `beta`. The package's author or an
+        operator (403 otherwise); a public package is refused 409 PACKAGE_PUBLIC. Every AIMEAT of the
+        group gets it at once.
+      tags: [Packages]
+      security:
+        - BearerAuth: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - { name: groupId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                updates_until: { type: [string, 'null'], format: date-time }
+                channel: { type: string, enum: [stable, beta] }
+      responses:
+        '200':
+          description: '`data` is `{ package_group_id, updates_until, channel, members }`.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AimeatEnvelope'
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      operationId: stopPackageForGroup
+      summary: Stop a package for a group
+      description: >-
+        The group's owner, an operator or the package's author. Each AIMEAT keeps its installs and what
+        its other groups give it; what only this group gave gets no new versions from now on.
+      tags: [Packages]
+      security:
+        - BearerAuth: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - { name: groupId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: '`data` is `{ stopped: true }`.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AimeatEnvelope'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
   /v1/package-sellers:
     get:
       operationId: listPackageSellers
@@ -68222,7 +68474,10 @@ paths:
             `data` is `{ node, packages: [{ group_id, name, version, published_at, description,
             category, visibility, updates_until, channel, sold_by?, sold_by_url?, withdrawn? }] }`.
             `withdrawn` lists the group's withdrawn versions, each `{ version, reason, at }`; a node
-            holding one switches its extensions off and tells its owner.
+            holding one switches its extensions off and tells its owner. A private row also carries
+            `source` (`bought` when a seller's AIMEAT group gives it, else `distributed`) and the
+            catalogue fields of its version (`catalog`, `parts`, `changelog`, `includes?`), as the
+            public catalogue's entries have them. No row names an AIMEAT group or another AIMEAT.
           content:
             application/json:
               schema:
@@ -69113,7 +69368,10 @@ paths:
         after its node card was checked against the node id and key the settings name. Each package
         carries `state` for the caller's owner: local_group_id (their copy pulled from there),
         instance_id, set_installed (a set, which has no instance of its own, was installed),
-        auto_update and update_available. Kept five minutes; `fresh=true` reads again.
+        auto_update and update_available. After the public catalogue come the private packages the
+        repository serves this AIMEAT (its signed listing, GET /v1/federation/packages there), each with
+        `distribution: { source: bought | distributed, updates_until }`; a failed read of those leaves
+        the public catalogue and says why in `private_error`. Kept five minutes; `fresh=true` reads again.
         Install one: POST /v1/federation/packages/pull with repository true, then
         POST /v1/packages/{local_group_id}/install.
       tags: [Packages]
