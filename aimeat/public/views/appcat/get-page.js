@@ -1,0 +1,284 @@
+/**
+ * @file public/views/appcat/get-page.js
+ * @author Jouni Miikki
+ * SPDX-License-Identifier: MIT
+ * @description One app or package of Get apps on a page of its own (?view=get&entry=<group id>), an
+ *   address a person can share (aimeat-apps catalogue/sovelluskatalogi-suunnitelma.md, B3, after
+ *   Jouni's reviews of 4.12.2026). It stands over the cards in the App Catalog's layer for one thing
+ *   (components/Overlay.js), with the "On this page" rail its app pages have (components/Rail.js,
+ *   detail-rail.js), so the reader sees how the page is divided.
+ *
+ *   ORDER. The name, the summary and category · price · state; the first picture large (served from
+ *   this server, GET /v1/package-catalogue/picture), or the app's own sign large when there is none; then
+ *   the actions: Install (free, not installed), Update (a newer version out) or Buy (paid; bought from
+ *   its seller for now), Try it, and the way to the person's apps once installed, with the questions
+ *   an install asks under them. Then the numbered parts: what it is (the presentation, whole), the
+ *   other pictures, the
+ *   apps it holds or the packages it installs (each with its name and summary, a package with the way
+ *   to its own page), who it is for and what it needs, what it keeps (get-data.js), your data and the
+ *   law (get-data.js), price and version, and, closed, the data maps in full for builders.
+ *   Data only: Overlay, Rail, Section, PageHead, Shots, Actions, Loud, Facts, List, Markdown and the
+ *   Packages page's part list draw it; no class here.
+ * @structure GetAppPage({ get, e, loading, refusal, entries, entry, host, onOpen })
+ * @usage html`<${GetAppPage} get=${get} e=${e} entries=${entries} entry=${id} host=${host} onOpen=${openEntry} />`
+ * @version-history
+ *   v2.0.0 — 2026-12-04 — Jouni's second review: the actions directly under the pictures, Try it among
+ *     them; the "On this page" rail and numbered parts with their headings; a package names each of
+ *     its apps or packages with its summary; what it keeps in plain words, the whole map only for
+ *     builders; "Your data and the law"; the app's sign large when there is no picture.
+ *   v1.0.0 — 2026-12-04 — Initial (the opened row of the Packages page's "Apps to install", as a page).
+ */
+import { h } from 'preact';
+import { useEffect, useRef, useState } from 'preact/hooks';
+import htm from 'htm';
+import { Overlay } from '/components/Overlay.js';
+import { Rail } from '/components/Rail.js';
+import { railFold } from '/components/SettingsPage.js';
+import { Section } from '/components/Section.js';
+import { PageHead } from '/components/PageHead.js';
+import { Note } from '/components/Note.js';
+import { Facts, FactLine } from '/components/Facts.js';
+import { Action, Loud, Actions } from '/components/Action.js';
+import { TextField } from '/components/TextField.js';
+import { Modal } from '/components/Modal.js';
+import { FoldButton } from '/components/FoldButton.js';
+import { Markdown } from '/components/Markdown.js';
+import { Shots } from '/components/Shots.js';
+import { List, Row, Name, Desc, Doors, Lead } from '/components/List.js';
+import { getLocale, t } from '/js/i18n.js';
+import { x as ax } from '/views/appcat/i18n.js';
+import { useDetailRail } from '/views/appcat/detail-rail.js';
+import { x, categoryWord } from '/views/profile/packages/frame.js';
+import { partList } from '/views/profile/packages/rows.js';
+import { pick, nameOf, summaryOf, categoryOf, pictureOf, priceShort, priceLong, stateWord, appsOf, appSummary, signOf,
+  versionWhen, hostOf, answerKey, questionTitle } from '/views/appcat/get-state.js';
+import { appsWithMaps, KeepsSection, BuildersPart, LawPart } from '/views/appcat/get-data.js';
+
+const html = htm.bind(h);
+const AUDIENCES = ['person', 'team', 'node'];
+const KINDS = ['ai', 'own-ai', 'mail', 'api-key', 'oauth', 'service'];
+const audienceWord = (a) => (AUDIENCES.includes(a) ? x('cat.audience.' + a) : a);
+const kindWord = (k) => (KINDS.includes(k) ? x('cat.kind.' + k) : k);
+const two = (n) => String(n).padStart(2, '0');
+/** A language tag's name in the page's language ("fi" → "suomi"), or the tag as written. */
+function languageWord(tag) {
+  // Only a well-formed tag reaches Intl, which throws on any other; another is shown as written.
+  if (!LANG_TAG.test(String(tag))) return String(tag);
+  return new Intl.DisplayNames([String(getLocale() || 'en').slice(0, 2)], { type: 'language' }).of(tag) || tag;
+}
+/** A language tag as the catalogue takes it (package-catalog.ts LANG_TAG): "fi", "en", "pt-BR". */
+const LANG_TAG = /^[a-z]{2,3}(-[A-Z][a-z]{3})?(-([A-Z]{2}|\d{3}))?$/;
+const DOM_ID = (id) => 'get-sec-' + id;
+
+/** The actions, in their order: the main one (Install, Update, Buy or the person's apps), then Try it. */
+function actions(get, e) {
+  const s = e.state || {};
+  const busy = get.busy === e.group_id;
+  const demo = e.catalog?.demo;
+  const main = s.instance_id && s.update_available
+    ? html`<${Loud} large disabled=${!!get.busy} onClick=${() => get.update(e)}>${busy ? x('cat.updating') : x('cat.update')}<//>`
+    : s.instance_id ? html`<${Loud} large href="/v1/appcat">${x('cat.toYourApps')}<//>`
+    : e.price ? html`<${Loud} large disabled title=${x('cat.buyLater')}>${x('cat.buy')}<//>`
+    : html`<${Loud} large disabled=${!!get.busy} onClick=${() => get.install(e)}>${busy ? x('installing') : x('install')}<//>`;
+  // `apart`: the row stands off the picture's caption above it and the line under it.
+  return html`
+    <${Actions} apart>
+      ${main}
+      ${demo ? html`<${Action} href=${demo} newTab title=${hostOf(demo)}>${x('cat.tryNow')}<//>` : null}
+    <//>
+    ${e.price ? html`<${Note} kind="quiet">${x('cat.buyLater')}<//>` : null}
+    ${demo ? html`<${Note} kind="quiet">${x('cat.trySub', { host: hostOf(demo) })}<//>` : null}`;
+}
+
+/**
+ * The builder's changelog of a version, closed until opened: it is written by a build script, not for
+ * the person, so it stands behind its own line (Jouni's review, 4.12.2026).
+ */
+function TechLog({ text }) {
+  const [open, setOpen] = useState(false);
+  return html`<${FoldButton} expanded=${open} onClick=${() => setOpen(!open)}>${open ? x('cat.techLogHide') : x('cat.techLogShow')}<//>
+    ${open ? html`<${Note} kind="quiet">${text}<//>` : null}`;
+}
+
+/**
+ * What changed in this version, as a Facts row: the catalogue's `changes` for a person in the page's
+ * language, else the builder's changelog behind its closed line; null when there is neither.
+ */
+function changesRow(e) {
+  const forPerson = pick(e.catalog?.changes);
+  if (forPerson) return { k: x('cat.changedK'), v: forPerson };
+  const log = String(e.changelog || '').trim();
+  return log ? { k: x('cat.techLogK'), v: html`<${TechLog} text=${log} />` } : null;
+}
+
+/**
+ * The question before an update, one fact per line: the version the reader has, the newest one, what
+ * changed, and what happens to the parts they changed. Cancel or Update.
+ */
+function UpdateDialog({ get, e }) {
+  const have = e.state?.local_source_version;
+  const footer = html`
+    <${Action} soft onClick=${() => get.cancelUpdate()}>${t('common.cancel')}<//>
+    <${Loud} control onClick=${() => get.confirmUpdate(e)}>${x('cat.update')}<//>`;
+  return html`<${Modal} open size="sm" title=${x('cat.upd.title', { name: nameOf(e) })} onClose=${() => get.cancelUpdate()} footer=${footer}>
+    <${Facts} rows=${[
+      have && have !== e.version && { k: x('cat.upd.haveK'), v: versionWhen(have) },
+      { k: x('cat.upd.nowK'), v: versionWhen(e.version) },
+      changesRow(e),
+    ]} />
+    <${Note} kind="quiet">${x('cat.upd.keep')}<//>
+  <//>`;
+}
+
+/** The questions an install asks, as fields; what is typed goes with the next press as `config`. */
+function asks(get, e) {
+  const a = get.asks[e.group_id];
+  if (!a || !a.questions.length) return null;
+  const values = get.answers[e.group_id] || {};
+  const many = new Set(a.questions.map((q) => `${q.package}|${q.component}`)).size > 1;
+  return html`<${Facts} wide rows=${[{
+    k: x('sheetAsksK'), sub: x('sheetAsksSub'),
+    v: html`${a.questions.map((q) => html`
+      <${TextField} key=${answerKey(q)} secret=${q.secret}
+        label=${`${many ? q.component + ': ' : ''}${questionTitle(q)}${q.required ? ' *' : ''}`}
+        hint=${q.schema?.description || (q.schema?.default !== undefined ? x('sheetAsksDefault', { value: String(q.schema.default) }) : '')}
+        value=${values[answerKey(q)] ?? ''}
+        placeholder=${q.schema?.default !== undefined ? String(q.schema.default) : ''}
+        onInput=${(v) => get.setAnswer(e.group_id, q, v)} />`)}`,
+  }]} />`;
+}
+
+/** The packages a package installs, or the apps a package holds, each with its name and summary. */
+function contents(e, inside, onOpen) {
+  if (inside.length) {
+    return html`<${List} cols="mark-name-desc-doors">
+      ${inside.map((o) => html`
+        <${Row} key=${o.group_id}>
+          <${Lead} text=${signOf(o)} />
+          <${Name} onOpen=${() => onOpen(o.group_id)} meta=${categoryWord(categoryOf(o))}>${nameOf(o)}<//>
+          <${Desc}>${summaryOf(o)}<//>
+          <${Doors}><${Action} small soft row onClick=${() => onOpen(o.group_id)}>${x('cat.apps.open')}<//><//>
+        <//>`)}
+    <//>`;
+  }
+  return html`<${List} cols="mark-name-desc-doors">
+    ${appsOf(e).map((p) => html`
+      <${Row} key=${p.id}>
+        <${Lead} text=${p.app.icon || (p.app.name || p.id).slice(0, 1)} />
+        <${Name} meta=${p.app.version ? 'v' + p.app.version : p.id}>${p.app.name || p.label || p.id}<//>
+        <${Desc}>${appSummary(p.app)}<//>
+        <${Doors} />
+      <//>`)}
+  <//>`;
+}
+
+/** The pictures from `from` to `to` as the large row's items, each with its own number. */
+function shotItems(e, from, to) {
+  return (e.catalog?.screenshots ?? []).slice(from, to).map((p, j) => {
+    const i = from + j;
+    // The words under a picture are its alt text too: the picture is a link, and a link needs a name.
+    const caption = pick(p.alt) || x(p.form === 'phone' ? 'cat.shotPhone' : 'cat.shotDesktop', { n: i + 1 });
+    return { key: p.src, src: pictureOf(e, i), alt: caption, wide: p.form === 'desktop', none: x('cat.noPicture'), caption };
+  });
+}
+
+/** The parts of the page, in their order; a part with nothing to say is left out. */
+function sectionsOf(get, e, entries, host, onOpen, builders) {
+  const c = e.catalog || {};
+  const s = e.state || {};
+  const about = pick(c.about);
+  const requires = c.requires ?? [];
+  const inside = (e.includes ?? []).map((g) => entries.find((o) => o.group_id === g)).filter(Boolean);
+  const sets = entries.filter((o) => o.group_id !== e.group_id && (o.includes ?? []).includes(e.group_id));
+  const apps = appsWithMaps(e, entries);
+  const links = (list) => list.map((o) => html`<${FactLine} key=${o.group_id}><${Action} tone="link" onClick=${() => onOpen(o.group_id)}>${nameOf(o)}<//><//>`);
+  return [
+    about && { id: 'about', title: x('cat.aboutTitle'), body: html`<${Markdown} text=${about} />` },
+    // The first picture stands at the top, over the actions; the others have a part of their own.
+    (c.screenshots ?? []).length > 1 && { id: 'shots', title: x('cat.sec.shots'), body: html`<${Shots} large items=${shotItems(e, 1)} />` },
+    inside.length && { id: 'installs', title: x('cat.sec.installs'), body: contents(e, inside, onOpen) },
+    !inside.length && appsOf(e).length && { id: 'apps', title: x('cat.sec.apps'), body: contents(e, [], onOpen) },
+    {
+      id: 'needs', title: x('cat.sec.needs'),
+      body: html`<${Facts} wide rows=${[
+        { k: x('cat.forK'), v: (c.audience ?? []).length ? c.audience.map(audienceWord).join(' · ') : x('cat.law.notStated') },
+        { k: x('cat.needsK'), v: requires.length ? requires.map((r, i) => html`<${FactLine} key=${i} sub=${pick(r.why)}>${r.name ? `${kindWord(r.kind)} (${r.name})` : kindWord(r.kind)}<//>`) : x('cat.needsNothing') },
+        (c.languages ?? []).length && { k: x('cat.languagesK'), v: c.languages.map(languageWord).join(', ') },
+        sets.length && { k: x('cat.partOfK'), v: links(sets) },
+      ]} />`,
+    },
+    (apps.length || pick(c.stores)) && { id: 'keeps', title: x('cat.sec.keeps'), body: html`<${KeepsSection} e=${e} apps=${apps} />` },
+    { id: 'law', title: x('cat.sec.law'), body: html`<${LawPart} e=${e} apps=${apps} host=${host} />` },
+    {
+      id: 'version', title: x('cat.sec.version'),
+      body: html`
+        <${Facts} wide rows=${[
+          { k: x('cat.priceK'), v: priceLong(e.price) },
+          pick(c.setup) && { k: x('cat.setupK'), v: pick(c.setup) },
+          pick(c.support) && { k: x('cat.supportK'), v: pick(c.support) },
+          // The same for every entry: a copy the person changed with their own AI is theirs (Jouni's pricing principle).
+          { k: x('cat.editK'), v: x('cat.editLine') },
+          { k: x('cat.versionK'), v: versionWhen(e.version) },
+          changesRow(e),
+          {
+            k: x('cat.hereK'),
+            // The version the reader runs is the repository version their copy was pulled at.
+            v: s.instance_id && s.update_available
+              ? (s.local_source_version && s.local_source_version !== e.version
+                ? x('cat.hereNewerAt', { have: versionWhen(s.local_source_version), now: versionWhen(e.version) }) : x('cat.hereNewer'))
+              : s.instance_id ? (s.local_source_version ? x('cat.hereInstalledAt', { have: versionWhen(s.local_source_version) }) : x('cat.hereInstalled'))
+              : x('cat.hereNot'),
+            sub: s.instance_id ? undefined : e.price ? x('cat.hereNotPaid') : x('cat.hereNotSub'),
+          },
+          s.instance_id && {
+            // The same choice an installed package's row makes: updates come by themselves, or wait for you.
+            k: x('autoUpdateK'),
+            v: s.auto_update ? x('autoUpdateOn') : x('autoUpdateOff'),
+            sub: html`${x('autoUpdateSub')} <${Action} tone="link" disabled=${!!get.busy} onClick=${() => get.setAutoUpdate(e, !s.auto_update)}>${s.auto_update ? x('autoUpdateTurnOff') : x('autoUpdateTurnOn')}<//>`,
+          },
+        ]} />
+        ${e.parts?.length ? partList(e.parts) : null}`,
+    },
+    apps.some((a) => a.map) && { id: 'builders', title: x('cat.sec.builders'), fold: builders, body: html`<${BuildersPart} apps=${apps} />` },
+  ].filter(Boolean);
+}
+
+export function GetAppPage({ get, e, loading, refusal, entries, entry, host, onOpen }) {
+  const bodyRef = useRef(null);
+  const [buildersOpen, setBuildersOpen] = useState(false);
+  const close = () => onOpen(null);
+  // Escape closes the page, as it closes an app's page in the App Catalog; never while a dialog is open.
+  useEffect(() => {
+    const onKey = (ev) => { if (ev.key === 'Escape' && !document.querySelector('dialog[open]')) onOpen(null); };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [onOpen]);
+  const sections = e ? sectionsOf(get, e, entries, host, onOpen, { open: buildersOpen, toggle: () => setBuildersOpen((o) => !o) }) : [];
+  const rail = useDetailRail(bodyRef, sections.map((s) => DOM_ID(s.id)), entry);
+  const back = { label: '← ' + x('cat.back'), onClick: close };
+  const frame = (title, body, railNode) => html`<${Overlay} normalLeading smallWords belowBar label=${title} title=${title}
+      glyph=${e ? signOf(e) : null} back=${back} onClose=${close} closeLabel=${ax('common.close')} rail=${railNode} bodyRef=${bodyRef}>
+    ${body}
+  <//>`;
+  if (!e) {
+    return frame(x('cat.view'), html`<${Note} kind="quiet">${loading ? x('cat.loading') : refusal ? refusal.message : x('cat.notFound', { id: entry })}<//>`, null);
+  }
+  const shots = e.catalog?.screenshots ?? [];
+  const name = nameOf(e);
+  const railData = {
+    title: ax('detail.railTitle'), tone: 'ink', count: sections.length,
+    groups: [{ label: name, items: sections.map((s, i) => ({ key: s.id, mark: two(i + 1), label: s.title, on: rail.current === i, onClick: () => rail.goTo(i) })) }],
+  };
+  return frame(name, html`
+    <${PageHead} thing title=${name} line=${[categoryWord(categoryOf(e)), priceShort(e.price), stateWord(e)].filter(Boolean).join(' · ')}
+      desc=${summaryOf(e)} picture=${shots.length ? null : { glyph: signOf(e) }} />
+    ${shots.length ? html`<${Shots} large items=${shotItems(e, 0, 1)} />` : null}
+    ${actions(get, e)}
+    ${asks(get, e)}
+    ${get.asking === e.group_id ? html`<${UpdateDialog} get=${get} e=${e} />` : null}
+    ${railFold([railData])}
+    ${sections.map((s, i) => (s.fold
+      ? html`<${Section} fold key=${s.id} id=${DOM_ID(s.id)} num=${two(i + 1)} title=${s.title} open=${s.fold.open} onToggle=${s.fold.toggle}>${s.body}<//>`
+      : html`<${Section} key=${s.id} id=${DOM_ID(s.id)} num=${two(i + 1)} title=${s.title}>${s.body}<//>`))}
+  `, html`<${Rail} ...${railData} />`);
+}

@@ -1,0 +1,239 @@
+/**
+ * @file public/views/appcat/get-state.js
+ * @author Jouni Miikki
+ * SPDX-License-Identifier: MIT
+ * @description The state and the calls of Get apps (?view=get): the apps and packages of the package
+ *   repository this AIMEAT's settings name, and one entry's own page (?view=get&entry=<group id>)
+ *   (aimeat-apps catalogue/sovelluskatalogi-suunnitelma.md, B3 and B4). One read,
+ *   GET /v1/package-catalogue (`?fresh=true` on Refresh), re-read on the `packages` live update,
+ *   never on a timer, and only while the view is open.
+ *
+ *   INSTALL is the two calls the backend names: POST /v1/federation/packages/pull with
+ *   { group_id, repository: true } makes the reader's own copy (201, or 200 `applied: false` when the
+ *   copy is current), then POST /v1/packages/{local group}/install installs that copy as the Packages
+ *   page's own install does. Before the install the copy's questions are read (GET
+ *   /v1/packages/{local group}/config-needs): with no required question the one press installs; with
+ *   one, the page shows the fields and the next press sends them as `config` (per part, or per package
+ *   group for a package that carries an install bundle). UPDATE pulls again and then runs
+ *   POST /v1/instances/{id}/update; AUTO-UPDATE is PATCH /v1/instances/{id} { auto_update }.
+ *   A paid entry has no install here yet: it is bought from its seller (phase 2 adds buying).
+ *
+ *   PICTURES come from this server: GET /v1/package-catalogue/picture?group_id=&n= fetches the
+ *   address the catalogue names and serves it from this origin, which the page's img-src allows.
+ * @structure useGetApps({ active, me, say }) → the bag the views read · pick(texts) · nameOf · summaryOf
+ *   · categoryOf · appsOf · appSummary · signOf · pictureOf(e, n) · priceShort(p) · priceLong(p) · stateWord(e) · answerKey · questionTitle
+ * @usage const get = useGetApps({ active: view === 'get', me: cat.me, say: notice });
+ * @version-history
+ *   v1.0.0 — 2026-12-04 — Initial: moved from views/profile/packages/catalogue.js when Get apps left
+ *     Settings & Controls for the Apps page, each entry with a page of its own (Jouni's review of B3).
+ */
+import { useState, useEffect, useCallback } from 'preact/hooks';
+import { getLocale } from '/js/i18n.js';
+import { money as fmtMoney, date as fmtDate } from '/js/format.js';
+import { api, apiGet } from '/js/api.js';
+import { onLiveUpdate } from '/lib/live-updates.js';
+import { refusalCode, refusalMessage } from '/js/refusal-words.js';
+import * as pkgService from '/js/services/packages.js';
+import { x } from '/views/profile/packages/frame.js';
+
+/** A catalogue text in the page's language, else English. */
+export function pick(texts) {
+  if (!texts || typeof texts !== 'object') return '';
+  const lang = String(getLocale() || 'en').slice(0, 2);
+  return texts[lang] || texts.en || '';
+}
+
+export const nameOf = (e) => pick(e.catalog?.name) || e.name;
+export const summaryOf = (e) => pick(e.catalog?.summary) || e.description || '';
+export const categoryOf = (e) => e.catalog?.category || e.category || '';
+/** The host of an address ("lattice-ai-sheets.apps.aimeat.io"); an address that does not parse is shown as written. */
+export const hostOf = (url) => (URL.canParse(String(url || '')) ? new URL(String(url)).host : String(url || ''));
+
+/** The apps an entry carries, as its parts name them. */
+export const appsOf = (e) => (e.parts ?? []).filter((p) => p.type === 'app' && p.app);
+/** An app's description in the page's language, else its own description. */
+export const appSummary = (app) => pick(app?.descriptions) || app?.description || '';
+/** An entry's own sign: the icon its first app's maker chose, else the first letter of its name. */
+export const signOf = (e) => appsOf(e).find((p) => p.app.icon)?.app.icon || nameOf(e).slice(0, 1).toUpperCase();
+/**
+ * The address of an entry's `n`th picture, on this server. The version is in it because the route
+ * lets a browser keep a picture an hour: a new version whose pictures changed gets a new address.
+ */
+export const pictureOf = (e, n) => `/v1/package-catalogue/picture?group_id=${encodeURIComponent(e.group_id)}&n=${n}&v=${encodeURIComponent(e.version || '')}`;
+
+/** The reader's own copy of an entry: the one the catalogue names, or the group the pull makes. */
+const localOf = (e, owner) => e.state?.local_group_id || `${String(e.group_id).split('::')[0]}::${owner}`;
+
+/** The key one answer is kept under. */
+export const answerKey = (q) => `${q.package}|${q.component}|${q.field}`;
+/** The words of a question: its schema's title, else the field's own name. */
+export const questionTitle = (q) => String(q.schema?.title || q.field);
+
+/** The answers as the install's `config`: per part, or per package group when the package is a bundle. */
+function configOf(asks, answers) {
+  const out = {};
+  for (const q of asks.questions) {
+    const v = String((answers || {})[answerKey(q)] ?? '').trim();
+    if (!v) continue;   // an empty field is left out, so the part's own default applies
+    const at = asks.bundle ? ((out[q.package] ||= {})[q.component] ||= {}) : (out[q.component] ||= {});
+    at[q.field] = v;
+  }
+  return out;
+}
+
+/** One money amount from micro-units, in the page's language ("1 090,00 €"). */
+const moneyWord = (m) => (m ? fmtMoney(m.amount / 1e6, m.currency) : '');
+/** How often a renewal is paid, in words: a month, a year, or a number of days. */
+function periodWord(days) {
+  if (days >= 28 && days <= 31) return x('cat.perMonth');
+  if (days >= 365 && days <= 366) return x('cat.perYear');
+  return x('cat.perDays', { n: days });
+}
+/** The price in a few words: free, the one-time price, or the renewal. */
+export function priceShort(p) {
+  if (!p) return x('cat.free');
+  if (p.once) return moneyWord(p.once);
+  if (p.renewal) return `${moneyWord(p.renewal)} ${periodWord(p.renewal.period_days)}`;
+  return x('cat.paid');
+}
+/** The price in full: what is paid once, how long updates come, and what keeps them coming. */
+export function priceLong(p) {
+  if (!p) return x('cat.freeLong');
+  return [
+    p.once ? x('cat.priceOnce', { price: moneyWord(p.once) }) : '',
+    p.updates_days ? x('cat.priceUpdates', { n: p.updates_days }) : '',
+    p.renewal ? x('cat.priceRenewal', { price: moneyWord(p.renewal), period: periodWord(p.renewal.period_days) }) : '',
+  ].filter(Boolean).join(' ');
+}
+/**
+ * A version as a person reads it: its day and time. A version is stamped `v2026-12-04-0158` from the
+ * repository's own clock, so the time is shown as stamped.
+ */
+export function versionWhen(v) {
+  const m = String(v || '').match(/^v(\d{4})-(\d{2})-(\d{2})-(\d{2})(\d{2})/);
+  if (!m) return String(v || '');
+  return fmtDate(`${m[1]}-${m[2]}-${m[3]}T${m[4]}:${m[5]}:00`, { day: 'numeric', month: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' });
+}
+
+/** Where the reader stands with an entry, in a few words. */
+export function stateWord(e) {
+  const s = e.state || {};
+  if (s.instance_id && s.update_available) return x('cat.stateNewer');
+  if (s.instance_id) return x('cat.stateInstalled');
+  return x('cat.stateNot');
+}
+
+/** @param {{ active: boolean, me: string|null, say: (text: string, kind?: string) => void }} p */
+export function useGetApps({ active, me, say }) {
+  // null while loading; { repository, entries } read; { code, message } refused.
+  const [read, setRead] = useState(null);
+  const [busy, setBusy] = useState(null);
+  const [asking, setAsking] = useState(null);
+  // group → { local, bundle, questions }: the questions an install asks, read after the pull.
+  const [asks, setAsks] = useState({});
+  // group → { 'package|component|field': value }: what was typed into them.
+  const [answers, setAnswers] = useState({});
+  const [query, setQuery] = useState('');
+  const [category, setCategoryState] = useState('');
+
+  const fail = (e, fallback) => say(refusalMessage(e, fallback || x('cat.failed')), 'error');
+
+  const load = useCallback(async (fresh = false) => {
+    try {
+      // No retry: a 502 here is the server's own answer after it waited for the repository, and the
+      // same answer three times over only makes the person wait longer. Refresh asks again.
+      const r = await api('/v1/package-catalogue' + (fresh ? '?fresh=true' : ''), { method: 'GET', retries: 0 });
+      setRead({ repository: r?.data?.repository || null, entries: r?.data?.packages ?? [] });
+    } catch (e) {
+      setRead({ code: refusalCode(e), message: refusalMessage(e, x('cat.failed')) });
+    }
+  }, []);
+  // Read when the view opens for a signed-in person, and again on a sign-in as somebody else.
+  useEffect(() => { if (active && me) load(); }, [active, me, load]);
+  useEffect(() => (active && me ? onLiveUpdate(['packages'], () => load()) : undefined), [active, me, load]);
+
+  const refresh = async () => {
+    setBusy('refresh');
+    try { await load(true); } finally { setBusy(null); }
+  };
+
+  /** The pull: the reader's own copy of the entry, current with the repository. */
+  const pull = async (e) => {
+    const r = await pkgService.pullPackage({ group_id: e.group_id, repository: true });
+    if (!r?.ok) throw r;
+    return r.data?.package?.packageGroupId || localOf(e, me);
+  };
+
+  const install = async (e) => {
+    const name = nameOf(e);
+    setBusy(e.group_id);
+    try {
+      let a = asks[e.group_id];
+      if (!a) {
+        const local = await pull(e);
+        const needs = await apiGet(`/v1/packages/${encodeURIComponent(local)}/config-needs`);
+        a = { local, bundle: !!needs?.data?.bundle, questions: needs?.data?.questions ?? [] };
+        // Asked only when the install cannot do without an answer; otherwise each part keeps its default.
+        if (a.questions.some((q) => q.required)) {
+          setAsks((m) => ({ ...m, [e.group_id]: a }));
+          say(x('cat.asksFirstToast', { name }));
+          return;
+        }
+      } else {
+        const missing = a.questions.filter((q) => q.required && !String((answers[e.group_id] || {})[answerKey(q)] ?? '').trim());
+        if (missing.length) { say(x('asksMissing', { list: missing.map(questionTitle).join(', ') }), 'error'); return; }
+      }
+      const config = configOf(a, answers[e.group_id]);
+      const r = await pkgService.installPackage(a.local, Object.keys(config).length ? { config } : {});
+      if (!r?.ok) { fail(r); return; }
+      const d = r.data || {};
+      const agents = (d.agents_proposed ?? []).length;
+      const waits = d.status === 'awaiting_owner' || !!d.request;
+      say((waits ? x('cat.waitsToast', { name }) : x('cat.installedToast', { name }))
+        + (agents ? ' ' + x('agentsWaitToast', { n: agents }) : ''));
+      setAsks((m) => ({ ...m, [e.group_id]: undefined }));
+      setAnswers((m) => ({ ...m, [e.group_id]: undefined }));
+      load();
+    } catch (err) { fail(err); } finally { setBusy(null); }
+  };
+
+  // The update asks first in its own dialog (get-page.js UpdateDialog): which version the reader has,
+  // which one is out and what changed, each on its own line, so the press is a decision and not a
+  // guess (Jouni's reviews, 4.12.2026). `asking` is the group whose dialog is open.
+  const update = (e) => setAsking(e.group_id);
+  const cancelUpdate = () => setAsking(null);
+  const confirmUpdate = async (e) => {
+    const name = nameOf(e);
+    setAsking(null);
+    setBusy(e.group_id);
+    try {
+      await pull(e);
+      const r = await pkgService.updateInstance(e.state.instance_id);
+      if (!r?.ok) { fail(r); return; }
+      const needs = r.data?.needsYou ?? [];
+      const done = r.data?.applied?.updatedComponents?.length ?? 0;
+      // `applied: null` with nothing waiting for the owner: the new version changes none of the parts.
+      say(needs.length ? x('updatedSomeToast', { name, n: done, kept: needs.length })
+        : r.data?.applied ? x('updatedToast', { name }) : x('cat.nothingChangedToast', { name }));
+      load();
+    } catch (err) { fail(err); } finally { setBusy(null); }
+  };
+
+  const setAutoUpdate = async (e, on) => {
+    const name = nameOf(e);
+    setBusy(e.group_id);
+    try {
+      const r = await pkgService.setInstance(e.state.instance_id, { auto_update: on });
+      if (!r?.ok) { fail(r); return; }
+      say(x(on ? 'autoUpdateToastOn' : 'autoUpdateToastOff', { name }));
+      load();
+    } catch (err) { fail(err); } finally { setBusy(null); }
+  };
+
+  return {
+    read, busy, asks, answers, query, category, asking,
+    refresh, install, update, cancelUpdate, confirmUpdate, setAutoUpdate, setQuery,
+    setCategory: (c) => setCategoryState((cur) => (cur === c ? '' : c)),
+    setAnswer: (group, q, value) => setAnswers((m) => ({ ...m, [group]: { ...(m[group] || {}), [answerKey(q)]: value } })),
+  };
+}

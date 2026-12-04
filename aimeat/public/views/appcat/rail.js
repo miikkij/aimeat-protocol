@@ -9,6 +9,8 @@
  * @structure CatRail(props)
  * @usage html`<${CatRail} view=${view} onView=${setView} … />`
  * @version-history
+ *   v1.10.0 — 2026-12-04 — Get apps among the views, after My templates, for everyone: the package
+ *     repository's apps and packages to install (appcat/get-list.js).
  *   v1.9.0 — 2026-11-28 — Usability review: a signed-out visitor sees no Your apps and no Favourites
  *     (both are a person's own; the visitor lands on the community); a state row with no app is left
  *     out unless it filters the list; the "Something missing" rows stand first on the page itself
@@ -34,6 +36,7 @@ import { h } from 'preact';
 import { useState } from 'preact/hooks';
 import htm from 'htm';
 import { customerNode } from '/js/site.js';
+import { t } from '/js/i18n.js';
 import { SideMenu, SideMenuTitle, SideMenuHome, SideMenuItem, SideMenuGroup, SideMenuLabel, SideMenuMore } from '/components/SideMenu.js';
 import { HelpTip } from '/components/HelpTip.js';
 import { x } from '/views/appcat/i18n.js';
@@ -45,7 +48,7 @@ const TAGS_FOLDED = 8;
 
 /**
  * @param {{ view: string, onView: (v: string) => void, loaded: boolean, signedIn?: boolean,
- *   counts: { library: number, templates?: number|string, community: number, favorites: number, building: number },
+ *   counts: { library: number, templates?: number|string, get?: number|string, community: number, favorites: number, building: number },
  *   states: { listed: number, community: number, unlisted: number, draft: number, kunto: Record<string, number> } | null,
  *   stateFilter: string|null, onState: (s: string) => void,
  *   tagRows: any[]|null, tag: string|null, onTag: (t: string|null) => void, tagsOpen: boolean, onTagsOpen: () => void }} p
@@ -59,6 +62,9 @@ export function CatRail(p) {
     ...(visitor ? [] : [{ value: 'library', label: x('view.library'), n: p.loaded ? p.counts.library : '' }]),
     // The person's own app templates (appcat/templates.js): a signed-out person never sees the row.
     ...(p.signedIn ? [{ value: 'templates', label: x('templates.view'), n: p.counts.templates ?? '' }] : []),
+    // Get apps: what the package repository offers to install (appcat/get-list.js). A visitor sees it
+    // too, and is asked to sign in there.
+    { value: 'get', label: t('pkpage.cat.view'), n: p.counts.get ?? '' },
     { value: 'community', label: x('view.community'), n: p.loaded && p.counts.community > 0 ? p.counts.community : '' },
     ...(visitor ? [] : [{ value: 'favorites', label: x('view.favorites'), n: p.loaded ? p.counts.favorites : '' }]),
     // Only for a person who builds somebody else's app: the others never see an empty view.

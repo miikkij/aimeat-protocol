@@ -11,6 +11,7 @@
  * @structure renderPage · secInstalled · secOffers · secOwn · secNew · composeForm · secAgent
  * @usage import { renderPage } from './packages/page.js';
  * @version-history
+ *   2026-12-03 -- A copy pulled from another server (upstream) is not among the owner's publications; its installed row names its author (app catalogue, B3).
  *   v1.24.1 -- 2026-11-28 -- The request for the person's AI (in the head and on its road) and the rule
  *     copy under common.copyForAi ("Copy the prompt for your AI"), the one name of a prompt copy.
  *   v1.24.0 -- 2026-11-27 -- Usability pass of the Settings pages: what is installed stays 01 and what is
@@ -92,7 +93,7 @@ const matches = (q, ...fields) => !q || fields.some((f) => String(f || '').toLow
 
 /** An installed copy whose package has a newer version than the one it runs (the row says so too). */
 const newerOf = (ctx, i) => {
-  const source = ctx.offerByGroup[i.packageGroupId] || ctx.ownByGroup[i.packageGroupId] || null;
+  const source = ctx.offerByGroup[i.packageGroupId] || ctx.ownByGroup[i.packageGroupId] || ctx.pulledByGroup?.[i.packageGroupId] || null;
   return !!(source?.version && source.version !== i.packageVersion);
 };
 /** Stable sort by a rank: within a rank the order the node gave stays. */

@@ -8,6 +8,8 @@
  *   The frame reads the shape tokens.
  *   NOTE: this file must be linked in spa.html.
  * @version-history
+ *   v1.1.0 — 2026-12-04 — .shots--large (Shots `large`): the pictures whole, up to 560px tall, a
+ *     computer's screen across the whole row (Get apps' app page); additive.
  *   v1.0.0 — 2026-09-27 — Initial, with the values of admin-apps.css .adm-ap-pair, .adm-ap-shot,
  *     .adm-ap-shot-none, .adm-ap-shot-cap (page group G5).
  */
@@ -21,4 +23,14 @@
 
 @media (max-width: 1100px) {
   .shots { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* The large row (Shots `large`): each picture whole, a phone's in one place, a computer's across the row. */
+.shots.shots--large { grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); align-items: start; }
+.shots--large .shot--wide { grid-column: 1 / -1; }
+.shots--large .shot-door { display: block; border-bottom: var(--shape-frame) solid var(--shape-frame-colour); background: var(--bg-surface); }
+.shots--large .shot-picture { height: auto; max-height: 560px; object-fit: contain; border-bottom: 0; }
+.shots--large .shot-none { height: 220px; }
+@media (max-width: 560px) {
+  .shots.shots--large { grid-template-columns: minmax(0, 1fr); }
 }

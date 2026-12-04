@@ -11,7 +11,8 @@
  *   for the old page's bar. Nothing is kept in the browser's own storage: the view chosen lives in the
  *   address (?view=), the stars on the node. Writes no class; the parts are components.
  *
- *   Deep links (features.md F287–F291): ?lang= (the site reads it), ?view=library|templates|community|favorites|building|org,
+ *   Deep links (features.md F287–F291): ?lang= (the site reads it), ?view=library|templates|get|community|favorites|building|org,
+ *   ?entry=<package group id> (with view=get: that entry's own page),
  *   ?filter=<state or condition>, ?q=<search>, ?app=<owner>/<filename> (that app's details, in the view
  *   it belongs to), ?create=1 (the generate-with-AI dialog), ?add=1 (sign
  *   in, then the Add dialog on its Paste tab). Keys (F170–F173): Escape closes the app viewer, else
@@ -20,6 +21,11 @@
  * @structure AppCat({ navigate }) (default) · readView() · writeView(v)
  * @usage routed at /v1/appcat by spa.html (and portal.ts spaRoutes).
  * @version-history
+ *   v1.12.0 — 2026-12-04 — ?view=get: Get apps, the package repository's apps and packages as cards,
+ *     and ?view=get&entry=<group id> one entry's own page with its pictures, presentation and one
+ *     main action (appcat/get-list.js, get-page.js, get-state.js). Moved here from the Packages page
+ *     of Settings & Controls after Jouni's review of the app catalogue's B3. Opening an entry adds a
+ *     step to the browser's history; Back returns to the cards.
  *   v1.11.0 — 2026-12-02 — What the law still asks of the owner's apps stands first on Your apps
  *     (compliance-box.js ComplianceBox), with the filters lawMust and lawShould; it is read again on
  *     the `apps` and `compliance` change events.
@@ -83,9 +89,11 @@ import { t } from '/js/i18n.js';
 import { KUNTO_KEYS, LAW_FILTERS, STATES, filterRows, sortRows, stateCounts, resting } from '/views/appcat/model.js';
 import { GapLead, GapBox } from '/views/appcat/gaps.js';
 import { customerNode } from '/js/site.js';
+import { useGetApps } from '/views/appcat/get-state.js';
+import { GetAppsView } from '/views/appcat/get-list.js';
 
 const html = htm.bind(h);
-const VIEWS = ['library', 'templates', 'community', 'favorites', 'building', 'org'];
+const VIEWS = ['library', 'templates', 'get', 'community', 'favorites', 'building', 'org'];
 /** The views that hold only the signed-in person's own things: a visitor gets the community's apps. */
 const OWN_VIEWS = ['library', 'templates', 'favorites'];
 /** The view the address names, or null when it names none. */
@@ -101,8 +109,13 @@ export function readView() {
 export function writeView(v) {
   const url = new URL(location.href);
   if (v === 'library') url.searchParams.delete('view'); else url.searchParams.set('view', v);
+  // An entry of Get apps belongs to that view only.
+  url.searchParams.delete('entry');
   history.replaceState(history.state, '', url.pathname + url.search + url.hash);
 }
+
+/** The entry of Get apps the address names (?view=get&entry=<group id>), or null. */
+const addressEntry = () => (readView() === 'get' ? (new URLSearchParams(location.search).get('entry') || '').trim() || null : null);
 
 /** Whether a dialog of the page is open (F173): the page's own keys stand aside then. */
 const dialogOpen = () => !!document.querySelector('dialog[open]');
@@ -123,6 +136,28 @@ export default function AppCat() {
   const session = useSession();
   // The person's app templates: one read for the rail's count and the view (appcat/templates.js).
   const tpl = useTemplates(!!cat.me);
+  // Get apps: the package repository's catalogue, read while the view is open (appcat/get-state.js),
+  // and the entry whose own page is open (?entry=).
+  const get = useGetApps({ active: view === 'get', me: cat.me, say: notice });
+  const [entry, setEntry] = useState(addressEntry);
+  // An entry's page is a page of its own: opening one adds a step to the browser's history, so Back
+  // returns to the cards, and Back and Forward redraw what the address names.
+  const openEntry = (id) => {
+    const url = new URL(location.href);
+    url.searchParams.set('view', 'get');
+    if (id) url.searchParams.set('entry', id); else url.searchParams.delete('entry');
+    history.pushState(history.state, '', url.pathname + url.search + url.hash);
+    setView('get');
+    setEntry(id || null);
+    // The site's shell scrolls its content box, not the window: a new page starts at its top.
+    document.querySelector('.page-content')?.scrollTo(0, 0);
+    window.scrollTo(0, 0);
+  };
+  useEffect(() => {
+    const onPop = () => { setView(readView()); setEntry(addressEntry()); };
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, []);
 
   // A visitor has no apps of their own, so once the listing says nobody is signed in, a view of the
   // person's own things falls back to the community's apps; an address that named such a view says
@@ -239,7 +274,7 @@ export default function AppCat() {
     return () => clearTimeout(tm);
   }, [shownNotice]);
 
-  const chooseView = (v) => { const next = VIEWS.includes(v) ? v : 'library'; setView(next); writeView(next); };
+  const chooseView = (v) => { const next = VIEWS.includes(v) ? v : 'library'; setView(next); setEntry(null); writeView(next); };
   const chooseState = (s) => setStateFilter((cur) => (cur === s ? null : s));
 
   const favRowsAll = cat.all.filter((sa) => cat.favourites.has(appRef(sa)));
@@ -268,15 +303,17 @@ export default function AppCat() {
   // templates are not apps either: no tags, no search tools, no foot, no install offer, and the view
   // draws its own head in the masthead's place.
   const templatesView = view === 'templates';
-  const tagRows = view === 'org' || templatesView ? null : view === 'community' ? cat.community : view === 'favorites' ? favRowsAll : view === 'building' ? (cat.building || []) : cat.own;
-  const wall = view === 'org' || templatesView;
+  // Get apps is not the node's apps either: it draws its own head, cards and pages (appcat/get-list.js).
+  const getView = view === 'get';
+  const tagRows = view === 'org' || templatesView || getView ? null : view === 'community' ? cat.community : view === 'favorites' ? favRowsAll : view === 'building' ? (cat.building || []) : cat.own;
+  const wall = view === 'org' || templatesView || getView;
   const Detail = detailModule.Detail || detailModule.default;
 
   // The state rows count the person's own apps, so a visitor and a person with no apps get none: a
   // column of zeros told a visitor nothing.
   const ownStates = view === 'library' && cat.me && cat.own.length > 0;
   const rail = html`<${CatRail} view=${view} onView=${chooseView} loaded=${cat.loaded} signedIn=${!!cat.me}
-    counts=${{ library: cat.own.length, templates: tpl.loaded ? tpl.rows.length : '', community: cat.community.length, favorites: favRowsAll.length, building: (cat.building || []).length }}
+    counts=${{ library: cat.own.length, templates: tpl.loaded ? tpl.rows.length : '', get: get.read?.entries ? get.read.entries.length : '', community: cat.community.length, favorites: favRowsAll.length, building: (cat.building || []).length }}
     states=${ownStates ? counts : null} stateFilter=${stateFilter} onState=${chooseState}
     tagRows=${tagRows} tag=${tag} onTag=${setTag} tagsOpen=${tagsOpen} onTagsOpen=${() => setTagsOpen(!tagsOpen)} />`;
   // The number of apps the view shows, for the masthead's line.
@@ -285,7 +322,9 @@ export default function AppCat() {
 
   return html`
     <${IndexFrame} dense index=${rail} label=${x('header.title')}>
-      ${templatesView ? html`<${TemplatesView} data=${tpl} />` : html`<${CatMasthead} view=${view} n=${shownCount} own=${cat.own} me=${cat.me} loaded=${cat.loaded} />`}
+      ${templatesView ? html`<${TemplatesView} data=${tpl} />`
+        : getView ? html`<${GetAppsView} get=${get} signedIn=${!!cat.me} entry=${entry} onOpen=${openEntry} />`
+        : html`<${CatMasthead} view=${view} n=${shownCount} own=${cat.own} me=${cat.me} loaded=${cat.loaded} />`}
       ${ownStates ? html`<${ComplianceBox} active=${stateFilter} onPick=${chooseState} />` : null}
       ${ownStates && !customerNode() ? html`<${GapBox} counts=${counts.kunto} skillsLoaded=${!!cat.skillsLoaded} active=${stateFilter} onPick=${chooseState} />` : null}
       ${cat.me && !wall ? html`<${InstallCta} id="apps" title=${t('install.titleApps')} body=${t('install.bodyApps')} />` : null}

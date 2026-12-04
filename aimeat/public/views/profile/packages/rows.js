@@ -9,9 +9,13 @@
  *   the parts with their labels, the maker, the gallery's counts when there are any, and the install
  *   field. One of the owner's own publications: the same plus visibility, the listing's state and the
  *   doors an author has.
- * @structure instanceRow · offerRow · ownRow · loadingRow
+ * @structure instanceRow · offerRow · ownRow · loadingRow · partList
  * @usage import { instanceRow, offerRow, ownRow } from './rows.js';
  * @version-history
+ *   2026-12-03 -- A copy pulled from another server (upstream) is not among the owner's publications; its installed row names its author (app catalogue, B3).
+ *   v1.24.2 — 2026-12-03 — partList is exported: an entry's page in Get apps (appcat/get-page.js)
+ *     lists its parts with it (app catalogue, B3). A part with no dependencies leaves its cell without an empty text
+ *     node, which a live update rewrote in every opened panel. Nothing on this page looks different.
  *   v1.24.1 — 2026-11-28 — An offer's and a package's text for the agent copy under common.copyForAi
  *     ("Copy the prompt for your AI"), the one name of a prompt copy.
  *   v1.24.0 — 2026-10-31 — A package its author sells: the offer row says its price and its door is Buy
@@ -88,8 +92,8 @@ function installField(ctx, key, label, onInstall) {
     actions=${html`<${Action} small disabled=${ctx.busy} onClick=${onInstall}>${ctx.busy === key ? x('installing') : x('install')}<//>`} />`;
 }
 
-/** The parts of an offered or own package, as a table in its opened panel. */
-function partList(components) {
+/** The parts of an offered or own package, as a table in its opened panel (also an entry of the app catalogue). */
+export function partList(components) {
   return html`
     <${Label} block>${x('partsCount', { n: components.length })}<//>
     <${List} cols="kind-name-desc" dense apart>
@@ -97,7 +101,7 @@ function partList(components) {
         <${Row} key=${c.id}>
           <${Cell}><${Code}>${partWord(c.type)}<//><//>
           <${Name} meta=${c.id}>${c.label || c.id}<//>
-          <${Desc}>${(c.dependencies || []).length ? x('needs', { list: c.dependencies.join(', ') }) : ''}<//>
+          <${Desc}>${(c.dependencies || []).length ? x('needs', { list: c.dependencies.join(', ') }) : null}<//>
         <//>`)}
     <//>`;
 }
@@ -108,7 +112,8 @@ export function instanceRow(ctx, inst) {
   const open = ctx.expanded === 'i:' + inst.id;
   const comps = inst.installedComponents || [];
   const app = comps.find((c) => c.type === 'app');
-  const source = ctx.offerByGroup[inst.packageGroupId] || ctx.ownByGroup[inst.packageGroupId] || null;
+  const pulled = ctx.pulledByGroup?.[inst.packageGroupId] || null;
+  const source = ctx.offerByGroup[inst.packageGroupId] || ctx.ownByGroup[inst.packageGroupId] || pulled;
   const running = inst.status === 'installed';
   const jump = () => ctx.jumpTo(inst.packageGroupId);
   const toggle = () => ctx.toggle('i:' + inst.id, inst);
@@ -117,7 +122,7 @@ export function instanceRow(ctx, inst) {
       <${Name} dot=${running ? 'active' : 'inactive'} tag=${versionDate(inst.packageVersion)}
         meta=${[running ? x('running') : x('status.' + inst.status), x('partsN', { n: comps.length }), x('installedOn', { date: dateWord(inst.installedAt) })].join(' · ')}>${inst.label || inst.packageGroupId.split('::')[0]}<//>
       <${Desc} lines=${4} marks=${partTags(comps)}>${source?.description || x('instanceDesc')}<//>
-      <${Who} sub=${`${source ? (ctx.ownByGroup[inst.packageGroupId] ? x('ownPublication') : source.system ? x('bySystem') : x('byAuthor', { author: source.author })) : x('packageGone')}${source?.version && source.version !== inst.packageVersion ? ` · ${x('newerVersion')}` : ''}`}>
+      <${Who} sub=${`${source ? (ctx.ownByGroup[inst.packageGroupId] ? x('ownPublication') : pulled ? x('byAuthor', { author: String(pulled.upstream.authorGhii || pulled.upstream.node).split('@')[0] }) : source.system ? x('bySystem') : x('byAuthor', { author: source.author })) : x('packageGone')}${source?.version && source.version !== inst.packageVersion ? ` · ${x('newerVersion')}` : ''}`}>
         ${x('fromPackage')} <${Action} tone="link" onClick=${jump}>${source?.title || inst.packageGroupId.split('::')[0]}<//>
       <//>
       <${Doors}>

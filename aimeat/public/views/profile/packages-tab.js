@@ -13,6 +13,7 @@
  * @structure PackagesTab() — state (data, remote, expanded, versions, updates, installForm, filter) + handlers → renderPage(ctx)
  * @usage registered in profile.js TABS as id 'packages'
  * @version-history
+ *   2026-12-03 -- A copy pulled from another server (upstream) is not among the owner's publications; its installed row names its author (app catalogue, B3).
  *   v2.8.1 -- 2026-12-03 -- A refusal is read by refusalMessage (/js/refusal-words.js): the shared words for its code, else the server's sentence; the page read the envelope's English sentence for an AI first.
  *   v2.8.0 -- 2026-11-27 -- The fold state of the page's two rows (a new package, how an agent installs),
  *     which were open sections (usability pass of the Settings pages).
@@ -106,7 +107,11 @@ export default function PackagesTab({ session, showToast }) {
   useEffect(() => onLiveUpdate(['packages'], load), [load]);
 
   const instances = data?.instances?.instances ?? [];
-  const own = data?.packages?.packages ?? [];
+  // A copy pulled from another server (the app catalogue's install) holds `upstream`: it is not something
+  // the owner published, so it is kept apart from their own publications and named by its author.
+  const mine = data?.packages?.packages ?? [];
+  const own = mine.filter((p) => !p.upstream);
+  const pulledByGroup = Object.fromEntries(mine.filter((p) => p.upstream).map((p) => [p.packageGroupId, p]));
   const templates = data?.templates?.templates ?? [];
   // The owner's own package on sale is shown once, among their own, where its sale and sales are.
   const forSale = (data?.forSale?.packages ?? []).filter((p) => p.author !== ownerName);
@@ -444,7 +449,7 @@ export default function PackagesTab({ session, showToast }) {
 
   const ctx = {
     nodeUrl: getNodeUrl(), ownerName, isOperator, remoteEnabled, showToast, ConfirmUI, fileRef,
-    data, instances, own, offers, offerByGroup, ownByGroup, listingByGroup,
+    data, instances, own, offers, offerByGroup, ownByGroup, pulledByGroup, listingByGroup,
     expanded, versions, updates, installForm, filter, query, shown, busy,
     compose, myApps, sheets, installConfig, grantApps, folds,
     setFold: (k, open) => setFolds((f) => ({ ...f, [k]: open })),

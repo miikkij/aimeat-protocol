@@ -27,7 +27,9 @@
  *     usage figures); `figure` is the number, `name` the word; with no `onOpen` it opens nothing and
  *     is not pressable.
  *
- *   The parts of a tile (ruled and framed): `mark` (an Avatar or a sign before the name), `kicker`
+ *   The parts of a tile (ruled and framed): `picture` (framed only: { src, alt, none, glyph, title },
+ *   a picture across the tile's top, loaded through js/session-src.js; without one, `glyph` large
+ *   with `title` under it), `mark` (an Avatar or a sign before the name), `kicker`
  *   (a small coral typewriter line over the name), `name`, `sub` (the same small line under the
  *   name), `text` (the sentence; `clamp` cuts it after two lines), `code` (a code block to copy),
  *   children (a field, a form), `meta` (the grey typewriter line), `codeLine` (a line of code at the
@@ -53,6 +55,10 @@
  *        html`<${Card} tone="section" title=${t('x.title')}>…<//>`
  *        html`<${CardGrid} cols="figures"><${Card} tone="figure" figure=${n} name=${t('x.apps')} onOpen=${go} /><//>`
  * @version-history
+ *   v2.4.0 — 2026-12-04 — A framed tile's `picture` { src, alt, none, glyph, title }: across the tile's
+ *     top, cut to its top; without a picture the thing's sign large with its name under it, or the
+ *     words `none`; such a tile keeps its meta line at its foot (Get apps' cards); additive, card.css
+ *     .card-tile-picture, .card-tile--pictured.
  *   v2.3.0 — 2026-09-27 — CardGrid cols 'strip': the tiles in one line that scrolls sideways (the app
  *     catalogue's active extensions, appcat); additive, card.css .card-grid--strip.
  *   v2.2.0 — 2026-09-26 — The tile's `lines` (named counts under the meta line: Discover's places and
@@ -66,8 +72,10 @@
  *   v1.0.0 — prior — Initial canonical card (title/subtitle/hoverable/className).
  */
 import { h } from 'preact';
+import { useState } from 'preact/hooks';
 import htm from 'htm';
 import { boxClass } from '/components/Box.js';
+import { useSessionSrc } from '/js/session-src.js';
 
 const html = htm.bind(h);
 const cx = (...parts) => parts.filter(Boolean).join(' ');
@@ -75,6 +83,25 @@ const cx = (...parts) => parts.filter(Boolean).join(' ');
 // active extensions).
 const GRID_COLS = new Set(['three', 'two', 'fill', 'one', 'sections', 'panels', 'figures', 'strip']);
 const FRAMED_STATES = new Set(['current', 'off', 'raised']);
+
+/**
+ * The tile's picture (added for Get apps): across the top of the tile, cut to its top. Where there is
+ * no picture, or it does not load, the place shows `glyph` (the thing's own sign) large with `title`
+ * under it, or else the words `none`; the tiles of a grid stay one height either way.
+ * @param {{ src?: string, alt?: string, none?: any, glyph?: any, title?: any }} p
+ */
+function TilePicture({ src, alt = '', none, glyph, title }) {
+    const [failed, setFailed] = useState(false);
+    // On a signed-in-only node an <img> of the API carries no session, so it is fetched with one.
+    const pic = useSessionSrc(src);
+    const shown = !!pic.src && !failed && !pic.failed;
+    const stead = glyph
+        ? html`<span class="card-tile-picture-glyph" aria-hidden="true">${glyph}</span>${title ? html`<span class="card-tile-picture-title">${title}</span>` : null}`
+        : html`<span class="card-tile-picture-none">${none}</span>`;
+    return html`<span class=${cx('card-tile-picture', !shown && glyph && 'card-tile-picture--sign')}>
+        ${shown ? html`<img src=${pic.src} alt=${alt} loading="lazy" onError=${() => setFailed(true)} />` : stead}
+    </span>`;
+}
 
 /** Enter and Space open a tile that is a door, as a button does. */
 const keyOpen = (onOpen) => (e) => {
@@ -86,11 +113,12 @@ const keyOpen = (onOpen) => (e) => {
  * a page calls Card or Road, never this.
  * @param {{ mark?: any, kicker?: any, name?: any, sub?: any, text?: any, clamp?: boolean, code?: string,
  *   meta?: any, lines?: Array<{ label?: any, count?: any, dim?: boolean, key?: any }>, codeLine?: any,
- *   doors?: any, children?: any }} props
+ *   doors?: any, picture?: { src?: string, alt?: string, none?: any, glyph?: any, title?: any }, children?: any }} props
  */
-export function tileParts({ mark, kicker, name, sub, text, clamp, code, meta, lines, codeLine, doors, children }) {
+export function tileParts({ mark, kicker, name, sub, text, clamp, code, meta, lines, codeLine, doors, picture, children }) {
     const nameEl = name !== undefined && name !== null && name !== '' ? html`<b class="card-tile-name">${name}</b>` : null;
     return html`
+        ${picture ? html`<${TilePicture} key=${picture.src || ''} ...${picture} />` : null}
         ${kicker ? html`<span class="card-tile-kicker">${kicker}</span>` : null}
         ${mark ? html`<div class="card-tile-head"><span class="card-tile-mark">${mark}</span>${nameEl}</div>` : nameEl}
         ${sub ? html`<span class="card-tile-kicker">${sub}</span>` : null}
@@ -163,6 +191,7 @@ function FigureCard({ figure, name, onOpen, openLabel }) {
  *   mark?: any, kicker?: any, sub?: any, text?: any, clamp?: boolean, code?: string, meta?: any,
  *   lines?: Array<{ label?: any, count?: any, dim?: boolean, key?: any }>,
  *   codeLine?: any, doors?: any, onOpen?: (e: Event) => void, openLabel?: string, figure?: any,
+ *   picture?: { src?: string, alt?: string, none?: any, glyph?: any, title?: any },
  *   title?: any, aside?: any, note?: any, rule?: boolean, wide?: boolean, inRow?: boolean, id?: string,
  *   subtitle?: any, onClick?: (e: Event) => void, hoverable?: boolean, className?: string,
  *   variant?: string, children?: any }} props
@@ -175,7 +204,7 @@ export function Card(props) {
     if (tone === 'figure') return FigureCard(props);
     const framed = tone === 'framed';
     const cls = cx(framed && boxClass(state === 'raised' ? 'raised' : FRAMED_STATES.has(state) ? state : undefined),
-        'card-tile', framed ? 'card-tile--framed' : 'card-tile--ruled', onOpen && 'card-tile--door');
+        'card-tile', framed ? 'card-tile--framed' : 'card-tile--ruled', onOpen && 'card-tile--door', props.picture && 'card-tile--pictured');
     const door = onOpen ? { role: 'button', tabIndex: 0, title: openLabel, onClick: onOpen, onKeyDown: keyOpen(onOpen) } : {};
     return html`<div class=${cls} id=${id} ...${door}>${tileParts(props)}</div>`;
 }

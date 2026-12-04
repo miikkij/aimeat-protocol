@@ -9,6 +9,8 @@
  *   agentTextFor · crumb · pageLinks · openTab
  * @usage import { x, joinOffers } from './frame.js';
  * @version-history
+ *   v1.5.0 — 2026-12-04 — categoryWord knows the app catalogue's categories (business, sales,
+ *     marketing, finance, operations, ai, family, learning, creative, tools), for Get apps.
  *   v1.4.0 — 2026-10-31 — joinOffers takes the packages their authors sell to accounts here and the
  *     owner's purchases: such an offer carries `sale`, `buy` and `owned`. priceWord says a sale's price.
  *   v1.3.0 — 2026-09-30 — A `skill` part has its own word and lives on the Skills tab.
@@ -28,7 +30,9 @@ const PART_KEYS = { app: 'part.app', extension: 'part.extension', cortex: 'part.
 export const partWord = (type) => x(PART_KEYS[type] || 'part.other');
 /** The tab a component's own page lives on. */
 export const partTab = (type) => (type === 'app' ? 'apps' : type === 'extension' || type === 'cortex' ? 'extensions' : type === 'skill' ? 'skills' : 'memory');
-const CATEGORIES = ['knowledge', 'commerce', 'marketplace', 'security', 'iot', 'community', 'signage', 'social', 'productivity', 'communication', 'other'];
+const CATEGORIES = ['knowledge', 'commerce', 'marketplace', 'security', 'iot', 'community', 'signage', 'social', 'productivity', 'communication', 'other',
+  // The categories of the app catalogue's entries (aimeat-apps catalogue/FORMAT.md).
+  'business', 'sales', 'marketing', 'finance', 'operations', 'ai', 'family', 'learning', 'creative', 'tools'];
 export const categoryWord = (c) => (CATEGORIES.includes(c) ? x('cat.' + c) : (c || ''));
 export const listingWord = (s) => (s ? x('listing.' + s) : '');
 export const isSystem = (author) => author === 'system' || author === 'operator';
