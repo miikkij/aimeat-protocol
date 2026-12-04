@@ -17,17 +17,13 @@ const partPath = (input: Record<string, unknown>): string => `/v1/cultivar/parts
 
 export const cultivarCliTools: ConnectCliToolDefinition[] = [
   {
-    // → GET /v1/cultivar/parts; view "queue" → GET /v1/cultivar/queue; view "health" → GET /v1/admin/cultivar
+    // → GET /v1/cultivar/parts, which reads `view` itself (the queue, or the operator's health view)
     name: 'aimeat_cultivar_search',
-    handler: ({ client }, input) => {
-      const view = optionalString(input, 'view');
-      if (view === 'queue') return client.get('/v1/cultivar/queue');
-      if (view === 'health') return client.get('/v1/admin/cultivar');
-      return client.get(`/v1/cultivar/parts${query({
-        situation: optionalString(input, 'situation'), use: optionalString(input, 'use'),
-        status: optionalString(input, 'status'), limit: optionalNumber(input, 'limit'),
-      })}`);
-    },
+    handler: ({ client }, input) => client.get(`/v1/cultivar/parts${query({
+      situation: optionalString(input, 'situation'), use: optionalString(input, 'use'),
+      status: optionalString(input, 'status'), limit: optionalNumber(input, 'limit'),
+      view: optionalString(input, 'view'),
+    })}`),
   },
   {
     // → GET /v1/cultivar/parts/:name
@@ -40,7 +36,7 @@ export const cultivarCliTools: ConnectCliToolDefinition[] = [
     handler: ({ client }, input) => client.get(`${partPath(input)}/take${query({ version: optionalString(input, 'version'), from: optionalString(input, 'from') })}`),
   },
   {
-    // → GET /v1/cultivar/apps/:owner/:name; the owner "-" stands for the caller's own account
+    // → GET /v1/cultivar/apps/:owner/:app; the owner "-" stands for the caller's own account
     name: 'aimeat_cultivar_copies',
     handler: ({ client }, input) => client.get(
       `/v1/cultivar/apps/${encodeURIComponent(optionalString(input, 'owner') ?? '-')}/${encodeURIComponent(requiredString(input, 'app'))}`),

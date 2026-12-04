@@ -12,14 +12,15 @@
  *   type would let an app load it from this address, which is the one thing a Cultivar part is
  *   never used as.
  *
- *     GET    /v1/cultivar/parts                     find parts by kind of use and by situation
+ *     GET    /v1/cultivar/parts                     find parts by kind of use and by situation;
+ *                                                   ?view=queue or ?view=health answers those lists
  *     POST   /v1/cultivar/parts                     offer a part, a version of one, or its promises
  *     GET    /v1/cultivar/parts/:name               one card, whole
  *     DELETE /v1/cultivar/parts/:name               remove a part no app holds
  *     GET    /v1/cultivar/parts/:name/take          one version, as the text to copy between the marks
  *     POST   /v1/cultivar/parts/:name/status        offer, withdraw or retire; mark a version urgent
  *     POST   /v1/cultivar/parts/:name/try           hold a text to the part's promises
- *     GET    /v1/cultivar/apps/:owner/:name         one app: what it holds, what was harvested, its sign
+ *     GET    /v1/cultivar/apps/:owner/:app          one app: what it holds, what was harvested, its sign
  *     GET    /v1/cultivar/queue                     the apps waiting for a harvest reading
  *     GET    /v1/admin/cultivar                     the registry's health, for the operator
  * @structure cultivarRouter(config, storage)
@@ -51,6 +52,11 @@ export function cultivarRouter(config: AimeatConfig, storage: Storage): Router {
   const name = (req: Request): string => decodeURIComponent(String(req.params.name ?? ''));
 
   router.get('/v1/cultivar/parts', requireAuth(), requireScope('memory:read'), async (req, res) => {
+    // `view` answers one of the two lists over many apps in place of the parts, as the search tool does.
+    const view = word(req.query.view);
+    if (view === 'queue') { send(res, await harvestQueue(deps, who(req))); return; }
+    if (view === 'health') { send(res, await registryHealth(deps, who(req))); return; }
+    if (view) { res.status(400).json(error(config.nodeId, 'UNKNOWN_VIEW', 'view is "queue" or "health". Leave it out to find parts.')); return; }
     const limit = Number(req.query.limit);
     send(res, await searchParts(deps, who(req), {
       ...(word(req.query.use) ? { use: word(req.query.use)! } : {}),
@@ -87,8 +93,8 @@ export function cultivarRouter(config: AimeatConfig, storage: Storage): Router {
     send(res, await tryText(deps, who(req), name(req), req.body));
   });
 
-  router.get('/v1/cultivar/apps/:owner/:name', requireAuth(), requireScope('memory:read'), async (req, res) => {
-    send(res, await appParts(deps, who(req), decodeURIComponent(String(req.params.owner ?? '')), name(req)));
+  router.get('/v1/cultivar/apps/:owner/:app', requireAuth(), requireScope('memory:read'), async (req, res) => {
+    send(res, await appParts(deps, who(req), decodeURIComponent(String(req.params.owner ?? '')), decodeURIComponent(String(req.params.app ?? ''))));
   });
 
   router.get('/v1/cultivar/queue', requireAuth(), requireScope('memory:read'), async (req, res) => {

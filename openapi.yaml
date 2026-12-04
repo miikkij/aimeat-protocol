@@ -45338,6 +45338,7 @@ paths:
         - { name: use, in: query, schema: { type: string, enum: [general, domain, showpiece] }, description: "Only parts of this kind of use. `general`: many kinds of apps, every day. `domain`: apps of one field. `showpiece`: a striking part for a named situation." }
         - { name: status, in: query, schema: { type: string, enum: [proposed, offered, retired] }, description: "Only parts in this status. Leave it out for every part but the retired ones." }
         - { name: limit, in: query, schema: { type: integer, default: 50, minimum: 1, maximum: 200 }, description: "Rows to return. A value outside 1 to 200 is moved to the nearest of the two." }
+        - { name: view, in: query, schema: { type: string, enum: [queue, health] }, description: "`queue` answers what GET /v1/cultivar/queue answers for the caller's own apps, and `health` what GET /v1/admin/cultivar answers (the node's operator only, 403 OPERATOR_ONLY), in place of the parts. Any other value answers 400 UNKNOWN_VIEW. This is how the one search tool reaches all three lists." }
       responses:
         '200':
           description: >-
@@ -45351,7 +45352,7 @@ paths:
             newest version ran on this node and all held) or `offered` (everyone in its reach may
             take it). `situation_words` are the words the search read from `situation`. `note` says
             what to do next, also when nothing matched.
-        '400': { description: "UNKNOWN_USE: `use` is not one of general, domain, showpiece" }
+        '400': { description: "UNKNOWN_USE: `use` is not one of general, domain, showpiece. UNKNOWN_VIEW: `view` is neither queue nor health" }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
     post:
@@ -45714,7 +45715,7 @@ paths:
         '409': { description: "NO_PROMISES: the part has no promises, so there is nothing to hold a text to" }
         '422': { description: "TEXT_EMPTY: the text has no code in it" }
 
-  /v1/cultivar/apps/{owner}/{name}:
+  /v1/cultivar/apps/{owner}/{app}:
     get:
       operationId: getCultivarAppParts
       summary: One app's copied parts, the parts harvested from it, and its sign
@@ -45739,7 +45740,7 @@ paths:
         - BearerAuth: []
       parameters:
         - { name: owner, in: path, required: true, schema: { type: string }, description: "The account that owns the app, or `-` for the caller's own account" }
-        - { name: name, in: path, required: true, schema: { type: string }, description: "The app, by its name or its file name (`tenders` or `tenders.html`)" }
+        - { name: app, in: path, required: true, schema: { type: string }, description: "The app, by its name or its file name (`tenders` or `tenders.html`)" }
       responses:
         '200':
           description: >-
@@ -45767,7 +45768,7 @@ paths:
       summary: The apps waiting for a harvest reading
       description: >-
         The caller's own apps whose sign is anything but `growing` (see GET
-        /v1/cultivar/apps/{owner}/{name}), the strongest sign first: `same-job`, then
+        /v1/cultivar/apps/{owner}/{app}), the strongest sign first: `same-job`, then
         `part-leaving`, then `settled`. `behind_urgent` lists the caller's apps that hold a copy of
         a part in a version older than one marked urgent. With `node=true` the answer covers every
         app on the node, for the node's operator only (403 OPERATOR_ONLY). One call reads at most
@@ -45783,7 +45784,7 @@ paths:
             { scope, apps_read, queue: [{ app, version, sign }], behind_urgent: [{ app, part,
             holds: { version, hash }, urgent: { version, hash, why }, copy }], note }. `scope` is
             `own` or `node`. `apps_read` is how many apps the call read. `sign` has the shape GET
-            /v1/cultivar/apps/{owner}/{name} answers. In a `behind_urgent` row, `holds.version` is
+            /v1/cultivar/apps/{owner}/{app} answers. In a `behind_urgent` row, `holds.version` is
             null when this node does not hold the version the app took, and `copy` is `as-taken`,
             `changed` or `changed-without-reason`. `note` says what the queue means, also when it
             is empty.

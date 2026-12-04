@@ -347,6 +347,14 @@ const REASON = 'This app shows an empty list for a file that is not a ZIP, so zi
     assert(Array.isArray(h.body.data.queue) && Array.isArray(h.body.data.same_job), 'the queue and the pairs are lists');
     const q = await get('/v1/cultivar/queue?node=true', operator.token);
     assert(q.status === 200 && q.body.data.scope === 'node', `the operator reads the node's queue: ${q.status}`);
+    // The same two lists through the parts route, which is how the search tool reaches them.
+    const viaView = await get('/v1/cultivar/parts?view=health', operator.token);
+    assert(viaView.status === 200 && viaView.body.data.parts.some((p: any) => p.name === PART), `view=health for the operator: ${viaView.status}`);
+    const own = await get('/v1/cultivar/parts?view=queue');
+    assert(own.status === 200 && own.body.data.scope === 'own', `view=queue is the caller's own: ${own.status}`);
+    const refused = await get('/v1/cultivar/parts?view=health', bob.token);
+    assert(refused.status === 403 && refused.body?.error?.code === 'OPERATOR_ONLY', `view=health for another owner: ${refused.status} ${JSON.stringify(refused.body?.error)}`);
+    expectRefusal(await get('/v1/cultivar/parts?view=everything'), 400, 'UNKNOWN_VIEW');
   });
 
   await test('a part an app holds is not removed, only retired; once the app is gone it is removed whole', async () => {
