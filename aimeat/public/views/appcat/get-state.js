@@ -46,8 +46,11 @@ export function pick(texts) {
 export const nameOf = (e) => pick(e.catalog?.name) || e.name;
 export const summaryOf = (e) => pick(e.catalog?.summary) || e.description || '';
 export const categoryOf = (e) => e.catalog?.category || e.category || '';
-/** The host of an address ("lattice-ai-sheets.apps.aimeat.io"); an address that does not parse is shown as written. */
-export const hostOf = (url) => (URL.canParse(String(url || '')) ? new URL(String(url)).host : String(url || ''));
+/**
+ * The host of an address ("lattice-ai-sheets.apps.aimeat.io"); an address without one is shown as
+ * written. Read by pattern, not URL.canParse, which Safari has only from 17 (the floor is 15.4).
+ */
+export const hostOf = (url) => /^[a-z][a-z0-9+.-]*:\/\/([^/?#]+)/i.exec(String(url || ''))?.[1] ?? String(url || '');
 
 /** The apps an entry carries, as its parts name them. */
 export const appsOf = (e) => (e.parts ?? []).filter((p) => p.type === 'app' && p.app);
