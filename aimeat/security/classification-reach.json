@@ -2832,6 +2832,12 @@
       },
       "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: The owner-scope read helper; each caller that hands a value on is listed and checked on its own."
     },
+    "src/services/packages/catalogue/default-repository.ts": {
+      "reads": {
+        "getMemory": 1
+      },
+      "why": "Reviewed 2026-12-04 (wish-sovelluskatalogi-sovellukset-n-kym-oletusrepository-ja-asenn), the node's own read: the reader's own applied install-set record in the install-sets system namespace, read only to show in the Apps view that a set is installed. No content."
+    },
     "src/services/packages/compose/package-component-collisions.ts": {
       "reads": {
         "getMemory": 2
