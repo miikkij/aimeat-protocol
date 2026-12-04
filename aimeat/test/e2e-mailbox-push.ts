@@ -45,6 +45,7 @@
  * @usage
  *   cd aimeat && pnpm exec node --import tsx test/e2e-mailbox-push.ts
  * @version-history
+ *   2026-12-04 -- The quiet hours window ends two minutes ahead: one minute failed when the PATCH and the check straddled a minute boundary.
  *   v1.2.0 -- 2026-10-18 -- A third, older notification of type direct_message: the digest prints it first under "Messages", said from its locale key, before the two held ones under "Everything else".
  *   2026-10-16 -- The node(s) this suite starts follow the run's backend (test/helpers/own-node-db.ts); they were SQLite on both runs (QA audit P1-02).
  *   v1.1.0 -- 2026-09-25 -- The two held notifications are written into the node's own database. The
@@ -521,14 +522,16 @@ async function run(): Promise<void> {
     await test('quiet hours hold it, in both the non-wrapping and the wrapping form', async () => {
         // isInQuietHours has two arms and they are chosen by start <= end. Both windows below are
         // built around the current UTC minute so each arm is genuinely entered.
-        if (utcMinutes() === 1439) {
-            // 23:59 UTC is the one minute of the day no non-wrapping window can contain, because
-            // the check is `cur < end` and end cannot exceed 23:59. Roll past midnight.
-            await sleep(61_000);
+        if (utcMinutes() >= 1438) {
+            // 23:58 and 23:59 UTC: no non-wrapping window can end two minutes later, because the
+            // check is `cur < end` and end cannot exceed 23:59. Roll past midnight.
+            await sleep((1440 - utcMinutes()) * 60_000 + 1_000);
         }
         const base = { enabled: true, notifyTypes: ['work_assignment', 'action_request'] };
 
-        const nonWrapping = { start: '00:00', end: hhmm(utcMinutes() + 1) };
+        // Two minutes ahead, not one: the PATCH and the check can straddle a minute boundary, and a
+        // window ending at the next minute then no longer holds the check (CI on main, 2026-12-04).
+        const nonWrapping = { start: '00:00', end: hhmm(utcMinutes() + 2) };
         let patch = await json(`/v1/personal/anchor/${encodeURIComponent(personalNodeId)}/notifications`, {
             method: 'PATCH', headers: bearer(tokenA), body: JSON.stringify({ ...base, quietHoursUtc: nonWrapping }),
         });
