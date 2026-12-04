@@ -27,6 +27,7 @@ import { useCallback, useEffect, useState } from 'preact/hooks';
 import htm from 'htm';
 import { onLiveUpdate } from '/lib/live-updates.js';
 import { Box, BoxList } from '/components/Box.js';
+import { HelpTip } from '/components/HelpTip.js';
 import { Mark, Marks } from '/components/Mark.js';
 import { Note } from '/components/Note.js';
 import { PromptCard } from '/components/PromptCard.js';
@@ -135,7 +136,8 @@ export default function PartsSection({ d }) {
   // A publish changes what the app holds; the page hears of it over the live stream.
   useEffect(() => onLiveUpdate(['apps'], () => load()), [load]);
 
-  const lead = html`<${Note} kind="lead" chapter>${x('parts.lead')}<//>`;
+  // The question mark opens the concept's full explanation: what a part is, when one is made, how it differs from a library.
+  const lead = html`<${Note} kind="lead" chapter>${x('parts.lead')} <${HelpTip} term="concept.cultivar" label=${x('detail.parts')} /><//>`;
   if (failed) return html`${lead}<${Note} kind="quiet" size="small" role="alert">${x('parts.loadFailed')}<//>`;
   if (!data) return html`${lead}<${Note} kind="loading" />`;
 

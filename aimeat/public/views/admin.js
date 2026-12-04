@@ -6,8 +6,11 @@
  * @structure Single `loadAll` fetches all dashboard data; tabs render slices of it. SSE
  *            live-updates trigger a debounced, silent background refresh.
  * @version-history
- *   v1.22.0 — 2026-12-04 — The page "Cultivar parts" (cultivar), under Data after Apps: the parts taken
- *     out of settled apps, their tests, the apps that hold them and the apps waiting for a reading.
+ *   v1.22.0 — 2026-12-04 — The page "Cultivar parts" (cultivar), under Data after Apps: the parts made
+ *     from apps in steady use, their tests, the apps that hold them and the apps worth a reading. A
+ *     page's menu entry may name its concept (`help: 'concept.<thing>'`): the page's question mark
+ *     then stands after the title words and opens that explanation (page-guidance.md), and the
+ *     page start carries the same concept. Cultivar is the first page with one.
  *   v1.21.0 — 2026-12-01 — The page "App addresses" (app-domains): apps on their owners' own domains.
  *   v1.20.1 — 2026-12-01 — A boards list that fails (503 with the extended features off) no longer shows the
  *     page as "you need the operator role"; access is decided on the answer's status and code, not its words.
@@ -71,6 +74,7 @@ import { MenuFind } from '/components/MenuFind.js';
 import { loadPlaces, placeWords, indexGroups } from '/js/services/places.js';
 import { ErrorNote } from '/components/ErrorNote.js';
 import { Note } from '/components/Note.js';
+import { HelpTip } from '/components/HelpTip.js';
 import { PageStart, PageInfo } from '/components/PageStart.js';
 import { Rail } from '/components/Rail.js';
 import { railFold } from '/components/SettingsPage.js';
@@ -189,7 +193,7 @@ const NAV_GROUPS = [
     { id: 'sharing-groups', key: 'dashboard.sharingGroupsTab', component: SharingGroupsAdminTab },
     { id: 'capabilities', key: 'capabilities.adminTitle', component: CapabilitiesAdminTab },
     { id: 'apps',         key: 'admin.apps.title',        component: AppsAdminTab },
-    { id: 'cultivar',     key: 'admin.cultivar.title',    component: CultivarTab },
+    { id: 'cultivar',     key: 'admin.cultivar.title',    component: CultivarTab, help: 'concept.cultivar' },
   ]},
   { key: 'dashboard.navInfrastructure', items: [
     { id: 'email',  key: 'dashboard.email',  component: EmailTab },
@@ -225,12 +229,12 @@ const NAV_GROUPS = [
  * The start of every admin page (page-guidance.md): the head paragraph where the page has no
  * sentence of its own (`admin.pageHead.<id>`), and PageStart under `pageStart.admin.<id>.*`.
  */
-function AdminStart({ id, title }) {
+function AdminStart({ id, title, help }) {
   const headKey = `admin.pageHead.${id}`;
   const head = t(headKey);
   const desc = head && head !== headKey ? head : '';
   return html`
-    <${PageInfo.Provider} value=${{ title, desc, help: '' }}>
+    <${PageInfo.Provider} value=${{ title, desc, help: help || '' }}>
       ${desc ? html`<${Note} kind="lead">${desc}<//>` : null}
       <${PageStart} id=${`admin.${id}`} />
     <//>`;
@@ -566,13 +570,15 @@ export default function Admin({ navigate, locale }) {
     <${OperatorFrame}
       menu=${html`<${OperatorMenu} title=${t('dashboard.operatorMenu')} nodeId=${data?.dash?.node_id || ''}
         groups=${menuGroups} active=${activePage} onPick=${switchPage} find=${find} />`}
-      title=${t(pageInfo.key)}
+      title=${activeItem.help
+        ? html`${t(pageInfo.key)} <${HelpTip} term=${activeItem.help} label=${t(pageInfo.key)} />`
+        : t(pageInfo.key)}
       onRefresh=${loadAll} refreshing=${loading}
       refreshLabel=${t('dashboard.refresh')} busyLabel=${t('dashboard.loading')}
       time=${lastUpdate}>
       ${error && html`<${ErrorNote} text=${t('dashboard.failedToLoad')} hint=${error} />`}
       ${!data && !error && html`<${Note} kind="loading">${t('dashboard.loading')}<//>`}
-      ${data && html`<${AdminStart} key=${activeItem.id} id=${activeItem.id} title=${t(pageInfo.key)} />`}
+      ${data && html`<${AdminStart} key=${activeItem.id} id=${activeItem.id} title=${t(pageInfo.key)} help=${activeItem.help} />`}
       ${data && rail ? railFold([rail]) : null}
       ${data && html`
         <div class=${rail ? 'og-grid' : undefined}>
