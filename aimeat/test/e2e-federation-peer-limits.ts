@@ -20,6 +20,10 @@
  *   summary and resolve · 5 package repository doors
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-federation-peer-limits
  * @version-history
+ *   2026-12-04 — M's node card listens on 28981, in the band a suite's fixed ports belong to
+ *     (scripts/check-suite-ports.ts). It listened on 49981, in the range Windows hands out by itself:
+ *     on a machine where Windows had reserved 49898-49997 the listen failed with EACCES before the
+ *     first test, and the suite did not run.
  *   2026-11-24 — Core FED-16: the peer that asks this node to act for its people gets allow_federated_auth, which the node now needs as well as the tier.
  *   2026-11-15 — M's node card answers at M's address (startMCard), naming M's operators. B3: a
  *     broadcast from a person of M who is not its operator lands as a request; B4: one from an agent
@@ -61,7 +65,7 @@ let fake: { server: import('node:http').Server; url: string };
 const M_OPERATORS = [`op@${M_NODE}`, `op2@${M_NODE}`];
 
 /**
- * M's node card at M's own address (localhost:49981), the one thing V reads from M: a broadcast
+ * M's node card at M's own address (localhost:28981), the one thing V reads from M: a broadcast
  * auto-accepts a new contact only for a sender M names as its operator there (E2E audit M181). Every
  * other path is dropped without an answer, as when nothing listened on the port.
  */
@@ -71,11 +75,11 @@ async function startMCard(): Promise<import('node:http').Server> {
         if ((req.url ?? '').split('?')[0] !== '/v1/federation/node-card') { req.socket.destroy(); return; }
         res.writeHead(200, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ ok: true, data: {
-            node_id: M_NODE, url: 'http://localhost:49981', listed: true,
+            node_id: M_NODE, url: 'http://localhost:28981', listed: true,
             operators: M_OPERATORS.map(ghii => ({ ghii, display_name: ghii, avatar: null })),
         } }));
     });
-    await new Promise<void>(resolve => server.listen(49981, resolve));
+    await new Promise<void>(resolve => server.listen(28981, resolve));
     return server;
 }
 let mCard: import('node:http').Server;
@@ -132,7 +136,7 @@ await test('Boot V (package repository on), an operator with an agent, member pe
     mKeys = await generateKeyPair();
     mCard = await startMCard();
     // allow_federated_auth: V stores a push-home replicate from M only with the operator's permission (Core FED-16).
-    await addPeer(V, M_NODE, 'http://localhost:49981', mKeys.publicKey, { allow_federated_auth: true });
+    await addPeer(V, M_NODE, 'http://localhost:28981', mKeys.publicKey, { allow_federated_auth: true });
     const pKeys = await generateKeyPair();
     await addPeer(V, P_NODE, 'http://localhost:49982', pKeys.publicKey, { tier: 'contact' });
     const rows = (await V.json('/v1/federation/peers', { headers: auth(V.ownerToken) })).body.data.peers as any[];
@@ -284,7 +288,7 @@ console.log('\nPhase 3 — no key exchange carries the agent roster, either way'
 await test('K1. An unsigned key exchange from member peer M answers the node key and no agent keys', async () => {
     const r = await V.json('/v1/federation/key-exchange', {
         method: 'POST', headers: { 'x-source-node': M_NODE },
-        body: JSON.stringify({ node_id: M_NODE, node_url: 'http://localhost:49981', node_public_key: mKeys.publicKey, agent_keys: [{ gaii: `x#y@${M_NODE}`, public_key: 'k' }], timestamp: new Date().toISOString() }),
+        body: JSON.stringify({ node_id: M_NODE, node_url: 'http://localhost:28981', node_public_key: mKeys.publicKey, agent_keys: [{ gaii: `x#y@${M_NODE}`, public_key: 'k' }], timestamp: new Date().toISOString() }),
     });
     assert(r.status === 200, `key-exchange: ${r.status} ${JSON.stringify(r.body)}`);
     assert(Array.isArray(r.body.data.agent_keys) && r.body.data.agent_keys.length === 0, `no roster may cross to a member either: ${JSON.stringify(r.body.data.agent_keys)}`);
@@ -326,7 +330,7 @@ await test('S3. REFUSED — signed for another node (401 WRONG_AUDIENCE), and si
 
 await test('S4. Resolve names a listed peer, and neither names nor asks the private contact peer', async () => {
     const listed = await V.json(`/v1/federation/resolve/${encodeURIComponent(`someone@${M_NODE}`)}`);
-    assert(listed.status === 200 && listed.body.data?.node_url === 'http://localhost:49981', `listed peer: ${listed.status} ${JSON.stringify(listed.body)}`);
+    assert(listed.status === 200 && listed.body.data?.node_url === 'http://localhost:28981', `listed peer: ${listed.status} ${JSON.stringify(listed.body)}`);
     const hidden = await V.json(`/v1/federation/resolve/${encodeURIComponent(`someone@${P_NODE}`)}`);
     assert(hidden.status === 404 && !JSON.stringify(hidden.body).includes('49982'), `the contact peer's address must not be given out: ${hidden.status} ${JSON.stringify(hidden.body)}`);
 });
