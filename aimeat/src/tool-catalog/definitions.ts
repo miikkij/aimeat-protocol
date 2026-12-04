@@ -13,6 +13,7 @@
  * @usage
  *   import { CLI_FALLBACK_TOOL_DEFINITIONS } from './definitions.js';
  * @version-history
+ *   v1.x -- 2026-12-04 -- cultivarTools: the Cultivar part registry (definitions/cultivar.ts).
  *   v1.x -- 2026-12-01 -- appDomainTools: an app on its own domain (definitions/app-domains.ts).
  *   v1.x -- 2026-11-26 -- ownerExportTools: aimeat_account_export (definitions/owner-export.ts).
  *   v1.x -- 2026-11-26 -- definitions/operator-services.ts: aimeat_admin_service_access.
@@ -164,6 +165,7 @@ import { partyTools } from './definitions/party.js';
 import { receiverTools } from './definitions/receivers.js';
 import { buildWithYouTools } from './definitions/build-with-you.js';
 import { evalTools } from './definitions/evals.js';
+import { cultivarTools } from './definitions/cultivar.js';
 import { ownerExportTools } from './definitions/owner-export.js';
 import { dataspaceTools } from './definitions/dataspace.js';
 import { datapackageSellTools } from './definitions/datapackage-sell.js';
@@ -237,6 +239,7 @@ const CATALOG: CatalogTool[] = [
     ...receiverTools,
     ...buildWithYouTools,
     ...evalTools,
+    ...cultivarTools,
     ...ownerExportTools,
     ...datapackageSellTools,
     ...dataspaceTools,
@@ -283,7 +286,7 @@ export type CatalogTool =
     | (typeof keyReencryptTools)[number] | (typeof disputeTools)[number] | (typeof csmTools)[number]
     | (typeof ecosystemAppTools)[number] | (typeof moderationTools)[number] | (typeof broadcastSummaryTools)[number]
     | (typeof siteTemplateTools)[number] | (typeof livingTools)[number] | (typeof calibratorTools)[number]
-    | (typeof kycTools)[number] | (typeof operatorServiceTools)[number];
+    | (typeof kycTools)[number] | (typeof operatorServiceTools)[number] | (typeof cultivarTools)[number];
 
 const definitionByName = new Map(CLI_FALLBACK_TOOL_DEFINITIONS.map(definition => [definition.name, definition]));
 

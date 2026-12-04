@@ -1,0 +1,199 @@
+// What the part zip-read promises, as a Cultivar promise script: browser code that calls
+// promise(since, name, fn), assert and fixture(name), which the node's harness gives it
+// (src/services/cultivar/promise-page.ts). The part's text is loaded before this script, so
+// zipEntries and zipRead are globals. 13 promises hold from version 1 and 11 more from version 2.
+(function () {
+  var text = function (b) { return new TextDecoder().decode(b); };
+  var long = 'lorem ipsum dolor sit amet '.repeat(40000);
+
+  // A ZIP writer for tests only, written apart from the part it tests, so a shared misunderstanding
+  // of the format cannot hide in both. It can also write archives that are wrong on purpose.
+  var u16 = function (n) { return [n & 255, (n >>> 8) & 255]; };
+  var u32 = function (n) { return [n & 255, (n >>> 8) & 255, (n >>> 16) & 255, (n >>> 24) & 255]; };
+  var bytesOf = function (v) { return typeof v === 'string' ? new TextEncoder().encode(v) : v; };
+  var CRC = (function () {
+    var t = new Uint32Array(256);
+    for (var n = 0; n < 256; n++) { var c = n; for (var k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; }
+    return t;
+  })();
+  function crc32(bytes) {
+    var c = 0xffffffff;
+    for (var i = 0; i < bytes.length; i++) c = CRC[(c ^ bytes[i]) & 255] ^ (c >>> 8);
+    return (c ^ 0xffffffff) >>> 0;
+  }
+  async function deflateRaw(bytes) {
+    var packed = new Blob([bytes]).stream().pipeThrough(new CompressionStream('deflate-raw'));
+    return new Uint8Array(await new Response(packed).arrayBuffer());
+  }
+  // entries: [{ name, data, method?, flags?, localExtra?, centralExtra?, storedMethod? }], where
+  // method 0 stores and 8 deflates, and storedMethod writes another number into the headers than
+  // the data was packed with. opts: { comment?, count?, cdOffset? } write those values into the end
+  // record in place of the true ones.
+  async function makeZip(entries, opts) {
+    opts = opts || {};
+    var local = [], central = [], offset = 0;
+    for (var i = 0; i < entries.length; i++) {
+      var e = entries[i];
+      var name = new TextEncoder().encode(e.name);
+      var data = bytesOf(e.data);
+      var method = e.method == null ? 0 : e.method;
+      var packed = method === 8 ? await deflateRaw(data) : data;
+      var written = e.storedMethod == null ? method : e.storedMethod;
+      var flags = 0x0800 | (e.flags || 0);
+      var crc = crc32(data);
+      var lx = e.localExtra || new Uint8Array(0), cx = e.centralExtra || new Uint8Array(0);
+      var head = [].concat(u32(0x04034b50), u16(20), u16(flags), u16(written), u16(0), u16(0x21),
+        u32(crc), u32(packed.length), u32(data.length), u16(name.length), u16(lx.length));
+      local.push(new Uint8Array(head), name, lx, packed);
+      central.push(new Uint8Array([].concat(u32(0x02014b50), u16(20), u16(20), u16(flags), u16(written), u16(0), u16(0x21),
+        u32(crc), u32(packed.length), u32(data.length), u16(name.length), u16(cx.length), u16(0),
+        u16(0), u16(0), u32(0), u32(offset))), name, cx);
+      offset += head.length + name.length + lx.length + packed.length;
+    }
+    var cdSize = central.reduce(function (s, b) { return s + b.length; }, 0);
+    var comment = new TextEncoder().encode(opts.comment || '');
+    var count = opts.count == null ? entries.length : opts.count;
+    var end = new Uint8Array([].concat(u32(0x06054b50), u16(0), u16(0), u16(count), u16(count),
+      u32(cdSize), u32(opts.cdOffset == null ? offset : opts.cdOffset), u16(comment.length)));
+    var parts = local.concat(central, [end, comment]);
+    var out = new Uint8Array(parts.reduce(function (s, b) { return s + b.length; }, 0));
+    var p = 0;
+    for (var j = 0; j < parts.length; j++) { out.set(parts[j], p); p += parts[j].length; }
+    return out;
+  }
+
+  // Version 1: what the app the part came from relied on.
+  promise(1, 'bytes that are not a ZIP give null', function () {
+    assert.equal(zipEntries(new Uint8Array(100)), null);
+    assert.equal(zipEntries(new Uint8Array(0)), null);
+    assert.equal(zipEntries(new Uint8Array(10)), null);
+  });
+  promise(1, 'an empty archive gives an empty list', async function () {
+    assert.deepEqual(zipEntries(await makeZip([])), []);
+  });
+  promise(1, 'files are listed with name and sizes, and a stored file reads back', async function () {
+    var z = await makeZip([{ name: 'a.txt', data: 'hi' }, { name: 'ä/日本.md', data: 'x'.repeat(10) }]);
+    var list = zipEntries(z);
+    assert.deepEqual(list.map(function (e) { return [e.name, e.usize, e.csize, e.method]; }), [['a.txt', 2, 2, 0], ['ä/日本.md', 10, 10, 0]]);
+    assert.equal(text(await zipRead(z, list[0])), 'hi');
+    assert.equal(text(await zipRead(z, list[1])), 'xxxxxxxxxx');
+  });
+  promise(1, 'a stored file is returned as a copy, not a view into the archive', async function () {
+    var z = await makeZip([{ name: 'a.txt', data: 'hi' }]);
+    var b = await zipRead(z, zipEntries(z)[0]);
+    b[0] = 0;
+    assert.equal(text(await zipRead(z, zipEntries(z)[0])), 'hi');
+  });
+  promise(1, 'a packed file of one megabyte reads back the same', async function () {
+    var z = await makeZip([{ name: 'big.txt', data: long, method: 8 }]);
+    var e = zipEntries(z)[0];
+    assert.equal(e.usize, long.length);
+    assert.equal(text(await zipRead(z, e)), long);
+  });
+  promise(1, 'the local header may have another extra length than the directory (a fault the origin app recorded)', async function () {
+    var z = await makeZip([{ name: 'a.txt', data: 'local extra differs', localExtra: new Uint8Array(10) }, { name: 'b.txt', data: 'second' }]);
+    var list = zipEntries(z);
+    assert.equal(text(await zipRead(z, list[0])), 'local extra differs');
+    assert.equal(text(await zipRead(z, list[1])), 'second');
+  });
+  promise(1, 'an extra field on a directory row does not hide the rows after it (found by the break check)', async function () {
+    var z = await makeZip([{ name: 'a.txt', data: 'first', centralExtra: new Uint8Array(12) }, { name: 'b.txt', data: 'second' }]);
+    var list = zipEntries(z);
+    assert.deepEqual(list.map(function (e) { return e.name; }), ['a.txt', 'b.txt']);
+    assert.equal(text(await zipRead(z, list[1])), 'second');
+  });
+  promise(1, 'an archive comment of any allowed length does not hide the files', async function () {
+    assert.equal(zipEntries(await makeZip([{ name: 'a.txt', data: 'hi' }], { comment: 'c'.repeat(3000) })).length, 1);
+    assert.equal(zipEntries(await makeZip([{ name: 'a.txt', data: 'hi' }], { comment: 'c'.repeat(65535) })).length, 1);
+  });
+  promise(1, 'a folder is listed as an entry whose name ends in a slash', async function () {
+    var z = await makeZip([{ name: 'docs/', data: '' }, { name: 'docs/a.txt', data: 'hi' }]);
+    assert.deepEqual(zipEntries(z).map(function (e) { return e.name; }), ['docs/', 'docs/a.txt']);
+  });
+  promise(1, 'an archive made by Python zipfile lists and reads', async function () {
+    var z = fixture('python-zipfile.zip');
+    var list = zipEntries(z);
+    assert.deepEqual(list.map(function (e) { return e.name; }), ['readme.txt', 'docs/', 'docs/äkkiä-日本.md', 'stored.bin']);
+    assert.equal(text(await zipRead(z, list[0])), 'hello from python\n'.repeat(50));
+    assert.equal(text(await zipRead(z, list[2])), '# otsikko\n');
+    assert.deepEqual(Array.from(await zipRead(z, list[3])), Array.from(Array(256).keys()));
+  });
+  promise(1, 'an archive made by Windows PowerShell Compress-Archive reads', async function () {
+    var z = fixture('powershell-compress-archive.zip');
+    var list = zipEntries(z);
+    assert.equal(list.length, 2);
+    assert.equal(text(await zipRead(z, list[1])), 'alpha\n');
+  });
+  promise(1, 'the archive may be a view into a larger buffer', async function () {
+    var z = await makeZip([{ name: 'a.txt', data: 'hi' }]);
+    var big = new Uint8Array(z.length + 50);
+    big.set(z, 30);
+    var view = big.subarray(30, 30 + z.length);
+    assert.equal(text(await zipRead(view, zipEntries(view)[0])), 'hi');
+  });
+  promise(1, 'a directory that lists fewer files than it says gives the files it has', async function () {
+    assert.equal(zipEntries(await makeZip([{ name: 'a.txt', data: 'hi' }, { name: 'b.txt', data: 'yo' }], { count: 5 })).length, 2);
+  });
+
+  // Version 2: found when the part was tried in a second place.
+  promise(2, 'a damaged directory never throws: it gives null or the files that can be read', async function () {
+    var z = await makeZip([{ name: 'a.txt', data: 'hi' }, { name: 'b.txt', data: 'yo' }]);
+    var cut = new Uint8Array(z.length - 30);
+    cut.set(z.subarray(0, z.length - 52));
+    cut.set(z.subarray(z.length - 22), z.length - 52);
+    assert.doesNotThrow(function () { zipEntries(cut); });
+    assert.equal(zipEntries(await makeZip([{ name: 'a.txt', data: 'hi' }], { cdOffset: 999999 })), null);
+  });
+  promise(2, 'an archive with the ZIP64 marks gives null, since it cannot be read here', async function () {
+    assert.equal(zipEntries(await makeZip([{ name: 'a.txt', data: 'hi' }], { count: 0xffff, cdOffset: 0xffffffff })), null);
+  });
+  promise(2, 'an ArrayBuffer is accepted as well as bytes', async function () {
+    var z = await makeZip([{ name: 'a.txt', data: 'hi' }]);
+    var ab = z.buffer.slice(z.byteOffset, z.byteOffset + z.byteLength);
+    var list = zipEntries(ab);
+    assert.equal(list.length, 1);
+    assert.equal(text(await zipRead(ab, list[0])), 'hi');
+  });
+  promise(2, 'names use a forward slash, also from Windows PowerShell 5.1', function () {
+    assert.deepEqual(zipEntries(fixture('powershell-compress-archive.zip')).map(function (e) { return e.name; }).sort(), ['a.txt', 'sub/b.txt']);
+  });
+  promise(2, 'an encrypted file is marked, and reading it is refused in words', async function () {
+    var z = await makeZip([{ name: 'secret.txt', data: 'plain text really', flags: 1 }]);
+    var e = zipEntries(z)[0];
+    assert.equal(e.encrypted, true);
+    await assert.rejects(zipRead(z, e), /zip-read: the file is encrypted/);
+    assert.equal(zipEntries(await makeZip([{ name: 'a.txt', data: 'hi' }]))[0].encrypted, undefined);
+  });
+  promise(2, 'a packing method other than store and deflate is refused by its number', async function () {
+    var z = await makeZip([{ name: 'x.bz2', data: 'bytes', storedMethod: 12 }]);
+    await assert.rejects(zipRead(z, zipEntries(z)[0]), /zip-read: packing method 12 is not supported/);
+  });
+  promise(2, 'data that ends before the archive says is refused, not returned short', async function () {
+    var z = await makeZip([{ name: 'a.txt', data: 'hi' }]);
+    var e = zipEntries(z)[0];
+    await assert.rejects(zipRead(z, Object.assign({}, e, { csize: 5000000 })), /zip-read: the archive is cut short/);
+    await assert.rejects(zipRead(z, Object.assign({}, e, { lho: 9999999 })), /zip-read: the archive is cut short/);
+    var d = await makeZip([{ name: 'big.txt', data: long, method: 8 }]);
+    await assert.rejects(zipRead(d, Object.assign({}, zipEntries(d)[0], { csize: 20 })), /zip-read: the packed data is damaged/);
+  });
+  promise(2, 'a file that unpacks larger than the archive says is stopped while unpacking', async function () {
+    var d = await makeZip([{ name: 'big.txt', data: long, method: 8 }]);
+    await assert.rejects(zipRead(d, Object.assign({}, zipEntries(d)[0], { usize: 1000 })), /zip-read: the file is larger than the archive says/);
+  });
+  promise(2, 'a file that unpacks smaller than the archive says is refused (found by the break check)', async function () {
+    var d = await makeZip([{ name: 'big.txt', data: long, method: 8 }]);
+    await assert.rejects(zipRead(d, Object.assign({}, zipEntries(d)[0], { usize: long.length + 10 })), /zip-read: the packed data is damaged/);
+  });
+  promise(2, 'a size limit refuses a larger file before it is unpacked', async function () {
+    var d = await makeZip([{ name: 'big.txt', data: long, method: 8 }]);
+    var e = zipEntries(d)[0];
+    await assert.rejects(zipRead(d, e, { max: 1000 }), /zip-read: the file is larger than the limit/);
+    assert.equal((await zipRead(d, e, { max: long.length })).length, long.length);
+  });
+  promise(2, 'a real deflate stream with trailing rubbish in the archive still reads', async function () {
+    var data = 'abc'.repeat(1000);
+    var z = await makeZip([{ name: 'a.txt', data: data, method: 8 }], { comment: 'tail' });
+    assert.equal(text(await zipRead(z, zipEntries(z)[0])), data);
+    assert.equal(crc32(await zipRead(z, zipEntries(z)[0])), crc32(new TextEncoder().encode(data)));
+  });
+})();

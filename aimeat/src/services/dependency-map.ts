@@ -20,6 +20,11 @@
  *   await refreshAppDependencies(storage, { ownerName, filename, versionNumber, mimeType, data, manifest });
  *   const { apps, cortexes } = await dependentsOf(storage, 'extension', 'prh-api');
  * @version-history
+ *   v1.4.0 — 2026-12-04 — Cultivar parts join the map. A part is not loaded: the app holds a copy of
+ *     it between two marks (cultivar/marks.ts), so the edge records the version the copy was taken
+ *     from and whether the copy is as taken, changed with a reason, or changed without one. Scan
+ *     generation 4, so a running node reads every app once more and the apps that already hold a
+ *     copy are recorded without a republish.
  *   v1.3.0 — 2026-10-25 — An extension address may be `<owner>%2F<name>`, the encoded form of a name
  *     installed since names carry their owner, and a bare name in an owner's own app or cortex is the
  *     edge to what the call reaches, the bare record or the owner's own (owner namespaces wish,
@@ -41,16 +46,20 @@ import type { DependencyEdge, DependencyFromKind, DependencyToKind } from '../st
 import { logger } from '../utils/logger.js';
 import { getLibraryPacks } from '../data/library-packs.js';
 import { findExtension, splitComponentAddress } from './component/address.js';
+import { blocksIn } from './cultivar/marks.js';
 
 export interface Dep { name: string; version: string | null; via: 'source' | 'manifest' }
-export interface ExtractedDependencies { cortex: Dep[]; extensions: Dep[]; packs: Dep[] }
+/** A Cultivar part the source holds a copy of: the version taken, and where the copy stands. */
+export interface PartCopy { name: string; taken: string; state: 'copy' | 'copy-changed' | 'copy-unexplained' }
+export interface ExtractedDependencies { cortex: Dep[]; extensions: Dep[]; packs: Dep[]; parts: PartCopy[] }
 
 /**
  * The scan generation. Bumped when the scan learns to see something new (2: library packs) or
- * stops seeing something that is not there (3: a pack's prerequisite is not the pack), so the boot
- * backfill re-reads every source scanned by an older generation exactly once.
+ * stops seeing something that is not there (3: a pack's prerequisite is not the pack; 4: the
+ * Cultivar parts a source holds a copy of), so the boot backfill re-reads every source scanned by
+ * an older generation exactly once.
  */
-export const SCAN_MARKER = 'scan:3';
+export const SCAN_MARKER = 'scan:4';
 
 /**
  * A library pack is recognised by the path of its include line with the origin stripped:
@@ -118,7 +127,23 @@ export function extractDependencies(text: string, declaredCortex: string[] = [])
   for (const p of packNeedlesOnce()) {
     if (p.paths.some(path => text.includes(path))) packs.push({ name: p.id, version: null, via: 'source' });
   }
-  return { cortex: [...cortex.values()], extensions: [...extensions.values()], packs };
+  return { cortex: [...cortex.values()], extensions: [...extensions.values()], packs, parts: extractPartCopies(text) };
+}
+
+/**
+ * The Cultivar parts a source holds a copy of, one row per part. A source that holds the same part
+ * twice is recorded by the copy that most needs a look: one changed without a reason, then a
+ * changed one, then one as taken.
+ */
+export function extractPartCopies(text: string): PartCopy[] {
+  const rank = { 'copy': 0, 'copy-changed': 1, 'copy-unexplained': 2 } as const;
+  const parts = new Map<string, PartCopy>();
+  for (const b of blocksIn(text)) {
+    const state: PartCopy['state'] = b.now === b.taken ? 'copy' : (b.why ? 'copy-changed' : 'copy-unexplained');
+    const prev = parts.get(b.part);
+    if (!prev || rank[state] > rank[prev.state]) parts.set(b.part, { name: b.part, taken: b.taken, state });
+  }
+  return [...parts.values()];
 }
 
 function edgesOf(fromKind: DependencyFromKind, fromRef: string, fromVersion: string, found: ExtractedDependencies): DependencyEdge[] {
@@ -127,6 +152,7 @@ function edgesOf(fromKind: DependencyFromKind, fromRef: string, fromVersion: str
     ...found.cortex.map(d => ({ fromKind, fromRef, fromVersion, toKind: 'cortex' as DependencyToKind, toName: d.name, toVersion: d.version, via: d.via, updatedAt: now })),
     ...found.extensions.map(d => ({ fromKind, fromRef, fromVersion, toKind: 'extension' as DependencyToKind, toName: d.name, toVersion: d.version, via: d.via, updatedAt: now })),
     ...found.packs.map(d => ({ fromKind, fromRef, fromVersion, toKind: 'pack' as DependencyToKind, toName: d.name, toVersion: d.version, via: d.via, updatedAt: now })),
+    ...found.parts.map(p => ({ fromKind, fromRef, fromVersion, toKind: 'part' as DependencyToKind, toName: p.name, toVersion: p.taken, via: p.state, updatedAt: now })),
   ];
   // The marker: scanned by THIS generation of the scan. Without it the backfill would read this
   // source on every boot; with an older generation's marker it is read once more, then not again.
@@ -166,6 +192,7 @@ export async function refreshCortexDependencies(storage: Storage, name: string, 
   const found = await withOwnNames(storage, extractDependencies(Object.values(libs).join('\n')), splitComponentAddress(name)?.owner ?? null);
   found.cortex = [];   // a cortex loading another cortex is not a thing the address form expresses
   found.packs = [];    // a library file mentioning a pack path is documentation, not a load
+  found.parts = [];    // a part is copied into an app; a cortex library that quotes the marks holds none
   await storage.replaceDependencyEdges('cortex', name, edgesOf('cortex', name, version, found));
   return found;
 }
@@ -229,7 +256,7 @@ function groupDependants(edges: DependencyEdge[]): Dependants {
   const apps: DependantApp[] = [];
   const cortexes: DependantCortex[] = [];
   for (const e of edges) {
-    if (e.fromKind === 'app') apps.push({ ...splitAppRef(e.fromRef), version: e.fromVersion, pinned: e.toVersion, via: e.via });
+    if (e.fromKind === 'app') apps.push({ ...splitAppRef(e.fromRef), version: e.fromVersion, pinned: e.toVersion, via: e.via === 'manifest' ? 'manifest' : 'source' });
     else cortexes.push({ name: e.fromRef, version: e.fromVersion, pinned: e.toVersion });
   }
   return { apps, cortexes };
@@ -246,7 +273,7 @@ export interface Requirements {
 export async function requirementsOf(storage: Storage, fromKind: DependencyFromKind, fromRef: string): Promise<Requirements> {
   const edges = await storage.listDependencyEdges({ fromKind, fromRef });
   return {
-    cortex: edges.filter(e => e.toKind === 'cortex').map(e => ({ name: e.toName, pinned: e.toVersion, via: e.via })),
+    cortex: edges.filter(e => e.toKind === 'cortex').map(e => ({ name: e.toName, pinned: e.toVersion, via: e.via === 'manifest' ? 'manifest' as const : 'source' as const })),
     extensions: edges.filter(e => e.toKind === 'extension').map(e => ({ name: e.toName, pinned: e.toVersion })),
     packs: edges.filter(e => e.toKind === 'pack').map(e => ({ name: e.toName })),
   };
@@ -270,7 +297,7 @@ export async function dependencyIndex(storage: Storage): Promise<{
     else if (e.toKind === 'pack') (byPack.get(e.toName) ?? byPack.set(e.toName, []).get(e.toName)!).push(e);
     if (e.fromKind === 'app') {
       const r = byApp.get(e.fromRef) ?? { cortex: [], extensions: [], packs: [] };
-      if (e.toKind === 'cortex') r.cortex.push({ name: e.toName, pinned: e.toVersion, via: e.via });
+      if (e.toKind === 'cortex') r.cortex.push({ name: e.toName, pinned: e.toVersion, via: e.via === 'manifest' ? 'manifest' : 'source' });
       else if (e.toKind === 'extension') r.extensions.push({ name: e.toName, pinned: e.toVersion });
       else if (e.toKind === 'pack') r.packs.push({ name: e.toName });
       byApp.set(e.fromRef, r);

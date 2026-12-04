@@ -18,6 +18,10 @@
  *   documentSteps(ownerName, filename, documents) -> the data map and design spec lines
  * @usage import { buildPublishNextSteps } from './publish-next-steps.js';
  * @version-history
+ *   v1.15.0 — 2026-12-04 — `cultivar`: the parts the app holds a copy of and where each stands. A
+ *     copy that differs from the version it took and gives no reason is a note here, never a
+ *     refusal; so are a newer version that is offered and a large part that left with this version
+ *     (services/cultivar/copies.ts publishStep).
  *   v1.14.0 — 2026-11-28 — `acceptance_state`: whether the app is accepted at the version this publish
  *     made, with the open ids and the ids evidenced at an earlier version; the criteria sentence
  *     says "not accepted" in place of naming a refusal (acceptance-criteria.ts acceptanceOf).
@@ -110,6 +114,7 @@ import { registerStep } from '../compliance/register-step.js';
 import { acceptanceOf, criteriaCounts, type AppCriterion } from './acceptance-criteria.js';
 import { boundSkillIssues } from './freshness.js';
 import { needsProof } from './declared-needs.js';
+import { publishStep } from '../cultivar/copies.js';
 
 /**
  * The post-publish reflection: does this app have its agent face and its bound skill yet, and what
@@ -168,8 +173,15 @@ export function documentSteps(ownerName: string, filename: string, d: DocumentsB
 export async function buildPublishNextSteps(
   storage: Storage, config: AimeatConfig, ownerName: string, filename: string, publishedBytes?: number,
   track?: 'classic' | 'atelier', register?: string, html?: string, documents?: DocumentsBesideApp,
+  /** The version this publish made, and the source of the one it replaced when there was one. */
+  published?: { versionNumber: number; earlierHtml?: string },
 ): Promise<Record<string, unknown> | undefined> {
   try {
+    // The Cultivar parts this version holds a copy of (cultivar/copies.ts). Best-effort like the rest.
+    const cultivar = html && published
+      ? await publishStep({ storage, config }, { ownerName, filename, versionNumber: published.versionNumber }, html, published.earlierHtml)
+        .catch(err => { logger.warn('buildPublishNextSteps: continuing after a suppressed failure', { error: String(err) }); return undefined; })
+      : undefined;
     // Resolve the face across the owner's whole keyspace (GHII + the owner's agents), matching what
     // the anonymous serve path serves — so an agent that published the face under its own GAII still
     // reports agent_face_present:true here.
@@ -306,6 +318,8 @@ export async function buildPublishNextSteps(
       // Only for an app whose data map says it keeps personal data and that has no register for it
       // (compliance/register-step.ts, the same reading as the gap app-personal-data-without-register).
       ...(recordsOfProcessing ? { register: recordsOfProcessing } : {}),
+      // Present only for an app that holds a part, or one a large part just left.
+      ...(cultivar ? { cultivar } : {}),
       template_proposal_hint: 'If anything here generalizes, record it: aimeat_app_template_propose (with your model id). Learnings that would cause problems for the next builder go to aimeat_appdev_pitfall_report.',
     };
   } catch (err) {

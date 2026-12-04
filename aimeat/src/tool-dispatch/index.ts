@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description Shared REST tool dispatch for node invoke, connector MCP and CLI.
  * @version-history
+ *   v1.36.0 -- 2026-12-04 -- cultivarCliTools: the Cultivar part registry (seven tools).
  *   v1.35.0 -- 2026-12-01 -- appDomainCliTools: an app on its own domain (seven tools).
  *   v1.34.0 -- 2026-11-26 -- ownerExportCliTools: aimeat_account_export.
  *   v1.33.0 -- 2026-11-26 -- evalCliTools: aimeat_eval_set, _get and _run.
@@ -90,6 +91,7 @@ import { complianceAgreementCliTools } from './tool-call-defs-compliance-agreeme
 import { goalCliTools } from './tool-call-defs-goals.js';
 import { buildWithYouCliTools } from './tool-call-defs-build-with-you.js';
 import { evalCliTools } from './tool-call-defs-evals.js';
+import { cultivarCliTools } from './tool-call-defs-cultivar.js';
 import { ownerExportCliTools } from './tool-call-defs-owner-export.js';
 import { contactCliTools } from './tool-call-defs-contacts.js';
 import { companyCliTools } from './tool-call-defs-companies.js';
@@ -167,6 +169,7 @@ export const CONNECT_CLI_TOOLS: ConnectCliToolDefinition[] = [
     ...goalCliTools,
     ...buildWithYouCliTools,
     ...evalCliTools,
+    ...cultivarCliTools,
     ...ownerExportCliTools,
     ...contactCliTools,
     ...companyCliTools,

@@ -1,0 +1,35 @@
+var ZIP_MAGIC_EOCD = 0x06054b50, ZIP_MAGIC_CD = 0x02014b50;
+
+function zipEntries(buf) {
+  var dv = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
+  var eocd = -1;
+  for (var i = buf.length - 22; i >= 0 && i > buf.length - 66000; i--) {
+    if (dv.getUint32(i, true) === ZIP_MAGIC_EOCD) { eocd = i; break; }
+  }
+  if (eocd < 0) return null;
+  var count = dv.getUint16(eocd + 10, true), p = dv.getUint32(eocd + 16, true);
+  var dec = new TextDecoder("utf-8"), out = [];
+  for (var n = 0; n < count; n++) {
+    if (dv.getUint32(p, true) !== ZIP_MAGIC_CD) break;
+    var method = dv.getUint16(p + 10, true);
+    var csize = dv.getUint32(p + 20, true), usize = dv.getUint32(p + 24, true);
+    var nlen = dv.getUint16(p + 28, true), elen = dv.getUint16(p + 30, true), clen = dv.getUint16(p + 32, true);
+    var lho = dv.getUint32(p + 42, true);
+    out.push({ name: dec.decode(buf.subarray(p + 46, p + 46 + nlen)), method: method, csize: csize, usize: usize, lho: lho });
+    p += 46 + nlen + elen + clen;
+  }
+  return out;
+}
+
+async function zipRead(buf, e) {
+  var dv = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
+  // The LOCAL header carries its own name and extra lengths, which differ from the central
+  // directory's copy. Computing the offset from the central copy lands mid-file.
+  var nlen = dv.getUint16(e.lho + 26, true), elen = dv.getUint16(e.lho + 28, true);
+  var start = e.lho + 30 + nlen + elen;
+  var raw = buf.subarray(start, start + e.csize);
+  if (e.method === 0) return raw.slice();
+  var ds = new DecompressionStream("deflate-raw");
+  var r = new Response(new Blob([raw]).stream().pipeThrough(ds));
+  return new Uint8Array(await r.arrayBuffer());
+}

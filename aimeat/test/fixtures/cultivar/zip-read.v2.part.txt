@@ -1,0 +1,66 @@
+var ZIP_MAGIC_EOCD = 0x06054b50, ZIP_MAGIC_CD = 0x02014b50;
+
+function zipEntries(buf) {
+  if (!ArrayBuffer.isView(buf)) buf = new Uint8Array(buf);
+  var dv = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
+  var eocd = -1;
+  for (var i = buf.length - 22; i >= 0 && i > buf.length - 66000; i--) {
+    if (dv.getUint32(i, true) === ZIP_MAGIC_EOCD) { eocd = i; break; }
+  }
+  if (eocd < 0) return null;
+  var count = dv.getUint16(eocd + 10, true), p = dv.getUint32(eocd + 16, true);
+  var dec = new TextDecoder("utf-8"), out = [];
+  for (var n = 0; n < count; n++) {
+    // A directory that was cut, or one that sits past the end (ZIP64 writes 0xFFFFFFFF as its
+    // place), is read as far as it goes and never past the buffer.
+    if (p + 46 > buf.length || dv.getUint32(p, true) !== ZIP_MAGIC_CD) break;
+    var flags = dv.getUint16(p + 8, true), method = dv.getUint16(p + 10, true);
+    var csize = dv.getUint32(p + 20, true), usize = dv.getUint32(p + 24, true);
+    var nlen = dv.getUint16(p + 28, true), elen = dv.getUint16(p + 30, true), clen = dv.getUint16(p + 32, true);
+    var lho = dv.getUint32(p + 42, true);
+    if (p + 46 + nlen > buf.length) break;
+    // Windows PowerShell 5.1 writes folder separators as backslashes; every other tool writes "/".
+    var e = { name: dec.decode(buf.subarray(p + 46, p + 46 + nlen)).replace(/\\/g, "/"), method: method, csize: csize, usize: usize, lho: lho };
+    if (flags & 1) e.encrypted = true;
+    out.push(e);
+    p += 46 + nlen + elen + clen;
+  }
+  // An archive that says it has files and shows none cannot be read here (ZIP64, or damage).
+  if (count > 0 && !out.length) return null;
+  return out;
+}
+
+async function zipRead(buf, e, opts) {
+  if (!ArrayBuffer.isView(buf)) buf = new Uint8Array(buf);
+  if (e.encrypted) throw new Error("zip-read: the file is encrypted");
+  if (e.method !== 0 && e.method !== 8) throw new Error("zip-read: packing method " + e.method + " is not supported");
+  if (opts && opts.max != null && e.usize > opts.max) throw new Error("zip-read: the file is larger than the limit");
+  if (e.lho + 30 > buf.length) throw new Error("zip-read: the archive is cut short");
+  var dv = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
+  // The LOCAL header carries its own name and extra lengths, which differ from the central
+  // directory's copy. Computing the offset from the central copy lands mid-file.
+  var nlen = dv.getUint16(e.lho + 26, true), elen = dv.getUint16(e.lho + 28, true);
+  var start = e.lho + 30 + nlen + elen;
+  if (start + e.csize > buf.length) throw new Error("zip-read: the archive is cut short");
+  var raw = buf.subarray(start, start + e.csize);
+  if (e.method === 0) return raw.slice();
+  var reader = new Blob([raw]).stream().pipeThrough(new DecompressionStream("deflate-raw")).getReader();
+  var chunks = [], total = 0;
+  try {
+    for (;;) {
+      var step = await reader.read();
+      if (step.done) break;
+      total += step.value.length;
+      // The size is checked while unpacking, so a small archive cannot fill the memory.
+      if (total > e.usize) { reader.cancel(); throw new Error("zip-read: the file is larger than the archive says"); }
+      chunks.push(step.value);
+    }
+  } catch (err) {
+    if (err && /^zip-read:/.test(err.message)) throw err;
+    throw new Error("zip-read: the packed data is damaged");
+  }
+  if (total !== e.usize) throw new Error("zip-read: the packed data is damaged");
+  var data = new Uint8Array(total), at = 0;
+  for (var c = 0; c < chunks.length; c++) { data.set(chunks[c], at); at += chunks[c].length; }
+  return data;
+}

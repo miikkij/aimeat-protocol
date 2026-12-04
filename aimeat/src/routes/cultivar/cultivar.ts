@@ -1,0 +1,103 @@
+/**
+ * @file src/routes/cultivar/cultivar.ts
+ * @author Jouni Miikki
+ * SPDX-License-Identifier: MIT
+ * @description The REST routes of Cultivar, the registry of parts harvested from apps that settled
+ *   in real use. Every route hands the caller object to one function of services/cultivar/ and
+ *   returns its answer; the node MCP tools (mcp/cultivar.ts) call the same functions, and the
+ *   connector and the CLI call these routes.
+ *
+ *   NO ROUTE HERE SERVES A PART AS A SCRIPT. A version leaves the node as text inside a JSON
+ *   answer, to be copied into an app's source. A route that answered a part with a script content
+ *   type would let an app load it from this address, which is the one thing a Cultivar part is
+ *   never used as.
+ *
+ *     GET    /v1/cultivar/parts                     find parts by kind of use and by situation
+ *     POST   /v1/cultivar/parts                     offer a part, a version of one, or its promises
+ *     GET    /v1/cultivar/parts/:name               one card, whole
+ *     DELETE /v1/cultivar/parts/:name               remove a part no app holds
+ *     GET    /v1/cultivar/parts/:name/take          one version, as the text to copy between the marks
+ *     POST   /v1/cultivar/parts/:name/status        offer, withdraw or retire; mark a version urgent
+ *     POST   /v1/cultivar/parts/:name/try           hold a text to the part's promises
+ *     GET    /v1/cultivar/apps/:owner/:name         one app: what it holds, what was harvested, its sign
+ *     GET    /v1/cultivar/queue                     the apps waiting for a harvest reading
+ *     GET    /v1/admin/cultivar                     the registry's health, for the operator
+ * @structure cultivarRouter(config, storage)
+ * @usage app.use(cultivarRouter(config, storage));
+ * @version-history
+ *   v1.0.0 — 2026-12-04 — Initial.
+ */
+import { Router, type Request, type Response } from 'express';
+import type { AimeatConfig } from '../../config.js';
+import type { Storage } from '../../storage/interface.js';
+import { requireAuth, requireOperator, requireScope } from '../../auth/middleware.js';
+import { success, error } from '../../middleware/envelope.js';
+import { callerOf } from '../../middleware/caller.js';
+import { validateBody } from '../../models/schemas.js';
+import { OfferSchema, StatusSchema, TrySchema } from '../../services/cultivar/input.js';
+import { getPart, offerPart, removePart, searchParts, setPartStatus, takePart, tryText, type Outcome } from '../../services/cultivar/service.js';
+import { appParts } from '../../services/cultivar/copies.js';
+import { harvestQueue, registryHealth } from '../../services/cultivar/overview.js';
+
+export function cultivarRouter(config: AimeatConfig, storage: Storage): Router {
+  const router = Router();
+  const deps = { storage, config };
+  const send = (res: Response, out: Outcome): void => {
+    if (out.ok) res.status(out.status ?? 200).json(success(config.nodeId, out.data));
+    else res.status(out.status).json(error(config.nodeId, out.code, out.message));
+  };
+  const who = (req: Request) => callerOf(req, config.nodeId, storage);
+  const word = (v: unknown): string | undefined => (typeof v === 'string' && v.trim() ? v.trim() : undefined);
+  const name = (req: Request): string => decodeURIComponent(String(req.params.name ?? ''));
+
+  router.get('/v1/cultivar/parts', requireAuth(), requireScope('memory:read'), async (req, res) => {
+    const limit = Number(req.query.limit);
+    send(res, await searchParts(deps, who(req), {
+      ...(word(req.query.use) ? { use: word(req.query.use)! } : {}),
+      ...(word(req.query.situation) ? { situation: word(req.query.situation)! } : {}),
+      ...(word(req.query.status) ? { status: word(req.query.status)! } : {}),
+      ...(Number.isFinite(limit) ? { limit } : {}),
+    }));
+  });
+
+  router.post('/v1/cultivar/parts', requireAuth(), requireScope('memory:write'), validateBody(OfferSchema, config.nodeId), async (req, res) => {
+    send(res, await offerPart(deps, who(req), req.body));
+  });
+
+  router.get('/v1/cultivar/parts/:name', requireAuth(), requireScope('memory:read'), async (req, res) => {
+    send(res, await getPart(deps, who(req), name(req)));
+  });
+
+  router.delete('/v1/cultivar/parts/:name', requireAuth(), requireScope('memory:write'), async (req, res) => {
+    send(res, await removePart(deps, who(req), name(req)));
+  });
+
+  router.get('/v1/cultivar/parts/:name/take', requireAuth(), requireScope('memory:read'), async (req, res) => {
+    send(res, await takePart(deps, who(req), name(req), {
+      ...(word(req.query.version) ? { version: word(req.query.version)! } : {}),
+      ...(word(req.query.from) ? { from: word(req.query.from)! } : {}),
+    }));
+  });
+
+  router.post('/v1/cultivar/parts/:name/status', requireAuth(), requireScope('memory:write'), validateBody(StatusSchema, config.nodeId), async (req, res) => {
+    send(res, await setPartStatus(deps, who(req), name(req), req.body));
+  });
+
+  router.post('/v1/cultivar/parts/:name/try', requireAuth(), requireScope('memory:write'), validateBody(TrySchema, config.nodeId), async (req, res) => {
+    send(res, await tryText(deps, who(req), name(req), req.body));
+  });
+
+  router.get('/v1/cultivar/apps/:owner/:name', requireAuth(), requireScope('memory:read'), async (req, res) => {
+    send(res, await appParts(deps, who(req), decodeURIComponent(String(req.params.owner ?? '')), name(req)));
+  });
+
+  router.get('/v1/cultivar/queue', requireAuth(), requireScope('memory:read'), async (req, res) => {
+    send(res, await harvestQueue(deps, who(req), { node: req.query.node === 'true' }));
+  });
+
+  router.get('/v1/admin/cultivar', requireAuth(), requireOperator(storage), async (req, res) => {
+    send(res, await registryHealth(deps, who(req)));
+  });
+
+  return router;
+}

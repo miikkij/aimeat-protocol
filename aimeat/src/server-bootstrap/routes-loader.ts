@@ -13,6 +13,7 @@
  *   2026-12-02 — appComplianceRouter (routes/apps/compliance.ts): what the law still asks of an owner's apps.
  *   2026-12-02 — shellRouter (routes/shell/shell.ts): GET /v1/shell, the shell's reads in one answer.
  *   2026-12-01 — appDomainsRouter (routes/apps/app-domains.ts): an app on its own domain, the operators' list and the certificate task.
+ *   2026-12-04 — cultivarRouter (routes/cultivar/cultivar.ts): the registry of parts harvested from settled apps.
  *   2026-12-01 — appProductsRouter (routes/apps/products.ts): the products an app sells once, their purchase without an account and the sale check.
  *   2026-11-27 — appMembershipRouter (routes/apps/membership.ts): an app membership's price and its purchase without an account.
  *   2026-11-26 — operatorServicesRouter (routes/agents/operator-services.ts): the operator services setting's routes.
@@ -259,6 +260,7 @@ import { complianceAgreementsRouter } from '../routes/compliance-agreements.js';
 import { goalsRouter } from '../routes/goals.js';
 import { buildWithYouRouter } from '../routes/build-with-you.js';
 import { evalsRouter } from '../routes/evals/evals.js';
+import { cultivarRouter } from '../routes/cultivar/cultivar.js';
 import { capabilitiesRouter } from '../routes/capabilities.js';
 import { adminCapabilitiesRouter } from '../routes/admin/capabilities.js';
 import { adminExtensionsRouter } from '../routes/admin/extensions.js';
@@ -829,6 +831,7 @@ export async function mountRoutes(
   app.use(goalsRouter(config, storage)); // agent goals: open work, the next work, a person's steps
   app.use(buildWithYouRouter(config, storage)); // the place's one build request, its trail, the operator's relay
   app.use(evalsRouter(config, storage)); // stored eval sets for crews, skills and library packs (services/evals/)
+  app.use(cultivarRouter(config, storage)); // parts harvested from settled apps: cards, versions, promises (services/cultivar/)
 
   // Bundled extensions admin routes
   app.use(adminExtensionsRouter(config, storage, scheduler));

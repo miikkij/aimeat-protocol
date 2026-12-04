@@ -40,6 +40,8 @@
  *   });
  *   if ('refusal' in out) return res.status(out.refusal.status).json(error(...));
  * @version-history
+ *   2026-12-04 — next_steps is told the version this publish made and the source it replaced, so it
+ *     can say where the app's Cultivar parts stand and what the version removed (cultivar/copies.ts).
  *   2026-12-03 — A new HTML app whose name is not a valid subdomain label is refused, 400
  *     APP_NAME_INVALID with a suggested name (services/app/new-app-name.ts); not a package install.
  *   2026-11-26 — The owed gate reads the design spec's open acceptance criteria, and next_steps counts
@@ -783,7 +785,9 @@ export async function publishApp(
     isHtml && dataMap ? {
       dataMapMissing: dataMap.missing, dataMapRowsWithoutWhy: dataMap.rowsWithoutWhy,
       designSpecVersion: designSpec?.version, newVersion, criteria: specRecord?.criteria,
-    } : undefined);
+    } : undefined,
+    // The Cultivar parts this version holds, and what it removed from the one before (cultivar/copies.ts).
+    isHtml ? { versionNumber: newVersion, ...(live && /html/i.test(live.mimeType) ? { earlierHtml: Buffer.from(live.data).toString('utf8') } : {}) } : undefined);
 
   const specHint = designSpecHint({ stamp: designSpec, newVersion, shared });
 

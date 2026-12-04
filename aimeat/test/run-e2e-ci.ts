@@ -27,6 +27,7 @@
  *     e2e-commerce-session-removal.ts and e2e-knowledge-package-rules.ts join the list (not the guard
  *     tier), each beside the suite its steps moved from so that suite stays under its line baseline
  *     (secaudit2026nov26).
+ *   2026-12-04 -- Add e2e-cultivar.ts: the Cultivar part registry.
  *   2026-11-28 -- The suitePort blocks start at 30100 (test/helpers/free-port.ts v2.1.0). Comment only.
  *   2026-11-26 -- e2e-stray-agent-faces.ts joins the list (not the guard tier): the copies of an app's agent
  *     face in visitors' memory are one Security page incident, once, on its own node on 28591.
@@ -733,6 +734,8 @@ const ALL_SUITES = [
     'test/e2e-trail-recorded.ts',
     // Stored eval sets: a skill scored with and without its text, against the version before (2026-11-26).
     'test/e2e-evals.ts',
+    // Cultivar: parts harvested from settled apps, their versions by hash, promises the node runs, copies in apps (2026-12-04).
+    'test/e2e-cultivar.ts',
     // The data export as a background job: chosen parts, ZIP files, links for the person only (2026-11-26).
     'test/e2e-owner-export-job.ts',
     // An aimeat-scopes word no app grant can hold refuses the publish (2026-11-21).

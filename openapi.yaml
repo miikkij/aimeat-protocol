@@ -45303,6 +45303,527 @@ paths:
         '403': { description: Lifecycle moves belong to the operator (retiring your own part excepted) }
         '404': { $ref: '#/components/responses/NotFound' }
 
+  /v1/cultivar/parts:
+    get:
+      operationId: listCultivarParts
+      summary: Find Cultivar parts by kind of use and by situation
+      description: >-
+        Cultivar is the node's registry of parts. A part is a piece of working app code that was
+        harvested from an app after the app settled in real use. A part has a card (its job, its
+        kind of use, when to use it and when not to, its entry points, what it needs, what travels
+        with it, what was cut when it was lifted out of its app, the evidence that it is good, and
+        where it came from), its versions, and its promises. A version is named by the first 12
+        hex characters of the sha256 of its text, so a version never changes under its name. A
+        promise is a test. The node runs the promises itself in its headless browser, on a page
+        that has nothing of the node's: no origin, no storage, no connection. A PART IS ALWAYS
+        COPIED into the app that uses it, between two marks:
+        `/* cultivar:begin <part> <hash> */ ... /* cultivar:end <part> */`. No route serves a part
+        as a script to load. An app that changes its copy writes the reason in a
+        `/* cultivar:changed <why> */` line under the first mark. The reach of a part is its
+        offerer's choice: `own` (the offerer alone), `organism` (the active members of one
+        organism) or `node` (everyone on the node). This route lists the parts the caller can
+        read: its own in any status, and the offered parts inside its reach; the node's operator
+        reads every part. With `situation`, said in plain English words (the cards are written in
+        English), the answer has only the parts whose card says it is for that situation, nearest
+        first, each with the words that matched in `matched`. Without it the answer has every
+        readable part, by name. A retired part is listed only with `status=retired`. The caller is
+        an account on this node, its owner or one of its agents: an app grant, an ecosystem app and
+        a visitor from another node answer 403 FORBIDDEN on every Cultivar route. Requires
+        memory:read. MCP: aimeat_cultivar_search.
+      tags: [Apps]
+      security:
+        - BearerAuth: []
+      parameters:
+        - { name: situation, in: query, schema: { type: string }, description: "What the app has to do, in plain English words. Read to its first 2000 characters. Leave it out to list every readable part." }
+        - { name: use, in: query, schema: { type: string, enum: [general, domain, showpiece] }, description: "Only parts of this kind of use. `general`: many kinds of apps, every day. `domain`: apps of one field. `showpiece`: a striking part for a named situation." }
+        - { name: status, in: query, schema: { type: string, enum: [proposed, offered, retired] }, description: "Only parts in this status. Leave it out for every part but the retired ones." }
+        - { name: limit, in: query, schema: { type: integer, default: 50, minimum: 1, maximum: 200 }, description: "Rows to return. A value outside 1 to 200 is moved to the nearest of the two." }
+      responses:
+        '200':
+          description: >-
+            { parts: [{ name, job, use, domain?, use_when, not_when, entry_points, take?: { hash,
+            version }, versions, promises: { passed, of } | null, held_by_apps, reach, status,
+            stage, matched? }], count, situation_words?, note }. `take` names the version a builder
+            gets when it asks for none: the newest whose own promises did not fail. `versions` is
+            how many versions the part has. `promises` counts the promises of the `take` version
+            that held on this node, and is null when they have not run. `held_by_apps` is how many
+            apps hold a copy. `stage` is `read` (the part has a card), `tried` (the promises of its
+            newest version ran on this node and all held) or `offered` (everyone in its reach may
+            take it). `situation_words` are the words the search read from `situation`. `note` says
+            what to do next, also when nothing matched.
+        '400': { description: "UNKNOWN_USE: `use` is not one of general, domain, showpiece" }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      operationId: offerCultivarPart
+      summary: Offer a part, a new version of one, or its promises
+      description: >-
+        Offer a part, a new version of one, or new promises for one. A part is harvested, never
+        designed up front: it comes out of an app that settled in real use, with its tests written
+        as promises. The first offer of a name sends the whole card in `part` (`job`, `use`,
+        `use_when`, `not_when`, `entry_points` and `origin` are required then) and `text`, the code
+        of the version; an offer that leaves one out answers 422 CARD_INCOMPLETE and names what is
+        missing. A later offer sends `part.name` and what changed. A part's name belongs to the
+        account that offered it first: another account's offer answers 409 NAME_TAKEN, and a
+        retired name stays retired (409 PART_RETIRED). A version is named by its text: the same
+        text is the same version, and a new text is a new version beside the earlier ones, which
+        stay. A part holds at most 40 versions (409 TOO_MANY_VERSIONS). `promises` is
+        `{ script, fixtures? }`: browser code that calls `promise(since, name, fn)` once for each
+        promise, where `since` is the number of the version the promise holds from. The script
+        replaces the one before. `fixtures` are the files the script reads, as base64: at most 20
+        files and 256 kB together (413 FIXTURES_TOO_LARGE). The node runs the promises before it
+        answers, on at most the four newest versions that have no run with the current script, and
+        `computed` says the result in sentences; `run: false` stores without running them. A part
+        of use `domain` names its field in `part.domain` (422 DOMAIN_MISSING). `part.libs` lists
+        libraries this node serves, as their paths, for example `/lib/three.min.js` (422
+        LIB_NOT_SERVED). `origin.app` names a published app of the caller's own account (422
+        ORIGIN_NOT_YOURS, 422 ORIGIN_NOT_FOUND). Reach `own` is the default: the part is the
+        offerer's alone. Reach `organism` names the organism in `part.organism` (422
+        ORGANISM_MISSING; `part.organism` with another reach answers 422 ORGANISM_WITHOUT_REACH),
+        the caller is an active member of it (403 NOT_A_MEMBER), and the part is offered to the
+        members once the promises of its newest version ran on this node and all held. Reach `node`
+        stays `proposed` until the node's operator offers it (POST
+        /v1/cultivar/parts/{name}/status). A refused offer stores nothing. Requires memory:write.
+        MCP: aimeat_cultivar_offer.
+      tags: [Apps]
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [part]
+              additionalProperties: false
+              properties:
+                part:
+                  type: object
+                  description: The part card. Every field but `name` may be left out when the part exists already.
+                  required: [name]
+                  additionalProperties: false
+                  properties:
+                    name:
+                      type: string
+                      minLength: 2
+                      maxLength: 61
+                      pattern: '^[a-z0-9][a-z0-9-]{1,60}$'
+                      description: Lower-case letters, digits and hyphens, for example `zip-read`. The part's address on this node.
+                    job: { type: string, minLength: 1, maxLength: 400, description: "What the part does, in one sentence a person understands" }
+                    use: { type: string, enum: [general, domain, showpiece] }
+                    domain: { type: string, maxLength: 80, description: "The field, for a part of use `domain`" }
+                    use_when: { type: string, minLength: 1, maxLength: 800 }
+                    not_when: { type: string, minLength: 1, maxLength: 800, description: "When the part must not be used" }
+                    entry_points:
+                      type: array
+                      minItems: 1
+                      maxItems: 12
+                      description: What the app calls, each with its arguments
+                      items: { type: string, minLength: 1, maxLength: 600 }
+                    needs:
+                      type: array
+                      maxItems: 12
+                      description: What the part needs from the browser, the app, the page or the server
+                      items: { type: string, minLength: 1, maxLength: 400 }
+                    libs:
+                      type: array
+                      maxItems: 6
+                      description: Node libraries to load before the part, as their served paths (`/lib/<file>.js` or `/v1/libs/<file>.js`)
+                      items: { type: string, maxLength: 120 }
+                    travels_with: { type: string, maxLength: 800, description: "What is copied together with the part" }
+                    cut: { type: string, maxLength: 1600, description: "What was cut, or became a parameter, when the part was lifted out of its app" }
+                    evidence: { type: string, maxLength: 1600, description: "The evidence that the part is good" }
+                    origin:
+                      type: object
+                      required: [note]
+                      additionalProperties: false
+                      properties:
+                        app: { type: string, maxLength: 200, description: "The caller's own published app the part was harvested from" }
+                        note: { type: string, minLength: 1, maxLength: 800, description: "Where the part came from, in words" }
+                    reach: { type: string, enum: [own, organism, node] }
+                    organism: { type: string, maxLength: 81, description: "The organism, with reach `organism` only" }
+                text:
+                  type: string
+                  maxLength: 262144
+                  description: The code of the version offered. Left out when only the card or the promises change.
+                what: { type: string, maxLength: 600, description: "What this version is, in one or two sentences" }
+                urgent: { type: string, maxLength: 600, description: "Why apps on an older version should take this one" }
+                promises:
+                  type: object
+                  required: [script]
+                  additionalProperties: false
+                  properties:
+                    script:
+                      type: string
+                      maxLength: 262144
+                      description: The promise script. It replaces the one before.
+                    fixtures:
+                      type: object
+                      description: The files the script reads, by file name, each as base64. At most 20 files and 262144 characters together.
+                      maxProperties: 20
+                      propertyNames: { minLength: 1, maxLength: 120 }
+                      additionalProperties:
+                        type: string
+                        maxLength: 262144
+                        pattern: '^[A-Za-z0-9+/]*={0,2}$'
+                run: { type: boolean, default: true, description: "false stores without running the promises now" }
+      responses:
+        '201':
+          description: >-
+            A new part: { part, version: { hash, version }, new_version, status, stage, reach,
+            computed: [sentence], next }. `part` is the name. `version.hash` is the 12-character
+            name of the version and `version.version` its number, from 1. `computed` is what the
+            node's run of the promises said, in sentences. `next` says who can take the part now
+            and what is still missing.
+        '200':
+          description: >-
+            An existing part of the caller, in the same shape. `version` is the version the offer
+            sent, or the newest when it sent no text; `new_version` is false when the text was a
+            version already.
+        '400': { description: "VALIDATION_ERROR: the body is not what this route takes. The message names the field." }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { description: "FORBIDDEN: the caller is not an account on this node, or the token has no memory:write. NOT_A_MEMBER: the caller is not an active member of the organism the part is for." }
+        '409': { description: "NAME_TAKEN: the name is another account's part. PART_RETIRED: the name is retired. TOO_MANY_VERSIONS: the part has 40 versions." }
+        '413': { description: "FIXTURES_TOO_LARGE: more than 20 files, or more than 256 kB of base64 together" }
+        '422': { description: "CARD_INCOMPLETE, DOMAIN_MISSING, LIB_NOT_SERVED, ORGANISM_MISSING, ORGANISM_WITHOUT_REACH, ORIGIN_NOT_YOURS, ORIGIN_NOT_FOUND, or TEXT_EMPTY (the text has no code in it). The message says what to send." }
+
+  /v1/cultivar/parts/{name}:
+    get:
+      operationId: getCultivarPart
+      summary: One part's card, whole
+      description: >-
+        The whole card of one part, every version by its name, and what the node computed by
+        running the part's promises on each version: how many of its own promises held, which
+        failed, and how an earlier version does against the promises the part has now. `computed`
+        says it in sentences, for example that version 2 keeps all 13 promises of version 1. A part
+        outside the caller's reach, and another account's part that is still `proposed`, answer
+        404 like a part that does not exist, so the answer does not confirm a name. Requires
+        memory:read. MCP: aimeat_cultivar_get.
+      tags: [Apps]
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: name
+          in: path
+          required: true
+          description: The part's name. A name that is not of this form answers 404.
+          schema: { type: string, minLength: 2, maxLength: 61, pattern: '^[a-z0-9][a-z0-9-]{1,60}$' }
+      responses:
+        '200':
+          description: >-
+            { part: { name, job, use, domain?, use_when, not_when, entry_points, needs, libs?,
+            travels_with, cut, evidence, origin: { app?, note }, reach, organism?, status, stage,
+            offered_by, take?: { hash, version }, versions: [{ hash, version, what, bytes,
+            offered_at, urgent?, held_by_apps, promises: { standing, own?: { passed, of }, failed?:
+            [name], held_to_newest?: { passed, of }, not_run?, at? } }], promises: { count, list:
+            [{ name, since, held, note? }] }, computed: [sentence], held_by: { apps,
+            changed_with_a_reason, changed_without_a_reason }, updated_at } }. `take` is the
+            version a builder gets when it asks for none. A version's `promises.standing` is
+            `held`, `failed` or `not-run`; `own` counts the promises that hold from that version or
+            an earlier one, and `held_to_newest` counts every promise the part has now, held to an
+            earlier version. `urgent` on a version is the reason apps on an older version should
+            take it. The part's `promises.list` is the newest version's run, each promise with the
+            number of the version it holds from in `since`; `count` is null while the promises have
+            not run. `held_by` counts the apps that hold a copy and how many changed theirs.
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      operationId: removeCultivarPart
+      summary: Remove a part no app holds
+      description: >-
+        Removes the part's card, the text of every version and its promises. Allowed to the account
+        that offered the part and to the node's operator; another reader answers 403 NOT_ALLOWED.
+        A part some app holds a copy of answers 409 PART_IN_USE, because that app's page still says
+        which part it holds: retire it instead (POST /v1/cultivar/parts/{name}/status with status
+        `retired`), and the apps keep their copies. Requires memory:write. MCP:
+        aimeat_cultivar_status with `remove: true`.
+      tags: [Apps]
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: name
+          in: path
+          required: true
+          description: The part's name
+          schema: { type: string, minLength: 2, maxLength: 61, pattern: '^[a-z0-9][a-z0-9-]{1,60}$' }
+      responses:
+        '200': { description: "{ part, removed: true, versions }; `versions` is how many versions were removed" }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { description: "NOT_ALLOWED: the caller is neither the account that offered the part nor the operator. FORBIDDEN: not an account on this node, or the token has no memory:write." }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: "PART_IN_USE: one app or more holds a copy. Retire the part instead." }
+
+  /v1/cultivar/parts/{name}/take:
+    get:
+      operationId: takeCultivarPart
+      summary: One version, as the text to copy between the marks
+      description: >-
+        Answers one version of a part as text inside the JSON answer, never as a script. `copy` is
+        the version's text already between its two marks, to paste into the app's script as the
+        app's own code. The app then runs exactly this text until it takes another version,
+        whatever happens to the part later. With no `version` the answer is the newest version
+        whose own promises did not fail on this node; a version whose promises have not run does
+        not count as failed. When every version fails its own promises the answer is 409
+        NO_VERSION_HOLDS, except for the part's offerer, who gets the newest. A part that is not
+        offered is taken by its offerer only (409 NOT_OFFERED for a reader who can see it). TO TAKE
+        AN UPDATE, name the version the app holds now in `from`: `update` then says how many of
+        that version's promises the taken version keeps, which it breaks, what changed on the way,
+        and whether a version on the way is marked urgent. When this node does not hold the `from`
+        version, `update` is { from, known: false, note }. Requires memory:read. MCP:
+        aimeat_cultivar_take.
+      tags: [Apps]
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: name
+          in: path
+          required: true
+          description: The part's name
+          schema: { type: string, minLength: 2, maxLength: 61, pattern: '^[a-z0-9][a-z0-9-]{1,60}$' }
+        - { name: version, in: query, schema: { type: string }, description: "The version to take: its 12-character name or its number. Leave it out for the newest whose own promises did not fail." }
+        - { name: from, in: query, schema: { type: string }, description: "The version the app holds now: the 12 characters in its opening mark, or its number" }
+      responses:
+        '200':
+          description: >-
+            { part, version: { hash, version, what }, newest, copy, bytes, how, job, not_when,
+            entry_points, needs, libs?, promises: { standing, passed?, of? }, update? }. `copy` is
+            `/* cultivar:begin <part> <hash> */`, the text, and `/* cultivar:end <part> */`.
+            `newest` says whether this is the part's newest version. `how` says how to copy the
+            part and how an app records a change to its copy. `promises.standing` is `held`,
+            `failed` or `not-run`. `update`, with `from` only: { from: { hash, version }, known:
+            true, keeps?: { passed, of }, breaks?: [name], urgent?: [{ version, why }],
+            what_changed: [{ version, what }], next }, or { from, known, note } when the app holds
+            this version or a newer one already, or this node does not hold the version it names.
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { description: "NOT_FOUND: no such part that the caller can read. VERSION_NOT_FOUND: the part has no such version, or this node does not hold its text." }
+        '409': { description: "NOT_OFFERED: the part is proposed or retired, and the caller is not its offerer. NO_VERSION_HOLDS: every version fails its own promises on this node." }
+
+  /v1/cultivar/parts/{name}/status:
+    post:
+      operationId: setCultivarPartStatus
+      summary: Offer, withdraw or retire a part, or mark a version urgent
+      description: >-
+        `status` moves the part: `offered` lets everyone in its reach take it, `proposed` takes
+        that back, and `retired` ends it: nobody takes it into a new app, and every app that holds
+        a copy keeps running it, because a copy is the app's own code. The node's operator moves a
+        part to any status. The account that offered a part retires it, and offers or withdraws one
+        whose reach is `own` or `organism`; for a part whose reach is `node`, offering and
+        withdrawing are the operator's (403 OPERATOR_OFFERS). An offerer offers a part to an
+        organism only once the promises of its newest version ran on this node and all held (409
+        NOT_TRIED). `urgent` marks one version as the one apps on an older version should take,
+        with the reason in words; an empty `why` takes the mark away. The publish answer of every
+        app behind that version then says so. A body with neither `status` nor `urgent` answers 400
+        NOTHING_TO_CHANGE. Requires memory:write. MCP: aimeat_cultivar_status.
+      tags: [Apps]
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: name
+          in: path
+          required: true
+          description: The part's name
+          schema: { type: string, minLength: 2, maxLength: 61, pattern: '^[a-z0-9][a-z0-9-]{1,60}$' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                status: { type: string, enum: [proposed, offered, retired] }
+                urgent:
+                  type: object
+                  required: [version, why]
+                  additionalProperties: false
+                  properties:
+                    version:
+                      description: The version, by its 12-character name or its number
+                      oneOf:
+                        - { type: string, minLength: 1, maxLength: 12 }
+                        - { type: integer, minimum: 1, maximum: 40 }
+                    why: { type: string, maxLength: 600, description: "Why apps should take the version. An empty text takes the mark away." }
+      responses:
+        '200': { description: "{ part, status, previous, urgent?: { version, why } }; `previous` is the status before the call, and `urgent.why` is null when the mark was taken away" }
+        '400': { description: "VALIDATION_ERROR: the body is not what this route takes. NOTHING_TO_CHANGE: neither `status` nor `urgent` was sent." }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { description: "NOT_ALLOWED: the caller is neither the account that offered the part nor the operator. OPERATOR_OFFERS: only the operator offers or withdraws a part whose reach is the node. FORBIDDEN: not an account on this node, or the token has no memory:write." }
+        '404': { description: "NOT_FOUND: no such part that the caller can read. VERSION_NOT_FOUND: `urgent.version` names no version of the part." }
+        '409': { description: "NOT_TRIED: the promises of the newest version have not all held on this node, so the part is not offered to its organism yet" }
+
+  /v1/cultivar/parts/{name}/try:
+    post:
+      operationId: tryCultivarPartText
+      summary: Hold a text to a part's promises, and store nothing
+      description: >-
+        Runs the part's promises on a text the caller sends. Two uses. Before an app takes an
+        update: send the text that stands between the marks in the app's draft, changed or not,
+        and the answer names every promise it fails. A promise the copy breaks on purpose is the
+        one its `cultivar:changed` line names; any other failure is fixed before the app uses the
+        text. Before a version is offered: send the candidate and see what it keeps. With `taken`,
+        the text is held to the promises of the version it was taken from, and the promises the
+        part gained after that version are counted apart in `added_later`. The node runs the
+        promises itself, in its headless browser, on a page that has nothing of the node's. `ran:
+        false` with a `reason` means they could not run here (the node has no browser, or it is
+        busy), which is never a pass. Anyone who can read the part may try a text on it. Requires
+        memory:write. MCP: aimeat_cultivar_try.
+      tags: [Apps]
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: name
+          in: path
+          required: true
+          description: The part's name
+          schema: { type: string, minLength: 2, maxLength: 61, pattern: '^[a-z0-9][a-z0-9-]{1,60}$' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [text]
+              additionalProperties: false
+              properties:
+                text:
+                  type: string
+                  maxLength: 262144
+                  description: The code to try. What stands between the marks, without the marks and without the reason line.
+                taken:
+                  description: The version the text was taken from, by its 12-character name or its number. Left out, the text is held to every promise.
+                  oneOf:
+                    - { type: string, minLength: 1, maxLength: 12 }
+                    - { type: integer, minimum: 1, maximum: 40 }
+      responses:
+        '200':
+          description: >-
+            When the promises ran: { part, ran: true, text: { hash, version }, held_to?: { hash,
+            version }, promises: { passed, of }, failed: [{ name, since, note }], added_later?:
+            { passed, of, note }, page_errors?: [text], next }. `text.hash` is the name the text
+            would have as a version, and `text.version` is its number when it is one of the part's
+            versions, else null. `promises` counts the promises the text was held to, and `failed`
+            names each one that failed with the number of the version it holds from. `page_errors`
+            are errors the page reported outside any promise. When they did not run: { part, ran:
+            false, reason }.
+        '400': { description: "VALIDATION_ERROR: the body is not what this route takes. The message names the field." }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { description: "NOT_FOUND: no such part that the caller can read. VERSION_NOT_FOUND: `taken` names no version of the part." }
+        '409': { description: "NO_PROMISES: the part has no promises, so there is nothing to hold a text to" }
+        '422': { description: "TEXT_EMPTY: the text has no code in it" }
+
+  /v1/cultivar/apps/{owner}/{name}:
+    get:
+      operationId: getCultivarAppParts
+      summary: One app's copied parts, the parts harvested from it, and its sign
+      description: >-
+        What one published app has to do with Cultivar, read from its live source at the moment of
+        the call. `holds` is every part copied into the app between the marks, and for each one
+        which version was taken, whether the copy is as taken, changed with the reason the app
+        wrote, or changed without a reason, and whether a newer version is offered. A copy changed
+        without a reason is said, never refused: the app runs its own code. `harvested` is the
+        parts whose card names this app as their origin. `sign` says whether the app has a reason
+        for a harvest reading, which is an AI reading the app for parts other apps could use. Its
+        `state` is the strongest that holds. `growing`: nothing to do. `settled`: the app was used
+        in at least three of the last four weeks and its owner said it turned out well (POST
+        /v1/designbook/keep). `part-leaving`: a publish removed a large part of the app while it
+        was in use, or its draft is about to. `same-job`: another app of the same owner, or of an
+        organism they share, made the same thing by hand. How many versions an app has, and how
+        long it has stood unchanged, are not signs. For the app's owner or one of their agents, and
+        for the node's operator; anyone else answers 404, so the answer does not confirm an app.
+        Requires memory:read. MCP: aimeat_cultivar_copies.
+      tags: [Apps]
+      security:
+        - BearerAuth: []
+      parameters:
+        - { name: owner, in: path, required: true, schema: { type: string }, description: "The account that owns the app, or `-` for the caller's own account" }
+        - { name: name, in: path, required: true, schema: { type: string }, description: "The app, by its name or its file name (`tenders` or `tenders.html`)" }
+      responses:
+        '200':
+          description: >-
+            { app, version, holds: [{ part, known, job?, use?, taken: { hash, version }, state,
+            why, now, update, retired? }], harvested: [{ part, job, use, status, versions,
+            held_by_apps }], sign: { state, says, next, facts: { weeks_used, of_weeks, kept,
+            removed?: { version, from_version, bytes, of_bytes, at }, same_job?: [{ app, name,
+            what, mine }] } } }. `app` is `owner/filename` and `version` the live version's number.
+            In a `holds` row, `known` is false when this node's registry has no such part the
+            caller can read; `taken.version` is null when this node does not hold the version the
+            mark names; `state` is `as-taken`, `changed` or `changed-without-reason`; `why` is the
+            reason the app wrote, or null; `now` is the 12-character name of the text that stands
+            between the marks now; `update` is null, or the newer version that is offered: { hash,
+            version, what, urgent?, keeps: { passed, of } | null }, where `keeps` counts the
+            promises of the taken version that the newer one keeps. `sign.state` is `growing`,
+            `settled`, `part-leaving` or `same-job`; `says` is what it rests on in one sentence and
+            `next` what to do. `removed.version` is null for a draft that is not published yet.
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /v1/cultivar/queue:
+    get:
+      operationId: getCultivarHarvestQueue
+      summary: The apps waiting for a harvest reading
+      description: >-
+        The caller's own apps whose sign is anything but `growing` (see GET
+        /v1/cultivar/apps/{owner}/{name}), the strongest sign first: `same-job`, then
+        `part-leaving`, then `settled`. `behind_urgent` lists the caller's apps that hold a copy of
+        a part in a version older than one marked urgent. With `node=true` the answer covers every
+        app on the node, for the node's operator only (403 OPERATOR_ONLY). One call reads at most
+        5000 apps. Requires memory:read. MCP: aimeat_cultivar_search with view `queue`.
+      tags: [Apps]
+      security:
+        - BearerAuth: []
+      parameters:
+        - { name: node, in: query, schema: { type: boolean, default: false }, description: "true: every app on the node, for the operator only. Only the value `true` counts." }
+      responses:
+        '200':
+          description: >-
+            { scope, apps_read, queue: [{ app, version, sign }], behind_urgent: [{ app, part,
+            holds: { version, hash }, urgent: { version, hash, why }, copy }], note }. `scope` is
+            `own` or `node`. `apps_read` is how many apps the call read. `sign` has the shape GET
+            /v1/cultivar/apps/{owner}/{name} answers. In a `behind_urgent` row, `holds.version` is
+            null when this node does not hold the version the app took, and `copy` is `as-taken`,
+            `changed` or `changed-without-reason`. `note` says what the queue means, also when it
+            is empty.
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { description: "OPERATOR_ONLY: `node=true` and the caller is not the node's operator. FORBIDDEN: not an account on this node, or the token has no memory:read." }
+
+  /v1/admin/cultivar:
+    get:
+      operationId: adminCultivarHealth
+      summary: The health of the Cultivar registry (operator)
+      description: >-
+        Answers the four questions an operator has about the registry. Which parts exist, do their
+        promises hold, and how many apps hold each one and on which versions. Which parts of reach
+        `node` wait for the operator to offer them (`waiting_for_the_operator`; offer one with POST
+        /v1/cultivar/parts/{name}/status). Which apps wait for a harvest reading (`queue`) and
+        which hold a version older than one marked urgent (`behind_urgent`), over every app on the
+        node, at most 5000. Which pairs of apps made the same thing by hand (`same_job`, at most 50
+        pairs), matched on the words their builders wrote in the build notes; the code of two apps
+        is never compared. MCP: aimeat_cultivar_search with view `health`.
+      tags: [Admin]
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: >-
+            { parts: [{ name, job, use, reach, organism?, status, stage, offered_by, versions,
+            take?: { version, hash }, promises: { passed, of, failed: [name] } | null, not_run?,
+            held_by: { apps, changed_with_a_reason, changed_without_a_reason }, versions_in_use:
+            [{ version, hash, apps }], apps_on_a_version_not_held_here?, urgent: [{ version, why
+            }], updated_at }], waiting_for_the_operator: [name], apps_read, queue: [{ app, version,
+            sign }], behind_urgent: [{ app, part, holds, urgent, copy }], same_job: [{ a, b, job_a,
+            job_b }] }. In a `parts` row, `versions` is how many versions the part has, `promises`
+            counts the newest version's own promises and is null when they have not run, with the
+            reason in `not_run`, and `versions_in_use` lists only the versions some app holds.
+            `queue` and `behind_urgent` have the shapes GET /v1/cultivar/queue answers. In a
+            `same_job` row, `a` and `b` are the two apps and `job_a` and `job_b` the names their
+            builders gave what they made.
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { description: "Operator only" }
+
   /v1/apps/{owner}/{filename}/parties/signup:
     post:
       operationId: appPartySignup
