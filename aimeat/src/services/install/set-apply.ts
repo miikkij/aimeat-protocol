@@ -105,6 +105,7 @@ import { registerSkillComponent } from '../packages/install/package-skill-compon
 import { checkOwner, ensureOwner, joinMember, ownerToWelcome, welcomeCreated, type MemberOutcome, type CreatedOrganisms } from './set-people.js';
 import { installPackage, type PackageInstallCaller, type PackageInstallPreview } from '../packages/install/package-install.js';
 import { pullPackage } from '../packages/peer/package-pull.js';
+import { RECORD_SPEC, appliedRecordKey } from './set-record-key.js';
 import { getPackageFor } from '../packages/compose/package-read.js';
 import { planPackageConfig, missingConfigMessage } from '../packages/compose/package-config.js';
 import { expectsMissingMessage, missingExpects, type PackageExpects } from '../packages/compose/package-expects.js';
@@ -128,7 +129,6 @@ import { htmlFilenameOf } from '../app/app-ref.js';
 // The namespace lives with the trust check (install-set-trust.ts), which package-pull.ts reads
 // without importing this file back.
 export { NS_INSTALL_SETS };
-const RECORD_SPEC = 'aimeat.install-set-applied/1';
 
 export interface ApplyDeps { storage: Storage; config: AimeatConfig; peers: Map<string, PeerInfo>; scheduler?: Scheduler }
 
@@ -192,8 +192,7 @@ export type ApplyResult =
     | { ok: true; dry_run: false; record: AppliedRecord; owner_created: boolean; warnings: string[] }
     | { ok: false; status: number; code: string; message: string; problems?: string[] };
 
-export const appliedRecordKey = (owner: string, localGroupId: string): string =>
-    `install-sets.${owner}.${localGroupId.replace(/[^a-zA-Z0-9-]+/g, '-')}`;
+export { appliedRecordKey };
 
 /** A first record for an owner and a bundle, before anything is made. */
 export function newAppliedRecord(owner: string, bundle: AppliedRecord['bundle'], appliedBy: string): AppliedRecord {

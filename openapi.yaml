@@ -69097,7 +69097,8 @@ paths:
         The repository named by AIMEAT_PACKAGE_REPOSITORY_URL (default https://repository.aimeat.io),
         after its node card was checked against the node id and key the settings name. Each package
         carries `state` for the caller's owner: local_group_id (their copy pulled from there),
-        instance_id, auto_update and update_available. Kept five minutes; `fresh=true` reads again.
+        instance_id, set_installed (a set, which has no instance of its own, was installed),
+        auto_update and update_available. Kept five minutes; `fresh=true` reads again.
         Install one: POST /v1/federation/packages/pull with repository true, then
         POST /v1/packages/{local_group_id}/install.
       tags: [Packages]

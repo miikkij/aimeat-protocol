@@ -24,6 +24,11 @@ describe('the return address on the front page', () => {
     expect(target('/v1/agents/verify?code=ABCD-1234')).toBe('/v1/agents/verify?code=ABCD-1234');
   });
 
+  it('takes the Apps page with its view and entry, so an app\'s page opens again after the sign-in', () => {
+    expect(target('/v1/appcat?view=get&entry=tosite%3A%3Aalice')).toBe('/v1/appcat?view=get&entry=tosite%3A%3Aalice');
+    expect(target('/v1/appcat/../profile')).toBeNull();
+  });
+
   it('survives the address the connect page builds', () => {
     const path = '/v1/oauth/consent?client_id=c&redirect_uri=http%3A%2F%2F127.0.0.1%3A63855%2Fcb&resource=https%3A%2F%2Fa%2Fmcp';
     const search = signInAddress(path, 'fi').split('?').slice(1).join('?');

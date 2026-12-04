@@ -20,6 +20,9 @@
  * @usage
  *   const out = await packageConfigNeeds(storage, config, { owner, isOperator }, groupId);
  * @version-history
+ *   v1.4.0 — 2026-12-04 — A set pulled from the package repository the settings name reads its
+ *     packages from the caller's copies or, as a preview, from the repository, and keys each question
+ *     by the group id the set names: such a set listed every package as NOT_FOUND and asked nothing.
  *   v1.3.0 — 2026-10-17 — A package's questions are read by whom package-read.ts packageVisibleTo
  *     admits, so a 'members' or 'organism:<id>' package asks them of whom it installs for (plan V3.7).
  *   v1.2.0 — 2026-10-09 — An extension host field (manifest `network.host_fields`) is a question with
@@ -35,6 +38,8 @@ import { bundleOfPackage } from '../../install/set-spec.js';
 import { planPackageConfig, configPreview } from './package-config.js';
 import { packageVisibleTo } from './package-read.js';
 import type { NetworkHostField } from '../../extension/network-hosts.js';
+import { pullPackage } from '../peer/package-pull.js';
+import { defaultRepository } from '../catalogue/default-repository.js';
 
 /** One thing to ask. `package` and `component` place the answer in the install set's config or secrets. */
 export interface ConfigQuestion {
@@ -120,17 +125,32 @@ export async function packageConfigNeeds(
     const bundle = bundleOfPackage(root);
     if (bundle && !bundle.ok) return { ok: false, status: 400, code: 'INVALID_BUNDLE', message: bundle.message };
 
+    // A set pulled from the package repository the settings name lists its packages by their group ids
+    // there, which this node does not hold: read the caller's copy of one, else the repository's (a
+    // preview, which stores nothing), as the set's install will (install/set-apply.ts reach).
+    const fromRepo = !!root.upstream && defaultRepository(config)?.nodeId === root.upstream.node;
+    const fromRepository = async (g: string): Promise<PackageRecord | null> => {
+        if (!fromRepo) return null;
+        const copy = await readable(`${g.split('::')[0]}::${caller.owner}`);
+        if (copy?.upstream?.groupId === g) return copy;
+        const out = await pullPackage({ storage, config, peers: new Map() }, { owner: caller.owner, isOperator: false }, { groupId: g, repository: true, preview: true });
+        if (!out.ok || out.applied !== false || out.reason !== 'preview') return null;
+        return { ...root, packageGroupId: g, version: out.upstream.version, components: out.parsed.components as PackageRecord['components'] };
+    };
+
     const questions: ConfigQuestion[] = [];
     const problems: string[] = [];
     const defaults: Record<string, Record<string, Record<string, unknown>>> = {};
     const members = bundle ? bundle.value.packages.map(p => ({ groupId: p.groupId, defaults: p.config })) : [{ groupId, defaults: {} }];
     for (const m of members) {
-        const pkg = m.groupId === groupId ? root : await readable(m.groupId);
+        const pkg = m.groupId === groupId ? root : (await readable(m.groupId)) ?? await fromRepository(m.groupId);
         if (!pkg) { problems.push(`${m.groupId}: NOT_FOUND: this node holds no published version you may read.`); continue; }
         if (Object.keys(m.defaults).length) defaults[m.groupId] = m.defaults;
         const out = questionsOf(pkg, m.defaults, config);
         if (!out.ok) { problems.push(out.problem); continue; }
-        questions.push(...out.questions);
+        // A question is keyed by the group id the set names, which is the key the set's install reads
+        // its `config` by, also when the parts were read from the caller's copy or the repository.
+        questions.push(...out.questions.map(q => ({ ...q, package: m.groupId })));
     }
     return {
         ok: true, group_id: groupId, version: root.version, bundle: !!bundle,

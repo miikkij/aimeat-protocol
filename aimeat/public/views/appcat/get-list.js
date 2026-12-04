@@ -12,7 +12,7 @@
  *   first, and the address brings them back here. Data only: PageHead, Filters, SearchLine, CardGrid,
  *   Card, Note and Action draw it; no class here (aimeat-apps catalogue/sovelluskatalogi-suunnitelma.md,
  *   B3, after Jouni's review of 4.12.2026).
- * @structure GetAppsView({ get, signedIn, entry, onOpen })
+ * @structure GetAppsView({ get, signedIn, loaded, entry, onOpen })
  * @usage html`<${GetAppsView} get=${get} signedIn=${!!cat.me} entry=${entry} onOpen=${openEntry} />`
  * @version-history
  *   v1.0.0 — 2026-12-04 — Initial: the cards and the page of each entry, in place of the list rows on
@@ -39,7 +39,9 @@ const matches = (q, ...fields) => !q || fields.some((f) => String(f || '').toLow
 
 
 /** The view: the visitor's sign-in, the refusal, the cards, or one entry's page. */
-export function GetAppsView({ get, signedIn, entry, onOpen }) {
+export function GetAppsView({ get, signedIn, loaded, entry, onOpen }) {
+  // Until the page knows who is here, it says it is reading, not "sign in" to a person who is signed in.
+  if (!loaded) return html`<${PageHead} page title=${x('cat.view')} desc=${x('cat.loading')} />`;
   if (!signedIn) {
     return html`
       <${PageHead} page title=${x('cat.view')} desc=${x('cat.signInLead')}

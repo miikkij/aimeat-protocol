@@ -118,11 +118,14 @@ export function versionWhen(v) {
   return fmtDate(`${m[1]}-${m[2]}-${m[3]}T${m[4]}:${m[5]}:00`, { day: 'numeric', month: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' });
 }
 
+/** Whether the reader has the entry installed: its install, or for a set, the set's own record. */
+export const isInstalled = (e) => !!(e.state?.instance_id || e.state?.set_installed);
+
 /** Where the reader stands with an entry, in a few words. */
 export function stateWord(e) {
   const s = e.state || {};
-  if (s.instance_id && s.update_available) return x('cat.stateNewer');
-  if (s.instance_id) return x('cat.stateInstalled');
+  if (isInstalled(e) && s.update_available) return x('cat.stateNewer');
+  if (isInstalled(e)) return x('cat.stateInstalled');
   return x('cat.stateNot');
 }
 
@@ -215,7 +218,16 @@ export function useGetApps({ active, me, say }) {
     setAsking(null);
     setBusy(e.group_id);
     try {
-      await pull(e);
+      const local = await pull(e);
+      if (!e.state.instance_id) {
+        // A set has no instance of its own: installing its newer copy again adds what the new version
+        // brings (a package, a workspace) and makes nothing twice; each package updates on its own entry.
+        const again = await pkgService.installPackage(local, {});
+        if (!again?.ok) { fail(again); return; }
+        say(x('updatedToast', { name }));
+        load();
+        return;
+      }
       const r = await pkgService.updateInstance(e.state.instance_id);
       if (!r?.ok) { fail(r); return; }
       const needs = r.data?.needsYou ?? [];

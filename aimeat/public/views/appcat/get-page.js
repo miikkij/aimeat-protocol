@@ -51,7 +51,7 @@ import { useDetailRail } from '/views/appcat/detail-rail.js';
 import { x, categoryWord } from '/views/profile/packages/frame.js';
 import { partList } from '/views/profile/packages/rows.js';
 import { pick, nameOf, summaryOf, categoryOf, pictureOf, priceShort, priceLong, stateWord, appsOf, appSummary, signOf,
-  versionWhen, hostOf, answerKey, questionTitle } from '/views/appcat/get-state.js';
+  versionWhen, hostOf, isInstalled, answerKey, questionTitle } from '/views/appcat/get-state.js';
 import { appsWithMaps, KeepsSection, BuildersPart, LawPart } from '/views/appcat/get-data.js';
 
 const html = htm.bind(h);
@@ -75,9 +75,9 @@ function actions(get, e) {
   const s = e.state || {};
   const busy = get.busy === e.group_id;
   const demo = e.catalog?.demo;
-  const main = s.instance_id && s.update_available
+  const main = isInstalled(e) && s.update_available
     ? html`<${Loud} large disabled=${!!get.busy} onClick=${() => get.update(e)}>${busy ? x('cat.updating') : x('cat.update')}<//>`
-    : s.instance_id ? html`<${Loud} large href="/v1/appcat">${x('cat.toYourApps')}<//>`
+    : isInstalled(e) ? html`<${Loud} large href="/v1/appcat">${x('cat.toYourApps')}<//>`
     : e.price ? html`<${Loud} large disabled title=${x('cat.buyLater')}>${x('cat.buy')}<//>`
     : html`<${Loud} large disabled=${!!get.busy} onClick=${() => get.install(e)}>${busy ? x('installing') : x('install')}<//>`;
   // `apart`: the row stands off the picture's caption above it and the line under it.
@@ -223,12 +223,12 @@ function sectionsOf(get, e, entries, host, onOpen, builders) {
           {
             k: x('cat.hereK'),
             // The version the reader runs is the repository version their copy was pulled at.
-            v: s.instance_id && s.update_available
+            v: isInstalled(e) && s.update_available
               ? (s.local_source_version && s.local_source_version !== e.version
                 ? x('cat.hereNewerAt', { have: versionWhen(s.local_source_version), now: versionWhen(e.version) }) : x('cat.hereNewer'))
-              : s.instance_id ? (s.local_source_version ? x('cat.hereInstalledAt', { have: versionWhen(s.local_source_version) }) : x('cat.hereInstalled'))
+              : isInstalled(e) ? (s.local_source_version ? x('cat.hereInstalledAt', { have: versionWhen(s.local_source_version) }) : x('cat.hereInstalled'))
               : x('cat.hereNot'),
-            sub: s.instance_id ? undefined : e.price ? x('cat.hereNotPaid') : x('cat.hereNotSub'),
+            sub: isInstalled(e) ? undefined : e.price ? x('cat.hereNotPaid') : x('cat.hereNotSub'),
           },
           s.instance_id && {
             // The same choice an installed package's row makes: updates come by themselves, or wait for you.

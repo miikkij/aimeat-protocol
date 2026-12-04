@@ -21,6 +21,9 @@
  * @structure DefaultRepository · defaultRepository(config) · fetchCatalogue(deps) · catalogueFor(deps, owner)
  * @usage const view = await catalogueFor({ storage, config }, owner);
  * @version-history
+ *   v1.2.0 — 2026-12-04 — A set's state: `set_installed` when the record its install keeps names a
+ *     package, and an update when the repository has a newer version; a set has no instance of its
+ *     own, so it read "not installed" after every install.
  *   v1.1.0 — 2026-12-04 — An entry without catalogue fields is left out, also from a repository of an
  *     older version that still lists one.
  *   v1.0.0 — 2026-12-03 — Initial (wish-sovelluskatalogi-sovellukset-n-kym-oletusrepository-ja-asenn, B1, B3).
@@ -31,6 +34,9 @@ import { safeFetch, stripTrailingSlashes } from '../../../utils/url-validator.js
 import { readBodyCapped } from '../../../utils/read-capped.js';
 import { readNodeCard } from '../../node/card.js';
 import { getPackageFor } from '../compose/package-read.js';
+import { bundleOfPackage } from '../../install/set-spec.js';
+import { appliedRecordKey, RECORD_SPEC } from '../../install/set-record-key.js';
+import { NS_INSTALL_SETS } from '../../install/set-trust.js';
 import type { CatalogueEntry } from './catalogue-listing.js';
 
 export interface DefaultRepository {
@@ -128,6 +134,8 @@ export interface CatalogueState {
     local_source_version: string | null;
     /** The reader's install of that copy, or null. */
     instance_id: string | null;
+    /** For a set: the reader installed it (its packages are the instances; the set itself has none). */
+    set_installed: boolean;
     auto_update: boolean | null;
     /** True when the repository has a newer version than the copy that is installed. */
     update_available: boolean;
@@ -149,15 +157,22 @@ export async function catalogueFor(deps: Deps, owner: string, opts: { now?: numb
             : { instances: [] };
         const inst = instances[0] ?? null;
         const sourceVersion = fromHere?.upstream?.version ?? null;
+        // A set makes no instance of its own (its packages do); it is installed when the record its
+        // install keeps names at least one package, and the person installs it again to take a newer one.
+        const setRecord = !inst && !!fromHere && !!bundleOfPackage(fromHere)
+            ? (await deps.storage.getMemory(NS_INSTALL_SETS, appliedRecordKey(owner, localGroupId)))?.value as { spec?: string; packages?: Record<string, unknown> } | undefined
+            : undefined;
+        const setInstalled = setRecord?.spec === RECORD_SPEC && Object.keys(setRecord.packages ?? {}).length > 0;
         entries.push({
             ...e,
             state: {
                 local_group_id: fromHere ? localGroupId : null,
                 local_source_version: sourceVersion,
                 instance_id: inst?.id ?? null,
+                set_installed: setInstalled,
                 auto_update: inst ? inst.autoUpdate === true : null,
                 // Newer at the repository than the copy, or a newer copy here than the one installed.
-                update_available: !!inst && ((!!sourceVersion && e.version > sourceVersion) || inst.packageVersion !== fromHere?.version),
+                update_available: (!!inst || setInstalled) && ((!!sourceVersion && e.version > sourceVersion) || (!!inst && inst.packageVersion !== fromHere?.version)),
             },
         });
     }

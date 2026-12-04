@@ -204,6 +204,10 @@ await test('SET: the second person installs a set from the catalogue with federa
     assert(inst.status < 300 && inst.body.data?.set === true, `set install: ${inst.status} ${JSON.stringify(inst.body?.error ?? inst.body?.data).slice(0, 400)}`);
     const mine = await call('GET', `/v1/packages/${encodeURIComponent(`${pkgName}-part::${bob.name}`)}`, bob.token);
     assert(mine.status === 200 && mine.body.data?.upstream?.node === nodeId, `the part's copy: ${mine.status} ${JSON.stringify(mine.body?.data?.upstream ?? mine.body?.error)}`);
+    // A set has no instance of its own; the catalogue reads its install record (it said "not installed").
+    const cat = await call('GET', '/v1/package-catalogue?fresh=true', bob.token);
+    const state = (cat.body.data.packages as Body[]).find(p => p.group_id === set.body.data.packageGroupId)?.state;
+    assert(state?.set_installed === true && state.instance_id === null, `the set's state: ${JSON.stringify(state)}`);
 });
 
 // On a node that is its own repository the author's own Install pulled the group onto itself as a new

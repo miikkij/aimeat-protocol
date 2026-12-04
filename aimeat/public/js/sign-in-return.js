@@ -16,8 +16,9 @@
  *   the page it started from reaches the approval as well: an OIDC or SAML round, a first-time
  *   sign-up, and an emailed link opened from the dialog's own page.
  *
- *   Only the two connect pages are accepted as a return address. Neither approves anything without a
- *   press by the signed-in person, so a crafted link gets no further than a link to the page itself.
+ *   Only the two connect pages and the Apps page (/v1/appcat, where Get apps and an app's own page ask a
+ *   visitor to sign in) are accepted as a return address. None of them approves or installs anything
+ *   without a press by the signed-in person, so a crafted link gets no further than a link to the page itself.
  *
  *   No imports: the standalone connect pages load this file with no importmap, and the unit test
  *   loads it in node. The SPA passes its auth service in.
@@ -25,12 +26,17 @@
  *   useAnotherAccount(jwt, path, lang) · startSignInReturn(deps)
  * @usage import { signInAddress, refreshedSession } from '/js/sign-in-return.js';
  * @version-history
+ *   v1.1.0 — 2026-12-04 — The Apps page is a return address: a visitor opening an app's page in Get
+ *     apps (/v1/appcat?view=get&entry=…) signed in and landed on the home page instead.
  *   v1.0.0 — 2026-11-04 — Initial.
  */
 
 const PARAM = 'sign_in_return';
-/** The only pages the front page sends a person back to. */
-const RETURN_PATHS = ['/v1/oauth/consent', '/v1/agents/verify'];
+/**
+ * The only pages the front page sends a person back to: the two connect pages, and the Apps page,
+ * whose Get apps view and entry pages ask a visitor to sign in and install nothing without a press.
+ */
+const RETURN_PATHS = ['/v1/oauth/consent', '/v1/agents/verify', '/v1/appcat'];
 /** Marks a forward in this tab, so a connect page that cannot read the session cannot cause a loop. */
 const SENT_KEY = 'aimeat_sign_in_return_sent';
 const BOUNCE_MS = 30_000;
