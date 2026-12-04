@@ -22,7 +22,7 @@
 import { bootNode, type BootedNode } from './helpers/boot-node.js';
 import { setupOperator, registerOwner } from './helpers/owner-login.js';
 import { makeAgent, openSession, callTool } from './helpers/mcp-session.js';
-import { test, assert, expectRefusal, finish } from './helpers/harness.js';
+import { test, assert, finish } from './helpers/harness.js';
 import { signedPackageHeaders } from '../src/services/packages/peer/package-node-auth.js';
 
 type Node = BootedNode & { token: string; owner: string; key: string };
@@ -114,19 +114,28 @@ await test('R\'s author makes a group, adds C1 and C2 by address and key, and di
 });
 
 await test('Another account on R cannot read or change the group, nor distribute the package (403)', async () => {
-    const g = `/v1/package-distribution/groups/${dgId}`;
-    expectRefusal(await call(R, 'PATCH', g, bobToken, { name: 'Mine' }), 403, 'NOT_YOUR_GROUP');
-    expectRefusal(await call(R, 'GET', g, bobToken), 403, 'NOT_YOUR_GROUP');
-    expectRefusal(await call(R, 'POST', `${g}/members`, bobToken, { node_id: C1.nodeId }), 403, 'NOT_YOUR_GROUP');
-    expectRefusal(await call(R, 'DELETE', `${g}/members/${C2.nodeId}`, bobToken), 403, 'NOT_YOUR_GROUP');
-    expectRefusal(await call(R, 'DELETE', `${g}/packages/${encodeURIComponent(groupOnR)}`, bobToken), 403, 'NOT_YOUR_GROUP');
-    expectRefusal(await call(R, 'DELETE', g, bobToken), 403, 'NOT_YOUR_GROUP');
+    const no = (r: { status: number; body: any }, code: string, what: string) =>
+        assert(r.status === 403 && r.body.error?.code === code, `${what}: ${r.status} ${JSON.stringify(r.body?.error)}`);
+    no(await call(R, 'PATCH', `/v1/package-distribution/groups/${dgId}`, bobToken, { name: 'Mine' }), 'NOT_YOUR_GROUP', 'rename');
+    no(await call(R, 'GET', `/v1/package-distribution/groups/${dgId}`, bobToken), 'NOT_YOUR_GROUP', 'read');
+    no(await call(R, 'POST', `/v1/package-distribution/groups/${dgId}/members`, bobToken, { node_id: C1.nodeId }), 'NOT_YOUR_GROUP', 'add');
+    no(await call(R, 'DELETE', `/v1/package-distribution/groups/${dgId}/members/${C2.nodeId}`, bobToken), 'NOT_YOUR_GROUP', 'remove');
+    no(await call(R, 'DELETE', `/v1/package-distribution/groups/${dgId}/packages/${encodeURIComponent(groupOnR)}`, bobToken), 'NOT_YOUR_GROUP', 'stop');
+    no(await call(R, 'DELETE', `/v1/package-distribution/groups/${dgId}`, bobToken), 'NOT_YOUR_GROUP', 'delete');
     const bobs = await call(R, 'POST', '/v1/package-distribution/groups', bobToken, { name: 'Bob' });
-    expectRefusal(await call(R, 'PUT', `/v1/package-distribution/groups/${bobs.body.data.group.id}/packages/${encodeURIComponent(groupOnR)}`, bobToken, {}), 403, 'FORBIDDEN');
+    no(await call(R, 'PUT', `/v1/package-distribution/groups/${bobs.body.data.group.id}/packages/${encodeURIComponent(groupOnR)}`, bobToken, {}), 'FORBIDDEN', 'distribute another\'s package');
     const list = await call(R, 'GET', '/v1/package-distribution/groups', bobToken);
     assert((list.body.data.groups as any[]).every(x => x.id !== dgId), 'bob does not see the group');
-    const still = await call(R, 'GET', g, R.token);
+    const still = await call(R, 'GET', `/v1/package-distribution/groups/${dgId}`, R.token);
     assert(still.status === 200 && still.body.data.members.length === 2 && still.body.data.packages.length === 1, `nothing changed: ${JSON.stringify(still.body.data?.group)}`);
+});
+
+await test('An agent of the owner without packages:write reads and makes no group (403 SCOPE_DENIED)', async () => {
+    const narrow = await makeAgent(R.baseUrl, { name: R.owner, token: R.token }, ['memory:read'], `dnarrow${ts % 100000}`);
+    const read = await call(R, 'GET', '/v1/package-distribution/groups', narrow.token);
+    assert(read.status === 403 && read.body.error?.code === 'SCOPE_DENIED', `list: ${read.status} ${JSON.stringify(read.body?.error)}`);
+    const make = await call(R, 'POST', '/v1/package-distribution/groups', narrow.token, { name: 'Agent group' });
+    assert(make.status === 403 && make.body.error?.code === 'SCOPE_DENIED', `create: ${make.status} ${JSON.stringify(make.body?.error)}`);
 });
 
 await test('MCP: aimeat_package_distribution lists the owner\'s group; another account\'s agent is refused NOT_YOUR_GROUP', async () => {
