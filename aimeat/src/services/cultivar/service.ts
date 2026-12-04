@@ -27,6 +27,7 @@
  *   const out = await offerPart({ storage, config }, caller, body);
  *   if (!out.ok) return res.status(out.status).json(error(config.nodeId, out.code, out.message));
  * @version-history
+ *   v1.3.0 — 2026-12-04 — The card names the apps that use the part, for its maker and the operator.
  *   v1.2.0 — 2026-12-04 — The search answers parts only: `written_by_hand` is gone with the pair
  *     mechanism, and the sentences about a run no longer name unjudged promises.
  *   v1.1.0 — 2026-12-04 — The sentences about a run name the promises this node's machine could not
@@ -41,6 +42,7 @@ import { hashOf, normalise, wrapInMarks, HASH_RE, PART_NAME_RE } from './marks.j
 import { LIB_PATH_RE } from './promise-page.js';
 import { runPromises, summarise, type PromiseCount, type PromiseRun } from './promise-run.js';
 import { scoreCard, situationWords } from './search.js';
+import { usersOf } from './users.js';
 import { OfferSchema, StatusSchema, TrySchema, firstIssue } from './input.js';
 import {
   cultivarOwner, currentRun, isTried, listParts, newestOf, partRecordKey, promisesRecordKey, readPart, readPromises, readText,
@@ -433,7 +435,10 @@ export async function getPart(deps: CultivarDeps, c: CallerContext, name: string
   if (!PART_NAME_RE.test(name)) return missing(name);
   const part = await readPart(deps, name);
   if (!part || !(await canRead(deps, part, actor))) return missing(name);
-  return { ok: true, data: { part: await cardView(deps, part) } };
+  const card = await cardView(deps, part);
+  // Its maker and the operator also read which apps use it (users.ts: names only for apps they may see).
+  if (actor.operator || part.offered_by_owner === actor.ownerGhii) card.used_by = await usersOf(deps, part, actor);
+  return { ok: true, data: { part: card } };
 }
 
 export interface SearchQuery { use?: string; situation?: string; status?: string; limit?: number }

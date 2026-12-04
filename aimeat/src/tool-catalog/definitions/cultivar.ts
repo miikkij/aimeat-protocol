@@ -31,7 +31,7 @@ export const cultivarTools = [
       use: { type: 'string', enum: ['general', 'domain', 'showpiece'], description: 'Only parts of this kind of use.' },
       status: { type: 'string', enum: ['proposed', 'offered', 'retired'], description: 'Only parts in this status. Leave it out for every part but the retired ones.' },
       limit: { type: 'number', description: 'Rows to return, 1-200. Default 50.' },
-      view: { type: 'string', enum: ['queue', 'health'], description: '"queue": your own apps waiting for a harvest reading. "health": the whole registry with every app\'s queue, for the node\'s operator. Leave it out to find parts.' },
+      view: { type: 'string', enum: ['queue', 'health', 'mine'], description: '"queue": your own apps waiting for a harvest reading. "health": the whole registry with every app\'s queue, for the node\'s operator. "mine": the parts you made, each with who may take it, its tests, its versions and the apps that use it. Leave it out to find parts.' },
     },
   },
   {

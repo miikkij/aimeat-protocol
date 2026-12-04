@@ -9,6 +9,7 @@
  * @structure registerCultivarTools(mcp, storage, config, caller)
  * @usage registerCultivarTools(mcp, storage, config, caller);
  * @version-history
+ *   v1.1.0 — 2026-12-04 — view "mine": the caller's own parts and who uses them (cultivar/mine.ts).
  *   v1.0.0 — 2026-12-04 — Initial: search, get, take, copies, offer, try, status.
  */
 import type { McpServer } from '@modelcontextprotocol/server';
@@ -22,6 +23,7 @@ import { toolError } from './tool-error.js';
 import { getPart, offerPart, removePart, searchParts, setPartStatus, takePart, tryText, type Outcome } from '../services/cultivar/service.js';
 import { appParts } from '../services/cultivar/copies.js';
 import { harvestQueue, registryHealth } from '../services/cultivar/overview.js';
+import { myParts } from '../services/cultivar/mine.js';
 
 export function registerCultivarTools(mcp: McpServer, storage: Storage, config: AimeatConfig, caller: () => CallerContext): void {
   const deps = { storage, config };
@@ -37,6 +39,7 @@ export function registerCultivarTools(mcp: McpServer, storage: Storage, config: 
     const a = args as Record<string, unknown>;
     if (a.view === 'queue') return answer(await harvestQueue(deps, caller()));
     if (a.view === 'health') return answer(await registryHealth(deps, caller()));
+    if (a.view === 'mine') return answer(await myParts(deps, caller()));
     return answer(await searchParts(deps, caller(), {
       ...(given(a.use) ? { use: given(a.use)! } : {}),
       ...(given(a.situation) ? { situation: given(a.situation)! } : {}),

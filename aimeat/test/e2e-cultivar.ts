@@ -24,6 +24,8 @@
  *     mints is refused;
  *   - a part for the whole node waits for the operator, who offers it; only then another owner
  *     reads and takes it; its offerer may not offer it to the node themselves;
+ *   - its maker reads their own parts (view "mine") and, there and on the card, the apps that use
+ *     each one with the version taken; another owner reads only how many apps hold it;
  *   - the operator's health view lists the part, the app that holds it and the app behind the
  *     urgent version; an owner who is not the operator is refused it, and the node-wide queue;
  *   - a part an app holds is not removed, only retired; once the app is gone it is removed whole;
@@ -338,11 +340,29 @@ const REASON = 'This app shows an empty list for a file that is not a ZIP, so zi
     assert(urgent.status === 403 && urgent.body?.error?.code === 'NOT_ALLOWED', `a reader marks nothing urgent: ${urgent.status} ${JSON.stringify(urgent.body?.error)}`);
   });
 
+  await test('its maker reads their own parts and the apps that use them; another owner reads neither', async () => {
+    const mine = await get('/v1/cultivar/parts?view=mine');
+    assert(mine.status === 200, `view mine: ${mine.status} ${JSON.stringify(mine.body?.error)}`);
+    const row = mine.body.data.parts.find((p: any) => p.name === PART);
+    const holder = row?.used_by?.apps.find((u: any) => u.app === `${alice.name}/${APP}`);
+    assert(row && row.reach === 'node' && holder && holder.version === 1 && holder.state === 'changed',
+      `the maker's list names the app, the version it took and that its copy was changed: ${JSON.stringify(row)}`);
+    const card = (await get(partAt)).body.data.part;
+    assert(card.used_by?.apps.some((u: any) => u.app === `${alice.name}/${APP}`), `the card names the app for its maker: ${JSON.stringify(card.used_by)}`);
+    const theirs = await get('/v1/cultivar/parts?view=mine', bob.token);
+    assert(theirs.status === 200 && !theirs.body.data.parts.some((p: any) => p.name === PART), 'another owner\'s list has none of the maker\'s parts');
+    const theirCard = (await get(partAt, bob.token)).body.data.part;
+    assert(!('used_by' in theirCard) && theirCard.held_by.apps === 1, `another owner reads how many apps hold it, not which: ${JSON.stringify(theirCard.held_by)}`);
+    const viaTool = await get('/v1/cultivar/parts?view=everything');
+    expectRefusal(viaTool, 400, 'UNKNOWN_VIEW');
+  });
+
   await test('the operator\'s health view lists the part, the app that holds it and the app behind the urgent version', async () => {
     const h = await get('/v1/admin/cultivar', operator.token);
     assert(h.status === 200, `health: ${h.status} ${JSON.stringify(h.body?.error)}`);
     const row = h.body.data.parts.find((p: any) => p.name === PART);
     assert(row && row.held_by.apps === 1 && row.versions_in_use[0].version === 1 && row.versions_in_use[0].apps === 1, `the part's row: ${JSON.stringify(row)}`);
+    assert(row.used_by.apps.some((u: any) => u.app === `${alice.name}/${APP}` && u.version === 1), `the operator's row names the app that holds it: ${JSON.stringify(row.used_by)}`);
     assert(row.has_promises === true, `the row says the part has promises, whether or not they ran: ${JSON.stringify(row)}`);
     assert(h.body.data.behind_urgent.some((b: any) => b.app === `${alice.name}/${APP}` && b.part === PART && b.urgent.version === 2), `behind the urgent version: ${JSON.stringify(h.body.data.behind_urgent)}`);
     assert(Array.isArray(h.body.data.queue), 'the queue is a list');

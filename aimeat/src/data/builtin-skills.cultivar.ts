@@ -18,6 +18,7 @@
  * @structure CULTIVAR_SKILL_ENTRY
  * @usage import { CULTIVAR_SKILL_ENTRY } from './builtin-skills.cultivar.js';
  * @version-history
+ *   v1.5.0 — 2026-12-04 — Sharing a part later and who uses it (view "mine", used_by), and the page "My parts".
  *   v1.4.0 — 2026-12-04 — The pair mechanism and cannotJudge are gone: the developer ruled them
  *     useless. A frame time is evidence on the card, never a promise the server runs.
  *   v1.3.0 — 2026-12-04 — "When no part does the job": the `cultivar:wrote <job> <sentence>` mark,
@@ -215,6 +216,16 @@ promise still to write.
 
 Tell the owner what was offered, in a line, and what you judged to be the app's own.
 
+### Sharing it later, and who uses it
+
+\`aimeat_cultivar_search { view: "mine" }\` lists the parts the person made: who may take each one,
+its tests, its versions, and \`used_by\`, the apps that hold a copy with the version each took and
+whether its copy was changed. An app the person may not see is counted in \`others\`, never named.
+To share a part, change its reach on the person's yes:
+\`aimeat_cultivar_offer { part: { name, reach: "organism", organism: "<id>" } }\` or \`reach: "node"\`.
+Nothing else is sent: the card, the versions and the tests stay as they are. Narrowing it back to
+"own" leaves every copy where it is; an app that took the part keeps running its copy.
+
 ## 2. Taking a part into an app
 
 1. \`aimeat_cultivar_search { situation: "<the job, in plain English words>" }\`. Read
@@ -265,9 +276,12 @@ The owner of an app sees the same facts on the app's page in App Catalog, in the
 offered), and the parts made from the app. The page changes nothing by itself; it gives the
 sentence, and you do the work in chat.
 
+The person who made parts has the page "My parts" in Settings & Controls: each of their parts
+with who may take it, its tests and the apps that use it, and the choice that shares it with one
+organism or with everyone on the server.
+
 The node's operator has the page "Cultivar parts" in Admin: each part with its tests and the
-apps that hold it, the apps worth a harvest reading, the apps that hold a version older than
-one marked urgent, and the pairs of apps where the same thing was written twice. The operator
-offers a part to everyone there, stops offering it, or retires it.
+apps that use it, the apps worth a harvest reading, and the apps that hold a version older than
+one marked urgent. The operator offers a part to everyone there, stops offering it, or retires it.
 `,
 };

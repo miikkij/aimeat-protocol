@@ -10,6 +10,8 @@
  *   updateStats, navigate, renderTab) rendering LandingPage + a toast pill.
  * @usage Lazy-loaded route component for /v1/profile.
  * @version-history
+ *   2026-12-04 — The "My parts" tab (views/profile/cultivar-parts.js, id 'cultivar'): the person's
+ *     Cultivar parts, who may take each one and the apps that use it.
  *   2026-11-20 — The "Reports" tab (views/profile/reports-tab.js, id 'reports'): the person's report
  *     subscriptions in four scopes, with pause, resume and remove (wish-ai-n-hy-ty-n-kyy-kulu-hy-ty-ja-k-yt-n-rytmi).
  *   2026-11-19 — The "Customer due diligence" tab (views/profile/kyc-tab.js, id 'kyc'): an obliged
@@ -187,6 +189,8 @@ const TABS = [
   // 'new': the menu shows it as "Get apps" under Apps, the place a newcomer's first apps come from.
   { id: 'packages',      key: 'profile.tabs.packages',       load: () => import('./profile/packages-tab.js').then(byDefault),       minTier: 'new' },
   { id: 'libraries',     key: 'librariesTab.tabLabel',       load: () => import('./profile/libraries-tab.js').then(byDefault),      minTier: 'new' },
+  // The Cultivar parts the person made: who may take each one and the apps that use it.
+  { id: 'cultivar',      key: 'myParts.title',               load: () => import('./profile/cultivar-parts.js').then(byDefault),     minTier: 'new' },
 ];
 
 /** A tab's component once its module has loaded, by tab id, so a tab opened again draws at once. */

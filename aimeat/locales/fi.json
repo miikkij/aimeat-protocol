@@ -2724,6 +2724,8 @@
         "notRunWhy": "Miksi testejä ei ajettu",
         "urgent": "Kiireelliset versiot",
         "urgentRow": "versio {version}: {why}",
+        "usedBy": "Käyttävät sovellukset",
+        "usedVersion": "versio {version}",
         "offer": "Tarjoa kaikille",
         "withdraw": "Lopeta tarjoaminen",
         "retire": "Poista käytöstä"
@@ -22116,6 +22118,65 @@
     "confirmDelete": "Poista tämä sovellus?",
     "confirmClear": "Poista KAIKKI sovellukset ja asetukset? Tätä ei voi perua."
   },
+  "myParts": {
+    "title": "Omat osat",
+    "desc": "Sovelluksistasi tehdyt Cultivar-osat: kuka saa ottaa kunkin käyttöön, menevätkö sen testit läpi tällä palvelimella ja mitkä sovellukset käyttävät sitä.",
+    "partsTitle": "Osasi",
+    "none": "Et ole vielä tehnyt yhtään osaa. Osa tehdään sovelluksesta, jota on käytetty säännöllisesti: pyydä tekoälyäsi lukemaan sovellus ja etsimään siitä osia, joita muut sovellukset voisivat käyttää.",
+    "loadFailed": "Osiasi ei voitu lukea. Lataa sivu uudelleen.",
+    "colPart": "Osa",
+    "colTests": "Testit",
+    "stripParts": "Osia",
+    "stripShared": "Jaettu muille",
+    "stripWaiting": "Odottaa ylläpitäjää",
+    "stripApps": "Käyttäviä sovelluksia",
+    "reach": {
+      "retired": "poistettu käytöstä",
+      "own": "vain sinä",
+      "organism": "organismin {name} jäsenet",
+      "organismWaiting": "{name}, kun testit menevät läpi",
+      "node": "kaikki tämän palvelimen käyttäjät",
+      "nodeWaiting": "kaikki, kun ylläpitäjä hyväksyy"
+    },
+    "tests": "{passed}/{of} menee läpi",
+    "testsNotRun": "ei ajettu",
+    "version": "versio {n}",
+    "versionUnknown": "versio, jota tällä palvelimella ei ole",
+    "state": {
+      "as-taken": "sellaisenaan",
+      "changed": "muutettu",
+      "changed-without-reason": "muutettu, syytä ei kirjattu"
+    },
+    "job": "Mitä osa tekee",
+    "versions": "Versiot",
+    "versionRow": "{n}: {what}",
+    "notRun": "Miksi testejä ei ajettu",
+    "origin": "Tehty sovelluksesta",
+    "usedTitle": "Sovellukset, jotka käyttävät osaa",
+    "usedOthers": "Lisäksi {n} sovellusta, joita et näe. Ne lasketaan mukaan, mutta niitä ei nimetä.",
+    "usedNone": "Mikään sovellus ei vielä käytä tätä osaa.",
+    "usedCount_one": "käytössä {n} sovelluksessa",
+    "usedCount": "käytössä {n} sovelluksessa",
+    "unused": "ei vielä käytössä",
+    "reachTitle": "Kuka saa ottaa osan käyttöön",
+    "reachLabel": "Jaa",
+    "reachOwn": "Vain minä",
+    "reachOrganism": "Yksi organismi",
+    "reachNode": "Kaikki tällä palvelimella",
+    "organismLabel": "Organismi",
+    "organismPick": "Valitse organismi",
+    "reachHint": {
+      "own": "Vain sinä voit ottaa tämän osan käyttöön sovelluksissasi.",
+      "organism": "Organismin jäsenet voivat ottaa osan käyttöön, kun sen testit ovat menneet läpi tällä palvelimella.",
+      "node": "Kaikki tämän palvelimen käyttäjät voivat ottaa osan käyttöön, kun palvelimen ylläpitäjä hyväksyy sen. Siihen asti osa odottaa."
+    },
+    "reachSave": "Tallenna",
+    "saved": {
+      "own": "{part} on nyt vain sinun käytössäsi. Sovellukset, joissa on jo kopio, pitävät sen.",
+      "organism": "{part} on jaettu organismille. Jäsenet voivat ottaa sen käyttöön, kun sen testit ovat menneet läpi.",
+      "node": "{part} odottaa, että ylläpitäjä tarjoaa sen kaikille."
+    }
+  },
   "librariesTab": {
     "tabLabel": "Kirjastot"
   },
@@ -35264,6 +35325,9 @@
   "pageStart.fleet.purpose": "Näet yhdellä listalla kaikki agenttisi, mitä kukin teki viime viikolla ja pääseekö se vielä kirjautumaan, joten huomaat ajoissa agentin, joka on lakannut toimimasta.",
   "pageStart.fleet.prompt": "Katso agenttini AIMEATissa. Kerro, mitkä niistä eivät ole olleet yhteydessä [kahteen viikkoon], milloin kukin oli viimeksi yhteydessä ja mikä niistä minun kannattaa katsoa ensin.",
   "pageStart.fleet.next": "Avaa agentti listasta, niin näet, mitä se on tehnyt, ja voit muuttaa sen asetuksia. Sivun lopussa olevat säännöt koskevat kaikkia agenttejasi kerralla.",
+  "pageStart.cultivar.purpose": "Katso tekemäsi osat, jaa niitä organismille tai kaikille ja näe, mitkä sovellukset käyttävät niitä.",
+  "pageStart.cultivar.prompt": "Listaa Cultivar-osani: kuka saa ottaa kunkin käyttöön, menevätkö sen testit läpi ja mitkä sovellukset käyttävät sitä. Kerro sitten, minkä osan jakaminen muille kannattaisi, ja kysy minulta, ennen kuin muutat, kuka osan saa ottaa käyttöön.",
+  "pageStart.cultivar.next": "Tekoälysi muuttaa osan jakamista, kun annat luvan, ja tämä sivu näyttää muutoksen heti.",
   "pageStart.ecosystem.purpose": "AIMEATia tukeva ulkoinen palvelu lähettää tietonsa tänne, kun olet hyväksynyt sen, ja omat agenttisi jalostavat tiedoista tuloksia, jotka jäävät sinun AIMEATiisi.",
   "pageStart.ecosystem.prompt": "Lue uusin analyysi, jonka [ulkoinen sovellus] tallensi yhteiseen paikkaani [nimi] AIMEATissa. Tiivistä kolme tärkeintä asiaa ja lisää omat jatkohuomiosi samaan paikkaan.",
   "pageStart.ecosystem.next": "Yhdistät palvelun sen omista asetuksista, ja sen pyyntö tulee tälle sivulle koodin kanssa. Kun koodi on sama kuin palvelun näyttämä koodi, hyväksyt pyynnön ja valitset, mitä sovellus saa tehdä.",

@@ -19,6 +19,7 @@
  * @usage
  *   const out = await registryHealth({ storage, config }, caller);
  * @version-history
+ *   v2.1.0 — 2026-12-04 — Each part's row lists the apps that use it (`used_by`, users.ts).
  *   v2.0.0 — 2026-12-04 — No pairs: the developer ruled the pair mechanism useless, so `same_job`
  *     and the same-job sign are gone. `unjudged` is gone with cannotJudge.
  *   v1.2.0 — 2026-12-04 — The pairs come from the `cultivar:wrote` marks (same-thing.ts), each pair
@@ -39,6 +40,7 @@ import { DesignBookReasons } from '../design-book/reasons.js';
 import { summarise } from './promise-run.js';
 import { actorOf, refuse, recommendedVersion, versionStanding, type Outcome, type Refusal } from './service.js';
 import { removalOfLive, removalStillShown, signFrom, usedIn, SIGN_RULES, type AppSign } from './sign.js';
+import { usersOf } from './users.js';
 import { currentRun, listParts, newestOf, stageOf, type CultivarDeps, type CultivarPart } from './store.js';
 
 /** How many apps one queue reads. A node past this lists its newest. */
@@ -172,6 +174,7 @@ export async function registryHealth(deps: CultivarDeps, c: CallerContext): Prom
       ...(!part.promises_hash ? { not_run: 'This part has no promises.' } : {}),
       held_by: { apps: edges.length, changed_with_a_reason: edges.filter((e) => e.via === 'copy-changed').length, changed_without_a_reason: edges.filter((e) => e.via === 'copy-unexplained').length },
       versions_in_use: inUse,
+      used_by: await usersOf(deps, part, actor),
       ...(unknown ? { apps_on_a_version_not_held_here: unknown } : {}),
       urgent: part.versions.filter((v) => v.urgent).map((v) => ({ version: v.label, why: v.urgent })),
       updated_at: part.updated_at,

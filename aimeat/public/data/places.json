@@ -188,6 +188,9 @@
           { "id": "lb-faces", "num": "04", "labelKey": "libspage.secFaces" },
           { "id": "lb-ai", "num": "05", "labelKey": "libspage.secAi" }
         ] },
+        { "id": "cultivar", "labelKey": "myParts.title", "sections": [
+          { "id": "cv-parts", "num": "01", "labelKey": "myParts.partsTitle" }
+        ] },
         { "id": "capabilities", "labelKey": "capabilities.tabLabel", "sections": [
           { "id": "cp-ext", "num": "01", "labelKey": "capspage.secExt" },
           { "id": "cp-app", "num": "02", "labelKey": "capspage.secApp" },

@@ -45338,7 +45338,7 @@ paths:
         - { name: use, in: query, schema: { type: string, enum: [general, domain, showpiece] }, description: "Only parts of this kind of use. `general`: many kinds of apps, every day. `domain`: apps of one field. `showpiece`: a striking part for a named situation." }
         - { name: status, in: query, schema: { type: string, enum: [proposed, offered, retired] }, description: "Only parts in this status. Leave it out for every part but the retired ones." }
         - { name: limit, in: query, schema: { type: integer, default: 50, minimum: 1, maximum: 200 }, description: "Rows to return. A value outside 1 to 200 is moved to the nearest of the two." }
-        - { name: view, in: query, schema: { type: string, enum: [queue, health] }, description: "`queue` answers what GET /v1/cultivar/queue answers for the caller's own apps, and `health` what GET /v1/admin/cultivar answers (the node's operator only, 403 OPERATOR_ONLY), in place of the parts. Any other value answers 400 UNKNOWN_VIEW. This is how the one search tool reaches all three lists." }
+        - { name: view, in: query, schema: { type: string, enum: [queue, health, mine] }, description: "`queue` answers what GET /v1/cultivar/queue answers for the caller's own apps, `health` what GET /v1/admin/cultivar answers (the node's operator only, 403 OPERATOR_ONLY), and `mine` the parts the caller made: { parts: [{ name, job, use, reach, organism?, status, stage, versions: [{ version, hash, what, urgent? }], take?, promises: { passed, of, failed } | null, not_run?, origin_app?, used_by: { apps: [{ app, version, hash, state }], others }, updated_at }], count, note }, where `used_by` names the apps the caller may see (its own, and those the app list shows it) and counts the rest in `others`. Any other value answers 400 UNKNOWN_VIEW. This is how the one search tool reaches all four lists." }
       responses:
         '200':
           description: >-
@@ -45525,7 +45525,11 @@ paths:
             earlier version. `urgent` on a version is the reason apps on an older version should
             take it. The part's `promises.list` is the newest version's run, each promise with the
             number of the version it holds from in `since`; `count` is null while the promises have
-            not run. `held_by` counts the apps that hold a copy and how many changed theirs.
+            not run. `held_by` counts the apps that hold a copy and how many changed theirs. For the
+            part's maker and the node's operator the card also has `used_by`: { apps: [{ app, version, hash, state }], others }, the
+            apps that hold a copy with the version taken and whether the copy is `as-taken`,
+            `changed` or `changed-without-reason`; an app the reader may not see is counted in
+            `others`, never named, and the operator sees every app.
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
@@ -45809,7 +45813,7 @@ paths:
             { parts: [{ name, job, use, reach, organism?, status, stage, offered_by, versions,
             take?: { version, hash }, has_promises, promises: { passed, of, failed: [name] } | null,
             not_run?, held_by: { apps, changed_with_a_reason, changed_without_a_reason }, versions_in_use:
-            [{ version, hash, apps }], apps_on_a_version_not_held_here?, urgent: [{ version, why
+            [{ version, hash, apps }], used_by: { apps: [{ app, version, hash, state }], others }, apps_on_a_version_not_held_here?, urgent: [{ version, why
             }], updated_at }], waiting_for_the_operator: [name], apps_read, queue: [{ app, version,
             sign }], behind_urgent: [{ app, part, holds, urgent, copy }] }. In a `parts` row, `versions` is
             how many versions the part has, `promises` counts the newest version's own promises and

@@ -2679,6 +2679,7 @@
         "notRunWhy": "Why the tests did not run",
         "urgent": "Urgent versions",
         "urgentRow": "version {version}: {why}",
+        "usedBy": "Apps that use it", "usedVersion": "version {version}",
         "offer": "Offer to everyone",
         "withdraw": "Stop offering",
         "retire": "Retire"
@@ -21350,6 +21351,65 @@
     "confirmDelete": "Delete this app?",
     "confirmClear": "Delete ALL apps and settings? This cannot be undone."
   },
+  "myParts": {
+    "title": "My parts",
+    "desc": "The Cultivar parts you made from your apps: who may take each one, whether its tests pass on this server, and which apps use it.",
+    "partsTitle": "Your parts",
+    "none": "You have made no part yet. A part is made from an app that has been in steady use: ask your AI to read the app for parts other apps could use.",
+    "loadFailed": "Your parts could not be read. Reload the page to try again.",
+    "colPart": "Part",
+    "colTests": "Tests",
+    "stripParts": "Parts",
+    "stripShared": "Shared with others",
+    "stripWaiting": "Waiting for the operator",
+    "stripApps": "Apps using them",
+    "reach": {
+      "retired": "retired",
+      "own": "only you",
+      "organism": "members of {name}",
+      "organismWaiting": "{name}, once its tests pass",
+      "node": "everyone on this server",
+      "nodeWaiting": "everyone, once the operator says yes"
+    },
+    "tests": "{passed} of {of} pass",
+    "testsNotRun": "not run",
+    "version": "version {n}",
+    "versionUnknown": "a version this server does not have",
+    "state": {
+      "as-taken": "as taken",
+      "changed": "changed",
+      "changed-without-reason": "changed, no reason given"
+    },
+    "job": "What it does",
+    "versions": "Versions",
+    "versionRow": "{n}: {what}",
+    "notRun": "Why the tests did not run",
+    "origin": "Made from",
+    "usedTitle": "Apps that use it",
+    "usedOthers": "And {n} more apps that you cannot see. They are counted, not named.",
+    "usedNone": "No app uses this part yet.",
+    "usedCount_one": "used in {n} app",
+    "usedCount": "used in {n} apps",
+    "unused": "not used yet",
+    "reachTitle": "Who may take it",
+    "reachLabel": "Share with",
+    "reachOwn": "Only me",
+    "reachOrganism": "One organism",
+    "reachNode": "Everyone on this server",
+    "organismLabel": "Organism",
+    "organismPick": "Choose an organism",
+    "reachHint": {
+      "own": "Only you can take this part into your apps.",
+      "organism": "The members of the organism can take it once its tests have passed on this server.",
+      "node": "Everyone on this server can take it once the server's operator says yes. Until then it waits."
+    },
+    "reachSave": "Save",
+    "saved": {
+      "own": "{part} is now yours alone. Apps that already hold a copy keep it.",
+      "organism": "{part} is shared with the organism. Its members can take it once its tests have passed.",
+      "node": "{part} waits for the operator to offer it to everyone."
+    }
+  },
   "librariesTab": {
     "tabLabel": "Libraries"
   },
@@ -34498,6 +34558,9 @@
   "pageStart.fleet.purpose": "You see all your agents in one list, what each one did in the last week and whether it can still sign in, so you notice in time an agent that stopped working.",
   "pageStart.fleet.prompt": "Look at my agents in AIMEAT. Tell me which of them have not been connected in [the last two weeks], when each one was last connected, and which one I should look at first.",
   "pageStart.fleet.next": "Open an agent from the list to see what it has done and to change its settings. The rules at the foot of this page apply to all your agents at once.",
+  "pageStart.cultivar.purpose": "See the parts you made, share them with an organism or with everyone, and see which apps use them.",
+  "pageStart.cultivar.prompt": "List my Cultivar parts: who may take each one, whether its tests pass, and which apps use it. Then tell me which part is worth sharing with others, and ask me before you change who may take it.",
+  "pageStart.cultivar.next": "Your AI changes who may take a part on your yes, and this page shows the change at once.",
   "pageStart.ecosystem.purpose": "An outside service that supports AIMEAT sends its data here once you approve it, and your own agents turn that data into results that stay in your AIMEAT.",
   "pageStart.ecosystem.prompt": "Read the newest analysis that [the outside app] saved in my shared place [name] in AIMEAT. Sum up the three most important points, and add your follow-up notes to the same place.",
   "pageStart.ecosystem.next": "You connect the service in its own settings, and its request comes to this page with a code. When the code is the same as the one the service shows, you approve the request and choose what the app may do.",

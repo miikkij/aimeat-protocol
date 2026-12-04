@@ -1819,6 +1819,8 @@
         "notRunWhy": "Por qué no se ejecutaron las pruebas",
         "urgent": "Versiones urgentes",
         "urgentRow": "versión {version}: {why}",
+        "usedBy": "Aplicaciones que la usan",
+        "usedVersion": "versión {version}",
         "offer": "Ofrecer a todos",
         "withdraw": "Dejar de ofrecer",
         "retire": "Dar de baja"
@@ -20231,6 +20233,65 @@
     "confirmDelete": "¿Eliminar esta aplicación?",
     "confirmClear": "¿Eliminar TODAS las aplicaciones y los ajustes? Esto no se puede deshacer."
   },
+  "myParts": {
+    "title": "Mis piezas",
+    "desc": "Las piezas de Cultivar que hiciste a partir de tus aplicaciones: quién puede usar cada una, si sus pruebas pasan en este servidor y qué aplicaciones la usan.",
+    "partsTitle": "Tus piezas",
+    "none": "Todavía no hiciste ninguna pieza. Una pieza se hace a partir de una aplicación que lleva un tiempo en uso: pídele a tu IA que lea la aplicación y busque piezas que otras aplicaciones podrían usar.",
+    "loadFailed": "No se pudieron leer tus piezas. Vuelve a cargar la página.",
+    "colPart": "Pieza",
+    "colTests": "Pruebas",
+    "stripParts": "Piezas",
+    "stripShared": "Compartidas",
+    "stripWaiting": "Esperan al operador",
+    "stripApps": "Aplicaciones que las usan",
+    "reach": {
+      "retired": "dada de baja",
+      "own": "solo tú",
+      "organism": "miembros de {name}",
+      "organismWaiting": "{name}, cuando pasen sus pruebas",
+      "node": "todos en este servidor",
+      "nodeWaiting": "todos, cuando el operador lo apruebe"
+    },
+    "tests": "pasan {passed} de {of}",
+    "testsNotRun": "no se ejecutaron",
+    "version": "versión {n}",
+    "versionUnknown": "una versión que este servidor no tiene",
+    "state": {
+      "as-taken": "sin cambios",
+      "changed": "modificada",
+      "changed-without-reason": "modificada, sin motivo anotado"
+    },
+    "job": "Qué hace",
+    "versions": "Versiones",
+    "versionRow": "{n}: {what}",
+    "notRun": "Por qué no se ejecutaron las pruebas",
+    "origin": "Hecha a partir de",
+    "usedTitle": "Aplicaciones que la usan",
+    "usedOthers": "Y {n} aplicaciones más que no puedes ver. Se cuentan, pero no se nombran.",
+    "usedNone": "Ninguna aplicación usa esta pieza todavía.",
+    "usedCount_one": "en uso en {n} aplicación",
+    "usedCount": "en uso en {n} aplicaciones",
+    "unused": "todavía sin uso",
+    "reachTitle": "Quién puede usarla",
+    "reachLabel": "Compartir con",
+    "reachOwn": "Solo yo",
+    "reachOrganism": "Un organismo",
+    "reachNode": "Todos en este servidor",
+    "organismLabel": "Organismo",
+    "organismPick": "Elige un organismo",
+    "reachHint": {
+      "own": "Solo tú puedes usar esta pieza en tus aplicaciones.",
+      "organism": "Los miembros del organismo pueden usarla cuando sus pruebas hayan pasado en este servidor.",
+      "node": "Todas las personas de este servidor pueden usarla cuando el operador del servidor lo apruebe. Hasta entonces, espera."
+    },
+    "reachSave": "Guardar",
+    "saved": {
+      "own": "{part} ahora es solo para ti. Las aplicaciones que ya tienen una copia la conservan.",
+      "organism": "{part} se compartió con el organismo. Sus miembros pueden usarla cuando pasen sus pruebas.",
+      "node": "{part} espera a que el operador la ofrezca a todos."
+    }
+  },
   "librariesTab": {
     "tabLabel": "Bibliotecas"
   },
@@ -33063,6 +33124,9 @@
   "pageStart.fleet.purpose": "Ves en una sola lista todos tus agentes, lo que hizo cada uno la semana pasada y si todavía puede iniciar sesión, y así detectas a tiempo un agente que dejó de funcionar.",
   "pageStart.fleet.prompt": "Revisa mis agentes en AIMEAT. Dime cuáles no se han conectado en [las últimas dos semanas], cuándo se conectó cada uno por última vez y cuál debería revisar primero.",
   "pageStart.fleet.next": "Abre un agente de la lista para ver lo que ha hecho y cambiar su configuración. Las reglas al final de esta página valen para todos tus agentes a la vez.",
+  "pageStart.cultivar.purpose": "Mira las piezas que hiciste, compártelas con un organismo o con todos, y ve qué aplicaciones las usan.",
+  "pageStart.cultivar.prompt": "Haz una lista de mis piezas de Cultivar: quién puede usar cada una, si sus pruebas pasan y qué aplicaciones la usan. Luego dime qué pieza conviene compartir, y pregúntame antes de cambiar quién puede usarla.",
+  "pageStart.cultivar.next": "Tu IA cambia con quién se comparte una pieza cuando dices que sí, y esta página muestra el cambio de inmediato.",
   "pageStart.ecosystem.purpose": "Un servicio externo compatible con AIMEAT envía aquí sus datos cuando lo apruebas, y tus propios agentes los convierten en resultados que se quedan en tu AIMEAT.",
   "pageStart.ecosystem.prompt": "Lee el análisis más reciente que [la aplicación externa] guardó en mi lugar compartido [nombre] en AIMEAT. Resume los tres puntos más importantes y agrega tus notas de seguimiento en ese mismo lugar.",
   "pageStart.ecosystem.next": "Conectas el servicio desde su propia configuración, y su solicitud llega a esta página con un código. Si el código es el mismo que muestra el servicio, apruebas la solicitud y eliges qué puede hacer la aplicación.",

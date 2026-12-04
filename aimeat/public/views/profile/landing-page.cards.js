@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description Profile home dashboard cards, home sub-components, and the sidebar group model. Extracted from landing-page.js to satisfy max-file-lines.
  * @version-history
+ *   2026-12-04 — "My parts" (cultivar) in Build & Share after Libraries.
  *   2026-12-04 — The Packages item is named Packages again: Get apps is now the Apps page's view.
  *   2026-12-02 — The overview's head shows the account's email under the identity, on every node
  *     (home/account-email.js).
@@ -677,6 +678,8 @@ export const SIDEBAR_GROUPS = [
      * its route id still exist — restore by re-adding this item. */
     { id: 'extensions', labelKey: 'profile.tabs.extensions', mark: 'puzzle' },
     { id: 'libraries', labelKey: 'librariesTab.tabLabel', mark: 'books' },
+    /* The Cultivar parts the person made from their apps, who may take them, and who uses them. */
+    { id: 'cultivar', labelKey: 'myParts.title', mark: 'layers' },
     { id: 'capabilities', labelKey: 'capabilities.tabLabel', mark: 'spark' },
     { id: 'skills', labelKey: 'skills.tabLabel', mark: 'cap' },
     { id: 'portfolio', labelKey: 'portfolio.tabLabel', mark: 'case' },

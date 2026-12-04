@@ -13,7 +13,8 @@
  *   never used as.
  *
  *     GET    /v1/cultivar/parts                     find parts by kind of use and by situation;
- *                                                   ?view=queue or ?view=health answers those lists
+ *                                                   ?view=queue or ?view=health answers those lists,
+ *                                                   ?view=mine the caller's own parts and who uses them
  *     POST   /v1/cultivar/parts                     offer a part, a version of one, or its promises
  *     GET    /v1/cultivar/parts/:name               one card, whole
  *     DELETE /v1/cultivar/parts/:name               remove a part no app holds
@@ -26,6 +27,7 @@
  * @structure cultivarRouter(config, storage)
  * @usage app.use(cultivarRouter(config, storage));
  * @version-history
+ *   v1.1.0 — 2026-12-04 — view "mine": the caller's own parts and who uses them (cultivar/mine.ts).
  *   v1.0.0 — 2026-12-04 — Initial.
  */
 import { Router, type Request, type Response } from 'express';
@@ -39,6 +41,7 @@ import { OfferSchema, StatusSchema, TrySchema } from '../../services/cultivar/in
 import { getPart, offerPart, removePart, searchParts, setPartStatus, takePart, tryText, type Outcome } from '../../services/cultivar/service.js';
 import { appParts } from '../../services/cultivar/copies.js';
 import { harvestQueue, registryHealth } from '../../services/cultivar/overview.js';
+import { myParts } from '../../services/cultivar/mine.js';
 
 export function cultivarRouter(config: AimeatConfig, storage: Storage): Router {
   const router = Router();
@@ -56,7 +59,8 @@ export function cultivarRouter(config: AimeatConfig, storage: Storage): Router {
     const view = word(req.query.view);
     if (view === 'queue') { send(res, await harvestQueue(deps, who(req))); return; }
     if (view === 'health') { send(res, await registryHealth(deps, who(req))); return; }
-    if (view) { res.status(400).json(error(config.nodeId, 'UNKNOWN_VIEW', 'There is no such view. Ask again with view "queue" or "health", or leave view out to find parts.')); return; }
+    if (view === 'mine') { send(res, await myParts(deps, who(req))); return; }
+    if (view) { res.status(400).json(error(config.nodeId, 'UNKNOWN_VIEW', 'There is no such view. Ask again with view "queue", "health" or "mine", or leave view out to find parts.')); return; }
     const limit = Number(req.query.limit);
     send(res, await searchParts(deps, who(req), {
       ...(word(req.query.use) ? { use: word(req.query.use)! } : {}),
