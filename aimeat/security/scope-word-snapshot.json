@@ -2265,6 +2265,7 @@
     "src/routes/packages.ts:POST:/v1/packages/compose-set": ["packages:write"],
     "src/routes/packages.ts:POST:/v1/packages/import": ["packages:write"],
     "src/routes/packages/catalogue.ts:GET:/v1/package-catalogue": ["packages:write"],
+    "src/routes/packages/catalogue.ts:GET:/v1/package-catalogue/picture": [],
     "src/routes/packages/catalogue.ts:GET:/v1/packages/catalogue": [],
     "src/routes/page-host.ts:GET:/p/:token": [],
     "src/routes/page-host.ts:GET:/p/:token/{*path}": [],
