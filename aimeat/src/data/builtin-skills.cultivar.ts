@@ -245,13 +245,5 @@ The app keeps running its copy until you take a newer version. Nothing is automa
 5. Run the app's own promises on the app: its acceptance criteria and its screens, in a
    browser, signed in.
 6. Publish only when both hold. Tell the owner in one line what the update brought.
-
-## Where it shows on a screen
-
-The app's own page in My Apps has a section **Parts**: what the app uses (the part, the version,
-as taken or changed and why, and whether a newer version is offered) and what was harvested from
-it. The node's operator has a Cultivar page under the admin pages, with every part and its
-tests, the apps waiting for a reading, the apps behind an urgent version, and the pairs of apps
-that made the same thing by hand.
 `,
 };

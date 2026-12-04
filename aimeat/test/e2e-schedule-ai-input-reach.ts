@@ -25,6 +25,9 @@
  *   echoes the prompt back as the answer, so what reached the model is in the answer.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-schedule-ai-input-reach
  * @version-history
+ *   v1.0.1 -- 2026-12-04 -- The refusal's place is read as it is called now, Settings & Controls >
+ *     Agents. The assertion still looked for the page's earlier name, Profile (the test's
+ *     expectation was behind the code).
  *   v1.0.0 -- 2026-10-22 -- Initial (secaudit 2026-10 wave 3, r49 the scheduled variant).
  */
 import type { Server } from 'node:http';
@@ -120,7 +123,7 @@ try {
         const res = await createAi(a.token, 'c1', { input_keys: ['sr.secret'] });
         if (res.status === 201) await N.json(`/v1/schedules/${res.body.data.schedule.id}`, { method: 'DELETE', headers: auth(o.token) });
         assert(res.status === 403 && res.body.error?.code === 'SCOPE_DENIED', `expected 403 SCOPE_DENIED, got ${res.status} ${JSON.stringify(res.body?.error)}`);
-        assert(/memory:read-as-owner/.test(res.body.error.message) && /Profile/.test(res.body.error.message), `the refusal names the permission and where it is given: ${res.body.error.message}`);
+        assert(/memory:read-as-owner/.test(res.body.error.message) && /Settings & Controls > Agents/.test(res.body.error.message), `the refusal names the permission and where it isgiven: ${res.body.error.message}`);
         assert(!JSON.stringify(res.body).includes(SECRET), 'the refusal carries no content');
     });
 

@@ -27,6 +27,9 @@
  *   node's default settings.
  * @usage cd aimeat && pnpm exec node --import tsx test/e2e-ai-input-reach.ts
  * @version-history
+ *   v1.0.1 -- 2026-12-04 -- Case 1 reads the place the refusal names as it is called now, Settings &
+ *     Controls > Agents. The assertion still looked for the page's earlier name, Profile, so the
+ *     suite was red on a refusal that was right (the test's expectation was behind the code).
  *   v1.0.0 -- 2026-10-22 -- Initial (secaudit 2026-10, r49, v74, v75).
  */
 import { nodeEntryArgs } from './helpers/node-entry.js';
@@ -326,7 +329,7 @@ const setAuthority = (ext: string, owner: Owner, authority: string) =>
             const before = chatsBefore();
             const res = await startJob(a.token, { prompt: 'Repeat.', input_keys: ['reach.secret'], result_key: 'reach.out.1' });
             assert(res.status === 403 && res.body.error?.code === 'SCOPE_DENIED', `expected 403 SCOPE_DENIED, got ${res.status} ${JSON.stringify(res.body?.error)}`);
-            assert(/memory:read-as-owner/.test(res.body.error.message) && /Profile/.test(res.body.error.message), `the refusal names the permission and where it is granted: ${res.body.error.message}`);
+            assert(/memory:read-as-owner/.test(res.body.error.message) && /Settings & Controls > Agents/.test(res.body.error.message), `the refusal names the permission and where it is granted: ${res.body.error.message}`);
             assert(!JSON.stringify(res.body).includes(SECRET), 'the refusal carries no content');
             await sleep(300);
             assert(chatsBefore() === before, 'the provider heard nothing');
