@@ -179,6 +179,38 @@ describe('buildZip', () => {
 // parseZip tests
 // ---------------------------------------------------------------------------
 
+/** A compressed ZIP of the given entries, as a real exporter writes it. */
+async function deflatedZip(entries: Array<{ name: string; content: string }>): Promise<Buffer> {
+  return new Promise((resolve, reject) => {
+    const archive = new ZipArchive({ zlib: { level: 9 } });
+    const chunks: Buffer[] = [];
+    archive.on('data', (d: Buffer) => chunks.push(d));
+    archive.on('end', () => resolve(Buffer.concat(chunks)));
+    archive.on('error', reject);
+    for (const e of entries) archive.append(e.content, { name: e.name });
+    void archive.finalize();
+  });
+}
+
+describe('parseZip: the decompression ratio', () => {
+  // An extension whose 19 actions repeat the same script text exported at about 30-fold and was
+  // refused when another node pulled it (2026-12-04).
+  it('takes a package of repeated script text that compresses far past the ratio, under the floor', async () => {
+    const script = 'export default async function (ctx) { return ctx.memory.get("x"); }\n'.repeat(9000);
+    const pkg = makePkg({ components: [{ id: 'ext', type: 'extension', label: 'Ext', content: script, contentHash: 'h', dependencies: [] }] });
+    const buf = await buildZip(pkg);
+    assert.ok(script.length / buf.length > 10, `the fixture compresses past the ratio: ${script.length} / ${buf.length}`);
+    const parsed = await parseZip(buf, { maxSizeMb: 50 });
+    assert.equal(parsed.components[0]!.content.length, script.length);
+  });
+
+  it('still refuses an archive that inflates past the floor at a bomb ratio', async () => {
+    const big = ' '.repeat(17 * 1024 * 1024);
+    const buf = await deflatedZip([{ name: 'manifest.yaml', content: 'x: 1\n' }, { name: 'a.txt', content: big }, { name: 'b.txt', content: big }]);
+    await assert.rejects(parseZip(buf, { maxSizeMb: 50 }), (e: unknown) => e instanceof ZipValidationError && e.code === 'DECOMPRESSION_BOMB');
+  });
+});
+
 describe('parseZip', () => {
   it('rejects non-ZIP data', async () => {
     const garbage = Buffer.from('this is not a zip file at all');

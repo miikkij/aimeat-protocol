@@ -14,6 +14,9 @@
  *   - buildZip(pkg) — PackageRecord → ZIP Buffer
  *   - parseZip(buffer, options) — ZIP Buffer → ParsedPackage (with validation)
  * @version-history
+ *   2026-12-04 — The decompression ratio counts only past RATIO_FLOOR_BYTES (32 MB) in all: an
+ *     extension's repeated script text compresses about 30-fold, and the ratio of 10 refused a real
+ *     package when another node pulled it.
  *   v1.0.0 — 2026-03-20 — Initial implementation
  *   v1.0.1 — 2026-06-13 — archiver v8: archiver('zip') -> new ZipArchive()
  *   v1.1.0 — 2026-07-05 — Adopt the shared isUnsafeName guard from safe-zip (adds backslash /
@@ -69,7 +72,7 @@ export interface ZipOptions {
   maxFiles?: number;           // default 200
   maxDepth?: number;           // default 5
   maxFileSizeMb?: number;      // default 20
-  decompressionRatio?: number; // default 10
+  decompressionRatio?: number; // default 10, over RATIO_FLOOR_BYTES only
 }
 
 export interface ParsedComponent {
@@ -118,6 +121,9 @@ const COMPONENT_EXTENSIONS: Record<PackageComponentType, string> = {
 };
 
 const ZIP_MAGIC = Buffer.from([0x50, 0x4b, 0x03, 0x04]);
+
+/** The uncompressed total every archive may reach whatever its ratio; each file stays under maxFileSizeMb. */
+export const RATIO_FLOOR_BYTES = 32 * 1024 * 1024;
 
 // ---------------------------------------------------------------------------
 // buildZip
@@ -199,7 +205,10 @@ function readAllEntries(
   return new Promise((resolve, reject) => {
     const files = new Map<string, Buffer>();
     let totalDecompressed = 0;
-    const maxDecompressed = zipSize * opts.decompressionRatio;
+    // The ratio stops a small archive from inflating into a large one. Below RATIO_FLOOR_BYTES in all,
+    // the total is no threat to memory, and an extension whose actions repeat the same script text
+    // compresses about 30-fold, so the ratio alone refused a real package (2026-12-04).
+    const maxDecompressed = Math.max(zipSize * opts.decompressionRatio, RATIO_FLOOR_BYTES);
     let fileCount = 0;
 
     zipfile.on('error', reject);
