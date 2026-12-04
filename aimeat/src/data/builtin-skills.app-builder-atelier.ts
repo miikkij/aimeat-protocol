@@ -13,6 +13,9 @@
  * @structure APP_BUILDER_ATELIER_SKILL_ENTRY
  * @usage import { APP_BUILDER_ATELIER_SKILL_ENTRY } from './builtin-skills.app-builder-atelier.js';
  * @version-history
+ *   2026-12-04 — ADDITIVE, three lines on Cultivar: step 2 looks at the parts and the proposal says
+ *     what it takes from them; a part is copied between its two marks, never loaded, and a changed
+ *     copy says why; step 10 offers a harvest reading when the owner says the app turned out well.
  *   2026-12-03 — Step 1, ADDITIVE: the name is the address, chosen once: clear, descriptive English,
  *     a valid subdomain label, refused otherwise with APP_NAME_INVALID (services/app/new-app-name.ts).
  *   2026-11-28 — Step 4 names the sections `lib-auth`, `lib-data`, `lib-i18n` and `lib-fmt`
@@ -394,7 +397,7 @@ changed after you fetched it says so.
    and is faster than making it. THE PROPOSAL OWES ONE LINE ABOUT IT, every time: "From the
    Design Book I take: <part ids, and what each is for here>", or "From the Design Book I take
    nothing, because <what you looked at and why none fits>". Taking nothing is allowed; taking
-   nothing in silence is not. An app built without looking there makes again what is already made.
+   nothing in silence is not. An app built without looking there makes again what is already made. **And Cultivar** (\`aimeat_cultivar_search\`): working parts of app code, each lifted out of an app after it settled in real use, with tests this node runs. Ask with the job in plain English words, read the card's "do not use when" line, and say it in the proposal the same way: "From Cultivar I take: <parts, and what each is for here>", or "From Cultivar I take nothing, because <what I looked at and why none fits>". A part is COPIED into the app between its two marks (\`aimeat_cultivar_take\` answers the text to paste) and never loaded from an address; when the app changes its copy, one line under the first mark says why (\`/* cultivar:changed <why> */\`). The app itself is built as always: nothing in it is made into a part while it is being built.
    **When the owner approved a drawn design** (a design canvas, a mock, screenshots), the order is
    fixed and has three steps: turn the drawing into a GENRE first (its screens as one page on sample
    data, the kit's parts where they fit, the drawing's measures where they do not), let the owner
@@ -625,7 +628,7 @@ changed after you fetched it says so.
    the Book's list: \`aimeat_designbook_adopt\` on a component answers its two texts to build in.
    \`aimeat_designbook_propose\` with what it is for, when to choose it and its body, NOW, while you
    know how it works; the publish answer's \`design_book\` line names the styles this app made for
-   itself. Improve a part that is already there as a new version of it, never as a copy beside it.
+   itself. Improve a part that is already there as a new version of it, never as a copy beside it. AND OFFER A HARVEST READING when the owner says the app turned out well, in their own words: other apps could use pieces of this one; you read the app and lift those pieces out as copies, with tests; nothing in their app changes. It starts on their yes, and skill \`aimeat-cultivar\` (\`aimeat_skill_get\`) is how it is done. \`aimeat_cultivar_copies { app }\` answers the app's sign: an app only days old is worth reading after some weeks of use, so say that and leave the choice to them.
 
 ${APP_BUILDER_COMMON}## Never, on this track
 

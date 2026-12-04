@@ -40,6 +40,8 @@ export const HASH_RE = /^[0-9a-f]{12}$/;
 
 /** How many copied parts one source is read for. An app holds a handful. */
 export const MAX_BLOCKS_PER_SOURCE = 200;
+/** How many opening marks one source is read for, closed or not, so a source of nothing but marks costs bounded work. */
+export const MAX_OPENING_MARKS = 2000;
 
 /** The text a hash is taken from: LF line ends, no shared indentation, no trailing spaces. */
 export function normalise(text: string): string {
@@ -82,14 +84,20 @@ const COMMENT_CLOSE = ' */';
 /** Every copied part in a source text, in the order they stand. */
 export function blocksIn(text: string): CultivarBlock[] {
   const out: CultivarBlock[] = [];
+  // Part names whose closing mark stands nowhere after a point already searched from: a later
+  // opening mark of the same name has none either, so the text is searched once per name.
+  const neverCloses = new Set<string>();
+  let opened = 0;
   BEGIN_RE.lastIndex = 0;
-  for (let m = BEGIN_RE.exec(text); m && out.length < MAX_BLOCKS_PER_SOURCE; m = BEGIN_RE.exec(text)) {
+  for (let m = BEGIN_RE.exec(text); m && out.length < MAX_BLOCKS_PER_SOURCE && opened < MAX_OPENING_MARKS; m = BEGIN_RE.exec(text)) {
+    opened++;
     const part = m[1]!;
+    if (neverCloses.has(part)) continue;
     const bodyStart = m.index + m[0].length;
     const endMark = `/* cultivar:end ${part} */`;
     const bodyEnd = text.indexOf(endMark, bodyStart);
     // An opening mark with no closing one is not a copy: the next opening mark is read on its own.
-    if (bodyEnd < 0) continue;
+    if (bodyEnd < 0) { neverCloses.add(part); continue; }
     const inner = text.slice(bodyStart, bodyEnd);
     let why: string | null = null;
     let code = inner;

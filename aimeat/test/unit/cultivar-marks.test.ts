@@ -83,9 +83,13 @@ describe('a copy stands between two marks', () => {
   });
 
   it('a source of many opening marks is read in bounded work', () => {
+    // One name opened 20 000 times and never closed, then 20 000 different names never closed:
+    // the first is searched for once, the second stops at the count of opening marks.
     const many = '/* cultivar:begin lost-part 000000000000 */\n'.repeat(20_000);
+    const names = Array.from({ length: 20_000 }, (_, i) => `/* cultivar:begin lost-${i} 000000000000 */`).join('\n');
     const started = Date.now();
     expect(blocksIn(many)).toEqual([]);
+    expect(blocksIn(names)).toEqual([]);
     expect(Date.now() - started).toBeLessThan(2000);
     const closed = '/* cultivar:begin p-1 000000000000 */x/* cultivar:end p-1 */'.repeat(MAX_BLOCKS_PER_SOURCE + 50);
     expect(blocksIn(closed).length).toBe(MAX_BLOCKS_PER_SOURCE);

@@ -1,0 +1,257 @@
+/**
+ * @file src/data/builtin-skills.cultivar.ts
+ * @author Jouni Miikki
+ * SPDX-License-Identifier: MIT
+ * @description The `aimeat-cultivar` built-in skill: how an AI works with Cultivar parts
+ *   (services/cultivar/). Three jobs in one skill, because one person's AI meets all three on the
+ *   same app over time: the HARVEST READING (finding the reusable parts of an app that settled in
+ *   use, writing each part's card and its promises, and offering it), TAKING a part into an app,
+ *   and TAKING AN UPDATE.
+ *
+ *   The reading is the part no tool can do. A measurement of 500 published versions of eight apps
+ *   found no number that says where an app's reusable parts are: not a version count, not the age
+ *   of a function, not how alike two pieces of code are. Readers who thought about each app, its
+ *   context and its solution found the parts, where each is cut, what kind of use it has, and its
+ *   test cases. So the skill is mostly questions, in an order.
+ *
+ *   The Atelier build specification points here from three places (builder/atelier-cultivar.ts).
+ * @structure CULTIVAR_SKILL_ENTRY
+ * @usage import { CULTIVAR_SKILL_ENTRY } from './builtin-skills.cultivar.js';
+ * @version-history
+ *   v1.0.0 — 2026-12-04 — Initial.
+ */
+import type { BuiltinSkill } from './builtin-skills.js';
+
+export const CULTIVAR_SKILL_ENTRY: BuiltinSkill =
+{
+    name: 'aimeat-cultivar',
+    visibility: 'public',
+    skillMd: `---
+name: aimeat-cultivar
+description: How to work with Cultivar parts on an AIMEAT node. A part is a piece of working app code harvested from an app after it settled in real use, with tests the node runs, and it is always copied into the app that uses it. Use when an owner says an app turned out well and a harvest reading is offered, when an app's sign says it has a reason for a reading, when a build needs a job another app already does, when a newer version of a copied part is offered, or when someone asks what Cultivar is.
+license: MIT
+metadata:
+  audience: agent
+---
+
+# Cultivar: parts harvested from apps that settled in use
+
+An app is built as always, with nothing made into a part while it is being built. Most apps do
+not stay in use. The few that do hold pieces other apps could use: a reader of ZIP files, a
+film of a time series. Cultivar is where such a piece is kept once it has been lifted out, with a
+card that says what it is for and tests that say what it promises.
+
+Four rules hold everywhere in this skill:
+
+1. **A part is found by reading the app, never by measuring its code.** Counting versions,
+   unchanged functions or similar lines does not find parts. It was tried on 500 versions of
+   eight apps.
+2. **A part is always copied into the app that uses it**, between two marks. No app loads a part
+   from an address. The app then runs the exact text it was tested with.
+3. **An app may change its copy.** The change carries a reason. Nobody has to take another
+   app's change.
+4. **What a version keeps is computed.** The node runs the part's promises on every version, so
+   "version 2 keeps every promise of version 1" is a result, never somebody's word.
+
+Speak to the person in their words. "Cultivar", "part" and "promise" are this skill's words; to
+the owner it is "a piece of your app other apps could use", "a copy" and "tests".
+
+## 1. The harvest reading
+
+### When
+
+Never while an app is being built. A reading is done when one of these is true:
+
+- The app has been in steady use AND its owner says it turned out well.
+- A new build needs something a settled app already has.
+- A publish removed a large part of an app in use, or is about to. Read before it is forgotten.
+- The owner asks for it, as with a showpiece that is good from its first versions.
+
+\`aimeat_cultivar_copies { app }\` answers the app's \`sign\`, the node's own reading of the first
+and third case and of a fourth: another app of the same owner or organism made the same thing by
+hand. \`aimeat_cultivar_search { view: "queue" }\` lists the person's apps whose sign is on.
+
+### Ask first
+
+The reading starts on the owner's yes. Say what it is and what it means for their app:
+
+> Other apps could use pieces of this one. I can read the app and lift those pieces out as
+> copies, with tests. Nothing in your app changes.
+
+### What you gather before you read
+
+The code alone does not say why something was built or how it failed. Gather all of this:
+
+1. The app's live version and its earlier versions (\`aimeat_app_get\`, and
+   \`aimeat_app_manage\` with action "versions"; the node keeps every version).
+2. Its changelog, its design spec (\`aimeat_app_manage\` with action "spec"), its data map
+   (\`aimeat_datamap_get\`), its build notes and the skill bound to it (\`aimeat_skill_list\`).
+3. How much it is used (\`aimeat_app_manage\` with action "visitors"), and what the owner says
+   went wrong with it over time.
+4. The owner's other apps and their organisms' apps (\`aimeat_app_list\`,
+   \`aimeat_organism_apps\`), to see the same job done twice.
+5. What the Atelier kit and the node's libraries already offer
+   (\`aimeat_handbook_get { tier: "build-app-atelier/kit" }\` and \`"build-app-atelier/lib"\`), so
+   you do not lift out something the platform owns, and what Cultivar already holds
+   (\`aimeat_cultivar_search\`).
+
+### The eight questions, in this order
+
+1. **What is this app for, and how did it get here?** The stages, what arrived when, whether the
+   purpose changed, what was thrown away.
+2. **Which jobs does it do that a person can name?** A job, never a function: "reads a ZIP of
+   PDFs into page-numbered text", "shows what changed without moving the reader".
+3. **For each job: would another app want it, and which kind of app?** That is its kind of use:
+   - \`general\`: many kinds of apps, every day
+   - \`domain\`: apps of the same field
+   - \`showpiece\`: a striking part for a named situation, never for daily use
+   - the app's own: it is this app's content. Do not lift it.
+4. **Where is it cut?** The entry points, what it needs from outside (the app's shared state,
+   platform libraries, places in the page, data keys, server actions), and what must become a
+   parameter. Also what travels with it: styles, texts, a server half.
+5. **What does it promise?** Written as test cases with real inputs and expected results. The
+   faults the changelog records are the first tests.
+6. **What is the evidence that it is good?** For a general or domain part: use over time, the
+   faults found and fixed, a second app doing the same job. For a showpiece: the owner's word and
+   a run of its tests.
+7. **When is it lifted?** Now, when a second app needs it, or never, with the reason. Say also
+   when it belongs in the Atelier kit or a platform library instead.
+8. **What is lost by freezing it now?** Name the choices of this one app that would become
+   everybody's.
+
+What comes out is usually small: three to fourteen functions, one or two entry points, a kernel
+the tests grip. A screen is an app's own. So is a whole app.
+
+**What is not a part.** The small helpers every app rewrites (the extension call and its unwrap,
+an id maker, date words, a toast) belong in the Atelier kit. Say so in the reading and leave
+them out.
+
+### Code tools are instruments
+
+Use them to get facts you then weigh: which functions call which, when an entry point last
+changed its arguments, what the last versions touched, and to run the tests. They never decide
+what a part is.
+
+### The part card
+
+One card per part. It is what a later builder reads before taking the part, so every line is
+written for someone who has never seen the app.
+
+| Field | What it holds |
+|---|---|
+| \`name\`, \`job\` | A short name, and one sentence a person understands |
+| \`use\`, \`domain\` | general, domain (with the field) or showpiece |
+| \`use_when\`, \`not_when\` | The situations, in a person's words. \`not_when\` is owed on every card, and a showpiece is not a card without it |
+| \`entry_points\` | What the app calls, with arguments and what comes back |
+| \`needs\`, \`libs\` | From the browser, the app, the page, the server; and node libraries to load before it, as served paths |
+| \`travels_with\` | Styles, texts, data, a server half |
+| \`cut\` | What became a parameter when it was lifted |
+| \`evidence\` | How long in use, in how many apps, the faults found, the owner's word; and what has NOT been shown yet |
+| \`origin\` | The app it came from (\`app\`, when it is the person's own) and how it was taken out |
+
+### The promises
+
+A part's promises are tests the node runs in its own browser, on a page that has nothing of the
+node's. The script is browser code:
+
+\`\`\`js
+promise(1, 'bytes that are not a ZIP give null', function () {
+  assert.equal(zipEntries(new Uint8Array(100)), null);
+});
+promise(2, 'an encrypted file is refused in words', async function () {
+  var z = fixture('encrypted.zip');
+  await assert.rejects(zipRead(z, zipEntries(z)[0]), /the file is encrypted/);
+});
+\`\`\`
+
+- \`promise(since, name, fn)\`: \`since\` is the number of the version the promise holds from. A
+  thrown error is a failed promise; a returned string is its note.
+- \`assert(value, message)\`, and \`.equal\`, \`.notEqual\`, \`.deepEqual\`, \`.throws\`,
+  \`.doesNotThrow\`, \`.rejects\`, \`.doesNotReject\`.
+- \`fixture(name)\`: the bytes of a file you sent with the promises, for input made by a real tool.
+- The part's text is loaded first, so its top-level functions are globals.
+
+Name each promise as a sentence a person can check. Write a helper that makes test input apart
+from the part, so one misunderstanding cannot hide in both. Then test the tests: break the part
+on purpose in a dozen ways and see that a promise notices each. A break nobody noticed is a
+promise still to write.
+
+### A reading is a claim until four things happened
+
+1. **The tests ran.** The node runs them when you offer the part, and the card says how many
+   held. \`aimeat_cultivar_try { part, text }\` runs them on any text before that.
+2. **A second reading agrees.** Another reader, not shown the first card, names the same job and
+   a boundary that overlaps. Where they differ is where the card is unsure.
+3. **A trial lift worked.** The part was put into a second place and its promises held there.
+   Before that the cut is a guess, and the second place nearly always finds what the first
+   version does not do. That becomes version 2.
+4. **The owner said yes**, in words they understand: what the part is, when it is used, and that
+   nothing in their app changes.
+
+### Offering it
+
+\`aimeat_cultivar_offer { part: <the card>, text, what, promises: { script, fixtures? } }\`.
+
+- A version is named by its text. The same text is the same version; a new text is a new
+  version beside the old ones, which stay.
+- \`reach\`: "own" is the person's alone, and the place to start. "organism" offers it to an
+  organism's members once the newest version's promises all held on this node. "node" offers it
+  to everyone, and the node's operator decides that.
+- The answer's \`computed\` says what the node found: how many promises the version keeps, and
+  whether it keeps every promise of the version before. Tell the owner that in one line.
+- \`urgent\` on a version says why apps on an older one should take it, for example a fault a
+  person can meet.
+
+Tell the owner what was offered, in a line, and what you judged to be the app's own.
+
+## 2. Taking a part into an app
+
+1. \`aimeat_cultivar_search { situation: "<the job, in plain English words>" }\`. Read
+   \`not_when\` on each row before anything else.
+2. \`aimeat_cultivar_get { part }\` for the whole card: its needs, its entry points, and what the
+   node computed about its promises.
+3. \`aimeat_cultivar_take { part }\`. Paste \`copy\` into the app's script, marks included:
+
+\`\`\`js
+/* cultivar:begin zip-read e8da9eadd86d */
+...the part's code, as taken...
+/* cultivar:end zip-read */
+\`\`\`
+
+4. Put the app's own lines around the part, outside the marks. When the app has to change the
+   copy itself, change it and write why on one line under the first mark:
+   \`/* cultivar:changed This app never shows a row for a folder, so zipEntries leaves them out. */\`
+5. Publish. The publish answer's \`cultivar\` says which version the app holds and where the
+   copy stands. A copy changed without a reason is named there; the publish is not refused.
+
+Never load a part with a script address. A part loaded from an address is a library again, and
+the next version would reach the app without anyone testing it there.
+
+## 3. Taking an update
+
+The app keeps running its copy until you take a newer version. Nothing is automatic.
+
+1. \`aimeat_cultivar_take { part, from: "<the 12 characters in the app's opening mark>" }\`.
+   \`update\` says what changed, how many promises of the held version the newer one keeps, which
+   it breaks, and whether a version on the way is marked urgent.
+2. Judge whether it is worth taking. Leaving an update alone is a fine answer; say why in a line.
+3. Put the new text between the marks in a draft of the app. When the app had changed its copy,
+   make the change again on the new text and keep its reason line. A change carried over as it
+   was may now be wrong.
+4. Run the part's promises on the copy:
+   \`aimeat_cultivar_try { part, text: "<what stands between the marks>", taken: "<the version just taken>" }\`.
+   A promise the copy breaks on purpose is the one its reason line names. Any other failure is
+   fixed first.
+5. Run the app's own promises on the app: its acceptance criteria and its screens, in a
+   browser, signed in.
+6. Publish only when both hold. Tell the owner in one line what the update brought.
+
+## Where it shows on a screen
+
+The app's own page in My Apps has a section **Parts**: what the app uses (the part, the version,
+as taken or changed and why, and whether a newer version is offered) and what was harvested from
+it. The node's operator has a Cultivar page under the admin pages, with every part and its
+tests, the apps waiting for a reading, the apps behind an urgent version, and the pairs of apps
+that made the same thing by hand.
+`,
+};

@@ -24,6 +24,8 @@
  *   atelierPlatformIds() · ATELIER_PLATFORM_PART_LINE
  * @usage const piece = atelierPlatformPiece('group', config.baseUrl);   // null for an unknown id
  * @version-history
+ *   v1.8.0 — 2026-12-04 — The section `cultivar` (atelier-cultivar.ts): taking a newer version of a
+ *     copied part, the app's sign, and the offer of a harvest reading.
  *   v1.7.0 — 2026-12-01 — The section `payments` (data/builtin-skills.app-payments.ts): which of four
  *     paths an app that takes money is on, the three calls of one thing sold once, and the check
  *     before the sale opens. The index line had named payments since 2026-11-19 with no section.
@@ -56,6 +58,7 @@ import { OTHER_OWNERS_SECTION, OTHER_OWNERS_POINTER } from './atelier-other-owne
 import { AI_PATH_SECTION, APP_TOOLS_SECTION } from './atelier-ai-path.js';
 import { kitComponent, kitIndex } from './atelier-kit.js';
 import { libIndex, libPage } from './lib-reference.js';
+import { ATELIER_CULTIVAR_PLATFORM_SECTION } from './atelier-cultivar.js';
 
 /** The cut sections that end with the pointer to `other-owners`: the two a shared app is built from. */
 const POINTS_TO_OTHER_OWNERS = new Set(['group', 'row-spaces']);
@@ -100,6 +103,7 @@ export const ATELIER_PLATFORM: Array<{ id: string; from?: string; when: string }
   { id: 'ai-path', when: 'Every AI-accelerated app (the default build style): how the person\'s own AI works in the app, what people keep doing themselves, and what the bound skill holds.' },
   { id: 'app-tools', when: 'The person\'s AI or an agent should act in the app through a rule the app enforces (a calculation, a limit, money, a permission), on data several people share, or on content the app produces: an app tool backed by an extension action.' },
   { id: 'agent-face', when: 'Other AI agents should be able to read or operate the published app.' },
+  { id: 'cultivar', when: 'The app holds a Cultivar part and a newer version is offered, or the owner said the app turned out well: taking an update with the part\'s promises and the app\'s own, the app\'s sign, and the offer of a harvest reading.' },
   { id: 'install', when: 'The app is installed on a phone: the home-screen icon.' },
   { id: 'dates-numbers', when: 'The app shows a date, a time, a number, money or morsels: they follow the person\'s own format and clock, never the app\'s language.' },
   { id: 'kit', when: 'Before you call a kit component: every component in one line, and `kit-<name>` (for example `kit-form`, `kit-list`, `kit-mosaic`) answers one whole, with every option it takes, what it returns, and its parts, slots and variants. Read it in place of searching the library\'s source or starting a browser to ask `describe()`.' },
@@ -206,6 +210,7 @@ export function atelierPlatformPiece(id: string, baseUrl: string): { id: string;
   if (id === 'from-classic') return { id, text: FROM_CLASSIC_SECTION };
   if (id === 'verify') return { id, text: VERIFY_SECTION };
   if (id === 'payments') return { id, text: PAYMENTS_SECTION };
+  if (id === 'cultivar') return { id, text: ATELIER_CULTIVAR_PLATFORM_SECTION };
   // The kit's reference, from the components' own source (atelier-kit.ts): the index, and one
   // component whole under `kit-<name>`.
   if (id === 'kit') return { id, text: kitIndex() };

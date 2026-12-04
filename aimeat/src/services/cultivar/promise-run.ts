@@ -7,7 +7,9 @@
  *   copy still does what the part promises: nobody's word is taken for it.
  *
  *   The run happens in the node's headless browser, on the page promise-page.ts describes: no
- *   origin of the node, no storage, no connection, only the node's public libraries. One run holds
+ *   origin of the node, no storage, no connection. The page's route answers every request: its own
+ *   files, the node libraries the part's card names, and nothing else, so a promise script cannot
+ *   send the text under test anywhere (the text may be another account's copy). One run holds
  *   one node-wide headless slot, shared with the screenshots and the Design Book's bench, and the
  *   browser is closed at the deadline whatever the page does, so a promise that never returns
  *   costs one slot for that long and no more.
@@ -25,7 +27,7 @@ import type { AimeatConfig } from '../../config.js';
 import { withHeadlessContext, NO_HEADLESS_BROWSER, HeadlessDeadlineError, type HeadlessBrowser } from '../screenshot-capture.js';
 import { takeHeadlessSlot, HEADLESS_BUSY_MESSAGE } from '../headless/slots.js';
 import type { HeadlessRoutable } from '../headless/network.js';
-import { BENCH_ORIGIN, benchResources, HARNESS_LIMITS } from './promise-page.js';
+import { BENCH_ORIGIN, benchResources, HARNESS_LIMITS, LIB_PATH_RE } from './promise-page.js';
 
 /** How long one run may take: the launch, the page load and every promise. */
 export const PROMISE_RUN_DEADLINE_MS = 90_000;
@@ -81,16 +83,29 @@ export async function runPromises(
   const started = Date.now();
   try {
     const files = benchResources({ ...input, nodeOrigin: nodeOrigin(config) });
+    // The exact addresses of the node libraries this part names; no other address of the node is reachable.
+    const libs = new Set(input.libs.filter((p) => LIB_PATH_RE.test(p)).map((p) => `${nodeOrigin(config)}${p}`));
     const answer = await withHeadlessContext(config, { width: 1280, height: 900 }, async (ctx) => {
       const page = await ctx.newPage() as RunPage;
       try {
-        // The page's own resources are answered here; everything else falls back to the context's
-        // guard, which serves the node's public libraries and refuses the rest.
-        await page.route(`${BENCH_ORIGIN}/**`, async (route) => {
-          const url = new URL(route.request().url());
-          const file = route.request().method().toUpperCase() === 'GET' ? files.get(url.pathname) : undefined;
-          if (!file) { await route.abort('blockedbyclient'); return; }
-          await route.fulfill({ status: 200, headers: { 'content-type': file.contentType, ...(file.headers ?? {}) }, body: file.body });
+        // EVERY request of the page is answered here. Its own resources come from memory; a node
+        // library the part's card names falls back to the context's guard, which fetches it from
+        // the node's loopback with no credential; anything else is refused, a navigation included.
+        // The promise script is the part author's and the text may be another account's copy, so
+        // the page gets no address to send that text to, not even a public one.
+        await page.route('**/*', async (route) => {
+          const raw = route.request().url();
+          const url = URL.canParse(raw) ? new URL(raw) : null;
+          const get = route.request().method().toUpperCase() === 'GET';
+          if (url && get && url.origin === BENCH_ORIGIN) {
+            const file = files.get(url.pathname);
+            if (file) {
+              await route.fulfill({ status: 200, headers: { 'content-type': file.contentType, ...(file.headers ?? {}) }, body: file.body });
+              return;
+            }
+          }
+          if (url && get && libs.has(url.href)) { await route.fallback(); return; }
+          await route.abort('blockedbyclient');
         });
         await page.goto(`${BENCH_ORIGIN}/run`, { waitUntil: 'load', timeout: PAGE_TIMEOUT_MS });
         return await page.evaluate<{ results: PromiseResult[]; errors: string[] }>('window.__cultivarRun()');

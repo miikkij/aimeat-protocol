@@ -17,6 +17,8 @@
  *     person removes its agent only when it is not required.
  *   2026-11-27 -- aimeat-node-guide: only the service connects an operator service's agent; any other
  *     device-authorization request for its name is refused OPERATOR_SERVICE_KEY.
+ *   2026-12-04 -- aimeat-cultivar (builtin-skills.cultivar.ts): the harvest reading, taking a part into
+ *     an app and taking an update. A new name, so seeding creates it on an existing node too.
  *   2026-11-26 -- aimeat-node-guide: the one agent made without the person's approval, an operator
  *     service's (agents.operator_services), and that removing it turns the service off.
  *   2026-11-21 -- use-app-bound-skills: a new skill with a binding is public when no visibility is named.
@@ -292,6 +294,7 @@ import { APP_AGENTS_SKILL_ENTRY } from './builtin-skills.app-agents.js';
 import { APP_PAYMENTS_SKILL_ENTRY } from './builtin-skills.app-payments.js';
 import { FIND_MY_APP_SKILL_ENTRY } from './builtin-skills.find-my-app.js';
 import { GOAL_RECIPES_SKILL_ENTRY } from './builtin-skills.goal-recipes.js';
+import { CULTIVAR_SKILL_ENTRY } from './builtin-skills.cultivar.js';
 import { ASK_SOMEONE_SKILL_ENTRY } from './builtin-skills.ask-someone.js';
 
 export interface BuiltinSkill {
@@ -319,6 +322,7 @@ export const BUILTIN_SKILLS: BuiltinSkill[] = [
   APP_PAYMENTS_SKILL_ENTRY,
   FIND_MY_APP_SKILL_ENTRY,
   GOAL_RECIPES_SKILL_ENTRY,
+  CULTIVAR_SKILL_ENTRY,
   DECIDE_SKILL_ENTRY,
   REFINERY_SKILL_ENTRY,
   CONTENT_CLASSES_SKILL_ENTRY,

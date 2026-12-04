@@ -28,6 +28,10 @@
  *   import { buildAtelierPrompt, buildAtelierSpecToken } from './atelier-prompt.js';
  *   const { full, body } = buildAtelierPrompt(config, { lang: 'en', mode: 'new' });
  * @version-history
+ *   v1.56.0 — 2026-12-04 — ADDITIVE: the section "Cultivar: a part is copied between two marks"
+ *     after the Design Book's mosaic section (atelier-cultivar.ts), in part `book`: how a working
+ *     part is found, copied between its marks and never loaded from an address, and that an app
+ *     which changes its copy writes the reason.
  *   v1.55.0 — 2026-11-28 — ADDITIVE, under the game shell: the play-field rule is about the
  *     picture and holds inside the canvas too (a published adventure drew a side column, a
  *     heading band, a framed scene and button strips in Phaser), `pixelArt` is for real pixel art
@@ -220,6 +224,7 @@ import { AMBIENTS } from '../../data/atelier-ambients.js';
 import { EFFECTS, EFFECT_HOSTS, POST_IDS } from '../../data/atelier-effects.js';
 import { renderCustomisation, renderLiving, renderPatterns } from './atelier-recipe.js';
 import { ATELIER_FORK_PEOPLE_SECTION, ATELIER_MOSAIC_IN_GENRE, ATELIER_PROPOSAL_SECTION } from './atelier-people.js';
+import { ATELIER_CULTIVAR_SECTION } from './atelier-cultivar.js';
 import { atelierEventsFirst } from './events-first.js';
 import { buildAtelierLibrarySection } from '../../data/library-packs.js';
 import { atelierLayoutRules, ATELIER_WORKBENCH_COMPONENTS } from './atelier-layout-rules.js';
@@ -799,6 +804,9 @@ function composeBody(config: AimeatConfig): string {
 
   // Its own section, in part `book` beside "The Design Book first" (build-atelier-layers.ts).
   body += ATELIER_MOSAIC_IN_GENRE;
+
+  // Cultivar: working parts copied between two marks, in part `book` after the Design Book (atelier-cultivar.ts).
+  body += ATELIER_CULTIVAR_SECTION;
 
   body += '## AI inside the app\n\n';
   body += 'The `aide` block puts an AI panel on the screen whose tools are the app\'s OWN '

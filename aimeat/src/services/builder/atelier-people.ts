@@ -26,6 +26,9 @@
  * @version-history
  *   v1.10.0 — 2026-11-20 — The level is the finest unless the owner chose a lower one in their own
  *     words; it is not asked (wish-atelier-leve-n-ytt-suunnitellaan-ja-taso-on-fine-ellei-k-ytt).
+ *   v1.10.0 — 2026-12-04 — ADDITIVE: the proposal owes one line on what it takes from Cultivar, after
+ *     the Design Book's, and the mosaic section ends with the offer of a harvest reading once the
+ *     owner said the app turned out well (atelier-cultivar.ts).
  *   v1.9.0 — 2026-11-09 — The fork says the genre's masthead is the only top bar and the node's pill
  *     sits in it as it comes (look and functions kept, restyled only when the owner asks).
  *   v1.8.0 — 2026-11-08 — The proposal repeats the level the interview asked first; the Design Book
@@ -56,6 +59,7 @@
  */
 import { ATELIER_DATA_MAP_PROPOSAL_LINE } from './data-map-step.js';
 import { ATELIER_DESIGNS_PROPOSAL_LINE, ATELIER_INTRODUCTION_PROPOSAL_LINE } from '../app-build/build-introduction-step.js';
+import { ATELIER_CULTIVAR_HARVEST_OFFER, ATELIER_CULTIVAR_PROPOSAL_LINE } from './atelier-cultivar.js';
 
 /**
  * The end of the mosaic section. WHY IT EXISTS: until 2026-09-20 the specification asked for two
@@ -109,7 +113,8 @@ export const ATELIER_MOSAIC_IN_GENRE = '## The Design Book in a genre fork: the 
   + '`took` is a part that is in this page and what made it fit (a part named here needs no `aimeat-book-parts` meta). `passed` is a part you looked at and left, and what made it NOT fit: it is the only place a part\'s weakness is ever written down, so it is the most useful of the three. `made` is what you built by hand because the Book had nothing, and why it had nothing. '
   + 'Write the true reason, including "the name matched and I did not look further": a reason that sounds good and is not why you chose teaches the Book the wrong thing. The publish keeps these with the version they belong to. '
   + 'NOTHING GOES INTO THE BOOK BECAUSE A BUILD IS FINISHED. An app is often rebuilt twice before its owner likes it, and a version that was thrown away must not teach the Book anything. '
-  + 'Tell the owner, in one line when you deliver the app, that when they are happy with it they can say so; that is recorded with `aimeat_designbook_keep { filename }`, by whichever AI they say it to, and it is the moment what this app took and made starts to count.\n\n';
+  + 'Tell the owner, in one line when you deliver the app, that when they are happy with it they can say so; that is recorded with `aimeat_designbook_keep { filename }`, by whichever AI they say it to, and it is the moment what this app took and made starts to count.\n\n'
+  + ATELIER_CULTIVAR_HARVEST_OFFER;
 
 /** After the interview, before the body. Not part of the spec token: it is about the conversation. */
 export const ATELIER_PROPOSAL_SECTION = '## Then propose, and wait for the answer\n\n'
@@ -124,6 +129,7 @@ export const ATELIER_PROPOSAL_SECTION = '## Then propose, and wait for the answe
   + ATELIER_DESIGNS_PROPOSAL_LINE
   + '- **Fixed colours or following their theme?** Ask it, or recommend one and say why. A fixed genre keeps its own colours in light and dark; a following page changes with the person\'s theme and palette. Part `genre` says which each genre is and gives an address for each (`See it`), and the whole list is one link: send the owner the links so they choose by looking. If they want a genre that is fixed and want it to follow the theme, say that it means moving its colours to the theme\'s tokens, and that you will show it in both modes before they decide.\n'
   + '- **What you take from the Design Book.** Look before you make (`aimeat_designbook_search`, part `book`): layouts, fills, looks, motion, ambients and effects that each passed their own bench, adopted in one call. The working screen of the app is a mosaic inside the genre, and its arrangement is where a fill from the book goes (part `book` shows how). ON `fine` THIS LINE IS OWED IN EVERY PROPOSAL, word for word in its shape: "From the Design Book I take: <part ids, and what each is for here>", or "From the Design Book I take nothing, because <what you looked at and why none of it fits>". Taking nothing is allowed; taking nothing in silence is not. What you have to make because the book lacks it is written down with its reason in the page\'s build notes; it is offered to the book when the owner is satisfied with the app, and not because the build is finished.\n'
+  + ATELIER_CULTIVAR_PROPOSAL_LINE
   + '- **The languages: English and Finnish, unless they say otherwise.** Two languages is the default on this node. The language you are talking in is not the app\'s language list. Building for one language is the owner\'s decision, so ask it as a question if you think one is right, and do not decide it.\n'
   + '- **Who signs in**, and what is kept for them. An app nobody signs in to says so here.\n'
   + ATELIER_DATA_MAP_PROPOSAL_LINE

@@ -227,6 +227,27 @@ const REASON = 'This app shows an empty list for a file that is not a ZIP, so zi
     expectRefusal(await post(`${partAt}/try`, { text: '   \n  ' }), 422, 'TEXT_EMPTY');
   });
 
+  await test('the page the promises run on reaches no address: not the node\'s own routes, not an outside one', async () => {
+    needsRun();
+    // The promise script is the part author's, and `try` runs it on another account's text. So the
+    // page must have nowhere to send that text. This script tries three ways and says what happened.
+    const node = `http://127.0.0.1:${new URL(BASE).port}`;
+    const probe = `promise(1, 'probe', async function () {
+      function load(src) { return new Promise(function (done) { var s = document.createElement('script'); s.onload = function () { done('loaded'); }; s.onerror = function () { done('refused'); }; s.src = src; document.head.appendChild(s); }); }
+      // A script this node really serves, which this part's card does not name under libs.
+      var out = [await load('${node}/lib/three.min.js?leak=1'), await load('https://example.com/leak.js')];
+      try { await fetch('${node}/v1/build'); out.push('fetched'); } catch (e) { out.push('refused'); }
+      out.push(typeof probeTarget === 'function' ? 'part-loaded' : 'part-missing');
+      throw new Error(out.join(','));
+    });`;
+    const name = `probe-${stamp}`;
+    const o = await post('/v1/cultivar/parts', { part: card(name), text: 'function probeTarget() { return 1; }', promises: { script: probe } });
+    assert(o.status === 201, `offer: ${o.status} ${JSON.stringify(o.body?.error)}`);
+    const t = await post(`/v1/cultivar/parts/${name}/try`, { text: 'function probeTarget() { return 2; }' });
+    assert(t.status === 200 && t.body.data.ran === true && t.body.data.failed[0].note === 'refused,refused,refused,part-loaded', `every request was refused, and the part itself loaded: ${JSON.stringify(t.body?.data ?? t.body?.error).slice(0, 400)}`);
+    assert((await del(`/v1/cultivar/parts/${name}`)).status === 200, 'cleaned up');
+  });
+
   await test('another owner reads neither the app\'s parts nor the queue of the node, and changes nothing about the part', async () => {
     const theirs = await get(`/v1/cultivar/apps/${alice.name}/${APP}`, bob.token);
     assert(theirs.status === 404, `another owner's app answers like a missing one: ${theirs.status}`);

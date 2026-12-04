@@ -25,7 +25,7 @@
       "digest": "sha256:c62aee7cd720b2be37df70a6"
     },
     "02-architecture.md": {
-      "reviewedOn": "2026-12-03",
+      "reviewedOn": "2026-12-04",
       "watches": [
         "aimeat/src/storage/storage-factory.ts",
         "aimeat/deploy/aimeat.service",
@@ -34,9 +34,11 @@
         "docs/operations/production-deployment.md",
         "aimeat/src/services/connections/providers-files.ts",
         "aimeat/src/services/connections/providers-calendar.ts",
-        "aimeat/src/server-bootstrap/drain.ts"
+        "aimeat/src/server-bootstrap/drain.ts",
+        "aimeat/src/services/cultivar/promise-run.ts",
+        "aimeat/src/services/cultivar/promise-page.ts"
       ],
-      "digest": "sha256:b40591e7498c36cd207e4911"
+      "digest": "sha256:74e1b24bfe4591bdb4cd2155"
     },
     "03-shared-responsibility.md": {
       "reviewedOn": "2026-12-03",
@@ -329,7 +331,9 @@
       "docs/operations/production-deployment.md": "970b40af1e6c6e83",
       "aimeat/src/services/connections/providers-files.ts": "da32d7a599fad1c0",
       "aimeat/src/services/connections/providers-calendar.ts": "1b7f34dbf07e1234",
-      "aimeat/src/server-bootstrap/drain.ts": "742832ec688b9b52"
+      "aimeat/src/server-bootstrap/drain.ts": "742832ec688b9b52",
+      "aimeat/src/services/cultivar/promise-run.ts": "917ea3c211a939fb",
+      "aimeat/src/services/cultivar/promise-page.ts": "078854843eac0c4d"
     },
     "03-shared-responsibility.md": {
       "aimeat/src/config/posture.ts": "3d8a72310411e7ad",

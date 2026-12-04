@@ -11,7 +11,7 @@
  *   v1.0.0 — 2026-12-04 — Initial: search, get, take, copies, offer, try, status.
  */
 import type { ConnectCliToolDefinition } from './tool-call-helpers.js';
-import { optionalBoolean, optionalNumber, optionalString, query, requiredString } from './tool-call-helpers.js';
+import { optionalNumber, optionalString, query, requiredString } from './tool-call-helpers.js';
 
 const partPath = (input: Record<string, unknown>): string => `/v1/cultivar/parts/${encodeURIComponent(requiredString(input, 'part'))}`;
 
@@ -21,7 +21,7 @@ export const cultivarCliTools: ConnectCliToolDefinition[] = [
     name: 'aimeat_cultivar_search',
     handler: ({ client }, input) => {
       const view = optionalString(input, 'view');
-      if (view === 'queue') return client.get(`/v1/cultivar/queue${query({ node: optionalBoolean(input, 'node') })}`);
+      if (view === 'queue') return client.get('/v1/cultivar/queue');
       if (view === 'health') return client.get('/v1/admin/cultivar');
       return client.get(`/v1/cultivar/parts${query({
         situation: optionalString(input, 'situation'), use: optionalString(input, 'use'),

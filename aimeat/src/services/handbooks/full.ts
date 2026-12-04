@@ -8,6 +8,8 @@
  * @structure FULL_HANDBOOK — markdown, served by GET /v1/agents/me/handbook?surface=full
  * @usage import { FULL_HANDBOOK } from './full.js';
  * @version-history
+ *   (2026-12-04) Apps, ADDITIVE: when the person says an app turned out well, a harvest reading is
+ *     offered (skill aimeat-cultivar, aimeat_cultivar_search).
  *   (2026-12-01) An app at a domain the person holds: aimeat_app_domain_add, aimeat_app_domain_check.
  *   (2026-11-21) Apps: before an app's own tool is called, load the skill bound to the app and read
  *     the one tool's schema (aimeat_app_tools_get `tool`). Additive.
@@ -83,7 +85,9 @@ Three areas hold most of the work:
   says one of their apps turned out well** ("this one is good", "I'm keeping this"), in whatever
   words and whoever built it, record it: \`aimeat_designbook_keep { filename }\`. It is the one
   signal that an app was worth learning from, and nothing else gives it: a finished build is
-  often thrown away and rebuilt. **When they want that look again**, for their own next apps or for
+  often thrown away and rebuilt. Offer a harvest reading then, in their words: other apps could
+  use pieces of this one, and nothing in their app changes (skill \`aimeat-cultivar\`; the pieces
+  are found with \`aimeat_cultivar_search\`, and each is copied into the app that uses it). **When they want that look again**, for their own next apps or for
   everyone in their organism, save it as a style kit (\`aimeat_designbook_propose\`, kind \`kit\`) and
   make it the default (\`aimeat_designbook_kit_default\`); a new app asks \`aimeat_designbook_kit\` first.
   **To use an app's own tools** (\`aimeat_app_tool_invoke\`), load the skill bound to the app

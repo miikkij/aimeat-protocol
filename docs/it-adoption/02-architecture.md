@@ -1,6 +1,6 @@
 # 02 Architecture
 
-> Checked against AIMEAT node 4.4.0 (commit cd0867a4f) on 2026-12-03. Maintained with the code: see the README for how.
+> Checked against AIMEAT node 4.5.0 (commit da449ca00) on 2026-12-04. Maintained with the code: see the README for how.
 
 This page is for the architect and the network or firewall owner. It names the components a node is made of, the traffic that comes in, every outbound destination the code can reach with the setting that turns it on, the egress guards, the resource figures the repository gives, and what changes between an on-premises and a cloud installation. The outbound tables are written so that you can copy them into a firewall request. How many nodes and processes to run, and what runs beside a node, is on [18 Scope and deployment patterns](18-scope-and-deployment-patterns.md).
 
@@ -18,7 +18,7 @@ This page is for the architect and the network or firewall owner. It names the c
 | SMTP server | No | Outbound mail (`AIMEAT_SMTP_HOST`). Without it the node sends no notification, invitation or sign-in mail; a company's own SMTP setting and connected mail accounts still send | `aimeat/src/services/email.ts`, `aimeat/src/services/company/company-smtp.ts`, [Bookkeeping](../operations/bookkeeping.md) |
 | TURN server | No | Relay for voice and video between browsers (`AIMEAT_TURN_SERVER`, `AIMEAT_TURN_SECRET`), for example coturn | `aimeat/.env.example` |
 | Consul | No, off by default | Central configuration for a fleet of nodes (`AIMEAT_CONSUL_ENABLED`, `AIMEAT_CONSUL_URL`) | `aimeat/src/config/consul.ts` |
-| Headless browser | No | System Edge or Chrome, if installed, for on-demand screenshots and Design Book benches; `AIMEAT_SCREENSHOT_AUTO=true` adds automatic screenshots and downloads Chromium when no browser is installed. The node opens no app in this browser to test it | `aimeat/src/services/screenshot-capture.ts`, `aimeat/src/services/design-book/bench.ts` |
+| Headless browser | No | System Edge or Chrome, if installed, for on-demand screenshots and Design Book benches; `AIMEAT_SCREENSHOT_AUTO=true` adds automatic screenshots and downloads Chromium when no browser is installed. The node opens no app in this browser to test it. It does run the tests of a Cultivar part there, which are script an account offered: on a page of an address that is not the node's, with the `sandbox` response header (no storage, no cookies), where every request is refused except the page's own files and the node libraries the part's card names. One run holds one of the `apps.renders_at_once` slots and is closed after 90 seconds at most. Without a browser the tests do not run, and the node says so and counts none as passed | `aimeat/src/services/screenshot-capture.ts`, `aimeat/src/services/design-book/bench.ts`, `aimeat/src/services/cultivar/promise-run.ts` |
 
 There is no Redis, message queue or search cluster. The cache is an in-process map by design (`aimeat/src/services/cache.ts`).
 
@@ -147,7 +147,7 @@ These calls go to addresses that a signed-in person, an agent or an outside clie
 | A person's own AI provider address | Any OpenAI-compatible address a person adds | The person; restrict with `AIMEAT_AI_PROVIDER_ALLOWLIST` | Any public host | `aimeat/.env.example` |
 | A person's own S3 or Azure storage | A person connects storage of their own | `AIMEAT_OWNER_FILE_STORES` (`auto`), `AIMEAT_FILE_STORE_OWNER_PRIVATE_ORIGINS` | `auto` | `aimeat/src/services/file-store/owner-file-store.ts` |
 | UCP buying platforms | The profile address and order webhook an outside buying agent names at checkout | Commerce on (`AIMEAT_COMMERCE_ENABLED`) | On | `aimeat/src/services/ucp/platform-profile.ts` |
-| Pages the headless browser renders | A screenshot or a Design Book bench loads the page, which may load public resources | `AIMEAT_SCREENSHOT_EGRESS` names private origins it may also reach | Public only | `aimeat/.env.example` |
+| Pages the headless browser renders | A screenshot or a Design Book bench loads the page, which may load public resources. The page a Cultivar part's tests run on reaches no outside address at all | `AIMEAT_SCREENSHOT_EGRESS` names private origins it may also reach | Public only | `aimeat/.env.example` |
 
 ### D. At install time
 

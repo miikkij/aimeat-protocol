@@ -34,6 +34,9 @@
  *   const book = new DesignBookService(storage, config);
  *   const out = await book.propose(callerGaii, raw, provenance);
  * @version-history
+ *   v1.17.0 — 2026-12-04 — ADDITIVE: keep() ends its `next` with the offer of a harvest reading,
+ *     because the owner saying an app turned out well is the moment a Cultivar part can be
+ *     harvested from it (builder/atelier-cultivar.ts).
  *   v1.16.0 — 2026-12-03 — list() rows and get() carry `preview_unavailable` ({ code, why }) for a
  *     grown genre whose preview cannot be shown (grown-genre.ts grownGenrePreviewGap): the gallery
  *     framed the preview route's 404 JSON for a genre whose app was parked or closed for forking.
@@ -128,6 +131,7 @@ import { kitReach, kitReadable, kitSnippet, kitStatusOnPropose, kitVisibility, t
 import { avatarPartSnippet, type AvatarBody } from './avatar.js';
 // Where a part is stored lives beside what a generic memory door answers for one (utils/own-door-keys.ts).
 import { DESIGN_BOOK_PART_PREFIX as PART_KEY_PREFIX } from '../../utils/own-door-keys.js';
+import { CULTIVAR_HARVEST_OFFER_AFTER_KEEP } from '../builder/atelier-cultivar.js';
 
 export { PART_KEY_PREFIX };
 export const USAGE_KEY_PREFIX = 'atelier.book.usage.';
@@ -732,7 +736,8 @@ export class DesignBookService {
         + 'A general one is published by itself ONLY IF THE OWNER HAS OPENED THE APP FOR FORKING, because a genre gives the page\'s whole source to every builder on this node. That is theirs to allow and never yours: '
         + 'ask them in one plain sentence whether other people\'s AIs may start from this page, and if they say yes they turn forking on for the app. The answer to the propose says what is still missing.'
       : '';
-    return { app: out.app, kept: out.kept, version: out.version, took: out.took, made: out.made, next: next + genre };
+    // The owner's word is also when a harvest reading is offered (builder/atelier-cultivar.ts).
+    return { app: out.app, kept: out.kept, version: out.version, took: out.took, made: out.made, next: next + genre + (kept ? CULTIVAR_HARVEST_OFFER_AFTER_KEEP : '') };
   }
 
   /** What builders wrote down about the Book, turned into what it should become next (reasons.ts). */

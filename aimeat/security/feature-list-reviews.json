@@ -201,7 +201,7 @@
       "digest": "sha256:1045a89f2ab0001547c210d5"
     },
     "10. Apps": {
-      "reviewedOn": "2026-12-03",
+      "reviewedOn": "2026-12-04",
       "watches": [
         "aimeat/src/services/app/config.ts",
         "aimeat/src/routes/apps/read.ts",
@@ -222,7 +222,7 @@
         "aimeat/src/services/dependency-map.ts",
         "aimeat/src/services/app/rollback-ops.ts"
       ],
-      "digest": "sha256:8a8b7bc22bbfbe5a241817d1"
+      "digest": "sha256:84e9ca6102b7931698d2d4d3"
     },
     "11. Served libraries and the Design Book": {
       "reviewedOn": "2026-12-03",
@@ -1087,7 +1087,7 @@
       "aimeat/src/services/app/visitors.ts": "05abcbde702aa99c",
       "aimeat/src/routes/apps-backup.ts": "853b79dce1939659",
       "aimeat/src/routes/app-store.ts": "e42f857332027bae",
-      "aimeat/src/services/dependency-map.ts": "376c0e1e7ccf2e18",
+      "aimeat/src/services/dependency-map.ts": "ca7eabb3a56e0727",
       "aimeat/src/services/app/rollback-ops.ts": "11a3ece04bbf0edc"
     },
     "11. Served libraries and the Design Book": {

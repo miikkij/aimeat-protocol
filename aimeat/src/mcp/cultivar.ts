@@ -35,7 +35,7 @@ export function registerCultivarTools(mcp: McpServer, storage: Storage, config: 
     description: descriptionFor('aimeat_cultivar_search'), inputSchema: zodShapeFor('aimeat_cultivar_search'), annotations: annotationsFor('aimeat_cultivar_search'),
   }, async (args) => {
     const a = args as Record<string, unknown>;
-    if (a.view === 'queue') return answer(await harvestQueue(deps, caller(), { node: a.node === true }));
+    if (a.view === 'queue') return answer(await harvestQueue(deps, caller()));
     if (a.view === 'health') return answer(await registryHealth(deps, caller()));
     return answer(await searchParts(deps, caller(), {
       ...(given(a.use) ? { use: given(a.use)! } : {}),

@@ -5,6 +5,7 @@
  * @description Operating handbook for the v2 `appdev` surface (/v2/mcp/appdev · `aimeat connect serve
  *   --surface appdev`). Self-contained; tool list mirrors MCP_SURFACES.appdev.
  * @version-history
+ *   2026-12-04 — Cultivar: the seven tools for working parts of app code, under "Your tools".
  *   2026-12-03 — The app catalogue: aimeat_package_repository without node_id, a pull with repository true, `catalog` at publish.
  *   2026-12-03 — The structure-page paragraph states the new-app name rule: clear, descriptive English,
  *     a valid subdomain label, refused otherwise with APP_NAME_INVALID (services/app/new-app-name.ts).
@@ -131,6 +132,16 @@ surface — MCP, the connector, and \`/local/call\`. Everything else about one a
 name), seo, marks, legal, audit, versions, lineage, screenshot, icon_upload, visitors, ui_get/ui_set, cost,
 preview_link, bundled agents, members and backup_export. A call with a missing or foreign field is refused
 with every problem named at once.
+
+**Cultivar (working parts of app code, harvested from apps that settled in use).** Before you
+write a job another app already does, \`aimeat_cultivar_search { situation }\` with the job in
+plain English words, and read the card's "do not use when" line. \`aimeat_cultivar_get\` reads one
+card; \`aimeat_cultivar_take\` answers one version as the text to paste into the app between its
+two marks. A part is always copied into the app and never loaded from an address.
+\`aimeat_cultivar_copies { app }\` says which parts an app holds, where each copy stands, whether a
+newer version is offered, and the app's sign for a harvest reading; \`aimeat_cultivar_try\` holds a
+text to a part's tests; \`aimeat_cultivar_offer\` offers a part found by reading a settled app, and
+\`aimeat_cultivar_status\` offers, retires or marks a version urgent. Skill \`aimeat-cultivar\` is how.
 
 **Installing the app, and its icon.** The node serves every app's web-app manifest, so a browser
 offers to install it; an app that opens only for some people can be installed only by them. Action

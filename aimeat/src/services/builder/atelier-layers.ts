@@ -27,6 +27,7 @@
  *     goes to part `screens` (wish-atelier-contextual-templates-pyynt-lohko-ask).
  *   v1.9.0 — 2026-11-20 — Part `screens` (atelier-screens.ts): the phone and the desktop, read
  *     before any code beside `libraries` and `patterns`.
+ *   v1.9.0 — 2026-12-04 — "Cultivar: a part is copied between two marks" goes to part `book`.
  *   v1.8.1 — 2026-11-20 — "How the person's own AI uses the app" goes to part `libraries`.
  *   v1.8.0 — 2026-11-19 — The platform sections (atelier-platform.ts): part `start` names the index
  *     `platform` in one line, and atelierPiece answers `platform` and each section id with text cut
@@ -123,6 +124,9 @@ export const ATELIER_HEADING_PART: Record<string, AtelierPartId> = {
   // could carry beside their own text (24 179 characters against the 24 000 a result holds).
   'The Design Book first': 'book',
   'The Design Book in a genre fork: the working screen, components, and why': 'book',
+  // Since 2026-12-04 (atelier-cultivar.ts): working parts of app code are looked at where the
+  // Design Book's parts are, before any code.
+  'Cultivar: a part is copied between two marks': 'book',
 
   'A LIVING DOCUMENT: A SHEET WHOSE NUMBERS DEPEND ON EACH OTHER IS A RECORD': 'patterns',
   'Six patterns to copy': 'patterns',
