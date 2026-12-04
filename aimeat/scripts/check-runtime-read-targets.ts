@@ -22,6 +22,8 @@
  *   cd aimeat && pnpm check:runtime-read-targets            # report
  *   cd aimeat && pnpm check:runtime-read-targets --strict   # the CI gate
  * @version-history
+ *   v1.4.0 — 2026-12-04 — One more member, the AIMEAT group reads by a list of ids (SQLite), whose table
+ *     and column come from the closed ChunkTarget type, never input.
  *   v1.3.0 — 2026-11-08 — Two more members, the account erasure's receiver-principal search (SQLite and
  *     Postgres), whose table comes from the fixed RECEIVER_PRINCIPAL_COLUMNS list, never input.
  *   v1.2.0 — 2026-11-05 — Two more members, the re-encrypt job's sealed column listing (SQLite and
@@ -66,6 +68,11 @@ const ALLOWED: Record<string, string> = {
         'The Postgres twin of the re-encrypt job listing: the table comes from the fixed SEALED_COLUMNS '
         + 'map through sql.table(), never input, with the same deletedAt filter for memory rows. '
         + 'Written 2026-11-05 (codebase analysis 2026-11-03, decision 4a of 2026-11-05).',
+    'src/storage/providers/sqlite/methods/package-distribution.ts:inChunks':
+        'An AIMEAT group read by a list of ids runs one IN query per chunk of ids, so the statement is '
+        + 'built per chunk. The table and its key column are one closed type (ChunkTarget: the groups by '
+        + 'id, their packages by groupId, the served marks by nodeId), never input, and the ids are bound '
+        + 'parameters. None of the three tables has a deletedAt column. Written 2026-12-04.',
     'src/storage/providers/sqlite/repos/account-records-erasure.ts:rows':
         'Account erasure finds the erased person\'s receiver principals (receiver:<name>/…@<node>) in the '
         + 'writer and reader columns that name one. The table and column come only from the fixed '

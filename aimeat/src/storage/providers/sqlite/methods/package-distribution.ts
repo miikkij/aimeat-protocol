@@ -7,6 +7,8 @@
  * @structure packageDistributionMethods · toGroup · toMember · toPackage · listLimit
  * @usage merged onto SqliteStorage.prototype in ../index.ts
  * @version-history
+ *   v1.0.1 — 2026-12-04 — inChunks takes its table and column as one closed type (ChunkTarget), and
+ *     is listed in check-runtime-read-targets.ts, which refused it on main.
  *   v1.0.0 — 2026-12-04 — Initial
  */
 import type Database from 'better-sqlite3';
@@ -62,8 +64,15 @@ function listLimit(limit: unknown): number {
   return Number.isFinite(n) && n > 0 ? Math.min(n, 5000) : 500;
 }
 
-/** Rows of `table` whose `column` is one of `values`, one IN query per CHUNK. */
-function inChunks(db: Database.Database, table: string, column: string, values: string[]): Row[] {
+/** The three reads inChunks serves: each table with the one column it is read by. */
+type ChunkTarget =
+  | { table: 'package_distribution_groups'; column: 'id' }
+  | { table: 'package_distribution_packages'; column: 'groupId' }
+  | { table: 'package_served'; column: 'nodeId' };
+
+/** Rows of `table` whose `column` is one of `values`, one IN query per CHUNK. The table and column
+ *  are a closed type (ChunkTarget), never input. */
+function inChunks(db: Database.Database, { table, column }: ChunkTarget, values: string[]): Row[] {
   const unique = [...new Set(values)];
   const out: Row[] = [];
   for (let i = 0; i < unique.length; i += CHUNK) {
@@ -102,7 +111,7 @@ export const packageDistributionMethods = {
   },
 
   async getDistributionGroups(this: SqliteStorage, ids: string[]): Promise<DistributionGroupRow[]> {
-    return inChunks(this.db, 'package_distribution_groups', 'id', ids).map(toGroup);
+    return inChunks(this.db, { table: 'package_distribution_groups', column: 'id' }, ids).map(toGroup);
   },
 
   async updateDistributionGroup(this: SqliteStorage, id: string, patch: { name?: string; singleNode?: string | null; updatedAt: string }): Promise<boolean> {
@@ -168,7 +177,7 @@ export const packageDistributionMethods = {
   },
 
   async listDistributionPackages(this: SqliteStorage, groupIds: string[]): Promise<DistributionPackageRow[]> {
-    return inChunks(this.db, 'package_distribution_packages', 'groupId', groupIds).map(toPackage)
+    return inChunks(this.db, { table: 'package_distribution_packages', column: 'groupId' }, groupIds).map(toPackage)
       .sort((a, b) => a.groupId.localeCompare(b.groupId) || a.packageGroupId.localeCompare(b.packageGroupId));
   },
 
@@ -185,7 +194,7 @@ export const packageDistributionMethods = {
   },
 
   async listPackageServed(this: SqliteStorage, nodeIds: string[]): Promise<PackageServedRow[]> {
-    return inChunks(this.db, 'package_served', 'nodeId', nodeIds).map(r => ({
+    return inChunks(this.db, { table: 'package_served', column: 'nodeId' }, nodeIds).map(r => ({
       nodeId: r.nodeId as string, packageGroupId: r.packageGroupId as string, version: r.version as string, servedAt: r.servedAt as string,
     })).sort((a, b) => a.nodeId.localeCompare(b.nodeId) || a.packageGroupId.localeCompare(b.packageGroupId));
   },
