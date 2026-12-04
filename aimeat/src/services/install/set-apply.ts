@@ -34,6 +34,8 @@
  * @usage
  *   const out = await applyInstallSet({ storage, config, peers }, { installSet, secrets, dryRun: true });
  * @version-history
+ *   2026-12-04 — reach() takes `repository` on the remote: a set from the package repository the
+ *     settings name pulls its packages from there (`repository: true`), not from a federation peer.
  *   2026-12-03 — One organism per key: a set whose organism key an earlier set already made joins that
  *     organism and adds only its own workspaces, when the installer is its creator or admin (decision 10
  *     of the app catalogue plan; wish-sovelluskatalogi-sovellukset-n-kym-oletusrepository-ja-asenn, B8).
@@ -249,14 +251,18 @@ export async function installedInstanceOf(storage: Storage, owner: string, group
  * does not, so its pulls meet the federation switch like any other pull (secaudit 2026-10-10, I18).
  */
 export async function reach(
-    deps: ApplyDeps, owner: string, remote: { nodeId: string } | null, groupId: string,
+    deps: ApplyDeps, owner: string, remote: { nodeId: string; repository?: boolean } | null, groupId: string,
     opts: { preview: boolean; installSet: boolean; version?: string },
 ): Promise<{ ok: true; local: PackageRecord | null; components: PackageComponent[]; version: string; expects?: PackageExpects } | { ok: false; message: string }> {
     const { preview, installSet, version } = opts;
     const localGroup = localGroupOf(groupId, owner, !!remote);
     if (remote) {
+        // A set that came from the package repository the node's settings name takes its packages from
+        // there the same way (`repository: true`): the address and key are the settings', and the
+        // federation switch does not stop it, as it does not stop the set's own pull from there.
+        const from = remote.repository ? { repository: true } : { nodeId: remote.nodeId };
         const out = await pullPackage({ storage: deps.storage, config: deps.config, peers: deps.peers }, { owner, isOperator: false },
-            { groupId, nodeId: remote.nodeId, ...(version ? { version } : {}), preview, installSet });
+            { groupId, ...from, ...(version ? { version } : {}), preview, installSet });
         if (!out.ok) return { ok: false, message: `${groupId}: ${out.code}: ${out.message}` };
         if (out.applied === false && out.reason === 'preview') {
             return { ok: true, local: null, components: out.parsed.components as PackageComponent[], version: out.upstream.version, ...(out.parsed.expects ? { expects: out.parsed.expects } : {}) };

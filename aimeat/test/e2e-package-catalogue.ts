@@ -187,6 +187,25 @@ await test('UPDATE: pulling and updating to a version that changes no part moves
     assert(state?.instance_id === id && state.update_available === false, `after: ${JSON.stringify(state)}`);
 });
 
+// A set from the catalogue: its packages were asked of the repository as a federation peer, which the
+// switch refuses, so a set installed by anyone but its author failed (bundle-owner.ts, 2026-12-04).
+await test('SET: the second person installs a set from the catalogue with federation off; its package comes from the repository too', async () => {
+    const part = await call('POST', '/v1/packages', op.token, { name: `${pkgName}-part`, visibility: 'public', components });
+    assert(part.status === 201, `part: ${part.status} ${JSON.stringify(part.body?.error)}`);
+    const bundle = { spec: 'aimeat.install-bundle/1', name: 'Catalogue set', packages: [{ group_id: part.body.data.packageGroupId }], organisms: [], agents: [] };
+    const set = await call('POST', '/v1/packages', op.token, {
+        name: `${pkgName}-set`, visibility: 'public', catalog,
+        components: [{ id: 'bundle', type: 'memory', label: 'Bundle', content: JSON.stringify(bundle) }],
+    });
+    assert(set.status === 201, `set: ${set.status} ${JSON.stringify(set.body?.error)}`);
+    const pull = await call('POST', '/v1/federation/packages/pull', bob.token, { group_id: set.body.data.packageGroupId, repository: true });
+    assert(pull.status === 201, `pull: ${pull.status} ${JSON.stringify(pull.body?.error)}`);
+    const inst = await call('POST', `/v1/packages/${encodeURIComponent(pull.body.data.package.packageGroupId)}/install`, bob.token, {});
+    assert(inst.status < 300 && inst.body.data?.set === true, `set install: ${inst.status} ${JSON.stringify(inst.body?.error ?? inst.body?.data).slice(0, 400)}`);
+    const mine = await call('GET', `/v1/packages/${encodeURIComponent(`${pkgName}-part::${bob.name}`)}`, bob.token);
+    assert(mine.status === 200 && mine.body.data?.upstream?.node === nodeId, `the part's copy: ${mine.status} ${JSON.stringify(mine.body?.data?.upstream ?? mine.body?.error)}`);
+});
+
 // The picture route takes an entry and a number, never an address (catalogue-pictures.ts). The entry's
 // one picture is on example.org, which answers no PNG, so the route reaches the fetch and says so.
 await test('PICTURE: no sign-in needed; an unknown entry or number is 404, a named picture that is no PNG is 502', async () => {

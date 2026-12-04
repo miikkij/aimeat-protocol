@@ -20,6 +20,9 @@
  *   what was made is kept in the same record an install set keeps.
  * @structure bundleInstallOf() · installSetForOwner()
  * @version-history
+ *   v1.4.0 — 2026-12-04 — A set pulled from the package repository the settings name pulls its packages
+ *     from there too (`repository: true`), so a person installs a set from the Apps view with package
+ *     federation off; its packages were asked of the repository as a federation peer and refused.
  *   v1.3.0 — 2026-10-18 — The install claims the set's record before it makes anything
  *     (install-set-run.ts claimRun) and its last write removes the claim (finishRun): a second
  *     install of the same set at the same moment answers 409 SET_INSTALL_IN_PROGRESS (atomic-write round).
@@ -44,6 +47,7 @@ import {
     newAppliedRecord, createOrganisms, linkAppsToWorkspaces, type ApplyDeps, type AppliedRecord,
 } from './set-apply.js';
 import { claimRun, finishRun } from './set-run.js';
+import { defaultRepository } from '../packages/catalogue/default-repository.js';
 
 export interface SetInstallInput {
     groupId: string;
@@ -81,7 +85,10 @@ export async function installSetForOwner(deps: ApplyDeps, caller: PackageActCall
     if (!found) return { ok: false, status: 404, code: 'NOT_FOUND', message: `Package not found: ${input.groupId}` };
     if ('error' in found) return { ok: false, status: 400, code: 'INVALID_BUNDLE', message: found.error };
     const { bundle } = found;
-    const remote = found.remote ? { nodeId: found.remote } : null;
+    // A set pulled from the package repository the settings name takes its packages from there too
+    // (set-apply.ts reach): a person who installs it from the Apps view needs no package federation.
+    const repoNode = defaultRepository(deps.config)?.nodeId;
+    const remote = found.remote ? { nodeId: found.remote, ...(found.remote === repoNode ? { repository: true } : {}) } : null;
     const owner = caller.owner;
     const names = isObj(input.organismNames) ? input.organismNames : {};
     const setConfig = isObj(input.config) ? input.config : {};
