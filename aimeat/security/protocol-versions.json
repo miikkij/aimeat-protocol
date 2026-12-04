@@ -31,9 +31,9 @@
         { "file": "src/services/a2a/card.ts", "template": "const A2A_LEGACY_VERSION = '{version}'" }
       ],
       "current": "1.0.0",
-      "verifiedOn": "2026-09-04",
+      "verifiedOn": "2026-12-04",
       "verdict": "current",
-      "note": "We serve 1.x through @a2a-js/sdk (A2A_PROTOCOL_VERSION) and declare 0.3 BESIDE it, deliberately: almost every client in the world still speaks 0.3, the SDK ships the compatibility layer, and the card declares both interfaces so a client reading either finds an address. The value tracked here is the legacy one, because it is the one written out by hand. Surface as of 2026-09-04: streaming on, push notifications on, extended agent card on, all eight task states produced, artifacts on the task, x402 extension declared."
+      "note": "We serve 1.x through @a2a-js/sdk (A2A_PROTOCOL_VERSION) and declare 0.3 BESIDE it, deliberately: almost every client in the world still speaks 0.3, the SDK ships the compatibility layer, and the card declares both interfaces so a client reading either finds an address. The value tracked here is the legacy one, because it is the one written out by hand. Surface as of 2026-09-04: streaming on, push notifications on, extended agent card on, all eight task states produced, artifacts on the task, x402 extension declared. Read again 2026-12-04: the specification page names 1.0.0 as the latest released version and 0.3.0, 0.2.6 and 0.1.0 as previous ones, and names no draft or release candidate. Streaming, push notification configs, the extended agent card and artifacts are still defined, and the error example of section 6.5 lists the same eight task states. Sections 3.6 and Appendix A were read through a summary of the page, not word for word: by that summary the page does not call 0.3 deprecated, reads a missing version as 0.3 and tells clients to handle both formats during a transition period. Nothing changes here."
     },
     {
       "id": "ag-ui",
