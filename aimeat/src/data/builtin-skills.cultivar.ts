@@ -18,6 +18,8 @@
  * @structure CULTIVAR_SKILL_ENTRY
  * @usage import { CULTIVAR_SKILL_ENTRY } from './builtin-skills.cultivar.js';
  * @version-history
+ *   v1.1.0 — 2026-12-04 — Section 4: where the app's owner and the node's operator see the same
+ *     facts on a page (App Catalog's Parts section, the admin page Cultivar parts).
  *   v1.0.0 — 2026-12-04 — Initial.
  */
 import type { BuiltinSkill } from './builtin-skills.js';
@@ -245,5 +247,18 @@ The app keeps running its copy until you take a newer version. Nothing is automa
 5. Run the app's own promises on the app: its acceptance criteria and its screens, in a
    browser, signed in.
 6. Publish only when both hold. Tell the owner in one line what the update brought.
+
+## 4. Where a person sees it
+
+The owner of an app sees the same facts on the app's page in App Catalog, in the section
+"Parts": the app's sign with the sentence to say to their AI, each part the app holds a copy of
+(its version, whether the copy is as taken or changed and why, and a newer version when one is
+offered), and the parts made from the app. The page changes nothing by itself; it gives the
+sentence, and you do the work in chat.
+
+The node's operator has the page "Cultivar parts" in Admin: each part with its tests and the
+apps that hold it, the apps worth a harvest reading, the apps that hold a version older than
+one marked urgent, and the pairs of apps where the same thing was written twice. The operator
+offers a part to everyone there, stops offering it, or retires it.
 `,
 };

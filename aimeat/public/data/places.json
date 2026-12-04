@@ -370,7 +370,8 @@
         { "id": "agent-tasks", "labelKey": "dashboard.agentTasksTab" },
         { "id": "sharing-groups", "labelKey": "dashboard.sharingGroupsTab" },
         { "id": "capabilities", "labelKey": "capabilities.adminTitle" },
-        { "id": "apps", "labelKey": "admin.apps.title" }
+        { "id": "apps", "labelKey": "admin.apps.title" },
+        { "id": "cultivar", "labelKey": "admin.cultivar.title" }
       ] },
       { "titleKey": "dashboard.navInfrastructure", "items": [
         { "id": "email", "labelKey": "dashboard.email" },

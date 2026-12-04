@@ -6,6 +6,8 @@
  * @structure Single `loadAll` fetches all dashboard data; tabs render slices of it. SSE
  *            live-updates trigger a debounced, silent background refresh.
  * @version-history
+ *   v1.22.0 — 2026-12-04 — The page "Cultivar parts" (cultivar), under Data after Apps: the parts taken
+ *     out of settled apps, their tests, the apps that hold them and the apps waiting for a reading.
  *   v1.21.0 — 2026-12-01 — The page "App addresses" (app-domains): apps on their owners' own domains.
  *   v1.20.1 — 2026-12-01 — A boards list that fails (503 with the extended features off) no longer shows the
  *     page as "you need the operator role"; access is decided on the answer's status and code, not its words.
@@ -84,6 +86,7 @@ import ConfigTab, { configLabel, configGroupLabel } from './admin/config-tab.js'
 import SecurityTab     from './admin/security-tab.js';
 import InternetOpeningsTab from './admin/internet-openings-tab.js';
 import AppDomainsTab from './admin/app-domains-tab.js';
+import CultivarTab from './admin/cultivar-tab.js';
 import ReceiversAdminTab from './admin/receivers-tab.js';
 import ComplianceTab   from './admin/compliance-tab.js';
 import AmlAdminTab     from './admin/aml-tab.js';
@@ -186,6 +189,7 @@ const NAV_GROUPS = [
     { id: 'sharing-groups', key: 'dashboard.sharingGroupsTab', component: SharingGroupsAdminTab },
     { id: 'capabilities', key: 'capabilities.adminTitle', component: CapabilitiesAdminTab },
     { id: 'apps',         key: 'admin.apps.title',        component: AppsAdminTab },
+    { id: 'cultivar',     key: 'admin.cultivar.title',    component: CultivarTab },
   ]},
   { key: 'dashboard.navInfrastructure', items: [
     { id: 'email',  key: 'dashboard.email',  component: EmailTab },

@@ -20,6 +20,8 @@
  * @usage
  *   const out = await registryHealth({ storage, config }, caller);
  * @version-history
+ *   v1.0.1 — 2026-12-04 — The health view says for each part whether it has promises
+ *     (`has_promises`), so a page tells a part with no tests from one whose run did not happen.
  *   v1.0.0 — 2026-12-04 — Initial.
  */
 import type { CallerContext } from '../caller-context.js';
@@ -158,6 +160,7 @@ export async function registryHealth(deps: CultivarDeps, c: CallerContext): Prom
       status: part.status, stage: stageOf(part), offered_by: part.offered_by,
       versions: part.versions.length,
       ...(take ? { take: { version: take.label, hash: take.hash } } : {}),
+      has_promises: !!part.promises_hash,
       promises: own ? { passed: own.passed, of: own.of, failed: own.failed } : null,
       ...(run && !run.ran ? { not_run: run.reason } : {}),
       ...(!part.promises_hash ? { not_run: 'This part has no promises.' } : {}),

@@ -45811,8 +45811,8 @@ paths:
         '200':
           description: >-
             { parts: [{ name, job, use, reach, organism?, status, stage, offered_by, versions,
-            take?: { version, hash }, promises: { passed, of, failed: [name] } | null, not_run?,
-            held_by: { apps, changed_with_a_reason, changed_without_a_reason }, versions_in_use:
+            take?: { version, hash }, has_promises, promises: { passed, of, failed: [name] } | null,
+            not_run?, held_by: { apps, changed_with_a_reason, changed_without_a_reason }, versions_in_use:
             [{ version, hash, apps }], apps_on_a_version_not_held_here?, urgent: [{ version, why
             }], updated_at }], waiting_for_the_operator: [name], apps_read, queue: [{ app, version,
             sign }], behind_urgent: [{ app, part, holds, urgent, copy }], same_job: [{ a, b, job_a,

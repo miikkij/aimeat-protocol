@@ -343,6 +343,7 @@ const REASON = 'This app shows an empty list for a file that is not a ZIP, so zi
     assert(h.status === 200, `health: ${h.status} ${JSON.stringify(h.body?.error)}`);
     const row = h.body.data.parts.find((p: any) => p.name === PART);
     assert(row && row.held_by.apps === 1 && row.versions_in_use[0].version === 1 && row.versions_in_use[0].apps === 1, `the part's row: ${JSON.stringify(row)}`);
+    assert(row.has_promises === true, `the row says the part has promises, whether or not they ran: ${JSON.stringify(row)}`);
     assert(h.body.data.behind_urgent.some((b: any) => b.app === `${alice.name}/${APP}` && b.part === PART && b.urgent.version === 2), `behind the urgent version: ${JSON.stringify(h.body.data.behind_urgent)}`);
     assert(Array.isArray(h.body.data.queue) && Array.isArray(h.body.data.same_job), 'the queue and the pairs are lists');
     const q = await get('/v1/cultivar/queue?node=true', operator.token);
@@ -355,6 +356,35 @@ const REASON = 'This app shows an empty list for a file that is not a ZIP, so zi
     const refused = await get('/v1/cultivar/parts?view=health', bob.token);
     assert(refused.status === 403 && refused.body?.error?.code === 'OPERATOR_ONLY', `view=health for another owner: ${refused.status} ${JSON.stringify(refused.body?.error)}`);
     expectRefusal(await get('/v1/cultivar/parts?view=everything'), 400, 'UNKNOWN_VIEW');
+  });
+
+  await test('two apps whose builders wrote down the same thing: each app\'s sign says so, the operator sees the pair, and it ends with the app', async () => {
+    const A = `suma${stamp}.html`;
+    const B = `sumb${stamp}.html`;
+    const noted = (name: string, what: string): string => `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>${name}</title></head><body><table id="t"></table>
+<script type="application/json" id="aimeat-build-notes">${JSON.stringify({ took: [], passed: [], made: [{ name, what, why: 'the Book has no table that adds up' }] })}</script></body></html>`;
+    const put = (filename: string, html: string) => post('/v1/apps', { filename, content: Buffer.from(html).toString('base64'), mime_type: 'text/html', name: filename, description: 'A table with a sum.', roadmap: 'First version.' });
+    assert((await put(A, noted('sum-table', 'a table of rows with prices and a sum line that recalculates when a row changes'))).status === 201, 'the first app is published');
+    const alone = await get(`/v1/cultivar/apps/${alice.name}/${A}`);
+    assert(alone.status === 200 && alone.body.data.sign.state === 'growing', `one app alone is growing: ${JSON.stringify(alone.body?.data?.sign ?? alone.body?.error)}`);
+    assert((await put(B, noted('price-rows', 'price rows in a table with a sum line that recalculates on every change'))).status === 201, 'the second app is published');
+
+    const a = await get(`/v1/cultivar/apps/${alice.name}/${A}`);
+    const same = a.body.data.sign.facts.same_job;
+    assert(a.body.data.sign.state === 'same-job' && same?.[0]?.app === `${alice.name}/${B}` && same[0].mine === 'sum-table' && same[0].name === 'price-rows',
+      `the first app's sign names the second and both things: ${JSON.stringify(a.body.data.sign)}`);
+    const own = await get('/v1/cultivar/queue');
+    assert([A, B].every((f) => own.body.data.queue.some((q: any) => q.app === `${alice.name}/${f}` && q.sign.state === 'same-job')), `both apps are in their owner's queue: ${JSON.stringify(own.body.data.queue)}`);
+    const h = await get('/v1/admin/cultivar', operator.token);
+    const pairs = h.body.data.same_job.filter((p: any) => [p.a, p.b].includes(`${alice.name}/${A}`) && [p.a, p.b].includes(`${alice.name}/${B}`));
+    assert(pairs.length === 1, `the operator sees the pair once: ${JSON.stringify(h.body.data.same_job)}`);
+    // Another owner's app with the same words is no pair: the two accounts share nothing.
+    assert(!(await get('/v1/cultivar/queue', bob.token)).body.data.queue.length, 'another owner\'s queue has neither app');
+
+    assert((await del(`/v1/apps/${B}`)).status === 200, 'the second app is deleted');
+    const after = await get(`/v1/cultivar/apps/${alice.name}/${A}`);
+    assert(after.body.data.sign.state === 'growing', `with the second app gone the sign is off: ${JSON.stringify(after.body.data.sign)}`);
+    assert((await del(`/v1/apps/${A}`)).status === 200, 'cleaned up');
   });
 
   await test('a part an app holds is not removed, only retired; once the app is gone it is removed whole', async () => {

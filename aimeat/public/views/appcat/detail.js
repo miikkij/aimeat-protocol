@@ -36,6 +36,8 @@
  * @structure Detail({ app, onClose }) · SECTION_IDS
  * @usage html`<${Detail} app=${cat.detail} onClose=${closeDetail} />`
  * @version-history
+ *   2026-12-04 — The section "Parts" (sections/parts.js), after "What it needs" on the owner's own
+ *     app: the parts the app holds a copy of, the parts taken out of it, and its sign.
  *   2026-12-02 — The section "What the law asks" (sections/compliance.js) first on the owner's own
  *     app: the detail reads GET .../compliance once, as d.compliance, for the section, the masthead
  *     chip and the rail's marks, and again on the `apps` and `compliance` change events.
@@ -120,6 +122,7 @@ const SECTION_LOADERS = {
   structure: () => import('/views/appcat/sections/structure.js'),
   datamap: () => import('/views/appcat/sections/datamap.js'),
   needs: () => import('/views/appcat/sections/needs.js'),
+  parts: () => import('/views/appcat/sections/parts.js'),
   history: () => import('/views/appcat/sections/history.js'),
   versions: () => import('/views/appcat/sections/versions.js'),
   roadmap: () => import('/views/appcat/sections/roadmap.js'),
