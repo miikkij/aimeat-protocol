@@ -104,7 +104,7 @@ async function admit(deps: StopAllDeps, caller: StopCaller, reach: StopReach, or
     if (!forStart && !deps.config.operatorStopAll) {
       return refuse(403, 'OPERATOR_STOP_ALL_OFF',
         'On this node the operator does not stop other people\'s agents: the setting agents.operator_stop_all is off. '
-        + 'An operator switches it on signed in themselves, on the admin Config page, and every owner then sees on their Agent situation page that it is on. '
+        + 'An operator switches it on signed in themselves, on the admin Config page, and every owner then sees on their Agent status page that it is on. '
         + 'Until then each owner stops their own agents, a lead stops the agents\' work in a shared place, and closing an account stops everything in it. Nothing was stopped.',
         { setting: 'agents.operator_stop_all', value: false });
     }

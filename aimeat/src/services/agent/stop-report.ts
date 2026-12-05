@@ -73,10 +73,13 @@ export interface StopReport {
 
 export interface ReportDeps { storage: Storage; config: AimeatConfig }
 
-/** The incident's `source`: the reach and what it is about. The picture reads reports by it. */
-export function reportSource(reach: StopReach, about?: string): string {
-  return reach === 'node' ? 'agent-stop:node' : `agent-stop:${reach}:${about ?? ''}`;
+/** The incident's `source`: the reach, a fixed word the Security page says in the reader's language. */
+export function reportSource(reach: StopReach): string {
+  return `agent-stop-${reach}`;
 }
+
+/** What a report is about within its reach: the account (own), the place's id (place), nothing for the node. */
+const aboutOf = (r: Pick<StopReport, 'reach' | 'owner' | 'organism'>): string => r.reach === 'own' ? r.owner ?? '' : r.reach === 'place' ? r.organism?.id ?? '' : '';
 
 /** Whether the SIEM export sends the `stop` kind now. */
 export function siemState(): StopReport['log']['siem'] {
@@ -109,19 +112,20 @@ export function reportBody(survey: StopSurvey): Pick<StopReport, 'agents' | 'sto
 
 /** Record a report as an incident. Returns the incident id, or null when it could not be recorded. */
 export async function writeStopReport(deps: ReportDeps, report: StopReport): Promise<string | null> {
-  const source = reportSource(report.reach, report.reach === 'place' ? report.organism?.id : report.owner);
   const out = await recordSecurityIncident(deps.storage, deps.config, {
-    type: TYPE[report.kind], code: CODE[report.kind], actorGhii: report.by, detail: sentence(report), source,
+    type: TYPE[report.kind], code: CODE[report.kind], actorGhii: report.by, detail: sentence(report), source: reportSource(report.reach),
     status: report.kind === 'dry_run' ? 'resolved' : 'open',
+    // What the Security page's own sentence for the type names: how many agents, and whose or where
+    // (the account, the place's name, or this node).
     params: {
-      reach: report.reach, agents: String(report.agents.would_stop),
-      ...(report.organism ? { place: report.organism.name } : {}), ...(report.owner ? { account: report.owner } : {}),
+      agents: String(report.agents.would_stop),
+      name: report.reach === 'own' ? report.owner ?? '' : report.reach === 'place' ? report.organism?.name ?? '' : deps.config.nodeId,
       ...(report.minutes ? { minutes: String(report.minutes) } : {}),
     },
     report: { ...report, log: { ...report.log } } as unknown as Record<string, unknown>,
   });
   if (!out.recorded) return null;
-  if (report.kind === 'dry_run') await pruneDryRuns(deps, source).catch(err => logger.warn('agent stop: old dry runs could not be removed', { error: String(err) }));
+  if (report.kind === 'dry_run') await pruneDryRuns(deps, report).catch(err => logger.warn('agent stop: old dry runs could not be removed', { error: String(err) }));
   return out.id;
 }
 
@@ -147,12 +151,17 @@ export async function endStopReport(deps: ReportDeps, id: string, ended: NonNull
 
 export interface StoredStopReport { id: string; status: string; created_at: string; report: StopReport }
 
-/** The reports of one source, or of every source that starts with `prefix`, newest first. */
-export async function listStopReports(deps: ReportDeps, match: { source?: string; prefix?: string }, limit = 10): Promise<StoredStopReport[]> {
+/** Is this incident a report of `reach` about `about` (an account name, a place's id; nothing for the node). */
+function isReportOf(i: SecurityIncidentValue, reach: StopReach, about: string): boolean {
+  if (!(STOP_INCIDENT_TYPES as readonly string[]).includes(i.type) || !i.report || i.source !== reportSource(reach)) return false;
+  return aboutOf(i.report as unknown as StopReport) === about;
+}
+
+/** The reports of one reach about one account or place (the node: about nothing), newest first. */
+export async function listStopReports(deps: ReportDeps, match: { reach: StopReach; about?: string }, limit = 10): Promise<StoredStopReport[]> {
   const { items } = await listSecurityIncidents(deps.storage, deps.config);
   return items
-    .filter(i => (STOP_INCIDENT_TYPES as readonly string[]).includes(i.type) && !!i.report
-      && (match.source ? i.source === match.source : match.prefix ? i.source.startsWith(match.prefix) : true))
+    .filter(i => isReportOf(i, match.reach, match.about ?? ''))
     .slice(0, limit)
     // The record names itself in the report's log section, so a reader of the report finds the incident.
     .map(i => {
@@ -161,8 +170,8 @@ export async function listStopReports(deps: ReportDeps, match: { source?: string
     });
 }
 
-async function pruneDryRuns(deps: ReportDeps, source: string): Promise<void> {
+async function pruneDryRuns(deps: ReportDeps, report: StopReport): Promise<void> {
   const { items } = await listSecurityIncidents(deps.storage, deps.config);
-  const old = items.filter(i => i.type === 'agent_drill' && i.code === 'DRY_RUN' && i.source === source).slice(DRY_RUNS_KEPT);
+  const old = items.filter(i => i.code === 'DRY_RUN' && isReportOf(i, report.reach, aboutOf(report))).slice(DRY_RUNS_KEPT);
   for (const i of old) await deleteSecurityIncident(deps.storage, deps.config, i.id);
 }

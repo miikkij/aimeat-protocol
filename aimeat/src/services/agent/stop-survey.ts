@@ -59,13 +59,31 @@ export interface SurveyAgent {
   active_tasks: number;
 }
 
+/**
+ * One thing a point holds. `name` and `detail` read as one English line for an AI and the log; the
+ * other fields are the same facts apart, so a page says them in the reader's language.
+ */
+export interface SurveyItem {
+  name: string;
+  detail?: string;
+  /** The account it belongs to, when the reach spans several. */
+  account?: string;
+  /** task_start: the agent's waiting and running tasks. goal: its open works for agents. */
+  waiting?: number;
+  running?: number;
+  open?: number;
+  /** schedule, workflow: the agent or agents it is for. schedule: its next run. */
+  agents?: string[];
+  next_run?: string | null;
+}
+
 export interface SurveyPoint {
   point: StopPoint;
   /** How many things this point holds for the reach now (what `items` lists, uncapped). */
   count: number;
   /** One line for an AI and the log, in English; the pages say it from `point` and `count`. */
   what: string;
-  items: Array<{ name: string; detail?: string }>;
+  items: SurveyItem[];
 }
 
 export interface StopSurvey {
@@ -115,15 +133,14 @@ export async function surveyAgents(
   const held = rows.filter(r => r.would === 'stop');
   const heldGaiis = new Set(held.map(r => r.gaii));
   const owners = [...new Set(held.map(r => r.owner))];
-  const label = (r: SurveyAgent) => owners.length > 1 ? `${r.display_name} (${r.owner})` : r.display_name;
 
   // 2. Scheduled runs that name a held agent: each is skipped at its time.
   const jobs = (await storage.listScheduledJobs({ type: 'agent_task', enabled: true }))
     .filter(j => j.agentGaii && heldGaiis.has(j.agentGaii));
 
   // 6 and 7. Saved workflows with a step for a held agent, and goals with open work for agents, per account.
-  const workflows: Array<{ name: string; detail?: string }> = [];
-  const goals: Array<{ name: string; detail?: string }> = [];
+  const workflows: SurveyItem[] = [];
+  const goals: SurveyItem[] = [];
   for (const owner of owners) {
     const ownerGhii = `${owner}@${config.nodeId}`;
     const names = new Set(held.filter(r => r.owner === owner).map(r => parseGAII(r.gaii)?.agent ?? r.name));
@@ -131,12 +148,12 @@ export async function surveyAgents(
       for (const wf of await listWorkflows(storage, ownerGhii)) {
         const stepAgents = wf.steps.flatMap(s => s.agent === undefined ? [] : Array.isArray(s.agent) ? s.agent : [s.agent]);
         const hit = stepAgents.filter(n => names.has(n));
-        if (hit.length) workflows.push({ name: wf.id, detail: `${owners.length > 1 ? `${owner}: ` : ''}steps for ${[...new Set(hit)].join(', ')}; trigger ${wf.trigger?.kind ?? 'manual'}` });
+        if (hit.length) workflows.push({ name: wf.id, agents: [...new Set(hit)], ...(owners.length > 1 ? { account: owner } : {}), detail: `${owners.length > 1 ? `${owner}: ` : ''}steps for ${[...new Set(hit)].join(', ')}; trigger ${wf.trigger?.kind ?? 'manual'}` });
       }
       for (const g of await listGoals({ storage }, ownerGhii)) {
         if (goalSettled(g.status) || g.status === 'proposed') continue;
         const open = g.works.filter(w => w.kind === 'agent' && w.runner !== 'model' && !workSettled(w.status));
-        if (open.length) goals.push({ name: g.title, detail: `${owners.length > 1 ? `${owner}: ` : ''}${open.length} open work${open.length === 1 ? '' : 's'} for agents` });
+        if (open.length) goals.push({ name: g.title, open: open.length, ...(owners.length > 1 ? { account: owner } : {}), detail: `${owners.length > 1 ? `${owner}: ` : ''}${open.length} open work${open.length === 1 ? '' : 's'} for agents` });
       }
     } catch (err) {
       logger.warn('agent stop survey: an account\'s workflows or goals could not be read', { owner, error: String(err) });
@@ -150,16 +167,16 @@ export async function surveyAgents(
   const by: Record<StopPoint, SurveyPoint> = {
     task_start: { point: 'task_start', count: queuedTotal,
       what: `${queuedTotal} waiting task${queuedTotal === 1 ? '' : 's'} would not start, and no new task would. ${activeTotal} running task${activeTotal === 1 ? '' : 's'} would finish.`,
-      items: capped(held.filter(r => r.queued_tasks + r.active_tasks > 0).map(r => ({ name: label(r), detail: `${r.queued_tasks} waiting, ${r.active_tasks} running` }))) },
+      items: capped(held.filter(r => r.queued_tasks + r.active_tasks > 0).map(r => ({ name: r.display_name, waiting: r.queued_tasks, running: r.active_tasks, ...(owners.length > 1 ? { account: r.owner } : {}), detail: `${r.queued_tasks} waiting, ${r.active_tasks} running` }))) },
     schedule: { point: 'schedule', count: jobs.length,
       what: `${jobs.length} schedule${jobs.length === 1 ? '' : 's'} would skip ${jobs.length === 1 ? 'its' : 'their'} runs. A skipped run is not run later.`,
-      items: capped(jobs.map(j => ({ name: j.displayName ?? j.name, detail: `${j.agentName ?? ''}${j.nextRunAt ? `; next run ${j.nextRunAt}` : ''}` }))) },
+      items: capped(jobs.map(j => ({ name: j.displayName ?? j.name, agents: j.agentName ? [j.agentName] : [], next_run: j.nextRunAt ?? null, detail: `${j.agentName ?? ''}${j.nextRunAt ? `; next run ${j.nextRunAt}` : ''}` }))) },
     socket_wake: { point: 'socket_wake', count: sockets.length,
       what: `${sockets.length} connected agent${sockets.length === 1 ? '' : 's'} would get no new work down ${sockets.length === 1 ? 'its' : 'their'} connection.`,
-      items: capped(sockets.map(r => ({ name: label(r) }))) },
+      items: capped(sockets.map(r => ({ name: r.display_name, ...(owners.length > 1 ? { account: r.owner } : {}) }))) },
     webhook_wake: { point: 'webhook_wake', count: webhooks.length,
       what: `${webhooks.length} agent${webhooks.length === 1 ? '' : 's'} would get no new work over ${webhooks.length === 1 ? 'its' : 'their'} webhook.`,
-      items: capped(webhooks.map(r => ({ name: label(r) }))) },
+      items: capped(webhooks.map(r => ({ name: r.display_name, ...(owners.length > 1 ? { account: r.owner } : {}) }))) },
     v2: { point: 'v2', count: held.length,
       what: 'A message or a task sent to these agents in the newer agent protocol would wait.', items: [] },
     workflow: { point: 'workflow', count: workflows.length,
@@ -211,31 +228,30 @@ export async function surveyPlace(deps: SurveyDeps, organism: OrganismRecord): P
 
   const triggers = (await readEventTriggers(storage, config.nodeId))
     .filter(t => t.on === 'workspace.rows' && !!t.match.organism && globToRegExp(t.match.organism).test(organism.id));
-  const goals: Array<{ name: string; detail?: string }> = [];
+  const goals: SurveyItem[] = [];
   for (const name of memberNames) {
     try {
       for (const g of await listGoals({ storage }, `${name}@${config.nodeId}`)) {
         if (goalSettled(g.status) || g.status === 'proposed' || g.workplace?.organismId !== organism.id) continue;
         const open = g.works.filter(w => w.kind === 'agent' && w.runner !== 'model' && !workSettled(w.status));
-        goals.push({ name: g.title, detail: `${name}: ${open.length} open work${open.length === 1 ? '' : 's'} for agents` });
+        goals.push({ name: g.title, open: open.length, account: name, detail: `${name}: ${open.length} open work${open.length === 1 ? '' : 's'} for agents` });
       }
     } catch (err) {
       logger.warn('agent stop survey: a member\'s goals could not be read', { member: name, error: String(err) });
     }
   }
-  const label = (r: SurveyAgent) => `${r.display_name} (${r.owner})`;
   const sockets = rows.filter(r => r.connected);
   const none = (point: StopPoint): SurveyPoint => ({ point, count: 0, what: 'Not part of this reach: the agents go on working everywhere else.', items: [] });
   const by: Record<StopPoint, SurveyPoint> = {
     place_write: { point: 'place_write', count: rows.length,
       what: `${rows.length} agent${rows.length === 1 ? '' : 's'} of ${memberNames.length} member${memberNames.length === 1 ? '' : 's'} can write in this place. Each write would be refused until a lead starts the work again. People write as before.`,
-      items: capped(rows.map(r => ({ name: label(r) }))) },
+      items: capped(rows.map(r => ({ name: r.display_name, account: r.owner }))) },
     socket_wake: { point: 'socket_wake', count: sockets.length,
       what: `${sockets.length} connected agent${sockets.length === 1 ? '' : 's'} would not be woken by a new record in this place.`,
-      items: capped(sockets.map(r => ({ name: label(r) }))) },
+      items: capped(sockets.map(r => ({ name: r.display_name, account: r.owner }))) },
     workflow: { point: 'workflow', count: triggers.length,
       what: `${triggers.length} workflow${triggers.length === 1 ? '' : 's'} that rows written in this place start would not start.`,
-      items: capped(triggers.map(t => ({ name: t.workflowId, detail: `${localAccountName(t.ownerGhii)}; workspace ${t.match.workspace ?? '*'}` }))) },
+      items: capped(triggers.map(t => ({ name: t.workflowId, account: localAccountName(t.ownerGhii), detail: `${localAccountName(t.ownerGhii)}; workspace ${t.match.workspace ?? '*'}` }))) },
     goal: { point: 'goal', count: goals.length,
       what: `${goals.length} goal${goals.length === 1 ? '' : 's'} that work${goals.length === 1 ? 's' : ''} in this place would give agents nothing.`,
       items: capped(goals) },

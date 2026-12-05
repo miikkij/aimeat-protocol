@@ -79,6 +79,7 @@ import { OrganismSettings } from '/views/profile/organisms/home-settings.js';
 import { useTeam, TeamSections } from '/views/profile/organisms/team-sections.js';
 import { OrgApprovals } from './approvals-section.js';
 import { OrgApprovalsExport } from './approvals-export-section.js';
+import { PlaceStopSection, usePlaceStop } from './place-stop.js';
 import { peopleSection, aboutSection } from './home-rows.js';
 import { swallowed } from '/js/swallowed.js';
 import { SettingsPage } from '/components/SettingsPage.js';
@@ -115,6 +116,9 @@ export function OrganismHome({ org, ghii, showToast, initialSettings, onOpenWs, 
   const [timeline, setTimeline] = useState(null);
   const [board, setBoard] = useState(null);   // { n, newest } of the organism's board
   const team = useTeam(org);
+  // The stop of the agents' work in this place (place-stop.js): a lead always has the section, a
+  // member has it while a stop is in force.
+  const placeStop = usePlaceStop(org.id);
 
   // Ownership is plural. `owners` is the truth; `creatorGhii` is the deprecated mirror of owners[0]
   // and is only read for an organism served by a node that predates the split.
@@ -218,6 +222,7 @@ export function OrganismHome({ org, ghii, showToast, initialSettings, onOpenWs, 
   const parts = [
     { id: 'og-workspaces', label: tr('organisms.tabWorkspaces', 'Workspaces'), count: wsCount ?? '' },
     ...waitingParts,
+    ...(placeStop.shown ? [{ id: 'og-agent-stop', label: t('agentStop.place.title'), count: placeStop.stopped ? '!' : '' }] : []),
     { id: 'og-people', label: t('organisms.place.peopleTitle'), count: memberCount + agentCount },
     { id: 'og-about', label: t('organisms.place.aboutTitle'), count: '→' },
     // For those who run the place: how the decision log is kept, and the export of its approvals.
@@ -286,6 +291,7 @@ export function OrganismHome({ org, ghii, showToast, initialSettings, onOpenWs, 
       ${team ? html`<${TeamSections} team=${team} me=${ghii} first=${false} num=${(i) => numOf(['og-team-waiting', 'og-team-brain', 'og-team-you'][i - 1])} />` : html`
         <${OrgApprovals} org=${org} ghii=${ghii} isCreator=${isCreator} isAdmin=${isAdmin} showToast=${showToast}
           onOpenWs=${onOpenWs} id="og-approvals" num=${numOf('og-approvals')} onCount=${setApprovalCount} />`}
+      ${placeStop.shown ? html`<${PlaceStopSection} org=${org} stop=${placeStop} id="og-agent-stop" num=${numOf('og-agent-stop')} showToast=${showToast} />` : null}
       ${peopleSection({ ...peopleProps, num: numOf('og-people') })}
       ${aboutSection({ ...aboutProps, num: numOf('og-about') })}
       ${canEdit ? html`<${OrgApprovalsExport} org=${org} confirm=${confirm} showToast=${showToast} id="org-approvals-export" num=${numOf('org-approvals-export')} />` : null}

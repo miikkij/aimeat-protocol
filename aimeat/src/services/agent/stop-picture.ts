@@ -24,7 +24,7 @@ import { parseGAII } from '../../utils/gaii.js';
 import { requiredServiceOf } from '../operator-services/required.js';
 import { entriesNow, isRequired } from '../operator-services/entries.js';
 import { isStopped, stoppedView, stopStateNow, type ReachStop } from './stop-rules.js';
-import { listStopReports, reportSource, type StoredStopReport } from './stop-report.js';
+import { listStopReports, type StoredStopReport } from './stop-report.js';
 import type { StopAllDeps, StopCaller } from './stop-all.js';
 
 const REPORTS_SHOWN = 5;
@@ -76,7 +76,7 @@ export async function ownStopPicture(deps: StopAllDeps, caller: Pick<StopCaller,
     places.push({
       organism_id: organism.id, name: organism.name, lead, ...reachView(state.places[organism.id]),
       // A place's reports name its members' agents: they are for its leads.
-      reports: lead ? await listStopReports(deps, { source: reportSource('place', organism.id) }, 3) : [],
+      reports: lead ? await listStopReports(deps, { reach: 'place', about: organism.id }, 3) : [],
     });
   }
   return {
@@ -89,7 +89,7 @@ export async function ownStopPicture(deps: StopAllDeps, caller: Pick<StopCaller,
       agents: rows,
     },
     places,
-    reports: await listStopReports(deps, { source: reportSource('own', caller.owner) }, REPORTS_SHOWN),
+    reports: await listStopReports(deps, { reach: 'own', about: caller.owner }, REPORTS_SHOWN),
   };
 }
 
@@ -118,6 +118,6 @@ export async function nodeStopPicture(deps: StopAllDeps): Promise<NodeStopPictur
     },
     places_stopped: Object.keys(state.places).length,
     accounts_stopped: Object.keys(state.owners).length,
-    reports: await listStopReports(deps, { source: reportSource('node') }, REPORTS_SHOWN),
+    reports: await listStopReports(deps, { reach: 'node' }, REPORTS_SHOWN),
   };
 }

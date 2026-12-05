@@ -26,6 +26,8 @@
  * @usage registered in views/profile.js TABS as `fleet`, listed in the Automation group of
  *   SIDEBAR_GROUPS (landing-page.cards.js).
  * @version-history
+ *   v1.7.0 — 2026-12-05 — The section "Stop all and the drill" (fleet-tab.stop-all.js) between the
+ *     starter agents and the defaults (wish-agenttih-iri-n-harjoitus-ja-pys-yt-kaikki).
  *   v1.6.0 — 2026-11-27 — The list is first; the offer of a new sign-in is a closed, numbered row under
  *     it (fleet-signin, from FleetView's `movable` figure). "Need attention" counts with
  *     agentNeedsAttention, the Agents page's rule.
@@ -57,6 +59,7 @@ import { FigureStrip } from '/components/FigureStrip.js';
 import FleetView from '/views/fleet.js';
 import BasicAgentsPanel from '/views/profile/agents/basic-agents-panel.js';
 import { AgentDefaultsSection } from './agents/agent-defaults-section.js';
+import { StopAllSection } from './fleet-tab.stop-all.js';
 import { SettingsPage } from '/components/SettingsPage.js';
 import { PageStart } from '/components/PageStart.js';
 
@@ -78,6 +81,7 @@ export default function FleetTab({ session, showToast }) {
     // The offer of a new sign-in, one closed row under the list, only while some agent can get one.
     fig?.agents > 0 && fig?.movable > 0 ? { id: 'fleet-signin', label: x('migrate.rail'), count: fig.movable } : null,
     { id: 'agp-basic', label: t('profile.agents.basic.title') },
+    { id: 'fleet-stop-all', label: t('agentStop.own.title') },
     { id: 'fleet-defaults', label: t('profile.access.adTitle') },
   ].filter(Boolean).map((s, i) => ({ ...s, num: String(i + 1).padStart(2, '0') }));
   const numOf = Object.fromEntries(sections.map(s => [s.id, s.num]));
@@ -110,6 +114,7 @@ export default function FleetTab({ session, showToast }) {
       ${/* The rules every agent carries unless its own directives say otherwise, and the token budget.
             At the foot: a person comes here for the agents first, and the defaults are the one thing
             on this page that is about all of them at once. */''}
+      <${StopAllSection} id="fleet-stop-all" num=${numOf['fleet-stop-all']} showToast=${showToast} />
       <${AgentDefaultsSection} id="fleet-defaults" num=${numOf['fleet-defaults']} showToast=${showToast} />
     <//>
   `;

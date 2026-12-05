@@ -240,7 +240,7 @@ export async function setAgentStopped(
     if (held?.agents.includes(gaii)) {
       return { ok: false, code: 'PERSON_REQUIRED',
         message: `${agent.displayName ?? agent.name} was stopped with every agent of this account${held.until ? ' for a drill' : ''}. `
-          + 'Only the person starts those again, signed in themselves, on the Agent situation page (/v1/profile?tab=fleet). An agent cannot.' };
+          + 'Only the person starts those again, signed in themselves, on the Agent status page (/v1/profile?tab=fleet). An agent cannot.' };
     }
   }
 

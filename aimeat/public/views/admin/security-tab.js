@@ -76,6 +76,7 @@ import { ClassificationSection } from './security-tab.classification.js';
 import { PacksSection } from './security-tab.packs.js';
 import { PostQuantumSection } from './security-tab.pq.js';
 import { McpGatewaySection } from './security-tab.mcp-gateway.js';
+import { AgentStopSection } from './security-tab.agent-stop.js';
 import { Section } from '/components/Section.js';
 import { Verdict, Readings } from '/components/Readings.js';
 import { FigureStrip } from '/components/FigureStrip.js';
@@ -256,6 +257,7 @@ export default function SecurityTab(props) {
     <${ClassificationSection} number=${n()} switchPage=${switchPage} confirm=${confirm} onOk=${showOk} onError=${showErr} />
     <${PacksSection} number=${n()} onOk=${showOk} onError=${showErr} />
     <${McpGatewaySection} number=${n()} switchPage=${switchPage} confirm=${confirm} onOk=${showOk} onError=${showErr} />
+    <${AgentStopSection} number=${n()} confirm=${confirm} onOk=${showOk} onError=${showErr} switchPage=${switchPage} />
     <${AskAiSection} number=${n()} />`;
 }
 
