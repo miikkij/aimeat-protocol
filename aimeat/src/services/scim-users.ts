@@ -26,6 +26,7 @@
  *   normalizeEntraPatchBody() (the string-boolean shim, unit-tested in scim-entra-compat).
  * @usage declareScimResources(); // once, from routes/scim.ts
  * @version-history
+ *   2026-12-05 — The list handler applies the request's filter. It answered every managed account for any filter, so a "does this user exist" query matched another person's account when the connection managed several.
  *   2026-12-05 — declareScimResources declares the Group resource too (services/scim-groups.ts); R8
  *     no longer holds.
  *   2026-10-29 — Adoption writes the marker `scimadopted:<conn>` on the adopted account: the first
@@ -78,7 +79,7 @@ function toScimUser(conn: SsoConnectionRecord, owner: OwnerRecord, ghii: GHIIRec
   };
 }
 
-/** Every account this connection manages, in SCIM shape. SCIMMY applies filters and paging on top. */
+/** Every account this connection manages, in SCIM shape. The list handler applies the request's filter; SCIMMY pages the answer. */
 async function listManagedUsers(ctx: ScimContext): Promise<Record<string, unknown>[]> {
   const owners = (await ctx.storage.listOwners()).filter(o => o.managedBy === ctx.conn.id);
   const out: Record<string, unknown>[] = [];
@@ -253,7 +254,7 @@ export function declareScimResources(): void {
         asScimError(err);
       }
     }) as never)
-    .egress((async (resource: { id?: string }, ctx: unknown) => {
+    .egress((async (resource: { id?: string; filter?: { match(rows: Record<string, unknown>[]): Record<string, unknown>[] } }, ctx: unknown) => {
       const context = ctx as ScimContext;
       const all = await listManagedUsers(context);
       if (resource.id) {
@@ -261,7 +262,11 @@ export function declareScimResources(): void {
         if (!one) throw scimError(404, null, `User ${resource.id} not found`);
         return [one];
       }
-      return all;
+      // SCIMMY parses the filter and leaves applying it to this handler. Until 2026-12-05 the list
+      // answered every managed account whatever the filter said, so a directory asking "does
+      // userName x exist" got another person's account as the first resource whenever the
+      // connection managed more than one.
+      return resource.filter ? resource.filter.match(all) : all;
     }) as never)
     .degress(async (resource: { id?: string }, ctx: unknown) => {
       const context = ctx as ScimContext;

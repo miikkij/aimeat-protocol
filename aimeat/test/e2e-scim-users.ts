@@ -12,6 +12,7 @@
  *   binding adds exactly a membership.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=scim-users
  * @version-history
+ *   2026-12-05 — A filter answers only the account it names, with several accounts managed, and none for an unknown name.
  *   2026-10-29 — The directory adopts a local account with two-step sign-in: the first SAML sign-in
  *     asks the code once, the next opens without it; an adopted account without it signs in as before
  *     (secaudit2026oct26 round 8c, adoption-skips-second-factor).
@@ -352,6 +353,27 @@ async function run() {
         } finally {
             await setConfig(op.ownerToken, 'registration.mode', 'open');
         }
+    });
+
+    // The filter test above ran while the connection managed one account, so an answer of every
+    // managed account passed it. With several accounts the filter must pick the one it names: a
+    // directory asks "does this user exist" with it and takes the first resource as the answer.
+    await test('GET /Users?filter answers only the account the filter names, and none for an unknown name', async () => {
+        const other = await scim(scimToken, 'POST', '/Users', {
+            schemas: ['urn:ietf:params:scim:schemas:core:2.0:User'],
+            userName: 'Bob.B@contoso.com', externalId: 'objectid-bob', displayName: 'Bob Builder', active: true,
+            emails: [{ value: 'bob.b@contoso.com', primary: true }],
+        });
+        assert(other.status === 201, `second user ${other.status}: ${JSON.stringify(other.body)}`);
+        const all = await scim(scimToken, 'GET', '/Users');
+        assert(all.body.totalResults >= 2, `the connection manages ${all.body.totalResults} accounts`);
+        const one = await scim(scimToken, 'GET', `/Users?filter=${encodeURIComponent('userName eq "Maija.M@contoso.com"')}`);
+        assert(one.status === 200 && one.body.totalResults === 1 && one.body.Resources.length === 1 && one.body.Resources[0].id === userId,
+            `the filter answered ${one.body?.totalResults} accounts: ${JSON.stringify((one.body?.Resources ?? []).map((u: any) => u.userName))}`);
+        const byExternal = await scim(scimToken, 'GET', `/Users?filter=${encodeURIComponent('externalId eq "objectid-bob"')}`);
+        assert(byExternal.body.totalResults === 1 && byExternal.body.Resources[0].id === other.body.id, `externalId filter answered ${byExternal.body?.totalResults}`);
+        const none = await scim(scimToken, 'GET', `/Users?filter=${encodeURIComponent('userName eq "nobody@contoso.com"')}`);
+        assert(none.status === 200 && none.body.totalResults === 0, `an unknown name answered ${none.body?.totalResults} accounts`);
     });
 
     await test('DELETE deactivates and keeps the account (R3)', async () => {
