@@ -629,12 +629,15 @@ async function run() {
     assert(JSON.stringify(vs[1].change.stepsAdded) === '["gate2"]' && vs[1].change.settings.includes('maxCostUsd'), `version 2 added gate2 and set the spending limit: ${JSON.stringify(vs[1].change)}`);
     assert(vs[2].version === 1 && vs[2].change === null, 'the oldest kept version has nothing to compare with');
 
-    const one = await json('/v1/workflows/versioned/versions/1', { headers: auth });
-    assert(one.status === 200 && one.body.data.steps.length === 1 && one.body.data.maxCostUsd === null && one.body.data.version === 1, `version 1 reads back as it was saved: ${JSON.stringify(one.body?.data?.maxCostUsd)}`);
-    const two = await json('/v1/workflows/versioned/versions/2', { headers: auth });
-    assert(two.status === 200 && two.body.data.steps.length === 2, 'version 2 reads back with both steps');
-    const none = await json('/v1/workflows/versioned/versions/9', { headers: auth });
-    assert(none.status === 404, `a version that is not kept: ${none.status}`);
+    const one = await json('/v1/workflows/versioned/versions?version=1', { headers: auth });
+    assert(one.status === 200 && one.body.data.definition.steps.length === 1 && one.body.data.definition.maxCostUsd === null && one.body.data.version === 1, `version 1 reads back as it was saved: ${JSON.stringify(one.body?.data?.definition?.maxCostUsd)}`);
+    assert(one.body.data.versions.length === 3, 'the list comes with it');
+    const two = await json('/v1/workflows/versioned/versions?version=2', { headers: auth });
+    assert(two.status === 200 && two.body.data.definition.steps.length === 2, 'version 2 reads back with both steps');
+    const none = await json('/v1/workflows/versioned/versions?version=9', { headers: auth });
+    assert(none.status === 404 && JSON.stringify(none.body.error?.details?.kept) === '[3,2,1]', `a version that is not kept names the kept ones: ${none.status} ${JSON.stringify(none.body.error?.details)}`);
+    const junk = await json('/v1/workflows/versioned/versions?version=abc', { headers: auth });
+    assert(junk.status === 404, `a version that is no number: ${junk.status}`);
   });
 
   await test('versions: a save that names the version it read is refused when the workflow moved on', async () => {
@@ -683,7 +686,7 @@ async function run() {
     assert(anonRestore.status === 401, `an unauthenticated caller restored: ${anonRestore.status}`);
     const muteList = await json('/v1/workflows/versioned/versions', { headers: muteAuth });
     assert(muteList.status === 403, `an agent without workflow:read listed versions: ${muteList.status}`);
-    const muteOne = await json('/v1/workflows/versioned/versions/1', { headers: muteAuth });
+    const muteOne = await json('/v1/workflows/versioned/versions?version=1', { headers: muteAuth });
     assert(muteOne.status === 403, `an agent without workflow:read read a version: ${muteOne.status}`);
     const muteRestore = await json('/v1/workflows/versioned/versions/1/restore', { method: 'POST', headers: muteAuth });
     assert(muteRestore.status === 403, `an agent without workflow:write restored: ${muteRestore.status}`);
@@ -691,7 +694,7 @@ async function run() {
     const strangerAuth = { Authorization: `Bearer ${stranger.token}` };
     const foreignList = await json('/v1/workflows/versioned/versions', { headers: strangerAuth });
     assert(foreignList.status === 404, `another owner listed this workflow's versions: ${foreignList.status}`);
-    const foreignOne = await json('/v1/workflows/versioned/versions/1', { headers: strangerAuth });
+    const foreignOne = await json('/v1/workflows/versioned/versions?version=1', { headers: strangerAuth });
     assert(foreignOne.status === 404, `another owner read a version: ${foreignOne.status}`);
     const foreignRestore = await json('/v1/workflows/versioned/versions/1/restore', { method: 'POST', headers: strangerAuth });
     assert(foreignRestore.status === 404, `another owner restored: ${foreignRestore.status}`);

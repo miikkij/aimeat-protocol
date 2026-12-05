@@ -100,46 +100,13 @@ import { syncWorkflowTriggers, removeWorkflowTriggers } from '../services/workfl
 import { foldRuns, readRunSummary, RETENTION } from '../services/workflow/run-retention.js';
 import { readWorkflow, listDefVersions, getDefVersion, defInputOf } from '../services/workflow/def-versions.js';
 import { preflightWorkflow } from '../services/workflow/preflight.js';
+import { computeHealth } from '../services/workflow/health.js';
 import { HUMAN_TIMEOUT_MIN_DEFAULT } from '../services/workflow/engine.js';
-import { WorkflowHumanAnswerSchema, type WorkflowDef, type WorkflowRun } from '../models/workflow-schemas.js';
+import { WorkflowHumanAnswerSchema } from '../models/workflow-schemas.js';
 
 /** What the "Run as me" door says to anything that is not the account holder in person. */
 const RUN_AS_OWNER = 'This starts a workflow once on the account holder\'s own authority, so only they can press it. '
   + 'An agent starts a run on its own permissions with POST /v1/workflows/{id}/run.';
-
-/** Derive a run-health trend from the recent runs (the "did it produce" trend, not just last run). */
-function computeHealth(def: WorkflowDef, runs: WorkflowRun[]) {
-  const sample = runs.length;
-  const lastRun = runs[0];
-  const lastSuccess = runs.find(r => r.status === 'done');
-  // Mean wall-clock duration over completed runs (those with both timestamps). A refused start never
-  // ran, so it has no duration to count.
-  const durations = runs
-    .filter(r => r.endedAt && r.startedAt && r.status !== 'refused')
-    .map(r => new Date(r.endedAt!).getTime() - new Date(r.startedAt).getTime())
-    .filter(ms => ms >= 0);
-  const meanDurationMs = durations.length
-    ? Math.round(durations.reduce((a, b) => a + b, 0) / durations.length)
-    : null;
-  const steps = def.steps.map(s => {
-    let green = 0, red = 0;
-    for (const run of runs) {
-      const st = run.steps[s.id]?.state;
-      if (st === 'green') green++;
-      else if (st === 'input-red' || st === 'output-red' || st === 'timed-out' || st === 'agent-offline') red++;
-    }
-    return { stepId: s.id, green, red, sample };
-  });
-  return {
-    workflowId: def.id,
-    sample,
-    lastStatus: lastRun?.status ?? null,
-    lastRunAt: lastRun?.startedAt ?? null,
-    lastSuccessAt: lastSuccess?.startedAt ?? null,
-    meanDurationMs,
-    steps,
-  };
-}
 
 /** A workflow's own name for a feed row. `title` is localised; the row wants one string, and the id
  *  is a better fallback than an empty label. */
@@ -266,21 +233,18 @@ export function workflowsRouter(config: AimeatConfig, storage: Storage, schedule
   };
 
   // GET /v1/workflows/:id/versions — the current version and the kept earlier ones, newest first,
-  // each with what it changed (services/workflow/def-versions.ts).
+  // each with what it changed (services/workflow/def-versions.ts). `?version=N` adds that kept
+  // version's whole definition to the answer, as `definition`.
   router.get('/v1/workflows/:id/versions', requireAuth(), requireScope('workflow:read'), async (req: Request, res: Response) => {
     const id = req.params.id as string;
     const listed = await listDefVersions(storage, ownerGhiiOf(req), id);
     if (!listed) { res.status(404).json(error(config.nodeId, 'NOT_FOUND', `Workflow "${id}" not found`)); return; }
-    res.json(success(config.nodeId, listed));
-  });
-
-  // GET /v1/workflows/:id/versions/:version — one kept version's whole definition.
-  router.get('/v1/workflows/:id/versions/:version', requireAuth(), requireScope('workflow:read'), async (req: Request, res: Response) => {
-    const id = req.params.id as string;
-    const version = Number(req.params.version);
+    const raw = req.query.version;
+    if (raw === undefined) { res.json(success(config.nodeId, listed)); return; }
+    const version = typeof raw === 'string' && /^\d+$/.test(raw) ? Number(raw) : NaN;
     const def = Number.isSafeInteger(version) && version > 0 ? await getDefVersion(storage, ownerGhiiOf(req), id, version) : null;
-    if (!def) { res.status(404).json(error(config.nodeId, 'NOT_FOUND', `Version ${String(req.params.version)} of workflow "${id}" is not kept`)); return; }
-    res.json(success(config.nodeId, { ...def, version }));
+    if (!def) { res.status(404).json(error(config.nodeId, 'NOT_FOUND', `Version ${String(raw)} of workflow "${id}" is not kept`, undefined, { kept: listed.versions.map(v => v.version) })); return; }
+    res.json(success(config.nodeId, { ...listed, version, definition: def }));
   });
 
   // POST /v1/workflows/:id/versions/:version/restore — save an earlier version again as the newest
@@ -311,7 +275,8 @@ export function workflowsRouter(config: AimeatConfig, storage: Storage, schedule
   // requireLocalSession as on PUT: a visitor has no account here, and its owner named `<visitor>@<this node>`.
   router.delete('/v1/workflows/:id', requireAuth(), requireLocalSession(), requireScope('workflow:write'), async (req: Request, res: Response) => {
     const id = req.params.id as string;
-    const withRuns = req.query.withRuns === 'true';
+    // `with_runs` is the spelling the tools use; `withRuns` is the older one and still read.
+    const withRuns = req.query.withRuns === 'true' || req.query.with_runs === 'true';
     const ok = await deleteWorkflow(storage, ownerGhiiOf(req), id, { withRuns });
     if (!ok) { res.status(404).json(error(config.nodeId, 'NOT_FOUND', `Workflow "${id}" not found`)); return; }
     await removeWorkflowTriggers(storage, scheduler, config.nodeId, id, ownerGhiiOf(req));

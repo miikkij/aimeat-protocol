@@ -11,6 +11,9 @@
  * @usage import { registerWorkflowTools } from './workflows.js';
  *   registerWorkflowTools(mcp, storage, config, () => agentGaii, scopes, caller);
  * @version-history
+ *   2026-12-05 — aimeat_workflow_save takes expected_version and answers the version it wrote; aimeat_workflow_get
+ *     answers `version` and `health`. Nine new tools, each calling what its one REST route calls:
+ *     aimeat_workflow_run_get, _versions, _restore, _history, _fold, _preflight, _cancel, _rerun and _delete.
  *   2026-11-04 — The running scheduler and workflow engine are read from nodeContext() (services/node-context.ts) in place of
  *     getActiveScheduler, getActiveWorkflowEngine (codebase analysis 2026-11-03, item D-i).
  *   2026-10-20 — Imports the MCP SDK v2 packages (@modelcontextprotocol/server, /node, /client) in place of @modelcontextprotocol/sdk, through the official codemod (SDK v2 migration step 4b).
@@ -62,9 +65,17 @@ import { localAccountName } from '../utils/gaii.js';
 import { nodeContext } from '../services/node/context.js';
 import { HUMAN_TIMEOUT_MIN_DEFAULT } from '../services/workflow/engine.js';
 import {
-  saveWorkflow, getWorkflow, listWorkflows, listRuns, getRun, validateWorkflow, buildBlueprint,
+  saveWorkflow, getWorkflow, listWorkflows, listRuns, getRun, validateWorkflow, buildBlueprint, deleteWorkflow,
 } from '../services/workflow/store.js';
-import { syncWorkflowTriggers } from '../services/workflow/lifecycle.js';
+import { syncWorkflowTriggers, removeWorkflowTriggers } from '../services/workflow/lifecycle.js';
+import { readWorkflow, listDefVersions, getDefVersion, defInputOf } from '../services/workflow/def-versions.js';
+import { foldRuns, readRunSummary, RETENTION } from '../services/workflow/run-retention.js';
+import { computeHealth } from '../services/workflow/health.js';
+import { preflightWorkflow } from '../services/workflow/preflight.js';
+import { toolError } from './tool-error.js';
+import { readerForAgent } from '../services/classification/reader.js';
+import { readsAsOwner } from '../services/owner/scope-read.js';
+import type { WorkflowDef } from '../models/workflow-schemas.js';
 import { clearRefusal } from '../services/workflow/trigger-authority.js';
 import { mintConfirmToken, verifyConfirmToken, ConfirmTokenError } from '../services/operator/confirm.js';
 import { zodShapeFor } from '../tool-catalog/zod-shape.js';
@@ -93,6 +104,16 @@ export function registerWorkflowTools(
 
   const text = (data: unknown) => ({ content: [{ type: 'text' as const, text: JSON.stringify(data) }] });
   const err = (msg: string) => ({ content: [{ type: 'text' as const, text: msg }], isError: true });
+
+  /** What follows a save, as on the REST route: the trigger's schedule or index, and the open refusal. */
+  const afterSave = async (id: string, def: WorkflowDef): Promise<void> => {
+    const scheduler = nodeContext().scheduler;
+    if (scheduler) await syncWorkflowTriggers(storage, scheduler, config.nodeId, def, ownerGhii, agentGaii);
+    // This definition replaces the one an open refusal pinned, so that refusal is over, as on the
+    // REST save: the next refusal is told anew, and "Run as me" on the old one refuses
+    // DEFINITION_CHANGED (services/workflow/trigger-authority.ts).
+    await clearRefusal(storage, config.nodeId, ownerGhii, id);
+  };
 
   // ── aimeat_workflow_save ──
   mcp.registerTool(
@@ -138,22 +159,20 @@ export function registerWorkflowTools(
         }
       }
 
-      const result = await saveWorkflow(storage, config, ownerGhii, owner, a.id, a.definition, agentGaii, stepCaller());
+      const result = await saveWorkflow(storage, config, ownerGhii, owner, a.id, a.definition, agentGaii, stepCaller(),
+        { ...(typeof a.expected_version === 'number' ? { expectedVersion: a.expected_version } : {}) });
       if (result.denied) return err(`SCOPE_DENIED: ${result.denied.message}`);
+      // The caller named the version it read and the workflow is at another one: nothing was saved.
+      if (result.conflict) return toolError('VERSION_CONFLICT', `${result.errors?.[0] ?? 'the workflow changed since it was read'} (current_version: ${result.conflict.currentVersion})`);
       // routes/workflows.ts emits this on save. A workflow an agent authored did not appear in the
       // owner's list, which reads as the save having failed.
       emitChange('workflows');
       if (!result.ok) return err(`Validation failed:\n- ${(result.errors ?? []).join('\n- ')}`);
-      const scheduler = nodeContext().scheduler;
-      if (scheduler) await syncWorkflowTriggers(storage, scheduler, config.nodeId, result.def!, ownerGhii, agentGaii);
-      // This definition replaces the one an open refusal pinned, so that refusal is over, as on the
-      // REST save: the next refusal is told anew, and "Run as me" on the old one refuses
-      // DEFINITION_CHANGED (services/workflow/trigger-authority.ts).
-      await clearRefusal(storage, config.nodeId, ownerGhii, a.id);
+      await afterSave(a.id, result.def!);
       // `warnings`: saved, and something in the definition did nothing (costCapMorsels), said where
       // the AI that saved it reads the answer.
       return text({
-        saved: true, id: a.id, trigger: result.def!.trigger.kind, steps: result.def!.steps.length,
+        saved: true, id: a.id, version: result.version, trigger: result.def!.trigger.kind, steps: result.def!.steps.length,
         ...(result.warnings?.length ? { warnings: result.warnings } : {}),
       });
     },
@@ -172,17 +191,140 @@ export function registerWorkflowTools(
         const defs = await listWorkflows(storage, ownerGhii);
         return text({ workflows: defs.map(d => ({ id: d.id, trigger: d.trigger.kind, steps: d.steps.length })), count: defs.length });
       }
-      const def = await getWorkflow(storage, ownerGhii, a.id);
-      if (!def) return err(`Workflow "${a.id}" not found`);
+      const stored = await readWorkflow(storage, ownerGhii, a.id);
+      if (!stored) return err(`Workflow "${a.id}" not found`);
+      const def = stored.def;
       const v = await validateWorkflow(storage, config, owner, def);
       const blueprint = v.ok && v.resolved ? buildBlueprint(def, v.resolved) : { stale: true, errors: v.errors };
       // `reason` when the node ended a run itself or did not start it (a spending limit, a refused
       // trigger start), so the owner's AI can say why without a second call.
-      const runs = (await listRuns(storage, ownerGhii, a.id)).slice(0, 5)
+      const all = await listRuns(storage, ownerGhii, a.id);
+      const runs = all.slice(0, 5)
         .map(r => ({ runId: r.runId, status: r.status, mode: r.mode, startedAt: r.startedAt, ...(r.reason ? { reason: r.reason } : {}) }));
-      return text({ definition: def, blueprint, recentRuns: runs });
+      // `health`: the trend over the last 20 runs, as GET /v1/workflows/:id/health computes it.
+      return text({ definition: def, version: stored.version, blueprint, recentRuns: runs, health: computeHealth(def, all.slice(0, 20)) });
     },
   );
+
+  /** Register one workflow tool whose description, schema and annotations are its catalog entry's. */
+  const tool = (name: string, handler: (a: Record<string, unknown>) => Promise<ReturnType<typeof text> | ReturnType<typeof toolError>>): void => {
+    mcp.registerTool(name, { description: descriptionFor(name), inputSchema: zodShapeFor(name), annotations: annotationsFor(name) }, handler as never);
+  };
+  const str = (v: unknown): string => (typeof v === 'string' ? v : '');
+  const noEngine = () => toolError('UNAVAILABLE', 'Workflow engine not started');
+
+  // Each tool below calls what its REST route calls, so a check is written once.
+
+  // ── aimeat_workflow_run_get — GET /v1/workflows/:id/runs/:runId ──
+  tool('aimeat_workflow_run_get', async (a) => {
+    // A run holds what its signals read out of the owner's records, so a session that does not read
+    // those records as the owner is served the states without the values (run-redaction.ts).
+    const session = caller();
+    const run = await getRun(storage, ownerGhii, str(a.id), str(a.run_id),
+      readerForAgent({ storage, config }, agentGaii, [...session.scopes]), { asOwner: readsAsOwner(session) });
+    if (!run) return toolError('NOT_FOUND', `Run "${str(a.run_id)}" not found. A run older than the ones the workflow keeps is one line in aimeat_workflow_history.`);
+    return text(run);
+  });
+
+  // ── aimeat_workflow_versions — GET /v1/workflows/:id/versions ──
+  tool('aimeat_workflow_versions', async (a) => {
+    const listed = await listDefVersions(storage, ownerGhii, str(a.id));
+    if (!listed) return toolError('NOT_FOUND', `Workflow "${str(a.id)}" not found`);
+    if (typeof a.version !== 'number') return text(listed);
+    const at = await getDefVersion(storage, ownerGhii, str(a.id), a.version);
+    if (!at) return toolError('NOT_FOUND', `Version ${a.version} of workflow "${str(a.id)}" is not kept. The kept versions are ${listed.versions.map(v => v.version).join(', ')}.`);
+    return text({ ...listed, version: a.version, definition: at });
+  });
+
+  // ── aimeat_workflow_restore — POST /v1/workflows/:id/versions/:version/restore ──
+  tool('aimeat_workflow_restore', async (a) => {
+    if (!owner) return toolError('INVALID_INPUT', 'Could not resolve caller owner');
+    const id = str(a.id);
+    const version = typeof a.version === 'number' ? a.version : NaN;
+    const stored = await readWorkflow(storage, ownerGhii, id);
+    if (!stored) return toolError('NOT_FOUND', `Workflow "${id}" not found`);
+    if (stored.version === version) return toolError('ALREADY_CURRENT', `Version ${version} is the current version of workflow "${id}".`);
+    const at = Number.isSafeInteger(version) && version > 0 ? await getDefVersion(storage, ownerGhii, id, version) : null;
+    if (!at) return toolError('NOT_FOUND', `Version ${String(a.version)} of workflow "${id}" is not kept`);
+    // A restore is a save of that version, on the version just read, under the checks of any save.
+    const result = await saveWorkflow(storage, config, ownerGhii, owner, id, defInputOf(at), agentGaii, stepCaller(), { expectedVersion: stored.version });
+    if (result.denied) return toolError('SCOPE_DENIED', result.denied.message);
+    if (result.conflict) return toolError('VERSION_CONFLICT', `${result.errors?.[0] ?? 'the workflow changed meanwhile'} (current_version: ${result.conflict.currentVersion})`);
+    if (!result.ok) return toolError('WORKFLOW_INVALID', `That version can no longer be saved:\n- ${(result.errors ?? []).join('\n- ')}`);
+    emitChange('workflows');
+    await afterSave(id, result.def!);
+    return text({ id, restored_from: version, version: result.version });
+  });
+
+  // ── aimeat_workflow_history — GET /v1/workflows/:id/history ──
+  tool('aimeat_workflow_history', async (a) => {
+    const id = str(a.id);
+    if (!(await getWorkflow(storage, ownerGhii, id))) return toolError('NOT_FOUND', `Workflow "${id}" not found`);
+    const [summary, pending] = await Promise.all([
+      readRunSummary(storage, ownerGhii, id),
+      foldRuns(storage, ownerGhii, id, { auto: false, dryRun: true }),
+    ]);
+    return text({
+      runs: summary.runs, count: summary.runs.length, folded: summary.folded, foldable: pending.waiting,
+      keeps: { runs: RETENTION.keepRuns, failed_days: RETENTION.keepFailedDays, checks: RETENTION.keepChecks, summary_lines: RETENTION.summaryMax },
+    });
+  });
+
+  // ── aimeat_workflow_fold — POST /v1/workflows/:id/history/fold ──
+  tool('aimeat_workflow_fold', async (a) => {
+    const id = str(a.id);
+    if (!(await getWorkflow(storage, ownerGhii, id))) return toolError('NOT_FOUND', `Workflow "${id}" not found`);
+    const r = await foldRuns(storage, ownerGhii, id, { auto: false });
+    emitChange('workflows');
+    return text({ folded: r.folded, dropped: r.dropped });
+  });
+
+  // ── aimeat_workflow_preflight — GET /v1/workflows/:id/preflight ──
+  tool('aimeat_workflow_preflight', async (a) => {
+    const engine = nodeContext().workflow;
+    if (!engine) return noEngine();
+    const id = str(a.id);
+    // It reads the owner's records and can spend the owner's AI, so it costs what a check costs
+    // (services/workflow/step-authority.ts, signals-only).
+    const pre = await preflightWorkflow({ storage, config, engine }, ownerGhii, owner, id, undefined, stepCaller());
+    if (!pre.ok && pre.notFound) return toolError('NOT_FOUND', `Workflow "${id}" not found`);
+    if (!pre.ok && pre.denied) return toolError('SCOPE_DENIED', pre.denied.message);
+    if (!pre.ok) return toolError('WORKFLOW_STALE', `This workflow cannot run as it is: ${(pre.errors ?? []).join('; ')}`);
+    return text(pre.preflight);
+  });
+
+  // ── aimeat_workflow_cancel — POST /v1/workflows/:id/runs/:runId/cancel ──
+  tool('aimeat_workflow_cancel', async (a) => {
+    const engine = nodeContext().workflow;
+    if (!engine) return noEngine();
+    const ok = await engine.cancelRun(ownerGhii, str(a.id), str(a.run_id));
+    if (!ok) return toolError('RUN_NOT_CANCELLABLE', 'Run not found or already finished');
+    emitChange('workflows');
+    return text({ cancelled: str(a.run_id) });
+  });
+
+  // ── aimeat_workflow_rerun — POST /v1/workflows/:id/runs/:runId/steps/:stepId/rerun ──
+  tool('aimeat_workflow_rerun', async (a) => {
+    const engine = nodeContext().workflow;
+    if (!engine) return noEngine();
+    const r = await engine.rerunStep(ownerGhii, str(a.id), str(a.run_id), str(a.step_id), stepCaller(), agentGaii);
+    if (!r.ok) return toolError(r.code, r.message);
+    emitChange('workflows');
+    return text({ runId: str(a.run_id), stepId: str(a.step_id), reset: r.reset, note: 'The run continues; read it with aimeat_workflow_run_get.' });
+  });
+
+  // ── aimeat_workflow_delete — DELETE /v1/workflows/:id ──
+  tool('aimeat_workflow_delete', async (a) => {
+    const id = str(a.id);
+    const ok = await deleteWorkflow(storage, ownerGhii, id, { withRuns: a.with_runs === true });
+    if (!ok) return toolError('NOT_FOUND', `Workflow "${id}" not found`);
+    const scheduler = nodeContext().scheduler;
+    if (scheduler) await removeWorkflowTriggers(storage, scheduler, config.nodeId, id, ownerGhii);
+    // A workflow saved later under the same id starts with no refusal of its own.
+    await clearRefusal(storage, config.nodeId, ownerGhii, id);
+    emitChange('workflows');
+    return text({ deleted: id, runsDropped: a.with_runs === true });
+  });
 
   // ── aimeat_workflow_run ──
   mcp.registerTool(

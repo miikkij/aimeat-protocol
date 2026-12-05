@@ -1052,6 +1052,104 @@ async function run() {
       `each step's verdict: ${out.raw}`);
   });
 
+  await test('over MCP: versions, one run, preflight, cancel, rerun, restore, history, fold and delete answer as their REST routes do', async () => {
+    const bot = await mintAgent('wf-mcp-tools', ['workflow:read', 'workflow:write', 'memory:read', 'memory:read-as-owner']);
+    const call = async (name: string, args: Record<string, unknown>) => {
+      const o = await mcpCall(bot.token, name, args);
+      return { ...o, data: o.isError ? null : JSON.parse(o.raw) };
+    };
+    const id = 'mcp-tools';
+    const DEF = {
+      title: { en_US: 'MCP tools' }, description: { en_US: 'one human step' },
+      trigger: { kind: 'manual' }, vars: [], on_step_fail: 'inspect', parallel: true,
+      steps: [{
+        id: 'gate', description: { en_US: 'Gate' }, required_to_function: 'none',
+        action: { kind: 'human-input', question: { prompt: 'Go on?', options: [{ id: 'yes', label: 'Yes' }] } },
+      }],
+    };
+    try {
+      // A save answers its version; a save that names a version the workflow has left is refused.
+      const s1 = await call('aimeat_workflow_save', { id, definition: DEF });
+      assert(!s1.isError && s1.data.version === 1, `first save: ${s1.raw}`);
+      const s2 = await call('aimeat_workflow_save', { id, definition: { ...DEF, maxCostUsd: 0.5 }, expected_version: 1 });
+      assert(!s2.isError && s2.data.version === 2, `second save on version 1: ${s2.raw}`);
+      const stale = await call('aimeat_workflow_save', { id, definition: DEF, expected_version: 1 });
+      assert(stale.isError && stale.raw.startsWith('VERSION_CONFLICT') && stale.raw.includes('current_version: 2'), `a stale save: ${stale.raw}`);
+
+      const got = await call('aimeat_workflow_get', { id });
+      assert(!got.isError && got.data.version === 2 && got.data.health?.workflowId === id, `get answers version and health: ${got.raw.slice(0, 300)}`);
+
+      const vs = await call('aimeat_workflow_versions', { id });
+      assert(!vs.isError && vs.data.current === 2 && vs.data.versions.length === 2 && vs.data.versions[0].change.settings.includes('maxCostUsd'), `versions: ${vs.raw.slice(0, 400)}`);
+      const v1 = await call('aimeat_workflow_versions', { id, version: 1 });
+      assert(!v1.isError && v1.data.version === 1 && v1.data.definition.maxCostUsd === null, `version 1 whole: ${v1.raw.slice(0, 300)}`);
+      const v9 = await call('aimeat_workflow_versions', { id, version: 9 });
+      assert(v9.isError && v9.raw.startsWith('NOT_FOUND'), `a version that is not kept: ${v9.raw}`);
+
+      const pre = await call('aimeat_workflow_preflight', { id });
+      assert(!pre.isError && Array.isArray(pre.data.steps), `preflight: ${pre.raw.slice(0, 300)}`);
+
+      const run = await call('aimeat_workflow_run', { id, mode: 'full' });
+      assert(!run.isError && typeof run.data.runId === 'string', `run: ${run.raw}`);
+      const runId = run.data.runId as string;
+      const one = await call('aimeat_workflow_run_get', { id, run_id: runId });
+      assert(!one.isError && one.data.status === 'waiting-step' && one.data.steps.gate.state === 'waiting-human' && one.data.defVersion === 2, `one run: ${one.raw.slice(0, 300)}`);
+      const early = await call('aimeat_workflow_rerun', { id, run_id: runId, step_id: 'gate' });
+      assert(early.isError && early.raw.startsWith('RUN_NOT_PARTIAL'), `a live run is not continued: ${early.raw}`);
+
+      // An agent that may only read workflows reads these and changes nothing.
+      const reader = await mintAgent('wf-mcp-readonly', ['workflow:read']);
+      const readable = await mcpCall(reader.token, 'aimeat_workflow_versions', { id });
+      assert(!readable.isError && JSON.parse(readable.raw).current === 2, `a read-only agent reads the versions: ${readable.raw.slice(0, 200)}`);
+      const changing: Array<[string, Record<string, unknown>]> = [
+        ['aimeat_workflow_cancel', { id, run_id: runId }],
+        ['aimeat_workflow_rerun', { id, run_id: runId, step_id: 'gate' }],
+        ['aimeat_workflow_restore', { id, version: 1 }],
+        ['aimeat_workflow_fold', { id }],
+        ['aimeat_workflow_delete', { id, with_runs: true }],
+      ];
+      for (const [name, args] of changing) {
+        const o = await mcpCall(reader.token, name, args);
+        const answered = !o.isError && (() => { try { const d = JSON.parse(o.raw); return !d.code && !d.message; } catch { return false; } })();
+        assert(!answered, `${name} answered an agent that holds workflow:read only: ${o.raw.slice(0, 200)}`);
+      }
+      const after = await json(`/v1/workflows/${id}`, { headers: auth });
+      assert(after.status === 200 && after.body.data.version === 2, `the refused calls changed nothing: ${after.status} ${after.body?.data?.version}`);
+      const stillWaiting = await json(`/v1/workflows/${id}/runs/${runId}`, { headers: auth });
+      assert(stillWaiting.body.data.status === 'waiting-step', `the run is still live: ${stillWaiting.body?.data?.status}`);
+
+      const c = await call('aimeat_workflow_cancel', { id, run_id: runId });
+      assert(!c.isError && c.data.cancelled === runId, `cancel: ${c.raw}`);
+      const c2 = await call('aimeat_workflow_cancel', { id, run_id: runId });
+      assert(c2.isError && c2.raw.startsWith('RUN_NOT_CANCELLABLE'), `a second cancel: ${c2.raw}`);
+      const none = await call('aimeat_workflow_run_get', { id, run_id: '00000000-0000-4000-8000-000000000000' });
+      assert(none.isError && none.raw.startsWith('NOT_FOUND'), `an unknown run: ${none.raw}`);
+
+      const same = await call('aimeat_workflow_restore', { id, version: 2 });
+      assert(same.isError && same.raw.startsWith('ALREADY_CURRENT'), `restoring the current version: ${same.raw}`);
+      const back = await call('aimeat_workflow_restore', { id, version: 1 });
+      assert(!back.isError && back.data.version === 3 && back.data.restored_from === 1, `restore: ${back.raw}`);
+      const cur = await json(`/v1/workflows/${id}`, { headers: auth });
+      assert(cur.body.data.version === 3 && cur.body.data.maxCostUsd === null, 'the restored definition is the current one');
+
+      const hist = await call('aimeat_workflow_history', { id });
+      assert(!hist.isError && hist.data.keeps.runs === 50 && hist.data.foldable === 0 && hist.data.count === 0, `history: ${hist.raw}`);
+      const fold = await call('aimeat_workflow_fold', { id });
+      assert(!fold.isError && fold.data.folded === 0 && fold.data.dropped === 0, `fold: ${fold.raw}`);
+
+      const del = await call('aimeat_workflow_delete', { id, with_runs: true });
+      assert(!del.isError && del.data.deleted === id && del.data.runsDropped === true, `delete: ${del.raw}`);
+      const gone = await json(`/v1/workflows/${id}`, { headers: auth });
+      assert(gone.status === 404, `the workflow is gone: ${gone.status}`);
+      const runGone = await json(`/v1/memory/workflows.run.${id}.${runId}`, { headers: auth });
+      assert(runGone.status === 404, `its run went with it: ${runGone.status}`);
+      const del2 = await call('aimeat_workflow_delete', { id });
+      assert(del2.isError && del2.raw.startsWith('NOT_FOUND'), `a second delete: ${del2.raw}`);
+    } finally {
+      await json(`/v1/workflows/${id}?withRuns=true`, { method: 'DELETE', headers: auth });
+    }
+  });
+
   await test('the three prompts for a person\'s own AI are served with the owner and the workflow filled in', async () => {
     const improve = await json('/v1/templates/workflow-improve-mcp?id=news', { headers: auth });
     assert(improve.status === 200, `improve: ${improve.status} ${JSON.stringify(improve.body)}`);

@@ -2004,10 +2004,10 @@
      "slug": "g-8-workflows",
      "cells": [
       "<strong>Workflows</strong>",
-      "Combine agent work, extensions, AI completions, data-package publication, exports, ecosystem-app triggers and human-input steps. Build through your AI, the form or a pasted definition, then inspect the derived graph and the memory each step reads and produces.",
-      "<a href=\"/v1/workflows\">Workflows</a>, <code>/v1/workflows</code>, <code>aimeat_workflow_save</code>, <code>aimeat_workflow_get</code>"
+      "Combine agent work, extensions, AI completions, data-package publication, exports, ecosystem-app triggers and human-input steps. Build through your AI, the form or a pasted definition, then inspect the derived graph and the memory each step reads and produces. Your AI can delete a workflow as well, with or without its runs.",
+      "<a href=\"/v1/workflows\">Workflows</a>, <code>/v1/workflows</code>, <code>aimeat_workflow_save</code>, <code>aimeat_workflow_get</code>, <code>aimeat_workflow_delete</code>"
      ],
-     "plain": "Workflows Combine agent work, extensions, AI completions, data-package publication, exports, ecosystem-app triggers and human-input steps. Build through your AI, the form or a pasted definition, then inspect the derived graph and the memory each step reads and produces. Workflows, /v1/workflows, aimeat_workflow_save, aimeat_workflow_get"
+     "plain": "Workflows Combine agent work, extensions, AI completions, data-package publication, exports, ecosystem-app triggers and human-input steps. Build through your AI, the form or a pasted definition, then inspect the derived graph and the memory each step reads and produces. Your AI can delete a workflow as well, with or without its runs. Workflows, /v1/workflows, aimeat_workflow_save, aimeat_workflow_get, aimeat_workflow_delete"
     },
     {
      "slug": "g-8-workflow-triggers-and-run-inputs",
@@ -2032,9 +2032,9 @@
      "cells": [
       "<strong>Workflow checks and preflight</strong>",
       "Check input and output conditions against existing memory without dispatching work. Inspect agents, steps already satisfied, run variables and timeout bounds before starting. Checks have a separate history and do not count as executed runs or improve run-health figures.",
-      "<code>/v1/workflows/:id/preflight</code>, <code>aimeat_workflow_run</code> with <code>signals-only</code>"
+      "<code>/v1/workflows/:id/preflight</code>, <code>aimeat_workflow_preflight</code>, <code>aimeat_workflow_run</code> with <code>signals-only</code>"
      ],
-     "plain": "Workflow checks and preflight Check input and output conditions against existing memory without dispatching work. Inspect agents, steps already satisfied, run variables and timeout bounds before starting. Checks have a separate history and do not count as executed runs or improve run-health figures. /v1/workflows/:id/preflight, aimeat_workflow_run with signals-only"
+     "plain": "Workflow checks and preflight Check input and output conditions against existing memory without dispatching work. Inspect agents, steps already satisfied, run variables and timeout bounds before starting. Checks have a separate history and do not count as executed runs or improve run-health figures. /v1/workflows/:id/preflight, aimeat_workflow_preflight, aimeat_workflow_run with signals-only"
     },
     {
      "slug": "g-8-workflow-trials-and-output-handling",
@@ -2049,10 +2049,37 @@
      "slug": "g-8-workflow-run-history-and-recovery",
      "cells": [
       "<strong>Workflow run history and recovery</strong>",
-      "Inspect each step's outcome, output evidence, timing and the health trend across runs. Configure step timeouts and supported retries with a delay. In-flight run state survives a server restart; a cancel action stops further workflow progress.",
-      "<code>/v1/workflows/:id/runs</code>, <code>/v1/workflows/:id/health</code>, <code>/v1/workflows/:id/runs/:runId/cancel</code>"
+      "Inspect each step's outcome, output evidence, timing and the health trend across runs. Configure step timeouts and supported retries with a delay. In-flight run state survives a server restart; a cancel action stops further workflow progress. A run that ended with a failed step can be continued from that step, in the same run and under the same spending limit: the failed step and the steps after it run again, and the steps that produced are left alone. Your AI can read one run, cancel it and continue it.",
+      "<code>/v1/workflows/:id/runs</code>, <code>/v1/workflows/:id/health</code>, <code>/v1/workflows/:id/runs/:runId/cancel</code>, <code>/v1/workflows/:id/runs/:runId/steps/:stepId/rerun</code>, <code>aimeat_workflow_run_get</code>, <code>aimeat_workflow_cancel</code>, <code>aimeat_workflow_rerun</code>"
      ],
-     "plain": "Workflow run history and recovery Inspect each step's outcome, output evidence, timing and the health trend across runs. Configure step timeouts and supported retries with a delay. In-flight run state survives a server restart; a cancel action stops further workflow progress. /v1/workflows/:id/runs, /v1/workflows/:id/health, /v1/workflows/:id/runs/:runId/cancel"
+     "plain": "Workflow run history and recovery Inspect each step's outcome, output evidence, timing and the health trend across runs. Configure step timeouts and supported retries with a delay. In-flight run state survives a server restart; a cancel action stops further workflow progress. A run that ended with a failed step can be continued from that step, in the same run and under the same spending limit: the failed step and the steps after it run again, and the steps that produced are left alone. Your AI can read one run, cancel it and continue it. /v1/workflows/:id/runs, /v1/workflows/:id/health, /v1/workflows/:id/runs/:runId/cancel, /v1/workflows/:id/runs/:runId/steps/:stepId/rerun, aimeat_workflow_run_get, aimeat_workflow_cancel, aimeat_workflow_rerun"
+    },
+    {
+     "slug": "g-8-what-a-workflow-keeps-of-its-runs",
+     "cells": [
+      "<strong>What a workflow keeps of its runs</strong>",
+      "A workflow keeps its 50 newest runs whole, its failed runs for 90 days and its 10 newest checks. An older run leaves one summary line: the day, the result, the duration, what it spent on AI and how many steps produced. When a run ends, at most three older runs are folded on their own; a workflow that already has more old runs than that waits for you, and the page and your AI say the count before anything is folded. Limits: a folded run's step details and observed values cannot be brought back; a workflow keeps at most 2000 summary lines.",
+      "Workflows page (Runs, Earlier), <code>/v1/workflows/:id/history</code>, <code>/v1/workflows/:id/history/fold</code>, <code>aimeat_workflow_history</code>, <code>aimeat_workflow_fold</code>"
+     ],
+     "plain": "What a workflow keeps of its runs A workflow keeps its 50 newest runs whole, its failed runs for 90 days and its 10 newest checks. An older run leaves one summary line: the day, the result, the duration, what it spent on AI and how many steps produced. When a run ends, at most three older runs are folded on their own; a workflow that already has more old runs than that waits for you, and the page and your AI say the count before anything is folded. Limits: a folded run's step details and observed values cannot be brought back; a workflow keeps at most 2000 summary lines. Workflows page (Runs, Earlier), /v1/workflows/:id/history, /v1/workflows/:id/history/fold, aimeat_workflow_history, aimeat_workflow_fold"
+    },
+    {
+     "slug": "g-8-workflow-versions",
+     "cells": [
+      "<strong>Workflow versions</strong>",
+      "Every save of a workflow keeps the version it replaced, 50 of them. See what each version changed (the steps, when it starts, the settings) and who saved it, read an earlier version whole, and restore one: it is saved again as the newest version, so nothing is lost. A save can name the version it read, and is refused when someone else saved meanwhile. A run records the version it ran. Limits: a workflow saved before versions were kept starts its history at its next save.",
+      "Workflows page (Versions), <code>/v1/workflows/:id/versions</code>, <code>/v1/workflows/:id/versions/:version/restore</code>, <code>PUT /v1/workflows/:id?expected_version=</code>, <code>aimeat_workflow_versions</code>, <code>aimeat_workflow_restore</code>, <code>aimeat_workflow_save</code> (<code>expected_version</code>)"
+     ],
+     "plain": "Workflow versions Every save of a workflow keeps the version it replaced, 50 of them. See what each version changed (the steps, when it starts, the settings) and who saved it, read an earlier version whole, and restore one: it is saved again as the newest version, so nothing is lost. A save can name the version it read, and is refused when someone else saved meanwhile. A run records the version it ran. Limits: a workflow saved before versions were kept starts its history at its next save. Workflows page (Versions), /v1/workflows/:id/versions, /v1/workflows/:id/versions/:version/restore, PUT /v1/workflows/:id?expected_version=, aimeat_workflow_versions, aimeat_workflow_restore, aimeat_workflow_save (expected_version)"
+    },
+    {
+     "slug": "g-8-workflow-branches-a-person-chooses",
+     "cells": [
+      "<strong>Workflow branches a person chooses</strong>",
+      "A step can carry a condition (<code>when</code>). When the condition does not hold, the step is skipped by choice: it is no failure, the steps that come only after it are skipped with it, and the run still ends done when the branch that was chosen produced. Use it for the steps a person's answer chooses between; a missing input stays a failure.",
+      "step <code>when</code> on <code>/v1/workflows/:id</code>, <code>aimeat_workflow_save</code>"
+     ],
+     "plain": "Workflow branches a person chooses A step can carry a condition (when). When the condition does not hold, the step is skipped by choice: it is no failure, the steps that come only after it are skipped with it, and the run still ends done when the branch that was chosen produced. Use it for the steps a person's answer chooses between; a missing input stays a failure. step when on /v1/workflows/:id, aimeat_workflow_save"
     },
     {
      "slug": "g-8-workflow-spending-limit",
@@ -5568,6 +5595,6 @@
  "outro": "AIMEAT Feature List. The node version and the day of the review are in the line under the title. The contract is <code>openapi.yaml</code>; the specification is AIMEAT Core 2026-12 (since 2026-12-03; Core 2026-11 from node 4.0.0, RFC v4.0 Core and Platform before it), and the Platform reference describes what the node builds on it; later changes are at <a href=\"/v1/changelog\">the change log</a>.",
  "counts": {
   "groups": 24,
-  "rows": 575
+  "rows": 578
  }
 }

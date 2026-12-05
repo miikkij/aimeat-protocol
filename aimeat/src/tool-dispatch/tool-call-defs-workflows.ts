@@ -7,6 +7,9 @@
  * @structure workflowTools[] -- the shell handler table, registered by tool-call.ts
  * @usage import { workflowTools } from './tool-call-defs-workflows.js';
  * @version-history
+ *   2026-12-05 -- aimeat_workflow_save forwards expected_version; aimeat_workflow_get answers version and
+ *     health; nine new tools, each a proxy over one REST route: aimeat_workflow_run_get, _versions,
+ *     _restore, _history, _fold, _preflight, _cancel, _rerun and _delete.
  *   2026-10-06 -- aimeat_workflow_save refuses propose and confirm_token by name instead of saving
  *     directly without them (secaudit 2026-10 follow-up, Part B).
  *   2026-09-27 -- Agent-facing texts use industry terms: door and surface became tool and interface (docs/coding-guidelines/shell-and-git.md).
@@ -31,7 +34,23 @@
  */
 import type { JsonObject, ConnectCliToolDefinition } from './tool-call-helpers.js';
 import type { ApiResponse } from './api-client.js';
-import { requiredString, optionalString, optionalArray, requiredRecord, optionalRecord } from './tool-call-helpers.js';
+import { requiredString, optionalString, optionalArray, requiredRecord, optionalRecord, optionalNumber, optionalBoolean } from './tool-call-helpers.js';
+
+/** The workflow id as a path segment. */
+const wfId = (input: JsonObject): string => encodeURIComponent(requiredString(input, 'id'));
+
+/** A required whole number, refused by name when it is missing. */
+function requiredNumber(input: JsonObject, key: string): number {
+    const n = optionalNumber(input, key);
+    if (n === undefined) throw new Error(`Missing required number field: ${key}`);
+    return n;
+}
+
+/** `?expected_version=N` for a save that names the version it read; empty when the caller gave none. */
+function expectedVersionQuery(input: JsonObject): string {
+    const v = optionalNumber(input, 'expected_version');
+    return v === undefined ? '' : `?expected_version=${encodeURIComponent(String(v))}`;
+}
 
 export const workflowTools: ConnectCliToolDefinition[] = [
     // ── Agent Workflows (shell-callable parity with the MCP + connector surfaces) ──
@@ -41,6 +60,7 @@ export const workflowTools: ConnectCliToolDefinition[] = [
         input: {
             id: { type: 'string', required: true, description: 'Workflow id (lowercase slug); existing id = update.' },
             definition: { type: 'object', required: true, description: 'The workflow descriptor.' },
+            expected_version: { type: 'number', description: 'The version you read (aimeat_workflow_get answers it as `version`). Given, the save lands only on that version; 0 means it must not exist yet.' },
         },
         // Propose-then-confirm is the node MCP's operator flow, and PUT /v1/workflows/:id takes the
         // definition as its whole body with no field for either. Refused by name rather than dropped,
@@ -48,23 +68,29 @@ export const workflowTools: ConnectCliToolDefinition[] = [
         // follow-up, Part B).
         handler: ({ client }, input) => input.propose !== undefined || input.confirm_token !== undefined
             ? Promise.resolve({ ok: false as const, error: { code: 'NOT_ON_THIS_SURFACE', message: 'propose and confirm_token run on the node\'s own MCP (the operator\'s propose-then-confirm flow). Here a workflow is saved directly: call again with id and definition only.' } })
-            : client.put(`/v1/workflows/${encodeURIComponent(requiredString(input, 'id'))}`, requiredRecord(input, 'definition')),
+            : client.put(`/v1/workflows/${encodeURIComponent(requiredString(input, 'id'))}${expectedVersionQuery(input)}`, requiredRecord(input, 'definition')),
     },
     {
         name: 'aimeat_workflow_get',
-        description: 'Inspect workflows. Omit id to list; pass an id for its definition + derived blueprint + recent runs.',
+        description: 'Inspect workflows. Omit id to list; pass an id for its definition (with `version`) + derived blueprint + recent runs + health.',
         input: { id: { type: 'string', description: 'Omit to list; pass for one workflow.' } },
         handler: async ({ client }, input) => {
             const id = optionalString(input, 'id');
             if (!id) return client.get('/v1/workflows');
             const enc = encodeURIComponent(id);
-            const [def, bp, runs] = await Promise.all([
+            const [def, bp, runs, health] = await Promise.all([
                 client.get(`/v1/workflows/${enc}`),
                 client.get(`/v1/workflows/${enc}/blueprint`),
                 client.get(`/v1/workflows/${enc}/runs`),
+                client.get(`/v1/workflows/${enc}/health`),
             ]);
             const recentRuns = (((runs.data as { runs?: unknown[] } | undefined)?.runs) ?? []).slice(0, 5);
-            return { ok: def.ok, data: { definition: def.data ?? def, blueprint: bp.ok === false ? null : (bp.data ?? null), recentRuns } } as ApiResponse;
+            const version = (def.data as { version?: number } | undefined)?.version;
+            return { ok: def.ok, data: {
+                definition: def.data ?? def, ...(typeof version === 'number' ? { version } : {}),
+                blueprint: bp.ok === false ? null : (bp.data ?? null), recentRuns,
+                health: health.ok === false ? null : (health.data ?? null),
+            } } as ApiResponse;
         },
     },
     {
@@ -116,6 +142,96 @@ export const workflowTools: ConnectCliToolDefinition[] = [
                 `/v1/workflows/${encodeURIComponent(workflowId)}/runs/${encodeURIComponent(requiredString(input, 'run_id'))}/steps/${encodeURIComponent(requiredString(input, 'step_id'))}/answer`,
                 body,
             );
+        },
+    },
+    // ── One REST route each. The route holds the scope check, the validation and every refusal. ──
+    {
+        // → GET /v1/workflows/:id/runs/:runId
+        name: 'aimeat_workflow_run_get',
+        description: 'Read one run of a workflow: its status, each step with its state, the version of the definition it ran and its reruns.',
+        input: {
+            id: { type: 'string', required: true, description: 'The workflow id.' },
+            run_id: { type: 'string', required: true, description: 'The run id.' },
+        },
+        handler: ({ client }, input) => client.get(`/v1/workflows/${wfId(input)}/runs/${encodeURIComponent(requiredString(input, 'run_id'))}`),
+    },
+    {
+        // → GET /v1/workflows/:id/versions (?version=N adds that version's definition)
+        name: 'aimeat_workflow_versions',
+        description: 'The current version of a workflow definition and the kept earlier ones, newest first, each with what it changed. Pass version to get that version\'s whole definition as well.',
+        input: {
+            id: { type: 'string', required: true, description: 'The workflow id.' },
+            version: { type: 'number', description: 'A kept version whose whole definition to add to the answer.' },
+        },
+        handler: ({ client }, input) => {
+            const version = optionalNumber(input, 'version');
+            return client.get(`/v1/workflows/${wfId(input)}/versions${version === undefined ? '' : `?version=${encodeURIComponent(String(version))}`}`);
+        },
+    },
+    {
+        // → POST /v1/workflows/:id/versions/:version/restore
+        name: 'aimeat_workflow_restore',
+        description: 'Save an earlier version of a workflow definition again as the newest one. The version in force now stays in the history.',
+        input: {
+            id: { type: 'string', required: true, description: 'The workflow id.' },
+            version: { type: 'number', required: true, description: 'The kept version to save again.' },
+        },
+        handler: ({ client }, input) => client.post(`/v1/workflows/${wfId(input)}/versions/${encodeURIComponent(String(requiredNumber(input, 'version')))}/restore`, {}),
+    },
+    {
+        // → GET /v1/workflows/:id/history
+        name: 'aimeat_workflow_history',
+        description: 'The summary lines of a workflow\'s older runs, what it keeps, and how many stored runs a fold would take now (foldable).',
+        input: { id: { type: 'string', required: true, description: 'The workflow id.' } },
+        handler: ({ client }, input) => client.get(`/v1/workflows/${wfId(input)}/history`),
+    },
+    {
+        // → POST /v1/workflows/:id/history/fold
+        name: 'aimeat_workflow_fold',
+        description: 'Fold every stored run a workflow no longer keeps whole into a summary line and delete the run records. Cannot be undone.',
+        input: { id: { type: 'string', required: true, description: 'The workflow id.' } },
+        handler: ({ client }, input) => client.post(`/v1/workflows/${wfId(input)}/history/fold`, {}),
+    },
+    {
+        // → GET /v1/workflows/:id/preflight
+        name: 'aimeat_workflow_preflight',
+        description: 'What a run of this workflow would do if it started now, without starting anything.',
+        input: { id: { type: 'string', required: true, description: 'The workflow id.' } },
+        handler: ({ client }, input) => client.get(`/v1/workflows/${wfId(input)}/preflight`),
+    },
+    {
+        // → POST /v1/workflows/:id/runs/:runId/cancel
+        name: 'aimeat_workflow_cancel',
+        description: 'Stop a workflow run that is in flight. Its open steps are skipped; work already given to an agent is left as it is.',
+        input: {
+            id: { type: 'string', required: true, description: 'The workflow id.' },
+            run_id: { type: 'string', required: true, description: 'The run to stop.' },
+        },
+        handler: ({ client }, input) => client.post(`/v1/workflows/${wfId(input)}/runs/${encodeURIComponent(requiredString(input, 'run_id'))}/cancel`, {}),
+    },
+    {
+        // → POST /v1/workflows/:id/runs/:runId/steps/:stepId/rerun
+        name: 'aimeat_workflow_rerun',
+        description: 'Continue a workflow run that ended partial from the step that failed, in the same run and under the same spending limit.',
+        input: {
+            id: { type: 'string', required: true, description: 'The workflow id.' },
+            run_id: { type: 'string', required: true, description: 'The run that ended partial.' },
+            step_id: { type: 'string', required: true, description: 'The step that failed.' },
+        },
+        handler: ({ client }, input) => client.post(
+            `/v1/workflows/${wfId(input)}/runs/${encodeURIComponent(requiredString(input, 'run_id'))}/steps/${encodeURIComponent(requiredString(input, 'step_id'))}/rerun`, {}),
+    },
+    {
+        // → DELETE /v1/workflows/:id (?with_runs=true removes its runs and their summary lines)
+        name: 'aimeat_workflow_delete',
+        description: 'Delete a workflow, its trigger and its schedule. Cannot be undone. with_runs: true removes its runs and their summary lines too.',
+        input: {
+            id: { type: 'string', required: true, description: 'The workflow id.' },
+            with_runs: { type: 'boolean', description: 'Remove the workflow\'s runs and their summary lines too. Default false.' },
+        },
+        handler: ({ client }, input) => {
+            const withRuns = optionalBoolean(input, 'with_runs');
+            return client.delete(`/v1/workflows/${wfId(input)}${withRuns === undefined ? '' : `?with_runs=${withRuns ? 'true' : 'false'}`}`);
         },
     },
     {

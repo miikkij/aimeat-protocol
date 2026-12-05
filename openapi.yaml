@@ -72543,11 +72543,16 @@ paths:
       security:
         - BearerAuth: []
       parameters:
+        - name: with_runs
+          in: query
+          required: false
+          schema: { type: boolean }
+          description: When true, also drop the workflow's run records and the summary lines of its folded runs.
         - name: withRuns
           in: query
           required: false
           schema: { type: boolean }
-          description: When true, also drop the workflow's run records.
+          description: The older spelling of `with_runs`, still read.
       responses:
         '200':
           description: Workflow deleted
@@ -72930,10 +72935,17 @@ paths:
         it: `{ stepsAdded, stepsRemoved, stepsChanged, trigger, settings }` (step ids, whether the
         trigger changed, and the names of the settings that differ); it is null for the oldest
         version kept. A workflow saved before versions were kept has its version number and starts
-        its history at its next save. Requires `workflow:read`.
+        its history at its next save. With `version` the answer also has that kept version's whole
+        definition as `definition` (and `version`). Requires `workflow:read`.
       tags: [Workflows]
       security:
         - BearerAuth: []
+      parameters:
+        - name: version
+          in: query
+          required: false
+          schema: { type: integer, minimum: 1 }
+          description: A kept version whose whole definition to add to the answer. 404 with `error.details.kept` when it is not kept.
       responses:
         '200':
           description: The versions, newest first
@@ -72941,35 +72953,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/AimeatEnvelope' }
         '404':
-          description: Workflow not found
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/AimeatEnvelope' }
-  /v1/workflows/{id}/versions/{version}:
-    parameters:
-      - name: id
-        in: path
-        required: true
-        schema: { type: string }
-      - name: version
-        in: path
-        required: true
-        schema: { type: integer, minimum: 1 }
-    get:
-      operationId: getWorkflowVersion
-      summary: One kept version of a workflow definition
-      description: The whole definition as it was at that version, with `version`. Requires `workflow:read`.
-      tags: [Workflows]
-      security:
-        - BearerAuth: []
-      responses:
-        '200':
-          description: The definition at that version
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/AimeatEnvelope' }
-        '404':
-          description: Workflow not found, or the version is not kept
+          description: Workflow not found, or the named version is not kept
           content:
             application/json:
               schema: { $ref: '#/components/schemas/AimeatEnvelope' }
