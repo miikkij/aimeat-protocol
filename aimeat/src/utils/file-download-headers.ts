@@ -36,11 +36,14 @@
  *   - isInlineSafeFileType() -- the allowlist, as a predicate
  *   - setStoredFileHeaders() -- sets Content-Type, nosniff, Content-Disposition and the CSP
  *   - setStoredImageHeaders() -- the same for a door that serves only a picture, typed by its bytes
+ *   - attachmentDisposition() -- the Content-Disposition of a download a route renders itself
  * @usage
  *   import { setStoredFileHeaders } from '../utils/file-download-headers.js';
  *   setStoredFileHeaders(res, file);       // then Content-Length / Content-Range / Cache-Control
  *   res.end(file.data);
  * @version-history
+ *   v1.3.0 -- 2026-12-05 -- attachmentDisposition(): a PDF a route renders (an invoice, a quote)
+ *     is saved under the name its service gives it (utils/document-file-name.ts), Finnish letters whole.
  *   v1.2.2 -- 2026-10-25 -- secaudit2026oct22: a stored type that is not one MIME type (a
  *     comma-separated list, no subtype) is served as an application/octet-stream attachment;
  *     isSingleMimeType() added. A clean single type is served as before.
@@ -154,6 +157,14 @@ function dispositionValue(disposition: 'inline' | 'attachment', filename: string
     const ascii = filename.replace(/[^\x20-\x7E]/g, '_').replace(/["\\]/g, '_');
     const utf8 = encodeURIComponent(filename).replace(/['()*]/g, c => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
     return `${disposition}; filename="${ascii}"; filename*=UTF-8''${utf8}`;
+}
+
+/**
+ * The `Content-Disposition` value of a download a route makes itself (a rendered PDF, an export):
+ * `attachment` with the name in both forms, so a name with Finnish letters arrives whole.
+ */
+export function attachmentDisposition(filename: string): string {
+    return dispositionValue('attachment', safeDownloadName(filename));
 }
 
 /**

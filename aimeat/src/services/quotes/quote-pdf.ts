@@ -11,14 +11,17 @@
  *   (services/docsign), so a sent quote renders to the same bytes on every call: the creation date
  *   is the time the quote was sent, and nothing else in the file depends on the clock. A draft has
  *   no number and no dates yet and renders as a preview, marked as one.
- * @structure renderQuotePdf(quote) · quoteFileName(quote)
+ * @structure renderQuotePdf(quote) · quoteFileName(quote) · quoteSaveName(quote)
  * @usage const pdf = await renderQuotePdf(quote); // Buffer
  * @version-history
+ *   v1.1.0 — 2026-12-05 — quoteSaveName(): the name a download is saved under says the kind, the
+ *     number, the title and the seller; a draft's says the day. The mail attachment keeps its name.
  *   v1.0.0 — 2026-12-05 — Initial (NextGen 2026-12 #10, wish-tarjouksesta-maksuun-yhten-ketjuna).
  */
 import PDFDocument from 'pdfkit';
 import type { QuoteRecord } from '../../models/quote-schemas.js';
-import { euros, percentLabel, quantityLabel, finDate } from '../finance/invoice-pdf.js';
+import { euros, percentLabel, quantityLabel, finDate, localDay } from '../finance/invoice-pdf.js';
+import { documentFileName } from '../../utils/document-file-name.js';
 
 const M = 50;          // page margin
 const W = 495;         // usable width (A4 595 − 2×50)
@@ -26,6 +29,17 @@ const W = 495;         // usable width (A4 595 − 2×50)
 /** The file name the PDF travels under. */
 export function quoteFileName(q: QuoteRecord): string {
   return `tarjous-${q.quoteNumber ?? 'luonnos'}.pdf`;
+}
+
+/**
+ * The name a person saves the PDF under, in the document's language (Finnish): a sent quote is
+ * "Tarjous T-0001 <title> <seller>", a draft "Tarjousluonnos <title> <the day it was made>", since a
+ * draft has no number and changes until it is sent. A quote with no title names the buyer.
+ */
+export function quoteSaveName(q: QuoteRecord, now: Date = new Date()): string {
+  const what = q.title?.trim() || q.buyer.name;
+  if (!q.quoteNumber) return documentFileName(['Tarjousluonnos', what, localDay(now)], 'pdf');
+  return documentFileName(['Tarjous', q.quoteNumber, what, q.seller.name], 'pdf');
 }
 
 /** Renders the quote as an A4 PDF. A sent quote renders to the same bytes on every call. */

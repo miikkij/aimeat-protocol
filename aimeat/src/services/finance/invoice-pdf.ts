@@ -9,11 +9,14 @@
  *   Standard Helvetica covers ä/ö (WinAnsi); money and dates render in Finnish locale.
  * @usage const pdf = await renderInvoicePdf(invoice); // Buffer
  * @version-history
+ *   v1.1.0 — 2026-12-05 — invoiceSaveName() and localDay(): the name a download is saved under says
+ *     the kind, the number and the buyer. The mail attachment keeps its name.
  *   v1.0.0 — 2026-08-06 — Company-in-a-box phase 2.
  */
 import PDFDocument from 'pdfkit';
 import type { InvoiceRecord } from '../../models/finance-schemas.js';
 import { FinanceError } from './errors.js';
+import { documentFileName } from '../../utils/document-file-name.js';
 
 export function euros(minor: number): string {
   const sign = minor < 0 ? '-' : '';
@@ -38,6 +41,23 @@ export function finDate(isoDate: string | null): string {
   if (!isoDate) return '';
   const [y, m, d] = isoDate.split('-');
   return `${Number(d)}.${Number(m)}.${y}`;
+}
+
+/** A day as YYYY-MM-DD in the node's own time zone: the form a file name sorts by. */
+export function localDay(at: Date): string {
+  return `${at.getFullYear()}-${String(at.getMonth() + 1).padStart(2, '0')}-${String(at.getDate()).padStart(2, '0')}`;
+}
+
+/**
+ * The name a person saves the PDF under, in the document's language (Finnish): "Lasku 2026-3
+ * <buyer>", a credit note "Hyvityslasku …". An invoice has no title, so the buyer says which one it
+ * is; the seller is the person who saves it, and two company names in a row would not say which is
+ * which. A draft has no number, so its name says the day it was made: "Laskuluonnos <buyer> 2026-12-05".
+ */
+export function invoiceSaveName(inv: InvoiceRecord, now: Date = new Date()): string {
+  const kind = inv.type === 'credit_note' ? 'Hyvityslasku' : 'Lasku';
+  if (!inv.invoiceNumber) return documentFileName([`${kind}luonnos`, inv.buyer.name, localDay(now)], 'pdf');
+  return documentFileName([kind, inv.invoiceNumber, inv.buyer.name], 'pdf');
 }
 
 const M = 50;          // page margin

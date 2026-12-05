@@ -15,6 +15,8 @@
  * @structure sendErr mapper · financeRouter (invoice endpoints)
  * @usage app.use(financeRouter(config, storage)) in routes-loader
  * @version-history
+ *   v1.2.1 — 2026-12-05 — The invoice PDF is saved under a name that says what it is ("Lasku 2026-3
+ *     <buyer>.pdf", a credit note "Hyvityslasku …"), sent with the RFC 5987 form.
  *   v1.2.0 — 2026-12-05 — A send by anything but the owner in person waits for the owner unless the owner
  *     allowed it: POST .../send and POST /v1/finance/invoices with `send` answer 202 with
  *     `waiting_for_owner`. GET and PUT /v1/finance/settings (the PUT by the owner in person),
@@ -47,7 +49,8 @@ import { findBuyers } from '../services/finance/buyer-lookup.js';
 import { mailInvoice } from '../services/finance/invoice-mail.js';
 import { OutboundError } from '../services/outbound/outbound-service.js';
 import { buildFinvoiceXml } from '../services/finance/finvoice.js';
-import { renderInvoicePdf } from '../services/finance/invoice-pdf.js';
+import { renderInvoicePdf, invoiceSaveName } from '../services/finance/invoice-pdf.js';
+import { attachmentDisposition } from '../utils/file-download-headers.js';
 import { resolveFinanceOwner } from '../services/finance/accountant-access.js';
 import { CompanyError } from '../services/company/company-service.js';
 
@@ -324,7 +327,7 @@ export function financeRouter(config: AimeatConfig, storage: Storage): Router {
       const inv = await requireOwnInvoice(storage, await resolveFinanceOwner(config, storage, req), req.params.id as string);
       const pdf = await renderInvoicePdf(inv);
       res.setHeader('Content-Type', 'application/pdf');
-      res.setHeader('Content-Disposition', `attachment; filename="lasku-${inv.invoiceNumber}.pdf"`);
+      res.setHeader('Content-Disposition', attachmentDisposition(invoiceSaveName(inv)));
       res.send(pdf);
     } catch (e) {
       if (!sendErr(res, config, e)) throw e;

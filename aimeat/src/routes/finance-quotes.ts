@@ -21,6 +21,8 @@
  *   invoice, pdf) · reminders (GET, PUT settings, PUT :invoiceId, POST :invoiceId/send, DELETE :invoiceId)
  * @usage app.use(financeQuotesRouter(config, storage)) in routes-loader
  * @version-history
+ *   v1.0.1 — 2026-12-05 — The quote PDF is saved under a name that says what it is
+ *     ("Tarjous T-0001 <title> <seller>.pdf"), sent with the RFC 5987 form for its Finnish letters.
  *   v1.0.0 — 2026-12-05 — Initial (NextGen 2026-12 #10, wish-tarjouksesta-maksuun-yhten-ketjuna).
  */
 import { Router, type Request, type Response } from 'express';
@@ -35,6 +37,7 @@ import { emitChange } from '../services/event-bus.js';
 import { FinanceError } from '../services/finance/errors.js';
 import { CompanyError } from '../services/company/company-service.js';
 import { deleteQuoteDraft } from '../services/quotes/quote-service.js';
+import { attachmentDisposition } from '../utils/file-download-headers.js';
 import {
   draftQuote, patchQuote, listQuotePage, readQuote, sendQuote, mailQuote, declineQuoteSend, quoteToInvoice, quotePdf,
   QuoteDraftSchema, QuoteChangeSchema,
@@ -191,7 +194,7 @@ export function financeQuotesRouter(config: AimeatConfig, storage: Storage): Rou
     try {
       const { pdf, name } = await quotePdf(deps, resolve(req), req.params.id as string);
       res.setHeader('Content-Type', 'application/pdf');
-      res.setHeader('Content-Disposition', `attachment; filename="${name}"`);
+      res.setHeader('Content-Disposition', attachmentDisposition(name));
       res.send(pdf);
     } catch (e) {
       if (!sendErr(res, e)) throw e;

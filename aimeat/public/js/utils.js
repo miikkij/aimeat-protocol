@@ -18,8 +18,11 @@ import { relative } from '/js/format.js';
  *   - sanitizeHtml: strip to a safe tag/attribute whitelist
  *   - copyToClipboard/generateStars/handleImgError: clipboard, background stars, image error placeholder
  *   - downloadBlob/toCsvBlob: hand the viewer a file the page built, and build a CSV Excel can read
+ *   - downloadNameOf: the name the node gave a fetched file (its Content-Disposition)
  *
  * @version-history
+ *   v1.4.0 — 2026-12-05 — downloadNameOf(): a file fetched with the session's token is saved under the
+ *     name the node gave it, so a quote or an invoice PDF is not saved as "tarjous.pdf".
  *   v1.3.0 — 2026-11-02 — detectLocale: a browser that lists Finnish anywhere gets Finnish, and a stored
  *     language counts only as a person's pick, not as what an earlier load detected (Jouni, 2.11).
  *   v1.2.0 — 2026-10-29 — detectLocale reads the node's own language (window.__SITE.defaultLocale)
@@ -265,6 +268,26 @@ export function downloadBlob(blob, filename) {
   a.click();
   a.remove();
   URL.revokeObjectURL(url);
+}
+
+/**
+ * The name the node gave a fetched file. A page that fetches a file with the session's token and
+ * hands it over with downloadBlob() has to name it, and the node already did: the answer's
+ * Content-Disposition holds the name, in the RFC 5987 form (`filename*=UTF-8''…`) when it has
+ * letters outside ASCII. `fallback` is used when the answer names nothing.
+ * @param {Response} response
+ * @param {string} fallback
+ * @returns {string}
+ */
+export function downloadNameOf(response, fallback) {
+  const said = response?.headers?.get?.('Content-Disposition') || '';
+  const wide = /filename\*\s*=\s*UTF-8''([^;]+)/i.exec(said);
+  if (wide) {
+    // A name that is not valid percent-encoding falls through to the plain form.
+    try { return decodeURIComponent(wide[1].trim()); } catch (err) { swallowed('utils: download name', err); }
+  }
+  const plain = /filename\s*=\s*"([^"]+)"/i.exec(said) || /filename\s*=\s*([^;]+)/i.exec(said);
+  return plain ? plain[1].trim() : fallback;
 }
 
 /**

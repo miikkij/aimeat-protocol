@@ -54,7 +54,7 @@ import {
   createQuoteDraft, updateQuoteDraft, requireOwnQuote, applyExpiry, markQuoteSent, saveQuote,
   markQuoteAccepted, invoiceDraftFromQuote, quoteAcceptable,
 } from './quote-service.js';
-import { renderQuotePdf, quoteFileName } from './quote-pdf.js';
+import { renderQuotePdf, quoteFileName, quoteSaveName } from './quote-pdf.js';
 
 // ── Body schemas ─────────────────────────────────────────────────────────────
 
@@ -340,7 +340,9 @@ export async function quoteToInvoice(deps: FinanceDeps, ownerGhii: string, id: s
 /** The quote's PDF, for its owner. A draft renders as a preview. */
 export async function quotePdf(deps: FinanceDeps, ownerGhii: string, id: string): Promise<{ pdf: Buffer; name: string }> {
   const q = await requireOwnQuote(deps.storage, ownerGhii, id);
-  return { pdf: await renderQuotePdf(q), name: quoteFileName(q) };
+  // The owner saves the file: its name says what it is (quoteSaveName). The mail attachment and the
+  // signing request keep quoteFileName.
+  return { pdf: await renderQuotePdf(q), name: quoteSaveName(q) };
 }
 
 // ── Acceptance through the link ──────────────────────────────────────────────

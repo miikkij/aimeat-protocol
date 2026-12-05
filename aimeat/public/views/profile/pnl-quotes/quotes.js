@@ -15,6 +15,8 @@
  * @structure stateOf · sentenceOf · QuoteActions · NewQuote · QuotesSection
  * @usage html`<${QuotesSection} num="05" showToast=${showToast} />`
  * @version-history
+ *   v1.0.1 — 2026-12-05 — The PDF is saved under the name the node gives it (the kind, the number,
+ *     the title, the seller; a draft's day), read from the answer; it was saved as "tarjous.pdf".
  *   v1.0.0 — 2026-12-05 — Initial (NextGen 2026-12 #10, wish-tarjouksesta-maksuun-yhten-ketjuna).
  */
 import { h } from 'preact';
@@ -25,6 +27,7 @@ import { getLocale } from '/js/i18n.js';
 import { apiGet, apiPost, apiDelete } from '/js/api.js';
 import { authHeaders } from '/js/services/auth.js';
 import { swallowed } from '/js/swallowed.js';
+import { downloadNameOf } from '/js/utils.js';
 import { PageSection } from '/components/PageSection.js';
 import { List, Row, Name, Num, Cell, Doors, RowOpen } from '/components/List.js';
 import { Card } from '/components/Card.js';
@@ -72,7 +75,8 @@ const nameOf = (q) => (q.quoteNumber ? `${q.quoteNumber}, ${q.title}` : q.title)
 async function downloadPdf(q) {
   const res = await fetch(`/v1/finance/quotes/${q.id}/pdf`, { headers: authHeaders() });
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  downloadBlob(await res.blob(), `${q.quoteNumber || 'tarjous'}.pdf`);
+  // The node names the file ("Tarjous T-0001 <title> <seller>.pdf"); the fallback is for an answer with no name.
+  downloadBlob(await res.blob(), downloadNameOf(res, `Tarjous ${q.quoteNumber || q.title || ''}`.trim() + '.pdf'));
 }
 
 /** What a person does with one quote: the opened row's panel. */

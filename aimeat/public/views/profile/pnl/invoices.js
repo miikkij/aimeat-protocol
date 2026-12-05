@@ -16,6 +16,8 @@
  * @structure euros · day · stateOf · sentenceOf · why · nameOf · InvoiceActions · NewInvoice · InvoicesSection
  * @usage html`<${InvoicesSection} num="04" showToast=${showToast} />`
  * @version-history
+ *   v1.0.1 — 2026-12-05 — The PDF is saved under the name the node gives it ("Lasku 2026-3 <buyer>.pdf",
+ *     a credit note "Hyvityslasku …"), read from the answer; it was saved as "<number>.pdf".
  *   v1.0.0 — 2026-12-05 — Initial (NextGen 2026-12 #5, wish-peppol-verkkolasku-chatista).
  */
 import { h } from 'preact';
@@ -27,6 +29,7 @@ import { apiGet, apiPost, apiPut, apiDelete } from '/js/api.js';
 import { authHeaders } from '/js/services/auth.js';
 import { date as formatDate } from '/js/format.js';
 import { swallowed } from '/js/swallowed.js';
+import { downloadBlob, downloadNameOf } from '/js/utils.js';
 import { PageSection } from '/components/PageSection.js';
 import { List, Row, Name, Num, Cell, Doors, RowOpen } from '/components/List.js';
 import { Card } from '/components/Card.js';
@@ -117,12 +120,8 @@ function nameOf(inv) {
 async function downloadPdf(inv) {
   const res = await fetch(`/v1/finance/invoices/${inv.id}/pdf`, { headers: authHeaders() });
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(await res.blob());
-  a.download = `${inv.invoiceNumber || inv.id}.pdf`;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
+  // The node names the file ("Lasku 2026-3 <buyer>.pdf"); the fallback is for an answer with no name.
+  downloadBlob(await res.blob(), downloadNameOf(res, `Lasku ${inv.invoiceNumber || inv.id}.pdf`));
 }
 
 /** What a person does with one invoice: the opened row's panel. */
