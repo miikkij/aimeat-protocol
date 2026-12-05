@@ -24,6 +24,8 @@
  *   - SsoTab (default) — the read, the empty/connected branch, and the per-company detail
  * @usage Mounted by the admin dashboard tab router (views/admin.js).
  * @version-history
+ *   v3.1.0 — 2026-12-05 — Section 05, Agents visible to the security team (sso-tab.agents-visible.js),
+ *     in both branches; the page also reads again when an agent changes.
  *   v3.0.0 — 2026-09-27 — Library components only (the admin pages on the shared set): Section,
  *     Beside, SettingBox with the paste as a Code block, the copy as an Action. The page writes no
  *     class; the page sheet admin-sso.css goes.
@@ -54,6 +56,7 @@ import { Nothing, RightNow } from './sso-tab.now.js';
 import { BeforeYouStart, Organisations } from './sso-tab.list.js';
 import { ConnectionDetail } from './sso-tab.detail.js';
 import { buildSsoPrompt } from './sso-tab.prompt.js';
+import { AgentsVisible } from './sso-tab.agents-visible.js';
 
 const S = (key, params) => t('admin.sso.' + key, params);
 
@@ -105,7 +108,8 @@ export default function SsoTab() {
   useEffect(() => { load(); }, [load]);
   // A connection is configuration, and so are both switches: one of them moving on the Config page
   // changes every verdict on this one.
-  useEffect(() => onLiveUpdate(['config', 'features'], () => load()), [load]);
+  // An agent that was made, stopped or removed moves the last event sent and the example entry (section 05).
+  useEffect(() => onLiveUpdate(['config', 'features', 'agents'], () => load()), [load]);
 
   /** The one write this page's list makes. Refused outright while the node is frozen. */
   const create = useCallback(async (body) => {
@@ -149,6 +153,7 @@ export default function SsoTab() {
       <${Nothing} node=${node} onConnect=${() => toSection('02')} />
       <${BeforeYouStart} node=${node} onCreate=${create} busy=${busy} />
       <${AskAi} node=${node} count=${0} />
+      <${AgentsVisible} data=${data} confirm=${confirm} showErr=${showErr} onChanged=${load} />
       <${ConfirmUI} />
     <//>`;
   }
@@ -158,6 +163,7 @@ export default function SsoTab() {
     <${RightNow} data=${data} onConnect=${() => toSection('02')} toSection=${toSection} />
     <${Organisations} data=${data} onOpen=${setSelected} onCreate=${create} busy=${busy} />
     <${AskAi} node=${node} count=${connections.length} />
+    <${AgentsVisible} data=${data} confirm=${confirm} showErr=${showErr} onChanged=${load} />
     <${ConfirmUI} />
   <//>`;
 }
