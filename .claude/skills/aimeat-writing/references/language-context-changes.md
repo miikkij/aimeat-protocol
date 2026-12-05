@@ -343,3 +343,10 @@ newest at the top.
   service* / *tekoälypalvelu* / *servicio de IA* for the services it asks. The plan's working word
   *vastauspalvelu* is not used: in Finnish it is a telephone answering service. No cold reader has
   read them yet.
+- **2026-12-05**: the privacy proof (wish-tietosuojatodiste-selke-ll-kielell-miss-tiedot-ovat-ja-pysyi):
+  *privacy proof* / *tietosuojatodiste* / *constancia de privacidad*, and the proof's five words for
+  where a call was processed (EU, United States, Any country, On the server's own machine, Region not
+  recorded, with their Finnish and Spanish). Spanish *constancia* is this writer's choice over
+  *prueba*, which reads as a test, and *certificado*, which claims more than the proof states; no
+  Spanish reader has confirmed it. The proof's sentences (`privacyProof.doc.*`) wait for a lawyer's
+  reading before the first customer gets one. No cold reader has read them yet.
