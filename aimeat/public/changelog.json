@@ -4,6 +4,22 @@
     {
       "date": "2026-12-05",
       "kind": "feature",
+      "id": "2026-12-05-get-apps-asks-which-install-an-app-works-with",
+      "highlight": false,
+      "audience": ["user"],
+      "title": { "en": "Get apps asks which install an app works with", "fi": "Hanki sovelluksia kysyy, minkä asennuksen kanssa sovellus toimii" },
+      "body": {
+        "en": "When you have the same product installed for two companies, the page asks by the install's name whose data the new app uses.",
+        "fi": "Kun sinulla on sama tuote asennettuna kahdelle yritykselle, sivu kysyy asennuksen nimellä, kumman tietoja uusi sovellus käyttää."
+      },
+      "summary": {
+        "en": "With a product installed twice, Get apps asks by the install's name which one a new app uses.",
+        "fi": "Kun tuote on asennettu kahdesti, Hanki sovelluksia kysyy asennuksen nimellä, kumpaa uusi sovellus käyttää."
+      }
+    },
+    {
+      "date": "2026-12-05",
+      "kind": "feature",
       "id": "2026-12-05-one-shared-service-for-apps-sold-together",
       "highlight": false,
       "audience": ["user", "developer"],
