@@ -111,10 +111,12 @@ const day = (iso) => (iso ? date(iso) : '');
 
 /** The span an export was asked for, in words. */
 function spanWords(from, to) {
-  // `to` is exclusive: the last day in the span is the one before it.
-  if (from && to) return ax('span.both', { from: day(from), to: day(to) });
+  // `to` is exclusive: the last moment inside the span is the one before it, so a span that ends at
+  // the start of 1 January reads as ending on 31 December.
+  const last = to ? day(new Date(Date.parse(to) - 1).toISOString()) : '';
+  if (from && to) return ax('span.both', { from: day(from), to: last });
   if (from) return ax('span.from', { from: day(from) });
-  if (to) return ax('span.to', { to: day(to) });
+  if (to) return ax('span.to', { to: last });
   return ax('span.all');
 }
 
