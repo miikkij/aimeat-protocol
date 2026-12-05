@@ -6,6 +6,8 @@
  *   and apply a migration to an instance (replace/skip/custom/install_new actions).
  *   Extracted from src/routes/instances.ts to satisfy max-file-lines.
  * @version-history
+ *   v1.9.1 — 2026-12-05 — The update and apply-migration take `dependency_instances` (which copy of a named
+ *     package to use when there is more than one); 409 DEPENDENCY_CHOICE_NEEDED carries `choices`.
  *   v1.9.0 — 2026-12-05 — The routes take the federation peers, so an update or a migration can fetch a
  *     package the target version names in `expects.packages` (package-dependencies.ts).
  *   v1.8.0 — 2026-10-31 — migration-prompt answers 402 PURCHASE_REQUIRED for a package its author sells
@@ -223,13 +225,13 @@ export function registerMigrationRoutes(
     const id = req.params.id as string;
     const owner = req.auth!.owner;
     const ownerGaii = await resolveGhii(storage, owner, config);
-    const { targetVersion, components: migrationActions } = req.body ?? {};
+    const { targetVersion, components: migrationActions, dependency_instances: dependencyInstances } = req.body ?? {};
 
     const out = await migrateOrRequest({ storage, config, peers }, callerOf(req, owner, ownerGaii),
-      { instanceId: id, targetVersion, actions: migrationActions });
+      { instanceId: id, targetVersion, actions: migrationActions, ...(dependencyInstances !== undefined ? { dependencyInstances } : {}) });
 
     if (!out.ok) {
-      res.status(out.status).json(error(config.nodeId, out.code, out.message));
+      res.status(out.status).json(error(config.nodeId, out.code, out.message, out.status, 'choices' in out && out.choices ? { choices: out.choices } : undefined));
       return;
     }
     if ('kind' in out) {
@@ -260,10 +262,10 @@ export function registerMigrationRoutes(
     const owner = req.auth!.owner;
     const ownerGaii = await resolveGhii(storage, owner, config);
     const out = await updateOrRequest({ storage, config, peers }, callerOf(req, owner, ownerGaii),
-      { instanceId: id, dryRun: req.body?.dry_run === true });
+      { instanceId: id, dryRun: req.body?.dry_run === true, ...(req.body?.dependency_instances !== undefined ? { dependencyInstances: req.body.dependency_instances } : {}) });
 
     if (!out.ok) {
-      res.status(out.status).json(error(config.nodeId, out.code, out.message));
+      res.status(out.status).json(error(config.nodeId, out.code, out.message, out.status, 'choices' in out && out.choices ? { choices: out.choices } : undefined));
       return;
     }
     if ('kind' in out) {

@@ -31,6 +31,7 @@
  *   const out = await installOrRequest({ storage, config, scheduler }, caller, { groupId, label });
  *   if (out.ok && out.kind === 'requested') res.status(202).json(success(nodeId, requestedBody(out)));
  * @version-history
+ *   v1.5.3 — 2026-12-05 — A request keeps the install's `dependencyInstances`, and the approval installs with them.
  *   v1.5.2 — 2026-12-05 — RequestDeps carries `peers`, for a package named in `expects.packages` that an
  *     install or an update fetches first (package-dependencies.ts).
  *   v1.5.1 — 2026-11-02 — The approval's account event is awaited before the answer (CI's flaky R9).
@@ -171,6 +172,10 @@ async function fileFrom(
     return { ok: true, kind: 'requested', request: filed.request, alreadyWaiting: filed.alreadyWaiting };
 }
 
+/** A `{ string: string }` object, as the install already checked `dependencyInstances` to be. */
+const isStringMap = (v: unknown): v is Record<string, string> =>
+    !!v && typeof v === 'object' && !Array.isArray(v) && Object.values(v as Record<string, unknown>).every(x => typeof x === 'string');
+
 /** The parts that write into the owner's memory: record sets, and skills (the skill registry is memory). */
 const writesMemory = (type: string | undefined): boolean => type === 'memory' || type === 'skill';
 const memoryIdsOf = (pkg: PackageRecord): string[] => pkg.components.filter(c => writesMemory(c.type)).map(c => c.id);
@@ -196,6 +201,7 @@ export async function installOrRequest(
         ...(input.mode === 'managed' ? { mode: 'managed' as const } : {}),
         ...(input.config && typeof input.config === 'object' ? { config: input.config as Record<string, unknown> } : {}),
         ...(typeof input.grantApps === 'boolean' ? { grantApps: input.grantApps } : {}),
+        ...(isStringMap(input.dependencyInstances) ? { dependencyInstances: input.dependencyInstances } : {}),
     };
     return fileFrom(deps, caller, 'install', requester, out.missing, out.target, null, options, memoryIdsOf(out.target));
 }
@@ -218,13 +224,14 @@ async function withAppGrants<T extends { instance: PackageInstanceRecord; ownPac
 
 /** Update a whole installed copy, or file a request when the new version needs words the caller lacks. */
 export async function updateOrRequest(
-    deps: RequestDeps, caller: PackageActCaller, input: { instanceId: string; dryRun?: boolean },
+    deps: RequestDeps, caller: PackageActCaller, input: { instanceId: string; dryRun?: boolean; dependencyInstances?: unknown },
 ): Promise<InstanceUpdateResult | RequestedAnswer | InstallRequestFail> {
     const out = await updateInstanceToLatest(deps, caller, input);
     if (out.ok || !out.missing?.length || !out.target || !out.instance) return out;
     const requester = requesterOf(caller, deps.config.nodeId);
     if (!requester) return out;
-    return fileFrom(deps, caller, 'update', requester, out.missing, out.target, out.instance, {}, memoryIdsOf(out.target));
+    return fileFrom(deps, caller, 'update', requester, out.missing, out.target, out.instance,
+        isStringMap(input.dependencyInstances) ? { dependencyInstances: input.dependencyInstances } : {}, memoryIdsOf(out.target));
 }
 
 /** Apply a migration, or file a request carrying its actions when it needs words the caller lacks. */
@@ -241,7 +248,8 @@ export async function migrateOrRequest(
         .map(a => ({ componentId: a.componentId, action: a.action, ...(typeof a.content === 'string' ? { content: a.content } : {}) }));
     const types = new Map([...out.instance.installedComponents.map(c => [c.componentId, c.type] as const), ...out.target.components.map(c => [c.id, c.type] as const)]);
     const memoryParts = actions.filter(a => a.action !== 'skip' && writesMemory(types.get(a.componentId))).map(a => a.componentId);
-    return fileFrom(deps, caller, 'migrate', requester, out.missing, out.target, out.instance, { actions }, memoryParts);
+    return fileFrom(deps, caller, 'migrate', requester, out.missing, out.target, out.instance,
+        { actions, ...(isStringMap(input.dependencyInstances) ? { dependencyInstances: input.dependencyInstances } : {}) }, memoryParts);
 }
 
 // ── Reading them ─────────────────────────────────────────────────────────────────────────────
@@ -320,6 +328,7 @@ async function perform(deps: RequestDeps, owner: string, ownerGhii: string, requ
             groupId: request.package.group_id, version: request.package.version, ...(request.options.label ? { label: request.options.label } : {}),
             ...(request.options.mode ? { mode: request.options.mode } : {}),
             ...(request.options.config ? { config: request.options.config } : {}),
+            ...(request.options.dependencyInstances ? { dependencyInstances: request.options.dependencyInstances } : {}),
         });
         if (!out.ok) return fail(out.status, out.code, out.message);
         if (out.kind !== 'installed') return fail(500, 'INSTALL_FAILED', 'The install answered a preview instead of installing.');
@@ -330,11 +339,14 @@ async function perform(deps: RequestDeps, owner: string, ownerGhii: string, requ
     }
     const instanceId = request.instance?.id ?? '';
     if (request.act === 'update') {
-        const out = await updateInstanceToLatest(deps, caller, { instanceId });
+        const out = await updateInstanceToLatest(deps, caller, { instanceId, ...(request.options.dependencyInstances ? { dependencyInstances: request.options.dependencyInstances } : {}) });
         if (!out.ok) return fail(out.status, out.code, out.message);
         return { ok: true, outcome: { instance_id: instanceId, version: out.answer.applied?.newVersion ?? out.answer.currentVersion }, result: { update: out.answer } };
     }
-    const out = await applyInstanceMigration(deps, caller, { instanceId, targetVersion: request.package.version, actions: request.options.actions ?? [] });
+    const out = await applyInstanceMigration(deps, caller, {
+        instanceId, targetVersion: request.package.version, actions: request.options.actions ?? [],
+        ...(request.options.dependencyInstances ? { dependencyInstances: request.options.dependencyInstances } : {}),
+    });
     if (!out.ok) return fail(out.status, out.code, out.message);
     return { ok: true, outcome: { instance_id: instanceId, version: out.outcome.newVersion }, result: { migration: out.outcome } };
 }

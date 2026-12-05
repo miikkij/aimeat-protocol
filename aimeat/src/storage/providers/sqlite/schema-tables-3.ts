@@ -6,6 +6,7 @@
  *   to satisfy max-file-lines. Idempotent (IF NOT EXISTS); applied in numeric order so
  *   the on-disk DDL order is byte-for-byte unchanged from the original single exec block.
  * @version-history
+ *   2026-12-05 — package_instances.setInstall and dependencyInstances on fresh installs (Postgres 0145).
  *   2026-10-26 — direct_message_reactions (acknowledgement marks on a message). Mirrors Postgres 0118.
  *   2026-09-23 — ai_decisions.provider, providerKind (fresh installs; schema.ts adds them to old ones)
  *   2026-09-20 — ai_decisions.rule, ruleVersion, outcome, keyScope (fresh installs; schema.ts adds
@@ -177,6 +178,8 @@ export function applySchemaTables3(db: Database.Database): void {
       mode                TEXT DEFAULT 'editable',
       forkedAt            TEXT,
       autoUpdate          INTEGER NOT NULL DEFAULT 0,
+      setInstall          TEXT,
+      dependencyInstances TEXT,
       installedAt         TEXT NOT NULL,
       updatedAt           TEXT NOT NULL
     );

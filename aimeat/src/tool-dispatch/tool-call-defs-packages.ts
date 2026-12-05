@@ -17,6 +17,7 @@
  * @structure packageTools[] -- the shell handler table, registered by tool-call.ts
  * @usage import { packageTools } from './tool-call-defs-packages.js';
  * @version-history
+ *   2026-12-05 -- aimeat_package_install forwards `dependency_instances` and `new_install_name`, aimeat_package_update `dependency_instances`.
  *   2026-12-04 -- aimeat_package_distribution: AIMEAT groups over /v1/package-distribution/groups.
  *   2026-12-03 — aimeat_package_pull forwards `repository`; aimeat_package_repository without node_id reads
  *     GET /v1/package-catalogue, one package with group_id (the app catalogue).
@@ -57,7 +58,7 @@
  *     at apps. Pure extraction: the handlers are unchanged, only their names and their home.
  */
 import type { ConnectCliToolDefinition, JsonObject } from './tool-call-helpers.js';
-import { PACKAGE_CONFIG_PARAM, GRANT_APPS_PARAM } from '../tool-catalog/definitions/packages.js';
+import { PACKAGE_CONFIG_PARAM, GRANT_APPS_PARAM, DEPENDENCY_INSTANCES_PARAM } from '../tool-catalog/definitions/packages.js';
 import {
     query, requiredString, optionalString, optionalBoolean, optionalArray, optionalRecord, requiredArray,
 } from './tool-call-helpers.js';
@@ -253,11 +254,14 @@ export const packageTools: ConnectCliToolDefinition[] = [
         input: {
             instance_id: { type: 'string', required: true, description: 'The installed copy, from the instances list.' },
             dry_run: { type: 'boolean', description: 'Report what would change and change nothing.' },
+            dependency_instances: { type: 'object', description: DEPENDENCY_INSTANCES_PARAM },
         },
         handler: ({ client }, input) => {
             const body: JsonObject = {};
             const dryRun = optionalBoolean(input, 'dry_run');
             if (dryRun !== undefined) body.dry_run = dryRun;
+            const chosen = optionalRecord(input, 'dependency_instances');
+            if (chosen !== undefined) body.dependency_instances = chosen;
             return client.post(`/v1/instances/${encodeURIComponent(requiredString(input, 'instance_id'))}/update`, body);
         },
     },
@@ -276,9 +280,15 @@ export const packageTools: ConnectCliToolDefinition[] = [
             config: { type: 'object', description: PACKAGE_CONFIG_PARAM },
             organism_names: { type: 'object', description: 'For a set: your own names for its organisms, { <organism key>: name }.' },
             grant_apps: { type: 'boolean', description: GRANT_APPS_PARAM },
+            dependency_instances: { type: 'object', description: DEPENDENCY_INSTANCES_PARAM },
+            new_install_name: { type: 'string', description: 'For a set: install it a second time, separately, under this name.' },
         },
         handler: ({ client }, input) => {
             const body: JsonObject = {};
+            const chosen = optionalRecord(input, 'dependency_instances');
+            if (chosen !== undefined) body.dependency_instances = chosen;
+            const newInstallName = optionalString(input, 'new_install_name');
+            if (newInstallName !== undefined) body.new_install_name = newInstallName;
             const organismNames = optionalRecord(input, 'organism_names');
             if (organismNames !== undefined) body.organism_names = organismNames;
             if (typeof input.grant_apps === 'boolean') body.grant_apps = input.grant_apps;

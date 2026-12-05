@@ -24,6 +24,8 @@
  *   aimeat_package_distribution.
  * @usage import { registerPackageTools } from './packages.js';
  * @version-history
+ *   2026-12-05 — aimeat_package_install and aimeat_package_update take `dependency_instances`; install takes
+ *     `new_install_name` for a set's second, separate install.
  *   2026-12-05 — aimeat_package_install answers `dependencies` (the packages named in expects.packages, the
  *     copy the apps use), and install and update take the federation peers to fetch one (package-dependencies.ts).
  *   2026-12-05 — aimeat_package_get answers `catalog`, as GET /v1/packages/:groupId does.
@@ -410,12 +412,12 @@ export function registerPackageTools(
         };
     });
 
-    mcp.registerTool('aimeat_package_update', { description: descriptionFor('aimeat_package_update'), inputSchema: zodShapeFor('aimeat_package_update'), annotations: annotationsFor('aimeat_package_update') }, async ({ instance_id, dry_run: dryRun }) => {
+    mcp.registerTool('aimeat_package_update', { description: descriptionFor('aimeat_package_update'), inputSchema: zodShapeFor('aimeat_package_update'), annotations: annotationsFor('aimeat_package_update') }, async ({ instance_id, dry_run: dryRun, dependency_instances: dependencyInstances }) => {
         const owner = ownerOf();
         const gaii = getAgentGaii();
         const out = await updateOrRequest({ storage, config, peers },
             { owner, ownerGhii: await resolveGhii(storage, owner, config), sub: gaii, ...grant() },
-            { instanceId: instance_id, dryRun: dryRun === true });
+            { instanceId: instance_id, dryRun: dryRun === true, ...(dependencyInstances !== undefined ? { dependencyInstances } : {}) });
         if (!out.ok) {
             return {
                 content: [{ type: 'text' as const, text: `${out.code}: ${out.message}` }],
@@ -446,7 +448,7 @@ export function registerPackageTools(
         }
         return { content: [{ type: 'text' as const, text: JSON.stringify(packageSummary(out.package)) }] };
     });
-    mcp.registerTool('aimeat_package_install', { description: descriptionFor('aimeat_package_install'), inputSchema: zodShapeFor('aimeat_package_install'), annotations: annotationsFor('aimeat_package_install') }, async ({ group_id, label, version, dry_run: dryRun, mode, config: installConfig, organism_names: organismNames, grant_apps: grantApps }) => {
+    mcp.registerTool('aimeat_package_install', { description: descriptionFor('aimeat_package_install'), inputSchema: zodShapeFor('aimeat_package_install'), annotations: annotationsFor('aimeat_package_install') }, async ({ group_id, label, version, dry_run: dryRun, mode, config: installConfig, organism_names: organismNames, grant_apps: grantApps, dependency_instances: dependencyInstances, new_install_name: newInstallName }) => {
         // Packages install under the OWNER, so resolve the agent's owner and never a supplied id.
         const gaii = getAgentGaii();
         const owner = localAccountName(gaii);
@@ -458,6 +460,7 @@ export function registerPackageTools(
         if (await bundleInstallOf(setDeps, group_id, owner)) {
             const set = await installSetForOwner(setDeps, { owner, sub: gaii, ownerGhii, ...grant() }, {
                 groupId: group_id, config: installConfig, organismNames, dryRun: dryRun === true, grantApps,
+                ...(newInstallName !== undefined ? { newInstallName } : {}),
             });
             if (!set.ok) return { ...toolError(set.code, set.problems ? `${set.message} ${set.problems.join(' | ')}` : set.message) };
             const { ok, ...shown } = set;
@@ -468,7 +471,7 @@ export function registerPackageTools(
         const out = await installOrRequest(
             { storage, config, scheduler: nodeContext().scheduler ?? undefined, peers },
             { owner, sub: gaii, ownerGhii, ...grant() },
-            { groupId: group_id, label, version, dryRun: dryRun === true, mode, config: installConfig, grantApps },
+            { groupId: group_id, label, version, dryRun: dryRun === true, mode, config: installConfig, grantApps, dependencyInstances },
         );
 
         if (!out.ok) {

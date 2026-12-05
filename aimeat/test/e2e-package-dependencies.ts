@@ -12,22 +12,29 @@
  *   - a dry run says the core package would be installed first, and installs nothing;
  *   - the first app package installs the core once, and its app calls the core's extension copy;
  *   - a second app package uses the same copy and installs nothing more;
- *   - the same package installed twice still gets two separate copies (the core installed again by
- *     hand), and the app packages keep using the oldest one;
- *   - the core copy the apps use cannot be removed while they are installed, an unused one can;
- *   - an older install that carried its own copy moves onto the core's copy at its next update, and
- *     its own copy stays installed;
+ *   - with more than one core copy an install asks which one, by the install names, and installs
+ *     nothing; naming one uses it, and the install records it;
+ *   - a core copy in use cannot be removed until the installs that use it are;
+ *   - a copy the owner forked into their own version is never used;
+ *   - an older install that carried its own copy moves onto a core copy at its next update (the only
+ *     one, or the one named when there are more), and its own copy stays installed;
+ *   - each install of a set has its own core copy: a second install of the set under a name gets its
+ *     own apps and core, installing the set again without a name makes nothing, and a package of the
+ *     set installed on its own asks which core by the set installs' names;
  *   - refusals: a package that needs itself, a package naming one this node does not have, and
  *     another owner whose install would need a core package they may not see: nothing is installed;
  *     another owner cannot remove the core install (403).
  * @structure
  *   - Setup: owner alice publishes a core package (one extension) and two app packages naming it
  *   - Phase 1: dry run, first install, second install
- *   - Phase 2: a second core copy, removal refused and allowed
- *   - Phase 3: an older install moves onto the core copy at update
+ *   - Phase 2: more than one core copy: the install asks; a named copy; removal; a forked copy
+ *   - Phase 3: an older install moves onto a core copy at update, asked when there are several
  *   - Phase 4: refusals
+ *   - Phase 5: each install of a set has its own core copy
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=package-dependencies
  * @version-history
+ *   v1.1.0 — 2026-12-05 — Which copy: the set install's own, the named one or the only one; a choice is
+ *     asked; a forked copy is not used (package-dependencies.ts v1.1.0). Phases 2, 3 and 5.
  *   v1.0.0 — 2026-12-05 — Initial.
  */
 
@@ -147,41 +154,76 @@ await test('A second app package uses the same copy and installs nothing more', 
     assert(html.includes(`/v1/ext/${coreExt}/ping`), 'B\'s app calls the same core copy');
 });
 
-console.log('\nPhase 2 — The same package twice stays two copies; the used copy stays');
+console.log('\nPhase 2 — More than one core copy: the install asks; a forked copy is never used');
 
 let secondCore = '';
-await test('The core installed again by hand is a separate copy, and a new app install keeps using the oldest', async () => {
-    const again = await install(aliceToken, coreGroup);
+let secondExt = '';
+let bWithSecond = '';
+await test('With a second core copy, an app install asks which one by the install names, and installs nothing', async () => {
+    const again = await install(aliceToken, coreGroup, { label: 'Second company' });
     assert(again.status === 201, `core again: ${again.status} ${JSON.stringify(again.body)}`);
     secondCore = again.body.data.id;
-    const secondExt = registered(again.body.data, 'extension');
-    assert(secondExt && secondExt !== coreExt, `a second copy with its own name: ${secondExt} vs ${coreExt}`);
+    secondExt = registered(again.body.data, 'extension');
+    assert(!!secondExt && secondExt !== coreExt, `a second copy with its own name: ${secondExt} vs ${coreExt}`);
+    const before = (await instancesOf(aliceToken, bGroup)).length;
+    const dry = await install(aliceToken, bGroup, { dry_run: true });
+    const entry = dry.body.data?.dependencies?.[0];
+    assert(dry.status === 200 && entry?.choices?.length === 2 && entry.refusal?.code === 'DEPENDENCY_CHOICE_NEEDED', `dry run lists the choices: ${JSON.stringify(dry.body.data?.dependencies)}`);
     const r = await install(aliceToken, bGroup);
-    assert(r.status === 201, `B again: ${r.status} ${JSON.stringify(r.body)}`);
-    assert(r.body.data.dependencies?.[0]?.instance_id === coreInstance, `the oldest copy: ${JSON.stringify(r.body.data.dependencies)}`);
+    expectRefusal(r, 409, 'DEPENDENCY_CHOICE_NEEDED');
+    const labels = (r.body.error?.details?.choices?.[0]?.instances ?? []).map((i: any) => i.label);
+    assert(labels.includes('Second company') && labels.includes(`${CORE} instance`), `the choices by install name: ${JSON.stringify(r.body.error?.details)}`);
+    assert((await instancesOf(aliceToken, bGroup)).length === before, 'nothing installed');
+});
+
+await test('An install that names a copy uses it, and its record keeps the choice', async () => {
+    const r = await install(aliceToken, bGroup, { dependency_instances: { [coreGroup]: secondCore } });
+    assert(r.status === 201, `install B with a choice: ${r.status} ${JSON.stringify(r.body)}`);
+    bWithSecond = r.body.data.id;
+    assert(r.body.data.dependencyInstances?.[coreGroup] === secondCore, `the record keeps it: ${JSON.stringify(r.body.data.dependencyInstances)}`);
     const html = await appSource(aliceToken, ALICE, registered(r.body.data, 'app'));
-    assert(html.includes(`/v1/ext/${coreExt}/ping`), 'the new B copy calls the oldest core copy');
+    assert(html.includes(`/v1/ext/${secondExt}/ping`) && !html.includes(`/v1/ext/${coreExt}/ping`), 'the app calls the named copy');
 });
 
-await test('The copy the apps use cannot be removed (409 PACKAGE_NEEDED, naming them); its extension stays', async () => {
-    const r = await json(`/v1/instances/${coreInstance}`, { method: 'DELETE', headers: authed(aliceToken), body: JSON.stringify({ removeComponents: true }) });
-    expectRefusal(r, 409, 'PACKAGE_NEEDED');
-    const named = (r.body.error?.details?.dependents ?? []).map((d: any) => d.package_group_id);
-    assert(named.includes(aGroup) && named.includes(bGroup), `dependents named: ${JSON.stringify(r.body.error?.details)}`);
+await test('A copy in use cannot be removed (409 PACKAGE_NEEDED, naming the installs); once they go, it can', async () => {
+    const first = await json(`/v1/instances/${coreInstance}`, { method: 'DELETE', headers: authed(aliceToken), body: JSON.stringify({ removeComponents: true }) });
+    expectRefusal(first, 409, 'PACKAGE_NEEDED');
+    const named = (first.body.error?.details?.dependents ?? []).map((d: any) => d.package_group_id);
+    assert(named.includes(aGroup) && named.includes(bGroup), `dependents named: ${JSON.stringify(first.body.error?.details)}`);
     assert(await extensionExists(aliceToken, coreExt), 'the core extension is still installed');
+    const second = await json(`/v1/instances/${secondCore}`, { method: 'DELETE', headers: authed(aliceToken), body: JSON.stringify({ removeComponents: true }) });
+    expectRefusal(second, 409, 'PACKAGE_NEEDED');
+    assert((second.body.error?.details?.dependents ?? []).some((d: any) => d.id === bWithSecond), `the install using it: ${JSON.stringify(second.body.error?.details)}`);
+    const dropB = await json(`/v1/instances/${bWithSecond}`, { method: 'DELETE', headers: authed(aliceToken), body: JSON.stringify({ removeComponents: true }) });
+    assert(dropB.status === 200, `remove the B copy: ${dropB.status} ${JSON.stringify(dropB.body)}`);
+    const dropCore = await json(`/v1/instances/${secondCore}`, { method: 'DELETE', headers: authed(aliceToken), body: JSON.stringify({ removeComponents: true }) });
+    assert(dropCore.status === 200 && dropCore.body.data.removed === true, `then the copy: ${dropCore.status} ${JSON.stringify(dropCore.body)}`);
 });
 
-await test('The unused second copy is removed as before', async () => {
-    const r = await json(`/v1/instances/${secondCore}`, { method: 'DELETE', headers: authed(aliceToken), body: JSON.stringify({ removeComponents: true }) });
-    assert(r.status === 200 && r.body.data.removed === true, `removed: ${r.status} ${JSON.stringify(r.body)}`);
+let forkedCore = '';
+await test('A copy the owner forked is not used: with it and one other, the install uses the other without asking', async () => {
+    const m = await install(aliceToken, coreGroup, { mode: 'managed', label: 'My own core' });
+    assert(m.status === 201, `managed core: ${m.status} ${JSON.stringify(m.body)}`);
+    forkedCore = m.body.data.id;
+    const f = await json(`/v1/instances/${forkedCore}/fork`, { method: 'POST', headers: authed(aliceToken), body: '{}' });
+    assert(f.status === 200 && !!f.body.data.forkedAt, `fork: ${f.status} ${JSON.stringify(f.body)}`);
+    const r = await install(aliceToken, bGroup);
+    assert(r.status === 201 && r.body.data.dependencies?.[0]?.instance_id === coreInstance, `the other copy: ${r.status} ${JSON.stringify(r.body.data?.dependencies ?? r.body)}`);
+    const named = await install(aliceToken, bGroup, { dependency_instances: { [coreGroup]: forkedCore } });
+    expectRefusal(named, 400, 'INVALID_INPUT');
 });
 
-console.log('\nPhase 3 — An older install moves onto the core copy at its next update');
+console.log('\nPhase 3 — An older install moves onto a core copy at its next update');
 
-await test('An install that carried its own extension calls the core copy after the update, and keeps its own copy', async () => {
-    const oldGroup = await publish(aliceToken, OLD, [extension(), app('app-old.html')]);
+let oldGroup = '';
+let old2: any = null;
+await test('With one core copy the update uses it and records it; the install\'s own copy stays', async () => {
+    oldGroup = await publish(aliceToken, OLD, [extension(), app('app-old.html')]);
     const first = await install(aliceToken, oldGroup);
     assert(first.status === 201, `install old: ${first.status} ${JSON.stringify(first.body)}`);
+    const second = await install(aliceToken, oldGroup, { label: 'Second company' });
+    assert(second.status === 201, `install old again: ${second.status} ${JSON.stringify(second.body)}`);
+    old2 = second.body.data;
     const ownExt = registered(first.body.data, 'extension');
     const appName = registered(first.body.data, 'app');
     assert((await appSource(aliceToken, ALICE, appName)).includes(`/v1/ext/${ownExt}/ping`), 'before: its own copy');
@@ -194,13 +236,29 @@ await test('An install that carried its own extension calls the core copy after 
     assert(v2.status === 201, `v2: ${v2.status} ${JSON.stringify(v2.body)}`);
     const dry = await json(`/v1/instances/${first.body.data.id}/update`, { method: 'POST', headers: authed(aliceToken), body: JSON.stringify({ dry_run: true }) });
     assert(dry.status === 200 && dry.body.data.willUpdate.includes('app-old.html'), `the unchanged app is updated: ${JSON.stringify(dry.body.data)}`);
-    assert(dry.body.data.dependencies?.[0]?.instance_id === coreInstance, `dry run names the core copy: ${JSON.stringify(dry.body.data.dependencies)}`);
+    assert(dry.body.data.dependencies?.[0]?.instance_id === coreInstance, `dry run names the only usable copy: ${JSON.stringify(dry.body.data.dependencies)}`);
     const up = await json(`/v1/instances/${first.body.data.id}/update`, { method: 'POST', headers: authed(aliceToken), body: '{}' });
     assert(up.status === 200 && up.body.data.applied?.migrated === true, `update: ${up.status} ${JSON.stringify(up.body)}`);
     assert(up.body.data.removed.some((c: any) => c.componentId === 'ext-core'), `its own extension is reported, not removed: ${JSON.stringify(up.body.data.removed)}`);
     const html = await appSource(aliceToken, ALICE, appName);
     assert(html.includes(`/v1/ext/${coreExt}/ping`) && !html.includes(`/v1/ext/${ownExt}/ping`), 'after: the core copy');
     assert(await extensionExists(aliceToken, ownExt), 'its own copy is still installed, with its data');
+    const rec = await json(`/v1/instances/${first.body.data.id}`, { headers: authed(aliceToken) });
+    assert(rec.body.data.dependencyInstances?.[coreGroup] === coreInstance, `the install records the copy: ${JSON.stringify(rec.body.data.dependencyInstances)}`);
+});
+
+await test('With more than one core copy the update asks, and uses the copy named', async () => {
+    const third = await install(aliceToken, coreGroup, { label: 'Second company' });
+    assert(third.status === 201, `third core: ${third.status} ${JSON.stringify(third.body)}`);
+    const thirdExt = registered(third.body.data, 'extension');
+    const dry = await json(`/v1/instances/${old2.id}/update`, { method: 'POST', headers: authed(aliceToken), body: JSON.stringify({ dry_run: true }) });
+    const choices = dry.body.data?.dependencies?.[0]?.choices ?? [];
+    assert(dry.status === 200 && choices.length === 2 && !choices.some((c: any) => c.instance_id === forkedCore), `dry run lists the usable copies: ${JSON.stringify(dry.body.data?.dependencies)}`);
+    const asked = await json(`/v1/instances/${old2.id}/update`, { method: 'POST', headers: authed(aliceToken), body: '{}' });
+    expectRefusal(asked, 409, 'DEPENDENCY_CHOICE_NEEDED');
+    const up = await json(`/v1/instances/${old2.id}/update`, { method: 'POST', headers: authed(aliceToken), body: JSON.stringify({ dependency_instances: { [coreGroup]: third.body.data.id } }) });
+    assert(up.status === 200 && up.body.data.applied?.migrated === true, `update with a choice: ${up.status} ${JSON.stringify(up.body)}`);
+    assert((await appSource(aliceToken, ALICE, registered(old2, 'app'))).includes(`/v1/ext/${thirdExt}/ping`), 'the app calls the named copy');
 });
 
 console.log('\nPhase 4 — Refusals install nothing');
@@ -234,6 +292,69 @@ await test('Another owner cannot remove alice\'s core install (403 FORBIDDEN), a
     expectRefusal(r, 403, 'FORBIDDEN');
     assert(await extensionExists(aliceToken, coreExt), 'the core extension is still installed');
     assert((await instancesOf(aliceToken, coreGroup)).some(i => i.id === coreInstance), 'the core install is still there');
+});
+
+console.log('\nPhase 5 — Each install of a set has its own core copy');
+
+const CAROL = `depcarol${stamp}`;
+const SET_NAME = 'Corp kit';
+let carolToken = '';
+let sCore = '';
+let sA = '';
+let sB = '';
+let setGroup = '';
+let firstSetKey = '';
+let firstSetCore = '';
+const bundleComponent = (groups: string[]) => ({
+    id: 'bundle', type: 'memory', label: 'Set', dependencies: [],
+    content: JSON.stringify({ spec: 'aimeat.install-bundle/1', name: SET_NAME, packages: groups.map(g => ({ group_id: g, mode: 'editable' })) }),
+});
+const setApps = async (token: string) => [...await instancesOf(token, sA), ...await instancesOf(token, sB)];
+
+await test('Setup: alice publishes a public set of two app packages and the core package they name', async () => {
+    carolToken = (await registerOwner(BASE, CAROL)).token;
+    sCore = await publish(aliceToken, `depscore${stamp}`, [extension()], undefined, 'public');
+    sA = await publish(aliceToken, `depsa${stamp}`, [app('set-a.html')], needs(sCore), 'public');
+    sB = await publish(aliceToken, `depsb${stamp}`, [app('set-b.html')], needs(sCore), 'public');
+    setGroup = await publish(aliceToken, `depset${stamp}`, [bundleComponent([sA, sB])], undefined, 'public');
+    const read = await json(`/v1/packages/${encodeURIComponent(setGroup)}`, { headers: authed(carolToken) });
+    assert(read.status === 200, `carol reads the set: ${read.status} ${JSON.stringify(read.body)}`);
+});
+
+await test('The first install of the set installs the core once, both apps use it, and each install names the set install', async () => {
+    const r = await install(carolToken, setGroup);
+    assert(r.status === 201 && r.body.data.set === true, `set install: ${r.status} ${JSON.stringify(r.body)}`);
+    const apps = await setApps(carolToken);
+    const cores = await instancesOf(carolToken, sCore);
+    assert(apps.length === 2 && cores.length === 1, `two apps, one core: ${apps.length}, ${cores.length}`);
+    firstSetKey = cores[0].setInstall;
+    firstSetCore = cores[0].id;
+    assert(!!firstSetKey && apps.every((a: any) => a.setInstall === firstSetKey && a.dependencyInstances?.[sCore] === firstSetCore), `the set install and the core: ${JSON.stringify(apps.map((a: any) => [a.setInstall, a.dependencyInstances]))}`);
+});
+
+await test('A second install of the set under a name gets its own apps and its own core copy', async () => {
+    const r = await install(carolToken, setGroup, { new_install_name: 'Yritys B' });
+    assert(r.status === 201 && r.body.data.set === true, `second set install: ${r.status} ${JSON.stringify(r.body)}`);
+    const cores = await instancesOf(carolToken, sCore);
+    const second = cores.find((c: any) => c.id !== firstSetCore);
+    assert(cores.length === 2 && second?.label === 'Yritys B' && second.setInstall && second.setInstall !== firstSetKey, `its own core: ${JSON.stringify(cores.map((c: any) => [c.label, c.setInstall]))}`);
+    const apps = (await setApps(carolToken)).filter((a: any) => a.setInstall === second.setInstall);
+    assert(apps.length === 2 && apps.every((a: any) => a.dependencyInstances?.[sCore] === second.id), `its own apps use its core: ${JSON.stringify(apps.map((a: any) => a.dependencyInstances))}`);
+    const html = await appSource(carolToken, CAROL, registered(apps[0], 'app'));
+    assert(html.includes(`/v1/ext/${registered(second, 'extension')}/ping`) && !html.includes(`/v1/ext/${registered(cores.find((c: any) => c.id === firstSetCore), 'extension')}/ping`), 'the second install\'s app calls its own core');
+});
+
+await test('Installing the set again without a name continues the first install and makes nothing', async () => {
+    const r = await install(carolToken, setGroup);
+    assert(r.status === 201, `again: ${r.status} ${JSON.stringify(r.body)}`);
+    assert((await instancesOf(carolToken, sCore)).length === 2 && (await setApps(carolToken)).length === 4, 'nothing new');
+});
+
+await test('A package of the set installed on its own asks which core, by the set installs\' names', async () => {
+    const r = await install(carolToken, sA);
+    expectRefusal(r, 409, 'DEPENDENCY_CHOICE_NEEDED');
+    const labels = (r.body.error?.details?.choices?.[0]?.instances ?? []).map((i: any) => i.label);
+    assert(labels.includes(SET_NAME) && labels.includes('Yritys B'), `the choices: ${JSON.stringify(r.body.error?.details)}`);
 });
 
 finish();

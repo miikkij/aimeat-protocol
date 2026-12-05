@@ -6,6 +6,7 @@
  *   Extracted from sqlite/index.ts to satisfy max-file-lines; bodies verbatim, bound to SqliteStorage
  *   via prototype merge.
  * @version-history
+ *   v1.5.0 — 2026-12-05 — An instance carries setInstall and dependencyInstances (a JSON column).
  *   v1.4.0 — 2026-10-05 — 10 methods (deserializeSystemPrompt, deserializeSystemPromptVersion,
  *     listSystemPrompts, …) moved to system-extras.ts; 18 methods (deserializeTemplateListing,
  *     deserializeReview, deserializeDiscussion, …) moved to template-listings.ts so the file mirrors
@@ -183,6 +184,8 @@ export const packageMethods = {
       mode: row.mode === 'managed' ? 'managed' : 'editable',
       ...(row.forkedAt ? { forkedAt: row.forkedAt as string } : {}),
       autoUpdate: row.autoUpdate === 1 || row.autoUpdate === true,
+      ...(row.setInstall ? { setInstall: row.setInstall as string } : {}),
+      ...(row.dependencyInstances ? { dependencyInstances: JSON.parse(row.dependencyInstances as string) as Record<string, string> } : {}),
       installedAt: row.installedAt as string,
       updatedAt: row.updatedAt as string,
     };
@@ -190,13 +193,14 @@ export const packageMethods = {
 
   async createInstance(this: SqliteStorage, record: PackageInstanceRecord): Promise<PackageInstanceRecord> {
     this.db.prepare(
-      `INSERT INTO package_instances (id, packageGroupId, packageVersion, packageRecordId, owner, ownerGhii, label, installedComponents, status, mode, forkedAt, autoUpdate, installedAt, updatedAt)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      `INSERT INTO package_instances (id, packageGroupId, packageVersion, packageRecordId, owner, ownerGhii, label, installedComponents, status, mode, forkedAt, autoUpdate, setInstall, dependencyInstances, installedAt, updatedAt)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     ).run(
       record.id, record.packageGroupId, record.packageVersion, record.packageRecordId,
       record.owner, record.ownerGhii, record.label,
       JSON.stringify(record.installedComponents), record.status,
       record.mode ?? 'editable', record.forkedAt ?? null, record.autoUpdate ? 1 : 0,
+      record.setInstall ?? null, record.dependencyInstances ? JSON.stringify(record.dependencyInstances) : null,
       record.installedAt, record.updatedAt,
     );
     return record;
@@ -234,13 +238,16 @@ export const packageMethods = {
     const merged = { ...existing, ...updates, id };
     this.db.prepare(
       `UPDATE package_instances SET packageGroupId = ?, packageVersion = ?, packageRecordId = ?,
-       owner = ?, ownerGhii = ?, label = ?, installedComponents = ?, status = ?, mode = ?, forkedAt = ?, autoUpdate = ?, updatedAt = ?
+       owner = ?, ownerGhii = ?, label = ?, installedComponents = ?, status = ?, mode = ?, forkedAt = ?, autoUpdate = ?,
+       setInstall = ?, dependencyInstances = ?, updatedAt = ?
        WHERE id = ?`
     ).run(
       merged.packageGroupId, merged.packageVersion, merged.packageRecordId,
       merged.owner, merged.ownerGhii, merged.label,
       JSON.stringify(merged.installedComponents), merged.status,
-      merged.mode ?? 'editable', merged.forkedAt ?? null, merged.autoUpdate ? 1 : 0, merged.updatedAt, id,
+      merged.mode ?? 'editable', merged.forkedAt ?? null, merged.autoUpdate ? 1 : 0,
+      merged.setInstall ?? null, merged.dependencyInstances ? JSON.stringify(merged.dependencyInstances) : null,
+      merged.updatedAt, id,
     );
     return merged;
   },

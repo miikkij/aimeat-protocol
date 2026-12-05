@@ -6,6 +6,7 @@
  *   src/storage/types/apps.ts, which had passed the 800-line limit; re-exported from
  *   src/storage/interface.ts like every other types file.
  * @version-history
+ *   v1.5.0 — 2026-12-05 — PackageInstanceRecord.setInstall and dependencyInstances (migration 0145).
  *   v1.4.0 — 2026-10-17 — PackageRecord.visibility takes 'members' and 'organism:<id>' (plan
  *     doc-mvcn6c7e4e5q, V3.7). The column is TEXT on both providers, so nothing migrates.
  *   v1.3.0 — 2026-10-11 — Comment only: an app's `priceMorsels` is its pacing amount, not a price.
@@ -264,6 +265,18 @@ export interface PackageInstanceRecord {
    * Configurable (Jouni, 2026-09-28): an install sets it; managed installs default to true.
    */
   autoUpdate?: boolean;
+  /**
+   * The key of the set install this package was installed by (services/install/bundle-owner.ts), or
+   * absent for a package installed on its own. The packages of one set install use the copy of a
+   * named package that the same set install made (package-dependencies.ts).
+   */
+  setInstall?: string;
+  /**
+   * `{ <declared group id>: <instance id> }`: the installed copy of each package this one names in
+   * expects.packages that its apps call. Absent when it names none, and on an install made before
+   * this field, whose next update decides it once.
+   */
+  dependencyInstances?: Record<string, string>;
   installedAt: string;
   updatedAt: string;
 }

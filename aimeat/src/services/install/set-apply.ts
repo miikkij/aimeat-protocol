@@ -34,6 +34,7 @@
  * @usage
  *   const out = await applyInstallSet({ storage, config, peers }, { installSet, secrets, dryRun: true });
  * @version-history
+ *   2026-12-05 — AppliedRecord.install_name: the name of an owner's second, separate install of a set.
  *   2026-12-04 — reach() takes `repository` on the remote: a set from the package repository the
  *     settings name pulls its packages from there (`repository: true`), not from a federation peer.
  *   2026-12-03 — One organism per key: a set whose organism key an earlier set already made joins that
@@ -165,6 +166,8 @@ export interface AppliedRecord {
     spec: typeof RECORD_SPEC;
     owner: string;
     bundle: { group_id: string; local_group_id: string; node_id: string | null; version: string; name: string };
+    /** The name of a second, separate install of the set by its owner (bundle-owner.ts); absent on the first. */
+    install_name?: string;
     organisms: CreatedOrganisms;
     packages: Record<string, PackageStep>;
     members: Record<string, MemberOutcome>;

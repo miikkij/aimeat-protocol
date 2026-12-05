@@ -20,6 +20,10 @@
  *   import { installPackage } from './package-install.js';
  *   const out = await installPackage({ storage, config, scheduler }, caller, { groupId });
  * @version-history
+ *   2026-12-05 — Which copy of a named package an install uses follows package-dependencies.ts v1.1.0:
+ *     the set install's own, the one the caller names in `dependencyInstances`, or the owner's only
+ *     one; more than one answers 409 DEPENDENCY_CHOICE_NEEDED with `choices`. The install record keeps
+ *     the set install (`setInstall`) and the copies it uses (`dependencyInstances`).
  *   2026-12-05 — The packages a package names in `expects.packages` are resolved before anything
  *     registers: the owner's installed copy of each is used, a missing one is installed first by this
  *     same function (fetched from the package's own source when it is not on the node), and this
@@ -127,7 +131,7 @@ import { packageLockCaller, cortexLockRuleRefusal } from './package-schema-lock.
 import { ownerPrefixed } from '../../csm-service.js';
 import { htmlFilenameOf } from '../../app/app-ref.js';
 import type { PeerInfo } from '../../federation.js';
-import { resolveDependencies, type DependencyEntry } from './package-dependencies.js';
+import { resolveDependencies, dependencyChoiceOf, type DependencyEntry, type DependencyChoice } from './package-dependencies.js';
 import { removePackageInstance } from './package-remove.js';
 
 export interface PackageInstallDeps {
@@ -181,6 +185,16 @@ export interface PackageInstallInput {
      * (package-install-requests.ts), which records the grants; installPackage itself ignores it.
      */
     grantApps?: unknown;
+    /**
+     * `{ <package group id>: <instance id> }`: which of the owner's installed copies of a package this
+     * one names in expects.packages to use, when there is more than one (package-dependencies.ts).
+     */
+    dependencyInstances?: unknown;
+    /**
+     * The set install this package is installed by: its packages use the copies it made. Set by
+     * services/install/bundle-owner.ts only; no endpoint passes it.
+     */
+    setInstall?: string;
 }
 
 export interface PackageInstallPreview {
@@ -236,6 +250,8 @@ export interface PackageInstallRefusal {
     ok: false; status: number; code: string; message: string;
     missing?: string[];
     target?: PackageRecord;
+    /** On DEPENDENCY_CHOICE_NEEDED: per named package, the owner's copies to choose from. */
+    choices?: Array<{ group_id: string; instances: DependencyChoice[] }>;
 }
 
 export type PackageInstallResult =
@@ -334,6 +350,8 @@ export async function installPackage(
         };
     }
     const mode: 'managed' | 'editable' = input.mode === 'managed' ? 'managed' : 'editable';
+    const chosen = dependencyChoiceOf(input.dependencyInstances);
+    if (!chosen.ok) return { ok: false, status: 400, code: 'INVALID_INPUT', message: chosen.message };
 
     // Resolve the target PackageRecord
     let pkg: PackageRecord | null;
@@ -500,9 +518,14 @@ export async function installPackage(
     // has passed, so a real install now installs what the owner lacks of them, with this same function
     // and every check it makes, and this package's apps call their extensions and cortexes. A dry run
     // installs nothing and lists what it would do.
+    // Inside a set install a missing copy is that set install's own, named as the set install is.
     const dependencies = await resolveDependencies(deps, caller, pkg, {
-        dryRun: isDryRun, chain: internal.chain ?? [],
-        install: (g, o) => installPackage(deps, caller, { groupId: g, dryRun: o.dryRun, ...(mode === 'managed' ? { mode } : {}) }, { chain: o.chain }),
+        dryRun: isDryRun, chain: internal.chain ?? [], chosen: chosen.value,
+        ...(input.setInstall ? { setInstall: input.setInstall } : {}),
+        install: (g, o) => installPackage(deps, caller, {
+            groupId: g, dryRun: o.dryRun, ...(mode === 'managed' ? { mode } : {}),
+            ...(input.setInstall ? { setInstall: input.setInstall, ...(typeof label === 'string' && label ? { label } : {}) } : {}),
+        }, { chain: o.chain }),
     });
     if (!dependencies.ok) return dependencies;
     const dependencyList = dependencies.entries.length ? { dependencies: dependencies.entries } : {};
@@ -671,6 +694,8 @@ export async function installPackage(
         // A managed install takes the package's updates by itself; an editable one tells its owner.
         // Either is changed afterwards with PATCH /v1/instances/:id (package-managed.ts).
         autoUpdate: mode === 'managed',
+        ...(input.setInstall ? { setInstall: input.setInstall } : {}),
+        ...(Object.keys(dependencies.uses).length ? { dependencyInstances: dependencies.uses } : {}),
         installedAt: now,
         updatedAt: now,
     };

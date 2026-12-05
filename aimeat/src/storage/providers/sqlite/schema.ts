@@ -12,6 +12,7 @@
  *   block 1), or upgrades crash with "no such column" before the ALTER runs.
  * @usage initializeSchema(db) from sqlite/index.ts constructor.
  * @version-history
+ *   2026-12-05 — package_instances.setInstall and dependencyInstances (migration 0145).
  *   2026-12-05 — companies.peppolId (migration 0144).
  *   2026-11-29 — organisms.joinApps (migration 0139).
  *   2026-11-27 — A package an earlier erasure left with its author's released name takes the
@@ -708,6 +709,10 @@ export function initializeSchema(db: Database.Database): void {
   safeAddColumn('package_instances', 'forkedAt', 'TEXT');
   // Whether the daily package check updates the install by itself. Mirrors Postgres 0088.
   safeAddColumn('package_instances', 'autoUpdate', 'INTEGER NOT NULL DEFAULT 0');
+  // The set install a package belongs to, and the copy of each package it names in expects.packages
+  // that it uses (a JSON object; package-dependencies.ts). Mirrors Postgres 0145.
+  safeAddColumn('package_instances', 'setInstall', 'TEXT');
+  safeAddColumn('package_instances', 'dependencyInstances', 'TEXT');
 
   // The language a person chose to be written to in. Postgres has had this column since the feature
   // shipped; SQLite never did, and `upsertNotificationPreferences` returned the CALLER's object, so

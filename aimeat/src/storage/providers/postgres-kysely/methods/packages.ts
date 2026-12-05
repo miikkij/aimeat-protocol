@@ -10,6 +10,7 @@
  *   Mongo backend), a unique-version clash surfaces as PACKAGE_EXISTS, and archivePackageGroup flips every
  *   still-live version to archived.
  * @version-history
+ *   v1.4.0 — 2026-12-05 — An instance carries setInstall and dependencyInstances (migration 0145).
  *   v1.3.1 — 2026-10-23 — getLatestPublished reads with LIMIT 1 (check:unbounded-lists).
  *   v1.3.0 — 2026-10-02 — countPackageGroups: the author's package groups with a version not archived,
  *     which the per-author quota counts (it counted version rows).
@@ -66,6 +67,8 @@ function toInstance(r: Selectable<PackageInstance>): PackageInstanceRecord {
     mode: r.mode === 'managed' ? 'managed' : 'editable',
     ...(r.forkedAt ? { forkedAt: iso(r.forkedAt) } : {}),
     autoUpdate: r.autoUpdate === true,
+    ...(r.setInstall ? { setInstall: r.setInstall } : {}),
+    ...(r.dependencyInstances ? { dependencyInstances: r.dependencyInstances as unknown as Record<string, string> } : {}),
     installedAt: iso(r.installedAt),
     updatedAt: iso(r.updatedAt),
   };
@@ -188,6 +191,8 @@ export const packageMethods = {
       label: record.label, installedComponents: jsonb(record.installedComponents), status: record.status,
       mode: record.mode ?? 'editable', forkedAt: record.forkedAt ? new Date(record.forkedAt) : null,
       autoUpdate: record.autoUpdate === true,
+      setInstall: record.setInstall ?? null,
+      dependencyInstances: record.dependencyInstances ? jsonb(record.dependencyInstances) : null,
       installedAt: new Date(record.installedAt), updatedAt: new Date(record.updatedAt),
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
     } as any).returningAll().executeTakeFirstOrThrow();
@@ -224,6 +229,8 @@ export const packageMethods = {
     if (updates.mode !== undefined) data.mode = updates.mode;
     if (updates.forkedAt !== undefined) data.forkedAt = updates.forkedAt ? new Date(updates.forkedAt) : null;
     if (updates.autoUpdate !== undefined) data.autoUpdate = updates.autoUpdate === true;
+    if (updates.setInstall !== undefined) data.setInstall = updates.setInstall ?? null;
+    if (updates.dependencyInstances !== undefined) data.dependencyInstances = updates.dependencyInstances ? jsonb(updates.dependencyInstances) : null;
     data.updatedAt = new Date();
     const rows = await this.db.updateTable('PackageInstance').set(data as never).where('id', '=', id).returningAll().execute();
     return rows[0] ? toInstance(rows[0]) : null;

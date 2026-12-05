@@ -33,6 +33,8 @@
  *   const filed = await fileInstallRequest({ storage, config }, ownerGhii, draft);
  *   await settleInstallRequest({ storage, config }, ownerGhii, request, 'declined', { by: decider });
  * @version-history
+ *   2026-12-05 — `options.dependencyInstances`, shown as `dependency_instances`: the copies of the packages
+ *     the package names that the install uses (package-dependencies.ts).
  *   2026-11-10 — The request notices open the package (packageLink) (wish-ilmoitus-vie-jonnekin-ja-sen-tekstin-voi-kopioida).
  *   v1.3.0 — 2026-10-04 — `options.grantApps`, shown as `grant_apps`: whether approving the install
  *     also approves the package's apps.
@@ -102,8 +104,9 @@ export interface PackageInstallRequest {
      * `mode` is what the install asked for (package-managed.ts); absent means editable. `config` is
      * the install config (package-config.ts), never with a secret in it: such an install files no request.
      * `grantApps` is whether the approval also approves the package's apps (package-install-requests.ts).
+     * `dependencyInstances` is the copy of each package it names that the install uses (package-dependencies.ts).
      */
-    options: { label?: string; actions?: MigrationRequest[]; mode?: 'managed' | 'editable'; config?: Record<string, unknown>; grantApps?: boolean };
+    options: { label?: string; actions?: MigrationRequest[]; mode?: 'managed' | 'editable'; config?: Record<string, unknown>; grantApps?: boolean; dependencyInstances?: Record<string, string> };
     /** The components that write into the owner's memory: what the owner is asked about. */
     memory_parts: string[];
     /**
@@ -185,6 +188,7 @@ export function summarizeRequest(request: PackageInstallRequest, now = Date.now(
         mode: request.options.mode ?? 'editable',
         config: request.options.config ?? null,
         ...(typeof request.options.grantApps === 'boolean' ? { grant_apps: request.options.grantApps } : {}),
+        ...(request.options.dependencyInstances ? { dependency_instances: request.options.dependencyInstances } : {}),
         actions: request.options.actions?.map(a => ({ componentId: a.componentId, action: a.action, has_content: typeof a.content === 'string' })) ?? null,
         memory_parts: request.memory_parts,
         ...(request.capabilities ? { capabilities: request.capabilities } : {}),

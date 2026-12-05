@@ -18,8 +18,19 @@
  *   asks organism:write of an agent, the word POST /v1/organisms asks. A step that waits for the owner
  *   stops the install there; installing the set again continues, and creates nothing twice, because
  *   what was made is kept in the same record an install set keeps.
- * @structure bundleInstallOf() · installSetForOwner()
+ *
+ *   A SECOND INSTALL OF THE SAME SET (Jouni, 2026-12-05). Installing a set again continues the owner's
+ *   install of it, and the Apps view updates a set that way, so a second, separate install is asked for
+ *   by name (`newInstallName`, e.g. a second company's name): it has a record of its own, and its
+ *   packages, organisms and the copies of the packages they name (expects.packages) are its own. Every
+ *   package a set install installs carries the set install's record key (`setInstall`), and installing
+ *   again with the same name continues that install. The first install's record also adopts an
+ *   install of one of its packages that carries no set install, as it always counted one as present.
+ * @structure bundleInstallOf() · installSetForOwner() · setInstallKeyOf()
  * @version-history
+ *   v1.5.0 — 2026-12-05 — `newInstallName`: a second, separate install of the set with a record and
+ *     copies of its own; every package a set install installs carries its key (`setInstall`), and its
+ *     packages use the copies of named packages that the same set install made (package-dependencies.ts).
  *   v1.4.0 — 2026-12-04 — A set pulled from the package repository the settings name pulls its packages
  *     from there too (`repository: true`), so a person installs a set from the Apps view with package
  *     federation off; its packages were asked of the repository as a federation peer and refused.
@@ -43,11 +54,12 @@ import { checkWorkspaceManifest } from '../workspace/provision.js';
 import { scopeIsCovered } from '../../utils/scope-coverage.js';
 import { isOwnerInPerson } from '../../utils/gaii.js';
 import {
-    reach, localGroupOf, installedInstanceOf, appliedValue, appliedRecordKey,
+    reach, localGroupOf, appliedValue, appliedRecordKey,
     newAppliedRecord, createOrganisms, linkAppsToWorkspaces, type ApplyDeps, type AppliedRecord,
 } from './set-apply.js';
 import { claimRun, finishRun } from './set-run.js';
 import { defaultRepository } from '../packages/catalogue/default-repository.js';
+import { createHash } from 'node:crypto';
 
 export interface SetInstallInput {
     groupId: string;
@@ -58,6 +70,11 @@ export interface SetInstallInput {
     dryRun?: boolean;
     /** Approve the set's apps at install; absent: each package's own default (installOrRequest). */
     grantApps?: unknown;
+    /**
+     * A second, separate install of the set, by its name (a company, a team): a record and copies of
+     * its own. Absent: the owner's install of the set, continued or updated.
+     */
+    newInstallName?: unknown;
 }
 
 export type SetInstallResult =
@@ -78,9 +95,34 @@ export async function bundleInstallOf(deps: ApplyDeps, groupId: string, owner: s
     return { bundle: parsed.value, remote: pkg.upstream?.node ?? null };
 }
 
+/**
+ * The record key of a set install: the owner's install of the set, or a separate one by its name. The
+ * same name gives the same key, so installing again with it continues that install.
+ */
+export function setInstallKeyOf(owner: string, groupId: string, name: string | null): string {
+    const base = appliedRecordKey(owner, groupId);
+    if (name === null) return base;
+    const slug = name.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40);
+    return `${base}.${slug || createHash('sha256').update(name).digest('hex').slice(0, 12)}`;
+}
+
+/**
+ * The owner's install of one package of the set that belongs to this set install: one carrying its key,
+ * or for the owner's first install of the set, one carrying no set install at all (adopted below).
+ */
+async function presentIn(storage: ApplyDeps['storage'], owner: string, local: string, key: string, first: boolean) {
+    const { instances } = await storage.listInstances({ owner, packageGroupId: local, status: 'installed', limit: 100, offset: 0 });
+    return instances.find(i => i.setInstall === key) ?? (first ? instances.find(i => !i.setInstall) ?? null : null);
+}
+
 /** Install (or with dryRun, plan) the set `groupId` carries, for the caller's owner. */
 export async function installSetForOwner(deps: ApplyDeps, caller: PackageActCaller, input: SetInstallInput): Promise<SetInstallResult> {
     const { storage } = deps;
+    if (input.newInstallName !== undefined && (typeof input.newInstallName !== 'string' || !input.newInstallName.trim() || input.newInstallName.trim().length > 80)) {
+        return { ok: false, status: 400, code: 'INVALID_INPUT', message: 'new_install_name is the name of the separate install, 1 to 80 characters.' };
+    }
+    const installName = typeof input.newInstallName === 'string' ? input.newInstallName.trim() : null;
+    const first = installName === null;
     const found = await bundleInstallOf(deps, input.groupId, caller.owner);
     if (!found) return { ok: false, status: 404, code: 'NOT_FOUND', message: `Package not found: ${input.groupId}` };
     if ('error' in found) return { ok: false, status: 400, code: 'INVALID_BUNDLE', message: found.error };
@@ -115,14 +157,15 @@ export async function installSetForOwner(deps: ApplyDeps, caller: PackageActCall
         }
         return out;
     };
+    const key = setInstallKeyOf(owner, input.groupId, installName);
     for (const pkg of bundle.packages) {
         const local = localGroupOf(pkg.groupId, owner, !!remote);
-        if (await installedInstanceOf(storage, owner, local)) { planned.push({ group_id: pkg.groupId, local_group_id: local, result: 'present' }); continue; }
+        if (await presentIn(storage, owner, local, key, first)) { planned.push({ group_id: pkg.groupId, local_group_id: local, result: 'present' }); continue; }
         // No `installSet`: the owner's pulls meet the package federation switch (secaudit 2026-10-10, I18).
         const got = await reach(deps, owner, remote, pkg.groupId, { preview: true, installSet: false });
         if (!got.ok) { problems.push(got.message); continue; }
         if (!got.local) { planned.push({ group_id: pkg.groupId, local_group_id: local, result: 'would_pull' }); continue; }
-        const dry = await installPackage(deps, caller, { groupId: local, mode: pkg.mode, config: configOf(pkg.groupId, pkg.config), dryRun: true });
+        const dry = await installPackage(deps, caller, { groupId: local, mode: pkg.mode, config: configOf(pkg.groupId, pkg.config), dryRun: true, setInstall: key });
         if (!dry.ok) problems.push(`${pkg.groupId}: ${dry.code}: ${dry.message}`);
         else if (dry.kind === 'dry-run') {
             for (const e of dry.preview.config) {
@@ -140,6 +183,7 @@ export async function installSetForOwner(deps: ApplyDeps, caller: PackageActCall
         return {
             ok: true, kind: 'set-plan', plan: {
                 bundle: { group_id: input.groupId, name: bundle.name },
+                ...(installName ? { install_name: installName } : {}),
                 packages: planned,
                 organisms: bundle.organisms.map(o => ({ key: o.key, name: typeof names[o.key] === 'string' ? names[o.key] : o.name, workspaces: o.workspaces.map(w => w.key) })),
                 agents: bundle.agents.map(a => ({ group_id: a.groupId, app: a.app, agent: a.agent })),
@@ -151,7 +195,6 @@ export async function installSetForOwner(deps: ApplyDeps, caller: PackageActCall
 
     // applied_by is the owner's GHII, never the bare account name: the bare name "startup" read as the
     // start-up apply's record in install-set-trust.ts (secaudit 2026-10-10, I18).
-    const key = appliedRecordKey(owner, input.groupId);
     // One run at a time across node processes (install-set-run.ts): the record is claimed before
     // anything is made, and a second install of the same set at the same moment is refused here.
     const claimed = await claimRun(storage, key, appliedValue, () => newAppliedRecord(owner, { group_id: input.groupId, local_group_id: input.groupId, node_id: remote?.nodeId ?? null, version: '', name: bundle.name }, caller.ownerGhii));
@@ -166,14 +209,24 @@ export async function installSetForOwner(deps: ApplyDeps, caller: PackageActCall
     const warnings: string[] = [];
     const proposed: unknown[] = [];
     const requests: Array<{ group_id: string; request_id: string }> = [];
+    if (installName) record.install_name = installName;
     try {
+        // The owner's first install of the set adopts the installs of its packages that carry no set
+        // install, before any package installs, so a package that names one of them uses that copy
+        // rather than making another.
+        if (first) {
+            for (const pkg of bundle.packages) {
+                const present = await presentIn(storage, owner, localGroupOf(pkg.groupId, owner, !!remote), key, true);
+                if (present && !present.setInstall) await storage.updateInstance(present.id, { setInstall: key });
+            }
+        }
         for (const pkg of bundle.packages) {
             const local = localGroupOf(pkg.groupId, owner, !!remote);
-            const present = await installedInstanceOf(storage, owner, local);
+            const present = await presentIn(storage, owner, local, key, first);
             if (present) { record.packages[pkg.groupId] = { group_id: pkg.groupId, local_group_id: local, instance_id: present.id, result: 'present', mode: present.mode ?? 'editable' }; continue; }
             const got = await reach(deps, owner, remote, pkg.groupId, { preview: false, installSet: false });
             if (!got.ok) throw new Error(got.message);
-            const out = await installOrRequest(deps, caller, { groupId: local, mode: pkg.mode, config: configOf(pkg.groupId, pkg.config), label: bundle.name, grantApps: input.grantApps });
+            const out = await installOrRequest(deps, caller, { groupId: local, mode: pkg.mode, config: configOf(pkg.groupId, pkg.config), label: installName ?? bundle.name, grantApps: input.grantApps, setInstall: key });
             if (!out.ok) throw new Error(`${pkg.groupId}: ${out.code}: ${out.message}`);
             if (out.kind === 'requested') { requests.push({ group_id: pkg.groupId, request_id: out.request.id }); continue; }
             if (out.kind !== 'installed') continue;

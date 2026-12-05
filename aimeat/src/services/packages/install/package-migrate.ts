@@ -29,6 +29,10 @@
  *   import { applyInstanceMigration } from './package-migrate.js';
  *   const out = await applyInstanceMigration({ storage, config }, caller, { instanceId, targetVersion, actions });
  * @version-history
+ *   2026-12-05 — Which copy of a named package an update uses follows package-dependencies.ts v1.1.0: the
+ *     install's set install's own, the one the caller names (`dependencyInstances`), the one the install
+ *     used before, or the owner's only one; more than one answers 409 DEPENDENCY_CHOICE_NEEDED. The
+ *     instance keeps the copies it now uses.
  *   2026-12-05 — A target version that names packages in `expects.packages` installs what the owner lacks
  *     of them before anything is deleted, and its apps and cortexes are rewritten to those packages'
  *     extension and cortex copies, ahead of a part of this install's own that the target no longer has.
@@ -98,7 +102,10 @@ import { purchaseRefusal } from '../sale/package-account-entitlement.js';
 import type { ExtensionCodeAwaiting } from './package-install.js';
 import { packageLockCaller } from './package-schema-lock.js';
 import { installPackage } from './package-install.js';
-import { resolveDependencies, shortNameOf, type DependencyDeps, type DependencyEntry, type DependencyResolution } from './package-dependencies.js';
+import {
+    resolveDependencies, shortNameOf, dependencyChoiceOf,
+    type DependencyDeps, type DependencyEntry, type DependencyResolution, type DependencyChoice,
+} from './package-dependencies.js';
 
 export const MIGRATION_ACTIONS = ['replace', 'skip', 'custom', 'install_new'] as const;
 export type MigrationAction = (typeof MIGRATION_ACTIONS)[number];
@@ -134,6 +141,8 @@ export interface PackageMigrateRefusal {
     missing?: string[];
     target?: PackageRecord;
     instance?: PackageInstanceRecord;
+    /** On DEPENDENCY_CHOICE_NEEDED: per named package, the owner's copies to choose from. */
+    choices?: Array<{ group_id: string; instances: DependencyChoice[] }>;
 }
 
 export type PackageMigrateResult =
@@ -187,6 +196,8 @@ export interface PackageMigrateInput {
     instanceId: string;
     targetVersion: string;
     actions: MigrationRequest[];
+    /** `{ <package group id>: <instance id> }`: the copy of a named package to use when there is more than one. */
+    dependencyInstances?: unknown;
 }
 
 /**
@@ -236,12 +247,20 @@ function rewritesFor(
  * Resolve the packages a target version names in `expects.packages` for this install's owner: installed
  * first when the owner lacks one (installPackage, every check included), or only listed on a dry run.
  */
-function dependenciesOf(
+async function dependenciesOf(
     deps: PackageMigrateDeps, caller: PackageMigrateCaller, instance: PackageInstanceRecord, targetPkg: PackageRecord, dryRun: boolean,
+    named: unknown,
 ): Promise<DependencyResolution> {
+    const chosen = dependencyChoiceOf(named);
+    if (!chosen.ok) return { ok: false, status: 400, code: 'INVALID_INPUT', message: chosen.message };
+    const set = instance.setInstall;
     return resolveDependencies(deps, caller, targetPkg, {
-        dryRun, chain: [],
-        install: (g, o) => installPackage(deps, caller, { groupId: g, dryRun: o.dryRun, ...(instance.mode === 'managed' ? { mode: 'managed' } : {}) }, { chain: o.chain }),
+        dryRun, chain: [], chosen: chosen.value, ...(instance.dependencyInstances ? { bound: instance.dependencyInstances } : {}),
+        ...(set ? { setInstall: set } : {}),
+        install: (g, o) => installPackage(deps, caller, {
+            groupId: g, dryRun: o.dryRun, ...(instance.mode === 'managed' ? { mode: 'managed' } : {}),
+            ...(set ? { setInstall: set, label: instance.label } : {}),
+        }, { chain: o.chain }),
     });
 }
 
@@ -490,7 +509,7 @@ export async function applyInstanceMigration(
 
     // Every check has passed and nothing is deleted yet: install what the target's declared packages
     // lack for this owner, and point the rewrites at their copies (package-dependencies.ts).
-    const dependencies = await dependenciesOf(deps, caller, instance, targetPkg, false);
+    const dependencies = await dependenciesOf(deps, caller, instance, targetPkg, false, input.dependencyInstances);
     if (!dependencies.ok) return dependencies;
     relink(urlRewrites, instance, installedPkg ?? targetPkg, new Set(targetCompMap.keys()), dependencies);
 
@@ -637,6 +656,8 @@ export async function applyInstanceMigration(
         packageVersion: targetVersion,
         packageRecordId: targetPkg.id,
         installedComponents: newInstalledComponents,
+        // The copies of the named packages this install now uses; its next update reads them.
+        ...(Object.keys(dependencies.uses).length ? { dependencyInstances: dependencies.uses } : {}),
         updatedAt: new Date().toISOString(),
     });
 
@@ -680,7 +701,7 @@ export async function applyInstanceMigration(
 export async function updateInstanceToLatest(
     deps: PackageMigrateDeps,
     caller: PackageMigrateCaller,
-    input: { instanceId: string; dryRun?: boolean },
+    input: { instanceId: string; dryRun?: boolean; dependencyInstances?: unknown },
 ): Promise<InstanceUpdateResult> {
     const { instanceId } = input;
     const dryRun = input.dryRun === true;
@@ -741,7 +762,7 @@ export async function updateInstanceToLatest(
     if (!plan.updateAvailable || dryRun || actions.length === 0) {
         // A dry run says which declared packages the update would use or install first.
         if (plan.updateAvailable && dryRun) {
-            const declared = await dependenciesOf(deps, caller, planned.instance, planned.latest, true);
+            const declared = await dependenciesOf(deps, caller, planned.instance, planned.latest, true, input.dependencyInstances);
             if (declared.ok && declared.entries.length) return { ok: true, answer: { ...answer, dependencies: declared.entries } };
         }
         return { ok: true, answer };
@@ -749,6 +770,7 @@ export async function updateInstanceToLatest(
 
     const out = await applyInstanceMigration(deps, caller, {
         instanceId, targetVersion: plan.latestVersion, actions,
+        ...(input.dependencyInstances !== undefined ? { dependencyInstances: input.dependencyInstances } : {}),
     });
     if (!out.ok) return out;
 

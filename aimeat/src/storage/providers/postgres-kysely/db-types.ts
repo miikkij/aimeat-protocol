@@ -2248,6 +2248,7 @@ export interface Package {
 
 export interface PackageInstance {
   autoUpdate: Generated<boolean>;
+  dependencyInstances: Json | null;
   forkedAt: Timestamp | null;
   id: Generated<string>;
   installedAt: Generated<Timestamp>;
@@ -2259,6 +2260,7 @@ export interface PackageInstance {
   packageGroupId: string;
   packageRecordId: string;
   packageVersion: string;
+  setInstall: string | null;
   status: Generated<string>;
   updatedAt: Timestamp;
 }

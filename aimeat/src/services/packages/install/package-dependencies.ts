@@ -2,9 +2,10 @@
  * @file services/packages/install/package-dependencies.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description The packages a package names in `expects.packages`: find the owner's installed copy of
- *   each, install it once when the owner has none, and give the install the names that copy's
- *   extensions and cortexes were registered under, so this package's apps call that copy.
+ * @description The packages a package names in `expects.packages`: decide which of the owner's
+ *   installed copies of each one this install uses, install one when there is none to use, and give
+ *   the install the names that copy's extensions and cortexes were registered under, so this
+ *   package's apps call that copy.
  *
  *   WHY THE AUTHOR DECLARES IT. Every install registers its parts under names of its own
  *   (`{package}-{owner}-{shortId}-{component}`), on purpose: the same package installed twice is two
@@ -14,23 +15,38 @@
  *   which package holds the shared part, and every other package of the product names it here.
  *   Decided by Jouni on 2026-12-05 (wish-a-package-install-reuses-an-extension-the-same-author-s-earl).
  *
- *   WHICH COPY. A declared group id is the author's (`corp-core::alice`). On the author's node the
- *   owner's install of that group is the copy; on any other node the owner's pulled copy is
- *   `corp-core::<owner>`, and it counts only when its upstream is the declared group. With more than
- *   one installed copy the oldest is used, so the answer does not change when the owner installs
- *   another one later. A package this install must fetch first is pulled from the source its
- *   dependent came from: the node's package repository, or the peer named on its upstream.
+ *   WHICH COPY (Jouni, 2026-12-05, after the first version used the owner's oldest copy, so one
+ *   owner's two installs of a product for two companies shared one copy and wrote over each other):
+ *   1. A package installed by a set install uses the copy that the same set install made, and makes
+ *      one when there is none; a second set install of the product gets its own.
+ *   2. A package installed on its own uses the copy the caller names, else the one its earlier
+ *      install used (an update), else the owner's only copy. With more than one copy and none named,
+ *      the install is refused with 409 DEPENDENCY_CHOICE_NEEDED and the copies by their install names,
+ *      and the caller names one (`dependency_instances`). With none, it installs one.
+ *   3. A copy the owner forked into their own version is never one to use: it no longer follows its
+ *      package, so it is left out of every choice.
+ *   The copy a package uses is written on its install (`dependencyInstances`), so its updates and
+ *   the removal check read it rather than deciding again.
+ *
+ *   WHERE A COPY IS. A declared group id is the author's (`corp-core::alice`). On the author's node the
+ *   owner's install of that group is a copy; on any other node the owner's pulled copy is
+ *   `corp-core::<owner>`, and it counts only when its upstream is the declared group. A package this
+ *   install must fetch first is pulled from the source its dependent came from: the node's package
+ *   repository, or the peer named on its upstream.
  *
  *   ONE COPY OF THE INSTALLER. The dependency is installed by the same installPackage, with every
  *   check it makes (who may see it, purchases, scopes, code approval, config), passed in as
  *   `install` so this file imports no installer and no cycle forms.
  * @structure DependencyEntry · DependencyInstaller · resolveDependencies(deps, caller, pkg, opts) ·
- *   dependencyInstanceOf(storage, owner, declared) · nameMapsOf(storage, instance) · shortNameOf ·
- *   isCopyOf · MAX_DEPENDENCY_DEPTH
+ *   copiesOf(storage, owner, declared) · dependentsOf(storage, instance) · nameMapsOf · shortNameOf ·
+ *   isCopyOf · dependencyChoiceOf(input) · MAX_DEPENDENCY_DEPTH
  * @usage
  *   const deps = await resolveDependencies({ storage, config, peers }, caller, pkg,
  *       { dryRun, chain: [], install: (groupId, o) => installPackage(d, caller, { groupId, dryRun: o.dryRun }, { chain: o.chain }) });
  * @version-history
+ *   v1.1.0 — 2026-12-05 — Which copy: the set install's own, the named one, the earlier one, or the
+ *     only one; more than one asks (409 DEPENDENCY_CHOICE_NEEDED); a forked copy is never used. The
+ *     owner's oldest copy is no longer the default.
  *   v1.0.0 — 2026-12-05 — Initial. shortNameOf moved here from package-migrate.ts, unchanged.
  */
 import YAML from 'yaml';
@@ -46,15 +62,18 @@ import { logger } from '../../../utils/logger.js';
 
 /** How many packages deep a chain of dependencies may go before the install refuses it. */
 export const MAX_DEPENDENCY_DEPTH = 4;
-/** The most installs of one group one owner is read for, a page at a time. */
+/** The most installs of one owner read for one question, a page at a time. */
 const MAX_INSTANCES_READ = 1000;
 const PAGE = 100;
+
+/** An installed copy a caller may choose, by the name its install was given. */
+export interface DependencyChoice { instance_id: string; label: string; installed_at: string }
 
 /** One declared package and what the install does with it. */
 export interface DependencyEntry {
     /** The group id the package declares, the author's. */
     group_id: string;
-    /** The owner's installed copy the package uses; null when a dry run would install it. */
+    /** The owner's installed copy the package uses; null when a dry run would install it or must ask. */
     instance_id: string | null;
     /** True when this install installs it (or, on a dry run, would). */
     installs: boolean;
@@ -62,7 +81,9 @@ export interface DependencyEntry {
     pulls?: boolean;
     /** On a dry run: its own install would wait for the owner's approval. */
     would_await_owner?: true;
-    /** On a dry run: why its install would be refused, which refuses this one too. */
+    /** The copies to choose from, when there is more than one and none was named. */
+    choices?: DependencyChoice[];
+    /** On a dry run: why the real install would be refused for this package. */
     refusal?: { code: string; message: string };
 }
 
@@ -80,6 +101,8 @@ export interface DependencyDeps { storage: Storage; config: AimeatConfig; peers?
 export interface DependencyRefusal {
     ok: false; status: number; code: string; message: string;
     missing?: string[]; target?: PackageRecord;
+    /** On DEPENDENCY_CHOICE_NEEDED: per declared group, the copies to choose from. */
+    choices?: Array<{ group_id: string; instances: DependencyChoice[] }>;
 }
 
 export type DependencyResolution =
@@ -90,8 +113,40 @@ export type DependencyResolution =
         extensionNames: Map<string, string>;
         /** The installs this call made, newest last, for the caller's rollback. */
         installed: PackageInstanceRecord[];
+        /** `{ <declared group>: <instance id> }`: the copy each declared package resolved to, for the install record. */
+        uses: Record<string, string>;
     }
     | DependencyRefusal;
+
+/** How the caller resolves: inside a set install, with copies it named, or with its earlier choice. */
+export interface DependencyOptions {
+    dryRun: boolean;
+    chain: string[];
+    install: DependencyInstaller;
+    /** The set install this install belongs to: only that set install's copies count (rule 1). */
+    setInstall?: string;
+    /** `{ <declared group>: <instance id> }` the caller named. */
+    chosen?: Record<string, string>;
+    /** `{ <declared group>: <instance id> }` this install used before (an update). */
+    bound?: Record<string, string>;
+}
+
+/**
+ * The `dependency_instances` input: `{ <group id>: <instance id> }`, or a sentence saying what is
+ * wrong with it. Absent is `{}`.
+ */
+export function dependencyChoiceOf(input: unknown): { ok: true; value: Record<string, string> } | { ok: false; message: string } {
+    if (input === undefined || input === null) return { ok: true, value: {} };
+    if (typeof input !== 'object' || Array.isArray(input)) return { ok: false, message: 'dependency_instances is an object: { "<package group id>": "<instance id>" }.' };
+    const entries = Object.entries(input as Record<string, unknown>);
+    if (entries.length > 20) return { ok: false, message: 'dependency_instances names at most 20 packages.' };
+    for (const [g, id] of entries) {
+        if (!/^[^:\s]{1,200}::[^:\s]{1,200}$/.test(g) || typeof id !== 'string' || !id || id.length > 100) {
+            return { ok: false, message: `dependency_instances: "${g.slice(0, 60)}" must be a package group id with an instance id (a string) as its value.` };
+        }
+    }
+    return { ok: true, value: Object.fromEntries(entries) as Record<string, string> };
+}
 
 /**
  * The short name a cortex or extension component was published under.
@@ -138,17 +193,22 @@ async function installsOf(storage: Storage, owner: string, groupId: string): Pro
     return out;
 }
 
-/** The owner's installed copy of a declared package that its dependents use: the oldest one, or null. */
-export async function dependencyInstanceOf(storage: Storage, owner: string, declared: string): Promise<PackageInstanceRecord | null> {
+/**
+ * The owner's installed copies of a declared package that a dependent may use: every install of it
+ * except one the owner forked into their own version (rule 3), oldest first.
+ */
+export async function copiesOf(storage: Storage, owner: string, declared: string): Promise<PackageInstanceRecord[]> {
     const found: PackageInstanceRecord[] = [];
     for (const group of groupsFor(declared, owner)) {
         for (const inst of await installsOf(storage, owner, group)) {
+            if (inst.forkedAt) continue;
             if (group === declared || isCopyOf(await storage.getPackage(inst.packageRecordId), declared)) found.push(inst);
         }
     }
-    found.sort((a, b) => a.installedAt.localeCompare(b.installedAt) || a.id.localeCompare(b.id));
-    return found[0] ?? null;
+    return found.sort((a, b) => a.installedAt.localeCompare(b.installedAt) || a.id.localeCompare(b.id));
 }
+
+const choiceOf = (i: PackageInstanceRecord): DependencyChoice => ({ instance_id: i.id, label: i.label, installed_at: i.installedAt });
 
 /** The group on this node that holds a published version of the declared package, or null. */
 async function localGroupOf(storage: Storage, owner: string, declared: string): Promise<string | null> {
@@ -186,19 +246,49 @@ export async function nameMapsOf(
 
 const refusal = (status: number, code: string, message: string): DependencyRefusal => ({ ok: false, status, code, message });
 
+/** What the install does about one declared group: use a copy, install one, ask, or refuse. */
+type CopyPick =
+    | { use: PackageInstanceRecord }
+    | { install: true }
+    | { ask: DependencyChoice[] }
+    | DependencyRefusal;
+
+/** Rules 1 to 3 for one declared group (see the file header). */
+async function pickCopy(storage: Storage, owner: string, group: string, opts: DependencyOptions): Promise<CopyPick> {
+    const copies = await copiesOf(storage, owner, group);
+    if (opts.setInstall) {
+        const own = copies.find(c => c.setInstall === opts.setInstall);
+        return own ? { use: own } : { install: true };
+    }
+    const named = opts.chosen?.[group];
+    if (named) {
+        const hit = copies.find(c => c.id === named);
+        return hit ? { use: hit } : refusal(400, 'INVALID_INPUT',
+            `dependency_instances names ${named} for ${group}, which is not one of your installed copies of it that a package may use (a copy you forked into your own version is not). Nothing was installed.`);
+    }
+    const earlier = opts.bound?.[group];
+    const kept = earlier ? copies.find(c => c.id === earlier) : undefined;
+    if (kept) return { use: kept };
+    if (copies.length === 0) return { install: true };
+    if (copies.length === 1) return { use: copies[0]! };
+    return { ask: copies.map(choiceOf) };
+}
+
 /**
  * Resolve every package `pkg` declares. On a dry run nothing is installed or pulled, and each entry
- * says what a real install would do; a real install installs what the owner lacks, and a refusal of
- * any of them refuses the whole install with its code (and, when only the caller's words are
- * missing, the dependency as the request's target, so the owner approves that one first).
+ * says what a real install would do; a real install installs what it has to, and a refusal of any of
+ * them refuses the whole install with its code (and, when only the caller's words are missing, the
+ * dependency as the request's target, so the owner approves that one first).
  */
 export async function resolveDependencies(
-    deps: DependencyDeps, caller: { owner: string }, pkg: PackageRecord,
-    opts: { dryRun: boolean; chain: string[]; install: DependencyInstaller },
+    deps: DependencyDeps, caller: { owner: string }, pkg: PackageRecord, opts: DependencyOptions,
 ): Promise<DependencyResolution> {
     const { storage, config } = deps;
     const declared = expectsOf(pkg.manifest).packages ?? [];
-    const result = { ok: true as const, entries: [] as DependencyEntry[], cortexNames: new Map<string, string>(), extensionNames: new Map<string, string>(), installed: [] as PackageInstanceRecord[] };
+    const result = {
+        ok: true as const, entries: [] as DependencyEntry[], cortexNames: new Map<string, string>(), extensionNames: new Map<string, string>(),
+        installed: [] as PackageInstanceRecord[], uses: {} as Record<string, string>,
+    };
     if (declared.length === 0) return result;
 
     const chain = [...opts.chain, pkg.packageGroupId, ...(pkg.upstream?.groupId ? [pkg.upstream.groupId] : [])];
@@ -206,14 +296,49 @@ export async function resolveDependencies(
         return refusal(409, 'DEPENDENCY_TOO_DEEP', `The packages ${opts.chain.join(' → ')} → ${pkg.packageGroupId} each need the next one, which is more than ${MAX_DEPENDENCY_DEPTH} deep. Nothing was installed.`);
     }
 
+    // First every decision, then any install: a choice the caller has to make, or a copy it named
+    // wrongly, refuses before anything is installed for another declared package.
+    const picks: Array<{ group: string; pick: CopyPick }> = [];
+    const toChoose: Array<{ group_id: string; instances: DependencyChoice[] }> = [];
     for (const group of declared) {
         if (chain.includes(group)) {
             return refusal(409, 'DEPENDENCY_CYCLE', `The package ${pkg.packageGroupId} needs ${group}, which needs it back. Nothing was installed.`);
         }
-        let instance = await dependencyInstanceOf(storage, caller.owner, group);
+        const pick = await pickCopy(storage, caller.owner, group, opts);
+        if ('ask' in pick) toChoose.push({ group_id: group, instances: pick.ask });
+        if ('ok' in pick && !opts.dryRun) return pick;
+        picks.push({ group, pick });
+    }
+    // More than one copy and none named: the caller chooses, by the names the installs were given.
+    // A dry run lists the choices on the entries below.
+    if (toChoose.length && !opts.dryRun) {
+        const list = toChoose.map(c => `${c.group_id}: ${c.instances.map(i => `"${i.label}" (${i.instance_id})`).join(', ')}`).join('; ');
+        return {
+            ok: false, status: 409, code: 'DEPENDENCY_CHOICE_NEEDED',
+            message: 'You have more than one installed copy of a package this one uses, and the install does not know which to use. '
+                + `Choose one per package with dependency_instances { "<package>": "<instance id>" }: ${list}. Nothing was installed.`,
+            choices: toChoose,
+        };
+    }
+
+    for (const { group, pick } of picks) {
+        if ('ok' in pick) {
+            if (opts.dryRun) { result.entries.push({ group_id: group, instance_id: null, installs: false, refusal: { code: pick.code, message: pick.message } }); continue; }
+            return pick;
+        }
+        if ('ask' in pick) {
+            result.entries.push({
+                group_id: group, instance_id: null, installs: false, choices: pick.ask,
+                refusal: { code: 'DEPENDENCY_CHOICE_NEEDED', message: `More than one installed copy of ${group}: name one with dependency_instances.` },
+            });
+            continue;
+        }
+        let instance: PackageInstanceRecord;
         let installs = false;
         let pulls = false;
-        if (!instance) {
+        if ('use' in pick) {
+            instance = pick.use;
+        } else {
             installs = true;
             let local = await localGroupOf(storage, caller.owner, group);
             if (!local) {
@@ -246,6 +371,7 @@ export async function resolveDependencies(
             result.installed.push(instance);
         }
         result.entries.push({ group_id: group, instance_id: instance.id, installs, ...(pulls ? { pulls } : {}) });
+        result.uses[group] = instance.id;
         // The first package that names a short name gives it its address.
         const maps = await nameMapsOf(storage, instance);
         for (const [k, v] of maps.cortexNames) if (!result.cortexNames.has(k)) result.cortexNames.set(k, v);
@@ -256,7 +382,8 @@ export async function resolveDependencies(
 
 /**
  * The installs of the owner's that use `instance` as their copy of a package they declare: the ones
- * whose apps would lose their extension or cortex if it were removed.
+ * whose apps would lose their extension or cortex if it were removed. An install records the copy it
+ * uses; one made before that record is counted when `instance` is the only copy it could use.
  */
 export async function dependentsOf(storage: Storage, instance: PackageInstanceRecord): Promise<PackageInstanceRecord[]> {
     const own = await storage.getPackage(instance.packageRecordId);
@@ -265,10 +392,13 @@ export async function dependentsOf(storage: Storage, instance: PackageInstanceRe
         const { instances } = await storage.listInstances({ owner: instance.owner, status: 'installed', limit: PAGE, offset });
         for (const other of instances) {
             if (other.id === instance.id) continue;
+            if (Object.values(other.dependencyInstances ?? {}).includes(instance.id)) { out.push(other); continue; }
+            if (other.dependencyInstances) continue;
             const pkg = await storage.getPackage(other.packageRecordId);
             for (const declared of expectsOf(pkg?.manifest ?? '').packages ?? []) {
                 if (!(instance.packageGroupId === declared || isCopyOf(own, declared))) continue;
-                if ((await dependencyInstanceOf(storage, instance.owner, declared))?.id === instance.id) { out.push(other); break; }
+                const copies = await copiesOf(storage, instance.owner, declared);
+                if (copies.length === 1 && copies[0]!.id === instance.id) { out.push(other); break; }
             }
         }
         if (instances.length < PAGE) break;

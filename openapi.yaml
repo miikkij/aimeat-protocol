@@ -69435,13 +69435,19 @@ paths:
         packs, stored in its manifest and its ZIP) is refused with 409 EXPECTS_MISSING naming each one
         this node lacks; a dry run lists them as `expects_missing`. `expects.packages` names other
         packages by the group id their author publishes them under (`name::author`), whose extension and
-        cortex copy this package's apps use, so the packages of one product share one copy: the install
-        finds the owner's installed copy of each (the oldest when there are several; on another node the
-        owner's pulled copy whose upstream is that group), installs it first by these same rules when the
-        owner has none (pulled from the repository or peer this package came from when it is not on the
-        node), and points this package's app and cortex addresses at that copy's extensions and cortexes.
+        cortex copy this package's apps use, so the packages of one product share one copy. Which copy:
+        a package a set install installs uses the copy that set install made, and makes one when there is
+        none; a package installed on its own uses the copy `dependency_instances` names, else the owner's
+        only copy, and with more than one and none named it is refused with 409
+        DEPENDENCY_CHOICE_NEEDED, `error.details.choices` listing per package each copy's instance_id,
+        label (its install name) and installed_at, and nothing is installed. A copy the owner forked is
+        never used; naming one is 400 INVALID_INPUT. On another node the owner's copy is their pulled copy
+        whose upstream is that group. With none, the install installs one first by these same rules
+        (pulled from the repository or peer this package came from when it is not on the node), and
+        points this package's app and cortex addresses at that copy's extensions and cortexes. The install
+        record keeps the copies it uses (`dependencyInstances`) and its set install (`setInstall`).
         The answer and the dry run carry `dependencies` ({ group_id, instance_id, installs, pulls,
-        would_await_owner, refusal }); a dependency that cannot be installed refuses the install with its
+        would_await_owner, choices, refusal }); a dependency that cannot be installed refuses the install with its
         own code (409 DEPENDENCY_UNAVAILABLE when it cannot be found or fetched, 409 DEPENDENCY_CYCLE, 409
         DEPENDENCY_TOO_DEEP past four levels) and nothing is installed; a failed registration removes the
         dependencies this call installed. The same package installed twice still gets two separate copies.
@@ -69470,7 +69476,9 @@ paths:
         a workspace's contract is told where it was made. `config` is then keyed by package group id,
         then component id. A set that makes organisms needs organism:write of an agent. A package that
         waits for the owner stops the set there (202, `requests`); installing the set again continues
-        and makes nothing twice. A set with a problem is refused with 409 CANNOT_INSTALL_SET and its
+        and makes nothing twice. `new_install_name` installs the set a second time, separately, under that
+        name: a record of its own, and its own packages, organisms and copies of the packages they name;
+        installing again with the same name continues that install. A set with a problem is refused with 409 CANNOT_INSTALL_SET and its
         `problems`, and nothing is made; the dry run lists them.
       tags: [Instances]
       security:
@@ -69522,6 +69530,18 @@ paths:
                     to ask (`result: skipped`). The 201 answer names each app's grant in `app_grants`
                     (`granted`, `present`, `skipped`, `error`). An install that becomes a request keeps
                     the choice, and the owner's approval applies it. Not a boolean: 400 INVALID_INPUT.
+                dependency_instances:
+                  type: object
+                  additionalProperties: { type: string }
+                  description: >-
+                    { "<package group id>": "<instance id>" }: which of the owner's installed copies of a
+                    package this one names in expects.packages to use, when there is more than one. An
+                    install that becomes a request keeps it. Not such an object, or more than 20: 400
+                    INVALID_INPUT.
+                new_install_name:
+                  type: string
+                  maxLength: 80
+                  description: For a set, a second, separate install under this name (for example a second company).
       responses:
         '201':
           description: Package installed
@@ -70259,6 +70279,10 @@ paths:
               required: [targetVersion, components]
               properties:
                 targetVersion: { type: string }
+                dependency_instances:
+                  type: object
+                  additionalProperties: { type: string }
+                  description: '{ "<package group id>": "<instance id>" }: which copy of a package the target version names to use, when there is more than one (409 DEPENDENCY_CHOICE_NEEDED otherwise).'
                 components:
                   type: array
                   minItems: 1
@@ -70321,9 +70345,12 @@ paths:
         `expects.packages` the installed one did not counts every app and cortex as changed: each is
         registered again with its addresses pointed at the owner's copy of that package, which the
         update installs first when the owner has none (as an install does). A part of the install's own
-        that the new version dropped stays installed, with its data, and is reported in `removed`. A dry
-        run answers `dependencies` with what the update would use or install; the applied outcome names
-        them too.
+        that the new version dropped stays installed, with its data, and is reported in `removed`. Which
+        copy: the one the install's set install made, the one `dependency_instances` names, the one the
+        install used before, or the owner's only one; with more than one and none of those, the update
+        is refused with 409 DEPENDENCY_CHOICE_NEEDED and `error.details.choices`, as an install is. The
+        install then records the copy it uses. A dry run answers `dependencies` with what the update
+        would use, install or ask; the applied outcome names them too.
       tags: [Instances]
       security:
         - BearerAuth: []
@@ -70343,6 +70370,10 @@ paths:
                   type: boolean
                   default: false
                   description: Answer the same shape and write nothing.
+                dependency_instances:
+                  type: object
+                  additionalProperties: { type: string }
+                  description: '{ "<package group id>": "<instance id>" }: which copy of a package the new version names to use, when there is more than one.'
       responses:
         '200':
           description: What changed, what was left for the owner, and what was only reported

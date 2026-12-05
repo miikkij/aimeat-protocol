@@ -6,6 +6,9 @@
  *   itself (dry_run validation, component registration, @activate-cron firing, rollback on failure)
  *   lives in the service, so this door and the MCP tool run the same code.
  * @version-history
+ *   v1.15.0 — 2026-12-05 — `dependency_instances` names the copy of each package the package names to use;
+ *     409 DEPENDENCY_CHOICE_NEEDED carries `choices`. `new_install_name` installs a set a second time,
+ *     separately, under that name (bundle-owner.ts).
  *   v1.14.0 — 2026-12-05 — The install takes the federation peers and answers `dependencies`: the packages
  *     this one names in expects.packages, the copy its apps use, and which it installed (package-dependencies.ts).
  *   v1.13.0 — 2026-10-29 — The answer names each extension component installed switched off and waiting
@@ -82,7 +85,10 @@ export function registerInstallRoutes(
     const owner = req.auth!.owner;
     const ownerGhii = await resolveGhii(storage, owner, config);
 
-    const { label, version, dry_run: dryRun, mode, config: installConfig, organism_names: organismNames, grant_apps: grantApps } = req.body ?? {};
+    const {
+      label, version, dry_run: dryRun, mode, config: installConfig, organism_names: organismNames, grant_apps: grantApps,
+      dependency_instances: dependencyInstances, new_install_name: newInstallName,
+    } = req.body ?? {};
     if (grantApps !== undefined && typeof grantApps !== 'boolean') {
       res.status(400).json(error(config.nodeId, 'INVALID_INPUT', 'grant_apps is true (approve the apps now) or false (each app asks on its first visit).'));
       return;
@@ -93,6 +99,7 @@ export function registerInstallRoutes(
     if (await bundleInstallOf({ storage, config, peers }, groupId, owner)) {
       const set = await installSetForOwner({ storage, config, peers, scheduler }, actCallerOf(req, owner, ownerGhii), {
         groupId, config: installConfig, organismNames, dryRun: dryRun === true, grantApps,
+        ...(newInstallName !== undefined ? { newInstallName } : {}),
       });
       if (!set.ok) {
         res.status(set.status).json(error(config.nodeId, set.code, set.message, set.status, set.problems ? { problems: set.problems } : undefined));
@@ -110,7 +117,7 @@ export function registerInstallRoutes(
     const out = await installOrRequest(
       { storage, config, scheduler, peers },
       actCallerOf(req, owner, ownerGhii),
-      { groupId, label, version, dryRun: dryRun === true, mode, config: installConfig, grantApps },
+      { groupId, label, version, dryRun: dryRun === true, mode, config: installConfig, grantApps, dependencyInstances },
     );
 
     if (!out.ok) {
@@ -118,7 +125,8 @@ export function registerInstallRoutes(
       // and whether the rollback was complete. It is kept past the 500 filter
       // (middleware/internal-error-text.ts), with any key-shaped text a component's own error carried
       // taken out (secrets audit 2026-10-09, d4).
-      const envelope = error(config.nodeId, out.code, out.code === 'INSTALL_FAILED' ? redactCredentialText(out.message) : out.message);
+      const envelope = error(config.nodeId, out.code, out.code === 'INSTALL_FAILED' ? redactCredentialText(out.message) : out.message,
+        out.status, 'choices' in out && out.choices ? { choices: out.choices } : undefined);
       res.status(out.status).json(out.code === 'INSTALL_FAILED' ? keepErrorMessage(envelope) : envelope);
       return;
     }
