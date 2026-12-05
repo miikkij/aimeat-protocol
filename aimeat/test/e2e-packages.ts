@@ -476,19 +476,6 @@ await test('Latest now points to second version', async () => {
   assert(body.data?.components?.length === 3, `Expected 3 components in v2, got ${body.data?.components?.length}`);
 });
 
-// Every version was a row of the list, and the Packages page kept the last it read for a group, the
-// oldest, so a copy on the newest version read as having a newer one (listPackages latestPerGroup).
-await test('The list and the Packages page read name a package once, at the version an install takes', async () => {
-  const listed = await json(`/v1/packages?author=${ownerName}&status=published`, { headers: authed(ownerToken) });
-  assert(listed.status === 200, `list: ${listed.status}`);
-  const rows = (listed.body.data?.packages ?? []).filter((p: any) => p.packageGroupId === groupId);
-  assert(rows.length === 1 && rows[0].version === secondVersion, `one row at ${secondVersion}, got ${JSON.stringify(rows.map((p: any) => p.version))}`);
-  const tab = await json('/v1/packages/tab', { headers: authed(ownerToken) });
-  assert(tab.status === 200, `tab: ${tab.status}`);
-  const own = (tab.body.data?.packages?.packages ?? []).filter((p: any) => p.packageGroupId === groupId);
-  assert(own.length === 1 && own[0].version === secondVersion, `the tab's own row at ${secondVersion}, got ${JSON.stringify(own.map((p: any) => p.version))}`);
-});
-
 // ── PATCH /v1/packages/:groupId/status — the door that makes a package installable ─────────────
 // The version-level PATCH above demands an exact version string in the path, which a caller can
 // only know by listing the group first. "Publish it" means the newest version, and until this route

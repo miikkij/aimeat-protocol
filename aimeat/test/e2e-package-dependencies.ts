@@ -247,6 +247,18 @@ await test('With one core copy the update uses it and records it; the install\'s
     assert(rec.body.data.dependencyInstances?.[coreGroup] === coreInstance, `the install records the copy: ${JSON.stringify(rec.body.data.dependencyInstances)}`);
 });
 
+// Every version was a row of the list, and the Packages page kept the last it read for a group, the
+// oldest, so a copy on the newest version read as having a newer one (listPackages latestPerGroup).
+await test('The list and the Packages page read name a package of two versions once, at the version an install takes', async () => {
+    const latest = (await json(`/v1/packages/${encodeURIComponent(oldGroup)}`, { headers: authed(aliceToken) })).body.data?.version;
+    const listed = await json(`/v1/packages?author=${ALICE}&status=published`, { headers: authed(aliceToken) });
+    const rows = (listed.body.data?.packages ?? []).filter((p: any) => p.packageGroupId === oldGroup);
+    assert(listed.status === 200 && rows.length === 1 && rows[0].version === latest, `one row at ${latest}, got ${JSON.stringify(rows.map((p: any) => p.version))}`);
+    const tab = await json('/v1/packages/tab', { headers: authed(aliceToken) });
+    const own = (tab.body.data?.packages?.packages ?? []).filter((p: any) => p.packageGroupId === oldGroup);
+    assert(tab.status === 200 && own.length === 1 && own[0].version === latest, `the tab's own row at ${latest}, got ${JSON.stringify(own.map((p: any) => p.version))}`);
+});
+
 await test('With more than one core copy the update asks, and uses the copy named', async () => {
     const third = await install(aliceToken, coreGroup, { label: 'Second company' });
     assert(third.status === 201, `third core: ${third.status} ${JSON.stringify(third.body)}`);
