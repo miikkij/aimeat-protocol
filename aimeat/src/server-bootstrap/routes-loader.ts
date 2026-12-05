@@ -9,6 +9,7 @@
  *   - mountRoutes(): async entrypoint that registers routers + middleware in the correct order
  *
  * @version-history
+ *   2026-12-05 — handoverRouter (routes/handover/handover.ts): a leaving person's handover to a team.
  *   2026-12-04 — packageDistributionRouter (/v1/package-distribution/groups…) mounts with packages.
  *   2026-12-03 — packageCatalogueRouter (GET /v1/packages/catalogue, GET /v1/package-catalogue) mounts with packages, before packagesRouter.
  *   2026-12-02 — appComplianceRouter (routes/apps/compliance.ts): what the law still asks of an owner's apps.
@@ -219,6 +220,7 @@ import { secretsRouter } from '../routes/secrets.js';
 import { secretSharesRouter } from '../routes/vault/secret-shares.js';
 import { helpRouter } from '../routes/help/help.js';
 import { helpAdminRouter } from '../routes/help/admin.js';
+import { handoverRouter } from '../routes/handover/handover.js';
 import { libsRouter } from '../routes/libs.js';
 import { appTemplatesRouter } from '../routes/app-templates.js';
 import { appUiRouter } from '../routes/app-ui.js';
@@ -459,6 +461,7 @@ export async function mountRoutes(
   app.use(secretSharesRouter(config, storage)); // secret shares and requests (/v1/secret-shares, /v1/vault/device-keys)
   app.use(helpRouter(config, storage)); // Ask someone who knows (/v1/help/*)
   app.use(helpAdminRouter(config, storage)); // its reports for operators (/v1/admin/help/*)
+  app.use(handoverRouter(config, storage)); // a leaving person's handover (/v1/handover, /v1/organisms/:id/handover, /v1/admin/handover)
   app.use(appGrantsRouter(config, storage));   // H-2: explicit scoped app grants (OAuth-like)
   app.use(appGrantsManageRouter(config, storage));   // the owner's list / narrow / cap / revoke of those grants
   app.use(sseRouter(config, storage));

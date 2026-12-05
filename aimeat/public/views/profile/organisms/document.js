@@ -9,6 +9,8 @@
  * @structure loadToastUI (internal), DocumentView, DocumentEditor
  * @usage import { DocumentView, DocumentEditor } from '/views/profile/organisms/document.js';
  * @version-history
+ *   2026-12-05 — A handed-over document's facts name who handed it over and when (its `handover`
+ *     field; NextGen 2026-12, feature 18).
  *   2026-11-27 — The image upload button drops its camera emoji; its words stand alone. Open in its
  *     own window draws the external Glyph instead of the ⧉ sign (it opens a new window, not a copy).
  *   2026-10-31 — The editor sanitizes HTML with js/editor-html-sanitizer.js instead of the DOMPurify
@@ -83,6 +85,7 @@ import { Row as Line, Stack } from '/components/Layout.js';
 import { List, Row, Name, Doors } from '/components/List.js';
 import { dt } from '/js/format.js';
 import * as orgService from '/js/services/organisms.js';
+import { handoverDay } from '/js/services/handover.js';
 import { swallowed } from '/js/swallowed.js';
 
 // Lazy-load the vendored Toast UI Editor (MIT, /lib/toastui/) only when a document is edited —
@@ -172,7 +175,10 @@ export function DocumentView({ page, busy, onEdit, onPublish, onWikiLink, onPopO
     <${Action} small onClick=${onEdit}>${t('organisms.edit') || 'Edit'}<//>
     ${page._draft ? html`<${Loud} control onClick=${onPublish} disabled=${busy}>${t('organisms.publish') || 'Publish'}<//>` : null}
     ${onPopOut ? html`<${Icon} small label=${t('organisms.popOut') || 'Open in its own window'} onClick=${onPopOut}><${Glyph} name="external" /><//>` : null}`;
-  const facts = (created || savedAt || publishedAt) ? html`<${Facts} rows=${[
+  // A handed-over document names who handed it over: the place holds it, and the name stays.
+  const handedOver = shown.handover?.fromName ? { k: t('handover.place.factFrom'), v: `${shown.handover.fromName}, ${handoverDay(shown.handover.at)}` } : null;
+  const facts = (created || savedAt || publishedAt || handedOver) ? html`<${Facts} rows=${[
+    handedOver,
     created && { k: t('organisms.createdAt') || 'Created', v: dt(created) },
     savedAt && { k: t('organisms.lastSaved') || 'Last saved', v: dt(savedAt) },
     publishedAt && { k: t('organisms.publishedAt') || 'Published', v: dt(publishedAt) },

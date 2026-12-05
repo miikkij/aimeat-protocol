@@ -21,6 +21,9 @@
  * @usage
  *   const rec = await readWorkspaceMetaRecord(storage, orgId, wsId, 'meta.manifest', config.nodeId);
  * @version-history
+ *   v1.2.0 — 2026-12-05 — A workspace the organism registered itself (the registry copy under
+ *     `organism:<id>`, services/organism/own-namespace.ts) takes the organism's own meta copies, and
+ *     that registration counts first: no account's erasure removes it (NextGen 2026-12, feature 18).
  *   v1.1.0 — 2026-10-27 — workspaceRegistrations ranks registry copies that disagree by their writer's
  *     role now (manager, then a member's own registration, then the rest), so a copy written by an admin
  *     since demoted or removed no longer names the creator; `opts.archived` for a reader that never
@@ -30,6 +33,7 @@
  */
 import type { Storage, MemoryRecord, ArchiveFilter } from '../../storage/interface.js';
 import { localAccountName } from '../../utils/gaii.js';
+import { isOrganismNamespace } from '../organism/own-namespace.js';
 
 /** Does this space's data live in workspace memory keys (so reads must list them)? A missing
  *  backing counts as memory — the write path stores memory keys regardless. This is THE shared
@@ -128,6 +132,8 @@ export async function workspaceRegistrations(
   };
   const localNode = opts.nodeId ?? null;
   const rank = async (r: WorkspaceRegistration): Promise<number> => {
+    // The organism's own registration: only the node writes that namespace, so it counts first.
+    if (isOrganismNamespace(r.record.ownerGaii, orgId)) return 0;
     if (localNode && nodeOf(r.record.ownerGaii) !== localNode) return 3;
     const role = await roleOf(r.record.ownerGaii);
     if (role === 'creator' || role === 'admin') return 0;
@@ -169,6 +175,11 @@ export async function pickWorkspaceMetaCopy(
   storage: Storage, orgId: string, copies: MemoryRecord[], nodeId: string,
   registration: WorkspaceRegistration | null, roles: Map<string, string | null> = new Map(),
 ): Promise<MemoryRecord | null> {
+  // A workspace the organism registered itself: its own copy counts, whoever else stored one.
+  if (registration && isOrganismNamespace(registration.record.ownerGaii, orgId)) {
+    const own = copies.filter(r => isOrganismNamespace(r.ownerGaii, orgId));
+    if (own.length) return own.sort(freshestFirst)[0];
+  }
   const local = copies.filter(r => nodeOf(r.ownerGaii) === nodeId);
   if (registration) {
     const creators = local.filter(r => bareOwnerOf(r.ownerGaii) === registration.creator);

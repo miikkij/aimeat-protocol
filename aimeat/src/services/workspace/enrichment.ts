@@ -23,6 +23,8 @@
  *     (`.latest`/bare) that has no `.version.N`, so direct writes (notebook docs pre-fix, agent/import
  *     writes that skip draft→publish) appear in the activity log/heatmap instead of going unnoticed.
  *   v1.1.1 -- 2026-09-26 -- An event's actor comes from localAccountName (utils/gaii.ts), which keeps an identity of another node whole, so it never names the local namesake (secaudit 2026-09, F-1).
+ *   2026-12-05 -- An event of a handed-over document names the member who handed it over (the value's
+ *     `handover.from`): the organism holds that record, and its holder names no account (NextGen 2026-12, feature 18).
  *   2026-11-01 -- countWorkspaceInstances and deriveWorkspaceEvents read a record's id from the end of
  *     its key within its declared space (spaceRowAt, recordRowAt), so a dotted id is counted once and
  *     its events name its own space (secaudit2026oct31w2 round 10b, dotted record ids).
@@ -109,8 +111,11 @@ export function deriveWorkspaceEvents(readable: MemoryRecord[], manifest: Record
   const events: WorkspaceEvent[] = [];
   const push = (r: MemoryRecord, ns: string, instance: string, action: 'publish' | 'draft', at: string) => {
     const p = parseGaiiLoose(r.ownerGaii);
+    // A handed-over document is held by the organism itself (services/handover/place.ts): the one
+    // who acted is the member its `handover` field names, and the holder names no account.
+    const handedOverBy = (r.value as { handover?: { from?: unknown } } | null | undefined)?.handover?.from;
     events.push({
-      at, actor: localAccountName(r.ownerGaii), agent: p.agent || null, namespace: ns,
+      at, actor: localAccountName(typeof handedOverBy === 'string' && handedOverBy ? handedOverBy : r.ownerGaii), agent: p.agent || null, namespace: ns,
       type: typeByNs.get(ns) || ns,
       mode: (modeByNs.get(ns) as 'document' | 'records') || 'records',
       instance, action,

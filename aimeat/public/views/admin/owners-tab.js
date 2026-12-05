@@ -25,6 +25,8 @@
  *   - askGrant / askRevoke / askDisable / askEnable — the question each act asks first
  *
  * @version-history
+ *   v3.1.0 — 2026-12-05 — The deactivate question says whether the person's handover is unfinished
+ *     (owners-tab.handover.js); it does not stop the act (NextGen 2026-12, feature 18).
  *   v3.0.0 — 2026-09-27 — Library components only (the admin pages on the shared set): Section,
  *     Verdict, FigureStrip, the List with its quiet doors, the filter Tabs, TextField, More,
  *     SettingBox; the question's rows are Facts in a Box. The page sheet admin-owners.css goes.
@@ -66,6 +68,7 @@ import { Tabs } from '/components/Tabs.js';
 import { Row as Line, Stack } from '/components/Layout.js';
 import { grantRole, revokeRole, disableOwner, enableOwner } from '/js/services/admin.js';
 import { decorate, summarise, counts, search, FILTERS, PAGE } from './owners-tab.model.js';
+import { HandoverBeforeClose } from './owners-tab.handover.js';
 
 const R = (key, params) => t('dashboard.roster.' + key, params);
 
@@ -168,6 +171,7 @@ export default function OwnersTab({ data, session, reload, switchPage }) {
     { k: R('askOffRowTokens'), v: R('askOffRowTokensVal') },
     { k: R('askOffRowKeeps'), v: R('askOffRowKeepsVal') },
   ]} /><//>
+      <${HandoverBeforeClose} owner=${row.name} />
       <${Note} kind="hint">${R('askOffNote')}<//>
     <//>`;
     confirm(body, () => act(() => disableOwner(row.name)),

@@ -23,6 +23,9 @@
  * @structure adminMemoryRouter · search · list · one record · delete · restore
  * @usage mounted by server-bootstrap/routes-loader.ts
  * @version-history
+ *   v2.5.0 — 2026-12-05 — The one-record read refuses another person's handover topic, and the search
+ *     leaves it out (services/handover/contract.ts isTopicRecord): a draft is the person's alone until
+ *     they hand it over (NextGen 2026-12, feature 18).
  *   v2.4.0 — 2026-10-05 — The operator routes ask requireOperator (askOperator with operator:admin), so the operator's agent holding operator:admin passes as on MCP (secaudit 2026-10, C2). The delete and the restore hand the bin service rolesWithOperator(), so the operator's agent gets the same override as the operator in person.
  *   v2.3.0 — 2026-09-29 — The search and the one-record read present values through presentMemories
  *     (classification reader + credential mask, TARGET-082).
@@ -56,6 +59,7 @@ import { presentMemories, presentMemory } from '../../services/classification/pr
 import { readerFor } from '../../services/classification/reader.js';
 import { recordOperatorAccess, type OperatorAccess } from '../../services/operator/access-audit.js';
 import { rolesWithOperator } from '../../services/operator/override.js';
+import { isTopicRecord } from '../../services/handover/contract.js';
 
 /** How much of a value is scanned for the search excerpt. A megabyte value is legal; reading all of
  *  it to highlight one word is not worth the wall clock, and the hit is ranked by the index anyway. */
@@ -158,7 +162,10 @@ export function adminMemoryRouter(
         });
         // The one presentation of memory values (classification reader + credential mask, TARGET-082).
         const scoreOf = new Map(found.map(h => [`${h.record.ownerGaii}\u0000${h.record.key}`, h.score]));
-        const hits = (await presentMemories(readerFor({ storage, config }, req.auth), found.map(h => h.record)))
+        // Another person's handover topic is theirs alone until they hand it over: the search shows no excerpt of one.
+        const mine = resolveIdentity(req.auth!, config.nodeId);
+        const searchable = found.filter(h => h.record.ownerGaii === mine || !isTopicRecord(h.record.key, h.record.value));
+        const hits = (await presentMemories(readerFor({ storage, config }, req.auth), searchable.map(h => h.record)))
             .map(record => ({ record, score: scoreOf.get(`${record.ownerGaii}\u0000${record.key}`) ?? 0 }));
 
         // Every hit carries an excerpt of its value, so every owner a hit belongs to has had part of
@@ -293,6 +300,12 @@ export function adminMemoryRouter(
 
         // The one presentation of a memory value (classification reader + credential mask, TARGET-082).
         const stored = await storage.getMemory(ownerGaii, key);
+        // Another person's handover topic (services/handover/): its draft is theirs alone until they
+        // hand it over, so this read does not open it. The operator reads the counts on GET /v1/admin/handover.
+        if (stored && stored.ownerGaii !== resolveIdentity(req.auth!, config.nodeId) && isTopicRecord(stored.key, stored.value)) {
+            res.status(403).json(error(config.nodeId, 'ACCESS_DENIED', 'This is a person\'s handover topic. It is theirs alone until they hand it over to a team; an operator sees how many topics wait, on GET /v1/admin/handover, and never the topic itself.'));
+            return;
+        }
         const rec = stored ? await presentMemory(readerFor({ storage, config }, req.auth), stored) : null;
         if (!rec) {
             res.status(404).json(error(config.nodeId, 'NOT_FOUND', `Memory key not found: ${ownerGaii}/${key}`));

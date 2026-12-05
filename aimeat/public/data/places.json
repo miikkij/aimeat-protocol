@@ -119,7 +119,8 @@
           { "id": "hp-asked", "num": "01", "labelKey": "help.page.secAsked" },
           { "id": "hp-mine", "num": "02", "labelKey": "help.page.secMine" },
           { "id": "hp-board", "num": "03", "labelKey": "help.page.secBoard" },
-          { "id": "hp-me", "num": "04", "labelKey": "help.page.secMe" }
+          { "id": "hp-me", "num": "04", "labelKey": "help.page.secMe" },
+          { "id": "hp-handover", "num": "05", "labelKey": "handover.page.rail" }
         ] },
         { "id": "notifications", "labelKey": "profile.tabs.notifications", "sections": [
           { "id": "nt-inbox", "num": "01", "labelKey": "notifpage.secInbox" },

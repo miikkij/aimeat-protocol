@@ -26,6 +26,8 @@
  * @version-history
  *   v3.1.0 — 2026-12-05 — Section 05, Agents visible to the security team (sso-tab.agents-visible.js),
  *     in both branches; the page also reads again when an agent changes.
+ *   v3.1.0 — 2026-12-05 — The section "When an account is closed" (sso-tab.handover.js) stands last:
+ *     whether a person's handover is unfinished (NextGen 2026-12, feature 18).
  *   v3.0.0 — 2026-09-27 — Library components only (the admin pages on the shared set): Section,
  *     Beside, SettingBox with the paste as a Code block, the copy as an Action. The page writes no
  *     class; the page sheet admin-sso.css goes.
@@ -57,6 +59,7 @@ import { BeforeYouStart, Organisations } from './sso-tab.list.js';
 import { ConnectionDetail } from './sso-tab.detail.js';
 import { buildSsoPrompt } from './sso-tab.prompt.js';
 import { AgentsVisible } from './sso-tab.agents-visible.js';
+import { WhenClosed } from './sso-tab.handover.js';
 
 const S = (key, params) => t('admin.sso.' + key, params);
 
@@ -154,6 +157,7 @@ export default function SsoTab() {
       <${BeforeYouStart} node=${node} onCreate=${create} busy=${busy} />
       <${AskAi} node=${node} count=${0} />
       <${AgentsVisible} data=${data} confirm=${confirm} showErr=${showErr} onChanged=${load} />
+      <${WhenClosed} num="06" />
       <${ConfirmUI} />
     <//>`;
   }
@@ -164,6 +168,7 @@ export default function SsoTab() {
     <${Organisations} data=${data} onOpen=${setSelected} onCreate=${create} busy=${busy} />
     <${AskAi} node=${node} count=${connections.length} />
     <${AgentsVisible} data=${data} confirm=${confirm} showErr=${showErr} onChanged=${load} />
+    <${WhenClosed} num="06" />
     <${ConfirmUI} />
   <//>`;
 }

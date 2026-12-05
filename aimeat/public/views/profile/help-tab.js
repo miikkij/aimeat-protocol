@@ -21,6 +21,8 @@
  * @structure byRank · participationWords · AskedView · MineView · BoardView · HelpTab (default)
  * @usage Registered in views/profile.js as the `help` tab; menu entry in landing-page.cards.js (Activity).
  * @version-history
+ *   v1.2.0 -- 2026-12-05 -- The section Handover (help/handover.js) stands last: what a leaving person
+ *     hands to the team, topic by topic (NextGen 2026-12, feature 18).
  *   v1.1.0 -- 2026-11-27 -- The Tabs bar goes: the lists stand as sections 01..03 with the contents
  *     rail, a list drawn only when it holds a question, and "Taking part" is a FoldSection whose row
  *     says the saved choice. A figure strip (every question, the ones that wait for the person's
@@ -45,6 +47,7 @@ import { Action } from '/components/Action.js';
 import { Mark } from '/components/Mark.js';
 import { Note } from '/components/Note.js';
 import { Participation } from './help/participation.js';
+import { Handover } from './help/handover.js';
 
 const html = htm.bind(h);
 const x = (key, vars) => t(`help.page.${key}`, vars);
@@ -193,6 +196,7 @@ export default function HelpTab({ showToast }) {
     mine.length || !asked.length ? { id: 'hp-mine', label: x('secMine'), count: mine.length } : null,
     boardOn && board.length ? { id: 'hp-board', label: x('secBoard'), count: board.length } : null,
     { id: 'hp-me', label: x('secMe') },
+    { id: 'hp-handover', label: t('handover.page.rail') },
   ].filter(Boolean).map((s, i) => ({ ...s, num: String(i + 1).padStart(2, '0') }));
   const numOf = Object.fromEntries(shown.map((s) => [s.id, s.num]));
 
@@ -213,6 +217,7 @@ export default function HelpTab({ showToast }) {
         ${numOf['hp-mine'] ? html`<${MineView} num=${numOf['hp-mine']} items=${mine} act=${act} />` : null}
         ${numOf['hp-board'] ? html`<${BoardView} num=${numOf['hp-board']} items=${board} act=${act} />` : null}
         <${Participation} me=${me} num=${numOf['hp-me']} sub=${participationWords(me.participant)}
-          open=${meOpen} onToggle=${() => setMeOpen((o) => !o)} onSaved=${load} showToast=${showToast} />` : null}
+          open=${meOpen} onToggle=${() => setMeOpen((o) => !o)} onSaved=${load} showToast=${showToast} />
+        <${Handover} num=${numOf['hp-handover']} showToast=${showToast} />` : null}
     <//>`;
 }

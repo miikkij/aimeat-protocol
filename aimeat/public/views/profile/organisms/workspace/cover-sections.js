@@ -14,6 +14,9 @@
  *   recordSpacesOf(ctx) · recordsSection(ctx, num) · workspaceSection(ctx, num)
  * @usage import { docsSection, recordsSection, workspaceSection } from './cover-sections.js';
  * @version-history
+ *   v1.3.0 -- 2026-12-05 -- A handed-over document's row says who handed it over and when, from the
+ *     document's own `handover` field: the place holds the row, so it has no writer to name
+ *     (NextGen 2026-12, feature 18).
  *   v1.2.0 -- 2026-12-05 -- A document and a record are named through recordName (a localized title in the page's language; "newest: [object Object]" was the defect). The workflows space (namespace shared.workflows) is not listed under Records: the row "Workflows" says how many there are and opens the Workflows page; the run log and the workflow data stay listed.
  *   v1.1.0 -- 2026-12-05 -- A workspace that holds workflows has the row "Workflows" among its own parts: how many workflows and runs, and the way to the Workflows page for this workspace.
  *   v1.0.0 -- 2026-11-27 -- Initial: documents first and by title, records one row per space, the
@@ -23,6 +26,7 @@ import { h } from 'preact';
 import htm from 'htm';
 import { t, tn } from '/js/i18n.js';
 import * as orgService from '/js/services/organisms.js';
+import { handoverDay } from '/js/services/handover.js';
 import { relTime } from '/views/profile/organisms/helpers.js';
 import { ReadmePanel } from '/views/profile/organisms/readme-panel.js';
 import { StructureMindmap } from '/views/profile/organisms/mindmap.js';
@@ -79,7 +83,9 @@ function docRows(ctx, ot) {
         ${shown.map(d => html`
           <${Row} key=${d.id}>
             <${Name} onOpen=${() => openDoc(ctx, ot, d)} tag=${d._draft && !d._published ? html`<${Mark} key="d" tone="sun">${t('organisms.draft')}<//>` : null}>${recordName(d, undefined, ['title'])}<//>
-            <${Who}>${[shortActor(d._writtenBy), d._updatedAt ? relTime(d._updatedAt) : ''].filter(Boolean).join(' · ')}<//>
+            <${Who}>${d.handover?.fromName
+              ? t('handover.place.from', { name: d.handover.fromName, day: handoverDay(d.handover.at) })
+              : [shortActor(d._writtenBy), d._updatedAt ? relTime(d._updatedAt) : ''].filter(Boolean).join(' · ')}<//>
             <${Doors}><${Action} small row soft href=${pagesLink(ctx.orgId, ctx.wsId, d.id)} newTab>${t('organisms.ws.openInPages')}<//><//>
           <//>`)}
       <//>

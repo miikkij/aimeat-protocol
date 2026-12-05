@@ -13,6 +13,7 @@
  * @version-history
  *   2026-12-05 -- aimeat-ai-onboarding joins the list: the node's own AI onboarding guide for a person
  *     in no team (builtin-skills.ai-onboarding.ts).
+ *   2026-12-05 -- aimeat-handover joins the list (builtin-skills.handover.ts; NextGen 2026-12, feature 18).
  *   2026-12-05 -- diagnose-a-workflow: the run, versions and history tools, continuing a partial run from its
  *     failed step (aimeat_workflow_rerun), one run per new row of a workspace workflow, and steps 11 to 13:
  *     `not-taken`, `waiting-doer` and its reasons, and a workspace workflow's run row and event lines.
@@ -303,6 +304,7 @@ import { GOAL_RECIPES_SKILL_ENTRY } from './builtin-skills.goal-recipes.js';
 import { CULTIVAR_SKILL_ENTRY } from './builtin-skills.cultivar.js';
 import { ASK_SOMEONE_SKILL_ENTRY } from './builtin-skills.ask-someone.js';
 import { AI_ONBOARDING_SKILL_ENTRY } from './builtin-skills.ai-onboarding.js';
+import { HANDOVER_SKILL_ENTRY } from './builtin-skills.handover.js';
 
 export interface BuiltinSkill {
   name: string;
@@ -321,6 +323,7 @@ export const BUILTIN_SKILLS: BuiltinSkill[] = [
   GUIDED_JOURNEY_SKILL_ENTRY,
   ASK_SOMEONE_SKILL_ENTRY,
   AI_ONBOARDING_SKILL_ENTRY,
+  HANDOVER_SKILL_ENTRY,
   ORGANISMS_SKILL_ENTRY,
   HTML_PAGE_SKILL_ENTRY,
   WORKSTATION_SKILL_ENTRY,
