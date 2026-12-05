@@ -55,8 +55,11 @@ export function companyVerificationRouter(config: AimeatConfig, storage: Storage
   const id = (req: Request): string => req.params.id as string;
   const R = [requireAuth(), requireScope('company:read')] as const;
   const W = [requireAuth(), requireScope('company:write')] as const;
-  // A check calls two public registers; a statement signs a record that stays.
-  const lookupLimit = rateLimit({ windowMs: 10 * 60_000, max: 10 });
+  // A check calls two public registers: the service counts ten per owner in ten minutes for REST and
+  // MCP together and says so in words (checks.ts); this is the outer bound per caller. A proposal
+  // costs a model call, and a statement signs a record that stays.
+  const lookupLimit = rateLimit({ windowMs: 10 * 60_000, max: 30 });
+  const proposalLimit = rateLimit({ windowMs: 10 * 60_000, max: 20 });
   const statementLimit = rateLimit({ windowMs: 10 * 60_000, max: 10 });
 
   const sendErr = (res: Response, e: unknown): void => {
@@ -86,7 +89,7 @@ export function companyVerificationRouter(config: AimeatConfig, storage: Storage
   });
 
   // A trade register extract in the caller's storage: a model reads a proposal, a person confirms it.
-  router.post('/v1/companies/:id/signatories/proposal', ...W, lookupLimit, async (req, res) => {
+  router.post('/v1/companies/:id/signatories/proposal', ...W, proposalLimit, async (req, res) => {
     const parsed = ProposalBody.safeParse(req.body);
     if (!parsed.success) { res.status(400).json(error(config.nodeId, 'INVALID_INPUT', parsed.error.message)); return; }
     try {

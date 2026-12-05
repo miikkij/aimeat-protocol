@@ -150,6 +150,15 @@ export default function CompaniesTab({ showToast, session }) {
   const back = useCallback(() => { setSelected(null); setEditingFacts(false); }, []);
   // The menu find opens one company (js/open-item.js); open() needs the list, so it waits for it.
   useOpenItem('companies', open, companies.length > 0);
+  // An address that names a company (?tab=companies&open=<id>: the one an AI hands over after a
+  // signatory proposal) opens that company once, when the list has arrived.
+  const linked = useRef(false);
+  useEffect(() => {
+    const id = new URLSearchParams(window.location.search).get('open');
+    if (linked.current || !id || !companies.some((x) => x.id === id)) return;
+    linked.current = true;
+    open(id);
+  }, [companies, open]);
 
   /* ── register ── */
 
@@ -325,7 +334,7 @@ export default function CompaniesTab({ showToast, session }) {
   const setFold = (k, open_) => setFolds((f) => ({ ...f, [k]: open_ }));
 
   const ctx = {
-    companies, loaded, apps, organisms, extras, addr, session, company,
+    companies, loaded, apps, organisms, extras, addr, session, company, showToast, confirm,
     create, busy, folds, editingFacts, factValues, front, portfolio, smtp, smtpForm, orgPick, ConfirmUI,
     setCreateName, doCreate, open, back, setFold,
     startFacts, cancelFacts, setFact, saveFacts,
@@ -333,7 +342,7 @@ export default function CompaniesTab({ showToast, session }) {
     setOrgPick, linkOrganism, unlinkOrganism, organismName,
     setSmtpField, saveSmtp, removeSmtp,
     removeCompany, copyPrompt,
-    confirm, showToast, reload: load,
+    reload: load,
   };
   return company ? renderCompany(ctx) : renderCover(ctx);
 }

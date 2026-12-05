@@ -37,6 +37,7 @@ import { Note } from '/components/Note.js';
 import { TextField } from '/components/TextField.js';
 import { SubHeading } from '/components/SubHeading.js';
 import { useFill, fillPart } from './fill.js';
+import { registerPart } from './register-part.js';
 import { x, word, tone, reasonWords, reasonDetail, hitReasonWords, errWords, dateWord, endOfLocalDay, timeWord, today, kycApi } from './frame.js';
 
 const html = htm.bind(h);
@@ -278,6 +279,7 @@ export function secCard(c, num) {
       ${c.err ? html`<${Note} kind="quiet">${c.err}<//>`
         : !v ? html`<${Note} kind="loading">${x('loading')}<//>` : html`
         <${Facts} rows=${cardFacts(v)} />
+        ${registerPart(c.read.register)}
         ${part(x('part.risk'))}
         <${Note} kind="lead">${x('card.riskLead')}<//>
         ${riskPart(c)}
