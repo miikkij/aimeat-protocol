@@ -12,6 +12,8 @@
  *   problem. Flattening a chosen server into the list with its real schemas is a later phase, opted
  *   into per server.
  * @version-history
+ *   2026-12-05 — aimeat_mcp_call says the node's own refusal for classified content in the arguments;
+ *     aimeat_mcp_list says what registry_only means.
  *   2026-11-02 — aimeat_mcp_attach takes `auth` ('oauth', or 'per-user-oauth' on a group's server);
  *     aimeat_mcp_authorize signs the caller in personally on a shared server that takes personal
  *     sign-ins; aimeat_mcp_sign_out removes that sign-in.
@@ -32,7 +34,7 @@ import { agentEverywhere } from './types.js';
 export const mcpProxyTools = [
     {
         name: 'aimeat_mcp_list',
-        description: "The other MCP servers this person has attached to their node, by the short name every other tool here takes. This is how you reach tools that are not on this node at all: their issue tracker, their wiki, whatever they connected. A server that has stopped working says so, and says what would repair it. Read this before telling anyone you cannot do something — the ability may already be attached.",
+        description: "The other MCP servers this person has attached to their node, by the short name every other tool here takes. This is how you reach tools that are not on this node at all: their issue tracker, their wiki, whatever they connected. A server that has stopped working says so, and says what would repair it. registry_only true means this node takes only the servers its operator offers: a server the person or a group attached is listed and not called, and none can be attached. Read this before telling anyone you cannot do something — the ability may already be attached.",
         caller: 'agent',
         visibility: agentEverywhere,
         // Remote MCP servers. `openWorldHint` is true on all but the list, because everything else here
@@ -64,7 +66,7 @@ export const mcpProxyTools = [
     },
     {
         name: 'aimeat_mcp_call',
-        description: "Run one tool on one attached server. The node holds the credential and spends it for you — you never see it and never need it. TWO DIFFERENT NOS COME BACK HERE AND THEY MEAN DIFFERENT THINGS: the tool itself refusing (it ran, it said no, and its answer explains why) and the server being unreachable or its credential dead (nothing ran, and a PERSON has to repair it). Say which one happened rather than reporting both as a failure. Get the argument shape from aimeat_mcp_tools first.",
+        description: "Run one tool on one attached server. The node holds the credential and spends it for you — you never see it and never need it. TWO DIFFERENT NOS COME BACK HERE AND THEY MEAN DIFFERENT THINGS: the tool itself refusing (it ran, it said no, and its answer explains why) and the server being unreachable or its credential dead (nothing ran, and a PERSON has to repair it). Say which one happened rather than reporting both as a failure. A third no is this node's own: when your arguments hold content the person's classification keeps on the node, nothing is sent and the answer names the classification and the rule that matched. Leave that content out; do not reword it to get it through. Get the argument shape from aimeat_mcp_tools first.",
         caller: 'agent',
         visibility: agentEverywhere,
         // NOT read-only and NOT idempotent, whatever the tool behind it does. This node cannot know

@@ -81,6 +81,7 @@
  *   2026-11-19 -- test/e2e-subscription-renewal.ts joins ALL_SUITES (feature audit 2026-11-19, 4.5 item 5).
  *   2026-11-19 -- test/e2e-trust-score.ts joins ALL_SUITES (feature audit 2026-11-19, 4.5 item 6).
  *   2026-11-19 -- test/e2e-mcp-workspace-server.ts joins ALL_SUITES (feature audit 2026-11-19, 4.5 item 2).
+ *   2026-12-05 -- test/e2e-mcp-gateway-egress.ts joins ALL_SUITES (wish-mcp-yhdysk-yt-v-l-htev-n-sis-ll-n-tarkistus-ja-vain-luettelo).
  *   2026-11-19 -- test/e2e-mcp-grant-limits.ts joins ALL_SUITES (feature audit 2026-11-19, 4.5 item 1).
  *   2026-11-19 -- test/e2e-organism-approvals-mcp.ts joins ALL_SUITES (feature audit 2026-11-19, 4.4 item 1).
  *   2026-11-19 -- test/e2e-moderation-mcp.ts joins ALL_SUITES (feature audit 2026-11-19, 4.4 item 3).
@@ -1959,6 +1960,9 @@ const ALL_SUITES = [
     // An MCP grant's end date and call ceiling on a real far side: the date refuses, the ceiling
     // counts the agent's own ok calls from the usage stream (feature audit 2026-11-19, 4.5).
     'test/e2e-mcp-grant-limits.ts',
+    // The node as an MCP gateway: an AI's arguments pass the classification before they are sent, the
+    // usage row carries keyed digests, and registry-only stops servers outside the operator's list.
+    'test/e2e-mcp-gateway-egress.ts',
     // An MCP server bound to one workspace: the workspace creator, the group's owners and admins and
     // a contributor call it, a viewer only sees it, a plain member neither (feature audit 2026-11-19, 4.5).
     'test/e2e-mcp-workspace-server.ts',

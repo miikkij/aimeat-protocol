@@ -19,6 +19,11 @@
  * @structure RemoteCallResult · callRemoteTool · listRemoteTools · toolCacheHash
  * @usage const r = await callRemoteTool({ storage, config, server, tool, args, caller, scopes });
  * @version-history
+ *   2026-12-05 — The node as a gateway: an AI's arguments pass the classification before they are
+ *     sent (classification/mcp-egress.ts; CLASSIFIED 403, CLASSIFICATION_BUSY 503), the usage row
+ *     carries keyed digests of the arguments and the answer and the answer's size (call-digest.ts), and
+ *     with mcp.remote_registry_only on a server outside the node's registry is not called or listed
+ *     (registry-only.ts; REGISTRY_ONLY 403).
  *   2026-11-02 — A server that takes personal sign-ins (auth per-user-oauth on a node or group server)
  *     spends the caller's own sign-in from mcp_user_credentials and nothing shared; without one the
  *     call is refused SIGN_IN_REQUIRED (403) with the way to sign in, and a 401 from the far side
@@ -69,6 +74,9 @@ import { recordUsageCall } from '../usage/usage-buffer.js';
 import { ownerGhiiOf } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
 import { describeUpstreamError } from './upstream-error.js';
+import { leaveToMcpServer } from '../classification/index.js';
+import { callDigestKey, digestOf } from './call-digest.js';
+import { registryOnlyCallRefusal } from './registry-only.js';
 
 /**
  * How long a single tool call may take.
@@ -130,6 +138,12 @@ export type RemoteCallRefusal =
    * their sign-in no longer works. Only they can fix it, with their own account at the far side.
    */
   | 'SIGN_IN_REQUIRED'
+  /** The arguments hold content the classification keeps on this node (classification/mcp-egress.ts). */
+  | 'CLASSIFIED'
+  /** The classification check itself failed (a policy or an agent could not be read), so nothing was sent. */
+  | 'CLASSIFICATION_BUSY'
+  /** The node takes only its operator's servers, and this one was attached by an account or a group. */
+  | 'REGISTRY_ONLY'
   | 'TOOL_FAILED';
 
 /**
@@ -156,9 +170,12 @@ export function statusForRemoteRefusal(code: RemoteCallRefusal): number {
     case 'NOT_GRANTED':
     case 'SERVER_DISABLED':
     case 'SIGN_IN_REQUIRED':
+    case 'CLASSIFIED':
+    case 'REGISTRY_ONLY':
       return 403;
     case 'PRICE_UNSUPPORTED':
       return 402;
+    case 'CLASSIFICATION_BUSY':
     case 'NO_ENCRYPTION_KEY':
     case 'CREDENTIAL_UNREADABLE':
     case 'TRANSPORT_UNSUPPORTED':
@@ -369,6 +386,10 @@ export async function listRemoteTools(
   | { ok: true; tools: RemoteToolSnapshot[]; changed: boolean }
   | { ok: false; code: RemoteCallRefusal; message: string }
 > {
+  // A server outside the node's registry is not asked anything while the node takes only its own.
+  const outside = registryOnlyCallRefusal(config, server);
+  if (outside) return outside;
+
   // On a server that takes personal sign-ins the identity is the person whose sign-in lists them.
   const person = identity === 'node' ? undefined : identity;
   const resolved = await resolveCredential(storage, config, server, person);
@@ -537,7 +558,10 @@ export async function callRemoteTool(input: RemoteCallInput): Promise<RemoteCall
   // every other meter in this node collapses a principal to the human it acts for.
   const ownerGhii = server.ownerGhii ?? ownerGhiiOf(caller);
 
-  const record = (outcome: 'ok' | 'refused' | 'error', reason = ''): void => {
+  // What the row says beside the outcome: the digests and what the classification found. Names,
+  // codes and digests only; never an argument, an answer, an address or a credential.
+  const meta: Record<string, unknown> = {};
+  const record = (outcome: 'ok' | 'refused' | 'error', reason = '', answerChars = 0): void => {
     recordUsageCall({
       ownerGhii,
       actorGaii: caller,
@@ -548,6 +572,8 @@ export async function callRemoteTool(input: RemoteCallInput): Promise<RemoteCall
       outcome,
       reason,
       durationMs: Date.now() - started,
+      answerChars,
+      meta,
     });
   };
 
@@ -558,6 +584,14 @@ export async function callRemoteTool(input: RemoteCallInput): Promise<RemoteCall
       code: 'SERVER_DISABLED',
       message: `"${server.slug}" is switched off.`,
     };
+  }
+
+  // The node takes only its operator's servers: one an account or a group attached is not called.
+  const outside = registryOnlyCallRefusal(config, server);
+  if (outside) {
+    meta.detail = outside.message;
+    record('refused', outside.code);
+    return outside;
   }
 
   // The owner's narrowing, before anything is spent. A refusal here is `refused` and not `error` in
@@ -580,10 +614,37 @@ export async function callRemoteTool(input: RemoteCallInput): Promise<RemoteCall
 
   // The operator's price, when there is one. Refused BEFORE anything reaches the far side, so a call
   // this node cannot take payment for is never made for free by accident.
+  const digestKey = await digestKeyFor(storage, config);
+  if (digestKey) {
+    const d = digestOf(digestKey, effectiveArgs);
+    meta.argsDigest = d.digest;
+    if (d.cut) meta.argsDigestCut = true;
+  }
+
   const unpaid = priceRefusal(server);
   if (unpaid) {
     record('refused', unpaid.code);
     return unpaid;
+  }
+
+  // The classification, at the third place content leaves the node (classification/mcp-egress.ts):
+  // an AI's arguments are read with the detection rules, and what the classification keeps here is
+  // not sent. Before the credential is opened, so a stopped call spends no token renewal.
+  if (config.mcpRemoteClassificationCheck) {
+    const verdict = await leaveToMcpServer({ storage, config }, {
+      caller, ownerInPerson: input.ownerInPerson === true, app: input.callerKind === 'app',
+      scopes: input.scopes ?? [], server: server.slug, tool, args: effectiveArgs,
+    });
+    if (verdict.label) meta.label = verdict.label;
+    if (verdict.rules) meta.rules = verdict.rules;
+    // The rule time budget skipped a rule, so the call went without every rule having read it.
+    if (!verdict.stopped && verdict.unchecked) meta.unchecked = true;
+    if (verdict.stopped) {
+      // The sentence the owner reads in their trail: the reason, the label and the rule, no content.
+      meta.detail = verdict.message;
+      record('refused', verdict.code);
+      return { ok: false, code: verdict.code, message: verdict.message };
+    }
   }
 
   const personal = takesPersonalSignIn(server);
@@ -627,7 +688,15 @@ export async function callRemoteTool(input: RemoteCallInput): Promise<RemoteCall
     // isError true is the TOOL saying no, which is a successful proxy of an unsuccessful call. The
     // distinction matters in the usage stream: 'error' there means OUR system failed.
     const isError = result.isError === true;
-    record(isError ? 'refused' : 'ok', isError ? 'TOOL_REFUSED' : '');
+    if (digestKey) {
+      const d = digestOf(digestKey, {
+        content: result.content,
+        ...(result.structuredContent !== undefined ? { structuredContent: result.structuredContent } : {}),
+      });
+      meta.resultDigest = d.digest;
+      if (d.cut) meta.resultDigestCut = true;
+    }
+    record(isError ? 'refused' : 'ok', isError ? 'TOOL_REFUSED' : '', textCharsOf(result.content));
     return {
       ok: true,
       content: result.content,
@@ -639,6 +708,31 @@ export async function callRemoteTool(input: RemoteCallInput): Promise<RemoteCall
     record('error', described.code);
     return { ok: false, ...described };
   }
+}
+
+/**
+ * The node's digest key when the setting is on, or null. A key that cannot be read or made costs the
+ * row its digests and never the call.
+ */
+async function digestKeyFor(storage: Storage, config: AimeatConfig): Promise<Buffer | null> {
+  if (!config.mcpRemoteDigests) return null;
+  try {
+    return await callDigestKey(storage, config.nodeId);
+  } catch (err) {
+    logger.warn('mcp-client: the digest key could not be read; this call is recorded without digests', { error: String(err) });
+    return null;
+  }
+}
+
+/** The characters of text an answer holds, over its text parts: what the usage row's answerChars counts. */
+function textCharsOf(content: unknown): number {
+  if (!Array.isArray(content)) return 0;
+  let chars = 0;
+  for (const part of content) {
+    const text = (part as { text?: unknown } | null)?.text;
+    if (typeof text === 'string') chars += text.length;
+  }
+  return chars;
 }
 
 /**

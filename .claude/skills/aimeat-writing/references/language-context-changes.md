@@ -318,3 +318,9 @@ newest at the top.
   *default minutes* per *kind of result* / *oletusaika*, *tulostyyppi* / *tiempo predeterminado*,
   *tipo de resultado*, and *time saved* / *säästynyt aika* / *tiempo ahorrado*. Used in the report
   notification's four wordings (`notiftext.report_subscription_time_*`). No cold reader has read them yet.
+- **2026-12-05**: two operator words for the three settings of calls to attached MCP servers
+  (wish-mcp-yhdysk-yt-v-l-htev-n-sis-ll-n-tarkistus-ja-vain-luettelo): *the server's own list* /
+  *palvelimen oma luettelo* / *la lista propia del servidor* for the MCP servers the operator added
+  for everyone, and *digest* / *tiiviste* / *huella* for the short value kept of what a call sent and
+  answered. *Tiiviste* is the word the transparency page already uses for a SHA-256 value, and
+  *huella* the word the refusal log uses for a credential's digest. No cold reader has read them yet.

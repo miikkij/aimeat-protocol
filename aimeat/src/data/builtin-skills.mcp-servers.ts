@@ -23,6 +23,9 @@
  * @structure MCP_SERVERS_SKILL_ENTRY
  * @usage import { MCP_SERVERS_SKILL_ENTRY } from './builtin-skills.mcp-servers.js';
  * @version-history
+ *   2026-12-05 — Section 5: CLASSIFIED (the classification check of a call's arguments,
+ *     classification/mcp-egress.ts) and REGISTRY_ONLY (mcp.remote_registry_only). Section 1: an attach
+ *     is refused while the node takes only its operator's servers.
  *   2026-11-19 — Section 4: a server bound to one workspace is called by the workspace creator, the
  *     group's owners and admins and the members with the contributor role; a viewer only sees it.
  *   2026-11-02 — Section 1: a ready-made server, template "atlassian" (models/mcp-server-templates.ts).
@@ -88,7 +91,9 @@ Three permissions decide who may do what:
 
 The node checks the address before it saves anything, so a wrong address or a wrong token is reported
 now, not later as a server that never answers. A name that already exists is refused rather than
-duplicated. Addresses that resolve to private or internal networks are refused.
+duplicated. Addresses that resolve to private or internal networks are refused. On a node that takes
+only the servers its operator offers, attaching is refused (\`REGISTRY_ONLY\`): tell the person the
+operator can add the server to the node's list.
 
 **A ready-made server** needs no address: \`aimeat_mcp_attach\` \`template: "atlassian"\` attaches
 Atlassian Cloud's own MCP server (Jira, Confluence, Compass) with its address and OAuth sign-in, under
@@ -192,6 +197,8 @@ The person in their own session, on their own server, needs no grant.
 | \`PRICE_UNSUPPORTED\` (402) | an operator's server with a price | tell the person; the operator decides |
 | needs a new sign-in | the OAuth sign-in expired or was withdrawn | \`aimeat_mcp_authorize\`, give the address to the person |
 | \`SIGN_IN_REQUIRED\` (403) | a shared server where each person signs in with their own account, and this person has not, or their sign-in stopped working | \`aimeat_mcp_authorize\`, give the address to that person |
+| \`CLASSIFIED\` (403) | the arguments you sent hold content the person's classification keeps on the node; the answer names the label and the detection rule, and nothing was sent | leave that content out and call again, or tell the person, who can make the call signed in themselves or raise what the agent may read; do not reword or encode the content to get it through |
+| \`REGISTRY_ONLY\` (403) | the node takes only the servers its operator offers, and this one was attached by the person or a group (\`aimeat_mcp_list\` says \`registry_only: true\`) | use a server the operator offers, or tell the person: the operator can add this one to the node's list |
 | 502 | the remote server failed or did not answer in time | retry once later; then tell the person which server |
 | 503 \`NO_ENCRYPTION_KEY\`, \`PEER_UNKNOWN\`, \`PEER_NOT_ROUTABLE\` | the node's configuration or the peering | send it to the operator (\`support@operators\`) |
 | 508 | the call came back round through other nodes | the servers point at each other; tell the person |

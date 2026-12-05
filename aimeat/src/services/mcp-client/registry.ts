@@ -28,6 +28,9 @@
  *   detachMcpServer
  * @usage const server = await requireUsableServer(storage, ownerGhii, idOrSlug);
  * @version-history
+ *   2026-12-05 — With mcp.remote_registry_only on, attachMcpServer and attachOrganismServer refuse
+ *     with REGISTRY_ONLY, and requireUsableServer answers the node's server of a name before the
+ *     caller's own of the same name, which is not called then (registry-only.ts).
  *   2026-11-19 — organismAdmits reads a workspace server's roles from the workspace creator's grants,
  *     where they are stored, instead of under the organism owner's bare name, where none ever was;
  *     the workspace creator and the organism's owners and admins call it as they write the workspace.
@@ -70,6 +73,7 @@ import { sealMcpCredential, requireEncryptionKey } from './credential.js';
 import { sealServerRowSecrets } from './transport-secrets.js';
 import { listRemoteTools, type RemoteCallRefusal } from './invoke.js';
 import { selfAddressRefusal } from './hops.js';
+import { registryOnlyAttachRefusal } from './registry-only.js';
 import { mcpClientPool } from './pool.js';
 import { withPersonalSignIn } from './personal-sign-in.js';
 import { recordAccountEvent } from '../account/events.js';
@@ -128,6 +132,8 @@ export type AttachRefusal =
   /** A local process this node does not run, or a command nobody allowlisted. */
   | 'STDIO_DISABLED'
   | 'STDIO_NOT_ALLOWED'
+  /** The node takes only its operator's servers (mcp.remote_registry_only, registry-only.ts). */
+  | 'REGISTRY_ONLY'
   /** The address is this AIMEAT's own MCP endpoint, or the peer named is this node. */
   | 'SELF_ADDRESS'
   /** The first look at the server came back to this AIMEAT by another spelling of its address. */
@@ -186,6 +192,10 @@ async function refusalFromProbe(
  */
 export async function attachMcpServer(input: AttachInput): Promise<AttachResult> {
   const { storage, config, ownerGhii, slug } = input;
+
+  // The node takes only its operator's servers (registry-only.ts): refused before anything is read.
+  const registryOnly = registryOnlyAttachRefusal(config);
+  if (registryOnly) return registryOnly;
 
   // This AIMEAT attached to itself: refused while the form is still open (see selfAddressRefusal).
   const self = selfAddressRefusal(config, input.transport);
@@ -583,6 +593,10 @@ export async function attachOrganismServer(input: Omit<AttachInput, 'ownerGhii'>
 }): Promise<AttachResult> {
   const { storage, config, slug, organismId } = input;
 
+  // The node takes only its operator's servers (registry-only.ts): a group attaches none either.
+  const registryOnly = registryOnlyAttachRefusal(config);
+  if (registryOnly) return registryOnly;
+
   // This AIMEAT attached to itself: refused while the form is still open (see selfAddressRefusal).
   const self = selfAddressRefusal(config, input.transport);
   if (self) return self;
@@ -729,12 +743,16 @@ export async function requireUsableServer(
   // The caller's OWN server first. A person who names `jira` means theirs, even on a node whose
   // operator happens to offer one under the same name — otherwise attaching your own would be
   // silently shadowed by the house's.
+  // While the node takes only its operator's servers the caller's own is not called, so a name both
+  // hold means the node's; the caller's own is still answered when the node has none of that name,
+  // and the call then says why it is not made.
   const bySlug = await storage.findMcpServerBySlug(idOrSlug, 'owner', ownerGhii);
-  if (bySlug) return bySlug;
+  if (bySlug && !config?.mcpRemoteRegistryOnly) return bySlug;
 
   // Then the node's registry, if it admits this owner.
   const nodeWide = await storage.findMcpServerBySlug(idOrSlug, 'node');
   if (nodeWide && nodeWideAdmits(nodeWide, ownerGhii)) return nodeWide;
+  if (bySlug) return bySlug;
 
   const byId = await storage.getMcpServer(idOrSlug);
   if (!byId) return null;

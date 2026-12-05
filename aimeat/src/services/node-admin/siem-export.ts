@@ -16,6 +16,11 @@
  *     (services/team/action-gate.ts and the approval route).
  *   - `trail`: every MCP tool call and authenticated REST change (middleware/trail-recorder.ts). Off
  *     by default: it is the busiest stream and carries every person's activity.
+ *   - `gateway`: every call this node passed on to an attached MCP server, and every one it stopped
+ *     (services/mcp-client/invoke.ts): the account, the caller, the server's short name and the tool,
+ *     the outcome and its code, for a call the classification stopped or let go the label and the
+ *     rule ids, and `unchecked` for a call the rules had no time left to read. Never an argument, an answer, a digest, an address or a credential. Off by default,
+ *     as the trail is: it goes out only when the operator names it.
  *   No record content and no value ever goes out: names, codes, routes, counts and ids.
  *
  *   NEVER IN THE WAY. An event is a fire-and-forget send: a collector that is down, slow or
@@ -31,6 +36,9 @@
  *   configureSiem(config);                                  // once, at boot
  *   siemEmit('refusal', { status: 401, code: 'AUTH_REQUIRED', path: '/v1/memory' });
  * @version-history
+ *   v1.1.0 — 2026-12-05 — The kind `gateway`: the calls passed on to attached MCP servers and the
+ *     stopped ones, read from the usage stream; sent only when named
+ *     (wish-mcp-yhdysk-yt-v-l-htev-n-sis-ll-n-tarkistus-ja-vain-luettelo).
  *   v1.0.0 — 2026-11-15 — Initial (wish-tiimipaketti-viisi-syyt-valita-aimeat-nopeasti-k-ytt-n, T10).
  */
 import { createSocket, type Socket as UdpSocket } from 'node:dgram';
@@ -40,8 +48,9 @@ import type { AimeatConfig } from '../../config.js';
 import { logger } from '../../utils/logger.js';
 import { safeFetch } from '../../utils/url-validator.js';
 import { onUsageRecorded } from '../usage/usage-buffer.js';
+import type { UsageCallRecord } from '../../storage/interface.js';
 
-export type SiemKind = 'refusal' | 'operator' | 'incident' | 'team' | 'trail';
+export type SiemKind = 'refusal' | 'operator' | 'incident' | 'team' | 'trail' | 'gateway';
 export interface SiemEvent { kind: SiemKind; at: string; node: string; fields: Record<string, unknown> }
 
 type SiemConfig = Pick<AimeatConfig, 'nodeId' | 'siemSyslog' | 'siemOtlpUrl' | 'siemEvents'>;
@@ -63,11 +72,31 @@ let offTrail: (() => void) | null = null;
 export function configureSiem(config: SiemConfig): void {
     bound = config;
     offTrail?.();
-    offTrail = onUsageRecorded(call => siemEmit('trail', {
-        account: call.ownerGhii, actor: call.actorGaii, actor_kind: call.actorKind, surface: call.surface,
-        call: call.coordinate, outcome: call.outcome, ...(call.reason ? { reason: call.reason } : {}),
-        ...(call.counterpartyGhii ? { counterparty: call.counterpartyGhii } : {}), duration_ms: call.durationMs,
-    }));
+    offTrail = onUsageRecorded(call => {
+        siemEmit('trail', {
+            account: call.ownerGhii, actor: call.actorGaii, actor_kind: call.actorKind, surface: call.surface,
+            call: call.coordinate, outcome: call.outcome, ...(call.reason ? { reason: call.reason } : {}),
+            ...(call.counterpartyGhii ? { counterparty: call.counterpartyGhii } : {}), duration_ms: call.durationMs,
+        });
+        if (call.surface === 'mcp-remote') siemEmit('gateway', gatewayFields(call));
+    });
+}
+
+/**
+ * What goes out of one call the node passed on to an attached MCP server, or stopped: names and codes.
+ * `call` is `<server's short name>/<tool>`. The label and the rule ids are the classification's own
+ * names; the row's digests and its sentence for the owner stay on the node.
+ */
+function gatewayFields(call: UsageCallRecord): Record<string, unknown> {
+    const label = typeof call.meta?.label === 'string' ? call.meta.label : '';
+    const rules = Array.isArray(call.meta?.rules) ? call.meta.rules.filter((r): r is string => typeof r === 'string').slice(0, 10) : [];
+    return {
+        account: call.ownerGhii, actor: call.actorGaii, actor_kind: call.actorKind, call: call.coordinate,
+        outcome: call.outcome, ...(call.reason ? { reason: call.reason } : {}),
+        ...(label ? { label } : {}), ...(rules.length ? { rules: rules.join(',') } : {}),
+        // The classification rules ran out of their time for the minute, so the call went unchecked.
+        ...(call.meta?.unchecked === true ? { unchecked: true } : {}), duration_ms: call.durationMs,
+    };
 }
 
 function warnOnce(key: string, message: string, meta: Record<string, unknown>): void {
@@ -76,17 +105,21 @@ function warnOnce(key: string, message: string, meta: Record<string, unknown>): 
     logger.warn(message, meta);
 }
 
-/** The kinds the operator chose; `trail` only when named. */
+/** The kinds an empty `siem.events` does not send: each carries people's own calls. */
+const ONLY_WHEN_NAMED: ReadonlySet<SiemKind> = new Set(['trail', 'gateway']);
+
+/** The kinds the operator chose; `trail` and `gateway` only when named. */
 export function enabledKinds(raw: string | undefined): Set<SiemKind> {
-    const all: SiemKind[] = ['refusal', 'operator', 'incident', 'team', 'trail'];
+    const all: SiemKind[] = ['refusal', 'operator', 'incident', 'team', 'trail', 'gateway'];
     const words = (raw ?? '').split(',').map(w => w.trim().toLowerCase()).filter(Boolean);
-    return new Set(words.length ? all.filter(k => words.includes(k)) : all.filter(k => k !== 'trail'));
+    return new Set(words.length ? all.filter(k => words.includes(k)) : all.filter(k => !ONLY_WHEN_NAMED.has(k)));
 }
 
 // RFC 5424: facility 13 (log audit) for the security kinds, 16 (local0) for the trail; severity
-// 4 (warning) for a refusal and an incident, 5 (notice) for an operator or team act, 6 (info) for the trail.
-const PRI: Record<SiemKind, number> = { refusal: 13 * 8 + 4, incident: 13 * 8 + 4, operator: 13 * 8 + 5, team: 13 * 8 + 5, trail: 16 * 8 + 6 };
-const SEVERITY: Record<SiemKind, [number, string]> = { refusal: [13, 'WARN'], incident: [17, 'ERROR'], operator: [10, 'INFO'], team: [10, 'INFO'], trail: [9, 'INFO'] };
+// 4 (warning) for a refusal and an incident, 5 (notice) for an operator or team act and a call the
+// node passed on or stopped, 6 (info) for the trail.
+const PRI: Record<SiemKind, number> = { refusal: 13 * 8 + 4, incident: 13 * 8 + 4, operator: 13 * 8 + 5, team: 13 * 8 + 5, trail: 16 * 8 + 6, gateway: 13 * 8 + 5 };
+const SEVERITY: Record<SiemKind, [number, string]> = { refusal: [13, 'WARN'], incident: [17, 'ERROR'], operator: [10, 'INFO'], team: [10, 'INFO'], trail: [9, 'INFO'], gateway: [10, 'INFO'] };
 
 /** One RFC 5424 line: `<PRI>1 TIME HOST aimeat - KIND - {json}`. The JSON is the whole event. */
 export function syslogLine(e: SiemEvent, host = hostname()): string {

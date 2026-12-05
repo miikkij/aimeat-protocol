@@ -1,6 +1,6 @@
 # 10 Logging and monitoring
 
-> Checked against AIMEAT node 4.3.1 (commit 519bf074f) on 2026-11-23. Maintained with the code: see the README for how.
+> Checked against AIMEAT node 4.5.0 (commit 8dd2e2f01) on 2026-12-05. Maintained with the code: see the README for how.
 
 This page is for the sysadmin and the SOC that must watch a node. It lists what the node records, where each record lives and how long it is kept, what the process log looks like and what it masks, how to get the records into a SIEM, which health and metrics endpoints exist, what to alert on, and which compliance reports the node keeps. The operator's own monitoring guide is [aimeat/docs/observability-guide.md](../../aimeat/docs/observability-guide.md); health checks are in [Production deployment](../operations/production-deployment.md#health-checks).
 
@@ -62,6 +62,7 @@ The node pushes its security events to your SIEM as they happen, as syslog lines
 | `incident` | security incident opened (category, code, actor, whether evidence was kept) | on |
 | `team` | a team's approval gate holding an AI's delete, send or payment, and a lead's decision | on |
 | `trail` | MCP tool call and authenticated REST change (who, what, outcome) | off: name it to send it |
+| `gateway` | call the node passed on to an attached MCP server, and call it stopped (who, the server's short name and the tool, the outcome and its code, the classification label and rule ids when a rule matched) | off: name it to send it |
 
 Other sources to collect from:
 

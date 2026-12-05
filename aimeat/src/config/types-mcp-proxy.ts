@@ -17,9 +17,15 @@
  *   AN EMPTY ALLOWLIST MEANS NOTHING RUNS, which is the safe reading rather than a bug. An operator
  *   who turns the switch on has said "this node may run local servers"; they have not yet said
  *   WHICH, and treating silence as "any" would make the switch the whole of the permission.
- * @structure McpProxyConfig — the switch, then the allowlist
+ *
+ *   THE THREE GATEWAY SETTINGS (2026-12-05) decide what the node does with a call it proxies to an
+ *   attached server: check the arguments against the classification, keep digests of the call, and
+ *   take only the servers of the operator's registry. The first two are on unless switched off; the
+ *   third gives the operator a new power over what owners attached, so it is off until switched on.
+ * @structure McpProxyConfig — the switch, the allowlist, then the three gateway settings
  * @usage export interface AimeatConfig extends McpProxyConfig { … }
  * @version-history
+ *   v1.1.0 — 2026-12-05 — mcpRemoteClassificationCheck, mcpRemoteDigests and mcpRemoteRegistryOnly.
  *   v1.0.0 — 2026-09-16 — Phase 7 of the MCP proxy.
  */
 
@@ -41,4 +47,23 @@ export interface McpProxyConfig {
    * interpreted; the command itself is the only thing that decides what runs.
    */
   mcpStdioAllowedCommands: string[];
+
+  /**
+   * Whether the arguments of a call this node proxies to an attached MCP server are checked against
+   * the node's classification before they are sent (services/classification/mcp-egress.ts). On by
+   * default: `!== 'false'`. It decides nothing where classification is off.
+   */
+  mcpRemoteClassificationCheck: boolean;
+
+  /**
+   * Whether the usage row of a proxied call carries a keyed digest of the arguments and of the answer
+   * (services/mcp-client/call-digest.ts). On by default: `!== 'false'`.
+   */
+  mcpRemoteDigests: boolean;
+
+  /**
+   * Whether only the servers in the operator's node registry may be attached and called
+   * (services/mcp-client/registry-only.ts). Off by default: `=== 'true'`.
+   */
+  mcpRemoteRegistryOnly: boolean;
 }

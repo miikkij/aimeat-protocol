@@ -39,6 +39,9 @@
  *   DELETE /v1/mcp-servers/:id              -- detach, and forget the credential
  * @usage app.use(mcpServersRouter(config, storage));
  * @version-history
+ *   2026-12-05 — GET / answers `registry_only`; POST / and POST /organism answer 403 REGISTRY_ONLY
+ *     while the node takes only its operator's servers; POST /:id/call answers 403 CLASSIFIED,
+ *     503 CLASSIFICATION_BUSY and 403 REGISTRY_ONLY from the chokepoint's status map.
  *   2026-11-20 — A grant's `app:owner/name` grantee is stored with the app's file name, on set and on
  *     remove (services/app/app-ref-inputs.ts); without `.html` it never matched a call.
  *   2026-11-02 — Personal sign-in on a shared server: POST /node and POST /organism take auth
@@ -139,6 +142,9 @@ export function mcpServersRouter(config: AimeatConfig, storage: Storage): Router
     async (req: Request, res: Response) => {
       res.json(success(config.nodeId, {
         servers: await listUsableServers(storage, ownerOf(req), config),
+        // True while the node takes only its operator's servers: one attached to an account or a
+        // group is listed and not called, and none can be attached (mcp.remote_registry_only).
+        registry_only: config.mcpRemoteRegistryOnly,
       }));
     });
 
@@ -251,7 +257,7 @@ export function mcpServersRouter(config: AimeatConfig, storage: Storage): Router
 
       if (!result.ok) {
         const status = result.code === 'SLUG_TAKEN' ? 409
-          : result.code === 'NOT_ALLOWED' ? 403
+          : result.code === 'NOT_ALLOWED' || result.code === 'REGISTRY_ONLY' ? 403
             : result.code === 'NO_ENCRYPTION_KEY' ? 503
               : result.code === 'UNREACHABLE' ? 502 : 400;
         return res.status(status).json(error(config.nodeId, result.code, result.message));
@@ -671,9 +677,10 @@ export function mcpServersRouter(config: AimeatConfig, storage: Storage): Router
 
       if (!result.ok) {
         // 409 for a name already taken, 503 for a node that cannot hold a secret, 502 for a server
-        // that would not answer, 400 for a name this node will not accept. Four different things a
-        // person does four different things about.
+        // that would not answer, 400 for a name this node will not accept, 403 while the node takes
+        // only its operator's servers. Five different things a person does five different things about.
         const status = result.code === 'SLUG_TAKEN' ? 409
+          : result.code === 'REGISTRY_ONLY' ? 403
           : result.code === 'NO_ENCRYPTION_KEY' ? 503
             : result.code === 'UNREACHABLE' ? 502 : 400;
         return res.status(status).json(error(config.nodeId, result.code, result.message));

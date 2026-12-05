@@ -12,7 +12,7 @@ Set one or both targets, on the admin Config page (Security) or in the environme
 |---|---|---|
 | `AIMEAT_SIEM_SYSLOG` (`security.siem_syslog`) | `udp://host:port` or `tcp://host:port` | `udp://10.0.0.5:514` |
 | `AIMEAT_SIEM_OTLP_URL` (`security.siem_otlp_url`) | an OTLP/HTTP logs endpoint | `https://collector.example:4318/v1/logs` |
-| `AIMEAT_SIEM_EVENTS` (`security.siem_events`) | the kinds, comma-separated; empty is every kind but `trail` | `refusal,operator,incident,team` |
+| `AIMEAT_SIEM_EVENTS` (`security.siem_events`) | the kinds, comma-separated; empty is every kind but `trail` and `gateway` | `refusal,operator,incident,team` |
 
 Open the firewall from the node to the collector: UDP or TCP to the syslog port, HTTPS to the OTLP endpoint. The OTLP endpoint may be on your own network: the address you set is the one exception the node's outbound guard allows for it.
 
@@ -31,6 +31,7 @@ Syslog, RFC 5424. The message is one JSON object with the whole event:
 | `operator` | `<109>` (log audit, notice) | `operator`, `actor`, `act` (such as `config.set`, `memory.read`), `account` when it was in a person's account, `key` or `subject` |
 | `team` | `<109>` | `approval_id`, `organism_id`, `action` (`team:delete`, `team:send`, `team:pay`), `actor`, `status` (`pending`, `approved`, `rejected`), `decided_by`, `summary` |
 | `trail` | `<134>` (local0, info) | `account`, `actor`, `actor_kind`, `surface`, `call`, `outcome`, `reason`, `counterparty`, `duration_ms` |
+| `gateway` | `<109>` (log audit, notice) | `account`, `actor`, `actor_kind`, `call` (the attached MCP server's short name and the tool), `outcome`, `reason` (such as `CLASSIFIED`, `REGISTRY_ONLY`, `NOT_GRANTED`), `label` and `rules` when a classification rule matched, `unchecked` when the rules had no time left to read the call, `duration_ms` |
 
 Over OTLP the same event is one log record: `severityText` WARN for a refusal, ERROR for an incident, INFO for the rest, the JSON as the body, and each field as an attribute `aimeat.<field>`. The resource has `service.name=aimeat` and `aimeat.node`.
 
@@ -117,6 +118,6 @@ The alert list on [10 Logging and monitoring](../it-adoption/10-logging-monitori
 
 ## What it does not send
 
-- Record content, file content, a message body, a setting's value, a credential. The `trail` names the call, not its arguments.
+- Record content, file content, a message body, a setting's value, a credential. The `trail` names the call, not its arguments. The `gateway` kind names the server and the tool, never the server's address, the arguments, the answer or their digests.
 - The process log. Collect it with journald forwarding or the container log driver, as before.
 - Events from before the target was set: nothing is buffered across a restart, and a collector that is down loses what arrives meanwhile. The refusal log file (`AIMEAT_AUTH_LOG_PATH`) still keeps refusals on the node's own disk.

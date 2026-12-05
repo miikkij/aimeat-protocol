@@ -12,6 +12,8 @@
  *   - CONFIG_FIELDS: the exhaustive field list grouped by domain (node, morsel policy, auth, features, work, quotas, federation, ...)
  *
  * @version-history
+ *   2026-12-05 — The MCP gateway rows (schema-mcp-gateway.ts) after the stdio rows:
+ *     mcp.remote_classification_check, mcp.remote_digests and mcp.remote_registry_only.
  *   2026-12-03 — themes.offered names the three built-in themes an empty list means: Selkeä, Poster
  *     and Tiilitaivas.
  *   2026-11-20 — scopes.standing_enabled, scopes.standing_money and scopes.standing_delete: the node's
@@ -172,6 +174,7 @@ import { SEO_CONFIG_FIELDS } from './schema-seo.js';
 import { MORSEL_CONFIG_FIELDS } from './schema-morsels.js';
 import { RATE_LIMIT_CONFIG_FIELDS } from './schema-rate-limits.js';
 import { CONNECT_CLIENT_CONFIG_FIELDS } from './schema-connections.js';
+import { MCP_GATEWAY_CONFIG_FIELDS } from './schema-mcp-gateway.js';
 import { DATA_ACCESS_CONFIG_FIELDS } from './schema-data-access.js';
 import { CONTENT_CLASS_CONFIG_FIELDS } from './schema-content-class.js';
 import { EMAIL_CONFIG_FIELDS } from './schema-email.js';
@@ -457,6 +460,8 @@ export const CONFIG_FIELDS: ConfigFieldDef[] = [
   // values, and the second one is already writable. It changes at a restart, deliberately.
   { key: 'mcpStdioEnabled', dotPath: 'mcp.stdio_enabled', envVar: 'AIMEAT_MCP_STDIO_ENABLED', type: 'boolean', validate: v => typeof v === 'boolean', immutable: true, description: 'Allow local MCP server PROCESSES on this host. Off by default, because it runs code that is not ours.' },
   { key: 'mcpStdioAllowedCommands', dotPath: 'mcp.stdio_allowed_commands', envVar: 'AIMEAT_MCP_STDIO_ALLOWED_COMMANDS', type: 'object', validate: v => Array.isArray(v) && (v as unknown[]).every(c => typeof c === 'string'), immutable: true, description: 'The exact commands a stdio server may name, compared whole. Empty means nothing runs.' },
+  // What the node does with a call it proxies to an attached MCP server: schema-mcp-gateway.ts.
+  ...MCP_GATEWAY_CONFIG_FIELDS,
   // The provider client rows and the callback address: config-schema-connections.ts.
   ...CONNECT_CLIENT_CONFIG_FIELDS,
 
@@ -524,7 +529,7 @@ export const CONFIG_FIELDS: ConfigFieldDef[] = [
   // on every event, so a SOC repoints it without a restart. Never a value or a credential goes out.
   { key: 'siemSyslog', dotPath: 'security.siem_syslog', envVar: 'AIMEAT_SIEM_SYSLOG', type: 'string', validate: v => typeof v === 'string' && (v === '' || /^(udp|tcp):\/\/(\[[^\]]+\]|[^:/\s]+):\d{1,5}\/?$/i.test(v)), immutable: false, description: 'Syslog target for security events (RFC 5424), udp://host:port or tcp://host:port. Empty sends nothing.' },
   { key: 'siemOtlpUrl', dotPath: 'security.siem_otlp_url', envVar: 'AIMEAT_SIEM_OTLP_URL', type: 'string', validate: v => typeof v === 'string' && (v === '' || /^https?:\/\/\S+$/i.test(v)), immutable: false, description: 'OTLP/HTTP logs endpoint for security events, such as https://collector:4318/v1/logs. Empty sends nothing.' },
-  { key: 'siemEvents', dotPath: 'security.siem_events', envVar: 'AIMEAT_SIEM_EVENTS', type: 'string', validate: v => typeof v === 'string' && /^[a-z, ]*$/.test(v), immutable: false, description: 'Which events go out, comma-separated: refusal, operator, incident, team, trail. Empty sends every kind but trail.' },
+  { key: 'siemEvents', dotPath: 'security.siem_events', envVar: 'AIMEAT_SIEM_EVENTS', type: 'string', validate: v => typeof v === 'string' && /^[a-z, ]*$/.test(v), immutable: false, description: 'Which events go out, comma-separated: refusal, operator, incident, team, trail, gateway. Empty sends every kind but trail and gateway.' },
   { key: 'loginTarpitEnabled', dotPath: 'security.login_tarpit_enabled', envVar: 'AIMEAT_LOGIN_TARPIT_ENABLED', type: 'boolean', validate: v => typeof v === 'boolean', immutable: false, description: 'Delay repeated credential failures from one address' },
   { key: 'loginTarpitFreeFailures', dotPath: 'security.login_tarpit_free', envVar: 'AIMEAT_LOGIN_TARPIT_FREE', type: 'number', validate: v => typeof v === 'number' && Number.isInteger(v) && (v as number) >= 0 && (v as number) <= 100, immutable: false, description: 'Refusals that cost nothing, so a mistyped password is not punished', range: '0-100' },
   { key: 'loginTarpitStepMs', dotPath: 'security.login_tarpit_step_ms', envVar: 'AIMEAT_LOGIN_TARPIT_STEP_MS', type: 'number', validate: v => typeof v === 'number' && Number.isInteger(v) && (v as number) >= 0 && (v as number) <= 60_000, immutable: false, description: 'Delay added per refusal beyond the free ones', range: '0-60000' },

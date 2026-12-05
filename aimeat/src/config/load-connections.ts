@@ -17,6 +17,8 @@
  * @structure GOOGLE_CONNECT_SERVICES · loadConnectionsConfig()
  * @usage const config = { ...loadConnectionsConfig(), … };
  * @version-history
+ *   v1.3.0 — 2026-12-05 — AIMEAT_MCP_REMOTE_CLASSIFICATION_CHECK, AIMEAT_MCP_REMOTE_DIGESTS (both on
+ *     unless 'false') and AIMEAT_MCP_REMOTE_REGISTRY_ONLY (off unless 'true').
  *   v1.2.1 — 2026-11-30 — AIMEAT_CONNECT_GOOGLE_SERVICES unset offers no Google service.
  *   v1.2.0 — 2026-11-30 — AIMEAT_CONNECT_GOOGLE_SERVICES and GOOGLE_CONNECT_SERVICES.
  *   v1.1.0 — 2026-11-02 — AIMEAT_CONNECT_MICROSOFT_FILES_SITES (all | selected).
@@ -72,5 +74,11 @@ export function loadConnectionsConfig(): ConnectionsConfig & McpProxyConfig {
     mcpStdioEnabled: process.env.AIMEAT_MCP_STDIO_ENABLED === 'true',
     mcpStdioAllowedCommands: (process.env.AIMEAT_MCP_STDIO_ALLOWED_COMMANDS ?? '')
       .split(',').map((c) => c.trim()).filter(Boolean),
+
+    // What the node does with a call it proxies to an attached MCP server. The check and the digests
+    // are on unless switched off; registry-only takes away what owners attached, so it is opt-in.
+    mcpRemoteClassificationCheck: process.env.AIMEAT_MCP_REMOTE_CLASSIFICATION_CHECK !== 'false',
+    mcpRemoteDigests: process.env.AIMEAT_MCP_REMOTE_DIGESTS !== 'false',
+    mcpRemoteRegistryOnly: process.env.AIMEAT_MCP_REMOTE_REGISTRY_ONLY === 'true',
   };
 }

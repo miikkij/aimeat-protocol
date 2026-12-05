@@ -1,6 +1,6 @@
 # 13 Apps, agents and endpoints
 
-> Checked against AIMEAT node 4.3.1 (commit ff5c2841a) on 2026-12-01. Maintained with the code: see the README for how.
+> Checked against AIMEAT node 4.5.0 (commit 8dd2e2f01) on 2026-12-05. Maintained with the code: see the README for how.
 
 This page covers the code that runs on behalf of people: apps published on the node, extensions and packages installed into it, the connector on a person's own computer, AI chats that connect over MCP, outside MCP servers the node calls, and the `aimeat-crewai` agent runtime. It is for the security officer and the workstation and network owners. Each section says what runs where, who approves it, and how to remove it.
 
@@ -192,6 +192,35 @@ sequenceDiagram
 
 Outbound calls to remote servers go through the SSRF guard (`aimeat/src/services/mcp-client/transport.ts`).
 
+### What the node does with each call it passes on
+
+Every call to an attached server, from an MCP tool, the REST route, a capability or an app, goes through one function (`callRemoteTool` in `aimeat/src/services/mcp-client/invoke.ts`). Three settings decide what it does there. Each is on the admin Config page and is read on every call. An AI credential may switch each of them on; switching one off, or removing its saved value, needs the operator signed in themselves (403 `PERSON_REQUIRED`, `aimeat/src/services/config/schema-mcp-gateway.ts`).
+
+| Setting | Default | What it does |
+|---|---|---|
+| `AIMEAT_MCP_REMOTE_CLASSIFICATION_CHECK` (`mcp.remote_classification_check`) | on | Checks what an AI sends against the classification before it is sent. See below for what it sees. |
+| `AIMEAT_MCP_REMOTE_DIGESTS` (`mcp.remote_digests`) | on | Records a keyed digest of the arguments and of the answer on the call's usage row. |
+| `AIMEAT_MCP_REMOTE_REGISTRY_ONLY` (`mcp.remote_registry_only`) | off | Only the operator's node-wide servers are attached and called. |
+
+**The classification check** (`aimeat/src/services/classification/mcp-egress.ts`). It is the third place the one classification rule is asked before content leaves the node, after an outside AI model and federation.
+
+- **How it ties arguments to a label.** The node cannot know which record an AI copied its arguments from. It reads the text of the arguments (every string, number and property name) with the detection rules of the classification policy: the node's rules and the rules of the calling account's owner, the same rules that label content when it is written. The most sensitive label a matching rule asks for is the label the content is decided on.
+- **What is stopped.** The decision is the classification's own, as for any content of that account going to an outside service: the call is not sent when the label ranks above the calling agent's clearance, when the label hides content from AI, when the label lets only a model on this machine read it and the agent did not report a local model, or when a regulated data domain holds it back. With the default labels and no clearance set on an agent, nothing is stopped: no default label hides content from AI. Set a clearance on the agents, or `aiVisibility: hidden` on a label, to stop content.
+- **The answer.** 403 `CLASSIFIED` with the label, the rule's name and what to do; never the content. The far side is not asked. The refusal is on the call's usage row (`reason: CLASSIFIED`, the label and the rule ids), in the owner's trail with the same sentence, and in the owner's classification log at the address `mcp.call.<server>.<tool>`.
+- **Who is checked.** An agent, an ecosystem app and any credential that is not the account holder in person. A person signed in themselves is not checked, and neither is a hosted app under its owner's grant: the classification lets a person send their own content.
+- **What it cannot see.** Where the content came from: a record of an organism that no rule matches goes through, although the node would keep the same record when it sends it itself (an export, a share link). Content that was reworded, translated, encoded or split over several calls. Text past the first 200 000 characters of the arguments. The answer that comes back. A rule scoped to an organism, a workspace or a content kind other than memory does not apply; a rule whose key prefix is `mcp.call.` applies to these calls alone, and `mcp.call.<server>.` to one server.
+- **When the rules run out of time.** The detection rules have a time budget for each account and for the node per minute (`aimeat/src/services/classification/detect.ts`). A call the budget skipped is sent and its usage row says `unchecked: true`; the SIEM kind `gateway` carries the same field. A failure of the check itself refuses the call (503 `CLASSIFICATION_BUSY`).
+- **While classification is off** (`AIMEAT_CLASSIFICATION=off`, or off for the calling account when the mode is `owner`), the check reads nothing and every call goes.
+
+**The digests** (`aimeat/src/services/mcp-client/call-digest.ts`). Each call's usage row (`GET /v1/admin/usage/calls?surface=mcp-remote`) has `meta.argsDigest`, and `meta.resultDigest` when the far side answered, and `answerChars`, the characters of text in the answer. The row never has the arguments, the answer, the server's address or a credential.
+
+- A digest is `hmac-sha256:` and 64 hex characters: HMAC-SHA-256 over the canonical JSON of the value (object keys sorted, no whitespace), so the order of the keys does not change it.
+- It is keyed because a plain hash of a short argument is found by hashing every value there could be. The key is 32 random bytes the node makes on first use and keeps in its own record (`mcp.call-digest-key` of `system@<node>`), in the node's database. It is not sealed with `AIMEAT_ENCRYPTION_KEY`. Whoever can read the database can recompute a digest; nobody else can test a guess against one. Digests of two nodes cannot be compared.
+- At most the first 1 048 576 characters of the canonical JSON are digested; a longer value's row says `argsDigestCut` or `resultDigestCut`, and a change after that point does not change the digest. Measured on a development machine: 1 MB of text 4 ms, 1 MB of small rows 23 ms per digest.
+- The rows are kept as every usage row is ([10 Logging and monitoring](10-logging-monitoring.md)).
+
+**Registry only** (`aimeat/src/services/mcp-client/registry-only.ts`). With the setting on, a person, an agent or a group cannot attach a server (403 `REGISTRY_ONLY`), and a server attached before is listed but is not called and not asked for its tool list (403 `REGISTRY_ONLY`, recorded on the usage row). Nothing is deleted, so switching the setting off brings those servers back. Only the servers the operator attached node-wide work, and a name both the node and a person hold means the node's. `GET /v1/mcp-servers` answers `registry_only: true`. A server of another account is still answered as absent (404), whatever the setting. Build requests sent through a person's own attached server stop too.
+
 ## The `aimeat-crewai` agent runtime
 
 `aimeat-crewai` (version 0.39.0) is a Python package that connects CrewAI crews to the node as AIMEAT agents (`python/aimeat-crewai/pyproject.toml`).
@@ -234,10 +263,12 @@ An incoming webhook is an address and an API key an owner gives an outside progr
 - The forward tunnel is off by default on the node (`AIMEAT_CONNECT_TUNNEL_ENABLED=false`); connectors then use one HTTPS request per call.
 - A web chat that runs in a vendor's cloud can connect only to a node reachable from the internet.
 - A node-wide MCP server with a price refuses its calls, because a proxied call cannot take payment yet (`aimeat/src/tool-catalog/definitions/mcp-proxy.ts`).
+- The classification check on calls to outside MCP servers reads the text of an AI's arguments with the detection rules. It does not know which record the text came from, so content no rule matches is sent, and with the default labels and no agent clearance it stops nothing. A call made while the rules' time budget is used up is sent unchecked and marked. A person's own call is not checked.
+- `AIMEAT_MCP_REMOTE_REGISTRY_ONLY` is `false` by default: every account can attach an outside MCP server of its own, limited by the SSRF guard only.
+- The digest key of proxied calls is in the node's database in the clear. The calls carry no run or task identifier yet, so one agent's path over several calls is read from the actor and the time.
 
 ## Open questions
 
 - OPEN: Which source address ranges do the cloud-hosted MCP clients of each AI vendor use, so that an inbound allowlist in front of `/v1/mcp` can be written? Each vendor's documentation answers; the repository does not.
 - OPEN: Does the connector need any file outside the connector folder, `~/.config/aimeat/` and the npm cache (for example a shell profile or a local AI tool's settings file written by `aimeat connect client`) to be removed for a full uninstall? The maintainer named in `.github/SECURITY.md` can answer.
-- OPEN: Is there an operator-level switch that limits which outside MCP server addresses people may attach to their own accounts, beyond the SSRF guard? The maintainer can answer.
 - OPEN: Can an operator review or block one app's code before it is published, or only hide it afterwards? The maintainer can answer.

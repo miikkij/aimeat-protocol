@@ -124,6 +124,9 @@ list are below, grouped by topic, each with the page that explains it.
 - The connector reports the computer's host name unless `AIMEAT_INSTALL_NAME` is set. On Windows its folder inherits the parent folder's access list; the connector warns and does not fix it.
 - An AI chat that runs in a vendor's cloud can connect only to a node reachable from the internet.
 - A node-wide outside MCP server with a price refuses its calls, because a proxied call cannot take payment yet.
+- The classification check on what an AI sends to an outside MCP server reads the text of the arguments with the detection rules. It does not know which record the text came from, so content no rule matches is sent; with the default labels and no clearance on the agent it stops nothing; a call made while the rules' time budget is used up is sent unchecked and marked; a person's own call is not checked.
+- Every account can attach an outside MCP server of its own unless the operator sets `AIMEAT_MCP_REMOTE_REGISTRY_ONLY=true`.
+- A proxied call's digests cover at most the first 1 048 576 characters of the arguments and of the answer, and their key is in the node's database in the clear. A proxied call has no run or task identifier.
 
 ### Data protection and data lifecycle ([05](05-data-protection.md), [14](14-compliance-mapping.md), [17](17-exit-plan.md))
 

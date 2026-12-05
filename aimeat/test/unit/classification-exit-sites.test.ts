@@ -8,8 +8,11 @@
  *   hidden record as missing; an extension file read is refused by name for an AI; a publish to the
  *   caller's own connection asks leave() before any attempt opens and answers CLASSIFIED when a file
  *   stays behind; a tracked response leaves an organism's value out of the reply and says so in its
- *   ledger; a datapackage step publishes nothing from an organism's record.
+ *   ledger; a datapackage step publishes nothing from an organism's record; a call to an attached MCP
+ *   server is not sent when the detection rules find content in its arguments that the label hides
+ *   from AI (mcp-egress.ts; the whole of that exit is test/unit/mcp-gateway-egress.test.ts).
  * @version-history
+ *   v1.2.0 — 2026-12-05 — The call to an attached MCP server joins the exit sites.
  *   v1.1.1 — 2026-10-14 — The tracked-reply case stores the message it replies to in Alice's mailbox:
  *     a contract acts only on a message of the account that stores it (QA audit 2026-10-14, K2).
  *   v1.1.0 — 2026-09-30 — No default label hides from AI (option B): the node policy hides the
@@ -31,6 +34,7 @@ import { dispatchDataPackageStep } from '../../src/services/workflow/engine-step
 import type { WorkflowRun } from '../../src/models/workflow-schemas.js';
 import { logger } from '../../src/utils/logger.js';
 import { hideFromAiOnNode } from './classification-fixtures.js';
+import { leaveToMcpServer } from '../../src/services/classification/mcp-egress.js';
 
 const N = 'n';
 const ALICE = `alice@${N}`;
@@ -172,6 +176,19 @@ describe('the classification check at the exit sites', () => {
 
     const own = await make('own.task.done');
     expect((await draftOf(own.id)).body).toBe('Done: my own words');
+  });
+
+  it('reads the arguments of a call to an attached MCP server with the detection rules, and does not send what the label hides from AI', async () => {
+    const call = (who: { caller: string; ownerInPerson: boolean }, body: string) => leaveToMcpServer(d(),
+      { ...who, scopes: ['mcp:use'], server: 'jira', tool: 'create_issue', args: { summary: 'weekly', body } });
+    const stopped = await call({ caller: AGENT, ownerInPerson: false }, 'the login is password: hunter2-exit');
+    expect(stopped).toMatchObject({ stopped: true, code: 'CLASSIFIED', label: 'erittain-luottamuksellinen', rules: ['salasana'] });
+    // The reason and the rule's name, never the content.
+    expect((stopped as { message: string }).message).toContain('which no AI may send out');
+    expect((stopped as { message: string }).message).not.toContain('hunter2');
+    // Content no rule matches goes, and a person in person sends their own content.
+    expect(await call({ caller: AGENT, ownerInPerson: false }, 'the weather in Helsinki')).toEqual({ stopped: false });
+    expect(await call({ caller: ALICE, ownerInPerson: true }, 'the login is password: hunter2-exit')).toEqual({ stopped: false });
   });
 
   it("publishes no data package from an organism's record, and turns the step red", async () => {

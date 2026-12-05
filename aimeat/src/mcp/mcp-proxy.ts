@@ -30,6 +30,7 @@
  * @structure registerMcpProxyTools(mcp, storage, config, agentGaii, scopes)
  * @usage registerMcpProxyTools(mcp, storage, config, () => agentGaii, scopes);
  * @version-history
+ *   2026-12-05 — aimeat_mcp_list answers `registry_only`, as GET /v1/mcp-servers does.
  *   2026-11-02 — Personal sign-in on a shared server: aimeat_mcp_attach takes `auth` ('oauth' to sign in
  *     afterwards, 'per-user-oauth' on a group's server so each member signs in with their own
  *     account); aimeat_mcp_authorize starts the caller's own sign-in on such a server; the new
@@ -121,7 +122,11 @@ export function registerMcpProxyTools(
   mcp.registerTool('aimeat_mcp_list', { description: descriptionFor('aimeat_mcp_list'),
     inputSchema: zodShapeFor('aimeat_mcp_list'),
     annotations: annotationsFor('aimeat_mcp_list') },
-    async (): Promise<TextResult> => ok({ servers: await listUsableServers(storage, ownerGhii(), config) }));
+    async (): Promise<TextResult> => ok({
+      servers: await listUsableServers(storage, ownerGhii(), config),
+      // As GET /v1/mcp-servers: true while the node takes only its operator's servers.
+      registry_only: config.mcpRemoteRegistryOnly,
+    }));
 
   mcp.registerTool('aimeat_mcp_tools', { description: descriptionFor('aimeat_mcp_tools'),
     inputSchema: zodShapeFor('aimeat_mcp_tools'),

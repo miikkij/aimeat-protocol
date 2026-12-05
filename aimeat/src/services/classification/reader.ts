@@ -62,6 +62,9 @@
  *   const shown = await reader.show(records, r => memoryTarget(r.ownerGaii, r.key));
  *   res.json(success(nodeId, { answer, ...warningsNote(reader) }));
  * @version-history
+ *   v2.10.0 — 2026-12-05 — leave() takes `atLeast`: a label the content going out reads as at least,
+ *     found by the detection rules in the text itself, for the call to an attached MCP server
+ *     (mcp-egress.ts). The decisions are the same; only the label they are made on can be higher.
  *   v2.9.0 — 2026-11-21 — A regulated data domain's mode for an outside model (regulated-gate.ts, plan
  *     doc-mwnnp9xz9814, feature audit item 1.3): show() holds back or protects what the label let
  *     through, useForAi() refuses it or answers protect() for a caller that applies it (`redacts`),
@@ -156,9 +159,20 @@ export interface ContentReader {
    * in protect mode is refused for any other caller (regulated-gate.ts). The answer may be absent.
    */
   useForAi(targets: readonly ContentLabelTarget[], use: { capability: string; model?: string; redacts?: boolean }): Promise<AiUse | void>;
-  /** `from` on what stayed behind: the item's own label, or the container whose label kept it. */
-  leave<T>(items: readonly T[], targetOf: (item: T) => ContentLabelTarget | null, where: EgressDestination):
+  /**
+   * `from` on what stayed behind: the item's own label, or the container whose label kept it.
+   * `opts.atLeast` names, per item, a label the content going out reads as at least: what the
+   * detection rules found in the text itself (mcp-egress.ts). A rule never lowers a label, so the
+   * item is decided on the higher of that and its effective label.
+   */
+  leave<T>(items: readonly T[], targetOf: (item: T) => ContentLabelTarget | null, where: EgressDestination, opts?: LeaveOptions<T>):
     Promise<{ kept: T[]; left: Array<{ item: T; label: string; reason: string; from: EffectiveFrom }> }>;
+}
+
+/** What leave() takes beside the items and where they go. */
+export interface LeaveOptions<T> {
+  /** The id of a label the item reads as at least, or nothing. A label the policy does not have is ignored. */
+  atLeast?: (item: T) => string | null | undefined;
 }
 
 /** What an accepted AI call may do with each item's value before it goes to the model. */
@@ -208,9 +222,12 @@ export async function activePolicies(deps: ReaderDeps, scopes: Iterable<string>)
  * The EFFECTIVE label of each target where classification is on, in one pass: the policies once
  * (see activePolicies), then per scope the content's own labels and every distinct container's in
  * one batch per kind and scope (effective.ts effectiveLabels), the scopes concurrently. A row with
- * no label of its own takes its row space's (decided 2026-09-29). Off reads nothing.
+ * no label of its own takes its row space's (decided 2026-09-29). Off reads nothing. `atLeast[i]` is
+ * a label target i reads as at least (leave()'s LeaveOptions): the higher of the two decides.
  */
-async function decideAll(deps: ReaderDeps, targets: ReadonlyArray<ContentLabelTarget | null>): Promise<Array<Decided | null>> {
+async function decideAll(
+  deps: ReaderDeps, targets: ReadonlyArray<ContentLabelTarget | null>, atLeast?: ReadonlyArray<string | null | undefined>,
+): Promise<Array<Decided | null>> {
   if (deps.config.classificationMode === 'off') return targets.map(() => null);
   const policies = await activePolicies(deps, targets.filter((t): t is ContentLabelTarget => !!t).map(t => t.scope));
   const out: Array<Decided | null> = targets.map(() => null);
@@ -220,8 +237,11 @@ async function decideAll(deps: ReaderDeps, targets: ReadonlyArray<ContentLabelTa
     for (const i of idx) {
       const t = targets[i]!;
       const e = eff.get(targetId(t));
-      const label = labelById(policy, e?.label) ?? labelById(policy, policy.defaultLabel);
-      if (label) out[i] = { target: t, label, policy, from: e?.from ?? 'own' };
+      const stored = labelById(policy, e?.label) ?? labelById(policy, policy.defaultLabel);
+      const floor = labelById(policy, atLeast?.[i]);
+      const raised = !!floor && floor.status === 'active' && (!stored || floor.rank > stored.rank);
+      const label = raised ? floor : stored;
+      if (label) out[i] = { target: t, label, policy, from: raised ? 'own' : e?.from ?? 'own' };
     }
   }));
   return out;
@@ -451,9 +471,9 @@ function makeReader(deps: ReaderDeps, who: Pick<ContentReader, 'kind' | 'identit
       return reg.protects ? { protect: reg.protect } : undefined;
     },
 
-    async leave(items, targetOf, where) {
+    async leave(items, targetOf, where, opts) {
       const targets = items.map(targetOf);
-      const decided = await decideAll(deps, targets);
+      const decided = await decideAll(deps, targets, opts?.atLeast ? items.map(opts.atLeast) : undefined);
       const destination = destinationOf(where);
       // What stays behind, per item: the organism rule, or (for an AI) a label that hides it from AI.
       // Above an agent's clearance it stays behind too: an agent does not send out what it may not read.

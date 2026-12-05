@@ -143,14 +143,14 @@
       "digest": "sha256:a4126c233b375a3d61b51109"
     },
     "10-logging-monitoring.md": {
-      "reviewedOn": "2026-11-23",
+      "reviewedOn": "2026-12-05",
       "watches": [
         "aimeat/src/utils/logger.ts",
         "aimeat/docs/observability-guide.md",
         "aimeat/src/services/node-admin",
         "aimeat/src/services/hooks.ts"
       ],
-      "digest": "sha256:a03de45ab994ba1538cb7df0"
+      "digest": "sha256:f2211663ddb5c60dc372846e"
     },
     "11-backup-recovery.md": {
       "reviewedOn": "2026-12-03",
@@ -173,13 +173,17 @@
       "digest": "sha256:3328bae9553bc4a38bd31f59"
     },
     "13-apps-agents-endpoints.md": {
-      "reviewedOn": "2026-12-01",
+      "reviewedOn": "2026-12-05",
       "watches": [
         "aimeat/src/cli/connect/command-trust.ts",
         "aimeat/src/routes/connect-install.ts",
         "aimeat/src/services/mcp-client/personal-sign-in.ts",
         "aimeat/src/services/mcp-client/capability-consent.ts",
         "aimeat/src/services/mcp-client/capability-use-setting.ts",
+        "aimeat/src/services/classification/mcp-egress.ts",
+        "aimeat/src/services/mcp-client/call-digest.ts",
+        "aimeat/src/services/mcp-client/registry-only.ts",
+        "aimeat/src/services/config/schema-mcp-gateway.ts",
         "aimeat/src/services/receivers/receive.ts",
         "aimeat/src/services/receivers/contract.ts",
         "aimeat/src/services/organism-join-requests/requests.ts",
@@ -187,7 +191,7 @@
         "aimeat/src/static/sdk-libs/auth/last-identity.js",
         "aimeat/src/static/sdk-libs/offline/store.js"
       ],
-      "digest": "sha256:5dd3c7cc72b03154e7ebaf79"
+      "digest": "sha256:467dcff62f9b43a560cf69bd"
     },
     "14-compliance-mapping.md": {
       "reviewedOn": "2026-11-22",
@@ -424,7 +428,7 @@
       "aimeat/src/services/node-admin/password.ts": "db5e6071dd8480a4",
       "aimeat/src/services/node-admin/restore.ts": "5f7e914244ba1c78",
       "aimeat/src/services/node-admin/setup-secret.ts": "7c37998e518e50ba",
-      "aimeat/src/services/node-admin/siem-export.ts": "36297d5eba7c1438",
+      "aimeat/src/services/node-admin/siem-export.ts": "64d7f8f60c52047d",
       "aimeat/src/services/node-admin/teams-view.ts": "54307d42939f63cb",
       "aimeat/src/services/hooks.ts": "aaec9808b811243b"
     },
@@ -446,6 +450,10 @@
       "aimeat/src/services/mcp-client/personal-sign-in.ts": "fd79749d63cbfc91",
       "aimeat/src/services/mcp-client/capability-consent.ts": "4dd52ae7253d0974",
       "aimeat/src/services/mcp-client/capability-use-setting.ts": "5422586b25382fec",
+      "aimeat/src/services/classification/mcp-egress.ts": "06104b2c51b0f68e",
+      "aimeat/src/services/mcp-client/call-digest.ts": "19cee3082af7747e",
+      "aimeat/src/services/mcp-client/registry-only.ts": "00de6071047f746e",
+      "aimeat/src/services/config/schema-mcp-gateway.ts": "e76fc70a8ca779c9",
       "aimeat/src/services/receivers/receive.ts": "b250d1160820a1cd",
       "aimeat/src/services/receivers/contract.ts": "e65c9b334e14bd87",
       "aimeat/src/services/organism-join-requests/requests.ts": "f3e492962906414a",

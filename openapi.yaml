@@ -40461,7 +40461,8 @@ paths:
             Also `ACCESS_DENIED` when an agent that is an operator service's `credential_agent` (in the
             stored value or the one written) writes `agents.operator_services`.
             Also `PERSON_REQUIRED` when an AI credential makes the sign-in policy or
-            `mcp.capability_use_approval` more open; nothing in the request was applied then either.
+            `mcp.capability_use_approval` more open, or switches off `mcp.remote_classification_check`,
+            `mcp.remote_digests` or `mcp.remote_registry_only`; nothing in the request was applied then either.
           $ref: '#/components/responses/Forbidden'
 
   /v1/admin/roles/grant:
@@ -79454,6 +79455,13 @@ paths:
                             type: array
                             items:
                               $ref: '#/components/schemas/PublicMcpServer'
+                          registry_only:
+                            type: boolean
+                            description: >
+                              True while the node takes only the servers its operator put in the
+                              node's own registry (setting mcp.remote_registry_only). A server
+                              attached to an account or a group is still listed then, is not called
+                              (403 REGISTRY_ONLY), and none can be attached.
         '401':
           $ref: '#/components/responses/Unauthorized'
     post:
@@ -79531,6 +79539,10 @@ paths:
             address; the row is removed again. TOOL_LIST_TOO_LARGE: the server answered with a tool
             list larger than this node keeps of one server (2 MB), or larger than it reads of one
             answer (16 MB); the row stays, on hold with that reason, and holds no tools.
+        '403':
+          description: >
+            REGISTRY_ONLY. The node takes only the servers its operator offers (setting
+            mcp.remote_registry_only), so an account attaches none of its own. Nothing is stored.
         '409':
           description: This owner already has a server with that name.
         '502':
@@ -79610,6 +79622,11 @@ paths:
             A name this node will not accept, or the caller may not attach here.
             TOOL_LIST_TOO_LARGE: the server's tool list is larger than this node keeps of one
             server (2 MB), or than it reads of one answer (16 MB); the row stays, on hold, with no tools.
+        '403':
+          description: >
+            NOT_ALLOWED: the caller is no owner or admin of the group. REGISTRY_ONLY: the node takes
+            only the servers its operator offers (setting mcp.remote_registry_only), so a group
+            attaches none either.
         '409':
           description: That name is already taken in this group.
   /v1/mcp-servers/node:
@@ -80112,6 +80129,10 @@ paths:
             tool list is larger than this node keeps of one server (2 MB), or than it reads of one
             answer (16 MB); the server is put on hold with that reason, and the list stored before it
             grew is dropped, so no endpoint answers from an older copy.
+        '403':
+          description: >
+            REGISTRY_ONLY, on a refresh: the node takes only its operator's servers, and this one was
+            attached to an account or a group, so it is not asked for its tools.
         '508':
           description: LOOP_DETECTED. Asking the server would bring the call back to a node it already passed through.
   /v1/mcp-servers/{id}/call:
@@ -80124,6 +80145,14 @@ paths:
         inside a 200 is the TOOL saying no, which is a successful proxy of an unsuccessful call,
         while a 502 is the server being unreachable or its credential dead, which a person has to
         repair.
+        BEFORE AN AI'S CALL IS SENT, the text of its arguments is read with the detection rules of
+        the classification policy (setting mcp.remote_classification_check, on by default; nothing is
+        read while classification is off). When a rule matches, the classification decides as for
+        any content going to an outside service, and content it keeps on the node answers 403
+        CLASSIFIED with the label and the rule's name, never the content; the far side is not asked.
+        The node sees only the text of the arguments, so content no rule matches is sent. A call
+        the account holder makes signed in themselves is not checked. The call's usage row carries a
+        keyed digest of the arguments and of the answer (setting mcp.remote_digests).
       tags: [MCP Servers]
       security:
         - BearerAuth: []
@@ -80151,8 +80180,20 @@ paths:
           description: What the tool returned, with is_error saying whether the tool itself refused.
         '400':
           description: No tool was named.
+        '403':
+          description: >
+            This node refuses this caller. NOT_GRANTED: the owner's grant does not cover the tool.
+            SERVER_DISABLED: the server is switched off. SIGN_IN_REQUIRED: the person has not signed
+            in to a server each person signs in to. CLASSIFIED: the arguments hold content the
+            classification keeps on this node; the message names the label and the detection rule.
+            REGISTRY_ONLY: the node takes only its operator's servers, and this one was attached to
+            an account or a group.
         '404':
-          description: No such server.
+          description: No such server. A server of another account answers the same.
+        '503':
+          description: >
+            This node cannot serve the call until something changes on it. CLASSIFICATION_BUSY: the
+            classification check itself failed, so nothing was sent; try again.
         '502':
           description: >
             The server could not be reached, or its credential is dead. RESPONSE_TOO_LARGE: the
@@ -90362,7 +90403,8 @@ paths:
         value, so it is a write like any other. An AI credential (an agent, an app grant, a personal
         access token) gets 403 `PERSON_REQUIRED` for a setting it may only make stricter
         (`classification.mode`, `auth.two_step_required`, `auth.password_sign_in`,
-        `auth.sign_in_lockout`, `mcp.capability_use_approval`), because the value it falls back to can
+        `auth.sign_in_lockout`, `mcp.capability_use_approval`, `mcp.remote_classification_check`,
+        `mcp.remote_digests`, `mcp.remote_registry_only`), because the value it falls back to can
         be less strict; it may still set a stricter value with PUT /v1/admin/config. An agent that is an
         operator service's `credential_agent` gets 403 `ACCESS_DENIED` for `agents.operator_services`.
       security:
