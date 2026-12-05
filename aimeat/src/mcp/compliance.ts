@@ -25,6 +25,8 @@
  *   import { registerComplianceTools } from './compliance.js';
  *   registerComplianceTools(mcp, storage, config, getAgentGaii);
  * @version-history
+ *   2026-12-05 — aimeat_compliance_report with `approvals_export` starts, reads or cancels the whole
+ *     node's approvals export (services/approvals-export/ops.ts).
  *   2026-11-13 — The read's part "lia_draft" (whether an app needs a balancing test, with the draft),
  *     and the write's item_id with set on part "lias": this session asks the owner to approve the test
  *     (services/compliance/lia-ops.ts). The group takes the session's caller for that question.
@@ -67,6 +69,7 @@ import {
 import { readAllPlacesOp } from '../services/compliance/docs-places.js';
 import { liaApproveOp, liaDraftOp, liaLang } from '../services/compliance/lia-ops.js';
 import type { CallerContext } from '../services/caller-context.js';
+import { approvalsExportStatus, cancelApprovalsExport, startApprovalsExport, type ApprovalsTarget } from '../services/approvals-export/ops.js';
 
 /** The parts that are the operator's AI Act register; every other part is a scoped document. */
 const OPERATOR_PARTS = new Set(['draft', 'usecases', 'questionnaire']);
@@ -109,7 +112,20 @@ export function registerComplianceTools(
         inputSchema: zodShapeFor('aimeat_compliance_report'),
         annotations: annotationsFor('aimeat_compliance_report'),
     },
-    async ({ scope, since_days, month }) => {
+    async ({ scope, since_days, month, approvals_export, from, to, max_rows, lang }) => {
+      // The whole node's approvals export: the operations REST calls, which ask the operator
+      // question and the compliance word themselves (services/approvals-export/ops.ts).
+      if (approvals_export) {
+        if (!caller) return toolError('NOT_AVAILABLE', 'This session cannot ask for the approvals export.');
+        const node: ApprovalsTarget = { reach: 'node' };
+        const out = approvals_export === 'start'
+          ? await startApprovalsExport(docDeps, caller(), node, {
+            ...(from !== undefined ? { from } : {}), ...(to !== undefined ? { to } : {}),
+            ...(max_rows !== undefined ? { max_rows } : {}), ...(lang !== undefined ? { lang } : {}),
+          })
+          : approvals_export === 'cancel' ? await cancelApprovalsExport(docDeps, caller(), node) : await approvalsExportStatus(docDeps, caller(), node);
+        return out.ok ? text(out.data) : toolError(out.code, out.message);
+      }
       if (month && !MONTH_RE.test(month)) {
         return refuse('The month has to look like 2026-08. Leave it out to get a rolling window instead.');
       }

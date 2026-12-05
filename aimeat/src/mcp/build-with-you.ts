@@ -9,6 +9,8 @@
  * @structure registerBuildWithYouTools(mcp, storage, config, caller)
  * @usage registerBuildWithYouTools(mcp, storage, config, caller);   // mcp/register-all.ts
  * @version-history
+ *   v1.2.0 — 2026-12-05 — aimeat_trail_list with `export` starts, reads or cancels the approvals
+ *     package of the account or of an organism (services/approvals-export/ops.ts).
  *   v1.1.0 — 2026-11-26 — aimeat_trail_list takes actor, app and summary (services/place-trail.ts).
  *   v1.0.0 — 2026-11-01 — Initial ("Rakennamme kanssasi").
  */
@@ -23,6 +25,7 @@ import { toolError } from './tool-error.js';
 import { withCaughtError } from './tool-fault.js';
 import { BuildError, readOp, submitOp } from '../services/builder/with-you.js';
 import { readOwnTrail, TrailError } from '../services/place-trail.js';
+import { approvalsExportStatus, cancelApprovalsExport, startApprovalsExport, type ApprovalsTarget } from '../services/approvals-export/ops.js';
 
 export function registerBuildWithYouTools(mcp: McpServer, storage: Storage, config: AimeatConfig, caller: () => CallerContext): void {
   const deps = { storage, config };
@@ -57,6 +60,22 @@ export function registerBuildWithYouTools(mcp: McpServer, storage: Storage, conf
     annotations: annotationsFor('aimeat_trail_list'),
   }, async (args) => {
     const a = args as Record<string, unknown>;
+    // The approvals export of the account or of an organism: the operations REST calls
+    // (services/approvals-export/ops.ts), which hold who may ask for which reach.
+    if (typeof a.export === 'string') {
+      const c = caller();
+      if (a.reach === 'organism' && !(typeof a.organism_id === 'string' && a.organism_id)) {
+        return toolError('INVALID_INPUT', 'With reach "organism", organism_id names the organism.');
+      }
+      const target: ApprovalsTarget = a.reach === 'organism' ? { reach: 'organism', organism: a.organism_id as string } : { reach: 'own', owner: c.owner };
+      const out = a.export === 'start'
+        ? await startApprovalsExport(deps, c, target, {
+          ...(a.since !== undefined ? { from: a.since } : {}), ...(a.before !== undefined ? { to: a.before } : {}),
+          ...(a.limit !== undefined ? { max_rows: a.limit } : {}), ...(a.lang !== undefined ? { lang: a.lang } : {}),
+        })
+        : a.export === 'cancel' ? await cancelApprovalsExport(deps, c, target) : await approvalsExportStatus(deps, c, target);
+      return out.ok ? ok(out.data) : toolError(out.code, out.message);
+    }
     try {
       return ok(await readOwnTrail(storage, caller(), {
         since: iso(a.since), before: iso(a.before), limit: typeof a.limit === 'number' ? a.limit : undefined,

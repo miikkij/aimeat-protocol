@@ -20,9 +20,16 @@
  *
  *   THE SWEEP (hourly, and once after boot): a ready export past its days is removed and marked
  *   expired; a folder no job names is removed; and the queue is started again in case a job waits.
+ *
+ *   TWO KINDS OF JOB, ONE QUEUE. The approvals export (services/approvals-export/) waits in the same
+ *   queue, is written into the same folders and is downloaded through the same links; its job is in
+ *   a slot of its own in the account (job-store.ts). It is built by buildApprovalsExport, is not
+ *   logged as a data subject request, and has its own notification.
  * @structure kickExports · cancelRunning · sweepExports · scheduleOwnerExports
  * @usage kickExports(deps);  // after a job is queued
  * @version-history
+ *   v1.1.0 — 2026-12-05 — Runs the approvals export jobs too: the slot comes from the job id, the
+ *     build from the job's kind, and a ready or failed one has its own notification.
  *   v1.0.0 — 2026-11-26 — Initial (wish-owner-data-export-as-a-chosen-parts-background-job).
  */
 import type { AimeatConfig } from '../../config.js';
@@ -34,7 +41,8 @@ import { appendRequest } from '../compliance/docs.js';
 import { UNCHANGED } from '../record-cas.js';
 import { claimedSweep, holderAlive, releaseHeldLease, takeHeldLease, thisProcess } from '../process-lease.js';
 import { buildExport, ExportStopped } from './build.js';
-import { changeExportJob, dequeue, readExportJob, readQueue, type ExportJob } from './job-store.js';
+import { buildApprovalsExport } from '../approvals-export/build.js';
+import { changeExportJob, dequeue, readExportJob, readQueue, slotOfJobId, type ApprovalsExportResult, type ExportJob } from './job-store.js';
 import { ensureExportFolder, listJobFolders, removeAccountFolder, removeExportFolder } from './folders.js';
 
 export interface RunnerDeps { storage: Storage; config: AimeatConfig }
@@ -83,7 +91,7 @@ async function runQueue(deps: RunnerDeps): Promise<void> {
     for (;;) {
       const head = (await readQueue(storage, config.nodeId))[0];
       if (!head) return;
-      const job = await readExportJob(storage, head.ghii);
+      const job = await readExportJob(storage, head.ghii, slotOfJobId(head.id));
       if (!job || job.id !== head.id || (job.state !== 'queued' && job.state !== 'running')) {
         await dequeue(storage, config.nodeId, head.id);
         continue;
@@ -131,11 +139,24 @@ async function runOne(deps: RunnerDeps, queued: ExportJob): Promise<void> {
 
   try {
     await ensureExportFolder(config, job.folder);
-    const { volumes, written } = await buildExport(deps, job, abort.signal, onProgress);
+    let approvals: ApprovalsExportResult | undefined;
+    let built: Awaited<ReturnType<typeof buildExport>>;
+    if (job.kind === 'approvals') {
+      const made = await buildApprovalsExport(deps, job, abort.signal, onProgress);
+      built = { volumes: made.volumes, written: {} };
+      approvals = made.result;
+    } else {
+      built = await buildExport(deps, job, abort.signal, onProgress);
+    }
+    const { volumes, written } = built;
     const finished = new Date();
     const expires = new Date(finished.getTime() + config.exportKeepDays * 86_400_000);
     const done = await changeExportJob(storage, job.ghii, job.id, j => (j.state === 'running'
-      ? { ...j, state: 'ready', volumes, finished_at: finished.toISOString(), expires_at: expires.toISOString(), progress: { part: 'done', bytes: volumes.reduce((s, v) => s + v.bytes, 0) }, written }
+      ? {
+        ...j, state: 'ready', volumes, finished_at: finished.toISOString(), expires_at: expires.toISOString(),
+        progress: { part: 'done', bytes: volumes.reduce((s, v) => s + v.bytes, 0) }, written,
+        ...(approvals ? { approvals_result: approvals } : {}),
+      }
       : UNCHANGED));
     if (done?.state !== 'ready') {
       // Cancelled while the last volume was closed: nothing of it stays.
@@ -143,6 +164,16 @@ async function runOne(deps: RunnerDeps, queued: ExportJob): Promise<void> {
       return;
     }
     changed(job.ghii);
+    if (approvals) {
+      // An approvals export is no data subject request; the person is told it is ready.
+      await notify(storage, job.ghii, {
+        type: 'approvals_export_ready', link: job.approvals?.reach === 'node' ? '/v1/admin?tab=compliance' : '/v1/profile#dataWallet',
+        title: 'Your approvals export is ready to download',
+        body: `It has ${approvals.rows} rows. Download it within ${config.exportKeepDays} days; then the server removes it.`,
+        i18n: { key: 'approvals_export_ready', vars: { rows: String(approvals.rows), days: String(config.exportKeepDays) } },
+      });
+      return;
+    }
     await appendRequest(storage, config.nodeId, { kind: 'node' }, {
       kind: 'portability', subject: job.owner, receivedAt: job.requested_at, status: 'done', closedAt: finished.toISOString(),
       channel: 'node', auto: true, ...(job.by_operator ? { notes: 'Exported by the operator.' } : {}),
@@ -172,6 +203,14 @@ async function finishFailed(deps: RunnerDeps, job: ExportJob, message: string): 
   await removeExportFolder(config, job.folder).catch(e => logger.warn('owner export: the failed export\'s folder was not removed', { id: job.id, error: String(e) }));
   await changeExportJob(storage, job.ghii, job.id, j => ({ ...j, state: 'failed', error: message, finished_at: new Date().toISOString(), progress: undefined }));
   changed(job.ghii);
+  if (job.kind === 'approvals') {
+    await notify(storage, job.ghii, {
+      type: 'approvals_export_failed', link: job.approvals?.reach === 'node' ? '/v1/admin?tab=compliance' : '/v1/profile#dataWallet',
+      title: 'Your approvals export stopped', body: message,
+      i18n: { key: 'approvals_export_failed', vars: { reason: message } },
+    });
+    return;
+  }
   await notify(storage, job.ghii, {
     type: 'owner_export_failed', link: '/v1/profile#dataWallet',
     title: 'Your data export stopped', body: message,
@@ -190,7 +229,7 @@ export async function sweepExports(deps: RunnerDeps): Promise<number> {
   for (const folder of await listJobFolders(config)) {
     const [owner, id] = folder.split('/');
     const ghii = (await storage.getGHIIByOwner(owner))?.ghii;
-    const job = ghii ? await readExportJob(storage, ghii) : null;
+    const job = ghii ? await readExportJob(storage, ghii, slotOfJobId(id)) : null;
     const live = !!job && job.id === id && (job.state === 'queued' || job.state === 'running' || job.state === 'ready');
     const expired = !!job && live && job.state === 'ready' && !!job.expires_at && Date.parse(job.expires_at) <= now;
     if (live && !expired) continue;

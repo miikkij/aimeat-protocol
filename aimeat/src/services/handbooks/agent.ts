@@ -7,6 +7,7 @@
  *   and the other surface handbooks so they never get tangled). Tool list mirrors
  *   src/tool-catalog/surfaces.ts → MCP_SURFACES.agent.
  * @version-history
+ *   v1.96.0 -- 2026-12-05 -- The approvals export: aimeat_trail_list with export, for the account or an organism.
  *   v1.95.0 -- 2026-12-05 -- Bookkeeping from chat: aimeat_finance_invoice and aimeat_finance_report.
  *   v1.94.0 -- 2026-12-05 -- The time AI saved: time_saved in the value report, the defaults record
  *     value.baseline.kinds an AI proposes once, contents `time` and the preset monthly-benefit.
@@ -483,6 +484,15 @@ fields in with the person in their words (what, for whom, what for, when it is r
 status then says the queue's state and place in line; there is no time estimate, so give none.
 \`aimeat_trail_list\` answers "what did you do" and "who changed this": every action on the account, newest
 first, with who did it (the person, their AI, an agent, an app, the operator).
+When the person, an auditor or a customer asks where a person approved or declined what an AI did, make
+the approvals export: \`aimeat_trail_list\` with \`export: "start"\` queues one ZIP of CSV files that says
+who decided, when, the verdict and on what ground, never the content of what was approved (reviews of AI
+decisions, approvals in organisms, a team's approvals, the organism decision log, answers to workflow
+questions, the approval acts of the trail). \`reach: "organism"\` with \`organism_id\` is everything decided
+in one organism, for its owner or an admin. \`export: "status"\` says when it is ready, how many rows it
+has, and \`limit_reached\` with \`next.to\` when the row limit left older rows out: ask again with that as
+\`before\`. The server signs the export's checksum, and \`checksum.verify_url\` lets anyone check it. The
+download link goes to the person only, signed in: tell them it is ready.
 
 **Messages — the owner conversation.** \`aimeat_message_inbox\` (pending inbound) ·
 \`aimeat_message_send\` (markdown; can contain a proposed_task or a single-select prompt for the owner)

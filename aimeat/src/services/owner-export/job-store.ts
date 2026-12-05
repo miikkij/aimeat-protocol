@@ -9,10 +9,19 @@
  *   The node's queue is one record, `export.queue` under `system@<node>`, a list of the jobs waiting in
  *   the order they were asked; the runner takes the first. Both are written on their version
  *   (updateRecord), so two requests at once never lose one.
- * @structure ExportJob · ExportJobState · readExportJob · claimExportJob · changeExportJob · readQueue ·
- *   enqueue · dequeue · EXPORT_JOB_KEY · EXPORT_QUEUE_KEY
+ *
+ *   FOUR SLOTS PER ACCOUNT. The data export is `export.job`. The approvals export
+ *   (services/approvals-export/) has one slot per reach: `export.approvals` (the account's own),
+ *   `export.approvals-organism` and `export.approvals-node`, so asking for one never replaces
+ *   another. A job's id says which slot it is in (`exp-`, `apx-`, `apo-`, `apn-`; slotOfJobId), so the
+ *   queue, the download link and the sweep find the record from the id alone. Each slot holds one
+ *   job, written over by the next, which bounds what an account keeps here.
+ * @structure ExportJob · ExportJobState · ExportSlot · JOB_ID_PREFIX · slotOfJobId · readExportJob ·
+ *   claimExportJob · changeExportJob · readQueue · enqueue · dequeue · EXPORT_JOB_KEY · EXPORT_QUEUE_KEY
  * @usage const job = await readExportJob(storage, ghii);
  * @version-history
+ *   v1.1.0 — 2026-12-05 — Three more slots per account for the approvals export, one per reach:
+ *     ExportJob.kind and ExportJob.approvals, slotOfJobId, and a slot on readExportJob.
  *   v1.0.0 — 2026-11-26 — Initial (wish-owner-data-export-as-a-chosen-parts-background-job).
  */
 import type { Storage } from '../../storage/interface.js';
@@ -26,6 +35,58 @@ import type { ExportVolume } from './zip-volumes.js';
 export const EXPORT_JOB_KEY = 'export.job';
 export const EXPORT_QUEUE_KEY = 'export.queue';
 
+/** The record of an account a job is kept in: its data export, or its approvals export of one reach. */
+export type ExportSlot = 'job' | 'approvals' | 'approvals-organism' | 'approvals-node';
+/** The id prefix of a job in each slot. */
+export const JOB_ID_PREFIX: Record<ExportSlot, string> = { job: 'exp-', approvals: 'apx-', 'approvals-organism': 'apo-', 'approvals-node': 'apn-' };
+/** A job id of any slot: its prefix, a time in base 36 and eight hex digits. */
+export const JOB_ID_PATTERN = '(?:exp|apx|apo|apn)-[a-z0-9]+-[0-9a-f]+';
+/** The slot a job id belongs to; an id of no known prefix is the data export's. */
+export function slotOfJobId(id: string): ExportSlot {
+  for (const slot of ['approvals', 'approvals-organism', 'approvals-node'] as const) {
+    if (id.startsWith(JOB_ID_PREFIX[slot])) return slot;
+  }
+  return 'job';
+}
+const keyOfSlot = (slot: ExportSlot): string => `export.${slot}`;
+
+/** What an approvals export job was asked for (services/approvals-export/ops.ts). */
+export interface ApprovalsExportAsk {
+  reach: 'own' | 'organism' | 'node';
+  /** With reach organism: the organism. */
+  organism?: string;
+  /** Inclusive lower bound of the rows' time (ISO), when one was asked. */
+  from?: string;
+  /** Exclusive upper bound (ISO), when one was asked. */
+  to?: string;
+  /** The most rows the export may hold: the node's limit, or a smaller number the caller named. */
+  maxRows: number;
+  /** The language of the summary. */
+  lang: 'en' | 'fi' | 'es';
+}
+
+/** What a finished approvals export holds, as every surface shows it. */
+export interface ApprovalsExportResult {
+  rows: number;
+  /** Rows per source file. */
+  by_source: Record<string, number>;
+  /** True when the row limit cut older rows off. */
+  cut: boolean;
+  /** With cut: ask for the next export with this as `to`. */
+  next_to?: string;
+  /** Sources that were read back to a time and no further (their read bound); rows older than that are not in the export. */
+  read_stopped?: Array<{ source: string; reached: string }>;
+  /** The oldest and the newest row's time, when there is a row. */
+  oldest?: string;
+  newest?: string;
+  /** SHA-256 of checksums.txt, the list of the export's files with their checksums: the value the node signed. */
+  checksums_sha256: string;
+  /** The signed record of that checksum (GET /v1/attestations/:id verifies it). */
+  attestation: string;
+  /** The files of the export with their SHA-256, as the signed record names them. */
+  files: Array<{ name: string; sha256: string; bytes: number }>;
+}
+
 /**
  * queued: waiting for its turn · running: being written · ready: the files wait for their download ·
  * failed: stopped with `error` · cancelled: the person stopped it · expired: the files were removed
@@ -35,6 +96,11 @@ export type ExportJobState = 'queued' | 'running' | 'ready' | 'failed' | 'cancel
 
 export interface ExportJob {
   id: string;
+  /** Absent: the data export. 'approvals': the approvals export, with `approvals` and no parts. */
+  kind?: 'approvals';
+  approvals?: ApprovalsExportAsk;
+  /** When an approvals export is ready: what it holds. */
+  approvals_result?: ApprovalsExportResult;
   /** The account name. */
   owner: string;
   ghii: string;
@@ -73,18 +139,19 @@ const systemOwner = (nodeId: string): string => `system@${nodeId}`;
 const asJob = (v: unknown): ExportJob | null => (v && typeof v === 'object' && typeof (v as ExportJob).id === 'string' ? v as ExportJob : null);
 const asQueue = (v: unknown): Queue => ({ entries: Array.isArray((v as Queue | null)?.entries) ? (v as Queue).entries : [] });
 
-/** The account's job, through the one code path to a service record (services/service-records.ts). */
-export async function readExportJob(storage: Storage, ghii: string): Promise<ExportJob | null> {
-  return serviceRecords<ExportJob>(storage, 'export.', { parse: asJob }).get(ghii, 'job');
+/** The account's job in one slot, through the one code path to a service record (services/service-records.ts). */
+export async function readExportJob(storage: Storage, ghii: string, slot: ExportSlot = 'job'): Promise<ExportJob | null> {
+  return serviceRecords<ExportJob>(storage, 'export.', { parse: asJob }).get(ghii, slot);
 }
 
 /**
- * Write a new job unless the account has one waiting or running: true when written. Two starts at the
- * same moment both read "none", and the version of the record lets exactly one of them write.
+ * Write a new job unless the account has one waiting or running in the job's slot: true when written.
+ * Two starts at the same moment both read "none", and the version of the record lets exactly one of
+ * them write.
  */
 export async function claimExportJob(storage: Storage, job: ExportJob): Promise<boolean> {
   let wrote = false;
-  await updateRecord<ExportJob | null>(storage, serviceNamespaceOf(job.ghii), EXPORT_JOB_KEY, asJob, cur => {
+  await updateRecord<ExportJob | null>(storage, serviceNamespaceOf(job.ghii), keyOfSlot(slotOfJobId(job.id)), asJob, cur => {
     wrote = !(cur && (cur.state === 'queued' || cur.state === 'running'));
     return wrote ? job : UNCHANGED;
   }, { tag: 'export' });
@@ -99,7 +166,7 @@ export async function changeExportJob(
   storage: Storage, ghii: string, id: string, change: (job: ExportJob) => ExportJob | typeof UNCHANGED,
 ): Promise<ExportJob | null> {
   let mine = false;
-  const out = await updateRecord<ExportJob | null>(storage, serviceNamespaceOf(ghii), EXPORT_JOB_KEY, asJob, cur => {
+  const out = await updateRecord<ExportJob | null>(storage, serviceNamespaceOf(ghii), keyOfSlot(slotOfJobId(id)), asJob, cur => {
     mine = !!cur && cur.id === id;
     if (!cur || !mine) return UNCHANGED;
     return change(cur);

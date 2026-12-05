@@ -7,6 +7,8 @@
  *   reading it from there.
  * @structure SCOPE_EXEMPT_TOOLS
  * @version-history
+ *   2026-12-05 — aimeat_compliance_report: its reports are reads, and its approvals export asks the operator
+ *     account with compliance:write in the handler; the tool says it changes state since it can queue one.
  *   2026-11-07 — aimeat_csm: reads with no word, writes with csm:write per action, checked in the handler.
  *   2026-10-16 — aimeat_capabilities_vouch leaves: it asks capability:write, the word the scope model gives
  *     a vouch and POST /v1/capabilities/:id/vouch now asks an agent too. Its reason here named an operator
@@ -45,6 +47,13 @@ export const SCOPE_EXEMPT_TOOLS = new Set<string>([
     // writes ask csm:write per action (definitions/csm.ts CSM_ACTIONS), in the handler and again in
     // services/csm-service.ts.
     'aimeat_csm',
+    // The same shape again: its reports are reads that ask wallet:read (the owner's slice) or the
+    // operator account with compliance:read (the whole node) in the handler, and its approvals export
+    // asks the operator account with compliance:write to start or cancel, through the one operator
+    // question (services/compliance/access.ts complianceRefusal, askOperator): an agent must hold the
+    // exact word, which no wildcard carries. One word for the tool would take the owner's slice away
+    // from an agent that holds wallet:read alone.
+    'aimeat_compliance_report',
     // The node administration block (mint, SSO, account lifecycle, the second-factor reset, the
     // Security, CORS, Hooks, Statistics, Usage, Knowledge and Federation pages, the MCP registry, and
     // the layout read) stood here until 2026-09-24 with the reason "gated in the handler on the

@@ -369,6 +369,17 @@ export interface AimeatConfig extends AiCapabilityConfig, SecurityDoorConfig, Se
   memoryDeleteGraceDays: number;
   /** Max retained gate-audit (`meta.decisions.*`) entries per organism; oldest pruned on write. 0 = unlimited. */
   organismDecisionLogCap: number;
+  /**
+   * Months a trimmed decision-log row stays in the organism's archive (services/organism/decision-archive.ts);
+   * an older month is deleted at the next trim. 0 keeps every month. AIMEAT_ORGANISM_DECISION_ARCHIVE_MONTHS, default 72.
+   */
+  organismDecisionArchiveMonths: number;
+  /**
+   * The most rows one approvals export holds (services/approvals-export/). An export that would hold
+   * more keeps the newest rows and says from which time to ask for the next one.
+   * AIMEAT_APPROVALS_EXPORT_MAX_ROWS, default 10000.
+   */
+  approvalsExportMaxRows: number;
   /** Max retained `.version.N` history snapshots per workspace record; older pruned on publish (a
    *  manifest objectType's `maxVersions` overrides per space; append-only `create_only` spaces are
    *  NEVER pruned). 0 = keep all history. */

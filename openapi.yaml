@@ -9058,6 +9058,14 @@ components:
         - type: object
           properties:
             data: { $ref: '#/components/schemas/KycSuspicionReport' }
+    ApprovalsExportStart:
+      type: object
+      description: What an approvals export is asked for. Every field is optional.
+      properties:
+        from: { type: string, format: date-time, description: Only rows at or after this time. }
+        to: { type: string, format: date-time, description: 'Only rows before this time. The `next.to` of an export that reached its row limit asks for the rows it left out.' }
+        max_rows: { type: integer, minimum: 1, description: 'The most rows the export holds: at most the node setting quota.approvals_export_max_rows, which is the default.' }
+        lang: { type: string, enum: [en, fi, es], description: The language of the summary (default en). }
 
   # === Reusable Response Wrappers ===
   responses:
@@ -11766,6 +11774,213 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
         '410': { $ref: '#/components/responses/AimeatError' }
+
+  /v1/owners/{name}/approvals-export:
+    post:
+      operationId: ownerApprovalsExportStart
+      summary: Queue the approvals export of what the account decided
+      tags: [Identity]
+      description: >
+        The approvals export is one ZIP that shows where a person approved or declined an agent's act:
+        who, when, the verdict and on what ground, never the content of what was approved. It holds one
+        CSV file per source (ai-decision-reviews, organism-approvals, team-approvals,
+        organism-decision-log with the rows trimmed from the log and kept in its archive,
+        workflow-answers, action-trail), summary.md and summary.pdf in `lang`, checksums.txt with the SHA-256 of each of
+        those files, and attestation.json, the record in which the node signed the SHA-256 of
+        checksums.txt with its Ed25519 and ML-DSA-65 keys (GET /v1/attestations/{id} verifies it). This
+        reach is what the account decided: its reviews of AI decisions, its answers to workflow
+        questions, the approval acts of its trail and, in the organisms it belongs to now, the approvals
+        it decided and the decision-log rows it or its agents wrote.
+        Body `{ from?, to?, max_rows?, lang? }`: `from` (inclusive) and `to` (exclusive) are ISO times;
+        `max_rows` is at most `quota.approvals_export_max_rows`, the default. It runs in the data
+        export's queue and waits `storage.export_keep_days` for its download. Answers 202 with the
+        export. 409 EXPORT_RUNNING when one of this reach already waits or runs for the account; 507
+        EXPORT_TOO_LARGE when the disk is almost full. A new export replaces a finished one of the same
+        reach. Only the account itself: its holder, or its agent holding memory:write; another account
+        is refused 403. MCP: aimeat_trail_list { export: start }.
+      security:
+        - BearerAuth: []
+      parameters:
+        - { name: name, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ApprovalsExportStart' }
+      responses:
+        '202': { $ref: '#/components/responses/AimeatSuccess' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '507': { $ref: '#/components/responses/AimeatError' }
+
+  /v1/owners/{name}/approvals-export/current:
+    get:
+      operationId: ownerApprovalsExportStatus
+      summary: The account's approvals export and its state
+      tags: [Identity]
+      description: >
+        `{ export: { id, state, reach, from?, to?, max_rows, place_in_queue?, rows?, by_source?, oldest?,
+        newest?, checksum?, limit_reached?, next?, read_stopped?, files?, expires_at? } }`. `state` is
+        queued, running, ready, failed, cancelled or expired. When ready: `rows` and `by_source` count
+        the rows; `checksum` is `{ sha256, attestation, verify_url, contents }`, the SHA-256 of
+        checksums.txt, the id of the node's signed record of it and the address that verifies it;
+        `files` lists the ZIP with its bytes and SHA-256, and with a signed `url` that works for an
+        hour and is given to the account holder in person only (an agent is told the export is ready).
+        When the row limit was reached, `limit_reached` says how many rows were kept and why older
+        ones were left out, and `next.to` is the `to` that asks for them. `read_stopped` names a source
+        that was read back to a time and no further. 404 NO_EXPORT when the account has none of this
+        reach. MCP: aimeat_trail_list { export: status }.
+      security:
+        - BearerAuth: []
+      parameters:
+        - { name: name, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { $ref: '#/components/responses/AimeatSuccess' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      operationId: ownerApprovalsExportCancel
+      summary: Cancel the approvals export, or remove a finished one
+      tags: [Identity]
+      description: >
+        A waiting export leaves the queue, a running one stops at its next step, and a ready one's file
+        is removed. `{ export: { id, state: cancelled, was } }`. MCP: aimeat_trail_list { export: cancel }.
+      security:
+        - BearerAuth: []
+      parameters:
+        - { name: name, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { $ref: '#/components/responses/AimeatSuccess' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /v1/organisms/{id}/approvals-export:
+    post:
+      operationId: organismApprovalsExportStart
+      summary: Queue the approvals export of one organism
+      tags: [Organisms]
+      description: >
+        The approvals export (see POST /v1/owners/{name}/approvals-export for what the ZIP holds) of
+        everything decided in one organism: every decided approval, a team's approval gate included,
+        and the whole decision log with its archived rows. A member's own reviews of AI decisions,
+        workflow answers and trail are the member's and are not in it. For an owner or an admin of the
+        organism, or their agent holding organism:write; a plain member is refused 403. The export is
+        kept in the asker's account, one organism's at a time. Body as for the account's export.
+        MCP: aimeat_trail_list { export: start, reach: organism, organism_id }.
+      security:
+        - BearerAuth: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ApprovalsExportStart' }
+      responses:
+        '202': { $ref: '#/components/responses/AimeatSuccess' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '507': { $ref: '#/components/responses/AimeatError' }
+
+  /v1/organisms/{id}/approvals-export/current:
+    get:
+      operationId: organismApprovalsExportStatus
+      summary: The organism's approvals export the caller asked for, and its state
+      tags: [Organisms]
+      description: >
+        The same answer as GET /v1/owners/{name}/approvals-export/current, with `organism_id`, for the
+        export the caller's account asked for of this organism. An owner or an admin of the organism,
+        or their agent holding organism:read; the download link to a person only. 404 NO_EXPORT when
+        the account has none of this organism. MCP: aimeat_trail_list { export: status, reach: organism, organism_id }.
+      security:
+        - BearerAuth: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { $ref: '#/components/responses/AimeatSuccess' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      operationId: organismApprovalsExportCancel
+      summary: Cancel the organism's approvals export, or remove a finished one
+      tags: [Organisms]
+      description: >
+        As DELETE /v1/owners/{name}/approvals-export/current, for an owner or an admin of the organism
+        or their agent holding organism:write. MCP: aimeat_trail_list { export: cancel, reach: organism, organism_id }.
+      security:
+        - BearerAuth: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { $ref: '#/components/responses/AimeatSuccess' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /v1/admin/compliance/approvals-export:
+    post:
+      operationId: nodeApprovalsExportStart
+      summary: Queue the approvals export of the whole node
+      tags: [Compliance, Admin]
+      description: >
+        Node operator only, with the exact permission compliance:write for an agent. The approvals
+        export (see POST /v1/owners/{name}/approvals-export for what the ZIP holds) of every account
+        and every organism on the node. The columns `subject` and `reason` are empty in this reach:
+        the operator reads who decided, when and under which rule, not what the decision was about.
+        The start is sent to the organisation's monitoring as an operator event. Body as for the
+        account's export. MCP: aimeat_compliance_report { approvals_export: start }.
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ApprovalsExportStart' }
+      responses:
+        '202': { $ref: '#/components/responses/AimeatSuccess' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '507': { $ref: '#/components/responses/AimeatError' }
+
+  /v1/admin/compliance/approvals-export/current:
+    get:
+      operationId: nodeApprovalsExportStatus
+      summary: The whole node's approvals export the operator asked for, and its state
+      tags: [Compliance, Admin]
+      description: >
+        Node operator only (compliance:read for an agent). The same answer as GET
+        /v1/owners/{name}/approvals-export/current; the download link to the operator in person only.
+        MCP: aimeat_compliance_report { approvals_export: status }.
+      security:
+        - BearerAuth: []
+      responses:
+        '200': { $ref: '#/components/responses/AimeatSuccess' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      operationId: nodeApprovalsExportCancel
+      summary: Cancel the whole node's approvals export, or remove a finished one
+      tags: [Compliance, Admin]
+      description: >
+        Node operator only (compliance:write for an agent). MCP: aimeat_compliance_report { approvals_export: cancel }.
+      security:
+        - BearerAuth: []
+      responses:
+        '200': { $ref: '#/components/responses/AimeatSuccess' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
 
   /v1/owners/{name}:
     get:
@@ -37210,7 +37425,13 @@ paths:
     get:
       operationId: getAttestation
       summary: Read an attestation publicly — the node re-verifies every signature
-      description: Returns the record plus `verified`, recomputed from the payload and registered keys on every read.
+      description: >
+        Returns the record plus `verified`, recomputed from the payload and registered keys on every read.
+        A record with a `kind` is the node's own statement (for example `approvals-export`, the signed
+        checksum of an approvals export): its only party is the node, and its `seal` holds the node's
+        Ed25519 signature and its ML-DSA-65 signature over `aimeat-attest:{id}:{payloadHash}`.
+        `verified` is then true when the payload matches its hash, both signatures hold and the
+        Ed25519 key is the one this node publishes at /.well-known/aimeat.
       tags: [Commerce]
       parameters:
         - name: id

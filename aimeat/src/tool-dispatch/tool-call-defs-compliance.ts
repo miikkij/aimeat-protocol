@@ -9,6 +9,8 @@
  * @structure compliancePart() · complianceDocKind() · complianceScopeQuery() · complianceCliTools
  * @usage import { complianceCliTools } from './tool-call-defs-compliance.js';
  * @version-history
+ *   v1.3.0 — 2026-12-05 — aimeat_compliance_report with `approvals_export` reaches
+ *     /v1/admin/compliance/approvals-export, with from, to, max_rows and lang.
  *   v1.2.0 — 2026-11-13 — The read's part "lia_draft" reaches GET /v1/compliance/lia/draft, and `lang`
  *     is forwarded on every scoped read. The parts lias, trial and contact are document kinds, and
  *     the approval of a balancing test is the PATCH of part lias.
@@ -60,6 +62,26 @@ export const complianceCliTools: ConnectCliToolDefinition[] = [
             // Two doors for two reports: the owner slice asks wallet:read of an agent, the whole installation
             // needs an operator account plus the exact word. Defaulting to the slice is least
             // privilege, and it is what almost every caller means.
+            // With approvals_export: the whole node's approvals export (routes/approvals-export.ts).
+            const exp = optionalString(input, 'approvals_export');
+            if (exp !== undefined) {
+                const base = '/v1/admin/compliance/approvals-export';
+                if (exp === 'start') {
+                    const body: Record<string, unknown> = {};
+                    const from = optionalString(input, 'from');
+                    const to = optionalString(input, 'to');
+                    const maxRows = optionalNumber(input, 'max_rows');
+                    const lang = optionalString(input, 'lang');
+                    if (from !== undefined) body.from = from;
+                    if (to !== undefined) body.to = to;
+                    if (maxRows !== undefined) body.max_rows = maxRows;
+                    if (lang !== undefined) body.lang = lang;
+                    return client.post(base, body);
+                }
+                if (exp === 'cancel') return client.delete(`${base}/current`);
+                if (exp === 'status') return client.get(`${base}/current`);
+                throw new Error('approvals_export is start, status or cancel.');
+            }
             const scope = optionalString(input, 'scope');
             const path = scope === 'node' ? '/v1/admin/compliance/report' : '/v1/compliance/report/mine';
             return client.get(`${path}${query({

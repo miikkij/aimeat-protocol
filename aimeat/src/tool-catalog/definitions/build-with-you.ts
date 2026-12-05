@@ -9,6 +9,8 @@
  * @structure buildWithYouTools — the three definitions
  * @usage imported by catalog/definitions.ts into CLI_FALLBACK_TOOL_DEFINITIONS
  * @version-history
+ *   v1.5.0 — 2026-12-05 — aimeat_trail_list takes export, reach, organism_id and lang: the approvals
+ *     package of the account or of an organism (services/approvals-export/ops.ts).
  *   v1.4.0 — 2026-12-02 — With a build code the submit keeps the request with the code for the operator,
  *     and the person connects nothing else; BUILD_CONNECT_FIRST is gone (Solo walk B5).
  *   v1.3.1 — 2026-12-02 — aimeat_build_request_submit says that on a store place the request is the buyer's
@@ -55,10 +57,11 @@ export const buildWithYouTools = [
   },
   {
     name: 'aimeat_trail_list',
-    description: 'What has been done on this account, as the node itself recorded it, newest first: each entry says when (at), who (actorName, and actorKind: person, ai for the person\'s AI over MCP or in the chat, agent, app, operator), what (action, and code: the MCP tool or the REST route), to what (target), how long it took (ms) and, when it failed, why (reason). readOnly marks a call that only read. Use it to answer "what did you do", "what has my agent done today" or "who changed this": it is the record the node keeps, not what an agent reported about itself. actor (an agent\'s name, or "me") and app (an app\'s filename) narrow it to one; summary: true answers the calls, refusals, errors, times, and the tools and reasons seen most over the window (default the last 24 hours) instead of the entries. since (ISO time) and limit (default 100, at most 500) narrow it; next is the before value for the following page.',
+    description: 'What has been done on this account, as the node itself recorded it, newest first: each entry says when (at), who (actorName, and actorKind: person, ai for the person\'s AI over MCP or in the chat, agent, app, operator), what (action, and code: the MCP tool or the REST route), to what (target), how long it took (ms) and, when it failed, why (reason). readOnly marks a call that only read. Use it to answer "what did you do", "what has my agent done today" or "who changed this": it is the record the node keeps, not what an agent reported about itself. actor (an agent\'s name, or "me") and app (an app\'s filename) narrow it to one; summary: true answers the calls, refusals, errors, times, and the tools and reasons seen most over the window (default the last 24 hours) instead of the entries. since (ISO time) and limit (default 100, at most 500) narrow it; next is the before value for the following page. THE APPROVALS EXPORT: with `export` this tool answers no entries; it makes the file an auditor asks for, one ZIP of CSV files that shows where a person approved or declined an agent\'s act: who, when, the verdict and on what ground, never the content of what was approved (reviews of AI decisions, approvals decided in organisms, a team\'s approval gate, the organism decision log with its archived rows, answers to workflow questions, and the approval acts of this trail). export "start" queues it (it needs memory:write, or organism:write for an organism), "status" reads its state, "cancel" stops or removes it. reach "own" (default) is what this account decided; reach "organism" with organism_id is everything decided in one organism, for its owner or an admin. since and before narrow the rows\' time. The export holds at most the node\'s row limit (limit names a smaller one): when it is reached the state says so in limit_reached and gives next.to, the `before` to ask the rest with. The node signs the export\'s checksum; the state gives checksum.sha256 and checksum.verify_url, which anyone can open to check it. The download link goes to the person only, signed in, never to you: tell them the export is ready.',
     caller: 'agent',
     visibility: agentEverywhere,
-    annotations: { title: 'Trail: what was done', readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    // Not read-only since 2026-12-05: export "start" queues a file and "cancel" removes one.
+    annotations: { title: 'Trail: what was done', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
     scope: 'memory:read',
     surfaces: ['agent'],
     input: {
@@ -68,6 +71,10 @@ export const buildWithYouTools = [
       actor: { type: 'string', description: 'Only what one identity of this account did: an agent\'s name (or its full name#owner@node), or "me" for the account itself.' },
       app: { type: 'string', description: 'Only what was done through or to one app of this account: its filename.' },
       summary: { type: 'boolean', description: 'true: answer the summary of the window (default the last 24 hours) instead of the entries.' },
+      export: { type: 'string', enum: ['start', 'status', 'cancel'], description: 'The approvals export instead of the entries: start queues it, status reads its state, cancel stops it or removes a finished one. With start, since and before are the rows\' time span and limit is the most rows it holds.' },
+      reach: { type: 'string', enum: ['own', 'organism'], description: 'With export: "own" (default) is what this account decided; "organism" is everything decided in the organism organism_id names.' },
+      organism_id: { type: 'string', description: 'With export and reach "organism": the organism. Its owner or an admin gets the export.' },
+      lang: { type: 'string', enum: ['en', 'fi', 'es'], description: 'With export start: the language of the export\'s summary (default en).' },
     },
   },
 ] as const satisfies readonly AimeatToolDefinition[];

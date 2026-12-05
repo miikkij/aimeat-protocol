@@ -26,6 +26,8 @@
  *   on the fleet door with this suite green.
  * @usage pnpm test -- cli-tool-param-forwarding
  * @version-history
+ *   2026-12-05 — The approvals export's parameters on aimeat_trail_list and aimeat_compliance_report ride only
+ *     beside `export` / `approvals_export`; measured in test/unit/approvals-export-dispatch.test.ts.
  *   2026-12-05 — aimeat_finance_invoice and aimeat_finance_report: the parameters of the actions the probe does not hold
  *     are measured per action in finance-dispatch.test.ts.
  *   2026-12-01 — aimeat_admin_domain_decide is probed with decision 'decline', the branch that carries `note`.
@@ -309,6 +311,21 @@ const UNREACHABLE: Record<string, Record<string, string>> = {
     aimeat_finance_report: {
         id: "Conditional, not dropped: it names the voucher of report='voucher', and the probe holds `report` at its enum sentinel 'vouchers'. Measured in test/unit/finance-dispatch.test.ts.",
         date: "Conditional, not dropped: it rides only on report='vat_codes'. The same test.",
+    },
+    aimeat_trail_list: {
+        reach: "Conditional, not dropped: it rides only with `export`, where it picks the route (/v1/owners/:name/approvals-export "
+            + 'or /v1/organisms/:id/approvals-export), and the probe sends one parameter at a time, so it is never beside `export`. '
+            + 'Measured in test/unit/approvals-export-dispatch.test.ts.',
+        organism_id: 'Same condition (in the path, with reach "organism") and the same test.',
+        lang: "Same condition (in the body of export 'start') and the same test.",
+    },
+    aimeat_compliance_report: {
+        from: "Conditional, not dropped: it rides only on approvals_export 'start', in the body of POST "
+            + '/v1/admin/compliance/approvals-export, and the probe sends one parameter at a time, so it is never beside '
+            + '`approvals_export`. Measured in test/unit/approvals-export-dispatch.test.ts.',
+        to: 'Same condition and the same test.',
+        max_rows: 'Same condition and the same test.',
+        lang: 'Same condition and the same test.',
     },
 };
 

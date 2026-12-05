@@ -69,6 +69,7 @@
  *   2026-11-20 -- e2e-ai-standing.ts joins the list (not the guard tier): the owner's "Allow always" setting
  *     (wish-ai-toimii-itsen-isesti-omistajan-asetuksella-salli-aina-ja-k).
  *   2026-11-19 -- `--retry-red`: a red suite runs once more, alone; one that passes alone is read as timing and printed with the [e2e-flaky] mark (test/run-e2e-retry.ts). pnpm ready's sweep passes it, the nightly does not.
+ *   2026-12-05 -- test/e2e-approvals-export.ts joins ALL_SUITES (not the guard tier): the approvals export on three reaches.
  *   2026-12-05 -- test/e2e-value-owner-report.ts joins ALL_SUITES (not the guard tier): the time saved in the person's value report.
  *   2026-11-20 -- test/e2e-value-signals.ts joins ALL_SUITES (value signals, phase 2).
  *   2026-11-19 -- test/e2e-owner-erasure-logs.ts joins ALL_SUITES (feature audit 2026-11-19, part 2 of agent G).
@@ -2228,6 +2229,8 @@ const ALL_SUITES = [
     'test/e2e-value-signals.ts',
     // The time the person's value report counts as saved: goal baselines and default minutes per kind.
     'test/e2e-value-owner-report.ts',
+    // The approvals export: who approved or declined what, on three reaches, with a signed checksum.
+    'test/e2e-approvals-export.ts',
     'test/e2e-mcp-workspace-content-tools.ts',
     'test/e2e-mcp-memory-misc-tools.ts',
     'test/e2e-mcp-operator-site-tools.ts',

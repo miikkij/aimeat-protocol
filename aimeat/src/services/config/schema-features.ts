@@ -51,6 +51,7 @@ type FeatureKey = 'aiProvenance' | 'aiProvenanceDetail' | 'aiProviderAllowlist' 
   | 'federationAvailabilityMinSamples' | 'x402Enabled' | 'x402Network' | 'x402FacilitatorUrl' | 'x402RpcUrl'
   | 'finvoiceOperator' | 'finvoiceOperatorUrl' | 'finvoiceOperatorApiKey' | 'finvoiceMaventaCompanyId' | 'finvoiceMaventaVendorKey' | 'outboundDailyLimit' | 'messageRetryIntervalMs'
   | 'messageRetryTtlHours' | 'taskStallThresholdMinutes' | 'executionLogRetentionDays' | 'organismDecisionLogCap'
+  | 'organismDecisionArchiveMonths' | 'approvalsExportMaxRows'
   | 'workspaceMaxVersions' | 'appAssetProbe' | 'screenshotAutoCapture' | 'screenshotIntervalMin' | 'screenshotSettleMs'
   | 'screenshotOnDemandPerHour' | 'homeRoomMonetise' | 'buildCode' | 'siteKv' | 'inactivityNudge';
 
@@ -113,6 +114,8 @@ export const FEATURE_CONFIG_FIELDS: ConfigFieldShape<FeatureKey>[] = [
   { key: 'taskStallThresholdMinutes', dotPath: 'tasks.stall_threshold_minutes', envVar: 'AIMEAT_TASK_STALL_THRESHOLD_MINUTES', type: 'number', validate: whole(0), immutable: false, description: 'Minutes without progress after which a running task counts as stalled (default 120; 0 marks it at the next check, for a test node)', range: '0-100000' },
   { key: 'executionLogRetentionDays', dotPath: 'tasks.execution_log_retention_days', envVar: 'AIMEAT_EXECUTION_LOG_RETENTION_DAYS', type: 'number', validate: whole(1), immutable: false, description: 'Days the execution log of workflow and action runs is kept (default 30)', range: '1-3650' },
   { key: 'organismDecisionLogCap', dotPath: 'quota.organism_decision_log_cap', envVar: 'AIMEAT_ORGANISM_DECISION_LOG_CAP', type: 'number', validate: whole(0), immutable: false, description: 'Decision log entries kept per organism; the oldest go first (default 500, 0 keeps all)', range: '0-1000000' },
+  { key: 'organismDecisionArchiveMonths', dotPath: 'quota.organism_decision_archive_months', envVar: 'AIMEAT_ORGANISM_DECISION_ARCHIVE_MONTHS', type: 'number', validate: whole(0), immutable: false, description: 'Months an entry trimmed from an organism\'s decision log stays in its archive, where the approvals export still finds it; an older month is deleted (default 72, 0 keeps every month)', range: '0-1200' },
+  { key: 'approvalsExportMaxRows', dotPath: 'quota.approvals_export_max_rows', envVar: 'AIMEAT_APPROVALS_EXPORT_MAX_ROWS', type: 'number', validate: whole(1), immutable: false, description: 'Rows one approvals export holds at most. A larger one keeps the newest rows and says from which time to ask for the next export (default 10000)', range: '1-1000000' },
   { key: 'workspaceMaxVersions', dotPath: 'quota.workspace_max_versions', envVar: 'AIMEAT_WS_MAX_VERSIONS', type: 'number', validate: whole(0), immutable: false, description: 'Earlier versions kept of each workspace record when it is published again (default 20, 0 keeps all)', range: '0-10000' },
 
   // ── Apps and the home page ──

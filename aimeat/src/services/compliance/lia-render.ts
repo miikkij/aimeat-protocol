@@ -14,9 +14,11 @@
  *   XML parts; the node already carries the ZIP writer (archiver). One sheet, text cells as inline
  *   strings, one bold style for the headings. Excel, LibreOffice and the node's own reader
  *   (file-text/xlsx.ts) open it.
- * @structure LiaRenderContext · LiaRow · liaRows() · liaMarkdown() · renderLiaPdf() · renderLiaXlsx()
+ * @structure LiaRenderContext · LiaRow · liaRows() · liaMarkdown() · printable() · renderLiaPdf() · renderLiaXlsx()
  * @usage const pdf = await renderLiaPdf(lia, { app: 'crm.html', registerTitle: 'Customers', standing: 'approved' });
  * @version-history
+ *   v1.1.1 — 2026-12-05 — printable() is exported: the approvals export's PDF summary sets its text
+ *     with the same filter (services/approvals-export/summary-pdf.ts).
  *   v1.1.0 — 2026-11-14 — An approval by an agent or an app says so beside the approver, and the one who
  *     asked for an owner's approval has a row.
  *   v1.0.0 — 2026-11-13 — Initial.
@@ -128,7 +130,7 @@ const CP1252_EXTRA = new Set([0x20AC, 0x201A, 0x0192, 0x201E, 0x2026, 0x2020, 0x
   0x2018, 0x2019, 0x201C, 0x201D, 0x2022, 0x2013, 0x2014, 0x02DC, 0x2122, 0x0161, 0x203A, 0x0153, 0x017E, 0x0178]);
 
 /** Helvetica prints Windows-1252; another character becomes '?' in the PDF only. */
-function printable(s: string): string {
+export function printable(s: string): string {
   let out = '';
   for (const ch of s) {
     const c = ch.codePointAt(0)!;

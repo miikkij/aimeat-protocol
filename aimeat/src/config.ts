@@ -374,6 +374,8 @@ export function loadConfig(options?: LoadConfigOptions): LoadConfigResult {
     memoryMaxArchivedKeysPerAgent: parseInt(process.env.AIMEAT_MEMORY_MAX_ARCHIVED_KEYS ?? '10000', 10),
     memoryDeleteGraceDays: parseInt(process.env.AIMEAT_MEMORY_DELETE_GRACE_DAYS ?? '7', 10),
     organismDecisionLogCap: parseInt(process.env.AIMEAT_ORGANISM_DECISION_LOG_CAP ?? '500', 10),
+    organismDecisionArchiveMonths: Math.max(0, parseInt(process.env.AIMEAT_ORGANISM_DECISION_ARCHIVE_MONTHS ?? '72', 10) || 0),
+    approvalsExportMaxRows: Math.max(1, parseInt(process.env.AIMEAT_APPROVALS_EXPORT_MAX_ROWS ?? '10000', 10) || 10000),
     appAuditKeepDefault: Math.max(0, parseInt(process.env.AIMEAT_APP_AUDIT_KEEP ?? '0', 10) || 0),
     workspaceMaxVersions: parseInt(process.env.AIMEAT_WS_MAX_VERSIONS ?? '20', 10),
     wsRowsMaxPerWorkspace: parseInt(process.env.AIMEAT_WS_ROWS_MAX_PER_WORKSPACE ?? '50000', 10),

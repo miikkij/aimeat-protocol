@@ -22,6 +22,8 @@
  *   less a reserve, and the operator's limit on all waiting exports together.
  * @structure exportPlanFor · startExportFor · exportStatusFor · cancelExportFor · resolveDownload
  * @version-history
+ *   v1.1.0 — 2026-12-05 — resolveDownload serves an approvals export's file too (the job id's prefix
+ *     names the account's slot; services/approvals-export/).
  *   v1.0.1 — 2026-11-28 — The caller refusal asks c.anonymous, which covers the minted anonymous token (secaudit2026nov26).
  *   v1.0.0 — 2026-11-26 — Initial (wish-owner-data-export-as-a-chosen-parts-background-job).
  */
@@ -34,7 +36,7 @@ import { isOperatorCaller, operatorOverride } from '../operator/override.js';
 import { generateDownloadToken, verifyDownloadToken } from '../download-token.js';
 import { UNCHANGED } from '../record-cas.js';
 import { EXPORT_PARTS, DEFAULT_PARTS, PART_WHAT, exportPrincipals, measureExport, partsOf, type ExportPartId } from './parts.js';
-import { changeExportJob, claimExportJob, dequeue, enqueue, readExportJob, readQueue, type ExportJob } from './job-store.js';
+import { changeExportJob, claimExportJob, dequeue, enqueue, readExportJob, readQueue, slotOfJobId, JOB_ID_PATTERN, type ExportJob } from './job-store.js';
 import { accountFolderName, exportDiskUse, freeDiskBytes, notThere, removeExportFolder, volumePath } from './folders.js';
 import { cancelRunning, kickExports, EXPORT_DOMAIN } from './runner.js';
 import { emitChange } from '../event-bus.js';
@@ -204,9 +206,10 @@ export async function resolveDownload(deps: ExportDeps, token: string): Promise<
     const code = (err as { code?: string }).code === 'TOKEN_EXPIRED' ? 'TOKEN_EXPIRED' : 'TOKEN_INVALID';
     return { ok: false, status: code === 'TOKEN_EXPIRED' ? 410 : 401, code, message: code === 'TOKEN_EXPIRED' ? 'This download link has expired. Open the export again for new links.' : 'This is not a download link of a data export.' };
   }
-  const m = /^export:(exp-[a-z0-9]+-[0-9a-f]+):(\d+)$/.exec(v.key);
+  // A data export's job or an approvals export's: the id's prefix names the account's slot.
+  const m = new RegExp(`^export:(${JOB_ID_PATTERN}):(\\d+)$`).exec(v.key);
   if (!m) return { ok: false, status: 401, code: 'TOKEN_INVALID', message: 'This is not a download link of a data export.' };
-  const job = await readExportJob(deps.storage, v.sub);
+  const job = await readExportJob(deps.storage, v.sub, slotOfJobId(m[1]));
   const vol = job?.id === m[1] && job.state === 'ready' ? (job.volumes ?? []).find(x => x.n === Number(m[2])) : undefined;
   if (!job || !vol || vol.sha256 !== v.version || vol.bytes !== v.size) {
     return { ok: false, status: 404, code: 'NOT_FOUND', message: 'This export is gone: it expired, was cancelled or was replaced by a newer one.' };

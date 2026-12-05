@@ -11,6 +11,8 @@
  *   - POST /v1/owners: validates name, runs pre_owner_registration hook, creates owner + keypair
  *
  * @version-history
+ *   2026-12-05 — The approvals export of an account and of an organism is mounted beside the data
+ *     export, whose queue and download link it uses (routes/approvals-export.ts).
  *   2026-11-26 — The data export as a background job is mounted beside the JSON export (owners/exports.ts).
  *   2026-11-19 — eraseOwner takes the config: the erasure removes each app as the owner's delete does.
  *   2026-10-27 — The operator claim reads fromNodeMachine(req) for the setup code (secaudit2026oct26).
@@ -71,6 +73,7 @@ import { eraseOwner } from '../services/owner/erasure.js';
 import { logger } from '../utils/logger.js';
 import { registerOwnerExportRoute } from './owners/export.js';
 import { registerOwnerExportJobRoutes } from './owners/exports.js';
+import { registerApprovalsExportRoutes } from './approvals-export.js';
 import { isOperatorCaller, operatorOverride } from '../services/operator/override.js';
 import { readAvatarsOrEmpty } from '../services/agent/avatar.js';
 
@@ -312,6 +315,8 @@ export function ownersRouter(config: AimeatConfig, storage: Storage): Router {
   // still one list.
   registerOwnerExportRoute(router, config, storage);
   registerOwnerExportJobRoutes(router, config, storage);
+  // The approvals export uses the same export queue and download link (routes/approvals-export.ts).
+  registerApprovalsExportRoutes(router, config, storage);
 
   // DELETE /v1/owners/:name — GDPR delete (cascade) (account holder or operator)
   // The check below says which ACCOUNT may be erased; requireOwnerPrincipal says which of that

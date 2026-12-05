@@ -6,6 +6,8 @@
  *   connector MCP: a thin REST proxy over /v1/build-with-you/*, so the node decides everything
  *   (services/builder/with-you.ts, services/place-trail.ts).
  * @version-history
+ *   v1.3.0 — 2026-12-05 — aimeat_trail_list with `export` reaches the approvals export routes, with
+ *     reach, organism_id and lang (routes/approvals-export.ts).
  *   v1.2.0 — 2026-11-26 — aimeat_trail_list forwards actor, app and summary.
  *   v1.1.0 — 2026-11-01 — aimeat_build_request_submit forwards `spec`, the four fields as one object.
  *   v1.0.0 — 2026-11-01 — Initial ("Rakennamme kanssasi").
@@ -36,8 +38,34 @@ export const buildWithYouCliTools: ConnectCliToolDefinition[] = [
   },
   {
     // → GET /v1/build-with-you/trail
+    // With `export`: the approvals export (routes/approvals-export.ts). start → POST, status → GET
+    // …/current, cancel → DELETE …/current, under /v1/owners/:name/approvals-export for reach own and
+    // /v1/organisms/:id/approvals-export for reach organism; since, before and limit are the body's
+    // from, to and max_rows.
     name: 'aimeat_trail_list',
-    handler: ({ client }, input) => {
+    handler: ({ client, config }, input) => {
+      const exp = optionalString(input, 'export');
+      if (exp !== undefined) {
+        const organism = optionalString(input, 'organism_id');
+        if (optionalString(input, 'reach') === 'organism' && !organism) throw new Error('With reach "organism", organism_id names the organism.');
+        const base = optionalString(input, 'reach') === 'organism'
+          ? `/v1/organisms/${encodeURIComponent(organism as string)}/approvals-export`
+          : `/v1/owners/${encodeURIComponent(config.owner)}/approvals-export`;
+        if (exp === 'start') {
+          const body: Record<string, unknown> = {};
+          const since = optionalString(input, 'since');
+          const before = optionalString(input, 'before');
+          const lang = optionalString(input, 'lang');
+          if (since !== undefined) body.from = since;
+          if (before !== undefined) body.to = before;
+          if (typeof input.limit === 'number') body.max_rows = input.limit;
+          if (lang !== undefined) body.lang = lang;
+          return client.post(base, body);
+        }
+        if (exp === 'cancel') return client.delete(`${base}/current`);
+        if (exp === 'status') return client.get(`${base}/current`);
+        throw new Error('export is start, status or cancel.');
+      }
       const limit = typeof input.limit === 'number' ? String(input.limit) : undefined;
       return client.get(`${BASE}/trail${query({
         since: optionalString(input, 'since'), before: optionalString(input, 'before'), limit,

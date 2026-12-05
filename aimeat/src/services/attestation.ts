@@ -14,17 +14,29 @@
  *   which no principal-writable path can ever reach (resolveIdentity yields `owner@node`,
  *   `agent#owner@node` or `eco:app#owner@node`; extensions write `ext:{name}` — none collide with
  *   `sys:`). Only this service writes there, and it refuses everything after completion.
- * @structure AttestationRecord · canonicalJson · createAttestation · signAttestation ·
- *   getAttestation · verifyAttestation
+ *
+ *   A NODE'S OWN STATEMENT (2026-12-05). createNodeAttestation writes a record of a `kind` that the
+ *   node itself signs, complete from the start: the Ed25519 signature with the node key and the
+ *   ML-DSA-65 signature with the key derived from it, both over the same `aimeat-attest:{id}:{hash}`
+ *   message a party signs (the hybrid form of a document signature's seal, services/docsign/statement.ts).
+ *   The node holds no private key of a person, so a fact the node vouches for (the checksum of an
+ *   export it wrote) is signed by the node and by nobody else. verifyAttestation checks both halves
+ *   against the keys the seal names and the Ed25519 key against the node's own, so GET
+ *   /v1/attestations/:id answers `verified` for these records too.
+ * @structure AttestationRecord · NodeSeal · canonicalJson · createAttestation · createNodeAttestation ·
+ *   signAttestation · getAttestation · verifyAttestation
  * @usage import { createAttestation, signAttestation } from '../services/attestation.js';
  * @version-history
+ *   v1.1.0 — 2026-12-05 — createNodeAttestation: a record of a kind, signed by the node with its
+ *     Ed25519 and ML-DSA-65 keys (AttestationRecord.kind and .seal); verifyAttestation verifies it.
  *   v1.0.0 — 2026-08-06 — Initial dual-sign service (TINKI phase 1)
  *   v1.0.1 — 2026-09-26 — A party's account name comes from localAccountName (utils/gaii.ts), which keeps an identity of another node whole, so it never names the local namesake (secaudit 2026-09, F-1).
  */
 import { createHash, randomUUID } from 'node:crypto';
 import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
-import { verify } from '../auth/keypair.js';
+import { sign, verify } from '../auth/keypair.js';
+import { ML_DSA_65, deriveNodeMlDsaKey, mlDsaSign, mlDsaVerify } from '../auth/node-pq-key.js';
 import { localAccountName } from '../utils/gaii.js';
 import { CommerceError } from '../commerce/errors.js';
 
@@ -46,6 +58,19 @@ export interface AttestationRecord {
   createdBy: string;
   createdAt: string;
   completedAt?: string;
+  /** What the node states, on a record the node signed itself (createNodeAttestation); absent on a co-signed one. */
+  kind?: string;
+  /** The node's signature on a record of a `kind`. */
+  seal?: NodeSeal;
+}
+
+/** A node's hybrid signature over `attestMessage(id, payloadHash)`: Ed25519, and ML-DSA-65 beside it. */
+export interface NodeSeal {
+  alg: 'Ed25519';
+  /** The node's public key, base64: the value /.well-known/aimeat publishes. */
+  publicKey: string;
+  signature: string;
+  pq: { alg: typeof ML_DSA_65; publicKey: string; signature: string };
 }
 
 /** Deterministic JSON: object keys sorted at every depth, arrays kept in order. */
@@ -119,6 +144,44 @@ export async function createAttestation(storage: Storage, _config: AimeatConfig,
   return att;
 }
 
+/**
+ * A statement the node makes and signs itself, complete at once: `kind` says what it states and
+ * `payload` is the fact (at most 64 KB; attest a hash of anything larger). The only party, and the
+ * record's creator, is the node: the record is public to whoever holds its id, so it does not name
+ * who asked for it.
+ */
+export async function createNodeAttestation(storage: Storage, config: Pick<AimeatConfig, 'nodeId'>, args: {
+  kind: string;
+  payload: unknown;
+  reference?: string;
+}): Promise<AttestationRecord> {
+  const canonical = canonicalJson(args.payload ?? null);
+  if (canonical.length > 64 * 1024) {
+    throw new CommerceError('PAYLOAD_TOO_LARGE', 422, 'Attestation payload over 64 KB — store the bulk elsewhere and attest its hash');
+  }
+  const nodeKey = await storage.getNodeKey();
+  if (!nodeKey) throw new CommerceError('NODE_KEY_MISSING', 500, 'This node has no signing key, so it cannot sign a statement');
+  const id = `att-${randomUUID()}`;
+  const payloadHash = createHash('sha256').update(canonical).digest('hex');
+  const message = attestMessage(id, payloadHash);
+  const pq = deriveNodeMlDsaKey(nodeKey.privateKey);
+  const now = new Date().toISOString();
+  const att: AttestationRecord = {
+    id, state: 'complete', kind: args.kind,
+    payload: args.payload ?? null, payloadHash,
+    parties: [config.nodeId], signatures: {},
+    seal: {
+      alg: 'Ed25519', publicKey: nodeKey.publicKey, signature: await sign(nodeKey.privateKey, message),
+      pq: { alg: ML_DSA_65, publicKey: pq.publicKey, signature: mlDsaSign(pq, message) },
+    },
+    reference: args.reference,
+    createdBy: config.nodeId,
+    createdAt: now, completedAt: now,
+  };
+  await putAttestation(storage, att);
+  return att;
+}
+
 export async function getAttestation(storage: Storage, id: string): Promise<AttestationRecord> {
   const rec = await storage.getMemory(ATTEST_NAMESPACE, attestKey(id));
   if (!rec) throw new CommerceError('ATTESTATION_NOT_FOUND', 404, `No attestation ${id}`);
@@ -163,6 +226,17 @@ export async function verifyAttestation(storage: Storage, att: AttestationRecord
   const canonical = canonicalJson(att.payload ?? null);
   const hash = createHash('sha256').update(canonical).digest('hex');
   if (hash !== att.payloadHash) return false;
+  if (att.kind !== undefined || att.seal !== undefined) {
+    // The node's own statement: both halves of the seal over the same message, and the Ed25519 key
+    // is this node's own. A record of a kind without a seal verifies as nothing.
+    const seal = att.seal;
+    if (!seal || seal.pq?.alg !== ML_DSA_65) return false;
+    const nodeKey = await storage.getNodeKey();
+    if (!nodeKey || nodeKey.publicKey !== seal.publicKey) return false;
+    const message = attestMessage(att.id, att.payloadHash);
+    if (!mlDsaVerify(seal.pq.publicKey, message, seal.pq.signature)) return false;
+    return verify(seal.publicKey, message, seal.signature);
+  }
   for (const party of att.parties) {
     const sig = att.signatures[party];
     if (!sig) return att.state === 'open' ? true : false;

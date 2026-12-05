@@ -11,6 +11,8 @@
  * @structure createOrganismGate(config, storage) · OrganismGate · BatchPublishItemResult
  * @usage const H = createOrganismGate(config, storage); await H.writeDecision(organismId, by, summary, refs);
  * @version-history
+ *   2026-12-05 — The decision log's trim copies each row to its month's archive before deleting it
+ *     (services/organism/decision-archive.ts), and drops archive months past organismDecisionArchiveMonths.
  *   2026-12-01 — publishDraft and publishDraftsBatch raise the memory bands (80% and 95%) for the principals
  *     they wrote keys for (checkMemoryQuotaAlarmFromTotals); a publish asked none of them before.
  *   2026-11-21 — The batch publish applies the lock's mode through effectiveSchemaOf, its hand copy
@@ -145,6 +147,7 @@ import { checkMemoryQuotaAlarmFromTotals } from '../quota-alarm.js';
 import { valueBytes } from '../value/signal-buffer.js';
 import { holderLivingStatus } from '../living/config-publish.js';
 import { contentRiskAfterWrite } from '../content/risk-intake.js';
+import { archiveTrimmedDecisions, dropExpiredArchive } from './decision-archive.js';
 
 export type OrganismGate = ReturnType<typeof createOrganismGate>;
 
@@ -193,6 +196,9 @@ export function createOrganismGate(config: AimeatConfig, storage: Storage) {
   // key scan (the log is bounded, so ~cap rows). Only when over cap do we load the tiny values to order by
   // recency and bulk-delete the oldest — pruning back below the cap by a margin so this runs about once per
   // (cap/10) writes, not on every write once the cap is reached.
+  // A row is copied to its month's archive before it is deleted (services/organism/decision-archive.ts),
+  // so the approvals export still finds it; rows that could not be archived stay in the log. The
+  // archive's own old months go in the same pass.
   const pruneDecisionLog = async (organismId: string, prefix: string): Promise<void> => {
     const cap = config.organismDecisionLogCap;
     if (cap <= 0) return;
@@ -203,8 +209,12 @@ export function createOrganismGate(config: AimeatConfig, storage: Storage) {
       const target = cap - margin;                         // prune down to here
       const { items } = await storage.listAllMemory({ prefix, limit: keys.length });
       items.sort((a, b) => (a.createdAt < b.createdAt ? -1 : a.createdAt > b.createdAt ? 1 : 0));
-      const toRemove = items.slice(0, Math.max(0, items.length - target)).map(r => ({ ownerGaii: r.ownerGaii, key: r.key }));
-      if (toRemove.length) await storage.bulkDeleteMemory(toRemove);
+      const removed = items.slice(0, Math.max(0, items.length - target));
+      if (removed.length) {
+        await archiveTrimmedDecisions(storage, organismId, removed);
+        await storage.bulkDeleteMemory(removed.map(r => ({ ownerGaii: r.ownerGaii, key: r.key })));
+        await dropExpiredArchive(storage, organismId, config.organismDecisionArchiveMonths);
+      }
     } catch (err) { logger.warn('pruneDecisionLog: best-effort: the audit write already succeeded; a prune failure must not fail the gate', { error: String(err) }); }
   };
 

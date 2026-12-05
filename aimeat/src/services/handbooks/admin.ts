@@ -6,6 +6,7 @@
  *   list mirrors MCP_SURFACES.admin. Operator/owner governance — the operator tools are offered only
  *   to an operator's agent holding the operator:admin permission, and ask again at call time.
  * @version-history
+ *   v1.48.0 -- 2026-12-05 -- The approvals export of the whole node: aimeat_compliance_report with approvals_export.
  *   v1.47.1 -- 2026-12-03 -- Security classes: the EU pack beside TL and NATO.
  *   v1.47.0 -- 2026-12-01 -- Apps on their own domains: aimeat_admin_domains, aimeat_admin_domain_decide.
  *   v1.46.1 -- 2026-11-27 -- An operator service's id is reserved for it while the entry exists; a refused
@@ -403,6 +404,19 @@ with \`aimeat_kyc_customer\` (the customer cards, screened against the EU and UN
 \`aimeat_kyc_suspicion_mark\` (a suspicion for its officers) and \`aimeat_kyc_settings\`. Decisions are
 made in person on the card: a sanctions hit, a high-risk customer's approval and the settings wait
 for a person in Settings & Controls.
+
+**The approvals export of the whole node (operator).** When an auditor asks where people approved or
+declined what AI did on this node, \`aimeat_compliance_report\` with \`approvals_export: "start"\` queues
+one ZIP of CSV files for every account and organism: who decided, when, the verdict and under which rule.
+The subject and the decider's note are left empty in this reach, because the operator reads who decided
+and not what it was about. \`from\` and \`to\` narrow the time; \`approvals_export: "status"\` says when it
+is ready and, when the row limit (quota.approvals_export_max_rows, default 10000) left older rows out,
+gives \`next.to\` to ask the rest with. The node signs the export's checksum with its Ed25519 and
+ML-DSA-65 keys, and \`checksum.verify_url\` checks it. It needs the operator account, and from an agent
+\`compliance:write\` to start and \`compliance:read\` to read; the download link goes to the operator in
+person. A person's own export and an organism's are \`aimeat_trail_list\` with \`export\`. A decision-log
+row an organism's cap (quota.organism_decision_log_cap) trimmed is still in it: the row is copied to a
+monthly archive first, kept quota.organism_decision_archive_months months (default 72, 0 keeps all).
 
 **Data processing agreements (operator).** When the operator processes a customer's personal data
 (hosting, care, remote access), GDPR article 28 asks for a written agreement, and the node makes it:
