@@ -169,7 +169,7 @@
         "aimeat/src/services/packages/sale/package-grant-keys.ts",
         "aimeat/src/services/packages/sale/package-grant-key-migration.ts"
       ],
-      "digest": "sha256:3b1583877bbf3e0e6a468007"
+      "digest": "sha256:655ae41ffef09f813345b2a4"
     },
     "9. AI on the node": {
       "reviewedOn": "2026-12-03",
