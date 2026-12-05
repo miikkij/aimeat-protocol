@@ -15,8 +15,9 @@
  *     3. Client authentication: a client registered here with a secret, and the secret matches
  *        (invalid_client). A public client and a Client ID Metadata Document client are refused: the
  *        grant has no user step, so the client is the only party that proves itself on the request
- *        (the draft, 9.1; revision 06 makes it a MUST when the assertion is not key-bound). Then a
- *        limit per client.
+ *        (the draft, 9.1; revision 06 makes it a MUST when the assertion is not key-bound). Then the
+ *        operator's list of approved programs (agents.approved_clients; invalid_grant with reason
+ *        CLIENT_NOT_APPROVED), and a limit per client.
  *     4. The assertion is validated (services/sso/ema/assertion.ts; a limit per issuer inside it).
  *     5. The assertion's `jti` is spent, in one storage statement (services/assertion-spend.ts), so
  *        of two requests carrying one assertion exactly one goes on. Spent before the account is
@@ -43,6 +44,9 @@
  *   const r = await exchangeIdJag({ config, storage, namesResource }, { assertion, clientId, clientSecret, ip });
  *   res.status(r.ok ? 200 : r.status).json(r.ok ? r.body : { error: r.error, error_description: r.description });
  * @version-history
+ *   v1.1.0 — 2026-12-06 — The operator's list of approved programs is asked after client
+ *     authentication (EmaRequest.programRefusal): the grant gave a token to a program the other
+ *     grants refuse.
  *   v1.0.0 — 2026-12-05 — Initial (wish-yrityksen-tunnistuspalvelu-p-tt-mcp-p-syst).
  */
 import type { AimeatConfig } from '../../../config.js';
@@ -109,11 +113,18 @@ export interface EmaRequest {
   clientAuthFails: (client: Pick<OAuthClientRecord, 'clientSecret'> | null, secret: unknown) => boolean;
   /** True for a client row that registered as public. */
   isPublicClient: (client: Pick<OAuthClientRecord, 'clientSecret'>) => boolean;
+  /**
+   * The operator's list of approved programs (agents.approved_clients), asked of the authenticated
+   * client: the refusal's code and words when the list is on and the program is not on it, else null.
+   * Passed in by mcp/oauth-jwt-bearer.ts, which names the program and records the refusal in the
+   * inventory as the other grants do (mcp/oauth-approved-clients.ts).
+   */
+  programRefusal: (client: OAuthClientRecord) => Promise<{ code: string; message: string } | null>;
 }
 
 export type EmaResult =
   | { ok: true; body: { access_token: string; token_type: 'Bearer'; expires_in: number; scope: string } }
-  | { ok: false; status: number; error: string; description: string; retryAfterSec?: number };
+  | { ok: false; status: number; error: string; description: string; retryAfterSec?: number; reason?: string };
 
 const refuse = (status: number, error: string, description: string, retryAfterSec?: number): EmaResult =>
   ({ ok: false, status, error, description, ...(retryAfterSec ? { retryAfterSec } : {}) });
@@ -270,6 +281,10 @@ export async function exchangeIdJag(deps: EmaDeps, req: EmaRequest): Promise<Ema
   if (!client || req.isPublicClient(client) || req.clientAuthFails(client, req.clientSecret)) {
     return refuse(401, 'invalid_client', 'This grant needs a client registered on this server with a client secret, and the secret with the request.');
   }
+  // The operator's list of approved programs holds here as on the other grants: an AI program that is
+  // not on it gets no token, whoever's identity provider vouches for the person.
+  const notApproved = await req.programRefusal(client);
+  if (notApproved) return { ok: false, status: 400, error: 'invalid_grant', description: notApproved.message, reason: notApproved.code };
   const perClientTake = perClient(clientId, MAX_PER_CLIENT);
   if (!perClientTake.ok) return refuse(429, 'temporarily_unavailable', TOO_MANY, perClientTake.retryAfterSec);
 

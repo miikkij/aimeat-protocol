@@ -15,6 +15,9 @@
  * @structure registerJwtBearerGrant(router, config, storage)
  * @usage registerJwtBearerGrant(router, config, storage); // before registerOAuthRoutes, mcp/index.ts
  * @version-history
+ *   v1.1.0 — 2026-12-06 — The operator's list of approved programs (agents.approved_clients) holds on
+ *     this grant too: the program is named and a refusal recorded as on the other grants, and the
+ *     answer carries `reason: CLIENT_NOT_APPROVED`.
  *   v1.0.0 — 2026-12-05 — Initial (wish-yrityksen-tunnistuspalvelu-p-tt-mcp-p-syst).
  */
 import { type NextFunction, type Request, type Response, type Router } from 'express';
@@ -24,6 +27,8 @@ import { ipRateKey } from '../middleware/rate-limit.js';
 import { exchangeIdJag, JWT_BEARER_GRANT } from '../services/sso/ema/grant.js';
 import { clientAuthFails, PUBLIC_CLIENT_SECRET_HASH } from './oauth-client-auth.js';
 import { namesMcpResource, resourceRefusal, resourceValues } from './oauth-binding.js';
+import { statedClient, noteClient } from './oauth-approved-clients.js';
+import { approvedClientRefusal } from '../services/ai-tools-inventory/approved-clients.js';
 
 /** Register the jwt-bearer grant on the MCP token endpoint's path. */
 export function registerJwtBearerGrant(router: Router, config: AimeatConfig, storage: Storage): void {
@@ -48,10 +53,18 @@ export function registerJwtBearerGrant(router: Router, config: AimeatConfig, sto
                 addressKey: ipRateKey(req.ip ?? req.socket.remoteAddress),
                 clientAuthFails,
                 isPublicClient: (client) => client.clientSecret === PUBLIC_CLIENT_SECRET_HASH,
+                // The approved-programs gate of the other grants, by the name the client registered under.
+                programRefusal: async (client) => {
+                    const program = statedClient(client.clientName);
+                    const refusal = approvedClientRefusal(config, program);
+                    if (!refusal) return null;
+                    await noteClient({ storage, config }, program, 'refused-sign-in');
+                    return refusal;
+                },
             },
         );
         if (result.ok) { res.json(result.body); return; }
         if (result.retryAfterSec) res.setHeader('Retry-After', result.retryAfterSec);
-        res.status(result.status).json({ error: result.error, error_description: result.description });
+        res.status(result.status).json({ error: result.error, error_description: result.description, ...(result.reason ? { reason: result.reason } : {}) });
     });
 }

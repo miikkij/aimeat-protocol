@@ -25,6 +25,9 @@
  *   The operator (the suite's first account) puts the two settings back at the end.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=mcp-ema
  * @version-history
+ *   v1.1.0 — 2026-12-06 — 4e: the operator's list of approved programs holds on the jwt-bearer grant.
+ *     4c: the owner's list wider than the group's set is refused (403 ORGANISATION_MANAGED), as the
+ *     agent card's commit made it; the suite still expected it saved.
  *   v1.0.0 — 2026-12-05 — Initial (wish-yrityksen-tunnistuspalvelu-p-tt-mcp-p-syst).
  */
 import http from 'node:http';
@@ -372,9 +375,12 @@ try {
     const full = await exchange(await assertion(SUB.alice, { scope: 'aimeat:full' }));
     assert(full.status === 200 && String(full.body.scope).split(' ').length === 4, `aimeat:full is the whole set and no more: ${full.body.scope}`);
   });
-  await test('4c. The owner narrows the agent; the owner widening its list gives it nothing past the group\'s set', async () => {
+  await test('4c. The owner narrows the agent; a list wider than the group\'s set is refused and gives it nothing', async () => {
+    // A list past what the organisation gives is refused with the permissions it withholds (the
+    // pages' commit de770779c made it a refusal; it was saved and then cut at the token before).
     const wide = await json(`/v1/agents/${agentName}/scopes`, { method: 'PATCH', headers: auth(aliceSession), body: JSON.stringify({ scopes: ['memory:read', 'memory:write', 'storage:read', 'catalogue:read', 'social:read'] }) });
-    assert(wide.status === 200, `the owner may edit the list: ${wide.status} ${JSON.stringify(wide.body?.error)}`);
+    assert(wide.status === 403 && wide.body?.error?.code === 'ORGANISATION_MANAGED' && (wide.body?.error?.details?.withheld ?? []).includes('memory:write'),
+      `a wider list is refused with what is withheld: ${wide.status} ${JSON.stringify(wide.body?.error)}`);
     expectCall(await writesMemory(aliceToken), 403, 'the token issued before does not write');
     const fresh = await exchange(await assertion(SUB.alice));
     assert(fresh.status === 200 && !String(fresh.body.scope).includes('memory:write'), `a new token has no write either: ${fresh.body.scope}`);
@@ -397,6 +403,20 @@ try {
     assert(narrowed.status === 200, `the operator in person changes the map: ${narrowed.status} ${JSON.stringify(narrowed.body?.error)}`);
     expectCall(await writesMemory(bobToken), 403, 'the token issued before stops writing at once');
     expectCall(await readsMemory(bobToken), 200, 'and still reads, through the group that is left');
+  });
+  await test('4e. The operator\'s list of approved programs holds on this grant: a program not on it gets no token', async () => {
+    assert((await setConfig(op.token, 'agents.approved_client_list', ['other-desk-ai'])).status === 200, 'the operator names another program');
+    assert((await setConfig(op.token, 'agents.approved_clients', true)).status === 200, 'and switches the list on');
+    try {
+      const r = await exchange(await assertion(SUB.alice));
+      expectOAuth(r, 400, 'invalid_grant');
+      assert(r.body.reason === 'CLIENT_NOT_APPROVED', `the reason names the list: ${JSON.stringify(r.body)}`);
+    } finally {
+      assert((await setConfig(op.token, 'agents.approved_clients', false)).status === 200, 'the operator in person switches the list off');
+      await setConfig(op.token, 'agents.approved_client_list', []).catch(() => undefined);
+    }
+    const again = await exchange(await assertion(SUB.alice));
+    assert(again.status === 200, `with the list off the grant works again: ${again.status} ${JSON.stringify(again.body)}`);
   });
 
   console.log('\n5. The cut-off');
