@@ -6,6 +6,7 @@
  *   One slice of CLI_FALLBACK_TOOL_DEFINITIONS; re-assembled in order by definitions.ts.
  * @version-history
  *   2026-11-25 — aimeat_home_waiting: what waits for the person, every kind in one answer (GET /v1/home/waiting), on all three surfaces, and a start tool of the node's chat.
+ *   2026-12-05 — aimeat_usage_report: report value names time_saved and the person's default minutes per kind of result.
  *   2026-11-20 — aimeat_usage_report: report value, what the person's AI made and what happened to it.
  *   2026-11-19 — aimeat_handbook_get: the Atelier specification is the one build guide, with its
  *     platform sections; the Classic "build-app" tier is no longer offered.
@@ -219,7 +220,7 @@ export const agentMessagingTools = [
         scope: 'wallet:read',
         surfaces: ['agent', 'service'],
         input: {
-            report: { type: 'string', required: true, enum: ['day', 'model', 'app', 'agent', 'tool', 'surface', 'apps-used', 'activity', 'sold', 'value', 'data'], description: 'Which report to read. data: what data of the person\'s passed through the node, without the data itself (counts and bytes by kind, source, direction, size, label and content class). value: what the person\'s AI made and what happened to it (kept, corrected by someone else, deleted within 14 days, opened by someone else), per agent and per goal, with the cost and the saving counted from each goal\'s baseline; read it when the person asks what AI has given them, and say what the numbers rest on.', zod: z.enum(Object.keys(OWNER_REPORTS) as [string, ...string[]]).default('day') },
+            report: { type: 'string', required: true, enum: ['day', 'model', 'app', 'agent', 'tool', 'surface', 'apps-used', 'activity', 'sold', 'value', 'data'], description: 'Which report to read. data: what data of the person\'s passed through the node, without the data itself (counts and bytes by kind, source, direction, size, label and content class). value: what the person\'s AI made and what happened to it (kept, corrected by someone else, deleted within 14 days, opened by someone else), per agent and per goal, with the cost and the saving counted from each goal\'s baseline; read it when the person asks what AI has given them, and say what the numbers rest on. Its time_saved is the time counted in the period and where the minutes come from: goal baselines, and the person\'s default minutes per kind of result (their memory record value.baseline.kinds, written with aimeat_memory_write and owner_scope); it names the kinds that have no default yet, and minutes null means nothing is set to count from, never zero saved.', zod: z.enum(Object.keys(OWNER_REPORTS) as [string, ...string[]]).default('day') },
             from: { type: 'string', description: 'Inclusive start day, YYYY-MM-DD. Defaults to 30 days ago.' },
             to: { type: 'string', description: 'Inclusive end day, YYYY-MM-DD. Defaults to today.' },
             grain: { type: 'string', enum: ['day', 'hour'], description: 'Bucket size, where the report has one.' },

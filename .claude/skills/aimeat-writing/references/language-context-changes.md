@@ -314,3 +314,7 @@ newest at the top.
   *ready choice* / *valmis valinta* / *opción lista*, and the person's own pick *Choose yourself* /
   *Valitsen itse* / *Elijo yo*, which replaces *Only these* / *Vain nämä* / *Solo esto*. Each choice
   is named by what the token does. No cold reader has read them yet.
+- **2026-12-05**: the time in the value report (wish-hy-tyraportti-kerran-kuussa-s-stetty-aika-ja-raportti-omista):
+  *default minutes* per *kind of result* / *oletusaika*, *tulostyyppi* / *tiempo predeterminado*,
+  *tipo de resultado*, and *time saved* / *säästynyt aika* / *tiempo ahorrado*. Used in the report
+  notification's four wordings (`notiftext.report_subscription_time_*`). No cold reader has read them yet.

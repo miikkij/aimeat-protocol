@@ -82050,12 +82050,20 @@ paths:
       description: >-
         The menu for GET /v1/usage/summary. Cheap and static, so a client (or an agent) never has to
         guess a report name. Behind the same wallet:read scope as the summary itself.
+        The answer also names what a report that comes by itself is written as: subscriptions has
+        key_prefix (reports.sub.) and presets, each with id, describes, key and value, the whole
+        memory record to write under the owner's own namespace for that ready subscription
+        (monthly-benefit: the owner's own report once a month with the time counted as saved).
+        time_defaults has the key (value.baseline.kinds) and the shape of the owner's default
+        minutes per kind of result, which the value report counts time from.
       tags: [Usage]
       security:
         - BearerAuth: []
       responses:
         '200':
-          description: Report names with a one-line description of each
+          description: >-
+            reports (name and describes for each, value and data included), grains, note,
+            subscriptions (key_prefix, presets) and time_defaults (key, shape)
           content:
             application/json:
               schema:
@@ -82093,7 +82101,17 @@ paths:
             usage cut: it answers what the owner's AI made and what happened to it (kept, corrected
             by someone else, deleted within 14 days, opened by someone else), per agent, per key
             family and per goal, with the cost and the saving counted from each goal's baseline, and
-            the rhythm (bursts, week, season) of the results.
+            the rhythm (bursts, week, season) of the results. Its time_saved is the time counted in
+            the window: minutes (null when neither a goal baseline nor a default exists, which is
+            not zero saved), from_goal_baselines, from_kind_defaults, basis (goals-and-kinds,
+            goals-only, kinds-only, none), says (the same in one sentence), defaults (key, set,
+            updated_at, last_set_at, by_ai, by_owner, problems), goals (goal_id, title, per,
+            minutes_each, counted, minutes), kinds (kind, minutes_each, set_by ai or owner, set_at,
+            made, rejected, under_goal, counted, minutes) and without_default (kind, standing).
+            The defaults are the owner's memory record value.baseline.kinds, { kinds: { "<kind>":
+            { minutes, set_by, set_at, note? } } }, where a kind is a key family of by_family; a
+            result deleted within 14 days counts no time, and a result delivered to a goal with a
+            baseline is counted by the baseline only. rules.time states the rule.
         - in: query
           name: from
           schema: { type: string, pattern: '^\d{4}-\d{2}-\d{2}$' }
@@ -82194,7 +82212,13 @@ paths:
             passed through, without the data; a group behind fewer than five owners is left out and
             counted, and content at the highest labels is one total, never split by content class. value: what AI made on
             the node and what happened to it, per key family; a family with fewer than five owners
-            behind it is left out and counted in hidden_groups. rhythm: tool calls per feature against
+            behind it is left out and counted in hidden_groups. Its time_saved is the time counted
+            for everyone in the window: minutes, from_goal_baselines, from_kind_defaults,
+            kind_defaults_set_by (ai, owner), owners, hidden, split_hidden, min_owners and says.
+            A number is given only with five people behind it: with fewer the sum is null and
+            hidden is true, and a split is null (split_hidden) when one of its parts has fewer.
+            A kept family row has saved_minutes and saved_from (goal_baselines, kind_defaults)
+            under the same rule. rhythm: tool calls per feature against
             the period before, and the bursts, week and season of the node's use.
         - in: query
           name: owner

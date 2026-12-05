@@ -24,6 +24,8 @@
  *   import { usageReportsRouter } from './routes/usage-reports.js';
  *   app.use(usageReportsRouter(config, storage));
  * @version-history
+ *   2026-12-05 — GET /v1/usage/reports describes value and data, and lists the report subscription
+ *     presets and the key of the default minutes the value report counts time from.
  *   2026-11-20 — GET /v1/usage/summary answers report=value with the value report (services/value/reports.ts).
  *   v1.0.1 — 2026-11-14 — The apps-used line names last_bucket, the day each app was last used.
  *   v1.0.0 — 2026-08-14 — Initial: the owner-facing usage reports.
@@ -39,6 +41,8 @@ import { resolveIdentity, ownerGhiiOf } from '../utils/gaii.js';
 import {
   OWNER_REPORTS, UnknownReportError, dayNDaysAgo,
 } from '../services/usage/usage-read.js';
+import { SUBSCRIPTION_PREFIX, REPORT_PRESETS } from '../services/reports/subscriptions.js';
+import { KIND_DEFAULTS_KEY } from '../services/value/time-saved.js';
 
 /** One sentence per report, so a client (or an agent) can pick without reading this file. */
 const REPORT_HELP: Record<string, string> = {
@@ -51,6 +55,8 @@ const REPORT_HELP: Record<string, string> = {
   'apps-used': 'which apps you actually open, and the day you last used each (last_bucket)',
   activity: 'your call volume over time',
   sold: 'what others bought from you, and what you refused',
+  value: 'what your AI made and what happened to it, with the time counted as saved and where the minutes come from (time_saved)',
+  data: 'what data of yours passed through, by kind, source and size, without the data itself',
 };
 
 const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
@@ -83,7 +89,18 @@ export function usageReportsRouter(config: AimeatConfig, storage: Storage): Rout
         name, describes: REPORT_HELP[name] ?? '',
       })),
       grains: ['day', 'hour'],
-      note: 'Reports read a precomputed layer refreshed every few minutes; `computed_through` on each answer says how fresh it is.',
+      note: 'Reports read a precomputed layer refreshed every few minutes; `computed_through` on each answer says how fresh it is. The value and data reports are counted when they are read.',
+      // A report that comes by itself is the person's own memory record under this prefix
+      // (services/reports/subscriptions.ts); a preset's `value` is the whole record to write for a
+      // ready one, with its fields spelled out so the record reads the same wherever it is shown.
+      subscriptions: {
+        key_prefix: SUBSCRIPTION_PREFIX,
+        presets: Object.entries(REPORT_PRESETS).map(([id, p]) => ({
+          id, describes: p.describes, key: `${SUBSCRIPTION_PREFIX}${id}`, value: { preset: id, name: p.name, ...p.fields },
+        })),
+      },
+      // The person's default minutes per kind of result, which the value report counts time from.
+      time_defaults: { key: KIND_DEFAULTS_KEY, shape: '{ kinds: { "<kind>": { minutes, set_by: "ai" | "owner", set_at: "YYYY-MM-DD", note? } } }' },
     }));
   });
 

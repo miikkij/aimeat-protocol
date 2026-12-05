@@ -8,6 +8,7 @@
  *   report; a report with nothing in it is not sent; one with something is sent once and stamped.
  * @usage pnpm exec vitest run test/unit/report-subscriptions.test.ts
  * @version-history
+ *   v1.2.0 — 2026-12-05 — The preset monthly-benefit and the contents `time`: the four wordings and their locale keys.
  *   v1.1.0 — 2026-11-20 — lastSkip as a code, said once; an invalid record says why; organism measures parse.
  *   v1.0.0 — 2026-11-20 — Initial (wish-ai-n-hy-ty-n-kyy-kulu-hy-ty-ja-k-yt-n-rytmi, phase 4).
  */
@@ -16,9 +17,10 @@ import { createStorage } from '../../src/storage/storage-factory.js';
 import type { Storage } from '../../src/storage/interface.js';
 import type { AimeatConfig } from '../../src/config.js';
 import {
-  parseSubscription, isDue, recipientsOf, runReportSubscriptions, SUBSCRIPTION_PREFIX, type ReportSubscription,
+  parseSubscription, isDue, recipientsOf, runReportSubscriptions, buildReport, SUBSCRIPTION_PREFIX, REPORT_PRESETS, type ReportSubscription,
 } from '../../src/services/reports/subscriptions.js';
 import { parseMeasure } from '../../src/services/value/measures.js';
+import { KIND_DEFAULTS_KEY } from '../../src/services/value/time-saved.js';
 
 const NODE = 'aimeat-local-001-dev';
 const ALICE = `alice@${NODE}`;
@@ -40,6 +42,16 @@ describe('reading a record as a subscription', () => {
     expect(parseSubscription('c', { scope: 'organism', orgId: 'o1', cadence: 'daily', recipients: 'operators' })).toMatchObject({ ok: false });
     expect(parseSubscription('d', { scope: 'own', cadence: 'cron', cron: 'not a cron' })).toMatchObject({ ok: false });
     expect(parseSubscription('e', { scope: 'own', cadence: 'yearly' })).toMatchObject({ ok: false });
+  });
+
+  it('a preset fills the fields the record does not give, and an unknown preset is refused by name', () => {
+    const r = parseSubscription('monthly-benefit', { preset: 'monthly-benefit' });
+    expect(r.ok && r.sub).toMatchObject({
+      preset: 'monthly-benefit', name: REPORT_PRESETS['monthly-benefit'].name, scope: 'own', recipients: 'me', cadence: 'monthly', contents: ['value', 'time'],
+    });
+    const own = parseSubscription('m', { preset: 'monthly-benefit', name: 'Kuukausi', monthDay: 5, hour: 9 });
+    expect(own.ok && own.sub).toMatchObject({ name: 'Kuukausi', cadence: 'monthly', monthDay: 5, hour: 9 });
+    expect(parseSubscription('x', { preset: 'toString' })).toMatchObject({ ok: false, reason: expect.stringContaining('monthly-benefit') });
   });
 });
 
@@ -136,5 +148,48 @@ describe('sending', () => {
     const stamped = await storage.getMemory(ALICE, key);
     expect((stamped!.value as Record<string, unknown>).lastSentAt).toBe(next.toISOString());
     expect(await runReportSubscriptions(storage, config, next)).toBe(0);
+  });
+
+  it('the monthly preset is due on its day and says the time, or that none is counted, in its own wording', async () => {
+    const BOB = `bob@${NODE}`;
+    const first = new Date('2026-12-01T08:00:00.000Z');
+    const preset = parseSubscription('monthly-benefit', { preset: 'monthly-benefit' });
+    expect(preset.ok && isDue(preset.sub, first)).toBe(true);
+    expect(preset.ok && isDue(preset.sub, new Date('2026-12-02T08:00:00.000Z'))).toBe(false);
+    await storage.upsertValueDaily([{ day: '2026-11-20', ownerGhii: BOB, orgId: '', wsId: '', producer: `claude#bob@${NODE}`, family: 'drafts.offers.*', signal: 'produced', count: 3, bytes: 10 }]);
+
+    // No baseline and no defaults: the report says time is not counted, and shows no zero.
+    const none = await buildReport({ storage, config }, BOB, (preset as { sub: ReportSubscription }).sub, first);
+    expect(none).toMatchObject({ empty: false, i18nKey: 'report_subscription_time_none' });
+    expect(none.text).toMatch(/AI made 3.*Time saved is not counted/);
+
+    // With the AI's proposal for the kind the same report counts 3 x 30 min and names the source.
+    await storage.setMemory({
+      key: KIND_DEFAULTS_KEY, ownerGaii: BOB, value: { kinds: { 'drafts.offers.*': { minutes: 30, set_by: 'ai', set_at: '2026-11-21' } } },
+      visibility: 'private', tags: [], ttlHours: null, version: 1, createdAt: first.toISOString(), updatedAt: first.toISOString(),
+    });
+    const counted = await buildReport({ storage, config }, BOB, (preset as { sub: ReportSubscription }).sub, first);
+    expect(counted.i18nKey).toBe('report_subscription_time_kinds');
+    expect(counted.vars).toMatchObject({ made: 3, time: '1 h 30 min', kind_time: '1 h 30 min', by_ai: 1, by_owner: 0, defaults_date: '2026-11-21' });
+    expect(counted.text).toMatch(/Time saved: about 1 h 30 min, counted from your default minutes per kind of result \(1 proposed by your AI, 0 set by you, latest 2026-11-21\)/);
+
+    // A report without `time` keeps the wording it had.
+    const plain = await buildReport({ storage, config }, BOB, sub({ cadence: 'monthly' }), first);
+    expect(plain.i18nKey).toBe('report_subscription');
+    expect(plain.text).not.toMatch(/Time saved/);
+  });
+});
+
+describe('the locale has every wording the report can send', () => {
+  it('title and body for each of the four time wordings, in each language', async () => {
+    const { readFileSync } = await import('node:fs');
+    for (const tag of ['en', 'fi', 'es']) {
+      const locale = JSON.parse(readFileSync(new URL(`../../locales/${tag}.json`, import.meta.url), 'utf8')) as Record<string, unknown>;
+      for (const wording of ['both', 'goals', 'kinds', 'none']) {
+        for (const part of ['title', 'body']) {
+          expect(typeof locale[`notiftext.report_subscription_time_${wording}.${part}`], `${tag} ${wording} ${part}`).toBe('string');
+        }
+      }
+    }
   });
 });

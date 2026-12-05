@@ -7,6 +7,8 @@
  *   and the other surface handbooks so they never get tangled). Tool list mirrors
  *   src/tool-catalog/surfaces.ts → MCP_SURFACES.agent.
  * @version-history
+ *   v1.94.0 -- 2026-12-05 -- The time AI saved: time_saved in the value report, the defaults record
+ *     value.baseline.kinds an AI proposes once, contents `time` and the preset monthly-benefit.
  *   v1.93.1 -- 2026-12-03 -- The EU security classes refuse an outside model, as TL and NATO do.
  *   v1.93.0 -- 2026-12-02 -- What the law still asks of the owner's apps: aimeat_app_manage action compliance.
  *   v1.92.0 -- 2026-12-01 -- An app on its own domain: aimeat_app_domain_add, _status, _check, _set, _remove.
@@ -417,12 +419,28 @@ counted from each goal's baseline. Report \`data\` says what data of the person'
 the data. Give the numbers, then your reading of them, and say which is which; the report's \`rules\` say
 what the numbers are based on.
 
+**The time AI saved.** The value report's \`time_saved\` counts minutes over the period from two sources and
+says how much comes from each: the baselines of goals, and the person's default minutes per kind of result
+for work that has no goal (a kind is a \`family\` of \`by_family\`). \`minutes: null\` with basis \`none\` means
+nothing is set to count from: say that, never "zero saved". \`without_default\` lists the kinds that have
+results and no number yet. Propose those numbers once: see what the results of each kind are, estimate how
+long one takes the person by hand, tell the person your numbers in a sentence, and write ONE record with
+\`aimeat_memory_write\`, key \`value.baseline.kinds\`, \`owner_scope: true\`: { kinds: { "<kind>": { minutes,
+set_by: "ai", set_at: "YYYY-MM-DD", note? } } }. They count at once, nobody approves them first, and every
+report shows their date and how many are your proposals. When the person gives a number of their own, read
+the record, set that kind to their minutes with \`set_by: "owner"\` and today's date, keep the other kinds, and
+write the whole record back. Leave a kind that has a number alone unless the person asks, and never change a
+number the person set. \`defaults.problems\` names entries AIMEAT could not read.
+
 **A report that comes by itself.** When the person wants these numbers on a schedule, write one record with
 \`aimeat_memory_write\` under \`reports.sub.<id>\` with \`owner_scope: true\`, so it is the person's own record
 (it needs memory:write-as-owner; a record in an agent's own namespace is not read): { name, scope: own | workspace | organism | node, orgId? and wsId? for an organism or a
 workspace, recipients: me | owners | members | operators, cadence: daily | every-other-day | weekly |
 monthly | cron | burst, hour? (UTC, default 7), weekday? (1 Monday .. 7), monthDay? (1..28), cron?,
-contents: [value | data | rhythm | goals | measures], paused? }. An own report goes to the person only; an organism
+contents: [value | data | rhythm | goals | measures | time], paused? }. Contents \`time\` adds the time counted as
+saved, and where it comes from, to an own report. For the monthly benefit report write
+\`reports.sub.monthly-benefit\` { preset: "monthly-benefit" }: the person's own report on the first of the month
+with what AI made and the time saved (\`name\`, \`hour\` and \`monthDay\` may be given). An own report goes to the person only; an organism
 report needs the person to be its creator or an admin; a workspace report too, except that a member who
 may read the workspace takes its report for themselves (recipients me); a node report needs an operator and
 goes to them or to every operator. AIMEAT checks the right at every send, sends nothing for an empty

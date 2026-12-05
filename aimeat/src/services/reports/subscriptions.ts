@@ -19,9 +19,17 @@
  *
  *   HOW IT GOES STALE. A subscription not sent for 180 days because nothing happened, or skipped for
  *   lack of a right, is left as it is and shown as quiet on the page; the person removes it.
- * @structure SUBSCRIPTION_PREFIX · ReportSubscription · parseSubscription · isDue · windowOf ·
- *   recipientsOf · buildReport · runReportSubscriptions
+ *
+ *   A PRESET is a subscription whose fields the node fills: a record that names `preset` takes that
+ *   preset's name, scope, recipients, cadence and contents wherever it gives none of its own.
+ *   `monthly-benefit` is the person's own report once a month with the time counted as saved; a page
+ *   and an AI write `reports.sub.monthly-benefit` { preset: "monthly-benefit" } and nothing else.
+ * @structure SUBSCRIPTION_PREFIX · REPORT_PRESETS · ReportSubscription · parseSubscription · isDue ·
+ *   windowOf · recipientsOf · buildReport · runReportSubscriptions
  * @version-history
+ *   v1.2.0 — 2026-12-05 — Contents `time` (a person's own report says the time counted as saved and
+ *     where it comes from, services/value/time-saved.ts) and the preset `monthly-benefit`
+ *     (wish-hy-tyraportti-kerran-kuussa-s-stetty-aika-ja-raportti-omista).
  *   v1.1.0 — 2026-11-20 — `lastSkip` is a code (SKIP) the Reports page words in the reader's language,
  *     kept on parse so an unchanged reason is not written again every run; a record that is not a
  *     subscription says why (`invalid`, `lastSkipDetail`); contents `measures` adds an organism's own
@@ -41,18 +49,37 @@ import { readValueReport } from '../value/report.js';
 import { readDataReport } from '../value/data-report.js';
 import { readUsageRhythm } from '../value/usage-rhythm.js';
 import { readMeasures } from '../value/measures.js';
+import { formatMinutes, type TimeSaved } from '../value/time-saved.js';
 
 export const SUBSCRIPTION_PREFIX = 'reports.sub.';
 
 export type ReportScope = 'own' | 'workspace' | 'organism' | 'node';
 export type ReportCadence = 'daily' | 'every-other-day' | 'weekly' | 'monthly' | 'cron' | 'burst';
 export type ReportRecipients = 'me' | 'owners' | 'members' | 'operators';
-/** `measures`: an organism or workspace report's own measures (services/value/measures.ts). */
-export type ReportContent = 'value' | 'data' | 'rhythm' | 'goals' | 'measures';
+/**
+ * `measures`: an organism or workspace report's own measures (services/value/measures.ts).
+ * `time`: a person's own report says the time counted as saved and its sources (services/value/time-saved.ts).
+ */
+export type ReportContent = 'value' | 'data' | 'rhythm' | 'goals' | 'measures' | 'time';
+
+/**
+ * Ready subscriptions. A record that names one takes its name and fields wherever the record gives
+ * none of its own. GET /v1/usage/reports lists them with the key and the value to write.
+ */
+export const REPORT_PRESETS = {
+  'monthly-benefit': {
+    name: 'Monthly benefit report',
+    describes: 'Once a month, to you: what your AI made, what was corrected or deleted, and the time counted as saved with where the minutes come from.',
+    fields: { scope: 'own', recipients: 'me', cadence: 'monthly', contents: ['value', 'time'] },
+  },
+} as const satisfies Record<string, { name: string; describes: string; fields: { scope: ReportScope; recipients: ReportRecipients; cadence: ReportCadence; contents: readonly ReportContent[] } }>;
+export type ReportPreset = keyof typeof REPORT_PRESETS;
 
 export interface ReportSubscription {
   id: string;
   name: string;
+  /** The preset the record names, when it names one. */
+  preset?: ReportPreset;
   scope: ReportScope;
   orgId?: string;
   wsId?: string;
@@ -89,12 +116,19 @@ export type SkipCode = typeof SKIP[keyof typeof SKIP];
 const CADENCES: readonly ReportCadence[] = ['daily', 'every-other-day', 'weekly', 'monthly', 'cron', 'burst'];
 const SCOPES: readonly ReportScope[] = ['own', 'workspace', 'organism', 'node'];
 const RECIPIENTS: readonly ReportRecipients[] = ['me', 'owners', 'members', 'operators'];
-const CONTENTS: readonly ReportContent[] = ['value', 'data', 'rhythm', 'goals', 'measures'];
+const CONTENTS: readonly ReportContent[] = ['value', 'data', 'rhythm', 'goals', 'measures', 'time'];
 
 /** A stored value as a subscription, or the reason it is not one. */
 export function parseSubscription(id: string, value: unknown): { ok: true; sub: ReportSubscription } | { ok: false; reason: string } {
   if (!value || typeof value !== 'object') return { ok: false, reason: 'not an object' };
-  const v = value as Record<string, unknown>;
+  const given = value as Record<string, unknown>;
+  const presetId = given.preset;
+  if (presetId !== undefined && (typeof presetId !== 'string' || !Object.hasOwn(REPORT_PRESETS, presetId))) {
+    return { ok: false, reason: `preset is one of ${Object.keys(REPORT_PRESETS).join(', ')}` };
+  }
+  const preset = presetId === undefined ? null : REPORT_PRESETS[presetId as ReportPreset];
+  // The preset's fields stand wherever the record gives none of its own.
+  const v: Record<string, unknown> = preset ? { name: preset.name, ...preset.fields, ...given } : given;
   const scope = v.scope as ReportScope;
   if (!SCOPES.includes(scope)) return { ok: false, reason: `scope is one of ${SCOPES.join(', ')}` };
   const cadence = v.cadence as ReportCadence;
@@ -116,6 +150,7 @@ export function parseSubscription(id: string, value: unknown): { ok: true; sub: 
     ok: true,
     sub: {
       id, name: typeof v.name === 'string' && v.name.trim() ? v.name.trim().slice(0, 120) : id,
+      ...(preset ? { preset: presetId as ReportPreset } : {}),
       scope, ...(typeof v.orgId === 'string' ? { orgId: v.orgId } : {}), ...(typeof v.wsId === 'string' ? { wsId: v.wsId } : {}),
       recipients, cadence, hour: int(v.hour, 0, 23), weekday: int(v.weekday, 1, 7), monthDay: int(v.monthDay, 1, 28),
       ...(cadence === 'cron' ? { cron: String(v.cron) } : {}),
@@ -181,15 +216,41 @@ export async function recipientsOf(storage: Storage, config: AimeatConfig, write
   return { ok: true, to: [...new Set([...owners.map(asGhii), ...members.map(m => asGhii(m.ghii))])] };
 }
 
-/** The report's figures and its words, or `empty` when nothing happened. */
+/**
+ * The time lines of a person's own report: the English sentence, the figures as a person reads them,
+ * and which of the four wordings applies (the notification's locale key ends in it).
+ */
+function timeLines(t: TimeSaved): { wording: 'both' | 'goals' | 'kinds' | 'none'; text: string; vars: Record<string, string | number> } {
+  const vars = {
+    time: formatMinutes(t.minutes ?? 0), goal_time: formatMinutes(t.from_goal_baselines), kind_time: formatMinutes(t.from_kind_defaults),
+    by_ai: t.defaults.by_ai, by_owner: t.defaults.by_owner, defaults_date: t.defaults.last_set_at ?? '-',
+  };
+  const source = `${vars.by_ai} proposed by your AI, ${vars.by_owner} set by you, latest ${vars.defaults_date}`;
+  if (t.basis === 'none') {
+    return { wording: 'none', vars, text: 'Time saved is not counted: no goal has a baseline and no default minutes per kind of result are set. Ask your AI to propose them.' };
+  }
+  if (t.basis === 'goals-only') {
+    return { wording: 'goals', vars, text: `Time saved: about ${vars.time}, counted from your goals' baselines only. Results outside a goal count no time, because no default minutes per kind of result are set; your AI can propose them.` };
+  }
+  if (t.basis === 'kinds-only') {
+    return { wording: 'kinds', vars, text: `Time saved: about ${vars.time}, counted from your default minutes per kind of result (${source}).` };
+  }
+  return { wording: 'both', vars, text: `Time saved: about ${vars.time}. ${vars.goal_time} comes from your goals' baselines and ${vars.kind_time} from your default minutes per kind of result (${source}).` };
+}
+
+/** The report's figures and its words, or `empty` when nothing happened. `i18nKey` names the notification's wording. */
 export async function buildReport(
   deps: { storage: Storage; config: AimeatConfig }, writerGhii: string, sub: ReportSubscription, now: Date,
-): Promise<{ empty: boolean; vars: Record<string, string | number>; text: string; burstDay?: string }> {
+): Promise<{ empty: boolean; vars: Record<string, string | number>; text: string; i18nKey: string; burstDay?: string }> {
   const { from, to } = windowOf(sub, now);
   const parts: string[] = [];
-  const vars: Record<string, string | number> = { name: sub.name, from, to, made: 0, corrected: 0, rejected: 0, used: 0, writes: 0, burst: '-', measures: '' };
+  const vars: Record<string, string | number> = {
+    name: sub.name, from, to, made: 0, corrected: 0, rejected: 0, used: 0, writes: 0, burst: '-', measures: '',
+    time: '', goal_time: '', kind_time: '', by_ai: 0, by_owner: 0, defaults_date: '-',
+  };
+  let i18nKey = 'report_subscription';
   let burstDay: string | undefined;
-  if (sub.contents.includes('value') || sub.contents.includes('goals') || sub.cadence === 'burst') {
+  if (sub.contents.includes('value') || sub.contents.includes('goals') || sub.contents.includes('time') || sub.cadence === 'burst') {
     const scope = sub.scope === 'own' ? { kind: 'own' as const, ownerGhii: writerGhii }
       : sub.scope === 'node' ? { kind: 'node' as const }
         : { kind: 'organism' as const, orgId: sub.orgId!, ...(sub.wsId ? { wsId: sub.wsId } : {}) };
@@ -197,7 +258,7 @@ export async function buildReport(
     if (sub.cadence === 'burst') {
       const b = v.rhythm.bursts[0];
       const yesterday = day(new Date(now.getTime() - 86_400_000));
-      if (!b || b.day < yesterday || b.day === sub.lastBurstDay) return { empty: true, vars, text: '' };
+      if (!b || b.day < yesterday || b.day === sub.lastBurstDay) return { empty: true, vars, text: '', i18nKey };
       burstDay = b.day;
       vars.burst = `${b.day} (${b.times} ×)`;
       parts.push(`Burst on ${b.day}: ${b.count}, usually ${b.usual}.`);
@@ -212,6 +273,13 @@ export async function buildReport(
     if (sub.contents.includes('goals') && v.goals?.length) {
       const saving = v.goals.reduce((s, g) => s + (g.saving_minutes ?? 0), 0);
       if (saving) { vars.saving = Math.round(saving); parts.push(`Saving counted from the goals' baselines: ${Math.round(saving)} min.`); }
+    }
+    // The time counted as saved, for the person's own report, when there is anything to report it beside.
+    if (sub.contents.includes('time') && sub.scope === 'own' && v.time_saved && 'basis' in v.time_saved && (parts.length > 0 || (v.time_saved.minutes ?? 0) > 0)) {
+      const lines = timeLines(v.time_saved);
+      Object.assign(vars, lines.vars);
+      parts.push(lines.text);
+      i18nKey = `report_subscription_time_${lines.wording}`;
     }
   }
   if (sub.contents.includes('data') && (sub.scope === 'own' || sub.scope === 'node')) {
@@ -233,7 +301,7 @@ export async function buildReport(
       parts.push(`${vars.measures}.`);
     }
   }
-  return { empty: parts.length === 0, vars, text: parts.join(' '), ...(burstDay ? { burstDay } : {}) };
+  return { empty: parts.length === 0, vars, text: parts.join(' '), i18nKey, ...(burstDay ? { burstDay } : {}) };
 }
 
 /** Write back what the run learned about one subscription, on the version it read. */
@@ -275,10 +343,10 @@ export async function runReportSubscriptions(storage: Storage, config: AimeatCon
         for (const ghii of to.to) {
           await notify(storage, ghii, {
             type: 'report',
-            title: `${sub.name}: ${report.vars.made} made by AI`,
+            title: `${sub.name}: ${report.vars.made} made by AI${report.vars.time && !report.i18nKey.endsWith('_none') ? `, about ${report.vars.time} saved` : ''}`,
             body: report.text,
             link: '/v1/profile?tab=reports',
-            i18n: { key: 'report_subscription', vars: report.vars },
+            i18n: { key: report.i18nKey, vars: report.vars },
           });
         }
         sent++;

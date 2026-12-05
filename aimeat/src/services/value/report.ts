@@ -16,8 +16,15 @@
  *   THE SAVING is counted, not estimated: minutes per result times the results still standing, or
  *   minutes per week or month times the weeks or months that had one. A model reading the report
  *   interprets it; the report itself states only what the node counted.
+ *
+ *   THE TIME (`time_saved`, services/value/time-saved.ts) is the same count over the report's span,
+ *   with a second source for work that has no goal: the person's default minutes per kind of result.
+ *   The person's report gives the split, the date and the source of the defaults; the operator's
+ *   gives the node's sum under the same five-owner rule. An organism's report carries no time.
  * @structure VALUE_NODE_MIN_OWNERS · ValueScope · ValueReport · readValueReport · goalValue
  * @version-history
+ *   v1.1.0 — 2026-12-05 — `time_saved` for the person and for the node, `saved_minutes` on the node's
+ *     feature rows, and `rules.time` (wish-hy-tyraportti-kerran-kuussa-s-stetty-aika-ja-raportti-omista).
  *   v1.0.0 — 2026-11-20 — Initial (wish-ai-n-hy-ty-n-kyy-kulu-hy-ty-ja-k-yt-n-rytmi, phase 2).
  */
 import type { Storage, ValueKeyRow, ValueSignal } from '../../storage/interface.js';
@@ -28,6 +35,10 @@ import type { GoalRecord } from '../goals/goals-types.js';
 import { readUsageReport, dayNDaysAgo } from '../usage/usage-read.js';
 import { valueRecordOf, VALUE_READ_ENDPOINTS, REJECTION_WINDOW_DAYS, flushValueSignals } from './signal-buffer.js';
 import { rhythmOf, BURST_FACTOR, BURST_WINDOW } from './rhythm.js';
+import {
+  ownTimeSaved, readNodeTimeSaved, familyCounts, isoWeek, TIME_RULE,
+  type TimeSaved, type NodeTimeSaved, type NodeFamilyTime,
+} from './time-saved.js';
 import { TALLY_DOORS } from '../data-map/write-tally-buffer.js';
 import { logger } from '../../utils/logger.js';
 
@@ -68,9 +79,15 @@ export interface ValueReport {
   signals: Signals;
   correction_bytes: number;
   by_producer?: Array<{ producer: string } & Signals>;
-  by_family: Array<{ family: string; owners?: number } & Signals>;
+  /** Node scope: `saved_minutes` and `saved_from` are the minutes that belong to the feature, null under the owner minimum. */
+  by_family: Array<{ family: string; owners?: number } & Partial<NodeFamilyTime> & Signals>;
   /** Node scope: how many feature groups were left out for having too few owners behind them. */
   hidden_groups?: number;
+  /**
+   * The time counted as saved in the span and where it comes from (services/value/time-saved.ts):
+   * the person's own with its split, defaults and kinds; the node's as sums. Absent on an organism's report.
+   */
+  time_saved?: TimeSaved | NodeTimeSaved;
   series: Array<{ day: string } & Signals>;
   rhythm: ReturnType<typeof rhythmOf>;
   cost_usd: number | null;
@@ -82,6 +99,8 @@ export interface ValueReport {
     write_endpoints: readonly string[];
     read_endpoints: readonly string[];
     ai_is: string;
+    /** How `time_saved` is counted. */
+    time: string;
   };
 }
 
@@ -121,13 +140,6 @@ export async function goalValue(storage: Storage, goal: GoalRecord): Promise<Goa
   };
 }
 
-/** The Monday of an instant's week, YYYY-MM-DD. */
-function isoWeek(iso: string): string {
-  const d = new Date(`${iso.slice(0, 10)}T00:00:00Z`);
-  d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7));
-  return d.toISOString().slice(0, 10);
-}
-
 /** The value report for one scope over a span (default the last 30 days). */
 export async function readValueReport(
   deps: { storage: Storage; config?: AimeatConfig },
@@ -160,6 +172,8 @@ export async function readValueReport(
   const byFamilyRows = await storage.sumValueDaily(filter, ['family', 'signal']);
   const familyOwners = scope.kind === 'node' ? await storage.sumValueDaily(filter, ['family']) : [];
   const ownersOf = new Map(familyOwners.map(r => [r.family ?? '', r.owners]));
+  // The node's time: every person counted as in their own report, and only sums kept.
+  const nodeTime = scope.kind === 'node' ? await readNodeTimeSaved(storage, { from, to }, VALUE_NODE_MIN_OWNERS) : null;
   let hidden = 0;
   const by_family = [...sumsBy(byFamilyRows as never, 'family').entries()]
     .filter(([family]) => {
@@ -168,19 +182,23 @@ export async function readValueReport(
       if (!keep) hidden++;
       return keep;
     })
-    .map(([family, s]) => ({ family, ...s, ...(scope.kind === 'node' ? { owners: ownersOf.get(family) ?? 0 } : {}) }))
+    .map(([family, s]) => ({
+      family, ...s,
+      ...(nodeTime ? { owners: ownersOf.get(family) ?? 0, ...(nodeTime.byFamily.get(family) ?? { saved_minutes: null, saved_from: null }) } : {}),
+    }))
     .sort((a, b) => (b.produced + b.refined) - (a.produced + a.refined));
 
   const report: ValueReport = {
     report: 'value', scope: scope.kind, from, to, signals, correction_bytes: correctionBytes,
     by_family, series, rhythm, cost_usd: null,
-    ...(scope.kind === 'node' ? { hidden_groups: hidden } : {}),
+    ...(nodeTime ? { hidden_groups: hidden, time_saved: nodeTime.time } : {}),
     rules: {
       rejection_window_days: REJECTION_WINDOW_DAYS,
       burst: `a day above ${BURST_FACTOR} times the median of the ${BURST_WINDOW} days before it`,
       write_endpoints: TALLY_DOORS,
       read_endpoints: VALUE_READ_ENDPOINTS,
       ai_is: 'an agent or a scheduled AI job; a person, an app the person uses and an extension are not',
+      time: TIME_RULE,
     },
   };
 
@@ -198,6 +216,11 @@ export async function readValueReport(
       : [];
     report.goals = await Promise.all(goals.filter(g => g.baseline || g.material.some(m => m.kind === 'result'))
       .map(g => goalValue(storage, g)));
+    try {
+      report.time_saved = await ownTimeSaved(storage, scope.ownerGhii, goals, familyCounts(byFamilyRows), { from, to });
+    } catch (err) {
+      logger.warn('value report: the time read failed, the report goes without it', { error: String(err) });
+    }
   }
 
   if (scope.kind === 'own' || scope.kind === 'node') {
