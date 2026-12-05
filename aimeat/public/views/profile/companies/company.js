@@ -11,6 +11,7 @@
  * @structure renderCompany · secFacts · secFront · secActors · secEvents · smtpFold · chatFold
  * @usage import { renderCompany } from './companies/company.js';
  * @version-history
+ *   v1.21.0 -- 2026-12-05 -- Section 13, the company's AI Act status (../company-ai-act.js), the page's last (NextGen 2026-12 #3).
  *   v1.20.0 -- 2026-12-05 -- Two sections after the events: 08 Verification (verification-section.js)
  *     and 09 Signatories (signatories-section.js); the e-invoice address is 10 and the two folds are
  *     11 and 12 (NextGen 2026-12 #17).
@@ -77,6 +78,7 @@ import { EinvoiceSection } from './einvoice.js';
 import { CompanyPublic } from './public.js';
 import { VerificationSection, V } from './verification-section.js';
 import { SignatoriesSection } from './signatories-section.js';
+import { CompanyAiAct } from '../company-ai-act.js';
 
 /** The registered details that open an explanation: the wire name and its `explain.<term>`. */
 const FIELD_HELP = { einvoice_operator: 'company.einvoiceOperator' };
@@ -108,6 +110,7 @@ export function renderCompany(ctx) {
     { id: 'co-einvoice', num: '10', label: c('einv.title'), count: '' },
     { id: 'co-smtp', num: '11', label: t('profile.companies.smtpTitle'), count: '' },
     { id: 'co-chat', num: '12', label: c('chatTitle'), count: '' },
+    { id: 'co-aiact', num: '13', label: t('aiAct.sectionShort'), count: '' },
   ];
 
   const strip = html`<${FigureStrip} items=${[
@@ -153,6 +156,7 @@ export function renderCompany(ctx) {
       <${EinvoiceSection} key=${`einv-${co.id}`} co=${co} num="10" showToast=${ctx.showToast} onSaved=${ctx.reload} />
       <${FoldSection} id="co-smtp" num="11" title=${t('profile.companies.smtpTitle')} sub=${ctx.smtp ? c('smtpOwnSub', { host: ctx.smtp.host }) : c('smtpSharedSub')} open=${ctx.folds.smtp} onToggle=${() => ctx.setFold('smtp', !ctx.folds.smtp)}>${smtpFold(ctx)}<//>
       <${FoldSection} id="co-chat" num="12" title=${c('chatTitle')} sub=${c('chatSub')} open=${ctx.folds.chat} onToggle=${() => ctx.setFold('chat', !ctx.folds.chat)}>${chatFold(ctx)}<//>
+      <${CompanyAiAct} company=${co} num="13" />
     <//>`;
 }
 

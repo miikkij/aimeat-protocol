@@ -50,6 +50,8 @@
  *     compliance-tab.print-tasks.js
  * @usage rendered unconditionally by compliance-tab.js; the print sheet shows it only on paper
  * @version-history
+ *   v4.3.0 — 2026-12-05 — The AI Act status (section 14) prints after section 13: AiActPrint of
+ *     views/ai-act-table.js (services/compliance/ai-act-status.ts).
  *   v4.2.0 — 2026-11-19 — Anti-money-laundering (section 13) prints after section 12: AmlPrint of
  *     compliance-tab.aml.js (services/aml/).
  *   v4.1.0 — 2026-11-01 — Data intermediation (section 12) prints before the appendix:
@@ -89,6 +91,7 @@ import { answersOf, questionsFor } from './compliance-tab.gaps.js';
 import { personTasks, fullDescriptions, stateCounts } from './compliance-tab.print-tasks.js';
 import { IntermediationPrint } from './compliance-tab.intermediation.js';
 import { AmlPrint } from './compliance-tab.aml.js';
+import { AiActPrint } from '../ai-act-table.js';
 
 const C = (key, params) => t('admin.compliance.' + key, params);
 const P = (key, params) => t('admin.compliance.paper.' + key, params);
@@ -447,6 +450,7 @@ export default function PrintableReport({ report, questionnaire, registers = [],
     { id: 'cmp-p-records', label: t('admin.compliance.records.printTitle') },
     ...(report?.data_intermediation ? [{ id: 'cmp-p-di', label: t('admin.compliance.di.title') }] : []),
     ...(report?.aml ? [{ id: 'cmp-p-aml', label: t('admin.compliance.aml.title') }] : []),
+    ...(report?.ai_act ? [{ id: 'cmp-p-aiact', label: t('aiAct.title') }] : []),
     { id: 'cmp-p-questions', label: P('appendixTitle') },
   ].map((p, i, list) => ({ ...p, num: i === list.length - 1 ? P('appendixNum') : String(i + 1) }));
   const part = (id) => parts.find(p => p.id === id);
@@ -553,6 +557,7 @@ export default function PrintableReport({ report, questionnaire, registers = [],
 
       ${report?.data_intermediation ? html`${heading('cmp-p-di')}<${IntermediationPrint} di=${report.data_intermediation} />` : null}
       ${report?.aml ? html`${heading('cmp-p-aml')}<${AmlPrint} aml=${report.aml} />` : null}
+      ${report?.ai_act ? html`${heading('cmp-p-aiact')}<${AiActPrint} status=${report.ai_act} />` : null}
 
       ${heading('cmp-p-questions', { newSheet: true })}
       <${Note} kind="quiet">${P('appendixLead')}<//>
