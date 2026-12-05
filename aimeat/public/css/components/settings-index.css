@@ -13,6 +13,8 @@
  *   operator frame's bar, 62px).
  *   NOTE: this file must be linked in spa.html.
  * @version-history
+ *   v1.3.0 — 2026-12-05 — One setting is a wrapping line: its editor takes the next line when the name
+ *     would fall under 14rem, by the line's own width. As a grid the name fell to 88px beside the menu.
  *   v1.2.0 — 2026-09-27 — A group brought to the top from the index lands under the page's bar and
  *     the pinned search row with its headline in sight (scroll-margin-top; Jouni).
  *   v1.1.0 — 2026-09-27 — One scroller for the index (the rail inside no longer scrolls on its own),
@@ -40,8 +42,14 @@
 .settings-index-main { min-width: 0; }
 
 /* One setting: its name, key and what it does; where its value comes from; the editor; the end. */
-.setting-line { display: grid; grid-template-columns: minmax(0, 1.4fr) auto minmax(220px, 1fr) auto; gap: 0 18px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--border); }
-.setting-line-name { min-width: 0; font-size: .88rem; font-weight: 600; color: var(--text); }
+/* A wrapping line of four parts with the shares its columns had: the name 1.4 to the editor's 1 of
+   what the source and the end leave, the editor 220px at least. The name keeps 14rem: when the four
+   do not fit beside a 14rem name, the editor takes the next line. As a grid the name had what was
+   left, 88px in a 576px row, and its description ran 29 lines (the Config page beside the menu). */
+.setting-line { display: flex; flex-wrap: wrap; gap: 4px 18px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--border); }
+.setting-line > span { flex: none; }
+.setting-line > .setting-line-name { flex: 1.4 1 0; min-width: min(14rem, 100%); font-size: .88rem; font-weight: 600; color: var(--text); }
+.setting-line > .setting-line-edit { flex: 1 1 0; min-width: min(220px, 100%); }
 .setting-line-flag { color: var(--warn-fg); font-size: .8rem; }
 .setting-line-code { display: block; font-family: var(--font-mono); font-size: .66rem; font-weight: 400; color: var(--accent); background: none; padding: 0; }
 .setting-line-desc { display: block; font-size: .78rem; font-weight: 400; line-height: 1.45; color: var(--text-dim); margin-top: 1px; }
@@ -59,6 +67,6 @@
   .settings-index-side { position: static; max-height: none; }
 }
 @media (max-width: 860px) {
-  .setting-line { grid-template-columns: 1fr; gap: 4px 0; }
+  .setting-line { display: grid; grid-template-columns: 1fr; gap: 4px 0; }
   .setting-line-edit { justify-content: flex-start; }
 }

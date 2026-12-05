@@ -7,6 +7,8 @@
  *   the centred card of a signed-out or refused visit. Drawn by components/OperatorFrame.js.
  *   NOTE: this file must be linked in spa.html.
  * @version-history
+ *   v1.2.1 — 2026-12-05 — On a phone the page's title is 1.7rem and breaks if it must: a title of one
+ *     long word ("Organisaatiokirjautuminen") ran 22px past a 390px window.
  *   v1.2.0 — 2026-11-19 — The contents rail beside an admin page stays in sight under the bar (top 78px).
  *   v1.1.0 — 2026-09-27 — A section brought to the top lands under the bar, its headline in sight
  *     (scroll-margin-top, which Rail's scrollToSection now reads; Jouni).
@@ -74,5 +76,8 @@
 .operator-frame-shut .operator-frame-shut-note { font-size: .85rem; }
 
 @media (max-width: 768px) {
-  .operator-frame-main { padding: 12px; }
+  /* A phone: the title a size smaller, so a title of one long word stays in the window. */
+  .operator-frame-main { padding: 12px; --poster-page-size: 1.7rem; }
 }
+/* A title longer than its bar breaks rather than runs past it. */
+.operator-frame-title { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
