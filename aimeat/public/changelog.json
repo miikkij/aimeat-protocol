@@ -4,6 +4,22 @@
     {
       "date": "2026-12-05",
       "kind": "feature",
+      "id": "2026-12-05-one-shared-service-for-apps-sold-together",
+      "highlight": false,
+      "audience": ["user", "developer"],
+      "title": { "en": "One shared service for apps sold together", "fi": "Yhdessä myytävät sovellukset jakavat yhden palvelun" },
+      "body": {
+        "en": "When a product is several packages, they now share one copy of its service, so every app sees the same data. Installing one brings the shared part once. Two installs of the same product stay separate.",
+        "fi": "Kun tuote koostuu useasta paketista, paketit käyttävät nyt yhtä palvelun kopiota, joten jokainen sovellus näkee saman datan. Ensimmäinen asennus tuo yhteisen osan kerran. Saman tuotteen kaksi asennusta pysyvät erillään."
+      },
+      "summary": {
+        "en": "Apps sold together share one service and its data; two installs of one product stay separate.",
+        "fi": "Yhdessä myytävät sovellukset jakavat palvelun ja datan. Saman tuotteen kaksi asennusta pysyvät erillään."
+      }
+    },
+    {
+      "date": "2026-12-05",
+      "kind": "feature",
       "id": "2026-12-05-a-token-that-can-only-publish",
       "highlight": false,
       "audience": ["user", "developer"],
