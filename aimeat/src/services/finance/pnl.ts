@@ -3,16 +3,20 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description The P&L period summary (tuloslaskelma-kooste): income and expenses from
- *   booked vouchers grouped by source, the result before taxes, the period's VAT payable,
+ *   booked vouchers grouped by source and counted WITHOUT VAT (the voucher's gross amount less the
+ *   VAT of its breakdown), the result before taxes, the period's VAT payable,
  *   and the owner's AI spend from the LEDGER. No forecasts — only the truth of the
  *   bookings. AI cost stays in USD as its own line (LEDGER meters in USD; mixing
  *   currencies into one total would fabricate a number).
  * @usage const report = await pnlReport(storage, ownerGhii, '2026-01', '2026-08');
  * @version-history
+ *   v1.1.0 — 2026-12-06 — Income and expenses are counted without VAT. They were the vouchers' gross
+ *     amounts, so a paid invoice showed its VAT as income. The stored vouchers do not change: each
+ *     already holds its VAT apart in its breakdown, which the VAT report reads.
  *   v1.0.0 — 2026-08-06 — Company-in-a-box phase 7.
  */
 import type { Storage } from '../../storage/interface.js';
-import type { VoucherSource } from '../../models/finance-schemas.js';
+import type { VoucherRecord, VoucherSource } from '../../models/finance-schemas.js';
 import { FinanceError } from './errors.js';
 import { vatPeriodReport } from './vat-report.js';
 
@@ -42,6 +46,16 @@ export interface PnlReport {
 
 const MONTH_RE = /^\d{4}-\d{2}$/;
 
+/**
+ * A voucher's amount without VAT. The voucher keeps the money that moved (gross), which a bank or a
+ * Stripe payment matches; its VAT breakdown holds the VAT apart, and that VAT belongs to the VAT
+ * report, not to income or expenses. A voucher with no breakdown has no VAT to take out.
+ */
+function netOf(v: Pick<VoucherRecord, 'amountMinor' | 'vatBreakdown'>): number {
+  if (v.vatBreakdown.length === 0) return v.amountMinor;
+  return v.amountMinor - v.vatBreakdown.reduce((s, e) => s + e.vatMinor, 0);
+}
+
 function monthEnd(month: string): string {
   const [y, m] = month.split('-').map(Number);
   return `${month}-${String(new Date(Date.UTC(y, m, 0)).getUTCDate()).padStart(2, '0')}`;
@@ -66,7 +80,7 @@ export async function pnlReport(storage: Storage, ownerGhii: string, fromMonth: 
     if (v.direction === 'transfer') { transferCount++; transferMinor += v.amountMinor; continue; }
     const bucket = v.direction === 'income' ? income : expenses;
     const line = bucket.get(v.source) ?? { source: v.source, amountMinor: 0, count: 0 };
-    line.amountMinor += v.amountMinor;
+    line.amountMinor += netOf(v);
     line.count += 1;
     bucket.set(v.source, line);
   }

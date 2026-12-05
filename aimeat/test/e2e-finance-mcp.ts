@@ -17,6 +17,8 @@
  *   without finance:read. The finance permission does not open the address book: a buyer who is only
  *   a contact is found with contacts:read and not without it.
  * @version-history
+ *   v1.1.1 — 2026-12-06 — Test 8: the P&L income is the invoice's net, the source was broken (it
+ *     counted the VAT as income).
  *   v1.1.0 — 2026-12-06 — 22: the owner chooses to approve each send (send_waits_for_owner): an
  *     agent's send then waits, an agent cannot switch the wait off, and off again it goes out at once.
  *   v1.0.0 — 2026-12-05 — Initial (NextGen 2026-12 #5, wish-peppol-verkkolasku-chatista).
@@ -152,7 +154,8 @@ await test('8. send, then the payment books the income voucher the reports show'
   const vat = await callTool(readOnly, 'aimeat_finance_report', { report: 'vat', from: MONTH });
   assert(!vat.isError && vat.data.report.totalSalesVatMinor === paid.data.invoice.totalVatMinor, `vat ${vat.text.slice(0, 300)}`);
   const pnl = await callTool(readOnly, 'aimeat_finance_report', { report: 'pnl', from: MONTH });
-  assert(!pnl.isError && pnl.data.report.totalIncomeMinor === paid.data.invoice.totalGrossMinor, `pnl ${pnl.text.slice(0, 300)}`);
+  // The P&L counts income without VAT; the voucher above keeps the gross money that moved.
+  assert(!pnl.isError && pnl.data.report.totalIncomeMinor === paid.data.invoice.totalNetMinor, `pnl ${pnl.text.slice(0, 300)}`);
 });
 
 await test('9. the list answers one line per invoice, and get the whole invoice', async () => {
