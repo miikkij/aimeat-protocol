@@ -25,9 +25,9 @@
  *   address the catalogue names and serves it from this origin, which the page's img-src allows.
  * @structure useGetApps({ active, me, say }) → the bag the views read · pick(texts) · nameOf · summaryOf
  *   · categoryOf · appsOf · appSummary · signOf · pictureOf(e, n) · priceShort(p) · priceLong(p) · stateWord(e) · answerKey · questionTitle
- *   · choicesOf(err)
  * @usage const get = useGetApps({ active: view === 'get', me: cat.me, say: notice });
  * @version-history
+ *   2026-12-05 -- choicesOf moved to choice-dialog.js unchanged, beside the dialog both pages use.
  *   2026-12-05 -- choicesOf, `choosing`: an install or update refused with 409 DEPENDENCY_CHOICE_NEEDED
  *     opens the question which install of the shared package to use; the answer goes with the next
  *     press as dependency_instances (choose, cancelChoice, confirmChoice).
@@ -44,6 +44,7 @@ import { onLiveUpdate } from '/lib/live-updates.js';
 import { refusalCode, refusalMessage } from '/js/refusal-words.js';
 import * as pkgService from '/js/services/packages.js';
 import { x } from '/views/profile/packages/frame.js';
+import { choicesOf } from '/views/appcat/choice-dialog.js';
 
 /** A catalogue text in the page's language, else English. */
 export function pick(texts) {
@@ -145,16 +146,6 @@ export function versionWhen(v) {
   const m = String(v || '').match(/^v(\d{4})-(\d{2})-(\d{2})-(\d{2})(\d{2})/);
   if (!m) return String(v || '');
   return fmtDate(`${m[1]}-${m[2]}-${m[3]}T${m[4]}:${m[5]}:00`, { day: 'numeric', month: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' });
-}
-
-/**
- * The installs a refusal asks the reader to choose between (409 DEPENDENCY_CHOICE_NEEDED's `choices`):
- * [{ group_id, instances: [{ instance_id, label, installed_at }] }], each named shared package with
- * its installs. Empty for any other refusal.
- */
-export function choicesOf(err) {
-  const list = err?.response?.error?.details?.choices ?? err?.error?.details?.choices;
-  return Array.isArray(list) ? list.filter((c) => c && c.group_id && Array.isArray(c.instances) && c.instances.length) : [];
 }
 
 /** Whether the reader has the entry installed: its install, or for a set, the set's own record. */

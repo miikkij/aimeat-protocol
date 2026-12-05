@@ -22,6 +22,7 @@
  * @structure GetAppPage({ get, e, loading, refusal, entries, entry, host, onOpen })
  * @usage html`<${GetAppPage} get=${get} e=${e} entries=${entries} entry=${id} host=${host} onOpen=${openEntry} />`
  * @version-history
+ *   2026-12-05 -- The dialog moved to choice-dialog.js unchanged, so the Packages page asks with it too.
  *   2026-12-05 -- ChoiceDialog: when the package uses a part another package installs and the reader has
  *     that package installed more than once, the install or update asks which install it works with.
  *   2026-12-04 -- A private package the repository serves this AIMEAT: the head line and the Version facts say
@@ -44,8 +45,7 @@ import { Note } from '/components/Note.js';
 import { Facts, FactLine } from '/components/Facts.js';
 import { Action, Loud, Actions } from '/components/Action.js';
 import { TextField } from '/components/TextField.js';
-import { Choice } from '/components/Choice.js';
-import { date } from '/js/format.js';
+import { ChoiceDialog } from '/views/appcat/choice-dialog.js';
 import { Modal } from '/components/Modal.js';
 import { FoldButton } from '/components/FoldButton.js';
 import { Markdown } from '/components/Markdown.js';
@@ -137,32 +137,18 @@ function UpdateDialog({ get, e }) {
 }
 
 /**
- * The question when this package uses a part another package installs and the reader has that package
- * installed more than once (409 DEPENDENCY_CHOICE_NEEDED): which install this one works with. One
- * choice per such package, each install by its name and the day it was installed. Cancel, or Install
- * (Update) with the choice, which the next press sends as dependency_instances.
+ * Which install of a shared package this one works with (choice-dialog.js), asked when the install or
+ * update was refused with 409 DEPENDENCY_CHOICE_NEEDED.
  */
-function ChoiceDialog({ get, e, entries }) {
+function choiceDialog(get, e, entries) {
   const c = get.choosing;
-  const name = nameOf(e);
-  const ready = c.choices.every((g) => c.picked[g.group_id]);
   // The shared package by its catalogue name when the list holds it, else by its own short name.
   const depName = (g) => {
     const o = entries.find((it) => it.group_id === g || it.state?.local_group_id === g);
     return o ? nameOf(o) : String(g).split('::')[0];
   };
-  const footer = html`
-    <${Action} soft onClick=${() => get.cancelChoice()}>${t('common.cancel')}<//>
-    <${Loud} control disabled=${!ready} onClick=${() => get.confirmChoice(e)}>${c.kind === 'update' ? x('cat.update') : x('install')}<//>`;
-  return html`<${Modal} open size="sm" title=${x('cat.pick.title', { name })} onClose=${() => get.cancelChoice()} footer=${footer}>
-    <${Note} kind="quiet">${x('cat.pick.lead', { name })}<//>
-    ${c.choices.map((g) => html`<${Choice} key=${g.group_id} boxed dot name=${'pick-' + g.group_id} label=${depName(g.group_id)}
-      value=${c.picked[g.group_id] ?? ''} onChange=${(v) => get.choose(g.group_id, v)}
-      options=${g.instances.map((i) => ({
-        value: i.instance_id, label: i.label,
-        hint: i.installed_at ? x('cat.pick.installedOn', { date: date(i.installed_at) }) : '',
-      }))} />`)}
-  <//>`;
+  return html`<${ChoiceDialog} name=${nameOf(e)} kind=${c.kind} choices=${c.choices} picked=${c.picked} depName=${depName}
+    onChoose=${(g, v) => get.choose(g, v)} onCancel=${() => get.cancelChoice()} onConfirm=${() => get.confirmChoice(e)} />`;
 }
 
 /** The questions an install asks, as fields; what is typed goes with the next press as `config`. */
@@ -313,7 +299,7 @@ export function GetAppPage({ get, e, loading, refusal, entries, entry, host, onO
     ${actions(get, e)}
     ${asks(get, e)}
     ${get.asking === e.group_id ? html`<${UpdateDialog} get=${get} e=${e} />` : null}
-    ${get.choosing?.group === e.group_id ? html`<${ChoiceDialog} get=${get} e=${e} entries=${entries} />` : null}
+    ${get.choosing?.group === e.group_id ? choiceDialog(get, e, entries) : null}
     ${railFold([railData])}
     ${sections.map((s, i) => (s.fold
       ? html`<${Section} fold key=${s.id} id=${DOM_ID(s.id)} num=${two(i + 1)} title=${s.title} open=${s.fold.open} onToggle=${s.fold.toggle}>${s.body}<//>`

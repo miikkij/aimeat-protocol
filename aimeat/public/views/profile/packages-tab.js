@@ -13,6 +13,9 @@
  * @structure PackagesTab() — state (data, remote, expanded, versions, updates, installForm, filter) + handlers → renderPage(ctx)
  * @usage registered in profile.js TABS as id 'packages'
  * @version-history
+ *   2026-12-05 -- An install or update refused with 409 DEPENDENCY_CHOICE_NEEDED asks which install of the
+ *     shared package to use, in the dialog Get apps asks it with (views/appcat/choice-dialog.js), and the
+ *     press after the choice sends it as dependency_instances.
  *   2026-12-04 -- The Distribution row's fold, and confirm in the ctx for its removals (packages/distribution.js).
  *   2026-12-03 -- A copy pulled from another server (upstream) is not among the owner's publications; its installed row names its author (app catalogue, B3).
  *   v2.8.1 -- 2026-12-03 -- A refusal is read by refusalMessage (/js/refusal-words.js): the shared words for its code, else the server's sentence; the page read the envelope's English sentence for an AI first.
@@ -48,6 +51,8 @@
  *   v1.6.0 — 2026-07-16 — Mount folds the 3 LOCAL reads into ONE GET /v1/packages/tab.
  *   v1.0.0 — 2026-03-15 — initial implementation (Phase 6)
  */
+import { h } from 'preact';
+import htm from 'htm';
 import { useState, useEffect, useCallback, useRef } from 'preact/hooks';
 import { t } from '/js/i18n.js';
 import { useConfirm } from '/components/Modal.js';
@@ -60,7 +65,11 @@ import * as pkgService from '/js/services/packages.js';
 import { renderPage } from './packages/page.js';
 import { x, joinOffers } from './packages/frame.js';
 import { missingAsks } from './packages/sheet.js';
-import { refusalMessage } from '/js/refusal-words.js';
+import { refusalMessage, refusalCode } from '/js/refusal-words.js';
+import { ChoiceDialog, choicesOf } from '/views/appcat/choice-dialog.js';
+import { pick } from '/views/appcat/get-state.js';
+
+const html = htm.bind(h);
 
 export default function PackagesTab({ session, showToast }) {
   const sess = session || getSession();
@@ -93,7 +102,21 @@ export default function PackagesTab({ session, showToast }) {
   const [priceForm, setPriceForm] = useState({});
   const [sales, setSales] = useState({});
 
+  // { kind: 'install' | 'update', target, name, label, choices, picked }: the installs of a shared
+  // package the owner chooses between, open while the dialog asks (views/appcat/choice-dialog.js).
+  const [choosing, setChoosing] = useState(null);
+
   const fail = (e, fallback) => showToast?.(refusalMessage(e, fallback || t('profile.error')), true);
+  /**
+   * A refusal that asks which install of a shared package to use (409 DEPENDENCY_CHOICE_NEEDED) opens
+   * the dialog that asks it; true when it did. `target` is the offer to install or the install to update.
+   */
+  const askChoice = (err, kind, target, name, label) => {
+    const choices = refusalCode(err) === 'DEPENDENCY_CHOICE_NEEDED' ? choicesOf(err) : [];
+    if (!choices.length) return false;
+    setChoosing({ kind, target, name, label, choices, picked: {} });
+    return true;
+  };
 
   const load = useCallback(async () => {
     try {
@@ -167,21 +190,23 @@ export default function PackagesTab({ session, showToast }) {
   // and it could not have known better, because the diff it would have had to read was reporting a
   // customisation flag that is only refreshed when somebody opens the status route. The node decides
   // now: what the owner edited comes back in `needsYou`, untouched.
+  // `extra` carries the reader's answer to which install of a shared package to use (ChoiceDialog).
+  const doUpdate = async (inst, extra) => {
+    setBusy(true);
+    try {
+      const r = await pkgService.updateInstance(inst.id, extra);
+      if (!r?.ok) { if (!askChoice(r, 'update', inst, inst.label || inst.packageGroupId)) fail(r); return; }
+      const needs = r.data?.needsYou ?? [];
+      const done = r.data?.applied?.updatedComponents?.length ?? 0;
+      showToast?.(needs.length
+        ? x('updatedSomeToast', { name: inst.label || inst.packageGroupId, n: done, kept: needs.length })
+        : x('updatedToast', { name: inst.label || inst.packageGroupId }));
+      setUpdates((m) => ({ ...m, [inst.id]: undefined }));
+      load();
+    } catch (e) { if (!askChoice(e, 'update', inst, inst.label || inst.packageGroupId)) fail(e); } finally { setBusy(false); }
+  };
   const applyUpdate = (inst, upd) => {
-    confirm(x('confirmUpdate', { version: upd.latestVersion }), async () => {
-      setBusy(true);
-      try {
-        const r = await pkgService.updateInstance(inst.id);
-        if (!r?.ok) { fail(r); return; }
-        const needs = r.data?.needsYou ?? [];
-        const done = r.data?.applied?.updatedComponents?.length ?? 0;
-        showToast?.(needs.length
-          ? x('updatedSomeToast', { name: inst.label || inst.packageGroupId, n: done, kept: needs.length })
-          : x('updatedToast', { name: inst.label || inst.packageGroupId }));
-        setUpdates((m) => ({ ...m, [inst.id]: undefined }));
-        load();
-      } catch (e) { fail(e); } finally { setBusy(false); }
-    }, { title: x('applyUpdate') });
+    confirm(x('confirmUpdate', { version: upd.latestVersion }), () => doUpdate(inst), { title: x('applyUpdate') });
   };
   // The owner's own choice, the same one the install set or aimeat_package_instance_set makes:
   // on, the daily check updates this copy by itself; off, it tells the owner and waits.
@@ -208,7 +233,7 @@ export default function PackagesTab({ session, showToast }) {
 
   /* ── Offers and own publications ─────────────────────────────────────────────────────────── */
   const setInstallLabel = (key, label) => setInstallForm({ key, label });
-  const install = async (o, label) => {
+  const install = async (o, label, extra = {}) => {
     const key = ownByGroup[o.group] ? 'p:' + o.group : 'o:' + o.group;
     // A required setting left empty is said on the page, by its name, before anything is sent: the
     // node's refusal is written for an AI ("install again with config: …") and read wrong by a person.
@@ -221,8 +246,8 @@ export default function PackagesTab({ session, showToast }) {
         [c, Object.fromEntries(Object.entries(fields).filter(([, v]) => String(v ?? '').trim() !== ''))]));
       // Ticked on someone else's package: approve its apps now. Left out, the node decides: your own
       // package's apps are approved, someone else's ask on their first visit.
-      const r = await pkgService.installPackage(o.group, { label: (label || '').trim(), ...(Object.keys(config).length ? { config } : {}), ...(grantApps[key] ? { grant_apps: true } : {}) });
-      if (!r?.ok) { fail(r); return; }
+      const r = await pkgService.installPackage(o.group, { label: (label || '').trim(), ...(Object.keys(config).length ? { config } : {}), ...(grantApps[key] ? { grant_apps: true } : {}), ...extra });
+      if (!r?.ok) { if (!askChoice(r, 'install', o, (label || '').trim() || o.title, label)) fail(r); return; }
       const n = (r.data?.instance?.installedComponents || r.data?.installedComponents || []).length;
       const agents = (r.data?.agents_proposed ?? []).length;
       showToast?.(x('installedToast', { name: (label || '').trim() || o.title, n })
@@ -233,7 +258,7 @@ export default function PackagesTab({ session, showToast }) {
       setExpanded(null);
       load();
       setTimeout(() => document.getElementById('pk-installed')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 100);
-    } catch (e) { fail(e); } finally { setBusy(false); }
+    } catch (e) { if (!askChoice(e, 'install', o, (label || '').trim() || o.title, label)) fail(e); } finally { setBusy(false); }
   };
   const download = async (group, name) => {
     try {
@@ -448,6 +473,31 @@ export default function PackagesTab({ session, showToast }) {
     } catch (e) { fail(e); } finally { setBusy(false); }
   };
 
+  /** The install or update again, with the installs the owner picked. */
+  const confirmChoice = () => {
+    const c = choosing;
+    if (!c) return;
+    setChoosing(null);
+    const extra = { dependency_instances: c.picked };
+    if (c.kind === 'update') doUpdate(c.target, extra);
+    else install(c.target, c.label, extra);
+  };
+  /**
+   * A shared package by the copy the owner holds: its catalogue name in the page's language, else its
+   * package name; by its own short name when the page does not hold the copy.
+   */
+  const depName = (group) => {
+    const ids = new Set((choosing?.choices.find((g) => g.group_id === group)?.instances ?? []).map((i) => i.instance_id));
+    const held = instances.find((i) => ids.has(i.id))?.packageGroupId;
+    const p = held ? (pulledByGroup[held] || ownByGroup[held]) : null;
+    let catalogName = null;
+    try { catalogName = JSON.parse(p?.manifest || 'null')?.catalog?.name ?? null; } catch (e) { swallowed('packages: catalogue name', e); }
+    return pick(catalogName) || p?.name || String(group).split('::')[0];
+  };
+  const dialog = choosing ? html`<${ChoiceDialog} name=${choosing.name} kind=${choosing.kind} choices=${choosing.choices}
+    picked=${choosing.picked} depName=${depName} onCancel=${() => setChoosing(null)} onConfirm=${confirmChoice}
+    onChoose=${(g, v) => setChoosing((c) => (c ? { ...c, picked: { ...c.picked, [g]: v } } : c))} />` : null;
+
   const ctx = {
     nodeUrl: getNodeUrl(), ownerName, isOperator, remoteEnabled, showToast, confirm, ConfirmUI, fileRef,
     data, instances, own, offers, offerByGroup, ownByGroup, pulledByGroup, listingByGroup,
@@ -470,5 +520,5 @@ export default function PackagesTab({ session, showToast }) {
     toggle, jumpTo, checkUpdate, applyUpdate, setAutoUpdate, removeInstance, setInstallLabel, install, download, setVisibility, propose, archive,
     copyPrompt, pickZip, importZip, syncRemote,
   };
-  return renderPage(ctx);
+  return html`${renderPage(ctx)}${dialog}`;
 }
