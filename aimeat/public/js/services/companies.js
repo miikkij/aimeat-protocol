@@ -8,12 +8,63 @@
  *   GET /v1/outbound/log?company= — both resolved server-side to the organism the company's
  *   books live under). Also the reachability probe behind "the address answers", which the node
  *   runs (the SPA's CSP refuses foreign origins from the browser).
- * @structure registry · front page · smtp · portfolio · counts · organisms · probe · slugify
+ * @structure registry · front page · smtp · portfolio · counts · organisms · probe · slugify ·
+ *   the public side (public facts, booking settings, bookings, the booking workspace)
  * @usage import * as companies from '/js/services/companies.js';
  * @version-history
+ *   v1.1.0 — 2026-12-05 — The public side: a company's public facts and booking settings
+ *     (GET and PUT /v1/companies/:id/public), its bookings and the owner's decision on one, and the
+ *     booking workspace made with the manifest the node names (NextGen 2026-12 #7).
  *   v1.0.0 — 2026-08-31 — Initial (design canvas "AIMEAT Yritysten sivu", direction A).
  */
 import { apiGet, apiPost, apiPut, apiDelete } from '/js/api.js';
+
+/* ── The public side: what anyone may ask, and bookings ───────────────────── */
+
+/** The company's public facts, its booking settings and what this node has switched on. */
+export async function getPublic(id) {
+  const res = await apiGet(`/v1/companies/${id}/public`);
+  return res?.data ?? null;
+}
+
+/**
+ * Write the public side: `public_facts` (replaced whole), `booking` (only the fields sent change)
+ * and `public_answers` (whether the company answers with no sign-in). Answers the new state.
+ */
+export async function setPublic(id, body) {
+  const res = await apiPut(`/v1/companies/${id}/public`, body);
+  return res?.data ?? null;
+}
+
+/** The company's bookings, the booker's name and email included: for its owner only. */
+export async function listBookings(id) {
+  const res = await apiGet(`/v1/companies/${id}/bookings?limit=200`);
+  return res?.data?.bookings ?? [];
+}
+
+/** The owner's decision on one booking: 'accept', 'decline' or 'cancel'. The booker gets a mail. */
+export async function decideBooking(id, bookingId, decision) {
+  const res = await apiPost(`/v1/companies/${id}/bookings/${encodeURIComponent(bookingId)}/decision`, { decision });
+  return res?.data ?? null;
+}
+
+/**
+ * Make the workspace the bookings are written to, in one of the owner's organisms, with the row
+ * space the node names (`manifest` from getPublic), and answer what `booking.workspace` takes.
+ */
+export async function makeBookingWorkspace(organismId, name, manifest) {
+  const res = await apiPost(`/v1/organisms/${encodeURIComponent(organismId)}/workspaces`, { name, manifest });
+  const ws = res?.data?.ws;
+  const space = manifest?.objectTypes?.[0]?.name;
+  return ws && space ? { organism_id: organismId, ws, space } : null;
+}
+
+/** The name of one workspace of an organism, or '' when it cannot be read. */
+export async function workspaceName(organismId, ws) {
+  const res = await apiGet(`/v1/organisms/${encodeURIComponent(organismId)}/workspaces`);
+  const hit = (res?.data?.workspaces ?? []).find((w) => w.id === ws);
+  return hit?.name ?? '';
+}
 
 /* ── The registry ─────────────────────────────────────────────────────────── */
 

@@ -11,6 +11,8 @@
  * @structure keyFileServed (module-private) · buildSeoStatus(config, storage) · announceNote(scope, urlCount, hosts, failed)
  * @usage const status = await buildSeoStatus(config, storage);
  * @version-history
+ *   v1.1.0 — 2026-12-05 — company_facts: whether the node serves companies' public facts, the address
+ *     pattern and the number of companies (NextGen 2026-12 #7; the admin Discovery page lists it).
  *   v1.0.0 — 2026-11-13 — Moved out of routes/admin-seo.ts unchanged (structure programme unit 2).
  */
 import type { AimeatConfig } from '../../config.js';
@@ -22,6 +24,7 @@ import { planAnnouncement, type AnnounceScope } from '../indexnow-site.js';
 import { safeFetch } from '../../utils/url-validator.js';
 import { logger } from '../../utils/logger.js';
 import { localAccountName } from '../../utils/gaii.js';
+import { featureState } from '../company-public/facts.js';
 
 /** How long one answer about the key file is believed before it is fetched again. */
 const KEY_CHECK_TTL_MS = 5 * 60_000;
@@ -84,6 +87,9 @@ export async function buildSeoStatus(config: AimeatConfig, storage: Storage) {
   ]);
   const last = runs[0] ?? null;
   const lastWhole = runs.find((r) => r.scope === 'all') ?? null;
+  // The companies' public facts (services/company-public/): whether the node serves them, and how many companies it has.
+  const companyFeature = featureState(config);
+  const companyCount = await storage.countCompanies({});
 
   return {
     indexing: config.seoIndexing,
@@ -139,6 +145,13 @@ export async function buildSeoStatus(config: AimeatConfig, storage: Storage) {
         host_count: plan.hosts.length,
         last_sent_at: lastWhole?.at ?? null,
       },
+    },
+    company_facts: {
+      in_use: companyFeature.facts,
+      booking: companyFeature.booking,
+      // One address per company; {slug} is the company's address label.
+      address: `${b}/v1/public/companies/{slug}`,
+      companies: companyCount,
     },
     apps: {
       mode: config.appsSeoMode,

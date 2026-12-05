@@ -11,6 +11,7 @@
  * @structure CompaniesTab — state, loads, handlers, the ctx bag, render
  * @usage Registered in views/profile.js TABS as id 'companies'.
  * @version-history
+ *   v2.5.0 -- 2026-12-05 -- The context bag carries confirm and showToast for the company's public side (companies/public.js, NextGen 2026-12 #7).
  *   v2.4.0 -- 2026-12-05 -- The ctx bag carries showToast and reload for the e-invoice address section
  *     (companies/einvoice.js), which holds its own state (NextGen 2026-12 #5).
  *   v2.3.1 -- 2026-12-03 -- A refusal is read by refusalMessage (/js/refusal-words.js): the shared words for its code, else the server's sentence; the page read the envelope's English sentence for an AI first.
@@ -331,7 +332,8 @@ export default function CompaniesTab({ showToast, session }) {
     setFrontState: setFront, saveFront, publishPortfolio, removePortfolio, pickPortfolioFile,
     setOrgPick, linkOrganism, unlinkOrganism, organismName,
     setSmtpField, saveSmtp, removeSmtp,
-    removeCompany, copyPrompt, showToast, reload: load,
+    removeCompany, copyPrompt,
+    confirm, showToast, reload: load,
   };
   return company ? renderCompany(ctx) : renderCover(ctx);
 }

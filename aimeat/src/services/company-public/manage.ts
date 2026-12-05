@@ -20,6 +20,8 @@
  *   removeCompanyPublicData · BOOKING_SPACE_MANIFEST
  * @usage const out = await setCompanyPublic(deps, writer, company, { facts, booking });
  * @version-history
+ *   v1.1.0 — 2026-12-05 — `answers`: the owner's switch for answering with no sign-in. Off writes the
+ *     facts record at the owner's level; on writes it public through the same publish gate.
  *   v1.0.0 — 2026-12-05 — Initial (wish-yrityksen-julkinen-agentti-ja-ajanvaraus).
  */
 import type { CompanyRecord } from '../../models/company-schemas.js';
@@ -31,7 +33,7 @@ import {
   CompanyPublicError, buildFactsValue, featureState, parseFactsInput, publicFactsKey, readOwnFacts,
   type CompanyFacts, type CompanyFactsInput, type CompanyPublicDeps,
 } from './facts.js';
-import { bookingInfoOf, deleteSettings, mergeSettings, readSettings, writeSettings, type CompanySettings } from './settings.js';
+import { answersOf, bookingInfoOf, deleteSettings, mergeSettings, readSettings, writeSettings, type CompanySettings } from './settings.js';
 import { bookingCaller } from './booking.js';
 import { deleteCompanyContacts } from './booking-store.js';
 import { mailEnabled } from './booking-mail.js';
@@ -68,6 +70,8 @@ export interface CompanyPublicView {
   /** Where anyone reads the facts. */
   public_url: string;
   memory_key: string;
+  /** The row space a booking workspace is made with (the workspace tools' manifest). */
+  booking_manifest: typeof BOOKING_SPACE_MANIFEST;
 }
 
 const base = (deps: CompanyPublicDeps): string => deps.config.baseUrl.replace(/\/+$/, '');
@@ -77,9 +81,10 @@ export async function getCompanyPublic(deps: CompanyPublicDeps, company: Company
   const [own, settings] = await Promise.all([readOwnFacts(deps, company), readSettings(deps.storage, company)]);
   const node = featureState(deps.config);
   return {
-    company_id: company.id, slug: company.slug, facts: own.facts, facts_visibility: own.visibility, settings,
+    company_id: company.id, slug: company.slug, facts: own.facts, facts_visibility: own.visibility, settings: { ...settings, answers: answersOf(settings) },
     node: { facts: node.facts, booking: node.booking, mail: mailEnabled() },
     public_url: publicUrlOf(deps, company.slug), memory_key: publicFactsKey(company.slug),
+    booking_manifest: BOOKING_SPACE_MANIFEST,
   };
 }
 
@@ -104,7 +109,7 @@ async function proveWorkspace(deps: CompanyPublicDeps, company: CompanyRecord, s
   }
 }
 
-export interface SetCompanyPublicInput { facts?: unknown; booking?: unknown }
+export interface SetCompanyPublicInput { facts?: unknown; booking?: unknown; answers?: boolean }
 
 /**
  * Write a company's public facts, its booking settings, or both. Only what is sent changes; the
@@ -115,12 +120,14 @@ export async function setCompanyPublic(
 ): Promise<CompanyPublicView & { warnings: unknown[]; publish_request?: unknown }> {
   const hasFacts = input.facts !== undefined;
   const hasSettings = input.booking !== undefined;
-  if (!hasFacts && !hasSettings) throw new CompanyPublicError('INVALID_INPUT', 400, 'Send public_facts, booking, or both.');
+  const hasAnswers = input.answers !== undefined;
+  if (!hasFacts && !hasSettings && !hasAnswers) throw new CompanyPublicError('INVALID_INPUT', 400, 'Send public_facts, booking or public_answers.');
 
   const now = new Date().toISOString();
   const factsInput: CompanyFactsInput | null = hasFacts ? parseFactsInput(input.facts) : null;
   const current = await readSettings(deps.storage, company);
-  const settings = hasSettings ? mergeSettings(current, input.booking, now) : current;
+  const merged = hasSettings ? mergeSettings(current, input.booking, now) : current;
+  const settings: CompanySettings = hasAnswers ? { ...merged, answers: input.answers, updated_at: now } : merged;
   if (hasSettings) await proveWorkspace(deps, company, settings);
 
   // The facts to store: the ones sent, or the stored ones with the reader's copy of the booking rules.
@@ -128,7 +135,7 @@ export async function setCompanyPublic(
   const stored = own.facts;
   const toWrite: CompanyFacts | null = factsInput
     ? buildFactsValue(company, factsInput, bookingInfoOf(settings), now)
-    : stored && hasSettings ? { ...stored, booking: bookingInfoOf(settings) } : null;
+    : stored && (hasSettings || hasAnswers) ? { ...stored, booking: bookingInfoOf(settings) } : null;
 
   const warnings: unknown[] = [];
   let publishRequest: unknown;
@@ -137,14 +144,15 @@ export async function setCompanyPublic(
       principal: writer.principal, targetGaii: company.ownerGhii, scopes: writer.scopes, roles: writer.roles,
       ...(writer.federated !== undefined ? { federated: writer.federated } : {}), ...(writer.app ? { app: writer.app } : {}),
     }, {
-      key: publicFactsKey(company.slug), value: toWrite, visibility: 'public', tags: ['company-public'],
+      // The owner's switch decides the level: public while the company answers, the owner's own while it does not.
+      key: publicFactsKey(company.slug), value: toWrite, visibility: answersOf(settings) ? 'public' : 'owner', tags: ['company-public'],
       pipeline: writer.pipeline, authorisingScope: 'company:write', gatePublic: true, ownerScoped: true,
     });
     if (!written.ok) throw new CompanyPublicError(written.code, written.status, written.message);
     warnings.push(...written.warnings);
     publishRequest = written.publishRequest;
   }
-  if (hasSettings) await writeSettings(deps.storage, company, settings);
+  if (hasSettings || hasAnswers) await writeSettings(deps.storage, company, settings);
 
   const view = await getCompanyPublic(deps, company);
   return { ...view, warnings, ...(publishRequest ? { publish_request: publishRequest } : {}) };

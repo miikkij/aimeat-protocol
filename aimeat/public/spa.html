@@ -1102,6 +1102,7 @@
       "/views/app-open.js": "/views/app-open.js",
       "/views/app-join.js": "/views/app-join.js",
       "/views/appcat.js": "/views/appcat.js",
+      "/views/booking-confirm.js": "/views/booking-confirm.js",
       "/views/build-story.js": "/views/build-story.js",
       "/views/business.js": "/views/business.js",
       "/views/changelog.js": "/views/changelog.js",
@@ -1342,6 +1343,9 @@
       // A file link a new tab opened with no session: the file read with the session
       // (middleware/file-open-redirect.ts). In data/spa-page-paths.ts too, or F5 is a 404.
       '/v1/file-open': () => import('/views/file-open.js'),
+      // The page a booker's mailed link opens, with no account: the booking and one button to confirm it
+      // (services/company-public/booking-mail.ts). In data/spa-page-paths.ts too, or F5 is a 404.
+      '/v1/booking-confirm': () => import('/views/booking-confirm.js'),
       '/v1/aimeat-os':  () => import('/views/aimeat-os.js'),
       '/v1/classic':     () => import('/views/portal-classic.js'),
       '/v1/portfolio':   () => import('/views/portfolio.js'),

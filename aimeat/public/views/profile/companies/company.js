@@ -11,10 +11,10 @@
  * @structure renderCompany · secFacts · secFront · secActors · secEvents · smtpFold · chatFold
  * @usage import { renderCompany } from './companies/company.js';
  * @version-history
- *   v1.18.0 -- 2026-12-05 -- Section 05 is the e-invoice address (companies/einvoice.js): the address,
+ *   v1.19.0 -- 2026-12-05 -- Three sections after the front page: Public facts, Questions with no sign-in and Booking (./public.js, NextGen 2026-12 #7); the sections after them move three numbers on, so the e-invoice address is 08 and the two folds are 09 and 10.
+ *   v1.18.0 -- 2026-12-05 -- The e-invoice address section (companies/einvoice.js): the address,
  *     the operator id, the Peppol id and the operator account the company sends from. It follows the
- *     events, so the texts that name sections 03 and 04 stay true; the two folds are 06 and 07
- *     (NextGen 2026-12 #5).
+ *     events (NextGen 2026-12 #5).
  *   v1.17.2 -- 2026-11-28 -- The head's prompt copy and each chat road's copy read common.copyForAi
  *     ("Copy the prompt for your AI"), the one name of a prompt copy.
  *   v1.17.1 -- 2026-11-27 -- The strip's invoice and e-mail words agree with their number (tn).
@@ -71,6 +71,7 @@ import { c, crumb, pageLinks, goTab, FIELDS, fieldLabel, factsOf, missingWord, k
 import { Hint } from '/components/Hint.js';
 import { HelpLabel } from '/components/HelpTip.js';
 import { EinvoiceSection } from './einvoice.js';
+import { CompanyPublic } from './public.js';
 
 /** The registered details that open an explanation: the wire name and its `explain.<term>`. */
 const FIELD_HELP = { einvoice_operator: 'company.einvoiceOperator' };
@@ -91,11 +92,14 @@ export function renderCompany(ctx) {
   const sections = [
     { id: 'co-facts', num: '01', label: c('secFacts'), count: `${facts.done}/${facts.total}` },
     { id: 'co-front', num: '02', label: c('secFront'), count: '' },
-    { id: 'co-actors', num: '03', label: c('secActorsShort'), count: actorsN },
-    { id: 'co-events', num: '04', label: c('secEventsShort'), count: (x.inv ?? 0) + (x.sent ?? 0) },
-    { id: 'co-einvoice', num: '05', label: c('einv.title'), count: '' },
-    { id: 'co-smtp', num: '06', label: t('profile.companies.smtpTitle'), count: '' },
-    { id: 'co-chat', num: '07', label: c('chatTitle'), count: '' },
+    { id: 'co-public', num: '03', label: c('pub.secFacts'), count: '' },
+    { id: 'co-answers', num: '04', label: c('pub.secAnswersShort'), count: '' },
+    { id: 'co-booking', num: '05', label: c('pub.secBooking'), count: '' },
+    { id: 'co-actors', num: '06', label: c('secActorsShort'), count: actorsN },
+    { id: 'co-events', num: '07', label: c('secEventsShort'), count: (x.inv ?? 0) + (x.sent ?? 0) },
+    { id: 'co-einvoice', num: '08', label: c('einv.title'), count: '' },
+    { id: 'co-smtp', num: '09', label: t('profile.companies.smtpTitle'), count: '' },
+    { id: 'co-chat', num: '10', label: c('chatTitle'), count: '' },
   ];
 
   const strip = html`<${FigureStrip} items=${[
@@ -133,11 +137,12 @@ export function renderCompany(ctx) {
       after=${html`<${ctx.ConfirmUI} />`}>
       ${secFacts(ctx, co)}
       ${secFront(ctx, co)}
+      <${CompanyPublic} key=${co.id} co=${co} ctx=${ctx} nums=${['03', '04', '05']} />
       ${secActors(ctx, co)}
       ${secEvents(ctx, co, x)}
-      <${EinvoiceSection} key=${co.id} co=${co} num="05" showToast=${ctx.showToast} onSaved=${ctx.reload} />
-      <${FoldSection} id="co-smtp" num="06" title=${t('profile.companies.smtpTitle')} sub=${ctx.smtp ? c('smtpOwnSub', { host: ctx.smtp.host }) : c('smtpSharedSub')} open=${ctx.folds.smtp} onToggle=${() => ctx.setFold('smtp', !ctx.folds.smtp)}>${smtpFold(ctx)}<//>
-      <${FoldSection} id="co-chat" num="07" title=${c('chatTitle')} sub=${c('chatSub')} open=${ctx.folds.chat} onToggle=${() => ctx.setFold('chat', !ctx.folds.chat)}>${chatFold(ctx)}<//>
+      <${EinvoiceSection} key=${`einv-${co.id}`} co=${co} num="08" showToast=${ctx.showToast} onSaved=${ctx.reload} />
+      <${FoldSection} id="co-smtp" num="09" title=${t('profile.companies.smtpTitle')} sub=${ctx.smtp ? c('smtpOwnSub', { host: ctx.smtp.host }) : c('smtpSharedSub')} open=${ctx.folds.smtp} onToggle=${() => ctx.setFold('smtp', !ctx.folds.smtp)}>${smtpFold(ctx)}<//>
+      <${FoldSection} id="co-chat" num="10" title=${c('chatTitle')} sub=${c('chatSub')} open=${ctx.folds.chat} onToggle=${() => ctx.setFold('chat', !ctx.folds.chat)}>${chatFold(ctx)}<//>
     <//>`;
 }
 
@@ -207,14 +212,14 @@ function portfolioEditor(ctx) {
     <//>`;
 }
 
-/* ── 03 · who acts in its name ────────────────────────────────────────────── */
+/* ── 06 · who acts in its name ────────────────────────────────────────────── */
 
 function secActors(ctx, co) {
   const doors = co.organismId
     ? html`<${Action} small soft disabled=${ctx.busy} onClick=${() => ctx.unlinkOrganism()}>${c('unlink')}<//>`
     : null;
   return html`
-    <${PageSection} id="co-actors" num="03" title=${c('secActors')} count=${c('secActorsSub')} doors=${doors}>
+    <${PageSection} id="co-actors" num="06" title=${c('secActors')} count=${c('secActorsSub')} doors=${doors}>
       ${co.organismId ? html`
         <p>${c('actorsLinked', { name: ctx.organismName(co.organismId) })}</p>`
       : html`
@@ -229,12 +234,12 @@ function secActors(ctx, co) {
     <//>`;
 }
 
-/* ── 04 · what has happened in its name ───────────────────────────────────── */
+/* ── 07 · what has happened in its name ───────────────────────────────────── */
 
 function secEvents(ctx, co, x) {
   const doors = html`<${Action} small soft onClick=${() => goTab('pnl')}>${c('toPnl')}<//>`;
   return html`
-    <${PageSection} id="co-events" num="04" title=${c('secEvents')} count=${c('secEventsSub')} doors=${doors}>
+    <${PageSection} id="co-events" num="07" title=${c('secEvents')} count=${c('secEventsSub')} doors=${doors}>
       <${Facts} rows=${[
         { k: c('invoicesK'), v: c('invoicesV', { n: x.inv ?? 0 }), sub: c('invoicesSub') },
         { k: c('mailK'), v: c('mailV', { n: x.sent ?? 0 }), sub: co.organismId ? c('mailSub') : c('mailSubNoBook') },
@@ -242,7 +247,7 @@ function secEvents(ctx, co, x) {
     <//>`;
 }
 
-/* ── 06 · the sending identity ────────────────────────────────────────────── */
+/* ── 09 · the sending identity ────────────────────────────────────────────── */
 
 function smtpFold(ctx) {
   const f = ctx.smtpForm;
@@ -266,7 +271,7 @@ function smtpFold(ctx) {
     <//>`;
 }
 
-/* ── 07 · the company in a chat ───────────────────────────────────────────── */
+/* ── 10 · the company in a chat ───────────────────────────────────────────── */
 
 function chatFold(ctx) {
   const road = (k, promptKind) => html`

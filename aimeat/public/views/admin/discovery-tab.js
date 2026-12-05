@@ -20,6 +20,8 @@
  *     discovery-tab.shared.js.
  * @usage Mounted by the admin dashboard tab router (views/admin.js).
  * @version-history
+ *   v3.1.0 — 2026-12-05 — Right now lists the address of the companies' public facts (NextGen 2026-12 #7):
+ *     whether the node serves them, the address pattern and how many companies it has.
  *   v3.0.0 — 2026-09-27 — Library components only (admin group G2): Section, Verdict and Readings,
  *     FigureStrip, Beside, SettingBox (`pre`) for the paste, Action for the doors and the
  *     links out. The page sheet admin-discovery.css goes; the page writes no class.
@@ -111,6 +113,9 @@ function RightNow({ status, served, toSection, onToggle, busy }) {
           { key: 'apps', name: S('now.appList'), why: S('now.appListWhy'),
             mark: html`<${Badge} type=${status.apps.on > 0 ? 'healthy' : 'muted'} label=${S('now.chipOf', { n: status.apps.on, total: status.apps.total })} />`,
             value: html`/sitemap-index.xml · ${openDoor(status.sitemap.index_url)}` },
+          { key: 'companies', name: S('now.companyFacts'), why: S('now.companyFactsWhy', { address: '/v1/public/companies/{slug}' }),
+            mark: html`<${Badge} type=${status.company_facts?.in_use ? 'healthy' : 'muted'} label=${status.company_facts?.in_use ? S('now.chipCompaniesOn') : S('now.chipCompaniesOff')} />`,
+            value: html`${S('now.companyCount', { n: status.company_facts?.companies ?? 0 })} · <${Action} small soft onClick=${() => toSection('config')}>${S('change')}<//>` },
           { key: 'proofs', name: S('now.proofs'), why: S('now.proofsWhy'),
             mark: html`<${Badge} type=${proofs === 2 ? 'healthy' : 'watch'} label=${served.checked ? S('now.chipProofs', { n: proofs }) : S('engines.checking')} />`,
             value: html`Google · Bing · <${Action} small soft onClick=${() => toSection('02')}>${S('now.toEngines')}<//>` },

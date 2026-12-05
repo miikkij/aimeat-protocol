@@ -39,9 +39,12 @@ export interface BookingWords {
 const base = (deps: CompanyPublicDeps): string => deps.config.baseUrl.replace(/\/+$/, '');
 const when = (localStart: string): string => `${localStart.slice(0, 10)} ${localStart.slice(11, 16)}`;
 
-/** The address in the confirmation mail. A GET describes the waiting booking; a POST confirms it. */
+/**
+ * The address in the confirmation mail: the confirmation page (public/views/booking-confirm.js), which
+ * reads the waiting booking with GET /v1/public/bookings/confirm and confirms it with the POST.
+ */
 export function confirmLinkUrl(deps: CompanyPublicDeps, token: string): string {
-  return `${base(deps)}/v1/public/bookings/confirm?token=${encodeURIComponent(token)}`;
+  return `${base(deps)}/v1/booking-confirm?token=${encodeURIComponent(token)}`;
 }
 
 /** Whether this node sends mail at all. Booking needs it: the link is the only proof of the address. */

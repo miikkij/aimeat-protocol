@@ -95105,8 +95105,11 @@ paths:
             schema:
               type: object
               additionalProperties: false
-              description: public_facts, booking, or both.
+              description: public_facts, booking, public_answers, or several of them.
               properties:
+                public_answers:
+                  type: boolean
+                  description: 'Whether the company answers anyone, with no sign-in, from its public facts. False stores the facts record at the owner''s level, so no public read serves it and booking stops with it. True (the default) stores it public again, through the same publish gate as public_facts.'
                 public_facts:
                   type: object
                   description: The public facts, whole.

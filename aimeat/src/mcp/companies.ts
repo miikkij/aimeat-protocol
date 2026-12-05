@@ -186,7 +186,7 @@ export function registerCompanyTools(
             inputSchema: zodShapeFor('aimeat_company_update'),
             annotations: annotationsFor('aimeat_company_update'),
         },
-        async ({ company_id, name, ai_provenance, ai_provenance_id, public_facts, booking, booking_decision, ...identity }) => {
+        async ({ company_id, name, ai_provenance, ai_provenance_id, public_facts, booking, public_answers, booking_decision, ...identity }) => {
             try {
                 // Merge onto the CURRENT record so unmentioned fields keep their value: an update
                 // that gathers details over several turns must not blank what an earlier turn set.
@@ -195,11 +195,14 @@ export function registerCompanyTools(
                 // The company's public side (services/company-public/): the same functions as
                 // PUT /v1/companies/:id/public and POST /v1/companies/:id/bookings/:bookingId/decision.
                 const publicSide: Record<string, unknown> = {};
-                if (public_facts !== undefined || booking !== undefined) {
+                if (public_facts !== undefined || booking !== undefined || public_answers !== undefined) {
                     const c = caller();
                     publicSide.company_public = await setCompanyPublic({ storage, config }, {
                         principal: c.principal, scopes: [...c.scopes], roles: [...c.roles], pipeline: 'mcp.company_public',
-                    }, current, { ...(public_facts !== undefined ? { facts: public_facts } : {}), ...(booking !== undefined ? { booking } : {}) });
+                    }, current, {
+                        ...(public_facts !== undefined ? { facts: public_facts } : {}), ...(booking !== undefined ? { booking } : {}),
+                        ...(typeof public_answers === 'boolean' ? { answers: public_answers } : {}),
+                    });
                 }
                 if (booking_decision !== undefined) {
                     const d = booking_decision as { booking_id?: unknown; decision?: unknown; message?: unknown };

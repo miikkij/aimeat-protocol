@@ -76,8 +76,9 @@ const FACTS = {
 
 /** The token in the newest confirmation mail to `to`. */
 async function linkTokenFor(to: string): Promise<string> {
-    const m = await smtp!.waitForMail(to, /bookings\/confirm\?token=/, 20_000);
-    const token = /bookings\/confirm\?token=([A-Za-z0-9_-]{43})/.exec(m.text)?.[1] ?? '';
+    // The mail's link opens the confirmation page (/v1/booking-confirm), which sends the token to the API.
+    const m = await smtp!.waitForMail(to, /booking-confirm\?token=/, 20_000);
+    const token = /booking-confirm\?token=([A-Za-z0-9_-]{43})/.exec(m.text)?.[1] ?? '';
     assert(token.length === 43, `no token in the mail: ${m.text.slice(0, 300)}`);
     return token;
 }

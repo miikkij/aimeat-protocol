@@ -15,6 +15,8 @@
  *   mergeSettings · writeSettings · deleteSettings · bookingInfoOf
  * @usage const settings = await readSettings(storage, company);
  * @version-history
+ *   v1.1.0 — 2026-12-05 — `answers`: whether the company answers callers with no account. False
+ *     stores the facts record at the owner's level, so no public read serves it.
  *   v1.0.0 — 2026-12-05 — Initial (wish-yrityksen-julkinen-agentti-ja-ajanvaraus).
  */
 import { z } from 'zod';
@@ -46,7 +48,8 @@ const BookingSettings = z.object({
   slot_step_minutes: z.number().int().min(5).max(240),
 }).strict();
 
-const SettingsSchema = z.object({ booking: BookingSettings, updated_at: z.string().max(40) });
+/** `answers` absent reads as true: a record written before the field existed keeps answering. */
+const SettingsSchema = z.object({ answers: z.boolean().optional(), booking: BookingSettings, updated_at: z.string().max(40) });
 export type CompanySettings = z.infer<typeof SettingsSchema>;
 
 /** What an owner sends: every field optional, and only the ones sent change. */
@@ -78,8 +81,11 @@ export function mergeSettings(current: CompanySettings, raw: unknown, now: strin
       fields: ['enabled', 'approval', 'workspace', 'min_notice_minutes', 'max_days_ahead', 'slot_step_minutes'],
     });
   }
-  return { booking: { ...current.booking, ...parsed.data }, updated_at: now };
+  return { ...current, booking: { ...current.booking, ...parsed.data }, updated_at: now };
 }
+
+/** Whether this company answers callers with no account. */
+export const answersOf = (settings: CompanySettings): boolean => settings.answers !== false;
 
 export async function writeSettings(storage: Storage, company: Pick<CompanyRecord, 'id' | 'ownerGhii'>, settings: CompanySettings): Promise<void> {
   await records(storage).put(company.ownerGhii, company.id, settings);

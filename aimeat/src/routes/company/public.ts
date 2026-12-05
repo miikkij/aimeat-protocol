@@ -20,6 +20,10 @@
  * @structure companyPublicRouter(config, storage) · registerCompanyOriginDocs(router, config, storage)
  * @usage router.use(companyPublicRouter(config, storage));
  * @version-history
+ *   v1.1.0 — 2026-12-05 — PUT …/public takes public_answers (the owner's switch for answering with no
+ *     sign-in); the confirmation answers name the company for the confirmation page
+ *     (public/views/booking-confirm.js); a confirmed booking and a decision emit `companies` to the
+ *     company's owner, so the Companies page shows it without a reload.
  *   v1.0.0 — 2026-12-05 — Initial (wish-yrityksen-julkinen-agentti-ja-ajanvaraus).
  */
 import { Router, type Request, type Response } from 'express';
@@ -51,7 +55,7 @@ import { getPending } from '../../services/company-public/booking-store.js';
 import { companyAgentCard, companyLinks, CompanyFactsA2AHandler } from '../../services/company-public/agent-card.js';
 
 const record = z.record(z.string().max(200), z.unknown());
-const SetPublicBody = z.object({ public_facts: record.optional(), booking: record.optional() }).strict();
+const SetPublicBody = z.object({ public_facts: record.optional(), booking: record.optional(), public_answers: z.boolean().optional() }).strict();
 const DecisionBody = z.object({ decision: z.enum(['accept', 'decline', 'cancel']), message: z.string().max(1000).optional() }).strict();
 const ConfirmBody = z.object({ token: z.string().min(20).max(100) }).strict();
 
@@ -168,15 +172,18 @@ export function companyPublicRouter(config: AimeatConfig, storage: Storage): Rou
     if (!featureState(config).booking) { refuse(res, featureOff('booking')); return; }
     const pending = await getPending(req.query.token);
     if (!pending) { res.status(404).json(error(config.nodeId, 'LINK_NOT_VALID', 'This link is not valid any more. Ask for the booking again.')); return; }
-    res.json(success(config.nodeId, describePending(pending), [{ description: 'Confirm the booking', method: 'POST', url: '/v1/public/bookings/confirm' }]));
+    const company = await storage.getCompany(pending.company_id);
+    res.json(success(config.nodeId, { ...describePending(pending), company_name: company?.name ?? pending.slug }, [{ description: 'Confirm the booking', method: 'POST', url: '/v1/public/bookings/confirm' }]));
   });
 
   router.post('/v1/public/bookings/confirm', linkLimit, validateBody(ConfirmBody, config.nodeId), acceptCredential('booking-link', { config }), async (req, res) => {
     try {
       const link = credentialOf(req, 'booking-link');
       const out = await confirmBooking(deps, link.token, link.pending);
+      const company = await storage.getCompany(link.pending.company_id);
       emitChange('organisms');
-      res.status(201).json(success(config.nodeId, out));
+      emitChange('companies', link.pending.owner_ghii);
+      res.status(201).json(success(config.nodeId, { ...out, company_name: company?.name ?? link.pending.slug }));
     } catch (err) { refuse(res, err); }
   });
 
@@ -196,12 +203,15 @@ export function companyPublicRouter(config: AimeatConfig, storage: Storage): Rou
   router.put('/v1/companies/:id/public', requireAuth(), requireScope('company:write'), validateBody(SetPublicBody, config.nodeId), async (req, res) => {
     try {
       const caller = callerOf(req, config.nodeId, storage);
-      // The two fields by name, as the company tool sends them (aimeat_company_update: public_facts, booking).
-      const { public_facts, booking } = req.body as z.infer<typeof SetPublicBody>;
+      // The fields by name, as the company tool sends them (aimeat_company_update: public_facts, booking, public_answers).
+      const { public_facts, booking, public_answers } = req.body as z.infer<typeof SetPublicBody>;
       const out = await setCompanyPublic(deps, {
         principal: caller.principal, scopes: [...caller.scopes], roles: [...caller.roles], pipeline: 'rest.company_public',
         ...(caller.visitor ? { federated: true } : {}), ...(req.auth?.app ? { app: req.auth.app } : {}),
-      }, await ownCompany(req), { ...(public_facts !== undefined ? { facts: public_facts } : {}), ...(booking !== undefined ? { booking } : {}) });
+      }, await ownCompany(req), {
+        ...(public_facts !== undefined ? { facts: public_facts } : {}), ...(booking !== undefined ? { booking } : {}),
+        ...(public_answers !== undefined ? { answers: public_answers } : {}),
+      });
       emitChange('companies', caller.ownerGhii);
       res.status(out.publish_request ? 202 : 200).json(success(config.nodeId, out));
     } catch (err) { refuse(res, err); }
@@ -218,8 +228,10 @@ export function companyPublicRouter(config: AimeatConfig, storage: Storage): Rou
   router.post('/v1/companies/:id/bookings/:bookingId/decision', requireAuth(), requireScope('company:write'), validateBody(DecisionBody, config.nodeId), async (req, res) => {
     try {
       const body = (req as Request & { validated: z.infer<typeof DecisionBody> }).validated;
-      const out = await decideBooking(deps, await ownCompany(req), String(req.params.bookingId ?? ''), body.decision, body.message ?? null);
+      const company = await ownCompany(req);
+      const out = await decideBooking(deps, company, String(req.params.bookingId ?? ''), body.decision, body.message ?? null);
       emitChange('organisms');
+      emitChange('companies', company.ownerGhii);
       res.json(success(config.nodeId, out));
     } catch (err) { refuse(res, err); }
   });

@@ -97,10 +97,11 @@ export const companyCliTools: ConnectCliToolDefinition[] = [
             // The company's public side: PUT /v1/companies/:id/public and
             // POST /v1/companies/:id/bookings/:bookingId/decision, as the node MCP tool calls the same services.
             const publicSide: JsonObject = {};
-            if (input.public_facts !== undefined || input.booking !== undefined) {
+            if (input.public_facts !== undefined || input.booking !== undefined || input.public_answers !== undefined) {
                 const put = await client.put(`/v1/companies/${id}/public`, {
                     ...(input.public_facts !== undefined ? { public_facts: input.public_facts } : {}),
                     ...(input.booking !== undefined ? { booking: input.booking } : {}),
+                    ...(input.public_answers !== undefined ? { public_answers: input.public_answers } : {}),
                 });
                 if (put.ok === false) return put;
                 publicSide.company_public = put.data as JsonObject;

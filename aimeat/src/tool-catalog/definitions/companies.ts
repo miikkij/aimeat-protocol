@@ -111,6 +111,7 @@ export const companyTools = [
             ...IDENTITY_FIELDS,
             public_facts: { type: 'object', description: 'The company\'s public facts, whole: { time_zone: "Europe/Helsinki", opening_hours: { mon: [{ from: "09:00", to: "17:00" }], … sun }, closed_dates?: ["2026-12-24"], description?, contact?: { email, phone, address, website }, services?: [{ id: "haircut", name, description?, duration_minutes?, price?: { amount, currency: "EUR", unit?, vat_included? }, bookable? }], faq?: [{ q, a }], languages?: ["fi"] }. A weekday left out is closed. A bookable service needs duration_minutes. A field the schema does not know is refused by name.' },
             booking: { type: 'object', description: 'Booking settings; only the fields sent change: { enabled?: boolean, approval?: "auto" (accepted at once) | "owner" (waits for the owner), workspace?: { organism_id, ws, space }, min_notice_minutes?, max_days_ahead?, slot_step_minutes? }.' },
+            public_answers: { type: 'boolean', description: 'Whether the company answers anyone, with no sign-in, from its public facts. False keeps the facts for the owner only, and booking stops with it. True is the default.' },
             booking_decision: { type: 'object', description: 'The owner\'s decision on one booking: { booking_id, decision: "accept" | "decline" | "cancel", message?: a sentence for the booker }. Take booking_id from aimeat_company_list { public_for }.' },
             // About the description, when this call writes one.
             ...aiProvenanceCatalogInput,
