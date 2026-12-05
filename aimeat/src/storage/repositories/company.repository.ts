@@ -14,6 +14,7 @@
  */
 import type { CompanyRecord, CompanyQuery } from '../../models/company-schemas.js';
 import type { CompanySmtpRecord } from '../../models/company-smtp-schemas.js';
+import type { CompanyEinvoiceAccountRecord } from '../../models/company-einvoice-account-schemas.js';
 
 export interface CompanyRepository {
   /** Throws (unique violation) when the slug is taken — that IS the arbitration. */
@@ -31,4 +32,10 @@ export interface CompanyRepository {
   setCompanySmtp(row: CompanySmtpRecord): Promise<void>;
   getCompanySmtp(companyId: string): Promise<CompanySmtpRecord | undefined>;
   deleteCompanySmtp(companyId: string): Promise<boolean>;
+
+  // ── A company's own account at the e-invoice operator ─────────────────────
+  /** Store the account, or clear it with null. The key arrives as ciphertext. */
+  setCompanyEinvoiceAccount(companyId: string, account: CompanyEinvoiceAccountRecord | null): Promise<void>;
+  /** The account with its key as ciphertext; undefined when the company has none. The only read of the key. */
+  getCompanyEinvoiceAccount(companyId: string): Promise<CompanyEinvoiceAccountRecord | undefined>;
 }

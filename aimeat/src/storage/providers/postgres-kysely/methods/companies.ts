@@ -8,6 +8,8 @@
  * @structure companyMethods — CRUD + slug resolution
  * @usage merged onto PostgresKyselyStorage.prototype in ../index.ts
  * @version-history
+ *   v1.3.0 — 2026-12-05 — The company's own e-invoice operator account (set, get; migration 0146): its key
+ *     is ciphertext, kept out of CompanyRecord and read only by getCompanyEinvoiceAccount.
  *   v1.2.0 — 2026-12-05 — peppolId (migration 0144): the company's Peppol participant id.
  *   v1.1.0 — 2026-10-18 — frontPageAccess (migration 0106): who may open the front page (V3.10).
  *   v1.0.0 — 2026-08-07 — Company registry + co origin.
@@ -18,6 +20,7 @@ import type {
   CompanyRecord, CompanyQuery, CompanyStatus, CompanyFrontPageKind,
 } from '../../../../models/company-schemas.js';
 import type { CompanySmtpRecord } from '../../../../models/company-smtp-schemas.js';
+import type { CompanyEinvoiceAccountRecord } from '../../../../models/company-einvoice-account-schemas.js';
 import type { Company as CompanyRow, CompanySmtp as CompanySmtpRow } from '../db-types.js';
 import type { PostgresKyselyStorage } from '../index.js';
 
@@ -159,5 +162,18 @@ export const companyMethods: CompanyRepository & ThisType<PostgresKyselyStorage>
   async deleteCompanySmtp(this: PostgresKyselyStorage, companyId: string): Promise<boolean> {
     const r = await this.db.deleteFrom('CompanySmtp').where('companyId', '=', companyId).executeTakeFirst();
     return Number(r.numDeletedRows ?? 0) > 0;
+  },
+
+  async setCompanyEinvoiceAccount(this: PostgresKyselyStorage, companyId: string, account: CompanyEinvoiceAccountRecord | null): Promise<void> {
+    await this.db.updateTable('Company')
+      .set({ einvoiceAccountId: account?.accountId ?? null, einvoiceAccountKeyEnc: account?.keyEnc ?? null })
+      .where('id', '=', companyId).execute();
+  },
+
+  async getCompanyEinvoiceAccount(this: PostgresKyselyStorage, companyId: string): Promise<CompanyEinvoiceAccountRecord | undefined> {
+    const r = await this.db.selectFrom('Company').select(['einvoiceAccountId', 'einvoiceAccountKeyEnc'])
+      .where('id', '=', companyId).executeTakeFirst();
+    if (!r?.einvoiceAccountId || !r.einvoiceAccountKeyEnc) return undefined;
+    return { accountId: r.einvoiceAccountId, keyEnc: r.einvoiceAccountKeyEnc };
   },
 };

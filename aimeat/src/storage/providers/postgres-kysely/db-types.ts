@@ -1129,6 +1129,8 @@ export interface Company {
   createdAt: string;
   description: string | null;
   descriptionProvenanceId: string | null;
+  einvoiceAccountId: string | null;
+  einvoiceAccountKeyEnc: string | null;
   einvoiceAddress: string | null;
   einvoiceOperator: string | null;
   email: string | null;

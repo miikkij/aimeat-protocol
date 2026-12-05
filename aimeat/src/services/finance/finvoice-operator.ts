@@ -31,6 +31,8 @@
  *   finvoiceBlocker() · submitInvoice() / refreshDeliveryStatus() glue used by the finance routes
  * @usage const op = getFinvoiceOperator(config); if (op) await submitInvoice(...)
  * @version-history
+ *   v1.3.0 — 2026-12-05 — operatorForInvoice(): with Maventa, the seller company's own account when it has
+ *     one (services/company/company-einvoice-account.ts), else the server's. finvoiceBlockerFor() asks it.
  *   v1.2.0 — 2026-12-05 — The 'maventa' adapter; finvoiceBlocker(), asked before the draft is sent;
  *     a buyer's Peppol id counts as an e-invoice address; the not-configured answer says what to do
  *     (NextGen 2026-12 #5).
@@ -49,6 +51,7 @@ import { FinanceError } from './errors.js';
 import { buildFinvoiceXml } from './finvoice.js';
 import { maventaOperator, MAVENTA_PRODUCTION_URL } from './finvoice-operator-maventa.js';
 import type { FinvoiceOperator } from './finvoice-operator-types.js';
+import { openCompanyEinvoiceAccount, ownAccountPossible } from '../company/company-einvoice-account.js';
 
 export type { FinvoiceOperator } from './finvoice-operator-types.js';
 
@@ -152,8 +155,8 @@ export type FinvoiceCandidate = Pick<InvoiceRecord, 'seller' | 'buyer'>;
  * Why this invoice cannot go as an e-invoice now, or null when it can. The codes and statuses are
  * the ones the send path has always answered; the sentences say what the person can do.
  */
-export function finvoiceBlocker(config: AimeatConfig, invoice: FinvoiceCandidate): FinanceError | null {
-  if (!getFinvoiceOperator(config)) {
+export function finvoiceBlocker(config: AimeatConfig, invoice: FinvoiceCandidate, operatorReady: boolean = !!getFinvoiceOperator(config)): FinanceError | null {
+  if (!operatorReady) {
     return new FinanceError('FINVOICE_OPERATOR_NOT_CONFIGURED', 503,
       'This server has no e-invoice operator, so it cannot send e-invoices. The person who runs the server sets one '
       + '(setting commerce.finvoice_operator, AIMEAT_FINVOICE_OPERATOR). Until then send the invoice by email, '
@@ -171,15 +174,52 @@ export function finvoiceBlocker(config: AimeatConfig, invoice: FinvoiceCandidate
   return null;
 }
 
+const sameText = (a: string | null | undefined, b: string | null | undefined): boolean => !!a && !!b && a.trim().toLowerCase() === b.trim().toLowerCase();
+
+/**
+ * The owner's company an invoice was made as: matched by the seller's business id, or by its name
+ * when the invoice has no business id. Null when the seller is none of the owner's companies.
+ */
+export async function sellerCompanyOf(storage: Storage, ownerGhii: string, invoice: Pick<InvoiceRecord, 'seller'>): Promise<{ id: string } | null> {
+  const companies = await storage.listCompanies({ ownerGhii, limit: 200 });
+  const seller = invoice.seller;
+  return companies.find((c) => (seller.businessId ? sameText(c.businessId, seller.businessId) : sameText(c.name, seller.name))) ?? null;
+}
+
+/**
+ * The operator this invoice goes out through. With Maventa and a seller that is one of the owner's
+ * companies with an account of its own (matched by business id, or by name when the invoice has no
+ * business id), that company's account; otherwise the server's account, or null when there is none.
+ */
+export async function operatorForInvoice(
+  config: AimeatConfig, storage: Storage, ownerGhii: string, invoice: FinvoiceCandidate,
+): Promise<FinvoiceOperator | null> {
+  if (ownAccountPossible(config)) {
+    const company = await sellerCompanyOf(storage, ownerGhii, invoice);
+    const account = company ? await openCompanyEinvoiceAccount(config, storage, company.id) : null;
+    if (account) {
+      return maventaOperator((config.finvoiceOperatorUrl || MAVENTA_PRODUCTION_URL).replace(/\/$/, ''), {
+        companyId: account.accountId, userApiKey: account.key, vendorApiKey: config.finvoiceMaventaVendorKey as string,
+      });
+    }
+  }
+  return getFinvoiceOperator(config);
+}
+
+/** finvoiceBlocker() with the operator this invoice would really go out through. */
+export async function finvoiceBlockerFor(config: AimeatConfig, storage: Storage, ownerGhii: string, invoice: FinvoiceCandidate): Promise<FinanceError | null> {
+  return finvoiceBlocker(config, invoice, !!(await operatorForInvoice(config, storage, ownerGhii, invoice)));
+}
+
 /**
  * Submits a SENT invoice to the operator and stamps operatorMessageId + deliveryStatus.
  * Retryable: an earlier failed/pending submission is simply replaced.
  */
 export async function submitInvoice(config: AimeatConfig, storage: Storage, invoice: InvoiceRecord): Promise<InvoiceRecord> {
   if (!invoice.invoiceNumber) throw new FinanceError('NOT_SENT', 409, 'Send the invoice first (draft → sent)');
-  const blocker = finvoiceBlocker(config, invoice);
-  if (blocker) throw blocker;
-  const operator = getFinvoiceOperator(config)!;
+  const operator = await operatorForInvoice(config, storage, invoice.ownerGhii, invoice);
+  const blocker = finvoiceBlocker(config, invoice, !!operator);
+  if (blocker || !operator) throw blocker ?? new FinanceError('FINVOICE_OPERATOR_NOT_CONFIGURED', 503, 'This server has no e-invoice operator.');
   let originalNumber: string | null = null;
   if (invoice.type === 'credit_note' && invoice.creditsInvoiceId) {
     originalNumber = (await storage.getInvoice(invoice.creditsInvoiceId))?.invoiceNumber ?? null;
@@ -198,7 +238,7 @@ export async function submitInvoice(config: AimeatConfig, storage: Storage, invo
 
 /** Polls the operator and updates deliveryStatus when it has moved. */
 export async function refreshDeliveryStatus(config: AimeatConfig, storage: Storage, invoice: InvoiceRecord): Promise<InvoiceRecord> {
-  const operator = getFinvoiceOperator(config);
+  const operator = await operatorForInvoice(config, storage, invoice.ownerGhii, invoice);
   if (!operator) {
     throw new FinanceError('FINVOICE_OPERATOR_NOT_CONFIGURED', 503,
       'This server has no e-invoice operator, so there is no delivery status to read. The person who runs the server sets one (setting commerce.finvoice_operator).');

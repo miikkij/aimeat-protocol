@@ -15,6 +15,10 @@
  * @structure sendErr mapper · financeRouter (invoice endpoints)
  * @usage app.use(financeRouter(config, storage)) in routes-loader
  * @version-history
+ *   v1.2.0 — 2026-12-05 — A send by anything but the owner in person waits for the owner unless the owner
+ *     allowed it: POST .../send and POST /v1/finance/invoices with `send` answer 202 with
+ *     `waiting_for_owner`. GET and PUT /v1/finance/settings (the PUT by the owner in person),
+ *     DELETE /v1/finance/invoices/:id/send-request (the owner declines).
  *   v1.1.0 — 2026-12-05 — The body schemas (still parsed here), the seller resolution and the list paging moved to
  *     services/finance/invoice-requests.ts, which the MCP tool aimeat_finance_invoice calls too. New:
  *     GET /v1/finance/buyers (a buyer by name from earlier invoices and contacts), `buyer_name` and
@@ -29,6 +33,8 @@ import type { Storage } from '../storage/interface.js';
 import { requireAuth, requireScope } from '../auth/middleware.js';
 import { success, error } from '../middleware/envelope.js';
 import { callerOf } from '../middleware/caller.js';
+import { requireOwnerPrincipal } from '../auth/account-security.js';
+import { readFinanceSettings, writeFinanceSettings, clearSendRequest } from '../services/finance/send-approval.js';
 import { emitChange } from '../services/event-bus.js';
 import { FinanceError } from '../services/finance/errors.js';
 import { deleteDraft, createCreditNote, requireOwnInvoice } from '../services/finance/invoice-service.js';
@@ -38,6 +44,8 @@ import {
   DraftSchema, DraftChangeSchema, SendSchema, MarkPaidSchema,
 } from '../services/finance/invoice-requests.js';
 import { findBuyers } from '../services/finance/buyer-lookup.js';
+import { mailInvoice } from '../services/finance/invoice-mail.js';
+import { OutboundError } from '../services/outbound/outbound-service.js';
 import { buildFinvoiceXml } from '../services/finance/finvoice.js';
 import { renderInvoicePdf } from '../services/finance/invoice-pdf.js';
 import { resolveFinanceOwner } from '../services/finance/accountant-access.js';
@@ -64,6 +72,57 @@ export function financeRouter(config: AimeatConfig, storage: Storage): Router {
   const deps = { config, storage };
   /** A buyer_name lookup reads the contacts only for a caller that may read them (GET /v1/contacts asks contacts:read). */
   const reach = (req: Request): { contacts: boolean } => ({ contacts: callerOf(req, config.nodeId, storage).has('contacts:read') });
+  /** Who asks for a send: the owner in person sends at once, an agent or an app may have to wait (send-approval.ts). */
+  const sender = (req: Request): { inPerson: boolean; principal: string } => {
+    const c = callerOf(req, config.nodeId, storage);
+    return { inPerson: c.inPerson, principal: c.principal };
+  };
+
+  // Whether the owner's agents send invoices without asking. Read by anyone who reads the books.
+  router.get('/v1/finance/settings', requireAuth(), requireScope('finance:read'), async (req, res) => {
+    const s = await readFinanceSettings(storage, resolve(req));
+    res.json(success(config.nodeId, { settings: { agent_may_send: s.agentMaySend } }));
+  });
+
+  // Changed by the owner in person only: an agent cannot give itself the right to send.
+  router.put('/v1/finance/settings', requireAuth(), requireOwnerPrincipal(), async (req, res) => {
+    const value = (req.body ?? {}).agent_may_send;
+    if (typeof value !== 'boolean') {
+      res.status(400).json(error(config.nodeId, 'INVALID_SETTINGS', 'agent_may_send is true or false'));
+      return;
+    }
+    const s = await writeFinanceSettings(storage, resolve(req), { agentMaySend: value });
+    emitChange('finance', resolve(req));
+    res.json(success(config.nodeId, { settings: { agent_may_send: s.agentMaySend } }));
+  });
+
+  // Mail a numbered invoice to its buyer, with the PDF and the e-invoice file (services/finance/invoice-mail.ts).
+  // Two words: the books are written (the delivery state) and a mail leaves in the owner's name.
+  router.post('/v1/finance/invoices/:id/mail', requireAuth(), requireScope('finance:write'), requireScope('outbound:send'), async (req, res) => {
+    try {
+      const answer = await mailInvoice(deps, resolve(req), req.params.id as string, callerOf(req, config.nodeId, storage).principal);
+      emitChange('finance', resolve(req));
+      res.json(success(config.nodeId, answer));
+    } catch (e) {
+      if (e instanceof OutboundError) {
+        res.status(e.statusCode).json(error(config.nodeId, e.code, e.message));
+        return;
+      }
+      if (!sendErr(res, config, e)) throw e;
+    }
+  });
+
+  // The owner declines a send that waits for them; the draft stays.
+  router.delete('/v1/finance/invoices/:id/send-request', requireAuth(), requireOwnerPrincipal(), async (req, res) => {
+    try {
+      await requireOwnInvoice(storage, resolve(req), req.params.id as string);
+      const removed = await clearSendRequest(storage, resolve(req), req.params.id as string);
+      emitChange('finance', resolve(req));
+      res.json(success(config.nodeId, { declined: removed }));
+    } catch (e) {
+      if (!sendErr(res, config, e)) throw e;
+    }
+  });
 
   // A buyer by name, from the owner's earlier invoices and contacts (services/finance/buyer-lookup.ts).
   router.get('/v1/finance/buyers', requireAuth(), requireScope('finance:read'), async (req, res) => {
@@ -85,7 +144,7 @@ export function financeRouter(config: AimeatConfig, storage: Storage): Router {
         res.status(400).json(error(config.nodeId, 'INVALID_INVOICE', parsed.error.message));
         return;
       }
-      const answer = await draftInvoice(deps, resolve(req), parsed.data, reach(req));
+      const answer = await draftInvoice(deps, resolve(req), parsed.data, reach(req), sender(req));
       emitChange('finance', resolve(req));
       res.status(201).json(success(config.nodeId, answer, answer.invoice.status === 'draft' ? [
         { description: 'Send the invoice', method: 'POST', url: `/v1/finance/invoices/${answer.invoice.id}/send` },
@@ -151,6 +210,7 @@ export function financeRouter(config: AimeatConfig, storage: Storage): Router {
   router.delete('/v1/finance/invoices/:id', requireAuth(), requireScope('finance:write'), async (req, res) => {
     try {
       await deleteDraft(storage, resolve(req), req.params.id as string);
+      await clearSendRequest(storage, resolve(req), req.params.id as string);
       emitChange('finance', resolve(req));
       res.json(success(config.nodeId, { removed: req.params.id }));
     } catch (e) {
@@ -169,8 +229,13 @@ export function financeRouter(config: AimeatConfig, storage: Storage): Router {
         res.status(400).json(error(config.nodeId, 'INVALID_SEND', parsed.error.message));
         return;
       }
-      const answer = await sendInvoice(deps, resolve(req), req.params.id as string, parsed.data);
+      const answer = await sendInvoice(deps, resolve(req), req.params.id as string, parsed.data, sender(req));
       emitChange('finance', resolve(req));
+      if (answer.waiting_for_owner) {
+        // Not sent: the send waits for the owner (202, as a publish request does).
+        res.status(202).json(success(config.nodeId, { ...answer, sent: false }));
+        return;
+      }
       res.json(success(config.nodeId, answer, [
         { description: 'Download the Finvoice 3.0 XML', method: 'GET', url: `/v1/finance/invoices/${answer.invoice.id}/finvoice.xml` },
         { description: 'Mark the invoice paid', method: 'POST', url: `/v1/finance/invoices/${answer.invoice.id}/mark-paid` },
@@ -203,7 +268,7 @@ export function financeRouter(config: AimeatConfig, storage: Storage): Router {
     try {
       const invoice = await createCreditNote(storage, resolve(req), req.params.id as string);
       emitChange('finance', resolve(req));
-      res.status(201).json(success(config.nodeId, { invoice, delivery: deliveryOptions(config, invoice) }, [
+      res.status(201).json(success(config.nodeId, { invoice, delivery: await deliveryOptions(deps, resolve(req), invoice) }, [
         { description: 'Send the credit note', method: 'POST', url: `/v1/finance/invoices/${invoice.id}/send` },
       ]));
     } catch (e) {

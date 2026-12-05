@@ -7,6 +7,8 @@
  * @structure companyMethods — CRUD + slug resolution
  * @usage merged onto SqliteStorage.prototype in ../index.ts
  * @version-history
+ *   v1.3.0 — 2026-12-05 — The company's own e-invoice operator account (set, get): its key is ciphertext,
+ *     kept out of CompanyRecord and read only by getCompanyEinvoiceAccount.
  *   v1.2.0 — 2026-12-05 — peppolId (schema.ts safeAddColumn): the company's Peppol participant id.
  *   v1.1.0 — 2026-10-18 — frontPageAccess (schema.ts safeAddColumn): who may open the front page (V3.10).
  *   v1.0.0 — 2026-08-07 — Company registry + co origin.
@@ -16,6 +18,7 @@ import type {
   CompanyRecord, CompanyQuery, CompanyStatus, CompanyFrontPageKind,
 } from '../../../../models/company-schemas.js';
 import type { CompanySmtpRecord } from '../../../../models/company-smtp-schemas.js';
+import type { CompanyEinvoiceAccountRecord } from '../../../../models/company-einvoice-account-schemas.js';
 import type { SqliteStorage } from '../index.js';
 
 type Row = Record<string, unknown>;
@@ -160,5 +163,16 @@ export const companyMethods: CompanyRepository & ThisType<SqliteStorage> = {
   async deleteCompanySmtp(this: SqliteStorage, companyId: string): Promise<boolean> {
     const r = this.db.prepare('DELETE FROM company_smtp WHERE companyId = ?').run(companyId);
     return r.changes > 0;
+  },
+
+  async setCompanyEinvoiceAccount(this: SqliteStorage, companyId: string, account: CompanyEinvoiceAccountRecord | null): Promise<void> {
+    this.db.prepare('UPDATE companies SET einvoiceAccountId = ?, einvoiceAccountKeyEnc = ? WHERE id = ?')
+      .run(account?.accountId ?? null, account?.keyEnc ?? null, companyId);
+  },
+
+  async getCompanyEinvoiceAccount(this: SqliteStorage, companyId: string): Promise<CompanyEinvoiceAccountRecord | undefined> {
+    const r = this.db.prepare('SELECT einvoiceAccountId, einvoiceAccountKeyEnc FROM companies WHERE id = ?').get(companyId) as Row | undefined;
+    if (!r || !r.einvoiceAccountId || !r.einvoiceAccountKeyEnc) return undefined;
+    return { accountId: r.einvoiceAccountId as string, keyEnc: r.einvoiceAccountKeyEnc as string };
   },
 };

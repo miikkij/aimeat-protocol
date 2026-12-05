@@ -13,6 +13,8 @@
  * @structure zod schemas · sendErr mapper · companiesRouter
  * @usage app.use(companiesRouter(config, storage)) in routes-loader
  * @version-history
+ *   2026-12-05 — GET/PUT/DELETE /v1/companies/:id/einvoice-account: the company's own account at the e-invoice
+ *     operator; POST and PUT /v1/companies[/:id] take peppol_id (NextGen 2026-12 #5).
  *   2026-11-12 — GET and POST /v1/companies/:id/access-request: a person the front page refuses
  *     because it is opened to one organism's members asks that organism's owners for access
  *     (routes/access-request.ts).
@@ -57,6 +59,9 @@ import type { CompanyRecord } from '../models/company-schemas.js';
 import {
   setCompanySmtp, getCompanySmtpPublic, deleteCompanySmtp,
 } from '../services/company/company-smtp.js';
+import {
+  setCompanyEinvoiceAccount, getCompanyEinvoiceAccountPublic, deleteCompanyEinvoiceAccount,
+} from '../services/company/company-einvoice-account.js';
 import { listSendableCompanies } from '../services/outbound/company-sender-access.js';
 import {
   getCompanyPortfolio, deleteCompanyPortfolio,
@@ -139,6 +144,12 @@ function withAddress(config: AimeatConfig, company: CompanyRecord): Record<strin
     front_page_access: pageAccessOf(company.frontPageAccess),
   };
 }
+
+const EinvoiceAccountSchema = z.object({
+  account_id: z.string().min(1).max(80),
+  /** The account's API key. Absent keeps the stored one. */
+  key: z.string().max(500).optional(),
+}).strict();
 
 function sendErr(res: Response, config: AimeatConfig, e: unknown): boolean {
   if (e instanceof CompanyError) {
@@ -475,6 +486,43 @@ export function companiesRouter(config: AimeatConfig, storage: Storage): Router 
       await deleteCompanySmtp(storage, resolve(req), req.params.id as string);
       emitChange('companies', resolve(req));
       res.json(success(config.nodeId, { removed: req.params.id }));
+    } catch (e) {
+      if (!sendErr(res, config, e)) throw e;
+    }
+  });
+
+  // ── The company's own account at the e-invoice operator ───────────────────
+  // The key is stored as ciphertext and answered by no read (services/company/company-einvoice-account.ts).
+  router.get('/v1/companies/:id/einvoice-account', requireAuth(), requireScope('company:read'), async (req, res) => {
+    try {
+      res.json(success(config.nodeId, { account: await getCompanyEinvoiceAccountPublic(config, storage, resolve(req), req.params.id as string) }));
+    } catch (e) {
+      if (!sendErr(res, config, e)) throw e;
+    }
+  });
+
+  router.put('/v1/companies/:id/einvoice-account', requireAuth(), requireScope('company:write'), async (req, res) => {
+    try {
+      const parsed = EinvoiceAccountSchema.safeParse(req.body);
+      if (!parsed.success) {
+        res.status(400).json(error(config.nodeId, 'INVALID_EINVOICE_ACCOUNT', parsed.error.message));
+        return;
+      }
+      const account = await setCompanyEinvoiceAccount(config, storage, resolve(req), req.params.id as string, {
+        accountId: parsed.data.account_id, key: parsed.data.key,
+      });
+      emitChange('companies', resolve(req));
+      res.json(success(config.nodeId, { account }));
+    } catch (e) {
+      if (!sendErr(res, config, e)) throw e;
+    }
+  });
+
+  router.delete('/v1/companies/:id/einvoice-account', requireAuth(), requireScope('company:write'), async (req, res) => {
+    try {
+      const account = await deleteCompanyEinvoiceAccount(config, storage, resolve(req), req.params.id as string);
+      emitChange('companies', resolve(req));
+      res.json(success(config.nodeId, { account }));
     } catch (e) {
       if (!sendErr(res, config, e)) throw e;
     }

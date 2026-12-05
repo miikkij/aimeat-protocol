@@ -38,6 +38,7 @@ import {
   refreshInvoiceDelivery, deliveryOptions, parseBody, DraftSchema, DraftChangeSchema, SendSchema, MarkPaidSchema,
 } from '../services/finance/invoice-requests.js';
 import { findBuyers } from '../services/finance/buyer-lookup.js';
+import { clearSendRequest } from '../services/finance/send-approval.js';
 import { financeReadOwner } from '../services/finance/accountant-access.js';
 import { resolveCompanyScope } from '../services/finance/company-scope.js';
 import { listVoucherPage, readVoucher, vatCodesFor } from '../services/finance/ledger-reads.js';
@@ -94,6 +95,8 @@ export function registerFinanceTools(mcp: McpServer, storage: Storage, config: A
     const owner = c.ownerGhii;
     // A buyer_name lookup reads the contacts only for a caller that may read them (GET /v1/contacts asks contacts:read).
     const reach = { contacts: c.has('contacts:read') };
+    // Who asks for a send: an agent's send waits for the owner unless the owner allowed it (send-approval.ts).
+    const by = { inPerson: c.inPerson, principal: c.principal };
     const id = str(a.id);
     try {
       if (action === 'buyers') {
@@ -110,7 +113,7 @@ export function registerFinanceTools(mcp: McpServer, storage: Storage, config: A
         // POST /v1/finance/invoices. `send` rides along only when the caller asked to send in this call.
         const body = draftBody(a);
         if (a.send_now === true) body.send = sendBody(a);
-        const answer = await draftInvoice(deps, owner, parseBody(DraftSchema, body, 'INVALID_INVOICE'), reach);
+        const answer = await draftInvoice(deps, owner, parseBody(DraftSchema, body, 'INVALID_INVOICE'), reach, by);
         emitChange('finance', owner);
         return ok(answer);
       }
@@ -124,12 +127,13 @@ export function registerFinanceTools(mcp: McpServer, storage: Storage, config: A
         }
         case 'delete': {
           await deleteDraft(storage, owner, id);
+          await clearSendRequest(storage, owner, id);
           emitChange('finance', owner);
           return ok({ removed: id });
         }
         case 'send': {
           try {
-            const answer = await sendInvoice(deps, owner, id, parseBody(SendSchema, sendBody(a), 'INVALID_SEND'));
+            const answer = await sendInvoice(deps, owner, id, parseBody(SendSchema, sendBody(a), 'INVALID_SEND'), by);
             emitChange('finance', owner);
             return ok(answer);
           } catch (err) {
@@ -157,7 +161,7 @@ export function registerFinanceTools(mcp: McpServer, storage: Storage, config: A
           // credit_note: POST /v1/finance/invoices/:id/credit-note.
           const invoice = await createCreditNote(storage, owner, id);
           emitChange('finance', owner);
-          return ok({ invoice, delivery: deliveryOptions(config, invoice) });
+          return ok({ invoice, delivery: await deliveryOptions(deps, owner, invoice) });
         }
       }
     } catch (err) {
