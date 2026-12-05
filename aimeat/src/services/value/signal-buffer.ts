@@ -29,11 +29,15 @@
  *   initValueSignals · shutdownValueSignals · resetValueSignals
  * @usage recordValueRead({ ownerGaii, key, readerPrincipal });  // after a read was authorized
  * @version-history
+ *   v1.1.0 — 2026-12-05 — The reports' own settings records (report-settings-keys.ts: the default
+ *     minutes per kind of result, a report subscription) are not recorded: an AI writes them, and
+ *     they were counted as results it made.
  *   v1.0.0 — 2026-11-20 — Initial (wish-ai-n-hy-ty-n-kyy-kulu-hy-ty-ja-k-yt-n-rytmi, phase 1).
  */
 import type { Storage } from '../../storage/interface.js';
 import type { ValueKeyRow, ValueKeyDelta, ValueDailyDelta, ValueSignal } from '../../storage/types/value.js';
 import { classifyKey, baseKeyOf } from '../../utils/key-family.js';
+import { isReportSettingsKey } from './report-settings-keys.js';
 import { parseGAII, ownerGhiiOf } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
 import { ErasureHolds, type ErasedAccount } from '../erasure/holds.js';
@@ -111,6 +115,8 @@ function push(t: Touch): void {
     if (!t.ownerGaii || !t.key || !t.principal) return;
     if (erasing.covers(t.ownerGaii) || erasing.covers(t.principal)) return;
     const rec = valueRecordOf(t.ownerGaii, t.key);
+    // The reports' own settings records (the default minutes, a subscription) are not results.
+    if (isReportSettingsKey(rec.key)) return;
     if (pending.length >= MAX_PENDING) { pending.shift(); dropped++; }
     pending.push({ ...t, ownerGaii: rec.ownerGaii, key: rec.key });
   } catch (err) {

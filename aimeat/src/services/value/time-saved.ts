@@ -11,8 +11,16 @@
  *   no route, tool or table of its own. A default counts at once: nobody approves a number first, and
  *   the report always says the date and the source of the defaults so the person can judge them.
  *
- *   A KIND is the key family of a result (utils/key-family.ts), the same word the value report's
- *   `by_family` rows already use and the daily counts already carry. Nothing new classifies anything.
+ *   A KIND is a key family of results (utils/key-family.ts, the word the value report's `by_family`
+ *   rows use and the daily counts carry), or a start of one ending in `*`. The key families split a
+ *   two-part key per record (`notes.meeting-0`, `notes.meeting-1` are two families), so a default
+ *   names a kind by its start: `notes.meeting-*` or `notes.*` covers them all, and the longest kind
+ *   that fits a family counts (defaultFor). Results no default covers are listed grouped the same way
+ *   (suggestedKind), so the person's AI proposes one number for the group and not one per record. An
+ *   entry may carry `label`, what the person calls the kind ("Meeting notes"); the pages show it.
+ *
+ *   THE REPORTS' OWN SETTINGS (this defaults record, a report subscription) are not results: they
+ *   count no time, are not listed as lacking a default, and an entry that names them is not read.
  *
  *   WHAT IS COUNTED. Results an AI made in the span, minus those deleted within the rejection window
  *   (a deletion counts on the day it happened). A result delivered to a goal that has a baseline is
@@ -27,11 +35,15 @@
  *   HOW IT GOES STALE. A default is an estimate with a date. The report gives the latest date and the
  *   number of defaults by source on every read; a default the person no longer believes is changed or
  *   removed in the record, and the next read counts with the record as it then is.
- * @structure KIND_DEFAULTS_KEY · KindDefault · KindDefaults · parseKindDefaults · FamilyCount ·
- *   OwnerTime · ownerTime · TimeSaved · ownTimeSaved · NodeTimeSaved · readNodeTimeSaved · isoWeek ·
+ * @structure KIND_DEFAULTS_KEY · kindCovers · defaultFor · suggestedKind · KindDefault · KindDefaults ·
+ *   parseKindDefaults · FamilyCount · KindWithoutDefault · OwnerTime · ownerTime · TimeSaved · ownTimeSaved · NodeTimeSaved · readNodeTimeSaved · isoWeek ·
  *   formatMinutes
  * @usage const t = await ownTimeSaved(storage, ownerGhii, goals, counts, { from, to });
  * @version-history
+ *   v1.1.0 — 2026-12-05 — A default's kind may be a start of a family ending in `*` and may carry a
+ *     `label`; results without a default are grouped by suggestedKind (three records notes.meeting-0,
+ *     -1 and -2 were three kinds, each asking for its own default); the reports' own settings records
+ *     count no time (the defaults record took time when its family had a default).
  *   v1.0.0 — 2026-12-05 — Initial (wish-hy-tyraportti-kerran-kuussa-s-stetty-aika-ja-raportti-omista).
  */
 import type { Storage } from '../../storage/interface.js';
@@ -41,25 +53,59 @@ import { listGoals } from '../goals/goals-store.js';
 import { classifyKey } from '../../utils/key-family.js';
 import { ownerGhiiOf } from '../../utils/gaii.js';
 import { valueRecordOf, REJECTION_WINDOW_DAYS } from './signal-buffer.js';
+import { KIND_DEFAULTS_KEY, isReportSettingsFamily } from './report-settings-keys.js';
 
-/** The person's own record of default minutes per kind of result. */
-export const KIND_DEFAULTS_KEY = 'value.baseline.kinds';
+/** The person's own record of default minutes per kind of result (report-settings-keys.ts). */
+export { KIND_DEFAULTS_KEY };
 /** The most kinds one record is read for; the rest are named in `problems`. */
 export const MAX_KIND_DEFAULTS = 200;
 /** The same ceiling a goal's baseline has (services/goals/goals-create.ts BaselineSchema). */
 const MAX_MINUTES = 100_000;
 
 /**
- * Records the reports keep about themselves: the defaults record and the report subscriptions
- * (services/reports/subscriptions.ts, `reports.sub.<id>`). An AI writes them, so they are counted as
- * made like any record, but nobody needs a time estimate for them.
+ * Whether a default's kind covers a key family: the family itself, or a start of it when the kind
+ * ends in `*` (`notes.*` covers `notes.meeting-0` and `notes.weekly.*`; `*` alone covers everything).
  */
-function isBookkeepingKind(kind: string): boolean {
-  return kind === classifyKey(KIND_DEFAULTS_KEY).family || kind === 'reports.sub.*';
+export function kindCovers(kind: string, family: string): boolean {
+  if (kind === family) return true;
+  return kind.endsWith('*') && family.startsWith(kind.slice(0, -1));
+}
+
+/** The default that counts for a family: the family's own, or else the longest kind that covers it. */
+export function defaultFor(family: string, defaults: KindDefault[]): KindDefault | null {
+  let best: KindDefault | null = null;
+  for (const d of defaults) {
+    if (d.kind === family) return d;
+    if (kindCovers(d.kind, family) && (!best || d.kind.length > best.kind.length)) best = d;
+  }
+  return best;
+}
+
+/** A counter or a date at the end of a record's name: `meeting-0`, `standup-2026-12-05`, `invoice_17`. */
+const TRAILING_NUMBERS = /(?:[-_]\d+)+$/;
+
+/**
+ * The kind a family is listed under while no default covers it. A family that already stands for many
+ * records (`crews.writer.*`) is its own kind. A family that is ONE record's whole key is grouped with
+ * its siblings, because the key families (utils/key-family.ts) split a two-part key per record: a
+ * counter or a date at the end of the name becomes `*` (`notes.meeting-0` and `notes.meeting-1` are
+ * `notes.meeting-*`), and a name without one is listed under what stands before its last part
+ * (`context.holiday` under `context.*`). A one-part key stays as it is.
+ */
+export function suggestedKind(family: string): string {
+  if (family.endsWith('*')) return family;
+  const cut = Math.max(family.lastIndexOf('.'), family.lastIndexOf('/'));
+  const last = family.slice(cut + 1);
+  const stem = last.replace(TRAILING_NUMBERS, '');
+  // The separator before the first number stays, so the kind covers the families it was made from.
+  if (stem && stem !== last) return `${family.slice(0, cut + 1)}${stem}${last[stem.length]}*`;
+  return cut > 0 ? `${family.slice(0, cut + 1)}*` : family;
 }
 
 export interface KindDefault {
   kind: string;
+  /** What the person calls this kind of result ("Meeting notes"), when the record says. */
+  label?: string;
   minutes: number;
   /** Who set the number, as the record says: the AI's proposal, or the person. */
   setBy: 'ai' | 'owner';
@@ -103,11 +149,16 @@ export function parseKindDefaults(value: unknown, updatedAt: string | null): Kin
       out.problems.push(`${kind}: minutes is a number above 0 and at most ${MAX_MINUTES}`);
       continue;
     }
+    if (isReportSettingsFamily(kind)) {
+      out.problems.push(`${kind}: the reports' own settings records count no time; the entry is not read`);
+      continue;
+    }
     if (e.set_by !== undefined && e.set_by !== 'ai' && e.set_by !== 'owner') {
       out.problems.push(`${kind}: set_by is "ai" or "owner"; read as "ai"`);
     }
     out.kinds.push({
       kind, minutes,
+      ...(typeof e.label === 'string' && e.label.trim() ? { label: e.label.trim().slice(0, 80) } : {}),
       setBy: e.set_by === 'owner' ? 'owner' : 'ai',
       setAt: typeof e.set_at === 'string' && ISO_DAY.test(e.set_at) ? e.set_at.slice(0, 10) : fallbackDay,
       ...(typeof e.note === 'string' && e.note.trim() ? { note: e.note.trim().slice(0, 300) } : {}),
@@ -159,7 +210,12 @@ export interface GoalTime {
 }
 
 export interface KindTime {
+  /** The default's kind as the record names it: a key family, or a start of one ending in `*`. */
   kind: string;
+  /** What the person calls this kind, when the record says. */
+  label?: string;
+  /** How many key families with results in the span this default covered. */
+  families: number;
   minutes_each: number;
   set_by: 'ai' | 'owner';
   set_at: string | null;
@@ -175,6 +231,17 @@ export interface KindTime {
   minutes: number;
 }
 
+/** Results that count no time because no default covers them, grouped by suggestedKind. */
+export interface KindWithoutDefault {
+  /** The kind a default would name to cover them. */
+  kind: string;
+  /** Results of the kind standing in the span, outside a goal with a baseline. */
+  standing: number;
+  /** How many key families are grouped here, and one of them as the example. */
+  families: number;
+  example: string;
+}
+
 /** One person's counted time in a span, before it is worded for them or added into the node's sum. */
 export interface OwnerTime {
   hasGoalBaseline: boolean;
@@ -185,7 +252,7 @@ export interface OwnerTime {
   goals: GoalTime[];
   kinds: KindTime[];
   /** Kinds with standing results and no default. */
-  withoutDefault: Array<{ kind: string; standing: number }>;
+  withoutDefault: KindWithoutDefault[];
   /** Minutes that belong to one kind: its default's, and those of goals counted per result. */
   byKind: Map<string, { goals: number; kinds: number }>;
 }
@@ -245,35 +312,39 @@ export async function ownerTime(
     out.goals.push({ goal_id: goal.id, title: goal.title, per: b.per, minutes_each: b.minutes, counted, minutes });
   }
 
-  const byKind = new Map(defaults.kinds.map(d => [d.kind, d]));
-  const seen = new Set<string>();
-  for (const [kind, c] of counts) {
-    seen.add(kind);
+  // One row per default, so a default whose kind had no result in the span is still shown and the
+  // person sees every number they keep. A default covers every family its kind fits (defaultFor).
+  const rows = new Map<string, KindTime>(defaults.kinds.map(d => [d.kind, {
+    kind: d.kind, ...(d.label ? { label: d.label } : {}), families: 0,
+    minutes_each: d.minutes, set_by: d.setBy, set_at: d.setAt, ...(d.note ? { note: d.note } : {}),
+    made: 0, rejected: 0, under_goal: 0, counted: 0, minutes: 0,
+  }]));
+  const open = new Map<string, KindWithoutDefault>();
+  for (const [family, c] of counts) {
+    // The reports' own settings records are not results (report-settings-keys.ts).
+    if (isReportSettingsFamily(family)) continue;
     const standing = Math.max(0, c.made - c.rejected);
-    const under = Math.min(standing, underGoal.get(kind) ?? 0);
+    const under = Math.min(standing, underGoal.get(family) ?? 0);
     const counted = standing - under;
-    const d = byKind.get(kind);
-    if (!d) {
-      if (counted > 0 && !isBookkeepingKind(kind)) out.withoutDefault.push({ kind, standing: counted });
+    const d = defaultFor(family, defaults.kinds);
+    const row = d ? rows.get(d.kind) : undefined;
+    if (!d || !row) {
+      if (counted <= 0) continue;
+      const kind = suggestedKind(family);
+      const o = open.get(kind) ?? { kind, standing: 0, families: 0, example: family };
+      o.standing += counted; o.families++;
+      open.set(kind, o);
       continue;
     }
     const minutes = round1(d.minutes * counted);
     out.kindMinutes += minutes;
     out.kindMinutesBy[d.setBy] += minutes;
-    if (minutes) kindOf(kind).kinds += minutes;
-    out.kinds.push({
-      kind, minutes_each: d.minutes, set_by: d.setBy, set_at: d.setAt, ...(d.note ? { note: d.note } : {}),
-      made: c.made, rejected: c.rejected, under_goal: under, counted, minutes,
-    });
+    if (minutes) kindOf(family).kinds += minutes;
+    row.families++; row.made += c.made; row.rejected += c.rejected; row.under_goal += under;
+    row.counted += counted; row.minutes = round1(row.minutes + minutes);
   }
-  // A default whose kind had no result in the span is still shown, so the person sees every number they keep.
-  for (const d of defaults.kinds) {
-    if (seen.has(d.kind)) continue;
-    out.kinds.push({
-      kind: d.kind, minutes_each: d.minutes, set_by: d.setBy, set_at: d.setAt, ...(d.note ? { note: d.note } : {}),
-      made: 0, rejected: 0, under_goal: 0, counted: 0, minutes: 0,
-    });
-  }
+  out.kinds = [...rows.values()];
+  out.withoutDefault = [...open.values()];
   out.kinds.sort((a, b) => b.minutes - a.minutes || a.kind.localeCompare(b.kind));
   out.withoutDefault.sort((a, b) => b.standing - a.standing || a.kind.localeCompare(b.kind));
   out.goalMinutes = round1(out.goalMinutes);
@@ -308,7 +379,7 @@ export interface TimeSaved {
   goals: GoalTime[];
   kinds: KindTime[];
   /** Kinds with standing results and no default: what the person's AI can propose a number for. */
-  without_default: Array<{ kind: string; standing: number }>;
+  without_default: KindWithoutDefault[];
 }
 
 function sayOwn(basis: TimeBasis, t: OwnerTime, d: TimeSaved['defaults']): string {
@@ -465,4 +536,4 @@ export async function readNodeTimeSaved(
 }
 
 /** The sentence the report's `rules` carry about how time is counted. */
-export const TIME_RULE = `results an AI made in the span, minus those deleted within ${REJECTION_WINDOW_DAYS} days (a deletion counts on the day it happened); a result delivered to a goal that has a baseline is counted by that baseline, any other by the default minutes of its kind (the family in by_family) in the person's record ${KIND_DEFAULTS_KEY}; a kind without a default counts no time`;
+export const TIME_RULE = `results an AI made in the span, minus those deleted within ${REJECTION_WINDOW_DAYS} days (a deletion counts on the day it happened); a result delivered to a goal that has a baseline is counted by that baseline, any other by the default minutes of its kind in the person's record ${KIND_DEFAULTS_KEY}, where a kind is a family of by_family or a start of one ending in * (notes.* covers every family that starts with notes.), and the longest kind that fits counts; a result no kind covers counts no time; the reports' own settings records (${KIND_DEFAULTS_KEY}, reports.sub.*) are not results`;

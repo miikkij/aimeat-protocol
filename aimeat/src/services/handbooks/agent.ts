@@ -434,12 +434,16 @@ what the numbers are based on.
 
 **The time AI saved.** The value report's \`time_saved\` counts minutes over the period from two sources and
 says how much comes from each: the baselines of goals, and the person's default minutes per kind of result
-for work that has no goal (a kind is a \`family\` of \`by_family\`). \`minutes: null\` with basis \`none\` means
+for work that has no goal. A kind is a \`family\` of \`by_family\`, or a start of one ending in \`*\`:
+\`notes.meeting-*\` covers \`notes.meeting-0\` and \`notes.meeting-1\`, \`notes.*\` everything that starts with
+\`notes.\`, and the longest kind that fits a result counts. \`minutes: null\` with basis \`none\` means
 nothing is set to count from: say that, never "zero saved". \`without_default\` lists the kinds that have
-results and no number yet. Propose those numbers once: see what the results of each kind are, estimate how
-long one takes the person by hand, tell the person your numbers in a sentence, and write ONE record with
-\`aimeat_memory_write\`, key \`value.baseline.kinds\`, \`owner_scope: true\`: { kinds: { "<kind>": { minutes,
-set_by: "ai", set_at: "YYYY-MM-DD", note? } } }. They count at once, nobody approves them first, and every
+results and no number yet, already grouped (\`kind\` is the name to use, \`example\` one family in it). Propose
+those numbers once: see what the results of each kind are, estimate how long one takes the person by hand,
+tell the person your numbers in a sentence, and write ONE record with
+\`aimeat_memory_write\`, key \`value.baseline.kinds\`, \`owner_scope: true\`: { kinds: { "<kind>": { label, minutes,
+set_by: "ai", set_at: "YYYY-MM-DD", note? } } }. \`label\` is what the person calls that kind of result, in
+their language ("Meeting notes"): the Reports page shows it in place of the kind. They count at once, nobody approves them first, and every
 report shows their date and how many are your proposals. When the person gives a number of their own, read
 the record, set that kind to their minutes with \`set_by: "owner"\` and today's date, keep the other kinds, and
 write the whole record back. Leave a kind that has a number alone unless the person asks, and never change a

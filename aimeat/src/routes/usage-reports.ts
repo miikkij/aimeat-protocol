@@ -100,7 +100,7 @@ export function usageReportsRouter(config: AimeatConfig, storage: Storage): Rout
         })),
       },
       // The person's default minutes per kind of result, which the value report counts time from.
-      time_defaults: { key: KIND_DEFAULTS_KEY, shape: '{ kinds: { "<kind>": { minutes, set_by: "ai" | "owner", set_at: "YYYY-MM-DD", note? } } }' },
+      time_defaults: { key: KIND_DEFAULTS_KEY, shape: '{ kinds: { "<kind>": { label?, minutes, set_by: "ai" | "owner", set_at: "YYYY-MM-DD", note? } } }; a kind is a family of the value report\'s by_family or a start of one ending in * (notes.* covers every family that starts with notes.)' },
     }));
   });
 
