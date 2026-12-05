@@ -28410,6 +28410,7 @@
   "profile.workflows.cover.startsAtOnce": "starts at once",
   "profile.workflows.cover.gateWords": "Asks you: {q}",
   "profile.workflows.cover.needs": "Needs: {what}.",
+  "profile.workflows.cover.onlyWhen": "Runs only when {what}.",
   "profile.workflows.cover.noInputNeeded": "Needs nothing to start.",
   "profile.workflows.cover.producedWhen": "Produced when {what}.",
   "profile.workflows.cover.writesKey": "Writes {key}.",

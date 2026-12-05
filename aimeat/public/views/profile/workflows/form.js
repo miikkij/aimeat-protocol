@@ -12,6 +12,7 @@
  * @structure renderForm · basics · varsBlock · stepFold · offerWords · endFold
  * @usage import { renderForm } from './form.js';
  * @version-history
+ *   v1.14.0 — 2026-12-05 — A save through the form keeps what the form does not draw: a step's `when`, its own output check, an input gate written as a signal, and the definition's maxCostUsd and resume. Before this a save dropped them, which changed what the workflow does.
  *   v1.13.3 — 2026-11-28 — The head's improve prompt and the rail's chat prompt copy under
  *     common.copyForAi ("Copy the prompt for your AI"), the one name of a prompt copy.
  *   v1.13.2 — 2026-10-19 — A step's agent picker shows each agent's shown name (agentLabel), in alphabetical order.
@@ -278,8 +279,14 @@ function formFieldsOf(def) {
       after: s.after || [], noInput: s.required_to_function === 'none', timeoutMin: s.timeout_min ?? (s.action?.kind === 'human-input' ? 1440 : 60),
       retryMax: s.retry?.max || 0, backoffMin: s.retry?.backoff_min || 5, action: s.action && s.action.kind !== 'agent' ? s.action : null,
       offerKeys: '',
+      // What the form does not draw is carried through a save as it was: the step's condition, its own
+      // output check and an input gate written as a signal. Dropping them changed what the step does.
+      when: s.when || null, successSignal: s.success_signal || null,
+      inputSignal: s.required_to_function && s.required_to_function !== 'none' ? s.required_to_function : null,
     })),
     notify: !!def?.notify_on_finish, skipDone: !!def?.skip_done, fresh: !!def?.fresh, parallel: !!def?.parallel, llm: !!def?.llm?.approved,
+    // Carried through a save too: the run's spending limit and the resume policy have no field here.
+    maxCostUsd: typeof def?.maxCostUsd === 'number' ? def.maxCostUsd : null, resume: !!def?.resume,
   };
 }
 
@@ -300,11 +307,15 @@ export function defOf(f) {
       ...(s.action ? { action: s.action } : { agent: s.agent, offer: s.offer }),
       ...(s.after?.length ? { after: s.after } : {}),
       description: s.description || s.id,
-      ...(s.noInput && !s.action ? { required_to_function: 'none' } : {}),
+      ...(s.noInput && !s.action ? { required_to_function: 'none' } : s.inputSignal ? { required_to_function: s.inputSignal } : {}),
+      ...(s.successSignal ? { success_signal: s.successSignal } : {}),
+      ...(s.when ? { when: s.when } : {}),
       ...(Number(s.retryMax) > 0 && !s.action ? { retry: { max: Number(s.retryMax), backoff_min: Number(s.backoffMin) || 5 } } : {}),
       timeout_min: Number(s.timeoutMin) || 60,
     })),
     on_step_fail: 'inspect',
+    ...(typeof f.maxCostUsd === 'number' ? { maxCostUsd: f.maxCostUsd } : {}),
+    ...(f.resume ? { resume: true } : {}),
     ...(f.notify ? { notify_on_finish: true } : {}),
     ...(f.skipDone ? { skip_done: true } : {}),
     ...(f.fresh ? { fresh: true } : {}),

@@ -29177,6 +29177,7 @@
   "profile.workflows.cover.startsAtOnce": "alkaa heti",
   "profile.workflows.cover.gateWords": "Kysyy sinulta: {q}",
   "profile.workflows.cover.needs": "Tarvitsee: {what}.",
+  "profile.workflows.cover.onlyWhen": "Ajetaan vain, kun {what}.",
   "profile.workflows.cover.noInputNeeded": "Ei tarvitse mitään alkaakseen.",
   "profile.workflows.cover.producedWhen": "Tuotti, kun {what}.",
   "profile.workflows.cover.writesKey": "Kirjoittaa avaimen {key}.",

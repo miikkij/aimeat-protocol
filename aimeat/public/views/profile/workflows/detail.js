@@ -174,12 +174,15 @@ export function stepItem(ctx, step, i, resolved, runStep) {
   const after = step.after?.length ? c('afterSteps', { steps: step.after.join(', ') }) : c('startsAtOnce');
   const inputWords = step.action?.kind === 'human-input' ? c('gateWords', { q: step.action.question?.prompt || '' }) : input && input !== 'none' ? c('needs', { what: signalWords(input) }) : c('noInputNeeded');
   const outputWords = resolved?.success_signal ? c('producedWhen', { what: signalWords(resolved.success_signal) }) : '';
+  // A step with a condition runs only when it holds; said first, because it decides whether the rest applies.
+  const when = step.when || resolved?.when;
+  const whenWords = when ? `${c('onlyWhen', { what: signalWords(when) })} ` : '';
   const state = runStep?.state;
   const observed = runStep?.outputObserved || runStep?.inputObserved;
   const obs = observed ? ctx.observedWords(observed) : '';
   return {
     key: step.id, num: String(i + 1).padStart(2, '0'), title: stepTitle(step), sub: `${step.id} · ${who}`,
-    lines: [`${after}. ${inputWords} ${outputWords}`, ctx.showKeys && resolved?.deliverableKey ? { text: c('writesKey', { key: resolved.deliverableKey }), code: true } : null],
+    lines: [`${after}. ${whenWords}${inputWords} ${outputWords}`, ctx.showKeys && resolved?.deliverableKey ? { text: c('writesKey', { key: resolved.deliverableKey }), code: true } : null],
     state: state ? { word: stepWord(state), tone: toneStatus(stepTone(state)) } : { word: c('notRunYet'), tone: 'off' },
     notes: state ? [obs, runStep?.attempt ? c('attemptsN', { n: runStep.attempt + 1 }) : null] : [],
   };
