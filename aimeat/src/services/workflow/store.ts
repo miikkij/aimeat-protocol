@@ -19,6 +19,10 @@
  *   - buildBlueprint — derived structural graph (nodes + edges + keys touched)
  * @usage import { saveWorkflow, getWorkflow, buildBlueprint } from '../workflow/store.js';
  * @version-history
+ *   2026-12-05 — Workspace workflows: validateWorkflow takes the workspace and applies the team rules
+ *     (team-rules.ts: a doer on every step, keys inside the workspace, no llm leaf), resolves an agent step's
+ *     offer under the member the step names, and lets such a step stand on its own success_signal. saveWorkflow
+ *     takes the node-set `scope` and refuses a save without it over an installed copy (`teamOwned`).
  *   2026-12-05 — saveWorkflow writes the definition trackable, so storage keeps the version each save replaces
  *     (def-versions.ts), answers the version it wrote, and takes `expectedVersion`: given, a save over
  *     another version is refused with `conflict`.
@@ -98,9 +102,10 @@ import { scheduleIntervalRefusal } from '../schedule/load-limits.js';
 import { deleteRunSummary } from './run-retention.js';
 import { DEF_VERSIONS_KEEP } from './def-versions.js';
 import { logger } from '../../utils/logger.js';
+import { teamStepErrors, teamKeyErrors, personalStepErrors, type TeamWhere } from './team-rules.js';
 import {
   WorkflowDefInputSchema, WORKFLOW_ID_RE,
-  type WorkflowDef, type WorkflowDefInput, type WorkflowStep, type WorkflowRun, type Signal,
+  type WorkflowDef, type WorkflowDefInput, type WorkflowStep, type WorkflowRun, type WorkflowScope, type Signal,
 } from '../../models/workflow-schemas.js';
 
 // ── memory keys ────────────────────────────────────────────────────────────────
@@ -252,6 +257,13 @@ function mayNameReservedKey(pattern: string): boolean {
     || SERVER_WRITTEN_KEY_PREFIXES.some(p => p.startsWith(head));
 }
 
+/** The record keys a step's own action names (what it reads, writes or shows). */
+function actionKeys(a: NonNullable<WorkflowStep['action']>): Array<string | undefined> {
+  if (a.kind === 'ai') return [a.prompt_key, a.result_to_key, a.audio_key, ...(a.input_keys ?? [])];
+  if (a.kind === 'human-input') return [a.answer_to_key, a.reviews_key, a.about_key];
+  return [];
+}
+
 /** The key or key_glob of every `llm` leaf in a signal tree: the records the node's model is shown. */
 function llmLeafKeys(signal: Signal | 'none' | undefined): string[] {
   if (!signal || signal === 'none') return [];
@@ -325,8 +337,13 @@ export interface ValidationResult { ok: boolean; errors: string[]; resolved?: Re
 
 export async function validateWorkflow(
   storage: Storage, config: AimeatConfig, ownerName: string, input: WorkflowDefInput,
+  /** Given for a workspace workflow: its workspace. The team rules then apply (team-rules.ts). */
+  where?: TeamWhere,
 ): Promise<ValidationResult> {
   const errors: string[] = [];
+  // Every key a step's checks and writes name, for the workspace rule at the end.
+  const named: Array<{ step: string; key: string }> = [];
+  const name = (step: string, keys: Array<string | undefined>): void => { for (const key of keys) if (key) named.push({ step, key }); };
 
   // 1. unique step ids
   const seen = new Set<string>();
@@ -348,6 +365,9 @@ export async function validateWorkflow(
   }
   // 3c. What a trigger must say for its event to be able to arrive (workflow-event.ts).
   errors.push(...triggerErrors(input.trigger, input.parallel));
+
+  // 3d. Who does a step: a workspace workflow names a doer on each, a personal one on none.
+  errors.push(...(where ? teamStepErrors(input, where) : personalStepErrors(input)));
 
   // 4. offer resolution (workflow-compatibility) + 5. declared-var coverage
   // Built-in run-scoping vars are always available to key templates without declaration (the engine
@@ -476,18 +496,51 @@ export async function validateWorkflow(
       for (const v of collectVarRefs(keys)) {
         if (!declaredVars.has(v)) errors.push(`step "${step.id}": signal references undeclared var "{${v}}"`);
       }
+      name(step.id, [...keys, ...actionKeys(a)]);
+      continue;
+    }
+    // A workspace workflow's agent step may stand without an offer: the offer's checks read the
+    // agent's own keyspace, and a workspace workflow's checks read the workspace, so the step
+    // carries its own. team-rules.ts has already said what such a step lacks.
+    if (where && !step.offer) {
+      const agent = typeof step.agent === 'string' ? step.agent : undefined;
+      if (!agent || !step.success_signal) continue;
+      const own = collectSignalKeys(step.success_signal);
+      resolved.push({
+        stepId: step.id, agents: [agent], offerId: '',
+        success_signal: step.success_signal,
+        required_to_function: step.required_to_function ?? 'none',
+        when: step.when,
+        deliverableKey: own.find(k => !k.includes('*')),
+      });
+      const keys = [...own, ...collectSignalKeys(step.required_to_function === 'none' ? undefined : step.required_to_function), ...collectSignalKeys(step.when)];
+      for (const v of collectVarRefs(keys)) {
+        if (!declaredVars.has(v)) errors.push(`step "${step.id}": signal references undeclared var "{${v}}"`);
+      }
+      name(step.id, keys);
       continue;
     }
     if (!step.agent || !step.offer) {
       errors.push(`step "${step.id}": an agent step requires both "agent" and "offer"`);
       continue;
     }
-    const r = await resolveStep(storage, config, ownerName, step);
+    // The agent is the doer's: in a workspace workflow the member the step names, else the owner.
+    const r = await resolveStep(storage, config, where && step.by?.owner ? step.by.owner : ownerName, step);
     if ('error' in r) { errors.push(r.error); continue; }
     resolved.push(r.resolved);
     const keys = [...collectSignalKeys(r.resolved.success_signal), ...collectSignalKeys(r.resolved.required_to_function), ...collectSignalKeys(r.resolved.when)];
     for (const v of collectVarRefs(keys)) {
       if (!declaredVars.has(v)) errors.push(`step "${step.id}": signal references undeclared var "{${v}}"`);
+    }
+    name(step.id, keys);
+  }
+
+  // 5b. A workspace workflow stays inside its workspace, and no model judges its checks: the judge
+  // spends one account's AI, and a workspace check has no account of its own.
+  if (where) {
+    errors.push(...teamKeyErrors(named, where));
+    if (input.steps.some(s => collectSignalKeysHasLlm(s.success_signal) || collectSignalKeysHasLlm(s.required_to_function) || collectSignalKeysHasLlm(s.when))) {
+      errors.push('a workspace workflow\'s checks are deterministic: an llm leaf spends one account\'s AI, and a check belongs to no member. Use an ai step, which names the member whose AI runs it');
     }
   }
 
@@ -520,6 +573,8 @@ export interface SaveResult {
   version?: number;
   /** Not saved: the caller named the version it had read, and the definition is at another one now. */
   conflict?: { currentVersion: number };
+  /** Not saved: the id is the installed copy of a workspace workflow, which its workspace changes. */
+  teamOwned?: WorkflowScope;
 }
 
 /**
@@ -542,7 +597,7 @@ export async function saveWorkflow(
   storage: Storage, config: AimeatConfig, ownerGhii: string, ownerName: string,
   id: string, body: unknown, createdBy: string, caller?: WorkflowCaller,
   /** `expectedVersion`: the version the caller read. Given, a save over another version is refused (0 = it must not exist yet). */
-  opts: { expectedVersion?: number } = {},
+  opts: { expectedVersion?: number; scope?: WorkflowScope } = {},
 ): Promise<SaveResult> {
   if (!WORKFLOW_ID_RE.test(id)) return { ok: false, errors: [`invalid workflow id "${id}" — use a lowercase slug`] };
 
@@ -583,12 +638,18 @@ export async function saveWorkflow(
     return { ok: false, errors: ['a step uses an `llm` signal leaf — set llm.approved=true to consent to node-LLM use'] };
   }
 
-  const v = await validateWorkflow(storage, config, ownerName, input);
+  const v = await validateWorkflow(storage, config, ownerName, input, opts.scope);
   if (!v.ok) return { ok: false, errors: v.errors };
 
   const now = new Date().toISOString();
   const existing = await storage.getMemory(ownerGhii, defKey(id));
   const prior = existing?.value as WorkflowDef | undefined;
+  // The installed copy of a workspace workflow changes only when its workspace record is published
+  // (team-store.ts, which passes the scope). A personal save over it would change what runs for
+  // the whole workspace without the workspace's rules.
+  if (prior?.scope && !opts.scope) {
+    return { ok: false, teamOwned: prior.scope, errors: [`"${id}" is the installed copy of the workspace workflow "${prior.scope.id}". Change it in its workspace: save a draft there and publish it.`] };
+  }
   // A scheduled trigger is a schedule: a new time asks the shortest gap between runs, as a schedule's
   // does (services/schedule/load-limits.ts). The time the workflow already has is not asked.
   const priorTrigger = prior?.trigger;
@@ -617,6 +678,7 @@ export async function saveWorkflow(
     // The principal this save puts in force, which a run the trigger starts answers to
     // (trigger-authority.ts). From the session, never from the body.
     ...(caller ? { savedBy: saverFromCaller(caller, ownerGhii) } : {}),
+    ...(opts.scope ? { scope: opts.scope } : {}),
     createdBy: prior?.createdBy ?? createdBy,
     createdAt: prior?.createdAt ?? now,
     updatedAt: now,

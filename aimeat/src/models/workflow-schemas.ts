@@ -81,6 +81,9 @@
  *   v1.20.1 — 2026-10-27 — Every string field has a length limit from models/input-limits.ts (wish wish-sy-tteiden-validointi-pituusrajat-ja-roskan-torjunta-palveli).
  *   v1.21.0 — 2026-12-05 — WorkflowStep.when (the step is part of the run only when it holds), the
  *     step state `not-taken`, WorkflowRunStep.whenObserved and ResolvedStepSignals.when.
+ *   v1.22.0 — 2026-12-05 — Workspace workflows: a step's doer (`by`), a question's `escalate`, `work`
+ *     and `about_key`, the node-set `scope` on an installed definition, the step state `waiting-doer`,
+ *     and on a run its starter and its event lines.
  */
 import { z } from 'zod';
 import { INPUT_LIMITS } from './input-limits.js';
@@ -141,7 +144,18 @@ export type WorkflowStepAction =
   // humanInvolvement to 'editorial-control', because it is the only place where a named person reads
   // the substance and can reject it. A step that merely asks "publish now?" must not set it —
   // clicking publish is not review, and a false editorial-control claim is worse than none.
-  | { kind: 'human-input'; question: WorkflowHumanQuestion; answer_to_key?: string; reviews_key?: string; on_timeout?: 'fail' | 'skip' | 'default'; default_option?: string }
+  // escalate (a workspace workflow only): when the person the step names has not answered in
+  // `after_min` minutes the question goes to `to` as well, once; the step's timeout still ends it.
+  // work: what kind of work the question is for the person (choose one, approve, answer in words,
+  // do something and say it is done, provide a value); the page and the notification word it by this.
+  // about_key: the record the question is about, which the person sees beside the question.
+  | {
+      kind: 'human-input'; question: WorkflowHumanQuestion; answer_to_key?: string; reviews_key?: string;
+      on_timeout?: 'fail' | 'skip' | 'default'; default_option?: string;
+      escalate?: { after_min: number; to: StepDoer };
+      work?: HumanWorkKind;
+      about_key?: string;
+    }
   // extension: run one of the OWNER'S OWN extension actions on the server, in the QuickJS sandbox,
   // with no agent session and no model call. It is the deterministic half of a pipeline — fetch,
   // normalise, hash, write a file — next to the agent steps that do the interpreting.
@@ -308,6 +322,27 @@ export type WorkflowStepAction =
       retention_policy?: { keep: number; unit: string };
     };
 
+/**
+ * Who does a step of a workspace workflow: a member by account name, or whoever holds a role in the
+ * organism. An agent step and an ai step name a member (the agent is that member's agent, the model
+ * call runs on that member's AI account); a question names a member or a role.
+ */
+export interface StepDoer { owner?: string; role?: 'admin' | 'member' }
+
+/** What a question asks of the person, in the words the page uses for it. */
+export type HumanWorkKind = 'choose' | 'approve' | 'answer' | 'do' | 'provide';
+
+/**
+ * Where a workspace workflow belongs. The node sets it when a workspace record of the workflow is
+ * published (services/workflow/team-store.ts); no save takes it from a request. `id` is the
+ * workflow's id in the workspace, `version` the published version of that record, `publishedBy`
+ * the member whose engine keyspace holds the installed definition and its runs.
+ */
+export interface WorkflowScope { organism: string; ws: string; id: string; version: number; publishedBy: string }
+
+/** One line of what happened in a run of a workspace workflow, for its members to read. */
+export interface WorkflowRunEvent { at: string; what: string; step?: string; who?: string; note?: string }
+
 export interface WorkflowStep {
   id: string;                         // stable; marks "what happened where" per run
   agent?: string | string[];         // a list = parallel fan within one step (agent steps only)
@@ -323,6 +358,8 @@ export interface WorkflowStep {
    * and stays a failure.
    */
   when?: Signal;
+  /** The doer, in a workspace workflow only; a personal workflow's steps are the owner's own. */
+  by?: StepDoer;
   retry?: { max: number; backoff_min: number };
   /** Max minutes to WAIT for this step's success signal before declaring it timed-out. A step may
    *  legitimately run for many minutes; this only bounds how long we wait for its output. Default 60. */
@@ -449,6 +486,8 @@ export interface WorkflowDef {
    * work:request for an agent step; absent is 1, a save before 2026-09-25, whose agent steps stay free.
    */
   authority?: number;
+  /** Set by the node on a workspace workflow's installed definition; absent on a personal one. */
+  scope?: WorkflowScope;
   createdBy: string;                  // GAII/GHII of the author (audit)
   createdAt: string;
   updatedAt: string;
@@ -466,7 +505,11 @@ export type StepState =
   // not-taken: the step's `when` did not hold, or every step it comes after was not taken. Terminal
   // and no failure: a run whose other steps are green ends done. `skipped` stays what it was, a step
   // that did not run because a step before it failed.
-  | 'not-taken';
+  | 'not-taken'
+  // waiting-doer: a step of a workspace workflow whose doer may not do it now (the member has not
+  // allowed it, declined, withdrew, or left the organism). Non-terminal: the run stays
+  // 'waiting-step', the other steps go on, and the step starts when a doer may do it.
+  | 'waiting-doer';
 
 export interface WorkflowRunStep {
   state: StepState;
@@ -502,7 +545,18 @@ export interface WorkflowRunStep {
     askedAt: string;
     answeredAt?: string;
     answer?: { picks: string[]; pick: string; other?: string; by: string };
+    /** A workspace workflow's question: the account names that may answer it now. */
+    to?: string[];
+    /** The role the question was put to, when the step names a role. */
+    role?: 'admin' | 'member';
+    /** When the question also went to the step's `escalate.to`, and who it was first put to. */
+    escalatedAt?: string;
+    escalatedFrom?: string[];
   };
+  /** A workspace workflow's step: the member it was given to (and that member's agent, for an agent step). */
+  doer?: { owner: string; agent?: string };
+  /** Why the step waits for a doer, since when, and which member's answer it waits for. */
+  waitingDoer?: { reason: 'not-allowed' | 'declined' | 'withdrawn' | 'expired' | 'changed' | 'not-member' | 'nobody'; owner?: string; since: string };
   /**
    * What this step's own model calls cost, in US dollars, as the node recorded them: an ai step's
    * completions, a retry's added on, and a call that answered after the step was moved on. The run's
@@ -612,6 +666,10 @@ export interface WorkflowRun {
    * step, when, who asked, and the steps that went back to pending with it.
    */
   reruns?: Array<{ stepId: string; at: string; by: string; reset: string[] }>;
+  /** A workspace workflow's run: the member who started it by hand; absent when a trigger did. */
+  startedBy?: string;
+  /** A workspace workflow's run: what happened, oldest first, at most 200 lines (services/workflow/team-run.ts). */
+  events?: WorkflowRunEvent[];
   startedAt: string;
   endedAt?: string;
 }
@@ -635,6 +693,12 @@ const WorkflowVarSchema = z.object({
 
 // A step's action: absent ⇒ the default agent-dispatch (back-compat). The two ecosystem kinds push
 // to / invoke a GEAI over the tunnel and complete on the reply (onPushTerminal), never an agent task.
+/** A doer names a member or a role, never both and never neither. */
+const StepDoerSchema = z.object({
+  owner: z.string().min(1).max(100).regex(/^[a-z0-9][a-z0-9_.-]*$/i, 'owner is an account name').optional(),
+  role: z.enum(['admin', 'member']).optional(),
+}).strict().refine(d => (d.owner ? 1 : 0) + (d.role ? 1 : 0) === 1, 'a doer names one member (owner) or one role');
+
 const WorkflowStepActionSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('agent') }),
   // A prompt run on the owner's own model, here on the node (workflow-ai-step.ts).
@@ -669,6 +733,9 @@ const WorkflowStepActionSchema = z.discriminatedUnion('kind', [
     reviews_key: z.string().min(1).max(400).optional(),
     on_timeout: z.enum(['fail', 'skip', 'default']).optional(),
     default_option: z.string().min(1).max(64).optional(),
+    escalate: z.object({ after_min: z.number().int().min(1).max(10080), to: StepDoerSchema }).strict().optional(),
+    work: z.enum(['choose', 'approve', 'answer', 'do', 'provide']).optional(),
+    about_key: z.string().min(1).max(400).optional(),
   }),
   z.object({
     kind: z.literal('extension'),
@@ -755,6 +822,7 @@ const WorkflowStepSchema = z.object({
   required_to_function: z.union([SignalSchema, z.literal('none')]).optional(),
   success_signal: SignalSchema.optional(),
   when: SignalSchema.optional(),
+  by: StepDoerSchema.optional(),
   retry: RetrySchema.optional(),
   timeout_min: z.number().int().min(1).max(10080).optional(), // minutes to wait for the signal; default 60 (engine), max 7 days
   action: WorkflowStepActionSchema.optional(),

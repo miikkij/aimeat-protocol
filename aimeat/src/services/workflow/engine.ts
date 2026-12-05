@@ -130,6 +130,8 @@
  *   v1.30.0 — 2026-12-05 — A run records the version of the definition it started with (WorkflowRun.defVersion, def-versions.ts).
  *   v1.29.0 — 2026-12-05 — When a run or a check ends, persist folds the workflow's old runs into summary lines,
  *     at most a few at a time (run-retention.ts).
+ *   v1.30.0 — 2026-12-05 — Workspace workflows: startRun validates under the definition's scope, refuses a
+ *     sandbox run of a workspace workflow, and records the member who started the run.
  */
 import { randomUUID } from 'node:crypto';
 import type { AimeatConfig } from '../../config.js';
@@ -275,7 +277,12 @@ export class WorkflowEngine {
       if (refused) return { runId: refused.runId, skipped: true, refused: refused.reason };
     }
 
-    const v = await validateWorkflow(this.storage, this.config, ownerName, def);
+    // A sandbox run writes under a key prefix of the owner's own memory, and a workspace workflow
+    // writes workspace records, which have no such prefix.
+    if (def.scope && opts.mode === 'full-sandbox') {
+      return { error: ['a workspace workflow has no sandbox run: its steps write the workspace\'s own records. Check it without running (mode signals-only), or run it for real'] };
+    }
+    const v = await validateWorkflow(this.storage, this.config, ownerName, def, def.scope);
     if (!v.ok || !v.resolved) return { error: v.errors };
 
     // Overlap guard: ONE live run per workflow per owner, unless the definition says `parallel`. The
@@ -319,6 +326,7 @@ export class WorkflowEngine {
       status: 'running', steps, startedAt: now, aiCaller: await aiCallerForStart(this.storage, def, opts.caller),
       // Asked again before every dispatch (dispatch-authority.ts): the starter, or the trigger's saver.
       principal: runPrincipalAtStart(def, opts.caller, ownerGhii),
+      ...(def.scope && opts.startedBy ? { startedBy: opts.startedBy } : {}),
     };
 
     if (opts.mode === 'signals-only') {

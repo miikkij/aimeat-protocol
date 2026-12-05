@@ -15,6 +15,7 @@
  * @structure preflightWorkflow
  * @usage const p = await preflightWorkflow({ storage, config, engine }, ownerGhii, ownerName, id, vars, caller);
  * @version-history
+ *   v1.1.1 — 2026-12-05 — The definition is validated under its own scope, so a workspace workflow is judged by the team rules.
  *   v1.1.0 — 2026-10-20 — The caller is asked for the words a signals-only run costs, and the
  *     preflight run's aiCaller is that caller. The route was gated on workflow:read alone and passed
  *     no caller, so a principal holding it read the owner's records and spent the owner's AI, once
@@ -92,7 +93,7 @@ export async function preflightWorkflow(
       return { ok: false, errors: [refusal.message], denied: { needed: refusal.needed, message: refusal.message } };
     }
   }
-  const v = await validateWorkflow(storage, config, ownerName, def);
+  const v = await validateWorkflow(storage, config, ownerName, def, def.scope);
   if (!v.ok || !v.resolved) return { ok: false, errors: v.errors };
 
   // The same run object startRun builds, minus the persist: the eval context reads memory through it.

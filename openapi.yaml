@@ -73062,6 +73062,64 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/AimeatEnvelope' }
+  /v1/workflows/{id}/publish:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string }
+      - name: organism
+        in: query
+        required: true
+        description: The id of the organism whose workspace holds the workflow.
+        schema: { type: string }
+      - name: ws
+        in: query
+        required: true
+        description: The id of the workspace that holds the workflow.
+        schema: { type: string }
+    post:
+      operationId: publishWorkspaceWorkflow
+      summary: Publish a workspace workflow and take the published version into use
+      description: >
+        A workspace workflow is a record in its workspace's record space `workflow`. A member who may
+        write in the workspace saves a draft with `PUT /v1/workflows/{id}?organism=&ws=`, and a draft
+        runs nothing. This publishes the draft as the record's next version and installs that version
+        into the engine under the caller, who is from then on the member the workflow's runs are held
+        by and whom a failed run notifies. Only a manager of the workspace publishes: the
+        workspace's creator, or an admin or the creator of the organism. A version already published
+        with the workspace tools is installed as it is. `data` is `{ id, version, organism, ws,
+        holder, steps }`, with `moved_from` when another member held the workflow before. Each
+        agent step and ai step that names another member waits for that member to allow it.
+        Requires `workflow:write`. A personal workflow has no draft and is not published.
+      tags: [Workflows]
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: The version that is now installed
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AimeatEnvelope' }
+        '400':
+          description: >
+            `INVALID_INPUT`: the request names no workspace, or the definition breaks a rule of a
+            workspace workflow; `details.errors` lists each one.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AimeatEnvelope' }
+        '403':
+          description: >
+            `MANAGER_REQUIRED`: the caller is a member and not a manager of the workspace; the draft
+            stays saved.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AimeatEnvelope' }
+        '404':
+          description: No such workspace for this caller, or the workspace has no workflow with this id
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AimeatEnvelope' }
   /v1/workflows/{id}/runs/{runId}/steps/{stepId}/rerun:
     parameters:
       - name: id

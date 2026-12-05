@@ -7,6 +7,7 @@
  * @structure StartRunOpts · StartRunResult
  * @usage import type { StartRunOpts, StartRunResult } from './engine.js';
  * @version-history
+ *   v1.1.0 -- 2026-12-05 -- StartRunOpts.startedBy: the member who started a workspace workflow's run by hand.
  *   v1.0.1 -- 2026-10-25 -- StartRunResult: an empty `runId` with `refused` is a deactivated account's skipped trigger start (secaudit2026oct22).
  *   v1.0.0 — 2026-10-13 — Moved from engine.ts, plus StartRunOpts.event.
  */
@@ -25,6 +26,8 @@ export interface StartRunOpts {
   /** The event a trigger starts this run for. It becomes the run's `event_*` variables, and where
    *  the definition says `coalesce` it waits when a run is already in flight (workflow-event.ts). */
   event?: WorkflowEvent;
+  /** A workspace workflow's run started by hand: the account name of the member who started it. */
+  startedBy?: string;
 }
 
 /**

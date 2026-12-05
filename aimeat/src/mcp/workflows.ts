@@ -194,7 +194,7 @@ export function registerWorkflowTools(
       const stored = await readWorkflow(storage, ownerGhii, a.id);
       if (!stored) return err(`Workflow "${a.id}" not found`);
       const def = stored.def;
-      const v = await validateWorkflow(storage, config, owner, def);
+      const v = await validateWorkflow(storage, config, owner, def, def.scope);
       const blueprint = v.ok && v.resolved ? buildBlueprint(def, v.resolved) : { stale: true, errors: v.errors };
       // `reason` when the node ended a run itself or did not start it (a spending limit, a refused
       // trigger start), so the owner's AI can say why without a second call.

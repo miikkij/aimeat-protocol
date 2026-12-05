@@ -28,6 +28,10 @@
  *   import { workflowsRouter } from './routes/workflows.js';
  *   app.use(workflowsRouter(config, storage));
  * @version-history
+ *   2026-12-05 — A request that names a workspace (`?organism=&ws=`) is about that workspace's workflow: the
+ *     definition is listed, read, drafted, published (POST /:id/publish) and deleted in workflows-team.ts, and every
+ *     route on an installed workflow runs against the member who holds it, after the workspace's read or write rule.
+ *     A personal delete of an installed copy answers 409 WORKSPACE_WORKFLOW.
  *   2026-12-05 — GET /:id answers `version` beside the definition, PUT /:id takes `?expected_version=N` (409
  *     VERSION_CONFLICT when the definition is at another version), GET /:id/versions and /:id/versions/:version read
  *     the kept versions, and POST /:id/versions/:version/restore saves one again as the newest
@@ -103,6 +107,7 @@ import { preflightWorkflow } from '../services/workflow/preflight.js';
 import { computeHealth } from '../services/workflow/health.js';
 import { HUMAN_TIMEOUT_MIN_DEFAULT } from '../services/workflow/engine.js';
 import { WorkflowHumanAnswerSchema } from '../models/workflow-schemas.js';
+import { teamWorkflowRoutes, teamTargetOf } from './workflows-team.js';
 
 /** What the "Run as me" door says to anything that is not the account holder in person. */
 const RUN_AS_OWNER = 'This starts a workflow once on the account holder\'s own authority, so only they can press it. '
@@ -125,7 +130,17 @@ export function workflowsRouter(config: AimeatConfig, storage: Storage, schedule
 
   // Workflows belong to the owner (GHII), shared across all their agents. Resolve to the owner GHII
   // namespace for storage regardless of whether the caller is the owner or one of their agents.
-  const ownerGhiiOf = (req: Request): string => `${req.auth!.owner}@${config.nodeId}`;
+  // A request that names a workspace (?organism=&ws=) is about that workspace's workflow, which
+  // the engine holds under the member who published it (workflows-team.ts sets the target).
+  const ownerGhiiOf = (req: Request): string => teamTargetOf(req)?.holderGhii ?? `${req.auth!.owner}@${config.nodeId}`;
+  const ownerNameOf = (req: Request): string => teamTargetOf(req)?.holderName ?? req.auth!.owner;
+  /** The id the engine knows the workflow by: the request's own, or a workspace workflow's installed id. */
+  const idOf = (req: Request): string => teamTargetOf(req)?.installedId ?? (req.params.id as string);
+  /** A route of the workflow the request named, for an answer's next steps. */
+  const at = (req: Request, path = ''): string => {
+    const t = teamTargetOf(req);
+    return t ? `/v1/workflows/${t.id}${path}?${team.query(t.where)}` : `/v1/workflows/${req.params.id as string}${path}`;
+  };
 
   /** The principal saving or starting a workflow, which answers for its steps (step-authority.ts), and
    *  whom a save records as its saver for the trigger's check at start (trigger-authority.ts). */
@@ -134,14 +149,19 @@ export function workflowsRouter(config: AimeatConfig, storage: Storage, schedule
     principal: resolveIdentity(req.auth!, config.nodeId),
     ...(req.auth!.app_grant ? { appGrant: req.auth!.app_grant } : {}),
   });
+  const team = teamWorkflowRoutes(config, storage, scheduler, callerOf);
 
   /** True when this caller reads the owner's records as the owner (services/owner/scope-read.ts):
-   *  a run's observed values are the owner's record content, so everyone else is served without them. */
-  const readsOwnerRecords = (req: Request): boolean => readsAsOwner(callerContextOf(req, config.nodeId, storage));
+   *  a run's observed values are the owner's record content, so everyone else is served without them.
+   *  A workspace workflow's observed values are workspace records, which its readers read anyway. */
+  const readsOwnerRecords = (req: Request): boolean => !!teamTargetOf(req) || readsAsOwner(callerContextOf(req, config.nodeId, storage));
 
   // GET /v1/workflows — list the owner's workflows. ?include=health attaches each workflow's run-health
   // inline (replaces the list view's per-workflow GET /:id/health fan-out).
   router.get('/v1/workflows', requireAuth(), requireScope('workflow:read'), async (req: Request, res: Response) => {
+    const where = team.whereOf(req);
+    if (where === 'invalid') { team.invalidWhere(res); return; }
+    if (where) { await team.list(req, res, where); return; }
     const owner = ownerGhiiOf(req);
     const defs = await listWorkflows(storage, owner);
     const include = String(req.query.include ?? '').split(',').map(s => s.trim());
@@ -168,7 +188,10 @@ export function workflowsRouter(config: AimeatConfig, storage: Storage, schedule
 
   // GET /v1/workflows/:id — one def.
   router.get('/v1/workflows/:id', requireAuth(), requireScope('workflow:read'), async (req: Request, res: Response) => {
-    const id = req.params.id as string;
+    const where = team.whereOf(req);
+    if (where === 'invalid') { team.invalidWhere(res); return; }
+    if (where) { await team.get(req, res, where); return; }
+    const id = idOf(req);
     const stored = await readWorkflow(storage, ownerGhiiOf(req), id);
     if (!stored) { res.status(404).json(error(config.nodeId, 'NOT_FOUND', `Workflow "${id}" not found`)); return; }
     // `version` rides beside the definition: the version a save names in `expected_version`.
@@ -235,8 +258,8 @@ export function workflowsRouter(config: AimeatConfig, storage: Storage, schedule
   // GET /v1/workflows/:id/versions — the current version and the kept earlier ones, newest first,
   // each with what it changed (services/workflow/def-versions.ts). `?version=N` adds that kept
   // version's whole definition to the answer, as `definition`.
-  router.get('/v1/workflows/:id/versions', requireAuth(), requireScope('workflow:read'), async (req: Request, res: Response) => {
-    const id = req.params.id as string;
+  router.get('/v1/workflows/:id/versions', requireAuth(), requireScope('workflow:read'), team.target('read'), async (req: Request, res: Response) => {
+    const id = idOf(req);
     const listed = await listDefVersions(storage, ownerGhiiOf(req), id);
     if (!listed) { res.status(404).json(error(config.nodeId, 'NOT_FOUND', `Workflow "${id}" not found`)); return; }
     const raw = req.query.version;
@@ -250,8 +273,8 @@ export function workflowsRouter(config: AimeatConfig, storage: Storage, schedule
   // POST /v1/workflows/:id/versions/:version/restore — save an earlier version again as the newest
   // one. A save like any other: the caller needs what the steps need, the trigger is synced, and the
   // version that was current stays in the history.
-  router.post('/v1/workflows/:id/versions/:version/restore', requireAuth(), requireLocalSession(), requireScope('workflow:write'), async (req: Request, res: Response) => {
-    const id = req.params.id as string;
+  router.post('/v1/workflows/:id/versions/:version/restore', requireAuth(), requireLocalSession(), requireScope('workflow:write'), team.target('manage'), async (req: Request, res: Response) => {
+    const id = idOf(req);
     const version = Number(req.params.version);
     const stored = await readWorkflow(storage, ownerGhiiOf(req), id);
     if (!stored) { res.status(404).json(error(config.nodeId, 'NOT_FOUND', `Workflow "${id}" not found`)); return; }
@@ -259,6 +282,9 @@ export function workflowsRouter(config: AimeatConfig, storage: Storage, schedule
     const def = Number.isSafeInteger(version) && version > 0 ? await getDefVersion(storage, ownerGhiiOf(req), id, version) : null;
     if (!def) { res.status(404).json(error(config.nodeId, 'NOT_FOUND', `Version ${String(req.params.version)} of workflow "${id}" is not kept`)); return; }
     // Written on the version just read, so a save that lands between the read and this one is not lost.
+    // A workspace workflow's earlier version goes back through its workspace: a draft, then a publish.
+    const t = teamTargetOf(req);
+    if (t) { await team.restore(req, res, t, defInputOf(def), version); return; }
     await saveAndAnswer(req, res, id, defInputOf(def), stored.version, version);
   });
 
@@ -266,6 +292,9 @@ export function workflowsRouter(config: AimeatConfig, storage: Storage, schedule
   // A visitor signed in from another node saves and starts nothing here: a workflow is this node's
   // own automation, stored and run under an account of this node, and a visitor has none.
   router.put('/v1/workflows/:id', requireAuth(), requireLocalSession(), requireScope('workflow:write'), async (req: Request, res: Response) => {
+    const where = team.whereOf(req);
+    if (where === 'invalid') { team.invalidWhere(res); return; }
+    if (where) { await team.save(req, res, where); return; }
     const expected = expectedVersionOf(req);
     if (expected === 'invalid') { res.status(400).json(error(config.nodeId, 'INVALID_INPUT', 'expected_version is the whole number GET /v1/workflows/:id answered as version (0 for a workflow that must not exist yet).')); return; }
     await saveAndAnswer(req, res, req.params.id as string, req.body, expected);
@@ -274,9 +303,21 @@ export function workflowsRouter(config: AimeatConfig, storage: Storage, schedule
   // DELETE /v1/workflows/:id — remove the def (and optionally its runs).
   // requireLocalSession as on PUT: a visitor has no account here, and its owner named `<visitor>@<this node>`.
   router.delete('/v1/workflows/:id', requireAuth(), requireLocalSession(), requireScope('workflow:write'), async (req: Request, res: Response) => {
-    const id = req.params.id as string;
+    const id = idOf(req);
     // `with_runs` is the spelling the tools use; `withRuns` is the older one and still read.
+    const where = team.whereOf(req);
+    if (where === 'invalid') { team.invalidWhere(res); return; }
+    if (where) { await team.remove(req, res, where); return; }
     const withRuns = req.query.withRuns === 'true' || req.query.with_runs === 'true';
+    // The installed copy of a workspace workflow goes with its workspace record, never alone: a
+    // personal delete would leave the workspace's workflow published and running nothing.
+    const scoped = (await getWorkflow(storage, ownerGhiiOf(req), id))?.scope;
+    if (scoped) {
+      res.status(409).json(error(config.nodeId, 'WORKSPACE_WORKFLOW', `"${id}" is the installed copy of the workspace workflow "${scoped.id}". Delete it in its workspace.`, undefined, undefined, [
+        { description: 'Delete the workspace workflow', method: 'DELETE', url: `/v1/workflows/${scoped.id}?${team.query(scoped)}` },
+      ]));
+      return;
+    }
     const ok = await deleteWorkflow(storage, ownerGhiiOf(req), id, { withRuns });
     if (!ok) { res.status(404).json(error(config.nodeId, 'NOT_FOUND', `Workflow "${id}" not found`)); return; }
     await removeWorkflowTriggers(storage, scheduler, config.nodeId, id, ownerGhiiOf(req));
@@ -296,13 +337,28 @@ export function workflowsRouter(config: AimeatConfig, storage: Storage, schedule
   // POST /v1/workflows/:id/run — manual / test run.
   // body: { mode: 'signals-only'|'full', target?: 'sandbox'|'live' (full only), vars?: {} }.
   // full + target='sandbox' namespaces all keys under wf-test.<runId>. so it never clobbers prod.
-  router.post('/v1/workflows/:id/run', requireAuth(), requireLocalSession(), requireScope('workflow:write'), async (req: Request, res: Response) => {
-    const id = req.params.id as string;
+  // POST /v1/workflows/:id/publish?organism=&ws= : publish a workspace workflow's draft and install
+  // the published version. A personal workflow has no draft: its save is what runs.
+  router.post('/v1/workflows/:id/publish', requireAuth(), requireLocalSession(), requireScope('workflow:write'), async (req: Request, res: Response) => {
+    const where = team.whereOf(req);
+    if (where === 'invalid') { team.invalidWhere(res); return; }
+    if (!where) {
+      res.status(400).json(error(config.nodeId, 'INVALID_INPUT', 'Publishing is for a workspace workflow: name its workspace with organism and ws. A personal workflow runs as it was saved.'));
+      return;
+    }
+    await team.publish(req, res, where);
+  });
+
+  router.post('/v1/workflows/:id/run', requireAuth(), requireLocalSession(), requireScope('workflow:write'), team.target('write'), async (req: Request, res: Response) => {
+    const id = idOf(req);
     const mode = req.body?.mode === 'full'
       ? (req.body?.target === 'sandbox' ? 'full-sandbox' : 'full-live')
       : 'signals-only';
     const vars = (req.body?.vars && typeof req.body.vars === 'object') ? req.body.vars as Record<string, string> : undefined;
-    const result = await engine.startRun(ownerGhiiOf(req), req.auth!.owner, id, { mode, vars, caller: callerOf(req) });
+    const result = await engine.startRun(ownerGhiiOf(req), ownerNameOf(req), id, {
+      mode, vars, caller: callerOf(req),
+      ...(teamTargetOf(req) ? { startedBy: req.auth!.owner } : {}),
+    });
     if ('error' in result) {
       if (result.denied) {
         denyScope403(req, res, result.denied.needed, result.denied.message);
@@ -322,7 +378,7 @@ export function workflowsRouter(config: AimeatConfig, storage: Storage, schedule
         runId: result.runId, mode, skipped: true,
         reason: 'a run of this workflow is already in flight; nothing was started. Wait for it, or set parallel: true on the workflow to let runs overlap.',
       }, [
-        { description: 'View the run that is in flight', method: 'GET', url: `/v1/workflows/${id}/runs/${result.runId}` },
+        { description: 'View the run that is in flight', method: 'GET', url: at(req, `/runs/${result.runId}`) },
       ]));
       return;
     }
@@ -357,13 +413,13 @@ export function workflowsRouter(config: AimeatConfig, storage: Storage, schedule
             state: s.state, reads: s.reads, writes: s.writes,
           }])),
         }, [
-          { description: 'View the run', method: 'GET', url: `/v1/workflows/${id}/runs/${result.runId}` },
+          { description: 'View the run', method: 'GET', url: at(req, `/runs/${result.runId}`) },
         ]));
         return;
       }
     }
     res.json(success(config.nodeId, { runId: result.runId, mode }, [
-      { description: 'View the run', method: 'GET', url: `/v1/workflows/${id}/runs/${result.runId}` },
+      { description: 'View the run', method: 'GET', url: at(req, `/runs/${result.runId}`) },
     ]));
   });
 
@@ -372,7 +428,7 @@ export function workflowsRouter(config: AimeatConfig, storage: Storage, schedule
   // authority. The owner's door, so an agent cannot use it to step past its own permissions; the
   // refusal keeps the run it led to, so a second press starts nothing (trigger-authority.ts).
   router.post('/v1/workflows/:id/runs/:runId/run-as-owner', requireAuth(), requireOwnerPrincipal(RUN_AS_OWNER), async (req: Request, res: Response) => {
-    const id = req.params.id as string;
+    const id = idOf(req);
     const refusedRunId = req.params.runId as string;
     const ownerGhii = ownerGhiiOf(req);
     const result = await runRefusedAsOwner(
@@ -393,13 +449,13 @@ export function workflowsRouter(config: AimeatConfig, storage: Storage, schedule
       link: `/v1/profile?tab=workflows&run=${encodeURIComponent(result.runId)}`, data: { name: id, mode: 'full-live' },
     }, config);
     res.json(success(config.nodeId, { runId: result.runId, refusedRunId, mode: 'full-live' }, [
-      { description: 'View the run', method: 'GET', url: `/v1/workflows/${id}/runs/${result.runId}` },
+      { description: 'View the run', method: 'GET', url: at(req, `/runs/${result.runId}`) },
     ]));
   });
 
   // POST /v1/workflows/:id/runs/:runId/cancel — abort an in-flight run (stuck/gone-wrong).
-  router.post('/v1/workflows/:id/runs/:runId/cancel', requireAuth(), requireScope('workflow:write'), async (req: Request, res: Response) => {
-    const id = req.params.id as string;
+  router.post('/v1/workflows/:id/runs/:runId/cancel', requireAuth(), requireScope('workflow:write'), team.target('write'), async (req: Request, res: Response) => {
+    const id = idOf(req);
     const runId = req.params.runId as string;
     const ok = await engine.cancelRun(ownerGhiiOf(req), id, runId);
     if (!ok) { res.status(409).json(error(config.nodeId, 'RUN_NOT_CANCELLABLE', 'Run not found or already finished')); return; }
@@ -411,8 +467,8 @@ export function workflowsRouter(config: AimeatConfig, storage: Storage, schedule
   // from the step that failed. The step and the steps that waited for it run again in the SAME run,
   // under the same cost cap; steps that produced are left as they are. The caller answers for the
   // steps from here on, so it needs what starting the run needs (services/workflow/engine-rerun.ts).
-  router.post('/v1/workflows/:id/runs/:runId/steps/:stepId/rerun', requireAuth(), requireLocalSession(), requireScope('workflow:write'), async (req: Request, res: Response) => {
-    const id = req.params.id as string;
+  router.post('/v1/workflows/:id/runs/:runId/steps/:stepId/rerun', requireAuth(), requireLocalSession(), requireScope('workflow:write'), team.target('write'), async (req: Request, res: Response) => {
+    const id = idOf(req);
     const runId = req.params.runId as string;
     const stepId = req.params.stepId as string;
     const result = await engine.rerunStep(ownerGhiiOf(req), id, runId, stepId, callerOf(req), resolveIdentity(req.auth!, config.nodeId));
@@ -424,15 +480,15 @@ export function workflowsRouter(config: AimeatConfig, storage: Storage, schedule
     }
     emitChange('workflows');
     res.json(success(config.nodeId, { runId, stepId, reset: result.reset }, [
-      { description: 'View the run', method: 'GET', url: `/v1/workflows/${id}/runs/${runId}` },
+      { description: 'View the run', method: 'GET', url: at(req, `/runs/${runId}`) },
     ]));
   });
 
   // POST /v1/workflows/:id/runs/:runId/steps/:stepId/answer — answer a waiting-human step.
   // body: { picks: string[], other?: string }. Validated against the question PINNED at ask time;
   // 409 when the step isn't parked (unknown / already answered / timed out).
-  router.post('/v1/workflows/:id/runs/:runId/steps/:stepId/answer', requireAuth(), requireScope('workflow:write'), async (req: Request, res: Response) => {
-    const id = req.params.id as string;
+  router.post('/v1/workflows/:id/runs/:runId/steps/:stepId/answer', requireAuth(), requireScope('workflow:write'), team.target('read'), async (req: Request, res: Response) => {
+    const id = idOf(req);
     const runId = req.params.runId as string;
     const stepId = req.params.stepId as string;
     const parsed = WorkflowHumanAnswerSchema.safeParse(req.body);
@@ -457,13 +513,13 @@ export function workflowsRouter(config: AimeatConfig, storage: Storage, schedule
     }
     emitChange('workflows');
     res.json(success(config.nodeId, { answered: stepId, runId }, [
-      { description: 'View the run', method: 'GET', url: `/v1/workflows/${id}/runs/${runId}` },
+      { description: 'View the run', method: 'GET', url: at(req, `/runs/${runId}`) },
     ]));
   });
 
   // GET /v1/workflows/:id/health — run-health trend derived from the last N runs.
-  router.get('/v1/workflows/:id/health', requireAuth(), requireScope('workflow:read'), async (req: Request, res: Response) => {
-    const id = req.params.id as string;
+  router.get('/v1/workflows/:id/health', requireAuth(), requireScope('workflow:read'), team.target('read'), async (req: Request, res: Response) => {
+    const id = idOf(req);
     const def = await getWorkflow(storage, ownerGhiiOf(req), id);
     if (!def) { res.status(404).json(error(config.nodeId, 'NOT_FOUND', `Workflow "${id}" not found`)); return; }
     const runs = (await listRuns(storage, ownerGhiiOf(req), id)).slice(0, 20);
@@ -471,12 +527,12 @@ export function workflowsRouter(config: AimeatConfig, storage: Storage, schedule
   });
 
   // GET /v1/workflows/:id/blueprint — the derived "whole workflow" graph.
-  router.get('/v1/workflows/:id/blueprint', requireAuth(), requireScope('workflow:read'), async (req: Request, res: Response) => {
-    const id = req.params.id as string;
+  router.get('/v1/workflows/:id/blueprint', requireAuth(), requireScope('workflow:read'), team.target('read'), async (req: Request, res: Response) => {
+    const id = idOf(req);
     const def = await getWorkflow(storage, ownerGhiiOf(req), id);
     if (!def) { res.status(404).json(error(config.nodeId, 'NOT_FOUND', `Workflow "${id}" not found`)); return; }
     // Re-resolve against the agents' CURRENT offers (they may have changed since save).
-    const v = await validateWorkflow(storage, config, req.auth!.owner, def);
+    const v = await validateWorkflow(storage, config, ownerNameOf(req), def, def.scope);
     if (!v.ok || !v.resolved) {
       res.status(409).json(error(config.nodeId, 'WORKFLOW_STALE', 'One of the offers this workflow uses has changed or gone. Open it and pick a replacement.', undefined, { errors: v.errors }));
       return;
@@ -486,8 +542,8 @@ export function workflowsRouter(config: AimeatConfig, storage: Storage, schedule
 
   // GET /v1/workflows/:id/runs — the runs, newest first. A signals-only check is not a run and is
   // left out; ?include=checks lists both (each record says its mode), ?only=checks the checks alone.
-  router.get('/v1/workflows/:id/runs', requireAuth(), requireScope('workflow:read'), async (req: Request, res: Response) => {
-    const id = req.params.id as string;
+  router.get('/v1/workflows/:id/runs', requireAuth(), requireScope('workflow:read'), team.target('read'), async (req: Request, res: Response) => {
+    const id = idOf(req);
     const checks = req.query.only === 'checks' ? 'only' : String(req.query.include ?? '').split(',').includes('checks') ? 'include' : 'exclude';
     const all = await listRuns(storage, ownerGhiiOf(req), id, {
       checks, reader: readerFor({ storage, config }, req.auth), asOwner: readsOwnerRecords(req),
@@ -501,8 +557,8 @@ export function workflowsRouter(config: AimeatConfig, storage: Storage, schedule
 
   // GET /v1/workflows/:id/history — the summary lines of the runs that were folded, what the
   // workflow keeps, and how many stored runs could be folded now (services/workflow/run-retention.ts).
-  router.get('/v1/workflows/:id/history', requireAuth(), requireScope('workflow:read'), async (req: Request, res: Response) => {
-    const id = req.params.id as string;
+  router.get('/v1/workflows/:id/history', requireAuth(), requireScope('workflow:read'), team.target('read'), async (req: Request, res: Response) => {
+    const id = idOf(req);
     const ownerGhii = ownerGhiiOf(req);
     if (!(await getWorkflow(storage, ownerGhii, id))) { res.status(404).json(error(config.nodeId, 'NOT_FOUND', `Workflow "${id}" not found`)); return; }
     const [summary, pending] = await Promise.all([
@@ -518,23 +574,23 @@ export function workflowsRouter(config: AimeatConfig, storage: Storage, schedule
   // POST /v1/workflows/:id/history/fold — fold every stored run the workflow no longer keeps whole
   // into a summary line and delete it. The owner's (or their agent's) own request: the automatic
   // fold takes only a few runs at a time, so a workflow with a backlog waits for this.
-  router.post('/v1/workflows/:id/history/fold', requireAuth(), requireLocalSession(), requireScope('workflow:write'), async (req: Request, res: Response) => {
-    const id = req.params.id as string;
+  router.post('/v1/workflows/:id/history/fold', requireAuth(), requireLocalSession(), requireScope('workflow:write'), team.target('manage'), async (req: Request, res: Response) => {
+    const id = idOf(req);
     const ownerGhii = ownerGhiiOf(req);
     if (!(await getWorkflow(storage, ownerGhii, id))) { res.status(404).json(error(config.nodeId, 'NOT_FOUND', `Workflow "${id}" not found`)); return; }
     const result = await foldRuns(storage, ownerGhii, id, { auto: false });
     emitChange('workflows');
     res.json(success(config.nodeId, { folded: result.folded, dropped: result.dropped }, [
-      { description: 'The summary lines', method: 'GET', url: `/v1/workflows/${id}/history` },
+      { description: 'The summary lines', method: 'GET', url: at(req, '/history') },
     ]));
   });
 
   // GET /v1/workflows/:id/preflight — what a run would do now: the agents it dispatches, the steps
   // already satisfied in memory (skipped when skip_done is on), the longest timeout chain, the last
   // run and the resolved variables. Reads memory the way a check does; persists nothing.
-  router.get('/v1/workflows/:id/preflight', requireAuth(), requireScope('workflow:read'), async (req: Request, res: Response) => {
-    const id = req.params.id as string;
-    const result = await preflightWorkflow({ storage, config, engine }, ownerGhiiOf(req), req.auth!.owner, id, undefined, callerOf(req));
+  router.get('/v1/workflows/:id/preflight', requireAuth(), requireScope('workflow:read'), team.target('read'), async (req: Request, res: Response) => {
+    const id = idOf(req);
+    const result = await preflightWorkflow({ storage, config, engine }, ownerGhiiOf(req), ownerNameOf(req), id, undefined, callerOf(req));
     // A missing workflow is NOT_FOUND, as on every other workflow route; WORKFLOW_STALE is for one
     // that exists and whose offers changed (feature-list audit #87).
     if (!result.ok && result.notFound) {
@@ -552,13 +608,13 @@ export function workflowsRouter(config: AimeatConfig, storage: Storage, schedule
       return;
     }
     res.json(success(config.nodeId, result.preflight, [
-      { description: 'Run it', method: 'POST', url: `/v1/workflows/${id}/run` },
+      { description: 'Run it', method: 'POST', url: at(req, '/run') },
     ]));
   });
 
   // GET /v1/workflows/:id/runs/:runId — one run.
-  router.get('/v1/workflows/:id/runs/:runId', requireAuth(), requireScope('workflow:read'), async (req: Request, res: Response) => {
-    const id = req.params.id as string;
+  router.get('/v1/workflows/:id/runs/:runId', requireAuth(), requireScope('workflow:read'), team.target('read'), async (req: Request, res: Response) => {
+    const id = idOf(req);
     const runId = req.params.runId as string;
     // A run holds what its signals read out of the owner's records, so a caller that does not read
     // those records as the owner is served the states without the values (run-redaction.ts).
