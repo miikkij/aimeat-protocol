@@ -100,6 +100,12 @@
  *          <//>`)}
  *        <//>`
  * @version-history
+ *   v1.20.0 — 2026-12-05 — A list is narrow by its own measure (class listing--narrow, useNarrow): in
+ *     a phone's window as before, and in any window once a cell is under 10rem with five lines or
+ *     more in it, under 4rem with three, or its content passes its edge. The narrow rules of
+ *     listing.css and list.css read the class, no longer the window's width: beside the menu and a
+ *     contents rail a list is 520 to 820px wide in a 910 to 1440px window, where the window rule kept
+ *     five and six columns and drew names one letter to a line.
  *   v1.19.0 — 2026-11-27 — Filters `total`: no filter row over a list of ten or fewer; a Filter that
  *     counts 0 and is not chosen is not drawn. Additive: a caller without `total` keeps its row.
  *     RowOpen: the "Open"/"Close" word with the chevron at the end of a row that opens in place.
@@ -195,7 +201,7 @@
  *     component, with the other list kinds of Settings as its options (component plan C1).
  */
 import { h, createContext, Fragment } from 'preact';
-import { useContext } from 'preact/hooks';
+import { useContext, useRef, useState, useEffect, useLayoutEffect } from 'preact/hooks';
 import htm from 'htm';
 import { Action, Actions, Glyph, Chevron } from '/components/Action.js';
 import { t } from '/js/i18n.js';
@@ -248,6 +254,120 @@ function headWord(entry) {
   return typeof label === 'string' || typeof label === 'number' ? String(label) : '';
 }
 
+/* ── When a list is narrow ────────────────────────────────────────────────────────────────────── */
+
+/* A list takes its narrow layout (class listing--narrow: the rows stack, or the cut's own narrow
+   columns with keepCols) in two cases. One: the window is a phone's. Two: the list's own columns no
+   longer hold their words, in any window. The second case is measured on the drawn list, because a
+   list often stands in a column far narrower than the window (beside the menu and a page's contents
+   rail a list is 520 to 820px wide in a 910 to 1440px window), and because half of the columns size
+   to their content (a row of actions, a tag, a state word), so no width written in a sheet can say
+   when they stop fitting. Until 2026-12-05 the narrow layout came from the window's width alone, and
+   between 861 and about 1450px a list of five or six columns drew its names one letter to a line. */
+const PHONE = '(max-width: 860px)';
+/* A cell is too narrow when it is under 10rem AND what it holds runs to five lines or more. */
+const NARROW_REM = 10;
+const NARROW_LINES = 4;
+/* Any cell of words is too narrow under 4rem, once its words run to three lines or pass its edge. */
+const TINY_REM = 4;
+/* The rows measured: the columns are shared by every row, the content is not. */
+const MEASURED_ROWS = 40;
+/* A narrow list tries its columns again once it is this much wider than when they stopped fitting. */
+const WIDER_BY = 24;
+
+const isPhone = () => typeof window !== 'undefined' && !!window.matchMedia && window.matchMedia(PHONE).matches;
+
+/** True when a cell of the drawn list is too narrow for its words, or its content runs past it. */
+function squeezed(list) {
+  const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+  const rows = list.querySelectorAll(':scope > .listing-row:not(.listing-row--head)');
+  const count = Math.min(rows.length, MEASURED_ROWS);
+  for (let i = 0; i < count; i++) {
+    for (const cell of rows[i].children) {
+      const cls = cell.classList;
+      if (cls.contains('listing-open') || cls.contains('list-below')) continue;
+      if (!cell.offsetHeight) continue;   // a cell the cut does not draw
+      const width = cell.clientWidth;
+      const doors = cls.contains('listing-doors');
+      // Any cell of words under 4rem whose words wrap or pass it: a column pressed to a few letters,
+      // or to nothing, by the columns that size to their content.
+      if (!doors && width < TINY_REM * rem && cell.textContent.trim().length >= 4) {
+        const style = getComputedStyle(cell);
+        const line = parseFloat(style.lineHeight) || parseFloat(style.fontSize) * 1.4;
+        const words = cell.scrollHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
+        if (cell.scrollWidth > width + 1 || words > line * 2.5) return true;
+      }
+      // Content that cannot break (a state word, a tag, a control) passes the cell's edge. A cell
+      // that cuts its words on purpose (`clip`) and the actions' cell are not read this way.
+      const clips = cls.contains('list-clip-cell') || cls.contains('list-clip');
+      if (!clips && !doors && cell.scrollWidth > width + 1) return true;
+      // A cell that cuts its words still never cuts a state word or a tag: that is read whole or not at all.
+      if (clips && cell.scrollWidth > width + 1) {
+        const mark = cell.querySelector(':scope > .poster-status, :scope > .poster-chip');
+        if (mark && mark.offsetWidth > width) return true;
+      }
+      if (!doors && width < NARROW_REM * rem) {
+        const style = getComputedStyle(cell);
+        const line = parseFloat(style.lineHeight) || parseFloat(style.fontSize) * 1.4;
+        const words = cell.scrollHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
+        if (words > line * (NARROW_LINES + 0.5)) return true;
+      }
+    }
+  }
+  return false;
+}
+
+/**
+ * Whether the list is narrow now, and the ref of its element. `at` is the list's width when its
+ * columns stopped fitting; the columns are tried again only once the list is wider than that, so a
+ * list at the edge does not change layout on every pixel of a resize.
+ */
+function useNarrow() {
+  const ref = useRef(null);
+  const [narrow, setNarrow] = useState(isPhone);
+  const state = useRef({ narrow, at: 0 });
+  state.current.narrow = narrow;
+  const check = useRef(null);
+  check.current = () => {
+    const el = ref.current;
+    if (!el) return;
+    const width = el.clientWidth;
+    if (!width) return;   // not drawn yet (a folded section, a hidden tab)
+    const now = state.current;
+    if (isPhone()) { now.at = 0; if (!now.narrow) setNarrow(true); return; }
+    if (now.narrow) {
+      // Narrow because of a phone's window that is no longer one, or wider than when it stopped fitting.
+      if (!now.at || width > now.at + WIDER_BY) setNarrow(false);
+      return;
+    }
+    if (squeezed(el)) { now.at = width; setNarrow(true); }
+  };
+  // The list's own width is watched from the draw that first has the element (a list that was
+  // loading or empty has none), and read again after every draw, since the rows may have changed.
+  const watch = useRef({ el: null, sizes: null });
+  useLayoutEffect(() => {
+    const el = ref.current;
+    const seen = watch.current;
+    if (el !== seen.el && typeof ResizeObserver !== 'undefined') {
+      seen.sizes?.disconnect();
+      seen.sizes = el ? new ResizeObserver(() => check.current()) : null;
+      seen.sizes?.observe(el);
+      seen.el = el;
+    }
+    check.current();
+  });
+  // The window's kind changes (a phone's width or not), and the watch ends with the list.
+  useEffect(() => {
+    const run = () => check.current();
+    const media = typeof window !== 'undefined' && window.matchMedia ? window.matchMedia(PHONE) : null;
+    media?.addEventListener('change', run);
+    // The same object for the list's life; its observer is the one of the last draw.
+    const seen = watch.current;
+    return () => { media?.removeEventListener('change', run); seen.sizes?.disconnect(); };
+  }, []);
+  return [ref, narrow];
+}
+
 /* ── The list ─────────────────────────────────────────────────────────────────────────────────── */
 
 function headCell(entry, i) {
@@ -266,12 +386,14 @@ function headCell(entry, i) {
 const LIST_TONES = new Set(['history', 'switches', 'counts', 'entries', 'log', 'pages', 'tree']);
 
 export function List({ cols, keepCols, head, empty, loading, dense, under, small, scroll, apart, labels, stackWide, index, tone, id, rows, render, children }) {
+  const [listRef, narrow] = useNarrow();
   if (loading) return html`<div class="list-empty"><${Note} kind="loading">${typeof loading === 'string' ? loading : null}<//></div>`;
   const items = rows ? rows.map((r, i) => (render ? render(r, i) : r)) : children;
   const none = rows ? rows.length === 0 : (Array.isArray(children) ? children.flat(Infinity).filter(Boolean).length === 0 : !children);
   if (none && empty !== undefined && empty !== null) return html`<div class="list-empty">${typeof empty === 'string' ? html`<${Note} kind="quiet">${empty}<//>` : empty}</div>`;
   // index (added for appcat): the app catalogue's numbered index (list.css .list--index).
-  const cls = cx('listing', cols && `listing--${cols}`, keepCols && 'listing--cols', dense && 'list--dense',
+  // narrow (2026-12-05): the list's narrow layout, from the window or from its own measured columns (useNarrow).
+  const cls = cx('listing', cols && `listing--${cols}`, keepCols && 'listing--cols', narrow && 'listing--narrow', dense && 'list--dense',
     under && 'list--under', small && 'list--small', scroll && 'list--scroll', scroll === 'medium' && 'list--scroll-medium',
     apart && 'list--apart', labels && head && 'list--labels', stackWide && !keepCols && 'list--stack-wide', index && 'list--index',
     LIST_TONES.has(tone) && `list--${tone}`, tone === 'releases' && 'list--history list--releases',
@@ -287,7 +409,7 @@ export function List({ cols, keepCols, head, empty, loading, dense, under, small
   // labels (added by page group G8): when the rows stack on a phone, each cell after the first says
   // its column's name (the head's words) before its value, as the operator pages' tables did. Every
   // List provides the names (or none), so a list inside a row's panel never takes its outer list's.
-  return html`<${ListContext.Provider} value=${labels && head ? head.map(headWord) : null}><div class=${cls} id=${id}>
+  return html`<${ListContext.Provider} value=${labels && head ? head.map(headWord) : null}><div class=${cls} id=${id} ref=${listRef}>
     ${head ? html`<div class="listing-row listing-row--head">${head.map(headCell)}</div>` : null}
     ${items}
   </div><//>`;

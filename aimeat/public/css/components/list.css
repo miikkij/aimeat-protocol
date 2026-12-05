@@ -15,6 +15,8 @@
  *   thumbnail's second bar, a found word) are poster.css's .poster-chip--sun in the markup.
  *   NOTE: this file must be linked in spa.html, after listing.css.
  * @version-history
+ *   v1.16.0 — 2026-12-05 — The stacked labels, the indent of a list under a row and a quiet row's
+ *     doors read the list's own narrow state (.listing--narrow, List.js), no longer the window's 860px.
  *   v1.15.2 — 2026-12-02 — A list's loading line keeps the room of its blinking mark: the empty line's
  *     padding took it away, and the mark stood on "Loading…" (Document templates).
  *   v1.15.1 — 2026-11-28 — The word actions in an open catalogue row (Details, Fork) keep 4px between
@@ -290,17 +292,15 @@ span.list-flag:not(.list-before) { display: inline-block; }
 
 @media (max-width: 860px) {
   .list-filter--end { margin-left: 0; }
-  .list--under { margin-left: 0; }
 }
+:where(.listing--narrow).list--under { margin-left: 0; }
 
 /* List labels: the stacked cells say their column's name, typewriter grey in the label case, before
    the value on the same line (page group G8; main's admin tables). */
-@media (max-width: 860px) {
-  .list--labels:where(:not(.listing--cols)) > .listing-row > [data-label]:not(:first-child) { display: block; text-align: left; }
-  .list--labels:where(:not(.listing--cols)) > .listing-row > [data-label]:not(:first-child)::before {
-    content: attr(data-label) ': '; font-family: var(--font-mono); font-size: .68rem; font-weight: 400; color: var(--text-dim);
-    text-transform: var(--shape-case-label); letter-spacing: var(--shape-tracking-label);
-  }
+:where(.listing--narrow).list--labels:where(:not(.listing--cols)) > .listing-row > [data-label]:not(:first-child) { display: block; text-align: left; }
+:where(.listing--narrow).list--labels:where(:not(.listing--cols)) > .listing-row > [data-label]:not(:first-child)::before {
+  content: attr(data-label) ': '; font-family: var(--font-mono); font-size: .68rem; font-weight: 400; color: var(--text-dim);
+  text-transform: var(--shape-case-label); letter-spacing: var(--shape-tracking-label);
 }
 
 /* Row quietDoors: the doors belong to one row at a time, the row under the pointer, the row the
@@ -316,16 +316,14 @@ span.list-flag:not(.list-before) { display: inline-block; }
 .list-row--quiet-doors:focus-within > .listing-doors,
 .list-row--quiet-doors:is(.is-open, .is-selected) > .listing-doors { opacity: 1; }
 .list-row--quiet-doors:is(:hover, :focus-within, .is-open, .is-selected) > .listing-doors > * { pointer-events: auto; }
-@media (max-width: 860px) {
-  .list-row--quiet-doors:not(.is-open, .is-selected) > .listing-doors > * { display: none; }
-}
+:where(.listing--narrow) > .list-row--quiet-doors:not(.is-open, .is-selected) > .listing-doors > * { display: none; }
 
 /* List stackWide: a list of many columns stacks already under 1180px, as it does under 860px
    (listing.css), and its labels are said from there (page group G4; main's admin GHII rows, which
    stacked at 1180 because seven columns need 892px). */
 @media (max-width: 1180px) {
   .list--stack-wide { grid-template-columns: minmax(0, 1fr); }
-  .list--stack-wide > .listing-row--head > div { display: none; }
+  .list--stack-wide > .listing-row--head { display: none; }
   .list--stack-wide > .listing-row > div:where(:not(.listing-open)) { border-bottom: 0; padding-top: 0; padding-bottom: .15rem; }
   .list--stack-wide > .listing-row > div:where(:not(.listing-open)):first-child { padding-top: .7rem; }
   .list--stack-wide > .listing-row:not(.is-open) > div:last-child { padding-bottom: .7rem; border-bottom: 1px solid var(--border); }

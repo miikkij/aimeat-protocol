@@ -24,6 +24,9 @@
  * @structure SELKEA_ID · SELKEA_COLOURS · styleTokens · SHAPES · themeCss · selkeaTheme
  * @usage import { selkeaTheme, SELKEA_ID } from './selkea.js';
  * @version-history
+ *   v1.4.2 — 2026-12-05 — The line under a list's column heads is one grid item across the list
+ *     (the head row's ::after), not a part per head cell that reached 4rem past the cell: with the
+ *     last head hidden or the heads stacked, the line ran out of the section's box.
  *   v1.4.1 — 2026-12-03 — Header: this is the default theme now (service.ts v2.8.0).
  *   v1.4.0 — 2026-12-02 — Five places where the base sheets' poster values broke this theme's boxes:
  *     a list's section and a chapter (the app catalogue) are whole cards with padding, not three
@@ -219,10 +222,15 @@ function themeCss(): string {
 :root .listing--cols[class*="listing--mark-"] > .listing-row > :first-child { padding-right: 0; }
 :root .listing--cols[class*="listing--mark-"] > .listing-row > :nth-child(2) { padding-left: 14px; }
 /* The column heads end in ONE line under the whole row, so the list visibly starts under them. The row
-   is display: contents, so each head cell draws its part, and the part reaches across the column gap
-   to the next cell (border-image-outset); the last cell stops at the list's edge. */
-:root .listing-row--head > * { padding-bottom: .5rem; border-bottom: 1.5px solid var(--text); border-image: linear-gradient(var(--text), var(--text)) 1 / 0 0 1.5px 0 / 0 4rem 0 0; }
-:root .listing-row--head > :last-child { border-image-outset: 0; }
+   is display: contents, so the line is the row's own ::after: one grid item across every column, as
+   wide as the list and no wider. It takes no height (its margin pulls it over the heads' padding).
+   Until 2026-12-05 each head cell drew its part and reached 4rem past its right edge to cross the
+   column gap; with the last head cell hidden, or the heads stacked in one column, that part ran past
+   the list and out of the section's box. A list in a tone that is not a grid (a table of counts, a
+   history) keeps the cell's own line. */
+:root .listing-row--head > * { padding-bottom: .5rem; }
+:root .listing:where(:not(.list--history, .list--tree, .list--switches, .list--counts, .list--entries, .list--log, .list--pages)) > .listing-row--head::after { content: ''; grid-column: 1 / -1; height: 0; margin-top: -1.5px; border-bottom: 1.5px solid var(--text); }
+:root .listing:where(.list--history, .list--tree, .list--switches, .list--counts, .list--entries, .list--log, .list--pages) > .listing-row--head > * { border-bottom: 1.5px solid var(--text); }
 /* A tab is an outlined button; the chosen one stands on the sun. */
 :root .poster-tab { padding: 7px 12px; border: 1.5px solid var(--text); border-radius: var(--shape-corner-control); background: var(--card-bg); color: var(--text); font-weight: 700; text-transform: none; letter-spacing: 0; box-shadow: none; }
 :root .poster-tab:hover, :root .poster-tab.is-on { background: var(--sun); color: var(--on-sun); }

@@ -4,14 +4,23 @@
  * SPDX-License-Identifier: MIT
  * @description A listing: things in rows of columns under a heading row, each cell between hairlines,
  *   the name in bold with a small typewriter line under it, a grey description, who or where, and the
- *   doors on the right; one row can open a panel under it, framed with the raised shadow. On a phone
- *   one column, without the heading row. The look most Settings & Controls tabs already draw (the
+ *   doors on the right; one row can open a panel under it, framed with the raised shadow. Narrow
+ *   (.listing--narrow: a phone's window, or columns that no longer hold their words, measured by
+ *   components/List.js) one column, without the heading row. The look most Settings & Controls tabs already draw (the
  *   identical copies in skills, extensions, capabilities, libraries, packages and app development),
  *   taken as the one look for this kind (UI consolidation phase 5).
  *   The columns are the listing's own cut, named by what they hold (.listing--<cut>); a page names
  *   one and writes no grid of its own.
  *   NOTE: this file must be linked in spa.html.
  * @version-history
+ *   v1.40.0 — 2026-12-05 — The narrow rules read the list's own state (.listing--narrow, set by
+ *     components/List.js from the window or from the list's measured columns), no longer
+ *     `@media (max-width: 860px)`: a list beside the menu and a contents rail is 520 to 820px wide in
+ *     a 910 to 1440px window, where the window rule kept every column. Every rule kept its weight
+ *     (`:where()`) and its place. A rule that hid or showed the heading row's cells hides or shows
+ *     the row, so a theme's line drawn by the row goes with it. key-doors and name-kind-doors stack
+ *     when narrow, not under 1100px of window. mark-name-kind-state-doors narrow: the kind and the
+ *     state stand under the name and the doors at the row's end (they were not drawn).
  *   v1.39.2 — 2026-12-02 — An opened row's box keeps its bottom frame (the rule that takes the
  *     open row's hairline away reached the box too), and n-name-meta-latest-doors' count column grows
  *     to its widest figure (Memory's "1282" stood on the key space's name).
@@ -159,13 +168,11 @@
 .listing--kind-name-who-doors { grid-template-columns: 7rem minmax(0, 1fr) minmax(0, 1.2fr) auto; }
 .listing--kind-name-desc { grid-template-columns: 7rem minmax(0, 1fr) minmax(0, 1.2fr); }
 .listing--mark-name-desc-state-n-doors { grid-template-columns: 2.2rem minmax(0, 1.1fr) minmax(0, 1.3fr) minmax(6rem, .8fr) 3.5rem auto; }
-@media (max-width: 860px) {
-  .listing--mark-name-desc-state-n-doors { grid-template-columns: 2.2rem minmax(0, 1fr); }
-  .listing--mark-name-desc-state-n-doors > .listing-row > :nth-child(3), .listing--mark-name-desc-state-n-doors > .listing-row > :nth-child(4), .listing--mark-name-desc-state-n-doors > .listing-row > :nth-child(5) { display: none; }
-  .listing--mark-name-desc-state-n-doors > .listing-row > :nth-child(1), .listing--mark-name-desc-state-n-doors > .listing-row > :nth-child(2) { border-bottom: 0; }
-  .listing--mark-name-desc-state-n-doors > .listing-row > :nth-child(2) { padding-bottom: .2rem; }
-  .listing--mark-name-desc-state-n-doors > .listing-row > :nth-child(6) { grid-column: 2; justify-content: flex-start; padding-top: 0; }
-}
+:where(.listing--narrow).listing--mark-name-desc-state-n-doors { grid-template-columns: 2.2rem minmax(0, 1fr); }
+:where(.listing--narrow).listing--mark-name-desc-state-n-doors > .listing-row > :nth-child(3), :where(.listing--narrow).listing--mark-name-desc-state-n-doors > .listing-row > :nth-child(4), :where(.listing--narrow).listing--mark-name-desc-state-n-doors > .listing-row > :nth-child(5) { display: none; }
+:where(.listing--narrow).listing--mark-name-desc-state-n-doors > .listing-row > :nth-child(1), :where(.listing--narrow).listing--mark-name-desc-state-n-doors > .listing-row > :nth-child(2) { border-bottom: 0; }
+:where(.listing--narrow).listing--mark-name-desc-state-n-doors > .listing-row > :nth-child(2) { padding-bottom: .2rem; }
+:where(.listing--narrow).listing--mark-name-desc-state-n-doors > .listing-row > :nth-child(6) { grid-column: 2; justify-content: flex-start; padding-top: 0; }
 .listing--name-tag-doors { grid-template-columns: minmax(0, 1fr) auto auto; }
 /* The old rows wrapped (flex): the name took a line of its own once the row grew too narrow. */
 @media (max-width: 560px) {
@@ -182,65 +189,51 @@
 }
 /* cuts: group 2 */
 .listing--mark-name-who-when-doors { grid-template-columns: 2.2rem minmax(0, 1.25fr) minmax(0, 1fr) minmax(0, .9fr) auto; }
-@media (max-width: 860px) {
-  .listing--mark-name-who-when-doors { grid-template-columns: 2.2rem minmax(0, 1fr); }
-  .listing--mark-name-who-when-doors > .listing-row > :nth-child(3), .listing--mark-name-who-when-doors > .listing-row > :nth-child(4) { display: none; }
-  .listing--mark-name-who-when-doors > .listing-row > :nth-child(1) { border-bottom: 0; }
-  .listing--mark-name-who-when-doors > .listing-row > :nth-child(2) { border-bottom: 0; padding-bottom: .2rem; }
-  .listing--mark-name-who-when-doors > .listing-row > :nth-child(5) { grid-column: 2; justify-content: flex-start; padding-top: 0; }
-}
+:where(.listing--narrow).listing--mark-name-who-when-doors { grid-template-columns: 2.2rem minmax(0, 1fr); }
+:where(.listing--narrow).listing--mark-name-who-when-doors > .listing-row > :nth-child(3), :where(.listing--narrow).listing--mark-name-who-when-doors > .listing-row > :nth-child(4) { display: none; }
+:where(.listing--narrow).listing--mark-name-who-when-doors > .listing-row > :nth-child(1) { border-bottom: 0; }
+:where(.listing--narrow).listing--mark-name-who-when-doors > .listing-row > :nth-child(2) { border-bottom: 0; padding-bottom: .2rem; }
+:where(.listing--narrow).listing--mark-name-who-when-doors > .listing-row > :nth-child(5) { grid-column: 2; justify-content: flex-start; padding-top: 0; }
 .listing--name-who-desc-doors { grid-template-columns: 9rem minmax(0, 1.2fr) minmax(0, 1fr) auto; }
 .listing--name-n-n-cap-n { grid-template-columns: minmax(0, 1.4fr) 6rem 6rem 7.5rem 5.5rem; }
-@media (max-width: 860px) {
-  .listing--name-n-n-cap-n { grid-template-columns: minmax(0, 1fr) 5rem 5.5rem; }
-  .listing--name-n-n-cap-n > .listing-row--head > div { display: grid; }
-  .listing--name-n-n-cap-n > .listing-row > :nth-child(3), .listing--name-n-n-cap-n > .listing-row > :nth-child(5) { display: none; }
-}
+:where(.listing--narrow).listing--name-n-n-cap-n { grid-template-columns: minmax(0, 1fr) 5rem 5.5rem; }
+:where(.listing--narrow).listing--name-n-n-cap-n > .listing-row--head { display: contents; }
+:where(.listing--narrow).listing--name-n-n-cap-n > .listing-row > :nth-child(3), :where(.listing--narrow).listing--name-n-n-cap-n > .listing-row > :nth-child(5) { display: none; }
 .listing--name-when-amount-doors { grid-template-columns: minmax(0, 1.6fr) minmax(0, .9fr) 6.5rem auto; }
-@media (max-width: 860px) {
-  .listing--name-when-amount-doors { grid-template-columns: minmax(0, 1fr) minmax(6rem, max-content); }
-  .listing--name-when-amount-doors > .listing-row > :nth-child(1) { border-bottom: 0; padding-bottom: .1rem; }
-  .listing--name-when-amount-doors > .listing-row > :nth-child(2) { grid-column: 1 / -1; padding-top: 0; border-bottom: 0; }
-  .listing--name-when-amount-doors > .listing-row > :nth-child(4) { grid-column: 1 / -1; justify-content: flex-start; padding-top: .1rem; }
-  .listing--name-when-amount-doors > .listing-row > .listing-open { padding: .8rem .8rem .9rem; }
-}
+:where(.listing--narrow).listing--name-when-amount-doors { grid-template-columns: minmax(0, 1fr) minmax(6rem, max-content); }
+:where(.listing--narrow).listing--name-when-amount-doors > .listing-row > :nth-child(1) { border-bottom: 0; padding-bottom: .1rem; }
+:where(.listing--narrow).listing--name-when-amount-doors > .listing-row > :nth-child(2) { grid-column: 1 / -1; padding-top: 0; border-bottom: 0; }
+:where(.listing--narrow).listing--name-when-amount-doors > .listing-row > :nth-child(4) { grid-column: 1 / -1; justify-content: flex-start; padding-top: .1rem; }
+:where(.listing--narrow).listing--name-when-amount-doors > .listing-row > .listing-open { padding: .8rem .8rem .9rem; }
 .listing--name-state-cur-doors { grid-template-columns: 8rem minmax(0, 1.5fr) minmax(0, 1fr) auto; }
-@media (max-width: 860px) {
-  .listing--name-state-cur-doors { grid-template-columns: minmax(0, 1fr) minmax(6rem, max-content); }
-  .listing--name-state-cur-doors > .listing-row > :nth-child(1) { border-bottom: 0; padding-bottom: .1rem; }
-  .listing--name-state-cur-doors > .listing-row > :nth-child(2), .listing--name-state-cur-doors > .listing-row > :nth-child(3) { grid-column: 1 / -1; padding-top: 0; border-bottom: 0; }
-  .listing--name-state-cur-doors > .listing-row > :nth-child(4) { grid-column: 1 / -1; justify-content: flex-start; padding-top: .1rem; }
-  .listing--name-state-cur-doors > .listing-row > .listing-open { padding: .8rem .8rem .9rem; }
-}
+:where(.listing--narrow).listing--name-state-cur-doors { grid-template-columns: minmax(0, 1fr) minmax(6rem, max-content); }
+:where(.listing--narrow).listing--name-state-cur-doors > .listing-row > :nth-child(1) { border-bottom: 0; padding-bottom: .1rem; }
+:where(.listing--narrow).listing--name-state-cur-doors > .listing-row > :nth-child(2), :where(.listing--narrow).listing--name-state-cur-doors > .listing-row > :nth-child(3) { grid-column: 1 / -1; padding-top: 0; border-bottom: 0; }
+:where(.listing--narrow).listing--name-state-cur-doors > .listing-row > :nth-child(4) { grid-column: 1 / -1; justify-content: flex-start; padding-top: .1rem; }
+:where(.listing--narrow).listing--name-state-cur-doors > .listing-row > .listing-open { padding: .8rem .8rem .9rem; }
 .listing--name-desc-since-doors { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1.6fr) 8.5rem auto; }
-@media (max-width: 860px) {
-  .listing--name-desc-since-doors { grid-template-columns: minmax(0, 1fr) minmax(5.5rem, max-content); }
-  .listing--name-desc-since-doors > .listing-row > :nth-child(1) { border-bottom: 0; padding-bottom: .1rem; }
-  .listing--name-desc-since-doors > .listing-row > :nth-child(2), .listing--name-desc-since-doors > .listing-row > :nth-child(3) { grid-column: 1 / -1; padding-top: 0; border-bottom: 0; }
-  .listing--name-desc-since-doors > .listing-row > :nth-child(4) { grid-column: 1 / -1; justify-content: flex-start; padding-top: .1rem; }
-  .listing--name-desc-since-doors > .listing-row > .listing-open { padding: .8rem .8rem .9rem; }
-}
+:where(.listing--narrow).listing--name-desc-since-doors { grid-template-columns: minmax(0, 1fr) minmax(5.5rem, max-content); }
+:where(.listing--narrow).listing--name-desc-since-doors > .listing-row > :nth-child(1) { border-bottom: 0; padding-bottom: .1rem; }
+:where(.listing--narrow).listing--name-desc-since-doors > .listing-row > :nth-child(2), :where(.listing--narrow).listing--name-desc-since-doors > .listing-row > :nth-child(3) { grid-column: 1 / -1; padding-top: 0; border-bottom: 0; }
+:where(.listing--narrow).listing--name-desc-since-doors > .listing-row > :nth-child(4) { grid-column: 1 / -1; justify-content: flex-start; padding-top: .1rem; }
+:where(.listing--narrow).listing--name-desc-since-doors > .listing-row > .listing-open { padding: .8rem .8rem .9rem; }
 .listing--name-desc-span-doors { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1.6fr) 10rem auto; }
-@media (max-width: 860px) {
-  .listing--name-desc-span-doors { grid-template-columns: minmax(0, 1fr) minmax(5.5rem, max-content); }
-  .listing--name-desc-span-doors > .listing-row > :nth-child(1) { border-bottom: 0; padding-bottom: .1rem; }
-  .listing--name-desc-span-doors > .listing-row > :nth-child(2), .listing--name-desc-span-doors > .listing-row > :nth-child(3) { grid-column: 1 / -1; padding-top: 0; border-bottom: 0; }
-  .listing--name-desc-span-doors > .listing-row > :nth-child(4) { grid-column: 1 / -1; justify-content: flex-start; padding-top: .1rem; }
-}
+:where(.listing--narrow).listing--name-desc-span-doors { grid-template-columns: minmax(0, 1fr) minmax(5.5rem, max-content); }
+:where(.listing--narrow).listing--name-desc-span-doors > .listing-row > :nth-child(1) { border-bottom: 0; padding-bottom: .1rem; }
+:where(.listing--narrow).listing--name-desc-span-doors > .listing-row > :nth-child(2), :where(.listing--narrow).listing--name-desc-span-doors > .listing-row > :nth-child(3) { grid-column: 1 / -1; padding-top: 0; border-bottom: 0; }
+:where(.listing--narrow).listing--name-desc-span-doors > .listing-row > :nth-child(4) { grid-column: 1 / -1; justify-content: flex-start; padding-top: .1rem; }
 .listing--name-desc-count-when-doors { grid-template-columns: minmax(0, .9fr) minmax(0, 1.6fr) 5.5rem 8rem auto; }
 /* The words under a count break at a space, so a long one ("luokiteltu uudelleen") stays inside the
    count's 5.5rem instead of widening the cell's track over the time beside it. */
 .listing--name-desc-count-when-doors > .listing-row > .listing-n small { white-space: normal; }
-@media (max-width: 860px) {
-  /* Folded, the count stands beside the name: dense flow puts it back into the line the name leaves
-     free, since the description spans the row between them. No rule under either. */
-  .listing--name-desc-count-when-doors { grid-template-columns: minmax(0, 1fr) 5.5rem; grid-auto-flow: dense; }
-  .listing--name-desc-count-when-doors > .listing-row > :nth-child(1) { border-bottom: 0; padding-bottom: .1rem; }
-  .listing--name-desc-count-when-doors > .listing-row > :nth-child(3) { border-bottom: 0; }
-  .listing--name-desc-count-when-doors > .listing-row > :nth-child(2), .listing--name-desc-count-when-doors > .listing-row > :nth-child(4) { grid-column: 1 / -1; padding-top: 0; border-bottom: 0; }
-  .listing--name-desc-count-when-doors > .listing-row > :nth-child(5) { grid-column: 1 / -1; justify-content: flex-start; padding-top: .1rem; }
-  .listing--name-desc-count-when-doors > .listing-row > .listing-open { padding: .8rem .8rem .9rem; }
-}
+/* Folded, the count stands beside the name: dense flow puts it back into the line the name leaves
+   free, since the description spans the row between them. No rule under either. */
+:where(.listing--narrow).listing--name-desc-count-when-doors { grid-template-columns: minmax(0, 1fr) 5.5rem; grid-auto-flow: dense; }
+:where(.listing--narrow).listing--name-desc-count-when-doors > .listing-row > :nth-child(1) { border-bottom: 0; padding-bottom: .1rem; }
+:where(.listing--narrow).listing--name-desc-count-when-doors > .listing-row > :nth-child(3) { border-bottom: 0; }
+:where(.listing--narrow).listing--name-desc-count-when-doors > .listing-row > :nth-child(2), :where(.listing--narrow).listing--name-desc-count-when-doors > .listing-row > :nth-child(4) { grid-column: 1 / -1; padding-top: 0; border-bottom: 0; }
+:where(.listing--narrow).listing--name-desc-count-when-doors > .listing-row > :nth-child(5) { grid-column: 1 / -1; justify-content: flex-start; padding-top: .1rem; }
+:where(.listing--narrow).listing--name-desc-count-when-doors > .listing-row > .listing-open { padding: .8rem .8rem .9rem; }
 .listing--name-who-when-by-doors { grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr) 7rem 8rem auto; }
 .listing--who-when-by-doors { grid-template-columns: minmax(0, 1.4fr) 7rem 8rem auto; }
 .listing--name-what { grid-template-columns: minmax(0, 1.6fr) 8rem; }
@@ -261,63 +254,55 @@
   /* The kind keeps its longest word and the audience column gives way: with the classification beside
      who can read it, the tags wrap under each other instead of pressing the kind to one letter a line. */
   .listing--item-kind-state-doors { grid-template-columns: minmax(min-content, 1fr) minmax(0, max-content); }
-  .listing--item-kind-state-doors > .listing-row--head > div { display: none; }
+  .listing--item-kind-state-doors > .listing-row--head { display: none; }
   .listing--item-kind-state-doors > .listing-row > div { border-bottom: 0; padding-top: 0; padding-bottom: .2rem; }
   .listing--item-kind-state-doors > .listing-row > :nth-child(1) { grid-column: 1 / -1; padding-top: .8rem; }
   .listing--item-kind-state-doors > .listing-row > .listing-doors { grid-column: 1 / -1; padding-bottom: .6rem; border-bottom: 1px solid var(--border); }
   .listing--item-kind-state-doors > .listing-row > .listing-doors > .poster-action { min-height: 40px; display: inline-flex; align-items: center; }
 }
 .listing--name-desc-when-doors { grid-template-columns: minmax(0, 1fr) minmax(0, 1.9fr) 7.5rem auto; }
-@media (max-width: 860px) {
-  .listing--name-desc-when-doors > .listing-row > .listing-open { padding: .8rem .8rem .9rem; }
-}
+:where(.listing--narrow).listing--name-desc-when-doors > .listing-row > .listing-open { padding: .8rem .8rem .9rem; }
 .listing--name-who-when-doors { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) 9rem auto; }
-@media (max-width: 860px) {
-  .listing--name-who-when-doors > .listing-row > .listing-open { padding: .8rem .8rem .9rem; }
-}
+:where(.listing--narrow).listing--name-who-when-doors > .listing-row > .listing-open { padding: .8rem .8rem .9rem; }
 .listing--mark-name-desc-doors { grid-template-columns: 2.2rem minmax(0, 1.2fr) minmax(0, 1fr) auto; }
-@media (max-width: 860px) {
-  .listing--mark-name-desc-doors { grid-template-columns: 2.2rem minmax(0, 1fr); }
-  .listing--mark-name-desc-doors > .listing-row > :nth-child(2) { border-bottom: 0; padding-bottom: .2rem; }
-  .listing--mark-name-desc-doors > .listing-row > :nth-child(3) { display: none; }
-  .listing--mark-name-desc-doors > .listing-row > :nth-child(4) { grid-column: 2; justify-content: flex-start; flex-wrap: wrap; white-space: normal; padding-top: 0; }
-}
+:where(.listing--narrow).listing--mark-name-desc-doors { grid-template-columns: 2.2rem minmax(0, 1fr); }
+:where(.listing--narrow).listing--mark-name-desc-doors > .listing-row > :nth-child(2) { border-bottom: 0; padding-bottom: .2rem; }
+:where(.listing--narrow).listing--mark-name-desc-doors > .listing-row > :nth-child(3) { display: none; }
+:where(.listing--narrow).listing--mark-name-desc-doors > .listing-row > :nth-child(4) { grid-column: 2; justify-content: flex-start; flex-wrap: wrap; white-space: normal; padding-top: 0; }
 .listing--mark-name-kind-state-doors { grid-template-columns: 2.2rem minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1fr) auto; }
-@media (max-width: 860px) {
-  .listing--mark-name-kind-state-doors { grid-template-columns: 2.2rem minmax(0, 1fr); }
-  .listing--mark-name-kind-state-doors > .listing-row > :nth-child(2) { border-bottom: 0; padding-bottom: .2rem; }
-  .listing--mark-name-kind-state-doors > .listing-row > :nth-child(3), .listing--mark-name-kind-state-doors > .listing-row > :nth-child(4) { display: none; }
-  .listing--mark-name-kind-state-doors > .listing-row > :nth-child(5) { grid-column: 2; justify-content: flex-start; padding-top: 0; }
-}
+/* Narrow: the mark, then the name with its kind and its state under it, and the doors at the row's
+   end beside all three (dense flow puts them back on the name's line). Until 2026-12-05 the kind and
+   the state were not drawn and the doors stood under the name; a state is what the list is read for
+   (a company's missing details), so it keeps its place and takes a line of its own. */
+:where(.listing--narrow).listing--mark-name-kind-state-doors { grid-template-columns: 2.2rem minmax(0, 1fr) auto; grid-auto-flow: dense; }
+:where(.listing--narrow).listing--mark-name-kind-state-doors > .listing-row > :nth-child(1) { grid-column: 1; grid-row: span 3; align-content: start; }
+:where(.listing--narrow).listing--mark-name-kind-state-doors > .listing-row > :nth-child(2) { grid-column: 2; border-bottom: 0; padding-bottom: .1rem; }
+:where(.listing--narrow).listing--mark-name-kind-state-doors > .listing-row > :nth-child(3) { grid-column: 2; border-bottom: 0; padding-top: 0; padding-bottom: .1rem; }
+:where(.listing--narrow).listing--mark-name-kind-state-doors > .listing-row > :nth-child(4) { grid-column: 2; padding-top: 0; white-space: normal; }
+:where(.listing--narrow).listing--mark-name-kind-state-doors > .listing-row > :nth-child(5) { grid-column: 3; grid-row: span 3; align-self: stretch; }
 /* The three contact tables on a phone: the mark spans two lines, the name and the doors share the
    first, the last message (or the invitation) takes the second; dense flow puts the doors beside the name. */
 .listing--mark-name-tags-shared-last-doors { grid-template-columns: 2.2rem minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.1fr) auto; }
-@media (max-width: 860px) {
-  .listing--mark-name-tags-shared-last-doors { grid-template-columns: 2.2rem minmax(0, 1fr) auto; grid-auto-flow: dense; }
-  .listing--mark-name-tags-shared-last-doors > .listing-row > :nth-child(1) { grid-column: 1; grid-row: span 2; align-content: start; }
-  .listing--mark-name-tags-shared-last-doors > .listing-row > :nth-child(2) { grid-column: 2; border-bottom: 0; padding-bottom: 0; }
-  .listing--mark-name-tags-shared-last-doors > .listing-row > :nth-child(3), .listing--mark-name-tags-shared-last-doors > .listing-row > :nth-child(4) { display: none; }
-  .listing--mark-name-tags-shared-last-doors > .listing-row > :nth-child(5) { grid-column: 2 / 4; padding-top: .2rem; }
-  .listing--mark-name-tags-shared-last-doors > .listing-row > :nth-child(6) { grid-column: 3; border-bottom: 0; padding-bottom: 0; gap: .5rem; }
-}
+:where(.listing--narrow).listing--mark-name-tags-shared-last-doors { grid-template-columns: 2.2rem minmax(0, 1fr) auto; grid-auto-flow: dense; }
+:where(.listing--narrow).listing--mark-name-tags-shared-last-doors > .listing-row > :nth-child(1) { grid-column: 1; grid-row: span 2; align-content: start; }
+:where(.listing--narrow).listing--mark-name-tags-shared-last-doors > .listing-row > :nth-child(2) { grid-column: 2; border-bottom: 0; padding-bottom: 0; }
+:where(.listing--narrow).listing--mark-name-tags-shared-last-doors > .listing-row > :nth-child(3), :where(.listing--narrow).listing--mark-name-tags-shared-last-doors > .listing-row > :nth-child(4) { display: none; }
+:where(.listing--narrow).listing--mark-name-tags-shared-last-doors > .listing-row > :nth-child(5) { grid-column: 2 / 4; padding-top: .2rem; }
+:where(.listing--narrow).listing--mark-name-tags-shared-last-doors > .listing-row > :nth-child(6) { grid-column: 3; border-bottom: 0; padding-bottom: 0; gap: .5rem; }
 .listing--mark-name-tags-note-state-doors { grid-template-columns: 2.2rem minmax(0, 1.2fr) minmax(0, .9fr) minmax(0, 1.3fr) minmax(0, 8rem) auto; }
-@media (max-width: 860px) {
-  .listing--mark-name-tags-note-state-doors { grid-template-columns: 2.2rem minmax(0, 1fr) auto; grid-auto-flow: dense; }
-  .listing--mark-name-tags-note-state-doors > .listing-row > :nth-child(1) { grid-column: 1; grid-row: span 2; align-content: start; }
-  .listing--mark-name-tags-note-state-doors > .listing-row > :nth-child(2) { grid-column: 2; border-bottom: 0; padding-bottom: 0; }
-  .listing--mark-name-tags-note-state-doors > .listing-row > :nth-child(3), .listing--mark-name-tags-note-state-doors > .listing-row > :nth-child(4) { display: none; }
-  .listing--mark-name-tags-note-state-doors > .listing-row > :nth-child(5) { grid-column: 2 / 4; padding-top: .2rem; }
-  .listing--mark-name-tags-note-state-doors > .listing-row > :nth-child(6) { grid-column: 3; border-bottom: 0; padding-bottom: 0; gap: .5rem; }
-}
+:where(.listing--narrow).listing--mark-name-tags-note-state-doors { grid-template-columns: 2.2rem minmax(0, 1fr) auto; grid-auto-flow: dense; }
+:where(.listing--narrow).listing--mark-name-tags-note-state-doors > .listing-row > :nth-child(1) { grid-column: 1; grid-row: span 2; align-content: start; }
+:where(.listing--narrow).listing--mark-name-tags-note-state-doors > .listing-row > :nth-child(2) { grid-column: 2; border-bottom: 0; padding-bottom: 0; }
+:where(.listing--narrow).listing--mark-name-tags-note-state-doors > .listing-row > :nth-child(3), :where(.listing--narrow).listing--mark-name-tags-note-state-doors > .listing-row > :nth-child(4) { display: none; }
+:where(.listing--narrow).listing--mark-name-tags-note-state-doors > .listing-row > :nth-child(5) { grid-column: 2 / 4; padding-top: .2rem; }
+:where(.listing--narrow).listing--mark-name-tags-note-state-doors > .listing-row > :nth-child(6) { grid-column: 3; border-bottom: 0; padding-bottom: 0; gap: .5rem; }
 .listing--mark-name-who-last-doors { grid-template-columns: 2.2rem minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 1.1fr) auto; }
-@media (max-width: 860px) {
-  .listing--mark-name-who-last-doors { grid-template-columns: 2.2rem minmax(0, 1fr) auto; grid-auto-flow: dense; }
-  .listing--mark-name-who-last-doors > .listing-row > :nth-child(1) { grid-column: 1; grid-row: span 2; align-content: start; }
-  .listing--mark-name-who-last-doors > .listing-row > :nth-child(2) { grid-column: 2; border-bottom: 0; padding-bottom: 0; }
-  .listing--mark-name-who-last-doors > .listing-row > :nth-child(3) { display: none; }
-  .listing--mark-name-who-last-doors > .listing-row > :nth-child(4) { grid-column: 2 / 4; padding-top: .2rem; }
-  .listing--mark-name-who-last-doors > .listing-row > :nth-child(5) { grid-column: 3; border-bottom: 0; padding-bottom: 0; gap: .5rem; }
-}
+:where(.listing--narrow).listing--mark-name-who-last-doors { grid-template-columns: 2.2rem minmax(0, 1fr) auto; grid-auto-flow: dense; }
+:where(.listing--narrow).listing--mark-name-who-last-doors > .listing-row > :nth-child(1) { grid-column: 1; grid-row: span 2; align-content: start; }
+:where(.listing--narrow).listing--mark-name-who-last-doors > .listing-row > :nth-child(2) { grid-column: 2; border-bottom: 0; padding-bottom: 0; }
+:where(.listing--narrow).listing--mark-name-who-last-doors > .listing-row > :nth-child(3) { display: none; }
+:where(.listing--narrow).listing--mark-name-who-last-doors > .listing-row > :nth-child(4) { grid-column: 2 / 4; padding-top: .2rem; }
+:where(.listing--narrow).listing--mark-name-who-last-doors > .listing-row > :nth-child(5) { grid-column: 3; border-bottom: 0; padding-bottom: 0; gap: .5rem; }
 /* cuts: group 4 */
 .listing--when-state-desc-doors { grid-template-columns: 7rem 7rem minmax(0, 1fr) minmax(3.5rem, max-content); }
 @media (max-width: 900px) {
@@ -333,14 +318,14 @@
 @media (max-width: 1100px) {
   .listing--n-name-meta-latest-doors { grid-template-columns: minmax(2.6rem, auto) minmax(0, 1fr) auto; }
   .listing--n-name-meta-latest-doors > .listing-row > :nth-child(3), .listing--n-name-meta-latest-doors > .listing-row > :nth-child(4) { display: none; }
-  .listing--n-name-meta-latest-doors > .listing-row--head > div { display: none; }
+  .listing--n-name-meta-latest-doors > .listing-row--head { display: none; }
 }
 /* A key space's keys (the same kit table): at 1100px the head row, the size and the change went. */
 .listing--name-size-when-mark-doors { grid-template-columns: minmax(0, 1fr) auto auto auto auto; }
 @media (max-width: 1100px) {
   .listing--name-size-when-mark-doors { grid-template-columns: minmax(0, 1fr) auto auto; }
   .listing--name-size-when-mark-doors > .listing-row > :nth-child(2), .listing--name-size-when-mark-doors > .listing-row > :nth-child(3) { display: none; }
-  .listing--name-size-when-mark-doors > .listing-row--head > div { display: none; }
+  .listing--name-size-when-mark-doors > .listing-row--head { display: none; }
 }
 /* Memory's old key list: the pick box, the key, its size, its change, its marks, its doors. */
 .listing--check-name-size-when-mark-doors { grid-template-columns: auto minmax(0, 1fr) auto auto auto auto; }
@@ -356,16 +341,17 @@
   .listing--mark-name-meta-doors > .listing-row > :nth-child(n+3) { grid-column: 1 / -1; padding-top: 0; }
   .listing--mark-name-meta-doors > .listing-row > :nth-child(4) { justify-content: flex-start; flex-wrap: wrap; padding-top: .1rem; }
 }
-/* Memory's key rows and its "who else sees" rows (fold rows): at 1100px each part took a line of its own. */
+/* Memory's key rows and its "who else sees" rows (fold rows), and the P&L page's invoices, quotes and
+   reminders: narrow, each part takes a line of its own. Narrow is the list's own measure (List.js),
+   not the window's 1100px: in a 910 to 1100px window the P&L lists are 520 to 710px wide, three
+   columns fit, and the window rule stacked them under two heading words that each drew a line. */
 .listing--key-doors { grid-template-columns: minmax(0, 1fr) auto; }
 .listing--name-kind-doors { grid-template-columns: minmax(0, 1fr) auto auto; }
-@media (max-width: 1100px) {
-  .listing--key-doors, .listing--name-kind-doors { grid-template-columns: minmax(0, 1fr); }
-  :is(.listing--key-doors, .listing--name-kind-doors) > .listing-row > div { border-bottom: 0; padding-top: 0; padding-bottom: .15rem; }
-  :is(.listing--key-doors, .listing--name-kind-doors) > .listing-row > div:first-child { padding-top: .7rem; }
-  :is(.listing--key-doors, .listing--name-kind-doors) > .listing-row > div:last-child { padding-bottom: .7rem; border-bottom: 1px solid var(--border); }
-  :is(.listing--key-doors, .listing--name-kind-doors) > .listing-row > .listing-doors { justify-content: flex-start; flex-wrap: wrap; padding-top: .1rem; }
-}
+:where(.listing--narrow):is(.listing--key-doors, .listing--name-kind-doors) { grid-template-columns: minmax(0, 1fr); }
+:where(.listing--narrow):is(.listing--key-doors, .listing--name-kind-doors) > .listing-row > div { border-bottom: 0; padding-top: 0; padding-bottom: .15rem; }
+:where(.listing--narrow):is(.listing--key-doors, .listing--name-kind-doors) > .listing-row > div:first-child { padding-top: .7rem; }
+:where(.listing--narrow):is(.listing--key-doors, .listing--name-kind-doors) > .listing-row > div:last-child { padding-bottom: .7rem; border-bottom: 1px solid var(--border); }
+:where(.listing--narrow):is(.listing--key-doors, .listing--name-kind-doors) > .listing-row > .listing-doors { justify-content: flex-start; flex-wrap: wrap; padding-top: .1rem; }
 /* Rows that kept their one line at every width: the collection, the workspace's new spaces and
    sources, and a node's entries (spaces and approvals take the name-state cut with listing--cols). */
 .listing--mark-name-doors { grid-template-columns: auto minmax(0, 1fr) auto; }
@@ -380,7 +366,7 @@
 @media (max-width: 1100px) {
   .listing--name-kind-runs-access-last-doors { grid-template-columns: minmax(0, 1fr) minmax(0, 7.5rem) minmax(3rem, max-content); }
   .listing--name-kind-runs-access-last-doors > .listing-row > :is(:nth-child(2), :nth-child(3), :nth-child(4)) { display: none; }
-  .listing--name-kind-runs-access-last-doors > .listing-row--head > div { display: none; }
+  .listing--name-kind-runs-access-last-doors > .listing-row--head { display: none; }
 }
 @media (max-width: 700px) {
   .listing--name-kind-runs-access-last-doors { grid-template-columns: minmax(0, 1fr) minmax(3rem, max-content); }
@@ -412,16 +398,14 @@
   .listing--name-where-doors { grid-template-columns: minmax(0, 1fr) minmax(3.5rem, max-content); }
   :is(.listing--n-name-where-doors, .listing--when-name-where-doors) > .listing-row > :nth-child(3), .listing--name-where-doors > .listing-row > :nth-child(2) { display: none; }
 }
-@media (max-width: 860px) {
-  :is(.listing--n-name-where-doors, .listing--when-name-where-doors) > .listing-row--head > div { display: grid; }
-}
+:where(.listing--narrow):is(.listing--n-name-where-doors, .listing--when-name-where-doors) > .listing-row--head { display: contents; }
 /* Boards: the board, its visibility, its notices, the latest, a door. At 900px the heading row, the
    notices and the latest went. The visibility column takes its badge's width up to a ceiling: at a
    fixed 6.5rem a badge that names an organism broke onto three lines. */
 .listing--name-state-count-last-doors { grid-template-columns: minmax(0, 1fr) fit-content(13rem) minmax(0, 8rem) minmax(0, 11rem) minmax(3.5rem, max-content); }
 @media (max-width: 900px) {
   .listing--name-state-count-last-doors { grid-template-columns: minmax(0, 1fr) fit-content(9rem) minmax(3.5rem, max-content); }
-  .listing--name-state-count-last-doors > .listing-row--head > div, .listing--name-state-count-last-doors > .listing-row > :nth-child(3), .listing--name-state-count-last-doors > .listing-row > :nth-child(4) { display: none; }
+  .listing--name-state-count-last-doors > .listing-row--head, .listing--name-state-count-last-doors > .listing-row > :nth-child(3), .listing--name-state-count-last-doors > .listing-row > :nth-child(4) { display: none; }
 }
 /* Knowledge: the packages (name, entries, sharing, changed, a door), the organisms' packages (name,
    entries, when), the library (name, kind, entries, clonable, a door). At 1100px the middle columns
@@ -437,9 +421,7 @@
   .listing--name-kind-count-state-doors { grid-template-columns: minmax(0, 1fr) minmax(4.5rem, max-content); }
   :is(.listing--name-count-words-when-doors, .listing--name-count-when, .listing--name-kind-count-state-doors) > .listing-row > :is(:nth-child(2), :nth-child(3), :nth-child(4)) { display: none; }
 }
-@media (max-width: 860px) {
-  .listing--name-count-words-when-doors > .listing-row--head > div { display: grid; }
-}
+:where(.listing--narrow).listing--name-count-words-when-doors > .listing-row--head { display: contents; }
 /* Offers: the deliveries (when, what came back, the agent, how it went, a door), the catalogue (the
    offer, what you get, cost and time, trust, a door), the selling register (the offer, who sees it,
    the price and pacing, a door). At 1100px the middle columns went, except the register's price and
@@ -464,9 +446,7 @@
   .listing--name-state-price-doors { grid-template-columns: minmax(0, 1fr) minmax(0, 10rem) minmax(5rem, max-content); }
   .listing--when-name-who-state-doors > .listing-row > :is(:nth-child(3), :nth-child(4)), .listing--name-get-cost-trust-doors > .listing-row > :is(:nth-child(2), :nth-child(3), :nth-child(4)), .listing--name-state-price-doors > .listing-row > :nth-child(2) { display: none; }
 }
-@media (max-width: 860px) {
-  :is(.listing--when-name-who-state-doors, .listing--name-get-cost-trust-doors) > .listing-row--head > div { display: grid; }
-}
+:where(.listing--narrow):is(.listing--when-name-who-state-doors, .listing--name-get-cost-trust-doors) > .listing-row--head { display: contents; }
 /* Scheduler: what fires next and the rarer ones (when, the schedule, who runs it, how soon), what is
    coming (when, the zone), the register (the schedule, when, who, the last run, the runs, a door),
    an agent's own jobs (the job, when, its state). At 1100px who, the last run and the runs went; the
@@ -484,9 +464,7 @@
   .listing--name-when-state { grid-template-columns: minmax(0, 1fr) minmax(0, 9rem); }
   :is(.listing--when-name-who-in, .listing--name-when-state) > .listing-row > :nth-child(3), .listing--name-when-who-last-n-doors > .listing-row > :is(:nth-child(3), :nth-child(4), :nth-child(5)) { display: none; }
 }
-@media (max-width: 860px) {
-  .listing--name-when-who-last-n-doors > .listing-row--head > div { display: grid; }
-}
+:where(.listing--narrow).listing--name-when-who-last-n-doors > .listing-row--head { display: contents; }
 /* Workflows: the workflow, its trigger, the last run's word, what happened, the doors. Its fixed
    columns left the name no width below about 1400px (the old rows drew the name one letter a line):
    the name keeps 10rem. At 900px the heading row, the trigger and what happened go; the name and
@@ -495,7 +473,7 @@
 .listing--name-trigger-state-words-doors { grid-template-columns: minmax(10rem, 1fr) minmax(0, 9rem) 7rem minmax(0, 14rem) minmax(8.5rem, max-content); }
 @media (max-width: 900px) {
   .listing--name-trigger-state-words-doors { grid-template-columns: minmax(0, 1fr) minmax(7rem, max-content); }
-  .listing--name-trigger-state-words-doors > .listing-row--head > div, .listing--name-trigger-state-words-doors > .listing-row > :is(:nth-child(2), :nth-child(4)) { display: none; }
+  .listing--name-trigger-state-words-doors > .listing-row--head, .listing--name-trigger-state-words-doors > .listing-row > :is(:nth-child(2), :nth-child(4)) { display: none; }
   .listing--name-trigger-state-words-doors > .listing-row > :is(:nth-child(1), :nth-child(3)) { border-bottom: 0; padding-bottom: .1rem; }
   .listing--name-trigger-state-words-doors > .listing-row > :nth-child(5) { grid-column: 1 / -1; justify-content: flex-start; padding-top: .1rem; }
 }
@@ -530,32 +508,30 @@
 .listing--mark-name-tags-stats-doors > .listing-row > :nth-child(3) > .poster-chip:first-child { min-width: 6rem; max-width: 100%; box-sizing: border-box; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* A pick list (Packages, the apps to put in a package): the box, the app, what it loads. */
 .listing--check-name-desc { grid-template-columns: auto minmax(0, 1fr) minmax(0, 1.1fr); }
-@media (max-width: 860px) {
-  .listing--mark-name-mark-name { grid-template-columns: 1rem minmax(0, 1fr); }
-  /* The figure column grows to its heading word: at a fixed 4rem a heading in tracked capitals
-     ("Istuntoja") stood past the column and the page scrolled sideways on a phone. */
-  .listing--name-n-when { grid-template-columns: minmax(0, 1fr) minmax(4rem, max-content); }
-  .listing--name-n-when > .listing-row--head > div { display: grid; }
-  .listing--name-n-when > .listing-row > :nth-child(3) { display: none; }
-  .listing--when-name-via-doors { grid-template-columns: minmax(0, 1fr) auto; grid-auto-flow: dense; }
-  .listing--when-name-via-doors > .listing-row > :is(:nth-child(1), :nth-child(3)) { grid-column: 1; border-bottom: 0; padding-bottom: 0; }
-  .listing--when-name-via-doors > .listing-row > :nth-child(2) { grid-column: 1; padding-top: .1rem; }
-  .listing--when-name-via-doors > .listing-row > :nth-child(4) { grid-column: 2; grid-row: span 3; align-self: center; }
-  .listing--when-who-name-doors { grid-template-columns: minmax(0, 1fr) auto; grid-auto-flow: dense; }
-  .listing--when-who-name-doors > .listing-row > :nth-child(1) { grid-column: 1; border-bottom: 0; padding-bottom: 0; }
-  .listing--when-who-name-doors > .listing-row > :nth-child(1) b { display: inline; margin-right: .5rem; }
-  .listing--when-who-name-doors > .listing-row > :nth-child(2) { display: none; }
-  .listing--when-who-name-doors > .listing-row > :nth-child(3) { grid-column: 1 / -1; padding-top: .1rem; border-bottom: 0; padding-bottom: .4rem; }
-  .listing--when-who-name-doors > .listing-row > :nth-child(4) { grid-column: 1 / -1; padding-top: 0; white-space: normal; justify-content: flex-start; flex-wrap: wrap; }
-  .listing--mark-name-tags-stats-doors { grid-template-columns: 2.2rem minmax(0, 1fr) auto; grid-auto-flow: dense; }
-  .listing--mark-name-tags-stats-doors > .listing-row > :nth-child(1) { grid-column: 1; grid-row: span 3; align-content: start; }
-  .listing--mark-name-tags-stats-doors > .listing-row > :nth-child(2) { grid-column: 2; border-bottom: 0; padding-bottom: .1rem; }
-  .listing--mark-name-tags-stats-doors > .listing-row > :nth-child(3) { grid-column: 2 / 4; border-bottom: 0; padding-top: 0; padding-bottom: .1rem; }
-  .listing--mark-name-tags-stats-doors > .listing-row > :nth-child(4) { grid-column: 2 / 4; padding-top: .1rem; }
-  .listing--mark-name-tags-stats-doors > .listing-row > :nth-child(5) { grid-column: 3; border-bottom: 0; padding-bottom: .1rem; }
-  .listing--check-name-desc { grid-template-columns: auto minmax(0, 1fr); }
-  .listing--check-name-desc > .listing-row > :nth-child(3) { grid-column: 2; }
-}
+:where(.listing--narrow).listing--mark-name-mark-name { grid-template-columns: 1rem minmax(0, 1fr); }
+/* The figure column grows to its heading word: at a fixed 4rem a heading in tracked capitals
+   ("Istuntoja") stood past the column and the page scrolled sideways on a phone. */
+:where(.listing--narrow).listing--name-n-when { grid-template-columns: minmax(0, 1fr) minmax(4rem, max-content); }
+:where(.listing--narrow).listing--name-n-when > .listing-row--head { display: contents; }
+:where(.listing--narrow).listing--name-n-when > .listing-row > :nth-child(3) { display: none; }
+:where(.listing--narrow).listing--when-name-via-doors { grid-template-columns: minmax(0, 1fr) auto; grid-auto-flow: dense; }
+:where(.listing--narrow).listing--when-name-via-doors > .listing-row > :is(:nth-child(1), :nth-child(3)) { grid-column: 1; border-bottom: 0; padding-bottom: 0; }
+:where(.listing--narrow).listing--when-name-via-doors > .listing-row > :nth-child(2) { grid-column: 1; padding-top: .1rem; }
+:where(.listing--narrow).listing--when-name-via-doors > .listing-row > :nth-child(4) { grid-column: 2; grid-row: span 3; align-self: center; }
+:where(.listing--narrow).listing--when-who-name-doors { grid-template-columns: minmax(0, 1fr) auto; grid-auto-flow: dense; }
+:where(.listing--narrow).listing--when-who-name-doors > .listing-row > :nth-child(1) { grid-column: 1; border-bottom: 0; padding-bottom: 0; }
+:where(.listing--narrow).listing--when-who-name-doors > .listing-row > :nth-child(1) b { display: inline; margin-right: .5rem; }
+:where(.listing--narrow).listing--when-who-name-doors > .listing-row > :nth-child(2) { display: none; }
+:where(.listing--narrow).listing--when-who-name-doors > .listing-row > :nth-child(3) { grid-column: 1 / -1; padding-top: .1rem; border-bottom: 0; padding-bottom: .4rem; }
+:where(.listing--narrow).listing--when-who-name-doors > .listing-row > :nth-child(4) { grid-column: 1 / -1; padding-top: 0; white-space: normal; justify-content: flex-start; flex-wrap: wrap; }
+:where(.listing--narrow).listing--mark-name-tags-stats-doors { grid-template-columns: 2.2rem minmax(0, 1fr) auto; grid-auto-flow: dense; }
+:where(.listing--narrow).listing--mark-name-tags-stats-doors > .listing-row > :nth-child(1) { grid-column: 1; grid-row: span 3; align-content: start; }
+:where(.listing--narrow).listing--mark-name-tags-stats-doors > .listing-row > :nth-child(2) { grid-column: 2; border-bottom: 0; padding-bottom: .1rem; }
+:where(.listing--narrow).listing--mark-name-tags-stats-doors > .listing-row > :nth-child(3) { grid-column: 2 / 4; border-bottom: 0; padding-top: 0; padding-bottom: .1rem; }
+:where(.listing--narrow).listing--mark-name-tags-stats-doors > .listing-row > :nth-child(4) { grid-column: 2 / 4; padding-top: .1rem; }
+:where(.listing--narrow).listing--mark-name-tags-stats-doors > .listing-row > :nth-child(5) { grid-column: 3; border-bottom: 0; padding-bottom: .1rem; }
+:where(.listing--narrow).listing--check-name-desc { grid-template-columns: auto minmax(0, 1fr); }
+:where(.listing--narrow).listing--check-name-desc > .listing-row > :nth-child(3) { grid-column: 2; }
 /* The notifications stand beside the page's rail up to 1320px, where their column is too narrow for
    four columns: the What column fell to one word a line and the rows ran down beside the rail
    (2026-10-25). There the rows stack as on a phone: when, then what, then the doors under it. */
@@ -581,21 +557,17 @@
    its column and the rest stands under the name (page group G6; formerly appdev-poster.css .ad-pl). */
 .listing--state-name-who-doors { grid-template-columns: 5.6rem minmax(0, 1fr) minmax(8rem, 12rem) auto; }
 .listing--state-name-who-doors > .listing-row:not(.listing-row--head) > :first-child > * { justify-self: start; white-space: nowrap; }
-@media (max-width: 860px) {
-  .listing--state-name-who-doors { grid-template-columns: 5.6rem minmax(0, 1fr); }
-  .listing--state-name-who-doors > .listing-row > :nth-child(2) { border-bottom: 0; padding-bottom: .2rem; }
-  .listing--state-name-who-doors > .listing-row > :nth-child(3) { grid-column: 2; border-bottom: 0; padding-top: 0; padding-bottom: .2rem; }
-  .listing--state-name-who-doors > .listing-row > :nth-child(4) { grid-column: 2; justify-content: flex-start; padding-top: 0; flex-wrap: wrap; }
-}
+:where(.listing--narrow).listing--state-name-who-doors { grid-template-columns: 5.6rem minmax(0, 1fr); }
+:where(.listing--narrow).listing--state-name-who-doors > .listing-row > :nth-child(2) { border-bottom: 0; padding-bottom: .2rem; }
+:where(.listing--narrow).listing--state-name-who-doors > .listing-row > :nth-child(3) { grid-column: 2; border-bottom: 0; padding-top: 0; padding-bottom: .2rem; }
+:where(.listing--narrow).listing--state-name-who-doors > .listing-row > :nth-child(4) { grid-column: 2; justify-content: flex-start; padding-top: 0; flex-wrap: wrap; }
 /* The Apps page's condition rows: a count in the poster face, what it counts with why, the way to
    those apps. On a phone the way stands under the words (page group G6; formerly apps-poster.css
    .ap-kn). */
 .listing--n-name-doors { grid-template-columns: 5.5rem minmax(0, 1fr) auto; }
-@media (max-width: 860px) {
-  .listing--n-name-doors { grid-template-columns: 3.6rem minmax(0, 1fr); }
-  .listing--n-name-doors > .listing-row > :nth-child(2) { border-bottom: 0; padding-bottom: .2rem; }
-  .listing--n-name-doors > .listing-row > :nth-child(3) { grid-column: 2; justify-content: flex-start; padding-top: 0; }
-}
+:where(.listing--narrow).listing--n-name-doors { grid-template-columns: 3.6rem minmax(0, 1fr); }
+:where(.listing--narrow).listing--n-name-doors > .listing-row > :nth-child(2) { border-bottom: 0; padding-bottom: .2rem; }
+:where(.listing--narrow).listing--n-name-doors > .listing-row > :nth-child(3) { grid-column: 2; justify-content: flex-start; padding-top: 0; }
 
 /* The operator pages' tables (page group G8): the Packages page's packages, installs, store listings,
    review queue and decisions, and the MSM page's manifests, each with main's columns
@@ -633,25 +605,23 @@
   .listing--n-name-tags-n-when-doors { grid-template-columns: 2.4rem minmax(0, 1fr) minmax(0, 12rem) 4rem auto; }
   .listing--n-name-tags-n-when-doors > .listing-row > :nth-child(5) { display: none; }
 }
-@media (max-width: 860px) {
-  .listing--n-name-n-when-doors { grid-template-columns: 2rem minmax(0, 1fr) minmax(3.5rem, max-content); }
-  .listing--n-name-n-when-doors > .listing-row > :nth-child(-n+4) { border-bottom: 0; padding-bottom: .15rem; }
-  .listing--n-name-n-when-doors > .listing-row > :nth-child(4) { grid-column: 2 / -1; padding-top: 0; }
-  .listing--n-name-n-when-doors > .listing-row > :nth-child(5) { grid-column: 2 / -1; justify-content: flex-start; padding-top: 0; }
-  /* Organism ownership: the numeral, the name; the owners and the doors under the name (main hid
-     the people count at 700 and the day at 1100). */
-  .listing--n-name-tags-n-when-doors { grid-template-columns: 2rem minmax(0, 1fr); }
-  .listing--n-name-tags-n-when-doors > .listing-row > :is(:nth-child(4), :nth-child(5)) { display: none; }
-  .listing--n-name-tags-n-when-doors > .listing-row > :nth-child(-n+3) { border-bottom: 0; padding-bottom: .15rem; }
-  .listing--n-name-tags-n-when-doors > .listing-row > :nth-child(3) { grid-column: 2; padding-top: 0; }
-  .listing--n-name-tags-n-when-doors > .listing-row > :nth-child(6) { grid-column: 2; justify-content: flex-start; padding-top: 0; }
-  /* A step: its number, then its words; the state under the words. */
-  .listing--n-name-state { grid-template-columns: 2.2rem minmax(0, 1fr); }
-  .listing--n-name-state > .listing-row > :nth-child(-n+2) { border-bottom: 0; padding-bottom: .15rem; }
-  .listing--n-name-state > .listing-row > :nth-child(3) { grid-column: 2; padding-top: 0; justify-content: flex-start; justify-items: start; text-align: left; }
-  .listing--name-kind-state-when { grid-template-columns: minmax(0, 1fr) 4.5rem 3.5rem; }
-  .listing--name-kind-state-when > .listing-row > :nth-child(4) { display: none; }
-}
+:where(.listing--narrow).listing--n-name-n-when-doors { grid-template-columns: 2rem minmax(0, 1fr) minmax(3.5rem, max-content); }
+:where(.listing--narrow).listing--n-name-n-when-doors > .listing-row > :nth-child(-n+4) { border-bottom: 0; padding-bottom: .15rem; }
+:where(.listing--narrow).listing--n-name-n-when-doors > .listing-row > :nth-child(4) { grid-column: 2 / -1; padding-top: 0; }
+:where(.listing--narrow).listing--n-name-n-when-doors > .listing-row > :nth-child(5) { grid-column: 2 / -1; justify-content: flex-start; padding-top: 0; }
+/* Organism ownership: the numeral, the name; the owners and the doors under the name (main hid
+   the people count at 700 and the day at 1100). */
+:where(.listing--narrow).listing--n-name-tags-n-when-doors { grid-template-columns: 2rem minmax(0, 1fr); }
+:where(.listing--narrow).listing--n-name-tags-n-when-doors > .listing-row > :is(:nth-child(4), :nth-child(5)) { display: none; }
+:where(.listing--narrow).listing--n-name-tags-n-when-doors > .listing-row > :nth-child(-n+3) { border-bottom: 0; padding-bottom: .15rem; }
+:where(.listing--narrow).listing--n-name-tags-n-when-doors > .listing-row > :nth-child(3) { grid-column: 2; padding-top: 0; }
+:where(.listing--narrow).listing--n-name-tags-n-when-doors > .listing-row > :nth-child(6) { grid-column: 2; justify-content: flex-start; padding-top: 0; }
+/* A step: its number, then its words; the state under the words. */
+:where(.listing--narrow).listing--n-name-state { grid-template-columns: 2.2rem minmax(0, 1fr); }
+:where(.listing--narrow).listing--n-name-state > .listing-row > :nth-child(-n+2) { border-bottom: 0; padding-bottom: .15rem; }
+:where(.listing--narrow).listing--n-name-state > .listing-row > :nth-child(3) { grid-column: 2; padding-top: 0; justify-content: flex-start; justify-items: start; text-align: left; }
+:where(.listing--narrow).listing--name-kind-state-when { grid-template-columns: minmax(0, 1fr) 4.5rem 3.5rem; }
+:where(.listing--narrow).listing--name-kind-state-when > .listing-row > :nth-child(4) { display: none; }
 
 /* The operator pages' tables (admin page group G7): the Cortex page's cortexes and one cortex's
    versions, the CSM page's registered CSMs, one CSM's fields and what a CSM refuses, the Knowledge
@@ -699,7 +669,7 @@
 .listing--name-state-kind-code-when-desc-edit-doors { grid-template-columns: minmax(8rem, 1.2fr) minmax(0, 1fr) minmax(0, 5.5rem) minmax(0, 7rem) minmax(0, 7.5rem) minmax(0, 1.2fr) 13rem auto; }
 @media (max-width: 1100px) {
   .listing--name-state-kind-code-when-desc-edit-doors { grid-template-columns: minmax(0, 1fr); }
-  .listing--name-state-kind-code-when-desc-edit-doors > .listing-row--head > div { display: none; }
+  .listing--name-state-kind-code-when-desc-edit-doors > .listing-row--head { display: none; }
   .listing--name-state-kind-code-when-desc-edit-doors > .listing-row > div:where(:not(.listing-open)) { border-bottom: 0; padding-top: 0; padding-bottom: .3rem; }
   .listing--name-state-kind-code-when-desc-edit-doors > .listing-row > div:where(:not(.listing-open)):first-child { padding-top: .8rem; }
   .listing--name-state-kind-code-when-desc-edit-doors > .listing-row > div:last-child { padding-bottom: .8rem; border-bottom: 1px solid var(--border); }
@@ -832,23 +802,20 @@
 .listing--name-price-rake-budget-state > .listing-row > .listing-name { flex: 1 1 0; min-width: 150px; font-size: 1.05rem; }
 .listing--name-price-rake-budget-state .listing-name > small { margin-top: 2px; font-family: var(--font-body); font-size: .72rem; font-weight: 800; letter-spacing: var(--shape-tracking-label); text-transform: var(--shape-case-label); color: var(--accent); }
 .listing--name-price-rake-budget-state .poster-label { font-size: .72rem; font-weight: 800; letter-spacing: var(--shape-tracking-label); line-height: normal; }
-.listing--name-price-rake-budget-state .poster-label--block { margin-bottom: 2px; }@media (max-width: 860px) {
-  .listing--name-price-rake-budget-state > .listing-row > div:where(:not(.listing-open)) { padding: 0; }
-}
+.listing--name-price-rake-budget-state .poster-label--block { margin-bottom: 2px; }
+:where(.listing--narrow).listing--name-price-rake-budget-state > .listing-row > div:where(:not(.listing-open)) { padding: 0; }
 
 /* The app catalogue's rows (appcat, the shell): the number, the icon, the name with its line, what
    it does, its state, how often opened, the arrow (the old .cat-row grid: 36px 40px 5fr 7fr 170px
    60px 28px). Drawn with List index (list.css .list--index), which also carries its phone rules. */
 .listing--n-mark-name-desc-state-n-arrow { grid-template-columns: 36px 40px minmax(0, 5fr) minmax(0, 7fr) 170px 60px 28px; }
 
-@media (max-width: 860px) {
-  .listing-row--head > div { display: none; }
-  /* Stacked, the default: one column; a row's cells stack without a rule between them, and the rule
-     falls after the last. A listing that keeps columns on a phone (.listing--cols) takes its cut's own
-     narrow rules instead (they sit with the cut above). */
-  .listing:where(:not(.listing--cols)) { grid-template-columns: minmax(0, 1fr); }
-  .listing:where(:not(.listing--cols)) > .listing-row > div:where(:not(.listing-open)) { border-bottom: 0; padding-top: 0; padding-bottom: .15rem; }
-  .listing:where(:not(.listing--cols)) > .listing-row > div:where(:not(.listing-open)):first-child { padding-top: .7rem; }
-  .listing:where(:not(.listing--cols)) > .listing-row:not(.is-open) > div:last-child { padding-bottom: .7rem; border-bottom: 1px solid var(--border); }
-  .listing:where(:not(.listing--cols)) > .listing-row > .listing-doors { justify-content: flex-start; padding-top: .1rem; flex-wrap: wrap; }
-}
+:where(.listing--narrow) > .listing-row--head { display: none; }
+/* Stacked, the default: one column; a row's cells stack without a rule between them, and the rule
+   falls after the last. A listing that keeps columns on a phone (.listing--cols) takes its cut's own
+   narrow rules instead (they sit with the cut above). */
+:where(.listing--narrow).listing:where(:not(.listing--cols)) { grid-template-columns: minmax(0, 1fr); }
+:where(.listing--narrow).listing:where(:not(.listing--cols)) > .listing-row > div:where(:not(.listing-open)) { border-bottom: 0; padding-top: 0; padding-bottom: .15rem; }
+:where(.listing--narrow).listing:where(:not(.listing--cols)) > .listing-row > div:where(:not(.listing-open)):first-child { padding-top: .7rem; }
+:where(.listing--narrow).listing:where(:not(.listing--cols)) > .listing-row:not(.is-open) > div:last-child { padding-bottom: .7rem; border-bottom: 1px solid var(--border); }
+:where(.listing--narrow).listing:where(:not(.listing--cols)) > .listing-row > .listing-doors { justify-content: flex-start; padding-top: .1rem; flex-wrap: wrap; }
