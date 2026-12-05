@@ -591,6 +591,19 @@ export interface AppDomain {
   version: Generated<number>;
 }
 
+/** One sales quote (migration 0152). `record` is the whole quote as JSON text. */
+export interface FinanceQuote {
+  id: string;
+  ownerGhii: string;
+  organismId: string | null;
+  status: string;
+  validUntil: string | null;
+  record: string;
+  createdAt: string;
+  updatedAt: string;
+  version: Generated<number>;
+}
+
 /** An AIMEAT group on a package repository (migration 0143). Times are ISO strings. */
 export interface PackageDistributionGroup {
   id: string;
@@ -2796,6 +2809,7 @@ export interface DB {
   FinanceCounter: FinanceCounter;
   FinanceFiscalYear: FinanceFiscalYear;
   FinanceInvoice: FinanceInvoice;
+  FinanceQuote: FinanceQuote;
   FinanceVatCode: FinanceVatCode;
   FinanceVoucher: FinanceVoucher;
   Flag: Flag;

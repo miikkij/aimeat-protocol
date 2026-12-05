@@ -6,6 +6,7 @@
  *   domain and the outbound door). Split from schema-tables-3.ts at the max-file-lines
  *   boundary; idempotent (IF NOT EXISTS), applied after part 3.
  * @version-history
+ *   2026-12-05 — Ends with applyQuoteSchema: finance_quotes (sales quotes). Mirrors Postgres 0152.
  *   2026-12-04 — Ends with applyPackageDistributionSchema: AIMEAT groups on a package repository. Mirrors Postgres 0143.
  *   2026-12-01 — Ends with applyAppDomainSchema: app_domains (an app's own domains). Mirrors Postgres 0140.
  *   2026-11-24 — usage_calls and usage_calls_archive carry answerChars; usage_rollup carries
@@ -61,6 +62,7 @@ import { applyAppPartySchema } from './schema-app-parties.js';
 import { applyValueSchema } from './schema-value.js';
 import { applyAppDomainSchema } from './schema-app-domains.js';
 import { applyPackageDistributionSchema } from './schema-package-distribution.js';
+import { applyQuoteSchema } from './schema-quotes.js';
 import { applyHelpSchema } from './schema-help.js';
 
 export function applySchemaTables4(db: Database.Database): void {
@@ -830,4 +832,6 @@ export function applySchemaTables4(db: Database.Database): void {
   applyAppDomainSchema(db);
   // AIMEAT groups on a package repository (Postgres 0143).
   applyPackageDistributionSchema(db);
+  // Sales quotes (Postgres 0152).
+  applyQuoteSchema(db);
 }

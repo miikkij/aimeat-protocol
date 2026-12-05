@@ -125,6 +125,8 @@ import { commerceAcpRouter } from '../routes/commerce-acp.js';
 import { commerceBeneficiariesRouter } from '../routes/commerce-beneficiaries.js';
 import { commerceWebhooksRouter } from '../routes/commerce-webhooks.js';
 import { financeRouter } from '../routes/finance.js';
+import { financeQuotesRouter } from '../routes/finance-quotes.js';
+import { docsignLinkRouter } from '../routes/docsign-link.js';
 import { financeLedgerRouter } from '../routes/finance-ledger.js';
 import { outboundRouter } from '../routes/outbound.js';
 import { signalsRouter } from '../routes/signals.js';
@@ -504,6 +506,8 @@ export async function mountRoutes(
   app.use(commerceBeneficiariesRouter(config, storage));  // the second rake: revenue shared with third parties
   app.use(commerceWebhooksRouter(config, storage));       // Stripe webhooks → accounting vouchers (per-seller secret)
   app.use(financeRouter(config, storage));                // Finance: invoices (Finvoice 3.0) — company-in-a-box phase 1
+  app.use(financeQuotesRouter(config, storage));          // Finance: sales quotes and payment reminders (/v1/finance/quotes, /v1/finance/reminders)
+  app.use(docsignLinkRouter(config, storage));            // Accepting a signing request through a mailed one-time link (/v1/docsign/link/:id/*)
   app.use(financeLedgerRouter(config, storage));          // Finance: vouchers, VAT registry/report, fiscal years, exports
   app.use(outboundRouter(config, storage));               // Outbound door: contact registry, policied send, public unsubscribe
   app.use(signalsRouter(config, storage));                // Signals: hit collection (tracking image + JSON hit), owner reports

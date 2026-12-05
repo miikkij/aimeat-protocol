@@ -291,6 +291,7 @@ import { RECEIVERS_SKILL_ENTRY } from './builtin-skills.receivers.js';
 import { MCP_SERVERS_SKILL_ENTRY } from './builtin-skills.mcp-servers.js';
 import { WORKFLOW_DECISIONS_SKILL_ENTRY } from './builtin-skills.workflow-decisions.js';
 import { BOOKKEEPING_SKILL_ENTRY } from './builtin-skills.bookkeeping.js';
+import { QUOTE_TO_PAYMENT_SKILL_ENTRY } from './builtin-skills.quote-to-payment.js';
 import { AGENT_CAPABILITY_SKILL_ENTRY } from './builtin-skills.agent-capability.js';
 import { AGENT_AVATAR_SKILL_ENTRY } from './builtin-skills.agent-avatar.js';
 import { APP_AGENTS_SKILL_ENTRY } from './builtin-skills.app-agents.js';
@@ -544,6 +545,7 @@ Everything is MEMORY records under the owner's identity (GHII) or their agents' 
   MCP_SERVERS_SKILL_ENTRY,
   WORKFLOW_DECISIONS_SKILL_ENTRY,
   BOOKKEEPING_SKILL_ENTRY,
+  QUOTE_TO_PAYMENT_SKILL_ENTRY,
   AGENT_CAPABILITY_SKILL_ENTRY,
   {
     name: 'use-app-bound-skills',

@@ -120,6 +120,9 @@ export async function seedCoreScheduledJobs(config: AimeatConfig, storage: Stora
     // Data packages whose producer missed three promised runs; each owner is told once per stale spell
     // (datapackage/freshness-sweep.ts). Hourly at :47; a node with no scheduled package reads one scan.
     { id: 'core:datapackage-freshness', name: 'Data Package Freshness', coreHandler: 'datapackage-freshness', cron: '47 * * * *' },
+    // Unpaid invoices past their due date get their payment reminder proposal (payment-reminders/job.ts).
+    // Daily at 07:40, before working hours; a node with no overdue invoice reads one query and stops.
+    { id: 'core:payment-reminders', name: 'Payment Reminders', coreHandler: 'payment-reminders', cron: '40 7 * * *' },
   ];
 
   if (config.consentEnabled) {

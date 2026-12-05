@@ -32,6 +32,7 @@
  *     (wish-allekirjoitus-eudi-lompakolla).
  *   v1.1.1 — 2026-10-10 — The raw file is taken with rawBodyBytes (code scanning alerts 1712-1719).
  *   v1.2.0 — 2026-10-10 — DELETE /v1/docsign/requests/:id: a request nobody signed.
+ *   v1.3.0 — 2026-12-05 — POST /v1/docsign/requests takes `email_parties`: parties with no account, each mailed a one-time acceptance link (services/docsign/email-link-mail.ts); the answer carries `links`.
  */
 import { Router, raw, type Request, type Response } from 'express';
 import { z } from 'zod';
@@ -44,9 +45,10 @@ import { requireAuth, requireScope, optionalAuth } from '../auth/middleware.js';
 import { rateLimit } from '../middleware/rate-limit.js';
 import { callerOf } from '../middleware/caller.js';
 import {
-  createRequest, getRequest, listRequests, beginPasskeySignature, signRequest, cancelRequest, deleteRequest,
+  getRequest, listRequests, beginPasskeySignature, signRequest, cancelRequest, deleteRequest,
   verifyRecordSignatures, lookupWithNodeKey, DocsignError,
 } from '../services/docsign/records.js';
+import { createRequestAndMail } from '../services/docsign/email-link-mail.js';
 import { validateDocument } from '../services/docsign/validate-input.js';
 import { ValidationInputError } from '../services/docsign/validate.js';
 import { documentFromStorage } from '../services/docsign/files.js';
@@ -66,6 +68,8 @@ const CreateSchema = z.object({
   /** The document as a file in the caller's storage, instead of `document`. */
   storage_key: z.string().max(1024).optional(),
   parties: z.array(z.string().min(3).max(300)).min(1).max(10),
+  /** Parties with no account on this node: each is mailed a one-time link to accept through. */
+  email_parties: z.array(z.object({ email: z.string().email().max(200), name: z.string().max(140).optional() }).strict()).max(9).optional(),
 }).refine((v) => !!v.document !== !!v.storage_key, { message: 'Name the document once: document, or storage_key.' });
 
 const SignSchema = z.object({
@@ -109,8 +113,10 @@ export function docsignRouter(config: AimeatConfig, storage: Storage): Router {
       const document = d.storage_key
         ? await documentFromStorage(ctx, caller, d.storage_key)
         : { sha256: d.document!.sha256, name: d.document!.name, size: d.document!.size, mediaType: d.document!.media_type ?? null };
-      const request = await createRequest(ctx, caller, { title: d.title, message: d.message ?? null, parties: d.parties, document });
-      res.status(201).json(success(config.nodeId, { request }, [
+      const { request, links } = await createRequestAndMail(ctx, caller, {
+        title: d.title, message: d.message ?? null, parties: d.parties, document, ...(d.email_parties ? { emailParties: d.email_parties } : {}),
+      });
+      res.status(201).json(success(config.nodeId, { request, ...(links.length ? { links } : {}) }, [
         { description: 'Sign it', method: 'POST', url: `/v1/docsign/requests/${request.id}/sign` },
         { description: 'Who signed this document', method: 'GET', url: `/v1/docsign/lookup/${request.document.sha256}` },
       ]));

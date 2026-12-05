@@ -31,6 +31,7 @@
  *   nextPdfToSign · deleteRequest · readRequestRecord
  * @usage const rec = await createRequest(ctx, caller, { title, document, parties });
  * @version-history
+ *   2026-12-05 — A party may be an email address with no account here (`kind: 'email'`, identity `email:<address>`), who accepts through a one-time link (method `link`, email-link.ts): CreateInput.emailParties, DocSignRecord.links and .subject, DocSignature.link; storeRequest, loadRequest, withRequestLock and sealInto are exported for email-link.ts; the public lookup shows such a signer's address masked (NextGen 2026-12 #10).
  *   2026-11-28 — refuseVisitor asks caller.anonymous, the caller field that combines the kind and the identity test it wrote by hand (secaudit2026nov26).
  *   2026-11-16 — Without a signing app address, a party's notice opens the notifications page and its text gives a sentence to say to the AI (notiftext.docsign_request_ai).
  *   2026-11-08 — A party's read of a request's stored file asks the labels a data package version keeps, so a party outside one of them gets no PDF from the node, as GET /v1/pub answers it 404 (secaudit2026nov08b round 15b).
@@ -118,12 +119,25 @@ export interface WalletEvidence {
   nameBasis?: 'verified' | 'display-name';
 }
 
+/** What an acceptance through a mailed one-time link left behind (services/docsign/email-link.ts). */
+export interface LinkEvidence {
+  /** The address the link was mailed to. */
+  email: string;
+  /** SHA-256 of the link's token: which link was used, without the token itself. */
+  linkHash: string;
+  linkMadeAt: string;
+}
+
+/** One party's one-time link: only the token's hash is kept. */
+export interface SigningLink { hash: string; madeAt: string; expiresAt: string; usedAt: string | null }
+
 export interface DocSignature {
   statement: SealedStatement;
   seal: Seal;
   passkey?: PasskeyEvidence;
   key?: KeyEvidence;
   wallet?: WalletEvidence;
+  link?: LinkEvidence;
 }
 
 export interface DocSignRecord {
@@ -137,7 +151,12 @@ export interface DocSignRecord {
    * file stays in its owner's files; this lets a wallet signature start without sending it again.
    */
   document: { sha256: string; name: string; size: number; mediaType: string | null; source?: { owner: string; key: string } };
-  parties: { identity: string; name: string | null }[];
+  /** `kind: 'email'`: a party with no account here, identity `email:<address>`, who accepts through a mailed link. */
+  parties: { identity: string; name: string | null; kind?: 'email' }[];
+  /** The open one-time link of each email party, by party identity. */
+  links?: Record<string, SigningLink>;
+  /** What the request is about, when another service made it (a quote: { kind: 'quote', id }). */
+  subject?: { kind: string; id: string };
   signatures: Record<string, DocSignature>;
   createdBy: string;
   createdAt: string;
@@ -270,14 +289,20 @@ export interface CreateInput {
   message?: string | null;
   document: { sha256: string; name: string; size: number; mediaType?: string | null; source?: { owner: string; key: string } };
   parties: string[];
+  /** Parties with no account here: each accepts through a one-time link mailed to the address (email-link.ts). */
+  emailParties?: { email: string; name?: string | null }[];
+  subject?: { kind: string; id: string };
 }
+
+/** The identity of an email party. */
+export const emailIdentity = (email: string): string => `email:${email.trim().toLowerCase()}`;
 
 export async function createRequest(ctx: DocsignCtx, caller: CallerContext, input: CreateInput): Promise<DocSignRecord> {
   refuseVisitor(caller);
   const sha = input.document.sha256.toLowerCase();
   if (!/^[0-9a-f]{64}$/.test(sha)) throw new DocsignError('INVALID_INPUT', 400, 'document.sha256 must be the 64-character hex SHA-256 of the file.');
   const parties = [...new Set(input.parties.map((p) => p.trim()).filter(Boolean))];
-  if (parties.length < 1 || parties.length > MAX_PARTIES) throw new DocsignError('INVALID_INPUT', 400, `A request names 1 to ${MAX_PARTIES} parties.`);
+  if (parties.length < 1 || parties.length + (input.emailParties?.length ?? 0) > MAX_PARTIES) throw new DocsignError('INVALID_INPUT', 400, `A request names 1 to ${MAX_PARTIES} parties.`);
   if (!parties.includes(caller.principal) && !parties.includes(caller.ownerGhii)) {
     throw new DocsignError('NOT_A_PARTY', 403, 'You can create a request only when you, or the person you act for, are one of the parties.');
   }
@@ -288,6 +313,20 @@ export async function createRequest(ctx: DocsignCtx, caller: CallerContext, inpu
     if (name === null) throw new DocsignError('PARTY_NOT_FOUND', 404, `No one is registered as ${p}.`);
     named.push({ identity: p, name });
   }
+  return storeRequest(ctx, caller.principal, caller.principal !== caller.ownerGhii, input, sha, named);
+}
+
+/**
+ * Store a new request and tell its parties. createRequest calls it after its checks; email-link.ts
+ * calls it for a request whose only party is an email address (a customer accepting a quote).
+ */
+export async function storeRequest(
+  ctx: DocsignCtx, createdBy: string, indexCreator: boolean, input: CreateInput, sha: string, named: DocSignRecord['parties'],
+): Promise<DocSignRecord> {
+  for (const e of input.emailParties ?? []) {
+    const identity = emailIdentity(e.email);
+    if (!named.some((p) => p.identity === identity)) named.push({ identity, name: e.name?.trim().slice(0, 140) || null, kind: 'email' });
+  }
   const rec: DocSignRecord = {
     v: 1, id: `ds-${randomUUID()}`, state: 'open',
     title: input.title.trim().slice(0, 200) || input.document.name,
@@ -296,14 +335,16 @@ export async function createRequest(ctx: DocsignCtx, caller: CallerContext, inpu
       sha256: sha, name: input.document.name.trim().slice(0, 255), size: Math.max(0, Math.floor(input.document.size)), mediaType: input.document.mediaType ?? null,
       ...(input.document.source ? { source: input.document.source } : {}),
     },
-    parties: named, signatures: {}, createdBy: caller.principal, createdAt: new Date().toISOString(),
+    parties: named, signatures: {}, createdBy, createdAt: new Date().toISOString(),
     completedAt: null, cancelledAt: null,
+    ...(input.subject ? { subject: input.subject } : {}),
   };
   await writeJson(ctx.storage, reqKey(rec.id), rec, ['docsign']);
   await addToIndex(ctx.storage, hashKey(sha), rec.id);
-  for (const p of parties) await addToIndex(ctx.storage, partyKey(p), rec.id);
-  if (caller.principal !== caller.ownerGhii) await addToIndex(ctx.storage, partyKey(caller.principal), rec.id);
-  await tellParties(ctx, rec, caller.principal);
+  // An email party has no account that lists requests, so it gets no party index; the creator always does.
+  for (const p of named) if (p.kind !== 'email') await addToIndex(ctx.storage, partyKey(p.identity), rec.id);
+  if (indexCreator || !named.some((p) => p.identity === createdBy)) await addToIndex(ctx.storage, partyKey(createdBy), rec.id);
+  await tellParties(ctx, rec, createdBy);
   return rec;
 }
 
@@ -311,7 +352,7 @@ export async function createRequest(ctx: DocsignCtx, caller: CallerContext, inpu
 async function tellParties(ctx: DocsignCtx, rec: DocSignRecord, from: string): Promise<void> {
   const fromName = (await displayNameOf(ctx.storage, from)) ?? from;
   for (const p of rec.parties) {
-    if (p.identity === from || p.identity.includes('#')) continue;
+    if (p.identity === from || p.identity.includes('#') || p.kind === 'email') continue;
     try {
       const vars = { from: fromName, title: rec.title, document: rec.document.name };
       // Without a signing app the notice opens the notifications page and gives a sentence to copy to the AI.
@@ -344,6 +385,11 @@ async function tellParties(ctx: DocsignCtx, rec: DocSignRecord, from: string): P
 export async function readRequestRecord(ctx: DocsignCtx, id: string): Promise<DocSignRecord | null> {
   return /^ds-[0-9a-f-]{36}$/.test(id) ? readJson<DocSignRecord>(ctx.storage, reqKey(id)) : null;
 }
+
+export { load as loadRequest, withLock as withRequestLock, writeRequest };
+
+/** Write a request back; the caller holds its lock. */
+const writeRequest = (ctx: DocsignCtx, rec: DocSignRecord): Promise<void> => writeJson(ctx.storage, reqKey(rec.id), rec, ['docsign']);
 
 async function load(ctx: DocsignCtx, id: string): Promise<DocSignRecord> {
   if (!/^ds-[0-9a-f-]{36}$/.test(id)) throw new DocsignError('NOT_FOUND', 404, 'No such signing request.');
@@ -540,9 +586,9 @@ export async function signRequest(ctx: DocsignCtx, caller: CallerContext, id: st
 }
 
 /** Seal one signer's statement into the request and store it. The caller holds the request's lock. */
-async function sealInto(
+export async function sealInto(
   ctx: DocsignCtx, rec: DocSignRecord, signer: string, method: SignMethod,
-  ev: { passkey?: PasskeyEvidence; key?: KeyEvidence; wallet?: WalletEvidence }, assurance: Assurance,
+  ev: { passkey?: PasskeyEvidence; key?: KeyEvidence; wallet?: WalletEvidence; link?: LinkEvidence }, assurance: Assurance,
 ): Promise<DocSignRecord> {
   const nodeKey = await ctx.storage.getNodeKey();
   if (!nodeKey) throw new DocsignError('NODE_KEY_MISSING', 503, 'This node has no signing key yet.');
@@ -551,7 +597,7 @@ async function sealInto(
     document: { sha256: rec.document.sha256, name: rec.document.name, size: rec.document.size },
     signer, signerName: rec.parties.find((p) => p.identity === signer)?.name ?? null,
     signedAt: new Date().toISOString(), method, assurance,
-    evidence: evidenceHash(ev.passkey ?? ev.key ?? ev.wallet ?? null),
+    evidence: evidenceHash(ev.passkey ?? ev.key ?? ev.wallet ?? ev.link ?? null),
     // A test-anchored wallet signature says so in what the node seals, so the checks and the public
     // lookup can say it too. Every other statement has no such field.
     ...(ev.wallet?.validation.test ? { test: true as const } : {}),
@@ -562,7 +608,7 @@ async function sealInto(
   };
   const seal = await sealStatement(statement, nodeKey);
   rec.signatures[signer] = {
-    statement, seal, ...(ev.passkey ? { passkey: ev.passkey } : {}), ...(ev.key ? { key: ev.key } : {}), ...(ev.wallet ? { wallet: ev.wallet } : {}),
+    statement, seal, ...(ev.passkey ? { passkey: ev.passkey } : {}), ...(ev.key ? { key: ev.key } : {}), ...(ev.wallet ? { wallet: ev.wallet } : {}), ...(ev.link ? { link: ev.link } : {}),
   };
   if (rec.parties.every((p) => rec.signatures[p.identity])) {
     rec.state = 'complete';
@@ -741,8 +787,16 @@ export async function publicView(ctx: DocsignCtx, rec: DocSignRecord): Promise<P
     id: rec.id, title: rec.title, state: rec.state,
     document: { sha256: rec.document.sha256, name: rec.document.name, size: rec.document.size },
     createdAt: rec.createdAt, completedAt: rec.completedAt, partiesTotal: rec.parties.length,
-    signatures: checks.map((c) => ({ signer: c.signer, signerName: c.signerName, signedAt: c.signedAt, method: c.method, assurance: c.assurance, valid: c.valid, test: c.test, caveats: c.caveats, certificate: c.certificate })),
+    // An email party's address is personal data: the lookup, open to anyone who holds the file, shows it masked and without the name.
+    signatures: checks.map((c) => ({ signer: maskEmailSigner(c.signer), signerName: c.signer.startsWith('email:') ? null : c.signerName, signedAt: c.signedAt, method: c.method, assurance: c.assurance, valid: c.valid, test: c.test, caveats: c.caveats, certificate: c.certificate })),
   };
+}
+
+/** `email:bob@example.com` as `email:b***@example.com`; any other signer as it is. */
+export function maskEmailSigner(signer: string): string {
+  if (!signer.startsWith('email:')) return signer;
+  const at = signer.lastIndexOf('@');
+  return at > 6 ? `email:${signer.slice(6, 7)}***${signer.slice(at)}` : 'email:***';
 }
 
 /** Every AIMEAT signing request for a document, by its hash. Cancelled requests and requests nobody has signed are left out. */

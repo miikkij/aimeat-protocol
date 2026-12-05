@@ -11,6 +11,7 @@
  *   - runDailyAllowanceJob / runWorkTimeoutJob / runMemoryTtlCleanupJob / runDisputeTimeoutJob / ...: the handlers
  *
  * @version-history
+ *   2026-12-05 — payment-reminders: overdue invoices get their reminder proposal (services/payment-reminders/job.ts).
  *   2026-12-01 — app-domains-sweep: apps' own addresses (services/app-domains/sweep.ts).
  *   2026-11-20 — report-subscriptions: the due report subscriptions are built and sent (services/reports/).
  *   2026-11-20 — value-fold: the value signals' old day counts become week counts (services/value/fold.ts).
@@ -239,6 +240,13 @@ export function registerCoreHandlers(
   scheduler.registerCoreHandler('help-report', async () => {
     const { runHelpReportJob } = await import('./help/report.js');
     await runHelpReportJob({ storage, config });
+  });
+
+  // Unpaid invoices past their due date get one payment reminder proposal each, and the owner is told
+  // (services/payment-reminders/job.ts). A node with no overdue invoice reads one query and stops.
+  scheduler.registerCoreHandler('payment-reminders', async () => {
+    const { runPaymentReminderJob } = await import('./payment-reminders/job.js');
+    await runPaymentReminderJob(storage, config);
   });
 
   // Data packages whose producer missed three promised runs: each owner is told once per stale spell

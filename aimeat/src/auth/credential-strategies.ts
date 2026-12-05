@@ -31,6 +31,8 @@
  *     const participant = credentialOf(req, 'dsp-participant');
  *   });
  * @version-history
+ *   v1.8.0 — 2026-12-05 — 'docsign-link' (services/docsign/email-link.ts): the one-time link of a signing
+ *     request's email party; the request is the route's :id and the token the body's `token`.
  *   v1.7.0 — 2026-12-02 — 'app-domains-task' (services/app-domains/cert-task.ts): the certificate task's
  *     bearer token, which routes/apps/app-domains.ts checked inside its own middleware.
  *   v1.6.0 — 2026-11-14 — 'secret-share-code' and 'secret-share-deposit' (services/secret-shares/): a
@@ -60,6 +62,7 @@ import { verifyMessage } from '../services/ucp/http-signatures.js';
 import { visitorThread, type VisitorThread } from '../services/intake/visitor-thread.js';
 import { walletSessionFor, openWalletSessionByState, type WalletSession } from '../services/docsign/eudi.js';
 import { DocsignError } from '../services/docsign/records.js';
+import { openSigningLink, type OpenedLink } from '../services/docsign/email-link.js';
 import { taskTokenOk } from '../services/app-domains/cert-task.js';
 import { verifyReceiverRequest, type ReceiverContext } from '../services/receivers/verify.js';
 import { verifyShareCode } from '../services/secret-shares/pickup.js';
@@ -88,6 +91,7 @@ export interface CredentialPrincipals {
     'secret-share-code': { shareId: string };
     'secret-share-deposit': { shareId: string };
     'app-domains-task': { task: true };
+    'docsign-link': OpenedLink;
 }
 
 /** A UCP platform: the profile its UCP-Agent header names, whose keys verified the signature when one was sent. */
@@ -121,6 +125,8 @@ export interface StrategyOptions {
     'secret-share-deposit': { storage: Storage; config: AimeatConfig };
     /** The token is the Authorization header's bearer token. */
     'app-domains-task': { config: AimeatConfig };
+    /** The request is the route's :id; the token is the body's `token`. */
+    'docsign-link': { storage: Storage; config: AimeatConfig };
 }
 
 /** A principal on the request, tagged with its kind. */
@@ -311,7 +317,21 @@ const appDomainsTask: Strategy<'app-domains-task'> = deps => async (req, res) =>
     return null;
 };
 
+/**
+ * The one-time link of a signing request's email party (services/docsign/email-link.ts openSigningLink,
+ * the one verifier). Its answers are never cached.
+ */
+const docsignLink: Strategy<'docsign-link'> = deps => async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const token = (req.body as Record<string, unknown> | undefined)?.token;
+    const opened = await openSigningLink(deps, String(req.params.id ?? ''), typeof token === 'string' ? token : '', req.ip ?? '');
+    if (opened.ok) return opened.link;
+    res.status(opened.status).json(error(deps.config.nodeId, opened.code, opened.message));
+    return null;
+};
+
 const STRATEGIES: { [K in CredentialKind]: Strategy<K> } = {
+    'docsign-link': docsignLink,
     receiver: receiverKey,
     'app-domains-task': appDomainsTask,
     'secret-share-code': secretShareCode,

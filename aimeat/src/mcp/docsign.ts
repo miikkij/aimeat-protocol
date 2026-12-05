@@ -36,9 +36,10 @@ import { descriptionFor } from '../tool-catalog/shape.js';
 import { zodShapeFor } from '../tool-catalog/zod-shape.js';
 import { toolError } from './tool-error.js';
 import {
-  createRequest, getRequest, listRequests, signRequest, cancelRequest, verifyRecordSignatures, lookupWithNodeKey,
+  getRequest, listRequests, signRequest, cancelRequest, verifyRecordSignatures, lookupWithNodeKey,
   nextPdfToSign, deleteRequest, DocsignError,
 } from '../services/docsign/records.js';
+import { createRequestAndMail } from '../services/docsign/email-link-mail.js';
 import { validateDocument } from '../services/docsign/validate-input.js';
 import { ValidationInputError } from '../services/docsign/validate.js';
 import { documentFromStorage, readOwnFile } from '../services/docsign/files.js';
@@ -83,7 +84,7 @@ export function registerDocsignTools(
 
   mcp.registerTool('aimeat_docsign_request_create', { description: descriptionFor('aimeat_docsign_request_create'), inputSchema: zodShapeFor('aimeat_docsign_request_create'),
     annotations: annotationsFor('aimeat_docsign_request_create') },
-    async ({ title, message, storage_key, document: doc, parties }) => {
+    async ({ title, message, storage_key, document: doc, parties, email_parties }) => {
       const disabled = off(); if (disabled) return disabled;
       try {
         let document: { sha256: string; name: string; size: number; mediaType: string | null; source?: { owner: string; key: string } };
@@ -94,8 +95,16 @@ export function registerDocsignTools(
         } else {
           return toolError('INVALID_INPUT', 'Name the document once: storage_key, or document { sha256, name, size }.');
         }
-        const request = await createRequest(ctx, caller(), { title: String(title ?? ''), message: message ? String(message) : null, document, parties: parties as string[] });
-        return ok({ request, sign_link: appLink(request.id), next: 'Each person signs in the signing app with a passkey; an agent party signs with aimeat_docsign_sign.' });
+        const { request, links } = await createRequestAndMail(ctx, caller(), {
+          title: String(title ?? ''), message: message ? String(message) : null, document, parties: parties as string[],
+          ...(email_parties ? { emailParties: email_parties as { email: string; name?: string }[] } : {}),
+        });
+        return ok({
+          request, sign_link: appLink(request.id), ...(links.length ? { links } : {}),
+          next: links.length
+            ? 'Each person with an account signs in the signing app with a passkey; an agent party signs with aimeat_docsign_sign. Each party named by email got a one-time link by mail: `links` says whether each mail left. An acceptance through that link is recorded as the address and the time; it is not a qualified electronic signature.'
+            : 'Each person signs in the signing app with a passkey; an agent party signs with aimeat_docsign_sign.',
+        });
       } catch (err) { return fail(err); }
     });
 

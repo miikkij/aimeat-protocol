@@ -15,6 +15,7 @@
  * @structure CREDENTIAL_KINDS · CredentialKind
  * @usage import { CREDENTIAL_KINDS, type CredentialKind } from './credential-kinds.js';
  * @version-history
+ *   v1.5.0 — 2026-12-05 — 'docsign-link': the one-time link of a signing request's email party (NextGen 2026-12 #10).
  *   v1.4.0 — 2026-12-02 — 'app-domains-task': the certificate task's bearer token on /v1/app-domains/task.
  *   v1.3.1 — 2026-11-15 — The 'party-optional' and 'federation-peer' texts say endpoint, not door.
  *   v1.3.0 — 2026-11-14 — 'secret-share-code' and 'secret-share-deposit': a secret share's pickup code
@@ -117,6 +118,14 @@ export const CREDENTIAL_KINDS = {
         credential: 'A holder of a secret request\'s deposit link: the token in the body\'s `token`, compared as an HMAC under '
             + 'the node key for the route\'s :id (services/secret-shares/service.ts verifyDepositToken). No token, a wrong one '
             + 'and an unknown request are the same 404.',
+        admitsNoCredential: false,
+    },
+    'docsign-link': {
+        credential: 'A party with no account accepting a signing request (a customer accepting a quote): the one-time '
+            + 'token of the link mailed to their address, in the body\'s `token`, compared by its SHA-256 for the route\'s '
+            + ':id (services/docsign/email-link.ts openSigningLink). No token, a wrong one, a used or expired link and an '
+            + 'unknown or closed request are the same 404 LINK_NOT_VALID; ten wrong tokens per request or address in 15 '
+            + 'minutes 429.',
         admitsNoCredential: false,
     },
     'app-domains-task': {

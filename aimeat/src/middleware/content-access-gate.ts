@@ -174,6 +174,9 @@ export const OPEN_ROUTES: ReadonlyArray<{ method: string | null; path: RegExp; w
   // secret-share-deposit).
   { method: 'GET', path: /^\/v1\/secret-shares\/shr_[a-z2-7]{20}\/(card|deposit-card)$/, why: 'a secret share\'s pickup and deposit pages (its id; the deposit token)' },
   { method: 'POST', path: /^\/v1\/secret-shares\/shr_[a-z2-7]{20}\/(pickup-with-code|deposit-with-token)$/, why: 'a secret share\'s pickup code or a request\'s deposit token' },
+  // Accepting a signing request (a quote) through the one-time link mailed to a person with no account:
+  // every route is refused without the link's token (credential kind docsign-link).
+  { method: 'POST', path: /^\/v1\/docsign\/link\/ds-[0-9a-f-]{36}\/(card|document|sign)$/, why: 'a signing request\'s one-time acceptance link (its token)' },
   // Federation: the protocol messages a peer signs (POST), and the GETs a handshake needs. The public
   // federation reads (directory, catalogue, book, packages, templates, stats) list this node's
   // people and content, so on this node they answer a signed-in account only.

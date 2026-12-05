@@ -15,6 +15,9 @@
  * @structure registerFinanceTools(mcp, storage, config, caller)
  * @usage registerFinanceTools(mcp, storage, config, caller);   // mcp/register-all.ts
  * @version-history
+ *   v1.1.0 — 2026-12-05 — aimeat_finance_invoice carries quotes (kind "quote", to_invoice) and payment
+ *     reminders (reminders, remind, send_reminder), each through the service function its REST route calls
+ *     (routes/finance-quotes.ts) (NextGen 2026-12 #10).
  *   v1.0.0 — 2026-12-05 — Initial (NextGen 2026-12 #5, wish-peppol-verkkolasku-chatista).
  */
 import type { McpServer } from '@modelcontextprotocol/server';
@@ -39,6 +42,11 @@ import {
 } from '../services/finance/invoice-requests.js';
 import { findBuyers } from '../services/finance/buyer-lookup.js';
 import { clearSendRequest } from '../services/finance/send-approval.js';
+import { deleteQuoteDraft } from '../services/quotes/quote-service.js';
+import {
+  draftQuote, patchQuote, listQuotePage, readQuote, sendQuote, mailQuote, quoteToInvoice, QuoteDraftSchema, QuoteChangeSchema,
+} from '../services/quotes/quote-requests.js';
+import { listReminders, writeReminderText, sendReminder } from '../services/payment-reminders/reminders.js';
 import { financeReadOwner } from '../services/finance/accountant-access.js';
 import { resolveCompanyScope } from '../services/finance/company-scope.js';
 import { listVoucherPage, readVoucher, vatCodesFor } from '../services/finance/ledger-reads.js';
@@ -52,6 +60,15 @@ const str = (v: unknown): string => (typeof v === 'string' ? v : '');
 function draftBody(a: Record<string, unknown>): Record<string, unknown> {
   const body: Record<string, unknown> = {};
   for (const key of ['company_id', 'seller', 'buyer', 'buyer_name', 'lines', 'payment_terms_days', 'notes'] as const) {
+    if (a[key] !== undefined) body[key] = a[key];
+  }
+  return body;
+}
+
+/** The quote body POST and PATCH /v1/finance/quotes take, from the tool's input: only the fields sent. */
+function quoteBody(a: Record<string, unknown>): Record<string, unknown> {
+  const body: Record<string, unknown> = {};
+  for (const key of ['company_id', 'seller', 'buyer', 'buyer_name', 'title', 'lines', 'valid_days', 'payment_terms_days', 'notes'] as const) {
     if (a[key] !== undefined) body[key] = a[key];
   }
   return body;
@@ -98,7 +115,53 @@ export function registerFinanceTools(mcp: McpServer, storage: Storage, config: A
     // Who asks for a send: an agent's send waits for the owner unless the owner allowed it (send-approval.ts).
     const by = { inPerson: c.inPerson, principal: c.principal };
     const id = str(a.id);
+    const quote = a.kind === 'quote';
+    // A quote's send, its mail and a reminder's send put a mail out in the owner's name: the routes ask
+    // outbound:send beside finance:write (routes/finance-quotes.ts), and so does this surface.
+    if ((quote && (action === 'send' || action === 'deliver')) || action === 'send_reminder') {
+      const mailRefusal = denied('aimeat_finance_invoice', c, 'outbound:send');
+      if (mailRefusal) return mailRefusal;
+    }
     try {
+      // ── Payment reminders (routes/finance-quotes.ts, /v1/finance/reminders) ──
+      if (action === 'reminders') {
+        const { reminders, settings } = await listReminders(deps, owner);
+        return ok({ reminders, settings: { propose: settings.propose, after_days: settings.afterDays, auto_send: settings.autoSend } });
+      }
+      if (action === 'remind' || action === 'send_reminder' || action === 'to_invoice') {
+        if (!id) return toolError('INVALID_INPUT', `action "${action}" names the ${action === 'to_invoice' ? 'accepted quote' : 'overdue invoice'} with id.`);
+        if (action === 'remind') {
+          const message = str(a.message);
+          if (message.trim().length < 10) return toolError('INVALID_REMINDER', 'message is the reminder the customer reads, 10 to 4000 characters');
+          const reminder = await writeReminderText(deps, owner, id, { message, ...(str(a.subject) ? { subject: str(a.subject) } : {}) }, c.inPerson ? 'owner' : c.principal);
+          return ok({ reminder, next: 'The reminder waits for the person on the Profit & loss page, Payment reminders (/v1/profile?tab=pnl#pnl-reminders): show them the text. "send_reminder" mails it when they allowed reminders without approval.' });
+        }
+        if (action === 'send_reminder') return ok(await sendReminder(deps, owner, id, by));
+        const made = await quoteToInvoice(deps, owner, id);
+        emitChange('finance', owner);
+        return ok(made);
+      }
+      // ── Quotes (routes/finance-quotes.ts, /v1/finance/quotes) ──
+      if (quote) {
+        if (action === 'list') {
+          return ok(await listQuotePage(storage, owner, { page: a.page, per_page: a.per_page, status: a.status, company: a.company_id }));
+        }
+        if (action === 'draft') {
+          const answer = await draftQuote(deps, owner, parseBody(QuoteDraftSchema, quoteBody(a), 'INVALID_QUOTE'), reach);
+          emitChange('finance', owner);
+          return ok(answer);
+        }
+        if (!id) return toolError('INVALID_INPUT', `action "${action}" names the quote with id.`);
+        if (action === 'get') return ok(await readQuote(deps, owner, id));
+        let answer: unknown;
+        if (action === 'update') answer = await patchQuote(deps, owner, id, parseBody(QuoteChangeSchema, quoteBody(a), 'INVALID_QUOTE'), reach);
+        else if (action === 'delete') { await deleteQuoteDraft(storage, owner, id); answer = { removed: id }; }
+        else if (action === 'send') answer = await sendQuote(deps, owner, id, by);
+        else if (action === 'deliver') answer = await mailQuote(deps, owner, id, c.principal);
+        else return toolError('INVALID_INPUT', 'With kind "quote", action is one of list, get, draft, update, delete, send, deliver, to_invoice.');
+        emitChange('finance', owner);
+        return ok(answer);
+      }
       if (action === 'buyers') {
         return ok(await findBuyers(storage, owner, str(a.q).slice(0, 140), reach));
       }

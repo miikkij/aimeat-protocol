@@ -22,6 +22,8 @@
  *   year a date falls in is resolved in fiscal-years.ts)
  * @usage const svc = financeInvoiceService(storage); await svc.send(ownerGhii, id, ...);
  * @version-history
+ *   2026-12-05 — assertParty, assertLines, computeLines, todayIso and addDays are exported: a quote
+ *     (services/quotes/quote-service.ts) checks and computes its lines as an invoice does.
  *   2026-12-05 — updateDraft keeps the draft's books when organismId is absent and moves it when one is
  *     given, null included: a draft changed to another company goes to that company's books.
  *   2026-11-13 — fiscalYearForDate moved unchanged to fiscal-years.ts, which both this file and
@@ -66,13 +68,13 @@ export interface DraftInput {
   notes?: string | null;
 }
 
-function assertParty(party: InvoiceParty, which: 'seller' | 'buyer'): void {
+export function assertParty(party: InvoiceParty, which: 'seller' | 'buyer'): void {
   if (!party || typeof party.name !== 'string' || party.name.trim().length < 2) {
     throw new FinanceError('INVALID_PARTY', 400, `${which}.name is required (min 2 chars)`);
   }
 }
 
-function assertLines(lines: LineInput[]): void {
+export function assertLines(lines: LineInput[]): void {
   if (!Array.isArray(lines) || lines.length === 0) {
     throw new FinanceError('INVALID_LINES', 400, 'At least one invoice line is required');
   }
@@ -86,7 +88,7 @@ function assertLines(lines: LineInput[]): void {
 }
 
 /** Computes line amounts + totals with the VAT rates valid on rateDate. Half-up rounding per line. */
-async function computeLines(storage: Storage, lines: LineInput[], rateDate: string): Promise<{
+export async function computeLines(storage: Storage, lines: LineInput[], rateDate: string): Promise<{
   lines: InvoiceLine[]; totalNetMinor: number; totalVatMinor: number; totalGrossMinor: number; vatBreakdown: VatBreakdownEntry[];
 }> {
   const out: InvoiceLine[] = [];
@@ -110,11 +112,11 @@ async function computeLines(storage: Storage, lines: LineInput[], rateDate: stri
   return { lines: out, totalNetMinor, totalVatMinor, totalGrossMinor: totalNetMinor + totalVatMinor, vatBreakdown: [...byCode.values()] };
 }
 
-function todayIso(): string {
+export function todayIso(): string {
   return new Date().toISOString().slice(0, 10);
 }
 
-function addDays(isoDate: string, days: number): string {
+export function addDays(isoDate: string, days: number): string {
   const d = new Date(`${isoDate}T00:00:00Z`);
   d.setUTCDate(d.getUTCDate() + days);
   return d.toISOString().slice(0, 10);

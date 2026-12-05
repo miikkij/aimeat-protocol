@@ -26,6 +26,8 @@
  *   readInvoice · sendInvoice · payInvoice · deliverInvoice · refreshInvoiceDelivery · invoiceSummary
  * @usage const { invoice, delivery } = await draftInvoice({ config, storage }, ownerGhii, parsed.data, { contacts });
  * @version-history
+ *   v1.1.1 — 2026-12-05 — resolveSeller and resolveBuyer are exported: a quote resolves its parties as an
+ *     invoice does (services/quotes/quote-requests.ts).
  *   v1.1.0 — 2026-12-05 — A send by anything but the owner in person waits for the owner unless the owner
  *     allowed it (send-approval.ts): the answer carries `waiting_for_owner` and nothing is sent. `delivery`
  *     reads the operator the invoice would really go out through (a company's own account), so it is async.
@@ -138,7 +140,7 @@ function checkedParty(party: z.infer<typeof PartySchema>, which: 'seller' | 'buy
  * The invoice's seller party: from the named company's registered legal identity, or from an
  * explicit seller block. An explicit seller wins, so the company is a default.
  */
-async function resolveSeller(
+export async function resolveSeller(
   storage: Storage, ownerGhii: string, companyId: string | undefined, explicit: z.infer<typeof PartySchema> | undefined,
 ): Promise<InvoiceParty> {
   if (explicit) return checkedParty(explicit, 'seller');
@@ -171,7 +173,7 @@ export interface DraftReach {
  * The buyer party: the block as sent, or the one buyer `buyer_name` names among the owner's earlier
  * invoices and contacts. `from` says where a looked-up buyer came from.
  */
-async function resolveBuyer(
+export async function resolveBuyer(
   storage: Storage, ownerGhii: string, b: { buyer?: z.infer<typeof PartySchema>; buyer_name?: string }, reach: DraftReach,
 ): Promise<{ buyer: InvoiceParty; from?: 'invoice' | 'contact' }> {
   if (b.buyer) return { buyer: checkedParty(b.buyer, 'buyer') };

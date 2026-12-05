@@ -36,6 +36,7 @@ interface CheckedSignature {
   passkey?: PasskeyEvidence;
   key?: { publicKey: string; signature: string; message: string };
   wallet?: { validation: { test: boolean } };
+  link?: { email: string; linkHash: string; linkMadeAt: string };
 }
 interface DocSignRecord { id: string; document: { sha256: string }; signatures: Record<string, CheckedSignature> }
 interface DocsignCtx { storage: Pick<Storage, 'getNodeKey'>; config: AimeatConfig }
@@ -70,7 +71,7 @@ export async function verifyRecordSignatures(ctx: DocsignCtx, rec: DocSignRecord
   for (const [signer, sig] of Object.entries(rec.signatures)) {
     const st = sig.statement;
     const consistent = st.request === rec.id && st.document.sha256 === rec.document.sha256 && st.signer === signer
-      && st.evidence === evidenceHash(sig.passkey ?? sig.key ?? sig.wallet ?? null);
+      && st.evidence === evidenceHash(sig.passkey ?? sig.key ?? sig.wallet ?? sig.link ?? null);
     const sealValid = await verifySeal(st, sig.seal);
     // Both halves must name this node's keys; a seal from before 2026-12-03 has the Ed25519 half only.
     const sealByThisNode = !!nodeKey && sig.seal.publicKey === nodeKey.publicKey

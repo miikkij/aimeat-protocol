@@ -13,6 +13,7 @@
  *   - Storage interface: the full CRUD surface aggregated from the per-domain repositories
  *
  * @version-history
+ *   2026-12-05 — QuoteRepository: sales quotes, in their own table (models/quote-schemas.ts).
  *   2026-12-04 — PackageDistributionRepository: AIMEAT groups on a package repository, in their own
  *     tables (types/package-distribution.ts).
  *   2026-12-01 — AppDomainRepository: an app's own domains, in their own table (types/app-domains.ts).
@@ -184,6 +185,7 @@ import type { HelpRepository } from './repositories/help.repository.js';
 import type { AppPartyRepository } from './repositories/app-party.repository.js';
 import type { AppDomainRepository } from './repositories/app-domain.repository.js';
 import type { PackageDistributionRepository } from './repositories/package-distribution.repository.js';
+import type { QuoteRepository } from './repositories/quote.repository.js';
 
 export interface Storage extends
   OwnerRepository, AgentRepository, MemoryRepository, MemoryTallyRepository, MemoryShapeRepository, ValueRepository,
@@ -236,6 +238,7 @@ export interface Storage extends
   AppPartyRepository,
   AppDomainRepository,
   PackageDistributionRepository,
+  QuoteRepository,
   StatsRepository {
   /**
    * Run `fn` inside ONE database transaction: every storage call made underneath it commits together

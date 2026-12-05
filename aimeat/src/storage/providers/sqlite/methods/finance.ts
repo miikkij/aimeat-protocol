@@ -12,6 +12,7 @@
  * @structure financeMethods — invoices · vouchers · vat codes · fiscal years · counters
  * @usage merged onto SqliteStorage.prototype in ../index.ts
  * @version-history
+ *   2026-12-05 — listInvoicesPastDue (node-wide, for the payment reminder job).
  *   2026-11-19 — finance_vouchers.paymentMethod written and read; listVouchersByPaymentMethod and
  *     countVouchersWithPaymentMethod (node-wide, for the AML cash finding; migration 0133).
  *   v1.0.0 — 2026-08-06 — Company-in-a-box phase 1.
@@ -237,6 +238,13 @@ export const financeMethods: FinanceRepository & ThisType<SqliteStorage> = {
     const r = this.db.prepare('SELECT * FROM finance_invoices WHERE ownerGhii = ? AND referenceNumber = ?')
       .get(ownerGhii, referenceNumber) as Row | undefined;
     return r ? toInvoice(r) : undefined;
+  },
+
+  async listInvoicesPastDue(this: SqliteStorage, before: string, limit: number): Promise<InvoiceRecord[]> {
+    const rows = this.db.prepare(`SELECT * FROM finance_invoices
+      WHERE status IN ('sent', 'overdue') AND type = 'invoice' AND dueDate IS NOT NULL AND dueDate < ?
+      ORDER BY dueDate ASC LIMIT ?`).all(before, limit) as Row[];
+    return rows.map(toInvoice);
   },
 
   // ── Vouchers (append-only) ────────────────────────────────────────────────

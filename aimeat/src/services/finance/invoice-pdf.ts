@@ -15,26 +15,26 @@ import PDFDocument from 'pdfkit';
 import type { InvoiceRecord } from '../../models/finance-schemas.js';
 import { FinanceError } from './errors.js';
 
-function euros(minor: number): string {
+export function euros(minor: number): string {
   const sign = minor < 0 ? '-' : '';
   const abs = Math.abs(minor);
   const whole = Math.floor(abs / 100).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
   return `${sign}${whole},${String(abs % 100).padStart(2, '0')} €`;
 }
 
-function percentLabel(rateBp: number): string {
+export function percentLabel(rateBp: number): string {
   const whole = Math.floor(rateBp / 100);
   const frac = rateBp % 100;
   return frac === 0 ? `${whole} %` : `${whole},${String(frac).padStart(2, '0').replace(/0$/, '')} %`;
 }
 
-function quantityLabel(quantityMilli: number): string {
+export function quantityLabel(quantityMilli: number): string {
   const whole = Math.floor(quantityMilli / 1000);
   const frac = quantityMilli % 1000;
   return frac === 0 ? String(whole) : `${whole},${String(frac).padStart(3, '0').replace(/0+$/, '')}`;
 }
 
-function finDate(isoDate: string | null): string {
+export function finDate(isoDate: string | null): string {
   if (!isoDate) return '';
   const [y, m, d] = isoDate.split('-');
   return `${Number(d)}.${Number(m)}.${y}`;

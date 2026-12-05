@@ -15,6 +15,7 @@
  *   held by `pnpm check:storage-file-parity`.
  * @usage new SqliteStorage(dbPath) — dbPath may be ':memory:' or a file path.
  * @version-history
+ *   2026-12-05 — quoteMethods bound (finance_quotes; schema-quotes.ts).
  *   2026-12-04 — packageDistributionMethods bound (package_distribution_*; schema-package-distribution.ts).
  *   2026-12-01 — appDomainMethods bound (app_domains; schema-app-domains.ts).
  *   2026-11-20 — valueMethods bound (value_keys, value_daily; schema-value.ts).
@@ -113,6 +114,7 @@ import { helpMethods } from './methods/help.js';
 import { appPartyMethods } from './methods/app-parties.js';
 import { appDomainMethods } from './methods/app-domains.js';
 import { packageDistributionMethods } from './methods/package-distribution.js';
+import { quoteMethods } from './methods/quotes.js';
 import { identityMethods } from './methods/identity.js';
 import { identityExtraMethods } from './methods/identity-extras.js';
 import { knowledgeMethods } from './methods/knowledge.js';
@@ -335,6 +337,7 @@ Object.assign(
   appPartyMethods,
   appDomainMethods,
   packageDistributionMethods,
+  quoteMethods,
   identityMethods,
   identityExtraMethods,
   knowledgeMethods,

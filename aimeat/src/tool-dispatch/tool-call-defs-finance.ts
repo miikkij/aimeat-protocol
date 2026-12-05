@@ -9,6 +9,8 @@
  * @structure financeCliTools — the two definitions
  * @usage import { financeCliTools } from './tool-call-defs-finance.js';   // tool-dispatch/index.ts
  * @version-history
+ *   v1.1.0 — 2026-12-05 — Quotes (kind "quote", action to_invoice) over /v1/finance/quotes, and payment
+ *     reminders (reminders, remind, send_reminder) over /v1/finance/reminders (NextGen 2026-12 #10).
  *   v1.0.0 — 2026-12-05 — Initial (NextGen 2026-12 #5, wish-peppol-verkkolasku-chatista).
  */
 import type { ConnectCliToolDefinition, JsonObject } from './tool-call-helpers.js';
@@ -19,6 +21,15 @@ import { FINANCE_INVOICE_ACTION_NAMES, FINANCE_REPORT_NAMES } from '../tool-cata
 function draftBody(input: JsonObject): JsonObject {
     const body: JsonObject = {};
     for (const key of ['company_id', 'seller', 'buyer', 'buyer_name', 'lines', 'payment_terms_days', 'notes']) {
+        if (input[key] !== undefined) body[key] = input[key];
+    }
+    return body;
+}
+
+/** The quote body POST and PATCH /v1/finance/quotes take: only the fields the caller sent. */
+function quoteBody(input: JsonObject): JsonObject {
+    const body: JsonObject = {};
+    for (const key of ['company_id', 'seller', 'buyer', 'buyer_name', 'title', 'lines', 'valid_days', 'payment_terms_days', 'notes']) {
         if (input[key] !== undefined) body[key] = input[key];
     }
     return body;
@@ -42,6 +53,29 @@ export const financeCliTools: ConnectCliToolDefinition[] = [
             // tool calls from these literals, and a path built by a helper is a route it cannot see.
             const id = () => encodeURIComponent(requiredString(input, 'id'));
             const owner = optionalString(input, 'owner');
+            // Payment reminders: the id is the overdue invoice's.
+            if (action === 'reminders') return client.get('/v1/finance/reminders');
+            if (action === 'remind') {
+                const subject = optionalString(input, 'subject');
+                return client.put(`/v1/finance/reminders/${id()}`, { message: requiredString(input, 'message'), ...(subject ? { subject } : {}) });
+            }
+            if (action === 'send_reminder') return client.post(`/v1/finance/reminders/${id()}/send`, {});
+            if (action === 'to_invoice') return client.post(`/v1/finance/quotes/${id()}/invoice`, {});
+            if (optionalString(input, 'kind') === 'quote') {
+                switch (action) {
+                    case 'list': return client.get(`/v1/finance/quotes${query({
+                        page: optionalNumber(input, 'page'), per_page: optionalNumber(input, 'per_page'),
+                        status: optionalString(input, 'status'), company: optionalString(input, 'company_id'),
+                    })}`);
+                    case 'get': return client.get(`/v1/finance/quotes/${id()}`);
+                    case 'draft': return client.post('/v1/finance/quotes', quoteBody(input));
+                    case 'update': return client.patch(`/v1/finance/quotes/${id()}`, quoteBody(input));
+                    case 'delete': return client.delete(`/v1/finance/quotes/${id()}`);
+                    case 'send': return client.post(`/v1/finance/quotes/${id()}/send`, {});
+                    case 'deliver': return client.post(`/v1/finance/quotes/${id()}/mail`, {});
+                    default: throw new Error(`With kind "quote", action is one of list, get, draft, update, delete, send, deliver, to_invoice.`);
+                }
+            }
             switch (action) {
                 case 'buyers': return client.get(`/v1/finance/buyers${query({ q: optionalString(input, 'q') })}`);
                 case 'list': return client.get(`/v1/finance/invoices${query({

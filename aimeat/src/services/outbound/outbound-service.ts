@@ -363,6 +363,8 @@ export interface SendInput {
   variables?: Record<string, string>;
   /** Attach this invoice (PDF + Finvoice XML) and mark its delivery state. */
   invoiceId?: string;
+  /** Files the node's own services attach (a quote's PDF). Never taken from a request body. */
+  attachments?: EmailAttachment[];
   /**
    * What the message LOOKS like: a built-in id (clean, space, warm, paper) or one of the owner's
    * own, stored under the memory key `outbound.theme.{id}`. The owner's is preferred where both
@@ -600,7 +602,7 @@ export async function sendOutbound(config: AimeatConfig, storage: Storage, owner
   }
 
   // Invoice attachment path.
-  const attachments: EmailAttachment[] = [];
+  const attachments: EmailAttachment[] = [...(input.attachments ?? [])];
   let invoiceId: string | null = null;
   if (input.invoiceId) {
     // The CALLER's invoice, deliberately, not the company's book. An invoice is finance, which has

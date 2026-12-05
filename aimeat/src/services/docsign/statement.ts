@@ -31,6 +31,8 @@
  *   verifySeal · evidenceHash · canonicalJson
  * @usage const challenge = intentChallenge(intent);
  * @version-history
+ *   v1.5.0 -- 2026-12-05 -- Method `link` and the principal kind `email`: a party with no account accepts
+ *     through a one-time link mailed to their address (NextGen 2026-12 #10).
  *   v1.4.0 -- 2026-12-03 -- Hybrid seals: Seal.pq, the ML-DSA-65 half; verifySeal requires it to verify
  *     when present (wish-docsign-statements-and-issued-credentials-signed-hybrid-ed25).
  *   v1.3.0 -- 2026-10-25 -- SealedStatement.certificate (a wallet signature's certificate subject and
@@ -53,8 +55,14 @@ export { canonicalJson };
  * `eudi-wallet`: the person signed the PDF in an EU Digital Identity Wallet, which returned it with
  * a PAdES signature of its own (services/docsign/eudi.ts). The evidence names the signed file, the
  * certificate and the validation result; the signed file itself is the stronger proof.
+ *
+ * `link`: a party with no account on this node accepted through the one-time link the node mailed
+ * to their email address (services/docsign/email-link.ts). The statement says exactly that: the
+ * address (the signer is `email:<address>`), the time and the method. Whoever could read that
+ * mailbox could accept, so it proves less than every other method: it is not an advanced and not a
+ * qualified electronic signature, and no text shown to a person may say or suggest it is.
  */
-export type SignMethod = 'passkey' | 'key' | 'session' | 'eudi-wallet';
+export type SignMethod = 'passkey' | 'key' | 'session' | 'eudi-wallet' | 'link';
 
 /** What a passkey ceremony signs: its hash is the WebAuthn challenge. */
 export interface SignIntent {
@@ -70,8 +78,8 @@ export interface Assurance {
   verificationLevel: number;
   /** The device checked the person (PIN, fingerprint, face). Passkey signatures only. */
   userVerified: boolean | null;
-  /** The principal kind that signed: a person, an agent, an app. */
-  principalKind: 'person' | 'agent' | 'app' | 'ecosystem';
+  /** The principal kind that signed: a person, an agent, an app, or an email address with no account here (method link). */
+  principalKind: 'person' | 'agent' | 'app' | 'ecosystem' | 'email';
 }
 
 /** What the node seals. Canonical JSON of exactly this object is what the seal signature covers. */

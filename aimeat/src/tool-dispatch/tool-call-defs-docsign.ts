@@ -8,9 +8,10 @@
  *   v1.0.0 — 2026-10-09 — Initial (wish-virallisen-dokumentin-allekirjoitus-ja-allekirjoituksen-tark).
  *   v1.1.0 — 2026-10-10 — aimeat_docsign_wallet_start and _wallet_status (wish-allekirjoitus-eudi-lompakolla).
  *   v1.2.0 — 2026-10-10 — aimeat_docsign_wallet_start's storage_key is optional.
+ *   v1.3.0 — 2026-12-05 — aimeat_docsign_request_create forwards email_parties (NextGen 2026-12 #10).
  */
 import type { ConnectCliToolDefinition } from './tool-call-helpers.js';
-import { requiredString, optionalString, optionalBoolean, optionalRecord, requiredArray, query } from './tool-call-helpers.js';
+import { requiredString, optionalString, optionalBoolean, optionalRecord, requiredArray, optionalArray, query } from './tool-call-helpers.js';
 
 const id = (input: Record<string, unknown>) => encodeURIComponent(requiredString(input, 'id'));
 
@@ -44,7 +45,9 @@ export const docsignCliTools: ConnectCliToolDefinition[] = [
             const document = optionalRecord(input, 'document');
             const title = optionalString(input, 'title');
             const message = optionalString(input, 'message');
+            const emailParties = optionalArray(input, 'email_parties');
             return client.post('/v1/docsign/requests', {
+                ...(emailParties ? { email_parties: emailParties } : {}),
                 ...(title ? { title } : {}),
                 ...(message ? { message } : {}),
                 ...(storageKey ? { storage_key: storageKey } : {}),

@@ -18,6 +18,7 @@
  * @usage Storage interface composes this; providers implement in methods/finance*.ts.
  *
  * @version-history
+ *   2026-12-05 — listInvoicesPastDue, a node-wide read for the payment reminder job (NextGen 2026-12 #10).
  *   2026-11-19 — listVouchersByPaymentMethod and countVouchersWithPaymentMethod, node-wide reads for the
  *     AML cash finding (migration 0133).
  *   v1.0.0 — 2026-08-06 — Company-in-a-box phase 1: initial finance repository.
@@ -66,6 +67,12 @@ export interface FinanceRepository {
   deleteInvoice(id: string): Promise<boolean>;
   /** Payment matching: find a sent invoice by its reference number for one owner. */
   findInvoiceByReference(ownerGhii: string, referenceNumber: string): Promise<InvoiceRecord | undefined>;
+  /**
+   * NODE-WIDE, every owner: the unpaid invoices (sent or overdue, credit notes left out) whose due
+   * date is before `before` (YYYY-MM-DD), oldest due date first. For the payment reminder job only
+   * (services/payment-reminders/job.ts); never behind an owner's route.
+   */
+  listInvoicesPastDue(before: string, limit: number): Promise<InvoiceRecord[]>;
 
   // ── Vouchers (append-only) ────────────────────────────────────────────────
   createVoucher(row: VoucherRecord): Promise<void>;

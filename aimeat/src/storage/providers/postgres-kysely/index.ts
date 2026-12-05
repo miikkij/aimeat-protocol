@@ -15,6 +15,7 @@
  *   - interface PostgresKyselyStorage extends Storage, PgKyselyInternals (declaration merge)
  *   - Object.assign(prototype, memoryMethods, …future groups)
  * @version-history
+ *   2026-12-05 — quoteMethods bound (FinanceQuote; migration 0152).
  *   2026-12-04 — packageDistributionMethods bound (PackageDistribution*, PackageServed; migration 0143).
  *   2026-12-01 — appDomainMethods bound (AppDomain; migration 0140).
  *   2026-11-20 — valueMethods bound (ValueKey, ValueDaily; migration 0135), and dataDailyMethods
@@ -147,6 +148,7 @@ import { helpMethods } from './methods/help.js';
 import { appPartyMethods } from './methods/app-parties.js';
 import { appDomainMethods } from './methods/app-domains.js';
 import { packageDistributionMethods } from './methods/package-distribution.js';
+import { quoteMethods } from './methods/quotes.js';
 
 /** Internal helpers the method groups call on `this` but that are NOT part of the public Storage API. */
 interface PgKyselyInternals {
@@ -311,6 +313,7 @@ Object.assign(
   appPartyMethods,
   appDomainMethods,
   packageDistributionMethods,
+  quoteMethods,
   identityMethods,
   walletMethods,
   sessionMethods,

@@ -7,6 +7,8 @@
  *   signing requests. One slice of CLI_FALLBACK_TOOL_DEFINITIONS; re-assembled in order by
  *   definitions.ts.
  * @version-history
+ *   v1.2.0 — 2026-12-05 — aimeat_docsign_request_create takes email_parties: parties with no account, who
+ *     accept through a one-time link mailed to them (NextGen 2026-12 #10).
  *   v1.0.0 — 2026-10-09 — Initial (wish-virallisen-dokumentin-allekirjoitus-ja-allekirjoituksen-tark).
  *   v1.1.0 — 2026-10-10 — aimeat_docsign_wallet_start and aimeat_docsign_wallet_status: signing with
  *     an EU Digital Identity Wallet (wish-allekirjoitus-eudi-lompakolla).
@@ -50,7 +52,7 @@ export const docsignTools = [
     },
     {
         name: 'aimeat_docsign_request_create',
-        description: "Ask people (and agents) on this node to sign a document with AIMEAT. Name the document by a file in your storage (storage_key: the node hashes it) or as `document` with its SHA-256, name and size; and the parties, 1 to 10 identities on this node (people as name@node, agents as agent#name@node). You, or the person you act for, must be a party. Each person is notified and signs in the signing app with their passkey; an agent signs with aimeat_docsign_sign. The document itself is not stored by this request, only its hash: whoever later checks a copy proves it is the same file by its hash. Returns the request with its id.",
+        description: "Ask people (and agents) on this node to sign a document with AIMEAT. Name the document by a file in your storage (storage_key: the node hashes it) or as `document` with its SHA-256, name and size; and the parties, 1 to 10 identities on this node (people as name@node, agents as agent#name@node). You, or the person you act for, must be a party. Each person is notified and signs in the signing app with their passkey; an agent signs with aimeat_docsign_sign. A party with NO account on this node is named in email_parties [{ email, name }]: the node mails them a one-time link, and they accept on a page with no sign-in (that needs \"outbound:send\" as well, and the answer's `links` says whether each mail left). Such an acceptance is recorded as the address, the time and the method \"link\": whoever reads that mailbox can accept, so it is an electronic acceptance and NOT a qualified electronic signature; say that to the person, and use an account with a passkey or an EU wallet when more is needed. The document itself is not stored by this request, only its hash: whoever later checks a copy proves it is the same file by its hash. Returns the request with its id.",
         caller: 'agent',
         visibility: agentEverywhere,
         annotations: { title: 'Create a Signing Request', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
@@ -65,6 +67,7 @@ export const docsignTools = [
                 zod: z.object({ sha256: SHA256, name: z.string().min(1).max(255), size: z.number().int().min(0), media_type: z.string().max(120).optional() }),
             },
             parties: { type: 'array', required: true, description: 'Who signs: 1 to 10 identities on this node.', zod: z.array(z.string().min(3).max(300)).min(1).max(10) },
+            email_parties: { type: 'array', description: 'Parties with no account on this node: [{ email, name }]. Each is mailed a one-time link to accept through. Parties and email_parties are 10 at most together.', zod: z.array(z.object({ email: z.string().email().max(200), name: z.string().max(140).optional() })).max(9) },
         },
     },
     {
