@@ -55,6 +55,8 @@
  *   cd aimeat && pnpm sandbox --name r1-list  # a second sandbox with its own state, port and data;
  *                                          # --stop, --reset, --status and --print take --name too
  * @version-history
+ *   v1.13.0 — 2026-12-05 — AIMEAT_SANDBOX_NODE_ID: a sandbox with a node id of its own, so two
+ *     sandboxes can stand as a node and its package repository.
  *   v1.12.0 — 2026-11-27 — `--name <name>`: a named sandbox beside the worktree's own, with
  *     `.sandbox-<name>.json`, `.sandbox-<name>.log` and `data/sandbox-<name>.db`. The Atelier build
  *     bench gives each measured build its own node, so one build does not start from another's apps.
@@ -145,7 +147,11 @@ const LOG_FILE = join(AIMEAT, NAME ? `.sandbox-${NAME}.log` : PG_URL ? '.sandbox
 /** Extra modules the node is started with (--import), as file URLs. */
 const EXTRA_PRELOADS = (process.env.AIMEAT_SANDBOX_PRELOAD ?? '').split(',').map(s => s.trim()).filter(Boolean)
     .map(p => pathToFileURL(resolve(AIMEAT, p)).href);
-const NODE_ID = 'aimeat-local-001-dev';
+/**
+ * The node id. AIMEAT_SANDBOX_NODE_ID gives a second sandbox an id of its own, for a look that needs
+ * two nodes (one names the other as its package repository); its data is seeded under that id.
+ */
+const NODE_ID = process.env.AIMEAT_SANDBOX_NODE_ID || 'aimeat-local-001-dev';
 const PASSWORD = 'SandboxPw123!';
 
 /** The port range is the sandbox's own: 40050 is the dev server, 40251 and 405xx are the runner's. */

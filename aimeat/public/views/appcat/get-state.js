@@ -17,13 +17,20 @@
  *   group for a package that carries an install bundle). UPDATE pulls again and then runs
  *   POST /v1/instances/{id}/update; AUTO-UPDATE is PATCH /v1/instances/{id} { auto_update }.
  *   A paid entry has no install here yet: it is bought from its seller (phase 2 adds buying).
+ *   A package that uses a part another package installs, when the reader has that package installed
+ *   more than once, is refused with 409 DEPENDENCY_CHOICE_NEEDED and its `choices`; the page asks which
+ *   install (get-page.js ChoiceDialog) and sends the answer as `dependency_instances`.
  *
  *   PICTURES come from this server: GET /v1/package-catalogue/picture?group_id=&n= fetches the
  *   address the catalogue names and serves it from this origin, which the page's img-src allows.
  * @structure useGetApps({ active, me, say }) → the bag the views read · pick(texts) · nameOf · summaryOf
  *   · categoryOf · appsOf · appSummary · signOf · pictureOf(e, n) · priceShort(p) · priceLong(p) · stateWord(e) · answerKey · questionTitle
+ *   · choicesOf(err)
  * @usage const get = useGetApps({ active: view === 'get', me: cat.me, say: notice });
  * @version-history
+ *   2026-12-05 -- choicesOf, `choosing`: an install or update refused with 409 DEPENDENCY_CHOICE_NEEDED
+ *     opens the question which install of the shared package to use; the answer goes with the next
+ *     press as dependency_instances (choose, cancelChoice, confirmChoice).
  *   2026-12-04 -- heldWord, updatesWord, offerShort: a private package the repository serves this AIMEAT
  *     (`distribution`) says where it comes from and until when it gets updates.
  *   v1.0.0 — 2026-12-04 — Initial: moved from views/profile/packages/catalogue.js when Get apps left
@@ -140,6 +147,16 @@ export function versionWhen(v) {
   return fmtDate(`${m[1]}-${m[2]}-${m[3]}T${m[4]}:${m[5]}:00`, { day: 'numeric', month: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' });
 }
 
+/**
+ * The installs a refusal asks the reader to choose between (409 DEPENDENCY_CHOICE_NEEDED's `choices`):
+ * [{ group_id, instances: [{ instance_id, label, installed_at }] }], each named shared package with
+ * its installs. Empty for any other refusal.
+ */
+export function choicesOf(err) {
+  const list = err?.response?.error?.details?.choices ?? err?.error?.details?.choices;
+  return Array.isArray(list) ? list.filter((c) => c && c.group_id && Array.isArray(c.instances) && c.instances.length) : [];
+}
+
 /** Whether the reader has the entry installed: its install, or for a set, the set's own record. */
 export const isInstalled = (e) => !!(e.state?.instance_id || e.state?.set_installed);
 
@@ -161,10 +178,23 @@ export function useGetApps({ active, me, say }) {
   const [asks, setAsks] = useState({});
   // group → { 'package|component|field': value }: what was typed into them.
   const [answers, setAnswers] = useState({});
+  // { group, kind: 'install' | 'update', choices, picked }: the installs of a shared package the
+  // reader chooses between, open while the dialog asks (get-page.js ChoiceDialog).
+  const [choosing, setChoosing] = useState(null);
   const [query, setQuery] = useState('');
   const [category, setCategoryState] = useState('');
 
   const fail = (e, fallback) => say(refusalMessage(e, fallback || x('cat.failed')), 'error');
+  /**
+   * A refusal that asks which install of a shared package to use (409 DEPENDENCY_CHOICE_NEEDED) opens
+   * the dialog that asks it; true when it did. The next press sends the answer as dependency_instances.
+   */
+  const askChoice = (err, e, kind) => {
+    const choices = refusalCode(err) === 'DEPENDENCY_CHOICE_NEEDED' ? choicesOf(err) : [];
+    if (!choices.length) return false;
+    setChoosing({ group: e.group_id, kind, choices, picked: {} });
+    return true;
+  };
 
   const load = useCallback(async (fresh = false) => {
     try {
@@ -197,7 +227,7 @@ export function useGetApps({ active, me, say }) {
     return r.data?.package?.packageGroupId || localOf(e, me);
   };
 
-  const install = async (e) => {
+  const install = async (e, extra = {}) => {
     const name = nameOf(e);
     setBusy(e.group_id);
     try {
@@ -217,8 +247,8 @@ export function useGetApps({ active, me, say }) {
         if (missing.length) { say(x('asksMissing', { list: missing.map(questionTitle).join(', ') }), 'error'); return; }
       }
       const config = configOf(a, answers[e.group_id]);
-      const r = await pkgService.installPackage(a.local, Object.keys(config).length ? { config } : {});
-      if (!r?.ok) { fail(r); return; }
+      const r = await pkgService.installPackage(a.local, { ...(Object.keys(config).length ? { config } : {}), ...extra });
+      if (!r?.ok) { if (!askChoice(r, e, 'install')) fail(r); return; }
       const d = r.data || {};
       const agents = (d.agents_proposed ?? []).length;
       const waits = d.status === 'awaiting_owner' || !!d.request;
@@ -227,7 +257,7 @@ export function useGetApps({ active, me, say }) {
       setAsks((m) => ({ ...m, [e.group_id]: undefined }));
       setAnswers((m) => ({ ...m, [e.group_id]: undefined }));
       load();
-    } catch (err) { fail(err); } finally { setBusy(null); }
+    } catch (err) { if (!askChoice(err, e, 'install')) fail(err); } finally { setBusy(null); }
   };
 
   // The update asks first in its own dialog (get-page.js UpdateDialog): which version the reader has,
@@ -235,7 +265,7 @@ export function useGetApps({ active, me, say }) {
   // guess (Jouni's reviews, 4.12.2026). `asking` is the group whose dialog is open.
   const update = (e) => setAsking(e.group_id);
   const cancelUpdate = () => setAsking(null);
-  const confirmUpdate = async (e) => {
+  const confirmUpdate = async (e, extra = {}) => {
     const name = nameOf(e);
     setAsking(null);
     setBusy(e.group_id);
@@ -244,21 +274,34 @@ export function useGetApps({ active, me, say }) {
       if (!e.state.instance_id) {
         // A set has no instance of its own: installing its newer copy again adds what the new version
         // brings (a package, a workspace) and makes nothing twice; each package updates on its own entry.
-        const again = await pkgService.installPackage(local, {});
-        if (!again?.ok) { fail(again); return; }
+        const again = await pkgService.installPackage(local, extra);
+        if (!again?.ok) { if (!askChoice(again, e, 'update')) fail(again); return; }
         say(x('updatedToast', { name }));
         load();
         return;
       }
-      const r = await pkgService.updateInstance(e.state.instance_id);
-      if (!r?.ok) { fail(r); return; }
+      const r = await pkgService.updateInstance(e.state.instance_id, extra);
+      if (!r?.ok) { if (!askChoice(r, e, 'update')) fail(r); return; }
       const needs = r.data?.needsYou ?? [];
       const done = r.data?.applied?.updatedComponents?.length ?? 0;
       // `applied: null` with nothing waiting for the owner: the new version changes none of the parts.
       say(needs.length ? x('updatedSomeToast', { name, n: done, kept: needs.length })
         : r.data?.applied ? x('updatedToast', { name }) : x('cat.nothingChangedToast', { name }));
       load();
-    } catch (err) { fail(err); } finally { setBusy(null); }
+    } catch (err) { if (!askChoice(err, e, 'update')) fail(err); } finally { setBusy(null); }
+  };
+
+  /** The reader picked `instanceId` as the install of the shared package `group`. */
+  const choose = (group, instanceId) => setChoosing((c) => (c ? { ...c, picked: { ...c.picked, [group]: instanceId } } : c));
+  const cancelChoice = () => setChoosing(null);
+  /** The install or update again, with the installs the reader picked. */
+  const confirmChoice = (e) => {
+    const c = choosing;
+    if (!c) return;
+    setChoosing(null);
+    const extra = { dependency_instances: c.picked };
+    if (c.kind === 'update') confirmUpdate(e, extra);
+    else install(e, extra);
   };
 
   const setAutoUpdate = async (e, on) => {
@@ -273,8 +316,8 @@ export function useGetApps({ active, me, say }) {
   };
 
   return {
-    read, busy, asks, answers, query, category, asking,
-    refresh, install, update, cancelUpdate, confirmUpdate, setAutoUpdate, setQuery,
+    read, busy, asks, answers, query, category, asking, choosing,
+    refresh, install, update, cancelUpdate, confirmUpdate, setAutoUpdate, setQuery, choose, cancelChoice, confirmChoice,
     setCategory: (c) => setCategoryState((cur) => (cur === c ? '' : c)),
     setAnswer: (group, q, value) => setAnswers((m) => ({ ...m, [group]: { ...(m[group] || {}), [answerKey(q)]: value } })),
   };
