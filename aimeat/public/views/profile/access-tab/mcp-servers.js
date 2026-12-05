@@ -422,7 +422,7 @@ export function McpServersSection({ showToast, inRow }) {
             ${tools.map(x => html`
               <${Row} key=${x.name}>
                 <${Name} code>${x.name}<//>
-                <${Cell}>${toolKind(x)}<//>
+                <${Cell} line>${toolKind(x)}<//>
                 <${Desc} faint=${!toolSentence(x)}>${toolSentence(x) || (t('profile.access.mcpToolNoDesc') || 'The server does not say what this tool does.')}<//>
               <//>`)}
           <//>` : html`
