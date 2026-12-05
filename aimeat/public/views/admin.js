@@ -6,6 +6,8 @@
  * @structure Single `loadAll` fetches all dashboard data; tabs render slices of it. SSE
  *            live-updates trigger a debounced, silent background refresh.
  * @version-history
+ *   v1.23.1 — 2026-12-06 — A link from another page keeps its target's parameter (Config's `q`, Themes'
+ *     `view=fonts`); only a press in the menu or the menu find opens a page with its `?tab=` alone.
  *   v1.23.0 — 2026-12-05 — A press on a menu item shows that page at its start, also when it is the
  *     page already open (an opened record stayed open and the press did nothing), and the address
  *     names the page alone.
@@ -149,6 +151,9 @@ import { swallowed } from '/js/swallowed.js';
 // ── Sidebar nav structure ──
 /** Old tab words that still have to work in a saved link, mapped to the page they became. */
 const TAB_ALIASES = { services: 'extensions' };
+// The address parameters a link from another page sets for its target page, which reads them at its
+// start: Config opens searched on `q`, Themes & Styles on its fonts tab with `view=fonts`.
+const LINK_TARGETS = { config: ['q'], themes: ['view'] };
 
 const NAV_GROUPS = [
   { key: 'dashboard.navNode', items: [
@@ -497,12 +502,17 @@ export default function Admin({ navigate, locale }) {
   // the page that is already open draws it again from its start (an opened record closes); it did
   // nothing before. The address names the page alone: a section or an item the address still named
   // would open again on a reload.
+  // A link from another page may carry its target in the address first (Config's `?q=` searched on
+  // one setting, Themes' `?view=fonts`): a link keeps that parameter for the page that reads it. A
+  // press in the menu or the menu find (`fromMenu`) opens the page with nothing but its `?tab=`.
   const [visit, setVisit] = useState(0);
-  function switchPage(id) {
+  function switchPage(id, { fromMenu = false } = {}) {
     setActivePage(id);
     setVisit((v) => v + 1);
     const url = new URL(window.location.href);
+    const keep = fromMenu ? [] : (LINK_TARGETS[id] || []).filter((k) => url.searchParams.has(k)).map((k) => [k, url.searchParams.get(k)]);
     url.search = `?tab=${encodeURIComponent(id)}`;
+    for (const [k, v] of keep) url.searchParams.set(k, v);
     url.hash = '';
     history.replaceState(null, '', url);
     requestAnimationFrame(() => document.querySelector('.operator-frame-main')?.scrollIntoView({ block: 'start' }));
@@ -567,7 +577,7 @@ export default function Admin({ navigate, locale }) {
   const openFound = (row, words) => {
     if (row.place.data?.side === 'settings') { window.location.assign(`/v1/profile?tab=${encodeURIComponent(row.place.id)}`); return; }
     if (row.place.id === 'config' && row.kind !== 'place') setConfigFind({ q: row.section ? row.section.id : words, n: Date.now() });
-    switchPage(row.place.id);
+    switchPage(row.place.id, { fromMenu: true });
   };
   const find = (items) => html`
     <${MenuFind} tone="operator" label=${t('menuFind.labelAdmin')} placeholder=${t('menuFind.placeholderAdmin')}
@@ -579,7 +589,7 @@ export default function Admin({ navigate, locale }) {
   return html`
     <${OperatorFrame}
       menu=${html`<${OperatorMenu} title=${t('dashboard.operatorMenu')} nodeId=${data?.dash?.node_id || ''}
-        groups=${menuGroups} active=${activePage} onPick=${switchPage} find=${find} />`}
+        groups=${menuGroups} active=${activePage} onPick=${(id) => switchPage(id, { fromMenu: true })} find=${find} />`}
       title=${activeItem.help
         ? html`${t(pageInfo.key)} <${HelpTip} term=${activeItem.help} label=${t(pageInfo.key)} />`
         : t(pageInfo.key)}
