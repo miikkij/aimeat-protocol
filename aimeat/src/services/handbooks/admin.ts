@@ -414,7 +414,7 @@ is ready and, when the row limit (quota.approvals_export_max_rows, default 10000
 gives \`next.to\` to ask the rest with. The node signs the export's checksum with its Ed25519 and
 ML-DSA-65 keys, and \`checksum.verify_url\` checks it. It needs the operator account, and from an agent
 \`compliance:write\` to start and \`compliance:read\` to read; the download link goes to the operator in
-person. A person's own export and an organism's are \`aimeat_trail_list\` with \`export\`. A decision-log
+person. A person's own export and an organism's are asked from that person's own AI. A decision-log
 row an organism's cap (quota.organism_decision_log_cap) trimmed is still in it: the row is copied to a
 monthly archive first, kept quota.organism_decision_archive_months months (default 72, 0 keeps all).
 

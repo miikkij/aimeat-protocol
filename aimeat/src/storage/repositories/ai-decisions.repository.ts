@@ -10,12 +10,15 @@
  *   - getAiDecision(id)                             -- resolve by id (caller authorizes)
  *   - findCachedAiDecision(owner, cacheKey, since)  -- newest fresh, non-cached row for a cache key
  *   - listAiDecisions(query)                        -- the owner's decisions, newest first
+ *   - listReviewedAiDecisions(query)                -- the reviewed decisions of one owner or of all
  *   - setAiDecisionReview(id, owner, review)        -- a person confirms or overrides
  *   - aiDecisionStats(query, groupBy)               -- the quality counts, per rule or per principal
  *   - deleteAiDecisionsBefore(before)               -- the lifecycle: rows age out
  * @usage
  *   import type { AiDecisionRepository } from './repositories/ai-decisions.repository.js';
  * @version-history
+ *   v1.3.0 — 2026-12-05 — listReviewedAiDecisions: the decisions a person or an agent reviewed, of one
+ *     owner or of every owner, in pages (services/approvals-export/sources.ts).
  *   v1.2.0 — 2026-09-23 — The quality counts also group by provider.
  *   v1.1.0 — 2026-09-20 — aiDecisionStats: the quality counts for a decision rule or an agent.
  *   v1.0.0 — 2026-09-19 — TARGET-080. Initial.
@@ -47,6 +50,14 @@ export interface AiDecisionRepository {
    * and the limit, so the page and the count describe the same population.
    */
   listAiDecisions(query: AiDecisionListQuery): Promise<{ items: AiDecisionRow[]; total: number }>;
+
+  /**
+   * The decisions that have a review (`record.review`), newest decision first: one owner's, or every
+   * owner's when `ownerGhii` is absent (the approvals export of the whole node). `limit` defaults to
+   * 50 and is capped at 200; `before` is a createdAt cursor (exclusive). A review is never earlier
+   * than its decision, so reading back from a time finds every review made before it.
+   */
+  listReviewedAiDecisions(query: { ownerGhii?: string; before?: string; limit?: number }): Promise<AiDecisionRow[]>;
 
   /**
    * Write `record.review` and nothing else. Returns false when the row does not exist or belongs to

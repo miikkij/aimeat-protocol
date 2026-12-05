@@ -7,7 +7,7 @@
  *   (services/builder/with-you.ts, services/place-trail.ts).
  * @version-history
  *   v1.3.0 — 2026-12-05 — aimeat_trail_list with `export` reaches the approvals export routes, with
- *     reach, organism_id and lang (routes/approvals-export.ts).
+ *     reach, organism_id and lang (routes/owners/approvals-export.ts).
  *   v1.2.0 — 2026-11-26 — aimeat_trail_list forwards actor, app and summary.
  *   v1.1.0 — 2026-11-01 — aimeat_build_request_submit forwards `spec`, the four fields as one object.
  *   v1.0.0 — 2026-11-01 — Initial ("Rakennamme kanssasi").
@@ -38,7 +38,7 @@ export const buildWithYouCliTools: ConnectCliToolDefinition[] = [
   },
   {
     // → GET /v1/build-with-you/trail
-    // With `export`: the approvals export (routes/approvals-export.ts). start → POST, status → GET
+    // With `export`: the approvals export (routes/owners/approvals-export.ts). start → POST, status → GET
     // …/current, cancel → DELETE …/current, under /v1/owners/:name/approvals-export for reach own and
     // /v1/organisms/:id/approvals-export for reach organism; since, before and limit are the body's
     // from, to and max_rows.

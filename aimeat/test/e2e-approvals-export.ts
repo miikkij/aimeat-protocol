@@ -2,7 +2,7 @@
  * @file test/e2e-approvals-export.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description E2E for the approvals export (routes/approvals-export.ts, services/approvals-export/):
+ * @description E2E for the approvals export (routes/owners/approvals-export.ts, services/approvals-export/):
  *   one export that shows where a person approved or declined an agent's act.
  *   - one approval, decided by the organism's creator, is a row of the creator's own export, of the
  *     organism's export and of the whole node's export;
@@ -71,7 +71,9 @@ function unzip(buf: Buffer): Promise<Map<string, Buffer>> {
 /** A CSV file of the export as objects keyed by its header line (RFC 4180 quoting). */
 function csvRows(buf: Buffer | undefined): Array<Record<string, string>> {
   if (!buf) throw new Error('the CSV file is not in the export');
-  const text = buf.toString('utf8').replace(/^﻿/, '');
+  const raw = buf.toString('utf8');
+  // The file starts with a byte order mark, which is no part of the header line.
+  const text = raw.charCodeAt(0) === 0xFEFF ? raw.slice(1) : raw;
   const table: string[][] = [];
   let row: string[] = [], cell = '', quoted = false;
   for (let i = 0; i < text.length; i++) {
@@ -206,27 +208,44 @@ await test('4. The whole node\'s export holds it too, with the note and the subj
   assert(!files.get('organism-approvals.csv')!.toString('utf8').includes(NOTE), 'the note is in no row');
 });
 
-await test('5. A plain member is refused the organism\'s export', async () => {
-  expectRefusal(await call(orgPath(), bob.token, { body: {} }), 403, 'ACCESS_DENIED');
-  expectRefusal(await call(`${orgPath()}/current`, bob.token), 403, 'ACCESS_DENIED');
-  expectRefusal(await call(orgPath(), carol.token, { body: {} }), 403, 'ACCESS_DENIED');
+/** A refusal with its status and its code, said in the test's own assert so the failure names both. */
+const codeOf = (r: { body: any }): string => r.body?.error?.code ?? '';
+
+await test('5. A plain member, and an owner outside the organism, are refused the organism\'s export', async () => {
+  const start = await call(`/v1/organisms/${orgId}/approvals-export`, bob.token, { method: 'POST', body: {} });
+  assert(start.status === 403 && codeOf(start) === 'ACCESS_DENIED', `a member's start: ${start.status} ${short(start.body)}`);
+  const read = await call(`/v1/organisms/${orgId}/approvals-export/current`, bob.token, { method: 'GET' });
+  assert(read.status === 403 && codeOf(read) === 'ACCESS_DENIED', `a member's read: ${read.status} ${short(read.body)}`);
+  const remove = await call(`/v1/organisms/${orgId}/approvals-export/current`, bob.token, { method: 'DELETE' });
+  assert(remove.status === 403 && codeOf(remove) === 'ACCESS_DENIED', `a member's removal: ${remove.status} ${short(remove.body)}`);
+  const outside = await call(`/v1/organisms/${orgId}/approvals-export`, carol.token, { method: 'POST', body: {} });
+  assert(outside.status === 403 && codeOf(outside) === 'ACCESS_DENIED', `an outsider's start: ${outside.status} ${short(outside.body)}`);
 });
 
 await test('6. Another owner is refused alice\'s own export: its start, its state and its removal', async () => {
-  expectRefusal(await call(ownPath(), carol.token, { body: {} }), 403, 'ACCESS_DENIED');
-  expectRefusal(await call(`${ownPath()}/current`, carol.token), 403, 'ACCESS_DENIED');
-  expectRefusal(await call(`${ownPath()}/current`, carol.token, { method: 'DELETE' }), 403, 'ACCESS_DENIED');
+  const start = await call(`/v1/owners/${alice.name}/approvals-export`, carol.token, { method: 'POST', body: {} });
+  assert(start.status === 403 && codeOf(start) === 'ACCESS_DENIED', `start: ${start.status} ${short(start.body)}`);
+  const read = await call(`/v1/owners/${alice.name}/approvals-export/current`, carol.token, { method: 'GET' });
+  assert(read.status === 403 && codeOf(read) === 'ACCESS_DENIED', `read: ${read.status} ${short(read.body)}`);
+  const remove = await call(`/v1/owners/${alice.name}/approvals-export/current`, carol.token, { method: 'DELETE' });
+  assert(remove.status === 403 && codeOf(remove) === 'ACCESS_DENIED', `removal: ${remove.status} ${short(remove.body)}`);
   const still = await call(`${ownPath()}/current`, alice.token);
   assert(still.status === 200 && still.body.data.export.state === 'ready', `alice's export is untouched: ${short(still.body)}`);
 });
 
-await test('7. An owner who does not run the node, and a caller with no credential, are refused the whole node\'s export', async () => {
-  const a = await call(NODE_PATH, alice.token, { body: {} });
-  assert(a.status === 403, `alice: ${a.status} ${short(a.body)}`);
-  const s = await call(`${NODE_PATH}/current`, alice.token);
-  assert(s.status === 403, `alice reads: ${s.status}`);
-  assert((await call(NODE_PATH, null, { body: {} })).status === 401, 'no credential, node');
-  assert((await call(ownPath(), null, { body: {} })).status === 401, 'no credential, own');
+await test('7. An owner who does not run the node is refused the whole node\'s export, and a caller with no credential every one', async () => {
+  const start = await call('/v1/admin/compliance/approvals-export', alice.token, { method: 'POST', body: {} });
+  assert(start.status === 403, `alice's start: ${start.status} ${short(start.body)}`);
+  const read = await call('/v1/admin/compliance/approvals-export/current', alice.token, { method: 'GET' });
+  assert(read.status === 403, `alice's read: ${read.status} ${short(read.body)}`);
+  const remove = await call('/v1/admin/compliance/approvals-export/current', alice.token, { method: 'DELETE' });
+  assert(remove.status === 403, `alice's removal: ${remove.status} ${short(remove.body)}`);
+  const op = await call(`${NODE_PATH}/current`, operator.token);
+  assert(op.status === 200 && op.body.data.export.state === 'ready', `the operator's export is untouched: ${short(op.body)}`);
+  const nobodyNode = await call('/v1/admin/compliance/approvals-export', null, { method: 'POST', body: {} });
+  assert(nobodyNode.status === 401, `no credential, the node's: ${nobodyNode.status}`);
+  const nobodyOwn = await call(`/v1/owners/${alice.name}/approvals-export`, null, { method: 'POST', body: {} });
+  assert(nobodyOwn.status === 401, `no credential, alice's own: ${nobodyOwn.status}`);
 });
 
 await test('8. An agent without the write word is refused a start, over REST and over MCP', async () => {

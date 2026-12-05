@@ -38,7 +38,7 @@
  *   app.use(adminComplianceRouter(config, storage));
  * @version-history
  *   v1.3.0 — 2026-12-05 — Mounts the whole node's approvals export, POST /v1/admin/compliance/approvals-export
- *     with GET and DELETE …/current (routes/approvals-export.ts).
+ *     with GET and DELETE …/current (routes/owners/approvals-export.ts).
  *   v1.2.1 — 2026-11-26 — GET report passes one provenance population reader to the report and its
  *     detail list.
  *   v1.2.0 — 2026-10-28 — GET questionnaire also answers `built_in`, the questions still as shipped,
@@ -54,7 +54,7 @@ import type { Request, Response } from 'express';
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { requireAuth, requireOperatorPrincipal } from '../../auth/middleware.js';
-import { registerNodeApprovalsExportRoutes } from '../approvals-export.js';
+import { registerNodeApprovalsExportRoutes } from '../owners/approvals-export.js';
 import { COMPLIANCE_READ_SCOPE, COMPLIANCE_WRITE_SCOPE } from '../../utils/scope-coverage.js';
 import { success, error } from '../../middleware/envelope.js';
 import { validateBody } from '../../models/schemas.js';
@@ -235,7 +235,7 @@ export function adminComplianceRouter(config: AimeatConfig, storage: Storage): R
       ]));
     });
 
-  // The whole node's approvals export: /v1/admin/compliance/approvals-export (routes/approvals-export.ts).
+  // The whole node's approvals export: /v1/admin/compliance/approvals-export (routes/owners/approvals-export.ts).
   registerNodeApprovalsExportRoutes(router, config, storage);
 
   return router;

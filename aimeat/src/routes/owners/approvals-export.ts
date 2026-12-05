@@ -1,5 +1,5 @@
 /**
- * @file src/routes/approvals-export.ts
+ * @file src/routes/owners/approvals-export.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description The approvals export over REST: one export that shows where a person approved or
@@ -26,16 +26,16 @@
  */
 import type { Router, Request, Response } from 'express';
 import { z } from 'zod';
-import type { AimeatConfig } from '../config.js';
-import type { Storage } from '../storage/interface.js';
-import { requireAuth, requireScope, requireOperatorPrincipal } from '../auth/middleware.js';
-import { success, error } from '../middleware/envelope.js';
-import { callerOf } from '../middleware/caller.js';
-import { validateBody } from '../models/schemas.js';
-import { COMPLIANCE_READ_SCOPE, COMPLIANCE_WRITE_SCOPE } from '../utils/scope-coverage.js';
+import type { AimeatConfig } from '../../config.js';
+import type { Storage } from '../../storage/interface.js';
+import { requireAuth, requireScope, requireOperatorPrincipal } from '../../auth/middleware.js';
+import { success, error } from '../../middleware/envelope.js';
+import { callerOf } from '../../middleware/caller.js';
+import { validateBody } from '../../models/schemas.js';
+import { COMPLIANCE_READ_SCOPE, COMPLIANCE_WRITE_SCOPE } from '../../utils/scope-coverage.js';
 import {
   approvalsExportStatus, cancelApprovalsExport, startApprovalsExport, type ApprovalsTarget,
-} from '../services/approvals-export/ops.js';
+} from '../../services/approvals-export/ops.js';
 
 const StartBody = z.object({
   from: z.string().max(40).optional(),

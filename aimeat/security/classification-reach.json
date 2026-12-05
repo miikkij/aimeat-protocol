@@ -1116,6 +1116,19 @@
       },
       "why": "Reviewed 2026-10-02 (package sale design, phase 4), the node's own read: the record of which organism and workspace ids an install made for an installed app's declared contracts. Ids only, served to the app beside its public config; no content of the workspace."
     },
+    "src/services/approvals-export/ops.ts": {
+      "reads": {
+        "generateDownloadToken": 1
+      },
+      "why": "Reviewed 2026-12-05 (approvals export): the download link of the one ZIP file of the caller's own ready approvals export, minted only for a person in person who still holds the reach's right (an agent gets none). It names the export's file, not a stored file."
+    },
+    "src/services/approvals-export/sources.ts": {
+      "reads": {
+        "listMemoryKeysByPrefix": 1,
+        "listAllMemory": 2
+      },
+      "why": "Reviewed 2026-12-05 (approvals export), the node's own read: an organism's decision-log rows (who, when, a sentence read as a verdict and a kind, the ids it names), and the keys of the workflow definitions of the node, from which only the owner and the workflow id are taken to read each one's answered questions. No record's content goes into the export: a row is the event and its ground, the text of a suggestion in a log sentence is cut, and in the whole node's reach the subject and the note are left empty."
+    },
     "src/services/appdev/kb.ts": {
       "reads": {
         "listMemory": 1,
@@ -2720,6 +2733,13 @@
         "listAllMemory": 2
       },
       "why": "Reviewed 2026-09-29 (TARGET-082 V4), checked: Comments pass reader.show. 2026-09-30: deleteComment() reads one comment row to check its author before a soft delete; it hands no content to the caller (moved here unchanged from the DELETE route in routes/organisms/workspace-read.ts)."
+    },
+    "src/services/organism/decision-archive.ts": {
+      "reads": {
+        "listMemoryKeysByPrefix": 2,
+        "listAllMemory": 1
+      },
+      "why": "Reviewed 2026-12-05 (approvals export), the node's own read: the archive of an organism's decision log (organism.<id>.meta.decisions-archive.<month>), the rows the log's cap trimmed. Read only for the approvals export and to drop months past their keep time; a row is who, when, a sentence and the ids it names, and no workspace content."
     },
     "src/services/organism/directives.ts": {
       "reads": {

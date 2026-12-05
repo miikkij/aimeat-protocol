@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description What `aimeat_trail_list` with `export` and `aimeat_compliance_report` with
  *   `approvals_export` put on the wire from the CLI dispatch, the code path a fleet daemon and the
- *   connector MCP call, for the approvals export (routes/approvals-export.ts).
+ *   connector MCP call, for the approvals export (routes/owners/approvals-export.ts).
  *
  *   WHY IT IS ITS OWN FILE. cli-tool-param-forwarding.test.ts probes one parameter at a time, and the
  *   export's parameters (reach, organism_id, lang; from, to, max_rows) ride only beside `export` or

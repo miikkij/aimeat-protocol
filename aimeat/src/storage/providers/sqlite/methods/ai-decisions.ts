@@ -6,9 +6,10 @@
  *   per call to the decision model; only `record.review` changes after the write, and rows age out
  *   through deleteAiDecisionsBefore(). Mirrors ../../postgres-kysely/methods/ai-decisions.ts.
  * @structure aiDecisionMethods — createAiDecision · getAiDecision · findCachedAiDecision ·
- *   listAiDecisions · setAiDecisionReview · aiDecisionStats · deleteAiDecisionsBefore
+ *   listAiDecisions · listReviewedAiDecisions · setAiDecisionReview · aiDecisionStats · deleteAiDecisionsBefore
  * @usage merged onto SqliteStorage.prototype in ../index.ts
  * @version-history
+ *   v1.3.0 — 2026-12-05 — listReviewedAiDecisions: the reviewed decisions of one owner or of every owner.
  *   v1.2.0 — 2026-09-23 — Decision providers: the provider and providerKind columns, the list's
  *     provider filter and the count per provider.
  *   v1.1.0 — 2026-09-20 — Decision rules: the rule, ruleVersion, outcome and keyScope columns, the
@@ -110,6 +111,20 @@ export const aiDecisionMethods = {
       `SELECT * FROM ai_decisions WHERE ${pageWhere} ORDER BY createdAt DESC, id DESC LIMIT ?`
     ).all(...pageParams, clampLimit(query.limit)) as Record<string, unknown>[];
     return { items: rows.map(deserialize), total };
+  },
+
+  async listReviewedAiDecisions(
+    this: SqliteStorage, query: { ownerGhii?: string; before?: string; limit?: number },
+  ): Promise<AiDecisionRow[]> {
+    // Only rows a review was written on; one owner's, or every owner's when none is named.
+    const where: string[] = ["json_extract(record, '$.review.at') IS NOT NULL"];
+    const params: unknown[] = [];
+    if (query.ownerGhii !== undefined) { where.push('ownerGhii = ?'); params.push(query.ownerGhii); }
+    if (query.before !== undefined) { where.push('createdAt < ?'); params.push(query.before); }
+    const rows = this.db.prepare(
+      `SELECT * FROM ai_decisions WHERE ${where.join(' AND ')} ORDER BY createdAt DESC, id DESC LIMIT ?`
+    ).all(...params, clampLimit(query.limit)) as Record<string, unknown>[];
+    return rows.map(deserialize);
   },
 
   async setAiDecisionReview(

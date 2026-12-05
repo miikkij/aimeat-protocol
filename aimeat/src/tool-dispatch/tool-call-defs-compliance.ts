@@ -62,7 +62,7 @@ export const complianceCliTools: ConnectCliToolDefinition[] = [
             // Two doors for two reports: the owner slice asks wallet:read of an agent, the whole installation
             // needs an operator account plus the exact word. Defaulting to the slice is least
             // privilege, and it is what almost every caller means.
-            // With approvals_export: the whole node's approvals export (routes/approvals-export.ts).
+            // With approvals_export: the whole node's approvals export (routes/owners/approvals-export.ts).
             const exp = optionalString(input, 'approvals_export');
             if (exp !== undefined) {
                 const base = '/v1/admin/compliance/approvals-export';

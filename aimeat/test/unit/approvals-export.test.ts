@@ -13,6 +13,8 @@
  *     changes the signed value;
  *   - the decision-log archive (services/organism/decision-archive.ts) on real in-memory SQLite: a
  *     row is stored once, a full record continues in the next part, and an old month is dropped;
+ *   - the two sources the E2E suite does not write (reviews of AI decisions, answers to workflow
+ *     questions): their rows for one account and for the whole node, which reads no list of accounts;
  *   - a node statement (services/attestation.ts createNodeAttestation): it verifies, and it does not
  *     verify with its payload altered, with its seal taken from another node, or without its seal.
  * @usage cd aimeat && pnpm exec vitest run test/unit/approvals-export.test.ts
@@ -26,6 +28,7 @@ import { generateKeyPair } from '../../src/auth/keypair.js';
 import { createT } from '../../src/i18n.js';
 import { cutRows, isApprovalAct, kindOfIdentity, readDecisionSummary, type ApprovalRow } from '../../src/services/approvals-export/rows.js';
 import { buildExportFiles, csvCell, csvOf, sha256Hex, type ExportMeta } from '../../src/services/approvals-export/files.js';
+import { collectApprovalRows } from '../../src/services/approvals-export/sources.js';
 import {
   BYTES_PER_RECORD, ROWS_PER_RECORD, archivePrefix, archiveTrimmedDecisions, dropExpiredArchive, readDecisionArchive,
 } from '../../src/services/organism/decision-archive.js';
@@ -256,6 +259,90 @@ describe('the decision-log archive', () => {
     // Three months kept from December: September stays, anything older goes.
     expect(await dropExpiredArchive(storage, ORG, 3, now)).toBe(1);
     expect((await readDecisionArchive(storage, ORG)).map(r => r.id).sort()).toEqual(['edge', 'new']);
+  });
+});
+
+describe('the sources the E2E suite does not write: reviews of AI decisions and workflow answers', () => {
+  const NODE = 'node';
+  const ALICE = `alice@${NODE}`;
+  const BOB = `bob@${NODE}`;
+  let storage: Storage;
+  const deps = () => ({ storage, config: { nodeId: NODE } as never });
+
+  const decision = (id: string, ownerGhii: string, createdAt: string) => ({
+    id, ownerGhii, principal: `claude#${ownerGhii}`, appId: null, subject: 'lead-42', cacheKey: `ck-${id}`, model: 'm-1', createdAt,
+    rule: 'send-reply', ruleVersion: 3, outcome: 'ask' as const, keyScope: 'own' as const, provider: 'typesafe', providerKind: 'hosted' as const,
+    record: {
+      spec: 'aimeat.decision/v1' as const, model: 'm-1', provider: 'typesafe',
+      questions: { urgent: { type: 'noul' as const, instructions: 'Is the customer angry about the SECRET-QUESTION?' } },
+      answers: { urgent: { type: 'noul' as const, value: 0.5 } },
+      thresholds: null, gates: 'send the SECRET-GATE reply', subject: 'lead-42', stateHash: `sha256:${'a'.repeat(64)}`,
+      scrub: { removed: {}, total: 0 }, usage: { inputTokens: 1, costUsd: 0 }, requestId: null, keyScope: 'own' as const,
+      gate: { on: true as const, stopped: true, task: 't1' },
+    },
+  });
+  const mem = (ownerGaii: string, key: string, value: unknown): MemoryRecord => ({
+    key, ownerGaii, value, visibility: 'private', tags: [], ttlHours: null, version: 1, createdAt: t(0), updatedAt: t(0),
+  } as MemoryRecord);
+  const run = (workflowId: string, runId: string, by: string, pick: string, answeredAt: string) => ({
+    runId, workflowId, principal: `runner#${by.includes('@') ? by : ALICE}`, defSnapshot: { id: workflowId, title: 'Publish', steps: [] }, resolved: [], vars: {},
+    mode: 'full-live', status: 'done', startedAt: t(1),
+    steps: {
+      ask: { state: 'green', writes: [], human: { question: { question: 'Publish the SECRET-DRAFT?', options: [] }, askedAt: t(2), answeredAt, answer: { picks: [pick], pick, other: 'looks fine', by } } },
+      work: { state: 'green', writes: [] },
+    },
+  });
+
+  beforeEach(async () => {
+    storage = new SqliteStorage(':memory:') as unknown as Storage;
+    await storage.createAiDecision(decision('d1', ALICE, t(10)) as never);
+    await storage.createAiDecision(decision('d2', ALICE, t(11)) as never);
+    await storage.createAiDecision(decision('d3', BOB, t(12)) as never);
+    await storage.setAiDecisionReview('d1', ALICE, { outcome: 'overridden', by: ALICE, at: t(20), note: 'it was billing', override: { urgent: 'SECRET-OVERRIDE' } });
+    await storage.setAiDecisionReview('d3', BOB, { outcome: 'confirmed', by: `helper#${BOB}`, at: t(21) });
+    await storage.setMemory(mem(ALICE, 'workflows.def.publish', { id: 'publish', title: 'Publish', steps: [] }));
+    await storage.setMemory(mem(ALICE, 'workflows.run.publish.r1', run('publish', 'r1', ALICE, 'approve', t(30))));
+    await storage.setMemory(mem(BOB, 'workflows.def.weekly', { id: 'weekly', title: 'Weekly', steps: [] }));
+    await storage.setMemory(mem(BOB, 'workflows.run.weekly.r9', run('weekly', 'r9', 'timeout-default', 'skip', t(31))));
+  });
+
+  it('own reach: the account\'s reviewed decisions and answered questions, with the ground and never the content', async () => {
+    const { rows } = await collectApprovalRows(deps(), { reach: 'own', ownerGhii: ALICE, span: {}, maxRows: 100 });
+    const review = rows.find(r => r.source === 'ai-decision-reviews');
+    expect(review).toMatchObject({
+      at: t(20), verdict: 'overridden', kind: 'ai-decision:send-reply', decided_by: ALICE, decided_by_kind: 'person',
+      asked_by: `claude#${ALICE}`, asked_at: t(10), place: ALICE, ref: 'd1', subject: 'lead-42',
+      ground: 'rule send-reply v3; outcome ask; the gate stopped the action', reason: 'it was billing',
+    });
+    const answer = rows.find(r => r.source === 'workflow-answers');
+    expect(answer).toMatchObject({
+      at: t(30), verdict: 'answered:approve', kind: 'workflow-question', decided_by: ALICE, decided_by_kind: 'person',
+      asked_at: t(2), place: ALICE, ref: 'publish/r1/ask', ground: 'workflow publish, step ask', reason: 'looks fine',
+    });
+    // The unreviewed decision and bob's rows are not alice's.
+    expect(rows.filter(r => r.source === 'ai-decision-reviews')).toHaveLength(1);
+    expect(rows.filter(r => r.source === 'workflow-answers')).toHaveLength(1);
+    expect(JSON.stringify(rows)).not.toMatch(/SECRET-/);
+  });
+
+  it('the span narrows by the time of the review, not of the decision', async () => {
+    const inside = await collectApprovalRows(deps(), { reach: 'own', ownerGhii: ALICE, span: { from: t(15), to: t(25) }, maxRows: 100 });
+    expect(inside.rows.map(r => r.ref)).toEqual(['d1']);
+    const before = await collectApprovalRows(deps(), { reach: 'own', ownerGhii: ALICE, span: { to: t(15) }, maxRows: 100 });
+    expect(before.rows).toEqual([]);
+  });
+
+  it('node reach: every account\'s rows with no list of accounts read, and the subject and the note left empty', async () => {
+    const whole = storage.listOwners.bind(storage);
+    let ownerListReads = 0;
+    storage.listOwners = (() => { ownerListReads += 1; return whole(); }) as typeof storage.listOwners;
+    const { rows } = await collectApprovalRows(deps(), { reach: 'node', span: {}, maxRows: 100 });
+    expect(ownerListReads).toBe(0);
+    expect(rows.filter(r => r.source === 'ai-decision-reviews').map(r => `${r.ref}:${r.verdict}:${r.decided_by_kind}`).sort()).toEqual(['d1:overridden:person', 'd3:confirmed:agent']);
+    expect(rows.filter(r => r.source === 'workflow-answers').map(r => `${r.ref}:${r.verdict}:${r.decided_by_kind}`).sort())
+      .toEqual(['publish/r1/ask:answered:approve:person', 'weekly/r9/ask:default-after-timeout:skip:node']);
+    expect(rows.every(r => r.subject === '' && r.reason === '')).toBe(true);
+    expect(JSON.stringify(rows)).not.toMatch(/SECRET-|it was billing|looks fine|lead-42/);
   });
 });
 

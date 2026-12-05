@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description The approvals export operations every surface calls: start, status and cancel, for
- *   one of three reaches. REST: routes/approvals-export.ts; MCP: aimeat_trail_list (reach own and
+ *   one of three reaches. REST: routes/owners/approvals-export.ts; MCP: aimeat_trail_list (reach own and
  *   organism) and aimeat_compliance_report (reach node). It is one export that shows where
  *   a person approved or declined an agent's act: who, when and on what ground (rows.ts, sources.ts).
  *

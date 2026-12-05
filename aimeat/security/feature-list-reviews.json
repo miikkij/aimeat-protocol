@@ -65,7 +65,7 @@
         "aimeat/src/routes/docsign-wallet.ts",
         "aimeat/src/services/agent/sign-in-text.ts"
       ],
-      "digest": "sha256:9e0b597ae2f99562b2817607"
+      "digest": "sha256:e95f1cbd09f5e026b045f2dc"
     },
     "4. Access, consent and sharing": {
       "reviewedOn": "2026-12-01",
@@ -330,7 +330,7 @@
       "digest": "sha256:ba2c933daf79bf2e9b58ef67"
     },
     "17. AI transparency and compliance": {
-      "reviewedOn": "2026-12-03",
+      "reviewedOn": "2026-12-05",
       "watches": [
         "aimeat/src/data/compliance-domains.ts",
         "aimeat/src/services/compliance/domain-floor.ts",
@@ -344,7 +344,7 @@
         "aimeat/src/services/data-intermediation",
         "aimeat/src/services/provenance-embed"
       ],
-      "digest": "sha256:ad81735af673a985fb9b3610"
+      "digest": "sha256:317fef9c0306f75c7e53f58c"
     },
     "18. Federation and your own node": {
       "reviewedOn": "2026-12-03",
@@ -892,7 +892,7 @@
       "aimeat/src/routes/agents-v2.ts": "bfce91f673f63f62",
       "aimeat/src/routes/access-tokens.ts": "6f527c4be321e33e",
       "aimeat/src/routes/attestations.ts": "3278901c711258d5",
-      "aimeat/src/services/attestation.ts": "b1363cf2992dfd40",
+      "aimeat/src/services/attestation.ts": "1ce47b437d52d71c",
       "aimeat/src/routes/docsign.ts": "909eb65a3b5e4227",
       "aimeat/src/routes/docsign-wallet.ts": "04d5615742f0a5b0",
       "aimeat/src/services/agent/sign-in-text.ts": "6d870107735810c0"
@@ -1251,7 +1251,7 @@
     "17. AI transparency and compliance": {
       "aimeat/src/data/compliance-domains.ts": "1f1085be3ef61f91",
       "aimeat/src/services/compliance/domain-floor.ts": "f8ed5d1f6183ffa0",
-      "aimeat/src/tool-catalog/definitions/compliance.ts": "b58ab66f4ea898ae",
+      "aimeat/src/tool-catalog/definitions/compliance.ts": "ec17583736b15dfc",
       "aimeat/src/services/owner-export/export-sections.ts": "3e39777ebb37c30f",
       "aimeat/src/services/mydata-receipt.ts": "5b49c16627f28f36",
       "aimeat/src/routes/ai-provenance.ts": "0f53e7e4d0e5b99a",

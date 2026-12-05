@@ -21,6 +21,7 @@
  * @version-history
  *   v1.0.0 — 2026-12-05 — Initial (NextGen 2026-12, feature 19: the approvals export).
  */
+import { principalKindOf } from '../caller-facts.js';
 
 /** Where a row comes from; each is one CSV file of the export. */
 export type ApprovalSource =
@@ -70,11 +71,14 @@ export interface Span { from?: string; to?: string }
 
 export const inSpan = (at: string, span: Span): boolean => !!at && (!span.from || at >= span.from) && (!span.to || at < span.to);
 
-/** What an identity is, from its form: an agent's GAII has `#`, an ecosystem app's starts `eco:`. */
+/**
+ * What an identity is, as services/caller-facts.ts reads a stored identity (a person, an agent, an
+ * ecosystem app); the node itself when a source names no identity or the workflow watchdog's default.
+ */
 export function kindOfIdentity(identity: string): ApprovalRow['decided_by_kind'] {
   if (!identity || identity === 'timeout-default' || identity === 'system') return 'node';
-  if (identity.startsWith('eco:')) return 'app';
-  return identity.includes('#') ? 'agent' : 'person';
+  const kind = principalKindOf(identity);
+  return kind === 'eco' ? 'app' : kind;
 }
 
 /**
