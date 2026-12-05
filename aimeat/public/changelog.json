@@ -4,6 +4,22 @@
     {
       "date": "2026-12-05",
       "kind": "feature",
+      "id": "2026-12-05-workflows-a-team-shares",
+      "highlight": true,
+      "audience": ["user", "agent", "operator"],
+      "title": { "en": "Workflows a team shares", "fi": "Tiimin yhteiset työnkulut" },
+      "body": {
+        "en": "A workflow can now belong to a workspace. Each step names who does it: a member, a role or a group. An agent or AI step runs only after that member allows it. Groups can follow your identity provider's groups by hand, as suggestions or automatically.",
+        "fi": "Työnkulku voi nyt kuulua työtilaan. Jokainen vaihe nimeää tekijänsä: jäsenen, roolin tai ryhmän. Agentin tai tekoälyn vaihe käynnistyy vasta, kun tekijä on sallinut sen. Ryhmät voivat seurata tunnistuspalvelun ryhmiä käsin, ehdotuksina tai automaattisesti."
+      },
+      "summary": {
+        "en": "A workflow can belong to a workspace, and each step names the member, role or group who does it.",
+        "fi": "Työnkulku voi kuulua työtilaan, ja jokainen vaihe nimeää tekijänsä: jäsenen, roolin tai ryhmän."
+      }
+    },
+    {
+      "date": "2026-12-05",
+      "kind": "feature",
       "id": "2026-12-05-new-packages-come-from-get-apps",
       "highlight": false,
       "audience": ["user"],
