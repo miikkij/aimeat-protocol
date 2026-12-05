@@ -24,6 +24,8 @@
  * @structure SELKEA_ID · SELKEA_COLOURS · styleTokens · SHAPES · themeCss · selkeaTheme
  * @usage import { selkeaTheme, SELKEA_ID } from './selkea.js';
  * @version-history
+ *   v1.4.3 — 2026-12-06 — A list that keeps its columns sets --listing-gap to 0 with its column gap, so
+ *     the shared listing sheet's rule across the gap (listing.css v1.42.0) is as wide as the gap.
  *   v1.4.2 — 2026-12-05 — The line under a list's column heads is one grid item across the list
  *     (the head row's ::after), not a part per head cell that reached 4rem past the cell: with the
  *     last head hidden or the heads stacked, the line ran out of the section's box.
@@ -214,7 +216,7 @@ function themeCss(): string {
 :root .poster-aside > .poster-label { display: block; width: fit-content; background: var(--sun); color: var(--on-sun); padding: 3px 9px; border-radius: var(--shape-corner-control); margin-bottom: 6px; }
 
 /* A list row's line runs unbroken across its columns. */
-:root .listing--cols { column-gap: 0; }
+:root .listing--cols { column-gap: 0; --listing-gap: 0; }
 :root .listing--cols > .listing-row > * { padding-right: 14px; }
 :root .listing--cols > .listing-row > :last-child { padding-right: 0; }
 /* A row's mark (initials, a picture) fills its column, so the space after it is the name's own: the
