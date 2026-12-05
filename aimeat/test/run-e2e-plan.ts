@@ -27,6 +27,7 @@
  *   planLanesBalanced() · parseShard()
  * @usage Imported by test/run-e2e-ci.ts. Not a suite.
  * @version-history
+ *   2026-12-06 -- e2e-privacy-proof joins RUNNER_NODE_FREE: it starts its own node with a fake AI provider.
  *   v1.0.0 -- 2026-11-15 -- Initial: balanced lanes without the lane-0 pin, `--shard=i/N`, and the
  *     suites that need no runner node (report of 2026-11-15, 4.2.1, 4.2.2 and 4.2.4).
  */
@@ -112,6 +113,7 @@ export const RUNNER_NODE_FREE: readonly string[] = [
     'e2e-portfolio-origin',
     'e2e-portfolio-read-hold',
     'e2e-presence',
+    'e2e-privacy-proof',
     'e2e-proactive-mode',
     'e2e-production-posture',
     'e2e-public-feed-exposure',

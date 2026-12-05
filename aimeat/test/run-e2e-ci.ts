@@ -82,6 +82,9 @@
  *     (wish-ai-toimii-itsen-isesti-omistajan-asetuksella-salli-aina-ja-k).
  *   2026-11-19 -- `--retry-red`: a red suite runs once more, alone; one that passes alone is read as timing and printed with the [e2e-flaky] mark (test/run-e2e-retry.ts). pnpm ready's sweep passes it, the nightly does not.
  *   2026-12-05 -- test/e2e-workspace-survives-erasure.ts joins ALL_SUITES (not the guard tier): a workspace and its content after the writer's erasure or departure.
+ *   2026-12-06 -- NextGen 2026-12 E2E coverage joins ALL_SUITES (not the guard tier): e2e-privacy-proof,
+ *     e2e-ai-act-status, e2e-agent-mandate, e2e-siem-agent-events, e2e-handover,
+ *     e2e-visibility-answer-test and e2e-agent-stop-all.
  *   2026-12-05 -- test/e2e-approvals-export.ts joins ALL_SUITES (not the guard tier): the approvals export on three reaches.
  *   2026-12-05 -- test/e2e-value-owner-report.ts joins ALL_SUITES (not the guard tier): the time saved in the person's value report.
  *   2026-11-20 -- test/e2e-value-signals.ts joins ALL_SUITES (value signals, phase 2).
@@ -2266,6 +2269,12 @@ const ALL_SUITES = [
     'test/e2e-value-owner-report.ts',
     // The approvals export: who approved or declined what, on three reaches, with a signed checksum.
     'test/e2e-approvals-export.ts',
+    // The privacy proof: an account's facts of where its data was, the node-signed proof and its
+    // public address, the refusals (NextGen 2026-12 #2). Runs its own node with a fake AI provider (29115).
+    'test/e2e-privacy-proof.ts',
+    // The AI Act status: a company's and the node's rows of obligation, evidence and gap, a person's
+    // own AI onboarding, every refusal (NextGen 2026-12 #3).
+    'test/e2e-ai-act-status.ts',
     'test/e2e-mcp-workspace-content-tools.ts',
     'test/e2e-mcp-memory-misc-tools.ts',
     'test/e2e-mcp-operator-site-tools.ts',
