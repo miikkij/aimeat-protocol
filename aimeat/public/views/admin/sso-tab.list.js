@@ -24,6 +24,7 @@
  *   - Organisations — section 02 with connections, and the create form
  * @usage Imported by views/admin/sso-tab.js.
  * @version-history
+ *   v2.0.1 — 2026-12-05 — The times in a company's row use the shared date formatter, not a UTC stamp.
  *   v2.0.0 — 2026-09-27 — Library components only: Section, the List (the four things to gather as
  *     numbered rows, one row per company), SettingBox, Fields, TextField, Check, FormActions.
  *   2026-09-13 -- Compose shared numeral cuts; normalize extra sizes under brief 10.7.
@@ -36,7 +37,10 @@ import { useState } from 'preact/hooks';
 import htm from 'htm';
 const html = htm.bind(h);
 import { t } from '/js/i18n.js';
-import { Badge, when } from './shared.js';
+import { Badge } from './shared.js';
+// The times in this page's sentences ("the directory last called …") are written as every other
+// page writes a time (js/format.js: the reader's language and clock), not as shared.js's UTC stamp.
+import { dateTime as when } from '/js/format.js';
 import { Section } from '/components/Section.js';
 import { List, Row as Item, Name, Desc, Num, Cell, Doors } from '/components/List.js';
 import { Figure } from '/components/Figure.js';

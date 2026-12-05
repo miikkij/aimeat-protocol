@@ -14,6 +14,8 @@
  *   - trustCell / scopeCell: the two columns whose reading is not the raw value
  *
  * @version-history
+ *   v2.1.1 — 2026-12-05 — The list says each cell's column when its rows stack (List `labels`): a
+ *     stacked row showed "50" and "2 h" with nothing to say they are the trust and the last visit.
  *   v2.1.0 — 2026-10-19 — An agent that has its own avatar shows it before its name (AgentAvatar,
  *     small); an agent without one keeps the row as it was.
  *   v2.0.0 — 2026-09-27 — Library components only: the List (one row per agent, its record in the
@@ -95,7 +97,7 @@ export default function AgentsList({
           onSelect=${onFilter} items=${chips} />
       <//>
 
-      <${List} cols="name-who-tags-n-when-doors" empty=${A('nothingMatches')}
+      <${List} cols="name-who-tags-n-when-doors" labels empty=${A('nothingMatches')}
         head=${[A('colAgent'), A('colOwner'), A('colMayDo'), { label: A('colTrust'), num: true }, A('colSeen'), '']}>
         ${shown.map(a => {
     const open = openGaii === a.gaii;
