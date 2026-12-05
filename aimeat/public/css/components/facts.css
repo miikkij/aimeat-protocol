@@ -9,6 +9,8 @@
  *   Drawn by components/Facts.js: <dl class="facts"><dt class="facts-k poster-label">…</dt><dd class="facts-v">…</dd></dl>.
  *   NOTE: this file must be linked in spa.html.
  * @version-history
+ *   v1.5.2 — 2026-12-05 — A value of controls wraps, and its grey line goes under the controls when it
+ *     would keep less than 16rem beside them (it was squeezed to a column 8px wide).
  *   v1.5.1 — 2026-09-27 — The readout's names read var(--shape-case-label) instead of a literal
  *     uppercase (the AIMEAT value, so AIMEAT is unchanged; a theme reaches them). check:shape-tokens.
  *   v1.5.0 — 2026-09-27 — .facts--readout (Facts `readout`): the old app catalogue's .mk-sees, appcat
@@ -46,9 +48,13 @@
 .facts-v--missing { color: var(--text-dim); }
 /* A value that keeps its own line breaks (a record's text). */
 .facts-v--pre { white-space: pre-wrap; }
-/* A value that is controls in a row: a picker and its action. */
-.facts-v--controls { display: flex; align-items: center; gap: 1rem; }
-.facts-v--controls .select-field { width: auto; }
+/* A value that is controls in a row: a picker and its action. The row wraps, and the grey line about
+   the controls stands beside them only while it keeps 16rem; else it goes under them at full width.
+   It was one more part of a row that never wrapped, so beside a picker and a button in a narrow
+   value column it was 8px wide and read one letter to a line (a company's calendar row). */
+.facts-v--controls { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; }
+.facts-v--controls > small:where(:not(.form-message)) { flex: 1 1 16rem; min-width: 0; }
+.facts-v--controls .select-field { width: auto; max-width: 100%; }
 /* One action after the value, on its line. */
 .facts-after { margin-left: .6rem; }
 /* A grey line in coral: something about the value needs a look. */
