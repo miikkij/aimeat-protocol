@@ -21,6 +21,9 @@
  * @structure McpServersSection — GET /v1/mcp-servers, attach, switch off, remove, and the tool list
  *   on demand.
  * @version-history
+ *   v1.15.0 — 2026-12-05 — "Show tools" lists each tool on its own line: its name, what it does (the
+ *     server's own description, one sentence) and whether it reads or changes something when the
+ *     server's annotations say so. It listed the bare names in one line, which told a person nothing.
  *   v1.14.0 — 2026-12-05 — The server's policy line while it takes only the MCP servers its operator
  *     added (GET /v1/mcp-servers `registry_only`): a server of one's own says "not called now" and
  *     attaching is not offered. The calls that were stopped, each with why in words, and the newest
@@ -77,7 +80,7 @@ import htm from 'htm';
 const html = htm.bind(h);
 import { t } from '/js/i18n.js';
 import { useConfirm } from '/components/Modal.js';
-import { List, Row, Name, Cell, Doors, More } from '/components/List.js';
+import { List, Row, Name, Cell, Desc, Doors, More } from '/components/List.js';
 import { Action, Loud, Actions } from '/components/Action.js';
 import { Note } from '/components/Note.js';
 import { Mark, Label } from '/components/Mark.js';
@@ -98,6 +101,34 @@ const EMPTY_DRAFT = { name: '', url: '', title: '', token: '', header: '', auth:
 const STOPPED_ROWS = 5;
 const CALL_ROWS = 10;
 const G = (key, vars) => t('mcpGateway.own.' + key, vars);
+
+/** The longest sentence a tool's line shows of the server's own description. */
+const TOOL_SENTENCE_MAX = 180;
+
+/**
+ * What a tool does, in the server's own words cut to one sentence: its description up to the first
+ * full stop or line break, and at most 180 characters. Empty when the server gives none.
+ */
+function toolSentence(tool) {
+  const text = String(tool?.description ?? '').replace(/\s+/g, ' ').trim();
+  if (!text) return '';
+  const stop = text.search(/[.!?](\s|$)/);
+  const first = stop >= 0 ? text.slice(0, stop + 1) : text;
+  return first.length > TOOL_SENTENCE_MAX ? `${first.slice(0, TOOL_SENTENCE_MAX - 1).trimEnd()}…` : first;
+}
+
+/**
+ * Whether a tool reads or changes something, when the server says so in the tool's annotations
+ * (MCP: readOnlyHint, destructiveHint). A server that says nothing gets no mark: the node does not guess.
+ */
+function toolKind(tool) {
+  const notes = tool?.annotations;
+  if (!notes || typeof notes !== 'object') return null;
+  if (notes.readOnlyHint === true) return html`<${Mark} kind="status" tone="fine">${t('profile.access.mcpToolReads') || 'reads only'}<//>`;
+  if (notes.destructiveHint === true) return html`<${Mark} kind="status" tone="danger">${t('profile.access.mcpToolDeletes') || 'can delete'}<//>`;
+  if (notes.readOnlyHint === false) return html`<${Mark} kind="status" tone="attention">${t('profile.access.mcpToolChanges') || 'changes data'}<//>`;
+  return null;
+}
 
 /**
  * The builders' node as a ready choice: the origin of site.build_queue_url ("build it with you"), its
@@ -386,12 +417,16 @@ export function McpServersSection({ showToast, inRow }) {
 
     <${List} cols="name-doors" empty=${t(customerNode() ? 'profile.access.mcpEmptyPlace' : 'profile.access.mcpEmpty') || 'No MCP servers attached yet.'}>
       ${servers.map(s => html`
-        <${Row} key=${s.id} hover below=${toolsFor === s.id ? html`
-          <${Note} kind="meta">
-            ${tools.length
-              ? tools.map(x => x.name).join(', ')
-              : (t('profile.access.mcpNoTools') || 'This server offers no tools right now.')}
-          <//>` : null}>
+        <${Row} key=${s.id} hover below=${toolsFor === s.id ? (tools.length ? html`
+          <${List} cols="name-kind-words" dense>
+            ${tools.map(x => html`
+              <${Row} key=${x.name}>
+                <${Name} code>${x.name}<//>
+                <${Cell}>${toolKind(x)}<//>
+                <${Desc} faint=${!toolSentence(x)}>${toolSentence(x) || (t('profile.access.mcpToolNoDesc') || 'The server does not say what this tool does.')}<//>
+              <//>`)}
+          <//>` : html`
+          <${Note} kind="meta">${t('profile.access.mcpNoTools') || 'This server offers no tools right now.'}<//>`) : null}>
           <${Name} asKey meta=${`${s.slug ?? ''} · ${(t('profile.access.mcpToolCount') || '{n} tools')
             .replace('{n}', String(s.toolCount))}${statusNote(s) ? ' · ' + statusNote(s) : ''}`}>${s.title || s.slug}<//>
           <${Doors}>
