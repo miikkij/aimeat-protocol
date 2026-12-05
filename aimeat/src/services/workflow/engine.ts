@@ -125,6 +125,8 @@
  *   v1.26.1 — 2026-11-04 — The running engine is nodeContext().workflow (services/node-context.ts; codebase analysis 2026-11-03, item D-i).
  *   v1.27.0 — 2026-12-05 — A step's `when` is evaluated before its input gate: when it does not hold the step ends
  *     `not-taken`, nobody is told of a failure, and pruneNotTaken marks the rest of that branch (engine-readiness.ts).
+ *   v1.28.0 — 2026-12-05 — rerunStep: a `partial` run continues from the step that failed, in the same run and under
+ *     the same cost cap; the caller answers for the steps from there on (engine-rerun.ts).
  */
 import { randomUUID } from 'node:crypto';
 import type { AimeatConfig } from '../../config.js';
@@ -139,7 +141,7 @@ import { localAccountName, runAsNode } from '../../utils/gaii.js';
 import { buildEvalCtx } from './eval-context.js';
 import { evalSignal, recordProgress, evalRunSignals } from './engine-observe.js';
 import { getWorkflow, validateWorkflow, listRuns, runKey, reservedStepKeys, reservedStepKeyErrors, type ResolvedStep } from './store.js';
-import { missingStepScopes, stepScopeRefusal } from './step-authority.js';
+import { missingStepScopes, stepScopeRefusal, type WorkflowCaller } from './step-authority.js';
 import { eventVars, coalesces } from './workflow-event.js';
 import { readEventTriggers, readEcosystemEventTriggers, readActiveRuns, reconcileActiveRun } from './lifecycle.js';
 import {
@@ -179,6 +181,13 @@ export { HUMAN_TIMEOUT_MIN_DEFAULT } from './engine-human.js';
 // The readiness rules live in engine-readiness.ts. Imported for use here AND re-exported, because
 // they are this module's published surface: routes import the timeout, tests the decision helpers.
 import { computeReadySteps, runOutcome, failDownstream, pruneNotTaken } from './engine-readiness.js';
+import { resetForRerun, type RerunReset, type RerunRefusal } from './engine-rerun.js';
+
+/** What rerunStep answers when it did not continue the run: the reset's own refusal, or one of the engine's. */
+export type RerunDenied = RerunRefusal
+  | { ok: false; code: 'NOT_FOUND'; message: string }
+  | { ok: false; code: 'SCOPE_DENIED'; message: string; needed: string[] }
+  | { ok: false; code: 'RUN_IN_FLIGHT'; message: string; runId: string };
 export { computeReadySteps, runOutcome } from './engine-readiness.js';
 
 // StartRunOpts and StartRunResult live in engine-types.ts (moved 2026-10-13, max-file-lines).
@@ -641,6 +650,33 @@ export class WorkflowEngine {
    * left alone — if one later finishes, onTaskTerminal finds the step no longer `dispatched` and
    * no-ops (no resurrection). Returns false if the run is unknown or already terminal.
    */
+  /**
+   * Continue a `partial` run from the step that failed, in the same run and under the same cost cap
+   * (engine-rerun.ts). The caller answers for the steps that run from here on, as the starter of a
+   * run does, and a workflow that does not allow overlap is not continued beside its live run.
+   */
+  async rerunStep(ownerGhii: string, workflowId: string, runId: string, stepId: string, caller: WorkflowCaller, by: string): Promise<RerunReset | RerunDenied> {
+    return this.withLock(runId, async () => {
+      const rec = await this.storage.getMemory(ownerGhii, runKey(workflowId, runId));
+      if (!rec) return { ok: false, code: 'NOT_FOUND', message: 'Run not found' };
+      const run = rec.value as WorkflowRun;
+      const missing = missingStepScopes(run.defSnapshot, caller, 'full');
+      if (missing.length > 0) { const r = stepScopeRefusal(missing); return { ok: false, code: 'SCOPE_DENIED', message: r.message, needed: r.needed }; }
+      if (run.mode === 'full-live' && !run.defSnapshot.parallel) {
+        const other = (await readActiveRuns(this.storage, this.config.nodeId)).find(a => a.workflowId === workflowId && a.ownerGhii === ownerGhii && a.runId !== runId);
+        if (other) return { ok: false, code: 'RUN_IN_FLIGHT', message: 'Another run of this workflow is in flight. Wait for it, or cancel it, then continue this one.', runId: other.runId };
+      }
+      const r = resetForRerun(run, stepId, new Date().toISOString(), by);
+      if (!r.ok) return r;
+      run.principal = runPrincipalAtStart(run.defSnapshot, caller, ownerGhii);
+      run.aiCaller = await aiCallerForStart(this.storage, run.defSnapshot, caller);
+      await this.persist(ownerGhii, run);
+      await this.tick(ownerGhii, run);
+      logger.info(`workflow ${workflowId} run ${runId} continued from step ${stepId} by ${by}`);
+      return r;
+    });
+  }
+
   async cancelRun(ownerGhii: string, workflowId: string, runId: string): Promise<boolean> {
     return this.withLock(runId, async () => {
       const rec = await this.storage.getMemory(ownerGhii, runKey(workflowId, runId));

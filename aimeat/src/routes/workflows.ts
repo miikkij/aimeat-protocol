@@ -373,6 +373,27 @@ export function workflowsRouter(config: AimeatConfig, storage: Storage, schedule
     res.json(success(config.nodeId, { cancelled: runId }));
   });
 
+  // POST /v1/workflows/:id/runs/:runId/steps/:stepId/rerun — continue a run that ended `partial`
+  // from the step that failed. The step and the steps that waited for it run again in the SAME run,
+  // under the same cost cap; steps that produced are left as they are. The caller answers for the
+  // steps from here on, so it needs what starting the run needs (services/workflow/engine-rerun.ts).
+  router.post('/v1/workflows/:id/runs/:runId/steps/:stepId/rerun', requireAuth(), requireLocalSession(), requireScope('workflow:write'), async (req: Request, res: Response) => {
+    const id = req.params.id as string;
+    const runId = req.params.runId as string;
+    const stepId = req.params.stepId as string;
+    const result = await engine.rerunStep(ownerGhiiOf(req), id, runId, stepId, callerOf(req), resolveIdentity(req.auth!, config.nodeId));
+    if (!result.ok) {
+      if (result.code === 'SCOPE_DENIED') { denyScope403(req, res, result.needed, result.message); return; }
+      const status = result.code === 'NOT_FOUND' || result.code === 'STEP_NOT_FOUND' ? 404 : 409;
+      res.status(status).json(error(config.nodeId, result.code, result.message, undefined, result.code === 'RUN_IN_FLIGHT' ? { runId: result.runId } : undefined));
+      return;
+    }
+    emitChange('workflows');
+    res.json(success(config.nodeId, { runId, stepId, reset: result.reset }, [
+      { description: 'View the run', method: 'GET', url: `/v1/workflows/${id}/runs/${runId}` },
+    ]));
+  });
+
   // POST /v1/workflows/:id/runs/:runId/steps/:stepId/answer — answer a waiting-human step.
   // body: { picks: string[], other?: string }. Validated against the question PINNED at ask time;
   // 409 when the step isn't parked (unknown / already answered / timed out).

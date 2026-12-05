@@ -72898,6 +72898,59 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/AimeatEnvelope' }
+  /v1/workflows/{id}/runs/{runId}/steps/{stepId}/rerun:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string }
+      - name: runId
+        in: path
+        required: true
+        schema: { type: string }
+      - name: stepId
+        in: path
+        required: true
+        schema: { type: string }
+    post:
+      operationId: rerunWorkflowStep
+      summary: Continue a run from the step that failed
+      description: >
+        Opens a run that ended `partial` again, in place. The named step must be the one that failed
+        (`input-red`, `output-red`, `timed-out` or `agent-offline`). It and every step after it that
+        is not `green` go back to `pending` and run again in the SAME run, with the definition and
+        the signals the run was started with, and under the same cost cap: what the run has spent
+        stays counted. Steps that produced are left as they are. The caller answers for the steps
+        from here on, so it needs `workflow:write` and every permission starting the run needs
+        (403 `SCOPE_DENIED` names the missing ones). The run's `reruns` lists each continuation.
+        409 `RUN_NOT_PARTIAL` when the run did not end with a failed step, 409 `STEP_NOT_FAILED`
+        when the step is not a failed one, 409 `RUN_IS_A_CHECK` for a signals-only check, and 409
+        `RUN_IN_FLIGHT` (with `details.runId`) when another run of a workflow that does not allow
+        overlap is live. 404 when the run or the step does not exist.
+      tags: [Workflows]
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: The run continues. `data` is `{ runId, stepId, reset }`, where `reset` lists the steps that went back to pending, the failed step first.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AimeatEnvelope' }
+        '403':
+          description: The caller lacks a permission the remaining steps need
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AimeatEnvelope' }
+        '404':
+          description: Run or step not found
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AimeatEnvelope' }
+        '409':
+          description: The run cannot be continued from this step
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AimeatEnvelope' }
   /v1/workflows/{id}/runs/{runId}/steps/{stepId}/answer:
     parameters:
       - name: id

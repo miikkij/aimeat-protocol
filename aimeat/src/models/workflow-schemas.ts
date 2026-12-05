@@ -605,6 +605,11 @@ export interface WorkflowRun {
   /** Set once the finish notification (notify_on_finish) has been sent, so it fires exactly once even
    *  if the run is re-persisted (retries, restart re-sync). */
   notifiedFinish?: boolean;
+  /**
+   * Each time the run was continued from a failed step (services/workflow/engine-rerun.ts): the
+   * step, when, who asked, and the steps that went back to pending with it.
+   */
+  reruns?: Array<{ stepId: string; at: string; by: string; reset: string[] }>;
   startedAt: string;
   endedAt?: string;
 }

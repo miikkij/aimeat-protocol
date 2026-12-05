@@ -10,6 +10,7 @@
  * @structure WorkflowsTab (default) — state, loads, handlers, the ctx bag, render
  * @usage Registered in profile.js TABS as { id:'workflows', component: WorkflowsTab }.
  * @version-history
+ *   v2.4.0 -- 2026-12-05 -- handleRerun: a partial run continues from the step that failed, after a confirmation that says what runs again.
  *   v2.3.3 -- 2026-12-03 -- A refusal is read by refusalMessage (/js/refusal-words.js): the shared words for its code, else the server's sentence; the page read the envelope's English sentence for an AI first.
  *   v2.3.2 -- 2026-11-08 -- The folds no longer hold `how`: the cover's "How to read this" section went into the page's question mark, concept.workflow (.claude/rules/page-guidance.md).
  *   v2.3.1 -- 2026-10-19 -- The step pickers' agents come from listAgents as the array it returns, in alphabetical order.
@@ -213,6 +214,16 @@ export default function WorkflowsTab({ showToast }) {
     }, { danger: true });
   }
 
+  /** Continue a partial run from the step that failed; the page says first what will run again. */
+  function handleRerun(id, runId, stepId, stepName) {
+    confirm(c('rerunConfirm', { step: stepName }), async () => {
+      setCancelling(true);
+      try { const r = await wf.rerunStep(id, runId, stepId); if (r.ok === false) throw r; showToast?.(c('rerunStarted')); await loadAll({ showSpinner: false }); if (view.kind === 'run') loadRun(id, runId); }
+      catch (e) { fail(e); }
+      finally { setCancelling(false); }
+    });
+  }
+
   /* ── the form ── */
   const loadOffers = useCallback((agentName) => {
     if (!agentName) return;
@@ -275,7 +286,7 @@ export default function WorkflowsTab({ showToast }) {
   const ctx = {
     items, itemsFailed: itemsLoad.failed, reload: () => loadAll(), pending, loading, view, pickView, itemById, detail, detailLoading, run, folds, setFold,
     checks, checking, checkNote, setCheckNote, dismissCheck, handleCheck, confirm: confirmState, openConfirm, closeConfirm, handleRun, running,
-    answers, setAnswer, answering, handleAnswer, handleCancel, cancelling, onlyProblems, setOnlyProblems, runsTab, setRunsTab, showKeys, setShowKeys,
+    answers, setAnswer, answering, handleAnswer, handleCancel, handleRerun, cancelling, onlyProblems, setOnlyProblems, runsTab, setRunsTab, showKeys, setShowKeys,
     road, setRoad, pasteOpen, setPasteOpen, pasteText, setPasteText, pasteError, handlePaste, copyPrompt,
     form, setForm, openStep, setOpenStep, agents, offersByAgent, loadOffers, addStep, removeStep, handleSave, saving, saveErrors, handleDelete,
     observedWords, ConfirmUI,

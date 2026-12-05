@@ -8,6 +8,7 @@
  *   callers read `res.data`.
  * @usage import { listWorkflows, getBlueprint, runWorkflow, preflight } from '/js/services/workflows.js';
  * @version-history
+ *   v1.2.0 -- 2026-12-05 -- rerunStep: continue a partial run from the step that failed.
  *   v1.1.0 -- 2026-08-30 -- listRuns takes { checks }, runWorkflow takes { sandbox }; preflight,
  *     pendingInputs, answerStep, getPrompt (the three prompts for a person's own AI).
  *   v1.0.0 -- 2026-06-13 -- Phase 9: initial workflows service for the profile tab.
@@ -92,6 +93,11 @@ export async function preflight(id) {
 /** Cancel an in-flight run (stuck / gone wrong). */
 export async function cancelRun(id, runId) {
   return apiPost(`/v1/workflows/${enc(id)}/runs/${enc(runId)}/cancel`, {});
+}
+
+/** Continue a run that ended partial from the step that failed: { runId, stepId, reset }. */
+export async function rerunStep(id, runId, stepId) {
+  return apiPost(`/v1/workflows/${enc(id)}/runs/${enc(runId)}/steps/${enc(stepId)}/rerun`, {});
 }
 
 /** Every step across the owner's active runs that waits for a person: { inputs, count }. */

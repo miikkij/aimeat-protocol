@@ -9,6 +9,7 @@
  * @structure renderRun
  * @usage import { renderRun } from './run.js';
  * @version-history
+ *   v1.16.0 — 2026-12-05 — A run that ended with a failed step has the action "Continue from <step>", and the verdict says what continuing does.
  *   v1.15.0 — 2026-12-05 — A step that was not taken says why: its own condition did not hold, or the steps before it were skipped by choice.
  *   v1.14.2 — 2026-10-20 — The status chip passes the run to runWord, so a run refused in flight reads
  *     "Stopped" (secaudit 2026-10, v64). A step skipped because the run stopped in flight says so,
@@ -50,7 +51,7 @@ import { Action, Loud } from '/components/Action.js';
 import { Mark, Code } from '/components/Mark.js';
 import { Note } from '/components/Note.js';
 import { WorkflowSteps } from '/components/WorkflowSteps.js';
-import { c, loc, rel, day, durationWords, stepWord, stepTone, runWord, runTone, toneStatus, statusMark, verdictOf, stepTitle, stepAgents, signalWords, renderPage } from './frame.js';
+import { c, loc, rel, day, durationWords, stepWord, stepTone, runWord, runTone, toneStatus, statusMark, verdictOf, stepTitle, stepAgents, signalWords, renderPage, isRed } from './frame.js';
 import { questionBlock } from './cover.js';
 import { verdictTone } from './detail.js';
 
@@ -79,7 +80,10 @@ export function renderRun(ctx, item, runId) {
     isCheck ? { label: c('checkChip'), tone: 'dim' } : run.mode === 'full-sandbox' ? { label: c('sandboxRun'), tone: 'dim' } : null,
     ...Object.entries(run.vars || {}).filter(([k]) => k !== 'run').slice(0, 3).map(([k, val]) => ({ key: k, label: `${k} = ${val}`, tone: 'dim' })),
   ];
+  // A run that ended with a failed step continues from that step: the first one in the definition's order.
+  const failedStep = run.status === 'partial' && !isCheck ? def.steps.find(s => isRed(run.steps?.[s.id]?.state)) : null;
   const doors = html`
+    ${failedStep ? html`<${Loud} disabled=${ctx.cancelling} onClick=${() => ctx.handleRerun(item.def.id, run.runId, failedStep.id, stepTitle(failedStep))}>${c('rerunFrom', { step: stepTitle(failedStep) })}<//>` : null}
     ${waiting.length ? html`<${Loud} onClick=${() => document.getElementById('wp-question')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>${c('answer')}<//>` : null}
     ${inFlight ? html`<${Action} small tone="danger" disabled=${ctx.cancelling} onClick=${() => ctx.handleCancel(item.def.id, run.runId)}>${t('profile.workflows.cancelRun')}<//>` : null}
     ${!inFlight && !isCheck ? html`<${Action} small onClick=${() => { ctx.pickView({ kind: 'detail', id: item.def.id }); ctx.openConfirm(item.def.id); }}>${c('runAgain')}<//>` : null}`;
@@ -90,7 +94,7 @@ export function renderRun(ctx, item, runId) {
     crumbs: [crumbWf, isCheck ? c('checkWord') : c('runWord') + ' ' + day(run.startedAt)],
     title, marks, doors, railGroups, back,
     children: html`
-      <${Box} tone=${verdictTone(v.tone)} name=${v.head}><${Note}>${v.sub}<//><//>
+      <${Box} tone=${verdictTone(v.tone)} name=${v.head}><${Note}>${v.sub}<//>${failedStep ? html`<${Note}>${c('rerunHint')}<//>` : null}<//>
       ${waiting.length ? html`<${PageSection} id="wp-question" num="01" title=${c('secQuestion')} first>
         ${ctx.pending.filter(p => p.runId === run.runId).map(p => questionBlock(ctx, p, false))}
         ${!ctx.pending.some(p => p.runId === run.runId) ? html`<${Note} kind="loading">${c('questionLoading')}<//>` : null}

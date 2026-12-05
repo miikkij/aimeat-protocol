@@ -188,6 +188,10 @@ async function run() {
     assert(gate.writes.includes('gate.decision'), `gate writes the answer key, got ${JSON.stringify(gate.writes)}`);
   });
 
+  // The run the rerun cases share, and the task of its first attempt.
+  let rerunRunId = '';
+  let rerunFirstTask = '';
+
   // ── approve path ──
   let approveRunId = '';
   await test('full-live: run parks on waiting-human after draft greens', async () => {
@@ -358,6 +362,64 @@ async function run() {
     assert(cancel.status === 200, `cancel ${cancel.status}: ${JSON.stringify(cancel.body)}`);
   });
 
+  // ── continue a run from the step that failed ──
+  await test('rerun: a run in flight is not continued, and a failed draft leaves the run partial', async () => {
+    await json('/v1/memory/plan.draft', { method: 'DELETE', headers: auth });
+    await json('/v1/memory/plan.shipped', { method: 'DELETE', headers: auth });
+    await json('/v1/memory/gate.decision', { method: 'DELETE', headers: auth });
+    const st = await json('/v1/workflows/gated/run', { method: 'POST', headers: auth, body: JSON.stringify({ mode: 'full' }) });
+    assert(st.status === 200 && !st.body.data.skipped, `run start ${st.status}: ${JSON.stringify(st.body)}`);
+    rerunRunId = st.body.data.runId;
+    const r0 = await waitRun('gated', rerunRunId, d => d.steps.draft.state === 'dispatched', 'draft dispatched');
+    rerunFirstTask = r0.steps.draft.taskIds[0];
+
+    const early = await json(`/v1/workflows/gated/runs/${rerunRunId}/steps/draft/rerun`, { method: 'POST', headers: auth });
+    assert(early.status === 409 && early.body.error?.code === 'RUN_NOT_PARTIAL', `a live run was continued: ${early.status} ${JSON.stringify(early.body.error)}`);
+
+    // The agent says done and wrote nothing: the output check turns the step red, whatever it reported.
+    const c = await json(`/v1/agents/${agentName}/tasks/${rerunFirstTask}/complete`, { method: 'POST', headers: auth, body: JSON.stringify({ message: 'done' }) });
+    assert(c.status === 200, `complete draft ${c.status}: ${JSON.stringify(c.body)}`);
+    const r = await waitRun('gated', rerunRunId, d => d.status === 'partial', 'partial');
+    assert(r.steps.draft.state === 'output-red', `draft output-red, got ${r.steps.draft.state}`);
+    assert(r.steps.gate.state === 'skipped' && r.steps.ship.state === 'skipped', `the steps after it are skipped: ${r.steps.gate.state}, ${r.steps.ship.state}`);
+  });
+
+  await test('rerun: only the failed step is a place to continue from', async () => {
+    const skipped = await json(`/v1/workflows/gated/runs/${rerunRunId}/steps/gate/rerun`, { method: 'POST', headers: auth });
+    assert(skipped.status === 409 && skipped.body.error?.code === 'STEP_NOT_FAILED', `a skipped step: ${skipped.status} ${JSON.stringify(skipped.body.error)}`);
+    const nope = await json(`/v1/workflows/gated/runs/${rerunRunId}/steps/nope/rerun`, { method: 'POST', headers: auth });
+    assert(nope.status === 404 && nope.body.error?.code === 'STEP_NOT_FOUND', `an unknown step: ${nope.status} ${JSON.stringify(nope.body.error)}`);
+    const noRun = await json('/v1/workflows/gated/runs/00000000-0000-4000-8000-000000000000/steps/draft/rerun', { method: 'POST', headers: auth });
+    assert(noRun.status === 404, `an unknown run: ${noRun.status}`);
+    const { body: still } = await json(`/v1/workflows/gated/runs/${rerunRunId}`, { headers: auth });
+    assert(still.data.status === 'partial', `a refusal changes nothing, got ${still.data.status}`);
+  });
+
+  await test('rerun: the same run goes on from the failed step, with a new task, and reaches the question', async () => {
+    const go = await json(`/v1/workflows/gated/runs/${rerunRunId}/steps/draft/rerun`, { method: 'POST', headers: auth });
+    assert(go.status === 200, `rerun ${go.status}: ${JSON.stringify(go.body)}`);
+    assert(JSON.stringify(go.body.data.reset) === JSON.stringify(['draft', 'gate', 'ship']), `reset, got ${JSON.stringify(go.body.data.reset)}`);
+    assert(go.body.data.runId === rerunRunId, 'the same run');
+
+    const r1 = await waitRun('gated', rerunRunId, d => d.steps.draft.state === 'dispatched', 'draft dispatched again');
+    const task = r1.steps.draft.taskIds[0];
+    assert(typeof task === 'string' && task !== rerunFirstTask, 'a new task for the new attempt');
+    assert(r1.status === 'waiting-step' && !r1.endedAt, `the run is open again: ${r1.status}`);
+    assert(r1.reruns?.length === 1 && r1.reruns[0].stepId === 'draft', `the rerun is on the run's log: ${JSON.stringify(r1.reruns)}`);
+    assert(r1.steps.gate.state === 'pending' && r1.steps.ship.state === 'pending', 'the steps after it wait again');
+
+    await writeMem('plan.draft', 'the draft plan, second attempt');
+    const c = await json(`/v1/agents/${agentName}/tasks/${task}/complete`, { method: 'POST', headers: auth, body: JSON.stringify({ message: 'done' }) });
+    assert(c.status === 200, `complete draft ${c.status}: ${JSON.stringify(c.body)}`);
+    const r2 = await waitRun('gated', rerunRunId, d => d.steps.gate.state === 'waiting-human', 'gate waiting-human');
+    assert(r2.steps.draft.state === 'green', `draft green, got ${r2.steps.draft.state}`);
+
+    const list = await json('/v1/workflows/gated/runs', { headers: auth });
+    assert(list.body.data.runs.filter((x: any) => x.runId === rerunRunId).length === 1, 'still one run, not a second one');
+    const cancel = await json(`/v1/workflows/gated/runs/${rerunRunId}/cancel`, { method: 'POST', headers: auth });
+    assert(cancel.status === 200, `cancel ${cancel.status}`);
+  });
+
   // ── sandbox isolation ──
   await test('sandbox run writes the answer under the wf-test prefix (prod key untouched)', async () => {
     await json('/v1/memory/gate.decision', { method: 'DELETE', headers: auth });
@@ -497,6 +559,12 @@ async function run() {
     const tok = await json('/v1/auth/token', { method: 'POST', body: JSON.stringify({ gaii, timestamp: ts, signature: sig }) });
     assert(tok.body.ok === true, `mute token: ${JSON.stringify(tok.body.error)}`);
     const muteAuth = { Authorization: `Bearer ${tok.body.data.token}` };
+
+    // The same agent does not continue a run either: the route costs workflow:write before it reads the run.
+    const noRerun = await json(`/v1/workflows/gated/runs/${rerunRunId}/steps/draft/rerun`, { method: 'POST', headers: muteAuth });
+    assert(noRerun.status === 403, `an agent without workflow:write continued a run: ${noRerun.status}`);
+    const anonRerun = await json(`/v1/workflows/gated/runs/${rerunRunId}/steps/draft/rerun`, { method: 'POST' });
+    assert(anonRerun.status === 401, `an unauthenticated caller continued a run: ${anonRerun.status}`);
 
     const scoped = await json(`/v1/workflows/gatedx/runs/${runId}/steps/gate/answer`, {
       method: 'POST', headers: muteAuth, body: JSON.stringify({ picks: ['approve'] }),
