@@ -41,6 +41,7 @@ import { resolvePat } from '../services/access-token.js';
 import { createAccessTabService } from '../services/db/access-tab-db-service.js';
 import { ACCOUNT_SECURITY_SCOPE, exceedsCeiling } from '../utils/scope-coverage.js';
 import { presetById, TOKEN_PRESETS } from '../services/scope/token-presets.js';
+import { isOperatorCaller } from '../services/operator/override.js';
 
 export function accessTokensRouter(config: AimeatConfig, storage: Storage): Router {
   const router = Router();
@@ -54,7 +55,7 @@ export function accessTokensRouter(config: AimeatConfig, storage: Storage): Rout
    * every principal in the person's name carries, which is exactly the account the answer is about. ── */
   router.get('/v1/access/overview', requireAuth(), requireRoleOrScope('owner', ACCOUNT_SECURITY_SCOPE), async (req, res) => {
     const owner = req.auth!.owner as string;
-    const data = await accessDb.overview(owner, `${owner}@${config.nodeId}`, req.auth!.sessionId, { isOperator: req.auth!.roles.includes('operator') });
+    const data = await accessDb.overview(owner, `${owner}@${config.nodeId}`, req.auth!.sessionId, { isOperator: await isOperatorCaller(storage, req.auth) });
     res.json(success(config.nodeId, data));
   });
 

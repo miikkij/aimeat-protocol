@@ -140,11 +140,11 @@
           "requireScope('app:manage')"
         ],
         "PATCH": [
-          "requireAuth()",
-          "requireScope('app:write')"
+          "requireAnyScope('packages:publish','app:write')",
+          "requireAuth()"
         ]
       },
-      "why": "Designed: deleting asks app:manage and changing asks app:write, as for an app (services/scope/vocabulary-migration.ts)."
+      "why": "Designed: deleting asks app:manage, as for an app (services/scope/vocabulary-migration.ts); changing the status, visibility or description asks packages:publish or app:write (requireAnyScope): packages:publish is the release key's word, and app:write is the word these routes asked before 2026-12-05, kept so no earlier key loses them (wish-p-syavain-joka-saa-vain-julkaista-paketit)."
     },
     "/v1/packages/:/versions/:": {
       "verbs": {
@@ -153,11 +153,11 @@
           "requireScope('app:manage')"
         ],
         "PATCH": [
-          "requireAuth()",
-          "requireScope('app:write')"
+          "requireAnyScope('packages:publish','app:write')",
+          "requireAuth()"
         ]
       },
-      "why": "Designed: deleting asks app:manage and changing asks app:write, as for an app (services/scope/vocabulary-migration.ts)."
+      "why": "Designed: deleting asks app:manage, as for an app (services/scope/vocabulary-migration.ts); changing the status, visibility or description asks packages:publish or app:write (requireAnyScope): packages:publish is the release key's word, and app:write is the word these routes asked before 2026-12-05, kept so no earlier key loses them (wish-p-syavain-joka-saa-vain-julkaista-paketit)."
     },
     "/v1/templates/:": {
       "verbs": {
