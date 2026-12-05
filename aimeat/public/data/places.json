@@ -165,10 +165,9 @@
         ] },
         { "id": "packages", "labelKey": "profile.tabs.packages", "sections": [
           { "id": "pk-installed", "num": "01", "labelKey": "pkpage.secInstalled" },
-          { "id": "pk-offers", "num": "02", "labelKey": "pkpage.secOffers" },
-          { "id": "pk-own", "num": "03", "labelKey": "pkpage.secOwn" },
-          { "id": "pk-new", "num": "04", "labelKey": "pkpage.secNew" },
-          { "id": "pk-ai", "num": "05", "labelKey": "pkpage.secAi" }
+          { "id": "pk-own", "num": "02", "labelKey": "pkpage.secOwn" },
+          { "id": "pk-new", "num": "03", "labelKey": "pkpage.secNew" },
+          { "id": "pk-ai", "num": "04", "labelKey": "pkpage.secAi" }
         ] },
         { "id": "appdev", "labelKey": "profile.tabs.appDev", "sections": [
           { "id": "ad-learned", "num": "01", "labelKey": "appdevpage.secLearned" },
