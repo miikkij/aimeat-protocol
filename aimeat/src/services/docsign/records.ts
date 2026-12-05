@@ -31,7 +31,9 @@
  *   nextPdfToSign · deleteRequest · readRequestRecord
  * @usage const rec = await createRequest(ctx, caller, { title, document, parties });
  * @version-history
+ *   2026-12-05 — emailIdentity and maskEmailSigner moved to email-party.ts unchanged and are exported from here as before (max-file-lines).
  *   2026-12-05 — A party may be an email address with no account here (`kind: 'email'`, identity `email:<address>`), who accepts through a one-time link (method `link`, email-link.ts): CreateInput.emailParties, DocSignRecord.links and .subject, DocSignature.link; storeRequest, loadRequest, withRequestLock and sealInto are exported for email-link.ts; the public lookup shows such a signer's address masked (NextGen 2026-12 #10).
+ *   2026-12-05 — A request may name a company its parties sign for (CreateInput.company, DocSignRecord.company): the signers are on the company's confirmed list of signatories and meet its rule when the request is made, and each is on the list again when signing; the sealed statement and the public lookup name the company (company-signing.ts; NextGen 2026-12 #17).
  *   2026-11-28 — refuseVisitor asks caller.anonymous, the caller field that combines the kind and the identity test it wrote by hand (secaudit2026nov26).
  *   2026-11-16 — Without a signing app address, a party's notice opens the notifications page and its text gives a sentence to say to the AI (notiftext.docsign_request_ai).
  *   2026-11-08 — A party's read of a request's stored file asks the labels a data package version keeps, so a party outside one of them gets no PDF from the node, as GET /v1/pub answers it 404 (secaudit2026nov08b round 15b).
@@ -77,6 +79,8 @@ import {
   type SignIntent, type SealedStatement, type Seal, type SignMethod, type Assurance, type StatementCaveat,
 } from './statement.js';
 import { verifyRecordSignatures } from './verify-signatures.js';
+import { companySigningFor, stillSignatory, CompanySigningRefusal, type CompanySigning } from './company-signing.js';
+import { emailIdentity, maskEmailSigner } from './email-party.js';
 
 const NS = 'sys:docsign';
 const reqKey = (id: string) => `docsign.req.${id}`;
@@ -173,6 +177,11 @@ export interface DocSignRecord {
    * the next wallet signature.
    */
   walletLastAttempt?: { at: string; signer: string; code: string; message: string; rejectedKey?: string };
+  /**
+   * The company some of the parties sign for, and which of them (company-signing.ts). Absent on a
+   * request where every party signs for themselves.
+   */
+  company?: CompanySigning;
 }
 
 export class DocsignError extends Error {
@@ -292,10 +301,19 @@ export interface CreateInput {
   /** Parties with no account here: each accepts through a one-time link mailed to the address (email-link.ts). */
   emailParties?: { email: string; name?: string | null }[];
   subject?: { kind: string; id: string };
+  /** The company that `signers` (default: the person the caller acts for) sign in the name of. */
+  company?: { id: string; signers?: string[] };
 }
 
-/** The identity of an email party. */
-export const emailIdentity = (email: string): string => `email:${email.trim().toLowerCase()}`;
+/** A company-signing refusal as this service's own error. */
+async function companyChecked<T>(check: () => Promise<T>): Promise<T> {
+  try { return await check(); } catch (err) {
+    if (err instanceof CompanySigningRefusal) throw new DocsignError(err.code, err.status, err.message);
+    throw err;
+  }
+}
+
+export { emailIdentity, maskEmailSigner };
 
 export async function createRequest(ctx: DocsignCtx, caller: CallerContext, input: CreateInput): Promise<DocSignRecord> {
   refuseVisitor(caller);
@@ -313,15 +331,19 @@ export async function createRequest(ctx: DocsignCtx, caller: CallerContext, inpu
     if (name === null) throw new DocsignError('PARTY_NOT_FOUND', 404, `No one is registered as ${p}.`);
     named.push({ identity: p, name });
   }
-  return storeRequest(ctx, caller.principal, caller.principal !== caller.ownerGhii, input, sha, named);
+  // A request in a company's name: the signers are on its confirmed list and meet its rule, checked before anything is written.
+  const company = input.company ? await companyChecked(() => companySigningFor(ctx.storage, caller, input.company!, parties)) : undefined;
+  return storeRequest(ctx, caller.principal, caller.principal !== caller.ownerGhii, input, sha, named, company);
 }
 
 /**
- * Store a new request and tell its parties. createRequest calls it after its checks; email-link.ts
- * calls it for a request whose only party is an email address (a customer accepting a quote).
+ * Store a new request and tell its parties. createRequest calls it after its checks (the company
+ * a request is signed for among them); email-link.ts calls it for a request whose only party is an
+ * email address (a customer accepting a quote).
  */
 export async function storeRequest(
   ctx: DocsignCtx, createdBy: string, indexCreator: boolean, input: CreateInput, sha: string, named: DocSignRecord['parties'],
+  company?: NonNullable<DocSignRecord['company']>,
 ): Promise<DocSignRecord> {
   for (const e of input.emailParties ?? []) {
     const identity = emailIdentity(e.email);
@@ -338,6 +360,7 @@ export async function storeRequest(
     parties: named, signatures: {}, createdBy, createdAt: new Date().toISOString(),
     completedAt: null, cancelledAt: null,
     ...(input.subject ? { subject: input.subject } : {}),
+    ...(company ? { company } : {}),
   };
   await writeJson(ctx.storage, reqKey(rec.id), rec, ['docsign']);
   await addToIndex(ctx.storage, hashKey(sha), rec.id);
@@ -592,6 +615,11 @@ export async function sealInto(
 ): Promise<DocSignRecord> {
   const nodeKey = await ctx.storage.getNodeKey();
   if (!nodeKey) throw new DocsignError('NODE_KEY_MISSING', 503, 'This node has no signing key yet.');
+  // A party who signs for a company is on its confirmed list now, not only when the request was made.
+  const forCompany = rec.company?.signers.includes(signer) ? rec.company : undefined;
+  if (forCompany && !await stillSignatory(ctx.storage, forCompany, signer)) {
+    throw new DocsignError('NOT_A_SIGNATORY', 403, `${signer} is no longer on ${forCompany.name}'s confirmed list of signatories, so this signature cannot be given in the company's name.`);
+  }
   const statement: SealedStatement = {
     type: 'aimeat-docsign/v1', node: ctx.config.nodeId, request: rec.id, title: rec.title,
     document: { sha256: rec.document.sha256, name: rec.document.name, size: rec.document.size },
@@ -605,6 +633,8 @@ export async function sealInto(
     ...(ev.wallet?.caveats?.length ? { caveats: ev.wallet.caveats } : {}),
     // Whose certificate the node matched with the signer, so the seal and the lookup name it (lead 3924).
     ...(ev.wallet ? { certificate: { subject: ev.wallet.certificate.subject, issuer: ev.wallet.certificate.issuer } } : {}),
+    // The company this signer signs for, sealed with the signature (company-signing.ts).
+    ...(forCompany ? { forCompany: { name: forCompany.name, businessId: forCompany.businessId } } : {}),
   };
   const seal = await sealStatement(statement, nodeKey);
   rec.signatures[signer] = {
@@ -768,6 +798,8 @@ export interface PublicSignature {
   caveats: StatementCaveat[];
   /** A wallet signature's certificate subject and issuer, as sealed; null for other methods and older seals. */
   certificate: { subject: string; issuer: string | null } | null;
+  /** The company this signer signed for, as sealed; null when they signed for themselves. */
+  forCompany: { name: string; businessId: string | null } | null;
 }
 
 export interface PublicRequestView {
@@ -788,15 +820,11 @@ export async function publicView(ctx: DocsignCtx, rec: DocSignRecord): Promise<P
     document: { sha256: rec.document.sha256, name: rec.document.name, size: rec.document.size },
     createdAt: rec.createdAt, completedAt: rec.completedAt, partiesTotal: rec.parties.length,
     // An email party's address is personal data: the lookup, open to anyone who holds the file, shows it masked and without the name.
-    signatures: checks.map((c) => ({ signer: maskEmailSigner(c.signer), signerName: c.signer.startsWith('email:') ? null : c.signerName, signedAt: c.signedAt, method: c.method, assurance: c.assurance, valid: c.valid, test: c.test, caveats: c.caveats, certificate: c.certificate })),
+    signatures: checks.map((c) => ({
+      signer: maskEmailSigner(c.signer), signerName: c.signer.startsWith('email:') ? null : c.signerName, signedAt: c.signedAt, method: c.method, assurance: c.assurance, valid: c.valid, test: c.test, caveats: c.caveats, certificate: c.certificate,
+      forCompany: rec.signatures[c.signer]?.statement.forCompany ?? null,
+    })),
   };
-}
-
-/** `email:bob@example.com` as `email:b***@example.com`; any other signer as it is. */
-export function maskEmailSigner(signer: string): string {
-  if (!signer.startsWith('email:')) return signer;
-  const at = signer.lastIndexOf('@');
-  return at > 6 ? `email:${signer.slice(6, 7)}***${signer.slice(at)}` : 'email:***';
 }
 
 /** Every AIMEAT signing request for a document, by its hash. Cancelled requests and requests nobody has signed are left out. */

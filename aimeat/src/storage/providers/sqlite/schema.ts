@@ -14,6 +14,7 @@
  * @version-history
  *   2026-12-05 — companies.einvoiceAccountId and einvoiceAccountKeyEnc (migration 0146).
  *   2026-12-05 — package_instances.setInstall and dependencyInstances (migration 0145).
+ *   2026-12-05 — companies.verification and companies.signatories (migration 0148).
  *   2026-12-05 — companies.peppolId (migration 0144).
  *   2026-11-29 — organisms.joinApps (migration 0139).
  *   2026-11-27 — A package an earlier erasure left with its author's released name takes the
@@ -750,6 +751,9 @@ export function initializeSchema(db: Database.Database): void {
   // A company's own account at the e-invoice operator: the account id, and its key as ciphertext. Mirrors Postgres 0146.
   safeAddColumn('companies', 'einvoiceAccountId', 'TEXT');
   safeAddColumn('companies', 'einvoiceAccountKeyEnc', 'TEXT');
+  // A company's register checks and its signatories, each one JSON document. Mirrors Postgres 0148.
+  safeAddColumn('companies', 'verification', 'TEXT');
+  safeAddColumn('companies', 'signatories', 'TEXT');
   // storage_files: the UTF-8 verdict, the AI-provenance record and the object reference (schema-columns-files.ts).
   applyFileColumns(safeAddColumn, sql => db.exec(sql));
   // Who chose a subdomain label, 'operator' or 'publisher'; NULL until classified. Mirrors Postgres 0116.

@@ -325,6 +325,13 @@ function sandboxEnv(port: number, dbPath: string): Record<string, string> {
         AIMEAT_CONNECTIONS_ENABLED: 'true',
         AIMEAT_CONNECT_FAKE_BASE_URL: `http://127.0.0.1:${port + MAIL_PORT_OFFSET}`,
         AIMEAT_ALLOW_PRIVATE_EGRESS: 'true',
+        // THE COMPANY REGISTERS are the same local server's stand-ins (scripts/lib/fake-company-registers.ts):
+        // a company check here asks about invented companies and never reaches YTJ or VIES.
+        // AIMEAT_SANDBOX_REAL_REGISTERS=true leaves the node's own addresses, the real open interfaces.
+        ...(process.env.AIMEAT_SANDBOX_REAL_REGISTERS === 'true' ? {} : {
+          AIMEAT_COMPANY_REGISTRY_YTJ_URL: `http://127.0.0.1:${port + MAIL_PORT_OFFSET}/registers/ytj`,
+          AIMEAT_COMPANY_REGISTRY_VIES_URL: `http://127.0.0.1:${port + MAIL_PORT_OFFSET}/registers/vies`,
+        }),
         // THE DECISION MODEL is the same local server's stand-in, which answers each sample message
         // with the class a person would give it. The key is made up; it goes to 127.0.0.1 only.
         AIMEAT_DECIDE_ENABLED: 'true',

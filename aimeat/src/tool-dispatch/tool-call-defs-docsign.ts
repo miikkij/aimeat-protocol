@@ -46,8 +46,12 @@ export const docsignCliTools: ConnectCliToolDefinition[] = [
             const title = optionalString(input, 'title');
             const message = optionalString(input, 'message');
             const emailParties = optionalArray(input, 'email_parties');
+            const companyId = optionalString(input, 'company_id');
+            const companySigners = optionalArray(input, 'company_signers');
             return client.post('/v1/docsign/requests', {
                 ...(emailParties ? { email_parties: emailParties } : {}),
+                ...(companyId ? { company_id: companyId } : {}),
+                ...(companySigners ? { company_signers: companySigners } : {}),
                 ...(title ? { title } : {}),
                 ...(message ? { message } : {}),
                 ...(storageKey ? { storage_key: storageKey } : {}),

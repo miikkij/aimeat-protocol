@@ -50,6 +50,7 @@ type FeatureKey = 'aiProvenance' | 'aiProvenanceDetail' | 'aiProviderAllowlist' 
   | 'capabilityWebhookDomainAllowlist' | 'federationAvailabilityWindowDays' | 'federationAvailabilityPermanentThreshold'
   | 'federationAvailabilityMinSamples' | 'x402Enabled' | 'x402Network' | 'x402FacilitatorUrl' | 'x402RpcUrl'
   | 'finvoiceOperator' | 'finvoiceOperatorUrl' | 'finvoiceOperatorApiKey' | 'finvoiceMaventaCompanyId' | 'finvoiceMaventaVendorKey' | 'outboundDailyLimit' | 'messageRetryIntervalMs'
+  | 'companyRegistryLookup' | 'companyRegistryYtjUrl' | 'companyRegistryViesUrl'
   | 'messageRetryTtlHours' | 'taskStallThresholdMinutes' | 'executionLogRetentionDays' | 'organismDecisionLogCap'
   | 'organismDecisionArchiveMonths' | 'approvalsExportMaxRows'
   | 'workspaceMaxVersions' | 'appAssetProbe' | 'screenshotAutoCapture' | 'screenshotIntervalMin' | 'screenshotSettleMs'
@@ -106,6 +107,10 @@ export const FEATURE_CONFIG_FIELDS: ConfigFieldShape<FeatureKey>[] = [
   { key: 'finvoiceOperatorApiKey', dotPath: 'commerce.finvoice_operator_key', envVar: 'AIMEAT_FINVOICE_OPERATOR_KEY', type: 'string', validate: v => v === null || typeof v === 'string', immutable: false, description: 'Key of the e-invoice gateway; for maventa, the user API key of the account (secret)', adminDisplay: 'configured' },
   { key: 'finvoiceMaventaCompanyId', dotPath: 'commerce.finvoice_maventa_company_id', envVar: 'AIMEAT_FINVOICE_MAVENTA_COMPANY_ID', type: 'string', validate: v => v === null || (typeof v === 'string' && v.length <= 80), immutable: false, description: 'Maventa: the company id (UUID) of the account this server sends e-invoices from' },
   { key: 'finvoiceMaventaVendorKey', dotPath: 'commerce.finvoice_maventa_vendor_key', envVar: 'AIMEAT_FINVOICE_MAVENTA_VENDOR_KEY', type: 'string', validate: v => v === null || typeof v === 'string', immutable: false, description: 'Maventa: the vendor key Maventa issued for this software (secret)', adminDisplay: 'configured' },
+  // A company's identifiers checked against the public registers (services/company-verification/registers.ts).
+  { key: 'companyRegistryLookup', dotPath: 'companies.registry_lookup', envVar: 'AIMEAT_COMPANY_REGISTRY_LOOKUP', type: 'boolean', validate: bool, immutable: false, description: 'When a company\'s owner asks, this server checks the business id with the Finnish YTJ open data interface and the VAT number with the EU\'s VIES. Both are free and public, and the server sends only the identifier. Off: a check answers "not checked" and nothing is sent' },
+  { key: 'companyRegistryYtjUrl', dotPath: 'companies.registry_ytj_url', envVar: 'AIMEAT_COMPANY_REGISTRY_YTJ_URL', type: 'string', validate: isEmptyOrHttpUrl, immutable: true, description: 'Address of the YTJ open data interface. It decides what counts as a registered company, so it is set in the environment' },
+  { key: 'companyRegistryViesUrl', dotPath: 'companies.registry_vies_url', envVar: 'AIMEAT_COMPANY_REGISTRY_VIES_URL', type: 'string', validate: isEmptyOrHttpUrl, immutable: true, description: 'Address of the VIES interface. It decides what counts as a valid VAT number, so it is set in the environment' },
 
   // ── Messages, tasks and history ──
   { key: 'outboundDailyLimit', dotPath: 'email.outbound_daily_limit', envVar: 'AIMEAT_OUTBOUND_DAILY_LIMIT', type: 'number', validate: whole(0), immutable: false, description: 'Most messages one account may send out in 24 hours (default 200)', range: '0-100000' },

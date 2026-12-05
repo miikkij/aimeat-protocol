@@ -84,7 +84,7 @@ export function registerDocsignTools(
 
   mcp.registerTool('aimeat_docsign_request_create', { description: descriptionFor('aimeat_docsign_request_create'), inputSchema: zodShapeFor('aimeat_docsign_request_create'),
     annotations: annotationsFor('aimeat_docsign_request_create') },
-    async ({ title, message, storage_key, document: doc, parties, email_parties }) => {
+    async ({ title, message, storage_key, document: doc, parties, email_parties, company_id, company_signers }) => {
       const disabled = off(); if (disabled) return disabled;
       try {
         let document: { sha256: string; name: string; size: number; mediaType: string | null; source?: { owner: string; key: string } };
@@ -98,6 +98,7 @@ export function registerDocsignTools(
         const { request, links } = await createRequestAndMail(ctx, caller(), {
           title: String(title ?? ''), message: message ? String(message) : null, document, parties: parties as string[],
           ...(email_parties ? { emailParties: email_parties as { email: string; name?: string }[] } : {}),
+          ...(company_id ? { company: { id: String(company_id), ...(company_signers ? { signers: company_signers as string[] } : {}) } } : {}),
         });
         return ok({
           request, sign_link: appLink(request.id), ...(links.length ? { links } : {}),

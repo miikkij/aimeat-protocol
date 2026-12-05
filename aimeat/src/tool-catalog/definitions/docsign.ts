@@ -68,6 +68,8 @@ export const docsignTools = [
             },
             parties: { type: 'array', required: true, description: 'Who signs: 1 to 10 identities on this node.', zod: z.array(z.string().min(3).max(300)).min(1).max(10) },
             email_parties: { type: 'array', description: 'Parties with no account on this node: [{ email, name }]. Each is mailed a one-time link to accept through. Parties and email_parties are 10 at most together.', zod: z.array(z.object({ email: z.string().email().max(200), name: z.string().max(140).optional() })).max(9) },
+            company_id: { type: 'string', description: 'A company of the person you act for (id from aimeat_company_list), when the document is signed in the company\'s name. The node then checks the company\'s confirmed list of signatories: every party in company_signers is on it (NOT_A_SIGNATORY otherwise), and one of them signs alone or two sign together (TWO_SIGNATORIES_NEEDED otherwise).', zod: z.string().max(80) },
+            company_signers: { type: 'array', description: 'With company_id: the parties who sign for the company, as identities (name@node). Left out: the person you act for.', zod: z.array(z.string().min(3).max(300)).min(1).max(10) },
         },
     },
     {

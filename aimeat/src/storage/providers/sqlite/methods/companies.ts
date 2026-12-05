@@ -9,6 +9,8 @@
  * @version-history
  *   v1.3.0 — 2026-12-05 — The company's own e-invoice operator account (set, get): its key is ciphertext,
  *     kept out of CompanyRecord and read only by getCompanyEinvoiceAccount.
+ *   v1.3.0 — 2026-12-05 — getCompanyVerification and setCompanyVerification over the columns
+ *     `verification` and `signatories` (schema.ts safeAddColumn); a list filters by businessId.
  *   v1.2.0 — 2026-12-05 — peppolId (schema.ts safeAddColumn): the company's Peppol participant id.
  *   v1.1.0 — 2026-10-18 — frontPageAccess (schema.ts safeAddColumn): who may open the front page (V3.10).
  *   v1.0.0 — 2026-08-07 — Company registry + co origin.
@@ -19,6 +21,7 @@ import type {
 } from '../../../../models/company-schemas.js';
 import type { CompanySmtpRecord } from '../../../../models/company-smtp-schemas.js';
 import type { CompanyEinvoiceAccountRecord } from '../../../../models/company-einvoice-account-schemas.js';
+import type { CompanyVerificationFields } from '../../../../models/company-verification-schemas.js';
 import type { SqliteStorage } from '../index.js';
 
 type Row = Record<string, unknown>;
@@ -60,6 +63,7 @@ function where(query: CompanyQuery): { sql: string; params: unknown[] } {
   if (query.ownerGhii) { clauses.push('ownerGhii = ?'); params.push(query.ownerGhii); }
   if (query.organismId) { clauses.push('organismId = ?'); params.push(query.organismId); }
   if (query.status) { clauses.push('status = ?'); params.push(query.status); }
+  if (query.businessId) { clauses.push('businessId = ?'); params.push(query.businessId); }
   return { sql: clauses.join(' AND '), params };
 }
 
@@ -126,6 +130,22 @@ export const companyMethods: CompanyRepository & ThisType<SqliteStorage> = {
   async deleteCompany(this: SqliteStorage, id: string): Promise<boolean> {
     const r = this.db.prepare('DELETE FROM companies WHERE id = ?').run(id);
     return r.changes > 0;
+  },
+
+  async getCompanyVerification(this: SqliteStorage, companyId: string): Promise<CompanyVerificationFields | undefined> {
+    const r = this.db.prepare('SELECT verification, signatories FROM companies WHERE id = ?').get(companyId) as Row | undefined;
+    if (!r) return undefined;
+    const json = (v: unknown) => (typeof v === 'string' && v ? JSON.parse(v) : null);
+    return { verification: json(r.verification), signatories: json(r.signatories) };
+  },
+
+  async setCompanyVerification(this: SqliteStorage, companyId: string, patch: Partial<CompanyVerificationFields>): Promise<void> {
+    if (patch.verification !== undefined) {
+      this.db.prepare('UPDATE companies SET verification = ? WHERE id = ?').run(patch.verification ? JSON.stringify(patch.verification) : null, companyId);
+    }
+    if (patch.signatories !== undefined) {
+      this.db.prepare('UPDATE companies SET signatories = ? WHERE id = ?').run(patch.signatories ? JSON.stringify(patch.signatories) : null, companyId);
+    }
   },
 
   async setCompanySmtp(this: SqliteStorage, row: CompanySmtpRecord): Promise<void> {

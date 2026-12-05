@@ -1158,11 +1158,13 @@ export interface Company {
   peppolId: string | null;
   phone: string | null;
   postalCode: string | null;
+  signatories: string | null;
   slug: string;
   status: Generated<string>;
   streetAddress: string | null;
   updatedAt: string;
   vatId: string | null;
+  verification: string | null;
 }
 
 /** A company's own sending identity; passwordEnc is AES-256-GCM ciphertext, never plaintext. */

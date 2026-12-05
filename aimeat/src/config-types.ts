@@ -672,6 +672,17 @@ export interface AimeatConfig extends AiCapabilityConfig, SecurityDoorConfig, Se
   finvoiceMaventaCompanyId: string | null;
   /** maventa: the vendor API key Maventa issued to the software partner (AIMEAT_FINVOICE_MAVENTA_VENDOR_KEY). */
   finvoiceMaventaVendorKey: string | null;
+  /**
+   * A company's business id and VAT number are checked against the public registers (YTJ of the
+   * Finnish Patent and Registration Office, VIES of the EU) when its owner asks. On by default: both
+   * are free public interfaces and the node sends only the identifier. Off: a check answers "not
+   * checked" and no request leaves the node (AIMEAT_COMPANY_REGISTRY_LOOKUP).
+   */
+  companyRegistryLookup: boolean;
+  /** The YTJ open data interface (AIMEAT_COMPANY_REGISTRY_YTJ_URL); the default is PRH's own address. */
+  companyRegistryYtjUrl: string;
+  /** The VIES REST interface (AIMEAT_COMPANY_REGISTRY_VIES_URL); the default is the Commission's own address. */
+  companyRegistryViesUrl: string;
 
   // EUDIW / Identity Verification (Phase 3.3)
   eudiwEnabled: boolean;

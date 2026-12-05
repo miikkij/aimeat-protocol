@@ -114,6 +114,12 @@ export interface SealedStatement {
    * Absent on every other statement and on a wallet statement sealed before 2026-10-25.
    */
   certificate?: { subject: string; issuer: string | null };
+  /**
+   * The company this signer signs for, when the request names one and the signer is on its confirmed
+   * list of signatories (services/docsign/company-signing.ts). Absent on every other statement, so a
+   * statement sealed before the field existed keeps its canonical JSON and its seal.
+   */
+  forCompany?: { name: string; businessId: string | null };
 }
 
 /** One recorded caveat of a sealed statement. */

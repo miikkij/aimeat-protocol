@@ -18,6 +18,9 @@
  * @version-history
  *   v1.3.0 — 2026-12-05 — aimeat_company_update forwards public_facts, booking and booking_decision, and
  *     aimeat_company_list forwards public_for (routes/company/public.ts).
+ *   v1.3.0 — 2026-12-05 — aimeat_company_update forwards `action` (verify, signatories_propose,
+ *     signatories_discard, statement) to the routes of routes/company-verification.ts, with
+ *     storage_key and include_signatories (NextGen 2026-12 #17).
  *   v1.2.0 — 2026-12-05 — aimeat_company_create and aimeat_company_update forward peppol_id.
  *   v1.1.1 — 2026-10-18 — aimeat_portfolio_publish without `html` lets the node answer the missing page.
  *   v1.1.0 — 2026-10-18 — aimeat_company_front_page and aimeat_portfolio_publish forward `access` (who may
@@ -91,6 +94,25 @@ export const companyCliTools: ConnectCliToolDefinition[] = [
         name: 'aimeat_company_update',
         handler: async ({ client }, input) => {
             const id = encodeURIComponent(requiredString(input, 'company_id'));
+            // `action`: one act on the company's checked details and signatories, through its own
+            // route (routes/company-verification.ts), alone or after the fields of the same call.
+            const act = async (): Promise<Awaited<ReturnType<typeof client.get>> | null> => {
+                switch (input.action) {
+                    case undefined: return null;
+                    case 'verify': return client.post(`/v1/companies/${id}/verification`, {});
+                    case 'signatories_propose': return client.post(`/v1/companies/${id}/signatories/proposal`, { storage_key: requiredString(input, 'storage_key') });
+                    case 'signatories_discard': return client.delete(`/v1/companies/${id}/signatories/proposal`);
+                    case 'statement': return client.post(`/v1/companies/${id}/statement`, input.include_signatories === true ? { include_signatories: true } : {});
+                    default: throw new Error('action is verify, signatories_propose, signatories_discard or statement.');
+                }
+            };
+            const fieldsSent = input.name !== undefined || Object.keys(sentFields(input)).length > 0;
+            const publicSent = input.public_facts !== undefined || input.booking !== undefined || input.public_answers !== undefined || input.booking_decision !== undefined;
+            if (input.action !== undefined && !fieldsSent && !publicSent) {
+                const done = (await act())!;
+                if (done.ok === false) return done;
+                return { ...done, data: { updated_fields: [], action_result: { action: input.action, ...(done.data as object) } } };
+            }
             const current = await client.get(`/v1/companies/${id}`);
             if (current.ok === false) return current;
             const company = ((current.data as { company?: Record<string, unknown> })?.company) ?? {};
@@ -116,7 +138,9 @@ export const companyCliTools: ConnectCliToolDefinition[] = [
             }
             // A call that carries only the public side leaves the registry record as it is.
             if (Object.keys(publicSide).length > 0 && input.name === undefined && Object.keys(sentFields(input)).length === 0) {
-                return { ...current, data: { ...(current.data as object), updated_fields: [], ...publicSide } };
+                const done = await act();
+                if (done && done.ok === false) return done;
+                return { ...current, data: { ...(current.data as object), updated_fields: [], ...publicSide, ...(done ? { action_result: { action: input.action, ...(done.data as object) } } : {}) } };
             }
             let body: JsonObject = { name: input.name ?? company.name };
             for (const [wireName, recordName] of Object.entries(RECORD_FIELD)) {
@@ -131,7 +155,9 @@ export const companyCliTools: ConnectCliToolDefinition[] = [
             if ('description' in patch) body = withProvenanceFields(body, input);
             const resp = await client.put(`/v1/companies/${id}`, body);
             if (resp.ok === false) return resp;
-            return { ...resp, data: { ...(resp.data as object), updated_fields: Object.keys(patch), ...publicSide } };
+            const done = await act();
+            if (done && done.ok === false) return done;
+            return { ...resp, data: { ...(resp.data as object), updated_fields: Object.keys(patch), ...publicSide, ...(done ? { action_result: { action: input.action, ...(done.data as object) } } : {}) } };
         },
     },
     {

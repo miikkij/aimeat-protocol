@@ -131,6 +131,7 @@ import { financeLedgerRouter } from '../routes/finance-ledger.js';
 import { outboundRouter } from '../routes/outbound.js';
 import { signalsRouter } from '../routes/signals.js';
 import { companiesRouter } from '../routes/companies.js';
+import { companyVerificationRouter } from '../routes/company-verification.js';
 
 // Routes
 import { bootstrapRouter } from '../routes/bootstrap.js';
@@ -512,6 +513,7 @@ export async function mountRoutes(
   app.use(outboundRouter(config, storage));               // Outbound door: contact registry, policied send, public unsubscribe
   app.use(signalsRouter(config, storage));                // Signals: hit collection (tracking image + JSON hit), owner reports
   app.use(companiesRouter(config, storage));              // Company registry — {slug}.co.<apex> addresses
+  app.use(companyVerificationRouter(config, storage));    // A company's register checks, signatories and statement
   app.use(operatorServicesRouter(config, storage));       // Operator services: an agent for every account by an operator setting
 
   // Agent tasks, directives, capabilities, and integration BEFORE agentsRouter to avoid /v1/agents/:name param conflicts

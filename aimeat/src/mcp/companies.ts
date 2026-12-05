@@ -16,6 +16,9 @@
  * @version-history
  *   2026-12-05 — aimeat_company_update takes public_facts, booking and booking_decision, and
  *     aimeat_company_list takes public_for (services/company-public/): a company's public facts and bookings.
+ *   2026-12-05 — aimeat_company_update takes `action` (verify, signatories_propose, signatories_discard,
+ *     statement) and aimeat_company_list answers each company's `verification` (company-verification.ts;
+ *     NextGen 2026-12 #17).
  *   2026-12-05 — aimeat_company_create and aimeat_company_update take peppol_id (the Peppol participant id).
  *   2026-10-20 — Imports the MCP SDK v2 packages (@modelcontextprotocol/server, /node, /client) in place of @modelcontextprotocol/sdk, through the official codemod (SDK v2 migration step 4b).
  *   2026-10-20 — Tools register with mcp.registerTool(name, { description, inputSchema, annotations }, handler), the form the MCP SDK v2 keeps (plan doc-mvguy322f9se, step 3). No behaviour change.
@@ -59,6 +62,7 @@ import { toolError } from './tool-error.js';
 import { CompanyPublicError } from '../services/company-public/facts.js';
 import { getCompanyPublic, setCompanyPublic } from '../services/company-public/manage.js';
 import { listBookings, decideBooking, isBookingDecision } from '../services/company-public/booking.js';
+import { runCompanyAction, companyVerificationBlock } from './company-verification.js';
 
 type IdentityInput = { [K in keyof typeof IDENTITY_FIELDS]?: string };
 
@@ -152,7 +156,9 @@ export function registerCompanyTools(
             const p = Math.max(1, page ?? 1);
             const pp = Math.min(100, Math.max(1, per_page ?? 50));
             const { rows, total } = await listOwnCompanies(storage, ownerGhii(), p, pp);
-            return ok({ companies: rows.map(wire), total, page: p, per_page: pp });
+            // Each company with its register checks, signatories and statements (company-verification.ts).
+            const companies = await Promise.all(rows.map(async c => ({ ...wire(c), verification: await companyVerificationBlock({ storage, config }, c) })));
+            return ok({ companies, total, page: p, per_page: pp });
         },
     );
 
@@ -186,8 +192,15 @@ export function registerCompanyTools(
             inputSchema: zodShapeFor('aimeat_company_update'),
             annotations: annotationsFor('aimeat_company_update'),
         },
-        async ({ company_id, name, ai_provenance, ai_provenance_id, public_facts, booking, public_answers, booking_decision, ...identity }) => {
+        async ({ company_id, name, ai_provenance, ai_provenance_id, public_facts, booking, public_answers, booking_decision, action, storage_key, include_signatories, ...identity }) => {
             try {
+                // A register check, a signatory proposal or a statement, alone or after the fields below (company-verification.ts).
+                const act = async () => (action ? { action_result: await runCompanyAction({ storage, config }, caller(), company_id, { action, storage_key, include_signatories }) } : {});
+                const hasPublicSide = public_facts !== undefined || booking !== undefined || public_answers !== undefined || booking_decision !== undefined;
+                if (action && !hasPublicSide && name === undefined && Object.keys(toRecordFields(identity as IdentityInput)).length === 0) {
+                    emitChange('companies');
+                    return ok({ company: wire(await requireOwnCompany(storage, ownerGhii(), company_id)), updated_fields: [], ...(await act()) });
+                }
                 // Merge onto the CURRENT record so unmentioned fields keep their value: an update
                 // that gathers details over several turns must not blank what an earlier turn set.
                 const current = await requireOwnCompany(storage, ownerGhii(), company_id);
@@ -215,7 +228,7 @@ export function registerCompanyTools(
                 // A call that carries only the public side leaves the registry record as it is.
                 if (Object.keys(publicSide).length > 0 && name === undefined && Object.keys(patch).length === 0) {
                     emitChange('companies');
-                    return ok({ company: wire(current), updated_fields: [], ...publicSide });
+                    return ok({ company: wire(current), updated_fields: [], ...publicSide, ...(await act()) });
                 }
                 emitChange('companies');
                 // The description is left out unless the caller sent one: the service keeps a field it
@@ -237,6 +250,7 @@ export function registerCompanyTools(
                     company: wire(company), updated_fields: Object.keys(patch),
                     ...(wroteDescription ? await writeProvenanceEcho(storage, config, company.descriptionProvenanceId ?? undefined) : {}),
                     ...publicSide,
+                    ...(await act()),
                 });
             } catch (e) { return fail(e); }
         },

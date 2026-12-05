@@ -18,6 +18,9 @@
  * @version-history
  *   v1.8.0 — 2026-12-05 — The completion stand-in answers the visibility answer test's services and
  *     its comparison first (fake-answer-services.ts), so a run of the test works with no paid key.
+ *   v1.8.0 — 2026-12-05 — Stand-ins for the two company registers at /registers/ytj and
+ *     /registers/vies, and the completion stand-in reads the sample trade register extract
+ *     (fake-company-registers.ts), so a company check and a signatory proposal run with no outside call.
  *   v1.7.0 — 2026-10-29 — The completion stand-in has OpenRouter's key limit: GET /ai/v1/key answers
  *     it, POST /sandbox/ai-key sets it, and a spent limit answers 403 "Key limit exceeded" to every
  *     model but the free router, so a spent AI allowance can be seen in the sandbox.
@@ -42,6 +45,7 @@ import { randomBytes } from 'node:crypto';
 import { buildMailbox, MAILBOX_ADDRESS, SAMPLE_MESSAGES, type SampleMessage } from './fake-mailbox.js';
 import { contentDecideAnswer, contentChatAnswer } from './fake-content-model.js';
 import { answerServiceAnswer } from './fake-answer-services.js';
+import { registerStandIn, extractChatAnswer } from './fake-company-registers.js';
 
 function json(res: ServerResponse, status: number, body: unknown): void {
   res.writeHead(status, { 'Content-Type': 'application/json' });
@@ -272,9 +276,23 @@ export function startFakeMailServer(port: number): Promise<FakeMailServer> {
       return json(res, 200, aiKeyAnswer());
     }
     if (path === '/ai/v1/key') return json(res, 200, aiKeyAnswer());
+    // The two public registers a company check calls (fake-company-registers.ts): invented companies.
+    if (path.startsWith('/registers/')) {
+      const reg = registerStandIn(path, req.method ?? 'GET', url, req.method === 'POST' ? await readJson(req) : {});
+      if (reg) return json(res, reg.status, reg.body);
+    }
     if (path === '/ai/v1/chat/completions' && req.method === 'POST') {
       const body = await readJson(req);
       seen.chat.push(body);
+      // A trade register extract: the stand-in reads the sample layout from the PDF in the request.
+      const extract = extractChatAnswer(promptText(body), body);
+      if (extract !== null) {
+        return json(res, 200, {
+          id: 'chatcmpl-sandbox', object: 'chat.completion', model: body.model ?? 'sandbox-model',
+          choices: [{ index: 0, message: { role: 'assistant', content: extract }, finish_reason: 'stop' }],
+          usage: { prompt_tokens: 900, completion_tokens: 120, total_tokens: 1020, cost: 0 },
+        });
+      }
       if (aiKey.limit !== null && aiKey.usage >= aiKey.limit && body.model !== 'openrouter/free') {
         return json(res, 403, { error: { code: 403, message: 'Key limit exceeded (total limit). Manage it using https://openrouter.ai/workspaces/default/keys/sandbox', metadata: { limit_source: 'openrouter_key_limit' } } });
       }

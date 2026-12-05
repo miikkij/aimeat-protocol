@@ -108,6 +108,8 @@ export interface CompanyQuery {
    */
   organismId?: string;
   status?: CompanyStatus;
+  /** The business id exactly as stored: how a customer card finds the company it names. */
+  businessId?: string;
   limit?: number;
   offset?: number;
 }

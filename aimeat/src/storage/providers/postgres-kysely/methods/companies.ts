@@ -10,6 +10,8 @@
  * @version-history
  *   v1.3.0 — 2026-12-05 — The company's own e-invoice operator account (set, get; migration 0146): its key
  *     is ciphertext, kept out of CompanyRecord and read only by getCompanyEinvoiceAccount.
+ *   v1.3.0 — 2026-12-05 — getCompanyVerification and setCompanyVerification over the columns
+ *     "verification" and "signatories" (migration 0148); a list filters by businessId.
  *   v1.2.0 — 2026-12-05 — peppolId (migration 0144): the company's Peppol participant id.
  *   v1.1.0 — 2026-10-18 — frontPageAccess (migration 0106): who may open the front page (V3.10).
  *   v1.0.0 — 2026-08-07 — Company registry + co origin.
@@ -21,6 +23,7 @@ import type {
 } from '../../../../models/company-schemas.js';
 import type { CompanySmtpRecord } from '../../../../models/company-smtp-schemas.js';
 import type { CompanyEinvoiceAccountRecord } from '../../../../models/company-einvoice-account-schemas.js';
+import type { CompanyVerificationFields } from '../../../../models/company-verification-schemas.js';
 import type { Company as CompanyRow, CompanySmtp as CompanySmtpRow } from '../db-types.js';
 import type { PostgresKyselyStorage } from '../index.js';
 
@@ -116,6 +119,7 @@ export const companyMethods: CompanyRepository & ThisType<PostgresKyselyStorage>
     if (query.ownerGhii) q = q.where('ownerGhii', '=', query.ownerGhii);
     if (query.organismId) q = q.where('organismId', '=', query.organismId);
     if (query.status) q = q.where('status', '=', query.status);
+    if (query.businessId) q = q.where('businessId', '=', query.businessId);
     q = q.orderBy('createdAt', 'desc');
     if (query.limit !== undefined) q = q.limit(query.limit);
     if (query.offset !== undefined) q = q.offset(query.offset);
@@ -128,6 +132,7 @@ export const companyMethods: CompanyRepository & ThisType<PostgresKyselyStorage>
     if (query.ownerGhii) q = q.where('ownerGhii', '=', query.ownerGhii);
     if (query.organismId) q = q.where('organismId', '=', query.organismId);
     if (query.status) q = q.where('status', '=', query.status);
+    if (query.businessId) q = q.where('businessId', '=', query.businessId);
     const r = await q.executeTakeFirst();
     return Number(r?.n ?? 0);
   },
@@ -139,6 +144,21 @@ export const companyMethods: CompanyRepository & ThisType<PostgresKyselyStorage>
   async deleteCompany(this: PostgresKyselyStorage, id: string): Promise<boolean> {
     const r = await this.db.deleteFrom('Company').where('id', '=', id).executeTakeFirst();
     return Number(r.numDeletedRows ?? 0) > 0;
+  },
+
+  async getCompanyVerification(this: PostgresKyselyStorage, companyId: string): Promise<CompanyVerificationFields | undefined> {
+    const r = await this.db.selectFrom('Company').select(['verification', 'signatories']).where('id', '=', companyId).executeTakeFirst();
+    if (!r) return undefined;
+    const json = (v: string | null) => (v ? JSON.parse(v) : null);
+    return { verification: json(r.verification), signatories: json(r.signatories) };
+  },
+
+  async setCompanyVerification(this: PostgresKyselyStorage, companyId: string, patch: Partial<CompanyVerificationFields>): Promise<void> {
+    const set: { verification?: string | null; signatories?: string | null } = {};
+    if (patch.verification !== undefined) set.verification = patch.verification ? JSON.stringify(patch.verification) : null;
+    if (patch.signatories !== undefined) set.signatories = patch.signatories ? JSON.stringify(patch.signatories) : null;
+    if (!Object.keys(set).length) return;
+    await this.db.updateTable('Company').set(set).where('id', '=', companyId).execute();
   },
 
   async setCompanySmtp(this: PostgresKyselyStorage, row: CompanySmtpRecord): Promise<void> {

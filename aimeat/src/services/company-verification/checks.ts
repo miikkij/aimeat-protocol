@@ -1,0 +1,161 @@
+/**
+ * @file src/services/company-verification/checks.ts
+ * @author Jouni Miikki
+ * SPDX-License-Identifier: MIT
+ * @description The register checks of a company and the record they are kept in (NextGen 2026-12
+ *   #17). REST (routes/company-verification.ts) and MCP (mcp/companies.ts) both call verifyCompany;
+ *   nothing about who may ask is decided outside requireOwnCompany.
+ *
+ *   WHAT A CHECK STORES: the value sent, the source, the state and the day
+ *   (models/company-verification-schemas.ts). A register that does not answer is not an error for the
+ *   person: the check reads "not checked" with the reason, and an earlier answer about the same value
+ *   stays with its own day.
+ *
+ *   ONLY THE COMPANY'S OWNER. requireOwnCompany answers an absent company and another owner's
+ *   company the same way (404), as every other company route does.
+ *
+ *   THE LIMIT. One owner starts at most LOOKUPS_PER_WINDOW checks in WINDOW_MS, counted here so the
+ *   REST route and the MCP tool share it. The registers are public services with limits of their own.
+ * @structure readFields · confirmedSignatories · withCompanyLock · verifyCompany · namesMatch
+ * @usage const view = await verifyCompany({ storage, config }, ownerGhii, companyId);
+ * @version-history
+ *   v1.0.0 — 2026-12-05 — Initial (wish-yrityksen-lompakko-rekisteritarkistus-ja-nimenkirjoittajat).
+ */
+import type { AimeatConfig } from '../../config.js';
+import type { Storage } from '../../storage/interface.js';
+import type { CompanyRecord } from '../../models/company-schemas.js';
+import type {
+  CompanyCheck, CompanyCheckReason, CompanyCheckSource, CompanySignatory, CompanyVerification, CompanyVerificationFields,
+} from '../../models/company-verification-schemas.js';
+import { CompanyError, requireOwnCompany } from '../company/company-service.js';
+import { finnishBusinessId, euVatNumber } from '../../utils/business-id.js';
+import { lookupBusinessId, lookupVatNumber, type RegisterAnswer } from './registers.js';
+
+export interface VerificationDeps { storage: Storage; config: AimeatConfig }
+
+const WINDOW_MS = 10 * 60_000;
+const LOOKUPS_PER_WINDOW = 10;
+const started = new Map<string, number[]>();
+
+/** Count one check for this owner, or refuse it when the window is full. */
+function countLookup(ownerGhii: string): void {
+  const now = Date.now();
+  const recent = (started.get(ownerGhii) ?? []).filter(t => now - t < WINDOW_MS);
+  if (recent.length >= LOOKUPS_PER_WINDOW) {
+    const wait = Math.ceil((WINDOW_MS - (now - (recent[0] as number))) / 60_000);
+    throw new CompanyError('RATE_LIMITED', 429, `The registers were asked ${LOOKUPS_PER_WINDOW} times in the last ten minutes for your companies. Try again in about ${wait} minutes.`);
+  }
+  recent.push(now);
+  started.set(ownerGhii, recent);
+  if (started.size > 5000) for (const [k, v] of started) if (!v.some(t => now - t < WINDOW_MS)) started.delete(k);
+}
+
+/** The two columns of a company, each empty when nothing was written yet. */
+export async function readFields(storage: Storage, companyId: string): Promise<CompanyVerificationFields> {
+  const f = await storage.getCompanyVerification(companyId);
+  return { verification: f?.verification ?? null, signatories: f?.signatories ?? null };
+}
+
+/** The confirmed signatories of a company; the signature check reads them (services/docsign/company-signing.ts). */
+export async function confirmedSignatories(storage: Storage, companyId: string): Promise<CompanySignatory[]> {
+  return (await readFields(storage, companyId)).signatories?.list ?? [];
+}
+
+const locks = new Map<string, Promise<void>>();
+/** Run `fn` after every earlier change of the same company's columns: a read and its write stay together. */
+export async function withCompanyLock<T>(companyId: string, fn: () => Promise<T>): Promise<T> {
+  const prev = locks.get(companyId) ?? Promise.resolve();
+  let release!: () => void;
+  const mine = prev.then(() => new Promise<void>((r) => { release = r; }));
+  locks.set(companyId, mine);
+  await prev;
+  try {
+    return await fn();
+  } finally {
+    release();
+    if (locks.get(companyId) === mine) locks.delete(companyId);
+  }
+}
+
+const norm = (s: string): string => s.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '');
+
+/** Whether one of the register's names is the company's name here, compared without case, spacing and marks. */
+export function namesMatch(name: string, registerNames: readonly string[]): boolean | null {
+  if (!registerNames.length) return null;
+  const mine = norm(name);
+  return !!mine && registerNames.some(n => norm(n) === mine);
+}
+
+function unchecked(source: CompanyCheckSource, value: string, reason: CompanyCheckReason, now: string, earlier?: CompanyCheck): CompanyCheck {
+  // An earlier answer about the same value stays, with its own day; only the try is new.
+  if (earlier && earlier.value === value && earlier.checkedAt) return { ...earlier, attemptedAt: now };
+  return { source, value, state: 'not_checked', reason, checkedAt: null, attemptedAt: now };
+}
+
+function fromAnswer(source: CompanyCheckSource, value: string, company: CompanyRecord, a: RegisterAnswer, now: string, earlier?: CompanyCheck): CompanyCheck {
+  if (a.outcome === 'unavailable') return unchecked(source, value, 'register_unavailable', now, earlier);
+  if (a.outcome === 'not_found') {
+    return {
+      source, value, state: 'not_found', checkedAt: now, attemptedAt: now,
+      ...(a.registerStatus ? { registerStatus: a.registerStatus } : {}), ...(a.registeredName ? { registeredName: a.registeredName } : {}),
+    };
+  }
+  return {
+    source, value, state: 'verified', checkedAt: now, attemptedAt: now,
+    registeredName: a.registeredName, nameMatches: namesMatch(company.name, a.names),
+    ...(a.registerStatus !== undefined ? { registerStatus: a.registerStatus } : {}),
+    ...(a.tradeRegister !== undefined ? { tradeRegister: a.tradeRegister } : {}),
+    ...(a.companyForm !== undefined ? { companyForm: a.companyForm } : {}),
+    ...(a.situations ? { situations: a.situations } : {}),
+    ...(a.registeredAddress !== undefined ? { registeredAddress: a.registeredAddress } : {}),
+  };
+}
+
+async function checkBusinessId(deps: VerificationDeps, company: CompanyRecord, now: string, earlier?: CompanyCheck): Promise<CompanyCheck | undefined> {
+  const raw = company.businessId?.trim();
+  if (!raw) return undefined;
+  const id = finnishBusinessId(raw);
+  if (!id) {
+    const foreign = !!company.country && company.country.toUpperCase() !== 'FI';
+    return unchecked('ytj', raw, foreign ? 'not_finnish' : 'malformed', now);
+  }
+  if (!deps.config.companyRegistryLookup) return unchecked('ytj', raw, 'lookup_off', now, earlier);
+  return { ...fromAnswer('ytj', raw, company, await lookupBusinessId(deps.config, id), now, earlier) };
+}
+
+async function checkVatId(deps: VerificationDeps, company: CompanyRecord, now: string, earlier?: CompanyCheck): Promise<CompanyCheck | undefined> {
+  const raw = company.vatId?.trim();
+  if (!raw) return undefined;
+  const vat = euVatNumber(raw);
+  if (!vat) return unchecked('vies', raw, 'malformed', now);
+  if (!deps.config.companyRegistryLookup) return unchecked('vies', raw, 'lookup_off', now, earlier);
+  return fromAnswer('vies', raw, company, await lookupVatNumber(deps.config, vat), now, earlier);
+}
+
+/**
+ * Check the company's business id with YTJ and its VAT number with VIES, and keep both results.
+ * Answers the company and the stored record. Never throws for a register that does not answer.
+ */
+export async function verifyCompany(deps: VerificationDeps, ownerGhii: string, companyId: string): Promise<{ company: CompanyRecord; verification: CompanyVerification }> {
+  const company = await requireOwnCompany(deps.storage, ownerGhii, companyId);
+  if (!company.businessId?.trim() && !company.vatId?.trim()) {
+    throw new CompanyError('NOTHING_TO_CHECK', 409, 'This company has no business id and no VAT number yet. Add one of them to the company, then check it.');
+  }
+  countLookup(ownerGhii);
+  const before = (await readFields(deps.storage, companyId)).verification ?? {};
+  const now = new Date().toISOString();
+  // The two registers are asked side by side; neither waits for the other.
+  const [businessId, vatId] = await Promise.all([
+    checkBusinessId(deps, company, now, before.businessId),
+    checkVatId(deps, company, now, before.vatId),
+  ]);
+  const verification = await withCompanyLock(companyId, async () => {
+    const cur = (await readFields(deps.storage, companyId)).verification ?? {};
+    const next: CompanyVerification = { ...cur };
+    if (businessId) next.businessId = businessId; else delete next.businessId;
+    if (vatId) next.vatId = vatId; else delete next.vatId;
+    await deps.storage.setCompanyVerification(companyId, { verification: next });
+    return next;
+  });
+  return { company, verification };
+}

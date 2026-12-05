@@ -17,6 +17,8 @@
  * @structure openCustomer · updateCustomer · recordIdentity · screenCustomer · decideHit · approveCustomer ·
  *   reviewCustomer · endCustomer · extendHold · readCustomer · customerAsOf · listCustomers · rescreenAll
  * @version-history
+ *   v1.1.0 — 2026-12-05 — readCustomer answers `register` for a company customer: the register checks
+ *     and confirmed signatories of the company on this server with the card's business id (NextGen 2026-12 #17).
  *   v1.0.3 — 2026-11-20 — The update schemas are patchOf() schemas (utils/zod-patch.ts), which carry no
  *     defaults, so sentFields is gone; check:partial-defaults refuses .partial() in src/.
  *   v1.0.2 — 2026-11-20 — A settings update keeps the fields it does not send too (sentFields): one
@@ -38,6 +40,7 @@ import { loadLists } from './screening/store.js';
 import { appendVersion, listHeads, readHead, readSettings, readVersions, versionAsOf, writeSettings } from './store.js';
 import type { KycSettings } from './contract.js';
 import { patchOf } from '../../utils/zod-patch.js';
+import { cardView } from '../company-verification/view.js';
 
 const MAX_HOLD_YEARS = 10;
 const SettingsPatchSchema = patchOf(KycSettingsSchema);
@@ -263,14 +266,25 @@ export async function extendHold(deps: KycDeps, caller: CallerContext, org: stri
   return change(deps, ctx, id, 'hold-extended', basis, (p) => ({ ...p, retainUntil: until.slice(0, 10), holdBasis: basis.slice(0, 500) }), { allowEnded: true, assess: false });
 }
 
-export interface CustomerRead { card: CustomerVersion; versions: Array<Pick<CustomerVersion, 'n' | 'at' | 'by' | 'change' | 'note'>> }
+export interface CustomerRead {
+  card: CustomerVersion; versions: Array<Pick<CustomerVersion, 'n' | 'at' | 'by' | 'change' | 'note'>>;
+  /**
+   * For a company customer with a business id: what a company registered on this server with that
+   * id has checked from the public registers, and its confirmed signatories
+   * (services/company-verification/view.ts cardView). Null for a person and for a card without a business id.
+   */
+  register: Record<string, unknown> | null;
+}
 
 export async function readCustomer(deps: KycDeps, caller: CallerContext, org: string, id: string): Promise<CustomerRead> {
   await cardsContext(deps, caller, org);
   const versions = await readVersions(deps.storage, deps.config.nodeId, org, id);
   const card = versions.at(-1);
   if (!card) throw new KycError(404, 'CUSTOMER_NOT_FOUND', 'No such customer card in this organism.');
-  return { card, versions: versions.map(v => ({ n: v.n, at: v.at, by: v.by, change: v.change, note: v.note })) };
+  return {
+    card, versions: versions.map(v => ({ n: v.n, at: v.at, by: v.by, change: v.change, note: v.note })),
+    register: card.kind === 'entity' ? await cardView(deps, card.businessId) : null,
+  };
 }
 
 /** The card as it stood at `at`: what the firm knew that day, who wrote it and why. */

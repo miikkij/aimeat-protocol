@@ -70,6 +70,10 @@ const CreateSchema = z.object({
   parties: z.array(z.string().min(3).max(300)).min(1).max(10),
   /** Parties with no account on this node: each is mailed a one-time link to accept through. */
   email_parties: z.array(z.object({ email: z.string().email().max(200), name: z.string().max(140).optional() }).strict()).max(9).optional(),
+  /** The document is signed in this company's name (services/docsign/company-signing.ts). */
+  company_id: z.string().max(80).optional(),
+  /** With company_id: the parties who sign for the company. Left out: the person the caller acts for. */
+  company_signers: z.array(z.string().min(3).max(300)).min(1).max(10).optional(),
 }).refine((v) => !!v.document !== !!v.storage_key, { message: 'Name the document once: document, or storage_key.' });
 
 const SignSchema = z.object({
@@ -115,6 +119,7 @@ export function docsignRouter(config: AimeatConfig, storage: Storage): Router {
         : { sha256: d.document!.sha256, name: d.document!.name, size: d.document!.size, mediaType: d.document!.media_type ?? null };
       const { request, links } = await createRequestAndMail(ctx, caller, {
         title: d.title, message: d.message ?? null, parties: d.parties, document, ...(d.email_parties ? { emailParties: d.email_parties } : {}),
+        ...(d.company_id ? { company: { id: d.company_id, ...(d.company_signers ? { signers: d.company_signers } : {}) } } : {}),
       });
       res.status(201).json(success(config.nodeId, { request, ...(links.length ? { links } : {}) }, [
         { description: 'Sign it', method: 'POST', url: `/v1/docsign/requests/${request.id}/sign` },

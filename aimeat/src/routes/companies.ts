@@ -17,6 +17,8 @@
  *     operator; POST and PUT /v1/companies[/:id] take peppol_id (NextGen 2026-12 #5).
  *   2026-12-05 — Mounts the company's public agent routes (routes/company/public.ts), and deleting a
  *     company removes its public facts, booking settings and bookers' contact details first.
+ *   2026-12-05 — GET /v1/companies and GET /v1/companies/:id answer each company's `verification`: its
+ *     register checks, signatories and statements (routes/company-verification.ts has the writes).
  *   2026-11-12 — GET and POST /v1/companies/:id/access-request: a person the front page refuses
  *     because it is opened to one organism's members asks that organism's owners for access
  *     (routes/access-request.ts).
@@ -78,6 +80,7 @@ import { validateBody } from '../models/schemas.js';
 import { AccessRequestBody } from '../models/write-body-schemas.js';
 import { companyPublicRouter } from './company/public.js';
 import { removeCompanyPublicData } from '../services/company-public/manage.js';
+import { verificationWire } from '../services/company-verification/view.js';
 
 const IdentitySchema = {
   description: z.string().max(500).nullish(),
@@ -289,9 +292,9 @@ export function companiesRouter(config: AimeatConfig, storage: Storage): Router 
     const page = Math.max(1, parseInt((req.query.page as string) ?? '1', 10) || 1);
     const perPage = Math.min(100, Math.max(1, parseInt((req.query.per_page as string) ?? '50', 10) || 50));
     const { rows, total } = await listOwnCompanies(storage, owner, page, perPage);
-    res.json(success(config.nodeId, {
-      companies: rows.map((c) => withAddress(config, c)), total,
-    }, undefined, { page, per_page: perPage, total }));
+    // Each company with its register checks, signatories and statements (services/company-verification/view.ts).
+    const companies = await Promise.all(rows.map(async (c) => ({ ...withAddress(config, c), verification: await verificationWire({ storage, config }, c) })));
+    res.json(success(config.nodeId, { companies, total }, undefined, { page, per_page: perPage, total }));
   });
 
   router.post('/v1/companies', requireAuth(), requireScope('company:write'), createLimit, async (req, res) => {
@@ -319,7 +322,7 @@ export function companiesRouter(config: AimeatConfig, storage: Storage): Router 
   router.get('/v1/companies/:id', requireAuth(), requireScope('company:read'), async (req, res) => {
     try {
       const company = await requireOwnCompany(storage, resolve(req), req.params.id as string);
-      res.json(success(config.nodeId, { company: withAddress(config, company) }));
+      res.json(success(config.nodeId, { company: { ...withAddress(config, company), verification: await verificationWire({ storage, config }, company) } }));
     } catch (e) {
       if (!sendErr(res, config, e)) throw e;
     }
