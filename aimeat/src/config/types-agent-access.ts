@@ -9,6 +9,8 @@
  *   mcpCapabilityUseApprovalFrom · AgentAccessConfig
  * @usage import type { AgentAccessConfig } from './types-agent-access.js';
  * @version-history
+ *   2026-12-05 — approvedClients, approvedClientList: the operator's list of approved AI programs
+ *     (services/ai-tools-inventory/approved-clients.ts).
  *   2026-12-03 — agentPolicyLevel, agentPolicyAlwaysAsk: the node's floor for the agent policy of
  *     every organism and workspace (services/organism/agent-policy.ts).
  *   2026-11-26 — operatorServices (agents.operator_services, config/operator-services.ts).
@@ -67,6 +69,11 @@ export interface AgentAccessConfig {
   agentMandates: boolean;
   /** The longest validity a mandate may have, in days (AIMEAT_AGENT_MANDATE_MAX_DAYS). Default 365. */
   agentMandateMaxDays: number;
+  /** Only the AI programs on approvedClientList sign in over MCP OAuth (agents.approved_clients,
+   *  services/ai-tools-inventory/approved-clients.ts). Default false: no program is refused. */
+  approvedClients: boolean;
+  /** The approved AI programs, by the id the inventory shows (agents.approved_client_list). Default empty. */
+  approvedClientList: string[];
   /** The outside services the operator switched on for every account (agents.operator_services,
    *  config/operator-services.ts). Default empty: none. */
   operatorServices: OperatorServiceEntry[];

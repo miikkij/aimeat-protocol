@@ -28,6 +28,8 @@
  * @version-history
  *   2026-12-05 — The approvals export's parameters on aimeat_trail_list and aimeat_compliance_report ride only
  *     beside `export` / `approvals_export`; measured in test/unit/approvals-export-dispatch.test.ts.
+ *   2026-12-05 — aimeat_admin_agents is probed on view 'inventory'; csv, program and owners ride on its two
+ *     actions and are measured in ai-tools-inventory-dispatch.test.ts.
  *   2026-12-05 — aimeat_finance_invoice and aimeat_finance_report: the parameters of the actions the probe does not hold
  *     are measured per action in finance-dispatch.test.ts.
  *   2026-12-01 — aimeat_admin_domain_decide is probed with decision 'decline', the branch that carries `note`.
@@ -152,6 +154,9 @@ const PROBE_SETUP: Record<string, { shaped?: Record<string, unknown>; always?: J
     // action='list' (the default) reads GET /v1/operator-services with nothing; 'accounts' carries the
     // service in the path and limit and cursor in the query.
     aimeat_admin_service_access: { always: { action: 'accounts', service: 'zqxservicezqx' } },
+    // view='agents' (the default) carries only limit; 'inventory' carries state, q, limit and cursor in
+    // the query of GET /v1/admin/ai-tools.
+    aimeat_admin_agents: { always: { view: 'inventory' } },
     // `account` names whose request an operator reads or answers, so it rides on one request (request_id);
     // the list is always the caller's own account.
     aimeat_publish_requests: { always: { request_id: 'zqxrequest_idzqx' } },
@@ -296,6 +301,12 @@ const UNREACHABLE: Record<string, Record<string, string>> = {
             + "PUT /v1/operator-services/:id/accounts/:account, and the probe holds `action` at 'accounts'. "
             + 'Both switch branches are measured in test/unit/operator-services-dispatch.test.ts.',
         reason: "Same condition (action='account_off', in the body) and the same test.",
+    },
+    aimeat_admin_agents: {
+        csv: "Conditional, not dropped: it rides only on action='import', in the body of POST /v1/admin/ai-tools/import, "
+            + "and the probe holds `view` at 'inventory' with no action. Measured in test/unit/ai-tools-inventory-dispatch.test.ts.",
+        program: "Conditional, not dropped: it rides only on action='invite', in the body of POST /v1/admin/ai-tools/invite; the same test.",
+        owners: "Same condition (action='invite') and the same test.",
     },
     aimeat_dataspace: {
         state: "Conditional, not dropped: it rides only on action='list', and the probe holds `action` at 'decline'. "

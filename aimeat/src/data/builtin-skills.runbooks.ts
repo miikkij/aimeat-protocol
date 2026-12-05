@@ -13,6 +13,7 @@
  *   import { RUNBOOK_SKILL_ENTRIES } from './builtin-skills.runbooks.js';
  * @version-history
  *   2026-12-05 -- manage-my-agents: an agent the owner's organisation manages (managed_by).
+ *   2026-12-05 -- node-operations: aimeat_admin_agents with view "inventory", and what that inventory cannot say.
  *   2026-12-03 -- Texts that sent a person to "Profile → …" name the page as the menu shows it, "Settings & Controls > …".
  *   2026-12-03 -- The EU security classes join TL and NATO among the classes an outside model never reads.
  *   2026-12-02 -- manage-my-agents: an agent made from an approved proposal starts by itself, and a
@@ -146,7 +147,9 @@ show the owner what you found before acting.
 1. \`aimeat_admin_stats\` — node totals: agents, active agents, actions, boards, work items,
    morsels in circulation. For owners and memory, \`aimeat_admin_statistics\`.
 2. \`aimeat_admin_agents\` (or \`aimeat_agents_list\` for your own owner) — who is registered,
-   their owner, trust, morsel balance, last-seen.
+   their owner, trust, morsel balance, last-seen. With \`view: "inventory"\`: the AI programs that tried
+   to connect and the tools people named, by program and with no person; it shows only what contacts
+   this server or what somebody reported, and a program's name is its own statement.
 3. \`aimeat_organism_list\` + \`aimeat_organism_overview\` — the shared workspaces and what is stored in them.
    \`aimeat_admin_teams\` — every team as counts only: leads, members, connected AIs, AI onboarding,
    last change and the week's numbers. A team's content is for its members, not for you.

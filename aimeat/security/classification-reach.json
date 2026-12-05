@@ -792,6 +792,12 @@
       },
       "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: Lists task live-trace keys only to delete them on task delete. Moved here from routes/agent-tasks/lifecycle.ts on 2026-11-12 unchanged."
     },
+    "src/services/ai-tools-inventory/record.ts": {
+      "reads": {
+        "getMemory": 1
+      },
+      "why": "Reviewed 2026-12-05 (inventory of AI tools): reads the node's own record ai-tools.inventory under system@<node>, one row per client program with its stated name, sightings and counts. It holds no content a person wrote and no person; it is shown to the operator only."
+    },
     "src/services/ai-jobs/result-precheck.ts": {
       "reads": {
         "getMemory": 1

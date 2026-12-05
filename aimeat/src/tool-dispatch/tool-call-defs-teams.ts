@@ -9,6 +9,7 @@
  * @usage import { teamCliTools } from './tool-call-defs-teams.js';
  * @version-history
  *   v1.4.0 — 2026-12-05 — aimeat_team_onboarding_done without organism_id → POST /v1/ai-onboarding.
+ *   v1.4.0 — 2026-12-05 — aimeat_team_onboarding_done sends `ai_tools` when it is given.
  *   v1.3.0 — 2026-11-15 — aimeat_team_onboarding_done → POST /v1/teams/:id/onboarding.
  *   v1.2.0 — 2026-11-15 — aimeat_team_decision_share → POST /v1/teams/:id/decisions/:decision/share.
  *   v1.1.0 — 2026-11-14 — aimeat_team_waiting → GET /v1/teams/waiting.
@@ -47,7 +48,9 @@ export const teamCliTools: ConnectCliToolDefinition[] = [
         name: 'aimeat_team_onboarding_done',
         handler: ({ client }, input) => {
             const orgId = optionalString(input, 'organism_id');
-            return orgId ? client.post(`/v1/teams/${encodeURIComponent(orgId)}/onboarding`, {}) : client.post('/v1/ai-onboarding', {});
+            return orgId
+                ? client.post(`/v1/teams/${encodeURIComponent(orgId)}/onboarding`, Array.isArray(input.ai_tools) ? { ai_tools: input.ai_tools } : {})
+                : client.post('/v1/ai-onboarding', {});
         },
     },
     {

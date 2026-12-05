@@ -97,6 +97,7 @@
  *   2026-11-19 -- test/e2e-trust-score.ts joins ALL_SUITES (feature audit 2026-11-19, 4.5 item 6).
  *   2026-11-19 -- test/e2e-mcp-workspace-server.ts joins ALL_SUITES (feature audit 2026-11-19, 4.5 item 2).
  *   2026-12-05 -- test/e2e-mcp-gateway-egress.ts joins ALL_SUITES (wish-mcp-yhdysk-yt-v-l-htev-n-sis-ll-n-tarkistus-ja-vain-luettelo).
+ *   2026-12-05 -- test/e2e-ai-tools-inventory.ts joins ALL_SUITES (wish-varjoagenttien-kartoitus).
  *   2026-11-19 -- test/e2e-mcp-grant-limits.ts joins ALL_SUITES (feature audit 2026-11-19, 4.5 item 1).
  *   2026-11-19 -- test/e2e-organism-approvals-mcp.ts joins ALL_SUITES (feature audit 2026-11-19, 4.4 item 1).
  *   2026-11-19 -- test/e2e-moderation-mcp.ts joins ALL_SUITES (feature audit 2026-11-19, 4.4 item 3).
@@ -2250,6 +2251,9 @@ const ALL_SUITES = [
     'test/e2e-team-setup.ts',
     'test/e2e-team-changes.ts',
     'test/e2e-team-governance.ts',
+    // The inventory of AI tools: what tried to connect, the operator's list of approved programs, the
+    // onboarding answers as sums, the CSV import and the invitation (services/ai-tools-inventory/).
+    'test/e2e-ai-tools-inventory.ts',
     // The AI rules of an organism and a workspace: an agent's act waits for a person by the level, a
     // workspace only tightens, the node's floor holds (services/organism/agent-policy.ts).
     'test/e2e-agent-policy.ts',

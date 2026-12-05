@@ -41086,6 +41086,154 @@ paths:
         '200':
           $ref: '#/components/responses/AimeatSuccess'
 
+  /v1/admin/ai-tools:
+    get:
+      operationId: adminAiToolsInventory
+      summary: The inventory of AI tools the people of this node use (operator)
+      description: |
+        One row per client program, and no person in any row: the programs that tried to connect
+        over MCP, what the node's agents state about themselves, what people answered in the team
+        onboarding and what the operator's own list names.
+
+        `state` is what happened the last time the node saw the program: `connected` (a person
+        signed in with it, or an agent states it), `unfinished` (it registered or began a sign-in
+        nobody finished), `refused` (the node refused it), `reported` (people or the operator's list
+        named it and the node has not seen it connect). `sources` says where the node learned of it:
+        registration, sign-in, agent, survey, import. `agents` counts the agents that state it now.
+        `answers` counts the team onboarding answers that named it and is left out under five, where
+        `answers_fewer_than` stands instead. `approved` says whether it is on the list of approved
+        programs (`approved_clients` has the switch and the list; the settings are
+        `agents.approved_clients` and `agents.approved_client_list`). `stale` is true for a row not
+        seen for 90 days; a row is removed a year after its last sighting.
+
+        `limits` says what the inventory cannot say, and is part of every answer: the node sees only
+        programs that contact it; a program's name is the program's own statement and proves
+        nothing; the inventory describes ordinary use and does not stop a program that states a
+        false name.
+
+        Rows come newest sighting first, `limit` at a time (default 100, at most 500); pass
+        `next_cursor` back as `cursor`. Reserved to the node operator; the MCP twin is
+        `aimeat_admin_agents` with `view: "inventory"`.
+      tags: [Admin]
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: state
+          in: query
+          required: false
+          schema: { type: string, enum: [connected, unfinished, refused, reported, stale] }
+          description: Only the programs in this state, or the stale ones.
+        - name: q
+          in: query
+          required: false
+          schema: { type: string, maxLength: 200 }
+          description: Only the programs whose id or name contains this text.
+        - name: limit
+          in: query
+          required: false
+          schema: { type: integer, minimum: 1, maximum: 500 }
+          description: Rows per page (default 100).
+        - name: cursor
+          in: query
+          required: false
+          schema: { type: string }
+          description: The `next_cursor` of the page before.
+      responses:
+        '200':
+          description: '`{ programs, matched, next_cursor, totals, agents_without_program, approved_clients, rules, limits }`'
+        '400':
+          description: state is not one of the five
+        '401':
+          description: No credential
+        '403':
+          description: Not the operator in person nor an operator's agent holding operator:admin
+
+  /v1/admin/ai-tools/import:
+    post:
+      operationId: adminAiToolsImport
+      summary: Import the operator's own list of AI tools as CSV (operator)
+      description: |
+        The operator's own list, for example from a network log or a software inventory, into the
+        inventory. Comma, semicolon or tab separated, quoted fields allowed. With a header row the
+        program is the column named program, name, tool, application, app, client or software, and
+        the optional columns `last_seen` and `first_seen` hold dates (2026-12-05 or an ISO date-time);
+        without a header the first column is the program. No other column is read or kept.
+
+        Each named program gets or keeps one row; the row says how many lines of the last imported
+        list named it (`imported_rows`) and when (`imported_at`). A program the node has not seen
+        connect reads `reported`. The same list again changes no count.
+
+        All or nothing: a list over 512 000 characters or 5000 lines, or one whose new programs do
+        not fit the inventory's 2000 rows, answers 413 TOO_LARGE; an unterminated quote, a line with
+        no program and a date that is not one answer 400 INVALID_INPUT with the line. Nothing is
+        written then. The MCP twin is `aimeat_admin_agents` with `action: "import"`.
+      tags: [Admin]
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [csv]
+              additionalProperties: false
+              properties:
+                csv: { type: string, description: The list as CSV text }
+      responses:
+        '201':
+          description: '`{ rows, programs, added, updated, imported_at }`'
+        '400':
+          description: The list is malformed; the message names the line
+        '401':
+          description: No credential
+        '403':
+          description: Not the operator in person nor an operator's agent holding operator:admin
+        '413':
+          description: The list is too large, or names more new programs than the inventory has room for
+
+  /v1/admin/ai-tools/invite:
+    post:
+      operationId: adminAiToolsInvite
+      summary: Ask accounts to connect a program of the inventory to their own account (operator)
+      description: |
+        The path from an inventory row to a managed agent. Each named account of this node gets one
+        notification in its own language that names the program and opens the page where a person
+        connects an AI (`/v1/profile?tab=mcp`). The person connects it, with the permissions they
+        choose, or leaves it; the node connects nothing for anyone. The row keeps when the last
+        invitation went (`invited_at`). The inventory names no person, so the operator names the
+        accounts. The MCP twin is `aimeat_admin_agents` with `action: "invite"`.
+      tags: [Admin]
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [program, owners]
+              additionalProperties: false
+              properties:
+                program: { type: string, maxLength: 200, description: The program id of an inventory row }
+                owners:
+                  type: array
+                  minItems: 1
+                  maxItems: 50
+                  items: { type: string, maxLength: 256 }
+                  description: Account names of this node
+      responses:
+        '201':
+          description: '`{ program, name, connect_url, owners: [{ owner, result }], invited }`; `result` is invited or not_found'
+        '400':
+          description: program or owners is missing, or more than 50 accounts
+        '401':
+          description: No credential
+        '403':
+          description: Not the operator in person nor an operator's agent holding operator:admin
+        '404':
+          description: No such program in the inventory
+
   /v1/admin/app-grants:
     get:
       operationId: adminListAppGrants
@@ -49939,6 +50087,14 @@ paths:
         a public client (since 2026-11-25): it gets no `client_secret`, sends none on either grant of
         POST /v1/mcp/token, and proves itself with PKCE. Any other method, or none sent, registers a
         confidential client that authenticates with `client_secret_post`.
+
+        The program the registration names is recorded in the operator's inventory of AI tools
+        (GET /v1/admin/ai-tools), one row per program. While the operator's setting
+        `agents.approved_clients` is on (off by default), a program whose name is not on
+        `agents.approved_client_list` is refused here with 403 `access_denied`, `reason`
+        `CLIENT_NOT_APPROVED`, and an `error_description` that says who to ask; the same refusal
+        answers GET /v1/mcp/authorize and POST /v1/mcp/authorize-consent (403) and both grants of
+        POST /v1/mcp/token (400 `invalid_grant`). The name is the program's own statement.
       tags: [MCP]
       requestBody:
         required: true
@@ -49987,6 +50143,16 @@ paths:
                 properties:
                   error: { type: string, example: invalid_request }
                   error_description: { type: string }
+        '403':
+          description: access_denied with reason CLIENT_NOT_APPROVED, the list of approved programs is on and this program is not on it; error_description says who to ask. A bare OAuth error object.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  error: { type: string, example: access_denied }
+                  error_description: { type: string }
+                  reason: { type: string, example: CLIENT_NOT_APPROVED }
 
   /v1/mcp/authorize:
     get:
@@ -65791,6 +65957,14 @@ paths:
                           anything but the person in person, and a send or a payment by an agent whose
                           workplace is in the team, answers 403 TEAM_APPROVAL_REQUIRED and files an
                           approval a lead decides; the same call then runs. Only a lead changes it.
+                      ai_tool_names:
+                        type: boolean
+                        description: >-
+                          Off for a new team. While on, the team's AI onboarding record keeps which AI
+                          tools each member names (POST /v1/teams/{id}/onboarding, `ai_tools`), and the
+                          leads read it in the team status. Off, only the fact of an answer is kept.
+                          Either way the answers count as sums by tool name for the operator. Only a
+                          lead changes it; it holds for answers given after the change.
       responses:
         '200': { $ref: '#/components/responses/AimeatSuccess' }
         '201': { $ref: '#/components/responses/AimeatSuccess' }
@@ -65874,11 +66048,30 @@ paths:
         under EU AI Act article 4. 201 for a new entry; 200 when this version was recorded already.
         A team the caller is not an active member of is NOT_FOUND. The MCP twin is
         aimeat_team_onboarding_done; aimeat_team_status reads it back under `ai_onboarding`.
+        `ai_tools` is the caller's answer to "which AI tools do you use at work". It counts once per
+        person and team as sums by tool name in the operator's inventory of AI tools
+        (GET /v1/admin/ai-tools), which holds no person. The team's record keeps that the person
+        answered; it keeps which tools they named only when a lead set `ai_tool_names` on the team
+        (POST /v1/teams/setup), and `ai_onboarding.tool_names_kept` of the team status says which
+        holds. The answer carries `ai_tools: { counted, already_answered, names_kept }`.
       tags: [Organisms]
       security:
         - BearerAuth: []
       parameters:
         - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                ai_tools:
+                  type: array
+                  maxItems: 20
+                  items: { type: string, maxLength: 80 }
+                  description: The AI tools the person uses at work, by name; an empty list is the answer "none"
       responses:
         '200': { $ref: '#/components/responses/AimeatSuccess' }
         '201': { $ref: '#/components/responses/AimeatSuccess' }

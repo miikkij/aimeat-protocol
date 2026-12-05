@@ -14,6 +14,8 @@
  * @structure TeamChanges · parseDependsOn · untilKeyOf · applyTeamChanges
  * @usage out.changes = await applyTeamChanges(deps, caller, organism, teamInput, dryRun);
  * @version-history
+ *   v1.2.0 — 2026-12-05 — `ai_tool_names`: a lead asks the onboarding record to keep which AI tools each member named;
+ *     switching it off removes the names kept so far.
  *   v1.1.0 — 2026-11-15 — `approval_gate` turns the team's approval gate on or off (T7).
  *   v1.0.0 — 2026-11-14 — Initial (wish-tiimipaketti-viisi-syyt-valita-aimeat-nopeasti-k-ytt-n, T17, T23, T21).
  */
@@ -23,9 +25,10 @@ import { organismOwners, removeOrganismOwner } from '../organism/ownership.js';
 import { removeOrganismMember, MemberRemoveError } from '../organism/member-remove.js';
 import { cancelEmailInvitation, cancelNameInvitation, InvitationError, inviteEmailHash } from '../invitations.js';
 import { readTeamRecordWithVersion, writeTeamRecord } from './record.js';
+import { dropKeptToolNames } from './onboarding.js';
 /** The parts of a setup's person and team this file reads (services/team/setup.ts PersonInput, TeamInput). */
 interface PersonInput { email: string | null; account: string | null; who: string }
-interface TeamInput { remove: PersonInput[]; endsOn: string | null | undefined; dependsOn: { organism_id: string; what: string }[] | undefined; approvalGate?: boolean | undefined }
+interface TeamInput { remove: PersonInput[]; endsOn: string | null | undefined; dependsOn: { organism_id: string; what: string }[] | undefined; approvalGate?: boolean | undefined; aiToolNames?: boolean | undefined }
 
 type Deps = { storage: Storage; config: AimeatConfig };
 interface Caller { owner: string; principal: string; locale: string | null }
@@ -35,6 +38,7 @@ export interface TeamChanges {
     ends_on?: string | null;
     depends_on?: { organism_id: string; what: string }[];
     approval_gate?: boolean;
+    ai_tool_names?: boolean;
 }
 
 /** `depends_on` as the setup takes it: [{ organism_id, what }]. Answers the first thing wrong with it. */
@@ -105,11 +109,12 @@ export async function applyTeamChanges(deps: Deps, caller: Caller, organism: Org
     if (t.endsOn !== undefined) changes.ends_on = t.endsOn;
     if (t.dependsOn !== undefined) changes.depends_on = t.dependsOn;
     if (t.approvalGate !== undefined) changes.approval_gate = t.approvalGate;
+    if (t.aiToolNames !== undefined) changes.ai_tool_names = t.aiToolNames;
     if (!organism) return changes;
     for (const p of t.remove) changes.removed.push(await removeOne(deps, caller, (await storage.getOrganism(organism.id)) ?? organism, p, dryRun));
     if (dryRun) return changes;
     const gone = new Set(t.remove.filter((_, i) => ['removed', 'invitation_cancelled'].includes(changes.removed[i].result)).map(untilKeyOf));
-    if (t.endsOn === undefined && t.dependsOn === undefined && t.approvalGate === undefined && !gone.size) return changes;
+    if (t.endsOn === undefined && t.dependsOn === undefined && t.approvalGate === undefined && t.aiToolNames === undefined && !gone.size) return changes;
     for (let attempt = 0; attempt < 3; attempt++) {
         const read = await readTeamRecordWithVersion(storage, organism.id);
         if (!read) break;
@@ -120,8 +125,13 @@ export async function applyTeamChanges(deps: Deps, caller: Caller, organism: Org
             ...(t.endsOn !== undefined ? { endsOn: t.endsOn ?? undefined } : {}),
             ...(t.dependsOn !== undefined ? { dependsOn: t.dependsOn } : {}),
             ...(t.approvalGate !== undefined ? { approvalGate: t.approvalGate } : {}),
+            ...(t.aiToolNames !== undefined ? { aiToolNames: t.aiToolNames } : {}),
         };
-        if (await writeTeamRecord(storage, config, organism.id, team, read, read.team.createdBy)) break;
+        if (await writeTeamRecord(storage, config, organism.id, team, read, read.team.createdBy)) {
+            // The lead no longer asks for names: the names kept so far go too (onboarding.ts).
+            if (t.aiToolNames === false && read.team.aiToolNames === true) await dropKeptToolNames(storage, read.ownerGaii, organism.id);
+            break;
+        }
     }
     return changes;
 }

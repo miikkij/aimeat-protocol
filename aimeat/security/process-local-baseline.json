@@ -1,6 +1,18 @@
 {
   "note": "Process-local state and timers in aimeat/src (scripts/check-process-local.ts). Seeded 2026-11-04 from the code of that day (codebase analysis 2026-11-03, HA stage 1). Each entry is a count per file, kind and name, and the reason it is per process; DEBT means known, not judged yet. A count may only fall: a new one needs a `// process-local: <what breaks with a second process>` marker and an entry here with that reason, and a fallen count is lowered here.",
   "entries": {
+    "src/services/ai-tools-inventory/sightings.ts :: map :: noted": {
+      "count": 1,
+      "reason": "Which program sightings this process already wrote today, so a repeat costs no read. A second process reads the inventory row once more and finds nothing to write; nothing breaks."
+    },
+    "src/services/ai-tools-inventory/sightings.ts :: let :: knownIds": {
+      "count": 1,
+      "reason": "The program ids this process last read in the inventory, used only while the collection is full to skip a read for an unknown program. A second process reads the full collection once more that day; nothing breaks."
+    },
+    "src/services/ai-tools-inventory/sightings.ts :: let :: fullDay": {
+      "count": 1,
+      "reason": "The day this process last read the inventory full. A second process learns it from its own read; nothing breaks."
+    },
     "src/utils/stylesheet-bundle.ts :: map :: bundles": {
       "count": 1,
       "reason": "The joined stylesheets this process built, by content hash. A request for a hash another process built is answered by rebuilding the bundles from the shell (stylesheetBundle); the same files give the same hash, so nothing breaks with a second process."

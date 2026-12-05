@@ -9,6 +9,9 @@
  *     mcp_tenant: the identity provider this server trusts for MCP access (services/sso/ema/trust.ts).
  *   2026-12-05 — aimeat_admin_sso_list names agents_visible: the security events of the kind agent and
  *     the read-only agent list, and the setting that switches each (services/sso/agents-visible.ts).
+ *   2026-12-05 — aimeat_admin_agents: view "inventory" (the AI tools people of this node use, with
+ *     state, q, limit and cursor) and actions "import" (csv) and "invite" (program, owners); the tool
+ *     writes now (readOnlyHint false).
  *   2026-12-03 — aimeat_admin_security_overview names post_quantum: the node's keys, its TLS edge's hybrid
  *     key exchange and the pinned peers (services/security/crypto-posture.ts).
  *   2026-11-25 — The three aimeat_datapackage_* descriptions end with DATA_PACKAGE_KIND and
@@ -430,14 +433,27 @@ export const discoveryWorkBoardsTools = [
     },
     {
         name: 'aimeat_admin_agents',
-        description: 'Operator-only. List every agent registered on the node with GAII, owner, trust score, owner morsel balance, and last-seen/created timestamps (optional limit). Returns an operator-role error for non-operators. This is the node-wide admin view; to list just your own owner\'s agents use aimeat_agents_list.',
+        description: 'Operator-only. List every agent registered on the node with GAII, owner, trust score, owner morsel balance, and last-seen/created timestamps (optional limit). Returns an operator-role error for non-operators. This is the node-wide admin view; to list just your own owner\'s agents use aimeat_agents_list. '
+            + 'View "inventory": the AI tools the people of this server use, one row per program and no person in it. Each row has the program id and stated name, its state (connected: a person signed in with it or an agent states it; unfinished: it registered or began a sign-in nobody finished; refused: the server refused it; reported: people or the operator\'s list named it and the server has not seen it connect), first and last sighting, where the server learned of it (registration, sign-in, agent, survey, import), how many agents state it, how many team onboarding answers named it (left out under five, with `answers_fewer_than`), whether it is on the list of approved programs, and whether it is stale (not seen for 90 days; a row is removed a year after its last sighting). Filter with `state` and `q`, read `limit` rows at a time (default 100, at most 500) and pass `next_cursor` as `cursor`. '
+            + 'Always tell the operator the limits the answer carries under `limits`: the server sees only programs that contact it; a program\'s name is the program\'s own statement and proves nothing; the inventory describes ordinary use and does not stop a program that states a false name. '
+            + 'The list of approved programs is two settings, read and changed with aimeat_admin_config and aimeat_admin_config_set: agents.approved_clients (off by default; on, a program not on the list is refused when it registers, signs in or renews, with a message that says who to ask) and agents.approved_client_list (program ids). An AI may switch the list on and take a program off; switching it off or adding a program is done by the operator signed in. '
+            + 'Action "import" with `csv`: the operator\'s own list of tools as CSV text, for example from a network log; a header row names the column program (or name, tool, application, app, client, software) and may name last_seen and first_seen; no other column is read. At most 512 000 characters and 5000 lines; a list that is malformed or too large is refused whole. '
+            + 'Action "invite" with `program` and `owners`: asks the named accounts to connect that program to their own account; each gets one notification that opens the page where a person connects an AI. The inventory names no person, so the operator names the accounts.',
         caller: 'operator',
         visibility: agentEverywhere,
-        annotations: { title: 'Admin: List Agents', readOnlyHint: true },
+        annotations: { title: 'Admin: Agents and AI Tools', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
         scope: 'operator:admin',
         surfaces: ['admin'],
         input: {
-            limit: { type: 'number', description: 'Maximum number of agents to return.' },
+            view: { type: 'string', description: 'What to read: "agents" (the default, every agent) or "inventory" (the AI tools people use, by program).', zod: z.enum(['agents', 'inventory']) },
+            action: { type: 'string', description: 'A change to the inventory in place of a read: "import" (with csv) or "invite" (with program and owners).', zod: z.enum(['import', 'invite']) },
+            limit: { type: 'number', description: 'Agents: the most agents to return. Inventory: rows per page (default 100, at most 500).' },
+            state: { type: 'string', description: 'Inventory: only the programs in this state, or the stale ones.', zod: z.enum(['connected', 'unfinished', 'refused', 'reported', 'stale']) },
+            q: { type: 'string', description: 'Inventory: only the programs whose id or name contains this text.', zod: z.string().max(200) },
+            cursor: { type: 'string', description: 'Inventory: the `next_cursor` of the page before.', zod: z.string().max(40) },
+            csv: { type: 'string', description: 'Action import: the list as CSV text.', zod: z.string().max(600_000) },
+            program: { type: 'string', description: 'Action invite: the program id of an inventory row.', zod: z.string().max(200) },
+            owners: { type: 'array', description: 'Action invite: the account names to invite, 1 to 50.', zod: z.array(z.string().min(1).max(256)).min(1).max(50) },
         },
     },
     {

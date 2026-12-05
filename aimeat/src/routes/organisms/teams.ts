@@ -24,6 +24,7 @@
  * @version-history
  *   v1.4.0 — 2026-12-05 — POST and GET /v1/ai-onboarding: the onboarding record of a person in no
  *     team, against the node's own guide (services/ai-literacy/personal.ts).
+ *   v1.4.0 — 2026-12-05 — /v1/teams/:id/onboarding reads `ai_tools`, the AI tools the person uses at work.
  *   v1.3.0 — 2026-11-15 — /v1/teams/:id/onboarding (T11).
  *   v1.2.0 — 2026-11-15 — /v1/teams/:id/decisions/:decision/share (T19).
  *   v1.1.0 — 2026-11-14 — /v1/teams/waiting, /v1/teams/:id/prompt and /v1/teams/:id/paste (T6, T9).
@@ -74,9 +75,9 @@ export function teamsRouter(config: AimeatConfig, storage: Storage): Router {
     });
 
     router.post('/v1/teams/:id/onboarding', requireAuth(), requireScope('organism:write'), validateBody(TeamOnboardingBody, config.nodeId), async (req, res) => {
-        const out = await recordTeamOnboarding({ storage, config }, callerOf(req, config.nodeId, storage), req.params.id as string);
+        const out = await recordTeamOnboarding({ storage, config }, callerOf(req, config.nodeId, storage), req.params.id as string, { aiTools: req.body?.ai_tools });
         if (!out.ok) { res.status(out.status).json(error(config.nodeId, out.code, out.message)); return; }
-        res.status(out.already ? 200 : 201).json(success(config.nodeId, { entry: out.entry, already: out.already, team: out.team }));
+        res.status(out.already ? 200 : 201).json(success(config.nodeId, { entry: out.entry, already: out.already, team: out.team, ...(out.ai_tools ? { ai_tools: out.ai_tools } : {}) }));
     });
 
     // A person in no team records their own onboarding to the node's guide (services/ai-literacy/personal.ts).

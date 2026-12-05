@@ -18,6 +18,7 @@
  *   const team = await readTeamRecord(storage, orgId);
  *   const name = team ? teamDisplayName(team, 'en', organism.name) : organism.name;
  * @version-history
+ *   v1.3.0 — 2026-12-05 — aiToolNames: the onboarding record keeps which AI tools each member named (onboarding.ts).
  *   v1.2.0 — 2026-11-15 — approvalGate and teamGateOn: the lead's approval for an AI's delete, send or payment (T7).
  *   v1.1.0 — 2026-11-14 — The record keeps each workspace's name and the description in every
  *     language (workspaceNames, descriptionByLang); teamNamesFor serves them, so a page shows the whole
@@ -63,6 +64,12 @@ export interface TeamRecord {
      * a lead turned it off: a team made before the gate existed has it on too.
      */
     approvalGate?: boolean;
+    /**
+     * Whether the team's onboarding record keeps which AI tools each member named (onboarding.ts).
+     * Off unless a lead turned it on: then only the fact of an answer is kept, and the answers count
+     * as sums by tool name in the node's inventory.
+     */
+    aiToolNames?: boolean;
     createdBy: string;
     createdAt: string;
     updatedAt: string;

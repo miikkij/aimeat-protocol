@@ -13,6 +13,8 @@
  *   import { registerCoreAdminTools } from './core-admin.js';
  *   registerCoreAdminTools(mcp, storage, config, getAgentGaii, emitResourceUpdated, emitResourceListChanged, scopes);
  * @version-history
+ *   2026-12-05 — aimeat_admin_agents: view "inventory" and the actions "import" and "invite" answer from
+ *     services/ai-tools-inventory/, as GET /v1/admin/ai-tools and its two POST routes do.
  *   2026-11-26 — aimeat_admin_service_access registered (mcp/operator-services.ts): the operator services
  *     and the accounts one covers, through services/operator-services/listing.ts.
  *   2026-11-26 — aimeat_admin_config_set hands the MCP session closer to the operator-services sweep.
@@ -80,6 +82,9 @@ import { registerDisputeTools } from './disputes.js';
 import { registerOperatorServiceTools } from './operator-services.js';
 import { zodShapeFor } from '../tool-catalog/zod-shape.js';
 import { operatorAgentList } from '../services/node-admin/agent-list.js';
+import { readInventoryView } from '../services/ai-tools-inventory/view.js';
+import { importToolList } from '../services/ai-tools-inventory/import.js';
+import { inviteToConnect } from '../services/ai-tools-inventory/invite.js';
 import { closeMcpSessionsForGaii } from './session-registry.js';
 
 export function registerCoreAdminTools(
@@ -148,8 +153,24 @@ export function registerCoreAdminTools(
             inputSchema: zodShapeFor('aimeat_admin_agents'),
             annotations: annotationsFor('aimeat_admin_agents'),
         },
-        async ({ limit }) => {
+        async ({ limit, view, action, state, q, cursor, csv, program, owners }) => {
             if (!(await isOperator())) return notOperator;
+            // The inventory of AI tools: the three functions the /v1/admin/ai-tools routes call (services/ai-tools-inventory/).
+            if (action === 'import') {
+                const out = await importToolList({ storage, config }, csv);
+                if (!out.ok) return toolError(out.code, out.message);
+                return { content: [{ type: 'text' as const, text: JSON.stringify({ rows: out.rows, programs: out.programs, added: out.added, updated: out.updated, imported_at: out.imported_at }) }] };
+            }
+            if (action === 'invite') {
+                const out = await inviteToConnect({ storage, config }, { program, owners });
+                if (!out.ok) return toolError(out.code, out.message);
+                return { content: [{ type: 'text' as const, text: JSON.stringify({ program: out.program, name: out.name, connect_url: out.connect_url, owners: out.owners, invited: out.invited }) }] };
+            }
+            if (view === 'inventory') {
+                const inventory = await readInventoryView({ storage, config }, { state, q, limit, cursor });
+                if ('ok' in inventory) return toolError(inventory.code, inventory.message);
+                return { content: [{ type: 'text' as const, text: JSON.stringify(inventory) }] };
+            }
             // The list, the page rule and the avatars GET /v1/admin/agents reads (services/node-admin/agent-list.ts).
             const { shown: subset, avatars } = await operatorAgentList(storage, limit, 'aimeat_admin_agents');
             const ownerBalances = new Map<string, number>();

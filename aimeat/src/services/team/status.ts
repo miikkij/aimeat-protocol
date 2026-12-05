@@ -16,6 +16,7 @@
  * @structure TeamStatus · teamStatusFor · listTeamsOf
  * @usage const teams = await teamStatusFor(storage, config, ownerName, locale, orgId);
  * @version-history
+ *   v1.6.0 — 2026-12-05 — `ai_onboarding.tool_names_kept` and `tools_answered`; a lead sees each member's named AI tools when the team keeps them.
  *   v1.5.0 — 2026-11-15 — `ai_onboarding`: who went through the team's AI onboarding (T11).
  *   v1.4.0 — 2026-11-15 — `approval_gate` (T7).
  *   v1.3.0 — 2026-11-14 — `week`: this week's decisions, open matters and what waits, as counts (T15).
@@ -68,8 +69,14 @@ export interface TeamStatus {
     /**
      * The team's AI onboarding (T11, onboarding.ts): how many members confirmed they went through it,
      * how many of them the current version of the guide, and when you did. A lead also sees who.
+     * `tool_names_kept`: whether this team keeps which AI tools each member names in the onboarding
+     * (a lead's choice; off, only the fact of an answer is kept and the answers count as sums).
+     * `tools_answered`: whether you answered that question. A lead sees each member's tools when kept.
      */
-    ai_onboarding: { done: number; current: number; of: number; you: string | null; who?: { account: string; at: string; skill_version: string | null }[] };
+    ai_onboarding: {
+        done: number; current: number; of: number; you: string | null; tool_names_kept: boolean; tools_answered: boolean;
+        who?: { account: string; at: string; skill_version: string | null; ai_tools?: string[] }[];
+    };
 }
 
 /** The organisms the owner is an active member of that are teams, newest membership first. */
@@ -125,11 +132,14 @@ async function statusOf(storage: Storage, config: AimeatConfig, reader: ContentR
         depends_on: team.dependsOn ?? [],
         week: { decided: counts.decided.length, open: counts.open, waiting: counts.waiting },
         approval_gate: teamGateOn(team),
-        ai_onboarding: { done: literacy.done, current: literacy.current, of: literacy.of, you: literacy.latest.get(caller)?.at ?? null },
+        ai_onboarding: {
+            done: literacy.done, current: literacy.current, of: literacy.of, you: literacy.latest.get(caller)?.at ?? null,
+            tool_names_kept: team.aiToolNames === true, tools_answered: literacy.answered.has(caller),
+        },
     };
     if (youLead) {
         status.ai_onboarding.who = [...literacy.latest.values()].filter(e => accounts.includes(e.account))
-            .map(e => ({ account: e.account, at: e.at, skill_version: e.skill_version }));
+            .map(e => ({ account: e.account, at: e.at, skill_version: e.skill_version, ...(literacy.tools.has(e.account) ? { ai_tools: literacy.tools.get(e.account) } : {}) }));
         status.member_until = Object.fromEntries(Object.entries(team.until ?? {}).map(([k, v]) => [k.replace(/^account:/, ''), v]));
         const pendingLead = new Set(team.leadsPending.map(p => p.invitation));
         const byEmail = (await storage.listInvitationsByOrganism(organism.id, { status: 'pending' }))

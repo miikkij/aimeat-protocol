@@ -9,8 +9,10 @@
  *   - adminAgentsRouter(config, storage): Router factory
  *   - GET /v1/admin/agents: list agents (gaii, owner, trust, balance, origins, federate, timestamps)
  *   - PUT /v1/admin/agents/:gaii/cors: refuse a missing agent, then services/cors-overview.ts setCorsList
+ *   - the inventory of AI tools, /v1/admin/ai-tools (routes/admin/ai-tools.ts)
  *
  * @version-history
+ *   v1.6.0 — 2026-12-05 — Registers the inventory of AI tools routes (routes/admin/ai-tools.ts).
  *   v1.5.1 — 2026-11-14 — GET /v1/admin/agents reads through operatorAgentList (services/node-admin/agent-list.ts), which aimeat_admin_agents now asks too (unit 2b, B6).
  *   v1.5.0 — 2026-10-19 — GET /v1/admin/agents carries each agent's `avatar` (services/agent-avatar.ts), one batched read.
  *   v1.4.0 — 2026-10-06 — GET /v1/admin/agents reads `limit`, as aimeat_admin_agents does on the
@@ -39,6 +41,7 @@ import { parseAppScopes } from '../../services/protected-resource.js';
 import { logger } from '../../utils/logger.js';
 import { localAccountName } from '../../utils/gaii.js';
 import { operatorAgentList } from '../../services/node-admin/agent-list.js';
+import { registerAiToolsRoutes } from './ai-tools.js';
 
 /**
  * What the app behind a grant target declares TODAY, or null when it declares nothing.
@@ -164,6 +167,9 @@ export function adminAgentsRouter(
         }
         res.json(success(config.nodeId, { gaii: r.kind === 'agent' ? r.gaii : gaii, allowed_origins: r.allowed_origins }));
     });
+
+    // The inventory of AI tools: GET /v1/admin/ai-tools and its import and invite (routes/admin/ai-tools.ts).
+    registerAiToolsRoutes(router, config, storage);
 
     return router;
 }

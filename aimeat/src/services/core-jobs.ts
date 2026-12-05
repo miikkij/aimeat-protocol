@@ -14,6 +14,9 @@
  *   2026-12-05 — payment-reminders: overdue invoices get their reminder proposal (services/payment-reminders/job.ts).
  *   2026-12-05 — company-booking-retention: past bookings lose the booker's name and email, declined
  *     and cancelled ones are removed (services/company-public/retention.ts).
+ *   2026-12-05 — mcp-client-cleanup also runs the upkeep of the inventory of AI tools
+ *     (services/ai-tools-inventory/sweep.ts): the agents' stated programs are folded in, and a row not
+ *     seen for a year is removed.
  *   2026-12-01 — app-domains-sweep: apps' own addresses (services/app-domains/sweep.ts).
  *   2026-11-20 — report-subscriptions: the due report subscriptions are built and sent (services/reports/).
  *   2026-11-20 — value-fold: the value signals' old day counts become week counts (services/value/fold.ts).
@@ -347,6 +350,10 @@ export function registerCoreHandlers(
   scheduler.registerCoreHandler('mcp-client-cleanup', async () => {
     const { runMcpClientCleanup } = await import('./mcp-client/cleanup.js');
     await runMcpClientCleanup(storage, config);
+    // The inventory of AI tools keeps the programs those registrations named; its own upkeep runs
+    // on the same clock (services/ai-tools-inventory/sweep.ts).
+    const { runAiToolsInventorySweep } = await import('./ai-tools-inventory/sweep.js');
+    await runAiToolsInventorySweep({ storage, config });
   });
   // The objects in a file store that no stored file names: an erased account's, or a failed removal's
   // (services/file-store/file-store-sweep.ts).

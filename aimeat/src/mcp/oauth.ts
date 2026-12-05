@@ -12,6 +12,11 @@
  *   import { registerOAuthRoutes } from './oauth.js';
  *   registerOAuthRoutes(router, config, storage);
  * @version-history
+ *   2026-12-05 — The inventory of AI tools and the operator's list of approved programs
+ *     (mcp/oauth-approved-clients.ts): a registration, a sign-in of a client that is a URL and a first token
+ *     are recorded by the program's stated name; while agents.approved_clients is on, a program not on the
+ *     list is refused CLIENT_NOT_APPROVED at the registration, the sign-in and both token grants, before
+ *     anything is stored or rotated.
  *   2026-11-26 — An agent an operator service made: the owner's consent (POST /v1/mcp/authorize-consent) is
  *     refused OPERATOR_SERVICE_KEY, a code without the key's signature (`keyProof`) redeems nothing, and a
  *     refresh token mints nothing; the signature path stays (operator services review, S2).
@@ -91,6 +96,7 @@ import { registerOAuthMetadataRoutes } from './oauth-metadata.js';
 import { resolveClientIdMetadata, isClientIdUrl } from '../services/oauth/client-metadata.js';
 import { redirectUriRegistered } from './oauth-redirect.js';
 import { registerOAuthConsentInfo } from './oauth-consent-info.js';
+import { statedClient, refuseUnapprovedClient, noteClient } from './oauth-approved-clients.js';
 import { clientAuthFails, PUBLIC_CLIENT_SECRET_HASH, registeredAuthMethod } from './oauth-client-auth.js';
 import { LOCALES } from '../i18n.js';
 import { oneTimeStore } from '../services/ephemeral-claims.js';
@@ -177,6 +183,8 @@ export function registerOAuthRoutes(router: Router, config: AimeatConfig, storag
             });
             return;
         }
+        // The operator's list of approved programs, asked before anything is stored (mcp/oauth-approved-clients.ts).
+        if (await refuseUnapprovedClient({ storage, config }, res, statedClient(client_name), 'registration')) return;
         const clientId = `mcp-client-${randomBytes(16).toString('hex')}`;
         // A client that registers as public gets no secret (mcp/oauth-client-auth.ts).
         const authMethod = registeredAuthMethod(req.body?.token_endpoint_auth_method);
@@ -189,6 +197,9 @@ export function registerOAuthRoutes(router: Router, config: AimeatConfig, storag
             redirectUris,
             createdAt: new Date().toISOString(),
         });
+        // The inventory of AI tools keeps the program this registration named, also after the unused
+        // registration itself is deleted (services/mcp-client/cleanup.ts).
+        await noteClient({ storage, config }, statedClient(client_name), 'registered');
 
         res.status(201).json({
             client_id: clientId,
@@ -259,6 +270,11 @@ export function registerOAuthRoutes(router: Router, config: AimeatConfig, storag
             });
             return;
         }
+        // The operator's list of approved programs. A client that is a URL registers nowhere, so its
+        // sign-in is where the inventory first sees it.
+        const stated = statedClient(client?.clientName ?? viaUrl!.clientName);
+        if (await refuseUnapprovedClient({ storage, config }, res, stated, 'sign-in')) return;
+        if (viaUrl) await noteClient({ storage, config }, stated, 'sign-in-started');
 
         // AN EMPTY ALLOWLIST IS NOT A PERMISSIVE ONE. This read `allowedRedirects.length > 0 &&`,
         // so a client that registered without `redirect_uris` — which POST /v1/mcp/register accepts,
@@ -416,6 +432,8 @@ export function registerOAuthRoutes(router: Router, config: AimeatConfig, storag
             });
             return;
         }
+        // The operator's list of approved programs: this endpoint issues the code and can be called without the authorize step.
+        if (await refuseUnapprovedClient({ storage, config }, res, statedClient(client?.clientName ?? viaUrl!.clientName), 'sign-in')) return;
         // Validate redirect_uri against the registered URIs. Registering none means none may be
         // used — see the authorize step for why the `length > 0` escape that stood here was the
         // whole allowlist's off switch.
@@ -617,6 +635,9 @@ export function registerOAuthRoutes(router: Router, config: AimeatConfig, storag
                 res.status(400).json({ error: 'invalid_grant', error_description: 'Code was issued to a different client' });
                 return;
             }
+            // The operator's list of approved programs, by the name the code was issued under.
+            const codeProgram = statedClient(authCode.clientName || client?.clientName);
+            if (await refuseUnapprovedClient({ storage, config }, res, codeProgram, 'token')) return;
 
             // PKCE validation (OAuth 2.1 §4.4.3). From 4.0.0 a code issued without a challenge is not
             // redeemed either; the authorize step already refuses to issue one, so this is the backstop.
@@ -688,6 +709,8 @@ export function registerOAuthRoutes(router: Router, config: AimeatConfig, storag
                 roles: authCode.roles,
                 createdAt: new Date().toISOString(),
             });
+            // A person signed in with this program: the inventory of AI tools reads it connected.
+            await noteClient({ storage, config }, codeProgram, 'signed-in');
 
             res.json({
                 access_token: accessToken,
@@ -715,6 +738,12 @@ export function registerOAuthRoutes(router: Router, config: AimeatConfig, storag
             if (!existing || existing.clientId !== client_id) {
                 res.status(400).json({ error: 'invalid_grant', error_description: 'Invalid refresh token' });
                 return;
+            }
+            // The operator's list of approved programs, asked before the rotation so a refusal spends nothing.
+            // A client that is a URL has no row: its document names it, read only while the list is on.
+            if (config.approvedClients) {
+                const refreshName = client?.clientName ?? (await resolveClientIdMetadata(client_id))?.clientName;
+                if (await refuseUnapprovedClient({ storage, config }, res, statedClient(refreshName), 'token')) return;
             }
 
             // Rotate: revoke old, issue new. Only the request whose delete removed the row goes on, so

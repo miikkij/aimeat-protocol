@@ -21,6 +21,8 @@
  *   CommentCreateBody · CONTACT_LIMITS · ContactAddBody · ContactUpdateBody · ProfileUpdateBody
  * @usage router.post('/v1/organisms', requireAuth(), requireScope('organism:write'), validateBody(OrganismCreateBody, config.nodeId), …)
  * @version-history
+ *   v1.6.0 — 2026-12-05 — TeamOnboardingBody: `ai_tools`, the AI tools the person uses at work.
+ *     TeamSetupTeams: `ai_tool_names`. AiToolsImportBody and AiToolsInviteBody (the inventory of AI tools).
  *   v1.5.0 — 2026-11-29 — OrganismUpdateBody: `join_apps`, at most 20 "owner/filename".
  *   v1.4.0 — 2026-11-15 — TeamDecisionShareBody: share a team decision with other teams (T19).
  *     TeamSetupTeams: `approval_gate` (T7). TeamOnboardingBody (T11).
@@ -91,6 +93,7 @@ export const TeamSetupTeams = z.array(z.object({
         what: safeText(300).optional().describe('What it needs, in a few words.'),
     })).max(30).optional().describe('The teams this team depends on, shown on the team map. Replaces the list.'),
     approval_gate: z.boolean().optional().describe('On (the default for a new team): when an AI deletes in the team\'s workspaces, or an agent that works for the team sends or pays, it waits until a lead approves. Only a lead turns it off.'),
+    ai_tool_names: z.boolean().optional().describe('Off (the default): the team keeps only that a member answered which AI tools they use at work, and the answers count as sums by tool name. On: the team\'s onboarding record also keeps which tools each member named, and the leads see it. Only a lead changes it, and it holds for answers given after the change.'),
 })).max(30);
 
 /** POST /v1/teams/:id/paste: an AI's tagged answer brought back into the team (services/team/prompt.ts). */
@@ -99,8 +102,25 @@ export const TeamPasteBody = z.looseObject({
     dry_run: z.boolean().optional(),
 });
 
-/** POST /v1/teams/:id/onboarding (services/team/onboarding.ts): the caller confirms for themselves; nothing else is read. */
-export const TeamOnboardingBody = z.strictObject({});
+/**
+ * POST /v1/teams/:id/onboarding (services/team/onboarding.ts): the caller confirms for themselves.
+ * `ai_tools` is their answer to "which AI tools do you use at work": at most 20 names; an empty list
+ * is the answer "none". Nothing else is read.
+ */
+export const TeamOnboardingBody = z.strictObject({
+    ai_tools: z.array(safeText(80)).max(20).optional(),
+});
+
+/** POST /v1/admin/ai-tools/import (services/ai-tools-inventory/import.ts): the list as CSV text; the service caps its size. */
+export const AiToolsImportBody = z.strictObject({
+    csv: documentText(),
+});
+
+/** POST /v1/admin/ai-tools/invite (services/ai-tools-inventory/invite.ts). */
+export const AiToolsInviteBody = z.strictObject({
+    program: requiredText(INPUT_LIMITS.name),
+    owners: z.array(requiredText(INPUT_LIMITS.id)).min(1).max(50),
+});
 
 /** POST /v1/teams/:id/decisions/:decision/share (services/team/share-decision.ts). */
 export const TeamDecisionShareBody = z.looseObject({

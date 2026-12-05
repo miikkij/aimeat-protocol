@@ -17,6 +17,7 @@
  * @version-history
  *   2026-12-05 — loadCompanyPublicConfig(): AIMEAT_COMPANY_PUBLIC, _BOOKING, _BOOKING_HOLD_MINUTES, _BOOKING_CONTACT_DAYS (both switches off by default).
  *   2026-12-05 — mcpEnterpriseManagedAuth (AIMEAT_MCP_ENTERPRISE_MANAGED_AUTH; default false).
+ *   2026-12-05 — approvedClients, approvedClientList (AIMEAT_AGENT_APPROVED_CLIENTS, default false; AIMEAT_AGENT_APPROVED_CLIENT_LIST, default empty).
  *   2026-12-04 — seedExamplePackages (AIMEAT_SEED_EXAMPLE_PACKAGES; default true).
  *   2026-12-03 — packageRepositoryUrl, packageRepositoryNodeId and packageRepositoryPublicKey (AIMEAT_PACKAGE_REPOSITORY_URL, _NODE_ID, _PUBLIC_KEY; default AIMEAT's repository).
  *   2026-11-26 — operatorServices (AIMEAT_OPERATOR_SERVICES, default none; config/operator-services.ts).
@@ -670,6 +671,9 @@ export function loadConfig(options?: LoadConfigOptions): LoadConfigResult {
     // is a statement the node signs for people outside it. The longest validity is 365 days.
     agentMandates: process.env.AIMEAT_AGENT_MANDATES === 'true',
     agentMandateMaxDays: Math.min(3650, Math.max(1, parseInt(process.env.AIMEAT_AGENT_MANDATE_MAX_DAYS ?? '365', 10) || 365)),
+    // The operator's list of approved AI programs (services/ai-tools-inventory/approved-clients.ts): off unless 'true'.
+    approvedClients: process.env.AIMEAT_AGENT_APPROVED_CLIENTS === 'true',
+    approvedClientList: (process.env.AIMEAT_AGENT_APPROVED_CLIENT_LIST ?? '').split(',').map(s => s.trim().toLowerCase()).filter(Boolean),
     // The outside services the operator switched on for every account: a JSON list, none by default
     // (config/operator-services.ts). A refused value is logged and read as none.
     operatorServices: parseOperatorServicesEnv(process.env.AIMEAT_OPERATOR_SERVICES),

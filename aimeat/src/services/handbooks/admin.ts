@@ -9,6 +9,9 @@
  *   v1.49.0 -- 2026-12-05 -- The organisation's identity provider decides MCP access: the mcp_ fields of
  *     aimeat_admin_sso_update and the setting only the operator in person switches on.
  *   v1.48.0 -- 2026-12-05 -- The approvals export of the whole node: aimeat_compliance_report with approvals_export.
+ *   v1.48.0 -- 2026-12-05 -- The inventory of AI tools (aimeat_admin_agents, view inventory, actions import
+ *     and invite), the list of approved programs (agents.approved_clients, agents.approved_client_list) and
+ *     what the inventory cannot say.
  *   v1.47.1 -- 2026-12-03 -- Security classes: the EU pack beside TL and NATO.
  *   v1.47.0 -- 2026-12-01 -- Apps on their own domains: aimeat_admin_domains, aimeat_admin_domain_decide.
  *   v1.46.1 -- 2026-11-27 -- An operator service's id is reserved for it while the entry exists; a refused
@@ -145,7 +148,22 @@ memory, refusals, the day-by-day tallies, and the live gauges — give both \`fr
 period, neither for the node's whole life, and read it both ways to tell a quiet period from a
 counter nothing writes) · \`aimeat_admin_stats\` (a different question: how many agents, actions,
 boards and work items the node HOLDS, and the morsels in circulation) · \`aimeat_admin_agents\`
-(all agents) · \`aimeat_admin_config\` (every node setting, as the admin Config page shows it; pass
+(all agents; with \`view: "inventory"\` the AI tools the people of this server use, one row per
+program and no person in it: what registered or began a sign-in and never finished, what a person
+signed in with, what the server refused, and what people named in the team onboarding or the
+operator's own list names without ever connecting here. Filter with \`state\` and \`q\`. Say the
+limits with every answer, in plain words, because the answer carries them under \`limits\`: the
+server sees only programs that contact it; a program's name is the program's own statement and
+proves nothing; the inventory describes ordinary use and does not stop someone who states a false
+name on purpose. An answer count under five is not shown. \`action: "import"\` with \`csv\` brings in
+the operator's own list, such as a network log summed by program; \`action: "invite"\` with
+\`program\` and \`owners\` asks named people to connect that program to their own account. The list
+of approved programs is the settings \`agents.approved_clients\` and \`agents.approved_client_list\`:
+off by default; on, a program not on the list is refused when it registers, signs in or renews,
+with a message that says who to ask. You may switch it on and take a program off; switching it
+off or adding a program is the operator's own press on the Config page. Before you switch it on,
+read the inventory and tell the operator which connected programs are not on the list, because
+they stop working at their next renewal) · \`aimeat_admin_config\` (every node setting, as the admin Config page shows it; pass
 \`section\` such as ai or auth, or \`q\`, because the whole list is over four hundred) ·
 \`aimeat_admin_config_set\` (change settings, \`changes: [{ path, value }]\`, through the same checks as
 the Config page; a setting marked \`appliesAt: "restart"\` takes effect when the node next starts, so

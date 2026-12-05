@@ -10,6 +10,9 @@
  * @version-history
  *   2026-12-05 -- aimeat_admin_sso_update forwards mcp_issuer, mcp_jwks_uri, mcp_groups, mcp_groups_claim
  *     and mcp_tenant to PUT /v1/admin/sso/connections/:id.
+ *   2026-12-05 -- aimeat_admin_agents: view "inventory" reads GET /v1/admin/ai-tools (state, q, limit,
+ *     cursor), action "import" posts csv to /v1/admin/ai-tools/import and action "invite" posts program
+ *     and owners to /v1/admin/ai-tools/invite.
  *   2026-11-25 -- aimeat_knowledge_contribute: a proxy over POST /v1/knowledge/:id/entries (entry_key,
  *     content, model, ai_provenance, ai_provenance_id). It served a NO_HTTP_ROUTE refusal while the
  *     capability had no route.
@@ -367,8 +370,25 @@ export const coreTools: ConnectCliToolDefinition[] = [
         handler: ({ client }) => client.get('/v1/admin/stats'),
     },
     {
+        // → GET /v1/admin/agents; the inventory of AI tools: GET /v1/admin/ai-tools, POST …/import, POST …/invite
         name: 'aimeat_admin_agents',
-        handler: ({ client }, input) => client.get(`/v1/admin/agents${query({ limit: optionalNumber(input, 'limit') })}`),
+        handler: ({ client }, input) => {
+            const action = optionalString(input, 'action');
+            if (action === 'import') return client.post('/v1/admin/ai-tools/import', { csv: requiredString(input, 'csv') });
+            if (action === 'invite') {
+                return client.post('/v1/admin/ai-tools/invite', { program: requiredString(input, 'program'), owners: requiredValue(input, 'owners') });
+            }
+            if (action !== undefined) return Promise.resolve({ ok: false, error: { code: 'INVALID_INPUT', message: 'action is import or invite.' } });
+            const view = optionalString(input, 'view') ?? 'agents';
+            if (view === 'inventory') {
+                return client.get(`/v1/admin/ai-tools${query({
+                    state: optionalString(input, 'state'), q: optionalString(input, 'q'),
+                    limit: optionalNumber(input, 'limit'), cursor: optionalString(input, 'cursor'),
+                })}`);
+            }
+            if (view !== 'agents') return Promise.resolve({ ok: false, error: { code: 'INVALID_INPUT', message: 'view is agents or inventory.' } });
+            return client.get(`/v1/admin/agents${query({ limit: optionalNumber(input, 'limit') })}`);
+        },
     },
     {
         // → GET /v1/admin/teams

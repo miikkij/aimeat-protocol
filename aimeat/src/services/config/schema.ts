@@ -17,6 +17,8 @@
  *   2026-12-05 — mcp.enterprise_managed_auth (schema-enterprise-managed-auth.ts) after the SSO rows.
  *   2026-12-05 — sso.scim_agent_list (AIMEAT_SSO_SCIM_AGENT_LIST), mutable, default off: the read-only
  *     agent list on the SCIM endpoint; security.siem_events names the kind agent.
+ *   2026-12-05 — The approved AI programs rows (schema-approved-clients.ts) after the agent policy rows:
+ *     agents.approved_clients and agents.approved_client_list.
  *   2026-12-05 — The MCP gateway rows (schema-mcp-gateway.ts) after the stdio rows:
  *     mcp.remote_classification_check, mcp.remote_digests and mcp.remote_registry_only.
  *   2026-12-03 — themes.offered names the three built-in themes an empty list means: Selkeä, Poster
@@ -182,6 +184,7 @@ import { CONNECT_CLIENT_CONFIG_FIELDS } from './schema-connections.js';
 import { MCP_GATEWAY_CONFIG_FIELDS } from './schema-mcp-gateway.js';
 import { COMPANY_PUBLIC_CONFIG_FIELDS } from './schema-company-public.js';
 import { ENTERPRISE_MANAGED_AUTH_FIELD } from './schema-enterprise-managed-auth.js';
+import { APPROVED_CLIENTS_CONFIG_FIELDS } from './schema-approved-clients.js';
 import { DATA_ACCESS_CONFIG_FIELDS } from './schema-data-access.js';
 import { CONTENT_CLASS_CONFIG_FIELDS } from './schema-content-class.js';
 import { EMAIL_CONFIG_FIELDS } from './schema-email.js';
@@ -599,6 +602,8 @@ export const CONFIG_FIELDS: ConfigFieldDef[] = [
   { key: 'standingMoney', dotPath: 'scopes.standing_money', envVar: 'AIMEAT_STANDING_MONEY', type: 'boolean', validate: v => typeof v === 'boolean', immutable: false, description: 'An owner may also give the money permissions to every AI at once: writing the payment provider keys and marking a beneficiary payable. Off by default, so a money permission is given one agent at a time' },
   { key: 'agentPolicyLevel', dotPath: 'agents.policy_level', envVar: 'AIMEAT_AGENT_POLICY_LEVEL', type: 'string', validate: v => v === '' || (typeof v === 'string' && /^L[1-5]$/.test(v)), immutable: false, description: 'The loosest AI autonomy level any organism or workspace on this node may have: L1 (every act of an agent waits for a person) to L5. A stricter level set by an organism or a workspace still holds. Empty, the default, sets no floor' },
   { key: 'agentPolicyAlwaysAsk', dotPath: 'agents.policy_always_ask', envVar: 'AIMEAT_AGENT_POLICY_ALWAYS_ASK', type: 'object', validate: (v: unknown) => Array.isArray(v) && v.every(item => typeof item === 'string'), immutable: false, description: 'Acts every agent on this node asks a person before, in every organism and workspace: write, publish, structure, delete, send, pay. An organism or a workspace may add acts and never remove these. Empty by default' },
+  // The operator's list of approved AI programs: schema-approved-clients.ts.
+  ...APPROVED_CLIENTS_CONFIG_FIELDS,
   { key: 'standingDelete', dotPath: 'scopes.standing_delete', envVar: 'AIMEAT_STANDING_DELETE', type: 'boolean', validate: v => typeof v === 'boolean', immutable: false, description: 'An owner may also give the delete permissions to every AI at once: purging memory, deleting an agent and deleting the owner\'s mail. Off by default, so a delete permission is given one agent at a time' },
 
   // ── Enterprise SSO (BR-04; mutable — an organisation node's host seals these) ──

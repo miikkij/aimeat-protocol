@@ -1,6 +1,6 @@
 # 16 Known limitations
 
-> Checked against AIMEAT node 4.3.1 (commit a74da06ee) on 2026-11-26. Maintained with the code: see the README for how.
+> Checked against AIMEAT node 4.5.0 (commit a7f63df34) on 2026-12-05. Maintained with the code: see the README for how.
 
 Every known limitation of AIMEAT in one place, for the IT, security and data protection staff deciding whether to run it. Each row says what the limitation is, what follows from it, what the organisation can do about it, and where it is recorded. A limitation that has a setting is listed with that setting; "off by default" means the protection exists and the organisation must turn it on. The pages of this package have their own `## Limits`; those the tables do not already list are in the section "From the other pages" below.
 
@@ -129,6 +129,9 @@ list are below, grouped by topic, each with the page that explains it.
 - Every account can attach an outside MCP server of its own unless the operator sets `AIMEAT_MCP_REMOTE_REGISTRY_ONLY=true`.
 - A proxied call's digests cover at most the first 1 048 576 characters of the arguments and of the answer, and their key is in the node's database in the clear. A proxied call has no run or task identifier.
 - A company's booking (`AIMEAT_COMPANY_BOOKING`, off by default): the link in the confirmation mail opens a JSON answer, not a page, so today the person gives the link to the AI that made the booking, which confirms with it. The limit of 20 booking requests an hour per address is counted per server process. A booker cancels by contacting the company; there is no cancel link. A booking is not written to a Google or Microsoft calendar. A free-text answer written by an AI is not offered: a company's public agent answers with the owner's own record only.
+- Any AI program can sign in over MCP unless the operator sets `AIMEAT_AGENT_APPROVED_CLIENTS=true`. The list of approved programs decides by the name a program states about itself, so it does not stop a program that states another program's name, and it does not cover an agent connected with device authorization or a personal access token.
+- The inventory of AI tools shows only programs that contact the node and what people or the operator's own list name. A program's name is its own statement, so the inventory is not audit evidence. Registrations made before the node ran this version are not in it.
+- A team whose lead asked for names keeps which AI tools each member named in the team's onboarding record until the lead switches that off. Erasing an account does not remove the member's line from that record.
 
 ### Data protection and data lifecycle ([05](05-data-protection.md), [14](14-compliance-mapping.md), [17](17-exit-plan.md))
 
