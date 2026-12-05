@@ -484,7 +484,7 @@
         "aimeat/src/services/refinery/pipeline.ts",
         "aimeat/src/routes/outbound.ts"
       ],
-      "digest": "sha256:059e43762a3bb0989d414ed0"
+      "digest": "sha256:44e569c584f8b3bd91cf5d1a"
     },
     "node:aimeat-data-ownership": {
       "reviewedOn": "2026-12-05",
@@ -498,7 +498,7 @@
         "aimeat/src/services/archive.ts",
         "aimeat/src/mcp/organisms.ts"
       ],
-      "digest": "sha256:dcc422dbf5add3170e415faa",
+      "digest": "sha256:4bad0950e270277be6084028",
       "note": "aimeat/src/mcp/organisms.ts because the skill says leaving through aimeat_organism_leave leaves the agents and roles behind; re-read when that changes."
     },
     "node:aimeat-mcp-servers": {
@@ -998,7 +998,7 @@
     "node:aimeat-data-ownership": {
       "aimeat/src/routes/memory/bulk.ts": "af2e81f44094b636",
       "aimeat/src/routes/memory/key.ts": "bf3cfef1d609da32",
-      "aimeat/src/services/memory/bin.ts": "9806d39c534392a4",
+      "aimeat/src/services/memory/bin.ts": "dc34e5264bd9a63a",
       "aimeat/src/routes/memory-hands.ts": "f1a6339a62d0a7d3",
       "aimeat/src/routes/owners/export.ts": "d696d107f043c4e5",
       "aimeat/src/services/owner/erasure.ts": "3d95cf6c3686c938",
@@ -1033,7 +1033,7 @@
       "aimeat/src/commerce/app-tool-catalog.ts": "997e99370b2cfc6c",
       "aimeat/src/services/extension/ctx-contract.ts": "6973701eb530399c",
       "aimeat/src/services/connect-tunnel/push.ts": "b828b403c0ce83a5",
-      "aimeat/src/services/workspace-rows/row-service.ts": "691aed8f6c6fbe77",
+      "aimeat/src/services/workspace-rows/row-service.ts": "33491f7907c370ed",
       "aimeat/src/services/refinery/pipeline.ts": "b91d4de89456baf3",
       "aimeat/src/routes/outbound.ts": "bdb77e334bc4bd61"
     },

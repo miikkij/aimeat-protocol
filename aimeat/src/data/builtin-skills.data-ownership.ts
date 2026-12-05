@@ -27,6 +27,8 @@
  * @structure DATA_OWNERSHIP_SKILL_ENTRY
  * @usage import { DATA_OWNERSHIP_SKILL_ENTRY } from './builtin-skills.data-ownership.js';
  * @version-history
+ *   v1.3.6 — 2026-12-06 — Section 4: a delete of something that is not there asks no lead (services/memory/bin.ts,
+ *     services/workspace-rows/row-service.ts, services/workspace/records-delete-op.ts).
  *   v1.3.5 — 2026-12-05 — Section 6: leaving an organism ends a person's place in its groups and holds a
  *     workspace workflow's step given to them; erasure removes their name from the organisms' groups and
  *     every directory group (services/owner/erasure.ts step organism_groups).
@@ -357,7 +359,8 @@ for waits for one of the team's leads while the team's approval gate is on, whic
 You get \`TEAM_APPROVAL_REQUIRED\` with the approval's id and where a lead decides it, and nothing is
 deleted. Tell the person; after a lead approves, make the same call again with the same input, and
 it runs. \`TEAM_APPROVAL_DECLINED\` means a lead said no. The person who deletes it themselves is
-never held.
+never held. A delete of something that is not there is answered as not found, or with nothing to
+delete, and no lead is asked.
 
 ## 5. How knowledge goes stale here
 

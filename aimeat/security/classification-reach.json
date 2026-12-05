@@ -2763,11 +2763,11 @@
     },
     "src/services/organism/gate.ts": {
       "reads": {
-        "listMemoryKeysByPrefix": 1,
+        "listMemoryKeysByPrefix": 3,
         "listAllMemory": 3,
         "getMemoryByKeysAnyOwner": 3
       },
-      "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: The manifest for gate policy, decision-log pruning, the publish state machine, and registry and manifest indexes."
+      "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: The manifest for gate policy, decision-log pruning, the publish state machine, and registry and manifest indexes. 2026-12-06: draftedInstances and reopenRefusal read keys only (no value) to decide whether a publish or a reopen can happen before an approval is filed; they show and send nothing."
     },
     "src/services/organism/readme.ts": {
       "reads": {
@@ -3682,9 +3682,9 @@
     "src/services/workspace-rows/row-service.ts": {
       "reads": {
         "listWorkspaceRows": 1,
-        "getWorkspaceRow": 1
+        "getWorkspaceRow": 2
       },
-      "why": "A classification loader (TARGET-082 V1): it loads and passes the reader it takes; every caller hands it one."
+      "why": "A classification loader (TARGET-082 V1): it loads and passes the reader it takes; every caller hands it one. 2026-12-06: deleteRow reads the row only to know it exists before the team approval gate; nothing of it is shown or sent."
     },
     "src/services/workspace/access-decision.ts": {
       "reads": {
@@ -3802,9 +3802,10 @@
     },
     "src/services/workspace/write.ts": {
       "reads": {
-        "listAllMemory": 3
+        "listAllMemory": 3,
+        "listMemoryKeysByPrefix": 1
       },
-      "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: Write and edit paths only, and a delete scan. 2026-11-03: the third reads the workspace's shared fingerprint rows after a document's delete, to remove the one whose document is gone; it shows and sends nothing."
+      "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: Write and edit paths only, and a delete scan. 2026-11-03: the third reads the workspace's shared fingerprint rows after a document's delete, to remove the one whose document is gone; it shows and sends nothing. 2026-12-06: workspaceInstanceHasRows reads keys only (no value) to know a delete has something to remove before the team approval gate."
     },
     "src/services/write-guards.ts": {
       "reads": {
