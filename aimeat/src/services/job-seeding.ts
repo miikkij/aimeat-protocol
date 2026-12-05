@@ -13,6 +13,7 @@
  *   - coreJobSeedContent(job): the fields the seed owns and compares
  *
  * @version-history
+ *   2026-12-05 — Seed core:company-booking-retention (hourly at :37).
  *   2026-12-01 — Seed core:app-domains-sweep (every ten minutes).
  *   2026-11-21 — Seeded through seedStamped: a cron changed here reaches every node whose job nobody
  *     changed. Until now seeding was create-if-absent, so a changed cron did nothing to an existing node.
@@ -105,6 +106,9 @@ export async function seedCoreScheduledJobs(config: AimeatConfig, storage: Stora
     // Visitor conversations of public intake forms deleted on the retention date the form promised.
     // Hourly at :50; a node with no intake form reads one indexed query and stops.
     { id: 'core:intake-thread-retention', name: 'Intake Conversation Retention', coreHandler: 'intake-thread-retention', cron: '50 * * * *' },
+    // A company's bookings past their retention time: the booker's name and email removed, declined
+    // and cancelled ones removed. Hourly at :37; a node with no booking reads one prefix and stops.
+    { id: 'core:company-booking-retention', name: 'Company Booking Retention', coreHandler: 'company-booking-retention', cron: '37 * * * *' },
     // Operator storage-growth telemetry: capture a per-table row-count snapshot every hour.
     { id: 'core:storage-stats-snapshot', name: 'Storage Stats Snapshot', coreHandler: 'storage-stats-snapshot', cron: '0 * * * *' },
     // The compliance report for the month that just ended. 04:00 on the first, after the nightly

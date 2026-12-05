@@ -15,6 +15,9 @@
  *            The operator CRUD lives in subdomain-admin.ts.
  * @usage app.use(subdomainServeRouter(config, storage)); // BEFORE bootstrapRouter
  * @version-history
+ *   v1.44.0 — 2026-12-05 — A company origin answers /llms.txt and /.well-known/agent-card.json from the
+ *     company's public facts (routes/company/public.ts registerCompanyOriginDocs); both fell through to
+ *     the node's own documents.
  *   v1.43.0 — 2026-12-01 — The served app's canonical address, og:url and discovery block name its
  *     primary own address when it has one (services/app-domains/).
  *   v1.42.0 — 2026-11-28 — The app, its draft preview and the portfolio pages pass `badgeSite` (this
@@ -190,6 +193,7 @@ import type { Storage, AppRecord } from '../storage/interface.js';
 import { error } from '../middleware/envelope.js';
 import { sendNotFound } from '../middleware/not-found-page.js';
 import { readCompanyPortfolioPage } from '../services/company/company-portfolio.js';
+import { registerCompanyOriginDocs } from './company/public.js';
 import {
   loadServedProvenance, setProvenanceHeaders, type ServedProvenance,
 } from '../services/ai/provenance-marks.js';
@@ -491,6 +495,8 @@ export function subdomainServeRouter(config: AimeatConfig, storage: Storage): Ro
   // eslint-disable-next-line aimeat/no-silent-catch -- no apex frame-ancestor
   try { apexOrigin = new URL(config.baseUrl).origin; } catch { /* no apex frame-ancestor */ }
   const csp = appCsp(apexOrigin);
+  // A company origin's own llms.txt and agent card, from its public facts (routes/company/public.ts).
+  registerCompanyOriginDocs(router, config, storage);
   router.use(countApexDocs(config, storage)); // the node's own llms.txt, AGENTS.md, MCP card, UCP profile
 
   router.get('/', async (req: Request, res: Response, next) => {

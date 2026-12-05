@@ -57779,7 +57779,10 @@ paths:
         share does not open and nothing in any other format. The calendar format is rate-limited per
         client IP (120 fetches in 15 minutes). When the share opens the whole space and the space
         holds no published record yet, the calendar format answers an empty calendar (200) where the
-        JSON read answers 404: a person subscribes before their first event.
+        JSON read answers 404: a person subscribes before their first event. The calendar format
+        also serves a ROW space, when the share lists that space by name in `spaces`: its rows are
+        events when they carry the same fields (a company's bookings are such rows). A share of the
+        whole workspace opens no row space, and no other format reads a row.
       tags: [Organisms]
       parameters:
         - { name: id, in: path, required: true, schema: { type: string }, description: Organism ID }
@@ -95059,6 +95062,381 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+  /v1/companies/{id}/public:
+    get:
+      operationId: getCompanyPublic
+      tags: [Companies]
+      summary: A company's public side as its owner sees it
+      description: >-
+        The public facts as stored (`facts`, null when none were written) with the record's
+        visibility, the booking settings, what this node has switched on (`node.facts`,
+        `node.booking`, `node.mail`), the address anyone reads the facts at (`public_url`) and the
+        memory key of the facts record (`company.public.<slug>`). Needs company:read. Another
+        account's company answers 404.
+      security: [{ BearerAuth: [] }]
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      responses:
+        '200': { $ref: '#/components/responses/AimeatSuccess' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    put:
+      operationId: setCompanyPublic
+      tags: [Companies]
+      summary: Write a company's public facts and its booking settings
+      description: >-
+        `public_facts` replaces the company's public facts whole: one public memory record in the owner's
+        namespace, `company.public.<slug>`, written through the node's memory write (size ceiling,
+        quota, provenance). A field the schema does not know, a bookable service with no
+        `duration_minutes` and a window that closes before it opens answer 400 INVALID_PUBLIC_FACTS
+        naming each field. On a node that asks the owner before something becomes public, a write by
+        an agent or an app answers 202 with `publish_request` and the record stays at the level it
+        had. `booking` changes the booking settings, which the node keeps outside the owner's memory;
+        only the fields sent change. `enabled: true` needs `workspace` (a row space of an organism
+        workspace the owner reads): without one the answer is 409 BOOKING_NEEDS_WORKSPACE with the
+        manifest to create, and a workspace the owner cannot use is 409 BOOKING_WORKSPACE_REFUSED
+        with the row service's reason. Needs company:write.
+      security: [{ BearerAuth: [] }]
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              description: public_facts, booking, or both.
+              properties:
+                public_facts:
+                  type: object
+                  description: The public facts, whole.
+                  required: [time_zone, opening_hours]
+                  properties:
+                    time_zone: { type: string, maxLength: 64, description: 'An IANA time zone, e.g. Europe/Helsinki.' }
+                    description: { type: string, maxLength: 1000 }
+                    contact:
+                      type: object
+                      properties:
+                        email: { type: string, maxLength: 200 }
+                        phone: { type: string, maxLength: 40 }
+                        address: { type: string, maxLength: 300 }
+                        website: { type: string, maxLength: 300 }
+                    opening_hours:
+                      type: object
+                      description: 'Per weekday (mon … sun) a list of windows { from: "09:00", to: "17:00" }, at most six a day; `to` may be 24:00. A weekday left out is closed.'
+                    closed_dates: { type: array, maxItems: 366, items: { type: string, description: YYYY-MM-DD } }
+                    services:
+                      type: array
+                      maxItems: 100
+                      items:
+                        type: object
+                        required: [id, name]
+                        properties:
+                          id: { type: string, maxLength: 40, description: "Lowercase letters, digits and hyphens." }
+                          name: { type: string, maxLength: 120 }
+                          description: { type: string, maxLength: 500 }
+                          duration_minutes: { type: integer, minimum: 5, maximum: 480 }
+                          price:
+                            type: object
+                            required: [amount, currency]
+                            properties:
+                              amount: { type: number, minimum: 0 }
+                              currency: { type: string, description: 'Three capital letters, e.g. EUR.' }
+                              unit: { type: string, maxLength: 40 }
+                              vat_included: { type: boolean }
+                          bookable: { type: boolean, description: Needs duration_minutes. }
+                    faq:
+                      type: array
+                      maxItems: 50
+                      items: { type: object, required: [q, a], properties: { q: { type: string, maxLength: 300 }, a: { type: string, maxLength: 1500 } } }
+                    languages: { type: array, maxItems: 10, items: { type: string } }
+                booking:
+                  type: object
+                  description: The booking settings; only the fields sent change.
+                  properties:
+                    enabled: { type: boolean }
+                    approval: { type: string, enum: [auto, owner], description: 'auto: a confirmed booking is accepted at once. owner: it waits for the owner.' }
+                    workspace:
+                      type: object
+                      nullable: true
+                      required: [organism_id, ws, space]
+                      properties:
+                        organism_id: { type: string, maxLength: 80 }
+                        ws: { type: string, maxLength: 80 }
+                        space: { type: string, maxLength: 120 }
+                    min_notice_minutes: { type: integer, minimum: 0, maximum: 43200 }
+                    max_days_ahead: { type: integer, minimum: 1, maximum: 365 }
+                    slot_step_minutes: { type: integer, minimum: 5, maximum: 240 }
+      responses:
+        '200': { $ref: '#/components/responses/AimeatSuccess' }
+        '202': { $ref: '#/components/responses/PublishRequested' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /v1/companies/{id}/bookings:
+    get:
+      operationId: listCompanyBookings
+      tags: [Companies]
+      summary: A company's bookings, with each booker's name and email
+      description: >-
+        The rows of the company's booking row space between `from` and `to` (ISO 8601; by default
+        from one day ago to the furthest bookable day), earliest first, at most `limit` (100 by
+        default, 200 at most). Each booking carries `booker` (`name`, `email`) while the contact is
+        kept, and null after its retention time. The one read of a booker's email: it is never in
+        the workspace row or in a public answer. Needs company:read; another account's company
+        answers 404, and a company with no booking workspace 409 BOOKING_NOT_SET_UP.
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - { name: from, in: query, schema: { type: string, format: date-time } }
+        - { name: to, in: query, schema: { type: string, format: date-time } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 200 } }
+      responses:
+        '200': { $ref: '#/components/responses/AimeatSuccess' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /v1/companies/{id}/bookings/{bookingId}/decision:
+    post:
+      operationId: decideCompanyBooking
+      tags: [Companies]
+      summary: Accept, decline or cancel one booking
+      description: >-
+        `accept` and `decline` answer a booking that waits for the owner (`requested`); `cancel`
+        ends a requested or confirmed one. A booking in another state answers 409 INVALID_STATE. The
+        booker is told by email, with `message` as the owner's own words, and `booker_told` says
+        whether the mail left. A declined or cancelled time is free again. Needs company:write.
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - { name: bookingId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [decision]
+              properties:
+                decision: { type: string, enum: [accept, decline, cancel] }
+                message: { type: string, maxLength: 1000 }
+      responses:
+        '200': { $ref: '#/components/responses/AimeatSuccess' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /v1/public/companies/{slug}:
+    get:
+      operationId: getPublicCompanyFacts
+      tags: [Companies]
+      summary: A company's public facts, with no sign-in
+      description: >-
+        What the company tells anyone: opening hours in its time zone, services and prices, contact
+        details, frequent questions, and whether it takes bookings (`company.booking`, read from the
+        company's settings and this node's switch). The answer is the owner's public record read
+        through its schema: no AI model is called, nothing is written, and a field outside the
+        schema is never served. `format=md` answers the same facts as Markdown. 503 FEATURE_DISABLED
+        while the operator has `features.company_public` off (the default); 404 for a company with no
+        public facts. When the owner's AI wrote the facts, the answer carries the AI-provenance
+        headers of that record.
+      security: []
+      parameters:
+        - { name: slug, in: path, required: true, schema: { type: string } }
+        - { name: format, in: query, schema: { type: string, enum: [md] } }
+      responses:
+        '200': { $ref: '#/components/responses/AimeatSuccess' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '503': { $ref: '#/components/responses/FeatureDisabled' }
+  /v1/public/companies/{slug}/llms.txt:
+    get:
+      operationId: getPublicCompanyLlmsTxt
+      tags: [Companies]
+      summary: A company's public facts as llms.txt
+      description: The same facts as plain text. The company's own address serves it at /llms.txt.
+      security: []
+      parameters: [{ name: slug, in: path, required: true, schema: { type: string } }]
+      responses:
+        '200':
+          description: The facts as text/plain.
+          content:
+            text/plain: { schema: { type: string } }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/FeatureDisabled' }
+  /v1/public/companies/{slug}/agent-card.json:
+    get:
+      operationId: getPublicCompanyAgentCard
+      tags: [Companies, A2A]
+      summary: A company's public agent as an A2A Agent Card
+      description: >-
+        An A2A 1.0 Agent Card that says what the public facts say and names one interface,
+        `/v1/public/companies/{slug}/a2a`. Its skill `public-facts` is always there; `booking` is
+        there when the company takes bookings, and names the two REST addresses that book. The
+        company's own address serves the card at /.well-known/agent-card.json.
+      security: []
+      parameters: [{ name: slug, in: path, required: true, schema: { type: string } }]
+      responses:
+        '200':
+          description: The Agent Card (not the AIMEAT envelope).
+          content:
+            application/json: { schema: { type: object } }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/FeatureDisabled' }
+  /v1/public/companies/{slug}/a2a:
+    post:
+      operationId: publicCompanyA2aJsonRpc
+      tags: [Companies, A2A]
+      summary: The A2A JSON-RPC interface of a company's public agent
+      description: >-
+        The interface the company's Agent Card names (A2A 1.0, and 0.3 through the `A2A-Version`
+        header). Any `SendMessage` gets one message back: a text part with the facts and a data part
+        `{ company }`. No model is called, the caller's message is not read beyond being well
+        formed, and nothing is stored. It keeps no tasks and offers no tool: `GetTask` and
+        `CancelTask` answer TaskNotFound, `ListTasks` an empty list, and streaming and push are
+        refused. Booking is not done here. Body and answer are JSON-RPC 2.0, not the AIMEAT envelope.
+      security: []
+      parameters: [{ name: slug, in: path, required: true, schema: { type: string } }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [jsonrpc, method]
+              properties:
+                jsonrpc: { type: string, enum: ['2.0'] }
+                id: {}
+                method: { type: string }
+                params: { type: object }
+      responses:
+        '200':
+          description: A JSON-RPC 2.0 answer.
+          content:
+            application/json: { schema: { type: object } }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/FeatureDisabled' }
+  /v1/public/companies/{slug}/slots:
+    get:
+      operationId: listPublicCompanySlots
+      tags: [Companies]
+      summary: The free times of a bookable service
+      description: >-
+        Every start that can be booked between two dates of the company's calendar (at most 31
+        days, 500 starts; `more_from` names the day to ask on from). A start is offered every
+        `slot_step_minutes` from each opening window's start, as long as the service's duration fits
+        and no booked time meets it, not sooner than the company's notice time and not further ahead
+        than it takes bookings for. Each slot has `start` and `end` (instants) and `local_start`
+        (the company's clock). 503 FEATURE_DISABLED while `features.company_booking` is off; 404
+        BOOKING_NOT_OFFERED for a company that takes no bookings, SERVICE_NOT_BOOKABLE with the
+        bookable services otherwise.
+      security: []
+      parameters:
+        - { name: slug, in: path, required: true, schema: { type: string } }
+        - { name: service, in: query, required: true, schema: { type: string } }
+        - { name: from, in: query, schema: { type: string, format: date }, description: Default today. }
+        - { name: to, in: query, schema: { type: string, format: date }, description: Default six days after from. }
+      responses:
+        '200': { $ref: '#/components/responses/AimeatSuccess' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '503': { $ref: '#/components/responses/FeatureDisabled' }
+  /v1/public/companies/{slug}/bookings:
+    post:
+      operationId: requestPublicCompanyBooking
+      tags: [Companies]
+      summary: Ask for a booking, with no account
+      description: >-
+        A person with no account asks for one free time of a bookable service. The node checks the
+        service, the time and the limits, keeps the request as a one-time value sealed under a
+        32-byte token, and mails a confirmation link to `email`. Nothing is written into the
+        company owner's memory or workspace and the time is not held until the link is opened; a
+        request nobody confirms is deleted after `features.company_booking_hold_minutes` (default 30).
+        The answer never carries the token. Refusals: 409 SLOT_TAKEN for a booked time; 422
+        OUTSIDE_OPENING_HOURS for a time that is not on the list of free times, TOO_SOON,
+        TOO_FAR_AHEAD; 404 SERVICE_NOT_BOOKABLE and BOOKING_NOT_OFFERED; 429 TOO_MANY_REQUESTS past
+        20 requests an hour per address, 60 an hour per company or 5 a day per email address; 503
+        FEATURE_DISABLED while `features.company_booking` is off, MAIL_NOT_CONFIGURED on a node that
+        sends no mail; 502 MAIL_NOT_SENT when the mail did not leave, and then nothing was kept.
+      security: []
+      parameters: [{ name: slug, in: path, required: true, schema: { type: string } }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [service_id, start, name, email]
+              properties:
+                service_id: { type: string, maxLength: 40 }
+                start: { type: string, maxLength: 40, description: 'A `start` from the list of free times (an instant), or a wall time in the company''s time zone such as 2026-12-10T10:00.' }
+                name: { type: string, maxLength: 120, description: "The booker's name, which the company sees." }
+                email: { type: string, maxLength: 254, description: "Where the confirmation link goes. Only the company's owner reads it." }
+                note: { type: string, maxLength: 500 }
+                locale: { type: string, maxLength: 10, description: 'The language of the mails: en, fi or es.' }
+      responses:
+        '202':
+          description: 'The link was mailed: { status: "confirmation_sent", start, end, expires_at, … }.'
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '503': { $ref: '#/components/responses/FeatureDisabled' }
+  /v1/public/bookings/confirm:
+    get:
+      operationId: describePublicBookingLink
+      tags: [Companies]
+      summary: What a booking's confirmation link opens
+      description: >-
+        The address in the confirmation mail. A GET confirms nothing, so a mail scanner that opens
+        the link changes nothing: it answers the waiting booking's company, service and time, with
+        no name and no email. 404 LINK_NOT_VALID for a token that opens nothing, a used one and an
+        expired one alike.
+      security: []
+      parameters: [{ name: token, in: query, required: true, schema: { type: string } }]
+      responses:
+        '200': { $ref: '#/components/responses/AimeatSuccess' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/FeatureDisabled' }
+    post:
+      operationId: confirmPublicBooking
+      tags: [Companies]
+      summary: Confirm a booking with the mailed token
+      description: >-
+        The token from the confirmation mail is the credential (credential kind `booking-link`): it
+        opens the one request stored under it and works once. Under a lock per company the time is
+        checked again against the opening hours and the times booked since, and one row is appended
+        to the company's booking row space: `confirmed` when the company accepts at once,
+        `requested` when the owner decides. The booker is mailed and the owner notified. An overlap
+        is refused here with 409 SLOT_TAKEN. 404 LINK_NOT_VALID for a token that opens nothing; 503
+        BOOKING_NOT_AVAILABLE when the owner's workspace refuses the row.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [token]
+              properties:
+                token: { type: string, minLength: 20, maxLength: 100 }
+      responses:
+        '201':
+          description: 'The booking is stored: { booking_id, status, service, start, end, … }.'
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+        '503': { $ref: '#/components/responses/FeatureDisabled' }
   /v1/companies/{id}/open:
     post:
       operationId: openCompanyFrontPage

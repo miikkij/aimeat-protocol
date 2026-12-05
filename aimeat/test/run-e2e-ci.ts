@@ -12,6 +12,8 @@
  *   node --import tsx test/run-e2e-ci.ts --guards --production-settings   (the guard tier's lane)
  *   node --import tsx test/run-e2e-ci.ts --purpose --production-settings  (the purpose tier, same lane)
  * @version-history
+ *   2026-12-05 -- e2e-company-public.ts and e2e-booking.ts join the list (not the guard tier): a company's
+ *     public facts and appointment booking, each on its own node (NextGen 2026-12 #7).
  *   2026-12-05 -- e2e-workflows-mcp-tools.ts joins the list (not the guard tier): the workflow tools over the node
  *     MCP, moved out of e2e-workflows.ts.
  *   2026-12-05 -- e2e-sandbox-demos.ts joins the list (not the guard tier): every demo `pnpm sandbox --demo`
@@ -1656,6 +1658,10 @@ const ALL_SUITES = [
     'test/e2e-exchange-datapackage.ts',
     // An app's own users as outside parties: the setting, signup by mail, data isolation, the roster (plan doc-mvwxcas3dom3, D4). Runs its own node with mail on.
     'test/e2e-app-parties.ts',
+    // A company's public facts with no sign-in: JSON, Markdown, llms.txt, the A2A card and its interface, the switch (NextGen 2026-12 #7). Runs its own node (28905).
+    'test/e2e-company-public.ts',
+    // Appointment booking with no account: free times, the mailed link, the row, overlap at write time, limits (NextGen 2026-12 #7). Runs its own node with mail on (28907).
+    'test/e2e-booking.ts',
     // A person registered to an app as a member AIMEAT.iam reads: members/me and the app's IAM extension with the app's sign-in, every refusal, stop and resume (WP9d). Runs its own node with mail on (28572).
     'test/e2e-iam-parties.ts',
     // CSMs: the owner prefix, visibility on every read, versions with a stale-version refusal, the draft, csm:write (developer ruling 2026-11-07).

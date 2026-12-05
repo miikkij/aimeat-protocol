@@ -329,3 +329,10 @@ newest at the top.
   for everyone, and *digest* / *tiiviste* / *huella* for the short value kept of what a call sent and
   answered. *Tiiviste* is the word the transparency page already uses for a SHA-256 value, and
   *huella* the word the refusal log uses for a credential's digest. No cold reader has read them yet.
+- **2026-12-05**: three words for a company's public agent and booking
+  (wish-yrityksen-julkinen-agentti-ja-ajanvaraus), in `terms-data-and-files.md`: *public company
+  facts* / *yrityksen julkiset tiedot* / *datos públicos de la empresa*, *booking* / *varaus* /
+  *reserva* (the act of taking bookings is *ajanvaraus*), and *booker* / *varaaja* / *quien reserva*.
+  Used in the four operator settings (`cfg_features_company_*`), the booking mails
+  (`companyBooking.mail.*`) and the owner's two notifications (`notiftext.company_booking_*`). No
+  cold reader has read them yet.

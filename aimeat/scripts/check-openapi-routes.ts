@@ -25,6 +25,7 @@
  * @structure norm · contractPairs · codePairs · NOT_API · DECLARED_ELSEWHERE · main
  * @usage pnpm check:openapi-routes   (add --list to print every pair the code declares)
  * @version-history
+ *   v1.0.13 — 2026-12-05 — POST /v1/public/companies/{}/a2a is declared in routes/company/public.ts with router.use.
  *   v1.0.12 — 2026-12-05 — GET and POST /v1/scim/v2/{}/Groups declared by the same SCIM sub-router as /Users.
  *   v1.0.11 — 2026-12-02 — GET /css/bundle/{} answered as a static asset (the shell's joined stylesheets).
  *   v1.0.10 — 2026-11-22 — GET /app-catalog.html leaves NOT_API: the route is removed.
@@ -116,6 +117,7 @@ const DECLARED_ELSEWHERE: Record<string, string> = {
     'GET /v1/a2a/{}/{}/agent-card.json': 'routes/a2a.ts mounts it with router.use, because the A2A SDK handler is an Express app of its own.',
     'POST /v1/a2a/{}/{}': 'routes/a2a.ts mounts the A2A JSON-RPC handler with router.use for the same reason.',
     'POST /v1/a2a/directory': 'routes/a2a.ts mounts the directory JSON-RPC handler with router.use, as it does for one agent.',
+    'POST /v1/public/companies/{}/a2a': 'routes/company/public.ts mounts a company\'s JSON-RPC handler with router.use, as routes/a2a.ts does for the directory.',
     'GET /v1/connect/tunnel': 'A WebSocket upgrade, registered on the HTTP server in index-start.ts, not on a router.',
     'GET /v1/schemas/ai-provenance/v1.json': 'routes/ai-provenance.ts declares it through the constant AI_PROVENANCE_SCHEMA_PATH, so the path is not a literal at the call.',
     'GET /v1/scim/v2/{}/Users': 'routes/scim.ts mounts a sub-router under /v1/scim/v2/:id with router.use; the SCIM paths are declared relative to it.',

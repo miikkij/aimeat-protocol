@@ -12,6 +12,9 @@
  *     (services/organism/agent-policy-set.ts).
  *   2026-11-21 — PUT /v1/organisms/:id/workspace takes expected_version, the manifest version the
  *     caller read: another version answers 409 VERSION_CONFLICT and nothing is written.
+ *   2026-12-05 — GET …/workspace/public/records?format=ics also serves a ROW space the share names in
+ *     `spaces` (services/workspace/rows-calendar.ts): a company's bookings as a calendar feed. No other
+ *     format reads a row, and a share of the whole workspace opens no row space.
  *   2026-11-20 — PUT /v1/organisms/:id/workspace takes a pinned app named without `.html` (services/app/app-ref-inputs.ts).
  *   2026-11-15 — DELETE /v1/organisms/:id/workspace asks the team approval gate (services/team/action-gate.ts, T7).
  *   2026-11-14 — PUT /v1/organisms/:id/workspace asks requireMember, the role aimeat_workspace_update
@@ -113,6 +116,7 @@ import { servePublicDocs } from '../../services/page/frame.js';
 import { markPageOpened, markPagesOpened } from '../../services/workspace/opened.js';
 import { generateShareToken, shareTokenVersionOf, SHARE_TOKEN_TTL_SECONDS } from '../../services/share/token.js';
 import { recordsToIcs, icsKeyMatches } from '../../services/calendar-feed.js';
+import { sharedRowSpace, rowSpaceIcs } from '../../services/workspace/rows-calendar.js';
 import { updateWorkspaceMeta, WorkspaceMetaError, workspaceMetaReader } from '../../services/workspace/meta.js';
 import { provisionWorkspace, WorkspaceProvisionError } from '../../services/workspace/provision.js';
 import { deriveWorkspaceEvents } from '../../services/workspace/enrichment.js';
@@ -576,6 +580,17 @@ export function registerOrganismWorkspaceOpsRoutes(router: Router, config: Aimea
     if (!organism || !ws) { res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'Not found')); return; }
     if (asIcs && !space) { res.status(400).json(error(config.nodeId, 'INVALID_INPUT', 'format=ics takes one space: add space=<the records space that holds the events>')); return; }
     const share = await readShareMeta(id, ws);
+    // A row space the share names is a calendar too (services/workspace/rows-calendar.ts): the same
+    // access mode and feed key, then its rows as events. Only this format reads a row.
+    const rowSpace = asIcs && space ? await sharedRowSpace({ storage, config }, id, ws, space, share) : null;
+    if (rowSpace) {
+      const refused = icsKeyMatches(share.icsKeyHash, req.query.key) ? null : await shareGateDenied(req, organism, id, ws, share);
+      if (refused) { res.status(refused.code === 'SHARE_MEMBERS_ONLY' ? 403 : 401).json(error(config.nodeId, refused.code, refused.message)); return; }
+      const feed = await rowSpaceIcs({ storage, config }, id, ws, rowSpace, readerFor({ storage, config }, req.auth), (await findWsEntry(id, ws))?.name);
+      res.set({ 'Cache-Control': 'private, max-age=300', 'Referrer-Policy': 'no-referrer', 'X-Calendar-Events': String(feed.events), 'X-Calendar-Skipped': String(feed.skipped) });
+      res.type('text/calendar; charset=utf-8').send(feed.ics);
+      return;
+    }
     const found = await collectPublicRecords(id, ws, share, space ? { space } : undefined);
     // A calendar with no event yet is still a calendar: when the share opens the WHOLE space the
     // feed names (the space's own setting, else the workspace's), the feed answers an empty

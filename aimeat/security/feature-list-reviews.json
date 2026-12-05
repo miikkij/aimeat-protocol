@@ -311,7 +311,7 @@
         "aimeat/src/tool-catalog/definitions/finance.ts",
         "aimeat/src/mcp/finance.ts"
       ],
-      "digest": "sha256:0cd51d68186213bff6da6e74"
+      "digest": "sha256:e00b1dfe92a48493d259d4c2"
     },
     "16. Public presence and discovery": {
       "reviewedOn": "2026-12-02",
@@ -1197,10 +1197,10 @@
     },
     "15. Bookkeeping and business": {
       "aimeat/src/routes/finance-ledger.ts": "6154a1852b8ee9c9",
-      "aimeat/src/tool-catalog/definitions/companies.ts": "1fde13836c408e73",
+      "aimeat/src/tool-catalog/definitions/companies.ts": "5756383600b6462e",
       "aimeat/src/routes/csm.ts": "50e027af290213ea",
       "aimeat/src/routes/finance.ts": "b2060e3183488937",
-      "aimeat/src/routes/companies.ts": "9799e779ff37c209",
+      "aimeat/src/routes/companies.ts": "46f63bda63f055e3",
       "aimeat/src/routes/dataproducts.ts": "2ce11cca5df59748",
       "aimeat/src/routes/catalogue-dcat.ts": "dba739a5b9104483",
       "aimeat/src/routes/odata.ts": "adb0ec05fc647d8f",

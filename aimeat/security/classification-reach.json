@@ -1442,6 +1442,24 @@
       },
       "why": "Reviewed 2026-10-20 (wish-sis-ll-n-purku-luokittelu-ja-owl), the node's own read: the owner's own contentclass.facts.<nn> shards and the text file the pipeline itself stored for an item. The item was shown to its reader by the pipeline (pipeline.ts loadItem, reader.show) before any fact or text was kept, and service.ts answers facts only to the item's own namespace or its account holder. 2026-11-02 (wish-aineiston-sormenj-lki-millaista-aineisto-on-yhdell-silm-ykse): the second getStorageFile reads the profile sections file the pipeline itself stored (contentclass-profile/<hash>.json, getProfileDetail, keys under that prefix only), on the same terms as the text file: written after reader.show and useForAi passed, answered by service.ts factsViewFor only to the item's own namespace or its account holder."
     },
+    "src/services/company-public/booking.ts": {
+      "reads": {
+        "listWorkspaceRows": 1
+      },
+      "why": "Written 2026-12-05 (NextGen 2026-12 #7), the node's own read: the start and end of the rows in a company's booking space, to compute which times are free and to refuse an overlap. The row gate runs first for the company's owner (readRows), and nothing of a row leaves the function but those two instants. A row's label or risk mark must not hide a booked time from the overlap check, which is why the reader's page is not used."
+    },
+    "src/services/company-public/facts.ts": {
+      "reads": {
+        "getMemory": 2
+      },
+      "why": "Written 2026-12-05 (NextGen 2026-12 #7). readPublicFactsRecord reads the company's facts record and passes it to presentMemory with the anonymous reader before anything is served, so a record the classification does not show to anyone is not served. readOwnFacts reads the same record for its own owner's company:read session (the owner's side, GET /v1/companies/:id/public)."
+    },
+    "src/services/company-public/retention.ts": {
+      "reads": {
+        "listAllMemoryMeta": 1
+      },
+      "why": "Written 2026-12-05 (NextGen 2026-12 #7), the node's own read: the keys of the bookers' contact records in the accounts' service namespaces, for the scheduled retention job. Keys only, no content; no memory route reads that namespace."
+    },
     "src/services/content/intake.ts": {
       "reads": {
         "getMemory": 1
@@ -3686,6 +3704,12 @@
         "getWorkspaceRow": 2
       },
       "why": "A classification loader (TARGET-082 V1): it loads and passes the reader it takes; every caller hands it one. 2026-12-06: deleteRow reads the row only to know it exists before the team approval gate; nothing of it is shown or sent."
+    },
+    "src/services/workspace/rows-calendar.ts": {
+      "reads": {
+        "listWorkspaceRows": 1
+      },
+      "why": "Written 2026-12-05 (NextGen 2026-12 #7). rowSpaceIcs lists the rows of one row space the workspace share names and hands every one of them to the caller's classification reader (reader.show with rowTarget) before any is written into the calendar feed, so a row the reader may not see is not in the feed."
     },
     "src/services/workspace/access-decision.ts": {
       "reads": {

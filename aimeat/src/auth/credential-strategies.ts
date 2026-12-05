@@ -33,6 +33,8 @@
  * @version-history
  *   v1.8.0 — 2026-12-05 — 'docsign-link' (services/docsign/email-link.ts): the one-time link of a signing
  *     request's email party; the request is the route's :id and the token the body's `token`.
+ *   v1.8.0 — 2026-12-05 — 'booking-link' (services/company-public/booking-store.ts getPending): the
+ *     one-time token of a booking's confirmation mail, in the body.
  *   v1.7.0 — 2026-12-02 — 'app-domains-task' (services/app-domains/cert-task.ts): the certificate task's
  *     bearer token, which routes/apps/app-domains.ts checked inside its own middleware.
  *   v1.6.0 — 2026-11-14 — 'secret-share-code' and 'secret-share-deposit' (services/secret-shares/): a
@@ -67,6 +69,7 @@ import { taskTokenOk } from '../services/app-domains/cert-task.js';
 import { verifyReceiverRequest, type ReceiverContext } from '../services/receivers/verify.js';
 import { verifyShareCode } from '../services/secret-shares/pickup.js';
 import { verifyDepositToken } from '../services/secret-shares/service.js';
+import { getPending, type PendingBooking } from '../services/company-public/booking-store.js';
 import { logger } from '../utils/logger.js';
 import {
     federationPeer, packageSeller, packageClaimant,
@@ -92,6 +95,8 @@ export interface CredentialPrincipals {
     'secret-share-deposit': { shareId: string };
     'app-domains-task': { task: true };
     'docsign-link': OpenedLink;
+    /** The token and the booking request it opens, as read before the handler takes it out. */
+    'booking-link': { token: string; pending: PendingBooking };
 }
 
 /** A UCP platform: the profile its UCP-Agent header names, whose keys verified the signature when one was sent. */
@@ -127,6 +132,8 @@ export interface StrategyOptions {
     'app-domains-task': { config: AimeatConfig };
     /** The request is the route's :id; the token is the body's `token`. */
     'docsign-link': { storage: Storage; config: AimeatConfig };
+    /** The token is the body's `token`. */
+    'booking-link': { config: AimeatConfig };
 }
 
 /** A principal on the request, tagged with its kind. */
@@ -330,9 +337,23 @@ const docsignLink: Strategy<'docsign-link'> = deps => async (req, res) => {
     return null;
 };
 
+/**
+ * A booking's confirmation link (services/company-public/booking-store.ts getPending, the one
+ * verifier). The answer is never cached, and every token that opens nothing answers the same 404.
+ */
+const bookingLink: Strategy<'booking-link'> = ({ config }) => async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const token = (req.body as Record<string, unknown> | undefined)?.token;
+    const pending = await getPending(token);
+    if (pending && typeof token === 'string') return { token, pending };
+    res.status(404).json(error(config.nodeId, 'LINK_NOT_VALID', 'This link is not valid any more. Ask for the booking again.'));
+    return null;
+};
+
 const STRATEGIES: { [K in CredentialKind]: Strategy<K> } = {
     'docsign-link': docsignLink,
     receiver: receiverKey,
+    'booking-link': bookingLink,
     'app-domains-task': appDomainsTask,
     'secret-share-code': secretShareCode,
     'secret-share-deposit': secretShareDeposit,

@@ -16,6 +16,8 @@
  * @usage import { CREDENTIAL_KINDS, type CredentialKind } from './credential-kinds.js';
  * @version-history
  *   v1.5.0 — 2026-12-05 — 'docsign-link': the one-time link of a signing request's email party (NextGen 2026-12 #10).
+ *   v1.5.0 — 2026-12-05 — 'booking-link': the one-time token in a booking's confirmation mail
+ *     (wish-yrityksen-julkinen-agentti-ja-ajanvaraus).
  *   v1.4.0 — 2026-12-02 — 'app-domains-task': the certificate task's bearer token on /v1/app-domains/task.
  *   v1.3.1 — 2026-11-15 — The 'party-optional' and 'federation-peer' texts say endpoint, not door.
  *   v1.3.0 — 2026-11-14 — 'secret-share-code' and 'secret-share-deposit': a secret share's pickup code
@@ -132,6 +134,14 @@ export const CREDENTIAL_KINDS = {
         credential: 'The server\'s certificate task for apps on their own domains: the bearer token set in '
             + 'app_domains.task_token, compared in constant time (services/app-domains/cert-task.ts taskTokenOk). '
             + 'No token, a wrong one and a node with no token set are the same 404.',
+        admitsNoCredential: false,
+    },
+    'booking-link': {
+        credential: 'A person with no account confirming a booking: the 32-byte one-time token from the mail the node '
+            + 'sent to the address they gave, in the body\'s `token`. It opens the one booking request stored under it '
+            + '(services/company-public/booking-store.ts getPending), which is sealed under the token and deleted on '
+            + 'first use or when its time runs out. No token, a used one, an expired one and an unknown one are the same '
+            + '404 LINK_NOT_VALID.',
         admitsNoCredential: false,
     },
 } as const satisfies Record<string, CredentialKindInfo>;

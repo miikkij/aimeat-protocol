@@ -33,6 +33,8 @@
  * @structure AGENT_CAPABILITY_SKILL_ENTRY
  * @usage import { AGENT_CAPABILITY_SKILL_ENTRY } from './builtin-skills.agent-capability.js';
  * @version-history
+ *   v1.7.6 — 2026-12-05 — The calendar example: a row space the share names is served as a feed too
+ *     (services/workspace/rows-calendar.ts), as a company's bookings are.
  *   v1.7.5 — 2026-12-05 — A workspace workflow starts one run per new row (event_row_id), a row sent again
  *     starts none (row-service.ts replacedRowIds), and the workflow-run rows start nothing.
  *   v1.7.4 — 2026-11-09 — The ctx.changed row.
@@ -323,7 +325,9 @@ definition is not that approval.
   the address with the key once, and the person pastes it into Google, Apple or Outlook calendar.
   A new key ends the old address. Whoever holds the address reads every event of the space, so
   opening a space and making a key is the person's decision: propose it, and do it only when they
-  said so.
+  said so. A row space is served as a feed too, when the share names that space in \`spaces\`: a
+  company's bookings from people with no account are such rows (\`aimeat_company_update\` with
+  \`booking\`). A share of the whole workspace opens no row space.
 - **The runtime gets no calendar tool.**
 
 ### Meeting notes from a recording

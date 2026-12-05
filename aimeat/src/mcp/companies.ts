@@ -14,6 +14,8 @@
  *   aimeat_company_list, _create, _update, _front_page, _portfolio_publish.
  * @usage import { registerCompanyTools } from './companies.js';
  * @version-history
+ *   2026-12-05 — aimeat_company_update takes public_facts, booking and booking_decision, and
+ *     aimeat_company_list takes public_for (services/company-public/): a company's public facts and bookings.
  *   2026-12-05 — aimeat_company_create and aimeat_company_update take peppol_id (the Peppol participant id).
  *   2026-10-20 — Imports the MCP SDK v2 packages (@modelcontextprotocol/server, /node, /client) in place of @modelcontextprotocol/sdk, through the official codemod (SDK v2 migration step 4b).
  *   2026-10-20 — Tools register with mcp.registerTool(name, { description, inputSchema, annotations }, handler), the form the MCP SDK v2 keeps (plan doc-mvguy322f9se, step 3). No behaviour change.
@@ -54,6 +56,9 @@ import { zodShapeFor } from '../tool-catalog/zod-shape.js';
 import type { IDENTITY_FIELDS } from '../tool-catalog/definitions/companies.js';
 import { parsePageAccessInput, pageAccessOf } from '../services/page/access.js';
 import { toolError } from './tool-error.js';
+import { CompanyPublicError } from '../services/company-public/facts.js';
+import { getCompanyPublic, setCompanyPublic } from '../services/company-public/manage.js';
+import { listBookings, decideBooking, isBookingDecision } from '../services/company-public/booking.js';
 
 type IdentityInput = { [K in keyof typeof IDENTITY_FIELDS]?: string };
 
@@ -111,13 +116,18 @@ export function registerCompanyTools(
             type: 'text' as const,
             text: e instanceof CompanyError
                 ? `${e.code}: ${e.message}`
-                : ((e as Error)?.message || 'Company operation failed'),
+                // A refusal of the public side carries what to send instead (the fields, a manifest) beside the sentence.
+                : e instanceof CompanyPublicError
+                    ? `${e.code}: ${e.message}${e.details ? ` ${JSON.stringify(e.details)}` : ''}`
+                    : ((e as Error)?.message || 'Company operation failed'),
         }],
         isError: true as const,
     }, e);
     const ok = (payload: unknown): { content: { type: 'text'; text: string }[] } => ({
         content: [{ type: 'text' as const, text: JSON.stringify(payload) }],
     });
+    /** The caller's own company for its public side: another account's and a missing one are the same refusal. */
+    const ownPublicCompany = (id: string): Promise<CompanyRecord> => requireOwnCompany(storage, ownerGhii(), id);
 
     // ── aimeat_company_list ──
     mcp.registerTool(
@@ -127,7 +137,18 @@ export function registerCompanyTools(
             inputSchema: zodShapeFor('aimeat_company_list'),
             annotations: annotationsFor('aimeat_company_list'),
         },
-        async ({ page, per_page }) => {
+        async ({ page, per_page, public_for }) => {
+            // One company's public side: GET /v1/companies/:id/public and GET /v1/companies/:id/bookings.
+            if (public_for !== undefined) {
+                try {
+                    const company = await ownPublicCompany(public_for);
+                    const view = await getCompanyPublic({ storage, config }, company);
+                    // A company with no booking workspace yet has no bookings to list: the reason stands in their place.
+                    const bookings = await listBookings({ storage, config }, company, { limit: per_page })
+                        .catch((e: unknown) => { if (e instanceof CompanyPublicError) return { not_listed: `${e.code}: ${e.message}` }; throw e; });
+                    return ok({ company_public: view, ...bookings });
+                } catch (e) { return fail(e); }
+            }
             const p = Math.max(1, page ?? 1);
             const pp = Math.min(100, Math.max(1, per_page ?? 50));
             const { rows, total } = await listOwnCompanies(storage, ownerGhii(), p, pp);
@@ -165,12 +186,34 @@ export function registerCompanyTools(
             inputSchema: zodShapeFor('aimeat_company_update'),
             annotations: annotationsFor('aimeat_company_update'),
         },
-        async ({ company_id, name, ai_provenance, ai_provenance_id, ...identity }) => {
+        async ({ company_id, name, ai_provenance, ai_provenance_id, public_facts, booking, booking_decision, ...identity }) => {
             try {
                 // Merge onto the CURRENT record so unmentioned fields keep their value: an update
                 // that gathers details over several turns must not blank what an earlier turn set.
                 const current = await requireOwnCompany(storage, ownerGhii(), company_id);
                 const patch = toRecordFields(identity as IdentityInput);
+                // The company's public side (services/company-public/): the same functions as
+                // PUT /v1/companies/:id/public and POST /v1/companies/:id/bookings/:bookingId/decision.
+                const publicSide: Record<string, unknown> = {};
+                if (public_facts !== undefined || booking !== undefined) {
+                    const c = caller();
+                    publicSide.company_public = await setCompanyPublic({ storage, config }, {
+                        principal: c.principal, scopes: [...c.scopes], roles: [...c.roles], pipeline: 'mcp.company_public',
+                    }, current, { ...(public_facts !== undefined ? { facts: public_facts } : {}), ...(booking !== undefined ? { booking } : {}) });
+                }
+                if (booking_decision !== undefined) {
+                    const d = booking_decision as { booking_id?: unknown; decision?: unknown; message?: unknown };
+                    if (typeof d.booking_id !== 'string' || !isBookingDecision(d.decision)) {
+                        return toolError('INVALID_INPUT', 'booking_decision is { booking_id, decision: "accept" | "decline" | "cancel", message? }.');
+                    }
+                    publicSide.booking_decision = await decideBooking({ storage, config }, current, d.booking_id, d.decision, typeof d.message === 'string' ? d.message : null);
+                    emitChange('organisms');
+                }
+                // A call that carries only the public side leaves the registry record as it is.
+                if (Object.keys(publicSide).length > 0 && name === undefined && Object.keys(patch).length === 0) {
+                    emitChange('companies');
+                    return ok({ company: wire(current), updated_fields: [], ...publicSide });
+                }
                 emitChange('companies');
                 // The description is left out unless the caller sent one: the service keeps a field it
                 // is not given, and a description it IS given gets a new provenance record.
@@ -190,6 +233,7 @@ export function registerCompanyTools(
                 return ok({
                     company: wire(company), updated_fields: Object.keys(patch),
                     ...(wroteDescription ? await writeProvenanceEcho(storage, config, company.descriptionProvenanceId ?? undefined) : {}),
+                    ...publicSide,
                 });
             } catch (e) { return fail(e); }
         },

@@ -15,6 +15,8 @@
  * @version-history
  *   2026-12-05 — GET/PUT/DELETE /v1/companies/:id/einvoice-account: the company's own account at the e-invoice
  *     operator; POST and PUT /v1/companies[/:id] take peppol_id (NextGen 2026-12 #5).
+ *   2026-12-05 — Mounts the company's public agent routes (routes/company/public.ts), and deleting a
+ *     company removes its public facts, booking settings and bookers' contact details first.
  *   2026-11-12 — GET and POST /v1/companies/:id/access-request: a person the front page refuses
  *     because it is opened to one organism's members asks that organism's owners for access
  *     (routes/access-request.ts).
@@ -74,6 +76,8 @@ import { answerAccessRequest, answerAccessRequestState, type AccessRequestTarget
 import { companyAccessTarget } from '../services/organism-join-requests/access-targets.js';
 import { validateBody } from '../models/schemas.js';
 import { AccessRequestBody } from '../models/write-body-schemas.js';
+import { companyPublicRouter } from './company/public.js';
+import { removeCompanyPublicData } from '../services/company-public/manage.js';
 
 const IdentitySchema = {
   description: z.string().max(500).nullish(),
@@ -218,6 +222,8 @@ function toInput(b: z.infer<typeof CreateSchema>): Record<string, unknown> {
 export function companiesRouter(config: AimeatConfig, storage: Storage): Router {
   const router = Router();
   const resolve = (req: Request): string => `${req.auth!.owner}@${config.nodeId}`;
+  // The company's public facts and booking (routes/company/public.ts): its own paths, none shared with a route below.
+  router.use(companyPublicRouter(config, storage));
 
   /**
    * The description's provenance input: the WRITER (an agent's GAII, the owner's GHII in person),
@@ -442,6 +448,9 @@ export function companiesRouter(config: AimeatConfig, storage: Storage): Router 
 
   router.delete('/v1/companies/:id', requireAuth(), requireScope('company:write'), async (req, res) => {
     try {
+      // What the public agent keeps for this company goes first: the public facts record, the booking
+      // settings and the bookers' contact details (services/company-public/manage.ts).
+      await removeCompanyPublicData(storage, await requireOwnCompany(storage, resolve(req), req.params.id as string));
       await deleteCompany(storage, resolve(req), req.params.id as string);
       emitChange('companies', resolve(req));
       res.json(success(config.nodeId, { removed: req.params.id }));

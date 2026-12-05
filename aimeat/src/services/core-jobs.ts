@@ -12,6 +12,8 @@
  *
  * @version-history
  *   2026-12-05 — payment-reminders: overdue invoices get their reminder proposal (services/payment-reminders/job.ts).
+ *   2026-12-05 — company-booking-retention: past bookings lose the booker's name and email, declined
+ *     and cancelled ones are removed (services/company-public/retention.ts).
  *   2026-12-01 — app-domains-sweep: apps' own addresses (services/app-domains/sweep.ts).
  *   2026-11-20 — report-subscriptions: the due report subscriptions are built and sent (services/reports/).
  *   2026-11-20 — value-fold: the value signals' old day counts become week counts (services/value/fold.ts).
@@ -139,6 +141,13 @@ export function registerCoreHandlers(
     const { runIntakeThreadRetention } = await import('./intake/thread-retention.js');
     const removed = await runIntakeThreadRetention(storage, config.nodeId);
     if (removed > 0) logger.info(`Intake thread retention: ${removed} visitor conversation(s) deleted`);
+  });
+  // A company's bookings past their retention time: the booker's name and email are removed and the
+  // row is archived, and a declined or cancelled booking is removed (services/company-public/retention.ts).
+  scheduler.registerCoreHandler('company-booking-retention', async () => {
+    const { runCompanyBookingRetention } = await import('./company-public/retention.js');
+    const done = await runCompanyBookingRetention({ storage, config });
+    if (done.contacts > 0) logger.info(`Company booking retention: ${done.contacts} contact(s) removed, ${done.archived} booking(s) archived, ${done.removed} removed`);
   });
   // The model catalogue (System 2 plan V4): the job runs daily and refreshes when the operator's
   // cadence (AIMEAT_AI_CATALOG_REFRESH: weekly, daily, off) says it is due. Dynamic import like the

@@ -15,6 +15,8 @@
  * @structure companyTools: AimeatToolDefinition[]
  * @usage import { companyTools } from './definitions/companies.js';
  * @version-history
+ *   2026-12-05 — aimeat_company_update takes public_facts, booking and booking_decision, and
+ *     aimeat_company_list takes public_for: a company's public facts and bookings (NextGen 2026-12 #7).
  *   2026-12-05 — IDENTITY_FIELDS gains peppol_id, the company's Peppol participant id (NextGen 2026-12 #5).
  *   2026-11-20 — An app front page's `target` is "owner/name" without `.html` (services/app/app-ref.ts).
  *   2026-10-18 — aimeat_company_front_page and aimeat_portfolio_publish take `access` (anyone, signed-in,
@@ -61,7 +63,7 @@ export const IDENTITY_FIELDS = {
 export const companyTools = [
     {
         name: 'aimeat_company_list',
-        description: "The owner's registered companies, each with its id, slug, public address ({slug}.co.<apex>), front-page setting, and legal-identity fields. Start here: every other company tool takes the id from this list. An empty list means the owner has not registered a company yet — aimeat_company_create is the first step.",
+        description: "The owner's registered companies, each with its id, slug, public address ({slug}.co.<apex>), front-page setting, and legal-identity fields. Start here: every other company tool takes the id from this list. An empty list means the owner has not registered a company yet — aimeat_company_create is the first step. With `public_for` it answers one company's public side instead: the public facts as stored, the booking settings, whether this server has public facts and booking switched on, the address anyone reads the facts at, and the company's bookings from yesterday on, each with the booker's name and email (at most per_page, 100 by default). The booker's email is for the owner only: use it to answer that person, and do not copy it elsewhere.",
         caller: 'agent',
         visibility: agentEverywhere,
         annotations: { title: 'List Companies', readOnlyHint: true },
@@ -75,7 +77,8 @@ export const companyTools = [
         surfaces: ['agent'],
         input: {
             page: { type: 'number', description: 'Page number (default 1).' },
-            per_page: { type: 'number', description: 'Companies per page (default 50, max 100).' },
+            per_page: { type: 'number', description: 'Companies per page (default 50, max 100). With public_for: the most bookings answered (default 100, max 200).' },
+            public_for: { type: 'string', description: 'A company id from this list. Answers that company\'s public facts, booking settings and bookings instead of the list.' },
         },
     },
     {
@@ -96,7 +99,7 @@ export const companyTools = [
     },
     {
         name: 'aimeat_company_update',
-        description: "Fill in or correct a company's details. Every field is optional and only the ones passed are written, so this is safe to call repeatedly as a conversation gathers information — ask the owner for what is missing, then write just that. Passing an empty string clears a field. These values become the seller party on every invoice and the supplier block in the Finvoice e-invoice, so they must be the real registered details rather than plausible-looking ones: leave a field out when the owner has not stated it." + AI_PROVENANCE_TOOL_NOTE,
+        description: "Fill in or correct a company's details. Every field is optional and only the ones passed are written, so this is safe to call repeatedly as a conversation gathers information — ask the owner for what is missing, then write just that. Passing an empty string clears a field. These values become the seller party on every invoice and the supplier block in the Finvoice e-invoice, so they must be the real registered details rather than plausible-looking ones: leave a field out when the owner has not stated it. The same tool writes the company's PUBLIC side. `public_facts` is what the company tells anyone who asks, also an AI with no account: opening hours, services, prices, contact details and frequent questions. It replaces the stored facts whole, so read them first with aimeat_company_list { public_for } and send every part again. Anyone reads them at the company's public address once the operator has switched public facts on; on a server that asks the owner before something becomes public, the answer contains publish_request. `booking` holds the booking settings, and only the fields sent change: a person with no account books a time of a service marked bookable, confirms through a link sent to their email, and the booking becomes a row in the workspace named in booking.workspace. Without a workspace the answer BOOKING_NEEDS_WORKSPACE carries the manifest to create one with aimeat_workspace_create. `booking_decision` accepts or declines a booking that waits for the owner, or cancels one, and the booker is told by email." + AI_PROVENANCE_TOOL_NOTE,
         caller: 'agent',
         visibility: agentEverywhere,
         annotations: { title: 'Update Company Details', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
@@ -106,6 +109,9 @@ export const companyTools = [
             company_id: { type: 'string', required: true, description: 'Company id from aimeat_company_list.' },
             name: { type: 'string', description: 'Trade name (the address is not renamed by this).' },
             ...IDENTITY_FIELDS,
+            public_facts: { type: 'object', description: 'The company\'s public facts, whole: { time_zone: "Europe/Helsinki", opening_hours: { mon: [{ from: "09:00", to: "17:00" }], … sun }, closed_dates?: ["2026-12-24"], description?, contact?: { email, phone, address, website }, services?: [{ id: "haircut", name, description?, duration_minutes?, price?: { amount, currency: "EUR", unit?, vat_included? }, bookable? }], faq?: [{ q, a }], languages?: ["fi"] }. A weekday left out is closed. A bookable service needs duration_minutes. A field the schema does not know is refused by name.' },
+            booking: { type: 'object', description: 'Booking settings; only the fields sent change: { enabled?: boolean, approval?: "auto" (accepted at once) | "owner" (waits for the owner), workspace?: { organism_id, ws, space }, min_notice_minutes?, max_days_ahead?, slot_step_minutes? }.' },
+            booking_decision: { type: 'object', description: 'The owner\'s decision on one booking: { booking_id, decision: "accept" | "decline" | "cancel", message?: a sentence for the booker }. Take booking_id from aimeat_company_list { public_for }.' },
             // About the description, when this call writes one.
             ...aiProvenanceCatalogInput,
         },

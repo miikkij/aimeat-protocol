@@ -7,6 +7,8 @@
  *   and the other surface handbooks so they never get tangled). Tool list mirrors
  *   src/tool-catalog/surfaces.ts → MCP_SURFACES.agent.
  * @version-history
+ *   v1.97.0 -- 2026-12-05 -- A company's public facts and booking: aimeat_company_update with
+ *     public_facts, booking and booking_decision, and aimeat_company_list with public_for.
  *   v1.99.0 -- 2026-12-05 -- An organism's groups may follow the identity provider's directory (directory_group on
  *     the save, aimeat_organism_groups_settings).
  *   v1.98.0 -- 2026-12-05 -- An organism's groups (aimeat_organism_groups, _group_save, _group_delete), a question
@@ -366,7 +368,17 @@ among earlier invoices and contacts, \`draft\` makes an invoice the server total
 has seen it \`send\` delivers it as an e-invoice (\`finvoice\`, when this server has an e-invoice
 operator and the buyer an address), by email or by hand; \`mark_paid\` books the payment, and a sent
 invoice is corrected only with \`credit_note\`. \`aimeat_finance_report\` reads the VAT for a period,
-profit and loss and the voucher journal. Load the skill \`aimeat-bookkeeping\` before the first invoice. \`aimeat_classification\` reads and changes classifications,
+profit and loss and the voucher journal. Load the skill \`aimeat-bookkeeping\` before the first invoice. A company
+also answers people who have no account: \`aimeat_company_update\` with \`public_facts\` writes what
+the company tells anyone's AI (opening hours, services, prices, contact details, frequent questions),
+whole each time, so read the stored facts first with \`aimeat_company_list\` and \`public_for\`. With
+\`booking\` the company takes bookings: a person books a free time of a service marked bookable and
+confirms through a link sent to their email, and the booking becomes a row in the workspace row space
+named in \`booking.workspace\`; the refusal \`BOOKING_NEEDS_WORKSPACE\` carries the manifest to create
+one with \`aimeat_workspace_create\`. \`public_for\` also lists the bookings with each booker's name and
+email, which are for your owner only, and \`booking_decision\` accepts, declines or cancels one, which
+mails the booker. Both parts work once the operator has switched them on; the answer's \`node\` says
+whether they are. \`aimeat_classification\` reads and changes classifications,
 with the actions \`get\`, \`set\`, \`review\`, \`policy_get\`, \`policy_set\`, \`audit\`, \`scan\`,
 \`explorer\` (a page of your owner's classified items, or with \`pending: true\` the suggestions that
 wait for them) and \`exception_list\`. Records your owner or their other agents keep private show in

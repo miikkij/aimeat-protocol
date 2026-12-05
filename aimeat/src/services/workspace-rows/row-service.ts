@@ -37,6 +37,8 @@
  *     approval gate, so no lead is asked about a delete that removes nothing (wish-a-publish-with-no-draft-is-refused-before-the-node-files-an-).
  *     RowRevisionView and publicRevision moved to row-revisions.ts (max-file-lines), re-exported.
  *   2026-12-05 — The workflow engine's copy of a run has a path of its own into the run row space (RowCaller.runMirror): a run held by a workflow's named owner who is no manager wrote no row, because the space's writeRole asked the holder's standing.
+ *   2026-12-05 — A comment only: a company's booking is the second caller that sets RowCaller.receiver
+ *     (services/company-public/booking.ts); the receiver path's rule is unchanged.
  *   2026-12-03 — Appending rows and restoring a revision meet the workspace's agent policy
  *     (services/organism/agent-policy.ts): an agent's write the policy holds waits for a person.
  *   2026-11-21 — The space's writeRole is the shared rule (services/organism/write-role.ts): `owner` is
@@ -171,8 +173,8 @@ export interface RowCaller {
    * True for a RECEIVER: an outside program that writes through an address and a key of an owner
    * (services/receivers/). `principal` and `identity` are then its own principal,
    * `receiver:<owner>/<name>@<node>`, which is what gets stored, and `owner` is the owner it acts
-   * for. Set only by the receivers code path, never from a request. Read the rule in
-   * authorizeReceiver below.
+   * for. Set only by the receivers code path and by a company's booking (services/company-public/
+   * booking.ts bookingCaller), never from a request. Read the rule in authorizeReceiver below.
    */
   receiver?: boolean;
   /** True for the workflow engine's write of a run's row (services/workflow/team-run.ts), set only there, never

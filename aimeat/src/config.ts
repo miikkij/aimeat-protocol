@@ -15,6 +15,7 @@
  *   - loadConfig() (function)
  *   - missingOperatorConfig() / operatorTypeLabel() (helpers)
  * @version-history
+ *   2026-12-05 — loadCompanyPublicConfig(): AIMEAT_COMPANY_PUBLIC, _BOOKING, _BOOKING_HOLD_MINUTES, _BOOKING_CONTACT_DAYS (both switches off by default).
  *   2026-12-04 — seedExamplePackages (AIMEAT_SEED_EXAMPLE_PACKAGES; default true).
  *   2026-12-03 — packageRepositoryUrl, packageRepositoryNodeId and packageRepositoryPublicKey (AIMEAT_PACKAGE_REPOSITORY_URL, _NODE_ID, _PUBLIC_KEY; default AIMEAT's repository).
  *   2026-11-26 — operatorServices (AIMEAT_OPERATOR_SERVICES, default none; config/operator-services.ts).
@@ -114,6 +115,7 @@ import { deriveAppHost, derivePortfolioHost, deriveCoHost } from './config/hosts
 import { siteLinksFromEnv, buildCodeFromEnv } from './config/site-contacts.js';
 import { parseOperatorServicesEnv } from './config/operator-services.js';
 import { loadConnectionsConfig } from './config/load-connections.js';
+import { loadCompanyPublicConfig } from './config/types-company-public.js';
 import { securityDoorDefaults } from './config/security.js';
 import { aiJobDefaults } from './config/ai-jobs.js';
 import { aiModelDefaults } from './config-ai-models.js';
@@ -598,6 +600,8 @@ export function loadConfig(options?: LoadConfigOptions): LoadConfigResult {
     // The outbound connect registrations and the two stdio settings: config/load-connections.ts,
     // moved there verbatim when this file crossed 800 lines again.
     ...loadConnectionsConfig(),
+    // A company's public facts and booking, all off unless switched on: config/types-company-public.ts.
+    ...loadCompanyPublicConfig(),
     crossFederationEnabled: process.env.AIMEAT_CROSS_FEDERATION_ENABLED !== 'false',
     maxGenesisPeers: parseInt(process.env.AIMEAT_MAX_GENESIS_PEERS ?? '10', 10),
     genesisSyncIntervalHours: parseInt(process.env.AIMEAT_GENESIS_SYNC_INTERVAL_HOURS ?? '6', 10),

@@ -13,6 +13,8 @@
  *   make it stricter. The answers of the five settings that had the rule are config-tighten-only.test.ts.
  * @usage cd aimeat && pnpm exec vitest run test/unit/config-strictness.test.ts
  * @version-history
+ *   v1.3.0 -- 2026-12-05 -- features.company_public and features.company_booking join: booleans judged by
+ *     their own `loosens`, off to on, because each opens a route to callers with no account.
  *   v1.2.0 -- 2026-12-05 -- The three MCP gateway settings join (mcp.remote_classification_check,
  *     mcp.remote_digests, mcp.remote_registry_only): booleans judged by their own `loosens`, on to off.
  *   v1.1.0 -- 2026-11-21 -- compliance.regulated_ai_modes joins the settings with the rule; it judges a
@@ -41,7 +43,8 @@ describe('the rule is on the setting\'s row', () => {
   it('the settings that have it say so on their rows, and their order names every value they take', () => {
     const marked = CONFIG_FIELDS.filter(f => f.aiMayOnlyTighten).map(f => f.dotPath).sort();
     expect(marked).toEqual([
-      'auth.password_sign_in', 'auth.sign_in_lockout', 'auth.two_step_required', 'classification.mode', 'compliance.regulated_ai_modes',
+      'auth.password_sign_in', 'auth.sign_in_lockout', 'auth.two_step_required', 'classification.mode',
+      'compliance.regulated_ai_modes', 'features.company_booking', 'features.company_public',
       'mcp.capability_use_approval', 'mcp.remote_classification_check', 'mcp.remote_digests', 'mcp.remote_registry_only',
     ]);
     for (const f of CONFIG_FIELDS.filter(f => f.aiMayOnlyTighten)) {

@@ -128,6 +128,7 @@ list are below, grouped by topic, each with the page that explains it.
 - The classification check on what an AI sends to an outside MCP server reads the text of the arguments with the detection rules. It does not know which record the text came from, so content no rule matches is sent; with the default labels and no clearance on the agent it stops nothing; a call made while the rules' time budget is used up is sent unchecked and marked; a person's own call is not checked.
 - Every account can attach an outside MCP server of its own unless the operator sets `AIMEAT_MCP_REMOTE_REGISTRY_ONLY=true`.
 - A proxied call's digests cover at most the first 1 048 576 characters of the arguments and of the answer, and their key is in the node's database in the clear. A proxied call has no run or task identifier.
+- A company's booking (`AIMEAT_COMPANY_BOOKING`, off by default): the link in the confirmation mail opens a JSON answer, not a page, so today the person gives the link to the AI that made the booking, which confirms with it. The limit of 20 booking requests an hour per address is counted per server process. A booker cancels by contacting the company; there is no cancel link. A booking is not written to a Google or Microsoft calendar. A free-text answer written by an AI is not offered: a company's public agent answers with the owner's own record only.
 
 ### Data protection and data lifecycle ([05](05-data-protection.md), [14](14-compliance-mapping.md), [17](17-exit-plan.md))
 

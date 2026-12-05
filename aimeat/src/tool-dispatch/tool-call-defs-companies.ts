@@ -16,6 +16,8 @@
  * @structure companyCliTools[] — the handler table, spread by index.ts
  * @usage import { companyCliTools } from './tool-call-defs-companies.js';
  * @version-history
+ *   v1.3.0 — 2026-12-05 — aimeat_company_update forwards public_facts, booking and booking_decision, and
+ *     aimeat_company_list forwards public_for (routes/company/public.ts).
  *   v1.2.0 — 2026-12-05 — aimeat_company_create and aimeat_company_update forward peppol_id.
  *   v1.1.1 — 2026-10-18 — aimeat_portfolio_publish without `html` lets the node answer the missing page.
  *   v1.1.0 — 2026-10-18 — aimeat_company_front_page and aimeat_portfolio_publish forward `access` (who may
@@ -46,12 +48,26 @@ function sentFields(input: JsonObject): JsonObject {
 
 export const companyCliTools: ConnectCliToolDefinition[] = [
     {
-        // → GET /v1/companies
+        // → GET /v1/companies. With `public_for`: GET /v1/companies/:id/public, then
+        //   GET /v1/companies/:id/bookings, answered together as the node MCP tool answers them.
         name: 'aimeat_company_list',
-        handler: ({ client }, input) => client.get(`/v1/companies${query({
-            page: optionalNumber(input, 'page'),
-            per_page: optionalNumber(input, 'per_page'),
-        })}`),
+        handler: async ({ client }, input) => {
+            if (input.public_for === undefined) {
+                return client.get(`/v1/companies${query({
+                    page: optionalNumber(input, 'page'),
+                    per_page: optionalNumber(input, 'per_page'),
+                })}`);
+            }
+            const id = encodeURIComponent(requiredString(input, 'public_for'));
+            const view = await client.get(`/v1/companies/${id}/public`);
+            if (view.ok === false) return view;
+            const bookings = await client.get(`/v1/companies/${id}/bookings${query({ limit: optionalNumber(input, 'per_page') })}`);
+            // A company with no booking workspace yet has no bookings to list: the reason stands in their place.
+            const listed = bookings.ok === false
+                ? { not_listed: `${bookings.error?.code ?? 'ERROR'}: ${bookings.error?.message ?? ''}` }
+                : (bookings.data as object);
+            return { ...view, data: { company_public: view.data, ...listed } };
+        },
     },
     {
         // → POST /v1/companies — the route records how the description was made (a
@@ -78,6 +94,29 @@ export const companyCliTools: ConnectCliToolDefinition[] = [
             const current = await client.get(`/v1/companies/${id}`);
             if (current.ok === false) return current;
             const company = ((current.data as { company?: Record<string, unknown> })?.company) ?? {};
+            // The company's public side: PUT /v1/companies/:id/public and
+            // POST /v1/companies/:id/bookings/:bookingId/decision, as the node MCP tool calls the same services.
+            const publicSide: JsonObject = {};
+            if (input.public_facts !== undefined || input.booking !== undefined) {
+                const put = await client.put(`/v1/companies/${id}/public`, {
+                    ...(input.public_facts !== undefined ? { public_facts: input.public_facts } : {}),
+                    ...(input.booking !== undefined ? { booking: input.booking } : {}),
+                });
+                if (put.ok === false) return put;
+                publicSide.company_public = put.data as JsonObject;
+            }
+            if (input.booking_decision !== undefined) {
+                const d = (input.booking_decision ?? {}) as JsonObject;
+                const decided = await client.post(`/v1/companies/${id}/bookings/${encodeURIComponent(String(d.booking_id ?? ''))}/decision`, {
+                    decision: d.decision, ...(d.message !== undefined ? { message: d.message } : {}),
+                });
+                if (decided.ok === false) return decided;
+                publicSide.booking_decision = decided.data as JsonObject;
+            }
+            // A call that carries only the public side leaves the registry record as it is.
+            if (Object.keys(publicSide).length > 0 && input.name === undefined && Object.keys(sentFields(input)).length === 0) {
+                return { ...current, data: { ...(current.data as object), updated_fields: [], ...publicSide } };
+            }
             let body: JsonObject = { name: input.name ?? company.name };
             for (const [wireName, recordName] of Object.entries(RECORD_FIELD)) {
                 // The description travels only when the caller wrote one: a description sent is a
@@ -91,7 +130,7 @@ export const companyCliTools: ConnectCliToolDefinition[] = [
             if ('description' in patch) body = withProvenanceFields(body, input);
             const resp = await client.put(`/v1/companies/${id}`, body);
             if (resp.ok === false) return resp;
-            return { ...resp, data: { ...(resp.data as object), updated_fields: Object.keys(patch) } };
+            return { ...resp, data: { ...(resp.data as object), updated_fields: Object.keys(patch), ...publicSide } };
         },
     },
     {

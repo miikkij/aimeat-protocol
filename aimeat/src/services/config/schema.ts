@@ -12,6 +12,8 @@
  *   - CONFIG_FIELDS: the exhaustive field list grouped by domain (node, morsel policy, auth, features, work, quotas, federation, ...)
  *
  * @version-history
+ *   2026-12-05 — The company public rows (schema-company-public.ts) after the MCP gateway rows:
+ *     features.company_public, features.company_booking and the two numbers of a booking.
  *   2026-12-05 — The MCP gateway rows (schema-mcp-gateway.ts) after the stdio rows:
  *     mcp.remote_classification_check, mcp.remote_digests and mcp.remote_registry_only.
  *   2026-12-03 — themes.offered names the three built-in themes an empty list means: Selkeä, Poster
@@ -175,6 +177,7 @@ import { MORSEL_CONFIG_FIELDS } from './schema-morsels.js';
 import { RATE_LIMIT_CONFIG_FIELDS } from './schema-rate-limits.js';
 import { CONNECT_CLIENT_CONFIG_FIELDS } from './schema-connections.js';
 import { MCP_GATEWAY_CONFIG_FIELDS } from './schema-mcp-gateway.js';
+import { COMPANY_PUBLIC_CONFIG_FIELDS } from './schema-company-public.js';
 import { DATA_ACCESS_CONFIG_FIELDS } from './schema-data-access.js';
 import { CONTENT_CLASS_CONFIG_FIELDS } from './schema-content-class.js';
 import { EMAIL_CONFIG_FIELDS } from './schema-email.js';
@@ -462,6 +465,8 @@ export const CONFIG_FIELDS: ConfigFieldDef[] = [
   { key: 'mcpStdioAllowedCommands', dotPath: 'mcp.stdio_allowed_commands', envVar: 'AIMEAT_MCP_STDIO_ALLOWED_COMMANDS', type: 'object', validate: v => Array.isArray(v) && (v as unknown[]).every(c => typeof c === 'string'), immutable: true, description: 'The exact commands a stdio server may name, compared whole. Empty means nothing runs.' },
   // What the node does with a call it proxies to an attached MCP server: schema-mcp-gateway.ts.
   ...MCP_GATEWAY_CONFIG_FIELDS,
+  // A company's public facts and booking, every switch off by default: schema-company-public.ts.
+  ...COMPANY_PUBLIC_CONFIG_FIELDS,
   // The provider client rows and the callback address: config-schema-connections.ts.
   ...CONNECT_CLIENT_CONFIG_FIELDS,
 

@@ -1,0 +1,433 @@
+/**
+ * @file src/services/company-public/booking.ts
+ * @author Jouni Miikki
+ * SPDX-License-Identifier: MIT
+ * @description Appointment booking for a company's public agent: the free times, a booking request
+ *   from a person with no account, its confirmation through the emailed link, and the owner's list
+ *   and decisions. Routes (routes/company/public.ts) and the company MCP tools call these functions.
+ *
+ *   THE ORDER OF A BOOKING.
+ *   1. requestBooking (no credential): the service, the time and the limits are checked, the request
+ *      is kept as a one-time value under the link's token (./booking-store.ts) and the link is mailed.
+ *      Nothing is written into the owner's memory or workspace, and the time is not held.
+ *   2. confirmBooking (the link's token is the credential, auth/credential-strategies.ts
+ *      'booking-link'): under the company's lock the request is taken out, the time is checked again
+ *      against the opening hours and the rows booked meanwhile, and only then one row is appended.
+ *      An overlap is refused here, at write time, with SLOT_TAKEN.
+ *   3. The row says `confirmed` when the company accepts at once and `requested` when the owner
+ *      decides; decideBooking moves it to confirmed, declined or cancelled.
+ *
+ *   THE ROW IS WRITTEN THROUGH THE RECEIVER PATH of the row service (services/workspace-rows/
+ *   row-service.ts authorizeReceiver): the booking writes as `receiver:<owner>/company-booking@<node>`,
+ *   decides as the owner signed in as themselves (their membership, the workspace read decision, the
+ *   space's writeRole), is refused a fenced space, and never holds more than the owner does. The
+ *   space's schema, the quotas and the retention apply as to every writer.
+ *
+ *   THE BUSY TIMES ARE READ FROM STORAGE, AFTER THE GATE. busyOf first reads one page through
+ *   readRows, which runs the row gate for the owner, and then lists the rows of the range straight
+ *   from storage. The reason: the overlap check needs every row's two timestamps whatever the row's
+ *   classification label or content risk mark, and a reader's page leaves such rows or their bodies
+ *   out. Nothing of a row leaves this function but the two instants.
+ * @structure BookingView · resolveBookable · listSlots · requestBooking · describePending ·
+ *   confirmBooking · listBookings · decideBooking · bookingCaller
+ * @usage const out = await requestBooking(deps, slug, body, { locale });
+ * @version-history
+ *   v1.0.0 — 2026-12-05 — Initial (wish-yrityksen-julkinen-agentti-ja-ajanvaraus).
+ */
+import { randomBytes } from 'node:crypto';
+import { z } from 'zod';
+import type { CompanyRecord } from '../../models/company-schemas.js';
+import { localAccountName } from '../../utils/gaii.js';
+import { isValidEmail } from '../../utils/email-validator.js';
+import { requiredText, safeText } from '../../models/input-limits.js';
+import { logger } from '../../utils/logger.js';
+import { calendarLib } from '../calendar-lib.js';
+import { readerForCaller } from '../classification/reader.js';
+import { contentRiskAfterWrite, contentRiskTextOf } from '../content/risk-intake.js';
+import { receiverPrincipalOf } from '../receivers/contract.js';
+import { appendRows, readRows, readRow, WorkspaceRowError, type RowCaller } from '../workspace-rows/row-service.js';
+import {
+  CompanyPublicError, featureOff, featureState, readPublicFacts, type CompanyFacts, type CompanyPublicDeps,
+} from './facts.js';
+import { readSettings, type CompanySettings } from './settings.js';
+import {
+  freeStarts, slotRefusal, parseStart, isDate, addDays, localDateOf, MAX_SLOT_DAYS, type BusyInterval, type Slot,
+} from './slots.js';
+import {
+  newLinkToken, putPending, takePending, takeRequestSlot, withCompanyLock, putContact, removeContact, contactsOf,
+  type PendingBooking, type BookingContact, type BookingRowRef,
+} from './booking-store.js';
+import { mailEnabled, sendLinkMail, sendBookerMail, tellOwner, type BookingWords } from './booking-mail.js';
+
+const MINUTE = 60_000;
+const DAY = 24 * 60 * MINUTE;
+/** A row that was declined or cancelled, and its contact, stay this long before the sweep removes them. */
+export const CANCELLED_KEEP_DAYS = 7;
+/** The longest a booked row can last: how far before a range the busy read starts. */
+const LONGEST_BOOKING_MS = 24 * 60 * MINUTE;
+const BUSY_PAGES = 10;
+
+export type BookingStatus = 'requested' | 'confirmed' | 'declined' | 'cancelled' | 'archived';
+const ACTIVE: ReadonlySet<string> = new Set(['requested', 'confirmed']);
+
+/** The principal a booking writes its row as: the company owner's, on the receiver path. */
+export function bookingCaller(company: Pick<CompanyRecord, 'ownerGhii'>, nodeId: string): RowCaller {
+  const owner = localAccountName(company.ownerGhii);
+  const principal = receiverPrincipalOf(owner, 'company-booking', nodeId);
+  return { principal, identity: principal, owner, roles: ['receiver'], scopes: [], receiver: true };
+}
+
+const rowDepsOf = (deps: CompanyPublicDeps) => ({ storage: deps.storage, config: deps.config });
+const readerOf = (deps: CompanyPublicDeps, caller: RowCaller) =>
+  readerForCaller(rowDepsOf(deps), { gaii: caller.principal, owner: caller.owner, roles: ['receiver'], scopes: [] });
+
+/** A company that takes bookings right now, with what a booking needs, or the refusal. */
+export interface Bookable { company: CompanyRecord; facts: CompanyFacts; settings: CompanySettings; target: BookingRowRef }
+
+export async function resolveBookable(deps: CompanyPublicDeps, company: CompanyRecord | null): Promise<Bookable> {
+  if (!featureState(deps.config).booking) throw featureOff('booking');
+  const facts = company ? await readPublicFacts(deps, company) : null;
+  if (!company || !facts) throw new CompanyPublicError('NOT_FOUND', 404, 'No company with public facts at this address.');
+  const settings = await readSettings(deps.storage, company);
+  if (!settings.booking.enabled || !settings.booking.workspace) {
+    throw new CompanyPublicError('BOOKING_NOT_OFFERED', 404, 'This company takes no bookings here.');
+  }
+  return { company, facts, settings, target: settings.booking.workspace };
+}
+
+const instantOr = (v: unknown): string | null => (typeof v === 'string' && !Number.isNaN(Date.parse(v)) ? new Date(Date.parse(v)).toISOString() : null);
+
+/**
+ * The times already taken between two instants: every row of the booking space that is not
+ * cancelled, declined or archived and has a start and an end. The row gate runs first, for the owner.
+ */
+export async function busyOf(deps: CompanyPublicDeps, b: Pick<Bookable, 'company' | 'target'>, from: string, to: string): Promise<BusyInterval[]> {
+  const caller = bookingCaller(b.company, deps.config.nodeId);
+  const since = new Date(Date.parse(from) - LONGEST_BOOKING_MS).toISOString();
+  // The gate, as the owner: membership, the workspace read decision and the manifest's row space.
+  const gated = await readRows(rowDepsOf(deps), caller, { organismId: b.target.organism_id, wsId: b.target.ws, space: b.target.space, reader: readerOf(deps, caller), limit: 1 });
+  const calendar = await calendarLib();
+  const busy: BusyInterval[] = [];
+  let cursor: string | undefined;
+  for (let page = 0; page < BUSY_PAGES; page++) {
+    const res = await deps.storage.listWorkspaceRows({
+      organismId: b.target.organism_id, wsId: b.target.ws, namespace: gated.namespace, since, until: to, limit: 500, order: 'asc', ...(cursor ? { cursor } : {}),
+    });
+    for (const row of res.rows) {
+      const body = row.body as Record<string, unknown>;
+      if (body.cancelled === true || (typeof body.status === 'string' && !ACTIVE.has(body.status))) continue;
+      let start = instantOr(body.start_at), end = instantOr(body.end_at);
+      // A row the owner added by hand to keep a time free of bookings: wall times and a time zone.
+      if ((!start || !end) && typeof body.start === 'string' && typeof body.end === 'string') {
+        try {
+          const zone = typeof body.timeZone === 'string' ? body.timeZone : 'UTC';
+          start = calendar.toInstant(body.start, zone); end = calendar.toInstant(body.end, zone);
+        } catch (err) {
+          // A row whose times the calendar library does not read is not a booked time: it is left out of the busy list.
+          logger.debug('company booking: a row with times the calendar does not read', { row: row.rowId, error: String(err) });
+          start = null; end = null;
+        }
+      }
+      if (start && end && Date.parse(end) > Date.parse(start)) busy.push({ start, end });
+    }
+    if (!res.cursor) return busy;
+    cursor = res.cursor;
+  }
+  throw new CompanyPublicError('RANGE_TOO_BUSY', 422, 'This range holds more booked times than one answer reads. Ask for fewer days.');
+}
+
+const rowRefusal = (err: unknown): never => {
+  if (err instanceof WorkspaceRowError) {
+    logger.warn('company booking: the booking workspace refused', { code: err.code, message: err.message });
+    throw new CompanyPublicError('BOOKING_NOT_AVAILABLE', 503, 'This company cannot take bookings right now. Contact the company directly.');
+  }
+  throw err;
+};
+
+function bookableService(facts: CompanyFacts, serviceId: unknown) {
+  const service = (facts.services ?? []).find(s => s.id === serviceId);
+  if (!service || !service.bookable || !service.duration_minutes) {
+    throw new CompanyPublicError('SERVICE_NOT_BOOKABLE', 404, 'This company has no bookable service with that id.', {
+      bookable_services: (facts.services ?? []).filter(s => s.bookable && s.duration_minutes).map(s => ({ id: s.id, name: s.name, duration_minutes: s.duration_minutes })),
+    });
+  }
+  return { ...service, duration_minutes: service.duration_minutes };
+}
+
+/** The free times of one service between two dates of the company's calendar. */
+export async function listSlots(deps: CompanyPublicDeps, company: CompanyRecord | null, query: { service?: unknown; from?: unknown; to?: unknown }): Promise<Record<string, unknown>> {
+  const b = await resolveBookable(deps, company);
+  const service = bookableService(b.facts, query.service);
+  const calendar = await calendarLib();
+  const now = new Date();
+  const today = localDateOf(calendar, now.toISOString(), b.facts.time_zone);
+  const fromDate = isDate(query.from) ? (query.from < today ? today : query.from) : today;
+  const toDate = isDate(query.to) ? query.to : addDays(fromDate, 6);
+  if (toDate < fromDate) throw new CompanyPublicError('INVALID_INPUT', 400, 'to is the same day as from, or later.');
+  if (toDate > addDays(fromDate, MAX_SLOT_DAYS - 1)) throw new CompanyPublicError('INVALID_INPUT', 400, `One question covers at most ${MAX_SLOT_DAYS} days.`);
+  const rangeStart = new Date(`${fromDate}T00:00:00Z`).getTime() - DAY;
+  const rangeEnd = new Date(`${toDate}T00:00:00Z`).getTime() + 2 * DAY;
+  const busy = await busyOf(deps, b, new Date(rangeStart).toISOString(), new Date(rangeEnd).toISOString()).catch(rowRefusal);
+  const found = await freeStarts({ facts: b.facts, rules: b.settings.booking, durationMinutes: service.duration_minutes, fromDate, toDate, busy, now });
+  return {
+    company: b.company.slug, service: { id: service.id, name: service.name, duration_minutes: service.duration_minutes },
+    time_zone: b.facts.time_zone, from: fromDate, to: toDate,
+    slots: found.slots, ...(found.more_from ? { more_from: found.more_from } : {}),
+    approval: b.settings.booking.approval,
+  };
+}
+
+/** What a booking request carries. The route checks the body against it before anything else runs. */
+export const BookingRequestSchema = z.object({
+  service_id: requiredText(40),
+  start: requiredText(40),
+  // The name and the note are text from a person with no account: bounded, and no control character.
+  name: requiredText(120),
+  email: requiredText(254),
+  note: safeText(500).optional(),
+  locale: safeText(10).optional(),
+}).strict();
+
+const SLOT_WORDS: Record<string, [number, string]> = {
+  TOO_SOON: [422, 'This time is too soon to book. Ask for the free times again.'],
+  TOO_FAR_AHEAD: [422, 'This time is further ahead than the company takes bookings for.'],
+  OUTSIDE_OPENING_HOURS: [422, 'This time is not one the company offers: it is outside the opening hours, or it is not a start time on the list of free times.'],
+  SLOT_TAKEN: [409, 'This time is already booked. Ask for the free times again and choose another.'],
+};
+const slotError = (code: string): CompanyPublicError => new CompanyPublicError(code, SLOT_WORDS[code]![0], SLOT_WORDS[code]![1]);
+
+const wordsOf = (facts: CompanyFacts, p: Pick<PendingBooking, 'service_name' | 'local_start' | 'time_zone' | 'locale'>): BookingWords =>
+  ({ company: facts.name, service: p.service_name, local_start: p.local_start, time_zone: p.time_zone, locale: p.locale, reply_to: facts.contact?.email ?? null });
+
+/**
+ * A booking request from a person with no account. Stores nothing in the owner's data: the request
+ * waits under the link's token until the link is opened or its time runs out.
+ */
+export async function requestBooking(deps: CompanyPublicDeps, company: CompanyRecord | null, raw: unknown, meta: { locale?: string }): Promise<Record<string, unknown>> {
+  const b = await resolveBookable(deps, company);
+  if (!mailEnabled()) throw new CompanyPublicError('MAIL_NOT_CONFIGURED', 503, 'This server sends no mail, so a booking cannot be confirmed here. Contact the company directly.');
+  const parsed = BookingRequestSchema.safeParse(raw);
+  if (!parsed.success) {
+    throw new CompanyPublicError('INVALID_INPUT', 400, 'A booking needs service_id, start, name and email.', {
+      problems: parsed.error.issues.slice(0, 10).map(i => ({ field: i.path.join('.'), problem: i.message })),
+      fields: ['service_id', 'start', 'name', 'email', 'note', 'locale'],
+    });
+  }
+  const input = parsed.data;
+  const email = input.email.trim().toLowerCase();
+  if (!isValidEmail(email)) throw new CompanyPublicError('INVALID_INPUT', 400, 'email is not an email address.');
+  const service = bookableService(b.facts, input.service_id.trim());
+  const calendar = await calendarLib();
+  const start = parseStart(calendar, input.start, b.facts.time_zone);
+  if (!start) throw new CompanyPublicError('INVALID_INPUT', 400, 'start is an ISO 8601 time, such as a `start` from the list of free times.');
+  const end = new Date(Date.parse(start) + service.duration_minutes * MINUTE).toISOString();
+  const now = new Date();
+  const busy = await busyOf(deps, b, start, end).catch(rowRefusal);
+  const refusal = await slotRefusal({ facts: b.facts, rules: b.settings.booking, durationMinutes: service.duration_minutes, busy, now, start });
+  if (refusal) throw slotError(refusal);
+
+  // Every check that writes nothing has passed: count the request, then keep it and mail the link.
+  await takeRequestSlot(b.company.id, email);
+  const holdMinutes = deps.config.companyBookingHoldMinutes;
+  const expiresAt = now.getTime() + holdMinutes * MINUTE;
+  const pending: PendingBooking = {
+    company_id: b.company.id, slug: b.company.slug, owner_ghii: b.company.ownerGhii,
+    service_id: service.id, service_name: service.name, start, end,
+    local_start: calendar.fromInstant(start, b.facts.time_zone), local_end: calendar.fromInstant(end, b.facts.time_zone), time_zone: b.facts.time_zone,
+    name: input.name.trim(), email, note: input.note?.trim() || null,
+    locale: input.locale?.trim() || meta.locale || 'en', created_at: now.toISOString(),
+  };
+  const token = newLinkToken();
+  await putPending(token, pending, expiresAt);
+  if (!(await sendLinkMail(deps, pending.email, wordsOf(b.facts, pending), token, holdMinutes))) {
+    await takePending(token);
+    throw new CompanyPublicError('MAIL_NOT_SENT', 502, 'The confirmation mail could not be sent, so nothing was booked. Try again later.');
+  }
+  return {
+    status: 'confirmation_sent',
+    company: b.company.slug, service: { id: service.id, name: service.name },
+    start, end, local_start: pending.local_start, time_zone: pending.time_zone,
+    expires_at: new Date(expiresAt).toISOString(),
+    next: `A link went to the email address given. The booking is stored when the person opens it, within ${holdMinutes} minutes. Until then the time is not held.`,
+  };
+}
+
+/** What a waiting request is, for whoever opens the link: no name and no email. */
+export function describePending(p: PendingBooking): Record<string, unknown> {
+  return {
+    status: 'waiting_for_confirmation', company: p.slug, service: { id: p.service_id, name: p.service_name },
+    start: p.start, end: p.end, local_start: p.local_start, time_zone: p.time_zone,
+    next: 'POST to this address with the same token to confirm the booking.',
+  };
+}
+
+/** The row a booking is stored as: a calendar event (services/calendar-feed.ts reads these fields) and the booking's own. */
+function rowBody(id: string, p: PendingBooking, status: BookingStatus, now: string): Record<string, unknown> {
+  return {
+    id, title: `${p.service_name}: ${p.name}`, start: p.local_start, end: p.local_end, timeZone: p.time_zone,
+    status, service_id: p.service_id, service_name: p.service_name, booker_name: p.name,
+    ...(p.note ? { description: p.note } : {}),
+    start_at: p.start, end_at: p.end, created_at: now,
+  };
+}
+
+/**
+ * Confirm a booking with the link's token, which acceptCredential('booking-link') has matched. The
+ * request is taken out once, the time is checked again under the company's lock, and one row is written.
+ */
+export async function confirmBooking(deps: CompanyPublicDeps, token: string, seen: PendingBooking): Promise<Record<string, unknown>> {
+  const gone = (): CompanyPublicError => new CompanyPublicError('LINK_NOT_VALID', 404, 'This link is not valid any more. Ask for the booking again.');
+  const company = (await deps.storage.getCompany(seen.company_id)) ?? null;
+  // A company deleted since, or its address taken by another account: the request is nobody's.
+  if (company && company.ownerGhii !== seen.owner_ghii) throw gone();
+  const b = await resolveBookable(deps, company);
+  const contactDays = deps.config.companyBookingContactDays;
+
+  const stored = await withCompanyLock(b.company.id, async () => {
+    const p = await takePending(token);
+    if (!p || p.company_id !== b.company.id) throw gone();
+    const service = (b.facts.services ?? []).find(s => s.id === p.service_id);
+    const minutes = Math.round((Date.parse(p.end) - Date.parse(p.start)) / MINUTE);
+    if (!service || !service.bookable || service.duration_minutes !== minutes) {
+      throw new CompanyPublicError('SERVICE_NOT_BOOKABLE', 409, 'The company changed this service after the booking was asked for. Ask for the booking again.');
+    }
+    const now = new Date();
+    const busy = await busyOf(deps, b, p.start, p.end).catch(rowRefusal);
+    // The notice time was met when the request was made; here the start only has to be ahead still.
+    const refusal = await slotRefusal({ facts: b.facts, rules: { ...b.settings.booking, min_notice_minutes: 0 }, durationMinutes: minutes, busy, now, start: p.start });
+    if (refusal) throw slotError(refusal);
+
+    const id = `bk_${randomBytes(12).toString('hex')}`;
+    const status: BookingStatus = b.settings.booking.approval === 'owner' ? 'requested' : 'confirmed';
+    const at = now.toISOString();
+    const contact: BookingContact = {
+      name: p.name, email: p.email, note: p.note, locale: p.locale, start: p.start, confirmed_at: at,
+      remove_after: new Date(Date.parse(p.end) + contactDays * DAY).toISOString(), row: b.target,
+    };
+    // The contact first: a row never stands without the address its owner answers to.
+    await putContact(deps.storage, b.company.ownerGhii, b.company.id, id, contact);
+    try {
+      const body = rowBody(id, p, status, at);
+      const out = await appendRows(rowDepsOf(deps), bookingCaller(b.company, deps.config.nodeId), {
+        organismId: b.target.organism_id, wsId: b.target.ws, space: b.target.space,
+        rows: [{ rowId: id, occurredAt: p.start, body }],
+      });
+      // The name and the note are text from outside: their risk marks are written beside the row, off this request.
+      contentRiskAfterWrite(rowDepsOf(deps), { kind: 'row', org: b.target.organism_id, ws: b.target.ws, space: out.namespace, id }, { point: 'intake', text: contentRiskTextOf(body) });
+    } catch (err) {
+      await removeContact(deps.storage, b.company.ownerGhii, b.company.id, id, p.start);
+      return rowRefusal(err);
+    }
+    return { id, status, p };
+  });
+
+  const words = wordsOf(b.facts, stored.p);
+  await sendBookerMail(stored.p.email, stored.status === 'confirmed' ? 'confirmed' : 'requested', words);
+  await tellOwner(deps, b.company.ownerGhii, stored.status === 'confirmed' ? 'new' : 'requested', { id: stored.id, who: stored.p.name, words });
+  return {
+    booking_id: stored.id, status: stored.status, company: b.company.slug,
+    service: { id: stored.p.service_id, name: stored.p.service_name },
+    start: stored.p.start, end: stored.p.end, local_start: stored.p.local_start, time_zone: stored.p.time_zone,
+    next: stored.status === 'confirmed' ? 'The booking is stored and the company was told.' : 'The booking is stored and waits for the company to accept it. The answer comes by email.',
+  };
+}
+
+/** One booking as its company's owner sees it. */
+export interface BookingView {
+  booking_id: string;
+  status: string;
+  service_id: string | null;
+  service_name: string | null;
+  start: string | null;
+  end: string | null;
+  local_start: string | null;
+  time_zone: string | null;
+  note: string | null;
+  /** The booker's name and email: for the owner only, and gone after the retention time. */
+  booker: { name: string; email: string } | null;
+  created_at: string | null;
+}
+
+const str = (v: unknown): string | null => (typeof v === 'string' ? v : null);
+
+/** The company's booking space, or the refusal that names what the owner sets first. */
+async function ownTarget(deps: CompanyPublicDeps, company: CompanyRecord): Promise<{ settings: CompanySettings; target: BookingRowRef }> {
+  const settings = await readSettings(deps.storage, company);
+  if (!settings.booking.workspace) {
+    throw new CompanyPublicError('BOOKING_NOT_SET_UP', 409, 'This company has no booking workspace yet. Set booking.workspace in the company\'s public settings first.');
+  }
+  return { settings, target: settings.booking.workspace };
+}
+
+/** The owner's list: the rows of the booking space between two instants, each with its booker's contact. */
+export async function listBookings(deps: CompanyPublicDeps, company: CompanyRecord, query: { from?: unknown; to?: unknown; limit?: unknown }): Promise<{ bookings: BookingView[]; from: string; to: string }> {
+  const { settings, target } = await ownTarget(deps, company);
+  const now = Date.now();
+  const from = instantOr(query.from) ?? new Date(now - DAY).toISOString();
+  const to = instantOr(query.to) ?? new Date(now + settings.booking.max_days_ahead * DAY).toISOString();
+  const limit = typeof query.limit === 'number' && Number.isInteger(query.limit) ? Math.min(200, Math.max(1, query.limit)) : 100;
+  const caller = bookingCaller(company, deps.config.nodeId);
+  const page = await readRows(rowDepsOf(deps), caller, {
+    organismId: target.organism_id, wsId: target.ws, space: target.space, reader: readerOf(deps, caller), since: from, until: to, limit, order: 'asc',
+  }).catch(err => { if (err instanceof WorkspaceRowError) throw new CompanyPublicError(err.code, err.statusCode, err.message); throw err; });
+  const contacts = await contactsOf(deps.storage, company.ownerGhii, company.id, from, to);
+  const bookings = page.rows.map((row): BookingView => {
+    const body = (row.body ?? {}) as Record<string, unknown>;
+    const contact = contacts.get(row.rowId);
+    return {
+      // A row whose body the reader's page left out (a content risk hold) says so, never a made-up state.
+      booking_id: row.rowId, status: str(body.status) ?? 'unknown',
+      service_id: str(body.service_id), service_name: str(body.service_name),
+      start: str(body.start_at), end: str(body.end_at), local_start: str(body.start), time_zone: str(body.timeZone),
+      note: str(body.description),
+      booker: contact ? { name: contact.name, email: contact.email } : null,
+      created_at: str(body.created_at),
+    };
+  });
+  return { bookings, from, to };
+}
+
+const DECISIONS = { accept: { from: ['requested'], to: 'confirmed', mail: 'accepted' }, decline: { from: ['requested'], to: 'declined', mail: 'declined' }, cancel: { from: ['requested', 'confirmed'], to: 'cancelled', mail: 'cancelled' } } as const;
+export type BookingDecision = keyof typeof DECISIONS;
+export const isBookingDecision = (v: unknown): v is BookingDecision => typeof v === 'string' && Object.prototype.hasOwnProperty.call(DECISIONS, v);
+
+/** The owner's decision on one booking: accept or decline one that waits, or cancel one. The booker is mailed. */
+export async function decideBooking(deps: CompanyPublicDeps, company: CompanyRecord, bookingId: string, decision: BookingDecision, message?: string | null): Promise<Record<string, unknown>> {
+  const { target } = await ownTarget(deps, company);
+  const rule = DECISIONS[decision];
+  const caller = bookingCaller(company, deps.config.nodeId);
+  const asCompanyError = (err: unknown): never => { if (err instanceof WorkspaceRowError) throw new CompanyPublicError(err.code, err.statusCode, err.message); throw err; };
+  const facts = await readPublicFacts(deps, company);
+
+  const done = await withCompanyLock(company.id, async () => {
+    const row = await readRow(rowDepsOf(deps), caller, target.organism_id, target.ws, target.space, bookingId, readerOf(deps, caller)).catch(asCompanyError);
+    const body = { ...((row.body ?? {}) as Record<string, unknown>) };
+    const status = str(body.status) ?? '';
+    if (!(rule.from as readonly string[]).includes(status)) {
+      throw new CompanyPublicError('INVALID_STATE', 409, `This booking is ${status || 'not a booking'}, so it cannot be ${decision === 'accept' ? 'accepted' : decision === 'decline' ? 'declined' : 'cancelled'}.`, { status });
+    }
+    const at = new Date().toISOString();
+    const next: Record<string, unknown> = { ...body, status: rule.to, decided_at: at, ...(rule.to === 'confirmed' ? {} : { cancelled: true }) };
+    await appendRows(rowDepsOf(deps), caller, {
+      organismId: target.organism_id, wsId: target.ws, space: target.space, rows: [{ rowId: bookingId, occurredAt: row.occurredAt, body: next }],
+    }).catch(asCompanyError);
+    const start = str(body.start_at) ?? row.occurredAt;
+    const contact = (await contactsOf(deps.storage, company.ownerGhii, company.id, start, start)).get(bookingId) ?? null;
+    // A booking that will not take place keeps its contact a week, for a question about the decision.
+    if (contact && rule.to !== 'confirmed') {
+      await putContact(deps.storage, company.ownerGhii, company.id, bookingId, { ...contact, remove_after: new Date(Date.parse(at) + CANCELLED_KEEP_DAYS * DAY).toISOString() });
+    }
+    return { body: next, contact };
+  });
+
+  let mailed = false;
+  if (done.contact) {
+    mailed = await sendBookerMail(done.contact.email, rule.mail, {
+      company: facts?.name ?? company.name, service: str(done.body.service_name) ?? '', local_start: str(done.body.start) ?? '',
+      time_zone: str(done.body.timeZone) ?? 'UTC', locale: done.contact.locale, reply_to: facts?.contact?.email ?? company.email,
+    }, message);
+  }
+  return { booking_id: bookingId, status: rule.to, booker_told: mailed };
+}
+
+export type { Slot };
