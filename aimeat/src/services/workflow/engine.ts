@@ -127,6 +127,7 @@
  *     `not-taken`, nobody is told of a failure, and pruneNotTaken marks the rest of that branch (engine-readiness.ts).
  *   v1.28.0 — 2026-12-05 — rerunStep: a `partial` run continues from the step that failed, in the same run and under
  *     the same cost cap; the caller answers for the steps from there on (engine-rerun.ts).
+ *   v1.30.0 — 2026-12-05 — A run records the version of the definition it started with (WorkflowRun.defVersion, def-versions.ts).
  *   v1.29.0 — 2026-12-05 — When a run or a check ends, persist folds the workflow's old runs into summary lines,
  *     at most a few at a time (run-retention.ts).
  */
@@ -142,7 +143,7 @@ import { logger } from '../../utils/logger.js';
 import { localAccountName, runAsNode } from '../../utils/gaii.js';
 import { buildEvalCtx } from './eval-context.js';
 import { evalSignal, recordProgress, evalRunSignals } from './engine-observe.js';
-import { getWorkflow, validateWorkflow, listRuns, runKey, reservedStepKeys, reservedStepKeyErrors, type ResolvedStep } from './store.js';
+import { validateWorkflow, listRuns, runKey, reservedStepKeys, reservedStepKeyErrors, type ResolvedStep } from './store.js';
 import { missingStepScopes, stepScopeRefusal, type WorkflowCaller } from './step-authority.js';
 import { eventVars, coalesces } from './workflow-event.js';
 import { readEventTriggers, readEcosystemEventTriggers, readActiveRuns, reconcileActiveRun } from './lifecycle.js';
@@ -185,6 +186,7 @@ export { HUMAN_TIMEOUT_MIN_DEFAULT } from './engine-human.js';
 import { computeReadySteps, runOutcome, failDownstream, pruneNotTaken } from './engine-readiness.js';
 import { resetForRerun, type RerunReset, type RerunRefusal } from './engine-rerun.js';
 import { foldRuns } from './run-retention.js';
+import { readWorkflow } from './def-versions.js';
 
 /** What rerunStep answers when it did not continue the run: the reset's own refusal, or one of the engine's. */
 export type RerunDenied = RerunRefusal
@@ -254,8 +256,9 @@ export class WorkflowEngine {
 
   // ── start a run ──────────────────────────────────────────────────────────────
   async startRun(ownerGhii: string, ownerName: string, workflowId: string, opts: StartRunOpts): Promise<StartRunResult> {
-    const def = await getWorkflow(this.storage, ownerGhii, workflowId);
-    if (!def) return { error: [`workflow "${workflowId}" not found`] };
+    const stored = await readWorkflow(this.storage, ownerGhii, workflowId);
+    if (!stored) return { error: [`workflow "${workflowId}" not found`] };
+    const def = stored.def;
 
     // The principal starting the run answers for what its steps do, whoever saved the definition:
     // each step costs the word its own door costs (step-authority.ts). A check dispatches no step.
@@ -311,7 +314,7 @@ export class WorkflowEngine {
     if (opts.mode !== 'signals-only' && capUsd(def) !== null) pinCostEstimates(def, steps, await listRuns(this.storage, ownerGhii, workflowId));
 
     const run: WorkflowRun = {
-      runId, workflowId, defSnapshot: def, resolved: v.resolved, vars,
+      runId, workflowId, defSnapshot: def, defVersion: stored.version, resolved: v.resolved, vars,
       mode: opts.mode, keyPrefix: opts.mode === 'full-sandbox' ? `wf-test.${runId}.` : '',
       status: 'running', steps, startedAt: now, aiCaller: await aiCallerForStart(this.storage, def, opts.caller),
       // Asked again before every dispatch (dispatch-authority.ts): the starter, or the trigger's saver.

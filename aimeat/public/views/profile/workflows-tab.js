@@ -10,6 +10,7 @@
  * @structure WorkflowsTab (default) — state, loads, handlers, the ctx bag, render
  * @usage Registered in profile.js TABS as { id:'workflows', component: WorkflowsTab }.
  * @version-history
+ *   v2.6.0 -- 2026-12-05 -- The detail loads the definition's kept versions; handleRestore saves an earlier version again as the newest after a confirmation.
  *   v2.5.0 -- 2026-12-05 -- The detail loads the workflow's run history (the summary lines of folded runs); handleFold folds the older runs after a confirmation that names the count.
  *   v2.4.0 -- 2026-12-05 -- handleRerun: a partial run continues from the step that failed, after a confirmation that says what runs again.
  *   v2.3.3 -- 2026-12-03 -- A refusal is read by refusalMessage (/js/refusal-words.js): the shared words for its code, else the server's sentence; the page read the envelope's English sentence for an AI first.
@@ -104,13 +105,14 @@ export default function WorkflowsTab({ showToast }) {
   const loadDetail = useCallback(async (id) => {
     setDetailLoading(true);
     try {
-      const [runsRes, checksRes, bp, hist] = await Promise.all([
+      const [runsRes, checksRes, bp, hist, vers] = await Promise.all([
         wf.listRuns(id, { limit: 20 }),
         wf.listRuns(id, { checks: 'only', limit: 20 }).catch(err => { swallowed('workflows-tab: checks', err); return null; }),
         wf.getBlueprint(id).catch(err => { swallowed('workflows-tab: blueprint', err); return null; }),
         wf.runHistory(id).catch(err => { swallowed('workflows-tab: history', err); return null; }),
+        wf.listVersions(id).catch(err => { swallowed('workflows-tab: versions', err); return null; }),
       ]);
-      setDetail({ id, runs: runsRes?.data?.runs || [], runCount: runsRes?.data?.count ?? 0, checks: checksRes?.data?.runs || [], checkCount: checksRes?.data?.count ?? 0, blueprint: bp?.data || null, history: hist?.data || null });
+      setDetail({ id, runs: runsRes?.data?.runs || [], runCount: runsRes?.data?.count ?? 0, checks: checksRes?.data?.runs || [], checkCount: checksRes?.data?.count ?? 0, blueprint: bp?.data || null, history: hist?.data || null, versions: vers?.data || null });
     } catch (err) { swallowed('workflows-tab: detail', err); }
     finally { setDetailLoading(false); }
   }, []);
@@ -226,6 +228,16 @@ export default function WorkflowsTab({ showToast }) {
     });
   }
 
+  /** Restore an earlier version of a definition: it is saved again as the newest, and the list is read again. */
+  function handleRestore(id, version) {
+    confirm(c('restoreConfirm', { n: version }), async () => {
+      setCancelling(true);
+      try { const r = await wf.restoreVersion(id, version); if (r.ok === false) throw r; showToast?.(c('restoreDone', { n: version, m: r?.data?.version ?? '' })); await loadAll({ showSpinner: false }); await loadDetail(id); }
+      catch (e) { fail(e); }
+      finally { setCancelling(false); }
+    });
+  }
+
   /** Fold a workflow's older runs into summary lines; the confirmation names the count and what is deleted. */
   function handleFold(id, n) {
     confirm(c('foldConfirm', { n }), async () => {
@@ -298,7 +310,7 @@ export default function WorkflowsTab({ showToast }) {
   const ctx = {
     items, itemsFailed: itemsLoad.failed, reload: () => loadAll(), pending, loading, view, pickView, itemById, detail, detailLoading, run, folds, setFold,
     checks, checking, checkNote, setCheckNote, dismissCheck, handleCheck, confirm: confirmState, openConfirm, closeConfirm, handleRun, running,
-    answers, setAnswer, answering, handleAnswer, handleCancel, handleRerun, handleFold, cancelling, onlyProblems, setOnlyProblems, runsTab, setRunsTab, showKeys, setShowKeys,
+    answers, setAnswer, answering, handleAnswer, handleCancel, handleRerun, handleFold, handleRestore, cancelling, onlyProblems, setOnlyProblems, runsTab, setRunsTab, showKeys, setShowKeys,
     road, setRoad, pasteOpen, setPasteOpen, pasteText, setPasteText, pasteError, handlePaste, copyPrompt,
     form, setForm, openStep, setOpenStep, agents, offersByAgent, loadOffers, addStep, removeStep, handleSave, saving, saveErrors, handleDelete,
     observedWords, ConfirmUI,

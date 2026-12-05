@@ -598,6 +598,107 @@ async function run() {
     assert(mine.status === 200, `the owner can no longer answer their own parked step: ${mine.status} ${JSON.stringify(mine.body?.error)}`);
   });
 
+  // ── the earlier versions of a definition ──
+  const VERSIONED = {
+    title: { en_US: 'Versioned' }, description: { en_US: 'one human step' },
+    trigger: { kind: 'manual' }, vars: [], on_step_fail: 'inspect',
+    steps: [{
+      id: 'gate', description: { en_US: 'Gate' }, required_to_function: 'none',
+      action: { kind: 'human-input', question: { prompt: 'Go on?', options: [{ id: 'yes', label: 'Yes' }] } },
+    }],
+  };
+  const SECOND_GATE = { ...VERSIONED.steps[0], id: 'gate2', after: ['gate'] };
+  const putDef = (id: string, body: unknown, query = '') => json(`/v1/workflows/${id}${query}`, { method: 'PUT', headers: auth, body: JSON.stringify(body) });
+
+  await test('versions: every save keeps the version it replaces and says what it changed', async () => {
+    const v1 = await putDef('versioned', VERSIONED);
+    assert(v1.status === 200 && v1.body.data.version === 1, `first save is version 1: ${v1.status} ${JSON.stringify(v1.body?.data?.version ?? v1.body?.error)}`);
+    const v2 = await putDef('versioned', { ...VERSIONED, maxCostUsd: 0.5, steps: [VERSIONED.steps[0], SECOND_GATE] });
+    assert(v2.status === 200 && v2.body.data.version === 2, `second save is version 2: ${v2.status} ${JSON.stringify(v2.body?.data?.version ?? v2.body?.error)}`);
+    const v3 = await putDef('versioned', { ...VERSIONED, maxCostUsd: 0.5, steps: [{ ...VERSIONED.steps[0], timeout_min: 30 }] });
+    assert(v3.status === 200 && v3.body.data.version === 3, `third save is version 3: ${v3.status}`);
+
+    const cur = await json('/v1/workflows/versioned', { headers: auth });
+    assert(cur.body.data.version === 3 && cur.body.data.steps.length === 1, `GET answers the version beside the definition: ${cur.body.data.version}`);
+
+    const list = await json('/v1/workflows/versioned/versions', { headers: auth });
+    assert(list.status === 200, `versions ${list.status}: ${JSON.stringify(list.body?.error)}`);
+    const vs = list.body.data.versions;
+    assert(list.body.data.current === 3 && vs.length === 3 && vs[0].version === 3 && vs[0].current === true, `three versions, newest first: ${JSON.stringify(vs.map((v: any) => v.version))}`);
+    assert(JSON.stringify(vs[0].change.stepsRemoved) === '["gate2"]' && JSON.stringify(vs[0].change.stepsChanged) === '["gate"]', `version 3 removed gate2 and changed gate: ${JSON.stringify(vs[0].change)}`);
+    assert(JSON.stringify(vs[1].change.stepsAdded) === '["gate2"]' && vs[1].change.settings.includes('maxCostUsd'), `version 2 added gate2 and set the spending limit: ${JSON.stringify(vs[1].change)}`);
+    assert(vs[2].version === 1 && vs[2].change === null, 'the oldest kept version has nothing to compare with');
+
+    const one = await json('/v1/workflows/versioned/versions/1', { headers: auth });
+    assert(one.status === 200 && one.body.data.steps.length === 1 && one.body.data.maxCostUsd === null && one.body.data.version === 1, `version 1 reads back as it was saved: ${JSON.stringify(one.body?.data?.maxCostUsd)}`);
+    const two = await json('/v1/workflows/versioned/versions/2', { headers: auth });
+    assert(two.status === 200 && two.body.data.steps.length === 2, 'version 2 reads back with both steps');
+    const none = await json('/v1/workflows/versioned/versions/9', { headers: auth });
+    assert(none.status === 404, `a version that is not kept: ${none.status}`);
+  });
+
+  await test('versions: a save that names the version it read is refused when the workflow moved on', async () => {
+    const stale = await putDef('versioned', VERSIONED, '?expected_version=2');
+    assert(stale.status === 409 && stale.body.error?.code === 'VERSION_CONFLICT', `a stale save: ${stale.status} ${JSON.stringify(stale.body?.error)}`);
+    assert(stale.body.error?.details?.current_version === 3, `the refusal says where the workflow is: ${JSON.stringify(stale.body.error?.details)}`);
+    const still = await json('/v1/workflows/versioned', { headers: auth });
+    assert(still.body.data.version === 3 && still.body.data.maxCostUsd === 0.5, 'the refused save changed nothing');
+    const bad = await putDef('versioned', VERSIONED, '?expected_version=abc');
+    assert(bad.status === 400, `a version that is no number: ${bad.status}`);
+    const ok = await putDef('versioned', { ...VERSIONED, maxCostUsd: 0.75 }, '?expected_version=3');
+    assert(ok.status === 200 && ok.body.data.version === 4, `a save on the version it read: ${ok.status} ${JSON.stringify(ok.body?.error)}`);
+    // 0 means "it must not exist yet": the first writer lands, the second is told.
+    const first = await putDef('versioned-new', VERSIONED, '?expected_version=0');
+    assert(first.status === 200 && first.body.data.version === 1, `create on 0: ${first.status} ${JSON.stringify(first.body?.error)}`);
+    const second = await putDef('versioned-new', VERSIONED, '?expected_version=0');
+    assert(second.status === 409 && second.body.error?.details?.current_version === 1, `a second create on 0: ${second.status}`);
+  });
+
+  await test('versions: restoring an earlier version saves it again as the newest one', async () => {
+    const back = await json('/v1/workflows/versioned/versions/1/restore', { method: 'POST', headers: auth });
+    assert(back.status === 200 && back.body.data.version === 5 && back.body.data.restored_from === 1, `restore: ${back.status} ${JSON.stringify(back.body?.error ?? { v: back.body?.data?.version })}`);
+    const cur = await json('/v1/workflows/versioned', { headers: auth });
+    assert(cur.body.data.version === 5 && cur.body.data.maxCostUsd === null && cur.body.data.steps[0].timeout_min === undefined, `the current definition is version 1's again: ${JSON.stringify({ v: cur.body.data.version, cap: cur.body.data.maxCostUsd })}`);
+    const list = await json('/v1/workflows/versioned/versions', { headers: auth });
+    assert(list.body.data.versions.length === 5 && list.body.data.versions[0].change.settings.includes('maxCostUsd'), 'nothing was rewound: the restore is a fifth version with its own change');
+    const same = await json('/v1/workflows/versioned/versions/5/restore', { method: 'POST', headers: auth });
+    assert(same.status === 409 && same.body.error?.code === 'ALREADY_CURRENT', `restoring the current version: ${same.status}`);
+    const none = await json('/v1/workflows/versioned/versions/77/restore', { method: 'POST', headers: auth });
+    assert(none.status === 404, `restoring a version that is not kept: ${none.status}`);
+  });
+
+  await test('versions: a run records the version of the definition it started with', async () => {
+    const st = await json('/v1/workflows/versioned/run', { method: 'POST', headers: auth, body: JSON.stringify({ mode: 'full' }) });
+    assert(st.status === 200, `start ${st.status}: ${JSON.stringify(st.body?.error)}`);
+    const { body: r } = await json(`/v1/workflows/versioned/runs/${st.body.data.runId}`, { headers: auth });
+    assert(r.data.defVersion === 5, `the run carries the version, got ${r.data.defVersion}`);
+    const cancel = await json(`/v1/workflows/versioned/runs/${st.body.data.runId}/cancel`, { method: 'POST', headers: auth });
+    assert(cancel.status === 200, `cancel ${cancel.status}`);
+  });
+
+  await test('versions: DENIED — the versions are read and restored only by a principal that may read or change workflows', async () => {
+    const anonList = await json('/v1/workflows/versioned/versions');
+    assert(anonList.status === 401, `an unauthenticated caller listed versions: ${anonList.status}`);
+    const anonRestore = await json('/v1/workflows/versioned/versions/1/restore', { method: 'POST' });
+    assert(anonRestore.status === 401, `an unauthenticated caller restored: ${anonRestore.status}`);
+    const muteList = await json('/v1/workflows/versioned/versions', { headers: muteAuth });
+    assert(muteList.status === 403, `an agent without workflow:read listed versions: ${muteList.status}`);
+    const muteOne = await json('/v1/workflows/versioned/versions/1', { headers: muteAuth });
+    assert(muteOne.status === 403, `an agent without workflow:read read a version: ${muteOne.status}`);
+    const muteRestore = await json('/v1/workflows/versioned/versions/1/restore', { method: 'POST', headers: muteAuth });
+    assert(muteRestore.status === 403, `an agent without workflow:write restored: ${muteRestore.status}`);
+    const stranger = await registerOwner(BASE, `hwfver${Date.now()}`);
+    const strangerAuth = { Authorization: `Bearer ${stranger.token}` };
+    const foreignList = await json('/v1/workflows/versioned/versions', { headers: strangerAuth });
+    assert(foreignList.status === 404, `another owner listed this workflow's versions: ${foreignList.status}`);
+    const foreignOne = await json('/v1/workflows/versioned/versions/1', { headers: strangerAuth });
+    assert(foreignOne.status === 404, `another owner read a version: ${foreignOne.status}`);
+    const foreignRestore = await json('/v1/workflows/versioned/versions/1/restore', { method: 'POST', headers: strangerAuth });
+    assert(foreignRestore.status === 404, `another owner restored: ${foreignRestore.status}`);
+    const cur = await json('/v1/workflows/versioned', { headers: auth });
+    assert(cur.body.data.version === 5, `the refusals changed nothing, got version ${cur.body.data.version}`);
+  });
+
   // ── what a workflow keeps of its runs ──
   // One human step and runs that may overlap: a start parks at once and a cancel ends the run, so
   // fifty-four ended runs cost a hundred and eight requests.

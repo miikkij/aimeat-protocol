@@ -72437,6 +72437,9 @@ paths:
     get:
       operationId: getWorkflow
       summary: Get one workflow definition
+      description: >-
+        The definition, with `version` beside it: the version of the record that holds it, which a
+        save names in `expected_version` and `GET /v1/workflows/{id}/versions` lists.
       tags: [Workflows]
       security:
         - BearerAuth: []
@@ -72479,10 +72482,22 @@ paths:
         starts answers to it, and is refused (status `refused`, one notification to the owner) when
         that principal is gone or no longer holds a permission the steps need. Every save records
         `authority: 2`, the rules it was checked under; a workflow saved before 2026-09-25 has none,
-        and its agent steps keep costing no scope, at a run and at its trigger.
+        and its agent steps keep costing no scope, at a run and at its trigger. Every save writes a
+        new version and keeps the one it replaced (`GET /v1/workflows/{id}/versions`); `data.version`
+        is the version written. With `expected_version` the save lands only on that version, and
+        answers 409 `VERSION_CONFLICT` with `error.details.current_version` otherwise.
       tags: [Workflows]
       security:
         - BearerAuth: []
+      parameters:
+        - name: expected_version
+          in: query
+          required: false
+          schema: { type: integer, minimum: 0 }
+          description: >-
+            The version the caller read (`data.version` of GET). Given, the save is written only when
+            the workflow is still at that version; 0 means it must not exist yet. Omitted, the save
+            overwrites whatever is there, as before.
       requestBody:
         required: true
         content:
@@ -72895,6 +72910,110 @@ paths:
               schema: { $ref: '#/components/schemas/AimeatEnvelope' }
         '409':
           description: Run not found or already finished
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AimeatEnvelope' }
+  /v1/workflows/{id}/versions:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string }
+    get:
+      operationId: listWorkflowVersions
+      summary: The kept versions of a workflow definition
+      description: >
+        Every save of a workflow writes a new version and keeps the one it replaced; the 50 newest
+        earlier versions are kept. `data` is `{ current, kept, keeps, versions }`. `versions` lists
+        the current version and the kept earlier ones, newest first, each `{ version, savedAt,
+        savedBy?, current, change }`. `change` says what the version changed against the one before
+        it: `{ stepsAdded, stepsRemoved, stepsChanged, trigger, settings }` (step ids, whether the
+        trigger changed, and the names of the settings that differ); it is null for the oldest
+        version kept. A workflow saved before versions were kept has its version number and starts
+        its history at its next save. Requires `workflow:read`.
+      tags: [Workflows]
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: The versions, newest first
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AimeatEnvelope' }
+        '404':
+          description: Workflow not found
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AimeatEnvelope' }
+  /v1/workflows/{id}/versions/{version}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string }
+      - name: version
+        in: path
+        required: true
+        schema: { type: integer, minimum: 1 }
+    get:
+      operationId: getWorkflowVersion
+      summary: One kept version of a workflow definition
+      description: The whole definition as it was at that version, with `version`. Requires `workflow:read`.
+      tags: [Workflows]
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: The definition at that version
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AimeatEnvelope' }
+        '404':
+          description: Workflow not found, or the version is not kept
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AimeatEnvelope' }
+  /v1/workflows/{id}/versions/{version}/restore:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string }
+      - name: version
+        in: path
+        required: true
+        schema: { type: integer, minimum: 1 }
+    post:
+      operationId: restoreWorkflowVersion
+      summary: Save an earlier version of a workflow again as the newest one
+      description: >
+        A restore is a save: the definition of the named version is saved again and becomes the
+        newest version, the version that was current stays in the history, and nothing is rewound.
+        The caller needs what any save needs (`workflow:write` and every permission the steps cost),
+        and the trigger is synced as after a save. `data` is the saved definition with `version` and
+        `restored_from`. 409 `ALREADY_CURRENT` when the named version is the current one, 409
+        `VERSION_CONFLICT` when another save landed meanwhile, 404 when the version is not kept.
+      tags: [Workflows]
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: The restored definition, saved as a new version
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AimeatEnvelope' }
+        '403':
+          description: The caller lacks a permission the steps need
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AimeatEnvelope' }
+        '404':
+          description: Workflow not found, or the version is not kept
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AimeatEnvelope' }
+        '409':
+          description: The version is already current, or the workflow changed meanwhile
           content:
             application/json:
               schema: { $ref: '#/components/schemas/AimeatEnvelope' }

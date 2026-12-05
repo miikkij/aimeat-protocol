@@ -12,6 +12,7 @@
  * @structure renderDetail · confirmPanel · checkPanel · stepItem · runsTable · settingsFold
  * @usage import { renderDetail } from './detail.js';
  * @version-history
+ *   v1.20.0 -- 2026-12-05 -- Section 03 Versions: the definition's kept versions with what each changed in words and who saved it, and "Restore this version" on an earlier one; the head says the current version. Settings and the prompt move to 04 and 05 when the section shows.
  *   v1.19.0 -- 2026-12-05 -- The runs section says what the workflow keeps, lists the folded runs as summary lines under "Earlier", and offers the fold when older runs are still stored whole.
  *   v1.18.2 -- 2026-10-20 -- The last-run chip and the run list pass the run to runWord, so a run
  *     refused in flight reads "Stopped" (secaudit 2026-10, v64).
@@ -75,6 +76,8 @@ export function renderDetail(ctx, item) {
   const checks = d?.checks || [];
   // The runs that were folded: one summary line each (the day, the result, the duration, the cost).
   const older = d?.history?.runs || [];
+  // The definition's kept versions, newest first; the current one is the first.
+  const versions = d?.versions?.versions || [];
   const last = runs[0] || item.lastRun || null;
   const v = verdictOf(last);
   const agents = new Set(def.steps.flatMap(s => Array.isArray(s.agent) ? s.agent : s.agent ? [s.agent] : []));
@@ -83,6 +86,7 @@ export function renderDetail(ctx, item) {
   const title = loc(def.title) || id;
 
   const marks = [
+    d?.versions ? { label: c('versionChip', { n: d.versions.current }) } : null,
     { label: triggerWords(def.trigger) },
     { label: c('stepsN', { n: def.steps.length }) },
     agents.size ? { label: c('agentsN', { n: agents.size }) } : null,
@@ -121,8 +125,12 @@ export function renderDetail(ctx, item) {
         ${d?.history ? html`<${Hint}>${c('keepsHint', { runs: d.history.keeps.runs, days: d.history.keeps.failed_days })}<//>` : null}
         ${d?.history?.foldable ? html`<${Note}>${c('foldWaiting', { n: d.history.foldable })} <${Action} small tone="danger" disabled=${ctx.cancelling} onClick=${() => ctx.handleFold(id, d.history.foldable)}>${c('foldAction', { n: d.history.foldable })}<//><//>` : null}
       <//>
-      <${FoldSection} clip id="wp-settings" num="03" title=${c('secSettings')} sub=${c('settingsSub')} open=${ctx.folds.settings} onToggle=${() => ctx.setFold('settings', !ctx.folds.settings)}>${settingsFold(ctx, item)}<//>
-      <${FoldSection} clip id="wp-prompt" num="04" title=${c('promptToChat')} sub=${c('promptSub')} open=${ctx.folds.prompt} onToggle=${() => ctx.setFold('prompt', !ctx.folds.prompt)}>
+      ${versions.length ? html`<${PageSection} id="wp-versions" num="03" title=${c('secVersions')} count=${c('versionsSub')}>
+        ${versionsTable(ctx, id, versions, def)}
+        <${Hint}>${c('versionsHint', { n: d.versions.keeps })}<//>
+      <//>` : null}
+      <${FoldSection} clip id="wp-settings" num=${versions.length ? '04' : '03'} title=${c('secSettings')} sub=${c('settingsSub')} open=${ctx.folds.settings} onToggle=${() => ctx.setFold('settings', !ctx.folds.settings)}>${settingsFold(ctx, item)}<//>
+      <${FoldSection} clip id="wp-prompt" num=${versions.length ? '05' : '04'} title=${c('promptToChat')} sub=${c('promptSub')} open=${ctx.folds.prompt} onToggle=${() => ctx.setFold('prompt', !ctx.folds.prompt)}>
         <${Note} kind="lead">${c('promptImproveBody')}<//>
         <${Actions}><${Action} small onClick=${() => ctx.copyPrompt('improve-mcp', id)}>${c('copyImprove')}<//><${Action} small soft onClick=${() => ctx.copyPrompt('create-chat')}>${c('copyChatVersion')}<//><//>
       <//>
@@ -198,6 +206,44 @@ function runsTable(ctx, item, list) {
           <${Cell} meta>${runTint(v.tone, runWord(r.status, r))}<//>
           <${Desc}>${v.head}${r.mode === 'full-sandbox' ? ` · ${c('sandboxRun')}` : ''}<//>
           <${Doors}><${Action} small row onClick=${() => ctx.pickView({ kind: 'run', id: item.def.id, runId: r.runId })}>${c('open')}<//><//>
+        <//>`; })}
+    <//>`;
+}
+
+/** What one version changed, in words: the steps by id and the settings by their names on this page. */
+function changeWords(change, nameOf) {
+  if (!change) return c('chOldest');
+  const parts = [];
+  const names = (ids) => ids.map(nameOf).join(', ');
+  if (change.stepsAdded.length) parts.push(c('chAdded', { steps: names(change.stepsAdded) }));
+  if (change.stepsRemoved.length) parts.push(c('chRemoved', { steps: names(change.stepsRemoved) }));
+  if (change.stepsChanged.length) parts.push(c('chChanged', { steps: names(change.stepsChanged) }));
+  if (change.trigger) parts.push(c('chTrigger'));
+  if (change.settings.length) parts.push(c('chSettings', { names: change.settings.map(s => c(`set.${s}`)).join(', ') }));
+  return parts.length ? parts.join(' · ') : c('chNone');
+}
+
+/** Who a version's save belongs to: the person, one of their agents by name, or an app. */
+function saverWords(savedBy) {
+  if (!savedBy) return '';
+  if (savedBy.kind === 'owner') return c('you');
+  if (savedBy.kind === 'agent') return String(savedBy.id || '').split('#')[0];
+  return kindWordOf(savedBy.kind);
+}
+const kindWordOf = (kind) => (kind === 'app' || kind === 'ecosystem' ? c('kind.app') : String(kind || ''));
+
+/** The kept versions of the definition, newest first; an earlier one can be saved again as the newest. */
+function versionsTable(ctx, id, list, def) {
+  // A step is named as the page names it; a step the current definition no longer has keeps its id.
+  const nameOf = (stepId) => { const s = def.steps.find(x => x.id === stepId); return s ? stepTitle(s) : stepId; };
+  return html`
+    <${List} cols="when-state-desc-doors" keepCols>
+      ${list.map(v => { const who = saverWords(v.savedBy); return html`
+        <${Row} key=${v.version}>
+          <${When}>${rel(v.savedAt)}<//>
+          <${Cell} meta>${v.current ? runTint('ok', `${c('versionChip', { n: v.version })} · ${c('versionCurrent')}`) : c('versionChip', { n: v.version })}<//>
+          <${Desc}>${changeWords(v.change, nameOf)}${who ? ` · ${c('savedBy', { who })}` : ''}<//>
+          <${Doors}>${v.current ? null : html`<${Action} small row disabled=${ctx.cancelling} onClick=${() => ctx.handleRestore(id, v.version)}>${c('restoreVersion')}<//>`}<//>
         <//>`; })}
     <//>`;
 }

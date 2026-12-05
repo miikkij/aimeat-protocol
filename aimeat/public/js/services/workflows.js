@@ -8,6 +8,7 @@
  *   callers read `res.data`.
  * @usage import { listWorkflows, getBlueprint, runWorkflow, preflight } from '/js/services/workflows.js';
  * @version-history
+ *   v1.4.0 -- 2026-12-05 -- listVersions and restoreVersion: the kept versions of a definition and the restore of one.
  *   v1.3.0 -- 2026-12-05 -- runHistory and foldHistory: the summary lines of folded runs and the owner's own fold.
  *   v1.2.0 -- 2026-12-05 -- rerunStep: continue a partial run from the step that failed.
  *   v1.1.0 -- 2026-08-30 -- listRuns takes { checks }, runWorkflow takes { sandbox }; preflight,
@@ -99,6 +100,16 @@ export async function cancelRun(id, runId) {
 /** Continue a run that ended partial from the step that failed: { runId, stepId, reset }. */
 export async function rerunStep(id, runId, stepId) {
   return apiPost(`/v1/workflows/${enc(id)}/runs/${enc(runId)}/steps/${enc(stepId)}/rerun`, {});
+}
+
+/** The current version of a definition and the kept earlier ones, newest first, each with what it changed: { current, kept, keeps, versions }. */
+export async function listVersions(id) {
+  return apiGet(`/v1/workflows/${enc(id)}/versions`);
+}
+
+/** Save an earlier version again as the newest one: the saved definition with `version` and `restored_from`. */
+export async function restoreVersion(id, version) {
+  return apiPost(`/v1/workflows/${enc(id)}/versions/${enc(String(version))}/restore`, {});
 }
 
 /** The summary lines of a workflow's folded runs, what it keeps, and how many stored runs could be folded: { runs, count, folded, foldable, keeps }. */

@@ -19,6 +19,9 @@
  *   - buildBlueprint — derived structural graph (nodes + edges + keys touched)
  * @usage import { saveWorkflow, getWorkflow, buildBlueprint } from '../workflow/store.js';
  * @version-history
+ *   2026-12-05 — saveWorkflow writes the definition trackable, so storage keeps the version each save replaces
+ *     (def-versions.ts), answers the version it wrote, and takes `expectedVersion`: given, a save over
+ *     another version is refused with `conflict`.
  *   2026-12-05 — deleteWorkflow with its runs deletes the summary lines of its folded runs too (run-retention.ts).
  *   2026-12-05 — A step's `when` is resolved and checked with its other signals: undeclared
  *     variables, the llm consent and the trusted-key rule cover it, and the blueprint lists its keys as reads.
@@ -93,6 +96,8 @@ import type { ContentReader } from '../classification/reader.js';
 import { memoryTarget } from '../classification/labels.js';
 import { scheduleIntervalRefusal } from '../schedule/load-limits.js';
 import { deleteRunSummary } from './run-retention.js';
+import { DEF_VERSIONS_KEEP } from './def-versions.js';
+import { logger } from '../../utils/logger.js';
 import {
   WorkflowDefInputSchema, WORKFLOW_ID_RE,
   type WorkflowDef, type WorkflowDefInput, type WorkflowStep, type WorkflowRun, type Signal,
@@ -511,6 +516,10 @@ export interface SaveResult {
   denied?: { needed: string[]; message: string };
   /** Saved, and something in the body did nothing. Every door passes these on to the caller. */
   warnings?: string[];
+  /** The version this save wrote (the definition record's version). */
+  version?: number;
+  /** Not saved: the caller named the version it had read, and the definition is at another one now. */
+  conflict?: { currentVersion: number };
 }
 
 /**
@@ -532,6 +541,8 @@ export const COST_CAP_MORSELS_REMOVED_IN = '4.0.0';
 export async function saveWorkflow(
   storage: Storage, config: AimeatConfig, ownerGhii: string, ownerName: string,
   id: string, body: unknown, createdBy: string, caller?: WorkflowCaller,
+  /** `expectedVersion`: the version the caller read. Given, a save over another version is refused (0 = it must not exist yet). */
+  opts: { expectedVersion?: number } = {},
 ): Promise<SaveResult> {
   if (!WORKFLOW_ID_RE.test(id)) return { ok: false, errors: [`invalid workflow id "${id}" — use a lowercase slug`] };
 
@@ -611,19 +622,40 @@ export async function saveWorkflow(
     updatedAt: now,
   };
 
-  await storage.setMemory({
+  // The record is trackable: storage archives the version this save replaces, which is what makes
+  // an earlier version readable and restorable (def-versions.ts).
+  const record = {
     key: defKey(id),
     ownerGaii: ownerGhii,
     value: def,
-    visibility: 'private',
+    visibility: 'private' as const,
     tags: ['workflow'],
     ttlHours: null,
     version: existing ? existing.version + 1 : 1,
     createdAt: existing?.createdAt ?? now,
     updatedAt: now,
-  });
+    trackable: true,
+  };
+  const expected = opts.expectedVersion;
+  if (expected === undefined) {
+    await storage.setMemory(record);
+  } else {
+    // The caller says which version it read. Written only on that version, so two editors do not
+    // overwrite each other; the refusal says where the definition is now.
+    const current = existing?.version ?? 0;
+    const landed = expected !== current ? null
+      : expected === 0 ? await storage.createMemoryIfAbsent(record) : await storage.setMemoryIfVersion(record, expected);
+    if (!landed) {
+      const now2 = await storage.getMemory(ownerGhii, defKey(id));
+      return { ok: false, errors: [`the workflow is at version ${now2?.version ?? 0}, not ${expected}: read it again and apply the change to that version`], conflict: { currentVersion: now2?.version ?? 0 } };
+    }
+  }
+  if (existing) {
+    await storage.pruneMemoryHistory(ownerGhii, defKey(id), DEF_VERSIONS_KEEP)
+      .catch((err: unknown) => logger.warn(`saveWorkflow: pruning earlier versions of "${id}" failed: ${err instanceof Error ? err.message : String(err)}`));
+  }
 
-  return { ok: true, def, ...(setsCostCapMorsels ? { warnings: [COST_CAP_MORSELS_WARNING] } : {}) };
+  return { ok: true, def, version: record.version, ...(setsCostCapMorsels ? { warnings: [COST_CAP_MORSELS_WARNING] } : {}) };
 }
 
 /** True if any leaf in the signal tree is an `llm` leaf. */

@@ -28,6 +28,10 @@
  *   import { workflowsRouter } from './routes/workflows.js';
  *   app.use(workflowsRouter(config, storage));
  * @version-history
+ *   2026-12-05 — GET /:id answers `version` beside the definition, PUT /:id takes `?expected_version=N` (409
+ *     VERSION_CONFLICT when the definition is at another version), GET /:id/versions and /:id/versions/:version read
+ *     the kept versions, and POST /:id/versions/:version/restore saves one again as the newest
+ *     (services/workflow/def-versions.ts). PUT and the restore share saveAndAnswer.
  *   2026-12-05 — GET /:id/history and POST /:id/history/fold: the summary lines of folded runs and the owner's
  *     own fold (services/workflow/run-retention.ts). POST /:id/runs/:runId/steps/:stepId/rerun continues a
  *     partial run from the step that failed (services/workflow/engine-rerun.ts).
@@ -94,6 +98,7 @@ import {
 } from '../services/workflow/store.js';
 import { syncWorkflowTriggers, removeWorkflowTriggers } from '../services/workflow/lifecycle.js';
 import { foldRuns, readRunSummary, RETENTION } from '../services/workflow/run-retention.js';
+import { readWorkflow, listDefVersions, getDefVersion, defInputOf } from '../services/workflow/def-versions.js';
 import { preflightWorkflow } from '../services/workflow/preflight.js';
 import { HUMAN_TIMEOUT_MIN_DEFAULT } from '../services/workflow/engine.js';
 import { WorkflowHumanAnswerSchema, type WorkflowDef, type WorkflowRun } from '../models/workflow-schemas.js';
@@ -197,21 +202,27 @@ export function workflowsRouter(config: AimeatConfig, storage: Storage, schedule
   // GET /v1/workflows/:id — one def.
   router.get('/v1/workflows/:id', requireAuth(), requireScope('workflow:read'), async (req: Request, res: Response) => {
     const id = req.params.id as string;
-    const def = await getWorkflow(storage, ownerGhiiOf(req), id);
-    if (!def) { res.status(404).json(error(config.nodeId, 'NOT_FOUND', `Workflow "${id}" not found`)); return; }
-    res.json(success(config.nodeId, def));
+    const stored = await readWorkflow(storage, ownerGhiiOf(req), id);
+    if (!stored) { res.status(404).json(error(config.nodeId, 'NOT_FOUND', `Workflow "${id}" not found`)); return; }
+    // `version` rides beside the definition: the version a save names in `expected_version`.
+    res.json(success(config.nodeId, { ...stored.def, version: stored.version }, [
+      { description: 'The earlier versions', method: 'GET', url: `/v1/workflows/${id}/versions` },
+    ]));
   });
 
-  // PUT /v1/workflows/:id — create or update (validated against the offer contract + DAG).
-  // A visitor signed in from another node saves and starts nothing here: a workflow is this node's
-  // own automation, stored and run under an account of this node, and a visitor has none.
-  router.put('/v1/workflows/:id', requireAuth(), requireLocalSession(), requireScope('workflow:write'), async (req: Request, res: Response) => {
-    const id = req.params.id as string;
+  // Save a definition and do what follows a save: the trigger's schedule or index, the open
+  // refusal, the live event and the account feed. PUT and the restore of an earlier version share it,
+  // so a restored version is held to every check a save is and takes effect the same way.
+  const saveAndAnswer = async (req: Request, res: Response, id: string, body: unknown, expectedVersion: number | undefined, restoredFrom?: number): Promise<void> => {
     const createdBy = resolveIdentity(req.auth!, config.nodeId);
     const existed = !!(await getWorkflow(storage, ownerGhiiOf(req), id));
-    const result = await saveWorkflow(storage, config, ownerGhiiOf(req), req.auth!.owner, id, req.body, createdBy, callerOf(req));
+    const result = await saveWorkflow(storage, config, ownerGhiiOf(req), req.auth!.owner, id, body, createdBy, callerOf(req), { expectedVersion });
     if (result.denied) {
       denyScope403(req, res, result.denied.needed, result.denied.message);
+      return;
+    }
+    if (result.conflict) {
+      res.status(409).json(error(config.nodeId, 'VERSION_CONFLICT', result.errors?.[0] ?? 'The workflow changed since it was read.', undefined, { current_version: result.conflict.currentVersion }));
       return;
     }
     if (!result.ok) {
@@ -237,9 +248,63 @@ export function workflowsRouter(config: AimeatConfig, storage: Storage, schedule
     }, config);
     // `warnings`: saved, and something in the body did nothing (costCapMorsels). Beside the definition
     // rather than instead of it, so a caller reading the saved workflow reads the same shape as before.
-    res.json(success(config.nodeId, { ...result.def!, ...(result.warnings?.length ? { warnings: result.warnings } : {}) }, [
+    res.json(success(config.nodeId, {
+      ...result.def!, version: result.version,
+      ...(restoredFrom !== undefined ? { restored_from: restoredFrom } : {}),
+      ...(result.warnings?.length ? { warnings: result.warnings } : {}),
+    }, [
       { description: 'View the blueprint', method: 'GET', url: `/v1/workflows/${id}/blueprint` },
     ]));
+  };
+
+  /** `?expected_version=N` on a save: a whole number, or absent. Anything else is the caller's mistake. */
+  const expectedVersionOf = (req: Request): number | undefined | 'invalid' => {
+    const raw = req.query.expected_version;
+    if (raw === undefined) return undefined;
+    const n = Number(raw);
+    return typeof raw === 'string' && /^\d+$/.test(raw) && Number.isSafeInteger(n) ? n : 'invalid';
+  };
+
+  // GET /v1/workflows/:id/versions — the current version and the kept earlier ones, newest first,
+  // each with what it changed (services/workflow/def-versions.ts).
+  router.get('/v1/workflows/:id/versions', requireAuth(), requireScope('workflow:read'), async (req: Request, res: Response) => {
+    const id = req.params.id as string;
+    const listed = await listDefVersions(storage, ownerGhiiOf(req), id);
+    if (!listed) { res.status(404).json(error(config.nodeId, 'NOT_FOUND', `Workflow "${id}" not found`)); return; }
+    res.json(success(config.nodeId, listed));
+  });
+
+  // GET /v1/workflows/:id/versions/:version — one kept version's whole definition.
+  router.get('/v1/workflows/:id/versions/:version', requireAuth(), requireScope('workflow:read'), async (req: Request, res: Response) => {
+    const id = req.params.id as string;
+    const version = Number(req.params.version);
+    const def = Number.isSafeInteger(version) && version > 0 ? await getDefVersion(storage, ownerGhiiOf(req), id, version) : null;
+    if (!def) { res.status(404).json(error(config.nodeId, 'NOT_FOUND', `Version ${String(req.params.version)} of workflow "${id}" is not kept`)); return; }
+    res.json(success(config.nodeId, { ...def, version }));
+  });
+
+  // POST /v1/workflows/:id/versions/:version/restore — save an earlier version again as the newest
+  // one. A save like any other: the caller needs what the steps need, the trigger is synced, and the
+  // version that was current stays in the history.
+  router.post('/v1/workflows/:id/versions/:version/restore', requireAuth(), requireLocalSession(), requireScope('workflow:write'), async (req: Request, res: Response) => {
+    const id = req.params.id as string;
+    const version = Number(req.params.version);
+    const stored = await readWorkflow(storage, ownerGhiiOf(req), id);
+    if (!stored) { res.status(404).json(error(config.nodeId, 'NOT_FOUND', `Workflow "${id}" not found`)); return; }
+    if (stored.version === version) { res.status(409).json(error(config.nodeId, 'ALREADY_CURRENT', `Version ${version} is the current version of workflow "${id}".`)); return; }
+    const def = Number.isSafeInteger(version) && version > 0 ? await getDefVersion(storage, ownerGhiiOf(req), id, version) : null;
+    if (!def) { res.status(404).json(error(config.nodeId, 'NOT_FOUND', `Version ${String(req.params.version)} of workflow "${id}" is not kept`)); return; }
+    // Written on the version just read, so a save that lands between the read and this one is not lost.
+    await saveAndAnswer(req, res, id, defInputOf(def), stored.version, version);
+  });
+
+  // PUT /v1/workflows/:id — create or update (validated against the offer contract + DAG).
+  // A visitor signed in from another node saves and starts nothing here: a workflow is this node's
+  // own automation, stored and run under an account of this node, and a visitor has none.
+  router.put('/v1/workflows/:id', requireAuth(), requireLocalSession(), requireScope('workflow:write'), async (req: Request, res: Response) => {
+    const expected = expectedVersionOf(req);
+    if (expected === 'invalid') { res.status(400).json(error(config.nodeId, 'INVALID_INPUT', 'expected_version is the whole number GET /v1/workflows/:id answered as version (0 for a workflow that must not exist yet).')); return; }
+    await saveAndAnswer(req, res, req.params.id as string, req.body, expected);
   });
 
   // DELETE /v1/workflows/:id — remove the def (and optionally its runs).
