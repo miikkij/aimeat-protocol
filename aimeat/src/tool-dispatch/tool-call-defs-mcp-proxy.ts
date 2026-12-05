@@ -14,6 +14,9 @@
  *   That is deliberate: a person's UI holds the id it was handed and an agent says "jira", and
  *   making this door pick one would make the two doors disagree about what a valid call looks like.
  * @version-history
+ *   2026-12-05 — aimeat_mcp_attach with `node` → POST /v1/mcp-servers/node; aimeat_mcp_registry_list
+ *     with `calls` adds GET /v1/mcp-servers/node/calls; aimeat_mcp_list with `calls` adds
+ *     GET /v1/mcp-servers/calls.
  *   2026-11-02 — aimeat_mcp_attach forwards `template` (name optional with one).
  *   2026-11-02 — aimeat_mcp_attach forwards `auth`; aimeat_mcp_sign_out → DELETE /v1/mcp-servers/:id/sign-in.
  *   v1.0.0 — 2026-09-16 — Phase 1 of the MCP proxy.
@@ -83,6 +86,12 @@ export const mcpProxyCliTools: ConnectCliToolDefinition[] = [
                 ...(optionalString(input, 'auth') ? { auth: optionalString(input, 'auth') } : {}),
             };
             const group = optionalString(input, 'organism_id');
+            // `node`: the node's own list. The route asks the operator question and, while the node
+            // takes only its own list, refuses an AI credential (PERSON_REQUIRED); this decides neither.
+            if (optionalBoolean(input, 'node')) {
+                if (group) return { ok: false, status: 400, data: { error: "Give node or organism_id, not both: a server is on the node's own list or it is a group's." } } as never;
+                return client.post('/v1/mcp-servers/node', body);
+            }
             // Both paths are written out as LITERALS rather than picked with a ternary: the gate
             // matches a tool to its route by the path it calls, and a computed path matches nothing.
             // See the note in the connector twin, which had the same ternary and the same cost.
@@ -127,9 +136,19 @@ export const mcpProxyCliTools: ConnectCliToolDefinition[] = [
         ),
     },
     {
-        // → GET /v1/mcp-servers/node — operator only; the node answers 403 to anyone else.
+        // → GET /v1/mcp-servers/node — operator only; the node answers 403 to anyone else. With `calls`
+        //   GET /v1/mcp-servers/node/calls as well: the node's tool answers both in one answer.
         name: 'aimeat_mcp_registry_list',
-        handler: ({ client }) => client.get('/v1/mcp-servers/node'),
+        handler: async ({ client }, input) => {
+            const servers = await client.get('/v1/mcp-servers/node');
+            if (!optionalBoolean(input, 'calls') || !servers.ok) return servers;
+            const days = optionalNumber(input, 'days');
+            const limit = optionalNumber(input, 'limit');
+            const query = [days ? `days=${days}` : '', limit ? `limit=${limit}` : ''].filter(Boolean).join('&');
+            const view = await client.get(`/v1/mcp-servers/node/calls${query ? `?${query}` : ''}`);
+            if (!view.ok) return view;
+            return { ...servers, data: { ...((servers.data ?? {}) as Record<string, unknown>), ...((view.data ?? {}) as Record<string, unknown>) } };
+        },
     },
     {
         // → PATCH /v1/mcp-servers/node/:id, after resolving the slug an operator actually says.

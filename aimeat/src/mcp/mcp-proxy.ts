@@ -30,6 +30,11 @@
  * @structure registerMcpProxyTools(mcp, storage, config, agentGaii, scopes)
  * @usage registerMcpProxyTools(mcp, storage, config, () => agentGaii, scopes);
  * @version-history
+ *   2026-12-05 — aimeat_mcp_attach takes `node`: the server goes on the node's own list, for the
+ *     operator's agent holding operator:admin, and is refused PERSON_REQUIRED while the node takes only
+ *     that list. aimeat_mcp_registry_list takes `calls` (with `days`, `limit`): the operator's view of
+ *     the calls, from the function GET /v1/mcp-servers/node/calls answers with. aimeat_mcp_list takes
+ *     `calls`: the account's own calls.
  *   2026-12-05 — aimeat_mcp_list answers `registry_only`, as GET /v1/mcp-servers does.
  *   2026-11-02 — Personal sign-in on a shared server: aimeat_mcp_attach takes `auth` ('oauth' to sign in
  *     afterwards, 'per-user-oauth' on a group's server so each member signs in with their own
@@ -70,12 +75,14 @@ import { agentSessionCaller } from '../services/caller-context.js';
 import { MandateError } from '../services/mandate/types.js';
 import { mandateForMcpCall } from '../services/mandate/present.js';
 import {
-  attachMcpServer, attachOrganismServer, listUsableServers, requireUsableServer, detachMcpServer,
+  attachMcpServer, attachOrganismServer, attachNodeServer, listUsableServers, requireUsableServer, detachMcpServer,
   updateMcpServerSettings, listNodeServers, setNodeServerPolicy, findNodeServer,
   requireManageableServer,
 } from '../services/mcp-client/registry.js';
 import { callRemoteTool, listRemoteTools } from '../services/mcp-client/invoke.js';
-import { ownProxiedCalls } from '../services/mcp-client/gateway-view.js';
+import { ownProxiedCalls, nodeGatewayView } from '../services/mcp-client/gateway-view.js';
+import { registryOnlyAddRefusal } from '../services/mcp-client/registry-only.js';
+import { agentSessionCaller } from '../services/caller-context.js';
 import { startMcpOAuth } from '../services/mcp-client/oauth.js';
 import {
   listMcpGrants, putMcpGrant, removeMcpGrant, grantCannotNarrow, invalidGrantExpiry, type McpGrant,
@@ -201,8 +208,20 @@ export function registerMcpProxyTools(
     async (input): Promise<TextResult> => {
       const group = input.organism_id;
       const ws = input.ws;
+      // `node`: the node's own list, for everyone with an account here. The operator's act, asked as
+      // POST /v1/mcp-servers/node asks it: the account's operator role and the operator:admin word.
+      const forNode = input.node === true;
+      if (forNode) {
+        if (group) return toolError('INVALID_INPUT', "Give node or organism_id, not both: a server is on the node's own list or it is a group's.");
+        const operator = await resolveOperatorAgentName(storage, getAgentGaii(), scopes);
+        if (!operator) return fail(OPERATOR_AGENT_REFUSAL);
+        // While the node takes only its own list, adding to it is a loosening, and this session is an
+        // agent's: the operator adds the server in their own session (registry-only.ts).
+        const loosening = registryOnlyAddRefusal(config, agentSessionCaller(getAgentGaii(), '', scopes, config.nodeId, storage).auth);
+        if (loosening) return toolError(loosening.code, loosening.message);
+      }
       // A ready-made server (`template`) fills the address and the sign-in, as on the REST doors.
-      const applied = applyMcpTemplate({ ...input }, group ? 'organism' : 'owner');
+      const applied = applyMcpTemplate({ ...input }, forNode ? 'node' : group ? 'organism' : 'owner');
       if (!applied.ok) return toolError('UNKNOWN_TEMPLATE', applied.message);
       const a = applied.body as typeof input;
       const { name, url, peer, title, description, transport, token, header, auth } = a;
@@ -211,7 +230,7 @@ export function registerMcpProxyTools(
         return fail('Give either the server address, or the id of a peer node as peer.');
       }
       // Each member signing in with their own account belongs to a server many people share.
-      if (auth === 'per-user-oauth' && !group) {
+      if (auth === 'per-user-oauth' && !group && !forNode) {
         return toolError('INVALID_INPUT', "auth 'per-user-oauth' is for a group's server (organism_id): on your own server you are the only one who signs in, so use auth 'oauth'.");
       }
       const signIn = auth === 'per-user-oauth' ? { personalSignIn: true as const }
@@ -227,6 +246,28 @@ export function registerMcpProxyTools(
       // one tool rather than growing a second. The authority check lives in the service, because
       // the answer depends on the organism record and every door would otherwise have to fetch it
       // and get the test right.
+      if (forNode) {
+        // The service POST /v1/mcp-servers/node calls. Who may use the server is a second, explicit
+        // act (aimeat_mcp_registry_set), so a server is never offered to everyone by default.
+        const added = await attachNodeServer({
+          storage, config,
+          createdBy: getAgentGaii(),
+          slug: name,
+          title: title ?? name,
+          ...(description ? { description } : {}),
+          transport: t,
+          ...(credential ? { credential } : {}),
+          ...signIn,
+        });
+        if (!added.ok) return toolError(added.code, added.message);
+        return ok({
+          server: added.server,
+          tools: added.tools,
+          next: `It is on this node's own list, and nobody may use it yet: aimeat_mcp_registry_set with server "${added.server.slug}" and availability 'all-owners' or 'allowlist' decides who.`
+            + (auth === 'oauth' || auth === 'per-user-oauth' ? ` It also needs a sign-in: aimeat_mcp_authorize with server "${added.server.id}".` : ''),
+        });
+      }
+
       const result = group
         ? await attachOrganismServer({
           storage, config,
@@ -351,7 +392,7 @@ export function registerMcpProxyTools(
   mcp.registerTool('aimeat_mcp_registry_list', { description: descriptionFor('aimeat_mcp_registry_list'),
     inputSchema: zodShapeFor('aimeat_mcp_registry_list'),
     annotations: annotationsFor('aimeat_mcp_registry_list') },
-    async (): Promise<TextResult> => {
+    async ({ calls, days, limit }): Promise<TextResult> => {
       const operator = await resolveOperatorAgentName(storage, getAgentGaii(), scopes);
       if (!operator) return fail(OPERATOR_AGENT_REFUSAL);
       const servers = await listNodeServers(storage);
@@ -362,6 +403,11 @@ export function registerMcpProxyTools(
           allowlist: s.allowlist,
           price: s.price,
         })),
+        // `calls`: what GET /v1/mcp-servers/node/calls answers, from the same function, which records the read.
+        ...(calls ? await nodeGatewayView(storage, config, getAgentGaii(), {
+          ...(days && days > 0 ? { days } : {}),
+          ...(limit && limit > 0 ? { limit } : {}),
+        }) : {}),
       });
     });
 

@@ -20,20 +20,47 @@
  *
  *   The setting is read on every call, so a change takes effect at once. An AI may switch it on and
  *   only a person switches it off (services/config/schema-mcp-gateway.ts).
- * @structure REGISTRY_ONLY · registryOnlyAttachRefusal() · registryOnlyCallRefusal()
+ *
+ *   ADDING TO THE NODE'S LIST WHILE IT IS ON. With the setting on, the node's list is all that an AI
+ *   on this node can call, so a server added to it widens that for every account. That is a loosening,
+ *   and it follows the rule the setting itself follows (services/config/strictness.ts): a person's own
+ *   session adds one, an AI credential is refused with PERSON_REQUIRED. POST /v1/mcp-servers/node and
+ *   aimeat_mcp_attach with `node` both ask registryOnlyAddRefusal. With the setting off the list
+ *   restricts nobody, and an operator's agent adds to it as before.
+ * @structure REGISTRY_ONLY · registryOnlyAttachRefusal() · registryOnlyCallRefusal() · registryOnlyAddRefusal()
  * @usage
  *   const refused = registryOnlyCallRefusal(config, server);
  *   if (refused) return refused;
  * @version-history
+ *   v1.1.0 — 2026-12-05 — registryOnlyAddRefusal: while the setting is on, only a person adds a server
+ *     to the node's own list.
  *   v1.0.1 — 2026-12-05 — A sign-in is stopped too (oauth.ts asks registryOnlyCallRefusal).
  *   v1.0.0 — 2026-12-05 — Initial (wish-mcp-yhdysk-yt-v-l-htev-n-sis-ll-n-tarkistus-ja-vain-luettelo).
  */
 import type { AimeatConfig } from '../../config.js';
 import type { McpServerRecord } from '../../models/mcp-server-schemas.js';
+import { readerKindOf, type ReaderCredential } from '../classification/reader-kind.js';
 
 export const REGISTRY_ONLY = 'REGISTRY_ONLY';
 
 type Cfg = Pick<AimeatConfig, 'mcpRemoteRegistryOnly'>;
+
+/**
+ * The refusal an AI credential gets for adding a server to the node's own list while the setting is
+ * on, or null: when the setting is off, or the caller is a person in their own session. The caller
+ * has already been proven to act for the operator; this asks only who is acting.
+ */
+export function registryOnlyAddRefusal(
+  config: Cfg, caller: ReaderCredential | null | undefined,
+): { ok: false; status: 403; code: 'PERSON_REQUIRED'; message: string } | null {
+  if (!config.mcpRemoteRegistryOnly || readerKindOf(caller) === 'human') return null;
+  return {
+    ok: false, status: 403, code: 'PERSON_REQUIRED',
+    message: 'This node takes only the MCP servers on its own list, so a server added to that list widens what every AI here may call, '
+      + 'and an AI does not add one. The operator adds it on the admin Security page, signed in themselves. '
+      + 'An AI may still switch a server on the list off or narrow who may use it (aimeat_mcp_registry_set).',
+  };
+}
 
 /** The refusal of an attach to an account or a group while the setting is on, or null. */
 export function registryOnlyAttachRefusal(config: Cfg): { ok: false; code: typeof REGISTRY_ONLY; message: string } | null {

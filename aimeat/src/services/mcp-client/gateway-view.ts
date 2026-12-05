@@ -24,16 +24,19 @@
  *   THE OPERATOR'S READ counts with the database (countUsageCalls) over its window, so the totals are
  *   exact whatever the list's page size; the list and the tally of reasons read at most LIST_MAX rows.
  *   It is a read of what named people did, so the route records it as the raw usage drill does.
- * @structure ProxiedCall · proxiedCallOf() · ownProxiedCalls() · nodeProxiedCalls()
+ * @structure ProxiedCall · proxiedCallOf() · ownProxiedCalls() · nodeProxiedCalls() · nodeGatewayView()
  * @usage
  *   const { calls, next } = await ownProxiedCalls(storage, ownerGhii, { limit: 30 });
- *   const view = await nodeProxiedCalls(storage, { days: 7, limit: 40 });
+ *   const view = await nodeGatewayView(storage, config, actor, { days: 7, limit: 40 });
  * @version-history
+ *   v1.1.0 — 2026-12-05 — nodeGatewayView: the operator's whole read (settings, attached counts, calls)
+ *     and its audit row in one function, for the REST route and aimeat_mcp_registry_list alike.
  *   v1.0.0 — 2026-12-05 — Initial (wish-mcp-yhdysk-yt-v-l-htev-n-sis-ll-n-tarkistus-ja-vain-luettelo).
  */
 import type { Storage, UsageCallRecord, UsageCallFilter } from '../../storage/interface.js';
-import { pendingUsageCalls } from '../usage/usage-buffer.js';
-import { localAccountName } from '../../utils/gaii.js';
+import type { AimeatConfig } from '../../config.js';
+import { pendingUsageCalls, recordUsageCall } from '../usage/usage-buffer.js';
+import { localAccountName, ownerGhiiOf } from '../../utils/gaii.js';
 
 /** The most rows one read lists or tallies. The storage's own ceiling for one list is 2000. */
 const LIST_MAX = 2000;
@@ -198,5 +201,48 @@ export async function nodeProxiedCalls(storage: Storage, q: { days?: number; lim
     reasons: [...tally.values()].sort((a, b) => b.count - a.count),
     calls: newest.slice(0, limit).map(proxiedCallOf),
     stoppedCalls: stoppedRows.slice(0, limit),
+  };
+}
+
+/** What the operator reads about the gateway: the three settings, what the registry setting holds back, and the calls. */
+export interface NodeGatewayView extends NodeProxiedCalls {
+  settings: {
+    registry_only: boolean;
+    classification_check: boolean;
+    digests: boolean;
+    /** Without classification the check reads nothing, whatever its own switch says. */
+    classification_mode: AimeatConfig['classificationMode'];
+  };
+  /** The servers people and groups attached themselves: what "registry only" holds back, or would. */
+  attached: { own: number; group: number };
+}
+
+/**
+ * The operator's whole read, for GET /v1/mcp-servers/node/calls and aimeat_mcp_registry_list with
+ * `calls`. The caller has proven `actor` acts for the operator. It names what people's agents did, so
+ * the read is recorded as the raw usage drill is (routes/admin/usage.ts).
+ */
+export async function nodeGatewayView(
+  storage: Storage, config: AimeatConfig, actor: string, q: { days?: number; limit?: number } = {},
+): Promise<NodeGatewayView> {
+  const [view, own, group] = await Promise.all([
+    nodeProxiedCalls(storage, q),
+    storage.listMcpServers({ ownership: 'owner' }),
+    storage.listMcpServers({ ownership: 'organism' }),
+  ]);
+  recordUsageCall({
+    ownerGhii: ownerGhiiOf(actor), actorGaii: actor, actorKind: 'operator', surface: 'operator',
+    coordinate: 'mcp-gateway.calls', outcome: 'ok',
+    meta: { inspected: '(all owners)', returned: view.calls.length + view.stoppedCalls.length, from: view.since },
+  });
+  return {
+    settings: {
+      registry_only: config.mcpRemoteRegistryOnly,
+      classification_check: config.mcpRemoteClassificationCheck,
+      digests: config.mcpRemoteDigests,
+      classification_mode: config.classificationMode,
+    },
+    attached: { own: own.length, group: group.length },
+    ...view,
   };
 }

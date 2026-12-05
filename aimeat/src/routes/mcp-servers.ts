@@ -39,6 +39,8 @@
  *   DELETE /v1/mcp-servers/:id              -- detach, and forget the credential
  * @usage app.use(mcpServersRouter(config, storage));
  * @version-history
+ *   2026-12-05 — POST /node answers 403 PERSON_REQUIRED to an AI credential while the node takes only
+ *     its own list (services/mcp-client/registry-only.ts); GET /node/calls answers from nodeGatewayView.
  *   2026-12-05 — GET /calls: the account's own calls to attached servers with how each ended and its
  *     digests. GET /node/calls: the same for the whole node, with the settings and the window's counts,
  *     for its operator; the read is recorded.
@@ -110,8 +112,8 @@ import {
 import { callRemoteTool, listRemoteTools, statusForRemoteRefusal } from '../services/mcp-client/invoke.js';
 import { startMcpOAuth, finishMcpOAuth } from '../services/mcp-client/oauth.js';
 import { requireEncryptionKey } from '../services/mcp-client/credential.js';
-import { ownProxiedCalls, nodeProxiedCalls } from '../services/mcp-client/gateway-view.js';
-import { recordUsageCall } from '../services/usage/usage-buffer.js';
+import { ownProxiedCalls, nodeGatewayView } from '../services/mcp-client/gateway-view.js';
+import { registryOnlyAddRefusal } from '../services/mcp-client/registry-only.js';
 import {
   listMcpGrants, putMcpGrant, removeMcpGrant, grantCannotNarrow, invalidGrantExpiry, type McpGrant,
 } from '../services/mcp-client/grants.js';
@@ -340,36 +342,19 @@ export function mcpServersRouter(config: AimeatConfig, storage: Storage): Router
     async (req: Request, res: Response) => {
       const days = Number(req.query.days);
       const limit = Number(req.query.limit);
-      // The servers people and groups attached themselves: what "registry only" holds back, or would.
-      const [view, own, group] = await Promise.all([
-        nodeProxiedCalls(storage, {
-          ...(Number.isFinite(days) && days > 0 ? { days } : {}),
-          ...(Number.isFinite(limit) && limit > 0 ? { limit } : {}),
-        }),
-        storage.listMcpServers({ ownership: 'owner' }),
-        storage.listMcpServers({ ownership: 'organism' }),
-      ]);
-      const actor = resolveIdentity(req.auth!, config.nodeId);
-      recordUsageCall({
-        ownerGhii: ownerGhiiOf(actor), actorGaii: actor, actorKind: 'operator', surface: 'operator',
-        coordinate: 'mcp-gateway.calls', outcome: 'ok',
-        meta: { inspected: '(all owners)', returned: view.calls.length + view.stoppedCalls.length, from: view.since },
-      });
-      res.json(success(config.nodeId, {
-        settings: {
-          registry_only: config.mcpRemoteRegistryOnly,
-          classification_check: config.mcpRemoteClassificationCheck,
-          digests: config.mcpRemoteDigests,
-          // Without classification the check reads nothing, whatever its own switch says.
-          classification_mode: config.classificationMode,
-        },
-        attached: { own: own.length, group: group.length },
-        ...view,
-      }));
+      // The same function aimeat_mcp_registry_list answers with `calls`; it records the read.
+      res.json(success(config.nodeId, await nodeGatewayView(storage, config, resolveIdentity(req.auth!, config.nodeId), {
+        ...(Number.isFinite(days) && days > 0 ? { days } : {}),
+        ...(Number.isFinite(limit) && limit > 0 ? { limit } : {}),
+      })));
     });
 
   router.post('/v1/mcp-servers/node', requireAuth(), requireOperatorPrincipal(storage, OPERATOR_ADMIN_SCOPE),
     async (req: Request, res: Response) => {
+      // While the node takes only its own list, a server added to it widens what every AI here may
+      // call: a person adds it, an AI credential does not (services/mcp-client/registry-only.ts).
+      const loosening = registryOnlyAddRefusal(config, req.auth);
+      if (loosening) return res.status(loosening.status).json(error(config.nodeId, loosening.code, loosening.message));
       const applied = applyMcpTemplate((req.body ?? {}) as Record<string, unknown>, 'node');
       if (!applied.ok) return res.status(400).json(error(config.nodeId, 'UNKNOWN_TEMPLATE', applied.message));
       const b = applied.body;
