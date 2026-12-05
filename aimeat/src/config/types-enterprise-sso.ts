@@ -12,6 +12,7 @@
  * @usage export interface AimeatConfig extends …, EnterpriseSsoConfig { … }
  * @version-history
  *   v1.1.0 — 2026-12-05 — mcpEnterpriseManagedAuth: the organisation's identity provider may decide MCP access.
+ *   v1.1.0 — 2026-12-05 — ssoScimAgentList: the read-only agent list on the SCIM endpoint, off by default.
  *   v1.0.0 — 2026-08-23 — Initial (BR-04 phase 1).
  */
 
@@ -38,4 +39,11 @@ export interface EnterpriseSsoConfig {
    * Env AIMEAT_MCP_ENTERPRISE_MANAGED_AUTH, dot-path mcp.enterprise_managed_auth.
    */
   mcpEnterpriseManagedAuth: boolean;
+  /**
+   * The read-only agent list on the SCIM endpoint (routes/scim-agents.ts): a security tool that
+   * holds a connection's SCIM token reads every agent of every account with its permission words.
+   * While false the address answers as an address that does not exist, to every caller.
+   * Default false. Env AIMEAT_SSO_SCIM_AGENT_LIST, dot-path sso.scim_agent_list.
+   */
+  ssoScimAgentList: boolean;
 }

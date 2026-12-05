@@ -18,6 +18,7 @@
  *   const { webhookDispatcher, stats } = await initProcessBuffers(config, storage);
  *   await flushProcessBuffers(); // at shutdown
  * @version-history
+ *   2026-12-05 — watchAgentLifecycle: agent writes become security events of the kind `agent`.
  *   2026-11-21 — registerRegulatedSource: the content reader learns which content is in a regulated data domain.
  *   2026-11-20 — initValueSignals / shutdownValueSignals: the value signals buffer (services/value/signal-buffer.ts).
  *   2026-11-20 — initStandingUse and its shutdown flush: the owner's feed line when an agent acts
@@ -62,6 +63,7 @@ import { runAsNode } from '../utils/gaii.js';
 import { initStats } from '../services/stats.js';
 import { configureAuthAudit } from '../services/auth-audit.js';
 import { configureSiem } from '../services/node-admin/siem-export.js';
+import { watchAgentLifecycle } from '../services/agent/lifecycle-events.js';
 import { initTelemetryBuffer } from '../services/telemetry-buffer.js';
 import { initUsageBuffer } from '../services/usage/usage-buffer.js';
 import { bindUsageSettings } from '../services/usage/usage-settings.js';
@@ -97,6 +99,9 @@ export async function initProcessBuffers(config: AimeatConfig, storage: Storage)
   // The same refusals, and the other security events, to the organisation's monitoring when the
   // operator named a syslog or OTLP target (services/node-admin/siem-export.ts).
   configureSiem(config);
+  // The life of an agent as events of the kind `agent`, read where every agent write ends
+  // (services/agent/lifecycle-events.ts).
+  watchAgentLifecycle(storage);
 
   // In-memory accumulator for high-frequency agent signals (telemetry + heartbeat),
   // flushed to storage on an interval instead of per request.

@@ -602,6 +602,7 @@ export function loadConfig(options?: LoadConfigOptions): LoadConfigResult {
     ssoEnabled: process.env.AIMEAT_SSO_ENABLED === 'true',
     ssoConnectionsLocked: process.env.AIMEAT_SSO_CONNECTIONS_LOCKED === 'true',
     mcpEnterpriseManagedAuth: process.env.AIMEAT_MCP_ENTERPRISE_MANAGED_AUTH === 'true',
+    ssoScimAgentList: process.env.AIMEAT_SSO_SCIM_AGENT_LIST === 'true',
     // The outbound connect registrations and the two stdio settings: config/load-connections.ts,
     // moved there verbatim when this file crossed 800 lines again.
     ...loadConnectionsConfig(),

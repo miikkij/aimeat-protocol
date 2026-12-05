@@ -23,6 +23,7 @@
  * @structure nextStep() · registerAgentProposalRoutes()
  * @usage registerAgentProposalRoutes(router, config, storage);
  * @version-history
+ *   2026-12-05 — An approval is sent as a security event of the kind `agent` (services/agent/lifecycle-events.ts).
  *   2026-12-02 — GET lists each waiting proposal with `holds` and `place_default`: every permission its
  *     approval would give, the place's default included (Solo walk, A3).
  *   2026-12-02 — Approval takes `task_start` and, by default, makes the agent with `taskStart: automatic`:
@@ -100,6 +101,7 @@ import { applyPlaceDefault } from '../../services/place-agent-scopes.js';
 import { serviceNameRefusal } from '../../services/operator-services/service-key.js';
 import { mayLoosenStart } from '../../services/agent/task-rules.js';
 import { startCallerOf } from '../agent-tasks/helpers.js';
+import { agentApproved } from '../../services/agent/lifecycle-events.js';
 
 const VALID_MODES = ['autonomous', 'interactive', 'task-runner', 'coordinator', 'workstation'];
 const VALID_RUN_MODES = ['resident', 'spawn'];
@@ -415,6 +417,8 @@ export function registerAgentProposalRoutes(router: Router, config: AimeatConfig
     }], { installId: target?.id });
 
     await settleProposal({ config, storage }, owner, proposal, 'approved');
+    // The approval as a security event (services/agent/lifecycle-events.ts): the account holder decided it.
+    agentApproved(gaii, owner, scopes);
 
     // ── Its work, once, now (services/agent/first-run.ts) ──
     // Only an agent that was given something to run, and unless the caller says `first_run: false`.

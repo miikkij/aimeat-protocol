@@ -31,6 +31,8 @@
  * @version-history
  *   v1.1.0 — 2026-12-05 — node.mcp_access: the setting of MCP Enterprise-Managed Authorization and the
  *     permission sets a group can be given, for the page's section on a connection.
+ *   v1.1.0 — 2026-12-05 — The block `agents_visible`: the security events of the kind agent and the
+ *     read-only agent list, each with its setting and whether it works now (./agents-visible.ts).
  *   v1.0.0 — 2026-09-12 — Initial, with the Organisation sign-in page's rebuild.
  */
 import type { AimeatConfig } from '../../config.js';
@@ -38,6 +40,7 @@ import type { Storage } from '../../storage/interface.js';
 import { listSsoConnectionViews, getSsoConnectionView, type SsoConnectionView } from './connections.js';
 import { logger } from '../../utils/logger.js';
 import { presetsFor } from '../scope/token-presets.js';
+import { buildAgentsVisible } from './agents-visible.js';
 
 /**
  * Where one connection stands, as one word.
@@ -174,5 +177,7 @@ export async function buildSsoOverview(
       directories_calling: connections.filter(c => !!c.last_scim_request_at).length,
       steps_total: SSO_STEPS_TOTAL,
     },
+    /** How the node's agents are visible to the organisation's security team (./agents-visible.ts). */
+    agents_visible: await buildAgentsVisible(config, storage, views),
   };
 }

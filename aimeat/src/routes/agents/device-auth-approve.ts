@@ -11,6 +11,7 @@
  * @structure scopesExceedNodeMax(config, scopes) · approveDeviceAuth(...)
  * @usage import { approveDeviceAuth, scopesExceedNodeMax } from './device-auth-approve.js';
  * @version-history
+ *   2026-12-05 — An approval is sent as a security event of the kind `agent` (services/agent/lifecycle-events.ts).
  *   2026-11-28 — A new agent takes the request's display_name and description within the sign-in text
  *     limits (256 and 25 000 characters, text only; services/agent/sign-in-text.ts; secaudit2026nov26).
  *   2026-11-27 — Without the marker, a new agent under an operator service entry's id is refused too
@@ -64,6 +65,7 @@ import { standingWorkOf, noticeStandingWork } from '../../services/agent/standin
 import { applyPlaceDefault } from '../../services/place-agent-scopes.js';
 import { serviceKeyRefusal, serviceNameRefusal } from '../../services/operator-services/service-key.js';
 import { clipSignInText, DISPLAY_NAME_MAX, DESCRIPTION_MAX } from '../../services/agent/sign-in-text.js';
+import { agentApproved } from '../../services/agent/lifecycle-events.js';
 
 /** Validate requested scopes against the node maximum (shared by consent + auto-approve). */
 export function scopesExceedNodeMax(config: AimeatConfig, finalScopes: string[]): string[] {
@@ -311,6 +313,9 @@ export async function approveDeviceAuth(
   });
   // What was asked for beside what was granted, kept after the device-auth row goes, for the card.
   await recordAgentScopeRequest(storage, { gaii, requested: request.requestedScopes, granted: grantedScopes, approvedBy });
+  // The approval as a security event (services/agent/lifecycle-events.ts): a first approval and a
+  // repeated one alike, with who approved and the permission words that were granted.
+  agentApproved(gaii, approvedBy, grantedScopes);
   emitChange('agents');
 
   // ── Auto-start Hello Integration onboarding ──

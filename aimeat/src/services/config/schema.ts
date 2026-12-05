@@ -15,6 +15,8 @@
  *   2026-12-05 — The company public rows (schema-company-public.ts) after the MCP gateway rows:
  *     features.company_public, features.company_booking and the two numbers of a booking.
  *   2026-12-05 — mcp.enterprise_managed_auth (schema-enterprise-managed-auth.ts) after the SSO rows.
+ *   2026-12-05 — sso.scim_agent_list (AIMEAT_SSO_SCIM_AGENT_LIST), mutable, default off: the read-only
+ *     agent list on the SCIM endpoint; security.siem_events names the kind agent.
  *   2026-12-05 — The MCP gateway rows (schema-mcp-gateway.ts) after the stdio rows:
  *     mcp.remote_classification_check, mcp.remote_digests and mcp.remote_registry_only.
  *   2026-12-03 — themes.offered names the three built-in themes an empty list means: Selkeä, Poster
@@ -536,7 +538,7 @@ export const CONFIG_FIELDS: ConfigFieldDef[] = [
   // on every event, so a SOC repoints it without a restart. Never a value or a credential goes out.
   { key: 'siemSyslog', dotPath: 'security.siem_syslog', envVar: 'AIMEAT_SIEM_SYSLOG', type: 'string', validate: v => typeof v === 'string' && (v === '' || /^(udp|tcp):\/\/(\[[^\]]+\]|[^:/\s]+):\d{1,5}\/?$/i.test(v)), immutable: false, description: 'Syslog target for security events (RFC 5424), udp://host:port or tcp://host:port. Empty sends nothing.' },
   { key: 'siemOtlpUrl', dotPath: 'security.siem_otlp_url', envVar: 'AIMEAT_SIEM_OTLP_URL', type: 'string', validate: v => typeof v === 'string' && (v === '' || /^https?:\/\/\S+$/i.test(v)), immutable: false, description: 'OTLP/HTTP logs endpoint for security events, such as https://collector:4318/v1/logs. Empty sends nothing.' },
-  { key: 'siemEvents', dotPath: 'security.siem_events', envVar: 'AIMEAT_SIEM_EVENTS', type: 'string', validate: v => typeof v === 'string' && /^[a-z, ]*$/.test(v), immutable: false, description: 'Which events go out, comma-separated: refusal, operator, incident, team, trail, gateway. Empty sends every kind but trail and gateway.' },
+  { key: 'siemEvents', dotPath: 'security.siem_events', envVar: 'AIMEAT_SIEM_EVENTS', type: 'string', validate: v => typeof v === 'string' && /^[a-z, ]*$/.test(v), immutable: false, description: 'Which events go out, comma-separated: refusal, operator, incident, team, agent, trail, gateway. Empty sends every kind but trail and gateway. The kind agent is the life of an agent: created, approved, permissions changed, stopped, started, deleted, with names and permission words and never content' },
   { key: 'loginTarpitEnabled', dotPath: 'security.login_tarpit_enabled', envVar: 'AIMEAT_LOGIN_TARPIT_ENABLED', type: 'boolean', validate: v => typeof v === 'boolean', immutable: false, description: 'Delay repeated credential failures from one address' },
   { key: 'loginTarpitFreeFailures', dotPath: 'security.login_tarpit_free', envVar: 'AIMEAT_LOGIN_TARPIT_FREE', type: 'number', validate: v => typeof v === 'number' && Number.isInteger(v) && (v as number) >= 0 && (v as number) <= 100, immutable: false, description: 'Refusals that cost nothing, so a mistyped password is not punished', range: '0-100' },
   { key: 'loginTarpitStepMs', dotPath: 'security.login_tarpit_step_ms', envVar: 'AIMEAT_LOGIN_TARPIT_STEP_MS', type: 'number', validate: v => typeof v === 'number' && Number.isInteger(v) && (v as number) >= 0 && (v as number) <= 60_000, immutable: false, description: 'Delay added per refusal beyond the free ones', range: '0-60000' },
@@ -603,6 +605,7 @@ export const CONFIG_FIELDS: ConfigFieldDef[] = [
   { key: 'ssoEnabled', dotPath: 'sso.enabled', envVar: 'AIMEAT_SSO_ENABLED', type: 'boolean', validate: v => typeof v === 'boolean', immutable: false, description: 'Enable organisation sign-in (SAML) and provisioning (SCIM) endpoints' },
   { key: 'ssoConnectionsLocked', dotPath: 'sso.connections_locked', envVar: 'AIMEAT_SSO_CONNECTIONS_LOCKED', type: 'boolean', validate: v => typeof v === 'boolean', immutable: false, description: 'Freeze SSO connection management (every admin write answers 403)' },
   ENTERPRISE_MANAGED_AUTH_FIELD,
+  { key: 'ssoScimAgentList', dotPath: 'sso.scim_agent_list', envVar: 'AIMEAT_SSO_SCIM_AGENT_LIST', type: 'boolean', validate: v => typeof v === 'boolean', immutable: false, description: 'A security tool that holds a connection\'s SCIM token may read the list of agents at /v1/scim/v2/<connection>/Agents. Read only. The list names every agent of every account on this server with its account, its permission words and whether it is stopped; it contains nothing an agent stored and no key. Off by default: the address then answers as an address that does not exist' },
 
   // ── Cortex Extensions (mutable) ──
   { key: 'cortexEnabled', dotPath: 'cortex.enabled', envVar: 'AIMEAT_CORTEX_ENABLED', type: 'boolean', validate: v => typeof v === 'boolean', immutable: false, description: 'Enable manifest-based cortex extensions' },

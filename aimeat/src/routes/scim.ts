@@ -22,6 +22,8 @@
  *   scimRouter(config, storage).
  * @usage app.use(scimRouter(config, storage));
  * @version-history
+ *   v1.2.0 — 2026-12-05 — Mounts the read-only agent list and its discovery entries
+ *     (routes/scim-agents.ts), off unless sso.scim_agent_list is on.
  *   v1.1.0 — 2026-12-05 — The same gate serves the Group resource (/Groups), declared in services/sso/scim-groups.ts;
  *     the Entra PATCH shim runs on group patches as on user patches.
  *   v1.0.0 — 2026-08-24 — Initial (BR-04 phase 3).
@@ -35,6 +37,7 @@ import type { Storage, SsoConnectionRecord } from '../storage/interface.js';
 import { error } from '../middleware/envelope.js';
 import { declareScimResources, normalizeEntraPatchBody, type ScimContext } from '../services/scim-users.js';
 import { logger } from '../utils/logger.js';
+import { scimAgentList, scimAgentDiscovery } from './scim-agents.js';
 
 /** How often the playbook's "the directory has called" stamp is worth a write. */
 const SCIM_STAMP_THROTTLE_MS = 60_000;
@@ -94,6 +97,10 @@ export function scimRouter(config: AimeatConfig, storage: Storage): Router {
   declareScimResources();
   const router = Router({ mergeParams: true });
 
+  // The read-only agent list (routes/scim-agents.ts) has a gate of its own, and stands before the
+  // gate below: a caller it does not answer leaves this router as if the address did not exist.
+  router.use('/v1/scim/v2/:id/Agents', scimAgentList(config, storage));
+
   router.use('/v1/scim/v2/:id',
     requireScimConnection(config, storage),
     // Parse SCIM bodies HERE (the global parser skips application/scim+json), so the Entra
@@ -103,6 +110,8 @@ export function scimRouter(config: AimeatConfig, storage: Storage): Router {
       if (req.method === 'PATCH') normalizeEntraPatchBody(req.body);
       next();
     },
+    // While the agent list is on, the discovery answers also name the Agent type.
+    scimAgentDiscovery(config),
     new SCIMMYRouters({
       type: 'bearer',
       // The gate above already authenticated; SCIMMY only wants an identifier for /Me, which this

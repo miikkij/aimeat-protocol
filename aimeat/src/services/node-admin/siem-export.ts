@@ -21,6 +21,10 @@
  *     the outcome and its code, for a call the classification stopped or let go the label and the
  *     rule ids, and `unchecked` for a call the rules had no time left to read. Never an argument, an answer, a digest, an address or a credential. Off by default,
  *     as the trail is: it goes out only when the operator names it.
+ *   - `agent`: an agent was created, approved, had its permissions changed, was stopped, started or
+ *     deleted (services/agent/lifecycle-events.ts): the agent, its account, who did it and the
+ *     permission words. Never a description, a key, an address or anything the agent stored. Sent
+ *     with the default kinds, and not sent when the operator names the kinds without it.
  *   No record content and no value ever goes out: names, codes, routes, counts and ids.
  *
  *   NEVER IN THE WAY. An event is a fire-and-forget send: a collector that is down, slow or
@@ -36,6 +40,9 @@
  *   configureSiem(config);                                  // once, at boot
  *   siemEmit('refusal', { status: 401, code: 'AUTH_REQUIRED', path: '/v1/memory' });
  * @version-history
+ *   v1.2.0 — 2026-12-05 — The kind `agent`: the life of an agent, sent with the default kinds; siemEmit
+ *     answers whether the event was handed to a transport, so the caller can say when the last one
+ *     went out (wish-agentit-n-kyviin-tunnistuspalveluun-ja-siemiin).
  *   v1.1.0 — 2026-12-05 — The kind `gateway`: the calls passed on to attached MCP servers and the
  *     stopped ones, read from the usage stream; sent only when named
  *     (wish-mcp-yhdysk-yt-v-l-htev-n-sis-ll-n-tarkistus-ja-vain-luettelo).
@@ -50,7 +57,7 @@ import { safeFetch } from '../../utils/url-validator.js';
 import { onUsageRecorded } from '../usage/usage-buffer.js';
 import type { UsageCallRecord } from '../../storage/interface.js';
 
-export type SiemKind = 'refusal' | 'operator' | 'incident' | 'team' | 'trail' | 'gateway';
+export type SiemKind = 'refusal' | 'operator' | 'incident' | 'team' | 'trail' | 'gateway' | 'agent';
 export interface SiemEvent { kind: SiemKind; at: string; node: string; fields: Record<string, unknown> }
 
 type SiemConfig = Pick<AimeatConfig, 'nodeId' | 'siemSyslog' | 'siemOtlpUrl' | 'siemEvents'>;
@@ -110,16 +117,16 @@ const ONLY_WHEN_NAMED: ReadonlySet<SiemKind> = new Set(['trail', 'gateway']);
 
 /** The kinds the operator chose; `trail` and `gateway` only when named. */
 export function enabledKinds(raw: string | undefined): Set<SiemKind> {
-    const all: SiemKind[] = ['refusal', 'operator', 'incident', 'team', 'trail', 'gateway'];
+    const all: SiemKind[] = ['refusal', 'operator', 'incident', 'team', 'trail', 'gateway', 'agent'];
     const words = (raw ?? '').split(',').map(w => w.trim().toLowerCase()).filter(Boolean);
     return new Set(words.length ? all.filter(k => words.includes(k)) : all.filter(k => !ONLY_WHEN_NAMED.has(k)));
 }
 
 // RFC 5424: facility 13 (log audit) for the security kinds, 16 (local0) for the trail; severity
 // 4 (warning) for a refusal and an incident, 5 (notice) for an operator or team act and a call the
-// node passed on or stopped, 6 (info) for the trail.
-const PRI: Record<SiemKind, number> = { refusal: 13 * 8 + 4, incident: 13 * 8 + 4, operator: 13 * 8 + 5, team: 13 * 8 + 5, trail: 16 * 8 + 6, gateway: 13 * 8 + 5 };
-const SEVERITY: Record<SiemKind, [number, string]> = { refusal: [13, 'WARN'], incident: [17, 'ERROR'], operator: [10, 'INFO'], team: [10, 'INFO'], trail: [9, 'INFO'], gateway: [10, 'INFO'] };
+// node passed on or stopped, 6 (info) for the trail. A change in an agent's life is a notice too.
+const PRI: Record<SiemKind, number> = { refusal: 13 * 8 + 4, incident: 13 * 8 + 4, operator: 13 * 8 + 5, team: 13 * 8 + 5, trail: 16 * 8 + 6, gateway: 13 * 8 + 5, agent: 13 * 8 + 5 };
+const SEVERITY: Record<SiemKind, [number, string]> = { refusal: [13, 'WARN'], incident: [17, 'ERROR'], operator: [10, 'INFO'], team: [10, 'INFO'], trail: [9, 'INFO'], gateway: [10, 'INFO'], agent: [10, 'INFO'] };
 
 /** One RFC 5424 line: `<PRI>1 TIME HOST aimeat - KIND - {json}`. The JSON is the whole event. */
 export function syslogLine(e: SiemEvent, host = hostname()): string {
@@ -230,21 +237,26 @@ function queueOtlp(e: SiemEvent): void {
 /**
  * Send one event to whatever the operator configured. Never throws, never waits. `fields` are the
  * event's facts: a caller hands names, codes and ids, never a record value or a credential.
+ * Answers the event when it was handed to a transport, and null when nothing was sent (no target,
+ * the kind is off, or the send failed here); a transport that drops it later is not known here.
  */
-export function siemEmit(kind: SiemKind, fields: Record<string, unknown>): void {
+export function siemEmit(kind: SiemKind, fields: Record<string, unknown>): SiemEvent | null {
+    let handed: SiemEvent | null = null;
     try {
         const cfg = bound;
-        if (!cfg) return;
+        if (!cfg) return null;
         const syslog = cfg.siemSyslog?.trim();
         const otlp = cfg.siemOtlpUrl?.trim();
-        if (!syslog && !otlp) return;
-        if (!enabledKinds(cfg.siemEvents).has(kind)) return;
+        if (!syslog && !otlp) return null;
+        if (!enabledKinds(cfg.siemEvents).has(kind)) return null;
         const event: SiemEvent = { kind, at: new Date().toISOString(), node: cfg.nodeId, fields };
         if (syslog) sendSyslog(syslog, syslogLine(event));
         if (otlp) queueOtlp(event);
+        handed = event;
     } catch (err) {
         warnOnce('emit', 'siem: an event could not be sent', { kind, error: String(err) });
     }
+    return handed;
 }
 
 /** For the operator's Security page and a test: where events go and how many went. */
