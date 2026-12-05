@@ -18,6 +18,11 @@
  *   was put to. The run is a row of the workspace with what happened in it, which a member cannot
  *   rewrite, and a row that lands starts one run of its own.
  * @version-history
+ *   2026-12-05 — A deleted workspace, and a deleted organism, take their installed workflows, index entries and
+ *     consents with them (the last two tests; the workspaces are gone after them).
+ *   2026-12-05 — Groups of an organism (save, read, the refusals, a non-member refused, delete, and over MCP), a
+ *     question put to a group, a group with nobody, a group refused on an agent or ai step and when unknown, and a
+ *     workflow's named owner: the default, the notice, a publish by an owner who is no manager, an outsider refused.
  *   2026-12-05 — The chat path: a member's agent reads the workspace workflow and its owner's consents over the
  *     node MCP with organism_id and ws, is refused a publish (MANAGER_REQUIRED), and organism_id without ws is
  *     INVALID_INPUT.
@@ -484,6 +489,259 @@ await test('a member who left the organism does no step: it waits for another do
     assert(held.steps.ehdota.waitingDoer.reason === 'not-member', `the reason: ${short(held.steps.ehdota.waitingDoer)}`);
     const gone = await get(B, `/v1/workflows/tiliointi?${q()}`);
     assert(gone.status === 404, `the former member still reads the workflow: ${gone.status}`);
+});
+
+console.log('\n=== The groups of an organism, a question put to a group, and a workflow\'s named owner ===\n');
+
+// A second organism, so the groups and the owner do not change what the tests above read.
+let D: Who = { name: '', token: '' };   // a member, in the group
+let E: Who = { name: '', token: '' };   // a member, in the group
+let F: Who = { name: '', token: '' };   // a member, outside the group
+let org2 = '';
+let ws2 = '';
+const q2 = (): string => `organism=${org2}&ws=${ws2}`;
+const key2 = (id: string): string => `organism.${org2}.w.${ws2}.laskut.${id}`;
+const groupPath = (id = ''): string => `/v1/organisms/${org2}/groups${id ? `/${id}` : ''}`;
+const put2 = (who: Who, id: string, def: unknown) =>
+    json(`/v1/workflows/${id}?${q2()}`, { method: 'PUT', headers: bearer(who.token), body: JSON.stringify(def) });
+const runOf2 = async (who: Who, id: string, rid: string): Promise<any> => (await get(who, `/v1/workflows/${id}/runs/${rid}?${q2()}`)).body.data;
+
+/** A workflow of one question, put to the doer named. */
+const groupQuestionDef = (by: Record<string, string>, answerId: string, extra: Record<string, unknown> = {}) => ({
+    title: { en_US: 'Check a payment' }, description: { en_US: 'One question to a group' },
+    trigger: { kind: 'manual' }, vars: [], on_step_fail: 'inspect', ...extra,
+    steps: [{
+        id: 'tarkista', description: { en_US: 'Check' }, required_to_function: 'none', by,
+        action: {
+            kind: 'human-input', work: 'approve',
+            question: { prompt: 'Is the payment right?', options: [{ id: 'yes', label: 'Right' }, { id: 'no', label: 'Wrong' }] },
+            answer_to_key: key2(`${answerId}-{run}`),
+        },
+    }],
+});
+
+await test('setup: a second organism with a workspace and three members who read it', async () => {
+    const d = await registerOwner(BASE, `twd${STAMP}`);
+    const e = await registerOwner(BASE, `twe${STAMP}`);
+    const f = await registerOwner(BASE, `twf${STAMP}`);
+    D = { name: d.name, token: d.token }; E = { name: e.name, token: e.token }; F = { name: f.name, token: f.token };
+    const org = await post(A, '/v1/organisms', { name: `twg-${STAMP}`, description: 'groups', type: 'team', visibility: 'private' });
+    assert(org.status === 201, `organism ${org.status}: ${short(org.body)}`);
+    org2 = org.body.data.organism.id;
+    const w = await post(A, `/v1/organisms/${org2}/workspaces`, {
+        name: 'Maksut',
+        manifest: { objectTypes: [{ name: 'lasku', schemaRef: 'schema:laskut@1', namespace: 'laskut', backing: 'memory', writeRole: 'member', mode: 'records' }] },
+        schemas: { laskut: { type: 'object', properties: {
+            id: { type: 'string' }, picks: { type: 'array', items: { type: 'string' } }, pick: { type: 'string' }, other: { type: 'string' },
+            by: { type: 'string' }, byIsHuman: { type: 'boolean' }, owner: { type: 'string' }, answeredAt: { type: 'string' },
+        } } },
+    });
+    assert(w.status === 201, `workspace ${w.status}: ${short(w.body)}`);
+    ws2 = w.body.data.ws;
+    for (const who of [D, E, F]) {
+        const add = await post(A, `/v1/organisms/${org2}/members`, { ghii: who.name });
+        assert(add.status === 201, `add member ${add.status}: ${short(add.body)}`);
+        const grant = await post(A, `/v1/organisms/${org2}/workspace-access/grant`, { ws: ws2, grantee: who.name, role: 'contributor' });
+        assert(grant.status === 200, `grant ${grant.status}: ${short(grant.body)}`);
+    }
+});
+
+await test('an admin saves a group, a member reads it, a member and an outsider are refused', async () => {
+    const save = await json(groupPath('tarkastajat'), { method: 'PUT', headers: bearer(A.token), body: JSON.stringify({ name: 'Payment checkers', description: 'Check payments', members: [D.name, E.name] }) });
+    assert(save.status === 201 && save.body.data.created === true && save.body.data.group.id === 'tarkastajat', `save ${save.status}: ${short(save.body)}`);
+    const again = await json(groupPath('tarkastajat'), { method: 'PUT', headers: bearer(A.token), body: JSON.stringify({ name: 'Payment checkers', members: [D.name, E.name] }) });
+    assert(again.status === 200 && again.body.data.created === false, `replace ${again.status}: ${short(again.body)}`);
+    const read = await get(D, groupPath());
+    assert(read.status === 200, `the member's read ${read.status}: ${short(read.body)}`);
+    const g = read.body.data.groups.find((x: any) => x.id === 'tarkastajat');
+    assert(g?.name === 'Payment checkers' && short([...g.members].sort()) === short([D.name, E.name].sort()) && g.updatedBy === A.name, `the group: ${short(g)}`);
+    // The paths are written out, so the route refusal check (scripts/lib/route-refusals.ts) reads them.
+    const byMember = await json(`/v1/organisms/${org2}/groups/oma`, { method: 'PUT', headers: bearer(D.token), body: JSON.stringify({ name: 'Mine', members: [D.name] }) });
+    assert(byMember.status === 403 && byMember.body.error.code === 'ACCESS_DENIED', `a member saved a group: ${byMember.status} ${short(byMember.body)}`);
+    const byMemberDelete = await json(`/v1/organisms/${org2}/groups/tarkastajat`, { method: 'DELETE', headers: bearer(D.token) });
+    assert(byMemberDelete.status === 403, `a member deleted a group: ${byMemberDelete.status} ${short(byMemberDelete.body)}`);
+    const outsiderRead = await json(`/v1/organisms/${org2}/groups`, { headers: bearer(C.token) });
+    assert(outsiderRead.status === 403 && outsiderRead.body.error.code === 'ACCESS_DENIED', `the outsider read the groups: ${outsiderRead.status} ${short(outsiderRead.body)}`);
+    const outsiderSave = await json(`/v1/organisms/${org2}/groups/x`, { method: 'PUT', headers: bearer(C.token), body: JSON.stringify({ name: 'x', members: [] }) });
+    assert(outsiderSave.status === 403, `the outsider saved a group: ${outsiderSave.status} ${short(outsiderSave.body)}`);
+    const anon = await json(groupPath());
+    assert(anon.status === 401, `a caller with no session read the groups: ${anon.status}`);
+});
+
+await test('only an active member is put in a group, and a deleted group is gone', async () => {
+    const outsider = await json(groupPath('sekalaiset'), { method: 'PUT', headers: bearer(A.token), body: JSON.stringify({ name: 'Mixed', members: [D.name, C.name] }) });
+    assert(outsider.status === 400 && outsider.body.error.code === 'NOT_MEMBER' && short(outsider.body.error.details?.not_members) === short([C.name]),
+        `a non-member was put in a group: ${outsider.status} ${short(outsider.body)}`);
+    const badId = await json(groupPath('Iso_Kirjain'), { method: 'PUT', headers: bearer(A.token), body: JSON.stringify({ name: 'x', members: [] }) });
+    assert(badId.status === 400, `a group id that is no slug: ${badId.status}`);
+    const temp = await json(groupPath('valiaikainen'), { method: 'PUT', headers: bearer(A.token), body: JSON.stringify({ name: 'Temporary', members: [F.name] }) });
+    assert(temp.status === 201, `temporary ${temp.status}: ${short(temp.body)}`);
+    const del = await json(groupPath('valiaikainen'), { method: 'DELETE', headers: bearer(A.token) });
+    assert(del.status === 200 && del.body.data.deleted === 'valiaikainen', `delete ${del.status}: ${short(del.body)}`);
+    const list = await get(A, groupPath());
+    assert(!list.body.data.groups.some((x: any) => x.id === 'valiaikainen'), `the deleted group is still listed: ${short(list.body.data.groups.map((x: any) => x.id))}`);
+    const twice = await json(groupPath('valiaikainen'), { method: 'DELETE', headers: bearer(A.token) });
+    assert(twice.status === 404, `a second delete: ${twice.status}`);
+});
+
+await test('a question put to a group reaches each member of it, the first answer decides, and the owner defaults to the publisher', async () => {
+    assert((await put2(A, 'maksu', groupQuestionDef({ group: 'tarkastajat' }, 'm'))).status === 200, 'save');
+    const pub = await post(A, `/v1/workflows/maksu/publish?${q2()}`);
+    assert(pub.status === 200, `publish ${pub.status}: ${short(pub.body)}`);
+    const read = await get(D, `/v1/workflows/maksu?${q2()}`);
+    assert(read.body.data.owner === A.name, `the owner: ${short(read.body.data.owner)}`);
+    const doer = read.body.data.doers.find((x: any) => x.step === 'tarkista');
+    assert(doer?.group === 'tarkastajat' && doer.group_name === 'Payment checkers' && short([...doer.group_members].sort()) === short([D.name, E.name].sort()) && doer.member === true,
+        `the group doer: ${short(doer)}`);
+    const list = await get(D, `/v1/workflows?${q2()}`);
+    assert(list.body.data.workflows.find((w: any) => w.id === 'maksu')?.owner === A.name, `the list's owner: ${short(list.body.data.workflows)}`);
+    const run = await post(A, `/v1/workflows/maksu/run?${q2()}`, { mode: 'full', target: 'live' });
+    assert(run.status === 200, `run ${run.status}: ${short(run.body)}`);
+    const rid = run.body.data.runId;
+    const asked = await until(() => runOf2(A, 'maksu', rid), r => r?.steps?.tarkista?.state === 'waiting-human', 'the question was not asked');
+    assert(short([...asked.steps.tarkista.human.to].sort()) === short([D.name, E.name].sort()) && asked.steps.tarkista.human.group === 'tarkastajat',
+        `who was asked: ${short(asked.steps.tarkista.human)}`);
+    for (const who of [D, E]) {
+        const mine = (await get(who, '/v1/workflows/pending-inputs')).body.data.inputs.filter((i: any) => i.runId === rid);
+        assert(mine.length === 1 && mine[0].ws === ws2, `${who.name}'s waiting questions: ${short(mine)}`);
+    }
+    const theirs = (await get(F, '/v1/workflows/pending-inputs')).body.data.inputs.filter((i: any) => i.runId === rid);
+    assert(theirs.length === 0, `a member outside the group is listed the question: ${short(theirs)}`);
+    const outside = await post(F, `/v1/workflows/maksu/runs/${rid}/steps/tarkista/answer?${q2()}`, { picks: ['yes'] });
+    assert(outside.status === 403 && outside.body.error.code === 'NOT_ASKED', `a member outside the group answered: ${outside.status} ${short(outside.body)}`);
+    const first = await post(E, `/v1/workflows/maksu/runs/${rid}/steps/tarkista/answer?${q2()}`, { picks: ['yes'] });
+    assert(first.status === 200, `the first answer ${first.status}: ${short(first.body)}`);
+    const second = await post(D, `/v1/workflows/maksu/runs/${rid}/steps/tarkista/answer?${q2()}`, { picks: ['no'] });
+    assert(second.status !== 200, `a second answer was taken: ${second.status} ${short(second.body)}`);
+    const ended = await until(async () => { const r = await runOf2(A, 'maksu', rid); return r && { status: r.status, steps: r.steps, events: r.events }; },
+        r => r?.status === 'done', 'the run did not end done');
+    assert(ended.steps.tarkista.human.answer.pick === 'yes', `the deciding answer: ${short(ended.steps.tarkista.human.answer)}`);
+    const rows = await get(D, `/v1/organisms/${org2}/workspace/rows/workflow-run?ws=${ws2}`);
+    const row = (rows.body.data.rows ?? []).find((r: any) => r.rowId === rid);
+    assert(row?.body?.steps?.[0]?.group === 'tarkastajat', `the run row's step: ${short(row?.body?.steps)}`);
+});
+
+await test('a group with nobody makes the step wait, and the named owner is told', async () => {
+    const empty = await json(groupPath('tyhja'), { method: 'PUT', headers: bearer(A.token), body: JSON.stringify({ name: 'Nobody yet', members: [] }) });
+    assert(empty.status === 201, `empty group ${empty.status}: ${short(empty.body)}`);
+    // E is a member and no manager: named the owner, E is the one told.
+    assert((await put2(A, 'tyhja', groupQuestionDef({ group: 'tyhja' }, 't', { owner: E.name }))).status === 200, 'save');
+    const pub = await post(A, `/v1/workflows/tyhja/publish?${q2()}`);
+    assert(pub.status === 200, `publish ${pub.status}: ${short(pub.body)}`);
+    assert((await get(A, `/v1/workflows/tyhja?${q2()}`)).body.data.owner === E.name, 'the named owner is not on the read');
+    const run = await post(A, `/v1/workflows/tyhja/run?${q2()}`, { mode: 'full', target: 'live' });
+    const rid = run.body.data.runId;
+    const held = await until(() => runOf2(A, 'tyhja', rid), r => r?.steps?.tarkista?.state === 'waiting-doer', 'the step did not wait for a doer');
+    assert(held.steps.tarkista.waitingDoer.reason === 'group-empty' && held.steps.tarkista.waitingDoer.group === 'tyhja', `the reason: ${short(held.steps.tarkista.waitingDoer)}`);
+    const notices = async (who: Who) => ((await get(who, '/v1/notifications')).body?.data?.notifications ?? []) as any[];
+    const told = await until(() => notices(E), list => list.some(n => n.i18n?.key === 'workflow_waiting_doer_group_empty'), 'the owner was not told');
+    assert(told.find(n => n.i18n?.key === 'workflow_waiting_doer_group_empty').i18n.vars.group === 'Nobody yet', `the notice: ${short(told.filter(n => n.i18n?.key?.startsWith('workflow_waiting')))}`);
+    assert(!(await notices(A)).some(n => n.i18n?.key === 'workflow_waiting_doer_group_empty'), 'the publisher was told instead of the owner');
+    await post(A, `/v1/workflows/tyhja/runs/${rid}/cancel?${q2()}`);
+});
+
+await test('a group does an agent step or an ai step of nobody, and a group the organism lacks is refused', async () => {
+    const agentStep = {
+        title: { en_US: 'x' }, description: { en_US: 'x' }, trigger: { kind: 'manual' }, vars: [], on_step_fail: 'inspect',
+        steps: [{ id: 'tee', agent: 'botx', by: { group: 'tarkastajat' }, description: { en_US: 'Do' }, required_to_function: 'none', success_signal: { kind: 'deterministic', key: key2('a-{run}'), op: 'nonempty' } }],
+    };
+    const agent = await put2(A, 'ryhma-agentti', agentStep);
+    assert(agent.status === 400 && errorsOf(agent).includes('never a group'), `an agent step by a group: ${agent.status} ${errorsOf(agent)}`);
+    const aiStep = { ...agentStep, steps: [{ id: 'tee', by: { group: 'tarkastajat' }, description: { en_US: 'Do' }, required_to_function: 'none', action: { kind: 'ai', prompt: 'x', result_to_key: key2('a-{run}') } }] };
+    const ai = await put2(A, 'ryhma-ai', aiStep);
+    assert(ai.status === 400 && errorsOf(ai).includes('never a group'), `an ai step by a group: ${ai.status} ${errorsOf(ai)}`);
+    const unknown = await put2(A, 'ei-ryhmaa', groupQuestionDef({ group: 'ei-ole' }, 'u'));
+    assert(unknown.status === 400 && errorsOf(unknown).includes('has no group') && errorsOf(unknown).includes('ei-ole') && errorsOf(unknown).includes('tarkista'), `an unknown group: ${unknown.status} ${errorsOf(unknown)}`);
+    const both = await put2(A, 'kaksi', groupQuestionDef({ group: 'tarkastajat', role: 'admin' }, 'k'));
+    assert(both.status === 400, `a doer with a group and a role: ${both.status} ${errorsOf(both)}`);
+});
+
+await test('a named owner who is no manager publishes the next version, and one installed copy remains', async () => {
+    assert((await put2(A, 'omistettu', groupQuestionDef({ owner: D.name }, 'o', { owner: D.name }))).status === 200, 'save');
+    const first = await post(A, `/v1/workflows/omistettu/publish?${q2()}`);
+    assert(first.status === 200 && first.body.data.holder === A.name, `the manager's publish ${first.status}: ${short(first.body)}`);
+    // E is a member, neither a manager nor the owner.
+    assert((await put2(E, 'omistettu', groupQuestionDef({ owner: D.name }, 'o2', { owner: D.name }))).status === 200, 'the member\'s draft');
+    const byOther = await post(E, `/v1/workflows/omistettu/publish?${q2()}`);
+    assert(byOther.status === 403 && byOther.body.error.code === 'MANAGER_REQUIRED', `a member who is not the owner published: ${byOther.status} ${short(byOther.body)}`);
+    const byOwner = await post(D, `/v1/workflows/omistettu/publish?${q2()}`);
+    assert(byOwner.status === 200 && byOwner.body.data.version === 2 && byOwner.body.data.holder === D.name && byOwner.body.data.moved_from === A.name,
+        `the owner's publish ${byOwner.status}: ${short(byOwner.body)}`);
+    const read = await get(A, `/v1/workflows/omistettu?${q2()}`);
+    assert(read.body.data.installed?.version === 2 && read.body.data.installed.holder === D.name && read.body.data.owner === D.name, `after the owner's publish: ${short({ installed: read.body.data.installed, owner: read.body.data.owner })}`);
+    const copies = async (who: Who) => ((await get(who, '/v1/workflows?include=installed')).body.data.workflows as any[]).filter(w => w.scope?.id === 'omistettu' && w.scope?.ws === ws2);
+    assert((await copies(A)).length === 0, `the manager still holds a copy: ${short((await copies(A)).map(w => w.id))}`);
+    assert((await copies(D)).length === 1, `the owner holds ${(await copies(D)).length} copies`);
+    const list = (await get(A, `/v1/workflows?${q2()}`)).body.data.workflows.filter((w: any) => w.id === 'omistettu');
+    assert(list.length === 1 && list[0].installed?.holder === D.name, `the workspace lists: ${short(list)}`);
+    const run = await post(D, `/v1/workflows/omistettu/run?${q2()}`, { mode: 'full', target: 'live' });
+    assert(run.status === 200, `the moved copy runs: ${run.status} ${short(run.body)}`);
+    await until(() => runOf2(D, 'omistettu', run.body.data.runId), r => r?.steps?.tarkista?.state === 'waiting-human', 'the moved copy did not ask its question');
+    // The run is held by the owner, who is no manager and could not write a row there in person:
+    // the node still writes the run's row, and the owner still cannot write one by hand.
+    const ownRows = await get(A, `/v1/organisms/${org2}/workspace/rows/workflow-run?ws=${ws2}`);
+    const ownRow = (ownRows.body.data.rows ?? []).find((r: any) => r.rowId === run.body.data.runId);
+    assert(ownRow?.body?.status === 'waiting-step', `the owner-held run has no row: ${short((ownRows.body.data.rows ?? []).map((r: any) => r.rowId))}`);
+    const byHand = await json(`/v1/organisms/${org2}/workspace/rows/workflow-run?ws=${ws2}`, { method: 'POST', headers: bearer(D.token), body: JSON.stringify({ rows: [{ rowId: run.body.data.runId, body: { status: 'forged' } }] }) });
+    assert(byHand.status === 403, `the owner rewrote the run's row by hand: ${byHand.status} ${short(byHand.body)}`);
+    await post(D, `/v1/workflows/omistettu/runs/${run.body.data.runId}/cancel?${q2()}`);
+});
+
+await test('a person outside the organism cannot be named the owner', async () => {
+    const r = await put2(A, 'vieras', groupQuestionDef({ owner: A.name }, 'v', { owner: C.name }));
+    assert(r.status === 400 && errorsOf(r).includes('not an active member'), `an outsider was named the owner: ${r.status} ${errorsOf(r)}`);
+    const personal = await json(`/v1/workflows/oma-omistaja-${STAMP}`, { method: 'PUT', headers: bearer(A.token), body: JSON.stringify({ ...groupQuestionDef({ owner: A.name }, 'p', { owner: A.name }), steps: [{ id: 's', description: { en_US: 'x' }, required_to_function: 'none', action: { kind: 'human-input', question: { prompt: 'x', options: [{ id: 'a', label: 'a' }] } } }] }) });
+    assert(personal.status === 400 && errorsOf(personal).includes('personal workflow'), `a personal workflow named an owner: ${personal.status} ${errorsOf(personal)}`);
+});
+
+await test('the chat path: an admin\'s agent lists the groups and saves one; a member\'s agent is refused a save', async () => {
+    const agent = await makeAgent(BASE, A, ['organism:read', 'organism:write']);
+    const s = await openSession(BASE, agent.token, 'e2e-workflows-team-groups');
+    const list = await callTool(s, 'aimeat_organism_groups', { organism_id: org2 });
+    assert(list.isError === false && list.data.groups.some((g: any) => g.id === 'tarkastajat') && list.data.count === list.data.groups.length, `the agent's list: ${list.text}`);
+    const save = await callTool(s, 'aimeat_organism_group_save', { organism_id: org2, group_id: 'hyvaksyjat', name: 'Approvers', members: [E.name, F.name] });
+    assert(save.isError === false && save.data.created === true && short(save.data.group.members) === short([E.name, F.name]), `the agent's save: ${save.text}`);
+    const bad = await callTool(s, 'aimeat_organism_group_save', { organism_id: org2, group_id: 'huono', name: 'Bad', members: [C.name] });
+    assert(bad.isError === true && bad.text.startsWith('NOT_MEMBER: '), `a non-member through the agent: ${bad.text}`);
+    const del = await callTool(s, 'aimeat_organism_group_delete', { organism_id: org2, group_id: 'hyvaksyjat' });
+    assert(del.isError === false && del.data.deleted === 'hyvaksyjat', `the agent's delete: ${del.text}`);
+    const memberAgent = await makeAgent(BASE, D, ['organism:read', 'organism:write']);
+    const ms = await openSession(BASE, memberAgent.token, 'e2e-workflows-team-groups-m');
+    const refused = await callTool(ms, 'aimeat_organism_group_save', { organism_id: org2, group_id: 'oma', name: 'Mine', members: [D.name] });
+    assert(refused.isError === true && refused.text.startsWith('ACCESS_DENIED: '), `a member's agent saved a group: ${refused.text}`);
+});
+
+console.log('\n=== A deleted workspace or organism takes its workflows with it (the workspaces are gone after this) ===\n');
+
+await test('a manager deletes the workspace: its installed workflows, index entries and consents go with it', async () => {
+    const installed = async (who: Who, organism: string) => ((await get(who, '/v1/workflows?include=installed')).body.data.workflows as any[]).filter(w => w.scope?.organism === organism);
+    assert((await installed(A, orgId)).length > 0, 'the manager holds no installed copy before the delete');
+    // A person outside the organism does not delete it, and its workflows stay.
+    const byOutsider = await json(`/v1/organisms/${orgId}/workspace?ws=${ws}`, { method: 'DELETE', headers: bearer(C.token) });
+    assert(byOutsider.status === 403 && byOutsider.body.error.code === 'ACCESS_DENIED', `the outsider deleted the workspace: ${byOutsider.status} ${short(byOutsider.body)}`);
+    assert((await installed(A, orgId)).length > 0, 'a refused delete removed the workflows');
+    const del =await json(`/v1/organisms/${orgId}/workspace?ws=${ws}`, { method: 'DELETE', headers: bearer(A.token) });
+    assert(del.status === 200, `delete ${del.status}: ${short(del.body)}`);
+    const left = await installed(A, orgId);
+    assert(left.length === 0, `installed copies outlived their workspace: ${short(left.map(w => w.id))}`);
+    const listed = (await get(A, '/v1/workflows/workspaces')).body.data.workspaces.filter((w: any) => w.organism === orgId);
+    assert(listed.length === 0, `the index still names the workspace: ${short(listed)}`);
+    const read = await get(A, `/v1/workflows/lasku?${q()}`);
+    // A workspace with no manifest is read by nobody (access-guard.ts decideWorkspaceRead): 403, never the workflow.
+    assert(read.status === 403, `the deleted workspace's workflow still reads: ${read.status} ${short(read.body)}`);
+    // The member's consents to the workspace's steps went too (B left the organism earlier and keeps the session).
+    const consents = (await get(B, '/v1/workflows/consents')).body.data.consents.filter((c: any) => c.organism === orgId);
+    assert(consents.length === 0, `consents outlived their workspace: ${short(consents)}`);
+});
+
+await test('the creator deletes the organism: the workflows of its workspaces go with it', async () => {
+    const installed = async (who: Who) => ((await get(who, '/v1/workflows?include=installed')).body.data.workflows as any[]).filter(w => w.scope?.organism === org2);
+    assert((await installed(D)).length === 1 && (await installed(A)).length > 0, 'the copies to remove are not there before the delete');
+    const del = await json(`/v1/organisms/${org2}`, { method: 'DELETE', headers: bearer(A.token) });
+    assert(del.status === 200, `delete ${del.status}: ${short(del.body)}`);
+    assert((await installed(A)).length === 0 && (await installed(D)).length === 0, 'installed copies outlived their organism');
+    const listed = (await get(D, '/v1/workflows/workspaces')).body.data.workspaces.filter((w: any) => w.organism === org2);
+    assert(listed.length === 0, `the index still names the organism's workspace: ${short(listed)}`);
 });
 
 console.log(`\n${passed} passed, ${failed} failed, ${passed + failed} total\n`);

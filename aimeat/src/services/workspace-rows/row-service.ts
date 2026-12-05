@@ -33,6 +33,7 @@
  *   - rowSpaceSchema
  * @usage const res = await appendRows(deps, caller, { organismId, wsId, space, rows });
  * @version-history
+ *   2026-12-05 — The workflow engine's copy of a run has a path of its own into the run row space (RowCaller.runMirror): a run held by a workflow's named owner who is no manager wrote no row, because the space's writeRole asked the holder's standing.
  *   2026-12-03 — Appending rows and restoring a revision meet the workspace's agent policy
  *     (services/organism/agent-policy.ts): an agent's write the policy holds waits for a person.
  *   2026-11-21 — The space's writeRole is the shared rule (services/organism/write-role.ts): `owner` is
@@ -170,6 +171,9 @@ export interface RowCaller {
    * authorizeReceiver below.
    */
   receiver?: boolean;
+  /** True for the workflow engine's write of a run's row (services/workflow/team-run.ts), set only there, never
+   *  from a request. The node writes its own record of the run in the holder's name: the rule is at the top of gate(). */
+  runMirror?: boolean;
 }
 
 export interface RowServiceDeps {
@@ -386,6 +390,13 @@ async function requireWorkspaceRead(
 async function gate(
   deps: RowServiceDeps, caller: RowCaller, organismId: string, wsId: string, space: RowSpace, mode: 'read' | 'write',
 ): Promise<void> {
+  // The workflow engine's copy of a run (RowCaller.runMirror): only the run row space, and only while
+  // the run's holder is a member who reads the workspace. The space's writeRole is not asked.
+  if (caller.runMirror === true) {
+    if (mode !== 'write' || space.namespace !== 'shared.workflow-runs') throw new WorkspaceRowError('ACCESS_DENIED', 403, 'The workflow engine writes the rows of workflow runs and nothing else.');
+    await authorize(deps, caller, organismId, wsId, space.namespace, 'read');
+    return requireWorkspaceRead(deps, caller, organismId, wsId);
+  }
   // A receiver first, and only its own path: it never reaches the extension or the app branch.
   if (caller.receiver === true) {
     await authorizeReceiver(deps, caller, organismId, wsId, space, mode);

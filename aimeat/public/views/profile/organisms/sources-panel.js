@@ -9,6 +9,9 @@
  * @structure SRC_ICON (internal), SourcesPanel
  * @usage import { SourcesPanel } from '/views/profile/organisms/sources-panel.js';
  * @version-history
+ *   v1.14.0 -- 2026-12-05 -- The question mark of workspace.sources beside Add source: what a source
+ *     is, and that nothing on the server reads the list for an AI today. The description no longer
+ *     says the workspace draws on its sources.
  *   v1.13.1 -- 2026-11-27 -- A source's kind mark draws a Glyph (note, file, folder) instead of an
  *     emoji, the picker's tabs say their words alone, and remove draws the close Glyph.
  *   v1.13.0 -- 2026-10-16 -- A failed read shows the could-not-load note with Retry instead of "No
@@ -51,6 +54,7 @@ import { Mark } from '/components/Mark.js';
 import { Box } from '/components/Box.js';
 import { Tabs, TabPanel } from '/components/Tabs.js';
 import { HeadDesc } from '/components/SubHeading.js';
+import { HelpTip } from '/components/HelpTip.js';
 import { fmtBytes } from '/js/format.js';
 import { swallowed } from '/js/swallowed.js';
 import { useLoadState, LoadFailed } from '/js/load-state.js';
@@ -160,11 +164,12 @@ export function SourcesPanel({ orgId, wsId, showToast }) {
   // panel's own title and count there: organism.css `.og-page .pj-section > .pj-section-head`). The
   // way to add a source stood in that hidden head; it is drawn here so the picker can be opened.
   return html`
-    <${HeadDesc}>${t('organisms.sourcesDesc') || 'References this workspace draws on — memory, files, and knowledge packages. Pointers only; the originals stay where they are.'}<//>
+    <${HeadDesc}>${t('organisms.sourcesDesc')}<//>
     <${Actions}>
       <${Action} small expanded=${picking} onClick=${() => setPicking(p => !p)}>
         ${picking ? (t('organisms.close') || 'Close') : ('+ ' + (t('organisms.addSource') || 'Add source'))}
       <//>
+      <${HelpTip} term="workspace.sources" label=${t('organisms.sources')} />
     <//>
 
     ${picking ? html`

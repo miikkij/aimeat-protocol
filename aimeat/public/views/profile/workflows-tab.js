@@ -10,6 +10,7 @@
  * @structure WorkflowsTab (default) — state, loads, handlers, the ctx bag, render
  * @usage Registered in profile.js TABS as { id:'workflows', component: WorkflowsTab }.
  * @version-history
+ *   v2.8.0 -- 2026-12-05 -- The page loads the organism's groups with its members: a question's doer may be a group, and the form, the flow and the doers section name it.
  *   v2.7.1 -- 2026-12-05 -- A run starts with the values the person wrote for the workflow's own variables in the confirmation (setConfirmVar). The detail of a workspace workflow that is only a draft no longer asks for runs, versions, history or a blueprint, which answered 404.
  *   v2.7.0 -- 2026-12-05 -- Workspace workflows: the page lists the person's own workflows or one workspace's (pickScope; the service names that workspace to every route), opens a link that names a workspace, loads who does each step and the organism's members, publishes a draft after a confirmation (handlePublish), and takes a member's allow, decline or withdraw of a step (handleConsent). A waiting question is answered, opened and cancelled in its own workspace.
  *   v2.6.0 -- 2026-12-05 -- The detail loads the definition's kept versions; handleRestore saves an earlier version again as the newest after a confirmation.
@@ -40,7 +41,7 @@ import { copyToClipboard } from '/js/utils.js';
 import { useConfirm } from '/components/Modal.js';
 import { listAgents } from '/js/services/agents.js';
 import * as wf from '/js/services/workflows.js';
-import { listMembers } from '/js/services/organisms.js';
+import { listMembers, listGroups } from '/js/services/organisms.js';
 import { getSession } from '/js/services/auth.js';
 import { swallowed } from '/js/swallowed.js';
 import { useOpenItem } from '/js/open-item.js';
@@ -119,7 +120,7 @@ export default function WorkflowsTab({ showToast }) {
       // A workspace's list comes with each workflow's last run, and with what is installed and what
       // is a draft; a workflow that is only a draft shows the draft's definition.
       if (where) {
-        setTeam(prev => ({ members: prev?.members || [], manager: !!res?.data?.manager, mayWrite: !!res?.data?.may_write }));
+        setTeam(prev => ({ members: prev?.members || [], groups: prev?.groups || [], manager: !!res?.data?.manager, mayWrite: !!res?.data?.may_write }));
         setItems(defs.map((v) => ({
           def: v.def || { title: v.id, description: '', trigger: { kind: 'manual' }, vars: [], steps: [], ...(v.draft?.def || {}), id: v.id },
           health: null, lastRun: v.lastRun || null,
@@ -161,8 +162,10 @@ export default function WorkflowsTab({ showToast }) {
         where ? listMembers(where.organism, 'active').catch(quiet('members')) : null,
       ]);
       if (where && members?.data) setTeam(prev => ({ ...(prev || {}), members: (members.data.members || []).map(m => String(m.ghii || m.name || '').split('@')[0]).filter(Boolean) }));
+      // The organism's groups name a step's doer in words; they change seldom, so they follow the detail's own load.
+      if (where) listGroups(where.organism).then(r => setTeam(prev => ({ ...(prev || {}), groups: r?.data?.groups || [] }))).catch(quiet('groups'));
       setDetail({ id, runs: runsRes?.data?.runs || [], runCount: runsRes?.data?.count ?? 0, checks: checksRes?.data?.runs || [], checkCount: checksRes?.data?.count ?? 0, blueprint: bp?.data || null, history: hist?.data || null, versions: vers?.data || null,
-        team: own?.data ? { doers: own.data.doers || [], installed: own.data.installed || null, draft: own.data.draft || null, publishedVersion: own.data.published_version ?? null } : null });
+        team: own?.data ? { doers: own.data.doers || [], owner: own.data.owner || '', installed: own.data.installed || null, draft: own.data.draft || null, publishedVersion: own.data.published_version ?? null } : null });
     } catch (err) { swallowed('workflows-tab: detail', err); }
     finally { setDetailLoading(false); }
   }, []);
@@ -200,6 +203,12 @@ export default function WorkflowsTab({ showToast }) {
         listMembers(f.where.organism, 'active')
           .then(r => setTeam(prev => ({ ...(prev || {}), members: (r?.data?.members || []).map(m => String(m.ghii || m.name || '').split('@')[0]).filter(Boolean) })))
           .catch(err => swallowed('workflows-tab: members', err));
+      }
+      // A question may also go to a group of the organism: the form offers the groups beside the members.
+      if (f.where) {
+        listGroups(f.where.organism)
+          .then(r => setTeam(prev => ({ ...(prev || {}), groups: r?.data?.groups || [] })))
+          .catch(err => swallowed('workflows-tab: groups', err));
       }
       if (v.kind === 'create' && !v.prefill) f.steps = [blankStep()];
       setForm(f); setSaveErrors([]); setOpenStep(f.steps.length === 1 && !f.steps[0].id ? 0 : -1);

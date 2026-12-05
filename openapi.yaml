@@ -7736,6 +7736,19 @@ components:
             max: { type: integer }
             backoff_min: { type: number }
         timeout_min: { type: integer, description: 'Max minutes to wait for this step''s success signal before timed-out. Default 60 (agent/ecosystem steps) / 1440 (human-input steps).' }
+        by:
+          type: object
+          description: >-
+            A workspace workflow's step only: who does it, exactly one of `owner` (a member's account
+            name), `role` or `group` (the id of a group of the organism, GET /v1/organisms/{id}/groups).
+            An agent step and an ai step name `owner`. A question (human-input) may name a role or a
+            group: it then goes to every holder of the role, or to every member of the group who is an
+            active member and reads the workspace, and the first answer decides. A group the organism
+            does not hold is refused at save.
+          properties:
+            owner: { type: string }
+            role: { type: string, enum: [admin, member] }
+            group: { type: string, pattern: '^[a-z0-9][a-z0-9-]{0,59}$' }
         action:
           type: object
           description: >-
@@ -8091,6 +8104,13 @@ components:
           description: Owner consent to use the node OpenRouter for `llm` signal leaves.
           properties:
             approved: { type: boolean }
+        owner:
+          type: string
+          description: >-
+            A workspace workflow only: the account name of its owner, an active member of the organism
+            who reads the workspace (400 otherwise). Left out, the member who publishes. The owner is
+            told when a step waits for a doer, and may publish the next version as a manager of the
+            workspace may. Refused on a personal workflow.
         maxCostUsd:
           type: number
           nullable: true
@@ -58915,6 +58935,92 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/AimeatEnvelope' }
 
+  /v1/organisms/{id}/groups:
+    get:
+      x-aimeat-scope: { word: 'organism:read', enforcedIn: '4.3.1' }
+      operationId: listOrganismGroups
+      summary: The groups of an organism (named sets of its members)
+      description: |
+        A group is a named set of the organism's members, such as "Finance supervisors"; a role and an
+        organisation unit are both just groups. A question step of a workspace workflow may be put to a
+        group (`by: { group }`). Every active member of the organism (or an agent of one) reads the
+        groups. Each group's `members` are the account names of its members who are active members
+        now: a member who left or was banned stops counting without a write. A session from another
+        node is refused with 403.
+      tags: [Organisms]
+      security:
+        - BearerAuth: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string }, description: Organism ID }
+      responses:
+        '200':
+          description: '`data` is `{ organism_id, groups: [{ id, name, description?, members, updatedAt, updatedBy }], count }`.'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AimeatEnvelope' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /v1/organisms/{id}/groups/{groupId}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string }, description: Organism ID }
+      - { name: groupId, in: path, required: true, schema: { type: string, pattern: '^[a-z0-9][a-z0-9-]{0,59}$' }, description: The group's id, a lowercase slug }
+    put:
+      x-aimeat-scope: { word: 'organism:write', enforcedIn: '4.3.1' }
+      operationId: saveOrganismGroup
+      summary: Create a group of an organism, or replace it whole
+      description: |
+        The organism's creator or an admin does this, in person or through an agent holding
+        `organism:write`. Every name in `members` is the account name of an active member of the
+        organism; otherwise 400 `NOT_MEMBER` with `details.not_members`. An organism holds at most
+        200 groups (400 `LIMIT_REACHED`) and a group at most 500 members.
+      tags: [Organisms]
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, members]
+              properties:
+                name: { type: string, maxLength: 120 }
+                description: { type: string, maxLength: 1000 }
+                members: { type: array, maxItems: 500, items: { type: string } }
+      responses:
+        '200':
+          description: 'Replaced. `data` is `{ organism_id, group, created: false }`.'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AimeatEnvelope' }
+        '201':
+          description: 'Created. `data` is `{ organism_id, group, created: true }`.'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AimeatEnvelope' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      x-aimeat-scope: { word: 'organism:write', enforcedIn: '4.3.1' }
+      operationId: deleteOrganismGroup
+      summary: Delete a group of an organism
+      description: |
+        The organism's creator or an admin does this. A question step of a workspace workflow that
+        names the group then waits for a doer, and the workflow's owner is told.
+      tags: [Organisms]
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: '`data` is `{ organism_id, deleted }`.'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AimeatEnvelope' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
   /v1/organisms/{id}/join-requests:
     get:
       x-aimeat-scope: { word: 'organism:read', enforcedIn: '4.0.0' }
@@ -72355,7 +72461,8 @@ paths:
         an agent holding `workflow:read`.
 
         With `organism` and `ws` the answer is that workspace's workflows instead: `data.workflows[]`
-        is `{ id, def, installed, draft, published_version, lastRun }` (`def` is the installed
+        is `{ id, def, installed, owner, draft, published_version, lastRun }` (`owner` is the account
+        name the installed version names its owner, null while nothing is installed; `def` is the installed
         definition, null while the workflow is only a draft), with `manager` and `may_write` for the
         caller. Any member who reads the workspace may list them; a person outside the organism gets
         `404`. `GET /v1/workflows/workspaces` lists the caller's workspaces that hold a workflow.
@@ -72462,6 +72569,10 @@ paths:
       description: >-
         The definition, with `version` beside it: the version of the record that holds it, which a
         save names in `expected_version` and `GET /v1/workflows/{id}/versions` lists.
+        With `organism` and `ws`, the workspace's workflow: the installed definition, `owner`, the
+        draft, and `doers`, one per step: `{ step, kind, member, owner?, role?, agent?, consent? }`,
+        and for a question put to a group `group` (its id), `group_name` (null when the organism no
+        longer holds it) and `group_members` (who it goes to now).
       tags: [Workflows]
       security:
         - BearerAuth: []
@@ -73216,8 +73327,10 @@ paths:
         write in the workspace saves a draft with `PUT /v1/workflows/{id}?organism=&ws=`, and a draft
         runs nothing. This publishes the draft as the record's next version and installs that version
         into the engine under the caller, who is from then on the member the workflow's runs are held
-        by and whom a failed run notifies. Only a manager of the workspace publishes: the
-        workspace's creator, or an admin or the creator of the organism. A version already published
+        by and whom a failed run notifies. A manager of the workspace publishes (the workspace's
+        creator, or an admin or the creator of the organism), and so does the member the installed
+        version names its `owner`; the installed copy then moves to the publisher and stays one. The
+        definition's `owner` (the publisher when left out) is told when a step waits for a doer. A version already published
         with the workspace tools is installed as it is. `data` is `{ id, version, organism, ws,
         holder, steps }`, with `moved_from` when another member held the workflow before. Each
         agent step and ai step that names another member waits for that member to allow it.

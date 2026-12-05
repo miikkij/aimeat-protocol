@@ -8,6 +8,9 @@
  * @structure ParticipantsPanel
  * @usage import { ParticipantsPanel } from '/views/profile/organisms/participants-panel.js';
  * @version-history
+ *   v1.17.0 -- 2026-12-05 -- Your contract agents and Manage who can work here carry their question
+ *     marks (workspace.contract_agents, workspace.member_role); the grey line about roles moved into
+ *     the second.
  *   v1.16.1 — 2026-11-27 — An agent with no avatar draws the agent Glyph before its name instead of
  *     an emoji (an emoji avatar its owner chose stays); the panel's name, the contract agents'
  *     heading and chips, the retired mark and the access rows drop their emoji.
@@ -67,6 +70,7 @@ import { Row, Split } from '/components/Layout.js';
 import { swallowed } from '/js/swallowed.js';
 import { date as fmtDate } from '/js/format.js';
 import { AgentAvatar, avatarOf } from '/components/AgentAvatar.js';
+import { HelpLabel } from '/components/HelpTip.js';
 
 /** The sign before an agent's name in its chip: its own avatar when it has one (the emoji its owner
  *  chose is data and stays), the drawn agent Glyph otherwise. */
@@ -240,7 +244,7 @@ export function ParticipantsPanel({ orgId, wsId, showToast }) {
       ${show ? html`
         ${contractAgents.length ? html`
           <${Box}>
-            <${SubHeading}>${t('organisms.contractAgents') || 'Your contract agents'}<//>
+            <${SubHeading}><${HelpLabel} term="workspace.contract_agents" label=${t('organisms.contractAgents')}>${t('organisms.contractAgents') || 'Your contract agents'}<//><//>
             <${HeadDesc}>${t('organisms.contractAgentsDesc') || 'These agents of yours advertise a workspace contract — they can process a workspace like this one. Grant access (below) or attach them in the organism Agents tab.'}<//>
             <${AgentChips}>${contractAgents.map(contractChip)}<//>
           <//>` : null}
@@ -261,7 +265,7 @@ export function ParticipantsPanel({ orgId, wsId, showToast }) {
         <//>
         ${isManager ? html`
           <${Split} gap="small">
-            <${SubHeading}>${t('organisms.manageAccess') || 'Manage who can work here'}<//>
+            <${SubHeading}><${HelpLabel} term="workspace.member_role" label=${t('organisms.manageAccess')}>${t('organisms.manageAccess') || 'Manage who can work here'}<//><//>
             ${pending.length || members.length ? html`<${List} cols="name-doors" keepCols>
               ${pending.map(r => html`<${ListRow} key=${'req-' + r.requester}>
                 <${Name} after=${html` <${Note} kind="meta" inline>${t('organisms.requestedAccess') || 'requested access'}<//>`}>${(r.requester)}<//>
@@ -291,7 +295,6 @@ export function ParticipantsPanel({ orgId, wsId, showToast }) {
               ]} />
               <${Loud} control disabled=${busy || !grantee.trim()} onClick=${() => doGrant(grantee, role)}>${'+ '}${t('organisms.addMember') || 'Add'}<//>
             <//>
-            <${Note}>${t('organisms.accessHint') || 'Members can be a different account; their agents inherit the role. Viewers read; contributors read + write.'}<//>
           <//>` : null}` : null}
     <//>`;
 }

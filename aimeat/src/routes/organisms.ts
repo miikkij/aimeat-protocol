@@ -111,6 +111,8 @@
  *   v1.22.0 -- 2026-09-25 -- Mounts the member change doors (organisms/workspace-member-changes.ts):
  *     POST /:id/workspace/spaces, PUT /:id/workspace/sections/:space, GET /:id/workspace/suggestions
  *     and POST /:id/workspace/suggestions/:sid.
+ *   v1.24.0 -- 2026-12-05 -- Mounts the organism's groups (organisms/groups.ts): GET /:id/groups,
+ *     PUT and DELETE /:id/groups/:groupId.
  */
 import { Router } from 'express';
 import type { AimeatConfig } from '../config.js';
@@ -118,6 +120,7 @@ import type { Storage } from '../storage/interface.js';
 import { createOrganismHelpers } from './organisms/shared.js';
 import { registerOrganismCrudRoutes } from './organisms/crud.js';
 import { registerOrganismMembershipRoutes } from './organisms/membership.js';
+import { registerOrganismGroupRoutes } from './organisms/groups.js';
 import { registerOrganismWorkspaceReadRoutes } from './organisms/workspace-read.js';
 import { registerOrganismAppsWallRoutes } from './organisms/apps-wall.js';
 import { registerOrganismWorkspaceAccessRoutes } from './organisms/workspace-access.js';
@@ -159,6 +162,8 @@ export function organismsRouter(config: AimeatConfig, storage: Storage): Router 
   // exact sequence the handlers were originally declared in the monolithic organisms.ts.
   registerOrganismCrudRoutes(router, config, storage, H);
   registerOrganismMembershipRoutes(router, config, storage);
+  // The organism's groups (named sets of its members), which a workspace workflow's question may name.
+  registerOrganismGroupRoutes(router, config, storage);
   registerOrganismWorkspaceReadRoutes(router, config, storage);
   registerOrganismAppsWallRoutes(router, config, storage);
   registerOrganismWorkspaceAccessRoutes(router, config, storage, H);

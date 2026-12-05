@@ -24,6 +24,7 @@
  * @usage
  *   registerAllServerTools(mcp, { storage, config, agentGaii: () => gaii, ... });
  * @version-history
+ *   2026-12-05 — registerOrganismGroupTools: an organism's groups (three tools, mcp/organism-groups.ts).
  *   2026-12-04 — registerCultivarTools: the Cultivar part registry (seven tools, mcp/cultivar.ts).
  *   2026-12-01 — registerAppDomainTools: an app on its own domain (seven tools, mcp/app-domains.ts).
  *   2026-11-26 — registerOwnerExportTools: aimeat_account_export (mcp/owner-export.ts).
@@ -226,6 +227,7 @@ import { registerMcpProxyTools } from './mcp-proxy.js';
 import { registerAccessTools } from './access.js';
 import { registerEcosystemAppTools } from './ecosystem-apps.js';
 import { registerOrganismApprovalTools } from './organism-approvals.js';
+import { registerOrganismGroupTools } from './organism-groups.js';
 import { registerSiteTemplateTools } from './site-template.js';
 import { registerLivingTools } from './living.js';
 import { registerCalibratorTools } from './calibrator.js';
@@ -281,6 +283,7 @@ export function registerAllServerTools(mcp: McpServer, deps: ServerToolDeps): vo
     registerBoardsTools(mcp, storage, config, agentGaii, emitResourceUpdated, emitResourceListChanged, scopes, caller);
     registerOrganismsTools(mcp, storage, config, agentGaii, emitResourceUpdated, emitResourceListChanged, scopes, caller);
     registerOrganismApprovalTools(mcp, storage, config, caller);
+    registerOrganismGroupTools(mcp, storage, config, caller);
     registerWorkspaceTools(mcp, storage, config, agentGaii, emitResourceUpdated, emitResourceListChanged, scopes, caller);
     registerConnectionTools(mcp, storage, config, agentGaii, scopes);
     registerConnectionFileTools(mcp, storage, config, agentGaii, scopes, caller);

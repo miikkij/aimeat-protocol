@@ -15,6 +15,7 @@
  * @usage const team = workflowTeamTools(mcp, storage, config, caller, stepCaller);
  *   const where = team.whereOf(a); if (where === 'invalid') return team.invalidWhere();
  * @version-history
+ *   v1.1.0 -- 2026-12-05 -- The list names each workflow's owner.
  *   v1.0.0 -- 2026-12-05 -- Initial: the workflow MCP tools take organism_id and ws, and publish,
  *     consents and consent_set reach the chat path.
  */
@@ -95,7 +96,7 @@ export function workflowTeamTools(
       workflows: workflows.map(w => {
         const last = w.lastRun as { runId?: string; status?: string; startedAt?: string } | null;
         return {
-          id: w.id, title: w.def?.title ?? w.draft?.def?.title ?? null, installed: w.installed,
+          id: w.id, title: w.def?.title ?? w.draft?.def?.title ?? null, installed: w.installed, owner: w.owner,
           draft: w.draft ? { version: w.draft.version, by: w.draft.by, at: w.draft.at, ...(w.draft.errors ? { errors: w.draft.errors } : {}) } : null,
           published_version: w.published_version,
           last_run: last ? { runId: last.runId, status: last.status, startedAt: last.startedAt } : null,

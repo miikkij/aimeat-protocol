@@ -12,6 +12,8 @@
  *   import { SkillsPanel } from '/views/profile/organisms/skills-panel.js';
  *   html`<${SkillsPanel} orgId=${orgId} wsId=${wsId} showToast=${showToast} />`
  * @version-history
+ *   v1.10.0 -- 2026-12-05 -- The panel's title carries the question mark of workspace.skills: who
+ *     loads a workspace skill, who publishes one, and what Copy ref and .zip give.
  *   v1.9.2 -- 2026-11-27 -- The .zip download draws the download Glyph before its words instead of ⤓
  *     (skills.zipBtn dropped the sign).
  *   v1.9.1 -- 2026-10-26 -- Publishing from the editor keeps the skill's other files (keepFiles); it had
@@ -45,6 +47,7 @@ import { splitSkillMd } from '/views/profile/skills-tab.js';
 import * as skillsService from '/js/services/skills.js';
 
 import { Section } from '/components/Section.js';
+import { HelpLabel } from '/components/HelpTip.js';
 import { HeadDesc } from '/components/SubHeading.js';
 import { Stack } from '/components/Layout.js';
 import { TextArea } from '/components/TextField.js';
@@ -153,7 +156,7 @@ export function SkillsPanel({ orgId, wsId, showToast }) {
   };
 
   return html`
-    <${Section} first title=${t('skills.wsPanelTitle') || 'Workspace skills'}
+    <${Section} first title=${html`<${HelpLabel} term="workspace.skills" label=${t('skills.wsPanelTitle')}>${t('skills.wsPanelTitle') || 'Workspace skills'}<//>`}
       doors=${html`<${Loud} control onClick=${() => { setEditorMd(WS_SKILL_TEMPLATE); setEditorOpen(!editorOpen); }}>+ ${t('skills.newSkill') || 'New skill'}<//>`}>
       <${HeadDesc}>${t('skills.wsPanelDesc') || 'SKILL.md expertise shared with every member and agent of this workspace. Skills are included in workspace exports and templates, and show up in the AI overview map. Link one to an agent by ref from the agent’s Data Access tab.'}<//>
       ${editorOpen && html`

@@ -6,11 +6,13 @@
  *   record-field rendering, multi-part document series parsing/grouping, KPI target formatting +
  *   evaluation, and small display utilities. Extracted from workspace.js to satisfy max-file-lines
  *   with no behaviour change.
- * @structure PRIMARY_FIELD, recordName, WORKFLOWS_NAMESPACE, isWorkflowsSpace, workflowsHref,
- *   followInPlace, looksMarkdown, renderFieldVal, seriesParse, groupDocs, kpiTargetText, kpiMeets,
+ * @structure PRIMARY_FIELD, recordName, WORKFLOWS_NAMESPACE, isWorkflowsSpace, systemSpaceName,
+ *   systemSpaceDesc, isWorkflowSystemSpace, workflowsHref, followInPlace, looksMarkdown, renderFieldVal, seriesParse, groupDocs, kpiTargetText, kpiMeets,
  *   firstLine, shortActor, cap, isMobileView, renderSpaceNotice
  * @usage import { PRIMARY_FIELD, groupDocs } from '/views/profile/organisms/workspace/helpers.js';
  * @version-history
+ *   v1.5.0 -- 2026-12-05 -- isWorkflowSystemSpace: whether a space is one of the three the Workflows
+ *     page declares, so the settings show no Remove for it.
  *   v1.4.0 -- 2026-12-05 -- recordName: the one name of a record, document or row, a localized title
  *     in the page's language (localText), then the id; a localized title drew "[object Object]". The
  *     workflows space (namespace shared.workflows) and the Workflows page's address live here. A row
@@ -78,6 +80,12 @@ export const isWorkflowsSpace = (ot) => !!ot && ot.namespace === WORKFLOWS_NAMES
 const WORKFLOW_SPACES = { 'shared.workflows': 'workflows', 'shared.workflow-runs': 'workflowRuns', 'shared.workflow-data': 'workflowData' };
 export const systemSpaceName = (ot) => (ot && WORKFLOW_SPACES[ot.namespace] ? t('organisms.ws.sys.' + WORKFLOW_SPACES[ot.namespace]) : '');
 export const systemSpaceDesc = (ot) => (ot && WORKFLOW_SPACES[ot.namespace] ? t('organisms.ws.sys.' + WORKFLOW_SPACES[ot.namespace] + 'Desc') : '');
+/**
+ * Whether a space is one of those three. The workspace settings offer no Remove for them: the
+ * workflow service adds them back only when a workflow is saved (team-store.ts ensureTeamSpaces),
+ * and while the run space is missing a run's row is not written (team-run.ts).
+ */
+export const isWorkflowSystemSpace = (ot) => !!ot && Object.prototype.hasOwnProperty.call(WORKFLOW_SPACES, ot.namespace);
 
 /** The Workflows page for this workspace, optionally on one workflow and one of its runs. */
 export const workflowsHref = (orgId, wsId, workflow, run) =>

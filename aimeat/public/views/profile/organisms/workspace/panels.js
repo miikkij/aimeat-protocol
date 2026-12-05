@@ -10,6 +10,14 @@
  * @structure renderSpacesAdd, renderSettingsPanel, renderShareTab, renderReviewTab, renderActivityTab
  * @usage import { renderSettingsPanel } from '/views/profile/organisms/workspace/panels.js';
  * @version-history
+ *   v2.29.0 -- 2026-12-05 -- The settings explain themselves: Spaces and Add a document space carry the
+ *     question mark of concept.space, each space is named as the cover names it (a workflow space by
+ *     the node's name) and tagged by what it is (document, record, row or task space), the three
+ *     workflow spaces show no Remove and one quiet line says whose they are, the dashed aside gives the
+ *     sentence that makes an AI add a record space or a row space, and Process carries
+ *     workspace.process. The share panel: workspace.share_whole on the whole-workspace switch,
+ *     workspace.share_access on who can open the pages (its grey note moved into it) and
+ *     workspace.share_until on a page's end date.
  *   v2.28.1 -- 2026-12-05 -- A document in the share list and a decision in the recent decisions are named through recordName: a localized title or summary in the page's language, never "[object Object]".
  *   v2.28.0 -- 2026-12-03 -- The autonomy level offers "not set: the organism's level holds".
  *   v2.27.0 -- 2026-12-03 -- The workspace's written rules for its agents under the autonomy level
@@ -96,14 +104,29 @@ import { fmtDate } from '/views/profile/organisms/helpers.js';
 import { ActivityPanel } from '/views/profile/organisms/activity-panel.js';
 import { TimelineList, TimelineRow } from '/components/Timeline.js';
 import { WorkspaceGenerator } from './generator.js';
-import { recordName } from './helpers.js';
+import { recordName, systemSpaceName, isWorkflowSystemSpace } from './helpers.js';
+import { HelpLabel, HelpTip } from '/components/HelpTip.js';
+
+/** A space's name as the cover names it: the workspace's own translation, the node's name for a
+ *  workflow space, then the stored name (cover.js spaceLabel). */
+const spaceLabel = (ctx, ot) => ctx.wsT?.('type.' + ot.name) || systemSpaceName(ot) || ot.name;
+
+/** What a space is, in the words the space's own page uses for it (cover.js renderWorkspaceView). */
+function spaceKind(ctx, ot) {
+  const memory = orgService.isMemorySpace(ot);
+  if (memory) return ctx.isDocSpace(ot) ? t('organisms.ws.kindDoc') : t('organisms.ws.kindRecord');
+  if (ot.backing === 'rows') return t('organisms.ws.kindRows');
+  if (ot.backing === 'tasks') return t('organisms.ws.kindTasks');
+  return String(ot.backing || '');
+}
 
 export function renderSpacesAdd(ctx) {
   const { newSpaceName, setNewSpaceName, addSpaceHandler, busy, setShowSpaces } = ctx;
   const nameWords = t('organisms.spaceName') || 'New space name';
+  const title = t('organisms.addDocSpaceTitle') || 'Add a document space';
   return html`
     <${Box}>
-      <${SubHeading} desc=${t('organisms.addDocSpaceDesc') || 'A document space is a free-form wiki (sections + markdown pages). Record types need a schema, so they are designed with AI in Settings → Process (restructure).'}>${t('organisms.addDocSpaceTitle') || 'Add a document space'}<//>
+      <${SubHeading} desc=${t('organisms.addDocSpaceDesc')}><${HelpLabel} term="concept.space" label=${title}>${title}<//><//>
       <${Space} above="small">
         <${TextField} size="medium" placeholder=${nameWords} ariaLabel=${nameWords} value=${newSpaceName} onInput=${setNewSpaceName} onEnter=${() => addSpaceHandler()}
           actions=${html`
@@ -116,11 +139,16 @@ export function renderSpacesAdd(ctx) {
 export function renderSettingsPanel(ctx) {
   const {
     ws, sName, setSName, sSummary, setSSummary, sAutonomy, setSAutonomy, sRules, setSRules, saveSettings, busy, wsDirty,
-    resetSettingsForm, setShowSettings, isDocSpace, removeSpaceHandler, newSpaceName, setNewSpaceName,
+    resetSettingsForm, setShowSettings, removeSpaceHandler, newSpaceName, setNewSpaceName,
     addSpaceHandler, gateOn, showFlow, setShowFlow, showRegenerate, setShowRegenerate, delConfirm,
     setDelConfirm, delWorkspace, orgId, wsId, showToast, load, genBusy, setGenBusy, setMemberChanges, wsCanEdit,
   } = ctx;
   const spaceWords = t('organisms.docSpaceNamePlaceholder') || 'New document space name';
+  const spacesWord = t('organisms.spaces') || 'Spaces';
+  const spaces = ws.manifest?.objectTypes || [];
+  // The three spaces the Workflows page declares get no Remove: the workflow service needs them
+  // (helpers.js isWorkflowSystemSpace). One quiet line under the list says whose they are.
+  const hasWorkflowSpaces = spaces.some(isWorkflowSystemSpace);
   return html`
     <${Box}>
       <${Note} kind="meta">${[
@@ -149,20 +177,23 @@ export function renderSettingsPanel(ctx) {
       <//>
 
       <${Split}>
-        <${Label} block>${t('organisms.spaces') || 'Spaces'}<//>
-        <${Note}>${t('organisms.spacesRemoveHint') || 'These actions apply immediately. Removing a space hides its section — the data stays in memory and comes back if a space with the same name is added again.'}<//>
+        <${Label} block><${HelpLabel} term="concept.space" label=${spacesWord}>${spacesWord}<//><//>
+        <${Note}>${t('organisms.spacesRemoveHint')}<//>
         <${List} cols="name-state" keepCols>
-          ${(ws.manifest?.objectTypes || []).map(ot => html`
+          ${spaces.map(ot => html`
             <${Row} key=${'sp' + ot.name}>
-              <${Name} tag=${isDocSpace(ot) ? (t('organisms.docs') || 'docs') : (t('organisms.recordsMode') || 'records')}>${(ot.name)}<//>
-              <${Doors}><${Action} small row onClick=${() => removeSpaceHandler(ot.name)} disabled=${busy}>${t('organisms.remove') || 'Remove'}<//><//>
+              <${Name} tag=${spaceKind(ctx, ot)}>${spaceLabel(ctx, ot)}<//>
+              <${Doors}>${isWorkflowSystemSpace(ot) ? null
+                : html`<${Action} small row onClick=${() => removeSpaceHandler(ot.name, spaceLabel(ctx, ot))} disabled=${busy}>${t('organisms.remove') || 'Remove'}<//>`}<//>
             <//>
           `)}
         <//>
+        ${hasWorkflowSpaces ? html`<${Note} kind="quiet">${t('organisms.ws.sys.spacesNote')}<//>` : null}
         <${Space} above="medium">
           <${TextField} size="medium" placeholder=${spaceWords} ariaLabel=${spaceWords} value=${newSpaceName} onInput=${setNewSpaceName}
             actions=${html`<${Action} small onClick=${addSpaceHandler} disabled=${busy || !newSpaceName.trim()}>${t('organisms.addSpace') || '+ Add'}<//>`} />
         <//>
+        <${Note} kind="aside">${t('organisms.ws.addSpaceAside')}<//>
       <//>
 
       <${Split}>
@@ -181,7 +212,7 @@ export function renderSettingsPanel(ctx) {
       <//>
 
       <${Split}>
-        <${Label} block>${t('organisms.formProcess') || 'Process'}<//>
+        <${Label} block><${HelpLabel} term="workspace.process" label=${t('organisms.formProcess')}>${t('organisms.formProcess') || 'Process'}<//><//>
         ${ws.manifest ? html`
           <${Box} name=${t('organisms.editFlow') || 'How editing works here'}
             end=${html`<${Action} small expanded=${showFlow} onClick=${() => setShowFlow(s => !s)}>${showFlow ? (t('organisms.hide') || 'Hide') : (t('organisms.show') || 'Show')}<//>`}>
@@ -216,19 +247,22 @@ export function renderShareTab(ctx) {
   const viewerUrl = orgService.publicViewerUrl(orgId, wsId);
   return html`
     <${Card} tone="section">
-      <${HeadDesc}>${t('organisms.sharePublicDesc') || 'Make published document-space pages readable by anyone with the link — no login required. Drafts are never shared. Anything you make public is also announced on the public activity feed on the front page.'}<//>
+      <${HeadDesc}>${t('organisms.sharePublicDesc')}<//>
       ${share && docTypes.length > 0 ? html`
         <${Space} above="small" below="large">
           ${share.public
             ? html`<${Box} packed>
                 <${Line} wrap gap="medium" justify="between">
-                  <span>${t('organisms.feedPublishedAll')}</span>
+                  <span><${HelpLabel} term="workspace.share_whole" label=${t('organisms.feedPublishedAll')}>${t('organisms.feedPublishedAll')}<//></span>
                   <${Action} small disabled=${shareBusy} onClick=${() => patchShare({ public: false })}>${t('organisms.feedUnpublish') || 'Unpublish'}<//>
                 <//>
               <//>`
-            : html`<${Loud} control disabled=${shareBusy}
-                onClick=${() => { if (window.confirm(t('organisms.feedPublishConfirm') || 'Publish every published document in this workspace to the public activity feed on the front page?')) patchShare({ public: true }); }}>
-                ${t('organisms.feedPublishBtn')}
+            : html`<${Line} gap="small">
+                <${Loud} control disabled=${shareBusy}
+                  onClick=${() => { if (window.confirm(t('organisms.feedPublishConfirm') || 'Publish every published document in this workspace to the public activity feed on the front page?')) patchShare({ public: true }); }}>
+                  ${t('organisms.feedPublishBtn')}
+                <//>
+                <${HelpTip} term="workspace.share_whole" label=${t('organisms.feedPublishBtn')} />
               <//>`}
         <//>` : null}
       ${docTypes.length === 0 ? html`<${Note} kind="quiet">${t('organisms.noDocSpaces') || 'This workspace has no document spaces to share.'}<//>` : html`
@@ -242,7 +276,7 @@ export function renderShareTab(ctx) {
                 <${Row} key=${'sh' + ot.name}>
                   <${Cell}>
                     <${Check} checked=${spaceOn} disabled=${shareBusy} onChange=${(on) => patchShare({ spaces: { [ot.name]: on } })}>
-                      ${wsT('type.' + ot.name) || ot.name} <${Note} inline>${tn('organisms.docsN', docs.length)}<//>
+                      ${spaceLabel({ wsT }, ot)} <${Note} inline>${tn('organisms.docsN', docs.length)}<//>
                     <//>
                     ${docs.length === 0
                       ? html`<${Note} kind="quiet">${t('organisms.noPublishedDocs') || 'No published documents yet — publish a page to share it.'}<//>`
@@ -254,7 +288,7 @@ export function renderShareTab(ctx) {
                                 <${Cell}><${Check} checked=${on} disabled=${shareBusy} onChange=${(v) => patchShare({ docs: { [`${ot.name}/${d.id}`]: v } })}>${recordName(d, undefined, ['title'])}<//><//>
                                 <${Doors}>${on ? html`
                                   <${AudienceBadge} audience=${shareAudienceOf(share.access, orgId)} />
-                                  ${share.until?.[`${ot.name}/${d.id}`] ? html`<${Mark}>${(t('htmlPage.shareEnds') || 'ends {date}').replace('{date}', fmtDate(share.until[`${ot.name}/${d.id}`]))}<//>
+                                  ${share.until?.[`${ot.name}/${d.id}`] ? html`<${Mark}><${HelpLabel} term="workspace.share_until" label=${t('htmlPage.shareExtend')}>${(t('htmlPage.shareEnds') || 'ends {date}').replace('{date}', fmtDate(share.until[`${ot.name}/${d.id}`]))}<//><//>
                                     <${Action} small disabled=${shareBusy} onClick=${() => patchShare({ until: { [`${ot.name}/${d.id}`]: new Date(Date.now() + SHARE_EXTEND_DAYS * 86_400_000).toISOString() } })}>${t('htmlPage.shareExtend')}<//>` : null}
                                   <${Action} small href=${orgService.publicViewerUrl(orgId, wsId, { type: ot.name, id: d.id })} newTab>${t('organisms.openLink') || 'open'} <${Glyph} name="external" /><//>` : null}<//>
                               <//>`;
@@ -266,7 +300,7 @@ export function renderShareTab(ctx) {
           <//>` : null}
         ${share ? html`
           <${Box}>
-            <${SubHeading}>${t('organisms.shareAccessTitle') || 'Who can open the shared pages'}<//>
+            <${SubHeading}><${HelpLabel} term="workspace.share_access" label=${t('organisms.shareAccessTitle')}>${t('organisms.shareAccessTitle') || 'Who can open the shared pages'}<//><//>
             <${Stack}>
               <${Check} radio name="pj-share-access" checked=${share.access === 'open'} disabled=${shareBusy}
                 onChange=${() => patchShare({ access: 'open' })}>${t('organisms.shareAccessOpen') || 'Anyone with the link (default)'}<//>
@@ -298,7 +332,6 @@ export function renderShareTab(ctx) {
               <${Check} radio name="pj-share-access" checked=${share.access === 'account'} disabled=${shareBusy}
                 onChange=${() => patchShare({ access: 'account' })}>${t('organisms.shareAccessAccount')}<//>
             <//>
-            <${Note}>${t('organisms.shareAccessNote')}<//>
           <//>` : null}
         ${anythingPublic() ? html`
           <${Actions}>

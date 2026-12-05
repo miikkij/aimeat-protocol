@@ -19,6 +19,8 @@
  *   - buildBlueprint — derived structural graph (nodes + edges + keys touched)
  * @usage import { saveWorkflow, getWorkflow, buildBlueprint } from '../workflow/store.js';
  * @version-history
+ *   2026-12-05 — validateWorkflow refuses a group the organism does not hold and a named owner who is no
+ *     active member reading the workspace (team-groups.ts); saveWorkflow keeps that owner on the definition.
  *   2026-12-05 — Workspace workflows: validateWorkflow takes the workspace and applies the team rules
  *     (team-rules.ts: a doer on every step, keys inside the workspace, no llm leaf), resolves an agent step's
  *     offer under the member the step names, and lets such a step stand on its own success_signal. saveWorkflow
@@ -103,6 +105,7 @@ import { deleteRunSummary } from './run-retention.js';
 import { DEF_VERSIONS_KEEP } from './def-versions.js';
 import { logger } from '../../utils/logger.js';
 import { teamStepErrors, teamKeyErrors, personalStepErrors, type TeamWhere } from './team-rules.js';
+import { teamGroupErrors, teamOwnerError } from './team-groups.js';
 import { isKeyPattern } from './signal-eval.js';
 import {
   WorkflowDefInputSchema, WORKFLOW_ID_RE,
@@ -369,6 +372,10 @@ export async function validateWorkflow(
 
   // 3d. Who does a step: a workspace workflow names a doer on each, a personal one on none.
   errors.push(...(where ? teamStepErrors(input, where) : personalStepErrors(input)));
+  // 3e. A group it names exists in the organism, and its named owner is a member who reads the workspace.
+  if (where) errors.push(...await teamGroupErrors(storage, input, where));
+  const ownerError = where && input.owner ? await teamOwnerError({ storage, config }, input.owner, where) : null;
+  if (ownerError) errors.push(ownerError);
 
   // 4. offer resolution (workflow-compatibility) + 5. declared-var coverage
   // Built-in run-scoping vars are always available to key templates without declaration (the engine
@@ -679,7 +686,8 @@ export async function saveWorkflow(
     // The principal this save puts in force, which a run the trigger starts answers to
     // (trigger-authority.ts). From the session, never from the body.
     ...(caller ? { savedBy: saverFromCaller(caller, ownerGhii) } : {}),
-    ...(opts.scope ? { scope: opts.scope } : {}),
+    // A workspace workflow's owner stays on the definition too, so a restored version names it again.
+    ...(opts.scope ? { scope: opts.scope, ...(opts.scope.owner ? { owner: opts.scope.owner } : {}) } : {}),
     createdBy: prior?.createdBy ?? createdBy,
     createdAt: prior?.createdAt ?? now,
     updatedAt: now,

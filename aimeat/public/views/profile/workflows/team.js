@@ -11,6 +11,7 @@
  *   consentBoxes · secMyConsents · questionExtras · secEvents · secCosts · waitingDoerWhy
  * @usage import { scopeFilter, secDoers } from './team.js';
  * @version-history
+ *   v1.2.0 -- 2026-12-05 -- A doer may be a group of the organism (groupName, sharedDoerWords), and a workspace workflow names its owner (ownerOf): the head shows the owner, and the owner sees Publish beside the managers.
  *   v1.1.0 -- 2026-12-05 -- The doers section has "Change the doers", which opens the form on its section "Who does which step".
  *   v1.0.0 -- 2026-12-05 -- Initial.
  */
@@ -47,12 +48,21 @@ export function scopeFilter(ctx) {
   <//>`;
 }
 
-/** Who does a step, in words: an agent of a member, a member's AI settings, a member, or a role. */
+/** The named owner of a workspace workflow: who is told when a step waits for its doer. */
+export const ownerOf = (ctx, def) => (ctx.detail?.id === def?.id ? ctx.detail?.team?.owner : '') || def?.scope?.owner || def?.owner || '';
+
+/** A group of the organism by its name; its id while the groups are not read yet or the group is gone. */
+export const groupName = (ctx, id) => (ctx.team?.groups || []).find(g => g.id === id)?.name || id;
+
+/** A doer that is no single member, in words: a group by its name, or a role. */
+export const sharedDoerWords = (ctx, by) => (by?.group ? T('groupDoer', { group: groupName(ctx, by.group) }) : by?.role ? T('role.' + by.role) : '');
+
+/** Who does a step, in words: an agent of a member, a member's AI settings, a member, a group or a role. */
 export function doerWords(ctx, step, rs) {
   const kind = step?.action?.kind || 'agent';
   const owner = rs?.doer?.owner || step?.by?.owner;
   const who = owner === ctx.me ? T('youMember') : owner;
-  if (kind === 'human-input') return owner ? (owner === ctx.me ? c('you') : owner) : step?.by?.role ? T('role.' + step.by.role) : c('you');
+  if (kind === 'human-input') return owner ? (owner === ctx.me ? c('you') : owner) : sharedDoerWords(ctx, step?.by) || c('you');
   if (!owner) return (Array.isArray(step?.agent) ? step.agent : step?.agent ? [step.agent] : []).join(', ');
   if (kind === 'ai') return owner === ctx.me ? T('aiYours') : T('aiOf', { who });
   const agent = rs?.doer?.agent || (typeof step?.agent === 'string' ? step.agent : '');
@@ -91,16 +101,18 @@ export function consentWords(d) {
 export function waitingDoerWhy(ctx, rs) {
   const w = rs?.waitingDoer;
   if (!w) return '';
-  return T('wait.' + w.reason, { who: w.owner || '' });
+  return T('wait.' + w.reason, { who: w.owner || '', group: w.group ? groupName(ctx, w.group) : '' });
 }
 
 /** The head tags a workspace workflow adds: whose it is, how many doers, its version. */
 export function teamMarks(ctx, item) {
   const tm = item.team;
   if (!tm) return [];
-  const doers = new Set(item.def.steps.map(s => s.by?.owner || (s.by?.role ? 'role:' + s.by.role : '')).filter(Boolean));
+  const doers = new Set(item.def.steps.map(s => s.by?.owner || (s.by?.group ? 'group:' + s.by.group : s.by?.role ? 'role:' + s.by.role : '')).filter(Boolean));
+  const owner = ownerOf(ctx, item.def);
   return [
     { label: T('chipWorkspace') },
+    owner ? { label: T('chipOwner', { who: owner === ctx.me ? c('you') : owner }) } : null,
     doers.size ? { label: T('doersN', { n: doers.size }) } : null,
     tm.installed ? { label: T('versionPublished', { n: tm.installed.version }) } : { label: T('notPublished'), tone: 'dim' },
   ].filter(Boolean);
@@ -111,7 +123,8 @@ export function draftBox(ctx, item) {
   const d = item.team?.draft;
   const pending = !d && item.team?.publishedVersion ? item.team.publishedVersion : null;
   if (!d && !pending) return null;
-  const manager = !!ctx.team?.manager;
+  // A manager of the workspace publishes, and so does the named owner of the version that runs now.
+  const manager = !!ctx.team?.manager || (!!ctx.me && !!item.team?.installed && ownerOf(ctx, item.def) === ctx.me);
   const name = d ? T(item.team.installed ? 'draftOver' : 'draftNew', { who: d.by, when: rel(d.at) })
     : T('publishedNotInUse', { n: pending });
   return html`<${Box} tone="raised" name=${name}
@@ -133,7 +146,7 @@ export function secDoers(ctx, item, num) {
   const stepOf = (id) => item.def.steps.find(s => s.id === id);
   const groups = new Map();
   for (const d of doers) {
-    const key = [d.kind, d.owner || '', d.role || '', d.agent || ''].join('|');
+    const key = [d.kind, d.owner || '', d.role || '', d.group || '', d.agent || ''].join('|');
     groups.set(key, { ...d, steps: [...(groups.get(key)?.steps || []), d.step], all: [...(groups.get(key)?.all || []), d] });
   }
   const mine = (d) => d.owner === ctx.me;
@@ -147,8 +160,10 @@ export function secDoers(ctx, item, num) {
           // The worst consent of the group decides the word: one step without it holds that step.
           const worst = g.all.find(d => d.consent && d.consent !== 'allowed') || g.all[0];
           const w = consentWords(worst);
-          const acts = g.kind === 'agent' ? T('actsAgent') : g.kind === 'ai' ? T('actsAi') : T('actsHuman');
-          return html`<${Row} key=${g.kind + g.owner + g.agent + g.role}>
+          // A group's row names who is in it now: they are who the question goes to.
+          const acts = g.group ? ((g.group_members || []).length ? T('actsGroup', { members: g.group_members.join(', ') }) : T('actsGroupEmpty'))
+            : g.kind === 'agent' ? T('actsAgent') : g.kind === 'ai' ? T('actsAi') : T('actsHuman');
+          return html`<${Row} key=${g.kind + g.owner + g.agent + g.role + (g.group || '')}>
             <${Cell} meta>${doerWords(ctx, step, null)}<//>
             <${Desc} sub=${acts}>${g.steps.map(id => stepTitle(stepOf(id))).join(', ')}<//>
             <${Cell}>${runTint(w.tone, w.word)}<//>
@@ -233,7 +248,7 @@ const plain = (v) => (v === null || v === undefined ? '' : typeof v === 'object'
  * when it moves on and to whom, and the record it is about.
  */
 export function questionExtras(ctx, p) {
-  const to = p.escalatesTo ? (p.escalatesTo.owner || T('role.' + p.escalatesTo.role)) : '';
+  const to = p.escalatesTo ? (p.escalatesTo.owner || sharedDoerWords(ctx, p.escalatesTo)) : '';
   const about = p.about?.value && typeof p.about.value === 'object' && !Array.isArray(p.about.value)
     ? Object.entries(p.about.value).filter(([k, v]) => k !== 'id' && v !== '' && v !== null && typeof v !== 'object').slice(0, SHOWN_FIELDS)
     : null;

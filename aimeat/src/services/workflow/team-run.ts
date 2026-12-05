@@ -13,6 +13,8 @@
  * @structure journalRun · runRowOf · mirrorRunRow
  * @usage import { journalRun, mirrorRunRow } from './team-run.js';
  * @version-history
+ *   v1.3.0 -- 2026-12-05 -- mirrorRunRow writes through the engine's own path into the run row space (RowCaller.runMirror), so a run held by a named owner who is no manager has its row too.
+ *   v1.2.0 -- 2026-12-05 -- runRowOf: a step put to a group carries `group` (its id).
  *   v1.1.0 -- 2026-12-05 -- The run carries the mark of what its event lines have said (run.journaled), so a save compares against it and reads no stored copy; every line comes from journalRun in the order of the steps.
  *   v1.0.0 -- 2026-12-05 -- Initial.
  */
@@ -93,6 +95,8 @@ export function runRowOf(run: WorkflowRun): Record<string, unknown> {
     return {
       id: s.id, title: loc(s.description) || s.id, state: rs?.state ?? 'pending',
       ...(rs?.doer ? { doer: rs.doer } : s.by ? { doer: s.by } : {}),
+      // The group a question is put to, by its id, for the page to name.
+      ...(s.by?.group ? { group: s.by.group } : {}),
       ...(rs?.state === 'waiting-human' && rs.human?.to ? { waiting_for: rs.human.to } : {}),
       ...(rs?.waitingDoer ? { waiting_doer: rs.waitingDoer.reason } : {}),
       ...(rs?.human?.answer ? { answer: rs.human.answer.pick, answered_by: rs.human.answer.by } : {}),
@@ -119,7 +123,9 @@ export async function mirrorRunRow(deps: { storage: Storage; config: AimeatConfi
   if (!scope || run.mode === 'signals-only') return;
   const owner = localAccountName(holderGhii);
   try {
-    await appendRows(deps, { principal: owner, identity: holderGhii, owner, roles: ['owner'] }, {
+    // The engine's own path into the run row space (row-service.ts gate): the holder may be the
+    // workflow's named owner, who is no manager of the workspace and could not write the row in person.
+    await appendRows(deps, { principal: owner, identity: holderGhii, owner, roles: ['owner'], runMirror: true }, {
       organismId: scope.organism, wsId: scope.ws, space: RUNS_SPACE,
       rows: [{ rowId: run.runId, occurredAt: run.startedAt, body: runRowOf(run) }],
     });

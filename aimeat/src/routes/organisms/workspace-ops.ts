@@ -131,6 +131,7 @@ import { loadServedProvenance, loadServedProvenanceMany, setProvenanceHeaders, e
 import type { OrganismHelpers } from './shared.js';
 import { logger } from '../../utils/logger.js';
 import { teamDeleteGate } from '../../services/team/action-gate.js';
+import { dropWorkspaceWorkflows } from '../../services/workflow/team-teardown.js';
 import { appRefCtxFor, normalizeAppRefInput } from '../../services/app/app-ref-inputs.js';
 
 export function registerOrganismWorkspaceOpsRoutes(router: Router, config: AimeatConfig, storage: Storage, H: OrganismHelpers): void {
@@ -714,6 +715,7 @@ export function registerOrganismWorkspaceOpsRoutes(router: Router, config: Aimea
     // every row route needs the manifest deleted above, so a row left here could never be read or
     // deleted again and would show up in a later workspace with the same id (incident 2026-10-23).
     const rows = await storage.deleteWorkspaceRowsOf(id, ws);
+    await dropWorkspaceWorkflows(storage, config.nodeId, id, ws ?? null); // its installed workflows live outside its key root (services/workflow/team-teardown.ts)
     res.json(success(config.nodeId, { deleted: true, memoryKeys, schemas, rows: rows.rows, rowRevisions: rows.revisions }));
     emitChange('organisms');
     if (ws) void updateOrganismStructure(storage, config, id, { event: 'workspace deleted', actor: resolveIdentity(req.auth!, config.nodeId) }).catch(err => { logger.warn('DELETE /v1/organisms/:id/workspace: timeline best-effort', { error: String(err) }); });

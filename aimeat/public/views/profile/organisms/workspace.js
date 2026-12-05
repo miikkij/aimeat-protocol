@@ -10,6 +10,7 @@
  * @structure PRIMARY_FIELD (const), Workspace
  * @usage import { Workspace } from '/views/profile/organisms/workspace.js';
  * @version-history
+ *   2026-12-05 — Removing a space asks with the space's name as the page shows it, not its stored name.
  *   2026-12-03 — The level may be left not set (the organism's holds), and saving the settings no longer
  *     writes L3 into a workspace that had no level.
  *   2026-12-03 — The settings take the workspace's written rules for its agents, one per line
@@ -701,9 +702,10 @@ export function Workspace({ org, wsId, showToast, onBack, onBackToList, initialS
     finally { setBusy(false); }
   }, [orgId, wsId, showToast, load]);
 
-  const removeSpaceHandler = useCallback((typeName) => {
+  // `label` is the space's name as the page shows it (panels.js spaceLabel); the stored name is the fallback.
+  const removeSpaceHandler = useCallback((typeName, label) => {
     confirm(
-      (t('organisms.confirmRemoveSpace') || 'Remove "{name}" from this workspace? Its data is kept in memory (orphaned) but the section disappears.').replace('{name}', typeName),
+      (t('organisms.confirmRemoveSpace') || 'Remove "{name}" from this workspace? Its data is kept in memory (orphaned) but the section disappears.').replace('{name}', label || typeName),
       async () => {
         setBusy(true);
         try {

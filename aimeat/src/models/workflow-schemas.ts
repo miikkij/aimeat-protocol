@@ -84,11 +84,15 @@
  *   v1.22.0 — 2026-12-05 — Workspace workflows: a step's doer (`by`), a question's `escalate`, `work`
  *     and `about_key`, the node-set `scope` on an installed definition, the step state `waiting-doer`,
  *     and on a run its starter and its event lines.
+ *   v1.23.0 — 2026-12-05 — StepDoer and its schema move to workflow-doer.ts (max-file-lines) and a doer may
+ *     name a group; a question records its group, a step may wait for reason `group-empty`, and a
+ *     workspace workflow names its `owner` (the definition's field and WorkflowScope.owner).
  */
 import { z } from 'zod';
 import { INPUT_LIMITS } from './input-limits.js';
 import { SignalSchema, type Signal } from './workflow-signals.js';
 import { WorkflowAiStepActionSchema, type WorkflowAiStepAction } from './workflow-ai-step.js';
+import { StepDoerSchema, type StepDoer } from './workflow-doer.js';
 
 // ── Localized string ─────────────────────────────────────────────────────────
 // A plain string, or a { locale: text } map (e.g. { en_US: "…", fi_FI: "…" }).
@@ -322,12 +326,7 @@ export type WorkflowStepAction =
       retention_policy?: { keep: number; unit: string };
     };
 
-/**
- * Who does a step of a workspace workflow: a member by account name, or whoever holds a role in the
- * organism. An agent step and an ai step name a member (the agent is that member's agent, the model
- * call runs on that member's AI account); a question names a member or a role.
- */
-export interface StepDoer { owner?: string; role?: 'admin' | 'member' }
+export type { StepDoer } from './workflow-doer.js';
 
 /** What a question asks of the person, in the words the page uses for it. */
 export type HumanWorkKind = 'choose' | 'approve' | 'answer' | 'do' | 'provide';
@@ -336,9 +335,10 @@ export type HumanWorkKind = 'choose' | 'approve' | 'answer' | 'do' | 'provide';
  * Where a workspace workflow belongs. The node sets it when a workspace record of the workflow is
  * published (services/workflow/team-store.ts); no save takes it from a request. `id` is the
  * workflow's id in the workspace, `version` the published version of that record, `publishedBy`
- * the member whose engine keyspace holds the installed definition and its runs.
+ * the member whose engine keyspace holds the installed definition and its runs, `owner` the member
+ * named the workflow's owner (an account name: told when a step waits, and may publish the next version).
  */
-export interface WorkflowScope { organism: string; ws: string; id: string; version: number; publishedBy: string }
+export interface WorkflowScope { organism: string; ws: string; id: string; version: number; publishedBy: string; owner?: string }
 
 /** One line of what happened in a run of a workspace workflow, for its members to read. */
 export interface WorkflowRunEvent { at: string; what: string; step?: string; who?: string; note?: string }
@@ -494,8 +494,8 @@ export interface WorkflowDef {
    */
   authority?: number;
   /** Set by the node on a workspace workflow's installed definition; absent on a personal one. */
-  scope?: WorkflowScope;
-  createdBy: string;                  // GAII/GHII of the author (audit)
+  scope?: WorkflowScope; owner?: string;
+  createdBy: string;                 // GAII/GHII of the author (audit)
   createdAt: string;
   updatedAt: string;
 }
@@ -554,8 +554,8 @@ export interface WorkflowRunStep {
     answer?: { picks: string[]; pick: string; other?: string; by: string };
     /** A workspace workflow's question: the account names that may answer it now. */
     to?: string[];
-    /** The role the question was put to, when the step names a role. */
-    role?: 'admin' | 'member';
+    /** The role or the group (its id) the question was put to, when the step names one. */
+    role?: 'admin' | 'member'; group?: string;
     /** When the question also went to the step's `escalate.to`, and who it was first put to. */
     escalatedAt?: string;
     escalatedFrom?: string[];
@@ -563,7 +563,7 @@ export interface WorkflowRunStep {
   /** A workspace workflow's step: the member it was given to (and that member's agent, for an agent step). */
   doer?: { owner: string; agent?: string };
   /** Why the step waits for a doer, since when, and which member's answer it waits for. */
-  waitingDoer?: { reason: 'not-allowed' | 'declined' | 'withdrawn' | 'expired' | 'changed' | 'not-member' | 'nobody'; owner?: string; since: string };
+  waitingDoer?: { reason: 'not-allowed' | 'declined' | 'withdrawn' | 'expired' | 'changed' | 'not-member' | 'nobody' | 'group-empty'; owner?: string; group?: string; since: string };
   /**
    * What this step's own model calls cost, in US dollars, as the node recorded them: an ai step's
    * completions, a retry's added on, and a call that answered after the step was moved on. The run's
@@ -702,12 +702,6 @@ const WorkflowVarSchema = z.object({
 
 // A step's action: absent ⇒ the default agent-dispatch (back-compat). The two ecosystem kinds push
 // to / invoke a GEAI over the tunnel and complete on the reply (onPushTerminal), never an agent task.
-/** A doer names a member or a role, never both and never neither. */
-const StepDoerSchema = z.object({
-  owner: z.string().min(1).max(100).regex(/^[a-z0-9][a-z0-9_.-]*$/i, 'owner is an account name').optional(),
-  role: z.enum(['admin', 'member']).optional(),
-}).strict().refine(d => (d.owner ? 1 : 0) + (d.role ? 1 : 0) === 1, 'a doer names one member (owner) or one role');
-
 const WorkflowStepActionSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('agent') }),
   // A prompt run on the owner's own model, here on the node (workflow-ai-step.ts).
@@ -867,6 +861,8 @@ export const WorkflowDefInputSchema = z.object({
   llm: z.object({ approved: z.boolean() }).optional(),
   /** US dollars per run; see WorkflowDef.maxCostUsd. */
   maxCostUsd: z.number().positive().max(10000).nullable().optional(),
+  /** A workspace workflow's owner (an account name); the publisher when left out. See WorkflowScope.owner. */
+  owner: z.string().min(1).max(100).regex(/^[a-z0-9][a-z0-9_.-]*$/i, 'owner is an account name').optional(),
   /** Accepted and ignored until its removal in 4.0.0; the save warns. See WorkflowDef.costCapMorsels. */
   costCapMorsels: z.number().int().nonnegative().nullable().optional(),
 });

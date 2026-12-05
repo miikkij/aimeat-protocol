@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description Shared REST tool dispatch for node invoke, connector MCP and CLI.
  * @version-history
+ *   v1.37.0 -- 2026-12-05 -- organismGroupCliTools: aimeat_organism_groups, _group_save and _group_delete.
  *   v1.36.0 -- 2026-12-04 -- cultivarCliTools: the Cultivar part registry (seven tools).
  *   v1.35.0 -- 2026-12-01 -- appDomainCliTools: an app on its own domain (seven tools).
  *   v1.34.0 -- 2026-11-26 -- ownerExportCliTools: aimeat_account_export.
@@ -120,6 +121,7 @@ import { csmCliTools } from './tool-call-defs-csm.js';
 import { ecosystemCliTools } from './tool-call-defs-ecosystem.js';
 import { moderationCliTools } from './tool-call-defs-moderation.js';
 import { organismApprovalCliTools } from './tool-call-defs-organism-approvals.js';
+import { organismGroupCliTools } from './tool-call-defs-organism-groups.js';
 import { broadcastSummaryCliTools } from './tool-call-defs-broadcast-summary.js';
 import { siteTemplateCliTools } from './tool-call-defs-site-template.js';
 import { livingCliTools } from './tool-call-defs-living.js';
@@ -199,6 +201,7 @@ export const CONNECT_CLI_TOOLS: ConnectCliToolDefinition[] = [
     ...ecosystemCliTools,
     ...moderationCliTools,
     ...organismApprovalCliTools,
+    ...organismGroupCliTools,
     ...broadcastSummaryCliTools,
     ...siteTemplateCliTools,
     ...livingCliTools,

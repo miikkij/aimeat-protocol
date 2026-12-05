@@ -6,6 +6,7 @@
  *   human-input ask delivery, step-failure + finish notifications, agent-offline heads-up, and
  *   fresh-mode output clearing. Extracted from engine.ts to satisfy max-file-lines.
  * @version-history
+ *   v1.19.0 — 2026-12-05 — A question put to a group goes to the group's members who are active and read the workspace, and the run records the group.
  *   v1.18.0 — 2026-12-05 — Workspace workflows: an agent step's task goes to the agent of the member the step names and is that member's (its scope names the run's holder and the workspace), a question is put to the member or role the step names, and the offline notice goes to the agent's owner.
  *   v1.17.0 — 2026-11-15 — The workflow notices and pushes open that workflow (openItemLink) (wish-ilmoitus-vie-jonnekin-ja-sen-tekstin-voi-kopioida).
  *   v1.16.0 — 2026-11-10 — One push per event: askHumanInput and maybeAlertAgentOffline no longer push
@@ -566,8 +567,8 @@ export async function askHumanInput(
   // own notifications, and the names are fixed here: an answer is judged against who was asked.
   const team = run.defSnapshot.scope;
   if (team) {
-    const to = await askees(deps.storage, team, step.by);
-    const human = { question, askedAt: now, to, ...(step.by?.role ? { role: step.by.role } : {}) };
+    const to = await askees({ storage: deps.storage, config: deps.config }, team, step.by);
+    const human = { question, askedAt: now, to, ...(step.by?.role ? { role: step.by.role } : {}), ...(step.by?.group ? { group: step.by.group } : {}) };
     await tellAskees(deps.storage, deps.config.nodeId, run, step, human, to, 'asked');
     return human;
   }

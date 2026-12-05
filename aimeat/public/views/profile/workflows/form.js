@@ -62,7 +62,7 @@ import { Action, Loud, Actions } from '/components/Action.js';
 import { Note } from '/components/Note.js';
 import { Tinted } from '/components/Figure.js';
 import { agentLabel } from '/js/services/agents.js';
-import { T, teamKindWords } from './team.js';
+import { T, teamKindWords, sharedDoerWords } from './team.js';
 import { whoSection } from './who.js';
 
 /** The value of "starts at once" among the steps a step may wait for (never a step id: ids are a-z0-9-). */
@@ -87,7 +87,7 @@ export function renderForm(ctx) {
     f.where
       ? [f.steps.every(s => s.action || (s.agent && (s.offer || s.successSignal))), T('checkEveryStepCheck')]
       : [f.steps.every(s => s.action || (s.agent && s.offer)), c('checkEveryStepOffer')],
-    ...(f.where ? [[f.steps.every(s => s.by?.owner || (s.action?.kind === 'human-input' && s.by?.role)), T('checkEveryStepDoer')]] : []),
+    ...(f.where ? [[f.steps.every(s => s.by?.owner || (s.action?.kind === 'human-input' && (s.by?.role || s.by?.group))), T('checkEveryStepDoer')]] : []),
     [!hasCycle(f.steps), c('checkNoCycle')],
     [undeclaredVars(f).length === 0, undeclaredVars(f).length ? c('checkVarsMissing', { vars: undeclaredVars(f).join(', ') }) : c('checkVarsOk')],
     [f.steps.every(s => s.id && /^[a-z0-9][a-z0-9-]*$/.test(s.id)), c('checkStepIds')],
@@ -181,7 +181,7 @@ function stepFold(ctx, f, s, i) {
   const offers = ctx.offersByAgent[s.agent] || null;
   const offer = offers?.find(o => o.id === s.offer);
   // In a workspace the row says what kind of step it is and who does it; a step with no doer says so.
-  const doer = s.by?.owner || (s.by?.role ? T('role.' + s.by.role) : '');
+  const doer = s.by?.owner || sharedDoerWords(ctx, s.by);
   const sub = f.where ? `${teamKindWords(s)} · ${doer || T('noDoerYet')}`
     : s.action ? kindWords(s) : [s.agent, s.offer].filter(Boolean).join(' · ') + (s.after?.length ? ` · ${c('afterSteps', { steps: s.after.join(', ') })}` : '');
   // "Starts at once" is on while the step waits for no other; each other step toggles on its own.
@@ -289,6 +289,8 @@ function formFieldsOf(def) {
   const loc0 = (x) => loc(x);
   return {
     id: def?.id || '', title: loc0(def?.title), description: loc0(def?.description),
+    // A workspace workflow's named owner: on the saved definition, or on the published copy's scope.
+    owner: def?.owner || def?.scope?.owner || '',
     triggerKind: def?.trigger?.kind === 'ecosystem.event' ? 'manual' : (def?.trigger?.kind || 'manual'),
     cron: def?.trigger?.cron || '0 7 * * *', timezone: def?.trigger?.timezone || 'Europe/Helsinki',
     eventOn: def?.trigger?.on || 'memory.write', eventMatch: def?.trigger?.match?.key || def?.trigger?.match?.offer || def?.trigger?.match?.space || '',
@@ -328,7 +330,7 @@ export function defOf(f) {
     steps: f.steps.map(s => ({
       id: s.id,
       ...(s.action ? { action: s.action } : { agent: s.agent, ...(s.offer ? { offer: s.offer } : {}) }),
-      ...(s.by && (s.by.owner || s.by.role) ? { by: s.by } : {}),
+      ...(s.by && (s.by.owner || s.by.role || s.by.group) ? { by: s.by } : {}),
       ...(s.after?.length ? { after: s.after } : {}),
       description: s.description || s.id,
       ...(s.noInput && !s.action ? { required_to_function: 'none' } : s.inputSignal ? { required_to_function: s.inputSignal } : {}),
@@ -338,6 +340,7 @@ export function defOf(f) {
       timeout_min: Number(s.timeoutMin) || 60,
     })),
     on_step_fail: 'inspect',
+    ...(f.where && f.owner ? { owner: f.owner } : {}),
     ...(typeof f.maxCostUsd === 'number' ? { maxCostUsd: f.maxCostUsd } : {}),
     ...(f.resume ? { resume: true } : {}),
     ...(f.notify ? { notify_on_finish: true } : {}),

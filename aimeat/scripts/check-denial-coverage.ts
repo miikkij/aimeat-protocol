@@ -38,6 +38,8 @@
  *   cd aimeat && pnpm check:denial-coverage:report     # report
  *   cd aimeat && pnpm check:denial-coverage:seed       # rewrite `exempt` from today's state (a decision)
  * @version-history
+ *   2026-12-05 -- ROUTE_CEILING 392: DELETE /v1/organisms/{id}/workspace is refused to a person outside the
+ *     organism in test/e2e-workflows-team.ts, so its line left the list.
  *   2026-11-26 -- ROUTE_CEILING 393: POST /v1/agents/v2/agents/{name}/move is refused for an operator
  *     service's agent in test/e2e-operator-service-phase2.ts, so its line left the list.
  *   2026-11-26 -- ROUTE_CEILING 394: GET /v1/agents/{name}/activity is refused to another owner in
@@ -152,7 +154,7 @@ const OPENAPI = join(ROOT, '..', 'openapi.yaml');
  * How many entries security/route-refusal-exemptions.json may hold. Lower it in the change that
  * deletes entries; raising it is the developer's decision.
  */
-export const ROUTE_CEILING = 393;
+export const ROUTE_CEILING = 392;
 
 interface Exemption {
     /** Why this suite has no denial case. Seeded entries say they are unreviewed, and mean it. */

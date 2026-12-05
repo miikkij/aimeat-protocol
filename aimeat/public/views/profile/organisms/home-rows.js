@@ -10,6 +10,7 @@
  * @structure peopleSection(p) · aboutSection(p) · readmeHeadings(md)
  * @usage ${peopleSection({ ...p, num: '02' })} ${aboutSection({ ...p, num: '03' })}
  * @version-history
+ *   v1.1.0 -- 2026-12-05 -- The people section has a third row, Groups (groups-panel.js): named sets of members a workspace workflow's step can name as its doer.
  *   v1.0.0 -- 2026-11-27 -- Initial: the members, the agents and the parts about the place as rows that
  *     say their state (the shared place's page leads with its workspaces).
  */
@@ -30,6 +31,7 @@ import { StructureMindmap } from '/views/profile/organisms/mindmap.js';
 import { TimelinePanel, TimelineRecent } from '/views/profile/organisms/timeline-panel.js';
 import { OrgMemberManager } from '/views/profile/organisms/members.js';
 import { OrgAgentsPanel } from '/views/profile/organisms/agents.js';
+import { OrgGroupsPanel } from './groups-panel.js';
 import { BoardPreview } from '/views/profile/organisms/panels.js';
 import { InstructionBlock } from '/views/profile/instruction-block.js';
 
@@ -63,6 +65,8 @@ export function peopleSection(p) {
           showToast=${showToast} confirm=${confirm} onChanged=${onChanged} show="members" />`)}
       ${row(p, { key: 'agents', id: 'og-agents', title: t('organisms.tabAgents'), state: agents }, () => html`
         <${OrgAgentsPanel} org=${org} ghii=${ghii} canManage=${canEdit} showToast=${showToast} onChanged=${onChanged} />`)}
+      ${row(p, { key: 'groups', id: 'og-groups', title: t('organisms.groups.title'), state: t('organisms.groups.state') }, () => html`
+        <${OrgGroupsPanel} org=${org} canManage=${canEdit} showToast=${showToast} confirm=${confirm} />`)}
     <//>`;
 }
 

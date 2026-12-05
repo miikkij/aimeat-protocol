@@ -12,6 +12,9 @@
  * @structure teamScopeOf · doerOwnerOf · doerStanding · holdForDoer · roleHolders · teamLink · tellWaitingDoer · askees · mayAnswer · pushRunEvent
  * @usage import { holdForDoer, askees } from './team-doer.js';
  * @version-history
+ *   v1.1.0 -- 2026-12-05 -- A question may be put to a group: its askees are the group's members who are active
+ *     and read the workspace, and a group with none waits for reason `group-empty`. The notice that a step
+ *     waits goes to the workflow's named owner. askees takes { storage, config }.
  *   v1.0.0 -- 2026-12-05 -- Initial.
  */
 import type { AimeatConfig } from '../../config.js';
@@ -19,6 +22,8 @@ import type { Storage } from '../../storage/interface.js';
 import type { WorkflowRun, WorkflowRunEvent, WorkflowRunStep, WorkflowScope, WorkflowStep, StepDoer } from '../../models/workflow-schemas.js';
 import { doerNeedsConsent } from './team-rules.js';
 import { stepConsentOf } from './team-consent.js';
+import { groupAskees, noticeRecipient } from './team-groups.js';
+import { findGroupNow } from '../organism/groups.js';
 import { notify } from '../notify.js';
 import { localAccountName } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
@@ -48,8 +53,12 @@ const activeMember = async (storage: Storage, organism: string, owner: string): 
   (await storage.getMembership(organism, owner))?.status === 'active';
 
 /** Whether the member a step names may do it now, and if not, why. */
-export async function doerStanding(deps: Deps, scope: WorkflowScope, step: WorkflowStep): Promise<{ ok: true; owner?: string } | { ok: false; reason: WaitReason; owner?: string }> {
+export async function doerStanding(deps: Deps, scope: WorkflowScope, step: WorkflowStep): Promise<{ ok: true; owner?: string } | { ok: false; reason: WaitReason; owner?: string; group?: string }> {
   const owner = step.by?.owner;
+  // A question put to a group: somebody in the group has to be an active member who reads the workspace.
+  if (step.by?.group) {
+    return (await groupAskees(deps, scope, step.by.group)).length > 0 ? { ok: true } : { ok: false, reason: 'group-empty', group: step.by.group };
+  }
   if (!owner) {
     // A question put to a role: somebody has to hold the role.
     if (step.by?.role && (await roleHolders(deps.storage, scope.organism, step.by.role)).length > 0) return { ok: true };
@@ -68,7 +77,7 @@ export async function doerStanding(deps: Deps, scope: WorkflowScope, step: Workf
  * as given to that member), or what changed when the step waits: `first` is true on the pass that
  * put it to waiting, which is when the workspace's manager is told.
  */
-export async function holdForDoer(deps: Deps, run: WorkflowRun, step: WorkflowStep, nowIso: string): Promise<null | { first: boolean; reason: WaitReason; owner?: string }> {
+export async function holdForDoer(deps: Deps, run: WorkflowRun, step: WorkflowStep, nowIso: string): Promise<null | { first: boolean; reason: WaitReason; owner?: string; group?: string }> {
   const scope = run.defSnapshot.scope;
   if (!scope) return null;
   const rs = run.steps[step.id];
@@ -81,11 +90,12 @@ export async function holdForDoer(deps: Deps, run: WorkflowRun, step: WorkflowSt
     return null;
   }
   const first = rs.state !== 'waiting-doer' || rs.waitingDoer?.reason !== st.reason;
+  const group = 'group' in st ? st.group : undefined;
   if (first) {
     rs.state = 'waiting-doer';
-    rs.waitingDoer = { reason: st.reason, since: nowIso, ...(st.owner ? { owner: st.owner } : {}) };
+    rs.waitingDoer = { reason: st.reason, since: nowIso, ...(st.owner ? { owner: st.owner } : {}), ...(group ? { group } : {}) };
   }
-  return { first, reason: st.reason, ...(st.owner ? { owner: st.owner } : {}) };
+  return { first, reason: st.reason, ...(st.owner ? { owner: st.owner } : {}), ...(group ? { group } : {}) };
 }
 
 /** The active members who hold a role: `admin` is the organism's admins and its creator. */
@@ -107,22 +117,25 @@ const locOf = (v: unknown): string => (typeof v === 'string' ? v
   : v && typeof v === 'object' ? String(Object.values(v as Record<string, unknown>).find(x => typeof x === 'string' && x) ?? '') : '');
 
 /**
- * Tell the member who published the workflow that a step waits for a doer, once per reason. The
- * step is theirs to give to someone else, or the named member's to allow.
+ * Tell the workflow's owner that a step waits for a doer, once per reason: the member the
+ * workflow names its owner, or the member who published it when it names none or its owner has left
+ * (team-groups.ts noticeRecipient). The step is theirs to give to someone else, or the named
+ * member's to allow. A group that nobody qualifies for is named by its name.
  */
-export async function tellWaitingDoer(storage: Storage, holderGhii: string, run: WorkflowRun, step: WorkflowStep, held: { reason: WaitReason; owner?: string }): Promise<void> {
+export async function tellWaitingDoer(deps: Deps, holderGhii: string, run: WorkflowRun, step: WorkflowStep, held: { reason: WaitReason; owner?: string; group?: string }): Promise<void> {
   const scope = run.defSnapshot.scope;
   if (!scope) return;
   const name = locOf(run.defSnapshot.title) || scope.id;
   const stepName = locOf(step.description) || step.id;
-  const who = held.owner ?? '';
   try {
-    await notify(storage, holderGhii, {
+    const group = held.group ? ((await findGroupNow(deps.storage, scope.organism, held.group))?.name ?? held.group) : '';
+    const who = held.owner ?? group;
+    await notify(deps.storage, await noticeRecipient(deps, scope, holderGhii), {
       type: 'workflow_waiting_doer',
       title: `Workflow "${name}": a step waits for a doer`,
       body: `${stepName}: ${who ? `${who} ` : ''}${held.reason}`,
       link: teamLink(scope, run.runId),
-      i18n: { key: `workflow_waiting_doer_${held.reason.replace(/-/g, '_')}`, vars: { name, step: stepName, who } },
+      i18n: { key: `workflow_waiting_doer_${held.reason.replace(/-/g, '_')}`, vars: { name, step: stepName, who, ...(group ? { group } : {}) } },
     });
   } catch (err) {
     logger.warn('workspace workflow: the notice of a step waiting for a doer was not sent', { error: String(err) });
@@ -156,11 +169,15 @@ export async function tellAskees(
   }
 }
 
-/** The account names a doer stands for now: the one member, or the holders of the role. */
-export async function askees(storage: Storage, scope: WorkflowScope, doer: StepDoer | undefined): Promise<string[]> {
+/**
+ * The account names a doer stands for now: the one member, the holders of the role, or the members
+ * of the group who are active members and read the workspace.
+ */
+export async function askees(deps: Deps, scope: WorkflowScope, doer: StepDoer | undefined): Promise<string[]> {
   if (!doer) return [];
-  if (doer.owner) return (await activeMember(storage, scope.organism, doer.owner)) ? [doer.owner] : [];
-  return doer.role ? roleHolders(storage, scope.organism, doer.role) : [];
+  if (doer.owner) return (await activeMember(deps.storage, scope.organism, doer.owner)) ? [doer.owner] : [];
+  if (doer.group) return groupAskees(deps, scope, doer.group);
+  return doer.role ? roleHolders(deps.storage, scope.organism, doer.role) : [];
 }
 
 /**

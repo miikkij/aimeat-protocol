@@ -9,6 +9,7 @@
  * @structure i18n string table + wrapHtml() layout + per-template builder functions.
  * @usage import { inviteEmailHtml, inviteEmailSubject } from './templates.js';
  * @version-history
+ *   2026-12-05 — The Finnish invitation names the two workspace roles "lukija" and "kirjoittaja", the words the pages and the term table use.
  *   2026-11-16 — emailLang reads the locale only when it is a string: a query value can arrive as an
  *     array, and an array's slice is not a language tag (CodeQL type confusion).
  *   2026-11-15 — The login-details email opens with "Your access code worked", in en, fi and es, not an opened door.
@@ -180,8 +181,8 @@ const i18n: Record<string, Record<string, string>> = {
     credButton: 'Kirjaudu',
     credNote: 'Pidä nämä omanasi. Voit vaihtaa salasanan myöhemmin profiiliasetuksissasi.',
     credIgnore: 'Jos et käyttänyt pääsykoodia, voit jättää viestin huomiotta.',
-    roleViewer: 'katselija',
-    roleContributor: 'osallistuja',
+    roleViewer: 'lukija',
+    roleContributor: 'kirjoittaja',
     footer: 'Lähetetty AIMEAT-protokollan kautta',
     footerUnsubscribe: 'Hallinnoi ilmoitusasetuksiasi AIMEAT-profiilissasi.',
   },

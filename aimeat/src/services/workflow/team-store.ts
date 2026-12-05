@@ -14,6 +14,9 @@
  *   publishTeamWorkflow · stepDoersOf · readTeamWorkflow · listTeamWorkflows · deleteTeamWorkflow
  * @usage import { saveTeamDraft, publishTeamWorkflow } from './team-store.js';
  * @version-history
+ *   v1.1.0 -- 2026-12-05 -- A workspace workflow names its owner: the installed copy's scope holds it (the
+ *     publisher when the definition names none), the read and the list answer it, and the owner of the version
+ *     installed now publishes as a manager does. stepDoersOf answers a group doer with its name and members now.
  *   v1.0.0 -- 2026-12-05 -- Initial.
  */
 import type { AimeatConfig } from '../../config.js';
@@ -37,6 +40,8 @@ import type { WorkflowCaller } from './step-authority.js';
 import { wsKeyRoot, doerNeedsConsent, consentKindOf, type TeamWhere } from './team-rules.js';
 import { allowStepDirect, requestStepConsent, stepConsentOf, type ConsentState } from './team-consent.js';
 import { requesterOf } from '../publish-requests/ask.js';
+import { groupAskees } from './team-groups.js';
+import { findGroupNow } from '../organism/groups.js';
 import {
   installedIdOf, readTeamEntry, listTeamEntries, setTeamEntry, removeTeamEntry, noteTeamDraft, clearTeamDraft, TEAM_ID_MAX, type TeamEntry,
 } from './team-registry.js';
@@ -171,6 +176,18 @@ export async function saveTeamDraft(
   return { ok: true, data: { id, draft_version: Number(out.data.version ?? 0), installed_version: entry?.version ?? null } };
 }
 
+/**
+ * The owner a workspace workflow's installed definition names: its scope's owner, or the member who
+ * published it when it was installed before a workflow named one. Null when nothing is installed.
+ */
+export const ownerOfDef = (def: WorkflowDef | null): string | null =>
+  (def?.scope ? def.scope.owner ?? localAccountName(def.scope.publishedBy) : null);
+
+async function installedOwnerOf(deps: TeamDeps, where: TeamWhere, id: string): Promise<string | null> {
+  const entry = await readTeamEntry(deps.storage, deps.config.nodeId, where.organism, where.ws, id);
+  return entry ? ownerOfDef(await getWorkflow(deps.storage, entry.holderGhii, entry.installedId)) : null;
+}
+
 export interface TeamInstall {
   id: string; version: number; installedId: string; holderGhii: string; def: WorkflowDef; movedFrom?: string;
   /** Where each step's consent stands after this publish. */
@@ -190,10 +207,12 @@ export async function publishTeamWorkflow(
 ): Promise<TeamResult<TeamInstall>> {
   const badId = idRefusal(id); if (badId) return badId;
   const stood = await teamStanding(deps, who, where); if (!stood.ok) return stood;
-  if (!stood.standing.manager) {
-    return refuse(403, 'MANAGER_REQUIRED', 'A workspace workflow is published by a manager of its workspace: the workspace\'s creator, or an admin or the creator of the organism. Your draft is saved and waits for one of them.');
-  }
   const { storage, config } = deps;
+  // A manager of the workspace publishes, and so does the member named the owner of the version
+  // that is installed now.
+  if (!stood.standing.manager && (await installedOwnerOf(deps, where, id)) !== who.owner) {
+    return refuse(403, 'MANAGER_REQUIRED', 'A workspace workflow is published by a manager of its workspace (the workspace\'s creator, or an admin or the creator of the organism) or by the owner the installed version names. Your draft is saved and waits for one of them.');
+  }
   let rec = await readTeamRecord(storage, where, id);
   if (!rec.latest && !rec.draft) return refuse(404, 'NOT_FOUND', `This workspace has no workflow "${id}".`);
   // Judge the version about to be published before it is published, so a refused definition does
@@ -214,7 +233,8 @@ export async function publishTeamWorkflow(
   if (!rec.latest) return refuse(409, 'NOT_PUBLISHED', `The workflow "${id}" has no published version.`);
 
   const installedId = installedIdOf(where.organism, where.ws, id);
-  const scope: WorkflowScope = { organism: where.organism, ws: where.ws, id, version, publishedBy: who.ownerGhii };
+  // The owner the version names, or the member who publishes it (validateWorkflow checked a named one).
+  const scope: WorkflowScope = { organism: where.organism, ws: where.ws, id, version, publishedBy: who.ownerGhii, owner: candidate.input.owner ?? who.owner };
   const prior = await readTeamEntry(storage, config.nodeId, where.organism, where.ws, id);
   const own = await getWorkflow(storage, who.ownerGhii, installedId);
   if (own && !own.scope) {
@@ -262,6 +282,10 @@ export interface StepDoerView {
   kind: 'agent' | 'ai' | 'question';
   owner?: string;
   role?: 'admin' | 'member';
+  /** A question put to a group: its id, its name (null when the organism no longer has it), and the members it goes to now. */
+  group?: string;
+  group_name?: string | null;
+  group_members?: string[];
   agent?: string;
   /** For an agent step and an ai step: where the named member's consent stands. A question needs none. */
   consent?: ConsentState;
@@ -278,10 +302,14 @@ export async function stepDoersOf(deps: TeamDeps, def: WorkflowDef): Promise<Ste
   for (const step of def.steps) {
     const kind = consentKindOf(step) ?? 'question';
     const owner = step.by?.owner;
-    const member = owner ? (await deps.storage.getMembership(scope.organism, owner))?.status === 'active' : true;
+    const group = step.by?.group;
+    // A group's members now: those who are active members and read the workspace (team-groups.ts).
+    const groupMembers = group ? await groupAskees(deps, scope, group) : [];
+    const member = owner ? (await deps.storage.getMembership(scope.organism, owner))?.status === 'active' : group ? groupMembers.length > 0 : true;
     const view: StepDoerView = {
       step: step.id, kind, member,
       ...(owner ? { owner } : {}), ...(step.by?.role ? { role: step.by.role } : {}),
+      ...(group ? { group, group_name: (await findGroupNow(deps.storage, scope.organism, group))?.name ?? null, group_members: groupMembers } : {}),
       ...(kind === 'agent' && typeof step.agent === 'string' ? { agent: step.agent } : {}),
     };
     if (owner && kind !== 'question') {
@@ -303,6 +331,8 @@ export interface TeamWorkflowView {
   /** The installed definition, which is what runs; null when nothing is published yet. */
   def: WorkflowDef | null;
   installed: { version: number; holder: string; at: string } | null;
+  /** The owner the installed version names (an account name); null when nothing is installed. */
+  owner: string | null;
   /** A draft that differs from the installed version, with who wrote it. */
   draft: { def: WorkflowDefInput | null; errors?: string[]; version: number; by: string; at: string } | null;
   /** The workspace's published version, when it is newer than the installed one. */
@@ -323,6 +353,7 @@ async function viewOf(deps: TeamDeps, where: TeamWhere, id: string, rec: { lates
     id,
     def: def ? shownDef(def) : null,
     installed: entry && def ? { version: entry.version, holder: localAccountName(entry.holderGhii), at: entry.at } : null,
+    owner: entry ? ownerOfDef(def) : null,
     draft,
     published_version: rec.latest && (!entry || rec.latest.version > entry.version) ? rec.latest.version : null,
   };

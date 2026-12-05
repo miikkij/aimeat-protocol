@@ -13,6 +13,7 @@
  * @usage
  *   import { CLI_FALLBACK_TOOL_DEFINITIONS } from './definitions.js';
  * @version-history
+ *   v1.x -- 2026-12-05 -- organismGroupTools: an organism's groups (definitions/organism-groups.ts).
  *   v1.x -- 2026-12-05 -- definitions/finance.ts: aimeat_finance_invoice and aimeat_finance_report (bookkeeping from chat).
  *   v1.x -- 2026-12-04 -- cultivarTools: the Cultivar part registry (definitions/cultivar.ts).
  *   v1.x -- 2026-12-01 -- appDomainTools: an app on its own domain (definitions/app-domains.ts).
@@ -150,6 +151,7 @@ import { organismJoinRequestTools } from './definitions/organism-join-requests.j
 import { ecosystemAppTools } from './definitions/ecosystem-apps.js';
 import { moderationTools } from './definitions/moderation.js';
 import { organismApprovalTools } from './definitions/organism-approvals.js';
+import { organismGroupTools } from './definitions/organism-groups.js';
 import { broadcastSummaryTools } from './definitions/broadcast-summary.js';
 import { siteTemplateTools } from './definitions/site-template.js';
 import { livingTools } from './definitions/living.js';
@@ -229,6 +231,7 @@ const CATALOG: CatalogTool[] = [
     ...teamTools,
     ...organismJoinRequestTools,
     ...organismApprovalTools,
+    ...organismGroupTools,
     ...publishRequestTools,
     ...aiStandingTools,
     ...organismAppsTools,
@@ -281,7 +284,7 @@ export type CatalogTool =
     | (typeof appDomainTools)[number]
     | (typeof fileStoreTools)[number] | (typeof dmGroupTools)[number] | (typeof dmReactionTools)[number]
     | (typeof organismAgentTools)[number] | (typeof teamTools)[number] | (typeof organismJoinRequestTools)[number]
-    | (typeof organismApprovalTools)[number] | (typeof publishRequestTools)[number] | (typeof accountRightsTools)[number]
+    | (typeof organismApprovalTools)[number] | (typeof organismGroupTools)[number] | (typeof publishRequestTools)[number] | (typeof accountRightsTools)[number]
     | (typeof aiStandingTools)[number] | (typeof organismAppsTools)[number]
     | (typeof secretAddressTools)[number] | (typeof secretShareTools)[number] | (typeof helpTools)[number]
     | (typeof dataProductTools)[number] | (typeof partyTools)[number] | (typeof receiverTools)[number]

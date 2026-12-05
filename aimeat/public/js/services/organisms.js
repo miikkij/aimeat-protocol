@@ -13,6 +13,7 @@
  *   `getConfigStrict`, …, in organisms.records.js) through readForWrite (/js/load-state.js), so a
  *   failed read stops the write (docs/pitfalls.md section 84).
  * @version-history
+ *   v1.16.0 — 2026-12-05 — listGroups(), saveGroup() and deleteGroup(): the groups of an organism.
  *   v1.15.0 — 2026-12-05 — listWorkspaceRows() and getWorkspaceRowStats(): a row space's rows a page
  *     at a time and its count, for the workspace page's row list (the existing row routes).
  *   v1.14.0 — 2026-11-26 — getWaiting() is removed: its one caller, the Settings overview, draws the
@@ -157,6 +158,21 @@ export async function joinOrganism(id, message) {
 /** Leave an organism. */
 export async function leaveOrganism(id) {
   return apiPost(`/v1/organisms/${encodeURIComponent(id)}/leave`, {});
+}
+
+/** The groups of an organism: named sets of its members, each with the members who are active now. */
+export async function listGroups(id) {
+  return apiGet(`/v1/organisms/${encodeURIComponent(id)}/groups`);
+}
+
+/** Create or replace one group: { name, description?, members: [account names] }. A creator or an admin. */
+export async function saveGroup(id, groupId, body) {
+  return apiPut(`/v1/organisms/${encodeURIComponent(id)}/groups/${encodeURIComponent(groupId)}`, body);
+}
+
+/** Delete one group. A creator or an admin. */
+export async function deleteGroup(id, groupId) {
+  return apiDelete(`/v1/organisms/${encodeURIComponent(id)}/groups/${encodeURIComponent(groupId)}`);
 }
 
 /** List members. Optional status filter ('active' | 'banned' | 'invited' | 'pending'). */

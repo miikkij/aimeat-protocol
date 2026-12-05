@@ -9,6 +9,7 @@
  * @structure renderRun
  * @usage import { renderRun } from './run.js';
  * @version-history
+ *   v1.19.0 — 2026-12-05 — The words of the step states stand under the steps on the page's own ground, without the engine's tokens; in the rail the tinted marks could not be read on the dark block.
  *   v1.18.0 — 2026-12-05 — A workspace workflow's run shows its flow as the lane diagram, each step with its state in this run.
  *   v1.17.1 — 2026-12-05 — A step's answer is said with the option's label, not its id.
  *   v1.17.0 — 2026-12-05 — A workspace workflow's run: each step says who does it and, when it waits, for whom or why; the question shows only to a member it was put to; sections "What happened" and "Costs" follow the steps, with who reads the run; continue, cancel and run again show to a member who may write in the workspace. The sections are numbered as they show.
@@ -51,10 +52,11 @@ import { FoldSection } from '/components/FoldSection.js';
 import { collectImages, ImageStrip } from '/components/ImageDeliverable.js';
 import { Box } from '/components/Box.js';
 import { Action, Loud } from '/components/Action.js';
-import { Mark, Code } from '/components/Mark.js';
+import { Mark, Marks, Label, Code } from '/components/Mark.js';
+import { Split, Stack } from '/components/Layout.js';
 import { Note } from '/components/Note.js';
 import { WorkflowSteps } from '/components/WorkflowSteps.js';
-import { c, loc, rel, day, durationWords, stepWord, stepTone, runWord, runTone, toneStatus, statusMark, verdictOf, stepTitle, stepAgents, signalWords, renderPage, isRed } from './frame.js';
+import { c, loc, rel, day, durationWords, stepWord, stepTone, runWord, runTone, toneStatus, verdictOf, stepTitle, stepAgents, signalWords, renderPage, isRed } from './frame.js';
 import { questionBlock } from './cover.js';
 import { secFlow } from './flow.js';
 import { verdictTone } from './detail.js';
@@ -102,8 +104,11 @@ export function renderRun(ctx, item, runId) {
     ${mine.length ? html`<${Loud} onClick=${() => document.getElementById('wp-question')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>${c('answer')}<//>` : null}
     ${inFlight && mayAct ? html`<${Action} small tone="danger" disabled=${ctx.cancelling} onClick=${() => ctx.handleCancel(item.def.id, run.runId)}>${t('profile.workflows.cancelRun')}<//>` : null}
     ${!inFlight && !isCheck && mayAct ? html`<${Action} small onClick=${() => { ctx.pickView({ kind: 'detail', id: item.def.id }); ctx.openConfirm(item.def.id); }}>${c('runAgain')}<//>` : null}`;
-  const railGroups = [{ label: c('statesTitle'), items: ['green', 'output-red', 'input-red', 'waiting-human', 'timed-out', 'agent-offline', 'skipped', 'not-taken', ...(team ? ['waiting-doer'] : [])]
-    .map(s => ({ key: s, plain: true, label: html`${statusMark(stepTone(s), stepWord(s))} <${Code}>${s}<//>` })) }];
+  // The words a step's state can be, each in its tone. They stand under the steps, on the page's own
+  // ground: in the rail the tinted marks could not be read on the dark block, and a rail holds places
+  // to go. The engine's own tokens are in the raw data at the end of the page, never here.
+  const stateWords = ['green', 'output-red', 'input-red', 'waiting-human', 'timed-out', 'agent-offline', 'skipped', 'not-taken', ...(team ? ['waiting-doer'] : [])];
+  const railGroups = [];
 
   return renderPage(ctx, {
     crumbs: [crumbWf, isCheck ? c('checkWord') : c('runWord') + ' ' + day(run.startedAt)],
@@ -142,6 +147,12 @@ export function renderRun(ctx, item, runId) {
             notes: [obs, rs.attempt ? c('attemptsN', { n: rs.attempt + 1 }) : null, rs.endedAt ? html`<${Mark} kind="time">${rel(rs.endedAt)}<//>` : null],
           };
         })} />
+        <${Split}>
+          <${Stack}>
+            <${Label} block>${c('statesTitle')}<//>
+            <${Marks}>${stateWords.map(s => html`<${Mark} key=${s} kind="status" tone=${toneStatus(stepTone(s))}>${stepWord(s)}<//>`)}<//>
+          <//>
+        <//>
       <//>
       ${team ? secEvents(ctx, run, n()) : null}
       ${team && !isCheck ? secCosts(ctx, run, n()) : null}

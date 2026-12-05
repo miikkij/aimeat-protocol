@@ -11,6 +11,8 @@
  * @structure teamWhereOf · wsKeyRoot · teamStepErrors · teamKeyErrors · personalStepErrors · consentKindOf · stepFingerprint · doerNeedsConsent
  * @usage import { teamStepErrors, stepFingerprint } from './team-rules.js';
  * @version-history
+ *   v1.2.0 -- 2026-12-05 -- A group (by.group) is the doer of a question only; an agent step or an ai step that
+ *     names one is refused, an escalation to the group already asked is refused, and a personal workflow names no owner.
  *   v1.1.0 -- 2026-12-05 -- teamWhereOf: the rule that reads the two workspace ids, for the routes and the MCP tools alike.
  *   v1.0.0 -- 2026-12-05 -- Initial.
  */
@@ -62,6 +64,12 @@ export function teamStepErrors(input: WorkflowDefInput, where: TeamWhere): strin
       errors.push(`${at}: a workspace workflow's step is an agent step, an ai step or a question to a person; a ${kind} step runs on one account's own installs and belongs in a personal workflow`);
       continue;
     }
+    // A group answers a question only: an agent step and an ai step act in one member's name, on that
+    // member's consent and agent or AI account, which are personal.
+    if ((kind === 'agent' || kind === 'ai') && step.by?.group) {
+      errors.push(`${at}: an ${kind} step names one member, by.owner, never a group: the member's consent and their ${kind === 'agent' ? 'agent' : 'AI account'} are personal. Put a question to a group instead`);
+      continue;
+    }
     if (kind === 'agent') {
       if (!step.by?.owner) errors.push(`${at}: an agent step of a workspace workflow names the member whose agent does it: by.owner`);
       if (Array.isArray(step.agent) || !step.agent) errors.push(`${at}: an agent step of a workspace workflow names one agent`);
@@ -71,9 +79,10 @@ export function teamStepErrors(input: WorkflowDefInput, where: TeamWhere): strin
       const op = step.action?.kind === 'ai' ? step.action.op : undefined;
       if (op && op !== 'text') errors.push(`${at}: an ai step of a workspace workflow is a text call; op "${op}" reads or writes one account's own file storage and belongs in a personal workflow`);
     } else {
-      if (!step.by) errors.push(`${at}: a question of a workspace workflow names who answers it: by.owner for one member, or by.role for whoever holds a role`);
+      if (!step.by) errors.push(`${at}: a question of a workspace workflow names who answers it: by.owner for one member, by.role for whoever holds a role, or by.group for the members of a group`);
       const esc = step.action?.kind === 'human-input' ? step.action.escalate : undefined;
       if (esc && step.by?.owner && esc.to.owner === step.by.owner) errors.push(`${at}: escalate.to is the member the question already goes to`);
+      if (esc && step.by?.group && esc.to.group === step.by.group) errors.push(`${at}: escalate.to is the group the question already goes to`);
       if (esc && esc.after_min >= (step.timeout_min ?? 1440)) errors.push(`${at}: escalate.after_min is not before the step's timeout (${step.timeout_min ?? 1440} minutes), so the question would end before it moves`);
     }
   }
@@ -103,6 +112,7 @@ export function teamKeyErrors(keys: ReadonlyArray<{ step: string; key: string }>
 /** A personal workflow's steps are the owner's own, so none names a doer. */
 export function personalStepErrors(input: WorkflowDefInput): string[] {
   const errors: string[] = [];
+  if (input.owner) errors.push('owner names the member who answers for a workspace workflow; a personal workflow is your own');
   for (const step of input.steps) {
     if (step.by) errors.push(`step "${step.id}": by names who does a step of a workspace workflow; a personal workflow's steps are your own`);
     if (step.action?.kind === 'human-input' && step.action.escalate) {

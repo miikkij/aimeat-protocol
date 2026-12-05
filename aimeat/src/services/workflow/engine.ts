@@ -136,6 +136,8 @@
  *     in `waiting-doer` (team-doer.ts), a finished task finds its run by the holder its scope names, a question
  *     is answered only by a member it was put to (NOT_ASKED), each save journals the run and replaces its
  *     workspace row (team-run.ts), `kick` runs a pass after a consent, and a start per row does not wait.
+ *   v1.32.0 — 2026-12-05 — The notice that a step waits for its doer is given the config, so it reaches the
+ *     workflow's named owner (team-doer.ts tellWaitingDoer).
  */
 import { randomUUID } from 'node:crypto';
 import type { AimeatConfig } from '../../config.js';
@@ -445,7 +447,7 @@ export class WorkflowEngine {
         // so a withdrawn consent or a member who left holds from this step on (team-doer.ts).
         const held = await holdForDoer({ storage: this.storage, config: this.config }, run, step, now);
         if (held) {
-          if (held.first) { mutated = true; await tellWaitingDoer(this.storage, ownerGhii, run, step, held); }
+          if (held.first) { mutated = true; await tellWaitingDoer({ storage: this.storage, config: this.config }, ownerGhii, run, step, held); }
           continue;
         }
         // human-input: ask the owner and PARK — no dispatch, no task. Advances via onHumanAnswer

@@ -32,6 +32,8 @@
  *   const r = await createOrganismRecord({ storage, config }, ownerName, { name, visibility });
  *   if (!r.ok) { res.status(r.status).json(error(config.nodeId, r.code, r.message)); return; }
  * @version-history
+ *   2026-12-05 — deleteOrganismRecords removes the installed workflows of the organism's workspaces, their
+ *     index entries and the members' consents to them (services/workflow/team-teardown.ts).
  *   2026-12-03 — updateOrganismRecord takes agentPolicy, the organism's AI rules, set before the first
  *     write; an agent's change that waits for a person refuses the whole update with its details
  *     (services/organism/agent-policy-set.ts).
@@ -112,6 +114,7 @@ import { detachMcpServer } from '../mcp-client/registry-settings.js';
 import { removeWithClassificationAudit } from '../classification/audit.js';
 import { purgeExceptions } from '../classification/exceptions.js';
 import { removeComplianceDocs } from '../compliance/docs.js';
+import { dropWorkspaceWorkflows } from '../workflow/team-teardown.js';
 
 export interface OrganismDeps {
   storage: Storage;
@@ -649,6 +652,9 @@ export async function deleteOrganismRecords(storage: Storage, nodeId: string, or
   // Its own MCP servers (with their sign-ins) and its SSO links go first: nothing could reach them
   // once the organism is gone.
   await releaseOrganismLinks(storage, organismId);
+  // Its workspaces' workflows: their installed copies live in the publishers' own keyspaces, which
+  // the cascade does not reach, and would go on running (services/workflow/team-teardown.ts).
+  await dropWorkspaceWorkflows(storage, nodeId, organismId, null);
   // The cascade deletes the organism's classification audit rows. A row of the organism that waits
   // in memory, or is being written while the cascade runs, would come back after it, so the delete
   // is ordered against the audit's writes (services/classification/audit.ts).

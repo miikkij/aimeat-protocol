@@ -8,6 +8,7 @@
  *   Extracted from engine.ts to satisfy max-file-lines.
  * @usage import { validateHumanAnswer, applyHumanAnswer } from './engine-human.js';
  * @version-history
+ *   2026-12-05 — An escalation may name a group: askees is given the config, for the group's workspace read.
  *   2026-12-05 — Workspace workflows: an answer is written as a workspace record in the name of the member who
  *     answered (team-data.ts), the reviewed record is read from the workspace, and a question with `escalate`
  *     goes to the people it names as well, once, before its timeout.
@@ -228,7 +229,7 @@ export async function sweepHumanStep(
   const scope = r.defSnapshot.scope;
   if (scope && action?.escalate && !rs.human!.escalatedAt && now < deadline
       && now >= new Date(rs.human!.askedAt).getTime() + action.escalate.after_min * 60_000) {
-    const more = (await askees(storage, scope, action.escalate.to)).filter(name => !(rs.human!.to ?? []).includes(name));
+    const more = (await askees({ storage, config }, scope, action.escalate.to)).filter(name => !(rs.human!.to ?? []).includes(name));
     if (more.length > 0) {
       rs.human = { ...rs.human!, escalatedAt: nowIso, escalatedFrom: [...(rs.human!.to ?? [])], to: [...(rs.human!.to ?? []), ...more] };
       await tellAskees(storage, config.nodeId, r, step, rs.human, more, 'escalated');

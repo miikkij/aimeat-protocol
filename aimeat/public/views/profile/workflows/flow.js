@@ -20,12 +20,13 @@ import { PageSection } from '/components/PageSection.js';
 import { WorkflowFlow } from '/components/WorkflowFlow.js';
 import { Hint } from '/components/Hint.js';
 import { loc, stepTitle, stepWord, stepTone, toneStatus } from './frame.js';
-import { T, waitingHumanWord } from './team.js';
+import { T, waitingHumanWord, groupName, ownerOf } from './team.js';
 
 const WS = ':workspace';
 const NOBODY = ':nobody';
 const isHuman = (s) => s.action?.kind === 'human-input';
-const laneOf = (s) => s.by?.owner || (s.by?.role ? 'role:' + s.by.role : NOBODY);
+const laneIdOf = (by) => by?.owner || (by?.group ? 'group:' + by.group : by?.role ? 'role:' + by.role : NOBODY);
+const laneOf = (s) => laneIdOf(s.by);
 
 /** The label of the answer a step waits for: the option's own words, as the person who answers reads them. */
 function branchLabel(def, step, parentId) {
@@ -40,13 +41,18 @@ function branchLabel(def, step, parentId) {
 export function flowOf(ctx, def, run) {
   const steps = def.steps || [];
   const who = (name) => (name === ctx.me ? T('memberYou', { name }) : name);
-  const laneTitle = (id) => (id === NOBODY ? T('flowLaneNoDoer') : id.startsWith('role:') ? T('role.' + id.slice(5)) : who(id));
+  const laneTitle = (id) => (id === NOBODY ? T('flowLaneNoDoer') : id.startsWith('role:') ? T('role.' + id.slice(5))
+    : id.startsWith('group:') ? T('flowLaneGroup', { group: groupName(ctx, id.slice(6)) }) : who(id));
+  // A question moves on to a member or to a group; either has its own lane.
+  const movesTo = (s) => { const to = isHuman(s) ? s.action.escalate?.to : null; return to && (to.owner || to.group) ? laneIdOf(to) : ''; };
   const doerLanes = [];
   const addLane = (id) => { if (id !== WS && !doerLanes.includes(id)) doerLanes.push(id); };
-  steps.forEach(s => { addLane(laneOf(s)); if (isHuman(s) && s.action.escalate?.to?.owner) addLane(s.action.escalate.to.owner); });
+  steps.forEach(s => { addLane(laneOf(s)); if (movesTo(s)) addLane(movesTo(s)); });
   const agentsOf = (id) => [...new Set(steps.filter(s => laneOf(s) === id && !s.action && typeof s.agent === 'string' && s.agent).map(s => s.agent))];
   const lanes = [
-    { id: WS, title: T('flowLaneWorkspace', { ws: ctx.scope?.ws_name || def.scope?.ws || '' }), sub: T('flowLaneWorkspaceSub') },
+    // The workspace's lane names the workflow's owner: who is told when a step waits for its doer.
+    { id: WS, title: T('flowLaneWorkspace', { ws: ctx.scope?.ws_name || def.scope?.ws || '' }),
+      sub: ownerOf(ctx, def) ? T('flowLaneOwner', { who: who(ownerOf(ctx, def)) }) : T('flowLaneWorkspaceSub') },
     ...doerLanes.map(id => ({ id, title: laneTitle(id), sub: agentsOf(id).map(a => T('flowSubAgent', { agent: a })).join(', ') })),
   ];
 
@@ -76,9 +82,9 @@ export function flowOf(ctx, def, run) {
     if (!children(s.id).length) edges.push({ from: s.id, to: ':end' });
     // A question that moves on: the member it goes to answers the same question, with the same ways on.
     const esc = isHuman(s) ? s.action.escalate : null;
-    if (esc?.to?.owner) {
+    if (movesTo(s)) {
       const id = s.id + ':moved';
-      nodes.push({ id, lane: esc.to.owner, kind: 'human', title: T('flowMoved'), sub: T('flowMovedSub', { who: who(esc.to.owner) }), beside: s.id });
+      nodes.push({ id, lane: movesTo(s), kind: 'human', title: T('flowMoved'), sub: T('flowMovedSub', { who: laneTitle(movesTo(s)) }), beside: s.id });
       edges.push({ from: s.id, to: id, dashed: true, label: T('flowEscalate', { hours: Math.round((esc.after_min || 2880) / 60) }) });
       // The ways on from there are the question's own, so they carry no second set of words.
       for (const ch of children(s.id)) edges.push({ from: id, to: ch.id });
