@@ -681,6 +681,8 @@ await test('Installing publishes the skill in the installer\'s registry, bound t
     assert(s.binding === `app:${otherName}/${installedSkilledFilename}`, `bound to the installed copy, got ${s.binding}`);
     assert(s.visibility === 'owner', `visibility owner, got ${s.visibility}`);
     assert(s.fromPackage?.groupId === skillGroupId, `tagged with the package, got ${JSON.stringify(s.fromPackage)}`);
+    // The tag names the install record by its stored id; only that install may remove the skill.
+    assert(s.fromPackage?.instanceId === skillInstanceId, `tagged with the install ${skillInstanceId}, got ${JSON.stringify(s.fromPackage)}`);
     assert(s.fileContents['SKILL.md'].includes(`binding: app:${otherName}/${installedSkilledFilename}`), 'SKILL.md carries the new binding');
     assert(s.fileContents['references/fields.md'] === 'FIELDS-REFERENCE', 'the reference file installed');
 

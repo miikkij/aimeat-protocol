@@ -85,4 +85,13 @@ describe('A package install\'s set install and the copies it uses, on both provi
     expect(v.plain).toEqual([false, false]);
     expect(v.listed).toEqual({ 'core::bob': 'inst-2', 'other::bob': 'inst-3' });
   });
+
+  it('keeps the id the install chose, which its skills were tagged with before the record was written', async () => {
+    const r = await onEach(async (s, p) => {
+      const chosen = randomUUID();
+      const made = await s.createInstance(record(p, { id: chosen }));
+      return { made: made.id === chosen, read: (await s.getInstance(chosen))?.id === chosen };
+    });
+    expect(same(r)).toEqual({ made: true, read: true });
+  });
 });

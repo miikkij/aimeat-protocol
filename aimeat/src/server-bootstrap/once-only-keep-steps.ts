@@ -21,6 +21,9 @@
  * @structure runOnceOnlyKeepSteps(storage, config)
  * @usage await runOnceOnlyKeepSteps(storage, config);   // server-bootstrap/service-init.ts
  * @version-history
+ *   2026-12-05 -- retagPackageSkillsOnce, after startDistribution: the skills a package install published
+ *     on PostgreSQL before the install record kept its chosen id take the stored id, on positive evidence
+ *     (services/packages/install/package-skill-tags.ts).
  *   2026-12-04 -- startDistribution, after the grant key step: every package grant moves into a
  *     one-member AIMEAT group, and every grant is written again from the groups
  *     (services/packages/distribution/distribution-migration.ts). Runs at every start; idempotent.
@@ -145,6 +148,7 @@ import { eraseRetiredPlaytestMembers } from '../services/app/retired-playtest-me
 import { holdMemberWrittenSpacesOnce } from '../services/workspace/write-role-hold.js';
 import { bindPackageGrantKeysOnce } from '../services/packages/sale/package-grant-key-migration.js';
 import { startDistribution } from '../services/packages/distribution/distribution-migration.js';
+import { retagPackageSkillsOnce } from '../services/packages/install/package-skill-tags.js';
 
 /** Run the once-only keep steps. Never throws: a failed step is logged and tried at the next start. */
 export async function runOnceOnlyKeepSteps(storage: Storage, config: AimeatConfig): Promise<void> {
@@ -320,6 +324,11 @@ export async function runOnceOnlyKeepSteps(storage: Storage, config: AimeatConfi
   // with the key it was bound to; awaited, so no pull meets a grant the step has not looked at.
   await startDistribution(storage, config)
     .catch(err => logger.error('Failed to move the package grants into AIMEAT groups; the next boot tries again', { error: String(err) }));
+  // The skills a package install published on PostgreSQL before 2026-12-05 name an install id no record
+  // has; each one listed by exactly one install of its package takes that install's id, so removing the
+  // install removes it (services/packages/install/package-skill-tags.ts). Awaited, so no removal meets an old tag.
+  await retagPackageSkillsOnce(storage, config)
+    .catch(err => logger.error('Failed to put the install ids into the older package skills; the next boot tries again', { error: String(err) }));
   // On a store place (site.purchase_plan set) every agent that has not had the place's default gets it
   // now, once per agent, so a token mint only copies the record (services/place-agent-scopes.ts; codebase
   // analysis 2026-11-03, decision 8b of 2026-11-05). Last, so no step above sees a list it widened;

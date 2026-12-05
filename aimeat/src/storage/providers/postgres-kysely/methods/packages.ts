@@ -10,6 +10,8 @@
  *   Mongo backend), a unique-version clash surfaces as PACKAGE_EXISTS, and archivePackageGroup flips every
  *   still-live version to archived.
  * @version-history
+ *   v1.4.1 — 2026-12-05 — createInstance keeps the id the install chose (it let the column default
+ *     make a new one, so the install's skills named an id no record had, as SQLite never did).
  *   v1.4.0 — 2026-12-05 — An instance carries setInstall and dependencyInstances (migration 0145).
  *   v1.3.1 — 2026-10-23 — getLatestPublished reads with LIMIT 1 (check:unbounded-lists).
  *   v1.3.0 — 2026-10-02 — countPackageGroups: the author's package groups with a version not archived,
@@ -184,8 +186,10 @@ export const packageMethods = {
 
   // ── Package Instance Repository ──
   async createInstance(this: PostgresKyselyStorage, record: PackageInstanceRecord): Promise<PackageInstanceRecord> {
-    // `id` is DB-defaulted (Generated) — omit it and read back via RETURNING, matching the Mongo backend.
+    // The install chooses the id before it writes the record, and tags its skills with it
+    // (package-skill-component.ts), so the record keeps that id; the column default is for a record without one.
     const row = await this.db.insertInto('PackageInstance').values({
+      ...(record.id ? { id: record.id } : {}),
       packageGroupId: record.packageGroupId, packageVersion: record.packageVersion,
       packageRecordId: record.packageRecordId, owner: record.owner, ownerGhii: record.ownerGhii,
       label: record.label, installedComponents: jsonb(record.installedComponents), status: record.status,
