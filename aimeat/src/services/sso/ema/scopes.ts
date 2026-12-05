@@ -20,7 +20,8 @@
  *   the moment of the request, not stored on the agent. A group the operator narrowed or removed, a
  *   connection whose MCP half was removed, and mcp.enterprise_managed_auth or sso.enabled switched
  *   off all take effect on the next request of every managed agent, including tokens already issued.
- * @structure groupCeiling(config, access, groups) · managedScopeCeiling(storage, config, agent)
+ * @structure groupCeiling(config, access, groups) · managedScopeCeiling(storage, config, agent) ·
+ *   wordsOrganisationWithholds(storage, config, agentGaii, words)
  * @usage
  *   const { groups, scopes } = groupCeiling(config, access, assertedGroups);
  *   const ceiling = await managedScopeCeiling(storage, config, agent);   // [] when nothing is given
@@ -31,7 +32,7 @@ import type { AimeatConfig } from '../../../config.js';
 import type { Storage, SsoConnectionMcpAccess } from '../../../storage/interface.js';
 import type { AgentRecord } from '../../../storage/types/identity.js';
 import { presetById } from '../../scope/token-presets.js';
-import { exceedsCeiling } from '../../../utils/scope-coverage.js';
+import { exceedsCeiling, scopeIsCovered } from '../../../utils/scope-coverage.js';
 import { mcpAccessLive } from './trust.js';
 
 /**
@@ -66,4 +67,21 @@ export async function managedScopeCeiling(
   const connection = await storage.getSsoConnection(agent.managedBy);
   if (!connection?.mcpAccess) return [];
   return groupCeiling(config, connection.mcpAccess, agent.managedGroups ?? []).scopes;
+}
+
+/**
+ * Of `words`, the ones the organisation's groups do not give agent `agentGaii` now; null when no
+ * organisation's identity provider connected the agent. A refusal of such a word is the
+ * organisation's to change, never the person's (mcp/scope-denied-answer.ts).
+ */
+export async function wordsOrganisationWithholds(
+  storage: Pick<Storage, 'getAgent' | 'getSsoConnection'>,
+  config: Pick<AimeatConfig, 'ssoEnabled' | 'mcpEnterpriseManagedAuth' | 'maxAgentScopes'>,
+  agentGaii: string,
+  words: readonly string[],
+): Promise<string[] | null> {
+  const agent = await storage.getAgent(agentGaii);
+  if (!agent?.managedBy) return null;
+  const ceiling = await managedScopeCeiling(storage, config, agent);
+  return words.filter((word) => !scopeIsCovered(ceiling, word));
 }

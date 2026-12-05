@@ -196,6 +196,7 @@ import { readerForAgent } from '../services/classification/reader.js';
 import { registerManagedPrompts } from './prompts-managed.js';
 import { registerOAuthRoutes } from './oauth.js';
 import { registerJwtBearerGrant } from './oauth-jwt-bearer.js';
+import { wordsOrganisationWithholds } from '../services/sso/ema/scopes.js';
 import { mcpAudienceRefusal } from './oauth-binding.js';
 import { MCP_VIA_HEADER, parseVia, viaRefusal, runWithVia } from '../services/mcp-client/hops.js';
 import { verifyJWT, type VerifiedToken } from '../auth/jwt.js';
@@ -423,6 +424,8 @@ export function mcpRouter(config: AimeatConfig, storage: Storage, peers: Map<str
             baseUrl: config.baseUrl,
             // The person's language for a URL-mode elicitation of the allow address.
             storage,
+            // An agent an organisation's identity provider connected: which of the words its groups withhold.
+            organisationWithholds: (words) => wordsOrganisationWithholds(storage, config, agentGaii, words),
         });
         // THE CHAT STARTS SMALL. Everything permitted is registered above; what the chat's own list
         // does not name is switched off here, before the client first lists the tools, and comes

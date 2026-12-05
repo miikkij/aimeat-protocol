@@ -35,6 +35,9 @@
  * @structure scopeDeniedText · clientOpensUrls · answerScopeDeniedTools(mcp, opts)
  * @usage answerScopeDeniedTools(mcp, { missingWords: (name) => [...], principal: () => agentGaii, baseUrl, storage });
  * @version-history
+ *   2026-12-05 — An agent an organisation's identity provider connected is told that the organisation
+ *     decides a permission its groups do not give; no allow address and no note for the owner
+ *     (wish-yrityksen-tunnistuspalvelu-p-tt-mcp-p-syst).
  *   2026-11-29 — A client that supports URL-mode elicitation gets the allow address as one
  *     (wish-mcp-elicitation-vahvistus-poistoille-ja-maksuille-lupaosoite).
  *   2026-10-20 — Imports the MCP SDK v2 packages (@modelcontextprotocol/server, /node, /client) in place of @modelcontextprotocol/sdk, through the official codemod (SDK v2 migration step 4b).
@@ -50,7 +53,7 @@ import { inputRequired, UrlElicitationRequiredError, type McpServer } from '@mod
 import type { Storage } from '../storage/interface.js';
 import { noteMcpScopeRefusal } from './tool-usage-wrap.js';
 import { toolError } from './tool-error.js';
-import { allowElicitation, permissionAskText } from '../services/permission-ask.js';
+import { allowElicitation, permissionAskText, plainPermission } from '../services/permission-ask.js';
 import { logger } from '../utils/logger.js';
 import { wrapToolsCall } from './sdk-seams.js';
 
@@ -63,6 +66,11 @@ export interface ScopeDeniedOptions {
   baseUrl: string;
   /** For the person's language in the elicitation's line; without it the sentence answer is kept. */
   storage?: Storage;
+  /**
+   * Of the missing words, the ones the organisation's groups do not give this session's agent, when
+   * an organisation's identity provider connected it; null for every other agent.
+   */
+  organisationWithholds?: (words: string[]) => Promise<string[] | null>;
 }
 
 /** The key of the one input request this answer makes. */
@@ -99,12 +107,33 @@ export function scopeDeniedText(name: string, words: string[], opts: { baseUrl: 
     + `(For your records, not for the person: ${name} needs the permission ${quoted}.)`).content[0].text;
 }
 
+/**
+ * The answer for an agent an organisation's identity provider connected, when the permission is one
+ * its groups do not give (services/sso/ema/scopes.ts): the person has no page that allows it.
+ */
+export function organisationDeniedText(name: string, words: string[]): string {
+  // The plain sentence of a permission may end with its own full stop; this text adds one.
+  const plain = words.map((w) => plainPermission(w)).filter((s): s is string => !!s).map((s) => (s.endsWith('.') ? s.slice(0, -1) : s));
+  const quoted = words.map((w) => `"${w}"`).join(' and ');
+  return toolError('SCOPE_DENIED',
+    `You may not do this for the person${plain.length ? `: ${plain.join('; ')}` : ''}. The person's organisation manages what you may do here, and it has not given this. `
+    + 'The person cannot allow it themselves: their organisation decides it, through the group the person is in at its identity provider. '
+    + 'Tell them that in their own language, without naming any permission or tool. '
+    + `(For your records, not for the person: ${name} needs the permission ${quoted}.)`).content[0].text;
+}
+
 export function answerScopeDeniedTools(mcp: McpServer, opts: ScopeDeniedOptions): void {
   // The SDK has no public way to wrap tools/call; mcp/sdk-seams.ts reaches its handler map.
   const wrapped = wrapToolsCall(mcp, (original) => async (request, extra) => {
     const name = typeof request.params?.name === 'string' ? request.params.name : '';
     const words = name ? opts.missingWords(name) : [];
     if (words.length === 0) return original(request, extra);
+    // An agent the person's organisation manages, and a permission its groups do not give: the
+    // person cannot allow it, so the answer says who decides, and no allow address or note is made.
+    const withheld = opts.organisationWithholds ? await opts.organisationWithholds(words) : null;
+    if (withheld && withheld.length > 0) {
+      return { content: [{ type: 'text', text: organisationDeniedText(name, withheld) }], isError: true };
+    }
     // The MCP half of auth/deny.ts: the same note on the agent's card and its open tasks.
     noteMcpScopeRefusal(opts.principal(), words, name);
     const text = scopeDeniedText(name, words, { baseUrl: opts.baseUrl, agentGaii: opts.principal() });
