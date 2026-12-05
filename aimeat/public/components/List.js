@@ -317,6 +317,9 @@ function pressedWords(cell) {
 
 /** True when a cell of the drawn list is too narrow for its words, or its content runs past it. */
 function squeezed(list) {
+  // The columns' minimums add up to more than the list: the grid is wider than its own box, though
+  // each cell still fits its column.
+  if (list.scrollWidth > list.clientWidth + 1) return true;
   const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
   const rows = list.querySelectorAll(':scope > .listing-row:not(.listing-row--head)');
   const count = Math.min(rows.length, MEASURED_ROWS);
