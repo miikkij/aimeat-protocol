@@ -17,9 +17,15 @@
  *   - a decision-log row trimmed at the log's cap (20 in the test env) is still in the export, read
  *     from the archive;
  *   - an export limited to five rows says what it left out and how to ask for it, and the next
- *     export, asked that way, holds older rows only.
+ *     export, asked that way, holds older rows only;
+ *   - the page read on each reach (GET of the reach's own address): the current export, the earlier
+ *     ones with their checks, the limits, the decision log's keeping, the organisms to narrow to; it
+ *     refuses another owner, a plain member and an owner who does not run the node;
+ *   - the operator narrows the whole node's export to one organism (organism_id, REST and MCP); an
+ *     unknown organism and organism_id on another reach are refused.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=approvals-export
  * @version-history
+ *   v1.1.0 — 2026-12-06 — 12b to 12d: the page read and the one-organism narrowing (NextGen 2026-12, feature 19).
  *   v1.0.0 — 2026-12-05 — Initial (NextGen 2026-12, feature 19).
  */
 import { createHash } from 'node:crypto';
@@ -338,6 +344,43 @@ await test('12. An export limited to five rows says what it left out and how to 
   const over = await call(orgPath(), alice.token, { body: { max_rows: 100_000_000 } });
   expectRefusal(over, 400, 'INVALID_INPUT');
   expectRefusal(await call(orgPath(), alice.token, { body: { from: '2026-12-02T00:00:00Z', to: '2026-12-01T00:00:00Z' } }), 400, 'INVALID_INPUT');
+});
+
+await test('12b. What a page reads on each reach: the current export, the earlier ones with their checks, the limits', async () => {
+  const own = await call(ownPath(), alice.token);
+  assert(own.status === 200 && own.body.data.current?.state === 'ready' && own.body.data.limits?.max_rows > 0, `own: ${own.status} ${short(own.body)}`);
+  const org = await call(orgPath(), alice.token);
+  assert(org.status === 200 && org.body.data.current?.reach === 'organism', `organism: ${org.status} ${short(org.body)}`);
+  const earlier = org.body.data.earlier as Array<{ attestation: string; verify_url: string; organism?: string }>;
+  assert(earlier.length >= 1 && earlier.every(p => p.verify_url.endsWith(`/v1/attestations/${p.attestation}`)), `the earlier exports with their checks: ${short(earlier)}`);
+  const log = org.body.data.decision_log;
+  assert(log.cap === LOG_CAP && log.rows <= LOG_CAP && log.archive_records >= 1, `how the decision log is kept: ${short(log)}`);
+  const node = await call(NODE_PATH, operator.token);
+  assert(node.status === 200 && (node.body.data.organisms as Array<{ id: string }>).some(o => o.id === orgId), `the organisms to narrow to: ${short(node.body.data?.organisms)}`);
+});
+
+await test('12c. Another owner, a plain member and an owner who does not run the node are refused the page read', async () => {
+  const theirs = await call(ownPath(), carol.token);
+  assert(theirs.status === 403 && codeOf(theirs) === 'ACCESS_DENIED', `carol on alice's: ${theirs.status} ${short(theirs.body)}`);
+  const member = await call(orgPath(), bob.token);
+  assert(member.status === 403 && codeOf(member) === 'ACCESS_DENIED', `a member on the organism's: ${member.status} ${short(member.body)}`);
+  const node = await call(NODE_PATH, alice.token);
+  assert(node.status === 403, `alice on the node's: ${node.status}`);
+  expectRefusal(await call(ownPath(), null), 401);
+});
+
+await test('12d. The operator narrows the whole node\'s export to one organism, on REST and over MCP; another reach is refused organism_id', async () => {
+  const { view, files } = await exportOf(NODE_PATH, operator.token, { organism_id: orgId });
+  assert(view.reach === 'node' && view.organism_id === orgId, `narrowed: ${short(view)}`);
+  const rows = csvRows(files.get('organism-approvals.csv'));
+  assert(rows.length >= 1 && rows.every(r => r.place === orgId), `only the organism's rows: ${short(rows.map(r => r.place))}`);
+  expectRefusal(await call(NODE_PATH, operator.token, { body: { organism_id: 'no-such-organism' } }), 404, 'NOT_FOUND');
+  expectRefusal(await call(ownPath(), alice.token, { body: { organism_id: orgId } }), 400, 'INVALID_INPUT');
+  const opAgent = await makeAgent(BASE, operator, ['compliance:read', 'compliance:write', 'wallet:read']);
+  const s = await openSession(BASE, opAgent.token, 'e2e-approvals-export-narrow');
+  const started = await callTool(s, 'aimeat_compliance_report', { approvals_export: 'start', organism_id: orgId });
+  assert(!started.isError && started.data.export.reach === 'node' && started.data.export.organism_id === orgId, `over MCP: ${started.text.slice(0, 300)}`);
+  await waitReady(NODE_PATH, operator.token);
 });
 
 await test('13. An export is removed on request, and its link then answers 404', async () => {

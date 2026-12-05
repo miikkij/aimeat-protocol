@@ -18,11 +18,18 @@
  *        REGISTRY_ONLY, the far side never asked), and a server of the operator's registry answers;
  *        an agent of the operator switches the setting on and is refused switching it off or
  *        removing its saved value (403 PERSON_REQUIRED), and the operator in person switches it off;
- *     4. another owner's server answers like an absent one with the setting on and off.
+ *     4. another owner's server answers like an absent one with the setting on and off;
+ *     5. what the pages read: the account's own calls (GET /v1/mcp-servers/calls, aimeat_mcp_list
+ *        { calls }) with how each ended, the reason and the digests and no content, fenced to the
+ *        account; the node's calls (GET /v1/mcp-servers/node/calls, aimeat_mcp_registry_list
+ *        { calls }) for the operator only; and, while registry-only is on, the operator's AI refused
+ *        adding a server to the node's own list (3f).
  *   The operator (the suite's first account) turns classification on for every owner and puts every
  *   setting back at the end.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=mcp-gateway-egress
  * @version-history
+ *   v1.1.0 — 2026-12-06 — 3f and section 5: the page reads of the calls and the node list's add while
+ *     registry-only is on (NextGen 2026-12, feature 16).
  *   v1.0.0 — 2026-12-05 — Initial (wish-mcp-yhdysk-yt-v-l-htev-n-sis-ll-n-tarkistus-ja-vain-luettelo).
  */
 import http from 'node:http';
@@ -317,6 +324,18 @@ try {
     assert(gone.status === 200, `remove it again: ${gone.status}`);
   });
 
+  await test('3f. While registry-only is on, the operator\'s AI cannot add a server to the node\'s list: 403 PERSON_REQUIRED on REST and MCP', async () => {
+    const r = await json('/v1/mcp-servers/node', { method: 'POST', headers: auth(opAgent.token), body: JSON.stringify({ name: `${HOUSE}ai`.slice(0, 30), url: UPSTREAM_URL, availability: 'all-owners' }) });
+    expectRefusal(r, 403, 'PERSON_REQUIRED');
+    const opMgr = await agentOf(op, `gwopmgr${stamp}`.slice(0, 30), ['operator:admin', 'mcp:read', 'mcp:use', 'mcp:manage']);
+    const s = await openSession(BASE, opMgr.token, 'gateway-egress-node-attach');
+    const viaMcp = await callTool(s, 'aimeat_mcp_attach', { name: `${HOUSE}mcp`.slice(0, 30), url: UPSTREAM_URL, node: true });
+    assert(viaMcp.isError && /PERSON_REQUIRED/.test(viaMcp.text), `over MCP: ${viaMcp.text.slice(0, 300)}`);
+    const house = await json('/v1/mcp-servers/node', { headers: auth(op.token) });
+    const slugs = (house.body.data.servers as Array<{ slug: string }>).map((x) => x.slug);
+    assert(!slugs.some((x) => x.endsWith('ai') || x.endsWith('mcp')), `nothing was added: ${JSON.stringify(slugs)}`);
+  });
+
   console.log('\n4. Another owner\'s server');
   await test('4a. With registry-only on, another owner\'s server answers like one that does not exist', async () => {
     const theirs = await json(`/v1/mcp-servers/${serverId}/call`, { method: 'POST', headers: auth(bob.token), body: JSON.stringify({ tool: 'echo', arguments: { text: 'x' } }) });
@@ -334,6 +353,63 @@ try {
     expectRefusal(theirs, 404, 'NOT_FOUND');
     const byName = await call(bob.token, { text: 'x' });
     expectRefusal(byName, 404, 'NOT_FOUND');
+  });
+
+  console.log('\n5. What a page reads: the account\'s own calls and the node\'s');
+  type Proxied = { account: string; actor: string; server: string; tool: string; outcome: string; reason?: string; label?: string; rules?: string[]; argsDigest?: string };
+  await test('5a. alice reads her own calls: how each ended, why the node stopped one, the digests, and never the content', async () => {
+    const r = await json('/v1/mcp-servers/calls?limit=200', { headers: auth(alice.token) });
+    assert(r.status === 200, `own calls: ${r.status} ${JSON.stringify(r.body?.error)}`);
+    const calls = r.body.data.calls as Proxied[];
+    assert(calls.length > 0 && calls.every((c) => c.account === alice.ghii), `only alice's calls: ${JSON.stringify(calls.map((c) => c.account)).slice(0, 300)}`);
+    const classified = calls.find((c) => c.reason === 'CLASSIFIED');
+    assert(classified?.outcome === 'stopped' && classified.label === 'erittain-luottamuksellinen' && classified.rules?.includes('salasana') && DIGEST.test(String(classified.argsDigest)), `the stopped call says why: ${JSON.stringify(classified)}`);
+    assert(calls.some((c) => c.reason === 'REGISTRY_ONLY' && c.outcome === 'stopped'), 'the registry-only stop is listed');
+    assert(calls.some((c) => c.outcome === 'sent' && c.server === SERVER && c.tool === 'echo'), 'a sent call is listed');
+    assert(!JSON.stringify(r.body).includes(SECRET_WORD) && !JSON.stringify(r.body).includes('weather in Helsinki'), 'no content');
+    assert(r.body.data.registry_only === false && r.body.data.classification_check === true && r.body.data.digests === true, `the settings: ${JSON.stringify(r.body.data).slice(0, 200)}`);
+    const stopped = await json('/v1/mcp-servers/calls?only=stopped', { headers: auth(alice.token) });
+    const only = stopped.body.data.calls as Proxied[];
+    assert(stopped.status === 200 && only.length >= 2 && only.every((c) => c.outcome === 'stopped'), `only the stopped ones: ${JSON.stringify(only.map((c) => c.outcome))}`);
+  });
+
+  await test('5b. alice\'s agent reads the same over MCP (aimeat_mcp_list { calls }); bob\'s list holds none of alice\'s calls', async () => {
+    const s = await openSession(BASE, bot.token, 'gateway-egress-own-calls');
+    const r = await callTool(s, 'aimeat_mcp_list', { calls: 'stopped' });
+    assert(!r.isError && Array.isArray(r.data.calls) && (r.data.calls as Proxied[]).some((c) => c.reason === 'CLASSIFIED'), `over MCP: ${r.text.slice(0, 300)}`);
+    const theirs = await json('/v1/mcp-servers/calls?limit=200', { headers: auth(bob.token) });
+    assert(theirs.status === 200 && !(theirs.body.data.calls as Proxied[]).some((c) => c.account === alice.ghii), `bob's list: ${JSON.stringify(theirs.body.data).slice(0, 300)}`);
+  });
+
+  await test('5c. An agent without the MCP words is refused the calls; no credential is refused', async () => {
+    const plain = await makeAgent(BASE, alice, ['memory:read'], `gwplain${stamp}`.slice(0, 30));
+    expectRefusal(await json('/v1/mcp-servers/calls', { headers: auth(plain.token) }), 403, 'SCOPE_DENIED');
+    expectRefusal(await json('/v1/mcp-servers/calls'), 401);
+    expectRefusal(await json('/v1/mcp-servers/node/calls'), 401);
+  });
+
+  await test('5d. The operator reads the node\'s calls: the settings, the counts, the reasons, and every account\'s rows without content', async () => {
+    const r = await json('/v1/mcp-servers/node/calls?days=1&limit=200', { headers: auth(op.token) });
+    assert(r.status === 200, `node calls: ${r.status} ${JSON.stringify(r.body?.error)}`);
+    const d = r.body.data;
+    assert(d.settings.registry_only === false && d.settings.classification_check === true && d.settings.classification_mode === 'all', `the settings: ${JSON.stringify(d.settings)}`);
+    assert(d.total >= 5 && d.stopped >= 2, `the counts: total ${d.total}, stopped ${d.stopped}`);
+    const reasons = (d.reasons as Array<{ reason: string; count: number }>).map((x) => x.reason);
+    assert(reasons.includes('CLASSIFIED') && reasons.includes('REGISTRY_ONLY'), `the reasons: ${JSON.stringify(d.reasons)}`);
+    assert((d.calls as Proxied[]).some((c) => c.account === alice.ghii), 'alice\'s rows are there');
+    assert(!JSON.stringify(d).includes(SECRET_WORD), 'no content');
+  });
+
+  await test('5e. The operator\'s AI reads the same over MCP; an owner who does not run the node is refused on REST and MCP', async () => {
+    const opReader = await agentOf(op, `gwopread${stamp}`.slice(0, 30), ['operator:admin', 'mcp:read']);
+    const s = await openSession(BASE, opReader.token, 'gateway-egress-node-calls');
+    const r = await callTool(s, 'aimeat_mcp_registry_list', { calls: true, days: 1 });
+    assert(!r.isError && r.data.settings?.classification_check === true && Array.isArray(r.data.calls), `over MCP: ${r.text.slice(0, 300)}`);
+    const refused = await json('/v1/mcp-servers/node/calls', { headers: auth(alice.token) });
+    assert(refused.status === 403, `alice: ${refused.status} ${JSON.stringify(refused.body?.error)}`);
+    const s2 = await openSession(BASE, manager.token, 'gateway-egress-node-calls-owner');
+    const viaMcp = await callTool(s2, 'aimeat_mcp_registry_list', { calls: true });
+    assert(viaMcp.isError, `alice's agent over MCP: ${viaMcp.text.slice(0, 200)}`);
   });
 } finally {
   // Every setting back, so a suite after this one on the same node starts from the defaults.
