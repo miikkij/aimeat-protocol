@@ -130,6 +130,7 @@ export async function exportAccountRecords(storage: Storage, ghii: string, princ
     contacts: await storage.listContacts(ghii),
     companies: await companies(storage, ghii),
     invoices: await paged((limit, offset) => storage.listInvoices({ ownerGhii: ghii, limit, offset })),
+    quotes: await paged((limit, offset) => storage.listQuotes({ ownerGhii: ghii, limit, offset })),
     vouchers: await paged((limit, offset) => storage.listVouchers({ ownerGhii: ghii, limit, offset })),
     fiscal_years: await storage.listFiscalYears(ghii),
     outbound_contacts: await paged((limit, offset) => storage.listOutboundContacts({ ownerGhii: ghii, limit, offset })),

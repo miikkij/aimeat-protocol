@@ -83,6 +83,8 @@ export const ERASED_ACCOUNT_RECORDS: readonly ErasedAccountRecordRule[] = [
   { pg: 'FinanceFiscalYear', sqlite: 'finance_fiscal_years', column: 'ownerGhii', action: 'pseudonymise' },
   { pg: 'FinanceCounter', sqlite: 'finance_counters', column: 'ownerGhii', action: 'pseudonymise' },
   { pg: 'Company', sqlite: 'companies', column: 'ownerGhii', action: 'pseudonymise' },
+  // Sales quotes: no bookkeeping duty keeps them, and each holds a customer's name and email address.
+  { pg: 'FinanceQuote', sqlite: 'finance_quotes', column: 'ownerGhii', action: 'delete' },
   // A live mail credential, and the person's outbound contacts and messages.
   { pg: 'CompanySmtp', sqlite: 'company_smtp', column: 'ownerGhii', action: 'delete' },
   { pg: 'OutboundContact', sqlite: 'outbound_contacts', column: 'ownerGhii', action: 'delete' },
