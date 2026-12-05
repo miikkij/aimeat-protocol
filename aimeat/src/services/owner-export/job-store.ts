@@ -16,10 +16,18 @@
  *   another. A job's id says which slot it is in (`exp-`, `apx-`, `apo-`, `apn-`; slotOfJobId), so the
  *   queue, the download link and the sweep find the record from the id alone. Each slot holds one
  *   job, written over by the next, which bounds what an account keeps here.
- * @structure ExportJob · ExportJobState · ExportSlot · JOB_ID_PREFIX · slotOfJobId · readExportJob ·
+ * @structure ExportJob · ExportJobState · ExportSlot · JOB_ID_PREFIX · slotOfJobId · ApprovalsExportPast · earlierWith · readExportJob ·
  *   claimExportJob · changeExportJob · readQueue · enqueue · dequeue · EXPORT_JOB_KEY · EXPORT_QUEUE_KEY
  * @usage const job = await readExportJob(storage, ghii);
+ *
+ *   EARLIER APPROVALS EXPORTS. A slot's record also lists the last EARLIER_KEPT approvals exports
+ *   that became ready in it (`earlier`): what was asked, how many rows it held and the id of its
+ *   signed checksum. The list moves to the next job of the slot, so it outlives the file, and the
+ *   signed record it names still verifies after the file is gone.
  * @version-history
+ *   v1.2.0 — 2026-12-05 — ExportJob.earlier and pastOfExport: the earlier approvals exports of a
+ *     slot, carried to the slot's next job. ApprovalsExportAsk.organism narrows the whole node's
+ *     reach to one organism.
  *   v1.1.0 — 2026-12-05 — Three more slots per account for the approvals export, one per reach:
  *     ExportJob.kind and ExportJob.approvals, slotOfJobId, and a slot on readExportJob.
  *   v1.0.0 — 2026-11-26 — Initial (wish-owner-data-export-as-a-chosen-parts-background-job).
@@ -53,7 +61,7 @@ const keyOfSlot = (slot: ExportSlot): string => `export.${slot}`;
 /** What an approvals export job was asked for (services/approvals-export/ops.ts). */
 export interface ApprovalsExportAsk {
   reach: 'own' | 'organism' | 'node';
-  /** With reach organism: the organism. */
+  /** With reach organism: the organism. With reach node: the one organism the export is narrowed to, when one was named. */
   organism?: string;
   /** Inclusive lower bound of the rows' time (ISO), when one was asked. */
   from?: string;
@@ -87,6 +95,35 @@ export interface ApprovalsExportResult {
   files: Array<{ name: string; sha256: string; bytes: number }>;
 }
 
+/** One earlier approvals export of a slot, as the list of earlier exports shows it. */
+export interface ApprovalsExportPast {
+  id: string;
+  made_at: string;
+  reach: 'own' | 'organism' | 'node';
+  organism?: string;
+  from?: string;
+  to?: string;
+  rows: number;
+  cut: boolean;
+  checksums_sha256: string;
+  attestation: string;
+}
+
+/** How many earlier approvals exports a slot lists. */
+export const EARLIER_KEPT = 20;
+
+/** The slot's list of earlier exports with a job that just became ready at its head. */
+export function earlierWith(job: ExportJob, result: ApprovalsExportResult, madeAt: string): ApprovalsExportPast[] {
+  const ask = job.approvals;
+  if (!ask) return job.earlier ?? [];
+  const past: ApprovalsExportPast = {
+    id: job.id, made_at: madeAt, reach: ask.reach, ...(ask.organism ? { organism: ask.organism } : {}),
+    ...(ask.from ? { from: ask.from } : {}), ...(ask.to ? { to: ask.to } : {}),
+    rows: result.rows, cut: result.cut, checksums_sha256: result.checksums_sha256, attestation: result.attestation,
+  };
+  return [past, ...(job.earlier ?? []).filter(p => p.id !== job.id)].slice(0, EARLIER_KEPT);
+}
+
 /**
  * queued: waiting for its turn · running: being written · ready: the files wait for their download ·
  * failed: stopped with `error` · cancelled: the person stopped it · expired: the files were removed
@@ -101,6 +138,8 @@ export interface ExportJob {
   approvals?: ApprovalsExportAsk;
   /** When an approvals export is ready: what it holds. */
   approvals_result?: ApprovalsExportResult;
+  /** The approvals exports that became ready in this slot, newest first, at most EARLIER_KEPT. */
+  earlier?: ApprovalsExportPast[];
   /** The account name. */
   owner: string;
   ghii: string;
@@ -153,7 +192,8 @@ export async function claimExportJob(storage: Storage, job: ExportJob): Promise<
   let wrote = false;
   await updateRecord<ExportJob | null>(storage, serviceNamespaceOf(job.ghii), keyOfSlot(slotOfJobId(job.id)), asJob, cur => {
     wrote = !(cur && (cur.state === 'queued' || cur.state === 'running'));
-    return wrote ? job : UNCHANGED;
+    // The slot's earlier exports move to its next job.
+    return wrote ? { ...job, ...(cur?.earlier?.length ? { earlier: cur.earlier } : {}) } : UNCHANGED;
   }, { tag: 'export' });
   return wrote;
 }

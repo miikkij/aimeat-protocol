@@ -28,6 +28,8 @@
  * @structure kickExports · cancelRunning · sweepExports · scheduleOwnerExports
  * @usage kickExports(deps);  // after a job is queued
  * @version-history
+ *   v1.2.0 — 2026-12-05 — A ready approvals export joins its slot's list of earlier exports, and its
+ *     notification leads to the page section that holds the download (approvalsExportLink).
  *   v1.1.0 — 2026-12-05 — Runs the approvals export jobs too: the slot comes from the job id, the
  *     build from the job's kind, and a ready or failed one has its own notification.
  *   v1.0.0 — 2026-11-26 — Initial (wish-owner-data-export-as-a-chosen-parts-background-job).
@@ -42,7 +44,7 @@ import { UNCHANGED } from '../record-cas.js';
 import { claimedSweep, holderAlive, releaseHeldLease, takeHeldLease, thisProcess } from '../process-lease.js';
 import { buildExport, ExportStopped } from './build.js';
 import { buildApprovalsExport } from '../approvals-export/build.js';
-import { changeExportJob, dequeue, readExportJob, readQueue, slotOfJobId, type ApprovalsExportResult, type ExportJob } from './job-store.js';
+import { changeExportJob, dequeue, earlierWith, readExportJob, readQueue, slotOfJobId, type ApprovalsExportResult, type ExportJob } from './job-store.js';
 import { ensureExportFolder, listJobFolders, removeAccountFolder, removeExportFolder } from './folders.js';
 
 export interface RunnerDeps { storage: Storage; config: AimeatConfig }
@@ -71,6 +73,18 @@ export function cancelRunning(config: Pick<AimeatConfig, 'nodeId'>, id: string):
 }
 
 const changed = (ghii: string): void => emitChange(EXPORT_DOMAIN, ghii);
+
+/**
+ * Where an approvals export's notification leads: the page section that shows its state and holds
+ * its download. A Settings & Controls page is told the section in `section`, which the profile
+ * keeps in the address (it drops a plain fragment); the admin page reads the fragment.
+ */
+export function approvalsExportLink(job: Pick<ExportJob, 'approvals'>): string {
+  const ask = job.approvals;
+  if (ask?.reach === 'node') return '/v1/admin?tab=compliance#adm-cmp-approvals';
+  if (ask?.reach === 'organism' && ask.organism) return `/v1/profile?tab=organisms&org=${encodeURIComponent(ask.organism)}&section=org-approvals-export`;
+  return '/v1/profile?tab=dataWallet&section=dw-approvals';
+}
 
 /** Start the queue when this process may run it and is not already; answers at once. */
 export function kickExports(deps: RunnerDeps): void {
@@ -155,7 +169,7 @@ async function runOne(deps: RunnerDeps, queued: ExportJob): Promise<void> {
       ? {
         ...j, state: 'ready', volumes, finished_at: finished.toISOString(), expires_at: expires.toISOString(),
         progress: { part: 'done', bytes: volumes.reduce((s, v) => s + v.bytes, 0) }, written,
-        ...(approvals ? { approvals_result: approvals } : {}),
+        ...(approvals ? { approvals_result: approvals, earlier: earlierWith(j, approvals, finished.toISOString()) } : {}),
       }
       : UNCHANGED));
     if (done?.state !== 'ready') {
@@ -165,12 +179,21 @@ async function runOne(deps: RunnerDeps, queued: ExportJob): Promise<void> {
     }
     changed(job.ghii);
     if (approvals) {
-      // An approvals export is no data subject request; the person is told it is ready.
+      // An approvals export is no data subject request; the person is told it is ready, and which
+      // one: their own, one organism's (by its name) or the whole server's.
+      const ask = job.approvals;
+      const place = ask?.organism ? (await storage.getOrganism(ask.organism))?.name ?? ask.organism : '';
+      const which = ask?.reach === 'own' ? 'own' : place ? 'organism' : 'node';
+      const title = which === 'own' ? 'Your approvals export is ready to download'
+        : which === 'organism' ? `The approvals export of ${place} is ready to download`
+          : 'The approvals export of the whole server is ready to download';
       await notify(storage, job.ghii, {
-        type: 'approvals_export_ready', link: job.approvals?.reach === 'node' ? '/v1/admin?tab=compliance' : '/v1/profile#dataWallet',
-        title: 'Your approvals export is ready to download',
+        type: 'approvals_export_ready', link: approvalsExportLink(job), title,
         body: `It has ${approvals.rows} rows. Download it within ${config.exportKeepDays} days; then the server removes it.`,
-        i18n: { key: 'approvals_export_ready', vars: { rows: String(approvals.rows), days: String(config.exportKeepDays) } },
+        i18n: {
+          key: which === 'own' ? 'approvals_export_ready' : `approvals_export_ready_${which}`,
+          vars: { rows: String(approvals.rows), days: String(config.exportKeepDays), ...(place ? { place } : {}) },
+        },
       });
       return;
     }
@@ -205,7 +228,7 @@ async function finishFailed(deps: RunnerDeps, job: ExportJob, message: string): 
   changed(job.ghii);
   if (job.kind === 'approvals') {
     await notify(storage, job.ghii, {
-      type: 'approvals_export_failed', link: job.approvals?.reach === 'node' ? '/v1/admin?tab=compliance' : '/v1/profile#dataWallet',
+      type: 'approvals_export_failed', link: approvalsExportLink(job),
       title: 'Your approvals export stopped', body: message,
       i18n: { key: 'approvals_export_failed', vars: { reason: message } },
     });

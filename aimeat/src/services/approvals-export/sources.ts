@@ -16,7 +16,8 @@
  *   - organism: every decided approval of one organism and its whole decision log with the archive.
  *     A person's own AI decisions, workflow answers and trail are not an organism's, so they are not in it.
  *   - node: every account's and every organism's rows. The operator is not the reader of what was
- *     decided, so `subject` and `reason` are left empty in this reach.
+ *     decided, so `subject` and `reason` are left empty in this reach. With an organism named, the
+ *     reach is narrowed to that organism's approvals and decision log, with the same two columns empty.
  *
  *   BOUNDS. The two sources ordered by time (reviewed AI decisions, the trail) stop after
  *   SCAN_FACTOR × the row limit raw rows, and say so in `stopped`. The others are read whole, in
@@ -27,6 +28,7 @@
  * @structure CollectAsk · Collected · CollectStopped · collectApprovalRows
  * @usage const { rows, stopped } = await collectApprovalRows(deps, { reach: 'own', ownerGhii, span, maxRows });
  * @version-history
+ *   v1.1.0 — 2026-12-05 — The whole node's reach can be narrowed to one organism.
  *   v1.0.0 — 2026-12-05 — Initial (NextGen 2026-12, feature 19: the approvals export).
  */
 import type { AimeatConfig } from '../../config.js';
@@ -278,9 +280,11 @@ export async function collectApprovalRows(deps: Deps, ask: CollectAsk, signal?: 
     return out;
   }
 
-  if (ask.reach === 'organism') {
-    await organismApprovalRows(deps, [ask.organism!], ask.span, out);
-    await decisionLogRows(deps, ask.organism!, ask.span, out);
+  // One organism: its own reach, or the whole node's reach narrowed to it by the operator.
+  if (ask.organism) {
+    await organismApprovalRows(deps, [ask.organism], ask.span, out);
+    await decisionLogRows(deps, ask.organism, ask.span, out);
+    if (ask.reach === 'node') blankForOperator(out);
     return out;
   }
 
@@ -294,7 +298,11 @@ export async function collectApprovalRows(deps: Deps, ask: CollectAsk, signal?: 
   for (const id of orgs) { stop(); await decisionLogRows(deps, id, ask.span, out); }
   stop();
   await trailRows(deps, undefined, ask.span, budget, out);
-  // The operator reads who decided and when, not what it was about.
-  for (const r of out.rows) { r.subject = ''; r.reason = ''; }
+  blankForOperator(out);
   return out;
+}
+
+/** The operator reads who decided and when, not what it was about. */
+function blankForOperator(out: Collected): void {
+  for (const r of out.rows) { r.subject = ''; r.reason = ''; }
 }

@@ -23,6 +23,7 @@
  * @structure ExportMeta · ExportFile · BuiltExport · csvCell · csvOf · summaryLines · buildExportFiles · sha256Hex
  * @usage const built = await buildExportFiles(rows, meta, createT(meta.lang));
  * @version-history
+ *   v1.1.0 — 2026-12-05 — ExportMeta.narrowedTo: the summary names the one organism a whole-node export was narrowed to.
  *   v1.0.0 — 2026-12-05 — Initial (NextGen 2026-12, feature 19: the approvals export).
  */
 import { createHash } from 'node:crypto';
@@ -39,6 +40,8 @@ export interface ExportMeta {
   reach: 'own' | 'organism' | 'node';
   /** With own: the account. With organism: its name and id. */
   subject: string;
+  /** With node: the one organism (name and id) the operator narrowed the export to, when one was named. */
+  narrowedTo?: string;
   from?: string;
   to?: string;
   /** The row limit in force for this export. */
@@ -89,7 +92,7 @@ export function summaryLines(meta: ExportMeta, rows: number, bySource: Record<st
   const out: SummaryLine[] = [
     { kind: 'title', text: k('title') },
     text(k('madeBy', { node: meta.node, made: meta.madeAt })),
-    text(k(`reach.${meta.reach}`, { who: meta.subject })),
+    text(meta.narrowedTo ? k('reach.nodeOrganism', { who: meta.narrowedTo, node: meta.subject }) : k(`reach.${meta.reach}`, { who: meta.subject })),
     text(span),
     text(k('rows', { rows })),
     { kind: 'section', text: k('filesTitle') },

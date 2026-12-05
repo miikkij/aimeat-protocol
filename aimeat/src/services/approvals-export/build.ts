@@ -67,6 +67,7 @@ export async function buildApprovalsExport(
   const built = await buildExportFiles(rows, {
     node: config.nodeId, job: job.id, madeAt, reach: ask.reach,
     subject: ask.reach === 'own' ? job.ghii : ask.reach === 'organism' ? `${organism?.name ?? ''} (${ask.organism})` : config.nodeId,
+    ...(ask.reach === 'node' && ask.organism ? { narrowedTo: `${organism?.name ?? ''} (${ask.organism})` } : {}),
     ...span, maxRows: ask.maxRows, cut, ...(next_to ? { nextTo: next_to } : {}), stopped,
   }, createT(ask.lang));
 

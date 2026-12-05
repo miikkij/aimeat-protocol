@@ -31,9 +31,16 @@
  *   THE ROW LIMIT. An export holds at most `quota.approvals_export_max_rows` rows (or a smaller
  *   `max_rows` the caller named). When more exist it keeps the newest, and its state says so in
  *   `limit_reached`, with the `to` that asks for the rest.
- * @structure ApprovalsTarget · ApprovalsExportDeps · startApprovalsExport · approvalsExportStatus · cancelApprovalsExport
+ *
+ *   ONE READ FOR A PAGE. approvalsExportOverview answers the current export (or none), the slot's
+ *   earlier exports with the id of each one's signed checksum, and the limits; for an organism how
+ *   its decision log is kept, for the whole node the organisms an export can be narrowed to
+ *   (`organism_id` on the start, the operator's reach only).
+ * @structure ApprovalsTarget · ApprovalsExportDeps · approvalsExportOverview · startApprovalsExport · approvalsExportStatus · cancelApprovalsExport
  * @usage const out = await startApprovalsExport(deps, caller, { reach: 'own', owner: caller.owner }, {});
  * @version-history
+ *   v1.1.0 — 2026-12-05 — approvalsExportOverview for the pages; the whole node's export can be
+ *     narrowed to one organism (organism_id).
  *   v1.0.0 — 2026-12-05 — Initial (NextGen 2026-12, feature 19: the approvals export).
  */
 import { randomBytes } from 'node:crypto';
@@ -44,6 +51,7 @@ import { toLocale } from '../../i18n.js';
 import { COMPLIANCE_READ_SCOPE, COMPLIANCE_WRITE_SCOPE } from '../../utils/scope-coverage.js';
 import { complianceRefusal } from '../compliance/access.js';
 import { organismForManager } from '../organism-read/manager.js';
+import { archivePrefix } from '../organism/decision-archive.js';
 import { generateDownloadToken } from '../download-token.js';
 import { emitChange } from '../event-bus.js';
 import { UNCHANGED } from '../record-cas.js';
@@ -157,7 +165,46 @@ async function jobView(deps: ApprovalsExportDeps, job: ExportJob, links: boolean
   };
 }
 
-/** POST …/approvals-export { from?, to?, max_rows?, lang? }: queue an export of the target. */
+/** The organisms the operator's page offers to narrow a whole-node export to: at most this many, by name. */
+const ORGANISMS_OFFERED = 200;
+
+/**
+ * GET …/approvals-export: what a page needs in one read. The current export of the target (or
+ * null), the earlier exports of the slot with their signed checksums, and the limits in force.
+ * For an organism also how its decision log is kept; for the whole node also the organisms an
+ * export can be narrowed to.
+ */
+export async function approvalsExportOverview(deps: ApprovalsExportDeps, c: CallerContext, t: ApprovalsTarget): Promise<Outcome> {
+  const { storage, config } = deps;
+  const denied = await refusalFor(deps, c, t, 'read');
+  if (denied) return denied;
+  const stored = await readExportJob(storage, c.ownerGhii, SLOT[t.reach]);
+  const job = await jobOf(deps, c, t);
+  const earlier = (stored?.earlier ?? [])
+    .filter(p => t.reach !== 'organism' || p.organism === t.organism)
+    .map(p => ({ ...p, verify_url: `${config.baseUrl}/v1/attestations/${p.attestation}` }));
+  const data: Record<string, unknown> = {
+    current: job ? await jobView(deps, job, c.isPerson) : null,
+    earlier,
+    limits: { max_rows: config.approvalsExportMaxRows, keep_days: config.exportKeepDays, link_seconds: LINK_SECONDS },
+  };
+  if (t.reach === 'organism') {
+    const live = await storage.listMemoryKeysByPrefix(`organism.${t.organism}.meta.decisions.`);
+    const archived = await storage.listMemoryKeysByPrefix(archivePrefix(t.organism));
+    data.decision_log = {
+      cap: config.organismDecisionLogCap, archive_months: config.organismDecisionArchiveMonths,
+      rows: live.length, archive_records: archived.length,
+    };
+  }
+  if (t.reach === 'node') {
+    const list = await storage.listOrganisms({ page: 1, perPage: ORGANISMS_OFFERED });
+    data.organisms = list.map(o => ({ id: o.id, name: o.name })).sort((a, b) => a.name.localeCompare(b.name));
+    data.organisms_more = list.length === ORGANISMS_OFFERED;
+  }
+  return { ok: true, data };
+}
+
+/** POST …/approvals-export { from?, to?, max_rows?, lang?, organism_id? }: queue an export of the target. */
 export async function startApprovalsExport(deps: ApprovalsExportDeps, c: CallerContext, t: ApprovalsTarget, body: unknown): Promise<Outcome> {
   const { storage, config } = deps;
   // Refuse before anything is read or written: the reach's own rule.
@@ -173,6 +220,13 @@ export async function startApprovalsExport(deps: ApprovalsExportDeps, c: CallerC
   if (asked !== undefined && (typeof asked !== 'number' || !Number.isInteger(asked) || asked < 1 || asked > limit)) {
     return refuse(400, 'INVALID_INPUT', `max_rows is a whole number from 1 to ${limit}, the most rows one export holds on this node.`);
   }
+  // The operator may narrow the whole node's export to one organism; no other reach takes one here.
+  let narrowed: string | undefined;
+  if (b.organism_id !== undefined && b.organism_id !== null && b.organism_id !== '') {
+    if (t.reach !== 'node') return refuse(400, 'INVALID_INPUT', 'organism_id narrows the whole server\'s export only. An organism\'s own export has its own address.');
+    if (typeof b.organism_id !== 'string' || !await storage.getOrganism(b.organism_id)) return refuse(404, 'NOT_FOUND', 'Organism not found');
+    narrowed = b.organism_id;
+  }
 
   const ghii = c.ownerGhii;
   const slot = SLOT[t.reach];
@@ -184,7 +238,7 @@ export async function startApprovalsExport(deps: ApprovalsExportDeps, c: CallerC
   }
 
   const ask: ApprovalsExportAsk = {
-    reach: t.reach, ...(t.reach === 'organism' ? { organism: t.organism } : {}),
+    reach: t.reach, ...(t.reach === 'organism' ? { organism: t.organism } : narrowed ? { organism: narrowed } : {}),
     ...(from ? { from } : {}), ...(to ? { to } : {}),
     maxRows: typeof asked === 'number' ? asked : limit, lang: toLocale(b.lang),
   };
@@ -197,7 +251,7 @@ export async function startApprovalsExport(deps: ApprovalsExportDeps, c: CallerC
   // A finished export is replaced: its file goes now, not with the sweep.
   if (prior?.state === 'ready') await removeExportFolder(config, prior.folder);
   await enqueue(storage, config.nodeId, { ghii, id, at: job.requested_at });
-  if (t.reach === 'node') siemEmit('operator', { operator: ghii, actor: c.principal, act: 'approvals.export', ...(from ? { from } : {}), ...(to ? { to } : {}) });
+  if (t.reach === 'node') siemEmit('operator', { operator: ghii, actor: c.principal, act: 'approvals.export', ...(from ? { from } : {}), ...(to ? { to } : {}), ...(narrowed ? { organism: narrowed } : {}) });
   emitChange(EXPORT_DOMAIN, ghii);
   kickExports(deps);
   return {
