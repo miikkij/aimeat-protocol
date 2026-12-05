@@ -8,6 +8,8 @@
  *   admin pages take the shared components' look (Jouni, 2026-09-22), and only the operator menu
  *   keeps the admin's own.
  * @version-history
+ *   v2.1.0 — 2026-12-06 — when() writes the stamp in the reader's date format and time zone
+ *     (format.js dateTime); it showed the UTC hour of the ISO string.
  *   v2.0.0 — 2026-09-27 — The parts draw library components: Row is the Reading, Badge the status
  *     Mark (the type word keeps its tone by meaning: fine, attention, danger, off), StatsGrid the
  *     FigureStrip, Spinner the loading Note, ErrorBox the ErrorNote, DataTable the canonical table
@@ -43,7 +45,7 @@ import { Alert } from '/components/Alert.js';
 
 // Display formatters live in the shared /js/format.js; re-exported so the admin importers
 // (`import { num, dt, fmtUp, fmtBytes } from './shared.js'`) keep working.
-import { num, dt, day, fmtUp, fmtBytes, date as fmtDate } from '/js/format.js';
+import { num, dt, day, fmtUp, fmtBytes, date as fmtDate, dateTime as fmtDateTime } from '/js/format.js';
 export { num, dt, day, fmtUp, fmtBytes };
 
 /**
@@ -64,15 +66,16 @@ export function shortDate(iso) {
 }
 
 /**
- * "2026-09-08 16:51" from an ISO stamp, as a machine reading; '' for none.
+ * A stamp in a row of operational facts ("05.12.2026 klo 16.51", "05/12/2026, 16:51"); '' for none.
  *
- * Not `dt()`, which renders a date the way the reader's locale writes one. A stamp in a row of
- * operational facts is read beside a status code and a duration, and those are all machine
- * readings: sorting them by eye needs one shape whatever language the page is in.
+ * In the reader's own date format and time zone (/js/format.js dateTime), with every part numeric
+ * and two digits where the format allows, so the stamps in one list keep one width and sort by eye.
+ * It cut the ISO string until 2026-12-06, which showed the server's UTC hour as if it were the
+ * reader's: a Finnish operator read an event two hours earlier than it happened.
  */
 export function when(iso) {
   if (!iso) return '';
-  return String(iso).slice(0, 16).replace('T', ' ');
+  return fmtDateTime(iso, { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' });
 }
 
 /**

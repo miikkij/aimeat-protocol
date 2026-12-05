@@ -19,6 +19,7 @@
  *   default, that a caller can ask for the long one, and that `max` decides how many units appear.
  * @usage cd aimeat && pnpm exec vitest run test/unit/format-duration.test.ts
  * @version-history
+ *   v1.1.0 — 2026-12-06 — Finnish keeps a space between a number and its unit ("23 min").
  *   v1.0.0 — 2026-09-13 — Written with duration() itself.
  */
 
@@ -158,6 +159,12 @@ describe('a word is not a unit: which setting each formatter follows', () => {
         // rather than the exact CLDR spelling, which a future ICU may respell.
         expect(out).toContain('pv');
         expect(out).not.toMatch(/\dd\b/);
+    });
+
+    it('Finnish writes a unit apart from its number, as hoursMinutes does: "23 min", never "23min"', () => {
+        setUp();
+        expect(duration(23 * MINUTE)).toMatch(/^23\s\S+$/);
+        expect(duration(1 * HOUR + 23 * MINUTE)).not.toMatch(/\d[^\d\s]/);
     });
 
     it('and a date and a number keep following the REGIONAL FORMAT, which is the other half', () => {
