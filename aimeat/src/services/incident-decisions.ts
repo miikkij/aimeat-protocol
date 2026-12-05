@@ -13,6 +13,8 @@
  * @structure IncidentCaseResult · decideIncidentCase()
  * @usage const r = await decideIncidentCase(config, storage, { incidentId, name, resolution, by });
  * @version-history
+ *   v1.10.0 -- 2026-12-05 -- And of the incident of workspaces whose manifest was lost with their
+ *     creator's account: 'rebuild' (services/workspace/lost-workspaces.ts).
  *   v1.9.0 -- 2026-11-26 -- And of the incident of agent face copies in the memory of accounts that do
  *     not own the app: 'delete' moves the copies still stray to their accounts' bins
  *     (services/app/stray-agent-faces.ts; owner ruling 2026-11-26).
@@ -49,6 +51,7 @@ import { PLATFORM_FEE_INCIDENT_TYPE, uncountPlatformFeeRecord } from '../commerc
 import { ERASED_LOCK_INCIDENT_TYPE, pseudonymiseLockEntry } from './csm/erased-lock-holders.js';
 import { WRITE_ROLE_INCIDENT_TYPE, enforceHeldSpace, letMembersWriteHeldSpace } from './workspace/write-role-hold.js';
 import { STRAY_AGENT_FACES_INCIDENT_TYPE, deleteStrayAgentFaceCopies } from './app/stray-agent-faces.js';
+import { LOST_WORKSPACES_INCIDENT_TYPE, rebuildLostWorkspace } from './workspace/lost-workspaces.js';
 
 export type IncidentCaseResult =
   | { ok: true; data: Record<string, unknown> }
@@ -67,7 +70,8 @@ export async function decideIncidentCase(
     : type === SUBDOMAIN_SITE_ORIGIN_INCIDENT_TYPE ? serveAtAppAddressOnly
     : type === PLATFORM_FEE_INCIDENT_TYPE ? uncountPlatformFeeRecord
     : type === ERASED_LOCK_INCIDENT_TYPE ? pseudonymiseLockEntry
-    : type === STRAY_AGENT_FACES_INCIDENT_TYPE ? deleteStrayAgentFaceCopies : null;
+    : type === STRAY_AGENT_FACES_INCIDENT_TYPE ? deleteStrayAgentFaceCopies
+    : type === LOST_WORKSPACES_INCIDENT_TYPE ? rebuildLostWorkspace : null;
   if (actor) return decideIncidentEntry(config, storage, input, actor);
   // A workspace space members wrote before its writeRole held: 'enforce' applies it, 'keep' sets the
   // writeRole to "member" so the members keep writing (services/workspace/write-role-hold.ts).

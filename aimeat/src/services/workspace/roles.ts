@@ -36,6 +36,10 @@
  *   import { grantWorkspaceRole } from './roles.js';
  *   await grantWorkspaceRole(storage, config, { creatorGhii, orgId, ws, grantee, role, source, grantedBy });
  * @version-history
+ *   v1.2.0 -- 2026-12-05 -- The grants of a workspace the organism holds itself are filed under the
+ *     organism's own namespace: grant, revoke and list resolve the holder here (grantHolder), so every
+ *     caller keeps passing the creator's GHII, and a grant no longer goes with its creator's account
+ *     (services/organism/own-namespace.ts). POST /v1/consent gives no role on such a workspace.
  *   v1.1.1 -- 2026-11-08 -- The creator-only write refusal names aimeat_workspace_member_grant, the way an
  *     agent gives a member write (aimeat_consent_grant now takes role too).
  *   v1.1.0 -- 2026-11-08 -- The role is metadata.wsRole, never the purpose text: wsRoleOf for the
@@ -53,6 +57,7 @@ import type { Storage, ConsentRecord } from '../../storage/interface.js';
 import type { AimeatConfig } from '../../config.js';
 import { localAccountName, localAccountOf } from '../../utils/gaii.js';
 import { findWorkspaceRegistration } from './meta-read.js';
+import { isAnOrganismNamespace } from '../organism/own-namespace.js';
 
 export type WsRole = 'viewer' | 'contributor';
 /** Where a grant came from: a direct grant, an approved access request, or an organism invitation. */
@@ -118,8 +123,12 @@ export async function consentWsRole(
     };
   }
   if (!ws || !localPerson) return { ok: true, wsRole: null };
-  const creator = (await findWorkspaceRegistration(storage, ws[1], ws[2]))?.creator ?? null;
-  const byCreator = creator !== null && fileUnder === `${creator}@${nodeId}`;
+  const registration = await findWorkspaceRegistration(storage, ws[1], ws[2]);
+  const creator = registration?.creator ?? null;
+  // A workspace the organism holds keeps its roles under the organism, where a consent filed under
+  // an account is not read: its creator and admins give a role with the workspace-access grant.
+  const byCreator = creator !== null && fileUnder === `${creator}@${nodeId}`
+    && !isAnOrganismNamespace(registration!.record.ownerGaii);
   if (role === 'write' && !byCreator) {
     return {
       ok: false, status: 403, code: 'WRITE_NOT_SUPPORTED',
@@ -145,6 +154,17 @@ export function wsRecipient(nodeId: string, grantee: string): string {
   return `ghii:${granteeOwner(grantee)}@${nodeId}`;
 }
 
+/**
+ * The identity a workspace's role grants are filed under: the organism's own namespace when the
+ * organism holds the workspace, else `creatorGhii` as the caller named it. Every caller of the three
+ * functions below passes the creator's GHII, which was the holder of every workspace until
+ * 2026-12-05; the registry says where the grants are now.
+ */
+export async function grantHolder(storage: Storage, orgId: string, ws: string, creatorGhii: string): Promise<string> {
+  const reg = await findWorkspaceRegistration(storage, orgId, ws);
+  return reg && isAnOrganismNamespace(reg.record.ownerGaii) ? reg.record.ownerGaii : creatorGhii;
+}
+
 type RoleMeta = { source: WsGrantSource; grantedBy: string; grantedAt: string };
 export type WsMemberRole = { owner: string; role: WsRole } & Partial<RoleMeta>;
 
@@ -159,7 +179,8 @@ export async function grantWorkspaceRole(
   config: AimeatConfig,
   args: { creatorGhii: string; orgId: string; ws: string; grantee: string; role: WsRole; source: WsGrantSource; grantedBy: string },
 ): Promise<{ recipient: string; role: WsRole; owner: string }> {
-  const { creatorGhii, orgId, ws, grantee, role, source, grantedBy } = args;
+  const { orgId, ws, grantee, role, source, grantedBy } = args;
+  const creatorGhii = await grantHolder(storage, orgId, ws, args.creatorGhii);
   const recipient = wsRecipient(config.nodeId, grantee);
   const pattern = wsPattern(orgId, ws);
   const now = new Date().toISOString();
@@ -181,7 +202,8 @@ export async function revokeWorkspaceRole(
   config: AimeatConfig,
   args: { creatorGhii: string; orgId: string; ws: string; grantee: string },
 ): Promise<number> {
-  const { creatorGhii, orgId, ws, grantee } = args;
+  const { orgId, ws, grantee } = args;
+  const creatorGhii = await grantHolder(storage, orgId, ws, args.creatorGhii);
   const recipient = wsRecipient(config.nodeId, grantee);
   const pattern = wsPattern(orgId, ws);
   const now = new Date().toISOString();
@@ -201,7 +223,8 @@ export async function listWorkspaceMemberRoles(
   _config: AimeatConfig,
   args: { creatorGhii: string; orgId: string; ws: string },
 ): Promise<Map<string, WsMemberRole>> {
-  const { creatorGhii, orgId, ws } = args;
+  const { orgId, ws } = args;
+  const creatorGhii = await grantHolder(storage, orgId, ws, args.creatorGhii);
   const pattern = wsPattern(orgId, ws);
   const byOwner = new Map<string, WsMemberRole>();
   for (const c of await storage.listConsents(creatorGhii, { status: 'active' })) {

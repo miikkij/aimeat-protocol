@@ -17,10 +17,16 @@
  *   - WorkspaceManifest, WorkspaceRegistryEntry, WorkspaceRegistration
  *   - workspaceRegistrations() / findWorkspaceRegistration() — who created a workspace
  *   - pickWorkspaceMetaCopy() — which copy of a meta record counts
+ *   - readsAsWorkspaceCreator() — the read gates' test for the account that made the workspace
  *   - WorkspaceMetaReader / workspaceMetaReader() / readWorkspaceMetaRecord() — the one reader
  * @usage
  *   const rec = await readWorkspaceMetaRecord(storage, orgId, wsId, 'meta.manifest', config.nodeId);
  * @version-history
+ *   v1.3.0 — 2026-12-05 — The organism's own registration counts before every account's, and an
+ *     organism-held copy of a meta record counts when no account's copy does: a workspace whose
+ *     creator was erased or left is held by the organism (services/workspace/place-held.ts).
+ *     readsAsWorkspaceCreator(): the read gates' test for the account that made a workspace the
+ *     organism holds.
  *   v1.2.0 — 2026-12-05 — A workspace the organism registered itself (the registry copy under
  *     `organism:<id>`, services/organism/own-namespace.ts) takes the organism's own meta copies, and
  *     that registration counts first: no account's erasure removes it (NextGen 2026-12, feature 18).
@@ -32,7 +38,7 @@
  *     updateWorkspaceMeta can ask services/fenced-space.ts without an import cycle.
  */
 import type { Storage, MemoryRecord, ArchiveFilter } from '../../storage/interface.js';
-import { localAccountName } from '../../utils/gaii.js';
+import { localAccountName, localAccountOf, isSameOwner } from '../../utils/gaii.js';
 import { isOrganismNamespace } from '../organism/own-namespace.js';
 
 /** Does this space's data live in workspace memory keys (so reads must list them)? A missing
@@ -132,8 +138,10 @@ export async function workspaceRegistrations(
   };
   const localNode = opts.nodeId ?? null;
   const rank = async (r: WorkspaceRegistration): Promise<number> => {
-    // The organism's own registration: only the node writes that namespace, so it counts first.
-    if (isOrganismNamespace(r.record.ownerGaii, orgId)) return 0;
+    // The organism's own registration: only the node writes that namespace, so it counts before
+    // every account's copy, a manager's included. A workspace is registered there when it is made,
+    // and moved there when its creator's account is erased or the creator leaves.
+    if (isOrganismNamespace(r.record.ownerGaii, orgId)) return -1;
     if (localNode && nodeOf(r.record.ownerGaii) !== localNode) return 3;
     const role = await roleOf(r.record.ownerGaii);
     if (role === 'creator' || role === 'admin') return 0;
@@ -175,16 +183,16 @@ export async function pickWorkspaceMetaCopy(
   storage: Storage, orgId: string, copies: MemoryRecord[], nodeId: string,
   registration: WorkspaceRegistration | null, roles: Map<string, string | null> = new Map(),
 ): Promise<MemoryRecord | null> {
-  // A workspace the organism registered itself: its own copy counts, whoever else stored one.
-  if (registration && isOrganismNamespace(registration.record.ownerGaii, orgId)) {
-    const own = copies.filter(r => isOrganismNamespace(r.ownerGaii, orgId));
-    if (own.length) return own.sort(freshestFirst)[0];
-  }
   const local = copies.filter(r => nodeOf(r.ownerGaii) === nodeId);
-  if (registration) {
-    const creators = local.filter(r => bareOwnerOf(r.ownerGaii) === registration.creator);
-    if (creators.length) return creators.sort(freshestFirst)[0];
+  const creators = registration ? local.filter(r => bareOwnerOf(r.ownerGaii) === registration.creator) : [];
+  // A workspace the organism holds itself: the organism's copy counts, and beside it a copy the
+  // workspace's creator stored under their own name (the namespace rule lets the creator write the
+  // meta namespace through the memory write), the newest of them.
+  if (registration && isOrganismNamespace(registration.record.ownerGaii, orgId)) {
+    const held = [...copies.filter(r => isOrganismNamespace(r.ownerGaii, orgId)), ...creators];
+    if (held.length) return held.sort(freshestFirst)[0];
   }
+  if (creators.length) return creators.sort(freshestFirst)[0];
   const managers: MemoryRecord[] = [];
   for (const rec of local) {
     const name = bareOwnerOf(rec.ownerGaii);
@@ -195,7 +203,27 @@ export async function pickWorkspaceMetaCopy(
     const role = roles.get(name);
     if (role === 'creator' || role === 'admin') managers.push(rec);
   }
-  return managers.sort(freshestFirst)[0] ?? null;
+  if (managers.length) return managers.sort(freshestFirst)[0]!;
+  // No account's copy counts. A copy the organism holds does: only the node writes that namespace,
+  // and it holds a meta record there when the account whose copy counted was erased or left.
+  return copies.filter(r => isOrganismNamespace(r.ownerGaii, orgId)).sort(freshestFirst)[0] ?? null;
+}
+
+/**
+ * Does this caller read a workspace as the account that made it? True when the manifest copy that
+ * counts is the caller's own (or their agent's), and for a workspace the organism holds when the
+ * registry names the caller's account as its creator. A read gate asks this before the manifest's
+ * visibility and the role grants; membership is the gate's own question.
+ */
+export async function readsAsWorkspaceCreator(
+  storage: Storage, orgId: string, manRec: MemoryRecord, callerGaii: string,
+): Promise<boolean> {
+  if (manRec.ownerGaii === callerGaii || isSameOwner(manRec.ownerGaii, callerGaii)) return true;
+  if (!isOrganismNamespace(manRec.ownerGaii, orgId)) return false;
+  const account = localAccountOf(callerGaii);
+  const ws = /^organism\.[^.]+\.w\.([^.]+)\./.exec(manRec.key)?.[1];
+  if (!account || !ws) return false;
+  return (await findWorkspaceRegistration(storage, orgId, ws))?.creator === account;
 }
 
 /**

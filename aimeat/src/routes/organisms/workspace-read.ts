@@ -6,6 +6,8 @@
  *   OKF overviews, structure graphs, dangling-refs scan, structure timeline, content search, and the
  *   comments/threads endpoints. Extracted from src/routes/organisms.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-05 — `_writtenBy` of a copy the organism holds itself is the writer its tag names
+ *     (recordWriter): a member who left, or the erasure pseudonym of an erased account.
  *   2026-11-22 — ?format=md on the two overviews and ?format=txt on the instruction block set their
  *     text content type with res.set and nosniff before the body; res.type was not read as a content
  *     type by CodeQL's reflected-XSS query (alert 1832).
@@ -111,6 +113,7 @@ import { logger } from '../../utils/logger.js';
 import { readOpened } from '../../services/workspace/opened.js';
 import { organismMemberGate } from '../../services/organism-read/member.js';
 import { callerOf } from '../../middleware/caller.js';
+import { recordWriter } from '../../services/organism/own-namespace.js';
 
 export function registerOrganismWorkspaceReadRoutes(router: Router, config: AimeatConfig, storage: Storage): void {
   /* ── GET /v1/organisms/:id/workspace — Manifest-driven workspace read ──
@@ -237,8 +240,10 @@ export function registerOrganismWorkspaceReadRoutes(router: Router, config: Aime
         return {
           ...(v as Record<string, unknown>),
           // `_writtenBy`: the account that holds this copy (an agent's page is held in its owner's
-          // name; its record's generator names the agent), so a member reads who made a page.
-          _createdAt: rec.createdAt, _updatedAt: rec.updatedAt, _version: rec.version, _writtenBy: rec.ownerGaii,
+          // name; its record's generator names the agent), so a member reads who made a page. For a
+          // copy the organism holds itself, the writer its tag names: the member who left, or the
+          // erasure pseudonym of an erased account (services/organism/own-namespace.ts recordWriter).
+          _createdAt: rec.createdAt, _updatedAt: rec.updatedAt, _version: rec.version, _writtenBy: recordWriter(rec),
           ...(prov ? { _aiProvenance: prov.record, _aiProvenanceUrl: prov.recordUrl } : {}),
           // TARGET-082: an AI shown a warning-classified record is told so, on the record it reads.
           ...(warned ? { _classificationWarning: warned } : {}),

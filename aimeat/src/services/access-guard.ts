@@ -20,6 +20,9 @@
  *   });
  *   if (!r.allowed) { res.status(403)...; return; }
  * @version-history
+ *   v1.9.0 -- 2026-12-05 -- The workspace read gates admit the account the registry names as the
+ *     creator of a workspace the organism holds itself (readsAsWorkspaceCreator), and such a
+ *     workspace's grants need no issuing member (services/organism/own-namespace.ts).
  *   v1.8.1 -- 2026-11-28 -- An `organism:<id>` record is read by the organism only while its author is an
  *     active member (services/organism/visibility.ts v1.1.0).
  *   v1.8.0 -- 2026-11-13 -- The workspace read gate (isOrgManager, canReadWorkspace, decideWorkspaceRead,
@@ -62,9 +65,11 @@ import type { Storage, OrganismRecord, MemoryRecord } from '../storage/interface
 import type { AimeatConfig } from '../config.js';
 import { checkConsentForRead, auditDataAccess } from './consent.js';
 import { isKeyShared } from './group-shares.js';
-import { parseGaiiLoose, localAccountOf, currentNodeId, isSameOwner, isGEAI, localAccountName } from '../utils/gaii.js';
+import { parseGaiiLoose, localAccountOf, currentNodeId, isGEAI, localAccountName } from '../utils/gaii.js';
 import { ecoMayReadKey } from './ecosystem/access.js';
 import { readWorkspaceMetaRecord } from './workspace/meta.js';
+import { readsAsWorkspaceCreator } from './workspace/meta-read.js';
+import { isOrganismNamespace } from './organism/own-namespace.js';
 import { agentBarred } from './organism/agent-access.js';
 import { isOrganismVisibilityWord } from '../utils/visibility-words.js';
 import { organismVisibilityAdmits } from './organism/visibility.js';
@@ -331,7 +336,9 @@ export async function decideWorkspaceRead(
   if (!manRec) return no(true, manager, null);
   const manKey = manRec.key;
   let allowed: boolean;
-  if (manager || manRec.ownerGaii === callerGaii || isSameOwner(manRec.ownerGaii, callerGaii)) {
+  // The account that made the workspace reads it: its own manifest copy, or for a workspace the
+  // organism holds, the creator the registry names (readsAsWorkspaceCreator).
+  if (manager || await readsAsWorkspaceCreator(storage, organism.id, manRec, callerGaii)) {
     allowed = true;
   } else {
     const decision = await authorizeRead(storage, config, {
@@ -374,12 +381,15 @@ export async function canReadWorkspaceRecords(
   if (await canReadWorkspace(storage, config, organism, callerSub, callerOwner, callerGaii, ws)) return true;
   const manRec = await readWorkspaceMetaRecord(storage, organism.id, ws, 'meta.manifest', config.nodeId);
   // The manifest's own owner is its creator, who reads only as an active member (above).
-  if (!manRec || manRec.ownerGaii === callerGaii || isSameOwner(manRec.ownerGaii, callerGaii)) return false;
+  if (!manRec || await readsAsWorkspaceCreator(storage, organism.id, manRec, callerGaii)) return false;
   // A grant opens these routes to a non-member only while the account that issued it, the owner of
   // the manifest copy that counts, is an active member: a creator removed or banned from the
-  // organism no longer lets anyone in (ruled by the developer on 2026-10-25).
-  const issuer = await storage.getMembership(organism.id, localAccountName(manRec.ownerGaii));
-  if (!issuer || issuer.status !== 'active') return false;
+  // organism no longer lets anyone in (ruled by the developer on 2026-10-25). A workspace the
+  // organism holds itself has no such account: its grants are the organism's and stay in force.
+  if (!isOrganismNamespace(manRec.ownerGaii, organism.id)) {
+    const issuer = await storage.getMembership(organism.id, localAccountName(manRec.ownerGaii));
+    if (!issuer || issuer.status !== 'active') return false;
+  }
   const decision = await authorizeRead(storage, config, {
     ownerGaii: manRec.ownerGaii, accessorGaii: callerGaii, resourceKey: manRec.key,
     visibility: manRec.visibility, groupId: manRec.groupId, action: 'read',

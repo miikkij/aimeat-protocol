@@ -18,6 +18,9 @@
  *   - _access (request/list/decide) + _member_grant / _member_revoke / _members (creator-managed roles)
  * @usage import { registerWorkspaceTools } from './workspaces.js';
  * @version-history
+ *   2026-12-06 — aimeat_workspace_object_delete also removes the copies the organism holds itself
+ *     when the caller is an organism owner or admin or the workspace's creator
+ *     (services/workspace/place-held.ts managesPlaceHeld), in its rows check and in the delete.
  *   2026-12-06 — _revert_to_draft reopens a record stored only under its bare key, and its refusal names both keys.
  *   2026-12-05 — _revert_to_draft and _object_delete refuse a workspace workflow's record and name the workflow tool (services/workspace/workflow-space.ts).
  *   2026-12-03 — Reopening a record meets the workspace's agent policy (services/organism/agent-policy.ts).
@@ -236,6 +239,7 @@ import { updateOrganismStructure } from '../services/structure/snapshot.js';
 import { workspaceTarget } from '../services/classification/containers.js';
 import { classifyContainerAfterWrite } from '../services/classify-on-write.js';
 import { writeWorkspaceRecord, deleteWorkspaceInstance, workspaceInstanceHasRows } from '../services/workspace/write.js';
+import { managesPlaceHeld } from '../services/workspace/place-held.js';
 import { workspaceCallerOf, readWorkspaceOp, writeWorkspaceDraftsOp, publishWorkspaceOp, type WorkspaceOpsCaller } from '../services/workspace/tool-ops.js';
 import { grantWorkspaceRole, revokeWorkspaceRole as revokeWsRoleSvc, type WsRole } from '../services/workspace/roles.js';
 import { registerWorkspaceMemberTools } from './workspace-members.js';
@@ -651,7 +655,9 @@ export function registerWorkspaceTools(
             const delGuard = await checkDeleteGuard(`${base}.latest`, storage);
             if (!delGuard.valid) return fail('Delete refused: ' + (delGuard.errors?.[0]?.message ?? 'append-only namespace'));
             // Nothing to delete is the answer before the team gate below, so no lead is asked about it.
-            if (!(await workspaceInstanceHasRows(storage, { base, callerGhii: ownerGhii }))) {
+            // A manager also removes the copies the organism holds (services/workspace/place-held.ts).
+            const placeManager = await managesPlaceHeld(storage, organism_id, ws, delCaller.ownerName);
+            if (!(await workspaceInstanceHasRows(storage, { base, callerGhii: ownerGhii, manager: placeManager }))) {
                 return fail(`Nothing to delete at ${base} (no record/draft/latest/version).`);
             }
             // An AI's delete in a team's workspaces waits for a lead (services/team/action-gate.ts, T7).
@@ -660,7 +666,9 @@ export function registerWorkspaceTools(
             // The whole instance — the bare key plus `.draft` / `.latest` / every `.version.N`, own
             // and same-owner only — through services/workspace/write.ts, which is the predicate the
             // batched REST delete applies too.
-            const deleted = await deleteWorkspaceInstance(storage, { base, callerGhii: ownerGhii });
+            const deleted = await deleteWorkspaceInstance(storage, {
+                base, callerGhii: ownerGhii, manager: placeManager,
+            });
             if (deleted === 0) return fail(`Nothing to delete at ${base} (no record/draft/latest/version).`);
             // Take the id out of the document space's section index: services/workspace/member-changes.ts,
             // which writes the index that counts and keeps its owner. This wrote the index under the

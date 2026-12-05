@@ -30,6 +30,9 @@
  *   if (refusal) return { ok: false, ...refusal };
  *   const shown = await organismReadableRecords({ storage, config }, callerContext, records);
  * @version-history
+ *   2026-12-05 — The contributor grant is read where the workspace's grants are filed: under the
+ *     organism's own namespace for a workspace the organism holds itself (workspaceHolder,
+ *     services/organism/own-namespace.ts), so a member's write role outlives the creator's account.
  *   2026-12-03 — A write whose code path passes `opts.act` meets the organism's and the workspace's
  *     agent policy last (services/organism/agent-policy.ts): an agent's act that the policy holds is
  *     refused with AGENT_APPROVAL_REQUIRED and an approval is filed. A probe passes no act and files
@@ -104,6 +107,7 @@ import { agentAccessOf, agentBarred, agentBarredMessage, attachedAsParticipant, 
 import { isOwnerInPerson, parseGaiiLoose } from '../../utils/gaii.js';
 import { fencedSpaceRefusal, type ManifestWrite } from '../fenced-space.js';
 import { wsRoleOf } from '../workspace/roles.js';
+import { workspaceHolder } from './own-namespace.js';
 import type { CallerContext } from '../caller-context.js';
 import { readWorkspaceMetaRecord } from '../workspace/meta-read.js';
 import { gatePolicyFromManifest, loosensPolicy } from '../gate-policy.js';
@@ -256,8 +260,13 @@ export async function checkOrganismNamespaceAccess(
     // a meta key.
     const isWsContentWrite = wsId !== null && mode === 'write' && !isWsMetaWrite && !isOwnMemberNamespace;
     let wsCreator: string | null = null;
+    let wsGrantHolder: string | null = null;
     if (wsId && (!isHumanOwnerSession || isWsContentWrite || (isWsMetaWrite && !isOrgManager))) {
-        wsCreator = (await findWorkspaceRegistration(storage, organismId, wsId))?.creator ?? null;
+        const registration = await findWorkspaceRegistration(storage, organismId, wsId);
+        wsCreator = registration?.creator ?? null;
+        // Where the workspace's grants are filed: under the organism for a workspace the organism
+        // holds itself, else under its creator (services/organism/own-namespace.ts).
+        if (registration) wsGrantHolder = workspaceHolder(registration.record.ownerGaii, registration.creator, config.nodeId);
     }
     // The workspace's own creator holds every right in it, and an agent of theirs is that creator's
     // tool, so neither consents to itself. Every other member, in person or through an agent, holds
@@ -277,8 +286,8 @@ export async function checkOrganismNamespaceAccess(
             // The role is the one the node stamped (wsRoleOf), never the purpose a person typed: a
             // purpose of `workspace-contributor` gave write access until 2026-11-08. A grant past
             // its end date writes nothing, even before the expiry job marks it.
-            if (wsCreator) {
-                const creatorGhii = `${wsCreator}@${config.nodeId}`;
+            if (wsGrantHolder) {
+                const creatorGhii = wsGrantHolder;
                 const recipient = `ghii:${caller.owner}@${config.nodeId}`;
                 const pattern = `organism.${organismId}.w.${wsId}.**`;
                 const nowIso = new Date().toISOString();

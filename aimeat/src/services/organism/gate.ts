@@ -17,6 +17,9 @@
  *   2026-12-06 — draftedInstances and reopenRefusal: whether a publish or a reopen can happen, from one
  *     value-free key read, so those paths file no approval for an act that can only be refused
  *     (wish-a-publish-with-no-draft-is-refused-before-the-node-files-an-).
+ *   2026-12-05 — canReadWsManifest asks readsAsWorkspaceCreator, and findWsEntry answers the
+ *     registry copy's holder, so a workspace the organism holds itself is read by the account that
+ *     made it and its grants are found under the organism (services/organism/own-namespace.ts).
  *   2026-12-05 — The decision log's trim copies each row to its month's archive before deleting it
  *     (services/organism/decision-archive.ts), and drops archive months past organismDecisionArchiveMonths.
  *   2026-12-01 — publishDraft and publishDraftsBatch raise the memory bands (80% and 95%) for the principals
@@ -128,7 +131,8 @@ import { verifyShareToken, shareTokenVersionOf } from '../share/token.js';
 import { emitMemoryWritten } from '../event-bus.js';
 import { normalizeDocValueImages, scopeDocImagesToWorkspace } from '../doc-images.js';
 import { scopeRecordFilesToWorkspace } from '../record-files.js';
-import { isSameOwner, isGEAI, localAccountName } from '../../utils/gaii.js';
+import { isGEAI, localAccountName } from '../../utils/gaii.js';
+import { readsAsWorkspaceCreator } from '../workspace/meta-read.js';
 import { isNodeAccount } from '../audience.js';
 import { authorizeRead } from '../access-guard.js';
 import { ecoMayReadKey } from '../ecosystem/access.js';
@@ -632,7 +636,8 @@ export function createOrganismGate(config: AimeatConfig, storage: Storage) {
   const canReadWsManifest = async (callerGaii: string, manKey: string, man: MemoryRecord | null): Promise<boolean> => {
     if (!man) return false;
     let allowed: boolean;
-    if (man.ownerGaii === callerGaii || isSameOwner(man.ownerGaii, callerGaii)) {
+    const orgOfKey = /^organism\.([^.]+)\./.exec(manKey)?.[1] ?? '';
+    if (await readsAsWorkspaceCreator(storage, orgOfKey, man, callerGaii)) {
       allowed = true;
     } else {
       const d = await authorizeRead(storage, config, { ownerGaii: man.ownerGaii, accessorGaii: callerGaii, resourceKey: man.key, visibility: man.visibility, groupId: man.groupId, action: 'read' });

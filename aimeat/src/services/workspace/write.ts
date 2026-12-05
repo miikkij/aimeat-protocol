@@ -37,8 +37,12 @@
  *   const prev = await findWorkspaceRecord(storage, key);
  *   await writeWorkspaceRecord({ storage, config }, { key, value, owner: ownerGhii, prev });
  * @version-history
+ *   2026-12-06 — deleteWorkspaceInstance and workspaceInstanceHasRows take `manager`: an organism owner
+ *     or admin, or the workspace's creator, also removes the copies the organism holds, which belong to
+ *     no account (services/organism/own-namespace.ts); isInstanceRowOf answers for both.
  *   2026-12-06 — workspaceInstanceHasRows: whether deleteWorkspaceInstance has a row to remove, asked before
  *     the team approval gate (wish-a-publish-with-no-draft-is-refused-before-the-node-files-an-).
+ *   2026-12-05 — A write over a copy the organism holds drops that copy's writer tag.
  *   2026-11-20 — afterMemoryWrite gets the value's size, for the value signals (services/value/signal-buffer.ts).
  *   2026-11-04 — requireCas() deleted: setMemoryIfVersion and createMemoryIfAbsent are required on
  *     Storage, so the guarded write calls them directly (codebase analysis 2026-11-03, item D-e).
@@ -66,6 +70,7 @@ import { isSameOwner } from '../../utils/gaii.js';
 import { classifyAfterWrite } from '../classify-on-write.js';
 import { workspaceDocOfKey, sharedProfilePrefixOf, systemOwnerOf } from '../content/shared-profile-key.js';
 import { dropWorkspaceRiskEntry } from '../content/risk-keys.js';
+import { withoutWriterTag, isAnOrganismNamespace } from '../organism/own-namespace.js';
 
 export interface WorkspaceWriteDeps {
     storage: Storage;
@@ -159,7 +164,9 @@ export async function writeWorkspaceRecord(
         ownerGaii: input.owner,
         value: input.value,
         visibility: prev?.visibility ?? 'private',
-        tags: prev?.tags ?? [],
+        // Without the writer tag of a copy the organism held: this write has its own writer, the
+        // holder it lands under (services/organism/own-namespace.ts).
+        tags: withoutWriterTag(prev?.tags),
         ttlHours: null,
         ...(input.aiProvenanceId ? { aiProvenanceId: input.aiProvenanceId } : {}),
         version: prev ? prev.version + 1 : 1,
@@ -210,13 +217,13 @@ export async function writeWorkspaceRecord(
  */
 export async function deleteWorkspaceInstance(
     storage: Storage,
-    args: { base: string; callerGhii: string },
+    args: { base: string; callerGhii: string; manager?: boolean },
 ): Promise<number> {
     const { base, callerGhii } = args;
     const { items } = await storage.listAllMemory({ prefix: base, limit: 5000 });
     let deleted = 0;
     for (const r of items) {
-        if (isInstanceRowOf(base, callerGhii, r) && await storage.deleteMemory(r.ownerGaii, r.key)) deleted++;
+        if (isInstanceRowOf(base, callerGhii, r, args.manager === true) && await storage.deleteMemory(r.ownerGaii, r.key)) deleted++;
     }
     if (deleted) await dropSharedFingerprint(storage, callerGhii.slice(callerGhii.lastIndexOf('@') + 1), base);
     return deleted;
@@ -224,10 +231,12 @@ export async function deleteWorkspaceInstance(
 
 /** A row deleteWorkspaceInstance removes: this exact id (never a sibling such as `${base}0`), in one
  *  of its roles (the bare key, `.draft`, `.latest`, `.version.N`), owned by the caller or one of
- *  their own agents. */
-function isInstanceRowOf(base: string, callerGhii: string, r: { ownerGaii: string; key: string }): boolean {
+ *  their own agents. A copy the organism holds belongs to no member: with `manager` (an organism owner
+ *  or admin, or the workspace's creator, services/workspace/place-held.ts managesPlaceHeld) it is one too. */
+function isInstanceRowOf(base: string, callerGhii: string, r: { ownerGaii: string; key: string }, manager = false): boolean {
     if (r.key !== base && !r.key.startsWith(`${base}.`)) return false;              // exclude sibling ids
-    if (r.ownerGaii !== callerGhii && !isSameOwner(r.ownerGaii, callerGhii)) return false;
+    const placeHeld = manager && isAnOrganismNamespace(r.ownerGaii);
+    if (!placeHeld && r.ownerGaii !== callerGhii && !isSameOwner(r.ownerGaii, callerGhii)) return false;
     const role = r.key === base ? '' : r.key.slice(base.length + 1);                // '' = the bare key
     return role === '' || role === 'draft' || role === 'latest' || /^version\.\d+$/.test(role);
 }
@@ -238,8 +247,8 @@ function isInstanceRowOf(base: string, callerGhii: string, r: { ownerGaii: strin
  * sees every row the value read sees (and rows past their time limit too), so false here means the
  * delete would remove nothing: a caller that gets false answers so and stops.
  */
-export async function workspaceInstanceHasRows(storage: Storage, args: { base: string; callerGhii: string }): Promise<boolean> {
-    return (await storage.listMemoryKeysByPrefix(args.base)).some(r => isInstanceRowOf(args.base, args.callerGhii, r));
+export async function workspaceInstanceHasRows(storage: Storage, args: { base: string; callerGhii: string; manager?: boolean }): Promise<boolean> {
+    return (await storage.listMemoryKeysByPrefix(args.base)).some(r => isInstanceRowOf(args.base, args.callerGhii, r, args.manager === true));
 }
 
 /**

@@ -22,6 +22,9 @@
  *   less a reserve, and the operator's limit on all waiting exports together.
  * @structure exportPlanFor · startExportFor · exportStatusFor · cancelExportFor · resolveDownload
  * @version-history
+ *   v1.2.0 — 2026-12-05 — The plan answers `stays_after_erasure`: per shared place, how many
+ *     workspaces, documents, records and comments of this account an erasure would leave there
+ *     (services/workspace/place-held.ts countPlaceContent).
  *   v1.1.0 — 2026-12-05 — resolveDownload serves an approvals export's file too (the job id's prefix
  *     names the account's slot; services/approvals-export/).
  *   v1.0.1 — 2026-11-28 — The caller refusal asks c.anonymous, which covers the minted anonymous token (secaudit2026nov26).
@@ -40,6 +43,7 @@ import { changeExportJob, claimExportJob, dequeue, enqueue, readExportJob, readQ
 import { accountFolderName, exportDiskUse, freeDiskBytes, notThere, removeExportFolder, volumePath } from './folders.js';
 import { cancelRunning, kickExports, EXPORT_DOMAIN } from './runner.js';
 import { emitChange } from '../event-bus.js';
+import { countPlaceContent, departingIdentities } from '../workspace/place-held.js';
 
 export interface ExportDeps { storage: Storage; config: AimeatConfig }
 type Outcome = { ok: true; status?: number; data: Record<string, unknown> } | { ok: false; status: number; code: string; message: string };
@@ -114,6 +118,12 @@ export async function exportPlanFor(deps: ExportDeps, c: CallerContext, name: st
       current: await jobView(deps, await readExportJob(deps.storage, a.ghii), a.links),
       file_mb: deps.config.exportVolumeMb, keep_days: deps.config.exportKeepDays,
       one_at_a_time: 'The node writes one export at a time; another waits in the queue.',
+      // What an erasure of this account would leave where: the person reads it here, where they
+      // take their data out before they go (services/workspace/place-held.ts).
+      stays_after_erasure: {
+        places: await countPlaceContent(deps, await departingIdentities(deps.storage, deps.config.nodeId, a.name)),
+        what: 'What this account wrote into the workspaces of shared places belongs to those places: an erasure of the account keeps it there, and the place shows "former member" in place of the name. Delete beforehand the documents and records that should go; everything outside shared places is erased with the account.',
+      },
     },
   };
 }

@@ -23,6 +23,11 @@
  * @structure eraseOwner(storage, nodeId, name, config) → { agentsDeleted, deletionLog }
  * @usage const { deletionLog } = await eraseOwner(storage, config.nodeId, name, config);
  * @version-history
+ *   2026-12-05 — What the person wrote into shared places stays (step 1b, services/workspace/
+ *     place-held.ts): the rows they hold in an organism's key space move to the organism's own
+ *     namespace before any delete, with the pseudonym in place of their name. The erasure deleted a
+ *     workspace's manifest and registry entry with its creator's account, and the workspace stopped
+ *     opening for every member. The step is not tolerant: when it fails, the erasure rolls back.
  *   2026-12-05 — Step organism_groups: the person's name leaves the hand-kept members of the groups of
  *     the organisms they were in and every directory group an SSO connection pushed
  *     (organism/groups-erasure.ts), so the next holder of the name is in none of them.
@@ -212,6 +217,7 @@ import { removeDomainsOfOwner } from '../app-domains/remove-all.js';
 import { forgetPerson } from '../operator-services/ledger.js';
 import { announceOperatorServices } from '../operator-services/events.js';
 import { forgetAccountInGroups } from '../organism/groups-erasure.js';
+import { departingIdentities, movePlaceContent, scrubPlaceWriter } from '../workspace/place-held.js';
 
 export interface OwnerErasureResult {
   agentsDeleted: number;
@@ -306,6 +312,25 @@ export async function eraseOwner(storage: Storage, nodeId: string, name: string,
     // with a ledger line, for the person's own identity as well as their agents', and finished work
     // stays for the other side under the erasure's pseudonym.
     for (const agent of agents) evictAgentTelemetry(agent.gaii);
+
+    // 1b. What the person wrote into shared places stays there. Every row they hold in an organism's
+    // key space (`organism.<id>.…`: a workspace's manifest and registry entry, documents, records,
+    // comments) moves to the organism's own namespace, their name inside it becomes the pseudonym,
+    // and the workspace role grants they held as a workspace's creator are filed under the organism
+    // (services/workspace/place-held.ts). Before every delete below, which goes by the holder.
+    // NOT a tolerant step, on purpose: when the move fails, the deletes that follow would take the
+    // other members' workspace with the account, so the whole erasure stops and rolls back, and the
+    // account is still there to erase again.
+    const departing = await departingIdentities(storage, nodeId, name);
+    const memberOf = new Set<string>();
+    for (const spelling of [name, ghii]) {
+      for (const m of await storage.listMembershipsByGhii(spelling)) memberOf.add(m.organismId);
+    }
+    const kept = await movePlaceContent({ storage, config }, departing, { organismIds: [...memberOf], pseudonym: logPseudonym });
+    const renamed = await scrubPlaceWriter({ storage, config }, departing, logPseudonym);
+    if (kept.rows || kept.workspaces || renamed) {
+      deletionLog.push(`place_content_kept:${kept.rows + renamed},place_workspaces_kept:${kept.workspaces}`);
+    }
 
     // 2. GHII-level data the per-identity cascade does not reach.
     await step('ghii_memory', async () => { await storage.deleteAllMemory(ghii); return 'ghii_memory'; }, deletionLog, storage);

@@ -15,6 +15,7 @@
  *   held by `pnpm check:storage-file-parity`.
  * @usage new SqliteStorage(dbPath) — dbPath may be ':memory:' or a file path.
  * @version-history
+ *   2026-12-05 — memoryHolderMethods bound (reassignMemoryOwner; no new table).
  *   2026-12-05 — quoteMethods bound (finance_quotes; schema-quotes.ts).
  *   2026-12-04 — packageDistributionMethods bound (package_distribution_*; schema-package-distribution.ts).
  *   2026-12-01 — appDomainMethods bound (app_domains; schema-app-domains.ts).
@@ -123,6 +124,7 @@ import { memoryMethods } from './methods/memory.js';
 import { memoryTallyMethods } from './methods/memory-tally.js';
 import { valueMethods } from './methods/value.js';
 import { memoryShapeMethods } from './methods/memory-shape.js';
+import { memoryHolderMethods } from './methods/memory-holder.js';
 import { moderationMethods } from './methods/moderation.js';
 import { nodeExtEscrowMethods } from './methods/node-ext-escrow.js';
 import { nodeInfraMethods } from './methods/node-infra.js';
@@ -346,6 +348,7 @@ Object.assign(
   memoryTallyMethods,
   valueMethods,
   memoryShapeMethods,
+  memoryHolderMethods,
   moderationMethods,
   nodeExtEscrowMethods,
   nodeInfraMethods,

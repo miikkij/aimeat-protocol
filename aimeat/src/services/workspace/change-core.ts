@@ -30,6 +30,8 @@
  *   const standing = await workspaceStanding(deps, caller, orgId, ws);
  *   if (isRefusal(standing)) return standing;
  * @version-history
+ *   2026-12-05 — A space's schema lock is held where the workspace is held: by the organism's own
+ *     namespace for a workspace the organism holds itself (services/organism/own-namespace.ts).
  *   2026-11-10 — workspaceStanding refuses an attached agent only when its owner is not an active
  *     member (attachedAsParticipant takes the membership); an active member's attached agent stands
  *     where its owner stands.
@@ -60,6 +62,7 @@ import { readStoredSections, type Section } from './sections.js';
 import { recordRowAt } from './record-key.js';
 import { attachedAsParticipant } from '../organism/agent-access.js';
 import { fenceChangeRefusal } from '../fenced-space.js';
+import { workspaceHolder } from '../organism/own-namespace.js';
 
 /**
  * Who is asking, in the terms the rules decide on. `principal` is the full identity (GHII or GAII).
@@ -261,7 +264,7 @@ export async function applySpaces(
     for (const ns of addedNs) {
         const schema = request.schemas[ns];
         if (!schema || await storage.getSchema(`${root}.${ns}`, 'prefix')) continue;
-        await storage.setSchema({ keyPattern: `${root}.${ns}`, applyTo: 'prefix', schemaJson: schema, schemaMode: 'strict', lockedBy: `${standing.creator}@${config.nodeId}`, setAt: now, updatedAt: now });
+        await storage.setSchema({ keyPattern: `${root}.${ns}`, applyTo: 'prefix', schemaJson: schema, schemaMode: 'strict', lockedBy: workspaceHolder(standing.registrarGaii, standing.creator, config.nodeId), setAt: now, updatedAt: now });
     }
     await writeWorkspaceMetaRecord(storage, `${root}.meta.manifest`, man.ownerGaii, manifestValue, man);
     return { added: union.added, skipped: union.skipped };

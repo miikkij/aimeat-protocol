@@ -1,0 +1,453 @@
+/**
+ * @file src/services/workspace/place-held.ts
+ * @author Jouni Miikki
+ * SPDX-License-Identifier: MIT
+ * @description What a member wrote into an organism's memory becomes the organism's own when the
+ *   member's account is erased or the member leaves. A memory row is held by the identity that wrote
+ *   it, and both the account erasure and every later delete go by that identity, so the content of a
+ *   shared workspace went with its writer: the documents a person wrote, and for the person who
+ *   registered a workspace its manifest and registry entry, after which the workspace stopped
+ *   opening for every member (incident of 2026-12-05).
+ *
+ *   TWO KINDS OF RECORD, told apart by the KEY, never by the visibility (ruled by the developer on
+ *   2026-12-05):
+ *     (a) a record whose key lies in an organism's key space, `organism.<id>.…`: the organism's.
+ *         It moves to the organism's own namespace (`organism:<id>`,
+ *         services/organism/own-namespace.ts) and stays.
+ *     (b) a record under any other key that its holder made visible to an organism (visibility
+ *         `organism:<id>`): the person's. Nothing here touches it; it stops showing when its author
+ *         leaves (services/organism/visibility.ts authorStillMember) and goes with the account.
+ *   Inside the organism's key space two families stay the person's, because the key itself names
+ *   the account: `organism.<id>.member.<account>.…` (the member's own area) and
+ *   `organism.<id>.w.<ws>.access.request.<account>` (their request for access). placeKeyOf()
+ *   answers null for both, and they go with the account.
+ *
+ *   A META RECORD MOVES ONLY WHEN THE DEPARTING COPY IS THE ONE THAT COUNTS. A meta key can be
+ *   stored under several identities, and the readers pick one (services/workspace/meta-read.ts
+ *   pickWorkspaceMetaCopy; services/organism/record-helpers.ts readOrganismMetaValue). A copy that
+ *   counted for nothing must not start to count by being moved, so it is left where it is.
+ *
+ *   THE NAME DOES NOT STAY. An account name is released for reuse after an erasure. At an erasure
+ *   the writer tag of every moved row, the creator named by a registry entry and the identity
+ *   fields inside the moved values take the erasure's pseudonym (storage/erased-party.ts); the text
+ *   stays. At a departure the account lives on: the rows keep the member's identity as their writer,
+ *   and the registry entry's creator takes a pseudonym, so the member who returns holds no creator's
+ *   rights through a workspace the organism now holds.
+ * @structure Departing · departingIdentities · placeKeyOf · scrubIdentities · movePlaceContent ·
+ *   placeKeepsDepartedContent · scrubPlaceWriter · countPlaceContent · managesPlaceHeld
+ * @usage await movePlaceContent({ storage, config }, who, { pseudonym });   // inside the erasure's transaction
+ *   await movePlaceContent({ storage, config }, who, { organismIds: [organism.id] });   // a departure
+ * @version-history
+ *   v1.0.0 — 2026-12-05 — Initial (a workspace and its content stay when the writer's account is
+ *     erased or the writer leaves).
+ */
+import { randomUUID } from 'node:crypto';
+import type { AimeatConfig } from '../../config.js';
+import type { Storage, MemoryRecord, ConsentRecord } from '../../storage/interface.js';
+import type { MemoryMetaRow } from '../../storage/repositories/memory.repository.js';
+import { erasedPartyPseudonym } from '../../storage/erased-party.js';
+import { localAccountOf } from '../../utils/gaii.js';
+import { logger } from '../../utils/logger.js';
+import { updateRecord, UNCHANGED } from '../record-cas.js';
+import {
+  organismNamespace, isOrganismNamespace, isAnOrganismNamespace, writtenByTag, withoutWriterTag, workspaceHolder,
+} from '../organism/own-namespace.js';
+import {
+  workspaceRegistrations, workspaceMetaReader, findWorkspaceRegistration, readWorkspaceMetaRecord,
+  type WorkspaceRegistration, type WorkspaceRegistryEntry,
+} from './meta-read.js';
+import { isNodeReservedPart } from './record-key.js';
+import { wsPattern, wsRoleOf } from './roles.js';
+
+type Deps = { storage: Storage; config: AimeatConfig };
+
+/** The account that is erased or leaves: its name, its GHII and every identity that holds rows for it. */
+export interface Departing { name: string; ghii: string; identities: string[] }
+
+/** The identities one account holds memory rows under: its GHII, its agents and its ecosystem apps. */
+export async function departingIdentities(storage: Storage, nodeId: string, name: string): Promise<Departing> {
+  const ghii = `${name}@${nodeId}`;
+  const agents = await storage.getAgentsByOwner(name);
+  const apps = await storage.getEcosystemAppsByOwner(name);
+  return { name, ghii, identities: [...new Set([ghii, ...agents.map(a => a.gaii), ...apps.map(a => a.geai)])] };
+}
+
+/** Where a key lies in an organism's key space. */
+export interface PlaceKey { organismId: string; ws: string | null; rel: string }
+
+/**
+ * The organism a key belongs to, or null: a key outside every organism's key space, and the two
+ * families inside it that stay the person's own (see the header).
+ */
+export function placeKeyOf(key: string): PlaceKey | null {
+  const m = /^organism\.([^.]+)\.(.+)$/.exec(key);
+  if (!m) return null;
+  const organismId = m[1]!;
+  const inWs = /^w\.([^.]+)\.(.+)$/.exec(m[2]!);
+  if (inWs) {
+    if (inWs[2]!.startsWith('access.request.')) return null;
+    return { organismId, ws: inWs[1]!, rel: inWs[2]! };
+  }
+  if (m[2]!.startsWith('member.')) return null;
+  return { organismId, ws: null, rel: m[2]! };
+}
+
+/** Organism-level records the node keeps one of, beside the parts record-key.ts names. */
+const ORGANISM_SINGLE_META: ReadonlySet<string> = new Set(['team', 'ai-literacy', 'directive', 'directives', 'valuereport', 'handover']);
+
+/**
+ * A meta record the node keeps ONE of, which several identities can each hold a copy of (the
+ * manifest, the readme, the share record, the config with the gates). A comment, a decision log
+ * entry and a record of a space declared under `meta.` each have a key of their own: content.
+ */
+function isCompetingMeta(place: PlaceKey): boolean {
+  if (!place.rel.startsWith('meta.') || place.rel.startsWith('meta.comments.')) return false;
+  if (isNodeReservedPart(place.rel)) return true;
+  return place.ws === null && ORGANISM_SINGLE_META.has(place.rel.split('.')[1] ?? '');
+}
+
+interface HeldRow { identity: string; meta: MemoryMetaRow; place: PlaceKey }
+
+const registryKeyOf = (orgId: string): string => `organism.${orgId}.meta.workspaces`;
+const registryOf = (v: unknown): { workspaces: WorkspaceRegistryEntry[] } =>
+  ({ workspaces: ((v as { workspaces?: WorkspaceRegistryEntry[] } | undefined)?.workspaces) ?? [] });
+const registryWrite = {
+  tag: 'workspaces',
+  tags: (prev: MemoryRecord | null) => prev?.tags ?? [],
+  visibility: (prev: MemoryRecord | null) => prev?.visibility ?? 'private' as const,
+};
+
+/** Every row the departing identities hold in an organism's key space, by organism. */
+async function heldRows(storage: Storage, who: Departing, only: Set<string> | null): Promise<Map<string, HeldRow[]>> {
+  const out = new Map<string, HeldRow[]>();
+  for (const identity of who.identities) {
+    for (const meta of await storage.listMemoryMeta(identity, { prefix: 'organism.', archived: 'include' })) {
+      const place = placeKeyOf(meta.key);
+      if (!place || (only && !only.has(place.organismId))) continue;
+      const rows = out.get(place.organismId) ?? [];
+      rows.push({ identity, meta, place });
+      out.set(place.organismId, rows);
+    }
+  }
+  return out;
+}
+
+/** Newer of two copies of one key: the higher version, then the later write. */
+function fresher(a: { version: number; updatedAt: string }, b: { version: number; updatedAt: string }): boolean {
+  return a.version !== b.version ? a.version > b.version : String(a.updatedAt) > String(b.updatedAt);
+}
+
+/** The object keys whose string value names an account by its bare name. */
+const NAME_FIELDS: ReadonlySet<string> = new Set([
+  'author', 'authorName', 'createdBy', 'updatedBy', 'writtenBy', 'publishedBy', 'approvedBy', 'decidedBy',
+  'reviewedBy', 'resolvedBy', 'grantedBy', 'by', 'actor', '_actor', 'owner', 'ownerName', 'from', 'requester', 'assignee',
+]);
+
+/**
+ * A value with the erased person's identities replaced by the pseudonym: a string that IS one of the
+ * full identities anywhere in the value, and the bare account name where a field for a name holds
+ * it. Running text is left as written.
+ */
+export function scrubIdentities(value: unknown, who: Departing, pseudonym: string): unknown {
+  const full = new Set([...who.identities, `ghii:${who.ghii}`]);
+  const walk = (v: unknown, nameField: boolean): unknown => {
+    if (typeof v === 'string') return full.has(v) || (nameField && v === who.name) ? pseudonym : v;
+    if (Array.isArray(v)) return v.map(x => walk(x, nameField));
+    if (v && typeof v === 'object') {
+      return Object.fromEntries(Object.entries(v as Record<string, unknown>).map(([k, x]) => [k, walk(x, NAME_FIELDS.has(k))]));
+    }
+    return v;
+  };
+  return walk(value, false);
+}
+
+export interface PlaceMoveResult {
+  /** Organisms that now hold something this account held. */
+  organisms: number;
+  /** Workspaces whose registration moved to the organism. */
+  workspaces: number;
+  /** Memory rows that changed holder. */
+  rows: number;
+  /** Workspace role grants re-filed under the organism. */
+  grants: number;
+}
+
+/**
+ * Give each organism what this account holds in its key space. Run BEFORE the account's membership
+ * rows and memory go: the decision which meta copy counts reads the memberships, and a row that has
+ * been deleted cannot move. `pseudonym` marks an erasure; without it the account lives on.
+ * `organismIds` narrows the move to those organisms (a departure from one), and at an erasure names
+ * the organisms the account belongs to, whose registry entries may name it without it holding a row.
+ */
+export async function movePlaceContent(
+  deps: Deps, who: Departing, opts: { organismIds?: string[]; pseudonym?: string; only?: boolean } = {},
+): Promise<PlaceMoveResult> {
+  const { storage } = deps;
+  const only = opts.only && opts.organismIds ? new Set(opts.organismIds) : null;
+  const byOrg = await heldRows(storage, who, only);
+  const total: PlaceMoveResult = { organisms: 0, workspaces: 0, rows: 0, grants: 0 };
+  for (const orgId of new Set([...byOrg.keys(), ...(opts.organismIds ?? [])])) {
+    const organism = await storage.getOrganism(orgId);
+    // Rows of an organism that no longer exists have no place to stay in: they go with the account.
+    if (!organism) continue;
+    const moved = await moveInOrganism(deps, who, orgId, byOrg.get(orgId) ?? [], opts.pseudonym);
+    if (moved.rows || moved.workspaces) total.organisms++;
+    total.workspaces += moved.workspaces;
+    total.rows += moved.rows;
+    total.grants += moved.grants;
+  }
+  return total;
+}
+
+async function moveInOrganism(
+  deps: Deps, who: Departing, orgId: string, rows: HeldRow[], pseudonym: string | undefined,
+): Promise<{ workspaces: number; rows: number; grants: number }> {
+  const { storage, config } = deps;
+  const ns = organismNamespace(orgId);
+  const identities = new Set(who.identities);
+  // The name a registry entry takes in place of the departing creator: the erasure's pseudonym, or
+  // one of its own for a member who leaves. No account can equal it (storage/erased-party.ts).
+  const mark = pseudonym ?? erasedPartyPseudonym();
+  const regKey = registryKeyOf(orgId);
+
+  // 1. Which copies count, read before anything changes.
+  const regs = await workspaceRegistrations(storage, orgId, { nodeId: config.nodeId });
+  const reader = workspaceMetaReader(storage, orgId, config.nodeId);
+  const managerNow = new Map<string, boolean>();
+  const isManagerNow = async (identity: string): Promise<boolean> => {
+    if (isOrganismNamespace(identity, orgId)) return true;
+    const account = localAccountOf(identity);
+    if (!account) return false;
+    if (!managerNow.has(account)) {
+      const m = await storage.getMembership(orgId, account);
+      managerNow.set(account, !!m && m.status === 'active' && (m.role === 'creator' || m.role === 'admin'));
+    }
+    return managerNow.get(account)!;
+  };
+  const counts = async (row: HeldRow): Promise<boolean> => {
+    if (!isCompetingMeta(row.place)) return true;
+    const { items } = await storage.listAllMemory({ prefix: row.meta.key, limit: 100, archived: 'include' });
+    const copies = items.filter(c => c.key === row.meta.key);
+    if (row.place.ws !== null) {
+      return (await reader.pick(row.place.ws, row.place.rel, copies))?.ownerGaii === row.identity;
+    }
+    // An organism-level meta record: the newest copy a creator or admin of now holds (readOrganismMetaValue).
+    let best: MemoryRecord | null = null;
+    for (const c of copies) if (await isManagerNow(c.ownerGaii) && (!best || fresher(c, best))) best = c;
+    return best?.ownerGaii === row.identity;
+  };
+  const moving: HeldRow[] = [];
+  for (const row of rows) {
+    if (row.meta.key === regKey) continue;
+    if (await counts(row)) moving.push(row);
+  }
+
+  // 2. The registry. A workspace whose counting registration this account holds, or that names this
+  //    account as its creator, is registered under the organism from here on.
+  const adopt: Array<{ wsId: string; reg: WorkspaceRegistration }> = [];
+  const rename: string[] = [];
+  for (const [wsId, reg] of regs) {
+    const namesDeparting = reg.creator === who.name;
+    if (!identities.has(reg.record.ownerGaii) && !namesDeparting) continue;
+    if (isOrganismNamespace(reg.record.ownerGaii, orgId)) rename.push(wsId);
+    else adopt.push({ wsId, reg });
+  }
+  if (adopt.length || rename.length) {
+    await updateRecord(storage, ns, regKey, registryOf, (cur) => {
+      const list = cur.workspaces.filter(w => !adopt.some(a => a.wsId === w.id));
+      for (const { wsId, reg } of adopt) {
+        list.push({ ...reg.entry, id: wsId, createdBy: reg.creator === who.name ? mark : reg.creator });
+      }
+      return { workspaces: list.map(w => (rename.includes(w.id) && w.createdBy === who.name ? { ...w, createdBy: mark } : w)) };
+    }, registryWrite);
+  }
+  let grants = 0;
+  for (const { wsId, reg } of adopt) {
+    // The entry leaves the copy it was read from: the departing account's own copy, or the copy of
+    // another account that listed the workspace under this account's name.
+    const source = reg.record.ownerGaii;
+    await updateRecord(storage, source, regKey, registryOf, (cur) => {
+      const list = cur.workspaces.filter(w => w.id !== wsId);
+      return list.length === cur.workspaces.length ? UNCHANGED : { workspaces: list };
+    }, registryWrite);
+    // The role grants were filed under the creator's GHII (services/workspace/roles.ts). A consent's
+    // holder cannot be changed in place on both backends, so each is filed anew under the organism.
+    const oldHolder = `${reg.creator}@${config.nodeId}`;
+    for (const c of await storage.listConsents(oldHolder, { status: 'active' })) {
+      if (c.dataPattern !== wsPattern(orgId, wsId) || wsRoleOf(c) === null) continue;
+      if (c.recipient === `ghii:${who.ghii}`) continue;
+      const refiled: ConsentRecord = { ...c, id: randomUUID(), ownerGaii: ns };
+      await storage.createConsent(refiled);
+      await storage.deleteConsent(c.id);
+      grants++;
+    }
+    // The schema locks of its record spaces.
+    for (const s of await storage.listSchemas(`organism.${orgId}.w.${wsId}.`)) {
+      if (identities.has(s.lockedBy)) await storage.setSchema({ ...s, lockedBy: ns });
+    }
+  }
+  // A role grant says who gave it (`grantedBy`, the bare account name, which the members list
+  // shows). The departing account's name leaves the grants of every workspace of this organism,
+  // whoever holds them: the giver is a former member from here on.
+  const holders = new Set<string>([ns]);
+  for (const reg of regs.values()) holders.add(workspaceHolder(reg.record.ownerGaii, reg.creator, config.nodeId));
+  for (const holder of holders) {
+    if (identities.has(holder)) continue;
+    for (const c of await storage.listConsents(holder, { status: 'active' })) {
+      const meta = c.metadata as { grantedBy?: unknown } | undefined;
+      if (meta?.grantedBy !== who.name || !c.dataPattern.startsWith(`organism.${orgId}.w.`)) continue;
+      await storage.updateConsent(c.id, { metadata: { ...meta, grantedBy: mark } });
+    }
+  }
+  // A registry copy of a departing identity that lists nothing more is removed.
+  for (const identity of who.identities) {
+    const own = await storage.getMemory(identity, regKey);
+    if (own && registryOf(own.value).workspaces.length === 0) await storage.bulkDeleteMemory([{ ownerGaii: identity, key: regKey }]);
+  }
+
+  // 3. The rows change holder. A key the organism holds already keeps the fresher copy.
+  let movedRows = 0;
+  const movedKeys: Array<{ key: string; identity: string; place: PlaceKey }> = [];
+  for (const identity of who.identities) {
+    const mine = moving.filter(r => r.identity === identity);
+    if (!mine.length) continue;
+    const moved = new Set(await storage.reassignMemoryOwner(identity, ns, mine.map(r => r.meta.key)));
+    for (const row of mine) {
+      if (!moved.has(row.meta.key)) {
+        const held = await storage.getMemoryMeta(ns, row.meta.key);
+        if (!held || !fresher(row.meta, held)) continue;
+        await storage.bulkDeleteMemory([{ ownerGaii: ns, key: row.meta.key }]);
+        if (!(await storage.reassignMemoryOwner(identity, ns, [row.meta.key])).length) continue;
+      }
+      movedRows++;
+      movedKeys.push({ key: row.meta.key, identity, place: row.place });
+    }
+  }
+
+  // 4. Who wrote each row, now that its holder no longer says so: the member's identity, or the
+  //    pseudonym at an erasure, where the identity fields inside the value take it too.
+  for (const { key, identity, place } of movedKeys) {
+    const tagged = !isCompetingMeta(place);
+    if (!tagged && pseudonym === undefined) continue;
+    const rec = await storage.getMemory(ns, key);
+    if (!rec) continue;
+    await storage.setMemory({
+      ...rec,
+      tags: tagged ? [...withoutWriterTag(rec.tags), writtenByTag(pseudonym ?? identity)] : rec.tags,
+      value: pseudonym === undefined ? rec.value : scrubIdentities(rec.value, who, pseudonym),
+    });
+  }
+  if (movedRows || adopt.length) {
+    logger.info('place-held: an organism took over what a departing account held', {
+      organism: orgId, rows: movedRows, workspaces: adopt.length, grants, erased: pseudonym !== undefined,
+    });
+  }
+  return { workspaces: adopt.length, rows: movedRows, grants };
+}
+
+/**
+ * A member leaves one organism, or is removed from it, and the account lives on: what they hold in
+ * that organism's key space becomes the organism's. Called before the membership row goes.
+ */
+export async function placeKeepsDepartedContent(deps: Deps, organismId: string, account: string): Promise<PlaceMoveResult> {
+  const who = await departingIdentities(deps.storage, deps.config.nodeId, account);
+  return movePlaceContent(deps, who, { organismIds: [organismId], only: true });
+}
+
+/**
+ * At an erasure: the rows organisms hold already that name this account as their writer (moved when
+ * the account left an organism earlier) take the pseudonym, in the tag and in the value's identity
+ * fields. Returns how many rows changed.
+ */
+export async function scrubPlaceWriter(deps: Deps, who: Departing, pseudonym: string): Promise<number> {
+  const { storage } = deps;
+  const wanted = new Set(who.identities.map(writtenByTag));
+  const hits: MemoryMetaRow[] = [];
+  for (let offset = 0; ;) {
+    const page = await storage.listAllMemoryMeta({ ownerPrefix: 'organism:', prefix: 'organism.', archived: 'include', limit: 1000, offset });
+    for (const m of page.items) if (isAnOrganismNamespace(m.ownerGaii) && m.tags.some(t => wanted.has(t))) hits.push(m);
+    offset += page.items.length;
+    if (!page.items.length || offset >= page.total) break;
+  }
+  let changed = 0;
+  for (const m of hits) {
+    const rec = await storage.getMemory(m.ownerGaii, m.key);
+    if (!rec) continue;
+    await storage.setMemory({
+      ...rec,
+      tags: [...withoutWriterTag(rec.tags), writtenByTag(pseudonym)],
+      value: scrubIdentities(rec.value, who, pseudonym),
+    });
+    changed++;
+  }
+  return changed;
+}
+
+/** What stays in one organism when the account goes. */
+export interface PlaceCounts {
+  organism_id: string;
+  organism_name: string;
+  /** Workspaces this account registered, which the organism takes over. */
+  workspaces: number;
+  documents: number;
+  records: number;
+  comments: number;
+}
+
+/**
+ * What of this account's writing stays in each organism at an erasure, counted the way the move
+ * decides: for the page and the tool answer a person reads before they confirm.
+ */
+export async function countPlaceContent(deps: Deps, who: Departing): Promise<PlaceCounts[]> {
+  const { storage, config } = deps;
+  const byOrg = await heldRows(storage, who, null);
+  const out: PlaceCounts[] = [];
+  for (const [orgId, rows] of byOrg) {
+    const organism = await storage.getOrganism(orgId);
+    if (!organism) continue;
+    const regs = await workspaceRegistrations(storage, orgId, { nodeId: config.nodeId });
+    const identities = new Set(who.identities);
+    const workspaces = [...regs.values()].filter(r => identities.has(r.record.ownerGaii) || r.creator === who.name).length;
+    // Which namespaces of which workspace are document spaces, read once per workspace.
+    const docSpaces = new Map<string, string[]>();
+    const docSpacesOf = async (ws: string): Promise<string[]> => {
+      if (!docSpaces.has(ws)) {
+        const man = await readWorkspaceMetaRecord(storage, orgId, ws, 'meta.manifest', config.nodeId);
+        const types = ((man?.value as { objectTypes?: Array<{ namespace?: unknown; mode?: unknown; kind?: unknown }> } | null)?.objectTypes) ?? [];
+        docSpaces.set(ws, types
+          .filter(t => typeof t.namespace === 'string' && (t.mode === 'document' || (!t.mode && t.kind === 'document')))
+          .map(t => t.namespace as string));
+      }
+      return docSpaces.get(ws)!;
+    };
+    const documents = new Set<string>();
+    const records = new Set<string>();
+    let comments = 0;
+    for (const row of rows) {
+      const { place } = row;
+      if (place.rel.startsWith('meta.comments.')) { comments++; continue; }
+      if (place.rel.startsWith('meta.') || place.rel.startsWith('skills.')) continue;
+      // One record per id, whichever of its copies the account holds; a history row alone is no record.
+      if (/\.version\.\d+$/.test(place.rel)) continue;
+      const base = place.rel.replace(/\.(latest|draft)$/, '');
+      const isDoc = !!place.ws && (await docSpacesOf(place.ws)).some(n => base.startsWith(`${n}.`));
+      (isDoc ? documents : records).add(`${place.ws ?? ''}\u0000${base}`);
+    }
+    if (workspaces || documents.size || records.size || comments) {
+      out.push({ organism_id: orgId, organism_name: organism.name, workspaces, documents: documents.size, records: records.size, comments });
+    }
+  }
+  return out.sort((a, b) => a.organism_name.localeCompare(b.organism_name));
+}
+
+/**
+ * May this account remove a row the organism holds? A row the organism holds belongs to no member,
+ * so the one who removes it is an owner or admin of the organism, or the creator the registry names
+ * for the workspace. `ws` absent is the organism's own root.
+ */
+export async function managesPlaceHeld(storage: Storage, organismId: string, ws: string | undefined, account: string): Promise<boolean> {
+  const m = await storage.getMembership(organismId, account);
+  if (!m || m.status !== 'active') return false;
+  if (m.role === 'creator' || m.role === 'admin') return true;
+  return !!ws && (await findWorkspaceRegistration(storage, organismId, ws))?.creator === account;
+}

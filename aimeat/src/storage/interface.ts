@@ -13,6 +13,8 @@
  *   - Storage interface: the full CRUD surface aggregated from the per-domain repositories
  *
  * @version-history
+ *   2026-12-05 — MemoryHolderRepository: giving memory rows to another holder, for workspace content
+ *     that stays when its writer's account is erased or the writer leaves.
  *   2026-12-05 — QuoteRepository: sales quotes, in their own table (models/quote-schemas.ts).
  *   2026-12-04 — PackageDistributionRepository: AIMEAT groups on a package repository, in their own
  *     tables (types/package-distribution.ts).
@@ -108,6 +110,7 @@ import type { MemoryRepository } from './repositories/memory.repository.js';
 import type { MemoryTallyRepository } from './repositories/memory-tally.repository.js';
 import type { ValueRepository } from './repositories/value.repository.js';
 import type { MemoryShapeRepository } from './repositories/memory-shape.repository.js';
+import type { MemoryHolderRepository } from './repositories/memory-holder.repository.js';
 import type { ActionRepository } from './repositories/action.repository.js';
 import type { WorkRepository } from './repositories/work.repository.js';
 import type { WalletRepository } from './repositories/wallet.repository.js';
@@ -188,7 +191,7 @@ import type { PackageDistributionRepository } from './repositories/package-distr
 import type { QuoteRepository } from './repositories/quote.repository.js';
 
 export interface Storage extends
-  OwnerRepository, AgentRepository, MemoryRepository, MemoryTallyRepository, MemoryShapeRepository, ValueRepository,
+  OwnerRepository, AgentRepository, MemoryRepository, MemoryTallyRepository, MemoryShapeRepository, MemoryHolderRepository, ValueRepository,
   ActionRepository, WorkRepository, WalletRepository,
   BoardRepository, OtkRepository, DisputeRepository,
   FileRepository, IdentityRepository,

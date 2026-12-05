@@ -23,6 +23,8 @@
  *   undecidedCases · undecidedMessage · SECURITY_INCIDENT_PREFIX / QUARANTINE_PREFIX
  * @usage import { recordSecurityIncident } from '../services/security-incident.js';
  * @version-history
+ *   v1.14.0 -- 2026-12-05 -- An entry's action can be 'rebuild': a workspace whose manifest was lost
+ *     with its creator's account gets a manifest from its records (services/workspace/lost-workspaces.ts).
  *   v1.13.0 -- 2026-12-05 -- `report` and `status`: a stop of agents and a drill are incident records whose
  *     report says what stopped, how fast and what the log holds (services/agent/stop-report.ts); a dry
  *     run is recorded resolved, because it leaves nothing to decide.
@@ -155,7 +157,7 @@ export interface IncidentEntry {
    *  'uncount' leaves a platform-fee record out of the dashboard's money fees (commerce/platform-fee-writers.ts);
    *  'pseudonymise' gives a schema lock the erasure pseudonym, so no account holds it (services/csm/erased-lock-holders.ts);
    *  'enforce' applies a workspace space's writeRole to the members who wrote it (services/workspace/write-role-hold.ts). */
-  action: 'clear' | 'delete' | 'app_only' | 'uncount' | 'pseudonymise' | 'enforce';
+  action: 'clear' | 'delete' | 'app_only' | 'uncount' | 'pseudonymise' | 'enforce' | 'rebuild';
   status: 'open' | 'done' | 'kept';
   decidedAt?: string;
   decidedBy?: string;

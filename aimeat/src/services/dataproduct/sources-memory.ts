@@ -22,6 +22,8 @@
  * @structure recordsAudienceCap · readRecordsSource · readAppSource · readMemorySource · familyMatches · descriptionsOfJson
  * @usage const src = await readMemorySource(call);
  * @version-history
+ *   v1.4.2 — 2026-12-05 — The audience cap asks readsAsWorkspaceCreator, so the creator of a
+ *     workspace the organism holds itself is read as its creator (services/workspace/meta-read.ts).
  *   v1.4.1 — 2026-11-20 — The data-map id comes from services/app/app-ref.ts (appDataMapId) instead
  *     of a regex of this file's own; no change in behaviour.
  *   v1.4.0 — 2026-11-08 — A memory source and an app source name the label address of every record they
@@ -42,7 +44,7 @@ import type { FieldType } from '../datapackage/contract.js';
 import { readWorkspaceOp } from '../workspace/tool-ops.js';
 import { workspaceCallerOf, type WorkspaceOpsCaller } from '../workspace/ops-caller.js';
 import { readWorkspaceMetaRecord } from '../workspace/meta.js';
-import { isSameOwner } from '../../utils/gaii.js';
+import { readsAsWorkspaceCreator } from '../workspace/meta-read.js';
 import { readerFor } from '../classification/reader.js';
 import { memoryTarget } from '../classification/labels.js';
 import { listOwnerScopeMemory, getOwnerScopeMemory } from '../owner/memory.js';
@@ -95,7 +97,7 @@ async function recordsAudienceCap(call: SourceCall, wsCaller: WorkspaceOpsCaller
     if (membership?.status === 'active' && (membership.role === 'creator' || membership.role === 'admin')) return organism;
     const manRec = await readWorkspaceMetaRecord(storage, organismId, ws, 'meta.manifest', config.nodeId);
     if (!manRec) return 'private';
-    if (manRec.ownerGaii === wsCaller.ownerGhii || isSameOwner(manRec.ownerGaii, wsCaller.ownerGhii)) return organism;
+    if (await readsAsWorkspaceCreator(storage, organismId, manRec, wsCaller.ownerGhii)) return organism;
     const v = manRec.visibility as string | undefined;
     return v === 'public' || v === 'members' || v === organism ? organism : 'private';
 }

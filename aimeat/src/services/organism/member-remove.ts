@@ -22,6 +22,8 @@
  * @usage
  *   const out = await removeOrganismMember(storage, config, { organism, callerOwner, targetRaw, ban });
  * @version-history
+ *   v1.1.0 -- 2026-12-05 -- The organism takes over what the removed member wrote into its
+ *     workspaces, before the membership goes (services/workspace/place-held.ts).
  *   v1.0.1 -- 2026-11-14 -- notify() passes i18n so the notification is written in its recipient's
  *     language (notiftext.organism_member_banned, organism_member_removed).
  *   v1.0.0 -- 2026-08-25 -- Extracted from routes/organisms/membership.ts so the MCP surfaces can
@@ -34,6 +36,7 @@ import { revokeDepartedMemberAccess } from '../invitations.js';
 import { membershipOwner } from '../invitation-lookup.js';
 import { notify } from '../notify.js';
 import { emitChange } from '../event-bus.js';
+import { placeKeepsDepartedContent } from '../workspace/place-held.js';
 
 /** A refusal with the status and code the HTTP door has always sent, so no door invents its own. */
 export class MemberRemoveError extends Error {
@@ -87,6 +90,9 @@ export async function removeOrganismMember(
     throw new MemberRemoveError(404, 'NOT_MEMBER', 'Target is not an active member');
   }
 
+  // What the member wrote into the organism's workspaces stays the organism's, before the
+  // membership goes (services/workspace/place-held.ts).
+  await placeKeepsDepartedContent({ storage, config }, organism.id, target);
   const now = new Date().toISOString();
   if (ban) {
     await storage.updateMembership(membership.id, { status: 'banned', role: 'member' });

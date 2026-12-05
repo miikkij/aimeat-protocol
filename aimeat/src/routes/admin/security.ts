@@ -15,6 +15,9 @@
  *   - POST   /v1/admin/security/incidents/:id/resolve   (with { name, resolution }: decide one case)
  *   - DELETE /v1/admin/security/incidents/:id
  * @version-history
+ *   v1.11.0 -- 2026-12-05 -- GET /v1/admin/workspaces/lost and POST /v1/admin/workspaces/lost/report:
+ *     the workspaces whose manifest went with their creator's account, and the incident that offers
+ *     each one's rebuild; an entry's action can be "rebuild" (services/workspace/lost-workspaces.ts).
  *   v1.10.0 -- 2026-11-21 -- An entry's action can be "enforce" (a workspace space's writeRole holds for the
  *     members who wrote it); the refusal of a malformed body names it.
  *   v1.9.0 -- 2026-11-08 -- An entry's action can be "pseudonymise" (a schema lock older than the account
@@ -56,6 +59,7 @@ import { readRecentAuthFailures } from '../../services/auth-audit.js';
 import { decideIncidentCase } from '../../services/incident-decisions.js';
 import { callerOf } from '../../middleware/caller.js';
 import { capByOf } from '../../services/classification/audience-cap.js';
+import { findLostWorkspaces, reportLostWorkspaces } from '../../services/workspace/lost-workspaces.js';
 
 /** The HTTP status of each refusal a decision on one case can give. */
 const STATUS_OF = { NOT_FOUND: 404, INVALID_INPUT: 400, CONFLICT: 409 } as const;
@@ -131,6 +135,24 @@ export function adminSecurityRouter(config: AimeatConfig, storage: Storage): Rou
       return;
     }
     res.json(success(config.nodeId, { resolved: true, id, resolved_at: r.resolvedAt }));
+  });
+
+  /* ── GET /v1/admin/workspaces/lost — operator. The workspaces whose records exist and whose
+   * manifest is gone (an account erasure before 2026-12-05 deleted it with its creator's account),
+   * each with what its records show and whether its shape can be rebuilt. Reads only.
+   * services/workspace/lost-workspaces.ts. ── */
+  router.get('/v1/admin/workspaces/lost', requireAuth(), requireOperator(storage), async (_req, res) => {
+    const workspaces = await findLostWorkspaces({ storage, config });
+    res.json(success(config.nodeId, { workspaces, total: workspaces.length, rebuildable: workspaces.filter(w => w.rebuildable).length }));
+  });
+
+  /* ── POST /v1/admin/workspaces/lost/report — operator. Name the rebuildable ones that no open
+   * incident names yet in one Security page incident, one entry each; the rebuild itself is the
+   * decision POST /v1/admin/security/incidents/:id/resolve { name, resolution: "rebuild" | "keep" }.
+   * Changes nothing else. ── */
+  router.post('/v1/admin/workspaces/lost/report', requireAuth(), requireOperator(storage), async (_req, res) => {
+    const r = await reportLostWorkspaces({ storage, config }, 'operator');
+    res.json(success(config.nodeId, { incident_id: r.incident_id, workspaces: r.workspaces, total: r.workspaces.length }));
   });
 
   /* ── DELETE /v1/admin/security/incidents/:id — remove the incident + its quarantined blob ── */

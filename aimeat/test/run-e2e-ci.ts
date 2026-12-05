@@ -81,6 +81,7 @@
  *   2026-11-20 -- e2e-ai-standing.ts joins the list (not the guard tier): the owner's "Allow always" setting
  *     (wish-ai-toimii-itsen-isesti-omistajan-asetuksella-salli-aina-ja-k).
  *   2026-11-19 -- `--retry-red`: a red suite runs once more, alone; one that passes alone is read as timing and printed with the [e2e-flaky] mark (test/run-e2e-retry.ts). pnpm ready's sweep passes it, the nightly does not.
+ *   2026-12-05 -- test/e2e-workspace-survives-erasure.ts joins ALL_SUITES (not the guard tier): a workspace and its content after the writer's erasure or departure.
  *   2026-12-05 -- test/e2e-approvals-export.ts joins ALL_SUITES (not the guard tier): the approvals export on three reaches.
  *   2026-12-05 -- test/e2e-value-owner-report.ts joins ALL_SUITES (not the guard tier): the time saved in the person's value report.
  *   2026-11-20 -- test/e2e-value-signals.ts joins ALL_SUITES (value signals, phase 2).
@@ -1981,6 +1982,9 @@ const ALL_SUITES = [
     // After an account erasure no log names the person: the site change log, the public activity
     // feed and moderation; another person's lines are unchanged.
     'test/e2e-owner-erasure-logs.ts',
+    // A workspace and what was written into it stay when the writer's account is erased or the
+    // writer leaves; the released name gains nothing; the operator's finder of lost workspaces.
+    'test/e2e-workspace-survives-erasure.ts',
     // An MCP grant's end date and call ceiling on a real far side: the date refuses, the ceiling
     // counts the agent's own ok calls from the usage stream (feature audit 2026-11-19, 4.5).
     'test/e2e-mcp-grant-limits.ts',

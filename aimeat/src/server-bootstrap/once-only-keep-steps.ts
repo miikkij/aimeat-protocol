@@ -21,6 +21,8 @@
  * @structure runOnceOnlyKeepSteps(storage, config)
  * @usage await runOnceOnlyKeepSteps(storage, config);   // server-bootstrap/service-init.ts
  * @version-history
+ *   2026-12-05 -- reportLostWorkspacesOnce, after the leftover schedules: the workspaces older account
+ *     erasures left without a manifest are named on the Security page, nothing changed.
  *   2026-12-05 -- retagPackageSkillsOnce, after startDistribution: the skills a package install published
  *     on PostgreSQL before the install record kept its chosen id take the stored id, on positive evidence
  *     (services/packages/install/package-skill-tags.ts).
@@ -136,6 +138,7 @@ import { reindexCredentialSearchTextOnce } from '../services/credential-search-r
 import { reportAnonymousPrincipalRecordsOnce } from '../services/anonymous-principal-records.js';
 import { reportStrayAgentFacesOnce } from '../services/app/stray-agent-faces.js';
 import { reportErasureLeftoverSchedulesOnce } from '../services/erasure-leftover-schedules.js';
+import { reportLostWorkspacesOnce } from '../services/workspace/lost-workspaces.js';
 import { moveErasedLockHoldersOnce } from '../services/csm/erased-lock-holders.js';
 import { moveCsmLockHoldersOnce } from '../services/csm/csm-lock-holders.js';
 import { moveAppPartiesToTablesOnce } from '../services/app-parties/move-to-tables.js';
@@ -277,6 +280,11 @@ export async function runOnceOnlyKeepSteps(storage: Storage, config: AimeatConfi
   // per schedule, nothing changed (services/erasure-leftover-schedules.ts).
   await reportErasureLeftoverSchedulesOnce(storage, config)
     .catch(err => logger.error('Failed to look for the schedules older account erasures left; the next boot tries again', { error: String(err) }));
+  // The workspaces account erasures before 2026-12-05 left without a manifest are named on the
+  // Security page, one entry per workspace whose shape its records show, nothing changed
+  // (services/workspace/lost-workspaces.ts).
+  await reportLostWorkspacesOnce(storage, config)
+    .catch(err => logger.error('Failed to look for the workspaces older account erasures left without a manifest; the next boot tries again', { error: String(err) }));
   // The schema locks of accounts erased before 2026-11-08 take one erasure pseudonym per name; a lock
   // older than the account that holds its name now is named on the Security page, nothing changed
   // (services/csm/erased-lock-holders.ts). Awaited, so no request meets a later holder of the name as a lock's holder.

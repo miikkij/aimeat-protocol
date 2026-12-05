@@ -11691,7 +11691,12 @@ paths:
         the node keeps) and files_own_store (the files in a store the person connected; not in the
         default). The account itself (profile, agents, messages, tasks, bookkeeping, the facts of every
         app and file) is always in an export. `current` is the account's export now (see
-        GET .../exports/current). The account holder, their agents (memory:read) and the operator ask.
+        GET .../exports/current). `stays_after_erasure` says what an erasure of the account would
+        leave where: `places` (per organism: `organism_id`, `organism_name`, and how many
+        `workspaces`, `documents`, `records` and `comments` of this account's stay there) and `what`,
+        the sentence for the person. What an account wrote into an organism's workspaces belongs to
+        the organism and stays, with a pseudonym in place of the name; the person deletes beforehand
+        what should go. The account holder, their agents (memory:read) and the operator ask.
         MCP: aimeat_account_export { action: plan }.
       security:
         - BearerAuth: []
@@ -85725,6 +85730,45 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+  /v1/admin/workspaces/lost:
+    get:
+      operationId: listLostWorkspaces
+      tags: [Admin]
+      summary: The workspaces whose records exist and whose manifest is gone
+      description: |
+        Operator-only, and it changes nothing. Until 2026-12-05 a workspace's manifest and registry
+        entry were memory records of the account that made the workspace, and an account erasure
+        deleted them: the other members' records stayed and the workspace stopped opening. Answers
+        `{ workspaces, total, rebuildable }`; each workspace has `organism_id`, `organism_name`, `ws`,
+        `name` (when a registry entry still names it, else null), `records`, `holders`, `newest`,
+        `spaces` (`namespace`, `mode` document or records, `records`, `schema`: a schema lock is
+        still stored), `rebuildable` and, when it is not, `reason`. A workspace made since 2026-12-05
+        is held by its organism and cannot be lost this way. Requires the `operator` role.
+      security:
+        - BearerAuth: []
+      responses:
+        '200': { $ref: '#/components/responses/AimeatSuccess' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /v1/admin/workspaces/lost/report:
+    post:
+      operationId: reportLostWorkspaces
+      tags: [Admin]
+      summary: Name the lost workspaces in a Security page incident
+      description: |
+        Operator-only. Names the rebuildable lost workspaces that no open incident names yet in one
+        incident of type `lost_workspaces`, one entry each, and changes nothing else. Answers
+        `{ incident_id, workspaces, total }`; `incident_id` is null when there was nothing new to
+        name. The rebuild is the decision POST /v1/admin/security/incidents/{id}/resolve with
+        `{ name: "<organism>/<workspace>", resolution: "rebuild" | "keep" }`
+        (MCP: aimeat_admin_incident_resolve). The node runs the same step once at its first start
+        after the update. Requires the `operator` role.
+      security:
+        - BearerAuth: []
+      responses:
+        '200': { $ref: '#/components/responses/AimeatSuccess' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
   /v1/admin/security/incidents/{id}/resolve:
     post:
       operationId: resolveSecurityIncident
@@ -85789,7 +85833,13 @@ paths:
         declare writeRole `owner` or `admin` and that members who do not meet it already wrote into;
         these keep taking those members' writes until decided, and the entry id is
         `<organism>/<workspace>/<namespace>`: `enforce` applies the writeRole, `keep` sets the space's
-        writeRole to `member` in the manifest so the members keep writing. With
+        writeRole to `member` in the manifest so the members keep writing. The start step of type
+        `lost_workspaces` (and POST /v1/admin/workspaces/lost/report) names the workspaces that hold
+        records and have no manifest, because an account erasure before 2026-12-05 deleted the
+        manifest with its creator's account; the entry id is `<organism>/<workspace>`: `rebuild`
+        writes a manifest that declares the spaces the records show, held by the organism, and
+        registers the workspace there (the name, each space's rules and the members' roles were lost
+        and are not invented), `keep` leaves it as it is. With
         `{ name: <entry id>, resolution }` this endpoint decides one
         entry: its `action`, `clear` (the shared agent's webhook, tags or capabilities are set back to
         none), `delete` (the skill or the data package is deleted with its files, the schedule is
@@ -85815,7 +85865,7 @@ paths:
               type: object
               properties:
                 name: { type: string, description: 'An account name from the incident''s `names`, a classification id from the incident''s `caps`, or an entry id from the incident''s `entries`.' }
-                resolution: { type: string, enum: [holder, previous, apply, keep, clear, delete, app_only, uncount, pseudonymise, enforce], description: 'For a name: holder (the rows, cortexes, ecosystem apps, app grants and access tokens are the account''s that holds the name now) or previous (they were a previous holder''s). For an offered cap: apply (the classification gets the limit) or keep (it stays without one). For an entry: its action, clear, delete, app_only, uncount, pseudonymise or enforce, or keep (for a workspace_write_role entry, keep sets the space''s writeRole to member).' }
+                resolution: { type: string, enum: [holder, previous, apply, keep, clear, delete, app_only, uncount, pseudonymise, enforce, rebuild], description: 'For a name: holder (the rows, cortexes, ecosystem apps, app grants and access tokens are the account''s that holds the name now) or previous (they were a previous holder''s). For an offered cap: apply (the classification gets the limit) or keep (it stays without one). For an entry: its action, clear, delete, app_only, uncount, pseudonymise or enforce, or keep (for a workspace_write_role entry, keep sets the space''s writeRole to member).' }
       responses:
         '200':
           description: Incident resolved, or one case of it decided
@@ -85833,7 +85883,7 @@ paths:
                           id: { type: string }
                           resolved_at: { type: string, format: date-time, description: Without a body. }
                           name: { type: string, description: With a name. }
-                          resolution: { type: string, enum: [holder, previous, apply, keep, clear, delete, app_only, uncount, pseudonymise, enforce], description: With a name. }
+                          resolution: { type: string, enum: [holder, previous, apply, keep, clear, delete, app_only, uncount, pseudonymise, enforce, rebuild], description: With a name. }
                           entry_done: { type: string, description: 'With an entry: what the decision did, in one line.' }
                           done:
                             type: object

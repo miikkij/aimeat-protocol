@@ -33,6 +33,7 @@ import type { MemoryRecord } from '../../storage/interface.js';
 import { parseGaiiLoose, localAccountName } from '../../utils/gaii.js';
 import { isMemoryBackedSpace } from './meta.js';
 import { recordRowAt, spacePrefixesOf, spaceRowAt } from './record-key.js';
+import { recordWriter } from '../organism/own-namespace.js';
 
 type ObjectType = { name?: unknown; namespace?: unknown; mode?: unknown; kind?: unknown; backing?: unknown };
 
@@ -110,12 +111,15 @@ export function deriveWorkspaceEvents(readable: MemoryRecord[], manifest: Record
 
   const events: WorkspaceEvent[] = [];
   const push = (r: MemoryRecord, ns: string, instance: string, action: 'publish' | 'draft', at: string) => {
-    const p = parseGaiiLoose(r.ownerGaii);
+    // A copy the organism holds itself names its writer in a tag (services/organism/own-namespace.ts
+    // recordWriter): the member who left, or the erasure pseudonym of an erased account.
+    const writer = recordWriter(r);
+    const p = parseGaiiLoose(writer);
     // A handed-over document is held by the organism itself (services/handover/place.ts): the one
     // who acted is the member its `handover` field names, and the holder names no account.
     const handedOverBy = (r.value as { handover?: { from?: unknown } } | null | undefined)?.handover?.from;
     events.push({
-      at, actor: localAccountName(typeof handedOverBy === 'string' && handedOverBy ? handedOverBy : r.ownerGaii), agent: p.agent || null, namespace: ns,
+      at, actor: localAccountName(typeof handedOverBy === 'string' && handedOverBy ? handedOverBy : writer), agent: p.agent || null, namespace: ns,
       type: typeByNs.get(ns) || ns,
       mode: (modeByNs.get(ns) as 'document' | 'records') || 'records',
       instance, action,

@@ -32,6 +32,8 @@
  *   const r = await createOrganismRecord({ storage, config }, ownerName, { name, visibility });
  *   if (!r.ok) { res.status(r.status).json(error(config.nodeId, r.code, r.message)); return; }
  * @version-history
+ *   2026-12-05 — leaveOrganism gives the organism what the leaver wrote into its workspaces, before
+ *     the membership goes (services/workspace/place-held.ts).
  *   2026-12-05 — deleteOrganismRecords removes the installed workflows of the organism's workspaces, their
  *     index entries and the members' consents to them (services/workflow/team-teardown.ts); given the node's
  *     settings, it also outdates the members' requests to allow a step that still wait.
@@ -100,6 +102,7 @@ import { isOrganismOwner } from './ownership.js';
 import { AGENT_ACCESS_VALUES, agentAccessOf, type AgentAccess } from './agent-access.js';
 import { ACCESS_REQUESTS_VALUES, membershipRefusal, fileJoinRequest, type AccessRequests } from '../organism-join-requests/requests.js';
 import { revokeDepartedMemberAccess } from '../invitations.js';
+import { placeKeepsDepartedContent } from '../workspace/place-held.js';
 import { joinAppsUpdate } from './app-join.js';
 import { parseAgentPolicyInput, setOrganismAgentPolicy } from './agent-policy-set.js';
 import type { JoinRequestVia } from '../../storage/types/organisms-federation.js';
@@ -596,6 +599,10 @@ export async function leaveOrganism(
     return refuse(404, 'NOT_MEMBER', 'You are not a member');
   }
 
+  // What the leaver wrote into the organism's workspaces stays the organism's: the rows move to the
+  // organism's own namespace while the membership still says who they are here
+  // (services/workspace/place-held.ts). Held by the leaver, they went with the account at an erasure.
+  await placeKeepsDepartedContent(deps, id, leaverOwner);
   await storage.deleteMembership(membership.id);
 
   const updates: Partial<OrganismRecord> = {

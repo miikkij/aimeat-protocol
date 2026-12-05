@@ -12,6 +12,10 @@
  *   - WorkspaceProvisionError: thrown for a malformed manifest (surfaces as 400/validation)
  * @usage const { ws } = await provisionWorkspace(storage, config, { orgId, ownerName, ownerGhii, name, manifest, schemas });
  * @version-history
+ *   v1.7.0 -- 2026-12-05 -- A new workspace is held by the organism's own namespace (`organism:<id>`,
+ *     services/organism/own-namespace.ts): schema locks, manifest, readme and registry entry. The
+ *     maker is named in the entry's `createdBy` and keeps a creator's rights; no account's erasure
+ *     removes the workspace.
  *   v1.6.0 -- 2026-11-21 -- The answer names `ignored_fields`: a records space's schemaRef with no
  *     schema under `schemas`, and a `schemas` entry that is not an object, both of which lock nothing;
  *     `schemas_locked` lists only the namespaces a schema was locked for.
@@ -45,6 +49,7 @@ import { validateMemoryWrite } from '../schema-validator.js';
 import { classifyContainerAfterWrite } from '../classify-on-write.js';
 import { workspaceTarget } from '../classification/containers.js';
 import { updateRecord } from '../record-cas.js';
+import { organismNamespace } from '../organism/own-namespace.js';
 
 /** An organism's workspace registry record, as stored. */
 const registryOf = (v: unknown): { workspaces: unknown[] } => ({ workspaces: ((v as { workspaces?: unknown[] } | undefined)?.workspaces) ?? [] });
@@ -79,7 +84,7 @@ export interface ProvisionWorkspaceInput {
   orgId: string;
   /** Bare owner name (registry `createdBy`). */
   ownerName: string;
-  /** Owner GHII that OWNS the workspace meta + locks the schemas. */
+  /** The maker's GHII. Nothing is stored under it since 2026-12-05: the organism holds the workspace. */
   ownerGhii: string;
   name: string;
   manifest: Manifest;
@@ -155,6 +160,12 @@ export async function provisionWorkspace(
   const wsId = 'ws-' + Date.now().toString(36) + randomInt(36 ** 3).toString(36).padStart(3, '0');
   const root = `organism.${input.orgId}.w.${wsId}`;
   const now = new Date().toISOString();
+  // THE ORGANISM HOLDS THE WORKSPACE, not the account that makes it: the schema locks, the manifest,
+  // the readme and the registry entry are stored under `organism:<id>`. Held by its maker, a
+  // workspace lost its manifest and its registry entry when that account was erased, and stopped
+  // opening for every member (incident of 2026-12-05). The entry's `createdBy` names the maker, who
+  // keeps a creator's rights while a member; the erasure and a departure replace that name.
+  const holder = organismNamespace(input.orgId);
 
   // WHAT WAS WRITTEN SO FAR, so a failure part-way can be undone in reverse. A workspace cannot be
   // a package component (the seven legal types are csm/extension/cortex/app/msm/memory/translation),
@@ -170,7 +181,7 @@ export async function provisionWorkspace(
       try {
         if (item.kind === 'schema') {
           if (!await storage.deleteSchema(item.keyPattern)) orphans.push(`schema ${item.keyPattern}`);
-        } else if (!await storage.deleteMemory(input.ownerGhii, item.key)) {
+        } else if (!await storage.deleteMemory(holder, item.key)) {
           orphans.push(item.key);
         }
       } catch (err) {
@@ -183,7 +194,7 @@ export async function provisionWorkspace(
     if (registryAppended) {
       const regKey = `organism.${input.orgId}.meta.workspaces`;
       try {
-        await updateRecord(storage, input.ownerGhii, regKey, registryOf,
+        await updateRecord(storage, holder, regKey, registryOf,
           (reg) => ({ workspaces: reg.workspaces.filter((w) => (w as { id?: string } | null)?.id !== wsId) }),
           { tag: 'workspaces', tags: (prev) => prev?.tags ?? [], visibility: (prev) => prev?.visibility ?? 'private' });
       } catch (err) {
@@ -198,7 +209,7 @@ export async function provisionWorkspace(
     for (const [namespace, schema] of Object.entries(schemaMap)) {
       if (!schema || typeof schema !== 'object') continue;
       const keyPattern = `${root}.${namespace}`;
-      await storage.setSchema({ keyPattern, applyTo: 'prefix', schemaJson: schema, schemaMode: 'strict', lockedBy: input.ownerGhii, setAt: now, updatedAt: now });
+      await storage.setSchema({ keyPattern, applyTo: 'prefix', schemaJson: schema, schemaMode: 'strict', lockedBy: holder, setAt: now, updatedAt: now });
       done.push({ kind: 'schema', keyPattern });
     }
     // 2. Manifest (validated against the manifest meta-schema). Backfill the envelope
@@ -208,18 +219,18 @@ export async function provisionWorkspace(
     const mkey = `${root}.meta.manifest`;
     const valid = await validateMemoryWrite(mkey, manifestValue, storage);
     if (!valid.valid) throw new WorkspaceProvisionError('Manifest rejected by schema: ' + JSON.stringify(valid.errors));
-    await setMeta(storage, mkey, manifestValue, input.ownerGhii, now);
+    await setMeta(storage, mkey, manifestValue, holder, now);
     done.push({ kind: 'memory', key: mkey });
     // 3. Readme.
     const summary = man.summary;
     const rkey = `${root}.meta.readme`;
-    await setMeta(storage, rkey, input.readme || `# ${String(man.name || input.name)}\n\n${typeof summary === 'string' ? summary : ''}`, input.ownerGhii, now);
+    await setMeta(storage, rkey, input.readme || `# ${String(man.name || input.name)}\n\n${typeof summary === 'string' ? summary : ''}`, holder, now);
     done.push({ kind: 'memory', key: rkey });
     // 4. Register in the organism's workspace registry, on the registry's version: a workspace
     //    created in the same organism meanwhile stays in the list.
     const regKey = `organism.${input.orgId}.meta.workspaces`;
     const entry = { id: wsId, name: String(input.name || 'Workspace').trim() || 'Workspace', createdAt: now, createdBy: input.ownerName };
-    await updateRecord(storage, input.ownerGhii, regKey, registryOf,
+    await updateRecord(storage, holder, regKey, registryOf,
       (reg) => ({ workspaces: [...reg.workspaces, entry] }),
       { tag: 'workspaces', tags: (prev) => prev?.tags ?? [], visibility: (prev) => prev?.visibility ?? 'private' });
     registryAppended = true;

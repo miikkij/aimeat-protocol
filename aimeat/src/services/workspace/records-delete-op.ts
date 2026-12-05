@@ -10,6 +10,8 @@
  * @usage
  *   const r = await deleteRecordsBatchOp(deps, caller, { organismId, ws, namespace, ids });
  * @version-history
+ *   2026-12-06 — An organism owner or admin, or the workspace's creator, also removes the copies the
+ *     organism holds itself, which belong to no member (services/workspace/place-held.ts).
  *   2026-12-06 — The namespace's keys are read before the team approval gate, which asks only about the
  *     ids that have rows to delete and nothing when none has (wish-a-publish-with-no-draft-is-refused-before-the-node-files-an-).
  *   2026-12-05 — A workspace workflow's record is refused here and named to the workflow route (workflow-space.ts): deleted here, its installed copy kept running.
@@ -33,6 +35,8 @@ import { updateOrganismStructure } from '../structure/snapshot.js';
 import { logger } from '../../utils/logger.js';
 import { teamDeleteGate } from '../team/action-gate.js';
 import { checkOrganismNamespaceAccess } from '../organism/namespace-access.js';
+import { isOrganismNamespace } from '../organism/own-namespace.js';
+import { managesPlaceHeld } from './place-held.js';
 import {
     refuse, denyReason, fencedOpRefusal,
     type WorkspaceOpsDeps, type WorkspaceOpsCaller, type WorkspaceOpResult,
@@ -137,13 +141,17 @@ export async function deleteRecordsBatchOp(
     const nsPrefix = `${root}.${namespace}.`;
     const nsKeys = await storage.listMemoryKeysByPrefix(nsPrefix);
     const done = new Set<string>();
+    // A copy the organism holds belongs to no member (its writer's account was erased, or the writer
+    // left): an organism owner or admin, or the workspace's creator, removes it.
+    const placeManager = await managesPlaceHeld(storage, organismId, ws, caller.ownerName);
     for (const rid of ids) {
         if (done.has(rid)) continue;
         done.add(rid);
         const base = `${root}.${namespace}.${rid}`;
         const family = nsKeys.filter(r =>
             (r.key === base || r.key.startsWith(`${base}.`)) && roleOk(base, r.key)
-            && (r.ownerGaii === callerId || isSameOwner(r.ownerGaii, callerId)));
+            && (r.ownerGaii === callerId || isSameOwner(r.ownerGaii, callerId)
+                || (placeManager && isOrganismNamespace(r.ownerGaii, organismId))));
         if (family.length === 0) { failed.push({ id: rid, reason: 'nothing to delete (or not owned by you)' }); continue; }
         for (const r of family) refs.push({ ownerGaii: r.ownerGaii, key: r.key });
         deleted.push({ id: rid, keys: family.length });

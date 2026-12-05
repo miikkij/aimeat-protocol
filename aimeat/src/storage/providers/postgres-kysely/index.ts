@@ -15,6 +15,7 @@
  *   - interface PostgresKyselyStorage extends Storage, PgKyselyInternals (declaration merge)
  *   - Object.assign(prototype, memoryMethods, …future groups)
  * @version-history
+ *   2026-12-05 — memoryHolderMethods bound (reassignMemoryOwner; no new table).
  *   2026-12-05 — quoteMethods bound (FinanceQuote; migration 0147).
  *   2026-12-04 — packageDistributionMethods bound (PackageDistribution*, PackageServed; migration 0143).
  *   2026-12-01 — appDomainMethods bound (AppDomain; migration 0140).
@@ -112,6 +113,7 @@ import { workspaceRowMethods } from './methods/workspace-rows.js';
 import { memoryTallyMethods } from './methods/memory-tally.js';
 import { valueMethods, dataDailyMethods } from './methods/value.js';
 import { memoryShapeMethods } from './methods/memory-shape.js';
+import { memoryHolderMethods } from './methods/memory-holder.js';
 import { ssoConnectionMethods } from './methods/sso-connections.js';
 import { capabilityMethods } from './methods/capabilities.js';
 import { knowledgeMethods } from './methods/knowledge.js';
@@ -348,6 +350,7 @@ Object.assign(
   valueMethods,
   dataDailyMethods,
   memoryShapeMethods,
+  memoryHolderMethods,
   ssoConnectionMethods,
   capabilityMethods,
   knowledgeMethods,

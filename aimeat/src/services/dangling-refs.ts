@@ -22,6 +22,8 @@
  *   import { scanOrganismDanglingRefs } from '../services/dangling-refs.js';
  *   const { findings } = await scanOrganismDanglingRefs(storage, config, organism, readerFor({ storage, config }, req.auth), ws);
  * @version-history
+ *   2026-12-05 -- The read gate asks readsAsWorkspaceCreator, so the creator of a workspace the
+ *     organism holds itself reads it (services/workspace/meta-read.ts).
  *   2026-11-01 -- resolveRecord reads a record's id from the end of its key (recordRowAt), so a record
  *     whose id holds a dot exists under its whole id and a reference to it is not reported as
  *     dangling (secaudit2026oct31w2 round 10b, dotted record ids).
@@ -40,8 +42,8 @@
 import type { Storage, MemoryRecord, OrganismRecord } from '../storage/interface.js';
 import type { AimeatConfig } from '../config.js';
 import { authorizeRead } from './access-guard.js';
-import { isSameOwner } from '../utils/gaii.js';
 import { workspaceMetaReader } from './workspace/meta.js';
+import { readsAsWorkspaceCreator } from './workspace/meta-read.js';
 import { memoryTarget } from './classification/labels.js';
 import type { ContentReader } from './classification/reader.js';
 import { recordRowAt } from './workspace/record-key.js';
@@ -174,7 +176,7 @@ async function scanWorkspace(
   if (!manRec) return { readable: false, findings: [] };
 
   // Same workspace-level read gate as GET /:id/workspace — the manifest is the single gate record.
-  let canRead = manRec.ownerGaii === callerGaii || isSameOwner(manRec.ownerGaii, callerGaii);
+  let canRead = await readsAsWorkspaceCreator(storage, orgId, manRec, callerGaii);
   if (!canRead) {
     const decision = await authorizeRead(storage, config, {
       ownerGaii: manRec.ownerGaii, accessorGaii: callerGaii, resourceKey: manRec.key,
