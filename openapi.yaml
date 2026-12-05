@@ -70176,7 +70176,9 @@ paths:
         First this node's own packages a person can get (`source: here`): every public published
         package of another account (the node's seeded packages among them) and every package its
         author sells to accounts here, with `author` and, for one on sale, `account_sale` { state,
-        price, buyable, owned, buy } (buy is the checkout line). Your own packages are not listed (they
+        price, buyable, owned, buy } (buy is the checkout line), and for one whose install makes shared
+        places `places` (each place with its workspaces, their lists and example rows, as GET
+        /v1/packages/tab gives it; install with `organism_names` to name the place). Your own packages are not listed (they
         are on the Packages page). Install one of these directly: POST /v1/packages/{group_id}/install;
         its `state.local_group_id` is its own group. Then the repository's entries (`source:
         repository`). An entry names the packages it uses a part of in `uses`. A repository that is not

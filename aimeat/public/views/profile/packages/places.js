@@ -2,20 +2,23 @@
  * @file public/views/profile/packages/places.js
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description A package that brings a shared place and a workspace, on the Packages page. Before the
- *   install: what the package will make (the place, its workspace, the workspace's lists and how many
- *   example rows each gets), on its offer row and in its opened panel. After it: a row among the
- *   installed ones for what was made, where to open it, how many rows are still examples and how many
- *   are the person's own, the sentence to say to one's AI so the examples become their own details,
- *   and what a removal would take away and what would stay.
+ * @description A package that brings a shared place and a workspace. Before the install, in Get apps
+ *   (appcat/get-list.js, get-page.js, since the Packages page redesign put new packages there): what the
+ *   package will make (the place, its workspace, the workspace's lists and how many example rows each
+ *   gets) on its card and its page, and the name of the person's place in the install's question.
+ *   After it, on the Packages page: a row among the installed ones for what was made, where to open it,
+ *   how many rows are still examples and how many are the person's own, the sentence to say to one's AI
+ *   so the examples become their own details, and what a removal would take away and what would stay.
  *
- *   The facts are the server's: `places` on a package and `sets` on GET /v1/packages/tab
- *   (services/install/set-examples.ts, set-view.ts), the same a person's AI reads with
- *   aimeat_package_get and aimeat_package_instances. Composed from List, Facts, Note and Action; writes
- *   no class.
+ *   The facts are the server's: `places` on a package (GET /v1/packages/tab and GET
+ *   /v1/package-catalogue) and `sets` on GET /v1/packages/tab (services/install/set-examples.ts,
+ *   set-view.ts), the same a person's AI reads with aimeat_package_get and aimeat_package_instances.
+ *   Composed from List, Facts, Note and Action; writes no class.
  * @structure placeMarks · placesBlock · placeNameField · setRow · removalWords · fillPrompt
  * @usage import { placeMarks, placesBlock, setRow } from './places.js';
  * @version-history
+ *   v1.1.0 — 2026-12-06 — Before the install the words are in Get apps, where new packages are got now:
+ *     placeNameField is the name field of the install's question there, without a button of its own.
  *   v1.0.0 — 2026-12-05 — Initial (NextGen 2026-12, feature 11).
  */
 import { h } from 'preact';
@@ -67,12 +70,13 @@ export function placesBlock(places) {
   }];
 }
 
-/** The field a new place is named in, with the install button: the name is the person's, the package's is the default. */
-export function placeNameField(ctx, o, key, value, onInstall) {
-  const place = o.places[0];
+/**
+ * The field a new place is named in, in the install's question in Get apps (appcat/get-page.js): the
+ * name is the person's, the package's own name is the default.
+ */
+export function placeNameField(place, value, onInput) {
   return html`<${TextField} box value=${value} placeholder=${p('namePlaceholder', { name: place.name })} ariaLabel=${p('nameK')}
-    onInput=${(v) => ctx.setInstallLabel(key, v)}
-    actions=${html`<${Action} small disabled=${ctx.busy} onClick=${onInstall}>${ctx.busy === key ? x('installing') : x('install')}<//>`} />`;
+    onInput=${onInput} />`;
 }
 
 /** What the person says to their AI, and the fuller prompt the copy button gives. */

@@ -22,6 +22,9 @@
  * @structure GetAppPage({ get, e, loading, refusal, entries, entry, host, onOpen })
  * @usage html`<${GetAppPage} get=${get} e=${e} entries=${entries} entry=${id} host=${host} onOpen=${openEntry} />`
  * @version-history
+ *   2026-12-06 -- A package that makes a shared place (`places`): the part "The install makes" says the
+ *     place, its workspaces and their lists with the example rows, and the install's question says the
+ *     same and asks the name of the reader's place (profile/packages/places.js).
  *   2026-12-05 -- InstallDialog: the install asks first what it makes and where, what it brings first,
  *     what the apps get, which agents wait, and that it can be removed (Jouni, 2026-12-05).
  *   2026-12-05 -- New packages are got only here (the Packages page redesign): one of this AIMEAT's own
@@ -68,6 +71,7 @@ import { pick, nameOf, summaryOf, categoryOf, pictureOf, priceLong, stateWord, o
 import { Check } from '/components/Check.js';
 import { sheetRows, appApprovalBlock } from '/views/profile/packages/sheet.js';
 import { appsWithMaps, KeepsSection, BuildersPart, LawPart } from '/views/appcat/get-data.js';
+import { placesBlock, placeNameField } from '/views/profile/packages/places.js';
 
 const html = htm.bind(h);
 const AUDIENCES = ['person', 'team', 'node'];
@@ -211,11 +215,15 @@ function InstallDialog({ get, e, entries }) {
   const parts = (e.parts ?? []).map((p) => `${partWord(p.type)}: ${p.app?.name || p.label || p.id} · ${x('partOn.' + partTab(p.type))}`);
   const first = (e.uses ?? []).filter((g) => { const o = entries.find((it) => it.group_id === g || it.state?.local_group_id === g); return !o || !isInstalled(o); });
   const agents = get.sheets?.[e.group_id]?.agents ?? [];
+  // A package that makes a shared place: what it makes, and the name the reader gives the place.
+  const place = e.places?.[0];
   const footer = html`
     <${Action} soft onClick=${() => get.cancelInstall()}>${t('common.cancel')}<//>
     <${Loud} control onClick=${() => get.confirmInstall(e)}>${x('install')}<//>`;
   return html`<${Modal} open size="sm" title=${x('cat.ins.title', { name })} onClose=${() => get.cancelInstall()} footer=${footer}>
     <${Facts} rows=${[
+      ...placesBlock(e.places),
+      place && { k: x('place.nameK'), v: placeNameField(place, get.placeNames?.[e.group_id] ?? '', (v) => get.setPlaceName(e.group_id, v)), sub: x('place.installSub', { name: place.name }) },
       (e.includes ?? []).length
         ? { k: x('cat.ins.setK'), v: lines(e.includes.map(nameOfGroup)), sub: x('cat.ins.setSub') }
         : parts.length && { k: x('cat.ins.partsK'), v: lines(parts), sub: x('cat.ins.partsSub') },
@@ -293,6 +301,8 @@ function sectionsOf(get, e, entries, host, onOpen, builders) {
     about && { id: 'about', title: x('cat.aboutTitle'), body: html`<${Markdown} text=${about} />` },
     // The first picture stands at the top, over the actions; the others have a part of their own.
     (c.screenshots ?? []).length > 1 && { id: 'shots', title: x('cat.sec.shots'), body: html`<${Shots} large items=${shotItems(e, 1)} />` },
+    // A package that makes a shared place: the place, its workspaces and their lists with the example rows.
+    (e.places ?? []).length && { id: 'makes', title: x('place.makesK'), body: html`<${Facts} wide rows=${placesBlock(e.places)} />` },
     inside.length && { id: 'installs', title: x('cat.sec.installs'), body: contents(e, inside, onOpen) },
     !inside.length && appsOf(e).length && { id: 'apps', title: x('cat.sec.apps'), body: contents(e, [], onOpen) },
     // A package of this AIMEAT: the agents it brings, the tools, what runs on its own (sheet.js).

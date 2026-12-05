@@ -19,12 +19,16 @@
  * @structure HereEntry · hereEntries(deps, owner)
  * @usage const here = await hereEntries({ storage }, owner);   // default-repository.ts catalogueFor
  * @version-history
+ *   v1.1.0 — 2026-12-05 — `places` on an entry whose install makes shared places and workspaces
+ *     (services/install/set-examples.ts placesOfComponents), the same list GET /v1/packages/tab gives,
+ *     so Get apps says before the install what it makes.
  *   v1.0.0 — 2026-12-05 — Initial (the Packages page redesign: new packages from Get apps only).
  */
 import type { Storage } from '../../../storage/interface.js';
 import { catalogueEntryOf, type CatalogueEntry } from './catalogue-listing.js';
 import { listForSale, purchasesOf } from '../sale/package-account-sale.js';
 import { bundleOfPackage } from '../../install/set-spec.js';
+import { placesOfComponents, type BundlePlace } from '../../install/set-examples.js';
 import { appliedRecordKey, RECORD_SPEC } from '../../install/set-record-key.js';
 import { NS_INSTALL_SETS } from '../../install/set-trust.js';
 
@@ -37,6 +41,8 @@ export interface HereEntry extends CatalogueEntry {
     author: string;
     /** A package its author sells to accounts here. */
     account_sale?: { state: string; price: { amount: number; currency: string } | null; buyable: boolean; owned: boolean; buy: Record<string, unknown> | null };
+    /** The shared places and workspaces its install makes for the reader; absent for any other package. */
+    places?: BundlePlace[];
     state: {
         local_group_id: string; local_source_version: null; instance_id: string | null;
         set_installed: boolean; auto_update: boolean | null; update_available: boolean;
@@ -76,9 +82,11 @@ export async function hereEntries(deps: { storage: Storage }, owner: string): Pr
             ? (await storage.getMemory(NS_INSTALL_SETS, appliedRecordKey(owner, pkg.packageGroupId)))?.value as { spec?: string; packages?: Record<string, unknown> } | undefined
             : undefined;
         const setInstalled = setRecord?.spec === RECORD_SPEC && Object.keys(setRecord.packages ?? {}).length > 0;
+        const places = placesOfComponents(pkg.components);
         out.push({
             ...entry, source: 'here', author: pkg.author,
             ...(sale ? { account_sale: sale } : {}),
+            ...(places.length ? { places } : {}),
             state: {
                 local_group_id: pkg.packageGroupId, local_source_version: null, instance_id: inst?.id ?? null,
                 set_installed: setInstalled, auto_update: inst ? inst.autoUpdate === true : null,

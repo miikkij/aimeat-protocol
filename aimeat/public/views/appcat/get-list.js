@@ -15,6 +15,7 @@
  * @structure GetAppsView({ get, signedIn, loaded, entry, onOpen })
  * @usage html`<${GetAppsView} get=${get} signedIn=${!!cat.me} entry=${entry} onOpen=${openEntry} />`
  * @version-history
+ *   2026-12-06 -- A card of a package that makes a shared place says so in its line (placeMarks, profile/packages/places.js).
  *   2026-12-05 -- This AIMEAT's own packages are listed too (source "here"), each card says where it comes
  *     from, the count names both sources, and a repository refusal is one quiet line over the cards.
  *   2026-12-04 -- A private package the repository serves this AIMEAT says where it comes from (Bought, Distributed to this AIMEAT) in place of a price.
@@ -34,6 +35,7 @@ import { InkFoot } from '/components/InkFoot.js';
 import { SubHeading } from '/components/SubHeading.js';
 import { nameOf, summaryOf, categoryOf, pictureOf, offerShort, stateWord, signOf, hostOf, sourceWord } from '/views/appcat/get-state.js';
 import { GetAppPage } from '/views/appcat/get-page.js';
+import { placeMarks } from '/views/profile/packages/places.js';
 
 const html = htm.bind(h);
 // The refusals GET /v1/package-catalogue names, each with its own words; any other is refusalMessage's.
@@ -122,5 +124,5 @@ function card(e, onOpen, kicker, host) {
     <${Card} key=${e.group_id} tone="framed" onOpen=${() => onOpen(e.group_id)} openLabel=${x('cat.openPage', { name: nameOf(e) })}
       picture=${{ src: (e.catalog?.screenshots ?? []).length ? pictureOf(e, 0) : '', alt: '', glyph: signOf(e), title: nameOf(e) }}
       kicker=${kicker ? categoryWord(categoryOf(e)) : undefined} name=${nameOf(e)} text=${summaryOf(e)}
-      meta=${[offerShort(e), stateWord(e), sourceWord(e, host)].filter(Boolean).join(' · ')} />`;
+      meta=${[offerShort(e), stateWord(e), sourceWord(e, host), placeMarks(e.places)[0]].filter(Boolean).join(' · ')} />`;
 }

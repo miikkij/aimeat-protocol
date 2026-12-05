@@ -27,6 +27,9 @@
  *   · categoryOf · appsOf · appSummary · signOf · pictureOf(e, n) · priceShort(p) · priceLong(p) · stateWord(e) · answerKey · questionTitle
  * @usage const get = useGetApps({ active: view === 'get', me: cat.me, say: notice });
  * @version-history
+ *   2026-12-06 -- A package that makes a shared place (`places` on the entry): the install sends the name
+ *     the reader typed in its question as `organism_names`, and the answer names the place it made
+ *     (placeNames, setPlaceName; profile/packages/places.js).
  *   2026-12-05 -- The install asks first (askInstall, confirmInstall, cancelInstall; get-page.js InstallDialog).
  *   2026-12-05 -- This AIMEAT's own packages (source "here") install without a pull; buy (a package on
  *     sale to accounts here, on the card page or with test money, and the return from the card page),
@@ -203,6 +206,9 @@ export function useGetApps({ active, me, say }) {
   const [choosing, setChoosing] = useState(null);
   // group → true: the reader approves the apps of someone else's package at install (`grant_apps`).
   const [grantApps, setGrantApps] = useState({});
+  // group → the name the reader gives the shared place a package makes (`organism_names`), typed in
+  // the install's question; empty keeps the package's own name (profile/packages/places.js).
+  const [placeNames, setPlaceNames] = useState({});
   // group → the "what you get" sheet of a package of this AIMEAT (GET /v1/packages/:group `sheet`):
   // undefined unread, null reading, false none.
   const [sheets, setSheets] = useState({});
@@ -290,15 +296,24 @@ export function useGetApps({ active, me, say }) {
       const config = configOf(a, answers[e.group_id]);
       // Ticked: approve the apps of someone else's package now. Left out, each app asks on its first visit.
       // The install is named as the person knows the package; without a name the node writes "<package> instance".
-      const r = await pkgService.installPackage(a.local, { label: name, ...(Object.keys(config).length ? { config } : {}), ...(grantApps[e.group_id] ? { grant_apps: true } : {}), ...extra });
+      // A package that makes a shared place: the name typed in the question is the reader's name for it.
+      const place = e.places?.[0];
+      const placeName = place ? String(placeNames[e.group_id] ?? '').trim() : '';
+      const r = await pkgService.installPackage(a.local, { label: name, ...(Object.keys(config).length ? { config } : {}), ...(grantApps[e.group_id] ? { grant_apps: true } : {}),
+        ...(placeName ? { organism_names: { [place.key]: placeName } } : {}), ...extra });
       if (!r?.ok) { if (!askChoice(r, e, 'install')) fail(r); return; }
       const d = r.data || {};
       const agents = (d.agents_proposed ?? []).length;
       const waits = d.status === 'awaiting_owner' || !!d.request;
-      say((waits ? x('cat.waitsToast', { name }) : x('cat.installedToast', { name }))
+      // What a place package made is named in the answer, so the reader knows where to find it.
+      const made = (d.places ?? []).map((pl) => pl.name).join(', ');
+      say((waits ? x('cat.waitsToast', { name })
+        : place ? x('place.installedToast', { name, place: made || placeName || place.name })
+        : x('cat.installedToast', { name }))
         + (agents ? ' ' + x('agentsWaitToast', { n: agents }) : ''));
       setAsks((m) => ({ ...m, [e.group_id]: undefined }));
       setAnswers((m) => ({ ...m, [e.group_id]: undefined }));
+      setPlaceNames((m) => ({ ...m, [e.group_id]: undefined }));
       load();
     } catch (err) { if (!askChoice(err, e, 'install')) fail(err); } finally { setBusy(null); }
   };
@@ -410,7 +425,8 @@ export function useGetApps({ active, me, say }) {
   };
 
   return {
-    read, busy, asks, answers, query, category, asking, choosing, grantApps, sheets, confirming,
+    read, busy, asks, answers, query, category, asking, choosing, grantApps, sheets, confirming, placeNames,
+    setPlaceName: (group, v) => setPlaceNames((m) => ({ ...m, [group]: v })),
     refresh, install, askInstall, cancelInstall, confirmInstall, update, cancelUpdate, confirmUpdate, setAutoUpdate, setQuery, choose, cancelChoice, confirmChoice, buy, loadSheet,
     setGrantApps: (group, on) => setGrantApps((m) => ({ ...m, [group]: on })),
     setCategory: (c) => setCategoryState((cur) => (cur === c ? '' : c)),
