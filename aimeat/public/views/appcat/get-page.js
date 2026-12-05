@@ -88,6 +88,11 @@ function languageWord(tag) {
 /** A language tag as the catalogue takes it (package-catalog.ts LANG_TAG): "fi", "en", "pt-BR". */
 const LANG_TAG = /^[a-z]{2,3}(-[A-Z][a-z]{3})?(-([A-Z]{2}|\d{3}))?$/;
 const DOM_ID = (id) => 'get-sec-' + id;
+/**
+ * The parts a person gets. A package that makes a shared place carries the list of what it makes as a
+ * memory part; that list is said as the place, its workspace and its lists ("The install makes").
+ */
+const ownParts = (e) => (e.parts ?? []).filter((p) => !(e.places?.length && p.type === 'memory'));
 /** Whether an entry carries an app, whether or not its maker described it (appsOf needs the description). */
 const hasApps = (e) => (e.parts ?? []).some((p) => p.type === 'app');
 
@@ -212,7 +217,7 @@ function InstallDialog({ get, e, entries }) {
   const name = nameOf(e);
   const nameOfGroup = (g) => { const o = entries.find((it) => it.group_id === g || it.state?.local_group_id === g); return o ? nameOf(o) : String(g).split('::')[0]; };
   const lines = (items) => html`${items.map((s, i) => html`<div key=${i}>${s}</div>`)}`;
-  const parts = (e.parts ?? []).map((p) => `${partWord(p.type)}: ${p.app?.name || p.label || p.id} · ${x('partOn.' + partTab(p.type))}`);
+  const parts = ownParts(e).map((p) => `${partWord(p.type)}: ${p.app?.name || p.label || p.id} · ${x('partOn.' + partTab(p.type))}`);
   const first = (e.uses ?? []).filter((g) => { const o = entries.find((it) => it.group_id === g || it.state?.local_group_id === g); return !o || !isInstalled(o); });
   const agents = get.sheets?.[e.group_id]?.agents ?? [];
   // A package that makes a shared place: what it makes, and the name the reader gives the place.
@@ -354,7 +359,7 @@ function sectionsOf(get, e, entries, host, onOpen, builders) {
             sub: html`${x('autoUpdateSub')} <${Action} tone="link" disabled=${!!get.busy} onClick=${() => get.setAutoUpdate(e, !s.auto_update)}>${s.auto_update ? x('autoUpdateTurnOff') : x('autoUpdateTurnOn')}<//>`,
           },
         ]} />
-        ${e.parts?.length ? partList(e.parts) : null}`,
+        ${ownParts(e).length ? partList(ownParts(e)) : null}`,
     },
     apps.some((a) => a.map) && { id: 'builders', title: x('cat.sec.builders'), fold: builders, body: html`<${BuildersPart} apps=${apps} />` },
   ].filter(Boolean);
