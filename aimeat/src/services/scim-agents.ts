@@ -25,16 +25,18 @@
  *   default (`sso.scim_agent_list`), so the type is built here and the route adds it to the
  *   discovery answers only while the list is on.
  *
- *   EVERY ACCOUNT'S AGENTS. The User resource shows a connection only the accounts it manages. This
- *   list shows the agents of every account on the node, which is why it is the operator's to switch
- *   on. An owner reference (`$ref`) is given only for an account the connection manages, because
- *   only that User address answers to its token.
+ *   THE CONNECTION'S OWN PEOPLE. As the User resource shows a connection only the accounts it
+ *   manages (OwnerRecord.managedBy, services/scim-users.ts), this list shows only the agents of those
+ *   accounts: one organisation's directory never reads another's agents on a shared node. The list
+ *   stays the operator's to switch on.
  * @structure AGENT_SCHEMA_ID · scimAgentId · agentResourceType · agentSchema · readScimAgents ·
- *   scimAgentExample · noteAgentListRead · agentListLastRead
+ *   scimAgentExample · managedOwners · noteAgentListRead · agentListLastRead
  * @usage
  *   const list = await readScimAgents(ctx, basepath, req.query);        // a ListResponse
  *   const one = await readScimAgents(ctx, basepath, req.query, id);     // one entry, or a 404 error
  * @version-history
+ *   v1.1.0 — 2026-12-06 — Only the agents of the accounts the connection manages, in the list, one
+ *     entry and the operator page's example: every connection read every account's agents.
  *   v1.0.0 — 2026-12-05 — Initial (wish-agentit-n-kyviin-tunnistuspalveluun-ja-siemiin).
  */
 import SCIMMY from 'scimmy';
@@ -169,7 +171,7 @@ function paging(query: Query): Query {
 }
 
 /**
- * The agent list, or one entry. Every agent of every account, in the order of their identifiers so
+ * The agent list, or one entry. The agents of the accounts this connection manages, in the order of their identifiers so
  * that pages are stable; then the client's filter, attribute selection, sort and paging. Throws a
  * SCIMMY error (400 for a filter it cannot read, 404 for an id that names no agent), which the route
  * sends in the SCIM error shape.
@@ -184,8 +186,9 @@ export async function readScimAgents(ctx: ScimContext, base: string, query: Quer
   };
   const request = id ? new Base(id, query) : new Base(paging(query));
 
-  const owners = new Map((await ctx.storage.listOwners()).map(o => [o.name, o] as const));
+  const owners = await managedOwners(ctx.storage, ctx.conn.id);
   const agents = (await ctx.storage.listAgents())
+    .filter(a => owners.has(a.owner))
     .sort((a, b) => (a.gaii < b.gaii ? -1 : a.gaii > b.gaii ? 1 : 0))
     .map(a => toScimAgent(a, owners.get(a.owner), ctx.conn.id, base));
   const matched = request.filter ? request.filter.match(agents) : agents;
@@ -207,14 +210,22 @@ export async function readScimAgents(ctx: ScimContext, base: string, query: Quer
   return { schemas: sorted.schemas, totalResults: matched.length, startIndex, itemsPerPage: page.length, Resources: page };
 }
 
-/** One entry as the list gives it, for the operator's page: the first agent on the node, or none. */
+/** One entry as the connection's list gives it, for the operator's page: its first agent, or none. */
 export async function scimAgentExample(ctx: Omit<ScimContext, 'conn'>, connectionId: string, base: string): Promise<{ entry: unknown; total: number }> {
-  const all = await ctx.storage.listAgents();
+  const owners = await managedOwners(ctx.storage, connectionId);
+  const all = (await ctx.storage.listAgents()).filter(a => owners.has(a.owner));
   const first = [...all].sort((a, b) => (a.gaii < b.gaii ? -1 : a.gaii > b.gaii ? 1 : 0))[0];
   if (!first) return { entry: null, total: 0 };
-  const owner = await ctx.storage.getOwner(first.owner);
   return {
-    entry: definition.coerce(toScimAgent(first, owner ?? undefined, connectionId, base), 'out', `${base}${AGENT_ENDPOINT}`),
+    entry: definition.coerce(toScimAgent(first, owners.get(first.owner), connectionId, base), 'out', `${base}${AGENT_ENDPOINT}`),
     total: all.length,
   };
+}
+
+/**
+ * The accounts this connection manages (OwnerRecord.managedBy), by name: the same fence the user
+ * list keeps (services/scim-users.ts), so a connection's directory reads only its own people's agents.
+ */
+async function managedOwners(storage: ScimContext['storage'], connectionId: string): Promise<Map<string, OwnerRecord>> {
+  return new Map((await storage.listOwners()).filter(o => o.managedBy === connectionId).map(o => [o.name, o] as const));
 }

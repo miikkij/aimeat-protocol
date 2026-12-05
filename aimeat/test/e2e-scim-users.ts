@@ -12,6 +12,8 @@
  *   binding adds exactly a membership.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=scim-users
  * @version-history
+ *   2026-12-06 — The agent list (sso.scim_agent_list): a connection reads its own people's agents and
+ *     no other connection's or unmanaged account's, in the list and by id.
  *   2026-12-05 — A filter answers only the account it names, with several accounts managed, and none for an unknown name.
  *   2026-10-29 — The directory adopts a local account with two-step sign-in: the first SAML sign-in
  *     asks the code once, the next opens without it; an adopted account without it signs in as before
@@ -259,6 +261,32 @@ async function run() {
         userAccessToken = refresh.body.data.token;
         const works = await json('/v1/memory?limit=1', { headers: bearer(userAccessToken) });
         assert(works.status === 200, `the person's session should work, got ${works.status}`);
+    });
+
+    await test('the agent list (sso.scim_agent_list): a connection reads its own people\'s agents, never another connection\'s or an unmanaged account\'s', async () => {
+        const stamp = Date.now().toString(36).slice(-5);
+        const mine = `scimmine${stamp}`;
+        const outside = `scimout${stamp}`;
+        const a = await json('/v1/agents', { method: 'POST', headers: bearer(userAccessToken), body: JSON.stringify({ name: mine, owner: userId, scopes: ['memory:read'] }) });
+        assert(a.status === 201, `the managed person makes an agent: ${a.status} ${JSON.stringify(a.body?.error)}`);
+        const b = await json('/v1/agents', { method: 'POST', headers: bearer(op.ownerToken), body: JSON.stringify({ name: outside, owner: op.owner, scopes: ['memory:read'] }) });
+        assert(b.status === 201, `an account no connection manages makes an agent: ${b.status} ${JSON.stringify(b.body?.error)}`);
+        assert((await setConfig(op.ownerToken, 'sso.scim_agent_list', true)).status === 200, 'the operator switches the agent list on');
+        try {
+            const names = (r: { body: any }) => JSON.stringify(r.body?.Resources ?? []);
+            const own = await scim(scimToken, 'GET', '/Agents?count=500');
+            assert(own.status === 200 && names(own).includes(mine), `the connection reads its person's agent: ${own.status} ${names(own).slice(0, 300)}`);
+            assert(!names(own).includes(outside), `and not an account it does not manage: ${names(own).slice(0, 300)}`);
+            assert(own.body.totalResults === own.body.Resources.length, `the total counts only its own: ${own.body.totalResults}`);
+            const other = await scim(otherToken, 'GET', '/Agents?count=500', undefined, OTHER);
+            assert(other.status === 200 && !names(other).includes(mine) && !names(other).includes(outside),
+                `another connection reads neither: ${other.status} ${names(other).slice(0, 300)}`);
+            const oneId = (own.body.Resources as any[]).find((e) => JSON.stringify(e).includes(mine))?.id;
+            const one = await scim(otherToken, 'GET', `/Agents/${encodeURIComponent(oneId)}`, undefined, OTHER);
+            assert(one.status === 404, `another connection asking for the agent by its id gets 404: ${one.status}`);
+        } finally {
+            assert((await setConfig(op.ownerToken, 'sso.scim_agent_list', false)).status === 200, 'the agent list off again');
+        }
     });
 
     await test('the directory says active=false → the session is dead NOW (criterion 3)', async () => {
