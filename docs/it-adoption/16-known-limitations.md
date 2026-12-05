@@ -181,7 +181,8 @@ list are below, grouped by topic, each with the page that explains it.
 ### Compliance and regulated use ([14](14-compliance-mapping.md), [regulated-sector addendum](templates/regulated-sector-addendum.md))
 
 - The node checks compliance documents against its own records only, and every verdict says it is not legal advice. The risk questionnaire and framework sets are aids; the classification is the organisation's own.
-- Nothing in the node covers AI literacy (AI Act Article 4) or staff training (NIS2 Article 21(2)(g)).
+- For AI literacy (AI Act Article 4) the node keeps one kind of evidence: the record that a person went through an AI onboarding with their own AI (who, which version of the guide, when). It runs no training programme and tests nobody. Nothing in the node covers staff training under NIS2 Article 21(2)(g).
+- The AI Act status table (operator: Compliance page; a company's owner: the company's page) lists evidence and gaps from the node's own records. It is no legal advice and never says that an organisation meets the Regulation.
 - The processors list the node derives does not name the decision provider or an outside file store; the operator adds them by hand.
 - For regulated records: no single audit trail keeps every earlier value, no field records the reason for a change, no hash chain makes audit records tamper-evident, and a workspace row keeps at most 20 revisions, and only when a writer of another owner replaces it. A signature has no field for its meaning, and an AIMEAT signature is not a qualified signature.
 - An operator can change many settings at runtime on the Config page, outside the organisation's change process, unless they are pinned with `AIMEAT_SEALED_CONFIG_KEYS`.
