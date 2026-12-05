@@ -35,6 +35,9 @@
  *     (compliance-tab.ai-act.js; services/compliance/ai-act-status.ts), which also prints alone.
  *   v3.10.0 — 2026-12-05 — Section 15, the privacy proof: what this installation can state
  *     (compliance-tab.privacy-proof.js; NextGen 2026-12 feature 2).
+ *   v3.10.0 — 2026-12-05 — Section 16, the auditor's package: the approvals export of the whole
+ *     server (compliance-tab.approvals-export.js; NextGen 2026-12, feature 19), after the AI Act
+ *     status (14) and the privacy proof (15).
  *   v3.9.1 — 2026-11-26 — The report and the draft are read one at a time and with a two-minute
  *     limit of their own (compliance-tab.load.js): on a node where the report took 34 s the page
  *     never opened, and each event started another report beside the one still running.
@@ -104,6 +107,7 @@ import AmlSection from './compliance-tab.aml.js';
 import AiActSection from './compliance-tab.ai-act.js';
 import { AiActPrint } from '../ai-act-table.js';
 import PrivacyProofSection from './compliance-tab.privacy-proof.js';
+import ApprovalsExportSection from './compliance-tab.approvals-export.js';
 import PrintableReport, { answerText } from './compliance-tab.print.js';
 import SavedReports, { readableId } from './compliance-tab.saved.js';
 import { RecordsSection, RecordsGapsSection, RecordsPromptSection } from './compliance-tab.records.js';
@@ -566,6 +570,7 @@ export default function ComplianceTab(props) {
         <${AmlSection} aml=${report.aml} switchPage=${switchPage} onChanged=${() => load(days)} onMessage=${(kind, text) => (kind === 'error' ? showError(text) : showSuccess(text))} />
         <${AiActSection} aiAct=${report.ai_act} switchPage=${switchPage} onPrint=${() => setPrintAiAct(true)} />
         <${PrivacyProofSection} switchPage=${switchPage} />
+        <${ApprovalsExportSection} num="16" onMessage=${(kind, text) => (kind === 'error' ? showError(text) : showSuccess(text))} />
       <//>
       ${printAiAct
         ? html`<${PrintOnly}><${AiActPrint} status=${report.ai_act} alone place=${scope.node_id || ''} /><//>`

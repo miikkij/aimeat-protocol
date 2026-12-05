@@ -13,6 +13,9 @@
  * @structure OrganismHome
  * @usage import { OrganismHome } from '/views/profile/organisms/home.js';
  * @version-history
+ *   v4.1.0 -- 2026-12-05 -- For the creators and admins the page ends with "Approvals and decision
+ *     log" (approvals-export-section.js): how the decision log is kept, and the export of the place's
+ *     approvals (NextGen 2026-12, feature 19).
  *   v4.0.1 -- 2026-12-05 -- The title has the question mark concept.organism, as the list of shared places has.
  *   v4.0.0 -- 2026-11-27 -- The page leads with its workspaces. What waits for the person is a line in
  *     the band under the figures (red only for what this person decides: a request to join, an
@@ -75,6 +78,7 @@ import { WorkspaceList } from '/views/profile/organisms/workspace-list.js';
 import { OrganismSettings } from '/views/profile/organisms/home-settings.js';
 import { useTeam, TeamSections } from '/views/profile/organisms/team-sections.js';
 import { OrgApprovals } from './approvals-section.js';
+import { OrgApprovalsExport } from './approvals-export-section.js';
 import { peopleSection, aboutSection } from './home-rows.js';
 import { swallowed } from '/js/swallowed.js';
 import { SettingsPage } from '/components/SettingsPage.js';
@@ -216,6 +220,8 @@ export function OrganismHome({ org, ghii, showToast, initialSettings, onOpenWs, 
     ...waitingParts,
     { id: 'og-people', label: t('organisms.place.peopleTitle'), count: memberCount + agentCount },
     { id: 'og-about', label: t('organisms.place.aboutTitle'), count: '→' },
+    // For those who run the place: how the decision log is kept, and the export of its approvals.
+    ...(canEdit ? [{ id: 'org-approvals-export', label: t('organisms.apx.title'), count: '→' }] : []),
   ].map((s, i) => ({ ...s, num: pad(i + 1), href: '#' + s.id }));
   const numOf = (id) => parts.find(s => s.id === id)?.num || '';
   const railTitle = tr('organisms.railTitle', 'In this shared place');
@@ -282,5 +288,6 @@ export function OrganismHome({ org, ghii, showToast, initialSettings, onOpenWs, 
           onOpenWs=${onOpenWs} id="og-approvals" num=${numOf('og-approvals')} onCount=${setApprovalCount} />`}
       ${peopleSection({ ...peopleProps, num: numOf('og-people') })}
       ${aboutSection({ ...aboutProps, num: numOf('og-about') })}
+      ${canEdit ? html`<${OrgApprovalsExport} org=${org} confirm=${confirm} showToast=${showToast} id="org-approvals-export" num=${numOf('org-approvals-export')} />` : null}
     <//>`;
 }

@@ -19,6 +19,10 @@
  *   v2.9.0 — 2026-12-05 — Where your data is and the privacy proof (NextGen 2026-12 feature 2): their state
  *     is usePrivacyFacts (data-wallet/where.js) and usePrivacyProof (data-wallet/proof.js), ctx.where and
  *     ctx.proof; a section named in the address opens its row.
+ *   v2.9.0 — 2026-12-05 — The approvals export (NextGen 2026-12, feature 19): its state is
+ *     useApprovalsExport (data-wallet/approvals-export.js), ctx.apx. An address that names a part of
+ *     the page (?section=dw-approvals from the export's notification, dw-risk, dw-export) opens that
+ *     part's row and scrolls to it when the page has drawn.
  *   v2.8.1 — 2026-12-03 — A refusal is read by refusalMessage (/js/refusal-words.js): the shared words for its code, else the server's sentence; the page read the envelope's English sentence for an AI first.
  *   v2.8.0 — 2026-11-27 — `folds`, `openFold`, `toggleFold` for the page's closed rows; goToExport opens
  *     the export's row before it scrolls.
@@ -72,6 +76,7 @@ import { useContentRisk } from './data-wallet/content-risk.js';
 import { useParties } from './data-wallet/parties.js';
 import { usePrivacyFacts } from './data-wallet/where.js';
 import { usePrivacyProof } from './data-wallet/proof.js';
+import { useApprovalsExport } from './data-wallet/approvals-export.js';
 import { refusalMessage } from '/js/refusal-words.js';
 
 const ENTRY_LIMIT = 20;
@@ -90,6 +95,8 @@ function dayBounds() {
 }
 const flashFor = (setter) => (text, error = false) => { setter({ text, error }); setTimeout(() => setter(null), 7000); };
 const errText = (e, fallback) => refusalMessage(e, fallback || t('profile.error'));
+/** The parts of the page an address can name, each with the closed row that holds it. */
+const PART_ROW = { 'dw-approvals': 'dw-trail', 'dw-trail': 'dw-trail', 'dw-class': 'dw-class', 'dw-content': 'dw-content', 'dw-risk': 'dw-risk', 'dw-export': 'dw-export' };
 
 export default function DataWalletTab({ session, showToast }) {
   const { confirm, ConfirmUI } = useConfirm();
@@ -128,6 +135,10 @@ export default function DataWalletTab({ session, showToast }) {
   const parties = useParties({ federated, confirm, toast });
   const where = usePrivacyFacts({ federated });
   const proof = usePrivacyProof({ federated, toast });
+  const apx = useApprovalsExport({
+    base: session?.owner ? '/v1/owners/' + encodeURIComponent(session.owner) + '/approvals-export' : '',
+    enabled: !federated, confirm, toast,
+  });
 
   /* ── Reads ─────────────────────────────────────────────────────────────────────────────────── */
 
@@ -387,19 +398,32 @@ export default function DataWalletTab({ session, showToast }) {
       setBusy(false);
     }, { danger: true });
   };
-  // The export is a closed row (data-wallet/page.js): open it, then scroll.
-  const goToExport = () => {
-    openFold('dw-export');
-    window.setTimeout(() => document.getElementById('dw-export')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 30);
+  // A part of the page lives in a closed row (data-wallet/page.js): open the row, then scroll to the part.
+  const goToPart = (id) => {
+    if (!PART_ROW[id]) return;
+    openFold(PART_ROW[id]);
+    window.setTimeout(() => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 30);
   };
+  const goToExport = () => goToPart('dw-export');
+  // An address that names a part (a notification's link: ?tab=dataWallet&section=dw-approvals) opens
+  // it once, when the page has drawn. The profile keeps `section` in the address and drops a plain
+  // fragment (landing-page.helpers.js syncTabHistory), so the part is named in the query.
+  const partRef = useRef(null);
+  partRef.current = goToPart;
+  const drawn = !!ov;
+  useEffect(() => {
+    if (!drawn) return;
+    const part = new URLSearchParams(window.location.search).get('section');
+    if (part) partRef.current(part);
+  }, [drawn]);
 
   const ctx = {
     folds, openFold, toggleFold: (id) => setFolds((f) => ({ ...f, [id]: !f[id] })),
     session, federated, ov, failed, names, consents, active, revokedList, targets, people, folded, kinds, events, trail, shownTrail,
     days, reloading, deniedCount, deniedGroups, manifestDenied, manifestShare: deniedCount ? manifestDenied / deniedCount : 0,
-    swapped, expiring, quota, filter, trailFilter, personFocus, openTarget, openGroup, groupRows, openBucket, bucketGroups, form, orgs, formMsg, exportMsg, exportPlan, exportJob, exportParts, busy, ConfirmUI, cls, content, risk, parties, where, proof,
+    swapped, expiring, quota, filter, trailFilter, personFocus, openTarget, openGroup, groupRows, openBucket, bucketGroups, form, orgs, formMsg, exportMsg, exportPlan, exportJob, exportParts, busy, ConfirmUI, cls, content, risk, parties, where, proof, apx,
     setDays, setFilter, setTrailFilter, toggleTarget, toggleGroup, toggleBucket, loadBucketGroups, showMoreTrail, showPerson, loadGroupRows, setForm, toggleForm, prefillGrant, submitGrant, revoke,
-    toggleExportPart, startExport, cancelExport, goToExport,
+    toggleExportPart, startExport, cancelExport, goToExport, goToPart,
     openOrganisms: () => openTab('organisms'),
     openAgents: () => openTab('agents'),
     groupId,

@@ -21,6 +21,9 @@
  * @version-history
  *   v1.34.0 — 2026-12-05 — 05 where your data is (where.js) and 06 the privacy proof for your customer
  *     (proof.js), closed rows as 02 to 04 are (NextGen 2026-12 feature 2).
+ *   v1.34.0 — 2026-12-05 — 02 ends with the approvals export (NextGen 2026-12, feature 19): the action
+ *     that starts it, its state with the download, the signed checksum and where anyone checks it,
+ *     and the exports made before (approvals-export.js). The head has a way to it beside the data export's.
  *   v1.33.0 — 2026-11-27 — Usability round 3: who reaches the data (01 and its parts) stays open; what
  *     happened (02), the classification with its parts (03, 03.1, 03.2) and the export (04) are closed
  *     rows whose words say their state (foldOf, `ctx.folds`); the rail and the export door open a row
@@ -111,7 +114,7 @@ import { FigureStrip } from '/components/FigureStrip.js';
 import { Action, Loud, Actions } from '/components/Action.js';
 import { Note } from '/components/Note.js';
 import { Box, SettingBox } from '/components/Box.js';
-import { Row as Line } from '/components/Layout.js';
+import { Row as Line, Touch } from '/components/Layout.js';
 import { Field, Fields, FormActions } from '/components/Field.js';
 import { Check } from '/components/Check.js';
 import { Choice } from '/components/Choice.js';
@@ -126,6 +129,7 @@ import { secContentRisk, riskCount } from './content-risk.js';
 import { secParties, partyCount } from './parties.js';
 import { secWhere, whereCount } from './where.js';
 import { secProof, proofCount } from './proof.js';
+import { ApprovalsExportState, EarlierExports, ax } from './approvals-export.js';
 
 const msg = (m) => (m ? html`<${Note} kind="message" error=${!!m.error}>${m.text}<//>` : null);
 
@@ -187,6 +191,7 @@ function head(ctx) {
     <${Loud} onClick=${() => ctx.toggleForm(true)}>${x('grantSlab')}<//>
     <${Actions}>
       <${Action} small onClick=${() => ctx.goToExport()}>${x('exportDoor')}<//>
+      <${Action} small onClick=${() => ctx.goToPart('dw-approvals')}>${ax('start.own')}<//>
     <//>`;
   return { title: t('profile.tabs.dataWallet'), help: 'concept.data_wallet', sub: x('titleSub'), marks, desc: x('desc'), actions };
 }
@@ -262,6 +267,28 @@ function secTrail(ctx) {
       <//>
       ${items.length > shown.length ? html`<${More} label=${x('moreRows', { n: items.length - shown.length })} onMore=${() => ctx.showMoreTrail()} />` : null}
       ${ctx.manifestShare >= 0.5 && ctx.deniedCount >= 20 ? html`<${Box}><b>${x('meaningTitle')}</b> ${x('meaningManifest', { n: n(ctx.manifestDenied), total: n(ctx.deniedCount) })}<//>` : null}
+      ${approvals(ctx)}
+    <//>`;
+}
+
+/**
+ * The approvals export, at the foot of what happened: what it is, the action that starts it, its
+ * state with the download, the checksum and where anyone checks it, and the exports made before.
+ * The export's notification leads here (?tab=dataWallet&section=dw-approvals).
+ */
+function approvals(ctx) {
+  const apx = ctx.apx;
+  const earlierOpen = !!ctx.folds?.['dw-approvals-earlier'];
+  return html`
+    <${Touch} id="dw-approvals">
+      <${Note} kind="lead"><strong>${x('approvals.title')}</strong> ${x('approvals.intro', { max: n(apx.limits?.max_rows || 10000), days: apx.limits?.keep_days || 7 })}<//>
+      <${FormActions}>
+        <${Loud} control disabled=${apx.live || apx.busy} onClick=${() => apx.start()}>${apx.busy ? ax('starting') : ax('start.own')}<//>
+        ${apx.earlier.length ? html`<${Action} small soft onClick=${() => ctx.toggleFold('dw-approvals-earlier')}>${ax('earlier', { n: apx.earlier.length })}<//>` : null}
+        ${msg(apx.msg)}
+      <//>
+      <${ApprovalsExportState} apx=${apx} />
+      ${earlierOpen ? html`<${EarlierExports} apx=${apx} placeName=${(id) => ctx.names?.organisms?.[id] || id} />` : null}
     <//>`;
 }
 
