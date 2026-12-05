@@ -8,9 +8,13 @@
  *   folded into one tag), a token's level in words, the rows of section 02 built from the grants and
  *   the tokens with the filters that turn them, dates, the crumb and the rail links.
  * @structure x · n · dateWord · timeWord · daysAgo · scopeSentence · rightsInWords · rightGroups ·
- *   levelWords · keyRows · crumb · pageLinks
+ *   familyWord · familyHeading · levelOf · presetOf · rightsLine · levelWords · keyRows · crumb · pageLinks
  * @usage import { x, keyRows, rightsInWords } from './frame.js';
  * @version-history
+ *   v1.4.0 — 2026-12-05 — The token form's words: levelOf, presetOf (a key made from a preset is tagged
+ *     with it in the list), rightsLine (what a token opens, one sentence, before and after it is made);
+ *     familyWord falls back to the agent editor's name for a family
+ *     (wish-p-syavain-joka-saa-vain-julkaista-paketit).
  *   v1.3.0 — 2026-11-01 — On a node the store sold the rail has no Security (operator) link: the
  *     owner there is a customer, not the node's operator (Grok's first-timer review 1.11 b).
  *   v1.2.0 — 2026-11-01 — x() reads a `<key>Place` variant on a node the store sold: no "key" words
@@ -128,19 +132,67 @@ export function rightGroups(scopes, basePackage) {
   return groups;
 }
 
-/** The thing a scope family is about, as a label ("your memory"); the bare family word when no
- *  language has named it yet, which is a missing key and not a crash. */
-function familyWord(family) {
+/** The thing a scope family is about, as a label ("your memory"); the agent editor's name for the
+ *  family next, and the bare family word when no language has named it yet, which is a missing key
+ *  and not a crash. */
+export function familyWord(family) {
   const v = x('fam.' + family);
-  return v === 'accesspage.fam.' + family ? family : v;
+  if (v !== 'accesspage.fam.' + family) return v;
+  const key = 'profile.agents.scopeUi.domain' + family.charAt(0).toUpperCase() + family.slice(1);
+  const d = t(key);
+  return d && d !== key ? d : family;
 }
 
-/** A token's level, in words and as a tag. */
-export function levelWords(tok, basePackage) {
+/** A family as a heading ("Memory", "Packages"): the agent editor's name for it, which every family of
+ *  the vocabulary has, else the page's own word. */
+export function familyHeading(family) {
+  const key = 'profile.agents.scopeUi.domain' + family.charAt(0).toUpperCase() + family.slice(1);
+  const d = t(key);
+  return d && d !== key ? d : familyWord(family);
+}
+
+/* ── The token form's choice and what a token opens ─────────────────────────────────────────── */
+
+/** The level a choice of the token form makes: acting as the owner, running the server, or the ticks. */
+export const levelOf = (choice) => (choice === 'owner' || choice === 'operator' ? choice : 'scoped');
+
+/** The preset whose words are exactly these, or null: a token made from a preset and left as it was. */
+export function presetOf(scopes, presets) {
+  const held = [...new Set(Array.isArray(scopes) ? scopes : [])].sort();
+  return (presets || []).find((p) => {
+    const want = [...p.scopes].sort();
+    return want.length === held.length && want.every((s, i) => s === held[i]);
+  }) || null;
+}
+
+/** Phrases joined in the reader's language: "a, b and c". */
+function joined(list) {
+  if (list.length < 2) return list[0] || '';
+  return `${list.slice(0, -1).join(', ')} ${x('and')} ${list[list.length - 1]}`;
+}
+
+/**
+ * What a token opens, in one sentence, before it is made and after: the preset's own sentence when the
+ * words are a preset's, the level's warning for a token that acts as the owner or runs the server, and
+ * otherwise the permissions in words. `risky` marks the two levels that open everything.
+ */
+export function rightsLine({ level, scopes, presets, basePackage = [] }) {
+  if (level === 'operator') return { text: x('rights.operator'), risky: true };
+  if (level === 'owner') return { text: x('rights.owner'), risky: true };
+  const p = presetOf(scopes, presets);
+  if (p) return { text: x('preset.' + p.id + '.does'), risky: false };
+  const r = rightsInWords(scopes, basePackage);
+  const phrases = r.base ? [x('basePackage'), ...r.phrases] : r.phrases;
+  return { text: phrases.length ? x('rights.may', { list: joined(phrases) }) : x('rights.none'), risky: false };
+}
+
+/** A token's level, in words and as a tag. A token whose words are a preset's is tagged with the preset. */
+export function levelWords(tok, basePackage, presets = []) {
   if (tok.grant_operator) return { tag: x('level.operator'), text: x('level.operatorText'), low: true };
   if (tok.grant_owner) return { tag: x('level.owner'), text: x('level.ownerText'), low: true };
+  const p = presetOf(tok.scopes, presets);
   const r = rightsInWords(tok.scopes, basePackage);
-  return { tag: x('level.scoped'), text: r.phrases.join(', ') || x('level.nothing'), low: false };
+  return { tag: p ? x('preset.' + p.id + '.name') : x('level.scoped'), text: r.phrases.join(', ') || x('level.nothing'), low: false };
 }
 
 /* ── The rows of section 02 ─────────────────────────────────────────────────────────────────── */
@@ -171,7 +223,7 @@ export function keyRows(ov, now = Date.now()) {
     });
   }
   for (const tk of ov?.accessTokens?.tokens || []) {
-    const lv = levelWords(tk, base);
+    const lv = levelWords(tk, base, ov?.token_presets);
     const last = tk.last_used_at || null;
     const idle = daysAgo(last || tk.created_at, now);
     const expired = tk.expires_at ? new Date(tk.expires_at).getTime() < now : false;

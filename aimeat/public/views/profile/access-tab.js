@@ -23,6 +23,10 @@
  * @structure AccessTab() — state + handlers → renderPage(ctx)
  * @usage registered in profile.js TABS as id 'access'
  * @version-history
+ *   v3.0.0 — 2026-12-05 — The token form reads its presets and its permissions from the node
+ *     (ov.token_presets, ov.token_scopes); one choice (`choose`) picks a preset, "choose yourself",
+ *     "everything you can" or the operator level, and a preset names the token and sets its lifetime.
+ *     TOKEN_SCOPES, PUBLISH_SCOPES and onlyPublish go (wish-p-syavain-joka-saa-vain-julkaista-paketit).
  *   v2.9.0 — 2026-12-04 — skills:write in the form's list and in the publish choice: a publish carries the
  *     apps' skills, which asked memory:write before.
  *   v2.8.0 — 2026-12-04 — A key may publish packages and apps (packages:write, app:write in the form's list), and
@@ -61,7 +65,7 @@ import { swallowed } from '/js/swallowed.js';
 import { apiGet, apiPost, apiPut, apiDelete, apiPatch } from '/js/api.js';
 import { getNodeUrl, passkeySupported, addPasskey } from '/js/services/auth.js';
 import { renderPage } from './access/page.js';
-import { x, keyRows, filterRows } from './access/frame.js';
+import { x, keyRows, filterRows, dateWord, levelOf } from './access/frame.js';
 import { refusalMessage } from '/js/refusal-words.js';
 
 const FIRST_KEYS = 12;
@@ -71,15 +75,14 @@ const SECRET_MAX_BYTES = 4096;
 const EMPTY_SECRET = { open: false, name: '', value: '', host: '' };
 /** The value's size as the server counts it: bytes, not characters. */
 const byteLength = (s) => (typeof TextEncoder === 'function' ? new TextEncoder().encode(s).length : String(s).length);
-/** The rights a scoped token may be given, in the order the form lists them. */
-const TOKEN_SCOPES = ['memory:read', 'memory:write', 'memory:delete', 'work:request', 'work:read', 'work:accept', 'work:publish', 'social:read', 'social:write', 'wallet:read', 'consent:manage', 'catalogue:read', 'task:read', 'task:write', 'task:manage', 'cortex:write', 'ext:write', 'packages:write', 'app:write', 'skills:write'];
 /**
- * The one choice that ticks exactly the rights a publishing script needs: packages, apps and their
- * skills (the apps' instructions for an AI), and nothing else (wish-p-syavain-joka-saa-vain-julkaista-paketit). Before it, a regular publish to a
- * package repository took a key that opens everything.
+ * The token form. `choice` is what the person picked: a preset's id (the node's own list,
+ * ov.token_presets, services/scope/token-presets.ts), 'custom', 'owner' or 'operator', or '' before a
+ * pick. The permissions a token may be given come from the node too (ov.token_scopes), so the form
+ * offers every word under the node's ceiling and no list of its own. `autoLabel`: the name was filled
+ * by a preset, so another preset may replace it.
  */
-const PUBLISH_SCOPES = ['packages:write', 'app:write', 'skills:write'];
-const EMPTY_FORM = { open: false, label: '', level: 'scoped', scopes: {}, expiry: '2592000' };
+const EMPTY_FORM = { open: false, label: '', autoLabel: false, choice: '', scopes: {}, expiry: '2592000' };
 const flashFor = (setter) => (text, error = false) => { setter({ text, error }); setTimeout(() => setter(null), 7000); };
 const errText = (e, fallback) => refusalMessage(e, fallback || t('profile.error'));
 
@@ -384,24 +387,43 @@ export default function AccessTab({ session, showToast }) {
     if (next) openFold('ac-keys');
     if (next) window.setTimeout(() => document.getElementById('ac-token')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 30);
   };
-  const toggleScope = (s) => setFormState((f) => ({ ...f, scopes: { ...f.scopes, [s]: !f.scopes[s] } }));
-  // The publish choice: exactly the publishing rights, every other right unticked.
-  const onlyPublish = () => setFormState((f) => ({ ...f, level: 'scoped', scopes: Object.fromEntries(PUBLISH_SCOPES.map((s) => [s, true])) }));
+  // A changed tick is the person's own choice from then on: the preset's words no longer describe it.
+  const toggleScope = (s) => setFormState((f) => ({ ...f, choice: 'custom', scopes: { ...f.scopes, [s]: !f.scopes[s] } }));
+  /**
+   * Pick what the token is for. A preset ticks its words, sets its lifetime and names the token (the
+   * preset and today's date) unless the person wrote a name; "choose yourself" keeps the ticks there
+   * are, so a preset can be the start of one's own choice.
+   */
+  const choose = (choice) => setFormState((f) => {
+    const preset = (ov?.token_presets || []).find((p) => p.id === choice);
+    // A name a preset wrote names that preset's task; another choice takes it away, so a key that
+    // acts as the owner never carries a release key's name.
+    if (!preset) return f.autoLabel && choice !== 'custom' ? { ...f, choice, label: '', autoLabel: false } : { ...f, choice };
+    const named = f.label.trim() && !f.autoLabel;
+    return {
+      ...f, choice,
+      scopes: Object.fromEntries(preset.scopes.map((s) => [s, true])),
+      expiry: String(preset.expires_in),
+      label: named ? f.label : x('preset.' + preset.id + '.label', { date: dateWord(new Date().toISOString()) }),
+      autoLabel: !named,
+    };
+  });
   const clearCreated = () => { setCreated(null); setFormState({ ...EMPTY_FORM, open: false }); };
   const createToken = async () => {
     const flash = flashFor(setFormMsg);
     const label = form.label.trim();
     if (!label) { flash(x('form.needName'), true); return; }
+    const level = levelOf(form.choice);
     const scopes = Object.keys(form.scopes).filter((s) => form.scopes[s]);
-    if (form.level === 'scoped' && !scopes.length) { flash(x('form.needScopes'), true); return; }
+    if (level === 'scoped' && !scopes.length) { flash(x('form.needScopes'), true); return; }
     setBusy('token');
     try {
-      const body = { label, grant_owner: form.level === 'owner', grant_operator: form.level === 'operator', scopes: form.level === 'scoped' ? scopes : [] };
+      const body = { label, grant_owner: level === 'owner', grant_operator: level === 'operator', scopes: level === 'scoped' ? scopes : [] };
       if (form.expiry) body.expires_in = Number(form.expiry);
       const r = await apiPost('/v1/access/tokens', body);
       if (r?.ok === false || !r?.data?.token) throw r;
-      setCreated({ token: r.data.token, prompt: agentPrompt(r.data) });
-      setFormState((f) => ({ ...EMPTY_FORM, open: true, expiry: f.expiry }));
+      setCreated({ token: r.data.token, prompt: agentPrompt(r.data), token_row: r.data });
+      setFormState(() => ({ ...EMPTY_FORM, open: true }));
       toast(x('created.toast', { name: label }));
       await load();
     } catch (e) { flash(errText(e, x('createFailed')), true); }
@@ -505,9 +527,9 @@ export default function AccessTab({ session, showToast }) {
     setSecretForm, toggleSecretForm, openReplace, setReplaceValue, setHostDraft, writeSecret, deleteSecret, saveSecretHost, withdrawApproval,
     hostAsk, setHostAsk, moreOpen, setMoreOpen,
     folds, openFold, toggleFold: (id) => setFolds((f) => ({ ...f, [id]: !f[id] })),
-    isOperator, nodeUrl, nodeId, ghii, ownerKey, tokenScopes: TOKEN_SCOPES, publishScopes: PUBLISH_SCOPES, passkeysSupported: passkeySupported(), showToast: toast, ConfirmUI,
+    isOperator, nodeUrl, nodeId, ghii, ownerKey, passkeysSupported: passkeySupported(), showToast: toast, ConfirmUI,
     load, setFilter, toggleKey, showMoreKeys, setSpendDraft, revokeKey, takeAway, setSpendCap, revokeUnused, signOutOthers, addPasskeyNow,
-    toggleFedAll, addFedNode, removeFedNode, setFedInput, setKeyShown, setForm, toggleForm, toggleScope, onlyPublish, clearCreated, createToken,
+    toggleFedAll, addFedNode, removeFedNode, setFedInput, setKeyShown, setForm, toggleForm, toggleScope, choose, clearCreated, createToken,
   };
   return renderPage(ctx);
 }

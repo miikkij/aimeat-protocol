@@ -15,6 +15,7 @@
  * @structure SCOPE_VOCABULARY_DOMAINS · SCOPE_VOCABULARY · isVocabularyWord
  * @usage if (!isVocabularyWord(word)) refuse();
  * @version-history
+ *   v1.3.0 — 2026-12-05 — packages:publish, as the agent page's packages row lists it.
  *   v1.2.0 — 2026-12-04 — skills:write, as the agent page's skills row lists it.
  *   v1.1.0 — 2026-11-26 — operator:service-provision, as the agent page's operator row now lists it.
  *   v1.0.0 — 2026-11-26 — Initial (operator services: a known word is a vocabulary word, F1).
@@ -49,7 +50,7 @@ export const SCOPE_VOCABULARY_DOMAINS: Readonly<Record<string, readonly string[]
   provenance: ['write'],
   cortex: ['write'],
   ext: ['write', 'invoke'],
-  packages: ['read', 'write'],
+  packages: ['read', 'publish', 'write'],
   skills: ['write'],
   secrets: ['manage', 'share'],
   help: ['ask', 'answer'],

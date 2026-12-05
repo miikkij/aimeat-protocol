@@ -18,6 +18,7 @@
  *   const checked = expandScopes(agent.default_scopes ?? ['*']);
  *   await save(collapseScopes(checked));
  * @version-history
+ *   2026-12-05 — packages:publish, split out of packages:write: publishing packages without installing them.
  *   2026-12-04 — skills:write, split out of memory:write: publishing skills without all of memory.
  *   2026-12-02 — SCOPE_TEMPLATES.work ("Full, without payments"): the wildcard less WORK_EXCLUDED (moving
  *     money, making or re-permitting or deleting agents); workAccessFor() and defaultPresetFor(): the
@@ -368,7 +369,12 @@ export const SCOPE_DOMAINS = [
   // packages:read — see the packages installed for the owner (GET /v1/instances and its two reads,
   //   aimeat_package_instances). New on 2026-10-12 with the REST scope gates of 4.0.0; every agent that
   //   existed then was given it once (services/rest-scope-gates-migration.ts).
-  { key: 'packages', permissions: ['read', 'write'] },
+  // packages:publish — publish the owner's own packages: create one, publish a new version, withdraw a
+  //   version, and change its description, visibility and status. Split out of packages:write on
+  //   2026-12-05, which still covers it (utils/scope-coverage.ts): publishing changes nothing in the
+  //   owner's account, while installing registers code and scheduled jobs in it, so a release key
+  //   needs no install right.
+  { key: 'packages', permissions: ['read', 'publish', 'write'] },
   // skills:write — publish, update and delete skills (instructions for an AI). Split out of memory:write
   //   on 2026-12-04, which still covers it (utils/scope-coverage.ts), so a publishing key needs no word
   //   that opens all memory.

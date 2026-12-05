@@ -1896,6 +1896,9 @@ const ALL_SUITES = [
     'test/e2e-package-distribution.ts',
     // skills:write: a key that writes skills without opening all memory; memory:write still covers it.
     'test/e2e-skills-write-scope.ts',
+    // The access token's ready choices: a release key publishes packages and skills and makes them
+    // public, and is refused memory and installs; packages:write still covers packages:publish.
+    'test/e2e-access-token-presets.ts',
     // An install set applied to a customer node: a bundle from a repository, the owner, the members
     // (an account now or an email invitation), the organism, the config, and the crew agent.
     'test/e2e-install-sets.ts',

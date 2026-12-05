@@ -12,6 +12,8 @@
  * @structure packagesTools[] -- catalog entries, folded into definitions.ts
  * @usage import { packagesTools } from './packages.js';
  * @version-history
+ *   2026-12-05 — aimeat_package_publish, _compose, _compose_set, _withdraw and _status_set ask
+ *     packages:publish, which packages:write covers: a release key publishes and installs nothing.
  *   2026-12-04 — aimeat_package_distribution: AIMEAT groups, the lists of AIMEATs a private package is
  *     distributed to (wish-private-packages-distributed-to-aimeat-groups-seen-in-get-ap).
  *   2026-12-03 — aimeat_package_pull takes `repository`; aimeat_package_repository takes no node_id for
@@ -151,7 +153,7 @@ export const packagesTools = [
         visibility: connectorOnly,
         annotations: { title: 'Publish Package', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
         // The words POST /v1/packages asks (secaudit 2026-10 follow-up, A4).
-        scope: 'packages:write',
+        scope: 'packages:publish',
         input: {
             name: { type: 'string', required: true, description: 'Package name. With the author it forms the group id, e.g. "company-brain::alice".' },
             description: { type: 'string', description: 'What the package is for.' },
@@ -182,7 +184,7 @@ export const packagesTools = [
         // Not idempotent: composing twice under one name is refused as a conflict, and composing under
         // another name makes a second package. It reads the owner's apps and writes nothing of theirs.
         annotations: { title: 'Compose Package From Apps', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
-        scope: 'packages:write',
+        scope: 'packages:publish',
         surfaces: ['appdev', 'agent'],
         input: {
             name: { type: 'string', required: true, description: 'Package name. With your owner name it forms the group id.' },
@@ -205,7 +207,7 @@ export const packagesTools = [
         caller: 'agent',
         visibility: agentEverywhere,
         annotations: { title: 'Compose a Set to Sell', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
-        scope: 'packages:write',
+        scope: 'packages:publish',
         surfaces: ['appdev', 'agent'],
         input: {
             name: { type: 'string', required: true, description: 'The set\'s package name. With your owner name it forms the group id.' },
@@ -238,7 +240,9 @@ export const packagesTools = [
         // Not destructive: it changes who may reach a version, never its bytes, and archiving is
         // reversible by setting the status back.
         annotations: { title: 'Set Package Status', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
-        scope: 'app:write',
+        // packages:publish (packages:write covers it). Its REST twins take app:write as well, the word
+        // they asked before 2026-12-05; a tool names one set of words, all of which it asks.
+        scope: 'packages:publish',
         surfaces: ['appdev', 'agent'],
         input: {
             group_id: { type: 'string', required: true, description: 'Package group identifier.' },
@@ -252,7 +256,7 @@ export const packagesTools = [
         caller: 'agent',
         visibility: agentEverywhere,
         annotations: { title: 'Withdraw a Package Version', readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
-        scope: 'packages:write',
+        scope: 'packages:publish',
         surfaces: ['appdev', 'agent'],
         input: {
             group_id: { type: 'string', required: true, description: 'Package group identifier.' },

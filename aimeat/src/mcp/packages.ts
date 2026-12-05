@@ -24,6 +24,7 @@
  *   aimeat_package_distribution.
  * @usage import { registerPackageTools } from './packages.js';
  * @version-history
+ *   2026-12-05 — aimeat_package_get answers `catalog`, as GET /v1/packages/:groupId does.
  *   2026-12-04 — aimeat_package_distribution: AIMEAT groups, the same service as /v1/package-distribution/groups
  *     (wish-private-packages-distributed-to-aimeat-groups-seen-in-get-ap).
  *   2026-12-03 — aimeat_package_repository without node_id reads the catalogue of the repository the
@@ -115,6 +116,7 @@ import {
 import { isOperatorCaller } from '../services/operator/override.js';
 import { packageConfigNeeds } from '../services/packages/compose/package-config-needs.js';
 import { packageSheet } from '../services/packages/compose/package-sheet.js';
+import { catalogOf } from '../services/packages/catalogue/package-catalog.js';
 import { listSellers, addSeller, removeSeller } from '../services/packages/sale/package-sellers.js';
 import { installSetRepositories } from '../services/install/set-trust.js';
 import { toolError } from './tool-error.js';
@@ -321,7 +323,7 @@ export function registerPackageTools(
             };
         }
         // The "what you get" sheet, the same one GET /v1/packages/:groupId answers (services/packages/compose/package-sheet.ts).
-        return { content: [{ type: 'text' as const, text: JSON.stringify({ ...packageSummary(pkg), sheet: packageSheet(pkg, config), ...(sale ? { sale: saleView(sale), entitled: true } : {}) }) }] };
+        return { content: [{ type: 'text' as const, text: JSON.stringify({ ...packageSummary(pkg), catalog: catalogOf(pkg.manifest), sheet: packageSheet(pkg, config), ...(sale ? { sale: saleView(sale), entitled: true } : {}) }) }] };
     });
 
     mcp.registerTool('aimeat_package_compose', { description: descriptionFor('aimeat_package_compose'), inputSchema: zodShapeFor('aimeat_package_compose'), annotations: annotationsFor('aimeat_package_compose') }, async (args) => {

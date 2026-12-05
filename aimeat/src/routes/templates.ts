@@ -21,6 +21,7 @@
  *   import { templatesRouter } from '../routes/templates.js';
  *   app.use(templatesRouter(config, storage));
  * @version-history
+ *   v1.9.0 — 2026-12-05 — POST /v1/templates asks packages:publish, which packages:write covers.
  *   v1.8.0 — 2026-10-05 — The operator routes ask requireOperator (askOperator with operator:admin), so the operator's agent holding operator:admin passes as on MCP (secaudit 2026-10, C2).
  *   v1.7.0 — 2026-10-05 — Operator checks ask isOperatorCaller/operatorOverride: the operator's agent holding operator:admin passes as on MCP, and a pass in another person's account writes the operator trail (secaudit 2026-10, C2).
  *   v1.6.0 — 2026-10-02 — POST /v1/templates asks packages:write, lists only the caller's own package
@@ -68,8 +69,9 @@ export function templatesRouter(config: AimeatConfig, storage: Storage): Router 
   // A listing puts a package in the gallery, so it is a package write: packages:write, the author's own
   // package only, and a listing made by anyone but an operator waits for review, as one proposed with
   // POST /v1/packages/:groupId/propose does. It used to need only a sign-in, list any package of anyone,
-  // and appear at once (package sale design, T8).
-  router.post('/v1/templates', requireAuth(), requireScope('packages:write'), async (req, res) => {
+  // and appear at once (package sale design, T8). Since 2026-12-05 the word is packages:publish, which
+  // packages:write covers (utils/scope-coverage.ts): listing a package is publishing it.
+  router.post('/v1/templates', requireAuth(), requireScope('packages:publish'), async (req, res) => {
     const owner = req.auth!.owner;
     // The operator in person, or the operator's agent holding operator:admin (the MCP answer).
     const isOperator = await isOperatorCaller(storage, req.auth);

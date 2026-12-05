@@ -310,3 +310,7 @@ newest at the top.
   *Distribuido a este AIMEAT*. The proposed *jakaa* / *jaettu* and *compartir* were set aside: they
   mean sharing with people on 344 Finnish and 871 Spanish screens. Decided by the developer on
   2026-12-04.
+- **2026-12-05**: the access token form's ready choices (wish-p-syavain-joka-saa-vain-julkaista-paketit):
+  *ready choice* / *valmis valinta* / *opción lista*, and the person's own pick *Choose yourself* /
+  *Valitsen itse* / *Elijo yo*, which replaces *Only these* / *Vain nämä* / *Solo esto*. Each choice
+  is named by what the token does. No cold reader has read them yet.

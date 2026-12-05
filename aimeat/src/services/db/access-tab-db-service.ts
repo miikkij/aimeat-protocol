@@ -20,6 +20,9 @@
  *   summarizeSessions(sessions, ownerName, currentSessionId, now) — pure, unit-tested
  * @usage const access = await createAccessTabService(storage, config).overview(owner, `${owner}@${nodeId}`, req.auth.sessionId);
  * @version-history
+ *   v2.2.0 — 2026-12-05 — token_presets and token_scopes: the tasks a token is made for and every word a
+ *     token may be given on this node, so the token form reads them from the node
+ *     (services/scope/token-presets.ts; wish-p-syavain-joka-saa-vain-julkaista-paketit).
  *   v2.1.0 — 2026-10-09 — connections.agent_connections: the accounts the owner's agents connected,
  *     in the public projection with the agent's name (secrets audit 2026-10-09, F2).
  *   v2.0.0 — 2026-09-05 — sign_in, connections and base_package (design canvas "AIMEAT Pääsy-sivu",
@@ -33,6 +36,7 @@ import type { Storage } from '../../storage/interface.js';
 import type { SessionRecord } from '../../storage/repositories/session.repository.js';
 import { runInReadScope } from '../../storage/read-scope/read-scope.js';
 import { GRANDFATHERED_SCOPES } from '../scope/vocabulary-migration.js';
+import { presetsFor, tokenScopeFamilies, type TokenPreset, type TokenScopeFamily } from '../scope/token-presets.js';
 import { buildOutboundProviders, listProviderMeta, type OutboundProvider } from '../connections/providers.js';
 import { listOwnConnections, listAgentsConnections, toPublicClient } from '../connections/access.js';
 
@@ -46,6 +50,10 @@ export interface AccessOverview {
   agentDefaults: { defaults: Record<string, unknown> };
   /** The words the boot migration wrote onto every app grant that lacked them (2026-08-10). */
   base_package: string[];
+  /** The tasks a token is made for, with their words and lifetimes, that this node's ceiling allows. */
+  token_presets: TokenPreset[];
+  /** Every word a token may be given here, by family (services/scope/token-presets.ts). */
+  token_scopes: TokenScopeFamily[];
   /** How long an app's already-issued access token outlives a narrowing or a revoke, in seconds. */
   access_ttl_seconds: number;
   sign_in: SignInOverview;
@@ -155,7 +163,7 @@ export class AccessTabService {
    * The whole Access page for one owner in a single read scope. Composed only for the owner, or for
    * a principal carrying account:security — the route decides that; this only shapes.
    */
-  overview(ownerName: string, ownerGhii: string, currentSessionId?: string): Promise<AccessOverview> {
+  overview(ownerName: string, ownerGhii: string, currentSessionId?: string, opts: { isOperator?: boolean } = {}): Promise<AccessOverview> {
     return runInReadScope(async () => {
       const [consents, owner, grantsRaw, pats, ownedGroups, memberGroups, defaults, ghiiRecord, passkeys, sessions] = await Promise.all([
         this.storage.listConsents(ownerGhii),
@@ -282,6 +290,8 @@ export class AccessTabService {
         groups: { groups: groupList },
         agentDefaults,
         base_package: [...GRANDFATHERED_SCOPES],
+        token_presets: presetsFor(this.config.maxAgentScopes),
+        token_scopes: tokenScopeFamilies(this.config.maxAgentScopes, opts.isOperator === true),
         access_ttl_seconds: this.config.accessTtlSeconds,
         sign_in: signIn,
         connections,

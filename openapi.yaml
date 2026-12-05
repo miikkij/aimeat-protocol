@@ -11106,6 +11106,11 @@ paths:
         person's agents connected as `agent_connections`, the providers on offer, the person's own
         app registrations). No secret leaves. Readable by the owner, or by a
         principal holding `account:security`, the scope no wildcard includes.
+        `token_presets` are the tasks a token is made for on this node, each `{ id, scopes,
+        expires_in, does }` (publish, test-app, read-only, assistant; one with a word above the
+        node's ceiling for agents is left out), and `token_scopes` is every scope a token may be
+        given here, by family, each word with `on_its_own` (no wildcard carries it). The words of
+        the operator, compliance and site families are listed to an operator only.
       tags: [Auth]
       security:
         - BearerAuth: []
@@ -11139,7 +11144,8 @@ paths:
               required: [label]
               properties:
                 label: { type: string, description: User-facing name }
-                scopes: { type: array, items: { type: string }, description: Agent scopes (required unless grant_owner/grant_operator) }
+                scopes: { type: array, items: { type: string }, description: Agent scopes (required unless grant_owner/grant_operator or a preset gives them) }
+                preset: { type: string, enum: [publish, test-app, read-only, assistant], description: 'A task from token_presets of GET /v1/access/overview. Its scopes when `scopes` is absent, and its lifetime when `expires_in` is absent. publish is a release key: packages:publish, skills:write and publish:public.' }
                 grant_owner: { type: boolean, description: Act as the owner (full access) }
                 grant_operator: { type: boolean, description: Owner + operator (operators only) }
                 read_owner_data: { type: boolean, description: Scoped tokens — read owner data instead of a sandbox }
@@ -66818,7 +66824,8 @@ paths:
       operationId: createPackage
       summary: Create package
       description: >-
-        Create a new package with components. Created private and published unless the body says
+        Create a new package with components. Requires packages:publish (packages:write covers it).
+        Created private and published unless the body says
         otherwise, so the version is installable by its author and invisible to everyone else.
         Before anything is written the components get the checks the install runs: a known type,
         unique ids, dependencies that name components of the package and form no cycle, an app's
@@ -66962,6 +66969,7 @@ paths:
       operationId: composePackage
       summary: Compose a package from apps you already published
       description: >-
+        Requires packages:publish (packages:write covers it).
         Builds a package out of the caller's own apps, with the cortexes those apps load, read from
         the dependency map the node keeps from each app's source. A cortex the node itself ships, a
         library pack, and any extension are never packaged: they are recorded in `expects` so the
@@ -67060,7 +67068,7 @@ paths:
       operationId: withdrawPackageVersion
       summary: Withdraw a bad version from every node that has it
       description: >-
-        The package's author or an operator; requires packages:write. The version's status becomes
+        The package's author or an operator; requires packages:publish (packages:write covers it). The version's status becomes
         `withdrawn` and nothing serves it again: no install, no pull, no repository customer. Each
         installed copy of it on this node has its extensions switched off and its owner told once, with
         the reason; a customer node does the same at its daily check, which reads `withdrawn` on the
@@ -67108,7 +67116,7 @@ paths:
         asked (`questions`), what the buyer's node must already have (`expects`), what stays behind
         (`not_carried`), what the parts can do (`capabilities`), the bundle, and every `problem`. Without
         `dry_run`, a set with any problem is refused (409 SET_HAS_PROBLEMS) and nothing is written.
-        Requires packages:write.
+        Requires packages:publish (packages:write covers it).
       tags: [Packages]
       security:
         - BearerAuth: []
@@ -68631,7 +68639,8 @@ paths:
       description: >-
         Move one version between draft, published and archived, naming the version or taking the
         newest. Only a published version can be installed, and a package is created private, so this
-        is the act that makes one reachable. Only the package author may.
+        is the act that makes one reachable. Only the package author may. Requires packages:publish
+        or app:write.
       tags: [Packages]
       security:
         - BearerAuth: []
@@ -68671,7 +68680,8 @@ paths:
       operationId: importPackage
       summary: Import package from ZIP
       description: >-
-        Import a package from a ZIP bundle uploaded as multipart/form-data. A ZIP signed by a peer
+        Import a package from a ZIP bundle uploaded as multipart/form-data. Requires packages:publish
+        (packages:write covers it). A ZIP signed by a peer
         this node knows is stored with a verified `upstream` (its `verifiedAt` set and the peer's key
         pinned) only when the signature, every component digest and the signature over the
         component metadata check out. A ZIP whose attestation has no metadata signature, or
@@ -68773,7 +68783,8 @@ paths:
       operationId: getLatestPackage
       summary: Get latest published package
       description: >-
-        Retrieve the latest published version of a package group, with `sheet`: what it gives the
+        Retrieve the latest published version of a package group, with `catalog` (the catalogue fields
+        the version carries in its manifest, or null) and `sheet`: what it gives the
         person (the author's outcome sentence, or the description), up to three things to ask their AI
         once installed, what data its apps keep and where it goes (from each app's data map; an app
         without one is named in `dataUnmapped`), the agents its apps bring (each waits for the
@@ -68860,7 +68871,7 @@ paths:
     patch:
       operationId: updatePackageGroup
       summary: Update package group metadata
-      description: Update shared metadata across all versions of a package group (e.g., description, tags, category).
+      description: Update shared metadata across all versions of a package group (e.g., description, tags, category, visibility). Requires packages:publish or app:write.
       tags: [Packages]
       security:
         - BearerAuth: []
@@ -68899,7 +68910,7 @@ paths:
       operationId: publishPackageVersion
       summary: Publish new version
       description: >-
-        Publish a new version of an existing package group. Only its author. Requires packages:write, and
+        Publish a new version of an existing package group. Only its author. Requires packages:publish (packages:write covers it), and
         the operator role on a node whose package create role is operator, as creating a package does.
         Components handed in get the checks POST /v1/packages runs before anything is written (omitted
         components keep the previous version's and are not checked again); problems are 400
@@ -69006,7 +69017,9 @@ paths:
       operationId: getPackageVersion
       summary: Get specific version
       description: >-
-        Retrieve a specific version of a package. A package its author sells to accounts of this node
+        Retrieve a specific version of a package, with `catalog`: the catalogue fields the version
+        carries in its manifest (the Apps view's texts, screenshots, requirements), or null, so a
+        publisher reads back what it wrote. A package its author sells to accounts of this node
         answers 402 PURCHASE_REQUIRED to a reader holding no paid purchase while it is listed for sale.
       tags: [Packages]
       parameters:
@@ -69029,7 +69042,11 @@ paths:
                   - type: object
                     properties:
                       data:
-                        $ref: '#/components/schemas/PackageRecord'
+                        allOf:
+                          - $ref: '#/components/schemas/PackageRecord'
+                          - type: object
+                            properties:
+                              catalog: { type: object, nullable: true, additionalProperties: true, description: 'The catalogue fields of this version (spec aimeat-apps.catalog/1), or null.' }
         '404':
           description: Version not found
         '503':
@@ -69037,7 +69054,7 @@ paths:
     patch:
       operationId: updatePackageVersionStatus
       summary: Update version status
-      description: Update the status of a specific package version (e.g., publish, archive).
+      description: Update the status of a specific package version (e.g., publish, archive). Requires packages:publish or app:write.
       tags: [Packages]
       security:
         - BearerAuth: []
@@ -70147,7 +70164,7 @@ paths:
       summary: Create listing
       description: >-
         Create a template gallery listing for a published package of the caller's own (an operator may
-        list any). Requires packages:write. A listing made by anyone but an operator starts at
+        list any). Requires packages:publish (packages:write covers it). A listing made by anyone but an operator starts at
         `pending_review` and enters the gallery when an operator approves it; an operator's starts at
         `listed`. 403 for another author's package.
       tags: [Templates]

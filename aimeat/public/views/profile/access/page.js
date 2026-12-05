@@ -27,6 +27,10 @@
  *   tokenFold · secAccounts · secMcp · secSecrets · hostAskSwitch · secretFold · secGroups · secAddresses · secRoads
  * @usage import { renderPage } from './access/page.js';
  * @version-history
+ *   v1.40.0 -- 2026-12-05 -- The token form asks one question first, what the token is for (the node's
+ *     presets, choose yourself, everything you can, running the server); "choose yourself" lists every
+ *     permission the node allows, by family; one line above the button and one beside the made token
+ *     say what it opens (wish-p-syavain-joka-saa-vain-julkaista-paketit).
  *   v1.39.0 -- 2026-12-04 -- The key form's "Only publish packages and apps" choice ticks exactly packages:write and app:write.
  *   v1.38.1 -- 2026-11-28 -- The new key's instruction and the chat road's request copy under
  *     common.copyForAi ("Copy the prompt for your AI"), the one name of a prompt copy.
@@ -129,7 +133,7 @@ import { ConnectionsSection } from '../access-tab/connections.js';
 import { McpServersSection } from '../access-tab/mcp-servers.js';
 import { SharingGroupsSection } from '../access-tab/sharing-groups.js';
 import { SharesIncomingSection } from '../access-tab/shares-incoming.js';
-import { x, n, dateWord, crumb, pageLinks, FILTERS, filterRows, scopeSentence } from './frame.js';
+import { x, n, dateWord, crumb, pageLinks, FILTERS, filterRows, scopeSentence, familyHeading, levelOf, rightsLine } from './frame.js';
 import { keyRow, secretRow, sessionsBlock, federationBlock } from './rows.js';
 
 /** The line a form says after it acted ({ text, error } or nothing). */
@@ -367,44 +371,79 @@ function receiversLine(ctx) {
 /** One answer of the token form's tile rows; a risky one (acting as the owner, never expiring) in the attention tone. */
 const opt = (value, label, attention) => ({ value, label, attention: !!attention });
 
+/**
+ * The token form (wish-p-syavain-joka-saa-vain-julkaista-paketit). One question first, what the token
+ * is for: the node's presets, "choose yourself", "everything you can" and, for an operator, running the
+ * server. A preset names the token and sets its lifetime; "choose yourself" lists every permission the
+ * node allows, by family. Above the button, one line says what the token will open.
+ */
 function tokenFold(ctx) {
   const f = ctx.form;
-  const scoped = f.level === 'scoped';
+  const level = levelOf(f.choice);
+  const presets = ctx.ov?.token_presets || [];
   const chosen = Object.keys(f.scopes).filter((s) => f.scopes[s]);
-  const ready = !!f.label.trim() && (!scoped || chosen.length > 0);
+  const ready = !!f.label.trim() && !!f.choice && (level !== 'scoped' || chosen.length > 0);
+  const isPreset = presets.some((p) => p.id === f.choice);
   const created = ctx.created;
+  const choices = [
+    ...presets.map((p) => opt(p.id, x('preset.' + p.id + '.name'))),
+    opt('custom', x('choice.custom')),
+    opt('owner', x('level.ownerOpt'), true),
+    ctx.isOperator ? opt('operator', x('level.operatorOpt'), true) : null,
+  ].filter(Boolean);
+  const line = f.choice ? rightsLine({ level, scopes: chosen, presets }) : null;
   return html`
     <${Section} fold id="ac-token" num="" title=${x('form.title')} sub=${created ? x('form.subCreated') : ''} open=${f.open} onToggle=${() => ctx.toggleForm()}>
-      ${created ? html`
-        <${Space} below="large">
-          <${Label} block>${x('created.title')}<//>
-          <${Note} kind="lead">${x('created.once')}<//>
-          <${Code} block>${created.token}<//>
-          <${Actions}><${Action} small copy=${created.token} onCopied=${() => ctx.showToast(x('created.copied'))}>${x('copy')}<//><//>
-          <${List} cols="name-state">
-            <${Row}><${Name} meta=${x('created.promptSub')}>${x('created.prompt')}<//><${Doors}><${Action} small row copy=${created.prompt} onCopied=${() => ctx.showToast(x('created.promptCopied'))}>${t('common.copyForAi')}<//><//><//>
-          <//>
-          <${Actions}><${Action} small soft onClick=${() => ctx.clearCreated()}>${x('created.done')}<//><//>
-        <//>` : null}
+      ${created ? createdBlock(ctx, created, presets) : null}
       <${Note} kind="lead">${x('form.intro')}<//>
       <${Fields}>
-        <${TextField} label=${x('form.name')} hint=${x('form.nameHint')} maxLength=${120} value=${f.label} placeholder=${x('form.namePlaceholder')} onInput=${(v) => ctx.setForm({ label: v })} />
-        <${Field} group label=${x('form.level')} help="access.scopes" hint=${scoped ? x('form.levelHintScoped') : f.level === 'owner' ? x('level.ownerText') : x('level.operatorText')}>
-          <${Tabs} tone="tile" label=${x('form.level')} value=${f.level} onSelect=${(v) => ctx.setForm({ level: v })}
-            items=${[opt('scoped', x('level.scopedOpt')), opt('owner', x('level.ownerOpt'), true), ctx.isOperator ? opt('operator', x('level.operatorOpt'), true) : null]} />
-          ${scoped ? html`
-            <${Actions}><${Action} small onClick=${() => ctx.onlyPublish()}>${x('form.onlyPublish')}<//><//>
-            <${Tabs} tone="tile" kind="toggle" value=${chosen} onSelect=${(s) => ctx.toggleScope(s)}
-              items=${ctx.tokenScopes.map((s) => ({ value: s, label: scopeSentence(s) }))} />` : null}
+        <${Field} group label=${x('form.for')} help="access.scopes" hint=${x('form.forHint')}>
+          <${Tabs} tone="tile" label=${x('form.for')} value=${f.choice} onSelect=${(v) => ctx.choose(v)} items=${choices} />
+          ${isPreset ? html`<${Actions}><${Action} small soft onClick=${() => ctx.choose('custom')}>${x('choice.change')}<//><//>` : null}
         <//>
+        ${f.choice === 'custom' ? scopeFamilies(ctx, chosen) : null}
+        <${TextField} label=${x('form.name')} hint=${x('form.nameHint')} maxLength=${120} value=${f.label} placeholder=${x('form.namePlaceholder')} onInput=${(v) => ctx.setForm({ label: v, autoLabel: false })} />
         <${Choice} tone="tile" label=${x('form.expiry')} hint=${x('form.expiryHint')} value=${f.expiry} onChange=${(v) => ctx.setForm({ expiry: v })}
           options=${[opt('86400', x('expiry.day')), opt('604800', x('expiry.week')), opt('2592000', x('expiry.month')), opt('', x('expiry.never'), true)]} />
+        ${line ? html`<${Note} kind="state" tone=${line.risky ? 'danger' : undefined}><b>${x('rights.title')}</b> ${line.text}<//>` : null}
         <${FormActions}>
           <${Loud} control disabled=${!ready || ctx.busy === 'token'} onClick=${() => ctx.createToken()}>${ctx.busy === 'token' ? x('form.making') : x('form.make')}<//>
           <${Action} small soft onClick=${() => ctx.toggleForm(false)}>${x('cancel')}<//>
           ${msg(ctx.formMsg)}
         <//>
       <//>
+    <//>`;
+}
+
+/**
+ * "Choose yourself": every permission the node allows a token, one group per family, in the
+ * vocabulary's order (ov.token_scopes). A permission no wildcard carries is in the attention tone: it
+ * is given only on its own.
+ */
+function scopeFamilies(ctx, chosen) {
+  const families = ctx.ov?.token_scopes || [];
+  return html`${families.map((fam) => html`
+    <${Field} group key=${fam.family} label=${familyHeading(fam.family)}>
+      <${Tabs} tone="tile" kind="toggle" label=${familyHeading(fam.family)} value=${chosen} onSelect=${(s) => ctx.toggleScope(s)}
+        items=${fam.words.map((w) => ({ value: w.word, label: scopeSentence(w.word), attention: w.on_its_own }))} />
+    <//>`)}`;
+}
+
+/** The made token: the token once, what it opens and until when, and the instruction for the agent. */
+function createdBlock(ctx, created, presets) {
+  const row = created.token_row || {};
+  const line = rightsLine({ level: row.grant_operator ? 'operator' : row.grant_owner ? 'owner' : 'scoped', scopes: row.scopes || [], presets });
+  return html`
+    <${Space} below="large">
+      <${Label} block>${x('created.title')}<//>
+      <${Note} kind="lead">${x('created.once')}<//>
+      <${Code} block>${created.token}<//>
+      <${Actions}><${Action} small copy=${created.token} onCopied=${() => ctx.showToast(x('created.copied'))}>${x('copy')}<//><//>
+      <${Note} kind="state" tone=${line.risky ? 'danger' : undefined}><b>${x('rights.titleMade')}</b> ${line.text} ${row.expires_at ? x('rights.until', { date: dateWord(row.expires_at) }) : x('rights.never')}<//>
+      <${List} cols="name-state">
+        <${Row}><${Name} meta=${x('created.promptSub')}>${x('created.prompt')}<//><${Doors}><${Action} small row copy=${created.prompt} onCopied=${() => ctx.showToast(x('created.promptCopied'))}>${t('common.copyForAi')}<//><//><//>
+      <//>
+      <${Actions}><${Action} small soft onClick=${() => ctx.clearCreated()}>${x('created.done')}<//><//>
     <//>`;
 }
 

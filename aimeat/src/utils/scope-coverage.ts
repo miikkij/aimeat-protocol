@@ -31,6 +31,8 @@
  *   const added = uncoveredScopes(agent.defaultScopes ?? [], proposed.scopes);
  *   if (added.length > 0) return err(`…${added.join(', ')}`);
  * @version-history
+ *   2026-12-05 — packages:publish is covered by packages:write (COVERED_BY_WIDER_WORD): publishing the
+ *     owner's packages, split out of the install word, so a release key installs nothing.
  *   2026-12-04 — skills:write is covered by memory:write and memory:* (COVERED_BY_WIDER_WORD): writing skills,
  *     split out of memory:write, so a publishing key does not open all memory.
  *   2026-11-26 — READ_AS_OWNER_SCOPE's comment names its one exception: an operator service entry with
@@ -463,6 +465,9 @@ const COVERED_BY_WIDER_WORD: Readonly<Record<string, readonly string[]>> = {
     // packages, apps and their AI instructions no longer needs a word that opens all memory. Whoever held
     // memory:write, or memory:*, writes skills as before.
     'skills:write': ['memory:write', 'memory:*'],
+    // Publishing packages was part of packages:write until 2026-12-05: a release key publishes the
+    // owner's packages and installs nothing. Whoever held packages:write publishes as before.
+    'packages:publish': ['packages:write'],
 };
 
 /**

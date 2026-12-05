@@ -82,6 +82,10 @@
  *     bound to the apps travel as skill components (services/packages/install/package-skill-component.ts).
  *   v2.6.0 — 2026-10-02 — POST /v1/packages/:groupId/versions asks packages:write and the create role,
  *     as POST /v1/packages does (it asked app:write and no role).
+ *   v2.7.0 — 2026-12-05 — The publishing routes (create, version, withdraw, compose, compose-set,
+ *     import) ask packages:publish, which packages:write covers; the three metadata PATCH routes take
+ *     packages:publish or app:write. GET /v1/packages/:groupId and its version read answer `catalog`
+ *     (wish-p-syavain-joka-saa-vain-julkaista-paketit).
  */
 
 import { logger } from '../utils/logger.js';
@@ -90,12 +94,13 @@ import { randomUUID } from 'node:crypto';
 import Busboy from 'busboy';
 import type { AimeatConfig } from '../config.js';
 import type { Storage, TemplateListingRecord, PackageRecord } from '../storage/interface.js';
-import { requireAuth, requireRole, requireScope } from '../auth/middleware.js';
+import { requireAuth, requireRole, requireScope, requireAnyScope } from '../auth/middleware.js';
 import { success, error } from '../middleware/envelope.js';
 import { createPackagesTabService } from '../services/db/packages-tab-db-service.js';
 import { emitChange } from '../services/event-bus.js';
 import { resolveGhii } from '../utils/ghii-resolver.js';
 import { buildZip, parseZip, ZipValidationError } from '../services/packages/compose/package-zip.js';
+import { catalogOf } from '../services/packages/catalogue/package-catalog.js';
 import {
   createPackageGroup, addPackageVersion, setPackageVersionStatus, updatePackageGroup,
 } from '../services/packages/compose/package-create.js';
@@ -177,7 +182,7 @@ export function packagesRouter(
   // Registered with the static routes, before anything parameterized, so "compose" is never read as
   // a group id. The node already knows what each app loads (the dependency map reads it from the
   // source at publish time), so the caller names apps and nothing else.
-  router.post('/v1/packages/compose', requireAuth(), requireScope('packages:write'), async (req, res) => {
+  router.post('/v1/packages/compose', requireAuth(), requireScope('packages:publish'), async (req, res) => {
     const owner = req.auth!.owner;
 
     const createRole = config.packageCreateRole ?? 'owner';
@@ -217,7 +222,7 @@ export function packagesRouter(
 
   // POST /v1/packages/compose-set — a set to sell: one package per app and the install bundle that
   // lists them (services/packages/compose/package-compose-set.ts). With dry_run nothing is written.
-  router.post('/v1/packages/compose-set', requireAuth(), requireScope('packages:write'), async (req, res) => {
+  router.post('/v1/packages/compose-set', requireAuth(), requireScope('packages:publish'), async (req, res) => {
     const owner = req.auth!.owner;
     if ((config.packageCreateRole ?? 'owner') === 'operator' && !(await isOperatorCaller(storage, req.auth))) {
       res.status(403).json(error(config.nodeId, 'FORBIDDEN', 'Only operators can create packages'));
@@ -252,7 +257,7 @@ export function packagesRouter(
   // Cleared by the same false precondition as POST /v1/packages above, and it takes a ZIP full of
   // app, extension and cortex sources, so it is the more valuable of the two to an unpermitted
   // caller. Same word as its siblings.
-  router.post('/v1/packages/import', requireAuth(), requireScope('packages:write'), async (req, res) => {
+  router.post('/v1/packages/import', requireAuth(), requireScope('packages:publish'), async (req, res) => {
     const owner = req.auth!.owner;
 
     // The second, narrower question: an operator-only node restricts import further.
@@ -402,8 +407,9 @@ export function packagesRouter(
   // packageCreateRole to 'owner', which made it exactly that. The gate went on reporting green over
   // a door that had become open to any authenticated principal, while its siblings /v1/packages/
   // compose and /v1/packages/:groupId/versions carried the scope all along. That is what the triage
-  // clock in scripts/inventory/triage-clock.ts now exists to catch.
-  router.post('/v1/packages', requireAuth(), requireScope('packages:write'), async (req, res) => {
+  // clock in scripts/inventory/triage-clock.ts now exists to catch. Since 2026-12-05 the word is
+  // packages:publish, which packages:write covers (utils/scope-coverage.ts).
+  router.post('/v1/packages', requireAuth(), requireScope('packages:publish'), async (req, res) => {
     const owner = req.auth!.owner;
 
     // The second, narrower question: an operator-only node restricts creation further. Left as
@@ -515,9 +521,10 @@ export function packagesRouter(
 
   // POST /v1/packages/:groupId/versions — publish new version
   // A new version is a package write like the first one, so it asks what POST /v1/packages asks: the
-  // packages:write word and, on a node that keeps package writes to operators, the operator role. It
-  // asked app:write and no role, so an agent refused a package could still publish versions of one.
-  router.post('/v1/packages/:groupId/versions', requireAuth(), requireScope('packages:write'), async (req, res) => {
+  // packages:publish word (packages:write covers it) and, on a node that keeps package writes to
+  // operators, the operator role. It asked app:write and no role, so an agent refused a package could
+  // still publish versions of one.
+  router.post('/v1/packages/:groupId/versions', requireAuth(), requireScope('packages:publish'), async (req, res) => {
     const groupId = decodeURIComponent(req.params.groupId as string);
     const owner = req.auth!.owner;
     if ((config.packageCreateRole ?? 'owner') === 'operator' && !(await isOperatorCaller(storage, req.auth))) {
@@ -556,7 +563,9 @@ export function packagesRouter(
       return;
     }
 
-    res.json(success(config.nodeId, pkg));
+    // `catalog`: the catalogue fields this version carries in its manifest (catalogue/package-catalog.ts),
+    // so a publisher reads back what it wrote without parsing the manifest text.
+    res.json(success(config.nodeId, { ...pkg, catalog: catalogOf(pkg.manifest) }));
   });
 
   // GET /v1/packages/:groupId/versions — list all versions
@@ -675,14 +684,15 @@ export function packagesRouter(
 
     // The "what you get" sheet travels with the record, so the page and an AI read the same thing
     // before installing (services/packages/compose/package-sheet.ts).
-    res.json(success(config.nodeId, { ...pkg, sheet: packageSheet(pkg, config), ...(sale ? { sale: saleView(sale), entitled: true } : {}) }, [
+    res.json(success(config.nodeId, { ...pkg, catalog: catalogOf(pkg.manifest), sheet: packageSheet(pkg, config), ...(sale ? { sale: saleView(sale), entitled: true } : {}) }, [
       { description: 'List all versions', method: 'GET', url: `/v1/packages/${encodeURIComponent(groupId)}/versions` },
       { description: 'Export as ZIP', method: 'GET', url: `/v1/packages/${encodeURIComponent(groupId)}/export` },
     ]));
   });
 
   // PATCH /v1/packages/:groupId/versions/:version — update version status
-  router.patch('/v1/packages/:groupId/versions/:version', requireAuth(), requireScope('app:write'), async (req, res) => {
+  // packages:publish, or app:write, the word these three metadata routes asked before 2026-12-05.
+  router.patch('/v1/packages/:groupId/versions/:version', requireAuth(), requireAnyScope('packages:publish', 'app:write'), async (req, res) => {
     const groupId = decodeURIComponent(req.params.groupId as string);
     const version = req.params.version as string;
     const { status } = req.body ?? {};
@@ -705,7 +715,7 @@ export function packagesRouter(
   // that cannot express that could not be given the same parameters on all three MCP surfaces. The
   // version-level route stays: naming the exact version is the right act when an older one is being
   // archived.
-  router.patch('/v1/packages/:groupId/status', requireAuth(), requireScope('app:write'), async (req, res) => {
+  router.patch('/v1/packages/:groupId/status', requireAuth(), requireAnyScope('packages:publish', 'app:write'), async (req, res) => {
     const groupId = decodeURIComponent(req.params.groupId as string);
     const { status, version } = req.body ?? {};
 
@@ -723,7 +733,7 @@ export function packagesRouter(
 
   // POST /v1/packages/:groupId/versions/:version/withdraw — take a bad version back from every node
   // that has it, with a reason (services/packages/compose/package-withdrawals.ts). The author or an operator.
-  router.post('/v1/packages/:groupId/versions/:version/withdraw', requireAuth(), requireScope('packages:write'), async (req, res) => {
+  router.post('/v1/packages/:groupId/versions/:version/withdraw', requireAuth(), requireScope('packages:publish'), async (req, res) => {
     const groupId = decodeURIComponent(req.params.groupId as string);
     const out = await withdrawVersion({ storage, config, scheduler: nodeContext().scheduler },
       { owner: req.auth!.owner, isOperator: await isOperatorCaller(storage, req.auth) },
@@ -738,7 +748,7 @@ export function packagesRouter(
   });
 
   // PATCH /v1/packages/:groupId — update group metadata (all versions)
-  router.patch('/v1/packages/:groupId', requireAuth(), requireScope('app:write'), async (req, res) => {
+  router.patch('/v1/packages/:groupId', requireAuth(), requireAnyScope('packages:publish', 'app:write'), async (req, res) => {
     const groupId = decodeURIComponent(req.params.groupId as string);
     const owner = req.auth!.owner;
     const { description, tags, visibility } = req.body ?? {};

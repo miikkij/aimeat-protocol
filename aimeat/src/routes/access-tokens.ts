@@ -11,6 +11,9 @@
  *   POST/GET/DELETE /v1/access/tokens (owner) + POST /v1/auth/token/exchange (token is the auth).
  * @usage app.use(accessTokensRouter(config, storage));
  * @version-history
+ * 2026-12-05 - POST /v1/access/tokens takes `preset` (services/scope/token-presets.ts): its words and its
+ *   lifetime when the body names none; the overview answers token_presets and token_scopes
+ *   (wish-p-syavain-joka-saa-vain-julkaista-paketit).
  * 2026-10-25 - The exchanged JWT carries the `pat` claim (the PAT's id), so revoking the PAT ends the
  *   JWT at the next request instead of at its expiry (secaudit2026oct22, exchanged-pat-jwt-outlives-revoke).
  * v1.3.1 - 2026-10-05 - The node's scope ceiling is exceedsCeiling (utils/scope-coverage.ts; secaudit 2026-10, C3).
@@ -37,6 +40,7 @@ import { hashToken } from '../services/owner/session.js';
 import { resolvePat } from '../services/access-token.js';
 import { createAccessTabService } from '../services/db/access-tab-db-service.js';
 import { ACCOUNT_SECURITY_SCOPE, exceedsCeiling } from '../utils/scope-coverage.js';
+import { presetById, TOKEN_PRESETS } from '../services/scope/token-presets.js';
 
 export function accessTokensRouter(config: AimeatConfig, storage: Storage): Router {
   const router = Router();
@@ -50,7 +54,7 @@ export function accessTokensRouter(config: AimeatConfig, storage: Storage): Rout
    * every principal in the person's name carries, which is exactly the account the answer is about. ── */
   router.get('/v1/access/overview', requireAuth(), requireRoleOrScope('owner', ACCOUNT_SECURITY_SCOPE), async (req, res) => {
     const owner = req.auth!.owner as string;
-    const data = await accessDb.overview(owner, `${owner}@${config.nodeId}`, req.auth!.sessionId);
+    const data = await accessDb.overview(owner, `${owner}@${config.nodeId}`, req.auth!.sessionId, { isOperator: req.auth!.roles.includes('operator') });
     res.json(success(config.nodeId, data));
   });
 
@@ -58,12 +62,23 @@ export function accessTokensRouter(config: AimeatConfig, storage: Storage): Rout
   router.post('/v1/access/tokens', requireAuth(), requireRole('owner'), async (req, res) => {
     const owner = req.auth!.owner;
     const isOperator = req.auth!.roles.includes('operator');
-    const { label, scopes, grant_owner, grant_operator, read_owner_data, expires_in } = req.body ?? {};
+    const { label, scopes, grant_owner, grant_operator, read_owner_data, preset: presetId } = req.body ?? {};
+    let { expires_in } = req.body ?? {};
 
     if (!label || typeof label !== 'string' || label.length > 120) {
       res.status(400).json(error(config.nodeId, 'INVALID_INPUT', 'label is required (max 120 chars)'));
       return;
     }
+
+    // A preset names the task (services/scope/token-presets.ts): its words when the body names none,
+    // and its lifetime when the body names none. Words the body names win, so a person may change a
+    // preset's ticks before making the token.
+    const preset = presetId === undefined ? null : presetById(presetId);
+    if (presetId !== undefined && !preset) {
+      res.status(400).json(error(config.nodeId, 'INVALID_INPUT', `preset must be one of: ${TOKEN_PRESETS.map((p) => p.id).join(', ')}`));
+      return;
+    }
+    if (preset && expires_in === undefined) expires_in = preset.expires_in;
 
     const grantOwner = grant_owner === true;
     const grantOperator = grant_operator === true;
@@ -84,7 +99,7 @@ export function accessTokensRouter(config: AimeatConfig, storage: Storage): Rout
     // Scopes required + validated only for scoped tokens (owner/operator bypass scopes).
     let tokenScopes: string[] = [];
     if (!grantOwner && !grantOperator) {
-      tokenScopes = Array.isArray(scopes) ? scopes.filter((s: unknown): s is string => typeof s === 'string') : [];
+      tokenScopes = Array.isArray(scopes) ? scopes.filter((s: unknown): s is string => typeof s === 'string') : preset ? [...preset.scopes] : [];
       if (tokenScopes.length === 0) {
         res.status(400).json(error(config.nodeId, 'INVALID_INPUT', 'At least one scope is required for a scoped token'));
         return;
