@@ -45,6 +45,8 @@ async function withToken(id, what, token, blob) {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token }),
   });
   if (!res.ok) {
+    // The refusal's body is not read here; cancelling it ends the request instead of leaving it open.
+    await res.body?.cancel();
     const e = new Error(`HTTP ${res.status}`);
     e.status = res.status;
     throw e;
