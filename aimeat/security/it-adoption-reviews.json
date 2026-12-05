@@ -191,7 +191,7 @@
         "aimeat/src/static/sdk-libs/auth/last-identity.js",
         "aimeat/src/static/sdk-libs/offline/store.js"
       ],
-      "digest": "sha256:550323f8bcdb6ac05310511e"
+      "digest": "sha256:7551638e63e87fc3061e15c1"
     },
     "14-compliance-mapping.md": {
       "reviewedOn": "2026-11-22",
@@ -450,8 +450,8 @@
       "aimeat/src/services/mcp-client/personal-sign-in.ts": "fd79749d63cbfc91",
       "aimeat/src/services/mcp-client/capability-consent.ts": "4dd52ae7253d0974",
       "aimeat/src/services/mcp-client/capability-use-setting.ts": "5422586b25382fec",
-      "aimeat/src/services/classification/mcp-egress.ts": "06104b2c51b0f68e",
-      "aimeat/src/services/mcp-client/call-digest.ts": "19cee3082af7747e",
+      "aimeat/src/services/classification/mcp-egress.ts": "3a9d92fafd60f8ce",
+      "aimeat/src/services/mcp-client/call-digest.ts": "a4c87cfa6e15a6a5",
       "aimeat/src/services/mcp-client/registry-only.ts": "a4e0dbc1520a4c8f",
       "aimeat/src/services/config/schema-mcp-gateway.ts": "e76fc70a8ca779c9",
       "aimeat/src/services/receivers/receive.ts": "b250d1160820a1cd",

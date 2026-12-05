@@ -68,25 +68,30 @@ export function canonicalJsonUpTo(value: unknown, max = DIGEST_MAX_CHARS): { tex
     }
     if (Array.isArray(v)) {
       put('[');
-      for (let i = 0; i < v.length && length <= max; i++) {
-        if (i) put(',');
-        if (!write(v[i])) put('null');
+      let written = 0;
+      // A copy of the list is walked, as the argument text walk does (classification/mcp-egress.ts):
+      // check:field-reach cannot name an element read on a request value, and this reads them all.
+      for (const item of [...v]) {
+        if (length > max) break;
+        if (written++) put(',');
+        if (!write(item)) put('null');
       }
       put(']');
       return true;
     }
     const withJson = v as { toJSON?: () => unknown };
     if (typeof withJson.toJSON === 'function') return write(withJson.toJSON());
-    const obj = v as Record<string, unknown>;
+    // The members by key in UTF-16 code unit order, the order Array.prototype.sort gives strings.
+    const members = Object.entries(v as Record<string, unknown>).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
     put('{');
     let first = true;
-    for (const k of Object.keys(obj).sort()) {
+    for (const [k, member] of members) {
       if (length > max) break;
       const at = parts.length;
       const before = length;
       if (!first) put(',');
       put(`${JSON.stringify(k)}:`);
-      if (write(obj[k])) { first = false; continue; }
+      if (write(member)) { first = false; continue; }
       // A member JSON cannot hold is dropped with its key.
       parts.length = at;
       length = before;

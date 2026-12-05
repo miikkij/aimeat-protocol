@@ -123,10 +123,10 @@ export function argumentText(args: unknown, max = MCP_EGRESS_TEXT): string {
       parts.push(s);
       length += s.length + 1;
     } else if (Array.isArray(v)) {
-      for (let i = v.length - 1; i >= 0; i--) pending.push(v[i]);
+      // Reversed, so the list gives the items back in their own order.
+      for (const item of [...v].reverse()) pending.push(item);
     } else if (v && typeof v === 'object') {
-      const entries = Object.entries(v as Record<string, unknown>);
-      for (let i = entries.length - 1; i >= 0; i--) pending.push(entries[i]![1], entries[i]![0]);
+      for (const [name, value] of Object.entries(v as Record<string, unknown>).reverse()) pending.push(value, name);
     }
   }
   const text = parts.join('\n');
