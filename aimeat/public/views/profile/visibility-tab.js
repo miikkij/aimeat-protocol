@@ -71,6 +71,7 @@ import { apiGet, apiPut, apiPost } from '/js/api.js';
 import { swallowed } from '/js/swallowed.js';
 import { refusalText, refusalVars } from '/js/refusal-words.js';
 import { AnswerTest } from './visibility-answers.js';
+import { ProductFeeds } from './visibility-feeds.js';
 
 // profile.visibility holds the memory visibility words, so this page's text is under profile.aivis.
 const v = (key) => t(`profile.aivis.${key}`);
@@ -201,7 +202,8 @@ function Settings({ s, bs, apps, onSave }) {
     ${bs.runs?.length ? html`
       <${SubHeading} level=${4}>${v('runsTitle')}<//>
       ${table([v('colApp'), v('colWhen'), v('colDraft')],
-        bs.runs.map((run) => [run.app, run.at.slice(0, 16).replace('T', ' '), run.draft ? v('draftYes') : (run.note || v('draftNo'))]), v('empty'))}` : null}`;
+        bs.runs.map((run) => [run.app, run.at.slice(0, 16).replace('T', ' '), run.draft ? v('draftYes') : (run.note || v('draftNo'))]), v('empty'))}` : null}
+    <${ProductFeeds} />`;
 }
 
 export default function VisibilityTab() {
