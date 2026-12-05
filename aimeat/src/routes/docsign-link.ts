@@ -25,6 +25,8 @@
  * @structure docsignLinkRouter(config, storage)
  * @usage app.use(docsignLinkRouter(config, storage)) in routes-loader
  * @version-history
+ *   v1.0.1 — 2026-12-06 — The quote PDF's Content-Disposition goes through attachmentDisposition()
+ *     (RFC 5987): a name with a letter above U+00FF made setHeader throw and the route answer 500.
  *   v1.0.0 — 2026-12-05 — Initial (NextGen 2026-12 #10, wish-tarjouksesta-maksuun-yhten-ketjuna).
  */
 import { Router, type Response } from 'express';
@@ -37,6 +39,7 @@ import { acceptCredential, credentialOf } from '../auth/credential-strategies.js
 import { DocsignError, readRequestRecord } from '../services/docsign/records.js';
 import { linkCard, signByLink, LINK_REFUSAL } from '../services/docsign/email-link.js';
 import { FinanceError } from '../services/finance/errors.js';
+import { attachmentDisposition } from '../utils/file-download-headers.js';
 import { quoteAcceptableByLink, quoteAcceptedByLink, quoteOfferView, quotePdfByLink } from '../services/quotes/quote-requests.js';
 
 const TokenBody = z.object({ token: z.string().min(1).max(200) }).strict();
@@ -81,7 +84,8 @@ export function docsignLinkRouter(config: AimeatConfig, storage: Storage): Route
       const file = rec ? await quotePdfByLink(deps, rec) : null;
       if (!file) { refused(res); return; }
       res.setHeader('Content-Type', 'application/pdf');
-      res.setHeader('Content-Disposition', `attachment; filename="${file.name}"`);
+      // RFC 5987 through the shared helper: a raw name with a letter above U+00FF threw in setHeader.
+      res.setHeader('Content-Disposition', attachmentDisposition(file.name));
       res.send(file.pdf);
     } catch (err) { fail(res, err); }
   });
