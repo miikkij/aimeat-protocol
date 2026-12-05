@@ -32,6 +32,7 @@
 import { APP_MANAGE_ACTIONS } from './definitions/app-manage.js';
 import { CSM_ACTIONS } from './definitions/csm.js';
 import { RECEIVER_ACTIONS } from './definitions/receivers.js';
+import { MANDATE_ACTIONS } from './definitions/mandate.js';
 import { CALIBRATOR_ACTIONS } from './definitions/calibrator.js';
 import { KYC_CUSTOMER_ACTIONS, KYC_SETTINGS_ACTIONS } from './definitions/kyc.js';
 import { FINANCE_INVOICE_ACTIONS } from './definitions/finance.js';
@@ -41,6 +42,7 @@ export const TOOL_ACTION_SCOPES: Record<string, Record<string, string | null>> =
     aimeat_app_manage: Object.fromEntries(Object.entries(APP_MANAGE_ACTIONS).map(([a, spec]) => [a, spec.scope])),
     aimeat_csm: Object.fromEntries(Object.entries(CSM_ACTIONS).map(([a, spec]) => [a, spec.scope])),
     aimeat_receiver: Object.fromEntries(Object.entries(RECEIVER_ACTIONS).map(([a, spec]) => [a, spec.scope])),
+    aimeat_mandate: Object.fromEntries(Object.entries(MANDATE_ACTIONS).map(([a, spec]) => [a, spec.scope])),
     aimeat_calibrator: Object.fromEntries(Object.entries(CALIBRATOR_ACTIONS).map(([a, spec]) => [a, spec.scope])),
     aimeat_kyc_customer: { ...KYC_CUSTOMER_ACTIONS },
     aimeat_kyc_settings: { ...KYC_SETTINGS_ACTIONS },

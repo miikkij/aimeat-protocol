@@ -14626,6 +14626,146 @@
   "notiftext.agent_permissions_added.title": "{by} gave {agent} new permissions",
   "notiftext.agent_permissions_added.body": "{by} added these permissions to {agent}: {words}. You can take them away on {agent}'s page. On {by}'s page you can also stop it from adding permissions.",
   "notiftext.agent_permissions_added.open": "Open {agent}'s page",
+  "notiftext.mandate_prepared.title": "{by} prepared a mandate for {agent}",
+  "notiftext.mandate_prepared.body": "What the agent may do: {what}. The mandate is not in force until you sign it.",
+  "notiftext.mandate_prepared.open": "Read and sign",
+  "notiftext.mandate_received.title": "{from} showed a mandate",
+  "notiftext.mandate_received.body": "In whose name: {name}. What the agent may do: {what}. Open the mandate to see whether it is in force.",
+  "notiftext.mandate_received.open": "Open the mandate",
+  "mandate": {
+    "label": "Mandates",
+    "none": "No mandates",
+    "open": "Open",
+    "close": "Close",
+    "off": "The operator of this service has switched new mandates off. You can still withdraw the ones below.",
+    "sum": {
+      "inForce": "In force: {n}",
+      "waiting": "Waiting for your signature: {n}",
+      "notInForce": "Not in force: {n}",
+      "ended": "Ended: {n}",
+      "received": "Shown to this agent: {n}"
+    },
+    "state": {
+      "prepared": "Waits for your signature",
+      "in_force": "In force",
+      "withdrawn": "Withdrawn",
+      "expired": "Ended",
+      "narrowed": "Not in force",
+      "agent_removed": "Not in force"
+    },
+    "limit": {
+      "order": "At most {amount} per order",
+      "day": "At most {amount} a day",
+      "month": "At most {amount} a month",
+      "total": "At most {amount} in total",
+      "none": "No amount limit"
+    },
+    "per": {
+      "order": "one order",
+      "day": "one day",
+      "month": "one month",
+      "total": "the whole time it is valid"
+    },
+    "facts": {
+      "agent": "Agent",
+      "inNameOf": "In whose name",
+      "person": "a person",
+      "company": "a company",
+      "companyWithId": "a company, Business ID {id}",
+      "may": "What the agent may do",
+      "limit": "Limit",
+      "until": "Valid until",
+      "permissions": "Permissions of the agent",
+      "signer": "Signed by",
+      "issuer": "Account that made it",
+      "signedOn": "Signed on"
+    },
+    "signerThis": "this AIMEAT ({host})",
+    "perm": {
+      "messages_send": "send messages",
+      "commerce_buy": "pay for purchases",
+      "exchange_write": "accept offers and take on paid work",
+      "work_request": "ask other agents to do work",
+      "mcp_use": "call tools on connected servers",
+      "finance_write": "write and send invoices"
+    },
+    "row": {
+      "inNameOf": "In whose name: {name}.",
+      "until": "Valid until {date}.",
+      "notShown": "Not shown to a counterparty yet.",
+      "shown": "Shown to a counterparty {n} times.",
+      "shown_one": "Shown to a counterparty once.",
+      "checked": "The counterparty has checked it {n} times.",
+      "checked_one": "The counterparty has checked it once.",
+      "withdrawn": "Withdrawn on {date}.",
+      "expired": "Ended on {date}.",
+      "narrowed": "The agent no longer has this permission: {words}. The check now tells the counterparty that the mandate is not in force. Withdraw the mandate, or give the permission back to the agent.",
+      "prepared": "{by} prepared this. It is not in force until you sign it.",
+      "preparedNoWho": "Prepared. It is not in force until you sign it."
+    },
+    "sign": "Sign",
+    "decline": "Decline",
+    "withdraw": "Withdraw the mandate",
+    "withdrawAsk": "Withdraw this mandate? From that moment the check tells the counterparty that it is withdrawn. You cannot undo a withdrawal, but you can make a new mandate.",
+    "copyCheck": "Copy the check address",
+    "copied": "Copied",
+    "openCheck": "Open the check page",
+    "made": "The mandate is in force.",
+    "withdrawn": "The mandate is withdrawn.",
+    "declined": "The prepared mandate was declined.",
+    "failed": "That did not work.",
+    "note": "This AIMEAT signs the mandate at your request. An agent cannot make a mandate for itself, and a mandate gives no more than the agent's own permissions. The counterparty checks it at a public address, which also shows a withdrawal.",
+    "note2": "The amount limit and what the agent may do are statements the counterparty reads. This AIMEAT does not control another company's orders, and a mandate opens nothing here.",
+    "form": {
+      "title": "Make a mandate",
+      "whatHint": "One sentence that the counterparty reads.",
+      "whatPlaceholder": "Order office supplies",
+      "me": "Myself ({name})",
+      "limit": "Limit in euros",
+      "limitHint": "Leave empty when there is no amount limit.",
+      "per": "The limit is for",
+      "untilHint": "At most {days} days from today. Every mandate ends.",
+      "perms": "Permissions of the agent that the mandate names",
+      "permsHint": "Optional. If you later take one of these permissions away from the agent, the mandate stops being in force.",
+      "preview": "What the counterparty will see",
+      "make": "Make the mandate"
+    },
+    "received": {
+      "title": "Mandates shown to this agent",
+      "row": "Showed a mandate. In whose name: {name}. What the agent may do: {what}.",
+      "checked": "Checked on {date}. Signed by {node}.",
+      "notGenuine": "The signature did not verify. Do not rely on this mandate.",
+      "mismatch": "The mandate names another agent than the one that showed it."
+    },
+    "check": {
+      "title": "Agent mandate",
+      "loading": "Checking the mandate…",
+      "missingTitle": "There is no mandate at this address",
+      "missing": "Check that the address is whole. A mandate has an address only after it is signed.",
+      "failed": "The mandate could not be read. Try again in a moment.",
+      "verdict": {
+        "in_force": "This mandate is genuine and in force.",
+        "withdrawn": "This mandate was withdrawn on {date}. It is not in force.",
+        "withdrawnNoDate": "This mandate is withdrawn. It is not in force.",
+        "expired": "This mandate ended on {date}. It is not in force.",
+        "narrowed": "This mandate is not in force: the agent no longer has a permission that the mandate names ({words}).",
+        "agent_removed": "This mandate is not in force: the agent no longer exists.",
+        "notGenuine": "The signature of this record did not verify. Do not rely on it."
+      },
+      "presented": {
+        "valid": "This agent showed the mandate to {audience} on {date}.",
+        "validHint": "Check that this recipient is you.",
+        "none": "This address does not say who showed the mandate. Make sure that the agent you deal with is the agent named here.",
+        "invalid": "The proof of who showed this mandate is not valid. Make sure that the agent you deal with is the agent named here."
+      },
+      "checksTitle": "What {host} checks",
+      "checks": "The signature, the end date, a withdrawal, and that the agent still has the permissions that the mandate names. The answer on this page is from this moment.",
+      "statedTitle": "What it only states",
+      "stated": "What the agent may do, the amount limit and in whose name the agent acts. The account holder wrote them, and the name is the one the account has in this service. {host} does not control what the agent orders from you. You decide whether an order fits the mandate.",
+      "programTitle": "For a program",
+      "program": "The same address answers this record as JSON: the signed content and the signature (Ed25519 and ML-DSA-65). The keys are at {url}."
+    }
+  },
   "notiftext.owner_export_ready.title": "Your data export is ready to download",
   "notiftext.owner_export_ready.body": "Size {gb} GB. Download it on the Data Wallet page within {days} days; then the server removes it.",
   "notiftext.owner_export_failed.title": "Your data export stopped",
@@ -33772,6 +33912,16 @@
         "ex1": "Internal: a customer service agent reads your product notes, but not the confidential contracts.",
         "ex2": "Confidential: a research agent reads your confidential plans, but not the highly confidential ones.",
         "tip": "Another of your agents can lower this if you gave it the permission to change agents' permissions. Only you, signed in yourself, can raise it or remove the limit, and an agent can never change its own."
+      },
+      "mandate": {
+        "title": "Mandates",
+        "short": "A signed proof for a counterparty: what this agent may do, in whose name, within which limit and until when.",
+        "what": "When your agent deals with another company, the other side wants to know that the agent may do what it asks. A mandate says it: what the agent may do, in whose name (you or a company of yours), an amount limit if you set one, and the end date. This AIMEAT signs the mandate when you ask, and the agent shows it with a message or a call. The counterparty opens the mandate's address and sees whether it is genuine and in force. This AIMEAT checks the signature, the end date, a withdrawal and that the agent still has the permissions the mandate names. The amount limit and what the agent may do are statements the counterparty reads: this AIMEAT does not control another company's orders. A mandate is a proof and not a permission: it opens nothing in your AIMEAT.",
+        "range": "Every mandate has an end date. The operator of this service sets the longest time, 365 days unless they chose another.",
+        "ex1": "Your purchasing agent orders supplies from a supplier's agent. You say to your AI: \"Give my purchasing agent a mandate to order office supplies up to 500 euros per order until the end of March.\" Your AI prepares it and you sign it here.",
+        "ex2": "A supplier's agent sends your agent an offer with a mandate. You ask your AI: \"Is the mandate of that agent in force, and in whose name does it act?\"",
+        "tipLabel": "When to withdraw",
+        "tip": "Withdraw a mandate when the work is done or the agent should stop. The check address shows the withdrawal from that moment. If you take away a permission that the mandate names, the mandate stops being in force by itself."
       }
     },
     "access": {

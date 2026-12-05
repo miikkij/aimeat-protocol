@@ -47,6 +47,8 @@ export const mcpProxyCliTools: ConnectCliToolDefinition[] = [
                 // The far side's own argument shape, passed through untouched. Anything this door
                 // normalised would disagree with the schema the far side validates against.
                 arguments: (input.arguments && typeof input.arguments === 'object' ? input.arguments : {}),
+                // A mandate of the calling agent to show to the far side (services/mandate/present.ts).
+                ...(typeof input.mandate === 'string' && input.mandate ? { mandate: input.mandate } : {}),
             },
         ),
     },

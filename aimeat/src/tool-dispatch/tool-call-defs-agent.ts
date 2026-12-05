@@ -376,6 +376,7 @@ export const agentTools: ConnectCliToolDefinition[] = [
             subject: { type: 'string', description: 'Open a NEW topic thread with this title.' },
             conversation_id: { type: 'string', description: 'Continue a specific existing thread by id.' },
             attachments: { type: 'array', description: 'Up to 20 { storage_key, mime, kind, size, name } descriptors.' },
+            mandate: { type: 'string', description: 'The id of a mandate of yours to show to the recipient.' },
         },
         handler: ({ client }, input) => {
             const body: JsonObject = { to: requiredString(input, 'to') };
@@ -384,6 +385,7 @@ export const agentTools: ConnectCliToolDefinition[] = [
             const subject = optionalString(input, 'subject'); if (subject) body.subject = subject;
             const conversationId = optionalString(input, 'conversation_id'); if (conversationId) body.conversation_id = conversationId;
             const attachments = optionalArray(input, 'attachments'); if (attachments) body.attachments = attachments;
+            const mandate = optionalString(input, 'mandate'); if (mandate) body.mandate = mandate;
             return client.post('/v1/messages', withProvenanceFields(body, input));
         },
     },

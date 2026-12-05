@@ -62,6 +62,11 @@ export interface AgentAccessConfig {
   agentPolicyAlwaysAsk: string[];
   /** Same-owner device-auth auto-approval (owner or same-owner agent; no cross-owner, no scope escalation). Default true. */
   sameOwnerAutoApprove: boolean;
+  /** Agent mandates (services/mandate/): an owner may have the node sign a statement of what an agent
+   *  may do in whose name, for a counterparty to check. Default false: no mandate is made or shown. */
+  agentMandates: boolean;
+  /** The longest validity a mandate may have, in days (AIMEAT_AGENT_MANDATE_MAX_DAYS). Default 365. */
+  agentMandateMaxDays: number;
   /** The outside services the operator switched on for every account (agents.operator_services,
    *  config/operator-services.ts). Default empty: none. */
   operatorServices: OperatorServiceEntry[];

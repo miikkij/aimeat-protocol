@@ -121,6 +121,8 @@ import type { Storage } from '../storage/interface.js';
 import type { PeerInfo } from '../services/federation.js';
 import { requireAuth, requireRole, requireRoleOrScope, requireScope, requireExternalPrincipal, requireLocalSession } from '../auth/middleware.js';
 import { callerOf } from '../middleware/caller.js';
+import { MandateError } from '../services/mandate/types.js';
+import { mandateForMessage } from '../services/mandate/present.js';
 import { success, error } from '../middleware/envelope.js';
 import { resolveIdentity } from '../utils/gaii.js';
 import { conversationIdFor, deliveryTargetFor, isAddressableRecipient } from '../utils/messaging.js';
@@ -195,6 +197,19 @@ export function messagesRouter(config: AimeatConfig, storage: Storage, peers: Ma
     }
     const input = parsed.data;
     const senderGhii = resolve(req);
+    // A mandate the sending agent shows (services/mandate/present.ts): refused before anything is
+    // written; its line joins the body, and the showing is recorded once the message was sent.
+    if (input.mandate) {
+      try {
+        const shown = await mandateForMessage({ storage, config }, callerOf(req, config.nodeId, storage), input.mandate, input.to.trim(), input.body);
+        input.body = shown.body;
+        res.on('finish', () => { if (res.statusCode === 201) shown.landed(); });
+      } catch (err) {
+        if (!(err instanceof MandateError)) throw err;
+        res.status(err.status).json(error(config.nodeId, err.code, err.message, undefined, err.extra));
+        return;
+      }
+    }
     // How the body was made, as aimeat_dm_send takes it. A declaration the caller may not make is
     // refused before the send turn is taken and before anything is written (aiprov D5).
     const declared = toDeclaredProvenance(input.ai_provenance);

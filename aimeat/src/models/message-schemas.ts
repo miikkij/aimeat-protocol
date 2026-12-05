@@ -130,6 +130,8 @@ export const MessageSendSchema = z.object({
   attachments: z.array(MessageAttachmentInputSchema).max(20).optional(),
   /** Interactive payload — a question set (agent asks) or the human's answers (reply). */
   interactive: InteractivePayloadSchema.optional(),
+  /** The id of a mandate the sending agent shows to the recipient (services/mandate/present.ts). */
+  mandate: z.string().min(1).max(5000).optional(),
   /** How the body was made, and an existing record to attach: what aimeat_dm_send takes. */
   ...AiProvenanceBodyFields,
 }).refine(

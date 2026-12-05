@@ -225,6 +225,12 @@ export interface RemoteCallInput {
    * every path with no session.
    */
   ownerInPerson?: boolean;
+  /**
+   * Entries for the request's `_meta`, which the MCP protocol carries beside the arguments. The one
+   * use is `io.aimeat/mandate`: the check address of a mandate the calling agent shows to the far
+   * side (services/mandate/present.ts). Never a credential, and never read back by this node.
+   */
+  requestMeta?: Record<string, unknown>;
 }
 
 /**
@@ -670,7 +676,7 @@ export async function callRemoteTool(input: RemoteCallInput): Promise<RemoteCall
   try {
     const callOnce = async () => {
       const client = await mcpClientPool.acquire(wire.server, resolved.credential, identity, config);
-      return client.callTool({ name: tool, arguments: effectiveArgs }, { timeout: CALL_TIMEOUT_MS });
+      return client.callTool({ name: tool, arguments: effectiveArgs, ...(input.requestMeta ? { _meta: input.requestMeta } : {}) }, { timeout: CALL_TIMEOUT_MS });
     };
     let result: Awaited<ReturnType<typeof callOnce>>;
     try {

@@ -68,6 +68,9 @@ import * as ed from '@noble/ed25519';
 export const TOKEN_PURPOSES = [
   'session', 'download', 'upload', 'share', 'draft-preview', 'frame-grant', 'confirm', 'party',
   'pageframe', 'dbpreview', 'app-access', 'app-shot', 'page-access', 'external-login-pending',
+  // A mandate presentation (services/mandate/presentation.ts): the named agent attached its mandate
+  // to one call, for one audience. It proves that to the check address and grants nothing.
+  'mandate',
 ] as const;
 
 export type TokenPurpose = typeof TOKEN_PURPOSES[number];

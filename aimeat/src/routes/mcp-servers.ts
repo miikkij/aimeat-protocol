@@ -115,6 +115,8 @@ import { recordAccountEvent } from '../services/account/events.js';
 import { safeRedirectPath } from '../utils/same-origin-path.js';
 import { browserCanBind, browserRoundBinding, roundCookiesOf, endRoundBinding } from '../middleware/oauth-round-cookie.js';
 import { callerOf } from '../middleware/caller.js';
+import { MandateError } from '../services/mandate/types.js';
+import { mandateForMcpCall } from '../services/mandate/present.js';
 import { appRefCtxFor, normalizeAppRefInput, refBinding } from '../services/app/app-ref-inputs.js';
 
 /** The callback's path, which the round cookie is scoped to (services/mcp-client/oauth.ts mcpCallbackUrl). */
@@ -177,14 +179,25 @@ export function mcpServersRouter(config: AimeatConfig, storage: Storage): Router
       const server = await requireUsableServer(storage, ownerOf(req), req.params.id as string, config);
       if (!server) return notFound(res);
 
-      const { tool, arguments: args } = (req.body ?? {}) as {
-        tool?: unknown; arguments?: unknown;
+      const { tool, arguments: args, mandate } = (req.body ?? {}) as {
+        tool?: unknown; arguments?: unknown; mandate?: unknown;
       };
       if (typeof tool !== 'string' || !tool) {
         return res.status(400).json(error(config.nodeId, 'BAD_REQUEST', 'Name the tool to call.'));
       }
+      // A mandate the calling agent shows to the far side (services/mandate/present.ts): refused before the call.
+      let shown: Awaited<ReturnType<typeof mandateForMcpCall>> | null = null;
+      if (mandate !== undefined && mandate !== null) {
+        try {
+          shown = await mandateForMcpCall({ storage, config }, callerOf(req, config.nodeId, storage), mandate, server);
+        } catch (err) {
+          if (err instanceof MandateError) return res.status(err.status).json(error(config.nodeId, err.code, err.message, undefined, err.extra));
+          throw err;
+        }
+      }
 
       const result = await callRemoteTool({
+        ...(shown ? { requestMeta: shown.meta } : {}),
         storage, config, server, tool,
         args: (args && typeof args === 'object' ? args : {}) as Record<string, unknown>,
         // The EXACT principal, for attribution. Authorisation happened above, against the owner.
@@ -200,6 +213,7 @@ export function mcpServersRouter(config: AimeatConfig, storage: Storage): Router
         // grant did not cover a tool that the server was broken.
         return res.status(statusForRemoteRefusal(result.code)).json(error(config.nodeId, result.code, result.message));
       }
+      shown?.landed();
       return res.json(success(config.nodeId, {
         content: result.content,
         ...(result.structuredContent !== undefined ? { structured_content: result.structuredContent } : {}),

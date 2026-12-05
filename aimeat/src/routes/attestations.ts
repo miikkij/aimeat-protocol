@@ -11,8 +11,12 @@
  *   - GET  /v1/attestations/:id       public read + server-side signature verification
  *   - POST /v1/attestations/:id/sign  add the caller's signature (completes when all have signed)
  * @version-history
+ *   v1.4.0 — 2026-12-05 — GET /v1/attestations/:id sends a record of kind agent-mandate to its own
+ *     check at /v1/mandates/:id, for a browser and for a program: this route reads only the signature,
+ *     and a withdrawn mandate's signature still holds.
  *   v1.3.0 — 2026-12-05 — GET /v1/attestations/:id sends a browser to the page /v1/attestation-open and
  *     answers a privacy proof with its sentences (`document`); mounts privacyProofRouter (routes/privacy-proof.ts).
+ *   v1.3.0 — 2026-12-05 — Mounts mandatesRouter (routes/mandates.ts): agent mandates.
  *   v1.2.0 — 2026-10-12 — requireRestScope (auth/rest-scope-gate.ts): memory:write on POST /v1/attestations/:id/sign. Allowed with the Deprecation headers before 4.0.0, refused from it (wish-rest-reitit-ilman-scope-tarkistusta-agentti-p-see-kaikkeen).
  *   v1.1.0 — 2026-10-09 — Mounts docsignRouter (routes/docsign.ts): document signing and validation.
  *   v1.0.0 — 2026-08-06 — Initial attestation routes (TINKI phase 1)
@@ -28,12 +32,14 @@ import { resolveIdentity } from '../utils/gaii.js';
 import { createAttestation, getAttestation, signAttestation, verifyAttestation } from '../services/attestation.js';
 import { CommerceError } from '../commerce/errors.js';
 import { docsignRouter } from './docsign.js';
+import { mandatesRouter } from './mandates.js';
 import { requireRestScope } from '../auth/rest-scope-gate.js';
 import { prefersHtmlPage } from '../services/markdown-negotiation.js';
 import { resolveLocale } from '../i18n.js';
 import { privacyProofRouter } from './privacy-proof.js';
 import { PRIVACY_PROOF_KIND, proofAddress, type ProofPayload } from '../services/privacy-proof/proof.js';
 import { proofDocument } from '../services/privacy-proof/words.js';
+import { MANDATE_KIND } from '../services/mandate/types.js';
 
 const CreateSchema = z.object({
   payload: z.unknown(),
@@ -78,11 +84,17 @@ export function attestationsRouter(config: AimeatConfig, storage: Storage): Rout
   // whether its signature holds (views/attestation-open.js, which reads this route as data); every
   // other client gets the record. A privacy proof also carries its sentences, in the reader's
   // language, so the page and a program show the same words (services/privacy-proof/words.ts).
+  //
+  // An agent mandate is a signed record too, and its signature holds after the mandate is withdrawn
+  // or has ended. So a mandate opened at this address goes to its own check (GET /v1/mandates/:id,
+  // routes/mandates.ts), which answers whether it is in force; that holds for a browser and a program.
   router.get('/v1/attestations/:id', async (req, res) => {
     const id = req.params.id as string;
-    if (prefersHtmlPage(req)) { res.redirect(302, `/v1/attestation-open?id=${encodeURIComponent(id)}`); return; }
+    const asPage = prefersHtmlPage(req);
     try {
       const attestation = await getAttestation(storage, id);
+      if (attestation.kind === MANDATE_KIND) { res.redirect(302, `/v1/mandates/${encodeURIComponent(attestation.id)}`); return; }
+      if (asPage) { res.redirect(302, `/v1/attestation-open?id=${encodeURIComponent(id)}`); return; }
       const verified = await verifyAttestation(storage, attestation);
       const document = attestation.kind === PRIVACY_PROOF_KIND
         ? proofDocument(attestation.payload as ProofPayload, {
@@ -91,7 +103,11 @@ export function attestationsRouter(config: AimeatConfig, storage: Storage): Rout
         })
         : undefined;
       res.json(success(config.nodeId, { attestation, verified, ...(document ? { document } : {}) }));
-    } catch (err) { sendError(res, config, err); }
+    } catch (err) {
+      // A browser still gets the page, which says in words that the record was not found.
+      if (asPage) { res.redirect(302, `/v1/attestation-open?id=${encodeURIComponent(id)}`); return; }
+      sendError(res, config, err);
+    }
   });
 
   // POST /v1/attestations/:id/sign — the caller signs as the identity they are.
@@ -113,6 +129,8 @@ export function attestationsRouter(config: AimeatConfig, storage: Storage): Rout
   router.use(docsignRouter(config, storage));
   // The privacy proof is a node-signed attestation of kind `privacy-proof` (routes/privacy-proof.ts).
   router.use(privacyProofRouter(config, storage));
+  // Agent mandates (routes/mandates.ts): node attestations of kind agent-mandate, mounted here for the same reason.
+  router.use(mandatesRouter(config, storage));
 
   return router;
 }

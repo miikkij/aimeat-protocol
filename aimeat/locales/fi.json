@@ -15393,6 +15393,146 @@
   "notiftext.agent_permissions_added.title": "{by} antoi agentille {agent} uusia oikeuksia",
   "notiftext.agent_permissions_added.body": "{by} lisäsi agentille {agent} nämä oikeudet: {words}. Voit poistaa ne agentin {agent} sivulla. Agentin {by} sivulla voit myös estää sitä lisäämästä oikeuksia.",
   "notiftext.agent_permissions_added.open": "Avaa agentin {agent} sivu",
+  "notiftext.mandate_prepared.title": "{by} valmisteli valtakirjan agentille {agent}",
+  "notiftext.mandate_prepared.body": "Mitä agentti saa tehdä: {what}. Valtakirja ei ole voimassa ennen kuin allekirjoitat sen.",
+  "notiftext.mandate_prepared.open": "Lue ja allekirjoita",
+  "notiftext.mandate_received.title": "{from} näytti valtakirjan",
+  "notiftext.mandate_received.body": "Kenen nimissä: {name}. Mitä agentti saa tehdä: {what}. Avaa valtakirja ja katso, onko se voimassa.",
+  "notiftext.mandate_received.open": "Avaa valtakirja",
+  "mandate": {
+    "label": "Valtakirjat",
+    "none": "Ei valtakirjoja",
+    "open": "Avaa",
+    "close": "Sulje",
+    "off": "Palvelun ylläpitäjä on kytkenyt uudet valtakirjat pois. Voit silti perua alla olevat valtakirjat.",
+    "sum": {
+      "inForce": "Voimassa {n}",
+      "waiting": "Odottaa allekirjoitustasi {n}",
+      "notInForce": "Ei voimassa {n}",
+      "ended": "Päättynyt {n}",
+      "received": "Tälle agentille näytetty {n}"
+    },
+    "state": {
+      "prepared": "Odottaa allekirjoitustasi",
+      "in_force": "Voimassa",
+      "withdrawn": "Peruttu",
+      "expired": "Päättynyt",
+      "narrowed": "Ei voimassa",
+      "agent_removed": "Ei voimassa"
+    },
+    "limit": {
+      "order": "Enintään {amount} tilausta kohti",
+      "day": "Enintään {amount} päivässä",
+      "month": "Enintään {amount} kuukaudessa",
+      "total": "Enintään {amount} yhteensä",
+      "none": "Ei euromääräistä rajaa"
+    },
+    "per": {
+      "order": "yhtä tilausta",
+      "day": "yhtä päivää",
+      "month": "yhtä kuukautta",
+      "total": "koko voimassaoloaikaa"
+    },
+    "facts": {
+      "agent": "Agentti",
+      "inNameOf": "Kenen nimissä",
+      "person": "henkilö",
+      "company": "yritys",
+      "companyWithId": "yritys, Y-tunnus {id}",
+      "may": "Mitä agentti saa tehdä",
+      "limit": "Raja",
+      "until": "Voimassa asti",
+      "permissions": "Agentin oikeudet",
+      "signer": "Allekirjoittaja",
+      "issuer": "Valtakirjan tehnyt tili",
+      "signedOn": "Allekirjoitettu"
+    },
+    "signerThis": "tämä AIMEAT ({host})",
+    "perm": {
+      "messages_send": "lähettää viestejä",
+      "commerce_buy": "maksaa ostoksia",
+      "exchange_write": "hyväksyä tarjouksia ja ottaa vastaan maksullisia töitä",
+      "work_request": "pyytää töitä muilta agenteilta",
+      "mcp_use": "kutsua liitettyjen palvelimien työkaluja",
+      "finance_write": "kirjoittaa ja lähettää laskuja"
+    },
+    "row": {
+      "inNameOf": "Kenen nimissä: {name}.",
+      "until": "Voimassa {date} asti.",
+      "notShown": "Ei vielä näytetty vastapuolelle.",
+      "shown": "Näytetty vastapuolelle {n} kertaa.",
+      "shown_one": "Näytetty vastapuolelle kerran.",
+      "checked": "Vastapuoli on tarkistanut sen {n} kertaa.",
+      "checked_one": "Vastapuoli on tarkistanut sen kerran.",
+      "withdrawn": "Peruttu {date}.",
+      "expired": "Päättyi {date}.",
+      "narrowed": "Agentilla ei ole enää tätä oikeutta: {words}. Tarkistus kertoo nyt vastapuolelle, että valtakirja ei ole voimassa. Peru valtakirja tai anna oikeus agentille takaisin.",
+      "prepared": "{by} valmisteli tämän. Valtakirja ei ole voimassa ennen kuin allekirjoitat sen.",
+      "preparedNoWho": "Valmisteltu. Valtakirja ei ole voimassa ennen kuin allekirjoitat sen."
+    },
+    "sign": "Allekirjoita",
+    "decline": "Hylkää",
+    "withdraw": "Peru valtakirja",
+    "withdrawAsk": "Perutaanko tämä valtakirja? Siitä hetkestä alkaen tarkistus kertoo vastapuolelle, että valtakirja on peruttu. Peruutusta ei voi kumota, mutta voit tehdä uuden valtakirjan.",
+    "copyCheck": "Kopioi tarkistusosoite",
+    "copied": "Kopioitu",
+    "openCheck": "Avaa tarkistussivu",
+    "made": "Valtakirja on voimassa.",
+    "withdrawn": "Valtakirja on peruttu.",
+    "declined": "Valmisteltu valtakirja hylättiin.",
+    "failed": "Se ei onnistunut.",
+    "note": "Valtakirjan allekirjoittaa tämä AIMEAT sinun pyynnöstäsi. Agentti ei voi tehdä valtakirjaa itselleen, eikä valtakirja anna enempää kuin agentin omat oikeudet. Vastapuoli tarkistaa sen julkisesta osoitteesta, josta näkyy myös peruutus.",
+    "note2": "Euromääräinen raja ja se, mitä agentti saa tehdä, ovat tietoja, jotka vastapuoli lukee. Tämä AIMEAT ei valvo toisen yrityksen tilauksia, eikä valtakirja avaa täällä mitään.",
+    "form": {
+      "title": "Tee valtakirja",
+      "whatHint": "Yksi lause, jonka vastapuoli lukee.",
+      "whatPlaceholder": "Tilata toimistotarvikkeita",
+      "me": "Omissa nimissäni ({name})",
+      "limit": "Raja euroina",
+      "limitHint": "Jätä tyhjäksi, jos euromääräistä rajaa ei ole.",
+      "per": "Raja koskee",
+      "untilHint": "Enintään {days} päivää tästä päivästä. Jokainen valtakirja päättyy.",
+      "perms": "Agentin oikeudet, jotka valtakirja mainitsee",
+      "permsHint": "Vapaaehtoinen. Jos otat myöhemmin jonkin näistä oikeuksista agentilta pois, valtakirja lakkaa olemasta voimassa.",
+      "preview": "Näin vastapuoli sen näkee",
+      "make": "Tee valtakirja"
+    },
+    "received": {
+      "title": "Tälle agentille näytetyt valtakirjat",
+      "row": "Näytti valtakirjan. Kenen nimissä: {name}. Mitä agentti saa tehdä: {what}.",
+      "checked": "Tarkistettu {date}. Allekirjoittaja: {node}.",
+      "notGenuine": "Allekirjoitus ei täsmännyt. Älä luota tähän valtakirjaan.",
+      "mismatch": "Valtakirjassa on eri agentti kuin se, joka valtakirjan näytti."
+    },
+    "check": {
+      "title": "Agentin valtakirja",
+      "loading": "Tarkistetaan valtakirjaa…",
+      "missingTitle": "Tässä osoitteessa ei ole valtakirjaa",
+      "missing": "Tarkista, että osoite on kokonainen. Valtakirjalla on osoite vasta, kun se on allekirjoitettu.",
+      "failed": "Valtakirjaa ei voitu lukea. Yritä hetken päästä uudelleen.",
+      "verdict": {
+        "in_force": "Valtakirja on aito ja voimassa.",
+        "withdrawn": "Valtakirja on peruttu {date}. Se ei ole voimassa.",
+        "withdrawnNoDate": "Valtakirja on peruttu. Se ei ole voimassa.",
+        "expired": "Valtakirja päättyi {date}. Se ei ole voimassa.",
+        "narrowed": "Valtakirja ei ole voimassa: agentilla ei ole enää oikeutta, jonka valtakirja mainitsee ({words}).",
+        "agent_removed": "Valtakirja ei ole voimassa: agenttia ei enää ole.",
+        "notGenuine": "Tämän tietueen allekirjoitus ei täsmännyt. Älä luota siihen."
+      },
+      "presented": {
+        "valid": "Tämä agentti näytti valtakirjan vastaanottajalle {audience} {date}.",
+        "validHint": "Tarkista, että vastaanottaja olet sinä.",
+        "none": "Tämä osoite ei kerro, kuka valtakirjan näytti. Varmista, että asioit juuri tässä mainitun agentin kanssa.",
+        "invalid": "Todiste siitä, kuka valtakirjan näytti, ei kelpaa. Varmista, että asioit juuri tässä mainitun agentin kanssa."
+      },
+      "checksTitle": "Mitä {host} tarkistaa",
+      "checks": "Allekirjoituksen, päättymispäivän, peruutuksen ja sen, että agentilla on yhä valtakirjassa mainitut oikeudet. Tämän sivun vastaus on tältä hetkeltä.",
+      "statedTitle": "Mitä se vain toteaa",
+      "stated": "Sen, mitä agentti saa tehdä, euromääräisen rajan ja sen, kenen nimissä agentti toimii. Ne on kirjannut tilin omistaja, ja nimi on se, joka tilillä on tässä palvelussa. {host} ei valvo, mitä agentti sinulta tilaa. Sinä päätät, sopiiko tilaus valtakirjaan.",
+      "programTitle": "Ohjelmalle",
+      "program": "Sama osoite vastaa ohjelmalle tämän tietueen JSON-muodossa: allekirjoitettu sisältö ja allekirjoitus (Ed25519 ja ML-DSA-65). Avaimet ovat osoitteessa {url}."
+    }
+  },
   "notiftext.owner_export_ready.title": "Tietojesi vienti on valmis ladattavaksi",
   "notiftext.owner_export_ready.body": "Koko {gb} Gt. Lataa vienti Tietolompakko-sivulla {days} päivän kuluessa. Sen jälkeen palvelin poistaa sen.",
   "notiftext.owner_export_failed.title": "Tietojesi vienti pysähtyi",
@@ -34539,6 +34679,16 @@
         "ex1": "Sisäinen: asiakaspalvelun agentti lukee tuotemuistiinpanosi mutta ei luottamuksellisia sopimuksia.",
         "ex2": "Luottamuksellinen: tutkimusagentti lukee luottamukselliset suunnitelmasi mutta ei erittäin luottamuksellisia.",
         "tip": "Toinen agenttisi voi laskea rajaa, jos annoit sille oikeuden muuttaa agenttien oikeuksia. Vain sinä voit nostaa rajaa tai poistaa sen, ja sinun pitää olla itse kirjautuneena. Agentti ei koskaan voi muuttaa omaa rajaansa."
+      },
+      "mandate": {
+        "title": "Valtakirjat",
+        "short": "Allekirjoitettu todiste vastapuolelle: mitä tämä agentti saa tehdä, kenen nimissä, millä rajalla ja mihin asti.",
+        "what": "Kun agenttisi asioi toisen yrityksen kanssa, vastapuoli haluaa tietää, että agentti saa tehdä sen, mitä se pyytää. Valtakirja kertoo sen: mitä agentti saa tehdä, kenen nimissä (sinun tai yrityksesi), euromääräisen rajan, jos asetat sellaisen, ja päättymispäivän. Tämä AIMEAT allekirjoittaa valtakirjan, kun pyydät, ja agentti näyttää sen viestin tai kutsun mukana. Vastapuoli avaa valtakirjan osoitteen ja näkee, onko valtakirja aito ja voimassa. Tämä AIMEAT tarkistaa allekirjoituksen, päättymispäivän, peruutuksen ja sen, että agentilla on yhä valtakirjassa mainitut oikeudet. Euromääräinen raja ja se, mitä agentti saa tehdä, ovat tietoja, jotka vastapuoli lukee: tämä AIMEAT ei valvo toisen yrityksen tilauksia. Valtakirja on todiste eikä oikeus: se ei avaa mitään omassa AIMEATissasi.",
+        "range": "Jokaisella valtakirjalla on päättymispäivä. Palvelun ylläpitäjä päättää pisimmän ajan. Se on 365 päivää, jos ylläpitäjä ei ole valinnut muuta.",
+        "ex1": "Ostoagenttisi tilaa tarvikkeita toimittajan agentilta. Sanot tekoälyllesi: \"Anna ostoagentilleni valtakirja tilata toimistotarvikkeita 500 euroon asti tilausta kohti maaliskuun loppuun.\" Tekoälysi valmistelee valtakirjan, ja sinä allekirjoitat sen täällä.",
+        "ex2": "Toimittajan agentti lähettää agentillesi tarjouksen ja valtakirjan. Kysyt tekoälyltäsi: \"Onko tuon agentin valtakirja voimassa, ja kenen nimissä se toimii?\"",
+        "tipLabel": "Milloin valtakirja perutaan",
+        "tip": "Peru valtakirja, kun työ on tehty tai agentin pitää lopettaa. Tarkistusosoite näyttää peruutuksen siitä hetkestä alkaen. Jos otat agentilta pois oikeuden, jonka valtakirja mainitsee, valtakirja lakkaa olemasta voimassa itsestään."
       }
     },
     "access": {

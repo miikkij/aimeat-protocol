@@ -78,6 +78,7 @@ export const mcpProxyTools = [
             server: { type: 'string', required: true, description: 'Which server, by the short name from aimeat_mcp_list.' },
             tool: { type: 'string', required: true, description: 'Which of its tools, by the name aimeat_mcp_tools gave.' },
             arguments: { type: 'object', description: "The arguments that tool asks for, in the shape its own schema names." },
+            mandate: { type: 'string', description: 'The id of a mandate this server signed for you (aimeat_mandate, action "list"), to show to the far side: the call then carries its check address in the request\'s _meta as "io.aimeat/mandate". Refused when the mandate names another agent or is not in force.', zod: z.string().max(5000) },
         },
     },
     {

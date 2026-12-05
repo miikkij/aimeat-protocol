@@ -116,6 +116,7 @@ import { dmReactionCliTools } from './tool-call-defs-dm-reactions.js';
 import { dataProductCliTools } from './tool-call-defs-dataproduct.js';
 import { partyCliTools } from './tool-call-defs-party.js';
 import { receiverCliTools } from './tool-call-defs-receivers.js';
+import { mandateCliTools } from './tool-call-defs-mandate.js';
 import { datapackageSellCliTools } from './tool-call-defs-datapackage-sell.js';
 import { dataspaceCliTools } from './tool-call-defs-dataspace.js';
 import { csmCliTools } from './tool-call-defs-csm.js';
@@ -197,6 +198,7 @@ export const CONNECT_CLI_TOOLS: ConnectCliToolDefinition[] = [
     ...dataProductCliTools,
     ...partyCliTools,
     ...receiverCliTools,
+    ...mandateCliTools,
     ...datapackageSellCliTools,
     ...dataspaceCliTools,
     ...csmCliTools,

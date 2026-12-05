@@ -563,6 +563,7 @@ export const agentMessagingTools = [
             subject: { type: 'string', description: 'Open a NEW topic thread with this title, instead of one endless thread with the recipient. Give one when you write to support@operators, so the operators see what the thread is about.', zod: z.string().min(1).max(200) },
             conversation_id: { type: 'string', description: 'Continue a specific existing thread by its id: the one a send returned, or one from aimeat_dm_inbox.', zod: z.string().min(8).max(64) },
             attachments: { type: 'array', description: 'Up to 20 attachment descriptors { storage_key, mime, kind, size, name }, each pre-uploaded via aimeat_storage_upload.', zod: z.array(MessageAttachmentInputSchema).max(20) },
+            mandate: { type: 'string', description: 'The id of a mandate this server signed for you (aimeat_mandate, action "list"), to show to the recipient: the message then ends with one line that says in whose name you act and where the mandate is checked. Needs `to`. Refused when the mandate names another agent or is not in force.', zod: z.string().max(5000) },
         },
     },
     {

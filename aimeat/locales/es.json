@@ -14141,6 +14141,146 @@
   "notiftext.agent_permissions_added.title": "{by} dio nuevos permisos a {agent}",
   "notiftext.agent_permissions_added.body": "{by} añadió estos permisos a {agent}: {words}. Puedes quitárselos en la página de {agent}. En la página de {by} también puedes impedir que añada permisos.",
   "notiftext.agent_permissions_added.open": "Abrir la página de {agent}",
+  "notiftext.mandate_prepared.title": "{by} preparó un mandato para {agent}",
+  "notiftext.mandate_prepared.body": "Qué puede hacer el agente: {what}. El mandato no está vigente hasta que lo firmes.",
+  "notiftext.mandate_prepared.open": "Leer y firmar",
+  "notiftext.mandate_received.title": "{from} mostró un mandato",
+  "notiftext.mandate_received.body": "En nombre de quién: {name}. Qué puede hacer el agente: {what}. Abre el mandato para ver si está vigente.",
+  "notiftext.mandate_received.open": "Abrir el mandato",
+  "mandate": {
+    "label": "Mandatos",
+    "none": "Sin mandatos",
+    "open": "Abrir",
+    "close": "Cerrar",
+    "off": "Quien gestiona este servicio desactivó los mandatos nuevos. Todavía puedes revocar los de abajo.",
+    "sum": {
+      "inForce": "Vigentes: {n}",
+      "waiting": "Esperan tu firma: {n}",
+      "notInForce": "No vigentes: {n}",
+      "ended": "Terminados: {n}",
+      "received": "Mostrados a este agente: {n}"
+    },
+    "state": {
+      "prepared": "Espera tu firma",
+      "in_force": "Vigente",
+      "withdrawn": "Revocado",
+      "expired": "Terminado",
+      "narrowed": "No vigente",
+      "agent_removed": "No vigente"
+    },
+    "limit": {
+      "order": "Como máximo {amount} por pedido",
+      "day": "Como máximo {amount} al día",
+      "month": "Como máximo {amount} al mes",
+      "total": "Como máximo {amount} en total",
+      "none": "Sin límite de importe"
+    },
+    "per": {
+      "order": "un pedido",
+      "day": "un día",
+      "month": "un mes",
+      "total": "todo el tiempo de vigencia"
+    },
+    "facts": {
+      "agent": "Agente",
+      "inNameOf": "En nombre de quién",
+      "person": "una persona",
+      "company": "una empresa",
+      "companyWithId": "una empresa, identificación fiscal {id}",
+      "may": "Qué puede hacer el agente",
+      "limit": "Límite",
+      "until": "Vigente hasta",
+      "permissions": "Permisos del agente",
+      "signer": "Firmado por",
+      "issuer": "Cuenta que lo hizo",
+      "signedOn": "Firmado el"
+    },
+    "signerThis": "este AIMEAT ({host})",
+    "perm": {
+      "messages_send": "enviar mensajes",
+      "commerce_buy": "pagar compras",
+      "exchange_write": "aceptar ofertas y trabajo pagado",
+      "work_request": "pedir trabajo a otros agentes",
+      "mcp_use": "llamar herramientas de servidores conectados",
+      "finance_write": "escribir y enviar facturas"
+    },
+    "row": {
+      "inNameOf": "En nombre de quién: {name}.",
+      "until": "Vigente hasta el {date}.",
+      "notShown": "Todavía no se ha mostrado a la otra parte.",
+      "shown": "Mostrado a la otra parte {n} veces.",
+      "shown_one": "Mostrado a la otra parte una vez.",
+      "checked": "La otra parte lo ha verificado {n} veces.",
+      "checked_one": "La otra parte lo ha verificado una vez.",
+      "withdrawn": "Revocado el {date}.",
+      "expired": "Terminó el {date}.",
+      "narrowed": "El agente ya no tiene este permiso: {words}. La verificación le dice ahora a la otra parte que el mandato no está vigente. Revoca el mandato o devuélvele el permiso al agente.",
+      "prepared": "{by} preparó esto. El mandato no está vigente hasta que lo firmes.",
+      "preparedNoWho": "Preparado. El mandato no está vigente hasta que lo firmes."
+    },
+    "sign": "Firmar",
+    "decline": "Rechazar",
+    "withdraw": "Revocar el mandato",
+    "withdrawAsk": "¿Revocar este mandato? Desde ese momento la verificación le dice a la otra parte que el mandato está revocado. No puedes deshacer la revocación, pero puedes hacer un mandato nuevo.",
+    "copyCheck": "Copiar la dirección de verificación",
+    "copied": "Copiado",
+    "openCheck": "Abrir la página de verificación",
+    "made": "El mandato está vigente.",
+    "withdrawn": "El mandato está revocado.",
+    "declined": "Se rechazó el mandato preparado.",
+    "failed": "No funcionó.",
+    "note": "Este AIMEAT firma el mandato cuando tú lo pides. Un agente no puede hacerse un mandato a sí mismo, y un mandato no da más que los permisos propios del agente. La otra parte lo verifica en una dirección pública, donde también se ve una revocación.",
+    "note2": "El límite de importe y lo que el agente puede hacer son datos que la otra parte lee. Este AIMEAT no controla los pedidos de otra empresa, y un mandato no abre nada aquí.",
+    "form": {
+      "title": "Hacer un mandato",
+      "whatHint": "Una frase que lee la otra parte.",
+      "whatPlaceholder": "Pedir material de oficina",
+      "me": "En mi propio nombre ({name})",
+      "limit": "Límite en euros",
+      "limitHint": "Déjalo vacío si no hay límite de importe.",
+      "per": "El límite es para",
+      "untilHint": "Como máximo {days} días desde hoy. Todo mandato termina.",
+      "perms": "Permisos del agente que el mandato menciona",
+      "permsHint": "Opcional. Si más adelante le quitas al agente uno de estos permisos, el mandato deja de estar vigente.",
+      "preview": "Esto verá la otra parte",
+      "make": "Hacer el mandato"
+    },
+    "received": {
+      "title": "Mandatos mostrados a este agente",
+      "row": "Mostró un mandato. En nombre de quién: {name}. Qué puede hacer el agente: {what}.",
+      "checked": "Verificado el {date}. Firmado por {node}.",
+      "notGenuine": "La firma no se pudo verificar. No te fíes de este mandato.",
+      "mismatch": "El mandato nombra a otro agente, no al que lo mostró."
+    },
+    "check": {
+      "title": "Mandato de un agente",
+      "loading": "Verificando el mandato…",
+      "missingTitle": "No hay ningún mandato en esta dirección",
+      "missing": "Comprueba que la dirección esté completa. Un mandato tiene dirección solo después de firmarse.",
+      "failed": "No se pudo leer el mandato. Inténtalo de nuevo en un momento.",
+      "verdict": {
+        "in_force": "Este mandato es auténtico y está vigente.",
+        "withdrawn": "Este mandato fue revocado el {date}. No está vigente.",
+        "withdrawnNoDate": "Este mandato está revocado. No está vigente.",
+        "expired": "Este mandato terminó el {date}. No está vigente.",
+        "narrowed": "Este mandato no está vigente: el agente ya no tiene un permiso que el mandato menciona ({words}).",
+        "agent_removed": "Este mandato no está vigente: el agente ya no existe.",
+        "notGenuine": "La firma de este registro no se pudo verificar. No te fíes de él."
+      },
+      "presented": {
+        "valid": "Este agente mostró el mandato a {audience} el {date}.",
+        "validHint": "Comprueba que ese destinatario seas tú.",
+        "none": "Esta dirección no dice quién mostró el mandato. Asegúrate de que tratas con el agente que aquí se nombra.",
+        "invalid": "La prueba de quién mostró este mandato no es válida. Asegúrate de que tratas con el agente que aquí se nombra."
+      },
+      "checksTitle": "Qué verifica {host}",
+      "checks": "La firma, la fecha de fin, una revocación y que el agente todavía tiene los permisos que el mandato menciona. La respuesta de esta página es de este momento.",
+      "statedTitle": "Qué solo declara",
+      "stated": "Qué puede hacer el agente, el límite de importe y en nombre de quién actúa. Los escribió quien tiene la cuenta, y el nombre es el que la cuenta tiene en este servicio. {host} no controla lo que el agente te pide. Tú decides si un pedido cabe en el mandato.",
+      "programTitle": "Para un programa",
+      "program": "La misma dirección responde este registro en JSON: el contenido firmado y la firma (Ed25519 y ML-DSA-65). Las claves están en {url}."
+    }
+  },
   "notiftext.owner_export_ready.title": "Tu exportación de datos está lista para descargar",
   "notiftext.owner_export_ready.body": "Tamaño {gb} GB. Descárgala en la página Billetera de datos en {days} días; después el servidor la elimina.",
   "notiftext.owner_export_failed.title": "Tu exportación de datos se detuvo",
@@ -32338,6 +32478,16 @@
         "ex1": "Interno: un agente de atención al cliente lee tus notas de producto, pero no los contratos confidenciales.",
         "ex2": "Confidencial: un agente de investigación lee tus planes confidenciales, pero no los altamente confidenciales.",
         "tip": "Otro de tus agentes puede bajar este límite si le diste el permiso de cambiar los permisos de los agentes. Solo tú, con tu propia sesión, puedes subirlo o quitar el límite, y un agente nunca puede cambiar el suyo."
+      },
+      "mandate": {
+        "title": "Mandatos",
+        "short": "Una prueba firmada para la otra parte: qué puede hacer este agente, en nombre de quién, con qué límite y hasta cuándo.",
+        "what": "Cuando tu agente trata con otra empresa, la otra parte quiere saber que el agente puede hacer lo que pide. Un mandato lo dice: qué puede hacer el agente, en nombre de quién (tú o una empresa tuya), un límite de importe si lo pones, y la fecha de fin. Este AIMEAT firma el mandato cuando lo pides, y el agente lo muestra con un mensaje o una llamada. La otra parte abre la dirección del mandato y ve si es auténtico y está vigente. Este AIMEAT verifica la firma, la fecha de fin, una revocación y que el agente todavía tiene los permisos que el mandato menciona. El límite de importe y lo que el agente puede hacer son datos que la otra parte lee: este AIMEAT no controla los pedidos de otra empresa. Un mandato es una prueba y no un permiso: no abre nada en tu propio AIMEAT.",
+        "range": "Todo mandato tiene una fecha de fin. Quien gestiona este servicio decide el tiempo máximo. Son 365 días si no eligió otro.",
+        "ex1": "Tu agente de compras pide material al agente de un proveedor. Le dices a tu IA: \"Dale a mi agente de compras un mandato para pedir material de oficina hasta 500 euros por pedido hasta finales de marzo.\" Tu IA prepara el mandato y tú lo firmas aquí.",
+        "ex2": "El agente de un proveedor le envía a tu agente una oferta con un mandato. Le preguntas a tu IA: \"¿Está vigente el mandato de ese agente, y en nombre de quién actúa?\"",
+        "tipLabel": "Cuándo revocar un mandato",
+        "tip": "Revoca un mandato cuando el trabajo está hecho o el agente debe parar. La dirección de verificación muestra la revocación desde ese momento. Si le quitas al agente un permiso que el mandato menciona, el mandato deja de estar vigente por sí solo."
       }
     },
     "access": {

@@ -5,6 +5,8 @@
  * @description Agent card component with collapsed/expanded states,
  *   Two-Zone Header (identity + state-dependent status), and tab bar.
  * @version-history
+ *   v2.36.0 -- 2026-12-05 -- The open card's Mandates line (agent-card-mandates.js): the agent's
+ *     mandates, the form that makes one, and the mandates shown to it.
  *   v2.35.0 -- 2026-11-27 -- The closed row says its state in a word beside the name (stateMark: new,
  *     onboarding, problem), a sign-in that cannot work (signInMark) and an unseen change in a word too
  *     (changeWord), where only a coloured line under the name said it. The coral name follows
@@ -180,6 +182,7 @@ import { FactsLine, LastTaskLine, PurchaseLimitLine, AutonomyLine, StoppedLine, 
 import { RefusalNote, AccessLine, InvitesLine, hasRefusals } from './agent-card-access.js';
 import { agentNeedsAttention, SIGN_IN_ATTENTION } from '/js/services/agents.js';
 import { ClearanceLine } from './agent-card-clearance.js';
+import { MandatesLine } from './agent-card-mandates.js';
 import { templateLabel } from './scope-config.js';
 import { detectTemplate } from './scope-model.js';
 import { agentGaii } from './tab-helpers.js';
@@ -491,6 +494,7 @@ export default function AgentCard({ agent, onboarding, expanded, onToggle, sessi
       <${AccessLine} agent=${agent} />
       ${required ? null : html`<${ClearanceLine} agent=${agent} showToast=${showToast} />`}
       <${InvitesLine} agent=${agent} />
+      <${MandatesLine} agent=${agent} showToast=${showToast} />
 
       ${/* What your AIMEAT refused this agent for a missing permission, with the way to grant it. */''}
       <${RefusalNote} agent=${agent} onScopesClick=${onScopesClick} showToast=${showToast} />

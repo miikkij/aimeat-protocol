@@ -1140,7 +1140,9 @@
       "/views/sign-in-first.js": "/views/sign-in-first.js",
       "/views/start.js": "/views/start.js",
       "/views/transparency.js": "/views/transparency.js",
-      "/views/use-with-ai.js": "/views/use-with-ai.js"
+      "/views/use-with-ai.js": "/views/use-with-ai.js",
+      "/views/mandate-check.js": "/views/mandate-check.js",
+      "/js/mandate-words.js": "/js/mandate-words.js"
     }
   }
   </script>
@@ -1461,6 +1463,10 @@
       // One app's "Use with your AI" guide: /v1/use-with-ai/<owner>/<file>
       if (/^\/v1\/use-with-ai\/[^/]+\/[^/]+\/?$/.test(pathname)) {
         return () => import('/views/use-with-ai.js');
+      }
+      // The public check page of one agent mandate: /v1/mandates/<id> (routes/mandates.ts)
+      if (/^\/v1\/mandates\/[^/]+\/?$/.test(pathname)) {
+        return () => import('/views/mandate-check.js');
       }
       return ROUTES[pathname] || ROUTES['/v1/portal'];
     }

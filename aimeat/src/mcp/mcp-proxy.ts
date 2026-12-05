@@ -66,6 +66,9 @@ import { annotationsFor } from './annotations.js';
 import { descriptionFor } from '../tool-catalog/shape.js';
 import { toolError } from './tool-error.js';
 import { ownerGhiiOf } from '../utils/gaii.js';
+import { agentSessionCaller } from '../services/caller-context.js';
+import { MandateError } from '../services/mandate/types.js';
+import { mandateForMcpCall } from '../services/mandate/present.js';
 import {
   attachMcpServer, attachOrganismServer, listUsableServers, requireUsableServer, detachMcpServer,
   updateMcpServerSettings, listNodeServers, setNodeServerPolicy, findNodeServer,
@@ -150,15 +153,28 @@ export function registerMcpProxyTools(
   mcp.registerTool('aimeat_mcp_call', { description: descriptionFor('aimeat_mcp_call'),
     inputSchema: zodShapeFor('aimeat_mcp_call'),
     annotations: annotationsFor('aimeat_mcp_call') },
-    async ({ server, tool, arguments: args }): Promise<TextResult> => {
+    async ({ server, tool, arguments: args, mandate }): Promise<TextResult> => {
       const row = await requireUsableServer(storage, ownerGhii(), server, config);
       if (!row) return notFound(server);
 
+      // A mandate this agent shows to the far side (services/mandate/present.ts): refused before the call.
+      let shown: Awaited<ReturnType<typeof mandateForMcpCall>> | null = null;
+      if (mandate) {
+        try {
+          const me = agentSessionCaller(getAgentGaii(), '', scopes, config.nodeId, storage);
+          shown = await mandateForMcpCall({ storage, config }, me, mandate, row);
+        } catch (err) {
+          if (err instanceof MandateError) return toolError(err.code, err.message);
+          throw err;
+        }
+      }
       const result = await callRemoteTool({
         storage, config, server: row, tool, args: args ?? {},
         caller: getAgentGaii(), callerKind: 'agent', scopes,
+        ...(shown ? { requestMeta: shown.meta } : {}),
       });
       if (!result.ok) return fail(result.message);
+      shown?.landed();
       // isError is carried through rather than flattened: the far side's tool said no, and the
       // caller needs to see that as a refusal from the tool and not as a broken proxy.
       return {

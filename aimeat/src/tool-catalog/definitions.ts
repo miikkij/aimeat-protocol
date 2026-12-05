@@ -168,6 +168,7 @@ import { helpTools } from './definitions/help.js';
 import { dataProductTools } from './definitions/dataproduct.js';
 import { partyTools } from './definitions/party.js';
 import { receiverTools } from './definitions/receivers.js';
+import { mandateTools } from './definitions/mandate.js';
 import { buildWithYouTools } from './definitions/build-with-you.js';
 import { evalTools } from './definitions/evals.js';
 import { cultivarTools } from './definitions/cultivar.js';
@@ -245,6 +246,7 @@ const CATALOG: CatalogTool[] = [
     ...dataProductTools,
     ...partyTools,
     ...receiverTools,
+    ...mandateTools,
     ...buildWithYouTools,
     ...evalTools,
     ...cultivarTools,
@@ -291,7 +293,7 @@ export type CatalogTool =
     | (typeof organismApprovalTools)[number] | (typeof organismGroupTools)[number] | (typeof publishRequestTools)[number] | (typeof accountRightsTools)[number]
     | (typeof aiStandingTools)[number] | (typeof organismAppsTools)[number]
     | (typeof secretAddressTools)[number] | (typeof secretShareTools)[number] | (typeof helpTools)[number]
-    | (typeof dataProductTools)[number] | (typeof partyTools)[number] | (typeof receiverTools)[number]
+    | (typeof dataProductTools)[number] | (typeof partyTools)[number] | (typeof receiverTools)[number] | (typeof mandateTools)[number]
     | (typeof buildWithYouTools)[number] | (typeof evalTools)[number] | (typeof ownerExportTools)[number] | (typeof datapackageSellTools)[number] | (typeof dataspaceTools)[number]
     | (typeof keyReencryptTools)[number] | (typeof disputeTools)[number] | (typeof csmTools)[number]
     | (typeof ecosystemAppTools)[number] | (typeof moderationTools)[number] | (typeof broadcastSummaryTools)[number]

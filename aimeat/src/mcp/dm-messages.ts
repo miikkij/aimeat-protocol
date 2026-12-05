@@ -110,6 +110,8 @@ import { mintMessageProvenance } from '../services/message/provenance.js';
 import { logger } from '../utils/logger.js';
 import { zodShapeFor } from '../tool-catalog/zod-shape.js';
 import type { CallerContext } from '../services/caller-context.js';
+import { MandateError } from '../services/mandate/types.js';
+import { mandateForMessage } from '../services/mandate/present.js';
 import { teamAgentGate } from '../services/team/action-gate.js';
 import { riskForRead, messageRiskItems, withRisk } from '../services/content/risk-read.js';
 
@@ -177,7 +179,7 @@ export function registerDmMessageTools(
             inputSchema: zodShapeFor('aimeat_dm_send'),
             annotations: annotationsFor('aimeat_dm_send'),
         },
-        async ({ to, body, reply_to, subject, conversation_id, attachments, ai_provenance, ai_provenance_id }) => {
+        async ({ to, body, reply_to, subject, conversation_id, attachments, ai_provenance, ai_provenance_id, mandate }) => {
             const senderGhii = getAgentGaii();
             // Reassigned when support here is answered on another node (see the redirect below).
             let recipientGhii = (to ?? '').trim();
@@ -187,6 +189,19 @@ export function registerDmMessageTools(
             }
             if (!body?.trim() && !attachments?.length) {
                 return { isError: true, content: [{ type: 'text' as const, text: JSON.stringify({ error: 'A message must have a body or at least one attachment.' }) }] };
+            }
+            // A mandate this agent shows (services/mandate/present.ts), as POST /v1/messages takes it:
+            // refused before anything is written, its line joins the body, recorded once the send landed.
+            let mandateLanded: (() => void) | null = null;
+            if (mandate) {
+                try {
+                    const shown = await mandateForMessage({ storage, config }, caller(), mandate, recipientGhii, body ?? '');
+                    body = shown.body;
+                    mandateLanded = shown.landed;
+                } catch (err) {
+                    if (err instanceof MandateError) return toolError(err.code, err.message);
+                    throw err;
+                }
             }
             // A send by an agent that works for a team waits for a lead (services/team/action-gate.ts,
             // T7), asked as POST /v1/messages asks it: before the send turn, with the same input.
@@ -239,6 +254,7 @@ export function registerDmMessageTools(
                     return { isError: true, content: [{ type: 'text' as const, text: JSON.stringify({ error: sent.code === 'CONVERSATION_NOT_FOUND' ? 'No such conversation' : 'You are not a participant in this conversation', code: sent.code }) }] };
                 }
                 await prov.store();
+                mandateLanded?.();
                 return {
                     content: [{
                         type: 'text' as const,
@@ -273,6 +289,7 @@ export function registerDmMessageTools(
             }
 
             await prov.store();
+            mandateLanded?.();
             return {
                 content: [{
                     type: 'text' as const,

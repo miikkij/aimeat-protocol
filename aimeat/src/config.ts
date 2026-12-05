@@ -663,6 +663,10 @@ export function loadConfig(options?: LoadConfigOptions): LoadConfigResult {
     // (no escalation); approvedBy is recorded. Public-safe default ON — set false to force
     // every registration through the manual consent page.
     sameOwnerAutoApprove: process.env.AIMEAT_SAME_OWNER_AUTO_APPROVE !== 'false',
+    // Agent mandates (services/mandate/): off until the operator switches them on, because a mandate
+    // is a statement the node signs for people outside it. The longest validity is 365 days.
+    agentMandates: process.env.AIMEAT_AGENT_MANDATES === 'true',
+    agentMandateMaxDays: Math.min(3650, Math.max(1, parseInt(process.env.AIMEAT_AGENT_MANDATE_MAX_DAYS ?? '365', 10) || 365)),
     // The outside services the operator switched on for every account: a JSON list, none by default
     // (config/operator-services.ts). A refused value is logged and read as none.
     operatorServices: parseOperatorServicesEnv(process.env.AIMEAT_OPERATOR_SERVICES),

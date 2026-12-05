@@ -89,6 +89,7 @@ import { registerDatapackageResource } from './datapackage-resource.js';
 import { registerDataProductTool } from './dataproduct.js';
 import { registerPartyTool } from './party.js';
 import { registerReceiverTools } from './receivers.js';
+import { registerMandateTool } from './mandate.js';
 import { registerDataspaceTool } from './dataspace.js';
 
 /** What one tool call may carry as rows. Same number as the sandbox bridge, for one reason a person
@@ -135,6 +136,8 @@ export function registerCoreDataPackageTools(
     // aimeat_receiver and aimeat_admin_receivers: the address and key an outside program writes into one
     // place of the owner's data with (mcp/receivers.ts).
     registerReceiverTools(mcp, config, storage, caller);
+    // aimeat_mandate: a signed proof of what an agent may do, prepared here and signed by the owner (mcp/mandate.ts).
+    registerMandateTool(mcp, config, storage, caller);
     // The owner's side of the Dataspace Protocol (plan D8.3).
     registerDataspaceTool(mcp, config, storage, caller);
 

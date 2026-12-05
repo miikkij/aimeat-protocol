@@ -127,6 +127,7 @@ export const OPEN_ROUTES: ReadonlyArray<{ method: string | null; path: RegExp; w
   { method: 'GET', path: /^\/v1\/portfolio\/(?!(catalog|config|data|me|members|upload)$)[^/]+$/, why: 'SPA page address; the shell drops the person from the head in this mode' },
   { method: 'GET', path: /^\/v1\/use-with-ai\/[^/]+\/[^/]+$/, why: 'SPA page address; the shell drops the app from the head in this mode' },
   { method: 'GET', path: /^\/v1\/dataset\/[^/]+\/[^/]+$/, why: 'SPA page address; the shell gives no dataset head in this mode (services/datapackage/landing-page.ts)' },
+  { method: 'GET', path: /^\/v1\/mandates\/[^/]+$/, why: 'the public check of an agent mandate: a counterparty outside this node reads it, as a page or as the record (routes/mandates.ts)' },
   { method: 'GET', path: /^\/v1\/(connect|privacy|terms)(\/[^/]+)?$/, why: 'operator-written pages' },
   { method: 'GET', path: /^\/v1\/admin\/(ui|setup)$/, why: 'admin shell and first-run setup page' },
   { method: 'GET', path: /^\/v1\/agents\/verify$/, why: 'device authorization consent page' },
