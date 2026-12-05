@@ -569,13 +569,13 @@ export function registerPackageTools(
         // The repository the settings name: the same read GET /v1/package-catalogue makes.
         if (!node_id) {
             const cat = await catalogueFor({ storage, config }, ownerOf(), { fresh: fresh === true });
-            if (!cat.ok) return { ...toolError(cat.code, cat.message) };
+            const repoError = cat.repository_error ? { repository_error: cat.repository_error } : {};
             if (group_id) {
                 const one = cat.entries.find(e => e.group_id === group_id);
-                if (!one) return { ...toolError('NOT_FOUND', `The repository's catalogue has no package ${group_id}.`) };
+                if (!one) return { ...toolError('NOT_FOUND', `Get apps lists no package ${group_id}.`) };
                 return { content: [{ type: 'text' as const, text: JSON.stringify(one) }] };
             }
-            return { content: [{ type: 'text' as const, text: JSON.stringify({ repository: cat.repository, packages: cat.entries.map(catalogueLine) }) }] };
+            return { content: [{ type: 'text' as const, text: JSON.stringify({ repository: cat.repository, ...repoError, packages: cat.entries.map(catalogueLine) }) }] };
         }
         const out = await listRepositoryPackages({ storage, config, peers }, node_id);
         if (!out.ok) return { ...toolError(out.code, out.message) };

@@ -23,6 +23,8 @@
  * @structure CatalogueEntry · catalogueListing(storage) · catalogueEntryOf(storage, p)
  * @usage const entries = await catalogueListing(storage);
  * @version-history
+ *   v1.3.0 — 2026-12-05 — An entry names the packages it uses a part of (`uses`, manifest
+ *     expects.packages), so Get apps says what it needs.
  *   v1.2.1 — 2026-12-05 — catalogueListing reads one row per package (latestPerGroup), at the version an
  *     install takes, so its limit counts packages.
  *   v1.2.0 — 2026-12-04 — catalogueEntryOf: one version as an entry, for the signed listing's private
@@ -35,6 +37,7 @@ import type { Storage, PackageRecord } from '../../../storage/interface.js';
 import { catalogOf, type PackageCatalog } from './package-catalog.js';
 import { readOffer, currentTerms, type Money } from '../sale/package-offer.js';
 import { bundleOfPackage } from '../../install/set-spec.js';
+import { expectsOf } from '../compose/package-expects.js';
 
 export interface CataloguePart {
     id: string;
@@ -70,6 +73,8 @@ export interface CatalogueEntry {
     price: CataloguePrice | null;
     /** For a package that carries an install bundle: the group ids of the packages it installs. */
     includes?: string[];
+    /** The packages it uses a part of (manifest expects.packages), which its install brings first. */
+    uses?: string[];
 }
 
 const LIMIT = 500;
@@ -134,10 +139,12 @@ export async function catalogueListing(storage: Storage): Promise<CatalogueEntry
  */
 export async function catalogueEntryOf(storage: Storage, p: PackageRecord, opts: { price?: boolean } = {}): Promise<CatalogueEntry> {
     const bundle = bundleOfPackage(p);
+    const uses = expectsOf(p.manifest).packages ?? [];
     return {
         group_id: p.packageGroupId, name: p.name, version: p.version, published_at: p.createdAt,
         changelog: p.changelog ?? '', description: p.description ?? '', category: p.category ?? 'other',
         catalog: catalogOf(p.manifest), parts: partsOf(p), price: opts.price === false ? null : await priceOf(storage, p.packageGroupId),
         ...(bundle?.ok ? { includes: bundle.value.packages.map(b => b.groupId) } : {}),
+        ...(uses.length ? { uses } : {}),
     };
 }

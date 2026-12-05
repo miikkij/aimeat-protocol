@@ -11,7 +11,8 @@
  *       and a new version without one keeps the previous version's;
  *     - GET /v1/packages/catalogue lists a public package with its catalogue to anyone, no sign-in,
  *       and never a private one;
- *     - with no repository named, GET /v1/package-catalogue answers 404 NO_REPOSITORY;
+ *     - with no repository named, GET /v1/package-catalogue lists this node's public packages of other
+ *       accounts (source "here", installed directly) and names NO_REPOSITORY in repository_error;
  *     - a second person reads the catalogue, makes their own copy (pull with repository: true, with
  *       package federation off) and installs it; the catalogue then says installed, and says update
  *       when the repository has a newer version;
@@ -19,6 +20,8 @@
  *       (REPOSITORY_KEY_MISMATCH), and a pull under it is refused by the attestation check.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-package-catalogue
  * @version-history
+ *   v1.1.0 — 2026-12-05 — Get apps lists this node's packages too (HERE); a repository refusal is
+ *     repository_error beside them, not the answer's status.
  *   v1.0.0 — 2026-12-03 — Initial.
  */
 import { BASE, test, assert, finish } from './helpers/harness.js';
@@ -117,12 +120,33 @@ await test('SCOPE: an agent without packages:write reads no catalogue state (403
     assert(r.status === 403, `narrow agent: ${r.status} ${JSON.stringify(r.body?.error)}`);
     const wide = await makeAgent(BASE, bob, ['packages:write'], `catwide${stamp % 100000}`);
     const ok = await call('GET', '/v1/package-catalogue', wide.token);
-    assert(ok.status === 404 && ok.body.error?.code === 'NO_REPOSITORY', `POSITIVE CONTROL, the scope reaches the route: ${ok.status} ${JSON.stringify(ok.body?.error)}`);
+    assert(ok.status === 200 && ok.body.data?.repository_error?.code === 'NO_REPOSITORY', `POSITIVE CONTROL, the scope reaches the route: ${ok.status} ${JSON.stringify(ok.body?.error ?? ok.body?.data?.repository_error)}`);
 });
 
-await test('NO REPOSITORY: with none named, the reader\'s catalogue is 404 NO_REPOSITORY', async () => {
+// New packages are got only from Get apps, so it lists this node's own packages too, whatever the
+// repository answers (catalogue-here.ts; the Packages page redesign, 2026-12-05).
+await test('HERE: with no repository named, Get apps still lists this node\'s public packages of other accounts, and names NO_REPOSITORY', async () => {
     const r = await call('GET', '/v1/package-catalogue', bob.token);
-    assert(r.status === 404 && r.body.error?.code === 'NO_REPOSITORY', `none: ${r.status} ${JSON.stringify(r.body?.error)}`);
+    assert(r.status === 200 && r.body.data.repository === null && r.body.data.repository_error?.code === 'NO_REPOSITORY', `none: ${r.status} ${JSON.stringify(r.body?.data?.repository_error ?? r.body?.error)}`);
+    const here = (r.body.data.packages as Body[]).filter(p => p.source === 'here');
+    const crm = here.find(p => p.group_id === groupId);
+    assert(crm?.author === op.name && crm.catalog?.name?.fi === 'Katalogi-CRM' && crm.state.local_group_id === groupId && crm.state.instance_id === null, `the catalogued package: ${JSON.stringify(crm)}`);
+    assert(here.some(p => p.group_id === `${pkgName}-plain::${op.name}`), 'a public package without a catalogue is listed here too');
+    assert(!here.some(p => p.group_id === `${pkgName}-private::${op.name}`), 'a private package is not listed');
+});
+
+await test('HERE: the second person installs one of them directly; its entry says installed, and their own public package is not listed to them', async () => {
+    const plain = `${pkgName}-plain::${op.name}`;
+    const inst = await call('POST', `/v1/packages/${encodeURIComponent(plain)}/install`, bob.token, {});
+    assert(inst.status === 201, `install: ${inst.status} ${JSON.stringify(inst.body?.error)}`);
+    const own = await call('POST', '/v1/packages', bob.token, { name: `${pkgName}-bobs`, visibility: 'public', components });
+    assert(own.status === 201, `bob's own: ${own.status}`);
+    const r = await call('GET', '/v1/package-catalogue', bob.token);
+    const entries = r.body.data.packages as Body[];
+    assert(entries.find(p => p.group_id === plain)?.state?.instance_id === inst.body.data.id, `installed: ${JSON.stringify(entries.find(p => p.group_id === plain)?.state)}`);
+    assert(!entries.some(p => p.group_id === own.body.data.packageGroupId), 'one\'s own package is on the Packages page, not in Get apps');
+    const opView = await call('GET', '/v1/package-catalogue', op.token);
+    assert((opView.body.data.packages as Body[]).some(p => p.group_id === own.body.data.packageGroupId), 'POSITIVE CONTROL, another person sees bob\'s public package');
 });
 
 await test('WRONG KEY: a key that is not the repository\'s own is refused before anything is shown, and a pull under it fails', async () => {
@@ -133,7 +157,8 @@ await test('WRONG KEY: a key that is not the repository\'s own is refused before
     ]);
     assert(set.status === 200 && !(set.body?.data?.errors ?? []).length, `settings: ${set.status} ${JSON.stringify(set.body?.error ?? set.body?.data?.errors)}`);
     const r = await call('GET', '/v1/package-catalogue?fresh=true', bob.token);
-    assert(r.status === 502 && r.body.error?.code === 'REPOSITORY_KEY_MISMATCH', `mismatch: ${r.status} ${JSON.stringify(r.body?.error)}`);
+    assert(r.status === 200 && r.body.data.repository_error?.code === 'REPOSITORY_KEY_MISMATCH' && !(r.body.data.packages as Body[]).some(p => p.source === 'repository'),
+        `mismatch: ${r.status} ${JSON.stringify(r.body?.data?.repository_error ?? r.body?.error)}`);
     const pull = await call('POST', '/v1/federation/packages/pull', bob.token, { group_id: groupId, repository: true });
     assert(pull.status === 401 && pull.body.error?.code === 'INVALID_SIGNATURE', `pull under the wrong key: ${pull.status} ${JSON.stringify(pull.body?.error)}`);
     const mine = await call('GET', `/v1/packages/${encodeURIComponent(`${pkgName}::${bob.name}`)}`, bob.token);

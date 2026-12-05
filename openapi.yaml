@@ -69618,9 +69618,18 @@ paths:
   /v1/package-catalogue:
     get:
       operationId: readPackageCatalogue
-      summary: The catalogue of the package repository this node's settings name, with your state
+      summary: What you can get (Get apps) - this node's packages and the package repository's - with your state
       description: >-
-        The repository named by AIMEAT_PACKAGE_REPOSITORY_URL (default https://repository.aimeat.io),
+        First this node's own packages a person can get (`source: here`): every public published
+        package of another account (the node's seeded packages among them) and every package its
+        author sells to accounts here, with `author` and, for one on sale, `account_sale` { state,
+        price, buyable, owned, buy } (buy is the checkout line). Your own packages are not listed (they
+        are on the Packages page). Install one of these directly: POST /v1/packages/{group_id}/install;
+        its `state.local_group_id` is its own group. Then the repository's entries (`source:
+        repository`). An entry names the packages it uses a part of in `uses`. A repository that is not
+        named or does not answer is `repository_error` { code, message } (NO_REPOSITORY,
+        REPOSITORY_UNREACHABLE, REPOSITORY_NO_CATALOGUE, REPOSITORY_KEY_MISMATCH) beside this node's
+        entries, with `repository: null`. The repository named by AIMEAT_PACKAGE_REPOSITORY_URL (default https://repository.aimeat.io),
         after its node card was checked against the node id and key the settings name. Each package
         carries `state` for the caller's owner: local_group_id (their copy pulled from there),
         instance_id, set_installed (a set, which has no instance of its own, was installed),
@@ -69642,9 +69651,7 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthorized'
         '404':
-          description: NO_REPOSITORY (none named), or NOT_FOUND for a group_id the catalogue does not have
-        '502':
-          description: REPOSITORY_UNREACHABLE, REPOSITORY_NO_CATALOGUE (it runs an older version) or REPOSITORY_KEY_MISMATCH (its card names another node or key than the settings)
+          description: NOT_FOUND for a group_id Get apps does not list
   /v1/package-catalogue/picture:
     get:
       operationId: readPackageCataloguePicture

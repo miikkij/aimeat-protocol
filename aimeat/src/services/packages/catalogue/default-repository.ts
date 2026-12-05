@@ -22,6 +22,9 @@
  *   fetchPrivateListing(deps, repo) · catalogueFor(deps, owner) · catalogueLine(e) · forgetCatalogue()
  * @usage const view = await catalogueFor({ storage, config }, owner);
  * @version-history
+ *   v1.4.0 — 2026-12-05 — catalogueFor lists this node's own packages first (catalogue-here.ts), each
+ *     entry says its `source`, and a missing or failing repository no longer hides them: the answer is
+ *     ok with `repository: null` and `repository_error` (the Packages page redesign).
  *   v1.3.0 — 2026-12-04 — The private packages the repository serves this AIMEAT come after the public
  *     catalogue, from its signed listing, each with `distribution` (wish-private-packages-distributed-
  *     to-aimeat-groups-seen-in-get-ap, D).
@@ -44,6 +47,7 @@ import { NS_INSTALL_SETS } from '../../install/set-trust.js';
 import type { CatalogueEntry } from './catalogue-listing.js';
 import { signedPackageHeaders } from '../peer/package-node-auth.js';
 import { noticeDistributions } from '../distribution/distribution-notices.js';
+import { hereEntries, type HereEntry } from './catalogue-here.js';
 import { logger } from '../../../utils/logger.js';
 
 export interface DefaultRepository {
@@ -254,7 +258,7 @@ export interface CatalogueState {
     update_available: boolean;
 }
 
-export type CatalogueView = CatalogueEntry & { state: CatalogueState; distribution?: Distribution };
+export type CatalogueView = CatalogueEntry & { source: 'repository'; state: CatalogueState; distribution?: Distribution };
 
 /**
  * The catalogue with each entry's state for `owner`: the repository's public catalogue, and after it the
@@ -262,11 +266,24 @@ export type CatalogueView = CatalogueEntry & { state: CatalogueState; distributi
  * when it gets updates). A failed read of the private ones leaves the public catalogue standing and
  * names the failure in `private_error`.
  */
-export async function catalogueFor(deps: Deps, owner: string, opts: { now?: number; fresh?: boolean } = {}): Promise<
-    { ok: true; repository: { url: string; node_id: string }; entries: CatalogueView[]; private_error?: string } | Fail
-> {
+export async function catalogueFor(deps: Deps, owner: string, opts: { now?: number; fresh?: boolean } = {}): Promise<{
+    ok: true; repository: { url: string; node_id: string } | null; entries: Array<CatalogueView | HereEntry>;
+    repository_error?: { code: string; message: string }; private_error?: string;
+}> {
+    // This node's own packages come first and stand whatever the repository answers (catalogue-here.ts).
+    const here = await hereEntries(deps, owner);
     const read = await fetchCatalogue(deps, opts);
-    if (!read.ok) return read;
+    if (!read.ok) return { ok: true, repository: null, entries: here, repository_error: { code: read.code, message: read.message } };
+    const fromRepository = await repositoryEntries(deps, owner, read, opts);
+    // On the repository itself a package is both: the repository's entry stands, as every other node sees it.
+    const listed = new Set(fromRepository.entries.map(e => e.group_id));
+    return { ...fromRepository, entries: [...here.filter(e => !listed.has(e.group_id)), ...fromRepository.entries] };
+}
+
+/** The repository's entries, public and then private, with `owner`'s state of each. */
+async function repositoryEntries(
+    deps: Deps, owner: string, read: { repository: DefaultRepository; entries: CatalogueEntry[] }, opts: { now?: number; fresh?: boolean },
+): Promise<{ ok: true; repository: { url: string; node_id: string }; entries: CatalogueView[]; private_error?: string }> {
     const priv = await fetchPrivateListing(deps, read.repository, opts);
     // What is new in them is told to this AIMEAT's operators once (distribution-notices.ts).
     if (priv.ok && priv.entries.length) {
@@ -295,6 +312,7 @@ export async function catalogueFor(deps: Deps, owner: string, opts: { now?: numb
         const setInstalled = setRecord?.spec === RECORD_SPEC && Object.keys(setRecord.packages ?? {}).length > 0;
         entries.push({
             ...e,
+            source: 'repository',
             state: {
                 local_group_id: fromHere ? localGroupId : null,
                 local_source_version: sourceVersion,
@@ -317,9 +335,13 @@ export async function catalogueFor(deps: Deps, owner: string, opts: { now?: numb
  * where the reader stands, without the long presentation and the data maps, which one entry asked by
  * its group id carries in full.
  */
-export function catalogueLine(e: CatalogueView): Record<string, unknown> {
+export function catalogueLine(e: CatalogueView | HereEntry): Record<string, unknown> {
     return {
-        ...(e.distribution ? { distribution: e.distribution } : {}),
+        source: e.source,
+        ...('distribution' in e && e.distribution ? { distribution: e.distribution } : {}),
+        ...('author' in e ? { author: e.author } : {}),
+        ...('account_sale' in e && e.account_sale ? { account_sale: e.account_sale } : {}),
+        ...(e.uses?.length ? { uses: e.uses } : {}),
         group_id: e.group_id, name: e.catalog?.name ?? e.name, summary: e.catalog?.summary ?? e.description,
         version: e.version, category: e.catalog?.category ?? e.category, audience: e.catalog?.audience ?? [],
         requires: (e.catalog?.requires ?? []).map(r => ({ kind: r.kind, ...(r.name ? { name: r.name } : {}), why: r.why.en })),

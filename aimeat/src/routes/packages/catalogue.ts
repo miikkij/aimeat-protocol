@@ -47,20 +47,19 @@ export function packageCatalogueRouter(config: AimeatConfig, storage: Storage): 
   // install ask, as aimeat_package_repository does.
   router.get('/v1/package-catalogue', requireAuth(), requireScope('packages:write'), async (req, res) => {
     // ?fresh=true reads the repository again instead of the copy kept for five minutes (a Refresh press).
+    // This node's own packages are listed whatever the repository answers; a repository that is not set
+    // or does not answer is named in `repository_error`, beside them.
     const out = await catalogueFor({ storage, config }, req.auth!.owner, { fresh: req.query.fresh === 'true' });
-    if (!out.ok) {
-      res.status(out.status).json(error(config.nodeId, out.code, out.message));
-      return;
-    }
+    const repoError = out.repository_error ? { repository_error: out.repository_error } : {};
     // ?group_id= answers that one package; an unknown one is 404, as a package read is.
     const groupId = typeof req.query.group_id === 'string' ? req.query.group_id : '';
     if (groupId) {
       const one = out.entries.find(e => e.group_id === groupId);
-      if (!one) { res.status(404).json(error(config.nodeId, 'NOT_FOUND', `The repository's catalogue has no package ${groupId}.`)); return; }
-      res.json(success(config.nodeId, { repository: out.repository, package: one }));
+      if (!one) { res.status(404).json(error(config.nodeId, 'NOT_FOUND', `Get apps lists no package ${groupId}.`)); return; }
+      res.json(success(config.nodeId, { repository: out.repository, ...repoError, package: one }));
       return;
     }
-    res.json(success(config.nodeId, { repository: out.repository, packages: out.entries, total: out.entries.length }, [
+    res.json(success(config.nodeId, { repository: out.repository, ...repoError, packages: out.entries, total: out.entries.length }, [
       { description: 'Make your own copy of a package', method: 'POST', url: '/v1/federation/packages/pull' },
       { description: 'Then install it', method: 'POST', url: '/v1/packages/{local_group_id}/install' },
       { description: 'A screenshot of an entry, from this origin', method: 'GET', url: '/v1/package-catalogue/picture?group_id={group_id}&n={index}' },

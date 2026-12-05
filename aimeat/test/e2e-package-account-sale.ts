@@ -136,6 +136,19 @@ await test('3. A sets 12 EUR with the listing part as preview; anyone sees the l
     }
 });
 
+// New packages are got only from Get apps (the Packages page redesign, 2026-12-05): it lists a package
+// on sale here with its price and the line that buys it, and none of its content.
+await test('3a. Get apps lists the package on sale to B with its price and the checkout line, and no content', async () => {
+    const cat = await json('/v1/package-catalogue', { headers: auth(B.token) });
+    const entry = cat.body.data?.packages?.find((p: any) => p.group_id === group);
+    assert(cat.status === 200 && entry?.source === 'here' && entry.author === A.name, `entry: ${show(cat)}`);
+    assert(entry.account_sale?.buyable === true && entry.account_sale.owned === false && entry.account_sale.price?.amount === 12_000_000
+        && entry.account_sale.buy?.kind === 'package-account', `sale: ${JSON.stringify(entry.account_sale)}`);
+    assert(!JSON.stringify(entry).includes('The paid template'), 'the app content leaked into Get apps');
+    const own = await json('/v1/package-catalogue', { headers: auth(A.token) });
+    assert(!own.body.data?.packages?.some((p: any) => p.group_id === group), 'the author finds their own package on the Packages page, not in Get apps');
+});
+
 await test('3b. The operator reads the sold package, and the read is written to the operator trail in A\'s account', async () => {
     const trail = async () => {
         const r = await json('/v1/account/events?limit=200', { headers: auth(A.token) });
