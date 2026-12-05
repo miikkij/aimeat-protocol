@@ -17,6 +17,7 @@
  */
 import { sql, type Kysely } from 'kysely';
 import type { DB } from '../db-types.js';
+import { jsonb } from '../helpers.js';
 
 /** What these methods use of PostgresKyselyStorage: `db` is the open transaction when there is one. */
 interface HolderHost { readonly db: Kysely<DB> }
@@ -48,5 +49,31 @@ export const memoryHolderMethods = {
       }
     }
     return moved;
+  },
+
+  async reassignStorageFile(this: HolderHost, fromOwner: string, key: string, toOwner: string, toKey: string): Promise<boolean> {
+    // A file the new holder has at that key already is left, and the caller picks another key.
+    const r = await this.db.updateTable('StorageFile')
+      .set({ ownerGaii: toOwner, key: toKey })
+      .where('ownerGaii', '=', fromOwner).where('key', '=', key)
+      .where(sql<boolean>`NOT EXISTS (SELECT 1 FROM "StorageFile" t WHERE t."ownerGaii" = ${toOwner} AND t."key" = ${toKey})`)
+      .executeTakeFirst();
+    return Number(r.numUpdatedRows ?? 0) > 0;
+  },
+
+  async setMemoryHistoryValue(this: HolderHost, ownerGaii: string, key: string, version: number, value: unknown, actor: string | null): Promise<boolean> {
+    const r = await this.db.updateTable('MemoryVersion')
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      .set({ value: jsonb(value), actor } as any)
+      .where('ownerGaii', '=', ownerGaii).where('key', '=', key).where('version', '=', version)
+      .executeTakeFirst();
+    return Number(r.numUpdatedRows ?? 0) > 0;
+  },
+
+  async deleteMemoryHistoryVersion(this: HolderHost, ownerGaii: string, key: string, version: number): Promise<boolean> {
+    const r = await this.db.deleteFrom('MemoryVersion')
+      .where('ownerGaii', '=', ownerGaii).where('key', '=', key).where('version', '=', version)
+      .executeTakeFirst();
+    return Number(r.numDeletedRows ?? 0) > 0;
   },
 };

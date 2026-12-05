@@ -29,6 +29,7 @@ import { eraseOwner } from '../../src/services/owner/erasure.js';
 import { placeKeyOf, scrubIdentities } from '../../src/services/workspace/place-held.js';
 import { readWorkspaceMetaRecord, findWorkspaceRegistration } from '../../src/services/workspace/meta-read.js';
 import { organismNamespace } from '../../src/services/organism/own-namespace.js';
+import { deleteOrganismRecords } from '../../src/services/organism/lifecycle.js';
 
 requirePostgresWhenAsked('place-held-erasure');
 
@@ -126,6 +127,91 @@ describe.each(names)('%s: a workspace at its creator\'s erasure', provider => {
     expect(await s.getMemory(`${alice}@${NODE}`, 'notes.private-thought')).toBeNull();
     const { items } = await s.listAllMemory({ prefix: `organism.${org}.`, limit: 100, archived: 'include' });
     expect(JSON.stringify(items)).not.toContain(alice);
+  });
+});
+
+describe.each(names)('%s: history and files at an erasure, and the organism\'s own things at its delete', provider => {
+  it('the version row and the archived earlier values of a document move with it', async () => {
+    const s = providers.get(provider)!;
+    const { org, alice, root } = await seed(s);
+    const owner = `${alice}@${NODE}`;
+    await s.setMemory({ key: `${root}.shared.notes.from-alice.version.1`, ownerGaii: owner, value: { id: 'from-alice', markdown: 'First version.' }, visibility: 'private', tags: [], ttlHours: null, version: 1, createdAt: now, updatedAt: now });
+    // A trackable key keeps each overwritten value in the history table.
+    const tracked = `${root}.shared.notes.tracked.latest`;
+    await s.setMemory({ key: tracked, ownerGaii: owner, value: { n: 1 }, visibility: 'private', tags: [], ttlHours: null, version: 1, createdAt: now, updatedAt: now, trackable: true });
+    await s.setMemory({ key: tracked, ownerGaii: owner, value: { n: 2 }, visibility: 'private', tags: [], ttlHours: null, version: 2, createdAt: now, updatedAt: now, trackable: true });
+    expect((await s.listMemoryHistory(owner, tracked)).length).toBe(1);
+    await eraseOwner(s, NODE, alice, CONFIG);
+    const ns = organismNamespace(org);
+    expect((await s.getMemory(ns, `${root}.shared.notes.from-alice.version.1`))?.value).toMatchObject({ markdown: 'First version.' });
+    expect((await s.getMemory(ns, tracked))?.value).toEqual({ n: 2 });
+    const history = await s.listMemoryHistory(ns, tracked);
+    expect(history.length).toBe(1);
+    expect(history[0]?.value).toEqual({ n: 1 });
+    expect(await s.listMemoryHistory(owner, tracked)).toEqual([]);
+  });
+
+  it('a file a record references becomes the organism\'s and its address is rewritten everywhere; an unreferenced file goes', async () => {
+    const s = providers.get(provider)!;
+    const { org, alice, bob, root } = await seed(s);
+    const owner = `${alice}@${NODE}`, ns = organismNamespace(org);
+    const file = (key: string, visibility: string, workspaceRef?: string) => s.createStorageFile({
+      key, ownerGaii: owner, visibility: visibility as never, mimeType: 'image/png', size: 3, data: Buffer.from('png'), createdAt: now,
+      ...(workspaceRef ? { workspaceRef } : {}),
+    });
+    await file('img/boat.png', 'workspace', `${org}/ws1`);
+    await file('img/own-private.png', 'private');       // linked from her own document: bound, then kept
+    await file('img/linked-by-bob.png', 'private');     // only bob's document links it: never the place's
+    await file('private/diary.txt', 'private');         // nothing references it
+    await file('pages/logo.png', 'private');            // an HTML page's files map names it by its key
+    const address = (key: string) => `/v1/pub/${encodeURIComponent(owner)}/${key}`;
+    const put = (holder: string, key: string, value: unknown) => s.setMemory({ key, ownerGaii: `${holder}@${NODE}`, value, visibility: 'private', tags: [], ttlHours: null, version: 1, createdAt: now, updatedAt: now });
+    await put(alice, `${root}.shared.notes.pictures.latest`, { id: 'pictures', markdown: `![a](${address('img/boat.png')}) ![b](${address('img/own-private.png')})` });
+    await put(alice, `${root}.shared.notes.pictures.version.1`, { id: 'pictures', markdown: `![a](${address('img/boat.png')})` });
+    await put(alice, `${root}.shared.notes.page.latest`, { id: 'page', html: '<img src="logo.png">', markdown: 'page', files: { 'logo.png': 'pages/logo.png' } });
+    await put(bob, `${root}.shared.notes.bobs.latest`, { id: 'bobs', markdown: `![a](${address('img/boat.png')}) ![c](${address('img/linked-by-bob.png')})` });
+
+    const { deletionLog } = await eraseOwner(s, NODE, alice, CONFIG);
+    expect(deletionLog.some(l => l.includes('place_files_kept:3'))).toBe(true);
+    const placeAddress = (key: string) => `/v1/pub/${encodeURIComponent(ns)}/${key}`;
+    // Kept, with the readers it had: bound to the workspace, bytes untouched.
+    const boat = await s.getStorageFile(ns, 'img/boat.png');
+    expect(boat?.visibility).toBe('workspace');
+    expect(boat?.workspaceRef).toBe(`${org}/ws1`);
+    expect(boat?.data.toString()).toBe('png');
+    expect((await s.getStorageFileMeta(ns, 'img/own-private.png'))?.visibility).toBe('workspace');
+    expect((await s.getStorageFileMeta(ns, 'pages/logo.png'))?.visibility).toBe('workspace');
+    // Not kept: nothing of the place could read them, or nothing referenced them.
+    expect(await s.getStorageFileMeta(ns, 'img/linked-by-bob.png')).toBeNull();
+    expect(await s.getStorageFileMeta(ns, 'private/diary.txt')).toBeNull();
+    expect(await s.listStorageFiles(owner)).toEqual([]);
+    // Every reference names the organism's file: her document, its history row, her page's map, bob's document.
+    const md = async (holder: string, key: string) => JSON.stringify((await s.getMemory(holder, key))?.value);
+    expect(await md(ns, `${root}.shared.notes.pictures.latest`)).toContain(placeAddress('img/boat.png'));
+    expect(await md(ns, `${root}.shared.notes.pictures.latest`)).toContain(placeAddress('img/own-private.png'));
+    expect(await md(ns, `${root}.shared.notes.pictures.version.1`)).toContain(placeAddress('img/boat.png'));
+    expect(((await s.getMemory(ns, `${root}.shared.notes.page.latest`))?.value as { files: Record<string, string> }).files['logo.png']).toBe(placeAddress('pages/logo.png'));
+    const bobs = await md(`${bob}@${NODE}`, `${root}.shared.notes.bobs.latest`);
+    expect(bobs).toContain(placeAddress('img/boat.png'));
+    // The address of the file that did not move points at the pseudonym, not at the released name.
+    expect(bobs).toMatch(/\/v1\/pub\/erased%3A[0-9a-f]+\/img\/linked-by-bob\.png/);
+    const { items } = await s.listAllMemory({ prefix: `organism.${org}.`, limit: 100, archived: 'include' });
+    expect(JSON.stringify(items)).not.toContain(alice);
+  });
+
+  it('deleting the organism removes the role grants and the files it holds itself', async () => {
+    const s = providers.get(provider)!;
+    const { org } = await seed(s);
+    const ns = organismNamespace(org);
+    await s.createConsent({
+      id: randomUUID(), ownerGaii: ns, dataPattern: `organism.${org}.w.ws1.**`, recipient: `ghii:bob@${NODE}`, purpose: 'workspace-viewer',
+      scope: 'local', expires: null, status: 'active', grantedAt: now, revokedAt: null, metadata: { wsRole: 'viewer' },
+    });
+    await s.createStorageFile({ key: 'img/kept.png', ownerGaii: ns, visibility: 'workspace', workspaceRef: `${org}/ws1`, mimeType: 'image/png', size: 3, data: Buffer.from('png'), createdAt: now });
+    await deleteOrganismRecords(s, NODE, org);
+    expect(await s.getOrganism(org)).toBeNull();
+    expect(await s.listConsents(ns, {})).toEqual([]);
+    expect(await s.listStorageFiles(ns)).toEqual([]);
   });
 });
 

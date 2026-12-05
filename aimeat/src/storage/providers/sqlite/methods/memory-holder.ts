@@ -40,4 +40,20 @@ export const memoryHolderMethods = {
       return moved;
     })();
   },
+
+  async reassignStorageFile(this: HolderHost, fromOwner: string, key: string, toOwner: string, toKey: string): Promise<boolean> {
+    // OR IGNORE: a file the new holder has at that key already is left, and the caller picks another key.
+    return this.db.prepare('UPDATE OR IGNORE storage_files SET ownerGaii = ?, key = ? WHERE ownerGaii = ? AND key = ?')
+      .run(toOwner, toKey, fromOwner, key).changes > 0;
+  },
+
+  async setMemoryHistoryValue(this: HolderHost, ownerGaii: string, key: string, version: number, value: unknown, actor: string | null): Promise<boolean> {
+    return this.db.prepare('UPDATE memory_history SET value = ?, actor = ? WHERE ownerGaii = ? AND key = ? AND version = ?')
+      .run(JSON.stringify(value), actor, ownerGaii, key, version).changes > 0;
+  },
+
+  async deleteMemoryHistoryVersion(this: HolderHost, ownerGaii: string, key: string, version: number): Promise<boolean> {
+    return this.db.prepare('DELETE FROM memory_history WHERE ownerGaii = ? AND key = ? AND version = ?')
+      .run(ownerGaii, key, version).changes > 0;
+  },
 };

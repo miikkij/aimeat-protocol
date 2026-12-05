@@ -458,9 +458,10 @@ let knowledge age, and you should offer them, not wait to be asked:
   when they leave a group. Before they erase, read \`aimeat_account_export\` with action "plan":
   \`stays_after_erasure.places\` lists each group with how many workspaces, documents, records and
   comments stay. Tell them the numbers, and that they can delete the ones they want gone first
-  (\`aimeat_workspace_object_delete\`, or the workspace page). A file they embedded in such a
-  document is theirs and is erased, so the document then shows a missing picture. A record in their
-  own memory that they only made visible to a group is theirs and goes with the account.
+  (\`aimeat_workspace_object_delete\`, or the workspace page). A picture or a file that such a
+  document or record shows stays with it, as the group's file, open to the same people as before;
+  a file of theirs that nothing in a group references is erased. A record in their own memory that
+  they only made visible to a group is theirs and goes with the account.
 - **Moving to another AIMEAT node.** There is no one-step move today: export here, import there
   (memory, organisms, apps, agents), connect their AI to the new node, and then erase here.
 

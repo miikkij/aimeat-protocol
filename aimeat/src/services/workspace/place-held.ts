@@ -38,6 +38,8 @@
  * @usage await movePlaceContent({ storage, config }, who, { pseudonym });   // inside the erasure's transaction
  *   await movePlaceContent({ storage, config }, who, { organismIds: [organism.id] });   // a departure
  * @version-history
+ *   v1.1.0 — 2026-12-05 — The files the organism's records reference stay too (place-files.ts): the
+ *     move calls it after the rows changed holder, and the result counts the files.
  *   v1.0.0 — 2026-12-05 — Initial (a workspace and its content stay when the writer's account is
  *     erased or the writer leaves).
  */
@@ -58,6 +60,7 @@ import {
 } from './meta-read.js';
 import { isNodeReservedPart } from './record-key.js';
 import { wsPattern, wsRoleOf } from './roles.js';
+import { keepPlaceFiles, rewriteRow } from './place-files.js';
 
 type Deps = { storage: Storage; config: AimeatConfig };
 
@@ -175,6 +178,8 @@ export interface PlaceMoveResult {
   rows: number;
   /** Workspace role grants re-filed under the organism. */
   grants: number;
+  /** Stored files the organism's records reference, which the organism took. */
+  files: number;
 }
 
 /**
@@ -190,23 +195,24 @@ export async function movePlaceContent(
   const { storage } = deps;
   const only = opts.only && opts.organismIds ? new Set(opts.organismIds) : null;
   const byOrg = await heldRows(storage, who, only);
-  const total: PlaceMoveResult = { organisms: 0, workspaces: 0, rows: 0, grants: 0 };
+  const total: PlaceMoveResult = { organisms: 0, workspaces: 0, rows: 0, grants: 0, files: 0 };
   for (const orgId of new Set([...byOrg.keys(), ...(opts.organismIds ?? [])])) {
     const organism = await storage.getOrganism(orgId);
     // Rows of an organism that no longer exists have no place to stay in: they go with the account.
     if (!organism) continue;
     const moved = await moveInOrganism(deps, who, orgId, byOrg.get(orgId) ?? [], opts.pseudonym);
-    if (moved.rows || moved.workspaces) total.organisms++;
+    if (moved.rows || moved.workspaces || moved.files) total.organisms++;
     total.workspaces += moved.workspaces;
     total.rows += moved.rows;
     total.grants += moved.grants;
+    total.files += moved.files;
   }
   return total;
 }
 
 async function moveInOrganism(
   deps: Deps, who: Departing, orgId: string, rows: HeldRow[], pseudonym: string | undefined,
-): Promise<{ workspaces: number; rows: number; grants: number }> {
+): Promise<{ workspaces: number; rows: number; grants: number; files: number }> {
   const { storage, config } = deps;
   const ns = organismNamespace(orgId);
   const identities = new Set(who.identities);
@@ -329,6 +335,11 @@ async function moveInOrganism(
     }
   }
 
+  // 3b. The files those records reference, and any other record of the organism references, become
+  //     the organism's, and their addresses are rewritten (place-files.ts). Before the scrub below,
+  //     which turns the addresses that are left into the pseudonym's.
+  const files = await keepPlaceFiles(deps, who, orgId, { ownRowKeys: new Set(movedKeys.map(m => m.key)), pseudonym });
+
   // 4. Who wrote each row, now that its holder no longer says so: the member's identity, or the
   //    pseudonym at an erasure, where the identity fields inside the value take it too.
   for (const { key, identity, place } of movedKeys) {
@@ -336,18 +347,25 @@ async function moveInOrganism(
     if (!tagged && pseudonym === undefined) continue;
     const rec = await storage.getMemory(ns, key);
     if (!rec) continue;
-    await storage.setMemory({
-      ...rec,
+    await rewriteRow(storage, rec, {
       tags: tagged ? [...withoutWriterTag(rec.tags), writtenByTag(pseudonym ?? identity)] : rec.tags,
       value: pseudonym === undefined ? rec.value : scrubIdentities(rec.value, who, pseudonym),
     });
+    // The archived earlier values of a trackable key moved with the row: at an erasure their
+    // identity fields, and the actor each one records, take the pseudonym too.
+    if (pseudonym !== undefined && rec.trackable) {
+      for (const h of await storage.listMemoryHistory(ns, key)) {
+        const actor = h.actor && (identities.has(h.actor) || h.actor === who.name) ? pseudonym : h.actor ?? null;
+        await storage.setMemoryHistoryValue(ns, key, h.version, scrubIdentities(h.value, who, pseudonym), actor);
+      }
+    }
   }
-  if (movedRows || adopt.length) {
+  if (movedRows || adopt.length || files) {
     logger.info('place-held: an organism took over what a departing account held', {
-      organism: orgId, rows: movedRows, workspaces: adopt.length, grants, erased: pseudonym !== undefined,
+      organism: orgId, rows: movedRows, workspaces: adopt.length, grants, files, erased: pseudonym !== undefined,
     });
   }
-  return { workspaces: adopt.length, rows: movedRows, grants };
+  return { workspaces: adopt.length, rows: movedRows, grants, files };
 }
 
 /**
@@ -378,8 +396,7 @@ export async function scrubPlaceWriter(deps: Deps, who: Departing, pseudonym: st
   for (const m of hits) {
     const rec = await storage.getMemory(m.ownerGaii, m.key);
     if (!rec) continue;
-    await storage.setMemory({
-      ...rec,
+    await rewriteRow(storage, rec, {
       tags: [...withoutWriterTag(rec.tags), writtenByTag(pseudonym)],
       value: scrubIdentities(rec.value, who, pseudonym),
     });

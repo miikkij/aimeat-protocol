@@ -28,4 +28,27 @@ export interface MemoryHolderRepository {
    * counts before it asks). Returns the keys that moved.
    */
   reassignMemoryOwner(fromOwner: string, toOwner: string, keys: string[]): Promise<string[]>;
+
+  /**
+   * Give one stored file to another holder, under `toKey`: the row changes holder and key, and
+   * nothing else about it does (its bytes, wherever they are, its visibility, its workspace
+   * binding, its provenance). False when `fromOwner` holds no such file or `toOwner` holds a file
+   * at `toKey` already. The caller is services/workspace/place-files.ts: a file a workspace record
+   * references stays with the organism when its uploader's account is erased or the uploader leaves.
+   */
+  reassignStorageFile(fromOwner: string, key: string, toOwner: string, toKey: string): Promise<boolean>;
+
+  /**
+   * Replace the value, and the recorded actor, of one archived earlier version of a trackable key
+   * (the history table). For the erasure only: the identity fields of an erased account inside a
+   * value the organism keeps take the pseudonym there too. False when there is no such version.
+   */
+  setMemoryHistoryValue(ownerGaii: string, key: string, version: number, value: unknown, actor: string | null): Promise<boolean>;
+
+  /**
+   * Remove one archived version. A rewrite of a row in place (the same content with another writer
+   * tag or address) goes through setMemory, which archives the value it replaced; that entry is not
+   * an earlier version of the content and is taken out again.
+   */
+  deleteMemoryHistoryVersion(ownerGaii: string, key: string, version: number): Promise<boolean>;
 }

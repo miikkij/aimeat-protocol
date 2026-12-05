@@ -32,6 +32,8 @@
  *   const r = await createOrganismRecord({ storage, config }, ownerName, { name, visibility });
  *   if (!r.ok) { res.status(r.status).json(error(config.nodeId, r.code, r.message)); return; }
  * @version-history
+ *   2026-12-05 — deleteOrganismRecords removes what the organism holds under its own namespace beside
+ *     its memory: the workspace role grants and the files it took over.
  *   2026-12-05 — leaveOrganism gives the organism what the leaver wrote into its workspaces, before
  *     the membership goes (services/workspace/place-held.ts).
  *   2026-12-05 — deleteOrganismRecords removes the installed workflows of the organism's workspaces, their
@@ -103,6 +105,7 @@ import { AGENT_ACCESS_VALUES, agentAccessOf, type AgentAccess } from './agent-ac
 import { ACCESS_REQUESTS_VALUES, membershipRefusal, fileJoinRequest, type AccessRequests } from '../organism-join-requests/requests.js';
 import { revokeDepartedMemberAccess } from '../invitations.js';
 import { placeKeepsDepartedContent } from '../workspace/place-held.js';
+import { organismNamespace } from './own-namespace.js';
 import { joinAppsUpdate } from './app-join.js';
 import { parseAgentPolicyInput, setOrganismAgentPolicy } from './agent-policy-set.js';
 import type { JoinRequestVia } from '../../storage/types/organisms-federation.js';
@@ -669,6 +672,13 @@ export async function deleteOrganismRecords(storage: Storage, nodeId: string, or
   // in memory, or is being written while the cascade runs, would come back after it, so the delete
   // is ordered against the audit's writes (services/classification/audit.ts).
   await removeWithClassificationAudit({ scope: `organism:${organismId}` }, () => storage.deleteOrganism(organismId));
+  // What the organism holds under its own namespace outside the memory keys the cascade removes
+  // (services/organism/own-namespace.ts): the workspace role grants filed under it, and the files
+  // its records referenced, which it took over when their uploader left or was erased. Neither has
+  // an account whose erasure would ever remove it.
+  const own = organismNamespace(organismId);
+  for (const c of await storage.listConsents(own, {})) await storage.deleteConsent(c.id);
+  for (const f of await storage.listStorageFiles(own)) await storage.deleteStorageFile(own, f.key);
   // Its classification exceptions are records of system@<node>, which the cascade does not reach.
   await purgeExceptions(storage, nodeId, { organism: organismId });
   // Its compliance documents (plan doc-mvlftkh9zmc9) are records of system@<node> too.

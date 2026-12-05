@@ -365,6 +365,129 @@ await test('16b. a workspace restored from a backup is held by the place too, an
   assert(after.status === 200 && after.body.data.manifest && noteIds(after) === 'chart-one', `the place's owner still opens it: ${after.status} "${noteIds(after)}"`);
 });
 
+// ── A file a document embeds stays with the document ───────────────────────────────────────────
+const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64');
+const enc = (s: string) => encodeURIComponent(s);
+async function upload(who: RegisteredOwner, key: string, bytes: Buffer, mime: string, visibility = 'private'): Promise<string> {
+  const r = await json('/v1/storage', { method: 'POST', token: who.token, body: { key, data: bytes.toString('base64'), mime_type: mime, visibility } });
+  assert(r.status === 201 || r.status === 200, `upload ${key}: ${r.status} ${short(r.body?.error)}`);
+  return `/v1/pub/${enc(who.ghii)}/${key}`;
+}
+const open = (address: string, who?: RegisteredOwner) => fetch(`${BASE}${address}`, { headers: who ? { Authorization: `Bearer ${who.token}` } : {}, redirect: 'manual' });
+const addressIn = (markdown: string): string => (/\/v1\/pub\/[^\s)]+/.exec(markdown) ?? [''])[0];
+
+let olga!: RegisteredOwner, rita!: RegisteredOwner, quinn!: RegisteredOwner;
+let org3 = '', wsPics = '';
+await test('16c. a picture a document embeds stays when its uploader is erased: members open it, nobody else does, and an unreferenced file goes', async () => {
+  olga = await registerOwner(BASE, `olga${stamp}`);
+  rita = await registerOwner(BASE, `rita${stamp}`);
+  quinn = await registerOwner(BASE, `quinn${stamp}`);
+  const pia = await registerOwner(BASE, `pia${stamp}`);
+  org3 = await makeOrganism(olga, `Chart Room ${stamp}`);
+  await join(org3, rita); await join(org3, pia);
+  wsPics = await makeWorkspace(org3, olga, 'Pictures');
+  await grant(org3, wsPics, olga, rita); await grant(org3, wsPics, olga, pia);
+  const picture = await upload(pia, `img/boat-${stamp}.png`, PNG, 'image/png');
+  const diary = await upload(pia, `private/diary-${stamp}.txt`, Buffer.from('only mine'), 'text/plain');
+  await mustWriteDoc(org3, wsPics, pia, 'with-picture', `The boat:\n\n![boat](${picture})`);
+  // A second version, so the history holds the address too.
+  await mustWriteDoc(org3, wsPics, pia, 'with-picture', `The boat, again:\n\n![boat](${picture})`);
+  // A picture that was public before stays public; one that was not does not become so.
+  const flag = await upload(pia, `img/flag-${stamp}.png`, PNG, 'image/png', 'public');
+  await mustWriteDoc(org3, wsPics, pia, 'with-flag', `![flag](${flag})`);
+  assert((await open(flag)).status === 200, 'the public picture opens for anybody before');
+  const before = await open(picture, rita);
+  assert(before.status === 200, `a member opens the embedded picture before the erasure: ${before.status}`);
+  const r = await erase(pia);
+  assert(r.status === 200 && (r.body.data.deletion_log as string[]).some(l => /place_files_kept:2/.test(l)), `erase pia: ${r.status} ${short(r.body?.data?.deletion_log)}`);
+  const flagDoc = notesOf(await readWs(org3, wsPics, rita)).find(n => n.id === 'with-flag');
+  const flagNow = addressIn(String(flagDoc?.markdown));
+  assert(flagNow.startsWith(`/v1/pub/${enc(`organism:${org3}`)}/`) && (await open(flagNow)).status === 200, `the picture that was public opens for anybody still: ${flagNow}`);
+
+  const doc = notesOf(await readWs(org3, wsPics, rita)).find(n => n.id === 'with-picture');
+  const now = addressIn(String(doc?.markdown));
+  assert(now.startsWith(`/v1/pub/${enc(`organism:${org3}`)}/`) && !String(doc?.markdown).includes(enc(pia.ghii)) && !String(doc?.markdown).includes(pia.ghii), `the document names the place's file, not pia's: ${doc?.markdown}`);
+  for (const who of [rita, olga]) {
+    const got = await open(now, who);
+    assert(got.status === 200 && Buffer.from(await got.arrayBuffer()).equals(PNG), `${who.name} opens the picture, the same bytes: ${got.status}`);
+  }
+  const outsider = await open(now, quinn);
+  assert(outsider.status === 403 || outsider.status === 404, `a non-member does not open it: ${outsider.status}`);
+  const anon = await open(now);
+  assert(anon.status !== 200, `nobody signed in does not open it: ${anon.status}`);
+  const old = await open(picture, rita);
+  assert(old.status === 404 || old.status === 403, `the old address opens nothing: ${old.status}`);
+
+  // The released name: a new pia holds neither file, and a file she puts at the old key changes nothing.
+  const again = await registerOwner(BASE, pia.name);
+  for (const address of [picture, diary]) {
+    const mine = await open(address, again);
+    assert(mine.status === 404, `the new pia has no file at ${address}: ${mine.status}`);
+  }
+  await upload(again, `img/boat-${stamp}.png`, Buffer.from('not the boat'), 'image/png', 'public');
+  const after = notesOf(await readWs(org3, wsPics, rita)).find(n => n.id === 'with-picture');
+  assert(addressIn(String(after?.markdown)) === now, 'the document still names the place\'s file');
+  const still = await open(now, rita);
+  assert(Buffer.from(await still.arrayBuffer()).equals(PNG), 'and it is still the picture the erased member embedded');
+  assert((await erase(again)).status === 200, 'clean up the second pia');
+});
+
+await test('16d. a picture stays when its uploader leaves: the place holds it, and the leaver no longer does', async () => {
+  const sam = await registerOwner(BASE, `sam${stamp}`);
+  await join(org3, sam);
+  await grant(org3, wsPics, olga, sam);
+  const picture = await upload(sam, `img/chart-${stamp}.png`, PNG, 'image/png');
+  const kept = await upload(sam, `private/notes-${stamp}.txt`, Buffer.from('sam keeps this'), 'text/plain');
+  await mustWriteDoc(org3, wsPics, sam, 'sam-chart', `![chart](${picture})`);
+  const left = await json(`/v1/organisms/${org3}/leave`, { method: 'POST', token: sam.token, body: {} });
+  assert(left.status === 200, `leave ${left.status} ${short(left.body?.error)}`);
+  const doc = notesOf(await readWs(org3, wsPics, rita)).find(n => n.id === 'sam-chart');
+  const now = addressIn(String(doc?.markdown));
+  assert(now.startsWith(`/v1/pub/${enc(`organism:${org3}`)}/`), `the document names the place's file: ${doc?.markdown}`);
+  assert((await open(now, rita)).status === 200, 'a member opens it');
+  const leaver = await open(now, sam);
+  assert(leaver.status === 403 || leaver.status === 404, `the leaver is no member, so does not: ${leaver.status}`);
+  assert((await open(picture, sam)).status === 404, 'the leaver no longer holds the picture');
+  assert((await open(kept, sam)).status === 200, 'a file of his that no record references is still his');
+});
+
+await test('16e. the public share, the sections and a row space of a workspace survive its creator\'s erasure', async () => {
+  const tess = await registerOwner(BASE, `tess${stamp}`);
+  await join(org3, tess);
+  const w = `wslogbook${stamp}`;
+  // The registry is the organism's meta namespace, which its owner writes; the entry names tess as the creator.
+  const reg = await json('/v1/memory', { method: 'POST', token: olga.token, body: { key: `organism.${org3}.meta.workspaces`, value: { workspaces: [{ id: w, name: 'Log book', createdAt: new Date().toISOString(), createdBy: tess.name }] }, visibility: 'private' } });
+  assert(reg.status === 201 || reg.status === 200, `registry ${reg.status} ${short(reg.body?.error)}`);
+  const spaces = [
+    ...SPACES.map(s => ({ ...s, schemaRef: `schema:${s.name}@1`, cardinality: 'many' })),
+    { name: 'log', schemaRef: 'schema:log@1', namespace: 'shared.log', backing: 'rows', writeRole: 'member', mode: 'records', cardinality: 'many' },
+  ];
+  const man = await json('/v1/memory', { method: 'POST', token: tess.token, body: { key: `organism.${org3}.w.${w}.meta.manifest`, value: { manifestVersion: '1.0', id: org3, name: 'Log book', kind: 'project', status: 'active', objectTypes: spaces }, visibility: 'private' } });
+  assert(man.status === 201 || man.status === 200, `manifest ${man.status} ${short(man.body?.error)}`);
+  await mustWriteDoc(org3, w, tess, 'harbour-guide', 'A guide anyone may read.');
+  const share = await json(`/v1/organisms/${org3}/workspace/share?ws=${w}`, { method: 'PUT', token: tess.token, body: { spaces: { notes: true } } });
+  assert(share.status === 200, `share ${share.status} ${short(share.body?.error)}`);
+  const sec = await json(`/v1/organisms/${org3}/workspace/sections/notes?ws=${w}`, { method: 'PUT', token: tess.token, body: { sections: [{ id: 'guides', name: 'Guides', parentId: null, documents: ['harbour-guide'] }] } });
+  assert(sec.status === 200, `sections ${sec.status} ${short(sec.body?.error)}`);
+  const rows = await json(`/v1/organisms/${org3}/workspace/rows/log?ws=${w}`, { method: 'POST', token: tess.token, body: { rows: [{ row_id: 'r-1', body: { entry: 'left harbour' } }, { row_id: 'r-2', body: { entry: 'back in harbour' } }] } });
+  assert(rows.status === 200 || rows.status === 201, `rows ${rows.status} ${short(rows.body?.error)}`);
+  const publicBefore = await json(`/v1/organisms/${org3}/workspace/public/documents?ws=${w}`);
+  assert(publicBefore.status === 200, `the public reads the shared document before: ${publicBefore.status}`);
+
+  assert((await erase(tess)).status === 200, 'erase tess');
+  const publicAfter = await json(`/v1/organisms/${org3}/workspace/public/documents?ws=${w}`);
+  assert(publicAfter.status === 200 && JSON.stringify(publicAfter.body?.data ?? {}).includes('A guide anyone may read.'), `the public still reads it: ${publicAfter.status} ${short(publicAfter.body?.data ?? publicAfter.body?.error).slice(0, 200)}`);
+  const publicText = JSON.stringify(publicAfter.body?.data ?? {});
+  assert(!publicText.includes(tess.name), `and it does not name the erased creator: ${publicText.slice(Math.max(0, publicText.indexOf(tess.name) - 160), publicText.indexOf(tess.name) + 60)}`);
+  const read = await readWs(org3, w, olga);
+  const guides = ((read.body?.data?.sections?.notes ?? []) as any[]).find(s => s.id === 'guides');
+  assert(read.status === 200 && guides && guides.documents.includes('harbour-guide'), `the sections are there: ${short(read.body?.data?.sections)}`);
+  const log = await json(`/v1/organisms/${org3}/workspace/rows/log?ws=${w}`, { token: olga.token });
+  const got = (log.body?.data?.rows ?? []) as any[];
+  assert(log.status === 200 && got.length === 2, `the rows are read: ${log.status} ${short(log.body?.data ?? log.body?.error).slice(0, 300)}`);
+  assert(!JSON.stringify(got).includes(tess.name), `and none names the erased writer: ${short(got)}`);
+});
+
 // ── Before an erasure a person sees what stays ─────────────────────────────────────────────────
 await test('17. before erasing, a person reads what stays where; a member removes their own document first', async () => {
   await mustWriteDoc(org2, wsHank, ivan, 'private-thought', 'Ivan wants this gone.');

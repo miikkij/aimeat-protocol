@@ -328,8 +328,8 @@ export async function eraseOwner(storage: Storage, nodeId: string, name: string,
     }
     const kept = await movePlaceContent({ storage, config }, departing, { organismIds: [...memberOf], pseudonym: logPseudonym });
     const renamed = await scrubPlaceWriter({ storage, config }, departing, logPseudonym);
-    if (kept.rows || kept.workspaces || renamed) {
-      deletionLog.push(`place_content_kept:${kept.rows + renamed},place_workspaces_kept:${kept.workspaces}`);
+    if (kept.rows || kept.workspaces || kept.files || renamed) {
+      deletionLog.push(`place_content_kept:${kept.rows + renamed},place_workspaces_kept:${kept.workspaces},place_files_kept:${kept.files}`);
     }
 
     // 2. GHII-level data the per-identity cascade does not reach.
