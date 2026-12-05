@@ -19,6 +19,9 @@
  *   2026-12-05 — aimeat_company_update takes `action` (verify, signatories_propose, signatories_discard,
  *     statement) and aimeat_company_list answers each company's `verification` (company-verification.ts;
  *     NextGen 2026-12 #17).
+ *   2026-12-05 — aimeat_company_list with `ai_act` answers a company's AI Act status, and
+ *     aimeat_company_update with `ai_onboarding_reminder` reminds its people without a recorded
+ *     onboarding (services/compliance/ai-act-status.ts).
  *   2026-12-05 — aimeat_company_create and aimeat_company_update take peppol_id (the Peppol participant id).
  *   2026-10-20 — Imports the MCP SDK v2 packages (@modelcontextprotocol/server, /node, /client) in place of @modelcontextprotocol/sdk, through the official codemod (SDK v2 migration step 4b).
  *   2026-10-20 — Tools register with mcp.registerTool(name, { description, inputSchema, annotations }, handler), the form the MCP SDK v2 keeps (plan doc-mvguy322f9se, step 3). No behaviour change.
@@ -63,6 +66,7 @@ import { CompanyPublicError } from '../services/company-public/facts.js';
 import { getCompanyPublic, setCompanyPublic } from '../services/company-public/manage.js';
 import { listBookings, decideBooking, isBookingDecision } from '../services/company-public/booking.js';
 import { runCompanyAction, companyVerificationBlock } from './company-verification.js';
+import { companyAiActForCaller, inviteMissingToOnboarding } from '../services/compliance/ai-act-status.js';
 
 type IdentityInput = { [K in keyof typeof IDENTITY_FIELDS]?: string };
 
@@ -141,7 +145,12 @@ export function registerCompanyTools(
             inputSchema: zodShapeFor('aimeat_company_list'),
             annotations: annotationsFor('aimeat_company_list'),
         },
-        async ({ page, per_page, public_for }) => {
+        async ({ page, per_page, public_for, ai_act }) => {
+            // One company's AI Act status instead of the list (services/compliance/ai-act-status.ts).
+            if (typeof ai_act === 'string' && ai_act) {
+                const out = await companyAiActForCaller({ storage, config }, caller(), ai_act);
+                return out.ok ? ok({ ai_act: out.status }) : toolError(out.code, out.message);
+            }
             // One company's public side: GET /v1/companies/:id/public and GET /v1/companies/:id/bookings.
             if (public_for !== undefined) {
                 try {
@@ -192,7 +201,12 @@ export function registerCompanyTools(
             inputSchema: zodShapeFor('aimeat_company_update'),
             annotations: annotationsFor('aimeat_company_update'),
         },
-        async ({ company_id, name, ai_provenance, ai_provenance_id, public_facts, booking, public_answers, booking_decision, action, storage_key, include_signatories, ...identity }) => {
+        async ({ company_id, name, ai_provenance, ai_provenance_id, public_facts, booking, public_answers, booking_decision, action, storage_key, include_signatories, ai_onboarding_reminder, ...identity }) => {
+            // The reminder to the people without a recorded AI onboarding: it changes no detail.
+            if (ai_onboarding_reminder === true) {
+                const out = await inviteMissingToOnboarding({ storage, config }, caller(), company_id);
+                return out.ok ? ok({ invited: out.invited, already_recorded: out.already_recorded }) : toolError(out.code, out.message);
+            }
             try {
                 // A register check, a signatory proposal or a statement, alone or after the fields below (company-verification.ts).
                 const act = async () => (action ? { action_result: await runCompanyAction({ storage, config }, caller(), company_id, { action, storage_key, include_signatories }) } : {});

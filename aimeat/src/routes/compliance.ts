@@ -27,6 +27,7 @@
  *   import { complianceRouter } from './routes/compliance.js';
  *   app.use(complianceRouter(config, storage));
  * @version-history
+ *   v1.1.0 — 2026-12-05 — ?section=ai_act answers 400 with where the AI Act status is read.
  *   v1.0.0 — 2026-08-23 — BR-02, the per-owner slice.
  */
 import { Router } from 'express';
@@ -59,6 +60,12 @@ export function complianceRouter(config: AimeatConfig, storage: Storage): Router
     if (month && !MONTH_RE.test(month)) {
       res.status(400).json(error(config.nodeId, 'VALIDATION_ERROR',
         'The month has to look like 2026-08. Leave it out to get a rolling window instead.'));
+      return;
+    }
+    // The AI Act status is the whole node's or one company's, never an account's slice.
+    if (req.query.section === 'ai_act') {
+      res.status(400).json(error(config.nodeId, 'VALIDATION_ERROR',
+        'The AI Act status is in the whole installation\'s report (operator only) or per company: GET /v1/companies/{id}/ai-act.'));
       return;
     }
     const sinceDays = Number.parseInt(String(req.query.since_days ?? ''), 10);

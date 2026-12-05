@@ -21,6 +21,8 @@
  *   v1.3.0 — 2026-12-05 — aimeat_company_update forwards `action` (verify, signatories_propose,
  *     signatories_discard, statement) to the routes of routes/company-verification.ts, with
  *     storage_key and include_signatories (NextGen 2026-12 #17).
+ *   v1.3.0 — 2026-12-05 — aimeat_company_list with `ai_act` → GET /v1/companies/:id/ai-act;
+ *     aimeat_company_update with `ai_onboarding_reminder` → POST /v1/companies/:id/ai-act/remind.
  *   v1.2.0 — 2026-12-05 — aimeat_company_create and aimeat_company_update forward peppol_id.
  *   v1.1.1 — 2026-10-18 — aimeat_portfolio_publish without `html` lets the node answer the missing page.
  *   v1.1.0 — 2026-10-18 — aimeat_company_front_page and aimeat_portfolio_publish forward `access` (who may
@@ -28,7 +30,7 @@
  *   v1.0.0 — 2026-10-12 — Moved from the connector MCP modules (wish: every MCP tool on aimeat connect serve).
  */
 import type { JsonObject, ConnectCliToolDefinition } from './tool-call-helpers.js';
-import { query, requiredString, optionalNumber, withProvenanceFields } from './tool-call-helpers.js';
+import { query, requiredString, optionalString, optionalNumber, optionalBoolean, withProvenanceFields } from './tool-call-helpers.js';
 
 /** Wire name → the record field the GET returns, for the merge in aimeat_company_update. */
 const RECORD_FIELD: Record<string, string> = {
@@ -51,10 +53,13 @@ function sentFields(input: JsonObject): JsonObject {
 
 export const companyCliTools: ConnectCliToolDefinition[] = [
     {
-        // → GET /v1/companies. With `public_for`: GET /v1/companies/:id/public, then
-        //   GET /v1/companies/:id/bookings, answered together as the node MCP tool answers them.
+        // → GET /v1/companies. With `ai_act`: GET /v1/companies/:id/ai-act. With `public_for`:
+        //   GET /v1/companies/:id/public, then GET /v1/companies/:id/bookings, answered together as
+        //   the node MCP tool answers them.
         name: 'aimeat_company_list',
         handler: async ({ client }, input) => {
+            const aiAct = optionalString(input, 'ai_act');
+            if (aiAct) return client.get(`/v1/companies/${encodeURIComponent(aiAct)}/ai-act`);
             if (input.public_for === undefined) {
                 return client.get(`/v1/companies${query({
                     page: optionalNumber(input, 'page'),
@@ -94,6 +99,8 @@ export const companyCliTools: ConnectCliToolDefinition[] = [
         name: 'aimeat_company_update',
         handler: async ({ client }, input) => {
             const id = encodeURIComponent(requiredString(input, 'company_id'));
+            // The reminder to the people without a recorded AI onboarding: it changes no detail.
+            if (optionalBoolean(input, 'ai_onboarding_reminder') === true) return client.post(`/v1/companies/${id}/ai-act/remind`, {});
             // `action`: one act on the company's checked details and signatories, through its own
             // route (routes/company-verification.ts), alone or after the fields of the same call.
             const act = async (): Promise<Awaited<ReturnType<typeof client.get>> | null> => {

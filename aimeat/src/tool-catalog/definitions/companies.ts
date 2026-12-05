@@ -19,6 +19,8 @@
  *     aimeat_company_list takes public_for: a company's public facts and bookings (NextGen 2026-12 #7).
  *   2026-12-05 — aimeat_company_update takes action, storage_key and include_signatories, and
  *     aimeat_company_list says it answers `verification` (NextGen 2026-12 #17).
+ *   2026-12-05 — aimeat_company_list takes `ai_act` (a company's AI Act status) and aimeat_company_update
+ *     takes `ai_onboarding_reminder` (services/compliance/ai-act-status.ts; NextGen 2026-12 #3).
  *   2026-12-05 — IDENTITY_FIELDS gains peppol_id, the company's Peppol participant id (NextGen 2026-12 #5).
  *   2026-11-20 — An app front page's `target` is "owner/name" without `.html` (services/app/app-ref.ts).
  *   2026-10-18 — aimeat_company_front_page and aimeat_portfolio_publish take `access` (anyone, signed-in,
@@ -65,7 +67,7 @@ export const IDENTITY_FIELDS = {
 export const companyTools = [
     {
         name: 'aimeat_company_list',
-        description: "The owner's registered companies, each with its id, slug, public address ({slug}.co.<apex>), front-page setting, and legal-identity fields, and `verification`: whether the business id and the VAT number are checked from the public registers (with the register and the day), who may sign for the company (the confirmed signatories and a proposal that waits for the owner), and the statements issued. Start here: every other company tool takes the id from this list. An empty list means the owner has not registered a company yet — aimeat_company_create is the first step. With `public_for` it answers one company's public side instead: the public facts as stored, the booking settings, whether this server has public facts and booking switched on, the address anyone reads the facts at, and the company's bookings from yesterday on, each with the booker's name and email (at most per_page, 100 by default). The booker's email is for the owner only: use it to answer that person, and do not copy it elsewhere.",
+        description: "The owner's registered companies, each with its id, slug, public address ({slug}.co.<apex>), front-page setting, and legal-identity fields, and `verification`: whether the business id and the VAT number are checked from the public registers (with the register and the day), who may sign for the company (the confirmed signatories and a proposal that waits for the owner), and the statements issued. Start here: every other company tool takes the id from this list. An empty list means the owner has not registered a company yet — aimeat_company_create is the first step. With `public_for` it answers one company's public side instead: the public facts as stored, the booking settings, whether this server has public facts and booking switched on, the address anyone reads the facts at, and the company's bookings from yesterday on, each with the booker's name and email (at most per_page, 100 by default). The booker's email is for the owner only: use it to answer that person, and do not copy it elsewhere. With `ai_act` set to a company id it answers that company's AI Act status instead of the list (use it when the owner asks \"what is our AI Act status and what is missing\"): one row per obligation of Regulation (EU) 2024/1689, each with `ref.article` (Art. 4 AI literacy, Art. 50 transparency, the apps' own statements, Art. 26(2) human oversight), `ref.text` (what the article asks and since when), `status` (evidence, check, missing or not_applicable), `text` (the evidence this node holds), `gap` (what is missing) and `fix` (where it is fixed). The people are the owner and the active members of the shared place the company is linked to; the people without a recorded AI onboarding are named only when the owner also leads that place. Say what the node holds and what is missing. Never say the company complies or is compliant, and tell the owner the table is a list of evidence and no legal advice (`note`). To remind the people without a recorded onboarding: aimeat_company_update with ai_onboarding_reminder.",
         caller: 'agent',
         visibility: agentEverywhere,
         annotations: { title: 'List Companies', readOnlyHint: true },
@@ -81,6 +83,7 @@ export const companyTools = [
             page: { type: 'number', description: 'Page number (default 1).' },
             per_page: { type: 'number', description: 'Companies per page (default 50, max 100). With public_for: the most bookings answered (default 100, max 200).' },
             public_for: { type: 'string', description: 'A company id from this list. Answers that company\'s public facts, booking settings and bookings instead of the list.' },
+            ai_act: { type: 'string', description: 'A company id from this list: answer that company\'s AI Act status (obligation, evidence, gap) instead of the list.' },
         },
     },
     {
@@ -115,6 +118,7 @@ export const companyTools = [
             booking: { type: 'object', description: 'Booking settings; only the fields sent change: { enabled?: boolean, approval?: "auto" (accepted at once) | "owner" (waits for the owner), workspace?: { organism_id, ws, space }, min_notice_minutes?, max_days_ahead?, slot_step_minutes? }.' },
             public_answers: { type: 'boolean', description: 'Whether the company answers anyone, with no sign-in, from its public facts. False keeps the facts for the owner only, and booking stops with it. True is the default.' },
             booking_decision: { type: 'object', description: 'The owner\'s decision on one booking: { booking_id, decision: "accept" | "decline" | "cancel", message?: a sentence for the booker }. Take booking_id from aimeat_company_list { public_for }.' },
+            ai_onboarding_reminder: { type: 'boolean', description: 'True sends a reminder to the people of the company who have no recorded AI onboarding (aimeat_company_list with ai_act names them) and changes nothing else. It records nothing for them: each person records their own. Only an owner who also leads the linked shared place can send it.' },
             // About the description, when this call writes one.
             ...aiProvenanceCatalogInput,
             // The company's checked details and signatories (mcp/company-verification.ts).

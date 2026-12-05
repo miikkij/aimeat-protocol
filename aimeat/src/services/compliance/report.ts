@@ -35,6 +35,8 @@
  *   const report = await buildComplianceReport(storage, config, { sinceDays: 30 });
  *   res.json(success(config.nodeId, report));
  * @version-history
+ *   v1.10.0 — 2026-12-05 — `ai_act`, section 14 of the page: the AI Act status of the whole node as
+ *     obligation, evidence and gap (ai-act-status.ts), in the node-wide ring only.
  *   v1.9.0 — 2026-11-26 — The node-wide report reads every app's data map, compliance documents and
  *     registration record ahead in batches (report-reads.ts): the single reads followed the number
  *     of apps, about ten an app.
@@ -80,6 +82,7 @@ import type { ScopeGap } from './scope-gaps.js';
 import { buildDataIntermediationSection, type DataIntermediationSection } from '../data-intermediation/report.js';
 import { buildAmlSection, type AmlSection } from '../aml/report.js';
 import { buildRegulatedAiSection, type RegulatedAiSection } from './regulated-ai-report.js';
+import { buildNodeAiActStatus, type AiActStatus } from './ai-act-status.js';
 
 /** How far back the rollup's hot window reaches before rows move to the archive. */
 const USAGE_HOT_WINDOW_DAYS = 90;
@@ -189,6 +192,11 @@ export interface ComplianceReport {
    * the law row suggests, and the marks of the period. Both rings (regulated-ai-report.ts).
    */
   regulated_ai: RegulatedAiSection;
+  /**
+   * The AI Act status of the whole node: obligation, evidence and gap per row, counts only
+   * (ai-act-status.ts). Node-wide ring only; a company's own status is GET /v1/companies/:id/ai-act.
+   */
+  ai_act?: AiActStatus;
 }
 
 export interface ComplianceReportOptions {
@@ -532,6 +540,10 @@ export async function buildComplianceReport(
   // Section 14, regulated data domains and outside AI models: both rings, the owner's own marks in a slice.
   const regulatedAi = await buildRegulatedAiSection({ storage, config }, { from: window.from, to: window.to, ...(owner ? { ownerGhii: owner } : {}) });
 
+  const gaps = [...findGaps(usecases, usage, transparency), ...appGaps, ...fontGaps];
+  // The AI Act status of the whole node, from the parts above and the onboarding records (ai-act-status.ts).
+  const aiAct = owner ? null : await buildNodeAiActStatus({ storage, config }, { usecases, gaps, transparency, reads });
+
   return {
     scope: {
       node_id: config.nodeId,
@@ -547,10 +559,11 @@ export async function buildComplianceReport(
     derived: { ai_transparency: transparency, ai_usage: usage, consent },
     register: { usecases, questionnaire },
     ...(processing ? { processing: { ...processing.summary, gaps: processing.gaps } } : {}),
-    gaps: [...findGaps(usecases, usage, transparency), ...appGaps, ...fontGaps],
+    gaps,
     data_intermediation: dataIntermediation,
     aml,
     regulated_ai: regulatedAi,
+    ...(aiAct ? { ai_act: aiAct } : {}),
   };
 }
 

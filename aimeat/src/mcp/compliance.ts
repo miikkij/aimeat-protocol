@@ -25,6 +25,8 @@
  *   import { registerComplianceTools } from './compliance.js';
  *   registerComplianceTools(mcp, storage, config, getAgentGaii);
  * @version-history
+ *   2026-12-05 — aimeat_compliance_report with scope "node" and section "ai_act" answers the node's
+ *     AI Act status alone (the report's `ai_act`, services/compliance/ai-act-status.ts).
  *   2026-12-05 — aimeat_compliance_report with `approvals_export` starts, reads or cancels the whole
  *     node's approvals export (services/approvals-export/ops.ts).
  *   2026-11-13 — The read's part "lia_draft" (whether an app needs a balancing test, with the draft),
@@ -112,7 +114,7 @@ export function registerComplianceTools(
         inputSchema: zodShapeFor('aimeat_compliance_report'),
         annotations: annotationsFor('aimeat_compliance_report'),
     },
-    async ({ scope, since_days, month, approvals_export, from, to, max_rows, lang }) => {
+    async ({ scope, since_days, month, section, approvals_export, from, to, max_rows, lang }) => {
       // The whole node's approvals export: the operations REST calls, which ask the operator
       // question and the compliance word themselves (services/approvals-export/ops.ts).
       if (approvals_export) {
@@ -134,7 +136,12 @@ export function registerComplianceTools(
       if (scope === 'node') {
         const denied = await gate(COMPLIANCE_READ_SCOPE);
         if (denied) return refuse(denied);
-        return text(await buildComplianceReport(storage, config, { sinceDays: since_days, month }));
+        const report = await buildComplianceReport(storage, config, { sinceDays: since_days, month });
+        // One section alone: the AI Act status (services/compliance/ai-act-status.ts).
+        return text(section === 'ai_act' ? { scope: report.scope, ai_act: report.ai_act } : report);
+      }
+      if (section === 'ai_act') {
+        return refuse('The AI Act status of the whole installation is in scope "node". For one company of your owner, call aimeat_company_list with ai_act set to the company id.');
       }
       // The owner's slice asks the word GET /v1/compliance/report/mine asks (OWN_ACTIVITY_SCOPE in
       // routes/compliance.ts): an agent session reads its owner's AI activity only on wallet:read.

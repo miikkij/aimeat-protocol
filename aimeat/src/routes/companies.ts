@@ -19,6 +19,9 @@
  *     company removes its public facts, booking settings and bookers' contact details first.
  *   2026-12-05 — GET /v1/companies and GET /v1/companies/:id answer each company's `verification`: its
  *     register checks, signatories and statements (routes/company-verification.ts has the writes).
+ *   2026-12-05 — GET /v1/companies/:id/ai-act and POST /v1/companies/:id/ai-act/remind: the company's
+ *     AI Act status and the reminder to its people without a recorded onboarding
+ *     (services/compliance/ai-act-status.ts).
  *   2026-11-12 — GET and POST /v1/companies/:id/access-request: a person the front page refuses
  *     because it is opened to one organism's members asks that organism's owners for access
  *     (routes/access-request.ts).
@@ -81,6 +84,7 @@ import { AccessRequestBody } from '../models/write-body-schemas.js';
 import { companyPublicRouter } from './company/public.js';
 import { removeCompanyPublicData } from '../services/company-public/manage.js';
 import { verificationWire } from '../services/company-verification/view.js';
+import { companyAiActForCaller, inviteMissingToOnboarding } from '../services/compliance/ai-act-status.js';
 
 const IdentitySchema = {
   description: z.string().max(500).nullish(),
@@ -326,6 +330,21 @@ export function companiesRouter(config: AimeatConfig, storage: Storage): Router 
     } catch (e) {
       if (!sendErr(res, config, e)) throw e;
     }
+  });
+
+  // The company's AI Act status: obligation, evidence and gap, read from what the node holds
+  // (services/compliance/ai-act-status.ts). The company's owner only; another owner's is 404.
+  router.get('/v1/companies/:id/ai-act', requireAuth(), requireScope('company:read'), async (req, res) => {
+    const out = await companyAiActForCaller({ storage, config }, callerOf(req, config.nodeId, storage), req.params.id as string);
+    if (!out.ok) { res.status(out.status).json(error(config.nodeId, out.code, out.message)); return; }
+    res.json(success(config.nodeId, { ai_act: out.status }));
+  });
+
+  // Remind the people of the company who have no recorded AI onboarding. It records nothing for them.
+  router.post('/v1/companies/:id/ai-act/remind', requireAuth(), requireScope('company:write'), async (req, res) => {
+    const out = await inviteMissingToOnboarding({ storage, config }, callerOf(req, config.nodeId, storage), req.params.id as string);
+    if (!out.ok) { res.status(out.status).json(error(config.nodeId, out.code, out.message)); return; }
+    res.json(success(config.nodeId, { invited: out.invited, already_recorded: out.already_recorded }));
   });
 
   router.put('/v1/companies/:id', requireAuth(), requireScope('company:write'), async (req, res) => {

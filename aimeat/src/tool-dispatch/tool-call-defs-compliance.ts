@@ -9,6 +9,7 @@
  * @structure compliancePart() · complianceDocKind() · complianceScopeQuery() · complianceCliTools
  * @usage import { complianceCliTools } from './tool-call-defs-compliance.js';
  * @version-history
+ *   v1.4.0 — 2026-12-05 — aimeat_compliance_report forwards `section` (the AI Act status alone).
  *   v1.3.0 — 2026-12-05 — aimeat_compliance_report with `approvals_export` reaches
  *     /v1/admin/compliance/approvals-export, with from, to, max_rows and lang.
  *   v1.2.0 — 2026-11-13 — The read's part "lia_draft" reaches GET /v1/compliance/lia/draft, and `lang`
@@ -87,6 +88,8 @@ export const complianceCliTools: ConnectCliToolDefinition[] = [
             return client.get(`${path}${query({
                 month: optionalString(input, 'month'),
                 since_days: optionalNumber(input, 'since_days'),
+                // One section of the node-wide report (the AI Act status); the owner slice answers 400 for it.
+                section: optionalString(input, 'section'),
             })}`);
         },
     },
