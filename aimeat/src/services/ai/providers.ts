@@ -226,6 +226,11 @@ const VENDOR_NAMES: Record<FixedProviderType, string> = {
   openrouter: 'OpenRouter', openai: 'OpenAI', anthropic: 'Anthropic', mistral: 'Mistral AI', xai: 'xAI',
 };
 
+/** The company behind a provider of a fixed type ("OpenRouter"), or null for a type with no fixed address. */
+export function vendorNameOf(type: AiAdapterType): string | null {
+  return (VENDOR_NAMES as Partial<Record<AiAdapterType, string>>)[type] ?? null;
+}
+
 export const PROVIDER_PREFIX = 'ai.providers.';
 /** The id of the provider that holds the node's own key. */
 export const NODE_OPENROUTER_ID = 'node-openrouter';

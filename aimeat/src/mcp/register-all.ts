@@ -160,6 +160,7 @@ import { registerCortexTools } from './cortex.js';
 import { registerSeoTools } from './seo.js';
 import { registerVisibilityTools } from './visibility.js';
 import { registerExposureTools } from './exposure.js';
+import { registerPrivacyProofTools } from './privacy-proof.js';
 import { registerInternetOpeningTools } from './internet-opening.js';
 import { registerAppDomainTools } from './app-domains.js';
 import { registerFileStoreTools } from './file-store.js';
@@ -343,6 +344,7 @@ export function registerAllServerTools(mcp: McpServer, deps: ServerToolDeps): vo
     registerSeoTools(mcp, storage, config, agentGaii, scopes);
     registerVisibilityTools(mcp, storage, config, caller);
     registerExposureTools(mcp, storage, config, caller);
+    registerPrivacyProofTools(mcp, storage, config, caller);
     registerInternetOpeningTools(mcp, storage, config, caller);
     registerAppDomainTools(mcp, storage, config, caller);
     registerFileStoreTools(mcp, storage, config, caller);

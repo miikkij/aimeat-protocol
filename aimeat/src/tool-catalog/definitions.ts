@@ -63,6 +63,7 @@
  *   v1.x -- 2026-10-18 -- definitions/publish-requests.ts: aimeat_publish_requests (plan doc-mvcn6c7e4e5q, V4.3).
  *   v1.x -- 2026-10-18 -- definitions/account-rights.ts: adult status, subscriptions, provenance embed (Comicland v3).
  *   v1.x -- 2026-10-21 -- definitions/dm-groups.ts: the six aimeat_dm_group_* tools (group chat).
+ *   v1.x -- 2026-12-05 -- definitions/privacy-proof.ts: aimeat_privacy_proof (NextGen 2026-12 feature 2).
  *   v1.x -- 2026-10-17 -- definitions/exposure.ts: aimeat_exposure_report (plan doc-mvcn6c7e4e5q, V6.3).
  *   v1.x -- 2026-10-09 -- definitions/docsign.ts: aimeat_docsign_validate, _lookup, _request_create,
  *     _requests, _request_get, _sign and _cancel (document signing and signature validation).
@@ -140,6 +141,7 @@ import { docsignTools } from './definitions/docsign.js';
 import { complianceAgreementTools } from './definitions/compliance-agreements.js';
 import { goalTools } from './definitions/goals.js';
 import { exposureTools } from './definitions/exposure.js';
+import { privacyProofTools } from './definitions/privacy-proof.js';
 import { internetOpeningTools } from './definitions/internet-opening.js';
 import { appDomainTools } from './definitions/app-domains.js';
 import { fileStoreTools } from './definitions/file-store.js';
@@ -222,6 +224,7 @@ const CATALOG: CatalogTool[] = [
     ...complianceAgreementTools,
     ...goalTools,
     ...exposureTools,
+    ...privacyProofTools,
     ...internetOpeningTools,
     ...appDomainTools,
     ...fileStoreTools,
@@ -281,6 +284,7 @@ export type CatalogTool =
     | (typeof refineryTools)[number] | (typeof contentTools)[number] | (typeof mcpProxyTools)[number]
     | (typeof visibilityTools)[number] | (typeof docsignTools)[number] | (typeof complianceAgreementTools)[number]
     | (typeof goalTools)[number] | (typeof exposureTools)[number] | (typeof internetOpeningTools)[number]
+    | (typeof privacyProofTools)[number]
     | (typeof appDomainTools)[number]
     | (typeof fileStoreTools)[number] | (typeof dmGroupTools)[number] | (typeof dmReactionTools)[number]
     | (typeof organismAgentTools)[number] | (typeof teamTools)[number] | (typeof organismJoinRequestTools)[number]

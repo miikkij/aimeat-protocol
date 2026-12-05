@@ -103,6 +103,7 @@ import { organismOwnerCliTools } from './tool-call-defs-organism-owners.js';
 import { teamCliTools } from './tool-call-defs-teams.js';
 import { notifyUsageCliTools } from './tool-call-defs-notify-usage.js';
 import { exposureCliTools } from './tool-call-defs-exposure.js';
+import { privacyProofCliTools } from './tool-call-defs-privacy-proof.js';
 import { internetOpeningCliTools } from './tool-call-defs-internet-opening.js';
 import { appDomainCliTools } from './tool-call-defs-app-domains.js';
 import { fileStoreCliTools } from './tool-call-defs-file-store.js';
@@ -183,6 +184,7 @@ export const CONNECT_CLI_TOOLS: ConnectCliToolDefinition[] = [
     ...teamCliTools,
     ...notifyUsageCliTools,
     ...exposureCliTools,
+    ...privacyProofCliTools,
     ...internetOpeningCliTools,
     ...appDomainCliTools,
     ...fileStoreCliTools,

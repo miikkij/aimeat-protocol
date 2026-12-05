@@ -11,6 +11,8 @@
  *   - GET  /v1/attestations/:id       public read + server-side signature verification
  *   - POST /v1/attestations/:id/sign  add the caller's signature (completes when all have signed)
  * @version-history
+ *   v1.3.0 — 2026-12-05 — GET /v1/attestations/:id sends a browser to the page /v1/attestation-open and
+ *     answers a privacy proof with its sentences (`document`); mounts privacyProofRouter (routes/privacy-proof.ts).
  *   v1.2.0 — 2026-10-12 — requireRestScope (auth/rest-scope-gate.ts): memory:write on POST /v1/attestations/:id/sign. Allowed with the Deprecation headers before 4.0.0, refused from it (wish-rest-reitit-ilman-scope-tarkistusta-agentti-p-see-kaikkeen).
  *   v1.1.0 — 2026-10-09 — Mounts docsignRouter (routes/docsign.ts): document signing and validation.
  *   v1.0.0 — 2026-08-06 — Initial attestation routes (TINKI phase 1)
@@ -27,6 +29,11 @@ import { createAttestation, getAttestation, signAttestation, verifyAttestation }
 import { CommerceError } from '../commerce/errors.js';
 import { docsignRouter } from './docsign.js';
 import { requireRestScope } from '../auth/rest-scope-gate.js';
+import { prefersHtmlPage } from '../services/markdown-negotiation.js';
+import { resolveLocale } from '../i18n.js';
+import { privacyProofRouter } from './privacy-proof.js';
+import { PRIVACY_PROOF_KIND, proofAddress, type ProofPayload } from '../services/privacy-proof/proof.js';
+import { proofDocument } from '../services/privacy-proof/words.js';
 
 const CreateSchema = z.object({
   payload: z.unknown(),
@@ -67,11 +74,23 @@ export function attestationsRouter(config: AimeatConfig, storage: Storage): Rout
   });
 
   // GET /v1/attestations/:id — public read; the node re-verifies every signature on the way out.
+  // A browser that opens the address is a person, so it goes to the page that shows the record and
+  // whether its signature holds (views/attestation-open.js, which reads this route as data); every
+  // other client gets the record. A privacy proof also carries its sentences, in the reader's
+  // language, so the page and a program show the same words (services/privacy-proof/words.ts).
   router.get('/v1/attestations/:id', async (req, res) => {
+    const id = req.params.id as string;
+    if (prefersHtmlPage(req)) { res.redirect(302, `/v1/attestation-open?id=${encodeURIComponent(id)}`); return; }
     try {
-      const attestation = await getAttestation(storage, req.params.id as string);
+      const attestation = await getAttestation(storage, id);
       const verified = await verifyAttestation(storage, attestation);
-      res.json(success(config.nodeId, { attestation, verified }));
+      const document = attestation.kind === PRIVACY_PROOF_KIND
+        ? proofDocument(attestation.payload as ProofPayload, {
+          locale: resolveLocale(typeof req.query.lang === 'string' ? req.query.lang : undefined, req.headers.cookie, req.headers['accept-language']),
+          signature: { verified, url: proofAddress(config, attestation.id) },
+        })
+        : undefined;
+      res.json(success(config.nodeId, { attestation, verified, ...(document ? { document } : {}) }));
     } catch (err) { sendError(res, config, err); }
   });
 
@@ -92,6 +111,8 @@ export function attestationsRouter(config: AimeatConfig, storage: Storage): Rout
   // Document signing and signature validation (routes/docsign.ts) are the same family of signed
   // records and are mounted with it, which keeps server-bootstrap/routes-loader.ts at its line ceiling.
   router.use(docsignRouter(config, storage));
+  // The privacy proof is a node-signed attestation of kind `privacy-proof` (routes/privacy-proof.ts).
+  router.use(privacyProofRouter(config, storage));
 
   return router;
 }
