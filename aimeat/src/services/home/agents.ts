@@ -48,6 +48,7 @@ import { readAvatarsOrEmpty, type AvatarView } from '../agent/avatar.js';
 import { logger } from '../../utils/logger.js';
 import { runInReadScope } from '../../storage/read-scope/read-scope.js';
 import { loadOwnerAgents } from '../db/owner-identity.js';
+import { stoppedView } from '../agent/stop-rules.js';
 
 export type WorksWhen = 'ask' | 'clock' | 'talk' | 'always' | 'records';
 
@@ -81,6 +82,8 @@ export interface HomeWorker {
   /** True while the owner has stopped it: it starts no new work, and what it is given waits. */
   stopped: boolean;
   stopped_at: string | null;
+  /** What stops it: its own record ('agent') or the node's stop ('node'); null when it runs. */
+  stopped_reach: 'agent' | 'node' | null;
   queued: number;
   active: number;
   /** When one of its tasks last changed, and when one last failed. */
@@ -207,8 +210,9 @@ async function readHomeAgentsNow(
       schedule: job ? { id: job.id, cron: job.cron, timezone: job.timezone || zone, next_run_at: job.nextRunAt ?? null } : null,
       connector: connectorOf(a.name),
       has_key: !waits(a),
-      stopped: !!a.stoppedAt,
-      stopped_at: a.stoppedAt ?? null,
+      stopped: stoppedView(a).stopped,
+      stopped_at: stoppedView(a).stopped_at,
+      stopped_reach: stoppedView(a).stopped_reach,
       queued: c?.queued ?? 0,
       active: c?.active ?? 0,
       last_at: c?.lastTaskUpdateAt ?? null,

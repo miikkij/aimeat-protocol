@@ -39,6 +39,7 @@ import type { Storage, AgentTaskRecord, AgentTaskTodo } from '../../storage/inte
 import type { createWebhookDispatcher } from '../webhook-dispatcher.js';
 import { decideTaskStart, mayStartWaitingTask, appStartWaits, taskWakeId, type StartCaller } from '../agent/task-rules.js';
 import { waitReason } from './start-notice.js';
+import { isStopped } from '../agent/stop-rules.js';
 import { noteAppStart, type AppStartWhy } from './app-start-notice.js';
 import { recordTaskStarted } from '../activity-recorder.js';
 import { emitChange, emitDelivery } from '../event-bus.js';
@@ -81,7 +82,7 @@ export async function startWaitingTask(
     // A STOPPED AGENT STARTS NOTHING, whoever asks, the owner in person included. The task is not
     // refused for good: it stays where it is, and starting the agent releases it (services/agent/stop.ts).
     const runner = await storage.getAgent(task.agentGaii);
-    if (runner?.stoppedAt) {
+    if (runner && isStopped(runner)) {
         return { ok: false, status: 409, code: 'AGENT_STOPPED',
             message: `${runner.displayName ?? runner.name} is stopped, so this task waits. Start the agent, and the task starts with it.` };
     }

@@ -49,6 +49,7 @@ import { registerManagementRoutes } from './agents/management.js';
 import { registerOffersRoutes } from './agents/offers.js';
 import { registerPurchaseLimitRoutes } from './agents/purchase-limit.js';
 import { registerStopStartRoutes } from './agents/stop-start.js';
+import { registerStopAllRoutes } from './agents/stop-all.js';
 import { registerPermissionAllowRoutes } from './agents/permission-allow.js';
 import { registerAiStandingRoutes } from './agents/ai-standing.js';
 import { registerClearanceRoutes } from './agents/clearance.js';
@@ -67,6 +68,7 @@ export function agentsRouter(config: AimeatConfig, storage: Storage): Router {
   registerOffersRoutes(router, config, storage);
   registerPurchaseLimitRoutes(router, config, storage);
   registerStopStartRoutes(router, config, storage);
+  registerStopAllRoutes(router, config, storage);
   registerPermissionAllowRoutes(router, config, storage);
   registerAiStandingRoutes(router, config, storage);
   registerClearanceRoutes(router, config, storage);

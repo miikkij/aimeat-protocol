@@ -181,7 +181,7 @@ export type MemoryWriteResult =
             | 'OWNER_APPROVES_SITES'
             // An agent's write the organism's or the workspace's agent policy holds for a person
             // (services/organism/agent-policy.ts), or one a person declined today.
-            | 'AGENT_APPROVAL_REQUIRED' | 'AGENT_APPROVAL_DECLINED'
+            | 'AGENT_APPROVAL_REQUIRED' | 'AGENT_APPROVAL_DECLINED' | 'PLACE_AGENTS_STOPPED'
             // visibility 'organism:<id>' naming an organism the writer's account is not an active
             // member of (services/organism/visibility.ts).
             | 'NOT_ORGANISM_MEMBER'

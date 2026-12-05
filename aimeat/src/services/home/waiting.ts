@@ -71,6 +71,7 @@ import { offeredPending } from '../operator-services/pending.js';
 import { riskForRead, withRisk } from '../content/risk-read.js';
 import type { ContentRisk } from '../content/risk-types.js';
 import { signInRiskItems } from '../agent/sign-in-text.js';
+import { isStopped } from '../agent/stop-rules.js';
 
 export type WaitingKind =
     | 'agent_proposal' | 'agent_sign_in' | 'reply' | 'help_question' | 'team'
@@ -432,7 +433,7 @@ const agentTasks: WaitingSource = {
         const agents = new Map((await loadOwnerAgents(deps.storage, caller.owner)).map(a => [a.gaii, a]));
         return planned.flatMap(t => {
             const agent = agents.get(t.agentGaii);
-            if (!agent || agent.stoppedAt) return [];
+            if (!agent || isStopped(agent)) return [];
             const base = `/v1/agents/${encodeURIComponent(agent.name)}/tasks/${encodeURIComponent(t.id)}`;
             return [{
                 kind: 'agent_task' as const, id: t.id, group: 'decide' as const,

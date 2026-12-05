@@ -199,6 +199,7 @@ import { getNotifyPushService } from '../services/notify.js';
 import { registerCoreHandlers } from '../services/core-jobs.js';
 import { refreshOpenings } from '../services/internet-opening/opening-registry.js';
 import { refreshAppDomains } from '../services/app-domains/registry.js';
+import { startAgentStop } from '../services/agent/stop-drill.js';
 import { registerScheduleKinds } from './schedule-kinds.js';
 import { bindLegacyExtensionSecrets } from '../services/extension/secrets.js';
 import { sealLegacyTransportSecrets } from '../services/mcp-client/transport-secrets.js';
@@ -272,6 +273,9 @@ export async function initializeServices(
   void refreshOpenings({ storage, config });
   // The apps' own addresses this node answers, loaded before the first request asks the Host.
   void refreshAppDomains({ storage, config });
+  // The stops that reach wider than one agent (the node's, a shared place's, an owner's stop-all):
+  // bound before the first start decision reads them, followed across processes, drills ended at their time.
+  await startAgentStop({ storage, config });
   // The refinery, ai and dataproduct kinds (./schedule-kinds.ts).
   registerScheduleKinds(scheduler, storage, config);
 

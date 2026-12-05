@@ -23,6 +23,9 @@
  *   undecidedCases · undecidedMessage · SECURITY_INCIDENT_PREFIX / QUARANTINE_PREFIX
  * @usage import { recordSecurityIncident } from '../services/security-incident.js';
  * @version-history
+ *   v1.13.0 -- 2026-12-05 -- `report` and `status`: a stop of agents and a drill are incident records whose
+ *     report says what stopped, how fast and what the log holds (services/agent/stop-report.ts); a dry
+ *     run is recorded resolved, because it leaves nothing to decide.
  *   v1.12.0 -- 2026-11-21 -- An entry's action can be 'enforce': a workspace space's writeRole holds for the
  *     members who wrote it before the rule (services/workspace/write-role-hold.ts; ruling 2026-11-21).
  *   v1.11.0 -- 2026-11-15 -- recordSecurityIncident sends an `incident` event to the organisation's
@@ -123,6 +126,10 @@ export interface SecurityIncidentInput {
   entries?: IncidentEntry[];
   /** The values the Security page's own sentence for this type names (`incidents.detail.<type>`), so the page says it in the reader's language. */
   params?: Record<string, string>;
+  /** The report of a stop of agents or a drill (services/agent/stop-report.ts). */
+  report?: Record<string, unknown>;
+  /** 'resolved' for a record that leaves nothing to decide (a dry run). Default 'open'. */
+  status?: 'open' | 'resolved';
 }
 
 /**
@@ -212,6 +219,8 @@ export interface SecurityIncidentValue {
   entries?: IncidentEntry[];
   /** The values the page's own sentence for this type names; `detail` stays the full English text. */
   params?: Record<string, string>;
+  /** The report of a stop of agents or a drill: what stopped, how fast, what the log holds. */
+  report?: Record<string, unknown>;
 }
 
 type IncidentRecord = Awaited<ReturnType<Storage['listAllMemory']>>['items'][number];
@@ -248,7 +257,9 @@ export async function recordSecurityIncident(
         actor: input.actorGhii, actor_name: input.actorName ?? '',
         detail: input.detail, source: input.source ?? '',
         quarantine_key: quarantineKey, size_bytes: blob?.length ?? 0,
-        status: 'open', createdAt: now,
+        status: input.status ?? 'open', createdAt: now,
+        ...(input.status === 'resolved' ? { resolvedAt: now } : {}),
+        ...(input.report ? { report: input.report } : {}),
         ...(input.names ? { names: input.names } : {}),
         ...(input.bindingsLeft ? { bindings_left: input.bindingsLeft } : {}),
         ...(input.untied ? { untied: input.untied } : {}),

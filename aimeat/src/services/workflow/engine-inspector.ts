@@ -22,6 +22,7 @@ import type { WorkflowRun, WorkflowRunStep } from '../../models/workflow-schemas
 import { buildGAII } from '../../utils/gaii.js';
 import { runKey } from './store.js';
 import { emitDelivery } from '../event-bus.js';
+import { isStopped } from '../agent/stop-rules.js';
 
 /**
  * What this module needs, named here rather than imported as engine-steps' StepDeps: engine-steps
@@ -46,7 +47,7 @@ export async function dispatchInspector(deps: InspectorDeps, ownerGhii: string, 
   if (!inspector) return null;
   // A stopped inspector inspects nothing, the same answer as no inspector: the task below is born
   // active, and a stopped agent starts no work (services/agent/stop-rules.ts).
-  if (inspector.stoppedAt) return null;
+  if (isStopped(inspector)) return null;
 
   const rk = runKey(run.workflowId, run.runId);
   const failing = run.steps[stepId];

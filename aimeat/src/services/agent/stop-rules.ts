@@ -20,23 +20,122 @@
  *   WHAT STILL REACHES A STOPPED AGENT: a cancelled task (it must be able to stop work it is
  *   doing), updates to work in flight, a changed crew definition, and management asks (enrolment,
  *   the crew menu, a definition check). None of those starts work.
- * @structure isStopped · stoppedView · isWakeDelivery · isWakeWebhookEvent
+ *
+ *   THREE REACHES, ONE QUESTION (2026-12-05). An agent is stopped when its own record says so
+ *   (`stoppedAt`, written one agent at a time or for every agent of an owner), or when the node's
+ *   stop holds: ONE state for the whole node, which the operator sets only while
+ *   `agents.operator_stop_all` is on. A shared place (organism) has ONE state of its own, which holds
+ *   the agents' work in that place only. Both states are kept in one record
+ *   (services/agent/stop-state.ts) and bound here per process, so `isStopped` and `placeStopOf` stay
+ *   synchronous for the hot paths. The agents the operator requires (`agents.operator_services`,
+ *   `required: true`) are left running by the node's stop unless the operator names them too; the
+ *   state lists the ones it left (`except`).
+ *
+ *   EVERY POINT WHERE WORK CAN START, and what it reads. A new start point is added to this list
+ *   and to STOP_POINTS, which the dry run walks (services/agent/stop-survey.ts):
+ *     1. a task's start decision: task-rules.ts decideTaskStart, asked by task-write.ts, task/start-op.ts
+ *        and the release of a start (stop.ts) → isStopped;
+ *     2. a scheduled run: schedule/agent-task.ts → isStopped, the run is skipped;
+ *     3. a wake down the connector socket: connect-tunnel.ts deliverEvent, connect-tunnel/push.ts
+ *        (backlog, workspace.record), connect-tunnel/recheck.ts → the socket's `stopped`, which is
+ *        isStopped of the record; a record of a stopped place wakes nobody (placeStopOf);
+ *     4. a wake over the agent's webhook: webhook-dispatcher.ts → isStopped;
+ *     5. a v2 message or task: agent/v2-messaging.ts, agent/v2-tasks-ops.ts → isStopped;
+ *     6. a workflow step: workflow/engine-reachability.ts, engine-inspector.ts → isStopped; a
+ *        workflow that rows of a stopped place would start does not start (engine-triggers.ts,
+ *        placeStopOf);
+ *     7. a goal's work: goals/goals-agents.ts (offer, assign, the coordinator's wake) → isStopped; a
+ *        goal whose workplace is a stopped place gives agents nothing (goals-advance.ts, placeStopOf);
+ *     8. a crew's trial run: crews/ops.ts → isStopped;
+ *     9. the agent's own reads of new work: routes/agent-tasks/create-read.ts, routes/agent-messages.ts,
+ *        routes/agent-integration.ts, routes/prompts-agent-handbook.ts → isStopped;
+ *    10. an agent's write into a shared place: organism/namespace-access.ts → placeStopOf, refused
+ *        with PLACE_AGENTS_STOPPED for every caller that is not a person signed in.
+ * @structure isStopped · ownStopped · stoppedView · nodeStopFor · placeStopOf · bindStopState ·
+ *   stopStateNow · STOP_POINTS · isWakeDelivery · isWakeWebhookEvent
  * @usage if (conn.stopped && isWakeDelivery(evt.kind)) return;
  * @version-history
+ *   v2.0.0 — 2026-12-05 — The node's stop and a shared place's stop: one state each, bound per process;
+ *     isStopped answers for the agent's own field and the node's stop; stoppedView names the reach;
+ *     the list of start points (wish-agenttih-iri-n-harjoitus-ja-pys-yt-kaikki).
  *   v1.0.0 — 2026-10-11 — Initial (wish-pys-yt-agentti-agentille-pys-ytetty-tila-ja-k-ynnistys-uudel).
  */
 import type { AgentRecord } from '../../storage/interface.js';
 
-export function isStopped(agent: Pick<AgentRecord, 'stoppedAt'> | null | undefined): boolean {
+/** One stop of a reach wider than one agent: who, when, the report, and for a real drill its end. */
+export interface ReachStop {
+  at: string;
+  /** The principal that stopped it. */
+  by: string;
+  /** The incident record that reports this stop (services/agent/stop-report.ts). */
+  incident: string;
+  /** A real drill: when the node restores. Absent: it holds until a person starts again. */
+  until?: string;
+}
+/** The node's stop. `except`: the required operator service agents it left running. */
+export interface NodeStop extends ReachStop { except: string[] }
+/** An owner's stop-all in force: the agents it stopped, which a start by the person starts again. */
+export interface OwnStop extends ReachStop { agents: string[] }
+
+/** The one record: the node's stop, each stopped place by organism id, each owner's stop-all by account name. */
+export interface StopState {
+  node: NodeStop | null;
+  places: Record<string, ReachStop>;
+  owners: Record<string, OwnStop>;
+}
+
+export const NO_STOPS: StopState = Object.freeze({ node: null, places: Object.freeze({}), owners: Object.freeze({}) }) as StopState;
+
+// process-local: every process binds the same record at boot and again on each `agent-stop` change
+// event (services/agent/stop-state.ts), so each answers from the state as last written.
+let bound: StopState = NO_STOPS;
+
+/** Bind the state as stored. Called by services/agent/stop-state.ts only. */
+export function bindStopState(next: StopState): void { bound = next; }
+export function stopStateNow(): StopState { return bound; }
+
+type StopAgent = Pick<AgentRecord, 'stoppedAt'> & { gaii?: string };
+
+/** The node's stop, when it holds this agent. An agent the stop left running (a required service) is not held. */
+export function nodeStopFor(agent: { gaii?: string } | null | undefined): NodeStop | null {
+  const node = bound.node;
+  if (!node || !agent) return null;
+  return agent.gaii && node.except.includes(agent.gaii) ? null : node;
+}
+
+/** The stop of one shared place, or null. */
+export function placeStopOf(organismId: string | null | undefined): ReachStop | null {
+  return organismId ? bound.places[organismId] ?? null : null;
+}
+
+/** Stopped by its own record: one agent at a time, or by its owner's stop-all. */
+export function ownStopped(agent: Pick<AgentRecord, 'stoppedAt'> | null | undefined): boolean {
   return !!agent?.stoppedAt;
 }
 
-/** The three fields every list and answer shows for it. */
-export function stoppedView(agent: Pick<AgentRecord, 'stoppedAt' | 'stoppedBy'>): {
-  stopped: boolean; stopped_at: string | null; stopped_by: string | null;
-} {
-  return { stopped: isStopped(agent), stopped_at: agent.stoppedAt ?? null, stopped_by: agent.stoppedAt ? (agent.stoppedBy ?? null) : null };
+/** Does this agent start no new work now: its own record, or the node's stop. */
+export function isStopped(agent: StopAgent | null | undefined): boolean {
+  return !!agent?.stoppedAt || nodeStopFor(agent) !== null;
 }
+
+/** The fields every list and answer shows for it. `stopped_reach`: 'agent' for its own record, 'node' for the node's stop. */
+export function stoppedView(agent: Pick<AgentRecord, 'stoppedAt' | 'stoppedBy'> & { gaii?: string }): {
+  stopped: boolean; stopped_at: string | null; stopped_by: string | null; stopped_reach: 'agent' | 'node' | null;
+} {
+  if (agent.stoppedAt) return { stopped: true, stopped_at: agent.stoppedAt, stopped_by: agent.stoppedBy ?? null, stopped_reach: 'agent' };
+  const node = nodeStopFor(agent);
+  if (node) return { stopped: true, stopped_at: node.at, stopped_by: node.by, stopped_reach: 'node' };
+  return { stopped: false, stopped_at: null, stopped_by: null, stopped_reach: null };
+}
+
+/**
+ * The points where work can start, by the id the dry run and the report name them with. One line
+ * each in the header above says which code reads the stop there.
+ */
+export const STOP_POINTS = [
+  'task_start', 'schedule', 'socket_wake', 'webhook_wake', 'v2', 'workflow', 'goal', 'crew_trial', 'own_reads', 'place_write',
+] as const;
+export type StopPoint = typeof STOP_POINTS[number];
 
 /**
  * The tunnel deliveries that hand an agent NEW work or wake it to look for some: a task, a direct

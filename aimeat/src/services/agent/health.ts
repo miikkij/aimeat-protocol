@@ -47,6 +47,7 @@
  */
 import type { AgentRecord } from '../../storage/types/identity.js';
 import type { AgentOnboardingRecord } from '../../storage/types/agents-messaging.js';
+import { isStopped } from './stop-rules.js';
 
 /**
  * `lastSeen` within this ⇒ reachable now.
@@ -164,7 +165,7 @@ export function computeAgentHealth(
     // is what was asked for and nothing to repair; it reads as `idle`, and the row's own `stopped`
     // field says why. A failed onboarding and a failing webhook are still reported: stopping the
     // agent did not repair either.
-    const quietOnPurpose = !!agent.stoppedAt;
+    const quietOnPurpose = isStopped(agent);
     const neverSeen = !connected && !quietOnPurpose && sinceMs === null;
     const stale = !connected && !quietOnPurpose && (sinceMs === null || sinceMs > AGENT_STALE_MS);
     const seenRecently = connected || (sinceMs !== null && sinceMs <= AGENT_ONLINE_WINDOW_MS);

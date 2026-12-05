@@ -27,6 +27,7 @@
  */
 import { logger } from '../../utils/logger.js';
 import { emitDelivery } from '../event-bus.js';
+import { placeStopOf } from '../agent/stop-rules.js';
 import { notify, type NotifText } from '../notify.js';
 import { materialiseAgentTask } from '../schedule/agent-task.js';
 import { UNCHANGED } from '../record-cas.js';
@@ -187,7 +188,10 @@ async function wakeLive(deps: GoalDeps, goal: GoalRecord): Promise<boolean> {
 export async function advanceGoal(deps: GoalDeps, ownerGhii: string, goalId: string): Promise<GoalRecord | null> {
   const first = await readGoal(deps, ownerGhii, goalId);
   if (!first || goalSettled(first.status) || first.status === 'proposed') return first;
-  const agents = await ownerAgents(deps, first.owner);
+  // A goal whose workplace is a place where the agents' work is stopped gives agents nothing: every
+  // agent reads as stopped for it (services/agent/stop-rules.ts, point 7). People's works go on.
+  const held = placeStopOf(first.workplace?.organismId) !== null;
+  const agents = (await ownerAgents(deps, first.owner)).map(a => held ? { ...a, stopped: true } : a);
   const free = new Set<string>();
   for (const a of agents) if (!a.stopped && await isFree(deps, a.gaii)) free.add(a.name);
 
@@ -227,7 +231,7 @@ async function wakeCoordinator(deps: GoalDeps, ownerGhii: string, goal: GoalReco
   const name = goal.coordinator!;
   const agents = await ownerAgents(deps, goal.owner);
   const agent = agents.find(a => a.name === name);
-  if (!agent || agent.stopped) return;
+  if (!agent || agent.stopped || placeStopOf(goal.workplace?.organismId)) return;
   const since = goal.wake?.at ?? '';
   const news = goal.log.filter(e => e.at > since && WAKE_KINDS.has(e.kind)).slice(-15).map(e => `- ${e.what}`).join('\n');
   const at = new Date().toISOString();

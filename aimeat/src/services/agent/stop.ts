@@ -62,7 +62,7 @@ import { messagePreview } from '../../utils/messaging.js';
 import { recordTaskStarted } from '../activity-recorder.js';
 import { nodeContext } from '../node/context.js';
 import { emitChange, emitDelivery } from '../event-bus.js';
-import { isStopped } from './stop-rules.js';
+import { isStopped, ownStopped, stopStateNow } from './stop-rules.js';
 import { createWebhookDispatcher } from '../webhook-dispatcher.js';
 import { logger } from '../../utils/logger.js';
 
@@ -181,8 +181,39 @@ async function sendHeldDirectMessages(deps: AgentWriteDeps, agent: AgentRecord, 
   return sent.size;
 }
 
+/**
+ * What follows the end of a stop for one agent that works again: the waiting tasks go back through
+ * the start decision, ONE backlog goes down its socket, and the direct messages and webhook events
+ * held since `stoppedAt` are sent. Shared by the start of one agent below and by the end of the
+ * node's stop (./stop-all.ts), which lifts the stop for every agent without a write per agent.
+ * Returns how many waiting tasks started. An agent that is still stopped for another reason (its own
+ * record, or the node's stop) is left alone: nothing is released for it.
+ */
+export async function wakeStartedAgent(deps: AgentWriteDeps, agent: AgentRecord, stoppedAt: string | null | undefined): Promise<number> {
+  if (isStopped(agent)) return 0;
+  // Release first, then ONE backlog: it lists the released tasks as running, the tasks that still
+  // wait and the unread messages, so the runtime is woken once for all of them.
+  const started = await releaseWaitingTasks(deps, agent);
+  nodeContext().tunnel?.setStopped(agent.gaii, false);
+  // Direct messages are in no backlog; the ones that arrived during the stop go out one by one.
+  if (stoppedAt) {
+    await sendHeldDirectMessages(deps, agent, stoppedAt).catch(err =>
+      logger.warn('agent-stop: the held direct messages could not be sent', { gaii: agent.gaii, error: String(err) }));
+  }
+  void sendHeldWebhookEvents(deps, agent, started).catch(err =>
+    logger.warn('agent-stop: the held webhook events could not be sent', { gaii: agent.gaii, error: String(err) }));
+  return started.length;
+}
+
 export async function setAgentStopped(
   deps: AgentWriteDeps, callerOwner: string, callerPrincipal: string, identifier: string, stop: boolean,
+  /**
+   * `inPerson`: the caller is the account holder signed in themselves. A start of an agent that an
+   * owner's stop-all or a drill stopped is a person's own press (./stop-all.ts), so a caller that
+   * does not say it is one is refused for such an agent. `asNode`: the node ends a drill whose
+   * restore the person approved when they started it.
+   */
+  opts: { inPerson?: boolean; asNode?: boolean } = {},
 ): Promise<AgentStopOutcome> {
   const gaii = resolveAgentTarget(deps.config, callerOwner, identifier);
   const agent = await deps.storage.getAgent(gaii);
@@ -201,31 +232,30 @@ export async function setAgentStopped(
     if (fenced) return fenced;
   }
 
-  if (isStopped(agent) === stop) return { ok: true, agent, changed: false, released: 0 };
+  // AFTER A STOP-ALL OR A DRILL, STARTING IS A PERSON'S OWN PRESS. An agent the owner's stop-all
+  // stopped is listed in the stop state until the person starts their agents again; no agent starts
+  // it, the owner's own AI included, or the stop would be a request an agent can undo.
+  if (!stop && !opts.inPerson && !opts.asNode) {
+    const held = stopStateNow().owners[callerOwner];
+    if (held?.agents.includes(gaii)) {
+      return { ok: false, code: 'PERSON_REQUIRED',
+        message: `${agent.displayName ?? agent.name} was stopped with every agent of this account${held.until ? ' for a drill' : ''}. `
+          + 'Only the person starts those again, signed in themselves, on the Agent situation page (/v1/profile?tab=fleet). An agent cannot.' };
+    }
+  }
+
+  // The agent's own record decides here. Under the node's stop a start still clears the agent's own
+  // stop, and the answer's stopped_reach says the node's stop holds it.
+  if (ownStopped(agent) === stop) return { ok: true, agent, changed: false, released: 0 };
 
   const updated = await deps.storage.updateAgent(gaii, stop
     ? { stoppedAt: new Date().toISOString(), stoppedBy: callerPrincipal }
     : { stoppedAt: null, stoppedBy: null });
   if (!updated) return { ok: false, code: 'UPDATE_FAILED', message: `The agent could not be ${stop ? 'stopped' : 'started'}.` };
 
-  const tunnels = nodeContext().tunnel;
   let released = 0;
-  if (stop) {
-    tunnels?.setStopped(gaii, true);
-  } else {
-    // Release first, then ONE backlog: it lists the released tasks as running, the tasks that still
-    // wait and the unread messages, so the runtime is woken once for all of them.
-    const started = await releaseWaitingTasks(deps, updated);
-    released = started.length;
-    tunnels?.setStopped(gaii, false);
-    // Direct messages are in no backlog; the ones that arrived during the stop go out one by one.
-    if (agent.stoppedAt) {
-      await sendHeldDirectMessages(deps, updated, agent.stoppedAt).catch(err =>
-        logger.warn('agent-stop: the held direct messages could not be sent', { gaii, error: String(err) }));
-    }
-    void sendHeldWebhookEvents(deps, updated, started).catch(err =>
-      logger.warn('agent-stop: the held webhook events could not be sent', { gaii, error: String(err) }));
-  }
+  if (stop) nodeContext().tunnel?.setStopped(gaii, true);
+  else released = await wakeStartedAgent(deps, updated, agent.stoppedAt);
   logger.info(stop ? 'Agent stopped' : 'Agent started', {
     event: stop ? 'agent.stopped' : 'agent.started', gaii, by: callerPrincipal, released,
   });

@@ -77,6 +77,10 @@ export interface AgentAccessConfig {
   /** The outside services the operator switched on for every account (agents.operator_services,
    *  config/operator-services.ts). Default empty: none. */
   operatorServices: OperatorServiceEntry[];
+  /** The operator may stop every agent on the node (agents.operator_stop_all, services/agent/stop-all.ts).
+   *  Default false: an operator stops another person's agents only by closing the account. Every
+   *  owner sees whether it is on. */
+  operatorStopAll: boolean;
   /** Refuse sign-in and registration from an app (middleware/app-origin-sign-in.ts). Default false:
    *  each request that would be refused is logged, and nothing is refused yet. */
   appOriginSignInRefuse: boolean;

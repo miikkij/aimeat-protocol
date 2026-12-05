@@ -18,14 +18,31 @@
  *     aimeat_agent_workplace_set → PUT or DELETE /v1/agents/:name/workplace.
  */
 import type { ConnectCliToolDefinition } from './tool-call-helpers.js';
-import { requiredString, optionalString } from './tool-call-helpers.js';
+import { requiredString, optionalString, optionalBoolean } from './tool-call-helpers.js';
 
 export const agentStandingCliTools: ConnectCliToolDefinition[] = [
     {
         name: 'aimeat_agent_stop',
-        description: "Stop one of the owner's agents: it starts no new work, the work it is doing finishes, scheduled runs are skipped, and what it is given waits until aimeat_agent_start. Its key and permissions stay. Never for yourself.",
-        input: { target_agent_name: { type: 'string', required: true, description: 'The agent to stop.' } },
-        handler: ({ client }, input) => client.post(`/v1/agents/${encodeURIComponent(requiredString(input, 'target_agent_name'))}/stop`, {}),
+        description: "Stop one of the owner's agents (target_agent_name), or with reach more than one: \"own\" every agent of the account except you, \"place\" the agents' work in one shared place (organism_id; leads only), \"node\" every agent on this server (operators only, while agents.operator_stop_all is on). A stopped agent starts no new work, the work it is doing finishes, scheduled runs are skipped, and what it is given waits. dry_run true lists what would stop and stops nothing. After a stop with reach only the person starts the agents again, signed in themselves. Never for yourself.",
+        input: {
+            target_agent_name: { type: 'string', description: 'The one agent to stop. Leave it out when you give reach.' },
+            reach: { type: 'string', description: 'Stop more than one agent: "own", "place" (with organism_id) or "node".' },
+            organism_id: { type: 'string', description: 'With reach "place": the shared place.' },
+            dry_run: { type: 'boolean', description: 'With reach: true lists what would stop and stops nothing.' },
+            include_required: { type: 'boolean', description: 'With reach "node": true also holds the agents the operator requires.' },
+        },
+        // Each address is written out in its own call, so the field-reach check can read which
+        // route this tool is the twin of.
+        handler: ({ client }, input) => {
+            const reach = optionalString(input, 'reach');
+            if (reach) {
+                return client.post('/v1/agent-stop', {
+                    reach, organism_id: optionalString(input, 'organism_id'),
+                    dry_run: optionalBoolean(input, 'dry_run'), include_required: optionalBoolean(input, 'include_required'),
+                });
+            }
+            return client.post(`/v1/agents/${encodeURIComponent(requiredString(input, 'target_agent_name'))}/stop`, {});
+        },
     },
     {
         name: 'aimeat_agent_start',

@@ -109,6 +109,7 @@ import { readWorkspaceMetaRecord } from '../workspace/meta-read.js';
 import { gatePolicyFromManifest, loosensPolicy } from '../gate-policy.js';
 import { readOrganismMetaValue } from './record-helpers.js';
 import { actOfKey, agentActHold, type AgentAct } from './agent-policy.js';
+import { placeStopOf } from '../agent/stop-rules.js';
 
 /** The session asking, in the terms this rule decides on. */
 export interface OrganismAccessCaller {
@@ -137,7 +138,7 @@ export interface OrganismAccessCaller {
 /** What to answer when the access is refused. `status` and `code` match what the HTTP door sent. */
 export interface OrganismAccessRefusal {
     status: number;
-    code: 'AUTH_REQUIRED' | 'NOT_FOUND' | 'ACCESS_DENIED' | 'CONSENT_REQUIRED' | 'AGENT_APPROVAL_REQUIRED' | 'AGENT_APPROVAL_DECLINED';
+    code: 'AUTH_REQUIRED' | 'NOT_FOUND' | 'ACCESS_DENIED' | 'CONSENT_REQUIRED' | 'AGENT_APPROVAL_REQUIRED' | 'AGENT_APPROVAL_DECLINED' | 'PLACE_AGENTS_STOPPED';
     message: string;
     /** Set by the fenced-space refusal: the space and the extensions that open it. */
     details?: Record<string, unknown>;
@@ -185,6 +186,23 @@ export async function checkOrganismNamespaceAccess(
     // An organism that admits only listed agents treats every other agent as a non-member.
     if (agentBarred(organism, caller.principal)) {
         return { status: 403, code: 'ACCESS_DENIED', message: agentBarredMessage(organism, caller.principal) };
+    }
+
+    // THE AGENTS' WORK IN THIS PLACE IS STOPPED (services/agent/stop-rules.ts, point 10). The place's
+    // lead stopped it, or a drill holds it for its agreed time: a write from any caller that is not a
+    // person signed in is refused until a lead starts the work again. The agents go on elsewhere,
+    // and a person writes here as before.
+    if (mode === 'write' && !isOwnerInPerson(caller)) {
+        const stop = placeStopOf(organismId);
+        if (stop) {
+            return {
+                status: 409, code: 'PLACE_AGENTS_STOPPED',
+                message: `The agents' work in ${organism.name} is stopped since ${stop.at}, so an agent writes nothing there now. `
+                    + `${stop.until ? `It is a drill and ends by itself at ${stop.until}. ` : 'A lead of the place starts it again, signed in themselves, on the Organisms page. '}`
+                    + 'Your work elsewhere goes on, and a person signed in can still write there.',
+                details: { organism_id: organismId, stopped_at: stop.at, ...(stop.until ? { until: stop.until } : {}) },
+            };
+        }
     }
 
     // Memberships are keyed by the BARE owner name — organisms.ts (join/leave/admin) and consent.ts

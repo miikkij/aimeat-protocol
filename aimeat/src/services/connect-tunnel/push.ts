@@ -35,7 +35,7 @@ import type { ConnectFrame, ConnectTunnelStats } from './wire.js';
 import { logger } from '../../utils/logger.js';
 import type { MemoryWriteEvent } from '../event-bus.js';
 import { parseWorkspaceRecordKey, spaceKeyOf } from './wire.js';
-import { isStopped } from '../agent/stop-rules.js';
+import { isStopped, placeStopOf } from '../agent/stop-rules.js';
 import { retiredFromWorkspace, type WorkspaceEngagement } from '../workspace/engagements.js';
 import { ownerGhiiOf } from '../../utils/gaii.js';
 import { recordAt } from '../workspace/record-key.js';
@@ -238,6 +238,7 @@ export async function onMemoryWrite(ctx: RecordPushContext, evt: MemoryWriteEven
       const conn = ctx.connections.get(principal);
       if (!conn || conn.ws.readyState !== WebSocket.OPEN) continue;
       if (conn.stopped) continue;  // a stopped agent is not woken by a record; it re-reads the space when it is started
+      if (placeStopOf(parsed.organismId)) continue;  // the agents' work in this place is stopped: its records wake nobody
       const allowed = await ctx.canPrincipalReadSpace(conn, parsed.organismId, parsed.ws);
       if (!allowed) { ctx.clearSubscriptionFor(principal, sk); continue; }
       if (await takenOff(principal)) continue;  // retired from this workspace: not woken, and the subscription is kept

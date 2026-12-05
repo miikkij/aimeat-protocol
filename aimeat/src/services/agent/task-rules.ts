@@ -83,6 +83,7 @@
 import type { AgentTaskRecord, AgentRecord, AgentTaskTodo } from '../../storage/interface.js';
 import { scopeIsCovered } from '../../utils/scope-coverage.js';
 import { isValidGAII, isSameOwner } from '../../utils/gaii.js';
+import { isStopped } from './stop-rules.js';
 
 /** Starts on its own, or waits for the owner's OK. */
 export type TaskStartPolicy = 'automatic' | 'confirm';
@@ -120,7 +121,7 @@ export const TASK_START_FLOOR: ReadonlyArray<{ scope: string; kind: TaskEffect }
 ];
 
 /** The agent as the start rules read it: its record as the owner left it. */
-type StartAgent = Pick<AgentRecord, 'mode'> & Partial<Pick<AgentRecord, 'taskStart' | 'defaultScopes' | 'stoppedAt' | 'taskStartFloor'>>;
+type StartAgent = Pick<AgentRecord, 'mode'> & Partial<Pick<AgentRecord, 'taskStart' | 'defaultScopes' | 'stoppedAt' | 'taskStartFloor' | 'gaii'>>;
 
 type FloorAgent = Partial<Pick<AgentRecord, 'defaultScopes' | 'taskStartFloor'>>;
 
@@ -206,7 +207,7 @@ export function decideTaskStart(
     // other floor permission of the same kind still held is in floorScopes and holds it there.
     const acceptedKinds = new Set(TASK_START_FLOOR.filter(f => acceptedFloorOf(agent).includes(f.scope)).map(f => f.kind));
     const effects = declaredEffects(opts.todos).filter(e => !acceptedKinds.has(e));
-    const waitsBecause = agent?.stoppedAt ? 'stopped'
+    const waitsBecause = isStopped(agent) ? 'stopped'
         : floorScopes.length > 0 ? 'floor'
         : effects.length > 0 ? 'effects'
         : policy === 'confirm' ? 'setting'

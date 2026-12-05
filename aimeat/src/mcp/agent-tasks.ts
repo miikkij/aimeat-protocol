@@ -113,6 +113,8 @@ import { closeMcpSessionsForGaii } from './session-registry.js';
 import { setAgentTaskStart, setAgentTaskStartSettings, taskStartView } from '../services/agent/task-start-write.js';
 import { narrowOwnAgent } from '../services/agent/narrow-own-agent.js';
 import { setAgentStopped } from '../services/agent/stop.js';
+import { stopReach } from '../services/agent/stop-all.js';
+import type { StopReach } from '../services/agent/stop-report.js';
 import { stoppedView } from '../services/agent/stop-rules.js';
 import { toolError } from './tool-error.js';
 import { annotationsFor } from './annotations.js';
@@ -555,7 +557,23 @@ export function registerAgentTaskTools(
                 inputSchema: zodShapeFor(tool),
                 annotations: annotationsFor(tool),
             },
-            async ({ target_agent_name }) => {
+            async (args: { target_agent_name?: string; reach?: string; organism_id?: string; dry_run?: boolean; include_required?: boolean }) => {
+                const { target_agent_name } = args;
+                // A stop with `reach` (own, place, node) and its dry run: the same implementation as
+                // POST /v1/agent-stop (services/agent/stop-all.ts). A start has no reach: starting
+                // again after a stop-all or a drill is a person's own press.
+                if (stop && args.reach) {
+                    if (target_agent_name) return { ...toolError('INVALID_INPUT', 'Give target_agent_name for one agent, or reach for more than one, not both.') };
+                    const session = caller?.();
+                    if (!session) return { ...toolError('INTERNAL', 'This session has no caller to act as.') };
+                    const all = await stopReach({ storage, config },
+                        { principal: session.principal, owner: session.owner, inPerson: session.inPerson, operator: await session.operator('operator:admin') },
+                        { reach: args.reach as StopReach, mode: args.dry_run === true ? 'dry_run' : 'stop',
+                          ...(args.organism_id ? { organismId: args.organism_id } : {}), ...(args.include_required === true ? { includeRequired: true } : {}) });
+                    if (!all.ok) return { ...toolError(all.code, all.message) };
+                    return { content: [{ type: 'text' as const, text: JSON.stringify({ changed: all.changed, incident_id: all.incident_id, report: all.report }) }] };
+                }
+                if (!target_agent_name) return { ...toolError('INVALID_INPUT', stop ? 'Give target_agent_name (one agent) or reach ("own", "place" or "node").' : 'Give target_agent_name: the agent to start.') };
                 const out = await setAgentStopped({ storage, config }, localAccountName(agentGaii), agentGaii, target_agent_name, stop);
                 if (!out.ok) return { ...toolError(out.code, out.message) };
                 return { content: [{ type: 'text' as const, text: JSON.stringify({

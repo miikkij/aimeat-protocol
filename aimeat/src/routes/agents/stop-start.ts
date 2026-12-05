@@ -27,15 +27,19 @@ import type { Storage } from '../../storage/interface.js';
 import { requireAuth, requireScope } from '../../auth/middleware.js';
 import { success, error } from '../../middleware/envelope.js';
 import { resolveIdentity } from '../../utils/gaii.js';
+import { callerOf } from '../../middleware/caller.js';
 import { setAgentStopped } from '../../services/agent/stop.js';
 import { stoppedView } from '../../services/agent/stop-rules.js';
 
-const STATUS: Record<string, number> = { AGENT_NOT_FOUND: 404, ACCESS_DENIED: 403, INVALID_INPUT: 400, OPERATOR_SERVICE_REQUIRED: 403 };
+const STATUS: Record<string, number> = { AGENT_NOT_FOUND: 404, ACCESS_DENIED: 403, INVALID_INPUT: 400, OPERATOR_SERVICE_REQUIRED: 403, PERSON_REQUIRED: 403 };
 
 export function registerStopStartRoutes(router: Router, config: AimeatConfig, storage: Storage): void {
   const handle = (stop: boolean): RequestHandler => async (req, res) => {
+    // Whether the account holder asks in person decides one case: starting an agent that a stop-all
+    // or a drill stopped (services/agent/stop.ts).
     const outcome = await setAgentStopped({ storage, config }, req.auth!.owner as string,
-      resolveIdentity(req.auth!, config.nodeId), req.params.name as string, stop);
+      resolveIdentity(req.auth!, config.nodeId), req.params.name as string, stop,
+      { inPerson: callerOf(req, config.nodeId, storage).inPerson });
     if (!outcome.ok) {
       res.status(STATUS[outcome.code] ?? 500).json(error(config.nodeId, outcome.code, outcome.message));
       return;

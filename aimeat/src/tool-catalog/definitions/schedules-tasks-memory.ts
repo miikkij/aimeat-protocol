@@ -612,14 +612,20 @@ export const schedulesTasksMemoryTools = [
     },
     {
         name: 'aimeat_agent_stop',
-        description: "Stop one of the owner's agents. Use it when the person says so (\"stop the concierge\", \"pause it over the weekend\"). A stopped agent starts no new work: the work it is doing finishes, its scheduled runs are skipped, and the tasks and messages it is given wait and are handled when it is started again. Its key and its permissions stay as they are, so aimeat_agent_start brings it back in one call. Never for yourself. The answer's stopped, stopped_at and stopped_by say what the state is now; a second stop answers ok with changed false.",
+        description: "Stop one of the owner's agents, or with `reach` stop more than one. Use it when the person says so (\"stop the concierge\", \"pause it over the weekend\", \"stop all my agents\"). A stopped agent starts no new work: the work it is doing finishes, its scheduled runs are skipped, and the tasks and messages it is given wait and are handled when it is started again. Its key and its permissions stay as they are. Never for yourself. ONE AGENT: give target_agent_name; aimeat_agent_start brings it back; the answer's stopped, stopped_at, stopped_by and stopped_reach say what the state is now. MORE THAN ONE: give reach and no target_agent_name. reach \"own\" stops every agent of the person's account except you, so the person still has an AI to talk to. reach \"place\" with organism_id stops the agents' work in one shared place, in that place only: an agent writes nothing there and is not woken by it, and goes on everywhere else; only a lead of the place (its creator or an admin) may. reach \"node\" stops every agent on this server: only an operator, and only while the server's setting agents.operator_stop_all is on, which every owner can see; the agents the operator requires go on unless include_required is true. With dry_run true nothing is stopped: the answer lists what would stop, from every point where work can start (waiting tasks, schedules, connections, webhooks, workflows, goals). Say that list to the person before a real stop when they have time for it. AFTER A STOP WITH reach, OR A DRILL, YOU CANNOT START ANYTHING: the person starts their agents again themselves, signed in, on the Agent situation page (/v1/profile?tab=fleet), a lead on the Organisms page, an operator on the admin Security page. A real drill (stop for an agreed time, then the server restores) is started by a person on those pages, not here. The answer's report says what stopped, how fast and what the log holds; a second stop answers ok with changed false.",
         caller: 'agent',
         visibility: agentEverywhere,
         annotations: { title: 'Stop an Agent', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
         // Changes whether an agent works at all: the agent:write word, like its mode and its task start.
         scope: 'agent:write',
         surfaces: ['agent'],
-        input: { target_agent_name: { type: 'string', required: true, description: 'The agent to stop (same owner as you, never yourself).' } },
+        input: {
+            target_agent_name: { type: 'string', description: 'The one agent to stop (same owner as you, never yourself). Leave it out when you give reach.', zod: z.string().min(1).max(200).optional() },
+            reach: { type: 'string', enum: ['own', 'place', 'node'], description: 'Stop more than one agent: "own" (every agent of the account except you), "place" (the agents\' work in one shared place; give organism_id; leads only) or "node" (every agent on this server; operators only, and only while agents.operator_stop_all is on).' },
+            organism_id: { type: 'string', description: 'With reach "place": the shared place (from aimeat_organism_list).', zod: z.string().min(1).max(128).optional() },
+            dry_run: { type: 'boolean', description: 'With reach: true lists what would stop, from every point where work can start, and stops nothing.' },
+            include_required: { type: 'boolean', description: 'With reach "node": true also holds the agents the operator requires. Default false: they go on, and the report names them.' },
+        },
     },
     {
         name: 'aimeat_agent_start',

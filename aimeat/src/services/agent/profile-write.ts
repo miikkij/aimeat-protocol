@@ -100,7 +100,7 @@ export interface AgentWriteDeps {
 /** A refusal carries a code so HTTP can pick a status and a translated message of its own. */
 export interface AgentWriteRefusal {
     ok: false;
-    code: 'AGENT_NOT_FOUND' | 'ACCESS_DENIED' | 'INVALID_INPUT' | 'UPDATE_FAILED' | typeof OPERATOR_SERVICE_REQUIRED_CODE;
+    code: 'AGENT_NOT_FOUND' | 'ACCESS_DENIED' | 'INVALID_INPUT' | 'UPDATE_FAILED' | 'PERSON_REQUIRED' | typeof OPERATOR_SERVICE_REQUIRED_CODE;
     message: string;
 }
 

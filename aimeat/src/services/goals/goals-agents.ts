@@ -17,6 +17,7 @@ import { getTodayUsage } from '../ai/usage-record.js';
 import { loadOwnerAgents } from '../db/owner-identity.js';
 import { LIVE_TASK_STATUSES } from '../../storage/types/agents-messaging.js';
 import { logger } from '../../utils/logger.js';
+import { isStopped } from '../agent/stop-rules.js';
 import type { GoalDeps } from './goals-store.js';
 import type { GoalRecord, GoalWork } from './goals-types.js';
 
@@ -35,7 +36,7 @@ export async function ownerAgents(deps: GoalDeps, ownerName: string): Promise<Go
       gaii: a.gaii,
       tags: (a.tags ?? []).map(t => t.toLowerCase()),
       mode: a.mode ?? 'interactive',
-      stopped: !!a.stoppedAt,
+      stopped: isStopped(a),
     }));
 }
 
