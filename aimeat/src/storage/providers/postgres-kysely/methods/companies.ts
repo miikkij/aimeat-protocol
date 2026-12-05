@@ -8,6 +8,7 @@
  * @structure companyMethods — CRUD + slug resolution
  * @usage merged onto PostgresKyselyStorage.prototype in ../index.ts
  * @version-history
+ *   v1.2.0 — 2026-12-05 — peppolId (migration 0144): the company's Peppol participant id.
  *   v1.1.0 — 2026-10-18 — frontPageAccess (migration 0106): who may open the front page (V3.10).
  *   v1.0.0 — 2026-08-07 — Company registry + co origin.
  */
@@ -43,6 +44,7 @@ function toCompany(r: Selectable<CompanyRow>): CompanyRecord {
     bic: r.bic ?? null,
     einvoiceAddress: r.einvoiceAddress ?? null,
     einvoiceOperator: r.einvoiceOperator ?? null,
+    peppolId: r.peppolId ?? null,
     status: r.status as CompanyStatus,
     createdAt: r.createdAt,
     updatedAt: r.updatedAt,
@@ -72,6 +74,7 @@ function values(row: CompanyRecord) {
     bic: row.bic,
     einvoiceAddress: row.einvoiceAddress,
     einvoiceOperator: row.einvoiceOperator,
+    peppolId: row.peppolId ?? null,
     status: row.status,
     updatedAt: row.updatedAt,
   };

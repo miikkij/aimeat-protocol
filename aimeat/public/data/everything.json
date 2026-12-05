@@ -3961,22 +3961,31 @@
    "reach": 2,
    "rows": [
     {
-     "slug": "g-15-invoices",
+     "slug": "g-15-invoices-from-chat",
      "cells": [
-      "<strong>Invoices</strong>",
-      "Draft, send, mark paid, credit notes, PDF, and Finvoice XML. Sent by email, an invoice has its PDF and XML as attachments. Delivery as a Finnish e-invoice goes to a gateway the operator configures, through a generic REST bridge; no named e-invoice operator is connected yet, and without a gateway the node says to send by email instead.",
-      "<code>/v1/finance/invoices</code>, <code>/v1/outbound/send</code> (<code>invoice_id</code>), <code>AIMEAT_FINVOICE_OPERATOR</code>"
+      "<strong>Invoices from chat</strong>",
+      "Tell your AI &quot;invoice Virtanen for 12 hours&quot;: it finds the buyer by name among your earlier invoices and contacts, makes a draft the node totals, shows it to you, and sends it when you say so. A draft says which ways of sending work now and why one does not, for example that the buyer has no e-invoice address. Draft, change, send, mark paid, credit notes, PDF and Finvoice XML; a sent invoice never changes, a correction is a credit note. Sent by email, an invoice has its PDF and XML as attachments. Euro only.",
+      "<code>aimeat_finance_invoice</code>, <code>/v1/finance/invoices</code>, <code>GET /v1/finance/buyers</code>, <code>/v1/outbound/send</code> (<code>invoice_id</code>)"
      ],
-     "plain": "Invoices Draft, send, mark paid, credit notes, PDF, and Finvoice XML. Sent by email, an invoice has its PDF and XML as attachments. Delivery as a Finnish e-invoice goes to a gateway the operator configures, through a generic REST bridge; no named e-invoice operator is connected yet, and without a gateway the node says to send by email instead. /v1/finance/invoices, /v1/outbound/send (invoice_id), AIMEAT_FINVOICE_OPERATOR"
+     "plain": "Invoices from chat Tell your AI \"invoice Virtanen for 12 hours\": it finds the buyer by name among your earlier invoices and contacts, makes a draft the node totals, shows it to you, and sends it when you say so. A draft says which ways of sending work now and why one does not, for example that the buyer has no e-invoice address. Draft, change, send, mark paid, credit notes, PDF and Finvoice XML; a sent invoice never changes, a correction is a credit note. Sent by email, an invoice has its PDF and XML as attachments. Euro only. aimeat_finance_invoice, /v1/finance/invoices, GET /v1/finance/buyers, /v1/outbound/send (invoice_id)"
+    },
+    {
+     "slug": "g-15-e-invoices-and-peppol",
+     "cells": [
+      "<strong>E-invoices and Peppol</strong>",
+      "An invoice goes out as a Finnish e-invoice (Finvoice 3.0) through the e-invoice operator the node's operator sets: Maventa, which also delivers over the Peppol network, or a gateway of the operator's own. A company and a buyer can carry a Peppol id (a Finnish one is <code>0216:</code> and the OVT code), which is checked when it is written. An e-invoice that cannot be delivered is refused while the invoice is still a draft, so the missing address can be added. Limitations: off until the operator sets an operator; the Maventa connection was written from Maventa's public documentation and has not been tried with a Maventa account; the node sends from one Maventa account, so it suits a node with one invoicing company; the node does not receive e-invoices and does not write the Peppol BIS format itself.",
+      "<code>delivery_method: &quot;finvoice&quot;</code>, <code>peppol_id</code> on <code>aimeat_company_update</code>, <code>peppolId</code> on an invoice party, <code>AIMEAT_FINVOICE_OPERATOR</code>"
+     ],
+     "plain": "E-invoices and Peppol An invoice goes out as a Finnish e-invoice (Finvoice 3.0) through the e-invoice operator the node's operator sets: Maventa, which also delivers over the Peppol network, or a gateway of the operator's own. A company and a buyer can carry a Peppol id (a Finnish one is 0216: and the OVT code), which is checked when it is written. An e-invoice that cannot be delivered is refused while the invoice is still a draft, so the missing address can be added. Limitations: off until the operator sets an operator; the Maventa connection was written from Maventa's public documentation and has not been tried with a Maventa account; the node sends from one Maventa account, so it suits a node with one invoicing company; the node does not receive e-invoices and does not write the Peppol BIS format itself. delivery_method: \"finvoice\", peppol_id on aimeat_company_update, peppolId on an invoice party, AIMEAT_FINVOICE_OPERATOR"
     },
     {
      "slug": "g-15-accounting-ledger",
      "cells": [
       "<strong>Accounting ledger</strong>",
-      "Append-only vouchers with reversals and evidence, VAT codes, fiscal years per company that lock, a VAT report, and CSV or Finvoice exports for the accountant. A voucher records how it was paid: cash, card, transfer or other. Stripe events become vouchers for that seller.",
-      "<code>/v1/finance/vouchers</code>, <code>/v1/commerce/webhooks/stripe/:owner</code>"
+      "Append-only vouchers with reversals and evidence, VAT codes, fiscal years per company that lock, a VAT report, profit and loss, and CSV or Finvoice exports for the accountant. Your AI reads the VAT for a period, the profit and loss and the voucher journal; booking a receipt and locking a year are done over REST. A voucher records how it was paid: cash, card, transfer or other. Stripe events become vouchers for that seller.",
+      "<code>aimeat_finance_report</code>, <code>/v1/finance/vouchers</code>, <code>/v1/finance/vat-report</code>, <code>/v1/finance/pnl</code>, <code>/v1/commerce/webhooks/stripe/:owner</code>"
      ],
-     "plain": "Accounting ledger Append-only vouchers with reversals and evidence, VAT codes, fiscal years per company that lock, a VAT report, and CSV or Finvoice exports for the accountant. A voucher records how it was paid: cash, card, transfer or other. Stripe events become vouchers for that seller. /v1/finance/vouchers, /v1/commerce/webhooks/stripe/:owner"
+     "plain": "Accounting ledger Append-only vouchers with reversals and evidence, VAT codes, fiscal years per company that lock, a VAT report, profit and loss, and CSV or Finvoice exports for the accountant. Your AI reads the VAT for a period, the profit and loss and the voucher journal; booking a receipt and locking a year are done over REST. A voucher records how it was paid: cash, card, transfer or other. Stripe events become vouchers for that seller. aimeat_finance_report, /v1/finance/vouchers, /v1/finance/vat-report, /v1/finance/pnl, /v1/commerce/webhooks/stripe/:owner"
     },
     {
      "slug": "g-15-company-addresses",

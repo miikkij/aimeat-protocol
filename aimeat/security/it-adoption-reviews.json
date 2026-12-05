@@ -25,7 +25,7 @@
       "digest": "sha256:c62aee7cd720b2be37df70a6"
     },
     "02-architecture.md": {
-      "reviewedOn": "2026-12-04",
+      "reviewedOn": "2026-12-05",
       "watches": [
         "aimeat/src/storage/storage-factory.ts",
         "aimeat/deploy/aimeat.service",
@@ -36,9 +36,11 @@
         "aimeat/src/services/connections/providers-calendar.ts",
         "aimeat/src/server-bootstrap/drain.ts",
         "aimeat/src/services/cultivar/promise-run.ts",
-        "aimeat/src/services/cultivar/promise-page.ts"
+        "aimeat/src/services/cultivar/promise-page.ts",
+        "aimeat/src/services/finance/finvoice-operator.ts",
+        "aimeat/src/services/finance/finvoice-operator-maventa.ts"
       ],
-      "digest": "sha256:0e17e5f210039740bd9ac126"
+      "digest": "sha256:a0c86da7874db2ad7d507737"
     },
     "03-shared-responsibility.md": {
       "reviewedOn": "2026-12-03",
@@ -337,7 +339,9 @@
       "aimeat/src/services/connections/providers-calendar.ts": "1b7f34dbf07e1234",
       "aimeat/src/server-bootstrap/drain.ts": "742832ec688b9b52",
       "aimeat/src/services/cultivar/promise-run.ts": "c75e1972f16ccbb3",
-      "aimeat/src/services/cultivar/promise-page.ts": "71833cc9707e49b1"
+      "aimeat/src/services/cultivar/promise-page.ts": "71833cc9707e49b1",
+      "aimeat/src/services/finance/finvoice-operator.ts": "45fc1e5a60c1d84e",
+      "aimeat/src/services/finance/finvoice-operator-maventa.ts": "acc800438c1aded8"
     },
     "03-shared-responsibility.md": {
       "aimeat/src/config/posture.ts": "3d8a72310411e7ad",

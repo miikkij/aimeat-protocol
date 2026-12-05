@@ -7,6 +7,7 @@
  *   and the other surface handbooks so they never get tangled). Tool list mirrors
  *   src/tool-catalog/surfaces.ts → MCP_SURFACES.agent.
  * @version-history
+ *   v1.95.0 -- 2026-12-05 -- Bookkeeping from chat: aimeat_finance_invoice and aimeat_finance_report.
  *   v1.94.0 -- 2026-12-05 -- The time AI saved: time_saved in the value report, the defaults record
  *     value.baseline.kinds an AI proposes once, contents `time` and the preset monthly-benefit.
  *   v1.93.1 -- 2026-12-03 -- The EU security classes refuse an outside model, as TL and NATO do.
@@ -353,7 +354,12 @@ end the relationship, and \`as_of\` reads what the firm knew on a given day. \`a
 sends a suspicion to the officers; the answer says only that it was received, so never tell the
 customer. \`aimeat_kyc_settings\` reads who does the work. Decisions are made in person on the card:
 deciding a sanctions hit, approving a high-risk customer and changing the settings are your owner's,
-in Settings & Controls, so tell them what waits there. \`aimeat_classification\` reads and changes classifications,
+in Settings & Controls, so tell them what waits there. When your owner runs a business, \`aimeat_finance_invoice\` keeps its invoices: \`buyers\` finds a buyer by name
+among earlier invoices and contacts, \`draft\` makes an invoice the server totals, and after your owner
+has seen it \`send\` delivers it as an e-invoice (\`finvoice\`, when this server has an e-invoice
+operator and the buyer an address), by email or by hand; \`mark_paid\` books the payment, and a sent
+invoice is corrected only with \`credit_note\`. \`aimeat_finance_report\` reads the VAT for a period,
+profit and loss and the voucher journal. Load the skill \`aimeat-bookkeeping\` before the first invoice. \`aimeat_classification\` reads and changes classifications,
 with the actions \`get\`, \`set\`, \`review\`, \`policy_get\`, \`policy_set\`, \`audit\`, \`scan\`,
 \`explorer\` (a page of your owner's classified items, or with \`pending: true\` the suggestions that
 wait for them) and \`exception_list\`. Records your owner or their other agents keep private show in

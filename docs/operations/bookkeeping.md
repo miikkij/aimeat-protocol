@@ -10,13 +10,31 @@ An invoice sent with `delivery_method: "finvoice"` goes to an e-invoice operator
 
 | Setting | What it is |
 |---|---|
-| `AIMEAT_FINVOICE_OPERATOR` | `rest` for a real operator's REST interface, `mock` for testing; unset means no e-invoice delivery |
-| `AIMEAT_FINVOICE_OPERATOR_URL` | the operator's address |
-| `AIMEAT_FINVOICE_OPERATOR_KEY` | the key the operator gave you |
+| `AIMEAT_FINVOICE_OPERATOR` | `maventa` for Maventa, `rest` for a gateway of your own, `mock` for testing; unset means no e-invoice delivery |
+| `AIMEAT_FINVOICE_OPERATOR_URL` | `rest`: the gateway's address. `maventa`: leave unset for production, or `https://ax-stage.maventa.com` for Maventa's test environment |
+| `AIMEAT_FINVOICE_OPERATOR_KEY` | `rest`: the gateway's key. `maventa`: the user API key of your Maventa account |
+| `AIMEAT_FINVOICE_MAVENTA_COMPANY_ID` | `maventa`: the company id (UUID) of your Maventa account |
+| `AIMEAT_FINVOICE_MAVENTA_VENDOR_KEY` | `maventa`: the vendor API key Maventa issues to a software partner |
 
 These are read from the environment at start (they are not on the admin Config page). Without them,
 sending as an e-invoice answers 503 `FINVOICE_OPERATOR_NOT_CONFIGURED`, and the person can still send
 by email or by hand. Formats and the adapter: `aimeat/src/services/finance/finvoice-operator.ts`.
+
+**Maventa.** The node sends the Finvoice document to Maventa's API (`https://ax.maventa.com`), which
+delivers it to the buyer's e-invoice operator, or over the Peppol network when the buyer has a Peppol
+id. Paper and email delivery by Maventa are switched off in every call, so an e-invoice either goes
+as an e-invoice or is reported as failed. You need a Maventa account for your company and a vendor
+API key, which Maventa gives to a software partner on request. The node sends from this one account,
+so it suits a node whose invoices come from one company; a Maventa account per company is not
+built. **The adapter was written from Maventa's public documentation and has not been tried with a
+Maventa account**: try it against the test environment before production use, and check the first
+invoices in Maventa's own view. The account's keys stay in the node's configuration; Maventa's
+answers go to the node log with key-shaped text removed, and the person who sends an invoice gets a
+fixed sentence.
+
+An e-invoice that cannot be delivered (no operator, no e-invoice address or Peppol id for the buyer,
+no bank account for the seller) is refused before the invoice gets its number, so it stays a draft
+that can still be changed.
 
 ## Email delivery
 

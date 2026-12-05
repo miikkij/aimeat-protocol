@@ -21,6 +21,8 @@
  *   requireOwnCompany · companyAddress
  * @usage const company = await createCompany(config, storage, ownerGhii, input);
  * @version-history
+ *   2026-12-05 — peppolId: a company's Peppol participant id, checked before the write (utils/peppol-id.ts;
+ *     400 INVALID_PEPPOL_ID).
  *   2026-11-20 — An app front page takes the app named without `.html` (services/app/app-ref.ts).
  *   2026-11-13 — listOwnCompanies: the page read GET /v1/companies and aimeat_company_list both call
  *     (structure programme unit 2, pure extraction).
@@ -46,6 +48,7 @@ import type { Storage, AiProvenanceRecordRow } from '../../storage/interface.js'
 import type { CompanyRecord, NewCompanyInput, CompanyFrontPage } from '../../models/company-schemas.js';
 import { RESERVED_SUBDOMAINS, SUBDOMAIN_RE } from '../subdomain/names.js';
 import { localAccountName } from '../../utils/gaii.js';
+import { checkPeppolId } from '../../utils/peppol-id.js';
 import { resolveAppFilename } from '../app/app-ref.js';
 import { provenanceForWrite, provenanceDeclarationRefusal, storeHeldProvenance, type DeclaredProvenance } from '../ai/provenance.js';
 
@@ -125,6 +128,14 @@ function trimOrNull(v: string | null | undefined, max: number): string | null {
   return t ? t.slice(0, max) : null;
 }
 
+/** A Peppol participant id as stored, or null for none. A malformed one is refused (utils/peppol-id.ts). */
+function peppolIdOrNull(v: string | null | undefined): string | null {
+  if (typeof v !== 'string' || !v.trim()) return null;
+  const checked = checkPeppolId(v);
+  if (!checked.ok) throw new CompanyError('INVALID_PEPPOL_ID', 400, checked.message);
+  return checked.value;
+}
+
 /**
  * Who writes a company's description and what they say about how it was made. The description is
  * the sentence the front page and the company tools show, so it carries AI provenance like a board
@@ -187,6 +198,7 @@ export async function createCompany(storage: Storage, ownerGhii: string, input: 
   if (name.length < 2 || name.length > 140) throw new CompanyError('INVALID_NAME', 400, 'name must be 2-140 characters');
   const slug = (input.slug?.trim().toLowerCase()) || slugify(name);
   assertSlug(slug);
+  const peppolId = peppolIdOrNull(input.peppolId);
 
   await refuseDeclaration(storage, provenance);
   const now = new Date().toISOString();
@@ -211,6 +223,7 @@ export async function createCompany(storage: Storage, ownerGhii: string, input: 
     bic: trimOrNull(input.bic, 11),
     einvoiceAddress: trimOrNull(input.einvoiceAddress, 35),
     einvoiceOperator: trimOrNull(input.einvoiceOperator, 35),
+    peppolId,
     status: 'active',
     createdAt: now, updatedAt: now,
   };
@@ -230,6 +243,7 @@ export async function updateCompany(storage: Storage, ownerGhii: string, id: str
   const company = await requireOwnCompany(storage, ownerGhii, id);
   const newName = input.name !== undefined ? (input.name ?? '').trim() : company.name;
   if (newName.length < 2 || newName.length > 140) throw new CompanyError('INVALID_NAME', 400, 'name must be 2-140 characters');
+  const peppolId = input.peppolId !== undefined ? peppolIdOrNull(input.peppolId) : company.peppolId;
   // A new description gets its own record; an update that leaves it alone keeps the one it has.
   const descriptionChanges = input.description !== undefined;
   if (descriptionChanges) await refuseDeclaration(storage, provenance);
@@ -253,6 +267,7 @@ export async function updateCompany(storage: Storage, ownerGhii: string, id: str
     bic: input.bic !== undefined ? trimOrNull(input.bic, 11) : company.bic,
     einvoiceAddress: input.einvoiceAddress !== undefined ? trimOrNull(input.einvoiceAddress, 35) : company.einvoiceAddress,
     einvoiceOperator: input.einvoiceOperator !== undefined ? trimOrNull(input.einvoiceOperator, 35) : company.einvoiceOperator,
+    peppolId,
     updatedAt: new Date().toISOString(),
   };
   // The slug is the published address: renaming the company never silently moves it.

@@ -12,6 +12,8 @@
  *   node --import tsx test/run-e2e-ci.ts --guards --production-settings   (the guard tier's lane)
  *   node --import tsx test/run-e2e-ci.ts --purpose --production-settings  (the purpose tier, same lane)
  * @version-history
+ *   2026-12-05 -- e2e-finance-mcp.ts and e2e-einvoice-operator.ts join the list (not the guard tier):
+ *     bookkeeping from chat, and the e-invoice operator adapters (NextGen 2026-12 #5).
  *   2026-12-03 -- e2e-package-dry-run.ts joins the list (not the guard tier): the content checks on the
  *     package writes and their dry run (aimeat-apps RELEASE.md V1).
  *   2026-12-02 -- e2e-app-compliance.ts joins the list (not the guard tier): what the law still asks of an owner's apps.
@@ -1568,6 +1570,10 @@ const ALL_SUITES = [
     'test/e2e-attestations.ts',
     'test/e2e-finance.ts',
     'test/e2e-finance-per-company.ts',
+    // Bookkeeping from chat (aimeat_finance_invoice, aimeat_finance_report), and the e-invoice operator
+    // adapters on a node of the suite's own: no operator, and Maventa against a fake server.
+    'test/e2e-finance-mcp.ts',
+    'test/e2e-einvoice-operator.ts',
     'test/e2e-outbound.ts',
     'test/e2e-signals.ts',
     'test/e2e-ai-visibility.ts',

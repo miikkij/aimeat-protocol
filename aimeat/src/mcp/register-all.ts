@@ -34,6 +34,7 @@
  *   2026-11-19 — registerOrganismApprovalTools (an organism's approval requests, mcp/organism-approvals.ts).
  *   2026-11-19 — registerModerationReviewTools (the moderation review: flags and appeals, mcp/flags.ts).
  *   2026-11-19 — registerEcosystemAppTools (aimeat_ecosystem_app_list and _revoke, mcp/ecosystem-apps.ts).
+ *   2026-12-05 — registerFinanceTools (aimeat_finance_invoice and aimeat_finance_report: bookkeeping from chat, mcp/finance.ts).
  *   2026-11-19 — registerKycTools (aimeat_kyc_customer, _suspicion_mark, _settings: customer due diligence, mcp/kyc.ts).
  *   2026-11-28 — registerAppManageTool receives the app a role-'app' bearer names, so a rollback through an app's grant names that app (secaudit2026nov26).
  *   2026-11-14 — registerHelpTools (aimeat_help_*: Ask someone who knows, mcp/help.ts).
@@ -215,6 +216,7 @@ import { registerContentTools } from './content.js';
 import { registerDocsignTools } from './docsign.js';
 import { registerComplianceAgreementTools } from './compliance-agreements.js';
 import { registerKycTools } from './kyc.js';
+import { registerFinanceTools } from './finance.js';
 import { registerGoalTools } from './goals.js';
 import { registerBuildWithYouTools } from './build-with-you.js';
 import { registerEvalTools } from './evals.js';
@@ -287,6 +289,7 @@ export function registerAllServerTools(mcp: McpServer, deps: ServerToolDeps): vo
     registerDocsignTools(mcp, storage, config, caller);
     registerComplianceAgreementTools(mcp, storage, config, caller);
     registerKycTools(mcp, storage, config, caller);
+    registerFinanceTools(mcp, storage, config, caller);
     registerGoalTools(mcp, storage, config, caller);
     registerBuildWithYouTools(mcp, storage, config, caller);
     registerEvalTools(mcp, storage, config, caller);

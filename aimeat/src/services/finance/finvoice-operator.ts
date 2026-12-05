@@ -2,26 +2,38 @@
  * @file src/services/finance/finvoice-operator.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description The e-invoice operator adapter seam. One interface, three implementations:
+ * @description The e-invoice operator adapter seam. One interface, four implementations:
  *
  *   - 'mock'  — in-process test double (E2E + local dev without an operator account).
  *     Deterministic: submission succeeds unless the buyer's e-invoice address contains
  *     'REJECT'; status() reports delivered/rejected accordingly.
  *   - 'rest'  — a generic REST bridge: POST the Finvoice XML to the configured gateway
  *     URL with a bearer key, poll status from {url}/{messageId}. Every call goes through
- *     safeFetch (Rule 10). This is the shape most operator gateways (Maventa, Apix)
- *     front with; the operator-specific adapter replaces it once the operator contract
- *     is chosen (a phase-0 decision that is the developer's, not code's).
- *   - unset   — the safe public default: Finvoice delivery answers 503 with a hint to
- *     use the email door instead. Never a silent fallback.
+ *     safeFetch (Rule 10), for a gateway of the node operator's own.
+ *   - 'maventa' — Maventa's AutoXChange API (finvoice-operator-maventa.ts): the Finvoice
+ *     document goes to Maventa, which delivers it to the buyer's operator or over Peppol.
+ *     It uses the node's one Maventa account (company id, user key, vendor key, all in
+ *     node config), so it suits a node whose invoices come from one company. Written from
+ *     Maventa's public documentation and not tried against the real service.
+ *   - unset   — the safe public default: Finvoice delivery answers 503 and says what
+ *     to do instead. Never a silent fallback.
+ *
+ *   REFUSED BEFORE THE NUMBER IS CLAIMED. finvoiceBlocker() says why an invoice cannot go
+ *   as an e-invoice (no operator, no address for the buyer, no bank account for the
+ *   seller). The send path asks it before the draft becomes a sent invoice, because a
+ *   sent invoice cannot be changed: one sent without the buyer's address could never be
+ *   delivered as an e-invoice afterwards.
  *
  *   Posture-driven config, not a code fork: AIMEAT_FINVOICE_OPERATOR selects the
  *   adapter; URL/key live in node config, never in a principal-writable namespace.
  *
  * @structure FinvoiceOperator interface · mock/rest adapters · getFinvoiceOperator() ·
- *   submitInvoice() / refreshDeliveryStatus() glue used by the finance routes
+ *   finvoiceBlocker() · submitInvoice() / refreshDeliveryStatus() glue used by the finance routes
  * @usage const op = getFinvoiceOperator(config); if (op) await submitInvoice(...)
  * @version-history
+ *   v1.2.0 — 2026-12-05 — The 'maventa' adapter; finvoiceBlocker(), asked before the draft is sent;
+ *     a buyer's Peppol id counts as an e-invoice address; the not-configured answer says what to do
+ *     (NextGen 2026-12 #5).
  *   v1.1.0 — 2026-10-09 — The operator gateway's error and ack bodies go to the log, redacted, and the
  *     invoice sender gets a plain sentence (secrets audit d5).
  *   v1.0.0 — 2026-08-06 — Company-in-a-box phase 3.
@@ -35,14 +47,10 @@ import { logger } from '../../utils/logger.js';
 import { redactKeyShaped } from '../../utils/redact-credentials.js';
 import { FinanceError } from './errors.js';
 import { buildFinvoiceXml } from './finvoice.js';
+import { maventaOperator, MAVENTA_PRODUCTION_URL } from './finvoice-operator-maventa.js';
+import type { FinvoiceOperator } from './finvoice-operator-types.js';
 
-export interface FinvoiceOperator {
-  readonly id: string;
-  /** Submits the Finvoice XML for delivery. Returns the operator-side message id. */
-  submit(invoice: InvoiceRecord, xml: string): Promise<{ messageId: string }>;
-  /** Reports the delivery outcome for an earlier submission. */
-  status(messageId: string): Promise<InvoiceDeliveryStatus>;
-}
+export type { FinvoiceOperator } from './finvoice-operator-types.js';
 
 // ── Mock adapter (tests + local dev) ─────────────────────────────────────────
 
@@ -54,7 +62,7 @@ function mockOperator(): FinvoiceOperator {
     id: 'mock',
     async submit(invoice: InvoiceRecord): Promise<{ messageId: string }> {
       const messageId = `mock-${randomUUID().slice(0, 12)}`;
-      const rejected = (invoice.buyer.einvoiceAddress ?? '').toUpperCase().includes('REJECT');
+      const rejected = (invoice.buyer.einvoiceAddress ?? invoice.buyer.peppolId ?? '').toUpperCase().includes('REJECT');
       mockSubmissions.set(messageId, rejected ? 'rejected' : 'delivered');
       return { messageId };
     },
@@ -125,8 +133,42 @@ export function getFinvoiceOperator(config: AimeatConfig): FinvoiceOperator | nu
     case 'rest':
       if (!config.finvoiceOperatorUrl || !config.finvoiceOperatorApiKey) return null;
       return restOperator(config);
+    case 'maventa':
+      // The node's one Maventa account: all three values, or the adapter is not offered.
+      if (!config.finvoiceMaventaCompanyId || !config.finvoiceOperatorApiKey || !config.finvoiceMaventaVendorKey) return null;
+      return maventaOperator((config.finvoiceOperatorUrl || MAVENTA_PRODUCTION_URL).replace(/\/$/, ''), {
+        companyId: config.finvoiceMaventaCompanyId,
+        userApiKey: config.finvoiceOperatorApiKey,
+        vendorApiKey: config.finvoiceMaventaVendorKey,
+      });
     default: return null;
   }
+}
+
+/** The parts of an invoice the e-invoice path reads before sending. A draft has them all. */
+export type FinvoiceCandidate = Pick<InvoiceRecord, 'seller' | 'buyer'>;
+
+/**
+ * Why this invoice cannot go as an e-invoice now, or null when it can. The codes and statuses are
+ * the ones the send path has always answered; the sentences say what the person can do.
+ */
+export function finvoiceBlocker(config: AimeatConfig, invoice: FinvoiceCandidate): FinanceError | null {
+  if (!getFinvoiceOperator(config)) {
+    return new FinanceError('FINVOICE_OPERATOR_NOT_CONFIGURED', 503,
+      'This server has no e-invoice operator, so it cannot send e-invoices. The person who runs the server sets one '
+      + '(setting commerce.finvoice_operator, AIMEAT_FINVOICE_OPERATOR). Until then send the invoice by email, '
+      + 'or deliver the PDF yourself (delivery method manual).');
+  }
+  if (!invoice.buyer.einvoiceAddress && !invoice.buyer.peppolId) {
+    return new FinanceError('MISSING_EINVOICE_ADDRESS', 422,
+      'The buyer has no e-invoice address (buyer.einvoiceAddress, verkkolaskuosoite) and no Peppol id (buyer.peppolId) '
+      + 'on this invoice, so it cannot go as an e-invoice. Ask the buyer for one and change the draft, or send the invoice by email.');
+  }
+  if (!invoice.seller.iban) {
+    return new FinanceError('MISSING_IBAN', 422,
+      'The seller has no bank account (seller.iban) on this invoice. An e-invoice carries the payment instructions, so add the IBAN to the company or the draft first.');
+  }
+  return null;
 }
 
 /**
@@ -134,15 +176,10 @@ export function getFinvoiceOperator(config: AimeatConfig): FinvoiceOperator | nu
  * Retryable: an earlier failed/pending submission is simply replaced.
  */
 export async function submitInvoice(config: AimeatConfig, storage: Storage, invoice: InvoiceRecord): Promise<InvoiceRecord> {
-  const operator = getFinvoiceOperator(config);
-  if (!operator) {
-    throw new FinanceError('FINVOICE_OPERATOR_NOT_CONFIGURED', 503,
-      'No e-invoice operator is configured on this node (AIMEAT_FINVOICE_OPERATOR); deliver by email instead');
-  }
   if (!invoice.invoiceNumber) throw new FinanceError('NOT_SENT', 409, 'Send the invoice first (draft → sent)');
-  if (!invoice.buyer.einvoiceAddress) {
-    throw new FinanceError('MISSING_EINVOICE_ADDRESS', 422, 'buyer.einvoiceAddress (verkkolaskuosoite) is required for Finvoice delivery');
-  }
+  const blocker = finvoiceBlocker(config, invoice);
+  if (blocker) throw blocker;
+  const operator = getFinvoiceOperator(config)!;
   let originalNumber: string | null = null;
   if (invoice.type === 'credit_note' && invoice.creditsInvoiceId) {
     originalNumber = (await storage.getInvoice(invoice.creditsInvoiceId))?.invoiceNumber ?? null;
@@ -163,7 +200,8 @@ export async function submitInvoice(config: AimeatConfig, storage: Storage, invo
 export async function refreshDeliveryStatus(config: AimeatConfig, storage: Storage, invoice: InvoiceRecord): Promise<InvoiceRecord> {
   const operator = getFinvoiceOperator(config);
   if (!operator) {
-    throw new FinanceError('FINVOICE_OPERATOR_NOT_CONFIGURED', 503, 'No e-invoice operator is configured on this node');
+    throw new FinanceError('FINVOICE_OPERATOR_NOT_CONFIGURED', 503,
+      'This server has no e-invoice operator, so there is no delivery status to read. The person who runs the server sets one (setting commerce.finvoice_operator).');
   }
   if (!invoice.operatorMessageId) {
     throw new FinanceError('NOT_SUBMITTED', 409, 'Invoice has not been submitted to the operator');

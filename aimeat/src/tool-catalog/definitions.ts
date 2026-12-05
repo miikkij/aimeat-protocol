@@ -13,6 +13,7 @@
  * @usage
  *   import { CLI_FALLBACK_TOOL_DEFINITIONS } from './definitions.js';
  * @version-history
+ *   v1.x -- 2026-12-05 -- definitions/finance.ts: aimeat_finance_invoice and aimeat_finance_report (bookkeeping from chat).
  *   v1.x -- 2026-12-04 -- cultivarTools: the Cultivar part registry (definitions/cultivar.ts).
  *   v1.x -- 2026-12-01 -- appDomainTools: an app on its own domain (definitions/app-domains.ts).
  *   v1.x -- 2026-11-26 -- ownerExportTools: aimeat_account_export (definitions/owner-export.ts).
@@ -173,6 +174,7 @@ import { keyReencryptTools } from './definitions/key-reencrypt.js';
 import { disputeTools } from './definitions/disputes.js';
 import { csmTools } from './definitions/csm.js';
 import { kycTools } from './definitions/kyc.js';
+import { financeTools } from './definitions/finance.js';
 import { operatorServiceTools } from './definitions/operator-services.js';
 
 // Typed by CatalogTool below, a union that names each group: inferred, the whole array's literal
@@ -254,6 +256,7 @@ const CATALOG: CatalogTool[] = [
     ...calibratorTools,
     ...kycTools,
     ...operatorServiceTools,
+    ...financeTools,
 ];
 
 export const CLI_FALLBACK_TOOL_DEFINITIONS: AimeatToolDefinition[] = CATALOG;
@@ -286,7 +289,8 @@ export type CatalogTool =
     | (typeof keyReencryptTools)[number] | (typeof disputeTools)[number] | (typeof csmTools)[number]
     | (typeof ecosystemAppTools)[number] | (typeof moderationTools)[number] | (typeof broadcastSummaryTools)[number]
     | (typeof siteTemplateTools)[number] | (typeof livingTools)[number] | (typeof calibratorTools)[number]
-    | (typeof kycTools)[number] | (typeof operatorServiceTools)[number] | (typeof cultivarTools)[number];
+    | (typeof kycTools)[number] | (typeof operatorServiceTools)[number] | (typeof cultivarTools)[number]
+    | (typeof financeTools)[number];
 
 const definitionByName = new Map(CLI_FALLBACK_TOOL_DEFINITIONS.map(definition => [definition.name, definition]));
 

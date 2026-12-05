@@ -7,6 +7,7 @@
  * @structure companyMethods — CRUD + slug resolution
  * @usage merged onto SqliteStorage.prototype in ../index.ts
  * @version-history
+ *   v1.2.0 — 2026-12-05 — peppolId (schema.ts safeAddColumn): the company's Peppol participant id.
  *   v1.1.0 — 2026-10-18 — frontPageAccess (schema.ts safeAddColumn): who may open the front page (V3.10).
  *   v1.0.0 — 2026-08-07 — Company registry + co origin.
  */
@@ -43,6 +44,7 @@ function toCompany(r: Row): CompanyRecord {
     bic: s('bic'),
     einvoiceAddress: s('einvoiceAddress'),
     einvoiceOperator: s('einvoiceOperator'),
+    peppolId: s('peppolId'),
     status: r.status as CompanyStatus,
     createdAt: r.createdAt as string,
     updatedAt: r.updatedAt as string,
@@ -65,15 +67,15 @@ export const companyMethods: CompanyRepository & ThisType<SqliteStorage> = {
         id, slug, ownerGhii, name, description, organismId, frontPageKind, frontPageTarget,
         businessId, vatId, streetAddress, postalCode, city, country, email, phone,
         iban, bic, einvoiceAddress, einvoiceOperator, status, createdAt, updatedAt, descriptionProvenanceId,
-        frontPageAccess
-      ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+        frontPageAccess, peppolId
+      ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
     `).run(
       row.id, row.slug, row.ownerGhii, row.name, row.description, row.organismId,
       row.frontPage.kind, row.frontPage.target,
       row.businessId, row.vatId, row.streetAddress, row.postalCode, row.city, row.country,
       row.email, row.phone, row.iban, row.bic, row.einvoiceAddress, row.einvoiceOperator,
       row.status, row.createdAt, row.updatedAt, row.descriptionProvenanceId,
-      row.frontPageAccess ?? null,
+      row.frontPageAccess ?? null, row.peppolId ?? null,
     );
   },
 
@@ -108,13 +110,13 @@ export const companyMethods: CompanyRepository & ThisType<SqliteStorage> = {
         slug = ?, name = ?, description = ?, organismId = ?, frontPageKind = ?, frontPageTarget = ?,
         businessId = ?, vatId = ?, streetAddress = ?, postalCode = ?, city = ?, country = ?,
         email = ?, phone = ?, iban = ?, bic = ?, einvoiceAddress = ?, einvoiceOperator = ?,
-        status = ?, updatedAt = ?, descriptionProvenanceId = ?, frontPageAccess = ?
+        status = ?, updatedAt = ?, descriptionProvenanceId = ?, frontPageAccess = ?, peppolId = ?
       WHERE id = ?
     `).run(
       row.slug, row.name, row.description, row.organismId, row.frontPage.kind, row.frontPage.target,
       row.businessId, row.vatId, row.streetAddress, row.postalCode, row.city, row.country,
       row.email, row.phone, row.iban, row.bic, row.einvoiceAddress, row.einvoiceOperator,
-      row.status, row.updatedAt, row.descriptionProvenanceId, row.frontPageAccess ?? null, row.id,
+      row.status, row.updatedAt, row.descriptionProvenanceId, row.frontPageAccess ?? null, row.peppolId ?? null, row.id,
     );
   },
 

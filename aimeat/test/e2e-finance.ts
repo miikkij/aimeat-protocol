@@ -9,6 +9,9 @@
  *   per-seller Stripe webhook (signature check, idempotent redelivery, invoice
  *   matching via metadata.aimeat_reference, payout as a transfer voucher).
  * @version-history
+ *   2026-12-05 — Case 29: an e-invoice send without the buyer's address is refused while the invoice is
+ *     still a draft, and goes out once the address is added with PATCH. The case asserted that the
+ *     invoice stayed 'sent': the source was wrong (NextGen 2026-12 #5).
  *   2026-11-15 — Audit M227, L057: an agent holding finance:write is refused the accountant and
  *     fiscal-year-lock routes by the owner-role gate; a correctly signed stale webhook is refused.
  *   2026-10-16 — Case 22 also finds the refused delivery in the refusal log (QA audit E2-08).
@@ -491,12 +494,23 @@ await test('29. finvoice delivery without an e-invoice address is refused (422)'
   });
   assert(sent.status === 422 && sent.body.error?.code === 'MISSING_EINVOICE_ADDRESS',
     `expected 422 MISSING_EINVOICE_ADDRESS, got ${sent.status} ${JSON.stringify(sent.body.error)}`);
-  // The transition stood (number claimed, document exists) — only the delivery leg failed,
-  // and the retry door works once the address is there.
+  // The refusal comes before the number is claimed, so the invoice is still a draft and the
+  // address can be added. Until 2026-12-05 this test asserted the opposite ('sent'): the source
+  // claimed the number first, which left a sent invoice that cannot be changed and so could never
+  // go out as an e-invoice (NextGen 2026-12 #5, services/finance/invoice-requests.ts sendInvoice).
   const inv = await json(`/v1/finance/invoices/${draft.body.data.invoice.id}`, { headers: authed(A.token) });
-  assert(inv.body.data.invoice.status === 'sent', 'invoice should remain sent (retryable delivery)');
+  assert(inv.body.data.invoice.status === 'draft' && inv.body.data.invoice.invoiceNumber === null, 'the refused invoice should still be a draft with no number');
   const retry = await json(`/v1/finance/invoices/${draft.body.data.invoice.id}/deliver-finvoice`, { method: 'POST', headers: authed(A.token) });
-  assert(retry.status === 422, 'retry without address should still be 422');
+  assert(retry.status === 409 && retry.body.error?.code === 'NOT_SENT', `delivering a draft should be 409 NOT_SENT, got ${retry.status}`);
+  // With the address on the draft, the same send goes out.
+  const fixed = await json(`/v1/finance/invoices/${draft.body.data.invoice.id}`, {
+    method: 'PATCH', headers: authed(A.token), body: JSON.stringify({ buyer: { name: 'Ostaja Oy', einvoiceAddress: '003776543219' } }),
+  });
+  assert(fixed.status === 200, `PATCH of the draft failed: ${fixed.status} ${JSON.stringify(fixed.body)}`);
+  const again = await json(`/v1/finance/invoices/${draft.body.data.invoice.id}/send`, {
+    method: 'POST', headers: authed(A.token), body: JSON.stringify({ delivery_method: 'finvoice' }),
+  });
+  assert(again.status === 200 && again.body.data.invoice.operatorMessageId, `the send after the address was added failed: ${again.status}`);
 });
 
 console.log('\nPhase 6 — accountant role (read-only cross-owner grant)');

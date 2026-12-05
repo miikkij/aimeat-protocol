@@ -144,6 +144,7 @@
     "0140_app_domains.sql": "2d2557bb3f38e60ffbcd2ba89f55a69855e520fd383dbaf139b599c669efda47",
     "0141_peer_pq_key_pin.sql": "9c2457f7d46b155d10ba4ca5eb5837bf0e692e9a0c33c5fd3b3e8a736edb4f60",
     "0142_agent_pq_key_pin.sql": "f493321da60ae074c552879198b4ec79157d490db4ac4292d9b6c444c4c3be2d",
-    "0143_package_distribution.sql": "42ff36cbda33e7d793bbfc470e42acd1539469ed119830c555ddd33e0d6664d8"
+    "0143_package_distribution.sql": "42ff36cbda33e7d793bbfc470e42acd1539469ed119830c555ddd33e0d6664d8",
+    "0144_company_peppol_id.sql": "909f20e077729f4b54b099833ccc7ad3436b878fbe7a30f078780696b68f95e8"
   }
 }

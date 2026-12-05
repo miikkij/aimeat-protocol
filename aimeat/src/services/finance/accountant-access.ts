@@ -19,6 +19,7 @@
  *   resolveFinanceOwner · removeAccountantEverywhere
  * @usage const owner = await resolveFinanceOwner(config, storage, req);
  * @version-history
+ *   v1.4.0 — 2026-12-05 — financeReadOwner: resolveFinanceOwner's decision from values, for the MCP tools.
  *   v1.3.0 — 2026-10-29 — uncertainAccountantEntries names the entries without a grant time whose holder
  *     the estimate cannot place, and confirmAccountantEntry dates one and records it as confirmed
  *     (`confirmedAt`) when the client allows it (accountant-grant-ask.ts; secaudit2026oct26 round 8c).
@@ -196,8 +197,15 @@ export async function listClients(storage: Storage, accountantGhii: string): Pro
  * the caller's own; with it, the authoritative grant list decides — 403 otherwise.
  */
 export async function resolveFinanceOwner(config: AimeatConfig, storage: Storage, req: Request): Promise<string> {
-  const callerGhii = `${req.auth!.owner}@${config.nodeId}`;
-  const ownerParam = typeof req.query.owner === 'string' ? req.query.owner.trim() : '';
+  return financeReadOwner(config, storage, `${req.auth!.owner}@${config.nodeId}`, req.query.owner);
+}
+
+/**
+ * The same decision from values, for a caller that has no request (the MCP tools): `callerGhii` is
+ * the account the caller acts in, `owner` the client whose books an accountant asks for, or nothing.
+ */
+export async function financeReadOwner(config: AimeatConfig, storage: Storage, callerGhii: string, owner: unknown): Promise<string> {
+  const ownerParam = typeof owner === 'string' ? owner.trim() : '';
   if (!ownerParam || `${ownerParam}@${config.nodeId}` === callerGhii) return callerGhii;
   if (!NAME_RE.test(ownerParam)) throw new FinanceError('INVALID_OWNER', 400, 'owner must be a local owner name');
   const targetGhii = `${ownerParam}@${config.nodeId}`;

@@ -29,6 +29,7 @@
  * @usage import type { InvoiceRecord, ... } from '../models/finance-schemas.js';
  *
  * @version-history
+ *   2026-12-05 — InvoiceParty.peppolId: the party's Peppol participant id (NextGen 2026-12 #5).
  *   2026-11-19 — VoucherRecord.paymentMethod (cash, card, transfer, other): the bookkeeping can tell a cash
  *     payment from others, which AMLR 2024/1624 art. 80 limits (migration 0133).
  *   v1.1.0 — 2026-10-11 — VoucherSource drops 'morsel': a morsel is pacing, never a booking.
@@ -76,6 +77,8 @@ export interface InvoiceParty {
   einvoiceAddress?: string;
   /** E-invoice operator id (välittäjätunnus), e.g. "003721291126" (Maventa). */
   einvoiceOperator?: string;
+  /** Peppol participant id: scheme, colon, identifier, e.g. "0216:003733235535" (utils/peppol-id.ts). */
+  peppolId?: string;
   /** Seller bank account for payment (IBAN) — seller side only. */
   iban?: string;
   bic?: string;

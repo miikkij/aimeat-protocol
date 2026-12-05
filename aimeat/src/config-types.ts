@@ -649,10 +649,16 @@ export interface AimeatConfig extends AiCapabilityConfig, SecurityDoorConfig, Se
   emailRateLimitMin: number;
   /** Outbound door: max sent messages per owner per rolling 24 h (AIMEAT_OUTBOUND_DAILY_LIMIT, default 200). */
   outboundDailyLimit: number;
-  /** E-invoice operator adapter: '' = disabled (safe default), 'mock' = test double, 'rest' = generic gateway. */
+  /** E-invoice operator adapter: '' = disabled (safe default), 'mock' = test double, 'rest' = generic gateway, 'maventa' = Maventa. */
   finvoiceOperator: string;
+  /** rest: the gateway's address. maventa: the API address when it is not production (the test environment). */
   finvoiceOperatorUrl: string | null;
+  /** rest: the gateway's bearer key. maventa: the user API key of the node's Maventa account. */
   finvoiceOperatorApiKey: string | null;
+  /** maventa: the company UUID of the node's Maventa account (AIMEAT_FINVOICE_MAVENTA_COMPANY_ID). */
+  finvoiceMaventaCompanyId: string | null;
+  /** maventa: the vendor API key Maventa issued to the software partner (AIMEAT_FINVOICE_MAVENTA_VENDOR_KEY). */
+  finvoiceMaventaVendorKey: string | null;
 
   // EUDIW / Identity Verification (Phase 3.3)
   eudiwEnabled: boolean;

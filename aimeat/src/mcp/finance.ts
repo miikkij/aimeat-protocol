@@ -1,0 +1,205 @@
+/**
+ * @file src/mcp/finance.ts
+ * @author Jouni Miikki
+ * SPDX-License-Identifier: MIT
+ * @description The node MCP surface for bookkeeping: aimeat_finance_invoice and aimeat_finance_report.
+ *   Each action calls the same service function its REST route calls (routes/finance.ts,
+ *   routes/finance-ledger.ts), so the body check, the seller and buyer resolution, the lifecycle
+ *   rules and the accountant grant exist once. Nothing is decided here except the permission word,
+ *   which the route asks through requireScope and this surface asks through the action table
+ *   (tool-catalog/action-scopes.ts) at call time.
+ *
+ *   Identity: the books belong to the account the session acts in (caller().ownerGhii), never to an
+ *   id the caller sends. A read may name a client (`owner`) only when that client granted the caller
+ *   the accountant role (services/finance/accountant-access.ts). Absent and not-yours answer the same.
+ * @structure registerFinanceTools(mcp, storage, config, caller)
+ * @usage registerFinanceTools(mcp, storage, config, caller);   // mcp/register-all.ts
+ * @version-history
+ *   v1.0.0 — 2026-12-05 — Initial (NextGen 2026-12 #5, wish-peppol-verkkolasku-chatista).
+ */
+import type { McpServer } from '@modelcontextprotocol/server';
+import type { AimeatConfig } from '../config.js';
+import type { Storage } from '../storage/interface.js';
+import type { CallerContext } from '../services/caller-context.js';
+import { annotationsFor } from './annotations.js';
+import { descriptionFor } from '../tool-catalog/shape.js';
+import { zodShapeFor } from '../tool-catalog/zod-shape.js';
+import { requiredScopeForAction } from '../tool-catalog/action-scopes.js';
+import { FINANCE_INVOICE_ACTION_NAMES, FINANCE_REPORT_NAMES } from '../tool-catalog/definitions/finance.js';
+import { toolError } from './tool-error.js';
+import { withCaughtError } from './tool-fault.js';
+import { scopeDeniedText } from './scope-denied-answer.js';
+import { emitChange } from '../services/event-bus.js';
+import { FinanceError } from '../services/finance/errors.js';
+import { CompanyError } from '../services/company/company-service.js';
+import { createCreditNote, deleteDraft } from '../services/finance/invoice-service.js';
+import {
+  draftInvoice, patchDraft, listInvoicePage, readInvoice, sendInvoice, payInvoice, deliverInvoice,
+  refreshInvoiceDelivery, deliveryOptions,
+} from '../services/finance/invoice-requests.js';
+import { findBuyers } from '../services/finance/buyer-lookup.js';
+import { financeReadOwner } from '../services/finance/accountant-access.js';
+import { resolveCompanyScope } from '../services/finance/company-scope.js';
+import { listVoucherPage, readVoucher, vatCodesFor } from '../services/finance/ledger-reads.js';
+import { vatPeriodReport } from '../services/finance/vat-report.js';
+import { pnlReport } from '../services/finance/pnl.js';
+
+const ok = (value: unknown) => ({ content: [{ type: 'text' as const, text: JSON.stringify(value) }] });
+const str = (v: unknown): string => (typeof v === 'string' ? v : '');
+
+/** The draft body POST and PATCH /v1/finance/invoices take, from the tool's input: only the fields sent. */
+function draftBody(a: Record<string, unknown>): Record<string, unknown> {
+  const body: Record<string, unknown> = {};
+  for (const key of ['company_id', 'seller', 'buyer', 'buyer_name', 'lines', 'payment_terms_days', 'notes'] as const) {
+    if (a[key] !== undefined) body[key] = a[key];
+  }
+  return body;
+}
+
+/** The send body POST /v1/finance/invoices/:id/send takes, from the tool's input. */
+function sendBody(a: Record<string, unknown>): Record<string, unknown> {
+  return {
+    ...(a.delivery_method !== undefined ? { delivery_method: a.delivery_method } : {}),
+    ...(a.reference_style !== undefined ? { reference_style: a.reference_style } : {}),
+  };
+}
+
+export function registerFinanceTools(mcp: McpServer, storage: Storage, config: AimeatConfig, caller: () => CallerContext): void {
+  const deps = { storage, config };
+
+  /** The session's permission word for one call: null when held, else the SCOPE_DENIED answer. */
+  const denied = (tool: string, c: CallerContext, word: string | null) => (word && !c.has(word)
+    ? { content: [{ type: 'text' as const, text: scopeDeniedText(tool, [word], { baseUrl: config.baseUrl, agentGaii: c.principal }) }], isError: true as const }
+    : null);
+
+  /** A service refusal is the REST route's code; anything else is a fault the wrapper judges. */
+  const failed = (err: unknown) => {
+    if (err instanceof FinanceError || err instanceof CompanyError) return toolError(err.code, err.message);
+    return withCaughtError(toolError('FINANCE_ERROR', err instanceof Error ? err.message : String(err)), err);
+  };
+
+  mcp.registerTool('aimeat_finance_invoice', {
+    description: descriptionFor('aimeat_finance_invoice'),
+    inputSchema: zodShapeFor('aimeat_finance_invoice'),
+    annotations: annotationsFor('aimeat_finance_invoice'),
+  }, async (args) => {
+    const a = args as Record<string, unknown>;
+    const action = str(a.action);
+    if (!(FINANCE_INVOICE_ACTION_NAMES as readonly string[]).includes(action)) {
+      return toolError('INVALID_INPUT', `action is one of ${FINANCE_INVOICE_ACTION_NAMES.join(', ')}.`);
+    }
+    const c = caller();
+    const refusal = denied('aimeat_finance_invoice', c, requiredScopeForAction('aimeat_finance_invoice', action));
+    if (refusal) return refusal;
+    const owner = c.ownerGhii;
+    // A buyer_name lookup reads the contacts only for a caller that may read them (GET /v1/contacts asks contacts:read).
+    const reach = { contacts: c.has('contacts:read') };
+    const id = str(a.id);
+    try {
+      if (action === 'buyers') {
+        return ok(await findBuyers(storage, owner, str(a.q).slice(0, 140), reach));
+      }
+      if (action === 'list') {
+        const books = await financeReadOwner(config, storage, owner, a.owner);
+        return ok(await listInvoicePage(storage, books, {
+          page: a.page, per_page: a.per_page, status: a.status, type: a.type, from: a.from, to: a.to,
+          company: a.company_id, view: 'summary',
+        }));
+      }
+      if (action === 'draft') {
+        // POST /v1/finance/invoices. `send` rides along only when the caller asked to send in this call.
+        const body = draftBody(a);
+        if (a.send_now === true) body.send = sendBody(a);
+        const answer = await draftInvoice(deps, owner, body, reach);
+        emitChange('finance', owner);
+        return ok(answer);
+      }
+      if (!id) return toolError('INVALID_INPUT', `action "${action}" names the invoice with id.`);
+      switch (action) {
+        case 'get': return ok(await readInvoice(deps, await financeReadOwner(config, storage, owner, a.owner), id));
+        case 'update': {
+          const answer = await patchDraft(deps, owner, id, draftBody(a), reach);
+          emitChange('finance', owner);
+          return ok(answer);
+        }
+        case 'delete': {
+          await deleteDraft(storage, owner, id);
+          emitChange('finance', owner);
+          return ok({ removed: id });
+        }
+        case 'send': {
+          try {
+            const answer = await sendInvoice(deps, owner, id, sendBody(a));
+            emitChange('finance', owner);
+            return ok(answer);
+          } catch (err) {
+            // A refused submission left a sent invoice: the pages that list invoices read it again.
+            if (err instanceof FinanceError && err.statusCode !== 400 && err.statusCode !== 404) emitChange('finance', owner);
+            throw err;
+          }
+        }
+        case 'deliver': {
+          const answer = await deliverInvoice(deps, owner, id);
+          emitChange('finance', owner);
+          return ok(answer);
+        }
+        case 'delivery_status': {
+          const answer = await refreshInvoiceDelivery(deps, owner, id);
+          emitChange('finance', owner);
+          return ok(answer);
+        }
+        case 'mark_paid': {
+          const answer = await payInvoice(deps, owner, id, a.paid_at !== undefined ? { paid_at: a.paid_at } : {});
+          emitChange('finance', owner);
+          return ok(answer);
+        }
+        default: {
+          // credit_note: POST /v1/finance/invoices/:id/credit-note.
+          const invoice = await createCreditNote(storage, owner, id);
+          emitChange('finance', owner);
+          return ok({ invoice, delivery: deliveryOptions(config, invoice) });
+        }
+      }
+    } catch (err) {
+      return failed(err);
+    }
+  });
+
+  mcp.registerTool('aimeat_finance_report', {
+    description: descriptionFor('aimeat_finance_report'),
+    inputSchema: zodShapeFor('aimeat_finance_report'),
+    annotations: annotationsFor('aimeat_finance_report'),
+  }, async (args) => {
+    const a = args as Record<string, unknown>;
+    const report = str(a.report);
+    if (!(FINANCE_REPORT_NAMES as readonly string[]).includes(report)) {
+      return toolError('INVALID_INPUT', `report is one of ${FINANCE_REPORT_NAMES.join(', ')}.`);
+    }
+    const c = caller();
+    // The catalog scope is the read word, and the tool is offered on it; asked again here because a
+    // node in warn-only scope mode (config.mcpEnforceScopes=false) registers every tool regardless.
+    const refusal = denied('aimeat_finance_report', c, 'finance:read');
+    if (refusal) return refusal;
+    try {
+      if (report === 'vat_codes') return ok(await vatCodesFor(storage, { date: a.date }));
+      const books = await financeReadOwner(config, storage, c.ownerGhii, a.owner);
+      if (report === 'voucher') {
+        if (!str(a.id)) return toolError('INVALID_INPUT', 'report "voucher" names the voucher with id.');
+        return ok({ voucher: await readVoucher(storage, books, str(a.id)) });
+      }
+      if (report === 'vouchers') {
+        return ok(await listVoucherPage(storage, books, {
+          page: a.page, per_page: a.per_page, company: a.company_id, source: a.source, direction: a.direction, from: a.from, to: a.to,
+        }));
+      }
+      // vat and pnl: GET /v1/finance/vat-report and /v1/finance/pnl. The period is months, and `to` defaults to `from`.
+      const from = str(a.from);
+      if (!from) return toolError('INVALID_PERIOD', 'from (yyyy-mm) is required');
+      const to = str(a.to) || from;
+      const scope = await resolveCompanyScope(storage, books, a.company_id);
+      return ok({ report: report === 'vat' ? await vatPeriodReport(storage, books, from, to, scope) : await pnlReport(storage, books, from, to, scope) });
+    } catch (err) {
+      return failed(err);
+    }
+  });
+}

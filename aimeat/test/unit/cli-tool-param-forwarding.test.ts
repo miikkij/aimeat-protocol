@@ -26,6 +26,8 @@
  *   on the fleet door with this suite green.
  * @usage pnpm test -- cli-tool-param-forwarding
  * @version-history
+ *   2026-12-05 — aimeat_finance_invoice and aimeat_finance_report: the parameters of the actions the probe does not hold
+ *     are measured per action in finance-dispatch.test.ts.
  *   2026-12-01 — aimeat_admin_domain_decide is probed with decision 'decline', the branch that carries `note`.
  *   2026-11-28 — aimeat_package_entitlements is probed with group_id and node_id held, which the schema no
  *     longer requires since action 'rebind' needs no group (secaudit2026nov26).
@@ -298,6 +300,15 @@ const UNREACHABLE: Record<string, Record<string, string>> = {
             + 'The list branch is measured in test/unit/dataspace-dispatch.test.ts.',
         waiting: 'Same condition and the same test.',
         auto_agree: "Conditional, not dropped: it rides only on action='settings' with a package; measured in test/unit/dataspace-dispatch.test.ts.",
+    },
+    aimeat_finance_invoice: Object.fromEntries(
+        ['id', 'delivery_method', 'reference_style', 'paid_at', 'q', 'status', 'type', 'from', 'to', 'owner', 'page', 'per_page'].map(p => [p,
+            "Conditional, not dropped: each belongs to one or a few actions (id to every action on one invoice, the list filters to 'list', "
+            + "q to 'buyers', paid_at to 'mark_paid', delivery_method and reference_style to 'send' and to 'draft' with send_now), and the probe holds "
+            + "`action` at its enum sentinel 'draft'. Every action forwards its parameters, measured per action in test/unit/finance-dispatch.test.ts."])),
+    aimeat_finance_report: {
+        id: "Conditional, not dropped: it names the voucher of report='voucher', and the probe holds `report` at its enum sentinel 'vouchers'. Measured in test/unit/finance-dispatch.test.ts.",
+        date: "Conditional, not dropped: it rides only on report='vat_codes'. The same test.",
     },
 };
 

@@ -9,6 +9,8 @@
  *   sentence and a code; the detail goes to the log, redacted. A card refusal, whose text Stripe writes
  *   for the buyer, still reaches the buyer. Secrets audit 2026-10-09, 07-side-channels d5.
  * @version-history
+ *   v1.1.0 — 2026-12-05 — The Maventa adapter: a refused sign-in and an answer without a token keep the
+ *     account's key and Maventa's words out of the sender's answer (NextGen 2026-12 #5).
  *   v1.0.0 — 2026-10-09 — Initial (secrets audit, finding d5).
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
@@ -94,5 +96,44 @@ describe('e-invoicing operator error text and the invoice sender', () => {
     const err = await getFinvoiceOperator(config)!.submit(invoice, '<xml/>').catch((e: Error) => e) as Error & { code: string };
     expect(err.code).toBe('OPERATOR_PROTOCOL');
     expect(err.message).not.toContain(CANARY);
+  });
+});
+
+describe('the Maventa adapter and the invoice sender', () => {
+  const config = {
+    finvoiceOperator: 'maventa', finvoiceOperatorUrl: 'https://maventa.example', finvoiceOperatorApiKey: CANARY,
+    finvoiceMaventaCompanyId: 'company-uuid', finvoiceMaventaVendorKey: `vendor-${CANARY}`,
+  } as unknown as AimeatConfig;
+  const invoice = { id: 'inv1', invoiceNumber: '2026-1', buyer: { einvoiceAddress: '003734782098' } } as unknown as InvoiceRecord;
+
+  it('is not offered until the company id, the user key and the vendor key are all set', () => {
+    expect(getFinvoiceOperator({ ...config, finvoiceMaventaVendorKey: null } as AimeatConfig)).toBeNull();
+    expect(getFinvoiceOperator({ ...config, finvoiceMaventaCompanyId: null } as AimeatConfig)).toBeNull();
+    expect(getFinvoiceOperator({ ...config, finvoiceOperatorApiKey: null } as AimeatConfig)).toBeNull();
+    expect(getFinvoiceOperator(config)!.id).toBe('maventa');
+  });
+
+  it('a refused sign-in that echoes the secret does not hand it to the sender', async () => {
+    fetchAnswer.status = 401;
+    fetchAnswer.body = `{"code":"invalid_client","message":"bad client_secret ${CANARY}","details":[]}`;
+    const err = await getFinvoiceOperator(config)!.submit(invoice, '<xml/>').catch((e: Error) => e) as Error & { code: string };
+    expect(err.code).toBe('OPERATOR_AUTH_FAILED');
+    expect(err.message).not.toContain(CANARY);
+    expect(err.message).not.toContain('invalid_client');
+  });
+
+  it('a sign-in answer without a token does not hand its body to the sender', async () => {
+    fetchAnswer.status = 200;
+    fetchAnswer.body = `{"echo":"${CANARY}"}`;
+    const err = await getFinvoiceOperator(config)!.submit(invoice, '<xml/>').catch((e: Error) => e) as Error & { code: string };
+    expect(err.code).toBe('OPERATOR_PROTOCOL');
+    expect(err.message).not.toContain(CANARY);
+  });
+
+  it('a status read that cannot sign in is refused, not read as delivered', async () => {
+    fetchAnswer.status = 500;
+    fetchAnswer.body = 'down';
+    const err = await getFinvoiceOperator(config)!.status('mav-1').catch((e: Error) => e) as Error & { code: string };
+    expect(err.code).toBe('OPERATOR_AUTH_FAILED');
   });
 });

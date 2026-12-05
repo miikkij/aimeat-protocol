@@ -11,22 +11,28 @@
  *   skill at all (docs audit 2026-10-11, gap 4: group 15 of the feature list, MISSING). An AI that
  *   read the feature list knew the feature existed and had nothing to act on.
  *
- *   WHAT IS TRUE TODAY, AND SAID SO. The finance routes have no MCP tool, so an AI over MCP cannot
- *   reach them; only an agent holding a token with finance:read or finance:write and an HTTP client
- *   can (wish-bookkeeping-has-no-mcp-tool-a-person-s-ai-over-mcp-cannot-cr). The company tools and
- *   the data package tools are MCP tools. The skill says which is which. Currency is euro only and
- *   the VAT codes are Finland's, both from the code.
+ *   WHAT IS TRUE TODAY, AND SAID SO. Invoices and the reports are MCP tools since 2026-12-05
+ *   (aimeat_finance_invoice, aimeat_finance_report; tool-catalog/definitions/finance.ts). Booking a
+ *   receipt, reversing a voucher, fiscal years, the exports and the accountant grant are still REST
+ *   only, and the skill says which is which. Currency is euro only and the VAT codes are Finland's,
+ *   both from the code. The Maventa adapter has not been tried against the real service, and the skill
+ *   does not promise an operator: the node's operator sets one.
  *
  *   WHAT IT MUST AGREE WITH. routes/finance.ts and services/finance/invoice-service.ts (invoice body,
  *   statuses, numbering, sending, mark paid, credit note), routes/finance-ledger.ts and
  *   services/finance/vouchers.ts (vouchers, reversal, fiscal years, reports, exports, accountants),
  *   services/finance/vat-codes.ts (the VAT codes), services/finance/finvoice-operator.ts (e-invoice
- *   delivery), routes/outbound.ts (emailing an invoice), routes/commerce-webhooks.ts (Stripe marks an
+ *   delivery), services/finance/invoice-requests.ts and buyer-lookup.ts (the draft body, buyer_name,
+ *   delivery), tool-catalog/definitions/finance.ts (the tools' actions), routes/outbound.ts (emailing an invoice), routes/commerce-webhooks.ts (Stripe marks an
  *   invoice paid), tool-catalog/definitions/companies.ts, routes/odata.ts and
  *   services/datapackage/odata.ts (the feed and its query options).
  * @structure BOOKKEEPING_SKILL_ENTRY
  * @usage import { BOOKKEEPING_SKILL_ENTRY } from './builtin-skills.bookkeeping.js';
  * @version-history
+ *   2026-12-05 — Invoices and the reports are reached with aimeat_finance_invoice and aimeat_finance_report:
+ *     the opening section and sections 1, 2 and 4 name the tools, the buyer found by name, the Peppol
+ *     id, what `delivery` says, and that an e-invoice that cannot be delivered stays a draft
+ *     (NextGen 2026-12 #5, wish-peppol-verkkolasku-chatista).
  *   2026-11-19 — Section 3: a voucher takes payment_method, and a cash payment over 10 000 euros is named (AMLR art. 80).
  *   2026-11-01 — Section 5: a package offered to a data space over the Dataspace Protocol, the requests
  *     and agreements through aimeat_dataspace (plan D8; routes/odata.ts reads the transfer token).
@@ -53,7 +59,7 @@ export const BOOKKEEPING_SKILL_ENTRY: BuiltinSkillEntry = {
   visibility: 'public',
   skillMd: `---
 name: aimeat-bookkeeping
-description: How to help a person keep the books of a small business on their AIMEAT node. Invoices from draft to sent to paid (numbering, the payment reference, e-invoice, PDF, email, credit notes), the voucher journal (receipts, corrections by reversal, fiscal years and locking), the VAT report and profit and loss, exports for an accountant and giving an accountant read access, the company an invoice is sent as, Stripe payments marking an invoice paid, and publishing open data as a data package with an OData feed. Says what an AI over MCP can and cannot reach today. Use when a person says "send an invoice", "book this receipt", "what is my VAT for the quarter", "give my accountant access", "export the books", or "publish this data so Excel can read it".
+description: How to help a person keep the books of a small business on their AIMEAT node. Invoices from draft to sent to paid with aimeat_finance_invoice (finding the buyer by name, numbering, the payment reference, e-invoice and Peppol, PDF, email, credit notes), the VAT report, profit and loss and the voucher journal with aimeat_finance_report, receipts and corrections by reversal, fiscal years and locking, exports for an accountant and giving an accountant read access, the company an invoice is sent as, Stripe payments marking an invoice paid, and publishing open data as a data package with an OData feed. Says which parts are tools and which are REST only. Use when a person says "invoice Virtanen for 12 hours", "send an invoice", "has Virtanen paid", "book this receipt", "what is my VAT for the quarter", "give my accountant access", "export the books", or "publish this data so Excel can read it".
 license: MIT
 metadata:
   audience: agent
@@ -68,58 +74,87 @@ exports are files any bookkeeping program reads.
 
 ## Before you start: can you reach it?
 
-- **Invoices, vouchers, VAT, profit and loss, exports and accountants are REST routes under
-  \`/v1/finance/\` and have no MCP tool today.** An agent that holds a token with \`finance:read\` (read
-  the books) or \`finance:write\` (create, send and book) and can make HTTP calls uses them as below. An
-  AI connected only over MCP cannot: say so plainly, and offer what it can do (the company record, a
-  data package, drafting the invoice text for the person to enter).
+- **Invoices are a tool: \`aimeat_finance_invoice\`.** Its actions are \`buyers\`, \`draft\`, \`update\`,
+  \`delete\`, \`send\`, \`deliver\`, \`delivery_status\`, \`mark_paid\`, \`credit_note\`, \`list\` and \`get\`.
+  Reading needs \`finance:read\`, everything else \`finance:write\`.
+- **The reports are a tool: \`aimeat_finance_report\`** (\`finance:read\`): \`vat\`, \`pnl\`, \`vouchers\`,
+  \`voucher\` and \`vat_codes\`.
+- **Still REST only**, under \`/v1/finance/\`: booking a receipt voucher, reversing a voucher, fiscal
+  years and locking, the file exports and the accountant grant. An agent that holds a token and can
+  make HTTP calls uses them as below. An AI connected only over MCP cannot: say so plainly, and tell
+  the person where they do it (the P&L page, \`/v1/profile?tab=pnl\`).
 - **Companies** (\`aimeat_company_*\`) and **data packages** (\`aimeat_datapackage_*\`) are MCP tools.
+- When a tool answers that a permission is missing, give the person the address in the answer; they
+  allow it with one press.
 - The books belong to the person behind the session: the person, their agents and their apps with a
   finance grant see the same books, and nobody else does. An invoice that is not theirs answers 404.
 - **Euro only.** Another currency is refused (422 \`UNSUPPORTED_CURRENCY\`). The VAT codes are
-  Finland's: read them with \`GET /v1/finance/vat-codes\` (\`?date=\` gives the codes valid that day).
+  Finland's: read them with \`aimeat_finance_report\` report \`vat_codes\` (\`date\` gives the codes
+  valid that day).
 
 ## 1. The company an invoice is sent as
 
 A person who sends invoices as a company registers it once: \`aimeat_company_create\` with \`name\` and
 the legal identity (\`business_id\`, \`vat_id\`, address, \`email\`, \`iban\`, \`bic\`,
-\`einvoice_address\`, \`einvoice_operator\`). \`aimeat_company_update\` changes it,
+\`einvoice_address\`, \`einvoice_operator\`, and \`peppol_id\`: the company's Peppol id, for a Finnish
+company \`0216:\` and its OVT code, e.g. \`0216:003712345671\`). \`aimeat_company_update\` changes it,
 \`aimeat_company_list\` lists them. An invoice drafted with \`company_id\` takes the seller's details
-from that record; a \`seller\` block in the draft wins over it.
+from that record; a \`seller\` block in the draft wins over it. Write only details the person stated:
+these are printed on every invoice.
 
 ## 2. An invoice, from draft to paid
 
-1. **Draft:** \`POST /v1/finance/invoices\` with \`buyer\` (name, and the identity and address fields
-   the buyer needs), \`lines\` (each: \`description\`, \`quantityMilli\` in thousandths, \`unit\`,
-   \`unitPriceMinor\` in cents, \`vatCodeId\`), \`company_id\` or \`seller\`, and optionally
-   \`payment_terms_days\` and \`notes\`. **The node computes every amount**; never send totals. A draft
-   can be changed (\`PUT\`) or deleted; nothing after it can.
-2. **Show the draft to the person** with the totals the node computed, and wait for their yes.
-3. **Send:** \`POST /v1/finance/invoices/{id}/send\` with \`delivery_method\`:
-   - \`finvoice\`: delivered as an e-invoice through the node's e-invoice operator. A node without one
-     answers 503 \`FINVOICE_OPERATOR_NOT_CONFIGURED\`; that is the operator's setting. A failed
-     delivery is retried with \`POST .../deliver-finvoice\`, and \`POST .../refresh-delivery\` asks the
-     operator for its status.
-   - \`email\`: records the method; the mail itself is sent with \`POST /v1/outbound/send\` and the
+All of this is \`aimeat_finance_invoice\`; the action is named at each step.
+
+1. **Find the buyer.** When the person names the buyer ("invoice Virtanen"), \`buyers\` with \`q\`
+   looks among their earlier invoices, and among their contacts when you may read contacts. One
+   match: use its \`party\`, or pass \`buyer_name\` to the draft. Several (\`BUYER_AMBIGUOUS\`): ask
+   which one. None (\`BUYER_NOT_FOUND\`): ask for the buyer's details and send them as \`buyer\`.
+   \`has_einvoice_address: false\` means the buyer cannot get an e-invoice yet: say so, and ask for
+   their e-invoice address and operator, or their Peppol id (\`peppolId\`).
+2. **Draft:** action \`draft\` with \`company_id\` (or \`seller\`), \`buyer\` or \`buyer_name\`, and
+   \`lines\` (each: \`description\`, \`quantityMilli\` in thousandths, so 12 hours is 12000, \`unit\`,
+   \`unitPriceMinor\` in cents without VAT, \`vatCodeId\`), and optionally \`payment_terms_days\` and
+   \`notes\`. **The node computes every amount**; never send totals. \`update\` changes the fields you
+   send on a draft and \`delete\` removes one; nothing after the draft can be changed.
+3. **Show the draft to the person** with the totals the node computed, and wait for their yes. The
+   answer's \`delivery\` says which ways of sending would work now and why one would not: tell the
+   person when the e-invoice is not possible, in their words, before they choose.
+4. **Send:** action \`send\` with \`delivery_method\`:
+   - \`finvoice\`: delivered as an e-invoice through the node's e-invoice operator, over the Peppol
+     network when the buyer has a Peppol id. When it cannot be delivered the send is refused and
+     the invoice stays a draft: \`FINVOICE_OPERATOR_NOT_CONFIGURED\` means this server has no
+     e-invoice operator, which the person who runs the server sets, so offer email instead;
+     \`MISSING_EINVOICE_ADDRESS\` means the buyer's address is missing, so add it with \`update\`.
+     When the operator refuses a submission the invoice is already sent: \`deliver\` submits it
+     again, and \`delivery_status\` asks the operator how the delivery went.
+   - \`email\`: records the method; the mail itself is sent with \`aimeat_mail_send\` and the
      \`invoice_id\` (needs \`outbound:send\`), which attaches the PDF and the e-invoice file.
-   - \`manual\`: the person delivers it themselves (\`GET .../pdf\` gives the PDF).
+   - \`manual\`: the person delivers it themselves (\`GET /v1/finance/invoices/{id}/pdf\` is the PDF).
    Sending gives the invoice its number and payment reference (\`reference_style\`: \`fi\`, the
    default, or \`rf\` for the international form), takes the VAT rates valid on the invoice date, and
    fixes the due date from the payment terms. A sent invoice never changes.
-4. **Paid:** \`POST /v1/finance/invoices/{id}/mark-paid\` (optionally \`paid_at\`). It books the income
-   voucher, and a second call changes nothing. When the person takes payment with their own Stripe
-   account and the payment includes the invoice's reference, the node marks it paid by itself.
-5. **Correct a sent invoice** with a credit note: \`POST /v1/finance/invoices/{id}/credit-note\`, then
-   send the credit note like an invoice. The original then reads \`credited\`.
+   Only when the person asked to send without looking first: \`draft\` with \`send_now: true\` and
+   \`delivery_method\` does both in one call.
+5. **Paid:** action \`mark_paid\` (optionally \`paid_at\`). It books the income voucher, and a second
+   call changes nothing. When the person takes payment with their own Stripe account and the payment
+   includes the invoice's reference, the node marks it paid by itself.
+6. **Correct a sent invoice** with a credit note: action \`credit_note\`, then \`send\` the credit note
+   like an invoice. The original then reads \`credited\`.
 
-\`GET /v1/finance/invoices\` lists them (filters \`status\`, \`type\`, \`from\`, \`to\`, \`company\`). An
-unpaid invoice past its due date reads \`overdue\`: say those first when the person asks how things
-stand.
+Action \`list\` answers one line per invoice (filters \`status\`, \`type\`, \`from\`, \`to\`,
+\`company_id\`); \`get\` answers one in full. An unpaid invoice past its due date reads \`overdue\`: say
+those first when the person asks how things stand.
+
+An agent with an HTTP client reaches the same operations under \`/v1/finance/invoices\` and
+\`GET /v1/finance/buyers\`.
 
 ## 3. The voucher journal
 
 Every booking is a voucher: one gross amount, \`income\` or \`expense\`, with its VAT broken down by
-code. Paid invoices and Stripe payments book their own vouchers. The person's receipts are booked with
+code. Paid invoices and Stripe payments book their own vouchers. Read the journal with
+\`aimeat_finance_report\` report \`vouchers\` (and \`voucher\` for one). Booking is REST only: the
+person's receipts are booked with
 \`POST /v1/finance/vouchers\` (\`source: "receipt"\` or \`"manual"\`, \`date\`, \`description\`,
 \`direction\`, \`amount_minor\`, \`vat_breakdown\`, \`counterparty\`, and \`payment_method\`: \`cash\`,
 \`card\`, \`transfer\` or \`other\`); attach the receipt file with \`POST .../attachments\` and the stored
@@ -143,14 +178,17 @@ file's key.
 
 ## 4. Reports and the accountant
 
-- \`GET /v1/finance/vat-report?from=YYYY-MM&to=YYYY-MM\`: VAT for the period, by code.
-- \`GET /v1/finance/pnl?from=YYYY-MM&to=YYYY-MM\`: profit and loss. The person sees it on the profile's
-  P&L tab (\`/v1/profile?tab=pnl\`).
-- Exports: \`GET /v1/finance/export/vouchers.csv\`, \`/export/invoices.csv\` and \`/export/finvoice.zip\`.
+- \`aimeat_finance_report\` report \`vat\` with \`from\` and \`to\` as months (YYYY-MM): VAT for the
+  period, by code, and the VAT payable.
+- \`aimeat_finance_report\` report \`pnl\`: profit and loss for the period. The person sees it on the
+  profile's P&L tab (\`/v1/profile?tab=pnl\`).
+- Both take \`company_id\` for one company's books. Amounts are euro cents: say them in euros.
+- Exports (REST only): \`GET /v1/finance/export/vouchers.csv\`, \`/export/invoices.csv\` and \`/export/finvoice.zip\`.
 - **An accountant reads the books with their own account** on the same node:
   \`POST /v1/finance/accountants\` (the person in their own session) gives read access, and
   \`DELETE /v1/finance/accountants/{name}\` takes it away. The accountant sees the clients who gave
-  them access with \`GET /v1/finance/clients\` and reads each one's books with \`?owner=\`.
+  them access with \`GET /v1/finance/clients\` and reads each one's books with \`?owner=\`, or with
+  \`owner\` on the reading actions of the two tools. An accountant never writes a client's books.
 
 ## 5. Open data: a data package and its OData feed
 

@@ -12,6 +12,7 @@
  *   block 1), or upgrades crash with "no such column" before the ALTER runs.
  * @usage initializeSchema(db) from sqlite/index.ts constructor.
  * @version-history
+ *   2026-12-05 — companies.peppolId (migration 0144).
  *   2026-11-29 — organisms.joinApps (migration 0139).
  *   2026-11-27 — A package an earlier erasure left with its author's released name takes the
  *     pseudonym its authorGhii already holds (migration 0138, secaudit2026nov26).
@@ -738,6 +739,8 @@ export function initializeSchema(db: Database.Database): void {
   safeAddColumn('companies', 'descriptionProvenanceId', 'TEXT');
   // Who may open a company's front page: NULL anyone, 'signed-in' or 'organism:<id>'. Mirrors Postgres 0106.
   safeAddColumn('companies', 'frontPageAccess', 'TEXT');
+  // A company's Peppol participant id (scheme, colon, identifier). Mirrors Postgres 0144.
+  safeAddColumn('companies', 'peppolId', 'TEXT');
   // storage_files: the UTF-8 verdict, the AI-provenance record and the object reference (schema-columns-files.ts).
   applyFileColumns(safeAddColumn, sql => db.exec(sql));
   // Who chose a subdomain label, 'operator' or 'publisher'; NULL until classified. Mirrors Postgres 0116.

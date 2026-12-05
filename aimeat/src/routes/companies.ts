@@ -85,6 +85,7 @@ const IdentitySchema = {
   bic: z.string().max(11).nullish(),
   einvoice_address: z.string().max(35).nullish(),
   einvoice_operator: z.string().max(35).nullish(),
+  peppol_id: z.string().max(80).nullish(),
 };
 
 /** How the description was made: checked by parseDeclaredProvenanceInput, recorded by the service. */
@@ -153,7 +154,7 @@ const FIELD_MAP: Record<string, string> = {
   business_id: 'businessId', vat_id: 'vatId', street_address: 'streetAddress',
   postal_code: 'postalCode', city: 'city', country: 'country',
   email: 'email', phone: 'phone', iban: 'iban', bic: 'bic',
-  einvoice_address: 'einvoiceAddress', einvoice_operator: 'einvoiceOperator',
+  einvoice_address: 'einvoiceAddress', einvoice_operator: 'einvoiceOperator', peppol_id: 'peppolId',
 };
 
 /**
@@ -199,6 +200,7 @@ function toInput(b: z.infer<typeof CreateSchema>): Record<string, unknown> {
     bic: any.bic ?? null,
     einvoiceAddress: any.einvoice_address ?? null,
     einvoiceOperator: any.einvoice_operator ?? null,
+    peppolId: any.peppol_id ?? null,
   };
 }
 

@@ -15,6 +15,8 @@
  * @usage
  *   const word = requiredScopeForAction('aimeat_app_manage', 'settings'); // 'app:write'
  * @version-history
+ *   2026-12-05 — aimeat_finance_invoice: its reads need finance:read, the rest finance:write, as
+ *     routes/finance.ts asks (definitions/finance.ts FINANCE_INVOICE_ACTIONS).
  *   2026-11-19 — aimeat_calibrator: its reads need memory:read-as-owner (the tool's own word), its
  *     changes memory:write-as-owner as well (definitions/calibrator.ts CALIBRATOR_ACTIONS).
  *   2026-11-19 — aimeat_kyc_settings: risk_assessment and dpia_draft need compliance:read (GET routes), from
@@ -32,6 +34,7 @@ import { CSM_ACTIONS } from './definitions/csm.js';
 import { RECEIVER_ACTIONS } from './definitions/receivers.js';
 import { CALIBRATOR_ACTIONS } from './definitions/calibrator.js';
 import { KYC_CUSTOMER_ACTIONS, KYC_SETTINGS_ACTIONS } from './definitions/kyc.js';
+import { FINANCE_INVOICE_ACTIONS } from './definitions/finance.js';
 
 /** tool → action → permission word (null: the action needs none). Built from each tool's own table. */
 export const TOOL_ACTION_SCOPES: Record<string, Record<string, string | null>> = {
@@ -41,6 +44,7 @@ export const TOOL_ACTION_SCOPES: Record<string, Record<string, string | null>> =
     aimeat_calibrator: Object.fromEntries(Object.entries(CALIBRATOR_ACTIONS).map(([a, spec]) => [a, spec.scope])),
     aimeat_kyc_customer: { ...KYC_CUSTOMER_ACTIONS },
     aimeat_kyc_settings: { ...KYC_SETTINGS_ACTIONS },
+    aimeat_finance_invoice: { ...FINANCE_INVOICE_ACTIONS },
 };
 
 /** The word an action needs; null when it needs none or the tool/action is not in the table. */

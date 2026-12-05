@@ -18,6 +18,8 @@
  *   switch, whose legal coercion lives in the loader (config/ai-label.ts).
  * @structure FEATURE_CONFIG_FIELDS
  * @version-history
+ *   v1.4.0 — 2026-12-05 — commerce.finvoice_operator takes maventa; commerce.finvoice_maventa_company_id and
+ *     commerce.finvoice_maventa_vendor_key: the node's Maventa account (NextGen 2026-12 #5).
  *   v1.3.0 — 2026-12-04 — packages.seed_examples: a node may stop publishing the example packages.
  *   v1.2.0 — 2026-12-03 — packages.repository_url, repository_node_id, repository_public_key: the default
  *     package repository of the Apps view.
@@ -47,7 +49,7 @@ type FeatureKey = 'aiProvenance' | 'aiProvenanceDetail' | 'aiProviderAllowlist' 
   | 'extensionMaxDebitPerCall' | 'extensionMaxPayMorsels' | 'capabilityPublishing' | 'capabilityWebhooks'
   | 'capabilityWebhookDomainAllowlist' | 'federationAvailabilityWindowDays' | 'federationAvailabilityPermanentThreshold'
   | 'federationAvailabilityMinSamples' | 'x402Enabled' | 'x402Network' | 'x402FacilitatorUrl' | 'x402RpcUrl'
-  | 'finvoiceOperator' | 'finvoiceOperatorUrl' | 'finvoiceOperatorApiKey' | 'outboundDailyLimit' | 'messageRetryIntervalMs'
+  | 'finvoiceOperator' | 'finvoiceOperatorUrl' | 'finvoiceOperatorApiKey' | 'finvoiceMaventaCompanyId' | 'finvoiceMaventaVendorKey' | 'outboundDailyLimit' | 'messageRetryIntervalMs'
   | 'messageRetryTtlHours' | 'taskStallThresholdMinutes' | 'executionLogRetentionDays' | 'organismDecisionLogCap'
   | 'workspaceMaxVersions' | 'appAssetProbe' | 'screenshotAutoCapture' | 'screenshotIntervalMin' | 'screenshotSettleMs'
   | 'screenshotOnDemandPerHour' | 'homeRoomMonetise' | 'buildCode' | 'siteKv' | 'inactivityNudge';
@@ -98,9 +100,11 @@ export const FEATURE_CONFIG_FIELDS: ConfigFieldShape<FeatureKey>[] = [
   { key: 'x402Network', dotPath: 'commerce.x402_network', envVar: 'AIMEAT_X402_NETWORK', type: 'string', validate: text, immutable: true, description: 'x402 network (base-sepolia for testing, base for real money). Set in the environment' },
   { key: 'x402FacilitatorUrl', dotPath: 'commerce.x402_facilitator_url', envVar: 'AIMEAT_X402_FACILITATOR_URL', type: 'string', validate: isEmptyOrHttpUrl, immutable: true, description: 'x402 facilitator that confirms a payment. It decides whether a payment is real, so it is set in the environment' },
   { key: 'x402RpcUrl', dotPath: 'commerce.x402_rpc_url', envVar: 'AIMEAT_X402_RPC_URL', type: 'string', validate: isEmptyOrHttpUrl, immutable: true, description: 'Chain address the node checks a payment against. Set in the environment' },
-  { key: 'finvoiceOperator', dotPath: 'commerce.finvoice_operator', envVar: 'AIMEAT_FINVOICE_OPERATOR', type: 'string', validate: v => v === '' || v === 'mock' || v === 'rest', immutable: false, applies: 'restart', description: 'E-invoice operator: empty is off, mock is a test stand-in, rest a gateway at the address below' },
-  { key: 'finvoiceOperatorUrl', dotPath: 'commerce.finvoice_operator_url', envVar: 'AIMEAT_FINVOICE_OPERATOR_URL', type: 'string', validate: urlOrNull, immutable: true, description: 'Address of the e-invoice gateway. Its key is sent there, so it is set in the environment' },
-  { key: 'finvoiceOperatorApiKey', dotPath: 'commerce.finvoice_operator_key', envVar: 'AIMEAT_FINVOICE_OPERATOR_KEY', type: 'string', validate: v => v === null || typeof v === 'string', immutable: false, description: 'Key of the e-invoice gateway (secret)', adminDisplay: 'configured' },
+  { key: 'finvoiceOperator', dotPath: 'commerce.finvoice_operator', envVar: 'AIMEAT_FINVOICE_OPERATOR', type: 'string', validate: v => v === '' || v === 'mock' || v === 'rest' || v === 'maventa', immutable: false, applies: 'restart', description: 'E-invoice operator: empty is off, mock is a test stand-in, rest a gateway at the address below, maventa is Maventa with the account below' },
+  { key: 'finvoiceOperatorUrl', dotPath: 'commerce.finvoice_operator_url', envVar: 'AIMEAT_FINVOICE_OPERATOR_URL', type: 'string', validate: urlOrNull, immutable: true, description: 'Address of the e-invoice gateway; for maventa, the API address when it is not production (the test environment). The key is sent there, so it is set in the environment' },
+  { key: 'finvoiceOperatorApiKey', dotPath: 'commerce.finvoice_operator_key', envVar: 'AIMEAT_FINVOICE_OPERATOR_KEY', type: 'string', validate: v => v === null || typeof v === 'string', immutable: false, description: 'Key of the e-invoice gateway; for maventa, the user API key of the account (secret)', adminDisplay: 'configured' },
+  { key: 'finvoiceMaventaCompanyId', dotPath: 'commerce.finvoice_maventa_company_id', envVar: 'AIMEAT_FINVOICE_MAVENTA_COMPANY_ID', type: 'string', validate: v => v === null || (typeof v === 'string' && v.length <= 80), immutable: false, description: 'Maventa: the company id (UUID) of the account this server sends e-invoices from' },
+  { key: 'finvoiceMaventaVendorKey', dotPath: 'commerce.finvoice_maventa_vendor_key', envVar: 'AIMEAT_FINVOICE_MAVENTA_VENDOR_KEY', type: 'string', validate: v => v === null || typeof v === 'string', immutable: false, description: 'Maventa: the vendor key Maventa issued for this software (secret)', adminDisplay: 'configured' },
 
   // ── Messages, tasks and history ──
   { key: 'outboundDailyLimit', dotPath: 'email.outbound_daily_limit', envVar: 'AIMEAT_OUTBOUND_DAILY_LIMIT', type: 'number', validate: whole(0), immutable: false, description: 'Most messages one account may send out in 24 hours (default 200)', range: '0-100000' },

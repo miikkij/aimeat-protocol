@@ -92110,14 +92110,37 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
 
   # ── Finance (company-in-a-box phase 1) ──────────────────────────────────────
+  /v1/finance/buyers:
+    get:
+      operationId: findFinanceBuyers
+      tags: [Finance]
+      summary: Find a buyer by name among earlier invoices and contacts
+      description: >-
+        The buyers whose name contains `q` (any letter case): the buyer party of the caller-owner's
+        earlier invoices, newest snapshot per buyer, and, when the caller may read contacts
+        (`contacts:read`, or the owner in person), the people in the owner's contacts. Data is
+        `{ buyers: [{ name, source: invoice|contact, party, has_einvoice_address, invoices?, last_invoiced_at? }],
+        searched: { invoices, invoices_truncated, contacts } }`. `party` is the block a draft takes as
+        `buyer`. `has_einvoice_address` is false when neither an e-invoice address nor a Peppol id is
+        known, so the invoice cannot go as an e-invoice until one is added. A lookup reads the owner's
+        newest 1000 invoices and 500 contact records. Requires scope `finance:read`.
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: q, in: query, schema: { type: string, maxLength: 140 }, description: Part of the buyer's name. Empty lists the buyers invoiced before. }
+        - { name: limit, in: query, schema: { type: integer, default: 20, maximum: 50 } }
+      responses:
+        '200': { $ref: '#/components/responses/AimeatSuccess' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
   /v1/finance/invoices:
     get:
       operationId: listFinanceInvoices
       tags: [Finance]
       summary: List the owner's sales invoices
-      description: Returns the caller-owner's invoices newest first. Lazy overdue transition is applied to returned rows. Data is `{ invoices, total }`; each invoice has computed integer-cent totals, the per-code VAT breakdown, and lifecycle fields (numberSeq/invoiceNumber/referenceNumber assigned at send).
+      description: Returns the caller-owner's invoices newest first. Lazy overdue transition is applied to returned rows. Data is `{ invoices, total }`; each invoice has computed integer-cent totals, the per-code VAT breakdown, and lifecycle fields (numberSeq/invoiceNumber/referenceNumber assigned at send). With `view=summary` each invoice is one line instead (id, type, status, invoiceNumber, buyerName, totalGrossMinor, currency, invoiceDate, dueDate, paidAt, deliveryMethod, deliveryStatus, referenceNumber, creditsInvoiceId).
       security: [{ BearerAuth: [] }]
       parameters:
+        - { name: view, in: query, schema: { type: string, enum: [summary] }, description: 'summary answers one line per invoice, without the parties and the lines.' }
         - { name: status, in: query, schema: { type: string, enum: [draft, sent, paid, overdue, credited, cancelled] } }
         - { name: type, in: query, schema: { type: string, enum: [invoice, credit_note] } }
         - { name: from, in: query, schema: { type: string, format: date } }
@@ -92132,7 +92155,18 @@ paths:
       operationId: createFinanceInvoiceDraft
       tags: [Finance]
       summary: Create an invoice draft
-      description: Creates a draft sales invoice. Line amounts and totals are COMPUTED server-side from quantityMilli (thousandths), unitPriceMinor (cents) and the VAT code valid on the date — client-supplied amounts are rejected. Requires scope `finance:write`.
+      description: >-
+        Creates a draft sales invoice. Line amounts and totals are COMPUTED server-side from quantityMilli
+        (thousandths), unitPriceMinor (cents) and the VAT code valid on the date — client-supplied amounts
+        are rejected. The buyer is `buyer`, or `buyer_name`, a name looked up among the owner's earlier
+        invoices and contacts (GET /v1/finance/buyers); one match is used, none answers 422 BUYER_NOT_FOUND
+        and several 409 BUYER_AMBIGUOUS with the names. Data is `{ invoice, delivery, buyer_from? }`, where
+        `delivery` says for finvoice, email and manual whether that delivery would work now (`ready`) and,
+        when not, the `code` and the `reason` (for example MISSING_EINVOICE_ADDRESS). With `send` the new
+        draft is sent in the same call and data carries `sent`; an e-invoice that cannot be delivered is
+        refused before anything is stored, and a send refused after the draft was stored answers the draft
+        with `sent` false and `send_refused` (its code and message). A malformed `peppolId` answers 400
+        INVALID_PEPPOL_ID. Requires scope `finance:write`.
       security: [{ BearerAuth: [] }]
       requestBody:
         required: true
@@ -92140,8 +92174,20 @@ paths:
           application/json:
             schema:
               type: object
-              required: [buyer, lines]
+              required: [lines]
               properties:
+                buyer_name:
+                  type: string
+                  minLength: 2
+                  maxLength: 140
+                  description: Instead of `buyer`, the buyer's name, looked up among the owner's earlier invoices and contacts.
+                send:
+                  type: object
+                  required: [delivery_method]
+                  description: Send the new draft in the same call. Absent, a draft is answered and nothing is sent.
+                  properties:
+                    delivery_method: { type: string, enum: [finvoice, email, manual] }
+                    reference_style: { type: string, enum: [fi, rf], default: fi }
                 organism_id: { type: [string, 'null'], maxLength: 80 }
                 company_id:
                   type: string
@@ -92165,12 +92211,13 @@ paths:
                     country: { type: string }
                     einvoiceAddress: { type: string }
                     einvoiceOperator: { type: string }
+                    peppolId: { type: string, maxLength: 80, description: 'Peppol participant id: scheme, colon, identifier, e.g. 0216:003712345671.' }
                     iban: { type: string }
                     bic: { type: string }
                 buyer:
                   type: object
                   required: [name]
-                  description: Party snapshot; contactId links to the outbound contact registry
+                  description: Party snapshot; contactId links to the outbound contact registry. Either buyer or buyer_name is required.
                   properties:
                     name: { type: string }
                     businessId: { type: string }
@@ -92183,6 +92230,7 @@ paths:
                     country: { type: string }
                     einvoiceAddress: { type: string }
                     einvoiceOperator: { type: string }
+                    peppolId: { type: string, maxLength: 80, description: 'Peppol participant id: scheme, colon, identifier, e.g. 0216:003712345671.' }
                 lines:
                   type: array
                   items:
@@ -92202,11 +92250,15 @@ paths:
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+        '503': { description: '`send` asked for an e-invoice and the node has no e-invoice operator (FINVOICE_OPERATOR_NOT_CONFIGURED). Nothing was stored.' }
   /v1/finance/invoices/{id}:
     get:
       operationId: getFinanceInvoice
       tags: [Finance]
       summary: Read one invoice
+      description: 'Data is `{ invoice, delivery }`: the invoice, and for finvoice, email and manual whether that delivery would work now and why not.'
       security: [{ BearerAuth: [] }]
       parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
       responses:
@@ -92217,7 +92269,7 @@ paths:
       operationId: updateFinanceInvoiceDraft
       tags: [Finance]
       summary: Edit a draft invoice
-      description: Only a draft can be edited (409 NOT_DRAFT otherwise) — a sent invoice is immutable and corrections go through a credit note.
+      description: The whole draft again, with the body of POST /v1/finance/invoices without `send`. Only a draft can be edited (409 NOT_DRAFT otherwise) — a sent invoice is immutable and corrections go through a credit note.
       security: [{ BearerAuth: [] }]
       parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
       responses:
@@ -92225,6 +92277,35 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
+    patch:
+      operationId: patchFinanceInvoiceDraft
+      tags: [Finance]
+      summary: Change some fields of a draft invoice
+      description: Only the fields sent change (company_id or seller, buyer or buyer_name, lines, payment_terms_days, notes, organism_id); the rest of the draft stays. `lines` replaces the lines, and the totals are computed again. Only a draft can be edited (409 NOT_DRAFT otherwise). Data is `{ invoice, delivery }`. Requires scope `finance:write`.
+      security: [{ BearerAuth: [] }]
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                company_id: { type: string, maxLength: 80 }
+                seller: { type: object, description: Party snapshot, as on POST /v1/finance/invoices. }
+                buyer: { type: object, description: Party snapshot, as on POST /v1/finance/invoices. }
+                buyer_name: { type: string, minLength: 2, maxLength: 140 }
+                lines: { type: array, items: { type: object }, description: 'Invoice lines, as on POST /v1/finance/invoices.' }
+                payment_terms_days: { type: integer }
+                notes: { type: [string, 'null'], maxLength: 2000 }
+                organism_id: { type: [string, 'null'], maxLength: 80 }
+      responses:
+        '200': { $ref: '#/components/responses/AimeatSuccess' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
     delete:
       operationId: deleteFinanceInvoiceDraft
       tags: [Finance]
@@ -92242,7 +92323,7 @@ paths:
       operationId: sendFinanceInvoice
       tags: [Finance]
       summary: Send an invoice (draft → sent)
-      description: 'Atomically claims the next gapless invoice number, derives the display number and payment reference (Finnish viite or RF per reference_style), stamps invoice/due dates, re-snapshots VAT rates on the invoice date, and resolves the fiscal year (409 FISCAL_YEAR_LOCKED when locked). delivery_method is finvoice (operator), email, or manual.'
+      description: 'Atomically claims the next gapless invoice number, derives the display number and payment reference (Finnish viite or RF per reference_style), stamps invoice/due dates, re-snapshots VAT rates on the invoice date, and resolves the fiscal year (409 FISCAL_YEAR_LOCKED when locked). delivery_method is finvoice (operator), email, or manual. An e-invoice that cannot be delivered is refused while the invoice is still a draft: 503 FINVOICE_OPERATOR_NOT_CONFIGURED when the node has no e-invoice operator, 422 MISSING_EINVOICE_ADDRESS when the buyer has neither an e-invoice address nor a Peppol id, 422 MISSING_IBAN when the seller has no bank account. A submission the operator refuses (OPERATOR_REJECTED, OPERATOR_AUTH_FAILED) leaves a sent invoice, retried with POST .../deliver-finvoice. Data is `{ invoice, delivery, next? }`; `next` says what the caller still does for email and manual.'
       security: [{ BearerAuth: [] }]
       parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
       requestBody:
@@ -92260,6 +92341,8 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+        '503': { description: 'The node has no e-invoice operator (FINVOICE_OPERATOR_NOT_CONFIGURED). The invoice is still a draft.' }
   /v1/finance/invoices/{id}/mark-paid:
     post:
       operationId: markFinanceInvoicePaid
@@ -93794,6 +93877,7 @@ paths:
                 bic: { type: string, nullable: true }
                 einvoice_address: { type: string, nullable: true }
                 einvoice_operator: { type: string, nullable: true }
+                peppol_id: { type: string, nullable: true, maxLength: 80, description: 'Peppol participant id: scheme, colon, identifier, e.g. 0216:003712345671. A malformed id answers 400 INVALID_PEPPOL_ID.' }
                 ai_provenance:
                   allOf:
                     - $ref: '#/components/schemas/AiProvenanceDeclaration'
@@ -93865,6 +93949,7 @@ paths:
                 bic: { type: string, nullable: true }
                 einvoice_address: { type: string, nullable: true }
                 einvoice_operator: { type: string, nullable: true }
+                peppol_id: { type: string, nullable: true, maxLength: 80, description: 'Peppol participant id: scheme, colon, identifier, e.g. 0216:003712345671. A malformed id answers 400 INVALID_PEPPOL_ID.' }
                 ai_provenance:
                   allOf:
                     - $ref: '#/components/schemas/AiProvenanceDeclaration'

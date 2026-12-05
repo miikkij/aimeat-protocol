@@ -19,6 +19,7 @@
  * @structure CompanyFrontPage · CompanyRecord · CompanyQuery · NewCompanyInput
  * @usage import type { CompanyRecord } from '../models/company-schemas.js';
  * @version-history
+ *   v1.4.0 — 2026-12-05 — peppolId: the company's Peppol participant id (NextGen 2026-12 #5).
  *   v1.3.0 — 2026-10-18 — frontPageAccess: who may open the front page (plan doc-mvcn6c7e4e5q, V3.10).
  *   v1.2.0 — 2026-10-05 — descriptionProvenanceId: the description carries AI provenance (secaudit
  *     2026-10, M3 follow-up; the developer's decision).
@@ -89,6 +90,11 @@ export interface CompanyRecord {
   /** E-invoicing address (verkkolaskuosoite / OVT) and operator id. */
   einvoiceAddress: string | null;
   einvoiceOperator: string | null;
+  /**
+   * Peppol participant id: the four-digit scheme, a colon and the identifier, e.g.
+   * "0216:003712345678" for a Finnish company (utils/peppol-id.ts validates it).
+   */
+  peppolId: string | null;
   status: CompanyStatus;
   createdAt: string;
   updatedAt: string;
@@ -110,5 +116,5 @@ export interface CompanyQuery {
 export type NewCompanyInput = Pick<CompanyRecord,
   'name' | 'description' | 'organismId' | 'businessId' | 'vatId' | 'streetAddress' |
   'postalCode' | 'city' | 'country' | 'email' | 'phone' | 'iban' | 'bic' |
-  'einvoiceAddress' | 'einvoiceOperator'
+  'einvoiceAddress' | 'einvoiceOperator' | 'peppolId'
 > & { slug?: string };

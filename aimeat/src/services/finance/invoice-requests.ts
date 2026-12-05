@@ -1,0 +1,398 @@
+/**
+ * @file src/services/finance/invoice-requests.ts
+ * @author Jouni Miikki
+ * SPDX-License-Identifier: MIT
+ * @description The invoice operations as a request arrives: the body schemas, and one function per
+ *   operation that parses the body, resolves the seller and the buyer, and calls the lifecycle rules
+ *   in invoice-service.ts. The REST routes (routes/finance.ts) and the MCP tool aimeat_finance_invoice
+ *   (mcp/finance.ts) both call these, so a body is checked and a party resolved in one place.
+ *
+ *   WHAT IS DECIDED HERE AND NOT IN A HANDLER.
+ *   - The seller comes from the company named by `company_id`, unless a `seller` block is sent.
+ *   - The buyer is a `buyer` block, or `buyer_name`: a name looked up among the owner's earlier
+ *     invoices and contacts (buyer-lookup.ts). One match is used; none or several is refused with the
+ *     names, so the caller never invoices a guess.
+ *   - An e-invoice send is refused BEFORE the draft becomes a sent invoice when it cannot be
+ *     delivered (finvoiceBlocker): a sent invoice cannot be changed, so the refusal must leave a draft.
+ *   - A draft created with `send` is sent in the same call only when the caller asked for exactly
+ *     that; otherwise a draft is answered and nothing leaves the node.
+ *   - Every answer that carries one invoice carries `delivery`: which delivery methods would work
+ *     for it now, and the sentence that says why one would not.
+ * @structure schemas · deliveryOptions · draftInvoice · replaceDraft · patchDraft · listInvoicePage ·
+ *   readInvoice · sendInvoice · payInvoice · deliverInvoice · refreshInvoiceDelivery · invoiceSummary
+ * @usage const { invoice, delivery } = await draftInvoice({ config, storage }, ownerGhii, req.body, { contacts });
+ * @version-history
+ *   v1.0.0 — 2026-12-05 — Initial: the schemas and the seller resolution moved from routes/finance.ts,
+ *     plus buyer_name, peppolId on a party, PATCH of a draft, `send` on a draft, `delivery`, and the
+ *     summary view of a list (NextGen 2026-12 #5, wish-peppol-verkkolasku-chatista).
+ */
+import { z } from 'zod';
+import type { AimeatConfig } from '../../config.js';
+import type { Storage } from '../../storage/interface.js';
+import type { InvoiceRecord, InvoiceParty, InvoiceStatus } from '../../models/finance-schemas.js';
+import { checkPeppolId } from '../../utils/peppol-id.js';
+import { requireOwnCompany } from '../company/company-service.js';
+import { FinanceError } from './errors.js';
+import {
+  createDraft, updateDraft, send, markPaid, applyOverdue, requireOwnInvoice, type LineInput,
+} from './invoice-service.js';
+import { finvoiceBlocker, submitInvoice, refreshDeliveryStatus } from './finvoice-operator.js';
+import { resolveCompanyScope } from './company-scope.js';
+import { findBuyers } from './buyer-lookup.js';
+
+export interface FinanceDeps { config: AimeatConfig; storage: Storage }
+
+// ── Body schemas ─────────────────────────────────────────────────────────────
+
+export const PartySchema = z.object({
+  name: z.string().min(2).max(140),
+  businessId: z.string().max(35).optional(),
+  vatId: z.string().max(35).optional(),
+  contactId: z.string().max(80).optional(),
+  email: z.string().email().max(200).optional(),
+  streetAddress: z.string().max(70).optional(),
+  postalCode: z.string().max(20).optional(),
+  city: z.string().max(70).optional(),
+  country: z.string().length(2).optional(),
+  einvoiceAddress: z.string().max(35).optional(),
+  einvoiceOperator: z.string().max(35).optional(),
+  peppolId: z.string().max(80).optional(),
+  iban: z.string().max(34).optional(),
+  bic: z.string().max(11).optional(),
+}).strict();
+
+export const LineSchema = z.object({
+  description: z.string().min(1).max(500),
+  quantityMilli: z.number().int().positive(),
+  unit: z.string().min(1).max(10),
+  unitPriceMinor: z.number().int().min(0),
+  vatCodeId: z.string().min(1).max(60),
+}).strict();
+
+export const SendSchema = z.object({
+  delivery_method: z.enum(['finvoice', 'email', 'manual']),
+  reference_style: z.enum(['fi', 'rf']).optional(),
+}).strict();
+
+const DRAFT_FIELDS = {
+  organism_id: z.string().max(80).nullish(),
+  /**
+   * Bill AS this registered company: the seller party is filled from its record, so a
+   * founder types the legal identity once at company registration instead of onto every
+   * invoice. An explicit `seller` still wins: the company is a default.
+   */
+  company_id: z.string().max(80).optional(),
+  seller: PartySchema.optional(),
+  buyer: PartySchema.optional(),
+  /** Instead of `buyer`: a name looked up among the owner's earlier invoices and contacts. */
+  buyer_name: z.string().min(2).max(140).optional(),
+  lines: z.array(LineSchema).min(1).max(200).optional(),
+  currency: z.string().length(3).optional(),
+  payment_terms_days: z.number().int().min(0).max(120).optional(),
+  notes: z.string().max(2000).nullish(),
+};
+
+/** POST /v1/finance/invoices. `send` sends the new draft in the same call. */
+export const DraftSchema = z.object({ ...DRAFT_FIELDS, send: SendSchema.optional() }).strict();
+/** PUT (the whole draft) and PATCH (only the fields sent) of /v1/finance/invoices/:id. */
+export const DraftChangeSchema = z.object(DRAFT_FIELDS).strict();
+
+export const MarkPaidSchema = z.object({
+  paid_at: z.string().datetime().optional(),
+  tracking_code: z.string().max(120).optional(),
+  external_ref: z.string().max(120).optional(),
+}).strict();
+
+function parse<T>(schema: z.ZodType<T>, body: unknown, code: string): T {
+  const parsed = schema.safeParse(body ?? {});
+  if (!parsed.success) throw new FinanceError(code, 400, parsed.error.message);
+  return parsed.data;
+}
+
+// ── Parties ──────────────────────────────────────────────────────────────────
+
+/** A party with its Peppol id checked and stored in its normal form; a malformed id is refused. */
+function checkedParty(party: z.infer<typeof PartySchema>, which: 'seller' | 'buyer'): InvoiceParty {
+  if (party.peppolId === undefined) return party;
+  const checked = checkPeppolId(party.peppolId);
+  if (!checked.ok) throw new FinanceError('INVALID_PEPPOL_ID', 400, `${which}.peppolId: ${checked.message}`);
+  return { ...party, peppolId: checked.value };
+}
+
+/**
+ * The invoice's seller party: from the named company's registered legal identity, or from an
+ * explicit seller block. An explicit seller wins, so the company is a default.
+ */
+async function resolveSeller(
+  storage: Storage, ownerGhii: string, companyId: string | undefined, explicit: z.infer<typeof PartySchema> | undefined,
+): Promise<InvoiceParty> {
+  if (explicit) return checkedParty(explicit, 'seller');
+  if (!companyId) throw new FinanceError('INVALID_PARTY', 400, 'Either seller or company_id is required');
+  const company = await requireOwnCompany(storage, ownerGhii, companyId);
+  return {
+    name: company.name,
+    ...(company.businessId ? { businessId: company.businessId } : {}),
+    ...(company.vatId ? { vatId: company.vatId } : {}),
+    ...(company.email ? { email: company.email } : {}),
+    ...(company.streetAddress ? { streetAddress: company.streetAddress } : {}),
+    ...(company.postalCode ? { postalCode: company.postalCode } : {}),
+    ...(company.city ? { city: company.city } : {}),
+    ...(company.country ? { country: company.country } : {}),
+    ...(company.iban ? { iban: company.iban } : {}),
+    ...(company.bic ? { bic: company.bic } : {}),
+    ...(company.einvoiceAddress ? { einvoiceAddress: company.einvoiceAddress } : {}),
+    ...(company.einvoiceOperator ? { einvoiceOperator: company.einvoiceOperator } : {}),
+    ...(company.peppolId ? { peppolId: company.peppolId } : {}),
+  };
+}
+
+/** What a draft operation may read beyond the books. */
+export interface DraftReach {
+  /** Whether the caller may read the owner's contacts (contacts:read): a buyer_name lookup reads them only then. */
+  contacts: boolean;
+}
+
+/**
+ * The buyer party: the block as sent, or the one buyer `buyer_name` names among the owner's earlier
+ * invoices and contacts. `from` says where a looked-up buyer came from.
+ */
+async function resolveBuyer(
+  storage: Storage, ownerGhii: string, b: { buyer?: z.infer<typeof PartySchema>; buyer_name?: string }, reach: DraftReach,
+): Promise<{ buyer: InvoiceParty; from?: 'invoice' | 'contact' }> {
+  if (b.buyer) return { buyer: checkedParty(b.buyer, 'buyer') };
+  if (!b.buyer_name) throw new FinanceError('INVALID_PARTY', 400, 'Either buyer or buyer_name is required');
+  const found = await findBuyers(storage, ownerGhii, b.buyer_name, { contacts: reach.contacts });
+  const wanted = b.buyer_name.trim().toLowerCase();
+  const exact = found.buyers.filter((c) => c.name.trim().toLowerCase() === wanted);
+  const matches = exact.length > 0 ? exact : found.buyers;
+  if (matches.length === 1) return { buyer: matches[0]!.party, from: matches[0]!.source };
+  if (matches.length === 0) {
+    const where = reach.contacts ? 'earlier invoice or contact' : 'earlier invoice';
+    throw new FinanceError('BUYER_NOT_FOUND', 422,
+      `No ${where} has a buyer named "${b.buyer_name}". Send the buyer's details in \`buyer\` (name, and the address and e-invoice fields they have).`);
+  }
+  const names = matches.slice(0, 8).map((c) => (c.party.businessId ? `${c.name} (${c.party.businessId})` : c.name)).join('; ');
+  throw new FinanceError('BUYER_AMBIGUOUS', 409,
+    `"${b.buyer_name}" matches ${matches.length} buyers: ${names}. Ask which one is meant and send its exact name, or send \`buyer\`.`);
+}
+
+// ── Delivery ─────────────────────────────────────────────────────────────────
+
+export interface DeliveryOption { ready: boolean; code?: string; reason?: string }
+export interface DeliveryOptions { finvoice: DeliveryOption; email: DeliveryOption; manual: DeliveryOption }
+
+/** Which delivery methods would work for this invoice now, and why one would not. */
+export function deliveryOptions(config: AimeatConfig, invoice: Pick<InvoiceRecord, 'seller' | 'buyer'>): DeliveryOptions {
+  const blocker = finvoiceBlocker(config, invoice);
+  return {
+    finvoice: blocker ? { ready: false, code: blocker.code, reason: blocker.message } : { ready: true },
+    email: invoice.buyer.email
+      ? { ready: true }
+      : { ready: false, code: 'MISSING_EMAIL', reason: 'The buyer has no email address (buyer.email) on this invoice.' },
+    manual: { ready: true },
+  };
+}
+
+export interface InvoiceAnswer { invoice: InvoiceRecord; delivery: DeliveryOptions }
+
+// ── Draft operations ─────────────────────────────────────────────────────────
+
+export interface DraftAnswer extends InvoiceAnswer {
+  /** Where a buyer named with buyer_name was found. */
+  buyer_from?: 'invoice' | 'contact';
+  /** Present when `send` was asked: whether the invoice left the draft state in this call. */
+  sent?: boolean;
+  /** When `send` was asked and refused after the draft was stored: the refusal. The draft stays. */
+  send_refused?: { code: string; message: string };
+}
+
+/** Create a draft, and send it in the same call when `send` says so. */
+export async function draftInvoice(deps: FinanceDeps, ownerGhii: string, body: unknown, reach: DraftReach): Promise<DraftAnswer> {
+  const { config, storage } = deps;
+  const b = parse(DraftSchema, body, 'INVALID_INVOICE');
+  if (!b.lines) throw new FinanceError('INVALID_LINES', 400, 'At least one invoice line is required');
+  const seller = await resolveSeller(storage, ownerGhii, b.company_id, b.seller);
+  const { buyer, from } = await resolveBuyer(storage, ownerGhii, b, reach);
+  // An e-invoice that cannot be delivered is refused before anything is stored.
+  if (b.send?.delivery_method === 'finvoice') {
+    const blocker = finvoiceBlocker(config, { seller, buyer });
+    if (blocker) throw blocker;
+  }
+  const organismId = b.organism_id ?? (b.company_id ? (await requireOwnCompany(storage, ownerGhii, b.company_id)).organismId : null);
+  const draft = await createDraft(storage, ownerGhii, {
+    organismId, seller, buyer, lines: b.lines as LineInput[],
+    currency: b.currency, paymentTermsDays: b.payment_terms_days, notes: b.notes ?? null,
+  });
+  const fromField = from ? { buyer_from: from } : {};
+  if (!b.send) return { invoice: draft, delivery: deliveryOptions(config, draft), ...fromField };
+  try {
+    const sent = await sendInvoice(deps, ownerGhii, draft.id, b.send);
+    return { ...sent, sent: true, ...fromField };
+  } catch (e) {
+    if (!(e instanceof FinanceError)) throw e;
+    // The draft is stored. Whether it was sent is read back, because a refused delivery leaves a sent invoice.
+    const now = await requireOwnInvoice(storage, ownerGhii, draft.id);
+    return {
+      invoice: now, delivery: deliveryOptions(config, now), sent: now.status !== 'draft',
+      send_refused: { code: e.code, message: e.message }, ...fromField,
+    };
+  }
+}
+
+/** The lines of a stored invoice as a draft body carries them: without the computed amounts. */
+const lineInputs = (inv: InvoiceRecord): LineInput[] => inv.lines.map((l) => ({
+  description: l.description, quantityMilli: l.quantityMilli, unit: l.unit, unitPriceMinor: l.unitPriceMinor, vatCodeId: l.vatCodeId,
+}));
+
+/** PUT: the whole draft again. A sent invoice is refused by the lifecycle rules (409 NOT_DRAFT). */
+export async function replaceDraft(deps: FinanceDeps, ownerGhii: string, id: string, body: unknown, reach: DraftReach): Promise<InvoiceAnswer> {
+  const { config, storage } = deps;
+  const b = parse(DraftChangeSchema, body, 'INVALID_INVOICE');
+  if (!b.lines) throw new FinanceError('INVALID_LINES', 400, 'At least one invoice line is required');
+  const seller = await resolveSeller(storage, ownerGhii, b.company_id, b.seller);
+  const { buyer } = await resolveBuyer(storage, ownerGhii, b, reach);
+  const invoice = await updateDraft(storage, ownerGhii, id, {
+    organismId: b.organism_id ?? null, seller, buyer, lines: b.lines as LineInput[],
+    currency: b.currency, paymentTermsDays: b.payment_terms_days, notes: b.notes ?? null,
+  });
+  return { invoice, delivery: deliveryOptions(config, invoice) };
+}
+
+/** PATCH: only the fields sent change; the rest of the draft stays. Refused on a sent invoice (409 NOT_DRAFT). */
+export async function patchDraft(deps: FinanceDeps, ownerGhii: string, id: string, body: unknown, reach: DraftReach): Promise<InvoiceAnswer> {
+  const { config, storage } = deps;
+  const b = parse(DraftChangeSchema, body, 'INVALID_INVOICE');
+  const current = await requireOwnInvoice(storage, ownerGhii, id);
+  if (current.status !== 'draft') {
+    throw new FinanceError('NOT_DRAFT', 409, 'Only a draft invoice can be edited; make corrections with a credit note');
+  }
+  const seller = b.seller || b.company_id ? await resolveSeller(storage, ownerGhii, b.company_id, b.seller) : current.seller;
+  const buyer = b.buyer || b.buyer_name ? (await resolveBuyer(storage, ownerGhii, b, reach)).buyer : current.buyer;
+  const invoice = await updateDraft(storage, ownerGhii, id, {
+    organismId: b.organism_id ?? null, seller, buyer, lines: (b.lines as LineInput[] | undefined) ?? lineInputs(current),
+    currency: b.currency, paymentTermsDays: b.payment_terms_days,
+    ...(b.notes !== undefined ? { notes: b.notes } : {}),
+  });
+  return { invoice, delivery: deliveryOptions(config, invoice) };
+}
+
+// ── Reads ────────────────────────────────────────────────────────────────────
+
+const STATUSES = ['draft', 'sent', 'paid', 'overdue', 'credited', 'cancelled'] as const;
+
+/** One line of an invoice list: enough to say how things stand without the parties and the lines. */
+export interface InvoiceSummary {
+  id: string; type: InvoiceRecord['type']; status: InvoiceStatus; invoiceNumber: string | null;
+  buyerName: string; totalGrossMinor: number; currency: string;
+  invoiceDate: string | null; dueDate: string | null; paidAt: string | null;
+  deliveryMethod: InvoiceRecord['deliveryMethod']; deliveryStatus: InvoiceRecord['deliveryStatus'];
+  referenceNumber: string | null; creditsInvoiceId: string | null;
+}
+
+export function invoiceSummary(inv: InvoiceRecord): InvoiceSummary {
+  return {
+    id: inv.id, type: inv.type, status: inv.status, invoiceNumber: inv.invoiceNumber,
+    buyerName: inv.buyer.name, totalGrossMinor: inv.totalGrossMinor, currency: inv.currency,
+    invoiceDate: inv.invoiceDate, dueDate: inv.dueDate, paidAt: inv.paidAt,
+    deliveryMethod: inv.deliveryMethod, deliveryStatus: inv.deliveryStatus,
+    referenceNumber: inv.referenceNumber, creditsInvoiceId: inv.creditsInvoiceId,
+  };
+}
+
+const text = (v: unknown): string | undefined => (typeof v === 'string' && v !== '' ? v : undefined);
+const whole = (v: unknown, fallback: number): number => {
+  const n = typeof v === 'number' ? v : parseInt(typeof v === 'string' ? v : '', 10);
+  return Number.isFinite(n) ? Math.trunc(n) : fallback;
+};
+
+/**
+ * One page of the invoices of `ownerGhii` (the books being read), newest first, with the lazy
+ * overdue transition applied to each returned row. `query` is the route's query string or the
+ * tool's input: page, per_page, status, type, from, to, company, view ("summary" for one line each).
+ */
+export async function listInvoicePage(storage: Storage, ownerGhii: string, query: Record<string, unknown>): Promise<{
+  invoices: InvoiceRecord[] | InvoiceSummary[]; total: number; page: number; per_page: number;
+}> {
+  const page = Math.max(1, whole(query.page, 1));
+  const perPage = Math.min(200, Math.max(1, whole(query.per_page, 50)));
+  const status = (STATUSES as readonly string[]).includes(query.status as string) ? query.status as InvoiceStatus : undefined;
+  const type = (['invoice', 'credit_note'] as const).find((t) => t === query.type);
+  const q = {
+    ownerGhii, organismId: await resolveCompanyScope(storage, ownerGhii, query.company),
+    status, type, from: text(query.from), to: text(query.to),
+  };
+  const [rows, total] = await Promise.all([
+    storage.listInvoices({ ...q, limit: perPage, offset: (page - 1) * perPage }),
+    storage.countInvoices(q),
+  ]);
+  const invoices: InvoiceRecord[] = [];
+  for (const inv of rows) invoices.push(await applyOverdue(storage, inv));
+  return { invoices: query.view === 'summary' ? invoices.map(invoiceSummary) : invoices, total, page, per_page: perPage };
+}
+
+/** One invoice of `ownerGhii` (the books being read), with the lazy overdue transition applied. */
+export async function readInvoice(deps: FinanceDeps, ownerGhii: string, id: string): Promise<InvoiceAnswer> {
+  const invoice = await applyOverdue(deps.storage, await requireOwnInvoice(deps.storage, ownerGhii, id));
+  return { invoice, delivery: deliveryOptions(deps.config, invoice) };
+}
+
+// ── Send, pay, deliver ───────────────────────────────────────────────────────
+
+export interface SendAnswer extends InvoiceAnswer {
+  /** What the caller still does itself, when the method leaves a step to it. */
+  next?: string;
+}
+
+/**
+ * Draft → sent: claims the number, derives the reference and the dates, and for an e-invoice submits
+ * the document to the operator. An e-invoice that cannot be delivered is refused while the invoice is
+ * still a draft. A submission the operator refuses leaves a sent invoice, which the refusal says.
+ */
+export async function sendInvoice(deps: FinanceDeps, ownerGhii: string, id: string, body: unknown): Promise<SendAnswer> {
+  const { config, storage } = deps;
+  const b = parse(SendSchema, body, 'INVALID_SEND');
+  if (b.delivery_method === 'finvoice') {
+    const draft = await requireOwnInvoice(storage, ownerGhii, id);
+    if (draft.status === 'draft') {
+      const blocker = finvoiceBlocker(config, draft);
+      if (blocker) throw blocker;
+    }
+  }
+  let invoice = await send(storage, ownerGhii, id, b.delivery_method, b.reference_style ?? 'fi');
+  if (b.delivery_method === 'finvoice') {
+    try {
+      invoice = await submitInvoice(config, storage, invoice);
+    } catch (e) {
+      if (!(e instanceof FinanceError)) throw e;
+      throw new FinanceError(e.code, e.statusCode,
+        `${e.message} The invoice has its number (${invoice.invoiceNumber}) and is not delivered: deliver it again (POST /v1/finance/invoices/${invoice.id}/deliver-finvoice, tool action "deliver"), or deliver it another way.`);
+    }
+  }
+  const next = b.delivery_method === 'email'
+    ? 'The invoice has its number. The mail itself is sent separately: aimeat_mail_send (or POST /v1/outbound/send) with invoice_id attaches the PDF and the e-invoice file.'
+    : b.delivery_method === 'manual'
+      ? `The invoice has its number. The person delivers it: GET /v1/finance/invoices/${invoice.id}/pdf is the PDF.`
+      : undefined;
+  return { invoice, delivery: deliveryOptions(config, invoice), ...(next ? { next } : {}) };
+}
+
+/** Mark a sent invoice paid; books the income voucher. A second call changes nothing. */
+export async function payInvoice(deps: FinanceDeps, ownerGhii: string, id: string, body: unknown): Promise<{ invoice: InvoiceRecord }> {
+  const b = parse(MarkPaidSchema, body, 'INVALID_PAYMENT');
+  const invoice = await markPaid(deps.storage, ownerGhii, id, {
+    paidAt: b.paid_at, trackingCode: b.tracking_code, externalRef: b.external_ref,
+  });
+  return { invoice };
+}
+
+/** Submit a sent invoice to the e-invoice operator again: the retry after a refused or failed delivery. */
+export async function deliverInvoice(deps: FinanceDeps, ownerGhii: string, id: string): Promise<{ invoice: InvoiceRecord }> {
+  const inv = await requireOwnInvoice(deps.storage, ownerGhii, id);
+  return { invoice: await submitInvoice(deps.config, deps.storage, inv) };
+}
+
+/** Ask the e-invoice operator how the delivery went, and store the answer when it moved. */
+export async function refreshInvoiceDelivery(deps: FinanceDeps, ownerGhii: string, id: string): Promise<{ invoice: InvoiceRecord }> {
+  const inv = await requireOwnInvoice(deps.storage, ownerGhii, id);
+  return { invoice: await refreshDeliveryStatus(deps.config, deps.storage, inv) };
+}

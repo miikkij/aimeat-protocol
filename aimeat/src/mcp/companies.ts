@@ -14,6 +14,7 @@
  *   aimeat_company_list, _create, _update, _front_page, _portfolio_publish.
  * @usage import { registerCompanyTools } from './companies.js';
  * @version-history
+ *   2026-12-05 — aimeat_company_create and aimeat_company_update take peppol_id (the Peppol participant id).
  *   2026-10-20 — Imports the MCP SDK v2 packages (@modelcontextprotocol/server, /node, /client) in place of @modelcontextprotocol/sdk, through the official codemod (SDK v2 migration step 4b).
  *   2026-10-20 — Tools register with mcp.registerTool(name, { description, inputSchema, annotations }, handler), the form the MCP SDK v2 keeps (plan doc-mvguy322f9se, step 3). No behaviour change.
  *   2026-10-18 — aimeat_company_front_page takes `access` (who may open the front page; `kind` may be left
@@ -66,7 +67,7 @@ function toRecordFields(input: IdentityInput): Record<string, string> {
         business_id: 'businessId', vat_id: 'vatId',
         street_address: 'streetAddress', postal_code: 'postalCode', city: 'city', country: 'country',
         email: 'email', phone: 'phone', iban: 'iban', bic: 'bic',
-        einvoice_address: 'einvoiceAddress', einvoice_operator: 'einvoiceOperator',
+        einvoice_address: 'einvoiceAddress', einvoice_operator: 'einvoiceOperator', peppol_id: 'peppolId',
     };
     const out: Record<string, string> = {};
     for (const [wire, rec] of Object.entries(map)) {
@@ -182,6 +183,7 @@ export function registerCompanyTools(
                     email: current.email, phone: current.phone,
                     iban: current.iban, bic: current.bic,
                     einvoiceAddress: current.einvoiceAddress, einvoiceOperator: current.einvoiceOperator,
+                    peppolId: current.peppolId,
                     ...patch,
                 } as never, provenanceOf(ai_provenance, ai_provenance_id));
                 const wroteDescription = 'description' in patch;

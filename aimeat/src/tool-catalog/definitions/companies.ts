@@ -15,6 +15,7 @@
  * @structure companyTools: AimeatToolDefinition[]
  * @usage import { companyTools } from './definitions/companies.js';
  * @version-history
+ *   2026-12-05 — IDENTITY_FIELDS gains peppol_id, the company's Peppol participant id (NextGen 2026-12 #5).
  *   2026-11-20 — An app front page's `target` is "owner/name" without `.html` (services/app/app-ref.ts).
  *   2026-10-18 — aimeat_company_front_page and aimeat_portfolio_publish take `access` (anyone, signed-in,
  *     organism:<id>): who may open the page; `kind` and `html` may be left out to change only that (V3.10).
@@ -53,6 +54,7 @@ export const IDENTITY_FIELDS = {
     bic: { type: 'string', description: 'Bank BIC/SWIFT.' },
     einvoice_address: { type: 'string', description: 'E-invoice address (Finnish OVT identifier) if the company receives e-invoices.' },
     einvoice_operator: { type: 'string', description: 'E-invoice operator/intermediary id (often a bank BIC, e.g. "NDEAFIHH").' },
+    peppol_id: { type: 'string', description: 'Peppol participant id: the four-digit scheme, a colon and the identifier. A Finnish company uses scheme 0216 and its OVT code, e.g. "0216:003712345671". A malformed id answers INVALID_PEPPOL_ID.' },
     description: { type: 'string', description: 'One or two sentences about what the company does.' },
 } as const satisfies AimeatToolDefinition['input'];
 

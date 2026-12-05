@@ -10,6 +10,8 @@
  *   vat-report · exports)
  * @usage app.use(financeLedgerRouter(config, storage)) in routes-loader
  * @version-history
+ *   2026-12-05 — The voucher list, one voucher and the VAT codes read through services/finance/ledger-reads.ts,
+ *     which the MCP tool aimeat_finance_report calls too (NextGen 2026-12 #5). No behaviour change.
  *   2026-11-19 — POST /v1/finance/vouchers takes payment_method (cash, card, transfer, other), so a cash
  *     payment is told apart for AMLR art. 80 (services/aml/cash.ts).
  *   2026-10-27 — Every string field has a length limit from models/input-limits.ts (wish wish-sy-tteiden-validointi-pituusrajat-ja-roskan-torjunta-palveli).
@@ -29,7 +31,7 @@ import { success, error } from '../middleware/envelope.js';
 import { emitChange } from '../services/event-bus.js';
 import { FinanceError } from '../services/finance/errors.js';
 import { bookVoucher, reverseVoucher, attachEvidence } from '../services/finance/vouchers.js';
-import { vatCodesValidOn, ensureVatCodesSeeded } from '../services/finance/vat-codes.js';
+import { listVoucherPage, readVoucher, vatCodesFor } from '../services/finance/ledger-reads.js';
 import { vatPeriodReport } from '../services/finance/vat-report.js';
 import { pnlReport } from '../services/finance/pnl.js';
 import { vouchersCsv, invoicesCsv, buildZip } from '../services/finance/export.js';
@@ -38,7 +40,7 @@ import {
   resolveFinanceOwner, grantAccountant, revokeAccountant, listAccountants, listClients,
 } from '../services/finance/accountant-access.js';
 import { resolveCompanyScope } from '../services/finance/company-scope.js';
-import { VOUCHER_PAYMENT_METHODS, type VoucherSource } from '../models/finance-schemas.js';
+import { VOUCHER_PAYMENT_METHODS } from '../models/finance-schemas.js';
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const MONTH_RE = /^\d{4}-\d{2}$/;
@@ -113,23 +115,7 @@ export function financeLedgerRouter(config: AimeatConfig, storage: Storage): Rou
   router.get('/v1/finance/vouchers', requireAuth(), requireScope('finance:read'), async (req, res) => {
     try {
       const owner = await resolveFinanceOwner(config, storage, req);
-      const page = Math.max(1, parseInt((req.query.page as string) ?? '1', 10) || 1);
-      const perPage = Math.min(200, Math.max(1, parseInt((req.query.per_page as string) ?? '50', 10) || 50));
-      const q = {
-        ownerGhii: owner,
-        organismId: await resolveCompanyScope(storage, owner, req.query.company),
-        fiscalYearId: typeof req.query.fiscal_year_id === 'string' ? req.query.fiscal_year_id : undefined,
-        // Money sources only: a morsel is pacing, never a booking, so 'morsel' is not a source.
-        source: ['stripe', 'checkout', 'invoice', 'receipt', 'manual'].includes(req.query.source as string)
-          ? req.query.source as VoucherSource : undefined,
-        direction: (['income', 'expense', 'transfer'] as const).find((d) => d === req.query.direction),
-        from: typeof req.query.from === 'string' ? req.query.from : undefined,
-        to: typeof req.query.to === 'string' ? req.query.to : undefined,
-      };
-      const [vouchers, total] = await Promise.all([
-        storage.listVouchers({ ...q, limit: perPage, offset: (page - 1) * perPage }),
-        storage.countVouchers(q),
-      ]);
+      const { vouchers, total, page, per_page: perPage } = await listVoucherPage(storage, owner, req.query as Record<string, unknown>);
       res.json(success(config.nodeId, { vouchers, total }, undefined, { page, per_page: perPage, total }));
     } catch (e) {
       if (!sendErr(res, config, e)) throw e;
@@ -139,12 +125,7 @@ export function financeLedgerRouter(config: AimeatConfig, storage: Storage): Rou
   router.get('/v1/finance/vouchers/:id', requireAuth(), requireScope('finance:read'), async (req, res) => {
     try {
       const owner = await resolveFinanceOwner(config, storage, req);
-      const voucher = await storage.getVoucher(req.params.id as string);
-      if (!voucher || voucher.ownerGhii !== owner) {
-        res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'Voucher not found'));
-        return;
-      }
-      res.json(success(config.nodeId, { voucher }));
+      res.json(success(config.nodeId, { voucher: await readVoucher(storage, owner, req.params.id as string) }));
     } catch (e) {
       if (!sendErr(res, config, e)) throw e;
     }
@@ -186,17 +167,7 @@ export function financeLedgerRouter(config: AimeatConfig, storage: Storage): Rou
 
   router.get('/v1/finance/vat-codes', requireAuth(), requireScope('finance:read'), async (req, res) => {
     try {
-      const date = typeof req.query.date === 'string' && DATE_RE.test(req.query.date)
-        ? req.query.date : new Date().toISOString().slice(0, 10);
-      const all = req.query.all === 'true';
-      let codes;
-      if (all) {
-        await ensureVatCodesSeeded(storage);
-        codes = await storage.listVatCodes();
-      } else {
-        codes = await vatCodesValidOn(storage, date);
-      }
-      res.json(success(config.nodeId, { vat_codes: codes, date: all ? null : date }));
+      res.json(success(config.nodeId, await vatCodesFor(storage, { date: req.query.date, all: req.query.all })));
     } catch (e) {
       if (!sendErr(res, config, e)) throw e;
     }

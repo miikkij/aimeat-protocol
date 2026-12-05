@@ -16,6 +16,7 @@
  * @structure companyCliTools[] — the handler table, spread by index.ts
  * @usage import { companyCliTools } from './tool-call-defs-companies.js';
  * @version-history
+ *   v1.2.0 — 2026-12-05 — aimeat_company_create and aimeat_company_update forward peppol_id.
  *   v1.1.1 — 2026-10-18 — aimeat_portfolio_publish without `html` lets the node answer the missing page.
  *   v1.1.0 — 2026-10-18 — aimeat_company_front_page and aimeat_portfolio_publish forward `access` (who may
  *     open the page); without `html` the welcome-page tool writes it through PUT /v1/portfolio/config (V3.10).
@@ -30,7 +31,7 @@ const RECORD_FIELD: Record<string, string> = {
     business_id: 'businessId', vat_id: 'vatId',
     street_address: 'streetAddress', postal_code: 'postalCode', city: 'city', country: 'country',
     email: 'email', phone: 'phone', iban: 'iban', bic: 'bic',
-    einvoice_address: 'einvoiceAddress', einvoice_operator: 'einvoiceOperator',
+    einvoice_address: 'einvoiceAddress', einvoice_operator: 'einvoiceOperator', peppol_id: 'peppolId',
 };
 
 /** Only the keys the caller actually sent, so nothing unmentioned is carried as an empty string. */

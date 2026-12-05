@@ -559,6 +559,8 @@ export function loadConfig(options?: LoadConfigOptions): LoadConfigResult {
     finvoiceOperator: process.env.AIMEAT_FINVOICE_OPERATOR ?? '',
     finvoiceOperatorUrl: process.env.AIMEAT_FINVOICE_OPERATOR_URL ?? null,
     finvoiceOperatorApiKey: process.env.AIMEAT_FINVOICE_OPERATOR_KEY ?? null,
+    finvoiceMaventaCompanyId: process.env.AIMEAT_FINVOICE_MAVENTA_COMPANY_ID ?? null,
+    finvoiceMaventaVendorKey: process.env.AIMEAT_FINVOICE_MAVENTA_VENDOR_KEY ?? null,
     eudiwEnabled: process.env.AIMEAT_EUDIW_ENABLED === 'true',
     eudiwClientId: process.env.AIMEAT_EUDIW_CLIENT_ID ?? 'aimeat-verifier-001',
     eudiwRedirectUri: process.env.AIMEAT_EUDIW_REDIRECT_URI ?? '',

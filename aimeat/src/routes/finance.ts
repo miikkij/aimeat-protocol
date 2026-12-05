@@ -12,80 +12,35 @@
  *   owner's books, not per-principal shards. Absent and not-yours answer identically
  *   (404) so invoice ids cannot be enumerated.
  *
- * @structure zod schemas · sendErr mapper · financeRouter (invoice endpoints)
+ * @structure sendErr mapper · financeRouter (invoice endpoints)
  * @usage app.use(financeRouter(config, storage)) in routes-loader
  * @version-history
+ *   v1.1.0 — 2026-12-05 — The body schemas, the seller resolution and the list paging moved to
+ *     services/finance/invoice-requests.ts, which the MCP tool aimeat_finance_invoice calls too. New:
+ *     GET /v1/finance/buyers (a buyer by name from earlier invoices and contacts), `buyer_name` and
+ *     `send` on a draft, PATCH of a draft, `peppolId` on a party, `delivery` on every answer with one
+ *     invoice, `view=summary` on the list. An e-invoice send that cannot be delivered is refused
+ *     while the invoice is still a draft (it used to claim the number first) (NextGen 2026-12 #5).
  *   v1.0.0 — 2026-08-06 — Company-in-a-box phase 1.
  */
 import { Router, type Request, type Response } from 'express';
-import { z } from 'zod';
 import type { AimeatConfig } from '../config-types.js';
 import type { Storage } from '../storage/interface.js';
 import { requireAuth, requireScope } from '../auth/middleware.js';
 import { success, error } from '../middleware/envelope.js';
+import { callerOf } from '../middleware/caller.js';
 import { emitChange } from '../services/event-bus.js';
 import { FinanceError } from '../services/finance/errors.js';
+import { deleteDraft, createCreditNote, requireOwnInvoice } from '../services/finance/invoice-service.js';
 import {
-  createDraft, updateDraft, deleteDraft, send, markPaid, createCreditNote,
-  applyOverdue, requireOwnInvoice,
-} from '../services/finance/invoice-service.js';
+  draftInvoice, replaceDraft, patchDraft, listInvoicePage, readInvoice, sendInvoice, payInvoice,
+  deliverInvoice, refreshInvoiceDelivery, deliveryOptions,
+} from '../services/finance/invoice-requests.js';
+import { findBuyers } from '../services/finance/buyer-lookup.js';
 import { buildFinvoiceXml } from '../services/finance/finvoice.js';
 import { renderInvoicePdf } from '../services/finance/invoice-pdf.js';
-import { submitInvoice, refreshDeliveryStatus } from '../services/finance/finvoice-operator.js';
 import { resolveFinanceOwner } from '../services/finance/accountant-access.js';
-import { resolveCompanyScope } from '../services/finance/company-scope.js';
-import { requireOwnCompany, CompanyError } from '../services/company/company-service.js';
-
-const PartySchema = z.object({
-  name: z.string().min(2).max(140),
-  businessId: z.string().max(35).optional(),
-  vatId: z.string().max(35).optional(),
-  contactId: z.string().max(80).optional(),
-  email: z.string().email().max(200).optional(),
-  streetAddress: z.string().max(70).optional(),
-  postalCode: z.string().max(20).optional(),
-  city: z.string().max(70).optional(),
-  country: z.string().length(2).optional(),
-  einvoiceAddress: z.string().max(35).optional(),
-  einvoiceOperator: z.string().max(35).optional(),
-  iban: z.string().max(34).optional(),
-  bic: z.string().max(11).optional(),
-}).strict();
-
-const LineSchema = z.object({
-  description: z.string().min(1).max(500),
-  quantityMilli: z.number().int().positive(),
-  unit: z.string().min(1).max(10),
-  unitPriceMinor: z.number().int().min(0),
-  vatCodeId: z.string().min(1).max(60),
-}).strict();
-
-const DraftSchema = z.object({
-  organism_id: z.string().max(80).nullish(),
-  /**
-   * Bill AS this registered company: the seller party is filled from its record, so a
-   * founder types the legal identity once at company registration instead of onto every
-   * invoice. An explicit `seller` still wins — the company is a default, not a cage.
-   */
-  company_id: z.string().max(80).optional(),
-  seller: PartySchema.optional(),
-  buyer: PartySchema,
-  lines: z.array(LineSchema).min(1).max(200),
-  currency: z.string().length(3).optional(),
-  payment_terms_days: z.number().int().min(0).max(120).optional(),
-  notes: z.string().max(2000).nullish(),
-}).strict();
-
-const SendSchema = z.object({
-  delivery_method: z.enum(['finvoice', 'email', 'manual']),
-  reference_style: z.enum(['fi', 'rf']).optional(),
-}).strict();
-
-const MarkPaidSchema = z.object({
-  paid_at: z.string().datetime().optional(),
-  tracking_code: z.string().max(120).optional(),
-  external_ref: z.string().max(120).optional(),
-}).strict();
+import { CompanyError } from '../services/company/company-service.js';
 
 function sendErr(res: Response, config: AimeatConfig, e: unknown): boolean {
   if (e instanceof FinanceError) {
@@ -101,87 +56,47 @@ function sendErr(res: Response, config: AimeatConfig, e: unknown): boolean {
   return false;
 }
 
-/**
- * The invoice's seller party: from the named company's registered legal identity, or from an
- * explicit seller block. An explicit seller wins, so the company is a default rather than a cage.
- */
-async function resolveSeller(
-  storage: Storage, ownerGhii: string,
-  companyId: string | undefined,
-  explicit: z.infer<typeof PartySchema> | undefined,
-): Promise<z.infer<typeof PartySchema>> {
-  if (explicit) return explicit;
-  if (!companyId) {
-    throw new FinanceError('INVALID_PARTY', 400, 'Either seller or company_id is required');
-  }
-  const company = await requireOwnCompany(storage, ownerGhii, companyId);
-  return {
-    name: company.name,
-    ...(company.businessId ? { businessId: company.businessId } : {}),
-    ...(company.vatId ? { vatId: company.vatId } : {}),
-    ...(company.email ? { email: company.email } : {}),
-    ...(company.streetAddress ? { streetAddress: company.streetAddress } : {}),
-    ...(company.postalCode ? { postalCode: company.postalCode } : {}),
-    ...(company.city ? { city: company.city } : {}),
-    ...(company.country ? { country: company.country } : {}),
-    ...(company.iban ? { iban: company.iban } : {}),
-    ...(company.bic ? { bic: company.bic } : {}),
-    ...(company.einvoiceAddress ? { einvoiceAddress: company.einvoiceAddress } : {}),
-    ...(company.einvoiceOperator ? { einvoiceOperator: company.einvoiceOperator } : {}),
-  };
-}
-
-const STATUSES = ['draft', 'sent', 'paid', 'overdue', 'credited', 'cancelled'] as const;
-
 export function financeRouter(config: AimeatConfig, storage: Storage): Router {
   const router = Router();
   const resolve = (req: Request): string => `${req.auth!.owner}@${config.nodeId}`;
 
-  // Create an invoice draft.
+  const deps = { config, storage };
+  /** A buyer_name lookup reads the contacts only for a caller that may read them (GET /v1/contacts asks contacts:read). */
+  const reach = (req: Request): { contacts: boolean } => ({ contacts: callerOf(req, config.nodeId, storage).has('contacts:read') });
+
+  // A buyer by name, from the owner's earlier invoices and contacts (services/finance/buyer-lookup.ts).
+  router.get('/v1/finance/buyers', requireAuth(), requireScope('finance:read'), async (req, res) => {
+    try {
+      const q = typeof req.query.q === 'string' ? req.query.q.slice(0, 140) : '';
+      const limit = parseInt((req.query.limit as string) ?? '', 10);
+      const found = await findBuyers(storage, resolve(req), q, { ...reach(req), ...(Number.isFinite(limit) ? { limit } : {}) });
+      res.json(success(config.nodeId, found));
+    } catch (e) {
+      if (!sendErr(res, config, e)) throw e;
+    }
+  });
+
+  // Create an invoice draft; with `send`, send it in the same call.
   router.post('/v1/finance/invoices', requireAuth(), requireScope('finance:write'), async (req, res) => {
     try {
-      const parsed = DraftSchema.safeParse(req.body);
-      if (!parsed.success) {
-        res.status(400).json(error(config.nodeId, 'INVALID_INVOICE', parsed.error.message));
-        return;
-      }
-      const b = parsed.data;
-      const seller = await resolveSeller(storage, resolve(req), b.company_id, b.seller);
-      const invoice = await createDraft(storage, resolve(req), {
-        organismId: b.organism_id ?? (b.company_id ? (await requireOwnCompany(storage, resolve(req), b.company_id)).organismId : null),
-        seller, buyer: b.buyer, lines: b.lines,
-        currency: b.currency, paymentTermsDays: b.payment_terms_days, notes: b.notes ?? null,
-      });
+      const answer = await draftInvoice(deps, resolve(req), req.body, reach(req));
       emitChange('finance', resolve(req));
-      res.status(201).json(success(config.nodeId, { invoice }, [
-        { description: 'Send the invoice', method: 'POST', url: `/v1/finance/invoices/${invoice.id}/send` },
+      res.status(201).json(success(config.nodeId, answer, answer.invoice.status === 'draft' ? [
+        { description: 'Send the invoice', method: 'POST', url: `/v1/finance/invoices/${answer.invoice.id}/send` },
+      ] : [
+        { description: 'Mark the invoice paid', method: 'POST', url: `/v1/finance/invoices/${answer.invoice.id}/mark-paid` },
       ]));
     } catch (e) {
       if (!sendErr(res, config, e)) throw e;
     }
   });
 
-  // List invoices (lazy overdue applied per returned row).
+  // List invoices (lazy overdue applied per returned row). ?view=summary answers one line each.
   router.get('/v1/finance/invoices', requireAuth(), requireScope('finance:read'), async (req, res) => {
     try {
       const owner = await resolveFinanceOwner(config, storage, req);
-      const page = Math.max(1, parseInt((req.query.page as string) ?? '1', 10) || 1);
-      const perPage = Math.min(200, Math.max(1, parseInt((req.query.per_page as string) ?? '50', 10) || 50));
-      const status = typeof req.query.status === 'string' && (STATUSES as readonly string[]).includes(req.query.status)
-        ? req.query.status as (typeof STATUSES)[number] : undefined;
-      const type = (['invoice', 'credit_note'] as const).find((t) => t === req.query.type);
-      const from = typeof req.query.from === 'string' ? req.query.from : undefined;
-      const to = typeof req.query.to === 'string' ? req.query.to : undefined;
-      const query = {
-        ownerGhii: owner, organismId: await resolveCompanyScope(storage, owner, req.query.company), status, type, from, to,
-      };
-      const [rows, total] = await Promise.all([
-        storage.listInvoices({ ...query, limit: perPage, offset: (page - 1) * perPage }),
-        storage.countInvoices(query),
-      ]);
-      const invoices = [];
-      for (const inv of rows) invoices.push(await applyOverdue(storage, inv));
-      res.json(success(config.nodeId, { invoices, total }, undefined, { page, per_page: perPage, total }));
+      const { invoices, total, page, per_page } = await listInvoicePage(storage, owner, req.query as Record<string, unknown>);
+      res.json(success(config.nodeId, { invoices, total }, undefined, { page, per_page, total }));
     } catch (e) {
       if (!sendErr(res, config, e)) throw e;
     }
@@ -189,30 +104,29 @@ export function financeRouter(config: AimeatConfig, storage: Storage): Router {
 
   router.get('/v1/finance/invoices/:id', requireAuth(), requireScope('finance:read'), async (req, res) => {
     try {
-      const inv = await requireOwnInvoice(storage, await resolveFinanceOwner(config, storage, req), req.params.id as string);
-      res.json(success(config.nodeId, { invoice: await applyOverdue(storage, inv) }));
+      res.json(success(config.nodeId, await readInvoice(deps, await resolveFinanceOwner(config, storage, req), req.params.id as string)));
     } catch (e) {
       if (!sendErr(res, config, e)) throw e;
     }
   });
 
-  // Edit a draft (a sent invoice is immutable → 409 from the service).
+  // Edit a draft: the whole draft again (a sent invoice is immutable → 409 from the service).
   router.put('/v1/finance/invoices/:id', requireAuth(), requireScope('finance:write'), async (req, res) => {
     try {
-      const parsed = DraftSchema.safeParse(req.body);
-      if (!parsed.success) {
-        res.status(400).json(error(config.nodeId, 'INVALID_INVOICE', parsed.error.message));
-        return;
-      }
-      const b = parsed.data;
-      const seller = await resolveSeller(storage, resolve(req), b.company_id, b.seller);
-      const invoice = await updateDraft(storage, resolve(req), req.params.id as string, {
-        organismId: b.organism_id ?? null,
-        seller, buyer: b.buyer, lines: b.lines,
-        currency: b.currency, paymentTermsDays: b.payment_terms_days, notes: b.notes ?? null,
-      });
+      const answer = await replaceDraft(deps, resolve(req), req.params.id as string, req.body, reach(req));
       emitChange('finance', resolve(req));
-      res.json(success(config.nodeId, { invoice }));
+      res.json(success(config.nodeId, answer));
+    } catch (e) {
+      if (!sendErr(res, config, e)) throw e;
+    }
+  });
+
+  // Edit a draft: only the fields sent change (a sent invoice is immutable → 409).
+  router.patch('/v1/finance/invoices/:id', requireAuth(), requireScope('finance:write'), async (req, res) => {
+    try {
+      const answer = await patchDraft(deps, resolve(req), req.params.id as string, req.body, reach(req));
+      emitChange('finance', resolve(req));
+      res.json(success(config.nodeId, answer));
     } catch (e) {
       if (!sendErr(res, config, e)) throw e;
     }
@@ -229,26 +143,20 @@ export function financeRouter(config: AimeatConfig, storage: Storage): Router {
   });
 
   // Draft → sent: claims the gapless number, derives reference + dates, resolves the fiscal year.
+  // Finvoice delivery submits to the operator right away. An e-invoice that cannot be delivered (no
+  // operator, no address for the buyer) is refused while the invoice is still a draft. A submission
+  // the operator refuses leaves a sent invoice, retryable via POST .../deliver-finvoice.
   router.post('/v1/finance/invoices/:id/send', requireAuth(), requireScope('finance:write'), async (req, res) => {
     try {
-      const parsed = SendSchema.safeParse(req.body ?? {});
-      if (!parsed.success) {
-        res.status(400).json(error(config.nodeId, 'INVALID_SEND', parsed.error.message));
-        return;
-      }
-      let invoice = await send(storage, resolve(req), req.params.id as string, parsed.data.delivery_method, parsed.data.reference_style ?? 'fi');
-      // Finvoice delivery submits to the operator right away. The state transition above
-      // stands even when the submission fails (the number is claimed, the document exists);
-      // a failed submission is retryable via POST .../deliver-finvoice.
-      if (parsed.data.delivery_method === 'finvoice') {
-        invoice = await submitInvoice(config, storage, invoice);
-      }
+      const answer = await sendInvoice(deps, resolve(req), req.params.id as string, req.body);
       emitChange('finance', resolve(req));
-      res.json(success(config.nodeId, { invoice }, [
-        { description: 'Download the Finvoice 3.0 XML', method: 'GET', url: `/v1/finance/invoices/${invoice.id}/finvoice.xml` },
-        { description: 'Mark the invoice paid', method: 'POST', url: `/v1/finance/invoices/${invoice.id}/mark-paid` },
+      res.json(success(config.nodeId, answer, [
+        { description: 'Download the Finvoice 3.0 XML', method: 'GET', url: `/v1/finance/invoices/${answer.invoice.id}/finvoice.xml` },
+        { description: 'Mark the invoice paid', method: 'POST', url: `/v1/finance/invoices/${answer.invoice.id}/mark-paid` },
       ]));
     } catch (e) {
+      // A refused submission left a sent invoice: the pages that list invoices read it again.
+      if (e instanceof FinanceError && e.statusCode !== 400 && e.statusCode !== 404) emitChange('finance', resolve(req));
       if (!sendErr(res, config, e)) throw e;
     }
   });
@@ -256,18 +164,9 @@ export function financeRouter(config: AimeatConfig, storage: Storage): Router {
   // Mark paid; books the income voucher (idempotent — a second call returns the paid invoice).
   router.post('/v1/finance/invoices/:id/mark-paid', requireAuth(), requireScope('finance:write'), async (req, res) => {
     try {
-      const parsed = MarkPaidSchema.safeParse(req.body ?? {});
-      if (!parsed.success) {
-        res.status(400).json(error(config.nodeId, 'INVALID_PAYMENT', parsed.error.message));
-        return;
-      }
-      const invoice = await markPaid(storage, resolve(req), req.params.id as string, {
-        paidAt: parsed.data.paid_at,
-        trackingCode: parsed.data.tracking_code,
-        externalRef: parsed.data.external_ref,
-      });
+      const answer = await payInvoice(deps, resolve(req), req.params.id as string, req.body);
       emitChange('finance', resolve(req));
-      res.json(success(config.nodeId, { invoice }));
+      res.json(success(config.nodeId, answer));
     } catch (e) {
       if (!sendErr(res, config, e)) throw e;
     }
@@ -278,7 +177,7 @@ export function financeRouter(config: AimeatConfig, storage: Storage): Router {
     try {
       const invoice = await createCreditNote(storage, resolve(req), req.params.id as string);
       emitChange('finance', resolve(req));
-      res.status(201).json(success(config.nodeId, { invoice }, [
+      res.status(201).json(success(config.nodeId, { invoice, delivery: deliveryOptions(config, invoice) }, [
         { description: 'Send the credit note', method: 'POST', url: `/v1/finance/invoices/${invoice.id}/send` },
       ]));
     } catch (e) {
@@ -304,11 +203,10 @@ export function financeRouter(config: AimeatConfig, storage: Storage): Router {
     }
   });
 
-  // (Re)submit a sent invoice to the e-invoice operator — the retry door for a failed submission.
+  // (Re)submit a sent invoice to the e-invoice operator: the retry after a failed submission.
   router.post('/v1/finance/invoices/:id/deliver-finvoice', requireAuth(), requireScope('finance:write'), async (req, res) => {
     try {
-      const inv = await requireOwnInvoice(storage, resolve(req), req.params.id as string);
-      const invoice = await submitInvoice(config, storage, inv);
+      const { invoice } = await deliverInvoice(deps, resolve(req), req.params.id as string);
       emitChange('finance', resolve(req));
       res.json(success(config.nodeId, { invoice }, [
         { description: 'Poll the delivery status', method: 'POST', url: `/v1/finance/invoices/${invoice.id}/refresh-delivery` },
@@ -321,8 +219,7 @@ export function financeRouter(config: AimeatConfig, storage: Storage): Router {
   // Poll the operator for the delivery outcome (the status feedback loop).
   router.post('/v1/finance/invoices/:id/refresh-delivery', requireAuth(), requireScope('finance:read'), async (req, res) => {
     try {
-      const inv = await requireOwnInvoice(storage, resolve(req), req.params.id as string);
-      const invoice = await refreshDeliveryStatus(config, storage, inv);
+      const { invoice } = await refreshInvoiceDelivery(deps, resolve(req), req.params.id as string);
       emitChange('finance', resolve(req));
       res.json(success(config.nodeId, { invoice }));
     } catch (e) {

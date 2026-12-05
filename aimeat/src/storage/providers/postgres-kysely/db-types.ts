@@ -1140,6 +1140,7 @@ export interface Company {
   name: string;
   organismId: string | null;
   ownerGhii: string;
+  peppolId: string | null;
   phone: string | null;
   postalCode: string | null;
   slug: string;

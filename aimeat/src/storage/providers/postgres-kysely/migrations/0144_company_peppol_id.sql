@@ -1,0 +1,12 @@
+-- 0144_company_peppol_id.sql
+--
+-- A company's Peppol participant id.
+--
+--   "Company"."peppolId"   The identifier scheme, a colon and the identifier
+--                          ("0216:003712345671" for a Finnish company). NULL on every existing row.
+--
+-- The storage layer stores the string as given; the service validates it (utils/peppol-id.ts).
+-- An invoice party carries its own "peppolId" inside the seller and buyer JSON, which needs no column.
+--
+-- Mirrors the SQLite column added in schema.ts.
+ALTER TABLE "Company" ADD COLUMN IF NOT EXISTS "peppolId" TEXT;
