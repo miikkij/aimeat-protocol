@@ -13,6 +13,8 @@
  * @structure zod schemas · sendErr mapper · companiesRouter
  * @usage app.use(companiesRouter(config, storage)) in routes-loader
  * @version-history
+ *   2026-12-06 — Deleting a company also removes its own sending identity, its page and the record of
+ *     who may change that page, which stayed behind under the deleted company's id.
  *   2026-12-05 — GET/PUT/DELETE /v1/companies/:id/einvoice-account: the company's own account at the e-invoice
  *     operator; POST and PUT /v1/companies[/:id] take peppol_id (NextGen 2026-12 #5).
  *   2026-12-05 — Mounts the company's public agent routes (routes/company/public.ts), and deleting a
@@ -73,6 +75,7 @@ import { listSendableCompanies } from '../services/outbound/company-sender-acces
 import {
   getCompanyPortfolio, deleteCompanyPortfolio,
 } from '../services/company/company-portfolio.js';
+import { COMPANY_PAGE_WRITERS_PREFIX } from '../services/company/company-page-key.js';
 import { safeFetch } from '../utils/url-validator.js';
 import { resolveIdentity, isForeignPrincipal, localAccountName } from '../utils/gaii.js';
 import { parsePageAccessInput, pageAccessOf } from '../services/page/access.js';
@@ -472,8 +475,15 @@ export function companiesRouter(config: AimeatConfig, storage: Storage): Router 
     try {
       // What the public agent keeps for this company goes first: the public facts record, the booking
       // settings and the bookers' contact details (services/company-public/manage.ts).
-      await removeCompanyPublicData(storage, await requireOwnCompany(storage, resolve(req), req.params.id as string));
-      await deleteCompany(storage, resolve(req), req.params.id as string);
+      const company = await requireOwnCompany(storage, resolve(req), req.params.id as string);
+      await removeCompanyPublicData(storage, company);
+      // Then what is kept beside the company row under its id and has no foreign key to it: its own
+      // sending identity (host, user name and encrypted password), the page its address served and
+      // the record of who may change that page.
+      await storage.deleteCompanySmtp(company.id);
+      await deleteCompanyPortfolio(storage, resolve(req), company.id);
+      await storage.deleteMemory(company.ownerGhii, `${COMPANY_PAGE_WRITERS_PREFIX}${company.id}`);
+      await deleteCompany(storage, resolve(req), company.id);
       emitChange('companies', resolve(req));
       res.json(success(config.nodeId, { removed: req.params.id }));
     } catch (e) {
