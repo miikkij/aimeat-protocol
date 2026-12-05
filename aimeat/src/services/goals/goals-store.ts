@@ -16,6 +16,7 @@
  * @structure GoalError · parseGoal() · readGoal() · listGoals() · updateGoal() · goalAccess() · agentNameOf() · newId()
  * @usage const g = await readGoal(deps, ownerGhii, id); await updateGoal(deps, ownerGhii, id, cur => ({ ...cur }));
  * @version-history
+ *   v1.0.2 — 2026-12-05 — listGoals takes storage alone: the node's time sum reads goals without the config (services/value/time-saved.ts).
  *   v1.0.1 — 2026-11-28 — goalAccess refuses caller.anonymous, which covers the minted anonymous token (secaudit2026nov26).
  *   v1.0.0 — 2026-10-25 — Initial (session cc-jouni-goals).
  */
@@ -53,8 +54,8 @@ export async function readGoal(deps: GoalDeps, ownerGhii: string, id: string): P
   return parseGoal(rec?.value);
 }
 
-/** Every goal of one owner, newest change first. */
-export async function listGoals(deps: GoalDeps, ownerGhii: string): Promise<GoalRecord[]> {
+/** Every goal of one owner, newest change first. Needs storage only, so a reader without the config can call it. */
+export async function listGoals(deps: Pick<GoalDeps, 'storage'>, ownerGhii: string): Promise<GoalRecord[]> {
   const rows = await deps.storage.listMemory(ownerGhii, { prefix: GOAL_PREFIX });
   return rows.map(r => parseGoal(r.value)).filter((g): g is GoalRecord => !!g)
     .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));

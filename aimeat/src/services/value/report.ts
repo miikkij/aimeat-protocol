@@ -207,13 +207,10 @@ export async function readValueReport(
     report.by_producer = [...sumsBy(byProducer as never, 'producer').entries()]
       .map(([producer, s]) => ({ producer, ...s }))
       .sort((a, b) => (b.produced + b.refined) - (a.produced + a.refined));
-    // The goals read the node's config; a caller without it (none today) gets the report without them.
-    const goals = deps.config
-      ? await listGoals({ storage, config: deps.config }, scope.ownerGhii).catch((err: unknown) => {
-        logger.warn('value report: the goals read failed, the report goes without them', { error: String(err) });
-        return [] as GoalRecord[];
-      })
-      : [];
+    const goals = await listGoals({ storage }, scope.ownerGhii).catch((err: unknown) => {
+      logger.warn('value report: the goals read failed, the report goes without them', { error: String(err) });
+      return [] as GoalRecord[];
+    });
     report.goals = await Promise.all(goals.filter(g => g.baseline || g.material.some(m => m.kind === 'result'))
       .map(g => goalValue(storage, g)));
     try {

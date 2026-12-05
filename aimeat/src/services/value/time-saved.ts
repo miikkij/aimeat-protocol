@@ -36,8 +36,8 @@
  */
 import type { Storage } from '../../storage/interface.js';
 import type { ValueDailySum } from '../../storage/types/value.js';
-import { GOAL_PREFIX, type GoalRecord } from '../goals/goals-types.js';
-import { parseGoal } from '../goals/goals-store.js';
+import type { GoalRecord } from '../goals/goals-types.js';
+import { listGoals } from '../goals/goals-store.js';
 import { classifyKey } from '../../utils/key-family.js';
 import { ownerGhiiOf } from '../../utils/gaii.js';
 import { valueRecordOf, REJECTION_WINDOW_DAYS } from './signal-buffer.js';
@@ -54,7 +54,9 @@ const MAX_MINUTES = 100_000;
  * (services/reports/subscriptions.ts, `reports.sub.<id>`). An AI writes them, so they are counted as
  * made like any record, but nobody needs a time estimate for them.
  */
-const BOOKKEEPING_KINDS: ReadonlySet<string> = new Set([classifyKey(KIND_DEFAULTS_KEY).family, 'reports.sub.*']);
+function isBookkeepingKind(kind: string): boolean {
+  return kind === classifyKey(KIND_DEFAULTS_KEY).family || kind === 'reports.sub.*';
+}
 
 export interface KindDefault {
   kind: string;
@@ -252,7 +254,7 @@ export async function ownerTime(
     const counted = standing - under;
     const d = byKind.get(kind);
     if (!d) {
-      if (counted > 0 && !BOOKKEEPING_KINDS.has(kind)) out.withoutDefault.push({ kind, standing: counted });
+      if (counted > 0 && !isBookkeepingKind(kind)) out.withoutDefault.push({ kind, standing: counted });
       continue;
     }
     const minutes = round1(d.minutes * counted);
@@ -410,8 +412,7 @@ export async function readNodeTimeSaved(
   const behind = { any: 0, goals: 0, kinds: 0, ai: 0, own: 0 };
   const families = new Map<string, { goals: number; kinds: number; owners: number; goalOwners: number; kindOwners: number }>();
   for (const [ownerGhii, list] of perOwner) {
-    const records = await storage.listMemory(ownerGhii, { prefix: GOAL_PREFIX });
-    const withBaseline = records.map(r => parseGoal(r.value)).filter((g): g is GoalRecord => !!g?.baseline);
+    const withBaseline = (await listGoals({ storage }, ownerGhii)).filter(g => !!g.baseline);
     const defaults = defaultsOf.get(ownerGhii) ?? parseKindDefaults(null, null);
     if (!withBaseline.length && !defaults.set) continue;
     const t = await ownerTime(storage, ownerGhii, withBaseline, defaults, familyCounts(list), span);

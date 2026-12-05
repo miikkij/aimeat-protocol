@@ -3459,6 +3459,13 @@
       },
       "why": "Reviewed 2026-11-20 (value report per member), the node's own read: the organism's setting record organism.<id>.meta.valuereport, of which only a current creator's copy counts, read to decide whether the per-member numbers are shown. No content."
     },
+    "src/services/value/time-saved.ts": {
+      "reads": {
+        "getMemory": 1,
+        "getMemoryByKeysAnyOwner": 1
+      },
+      "why": "Reviewed 2026-12-05 (time saved in the value report), the node's own read: the person's own settings record value.baseline.kinds (minutes per kind of result, who set each and when), read for that person's own report, and every person's copy read in one query for the operator's sum, from which only totals behind at least five people leave the function. Numbers and dates, no content."
+    },
     "src/services/verified-name.ts": {
       "reads": {
         "getMemory": 2

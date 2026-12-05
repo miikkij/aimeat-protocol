@@ -339,12 +339,12 @@
       "digest": "sha256:e616d34ed2b75b38e36cfbfa"
     },
     "node:manage-my-agents": {
-      "reviewedOn": "2026-12-02",
+      "reviewedOn": "2026-12-05",
       "watches": [
         "aimeat/src/mcp/core.ts",
         "aimeat/src/tool-catalog/definitions/agent-messaging.ts"
       ],
-      "digest": "sha256:7d7197556619ba99c733e632"
+      "digest": "sha256:7137c8359e0bfcb2cdc1e572"
     },
     "node:manage-my-profile-data": {
       "reviewedOn": "2026-11-09",
@@ -679,7 +679,7 @@
         "aimeat/scripts/gate.ts",
         "aimeat/test/run-e2e-ci.ts"
       ],
-      "digest": "sha256:d02a7a8a4250ed1adf89c686",
+      "digest": "sha256:ca35281d0f8025d5ca1f7f7c",
       "note": "Cloudflare's skill pinned at c1c8a8c (UPSTREAM.md); the AIMEAT purpose guard states the test order and the purpose tier that gate.ts and run-e2e-ci.ts implement."
     },
     "agent:browser-verifier": {
@@ -696,7 +696,7 @@
         "aimeat/scripts/gate.ts",
         "aimeat/test/run-e2e-ci.ts"
       ],
-      "digest": "sha256:d02a7a8a4250ed1adf89c686",
+      "digest": "sha256:ca35281d0f8025d5ca1f7f7c",
       "note": "It runs pnpm gate and names the tiers and the E2E runner's command line."
     },
     "agent:module-builder": {
@@ -838,7 +838,7 @@
     },
     "node:manage-my-agents": {
       "aimeat/src/mcp/core.ts": "d493163266d78ec8",
-      "aimeat/src/tool-catalog/definitions/agent-messaging.ts": "b05e1aa2b551b0f3"
+      "aimeat/src/tool-catalog/definitions/agent-messaging.ts": "b2f3503b7adf9387"
     },
     "node:manage-my-profile-data": {
       "aimeat/src/routes/memory/shared.ts": "de90c22e1cf64e0a"
@@ -1095,14 +1095,14 @@
     },
     "project:security-audit": {
       "aimeat/scripts/gate.ts": "89d16397c4217803",
-      "aimeat/test/run-e2e-ci.ts": "a7e9300b8bd588fa"
+      "aimeat/test/run-e2e-ci.ts": "c6a39c293562617c"
     },
     "agent:browser-verifier": {
       "aimeat/scripts/sandbox.ts": "211c8fbd99a62b9c"
     },
     "agent:gatekeeper": {
       "aimeat/scripts/gate.ts": "89d16397c4217803",
-      "aimeat/test/run-e2e-ci.ts": "a7e9300b8bd588fa"
+      "aimeat/test/run-e2e-ci.ts": "c6a39c293562617c"
     },
     "agent:module-builder": {
       "aimeat/test/unit/phaser-stub.mjs": "92093f158d0eb222"
