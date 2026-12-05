@@ -28,6 +28,10 @@
  *   install of one of its packages that carries no set install, as it always counted one as present.
  * @structure bundleInstallOf() · installSetForOwner() · setInstallKeyOf()
  * @version-history
+ *   v1.6.0 — 2026-12-05 — The plan answers `places` (each shared place, its workspaces, their spaces
+ *     and example rows) and `already_installed`; a finished install answers `state` (what it made, how
+ *     it stands, what the person's AI does next; set-view.ts) and `continued`. Example rows for a space
+ *     that is not a row space are a problem of the plan (set-examples.ts).
  *   v1.5.0 — 2026-12-05 — `newInstallName`: a second, separate install of the set with a record and
  *     copies of its own; every package a set install installs carries its key (`setInstall`), and its
  *     packages use the copies of named packages that the same set install made (package-dependencies.ts).
@@ -54,9 +58,13 @@ import { checkWorkspaceManifest } from '../workspace/provision.js';
 import { scopeIsCovered } from '../../utils/scope-coverage.js';
 import { isOwnerInPerson } from '../../utils/gaii.js';
 import {
-    reach, localGroupOf, appliedValue, appliedRecordKey,
+    reach, localGroupOf, appliedValue, appliedRecordKey, listAppliedSets,
     newAppliedRecord, createOrganisms, linkAppsToWorkspaces, type ApplyDeps, type AppliedRecord,
 } from './set-apply.js';
+import { exampleRowProblems, placesOfBundle } from './set-examples.js';
+import { readSetState, setIdOf, type SetInstallState } from './set-view.js';
+import { NS_INSTALL_SETS } from './set-trust.js';
+import { emitChange } from '../event-bus.js';
 import { claimRun, finishRun } from './set-run.js';
 import { defaultRepository } from '../packages/catalogue/default-repository.js';
 import { createHash } from 'node:crypto';
@@ -79,7 +87,7 @@ export interface SetInstallInput {
 
 export type SetInstallResult =
     | { ok: true; kind: 'set-plan'; plan: Record<string, unknown> }
-    | { ok: true; kind: 'set-installed'; record: AppliedRecord; warnings: string[]; agents_proposed: unknown[] }
+    | { ok: true; kind: 'set-installed'; record: AppliedRecord; warnings: string[]; agents_proposed: unknown[]; state: SetInstallState; /** True when this call continued an install the owner already had: it made nothing a second time. */ continued: boolean }
     | { ok: true; kind: 'set-waiting'; record: AppliedRecord; requests: Array<{ group_id: string; request_id: string }> }
     | { ok: false; status: number; code: string; message: string; problems?: string[] };
 
@@ -147,6 +155,7 @@ export async function installSetForOwner(deps: ApplyDeps, caller: PackageActCall
         for (const ws of org.workspaces) {
             const why = await checkWorkspaceManifest(storage, 'set-install-check', ws.name, ws.manifest);
             if (why) problems.push(`Workspace "${org.key}/${ws.key}": ${why}`);
+            problems.push(...exampleRowProblems(org.key, ws));
         }
     }
     const configOf = (groupId: string, defaults: Record<string, Record<string, unknown>>) => {
@@ -158,6 +167,8 @@ export async function installSetForOwner(deps: ApplyDeps, caller: PackageActCall
         return out;
     };
     const key = setInstallKeyOf(owner, input.groupId, installName);
+    /** Whether this owner already has this install of the set: installing again then continues it. */
+    const already = appliedValue((await storage.getMemory(NS_INSTALL_SETS, key))?.value) !== null;
     for (const pkg of bundle.packages) {
         const local = localGroupOf(pkg.groupId, owner, !!remote);
         if (await presentIn(storage, owner, local, key, first)) { planned.push({ group_id: pkg.groupId, local_group_id: local, result: 'present' }); continue; }
@@ -186,6 +197,11 @@ export async function installSetForOwner(deps: ApplyDeps, caller: PackageActCall
                 ...(installName ? { install_name: installName } : {}),
                 packages: planned,
                 organisms: bundle.organisms.map(o => ({ key: o.key, name: typeof names[o.key] === 'string' ? names[o.key] : o.name, workspaces: o.workspaces.map(w => w.key) })),
+                // What the install makes for the person, in full: each shared place they will own, its
+                // workspaces, their spaces and how many example rows each gets (set-examples.ts). A place
+                // or workspace this owner's earlier install of the set already made is not made again.
+                places: placesOfBundle(bundle).map(p => ({ ...p, name: typeof names[p.key] === 'string' ? names[p.key] as string : p.name })),
+                ...(already ? { already_installed: { set_id: setIdOf(owner, key), note: 'Your owner already has this set installed. Installing again continues that install and makes no second copy of a place, a workspace or an example row. A separate second install takes new_install_name.' } } : {}),
                 agents: bundle.agents.map(a => ({ group_id: a.groupId, app: a.app, agent: a.agent })),
                 problems,
             },
@@ -246,5 +262,15 @@ export async function installSetForOwner(deps: ApplyDeps, caller: PackageActCall
         return { ok: false, status: 500, code: 'SET_INSTALL_FAILED', message: `The set was installed in part: ${err instanceof Error ? err.message : String(err)}. What was made is recorded, and installing the set again continues from there.` };
     }
     await finish();
-    return { ok: true, kind: 'set-installed', record, warnings, agents_proposed: proposed };
+    // The set's own listing counts its installs, as a package's does (package-install.ts): once per install.
+    if (!already) {
+        const listing = await storage.getListingByPackage(input.groupId);
+        if (listing) await storage.incrementInstallCount(listing.id);
+    }
+    emitChange('organisms');
+    emitChange('packages');
+    // What the install made and how it stands, with what the person's AI does next (set-view.ts).
+    const others = (await listAppliedSets(storage)).filter(o => !(o.owner === record.owner && o.created_at === record.created_at && o.bundle.local_group_id === record.bundle.local_group_id && (o.install_name ?? '') === (record.install_name ?? '')));
+    const state = await readSetState(deps, key, record, others);
+    return { ok: true, kind: 'set-installed', record, warnings, agents_proposed: proposed, state, continued: already };
 }

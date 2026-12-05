@@ -31,6 +31,7 @@
  *   v2.4.0 — 2026-09-28 — The router takes the federation peers, for POST /v1/instances/check-updates.
  *   v2.5.0 — 2026-09-28 — ./instances/install-sets.ts: applying an install set (install packages, phase 4).
  *   v2.6.0 — 2026-10-02 — The install route takes the peers too: installing a set reaches its repository.
+ *   v2.7.0 — 2026-12-05 — ./instances/owner-sets.ts: a person's own set installs and their removal.
  */
 
 import { Router } from 'express';
@@ -43,6 +44,7 @@ import { registerManageRoutes } from './instances/manage.js';
 import { registerMigrationRoutes } from './instances/migration.js';
 import { registerInstallRequestRoutes } from './instances/install-requests.js';
 import { registerInstallSetRoutes } from './instances/install-sets.js';
+import { registerOwnerSetRoutes } from './instances/owner-sets.js';
 
 // ── Router factory ────────────────────────────────────────────────────
 
@@ -77,6 +79,9 @@ export function instancesRouter(
 
   // POST /v1/install-sets/apply, GET /v1/install-sets: the operator sets up this node from an install set
   registerInstallSetRoutes(router, config, storage, peers, scheduler);
+
+  // GET /v1/set-installs, DELETE /v1/set-installs/:setId: a person's own set installs and their removal
+  registerOwnerSetRoutes(router, config, storage);
 
   return router;
 }

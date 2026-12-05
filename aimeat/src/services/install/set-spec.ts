@@ -29,6 +29,8 @@
  *   const set = parseInstallSet(body.install_set);
  *   if (!set.ok) return refusal(set.message);
  * @version-history
+ *   v1.4.0 — 2026-12-05 — A bundle workspace may carry `rows`: example rows by row space, at most 200
+ *     per workspace, written once when the install makes the workspace (set-examples.ts).
  *   v1.3.0 — 2026-10-31 — owner.welcome (true or false, default true): false sends the owner no welcome
  *     mail, at any apply (v28 #8: the store mails its own ready message with the sign-in link).
  *   v1.2.1 — 2026-10-05 — Addresses are checked with isValidEmail (utils/email-validator.ts), which
@@ -79,7 +81,16 @@ export interface BundleWorkspace {
      * tells every installed app that declares it where the workspace is.
      */
     contract?: string;
+    /**
+     * Example rows the install writes once, when it makes the workspace: by the name or the namespace
+     * of a row space of the manifest (backing "rows"). The install record keeps each row's id and
+     * content hash, so the page, the fill skill and a removal can tell an example from a row the
+     * person wrote (services/install/set-examples.ts).
+     */
+    rows?: Record<string, BundleRow[]>;
 }
+/** One example row: its own id in the space, and the row's fields. */
+export interface BundleRow { id: string; body: Record<string, unknown> }
 export interface BundleOrganism { key: string; name: string; description?: string; workspaces: BundleWorkspace[] }
 /** A crew agent an app of the bundle declares, deployed through the owner's runner agent. */
 export interface BundleAgent { groupId: string; app: string; agent: string; organism?: string }
@@ -171,6 +182,37 @@ function run<T>(fn: () => T): Parsed<T> {
     }
 }
 
+/** How many example rows one workspace of a bundle may carry, and how large one row's fields may be. */
+export const MAX_EXAMPLE_ROWS = 200;
+const MAX_EXAMPLE_ROW_BYTES = 8 * 1024;
+const ROW_ID_RE = /^[a-z0-9][a-z0-9-]{0,59}$/;
+
+/** A workspace's example rows, by space: each row has an id of its own in the space and a body object. */
+function exampleRowsOf(v: unknown, wkey: string): Record<string, BundleRow[]> | undefined {
+    if (v === undefined) return undefined;
+    if (!isObj(v)) fail(`Workspace "${wkey}": rows is an object of example rows by space name, { "<space>": [{ id, body }] }.`);
+    const out: Record<string, BundleRow[]> = {};
+    let total = 0;
+    for (const [space, listed] of Object.entries(v as Obj)) {
+        if (!Array.isArray(listed)) fail(`Workspace "${wkey}": rows.${space} is a list of { id, body }.`);
+        const seen = new Set<string>();
+        out[space] = (listed as unknown[]).map((r, i): BundleRow => {
+            if (!isObj(r)) fail(`Workspace "${wkey}": rows.${space}[${i}] is { id, body }.`);
+            const id = str((r as Obj).id, 60);
+            if (!id || !ROW_ID_RE.test(id)) fail(`Workspace "${wkey}": rows.${space}[${i}].id is 1 to 60 lowercase letters, digits and hyphens.`);
+            if (seen.has(id as string)) fail(`Workspace "${wkey}": rows.${space} names the row "${id}" twice.`);
+            seen.add(id as string);
+            const body = (r as Obj).body;
+            if (!isObj(body)) fail(`Workspace "${wkey}": rows.${space}[${i}].body is an object of the row's fields.`);
+            if (Buffer.byteLength(JSON.stringify(body), 'utf8') > MAX_EXAMPLE_ROW_BYTES) fail(`Workspace "${wkey}": rows.${space}[${i}] is larger than ${MAX_EXAMPLE_ROW_BYTES} bytes.`);
+            return { id: id as string, body: body as Obj };
+        });
+        total += out[space].length;
+    }
+    if (total > MAX_EXAMPLE_ROWS) fail(`Workspace "${wkey}" has ${total} example rows; the limit is ${MAX_EXAMPLE_ROWS}.`);
+    return total > 0 ? out : undefined;
+}
+
 /** Parse a bundle document. Keys are unique, and every agent names a package the bundle lists. */
 export function parseInstallBundle(raw: unknown): Parsed<InstallBundle> {
     return run(() => {
@@ -208,7 +250,9 @@ export function parseInstallBundle(raw: unknown): Parsed<InstallBundle> {
                 const readme = str(wo.readme, 20000);
                 if (wo.contract !== undefined && !str(wo.contract, 100)) fail(`Workspace "${wkey}": contract is the name apps declare for it, such as "aimeat.backoffice/1".`);
                 const contract = str(wo.contract, 100);
+                const rows = exampleRowsOf(wo.rows, wkey as string);
                 return {
+                    ...(rows ? { rows } : {}),
                     key: wkey as string, name: str(wo.name) ?? fail(`Workspace "${wkey}" has a name.`),
                     manifest: wo.manifest as Obj,
                     ...(isObj(wo.schemas) ? { schemas: wo.schemas as Record<string, Record<string, unknown>> } : {}),

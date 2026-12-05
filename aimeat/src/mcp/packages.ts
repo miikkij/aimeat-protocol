@@ -24,6 +24,9 @@
  *   aimeat_package_distribution.
  * @usage import { registerPackageTools } from './packages.js';
  * @version-history
+ *   2026-12-05 — A set install answers `places`, `fill` and `next_step`; aimeat_package_instances answers
+ *     `sets`; aimeat_package_instance_set takes `set_id`, `remove` and `dry_run`: it removes a set install
+ *     (services/install/set-remove.ts) or one installed package (package-remove.ts).
  *   2026-12-05 — aimeat_package_install and aimeat_package_update take `dependency_instances`; install takes
  *     `new_install_name` for a set's second, separate install.
  *   2026-12-05 — aimeat_package_install answers `dependencies` (the packages named in expects.packages, the
@@ -146,6 +149,9 @@ import { INSTALL_CODE_SCOPE } from '../services/packages/install/package-approva
 import { scopeIsCovered } from '../utils/scope-coverage.js';
 import { zodShapeFor } from '../tool-catalog/zod-shape.js';
 import type { CallerContext } from '../services/caller-context.js';
+import { ownerSetInstalls } from '../services/install/set-view.js';
+import { removeSetInstall, clearSetExamples } from '../services/install/set-remove.js';
+import { removePackageInstance } from '../services/packages/install/package-remove.js';
 
 /** A package row as a conversation needs it: what it is, not every byte it holds. */
 function packageSummary(pkg: { packageGroupId: string; name: string; author: string; version: string; status: string; visibility: string; description: string; category: string; tags: string[]; components: { id: string; type: string; label: string }[] }) {
@@ -463,6 +469,13 @@ export function registerPackageTools(
                 ...(newInstallName !== undefined ? { newInstallName } : {}),
             });
             if (!set.ok) return { ...toolError(set.code, set.problems ? `${set.message} ${set.problems.join(' | ')}` : set.message) };
+            // A finished install answers what it made and what to do next, as POST /v1/packages/:groupId/install does.
+            if (set.kind === 'set-installed') {
+                return { content: [{ type: 'text' as const, text: JSON.stringify({
+                    set: true, kind: set.kind, set_id: set.state.set_id, continued: set.continued, places: set.state.places, fill: set.state.fill, next_step: set.state.next_step,
+                    record: set.record, warnings: set.warnings, agents_proposed: set.agents_proposed,
+                }) }] };
+            }
             const { ok, ...shown } = set;
             void ok;
             return { content: [{ type: 'text' as const, text: JSON.stringify({ set: true, ...shown }) }] };
@@ -522,10 +535,14 @@ export function registerPackageTools(
     // and without this list a conversation could not name one.
     mcp.registerTool('aimeat_package_instances', { description: descriptionFor('aimeat_package_instances'), inputSchema: zodShapeFor('aimeat_package_instances'), annotations: annotationsFor('aimeat_package_instances') }, async ({ group_id, status }) => {
         const result = await listInstancesFor(storage, ownerOf(), { packageGroupId: group_id, status, limit: 200 });
+        // The owner's set installs, as GET /v1/instances answers them (services/install/set-view.ts).
+        const sets = !status || status === 'installed'
+            ? (await ownerSetInstalls({ storage, config }, ownerOf())).filter(s => !group_id || s.group_id === group_id) : [];
         return {
             content: [{
                 type: 'text' as const,
                 text: JSON.stringify({
+                    ...(sets.length ? { sets } : {}),
                     total: result.total,
                     instances: result.instances.map(i => ({
                         instance_id: i.id,
@@ -546,7 +563,35 @@ export function registerPackageTools(
     });
 
     // The owner's own choices about an install: its label, and whether the daily check updates it.
-    mcp.registerTool('aimeat_package_instance_set', { description: descriptionFor('aimeat_package_instance_set'), inputSchema: zodShapeFor('aimeat_package_instance_set'), annotations: annotationsFor('aimeat_package_instance_set') }, async ({ instance_id, label, auto_update }) => {
+    mcp.registerTool('aimeat_package_instance_set', { description: descriptionFor('aimeat_package_instance_set'), inputSchema: zodShapeFor('aimeat_package_instance_set'), annotations: annotationsFor('aimeat_package_instance_set') }, async ({ instance_id, set_id, remove, clear_examples: clearExamples, dry_run: dryRun, label, auto_update }) => {
+        // A set install: take its remaining example rows away, or remove it. The same services
+        // POST /v1/set-installs/:setId/clear-examples and DELETE /v1/set-installs/:setId call (set-remove.ts).
+        if (set_id !== undefined) {
+            if (clearExamples === true && remove !== true) {
+                const out = await clearSetExamples({ storage, config }, { owner: ownerOf() }, set_id);
+                if (!out.ok) return { ...toolError(out.code, out.message) };
+                const { ok, ...answer } = out;
+                void ok;
+                return { content: [{ type: 'text' as const, text: JSON.stringify(answer) }] };
+            }
+            if (remove !== true) return { ...toolError('INVALID_INPUT', 'With set_id, pass clear_examples: true (take away the example rows that are left) or remove: true (remove the install; run it with dry_run: true first and tell your owner what goes and what stays).') };
+            const owner = ownerOf();
+            const out = await removeSetInstall({ storage, config },
+                { owner, ownerGhii: await resolveGhii(storage, owner, config), sub: getAgentGaii(), ...grant() }, set_id, { dryRun: dryRun === true });
+            if (!out.ok) return { ...toolError(out.code, out.message) };
+            const { ok, ...answer } = out;
+            void ok;
+            return { content: [{ type: 'text' as const, text: JSON.stringify(answer) }] };
+        }
+        if (!instance_id) return { ...toolError('INVALID_INPUT', 'Name the installed copy with instance_id, or a set install with set_id (both from aimeat_package_instances).') };
+        // Removing one installed package: the same service DELETE /v1/instances/:id calls (package-remove.ts).
+        if (remove === true) {
+            const owner = ownerOf();
+            if (dryRun === true) return { ...toolError('INVALID_INPUT', 'dry_run is for a set install (set_id). An installed package is removed with every part it registered.') };
+            const out = await removePackageInstance({ storage, config }, { owner, ownerGhii: await resolveGhii(storage, owner, config) }, instance_id, { removeComponents: true });
+            if (!out.ok) return { ...toolError(out.code, out.message) };
+            return { content: [{ type: 'text' as const, text: JSON.stringify({ removed: true, instance_id, components_removed: out.componentsRemoved }) }] };
+        }
         // A session is always an agent: auto-update on takes packages:install-code (PKG-12).
         const out = await setPackageInstance(storage, { owner: ownerOf(), mayInstallCode: scopeIsCovered(sessionScopes, INSTALL_CODE_SCOPE) }, instance_id, { label, autoUpdate: auto_update });
         if (!out.ok) return { ...toolError(out.code, out.message) };

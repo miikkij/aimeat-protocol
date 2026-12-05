@@ -27,6 +27,8 @@
  *   const problems = await validatePackageComponents({ storage, config }, components, { owner, packageName });
  *   if (problems.length) return packageInvalidRefusal(problems);
  * @version-history
+ *   v1.1.0 — 2026-12-05 — An install bundle whose example rows name a space that is not a row space of
+ *     the workspace's manifest is a problem (services/install/set-examples.ts).
  *   v1.0.0 — 2026-12-03 — Initial (aimeat-apps RELEASE.md V1).
  */
 import YAML from 'yaml';
@@ -45,6 +47,7 @@ import { skillFilesOf, skillEncodingsOf, rebindSkillMd } from '../install/packag
 import { validateSkillFiles, SkillValidationError } from '../../skill/md.js';
 import { skillFileBytes } from '../../skill/files.js';
 import { bundleOfComponents } from '../../install/set-spec.js';
+import { exampleRowProblems } from '../../install/set-examples.js';
 import { checkWorkspaceManifest } from '../../workspace/provision.js';
 import { planPackageConfig } from './package-config.js';
 import { extensionPartsOf } from '../../extension/component-content.js';
@@ -230,6 +233,8 @@ async function bundleProblems(deps: PackageValidateDeps, opts: PackageValidateOp
         for (const ws of org.workspaces) {
             const why = await checkWorkspaceManifest(deps.storage, 'package-write-check', ws.name, ws.manifest);
             if (why) out.push(`${where}: workspace "${org.key}/${ws.key}": ${why}`);
+            // Example rows go to a row space of the same manifest (services/install/set-examples.ts).
+            for (const problem of exampleRowProblems(org.key, ws)) out.push(`${where}: ${problem}`);
         }
     }
     const selfGroup = `${opts.packageName}::${opts.owner}`;

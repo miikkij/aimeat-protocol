@@ -34,6 +34,9 @@
  * @usage
  *   const out = await applyInstallSet({ storage, config, peers }, { installSet, secrets, dryRun: true });
  * @version-history
+ *   2026-12-05 — A workspace the apply makes gets the example rows its bundle carries, once, and the
+ *     record keeps which rows they were and what the readme said (`example_rows`, `readmes`;
+ *     set-examples.ts). The plan refuses example rows for a space that is not a row space.
  *   2026-12-05 — AppliedRecord.install_name: the name of an owner's second, separate install of a set.
  *   2026-12-04 — reach() takes `repository` on the remote: a set from the package repository the
  *     settings name pulls its packages from there (`repository: true`), not from a federation peer.
@@ -126,6 +129,7 @@ import { grantInstalledApps, landingPath, type AppGrantStep } from './set-grants
 import { recordOperatorAction } from '../operator/access-audit.js';
 import { ownerGhiiOf } from '../../utils/gaii.js';
 import { htmlFilenameOf } from '../app/app-ref.js';
+import { exampleRowProblems, writeExampleRows, rowHash, type ExampleRows } from './set-examples.js';
 
 // The namespace lives with the trust check (install-set-trust.ts), which package-pull.ts reads
 // without importing this file back.
@@ -169,6 +173,10 @@ export interface AppliedRecord {
     /** The name of a second, separate install of the set by its owner (bundle-owner.ts); absent on the first. */
     install_name?: string;
     organisms: CreatedOrganisms;
+    /** The example rows this install wrote, by `<organism key>/<workspace key>`, then by namespace (set-examples.ts). */
+    example_rows?: Record<string, ExampleRows>;
+    /** The hash of the readme each workspace this install made started with, by `<organism key>/<workspace key>`. */
+    readmes?: Record<string, string>;
     packages: Record<string, PackageStep>;
     members: Record<string, MemberOutcome>;
     agents: Record<string, AgentStep>;
@@ -384,6 +392,7 @@ async function prepare(deps: ApplyDeps, input: ApplyInput): Promise<
         for (const ws of org.workspaces) {
             const why = await checkWorkspaceManifest(storage, 'install-set-check', ws.name, ws.manifest);
             if (why) problems.push(`Workspace "${org.key}/${ws.key}": ${why}`);
+            problems.push(...exampleRowProblems(org.key, ws));
         }
     }
     for (const pkg of bundle.packages) {
@@ -639,6 +648,11 @@ export async function createOrganisms(deps: ApplyDeps, owner: string, organismNa
                 ...(ws.schemas ? { schemas: ws.schemas } : {}), ...(ws.readme ? { readme: ws.readme } : {}),
             });
             made.workspaces[ws.key] = out.ws;
+            // The workspace is new: its example rows are written now and never again, and the record
+            // keeps which rows they were and what the readme said (set-examples.ts).
+            const at = `${org.key}/${ws.key}`;
+            if (ws.readme) record.readmes = { ...(record.readmes ?? {}), [at]: rowHash(ws.readme) };
+            if (ws.rows) record.example_rows = { ...(record.example_rows ?? {}), [at]: await writeExampleRows(deps, owner, made.id, out.ws, ws) };
         }
     }
 }

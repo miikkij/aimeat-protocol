@@ -32,6 +32,7 @@
  *   // ... the run changes claimed.record ...
  *   await finishRun(storage, key, parse, claimed.record, claimed.claim);
  * @version-history
+ *   2026-12-05 — `example_rows` and `readmes` are per-item maps of the record too (set-examples.ts).
  *   2026-11-04 — No plain setMemory for a storage without setMemoryIfVersion or createMemoryIfAbsent:
  *     both are required on Storage (codebase analysis 2026-11-03, item D-e).
  *   v1.1.0 — 2026-10-31 — claimRun says whether its claim created the record (`created`), and
@@ -59,7 +60,7 @@ export interface RunRecord {
 }
 
 /** Per-item maps and lists of an applied record, merged when two runs both wrote it. */
-const MAPS = ['organisms', 'packages', 'members', 'agents', 'app_grants'] as const;
+const MAPS = ['organisms', 'packages', 'members', 'agents', 'app_grants', 'example_rows', 'readmes'] as const;
 const LISTS = ['secrets_given', 'accounts_created', 'welcomed'] as const;
 
 const live = (claim: RunClaim | undefined, nowMs: number): boolean =>

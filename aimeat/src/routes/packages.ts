@@ -21,6 +21,8 @@
  *   import { packagesRouter } from '../routes/packages.js';
  *   app.use(packagesRouter(config, storage));
  * @version-history
+ *   2026-12-05 — GET /v1/packages/tab carries `sets` (the caller's own set installs as they stand) and
+ *     `places` on a package whose install makes shared places and workspaces (services/install/set-view.ts).
  *   2026-12-04 — The export records the version it served a signed node (PackageServed), for the AIMEAT
  *     group owner's page.
  *   2026-12-03 — POST /v1/packages and POST /v1/packages/:groupId/versions take `dry_run: true` in the
@@ -128,6 +130,8 @@ import { testMoneyHandlerActive } from '../utils/test-money-guard.js';
 import { isOperatorCaller } from '../services/operator/override.js';
 import { readRemoteTemplates } from '../services/federation/remote-templates.js';
 import { appRefCtxFor, normalizeAppRefInput } from '../services/app/app-ref-inputs.js';
+import { placesOfComponents } from '../services/install/set-examples.js';
+import { ownerSetInstalls } from '../services/install/set-view.js';
 
 // The version generator, the content hash and the per-author ceiling used to live here, one copy
 // per road. They are in services/packages/compose/package-create.ts now, which is the one place a package version is
@@ -174,7 +178,20 @@ export function packagesRouter(
       : { enabled: false, templates: [], peers: [] };
     // `checkout.test_money`: the node runs the test payment handler, so the page offers to pay a
     // package on sale with it (commerce/test-money-handler.ts; the Security page warns about it).
-    res.json(success(config.nodeId, { ...data, remote, checkout: { test_money: testMoneyHandlerActive(config) } }));
+    // `places` on a package: the shared places and workspaces its install makes for the person, when it
+    // carries an install bundle. `sets`: the caller's own set installs as they stand now, with what
+    // each made and what its removal would take (services/install/set-examples.ts, set-view.ts).
+    const withPlaces = (list: unknown[]) => (list as PackageRecord[]).map(p => {
+      const places = placesOfComponents(p.components);
+      return places.length ? { ...p, places } : p;
+    });
+    res.json(success(config.nodeId, {
+      ...data,
+      packages: { ...data.packages, packages: withPlaces(data.packages.packages) },
+      available: { ...data.available, packages: withPlaces(data.available.packages) },
+      sets: await ownerSetInstalls({ storage, config }, req.auth!.owner as string),
+      remote, checkout: { test_money: testMoneyHandlerActive(config) },
+    }));
   });
 
   // POST /v1/packages/compose — build a package out of apps this owner already published.
@@ -396,7 +413,11 @@ export function packagesRouter(
       offset: parseInt(req.query.offset as string ?? '0', 10),
     });
 
-    res.json(success(config.nodeId, { packages: result.packages, total: result.total }));
+    // `places` on a package whose install makes shared places and workspaces (services/install/set-examples.ts).
+    res.json(success(config.nodeId, {
+      packages: result.packages.map(p => { const places = placesOfComponents(p.components); return places.length ? { ...p, places } : p; }),
+      total: result.total,
+    }));
   });
 
   // POST /v1/packages — create package (first version)

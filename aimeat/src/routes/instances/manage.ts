@@ -6,6 +6,8 @@
  *   check-update diff, instance details, and instance removal (optional component cleanup).
  *   Extracted from src/routes/instances.ts to satisfy max-file-lines.
  * @version-history
+ *   v1.11.0 — 2026-12-05 — GET /v1/instances carries `sets`: the caller's set installs with what each
+ *     made and how it stands (services/install/set-view.ts).
  *   v1.10.0 — 2026-12-05 — DELETE /v1/instances/:id runs services/packages/install/package-remove.ts, which
  *     refuses with 409 PACKAGE_NEEDED (and `dependents`) while another install uses this one as its copy of
  *     a package it declares (wish-a-package-install-reuses-an-extension-the-same-author-s-earl).
@@ -55,6 +57,7 @@ import { isOwnerInPerson } from '../../auth/effective-scopes.js';
 import { scopeIsCovered } from '../../utils/scope-coverage.js';
 import { operatorOverride } from '../../services/operator/override.js';
 import { requireRestScope } from '../../auth/rest-scope-gate.js';
+import { ownerSetInstalls } from '../../services/install/set-view.js';
 
 // ── Register instance management routes ───────────────────────────────
 
@@ -74,7 +77,12 @@ export function registerManageRoutes(
 
     const result = await listInstancesFor(storage, owner, { packageGroupId, status, limit, offset });
 
-    res.json(success(config.nodeId, { instances: result.instances, total: result.total }));
+    // `sets`: the caller's set installs, each with the shared places and workspaces it made, how many
+    // example rows are left and what its removal would take (services/install/set-view.ts). On the
+    // first page only, and for every package or the one asked for.
+    const sets = offset === 0 && (!status || status === 'installed')
+      ? (await ownerSetInstalls({ storage, config }, owner)).filter(s => !packageGroupId || s.group_id === packageGroupId) : [];
+    res.json(success(config.nodeId, { instances: result.instances, total: result.total, ...(sets.length ? { sets } : {}) }));
   });
 
   // GET /v1/instances/:id/status — Component status with live hash comparison

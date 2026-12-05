@@ -17,6 +17,7 @@
  * @structure packageTools[] -- the shell handler table, registered by tool-call.ts
  * @usage import { packageTools } from './tool-call-defs-packages.js';
  * @version-history
+ *   2026-12-05 -- aimeat_package_instance_set forwards `set_id`, `remove` and `dry_run`: DELETE /v1/set-installs/:setId or DELETE /v1/instances/:id.
  *   2026-12-05 -- aimeat_package_install forwards `dependency_instances` and `new_install_name`, aimeat_package_update `dependency_instances`.
  *   2026-12-04 -- aimeat_package_distribution: AIMEAT groups over /v1/package-distribution/groups.
  *   2026-12-03 — aimeat_package_pull forwards `repository`; aimeat_package_repository without node_id reads
@@ -320,13 +321,30 @@ export const packageTools: ConnectCliToolDefinition[] = [
     },
     {
         name: 'aimeat_package_instance_set',
-        description: 'Change one installed package copy: its label, and whether the daily update check updates it by itself.',
+        description: 'Change one installed package copy (its label, and whether the daily update check updates it by itself), or remove it: remove: true with instance_id removes one installed package, with set_id a set install that brought a shared place and a workspace (dry_run: true answers what would go and what would stay).',
         input: {
-            instance_id: { type: 'string', required: true, description: 'The installed copy, from aimeat_package_instances.' },
+            instance_id: { type: 'string', description: 'The installed copy, from aimeat_package_instances. Give this or set_id.' },
+            set_id: { type: 'string', description: 'A set install, from `sets` in aimeat_package_instances. Only with remove.' },
+            remove: { type: 'boolean', description: 'true: remove the install named by instance_id or set_id.' },
+            clear_examples: { type: 'boolean', description: 'With set_id: take away every row that is still one of the package\'s example rows, and no other row.' },
+            dry_run: { type: 'boolean', description: 'With set_id and remove: answer what the removal would take away and what would stay, and remove nothing.' },
             label: { type: 'string', description: 'A new name for this copy.' },
             auto_update: { type: 'boolean', description: 'true: the daily check updates this copy by itself. false: it tells your owner an update is ready.' },
         },
         handler: ({ client }, input) => {
+            // Removal: the routes DELETE /v1/set-installs/:setId and DELETE /v1/instances/:id decide everything.
+            const setId = optionalString(input, 'set_id');
+            const remove = optionalBoolean(input, 'remove');
+            const dryRun = optionalBoolean(input, 'dry_run');
+            if (setId !== undefined) {
+                if (optionalBoolean(input, 'clear_examples') === true && remove !== true) return client.post(`/v1/set-installs/${encodeURIComponent(setId)}/clear-examples`, {});
+                if (remove !== true) throw new Error('With set_id, pass clear_examples: true or remove: true (run a removal with dry_run: true first).');
+                return client.delete(`/v1/set-installs/${encodeURIComponent(setId)}${query({ dry_run: dryRun === true ? 'true' : undefined })}`);
+            }
+            if (remove === true) {
+                if (dryRun === true) throw new Error('dry_run is for a set install (set_id).');
+                return client.delete(`/v1/instances/${encodeURIComponent(requiredString(input, 'instance_id'))}?removeComponents=true`);
+            }
             const body: JsonObject = {};
             const label = optionalString(input, 'label');
             if (label !== undefined) body.label = label;

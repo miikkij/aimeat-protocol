@@ -10,6 +10,8 @@
  * @usage
  *   import { getExamplePackages, buildRecords } from '../data/example-packages.js';
  * @version-history
+ *   v1.6.0 — 2026-12-05 — The business-starter package: an install bundle that makes a shared place and
+ *     a workspace with example rows, and no app. A definition may carry `manifest` (its sheet).
  *   v1.5.0 — 2026-08-23 — The company-brain package (TARGET-071). Three components and no memory
  *     one: its knowledge lives in the owner's own workspace, and the app finds that workspace by
  *     the contract its manifest declares rather than by a stored id.
@@ -36,6 +38,7 @@ import { aimeatIamPackage } from './aimeat-iam-package.js';
 import { aimeatMarketplacePackage } from './aimeat-marketplace-package.js';
 import { businesslauncherPackage } from './businesslauncher-package.js';
 import { companyBrainPackage } from './company-brain-package.js';
+import { businessStarterPackage } from './business-starter-package.js';
 
 // ── Types ────────────────────────────────────────────────────────────
 
@@ -45,6 +48,8 @@ export interface ExamplePackageDef {
   category: string;
   tags: string[];
   visibility: 'public' | 'private';
+  /** The package manifest as JSON text, when the example has one: its "what you get" sheet (package-sheet.ts). */
+  manifest?: string;
   components: {
     id: string; type: string; label: string; content: string; dependencies: string[];
     /** Per-component metadata that travels with the bytes; `meta.app` is a PackageAppMeta. */
@@ -76,7 +81,7 @@ function generateVersion(): string {
 export function getExamplePackages(): ExamplePackageDef[] {
   return [
     digitalSignagePackage(), aimeatIamPackage(), aimeatMarketplacePackage(),
-    businesslauncherPackage(), companyBrainPackage(),
+    businesslauncherPackage(), companyBrainPackage(), businessStarterPackage(),
   ];
 }
 
@@ -119,7 +124,7 @@ export function buildRecords(def: ExamplePackageDef, author: string, authorGhii:
     visibility: def.visibility,
     status: 'published',
     components,
-    manifest: '',
+    manifest: def.manifest ?? '',
     createdAt: now,
     updatedAt: now,
   };

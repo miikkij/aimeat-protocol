@@ -14,6 +14,9 @@
  *   2026-12-05 -- aimeat-ai-onboarding joins the list: the node's own AI onboarding guide for a person
  *     in no team (builtin-skills.ai-onboarding.ts).
  *   2026-12-05 -- aimeat-handover joins the list (builtin-skills.handover.ts; NextGen 2026-12, feature 18).
+ *   2026-12-05 -- aimeat-package-fill (builtin-skills.package-fill.ts): after a package that brings a
+ *     shared place is installed, the person's AI replaces its example rows with the person's own
+ *     details. A new name, so seeding creates it on an existing node too.
  *   2026-12-05 -- diagnose-a-workflow: the run, versions and history tools, continuing a partial run from its
  *     failed step (aimeat_workflow_rerun), one run per new row of a workspace workflow, and steps 11 to 13:
  *     `not-taken`, `waiting-doer` and its reasons, and a workspace workflow's run row and event lines.
@@ -302,6 +305,7 @@ import { APP_PAYMENTS_SKILL_ENTRY } from './builtin-skills.app-payments.js';
 import { FIND_MY_APP_SKILL_ENTRY } from './builtin-skills.find-my-app.js';
 import { GOAL_RECIPES_SKILL_ENTRY } from './builtin-skills.goal-recipes.js';
 import { CULTIVAR_SKILL_ENTRY } from './builtin-skills.cultivar.js';
+import { PACKAGE_FILL_SKILL_ENTRY } from './builtin-skills.package-fill.js';
 import { ASK_SOMEONE_SKILL_ENTRY } from './builtin-skills.ask-someone.js';
 import { AI_ONBOARDING_SKILL_ENTRY } from './builtin-skills.ai-onboarding.js';
 import { HANDOVER_SKILL_ENTRY } from './builtin-skills.handover.js';
@@ -334,6 +338,7 @@ export const BUILTIN_SKILLS: BuiltinSkill[] = [
   FIND_MY_APP_SKILL_ENTRY,
   GOAL_RECIPES_SKILL_ENTRY,
   CULTIVAR_SKILL_ENTRY,
+  PACKAGE_FILL_SKILL_ENTRY,
   DECIDE_SKILL_ENTRY,
   REFINERY_SKILL_ENTRY,
   CONTENT_CLASSES_SKILL_ENTRY,

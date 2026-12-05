@@ -19,6 +19,8 @@
  * @structure PackageSheet · packageSheet(pkg) · sheetOfManifest(manifest)
  * @usage const sheet = packageSheet(pkg, config);
  * @version-history
+ *   v1.3.0 — 2026-12-05 — `places`: the shared places and workspaces the install makes, with their
+ *     spaces and example rows, for a package that carries an install bundle.
  *   v1.2.0 — 2026-10-04 — `appAccess`: what each app asks for when it opens, which an install may
  *     approve (`grant_apps`); the Packages page shows it beside the choice.
  *   v1.1.0 — 2026-10-02 — `tools`: what the apps offer to agents, as carried (no prices; package-app-tools.ts).
@@ -31,6 +33,7 @@ import { expectsOf, type PackageExpects } from './package-expects.js';
 import { questionsOf } from './package-config-needs.js';
 import { packageCapabilities } from '../install/package-capabilities.js';
 import type { AimeatConfig } from '../../../config.js';
+import { placesOfComponents, type BundlePlace } from '../../install/set-examples.js';
 
 export interface PackageSheet {
     /** What the person gets, in one sentence. */
@@ -59,6 +62,12 @@ export interface PackageSheet {
      * (`grant_apps`), from the same reading the install's capabilities use (package-capabilities.ts).
      */
     appAccess: Array<{ app: string; scopes: string[]; declared: boolean }>;
+    /**
+     * The shared places the install makes for the person who installs it, each with its workspaces,
+     * their spaces and how many example rows each gets: a package that carries an install bundle
+     * (services/install/set-examples.ts). The installer owns each place, and nobody else is added.
+     */
+    places: BundlePlace[];
 }
 
 const text = (v: unknown, max = 400): string => (typeof v === 'string' ? v.trim().slice(0, max) : '');
@@ -123,6 +132,7 @@ export function packageSheet(pkg: PackageRecord, config: AimeatConfig): PackageS
         apps: [], data: [], dataUnmapped: [], agents: [], tools: [], runsOnItsOwn: [], guides: [], asks: [],
         expects: expectsOf(pkg.manifest),
         appAccess: [],
+        places: placesOfComponents(pkg.components),
     };
     const labelOfApp = new Map((pkg.components ?? []).filter(c => c.type === 'app')
         .map(c => [c.id, text(((c.meta ?? {}) as Record<string, Record<string, unknown>>).app?.name, 120) || c.label]));
