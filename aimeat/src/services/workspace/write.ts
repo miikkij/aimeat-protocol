@@ -37,6 +37,8 @@
  *   const prev = await findWorkspaceRecord(storage, key);
  *   await writeWorkspaceRecord({ storage, config }, { key, value, owner: ownerGhii, prev });
  * @version-history
+ *   2026-12-06 — workspaceInstanceHasRows: whether deleteWorkspaceInstance has a row to remove, asked before
+ *     the team approval gate (wish-a-publish-with-no-draft-is-refused-before-the-node-files-an-).
  *   2026-11-20 — afterMemoryWrite gets the value's size, for the value signals (services/value/signal-buffer.ts).
  *   2026-11-04 — requireCas() deleted: setMemoryIfVersion and createMemoryIfAbsent are required on
  *     Storage, so the guarded write calls them directly (codebase analysis 2026-11-03, item D-e).
@@ -214,15 +216,30 @@ export async function deleteWorkspaceInstance(
     const { items } = await storage.listAllMemory({ prefix: base, limit: 5000 });
     let deleted = 0;
     for (const r of items) {
-        if (r.key !== base && !r.key.startsWith(`${base}.`)) continue;              // exclude sibling ids
-        if (r.ownerGaii !== callerGhii && !isSameOwner(r.ownerGaii, callerGhii)) continue;
-        const role = r.key === base ? '' : r.key.slice(base.length + 1);            // '' = the bare key
-        if (role === '' || role === 'draft' || role === 'latest' || /^version\.\d+$/.test(role)) {
-            if (await storage.deleteMemory(r.ownerGaii, r.key)) deleted++;
-        }
+        if (isInstanceRowOf(base, callerGhii, r) && await storage.deleteMemory(r.ownerGaii, r.key)) deleted++;
     }
     if (deleted) await dropSharedFingerprint(storage, callerGhii.slice(callerGhii.lastIndexOf('@') + 1), base);
     return deleted;
+}
+
+/** A row deleteWorkspaceInstance removes: this exact id (never a sibling such as `${base}0`), in one
+ *  of its roles (the bare key, `.draft`, `.latest`, `.version.N`), owned by the caller or one of
+ *  their own agents. */
+function isInstanceRowOf(base: string, callerGhii: string, r: { ownerGaii: string; key: string }): boolean {
+    if (r.key !== base && !r.key.startsWith(`${base}.`)) return false;              // exclude sibling ids
+    if (r.ownerGaii !== callerGhii && !isSameOwner(r.ownerGaii, callerGhii)) return false;
+    const role = r.key === base ? '' : r.key.slice(base.length + 1);                // '' = the bare key
+    return role === '' || role === 'draft' || role === 'latest' || /^version\.\d+$/.test(role);
+}
+
+/**
+ * True when deleteWorkspaceInstance has a row to remove, from a key read that loads no value. Asked
+ * before the team approval gate, so no lead is asked about a delete that removes nothing. The key read
+ * sees every row the value read sees (and rows past their time limit too), so false here means the
+ * delete would remove nothing: a caller that gets false answers so and stops.
+ */
+export async function workspaceInstanceHasRows(storage: Storage, args: { base: string; callerGhii: string }): Promise<boolean> {
+    return (await storage.listMemoryKeysByPrefix(args.base)).some(r => isInstanceRowOf(args.base, args.callerGhii, r));
 }
 
 /**

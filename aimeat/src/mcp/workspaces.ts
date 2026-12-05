@@ -234,7 +234,7 @@ import { emitChange, workspaceOfKey } from '../services/event-bus.js';
 import { updateOrganismStructure } from '../services/structure/snapshot.js';
 import { workspaceTarget } from '../services/classification/containers.js';
 import { classifyContainerAfterWrite } from '../services/classify-on-write.js';
-import { writeWorkspaceRecord, deleteWorkspaceInstance } from '../services/workspace/write.js';
+import { writeWorkspaceRecord, deleteWorkspaceInstance, workspaceInstanceHasRows } from '../services/workspace/write.js';
 import { workspaceCallerOf, readWorkspaceOp, writeWorkspaceDraftsOp, publishWorkspaceOp, type WorkspaceOpsCaller } from '../services/workspace/tool-ops.js';
 import { grantWorkspaceRole, revokeWorkspaceRole as revokeWsRoleSvc, type WsRole } from '../services/workspace/roles.js';
 import { registerWorkspaceMemberTools } from './workspace-members.js';
@@ -534,13 +534,18 @@ export function registerWorkspaceTools(
                 return fail(`No access to workspace ${ws} — request access with aimeat_workspace_access.`);
             }
             // Reading is not writing: the draft write test, as on the REST route. A viewer reads the
-            // record and does not write its draft.
+            // record and does not write its draft. The act goes to the agent policy only when the
+            // reopen can happen; when it cannot, that refusal is the answer and nothing is reopened.
             const revertCaller = opsCaller();
+            const cannot = await H.reopenRefusal(organism_id, ws, namespace, id);
             const revertWrite = await checkOrganismNamespaceAccess({ storage, config },
                 { principal: revertCaller.principal, owner: revertCaller.ownerName, roles: revertCaller.roles, scopes: revertCaller.scopes },
-                `${wsRoot(organism_id, ws)}.${namespace}.${id}.draft`, 'write', undefined, { act: 'write' });
+                `${wsRoot(organism_id, ws)}.${namespace}.${id}.draft`, 'write', undefined, cannot ? undefined : { act: 'write' });
             if (revertWrite) return failRefusal(revertWrite);
             const base = `${wsRoot(organism_id, ws)}.${namespace}.${id}`;
+            if (cannot) return fail(cannot === 'DRAFT_EXISTS'
+                ? `A draft already exists at ${base}.draft — edit it directly instead of reopening.`
+                : `No published record at ${base}.latest to reopen.`);
             // The same revertToDraft POST /v1/organisms/:id/revert calls: copy `.latest` (or the bare
             // key) into `.draft` and refuse to clobber a draft already in progress. The reopened draft
             // is owned by the member GHII rather than the calling agent's GAII — one owner per key, as
@@ -644,6 +649,10 @@ export function registerWorkspaceTools(
             // deletion on every path — existing events can never be erased.
             const delGuard = await checkDeleteGuard(`${base}.latest`, storage);
             if (!delGuard.valid) return fail('Delete refused: ' + (delGuard.errors?.[0]?.message ?? 'append-only namespace'));
+            // Nothing to delete is the answer before the team gate below, so no lead is asked about it.
+            if (!(await workspaceInstanceHasRows(storage, { base, callerGhii: ownerGhii }))) {
+                return fail(`Nothing to delete at ${base} (no record/draft/latest/version).`);
+            }
             // An AI's delete in a team's workspaces waits for a lead (services/team/action-gate.ts, T7).
             const held = await teamDeleteGate({ storage, config }, caller(), [base]);
             if (held) return toolError(held.code, held.message);

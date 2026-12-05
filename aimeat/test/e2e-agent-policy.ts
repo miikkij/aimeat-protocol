@@ -8,10 +8,13 @@
  *   approves; another member, the agent itself, a hand-filed approval and an edit are refused; a
  *   workspace never loosens its organism; an agent's change that lets AIs do more always waits; the
  *   person in person is not held; the node's floor holds where nothing else is set; L5 still asks
- *   before a delete until every always-ask box is off.
- * @structure t01..t11 in order; each later test reads what the earlier ones made.
+ *   before a delete until every always-ask box is off; a publish, a reopen or a delete that cannot
+ *   happen is answered and files no approval, and a real publish still waits.
+ * @structure t01..t12 in order; each later test reads what the earlier ones made.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=agent-policy
  * @version-history
+ *   v1.2.0 — 2026-12-06 — t12: no approval for a publish with no draft, a reopen that cannot happen or a
+ *     delete of nothing, on MCP, REST and the batch routes (wish-a-publish-with-no-draft-is-refused-before-the-node-files-an-).
  *   v1.1.0 — 2026-12-03 — t11: the always-ask boxes, and L5 with none ticked.
  *   v1.0.0 — 2026-12-03 — Initial (wish-organismin-ja-ty-tilan-agenttis-nn-t-ja-kysy-ennen-kuin-toim).
  */
@@ -177,6 +180,63 @@ await test('t11 L5 still asks before a delete; with every always-ask box off not
     assert(read.data?.agent_policy?.asks_first?.length === 0, `nothing asks first: ${JSON.stringify(read.data?.agent_policy)}`);
     const del = await callTool(ai, 'aimeat_workspace_object_delete', { ...where, namespace: 'shared.notes', id: `gone-${stamp}` });
     assert(!del.isError, `the delete runs: ${del.text.slice(0, 200)}`);
+});
+
+await test('t12 at L1 an act that cannot happen is answered and files no approval; a real publish still waits', async () => {
+    const o = await json('/v1/organisms', { method: 'POST', headers: auth(alice.token), body: JSON.stringify({ name: `Held ${stamp}`, type: 'project', join_policy: 'invite', visibility: 'private' }) });
+    const heldOrg = o.body.data.organism?.id ?? o.body.data.id;
+    const manifest = { ...notesManifest, objectTypes: [...notesManifest.objectTypes, { name: 'inbound', schemaRef: 'schema:inbound@1', namespace: 'shared.inbound', backing: 'rows', writeRole: 'member' }] };
+    const w = await json(`/v1/organisms/${heldOrg}/workspaces`, { method: 'POST', headers: auth(alice.token), body: JSON.stringify({ name: 'Notes', manifest }) });
+    assert(w.status === 201, `workspace ${w.status} ${JSON.stringify(w.body.error ?? '')}`);
+    const heldWs = w.body.data.ws;
+    const l1 = await json(`/v1/organisms/${heldOrg}`, { method: 'PUT', headers: auth(alice.token), body: JSON.stringify({ agent_policy: { level: 'L1' } }) });
+    assert(l1.status === 200, `L1 ${l1.status} ${JSON.stringify(l1.body.error ?? '')}`);
+    const purger = await makeAgent(BASE, alice, ['organism:read', 'organism:write', 'memory:read', 'memory:write', 'memory:delete', 'memory:purge']);
+    const where = { organism_id: heldOrg, ws: heldWs };
+    const root = `organism.${heldOrg}.w.${heldWs}.shared.notes`;
+    const filed = async () => ((await json(`/v1/organisms/${heldOrg}/approvals?status=pending`, { headers: auth(alice.token) })).body?.data?.approvals ?? []) as any[];
+    const missing = `none-${stamp}`, done = `done-${stamp}`, live = `live-${stamp}`;
+    // Alice, in person and not held, publishes one record (no draft left) and leaves one draft open.
+    for (const id of [done, live]) {
+        const d = await json('/v1/memory', { method: 'POST', headers: auth(alice.token), body: JSON.stringify({ key: `${root}.${id}.draft`, value: { title: id, markdown: 'x' } }) });
+        assert(d.status === 201 || d.status === 200, `alice drafts ${id}: ${d.status} ${JSON.stringify(d.body.error ?? '')}`);
+    }
+    const pubDone = await json(`/v1/organisms/${heldOrg}/publish`, { method: 'POST', headers: auth(alice.token), body: JSON.stringify({ ws: heldWs, namespace: 'shared.notes', id: done }) });
+    assert(pubDone.status === 200, `alice publishes ${pubDone.status} ${JSON.stringify(pubDone.body.error ?? '')}`);
+
+    // Publish with no draft: a record that never was, and one already published. MCP, REST, batch.
+    for (const id of [missing, done]) {
+        const r = await callTool(ai, 'aimeat_workspace_publish', { ...where, namespace: 'shared.notes', id });
+        assert(r.isError && /No draft at/.test(r.text), `MCP publish of ${id}: ${r.text.slice(0, 200)}`);
+        const rest = await json(`/v1/organisms/${heldOrg}/publish`, { method: 'POST', headers: auth(agent.token), body: JSON.stringify({ ws: heldWs, namespace: 'shared.notes', id }) });
+        assert(rest.status === 404, `REST publish of ${id}: ${rest.status} ${JSON.stringify(rest.body.error ?? '')}`);
+    }
+    const batch = await json(`/v1/organisms/${heldOrg}/workspace/records/publish`, { method: 'POST', headers: auth(agent.token), body: JSON.stringify({ ws: heldWs, namespace: 'shared.notes', instances: [missing, done] }) });
+    assert(batch.status === 200 && batch.body.data.published === 0 && (batch.body.data.results as any[]).every(x => x.code === 'NO_DRAFT'), `batch publish: ${batch.status} ${JSON.stringify(batch.body.data ?? batch.body.error)}`);
+    // Reopen that cannot happen: nothing published, and a draft already open.
+    const reNone = await callTool(ai, 'aimeat_workspace_revert_to_draft', { ...where, namespace: 'shared.notes', id: missing });
+    assert(reNone.isError && /No published record/.test(reNone.text), `reopen of nothing: ${reNone.text.slice(0, 200)}`);
+    const reOpen = await json(`/v1/organisms/${heldOrg}/revert`, { method: 'POST', headers: auth(agent.token), body: JSON.stringify({ ws: heldWs, namespace: 'shared.notes', id: live }) });
+    assert(reOpen.status === 404 || reOpen.status === 409, `reopen over an open draft: ${reOpen.status} ${JSON.stringify(reOpen.body.error ?? '')}`);
+    // Delete of nothing: the object, a batch, a memory key, a row, and rows by age in an empty space.
+    const objDel = await callTool(ai, 'aimeat_workspace_object_delete', { ...where, namespace: 'shared.notes', id: missing });
+    assert(objDel.isError && /Nothing to delete/.test(objDel.text), `object delete: ${objDel.text.slice(0, 200)}`);
+    const batchDel = await json(`/v1/organisms/${heldOrg}/workspace/records/delete`, { method: 'POST', headers: auth(agent.token), body: JSON.stringify({ ws: heldWs, namespace: 'shared.notes', ids: [missing] }) });
+    assert(batchDel.status === 200 && batchDel.body.data.deleted.length === 0, `batch delete: ${batchDel.status} ${JSON.stringify(batchDel.body.data ?? batchDel.body.error)}`);
+    const memDel = await json(`/v1/memory/${encodeURIComponent(`${root}.${missing}.latest`)}`, { method: 'DELETE', headers: auth(agent.token) });
+    assert(memDel.status === 404, `memory delete: ${memDel.status} ${JSON.stringify(memDel.body.error ?? '')}`);
+    const rowDel = await json(`/v1/organisms/${heldOrg}/workspace/rows/inbound/${missing}?ws=${heldWs}`, { method: 'DELETE', headers: auth(purger.token) });
+    assert(rowDel.status === 404, `row delete: ${rowDel.status} ${JSON.stringify(rowDel.body.error ?? '')}`);
+    const ageDel = await json(`/v1/organisms/${heldOrg}/workspace/rows/inbound?ws=${heldWs}&before=${encodeURIComponent(new Date().toISOString())}`, { method: 'DELETE', headers: auth(purger.token) });
+    assert(ageDel.status === 200 && ageDel.body.data.removed === 0, `rows by age: ${ageDel.status} ${JSON.stringify(ageDel.body.data ?? ageDel.body.error)}`);
+
+    const none = await filed();
+    assert(none.length === 0, `no approval was filed: ${JSON.stringify(none.map(a => `${a.action} ${a.prompt}`))}`);
+    // The designed use: a publish of a real draft still waits for alice.
+    const real = await callTool(ai, 'aimeat_workspace_publish', { ...where, namespace: 'shared.notes', id: live });
+    assert(real.isError && real.text.startsWith('AGENT_APPROVAL_REQUIRED'), `a real publish waits: ${real.text.slice(0, 200)}`);
+    const one = await filed();
+    assert(one.length === 1 && one[0].action === 'agent-policy:publish', `one approval for the real publish: ${JSON.stringify(one.map(a => a.action))}`);
 });
 
 finish();

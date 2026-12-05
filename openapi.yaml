@@ -58765,7 +58765,7 @@ paths:
                 ws: { type: string, description: "Workspace id — publishes the draft under organism.{id}.w.{ws}.* (omit for the legacy organism-level root)" }
       responses:
         '200': { description: 'Published (version returned).' }
-        '202': { description: Publish requires approval — a pending approval was created }
+        '202': { description: "Publish requires approval — a pending approval was created. Only for a draft that exists: with no draft the answer is 404, and no approval is filed (neither the publish review gate's nor the agent policy's)." }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { description: The target organism/workspace is archived (read-only) }

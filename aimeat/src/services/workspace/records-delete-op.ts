@@ -10,6 +10,8 @@
  * @usage
  *   const r = await deleteRecordsBatchOp(deps, caller, { organismId, ws, namespace, ids });
  * @version-history
+ *   2026-12-06 — The namespace's keys are read before the team approval gate, which asks only about the
+ *     ids that have rows to delete and nothing when none has (wish-a-publish-with-no-draft-is-refused-before-the-node-files-an-).
  *   2026-12-05 — A workspace workflow's record is refused here and named to the workflow route (workflow-space.ts): deleted here, its installed copy kept running.
  *   2026-11-15 — The workspace write rule (checkOrganismNamespaceAccess, 'write') is asked once per
  *     workspace the keys lie in, as aimeat_workspace_object_delete and DELETE /v1/memory/:key ask it:
@@ -118,10 +120,6 @@ export async function deleteRecordsBatchOp(
     if (!guard.valid) {
         return refuse(409, 'WRITE_CONFLICT', guard.errors?.[0]?.message ?? 'namespace is append-only', { violations: guard.errors });
     }
-    // An AI's delete in a team's workspaces waits for a lead (services/team/action-gate.ts, T7).
-    const held = await teamDeleteGate(deps, caller, ids.map(x => `${root}.${namespace}.${x}`));
-    if (held) return refuse(held.status, held.code, held.message, held.details);
-
     // A key's role suffix must be the RECORD itself (bare), its .draft/.latest, or a .version.N, never
     // a sibling instance (`${base}0`) or an unrelated child. Mirrors object_delete's per-row guard.
     const roleOk = (base: string, key: string): boolean => {
@@ -132,7 +130,10 @@ export async function deleteRecordsBatchOp(
     const refs: { ownerGaii: string; key: string }[] = [];
     const deleted: { id: string; keys: number }[] = [];
     const failed: { id: string; reason: string }[] = [];
-    // ONE value-free (ownerGaii, key) scan of the namespace: the delete needs only addresses.
+    // ONE value-free (ownerGaii, key) scan of the namespace: the delete needs only addresses. Read
+    // before the team gate, so the gate asks a lead only about the ids that have rows to delete, and
+    // none at all when no id has: an approval of a delete that removes nothing asks a person about
+    // nothing. The same read decides what is deleted, so an id the gate was not asked about is never removed.
     const nsPrefix = `${root}.${namespace}.`;
     const nsKeys = await storage.listMemoryKeysByPrefix(nsPrefix);
     const done = new Set<string>();
@@ -147,6 +148,9 @@ export async function deleteRecordsBatchOp(
         for (const r of family) refs.push({ ownerGaii: r.ownerGaii, key: r.key });
         deleted.push({ id: rid, keys: family.length });
     }
+    // An AI's delete in a team's workspaces waits for a lead (services/team/action-gate.ts, T7).
+    const held = deleted.length ? await teamDeleteGate(deps, caller, deleted.map(d => `${root}.${namespace}.${d.id}`)) : null;
+    if (held) return refuse(held.status, held.code, held.message, held.details);
 
     let removed = 0;
     if (refs.length) {

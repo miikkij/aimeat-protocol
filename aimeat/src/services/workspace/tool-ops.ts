@@ -30,6 +30,9 @@
  *   const r = await readWorkspaceOp({ storage, config }, caller, { organismId, ws });
  *   if (!r.ok) return fail(r.message);
  * @version-history
+ *   2026-12-06 — publishWorkspaceOp names the publish to the agent policy only when there is a draft, and
+ *     answers no draft with 404 NOT_FOUND after the access refusal, so no approval is filed for a publish
+ *     with nothing to publish (wish-a-publish-with-no-draft-is-refused-before-the-node-files-an-).
  *   2026-12-06 — publishRecordsBatchOp and its types moved to ./records-publish-op.ts (max-file-lines),
  *     re-exported here; no behaviour change.
  *   2026-12-05 — A publish and a batch publish refuse a workspace workflow's record and name the workflow route (workflow-space.ts): published here, the record changed and nothing started.
@@ -723,17 +726,21 @@ export async function publishWorkspaceOp(
     const fenced = await fencedOpRefusal(deps, caller, organismId, ws, { key: `${wsRoot(organismId, ws)}.${namespace}.${id}.latest` });
     if (fenced) return fenced;
     // The write test a draft write asks, with the draft's key: the workspace's creator, an organism
-    // admin, or a holder of the creator's contributor grant. Publishing consumes the draft.
+    // admin, or a holder of the creator's contributor grant. Publishing consumes the draft. It names
+    // the act, which files the agent policy's approval, only when there is a draft to publish; with
+    // none, its refusal still comes first and then NOT_FOUND, and nobody is asked to approve nothing.
+    const base = `${wsRoot(organismId, ws)}.${namespace}.${id}`;
+    const hasDraft = (await H.draftedInstances(organismId, ws, namespace, [id])).has(id);
     const access = await checkOrganismNamespaceAccess({ storage, config },
         { principal: caller.principal, owner: caller.ownerName, roles: caller.roles, scopes: caller.scopes, extension: caller.extension },
-        `${wsRoot(organismId, ws)}.${namespace}.${id}.draft`, 'write', undefined, { act: 'publish' });
+        `${base}.draft`, 'write', undefined, hasDraft ? { act: 'publish' } : undefined);
     if (access) return refuse(access.status, access.code, access.message, access.details);
+    if (!hasDraft) return refuse(404, 'NOT_FOUND', `No draft at ${base}.draft`);
     const archived = await archivedRefusal(storage, `${wsRoot(organismId, ws)}.`);
     if (archived) return refuse(409, 'ARCHIVED', archived);
     const cfg = await readOrganismConfig(storage, organismId);
     const gate = (cfg as { gates?: { publish?: { enabled?: boolean } } } | null)?.gates?.publish?.enabled;
     if (gate) return refuse(409, 'GATE_ENABLED', 'Publishing requires human approval (the publish gate is on). Leave it as a draft for the owner to review and publish.');
-    const base = `${wsRoot(organismId, ws)}.${namespace}.${id}`;
     const result = await H.publishDraft(organismId, ws, namespace, id, caller.writerGaii, args.expectedVersion ?? null);
     if (!result.ok) {
         // A space the manifest does not declare: publishDraft's own refusal, the shared 422

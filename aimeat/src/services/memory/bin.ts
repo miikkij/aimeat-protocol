@@ -21,6 +21,9 @@
  *   deleteMemoryRecord() · restoreLevel() · restoreMemoryRecord()
  * @usage const out = await deleteMemoryRecord({ storage, config }, { caller, ownerName, key });
  * @version-history
+ *   v1.7.2 — 2026-12-06 — The team approval gate of a delete is asked in deleteMemoryRecord once the record
+ *     is found, not in binRefusal, so a delete of a key that is not there files no approval
+ *     (wish-a-publish-with-no-draft-is-refused-before-the-node-files-an-).
  *   v1.7.1 — 2026-12-03 — Texts that sent a person to "Profile → …" name the page as the menu shows it, "Settings & Controls > …".
  *   2026-11-28 — A restored knowledge package manifest has its inline entry values moved into the entry
  *     records before the restore answers (services/knowledge/manifest-entry-values.ts; secaudit2026nov26 F4).
@@ -353,13 +356,8 @@ async function binRefusal(deps: MemoryBinDeps, req: MemoryBinRequest, act: 'dele
       violations: guard.errors,
     };
   }
-  // A delete in a team's workspaces by anything but the person in person waits for a lead
-  // (services/team/action-gate.ts, team setup T7). Asked last, so a delete the rules above refuse
-  // files no approval.
-  if (act === 'delete') {
-    const held = await teamDeleteGate(deps, { principal: req.caller, roles: req.roles ?? [] }, [req.key]);
-    if (held) return { ok: false, code: held.code, message: held.message, status: held.status, details: held.details };
-  }
+  // The team approval gate of a delete is not asked here: deleteMemoryRecord asks it once the record
+  // is found, so a delete of a key that is not there files no approval.
   return null;
 }
 
@@ -395,6 +393,12 @@ export async function deleteMemoryRecord(deps: MemoryBinDeps, req: MemoryBinRequ
   // entry's prefixes (services/operator-services/write-fence.ts).
   const fenced = found !== req.caller && !req.ownerOverride ? await operatorServiceWriteRefusal(deps.storage, deps.config, req.caller, req.key) : null;
   if (fenced) return { ok: false, code: fenced.code, message: fenced.message, status: fenced.status };
+  // A delete in a team's workspaces by anything but the person in person waits for a lead
+  // (services/team/action-gate.ts, team setup T7). Asked after every refusal and after the record is
+  // found, so neither a refused delete nor a delete of a key that is not there files an approval, and
+  // before the checkout step below, which writes.
+  const held = await teamDeleteGate(deps, { principal: req.caller, roles: req.roles ?? [] }, [req.key]);
+  if (held) return { ok: false, code: held.code, message: held.message, status: held.status, details: held.details };
   // A checkout session goes only while it is unfinished: a completed or completing one is kept with
   // the reason, and an open one is cancelled on its version first, so no completion claims it before
   // the delete (commerce/session-record.ts). binRefusal let only the account holder in person this far.

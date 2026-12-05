@@ -33,6 +33,9 @@
  *   - rowSpaceSchema
  * @usage const res = await appendRows(deps, caller, { organismId, wsId, space, rows });
  * @version-history
+ *   2026-12-06 — A row delete answers a missing row, and a delete by age an empty space, before the team
+ *     approval gate, so no lead is asked about a delete that removes nothing (wish-a-publish-with-no-draft-is-refused-before-the-node-files-an-).
+ *     RowRevisionView and publicRevision moved to row-revisions.ts (max-file-lines), re-exported.
  *   2026-12-05 — The workflow engine's copy of a run has a path of its own into the run row space (RowCaller.runMirror): a run held by a workflow's named owner who is no manager wrote no row, because the space's writeRole asked the holder's standing.
  *   2026-12-03 — Appending rows and restoring a revision meet the workspace's agent policy
  *     (services/organism/agent-policy.ts): an agent's write the policy holds waits for a person.
@@ -103,7 +106,7 @@ import { recordDataWrite } from '../value/data-buffer.js';
 import { randomUUID } from 'node:crypto';
 import type { AimeatConfig } from '../../config.js';
 import type {
-  Storage, WorkspaceRowRecord, WorkspaceRowStats, WorkspaceRowRevision,
+  Storage, WorkspaceRowRecord, WorkspaceRowStats,
 } from '../../storage/interface.js';
 import { checkOrganismNamespaceAccess } from '../organism/namespace-access.js';
 import { decideWorkspaceRead } from '../workspace/access.js';
@@ -119,8 +122,9 @@ import {
   type RowSpace, type RowObjectType,
 } from './row-space.js';
 import {
-  settleReplacements, lastWriterOf, revisionOf, revisionKeepDays, REVISIONS_PER_ROW,
+  settleReplacements, lastWriterOf, revisionOf, revisionKeepDays, REVISIONS_PER_ROW, publicRevision, type RowRevisionView,
 } from './row-revisions.js';
+export type { RowRevisionView } from './row-revisions.js';
 import { lockedRowSchema, checkRowBodies } from './row-schema.js';
 import { teamDeleteGate } from '../team/action-gate.js';
 import { agentActHold } from '../organism/agent-policy.js';
@@ -193,21 +197,6 @@ export interface AppendRowsResult {
    * kept as a revision (row-revisions.ts). Empty is the ordinary answer.
    */
   revisionsKept: string[];
-}
-
-/** A row's kept earlier content, as a caller sees it. */
-export interface RowRevisionView {
-  revisionId: string;
-  rowId: string;
-  occurredAt: string;
-  createdAt: string;
-  updatedAt: string;
-  createdBy: string;
-  updatedBy: string;
-  body: Record<string, unknown>;
-  bytes: number;
-  replacedAt: string;
-  replacedBy: string;
 }
 
 export interface ReadRowsResult {
@@ -712,7 +701,8 @@ export async function readRow(
 
 /**
  * An AI's row delete in a team's workspaces waits for a lead (services/team/action-gate.ts, T7). The
- * ask is named as the rows' address in the workspace, `organism.<id>.w.<ws>.<namespace>.<what>`.
+ * ask is named as the rows' address in the workspace, `organism.<id>.w.<ws>.<namespace>.<what>`. Its
+ * callers answer a missing row or an empty space first, so no lead is asked about removing nothing.
  */
 async function teamRowGate(deps: RowServiceDeps, caller: RowCaller, organismId: string, wsId: string, namespace: string, what: string): Promise<void> {
   const held = await teamDeleteGate(deps, caller,
@@ -737,6 +727,7 @@ export async function deleteRow(
 ): Promise<void> {
   const space = await loadSpace(deps, organismId, wsId, spaceName);
   await gate(deps, caller, organismId, wsId, space, 'write');
+  if (!(await deps.storage.getWorkspaceRow(organismId, wsId, space.namespace, rowId))) throw new WorkspaceRowError('NOT_FOUND', 404, `No row "${rowId}" in ${space.name}.`);
   await teamRowGate(deps, caller, organismId, wsId, space.namespace, `row ${rowId}`);
   const removed = await deps.storage.deleteWorkspaceRow(organismId, wsId, space.namespace, rowId);
   if (!removed) {
@@ -760,6 +751,7 @@ export async function deleteRowsBefore(
   if (!cutoff) {
     throw new WorkspaceRowError('INVALID_ROW', 400, 'Name the cutoff as an ISO 8601 timestamp in `before`.');
   }
+  if (!((await deps.storage.workspaceRowStats(organismId, wsId, space.namespace))[0]?.rows)) return 0;
   await teamRowGate(deps, caller, organismId, wsId, space.namespace, `rows before ${cutoff}`);
   const removed = await deps.storage.deleteWorkspaceRowsBefore(organismId, wsId, space.namespace, cutoff);
   // The revisions of the rows removed here go with them (sweepRevisions drops a gone row's), and so do
@@ -768,15 +760,6 @@ export async function deleteRowsBefore(
   if (removed) await dropGoneRowRisk(deps, organismId, wsId, space.namespace);
   if (removed) emitChange('organisms', undefined);
   return removed;
-}
-
-/** What leaves the service for a revision. The surrogate id and the space address are ours. */
-function publicRevision(v: WorkspaceRowRevision): RowRevisionView {
-  return {
-    revisionId: v.revisionId, rowId: v.rowId, occurredAt: v.occurredAt, createdAt: v.createdAt,
-    updatedAt: v.updatedAt, createdBy: v.createdBy, updatedBy: v.updatedBy, body: v.body, bytes: v.bytes,
-    replacedAt: v.replacedAt, replacedBy: v.replacedBy,
-  };
 }
 
 /**

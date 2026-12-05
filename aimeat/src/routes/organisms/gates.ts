@@ -6,6 +6,9 @@
  *   publish-gate + change-guard), revert-to-draft, and human approval resolution. Extracted from
  *   src/routes/organisms.ts to satisfy max-file-lines.
  * @version-history
+ *   v1.13.0 — 2026-12-06 — POST /v1/organisms/:id/publish refuses a publish with no draft (404) before the
+ *     agent policy or the publish review gate files an approval, and POST /v1/organisms/:id/revert names
+ *     its act to the agent policy only when the reopen can happen (wish-a-publish-with-no-draft-is-refused-before-the-node-files-an-).
  *   v1.12.0 — 2026-12-05 — Publish and revert refuse a workspace workflow's record and name the workflow route (services/workspace/workflow-space.ts).
  *   v1.11.0 — 2026-12-03 — An approval the agent policy filed (services/organism/agent-policy.ts) is
  *     decided by the agent's own person or an organism creator or admin, in person, and never edited.
@@ -93,7 +96,7 @@ import { isAgentPolicyAction, mayDecideAgentAct } from '../../services/organism/
 import { siemEmit } from '../../services/node-admin/siem-export.js';
 
 export function registerOrganismGateRoutes(router: Router, config: AimeatConfig, storage: Storage, H: OrganismHelpers): void {
-  const { memberRole, requireMember, writeDecision, readConfig, canWriteNamespace, publishDraft, revertToDraft } = H;
+  const { memberRole, requireMember, writeDecision, readConfig, canWriteNamespace, draftedInstances, reopenRefusal, publishDraft, revertToDraft } = H;
   /** The session as the suggestion service takes it: its full identity, owner and roles. */
   const suggestionCaller = (req: Request) => ({
     principal: resolveIdentity(req.auth!, config.nodeId), owner: (req.auth!.owner as string) ?? '', roles: req.auth!.roles ?? [],
@@ -126,13 +129,14 @@ export function registerOrganismGateRoutes(router: Router, config: AimeatConfig,
    * test a draft write asks. The flat organism namespace (no ws) keeps its membership rule. True when
    * the refusal was sent.
    */
-  const refusedWorkspaceWrite = async (req: Request, res: Response, orgId: string, wsId: string | undefined, namespace: string, instance: string, act: 'publish' | 'write'): Promise<boolean> => {
+  const refusedWorkspaceWrite = async (req: Request, res: Response, orgId: string, wsId: string | undefined, namespace: string, instance: string, act: 'publish' | 'write' | undefined): Promise<boolean> => {
     if (!wsId) return false;
     const who = callerOf(req, config.nodeId, storage);
-    // `act` is what the route is about to do, for the agent policy (services/organism/agent-policy.ts).
+    // `act` is what the route is about to do, for the agent policy (services/organism/agent-policy.ts);
+    // undefined when the route already knows the act cannot happen, so no approval is filed for it.
     const refusal = await checkOrganismNamespaceAccess({ storage, config },
       { principal: who.principal, owner: who.owner, roles: [...who.roles], scopes: who.scopes },
-      `organism.${orgId}.w.${wsId}.${namespace}.${instance}.draft`, 'write', undefined, { act });
+      `organism.${orgId}.w.${wsId}.${namespace}.${instance}.draft`, 'write', undefined, act ? { act } : undefined);
     if (!refusal) return false;
     res.status(refusal.status).json(error(config.nodeId, refusal.code, refusal.message, refusal.status, refusal.details));
     return true;
@@ -200,8 +204,15 @@ export function registerOrganismGateRoutes(router: Router, config: AimeatConfig,
     }
     if (await refusedByFence(req, res, id, wsId, namespace, instance)) return;
     // Before the publish gate files an approval: a caller who may not write the draft neither
-    // publishes it nor asks a reviewer to.
-    if (await refusedWorkspaceWrite(req, res, id, wsId, namespace, instance, 'publish')) return;
+    // publishes it nor asks a reviewer to. The write test names the act, which files the agent
+    // policy's approval, only when there is a draft; with none, its refusal still comes first and
+    // then NOT_FOUND, before the publish review gate below could file one either.
+    const hasDraft = (await draftedInstances(id, wsId, namespace, [instance])).has(instance);
+    if (await refusedWorkspaceWrite(req, res, id, wsId, namespace, instance, hasDraft ? 'publish' : undefined)) return;
+    if (!hasDraft) {
+      res.status(404).json(error(config.nodeId, 'NOT_FOUND', `No draft to publish at ${namespace}.${instance}`));
+      return;
+    }
     // Archived content is read-only — block publishing into an archived organism/workspace.
     const pubGuard = await isKeyArchived(storage, wsId ? `organism.${id}.w.${wsId}.` : `organism.${id}.`);
     if (pubGuard.archived) {
@@ -359,9 +370,12 @@ export function registerOrganismGateRoutes(router: Router, config: AimeatConfig,
       res.status(404).json(error(config.nodeId, 'NOT_FOUND', `No published record at ${namespace}.${instance} to reopen`));
       return;
     }
-    // Reading is not writing: a viewer reads the record and does not write its draft.
-    if (await refusedWorkspaceWrite(req, res, id, wsId, namespace, instance, 'write')) return;
-    const result = await revertToDraft(id, wsId, namespace, instance, reverter);
+    // Reading is not writing: a viewer reads the record and does not write its draft. The act goes to
+    // the agent policy only when the reopen can happen; when it cannot, that refusal is the answer and
+    // nothing is reopened, so no approval is filed for it and none is skipped for a reopen that happens.
+    const cannot = await reopenRefusal(id, wsId, namespace, instance);
+    if (await refusedWorkspaceWrite(req, res, id, wsId, namespace, instance, cannot ? undefined : 'write')) return;
+    const result = cannot ? { ok: false as const, code: cannot } : await revertToDraft(id, wsId, namespace, instance, reverter);
     if (!result.ok) {
       if (result.code === 'UNDECLARED_SPACE') {
         sendRefusal(res, result.refusal);

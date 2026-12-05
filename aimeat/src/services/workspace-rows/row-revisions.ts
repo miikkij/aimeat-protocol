@@ -22,9 +22,10 @@
  *   `eco:app#alice@node` are one family, because an owner's agents and apps act for the owner
  *   (ruling 3), and an app grant writes as the owner GHII anyway. An extension writes as
  *   `ext:<name>`, and that name is its family: a name belongs to one installer at a time on a node.
- * @structure writerFamily · settleReplacements · revisionKeepDays · REVISIONS_PER_ROW
+ * @structure writerFamily · settleReplacements · revisionKeepDays · REVISIONS_PER_ROW · RowRevisionView · publicRevision
  * @usage const kept = await settleReplacements(storage, caller.identity, records, now);
  * @version-history
+ *   v1.2.0 — 2026-12-06 — RowRevisionView and publicRevision moved here from row-service.ts (max-file-lines), unchanged.
  *   v1.1.0 — 2026-12-05 — settleReplacements fills the caller's `replaced` set with every row id that existed before the write.
  *   v1.0.0 — 2026-10-22 — Initial (secaudit 2026-10, v80; developer ruling 2026-10-22).
  */
@@ -80,6 +81,30 @@ export function revisionOf(old: WorkspaceRowRecord, by: string, at: string): Wor
  * Called after every gate in appendRows has answered, so nothing is kept for a write that is then
  * refused.
  */
+/** A row's kept earlier content, as a caller sees it. */
+export interface RowRevisionView {
+  revisionId: string;
+  rowId: string;
+  occurredAt: string;
+  createdAt: string;
+  updatedAt: string;
+  createdBy: string;
+  updatedBy: string;
+  body: Record<string, unknown>;
+  bytes: number;
+  replacedAt: string;
+  replacedBy: string;
+}
+
+/** What leaves the service for a revision. The surrogate id and the space address are ours. */
+export function publicRevision(v: WorkspaceRowRevision): RowRevisionView {
+  return {
+    revisionId: v.revisionId, rowId: v.rowId, occurredAt: v.occurredAt, createdAt: v.createdAt,
+    updatedAt: v.updatedAt, createdBy: v.createdBy, updatedBy: v.updatedBy, body: v.body, bytes: v.bytes,
+    replacedAt: v.replacedAt, replacedBy: v.replacedBy,
+  };
+}
+
 export async function settleReplacements(
   storage: Storage, writer: string, records: WorkspaceRowRecord[], at: string, replaced?: Set<string>,
 ): Promise<string[]> {

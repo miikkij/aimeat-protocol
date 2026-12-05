@@ -10,6 +10,9 @@
  * @usage
  *   const r = await publishRecordsBatchOp(deps, caller, { organismId, ws, namespace, instances });
  * @version-history
+ *   v1.1.0 — 2026-12-06 — A batch of draft ids names only the ids that have a draft to the agent policy,
+ *     asks nothing when none has, and publishes only the ids it named; the others answer NO_DRAFT
+ *     (wish-a-publish-with-no-draft-is-refused-before-the-node-files-an-).
  *   v1.0.0 — 2026-12-06 — Moved from services/workspace/tool-ops.ts (max-file-lines), no behaviour change.
  */
 import type { MemoryRecord, AiProvenanceRecordRow } from '../../storage/interface.js';
@@ -123,11 +126,17 @@ export async function publishRecordsBatchOp(
         if (access) return refuse(access.status, access.code, access.message, access.details);
     }
     // The agent policy holds the batch as one publish, with every record it names in the ask, so an
-    // approval of one batch does not pass another (services/organism/agent-policy.ts).
-    const heldIds = list.map(r => (typeof r === 'string' ? r : (r as { id?: unknown } | null)?.id)).filter((x): x is string => typeof x === 'string').sort();
-    const held = await agentActHold({ storage, config }, { principal: caller.principal, roles: caller.roles, extension: caller.extension }, {
+    // approval of one batch does not pass another (services/organism/agent-policy.ts). A batch of draft
+    // ids names only the ids that have a draft, and with none it asks nothing: each id answers NO_DRAFT
+    // below, and an id the policy was not asked about is never published.
+    const H = createOrganismGate(config, storage);
+    const named = list.map(r => (typeof r === 'string' ? r : (r as { id?: unknown } | null)?.id)).filter((x): x is string => typeof x === 'string').sort();
+    const drafted = useRecords ? null : await H.draftedInstances(organismId, ws, namespace, named);
+    const heldIds = drafted ? named.filter(x => drafted.has(x)) : named;
+    const count = drafted ? heldIds.length : list.length;
+    const held = count === 0 ? null : await agentActHold({ storage, config }, { principal: caller.principal, roles: caller.roles, extension: caller.extension }, {
         orgId: organismId, wsId: ws ?? null, act: 'publish', parts: { namespace, ids: heldIds, records: useRecords ? list : null },
-        summary: `publish ${list.length} record${list.length === 1 ? '' : 's'} in ${namespace}${heldIds.length ? `, first ${heldIds[0]}` : ''}`,
+        summary: `publish ${count} record${count === 1 ? '' : 's'} in ${namespace}${heldIds.length ? `, first ${heldIds[0]}` : ''}`,
     });
     if (held) return refuse(held.status, held.code, held.message, held.details);
     // A record space that names extensions takes the publish of a caller that is not a person only
@@ -151,7 +160,6 @@ export async function publishRecordsBatchOp(
             + 'so a reviewer publishes them, or ask an organism admin to turn the publish gate off for the import.');
     }
 
-    const H = createOrganismGate(config, storage);
     const publisher = caller.principal;
     const early: BatchPublishItemResult[] = [];
     let ids: string[];
@@ -189,7 +197,14 @@ export async function publishRecordsBatchOp(
             directValues[r.id] = { value: r.value, visibility, ...(aiProvenanceId ? { aiProvenanceId } : {}) };
         }
     } else {
-        ids = list.filter((x): x is string => typeof x === 'string' && !!x);
+        // Only the ids the agent policy was asked about are published; any other answers NO_DRAFT.
+        ids = [];
+        const told = new Set<string>();
+        for (const x of list) {
+            if (typeof x !== 'string' || !x) continue;
+            if (!drafted || drafted.has(x)) ids.push(x);
+            else if (!told.has(x)) { told.add(x); early.push({ instance: x, ok: false, code: 'NO_DRAFT' }); }
+        }
     }
 
     const expMap = args.expectedVersions && typeof args.expectedVersions === 'object' ? args.expectedVersions : undefined;
