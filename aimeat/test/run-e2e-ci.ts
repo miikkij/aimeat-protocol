@@ -24,6 +24,10 @@
  *     the groups an identity provider's directory pushes over SCIM.
  *   2026-12-05 -- e2e-workflows-team.ts joins the list (not the guard tier): a workspace workflow is drafted by a
  *     member, published by a manager, and each step is done by the member it names.
+ *   2026-12-06 -- Nine NextGen 2026-12 suites join the list (not the guard tier): the value report's
+ *     data routes, the e-invoice send approval and payment reminders, net income in bookkeeping, the
+ *     answer test, the sales feeds, quote to payment, place package sets, the calendar writing
+ *     connection and the company register checks.
  *   2026-12-05 -- e2e-finance-mcp.ts and e2e-einvoice-operator.ts join the list (not the guard tier):
  *     bookkeeping from chat, and the e-invoice operator adapters (NextGen 2026-12 #5).
  *   2026-12-03 -- e2e-package-dry-run.ts joins the list (not the guard tier): the content checks on the
@@ -1592,6 +1596,19 @@ const ALL_SUITES = [
     // adapters on a node of the suite's own: no operator, and Maventa against a fake server.
     'test/e2e-finance-mcp.ts',
     'test/e2e-einvoice-operator.ts',
+    // NextGen 2026-12: the send approval, a company's own e-invoice account, Peppol from chat and the
+    // payment reminders job; income booked net of VAT; quotes to payment with the acceptance link.
+    'test/e2e-finance-send-approval.ts',
+    'test/e2e-finance-net-income.ts',
+    'test/e2e-quote-to-payment.ts',
+    // NextGen 2026-12: the value report's data routes, the answer test, the sales feeds for buying
+    // agents, place package sets, the calendar writing connection, the company register checks.
+    'test/e2e-value-report-data.ts',
+    'test/e2e-visibility-answer-test.ts',
+    'test/e2e-agent-checkout-feeds.ts',
+    'test/e2e-package-workspace-component.ts',
+    'test/e2e-calendar-write-connection.ts',
+    'test/e2e-company-verification.ts',
     'test/e2e-outbound.ts',
     'test/e2e-signals.ts',
     'test/e2e-ai-visibility.ts',
