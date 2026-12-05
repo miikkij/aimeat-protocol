@@ -14,7 +14,7 @@
  * @structure OWNER_FIELDS · AGENT_FIELDS · BACKUP_OMITTED · backupOwner · backupAgent · backupMemories ·
  *   BACKUP_WITHHELD_NOTE · readableBackupMemories
  * @version-history
- *   v1.1.1 — 2026-12-05 — Agent.managedBy and managedGroups travel in a backup (migration 0145).
+ *   v1.1.1 — 2026-12-05 — Agent.managedBy and managedGroups travel in a backup (migration 0150).
  *   v1.1.0 — 2026-10-25 — secaudit2026oct22: readableBackupMemories reads a delegated caller's backup
  *     records through the classification reader and names the ones it left behind.
  *   v1.0.2 — 2026-10-18 — Agent.clearance travels in a backup (migration 0107).

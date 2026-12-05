@@ -116,7 +116,7 @@ export const ssoConnectionMethods = {
     return row ? toRecord(row) : null;
   },
 
-  // Reads through the unique expression index idx_sso_connections_mcp_issuer (schema.ts, migration 0145).
+  // Reads through the unique expression index idx_sso_connections_mcp_issuer (schema.ts, migration 0150).
   async getSsoConnectionByMcpIssuer(this: SqliteStorage, issuer: string): Promise<SsoConnectionRecord | null> {
     const row = this.db.prepare(
       `SELECT * FROM sso_connections WHERE mcpAccess IS NOT NULL AND json_extract(mcpAccess, '$.issuer') = ? LIMIT 1`,

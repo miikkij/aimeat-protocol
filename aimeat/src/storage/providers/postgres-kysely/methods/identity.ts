@@ -7,7 +7,7 @@
  *   RevokedToken tables. These are the methods the server's anonymous-identity bootstrap and the
  *   register→token→request path exercise. Mappers are module-local (row → *Record).
  * @version-history
- *   2026-12-05 — managedBy and managedGroups on create, update and read; the groups are a JSON list in TEXT (migration 0145).
+ *   2026-12-05 — managedBy and managedGroups on create, update and read; the groups are a JSON list in TEXT (migration 0150).
  *   2026-12-03 — listAgentsPage: a keyset page of agents in GAII byte order (COLLATE "C").
  *   2026-12-03 — pqPublicKey and pqPinnedAt on read (migration 0142); updateAgent passes them through.
  *   2026-11-19 — countAgents: the total and the recently seen agents in one aggregate query.

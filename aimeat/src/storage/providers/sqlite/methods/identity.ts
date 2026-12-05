@@ -8,7 +8,7 @@
  * @structure identityMethods
  * @usage Object.assign(SqliteStorage.prototype, identityMethods) in ../index.ts
  * @version-history
- *   v1.15.0 — 2026-12-05 — managedBy and managedGroups on create, update and read; the groups are a JSON list in TEXT (migration 0145).
+ *   v1.15.0 — 2026-12-05 — managedBy and managedGroups on create, update and read; the groups are a JSON list in TEXT (migration 0150).
  *   v1.14.0 — 2026-12-03 — listAgentsPage: a keyset page of agents in GAII byte order.
  *   v1.13.0 — 2026-12-03 —An agent's pinned ML-DSA-65 key: pqPublicKey and pqPinnedAt (migration 0142).
  *   v1.12.0 — 2026-11-19 — countAgents: the total and the recently seen agents in one aggregate query.

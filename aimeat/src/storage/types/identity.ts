@@ -5,7 +5,7 @@
  * @description Identity + principal record types (owners, agents, ecosystem apps, GHII, sessions, personal nodes, agent activity). Extracted from src/storage/interface.ts to satisfy max-file-lines.
  * @version-history
  *   v1.16.0 — 2026-12-05 — AgentRecord.managedBy and managedGroups: an agent the organisation's
- *     identity provider connected, and the groups that bound its permissions (migration 0145).
+ *     identity provider connected, and the groups that bound its permissions (migration 0150).
  *   v1.15.0 — 2026-11-19 — AgentRecord.taskStartAppWaits: the owner makes an app's start of a task
  *     that waits for them wait as any other caller's does (migration 0134).
  *   2026-11-19 — verificationLevel's comment says what the code writes: 3 is FTN or the EU wallet, 2 the operator.

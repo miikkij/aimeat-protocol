@@ -92,7 +92,7 @@ export interface Agent {
   /** The agent's pinned ML-DSA-65 key, base64, and when it was pinned (migration 0142). */
   pqPublicKey: string | null;
   pqPinnedAt: string | null;
-  /** The SSO connection whose identity provider connected the agent, and the mapped groups as a JSON list in TEXT (migration 0145). */
+  /** The SSO connection whose identity provider connected the agent, and the mapped groups as a JSON list in TEXT (migration 0150). */
   managedBy: string | null;
   managedGroups: string | null;
   /** What code backs this agent, as its runtime reports it (AgentRuntimeSource). */
@@ -442,7 +442,7 @@ export interface SsoConnection {
   organismId: string | null;
   domains: Generated<unknown>;
   saml: unknown | null;
-  /** The issuer the MCP token endpoint trusts for this connection (migration 0145). */
+  /** The issuer the MCP token endpoint trusts for this connection (migration 0150). */
   mcpAccess: unknown | null;
   allowIdpInitiated: Generated<boolean>;
   loginVisibility: Generated<string>;

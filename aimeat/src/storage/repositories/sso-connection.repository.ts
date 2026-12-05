@@ -44,7 +44,7 @@ export interface SsoConnectionRepository {
   /**
    * The connection whose MCP half names this issuer (`mcpAccess.issuer`, compared exactly), or null.
    * The MCP token endpoint's auth read for an identity assertion: one indexed row, never the whole
-   * table. A unique index holds one issuer to one connection (migration 0145).
+   * table. A unique index holds one issuer to one connection (migration 0150).
    */
   getSsoConnectionByMcpIssuer(issuer: string): Promise<SsoConnectionRecord | null>;
 }

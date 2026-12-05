@@ -152,7 +152,7 @@ export async function mcpAccessFromInput(
 
   // One issuer names one connection: the exchange finds the connection by the assertion's `iss`, and
   // two connections under one issuer would leave open whose accounts an assertion reaches. A unique
-  // index holds the same rule in storage (migration 0145).
+  // index holds the same rule in storage (migration 0150).
   const holder = await deps.storage.getSsoConnectionByMcpIssuer(issuer);
   if (holder && holder.id !== existing.id) {
     return refusal(409, 'NAME_TAKEN', 'Another connection already names this issuer. One issuer belongs to one connection.');

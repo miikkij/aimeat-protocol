@@ -118,7 +118,7 @@ export const ssoConnectionMethods = {
     return r ? toRecord(r) : null;
   },
 
-  // Reads through the unique expression index "SsoConnection_mcpIssuer_key" (migration 0145).
+  // Reads through the unique expression index "SsoConnection_mcpIssuer_key" (migration 0150).
   async getSsoConnectionByMcpIssuer(this: PostgresKyselyStorage, issuer: string): Promise<SsoConnectionRecord | null> {
     const r = await this.db.selectFrom('SsoConnection').selectAll()
       .where(sql<boolean>`("mcpAccess"->>'issuer') = ${issuer}`).limit(1).executeTakeFirst();

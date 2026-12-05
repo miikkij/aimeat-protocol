@@ -11,7 +11,7 @@
  * @usage import type { SsoConnectionRecord } from '../interface.js';
  * @version-history
  *   v1.1.0 — 2026-12-05 — SsoConnectionMcpAccess and SsoConnectionRecord.mcpAccess: the issuer whose
- *     identity assertions the MCP token endpoint accepts for this connection (migration 0145).
+ *     identity assertions the MCP token endpoint accepts for this connection (migration 0150).
  *   v1.0.0 — 2026-08-23 — Initial (BR-04 phase 1).
  */
 
@@ -77,7 +77,7 @@ export interface SsoConnectionRecord {
    */
   domains: string[];
   saml?: SsoConnectionSaml | null;
-  /** The issuer the MCP token endpoint trusts for this connection; null = none (migration 0145). */
+  /** The issuer the MCP token endpoint trusts for this connection; null = none (migration 0150). */
   mcpAccess?: SsoConnectionMcpAccess | null;
   /**
    * Accept a SAML Response with no InResponseTo (the IdP's own "My Apps" tile). Off by default:

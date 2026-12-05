@@ -1,4 +1,4 @@
--- 0145_sso_mcp_access.sql
+-- 0150_sso_mcp_access.sql
 --
 -- MCP Enterprise-Managed Authorization: an organisation's identity provider decides who may connect
 -- an AI to this node over MCP (services/sso/ema/).
