@@ -11,6 +11,8 @@
  *   designed way (.claude/rules/page-guidance.md): the page's start (PageStart "pnl") and the
  *   title's question mark (concept.pnl).
  * @version-history
+ *   v1.20.0 — 2026-12-05 — The Invoices section (pnl/invoices.js) follows accountant access: the list
+ *     of sales invoices, a new invoice, sending, marking paid and the credit note (NextGen 2026-12 #5).
  *   v1.19.1 — 2026-11-27 — The income, expense and outside lists carry a head row (source, entries,
  *     amount), as every list of columns on a Settings page does.
  *   v1.19.0 — 2026-11-27 — The page leads with where things stand: a figure strip (result before taxes
@@ -72,6 +74,7 @@ import { Action, Loud } from '/components/Action.js';
 import { TextField } from '/components/TextField.js';
 import { Row as Line, Space } from '/components/Layout.js';
 import { PageStart } from '/components/PageStart.js';
+import { InvoicesSection } from './pnl/invoices.js';
 
 function euros(minor) {
   const sign = minor < 0 ? '\u2212' : '';
@@ -254,6 +257,7 @@ export function PnlTab({ showToast }) {
     { id: 'pnl-period', label: t('profile.pnl.secPeriod') },
     outside ? { id: 'pnl-outside', label: t('profile.pnl.secOutside') } : null,
     { id: 'pnl-accountants', label: t('profile.pnl.accountantTitle') },
+    { id: 'pnl-invoices', label: t('profile.pnl.inv.title') },
   ].filter(Boolean).map((s, i) => ({ ...s, num: String(i + 1).padStart(2, '0') }));
   const numOf = Object.fromEntries(shown.map((s) => [s.id, s.num]));
 
@@ -306,6 +310,7 @@ export function PnlTab({ showToast }) {
       `}
 
       <${AccountantAccess} showToast=${showToast} num=${numOf['pnl-accountants']} />
+      <${InvoicesSection} showToast=${showToast} num=${numOf['pnl-invoices']} />
     <//>
   `;
 }

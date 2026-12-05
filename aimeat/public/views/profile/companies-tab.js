@@ -11,6 +11,8 @@
  * @structure CompaniesTab — state, loads, handlers, the ctx bag, render
  * @usage Registered in views/profile.js TABS as id 'companies'.
  * @version-history
+ *   v2.4.0 -- 2026-12-05 -- The ctx bag carries showToast and reload for the e-invoice address section
+ *     (companies/einvoice.js), which holds its own state (NextGen 2026-12 #5).
  *   v2.3.1 -- 2026-12-03 -- A refusal is read by refusalMessage (/js/refusal-words.js): the shared words for its code, else the server's sentence; the page read the envelope's English sentence for an AI first.
  *   v2.3.0 -- 2026-11-27 -- organismName names a linked shared place the person is not a member of by
  *     a word (companypage.rowPlaceUnknown), never by its id.
@@ -329,7 +331,7 @@ export default function CompaniesTab({ showToast, session }) {
     setFrontState: setFront, saveFront, publishPortfolio, removePortfolio, pickPortfolioFile,
     setOrgPick, linkOrganism, unlinkOrganism, organismName,
     setSmtpField, saveSmtp, removeSmtp,
-    removeCompany, copyPrompt,
+    removeCompany, copyPrompt, showToast, reload: load,
   };
   return company ? renderCompany(ctx) : renderCover(ctx);
 }
