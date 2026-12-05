@@ -260,7 +260,8 @@ export async function replaceDraft(deps: FinanceDeps, ownerGhii: string, id: str
   const seller = await resolveSeller(storage, ownerGhii, b.company_id, b.seller);
   const { buyer } = await resolveBuyer(storage, ownerGhii, b, reach);
   const invoice = await updateDraft(storage, ownerGhii, id, {
-    organismId: b.organism_id ?? null, seller, buyer, lines: b.lines as LineInput[],
+    ...(b.organism_id != null ? { organismId: b.organism_id } : {}),
+    seller, buyer, lines: b.lines as LineInput[],
     currency: b.currency, paymentTermsDays: b.payment_terms_days, notes: b.notes ?? null,
   });
   return { invoice, delivery: deliveryOptions(config, invoice) };
@@ -275,8 +276,13 @@ export async function patchDraft(deps: FinanceDeps, ownerGhii: string, id: strin
   }
   const seller = b.seller || b.company_id ? await resolveSeller(storage, ownerGhii, b.company_id, b.seller) : current.seller;
   const buyer = b.buyer || b.buyer_name ? (await resolveBuyer(storage, ownerGhii, b, reach)).buyer : current.buyer;
+  // A draft changed to another company moves to that company's books, as a new draft of it would be;
+  // an organism_id sent with it wins, and neither keeps the books the draft is in.
+  const books = b.organism_id != null
+    ? { organismId: b.organism_id }
+    : b.company_id ? { organismId: (await requireOwnCompany(storage, ownerGhii, b.company_id)).organismId } : {};
   const invoice = await updateDraft(storage, ownerGhii, id, {
-    organismId: b.organism_id ?? null, seller, buyer, lines: (b.lines as LineInput[] | undefined) ?? lineInputs(current),
+    ...books, seller, buyer, lines: (b.lines as LineInput[] | undefined) ?? lineInputs(current),
     currency: b.currency, paymentTermsDays: b.payment_terms_days,
     ...(b.notes !== undefined ? { notes: b.notes } : {}),
   });

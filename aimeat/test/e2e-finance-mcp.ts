@@ -329,6 +329,18 @@ await test('20. a company keeps its Peppol id and its invoices carry it; a malfo
   const draft = await callTool(s, 'aimeat_finance_invoice', { action: 'draft', company_id: id, buyer_name: 'Virtanen Rakennus Oy', lines: [HOURS(1)] });
   assert(!draft.isError && draft.data.invoice.seller.peppolId === '0216:003712345671' && draft.data.invoice.seller.name === name, draft.text.slice(0, 300));
 
+  // A draft changed to another company takes that company's details and moves to its books, and back.
+  const other = await callTool(s, 'aimeat_company_create', { name: `Alice Toinen ${stamp}`, organism_id: `org-books-${stamp}`, iban: SELLER.iban });
+  assert(!other.isError && other.data.company.organismId === `org-books-${stamp}`, other.text.slice(0, 300));
+  assert(draft.data.invoice.organismId === null, `the first company has no books of its own: ${draft.data.invoice.organismId}`);
+  const moved = await callTool(s, 'aimeat_finance_invoice', { action: 'update', id: draft.data.invoice.id, company_id: other.data.company.id });
+  assert(!moved.isError && moved.data.invoice.seller.name === `Alice Toinen ${stamp}` && moved.data.invoice.organismId === `org-books-${stamp}`,
+    `moved to the other company: ${moved.text.slice(0, 300)}`);
+  const notes = await callTool(s, 'aimeat_finance_invoice', { action: 'update', id: draft.data.invoice.id, notes: 'x' });
+  assert(!notes.isError && notes.data.invoice.organismId === `org-books-${stamp}`, 'a change of another field keeps the books');
+  const back = await callTool(s, 'aimeat_finance_invoice', { action: 'update', id: draft.data.invoice.id, company_id: id });
+  assert(!back.isError && back.data.invoice.seller.name === name && back.data.invoice.organismId === null, `moved back: ${back.text.slice(0, 300)}`);
+
   const refused = await callTool(s, 'aimeat_company_update', { company_id: id, peppol_id: 'not an id' });
   assert(refused.isError && refused.text.startsWith('INVALID_PEPPOL_ID'), refused.text.slice(0, 200));
   const cleared = await callTool(s, 'aimeat_company_update', { company_id: id, peppol_id: '' });

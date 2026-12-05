@@ -22,6 +22,8 @@
  *   year a date falls in is resolved in fiscal-years.ts)
  * @usage const svc = financeInvoiceService(storage); await svc.send(ownerGhii, id, ...);
  * @version-history
+ *   2026-12-05 — updateDraft keeps the draft's books when organismId is absent and moves it when one is
+ *     given, null included: a draft changed to another company goes to that company's books.
  *   2026-11-13 — fiscalYearForDate moved unchanged to fiscal-years.ts, which both this file and
  *     vouchers.ts import; that ends the import cycle between the two (structure programme 2026-11, unit 4).
  *   v1.1.0 — 2026-08-23 — A fiscal year belongs to ONE set of books, and the invoice number a
@@ -167,7 +169,8 @@ export async function updateDraft(storage: Storage, ownerGhii: string, id: strin
   const computed = await computeLines(storage, input.lines, todayIso());
   const updated: InvoiceRecord = {
     ...inv,
-    organismId: input.organismId ?? inv.organismId,
+    // Absent keeps the books the draft is in; a value, null included, moves it (null: the owner's own books).
+    organismId: input.organismId !== undefined ? input.organismId : inv.organismId,
     seller: input.seller, buyer: input.buyer,
     lines: computed.lines,
     totalNetMinor: computed.totalNetMinor, totalVatMinor: computed.totalVatMinor,

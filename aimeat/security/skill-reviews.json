@@ -531,7 +531,7 @@
         "aimeat/src/services/finance/fiscal-years.ts",
         "aimeat/src/routes/odata.ts"
       ],
-      "digest": "sha256:ab560c79ccbd7c0d83b37b71",
+      "digest": "sha256:98d8290eddf3bb65ba25b39d",
       "note": "The skill says bookkeeping has no MCP tool; a finance tool family means this skill is rewritten."
     },
     "node:aimeat-ai-capabilities": {
@@ -679,7 +679,7 @@
         "aimeat/scripts/gate.ts",
         "aimeat/test/run-e2e-ci.ts"
       ],
-      "digest": "sha256:1fa40e6ec6c7bd248ed32429",
+      "digest": "sha256:7f2ed52b3368c0e31ca0c10c",
       "note": "Cloudflare's skill pinned at c1c8a8c (UPSTREAM.md); the AIMEAT purpose guard states the test order and the purpose tier that gate.ts and run-e2e-ci.ts implement."
     },
     "agent:browser-verifier": {
@@ -696,7 +696,7 @@
         "aimeat/scripts/gate.ts",
         "aimeat/test/run-e2e-ci.ts"
       ],
-      "digest": "sha256:1fa40e6ec6c7bd248ed32429",
+      "digest": "sha256:7f2ed52b3368c0e31ca0c10c",
       "note": "It runs pnpm gate and names the tiers and the E2E runner's command line."
     },
     "agent:module-builder": {
@@ -1012,7 +1012,7 @@
     "node:aimeat-bookkeeping": {
       "aimeat/src/routes/finance.ts": "b2060e3183488937",
       "aimeat/src/routes/finance-ledger.ts": "6154a1852b8ee9c9",
-      "aimeat/src/services/finance/invoice-service.ts": "1551deaafe4f051c",
+      "aimeat/src/services/finance/invoice-service.ts": "958f230138f79457",
       "aimeat/src/services/finance/fiscal-years.ts": "5e6ee26e0883809b",
       "aimeat/src/routes/odata.ts": "adb0ec05fc647d8f"
     },
@@ -1095,14 +1095,14 @@
     },
     "project:security-audit": {
       "aimeat/scripts/gate.ts": "89d16397c4217803",
-      "aimeat/test/run-e2e-ci.ts": "f645a0c97fafafed"
+      "aimeat/test/run-e2e-ci.ts": "18cf3dcc827ed3ef"
     },
     "agent:browser-verifier": {
       "aimeat/scripts/sandbox.ts": "211c8fbd99a62b9c"
     },
     "agent:gatekeeper": {
       "aimeat/scripts/gate.ts": "89d16397c4217803",
-      "aimeat/test/run-e2e-ci.ts": "f645a0c97fafafed"
+      "aimeat/test/run-e2e-ci.ts": "18cf3dcc827ed3ef"
     },
     "agent:module-builder": {
       "aimeat/test/unit/phaser-stub.mjs": "92093f158d0eb222"

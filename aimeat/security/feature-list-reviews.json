@@ -311,7 +311,7 @@
         "aimeat/src/tool-catalog/definitions/finance.ts",
         "aimeat/src/mcp/finance.ts"
       ],
-      "digest": "sha256:e2b23e7f494ef3f7c206254f"
+      "digest": "sha256:0cd51d68186213bff6da6e74"
     },
     "16. Public presence and discovery": {
       "reviewedOn": "2026-12-02",
@@ -1215,8 +1215,8 @@
       "aimeat/src/services/finance/finvoice.ts": "399f7f31dbf190b8",
       "aimeat/src/services/finance/fiscal-years.ts": "5e6ee26e0883809b",
       "aimeat/src/services/finance/invoice-pdf.ts": "7c979402b0967679",
-      "aimeat/src/services/finance/invoice-requests.ts": "2f579f32887b7b7d",
-      "aimeat/src/services/finance/invoice-service.ts": "1551deaafe4f051c",
+      "aimeat/src/services/finance/invoice-requests.ts": "017952278878c36f",
+      "aimeat/src/services/finance/invoice-service.ts": "958f230138f79457",
       "aimeat/src/services/finance/ledger-reads.ts": "3e8fb40c0a29539b",
       "aimeat/src/services/finance/pnl.ts": "92b211d0457e5ea1",
       "aimeat/src/services/finance/reference-number.ts": "81ee7d7149f1f52a",
