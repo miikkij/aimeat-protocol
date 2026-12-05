@@ -26,6 +26,9 @@
  * @structure PARTS · PERIODS · VisibilityTab (default) · the six parts as small functions
  * @usage Registered in views/profile.js as the `visibility` tab; menu entry in landing-page.cards.js.
  * @version-history
+ *   v1.4.0 — 2026-12-05 — Section "What AIs say about you" (vis-answers, visibility-answers.js): the
+ *     answer test's result per service and per question, its switch with the price estimate, and the
+ *     run-now action. It stands between the report and the settings.
  *   v1.3.0 — 2026-11-27 — The page leads with where things stand: the four figures (people, sent by an
  *     AI, AI fetches for a person, purchases) stand under the head on every part (SettingsPage strip,
  *     hideZeros), not only on People. Two sections with the contents rail: 01 the visibility report
@@ -66,6 +69,8 @@ import { HelpLabel } from '/components/HelpTip.js';
 import { Action } from '/components/Action.js';
 import { apiGet, apiPut, apiPost } from '/js/api.js';
 import { swallowed } from '/js/swallowed.js';
+import { refusalText, refusalVars } from '/js/refusal-words.js';
+import { AnswerTest } from './visibility-answers.js';
 
 // profile.visibility holds the memory visibility words, so this page's text is under profile.aivis.
 const v = (key) => t(`profile.aivis.${key}`);
@@ -210,6 +215,11 @@ export default function VisibilityTab() {
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
   const [fixing, setFixing] = useState('');
+  // The answer test (section vis-answers): its state, estimate and results, and whether a run is in progress.
+  const [answers, setAnswers] = useState(null);
+  const [asking, setAsking] = useState(false);
+  // What the last run said, shown under the run-now action: a refusal, or the totals of the result.
+  const [asked, setAsked] = useState({ error: '', message: '' });
   // null until the person opens or closes the settings row: until then it is open only while an
   // analytics tag loads without a cookie banner.
   const [settingsOpen, setSettingsOpen] = useState(null);
@@ -218,14 +228,16 @@ export default function VisibilityTab() {
   const load = useCallback(async () => {
     setError('');
     try {
-      const [r, b, s, bs, mine] = await Promise.all([
+      const [r, b, s, bs, mine, at] = await Promise.all([
         apiGet(`/v1/visibility/report?days=${days}`),
         apiGet(`/v1/visibility/behaviour?days=${Math.min(days, 56)}`),
         apiGet('/v1/visibility/settings'),
         apiGet('/v1/visibility/behaviour/settings'),
         // Every app of the owner, so one with no visits yet can be switched off before it has any.
         apiGet('/v1/apps?mine=1&limit=200'),
+        apiGet('/v1/visibility/answer-test'),
       ]);
+      setAnswers(at?.data ?? null);
       setReport(r?.data ?? null);
       setBehaviour(b?.data ?? null);
       setSettings(s?.data ?? null);
@@ -273,7 +285,30 @@ export default function VisibilityTab() {
     }
   };
 
-  const ready = report && behaviour && settings && bSettings;
+  // Run the answer test now. It spends the owner's AI balance, so the person confirms the estimate first.
+  const runAnswers = async () => {
+    const est = answers?.estimate;
+    if (!est || !window.confirm(t('profile.aivis.at.runConfirm', {
+      questions: est.questions, company: answers.company?.name || '', usd: `$${Number(est.usd).toFixed(2)}`,
+    }))) return;
+    setAsking(true);
+    setAsked({ error: '', message: '' });
+    try {
+      const res = await apiPost('/v1/visibility/answer-test/run', {});
+      const totals = res?.data?.totals;
+      if (totals) setAsked({ error: '', message: t('profile.aivis.at.runDone', { right: totals.right, wrong: totals.wrong, none: totals.none }) });
+      await load();
+    } catch (err) {
+      swallowed('visibility-tab: the answer test did not run', err);
+      // The refusal by its code, in the reader's language: the run's own words, then the words of a missing company or facts.
+      setAsked({ message: '', error: refusalText(err, ['profile.aivis.at.refusal.', 'profile.aivis.at.block.'], 'profile.aivis.at.runFailed',
+        { company: answers.company?.name || '', ...refusalVars(err?.response?.error?.details) }) });
+    } finally {
+      setAsking(false);
+    }
+  };
+
+  const ready = report && behaviour && settings && bSettings && answers;
 
   // What needs the person, from what the page already read: the findings on AI agents and on the
   // apps (the two tabs carry the attention mark and the number), and an analytics tag that loads
@@ -315,8 +350,8 @@ export default function VisibilityTab() {
   // order is decided on the first load only, so a save that raises the warning does not move the
   // section the person is working in. The numbers and the rail follow the order.
   if (ready && warnFirst.current === null) warnFirst.current = tagsWarning;
-  const order = warnFirst.current ? ['vis-settings', 'vis-report'] : ['vis-report', 'vis-settings'];
-  const labels = { 'vis-report': v('secReport'), 'vis-settings': v('part.settings') };
+  const order = warnFirst.current ? ['vis-settings', 'vis-report', 'vis-answers'] : ['vis-report', 'vis-answers', 'vis-settings'];
+  const labels = { 'vis-report': v('secReport'), 'vis-answers': v('at.title'), 'vis-settings': v('part.settings') };
   const shown = order.map((id, i) => ({ id, label: labels[id], num: String(i + 1).padStart(2, '0') }));
   const numOf = Object.fromEntries(shown.map((s) => [s.id, s.num]));
 
@@ -346,6 +381,15 @@ export default function VisibilityTab() {
       <//>` : null}
     <//>`;
 
+  // What AI services say about the owner's company (the answer test), in its own file.
+  const answersSection = html`
+    <${PageSection} key="vis-answers" id="vis-answers" num=${numOf['vis-answers']} title=${v('at.title')}>
+      ${ready ? html`<${AnswerTest} test=${answers} running=${asking} error=${asked.error} message=${asked.message}
+        onSwitch=${(on) => save('settings', { answer_test: on })}
+        onCompany=${(slug) => save('settings', { answer_test_company: slug })}
+        onRun=${runAnswers} />` : null}
+    <//>`;
+
   // The settings are changed seldom, so they are a row that says their state and opens in place.
   const settingsSection = html`
     <${FoldSection} key="vis-settings" id="vis-settings" num=${numOf['vis-settings']} wrap title=${v('part.settings')} sub=${settingsState}
@@ -365,6 +409,6 @@ export default function VisibilityTab() {
       sections=${shown}>
       ${error ? html`<${Note} kind="message" error>${error}<//>` : null}
       ${message ? html`<${Note} kind="message">${message}<//>` : null}
-      ${order.map((id) => (id === 'vis-report' ? reportSection : settingsSection))}
+      ${order.map((id) => (id === 'vis-report' ? reportSection : id === 'vis-answers' ? answersSection : settingsSection))}
     <//>`;
 }

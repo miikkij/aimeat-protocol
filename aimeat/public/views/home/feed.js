@@ -237,6 +237,9 @@ export function line(item) {
     case 'app_fix_drafted':
       return tr('home.feed.appFixDrafted', 'A corrected draft of {app} is waiting for you. Your app is unchanged until you publish it.')
         .replace('{app}', d.app || '');
+    case 'visibility_test_ran':
+      return tr('home.feed.visibilityTestRan', 'AI services were asked about {company}: {right} answers right, {wrong} wrong, {none} with no information.')
+        .replace('{company}', d.company || '').replace('{right}', d.right || '0').replace('{wrong}', d.wrong || '0').replace('{none}', d.none || '0');
     case 'workspace_record_published':
       return tr('home.feed.recordPublished', 'You published {name}.').replace('{name}', d.name || '');
     case 'organism_joined':
@@ -405,7 +408,7 @@ export function kindCategory(kind) {
     'workflow_created', 'workflow_updated', 'workflow_deleted', 'skill_installed',
     'extension_installed', 'package_installed'].includes(k)) return 'made';
   if (['agent_connected', 'agent_knocking', 'agent_task_done', 'agent_task_declined', 'workflow_run_started',
-    'workflow_run_finished', 'app_tool_first_use', 'app_fix_drafted'].includes(k)) return 'agent';
+    'workflow_run_finished', 'app_tool_first_use', 'app_fix_drafted', 'visibility_test_ran'].includes(k)) return 'agent';
   // The operator reset sits with 'trouble' rather than with the other two: a second factor that
   // disappeared without the person doing it is the one row on this feed they must not scroll past.
   if (['agent_task_failed', 'workflow_run_failed', 'ai_budget_reached', 'checkout_cancelled',

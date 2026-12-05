@@ -336,3 +336,10 @@ newest at the top.
   Used in the four operator settings (`cfg_features_company_*`), the booking mails
   (`companyBooking.mail.*`) and the owner's two notifications (`notiftext.company_booking_*`). No
   cold reader has read them yet.
+- **2026-12-05**: the words of the visibility answer test
+  (wish-n-kyvyystesti-mit-teko-lyt-sanovat-yrityksest), in `terms-data-and-files.md`: *the monthly
+  test* / *kuukausittainen testi* / *la prueba mensual* on the owner's Visibility page, *visibility
+  test* / *näkyvyystesti* / *prueba de visibilidad* on the operator's Discovery page, and *AI
+  service* / *tekoälypalvelu* / *servicio de IA* for the services it asks. The plan's working word
+  *vastauspalvelu* is not used: in Finnish it is a telephone answering service. No cold reader has
+  read them yet.

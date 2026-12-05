@@ -20,6 +20,8 @@
  *     discovery-tab.shared.js.
  * @usage Mounted by the admin dashboard tab router (views/admin.js).
  * @version-history
+ *   v3.2.0 — 2026-12-05 — Right now lists the visibility answer test (NextGen 2026-12 #8): whether
+ *     owners may run it here, how many switched it on and how many tests ran this month.
  *   v3.1.0 — 2026-12-05 — Right now lists the address of the companies' public facts (NextGen 2026-12 #7):
  *     whether the node serves them, the address pattern and how many companies it has.
  *   v3.0.0 — 2026-09-27 — Library components only (admin group G2): Section, Verdict and Readings,
@@ -116,6 +118,9 @@ function RightNow({ status, served, toSection, onToggle, busy }) {
           { key: 'companies', name: S('now.companyFacts'), why: S('now.companyFactsWhy', { address: '/v1/public/companies/{slug}' }),
             mark: html`<${Badge} type=${status.company_facts?.in_use ? 'healthy' : 'muted'} label=${status.company_facts?.in_use ? S('now.chipCompaniesOn') : S('now.chipCompaniesOff')} />`,
             value: html`${S('now.companyCount', { n: status.company_facts?.companies ?? 0 })} · <${Action} small soft onClick=${() => toSection('config')}>${S('change')}<//>` },
+          { key: 'answers', name: S('now.answerTest'), why: S('now.answerTestWhy', { ran: status.answer_test?.ran_this_month ?? 0 }),
+            mark: html`<${Badge} type=${status.answer_test?.in_use ? 'healthy' : 'muted'} label=${status.answer_test?.in_use ? S('now.chipCompaniesOn') : S('now.chipCompaniesOff')} />`,
+            value: html`${S('now.answerTestCount', { on: status.answer_test?.owners_on ?? 0 })} · <${Action} small soft onClick=${() => toSection('config')}>${S('change')}<//>` },
           { key: 'proofs', name: S('now.proofs'), why: S('now.proofsWhy'),
             mark: html`<${Badge} type=${proofs === 2 ? 'healthy' : 'watch'} label=${served.checked ? S('now.chipProofs', { n: proofs }) : S('engines.checking')} />`,
             value: html`Google · Bing · <${Action} small soft onClick=${() => toSection('02')}>${S('now.toEngines')}<//>` },

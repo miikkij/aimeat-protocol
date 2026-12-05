@@ -7,6 +7,8 @@
  *   stamp, the readings beside it. Drawn by components/Readings.js.
  *   NOTE: this file must be linked in spa.html.
  * @version-history
+ *   v1.0.2 — 2026-12-05 — The verdict's status column grows to its longest word (280px at least), so a
+ *     long status word no longer runs over the readings beside it (the Discovery page in Finnish).
  *   v1.0.1 — 2026-10-28 — A select in the mark cell is capped (18rem, 11rem on a phone), so a long
  *     option no longer takes the name column's width (the compliance register's Annex III question).
  *   v1.0.0 — 2026-09-27 — Moved out of views/admin.css (.adm-mrow, .adm-mrow--two, .adm-why,
@@ -19,7 +21,9 @@
 /* ── One reading ────────────────────────────────────────────────────────────────────────────── */
 .reading {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto minmax(10rem, auto);
+  /* The name keeps 9rem at least: a long value used to take the row's width and leave the name one
+     word to a line (the Discovery page's first reading in Finnish); now the value wraps instead. */
+  grid-template-columns: minmax(9rem, 1fr) auto minmax(10rem, auto);
   gap: 0 1.2rem;
   align-items: baseline;
   padding: .55rem 0;
@@ -39,7 +43,10 @@
 .reading-mark .select-field { max-width: 18rem; }
 
 /* ── The verdict ────────────────────────────────────────────────────────────────────────────── */
-.verdict { display: grid; grid-template-columns: 280px minmax(0, 1fr); gap: 0 44px; align-items: start; }
+/* The status column is 280px, and wider only when its longest word needs it: the Finnish status word
+   "Löydettävissä" is about 330px in the poster face, and at a fixed 280px it ran over the first
+   reading's name. A column whose words fit 280px keeps that width. */
+.verdict { display: grid; grid-template-columns: minmax(280px, min-content) minmax(0, 1fr); gap: 0 44px; align-items: start; }
 .verdict-word {
   font-family: var(--font-poster);
   font-weight: var(--font-poster-weight, 400);
