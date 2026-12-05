@@ -14,6 +14,8 @@
  * @version-history
  *   2026-12-05 -- e2e-company-public.ts and e2e-booking.ts join the list (not the guard tier): a company's
  *     public facts and appointment booking, each on its own node (NextGen 2026-12 #7).
+ *   2026-12-05 -- e2e-mcp-ema.ts joins the list (not the guard tier): an identity provider's assertion
+ *     exchanged for an MCP token (NextGen 2026-12 #13).
  *   2026-12-05 -- e2e-workflows-mcp-tools.ts joins the list (not the guard tier): the workflow tools over the node
  *     MCP, moved out of e2e-workflows.ts.
  *   2026-12-05 -- e2e-sandbox-demos.ts joins the list (not the guard tier): every demo `pnpm sandbox --demo`
@@ -1984,6 +1986,9 @@ const ALL_SUITES = [
     // The node as an MCP gateway: an AI's arguments pass the classification before they are sent, the
     // usage row carries keyed digests, and registry-only stops servers outside the operator's list.
     'test/e2e-mcp-gateway-egress.ts',
+    // MCP Enterprise-Managed Authorization: an identity provider's assertion becomes an MCP token,
+    // every refusal of the assertion, the group's permission set as the most, and the token cut-off.
+    'test/e2e-mcp-ema.ts',
     // An MCP server bound to one workspace: the workspace creator, the group's owners and admins and
     // a contributor call it, a viewer only sees it, a plain member neither (feature audit 2026-11-19, 4.5).
     'test/e2e-mcp-workspace-server.ts',

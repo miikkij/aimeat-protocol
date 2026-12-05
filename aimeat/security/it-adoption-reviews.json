@@ -79,7 +79,10 @@
         "aimeat/src/services/operator-services/private-read.ts",
         "aimeat/src/services/operator-services/config-write.ts",
         "aimeat/src/services/operator-services/required-restore.ts",
-        "aimeat/src/services/operator-services/pending.ts"
+        "aimeat/src/services/operator-services/pending.ts",
+        "aimeat/src/services/sso/ema",
+        "aimeat/src/services/config/schema-enterprise-managed-auth.ts",
+        "aimeat/src/mcp/oauth-jwt-bearer.ts"
       ],
       "digest": "sha256:487c123406b48f7808292921"
     },
@@ -152,7 +155,7 @@
         "aimeat/src/services/node-admin",
         "aimeat/src/services/hooks.ts"
       ],
-      "digest": "sha256:f2211663ddb5c60dc372846e"
+      "digest": "sha256:f26939720991db9409a312ef"
     },
     "11-backup-recovery.md": {
       "reviewedOn": "2026-12-03",
@@ -374,7 +377,15 @@
       "aimeat/src/services/operator-services/private-read.ts": "bcbe9bcbca61966c",
       "aimeat/src/services/operator-services/config-write.ts": "2281977dd22bd24a",
       "aimeat/src/services/operator-services/required-restore.ts": "fdbcbf9a8535579d",
-      "aimeat/src/services/operator-services/pending.ts": "01fc1cefa22d87fe"
+      "aimeat/src/services/operator-services/pending.ts": "01fc1cefa22d87fe",
+      "aimeat/src/services/sso/ema/assertion.ts": "768a3dd0c142f50e",
+      "aimeat/src/services/sso/ema/grant.ts": "d7dfae4c4439528a",
+      "aimeat/src/services/sso/ema/jwks.ts": "6f4fd416ef636a5d",
+      "aimeat/src/services/sso/ema/marks.ts": "10604f2477d51218",
+      "aimeat/src/services/sso/ema/scopes.ts": "8943c3339607c38c",
+      "aimeat/src/services/sso/ema/trust.ts": "41dd2142e56c45ee",
+      "aimeat/src/services/config/schema-enterprise-managed-auth.ts": "c5c2b22e42aead36",
+      "aimeat/src/mcp/oauth-jwt-bearer.ts": "de37437fd4570238"
     },
     "05-data-protection.md": {
       "aimeat/src/services/classification/defaults.ts": "851cf51b1f331380",
@@ -427,7 +438,7 @@
       "aimeat/docs/observability-guide.md": "22232b81a7536e60",
       "aimeat/src/services/node-admin/activity.ts": "fb5038819af84b53",
       "aimeat/src/services/node-admin/agent-list.ts": "1744c3aca7b0d08c",
-      "aimeat/src/services/node-admin/backup-projection.ts": "56857d95c52d129c",
+      "aimeat/src/services/node-admin/backup-projection.ts": "79399db6292a3e96",
       "aimeat/src/services/node-admin/organism-ownership-view.ts": "6acf17fbaca2b29e",
       "aimeat/src/services/node-admin/password.ts": "db5e6071dd8480a4",
       "aimeat/src/services/node-admin/restore.ts": "5f7e914244ba1c78",

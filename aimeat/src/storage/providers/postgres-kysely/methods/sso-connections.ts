@@ -5,15 +5,16 @@
  * @description Postgres implementation of SsoConnectionRepository (BR-04): CRUD over
  *   "SsoConnection" plus the SCIM bearer-hash auth read (unique partial index).
  * @structure ssoConnectionMethods — create / get / list / listOfOrganism / update / delete /
- *   unlinkOfOrganism / getByScimTokenHash
+ *   unlinkOfOrganism / getByScimTokenHash / getByMcpIssuer
  * @usage Object.assign(PostgresKyselyStorage.prototype, ssoConnectionMethods) in ../index.ts
  * @version-history
+ *   v1.3.0 — 2026-12-05 — mcpAccess on create, update and read, and getSsoConnectionByMcpIssuer (migration 0150).
  *   v1.2.0 — 2026-12-05 — listSsoConnectionsOfOrganism: the connections bound to one organism, without reading the whole table.
  *   v1.1.0 — 2026-11-11 — unlinkSsoConnectionsOfOrganism.
  *   v1.0.0 — 2026-08-23 — Initial (BR-04 phase 1).
  */
-import type { Selectable } from 'kysely';
-import type { SsoConnectionRecord, SsoConnectionSaml } from '../../../interface.js';
+import { sql, type Selectable } from 'kysely';
+import type { SsoConnectionRecord, SsoConnectionSaml, SsoConnectionMcpAccess } from '../../../interface.js';
 import type { SsoConnection } from '../db-types.js';
 import type { PostgresKyselyStorage } from '../index.js';
 import { jsonb } from '../helpers.js';
@@ -28,6 +29,7 @@ function toRecord(r: Selectable<SsoConnection>): SsoConnectionRecord {
     organismId: r.organismId ?? null,
     domains: (r.domains as string[] | null) ?? [],
     saml: (r.saml as SsoConnectionSaml | null) ?? null,
+    mcpAccess: (r.mcpAccess as SsoConnectionMcpAccess | null) ?? null,
     allowIdpInitiated: r.allowIdpInitiated ?? false,
     loginVisibility: (r.loginVisibility === 'hidden' ? 'hidden' : 'listed'),
     scimTokenHash: r.scimTokenHash ?? null,
@@ -50,6 +52,7 @@ export const ssoConnectionMethods = {
       organismId: record.organismId ?? null,
       domains: jsonb(record.domains),
       saml: record.saml ? jsonb(record.saml) : null,
+      mcpAccess: record.mcpAccess ? jsonb(record.mcpAccess) : null,
       allowIdpInitiated: record.allowIdpInitiated,
       loginVisibility: record.loginVisibility,
       scimTokenHash: record.scimTokenHash ?? null,
@@ -85,6 +88,7 @@ export const ssoConnectionMethods = {
     if (updates.organismId !== undefined) data.organismId = updates.organismId;
     if (updates.domains !== undefined) data.domains = jsonb(updates.domains);
     if (updates.saml !== undefined) data.saml = updates.saml ? jsonb(updates.saml) : null;
+    if (updates.mcpAccess !== undefined) data.mcpAccess = updates.mcpAccess ? jsonb(updates.mcpAccess) : null;
     if (updates.allowIdpInitiated !== undefined) data.allowIdpInitiated = updates.allowIdpInitiated;
     if (updates.loginVisibility !== undefined) data.loginVisibility = updates.loginVisibility;
     if (updates.scimTokenHash !== undefined) data.scimTokenHash = updates.scimTokenHash;
@@ -111,6 +115,13 @@ export const ssoConnectionMethods = {
 
   async getSsoConnectionByScimTokenHash(this: PostgresKyselyStorage, hash: string): Promise<SsoConnectionRecord | null> {
     const r = await this.db.selectFrom('SsoConnection').selectAll().where('scimTokenHash', '=', hash).executeTakeFirst();
+    return r ? toRecord(r) : null;
+  },
+
+  // Reads through the unique expression index "SsoConnection_mcpIssuer_key" (migration 0145).
+  async getSsoConnectionByMcpIssuer(this: PostgresKyselyStorage, issuer: string): Promise<SsoConnectionRecord | null> {
+    const r = await this.db.selectFrom('SsoConnection').selectAll()
+      .where(sql<boolean>`("mcpAccess"->>'issuer') = ${issuer}`).limit(1).executeTakeFirst();
     return r ? toRecord(r) : null;
   },
 };

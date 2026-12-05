@@ -6,6 +6,8 @@
  *   list mirrors MCP_SURFACES.admin. Operator/owner governance — the operator tools are offered only
  *   to an operator's agent holding the operator:admin permission, and ask again at call time.
  * @version-history
+ *   v1.49.0 -- 2026-12-05 -- The organisation's identity provider decides MCP access: the mcp_ fields of
+ *     aimeat_admin_sso_update and the setting only the operator in person switches on.
  *   v1.48.0 -- 2026-12-05 -- The approvals export of the whole node: aimeat_compliance_report with approvals_export.
  *   v1.47.1 -- 2026-12-03 -- Security classes: the EU pack beside TL and NATO.
  *   v1.47.0 -- 2026-12-01 -- Apps on their own domains: aimeat_admin_domains, aimeat_admin_domain_decide.
@@ -498,6 +500,23 @@ in \`aimeat_admin_sso_get\`. Read \`node.enabled\` and each connection's \`state
 sign-in is switched off, and telling an operator the setup is complete in that state sends them to find out
 from a colleague who could not sign in. \`node.locked\` (sso.connections_locked) means every write
 above is refused with SEALED_CONFIG.
+
+**The organisation's identity provider decides MCP access (operator).** MCP Enterprise-Managed
+Authorization: an AI program shows a signed statement (ID-JAG) from the identity provider of an SSO
+connection and connects as a person of that connection, with no approval by that person. You
+prepare it with \`aimeat_admin_sso_update\`: \`mcp_issuer\` (the identity provider's issuer),
+\`mcp_jwks_uri\` (the address of its signing keys), \`mcp_groups\` (a list of \`{ group, preset }\`:
+which ready-made permission set each of its groups gives; preset is read-only, assistant, test-app
+or publish) and, when needed, \`mcp_groups_claim\` and \`mcp_tenant\`. The answer's \`mcp_access\`
+names the \`audience\` and \`resource\` the operator enters in the identity provider's console, and
+the AI program must be a client registered here with a secret. **You cannot switch it on:** the
+setting mcp.enterprise_managed_auth is switched on only by the operator signed in themselves
+(PERSON_REQUIRED for you), on the Config page, and it needs sso.enabled too. While it is on you
+cannot change the mcp_ fields either; you can still remove them (\`mcp_issuer: ""\`) and switch the
+setting off. Tell the operator what switching on means in plain words: people in a listed group get
+an agent they did not approve, they see it marked as managed by their organisation, they can narrow
+or delete it, and nobody can give it more than the group's set. \`mcp_access.live\` says whether a
+statement is accepted now.
 
 **Account lifecycle (operator).** \`aimeat_admin_owner_disable\` — deactivate an account: every
 credential acting in its name (sessions, its agents' tokens, access keys, app permissions) stops

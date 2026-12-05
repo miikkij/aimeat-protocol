@@ -10,6 +10,7 @@
  * @structure applyAgentRuntimeColumns(safeAddColumn)
  * @usage applyAgentRuntimeColumns(safeAddColumn) from sqlite/schema.ts initializeSchema.
  * @version-history
+ *   v1.7.0 — 2026-12-05 — agents.managedBy and managedGroups (migration 0145).
  *   v1.6.0 — 2026-12-03 — agents.pqPublicKey and pqPinnedAt (migration 0142).
  *   v1.5.0 — 2026-11-19 — agents.taskStartAppWaits (migration 0134).
  *   v1.4.0 — 2026-10-25 — agents.credentialsValidAfter (migration 0117; secaudit2026oct22, mcp-oauth:rekey-leaves-oauth-grant-live).
@@ -83,6 +84,10 @@ export function applyAgentRuntimeColumns(safeAddColumn: SafeAddColumn): void {
   // The agent's pinned ML-DSA-65 key and when it was pinned (migration 0142; routes/agents-v2/token.ts).
   safeAddColumn('agents', 'pqPublicKey', 'TEXT');
   safeAddColumn('agents', 'pqPinnedAt', 'TEXT');
+  // The SSO connection whose identity provider connected the agent, and the mapped groups of its
+  // last accepted assertion as a JSON list; NULL on every other agent (migration 0145).
+  safeAddColumn('agents', 'managedBy', 'TEXT');
+  safeAddColumn('agents', 'managedGroups', 'TEXT');
 
   // The other principal kind beside agents: an outside (ecosystem) app. Which capabilities of other
   // accounts the owner allowed to run one of its actions, and the requests waiting for an answer.

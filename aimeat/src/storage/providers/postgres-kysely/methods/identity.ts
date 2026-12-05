@@ -7,6 +7,7 @@
  *   RevokedToken tables. These are the methods the server's anonymous-identity bootstrap and the
  *   register→token→request path exercise. Mappers are module-local (row → *Record).
  * @version-history
+ *   2026-12-05 — managedBy and managedGroups on create, update and read; the groups are a JSON list in TEXT (migration 0145).
  *   2026-12-03 — listAgentsPage: a keyset page of agents in GAII byte order (COLLATE "C").
  *   2026-12-03 — pqPublicKey and pqPinnedAt on read (migration 0142); updateAgent passes them through.
  *   2026-11-19 — countAgents: the total and the recently seen agents in one aggregate query.
@@ -101,6 +102,8 @@ function toAgentRecord(r: Selectable<Agent>): AgentRecord {
     ...(floorListOf(r.taskStartFloor) ? { taskStartFloor: floorListOf(r.taskStartFloor) } : {}),
     ...(r.credentialsValidAfter ? { credentialsValidAfter: r.credentialsValidAfter } : {}),
     ...(r.pqPublicKey ? { pqPublicKey: r.pqPublicKey, pqPinnedAt: r.pqPinnedAt ?? null } : {}),
+    // floorListOf reads any JSON list of words kept in TEXT; unreadable reads as no groups, which gives no permissions.
+    ...(r.managedBy ? { managedBy: r.managedBy, managedGroups: floorListOf(r.managedGroups) ?? [] } : {}),
     ...(r.taskStartAppWaits === true ? { taskStartAppWaits: true } : {}),
     scheduleConstraintDefaults: (r.scheduleConstraintDefaults ?? undefined) as AgentRecord['scheduleConstraintDefaults'],
     createdAt: iso(r.createdAt), lastSeen: iso(r.lastSeen),
@@ -220,6 +223,7 @@ export const identityMethods = {
       stoppedAt: a.stoppedAt ?? null, stoppedBy: a.stoppedBy ?? null, clearance: a.clearance ?? null,
       taskStartFloor: a.taskStartFloor?.length ? JSON.stringify(a.taskStartFloor) : null,
       taskStartAppWaits: a.taskStartAppWaits ? true : null,
+      managedBy: a.managedBy ?? null, managedGroups: a.managedBy ? JSON.stringify(a.managedGroups ?? []) : null,
       tags: a.tags ?? [], createdAt: new Date(a.createdAt), lastSeen: new Date(a.lastSeen),
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
     } as any).returningAll().execute();
@@ -274,6 +278,7 @@ export const identityMethods = {
       if (jsonCols.has(k)) data[k] = jsonb((v ?? null) as Parameters<typeof jsonb>[0]);
       // A TEXT column holding a JSON list: pg would write a JS array as its own array literal.
       else if (k === 'taskStartFloor') data[k] = Array.isArray(v) && v.length ? JSON.stringify(v) : null;
+      else if (k === 'managedGroups') data[k] = Array.isArray(v) ? JSON.stringify(v) : null;
       // Stored as TRUE or NULL, as SQLite stores 1 or NULL: false and "nobody has said" read the same.
       else if (k === 'taskStartAppWaits') data[k] = v === true ? true : null;
       else if (dateCols.has(k)) data[k] = v == null ? null : new Date(v as string);

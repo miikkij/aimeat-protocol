@@ -4,6 +4,8 @@
  * SPDX-License-Identifier: MIT
  * @description Identity + principal record types (owners, agents, ecosystem apps, GHII, sessions, personal nodes, agent activity). Extracted from src/storage/interface.ts to satisfy max-file-lines.
  * @version-history
+ *   v1.16.0 — 2026-12-05 — AgentRecord.managedBy and managedGroups: an agent the organisation's
+ *     identity provider connected, and the groups that bound its permissions (migration 0145).
  *   v1.15.0 — 2026-11-19 — AgentRecord.taskStartAppWaits: the owner makes an app's start of a task
  *     that waits for them wait as any other caller's does (migration 0134).
  *   2026-11-19 — verificationLevel's comment says what the code writes: 3 is FTN or the EU wallet, 2 the operator.
@@ -337,6 +339,16 @@ export interface AgentRecord {
    * rotated (migration 0117).
    */
   credentialsValidAfter?: string | null;
+  /**
+   * The SSO connection whose identity provider connected this agent (MCP Enterprise-Managed
+   * Authorization, services/sso/ema/grant.ts): the agent was made without the owner's approval
+   * step, and its permissions on every request are at most what the connection's group map gives
+   * `managedGroups` right now (auth/effective-scopes.ts). Written at creation; absent on every
+   * other agent. The owner sees the agent, narrows its permissions and deletes it as any other.
+   */
+  managedBy?: string | null;
+  /** The identity provider groups of the last accepted assertion that the connection maps to a permission set. */
+  managedGroups?: string[] | null;
   /**
    * A v2 agent's ML-DSA-65 public key (base64 of 1952 bytes), pinned from the first token exchange
    * whose post-quantum assertion verified (routes/agents-v2/token.ts). Once set, a token exchange

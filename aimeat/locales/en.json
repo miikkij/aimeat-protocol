@@ -14900,6 +14900,8 @@
       "program": "The same address answers this record as JSON: the signed content and the signature (Ed25519 and ML-DSA-65). The keys are at {url}."
     }
   },
+  "notiftext.agent_connected_by_organisation.title": "{organisation} connected {client} to your account",
+  "notiftext.agent_connected_by_organisation.body": "{organisation}'s identity provider let the AI program {client} connect to your account as the agent {agent}. Your organisation decides the most it may do. On the agent's page you can take permissions away from it or delete it.",
   "notiftext.owner_export_ready.title": "Your data export is ready to download",
   "notiftext.owner_export_ready.body": "Size {gb} GB. Download it on the Data Wallet page within {days} days; then the server removes it.",
   "notiftext.owner_export_failed.title": "Your data export stopped",
@@ -18982,6 +18984,7 @@
     "cfgDesc_mcp_remote_classification_check": "Before this server passes an AI's call on to an attached MCP server, it reads the text of the call with the rules of the classification policy. When a rule matches, the classification decides as it does elsewhere: content the AI may not read or send is not sent, the AI is told why, and the stopped call is recorded. The server sees only the text of the call. Content no rule matches goes through, and so does a call a person makes signed in themselves. The setting does nothing while classification is off. An AI can switch it on but not off",
     "cfgDesc_mcp_remote_digests": "Each call this server passes on to an attached MCP server is recorded with a digest of what was sent and a digest of the answer, so two records can be compared without keeping the content. The digests are made with a secret key that stays on this server, so nobody can find a short value by trying. An AI can switch this on but not off",
     "cfgDesc_mcp_remote_registry_only": "Only the MCP servers the operator added to this server's own list can be attached and called. A person or a group cannot attach a server of their own. A server attached before stays in their list but is not called, and the call says why. Off by default. An AI can switch this on but not off",
+    "cfgDesc_mcp_enterprise_managed_auth": "An organisation's identity provider decides who may connect an AI to this server over MCP. The AI program shows a signed statement from the identity provider of an organisation sign-in connection, and this server lets it in as that person without the person approving it. The person's group at the identity provider chooses a ready-made permission set. The person sees the agent and can narrow or delete it, and nobody can give it more than the group's set. Works only while organisation sign-in is on and a connection names the identity provider. Off by default. An AI can switch this off but not on",
     "cfgDesc_agents_migrate_max_per_press": "The most agents one request may move onto their own key pair. The button splits a longer list into batches of this size",
     "cfgDesc_connect_tunnel_max_inflight_per_identity": "Calls one agent may have in progress at once on a connector connection that several agents share. Past it, that agent's next call is refused, and the others are not slowed down",
     "cfgDesc_connect_tunnel_max_response_bytes": "Largest single response, in bytes, one agent may send over a connector connection that several agents share. A larger one is refused so it cannot hold up the others",
@@ -19086,6 +19089,7 @@
     "cfgDesc_features_company_booking": "A person with no account can book a time with a company that switched booking on. The booking is stored only after the person opens the link sent to their email. It needs the public company facts setting and outgoing email. Off by default. An AI may switch it off but not on.",
     "cfgDesc_features_company_booking_hold_minutes": "Minutes a booking request waits for the person to open the link in their email. After that the request is gone, and nothing was stored.",
     "cfgDesc_features_company_booking_contact_days": "Days after the booked time that the booker's name and email address are kept. After that they are removed, and the booking stays without them.",
+    "cfg_mcp_enterprise_managed_auth": "The organisation's identity provider decides MCP access",
     "cfg_agents_migrate_max_per_press": "Agents moved per request",
     "cfg_connect_tunnel_max_inflight_per_identity": "Calls in progress per agent",
     "cfg_connect_tunnel_max_response_bytes": "Largest response per agent (bytes)",

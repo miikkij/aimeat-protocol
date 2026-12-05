@@ -9,6 +9,9 @@
  * @structure registerOAuthMetadataRoutes(router, config, storage)
  * @usage registerOAuthMetadataRoutes(router, config, storage) inside registerOAuthRoutes
  * @version-history
+ *   v1.2.0 — 2026-12-05 — While MCP Enterprise-Managed Authorization is live, the authorization server
+ *     metadata lists the jwt-bearer grant and authorization_grant_profiles_supported names the ID-JAG
+ *     profile (services/sso/ema/grant.ts).
  *   v1.1.0 — 2026-11-25 — token_endpoint_auth_methods_supported lists "none" beside client_secret_post:
  *     a client that registers as public is one (mcp/oauth-client-auth.ts).
  *   v1.0.0 — 2026-10-27 — Moved from src/mcp/oauth.ts unchanged (max-file-lines; secaudit2026oct26).
@@ -19,6 +22,11 @@ import type { Storage } from '../storage/interface.js';
 import { buildAgentAuthMetadata } from '../services/auth-md.js';
 import { buildProtectedResourceMetadata, mcpResourceMetadata, MCP_RESOURCE_METADATA_PATH } from '../services/protected-resource.js';
 import { TOKEN_ENDPOINT_AUTH_METHODS } from './oauth-client-auth.js';
+import { JWT_BEARER_GRANT } from '../services/sso/ema/grant.js';
+import { mcpAccessLive } from '../services/sso/ema/trust.js';
+
+/** The grant profile an authorization server names when it accepts an ID-JAG (draft-ietf-oauth-identity-assertion-authz-grant, 7.2). */
+const ID_JAG_GRANT_PROFILE = 'urn:ietf:params:oauth:grant-profile:id-jag';
 
 export function registerOAuthMetadataRoutes(router: Router, config: AimeatConfig, storage: Storage): void {
     // GET /.well-known/oauth-protected-resource — Resource metadata (RFC 9728)
@@ -52,6 +60,10 @@ export function registerOAuthMetadataRoutes(router: Router, config: AimeatConfig
     // Keep in sync with services/auth-md.ts, which narrates the same flow.
     router.get('/.well-known/oauth-authorization-server', (_req: Request, res: Response) => {
         const baseUrl = config.baseUrl;
+        // Read on every request: the setting is changed at run time, and a client must not be told
+        // about a grant this server refuses. The metadata names the profile only, never an issuer:
+        // which identity providers are trusted is not public (the draft, 9.4).
+        const idJag = mcpAccessLive(config);
         res.json({
             issuer: baseUrl,
             authorization_endpoint: `${baseUrl}/v1/mcp/authorize`,
@@ -65,7 +77,8 @@ export function registerOAuthMetadataRoutes(router: Router, config: AimeatConfig
             client_id_metadata_document_supported: true,
             revocation_endpoint: `${baseUrl}/v1/mcp/token/revoke`,
             response_types_supported: ['code'],
-            grant_types_supported: ['authorization_code', 'refresh_token'],
+            grant_types_supported: ['authorization_code', 'refresh_token', ...(idJag ? [JWT_BEARER_GRANT] : [])],
+            ...(idJag ? { authorization_grant_profiles_supported: [ID_JAG_GRANT_PROFILE] } : {}),
             // "none" is a public client: it registered with it, holds no secret and proves itself with PKCE.
             token_endpoint_auth_methods_supported: [...TOKEN_ENDPOINT_AUTH_METHODS],
             // PKCE with S256, which the MCP authorization spec has a client check for before it starts.

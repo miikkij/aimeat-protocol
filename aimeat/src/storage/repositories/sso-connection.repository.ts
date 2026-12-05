@@ -11,9 +11,11 @@
  *   that comparison read the stored record, never the request.
  * @structure createSsoConnection / getSsoConnection / listSsoConnections /
  *   listSsoConnectionsOfOrganism / updateSsoConnection / deleteSsoConnection /
- *   unlinkSsoConnectionsOfOrganism / getSsoConnectionByScimTokenHash.
+ *   unlinkSsoConnectionsOfOrganism / getSsoConnectionByScimTokenHash / getSsoConnectionByMcpIssuer.
  * @usage import type { SsoConnectionRepository } from './repositories/sso-connection.repository.js';
  * @version-history
+ *   v1.3.0 — 2026-12-05 — getSsoConnectionByMcpIssuer: the connection an identity assertion's issuer
+ *     belongs to, read as one row (migration 0150).
  *   v1.2.0 — 2026-12-05 — listSsoConnectionsOfOrganism: the directories that reach one organism's
  *     groups, without reading the whole table.
  *   v1.1.0 — 2026-11-11 — unlinkSsoConnectionsOfOrganism: an organism delete clears its link on the
@@ -39,4 +41,10 @@ export interface SsoConnectionRepository {
   unlinkSsoConnectionsOfOrganism(organismId: string): Promise<number>;
   /** Resolve a presented SCIM bearer (as SHA-256 hex) to its connection — the auth read. */
   getSsoConnectionByScimTokenHash(hash: string): Promise<SsoConnectionRecord | null>;
+  /**
+   * The connection whose MCP half names this issuer (`mcpAccess.issuer`, compared exactly), or null.
+   * The MCP token endpoint's auth read for an identity assertion: one indexed row, never the whole
+   * table. A unique index holds one issuer to one connection (migration 0145).
+   */
+  getSsoConnectionByMcpIssuer(issuer: string): Promise<SsoConnectionRecord | null>;
 }

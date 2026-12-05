@@ -1,0 +1,56 @@
+/**
+ * @file src/services/sso/ema/marks.ts
+ * @author Jouni Miikki
+ * SPDX-License-Identifier: MIT
+ * @description The mark an owner reads on an agent their organisation's identity provider
+ *   connected (MCP Enterprise-Managed Authorization): which organisation manages it, through which
+ *   groups, and the most it may do right now. The agent list (GET /v1/agents, aimeat_agents_list)
+ *   carries it as `managed_by`, so a page and an AI can say "your organisation manages this".
+ * @structure ManagedMark · managedMarks(storage, config, agents)
+ * @usage const marks = await managedMarks(storage, config, agents);
+ *        managed_by: marks.get(agent.gaii) ?? null
+ * @version-history
+ *   v1.0.0 — 2026-12-05 — Initial (wish-yrityksen-tunnistuspalvelu-p-tt-mcp-p-syst).
+ */
+import type { AimeatConfig } from '../../../config.js';
+import type { Storage } from '../../../storage/interface.js';
+import type { AgentRecord } from '../../../storage/types/identity.js';
+import { groupCeiling } from './scopes.js';
+import { mcpAccessLive } from './trust.js';
+
+export interface ManagedMark {
+  /** The SSO connection's id and the organisation's name. */
+  connection: string;
+  name: string;
+  /** The identity provider groups that give the agent its permissions. */
+  groups: string[];
+  /** The most the agent may hold right now, whatever its own list says; empty when the organisation gives nothing now. */
+  scopes_at_most: string[];
+  /** False when the grant is switched off on this server or the connection no longer names the identity provider: the agent then holds nothing. */
+  active: boolean;
+}
+
+/** The mark of each agent among `agents` that an organisation's identity provider connected. */
+export async function managedMarks(
+  storage: Pick<Storage, 'getSsoConnection'>,
+  config: Pick<AimeatConfig, 'ssoEnabled' | 'mcpEnterpriseManagedAuth' | 'maxAgentScopes'>,
+  agents: readonly AgentRecord[],
+): Promise<Map<string, ManagedMark>> {
+  const out = new Map<string, ManagedMark>();
+  const connections = new Map<string, Awaited<ReturnType<Storage['getSsoConnection']>>>();
+  for (const agent of agents) {
+    if (!agent.managedBy) continue;
+    if (!connections.has(agent.managedBy)) connections.set(agent.managedBy, await storage.getSsoConnection(agent.managedBy));
+    const connection = connections.get(agent.managedBy) ?? null;
+    const live = mcpAccessLive(config) && !!connection?.mcpAccess;
+    const ceiling = live ? groupCeiling(config, connection!.mcpAccess!, agent.managedGroups ?? []) : { groups: agent.managedGroups ?? [], scopes: [] };
+    out.set(agent.gaii, {
+      connection: agent.managedBy,
+      name: connection?.name ?? agent.managedBy,
+      groups: ceiling.groups,
+      scopes_at_most: ceiling.scopes,
+      active: live && ceiling.scopes.length > 0,
+    });
+  }
+  return out;
+}

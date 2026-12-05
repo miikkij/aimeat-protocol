@@ -6,14 +6,15 @@
  *   `sso_connections` with JSON serialization of domains and the saml block, plus the SCIM
  *   bearer-hash auth read (unique partial index).
  * @structure ssoConnectionMethods — create / get / list / listOfOrganism / update / delete /
- *   unlinkOfOrganism / getByScimTokenHash
+ *   unlinkOfOrganism / getByScimTokenHash / getByMcpIssuer
  * @usage Object.assign(SqliteStorage.prototype, ssoConnectionMethods) in ../index.ts
  * @version-history
+ *   v1.3.0 — 2026-12-05 — mcpAccess on create, update and read, JSON in TEXT, and getSsoConnectionByMcpIssuer (migration 0150).
  *   v1.2.0 — 2026-12-05 — listSsoConnectionsOfOrganism: the connections bound to one organism, without reading the whole table.
  *   v1.1.0 — 2026-11-11 — unlinkSsoConnectionsOfOrganism.
  *   v1.0.0 — 2026-08-23 — Initial (BR-04 phase 1).
  */
-import type { SsoConnectionRecord, SsoConnectionSaml } from '../../../interface.js';
+import type { SsoConnectionRecord, SsoConnectionSaml, SsoConnectionMcpAccess } from '../../../interface.js';
 import type { SqliteStorage } from '../index.js';
 
 function toRecord(row: Record<string, unknown>): SsoConnectionRecord {
@@ -23,6 +24,7 @@ function toRecord(row: Record<string, unknown>): SsoConnectionRecord {
     organismId: (row.organismId as string) ?? null,
     domains: JSON.parse((row.domains as string) || '[]') as string[],
     saml: row.saml ? JSON.parse(row.saml as string) as SsoConnectionSaml : null,
+    mcpAccess: row.mcpAccess ? JSON.parse(row.mcpAccess as string) as SsoConnectionMcpAccess : null,
     allowIdpInitiated: row.allowIdpInitiated === 1,
     loginVisibility: row.loginVisibility === 'hidden' ? 'hidden' : 'listed',
     scimTokenHash: (row.scimTokenHash as string) ?? null,
@@ -40,8 +42,8 @@ export const ssoConnectionMethods = {
     this.db.prepare(
       `INSERT INTO sso_connections (id, name, organismId, domains, saml, allowIdpInitiated,
          loginVisibility, scimTokenHash, scimTokenCreatedAt, lastScimRequestAt, lastLoginAt,
-         createdBy, createdAt, updatedAt)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+         createdBy, createdAt, updatedAt, mcpAccess)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     ).run(
       record.id, record.name, record.organismId ?? null,
       JSON.stringify(record.domains ?? []),
@@ -51,6 +53,7 @@ export const ssoConnectionMethods = {
       record.scimTokenHash ?? null, record.scimTokenCreatedAt ?? null,
       record.lastScimRequestAt ?? null, record.lastLoginAt ?? null,
       record.createdBy, record.createdAt, record.updatedAt,
+      record.mcpAccess ? JSON.stringify(record.mcpAccess) : null,
     );
     return record;
   },
@@ -83,7 +86,7 @@ export const ssoConnectionMethods = {
     this.db.prepare(
       `UPDATE sso_connections SET name = ?, organismId = ?, domains = ?, saml = ?,
          allowIdpInitiated = ?, loginVisibility = ?, scimTokenHash = ?, scimTokenCreatedAt = ?,
-         lastScimRequestAt = ?, lastLoginAt = ?, updatedAt = ? WHERE id = ?`
+         lastScimRequestAt = ?, lastLoginAt = ?, updatedAt = ?, mcpAccess = ? WHERE id = ?`
     ).run(
       updated.name, updated.organismId ?? null,
       JSON.stringify(updated.domains ?? []),
@@ -92,7 +95,9 @@ export const ssoConnectionMethods = {
       updated.loginVisibility,
       updated.scimTokenHash ?? null, updated.scimTokenCreatedAt ?? null,
       updated.lastScimRequestAt ?? null, updated.lastLoginAt ?? null,
-      updated.updatedAt, id,
+      updated.updatedAt,
+      updated.mcpAccess ? JSON.stringify(updated.mcpAccess) : null,
+      id,
     );
     return updated;
   },
@@ -108,6 +113,14 @@ export const ssoConnectionMethods = {
 
   async getSsoConnectionByScimTokenHash(this: SqliteStorage, hash: string): Promise<SsoConnectionRecord | null> {
     const row = this.db.prepare('SELECT * FROM sso_connections WHERE scimTokenHash = ?').get(hash) as Record<string, unknown> | undefined;
+    return row ? toRecord(row) : null;
+  },
+
+  // Reads through the unique expression index idx_sso_connections_mcp_issuer (schema.ts, migration 0145).
+  async getSsoConnectionByMcpIssuer(this: SqliteStorage, issuer: string): Promise<SsoConnectionRecord | null> {
+    const row = this.db.prepare(
+      `SELECT * FROM sso_connections WHERE mcpAccess IS NOT NULL AND json_extract(mcpAccess, '$.issuer') = ? LIMIT 1`,
+    ).get(issuer) as Record<string, unknown> | undefined;
     return row ? toRecord(row) : null;
   },
 };

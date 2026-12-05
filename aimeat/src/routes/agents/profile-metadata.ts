@@ -4,6 +4,8 @@
  * SPDX-License-Identifier: MIT
  * @description Agent read + owner-managed metadata routes (public profile, list, tags, engagements, mode, concurrency, schedule constraints, heartbeat). Extracted from agents.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-05 — GET /v1/agents carries managed_by: { connection, name, groups, scopes_at_most, active }
+ *     for an agent an organisation's identity provider connected (services/sso/ema/marks.ts), null otherwise.
  *   2026-11-26 — PATCH runtime-source passes the caller's principal too (operator services review, S10).
  *   2026-11-26 — OPERATOR_SERVICE_REQUIRED answers 403; PATCH run-mode passes the caller's principal, so
  *     the fence for a required operator service's agent spares the agent itself.
@@ -121,6 +123,7 @@ import { stoppedView } from '../../services/agent/stop-rules.js';
 import { invitesPeople } from '../../services/agent/invites.js';
 import { avatarView, readAvatarsOrEmpty } from '../../services/agent/avatar.js';
 import { operatorServiceMarks } from '../../services/operator-services/marks.js';
+import { managedMarks } from '../../services/sso/ema/marks.js';
 
 /** HTTP status for a refusal from services/agent/profile-write.ts. */
 function agentWriteStatus(code: AgentWriteRefusal['code']): number {
@@ -309,6 +312,8 @@ export function registerProfileMetadataRoutes(router: Router, config: AimeatConf
     const avatars = await readAvatarsOrEmpty(storage, agents.map(a => a.gaii), logger.warn.bind(logger), 'GET /v1/agents');
     // The agents an operator service set up for this person (services/operator-services/marks.ts).
     const setByOperator = await operatorServiceMarks(storage, config, req.auth!.owner, agents);
+    // The agents an organisation's identity provider connected for this person (services/sso/ema/marks.ts).
+    const managedBy = await managedMarks(storage, config, agents);
     res.json(success(config.nodeId, {
       agents: agents.map(a => ({
         gaii: a.gaii,
@@ -359,6 +364,9 @@ export function registerProfileMetadataRoutes(router: Router, config: AimeatConf
         // The operator service that set this agent up for the person, from the service's ledger; null
         // for every other agent. The person can turn it off on DELETE /v1/operator-services/{id}/me.
         set_by_operator: setByOperator.get(a.gaii) ?? null,
+        // The organisation whose identity provider connected this agent, its groups and the most the
+        // agent may hold now; null for every other agent. The person narrows or deletes it as any agent.
+        managed_by: managedBy.get(a.gaii) ?? null,
         // How the agent is meant to be RUN, and which credential mechanics it uses. Both are
         // recorded here and honoured by the runtime; the node never enforces either. `run_mode` is
         // null on an agent nobody has said anything about, which is not the same as 'spawn'.

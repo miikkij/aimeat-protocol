@@ -8,6 +8,7 @@
  * @structure identityMethods
  * @usage Object.assign(SqliteStorage.prototype, identityMethods) in ../index.ts
  * @version-history
+ *   v1.15.0 — 2026-12-05 — managedBy and managedGroups on create, update and read; the groups are a JSON list in TEXT (migration 0145).
  *   v1.14.0 — 2026-12-03 — listAgentsPage: a keyset page of agents in GAII byte order.
  *   v1.13.0 — 2026-12-03 —An agent's pinned ML-DSA-65 key: pqPublicKey and pqPinnedAt (migration 0142).
  *   v1.12.0 — 2026-11-19 — countAgents: the total and the recently seen agents in one aggregate query.
@@ -294,8 +295,8 @@ export const identityMethods = {
       this.db.prepare(
         `INSERT INTO agents (gaii, name, owner, displayName, description, capabilities, publicKey, trustScore, morselBalance, createdAt, lastSeen, semantic, allowedOrigins, defaultScopes, federate,
          webhookUrl, webhookSecret, webhookEnabled, webhookLastSuccess, webhookLastFailure, webhookFailCount, platform, platformVersion, platformDetectedBy, model, modelDetectedBy, tags, mode, maxConcurrentTasks, consoleUrl, registeredBy,
-         runMode, runtimeSource, identityVersion, cardJws, cardIssuedAt, enrolledAt, mcpClient, mcpLastSeen, taskStart, stoppedAt, stoppedBy, clearance, taskStartFloor, taskStartAppWaits)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+         runMode, runtimeSource, identityVersion, cardJws, cardIssuedAt, enrolledAt, mcpClient, mcpLastSeen, taskStart, stoppedAt, stoppedBy, clearance, taskStartFloor, taskStartAppWaits, managedBy, managedGroups)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
       ).run(
         agent.gaii, agent.name, agent.owner,
         agent.displayName ?? null, agent.description ?? null,
@@ -329,6 +330,8 @@ export const identityMethods = {
         agent.clearance ?? null,
         agent.taskStartFloor?.length ? JSON.stringify(agent.taskStartFloor) : null,
         agent.taskStartAppWaits ? 1 : null,
+        agent.managedBy ?? null,
+        agent.managedBy ? JSON.stringify(agent.managedGroups ?? []) : null,
       );
       return agent;
     } catch (err: unknown) {
@@ -384,7 +387,8 @@ export const identityMethods = {
        dailySpendLimit = ?, scheduleConstraintDefaults = ?, consoleUrl = ?, registeredBy = ?,
        runMode = ?, runtimeSource = ?, identityVersion = ?, cardJws = ?, cardIssuedAt = ?, enrolledAt = ?,
        mcpClient = ?, mcpLastSeen = ?, taskStart = ?, stoppedAt = ?, stoppedBy = ?, clearance = ?, taskStartFloor = ?,
-       credentialsValidAfter = ?, taskStartAppWaits = ?, pqPublicKey = ?, pqPinnedAt = ?
+       credentialsValidAfter = ?, taskStartAppWaits = ?, pqPublicKey = ?, pqPinnedAt = ?,
+       managedBy = ?, managedGroups = ?
        WHERE gaii = ?`
     ).run(
       updated.name, updated.owner,
@@ -434,6 +438,8 @@ export const identityMethods = {
       updated.taskStartAppWaits ? 1 : null,
       updated.pqPublicKey ?? null,
       updated.pqPinnedAt ?? null,
+      updated.managedBy ?? null,
+      updated.managedBy ? JSON.stringify(updated.managedGroups ?? []) : null,
       gaii,
     );
     return updated;
@@ -555,6 +561,8 @@ export const identityMethods = {
     if (row.credentialsValidAfter) record.credentialsValidAfter = row.credentialsValidAfter as string;
     if (row.taskStartAppWaits === 1) record.taskStartAppWaits = true;
     if (row.pqPublicKey) { record.pqPublicKey = row.pqPublicKey as string; record.pqPinnedAt = (row.pqPinnedAt as string | null) ?? null; }
+    // floorListOf reads any JSON list of words kept in TEXT; unreadable reads as no groups, which gives no permissions.
+    if (row.managedBy) { record.managedBy = row.managedBy as string; record.managedGroups = floorListOf(row.managedGroups) ?? []; }
     return record;
   },
 

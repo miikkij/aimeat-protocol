@@ -12,6 +12,7 @@
  * @usage
  *   import { RUNBOOK_SKILL_ENTRIES } from './builtin-skills.runbooks.js';
  * @version-history
+ *   2026-12-05 -- manage-my-agents: an agent the owner's organisation manages (managed_by).
  *   2026-12-03 -- Texts that sent a person to "Profile → …" name the page as the menu shows it, "Settings & Controls > …".
  *   2026-12-03 -- The EU security classes join TL and NATO among the classes an outside model never reads.
  *   2026-12-02 -- manage-my-agents: an agent made from an approved proposal starts by itself, and a
@@ -371,6 +372,12 @@ Ask what the agent should do, then name the kind, where it runs and who pays:
   or narrow it (each answers 403 OPERATOR_SERVICE_REQUIRED), tell the owner why and that they can ask
   at \`support@operators\`. When \`private_read\` is true it reads their private records, and
   \`private_read_reason\` is the operator's reason: say both.
+- **An agent the owner's organisation manages.** \`managed_by\` on an agent's row (\`{ connection, name,
+  groups, scopes_at_most, active }\`) means the identity provider of the organisation \`name\` let an AI
+  program connect as this agent, with no approval of the owner. The organisation decides the most it
+  may do: \`scopes_at_most\` is that list now, and nobody can give the agent more, the owner included.
+  The owner can take permissions away from it and can delete it like any other agent. When
+  \`active\` is false the organisation gives it nothing now, so it can do nothing until that changes.
 
 Where agents run, for the owner:
 

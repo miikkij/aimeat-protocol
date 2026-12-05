@@ -15933,6 +15933,16 @@ paths:
                                         private_read_reason: { type: string, nullable: true }
                                         how_to_help: { type: string, nullable: true, description: "How the person can help the service, in the operator's words; null when the entry has none" }
                                         given: { type: array, items: { type: string }, description: "The words the entry gave this agent (the ledger line's list that the sweep narrows by); the agent's other words are the person's own" }
+                                    managed_by:
+                                      type: object
+                                      nullable: true
+                                      description: The organisation whose identity provider connected this agent (MCP Enterprise-Managed Authorization, the jwt-bearer grant of POST /v1/mcp/token); null for every other agent. The agent was made with no approval by the person. `scopes_at_most` is the most it may hold right now, read from the SSO connection's group map; every credential of the agent is held to it on every request, whatever `default_scopes` lists. The person takes permissions away from it and deletes it like any other agent. `active` is false when the organisation gives it nothing now (the grant is switched off, the connection no longer names the identity provider, or no group of the agent is listed).
+                                      properties:
+                                        connection: { type: string, description: The SSO connection's id. }
+                                        name: { type: string, description: The organisation's name on the connection. }
+                                        groups: { type: array, items: { type: string }, description: The identity provider groups that give the agent its permissions. }
+                                        scopes_at_most: { type: array, items: { type: string } }
+                                        active: { type: boolean }
                                     install_id:
                                       type: string
                                       nullable: true
@@ -50050,6 +50060,30 @@ paths:
         `INVALID_TOKEN` (`WWW-Authenticate: Bearer error="invalid_token"`), and before 4.0.0 it is
         accepted with the Deprecation headers and counted (`deprecated_use_by_type.mcp_token_on_rest`).
         Errors are bare OAuth error objects, not the AIMEAT envelope.
+
+
+        The third grant, `urn:ietf:params:oauth:grant-type:jwt-bearer` (RFC 7523), is MCP
+        Enterprise-Managed Authorization (revision 2026-07-28): the client presents an Identity
+        Assertion JWT Authorization Grant (`assertion`, `typ` `oauth-id-jag+jwt`) that the identity
+        provider of an SSO connection signed, and gets an access token for that person's account with
+        no approval by the person and no refresh token. It works only while the operator's settings
+        `sso.enabled` and `mcp.enterprise_managed_auth` are both on (off by default; the
+        authorization server metadata then lists the grant and
+        `authorization_grant_profiles_supported: [urn:ietf:params:oauth:grant-profile:id-jag]`);
+        otherwise 400 `unsupported_grant_type`. The client must be registered here with a secret and
+        send it (401 `invalid_client` for a wrong or missing secret, a public client and a Client ID
+        Metadata Document client), and the assertion's `client_id` must name it. The assertion's `aud`
+        is this authorization server's issuer, its `resource` when present this node's MCP endpoint;
+        its signature is an asymmetric algorithm by a key the connection's issuer publishes; one
+        assertion (`jti`) is exchanged once. Every failed check of the assertion answers 400
+        `invalid_grant` with one sentence that names no check. A valid assertion whose subject is no
+        active account of the connection, or whose groups select no permission set, answers 400
+        `access_denied`. The token holds at most the permission sets the person's groups select on
+        the connection (`mcp_groups`), within the agent's own list and within the assertion's
+        `scope` claim when it has one (400 `invalid_scope` when nothing is left); the answer's
+        `scope` lists them. The first exchange makes the agent, marked `managed_by` in GET
+        /v1/agents. Limits per minute: 60 per network address, 60 per client, 600 per issuer (429
+        `temporarily_unavailable` with Retry-After).
       tags: [MCP]
       requestBody:
         required: true
@@ -50060,9 +50094,13 @@ paths:
               properties:
                 grant_type:
                   type: string
-                  enum: [authorization_code, refresh_token]
+                  enum: [authorization_code, refresh_token, 'urn:ietf:params:oauth:grant-type:jwt-bearer']
                 code:
                   type: string
+                assertion:
+                  type: string
+                  maxLength: 16384
+                  description: The jwt-bearer grant only. The Identity Assertion JWT Authorization Grant from the identity provider, as a compact JWS.
                 client_id:
                   type: string
                 client_secret:
@@ -50087,21 +50125,43 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [access_token, token_type, expires_in, refresh_token, scope]
+                required: [access_token, token_type, expires_in, scope]
                 properties:
                   access_token: { type: string }
                   token_type: { type: string, enum: [Bearer] }
                   expires_in: { type: integer, description: Seconds until the access token expires. }
-                  refresh_token: { type: string }
-                  scope: { type: string, example: 'aimeat:full' }
+                  refresh_token: { type: string, description: On the authorization_code and refresh_token grants. The jwt-bearer grant issues none. }
+                  scope: { type: string, example: 'aimeat:full', description: "`aimeat:full` on the authorization_code and refresh_token grants; on the jwt-bearer grant the permissions the token holds, separated by spaces." }
         '400':
-          description: invalid_request, invalid_grant (wrong or missing verifier, expired or used code) or invalid_target.
+          description: >-
+            invalid_request, invalid_grant (wrong or missing verifier, expired or used code; on the
+            jwt-bearer grant any failed check of the assertion, or an assertion used before),
+            invalid_target, and on the jwt-bearer grant unsupported_grant_type (the grant is switched
+            off), access_denied (the person may not connect this way) or invalid_scope.
           content:
             application/json:
               schema:
                 type: object
                 properties:
                   error: { type: string, example: invalid_grant }
+                  error_description: { type: string }
+        '401':
+          description: invalid_client. On the jwt-bearer grant, the client is not registered here with a secret or the secret is wrong; on the other grants, invalid client credentials.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  error: { type: string, example: invalid_client }
+                  error_description: { type: string }
+        '429':
+          description: The jwt-bearer grant's limit per network address, client or issuer; Retry-After says when to try again.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  error: { type: string, example: temporarily_unavailable }
                   error_description: { type: string }
 
   /v1/mcp/token/revoke:
@@ -54174,7 +54234,18 @@ paths:
     put:
       operationId: adminSsoUpdate
       summary: Update an SSO connection's mutable half (operator)
-      description: 'Name, domains, organism binding, sign-in visibility, IdP-initiated acceptance. Never the id; SAML goes through idp-metadata.'
+      description: >-
+        Name, domains, organism binding, sign-in visibility, IdP-initiated acceptance. Never the id;
+        SAML goes through idp-metadata. The `mcp_` fields are the connection's MCP half (MCP
+        Enterprise-Managed Authorization, POST /v1/mcp/token with the jwt-bearer grant): the issuer
+        whose identity assertions the token endpoint accepts for this connection's accounts, the
+        address of its signing keys, and which ready-made permission set each of its groups gives.
+        They do nothing while `mcp.enterprise_managed_auth` is off, and anyone who may manage
+        connections sets them then. While it is on, only a person signed in themselves changes
+        them (403 `PERSON_REQUIRED` for an agent or a narrower token); removing them
+        (`mcp_issuer: ""`) is open to every caller of this route. The answer's
+        `connection.mcp_access` carries the fields, the `audience` and `resource` the identity
+        provider puts in an assertion, the token endpoint and `live`.
       tags: [SSO]
       parameters:
         - name: id
@@ -54185,11 +54256,46 @@ paths:
         required: true
         content:
           application/json:
-            schema: { type: object }
+            schema:
+              type: object
+              properties:
+                name: { type: string }
+                domains: { type: array, items: { type: string } }
+                organism_id: { type: string }
+                login_visibility: { type: string, enum: [listed, hidden] }
+                allow_idp_initiated: { type: boolean }
+                mcp_issuer:
+                  type: string
+                  maxLength: 2048
+                  description: The identity provider's issuer, an https address compared exactly with an assertion's `iss`. An empty string removes the whole MCP half. One issuer belongs to one connection (409 `NAME_TAKEN`).
+                mcp_jwks_uri:
+                  type: string
+                  maxLength: 2048
+                  description: The https address of the issuer's signing keys (a JWK Set). Read through the node's outbound guard, at most 128 kB, cached for 10 minutes.
+                mcp_groups:
+                  type: array
+                  maxItems: 50
+                  description: Which permission set each group of the identity provider gives. Replaces the old list. A person in no listed group gets no access; a person in several gets the sets together.
+                  items:
+                    type: object
+                    required: [group, preset]
+                    properties:
+                      group: { type: string, maxLength: 256, description: The group's name or id as the assertion's groups claim carries it. }
+                      preset: { type: string, description: 'A token preset id this node offers within its ceiling for agents: read-only, assistant, test-app or publish.' }
+                mcp_groups_claim:
+                  type: string
+                  maxLength: 128
+                  description: The assertion claim that lists the person's groups. Default `groups`.
+                mcp_tenant:
+                  type: string
+                  maxLength: 256
+                  description: For an issuer several organisations share, the `tenant` an assertion must carry. An empty string clears it. An assertion that carries a tenant for a connection that names none is refused.
       responses:
         '200': { description: Updated }
-        '403': { description: 'Operator role required, or connection management is locked' }
+        '400': { description: 'INVALID_INPUT: a field is not usable (an address that is not https, an unknown permission set, a group listed twice, a reserved claim name)' }
+        '403': { description: 'Operator role required, connection management is locked, or PERSON_REQUIRED: the MCP half is changed by a person signed in themselves while mcp.enterprise_managed_auth is on' }
         '404': { description: Connection not found }
+        '409': { description: 'NAME_TAKEN: another connection already names this issuer' }
     delete:
       operationId: adminSsoDelete
       summary: Delete an SSO connection (operator)

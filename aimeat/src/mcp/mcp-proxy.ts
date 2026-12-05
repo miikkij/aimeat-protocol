@@ -82,7 +82,6 @@ import {
 import { callRemoteTool, listRemoteTools } from '../services/mcp-client/invoke.js';
 import { ownProxiedCalls, nodeGatewayView } from '../services/mcp-client/gateway-view.js';
 import { registryOnlyAddRefusal } from '../services/mcp-client/registry-only.js';
-import { agentSessionCaller } from '../services/caller-context.js';
 import { startMcpOAuth } from '../services/mcp-client/oauth.js';
 import {
   listMcpGrants, putMcpGrant, removeMcpGrant, grantCannotNarrow, invalidGrantExpiry, type McpGrant,

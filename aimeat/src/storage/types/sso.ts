@@ -7,9 +7,11 @@
  *   its directory pushes them in and out). This is a table rather than a memory record because it
  *   holds server-trusted secrets (the SCIM token hash, the IdP's signing certificates) that no
  *   principal-writable namespace may carry, and it is read on unauthenticated hot paths.
- * @structure SsoConnectionSaml, SsoConnectionRecord, SSO_CONNECTION_ID_PATTERN.
+ * @structure SsoConnectionSaml, SsoConnectionMcpAccess, SsoConnectionRecord, SSO_CONNECTION_ID_PATTERN.
  * @usage import type { SsoConnectionRecord } from '../interface.js';
  * @version-history
+ *   v1.1.0 — 2026-12-05 — SsoConnectionMcpAccess and SsoConnectionRecord.mcpAccess: the issuer whose
+ *     identity assertions the MCP token endpoint accepts for this connection (migration 0145).
  *   v1.0.0 — 2026-08-23 — Initial (BR-04 phase 1).
  */
 
@@ -34,6 +36,30 @@ export interface SsoConnectionSaml {
   attributeMap?: { email?: string; displayName?: string };
 }
 
+/**
+ * The MCP half: the issuer whose Identity Assertion JWT Authorization Grants (ID-JAG) the MCP token
+ * endpoint exchanges for an access token of an account of this connection (MCP Enterprise-Managed
+ * Authorization, services/sso/ema/). It does nothing while the node setting
+ * mcp.enterprise_managed_auth is off.
+ */
+export interface SsoConnectionMcpAccess {
+  /** The identity provider's issuer identifier, compared with the assertion's `iss` exactly. */
+  issuer: string;
+  /** Where the issuer's signing keys are read (a JWK Set), through safeFetch. */
+  jwksUri: string;
+  /**
+   * The assertion claim that lists the person's groups. Each value is looked up in `groups`.
+   */
+  groupsClaim: string;
+  /**
+   * Which ready-made permission set (a token preset id, services/scope/token-presets.ts) a group of
+   * the identity provider gives. A person in no listed group gets no access.
+   */
+  groups: Array<{ group: string; preset: string }>;
+  /** For an issuer shared by several tenants: the `tenant` claim an assertion must carry. */
+  tenant?: string;
+}
+
 export interface SsoConnectionRecord {
   /** Slug (SSO_CONNECTION_ID_PATTERN): URL segment and externalIdentities key. Immutable. */
   id: string;
@@ -51,6 +77,8 @@ export interface SsoConnectionRecord {
    */
   domains: string[];
   saml?: SsoConnectionSaml | null;
+  /** The issuer the MCP token endpoint trusts for this connection; null = none (migration 0145). */
+  mcpAccess?: SsoConnectionMcpAccess | null;
   /**
    * Accept a SAML Response with no InResponseTo (the IdP's own "My Apps" tile). Off by default:
    * unsolicited responses are the classic replay surface, and SP-initiated login needs nothing.

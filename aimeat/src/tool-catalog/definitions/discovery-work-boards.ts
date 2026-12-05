@@ -5,6 +5,8 @@
  * @description Catalogue/discovery, action execution, work inbox, wallet balance, storage, admin read, and notification-board tool definitions.
  *   One slice of CLI_FALLBACK_TOOL_DEFINITIONS; re-assembled in order by definitions.ts.
  * @version-history
+ *   2026-12-05 — aimeat_admin_sso_update takes mcp_issuer, mcp_jwks_uri, mcp_groups, mcp_groups_claim and
+ *     mcp_tenant: the identity provider this server trusts for MCP access (services/sso/ema/trust.ts).
  *   2026-12-03 — aimeat_admin_security_overview names post_quantum: the node's keys, its TLS edge's hybrid
  *     key exchange and the pinned peers (services/security/crypto-posture.ts).
  *   2026-11-25 — The three aimeat_datapackage_* descriptions end with DATA_PACKAGE_KIND and
@@ -517,7 +519,7 @@ export const discoveryWorkBoardsTools = [
     },
     {
         name: 'aimeat_admin_sso_update',
-        description: 'Operator-only. Change an SSO connection\'s mutable half: name, email domains, organism binding, sign-in visibility, or IdP-initiated acceptance. The id never changes, and the SAML metadata goes through aimeat_admin_sso_idp_metadata instead. Refused while connection management is locked on this node.',
+        description: 'Operator-only. Change an SSO connection\'s mutable half: name, email domains, organism binding, sign-in visibility, or IdP-initiated acceptance. The id never changes, and the SAML metadata goes through aimeat_admin_sso_idp_metadata instead. The mcp_ fields name the identity provider whose signed statements (ID-JAG) let an AI program connect over MCP as a person of this connection without that person approving it (MCP Enterprise-Managed Authorization): the issuer, the address of its signing keys, and which ready-made permission set each of its groups gives. They do nothing until the operator, signed in themselves, switches mcp.enterprise_managed_auth on; while it is on, only that person changes them (PERSON_REQUIRED), and an AI may still remove them with mcp_issuer "". The answer\'s mcp_access names the audience and resource the identity provider puts in the statement. Refused while connection management is locked on this node.',
         caller: 'operator',
         visibility: agentEverywhere,
         annotations: { title: 'Admin: Update SSO Connection', readOnlyHint: false, destructiveHint: false, idempotentHint: true },
@@ -530,6 +532,15 @@ export const discoveryWorkBoardsTools = [
             organism_id: { type: 'string', description: 'New organism binding; an empty string clears it.' },
             login_visibility: { type: 'string', description: '"listed" or "hidden".', zod: z.enum(['listed', 'hidden']) },
             allow_idp_initiated: { type: 'boolean', description: 'Accept IdP-initiated sign-ins.' },
+            mcp_issuer: { type: 'string', description: 'The identity provider\'s issuer for MCP access: an https address, compared exactly with the statement\'s iss. An empty string removes the whole MCP half.', zod: z.string().max(2048) },
+            mcp_jwks_uri: { type: 'string', description: 'The https address of the identity provider\'s signing keys (its jwks_uri).', zod: z.string().max(2048) },
+            mcp_groups: {
+                type: 'array',
+                description: 'Which ready-made permission set each group of the identity provider gives: a list of { group, preset }, where preset is a token preset id of this server (read-only, assistant, test-app, publish). Replaces the old list. A person in no listed group gets no access.',
+                zod: z.array(z.object({ group: z.string().min(1).max(256), preset: z.string().min(1).max(40) })).max(50),
+            },
+            mcp_groups_claim: { type: 'string', description: 'The claim of the statement that lists the person\'s groups. Default "groups".', zod: z.string().max(128) },
+            mcp_tenant: { type: 'string', description: 'For an issuer several organisations share: the tenant the statement must name. An empty string clears it.', zod: z.string().max(256) },
         },
     },
     {

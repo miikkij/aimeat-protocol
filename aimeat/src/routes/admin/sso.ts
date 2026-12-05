@@ -11,6 +11,7 @@
  *   POST …/:id/scim-token, POST …/:id/idp-metadata, and the public GET /v1/sso/:id/metadata.
  * @usage app.use(adminSsoRouter(config, storage));
  * @version-history
+ *   v1.4.0 — 2026-12-05 — PUT passes the caller's credential: the MCP half of a connection changes only by a person signed in themselves while mcp.enterprise_managed_auth is on.
  *   v1.3.0 — 2026-10-05 — The operator routes ask requireOperator (askOperator with operator:admin), so the operator's agent holding operator:admin passes as on MCP (secaudit 2026-10, C2).
  *   v1.2.0 — 2026-09-12 — The list also carries the two node-wide switches and what they mean for
  *     each connection. A complete connection on a node with sso.enabled off reaches nobody, and no
@@ -69,7 +70,7 @@ export function adminSsoRouter(config: AimeatConfig, storage: Storage): Router {
 
   // PUT /v1/admin/sso/connections/:id — the mutable half; never the id, never SAML directly.
   router.put('/v1/admin/sso/connections/:id', ...operator, async (req, res) => {
-    const r = await updateSsoConnectionAdmin(config, storage, req.params.id as string, req.body ?? {});
+    const r = await updateSsoConnectionAdmin(config, storage, req.params.id as string, req.body ?? {}, req.auth);
     if (!r.ok) { sendRefusal(res, r); return; }
     res.json(success(config.nodeId, { connection: r.connection }));
   });

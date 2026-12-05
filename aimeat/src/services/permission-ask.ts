@@ -27,6 +27,8 @@
  * @usage
  *   const text = permissionAskText({ baseUrl: config.baseUrl, agentGaii, tool: 'aimeat_dm_send', words: ['messages:send'] });
  * @version-history
+ *   2026-12-05 — scopesBehindRecord answers nothing for an agent an organisation's identity provider
+ *     connected (AgentRecord.managedBy): its token is narrower than the record on purpose.
  *   v1.3.0 — 2026-11-29 — allowElicitation: the address and the person's own line for an MCP URL-mode
  *     elicitation (wish-mcp-elicitation-vahvistus-poistoille-ja-maksuille-lupaosoite).
  *   2026-11-26 — OPERATOR_WORDS holds operator:service-provision (an operator service's credential).
@@ -142,6 +144,10 @@ export async function scopesBehindRecord(storage: Storage, gaii: string, tokenSc
     logger.warn('permission-ask: the agent record could not be read; the token stays as it is', { gaii, error: String(err) });
     return null;
   });
+  // An agent an organisation's identity provider connected: its token holds at most the groups' set
+  // and what the assertion asked for, so it is narrower than the record on purpose, and it has no
+  // refresh token; its client gets a new token with a new assertion (services/sso/ema/grant.ts).
+  if (agent?.managedBy) return [];
   return agent ? uncoveredScopes(tokenScopes, agent.defaultScopes ?? []) : [];
 }
 

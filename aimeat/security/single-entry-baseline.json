@@ -538,6 +538,10 @@
       "src/services/operator/principal.ts": {
         "count": 1,
         "why": "resolveOperatorAgentName, the operator answer for MCP call sites that hold the agent's GAII and the session scopes (admin-*.ts and others); it moves onto caller().operator() when those call sites do. One count is the @usage line."
+      },
+      "src/services/sso/ema/grant.ts": {
+        "count": 1,
+        "why": "The claims of a token being minted, not a caller. The role list stays literal so this mint can be diffed against the other mints (security.md: a role is granted, never inherited at mint time)."
       }
     },
     "request-caller-built": {
@@ -787,6 +791,10 @@
       "src/services/owner/session.ts": {
         "count": 3,
         "why": "The owner's access token at sign-in and at the two refresh-cookie steps: the owner's current roles, no scopes."
+      },
+      "src/services/sso/ema/grant.ts": {
+        "count": 1,
+        "why": "The jwt-bearer grant of the MCP token endpoint (MCP Enterprise-Managed Authorization): the agent the SSO connection manages for the assertion's subject, role agent and no other, and as scopes the permission sets the subject's groups select on the connection, intersected with the agent's record and with the assertion's scope claim; nothing is added."
       }
     },
     "service-locator": {},
@@ -819,6 +827,10 @@
       "src/services/sd-jwt.ts": {
         "count": 2,
         "why": "Verifies two outside JWTs, neither signed by this node: the issuer's SD-JWT with that issuer's key, and the holder's Key Binding JWT with the key the credential names in cnf.jwk (EU wallet holder binding, 2026-11-19)."
+      },
+      "src/services/sso/ema/assertion.ts": {
+        "count": 1,
+        "why": "Verifies an identity assertion (ID-JAG) signed by the identity provider an SSO connection names, with a public key from that connection's JWKS address; the node signs nothing here."
       },
       "src/services/vc-issuer.ts": {
         "count": 2,

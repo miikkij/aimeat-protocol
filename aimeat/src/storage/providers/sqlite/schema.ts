@@ -15,6 +15,7 @@
  *   2026-12-05 — companies.einvoiceAccountId and einvoiceAccountKeyEnc (migration 0146).
  *   2026-12-05 — package_instances.setInstall and dependencyInstances (migration 0145).
  *   2026-12-05 — companies.verification and companies.signatories (migration 0148).
+ *   2026-12-05 — sso_connections.mcpAccess (migration 0145).
  *   2026-12-05 — companies.peppolId (migration 0144).
  *   2026-11-29 — organisms.joinApps (migration 0139).
  *   2026-11-27 — A package an earlier erasure left with its author's released name takes the
@@ -761,6 +762,12 @@ export function initializeSchema(db: Database.Database): void {
   // A company's register checks and its signatories, each one JSON document. Mirrors Postgres 0148.
   safeAddColumn('companies', 'verification', 'TEXT');
   safeAddColumn('companies', 'signatories', 'TEXT');
+  // The issuer the MCP token endpoint trusts for an SSO connection, as JSON. Mirrors Postgres 0145.
+  safeAddColumn('sso_connections', 'mcpAccess', 'TEXT');
+  // One issuer belongs to one connection, and the token endpoint reads the connection by it. After
+  // the ALTER above, because the index names the column it adds.
+  db.exec(`CREATE UNIQUE INDEX IF NOT EXISTS idx_sso_connections_mcp_issuer
+    ON sso_connections(json_extract(mcpAccess, '$.issuer')) WHERE mcpAccess IS NOT NULL`);
   // storage_files: the UTF-8 verdict, the AI-provenance record and the object reference (schema-columns-files.ts).
   applyFileColumns(safeAddColumn, sql => db.exec(sql));
   // Who chose a subdomain label, 'operator' or 'publisher'; NULL until classified. Mirrors Postgres 0116.

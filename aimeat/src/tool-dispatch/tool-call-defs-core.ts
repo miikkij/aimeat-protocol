@@ -8,6 +8,8 @@
  * @usage
  *   import { coreTools } from './tool-call-defs-core.js';
  * @version-history
+ *   2026-12-05 -- aimeat_admin_sso_update forwards mcp_issuer, mcp_jwks_uri, mcp_groups, mcp_groups_claim
+ *     and mcp_tenant to PUT /v1/admin/sso/connections/:id.
  *   2026-11-25 -- aimeat_knowledge_contribute: a proxy over POST /v1/knowledge/:id/entries (entry_key,
  *     content, model, ai_provenance, ai_provenance_id). It served a NO_HTTP_ROUTE refusal while the
  *     capability had no route.
@@ -473,6 +475,14 @@ export const coreTools: ConnectCliToolDefinition[] = [
             if (visibility !== undefined) body.login_visibility = visibility;
             const idpInitiated = optionalBoolean(input, 'allow_idp_initiated');
             if (idpInitiated !== undefined) body.allow_idp_initiated = idpInitiated;
+            // The MCP half (services/sso/ema/trust.ts). An empty string is forwarded too: it removes
+            // the MCP half (mcp_issuer) or clears the tenant, and the route checks every value.
+            if (typeof input.mcp_issuer === 'string') body.mcp_issuer = input.mcp_issuer;
+            if (typeof input.mcp_jwks_uri === 'string') body.mcp_jwks_uri = input.mcp_jwks_uri;
+            if (typeof input.mcp_groups_claim === 'string') body.mcp_groups_claim = input.mcp_groups_claim;
+            if (typeof input.mcp_tenant === 'string') body.mcp_tenant = input.mcp_tenant;
+            const mcpGroups = optionalArray(input, 'mcp_groups');
+            if (mcpGroups !== undefined) body.mcp_groups = mcpGroups;
             return client.put(`/v1/admin/sso/connections/${encodeURIComponent(requiredString(input, 'id'))}`, body);
         },
     },

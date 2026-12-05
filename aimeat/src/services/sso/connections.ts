@@ -12,6 +12,9 @@
  * @usage const r = await createSsoConnection(config, storage, input, 'operator-name');
  *        if (!r.ok) return res.status(r.status).json(error(config.nodeId, r.code, r.message));
  * @version-history
+ *   2026-12-05 — The MCP half: updateSsoConnectionAdmin takes mcp_issuer, mcp_jwks_uri, mcp_groups,
+ *     mcp_groups_claim and mcp_tenant with the caller's credential, and the read shape carries
+ *     `mcp_access` (services/sso/ema/trust.ts).
  *   2026-12-05 — deleteSsoConnectionAdmin deletes the connection's directory groups too (services/sso/directory-groups.ts).
  *   2026-10-25 — emailInConnectionDomains(): the one test of whether a connection vouches for an
  *     address (secaudit2026oct22, sso-new-account-email-verified-outside-connection-domains).
@@ -27,6 +30,9 @@ import { spEntityId, spAcsUrl, parseIdpMetadata } from '../saml-sp.js';
 import { emitChange } from '../event-bus.js';
 import { logger } from '../../utils/logger.js';
 import { deleteDirectoryGroups } from './directory-groups.js';
+import { mcpAccessFromInput, viewMcpAccess, type McpAccessInput } from './ema/trust.js';
+import { forgetIssuerKeys } from './ema/jwks.js';
+import type { ReaderCredential } from '../classification/reader-kind.js';
 
 /** Raw SCIM bearer prefix — recognisable in an IdP console and in a leaked log alike. */
 const SCIM_TOKEN_PREFIX = 'aimeat_scim_';
@@ -47,6 +53,8 @@ export function viewSsoConnection(config: AimeatConfig, c: SsoConnectionRecord) 
     allow_idp_initiated: c.allowIdpInitiated,
     saml_configured: !!c.saml,
     saml_idp_entity_id: c.saml?.idpEntityId ?? null,
+    // The identity provider this server trusts for MCP access, and what its console asks for.
+    mcp_access: viewMcpAccess(config, c),
     scim_token_configured: !!c.scimTokenHash,
     scim_token_created_at: c.scimTokenCreatedAt ?? null,
     last_scim_request_at: c.lastScimRequestAt ?? null,
@@ -95,7 +103,7 @@ export function emailInConnectionDomains(conn: Pick<SsoConnectionRecord, 'domain
   return !!domain && conn.domains.includes(domain);
 }
 
-export interface SsoConnectionInput {
+export interface SsoConnectionInput extends McpAccessInput {
   id?: unknown;
   name?: unknown;
   domains?: unknown;
@@ -145,9 +153,13 @@ export async function createSsoConnection(
   return { ok: true, connection: viewSsoConnection(config, record) };
 }
 
-/** Update the mutable half: name, domains, organism binding, visibility, IdP-initiated. */
+/**
+ * Update the mutable half: name, domains, organism binding, visibility, IdP-initiated, and the MCP
+ * half. `caller` is the credential that asks: while mcp.enterprise_managed_auth is on, only a person
+ * signed in themselves changes the MCP half, other than removing it (services/sso/ema/trust.ts).
+ */
 export async function updateSsoConnectionAdmin(
-  config: AimeatConfig, storage: Storage, id: string, input: SsoConnectionInput,
+  config: AimeatConfig, storage: Storage, id: string, input: SsoConnectionInput, caller?: ReaderCredential | null,
 ): Promise<SsoAdminRefusal | { ok: true; connection: SsoConnectionView }> {
   const locked = lockedRefusal(config);
   if (locked) return locked;
@@ -181,6 +193,13 @@ export async function updateSsoConnectionAdmin(
   }
   if (input.allow_idp_initiated !== undefined) {
     updates.allowIdpInitiated = input.allow_idp_initiated === true;
+  }
+  const mcp = await mcpAccessFromInput({ config, storage }, existing, input, caller);
+  if (mcp.refusal) return refuse(mcp.refusal.status, mcp.refusal.code, mcp.refusal.message);
+  if (mcp.changed) {
+    updates.mcpAccess = mcp.value;
+    // The keys of an address the connection no longer names are not kept.
+    if (existing.mcpAccess && existing.mcpAccess.jwksUri !== mcp.value?.jwksUri) forgetIssuerKeys(existing.mcpAccess.jwksUri);
   }
   const updated = await storage.updateSsoConnection(id, updates);
   emitChange('config');

@@ -18,6 +18,9 @@
  *   import { buildAuthMd, buildAgentAuthMetadata } from '../services/auth-md.js';
  *   const authMd = buildAuthMd(config);  // once per boot; serve as text/markdown
  * @version-history
+ *   v1.4.0 — 2026-12-05 — The document and agent_auth name MCP Enterprise-Managed Authorization: an
+ *     organisation's identity provider connects an AI over the jwt-bearer grant when the operator
+ *     switched it on, and the sentence that no agent is made without the owner's approval names that case.
  *   v1.3.2 — 2026-10-09 — The ecosystem-app paragraph says how a GEAI renews: a signature by the key it
  *     sent at hello, and one year per approval (secrets audit 2026-10-09, S-2).
  *   v1.3.1 — 2026-09-18 — The renewal section says what it is and what the node checks. The RFC had
@@ -58,7 +61,9 @@ export function buildAgentAuthMetadata(config: AimeatConfig): Record<string, unk
     credential_types_supported: ['ed25519_keypair', 'bearer_jwt'],
     // Registration method in the auth.md spec vocabulary: "anonymous" — the agent arrives
     // with no prior identity assertion (no ID-JAG, no verified email), registers at
-    // register_uri, and claims credentials at claim_uri once the owner approves. The
+    // register_uri, and claims credentials at claim_uri once the owner approves. An ID-JAG is
+    // accepted on another path, the MCP token endpoint (enterprise_managed_authorization
+    // below), which is not this convention's identity_assertion method. The
     // human-approval gate is AIMEAT's addition on top of the anonymous method, declared
     // in `approval`. Scanners match the method by identity_types_supported + the
     // per-method block, so these two fields keep the spec's exact shape.
@@ -69,6 +74,17 @@ export function buildAgentAuthMetadata(config: AimeatConfig): Record<string, unk
       credential_types_supported: ['ed25519_keypair', 'bearer_jwt'],
     },
     approval: { required: true, by: 'owner', where: `${b}/v1/profile` },
+    // AIMEAT extension: MCP Enterprise-Managed Authorization (services/sso/ema/). An AI program
+    // redeems its organisation's identity assertion at the MCP token endpoint, and the agent is made
+    // with no approval by the owner. Off unless the operator switched it on; whether it is on now is
+    // in this server's authorization server metadata, never in this block, which /auth.md embeds once.
+    enterprise_managed_authorization: {
+      token_endpoint: `${b}/v1/mcp/token`,
+      grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer',
+      assertion_typ: 'oauth-id-jag+jwt',
+      approval: { required: false, by: 'identity_provider' },
+      enabled_when: 'authorization_grant_profiles_supported of the authorization server metadata lists urn:ietf:params:oauth:grant-profile:id-jag',
+    },
     scopes_default: config.defaultAgentScopes,
     // AIMEAT extension: the concrete identity formats an agent ends up with (spec
     // identity_types_supported carries the method vocabulary above, so the rich
@@ -102,8 +118,10 @@ export function buildAuthMd(config: AimeatConfig): string {
 > This document is for AI agents. Humans: use the portal at ${b}/ instead.
 
 This node speaks the AIMEAT protocol. Agents get their own identity (a **GAII**,
-\`agent#owner@node-id\`) with owner-approved scopes — agents are never created implicitly,
-and no step here requires you to handle a human's password.
+\`agent#owner@node-id\`) with owner-approved scopes, and no step here requires you to handle a
+human's password. An agent is made only when its owner approves it, with one exception the
+operator of this node switches on: an organisation's identity provider may connect an AI for a
+person of that organisation (see "Through your organisation's identity provider" below).
 
 ## Machine-readable metadata (\`agent_auth\`)
 
@@ -180,6 +198,29 @@ This is how you renew without sending your owner back through an approval. A tok
 way lasts ${Math.round(config.jwtTtlSeconds / 60)} minutes, so mint one when you need one. On every mint the node checks that you
 still exist and that your owner's account is active, and it issues the scopes as your owner has
 them set at that moment: if they narrow your scopes or remove you, that takes effect at once.
+
+## Through your organisation's identity provider (MCP Enterprise-Managed Authorization)
+
+Off by default. When the operator switched it on, \`GET ${b}/.well-known/oauth-authorization-server\`
+lists \`urn:ietf:params:oauth:grant-profile:id-jag\` in \`authorization_grant_profiles_supported\`.
+Then an MCP client that its organisation's identity provider gave an Identity Assertion JWT
+Authorization Grant (ID-JAG, \`typ: oauth-id-jag+jwt\`, \`aud\` = \`${b}\`) redeems it:
+
+\`\`\`http
+POST ${b}/v1/mcp/token
+Content-Type: application/json
+
+{ "grant_type": "urn:ietf:params:oauth:grant-type:jwt-bearer",
+  "assertion": "<the ID-JAG>", "client_id": "<your client id here>", "client_secret": "<its secret>" }
+\`\`\`
+
+The client must be registered here with a secret (\`POST ${b}/v1/mcp/register\`), and the
+assertion's \`client_id\` must name it. The answer is an access token for \`${b}/v1/mcp\` and no
+refresh token: ask the identity provider for a new assertion when it expires. One assertion works
+once. The person's group at the identity provider decides the permissions; the person sees the
+agent, can take permissions away and can delete it. \`invalid_grant\` means the assertion was not
+accepted (a new one may help); \`access_denied\` means it was valid and this server does not let
+that person connect this way (a new assertion will not help).
 
 ## Scopes
 

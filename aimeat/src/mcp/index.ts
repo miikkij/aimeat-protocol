@@ -11,6 +11,7 @@
  * @usage
  *   import { mcpRouter, emitResourceUpdated, emitResourceListChanged } from '../mcp/index.js';
  * @version-history
+ *   2026-12-05 — The jwt-bearer grant of the token endpoint registers before the OAuth routes (mcp/oauth-jwt-bearer.ts).
  *   2026-11-29 — answerScopeDeniedTools gets storage, for the person's language in a URL-mode
  *     elicitation of the allow address (mcp/scope-denied-answer.ts).
  *   2026-11-25 — Every surface but chat declares the size of a text answer on each tool
@@ -194,6 +195,7 @@ import { readBuildInputs } from '../services/mcp/build-inputs.js';
 import { readerForAgent } from '../services/classification/reader.js';
 import { registerManagedPrompts } from './prompts-managed.js';
 import { registerOAuthRoutes } from './oauth.js';
+import { registerJwtBearerGrant } from './oauth-jwt-bearer.js';
 import { mcpAudienceRefusal } from './oauth-binding.js';
 import { MCP_VIA_HEADER, parseVia, viaRefusal, runWithVia } from '../services/mcp-client/hops.js';
 import { verifyJWT, type VerifiedToken } from '../auth/jwt.js';
@@ -570,7 +572,9 @@ export function mcpRouter(config: AimeatConfig, storage: Storage, peers: Map<str
         if (v2Role(req, res)) await handleMcpDelete(req, res);
     });
 
-    // ── OAuth 2.1 Endpoints ── (extracted to ./oauth.ts)
+    // ── OAuth 2.1 Endpoints ── (extracted to ./oauth.ts). The jwt-bearer grant registers first: it
+    // answers its own grant type on the token endpoint's path and passes every other request on.
+    registerJwtBearerGrant(router, config, storage);
     registerOAuthRoutes(router, config, storage);
 
     return router;

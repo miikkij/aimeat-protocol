@@ -12,6 +12,8 @@
  *   callAuthority(auth) → both, for the remote MCP chokepoint
  * @usage req.auth = await withCurrentScopes(storage, verified);
  * @version-history
+ *   2026-12-05 -- withCurrentScopes holds an agent an organisation's identity provider connected
+ *     (AgentRecord.managedBy) to what the SSO connection's groups give it now (services/sso/ema/scopes.ts).
  *   2026-11-26 -- withCurrentScopes drops memory:read-as-owner from an operator service's agent while the
  *     present setting does not grant the entry's private read (services/operator-services/private-read.ts;
  *     operator services review, S5).
@@ -49,6 +51,7 @@ import { visitorPeerScopes } from './visitor-peer.js';
 import { sessionConfig } from './node-auth.js';
 import { PRIVATE_READ_WORD } from '../config/operator-services.js';
 import { privateReadHolds } from '../services/operator-services/private-read.js';
+import { managedScopeCeiling } from '../services/sso/ema/scopes.js';
 
 /**
  * The permissions a principal holding `token` has, given that its record currently allows `record`.
@@ -138,6 +141,12 @@ export async function withCurrentScopes(storage: Storage | null, v: VerifiedToke
   const config = sessionConfig();
   if (config &&effective.includes(PRIVATE_READ_WORD) && !(await privateReadHolds(storage, config, agent))) {
     effective = effective.filter((s) => s !== PRIVATE_READ_WORD);
+  }
+  // An agent an organisation's identity provider connected: at most what the connection's groups
+  // give it right now, whichever credential this is and whatever the agent's own list was widened to
+  // (services/sso/ema/scopes.ts). Without the node's config nothing is given.
+  if (agent.managedBy) {
+    effective = intersectScopes(effective, config ? await managedScopeCeiling(storage, config, agent) : []);
   }
   if (effective.length === v.scopes.length && effective.every((s, i) => s === v.scopes[i])) return v;
   logger.info('effective-scopes: narrowed to the agent record', {

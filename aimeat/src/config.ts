@@ -16,6 +16,7 @@
  *   - missingOperatorConfig() / operatorTypeLabel() (helpers)
  * @version-history
  *   2026-12-05 — loadCompanyPublicConfig(): AIMEAT_COMPANY_PUBLIC, _BOOKING, _BOOKING_HOLD_MINUTES, _BOOKING_CONTACT_DAYS (both switches off by default).
+ *   2026-12-05 — mcpEnterpriseManagedAuth (AIMEAT_MCP_ENTERPRISE_MANAGED_AUTH; default false).
  *   2026-12-04 — seedExamplePackages (AIMEAT_SEED_EXAMPLE_PACKAGES; default true).
  *   2026-12-03 — packageRepositoryUrl, packageRepositoryNodeId and packageRepositoryPublicKey (AIMEAT_PACKAGE_REPOSITORY_URL, _NODE_ID, _PUBLIC_KEY; default AIMEAT's repository).
  *   2026-11-26 — operatorServices (AIMEAT_OPERATOR_SERVICES, default none; config/operator-services.ts).
@@ -600,6 +601,7 @@ export function loadConfig(options?: LoadConfigOptions): LoadConfigResult {
     // env) turns the feature on; the admin connection-management routes work either way.
     ssoEnabled: process.env.AIMEAT_SSO_ENABLED === 'true',
     ssoConnectionsLocked: process.env.AIMEAT_SSO_CONNECTIONS_LOCKED === 'true',
+    mcpEnterpriseManagedAuth: process.env.AIMEAT_MCP_ENTERPRISE_MANAGED_AUTH === 'true',
     // The outbound connect registrations and the two stdio settings: config/load-connections.ts,
     // moved there verbatim when this file crossed 800 lines again.
     ...loadConnectionsConfig(),

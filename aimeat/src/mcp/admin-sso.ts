@@ -11,6 +11,8 @@
  * @structure registerAdminSsoTools(mcp, storage, config, getAgentGaii, scopes) — ten operator tools.
  * @usage registerAdminSsoTools(mcp, storage, config, () => agentGaii, scopes);
  * @version-history
+ *   2026-12-05 — aimeat_admin_sso_update passes no person's credential to the service: the MCP half of a
+ *     connection is not changed by an AI while mcp.enterprise_managed_auth is on.
  *   2026-10-20 — Imports the MCP SDK v2 packages (@modelcontextprotocol/server, /node, /client) in place of @modelcontextprotocol/sdk, through the official codemod (SDK v2 migration step 4b).
  *   2026-10-20 — Tools register with mcp.registerTool(name, { description, inputSchema, annotations }, handler), the form the MCP SDK v2 keeps (plan doc-mvguy322f9se, step 3). No behaviour change.
  *   2026-10-16 — Disabling and enabling an account writes the operator trail (QA audit E2-04).
@@ -90,7 +92,8 @@ export function registerAdminSsoTools(
     annotations: annotationsFor('aimeat_admin_sso_update') },
     async ({ id, ...input }) => {
       if (!(await operatorName())) return refuse(OPERATOR_AGENT_REFUSAL);
-      const r = await updateSsoConnectionAdmin(config, storage, id, input);
+      // No person's credential is passed: an MCP session is an agent's, never the person signed in themselves.
+      const r = await updateSsoConnectionAdmin(config, storage, id, input, null);
       return r.ok ? text({ connection: r.connection }) : refuse(`${r.code}: ${r.message}`);
     });
 

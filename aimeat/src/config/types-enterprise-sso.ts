@@ -11,6 +11,7 @@
  * @structure EnterpriseSsoConfig.
  * @usage export interface AimeatConfig extends …, EnterpriseSsoConfig { … }
  * @version-history
+ *   v1.1.0 — 2026-12-05 — mcpEnterpriseManagedAuth: the organisation's identity provider may decide MCP access.
  *   v1.0.0 — 2026-08-23 — Initial (BR-04 phase 1).
  */
 
@@ -29,4 +30,12 @@ export interface EnterpriseSsoConfig {
    * dot-path sso.connections_locked.
    */
   ssoConnectionsLocked: boolean;
+  /**
+   * MCP Enterprise-Managed Authorization: the MCP token endpoint exchanges an identity assertion
+   * (ID-JAG) from an SSO connection's trusted issuer for an access token, and makes the agent
+   * without the owner's approval step (services/sso/ema/). Works only while ssoEnabled is on too.
+   * Default false. Only a person signed in themselves switches it on (services/config/strictness.ts).
+   * Env AIMEAT_MCP_ENTERPRISE_MANAGED_AUTH, dot-path mcp.enterprise_managed_auth.
+   */
+  mcpEnterpriseManagedAuth: boolean;
 }

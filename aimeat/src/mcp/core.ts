@@ -11,6 +11,7 @@
  *   import { registerCoreTools } from './core.js';
  *   registerCoreTools(mcp, storage, config, getAgentGaii, emitResourceUpdated, emitResourceListChanged, scopes, peers, caller);
  * @version-history
+ *   2026-12-05 — aimeat_agents_list carries managed_by, as GET /v1/agents does (services/sso/ema/marks.ts).
  *   2026-11-26 — aimeat_agents_list carries set_by_operator, as GET /v1/agents does (services/operator-services/marks.ts).
  *   2026-11-21 — aimeat_memory_read gives the risk read the record's provenance id, so its writer decides
  *     whether the words are checked (wish-riskimerkinn-t-oma-sis-lt-ei-merkitse-ja-ihminen-voi-hyv-ksy).
@@ -250,6 +251,7 @@ import { memoryVisibilityDefault } from '../services/content-defaults.js';
 import { invitesPeople } from '../services/agent/invites.js';
 import { avatarView, readAvatarsOrEmpty } from '../services/agent/avatar.js';
 import { operatorServiceMarks } from '../services/operator-services/marks.js';
+import { managedMarks } from '../services/sso/ema/marks.js';
 import { riskForRead } from '../services/content/risk-read.js';
 import { contentRiskTextOf } from '../services/content/risk-intake.js';
 
@@ -452,6 +454,7 @@ export function registerCoreTools(
             const avatars = await readAvatarsOrEmpty(storage, agents.map(a => a.gaii), logger.warn.bind(logger), 'aimeat_agents_list');
             // The agents an operator service set up, as GET /v1/agents names them (services/operator-services/marks.ts).
             const setByOperator = await operatorServiceMarks(storage, config, localAccountName(agentGaii), agents);
+            const managedBy = await managedMarks(storage, config, agents);
             return structuredResult('aimeat_agents_list', undefined, {
                 agents: agents.map(a => ({
                     gaii: a.gaii,
@@ -476,6 +479,8 @@ export function registerCoreTools(
                     // should serve has to be able to tell those apart.
                     run_mode: a.runMode ?? null,
                     set_by_operator: setByOperator.get(a.gaii) ?? null,
+                    // An agent the organisation's identity provider connected, and the most it may hold now.
+                    managed_by: managedBy.get(a.gaii) ?? null,
                     // Whether its tasks start on their own, and what holds them for the owner.
                     ...taskStartView(a, useOf(a)),
                     // Whether the owner stopped it: a stopped agent starts no new work until it is

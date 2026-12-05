@@ -14,6 +14,7 @@
  * @version-history
  *   2026-12-05 — The company public rows (schema-company-public.ts) after the MCP gateway rows:
  *     features.company_public, features.company_booking and the two numbers of a booking.
+ *   2026-12-05 — mcp.enterprise_managed_auth (schema-enterprise-managed-auth.ts) after the SSO rows.
  *   2026-12-05 — The MCP gateway rows (schema-mcp-gateway.ts) after the stdio rows:
  *     mcp.remote_classification_check, mcp.remote_digests and mcp.remote_registry_only.
  *   2026-12-03 — themes.offered names the three built-in themes an empty list means: Selkeä, Poster
@@ -178,6 +179,7 @@ import { RATE_LIMIT_CONFIG_FIELDS } from './schema-rate-limits.js';
 import { CONNECT_CLIENT_CONFIG_FIELDS } from './schema-connections.js';
 import { MCP_GATEWAY_CONFIG_FIELDS } from './schema-mcp-gateway.js';
 import { COMPANY_PUBLIC_CONFIG_FIELDS } from './schema-company-public.js';
+import { ENTERPRISE_MANAGED_AUTH_FIELD } from './schema-enterprise-managed-auth.js';
 import { DATA_ACCESS_CONFIG_FIELDS } from './schema-data-access.js';
 import { CONTENT_CLASS_CONFIG_FIELDS } from './schema-content-class.js';
 import { EMAIL_CONFIG_FIELDS } from './schema-email.js';
@@ -600,6 +602,7 @@ export const CONFIG_FIELDS: ConfigFieldDef[] = [
   // ── Enterprise SSO (BR-04; mutable — an organisation node's host seals these) ──
   { key: 'ssoEnabled', dotPath: 'sso.enabled', envVar: 'AIMEAT_SSO_ENABLED', type: 'boolean', validate: v => typeof v === 'boolean', immutable: false, description: 'Enable organisation sign-in (SAML) and provisioning (SCIM) endpoints' },
   { key: 'ssoConnectionsLocked', dotPath: 'sso.connections_locked', envVar: 'AIMEAT_SSO_CONNECTIONS_LOCKED', type: 'boolean', validate: v => typeof v === 'boolean', immutable: false, description: 'Freeze SSO connection management (every admin write answers 403)' },
+  ENTERPRISE_MANAGED_AUTH_FIELD,
 
   // ── Cortex Extensions (mutable) ──
   { key: 'cortexEnabled', dotPath: 'cortex.enabled', envVar: 'AIMEAT_CORTEX_ENABLED', type: 'boolean', validate: v => typeof v === 'boolean', immutable: false, description: 'Enable manifest-based cortex extensions' },
