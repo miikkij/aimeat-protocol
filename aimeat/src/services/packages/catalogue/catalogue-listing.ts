@@ -23,6 +23,8 @@
  * @structure CatalogueEntry · catalogueListing(storage) · catalogueEntryOf(storage, p)
  * @usage const entries = await catalogueListing(storage);
  * @version-history
+ *   v1.2.1 — 2026-12-05 — catalogueListing reads one row per package (latestPerGroup), at the version an
+ *     install takes, so its limit counts packages.
  *   v1.2.0 — 2026-12-04 — catalogueEntryOf: one version as an entry, for the signed listing's private
  *     rows too (wish-private-packages-distributed-to-aimeat-groups-seen-in-get-ap).
  *   v1.1.0 — 2026-12-04 — `includes`: the packages an install bundle installs (Get apps' entry page).
@@ -108,14 +110,14 @@ async function priceOf(storage: Storage, groupId: string): Promise<CataloguePric
     return { once: terms.price, updates_days: terms.updates.included_days, renewal: terms.updates.renewal };
 }
 
-/** Every public, published package once, newest version first as the storage lists them. */
+/**
+ * Every public, published package once, at the version an install takes (latestPerGroup), so
+ * LIMIT counts packages and not versions.
+ */
 export async function catalogueListing(storage: Storage): Promise<CatalogueEntry[]> {
-    const { packages } = await storage.listPackages({ status: 'published', visibility: 'public', limit: LIMIT });
-    const seen = new Set<string>();
+    const { packages } = await storage.listPackages({ status: 'published', visibility: 'public', latestPerGroup: true, limit: LIMIT });
     const out: CatalogueEntry[] = [];
     for (const p of packages) {
-        if (seen.has(p.packageGroupId)) continue;
-        seen.add(p.packageGroupId);
         // Only a package its author presented for the catalogue (B2): the reference packages a node seeds
         // are public for other reasons and are not something a person installs from a catalogue.
         if (!catalogOf(p.manifest)) continue;

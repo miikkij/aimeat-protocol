@@ -19,6 +19,8 @@
  *   import { getPackageFor } from './package-read.js';
  *   const pkg = await getPackageFor(storage, groupId, req.auth?.owner);
  * @version-history
+ *   v1.3.2 — 2026-12-05 — listPackagesFor lists one row per package, at the version an install takes
+ *     (latestPerGroup); every version was a row, and the limit counted versions.
  *   v1.3.1 — 2026-10-31 — The operator reads a sold package only on a path that passes `trail`, and
  *     the read is written to the operator trail in the author's account (ruled by Jouni, 2026-10-31).
  *   v1.3.0 — 2026-10-31 — packageVisibleTo: a private package its author sells to accounts is read by
@@ -141,6 +143,8 @@ export async function listPackagesFor(
         status,
         visibility: ownList ? undefined : 'public',
         search: query.search,
+        // One row per package, at the version an install takes; every version is GET .../versions.
+        latestPerGroup: true,
         limit: Math.min(200, Math.max(1, query.limit ?? 50)),
         offset: Math.max(0, query.offset ?? 0),
     };

@@ -12,6 +12,8 @@
  * @structure PackagesTabService.overview(owner) → { instances, packages, templates, available }
  * @usage const p = await createPackagesTabService(storage).overview(owner);
  * @version-history
+ *   v1.3.1 — 2026-12-05 — The own and the public lists are one row per package (latestPerGroup), the
+ *     version an install takes; the page showed the oldest version of a package with several.
  *   v1.3.0 — 2026-10-31 — `forSale` (packages their authors sell to accounts), `purchases` (what the
  *     owner bought) and `selling` (the sale of each own package), for the page's Buy and Sales.
  *   v1.2.0 — 2026-09-05 — The owner's own list carries DRAFTS. It was filtered to published, which
@@ -62,10 +64,13 @@ export class PackagesTabService {
         // whose author still has something to do about them: a draft is installable by nobody,
         // including its author, and one that cannot be seen cannot be published either. Archived ones
         // are dropped below rather than by the query, because the filter takes one status at a time.
-        this.storage.listPackages({ author: owner, limit: 60, offset: 0 }),
+        // One row per package: the version an install takes. Every version was a row of its own, and
+        // the page kept the last it read for a group, the oldest, so a copy on the newest version read
+        // as having a newer one.
+        this.storage.listPackages({ author: owner, latestPerGroup: true, limit: 60, offset: 0 }),
         this.storage.listTemplateListings({ sort: 'newest', status: 'listed', limit: 20, offset: 0 }),
         // Mirrors GET /v1/packages with no author: public and published, every author.
-        this.storage.listPackages({ status: 'published', visibility: 'public', limit: 100, offset: 0 }),
+        this.storage.listPackages({ status: 'published', visibility: 'public', latestPerGroup: true, limit: 100, offset: 0 }),
       ]);
       const ownLive = pkg.packages.filter(p => p.status !== 'archived').slice(0, 50);
       // Packages their authors sell to accounts here, the caller's own purchases, and the sale of

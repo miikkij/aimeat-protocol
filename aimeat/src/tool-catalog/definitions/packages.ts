@@ -95,7 +95,7 @@ export const PACKAGE_CONFIG_PARAM = 'Each part\'s config, keyed by component id:
 export const packagesTools = [
     {
         name: 'aimeat_package_list',
-        description: 'List component packages on this node. These are NOT the single-file web apps — for those use aimeat_app_list.' + COMPONENT_PACKAGE_KIND,
+        description: 'List component packages on this node, one entry per package at the version an install takes. These are NOT the single-file web apps — for those use aimeat_app_list.' + COMPONENT_PACKAGE_KIND,
         caller: 'agent',
         visibility: agentEverywhere,
         // Component packages (/v1/packages). A different thing from an app, and named so since

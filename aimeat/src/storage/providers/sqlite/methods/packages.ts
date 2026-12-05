@@ -6,6 +6,7 @@
  *   Extracted from sqlite/index.ts to satisfy max-file-lines; bodies verbatim, bound to SqliteStorage
  *   via prototype merge.
  * @version-history
+ *   v1.6.0 — 2026-12-05 — listPackages `latestPerGroup`: one row per group, the highest version.
  *   v1.5.0 — 2026-12-05 — An instance carries setInstall and dependencyInstances (a JSON column).
  *   v1.4.0 — 2026-10-05 — 10 methods (deserializeSystemPrompt, deserializeSystemPromptVersion,
  *     listSystemPrompts, …) moved to system-extras.ts; 18 methods (deserializeTemplateListing,
@@ -109,6 +110,15 @@ export const packageMethods = {
     const limit = filter.limit ?? 50;
     const offset = filter.offset ?? 0;
 
+    if (filter.latestPerGroup) {
+      // The version an install takes (getLatestPublished: highest version), one row per group.
+      const total = (this.db.prepare(`SELECT COUNT(DISTINCT packageGroupId) as c FROM packages ${where}`).get(...params) as { c: number }).c;
+      const rows = this.db.prepare(
+        `SELECT * FROM (SELECT *, ROW_NUMBER() OVER (PARTITION BY packageGroupId ORDER BY version DESC, createdAt DESC) AS rn
+           FROM packages ${where}) WHERE rn = 1 ORDER BY createdAt DESC LIMIT ? OFFSET ?`
+      ).all(...params, limit, offset) as Record<string, unknown>[];
+      return { packages: rows.map(r => this.deserializePackage(r)), total };
+    }
     const total = (this.db.prepare(`SELECT COUNT(*) as c FROM packages ${where}`).get(...params) as { c: number }).c;
     const rows = this.db.prepare(
       `SELECT * FROM packages ${where} ORDER BY createdAt DESC LIMIT ? OFFSET ?`

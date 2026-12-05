@@ -10,6 +10,7 @@
  *   Mongo backend), a unique-version clash surfaces as PACKAGE_EXISTS, and archivePackageGroup flips every
  *   still-live version to archived.
  * @version-history
+ *   v1.5.0 — 2026-12-05 — listPackages `latestPerGroup`: one row per group, the highest version.
  *   v1.4.1 — 2026-12-05 — createInstance keeps the id the install chose (it let the column default
  *     make a new one, so the install's skills named an id no record had, as SQLite never did).
  *   v1.4.0 — 2026-12-05 — An instance carries setInstall and dependencyInstances (migration 0145).
@@ -129,6 +130,16 @@ export const packageMethods = {
     }
     const limit = filter.limit ?? 50;
     const offset = filter.offset ?? 0;
+    if (filter.latestPerGroup) {
+      // The version an install takes (getLatestPublished: highest version), one row per group.
+      const latest = q.selectAll().distinctOn('packageGroupId')
+        .orderBy('packageGroupId').orderBy('version', 'desc').orderBy('createdAt', 'desc');
+      const [rows, totalRow] = await Promise.all([
+        this.db.selectFrom(latest.as('l')).selectAll().orderBy('createdAt', 'desc').limit(limit).offset(offset).execute(),
+        q.select(sql<number>`count(distinct "packageGroupId")`.as('c')).executeTakeFirst(),
+      ]);
+      return { packages: (rows as Selectable<Package>[]).map(toPackage), total: Number(totalRow?.c ?? 0) };
+    }
     const [rows, totalRow] = await Promise.all([
       q.selectAll().orderBy('createdAt', 'desc').limit(limit).offset(offset).execute(),
       q.select(sql<number>`count(*)`.as('c')).executeTakeFirst(),

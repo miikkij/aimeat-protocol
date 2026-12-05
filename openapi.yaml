@@ -67151,7 +67151,9 @@ paths:
       operationId: listPackages
       summary: List packages
       description: >-
-        List packages with optional filtering. Public packages visible without auth. With
+        List packages with optional filtering. Public packages visible without auth. One row per
+        package, at the version an install takes; GET /v1/packages/{groupId}/versions lists every
+        version. With
         `for_sale=true`, only the packages their authors sell to accounts of this node, as listings:
         name, description, category, tags, author, version, the parts without content (a part the
         author names as preview has its content), `sale` { state, price, buyable } and `buy`, the

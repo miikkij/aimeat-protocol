@@ -158,6 +158,12 @@ export interface PackageFilter {
   status?: string;
   visibility?: string;
   search?: string;
+  /**
+   * One row per package group: among the rows the other filters keep, the one with the highest
+   * version (the version getLatestPublished and an install take), and `total` counts groups. Without
+   * it every version is a row of its own and `limit` counts versions.
+   */
+  latestPerGroup?: boolean;
   limit?: number;
   offset?: number;
 }

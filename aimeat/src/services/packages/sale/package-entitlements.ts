@@ -33,6 +33,8 @@
  * @usage
  *   const pkg = await entitledVersion(storage, groupId, nodeId, versionParam, nodeKey);
  * @version-history
+ *   2026-12-05 — The listing's public rows are one per package (listPackages latestPerGroup), at the
+ *     version an install takes; the 500 counted versions, and the first version read was the newest made.
  *   2026-12-04 — A grant is written through a one-member AIMEAT group and computed from every group
  *     that gives the package to the node (services/packages/distribution/; wish-private-packages-
  *     distributed-to-aimeat-groups-seen-in-get-ap). A revoke removes the one-member groups and is refused
@@ -546,10 +548,11 @@ export async function repositoryListing(
     const out: RepositoryListingEntry[] = [];
     const { packages } = opts.includePublic === false
         ? { packages: [] }
-        : await storage.listPackages({ status: 'published', visibility: 'public', limit: 500 });
+        // One row per package, at the version an install takes, so the limit counts packages.
+        : await storage.listPackages({ status: 'published', visibility: 'public', latestPerGroup: true, limit: 500 });
+    // The public groups already listed; an entitled group that is also public is not listed twice.
     const seen = new Set<string>();
     for (const p of packages) {
-        if (seen.has(p.packageGroupId)) continue;
         seen.add(p.packageGroupId);
         out.push({
             group_id: p.packageGroupId, name: p.name, version: p.version, published_at: p.createdAt,
