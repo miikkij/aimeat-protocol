@@ -2281,6 +2281,12 @@ const ALL_SUITES = [
     // Agents in an organisation's security tools: the SIEM kinds agent and stop on a syslog receiver
     // (29117), and the read-only SCIM agent list fenced to each connection (NextGen 2026-12 #14).
     'test/e2e-siem-agent-events.ts',
+    // A leaving person's handover: topics, the decision in person, the team's documents, the
+    // operator's counts and the topics it cannot open (NextGen 2026-12 #18).
+    'test/e2e-handover.ts',
+    // Stop all, its dry run and its drill on the own, place and node reaches, and who may start
+    // agents again (NextGen 2026-12 #20).
+    'test/e2e-agent-stop-all.ts',
     'test/e2e-mcp-workspace-content-tools.ts',
     'test/e2e-mcp-memory-misc-tools.ts',
     'test/e2e-mcp-operator-site-tools.ts',
