@@ -63,6 +63,11 @@ export interface MandateBody {
     limit: MandateLimit | null;
     valid_from: string;
     valid_until: string;
+    /**
+     * Where the standing is read, with `{id}` for the attestation's id: a withdrawal and the agent's
+     * current permissions are not in this body, so a reader of the bare record is told where they are.
+     */
+    check: string;
 }
 
 /** One mandate in the owner's book: a draft an agent prepared, a signed one, or a withdrawn one. */
@@ -136,6 +141,11 @@ export class MandateError extends Error {
 }
 
 export interface MandateDeps { storage: Storage; config: AimeatConfig }
+
+/** Where a mandate is checked: one address for a person's browser and for a program. */
+export function checkUrlOf(deps: Pick<MandateDeps, 'config'>, id: string): string {
+    return `${deps.config.baseUrl.replace(/\/+$/, '')}/v1/mandates/${encodeURIComponent(id)}`;
+}
 
 /** The most drafts and the most mandates one account's book holds. */
 export const MAX_DRAFTS = 20;

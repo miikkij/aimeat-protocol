@@ -32,10 +32,10 @@ import { localAccountName, ownerGhiiOf, parseGaiiLoose } from '../../utils/gaii.
 import { logger } from '../../utils/logger.js';
 import { updateBook } from './book.js';
 import { checkMandate, checkRemoteMandate, loadMandate, standingNow } from './check.js';
-import { checkUrlOf, mandatesOn } from './manage.js';
+import { mandatesOn } from './manage.js';
 import { mintPresentation } from './presentation-token.js';
 import {
-    MAX_RECEIVED, MandateError,
+    MAX_RECEIVED, MandateError, checkUrlOf,
     type MandateBody, type MandateDeps, type MandateStanding, type ReceivedEntry,
 } from './types.js';
 

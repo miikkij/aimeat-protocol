@@ -119,7 +119,7 @@ function ReceivedBox({ r }) {
     <${Box} packed name=${whoOf(r.from)}
       marks=${html`<${Mark} kind="status" tone=${good ? 'fine' : STATE_TONE[r.state] === 'fine' ? 'danger' : STATE_TONE[r.state]}>${good || r.state !== 'in_force' ? stateWord(r.state) : m('state.narrowed')}<//>`}
       doors=${html`<${Action} small soft href=${r.url} newTab>${m('openCheck')} →<//>`}>
-      <div>${m('received.row', { name: r.in_name_of?.name || '', what: r.what })} ${r.limit ? `${limitWords(r.limit)}. ` : ''}${m('row.until', { date: untilDate(r.valid_until) })} ${m('received.checked', { date: date(r.at), node: r.node })}</div>
+      <div>${m('received.row', { name: r.in_name_of?.name || '', what: r.what })} ${r.limit ? `${limitWords(r.limit)}. ` : ''}${m('row.until', { date: untilDate(r.valid_until) })} ${m(r.state_now ? 'received.shownOn' : 'received.checked', { date: date(r.at), node: r.node })}</div>
       ${!r.genuine ? html`<${Note} kind="message" error>${m('received.notGenuine')}<//>` : null}
       ${r.genuine && !r.presenter_matches ? html`<${Note} kind="message" error>${m('received.mismatch')}<//>` : null}
     <//>`;
@@ -149,7 +149,9 @@ function MakeForm({ agent, data, companies, busy, onMake }) {
   };
   const preview = {
     agent: agent.gaii, agent_name: agent.display_name || agent.name, what: what.trim() || m('form.whatPlaceholder'),
-    in_name_of: company ? { kind: 'company', name: company.name } : { kind: 'person', name: data.person_name || '' },
+    in_name_of: company
+      ? { kind: 'company', name: company.name, ...(company.businessId ? { business_id: company.businessId } : {}) }
+      : { kind: 'person', name: data.person_name || '' },
     limit, valid_until: until || null, permissions: picked,
   };
   const toggle = (w) => setPicked(cur => (cur.includes(w) ? cur.filter(x => x !== w) : [...cur, w]));
@@ -246,7 +248,8 @@ export function MandatesLine({ agent, showToast }) {
   const onSign = (x) => run(() => apiPost(`/v1/mandates/${encodeURIComponent(x.id)}/sign`, {}), m('made'));
   const onWithdraw = (x) => (x.state === 'prepared'
     ? run(() => apiPost(`/v1/mandates/${encodeURIComponent(x.id)}/withdraw`, {}), m('declined'))
-    : confirm(m('withdrawAsk'), () => run(() => apiPost(`/v1/mandates/${encodeURIComponent(x.id)}/withdraw`, {}), m('withdrawn')), { danger: true }));
+    : confirm(m('withdrawAsk'), () => run(() => apiPost(`/v1/mandates/${encodeURIComponent(x.id)}/withdraw`, {}), m('withdrawn')),
+      { danger: true, confirmLabel: m('withdraw'), cancelLabel: m('keep') }));
 
   const order = { prepared: 0, narrowed: 1, agent_removed: 1, in_force: 2, withdrawn: 3, expired: 3 };
   const sorted = [...mine].sort((a, b) => (order[a.state] ?? 9) - (order[b.state] ?? 9));

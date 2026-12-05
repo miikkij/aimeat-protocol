@@ -36,9 +36,8 @@ import { safeFetch } from '../../utils/url-validator.js';
 import { logger } from '../../utils/logger.js';
 import { readBook, updateBook, standingOf } from './book.js';
 import { readPresentation, type Presentation } from './presentation-token.js';
-import { checkUrlOf } from './manage.js';
 import {
-    MANDATE_KIND, MANDATE_TYPE, MandateError,
+    MANDATE_KIND, MANDATE_TYPE, MandateError, checkUrlOf,
     type MandateBody, type MandateDeps, type MandateStanding,
 } from './types.js';
 

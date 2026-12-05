@@ -14675,7 +14675,7 @@
       "may": "What the agent may do",
       "limit": "Limit",
       "until": "Valid until",
-      "permissions": "Permissions of the agent",
+      "permissions": "Permissions the mandate names",
       "signer": "Signed by",
       "issuer": "Account that made it",
       "signedOn": "Signed on"
@@ -14706,6 +14706,7 @@
     "sign": "Sign",
     "decline": "Decline",
     "withdraw": "Withdraw the mandate",
+    "keep": "Keep it in force",
     "withdrawAsk": "Withdraw this mandate? From that moment the check tells the counterparty that it is withdrawn. You cannot undo a withdrawal, but you can make a new mandate.",
     "copyCheck": "Copy the check address",
     "copied": "Copied",
@@ -14733,7 +14734,8 @@
     "received": {
       "title": "Mandates shown to this agent",
       "row": "Showed a mandate. In whose name: {name}. What the agent may do: {what}.",
-      "checked": "Checked on {date}. Signed by {node}.",
+      "shownOn": "Shown on {date}. Signed by {node}.",
+      "checked": "Checked on {date}; the state is from that moment. Signed by {node}.",
       "notGenuine": "The signature did not verify. Do not rely on this mandate.",
       "mismatch": "The mandate names another agent than the one that showed it."
     },

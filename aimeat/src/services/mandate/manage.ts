@@ -33,9 +33,11 @@ import { uncoveredScopes } from '../../utils/scope-coverage.js';
 import { localAccountName } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
 import { readBook, updateBook, standingOf } from './book.js';
+import { loadMandate, standingNow } from './check.js';
 import {
-    MANDATE_KIND, MANDATE_PERS, MANDATE_TYPE, MAX_DRAFTS, MAX_MANDATES, MandateError,
+    MANDATE_KIND, MANDATE_PERS, MANDATE_TYPE, MAX_DRAFTS, MAX_MANDATES, MandateError, checkUrlOf,
     type MandateBody, type MandateDeps, type MandateEntry, type MandateLimit, type MandateName, type MandatePer,
+    type MandateStanding, type ReceivedEntry,
 } from './types.js';
 
 const DAY_MS = 86_400_000;
@@ -46,11 +48,6 @@ export function mandatesOn(deps: MandateDeps): void {
     if (!deps.config.agentMandates) {
         throw new MandateError(403, 'MANDATES_OFF', 'Agent mandates are switched off on this server. The operator switches them on (agents.mandates).');
     }
-}
-
-/** Where a mandate is checked: one address for a person's browser and for a program. */
-export function checkUrlOf(deps: MandateDeps, id: string): string {
-    return `${deps.config.baseUrl.replace(/\/+$/, '')}/v1/mandates/${encodeURIComponent(id)}`;
 }
 
 interface NormalInput {
@@ -191,6 +188,7 @@ async function signEntry(deps: MandateDeps, caller: CallerContext, input: Normal
         limit: input.limit,
         valid_from: now,
         valid_until: input.validUntil,
+        check: `${deps.config.baseUrl.replace(/\/+$/, '')}/v1/mandates/{id}`,
     };
     const att = await createNodeAttestation(deps.storage, deps.config, { kind: MANDATE_KIND, payload: body, reference: `mandate:${input.agent.gaii}` });
     return {
@@ -318,6 +316,25 @@ export async function withdrawMandate(deps: MandateDeps, caller: CallerContext, 
     return { mandate: entryView(deps, entry, agent ?? null) };
 }
 
+/** A list reads the state of this many shown mandates again; the older ones answer the state of their check. */
+const LIVE_RECEIVED = 50;
+
+/**
+ * Where a mandate that was shown to this account stands now, when this node signed it: a mandate
+ * withdrawn after it was shown must not read as in force on the receiver's page. Null for another
+ * node's mandate, whose state is the one that node answered at the check.
+ */
+async function stateNowOf(deps: MandateDeps, r: ReceivedEntry): Promise<MandateStanding | null> {
+    if (r.node !== deps.config.nodeId) return null;
+    try {
+        const { body } = await loadMandate(deps, r.mandateId);
+        return (await standingNow(deps, r.mandateId, body)).state;
+    } catch (err) {
+        if (err instanceof MandateError) return null;
+        throw err;
+    }
+}
+
 /** The account's mandates, newest first, each with where it stands now, and the mandates shown to it. */
 export async function listMandates(deps: MandateDeps, caller: CallerContext, filter: { agent?: string } = {}): Promise<Record<string, unknown>> {
     if (!caller.has('agent:read')) throw new MandateError(403, 'SCOPE_DENIED', 'Reading the mandates needs the agent:read permission.');
@@ -330,10 +347,15 @@ export async function listMandates(deps: MandateDeps, caller: CallerContext, fil
     const wanted = filter.agent ? agents.find(a => a.gaii === filter.agent || a.name === filter.agent)?.gaii ?? filter.agent : null;
     const now = Date.now();
     const mandates = book.mandates.filter(m => !wanted || m.agent === wanted).map(m => entryView(deps, m, byGaii.get(m.agent) ?? null, now));
-    const received = book.received.filter(r => !wanted || r.to === wanted).map(r => ({
+    const shownHere = book.received.filter(r => !wanted || r.to === wanted);
+    const states = await Promise.all(shownHere.map((r, i) => (i < LIVE_RECEIVED ? stateNowOf(deps, r) : null)));
+    const received = shownHere.map((r, i) => ({
         id: r.id, at: r.at, from: r.from, to: r.to, mandate_id: r.mandateId, url: r.url, node: r.node, agent: r.agent,
         in_name_of: r.inNameOf, what: r.what, limit: r.limit, valid_until: r.validUntil,
-        state: r.state, genuine: r.genuine, presenter_matches: r.presenterMatches, via: r.via,
+        // `state_now`: true when the state is this moment's (a mandate this node signed); false when it
+        // is what the signing node answered at `at`.
+        state: states[i] ?? r.state, state_now: states[i] !== null,
+        genuine: r.genuine, presenter_matches: r.presenterMatches, via: r.via,
     }));
     return {
         enabled: deps.config.agentMandates,

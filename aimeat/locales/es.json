@@ -14190,7 +14190,7 @@
       "may": "Qué puede hacer el agente",
       "limit": "Límite",
       "until": "Vigente hasta",
-      "permissions": "Permisos del agente",
+      "permissions": "Permisos que el mandato menciona",
       "signer": "Firmado por",
       "issuer": "Cuenta que lo hizo",
       "signedOn": "Firmado el"
@@ -14221,6 +14221,7 @@
     "sign": "Firmar",
     "decline": "Rechazar",
     "withdraw": "Revocar el mandato",
+    "keep": "Mantenerlo vigente",
     "withdrawAsk": "¿Revocar este mandato? Desde ese momento la verificación le dice a la otra parte que el mandato está revocado. No puedes deshacer la revocación, pero puedes hacer un mandato nuevo.",
     "copyCheck": "Copiar la dirección de verificación",
     "copied": "Copiado",
@@ -14248,7 +14249,8 @@
     "received": {
       "title": "Mandatos mostrados a este agente",
       "row": "Mostró un mandato. En nombre de quién: {name}. Qué puede hacer el agente: {what}.",
-      "checked": "Verificado el {date}. Firmado por {node}.",
+      "shownOn": "Mostrado el {date}. Firmado por {node}.",
+      "checked": "Verificado el {date}; el estado es de ese momento. Firmado por {node}.",
       "notGenuine": "La firma no se pudo verificar. No te fíes de este mandato.",
       "mismatch": "El mandato nombra a otro agente, no al que lo mostró."
     },

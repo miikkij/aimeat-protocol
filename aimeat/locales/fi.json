@@ -15442,7 +15442,7 @@
       "may": "Mitä agentti saa tehdä",
       "limit": "Raja",
       "until": "Voimassa asti",
-      "permissions": "Agentin oikeudet",
+      "permissions": "Valtakirjan mainitsemat oikeudet",
       "signer": "Allekirjoittaja",
       "issuer": "Valtakirjan tehnyt tili",
       "signedOn": "Allekirjoitettu"
@@ -15473,6 +15473,7 @@
     "sign": "Allekirjoita",
     "decline": "Hylkää",
     "withdraw": "Peru valtakirja",
+    "keep": "Pidä voimassa",
     "withdrawAsk": "Perutaanko tämä valtakirja? Siitä hetkestä alkaen tarkistus kertoo vastapuolelle, että valtakirja on peruttu. Peruutusta ei voi kumota, mutta voit tehdä uuden valtakirjan.",
     "copyCheck": "Kopioi tarkistusosoite",
     "copied": "Kopioitu",
@@ -15500,7 +15501,8 @@
     "received": {
       "title": "Tälle agentille näytetyt valtakirjat",
       "row": "Näytti valtakirjan. Kenen nimissä: {name}. Mitä agentti saa tehdä: {what}.",
-      "checked": "Tarkistettu {date}. Allekirjoittaja: {node}.",
+      "shownOn": "Näytetty {date}. Allekirjoittaja: {node}.",
+      "checked": "Tarkistettu {date}, ja tila on siltä hetkeltä. Allekirjoittaja: {node}.",
       "notGenuine": "Allekirjoitus ei täsmännyt. Älä luota tähän valtakirjaan.",
       "mismatch": "Valtakirjassa on eri agentti kuin se, joka valtakirjan näytti."
     },
