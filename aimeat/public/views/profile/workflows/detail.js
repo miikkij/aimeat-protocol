@@ -12,6 +12,8 @@
  * @structure renderDetail · confirmPanel · checkPanel · stepItem · runsTable · settingsFold
  * @usage import { renderDetail } from './detail.js';
  * @version-history
+ *   v1.22.0 -- 2026-12-05 -- The run confirmation has a field for each of the workflow's own variables, filled with its default, and the run starts with what the person wrote. A workspace workflow's confirmation offers no test run and says who pays.
+ *   v1.21.0 -- 2026-12-05 -- A workspace workflow's page: its head says it belongs to a workspace, how many doers it has and its published version; a draft that waits for a publish stands first, with Publish for a manager; each step says who does it; section "Doers and consents" follows the steps; a workflow that is only a draft offers no run. The sections are numbered as they show.
  *   v1.20.1 -- 2026-12-05 -- The versions and the folded runs take cuts that stack on a phone (kind-name-who-doors, kind-name-desc): the runs table's cut hides there what these two need, the version number, the restore action and a folded run's result.
  *   v1.20.0 -- 2026-12-05 -- Section 03 Versions: the definition's kept versions with what each changed in words and who saved it, and "Restore this version" on an earlier one; the head says the current version. Settings and the prompt move to 04 and 05 when the section shows.
  *   v1.19.0 -- 2026-12-05 -- The runs section says what the workflow keeps, lists the folded runs as summary lines under "Earlier", and offers the fold when older runs are still stored whole.
@@ -64,7 +66,9 @@ import { Split } from '/components/Layout.js';
 import { WorkflowSteps } from '/components/WorkflowSteps.js';
 import { c, loc, rel, day, durationWords, minutesWords, triggerWords, kindWords, signalWords, stepWord, stepTone, runWord, runTone, toneStatus, runTint, verdictOf, stepTitle, stepAgents, renderPage } from './frame.js';
 import { Hint } from '/components/Hint.js';
+import { TextField } from '/components/TextField.js';
 import { money } from '/js/format.js';
+import { T, teamMarks, draftBox, secDoers, doerWords, waitingDoerWhy, teamKindWords, waitingHumanWord } from './team.js';
 
 /** The verdict's frame: a run that went wrong needs a look, one that waits waits. */
 export const verdictTone = (tone) => (tone === 'bad' ? 'attention' : tone === 'wait' ? 'waiting' : undefined);
@@ -87,51 +91,65 @@ export function renderDetail(ctx, item) {
   const title = loc(def.title) || id;
 
   const marks = [
-    d?.versions ? { label: c('versionChip', { n: d.versions.current }) } : null,
+    // A workspace workflow says its published version (teamMarks), which is the one its members know it by.
+    d?.versions && !item.team ? { label: c('versionChip', { n: d.versions.current }) } : null,
     { label: triggerWords(def.trigger) },
     { label: c('stepsN', { n: def.steps.length }) },
     agents.size ? { label: c('agentsN', { n: agents.size }) } : null,
-    gates.length ? { label: c('gatesN', { n: gates.length }) } : null,
+    gates.length ? { label: item.team ? T('gatesN', { n: gates.length }) : c('gatesN', { n: gates.length }) } : null,
     last ? { kind: 'status', tone: toneStatus(runTone(last.status)), label: c('lastRunChip', { word: runWord(last.status, last).toLowerCase(), when: rel(last.startedAt) }) } : null,
     def.notify_on_finish ? { label: c('chipNotify'), tone: 'dim' } : null,
     def.skip_done ? { label: c('chipSkipDone'), tone: 'dim' } : null,
     def.parallel ? { label: c('chipParallel'), tone: 'dim' } : null,
+    ...teamMarks(ctx, item),
   ];
+  // A workspace workflow that is only a draft runs nothing: its page offers the draft and no run.
+  const draftOnly = !!item.team?.draftOnly;
+  const mayEdit = !item.team || !!ctx.team?.mayWrite;
   const doors = html`
-    <${Loud} onClick=${() => ctx.openConfirm(id)}>${c('run')}<//>
-    <${Action} small disabled=${ctx.checking === id} onClick=${() => ctx.handleCheck(id)}>${c('checkNow')}<//>
-    <${Action} small onClick=${() => ctx.pickView({ kind: 'edit', id })}>${t('profile.workflows.edit')}<//>
+    ${draftOnly ? null : html`<${Loud} onClick=${() => ctx.openConfirm(id)}>${c('run')}<//>
+    <${Action} small disabled=${ctx.checking === id} onClick=${() => ctx.handleCheck(id)}>${c('checkNow')}<//>`}
+    ${mayEdit ? html`<${Action} small onClick=${() => ctx.pickView({ kind: 'edit', id })}>${t('profile.workflows.edit')}<//>` : null}
     <${Action} small soft onClick=${() => { ctx.setFold('prompt', true); scrollToSection('wp-prompt'); }}>${c('promptToChat')}<//>`;
   const railGroups = [
-    { label: c('railAgents'), items: [...agents].map(a => {
+    // A workflow whose steps are all questions or AI steps names no agent, and then the group has nothing to list.
+    [...agents].length ? { label: c('railAgents'), items: [...agents].map(a => {
       const red = last && def.steps.some(s => (Array.isArray(s.agent) ? s.agent.includes(a) : s.agent === a) && ['output-red', 'timed-out', 'agent-offline'].includes(last.steps?.[s.id]?.state));
       return { key: a, plain: true, mark: '→', label: a, count: red ? '!' : undefined };
-    }) },
-    d?.blueprint?.nodes?.length ? { label: c('railWrites'), items: [...new Set(d.blueprint.nodes.flatMap(n => n.writes))].slice(0, 6).map(k => ({ key: k, plain: true, code: true, mark: '→', label: k })) } : null,
+    }) } : null,
+    // A workspace workflow's keys read without the workspace's own root, as they do in its checks.
+    d?.blueprint?.nodes?.length ? { label: item.team ? T('railWrites') : c('railWrites'), items: [...new Set(d.blueprint.nodes.flatMap(n => n.writes))].slice(0, 6).map(k => ({ key: k, plain: true, code: true, mark: '→', label: item.team ? k.replace(/^organism\.[^.]+\.w\.[^.]+\./, '') : k })) } : null,
   ].filter(Boolean);
+
+  // The sections are numbered as they show: a workspace workflow adds its doers after the steps.
+  const hasDoers = !!(ctx.scope && d?.team?.doers?.length);
+  const order = ['steps', hasDoers && 'doers', 'runs', versions.length && 'versions', 'settings', 'prompt'].filter(Boolean);
+  const num = Object.fromEntries(order.map((k, i) => [k, String(i + 1).padStart(2, '0')]));
 
   return renderPage(ctx, {
     crumbs: [title], title, marks, doors, railGroups, desc: loc(def.description) || null,
     children: html`
+      ${draftBox(ctx, item)}
       ${ctx.confirm?.id === id ? confirmPanel(ctx, item) : null}
       ${ctx.checks[id] ? checkPanel(ctx, item) : null}
       ${last ? html`<${Box} tone=${verdictTone(v.tone)} name=${v.head} beside
         doors=${html`<${Action} small onClick=${() => ctx.pickView({ kind: 'run', id, runId: last.runId })}>${c('openRun')}<//>`}><${Note}>${v.sub}<//><//>` : null}
       <${PageSection} id="wp-steps" num="01" title=${c('secSteps')} count=${`${def.steps.length} · ${c('secStepsSub')}`} doors=${html`<${Tab} tone="fold" on=${ctx.showKeys} pressed=${ctx.showKeys} onClick=${() => ctx.setShowKeys(!ctx.showKeys)}>${c('showKeys')}<//>`} first>
         <${WorkflowSteps} steps=${def.steps.map((s, i) => stepItem(ctx, s, i, resolvedOf(s.id), last?.steps?.[s.id]))} />
-        <${Hint}>${c('stepsHint')}<//>
+        <${Hint}>${item.team ? T('stepsHint') : c('stepsHint')}<//>
       <//>
-      <${PageSection} id="wp-runs" num="02" title=${c('secRuns')} count=${ctx.runsTab === 'checks' ? c('checksN', { n: d?.checkCount ?? checks.length }) : c('runsN', { n: d?.runCount ?? runs.length })} doors=${html`<${Tab} tone="fold" on=${ctx.runsTab === 'runs'} onClick=${() => ctx.setRunsTab('runs')}>${c('runsWord')}<//><${Tab} tone="fold" on=${ctx.runsTab === 'checks'} onClick=${() => ctx.setRunsTab('checks')}>${c('checksWord', { n: d?.checkCount ?? checks.length })}<//>${older.length ? html`<${Tab} tone="fold" on=${ctx.runsTab === 'older'} onClick=${() => ctx.setRunsTab('older')}>${c('olderWord', { n: older.length })}<//>` : null}`}>
+      ${hasDoers ? secDoers(ctx, item, num.doers) : null}
+      <${PageSection} id="wp-runs" num=${num.runs} title=${c('secRuns')} count=${ctx.runsTab === 'checks' ? c('checksN', { n: d?.checkCount ?? checks.length }) : c('runsN', { n: d?.runCount ?? runs.length })} doors=${html`<${Tab} tone="fold" on=${ctx.runsTab === 'runs'} onClick=${() => ctx.setRunsTab('runs')}>${c('runsWord')}<//><${Tab} tone="fold" on=${ctx.runsTab === 'checks'} onClick=${() => ctx.setRunsTab('checks')}>${c('checksWord', { n: d?.checkCount ?? checks.length })}<//>${older.length ? html`<${Tab} tone="fold" on=${ctx.runsTab === 'older'} onClick=${() => ctx.setRunsTab('older')}>${c('olderWord', { n: older.length })}<//>` : null}`}>
         ${ctx.runsTab === 'older' ? olderTable(older) : runsTable(ctx, item, ctx.runsTab === 'checks' ? checks : runs)}
         ${d?.history ? html`<${Hint}>${c('keepsHint', { runs: d.history.keeps.runs, days: d.history.keeps.failed_days })}<//>` : null}
         ${d?.history?.foldable ? html`<${Note}>${c('foldWaiting', { n: d.history.foldable })} <${Action} small tone="danger" disabled=${ctx.cancelling} onClick=${() => ctx.handleFold(id, d.history.foldable)}>${c('foldAction', { n: d.history.foldable })}<//><//>` : null}
       <//>
-      ${versions.length ? html`<${PageSection} id="wp-versions" num="03" title=${c('secVersions')} count=${c('versionsSub')}>
+      ${versions.length ? html`<${PageSection} id="wp-versions" num=${num.versions} title=${c('secVersions')} count=${c('versionsSub')}>
         ${versionsTable(ctx, id, versions, def)}
         <${Hint}>${c('versionsHint', { n: d.versions.keeps })}<//>
       <//>` : null}
-      <${FoldSection} clip id="wp-settings" num=${versions.length ? '04' : '03'} title=${c('secSettings')} sub=${c('settingsSub')} open=${ctx.folds.settings} onToggle=${() => ctx.setFold('settings', !ctx.folds.settings)}>${settingsFold(ctx, item)}<//>
-      <${FoldSection} clip id="wp-prompt" num=${versions.length ? '05' : '04'} title=${c('promptToChat')} sub=${c('promptSub')} open=${ctx.folds.prompt} onToggle=${() => ctx.setFold('prompt', !ctx.folds.prompt)}>
+      <${FoldSection} clip id="wp-settings" num=${num.settings} title=${c('secSettings')} sub=${c('settingsSub')} open=${ctx.folds.settings} onToggle=${() => ctx.setFold('settings', !ctx.folds.settings)}>${settingsFold(ctx, item)}<//>
+      <${FoldSection} clip id="wp-prompt" num=${num.prompt} title=${c('promptToChat')} sub=${c('promptSub')} open=${ctx.folds.prompt} onToggle=${() => ctx.setFold('prompt', !ctx.folds.prompt)}>
         <${Note} kind="lead">${c('promptImproveBody')}<//>
         <${Actions}><${Action} small onClick=${() => ctx.copyPrompt('improve-mcp', id)}>${c('copyImprove')}<//><${Action} small soft onClick=${() => ctx.copyPrompt('create-chat')}>${c('copyChatVersion')}<//><//>
       <//>
@@ -144,21 +162,29 @@ function confirmPanel(ctx, item) {
   const def = item.def;
   const p = ctx.confirm.preflight;
   const title = loc(def.title) || def.id;
+  // The workflow's own variables are fields the person can change for this run; the ones the node
+  // sets (the date) stay a line. A workspace workflow has no test run: its results are the
+  // workspace's records, which have no test prefix.
+  const own = (def.vars || []).filter(v => v?.name);
+  const given = ctx.confirm.vars || {};
+  const fixed = p ? Object.entries(p.vars).filter(([k]) => k !== 'run' && !own.some(v => v.name === k)) : [];
   return html`
     <${Box} tone="raised" name=${c('confirmTitle', { name: title })}
       doors=${p ? html`
         <${Loud} control disabled=${ctx.running} onClick=${() => ctx.handleRun(def.id, false)}>${c('runNow')}<//>
-        <${Action} small disabled=${ctx.running} onClick=${() => ctx.handleRun(def.id, true)}>${c('runSandbox')}<//>
+        ${item.team ? null : html`<${Action} small disabled=${ctx.running} onClick=${() => ctx.handleRun(def.id, true)}>${c('runSandbox')}<//>`}
         <${Action} small soft onClick=${() => ctx.closeConfirm()}>${t('profile.cancel')}<//>` : null}>
       ${!p ? html`<${Note} kind="loading">${t('common.loading')}<//>` : html`
         <${Facts} rows=${[
           { k: c('confirmWhat'), v: p.agents.length ? c('confirmWhatAgents', { n: p.willRun.length, agents: p.agents.join(', ') }) : c('confirmWhatNoAgents', { n: p.willRun.length }) },
           { k: c('confirmHowLong'), v: p.lastRun?.durationMs ? c('confirmHowLongBoth', { last: durationWords(p.lastRun.durationMs), max: minutesWords(p.maxMinutes) }) : c('confirmHowLongMax', { max: minutesWords(p.maxMinutes) }) },
-          { k: c('confirmSpends'), v: c('confirmSpendsBody') },
+          { k: c('confirmSpends'), v: item.team ? T('confirmSpendsBody') : c('confirmSpendsBody') },
           p.skipDone && p.steps.some(s => s.willSkip) && { k: c('confirmSkips'), v: c('confirmSkipsBody', { steps: p.steps.filter(s => s.willSkip).map(s => stepTitle(def.steps.find(x => x.id === s.id)) || s.id).join(', ') }) },
-          { k: c('confirmVars'), v: Object.entries(p.vars).filter(([k]) => k !== 'run').map(([k, val]) => `${k} = ${val}`).join(' · ') || c('confirmVarsNone') },
-        ]} />`}
-      ${p ? html`<${Hint}>${c('confirmHint')}<//>` : null}
+          (fixed.length || !own.length) && { k: c('confirmVars'), v: fixed.map(([k, val]) => `${k} = ${val}`).join(' · ') || c('confirmVarsNone') },
+        ]} />
+        ${own.map(v => html`<${TextField} key=${v.name} id=${'wp-run-var-' + v.name} label=${loc(v.description) || v.name} hint=${loc(v.description) ? v.name : undefined}
+          value=${given[v.name] ?? p.vars[v.name] ?? ''} onInput=${val => ctx.setConfirmVar(v.name, val)} />`)}`}
+      ${p && !item.team ? html`<${Hint}>${c('confirmHint')}<//>` : null}
     <//>`;
 }
 
@@ -178,10 +204,12 @@ function checkPanel(ctx, item) {
 /** One step, as WorkflowSteps' data: what it does, who does it, what must be there and how the node sees it produced, and the last run's state. */
 export function stepItem(ctx, step, i, resolved, runStep) {
   const agents = stepAgents(step, resolved);
-  const who = step.action?.kind === 'human-input' ? c('you') : agents.length ? `${agents.join(', ')}${step.offer ? ` · ${step.offer}` : ''}` : kindWords(step);
+  // A workspace workflow's step says who does it: a member's agent, a member's AI settings, a member or a role.
+  const who = step.by ? `${teamKindWords(step)} · ${doerWords(ctx, step, runStep)}`
+    : step.action?.kind === 'human-input' ? c('you') : agents.length ? `${agents.join(', ')}${step.offer ? ` · ${step.offer}` : ''}` : kindWords(step);
   const input = resolved?.required_to_function;
   const after = step.after?.length ? c('afterSteps', { steps: step.after.join(', ') }) : c('startsAtOnce');
-  const inputWords = step.action?.kind === 'human-input' ? c('gateWords', { q: step.action.question?.prompt || '' }) : input && input !== 'none' ? c('needs', { what: signalWords(input) }) : c('noInputNeeded');
+  const inputWords = step.action?.kind === 'human-input' ? c(step.by ? 'team.gateWords' : 'gateWords', { q: step.action.question?.prompt || '' }) : input && input !== 'none' ? c('needs', { what: signalWords(input) }) : c('noInputNeeded');
   const outputWords = resolved?.success_signal ? c('producedWhen', { what: signalWords(resolved.success_signal) }) : '';
   // A step with a condition runs only when it holds; said first, because it decides whether the rest applies.
   const when = step.when || resolved?.when;
@@ -192,8 +220,8 @@ export function stepItem(ctx, step, i, resolved, runStep) {
   return {
     key: step.id, num: String(i + 1).padStart(2, '0'), title: stepTitle(step), sub: `${step.id} · ${who}`,
     lines: [`${after}. ${whenWords}${inputWords} ${outputWords}`, ctx.showKeys && resolved?.deliverableKey ? { text: c('writesKey', { key: resolved.deliverableKey }), code: true } : null],
-    state: state ? { word: stepWord(state), tone: toneStatus(stepTone(state)) } : { word: c('notRunYet'), tone: 'off' },
-    notes: state ? [obs, runStep?.attempt ? c('attemptsN', { n: runStep.attempt + 1 }) : null] : [],
+    state: state ? { word: state === 'waiting-human' ? waitingHumanWord(ctx, runStep) : stepWord(state), tone: toneStatus(stepTone(state)) } : { word: c('notRunYet'), tone: 'off' },
+    notes: state ? [state === 'waiting-doer' ? waitingDoerWhy(ctx, runStep) : obs, runStep?.attempt ? c('attemptsN', { n: runStep.attempt + 1 }) : null] : [],
   };
 }
 

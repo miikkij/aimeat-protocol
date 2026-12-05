@@ -11,6 +11,11 @@
  * @usage import { registerWorkflowTools } from './workflows.js';
  *   registerWorkflowTools(mcp, storage, config, () => agentGaii, scopes, caller);
  * @version-history
+ *   2026-12-05 — Every workflow tool takes organism_id and ws (both or neither): with them it is about that
+ *     workspace's workflow and calls the service functions its REST route calls (workflows-team.ts). New:
+ *     aimeat_workflow_publish, _consents and _consent_set. aimeat_workflow_pending_inputs answers a workspace
+ *     question's workspace, addressees, kind of work, record and escalation. A personal delete of the installed
+ *     copy of a workspace workflow answers WORKSPACE_WORKFLOW, as DELETE /v1/workflows/:id does.
  *   2026-12-05 — aimeat_workflow_save takes expected_version and answers the version it wrote; aimeat_workflow_get
  *     answers `version` and `health`. Nine new tools, each calling what its one REST route calls:
  *     aimeat_workflow_run_get, _versions, _restore, _history, _fold, _preflight, _cancel, _rerun and _delete.
@@ -72,7 +77,9 @@ import { readWorkflow, listDefVersions, getDefVersion, defInputOf } from '../ser
 import { foldRuns, readRunSummary, RETENTION } from '../services/workflow/run-retention.js';
 import { computeHealth } from '../services/workflow/health.js';
 import { preflightWorkflow } from '../services/workflow/preflight.js';
-import { toolError } from './tool-error.js';
+import { toolError, type ToolErrorResult } from './tool-error.js';
+import { workflowTeamTools } from './workflows-team.js';
+import type { TeamTarget } from '../services/workflow/team-ops.js';
 import { readerForAgent } from '../services/classification/reader.js';
 import { readsAsOwner } from '../services/owner/scope-read.js';
 import type { WorkflowDef } from '../models/workflow-schemas.js';
@@ -105,6 +112,25 @@ export function registerWorkflowTools(
   const text = (data: unknown) => ({ content: [{ type: 'text' as const, text: JSON.stringify(data) }] });
   const err = (msg: string) => ({ content: [{ type: 'text' as const, text: msg }], isError: true });
 
+  // A call that names organism_id and ws is about that workspace's workflow (workflows-team.ts).
+  const team = workflowTeamTools(mcp, storage, config, caller, stepCaller);
+  /** The installed workflow a call is about: the caller's own, or a workspace workflow's installed copy under its holder. */
+  interface Subject { ghii: string; name: string; id: string; team?: TeamTarget }
+  const failed = (s: Subject | ToolErrorResult): s is ToolErrorResult => 'isError' in s;
+  /**
+   * As the REST route's `team.target(mode)` middleware: `read` asks the workspace's read rule, `write`
+   * also its write rule, `manage` a manager of the workspace. A call that names no workspace is the
+   * caller's own workflow.
+   */
+  const subjectOf = async (a: Record<string, unknown>, id: string, mode: 'read' | 'write' | 'manage'): Promise<Subject | ToolErrorResult> => {
+    const where = team.whereOf(a);
+    if (where === 'invalid') return team.invalidWhere();
+    if (!where) return { ghii: ownerGhii, name: owner, id };
+    const t = await team.target(where, id, mode);
+    if ('isError' in t) return t;
+    return { ghii: t.holderGhii, name: t.holderName, id: t.installedId, team: t };
+  };
+
   /** What follows a save, as on the REST route: the trigger's schedule or index, and the open refusal. */
   const afterSave = async (id: string, def: WorkflowDef): Promise<void> => {
     const scheduler = nodeContext().scheduler;
@@ -126,6 +152,17 @@ export function registerWorkflowTools(
     },
     async (a) => {
       if (!owner) return err('Could not resolve caller owner');
+
+      // A workspace workflow is saved as the workspace's draft (PUT /v1/workflows/:id?organism=&ws=),
+      // which reads neither a proposal nor a version: refused by name rather than dropped.
+      const where = team.whereOf(a);
+      if (where === 'invalid') return team.invalidWhere();
+      if (where) {
+        if (a.propose !== undefined || a.confirm_token !== undefined || a.expected_version !== undefined) {
+          return toolError('INVALID_INPUT', 'propose, confirm_token and expected_version are for a workflow of your own. A workspace workflow is saved as a draft with id and definition, and a manager of the workspace publishes it.');
+        }
+        return team.save(where, a.id, a.definition);
+      }
 
       // Operator propose-then-confirm (opt-in; plain saves stay untouched).
       if (a.propose && !a.confirm_token) {
@@ -187,6 +224,9 @@ export function registerWorkflowTools(
         annotations: annotationsFor('aimeat_workflow_get'),
     },
     async (a) => {
+      const where = team.whereOf(a);
+      if (where === 'invalid') return team.invalidWhere();
+      if (where) return a.id ? team.get(where, a.id) : team.list(where);
       if (!a.id) {
         const defs = await listWorkflows(storage, ownerGhii);
         return text({ workflows: defs.map(d => ({ id: d.id, trigger: d.trigger.kind, steps: d.steps.length })), count: defs.length });
@@ -219,19 +259,24 @@ export function registerWorkflowTools(
   tool('aimeat_workflow_run_get', async (a) => {
     // A run holds what its signals read out of the owner's records, so a session that does not read
     // those records as the owner is served the states without the values (run-redaction.ts).
+    // A workspace workflow's observed values are workspace records, which its readers read anyway.
+    const s = await subjectOf(a, str(a.id), 'read');
+    if (failed(s)) return s;
     const session = caller();
-    const run = await getRun(storage, ownerGhii, str(a.id), str(a.run_id),
-      readerForAgent({ storage, config }, agentGaii, [...session.scopes]), { asOwner: readsAsOwner(session) });
+    const run = await getRun(storage, s.ghii, s.id, str(a.run_id),
+      readerForAgent({ storage, config }, agentGaii, [...session.scopes]), { asOwner: s.team ? true : readsAsOwner(session) });
     if (!run) return toolError('NOT_FOUND', `Run "${str(a.run_id)}" not found. A run older than the ones the workflow keeps is one line in aimeat_workflow_history.`);
     return text(run);
   });
 
   // ── aimeat_workflow_versions — GET /v1/workflows/:id/versions ──
   tool('aimeat_workflow_versions', async (a) => {
-    const listed = await listDefVersions(storage, ownerGhii, str(a.id));
+    const s = await subjectOf(a, str(a.id), 'read');
+    if (failed(s)) return s;
+    const listed = await listDefVersions(storage, s.ghii, s.id);
     if (!listed) return toolError('NOT_FOUND', `Workflow "${str(a.id)}" not found`);
     if (typeof a.version !== 'number') return text(listed);
-    const at = await getDefVersion(storage, ownerGhii, str(a.id), a.version);
+    const at = await getDefVersion(storage, s.ghii, s.id, a.version);
     if (!at) return toolError('NOT_FOUND', `Version ${a.version} of workflow "${str(a.id)}" is not kept. The kept versions are ${listed.versions.map(v => v.version).join(', ')}.`);
     return text({ ...listed, version: a.version, definition: at });
   });
@@ -241,11 +286,15 @@ export function registerWorkflowTools(
     if (!owner) return toolError('INVALID_INPUT', 'Could not resolve caller owner');
     const id = str(a.id);
     const version = typeof a.version === 'number' ? a.version : NaN;
-    const stored = await readWorkflow(storage, ownerGhii, id);
+    const s = await subjectOf(a, id, 'manage');
+    if (failed(s)) return s;
+    const stored = await readWorkflow(storage, s.ghii, s.id);
     if (!stored) return toolError('NOT_FOUND', `Workflow "${id}" not found`);
     if (stored.version === version) return toolError('ALREADY_CURRENT', `Version ${version} is the current version of workflow "${id}".`);
-    const at = Number.isSafeInteger(version) && version > 0 ? await getDefVersion(storage, ownerGhii, id, version) : null;
+    const at = Number.isSafeInteger(version) && version > 0 ? await getDefVersion(storage, s.ghii, s.id, version) : null;
     if (!at) return toolError('NOT_FOUND', `Version ${String(a.version)} of workflow "${id}" is not kept`);
+    // A workspace workflow's earlier version goes back through its workspace: a draft, then a publish.
+    if (s.team) return team.restore(s.team, defInputOf(at), version);
     // A restore is a save of that version, on the version just read, under the checks of any save.
     const result = await saveWorkflow(storage, config, ownerGhii, owner, id, defInputOf(at), agentGaii, stepCaller(), { expectedVersion: stored.version });
     if (result.denied) return toolError('SCOPE_DENIED', result.denied.message);
@@ -259,10 +308,12 @@ export function registerWorkflowTools(
   // ── aimeat_workflow_history — GET /v1/workflows/:id/history ──
   tool('aimeat_workflow_history', async (a) => {
     const id = str(a.id);
-    if (!(await getWorkflow(storage, ownerGhii, id))) return toolError('NOT_FOUND', `Workflow "${id}" not found`);
+    const s = await subjectOf(a, id, 'read');
+    if (failed(s)) return s;
+    if (!(await getWorkflow(storage, s.ghii, s.id))) return toolError('NOT_FOUND', `Workflow "${id}" not found`);
     const [summary, pending] = await Promise.all([
-      readRunSummary(storage, ownerGhii, id),
-      foldRuns(storage, ownerGhii, id, { auto: false, dryRun: true }),
+      readRunSummary(storage, s.ghii, s.id),
+      foldRuns(storage, s.ghii, s.id, { auto: false, dryRun: true }),
     ]);
     return text({
       runs: summary.runs, count: summary.runs.length, folded: summary.folded, foldable: pending.waiting,
@@ -273,8 +324,10 @@ export function registerWorkflowTools(
   // ── aimeat_workflow_fold — POST /v1/workflows/:id/history/fold ──
   tool('aimeat_workflow_fold', async (a) => {
     const id = str(a.id);
-    if (!(await getWorkflow(storage, ownerGhii, id))) return toolError('NOT_FOUND', `Workflow "${id}" not found`);
-    const r = await foldRuns(storage, ownerGhii, id, { auto: false });
+    const s = await subjectOf(a, id, 'manage');
+    if (failed(s)) return s;
+    if (!(await getWorkflow(storage, s.ghii, s.id))) return toolError('NOT_FOUND', `Workflow "${id}" not found`);
+    const r = await foldRuns(storage, s.ghii, s.id, { auto: false });
     emitChange('workflows');
     return text({ folded: r.folded, dropped: r.dropped });
   });
@@ -284,9 +337,11 @@ export function registerWorkflowTools(
     const engine = nodeContext().workflow;
     if (!engine) return noEngine();
     const id = str(a.id);
+    const s = await subjectOf(a, id, 'read');
+    if (failed(s)) return s;
     // It reads the owner's records and can spend the owner's AI, so it costs what a check costs
     // (services/workflow/step-authority.ts, signals-only).
-    const pre = await preflightWorkflow({ storage, config, engine }, ownerGhii, owner, id, undefined, stepCaller());
+    const pre = await preflightWorkflow({ storage, config, engine }, s.ghii, s.name, s.id, undefined, stepCaller());
     if (!pre.ok && pre.notFound) return toolError('NOT_FOUND', `Workflow "${id}" not found`);
     if (!pre.ok && pre.denied) return toolError('SCOPE_DENIED', pre.denied.message);
     if (!pre.ok) return toolError('WORKFLOW_STALE', `This workflow cannot run as it is: ${(pre.errors ?? []).join('; ')}`);
@@ -297,7 +352,9 @@ export function registerWorkflowTools(
   tool('aimeat_workflow_cancel', async (a) => {
     const engine = nodeContext().workflow;
     if (!engine) return noEngine();
-    const ok = await engine.cancelRun(ownerGhii, str(a.id), str(a.run_id));
+    const s = await subjectOf(a, str(a.id), 'write');
+    if (failed(s)) return s;
+    const ok = await engine.cancelRun(s.ghii, s.id, str(a.run_id));
     if (!ok) return toolError('RUN_NOT_CANCELLABLE', 'Run not found or already finished');
     emitChange('workflows');
     return text({ cancelled: str(a.run_id) });
@@ -307,7 +364,9 @@ export function registerWorkflowTools(
   tool('aimeat_workflow_rerun', async (a) => {
     const engine = nodeContext().workflow;
     if (!engine) return noEngine();
-    const r = await engine.rerunStep(ownerGhii, str(a.id), str(a.run_id), str(a.step_id), stepCaller(), agentGaii);
+    const s = await subjectOf(a, str(a.id), 'write');
+    if (failed(s)) return s;
+    const r = await engine.rerunStep(s.ghii, s.id, str(a.run_id), str(a.step_id), stepCaller(), agentGaii);
     if (!r.ok) return toolError(r.code, r.message);
     emitChange('workflows');
     return text({ runId: str(a.run_id), stepId: str(a.step_id), reset: r.reset, note: 'The run continues; read it with aimeat_workflow_run_get.' });
@@ -316,6 +375,16 @@ export function registerWorkflowTools(
   // ── aimeat_workflow_delete — DELETE /v1/workflows/:id ──
   tool('aimeat_workflow_delete', async (a) => {
     const id = str(a.id);
+    const where = team.whereOf(a);
+    if (where === 'invalid') return team.invalidWhere();
+    if (where) return team.remove(where, id, a.with_runs === true);
+    // The installed copy of a workspace workflow goes with its workspace record, never alone, as on
+    // DELETE /v1/workflows/:id: a personal delete would leave the workspace's workflow published and
+    // running nothing.
+    const scoped = (await getWorkflow(storage, ownerGhii, id))?.scope;
+    if (scoped) {
+      return toolError('WORKSPACE_WORKFLOW', `"${id}" is the installed copy of the workspace workflow "${scoped.id}". Delete it in its workspace: call again with id "${scoped.id}", organism_id "${scoped.organism}" and ws "${scoped.ws}".`);
+    }
     const ok = await deleteWorkflow(storage, ownerGhii, id, { withRuns: a.with_runs === true });
     if (!ok) return toolError('NOT_FOUND', `Workflow "${id}" not found`);
     const scheduler = nodeContext().scheduler;
@@ -341,7 +410,13 @@ export function registerWorkflowTools(
       // asking for the same trial must get the same run. `target` is meaningless without a full
       // run, exactly as it is on the route.
       const mode = a.mode === 'full' ? (a.target === 'sandbox' ? 'full-sandbox' : 'full-live') : 'signals-only';
-      const result = await engine.startRun(ownerGhii, owner, a.id, { mode, ...(a.vars ? { vars: a.vars } : {}), caller: stepCaller() });
+      const s = await subjectOf(a, a.id, 'write');
+      if (failed(s)) return s;
+      // A workspace workflow's run records the member who started it by hand.
+      const result = await engine.startRun(s.ghii, s.name, s.id, {
+        mode, ...(a.vars ? { vars: a.vars } : {}), caller: stepCaller(),
+        ...(s.team ? { startedBy: caller().owner } : {}),
+      });
       if ('error' in result) {
         return err(result.denied ? `SCOPE_DENIED: ${result.denied.message}` : `Could not start run:\n- ${result.error.join('\n- ')}`);
       }
@@ -357,7 +432,7 @@ export function registerWorkflowTools(
       if (a.mode === 'signals-only') {
         // By id, as POST /v1/workflows/:id/run reads it: the run list leaves checks out, and this is
         // a check, so a lookup in the list found nothing and answered empty steps (feature-list audit #87).
-        const run = await getRun(storage, ownerGhii, a.id, result.runId);
+        const run = await getRun(storage, s.ghii, s.id, result.runId);
         const steps = run ? Object.fromEntries(Object.entries(run.steps).map(([k, s]) => [k, s.state])) : {};
         return text({ runId: result.runId, status: run?.status, steps });
       }
@@ -383,6 +458,11 @@ export function registerWorkflowTools(
       const inputs = pending.map(p => ({
         workflow_id: p.workflowId, run_id: p.runId, step_id: p.stepId,
         question: p.question, asked_at: p.askedAt, deadline: p.deadline,
+        ...(p.work ? { work: p.work } : {}), ...(p.aboutKey ? { about_key: p.aboutKey } : {}),
+        // A workspace workflow's question: answer it with these two ids, as one of the members in `to`.
+        ...(p.organism ? { organism_id: p.organism, ws: p.ws, to: p.to ?? [] } : {}),
+        ...(p.escalatedFrom ? { escalated_from: p.escalatedFrom } : {}),
+        ...(p.escalatesAt ? { escalates_at: p.escalatesAt, escalates_to: p.escalatesTo } : {}),
       }));
       return text({ inputs, count: inputs.length });
     },
@@ -399,10 +479,16 @@ export function registerWorkflowTools(
     async (a) => {
       const engine = nodeContext().workflow;
       if (!engine) return err('Workflow engine not started');
-      const result = await engine.onHumanAnswer(ownerGhii, a.workflow_id, a.run_id, a.step_id, {
+      const s = await subjectOf(a, a.workflow_id, 'read');
+      if (failed(s)) return s;
+      // A workspace workflow's question is answered by a member it was put to: the engine judges the
+      // caller's account against the names fixed when it was asked (NOT_ASKED otherwise).
+      const session = caller();
+      const result = await engine.onHumanAnswer(s.ghii, s.id, a.run_id, a.step_id, {
         picks: a.picks, other: a.other, by: agentGaii,
+        ...(s.team ? { owner: session.owner, scopes: [...session.scopes] } : {}),
       });
-      if (!result.ok) return err(`${result.code}: ${result.error}`);
+      if (!result.ok) return toolError(result.code, result.error);
       return text({ answered: a.step_id, run_id: a.run_id, note: 'Step green; the run advanced. Poll aimeat_workflow_get for status.' });
     },
   );

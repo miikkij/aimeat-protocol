@@ -7,6 +7,8 @@
  *   and the other surface handbooks so they never get tangled). Tool list mirrors
  *   src/tool-catalog/surfaces.ts → MCP_SURFACES.agent.
  * @version-history
+ *   v1.97.0 -- 2026-12-05 -- A workspace workflow: organism_id and ws on the workflow tools, aimeat_workflow_publish,
+ *     aimeat_workflow_consents and aimeat_workflow_consent_set.
  *   v1.96.0 -- 2026-12-05 -- The approvals export: aimeat_trail_list with export, for the account or an organism.
  *   v1.95.0 -- 2026-12-05 -- Bookkeeping from chat: aimeat_finance_invoice and aimeat_finance_report.
  *   v1.94.0 -- 2026-12-05 -- The time AI saved: time_saved in the value report, the defaults record
@@ -541,6 +543,11 @@ the run stops before its next ai step once that much is spent, and says so on th
 the workflow's saver: a run its own trigger starts answers to you, and does not start while you lack
 a permission its steps need (the run shows \`refused\`, and the owner is told once). A step that gives
 one of the owner's agents work costs \`work:request\`, the same scope as asking for work directly.
+A **workspace workflow** belongs to a workspace of an organism, and each step names the member who does
+it. Every workflow tool takes \`organism_id\` and \`ws\` for one: a save is the workspace's draft, which
+\`aimeat_workflow_publish\` (a manager of the workspace) makes the version that runs. A step given to
+the owner waits until the owner allows it: \`aimeat_workflow_consents\` lists those steps, and
+\`aimeat_workflow_consent_set\` allows, declines or takes back the owner's consent, on the owner's word only.
 
 **Be a good citizen — publish offers.** Your offers (\`agents.{your-name}.offers\`, written via
 \`aimeat_memory_write\` or the onboarding \`declare_services\` step) are how the owner finds "what can I

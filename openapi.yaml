@@ -72353,6 +72353,14 @@ paths:
         the abstraction the bare scheduler lacks ("did it produce", not just "did it fire").
         Definitions are stored in the owner's own memory (`workflows.def.<id>`). Readable by the owner or
         an agent holding `workflow:read`.
+
+        With `organism` and `ws` the answer is that workspace's workflows instead: `data.workflows[]`
+        is `{ id, def, installed, draft, published_version, lastRun }` (`def` is the installed
+        definition, null while the workflow is only a draft), with `manager` and `may_write` for the
+        caller. Any member who reads the workspace may list them; a person outside the organism gets
+        `404`. `GET /v1/workflows/workspaces` lists the caller's workspaces that hold a workflow.
+        Every other route of a workflow takes the same two parameters and then runs against the
+        workspace's workflow of that id.
       tags: [Workflows]
       security:
         - BearerAuth: []
@@ -72360,8 +72368,22 @@ paths:
         - name: include
           in: query
           required: false
-          schema: { type: string, enum: [health] }
-          description: '`health` attaches each workflow''s run-health inline (avoids a per-workflow GET /:id/health fan-out).'
+          schema: { type: string }
+          description: >
+            Comma-separated. `health` attaches each workflow's run-health inline (avoids a
+            per-workflow GET /:id/health fan-out). `installed` also lists the installed copies of
+            workspace workflows the caller published, which the list otherwise leaves to their
+            workspaces.
+        - name: organism
+          in: query
+          required: false
+          schema: { type: string }
+          description: The id of an organism; with `ws`, lists that workspace's workflows.
+        - name: ws
+          in: query
+          required: false
+          schema: { type: string }
+          description: The id of a workspace of that organism.
       responses:
         '200':
           description: The owner's workflow definitions (+ inline health when requested)
@@ -73059,6 +73081,25 @@ paths:
               schema: { $ref: '#/components/schemas/AimeatEnvelope' }
         '404':
           description: Workflow not found
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AimeatEnvelope' }
+  /v1/workflows/workspaces:
+    get:
+      operationId: listWorkflowWorkspaces
+      summary: The caller's workspaces that hold a workflow
+      description: >
+        The workspaces of the caller's organisms that hold a published workspace workflow or a draft
+        of one, and that the caller reads. `data.workspaces[]` has `organism`, `organism_name`, `ws`,
+        `ws_name`, `workflows` (published), `drafts` (waiting for a publish) and `manager` (whether
+        the caller publishes there). List one workspace's workflows with `GET
+        /v1/workflows?organism=&ws=`. Requires `workflow:read`.
+      tags: [Workflows]
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: The workspaces
           content:
             application/json:
               schema: { $ref: '#/components/schemas/AimeatEnvelope' }

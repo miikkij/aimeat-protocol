@@ -14,6 +14,7 @@
  * @structure renderWorkflowsView · renderCover · secWorkflows · secWaiting · questionBlock · secNew · pasteBlock
  * @usage import { renderWorkflowsView } from './workflows/cover.js';
  * @version-history
+ *   v1.20.0 -- 2026-12-05 -- Workspace workflows: the choice between the person's own workflows and one workspace's stands over the sections; "Waiting for you" also holds the steps the person is asked to allow, each answer on its own row with what it does; a question says its workspace, when it moves on and the record it is about; the fold "My consents"; the strip of a workspace's list counts the workflows whose step has no doer.
  *   v1.19.1 -- 2026-11-28 -- The empty list's prompt and the two chat roads' prompts copy under
  *     common.copyForAi ("Copy the prompt for your AI"), the one name of a prompt copy.
  *   v1.19.0 -- 2026-11-27 -- The empty list carries the sentence to give one's own AI (a PromptCard of
@@ -79,6 +80,10 @@ import { renderForm } from './form.js';
 import { Hint } from '/components/Hint.js';
 import { PromptCard } from '/components/PromptCard.js';
 import { LoadFailed } from '/js/load-state.js';
+import { T, scopeFilter, consentBoxes, secMyConsents, questionExtras } from './team.js';
+import { workflowTemplates } from './templates.js';
+import { formOf } from './form.js';
+import { List, Row, Name, Desc, Doors } from '/components/List.js';
 
 export function renderWorkflowsView(ctx) {
   const v = ctx.view;
@@ -97,7 +102,10 @@ function renderCover(ctx) {
   // Stable: within a rank the server's order stays.
   const items = ctx.items.map((i, n) => [i, n]).sort((a, z) => (rankOf(a[0]) - rankOf(z[0])) || (a[1] - z[1])).map(([i]) => i);
   const scheduled = items.filter(i => i.def.trigger?.kind === 'schedule').length;
-  const waiting = ctx.pending.length;
+  // What waits for this person: the questions put to them, and the steps they are asked to allow.
+  const asked = ctx.consents.filter(cn => cn.state === 'waiting' && cn.current).length;
+  const waiting = ctx.pending.length + asked;
+  const noDoer = items.filter(i => Object.values(i.lastRun?.steps || {}).some(s => s.state === 'waiting-doer'));
   const partial = items.filter(stoppedShort).length;
   const latest = items.filter(i => i.lastRun).sort((a, z) => new Date(z.lastRun.startedAt).getTime() - new Date(a.lastRun.startedAt).getTime())[0];
   // The figures, from what the page already read: every workflow (and how many run on a schedule),
@@ -105,7 +113,8 @@ function renderCover(ctx) {
   // tone when there are any), and the latest run. With no workflow at all the strip is not drawn.
   const strip = ctx.loading && !items.length ? html`<${FigureStrip} loading=${4} />` : ctx.itemsFailed ? null : html`<${FigureStrip} hideZeros items=${[
     { key: 'all', n: items.length, label: c('stripAll'), sub: scheduled ? c('chipScheduled', { n: scheduled }) : undefined },
-    { key: 'waiting', n: waiting, tone: waiting ? 'notice' : undefined, label: c('stripWaiting'), sub: waiting ? ctx.pending.map(p => loc(p.workflowTitle) || p.workflowId).join(' · ') : c('stripWaitingNone') },
+    { key: 'waiting', n: waiting, tone: waiting ? 'notice' : undefined, label: c('stripWaiting'), sub: waiting ? [...ctx.pending.map(p => loc(p.workflowTitle) || p.workflowId), ...(asked ? [T('stripAsked', { n: asked })] : [])].join(' · ') : c('stripWaitingNone') },
+    ...(ctx.scope ? [{ key: 'nodoer', n: noDoer.length, tone: noDoer.length ? 'notice' : undefined, label: T('stripNoDoer'), sub: noDoer.map(i => loc(i.def.title) || i.def.id).join(' · ') }] : []),
     { key: 'partial', n: partial, tone: partial ? 'notice' : undefined, label: c('stripPartial'), sub: partial ? items.filter(stoppedShort).map(i => loc(i.def.title) || i.def.id).join(' · ') : c('stripPartialNone') },
     latest
       ? { key: 'latest', n: rel(latest.lastRun.startedAt), label: c('stripLatest'), sub: loc(latest.def.title) || latest.def.id }
@@ -125,23 +134,27 @@ function renderCover(ctx) {
   // What is drawn, numbered after the filter: a question that waits comes first, then the list
   // (always: with no workflow its one line is the page's empty line), then the three ways to make a
   // new one as a row.
+  const myConsents = ctx.consents.filter(cn => cn.current && cn.state !== 'waiting').length;
   const shown = [
     waiting ? { id: 'wp-waiting', label: c('secWaiting'), count: waiting } : null,
-    { id: 'wp-list', label: c('secList'), count: items.length },
+    { id: 'wp-list', label: ctx.scope ? T('secListWorkspace') : c('secList'), count: items.length },
+    myConsents ? { id: 'wp-consents', label: T('secMyConsents'), count: myConsents } : null,
     { id: 'wp-new', label: c('secNew') },
   ].filter(Boolean).map((s, i) => ({ ...s, num: String(i + 1).padStart(2, '0') }));
   const numOf = Object.fromEntries(shown.map((s) => [s.id, s.num]));
   return html`<${SettingsPage} name="wp" crumb=${crumb(ctx, [])} title=${t('profile.workflows.title')} help="concept.workflow"
     start=${start}
-    desc=${c('desc')}
+    desc=${ctx.scope ? T('descWorkspace') : c('desc')}
     actions=${actions}
     strip=${strip}
     railTitle=${c('railTitle')}
     sections=${shown}
     pagesLabel=${c('pages')} pages=${pageLinks()}
     after=${html`<${ctx.ConfirmUI} />`}>
-      ${numOf['wp-waiting'] ? secWaiting(ctx, numOf['wp-waiting']) : null}
+      ${scopeFilter(ctx)}
+      ${numOf['wp-waiting'] ? secWaiting(ctx, numOf['wp-waiting'], waiting) : null}
       ${secWorkflows(ctx, items, numOf['wp-list'], !waiting)}
+      ${numOf['wp-consents'] ? secMyConsents(ctx, numOf['wp-consents']) : null}
       ${secNew(ctx, numOf['wp-new'], items.length === 0)}
   <//>`;
 }
@@ -151,7 +164,7 @@ function secWorkflows(ctx, items, n, first) {
   // The filter is drawn once there is something to filter.
   const doors = items.length ? html`<${Tab} tone="fold" on=${!ctx.onlyProblems} onClick=${() => ctx.setOnlyProblems(false)}>${c('all')}<//><${Tab} tone="fold" on=${ctx.onlyProblems} onClick=${() => ctx.setOnlyProblems(true)}>${c('onlyProblems')}<//>` : null;
   return html`
-    <${PageSection} id="wp-list" num=${n} title=${c('secList')} count=${items.length ? `${items.length} · ${c('secListSub')}` : ''} doors=${doors} first=${first}>
+    <${PageSection} id="wp-list" num=${n} title=${ctx.scope ? T('secListWorkspace') : c('secList')} count=${items.length ? `${items.length} · ${c('secListSub')}` : ''} doors=${doors} first=${first}>
       ${ctx.itemsFailed ? html`<${LoadFailed} onRetry=${ctx.reload} />`
         : ctx.loading && !items.length ? html`<${Note} kind="loading">${t('common.loading')}<//>`
         : !list.length && items.length ? html`<${Note} kind="quiet">${c('emptyProblems')}<//>`
@@ -165,14 +178,15 @@ function secWorkflows(ctx, items, n, first) {
         : workflowRows(ctx, list, { head: true })}
       ${ctx.checkNote ? html`<${Box} name=${ctx.checkNote.title}
         end=${html`<${Action} small soft onClick=${() => ctx.setCheckNote(null)}>${c('close')}<//>`}>${ctx.checkNote.text}<//>` : null}
-      ${items.length ? html`<${Hint}>${c('listHint')}<//>` : null}
+      ${items.length ? html`<${Hint}>${ctx.scope ? T('listHint') : c('listHint')}<//>` : null}
     <//>`;
 }
 
-function secWaiting(ctx, n) {
+function secWaiting(ctx, n, count) {
   return html`
-    <${PageSection} id="wp-waiting" num=${n} title=${c('secWaiting')} count=${ctx.pending.length} first>
+    <${PageSection} id="wp-waiting" num=${n} title=${c('secWaiting')} count=${count} first>
       ${ctx.pending.map((p, i) => questionBlock(ctx, p, true, i === 0))}
+      ${consentBoxes(ctx)}
     <//>`;
 }
 
@@ -189,16 +203,18 @@ export function questionBlock(ctx, p, withTitle, loud = true) {
     ctx.setAnswer(key, { ...a, picks });
   };
   const wf = withTitle ? (loc(p.workflowTitle) || p.workflowId) : null;
+  const where = p.organism ? { organism: p.organism, ws: p.ws } : null;
   return html`
-    <${Box} key=${key} name=${`${wf ? `${wf} · ` : ''}${q.header || p.stepId}: ${q.prompt || ''}`}
+    <${Box} key=${key} name=${`${wf ? `${wf} · ` : ''}${p.work ? `${T('work.' + p.work)} · ` : ''}${q.header || p.stepId}: ${q.prompt || ''}`}
       doors=${html`
         ${loud
           ? html`<${Loud} control disabled=${ctx.answering || (!a.picks.length && !a.other.trim())} onClick=${() => ctx.handleAnswer(p, a)}>${c('answerAndGo')}<//>`
           : html`<${Action} small disabled=${ctx.answering || (!a.picks.length && !a.other.trim())} onClick=${() => ctx.handleAnswer(p, a)}>${c('answerAndGo')}<//>`}
-        <${Action} small onClick=${() => ctx.pickView({ kind: 'run', id: p.workflowId, runId: p.runId })}>${c('openRun')}<//>
-        <${Action} small soft onClick=${() => ctx.handleCancel(p.workflowId, p.runId)}>${t('profile.workflows.cancelRun')}<//>`}>
+        <${Action} small onClick=${() => ctx.openQuestion(p)}>${c('openRun')}<//>
+        ${where ? null : html`<${Action} small soft onClick=${() => ctx.handleCancel(p.workflowId, p.runId, null)}>${t('profile.workflows.cancelRun')}<//>`}`}>
       <${Stack}>
         <${Note}>${c('askedSub', { when: rel(p.askedAt), deadline: day(p.deadline) })}<//>
+        ${questionExtras(ctx, p)}
         <${Tabs} kind="toggle" label=${q.prompt || q.header || p.stepId} value=${a.picks} onSelect=${(id) => pick(id)}
           items=${(q.options || []).map(o => ({ value: o.id, label: o.label, key: o.id }))} />
         ${q.allowOther ? html`<${TextField} size="medium" ariaLabel=${c('otherAnswer')} placeholder=${c('otherAnswer')} value=${a.other} onInput=${v => ctx.setAnswer(key, { ...a, other: v })} />` : null}
@@ -222,7 +238,26 @@ function secNew(ctx, n, none) {
         ${road('form', c('roadFormK'), c('roadFormTitle'), c('roadFormBody'), html`<${Action} small onClick=${e => { e.stopPropagation(); ctx.pickView({ kind: 'create' }); }}>${c('openForm')}<//>`)}
       <//>
       ${ctx.pasteOpen ? pasteBlock(ctx) : null}
-      <${Hint}>${c('newHint')}<//>
+      ${ctx.scope && ctx.team?.mayWrite ? templateList(ctx) : null}
+      <${Hint}>${ctx.scope ? T('newHint', { ws: ctx.scope.ws_name || ctx.scope.ws }) : c('newHint')}<//>
+    <//>`;
+}
+
+/**
+ * The ready-made workflows of a workspace: installing one opens the form with its steps, where the
+ * person names who does each step and saves it as a draft.
+ */
+function templateList(ctx) {
+  return html`
+    <${Stack} above="medium">
+      <${Note} kind="lead">${T('tpl.lead')}<//>
+      <${List} cols="name-desc-doors">
+        ${workflowTemplates(ctx.scope).map(tp => html`<${Row} key=${tp.id}>
+          <${Name}>${tp.title}<//>
+          <${Desc}>${tp.body}<//>
+          <${Doors}><${Action} small row onClick=${() => ctx.pickView({ kind: 'create', prefill: formOf(tp.def) })}>${T('tpl.install')}<//><//>
+        <//>`)}
+      <//>
     <//>`;
 }
 

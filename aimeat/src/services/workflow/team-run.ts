@@ -13,11 +13,12 @@
  * @structure journalRun · runRowOf · mirrorRunRow
  * @usage import { journalRun, mirrorRunRow } from './team-run.js';
  * @version-history
+ *   v1.1.0 -- 2026-12-05 -- The run carries the mark of what its event lines have said (run.journaled), so a save compares against it and reads no stored copy; every line comes from journalRun in the order of the steps.
  *   v1.0.0 -- 2026-12-05 -- Initial.
  */
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
-import type { WorkflowRun, WorkflowRunStep, StepState } from '../../models/workflow-schemas.js';
+import type { WorkflowRun, WorkflowRunStep, WorkflowRunJournalMark, StepState } from '../../models/workflow-schemas.js';
 import { appendRows } from '../workspace-rows/row-service.js';
 import { localAccountName } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
@@ -32,31 +33,53 @@ const ENDED = new Set<WorkflowRun['status']>(['done', 'partial', 'red', 'cancell
 
 const whoDid = (rs: WorkflowRunStep): string | undefined => {
   const by = rs.human?.answer?.by;
-  if (by) return by.includes('#') ? by.split('@')[0] : localAccountName(by);
+  if (by) return by.includes('#') ? `${by.slice(0, by.indexOf('#'))}#${localAccountName(by.slice(by.indexOf('#') + 1))}` : localAccountName(by);
   return rs.doer ? (rs.doer.agent ? `${rs.doer.agent}#${rs.doer.owner}` : rs.doer.owner) : undefined;
 };
 
 /**
- * Add the event lines for what changed between the stored run and the run about to be saved. The
- * lines a step's own code adds as it happens (a question put to someone, a step that starts to wait
- * for its doer) are already on the run; this adds the state changes.
+ * Add the event lines for what changed between the stored run and the run about to be saved, in the
+ * order of the steps: a step that produced comes before the question the next step put. Every line
+ * of a run comes from here, except a write the workspace refused, which the answer's own code adds
+ * with the workspace's reason.
  */
-export function journalRun(prev: WorkflowRun | undefined, run: WorkflowRun): void {
+export function journalRun(prev: WorkflowRunJournalMark | undefined, run: WorkflowRun): void {
   if (!run.defSnapshot.scope || run.mode === 'signals-only') return;
-  if (!prev) pushRunEvent(run, { at: run.startedAt, what: 'run-started', ...(run.startedBy ? { who: run.startedBy } : {}), note: `version ${run.defSnapshot.scope.version}` });
+  if (!prev && !run.events?.length) pushRunEvent(run, { at: run.startedAt, what: 'run-started', ...(run.startedBy ? { who: run.startedBy } : {}), note: `version ${run.defSnapshot.scope.version}` });
   for (const step of run.defSnapshot.steps) {
     const now = run.steps[step.id];
-    const was = prev?.steps[step.id]?.state ?? 'pending';
-    if (!now || now.state === was) continue;
+    const before = prev?.steps[step.id];
+    const was = before?.state ?? 'pending';
+    if (!now) continue;
     const who = whoDid(now);
-    const line = (what: string, note?: string): void => pushRunEvent(run, { what, step: step.id, ...(who ? { who } : {}), ...(note ? { note } : {}) });
-    if (now.state === 'dispatched') line('step-started');
+    const line = (what: string, note?: string, by = who): void => pushRunEvent(run, { what, step: step.id, ...(by ? { who: by } : {}), ...(note ? { note } : {}) });
+    // A question that moved on to more people keeps its state, so it is read from its own mark.
+    if (now.human?.escalatedAt && !before?.human?.escalatedAt) line('escalated', undefined, (now.human.to ?? []).join(', '));
+    // A step that waits for its doer says so once per reason, and says when its doer may do it.
+    if (now.state === 'waiting-doer' && (was !== 'waiting-doer' || before?.waitingDoer?.reason !== now.waitingDoer?.reason)) {
+      line('waiting-doer', now.waitingDoer?.reason, now.waitingDoer?.owner);
+      continue;
+    }
+    if (now.state === was) continue;
+    if (was === 'waiting-doer') line('doer-ready', undefined, now.doer?.owner);
+    if (now.state === 'waiting-human') line('asked', undefined, (now.human?.to ?? []).join(', '));
+    else if (now.state === 'dispatched') line('step-started');
     else if (now.state === 'green') line(now.human?.answer ? 'answered' : 'produced', now.human?.answer?.pick);
     else if (now.state === 'not-taken') line('not-taken');
     else if (now.state === 'skipped') line('skipped');
     else if (FAILED.has(now.state)) line('failed', now.state);
   }
   if (ENDED.has(run.status) && (!prev || prev.status !== run.status)) pushRunEvent(run, { what: 'run-ended', note: run.status });
+  // The mark of what these lines now say travels in the run itself, so the next save compares
+  // against it and reads no stored copy first.
+  run.journaled = {
+    status: run.status,
+    steps: Object.fromEntries(Object.entries(run.steps).map(([id, s]) => [id, {
+      state: s.state,
+      ...(s.human?.escalatedAt ? { human: { escalatedAt: s.human.escalatedAt } } : {}),
+      ...(s.waitingDoer?.reason ? { waitingDoer: { reason: s.waitingDoer.reason } } : {}),
+    }])),
+  };
 }
 
 const loc = (v: unknown): string => (typeof v === 'string' ? v

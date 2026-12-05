@@ -18,10 +18,14 @@
  *   was put to. The run is a row of the workspace with what happened in it, which a member cannot
  *   rewrite, and a row that lands starts one run of its own.
  * @version-history
+ *   2026-12-05 — The chat path: a member's agent reads the workspace workflow and its owner's consents over the
+ *     node MCP with organism_id and ws, is refused a publish (MANAGER_REQUIRED), and organism_id without ws is
+ *     INVALID_INPUT.
  *   2026-12-05 — Doers and consents, the question's addressee, the run's row, and a run per row.
  *   2026-12-05 — Initial: draft, publish, read, and the rules a workspace workflow is saved under.
  */
 import { registerOwner } from './helpers/owner-login.js';
+import { makeAgent, openSession, callTool } from './helpers/mcp-session.js';
 
 const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const STAMP = Date.now().toString(36).slice(-6);
@@ -127,8 +131,18 @@ await test('a manager saves a draft: it is a workspace record, and nothing is in
 await test('a contributor member drafts too, and does not publish', async () => {
     const r = await put(B, 'toinen', questionDef(B.name, 'paatos-2'));
     assert(r.status === 200, `the member's draft ${r.status}: ${errorsOf(r)}`);
-    const pub = await post(B, `/v1/workflows/toinen/publish?${q()}`);
+    const pub = await json(`/v1/workflows/toinen/publish?${q()}`, { method: 'POST', headers: bearer(B.token), body: '{}' });
     assert(pub.status === 403 && pub.body.error.code === 'MANAGER_REQUIRED', `the member published: ${pub.status} ${short(pub.body)}`);
+});
+
+await test('the list of workspaces with workflows is each caller\'s own, and a caller with no session gets none', async () => {
+    const anon = await json('/v1/workflows/workspaces');
+    assert(anon.status === 401, `a caller with no session read the workspaces: ${anon.status} ${short(anon.body)}`);
+    const member = await get(B, '/v1/workflows/workspaces');
+    assert(member.status === 200 && member.body.data.workspaces.some((w: any) => w.organism === orgId && w.ws === ws),
+        `the member does not see the workspace: ${member.status} ${short(member.body)}`);
+    const outsider = await get(C, '/v1/workflows/workspaces');
+    assert(outsider.status === 200 && outsider.body.data.workspaces.length === 0, `the outsider sees a workspace: ${short(outsider.body)}`);
 });
 
 await test('a person outside the organism is told there is no such workspace', async () => {
@@ -154,14 +168,17 @@ await test('the manager publishes: the published version is installed and the me
     assert(list.status === 200, `list ${list.status}`);
     const ids = list.body.data.workflows.map((w: any) => `${w.id}:${w.installed ? 'installed' : 'draft'}`).sort();
     assert(short(ids) === short(['hyvaksynta:installed', 'toinen:draft']), `the workspace's workflows: ${short(ids)}`);
-    // The manager's own list holds their personal workflows; the installed copy is the workspace's.
+    // The manager's own list is their personal workflows: the installed copy belongs to the
+    // workspace's list, and shows among their own only when asked for.
     const own = await get(A, '/v1/workflows');
-    const scoped = own.body.data.workflows.filter((w: any) => w.scope);
+    assert(own.body.data.workflows.filter((w: any) => w.scope).length === 0, `the manager's own list shows the workspace's workflow: ${short(own.body.data.workflows.map((w: any) => w.id))}`);
+    const withInstalled = await get(A, '/v1/workflows?include=installed');
+    const scoped = withInstalled.body.data.workflows.filter((w: any) => w.scope);
     assert(scoped.length === 1 && scoped[0].scope.id === 'hyvaksynta', `the installed copy under the manager: ${short(scoped.map((w: any) => w.id))}`);
 });
 
 await test('the installed copy changes and goes through its workspace only', async () => {
-    const own = await get(A, '/v1/workflows');
+    const own = await get(A, '/v1/workflows?include=installed');
     const installedId = own.body.data.workflows.find((w: any) => w.scope?.id === 'hyvaksynta').id;
     const personal = { ...questionDef(A.name, 'paatos-1'), steps: [{ id: 'approve', description: { en_US: 'changed' }, required_to_function: 'none', action: { kind: 'human-input', question: { prompt: 'x', options: [{ id: 'a', label: 'a' }] } } }] };
     const save = await put(A, installedId, personal, false);
@@ -222,7 +239,8 @@ async function until<T>(read: () => Promise<T>, ok: (v: T) => boolean, what: str
     assert(ok(last), `${what}: ${short(last)}`);
     return last;
 }
-const consent = (who: Who, id: string, step: string, body: unknown) => post(who, `/v1/workflows/${id}/steps/${step}/consent?${q()}`, body);
+const consent = (who: Who, id: string, step: string, body: unknown) =>
+    json(`/v1/workflows/${id}/steps/${step}/consent?${q()}`, { method: 'POST', headers: bearer(who.token), body: JSON.stringify(body) });
 const publishRecord = (who: Who, id: string, value: unknown) =>
     post(who, `/v1/organisms/${orgId}/workspace/records/publish`, { ws, namespace: 'laskut', records: [{ id, value }] });
 
@@ -406,6 +424,40 @@ await test('an ai step waits for the member whose AI account it runs on', async 
     // The call now runs on the member's account. This node has no model, so the step ends without a result.
     const went = await until(() => runOf(A, 'tiliointi', rid), r => r?.steps?.ehdota?.state !== 'waiting-doer' && r?.steps?.ehdota?.state !== 'pending', 'the step did not start after the consent');
     assert(went.steps.ehdota.doer?.owner === B.name, `the payer: ${short(went.steps.ehdota.doer)}`);
+});
+
+console.log('\n=== The chat path: a member\'s agent reaches the workspace workflow over the node MCP ===\n');
+
+await test('a member\'s agent reads the workspace workflow, lists its owner\'s consents, and is refused a publish', async () => {
+    const agent = await makeAgent(BASE, B, ['workflow:read', 'workflow:write']);
+    const s = await openSession(BASE, agent.token, 'e2e-workflows-team');
+    const where = { organism_id: orgId, ws };
+    // One workflow with organism_id and ws: the installed definition, who does each step, and the member's standing.
+    const one = await callTool(s, 'aimeat_workflow_get', { id: 'lasku', ...where });
+    assert(one.isError === false, `get refused: ${one.text}`);
+    assert(one.data.def?.id === 'lasku' && one.data.organism === orgId && one.data.ws === ws && one.data.installed?.version === 2,
+        `the workflow the agent reads: ${short({ id: one.data.def?.id, organism: one.data.organism, ws: one.data.ws, installed: one.data.installed })}`);
+    assert(one.data.manager === false && one.data.may_write === true, `the member's standing: manager ${one.data.manager}, may_write ${one.data.may_write}`);
+    const lue = one.data.doers.find((d: any) => d.step === 'lue');
+    assert(lue?.owner === B.name && lue.kind === 'agent' && lue.consent === 'declined', `the doer of the agent step: ${short(lue)}`);
+    // Without id: the workspace's workflows, one line each.
+    const list = await callTool(s, 'aimeat_workflow_get', where);
+    assert(list.isError === false, `list refused: ${list.text}`);
+    const ids = list.data.workflows.map((w: any) => w.id).sort();
+    assert(short(ids) === short(['hyvaksynta', 'lasku', 'saapuva', 'tiliointi', 'toinen']), `the workspace's workflows: ${short(ids)}`);
+    // The owner's own consents: the agent step the member declined, and the ai step the member allowed.
+    const mine = await callTool(s, 'aimeat_workflow_consents', {});
+    assert(mine.isError === false, `consents refused: ${mine.text}`);
+    const states = mine.data.consents.filter((c: any) => c.organism === orgId && c.ws === ws)
+        .map((c: any) => `${c.workflow}/${c.step}:${c.kind}:${c.state}`).sort();
+    assert(short(states) === short(['lasku/lue:agent:declined', 'tiliointi/ehdota:ai:allowed']), `the owner's consents: ${short(states)}`);
+    assert(mine.data.count === mine.data.consents.length, `count ${mine.data.count} against ${mine.data.consents.length} entries`);
+    // A member is no manager of the workspace, so the publish is refused with the service's own code.
+    const pub = await callTool(s, 'aimeat_workflow_publish', { id: 'toinen', ...where });
+    assert(pub.isError === true && pub.offered === true && pub.text.startsWith('MANAGER_REQUIRED: '), `the member's agent published: ${pub.text}`);
+    // organism_id without ws names no workspace.
+    const half = await callTool(s, 'aimeat_workflow_get', { id: 'lasku', organism_id: orgId });
+    assert(half.isError === true && half.text.startsWith('INVALID_INPUT: '), `organism_id without ws: ${half.text}`);
 });
 
 await test('a member who left the organism does no step: it waits for another doer', async () => {

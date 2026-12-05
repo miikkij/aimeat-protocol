@@ -103,6 +103,7 @@ import { deleteRunSummary } from './run-retention.js';
 import { DEF_VERSIONS_KEEP } from './def-versions.js';
 import { logger } from '../../utils/logger.js';
 import { teamStepErrors, teamKeyErrors, personalStepErrors, type TeamWhere } from './team-rules.js';
+import { isKeyPattern } from './signal-eval.js';
 import {
   WorkflowDefInputSchema, WORKFLOW_ID_RE,
   type WorkflowDef, type WorkflowDefInput, type WorkflowStep, type WorkflowRun, type WorkflowScope, type Signal,
@@ -511,7 +512,7 @@ export async function validateWorkflow(
         success_signal: step.success_signal,
         required_to_function: step.required_to_function ?? 'none',
         when: step.when,
-        deliverableKey: own.find(k => !k.includes('*')),
+        deliverableKey: own.find(k => !isKeyPattern(k)),
       });
       const keys = [...own, ...collectSignalKeys(step.required_to_function === 'none' ? undefined : step.required_to_function), ...collectSignalKeys(step.when)];
       for (const v of collectVarRefs(keys)) {

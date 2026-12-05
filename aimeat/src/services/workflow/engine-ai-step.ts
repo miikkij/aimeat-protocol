@@ -121,8 +121,8 @@ export function dispatchAiStep(
   // A workspace workflow's ai step runs on the AI account of the member the step names, who allowed
   // it (team-doer.ts asked before this dispatch): that member's settings choose the model and that
   // member's allowance or key pays. The run itself stays with the member who published (`ownerGhii`).
-  const team = run.defSnapshot.scope;
-  const doer = doerOwnerOf(run, step);
+  const team = run.defSnapshot?.scope;
+  const doer = team ? doerOwnerOf(run, step) : undefined;
   const payerGhii = doer ? `${doer}@${deps.config.nodeId}` : ownerGhii;
   const reader = team ? systemReader(deps, payerGhii) : runReader(deps, run, ownerGhii);
   // Who the step's model calls run as: the principal the run acts for (ai-caller.ts), so the owner's

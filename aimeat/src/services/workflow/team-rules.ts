@@ -8,9 +8,10 @@
  *   with the workspace's own key root; and it starts by hand, on a schedule or when rows land in its
  *   own workspace. A personal workflow names no doer. Also the fingerprint a member's consent to a
  *   step is bound to: the parts of the step that say what is done in that member's name.
- * @structure wsKeyRoot · teamStepErrors · teamKeyErrors · personalStepErrors · consentKindOf · stepFingerprint · doerNeedsConsent
+ * @structure teamWhereOf · wsKeyRoot · teamStepErrors · teamKeyErrors · personalStepErrors · consentKindOf · stepFingerprint · doerNeedsConsent
  * @usage import { teamStepErrors, stepFingerprint } from './team-rules.js';
  * @version-history
+ *   v1.1.0 -- 2026-12-05 -- teamWhereOf: the rule that reads the two workspace ids, for the routes and the MCP tools alike.
  *   v1.0.0 -- 2026-12-05 -- Initial.
  */
 import { createHash } from 'node:crypto';
@@ -18,6 +19,19 @@ import { stableStringify } from '../../utils/stable-json.js';
 import type { WorkflowDefInput, WorkflowStep } from '../../models/workflow-schemas.js';
 
 export interface TeamWhere { organism: string; ws: string }
+
+const ID_PART = /^[A-Za-z0-9][A-Za-z0-9_-]{0,119}$/;
+
+/**
+ * The workspace a request or a tool call names: both ids, or neither (null, a personal workflow).
+ * One id without the other, or an id that is not an id, is 'invalid'. The REST routes and the MCP
+ * tools read the two values with this one rule.
+ */
+export function teamWhereOf(organism: unknown, ws: unknown): TeamWhere | null | 'invalid' {
+  if (organism === undefined && ws === undefined) return null;
+  if (typeof organism !== 'string' || typeof ws !== 'string' || !ID_PART.test(organism) || !ID_PART.test(ws)) return 'invalid';
+  return { organism, ws };
+}
 
 /** The key root of a workspace: every record of it starts with this. */
 export const wsKeyRoot = (where: TeamWhere): string => `organism.${where.organism}.w.${where.ws}.`;

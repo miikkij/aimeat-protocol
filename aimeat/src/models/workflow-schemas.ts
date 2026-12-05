@@ -343,6 +343,13 @@ export interface WorkflowScope { organism: string; ws: string; id: string; versi
 /** One line of what happened in a run of a workspace workflow, for its members to read. */
 export interface WorkflowRunEvent { at: string; what: string; step?: string; who?: string; note?: string }
 
+/** What a run's event lines have said so far: its status and, per step, the state and the two marks
+ *  a line is written for without a state change (a question moved on, why a step waits for its doer). */
+export interface WorkflowRunJournalMark {
+  status: string;
+  steps: Record<string, { state: string; human?: { escalatedAt?: string }; waitingDoer?: { reason?: string } }>;
+}
+
 export interface WorkflowStep {
   id: string;                         // stable; marks "what happened where" per run
   agent?: string | string[];         // a list = parallel fan within one step (agent steps only)
@@ -670,6 +677,8 @@ export interface WorkflowRun {
   startedBy?: string;
   /** A workspace workflow's run: what happened, oldest first, at most 200 lines (services/workflow/team-run.ts). */
   events?: WorkflowRunEvent[];
+  /** A workspace workflow's run: what the event lines have already said of the run and of each step, so the next save adds only what changed. */
+  journaled?: WorkflowRunJournalMark;
   startedAt: string;
   endedAt?: string;
 }

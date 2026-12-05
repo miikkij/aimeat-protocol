@@ -893,7 +893,7 @@ export class WorkflowEngine {
     const existing = await this.storage.getMemory(ownerGhii, key);
     const now = new Date().toISOString();
     // A workspace workflow's run: what changed since the last save becomes event lines (team-run.ts).
-    journalRun(existing?.value as WorkflowRun | undefined, run);
+    journalRun(run.journaled, run);
     await this.storage.setMemory({
       key, ownerGaii: ownerGhii, value: run,
       visibility: 'private', tags: ['workflow-run'], ttlHours: null,

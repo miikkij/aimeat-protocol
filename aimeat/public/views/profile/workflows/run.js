@@ -9,6 +9,8 @@
  * @structure renderRun
  * @usage import { renderRun } from './run.js';
  * @version-history
+ *   v1.17.1 — 2026-12-05 — A step's answer is said with the option's label, not its id.
+ *   v1.17.0 — 2026-12-05 — A workspace workflow's run: each step says who does it and, when it waits, for whom or why; the question shows only to a member it was put to; sections "What happened" and "Costs" follow the steps, with who reads the run; continue, cancel and run again show to a member who may write in the workspace. The sections are numbered as they show.
  *   v1.16.0 — 2026-12-05 — A run that ended with a failed step has the action "Continue from <step>", and the verdict says what continuing does.
  *   v1.15.0 — 2026-12-05 — A step that was not taken says why: its own condition did not hold, or the steps before it were skipped by choice.
  *   v1.14.2 — 2026-10-20 — The status chip passes the run to runWord, so a run refused in flight reads
@@ -54,6 +56,7 @@ import { WorkflowSteps } from '/components/WorkflowSteps.js';
 import { c, loc, rel, day, durationWords, stepWord, stepTone, runWord, runTone, toneStatus, statusMark, verdictOf, stepTitle, stepAgents, signalWords, renderPage, isRed } from './frame.js';
 import { questionBlock } from './cover.js';
 import { verdictTone } from './detail.js';
+import { T, doerWords, waitingDoerWhy, waitingHumanWord, secEvents, secCosts } from './team.js';
 
 export function renderRun(ctx, item, runId) {
   const run = ctx.run?.runId === runId ? ctx.run : null;
@@ -68,6 +71,13 @@ export function renderRun(ctx, item, runId) {
   const green = def.steps.filter(s => run.steps?.[s.id]?.state === 'green').length;
   const took = run.endedAt ? durationWords(new Date(run.endedAt).getTime() - new Date(run.startedAt).getTime()) : '';
   const waiting = def.steps.filter(s => run.steps?.[s.id]?.state === 'waiting-human');
+  // A workspace workflow's question is this person's to answer only when it was put to them.
+  const team = def.scope || null;
+  const mine = waiting.filter(s => { const to = run.steps[s.id].human?.to; return !to || to.includes(ctx.me); });
+  const mayAct = !team || !!ctx.team?.mayWrite;
+  // The sections are numbered as they show.
+  let shown = mine.length ? 1 : 0;
+  const n = () => String(++shown).padStart(2, '0');
   const resolvedOf = (id) => (run.resolved || []).find(r => r.stepId === id);
   const isCheck = run.mode === 'signals-only';
   const title = `${wfTitle} · ${isCheck ? c('checkWord') : c('runWord')} ${day(run.startedAt)}`;
@@ -78,16 +88,19 @@ export function renderRun(ctx, item, runId) {
     { label: c('producedChip', { n: green, total: def.steps.length }) },
     took ? { label: c('tookChip', { took }), tone: 'dim' } : null,
     isCheck ? { label: c('checkChip'), tone: 'dim' } : run.mode === 'full-sandbox' ? { label: c('sandboxRun'), tone: 'dim' } : null,
-    ...Object.entries(run.vars || {}).filter(([k]) => k !== 'run').slice(0, 3).map(([k, val]) => ({ key: k, label: `${k} = ${val}`, tone: 'dim' })),
+    // A workspace workflow's run says the row it is for and who started it; the event's other fields are in the raw data.
+    team && run.vars?.event_row_id ? { label: T('rowChip', { id: run.vars.event_row_id }) } : null,
+    team && run.startedBy ? { label: T('startedByChip', { who: run.startedBy }), tone: 'dim' } : null,
+    ...Object.entries(run.vars || {}).filter(([k]) => k !== 'run' && !(team && k.startsWith('event_'))).slice(0, 3).map(([k, val]) => ({ key: k, label: `${k} = ${val}`, tone: 'dim' })),
   ];
   // A run that ended with a failed step continues from that step: the first one in the definition's order.
   const failedStep = run.status === 'partial' && !isCheck ? def.steps.find(s => isRed(run.steps?.[s.id]?.state)) : null;
   const doors = html`
-    ${failedStep ? html`<${Loud} disabled=${ctx.cancelling} onClick=${() => ctx.handleRerun(item.def.id, run.runId, failedStep.id, stepTitle(failedStep))}>${c('rerunFrom', { step: stepTitle(failedStep) })}<//>` : null}
-    ${waiting.length ? html`<${Loud} onClick=${() => document.getElementById('wp-question')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>${c('answer')}<//>` : null}
-    ${inFlight ? html`<${Action} small tone="danger" disabled=${ctx.cancelling} onClick=${() => ctx.handleCancel(item.def.id, run.runId)}>${t('profile.workflows.cancelRun')}<//>` : null}
-    ${!inFlight && !isCheck ? html`<${Action} small onClick=${() => { ctx.pickView({ kind: 'detail', id: item.def.id }); ctx.openConfirm(item.def.id); }}>${c('runAgain')}<//>` : null}`;
-  const railGroups = [{ label: c('statesTitle'), items: ['green', 'output-red', 'input-red', 'waiting-human', 'timed-out', 'agent-offline', 'skipped', 'not-taken']
+    ${failedStep && mayAct ? html`<${Loud} disabled=${ctx.cancelling} onClick=${() => ctx.handleRerun(item.def.id, run.runId, failedStep.id, stepTitle(failedStep))}>${c('rerunFrom', { step: stepTitle(failedStep) })}<//>` : null}
+    ${mine.length ? html`<${Loud} onClick=${() => document.getElementById('wp-question')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>${c('answer')}<//>` : null}
+    ${inFlight && mayAct ? html`<${Action} small tone="danger" disabled=${ctx.cancelling} onClick=${() => ctx.handleCancel(item.def.id, run.runId)}>${t('profile.workflows.cancelRun')}<//>` : null}
+    ${!inFlight && !isCheck && mayAct ? html`<${Action} small onClick=${() => { ctx.pickView({ kind: 'detail', id: item.def.id }); ctx.openConfirm(item.def.id); }}>${c('runAgain')}<//>` : null}`;
+  const railGroups = [{ label: c('statesTitle'), items: ['green', 'output-red', 'input-red', 'waiting-human', 'timed-out', 'agent-offline', 'skipped', 'not-taken', ...(team ? ['waiting-doer'] : [])]
     .map(s => ({ key: s, plain: true, label: html`${statusMark(stepTone(s), stepWord(s))} <${Code}>${s}<//>` })) }];
 
   return renderPage(ctx, {
@@ -95,34 +108,42 @@ export function renderRun(ctx, item, runId) {
     title, marks, doors, railGroups, back,
     children: html`
       <${Box} tone=${verdictTone(v.tone)} name=${v.head}><${Note}>${v.sub}<//>${failedStep ? html`<${Note}>${c('rerunHint')}<//>` : null}<//>
-      ${waiting.length ? html`<${PageSection} id="wp-question" num="01" title=${c('secQuestion')} first>
+      ${mine.length ? html`<${PageSection} id="wp-question" num="01" title=${c('secQuestion')} first>
         ${ctx.pending.filter(p => p.runId === run.runId).map(p => questionBlock(ctx, p, false))}
         ${!ctx.pending.some(p => p.runId === run.runId) ? html`<${Note} kind="loading">${c('questionLoading')}<//>` : null}
       <//>` : null}
-      <${PageSection} id="wp-run-steps" num=${waiting.length ? '02' : '01'} title=${c('secSteps')} count=${`${def.steps.length} · ${c('secRunStepsSub')}`} first=${!waiting.length}>
+      <${PageSection} id="wp-run-steps" num=${n()} title=${c('secSteps')} count=${`${def.steps.length} · ${c('secRunStepsSub')}`} first=${!mine.length}>
         <${WorkflowSteps} steps=${def.steps.map((s, i) => {
           const rs = run.steps?.[s.id] || {};
           const r = resolvedOf(s.id);
           const tone = stepTone(rs.state);
           const agents = stepAgents(s, r);
-          const who = s.action?.kind === 'human-input' ? c('you') : agents.join(', ');
+          const who = s.by ? doerWords(ctx, s, rs) : s.action?.kind === 'human-input' ? c('you') : agents.join(', ');
           const obs = ctx.observedWords(rs.outputObserved || rs.inputObserved);
           const imgs = collectImages([rs.outputObserved, rs.inputObserved, rs.writes], s.id);
+          // An answer is said with the option's own label, as the person saw it; the id only when the option is gone.
+          const pickLabel = (id) => loc((s.action?.question?.options || []).find(o => o.id === id)?.label) || id;
+          const picked = rs.human?.answer ? (rs.human.answer.pick ? [rs.human.answer.pick] : (rs.human.answer.picks || [])).map(pickLabel).join(', ') : '';
           const why = rs.state === 'input-red' ? c('whyInput', { what: r?.required_to_function && r.required_to_function !== 'none' ? signalWords(r.required_to_function) : '' })
             : rs.state === 'output-red' ? c('whyOutput', { what: r?.success_signal ? signalWords(r.success_signal) : '' })
             : rs.state === 'not-taken' ? (r?.when && rs.whenObserved !== undefined ? c('whyNotTaken', { what: signalWords(r.when) }) : c('whyNotTakenBranch'))
             : rs.state === 'skipped' ? c(run.refusal?.stoppedBefore ? 'whySkippedStopped' : 'whySkipped') : rs.state === 'timed-out' ? c('whyTimedOut') : rs.state === 'agent-offline' ? c('whyOffline')
-            : rs.state === 'green' ? c('whyGreen', { what: r?.success_signal ? signalWords(r.success_signal) : '' }) : rs.state === 'dispatched' ? c('whyDispatched', { since: rel(rs.startedAt || run.startedAt) }) : '';
+            : rs.state === 'green' ? c('whyGreen', { what: r?.success_signal ? signalWords(r.success_signal) : '' }) : rs.state === 'dispatched' ? c('whyDispatched', { since: rel(rs.startedAt || run.startedAt) })
+            : rs.state === 'waiting-doer' ? waitingDoerWhy(ctx, rs)
+            : rs.state === 'waiting-human' && rs.human?.to ? T('whyAsked', { who: rs.human.to.join(', ') }) : '';
           return {
             key: s.id, num: String(i + 1).padStart(2, '0'), title: stepTitle(s), sub: `${s.id} · ${who}${s.offer ? ` · ${s.offer}` : ''}`,
-            lines: [why, rs.human?.answer ? c('answered', { pick: rs.human.answer.pick || (rs.human.answer.picks || []).join(', '), other: rs.human.answer.other || '', by: String(rs.human.answer.by || '').split('@')[0] }) : null],
+            lines: [why, rs.human?.answer ? c('answered', { pick: picked, other: rs.human.answer.other || '', by: String(rs.human.answer.by || '').split('@')[0] }) : null],
             extra: imgs.length ? html`<${ImageStrip} images=${imgs} />` : null,
-            state: { word: stepWord(rs.state), tone: toneStatus(tone) },
+            state: { word: rs.state === 'waiting-human' ? waitingHumanWord(ctx, rs) : stepWord(rs.state), tone: toneStatus(tone) },
             notes: [obs, rs.attempt ? c('attemptsN', { n: rs.attempt + 1 }) : null, rs.endedAt ? html`<${Mark} kind="time">${rel(rs.endedAt)}<//>` : null],
           };
         })} />
       <//>
-      <${FoldSection} clip id="wp-raw" num=${waiting.length ? '03' : '02'} title=${c('rawTitle')} sub=${c('rawSub')} open=${ctx.folds.raw} onToggle=${() => ctx.setFold('raw', !ctx.folds.raw)}>
+      ${team ? secEvents(ctx, run, n()) : null}
+      ${team && !isCheck ? secCosts(ctx, run, n()) : null}
+      ${team ? html`<${Note}>${T('whoSees', { ws: ctx.scope?.ws_name || team.ws })}<//>` : null}
+      <${FoldSection} clip id="wp-raw" num=${n()} title=${c('rawTitle')} sub=${c('rawSub')} open=${ctx.folds.raw} onToggle=${() => ctx.setFold('raw', !ctx.folds.raw)}>
         <${Code} block scroll="page">${JSON.stringify({ runId: run.runId, mode: run.mode, status: run.status, vars: run.vars, steps: run.steps, resolved: run.resolved }, null, 2)}<//>
       <//>
       <${ctx.ConfirmUI} />`,

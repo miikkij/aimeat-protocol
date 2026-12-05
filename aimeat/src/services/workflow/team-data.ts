@@ -12,6 +12,7 @@
  * @structure resolveTeamKey · buildTeamEvalCtx · writeTeamStepValue · TeamWriter
  * @usage import { buildTeamEvalCtx, writeTeamStepValue } from './team-data.js';
  * @version-history
+ *   v1.1.0 -- 2026-12-05 -- An agent that did a step writes with the caller agentSessionCaller builds, the one an MCP session of that agent gets.
  *   v1.0.0 -- 2026-12-05 -- Initial.
  */
 import type { AimeatConfig } from '../../config.js';
@@ -21,6 +22,7 @@ import { presentMemories, presentMemory } from '../classification/present-memory
 import { systemReader } from '../classification/reader.js';
 import { validateValueAgainstSchema } from '../schema-validator.js';
 import { workspaceCallerOf } from '../workspace/ops-caller.js';
+import { agentSessionCaller } from '../caller-context.js';
 import { writeWorkspaceDraftsOp, publishWorkspaceOp } from '../workspace/tool-ops.js';
 import { globToRegExp, type SignalEvalCtx } from './signal-eval.js';
 import { wsKeyRoot } from './team-rules.js';
@@ -143,8 +145,11 @@ export async function writeTeamStepValue(
   if (!at) {
     throw new StepWriteRefused('UNDECLARED_SPACE', 400, `"${w.key}" was not written: it names no record of a record space this workspace declares. A key is ${wsKeyRoot(scope)}<namespace>.<id>.`);
   }
-  const caller = workspaceCallerOf(writer.agent
-    ? { principal: writer.agent.gaii, ownerName: writer.owner, roles: ['agent'], scopes: writer.agent.scopes }
+  // An agent that did the step writes as itself, with the scopes its task ran on: the same caller
+  // an MCP session of that agent gets, from the one builder.
+  const agent = writer.agent ? agentSessionCaller(writer.agent.gaii, writer.owner, writer.agent.scopes, deps.config.nodeId, deps.storage) : null;
+  const caller = workspaceCallerOf(agent
+    ? { principal: agent.principal, ownerName: agent.owner, roles: [...agent.roles], scopes: agent.scopes }
     : { principal: `${writer.owner}@${deps.config.nodeId}`, ownerName: writer.owner, roles: ['owner'] }, deps.config);
   const draft = await writeWorkspaceDraftsOp(deps, caller, {
     organismId: scope.organism, ws: scope.ws, space: at.space, id: at.id, value: asRecordValue(w.value),

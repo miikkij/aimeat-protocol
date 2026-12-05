@@ -14,6 +14,7 @@
  *   recordsSection(ctx, num) · workspaceSection(ctx, num)
  * @usage import { docsSection, recordsSection, workspaceSection } from './cover-sections.js';
  * @version-history
+ *   v1.1.0 -- 2026-12-05 -- A workspace that holds workflows has the row "Workflows" among its own parts: how many workflows and runs, and the way to the Workflows page for this workspace.
  *   v1.0.0 -- 2026-11-27 -- Initial: documents first and by title, records one row per space, the
  *     workspace's own parts as rows that say their state (the cover in cover.js draws them).
  */
@@ -38,6 +39,7 @@ import { List, Row, Name, Desc, Who, Doors, Group, More } from '/components/List
 import { gotoEvent, ovAddNew } from './overview.js';
 import { renderSpacesAdd, renderShareTab, renderReviewTab } from './panels.js';
 import { shortActor } from './helpers.js';
+import { openTabAt } from '/views/profile/landing-page.helpers.js';
 
 const html = htm.bind(h);
 const PER_SPACE = 8;
@@ -174,6 +176,9 @@ export function workspaceSection(ctx, num) {
   const waiting = (suggestions || []).filter(s => s.status === 'pending');
   const apps = ws.apps || [];
   const spaces = (ws.manifest?.objectTypes || []).length;
+  // A workspace that holds workflows (the record space the Workflows page declares) says so here,
+  // with the way to the page where they are run, allowed and answered.
+  const workflowsOt = (ws.manifest?.objectTypes || []).find(ot => ot.namespace === 'shared.workflows') || null;
   const eventRow = (e, i) => html`
     <${FoldRow} key=${i} onClick=${() => gotoEvent(ctx, e)} num=${relTime(e.at)}
       who=${html`${shortActor(e.actor)}${e.agent ? html` · ${e.agent}` : null}`}
@@ -187,6 +192,10 @@ export function workspaceSection(ctx, num) {
       ${row(ctx, 'history', 'ws-history', t('organisms.happened'), historyState, () => html`
         ${wsEvents.length ? html`<${Folds}>${wsEvents.slice(0, 5).map(eventRow)}<//>` : html`<${Note} kind="quiet">${t('organisms.noneYet')}<//>`}
         <${Actions}><${Action} small soft onClick=${() => ctx.pickTab('activity')}>${t('organisms.ws.fullActivity', { n: wsEvents.length })}<//><//>`)}
+      ${workflowsOt ? row(ctx, 'workflows', 'ws-workflows', t('organisms.ws.row.workflows'),
+        t('organisms.ws.row.workflowsState', { n: ctx.mergedRecords(workflowsOt).length, runs: ws.row_spaces?.['workflow-run']?.rows || 0 }), () => html`
+        <${Note} kind="lead">${t('organisms.ws.row.workflowsLead')}<//>
+        <${Actions}><${Action} small onClick=${() => openTabAt(`/v1/profile?tab=workflows&org=${encodeURIComponent(orgId)}&ws=${encodeURIComponent(wsId)}`)}>${t('organisms.ws.row.workflowsOpen')}<//><//>`) : null}
       ${row(ctx, 'people', 'ws-people', t('organisms.tabPeople'), peopleWords(ctx), () => html`
         <${ParticipantsPanel} orgId=${orgId} wsId=${wsId} showToast=${showToast} />`)}
       ${row(ctx, 'review', 'ws-review', t('organisms.tabReview'),

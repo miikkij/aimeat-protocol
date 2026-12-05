@@ -36,6 +36,7 @@ import type { WorkflowDef, WorkflowRun } from '../../models/workflow-schemas.js'
 import { getRun } from './store.js';
 import { dropWaitingEvents } from './engine-coalesce.js';
 import { updateRecord, UNCHANGED } from '../record-cas.js';
+import { localAccountName } from '../../utils/gaii.js';
 
 const EVENT_INDEX_KEY = 'workflows.eventindex';
 const ECO_EVENT_INDEX_KEY = 'workflows.ecoeventindex';
@@ -274,7 +275,7 @@ export async function pendingHumanInputs(
     // A personal run's questions are its owner's. A workspace workflow's run is held by the member
     // who published and its questions are put to the members the index entry names (`asks`), so the
     // holder is listed only when the holder is one of them.
-    const me = ownerGhii.split('@')[0] ?? '';
+    const me = localAccountName(ownerGhii);
     const active = (await readActiveRuns(storage, nodeId)).filter(a => (a.asks ? a.asks.includes(me) : a.ownerGhii === ownerGhii));
     const out: PendingHumanInput[] = [];
     for (const a of active) {

@@ -74,10 +74,8 @@ export async function holdForDoer(deps: Deps, run: WorkflowRun, step: WorkflowSt
   const rs = run.steps[step.id];
   const st = await doerStanding(deps, scope, step);
   if (st.ok) {
-    if (rs.state === 'waiting-doer') {
-      rs.state = 'pending';
-      pushRunEvent(run, { at: nowIso, what: 'doer-ready', step: step.id, ...(st.owner ? { who: st.owner } : {}) });
-    }
+    // The step is ready again; the run's journal writes its line from the state change (team-run.ts).
+    if (rs.state === 'waiting-doer') rs.state = 'pending';
     delete rs.waitingDoer;
     if (st.owner) rs.doer = { owner: st.owner, ...(typeof step.agent === 'string' && !step.action ? { agent: step.agent } : {}) };
     return null;
@@ -86,7 +84,6 @@ export async function holdForDoer(deps: Deps, run: WorkflowRun, step: WorkflowSt
   if (first) {
     rs.state = 'waiting-doer';
     rs.waitingDoer = { reason: st.reason, since: nowIso, ...(st.owner ? { owner: st.owner } : {}) };
-    pushRunEvent(run, { at: nowIso, what: 'waiting-doer', step: step.id, note: st.reason, ...(st.owner ? { who: st.owner } : {}) });
   }
   return { first, reason: st.reason, ...(st.owner ? { owner: st.owner } : {}) };
 }
@@ -102,7 +99,7 @@ export async function roleHolders(storage: Storage, organism: string, role: 'adm
 
 /** Where a member opens a workspace workflow, or one run of it, on the Workflows page. */
 export function teamLink(scope: WorkflowScope, runId?: string): string {
-  return `/v1/profile?tab=workflows&organism=${encodeURIComponent(scope.organism)}&ws=${encodeURIComponent(scope.ws)}&id=${encodeURIComponent(scope.id)}`
+  return `/v1/profile?tab=workflows&org=${encodeURIComponent(scope.organism)}&ws=${encodeURIComponent(scope.ws)}&workflow=${encodeURIComponent(scope.id)}`
     + (runId ? `&run=${encodeURIComponent(runId)}` : '');
 }
 
@@ -144,7 +141,6 @@ export async function tellAskees(
   if (!scope) return;
   const name = locOf(run.defSnapshot.title) || scope.id;
   const options = human.question.options.map(o => o.label).join(' / ');
-  pushRunEvent(run, { what: why, step: step.id, who: names.join(', ') });
   for (const owner of names) {
     try {
       await notify(storage, `${owner}@${nodeId}`, {

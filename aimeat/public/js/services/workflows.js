@@ -5,9 +5,13 @@
  * @description Frontend API service for Agent Workflows (Profile › Workflows tab). Wraps the
  *   /v1/workflows endpoints (list / get / blueprint / runs / run / health / preflight / pending
  *   inputs / answer) and the three workflow prompts. All functions return the AIMEAT envelope;
- *   callers read `res.data`.
+ *   callers read `res.data`. The page looks at the person's own workflows or at one workspace's:
+ *   `setScope` says which, and every per-workflow call then names that workspace to the route. A
+ *   call that is about one known workspace (a question from another workspace, a consent) takes it
+ *   as its own last argument.
  * @usage import { listWorkflows, getBlueprint, runWorkflow, preflight } from '/js/services/workflows.js';
  * @version-history
+ *   v1.5.0 -- 2026-12-05 -- Workspace workflows: setScope and scopeOf (the workspace every call names), publishWorkflow, listWorkspaces, listConsents and setConsent; answerStep, getRun and cancelRun take the workspace a waiting question came from.
  *   v1.4.0 -- 2026-12-05 -- listVersions and restoreVersion: the kept versions of a definition and the restore of one.
  *   v1.3.0 -- 2026-12-05 -- runHistory and foldHistory: the summary lines of folded runs and the owner's own fold.
  *   v1.2.0 -- 2026-12-05 -- rerunStep: continue a partial run from the step that failed.
@@ -19,13 +23,37 @@ import { apiGet, apiPost, apiPut, apiDelete } from '/js/api.js';
 
 const enc = encodeURIComponent;
 
-/** Create/update a workflow definition (PUT /v1/workflows/:id). Returns the envelope. */
-export async function putWorkflow(id, def) {
-  return apiPut(`/v1/workflows/${enc(id)}`, def);
+/** The workspace the page looks at: { organism, ws }, or null for the person's own workflows. */
+let scope = null;
+
+/** Choose what every following call is about: one workspace's workflows, or (null) the person's own. */
+export function setScope(where) {
+  scope = where?.organism && where?.ws ? { organism: where.organism, ws: where.ws } : null;
+}
+export const scopeOf = () => scope;
+
+/**
+ * A workflow route's address. `where` undefined takes the page's scope; a workspace names that one;
+ * null is the person's own workflow whatever the page looks at.
+ */
+function at(path, where) {
+  const w = where === undefined ? scope : where;
+  if (!w?.organism || !w?.ws) return path;
+  return `${path}${path.includes('?') ? '&' : '?'}organism=${enc(w.organism)}&ws=${enc(w.ws)}`;
+}
+
+/** Create/update a workflow definition (PUT /v1/workflows/:id). In a workspace this saves a draft. */
+export async function putWorkflow(id, def, where) {
+  return apiPut(at(`/v1/workflows/${enc(id)}`, where), def);
 }
 
 export async function deleteWorkflow(id) {
-  return apiDelete(`/v1/workflows/${enc(id)}`);
+  return apiDelete(at(`/v1/workflows/${enc(id)}`));
+}
+
+/** Publish a workspace workflow's draft and take the published version into use: { id, version, holder, consents }. */
+export async function publishWorkflow(id, where) {
+  return apiPost(at(`/v1/workflows/${enc(id)}/publish`, where), {});
 }
 
 /** Read one agent's published offers (to pick a workflow-compatible offer in the form). */
@@ -34,23 +62,29 @@ export async function getAgentOffers(agentName) {
 }
 
 /** List the owner's workflow definitions: { workflows, count }. opts.include='health' attaches each
- *  workflow's run-health inline (avoids a per-workflow getHealth fan-out in the list view). */
+ *  workflow's run-health inline (avoids a per-workflow getHealth fan-out in the list view). In a
+ *  workspace the answer is { workflows: [{ id, def, installed, draft, lastRun }], manager, may_write }. */
 export async function listWorkflows(opts = {}) {
-  return apiGet(`/v1/workflows${opts.include ? `?include=${enc(opts.include)}` : ''}`);
+  return apiGet(at(`/v1/workflows${opts.include ? `?include=${enc(opts.include)}` : ''}`));
 }
 
 export async function getWorkflow(id) {
-  return apiGet(`/v1/workflows/${enc(id)}`);
+  return apiGet(at(`/v1/workflows/${enc(id)}`));
+}
+
+/** The person's workspaces that hold a workflow or a draft of one: { workspaces: [{ organism, organism_name, ws, ws_name, workflows, drafts, manager }] }. */
+export async function listWorkspaces() {
+  return apiGet('/v1/workflows/workspaces');
 }
 
 /** Derived structural graph: { workflowId, nodes, edges }. */
 export async function getBlueprint(id) {
-  return apiGet(`/v1/workflows/${enc(id)}/blueprint`);
+  return apiGet(at(`/v1/workflows/${enc(id)}/blueprint`));
 }
 
 /** Run-health trend over recent runs: { sample, lastStatus, steps:[{stepId,green,red}] , … }. */
 export async function getHealth(id) {
-  return apiGet(`/v1/workflows/${enc(id)}/health`);
+  return apiGet(at(`/v1/workflows/${enc(id)}/health`));
 }
 
 /**
@@ -65,11 +99,11 @@ export async function listRuns(id, opts = {}) {
   if (opts.checks === 'include') q.set('include', 'checks');
   if (opts.limit) q.set('limit', String(opts.limit));
   const qs = q.toString();
-  return apiGet(`/v1/workflows/${enc(id)}/runs${qs ? '?' + qs : ''}`);
+  return apiGet(at(`/v1/workflows/${enc(id)}/runs${qs ? '?' + qs : ''}`));
 }
 
-export async function getRun(id, runId) {
-  return apiGet(`/v1/workflows/${enc(id)}/runs/${enc(runId)}`);
+export async function getRun(id, runId, where) {
+  return apiGet(at(`/v1/workflows/${enc(id)}/runs/${enc(runId)}`, where));
 }
 
 /**
@@ -80,7 +114,7 @@ export async function getRun(id, runId) {
  * @param {{ sandbox?: boolean }} [opts]
  */
 export async function runWorkflow(id, mode, vars, opts = {}) {
-  return apiPost(`/v1/workflows/${enc(id)}/run`, {
+  return apiPost(at(`/v1/workflows/${enc(id)}/run`), {
     mode,
     ...(mode === 'full' && opts.sandbox ? { target: 'sandbox' } : {}),
     ...(vars ? { vars } : {}),
@@ -89,47 +123,57 @@ export async function runWorkflow(id, mode, vars, opts = {}) {
 
 /** What a run would do now: agents, steps already satisfied, the longest timeout chain, the last run, vars. */
 export async function preflight(id) {
-  return apiGet(`/v1/workflows/${enc(id)}/preflight`);
+  return apiGet(at(`/v1/workflows/${enc(id)}/preflight`));
 }
 
 /** Cancel an in-flight run (stuck / gone wrong). */
-export async function cancelRun(id, runId) {
-  return apiPost(`/v1/workflows/${enc(id)}/runs/${enc(runId)}/cancel`, {});
+export async function cancelRun(id, runId, where) {
+  return apiPost(at(`/v1/workflows/${enc(id)}/runs/${enc(runId)}/cancel`, where), {});
 }
 
 /** Continue a run that ended partial from the step that failed: { runId, stepId, reset }. */
 export async function rerunStep(id, runId, stepId) {
-  return apiPost(`/v1/workflows/${enc(id)}/runs/${enc(runId)}/steps/${enc(stepId)}/rerun`, {});
+  return apiPost(at(`/v1/workflows/${enc(id)}/runs/${enc(runId)}/steps/${enc(stepId)}/rerun`), {});
 }
 
 /** The current version of a definition and the kept earlier ones, newest first, each with what it changed: { current, kept, keeps, versions }. */
 export async function listVersions(id) {
-  return apiGet(`/v1/workflows/${enc(id)}/versions`);
+  return apiGet(at(`/v1/workflows/${enc(id)}/versions`));
 }
 
 /** Save an earlier version again as the newest one: the saved definition with `version` and `restored_from`. */
 export async function restoreVersion(id, version) {
-  return apiPost(`/v1/workflows/${enc(id)}/versions/${enc(String(version))}/restore`, {});
+  return apiPost(at(`/v1/workflows/${enc(id)}/versions/${enc(String(version))}/restore`), {});
 }
 
 /** The summary lines of a workflow's folded runs, what it keeps, and how many stored runs could be folded: { runs, count, folded, foldable, keeps }. */
 export async function runHistory(id) {
-  return apiGet(`/v1/workflows/${enc(id)}/history`);
+  return apiGet(at(`/v1/workflows/${enc(id)}/history`));
 }
 
 /** Fold every stored run the workflow no longer keeps whole into a summary line: { folded, dropped }. */
 export async function foldHistory(id) {
-  return apiPost(`/v1/workflows/${enc(id)}/history/fold`, {});
+  return apiPost(at(`/v1/workflows/${enc(id)}/history/fold`), {});
 }
 
-/** Every step across the owner's active runs that waits for a person: { inputs, count }. */
+/** Every step that waits for this person, their own workflows' and the workspace workflows' alike: { inputs, count }. */
 export async function pendingInputs() {
   return apiGet('/v1/workflows/pending-inputs');
 }
 
-/** Answer a waiting step: { picks: string[], other?: string }. */
-export async function answerStep(id, runId, stepId, answer) {
-  return apiPost(`/v1/workflows/${enc(id)}/runs/${enc(runId)}/steps/${enc(stepId)}/answer`, answer);
+/** Answer a waiting step: { picks: string[], other?: string }. `where` is the question's own workspace. */
+export async function answerStep(id, runId, stepId, answer, where) {
+  return apiPost(at(`/v1/workflows/${enc(id)}/runs/${enc(runId)}/steps/${enc(stepId)}/answer`, where), answer);
+}
+
+/** The steps of workspace workflows this person allowed, was asked to allow, declined or took back: { consents, count }. */
+export async function listConsents() {
+  return apiGet('/v1/workflows/consents');
+}
+
+/** Allow, decline or take back the consent to a step given to this person: { step, state, expires }. */
+export async function setConsent(where, id, stepId, decision, days) {
+  return apiPost(at(`/v1/workflows/${enc(id)}/steps/${enc(stepId)}/consent`, where), { decision, ...(days ? { days } : {}) });
 }
 
 /**

@@ -3,10 +3,14 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description Agent-workflow tools for the shell / local-call dispatch: save, get, run, answer a
- *   waiting human-input step, and list what is waiting.
+ *   waiting human-input step, and list what is waiting; for a workspace workflow also publish and the
+ *   member's consent to a step.
  * @structure workflowTools[] -- the shell handler table, registered by tool-call.ts
  * @usage import { workflowTools } from './tool-call-defs-workflows.js';
  * @version-history
+ *   2026-12-05 -- Every workflow tool forwards organism_id and ws as `organism=&ws=` on the REST route it
+ *     calls, which makes the call about that workspace's workflow. New proxies: aimeat_workflow_publish,
+ *     aimeat_workflow_consents and aimeat_workflow_consent_set.
  *   2026-12-05 -- aimeat_workflow_save forwards expected_version; aimeat_workflow_get answers version and
  *     health; nine new tools, each a proxy over one REST route: aimeat_workflow_run_get, _versions,
  *     _restore, _history, _fold, _preflight, _cancel, _rerun and _delete.
@@ -46,11 +50,41 @@ function requiredNumber(input: JsonObject, key: string): number {
     return n;
 }
 
-/** `?expected_version=N` for a save that names the version it read; empty when the caller gave none. */
-function expectedVersionQuery(input: JsonObject): string {
+/** `expected_version=N` for a save that names the version it read; nothing when the caller gave none. */
+function expectedVersionParam(input: JsonObject): string[] {
     const v = optionalNumber(input, 'expected_version');
-    return v === undefined ? '' : `?expected_version=${encodeURIComponent(String(v))}`;
+    return v === undefined ? [] : [`expected_version=${encodeURIComponent(String(v))}`];
 }
+
+/**
+ * `organism=` and `ws=` for a call about a workspace workflow, each as the caller gave it. The route
+ * decides: both name the workspace's workflow, one without the other is its INVALID_INPUT.
+ */
+function workspaceParams(input: JsonObject): string[] {
+    const organism = optionalString(input, 'organism_id');
+    const ws = optionalString(input, 'ws');
+    return [
+        ...(organism === undefined ? [] : [`organism=${encodeURIComponent(organism)}`]),
+        ...(ws === undefined ? [] : [`ws=${encodeURIComponent(ws)}`]),
+    ];
+}
+
+/**
+ * `?…` with a route's own query parameters and the caller's workspace parameters, or '' when there
+ * are none. It goes at the end of a template literal path, never around one: the field-reach gate
+ * reads the request path from the literal (scripts/inventory/codeql/field-reach-facts.ql pathPattern),
+ * and a path built by a function call is one it cannot see.
+ */
+const query = (input: JsonObject, own: string[] = []): string => {
+    const all = [...own, ...workspaceParams(input)];
+    return all.length ? `?${all.join('&')}` : '';
+};
+
+/** The two input fields every workflow tool takes, published on the catalog entry as well. */
+const WORKSPACE_INPUT = {
+    organism_id: { type: 'string', description: 'With ws: the organism whose workspace holds the workflow. Leave both out for a workflow of your own.' },
+    ws: { type: 'string', description: 'With organism_id: the workspace that holds the workflow. Both or neither.' },
+} as const;
 
 export const workflowTools: ConnectCliToolDefinition[] = [
     // ── Agent Workflows (shell-callable parity with the MCP + connector surfaces) ──
@@ -61,28 +95,36 @@ export const workflowTools: ConnectCliToolDefinition[] = [
             id: { type: 'string', required: true, description: 'Workflow id (lowercase slug); existing id = update.' },
             definition: { type: 'object', required: true, description: 'The workflow descriptor.' },
             expected_version: { type: 'number', description: 'The version you read (aimeat_workflow_get answers it as `version`). Given, the save lands only on that version; 0 means it must not exist yet.' },
+            ...WORKSPACE_INPUT,
         },
         // Propose-then-confirm is the node MCP's operator flow, and PUT /v1/workflows/:id takes the
         // definition as its whole body with no field for either. Refused by name rather than dropped,
         // so a caller asking for a proposal is never told a direct save happened (secaudit 2026-10
-        // follow-up, Part B).
-        handler: ({ client }, input) => input.propose !== undefined || input.confirm_token !== undefined
-            ? Promise.resolve({ ok: false as const, error: { code: 'NOT_ON_THIS_SURFACE', message: 'propose and confirm_token run on the node\'s own MCP (the operator\'s propose-then-confirm flow). Here a workflow is saved directly: call again with id and definition only.' } })
-            : client.put(`/v1/workflows/${encodeURIComponent(requiredString(input, 'id'))}${expectedVersionQuery(input)}`, requiredRecord(input, 'definition')),
+        // follow-up, Part B). A workspace workflow's draft save reads no expected_version either, so
+        // the node MCP refuses the pair and this proxy does the same rather than send what is ignored.
+        handler: ({ client }, input) => {
+            if (input.propose !== undefined || input.confirm_token !== undefined) {
+                return Promise.resolve({ ok: false as const, error: { code: 'NOT_ON_THIS_SURFACE', message: 'propose and confirm_token run on the node\'s own MCP (the operator\'s propose-then-confirm flow). Here a workflow is saved directly: call again with id and definition only.' } });
+            }
+            if (workspaceParams(input).length && input.expected_version !== undefined) {
+                return Promise.resolve({ ok: false as const, error: { code: 'INVALID_INPUT', message: 'expected_version is for a workflow of your own. A workspace workflow is saved as a draft with id and definition, and a manager of the workspace publishes it.' } });
+            }
+            return client.put(`/v1/workflows/${encodeURIComponent(requiredString(input, 'id'))}${query(input, expectedVersionParam(input))}`, requiredRecord(input, 'definition'));
+        },
     },
     {
         name: 'aimeat_workflow_get',
-        description: 'Inspect workflows. Omit id to list; pass an id for its definition (with `version`) + derived blueprint + recent runs + health.',
-        input: { id: { type: 'string', description: 'Omit to list; pass for one workflow.' } },
+        description: 'Inspect workflows. Omit id to list; pass an id for its definition (with `version`) + derived blueprint + recent runs + health. organism_id and ws read a workspace\'s workflows instead.',
+        input: { id: { type: 'string', description: 'Omit to list; pass for one workflow.' }, ...WORKSPACE_INPUT },
         handler: async ({ client }, input) => {
             const id = optionalString(input, 'id');
-            if (!id) return client.get('/v1/workflows');
+            if (!id) return client.get(`/v1/workflows${query(input)}`);
             const enc = encodeURIComponent(id);
             const [def, bp, runs, health] = await Promise.all([
-                client.get(`/v1/workflows/${enc}`),
-                client.get(`/v1/workflows/${enc}/blueprint`),
-                client.get(`/v1/workflows/${enc}/runs`),
-                client.get(`/v1/workflows/${enc}/health`),
+                client.get(`/v1/workflows/${enc}${query(input)}`),
+                client.get(`/v1/workflows/${enc}/blueprint${query(input)}`),
+                client.get(`/v1/workflows/${enc}/runs${query(input)}`),
+                client.get(`/v1/workflows/${enc}/health${query(input)}`),
             ]);
             const recentRuns = (((runs.data as { runs?: unknown[] } | undefined)?.runs) ?? []).slice(0, 5);
             const version = (def.data as { version?: number } | undefined)?.version;
@@ -101,11 +143,12 @@ export const workflowTools: ConnectCliToolDefinition[] = [
             mode: { type: 'string', required: true, description: 'signals-only | full' },
             vars: { type: 'object', description: 'The run\'s input, as { varName: value } over the vars the workflow declares. A workflow that takes input is a constant without this.' },
             target: { type: 'string', description: 'With mode="full": "sandbox" writes every key behind a per-run prefix. Default "live".' },
+            ...WORKSPACE_INPUT,
         },
         handler: ({ client }, input) => {
             const vars = optionalRecord(input, 'vars');
             const target = optionalString(input, 'target');
-            return client.post(`/v1/workflows/${encodeURIComponent(requiredString(input, 'id'))}/run`, {
+            return client.post(`/v1/workflows/${encodeURIComponent(requiredString(input, 'id'))}/run${query(input)}`, {
                 mode: requiredString(input, 'mode'),
                 ...(vars ? { vars } : {}),
                 ...(target ? { target } : {}),
@@ -123,6 +166,7 @@ export const workflowTools: ConnectCliToolDefinition[] = [
             step_id: { type: 'string', required: true, description: 'The paused step id awaiting input.' },
             picks: { type: 'array', description: 'Option ids from the pinned question (may be empty when answering with `other` alone).' },
             other: { type: 'string', description: 'Free-text answer; only when the question allows it.' },
+            ...WORKSPACE_INPUT,
         },
         // NOT A DROPPED PARAMETER — A BROKEN TOOL. The route reads { picks, other } and this door
         // sent { answer: {...} }, so every human-input answer from /local/call was accepted as an
@@ -139,7 +183,7 @@ export const workflowTools: ConnectCliToolDefinition[] = [
             const body: JsonObject = { picks };
             if (other !== undefined) body.other = other;
             return client.post(
-                `/v1/workflows/${encodeURIComponent(workflowId)}/runs/${encodeURIComponent(requiredString(input, 'run_id'))}/steps/${encodeURIComponent(requiredString(input, 'step_id'))}/answer`,
+                `/v1/workflows/${encodeURIComponent(workflowId)}/runs/${encodeURIComponent(requiredString(input, 'run_id'))}/steps/${encodeURIComponent(requiredString(input, 'step_id'))}/answer${query(input)}`,
                 body,
             );
         },
@@ -152,8 +196,9 @@ export const workflowTools: ConnectCliToolDefinition[] = [
         input: {
             id: { type: 'string', required: true, description: 'The workflow id.' },
             run_id: { type: 'string', required: true, description: 'The run id.' },
+            ...WORKSPACE_INPUT,
         },
-        handler: ({ client }, input) => client.get(`/v1/workflows/${wfId(input)}/runs/${encodeURIComponent(requiredString(input, 'run_id'))}`),
+        handler: ({ client }, input) => client.get(`/v1/workflows/${wfId(input)}/runs/${encodeURIComponent(requiredString(input, 'run_id'))}${query(input)}`),
     },
     {
         // → GET /v1/workflows/:id/versions (?version=N adds that version's definition)
@@ -162,10 +207,11 @@ export const workflowTools: ConnectCliToolDefinition[] = [
         input: {
             id: { type: 'string', required: true, description: 'The workflow id.' },
             version: { type: 'number', description: 'A kept version whose whole definition to add to the answer.' },
+            ...WORKSPACE_INPUT,
         },
         handler: ({ client }, input) => {
             const version = optionalNumber(input, 'version');
-            return client.get(`/v1/workflows/${wfId(input)}/versions${version === undefined ? '' : `?version=${encodeURIComponent(String(version))}`}`);
+            return client.get(`/v1/workflows/${wfId(input)}/versions${query(input, version === undefined ? [] : [`version=${encodeURIComponent(String(version))}`])}`);
         },
     },
     {
@@ -175,29 +221,30 @@ export const workflowTools: ConnectCliToolDefinition[] = [
         input: {
             id: { type: 'string', required: true, description: 'The workflow id.' },
             version: { type: 'number', required: true, description: 'The kept version to save again.' },
+            ...WORKSPACE_INPUT,
         },
-        handler: ({ client }, input) => client.post(`/v1/workflows/${wfId(input)}/versions/${encodeURIComponent(String(requiredNumber(input, 'version')))}/restore`, {}),
+        handler: ({ client }, input) => client.post(`/v1/workflows/${wfId(input)}/versions/${encodeURIComponent(String(requiredNumber(input, 'version')))}/restore${query(input)}`, {}),
     },
     {
         // → GET /v1/workflows/:id/history
         name: 'aimeat_workflow_history',
         description: 'The summary lines of a workflow\'s older runs, what it keeps, and how many stored runs a fold would take now (foldable).',
-        input: { id: { type: 'string', required: true, description: 'The workflow id.' } },
-        handler: ({ client }, input) => client.get(`/v1/workflows/${wfId(input)}/history`),
+        input: { id: { type: 'string', required: true, description: 'The workflow id.' }, ...WORKSPACE_INPUT },
+        handler: ({ client }, input) => client.get(`/v1/workflows/${wfId(input)}/history${query(input)}`),
     },
     {
         // → POST /v1/workflows/:id/history/fold
         name: 'aimeat_workflow_fold',
         description: 'Fold every stored run a workflow no longer keeps whole into a summary line and delete the run records. Cannot be undone.',
-        input: { id: { type: 'string', required: true, description: 'The workflow id.' } },
-        handler: ({ client }, input) => client.post(`/v1/workflows/${wfId(input)}/history/fold`, {}),
+        input: { id: { type: 'string', required: true, description: 'The workflow id.' }, ...WORKSPACE_INPUT },
+        handler: ({ client }, input) => client.post(`/v1/workflows/${wfId(input)}/history/fold${query(input)}`, {}),
     },
     {
         // → GET /v1/workflows/:id/preflight
         name: 'aimeat_workflow_preflight',
         description: 'What a run of this workflow would do if it started now, without starting anything.',
-        input: { id: { type: 'string', required: true, description: 'The workflow id.' } },
-        handler: ({ client }, input) => client.get(`/v1/workflows/${wfId(input)}/preflight`),
+        input: { id: { type: 'string', required: true, description: 'The workflow id.' }, ...WORKSPACE_INPUT },
+        handler: ({ client }, input) => client.get(`/v1/workflows/${wfId(input)}/preflight${query(input)}`),
     },
     {
         // → POST /v1/workflows/:id/runs/:runId/cancel
@@ -206,8 +253,9 @@ export const workflowTools: ConnectCliToolDefinition[] = [
         input: {
             id: { type: 'string', required: true, description: 'The workflow id.' },
             run_id: { type: 'string', required: true, description: 'The run to stop.' },
+            ...WORKSPACE_INPUT,
         },
-        handler: ({ client }, input) => client.post(`/v1/workflows/${wfId(input)}/runs/${encodeURIComponent(requiredString(input, 'run_id'))}/cancel`, {}),
+        handler: ({ client }, input) => client.post(`/v1/workflows/${wfId(input)}/runs/${encodeURIComponent(requiredString(input, 'run_id'))}/cancel${query(input)}`, {}),
     },
     {
         // → POST /v1/workflows/:id/runs/:runId/steps/:stepId/rerun
@@ -217,9 +265,10 @@ export const workflowTools: ConnectCliToolDefinition[] = [
             id: { type: 'string', required: true, description: 'The workflow id.' },
             run_id: { type: 'string', required: true, description: 'The run that ended partial.' },
             step_id: { type: 'string', required: true, description: 'The step that failed.' },
+            ...WORKSPACE_INPUT,
         },
         handler: ({ client }, input) => client.post(
-            `/v1/workflows/${wfId(input)}/runs/${encodeURIComponent(requiredString(input, 'run_id'))}/steps/${encodeURIComponent(requiredString(input, 'step_id'))}/rerun`, {}),
+            `/v1/workflows/${wfId(input)}/runs/${encodeURIComponent(requiredString(input, 'run_id'))}/steps/${encodeURIComponent(requiredString(input, 'step_id'))}/rerun${query(input)}`, {}),
     },
     {
         // → DELETE /v1/workflows/:id (?with_runs=true removes its runs and their summary lines)
@@ -228,17 +277,58 @@ export const workflowTools: ConnectCliToolDefinition[] = [
         input: {
             id: { type: 'string', required: true, description: 'The workflow id.' },
             with_runs: { type: 'boolean', description: 'Remove the workflow\'s runs and their summary lines too. Default false.' },
+            ...WORKSPACE_INPUT,
         },
         handler: ({ client }, input) => {
             const withRuns = optionalBoolean(input, 'with_runs');
-            return client.delete(`/v1/workflows/${wfId(input)}${withRuns === undefined ? '' : `?with_runs=${withRuns ? 'true' : 'false'}`}`);
+            return client.delete(`/v1/workflows/${wfId(input)}${query(input, withRuns === undefined ? [] : [`with_runs=${withRuns ? 'true' : 'false'}`])}`);
         },
     },
     {
         // → GET /v1/workflows/pending-inputs — every run of the caller's workflows awaiting human input.
         name: 'aimeat_workflow_pending_inputs',
+        // Workspace questions put to the caller are in the same list, each with its `organism` and `ws`.
         description: 'List workflow runs paused awaiting human input (answer them with aimeat_workflow_answer).',
         input: {},
         handler: ({ client }) => client.get('/v1/workflows/pending-inputs'),
+    },
+    // ── Workspace workflows only ──
+    {
+        // → POST /v1/workflows/:id/publish?organism=&ws=
+        name: 'aimeat_workflow_publish',
+        description: 'Publish a workspace workflow\'s draft so it runs. A manager of the workspace does this; each step given to another member then waits for that member\'s consent.',
+        input: {
+            id: { type: 'string', required: true, description: 'The workflow id in its workspace.' },
+            organism_id: { type: 'string', required: true, description: 'The organism whose workspace holds the workflow.' },
+            ws: { type: 'string', required: true, description: 'The workspace that holds the workflow.' },
+        },
+        handler: ({ client }, input) => client.post(`/v1/workflows/${wfId(input)}/publish${query(input)}`, {}),
+    },
+    {
+        // → GET /v1/workflows/consents
+        name: 'aimeat_workflow_consents',
+        description: 'The steps of workspace workflows given to the owner, and where the owner\'s consent to each stands.',
+        input: {},
+        handler: ({ client }) => client.get('/v1/workflows/consents'),
+    },
+    {
+        // → POST /v1/workflows/:id/steps/:stepId/consent?organism=&ws=
+        name: 'aimeat_workflow_consent_set',
+        description: 'Allow, decline or take back the owner\'s consent to one step of a workspace workflow given to them.',
+        input: {
+            id: { type: 'string', required: true, description: 'The workflow id in its workspace.' },
+            step_id: { type: 'string', required: true, description: 'The step given to the owner.' },
+            organism_id: { type: 'string', required: true, description: 'The organism whose workspace holds the workflow.' },
+            ws: { type: 'string', required: true, description: 'The workspace that holds the workflow.' },
+            decision: { type: 'string', required: true, description: 'allow | decline | withdraw' },
+            days: { type: 'number', description: 'With allow: the consent ends after this many days.' },
+        },
+        handler: ({ client }, input) => {
+            const days = optionalNumber(input, 'days');
+            return client.post(`/v1/workflows/${wfId(input)}/steps/${encodeURIComponent(requiredString(input, 'step_id'))}/consent${query(input)}`, {
+                decision: requiredString(input, 'decision'),
+                ...(days === undefined ? {} : { days }),
+            });
+        },
     },
 ];

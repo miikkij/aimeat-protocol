@@ -10,6 +10,8 @@
  * @structure WorkflowsTab (default) — state, loads, handlers, the ctx bag, render
  * @usage Registered in profile.js TABS as { id:'workflows', component: WorkflowsTab }.
  * @version-history
+ *   v2.7.1 -- 2026-12-05 -- A run starts with the values the person wrote for the workflow's own variables in the confirmation (setConfirmVar). The detail of a workspace workflow that is only a draft no longer asks for runs, versions, history or a blueprint, which answered 404.
+ *   v2.7.0 -- 2026-12-05 -- Workspace workflows: the page lists the person's own workflows or one workspace's (pickScope; the service names that workspace to every route), opens a link that names a workspace, loads who does each step and the organism's members, publishes a draft after a confirmation (handlePublish), and takes a member's allow, decline or withdraw of a step (handleConsent). A waiting question is answered, opened and cancelled in its own workspace.
  *   v2.6.0 -- 2026-12-05 -- The detail loads the definition's kept versions; handleRestore saves an earlier version again as the newest after a confirmation.
  *   v2.5.0 -- 2026-12-05 -- The detail loads the workflow's run history (the summary lines of folded runs); handleFold folds the older runs after a confirmation that names the count.
  *   v2.4.0 -- 2026-12-05 -- handleRerun: a partial run continues from the step that failed, after a confirmation that says what runs again.
@@ -38,13 +40,18 @@ import { copyToClipboard } from '/js/utils.js';
 import { useConfirm } from '/components/Modal.js';
 import { listAgents } from '/js/services/agents.js';
 import * as wf from '/js/services/workflows.js';
+import { listMembers } from '/js/services/organisms.js';
+import { getSession } from '/js/services/auth.js';
 import { swallowed } from '/js/swallowed.js';
 import { useOpenItem } from '/js/open-item.js';
 import { useLoadState } from '/js/load-state.js';
-import { c, loc, observedWords } from './workflows/frame.js';
+import { c, loc, observedWords, setMe } from './workflows/frame.js';
 import { renderWorkflowsView } from './workflows/cover.js';
 import { formOf, defOf, blankStep } from './workflows/form.js';
 import { refusalMessage } from '/js/refusal-words.js';
+
+/** Two choices of list are the same: both the person's own, or the same workspace. */
+const sameScope = (a, b) => (!a && !b) || (!!a && !!b && a.organism === b.organism && a.ws === b.ws);
 
 export default function WorkflowsTab({ showToast }) {
   const { confirm, ConfirmUI } = useConfirm();
@@ -80,6 +87,13 @@ export default function WorkflowsTab({ showToast }) {
   const [offersByAgent, setOffersByAgent] = useState({});
   const [saving, setSaving] = useState(false);
   const [saveErrors, setSaveErrors] = useState([]);
+  // What the page lists: the person's own workflows (null), or one workspace's. The service holds
+  // the same choice, so every per-workflow call names that workspace to the route.
+  const [scope, setScopeState] = useState(null);
+  const [spaces, setSpaces] = useState([]);        // the person's workspaces that hold a workflow or a draft
+  const [consents, setConsents] = useState([]);    // steps of workspace workflows given to this person
+  const [team, setTeam] = useState(null);          // in a workspace: { manager, mayWrite, members }
+  const me = getSession()?.owner || '';
 
   const itemById = useCallback((id) => items.find(i => i.def.id === id), [items]);
   const fail = (e, fallback) => showToast?.(refusalMessage(e, fallback || t('profile.error')), true);
@@ -87,14 +101,39 @@ export default function WorkflowsTab({ showToast }) {
   const loadAll = useCallback(async ({ showSpinner = true } = {}) => {
     if (showSpinner) setLoading(true);
     try {
-      const [res, pend] = await Promise.all([wf.listWorkflows({ include: 'health' }), wf.pendingInputs().catch(err => { swallowed('workflows-tab: pending', err); return null; })]);
+      const where = wf.scopeOf();
+      const [res, pend, sp, cons] = await Promise.all([
+        wf.listWorkflows(where ? {} : { include: 'health' }),
+        wf.pendingInputs().catch(err => { swallowed('workflows-tab: pending', err); return null; }),
+        wf.listWorkspaces().catch(err => { swallowed('workflows-tab: workspaces', err); return null; }),
+        wf.listConsents().catch(err => { swallowed('workflows-tab: consents', err); return null; }),
+      ]);
+      // The person chose another list while this one loaded: its answer belongs to no list now. A
+      // workspace's workflow and a personal one may share an id, so a late answer must not land.
+      if (!sameScope(where, wf.scopeOf())) return;
       const defs = res?.data?.workflows || [];
       const inputs = pend?.data?.inputs || [];
       setPending(inputs);
+      setSpaces(sp?.data?.workspaces || []);
+      setConsents(cons?.data?.consents || []);
+      // A workspace's list comes with each workflow's last run, and with what is installed and what
+      // is a draft; a workflow that is only a draft shows the draft's definition.
+      if (where) {
+        setTeam(prev => ({ members: prev?.members || [], manager: !!res?.data?.manager, mayWrite: !!res?.data?.may_write }));
+        setItems(defs.map((v) => ({
+          def: v.def || { title: v.id, description: '', trigger: { kind: 'manual' }, vars: [], steps: [], ...(v.draft?.def || {}), id: v.id },
+          health: null, lastRun: v.lastRun || null,
+          waiting: inputs.some(p => p.workflowId === v.id && p.organism === where.organism && p.ws === where.ws),
+          team: { installed: v.installed || null, draft: v.draft || null, publishedVersion: v.published_version ?? null, draftOnly: !v.def },
+        })));
+        itemsLoadOk();
+        return;
+      }
+      setTeam(null);
       const withLast = await Promise.all(defs.map(async (w) => {
         const { health = null, ...def } = w;
         const last = await wf.listRuns(def.id, { limit: 1 }).catch(err => { swallowed('workflows-tab: last run', err); return null; });
-        return { def, health, lastRun: last?.data?.runs?.[0] || null, waiting: inputs.some(p => p.workflowId === def.id) };
+        return { def, health, lastRun: last?.data?.runs?.[0] || null, waiting: inputs.some(p => p.workflowId === def.id && !p.organism) };
       }));
       setItems(withLast);
       itemsLoadOk();
@@ -105,14 +144,25 @@ export default function WorkflowsTab({ showToast }) {
   const loadDetail = useCallback(async (id) => {
     setDetailLoading(true);
     try {
-      const [runsRes, checksRes, bp, hist, vers] = await Promise.all([
-        wf.listRuns(id, { limit: 20 }),
-        wf.listRuns(id, { checks: 'only', limit: 20 }).catch(err => { swallowed('workflows-tab: checks', err); return null; }),
-        wf.getBlueprint(id).catch(err => { swallowed('workflows-tab: blueprint', err); return null; }),
-        wf.runHistory(id).catch(err => { swallowed('workflows-tab: history', err); return null; }),
-        wf.listVersions(id).catch(err => { swallowed('workflows-tab: versions', err); return null; }),
+      // A workspace workflow's own read says who does each step and where each consent stands, and
+      // the members of the organism are who a step can be given to. One that is only a draft has
+      // no runs, versions or blueprint yet, and those routes answer 404 for it, so they are not
+      // asked: the read comes first and says whether a published version exists.
+      const where = wf.scopeOf();
+      const quiet = (what) => (err) => { swallowed('workflows-tab: ' + what, err); return null; };
+      const own = where ? await wf.getWorkflow(id).catch(quiet('workspace workflow')) : null;
+      const runs = !where || !!own?.data?.installed;
+      const [runsRes, checksRes, bp, hist, vers, members] = await Promise.all([
+        runs ? wf.listRuns(id, { limit: 20 }).catch(where ? quiet('runs') : (err) => { throw err; }) : null,
+        runs ? wf.listRuns(id, { checks: 'only', limit: 20 }).catch(quiet('checks')) : null,
+        runs ? wf.getBlueprint(id).catch(quiet('blueprint')) : null,
+        runs ? wf.runHistory(id).catch(quiet('history')) : null,
+        runs ? wf.listVersions(id).catch(quiet('versions')) : null,
+        where ? listMembers(where.organism, 'active').catch(quiet('members')) : null,
       ]);
-      setDetail({ id, runs: runsRes?.data?.runs || [], runCount: runsRes?.data?.count ?? 0, checks: checksRes?.data?.runs || [], checkCount: checksRes?.data?.count ?? 0, blueprint: bp?.data || null, history: hist?.data || null, versions: vers?.data || null });
+      if (where && members?.data) setTeam(prev => ({ ...(prev || {}), members: (members.data.members || []).map(m => String(m.ghii || m.name || '').split('@')[0]).filter(Boolean) }));
+      setDetail({ id, runs: runsRes?.data?.runs || [], runCount: runsRes?.data?.count ?? 0, checks: checksRes?.data?.runs || [], checkCount: checksRes?.data?.count ?? 0, blueprint: bp?.data || null, history: hist?.data || null, versions: vers?.data || null,
+        team: own?.data ? { doers: own.data.doers || [], installed: own.data.installed || null, draft: own.data.draft || null, publishedVersion: own.data.published_version ?? null } : null });
     } catch (err) { swallowed('workflows-tab: detail', err); }
     finally { setDetailLoading(false); }
   }, []);
@@ -140,8 +190,17 @@ export default function WorkflowsTab({ showToast }) {
     if (v.kind === 'detail') { setRunsTab('runs'); loadDetail(v.id); }
     if (v.kind === 'run') { setRun(null); loadRun(v.id, v.runId); }
     if (v.kind === 'edit' || v.kind === 'create') {
-      const def = v.kind === 'edit' ? itemById(v.id)?.def : null;
+      // In a workspace, editing opens the draft when there is one: it is what the next publish takes.
+      const it = v.kind === 'edit' ? itemById(v.id) : null;
+      const def = it ? (it.team?.draft?.def ? { ...it.team.draft.def, id: it.def.id } : it.def) : null;
       const f = v.prefill || formOf(def);
+      // In a workspace the form saves a draft there, and a step's doer is chosen among its members.
+      f.where = wf.scopeOf();
+      if (f.where && !team?.members?.length) {
+        listMembers(f.where.organism, 'active')
+          .then(r => setTeam(prev => ({ ...(prev || {}), members: (r?.data?.members || []).map(m => String(m.ghii || m.name || '').split('@')[0]).filter(Boolean) })))
+          .catch(err => swallowed('workflows-tab: members', err));
+      }
       if (v.kind === 'create' && !v.prefill) f.steps = [blankStep()];
       setForm(f); setSaveErrors([]); setOpenStep(f.steps.length === 1 && !f.steps[0].id ? 0 : -1);
       if (!agents.length) listAgents().then(r => setAgents(r)).catch(err => swallowed('workflows-tab: agents', err));
@@ -150,6 +209,37 @@ export default function WorkflowsTab({ showToast }) {
   }, [itemById, loadDetail, loadRun, agents.length]);   // eslint-disable-line react-hooks/exhaustive-deps -- loadOffers is declared below and stable in effect
   // The menu find opens one workflow (js/open-item.js).
   useOpenItem('workflows', (id) => pickView({ kind: 'detail', id }), !loading);
+
+  /* ── the person's own workflows, or one workspace's ── */
+  const wanted = useRef(null);                     // what to open once the chosen scope has loaded
+  const pickScope = useCallback((where) => {
+    wf.setScope(where);
+    setScopeState(where ? { ...where } : null);
+    setItems([]); setDetail(null); setRun(null); setConfirmState(null); setCheckNote(null);
+    setView({ kind: 'cover' });
+    loadAll();
+  }, [loadAll]);
+  // A link from a notification names the workspace, the workflow and the run: ?org=&ws=&workflow=&run=
+  // (the names the Settings pages keep in the address, views/profile/landing-page.helpers.js).
+  useEffect(() => {
+    const q = new URLSearchParams(window.location.search);
+    const organism = q.get('org');
+    const ws = q.get('ws');
+    if (organism && ws) { wanted.current = { id: q.get('workflow'), run: q.get('run') }; pickScope({ organism, ws }); }
+  }, []);   // eslint-disable-line react-hooks/exhaustive-deps -- read once, when the page opens
+  useEffect(() => {
+    const w = wanted.current;
+    if (!w || loading || !items.length) return;
+    wanted.current = null;
+    if (w.id && itemById(w.id)) pickView(w.run ? { kind: 'run', id: w.id, runId: w.run } : { kind: 'detail', id: w.id });
+  }, [loading, items]);   // eslint-disable-line react-hooks/exhaustive-deps -- opens once per asked item, when its list has loaded
+  /** Open the run a waiting question belongs to, which may be in another workspace than the page lists. */
+  function openQuestion(p) {
+    const where = p.organism ? { organism: p.organism, ws: p.ws } : null;
+    if (sameScope(where, wf.scopeOf())) { pickView({ kind: 'run', id: p.workflowId, runId: p.runId }); return; }
+    wanted.current = { id: p.workflowId, run: p.runId };
+    pickScope(where);
+  }
 
   const setFold = (k, open) => setFolds(f => ({ ...f, [k]: open }));
 
@@ -177,14 +267,17 @@ export default function WorkflowsTab({ showToast }) {
     try {
       const r = await wf.preflight(id);
       if (r.ok === false) throw r;
-      setConfirmState(s => (s?.id === id ? { id, preflight: r.data } : s));
+      setConfirmState(s => (s?.id === id ? { ...s, id, preflight: r.data } : s));
     } catch (e) { fail(e); setConfirmState(null); }
   }
   const closeConfirm = () => setConfirmState(null);
+  // A value the person wrote for one of the workflow's own variables; the run starts with it.
+  const setConfirmVar = (name, value) => setConfirmState(s => (s ? { ...s, vars: { ...(s.vars || {}), [name]: value } } : s));
   async function handleRun(id, sandbox) {
     setRunning(true);
     try {
-      const r = await wf.runWorkflow(id, 'full', undefined, { sandbox });
+      const given = confirmState?.id === id ? confirmState.vars : null;
+      const r = await wf.runWorkflow(id, 'full', given && Object.keys(given).length ? given : undefined, { sandbox });
       if (r.ok === false) throw r;
       showToast?.(t('profile.workflows.runStarted'));
       setConfirmState(null);
@@ -200,19 +293,52 @@ export default function WorkflowsTab({ showToast }) {
     setAnswering(true);
     try {
       const body = { picks: a.picks, ...(a.other?.trim() ? { other: a.other.trim() } : {}) };
-      const r = await wf.answerStep(p.workflowId, p.runId, p.stepId, body);
+      // The question names its own workspace: the page may be listing another one, or the person's own.
+      const r = await wf.answerStep(p.workflowId, p.runId, p.stepId, body, p.organism ? { organism: p.organism, ws: p.ws } : null);
       if (r.ok === false) throw r;
       showToast?.(c('answered0'));
       setAnswers(prev => { const n = { ...prev }; delete n[`${p.runId}:${p.stepId}`]; return n; });
       await loadAll({ showSpinner: false });
-      if (view.kind === 'run') loadRun(p.workflowId, p.runId);
+      if (view.kind === 'run') loadRun(view.id, view.runId);
     } catch (e) { fail(e); }
     finally { setAnswering(false); }
   }
-  function handleCancel(id, runId) {
+  /* ── a workspace workflow: publish a draft, and a member's answer to a step given to them ── */
+  function handlePublish(id) {
+    confirm(c('team.publishConfirm'), async () => {
+      setCancelling(true);
+      try {
+        const r = await wf.publishWorkflow(id);
+        if (r.ok === false) throw r;
+        const asked = (r.data?.consents || []).filter(x => x.state === 'waiting').map(x => x.owner);
+        showToast?.(asked.length ? c('team.publishedAsked', { n: r.data?.version ?? '', who: [...new Set(asked)].join(', ') }) : c('team.published', { n: r.data?.version ?? '' }));
+        await loadAll({ showSpinner: false });
+        await loadDetail(id);
+      } catch (e) { fail(e); }
+      finally { setCancelling(false); }
+    });
+  }
+  /** `cn` names the workspace, the workflow and the step; `all` (optional) more steps of the same doer. */
+  async function handleConsent(cn, decision, days) {
+    setCancelling(true);
+    try {
+      const where = { organism: cn.organism, ws: cn.ws };
+      for (const step of cn.all?.length ? cn.all : [cn.step]) {
+        const r = await wf.setConsent(where, cn.workflow, step, decision, days);
+        if (r.ok === false) throw r;
+      }
+      showToast?.(c(decision === 'allow' ? 'team.allowed' : decision === 'decline' ? 'team.declined' : 'team.withdrawn'));
+      await loadAll({ showSpinner: false });
+      if (view.kind === 'detail') loadDetail(view.id);
+    } catch (e) { fail(e); }
+    finally { setCancelling(false); }
+  }
+
+  /** `where` is the run's own workspace when the run is a waiting question's from another list. */
+  function handleCancel(id, runId, where) {
     confirm(c('cancelConfirm'), async () => {
       setCancelling(true);
-      try { const r = await wf.cancelRun(id, runId); if (r.ok === false) throw r; showToast?.(t('profile.workflows.cancelled')); await loadAll({ showSpinner: false }); if (view.kind === 'run') loadRun(id, runId); if (view.kind === 'detail') loadDetail(id); }
+      try { const r = await wf.cancelRun(id, runId, where); if (r.ok === false) throw r; showToast?.(t('profile.workflows.cancelled')); await loadAll({ showSpinner: false }); if (view.kind === 'run') loadRun(id, runId); if (view.kind === 'detail') loadDetail(id); }
       catch (e) { fail(e); }
       finally { setCancelling(false); }
     }, { danger: true });
@@ -269,7 +395,8 @@ export default function WorkflowsTab({ showToast }) {
       if (!/^[a-z0-9][a-z0-9-]*[a-z0-9]$/.test(id)) { setSaveErrors([c('idHint')]); return; }
       const r = await wf.putWorkflow(id, defOf(form));
       if (r.ok === false) throw r;
-      showToast?.(t('profile.workflows.form.saved'));
+      // In a workspace the save is a draft: it runs nothing until a manager publishes it.
+      showToast?.(wf.scopeOf() ? c('team.draftSaved') : t('profile.workflows.form.saved'));
       await loadAll({ showSpinner: false });
       pickView({ kind: 'detail', id });
     } catch (e) {
@@ -309,11 +436,15 @@ export default function WorkflowsTab({ showToast }) {
 
   const ctx = {
     items, itemsFailed: itemsLoad.failed, reload: () => loadAll(), pending, loading, view, pickView, itemById, detail, detailLoading, run, folds, setFold,
-    checks, checking, checkNote, setCheckNote, dismissCheck, handleCheck, confirm: confirmState, openConfirm, closeConfirm, handleRun, running,
+    checks, checking, checkNote, setCheckNote, dismissCheck, handleCheck, confirm: confirmState, openConfirm, closeConfirm, setConfirmVar, handleRun, running,
     answers, setAnswer, answering, handleAnswer, handleCancel, handleRerun, handleFold, handleRestore, cancelling, onlyProblems, setOnlyProblems, runsTab, setRunsTab, showKeys, setShowKeys,
     road, setRoad, pasteOpen, setPasteOpen, pasteText, setPasteText, pasteError, handlePaste, copyPrompt,
     form, setForm, openStep, setOpenStep, agents, offersByAgent, loadOffers, addStep, removeStep, handleSave, saving, saveErrors, handleDelete,
     observedWords, ConfirmUI,
+    // The chosen workspace with its names, which the list of workspaces knows and a link does not.
+    scope: scope ? { ...scope, ...(spaces.find(s => sameScope(s, scope)) || {}) } : null,
+    spaces, consents, team, me, pickScope, openQuestion, handlePublish, handleConsent,
   };
+  setMe(me);
   return renderWorkflowsView(ctx);
 }

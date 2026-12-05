@@ -10,6 +10,7 @@
  * @structure c · loc · words (runWord, stepWord, triggerWords, signalWords, observedWords) · toneStatus · verdictOf · workflowRows · crumb · renderPage
  * @usage import { renderPage, verdictOf, signalWords } from './frame.js';
  * @version-history
+ *   v1.12.0 -- 2026-12-05 -- Workspace workflows: the step state waiting-doer has its word, a run whose question is put to another member says who it waits for, a run whose step has no doer says why, a workspace workflow's row says its published version or that it is a draft, and a key reads without the workspace's root while a workspace is listed.
  *   v1.11.0 -- 2026-12-05 -- The step state not-taken has its word ("Skipped by choice"), and a done run with such steps says how many produced and how many were left out.
  *   v1.10.3 -- 2026-10-20 -- runWord takes the run: a run refused in flight reads "Stopped", because it did start (secaudit 2026-10, v64).
  *   v1.10.2 -- 2026-10-20 -- A run refused in flight (refusal.stoppedBefore) says which step did not start and who the run acts for, instead of "Did not start" (secaudit 2026-10, v64).
@@ -46,6 +47,7 @@ import { List, Row, Name, Desc, Cell, Doors } from '/components/List.js';
 import { Action, Actions } from '/components/Action.js';
 import { Mark } from '/components/Mark.js';
 import { Tinted } from '/components/Figure.js';
+import { scopeOf } from '/js/services/workflows.js';
 
 export const c = (key, vars) => t('profile.workflows.cover.' + key, vars);
 // The locale() helper here derived the FORMAT from the LANGUAGE. They are different settings:
@@ -74,12 +76,16 @@ export const minutesWords = (min) => durationWords(min * 60000);
 
 /* ── the words ─────────────────────────────────────────────────────────────────────────────── */
 export const RUN_WORDS = { done: 'run.done', partial: 'run.partial', 'waiting-step': 'run.waiting', running: 'run.running', cancelled: 'run.cancelled', red: 'run.red', stopped: 'run.stopped', refused: 'run.refused' };
-export const STEP_WORDS = { green: 'step.green', 'output-red': 'step.outputRed', 'input-red': 'step.inputRed', 'timed-out': 'step.timedOut', 'agent-offline': 'step.offline', skipped: 'step.skipped', 'not-taken': 'step.notTaken', 'waiting-human': 'step.waitingHuman', dispatched: 'step.dispatched', pending: 'step.pending' };
+export const STEP_WORDS = { green: 'step.green', 'output-red': 'step.outputRed', 'input-red': 'step.inputRed', 'timed-out': 'step.timedOut', 'agent-offline': 'step.offline', skipped: 'step.skipped', 'not-taken': 'step.notTaken', 'waiting-human': 'step.waitingHuman', dispatched: 'step.dispatched', pending: 'step.pending', 'waiting-doer': 'team.stepWaitingDoer' };
+
+/** The signed-in account's name, which says whether a workspace workflow's question is put to this person. */
+let me = '';
+export const setMe = (name) => { me = name || ''; };
 /** A run refused before a later step (its agent lost a permission mid-run) did start: it reads "Stopped". */
 export const runWord = (s, run) => (s ? c(s === 'refused' && run?.refusal?.stoppedBefore ? RUN_WORDS.stopped : (RUN_WORDS[s] || 'run.unknown')) : '·');
 export const stepWord = (s) => (s ? c(STEP_WORDS[s] || 'step.pending') : '·');
 export const runTone = (s) => (s === 'done' ? 'ok' : s === 'partial' || s === 'red' || s === 'stopped' || s === 'refused' ? 'bad' : s === 'waiting-step' || s === 'running' ? 'wait' : '');
-export const stepTone = (s) => (s === 'green' ? 'ok' : s === 'output-red' || s === 'input-red' || s === 'timed-out' || s === 'agent-offline' ? 'bad' : s === 'waiting-human' || s === 'dispatched' ? 'wait' : '');
+export const stepTone = (s) => (s === 'green' ? 'ok' : s === 'output-red' || s === 'input-red' || s === 'timed-out' || s === 'agent-offline' ? 'bad' : s === 'waiting-human' || s === 'dispatched' || s === 'waiting-doer' ? 'wait' : '');
 /** A run's or a step's tone as a Status tone: ok is fine, bad is danger, wait needs a look, the rest is off. */
 export const toneStatus = (tone) => ({ ok: 'fine', bad: 'danger', wait: 'attention' })[tone] || 'off';
 /** A run's or a step's word as the Status Mark in its tone. */
@@ -112,7 +118,10 @@ export function signalWords(sig) {
   if (sig.any) return sig.any.map(signalWords).join(c('sig.or'));
   if (sig.when) return signalWords(sig.then || sig.when);
   if (sig.kind === 'llm') return c('sig.llm', { ask: sig.ask });
-  const key = sig.key || sig.key_glob || '';
+  // While the page lists a workspace's workflows, a key reads without the workspace's own root:
+  // every key of such a workflow starts with it, and the space and the record are what it says.
+  const full = sig.key || sig.key_glob || '';
+  const key = scopeOf() ? full.replace(/^organism\.[^.]+\.w\.[^.]+\./, '') : full;
   const many = !!sig.key_glob;
   switch (sig.op) {
     case 'exists': return c(many ? 'sig.existsMany' : 'sig.exists', { key });
@@ -155,10 +164,20 @@ export function verdictOf(run) {
   const waitingHuman = steps.find(s => st(s.id) === 'waiting-human');
   if (waitingHuman) {
     const q = run.steps[waitingHuman.id].human?.question;
+    // A workspace workflow's question is put to the members it names, who may be other people.
+    const to = run.steps[waitingHuman.id].human?.to;
+    if (to && !to.includes(me)) {
+      return { tone: 'wait', head: c('team.verdictWaitingOther', { who: to.join(', ') || c('team.nobody'), step: name(waitingHuman.id), q: q?.prompt || '' }), sub: c('team.verdictWaitingOtherSub', { n: green, total: steps.length }) };
+    }
     return { tone: 'wait', head: c('verdict.waitingYou', { step: name(waitingHuman.id), q: q?.prompt || '' }), sub: c('verdict.waitingYouSub', { n: green, total: steps.length }) };
   }
   if (run.status === 'running' || run.status === 'waiting-step') {
     const busy = steps.filter(s => st(s.id) === 'dispatched').map(s => name(s.id));
+    const noDoer = steps.find(s => st(s.id) === 'waiting-doer');
+    if (noDoer && !busy.length) {
+      const w = run.steps[noDoer.id].waitingDoer || {};
+      return { tone: 'wait', head: c('team.verdictWaitingDoer', { step: name(noDoer.id), why: c('team.wait.' + (w.reason || 'nobody'), { who: w.owner || '' }) }), sub: c('verdict.runningSub', { n: green, total: steps.length, when }) };
+    }
     return { tone: 'wait', head: busy.length ? c('verdict.running', { steps: busy.join(', ') }) : c('verdict.starting'), sub: c('verdict.runningSub', { n: green, total: steps.length, when }) };
   }
   // The node ended the run at its spending limit, or its trigger did not start it: said from the
@@ -212,12 +231,14 @@ export function workflowRows(ctx, items, { head = false } = {}) {
     ${items.map(item => { const def = item.def; const w = lastRunWords(item); const agents = new Set(def.steps.flatMap(s => Array.isArray(s.agent) ? s.agent : s.agent ? [s.agent] : [])); const gates = def.steps.filter(s => s.action?.kind === 'human-input').length; return html`
       <${Row} key=${def.id}>
         <${Name} onOpen=${() => ctx.pickView({ kind: 'detail', id: def.id })}
-          meta=${[c('stepsN', { n: def.steps.length }), agents.size ? c('agentsN', { n: agents.size }) : '', gates ? c('gatesN', { n: gates }) : ''].filter(Boolean).join(' · ')}>${loc(def.title) || def.id}<//>
+          meta=${[c('stepsN', { n: def.steps.length }), agents.size ? c('agentsN', { n: agents.size }) : '', gates ? c(item.team ? 'team.gatesN' : 'gatesN', { n: gates }) : '',
+            item.team ? (item.team.installed ? c('team.versionPublished', { n: item.team.installed.version }) : c('team.notPublished')) : '',
+            item.team?.draft && item.team.installed ? c('team.hasDraft') : ''].filter(Boolean).join(' · ')}>${loc(def.title) || def.id}<//>
         <${Desc}>${triggerWords(def.trigger)}<//>
         <${Cell} meta>${runTint(w.tone, w.word)}<//>
         <${Desc}>${w.sub}<//>
         <${Doors}>
-          <${Action} small row soft onClick=${() => ctx.handleCheck(def.id)}>${c('checkNow')}<//>
+          ${item.team?.draftOnly ? null : html`<${Action} small row soft onClick=${() => ctx.handleCheck(def.id)}>${c('checkNow')}<//>`}
           <${Action} small row onClick=${() => ctx.pickView({ kind: 'detail', id: def.id })}>${item.waiting ? c('answer') : c('open')}<//>
         <//>
       <//>`; })}

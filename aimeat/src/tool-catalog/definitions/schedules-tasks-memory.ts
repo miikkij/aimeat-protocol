@@ -5,6 +5,9 @@
  * @description Schedule, workflow, task lifecycle, and agent memory (read/write/list/search) tool definitions.
  *   One slice of CLI_FALLBACK_TOOL_DEFINITIONS; re-assembled in order by definitions.ts.
  * @version-history
+ *   2026-12-05 — Every workflow tool takes organism_id and ws (WORKSPACE_WORKFLOW_INPUT), which make the call about a
+ *     workspace workflow; aimeat_workflow_save says what one is. New: aimeat_workflow_publish, aimeat_workflow_consents and
+ *     aimeat_workflow_consent_set. aimeat_workflow_pending_inputs names a workspace question's fields.
  *   2026-12-05 — Nine workflow tools, one REST route each: aimeat_workflow_run_get, _versions, _restore, _history,
  *     _fold, _preflight, _cancel, _rerun and _delete. aimeat_workflow_get says it answers `version` and `health`;
  *     aimeat_workflow_save takes expected_version.
@@ -106,7 +109,20 @@ const SCHEDULE_CONSTRAINTS_INPUT = z.array(z.object({
     enabled: z.boolean().optional().describe('true turns the guard on; a guard without it is stored off.'),
     params: z.record(z.string(), z.unknown()).optional().describe('{ limit: <number> }'),
 })).max(20);
-const SCHEDULE_CONSTRAINTS_TEXT = "Guards checked before every fire, each { type, enabled: true, params: { limit } }: 'max_runs' stops the schedule after `limit` runs; 'daily_limit' holds an ai schedule once the owner's AI spend today reaches `limit` US dollars. An unknown type is dropped.";
+/**
+ * The two ids that make a workflow tool's call about a workspace workflow, as `?organism=&ws=` does on
+ * the REST routes (routes/workflows-team.ts). Both or neither; one without the other is INVALID_INPUT.
+ */
+const WORKSPACE_WORKFLOW_INPUT = {
+    organism_id: { type: 'string', description: 'With ws: the id of the organism whose workspace holds the workflow. Leave both out for a workflow of your own.' },
+    ws: { type: 'string', description: 'With organism_id: the id of the workspace that holds the workflow (aimeat_workspace_list gives it). Both or neither: one without the other is INVALID_INPUT.' },
+} as const;
+/** The same two ids where the tool is only for a workspace workflow. */
+const WORKSPACE_WORKFLOW_REQUIRED = {
+    organism_id: { type: 'string', required: true, description: 'The id of the organism whose workspace holds the workflow.' },
+    ws: { type: 'string', required: true, description: 'The id of the workspace that holds the workflow (aimeat_workspace_list gives it).' },
+} as const;
+const SCHEDULE_CONSTRAINTS_TEXT ="Guards checked before every fire, each { type, enabled: true, params: { limit } }: 'max_runs' stops the schedule after `limit` runs; 'daily_limit' holds an ai schedule once the owner's AI spend today reaches `limit` US dollars. An unknown type is dropped.";
 
 export const schedulesTasksMemoryTools = [
     {
@@ -226,7 +242,7 @@ export const schedulesTasksMemoryTools = [
     },
     {
         name: 'aimeat_workflow_save',
-        description: 'Create or update an Agent Workflow: a declared, ordered set of steps with per-step input (required_to_function) and output (success_signal) signals, run by ONE trigger, with the signal checked after each step (so you see "did it produce", not just "did it fire"). Use instead of chaining separate schedules when steps depend on each other. Pass the whole descriptor as `definition`; each step names an agent + offer and inherits that offer\'s signals + deliverable location. Rejected at save if the after-graph is not a DAG or an offer is not workflow-compatible (must publish success_signal + required_to_function + deliverable.location). A schedule trigger creates one backing cron; an event trigger fires on a matching memory write (on:"memory.write", match.key), an offer order (on:"offer.ordered", match.offer), or rows appended to a workspace row space (on:"workspace.rows", match.organism and match.workspace required, match.space optional; one run per append call, and only while the workflow\'s owner is a member who may read that space). A run an event starts receives it as variables usable in key templates and sent to an agent step as var.<name>: event_on, event_at, event_folded, and event_key | event_offer | event_organism, event_workspace, event_space, event_count, event_row_ids. One run per workflow is live at a time: an event that arrives during a run starts nothing, unless the trigger says coalesce:true, which starts ONE more run when the live run ends for everything that arrived meanwhile (event_folded says how many events, event_at is the first one\'s time); do not set coalesce on a workflow whose own step writes what its trigger matches. A step costs the permission its own endpoint asks, at save and again at a full run: work:request for an agent step (giving an agent work; a workflow saved before 2026-09-25 keeps its agent steps free), ai:use for an ai step or llm.approved, ext:invoke for an extension step, memory:read + storage:write + memory:write for a datapackage step, memory:read + work:request for export-out, work:request for trigger-geai, and memory:read for a workflow that reads the owner\'s records (every signal leaf and every agent step reads one; a signals-only check needs it too); without it the answer is SCOPE_DENIED naming the permission. maxCostUsd caps what one run may spend on AI, in US dollars, counting its ai steps and the node\'s model judging its llm signals. Before an ai step\'s model call starts, the node sets aside what one attempt is expected to cost (the most one attempt cost in the workflow\'s last ten finished runs, else an equal share of the cap nobody holds) and starts it only when that fits beside what the run has spent and what its open calls hold, so ai steps that fit together still run side by side. A call holds its share until it answers, also after a timeout or a retry moved its step on. A step that does not fit waits while a call is open; with none open, the run stops with status "stopped" and says why. A step expected to cost more than the whole cap starts alone while the run has spent less. Past the cap an llm signal is not judged and passes. costCapMorsels does nothing (a morsel is not money) and is removed in 4.0.0; a save that sets it answers with warnings. The save records you as the workflow\'s saver: a run its own trigger starts answers to you, and does not start (status "refused", the owner told once) when you are disconnected or no longer hold a permission its steps need.',
+        description: 'Create or update an Agent Workflow: a declared, ordered set of steps with per-step input (required_to_function) and output (success_signal) signals, run by ONE trigger, with the signal checked after each step (so you see "did it produce", not just "did it fire"). Use instead of chaining separate schedules when steps depend on each other. Pass the whole descriptor as `definition`; each step names an agent + offer and inherits that offer\'s signals + deliverable location. Rejected at save if the after-graph is not a DAG or an offer is not workflow-compatible (must publish success_signal + required_to_function + deliverable.location). A schedule trigger creates one backing cron; an event trigger fires on a matching memory write (on:"memory.write", match.key), an offer order (on:"offer.ordered", match.offer), or rows appended to a workspace row space (on:"workspace.rows", match.organism and match.workspace required, match.space optional; one run per append call, and only while the workflow\'s owner is a member who may read that space). A run an event starts receives it as variables usable in key templates and sent to an agent step as var.<name>: event_on, event_at, event_folded, and event_key | event_offer | event_organism, event_workspace, event_space, event_count, event_row_ids. One run per workflow is live at a time: an event that arrives during a run starts nothing, unless the trigger says coalesce:true, which starts ONE more run when the live run ends for everything that arrived meanwhile (event_folded says how many events, event_at is the first one\'s time); do not set coalesce on a workflow whose own step writes what its trigger matches. A step costs the permission its own endpoint asks, at save and again at a full run: work:request for an agent step (giving an agent work; a workflow saved before 2026-09-25 keeps its agent steps free), ai:use for an ai step or llm.approved, ext:invoke for an extension step, memory:read + storage:write + memory:write for a datapackage step, memory:read + work:request for export-out, work:request for trigger-geai, and memory:read for a workflow that reads the owner\'s records (every signal leaf and every agent step reads one; a signals-only check needs it too); without it the answer is SCOPE_DENIED naming the permission. maxCostUsd caps what one run may spend on AI, in US dollars, counting its ai steps and the node\'s model judging its llm signals. Before an ai step\'s model call starts, the node sets aside what one attempt is expected to cost (the most one attempt cost in the workflow\'s last ten finished runs, else an equal share of the cap nobody holds) and starts it only when that fits beside what the run has spent and what its open calls hold, so ai steps that fit together still run side by side. A call holds its share until it answers, also after a timeout or a retry moved its step on. A step that does not fit waits while a call is open; with none open, the run stops with status "stopped" and says why. A step expected to cost more than the whole cap starts alone while the run has spent less. Past the cap an llm signal is not judged and passes. costCapMorsels does nothing (a morsel is not money) and is removed in 4.0.0; a save that sets it answers with warnings. The save records you as the workflow\'s saver: a run its own trigger starts answers to you, and does not start (status "refused", the owner told once) when you are disconnected or no longer hold a permission its steps need. A workspace workflow is a workflow that belongs to a workspace of an organism, so its members share it: each step names the member who does it (`by: { owner: "<account>" }` or `by: { role: "admin" | "member" }`), its keys stay inside the workspace, and it is saved as a draft that runs nothing until a manager of the workspace publishes it with aimeat_workflow_publish. Pass organism_id and ws to save one: any member who may write in the workspace saves the draft, the answer has draft_version and installed_version, and propose, confirm_token and expected_version are refused there.',
         caller: 'agent',
         visibility: agentEverywhere,
         annotations: { title: 'Save Workflow', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
@@ -239,21 +255,22 @@ export const schedulesTasksMemoryTools = [
             propose: { type: 'boolean', description: 'Operator flow (server MCP only): return a diff vs the current definition + a single-use confirm_token WITHOUT saving.' },
             confirm_token: { type: 'string', description: 'Token from the propose step — applies exactly the proposed definition.' },
             expected_version: { type: 'number', description: 'The version you read (aimeat_workflow_get answers it as `version`). Given, the save lands only when the workflow is still at that version, and is refused with VERSION_CONFLICT otherwise; 0 means it must not exist yet. Leave it out to overwrite whatever is there.' },
+            ...WORKSPACE_WORKFLOW_INPUT,
         },
     },
     {
         name: 'aimeat_workflow_get',
-        description: 'Inspect workflows. Omit id to list all your workflows; pass an id for its definition + the derived blueprint (the whole input→output flow + the memory keys each step touches) + recent runs. The recent runs are the ones that dispatched agents; a signals-only check is not a run and is not listed among them. A run the node ended itself has a reason: "stopped" at its spending limit (maxCostUsd), or "refused" when its trigger found the workflow\'s saver disconnected or short of a permission (the owner can run it once as themselves from the notification, or approve the permission again). Use before editing or running, and to read a run\'s outcome. The answer for one workflow also has `version`, the number aimeat_workflow_save takes as expected_version, and `health`, the trend over its last 20 runs. One run is aimeat_workflow_run_get, the earlier versions aimeat_workflow_versions, the older runs aimeat_workflow_history.',
+        description: 'Inspect workflows. Omit id to list all your workflows; pass an id for its definition + the derived blueprint (the whole input→output flow + the memory keys each step touches) + recent runs. The recent runs are the ones that dispatched agents; a signals-only check is not a run and is not listed among them. A run the node ended itself has a reason: "stopped" at its spending limit (maxCostUsd), or "refused" when its trigger found the workflow\'s saver disconnected or short of a permission (the owner can run it once as themselves from the notification, or approve the permission again). Use before editing or running, and to read a run\'s outcome. The answer for one workflow also has `version`, the number aimeat_workflow_save takes as expected_version, and `health`, the trend over its last 20 runs. One run is aimeat_workflow_run_get, the earlier versions aimeat_workflow_versions, the older runs aimeat_workflow_history. With organism_id and ws it reads that workspace\'s workflows instead, for any member who reads the workspace: without id one line per workflow (installed, draft, last run); with id the installed definition, the draft waiting for a manager, `doers` (who does each step and whether that member allowed it), `health`, recent runs, and whether you are a manager (`manager`) and may save drafts (`may_write`).',
         caller: 'agent',
         visibility: agentEverywhere,
         annotations: { title: 'Get Workflow', readOnlyHint: true },
         scope: 'workflow:read',
         surfaces: ['agent'],
-        input: { id: { type: 'string', description: 'Omit to list; pass for one workflow\'s detail.' } },
+        input: { id: { type: 'string', description: 'Omit to list; pass for one workflow\'s detail.' }, ...WORKSPACE_WORKFLOW_INPUT },
     },
     {
         name: 'aimeat_workflow_run_get',
-        description: 'Read ONE run of a workflow: its status, each step with its state, what the definition and its checks were when it started (`defSnapshot`, `resolved`), the version of the definition it ran (`defVersion`), its variables, and `reruns` when it was continued from a failed step. Use it to say where a run is or why it ended; the step states are pending, dispatched, waiting-human, green, input-red, output-red, timed-out, agent-offline, skipped (a step before it failed) and not-taken (its `when` did not hold, which is no failure). A run older than the ones the workflow keeps answers NOT_FOUND: it is one line in aimeat_workflow_history.',
+        description: 'Read ONE run of a workflow: its status, each step with its state, what the definition and its checks were when it started (`defSnapshot`, `resolved`), the version of the definition it ran (`defVersion`), its variables, and `reruns` when it was continued from a failed step. Use it to say where a run is or why it ended; the step states are pending, dispatched, waiting-human, green, input-red, output-red, timed-out, agent-offline, skipped (a step before it failed) and not-taken (its `when` did not hold, which is no failure). A run older than the ones the workflow keeps answers NOT_FOUND: it is one line in aimeat_workflow_history. With organism_id and ws it reads a run of that workspace\'s workflow, with the values its steps observed; any member who reads the workspace may.',
         caller: 'agent',
         visibility: agentEverywhere,
         annotations: { title: 'Get Workflow Run', readOnlyHint: true },
@@ -262,11 +279,12 @@ export const schedulesTasksMemoryTools = [
         input: {
             id: { type: 'string', required: true, description: 'The workflow id.' },
             run_id: { type: 'string', required: true, description: 'The run id (from aimeat_workflow_get recentRuns, or the answer of aimeat_workflow_run).' },
+            ...WORKSPACE_WORKFLOW_INPUT,
         },
     },
     {
         name: 'aimeat_workflow_versions',
-        description: 'The versions of a workflow definition. Every save writes a new version and keeps the one it replaced, 50 of them. The answer lists the current version and the kept earlier ones, newest first, each with when and by whom it was saved and what it changed against the one before: the steps added, removed and changed by id, whether the trigger changed, and the settings that differ. Pass `version` to get that version\'s whole definition as `definition` as well. Use it when a workflow stopped working after a change, to say what changed, and before aimeat_workflow_restore.',
+        description: 'The versions of a workflow definition. Every save writes a new version and keeps the one it replaced, 50 of them. The answer lists the current version and the kept earlier ones, newest first, each with when and by whom it was saved and what it changed against the one before: the steps added, removed and changed by id, whether the trigger changed, and the settings that differ. Pass `version` to get that version\'s whole definition as `definition` as well. Use it when a workflow stopped working after a change, to say what changed, and before aimeat_workflow_restore. With organism_id and ws it lists the installed versions of that workspace\'s workflow; any member who reads the workspace may.',
         caller: 'agent',
         visibility: agentEverywhere,
         annotations: { title: 'Workflow Versions', readOnlyHint: true },
@@ -275,11 +293,12 @@ export const schedulesTasksMemoryTools = [
         input: {
             id: { type: 'string', required: true, description: 'The workflow id.' },
             version: { type: 'number', description: 'A kept version whose whole definition to add to the answer.' },
+            ...WORKSPACE_WORKFLOW_INPUT,
         },
     },
     {
         name: 'aimeat_workflow_restore',
-        description: 'Save an earlier version of a workflow definition again as the newest one. A restore is a save: the version in force now stays in the history, nothing is rewound, the trigger is synced, and you need what any save of that definition needs. Read the versions with aimeat_workflow_versions and say to the owner what the restore changes before you do it. ALREADY_CURRENT when the version is the current one; NOT_FOUND when it is not kept.',
+        description: 'Save an earlier version of a workflow definition again as the newest one. A restore is a save: the version in force now stays in the history, nothing is rewound, the trigger is synced, and you need what any save of that definition needs. Read the versions with aimeat_workflow_versions and say to the owner what the restore changes before you do it. ALREADY_CURRENT when the version is the current one; NOT_FOUND when it is not kept. With organism_id and ws it restores a version of that workspace\'s workflow: a manager of the workspace does this (MANAGER_REQUIRED otherwise), and the version is saved as the workspace\'s draft and published again at once.',
         caller: 'agent',
         visibility: agentEverywhere,
         annotations: { title: 'Restore Workflow Version', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
@@ -288,41 +307,42 @@ export const schedulesTasksMemoryTools = [
         input: {
             id: { type: 'string', required: true, description: 'The workflow id.' },
             version: { type: 'number', required: true, description: 'The kept version to save again (from aimeat_workflow_versions).' },
+            ...WORKSPACE_WORKFLOW_INPUT,
         },
     },
     {
         name: 'aimeat_workflow_history',
-        description: 'The older runs of a workflow. A workflow keeps its 50 newest runs whole, its failed runs for 90 days and its 10 newest checks; an older run is folded into ONE summary line (the day, the result, the duration, what it spent on AI, the step counts) and its record is deleted. The answer has those lines newest first, `folded` (how many runs were ever folded), `foldable` (how many stored runs a fold would take now) and `keeps` (the limits). When a run ends the node folds at most three on its own, so a workflow with many old runs waits for aimeat_workflow_fold.',
+        description: 'The older runs of a workflow. A workflow keeps its 50 newest runs whole, its failed runs for 90 days and its 10 newest checks; an older run is folded into ONE summary line (the day, the result, the duration, what it spent on AI, the step counts) and its record is deleted. The answer has those lines newest first, `folded` (how many runs were ever folded), `foldable` (how many stored runs a fold would take now) and `keeps` (the limits). When a run ends the node folds at most three on its own, so a workflow with many old runs waits for aimeat_workflow_fold. With organism_id and ws it reads the history of that workspace\'s workflow; any member who reads the workspace may.',
         caller: 'agent',
         visibility: agentEverywhere,
         annotations: { title: 'Workflow Run History', readOnlyHint: true },
         scope: 'workflow:read',
         surfaces: ['agent'],
-        input: { id: { type: 'string', required: true, description: 'The workflow id.' } },
+        input: { id: { type: 'string', required: true, description: 'The workflow id.' }, ...WORKSPACE_WORKFLOW_INPUT },
     },
     {
         name: 'aimeat_workflow_fold',
-        description: 'Fold every stored run a workflow no longer keeps whole into a summary line, and delete the run records. The step details and the values those runs observed are gone after it, and it CANNOT be undone. Read `foldable` from aimeat_workflow_history first, say the count to the owner, and fold only when they said yes.',
+        description: 'Fold every stored run a workflow no longer keeps whole into a summary line, and delete the run records. The step details and the values those runs observed are gone after it, and it CANNOT be undone. Read `foldable` from aimeat_workflow_history first, say the count to the owner, and fold only when they said yes. With organism_id and ws it folds the runs of that workspace\'s workflow: a manager of the workspace does this (MANAGER_REQUIRED otherwise).',
         caller: 'agent',
         visibility: agentEverywhere,
         annotations: { title: 'Fold Workflow Runs', readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
         scope: 'workflow:write',
         surfaces: ['agent'],
-        input: { id: { type: 'string', required: true, description: 'The workflow id.' } },
+        input: { id: { type: 'string', required: true, description: 'The workflow id.' }, ...WORKSPACE_WORKFLOW_INPUT },
     },
     {
         name: 'aimeat_workflow_preflight',
-        description: 'What a run of this workflow would do if it started now, without starting anything: the agents it would give work to, each step with what is in memory now and whether it would be skipped as already done, how many steps would run, the longest the steps may wait in all, the last run and the resolved variables. Show it to the owner before the first run of a workflow or after a change. It reads the owner\'s records as a check does, so it needs the same permissions; WORKFLOW_STALE means an offer a step names has changed or gone.',
+        description: 'What a run of this workflow would do if it started now, without starting anything: the agents it would give work to, each step with what is in memory now and whether it would be skipped as already done, how many steps would run, the longest the steps may wait in all, the last run and the resolved variables. Show it to the owner before the first run of a workflow or after a change. It reads the owner\'s records as a check does, so it needs the same permissions; WORKFLOW_STALE means an offer a step names has changed or gone. With organism_id and ws it checks that workspace\'s published workflow; any member who reads the workspace may.',
         caller: 'agent',
         visibility: agentEverywhere,
         annotations: { title: 'Preflight Workflow', readOnlyHint: true },
         scope: 'workflow:read',
         surfaces: ['agent'],
-        input: { id: { type: 'string', required: true, description: 'The workflow id.' } },
+        input: { id: { type: 'string', required: true, description: 'The workflow id.' }, ...WORKSPACE_WORKFLOW_INPUT },
     },
     {
         name: 'aimeat_workflow_cancel',
-        description: 'Stop a workflow run that is in flight (running or waiting for a step or a person). Its open steps are marked skipped and nothing after them starts; work already given to an agent is left as it is. RUN_NOT_CANCELLABLE when the run is unknown or already ended. Do not cancel a run only because it waits for the owner: a waiting run is doing what it should.',
+        description: 'Stop a workflow run that is in flight (running or waiting for a step or a person). Its open steps are marked skipped and nothing after them starts; work already given to an agent is left as it is. RUN_NOT_CANCELLABLE when the run is unknown or already ended. Do not cancel a run only because it waits for the owner: a waiting run is doing what it should. With organism_id and ws it stops a run of that workspace\'s workflow; a member who may write in the workspace may.',
         caller: 'agent',
         visibility: agentEverywhere,
         annotations: { title: 'Cancel Workflow Run', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
@@ -331,11 +351,12 @@ export const schedulesTasksMemoryTools = [
         input: {
             id: { type: 'string', required: true, description: 'The workflow id.' },
             run_id: { type: 'string', required: true, description: 'The run to stop.' },
+            ...WORKSPACE_WORKFLOW_INPUT,
         },
     },
     {
         name: 'aimeat_workflow_rerun',
-        description: 'Continue a workflow run that ended `partial` from the step that failed, in the SAME run. That step and every step after it that did not produce go back to pending and run again; the steps that produced are left alone; the run\'s spending limit keeps counting what it already spent. Fix the cause first (the missing input, the agent that was offline), then continue: a step that fails the same way ends the run partial again. You answer for the remaining steps, so you need what starting the run needs. STEP_NOT_FAILED when the step is not the failed one (continue from the step that failed, the skipped ones follow), RUN_NOT_PARTIAL when the run did not end with a failed step, RUN_IN_FLIGHT when another run of a workflow that does not allow overlap is live.',
+        description: 'Continue a workflow run that ended `partial` from the step that failed, in the SAME run. That step and every step after it that did not produce go back to pending and run again; the steps that produced are left alone; the run\'s spending limit keeps counting what it already spent. Fix the cause first (the missing input, the agent that was offline), then continue: a step that fails the same way ends the run partial again. You answer for the remaining steps, so you need what starting the run needs. STEP_NOT_FAILED when the step is not the failed one (continue from the step that failed, the skipped ones follow), RUN_NOT_PARTIAL when the run did not end with a failed step, RUN_IN_FLIGHT when another run of a workflow that does not allow overlap is live. With organism_id and ws it continues a run of that workspace\'s workflow; a member who may write in the workspace may.',
         caller: 'agent',
         visibility: agentEverywhere,
         annotations: { title: 'Continue Workflow Run', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
@@ -345,11 +366,12 @@ export const schedulesTasksMemoryTools = [
             id: { type: 'string', required: true, description: 'The workflow id.' },
             run_id: { type: 'string', required: true, description: 'The run that ended partial.' },
             step_id: { type: 'string', required: true, description: 'The step that failed (input-red, output-red, timed-out or agent-offline).' },
+            ...WORKSPACE_WORKFLOW_INPUT,
         },
     },
     {
         name: 'aimeat_workflow_delete',
-        description: 'Delete a workflow: its definition, its trigger and its schedule. It CANNOT be undone, so do it only when the owner asked for exactly this workflow to go. Without with_runs its runs stay readable by id; with_runs:true removes its run records and the summary lines of its older runs too.',
+        description: 'Delete a workflow: its definition, its trigger and its schedule. It CANNOT be undone, so do it only when the owner asked for exactly this workflow to go. Without with_runs its runs stay readable by id; with_runs:true removes its run records and the summary lines of its older runs too. With organism_id and ws it deletes that workspace\'s workflow, its draft and its installed copy: a manager of the workspace does this (MANAGER_REQUIRED otherwise). The installed copy of a workspace workflow is never deleted without them (WORKSPACE_WORKFLOW).',
         caller: 'agent',
         visibility: agentEverywhere,
         annotations: { title: 'Delete Workflow', readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
@@ -358,11 +380,12 @@ export const schedulesTasksMemoryTools = [
         input: {
             id: { type: 'string', required: true, description: 'The workflow id.' },
             with_runs: { type: 'boolean', description: 'Remove the workflow\'s runs and their summary lines too. Default false.' },
+            ...WORKSPACE_WORKFLOW_INPUT,
         },
     },
     {
         name: 'aimeat_workflow_run',
-        description: 'Run a workflow. mode="signals-only" is a CHECK: it evaluates every step\'s signals against existing memory with NO dispatch, costs nothing, returns each step\'s verdict inline, and is kept apart from the runs (it does not appear in the run history or the health); mode="full" executes the steps live (dispatches the agent tasks, which takes time and spends their budget; poll aimeat_workflow_get for progress). Use signals-only to validate a workflow or to see what is already in memory before a full run. A full start while a live run of the same workflow is in flight starts NOTHING unless the definition sets parallel:true: the answer then has skipped:true and the id of the run that is running, not a new one. Read the flag before treating the id as yours.',
+        description: 'Run a workflow. mode="signals-only" is a CHECK: it evaluates every step\'s signals against existing memory with NO dispatch, costs nothing, returns each step\'s verdict inline, and is kept apart from the runs (it does not appear in the run history or the health); mode="full" executes the steps live (dispatches the agent tasks, which takes time and spends their budget; poll aimeat_workflow_get for progress). Use signals-only to validate a workflow or to see what is already in memory before a full run. A full start while a live run of the same workflow is in flight starts NOTHING unless the definition sets parallel:true: the answer then has skipped:true and the id of the run that is running, not a new one. Read the flag before treating the id as yours. With organism_id and ws it starts that workspace\'s published workflow (a draft runs nothing): a member who may write in the workspace may, the run records that member as its starter, each step is done by the member the step names, and target "sandbox" is refused.',
         caller: 'agent',
         visibility: agentEverywhere,
         annotations: { title: 'Run Workflow', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
@@ -373,11 +396,12 @@ export const schedulesTasksMemoryTools = [
             mode: { type: 'string', required: true, description: 'signals-only | full', enum: ['signals-only', 'full'] },
             vars: { type: 'object', description: 'The run\'s input, as { varName: value } over the vars the workflow declares. A workflow that takes input is a constant without this. Anything it does not declare is ignored, and a declared var left out falls back to its default.', zod: z.record(z.string(), z.string().max(INPUT_LIMITS.text)) },
             target: { type: 'string', description: 'With mode="full": "sandbox" writes every key under a per-run prefix so a trial cannot touch what a live run produced. Default "live".', enum: ['live', 'sandbox'] },
+            ...WORKSPACE_WORKFLOW_INPUT,
         },
     },
     {
         name: 'aimeat_workflow_pending_inputs',
-        description: 'List every workflow step currently WAITING FOR HUMAN INPUT across the owner\'s active runs: the pinned question (prompt + options), when it was asked, and the deadline after which the step\'s timeout policy fires. Use to list "things waiting on the owner" — then relay the owner\'s decision with aimeat_workflow_answer.',
+        description: 'List every workflow step currently WAITING FOR HUMAN INPUT across the owner\'s active runs: the pinned question (prompt + options), when it was asked, and the deadline after which the step\'s timeout policy fires. Use to list "things waiting on the owner" — then relay the owner\'s decision with aimeat_workflow_answer. The list also has the questions of workspace workflows put to the owner (a workspace workflow belongs to a workspace, and each question names the members it is put to): such a question has organism_id and ws (pass both to aimeat_workflow_answer), `to` (the members it is put to), and, when its step says so, `work` (what kind of work it is for the person), `about_key` (the record it is about), `escalates_at` and `escalates_to` (when it moves on and to whom) and `escalated_from` (whom it was put to before).',
         caller: 'agent',
         visibility: agentEverywhere,
         annotations: { title: 'List Pending Workflow Inputs', readOnlyHint: true },
@@ -388,7 +412,7 @@ export const schedulesTasksMemoryTools = [
     },
     {
         name: 'aimeat_workflow_answer',
-        description: 'Answer a workflow step that is waiting for human input (state "waiting-human") ON THE OWNER\'S BEHALF — only relay a decision the owner actually made (e.g. from a conversation or an inbox reply); never invent one. Picks are validated against the question pinned at ask time. The answer is written to the step\'s answer_to_key so downstream steps branch on it; the run then advances.',
+        description: 'Answer a workflow step that is waiting for human input (state "waiting-human") ON THE OWNER\'S BEHALF — only relay a decision the owner actually made (e.g. from a conversation or an inbox reply); never invent one. Picks are validated against the question pinned at ask time. The answer is written to the step\'s answer_to_key so downstream steps branch on it; the run then advances. With organism_id and ws it answers a question of that workspace\'s workflow: only for an owner the question was put to (its `to` in aimeat_workflow_pending_inputs), and NOT_ASKED otherwise.',
         caller: 'agent',
         visibility: agentEverywhere,
         annotations: { title: 'Answer Workflow Input', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
@@ -400,6 +424,46 @@ export const schedulesTasksMemoryTools = [
             step_id: { type: 'string', required: true, description: 'The waiting step id.' },
             picks: { type: 'array', required: true, description: 'Option ids from the pinned question (may be empty when answering with `other` alone).', zod: z.array(z.string().max(INPUT_LIMITS.id)) },
             other: { type: 'string', description: 'Free-text answer; only when the question allows it.' },
+            ...WORKSPACE_WORKFLOW_INPUT,
+        },
+    },
+    {
+        name: 'aimeat_workflow_publish',
+        description: 'Publish a workspace workflow, so it runs. A workspace workflow belongs to a workspace of an organism, each of its steps is done by the member the step names, and it is saved as a draft (aimeat_workflow_save with organism_id and ws) that runs nothing until it is published. A manager of the workspace publishes (its creator, or an admin or the creator of the organism; MANAGER_REQUIRED otherwise): the draft becomes the published version and is installed to run in that manager\'s name. Each agent step and ai step given to another member then waits until that member allows it, and the answer lists where each consent stands (`consents`: allowed, or waiting with the request the member answers). A member allows a step with aimeat_workflow_consent_set. Say to the owner what the workflow will do and who does each step before you publish.',
+        caller: 'agent',
+        visibility: agentEverywhere,
+        annotations: { title: 'Publish Workspace Workflow', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+        scope: 'workflow:write',
+        surfaces: ['agent'],
+        input: {
+            id: { type: 'string', required: true, description: 'The workflow id in its workspace.' },
+            ...WORKSPACE_WORKFLOW_REQUIRED,
+        },
+    },
+    {
+        name: 'aimeat_workflow_consents',
+        description: 'The steps of workspace workflows that are given to the owner, across every workspace, and where the owner\'s consent to each stands. A workspace workflow belongs to a workspace and each step is done by the member it names; an agent step gives work to that member\'s agent and an ai step runs on that member\'s AI account, so the step waits until the member allows it. Each entry has the organism and ws, the workflow, the step and its description, the kind (agent or ai), `state` (allowed, waiting, declined, withdrawn, expired, or changed when the published step is no longer the one allowed), `current` (false when the installed version no longer gives this step to the owner), who published it, and the dates. Use it when the owner asks what their workspaces\' workflows may do in their name; change one with aimeat_workflow_consent_set.',
+        caller: 'agent',
+        visibility: agentEverywhere,
+        annotations: { title: 'List Workflow Step Consents', readOnlyHint: true },
+        scope: 'workflow:read',
+        surfaces: ['agent'],
+        input: {},
+    },
+    {
+        name: 'aimeat_workflow_consent_set',
+        description: 'Allow, decline or take back the owner\'s consent to one step of a workspace workflow that is given to them. A workspace workflow belongs to a workspace and each step is done by the member it names: an agent step gives work to that member\'s agent and an ai step spends that member\'s AI account, so it runs only after that member allows it. decision "allow" lets the step run in the owner\'s name (days sets when the consent ends; without it, it does not end), "decline" answers a waiting request with no, "withdraw" takes an earlier consent back from the next step on. Only the member the step names decides (NOT_YOURS otherwise), and you need the permission the step spends: work:request for an agent step, ai:use for an ai step (SCOPE_DENIED otherwise). A question step needs no consent (INVALID_INPUT). Act only on the owner\'s own decision, and say what the step will do before you allow it.',
+        caller: 'agent',
+        visibility: agentEverywhere,
+        annotations: { title: 'Set Workflow Step Consent', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+        scope: 'workflow:write',
+        surfaces: ['agent'],
+        input: {
+            id: { type: 'string', required: true, description: 'The workflow id in its workspace.' },
+            step_id: { type: 'string', required: true, description: 'The step given to the owner (from aimeat_workflow_consents or the doers of aimeat_workflow_get).' },
+            ...WORKSPACE_WORKFLOW_REQUIRED,
+            decision: { type: 'string', required: true, description: 'allow | decline | withdraw', enum: ['allow', 'decline', 'withdraw'] },
+            days: { type: 'number', description: 'With allow: the consent ends after this many days (1 to 3650). Leave it out for a consent that does not end.' },
         },
     },
     {

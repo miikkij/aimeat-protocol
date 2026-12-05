@@ -156,6 +156,33 @@ describe('what the members read of a run', () => {
     expect(done.events?.slice(-3).map(e => `${e.what}:${e.who ?? ''}`)).toEqual(['produced:laskubotti#alice', 'answered:bob', 'run-ended:']);
   });
 
+  it('writes a waiting step, its doer coming, a question put and a question moved on, in the order of the steps', () => {
+    const pending = { state: 'pending' as const, attempt: 0, reads: [], writes: [] };
+    const a = runOf({ lue: { ...pending }, hyvaksy: { ...pending } });
+    journalRun(undefined, a);
+    const b = structuredClone(a);
+    b.steps.lue = { ...b.steps.lue, state: 'waiting-doer', waitingDoer: { reason: 'not-allowed', owner: 'alice', since: 'x' } };
+    journalRun(a, b);
+    expect(b.events?.at(-1)).toMatchObject({ what: 'waiting-doer', step: 'lue', who: 'alice', note: 'not-allowed' });
+    const same = structuredClone(b);
+    journalRun(b, same);
+    expect(same.events).toHaveLength(b.events!.length);
+    const declined = structuredClone(same);
+    declined.steps.lue.waitingDoer = { reason: 'declined', owner: 'alice', since: 'x' };
+    journalRun(same, declined);
+    expect(declined.events?.at(-1)).toMatchObject({ what: 'waiting-doer', note: 'declined' });
+    // In one save the first step produces and the next step's question is put: the lines keep that order.
+    const c = structuredClone(declined);
+    c.steps.lue = { ...pending, state: 'green', doer: { owner: 'alice', agent: 'laskubotti' } };
+    c.steps.hyvaksy = { ...pending, state: 'waiting-human', human: { question, askedAt: 'x', to: ['bob'] } };
+    journalRun(declined, c);
+    expect(c.events?.slice(-3).map(e => `${e.what}:${e.step}:${e.who}`)).toEqual(['doer-ready:lue:alice', 'produced:lue:laskubotti#alice', 'asked:hyvaksy:bob']);
+    const d = structuredClone(c);
+    d.steps.hyvaksy.human = { ...d.steps.hyvaksy.human!, to: ['bob', 'carol'], escalatedAt: 'y', escalatedFrom: ['bob'] };
+    journalRun(c, d);
+    expect(d.events?.at(-1)).toMatchObject({ what: 'escalated', step: 'hyvaksy', who: 'bob, carol' });
+  });
+
   it('keeps no lines for a personal run or a check', () => {
     const personal = runOf({}, {});
     personal.defSnapshot = { ...personal.defSnapshot, scope: undefined };

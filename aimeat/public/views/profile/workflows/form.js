@@ -12,6 +12,7 @@
  * @structure renderForm · basics · varsBlock · stepFold · offerWords · endFold
  * @usage import { renderForm } from './form.js';
  * @version-history
+ *   v1.15.0 — 2026-12-05 — A workspace workflow in the form: it says which workspace the draft goes to, each step has its doer (a member, or a role for a question) with what naming that member asks of them, a question can move on to another member after a number of hours, another member's agent is named by hand, the event trigger is a row space of the workspace, and a save keeps `by`.
  *   v1.14.0 — 2026-12-05 — A save through the form keeps what the form does not draw: a step's `when`, its own output check, an input gate written as a signal, and the definition's maxCostUsd and resume. Before this a save dropped them, which changed what the workflow does.
  *   v1.13.3 — 2026-11-28 — The head's improve prompt and the rail's chat prompt copy under
  *     common.copyForAi ("Copy the prompt for your AI"), the one name of a prompt copy.
@@ -60,6 +61,7 @@ import { Action, Loud, Actions } from '/components/Action.js';
 import { Note } from '/components/Note.js';
 import { Tinted } from '/components/Figure.js';
 import { agentLabel } from '/js/services/agents.js';
+import { T, teamKindWords } from './team.js';
 
 /** The value of "starts at once" among the steps a step may wait for (never a step id: ids are a-z0-9-). */
 const AT_ONCE = ':at-once';
@@ -79,7 +81,11 @@ export function renderForm(ctx) {
     ${editing ? html`<${Action} small onClick=${() => ctx.copyPrompt('improve-mcp', f.id)}>${t('common.copyForAi')}<//>` : null}
     <${Action} small soft onClick=${() => ctx.pickView(editing ? { kind: 'detail', id: f.id } : { kind: 'cover' })}>${t('profile.cancel')}<//>`;
   const checks = [
-    [f.steps.every(s => s.action || (s.agent && s.offer)), c('checkEveryStepOffer')],
+    // A workspace workflow's agent step may carry its own check in place of an offer, and every step names its doer.
+    f.where
+      ? [f.steps.every(s => s.action || (s.agent && (s.offer || s.successSignal))), T('checkEveryStepCheck')]
+      : [f.steps.every(s => s.action || (s.agent && s.offer)), c('checkEveryStepOffer')],
+    ...(f.where ? [[f.steps.every(s => s.by?.owner || (s.action?.kind === 'human-input' && s.by?.role)), T('checkEveryStepDoer')]] : []),
     [!hasCycle(f.steps), c('checkNoCycle')],
     [undeclaredVars(f).length === 0, undeclaredVars(f).length ? c('checkVarsMissing', { vars: undeclaredVars(f).join(', ') }) : c('checkVarsOk')],
     [f.steps.every(s => s.id && /^[a-z0-9][a-z0-9-]*$/.test(s.id)), c('checkStepIds')],
@@ -116,6 +122,7 @@ function basics(ctx, f, set, editing) {
   const time = timeOfCron(f.cron);
   return html`
     <${Fields}>
+      ${f.where ? html`<${Note}>${T('formWorkspace', { ws: ctx.scope?.ws_name || f.where.ws })}<//>` : null}
       <${Fields} cols=${2}>
         <${TextField} id="wp-f-title" label=${c('fName')} value=${f.title} onInput=${v => set({ title: v, id: editing ? f.id : slugOf(v) })} placeholder=${c('namePlaceholder')} />
         <${TextField} id="wp-f-id" label=${c('fId')} hint=${c('idHint')} value=${f.id} disabled=${editing} onInput=${v => set({ id: v })} placeholder="my-workflow" />
@@ -124,7 +131,7 @@ function basics(ctx, f, set, editing) {
       <${Field} label=${c('fTrigger')} group>
         <${Stack} gap="medium">
           <${Choice} ariaLabel=${c('fTrigger')} value=${f.triggerKind} onChange=${v => set({ triggerKind: v })}
-            options=${[['manual', c('trigger.manual')], ['schedule', c('trigger.scheduleWord')], ['event', c('trigger.eventWord')]]} />
+            options=${[['manual', c('trigger.manual')], ['schedule', c('trigger.scheduleWord')], ['event', f.where ? T('triggerRowsWord') : c('trigger.eventWord')]]} />
           ${f.triggerKind === 'schedule' ? html`
             <${Row} wrap gap="large" align="end">
               <${TextField} type="time" size="short" label=${c('fTime')} value=${time} onInput=${v => set({ cron: withTime(f.cron, v) })} />
@@ -132,7 +139,9 @@ function basics(ctx, f, set, editing) {
               <${TextField} label=${c('fTimezone')} help="schedule.timezone" value=${f.timezone} onInput=${v => set({ timezone: v })} />
             <//>
             <${Note}>${triggerWords({ kind: 'schedule', cron: f.cron, timezone: f.timezone })}<//>` : null}
-          ${f.triggerKind === 'event' ? html`
+          ${f.triggerKind === 'event' && f.where ? html`
+            <${TextField} code label=${T('fRowSpace')} hint=${T('fRowSpaceHint')} value=${f.eventMatch} onInput=${v => set({ eventMatch: v })} placeholder="saapunut" />` : null}
+          ${f.triggerKind === 'event' && !f.where ? html`
             <${Row} wrap gap="large" align="end">
               <${Choice} label=${c('fEventOn')} value=${f.eventOn} onChange=${v => set({ eventOn: v })}
                 options=${[['memory.write', c('eventMemory')], ['offer.ordered', c('eventOffer')]]} />
@@ -165,7 +174,10 @@ function stepFold(ctx, f, s, i) {
   const others = f.steps.filter((x, j) => j !== i && x.id).map(x => x.id);
   const offers = ctx.offersByAgent[s.agent] || null;
   const offer = offers?.find(o => o.id === s.offer);
-  const sub = s.action ? kindWords(s) : [s.agent, s.offer].filter(Boolean).join(' · ') + (s.after?.length ? ` · ${c('afterSteps', { steps: s.after.join(', ') })}` : '');
+  // In a workspace the row says what kind of step it is and who does it; a step with no doer says so.
+  const doer = s.by?.owner || (s.by?.role ? T('role.' + s.by.role) : '');
+  const sub = f.where ? `${teamKindWords(s)} · ${doer || T('noDoerYet')}`
+    : s.action ? kindWords(s) : [s.agent, s.offer].filter(Boolean).join(' · ') + (s.after?.length ? ` · ${c('afterSteps', { steps: s.after.join(', ') })}` : '');
   // "Starts at once" is on while the step waits for no other; each other step toggles on its own.
   const afterPick = (o) => (o === AT_ONCE ? setStep({ after: [] }) : setStep({ after: s.after?.includes(o) ? s.after.filter(a => a !== o) : [...(s.after || []), o] }));
   return html`
@@ -175,7 +187,10 @@ function stepFold(ctx, f, s, i) {
           <${TextField} id=${'wp-s-id-' + i} code label=${c('fStepId')} value=${s.id} onInput=${v => setStep({ id: v })} placeholder="fetch" />
           <${TextField} id=${'wp-s-desc-' + i} label=${c('fStepDesc')} value=${s.description} onInput=${v => setStep({ description: v })} placeholder=${c('stepDescPlaceholder')} />
         <//>
-        ${s.action ? html`<${Field} label=${c('fStepKind')} hint=${c('actionStepHint')} group>${kindWords(s)}${s.action.kind === 'human-input' ? `: ${s.action.question?.prompt || ''}` : ''}<//>` : html`
+        ${f.where ? doerFields(ctx, s, i, setStep) : null}
+        ${s.action ? html`<${Field} label=${c('fStepKind')} hint=${c('actionStepHint')} group>${kindWords(s)}${s.action.kind === 'human-input' ? `: ${s.action.question?.prompt || ''}` : ''}<//>`
+        : f.where && s.by?.owner && s.by.owner !== ctx.me ? html`
+        <${TextField} id=${'wp-s-agentname-' + i} code label=${T('fAgentOf', { who: s.by.owner })} hint=${T('fAgentOfHint')} value=${s.agent} onInput=${v => setStep({ agent: v, offer: '' })} placeholder="laskubotti" />` : html`
         <${Fields} cols=${2}>
           <${Select} id=${'wp-s-agent-' + i} label=${c('fAgent')} value=${s.agent} placeholder=${c('pickAgent')}
             options=${ctx.agents.map(a => [a.name, agentLabel(a)])} onChange=${v => { setStep({ agent: v, offer: '' }); ctx.loadOffers(v); }} />
@@ -207,6 +222,37 @@ function stepFold(ctx, f, s, i) {
           <${Action} small tone="danger" onClick=${() => ctx.removeStep(i)}>${c('removeStep')}<//>
         <//>
       <//>
+    <//>`;
+}
+
+/**
+ * Who does a step of a workspace workflow: a member of the organism, or for a question a role. A
+ * question may also move on to another member after a time. The words under the choice say what
+ * naming that member asks of them.
+ */
+function doerFields(ctx, s, i, setStep) {
+  const members = ctx.team?.members?.length ? ctx.team.members : [ctx.me].filter(Boolean);
+  const human = s.action?.kind === 'human-input';
+  const value = s.by?.owner || (s.by?.role ? 'role:' + s.by.role : '');
+  const options = [...members.map(m => [m, m === ctx.me ? T('memberYou', { name: m }) : m]), ...(human ? [['role:admin', T('role.admin')], ['role:member', T('role.member')]] : [])];
+  const pick = (v) => setStep({ by: v.startsWith('role:') ? { role: v.slice(5) } : v ? { owner: v } : null });
+  const esc = human ? s.action.escalate : null;
+  // A question moves on only when a member is named for it; choosing nobody takes the rule away.
+  const setEscalate = (patch) => {
+    const next = { after_min: esc?.after_min || 2880, to: esc?.to || {}, ...patch };
+    const rest = { ...s.action };
+    delete rest.escalate;
+    setStep({ action: next.to?.owner ? { ...rest, escalate: next } : rest });
+  };
+  const hint = human ? T('doerHintHuman') : s.action?.kind === 'ai' ? T('doerHintAi') : T('doerHintAgent');
+  return html`
+    <${Fields} cols=${2}>
+      <${Select} id=${'wp-s-doer-' + i} label=${T('fDoer')} hint=${hint} value=${value} placeholder=${T('pickDoer')} options=${options} onChange=${pick} />
+      ${human ? html`<${Row} wrap gap="medium" align="end">
+        <${Select} id=${'wp-s-esc-' + i} label=${T('fEscalateTo')} value=${esc?.to?.owner || ''} placeholder=${T('noEscalate')}
+          options=${[['', T('noEscalate')], ...members.filter(m => m !== s.by?.owner).map(m => [m, m])]} onChange=${v => setEscalate({ to: v ? { owner: v } : {} })} />
+        ${esc?.to?.owner ? html`<${TextField} type="number" size="short" min="1" label=${T('fEscalateAfter')} value=${Math.round((esc.after_min || 2880) / 60)} onInput=${v => setEscalate({ after_min: Math.max(1, Number(v) || 48) * 60 })} />` : null}
+      <//>` : null}
     <//>`;
 }
 
@@ -272,7 +318,7 @@ function formFieldsOf(def) {
     id: def?.id || '', title: loc0(def?.title), description: loc0(def?.description),
     triggerKind: def?.trigger?.kind === 'ecosystem.event' ? 'manual' : (def?.trigger?.kind || 'manual'),
     cron: def?.trigger?.cron || '0 7 * * *', timezone: def?.trigger?.timezone || 'Europe/Helsinki',
-    eventOn: def?.trigger?.on || 'memory.write', eventMatch: def?.trigger?.match?.key || def?.trigger?.match?.offer || '',
+    eventOn: def?.trigger?.on || 'memory.write', eventMatch: def?.trigger?.match?.key || def?.trigger?.match?.offer || def?.trigger?.match?.space || '',
     vars: (def?.vars || []).map(v => ({ name: v.name, type: v.type || 'string', default: v.default ?? '', description: loc0(v.description) })),
     steps: (def?.steps || []).map(s => ({
       id: s.id, description: loc0(s.description), agent: Array.isArray(s.agent) ? s.agent[0] : (s.agent || ''), offer: s.offer || '',
@@ -282,6 +328,8 @@ function formFieldsOf(def) {
       // What the form does not draw is carried through a save as it was: the step's condition, its own
       // output check and an input gate written as a signal. Dropping them changed what the step does.
       when: s.when || null, successSignal: s.success_signal || null,
+      // A workspace workflow's step names its doer; the form draws it as a choice of member.
+      by: s.by || null,
       inputSignal: s.required_to_function && s.required_to_function !== 'none' ? s.required_to_function : null,
     })),
     notify: !!def?.notify_on_finish, skipDone: !!def?.skip_done, fresh: !!def?.fresh, parallel: !!def?.parallel, llm: !!def?.llm?.approved,
@@ -295,6 +343,8 @@ export function defOf(f) {
   const untouched = f.trigger0 && f.triggerFields0 === triggerFieldsOf(f);
   const trigger = untouched ? f.trigger0
     : f.triggerKind === 'schedule' ? { kind: 'schedule', cron: f.cron, ...(f.timezone ? { timezone: f.timezone } : {}) }
+    // A workspace workflow listens to the rows of its own workspace: `where` is the workspace the form saves into.
+    : f.triggerKind === 'event' && f.where ? { kind: 'event', on: 'workspace.rows', match: { organism: f.where.organism, workspace: f.where.ws, ...(f.eventMatch ? { space: f.eventMatch } : {}) } }
     : f.triggerKind === 'event' ? { kind: 'event', on: f.eventOn, match: f.eventOn === 'memory.write' ? { key: f.eventMatch } : { offer: f.eventMatch } }
     : { kind: 'manual' };
   return {
@@ -304,7 +354,8 @@ export function defOf(f) {
     vars: f.vars.filter(v => v.name).map(v => ({ name: v.name, type: v.type || 'string', description: v.description || v.name, ...(v.default ? { default: v.default } : {}) })),
     steps: f.steps.map(s => ({
       id: s.id,
-      ...(s.action ? { action: s.action } : { agent: s.agent, offer: s.offer }),
+      ...(s.action ? { action: s.action } : { agent: s.agent, ...(s.offer ? { offer: s.offer } : {}) }),
+      ...(s.by && (s.by.owner || s.by.role) ? { by: s.by } : {}),
       ...(s.after?.length ? { after: s.after } : {}),
       description: s.description || s.id,
       ...(s.noInput && !s.action ? { required_to_function: 'none' } : s.inputSignal ? { required_to_function: s.inputSignal } : {}),

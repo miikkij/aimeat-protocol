@@ -108,7 +108,11 @@ import { computeHealth } from '../services/workflow/health.js';
 import { HUMAN_TIMEOUT_MIN_DEFAULT } from '../services/workflow/engine.js';
 import { WorkflowHumanAnswerSchema } from '../models/workflow-schemas.js';
 import { teamWorkflowRoutes, teamTargetOf } from './workflows-team.js';
-import { logger } from '../utils/logger.js';
+import { resolveTeamKey } from '../services/workflow/team-data.js';
+import { presentMemory } from '../services/classification/present-memory.js';
+
+/** The largest record a waiting question carries with it; a larger one is named and opened where it lives. */
+const ABOUT_MAX_CHARS = 8000;
 
 /** What the "Run as me" door says to anything that is not the account holder in person. */
 const RUN_AS_OWNER = 'This starts a workflow once on the account holder\'s own authority, so only they can press it. '
@@ -164,8 +168,11 @@ export function workflowsRouter(config: AimeatConfig, storage: Storage, schedule
     if (where === 'invalid') { team.invalidWhere(res); return; }
     if (where) { await team.list(req, res, where); return; }
     const owner = ownerGhiiOf(req);
-    const defs = await listWorkflows(storage, owner);
     const include = String(req.query.include ?? '').split(',').map(s => s.trim());
+    // The installed copy of a workspace workflow is held in its publisher's keyspace and belongs to
+    // its workspace's list, where every member sees it. The person's own list leaves it out unless
+    // asked (`include=installed`).
+    const defs = (await listWorkflows(storage, owner)).filter(d => !d.scope || include.includes('installed'));
     if (include.includes('health')) {
       const workflows = await Promise.all(defs.map(async (def) => {
         const runs = (await listRuns(storage, owner, def.id)).slice(0, 20);
@@ -184,10 +191,27 @@ export function workflowsRouter(config: AimeatConfig, storage: Storage, schedule
     const owner = ownerGhiiOf(req);
     // services/workflow/lifecycle.ts — aimeat_workflow_pending_inputs walks the same runs.
     const inputs = await pendingHumanInputs(storage, config.nodeId, owner, HUMAN_TIMEOUT_MIN_DEFAULT);
-    res.json(success(config.nodeId, { inputs, count: inputs.length }));
+    // The record a question is about goes with the question, so the person decides on what they
+    // see and not on a key: shown as this caller is shown any record, and left out when it is large.
+    const reader = readerFor({ storage, config }, req.auth);
+    const withAbout = await Promise.all(inputs.map(async (input) => {
+      if (!input.aboutKey) return input;
+      const stored = input.organism ? await resolveTeamKey(storage, input.aboutKey) : await storage.getMemory(owner, input.aboutKey);
+      const shown = stored ? await presentMemory(reader, stored) : null;
+      if (!shown) return input;
+      const small = JSON.stringify(shown.value ?? null).length <= ABOUT_MAX_CHARS;
+      return { ...input, about: small ? { key: input.aboutKey, value: shown.value } : { key: input.aboutKey, too_large: true } };
+    }));
+    res.json(success(config.nodeId, { inputs: withAbout, count: withAbout.length }));
   });
 
   // GET /v1/workflows/:id — one def.
+  // GET /v1/workflows/workspaces : the caller's workspaces that hold a workflow or a draft of one,
+  // which is how the Workflows page offers each of them beside the caller's own workflows.
+  router.get('/v1/workflows/workspaces', requireAuth(), requireScope('workflow:read'), async (req: Request, res: Response) => {
+    await team.workspaces(req, res);
+  });
+
   // GET /v1/workflows/consents : the steps of workspace workflows this account allowed, was asked to
   // allow, declined or took back. Before /:id, like pending-inputs.
   router.get('/v1/workflows/consents', requireAuth(), requireScope('workflow:read'), async (req: Request, res: Response) => {
@@ -199,9 +223,7 @@ export function workflowsRouter(config: AimeatConfig, storage: Storage, schedule
   router.post('/v1/workflows/:id/steps/:stepId/consent', requireAuth(), requireLocalSession(), requireScope('workflow:write'), async (req: Request, res: Response) => {
     const where = team.whereOf(req);
     if (!where || where === 'invalid') { team.invalidWhere(res); return; }
-    await team.consent(req, res, where, (holderGhii, installedId) => {
-      void engine.kick(holderGhii, installedId).catch(err => { logger.warn('workflow: the pass after a consent failed', { error: String(err) }); });
-    });
+    await team.consent(req, res, where);
   });
 
   router.get('/v1/workflows/:id', requireAuth(), requireScope('workflow:read'), async (req: Request, res: Response) => {

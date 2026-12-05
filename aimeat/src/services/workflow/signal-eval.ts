@@ -27,6 +27,7 @@
  *     glob and string lengths, with the same answers (secaudit2026oct26, globToRegExp:catastrophic-backtracking).
  *   v1.2.1 — 2026-10-29 — Those lengths have a bound: a glob longer than a key (1 024) and a string
  *     longer than a text (100 000) match nothing (code scanning 1768, 1769 js/loop-bound-injection).
+ *   v1.2.2 — 2026-12-05 — isKeyPattern: whether a key names many records (it holds a star) or one.
  */
 import type { Signal, DeterministicSignal } from '../../models/workflow-schemas.js';
 import { INPUT_LIMITS } from '../../models/input-limits.js';
@@ -94,6 +95,9 @@ const LINE_END = new Set(['\n', '\r', ' ', ' ']);
  * string among the stars, so a glob of many stars and a missing literal held the node's event loop
  * for seconds per match (secaudit2026oct26, globToRegExp:catastrophic-backtracking).
  */
+/** A key with a star names many records, not one: a step's result is written to a key without one. */
+export const isKeyPattern = (key: string): boolean => key.indexOf('*') !== -1;
+
 export function globToRegExp(glob: string): GlobMatcher {
   // A glob comes from a workflow, an event filter or an offer: a key pattern, never longer than a key.
   // Anything else, or anything longer, matches nothing, so the walk below has a known bound.

@@ -38,7 +38,7 @@ import { wsKeyRoot, doerNeedsConsent, consentKindOf, type TeamWhere } from './te
 import { allowStepDirect, requestStepConsent, stepConsentOf, type ConsentState } from './team-consent.js';
 import { requesterOf } from '../publish-requests/ask.js';
 import {
-  installedIdOf, readTeamEntry, listTeamEntries, setTeamEntry, removeTeamEntry, TEAM_ID_MAX, type TeamEntry,
+  installedIdOf, readTeamEntry, listTeamEntries, setTeamEntry, removeTeamEntry, noteTeamDraft, clearTeamDraft, TEAM_ID_MAX, type TeamEntry,
 } from './team-registry.js';
 
 /** The record space that holds a workspace's workflows, and the row space that holds its runs. */
@@ -46,6 +46,8 @@ export const TEAM_WF_SPACE = 'workflow';
 export const TEAM_WF_NAMESPACE = 'shared.workflows';
 export const TEAM_RUNS_SPACE = 'workflow-run';
 export const TEAM_RUNS_NAMESPACE = 'shared.workflow-runs';
+export const TEAM_DATA_SPACE = 'workflow-data';
+export const TEAM_DATA_NAMESPACE = 'shared.workflow-data';
 export const TEAM_WF_TYPE = 'aimeat.workflow/v1';
 
 export interface TeamDeps { storage: Storage; config: AimeatConfig }
@@ -96,7 +98,7 @@ async function declaredNamespaces(storage: Storage, where: TeamWhere): Promise<S
 }
 
 /**
- * The two spaces a workspace needs before it holds a workflow. Members draft workflows, so the
+ * The spaces a workspace needs before it holds a workflow. Members draft workflows, so the
  * record space is theirs to write; the run rows are written by the member who published, a manager
  * of the workspace, so a member cannot rewrite what a run did.
  */
@@ -105,13 +107,17 @@ export async function ensureTeamSpaces(deps: TeamDeps, who: CallerContext, where
   const spaces: Array<Record<string, unknown>> = [];
   if (!have.has(TEAM_WF_NAMESPACE)) spaces.push({ name: TEAM_WF_SPACE, namespace: TEAM_WF_NAMESPACE, mode: 'records', writeRole: 'member', versioned: true });
   if (!have.has(TEAM_RUNS_NAMESPACE)) spaces.push({ name: TEAM_RUNS_SPACE, namespace: TEAM_RUNS_NAMESPACE, backing: 'rows', writeRole: 'owner', cardinality: 'many', versioned: false });
+  // A place for what the steps produce (an answer, a model's result), so a workflow can be set up
+  // in a workspace that has declared no record space of its own for it. A workflow may as well
+  // write to any other record space the workspace declares.
+  if (!have.has(TEAM_DATA_NAMESPACE)) spaces.push({ name: TEAM_DATA_SPACE, namespace: TEAM_DATA_NAMESPACE, mode: 'records', writeRole: 'member', versioned: true });
   if (!spaces.length) return null;
   const out = await addWorkspaceSpaces(deps,
     { principal: who.principal, owner: who.owner, roles: [...who.roles], scopes: who.scopes },
     { orgId: where.organism, ws: where.ws, spaces });
   if (isRefusal(out)) return refuse(out.status, out.code, out.message, out.details);
   if (out.status === 'pending_approval') {
-    return refuse(409, 'SPACES_PENDING', 'This workspace holds no workflows yet, and adding the two spaces they need (workflow, workflow-run) waits for the workspace\'s manager to approve. Save the workflow again after that.');
+    return refuse(409, 'SPACES_PENDING', 'This workspace holds no workflows yet, and adding the spaces they need (workflow, workflow-run, workflow-data) waits for the workspace\'s manager to approve. Save the workflow again after that.');
   }
   return null;
 }
@@ -160,6 +166,7 @@ export async function saveTeamDraft(
     value: { ...got.input, id, type: TEAM_WF_TYPE }, pipeline: `workflow:${id}`,
   });
   if (!out.ok) return refuse(out.status, out.code, out.message, out.details);
+  await noteTeamDraft(deps.storage, deps.config.nodeId, where.organism, where.ws, id, who.owner);
   const entry = await readTeamEntry(deps.storage, deps.config.nodeId, where.organism, where.ws, id);
   return { ok: true, data: { id, draft_version: Number(out.data.version ?? 0), installed_version: entry?.version ?? null } };
 }
@@ -202,6 +209,7 @@ export async function publishTeamWorkflow(
     if (!pub.ok) return refuse(pub.status, pub.code, pub.message, pub.details);
     rec = await readTeamRecord(storage, where, id);
     version = rec.latest?.version ?? pub.data.version;
+    await clearTeamDraft(storage, config.nodeId, where.organism, where.ws, id);
   }
   if (!rec.latest) return refuse(409, 'NOT_PUBLISHED', `The workflow "${id}" has no published version.`);
 
@@ -353,7 +361,13 @@ export async function listTeamWorkflows(deps: TeamDeps, where: TeamWhere): Promi
     const last = runs[0];
     out.push({
       ...view,
-      lastRun: last ? { runId: last.runId, status: last.status, mode: last.mode, startedAt: last.startedAt, endedAt: last.endedAt ?? null, reason: last.reason ?? null, steps: last.steps } : null,
+      // The last run with what a list says of it: its state, each step's state and the names of
+      // the steps as that run had them. The whole definition snapshot stays with the run's own read.
+      lastRun: last ? {
+        runId: last.runId, status: last.status, mode: last.mode, startedAt: last.startedAt, endedAt: last.endedAt ?? null, reason: last.reason ?? null,
+        steps: last.steps, vars: last.vars,
+        defSnapshot: { steps: last.defSnapshot.steps.map(s => ({ id: s.id, description: s.description, ...(s.by ? { by: s.by } : {}) })), scope: last.defSnapshot.scope },
+      } : null,
     });
   }
   return out;
@@ -382,5 +396,6 @@ export async function deleteTeamWorkflow(
     const del = await deleteRecordsBatchOp(deps, opsCaller(who, config), { organismId: where.organism, ws: where.ws, namespace: TEAM_WF_NAMESPACE, ids: [id] });
     if (!del.ok) return refuse(del.status, del.code, del.message, del.details);
   }
+  await clearTeamDraft(storage, config.nodeId, where.organism, where.ws, id);
   return { ok: true, data: { id, deleted: true } };
 }
