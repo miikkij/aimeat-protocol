@@ -20,6 +20,7 @@
  * @version-history
  *   2026-12-05 — aimeat_compliance_report takes `section` ("ai_act"): the node's AI Act status alone
  *     (services/compliance/ai-act-status.ts).
+ *   2026-12-05 — aimeat_compliance_report takes organism_id with approvals_export start: one organism of the whole node's export.
  *   2026-12-05 — aimeat_compliance_report takes approvals_export, from, to, max_rows and lang: the whole
  *     node's approvals export (services/approvals-export/ops.ts).
  *   2026-11-21 — A register's `aiMode` (with drop) and the report's `regulated_ai` section (feature audit item 1.3).
@@ -86,6 +87,7 @@ export const complianceTools = [
             to: { type: 'string', description: 'With approvals_export start: only rows before this ISO time; the next.to of an export that reached its row limit.' },
             max_rows: { type: 'number', description: 'With approvals_export start: the most rows the export holds, at most the node\'s limit (the default).', zod: z.number().int().min(1) },
             lang: { type: 'string', enum: ['en', 'fi', 'es'], description: 'With approvals_export start: the language of the export\'s summary (default en).' },
+            organism_id: { type: 'string', description: 'With approvals_export start: narrow the whole node\'s export to this one organism (its approvals and its decision log). The columns subject and reason stay empty, as in every export the operator makes.' },
         },
     },
     {

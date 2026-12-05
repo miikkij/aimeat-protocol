@@ -10,6 +10,8 @@
  * @usage import { complianceCliTools } from './tool-call-defs-compliance.js';
  * @version-history
  *   v1.4.0 — 2026-12-05 — aimeat_compliance_report forwards `section` (the AI Act status alone).
+ *   v1.4.0 — 2026-12-05 — The approvals export's start forwards organism_id: the whole node's export
+ *     narrowed to one organism.
  *   v1.3.0 — 2026-12-05 — aimeat_compliance_report with `approvals_export` reaches
  *     /v1/admin/compliance/approvals-export, with from, to, max_rows and lang.
  *   v1.2.0 — 2026-11-13 — The read's part "lia_draft" reaches GET /v1/compliance/lia/draft, and `lang`
@@ -73,6 +75,8 @@ export const complianceCliTools: ConnectCliToolDefinition[] = [
                     const to = optionalString(input, 'to');
                     const maxRows = optionalNumber(input, 'max_rows');
                     const lang = optionalString(input, 'lang');
+                    const organismId = optionalString(input, 'organism_id');
+                    if (organismId !== undefined) body.organism_id = organismId;
                     if (from !== undefined) body.from = from;
                     if (to !== undefined) body.to = to;
                     if (maxRows !== undefined) body.max_rows = maxRows;

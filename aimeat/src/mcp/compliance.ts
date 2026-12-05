@@ -27,6 +27,7 @@
  * @version-history
  *   2026-12-05 — aimeat_compliance_report with scope "node" and section "ai_act" answers the node's
  *     AI Act status alone (the report's `ai_act`, services/compliance/ai-act-status.ts).
+ *   2026-12-05 — The approvals export's start takes organism_id: the whole node's export narrowed to one organism.
  *   2026-12-05 — aimeat_compliance_report with `approvals_export` starts, reads or cancels the whole
  *     node's approvals export (services/approvals-export/ops.ts).
  *   2026-11-13 — The read's part "lia_draft" (whether an app needs a balancing test, with the draft),
@@ -114,7 +115,7 @@ export function registerComplianceTools(
         inputSchema: zodShapeFor('aimeat_compliance_report'),
         annotations: annotationsFor('aimeat_compliance_report'),
     },
-    async ({ scope, since_days, month, section, approvals_export, from, to, max_rows, lang }) => {
+    async ({ scope, since_days, month, section, approvals_export, from, to, max_rows, lang, organism_id }) => {
       // The whole node's approvals export: the operations REST calls, which ask the operator
       // question and the compliance word themselves (services/approvals-export/ops.ts).
       if (approvals_export) {
@@ -124,6 +125,7 @@ export function registerComplianceTools(
           ? await startApprovalsExport(docDeps, caller(), node, {
             ...(from !== undefined ? { from } : {}), ...(to !== undefined ? { to } : {}),
             ...(max_rows !== undefined ? { max_rows } : {}), ...(lang !== undefined ? { lang } : {}),
+            ...(organism_id !== undefined ? { organism_id } : {}),
           })
           : approvals_export === 'cancel' ? await cancelApprovalsExport(docDeps, caller(), node) : await approvalsExportStatus(docDeps, caller(), node);
         return out.ok ? text(out.data) : toolError(out.code, out.message);
