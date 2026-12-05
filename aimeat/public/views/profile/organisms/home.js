@@ -13,6 +13,9 @@
  * @structure OrganismHome
  * @usage import { OrganismHome } from '/views/profile/organisms/home.js';
  * @version-history
+ *   v4.3.0 -- 2026-12-05 -- The three sections of the 2026-12 features stand after the place's own
+ *     sections, in the order of the page's accepted design: approvals and decision log, the stop of
+ *     the agents' work in this place, handed-over knowledge.
  *   v4.2.0 -- 2026-12-05 -- The section "Handed-over knowledge" (handover-section.js) follows what
  *     waits, once a member handed a topic over to this place (NextGen 2026-12, feature 18).
  *   v4.1.0 -- 2026-12-05 -- For the creators and admins the page ends with "Approvals and decision
@@ -227,12 +230,14 @@ export function OrganismHome({ org, ghii, showToast, initialSettings, onOpenWs, 
   const parts = [
     { id: 'og-workspaces', label: tr('organisms.tabWorkspaces', 'Workspaces'), count: wsCount ?? '' },
     ...waitingParts,
-    ...(placeStop.shown ? [{ id: 'og-agent-stop', label: t('agentStop.place.title'), count: placeStop.stopped ? '!' : '' }] : []),
-    ...(handoverCount > 0 ? [{ id: 'og-handover', label: t('handover.place.title'), count: handoverCount }] : []),
     { id: 'og-people', label: t('organisms.place.peopleTitle'), count: memberCount + agentCount },
     { id: 'og-about', label: t('organisms.place.aboutTitle'), count: '→' },
+    // The three sections the 2026-12 features add follow the place's own, in the order of the page's
+    // accepted design: the approvals and decision log, the stop of the agents' work, the handed-over knowledge.
     // For those who run the place: how the decision log is kept, and the export of its approvals.
     ...(canEdit ? [{ id: 'org-approvals-export', label: t('organisms.apx.title'), count: '→' }] : []),
+    ...(placeStop.shown ? [{ id: 'og-agent-stop', label: t('agentStop.place.title'), count: placeStop.stopped ? '!' : '' }] : []),
+    ...(handoverCount > 0 ? [{ id: 'og-handover', label: t('handover.place.title'), count: handoverCount }] : []),
   ].map((s, i) => ({ ...s, num: pad(i + 1), href: '#' + s.id }));
   const numOf = (id) => parts.find(s => s.id === id)?.num || '';
   const railTitle = tr('organisms.railTitle', 'In this shared place');
@@ -297,10 +302,10 @@ export function OrganismHome({ org, ghii, showToast, initialSettings, onOpenWs, 
       ${team ? html`<${TeamSections} team=${team} me=${ghii} first=${false} num=${(i) => numOf(['og-team-waiting', 'og-team-brain', 'og-team-you'][i - 1])} />` : html`
         <${OrgApprovals} org=${org} ghii=${ghii} isCreator=${isCreator} isAdmin=${isAdmin} showToast=${showToast}
           onOpenWs=${onOpenWs} id="og-approvals" num=${numOf('og-approvals')} onCount=${setApprovalCount} />`}
-      ${placeStop.shown ? html`<${PlaceStopSection} org=${org} stop=${placeStop} id="og-agent-stop" num=${numOf('og-agent-stop')} showToast=${showToast} />` : null}
-      <${OrgHandover} org=${org} id="og-handover" num=${numOf('og-handover')} onCount=${setHandoverCount} onOpenWs=${onOpenWs} />
       ${peopleSection({ ...peopleProps, num: numOf('og-people') })}
       ${aboutSection({ ...aboutProps, num: numOf('og-about') })}
       ${canEdit ? html`<${OrgApprovalsExport} org=${org} confirm=${confirm} showToast=${showToast} id="org-approvals-export" num=${numOf('org-approvals-export')} />` : null}
+      ${placeStop.shown ? html`<${PlaceStopSection} org=${org} stop=${placeStop} id="og-agent-stop" num=${numOf('og-agent-stop')} showToast=${showToast} />` : null}
+      <${OrgHandover} org=${org} id="og-handover" num=${numOf('og-handover')} onCount=${setHandoverCount} onOpenWs=${onOpenWs} />
     <//>`;
 }

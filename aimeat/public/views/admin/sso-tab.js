@@ -24,6 +24,8 @@
  *   - SsoTab (default) — the read, the empty/connected branch, and the per-company detail
  * @usage Mounted by the admin dashboard tab router (views/admin.js).
  * @version-history
+ *   v3.2.0 — 2026-12-05 — The list view numbers its sections in order: 04 Agents visible to the
+ *     security team, 05 When an account is closed. The section of MCP access is in a connection's own view.
  *   v3.1.0 — 2026-12-05 — Section 05, Agents visible to the security team (sso-tab.agents-visible.js),
  *     in both branches; the page also reads again when an agent changes.
  *   v3.1.0 — 2026-12-05 — The section "When an account is closed" (sso-tab.handover.js) stands last:
@@ -156,8 +158,8 @@ export default function SsoTab() {
       <${Nothing} node=${node} onConnect=${() => toSection('02')} />
       <${BeforeYouStart} node=${node} onCreate=${create} busy=${busy} />
       <${AskAi} node=${node} count=${0} />
-      <${AgentsVisible} data=${data} confirm=${confirm} showErr=${showErr} onChanged=${load} />
-      <${WhenClosed} num="06" />
+      <${AgentsVisible} data=${data} confirm=${confirm} showErr=${showErr} onChanged=${load} num="04" />
+      <${WhenClosed} num="05" />
       <${ConfirmUI} />
     <//>`;
   }
@@ -167,8 +169,8 @@ export default function SsoTab() {
     <${RightNow} data=${data} onConnect=${() => toSection('02')} toSection=${toSection} />
     <${Organisations} data=${data} onOpen=${setSelected} onCreate=${create} busy=${busy} />
     <${AskAi} node=${node} count=${connections.length} />
-    <${AgentsVisible} data=${data} confirm=${confirm} showErr=${showErr} onChanged=${load} />
-    <${WhenClosed} num="06" />
+    <${AgentsVisible} data=${data} confirm=${confirm} showErr=${showErr} onChanged=${load} num="04" />
+    <${WhenClosed} num="05" />
     <${ConfirmUI} />
   <//>`;
 }

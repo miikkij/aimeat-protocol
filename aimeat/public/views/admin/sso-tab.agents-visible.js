@@ -17,9 +17,11 @@
  *   value that switches the event kind, each connection's address, the last event sent and the two
  *   examples. A switch saves the ordinary setting (PUT /v1/admin/config) and the page reads again;
  *   the operator's AI changes the same settings with aimeat_admin_config_set.
- * @structure AgentsVisible({ data, confirm, showErr, onChanged })
- * @usage html`<${AgentsVisible} data=${data} confirm=${confirm} showErr=${showErr} onChanged=${load} />`
+ * @structure AgentsVisible({ data, confirm, showErr, onChanged, num })
+ * @usage html`<${AgentsVisible} data=${data} confirm=${confirm} showErr=${showErr} onChanged=${load} num="04" />`
  * @version-history
+ *   v1.1.0 — 2026-12-05 — `num`: the page gives the section's number, so the numbers of the list
+ *     view run in order (the section of MCP access, 04 on the design, is in a connection's own view).
  *   v1.0.0 — 2026-12-05 — Initial (wish-agentit-n-kyviin-tunnistuspalveluun-ja-siemiin).
  */
 import { h } from 'preact';
@@ -89,7 +91,7 @@ function factRows(view) {
   ];
 }
 
-export function AgentsVisible({ data, confirm, showErr, onChanged }) {
+export function AgentsVisible({ data, confirm, showErr, onChanged, num = '05' }) {
   const [busy, setBusy] = useState('');
   const view = data?.agents_visible;
   if (!view) return null;
@@ -110,7 +112,7 @@ export function AgentsVisible({ data, confirm, showErr, onChanged }) {
 
   const entry = view.scim.example_entry;
   return html`
-    <${Section} id="adm-sso-05" num="05" title=${S('title')}
+    <${Section} id="adm-sso-05" num=${num} title=${S('title')}
       doors=${html`<${Action} small soft href=${CONFIG_PAGE}>${t('dashboard.config')}<//>`}>
       <${Note} kind="lead">${S('lead')}<//>
       <${Readings} rows=${switchRows(view, busy, flip)} />
