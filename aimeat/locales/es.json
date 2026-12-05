@@ -39754,6 +39754,8 @@
   "aiAct.gap.app-statements.noAnswersNamed": "Aplicaciones que usan IA sin las respuestas del Reglamento de IA: {n} ({list}).",
   "notiftext.ai_onboarding_reminder.title": "{company}: haz la introducción a la IA",
   "notiftext.ai_onboarding_reminder.body": "{from} te pide hacer la introducción a la IA de {company}. Dile a tu propia IA: \"Hagamos la introducción a la IA.\" Tu IA la registra cuando dices que la entendiste. Nadie puede registrarla por ti.",
+  "home.feed.operatorStoppedAgents": "Quien gestiona este servicio detuvo todos los agentes de aquí, también los tuyos. Tus agentes no empiezan trabajo nuevo hasta que los inicie de nuevo. Tu página Estado de los agentes lo muestra.",
+  "home.feed.operatorDrilledAgents": "Quien gestiona este servicio hizo un simulacro: todos los agentes de aquí, también los tuyos, se detuvieron por un momento y se iniciaron de nuevo por sí solos.",
   "agentStop.ms": "{n} ms",
   "agentStop.s": "{n} s",
   "agentStop.who.node": "este servidor",

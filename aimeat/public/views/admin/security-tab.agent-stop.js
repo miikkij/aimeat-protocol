@@ -32,7 +32,7 @@ import { t, tn } from '/js/i18n.js';
 import { apiPut } from '/js/api.js';
 import { swallowed } from '/js/swallowed.js';
 import { onLiveUpdate } from '/lib/live-updates.js';
-import { time } from '/js/format.js';
+import { time, date } from '/js/format.js';
 import { Section } from '/components/Section.js';
 import { Readings } from '/components/Readings.js';
 import { Action, Actions, Loud } from '/components/Action.js';
@@ -107,7 +107,7 @@ export function AgentStopSection({ number, confirm, onOk, onError }) {
           why: `${tn('admin.agentStop.runningWhy', agents.total, { owners: agents.owners })} ${agents.required > 0 ? tn('admin.agentStop.requiredWhy', agents.required) : A('requiredNone')}` },
         { key: 'own', name: A('ownName'), value: String(pic.accounts_stopped + pic.places_stopped),
           why: A('ownWhy', { accounts: pic.accounts_stopped, places: pic.places_stopped }) },
-        { key: 'last', name: A('lastName'), value: lastDrill ? when(lastDrill.report.at) : '·',
+        { key: 'last', name: A('lastName'), value: lastDrill ? date(lastDrill.report.at) : '·',
           why: lastDrill ? reportSentence(lastDrill) : A('lastNone'), last: true },
       ]} />
       ${agents.required > 0 && on ? html`<${Check} checked=${withRequired} onChange=${setWithRequired}>${A('includeRequired')}<//>` : null}

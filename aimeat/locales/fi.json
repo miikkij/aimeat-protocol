@@ -41961,6 +41961,8 @@
   "aiAct.gap.app-statements.noAnswersNamed": "Tekoälyä käyttäviä sovelluksia ilman AI Act -vastauksia: {n} ({list}).",
   "notiftext.ai_onboarding_reminder.title": "{company}: käy tekoälyperehdytys läpi",
   "notiftext.ai_onboarding_reminder.body": "{from} pyytää sinua käymään läpi yrityksen {company} tekoälyperehdytyksen. Sano omalle tekoälyllesi: ”Käydään tekoälyperehdytys läpi.” Tekoälysi kirjaa sen, kun sanot ymmärtäneesi. Kukaan muu ei voi kirjata sitä puolestasi.",
+  "home.feed.operatorStoppedAgents": "Palvelun ylläpitäjä pysäytti kaikki tämän palvelun agentit, myös sinun. Agenttisi eivät aloita uutta työtä ennen kuin ylläpitäjä käynnistää ne uudelleen. Näet tilanteen Agenttien tilanne -sivulla.",
+  "home.feed.operatorDrilledAgents": "Palvelun ylläpitäjä teki harjoituksen: kaikki tämän palvelun agentit, myös sinun, pysäytettiin hetkeksi, ja ne käynnistyivät itsestään uudelleen.",
   "agentStop.ms": "{n} ms",
   "agentStop.s": "{n} s",
   "agentStop.who.node": "tämä palvelin",

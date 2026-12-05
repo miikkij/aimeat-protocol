@@ -41193,6 +41193,8 @@
   "aiAct.gap.app-statements.noAnswersNamed": "Apps that use AI without the AI Act answers: {n} ({list}).",
   "notiftext.ai_onboarding_reminder.title": "{company}: go through the AI onboarding",
   "notiftext.ai_onboarding_reminder.body": "{from} asks you to go through the AI onboarding of {company}. Say to your own AI: \"Go through the AI onboarding with me.\" Your AI records it when you say you understood it. Nobody can record it for you.",
+  "home.feed.operatorStoppedAgents": "The operator stopped every agent on this service, yours too. Your agents start no new work until the operator starts them again. Your Agent status page shows it.",
+  "home.feed.operatorDrilledAgents": "The operator ran a drill: every agent on this service, yours too, was stopped for a short time and started again by itself.",
   "agentStop.ms": "{n} ms",
   "agentStop.s": "{n} s",
   "agentStop.who.node": "this server",

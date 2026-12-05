@@ -193,6 +193,9 @@ export function line(item) {
       if (d.area === 'account' && d.action === 'enable') return tr('home.feed.operatorAccountEnabled', 'An operator turned your account back on.');
       if (d.area === 'role' && d.action === 'grant') return tr('home.feed.operatorRoleGranted', 'An operator gave you the operator role of this installation.');
       if (d.area === 'role' && d.action === 'revoke') return tr('home.feed.operatorRoleRevoked', 'An operator took the operator role of this installation away from you.');
+      // The operator's stop of every agent, and its real drill (services/agent/stop-all.ts).
+      if (d.area === 'agents' && d.action === 'stop-all') return tr('home.feed.operatorStoppedAgents', 'The operator stopped every agent on this service, yours too. Your agents start no new work until the operator starts them again. Your Agent status page shows it.');
+      if (d.area === 'agents' && d.action === 'stop-drill') return tr('home.feed.operatorDrilledAgents', 'The operator ran a drill: every agent on this service, yours too, was stopped for a short time and started again by itself.');
       return tr('home.feed.operatorActed', 'An operator made a change in your account ({area}: {action}).')
         .replace('{area}', d.area || '').replace('{action}', d.action || '');
     case 'operator_admin_granted':

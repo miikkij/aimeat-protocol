@@ -762,7 +762,11 @@
 .listing--when-state-path-where-kind-desc { grid-template-columns: minmax(0, max-content) minmax(0, max-content) minmax(15rem, 1.2fr) minmax(0, max-content) minmax(0, .8fr) minmax(0, 1.4fr); }
 .listing--state-name-who-when-doors { grid-template-columns: 6rem minmax(0, 1fr) 13.75rem 11.9rem auto; }
 .listing--name-state-meta-meta-doors { grid-template-columns: minmax(0, 1fr) max-content minmax(0, max-content) minmax(0, max-content) auto; }
-@media (min-width: 861px) and (max-width: 1100px) {
+/* Up to 1700px, not 1100px (2026-12-05): the admin page's menu and contents rail take 568px of the
+   window, so the list is 662px wide in a 1280px window and 822px in a 1440px one. Its four fixed
+   columns then left what happened 0 to 8px, one letter per line, and one incident row was several
+   thousand pixels tall. The five columns fit from about 1700px. */
+@media (min-width: 861px) and (max-width: 1700px) {
   .listing--state-name-who-when-doors { grid-template-columns: 6rem minmax(0, 1fr); }
   .listing--state-name-who-when-doors > .listing-row > :nth-child(-n+4) { border-bottom: 0; padding-bottom: .2rem; }
   .listing--state-name-who-when-doors > .listing-row > :is(:nth-child(3), :nth-child(4)) { grid-column: 2; padding-top: 0; }
