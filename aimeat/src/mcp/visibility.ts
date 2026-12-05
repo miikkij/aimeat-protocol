@@ -100,11 +100,11 @@ export function registerVisibilityTools(
         inputSchema: zodShapeFor('aimeat_visibility_feed'),
         annotations: annotationsFor('aimeat_visibility_feed'),
     },
-    async ({ enabled, brand, return_policy_label, store_url, product_links, stripe_profile_id, stripe_sync }) => {
+    async ({ enabled, brand, return_policy_label, store_url, product_links, stripe_profile_id, stripe_sync, currency, country, feeds }) => {
       const c = caller();
       if (c.visitor) return toolError('FORBIDDEN', 'A session from another node has no product feed here.');
       try {
-        const change = { enabled, brand, returnPolicyLabel: return_policy_label, storeUrl: store_url, productLinks: product_links, stripeProfileId: stripe_profile_id };
+        const change = { enabled, brand, returnPolicyLabel: return_policy_label, storeUrl: store_url, productLinks: product_links, stripeProfileId: stripe_profile_id, currency, country, feeds };
         if (Object.values(change).some((v) => v !== undefined)) await setFeedSettings(storage, c.ownerGhii, change);
         let stripe: unknown;
         if (stripe_sync) {

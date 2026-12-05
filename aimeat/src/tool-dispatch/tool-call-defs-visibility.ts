@@ -66,7 +66,10 @@ export const visibilityCliTools: ConnectCliToolDefinition[] = [
     name: 'aimeat_visibility_feed',
     description: 'The person\'s product feeds for AI shopping agents: read, change, or push the catalog into their own Stripe.',
     input: {
-      enabled: { type: 'boolean', description: 'true publishes both feeds.' },
+      enabled: { type: 'boolean', description: 'true publishes the feeds that are switched on.' },
+      currency: { type: 'string', description: 'The currency the feeds show: "EUR" or "USD".' },
+      country: { type: 'string', description: 'The country the person sells to, two letters. null removes it.' },
+      feeds: { type: 'object', description: 'A switch per feed: { "microsoft": boolean, "google": boolean, "openai": boolean }.' },
       brand: { type: 'string', description: 'Brand and seller name. null resets.' },
       return_policy_label: { type: 'string', description: 'The Merchant Center return policy label. null removes it.' },
       store_url: { type: 'string', description: 'Where a product with no page of its own links. null resets.' },
@@ -81,9 +84,11 @@ export const visibilityCliTools: ConnectCliToolDefinition[] = [
         if (enabled === undefined) throw new Error('enabled must be true or false');
         body.enabled = enabled;
       }
-      for (const key of ['brand', 'return_policy_label', 'store_url', 'stripe_profile_id']) {
+      for (const key of ['brand', 'return_policy_label', 'store_url', 'stripe_profile_id', 'country']) {
         if (key in input) body[key] = input[key] === null ? null : String(requiredValue(input, key));
       }
+      if ('currency' in input) body.currency = String(requiredValue(input, 'currency'));
+      if ('feeds' in input) body.feeds = requiredValue(input, 'feeds');
       if ('product_links' in input) body.product_links = requiredValue(input, 'product_links');
       const sync = 'stripe_sync' in input ? String(requiredValue(input, 'stripe_sync')) : null;
       if (sync !== null && sync !== 'send' && sync !== 'check') throw new Error('stripe_sync must be "send" or "check"');

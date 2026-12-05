@@ -136,12 +136,15 @@ export function ucpCheckoutRouter(config: AimeatConfig, storage: Storage): Route
     const profileUrl = profileOf(req);
     let release = async (): Promise<void> => undefined;
     try {
-      const body = (req.body ?? {}) as { line_items?: unknown; buyer?: unknown };
+      const body = (req.body ?? {}) as { line_items?: unknown; buyer?: unknown; context?: { currency?: unknown } };
+      // UCP 2026-08-25: the create carries no currency of its own; `context.currency` is the
+      // platform's preferred one, and the checkout answers the currency the seller settled on.
+      const preferred = body.context?.currency;
       // A create's replay record lives under the seller, who is known only once the lines are read.
-      const r = await replay(req, res, await sellerOfLines(storage, config, body.line_items as never), profileUrl);
+      const r = await replay(req, res, await sellerOfLines(storage, config, body.line_items as never, preferred), profileUrl);
       if (r.done) return;
       release = r.release;
-      const session = await createGuestCheckout(storage, config, { profileUrl, lineItems: body.line_items as never, buyer: body.buyer });
+      const session = await createGuestCheckout(storage, config, { profileUrl, lineItems: body.line_items as never, buyer: body.buyer, currency: preferred });
       await answer(res, 201, session, r.store);
     } catch (e) { await release(); fail(res, e); }
   });

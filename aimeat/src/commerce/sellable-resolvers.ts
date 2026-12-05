@@ -71,7 +71,7 @@ import type { Sellable } from './types.js';
 import { CommerceError } from './errors.js';
 import { listPaymentHandlers } from './payment-handlers.js';
 import { publicManifestTools } from './app-tool-catalog.js';
-import { integerMicros, percentFee } from './money.js';
+import { integerMicros, percentFee, moneyPricesOf } from './money.js';
 import { readSplit } from './beneficiary-split.js';
 import { commerceFeePercent } from '../services/marketplace-fee.js';
 import { membersOnlyRefusal, membersOnlyRefusalForCapability, MEMBERS_ONLY_MESSAGE } from '../services/members-only.js';
@@ -166,20 +166,25 @@ export function offerSellableResolver(): SellableResolver {
       const toll = isSelf ? 0 : resolvePacingToll(config, normalizeOfferPacing(offer).tollMorsels);
       let unitPrice = 0;
       let psp: unknown;
-      if (!isSelf && offer.priceMoney) {
+      // Every money price the offer declares, `priceMoney` first and `pricesMoney` after it, as the
+      // app-tool resolver reads a tool's. Reading `priceMoney` alone refused the second currency of an
+      // offer sold in two (EUR and USD), while the EXCHANGE listing and the product feeds named it.
+      const moneyPrices = moneyPricesOf(offer.priceMoney, offer.pricesMoney);
+      if (!isSelf && moneyPrices.length > 0) {
         // Money: the offer must carry a matching money price, and SOME registered handler must
         // settle this currency. The seller's own PSP credentials (commerce.psp) are attached if
         // present; the handler decides whether it needs them (Stripe does; invoice does not). Funds
         // land on the seller.
-        if (offer.priceMoney.currency !== currency) {
-          throw new CommerceError('CURRENCY_NOT_SUPPORTED', 422, `This offer has no ${currency} price; it is sold in ${offer.priceMoney.currency}`);
+        const moneyPrice = moneyPrices.find((m) => m.currency === currency);
+        if (!moneyPrice) {
+          throw new CommerceError('CURRENCY_NOT_SUPPORTED', 422, `This offer has no ${currency} price; it is sold in ${moneyPrices.map((m) => m.currency).join(' and ')}`);
         }
         if (!listPaymentHandlers().some((h) => h.currencies.includes(currency))) {
           throw new CommerceError('CURRENCY_NOT_SUPPORTED', 422, `No payment handler on this node settles ${currency}`);
         }
         const pspRec = await storage.getMemory(sellerGhii, 'commerce.psp');
         psp = pspRec?.value ?? undefined;
-        unitPrice = integerMicros(offer.priceMoney.amount);
+        unitPrice = integerMicros(moneyPrice.amount);
       } else if (!isSelf && toll <= 0 && !(normalizeOfferPacing(offer).tollMorsels)) {
         // Neither a money price nor a pacing amount: the offer is for its owner, as before.
         throw new CommerceError('OFFER_NOT_FOR_SALE', 422, 'This offer declares neither a money price nor a pacing amount, so it is not offered to other owners');

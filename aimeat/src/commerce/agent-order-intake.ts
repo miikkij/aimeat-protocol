@@ -92,7 +92,8 @@ export async function intakeAgentOrder(
   if (await storage.getMemory(sellerGhii, orderKey(stripeSessionId))) return { action: 'already_taken', orderId: stripeSessionId };
 
   const feed = await getFeedSettings(storage, sellerGhii);
-  const listing = await listOwnerProducts(storage, config, sellerGhii, feed);
+  // Whatever currency the catalog was sent in: the amounts of the order are Stripe's own.
+  const listing = await listOwnerProducts(storage, config, sellerGhii, feed, 'any');
   if (listing.products.length === 0) return { action: 'not_an_agent_order' };
 
   const psp = (await storage.getMemory(sellerGhii, 'commerce.psp'))?.value as { secretKey?: unknown } | undefined;
@@ -123,7 +124,8 @@ export async function intakeAgentOrder(
     const price = (line.price ?? {}) as Record<string, unknown>;
     const ref = typeof price.external_reference === 'string' ? price.external_reference : '';
     const product = ref ? resolveFeedId(listing, ref) : null;
-    if (!product) continue;
+    // Only what the Stripe catalog carries: an offer or an app tool (merchant-feed-formats.ts).
+    if (!product || (product.kind !== 'offer' && product.kind !== 'app-tool')) continue;
     const quantity = Number.isInteger(line.quantity) && (line.quantity as number) > 0 ? line.quantity as number : 1;
     const unitMinor = typeof price.unit_amount === 'number' ? price.unit_amount : Math.round(product.priceMicros / 10_000);
     const [, a, b] = product.sku.split(':');

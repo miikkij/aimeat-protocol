@@ -38591,8 +38591,14 @@ paths:
         here. No bearer token: the UCP-Agent header (profile="https://…") names the platform, and a
         request signed with RFC 9421 is verified against that profile's keys (401 when it does not
         verify). Item ids are the feed ids of the place's product feed (aim…) or skus
-        ("offer:<agent GAII>:<offer id>", "app-tool:<owner>/<app>:<tool>"); USD only; packages are
-        not sold here. The response is the UCP checkout object (amounts in cents): `incomplete` until
+        ("offer:<agent GAII>:<offer id>", "app-tool:<owner>/<app>:<tool>"). A checkout is in euros
+        or dollars: `context.currency` is the platform's preferred currency, and the checkout takes
+        it when every line has a price in it, else the currency the seller's feeds show, else
+        another one the seller's payment setup takes; the response's `currency` says which, and it
+        stays to the charge. A line with no price in such a currency is item_unavailable with the
+        reason. Packages are not sold here; an app's one-time product and a shop item are listed in
+        the feeds and answered item_unavailable with the page they are bought on.
+        The response is the UCP checkout object (amounts in cents): `incomplete` until
         buyer.email is given, then `ready_for_complete`. A business outcome (an item not sold here)
         is HTTP 200 with `ucp.status: error` and `messages`. Idempotency-Key: a repeat with the same
         body answers the stored response, with another body 409. The same applies to update, complete
@@ -38626,6 +38632,10 @@ paths:
                     last_name: { type: string }
                     email: { type: string }
                     phone_number: { type: string }
+                context:
+                  type: object
+                  properties:
+                    currency: { type: string, description: 'The platform''s preferred currency (ISO 4217), a hint.' }
       responses:
         '201': { description: 'The checkout (UCP 2026-08-25 checkout object).' }
         '200': { description: 'A business outcome: ucp.status error with messages.' }
@@ -94447,7 +94457,7 @@ paths:
       operationId: readVisibilityFeed
       tags: [Signals]
       summary: The caller's product feeds for AI shopping agents
-      description: 'Whether the feeds are on, their two public addresses (a Microsoft Merchant Center feed for Copilot Checkout and a Stripe Agentic Commerce catalog), every product listed with its feed id, sku, USD price and page, what was left out and why, the last push to Stripe, and a `todo` list. Only public offers and app tools with a USD price in whole cents are listed; packages are not. The MCP tool aimeat_visibility_feed answers the same. Requires scope signals:read.'
+      description: 'Whether the feeds are on, the `currency` they show (EUR or USD), and in `feeds` one entry per feed (Microsoft Merchant Center, Google Merchant Center, OpenAI, the Stripe catalog) with its public address, whether it is on, how many products of which kind it carries, when a reader last fetched it, and what the seller does at that service (`needs` as codes, `todo` as sentences). Then every product listed with its feed id, sku, kind, price and page, `skipped` (what was left out, with a reason code), `checkout` (the state of the place''s own agent checkout), the last push to Stripe, and a `todo` list. Listed: public offers, priced app tools, the products an app sells once while its sale is open, and the items of a shop extension, each with a price in whole cents in the feed''s currency; packages are not. The MCP tool aimeat_visibility_feed answers the same. Requires scope signals:read.'
       security: [{ BearerAuth: [] }]
       responses:
         '200': { $ref: '#/components/responses/AimeatSuccess' }
@@ -94467,7 +94477,17 @@ paths:
               type: object
               additionalProperties: false
               properties:
-                enabled: { type: boolean, description: 'true publishes both feeds; false answers 404 at both addresses.' }
+                enabled: { type: boolean, description: 'true publishes the feeds that are switched on; false answers 404 at every feed address.' }
+                currency: { type: string, enum: [EUR, USD], description: 'The currency the feeds show prices in. 400 CURRENCY_NOT_SUPPORTED for a currency no payment handler on the node settles.' }
+                country: { type: string, maxLength: 2, nullable: true, description: 'The country the seller sells to (ISO 3166-1 alpha-2): the shipping row of the Google feed and the country fields of the OpenAI feed.' }
+                feeds:
+                  type: object
+                  additionalProperties: false
+                  description: 'A switch per feed; only the ones given change. Microsoft is on unless switched off; Google and OpenAI are off until switched on.'
+                  properties:
+                    microsoft: { type: boolean }
+                    google: { type: boolean }
+                    openai: { type: boolean }
                 brand: { type: string, maxLength: 70, nullable: true }
                 return_policy_label: { type: string, maxLength: 50, nullable: true, description: 'The return policy label set in Merchant Center (Store settings > UCP settings).' }
                 store_url: { type: string, nullable: true, description: 'Where a product with no page of its own links (https).' }
@@ -94507,11 +94527,41 @@ paths:
       operationId: merchantCenterFeed
       tags: [Signals]
       summary: An owner's Microsoft Merchant Center product feed (PUBLIC)
-      description: 'Tab-separated, one row per product, built at the moment of the fetch, with the columns id, title, description, link, image_link, price, availability, condition, brand, identifier_exists, product_type, seller_name, return_policy_labels. For "Automatically download file from URL" in the owner''s own Merchant Center account. 404 for every failure (unknown owner, feed off, node switch off).'
+      description: 'Tab-separated, one row per product, built at the moment of the fetch, with the columns id, title, description, link, image_link, price, availability, condition, brand, identifier_exists, product_type, seller_name, return_policy_labels. The price is in the owner''s chosen currency, or the one `currency` names. For "Automatically download file from URL" in the owner''s own Merchant Center account. 404 for every failure (unknown owner, feed off, node switch off).'
       parameters:
         - { name: owner, in: path, required: true, schema: { type: string } }
+        - { name: currency, in: query, required: false, schema: { type: string, enum: [EUR, USD] }, description: 'The currency to read the feed in. 400 CURRENCY_NOT_SUPPORTED for any other.' }
       responses:
         '200': { description: 'The feed (text/plain; tab-separated).' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /v1/visibility/feeds/{owner}/google-merchant.txt:
+    get:
+      operationId: googleMerchantFeed
+      tags: [Signals]
+      summary: An owner's Google Merchant Center product feed (PUBLIC)
+      description: 'Tab-delimited text as Google''s product data specification describes it, one row per product, built at the moment of the fetch: id, title, description, link, image_link, availability (in_stock, out_of_stock), price ("15.00 EUR"), condition, brand, identifier_exists, google_product_category, product_type, shipping. For "Add products from a file" > "Enter a link to your file" in the owner''s own Merchant Center account. Off until the owner switches it on (feeds.google). 404 for every failure.'
+      parameters:
+        - { name: owner, in: path, required: true, schema: { type: string } }
+        - { name: currency, in: query, required: false, schema: { type: string, enum: [EUR, USD] }, description: 'The currency to read the feed in. 400 CURRENCY_NOT_SUPPORTED for any other.' }
+      responses:
+        '200': { description: 'The feed (text/plain; tab-delimited).' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /v1/visibility/feeds/{owner}/openai-products.jsonl:
+    get:
+      operationId: openaiProductFeed
+      tags: [Signals]
+      summary: An owner's product feed in OpenAI's format (PUBLIC)
+      description: 'JSON Lines as OpenAI''s product feed schema describes it, one item per line: item_id, title, description, url, brand, seller_name, image_url, availability, price ("79.99 USD"), target_countries, store_country, is_eligible_search, condition, product_category, seller_url. OpenAI reads a feed only from a seller it approved, and a feed opens no checkout there. Off until the owner switches it on (feeds.openai). 404 for every failure.'
+      parameters:
+        - { name: owner, in: path, required: true, schema: { type: string } }
+        - { name: currency, in: query, required: false, schema: { type: string, enum: [EUR, USD] }, description: 'The currency to read the feed in. 400 CURRENCY_NOT_SUPPORTED for any other.' }
+      responses:
+        '200': { description: 'The feed (application/jsonl).' }
+        '400': { $ref: '#/components/responses/BadRequest' }
         '404': { $ref: '#/components/responses/NotFound' }
 
   /v1/visibility/feeds/{owner}/stripe-catalog.csv:
@@ -94519,11 +94569,13 @@ paths:
       operationId: stripeCatalogFeed
       tags: [Signals]
       summary: An owner's Stripe Agentic Commerce product catalog (PUBLIC)
-      description: 'Comma-separated, one row per product: id, title, description, link, image_link, availability, price, brand, mpn, google_product_category, inventory_not_tracked. The same file POST /v1/visibility/feed/stripe-sync uploads. 404 for every failure.'
+      description: 'Comma-separated, one row per product an AI agent can buy (offers and app tools): id, title, description, link, image_link, availability, price, brand, mpn, google_product_category, inventory_not_tracked. The same file POST /v1/visibility/feed/stripe-sync uploads. 404 for every failure.'
       parameters:
         - { name: owner, in: path, required: true, schema: { type: string } }
+        - { name: currency, in: query, required: false, schema: { type: string, enum: [EUR, USD] }, description: 'The currency to read the catalog in. 400 CURRENCY_NOT_SUPPORTED for any other.' }
       responses:
         '200': { description: 'The catalog (text/csv).' }
+        '400': { $ref: '#/components/responses/BadRequest' }
         '404': { $ref: '#/components/responses/NotFound' }
 
   /v1/visibility/behaviour:

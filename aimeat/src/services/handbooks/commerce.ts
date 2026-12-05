@@ -91,11 +91,16 @@ the owner's tools by outcome, and one line per finding in \`agents.findings\`, w
 owner in their language. \`aimeat_visibility_settings_set\` switches
 the counting off or on (scope signals:write); ask the owner first.
 
-**Sell through AI shopping agents (scope signals:write).** \`aimeat_visibility_feed\` — the owner's
-USD-priced offers and app tools as a Microsoft Merchant Center feed (Copilot Checkout) and a Stripe
-agent-commerce catalog. Read it, switch it on, set the brand, the return policy label and a page per
-product, and push the catalog into the owner's own Stripe with \`stripe_sync: "send"\`. Read its
-\`todo\` lines to the owner: they connect their own Merchant Center account to the feed address. An
+**Sell through AI shopping agents (scope signals:write).** \`aimeat_visibility_feed\` — what the owner
+sells here (public offers, priced app tools, the products an app sells once, the items of a shop), in
+euros or dollars (\`currency\`), as a Microsoft Merchant Center feed (Copilot), a Google Merchant
+Center feed, a feed in OpenAI's format and a Stripe agent-commerce catalog. Read it, switch it on,
+switch a feed with \`feeds\` (Google and OpenAI are off until switched on), set the brand, the country,
+the return policy label and a page per product, and push the catalog into the owner's own Stripe with
+\`stripe_sync: "send"\`. \`skipped\` names every product left out and why (no price in the feed's
+currency, a currency the payment setup here does not take). Read each feed's \`todo\` lines to the
+owner: they connect their own account at each service to the feed address, and OpenAI reads a feed
+only from a seller it approved. An
 agent order through Stripe arrives as an order with a fulfilment task. With the owner's Stripe network
 profile id (\`stripe_profile_id\`), AI platforms also buy directly through the place's own UCP checkout
 (/.well-known/ucp, version 2026-08-25) with Stripe shared payment tokens; those orders arrive the same

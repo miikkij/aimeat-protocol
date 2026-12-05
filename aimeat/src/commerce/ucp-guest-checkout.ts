@@ -19,8 +19,14 @@
  *   An order is the seller's ordinary order record (`commerce.order.<id>`), so it shows wherever the
  *   seller's orders show, with `guest` and `ucpOrder` beside the usual fields.
  *
- *   WHAT IS SOLD. Offers and app tools with a USD price. A package installs on a node and is refused
- *   with item_unavailable. Every line is fulfilled by a task: an offer's goes to the seller's agent,
+ *   WHAT IS SOLD. Offers and app tools with a price in euros or dollars. A checkout has one currency,
+ *   decided when it is created: the one the platform prefers (`context.currency`), else the one the
+ *   place's feeds show, else another one the payment handlers here settle, and the first of them
+ *   every line has a price in. It never changes afterwards: an update and the completion price the
+ *   lines in the checkout's own currency, and the card is charged in it. A line with no price in a
+ *   currency taken here is refused by name. A package installs on a node and is refused with
+ *   item_unavailable; an app's one-time product and a shop item are listed in the feeds and refused
+ *   here with the page they are bought on. Every line is fulfilled by a task: an offer's goes to the seller's agent,
  *   an app tool's to the owner, because running a tool for a buyer needs the buyer's own token.
  *
  *   NOTHING IS TAKEN ON TRUST BUT THE TOKEN. The price is the seller's, re-read at completion. The
@@ -33,6 +39,8 @@
  *   deliverOrderWebhook · runUcpUpkeep
  * @usage const s = await createGuestCheckout(storage, config, { profileUrl, lineItems, buyer });
  * @version-history
+ *   2026-12-05 — A checkout is in euros or dollars (UcpGuestSession.currency), chosen at the create
+ *     and kept to the charge and the booking; a feed id resolves whatever currency its feed showed.
  *   2026-11-04 — runUcpUpkeep no longer skips a storage without listMemoryKeysByPrefix: it is
  *     required on Storage (codebase analysis 2026-11-03, item D-e).
  *   2026-11-04 — The sale is booked after the order and the completed checkout are written, not
@@ -74,7 +82,7 @@ import { logger } from '../utils/logger.js';
 import { recordAccountEvent } from '../services/account/events.js';
 import { recordPurchase, recordCheckoutStage, resolvePlaceOwner } from '../services/visibility/visibility-counter.js';
 import { getFeedSettings } from '../services/visibility/merchant-feed-settings.js';
-import { listOwnerProducts, resolveFeedId } from '../services/visibility/merchant-feed.js';
+import { listOwnerProducts, resolveFeedId, feedCurrencies, feedCurrencyOf, type FeedCurrency } from '../services/visibility/merchant-feed.js';
 import { ucpAgentFamily } from '../services/visibility/attribution.js';
 import { platformProfile } from '../services/ucp/platform-profile.js';
 import { updateRecord, UNCHANGED } from '../services/record-cas.js';
@@ -114,7 +122,7 @@ export interface UcpLine {
   offerId: string;
   app?: string;
   title: string;
-  /** 6-decimal micro-units, USD. */
+  /** 6-decimal micro-units of the checkout's currency. */
   unitPrice: number;
   quantity: number;
 }
@@ -126,7 +134,8 @@ export interface UcpGuestSession {
   platformFamily: string;
   sellerGhii: string;
   sellerOwner: string;
-  currency: 'USD';
+  /** The currency every line is priced and charged in, fixed when the checkout is created. */
+  currency: FeedCurrency;
   lines: UcpLine[];
   buyer: UcpBuyer | null;
   orderId: string | null;
@@ -184,14 +193,35 @@ async function putRecord(storage: Storage, ownerGhii: string, key: string, value
 
 export interface UcpLineInput { item?: { id?: unknown }; quantity?: unknown; id?: unknown }
 
-/** One platform item id to a sku: a feed id of the place's own products, or a sku itself. */
-async function skuOf(storage: Storage, config: AimeatConfig, itemId: string): Promise<string | null> {
+/**
+ * One platform item id to a sku: a feed id of the place's own products, or a sku itself. A feed id
+ * is resolved whatever currency its feed was read in. A listed product this checkout does not sell
+ * (an app's one-time product, a shop item) is refused by name with the page it is bought on.
+ */
+async function skuOf(storage: Storage, config: AimeatConfig, itemId: string, path: string): Promise<string | null> {
   if (/^(offer|app-tool):/.test(itemId)) return itemId;
   if (!/^aim[0-9a-f]{20}$/.test(itemId)) return null;
   const owner = await resolvePlaceOwner(storage, config);
   if (!owner) return null;
-  const listing = await listOwnerProducts(storage, config, owner, await getFeedSettings(storage, owner));
-  return resolveFeedId(listing, itemId)?.sku ?? null;
+  const listing = await listOwnerProducts(storage, config, owner, await getFeedSettings(storage, owner), 'any');
+  const product = resolveFeedId(listing, itemId);
+  if (product && !product.agentCheckout) {
+    throw new UcpError(200, 'item_unavailable', `Item ${itemId} (${product.title}) is not sold through this checkout. It is bought on its own page: ${product.link}`, 'unrecoverable', path);
+  }
+  return product?.sku ?? null;
+}
+
+/**
+ * The currencies a new checkout is tried in, in order: the one the platform prefers
+ * (`context.currency`, a hint in UCP), the one the place's feeds show, then every other currency
+ * the payment handlers here settle. The first one every line has a price in is the checkout's.
+ */
+async function currencyOrder(storage: Storage, config: AimeatConfig, preferred: unknown): Promise<FeedCurrency[]> {
+  const taken = feedCurrencies();
+  const owner = await resolvePlaceOwner(storage, config);
+  const shown = owner ? feedCurrencyOf(await getFeedSettings(storage, owner)) : null;
+  const hint = typeof preferred === 'string' ? preferred.toUpperCase() : '';
+  return [...new Set([hint, shown, ...taken].filter((c): c is FeedCurrency => !!c && (taken as string[]).includes(c)))];
 }
 
 function refOf(sku: string): SellableRef | null {
@@ -201,9 +231,36 @@ function refOf(sku: string): SellableRef | null {
   return null;
 }
 
-async function priceLines(storage: Storage, config: AimeatConfig, raw: UcpLineInput[]): Promise<{ lines: UcpLine[]; sellerGhii: string; sellerOwner: string }> {
+type Priced = { lines: UcpLine[]; sellerGhii: string; sellerOwner: string; currency: FeedCurrency };
+
+/**
+ * Price the lines in the first of `currencies` every line has a price in. A checkout that exists is
+ * priced in its own currency only, so its currency never changes between the create and the charge.
+ */
+async function priceLines(storage: Storage, config: AimeatConfig, raw: UcpLineInput[], currencies: FeedCurrency[]): Promise<Priced> {
   if (!Array.isArray(raw) || raw.length === 0) throw new UcpError(400, 'invalid_request', 'line_items needs at least one line.');
   if (raw.length > MAX_LINES) throw new UcpError(400, 'invalid_request', `At most ${MAX_LINES} lines in one checkout.`);
+  let noPrice: CurrencyMiss | null = null;
+  for (const currency of currencies) {
+    try {
+      return { ...(await priceLinesIn(storage, config, raw, currency)), currency };
+    } catch (e) {
+      if (!(e instanceof CurrencyMiss)) throw e;
+      noPrice = e;
+    }
+  }
+  const why = !noPrice ? 'This seller\'s payment setup takes no currency, so nothing can be bought here now.'
+    : currencies.length === 1 ? `Item ${noPrice.itemId} has no ${currencies[0]} price, and this checkout is in ${currencies[0]} (${noPrice.detail}).`
+      : `The lines of this checkout have no common currency among ${currencies.join(' and ')}, the ones this seller's payment setup takes. Item ${noPrice.itemId}: ${noPrice.detail}.`;
+  throw new UcpError(200, 'item_unavailable', why, 'unrecoverable', noPrice?.path);
+}
+
+/** A line that has no price in the currency tried: the next currency is tried before anything is refused. */
+class CurrencyMiss extends Error {
+  constructor(public itemId: string, public detail: string, public path: string) { super(detail); }
+}
+
+async function priceLinesIn(storage: Storage, config: AimeatConfig, raw: UcpLineInput[], currency: FeedCurrency): Promise<Omit<Priced, 'currency'>> {
   const lines: UcpLine[] = [];
   let sellerGhii = '';
   let sellerOwner = '';
@@ -212,16 +269,17 @@ async function priceLines(storage: Storage, config: AimeatConfig, raw: UcpLineIn
     const itemId = typeof r.item?.id === 'string' ? r.item.id.slice(0, 500) : '';
     const quantity = Number.isInteger(r.quantity) && (r.quantity as number) > 0 && (r.quantity as number) <= 100 ? r.quantity as number : (r.quantity === undefined ? 1 : -1);
     if (quantity < 1) throw new UcpError(400, 'invalid_request', `line_items[${i}].quantity must be a whole number from 1 to 100.`);
-    const sku = itemId ? await skuOf(storage, config, itemId) : null;
+    const sku = itemId ? await skuOf(storage, config, itemId, `$.line_items[${i}].item.id`) : null;
     const ref = sku ? refOf(sku) : null;
     if (!sku || !ref) throw new UcpError(200, 'item_unavailable', `Item ${itemId || '(none)'} is not sold here.`, 'unrecoverable', `$.line_items[${i}].item.id`);
     const resolver = getSellableResolver(ref.kind!);
     if (!resolver) throw new UcpError(200, 'item_unavailable', `Item ${itemId} is not sold here.`, 'unrecoverable', `$.line_items[${i}].item.id`);
     let sellable;
     try {
-      sellable = await resolver.resolve(storage, config, { ...ref, currency: 'USD', quantity }, GUEST_BUYER);
+      sellable = await resolver.resolve(storage, config, { ...ref, currency, quantity }, GUEST_BUYER);
     } catch (e) {
       const code = e instanceof CommerceError ? e.code : 'item_unavailable';
+      if (code === 'CURRENCY_NOT_SUPPORTED') throw new CurrencyMiss(itemId, e instanceof Error ? e.message : code, `$.line_items[${i}].item.id`);
       throw new UcpError(200, 'item_unavailable', `Item ${itemId} cannot be bought here now (${code}).`, 'unrecoverable', `$.line_items[${i}].item.id`);
     }
     // A buyer with no account here holds no morsels, so an item that is free and paced is not sold to
@@ -262,9 +320,9 @@ function statusOf(session: Pick<UcpGuestSession, 'buyer'>): UcpStatus {
 }
 
 /** The seller a create would go to, or null when the lines name nothing sold here. For the replay check. */
-export async function sellerOfLines(storage: Storage, config: AimeatConfig, lineItems: UcpLineInput[]): Promise<string | null> {
+export async function sellerOfLines(storage: Storage, config: AimeatConfig, lineItems: UcpLineInput[], preferredCurrency?: unknown): Promise<string | null> {
   try {
-    return (await priceLines(storage, config, lineItems)).sellerGhii;
+    return (await priceLines(storage, config, lineItems, await currencyOrder(storage, config, preferredCurrency))).sellerGhii;
   } catch (e) {
     // The create that follows refuses the same lines with the reason; here only the seller counts.
     logger.info('ucp: the lines of a create name no seller', { error: e instanceof Error ? e.message : String(e) });
@@ -294,16 +352,16 @@ async function openCheckoutsOf(storage: Storage, sellerGhii: string): Promise<nu
 
 export async function createGuestCheckout(
   storage: Storage, config: AimeatConfig,
-  args: { profileUrl: string; lineItems: UcpLineInput[]; buyer?: unknown },
+  args: { profileUrl: string; lineItems: UcpLineInput[]; buyer?: unknown; currency?: unknown },
 ): Promise<UcpGuestSession> {
-  const { lines, sellerGhii, sellerOwner } = await priceLines(storage, config, args.lineItems);
+  const { lines, sellerGhii, sellerOwner, currency } = await priceLines(storage, config, args.lineItems, await currencyOrder(storage, config, args.currency));
   if (await openCheckoutsOf(storage, sellerGhii) >= MAX_OPEN_PER_SELLER) throw new UcpError(429, 'rate_limited', 'This seller has too many open checkouts. Try again later.');
   const now = nowIso();
   const buyer = cleanBuyer(args.buyer);
   const session: UcpGuestSession = {
     id: newSessionId(sellerOwner), status: 'incomplete', platformProfile: args.profileUrl,
     platformFamily: ucpAgentFamily(`profile="${args.profileUrl}"`) ?? 'other',
-    sellerGhii, sellerOwner, currency: 'USD', lines, buyer, orderId: null, lastError: null,
+    sellerGhii, sellerOwner, currency, lines, buyer, orderId: null, lastError: null,
     createdAt: now, updatedAt: now, expiresAt: new Date(Date.now() + OPEN_MS).toISOString(),
   };
   session.status = statusOf(session);
@@ -361,7 +419,7 @@ export async function updateGuestCheckout(
 ): Promise<UcpGuestSession> {
   const session = await readGuestCheckout(storage, config, id, profileUrl);
   requireChangeable(session);
-  const priced = await priceLines(storage, config, args.lineItems);
+  const priced = await priceLines(storage, config, args.lineItems, [session.currency]);
   if (priced.sellerGhii !== session.sellerGhii) throw new UcpError(200, 'item_unavailable', 'A checkout keeps its seller; open a new one for another seller.', 'unrecoverable');
   const buyer = cleanBuyer(args.buyer);
   const updated = await changeStoredCheckout(storage, session, id, (cur) => {
@@ -442,7 +500,9 @@ export async function completeGuestCheckout(
 
   let repriced: UcpLine[];
   try {
-    repriced = (await priceLines(storage, config, session.lines.map((l) => ({ item: { id: l.itemId }, quantity: l.quantity })))).lines;
+    // In the checkout's own currency: the prices are the seller's as they stand now, and the
+    // currency is the one the platform was shown.
+    repriced = (await priceLines(storage, config, session.lines.map((l) => ({ item: { id: l.itemId }, quantity: l.quantity })), [session.currency])).lines;
   } catch (e) {
     return failCompletion(storage, config, session, e instanceof UcpError ? e.code : 'item_unavailable', e instanceof Error ? e.message : 'An item is no longer sold.');
   }
@@ -452,11 +512,14 @@ export async function completeGuestCheckout(
   if (!handler || !openPspSecret(config, (psp as { secretKey?: unknown } | undefined)?.secretKey)) {
     return failCompletion(storage, config, session, 'payment_failed', 'This seller takes no card payment here yet.');
   }
+  if (!handler.currencies.includes(session.currency)) {
+    return failCompletion(storage, config, session, 'payment_failed', `This seller's card payment takes no ${session.currency}.`);
+  }
   const ctx: PaymentContext = { config, storage };
   let trackingCode: string;
   try {
     trackingCode = (await handler.collect(ctx, {
-      buyerGhii: '', amount: total, currency: 'USD', reference: session.id, fee: 0, instrument: token,
+      buyerGhii: '', amount: total, currency: session.currency, reference: session.id, fee: 0, instrument: token,
       seller: { ghii: session.sellerGhii, owner: session.sellerOwner, psp },
     })).trackingCode;
   } catch (e) {
@@ -475,7 +538,7 @@ export async function completeGuestCheckout(
   const order: CheckoutSessionRecord = {
     id: orderId, status: 'completed', buyerOwner: '', buyerGhii: '',
     buyerIdentity: `${session.platformFamily === 'other' ? 'An AI shopping platform' : `A ${session.platformFamily} agent`} for ${buyerName ?? session.buyer.email} <${session.buyer.email}>`,
-    sellerOwner: session.sellerOwner, sellerGhii: session.sellerGhii, items, currency: 'USD', total,
+    sellerOwner: session.sellerOwner, sellerGhii: session.sellerGhii, items, currency: session.currency, total,
     receipt: { handler: STRIPE_HANDLER_ID, charged: total, earned: total, fee: 0, trackingCode },
     attribution: { channel: 'ai', family: session.platformFamily, via: 'agent' },
     guest: { source: 'ucp', platform: session.platformFamily, email: session.buyer.email, name: buyerName, profileUrl: session.platformProfile },
@@ -511,16 +574,16 @@ export async function completeGuestCheckout(
   // The sale is booked after the last write of the order (commerce/settle-purchase.ts), so an order
   // that cannot be written leaves no fee and no share booked. It never throws.
   await bookSessionlessSale(storage, config, {
-    gross: total, currency: 'USD', sellerGhii: session.sellerGhii, buyerRef: `ucp:${session.platformProfile}`,
+    gross: total, currency: session.currency, sellerGhii: session.sellerGhii, buyerRef: `ucp:${session.platformProfile}`,
     ext: 'ucp', action: 'checkout', trackingCode, handler: STRIPE_HANDLER_ID, reference: orderId,
   });
 
   recordCheckoutStage(storage, config, { sellerGhii: session.sellerGhii, family: session.platformFamily, stage: 'completed' });
-  recordPurchase(storage, config, { sellerGhii: session.sellerGhii, channel: 'ai', family: session.platformFamily, via: 'agent', amount: total, currency: 'USD' });
+  recordPurchase(storage, config, { sellerGhii: session.sellerGhii, channel: 'ai', family: session.platformFamily, via: 'agent', amount: total, currency: session.currency });
   void recordAccountEvent(storage, {
     ownerGhii: session.sellerGhii, kind: 'payment_received', actorGaii: session.sellerGhii, subject: orderId,
     link: `/v1/profile?tab=wallet&order=${encodeURIComponent(orderId)}`,
-    data: { amount: `${(total / 1_000_000).toFixed(2)} USD`, what: items.map((i) => i.title).join(', ').slice(0, 120), who: order.buyerIdentity.slice(0, 120) },
+    data: { amount: `${(total / 1_000_000).toFixed(2)} ${session.currency}`, what: items.map((i) => i.title).join(', ').slice(0, 120), who: order.buyerIdentity.slice(0, 120) },
   }, config);
   await queueOrderWebhook(storage, config, session.sellerGhii, orderId);
   return session;

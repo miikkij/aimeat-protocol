@@ -3,8 +3,10 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description The owner's product feeds over REST (layer E): read and change the feed, push the
- *   catalog into the owner's own Stripe, and the two public feed files Merchant Center and anybody
- *   with the address fetch. The MCP tool aimeat_visibility_feed calls the same service functions
+ *   catalog into the owner's own Stripe, and the four public feed files (Microsoft Merchant Center,
+ *   Google Merchant Center, OpenAI's product feed, the Stripe catalog) that a reader with the address
+ *   fetches. A fetch may name the currency (`?currency=EUR` or `USD`); without it the feed shows the
+ *   owner's chosen currency. The MCP tool aimeat_visibility_feed calls the same service functions
  *   (services/visibility/merchant-feed-settings.ts).
  *
  *   THE PUBLIC FILES ANSWER ONE 404 for every failure: an unknown owner, a feed that is off, a node
@@ -12,6 +14,8 @@
  * @structure visibilityFeedRouter
  * @usage router.use(visibilityFeedRouter(config, storage)); // from visibilityRouter
  * @version-history
+ *   v1.1.0 — 2026-12-05 — The Google Merchant Center and OpenAI feed files, `currency`, `country` and
+ *     `feeds` in the settings, `?currency=` on a fetch, and a note of each fetch on the feed record.
  *   v1.0.0 — 2026-10-08 — Initial (layer E).
  */
 import { Router, type Request, type Response } from 'express';
@@ -24,9 +28,11 @@ import { rateLimit } from '../middleware/rate-limit.js';
 import { callerOf } from '../middleware/caller.js';
 import { localAccountOf } from '../utils/gaii.js';
 import {
-  getFeedSettings, setFeedSettings, syncStripeCatalog, describeFeed, nodeAllowsFeeds, FeedSettingsError,
+  getFeedSettings, setFeedSettings, syncStripeCatalog, describeFeed, nodeAllowsFeeds, feedChannelOn, noteFeedFetch,
+  FeedSettingsError, type FeedFile,
 } from '../services/visibility/merchant-feed-settings.js';
-import { listOwnerProducts, merchantCenterTsv, stripeCatalogCsv } from '../services/visibility/merchant-feed.js';
+import { listOwnerProducts, feedCurrencies, feedCurrencyOf } from '../services/visibility/merchant-feed.js';
+import { merchantCenterTsv, googleMerchantTsv, openaiProductsJsonl, stripeCatalogCsv } from '../services/visibility/merchant-feed-formats.js';
 
 const FeedSchema = z.object({
   enabled: z.boolean().optional(),
@@ -35,6 +41,9 @@ const FeedSchema = z.object({
   store_url: z.string().max(2048).nullable().optional(),
   stripe_profile_id: z.string().max(80).nullable().optional(),
   product_links: z.record(z.string().max(300), z.string().max(2048).nullable()).optional(),
+  currency: z.string().min(3).max(3).optional(),
+  country: z.string().max(2).nullable().optional(),
+  feeds: z.object({ microsoft: z.boolean().optional(), google: z.boolean().optional(), openai: z.boolean().optional() }).strict().optional(),
 }).strict();
 
 const SyncSchema = z.object({ check_only: z.boolean().optional() }).strict();
@@ -72,6 +81,7 @@ export function visibilityFeedRouter(config: AimeatConfig, storage: Storage): Ro
       await setFeedSettings(storage, owner.ghii, {
         enabled: parsed.data.enabled, brand: parsed.data.brand, returnPolicyLabel: parsed.data.return_policy_label,
         storeUrl: parsed.data.store_url, productLinks: parsed.data.product_links, stripeProfileId: parsed.data.stripe_profile_id,
+        currency: parsed.data.currency, country: parsed.data.country, feeds: parsed.data.feeds,
       });
     } catch (e) { fail(res, e); return; }
     res.json(success(config.nodeId, await describeFeed(storage, config, owner.ghii, owner.name), [
@@ -92,25 +102,36 @@ export function visibilityFeedRouter(config: AimeatConfig, storage: Storage): Ro
 
   // ── The public feed files ──────────────────────────────────────────────────────────────────
 
-  async function publicFeed(req: Request, res: Response, kind: 'merchant-center' | 'stripe'): Promise<void> {
+  async function publicFeed(req: Request, res: Response, file: FeedFile): Promise<void> {
     const notFound = (): void => { res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'Unknown feed', undefined, undefined, [])); };
     const name = String(req.params.owner ?? '');
     if (!/^[a-z0-9_-]{1,60}$/i.test(name) || !nodeAllowsFeeds(config)) return notFound();
     const ghii = `${name}@${config.nodeId}`;
     if (!localAccountOf(ghii) || !(await storage.getOwner(name))) return notFound();
     const feed = await getFeedSettings(storage, ghii);
-    if (!feed.enabled) return notFound();
-    const listing = await listOwnerProducts(storage, config, ghii, feed);
+    if (!feedChannelOn(feed, file)) return notFound();
+    // The currency a fetch names, when it is one this place takes. Any other is refused by name: a
+    // reader that asked for one currency is never handed prices in another.
+    const asked = typeof req.query.currency === 'string' ? req.query.currency.toUpperCase() : '';
+    const currency = asked ? feedCurrencies().find((c) => c === asked) ?? null : feedCurrencyOf(feed);
+    if (!currency) {
+      res.status(400).json(error(config.nodeId, 'CURRENCY_NOT_SUPPORTED', `This feed is read in ${feedCurrencies().join(' or ')}; the payment setup of this place takes no other currency.`));
+      return;
+    }
+    const listing = await listOwnerProducts(storage, config, ghii, feed, currency);
+    void noteFeedFetch(storage, ghii, file, req.get('user-agent'));
     res.setHeader('Cache-Control', 'no-cache');
     res.setHeader('X-Content-Type-Options', 'nosniff');
-    if (kind === 'merchant-center') {
-      res.type('text/plain; charset=utf-8').send(merchantCenterTsv(listing, feed));
-    } else {
-      res.type('text/csv; charset=utf-8').send(stripeCatalogCsv(listing));
-    }
+    if (file === 'microsoft') res.type('text/plain; charset=utf-8').send(merchantCenterTsv(listing, feed));
+    else if (file === 'google') res.type('text/plain; charset=utf-8').send(googleMerchantTsv(listing, feed));
+    else if (file === 'openai') {
+      res.type('application/jsonl; charset=utf-8').send(openaiProductsJsonl(listing, feed, feed.storeUrl ?? `${config.baseUrl.replace(/\/$/, '')}/`));
+    } else res.type('text/csv; charset=utf-8').send(stripeCatalogCsv(listing));
   }
 
-  router.get('/v1/visibility/feeds/:owner/merchant-center.txt', publicLimit, (req, res) => publicFeed(req, res, 'merchant-center'));
+  router.get('/v1/visibility/feeds/:owner/merchant-center.txt', publicLimit, (req, res) => publicFeed(req, res, 'microsoft'));
+  router.get('/v1/visibility/feeds/:owner/google-merchant.txt', publicLimit, (req, res) => publicFeed(req, res, 'google'));
+  router.get('/v1/visibility/feeds/:owner/openai-products.jsonl', publicLimit, (req, res) => publicFeed(req, res, 'openai'));
   router.get('/v1/visibility/feeds/:owner/stripe-catalog.csv', publicLimit, (req, res) => publicFeed(req, res, 'stripe'));
 
   return router;
