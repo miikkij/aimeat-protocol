@@ -16,6 +16,7 @@
  * @structure SPA_PAGE_PATHS
  * @usage import { SPA_PAGE_PATHS } from '../data/spa-page-paths.js';
  * @version-history
+ *   v1.6.0 — 2026-12-05 — /v1/sign-link, the page a mailed acceptance link opens (views/sign-link.js).
  *   v1.5.0 — 2026-11-27 — /v1/app-join, an app's membership page (views/app-join.js).
  *   v1.4.0 — 2026-11-23 — /v1/file-open, the page a file link opened in a new tab reaches when the tab
  *     cannot read the file.
@@ -87,6 +88,7 @@ export const SPA_PAGE_PATHS: readonly string[] = [
   '/v1/eco-capability-allow', // The owner allows another account's capability to run one action of their outside app (SPA, ?app=&capability=)
   '/v1/shared-data', // A person with no account opens a share link: the terms, the key once, the connection file (SPA, ?invite=; services/parties/invite.ts)
   '/v1/secret-pickup', // A secret share's pickup page: signed in, with a code, or opened on this device (SPA, ?share=; services/secret-shares/)
+  '/v1/sign-link', // The page a mailed acceptance link opens: a quote or a signing request, accepted with no account (SPA, ?request=#t=; services/docsign/email-link.ts)
   '/v1/secret-deposit', // A secret request's deposit page, with the link's token after # or signed in (SPA, ?share=#t=; services/secret-shares/)
   '/v1/provenance-open', // An AI label's "how this was made" record, read with the session on a signed-in-only node (SPA, ?id=; middleware/content-access-gate.ts)
   '/v1/file-open', // A file link a new tab opened with no session: the file read with the session (SPA, ?path=; middleware/file-open-redirect.ts)
