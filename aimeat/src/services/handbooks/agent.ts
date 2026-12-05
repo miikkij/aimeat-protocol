@@ -7,9 +7,9 @@
  *   and the other surface handbooks so they never get tangled). Tool list mirrors
  *   src/tool-catalog/surfaces.ts → MCP_SURFACES.agent.
  * @version-history
- *   v1.97.0 -- 2026-12-05 -- A company's public facts and booking: aimeat_company_update with
+ *   v1.101.0 -- 2026-12-05 -- A company's public facts and booking: aimeat_company_update with
  *     public_facts, booking and booking_decision, and aimeat_company_list with public_for.
- *   v1.97.0 -- 2026-12-05 -- A calendar, writing: google-calendar-write and microsoft-calendar-write add an
+ *   v1.100.0 -- 2026-12-05 -- A calendar, writing: google-calendar-write and microsoft-calendar-write add an
  *     event over write/event (aimeat_invoke); microsoft-calendar reads events and calendars.
  *   v1.99.0 -- 2026-12-05 -- An organism's groups may follow the identity provider's directory (directory_group on
  *     the save, aimeat_organism_groups_settings).
