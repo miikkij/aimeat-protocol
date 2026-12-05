@@ -1,4 +1,4 @@
--- 0152_finance_quotes.sql
+-- 0147_finance_quotes.sql
 -- Sales quotes (models/quote-schemas.ts, 2026-12-05): what a business offers a customer before
 -- there is an invoice, with its own number series and a date it is valid until.
 --

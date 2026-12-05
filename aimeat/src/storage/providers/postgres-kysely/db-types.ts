@@ -591,7 +591,7 @@ export interface AppDomain {
   version: Generated<number>;
 }
 
-/** One sales quote (migration 0152). `record` is the whole quote as JSON text. */
+/** One sales quote (migration 0147). `record` is the whole quote as JSON text. */
 export interface FinanceQuote {
   id: string;
   ownerGhii: string;

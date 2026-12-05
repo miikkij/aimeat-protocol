@@ -2,7 +2,7 @@
  * @file src/storage/providers/sqlite/schema-quotes.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description The SQLite twin of PostgreSQL migration 0152_finance_quotes.sql: sales quotes
+ * @description The SQLite twin of PostgreSQL migration 0147_finance_quotes.sql: sales quotes
  *   (models/quote-schemas.ts). `record` is the whole quote as JSON text; ownerGhii, organismId,
  *   status and validUntil are copies of its fields for the lookups. Called at the end of
  *   applySchemaTables4; idempotent on every boot.

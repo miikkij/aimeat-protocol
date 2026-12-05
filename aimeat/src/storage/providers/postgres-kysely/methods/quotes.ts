@@ -2,7 +2,7 @@
  * @file src/storage/providers/postgres-kysely/methods/quotes.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description QuoteRepository on PostgreSQL (table "FinanceQuote"; migration 0152). Mirrors the
+ * @description QuoteRepository on PostgreSQL (table "FinanceQuote"; migration 0147). Mirrors the
  *   SQLite methods of the same file name. A row is replaced by ONE UPDATE conditional on its
  *   version, so under READ COMMITTED a second writer re-reads the row the first one changed and
  *   its version test fails. The record is JSON text, so both backends store the same bytes.

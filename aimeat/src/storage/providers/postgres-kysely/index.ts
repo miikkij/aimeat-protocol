@@ -15,7 +15,7 @@
  *   - interface PostgresKyselyStorage extends Storage, PgKyselyInternals (declaration merge)
  *   - Object.assign(prototype, memoryMethods, …future groups)
  * @version-history
- *   2026-12-05 — quoteMethods bound (FinanceQuote; migration 0152).
+ *   2026-12-05 — quoteMethods bound (FinanceQuote; migration 0147).
  *   2026-12-04 — packageDistributionMethods bound (PackageDistribution*, PackageServed; migration 0143).
  *   2026-12-01 — appDomainMethods bound (AppDomain; migration 0140).
  *   2026-11-20 — valueMethods bound (ValueKey, ValueDaily; migration 0135), and dataDailyMethods
