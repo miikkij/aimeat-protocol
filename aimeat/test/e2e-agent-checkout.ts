@@ -14,6 +14,10 @@
  *   webhook need a real shared payment token at Stripe, so that path is the unit test
  *   test/unit/ucp-guest-checkout.test.ts, against a stand-in for Stripe.
  * @version-history
+ *   v1.1.2 — 2026-12-06 — Tests 1 and 2 read the feed as it is since the euro feeds (690e95b0e): the
+ *     reason of a product priced in another currency names that currency, a product with no money
+ *     price says so, return_policy_labels stands before seller_name in the Merchant Center header, and
+ *     the todo speaks of the feeds in the plural.
  *   v1.1.1 — 2026-10-12 — The morsel-only offer carries its morsel amount as tollMorsels instead of
  *     price.morsels, which node 4.0.0 refuses with MORSEL_PRICE_REMOVED; every test after the offer
  *     publish had failed only because no offer existed. The offer still has no money price, so the
@@ -151,9 +155,9 @@ await test('1. the feed starts off: the public files answer 404, and the owner s
   assert(f.enabled === false && f.node_enabled === true, `off by default: ${JSON.stringify({ e: f.enabled, n: f.node_enabled })}`);
   assert(f.products.length === 1 && f.products[0].sku === usdSku && f.products[0].price === '19.99 USD', `one USD product: ${JSON.stringify(f.products)}`);
   const reasons = Object.fromEntries(f.skipped.map((s: any) => [s.sku.split(':').pop(), s.reason]));
-  assert(reasons['eur-only'] === 'no USD price' && reasons.morsels === 'no USD price' && reasons.tiny === 'the USD price is not whole cents', `left out with reasons: ${JSON.stringify(f.skipped)}`);
+  assert(reasons['eur-only'] === 'no USD price; it is priced in EUR' && reasons.morsels === 'no money price' && reasons.tiny === 'the USD price is not whole cents', `left out with reasons: ${JSON.stringify(f.skipped)}`);
   assert(!JSON.stringify(f).includes('Private service'), 'a private offer is neither listed nor named');
-  assert(f.todo.some((t: string) => t.includes('Switch the feed on')), 'the todo says to switch it on');
+  assert(f.todo.some((t: string) => t.includes('Switch the feeds on')), 'the todo says to switch it on');
   const pub = await json(feedUrl);
   assert(pub.status === 404, `off answers 404, got ${pub.status}`);
 });
@@ -165,7 +169,7 @@ await test('2. switched on, the Merchant Center feed is tab-separated with the d
   assert(res.status === 200 && (res.headers.get('content-type') ?? '').startsWith('text/plain'), `feed ${res.status} ${res.headers.get('content-type')}`);
   const lines = (await res.text()).trimEnd().split('\n');
   const head = lines[0]!.split('\t');
-  assert(JSON.stringify(head) === JSON.stringify(['id', 'title', 'description', 'link', 'image_link', 'price', 'availability', 'condition', 'brand', 'identifier_exists', 'product_type', 'seller_name', 'return_policy_labels']), `header: ${lines[0]}`);
+  assert(JSON.stringify(head) === JSON.stringify(['id', 'title', 'description', 'link', 'image_link', 'price', 'availability', 'condition', 'brand', 'identifier_exists', 'product_type', 'return_policy_labels', 'seller_name']), `header: ${lines[0]}`);
   assert(lines.length === 2, `one product row, got ${lines.length - 1}`);
   const row = Object.fromEntries(lines[1]!.split('\t').map((v, i) => [head[i], v]));
   assert(/^aim[0-9a-f]{20}$/.test(row.id!) && row.id!.length <= 50, `an id Merchant Center takes: ${row.id}`);
