@@ -30,6 +30,9 @@
  *   2026-11-30 — The callback admits a round made with the principal's own app for a provider the
  *     node does not offer (ownClientAdmits), as the start already did; before, such a round was
  *     refused at the callback with PROVIDER_DISABLED.
+ *   2026-12-05 — `google-calendar-write` learns its account from userinfo, the Microsoft calendar pair
+ *     from /me; a provider's `identityUrl` names the address when the entry builds it (the calendar
+ *     providers, whose API root is a local stand-in in the sandbox and the tests).
  *   2026-11-28 — `google-calendar` learns its account from the primary calendar, whose id is the
  *     account's address, so the read scope is the only one it asks for.
  *   2026-11-27 — completeAuthorization announces a new or a renewed connection on the owner's
@@ -405,11 +408,12 @@ async function fetchAccountIdentity(
       // also what the owner reads in the panel, so there is nothing to gain from a separate id.
       return { externalId: email, accountLabel: email };
     }
-    if (provider.id === 'google-mail-send') {
+    if (provider.id === 'google-mail-send' || provider.id === 'google-calendar-write') {
       // NOT the Gmail profile: `gmail.send` grants the write and nothing else, so users.getProfile
       // answers 403 with a perfectly valid token. `userinfo.email` is in this provider's scopes for
-      // exactly this call, and it is why the scope is there.
-      const r = await safeFetch('https://www.googleapis.com/oauth2/v3/userinfo', {
+      // exactly this call, and it is why the scope is there. The calendar write scope is the same
+      // case: it cannot read the primary calendar's record, so it asks userinfo too.
+      const r = await safeFetch(provider.identityUrl ?? 'https://www.googleapis.com/oauth2/v3/userinfo', {
         headers: auth, signal: AbortSignal.timeout(15_000),
       });
       if (!r.ok) {
@@ -426,7 +430,7 @@ async function fetchAccountIdentity(
     if (provider.id === 'google-calendar') {
       // The primary calendar's id IS the account's address, and calendar.readonly may read it, so
       // the read scope alone names the account: no userinfo scope is asked for beside it.
-      const r = await safeFetch('https://www.googleapis.com/calendar/v3/calendars/primary', {
+      const r = await safeFetch(provider.identityUrl ?? 'https://www.googleapis.com/calendar/v3/calendars/primary', {
         headers: auth, signal: AbortSignal.timeout(15_000),
       });
       if (!r.ok) {
@@ -440,8 +444,9 @@ async function fetchAccountIdentity(
       return { externalId: id, accountLabel: typeof j.summary === 'string' && j.summary ? j.summary : id };
     }
     if (provider.id === 'microsoft-mail' || provider.id === 'microsoft-mail-send'
-      || provider.id === 'microsoft-files' || provider.id === 'microsoft-files-write') {
-      const r = await safeFetch('https://graph.microsoft.com/v1.0/me', {
+      || provider.id === 'microsoft-files' || provider.id === 'microsoft-files-write'
+      || provider.id === 'microsoft-calendar' || provider.id === 'microsoft-calendar-write') {
+      const r = await safeFetch(provider.identityUrl ?? 'https://graph.microsoft.com/v1.0/me', {
         headers: auth, signal: AbortSignal.timeout(15_000),
       });
       if (!r.ok) {

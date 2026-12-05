@@ -16,6 +16,8 @@
  *   provider, then the callback and the test-only stand-in.
  * @usage export interface AimeatConfig extends ConnectionsConfig { … }
  * @version-history
+ *   v1.3.0 — 2026-12-05 — connectMicrosoftCalendar: which calendar services the node's Microsoft app
+ *     offers; connectGoogleServices may name google-calendar-write.
  *   v1.2.0 — 2026-11-30 — connectGoogleServices: which services the node's own Google app offers.
  *   v1.1.0 — 2026-11-02 — connectMicrosoftFilesSites: which SharePoint sites the files pair reaches.
  *   v1.0.0 — 2026-08-26 — Extracted from config-types.ts (max-file-lines), with the Microsoft mail
@@ -67,6 +69,14 @@ export interface ConnectionsConfig {
    * tenant alongside the client credentials; this is only the node's own.
    */
   connectMicrosoftTenant: string;
+  /**
+   * Which calendar services the node's OWN Microsoft app offers: `microsoft-calendar` (reading) and
+   * `microsoft-calendar-write` (adding events), out of MICROSOFT_CALENDAR_SERVICES
+   * (services/connections/providers-calendar.ts). Unset or empty offers neither: the mail and files
+   * pairs came on with the client credentials, and a calendar is a new permission the app asks people
+   * for, so the operator names it. A service left out still works with a person's own Entra app.
+   */
+  connectMicrosoftCalendar: string[];
   /**
    * Which SharePoint sites the SharePoint and OneDrive connections may reach. 'all' asks Microsoft for
    * Files and Sites .Read.All / .ReadWrite.All: a person reaches what they reach in SharePoint

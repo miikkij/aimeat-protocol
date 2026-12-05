@@ -21,6 +21,9 @@
  *   v1.8.0 — 2026-12-05 — Stand-ins for the two company registers at /registers/ytj and
  *     /registers/vies, and the completion stand-in reads the sample trade register extract
  *     (fake-company-registers.ts), so a company check and a signatory proposal run with no outside call.
+ *   v1.8.0 — 2026-12-05 — The calendar stand-in (scripts/lib/fake-calendar.ts) answers under
+ *     /standin/google and /standin/microsoft: the four calendar providers' authorization round, their
+ *     read and write calls, and a page that shows each calendar.
  *   v1.7.0 — 2026-10-29 — The completion stand-in has OpenRouter's key limit: GET /ai/v1/key answers
  *     it, POST /sandbox/ai-key sets it, and a spent limit answers 403 "Key limit exceeded" to every
  *     model but the free router, so a spent AI allowance can be seen in the sandbox.
@@ -46,6 +49,7 @@ import { buildMailbox, MAILBOX_ADDRESS, SAMPLE_MESSAGES, type SampleMessage } fr
 import { contentDecideAnswer, contentChatAnswer } from './fake-content-model.js';
 import { answerServiceAnswer } from './fake-answer-services.js';
 import { registerStandIn, extractChatAnswer } from './fake-company-registers.js';
+import { createCalendarStandIn, type CalendarStandIn } from './fake-calendar.js';
 
 function json(res: ServerResponse, status: number, body: unknown): void {
   res.writeHead(status, { 'Content-Type': 'application/json' });
@@ -211,6 +215,8 @@ function afterOf(q: string): number {
 export interface FakeMailServer {
   port: number;
   seen: { decide: Record<string, unknown>[]; chat: Record<string, unknown>[]; transcribe: Array<{ bytes: number; contentType: string }> };
+  /** The calendar stand-in's events, for a test to read what a write left there. */
+  calendars: CalendarStandIn;
   close(): Promise<void>;
 }
 
@@ -236,10 +242,16 @@ export function startFakeMailServer(port: number): Promise<FakeMailServer> {
     return tokens.has(t) || /^fm-at-[0-9a-f]{24}$/.test(t);
   };
 
+  // The calendar stand-in (Google and Microsoft) answers under /standin/ of this server. Its links
+  // name the port the server bound, which is known once it listens.
+  let boundPort = port;
+  const calendars = createCalendarStandIn(() => `http://127.0.0.1:${boundPort}`);
+
   const server = createServer(async (req, res) => {
     const url = new URL(req.url ?? '/', `http://127.0.0.1:${port}`);
     const path = url.pathname;
-    if (path === '/health') return json(res, 200, { ok: true, messages: messages.length });
+    if (path === '/health') return json(res, 200, { ok: true, messages: messages.length, calendars: true });
+    if (path.startsWith('/standin/')) { await calendars.handle(req, res, url); return; }
 
     // The consent page approves itself: the sandbox drives this round over HTTP with no person.
     if (path === '/authorize' && req.method === 'GET') {
@@ -345,11 +357,15 @@ export function startFakeMailServer(port: number): Promise<FakeMailServer> {
     }
     return json(res, 404, { error: { code: 404, message: 'Not Found' } });
   });
-  return new Promise((ok) => server.listen(port, '127.0.0.1', () => ok({
-    port: (server.address() as { port: number }).port,
-    seen,
-    close: () => new Promise<void>((done) => server.close(() => done())),
-  })));
+  return new Promise((ok) => server.listen(port, '127.0.0.1', () => {
+    boundPort = (server.address() as { port: number }).port;
+    ok({
+      port: boundPort,
+      seen,
+      calendars,
+      close: () => new Promise<void>((done) => server.close(() => done())),
+    });
+  }));
 }
 
 // Run as a script: the sandbox spawns this detached, beside the node.

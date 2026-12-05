@@ -8,7 +8,8 @@
  *
  *     POST /v1/connections/:id/files/text    one file as text for the person's AI
  *     POST /v1/connections/:id/files/store   one file kept as a private file on this node
- *     POST /v1/connections/:id/write/:resource   a file, a folder or a list row written there
+ *     POST /v1/connections/:id/write/:resource   a file, a folder or a list row written there, or an
+ *                                                event added to a connected calendar (resource `event`)
  *
  *   THE PERMISSION WORDS ARE THE ONES ALREADY ON THE CONSENT SCREEN. Reading what is IN an account is
  *   `connections:read-through`; storing it as a file also needs `storage:write`; writing to the
@@ -21,6 +22,9 @@
  * @structure connectionFilesRouter(config, storage)
  * @usage app.use(connectionFilesRouter(config, storage));
  * @version-history
+ *   v1.3.0 — 2026-12-05 — The write route records a write whose resource declares a history (a
+ *     calendar event: resource `event` on google-calendar-write or microsoft-calendar-write) and
+ *     answers `history_id`, `repeated` and `link` (services/connections/write-history.ts).
  *   v1.2.0 — 2026-11-21 — /files/text carries content_risk to an AI reader (services/content/risk-read.ts).
  *   v1.1.0 — 2026-11-02 — /files/store hands its caller to the storage write, so the company page key
  *     asks company:write or the owner's one press as POST /v1/storage does (secaudit2026nov02d round 13,
@@ -45,7 +49,8 @@ import {
   connectionHoldersOf, requireUsableConnection, readAsOwnerRefusal, CONNECTIONS_READ_AS_OWNER_SCOPE,
 } from '../services/connections/access.js';
 import { driveFileText, storeDriveFile } from '../services/connections/drive-files.js';
-import { writeResource, loadStoredBytes, type WritePayload } from '../services/connections/write.js';
+import { loadStoredBytes, type WritePayload } from '../services/connections/write.js';
+import { writeRecorded } from '../services/connections/write-history.js';
 import { readerFor } from '../services/classification/reader.js';
 import { explainReadThrough } from './connections-read-through.js';
 import { emitResourceUpdated, emitResourceListChanged } from '../services/resource-events.js';
@@ -163,9 +168,15 @@ export function connectionFilesRouter(config: AimeatConfig, storage: Storage): R
         payload = { bytes: Buffer.from(b.text, 'utf8'), mimeType: mime };
       }
 
-      const out = await writeResource(opened.ctx, opened.connectionId, req.params.resource as string, b, payload);
+      // A resource that declares a history (a calendar event) is recorded and done once; every other
+      // write goes straight through (services/connections/write-history.ts).
+      const out = await writeRecorded(opened.ctx, resolve(req), opened.connectionId, req.params.resource as string, b, payload);
       if (!out.ok) return res.status(out.status).json(error(config.nodeId, out.code, out.message));
-      res.status(201).json(success(config.nodeId, { provider: out.provider, resource: out.resource, data: out.data }));
+      const recorded = out.historyId
+        ? { history_id: out.historyId, repeated: out.repeated === true, link: out.link ?? null }
+        : {};
+      res.status(out.repeated ? 200 : 201).json(success(config.nodeId, { provider: out.provider, resource: out.resource, data: out.data, ...recorded },
+        out.historyId ? [{ description: 'What was written through your connections', method: 'GET', url: '/v1/connections/attempts' }] : undefined));
     });
 
   return router;

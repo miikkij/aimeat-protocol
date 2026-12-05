@@ -104,7 +104,7 @@ const STALE_IN_FLIGHT_MS = 60 * 60 * 1000;
  * The race is settled in SQL. Two callers retrying at once both see the dead row, both ask, and the
  * conditional UPDATE matches for exactly one of them; the other is told `replay` as before.
  */
-async function claimDeadAttempt(
+export async function claimDeadAttempt(
   storage: Storage, existing: PublishAttempt, status: PublishAttempt['status'],
 ): Promise<PublishAttempt | null> {
   if (existing.status === 'failed' || existing.status === 'rejected') {

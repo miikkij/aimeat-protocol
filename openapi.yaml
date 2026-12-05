@@ -82364,7 +82364,7 @@ paths:
   /v1/connections/{id}/write/{resource}:
     post:
       operationId: writeToConnection
-      summary: Write to a connected account (a SharePoint file, folder or list row)
+      summary: Write to a connected account (a SharePoint file, folder or list row; an event in a calendar)
       description: >
         Needs `connections:use`; an agent writes through its owner's account on that scope, as it sends
         through the owner's mailbox. The provider declares what may be written and the node builds the
@@ -82375,6 +82375,18 @@ paths:
         fields, etag). A file's content is `from_key`, one of the caller's stored files (refused with
         403 CLASSIFIED when its classification may not leave the node), or `text` with an optional
         `mime_type`. Nothing here deletes or shares.
+
+        A calendar (`google-calendar-write`, `microsoft-calendar-write`) offers `event`: one new event
+        in the person's own calendar. The body is `title` (required), `start` and `end`, and optionally
+        `place`, `note`, `calendar` and `time_zone`. A time is written with its offset
+        (2026-12-10T10:00:00+02:00), or without one together with `time_zone` (an IANA name such as
+        Europe/Helsinki); a bare date (2026-12-24) is an all-day event whose `end` is its last day.
+        `calendar` is a calendar's id at the provider, and leaving it out writes to the main calendar.
+        The event has no attendees, so no invitation is sent. The write is recorded in the connection's
+        history (GET /v1/connections/attempts) with who wrote it and the event's address, and the same
+        event asked twice is written once: the second answer is 200 with `repeated: true` and the
+        first one's `link`. A read connection (`google-calendar`, `microsoft-calendar`) writes nothing
+        and answers 400 NO_SUCH_RESOURCE naming the writing connection to make.
       tags: [Connections]
       security:
         - BearerAuth: []
@@ -82403,9 +82415,32 @@ paths:
                   type: string
                 mime_type:
                   type: string
+                title:
+                  type: string
+                  description: "With resource event: the event's title, at most 200 characters."
+                start:
+                  type: string
+                  description: "With resource event: when it starts. A time with its offset, a time without one (then give time_zone), or a date for an all-day event."
+                end:
+                  type: string
+                  description: "With resource event: when it ends, in the same form as start. For an all-day event, its last day; left out, the event is one day."
+                place:
+                  type: string
+                  description: "With resource event: where, as free text."
+                note:
+                  type: string
+                  description: "With resource event: a note shown in the event, as plain text."
+                calendar:
+                  type: string
+                  description: "With resource event: the calendar's id at the provider. Left out, the account's main calendar."
+                time_zone:
+                  type: string
+                  description: "With resource event: an IANA zone name such as Europe/Helsinki, for times written without an offset."
       responses:
+        '200':
+          description: "A recorded write that was already done: { provider, resource, data: { already_written, written_at, link }, history_id, repeated: true, link }. Nothing was written again."
         '201':
-          description: "{ provider, resource, data } — data is the provider's answer (the new item or row)."
+          description: "{ provider, resource, data } — data is the provider's answer (the new item, row or event). A recorded write (an event) adds history_id, repeated: false and link, the event's address at the provider."
         '400':
           description: NO_SUCH_RESOURCE, BAD_PARAMETERS or NO_CONTENT.
         '403':
@@ -82413,7 +82448,7 @@ paths:
         '404':
           description: No such connection of yours, NO_SUCH_FILE, or NOT_FOUND_AT_PROVIDER.
         '409':
-          description: CHANGED_SINCE_READ (the etag no longer matches) or NAME_TAKEN (conflict fail).
+          description: CHANGED_SINCE_READ (the etag no longer matches), NAME_TAKEN (conflict fail) or WRITE_IN_PROGRESS (the same recorded write is still being made).
         '413':
           description: TOO_LARGE.
         '502':

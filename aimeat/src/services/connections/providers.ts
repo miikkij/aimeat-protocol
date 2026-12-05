@@ -24,6 +24,11 @@
  *   - findProvider(list, id) / listProviderMeta(list) — lookup + the safe public projection
  * @usage const providers = buildOutboundProviders(config);
  * @version-history
+ *   v1.10.0 — 2026-12-05 — Calendar writing and the Microsoft calendar join from ./providers-calendar.ts:
+ *     `google-calendar-write` (a value of connections.google_services), `microsoft-calendar` and
+ *     `microsoft-calendar-write` (offered when connections.microsoft_calendar names them). Discovery
+ *     names each provider's write resources in `writes`. With AIMEAT_CONNECT_FAKE_BASE_URL the four
+ *     calendar providers answer from the local stand-in.
  *   v1.9.0 — 2026-11-30 — connections.google_services: a Google service the node's own app does not
  *     offer is disabled for new connections through that app (offeredByNodeApp). Unset offers none.
  *   v1.8.0 — 2026-11-28 — Google Calendar joins from ./providers-calendar.ts as `google-calendar`, read
@@ -65,7 +70,7 @@
 import type { AimeatConfig } from '../../config.js';
 import { googleMail, googleMailSend, microsoftMail, microsoftMailSend, fakeMail } from './providers-mail.js';
 import { microsoftFiles, microsoftFilesWrite } from './providers-files.js';
-import { googleCalendar } from './providers-calendar.js';
+import { googleCalendar, googleCalendarWrite, microsoftCalendar, microsoftCalendarWrite } from './providers-calendar.js';
 import { facebook, instagram, reddit } from './providers-social.js';
 
 // The descriptor types live in providers-types.ts since 2026-10-15; re-exported so every import
@@ -505,19 +510,31 @@ export function tokenRequest(
  *   - a person's own Google app (PUT /v1/connections/clients), which startAuthorization and the
  *     callback admit for a disabled provider.
  */
-function offeredByNodeApp(provider: OutboundProvider, services: readonly string[] | undefined): OutboundProvider {
+function offeredByNodeApp(
+  provider: OutboundProvider, services: readonly string[] | undefined,
+  app: 'Google' | 'Microsoft' = 'Google', setting = 'AIMEAT_CONNECT_GOOGLE_SERVICES',
+): OutboundProvider {
   // A config without the field offers nothing, as an unset variable does.
   if (!provider.enabled || (services ?? []).includes(provider.id)) return provider;
   return {
     ...provider,
     enabled: false,
-    disabledReason: `this node's Google app does not offer ${provider.label} (AIMEAT_CONNECT_GOOGLE_SERVICES)`,
+    disabledReason: `this node's ${app} app does not offer ${provider.label} (${setting})`,
   };
 }
 
 export function buildOutboundProviders(config: AimeatConfig): OutboundProvider[] {
   const on = config.connectionsEnabled;
   const google = (p: OutboundProvider): OutboundProvider => offeredByNodeApp(p, config.connectGoogleServices);
+  // The Microsoft calendar pair is offered only when the operator names it: the mail and files pairs
+  // came on with the client, and a calendar is a new permission the node's Entra app asks people for.
+  const msCalendar = (p: OutboundProvider): OutboundProvider =>
+    offeredByNodeApp(p, config.connectMicrosoftCalendar, 'Microsoft', 'AIMEAT_CONNECT_MICROSOFT_CALENDAR');
+  // The sandbox and the tests answer the calendar providers from a local stand-in
+  // (scripts/lib/fake-calendar.ts). A real node has no fake base, so both are empty.
+  const standInBase = config.connectFakeBaseUrl;
+  const googleStandIn = standInBase ? `${standInBase}/standin/google` : '';
+  const microsoftStandIn = standInBase ? `${standInBase}/standin/microsoft` : '';
   const list = [
     mastodon(on),
     google(youtube(config.connectGoogleClientId, config.connectGoogleClientSecret, on)),
@@ -525,13 +542,18 @@ export function buildOutboundProviders(config: AimeatConfig): OutboundProvider[]
     x(config.connectXClientId, config.connectXClientSecret, on),
     google(googleMail(config.connectGoogleClientId, config.connectGoogleClientSecret, on)),
     google(googleMailSend(config.connectGoogleClientId, config.connectGoogleClientSecret, on)),
-    // The calendar, read-only, on the same Google client (providers-calendar.ts).
-    google(googleCalendar(config.connectGoogleClientId, config.connectGoogleClientSecret, on)),
+    // The calendar on the same Google client (providers-calendar.ts): reading, and writing as a
+    // connection of its own.
+    google(googleCalendar(config.connectGoogleClientId, config.connectGoogleClientSecret, on, googleStandIn)),
+    google(googleCalendarWrite(config.connectGoogleClientId, config.connectGoogleClientSecret, on, googleStandIn)),
     microsoftMail(config.connectMicrosoftClientId, config.connectMicrosoftClientSecret, config.connectMicrosoftTenant, on),
     microsoftMailSend(config.connectMicrosoftClientId, config.connectMicrosoftClientSecret, config.connectMicrosoftTenant, on),
     // SharePoint and OneDrive: the same app registration as Outlook, a read/write pair of its own.
     microsoftFiles(config.connectMicrosoftClientId, config.connectMicrosoftClientSecret, config.connectMicrosoftTenant, on, config.connectMicrosoftFilesSites),
     microsoftFilesWrite(config.connectMicrosoftClientId, config.connectMicrosoftClientSecret, config.connectMicrosoftTenant, on, config.connectMicrosoftFilesSites),
+    // The Microsoft calendar: the Outlook app registration, a read/write pair of its own.
+    msCalendar(microsoftCalendar(config.connectMicrosoftClientId, config.connectMicrosoftClientSecret, config.connectMicrosoftTenant, on, microsoftStandIn)),
+    msCalendar(microsoftCalendarWrite(config.connectMicrosoftClientId, config.connectMicrosoftClientSecret, config.connectMicrosoftTenant, on, microsoftStandIn)),
     bluesky(on),
     facebook(config.connectFacebookClientId, config.connectFacebookClientSecret, on, config.connectFacebookConfigId),
     instagram(config.connectInstagramClientId, config.connectInstagramClientSecret, on),
@@ -571,6 +593,8 @@ export function listProviderMeta(providers: OutboundProvider[]): OutboundProvide
       capabilities: p.capabilities,
       /** What can be read through POST /v1/connections/:id/read/:resource. Empty when nothing. */
       resources: Object.keys(p.resources ?? {}),
+      /** What can be written through POST /v1/connections/:id/write/:resource. Empty when nothing. */
+      writes: Object.keys(p.writeResources ?? {}),
       attachFields: p.attachFields,
       /** False means: this node has no client. Bring your own and it works anyway. */
       nodeConfigured: p.enabled,

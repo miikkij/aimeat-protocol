@@ -7,15 +7,17 @@
  *   and the callback address every one of them must name. A pure move out of config-schema.ts
  *   (max-file-lines): CONFIG_FIELDS spreads these rows where they stood, so the Config tab lists
  *   them in the same order.
- * @structure isGoogleServiceList · CONNECT_CLIENT_CONFIG_FIELDS
+ * @structure isGoogleServiceList · isMicrosoftCalendarList · CONNECT_CLIENT_CONFIG_FIELDS
  * @version-history
+ *   v1.3.0 — 2026-12-05 — connectMicrosoftCalendar (connections.microsoft_calendar); the Google
+ *     services list names google-calendar-write.
  *   v1.2.0 — 2026-11-30 — connectGoogleServices (connections.google_services).
  *   v1.1.0 — 2026-11-02 — connectMicrosoftFilesSites (connections.microsoft_files_sites).
  *   v1.0.0 — 2026-10-15 — Moved from config-schema.ts when Facebook, Instagram and Reddit took it
  *     past 800 lines; the three new providers' rows arrived in the same change.
  */
 import type { ConnectionsConfig } from '../../config/types-connections.js';
-import { GOOGLE_CONNECT_SERVICES } from '../../config/load-connections.js';
+import { GOOGLE_CONNECT_SERVICES, MICROSOFT_CALENDAR_SERVICES } from '../../config/load-connections.js';
 import type { ConfigFieldShape } from './field-def.js';
 
 /**
@@ -24,6 +26,12 @@ import type { ConfigFieldShape } from './field-def.js';
  */
 function isGoogleServiceList(v: unknown): boolean {
   const known: readonly string[] = GOOGLE_CONNECT_SERVICES;
+  return Array.isArray(v) && v.every((s) => typeof s === 'string' && known.includes(s));
+}
+
+/** Every entry a Microsoft calendar service the node knows. An empty list is valid and offers neither. */
+function isMicrosoftCalendarList(v: unknown): boolean {
+  const known: readonly string[] = MICROSOFT_CALENDAR_SERVICES;
   return Array.isArray(v) && v.every((s) => typeof s === 'string' && known.includes(s));
 }
 
@@ -38,6 +46,7 @@ export const CONNECT_CLIENT_CONFIG_FIELDS: ConfigFieldShape<keyof ConnectionsCon
   // Goes into the authorize and token URL PATHS, so a wrong value fails at Microsoft rather than
   // here. Validated to the same shape the route accepts from a user.
   { key: 'connectMicrosoftTenant', dotPath: 'connections.microsoft_tenant', envVar: 'AIMEAT_CONNECT_MICROSOFT_TENANT', type: 'string', validate: v => typeof v === 'string' && /^[A-Za-z0-9-]{1,64}$/.test(v), immutable: false, description: 'Entra directory: common | organizations | consumers | a directory id' },
+  { key: 'connectMicrosoftCalendar', dotPath: 'connections.microsoft_calendar', envVar: 'AIMEAT_CONNECT_MICROSOFT_CALENDAR', type: 'object', list: true, applies: 'restart', validate: isMicrosoftCalendarList, refusal: `Name only these services: ${MICROSOFT_CALENDAR_SERVICES.join(', ')}.`, immutable: false, description: `Which calendar services the node's own Microsoft app offers: ${MICROSOFT_CALENDAR_SERVICES.join(' (reading), ')} (adding events). Empty offers neither. Add the delegated Graph permission Calendars.ReadBasic for reading and Calendars.ReadWrite for writing to the app registration first. A service left out still works with a person's own Entra app, and an existing connection keeps working` },
   { key: 'connectMicrosoftFilesSites', dotPath: 'connections.microsoft_files_sites', envVar: 'AIMEAT_CONNECT_MICROSOFT_FILES_SITES', type: 'string', validate: v => v === 'all' || v === 'selected', immutable: false, description: 'SharePoint sites the files connections reach: all (what each person reaches) | selected (only sites an administrator granted)' },
   { key: 'connectLinkedinClientId', dotPath: 'connections.linkedin_client_id', envVar: 'AIMEAT_CONNECT_LINKEDIN_CLIENT_ID', type: 'string', validate: () => true, immutable: false, description: 'LinkedIn app client id' },
   { key: 'connectLinkedinClientSecret', dotPath: 'connections.linkedin_client_secret', envVar: 'AIMEAT_CONNECT_LINKEDIN_CLIENT_SECRET', type: 'string', validate: () => true, immutable: true, description: 'LinkedIn app secret (secret)', adminDisplay: 'configured' },

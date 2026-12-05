@@ -20,6 +20,9 @@
  * @structure listPublishHistory · repliesForAttempt
  * @usage const items = await listPublishHistory(storage, holders, 50);
  * @version-history
+ *   v1.2.0 — 2026-12-05 — The history also holds the recorded writes into a holder's account (a
+ *     calendar event, services/connections/write-history.ts), whoever wrote: each such item carries
+ *     `kind`, `event` (calendar, start, end, title) and `writer`.
  *   v1.1.0 — 2026-10-16 — Both reads take the holders instead of one principal, so an agent with
  *     connections:read-as-owner reads its owner's items; each history item says whose it is
  *     (`holder`: own | owner).
@@ -33,6 +36,7 @@ import { findProvider } from './providers.js';
 import { ensureFreshCredential } from './refresh.js';
 import type { ConnectContext } from './oauth.js';
 import { readReplies, type Reply } from './replies.js';
+import { EVENT_LABEL_PREFIX, parseEventLabel } from './calendar-event.js';
 
 /**
  * The history of every holder the caller may read, newest first. `holders[0]` is the caller; a
@@ -42,20 +46,39 @@ export async function listPublishHistory(
   storage: Storage, holders: readonly string[], limit: number,
 ): Promise<PublishHistoryItem[]> {
   const cap = Math.min(Math.max(limit, 1), 200);
-  const perHolder = await Promise.all(holders.map(h => storage.listPublishAttempts({ publisher: h })));
-  const attempts = perHolder.flat()
-    .sort((a, b) => (a.createdAt < b.createdAt ? 1 : a.createdAt > b.createdAt ? -1 : 0))
-    .slice(0, cap);
-  const [metrics, ...connectionLists] = await Promise.all([
-    storage.latestPublishMetrics(attempts.map(a => a.id)),
-    ...holders.map(h => storage.listConnections({ principal: h })),
+  const [perHolder, connectionLists] = await Promise.all([
+    Promise.all(holders.map(h => storage.listPublishAttempts({ publisher: h }))),
+    Promise.all(holders.map(h => storage.listConnections({ principal: h }))),
   ]);
   const byId = new Map(connectionLists.flat().map(c => [c.id, c]));
+  // What was WRITTEN into a holder's account by somebody else acting for them (an agent adding an
+  // event to its owner's calendar): the account's holder sees every recorded write to it, whoever
+  // wrote. Only recorded writes, by their label: a publish through a shared channel stays its
+  // publisher's own item, as before.
+  const written = byId.size
+    ? (await storage.listPublishAttempts({ connectionId: [...byId.keys()] })).filter(a => a.storageKey.startsWith(EVENT_LABEL_PREFIX))
+    : [];
+  const seen = new Set<string>();
+  const attempts = [...perHolder.flat(), ...written]
+    .filter(a => (seen.has(a.id) ? false : (seen.add(a.id), true)))
+    .sort((a, b) => (a.createdAt < b.createdAt ? 1 : a.createdAt > b.createdAt ? -1 : 0))
+    .slice(0, cap);
+  // An agent that wrote into its owner's calendar on connections:use may name that account: it
+  // wrote through it. Looked up one by one, for the recorded writes on this page only.
+  for (const a of attempts) {
+    if (byId.has(a.connectionId) || !a.storageKey.startsWith(EVENT_LABEL_PREFIX)) continue;
+    const c = await storage.getConnection(a.connectionId);
+    if (c) byId.set(c.id, c);
+  }
+  const metrics = await storage.latestPublishMetrics(attempts.map(a => a.id));
   return attempts.map(a => {
     const c = byId.get(a.connectionId);
+    const event = parseEventLabel(a.storageKey);
     return {
       id: a.id,
-      holder: a.publisher === holders[0] ? 'own' as const : 'owner' as const,
+      // A recorded write belongs to the account it went into; a publish to whoever published it.
+      holder: (event && c ? c.principal === holders[0] : a.publisher === holders[0]) ? 'own' as const : 'owner' as const,
+      ...(event ? { kind: 'calendar-event' as const, event, writer: a.publisher } : {}),
       connectionId: a.connectionId,
       // A connection that has since been disconnected leaves its history behind. Saying
       // "(disconnected)" beats a blank where an account name should be.

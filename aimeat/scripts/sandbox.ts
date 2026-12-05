@@ -326,6 +326,13 @@ function sandboxEnv(port: number, dbPath: string): Record<string, string> {
         // egress is allowed because that server is on 127.0.0.1; it reaches nothing else.
         AIMEAT_CONNECTIONS_ENABLED: 'true',
         AIMEAT_CONNECT_FAKE_BASE_URL: `http://127.0.0.1:${port + MAIL_PORT_OFFSET}`,
+        // THE CALENDARS: the same local server stands in for Google Calendar and the Microsoft
+        // calendar (scripts/lib/fake-calendar.ts), so connecting, reading and writing can be looked at
+        // with no account at either. These two settings are the operator's own switches for what the
+        // node offers; AIMEAT_SANDBOX_GOOGLE_SERVICES= or AIMEAT_SANDBOX_MICROSOFT_CALENDAR= (empty)
+        // leaves one out, to look at a node whose operator has not set a calendar up.
+        AIMEAT_CONNECT_GOOGLE_SERVICES: process.env.AIMEAT_SANDBOX_GOOGLE_SERVICES ?? 'google-calendar,google-calendar-write',
+        AIMEAT_CONNECT_MICROSOFT_CALENDAR: process.env.AIMEAT_SANDBOX_MICROSOFT_CALENDAR ?? 'microsoft-calendar,microsoft-calendar-write',
         AIMEAT_ALLOW_PRIVATE_EGRESS: 'true',
         // THE COMPANY REGISTERS are the same local server's stand-ins (scripts/lib/fake-company-registers.ts):
         // a company check here asks about invented companies and never reaches YTJ or VIES.

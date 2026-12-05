@@ -29,6 +29,7 @@
  *   - PublishAttempt — idempotency key + attribution + quota accounting, written BEFORE the attempt
  * @usage import type { ConnectionRecord } from '../models/connection-schemas.js';
  * @version-history
+ *   2026-12-05 — PublishHistoryItem carries kind, event and writer for a recorded write (a calendar event).
  *   2026-10-16 — PublishHistoryItem.holder: own or owner (an agent on connections:read-as-owner).
  *   v1.0.0 — 2026-08-02 — TARGET-057 Phase 1.
  */
@@ -133,6 +134,12 @@ export interface PublishHistoryItem {
   createdAt: string;
   /** The most recent sample, when one has been taken. Null means nobody has asked yet. */
   latest: PublishMetricSample | null;
+  /** Present on a recorded write (services/connections/write-history.ts): what kind of thing was written. */
+  kind?: 'calendar-event';
+  /** With kind calendar-event: the event as it was written. `end` of an all-day event is its last day. */
+  event?: { calendar: string; start: string; end: string; title: string; allDay: boolean };
+  /** With a recorded write: who wrote it (the owner's identity, or an agent's). */
+  writer?: string;
 }
 
 export interface PublicConnection {

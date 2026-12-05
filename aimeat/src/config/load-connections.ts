@@ -14,9 +14,11 @@
  *   reach out to on somebody's behalf, and what does it need to hold in order to. Both default to
  *   OFF with `=== 'true'`, so a node that has never heard of either does not start offering to hold
  *   people's accounts, and does not start programs because somebody attached a record.
- * @structure GOOGLE_CONNECT_SERVICES · loadConnectionsConfig()
+ * @structure GOOGLE_CONNECT_SERVICES · MICROSOFT_CALENDAR_SERVICES · loadConnectionsConfig()
  * @usage const config = { ...loadConnectionsConfig(), … };
  * @version-history
+ *   v1.4.0 — 2026-12-05 — AIMEAT_CONNECT_MICROSOFT_CALENDAR (which Microsoft calendar services the
+ *     node's app offers; unset offers none) and google-calendar-write in GOOGLE_CONNECT_SERVICES.
  *   v1.3.0 — 2026-12-05 — AIMEAT_MCP_REMOTE_CLASSIFICATION_CHECK, AIMEAT_MCP_REMOTE_DIGESTS (both on
  *     unless 'false') and AIMEAT_MCP_REMOTE_REGISTRY_ONLY (off unless 'true').
  *   v1.2.1 — 2026-11-30 — AIMEAT_CONNECT_GOOGLE_SERVICES unset offers no Google service.
@@ -32,7 +34,13 @@ import type { McpProxyConfig } from './types-mcp-proxy.js';
  * The services one Google app can offer through the node, by provider id. The setting
  * `connections.google_services` names a subset of these (ConnectionsConfig.connectGoogleServices).
  */
-export const GOOGLE_CONNECT_SERVICES = ['youtube', 'google-mail', 'google-mail-send', 'google-calendar'] as const;
+export const GOOGLE_CONNECT_SERVICES = ['youtube', 'google-mail', 'google-mail-send', 'google-calendar', 'google-calendar-write'] as const;
+
+/**
+ * The Microsoft calendar services the node's own Microsoft app can offer, by provider id. The setting
+ * `connections.microsoft_calendar` names a subset (ConnectionsConfig.connectMicrosoftCalendar).
+ */
+export const MICROSOFT_CALENDAR_SERVICES = ['microsoft-calendar', 'microsoft-calendar-write'] as const;
 
 export function loadConnectionsConfig(): ConnectionsConfig & McpProxyConfig {
   return {
@@ -51,6 +59,9 @@ export function loadConnectionsConfig(): ConnectionsConfig & McpProxyConfig {
     // GUID pins one directory. This is the tenant the NODE's own app is registered in; a principal
     // who brings their own single-tenant app supplies its tenant with the client credentials.
     connectMicrosoftTenant: process.env.AIMEAT_CONNECT_MICROSOFT_TENANT ?? 'common',
+    // Unset offers no Microsoft calendar: the operator names reading and writing, each on its own.
+    connectMicrosoftCalendar: (process.env.AIMEAT_CONNECT_MICROSOFT_CALENDAR ?? '')
+      .split(',').map((s) => s.trim()).filter(Boolean),
     // Anything but 'selected' is 'all': a typo must not narrow the reach to nothing in silence.
     connectMicrosoftFilesSites: process.env.AIMEAT_CONNECT_MICROSOFT_FILES_SITES === 'selected' ? 'selected' : 'all',
     connectLinkedinClientId: process.env.AIMEAT_CONNECT_LINKEDIN_CLIENT_ID ?? '',

@@ -20,6 +20,8 @@
  * @structure WriteResult · writeResource() · loadStoredBytes()
  * @usage const r = await writeResource(ctx, connectionId, 'upload', { drive_id, filename }, { bytes, mimeType });
  * @version-history
+ *   v1.1.0 — 2026-12-05 — A write asked of a read connection names the writing connection to make
+ *     (google-calendar → google-calendar-write), where it named only SharePoint's.
  *   v1.0.0 — 2026-11-02 — Initial (wish-sharepoint-liitin-tiedostot-luettaviksi-ja-kirjoitettaviksi-).
  */
 import type { ConnectContext } from './oauth.js';
@@ -83,11 +85,15 @@ export async function writeResource(
   const resource = provider?.writeResources?.[resourceName];
   if (!provider || !resource) {
     const offered = Object.keys(provider?.writeResources ?? {});
+    // A read connection names its writing sibling, which is a connection of its own to make.
+    const sibling = provider ? findProvider(ctx.providers, `${provider.id}-write`) : undefined;
     return {
       ok: false, status: 400, code: 'NO_SUCH_RESOURCE',
       message: offered.length
         ? `${provider!.label} cannot be asked to write "${resourceName}". These can be written: ${offered.join(', ')}.`
-        : `Nothing can be written through ${provider?.label ?? 'this connection'}. Connect the account's writing permission (for SharePoint: microsoft-files-write).`,
+        : sibling
+          ? `This connection to ${provider!.label} only reads, so nothing was written. Writing is a separate permission: connect ${sibling.id} (aimeat_connection_start), then write through that connection.`
+          : `Nothing can be written through ${provider?.label ?? 'this connection'}. Connect the account's writing permission (for SharePoint: microsoft-files-write).`,
     };
   }
 
@@ -157,7 +163,7 @@ function refusal(status: number, label: string): WriteResult {
     return { ok: false, status: 403, code: 'REFUSED_BY_PROVIDER', message: `${label} refused the write. You may not have the right to write there, or the permission was withdrawn; connect the account again if it was.` };
   }
   if (status === 404) {
-    return { ok: false, status: 404, code: 'NOT_FOUND_AT_PROVIDER', message: `${label} has no such folder, file or list there.` };
+    return { ok: false, status: 404, code: 'NOT_FOUND_AT_PROVIDER', message: `${label} has no such folder, file, list or calendar there.` };
   }
   if (status === 413) {
     return { ok: false, status: 413, code: 'TOO_LARGE', message: `${label} refused the file as too large for one upload.` };

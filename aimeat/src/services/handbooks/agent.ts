@@ -9,6 +9,8 @@
  * @version-history
  *   v1.97.0 -- 2026-12-05 -- A company's public facts and booking: aimeat_company_update with
  *     public_facts, booking and booking_decision, and aimeat_company_list with public_for.
+ *   v1.97.0 -- 2026-12-05 -- A calendar, writing: google-calendar-write and microsoft-calendar-write add an
+ *     event over write/event (aimeat_invoke); microsoft-calendar reads events and calendars.
  *   v1.99.0 -- 2026-12-05 -- An organism's groups may follow the identity provider's directory (directory_group on
  *     the save, aimeat_organism_groups_settings).
  *   v1.98.0 -- 2026-12-05 -- An organism's groups (aimeat_organism_groups, _group_save, _group_delete), a question
@@ -764,6 +766,21 @@ person's main Google calendar and can change nothing (\`aimeat_connection_start\
 address). Read it over REST: \`POST /v1/connections/{id}/read/events\` with \`{ from, to, limit }\` (ISO
 dates, at most 250 events) answers Google's own event list. It takes \`connections:read-through\`, and
 \`connections:read-as-owner\` as well when the calendar is your owner's.
+
+**A calendar — writing an agreed time into it.** Reading and writing a calendar are separate
+connections, so a person grants each on its own: \`google-calendar-write\` and
+\`microsoft-calendar-write\` add one event to the person's own calendar (\`aimeat_connection_start\`
+gives the sign-in address), and \`microsoft-calendar\` reads an Outlook or Microsoft 365 calendar
+(\`read/events\`, and \`read/calendars\` for the ids of the person's calendars). Write an event with
+\`aimeat_invoke\`: capability \`route:POST /v1/connections/{id}/write/{resource}\`, input
+\`{ path: { id, resource: "event" }, body: { title, start, end, place, note } }\`. Write a time with its
+offset (\`2026-12-10T10:00:00+02:00\`) or add \`time_zone\` (\`Europe/Helsinki\`); a bare date is an
+all-day event. \`calendar\` names another calendar of theirs by its id; without it the event goes to
+the main one. It takes \`connections:use\`, the word that sends mail. The event has no attendees, so
+nobody is sent an invitation. The answer's \`link\` is the event's address, the same event asked twice
+is written once (\`repeated: true\`), and \`aimeat_connection_history\` lists what was written and by
+whom. A reading connection refuses a write and names the writing connection to make. Say what you
+will write, and when, before you write it.
 
 **Mail refinery — a mailbox into records.** A refinery definition (the owner's memory record
 \`<prefix>.config\`: a mailbox from \`aimeat_connection_list\`, an organism workspace, a start date, the

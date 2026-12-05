@@ -9,6 +9,9 @@
  * @structure OutboundProviderId · AttachField · OAuthEndpoints · ProviderResource · OutboundProvider · OutboundProviderMeta
  * @usage import type { OutboundProvider } from './providers-types.js';
  * @version-history
+ *   v1.3.0 — 2026-12-05 — The calendar write provider and the Microsoft calendar pair join
+ *     OutboundProviderId; a write resource may declare `history` (a write the connection's history
+ *     records); a provider may carry `identityUrl`; OutboundProviderMeta names `writes`.
  *   v1.2.0 — 2026-11-28 — `google-calendar` joins OutboundProviderId, and OutboundProviderMeta carries
  *     `resources`: the names a provider can be read by, so discovery says what can be read.
  *   v1.1.0 — 2026-11-02 — The files pair (microsoft-files, microsoft-files-write) and
@@ -29,8 +32,10 @@ export type OutboundProviderId =
   | 'microsoft-mail' | 'microsoft-mail-send'
   // Files come in a READ/WRITE pair for the same reason (providers-files.ts).
   | 'microsoft-files' | 'microsoft-files-write'
-  // The calendar reads and nothing else (providers-calendar.ts); writing would be a provider of its own.
-  | 'google-calendar'
+  // Calendars come in a READ/WRITE pair too (providers-calendar.ts): reading what is coming up and
+  // adding an event are different consent, at Google and at Microsoft alike.
+  | 'google-calendar' | 'google-calendar-write'
+  | 'microsoft-calendar' | 'microsoft-calendar-write'
   | 'fake' | 'fake-static' | 'fake-mail';
 
 /**
@@ -93,6 +98,20 @@ export interface ProviderWriteResource {
   body: 'bytes' | ((params: Record<string, unknown>) => unknown);
   /** Extra headers from parameters, such as If-Match from an etag. Throws on a bad value. */
   headers?(params: Record<string, unknown>): Record<string, string>;
+  /**
+   * Present when the write is RECORDED in the connection's history (services/connections/
+   * write-history.ts), so the person can see afterwards what was written in their name, and so the
+   * same write asked twice is done once.
+   *
+   * `label` is what the history row says was written, built from the parameters; the same label by
+   * the same writer on the same connection is the same write. `ref` reads the written thing's address
+   * at the provider out of its answer. Both throw nothing: `label` is called after `url` and `body`
+   * accepted the parameters.
+   */
+  history?: {
+    label(params: Record<string, unknown>): string;
+    ref(data: unknown): string | null;
+  };
 }
 
 export interface OutboundProvider {
@@ -208,6 +227,12 @@ export interface OutboundProvider {
    */
   attachFields: AttachField[] | null;
   /**
+   * Where the account's identity is read from, when the provider entry builds that address itself
+   * (the calendar providers, whose API root is a local stand-in in the sandbox and the tests). Absent
+   * on every other provider: connections/oauth.ts then asks the provider's fixed address.
+   */
+  identityUrl?: string;
+  /**
    * Endpoints. `instance` is required exactly when `instanceScoped` is true.
    *
    * `tenant` is Microsoft's alone and is a SECOND axis, not a rename of the first: an instance is a
@@ -234,5 +259,10 @@ export interface OutboundProviderMeta {
    * data (events, messages) finds it here without knowing the provider by name.
    */
   resources: string[];
+  /**
+   * The names that can be written through POST /v1/connections/:id/write/:resource. Empty for a
+   * provider that only reads, publishes or sends: a read connection lists none, so it can write nothing.
+   */
+  writes: string[];
   attachFields: AttachField[] | null;
 }
