@@ -18,7 +18,8 @@
  *   - an older install that carried its own copy moves onto the core's copy at its next update, and
  *     its own copy stays installed;
  *   - refusals: a package that needs itself, a package naming one this node does not have, and
- *     another owner whose install would need a core package they may not see: nothing is installed.
+ *     another owner whose install would need a core package they may not see: nothing is installed;
+ *     another owner cannot remove the core install (403).
  * @structure
  *   - Setup: owner alice publishes a core package (one extension) and two app packages naming it
  *   - Phase 1: dry run, first install, second install
@@ -31,24 +32,8 @@
  */
 
 import { registerOwner } from './helpers/owner-login.js';
+import { BASE, test, assert, json, expectRefusal, finish } from './helpers/harness.js';
 
-const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
-
-let passed = 0;
-let failed = 0;
-
-async function test(name: string, fn: () => Promise<void>) {
-    try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-    catch (err: any) { failed++; console.error(`  ❌ ${name}: ${err.message}`); }
-}
-function assert(cond: boolean, msg: string) { if (!cond) throw new Error(msg); }
-
-async function json(path: string, opts: RequestInit = {}) {
-    const res = await fetch(`${BASE}${path}`, { ...opts, headers: { 'Content-Type': 'application/json', ...opts.headers } });
-    const ct = res.headers.get('content-type') ?? '';
-    const body = ct.includes('json') ? await res.json() as any : { _raw: await res.text() };
-    return { status: res.status, body };
-}
 const authed = (token: string) => ({ Authorization: `Bearer ${token}` });
 
 const stamp = Date.now() % 1000000;
@@ -180,7 +165,7 @@ await test('The core installed again by hand is a separate copy, and a new app i
 
 await test('The copy the apps use cannot be removed (409 PACKAGE_NEEDED, naming them); its extension stays', async () => {
     const r = await json(`/v1/instances/${coreInstance}`, { method: 'DELETE', headers: authed(aliceToken), body: JSON.stringify({ removeComponents: true }) });
-    assert(r.status === 409 && r.body.error?.code === 'PACKAGE_NEEDED', `refused: ${r.status} ${JSON.stringify(r.body)}`);
+    expectRefusal(r, 409, 'PACKAGE_NEEDED');
     const named = (r.body.error?.details?.dependents ?? []).map((d: any) => d.package_group_id);
     assert(named.includes(aGroup) && named.includes(bGroup), `dependents named: ${JSON.stringify(r.body.error?.details)}`);
     assert(await extensionExists(aliceToken, coreExt), 'the core extension is still installed');
@@ -224,7 +209,7 @@ await test('A package that needs itself is refused with 409 DEPENDENCY_CYCLE', a
     const name = `depself${stamp}`;
     const group = await publish(aliceToken, name, [app('app-self.html')], needs(`${name}::${ALICE}`));
     const r = await install(aliceToken, group);
-    assert(r.status === 409 && r.body.error?.code === 'DEPENDENCY_CYCLE', `refused: ${r.status} ${JSON.stringify(r.body)}`);
+    expectRefusal(r, 409, 'DEPENDENCY_CYCLE');
     assert((await instancesOf(aliceToken, group)).length === 0, 'nothing installed');
 });
 
@@ -233,15 +218,22 @@ await test('A package naming one this node does not have is refused with 409 DEP
     const dry = await install(aliceToken, group, { dry_run: true });
     assert(dry.status === 200 && dry.body.data.dependencies?.[0]?.refusal?.code === 'DEPENDENCY_UNAVAILABLE', `dry run names it: ${JSON.stringify(dry.body.data?.dependencies)}`);
     const r = await install(aliceToken, group);
-    assert(r.status === 409 && r.body.error?.code === 'DEPENDENCY_UNAVAILABLE', `refused: ${r.status} ${JSON.stringify(r.body)}`);
+    expectRefusal(r, 409, 'DEPENDENCY_UNAVAILABLE');
     assert((await instancesOf(aliceToken, group)).length === 0, 'nothing installed');
 });
 
 await test('Another owner installing a public package whose core is private to alice is refused, and nothing is installed', async () => {
     const r = await install(bobToken, aGroup);
-    assert(r.status === 404 && r.body.error?.code === 'NOT_FOUND' && String(r.body.error?.message).includes(coreGroup), `refused: ${r.status} ${JSON.stringify(r.body)}`);
+    expectRefusal(r, 404, 'NOT_FOUND');
+    assert(String(r.body.error?.message).includes(coreGroup), `the refusal names the core package: ${JSON.stringify(r.body.error)}`);
     assert((await instancesOf(bobToken, aGroup)).length === 0 && (await instancesOf(bobToken, coreGroup)).length === 0, 'bob has no install of either');
 });
 
-console.log(`\n${passed} passed, ${failed} failed\n`);
-process.exit(failed > 0 ? 1 : 0);
+await test('Another owner cannot remove alice\'s core install (403 FORBIDDEN), and it stays', async () => {
+    const r = await json(`/v1/instances/${coreInstance}`, { method: 'DELETE', headers: authed(bobToken), body: JSON.stringify({ removeComponents: true }) });
+    expectRefusal(r, 403, 'FORBIDDEN');
+    assert(await extensionExists(aliceToken, coreExt), 'the core extension is still installed');
+    assert((await instancesOf(aliceToken, coreGroup)).some(i => i.id === coreInstance), 'the core install is still there');
+});
+
+finish();
