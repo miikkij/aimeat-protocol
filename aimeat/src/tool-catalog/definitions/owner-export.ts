@@ -21,7 +21,7 @@ export const ownerExportTools = [
     scope: 'memory:read',
     surfaces: ['agent'],
     input: {
-      action: { type: 'string', enum: ['plan', 'start', 'status', 'cancel'], required: true, description: 'plan: the parts and their sizes. start: queue an export. status: its state. cancel: stop it or remove a finished one.' },
+      action: { type: 'string', enum: ['plan', 'start', 'status', 'cancel'], required: true, description: 'plan: the parts and their sizes, and stays_after_erasure: per shared place, how many workspaces, documents, records and comments of this account an erasure would leave there (they belong to the place; the person deletes beforehand what should go). start: queue an export. status: its state. cancel: stop it or remove a finished one.' },
       parts: {
         type: 'array',
         description: 'With start: the parts to include, any of memories, ai_provenance, app_code, files, files_own_store. The account itself (profile, agents, messages, tasks, bookkeeping, the facts of every app and file) is always included. Default: all but files_own_store.',

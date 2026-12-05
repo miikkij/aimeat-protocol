@@ -9,6 +9,8 @@
  * @structure buildHeatmap, hmCell (internal helpers), ActivityPanel
  * @usage import { ActivityPanel } from '/views/profile/organisms/activity-panel.js';
  * @version-history
+ *   v1.7.2 — 2026-12-05 — An event of an erased or departed member says "former member" in place of
+ *     the pseudonym (/js/page-authorship.js personLabel).
  *   v1.7.1 — 2026-11-27 — No emoji: the panel's name stands alone; the key's four words drop their
  *     ↖ ↗ ↙ ↘ arrows (the calendar sets them in a 2×2 grid beside the key day, in the quarters'
  *     order); a log line's agent and its document or record draw the agent, file and note Glyph marks.
@@ -30,6 +32,7 @@ import htm from 'htm';
 import { onLiveUpdate } from '/lib/live-updates.js';
 const html = htm.bind(h);
 import { t } from '/js/i18n.js';
+import { personLabel } from '/js/page-authorship.js';
 import { dt } from '/js/format.js';
 import * as orgService from '/js/services/organisms.js';
 import { swallowed } from '/js/swallowed.js';
@@ -122,7 +125,7 @@ export function ActivityPanel({ orgId, wsId }) {
           less=${t('organisms.less') || 'Less'} more=${t('organisms.more') || 'More'} />
         <${TimelineList}>
           ${events.slice(0, 20).map((e, i) => html`<${TimelineRow} key=${i} category=${e.action === 'publish' ? 'made' : 'system'} when=${dt(e.at)}
-            text=${html`${(e.actor)}${e.agent ? html` <${Mark} title=${t('organisms.viaAgent') || 'via this agent'}><${Glyph} name="agent" /> ${(e.agent)}<//>` : null} ${e.action === 'publish' ? (t('organisms.publishedVerb') || 'published') : (t('organisms.editedVerb') || 'edited')} <${Glyph} name=${e.mode === 'document' ? 'file' : 'note'} /> ${(e.type)}${' / '}${(e.instance)}`} />`)}
+            text=${html`${personLabel(e.actor) ?? e.actor}${e.agent ? html` <${Mark} title=${t('organisms.viaAgent') || 'via this agent'}><${Glyph} name="agent" /> ${(e.agent)}<//>` : null} ${e.action === 'publish' ? (t('organisms.publishedVerb') || 'published') : (t('organisms.editedVerb') || 'edited')} <${Glyph} name=${e.mode === 'document' ? 'file' : 'note'} /> ${(e.type)}${' / '}${(e.instance)}`} />`)}
         <//>` : null}
     <//>`;
 }

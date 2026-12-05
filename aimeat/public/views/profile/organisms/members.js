@@ -10,6 +10,7 @@
  * @structure OrgMemberManager; MemberAccessEditor (inline per-member workspace-role editor)
  * @usage import { OrgMemberManager } from '/views/profile/organisms/members.js';
  * @version-history
+ *   2026-12-05 — A workspace whose creator is no account any more adds no owner's line to a member.
  *   2026-11-27 — A join request's lead draws the person Glyph instead of a raised-hand emoji; the
  *     member menu's Make admin, Edit access and Make owner too drop their emoji icons.
  *   2026-11-20 — A member's role badge is in the reader's language (organisms.roleAdminShort, roleMemberShort);
@@ -187,7 +188,9 @@ export function OrgMemberManager({ org, ghii, canManage, isCreator, showToast, c
           const list = map[bare] || (map[bare] = []);
           if (!list.some(x => x.id === wsId)) list.push({ id: wsId, name: wsName, role });
         };
-        for (const w of wss) if (w.created_by) add(w.created_by, w.id, w.name || w.id, 'owner');
+        // A workspace whose creator is no account any more (an erased or departed member, or the
+        // place itself: the name holds a colon) gives nobody an owner's line here.
+        for (const w of wss) if (w.created_by && !String(w.created_by).includes(':')) add(w.created_by, w.id, w.name || w.id, 'owner');
         for (const w of accessAll) for (const m of (w.members || [])) add(m.owner, w.ws, nameOf.get(w.ws) || w.name || w.ws, m.role);
         if (!cancelled) {
           setWsAccess(map);

@@ -6,6 +6,8 @@
  *   email invitations, provisioned-code ("key") invitations, and the PUBLIC invitation token flow.
  *   Extracted from src/routes/organisms.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-05 — An access request to a workspace whose creator is no account any more (erased, or
+ *     left the organism) is sent to the organism's owners and admins.
  *   2026-11-19 — eraseOwner takes the config: the erasure removes each app as the owner's delete does.
  *   2026-11-15 — The access request and the grant notices open the workspace (wish-ilmoitus-vie-jonnekin-ja-sen-tekstin-voi-kopioida).
  *   2026-11-13 — GET /:id/invitations/email asks services/organism-read/manager.ts
@@ -109,7 +111,7 @@ import { organismLink } from '../../services/notifications/links.js';
 import { hashPassword } from '../../services/password.js';
 import { provisionOwner, ProvisionEmailTakenError, RegistrationClosedError, emailHashOf } from '../../services/owner/provisioning.js';
 import { nodeContext } from '../../services/node/context.js';
-import { isOrganismOwner } from '../../services/organism/ownership.js';
+import { isOrganismOwner, organismOwners } from '../../services/organism/ownership.js';
 import { countWorkspaceInstances, latestWorkspaceEvent, aggregateParticipants } from '../../services/workspace/enrichment.js';
 import { isOrgManager } from '../../services/workspace/access.js';
 import { workspaceMetaReader } from '../../services/workspace/meta.js';
@@ -305,7 +307,13 @@ export function registerOrganismWorkspaceAccessRoutes(router: Router, config: Ai
     // decision endpoint with the clicker's (creator/admin) JWT — the route re-authorizes, so a stale
     // click just 403s/no-ops.
     const wsDecision = `/v1/organisms/${id}/workspace-access/decision`;
-    await notify(storage, `${createdBy}@${config.nodeId}`, {
+    // A workspace whose creator's account was erased, or who left, names no account as its creator
+    // (an erasure pseudonym, or the organism's own namespace): the request then goes to the
+    // organism's owners and admins, who decide it.
+    const deciders = createdBy.includes(':')
+      ? [...new Set([...organismOwners(organism), ...(organism.admins ?? [])])].filter(o => !o.includes(':'))
+      : [createdBy];
+    for (const decider of deciders) await notify(storage, `${decider}@${config.nodeId}`, {
       type: 'workspace_access_request',
       title: `${ownerName} requested access to "${entry.name ?? ws}"`,
       body: typeof message === 'string' ? message : '',

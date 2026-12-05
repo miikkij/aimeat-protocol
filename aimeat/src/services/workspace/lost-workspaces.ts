@@ -162,9 +162,10 @@ const entryId = (w: { organism_id: string; ws: string }): string => `${w.organis
 function entryOf(w: LostWorkspace): IncidentEntry {
   const spaces = w.spaces.map(s => `${s.namespace} (${s.mode === 'document' ? 'documents' : 'records'}, ${s.records})`).join(', ');
   return {
-    id: entryId(w), kind: 'lost_workspace', where: `${w.organism_name} / ${w.name ?? w.ws}`, action: 'rebuild', status: 'open',
+    // `where` is the workspace as the entry's own sentence names it, so the page does not say it twice.
+    id: entryId(w), kind: 'lost_workspace', where: w.name ?? w.ws, action: 'rebuild', status: 'open',
     what: `workspace ${w.ws} of "${w.organism_name}" has ${w.records} record(s) under ${w.holders} holder(s) and no manifest; its records show the spaces ${spaces}`,
-    params: { organism: w.organism_name, ws: w.name ?? w.ws, records: w.records, spaces },
+    params: { organism: w.organism_name, ws: w.name ?? w.ws, records: w.records, spaces: w.spaces.map(s => s.namespace).join(', ') },
   };
 }
 

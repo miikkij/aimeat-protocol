@@ -14,6 +14,8 @@
  *   security-tab.refusals.js, security-tab.sections.js and security-tab.classification.js · the
  *   actions (resolve, delete, payload)
  * @version-history
+ *   2026-12-05 -- An entry's "rebuild" (a workspace that lost its settings with a deleted account)
+ *     deletes nothing, so its confirmation is not a warning.
  *   2026-12-05 -- The section on outside MCP servers after the security classes (security-tab.mcp-gateway.js):
  *     the three settings, the server's own list, the stopped calls, the newest calls and their digests.
  *   2026-12-03 -- The post-quantum section after the settings (security-tab.pq.js): the node's TLS edge,
@@ -216,7 +218,7 @@ export default function SecurityTab(props) {
     // A kind whose 'clear' is not "remove from the shared anonymous agent" says what its own does.
     const general = S(resolution === 'clear' ? 'incidents.entries.confirmClear' : 'incidents.entries.confirmDelete', { line: entryLine(e) });
     // Serving an address only at its app address removes nothing, so its confirmation is not a warning.
-    return confirm(tOr('admin.security.incidents.entries.confirm.' + e.kind, general, { line: entryLine(e) }), run, { danger: resolution !== 'app_only', title: S('title') });
+    return confirm(tOr('admin.security.incidents.entries.confirm.' + e.kind, general, { line: entryLine(e) }), run, { danger: resolution !== 'app_only' && resolution !== 'rebuild', title: S('title') });
   };
   const downloadQuarantine = async (id) => {
     try {

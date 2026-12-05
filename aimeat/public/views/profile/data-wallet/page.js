@@ -19,6 +19,8 @@
  * @structure renderPage · federated · head · strip · secTargets · secTrail · secGrant · secExport
  * @usage import { renderPage } from './data-wallet/page.js';
  * @version-history
+ *   v1.35.0 — 2026-12-05 — 04 ends with what stays if the person erases their account: each shared
+ *     place with the workspaces, documents, records and comments of theirs it keeps (data-wallet/stays.js).
  *   v1.34.0 — 2026-12-05 — 05 where your data is (where.js) and 06 the privacy proof for your customer
  *     (proof.js), closed rows as 02 to 04 are (NextGen 2026-12 feature 2).
  *   v1.34.0 — 2026-12-05 — 02 ends with the approvals export (NextGen 2026-12, feature 19): the action
@@ -130,6 +132,7 @@ import { secParties, partyCount } from './parties.js';
 import { secWhere, whereCount } from './where.js';
 import { secProof, proofCount } from './proof.js';
 import { ApprovalsExportState, EarlierExports, ax } from './approvals-export.js';
+import { staysAfterErasure } from './stays.js';
 
 const msg = (m) => (m ? html`<${Note} kind="message" error=${!!m.error}>${m.text}<//>` : null);
 
@@ -429,7 +432,8 @@ function secExport(ctx) {
         <${FormActions}>
           <${Loud} control disabled=${live || ctx.busy === 'export'} onClick=${() => ctx.startExport()}>${ctx.busy === 'export' ? x('exportJob.starting') : x('exportJob.start')}<//>
           ${msg(ctx.exportMsg)}
-        <//>`}
+        <//>
+        ${staysAfterErasure(plan)}`}
     <//>`;
 }
 

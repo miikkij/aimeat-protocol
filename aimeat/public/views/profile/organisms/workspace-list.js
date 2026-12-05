@@ -10,6 +10,8 @@
  * @structure WorkspaceList
  * @usage import { WorkspaceList } from '/views/profile/organisms/workspace-list.js';
  * @version-history
+ *   v1.23.0 -- 2026-12-05 -- A workspace whose creator's account was erased, or who left, says "by
+ *     former member"; a locked one says the place's owners and admins decide who may read it.
  *   v1.22.0 -- 2026-11-27 -- A workspace row says what is inside before it is opened: what it holds by
  *     kind (documents first), its purpose and its three newest documents by title (one bounded index
  *     read per readable workspace, workspace-peek.js), who works there and when it last changed; a
@@ -104,6 +106,10 @@ import { OrgSearch } from '/views/profile/organisms/panels.js';
 import { swallowed } from '/js/swallowed.js';
 import { useLoadState, LoadFailed } from '/js/load-state.js';
 import { authHeaders } from '/js/services/auth.js';
+import { personLabel } from '/js/page-authorship.js';
+
+/** A workspace's creator as a row says it: the account name, or "former member" when the creator is no account any more. */
+const creatorWord = (w) => personLabel(w.created_by) ?? (w.created_by || '?');
 
 /* Workspace list — an organism contains many workspaces (each an independent manifest + data set,
  * namespaced under organism.{id}.w.{wsId}.*). Lists the registry (organism.{id}.meta.workspaces),
@@ -246,7 +252,11 @@ export function WorkspaceList({ org, showToast, onOpen, onCount, creating: creat
 
   const requestAccess = async (w) => {
     setBusy(true);
-    try { await orgService.requestWorkspaceAccess(orgId, w.id); showToast((t('organisms.accessRequested') || 'Access requested — {creator} will decide.').replace('{creator}', w.created_by || '')); }
+    try {
+      await orgService.requestWorkspaceAccess(orgId, w.id);
+      // A workspace whose creator is no account any more: the place's owners and admins decide.
+      showToast(personLabel(w.created_by) ? t('organisms.accessRequestedPlace') : (t('organisms.accessRequested') || 'Access requested — {creator} will decide.').replace('{creator}', w.created_by || ''));
+    }
     catch (e) { showToast((e && e.message) || 'Failed to request access'); }
     finally { setBusy(false); }
   };
@@ -354,7 +364,7 @@ export function WorkspaceList({ org, showToast, onOpen, onCount, creating: creat
   // there and when it last changed. A row never names an item by its space and id.
   const countsLine = (w) => {
     const s = wsStats[w.id];
-    if (!s) return w.access === 'owner' ? t('organisms.yours') : t('organisms.byCreator', { creator: w.created_by || '?' });
+    if (!s) return w.access === 'owner' ? t('organisms.yours') : t('organisms.byCreator', { creator: creatorWord(w) });
     if (!s.hasManifest) return t('organisms.wsNotSetUp');
     if (!s.docs && !s.recs) return t('organisms.wsEmpty');
     return [
@@ -443,9 +453,9 @@ export function WorkspaceList({ org, showToast, onOpen, onCount, creating: creat
         open=${peopleOpen || reqOpen} panel=${html`${peopleOpen ? peopleList(w) : null}${reqOpen ? requestList(w) : null}`}>
         <${Name} onOpen=${locked ? undefined : () => onOpen(w.id)}
           after=${html`${w.archived ? html` <${Mark} kind="status" tone="off" title=${t('organisms.archivedHint')}>${t('organisms.archived')}<//>` : null}${reviews > 0 ? html` <${Mark} kind="status" tone="attention">${t('organisms.toReview').replace('{n}', String(reviews))}<//>` : null}`}
-          meta=${locked ? t('organisms.byCreator', { creator: w.created_by || '?' }) : countsLine(w)}>${wsDisplayName(org, w.id, w.name || w.id)}<//>
+          meta=${locked ? t('organisms.byCreator', { creator: creatorWord(w) }) : countsLine(w)}>${wsDisplayName(org, w.id, w.name || w.id)}<//>
         ${locked
-          ? html`<${Desc}>${t('organisms.wsLocked', { creator: w.created_by || '?' })}<//>`
+          ? html`<${Desc}>${personLabel(w.created_by) ? t('organisms.wsLockedPlace') : t('organisms.wsLocked', { creator: w.created_by || '?' })}<//>`
           : html`<${Desc} faint=${!purpose} sub=${newestLine(w)}>${purpose || '·'}<//>`}
         <${Who} sub=${locked ? undefined : whenLine(w)}>${locked ? '' : whoLine(w)}<//>
         <${Doors} menu=${menuItems.length ? menuItems : null} menuLabel=${t('organisms.moreActions')}>

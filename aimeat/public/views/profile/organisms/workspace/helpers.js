@@ -11,6 +11,8 @@
  *   firstLine, shortActor, cap, isMobileView, renderSpaceNotice
  * @usage import { PRIMARY_FIELD, groupDocs } from '/views/profile/organisms/workspace/helpers.js';
  * @version-history
+ *   v1.6.0 — 2026-12-05 — shortActor says "former member" for the pseudonym of an erased or departed
+ *     member and "this shared place" for the organism's own namespace (/js/page-authorship.js).
  *   v1.5.0 -- 2026-12-05 -- isWorkflowSystemSpace: whether a space is one of the three the Workflows
  *     page declares, so the settings show no Remove for it.
  *   v1.4.0 -- 2026-12-05 -- recordName: the one name of a record, document or row, a localized title
@@ -36,6 +38,7 @@ import htm from 'htm';
 const html = htm.bind(h);
 import { t, localText } from '/js/i18n.js';
 import { openTabAt } from '/views/profile/landing-page.helpers.js';
+import { personLabel } from '/js/page-authorship.js';
 import { Markdown } from '/components/Markdown.js';
 import { Card } from '/components/Card.js';
 import { Code } from '/components/Mark.js';
@@ -169,7 +172,9 @@ export const firstLine = (md) => {
   const line = String(md || '').split('\n').map(s => s.trim()).find(s => s && !s.startsWith('```'));
   return line ? line.replace(/^#{1,6}\s+/, '').replace(/^[-*>]\s+/, '').slice(0, 120) : '';
 };
-export const shortActor = (a) => String(a || '').split('@')[0];
+// An account by its name; "former member" or "this shared place" for an identity that names no
+// account (the pseudonym of an erased or departed member, the organism's own namespace).
+export const shortActor = (a) => personLabel(a) ?? String(a || '').split('@')[0];
 export const cap = (s) => (s ? s.charAt(0).toUpperCase() + s.slice(1) : s);
 export const isMobileView = () => window.matchMedia('(max-width: 640px)').matches;
 

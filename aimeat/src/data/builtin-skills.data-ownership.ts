@@ -27,6 +27,9 @@
  * @structure DATA_OWNERSHIP_SKILL_ENTRY
  * @usage import { DATA_OWNERSHIP_SKILL_ENTRY } from './builtin-skills.data-ownership.js';
  * @version-history
+ *   v1.3.7 — 2026-12-06 — Section 6: what a person wrote into a group's workspaces stays with the group at an
+ *     erasure and at a departure, the export plan says how much (stays_after_erasure), and they can
+ *     delete it first (services/workspace/place-held.ts).
  *   v1.3.6 — 2026-12-06 — Section 4: a delete of something that is not there asks no lead (services/memory/bin.ts,
  *     services/workspace-rows/row-service.ts, services/workspace/records-delete-op.ts).
  *   v1.3.5 — 2026-12-05 — Section 6: leaving an organism ends a person's place in its groups and holds a
@@ -449,6 +452,15 @@ let knowledge age, and you should offer them, not wait to be asked:
   all is left, nobody holds it and the people who run the node appoint a new owner. Tell the person
   which groups this will happen to before they erase, and say they can transfer a group first
   (\`POST /v1/organisms/{id}/transfer\`) if they want to choose who gets it.
+- **What they wrote into a group's workspaces stays with the group.** A document, a record or a
+  comment in a workspace of a group, and a workspace they made there, belong to the group. An
+  erasure keeps them, and the group shows "former member" in place of their name; the same holds
+  when they leave a group. Before they erase, read \`aimeat_account_export\` with action "plan":
+  \`stays_after_erasure.places\` lists each group with how many workspaces, documents, records and
+  comments stay. Tell them the numbers, and that they can delete the ones they want gone first
+  (\`aimeat_workspace_object_delete\`, or the workspace page). A file they embedded in such a
+  document is theirs and is erased, so the document then shows a missing picture. A record in their
+  own memory that they only made visible to a group is theirs and goes with the account.
 - **Moving to another AIMEAT node.** There is no one-step move today: export here, import there
   (memory, organisms, apps, agents), connect their AI to the new node, and then erase here.
 

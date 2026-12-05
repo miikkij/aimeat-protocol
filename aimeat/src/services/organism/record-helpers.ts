@@ -15,6 +15,9 @@
  *     prefix `<record>.`, so the bare-key fallback it named never matched. It and the new
  *     reopenRefusalOf read the draft, `.latest` and the bare key by exact key (reopenSource)
  *     (wish-a-reopen-falls-back-to-the-bare-key-when-a-record-has-no-lat).
+ *   2026-12-05 — readOrganismMetaValue counts a copy the organism holds itself (`organism:<id>`) as a
+ *     manager's: the config and the manifest stay in force after the creator or admin who wrote them
+ *     was erased or left (services/workspace/place-held.ts).
  *   2026-12-05 — readOrganismMetaCopy: the record of the copy that counts, which readOrganismMetaValue
  *     now reads its value from; a directory push changes an organism's groups on that copy's version.
  *   2026-11-04 — Moved unchanged from routes/organisms/record-helpers.ts with the organism gate
@@ -32,6 +35,7 @@
 import type { MemoryRecord, Storage } from '../../storage/interface.js';
 import { logger } from '../../utils/logger.js';
 import { localAccountOf } from '../../utils/gaii.js';
+import { isOrganismNamespace } from './own-namespace.js';
 
 /**
  * Who may write in which namespace of a workspace: `meta.*` is the organism's own structure — its
@@ -177,6 +181,10 @@ export async function readOrganismMetaCopy(
     const roles = new Map<string, boolean>();
     for (const rec of items) {
         if (rec.key !== key) continue;
+        // A copy the organism holds itself counts as a manager's: only the node writes that
+        // namespace, and it holds a meta record there when the creator or admin whose copy counted
+        // was erased or left (services/workspace/place-held.ts).
+        if (isOrganismNamespace(rec.ownerGaii, organismId)) { managers.push(rec); continue; }
         const account = localAccountOf(rec.ownerGaii);
         if (!account) continue;
         if (!roles.has(account)) {

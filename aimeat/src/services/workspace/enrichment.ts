@@ -17,6 +17,8 @@
  *   - aggregateParticipants(records, opts)             — node→owner participation (agentsCount only)
  * @usage import { countWorkspaceInstances, latestWorkspaceEvent, aggregateParticipants } from './enrichment.js';
  * @version-history
+ *   v1.1.0 -- 2026-12-05 -- An event's actor is the record's writer (recordWriter): for a copy the
+ *     organism holds itself, the member its tag names or the erasure pseudonym, not the holder.
  *   v1.0.0 -- 2026-06-22 -- Extracted from organisms.ts per-ws endpoints to back the batch
  *     ?include=enrichment workspace list (kills the 3N per-workspace fetch fan-out).
  *   v1.1.0 -- 2026-06-23 -- deriveWorkspaceEvents now emits a publish event for current content

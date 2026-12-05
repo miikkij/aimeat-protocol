@@ -146,12 +146,17 @@ const NAME_FIELDS: ReadonlySet<string> = new Set([
 /**
  * A value with the erased person's identities replaced by the pseudonym: a string that IS one of the
  * full identities anywhere in the value, and the bare account name where a field for a name holds
- * it. Running text is left as written.
+ * it. Running text is left as written, but for the address of a file the person embedded.
  */
 export function scrubIdentities(value: unknown, who: Departing, pseudonym: string): unknown {
   const full = new Set([...who.identities, `ghii:${who.ghii}`]);
+  // The address of a file the person embedded (`/v1/pub/<holder>/<key>`, services/doc-images.ts)
+  // names the holder inside the text. The file is the person's and goes with the account, so the
+  // address is left pointing at nobody: the next holder of the name cannot put a file behind it.
+  const addresses = [...who.identities, who.name].flatMap(id => [`/v1/pub/${encodeURIComponent(id)}/`, `/v1/pub/${id}/`]);
+  const text = (s: string): string => addresses.reduce((acc, a) => acc.split(a).join(`/v1/pub/${encodeURIComponent(pseudonym)}/`), s);
   const walk = (v: unknown, nameField: boolean): unknown => {
-    if (typeof v === 'string') return full.has(v) || (nameField && v === who.name) ? pseudonym : v;
+    if (typeof v === 'string') return full.has(v) || (nameField && v === who.name) ? pseudonym : (v.includes('/v1/pub/') ? text(v) : v);
     if (Array.isArray(v)) return v.map(x => walk(x, nameField));
     if (v && typeof v === 'object') {
       return Object.fromEntries(Object.entries(v as Record<string, unknown>).map(([k, x]) => [k, walk(x, NAME_FIELDS.has(k))]));
