@@ -27254,7 +27254,7 @@
   "profile.workflows.cover.team.work.provide": "Un dato que dar",
   "profile.workflows.cover.team.formWorkspace": "Esto se guarda como borrador en el espacio de trabajo {ws}. No inicia nada hasta que alguien que administra el espacio lo publique.",
   "profile.workflows.cover.team.fRowSpace": "Espacio de filas",
-  "profile.workflows.cover.team.fRowSpaceHint": "Cada fila que se agrega a este espacio de filas inicia su propia ejecución. Vacío significa todos los espacios de filas.",
+  "profile.workflows.cover.team.fRowSpaceHint": "Cada fila nueva que se agrega a este espacio de filas inicia su propia ejecución. Una fila que se envía otra vez con el mismo id no inicia una ejecución nueva. Vacío significa todos los espacios de filas.",
   "profile.workflows.cover.team.pickDoer": "Elige a un miembro",
   "profile.workflows.cover.team.secWho": "Quién hace cada paso",
   "profile.workflows.cover.team.whoCount": "{n} pasos",

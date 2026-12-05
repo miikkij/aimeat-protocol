@@ -424,6 +424,21 @@ await test('a row that lands starts one run of its own, and the run rows start n
     for (const r of list.runs) await post(A, `/v1/workflows/saapuva/runs/${r.runId}/cancel?${q()}`);
 });
 
+await test('a row sent again with the same row id starts no second run, and a new row beside it starts one', async () => {
+    // The sender repeats r-1 (a retry, or the same invoice sent twice) and adds r-3 in the same write.
+    const again = await post(B, `/v1/organisms/${orgId}/workspace/rows/saapunut?ws=${ws}`, { rows: [{ rowId: 'r-1', body: { n: 1, sent: 'twice' } }, { rowId: 'r-3', body: { n: 3 } }] });
+    assert(again.status === 200 && again.body.data.written === 2, `rows ${again.status}: ${short(again.body)}`);
+    const list = await until(async () => (await get(B, `/v1/workflows/saapuva/runs?${q()}`)).body.data, d => d?.count >= 3, 'the new row started no run');
+    await sleep(1500);
+    const after = (await get(B, `/v1/workflows/saapuva/runs?${q()}`)).body.data;
+    const perRow = (id: string) => after.runs.filter((r: any) => r.vars.event_row_id === id).length;
+    assert(after.count === 3 && perRow('r-1') === 1 && perRow('r-3') === 1, `runs per row after the repeat: ${short({ count: after.count, r1: perRow('r-1'), r3: perRow('r-3') })}`);
+    // The row itself took the second write: only the run was not started twice.
+    const rows = await get(B, `/v1/organisms/${orgId}/workspace/rows/saapunut?ws=${ws}`);
+    assert((rows.body.data.rows ?? []).find((r: any) => r.rowId === 'r-1')?.body?.sent === 'twice', `the repeated row kept its old content: ${short(rows.body.data.rows)}`);
+    for (const r of list.runs.filter((x: any) => x.status === 'waiting-step')) await post(A, `/v1/workflows/saapuva/runs/${r.runId}/cancel?${q()}`);
+});
+
 await test('an ai step waits for the member whose AI account it runs on', async () => {
     const def = {
         title: { en_US: 'Posting proposal' }, description: { en_US: 'A model proposes an account' },

@@ -393,6 +393,8 @@ export interface RowsAppendedEvent {
   namespace: string;
   /** The rows this call wrote, in the order they were written. */
   rowIds: string[];
+  /** Those of `rowIds` that existed before this call: a row sent again, or a restored revision. Absent from an older emitter. */
+  replacedRowIds?: string[];
   /** The resolved identity that wrote them (the row's `createdBy`). */
   createdBy: string;
   timestamp: number;

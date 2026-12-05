@@ -543,7 +543,8 @@ export async function appendRows(
 
   // Every gate has answered. A row this call replaces keeps its content as a revision when its last
   // writer is of another family, and keeps its first author (row-revisions.ts, ruled 2026-10-22).
-  const revisionsKept = await settleReplacements(storage, caller.identity, deduped, now);
+  const replaced = new Set<string>();
+  const revisionsKept = await settleReplacements(storage, caller.identity, deduped, now, replaced);
 
   await storage.appendWorkspaceRows(deduped);
   // The data counts: rows of these sizes were shared into the organism (services/value/data-buffer.ts).
@@ -557,7 +558,7 @@ export async function appendRows(
   // for a batch of five hundred, and never for rows a gate above refused.
   emitRowsAppended({
     nodeId: config.nodeId, organismId, wsId, space: space.name, namespace: space.namespace,
-    rowIds: deduped.map(r => r.rowId), createdBy: caller.identity,
+    rowIds: deduped.map(r => r.rowId), replacedRowIds: [...replaced], createdBy: caller.identity,
   });
   return { written: deduped.length, rowIds: deduped.map(r => r.rowId), namespace: space.namespace, pruned, revisionsKept };
 }
@@ -836,7 +837,7 @@ export async function restoreRowRevision(
   emitChange('organisms', undefined);
   emitRowsAppended({
     nodeId: config.nodeId, organismId, wsId, space: space.name, namespace: space.namespace,
-    rowIds: [rowId], createdBy: caller.identity,
+    rowIds: [rowId], replacedRowIds: current ? [rowId] : [], createdBy: caller.identity,
   });
   return { rowId, restored: revisionId, revisionKept: !!current };
 }

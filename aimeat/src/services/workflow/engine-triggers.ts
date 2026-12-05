@@ -19,6 +19,7 @@
  *   - startOrphans(deps)
  * @usage  imported by engine.ts; TriggerDeps is the engine's storage, config and startRun.
  * @version-history
+ *   v1.3.0 — 2026-12-05 — A workspace workflow starts no run for a row that existed before the write (RowsAppendedEvent.replacedRowIds): the same row sent twice started two runs.
  *   v1.2.0 — 2026-12-05 — A workspace workflow starts one run per appended row, each on its own, and the rows
  *     of the workspace's own workflow runs start nothing.
  *   v1.1.0 — 2026-10-13 — A run a trigger starts carries its event; `workspace.rows`, which starts a
@@ -126,7 +127,11 @@ export async function fireWorkspaceRows(deps: TriggerDeps, evt: RowsAppendedEven
     // A workspace workflow handles one row per run, each run on its own: a row that waits two days
     // for a person does not hold the next row back. A personal workflow gets the whole event.
     if ((await getWorkflow(deps.storage, t.ownerGhii, t.workflowId))?.scope) {
-      const ids = evt.rowIds.map(id => rowIdsField([id])).filter(Boolean);
+      // One run per row id: a row that was there before this write (the sender sent it twice, or a
+      // revision was restored) starts no second run. Its first write started the run, and a run
+      // that failed goes on from its failed step or is started by hand.
+      const again = new Set(evt.replacedRowIds ?? []);
+      const ids = evt.rowIds.filter(id => !again.has(id)).map(id => rowIdsField([id])).filter(Boolean);
       if (ids.length > ROW_RUNS_PER_EVENT) {
         logger.warn(`workspace workflow "${t.workflowId}": ${ids.length} rows landed in one write; a run starts for the first ${ROW_RUNS_PER_EVENT}`);
       }

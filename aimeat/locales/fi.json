@@ -29319,7 +29319,7 @@
   "profile.workflows.cover.team.work.provide": "Annettava tieto",
   "profile.workflows.cover.team.formWorkspace": "Tämä tallennetaan luonnoksena työtilaan {ws}. Se ei käynnistä mitään ennen kuin ylläpitäjä julkaisee sen.",
   "profile.workflows.cover.team.fRowSpace": "Rivitila",
-  "profile.workflows.cover.team.fRowSpaceHint": "Jokainen tähän työtilan rivitilaan lisätty rivi käynnistää oman ajonsa. Tyhjä tarkoittaa kaikkia rivitiloja.",
+  "profile.workflows.cover.team.fRowSpaceHint": "Jokainen tähän työtilan rivitilaan lisätty uusi rivi käynnistää oman ajonsa. Jos sama rivi lähetetään uudelleen samalla tunnisteella, uutta ajoa ei käynnisty. Tyhjä tarkoittaa kaikkia rivitiloja.",
   "profile.workflows.cover.team.pickDoer": "Valitse jäsen",
   "profile.workflows.cover.team.secWho": "Kuka tekee minkä askeleen",
   "profile.workflows.cover.team.whoCount": "{n} askelta",

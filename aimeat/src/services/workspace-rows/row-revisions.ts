@@ -25,6 +25,7 @@
  * @structure writerFamily · settleReplacements · revisionKeepDays · REVISIONS_PER_ROW
  * @usage const kept = await settleReplacements(storage, caller.identity, records, now);
  * @version-history
+ *   v1.1.0 — 2026-12-05 — settleReplacements fills the caller's `replaced` set with every row id that existed before the write.
  *   v1.0.0 — 2026-10-22 — Initial (secaudit 2026-10, v80; developer ruling 2026-10-22).
  */
 import { randomUUID } from 'node:crypto';
@@ -80,12 +81,15 @@ export function revisionOf(old: WorkspaceRowRecord, by: string, at: string): Wor
  * refused.
  */
 export async function settleReplacements(
-  storage: Storage, writer: string, records: WorkspaceRowRecord[], at: string,
+  storage: Storage, writer: string, records: WorkspaceRowRecord[], at: string, replaced?: Set<string>,
 ): Promise<string[]> {
   for (const r of records) r.updatedBy = writer;
   if (!records.length) return [];
   const { organismId, wsId, namespace } = records[0];
   const existing = await storage.getWorkspaceRowsByIds(organismId, wsId, namespace, records.map(r => r.rowId));
+  // The caller's set takes every row id that was there before this write, whoever wrote it: the
+  // rows event says which of its rows are new, so a row sent twice starts no second workflow run.
+  if (replaced) for (const o of existing) replaced.add(o.rowId);
   if (!existing.length) return [];
   const family = writerFamily(writer);
   const byRowId = new Map(existing.map(o => [o.rowId, o]));

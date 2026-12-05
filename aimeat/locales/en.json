@@ -28552,7 +28552,7 @@
   "profile.workflows.cover.team.work.provide": "A value to give",
   "profile.workflows.cover.team.formWorkspace": "This is saved as a draft into the workspace {ws}. It starts nothing until a manager publishes it.",
   "profile.workflows.cover.team.fRowSpace": "Row space",
-  "profile.workflows.cover.team.fRowSpaceHint": "Every row added to this row space of the workspace starts a run of its own. Empty means every row space.",
+  "profile.workflows.cover.team.fRowSpaceHint": "Every new row added to this row space of the workspace starts a run of its own. A row sent again with the same id starts no new run. Empty means every row space.",
   "profile.workflows.cover.team.pickDoer": "Choose a member",
   "profile.workflows.cover.team.secWho": "Who does which step",
   "profile.workflows.cover.team.whoCount": "{n} steps",
