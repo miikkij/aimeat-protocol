@@ -5,6 +5,7 @@
  * @description Operating handbook for the v2 `appdev` surface (/v2/mcp/appdev · `aimeat connect serve
  *   --surface appdev`). Self-contained; tool list mirrors MCP_SURFACES.appdev.
  * @version-history
+ *   2026-12-05 — A package on sale is bought on its page in Get apps (the Packages page redesign).
  *   2026-12-05 — The package line names the copy choice (dependency_instances) and a set's second install (new_install_name).
  *   2026-12-05 — The package line says how the packages of one product share one extension (expects.packages).
  *   2026-12-04 — aimeat_package_distribution: AIMEAT groups that private packages are distributed to.
@@ -255,8 +256,8 @@ Stripe account connected first. Name up to three memory parts as \`preview\` (sc
 those and the name, description and price are what everyone sees, and only buyers read and install the
 rest, including every later version. Keep the app the package was made from out of public view, or
 its address gives the template away. \`aimeat_package_sales\` lists the sales and refunds one. A buyer
-buys it from their own AI or with Buy on the Packages page (\`/v1/profile?tab=packages&package=<group id>\`
-opens its row, which is where an app sends its person to buy).
+buys it from their own AI or with Buy on its page in Get apps (\`/v1/appcat?view=get&entry=<group id>\`,
+which is where an app sends its person to buy; the older \`/v1/profile?tab=packages&package=<group id>\` leads there).
 
 **App config.** An app that needs values to work declares them as a JSON Schema in
 \`<script type="application/json" id="aimeat-config">\` (string, number, integer and boolean fields, never a

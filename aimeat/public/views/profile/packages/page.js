@@ -2,15 +2,20 @@
  * @file public/views/profile/packages/page.js
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description The Packages page in the poster face: ready-made wholes that install as the owner's
- *   own. The mast and the strip; installed packages first, then what is on offer (template listings
- *   and public packages joined, with facets and a search), then the owner's own publications once
- *   there are any; as rows that open in place, the three roads to a new package (your own apps, ask
- *   your AI with the package-builder request, or import a zip) and how an agent installs. What opens
- *   under a row is rows.js. Pure render over the ctx bag.
- * @structure renderPage · secInstalled · secOffers · secOwn · secNew · composeForm · secAgent
+ * @description The Packages page in the poster face: what the owner installed and their own packages
+ *   (Jouni, 2026-12-05: new packages are got from Get apps, /v1/appcat?view=get, where the head's main
+ *   action goes). The mast and the strip; the installs a newer version is out for first, each with
+ *   Update on its row; then the other installs; then the owner's own publications once there are any;
+ *   as rows that open in place, the three roads to a new package (your own apps, ask your AI with the
+ *   package-builder request, or import a zip) and how an agent installs. What opens under a row is
+ *   rows.js. Pure render over the ctx bag.
+ * @structure renderPage · secUpdates · secInstalled · secOwn · secNew · composeForm · secAgent
  * @usage import { renderPage } from './packages/page.js';
  * @version-history
+ *   2026-12-05 -- The redesign after the cold review (Jouni, 2026-12-05): "Päivityksiä saatavilla" leads
+ *     when there are updates, with Update on each row; the offers section ("Tarjolla") is gone, and the
+ *     head's main action, the empty installed list and the page start lead to Get apps; each copy
+ *     button names its job.
  *   2026-12-04 -- Distribution: the owner's AIMEAT groups, a row after their publications (packages/distribution.js).
  *   2026-12-03 -- A copy pulled from another server (upstream) is not among the owner's publications; its installed row names its author (app catalogue, B3).
  *   v1.24.1 -- 2026-11-28 -- The request for the person's AI (in the head and on its road) and the rule
@@ -84,14 +89,10 @@ import { TextField } from '/components/TextField.js';
 import { FileDrop } from '/components/FileDrop.js';
 import { Action, Loud, Actions } from '/components/Action.js';
 import { Roads, Road } from '/components/Roads.js';
-import { List, Row, Name, Desc, Filters, Filter, SearchLine, More } from '/components/List.js';
-import { x, crumb, pageLinks, agentRule, categoryWord } from './frame.js';
-import { instanceRow, offerRow, ownRow, loadingRow } from './rows.js';
+import { List, Row, Name, Desc } from '/components/List.js';
+import { x, crumb, pageLinks, agentRule } from './frame.js';
+import { instanceRow, ownRow, loadingRow } from './rows.js';
 import { DistributionSection } from './distribution.js';
-
-const PAGE = 20;
-const facet = (on, label, n, onClick, key) => html`<${Filter} key=${key} on=${on} count=${n} onClick=${onClick}>${label}<//>`;
-const matches = (q, ...fields) => !q || fields.some((f) => String(f || '').toLowerCase().includes(q));
 
 /** An installed copy whose package has a newer version than the one it runs (the row says so too). */
 const newerOf = (ctx, i) => {
@@ -104,35 +105,35 @@ const byRank = (list, rank) => list.map((v, i) => [v, i]).sort((a, b) => (rank(a
 export function renderPage(ctx) {
   const d = ctx.data;   // null while loading
   const instances = d ? ctx.instances : [];
-  const offers = d ? ctx.offers : [];
   const own = d ? ctx.own : [];
   const parts = instances.reduce((s, i) => s + (i.installedComponents || []).length, 0);
   const none = d && instances.length === 0;
-  const newer = instances.filter((i) => newerOf(ctx, i)).length;
+  // The installs a newer version is out for lead the page in their own section, each with Update on
+  // its row, as an app store lists its updates first (Jouni, 2026-12-05).
+  const updatable = instances.filter((i) => newerOf(ctx, i));
+  const current = instances.filter((i) => !newerOf(ctx, i));
   const drafts = own.filter((p) => p.status === 'draft').length;
 
   // The figures, from the one read the page makes: what is installed and whether it runs, how many
-  // copies have a newer version (only when some have, in the notice tone), what is on offer, and the
-  // owner's own publications once there are any (notice while one is a draft nobody can install).
-  // With nothing installed and nothing of one's own there is no strip: the head's paragraph already
-  // says how many are on offer.
-  const strip = !d ? html`<${FigureStrip} loading=${3} />` : none && !own.length ? null : html`<${FigureStrip} items=${[
+  // copies have a newer version (only when some have, in the notice tone), and the owner's own
+  // publications once there are any (notice while one is a draft nobody can install). With nothing
+  // installed and nothing of one's own there is no strip: the head's paragraph says where to begin.
+  const strip = !d ? html`<${FigureStrip} loading=${2} />` : none && !own.length ? null : html`<${FigureStrip} items=${[
     { key: 'installed', n: instances.length, label: x('stripInstalled'), sub: instances.length ? x('stripInstalledSub', { parts, running: instances.filter((i) => i.status === 'installed').length === instances.length ? x('allRunning') : x('someStopped') }) : x('stripInstalledNone') },
-    newer ? { key: 'updates', n: newer, tone: 'notice', label: x('stripUpdates'), sub: x('stripUpdatesSub') } : null,
-    { key: 'offers', n: offers.length, label: x('stripOffers'), sub: x('stripOffersSub', { system: offers.filter((o) => o.system).length, others: offers.filter((o) => !o.system && !o.remote).length }) },
+    updatable.length ? { key: 'updates', n: updatable.length, tone: 'notice', label: x('stripUpdates'), sub: x('stripUpdatesSub'), onClick: () => scrollToSection('pk-updates') } : null,
     own.length ? { key: 'own', n: own.length, tone: drafts ? 'notice' : undefined, label: x('stripOwn'),
       sub: drafts ? x('stripOwnDrafts', { n: drafts }) : x('stripOwnSub', { pub: own.filter((p) => p.visibility === 'public').length, listed: own.filter((p) => ctx.listingByGroup[p.packageGroupId]).length }) } : null,
   ]} />`;
 
+  // New packages are got from Get apps (Jouni, 2026-12-05): the head's main action goes there.
   const actions = html`
-    <${Loud} control disabled=${ctx.busy === 'prompt'} onClick=${() => ctx.copyPrompt()}>${t('common.copyForAi')}<//>
+    <${Loud} control href="/v1/appcat?view=get">${x('toGetApps')}<//>
     <${Actions}><${Action} small onClick=${() => ctx.pickZip()}>${x('importZip')}<//><//>`;
-  // What is installed and what is on offer stay open (what is on offer is how one begins); the
-  // owner's own publications are drawn once there are any; how a new package is made and how an
-  // agent installs are rows. Numbered after the filter.
+  // What has an update and what is installed stay open; the owner's own publications are drawn once
+  // there are any; how a new package is made and how an agent installs are rows. Numbered after the filter.
   const shown = [
-    { id: 'pk-installed', label: x('secInstalled'), count: d ? instances.length : '' },
-    { id: 'pk-offers', label: x('secOffers'), count: d ? offers.length : '' },
+    updatable.length ? { id: 'pk-updates', label: x('secUpdates'), count: updatable.length } : null,
+    { id: 'pk-installed', label: x('secInstalled'), count: d ? current.length : '' },
     own.length ? { id: 'pk-own', label: x('secOwn'), count: own.length } : null,
     own.length || ctx.isOperator ? { id: 'pk-dist', label: x('dist.title'), count: '' } : null,
     { id: 'pk-new', label: x('secNew'), count: '' },
@@ -146,12 +147,12 @@ export function renderPage(ctx) {
 
   return html`
     <${SettingsPage} name="packages" crumb=${crumb()} title=${t('profile.tabs.packages')} sub=${x('titleSub')} help="concept.package"
-      desc=${none ? x('descEmpty', { n: offers.length }) : x('desc')} actions=${actions} strip=${strip}
-      start=${html`<${PageStart} id="packages" done=${d ? instances.length > 0 : null} action=${{ onClick: () => scrollToSection('pk-offers') }} />`}
+      desc=${none ? x('descEmpty') : x('desc')} actions=${actions} strip=${strip}
+      start=${html`<${PageStart} id="packages" done=${d ? instances.length > 0 : null} action=${{ href: '/v1/appcat?view=get' }} />`}
       railTitle=${x('railTitle')} sections=${shown} pagesLabel=${x('pages')} pages=${pageLinks()}
       after=${after}>
-      ${secInstalled(ctx, byRank(instances, (i) => (newerOf(ctx, i) ? 0 : i.status !== 'installed' ? 1 : 2)))}
-      ${secOffers(ctx, offers, numOf['pk-offers'])}
+      ${numOf['pk-updates'] ? secUpdates(ctx, updatable, numOf['pk-updates']) : null}
+      ${secInstalled(ctx, byRank(current, (i) => (i.status !== 'installed' ? 0 : 1)), numOf['pk-installed'])}
       ${numOf['pk-own'] ? secOwn(ctx, byRank(own, (p) => (p.status === 'draft' ? 0 : 1)), numOf['pk-own']) : null}
       ${numOf['pk-dist'] ? html`<${DistributionSection} num=${numOf['pk-dist']} own=${own} open=${!!ctx.folds.dist}
         onToggle=${() => ctx.setFold('dist', !ctx.folds.dist)} say=${ctx.showToast} confirm=${ctx.confirm} />` : null}
@@ -160,53 +161,27 @@ export function renderPage(ctx) {
     <//>`;
 }
 
-function secInstalled(ctx, instances) {
+/** The installs a newer version is out for, each with Update on its row. */
+function secUpdates(ctx, instances, num) {
   return html`
-    <${PageSection} id="pk-installed" num="01" title=${x('secInstalled')} count=${ctx.data ? (instances.length ? x('secInstalledSub', { n: instances.length, parts: instances.reduce((s, i) => s + (i.installedComponents || []).length, 0) }) : x('secNone')) : null} first=${true}>
-      ${!ctx.data ? loadingRow() : html`
-        <${List} cols="name-desc-who-doors" head=${[x('colPackage'), x('colBrought'), x('colFrom'), '']}
-          empty=${html`<${Note} kind="quiet"><b>${x('emptyInstalled')}</b> ${x('emptyInstalledSub')}<//>`}>
-          ${instances.map((i) => instanceRow(ctx, i))}
-        <//>
-        ${instances.length ? html`<${Hint}>${x('hintInstalled')}<//>` : null}`}
+    <${PageSection} id="pk-updates" num=${num} title=${x('secUpdates')} count=${x('secUpdatesSub', { n: instances.length })} first=${true}>
+      <${List} cols="name-desc-who-doors" head=${[x('colPackage'), x('colBrought'), x('colFrom'), '']}>
+        ${instances.map((i) => instanceRow(ctx, i, true))}
+      <//>
+      <${Hint}>${x('hintUpdates')}<//>
     <//>`;
 }
 
-function secOffers(ctx, offers, num) {
-  const F = ctx.filter;
-  const q = (ctx.query || '').trim().toLowerCase();
-  const cats = [...new Set(offers.map((o) => o.category).filter(Boolean))];
-  let rows = offers;
-  if (F.who === 'system') rows = rows.filter((o) => o.system);
-  if (F.who === 'others') rows = rows.filter((o) => !o.system && !o.remote);
-  if (F.who === 'remote') rows = rows.filter((o) => o.remote);
-  if (F.cat) rows = rows.filter((o) => o.category === F.cat);
-  if (q) rows = rows.filter((o) => matches(q, o.title, o.name, o.description, o.author, categoryWord(o.category), o.tags.join(' ')));
-  const shown = rows.slice(0, ctx.shown);
-  const set = (patch) => ctx.setFilter(patch);
-  const tog = (field, value) => set({ [field]: F[field] === value ? '' : value });
-  // Only an operator syncs the other nodes' listings, and only when this node has package federation on.
-  const sync = ctx.isOperator && ctx.remoteEnabled
-    ? html`<${Action} small soft disabled=${ctx.busy === 'sync'} onClick=${() => ctx.syncRemote()}>${ctx.busy === 'sync' ? x('syncing') : x('syncRemote')}<//>`
-    : null;
+function secInstalled(ctx, instances, num) {
+  // With nothing installed the way to begin is Get apps, said in the empty line with its link.
+  const empty = html`<${Note} kind="quiet"><b>${x('emptyInstalled')}</b> ${x('emptyInstalledSub')} <${Action} tone="link" href="/v1/appcat?view=get">${x('toGetApps')}<//><//>`;
   return html`
-    <${PageSection} id="pk-offers" num=${num} title=${x('secOffers')} count=${ctx.data ? x('secOffersSub', { n: offers.length, system: offers.filter((o) => o.system).length }) : null}>
-      ${!ctx.data ? loadingRow() : !offers.length ? html`<${Note} kind="quiet">${x('emptyOffers')}<//>` : html`
-        <${Filters}>
-          ${facet(!F.who && !F.cat, x('facetAll'), offers.length, () => set({ who: '', cat: '' }), 'all')}
-          ${facet(F.who === 'system', x('facetSystem'), offers.filter((o) => o.system).length, () => tog('who', 'system'), 'system')}
-          ${offers.some((o) => !o.system && !o.remote) ? facet(F.who === 'others', x('facetOthers'), offers.filter((o) => !o.system && !o.remote).length, () => tog('who', 'others'), 'others') : null}
-          ${offers.some((o) => o.remote) ? facet(F.who === 'remote', x('facetRemote'), offers.filter((o) => o.remote).length, () => tog('who', 'remote'), 'remote') : null}
-          ${cats.map((c) => facet(F.cat === c, categoryWord(c), offers.filter((o) => o.category === c).length, () => tog('cat', c), 'c:' + c))}
+    <${PageSection} id="pk-installed" num=${num} title=${x('secInstalled')} count=${ctx.data ? (instances.length ? x('secInstalledSub', { n: instances.length, parts: instances.reduce((s, i) => s + (i.installedComponents || []).length, 0) }) : x('secNone')) : null} first=${num === '01'}>
+      ${!ctx.data ? loadingRow() : html`
+        <${List} cols="name-desc-who-doors" head=${[x('colPackage'), x('colBrought'), x('colFrom'), '']} empty=${empty}>
+          ${instances.map((i) => instanceRow(ctx, i, false))}
         <//>
-        <${SearchLine} value=${ctx.query || ''} placeholder=${x('search')} label=${x('search')} onInput=${(e) => ctx.setQuery(e.target.value)} note=${x('searchOrder')} />
-        <${List} cols="name-desc-who-doors" head=${[x('colPackage'), x('colDoes'), x('colInstall'), '']} empty=${x('noMatch')}>
-          ${shown.map((o) => offerRow(ctx, o))}
-        <//>
-        <${More} wrap note=${x('shownOf', { shown: shown.length, total: rows.length })}
-          label=${x('showMore', { n: Math.min(PAGE, rows.length - shown.length) })}
-          onMore=${shown.length < rows.length ? () => ctx.setShown(ctx.shown + PAGE) : null}>${sync}<//>
-        <${Hint}>${x('hintOffers')}<//>`}
+        ${instances.length ? html`<${Hint}>${x('hintInstalled')}<//>` : null}`}
     <//>`;
 }
 
@@ -235,7 +210,7 @@ function secNew(ctx, num) {
           ${open ? composeForm(ctx) : null}
         <//>
         <${Road} name=${x('roadAsk')} text=${x('roadAskBody')}
-          doors=${html`<${Action} small disabled=${ctx.busy === 'prompt'} onClick=${() => ctx.copyPrompt()}>${t('common.copyForAi')}<//><${Note} inline>${x('roadAskSub')}<//>`} />
+          doors=${html`<${Action} small disabled=${ctx.busy === 'prompt'} onClick=${() => ctx.copyPrompt()}>${x('copyBuild')}<//><${Note} inline>${x('roadAskSub')}<//>`} />
         <${Road} name=${x('roadZip')} text=${x('roadZipBody')}
           doors=${html`<${Action} small disabled=${ctx.busy === 'import'} onClick=${() => ctx.pickZip()}>${ctx.busy === 'import' ? x('importing') : x('pickFile')}<//>`} />
       <//>
@@ -291,7 +266,7 @@ function secAgent(ctx, num) {
   return html`
     <${FoldSection} id="pk-ai" num=${num} title=${x('secAi')} sub=${x('aiSub')} open=${!!ctx.folds.ai} onToggle=${() => ctx.setFold('ai', !ctx.folds.ai)}>
       <${Note} kind="lead">${x('aiIntro')}<//>
-      <${Box} doors=${html`<${Action} small copy=${agentRule(ctx.nodeUrl)} copiedLabel=${x('copied')}>${t('common.copyForAi')}<//>`}>
+      <${Box} doors=${html`<${Action} small copy=${agentRule(ctx.nodeUrl)} copiedLabel=${x('copied')}>${x('copyRule')}<//>`}>
         <${Label} block>${x('ruleLabel')}<//>
         <${Note} kind="lead">${x('ruleBody')}<//>
       <//>

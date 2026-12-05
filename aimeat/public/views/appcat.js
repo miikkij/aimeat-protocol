@@ -21,6 +21,7 @@
  * @structure AppCat({ navigate }) (default) · readView() · writeView(v)
  * @usage routed at /v1/appcat by spa.html (and portal.ts spaRoutes).
  * @version-history
+ *   2026-12-05 — Get apps gets chooseView, so an installed entry's "your apps" opens Your apps.
  *   v1.12.0 — 2026-12-04 — ?view=get: Get apps, the package repository's apps and packages as cards,
  *     and ?view=get&entry=<group id> one entry's own page with its pictures, presentation and one
  *     main action (appcat/get-list.js, get-page.js, get-state.js). Moved here from the Packages page
@@ -323,7 +324,7 @@ export default function AppCat() {
   return html`
     <${IndexFrame} dense index=${rail} label=${x('header.title')}>
       ${templatesView ? html`<${TemplatesView} data=${tpl} />`
-        : getView ? html`<${GetAppsView} get=${get} signedIn=${!!cat.me} loaded=${cat.loaded} entry=${entry} onOpen=${openEntry} />`
+        : getView ? html`<${GetAppsView} get=${get} signedIn=${!!cat.me} loaded=${cat.loaded} entry=${entry} onOpen=${openEntry} onView=${chooseView} />`
         : html`<${CatMasthead} view=${view} n=${shownCount} own=${cat.own} me=${cat.me} loaded=${cat.loaded} />`}
       ${ownStates ? html`<${ComplianceBox} active=${stateFilter} onPick=${chooseState} />` : null}
       ${ownStates && !customerNode() ? html`<${GapBox} counts=${counts.kunto} skillsLoaded=${!!cat.skillsLoaded} active=${stateFilter} onPick=${chooseState} />` : null}

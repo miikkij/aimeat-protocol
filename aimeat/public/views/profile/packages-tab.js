@@ -64,10 +64,9 @@ import { apiGet } from '/js/api.js';
 import * as pkgService from '/js/services/packages.js';
 import { renderPage } from './packages/page.js';
 import { x, joinOffers } from './packages/frame.js';
-import { missingAsks } from './packages/sheet.js';
 import { refusalMessage, refusalCode } from '/js/refusal-words.js';
 import { ChoiceDialog, choicesOf } from '/views/appcat/choice-dialog.js';
-import { pick } from '/views/appcat/get-state.js';
+import { packageNameOf, sourceOf } from './packages/rows.js';
 
 const html = htm.bind(h);
 
@@ -78,21 +77,11 @@ export default function PackagesTab({ session, showToast }) {
   const { confirm, ConfirmUI } = useConfirm();
   const fileRef = useRef(null);
   const [data, setData] = useState(null);
-  const [remote, setRemote] = useState([]);
-  const [remoteEnabled, setRemoteEnabled] = useState(false);
   const [expanded, setExpanded] = useState(null);
   const [versions, setVersions] = useState({});
   const [updates, setUpdates] = useState({});
+  // The name typed on one's own package's row, for an install of it.
   const [installForm, setInstallForm] = useState(null);
-  // group → the package's "what you get" sheet (GET /v1/packages/:group `sheet`), read when its row opens.
-  const [sheets, setSheets] = useState({});
-  // key → { componentId: { field: value } }: the settings the install asks, typed on the opened row.
-  const [installConfig, setInstallConfig] = useState({});
-  // The owner's choice per opened offer: approve the apps of someone else's package at install.
-  const [grantApps, setGrantApps] = useState({});
-  const [filter, setFilterState] = useState({ who: '', cat: '' });
-  const [query, setQuery] = useState('');
-  const [shown, setShown] = useState(20);
   const [busy, setBusy] = useState(false);
   const [compose, setCompose] = useState({ open: false, name: '', picked: [] });
   // The page's two rows that open in place: a new package, and how an agent installs.
@@ -122,9 +111,6 @@ export default function PackagesTab({ session, showToast }) {
     try {
       const r = await apiGet('/v1/packages/tab');
       setData(r?.data || { instances: { instances: [] }, packages: { packages: [] }, templates: { templates: [] }, available: { packages: [] } });
-      // The other nodes' listings, as this node stored them at its last sync (`remote` on the same read).
-      setRemote(r?.data?.remote?.templates ?? []);
-      setRemoteEnabled(!!r?.data?.remote?.enabled);
     } catch (e) { swallowed('packages: tab', e); setData({ instances: { instances: [] }, packages: { packages: [] }, templates: { templates: [] }, available: { packages: [] } }); }
   }, []);
   useEffect(() => { load(); }, [load]);
@@ -139,7 +125,9 @@ export default function PackagesTab({ session, showToast }) {
   const templates = data?.templates?.templates ?? [];
   // The owner's own package on sale is shown once, among their own, where its sale and sales are.
   const forSale = (data?.forSale?.packages ?? []).filter((p) => p.author !== ownerName);
-  const offers = data ? joinOffers(data.available?.packages ?? [], templates, remote, forSale, data.purchases?.purchases ?? []) : [];
+  // The packages of this node an install can come from: what an installed row names and compares its
+  // version with. They are not listed here; new packages are got from Get apps (Jouni, 2026-12-05).
+  const offers = data ? joinOffers(data.available?.packages ?? [], templates, [], forSale, data.purchases?.purchases ?? []) : [];
   const selling = data?.selling ?? {};
   const offerByGroup = Object.fromEntries(offers.map((o) => [o.group, o]));
   const ownByGroup = Object.fromEntries(own.map((p) => [p.packageGroupId, p]));
@@ -153,16 +141,10 @@ export default function PackagesTab({ session, showToast }) {
       pkgService.getPackageVersions(item.packageGroupId).then((r) => setVersions((m) => ({ ...m, [item.packageGroupId]: r?.data?.versions ?? [] }))).catch((e) => swallowed('packages: versions', e));
     }
     if (key.startsWith('i:') && !updates[item.id]) checkUpdate(item);
-    if (key.startsWith('o:') && item.group && !item.remote && sheets[item.group] === undefined) {
-      setSheets((m) => ({ ...m, [item.group]: null }));
-      pkgService.getPackage(item.group)
-        .then((r) => setSheets((m) => ({ ...m, [item.group]: r?.data?.sheet ?? false })))
-        .catch((e) => { swallowed('packages: sheet', e); setSheets((m) => ({ ...m, [item.group]: false })); });
-    }
   };
+  /** One's own package: open its row and scroll to it. */
   const jumpTo = (group) => {
-    const key = ownByGroup[group] ? 'p:' + group : 'o:' + group;
-    setExpanded(key);
+    setExpanded('p:' + group);
     setTimeout(() => document.getElementById('pk-row-' + group.replace(/[^a-z0-9]/gi, '-'))?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
   };
 
@@ -174,15 +156,19 @@ export default function PackagesTab({ session, showToast }) {
   const checkUpdate = async (inst, fromSource = false) => {
     setUpdates((m) => ({ ...m, [inst.id]: { checking: true } }));
     try {
+      // Pressed, the check answers in a toast too: the row's own line may already have said the same,
+      // and a press that changes nothing on the screen reads as a press that did nothing.
+      const name = inst.label || inst.packageGroupId;
       if (fromSource) {
         const fresh = await pkgService.refreshFromSources();
         const mine = (fresh?.data?.outcomes ?? []).find((o) => o.instance_id === inst.id);
-        if (mine?.result === 'updates_ended') { setUpdates((m) => ({ ...m, [inst.id]: { ended: true } })); return; }
-        if (mine?.result === 'updated') { setUpdates((m) => ({ ...m, [inst.id]: undefined })); load(); return; }
+        if (mine?.result === 'updates_ended') { setUpdates((m) => ({ ...m, [inst.id]: { ended: true } })); showToast?.(x('updatesEnded')); return; }
+        if (mine?.result === 'updated') { setUpdates((m) => ({ ...m, [inst.id]: undefined })); showToast?.(x('updatedToast', { name })); load(); return; }
       }
       const r = await pkgService.checkUpdate(inst.id);
       if (!r?.ok) { setUpdates((m) => ({ ...m, [inst.id]: { error: r?.error?.message || x('updateFailed') } })); return; }
       setUpdates((m) => ({ ...m, [inst.id]: { updateAvailable: !!r.data?.updateAvailable, latestVersion: r.data?.latestVersion } }));
+      if (fromSource) showToast?.(r.data?.updateAvailable ? x('checkedNewerToast', { name }) : x('checkedNoneToast', { name }));
     } catch (e) { setUpdates((m) => ({ ...m, [inst.id]: { error: e?.message || x('updateFailed') } })); }
   };
   // ONE DOOR, AND IT DECIDES WHAT IS SAFE. This used to fetch the instance and map every component
@@ -231,30 +217,21 @@ export default function PackagesTab({ session, showToast }) {
     }, { title: x('removeInstance'), danger: true });
   };
 
-  /* ── Offers and own publications ─────────────────────────────────────────────────────────── */
+  /* ── One's own publications ──────────────────────────────────────────────────────────────── */
   const setInstallLabel = (key, label) => setInstallForm({ key, label });
+  // An install of one's own package, under the name typed on its row. Its apps are approved by the
+  // node (it is the owner's own); other packages are installed from Get apps.
   const install = async (o, label, extra = {}) => {
-    const key = ownByGroup[o.group] ? 'p:' + o.group : 'o:' + o.group;
-    // A required setting left empty is said on the page, by its name, before anything is sent: the
-    // node's refusal is written for an AI ("install again with config: …") and read wrong by a person.
-    const missing = missingAsks({ sheets, installConfig }, o, key);
-    if (missing.length) { showToast?.(x('asksMissing', { list: missing.join(', ') }), 'error'); return; }
+    const key = 'p:' + o.group;
     setBusy(key);
     try {
-      // An empty optional field is left out, so the app's own default applies.
-      const config = Object.fromEntries(Object.entries(installConfig[key] || {}).map(([c, fields]) =>
-        [c, Object.fromEntries(Object.entries(fields).filter(([, v]) => String(v ?? '').trim() !== ''))]));
-      // Ticked on someone else's package: approve its apps now. Left out, the node decides: your own
-      // package's apps are approved, someone else's ask on their first visit.
-      const r = await pkgService.installPackage(o.group, { label: (label || '').trim(), ...(Object.keys(config).length ? { config } : {}), ...(grantApps[key] ? { grant_apps: true } : {}), ...extra });
+      const r = await pkgService.installPackage(o.group, { label: (label || '').trim(), ...extra });
       if (!r?.ok) { if (!askChoice(r, 'install', o, (label || '').trim() || o.title, label)) fail(r); return; }
       const n = (r.data?.instance?.installedComponents || r.data?.installedComponents || []).length;
       const agents = (r.data?.agents_proposed ?? []).length;
       showToast?.(x('installedToast', { name: (label || '').trim() || o.title, n })
         + (agents ? ' ' + x('agentsWaitToast', { n: agents }) : ''));
       setInstallForm(null);
-      setInstallConfig((m) => ({ ...m, [key]: undefined }));
-      setGrantApps((m) => ({ ...m, [key]: undefined }));
       setExpanded(null);
       load();
       setTimeout(() => document.getElementById('pk-installed')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 100);
@@ -311,35 +288,10 @@ export default function PackagesTab({ session, showToast }) {
     } catch (e) { fail(e); } finally { setBusy(false); }
   };
 
-  /* ── A package its author sells to accounts here: buy, price, sales, refund ──────────────── */
+  /* ── One's own package on sale to accounts here: price, sales, refund ────────────────────── */
 
-  // Buy: a checkout with the listing's line, paid on Stripe's own card page on the author's account
-  // (the page comes back here with aimeat_checkout and stripe_session), or with the node's test money
-  // where the operator turned it on. The node decides everything; the page only carries the answer.
-  const buy = async (o, how) => {
-    if (!o.buy) return;
-    setBusy('buy:' + o.group);
-    try {
-      const s = await pkgService.openCheckout({ items: [o.buy], currency: o.buy.currency });
-      const id = s?.data?.session?.id;
-      if (!s?.ok || !id) { fail(s); return; }
-      if (how === 'test') {
-        const done = await pkgService.completeCheckout(id, { handler: 'test.money', instrument: 'card-ok' });
-        if (!done?.ok) { fail(done); return; }
-        showToast?.(x('sale.boughtToast', { name: o.title }));
-        // The "what you get" sheet was the listing's (none); read it again now that the package is this account's.
-        setSheets((m) => ({ ...m, [o.group]: null }));
-        pkgService.getPackage(o.group).then((g) => setSheets((m) => ({ ...m, [o.group]: g?.data?.sheet ?? false })))
-          .catch((e) => { swallowed('packages: sheet', e); setSheets((m) => ({ ...m, [o.group]: false })); });
-        load();
-        return;
-      }
-      const back = `${location.origin}/v1/profile?tab=packages`;
-      const card = await pkgService.cardPage(id, back);
-      if (!card?.ok || !card.data?.url) { fail(card); return; }
-      location.assign(card.data.url);
-    } catch (e) { fail(e); } finally { setBusy(false); }
-  };
+  // Buying moved to Get apps (views/appcat/get-state.js buy). A card page that a payment started here
+  // before the move still comes back to this address, so the return is still finished here.
   // Back from the card page: finish the checkout the payment was for (the webhook does it when nobody comes back).
   useEffect(() => {
     const q = new URLSearchParams(location.search);
@@ -355,15 +307,21 @@ export default function PackagesTab({ session, showToast }) {
       .finally(clean);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once, when the card page sent the person back
   }, []);
-  // `?package=<group id>`: an app or a link opens that package's row (an app sends its person here to buy).
+  // `?package=<group id>` (a notice, an app that sends its person to buy): one's own package opens in its
+  // row, an install of it opens that install, and any other package opens its page in Get apps, where
+  // new packages are got (Jouni, 2026-12-05).
   const [linked, setLinked] = useState(() => new URLSearchParams(location.search).get('package'));
   useEffect(() => {
     if (!data || !linked) return;
     setLinked(null);
-    // Opened the way its Open button opens it, so its "what you get" sheet is read too, then scrolled to.
-    const offer = !ownByGroup[linked] ? offerByGroup[linked] : null;
-    if (offer) { toggle('o:' + linked, offer); setTimeout(() => document.getElementById('pk-row-' + linked.replace(/[^a-z0-9]/gi, '-'))?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50); }
-    else if (ownByGroup[linked]) jumpTo(linked);
+    if (ownByGroup[linked]) { jumpTo(linked); return; }
+    const inst = instances.find((i) => i.packageGroupId === linked);
+    if (inst) {
+      toggle('i:' + inst.id, inst);
+      setTimeout(() => document.getElementById('pk-installed')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
+      return;
+    }
+    location.replace(`/v1/appcat?view=get&entry=${encodeURIComponent(linked)}`);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once, when the data the link names has arrived
   }, [data, linked]);
   const loadSales = (group) => {
@@ -458,21 +416,6 @@ export default function PackagesTab({ session, showToast }) {
       load();
     } catch (err) { fail(err, x('importFailed')); } finally { setBusy(false); }
   };
-  const syncRemote = async () => {
-    setBusy('sync');
-    try {
-      const r = await pkgService.syncFederationTemplates();
-      if (!r?.ok) { fail(r); return; }
-      // Per peer: a server that did not answer is named, so "fetched" is said only of what was stored.
-      const results = r.data?.syncResults ?? [];
-      const missed = results.filter((s) => !s.stored).map((s) => s.node);
-      if (!results.length) showToast?.(x('syncedNone'));
-      else if (missed.length) showToast?.(x('syncedPartialToast', { ok: results.length - missed.length, failed: missed.length, names: missed.join(', ') }), true);
-      else showToast?.(x('syncedToast'));
-      load();
-    } catch (e) { fail(e); } finally { setBusy(false); }
-  };
-
   /** The install or update again, with the installs the owner picked. */
   const confirmChoice = () => {
     const c = choosing;
@@ -488,37 +431,27 @@ export default function PackagesTab({ session, showToast }) {
    */
   const depName = (group) => {
     const ids = new Set((choosing?.choices.find((g) => g.group_id === group)?.instances ?? []).map((i) => i.instance_id));
-    const held = instances.find((i) => ids.has(i.id))?.packageGroupId;
-    const p = held ? (pulledByGroup[held] || ownByGroup[held]) : null;
-    let catalogName = null;
-    try { catalogName = JSON.parse(p?.manifest || 'null')?.catalog?.name ?? null; } catch (e) { swallowed('packages: catalogue name', e); }
-    return pick(catalogName) || p?.name || String(group).split('::')[0];
+    const held = instances.find((i) => ids.has(i.id));
+    return packageNameOf(held ? sourceOf({ ownByGroup, pulledByGroup, offerByGroup }, held) : null, group);
   };
   const dialog = choosing ? html`<${ChoiceDialog} name=${choosing.name} kind=${choosing.kind} choices=${choosing.choices}
     picked=${choosing.picked} depName=${depName} onCancel=${() => setChoosing(null)} onConfirm=${confirmChoice}
     onChoose=${(g, v) => setChoosing((c) => (c ? { ...c, picked: { ...c.picked, [g]: v } } : c))} />` : null;
 
   const ctx = {
-    nodeUrl: getNodeUrl(), ownerName, isOperator, remoteEnabled, showToast, confirm, ConfirmUI, fileRef,
+    nodeUrl: getNodeUrl(), ownerName, isOperator, showToast, confirm, ConfirmUI, fileRef,
     data, instances, own, offers, offerByGroup, ownByGroup, pulledByGroup, listingByGroup,
-    expanded, versions, updates, installForm, filter, query, shown, busy,
-    compose, myApps, sheets, installConfig, grantApps, folds,
+    expanded, versions, updates, installForm, busy,
+    compose, myApps, folds,
     setFold: (k, open) => setFolds((f) => ({ ...f, [k]: open })),
-    selling, sales, priceForm, testMoney: !!data?.checkout?.test_money,
+    selling, sales, priceForm,
     setPriceForm: (group, form) => setPriceForm((m) => ({ ...m, [group]: form })),
-    buy, setPrice, setSaleState, refund,
-    setGrantApps: (key, on) => setGrantApps((m) => ({ ...m, [key]: on })),
-    setConfigValue: (key, componentId, field, value) => setInstallConfig((m) => ({
-      ...m, [key]: { ...(m[key] || {}), [componentId]: { ...((m[key] || {})[componentId] || {}), [field]: value } },
-    })),
+    setPrice, setSaleState, refund,
     setComposeName: (name) => setCompose((c) => ({ ...c, name })),
     closeCompose: () => setCompose({ open: false, name: '', picked: [] }),
     openCompose, togglePick, doCompose, publishOwn,
-    setFilter: (patch) => { setFilterState((f) => ({ ...f, ...patch })); setShown(20); },
-    setQuery: (q) => { setQuery(q); setShown(20); },
-    setShown,
     toggle, jumpTo, checkUpdate, applyUpdate, setAutoUpdate, removeInstance, setInstallLabel, install, download, setVisibility, propose, archive,
-    copyPrompt, pickZip, importZip, syncRemote,
+    copyPrompt, pickZip, importZip,
   };
   return html`${renderPage(ctx)}${dialog}`;
 }

@@ -27,6 +27,10 @@
  *   · categoryOf · appsOf · appSummary · signOf · pictureOf(e, n) · priceShort(p) · priceLong(p) · stateWord(e) · answerKey · questionTitle
  * @usage const get = useGetApps({ active: view === 'get', me: cat.me, say: notice });
  * @version-history
+ *   2026-12-05 -- This AIMEAT's own packages (source "here") install without a pull; buy (a package on
+ *     sale to accounts here, on the card page or with test money, and the return from the card page),
+ *     grantApps (`grant_apps` at install), saleShort and sourceWord; a repository refusal is
+ *     `repositoryError` beside the entries.
  *   2026-12-05 -- choicesOf moved to choice-dialog.js unchanged, beside the dialog both pages use.
  *   2026-12-05 -- choicesOf, `choosing`: an install or update refused with 409 DEPENDENCY_CHOICE_NEEDED
  *     opens the question which install of the shared package to use; the answer goes with the next
@@ -41,6 +45,7 @@ import { getLocale } from '/js/i18n.js';
 import { money as fmtMoney, date as fmtDate, calendar } from '/js/format.js';
 import { api, apiGet } from '/js/api.js';
 import { onLiveUpdate } from '/lib/live-updates.js';
+import { swallowed } from '/js/swallowed.js';
 import { refusalCode, refusalMessage } from '/js/refusal-words.js';
 import * as pkgService from '/js/services/packages.js';
 import { x } from '/views/profile/packages/frame.js';
@@ -53,7 +58,15 @@ export function pick(texts) {
   return texts[lang] || texts.en || '';
 }
 
-export const nameOf = (e) => pick(e.catalog?.name) || e.name;
+/**
+ * An entry by the name a person knows: its catalogue name, else the name of its one app (a package of
+ * this AIMEAT often has no catalogue fields), else the package's own name.
+ */
+export function nameOf(e) {
+  const apps = (e.parts ?? []).filter((p) => p.type === 'app');
+  const oneApp = apps.length === 1 ? (apps[0].app?.name || apps[0].label) : '';
+  return pick(e.catalog?.name) || oneApp || e.name;
+}
 export const summaryOf = (e) => pick(e.catalog?.summary) || e.description || '';
 export const categoryOf = (e) => e.catalog?.category || e.category || '';
 /**
@@ -127,8 +140,23 @@ export function updatesWord(e) {
     ? x('cat.updatesEnded', { date: calendar(until.slice(0, 10)) })
     : x('cat.updatesUntil', { date: calendar(until.slice(0, 10)) });
 }
+/** The price of a package its author sells to accounts here, or "Ostettu" once this account owns it. */
+export function saleShort(e) {
+  const s = e.account_sale;
+  if (!s) return null;
+  if (s.owned) return x('cat.bought');
+  return s.price ? moneyWord(s.price) : x('cat.paid');
+}
 /** The short line under a name: the price of a public entry, where a private one comes from. */
-export const offerShort = (e) => heldWord(e) || priceShort(e.price);
+export const offerShort = (e) => heldWord(e) || saleShort(e) || priceShort(e.price);
+/**
+ * Where an entry comes from, in a few words: this AIMEAT's own (as it came with it, or its author's
+ * name) or the server this AIMEAT gets its apps from.
+ */
+export function sourceWord(e, host) {
+  if (e.source === 'here') return e.author === 'system' ? x('cat.fromSystem') : x('cat.fromAuthor', { author: e.author });
+  return host ? x('cat.fromHost', { host }) : '';
+}
 
 export function priceLong(p) {
   if (!p) return x('cat.freeLong');
@@ -172,6 +200,22 @@ export function useGetApps({ active, me, say }) {
   // { group, kind: 'install' | 'update', choices, picked }: the installs of a shared package the
   // reader chooses between, open while the dialog asks (get-page.js ChoiceDialog).
   const [choosing, setChoosing] = useState(null);
+  // group → true: the reader approves the apps of someone else's package at install (`grant_apps`).
+  const [grantApps, setGrantApps] = useState({});
+  // group → the "what you get" sheet of a package of this AIMEAT (GET /v1/packages/:group `sheet`):
+  // undefined unread, null reading, false none.
+  const [sheets, setSheets] = useState({});
+  /** Read the sheet of a package of this AIMEAT once, when its page opens; the repository's have none here. */
+  const loadSheet = useCallback((e) => {
+    if (!e || e.source !== 'here') return;
+    setSheets((m) => {
+      if (m[e.group_id] !== undefined) return m;
+      pkgService.getPackage(e.group_id)
+        .then((r) => setSheets((n) => ({ ...n, [e.group_id]: r?.data?.sheet ?? false })))
+        .catch((err) => { swallowed('get apps: sheet', err); setSheets((n) => ({ ...n, [e.group_id]: false })); });
+      return { ...m, [e.group_id]: null };
+    });
+  }, []);
   const [query, setQuery] = useState('');
   const [category, setCategoryState] = useState('');
 
@@ -192,7 +236,11 @@ export function useGetApps({ active, me, say }) {
       // No retry: a 502 here is the server's own answer after it waited for the repository, and the
       // same answer three times over only makes the person wait longer. Refresh asks again.
       const r = await api('/v1/package-catalogue' + (fresh ? '?fresh=true' : ''), { method: 'GET', retries: 0 });
-      setRead({ repository: r?.data?.repository || null, entries: r?.data?.packages ?? [] });
+      // This node's own packages are listed whatever the repository answered; its refusal stands beside them.
+      setRead({
+        repository: r?.data?.repository || null, entries: r?.data?.packages ?? [],
+        repositoryError: r?.data?.repository_error || null, testMoney: !!r?.data?.checkout?.test_money,
+      });
     } catch (e) {
       setRead({ code: refusalCode(e), message: refusalMessage(e, x('cat.failed')) });
     }
@@ -206,8 +254,9 @@ export function useGetApps({ active, me, say }) {
     try { await load(true); } finally { setBusy(null); }
   };
 
-  /** The pull: the reader's own copy of the entry, current with the repository. */
+  /** The pull: the reader's own copy of the entry, current with the repository. One of this node's is installed as it is. */
   const pull = async (e) => {
+    if (e.source === 'here') return e.group_id;
     // The reader publishes a package of this name here themselves (409 OWN_PACKAGE): nothing is pulled
     // over it, and their own package is the one to install.
     const own = (err) => refusalCode(err) === 'OWN_PACKAGE';
@@ -238,7 +287,9 @@ export function useGetApps({ active, me, say }) {
         if (missing.length) { say(x('asksMissing', { list: missing.map(questionTitle).join(', ') }), 'error'); return; }
       }
       const config = configOf(a, answers[e.group_id]);
-      const r = await pkgService.installPackage(a.local, { ...(Object.keys(config).length ? { config } : {}), ...extra });
+      // Ticked: approve the apps of someone else's package now. Left out, each app asks on its first visit.
+      // The install is named as the person knows the package; without a name the node writes "<package> instance".
+      const r = await pkgService.installPackage(a.local, { label: name, ...(Object.keys(config).length ? { config } : {}), ...(grantApps[e.group_id] ? { grant_apps: true } : {}), ...extra });
       if (!r?.ok) { if (!askChoice(r, e, 'install')) fail(r); return; }
       const d = r.data || {};
       const agents = (d.agents_proposed ?? []).length;
@@ -295,6 +346,48 @@ export function useGetApps({ active, me, say }) {
     else install(e, extra);
   };
 
+  /**
+   * Buy a package its author sells to accounts here: a checkout with its line, paid on Stripe's own card
+   * page on the author's account (the page comes back here with aimeat_checkout and stripe_session), or
+   * with the node's test money where the operator turned it on. The node decides everything.
+   */
+  const buy = async (e, how) => {
+    const line = e.account_sale?.buy;
+    if (!line) return;
+    setBusy(e.group_id);
+    try {
+      const s = await pkgService.openCheckout({ items: [line], currency: line.currency });
+      const id = s?.data?.session?.id;
+      if (!s?.ok || !id) { fail(s); return; }
+      if (how === 'test') {
+        const done = await pkgService.completeCheckout(id, { handler: 'test.money', instrument: 'card-ok' });
+        if (!done?.ok) { fail(done); return; }
+        say(x('sale.boughtToast', { name: nameOf(e) }));
+        load();
+        return;
+      }
+      const card = await pkgService.cardPage(id, `${location.origin}/v1/appcat?view=get&entry=${encodeURIComponent(e.group_id)}`);
+      if (!card?.ok || !card.data?.url) { fail(card); return; }
+      location.assign(card.data.url);
+    } catch (err) { fail(err); } finally { setBusy(null); }
+  };
+  // Back from the card page: finish the checkout the payment was for (the webhook does it when nobody comes back).
+  useEffect(() => {
+    if (!active || !me) return;
+    const q = new URLSearchParams(location.search);
+    const id = q.get('aimeat_checkout');
+    if (!id) return;
+    const clean = () => { q.delete('aimeat_checkout'); q.delete('stripe_session'); q.delete('cancelled'); history.replaceState(null, '', `${location.pathname}?${q.toString()}`); };
+    if (q.get('cancelled')) { say(x('sale.cancelledToast')); clean(); return; }
+    const stripeSession = q.get('stripe_session');
+    if (!stripeSession) { clean(); return; }
+    pkgService.completeCheckout(id, { handler: 'com.stripe.checkout', instrument: stripeSession })
+      .then((r) => { if (r?.ok) say(x('sale.paidToast')); else fail(r); load(); })
+      .catch((err) => fail(err))
+      .finally(clean);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, when the card page sent the person back
+  }, [active, me]);
+
   const setAutoUpdate = async (e, on) => {
     const name = nameOf(e);
     setBusy(e.group_id);
@@ -307,8 +400,9 @@ export function useGetApps({ active, me, say }) {
   };
 
   return {
-    read, busy, asks, answers, query, category, asking, choosing,
-    refresh, install, update, cancelUpdate, confirmUpdate, setAutoUpdate, setQuery, choose, cancelChoice, confirmChoice,
+    read, busy, asks, answers, query, category, asking, choosing, grantApps, sheets,
+    refresh, install, update, cancelUpdate, confirmUpdate, setAutoUpdate, setQuery, choose, cancelChoice, confirmChoice, buy, loadSheet,
+    setGrantApps: (group, on) => setGrantApps((m) => ({ ...m, [group]: on })),
     setCategory: (c) => setCategoryState((cur) => (cur === c ? '' : c)),
     setAnswer: (group, q, value) => setAnswers((m) => ({ ...m, [group]: { ...(m[group] || {}), [answerKey(q)]: value } })),
   };

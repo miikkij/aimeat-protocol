@@ -22,6 +22,11 @@
  * @structure GetAppPage({ get, e, loading, refusal, entries, entry, host, onOpen })
  * @usage html`<${GetAppPage} get=${get} e=${e} entries=${entries} entry=${id} host=${host} onOpen=${openEntry} />`
  * @version-history
+ *   2026-12-05 -- New packages are got only here (the Packages page redesign): one of this AIMEAT's own
+ *     installs directly, one on sale to accounts here is bought (Buy, test money where the node runs it),
+ *     someone else's apps can be given their permissions at install, "what it needs" names the packages
+ *     it uses, the source is a fact of its own, and an installed package with no app opens its install
+ *     on the Packages page instead of an apps view that does not change.
  *   2026-12-05 -- The dialog moved to choice-dialog.js unchanged, so the Packages page asks with it too.
  *   2026-12-05 -- ChoiceDialog: when the package uses a part another package installs and the reader has
  *     that package installed more than once, the install or update asks which install it works with.
@@ -57,7 +62,9 @@ import { useDetailRail } from '/views/appcat/detail-rail.js';
 import { x, categoryWord } from '/views/profile/packages/frame.js';
 import { partList } from '/views/profile/packages/rows.js';
 import { pick, nameOf, summaryOf, categoryOf, pictureOf, priceLong, stateWord, offerShort, heldWord, updatesWord, appsOf, appSummary, signOf,
-  versionWhen, hostOf, isInstalled, answerKey, questionTitle } from '/views/appcat/get-state.js';
+  versionWhen, hostOf, isInstalled, answerKey, questionTitle, sourceWord } from '/views/appcat/get-state.js';
+import { Check } from '/components/Check.js';
+import { sheetRows, appApprovalBlock } from '/views/profile/packages/sheet.js';
 import { appsWithMaps, KeepsSection, BuildersPart, LawPart } from '/views/appcat/get-data.js';
 
 const html = htm.bind(h);
@@ -76,24 +83,61 @@ function languageWord(tag) {
 const LANG_TAG = /^[a-z]{2,3}(-[A-Z][a-z]{3})?(-([A-Z]{2}|\d{3}))?$/;
 const DOM_ID = (id) => 'get-sec-' + id;
 
-/** The actions, in their order: the main one (Install, Update, Buy or the person's apps), then Try it. */
-function actions(get, e) {
+/**
+ * The actions, in their order: the main one (Install, Update, Buy, the person's apps, or the install of
+ * a package with no app on the Packages page), then Try it; under them, for someone else's package with
+ * apps, the choice to give the apps their permissions now.
+ */
+function actions(get, e, onView) {
   const s = e.state || {};
   const busy = get.busy === e.group_id;
   const demo = e.catalog?.demo;
+  // A package its author sells to accounts here, not yet this account's: Buy, on the card page or with test money.
+  const toBuy = !!e.account_sale && !e.account_sale.owned;
   const main = isInstalled(e) && s.update_available
     ? html`<${Loud} large disabled=${!!get.busy} onClick=${() => get.update(e)}>${busy ? x('cat.updating') : x('cat.update')}<//>`
-    : isInstalled(e) ? html`<${Loud} large href="/v1/appcat">${x('cat.toYourApps')}<//>`
+    : isInstalled(e) ? (appsOf(e).length
+      ? html`<${Loud} large onClick=${() => { onView?.('library'); }}>${x('cat.toYourApps')}<//>`
+      : html`<${Loud} large href="/v1/profile?tab=packages">${x('cat.toInstall')}<//>`)
+    : toBuy ? html`<${Loud} large disabled=${!!get.busy || !e.account_sale.buyable} onClick=${() => get.buy(e)}>${busy ? x('cat.buying') : x('cat.buyFor', { price: offerShort(e) })}<//>`
     : e.price ? html`<${Loud} large disabled title=${x('cat.buyLater')}>${x('cat.buy')}<//>`
     : html`<${Loud} large disabled=${!!get.busy} onClick=${() => get.install(e)}>${busy ? x('installing') : x('install')}<//>`;
   // `apart`: the row stands off the picture's caption above it and the line under it.
   return html`
     <${Actions} apart>
       ${main}
+      ${toBuy && get.read?.testMoney ? html`<${Action} disabled=${!!get.busy} onClick=${() => get.buy(e, 'test')}>${x('sale.buyTest')}<//>` : null}
       ${demo ? html`<${Action} href=${demo} newTab title=${hostOf(demo)}>${x('cat.tryNow')}<//>` : null}
     <//>
-    ${e.price ? html`<${Note} kind="quiet">${x('cat.buyLater')}<//>` : null}
-    ${demo ? html`<${Note} kind="quiet">${x('cat.trySub', { host: hostOf(demo) })}<//>` : null}`;
+    ${e.price && !toBuy ? html`<${Note} kind="quiet">${x('cat.buyLater')}<//>` : null}
+    ${demo ? html`<${Note} kind="quiet">${x('cat.trySub', { host: hostOf(demo) })}<//>` : null}
+    ${!isInstalled(e) && !toBuy && appsOf(e).length ? approval(get, e) : null}`;
+}
+
+/**
+ * The choice to give someone else's apps their permissions at install: with the permissions each app
+ * asks for when the sheet of a package of this AIMEAT has been read (sheet.js), the choice alone for a
+ * repository's package, whose sheet this server does not have until it is pulled.
+ */
+function approval(get, e) {
+  const sheetCtx = { sheets: get.sheets, grantApps: get.grantApps, setGrantApps: get.setGrantApps };
+  const row = appApprovalBlock(sheetCtx, { group: e.group_id }, e.group_id, false);
+  if (row) return html`<${Facts} wide rows=${[row]} />`;
+  return html`<${Check} checked=${!!get.grantApps[e.group_id]} onChange=${(on) => get.setGrantApps(e.group_id, on)} hint=${x('appsApproveHint')}>${x('appsApproveCheck')}<//>`;
+}
+
+/**
+ * What an entry needs: what its author names (an AI model, a mail account), and the packages it uses a
+ * part of, each by its name here and whether the reader has it; "only this AIMEAT" when there is neither.
+ */
+function needsLine(e, entries) {
+  const requires = (e.catalog?.requires ?? []).map((r, i) => html`<${FactLine} key=${'r' + i} sub=${pick(r.why)}>${r.name ? `${kindWord(r.kind)} (${r.name})` : kindWord(r.kind)}<//>`);
+  const uses = (e.uses ?? []).map((g) => {
+    const o = entries.find((it) => it.group_id === g || it.state?.local_group_id === g);
+    const name = o ? nameOf(o) : String(g).split('::')[0];
+    return html`<${FactLine} key=${'u' + g} sub=${x('cat.usesSub')}>${x('cat.usesPackage', { name, state: o && isInstalled(o) ? x('cat.stateInstalled') : x('cat.stateNot') })}<//>`;
+  });
+  return requires.length || uses.length ? html`${requires}${uses}` : x('cat.needsNothing');
 }
 
 /**
@@ -208,7 +252,7 @@ function sectionsOf(get, e, entries, host, onOpen, builders) {
   const c = e.catalog || {};
   const s = e.state || {};
   const about = pick(c.about);
-  const requires = c.requires ?? [];
+  const gives = sheetRows({ sheets: get.sheets }, { group: e.group_id });
   const inside = (e.includes ?? []).map((g) => entries.find((o) => o.group_id === g)).filter(Boolean);
   const sets = entries.filter((o) => o.group_id !== e.group_id && (o.includes ?? []).includes(e.group_id));
   const apps = appsWithMaps(e, entries);
@@ -219,11 +263,13 @@ function sectionsOf(get, e, entries, host, onOpen, builders) {
     (c.screenshots ?? []).length > 1 && { id: 'shots', title: x('cat.sec.shots'), body: html`<${Shots} large items=${shotItems(e, 1)} />` },
     inside.length && { id: 'installs', title: x('cat.sec.installs'), body: contents(e, inside, onOpen) },
     !inside.length && appsOf(e).length && { id: 'apps', title: x('cat.sec.apps'), body: contents(e, [], onOpen) },
+    // A package of this AIMEAT: the agents it brings, the tools, what runs on its own (sheet.js).
+    gives.length && { id: 'gives', title: x('cat.sec.gives'), body: html`<${Facts} wide rows=${gives} />` },
     {
       id: 'needs', title: x('cat.sec.needs'),
       body: html`<${Facts} wide rows=${[
         { k: x('cat.forK'), v: (c.audience ?? []).length ? c.audience.map(audienceWord).join(' · ') : x('cat.law.notStated') },
-        { k: x('cat.needsK'), v: requires.length ? requires.map((r, i) => html`<${FactLine} key=${i} sub=${pick(r.why)}>${r.name ? `${kindWord(r.kind)} (${r.name})` : kindWord(r.kind)}<//>`) : x('cat.needsNothing') },
+        { k: x('cat.needsK'), v: needsLine(e, entries) },
         (c.languages ?? []).length && { k: x('cat.languagesK'), v: c.languages.map(languageWord).join(', ') },
         sets.length && { k: x('cat.partOfK'), v: links(sets) },
       ]} />`,
@@ -236,10 +282,16 @@ function sectionsOf(get, e, entries, host, onOpen, builders) {
         <${Facts} wide rows=${[
           // A private package distributed to or bought for this AIMEAT: where it comes from and until when it
           // gets updates, in place of a price. Never a group or another AIMEAT.
-          e.distribution ? { k: x('cat.sourceK'), v: heldWord(e), sub: updatesWord(e) } : { k: x('cat.priceK'), v: priceLong(e.price) },
+          e.distribution ? { k: x('cat.sourceK'), v: heldWord(e), sub: updatesWord(e) } : { k: x('cat.sourceK'), v: sourceWord(e, host) },
+          // A package its author sells to accounts here: its price once, or that this account bought it.
+          !e.distribution && (e.account_sale
+            ? { k: x('cat.priceK'), v: e.account_sale.owned ? x('cat.bought') : x('cat.priceOnce', { price: offerShort(e) }),
+              sub: e.account_sale.owned ? x('sale.ownedSub') : e.account_sale.buyable ? x('sale.buySub', { author: e.author }) : x('sale.pausedSub') }
+            : { k: x('cat.priceK'), v: priceLong(e.price) }),
           pick(c.setup) && { k: x('cat.setupK'), v: pick(c.setup) },
           pick(c.support) && { k: x('cat.supportK'), v: pick(c.support) },
-          // The same for every entry: a copy the person changed with their own AI is theirs (Jouni's pricing principle).
+          // The same for every entry, and the same sentence on the Packages page: an update replaces the parts
+          // the person did not change and keeps the ones they did (package-migrate.ts; Jouni, 2026-12-05).
           { k: x('cat.editK'), v: x('cat.editLine') },
           { k: x('cat.versionK'), v: versionWhen(e.version) },
           changesRow(e),
@@ -266,7 +318,7 @@ function sectionsOf(get, e, entries, host, onOpen, builders) {
   ].filter(Boolean);
 }
 
-export function GetAppPage({ get, e, loading, refusal, entries, entry, host, onOpen }) {
+export function GetAppPage({ get, e, loading, refusal, entries, entry, host, onOpen, onView }) {
   const bodyRef = useRef(null);
   const [buildersOpen, setBuildersOpen] = useState(false);
   const close = () => onOpen(null);
@@ -276,6 +328,9 @@ export function GetAppPage({ get, e, loading, refusal, entries, entry, host, onO
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
   }, [onOpen]);
+  // A package of this AIMEAT: its "what you get" sheet is read once, when its page opens.
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- once per entry: `get` and `e` are new objects on every render
+  useEffect(() => { if (e) get.loadSheet(e); }, [e?.group_id]);
   const sections = e ? sectionsOf(get, e, entries, host, onOpen, { open: buildersOpen, toggle: () => setBuildersOpen((o) => !o) }) : [];
   const rail = useDetailRail(bodyRef, sections.map((s) => DOM_ID(s.id)), entry);
   const back = { label: '← ' + x('cat.back'), onClick: close };
@@ -296,7 +351,7 @@ export function GetAppPage({ get, e, loading, refusal, entries, entry, host, onO
     <${PageHead} thing title=${name} line=${[categoryWord(categoryOf(e)), offerShort(e), stateWord(e)].filter(Boolean).join(' · ')}
       desc=${summaryOf(e)} picture=${shots.length ? null : { glyph: signOf(e) }} />
     ${shots.length ? html`<${Shots} large items=${shotItems(e, 0, 1)} />` : null}
-    ${actions(get, e)}
+    ${actions(get, e, (v) => { onOpen(null); onView?.(v); })}
     ${asks(get, e)}
     ${get.asking === e.group_id ? html`<${UpdateDialog} get=${get} e=${e} />` : null}
     ${get.choosing?.group === e.group_id ? choiceDialog(get, e, entries) : null}

@@ -15,6 +15,8 @@
  * @structure GetAppsView({ get, signedIn, loaded, entry, onOpen })
  * @usage html`<${GetAppsView} get=${get} signedIn=${!!cat.me} entry=${entry} onOpen=${openEntry} />`
  * @version-history
+ *   2026-12-05 -- This AIMEAT's own packages are listed too (source "here"), each card says where it comes
+ *     from, the count names both sources, and a repository refusal is one quiet line over the cards.
  *   2026-12-04 -- A private package the repository serves this AIMEAT says where it comes from (Bought, Distributed to this AIMEAT) in place of a price.
  *   v1.0.0 — 2026-12-04 — Initial: the cards and the page of each entry, in place of the list rows on
  *     the Packages page of Settings & Controls.
@@ -30,7 +32,7 @@ import { signInAddress } from '/js/sign-in-return.js';
 import { x, categoryWord } from '/views/profile/packages/frame.js';
 import { InkFoot } from '/components/InkFoot.js';
 import { SubHeading } from '/components/SubHeading.js';
-import { nameOf, summaryOf, categoryOf, pictureOf, offerShort, stateWord, signOf, hostOf } from '/views/appcat/get-state.js';
+import { nameOf, summaryOf, categoryOf, pictureOf, offerShort, stateWord, signOf, hostOf, sourceWord } from '/views/appcat/get-state.js';
 import { GetAppPage } from '/views/appcat/get-page.js';
 
 const html = htm.bind(h);
@@ -40,7 +42,7 @@ const matches = (q, ...fields) => !q || fields.some((f) => String(f || '').toLow
 
 
 /** The view: the visitor's sign-in, the refusal, the cards, or one entry's page. */
-export function GetAppsView({ get, signedIn, loaded, entry, onOpen }) {
+export function GetAppsView({ get, signedIn, loaded, entry, onOpen, onView }) {
   // Until the page knows who is here, it says it is reading, not "sign in" to a person who is signed in.
   if (!loaded) return html`<${PageHead} page title=${x('cat.view')} desc=${x('cat.loading')} />`;
   if (!signedIn) {
@@ -54,23 +56,32 @@ export function GetAppsView({ get, signedIn, loaded, entry, onOpen }) {
   // An entry's own page stands over the cards, which stay under it for the way back.
   const page = entry
     ? html`<${GetAppPage} get=${get} e=${entries?.find((it) => it.group_id === entry) || null} loading=${!r}
-        refusal=${r && !entries ? r : null} entries=${entries || []} entry=${entry} host=${host} onOpen=${onOpen} />`
+        refusal=${r && !entries ? r : null} entries=${entries || []} entry=${entry} host=${host} onOpen=${onOpen} onView=${onView} />`
     : null;
   // Refresh asks the repository again instead of the copy this server keeps for five minutes.
-  const refresh = r && r.code !== 'NO_REPOSITORY'
+  const repoErr = r?.repositoryError || null;
+  const refresh = r && entries && repoErr?.code !== 'NO_REPOSITORY'
     ? html`<${Action} small soft disabled=${get.busy === 'refresh'} onClick=${() => get.refresh()}>${get.busy === 'refresh' ? x('cat.refreshing') : x('cat.refresh')}<//>`
     : null;
+  // How many, and from where: this AIMEAT's own and the server it gets its apps from.
+  const here = (entries || []).filter((e) => e.source === 'here').length;
+  const line = !entries ? '' : host
+    ? x('cat.countBoth', { n: entries.length, here, repo: entries.length - here, host })
+    : x('cat.countHere', { n: entries.length });
+  // The repository's refusal stands as one quiet line; this AIMEAT's own packages are listed whatever it says.
+  const repoNote = repoErr && repoErr.code !== 'NO_REPOSITORY'
+    ? html`<${Note} kind="quiet">${REFUSALS.includes(repoErr.code) ? x('cat.err.' + repoErr.code) : repoErr.message}<//>`
+    : null;
   return html`
-    <${PageHead} page title=${x('cat.view')} line=${entries ? x('cat.count', { n: entries.length, host }) : ''}
-      desc=${x('cat.lead')} actions=${refresh} />
+    <${PageHead} page title=${x('cat.view')} line=${line} desc=${x('cat.lead')} actions=${refresh} />
     ${!r ? html`<${Note} kind="quiet">${x('cat.loading')}<//>`
-      : !entries ? html`<${Note} kind="quiet">${REFUSALS.includes(r.code) ? x('cat.err.' + r.code) : r.message}<//>`
-      : cards(get, entries, host, onOpen)}
+      : !entries ? html`<${Note} kind="quiet">${r.message}<//>`
+      : html`${repoNote}${cards(get, entries, host, onOpen)}`}
     ${page}`;
 }
 
 function cards(get, entries, host, onOpen) {
-  if (!entries.length) return html`<${Note} kind="quiet">${x('cat.empty', { host })}<//>`;
+  if (!entries.length) return html`<${Note} kind="quiet">${host ? x('cat.empty', { host }) : x('cat.emptyHere')}<//>`;
   const q = (get.query || '').trim().toLowerCase();
   const cats = [...new Set(entries.map(categoryOf).filter(Boolean))];
   let rows = entries;
@@ -89,9 +100,9 @@ function cards(get, entries, host, onOpen) {
       // chosen category or a search is one list, with each card naming its category.
       : !get.category && !q && cats.length > 1 ? groupsOf(rows).map(([c, list]) => html`
           <${SubHeading} key=${'h:' + c} rule level=${2}>${categoryWord(c)} · ${list.length}<//>
-          <${CardGrid} key=${'g:' + c} cols="three">${list.map((e) => card(e, onOpen, false))}<//>`)
-      : html`<${CardGrid} cols="three">${rows.map((e) => card(e, onOpen, true))}<//>`}
-    <${InkFoot} brand="AIMEAT"><p>${x('cat.foot', { host })}</p><//>`;
+          <${CardGrid} key=${'g:' + c} cols="three">${list.map((e) => card(e, onOpen, false, host))}<//>`)
+      : html`<${CardGrid} cols="three">${rows.map((e) => card(e, onOpen, true, host))}<//>`}
+    <${InkFoot} brand="AIMEAT"><p>${host ? x('cat.foot', { host }) : x('cat.footHere')}</p><//>`;
 }
 
 /** The entries by category, the category with the most entries first; one without a category is "other". */
@@ -106,10 +117,10 @@ function groupsOf(rows) {
 }
 
 /** One entry's card; `kicker` names its category where no heading over the cards does. */
-function card(e, onOpen, kicker) {
+function card(e, onOpen, kicker, host) {
   return html`
     <${Card} key=${e.group_id} tone="framed" onOpen=${() => onOpen(e.group_id)} openLabel=${x('cat.openPage', { name: nameOf(e) })}
       picture=${{ src: (e.catalog?.screenshots ?? []).length ? pictureOf(e, 0) : '', alt: '', glyph: signOf(e), title: nameOf(e) }}
       kicker=${kicker ? categoryWord(categoryOf(e)) : undefined} name=${nameOf(e)} text=${summaryOf(e)}
-      meta=${`${offerShort(e)} · ${stateWord(e)}`} />`;
+      meta=${[offerShort(e), stateWord(e), sourceWord(e, host)].filter(Boolean).join(' · ')} />`;
 }

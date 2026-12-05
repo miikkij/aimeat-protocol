@@ -21,6 +21,8 @@
  * @usage app.use(packageCatalogueRouter(config, storage)) — before packagesRouter, whose
  *   /v1/packages/:groupId would take "catalogue" for a group id.
  * @version-history
+ *   v1.2.0 — 2026-12-05 — GET /v1/package-catalogue lists this node's packages first and answers 200
+ *     with `repository_error` when the repository is not set or does not answer; `checkout.test_money`.
  *   v1.1.0 — 2026-12-04 — GET /v1/package-catalogue/picture: the app page shows the screenshots large.
  *   v1.0.0 — 2026-12-03 — Initial (wish-sovelluskatalogi-sovellukset-n-kym-oletusrepository-ja-asenn).
  */
@@ -32,6 +34,7 @@ import { requireAuth, requireScope } from '../../auth/middleware.js';
 import { catalogueListing } from '../../services/packages/catalogue/catalogue-listing.js';
 import { catalogueFor } from '../../services/packages/catalogue/default-repository.js';
 import { cataloguePicture } from '../../services/packages/catalogue/catalogue-pictures.js';
+import { testMoneyHandlerActive } from '../../utils/test-money-guard.js';
 
 export function packageCatalogueRouter(config: AimeatConfig, storage: Storage): Router {
   const router = Router();
@@ -59,7 +62,12 @@ export function packageCatalogueRouter(config: AimeatConfig, storage: Storage): 
       res.json(success(config.nodeId, { repository: out.repository, ...repoError, package: one }));
       return;
     }
-    res.json(success(config.nodeId, { repository: out.repository, ...repoError, packages: out.entries, total: out.entries.length }, [
+    // `checkout.test_money`: the node runs the test payment handler, so the page offers to pay a package
+    // on sale with it (commerce/test-money-handler.ts; the Security page warns about it).
+    res.json(success(config.nodeId, {
+      repository: out.repository, ...repoError, packages: out.entries, total: out.entries.length,
+      checkout: { test_money: testMoneyHandlerActive(config) },
+    }, [
       { description: 'Make your own copy of a package', method: 'POST', url: '/v1/federation/packages/pull' },
       { description: 'Then install it', method: 'POST', url: '/v1/packages/{local_group_id}/install' },
       { description: 'A screenshot of an entry, from this origin', method: 'GET', url: '/v1/package-catalogue/picture?group_id={group_id}&n={index}' },

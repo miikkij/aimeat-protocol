@@ -3,13 +3,15 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description A package its author sells to accounts of this node, on the Packages page (Jouni,
- *   2026-10-31, "optio B"). On an offer's opened row: the price, and Buy, or that this account bought
- *   it already. On one of the owner's own packages: the price the author sets, the sale's state, and
- *   the sales with a refund for each. Facts rows and a dense List; writes no class. The work is the
- *   node's (PUT /v1/packages/:group/price, GET .../sales, POST .../sales/:order/refund, the checkout).
- * @structure offerSaleRow(ctx, o) · ownSaleWord(ctx, p) · ownSaleRows(ctx, p)
- * @usage <${Facts} rows=${[offerSaleRow(ctx, o), …]} />
+ *   2026-10-31, "optio B"): on one of the owner's own packages, the price the author sets, the sale's
+ *   state, and the sales with a refund for each. Facts rows and a dense List; writes no class. The
+ *   work is the node's (PUT /v1/packages/:group/price, GET .../sales, POST .../sales/:order/refund).
+ *   Buying is on the package's page in Get apps (appcat/get-state.js buy).
+ * @structure ownSaleWord(ctx, p) · ownSaleRows(ctx, p)
+ * @usage <${Facts} rows=${[...ownSaleRows(ctx, p)]} />
  * @version-history
+ *   v1.1.0 — 2026-12-05 — The buyer's price row and Buy moved to Get apps with the offers (the Packages
+ *     page redesign); offerSaleRow is gone.
  *   v1.0.0 — 2026-10-31 — Initial (wish-tekij-myy-oman-pakettinsa-toiselle-k-ytt-j-lle-samassa-solmu).
  */
 import { h } from 'preact';
@@ -22,20 +24,6 @@ import { money as fmtMoney } from '/js/format.js';
 import { x, priceWord, dateWord } from './frame.js';
 
 const html = htm.bind(h);
-
-/** The price row of a package on sale, for a buyer. Null for a package that is not sold. */
-export function offerSaleRow(ctx, o) {
-  if (!o.sale) return null;
-  const mine = o.author === ctx.ownerName;
-  const busy = ctx.busy === 'buy:' + o.group;
-  const sub = mine ? x('sale.yoursSub') : o.owned ? x('sale.ownedSub') : o.sale.buyable ? x('sale.buySub', { author: o.author }) : x('sale.pausedSub');
-  const actions = !mine && !o.owned && o.sale.buyable ? html`
-    <${Actions}>
-      <${Action} small disabled=${!!ctx.busy} onClick=${() => ctx.buy(o, 'card')}>${busy ? x('sale.buying') : x('sale.buy', { price: priceWord(o.sale) })}<//>
-      ${ctx.testMoney ? html`<${Action} small soft disabled=${!!ctx.busy} onClick=${() => ctx.buy(o, 'test')}>${x('sale.buyTest')}<//>` : null}
-    <//>` : null;
-  return { k: x('sale.priceK'), v: o.owned ? x('sale.owned', { price: priceWord(o.sale) }) : priceWord(o.sale), sub, actions };
-}
 
 /** An own package's sale in a few words for its closed row ("€12.00 · on sale"), or '' when it is not on sale. */
 export function ownSaleWord(ctx, p) {

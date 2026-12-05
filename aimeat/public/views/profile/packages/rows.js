@@ -9,9 +9,15 @@
  *   the parts with their labels, the maker, the gallery's counts when there are any, and the install
  *   field. One of the owner's own publications: the same plus visibility, the listing's state and the
  *   doors an author has.
- * @structure instanceRow · offerRow · ownRow · loadingRow · partList
- * @usage import { instanceRow, offerRow, ownRow } from './rows.js';
+ * @structure packageNameOf · sourceOf · instanceRow · ownRow · loadingRow · partList
+ * @usage import { instanceRow, ownRow } from './rows.js';
  * @version-history
+ *   2026-12-05 -- The redesign after the cold review (Jouni, 2026-12-05): the offer rows are gone (new
+ *     packages are got from Get apps); an installed row names the package by its catalogue name
+ *     (packageNameOf) and links to its page in Get apps, a row with a newer version has Update as its
+ *     door, the opened install has Update, Check, Copy names and Remove (the app opens from the row),
+ *     no registered names on the screen, help on Parts and Automatic update, and the version as a date
+ *     and time.
  *   2026-12-03 -- A copy pulled from another server (upstream) is not among the owner's publications; its installed row names its author (app catalogue, B3).
  *   v1.24.2 — 2026-12-03 — partList is exported: an entry's page in Get apps (appcat/get-page.js)
  *     lists its parts with it (app catalogue, B3). A part with no dependencies leaves its cell without an empty text
@@ -72,14 +78,15 @@ import { Action } from '/components/Action.js';
 import { Code, Label } from '/components/Mark.js';
 import { AudienceBadge } from '/components/AudienceBadge.js';
 import { Note } from '/components/Note.js';
-import { Box } from '/components/Box.js';
 import { Facts } from '/components/Facts.js';
 import { Tabs } from '/components/Tabs.js';
 import { TextField } from '/components/TextField.js';
 import { List, Row, Name, Desc, Who, Cell, Doors, Panel } from '/components/List.js';
-import { x, partWord, partTab, partCounts, categoryWord, listingWord, dateWord, versionDate, agentTextFor, openTab, priceWord } from './frame.js';
-import { sheetBlock, asksBlock, appApprovalBlock } from './sheet.js';
-import { offerSaleRow, ownSaleRows, ownSaleWord } from './sale.js';
+import { HelpLabel } from '/components/HelpTip.js';
+import { swallowed } from '/js/swallowed.js';
+import { pick, versionWhen } from '/views/appcat/get-state.js';
+import { x, partWord, partTab, partCounts, categoryWord, listingWord, dateWord, versionDate, agentTextFor, openTab } from './frame.js';
+import { ownSaleRows, ownSaleWord } from './sale.js';
 
 /** The kinds of part a package carries, as tags under its description ("app", "extension ×2"). */
 const partTags = (list) => partCounts(list).map(([type, n]) => `${partWord(type)}${n > 1 ? ` ×${n}` : ''}`);
@@ -108,26 +115,51 @@ export function partList(components) {
 
 /* ── An installed package ─────────────────────────────────────────────────────────────────────── */
 
-export function instanceRow(ctx, inst) {
+/**
+ * A package by the name a person knows it by: its catalogue name in the page's language, else its
+ * listing title or package name; the group's short name when the page holds no record of it.
+ */
+export function packageNameOf(source, groupId) {
+  let catalogName = null;
+  try { catalogName = JSON.parse(source?.manifest || source?.pkg?.manifest || 'null')?.catalog?.name ?? null; } catch (e) { swallowed('packages: catalogue name', e); }
+  // The name of its one app, as Get apps names an entry without catalogue fields (get-state.js nameOf).
+  const apps = (source?.components ?? []).filter((c) => c.type === 'app');
+  const oneApp = apps.length === 1 ? (apps[0].meta?.app?.name || apps[0].label) : '';
+  return pick(catalogName) || oneApp || source?.title || source?.name || String(groupId || '').split('::')[0];
+}
+
+/** The record an install came from: the owner's own package, a copy pulled from elsewhere, or one on offer here. */
+export const sourceOf = (ctx, inst) => ctx.ownByGroup[inst.packageGroupId] || ctx.pulledByGroup?.[inst.packageGroupId] || ctx.offerByGroup[inst.packageGroupId] || null;
+
+/**
+ * One installed package: the install's own name, the package it is from by the name a person knows,
+ * who made it. `update`: a newer version is out, and the row's main door is Update (the row stands in
+ * "Päivityksiä saatavilla", page.js secUpdates).
+ */
+export function instanceRow(ctx, inst, update = false) {
   const open = ctx.expanded === 'i:' + inst.id;
   const comps = inst.installedComponents || [];
   const app = comps.find((c) => c.type === 'app');
   const pulled = ctx.pulledByGroup?.[inst.packageGroupId] || null;
-  const source = ctx.offerByGroup[inst.packageGroupId] || ctx.ownByGroup[inst.packageGroupId] || pulled;
+  const own = ctx.ownByGroup[inst.packageGroupId] || null;
+  const source = sourceOf(ctx, inst);
   const running = inst.status === 'installed';
-  const jump = () => ctx.jumpTo(inst.packageGroupId);
+  // The package's own page: one's own publication opens in its row here, any other in Get apps.
+  const toPackage = own ? { onClick: () => ctx.jumpTo(inst.packageGroupId) } : { href: `/v1/appcat?view=get&entry=${encodeURIComponent(pulled?.upstream?.groupId || inst.packageGroupId)}` };
   const toggle = () => ctx.toggle('i:' + inst.id, inst);
+  const who = source ? (own ? x('ownPublication') : pulled ? x('byAuthor', { author: String(pulled.upstream.authorGhii || pulled.upstream.node).split('@')[0] }) : source.system ? x('bySystem') : x('byAuthor', { author: source.author })) : x('packageGone');
   return html`
     <${Row} key=${inst.id} open=${open}>
       <${Name} dot=${running ? 'active' : 'inactive'} tag=${versionDate(inst.packageVersion)}
-        meta=${[running ? x('running') : x('status.' + inst.status), x('partsN', { n: comps.length }), x('installedOn', { date: dateWord(inst.installedAt) })].join(' · ')}>${inst.label || inst.packageGroupId.split('::')[0]}<//>
+        meta=${[running ? x('running') : x('status.' + inst.status), x('partsN', { n: comps.length }), x('installedOn', { date: dateWord(inst.installedAt) })].join(' · ')}>${inst.label || packageNameOf(source, inst.packageGroupId)}<//>
       <${Desc} lines=${4} marks=${partTags(comps)}>${source?.description || x('instanceDesc')}<//>
-      <${Who} sub=${`${source ? (ctx.ownByGroup[inst.packageGroupId] ? x('ownPublication') : pulled ? x('byAuthor', { author: String(pulled.upstream.authorGhii || pulled.upstream.node).split('@')[0] }) : source.system ? x('bySystem') : x('byAuthor', { author: source.author })) : x('packageGone')}${source?.version && source.version !== inst.packageVersion ? ` · ${x('newerVersion')}` : ''}`}>
-        ${x('fromPackage')} <${Action} tone="link" onClick=${jump}>${source?.title || inst.packageGroupId.split('::')[0]}<//>
+      <${Who} sub=${update ? `${who} · ${x('newerOut', { date: versionDate(source?.version) })}` : who}>
+        ${x('fromPackage')} <${Action} tone="link" ...${toPackage}>${packageNameOf(source, inst.packageGroupId)}<//>
       <//>
       <${Doors}>
-        <${Action} small row expanded=${open} onClick=${toggle}>${open ? x('close') : x('open')}<//>
-        ${app ? html`<${Action} small row soft href=${appHref(ctx, app.registeredAs)} newTab>${x('openApp')}<//>` : null}
+        ${update ? html`<${Action} small row disabled=${!!ctx.busy} onClick=${() => ctx.applyUpdate(inst, { latestVersion: source?.version })}>${x('applyUpdate')}<//>` : null}
+        <${Action} small row soft=${update} expanded=${open} onClick=${toggle}>${open ? x('close') : x('open')}<//>
+        ${app && !update ? html`<${Action} small row soft href=${appHref(ctx, app.registeredAs)} newTab>${x('openApp')}<//>` : null}
       <//>
       ${open ? instanceOpen(ctx, inst, comps, app, source) : null}
     <//>`;
@@ -136,23 +168,25 @@ export function instanceRow(ctx, inst) {
 function instanceOpen(ctx, inst, comps, app, source) {
   const upd = ctx.updates[inst.id];
   const customized = comps.filter((c) => c.customized).length;
-  const apply = () => ctx.applyUpdate(inst, upd);
-  const close = () => ctx.toggle('i:' + inst.id, inst);
+  // Newer at the source, known from the read the page made, or from the check the owner pressed.
+  const newer = !!(source?.version && source.version !== inst.packageVersion) || !!upd?.updateAvailable;
+  const apply = () => ctx.applyUpdate(inst, upd?.updateAvailable ? upd : { latestVersion: source?.version });
+  // Open the app is on the row itself; the panel has the acts on the install. The registered names
+  // are for the owner's AI, behind their copy door, not on the screen.
   const doors = html`
-    ${app ? html`<${Action} small href=${appHref(ctx, app.registeredAs)} newTab>${x('openApp')}<//>` : null}
-    <${Action} small soft disabled=${ctx.busy} onClick=${() => ctx.checkUpdate(inst, true)}>${x('checkUpdate')}<//>
+    ${newer ? html`<${Action} small disabled=${!!ctx.busy} onClick=${apply}>${x('applyUpdate')}<//>` : null}
+    <${Action} small soft disabled=${!!ctx.busy} onClick=${() => ctx.checkUpdate(inst, true)}>${x('checkUpdate')}<//>
     <${Action} small soft copy=${comps.map((c) => `${c.type} ${c.registeredAs}`).join('\n')} copiedLabel=${x('copied')}>${x('copyNames')}<//>
-    <${Action} small soft tone="danger" onClick=${() => ctx.removeInstance(inst)}>${x('removeInstance')}<//>
-    <${Action} small soft onClick=${close}>${x('close')}<//>`;
+    <${Action} small soft tone="danger" onClick=${() => ctx.removeInstance(inst)}>${x('removeInstance')}<//>`;
   return html`
     <${Panel} doors=${doors}>
-      <${Note} kind="lead">${x('instanceLead', { date: dateWord(inst.installedAt), name: source?.title || inst.packageGroupId.split('::')[0], version: inst.packageVersion })} ${customized ? x('instanceCustomized', { n: customized }) : x('instanceUntouched', { n: comps.length })}<//>
-      <${Label} block>${x('partsLabel')}<//>
+      <${Note} kind="lead">${x('instanceLead', { date: dateWord(inst.installedAt), name: packageNameOf(source, inst.packageGroupId), version: versionWhen(inst.packageVersion) })} ${customized ? x('instanceCustomized', { n: customized }) : x('instanceUntouched', { n: comps.length })}<//>
+      <${Label} block><${HelpLabel} term="packages.parts">${x('partsLabel')}<//><//>
       <${List} cols="kind-name-who-doors" dense apart>
         ${comps.map((c) => html`
           <${Row} key=${c.componentId}>
             <${Cell}><${Code}>${partWord(c.type)}<//><//>
-            <${Name} meta=${c.registeredAs}>${c.componentId}<//>
+            <${Name}>${c.componentId}<//>
             <${Who} warn=${!!c.customized} sub=${c.customized ? x('partCustomized', { date: dateWord(c.customizedAt) }) : x('partUntouched')}>${x('partOn.' + partTab(c.type))}<//>
             <${Doors}>${c.type === 'app'
               ? html`<${Action} small row soft href=${appHref(ctx, c.registeredAs)} newTab>${x('open')}<//>`
@@ -162,100 +196,19 @@ function instanceOpen(ctx, inst, comps, app, source) {
       <${Facts} rows=${[
         {
           k: x('updateK'),
-          v: !upd ? x('updateUnknown') : upd.checking ? x('updateChecking') : upd.ended ? x('updatesEnded') : upd.error ? upd.error : upd.updateAvailable ? x('updateAvailable', { version: versionDate(upd.latestVersion) }) : x('updateNone'),
+          v: upd?.checking ? x('updateChecking') : upd?.ended ? x('updatesEnded') : upd?.error ? upd.error
+            : newer ? x('updateAvailable', { version: versionWhen(upd?.latestVersion || source?.version) }) : x('updateNone'),
           // Said before the button rather than after: a part this owner has edited is NOT updated,
           // and knowing that beforehand is the difference between pressing a button and being
           // surprised by it.
-          sub: html`${customized ? x('updateKeepsYours', { n: customized }) : x('updateSub')}${upd?.updateAvailable ? html` <${Action} tone="link" disabled=${ctx.busy} onClick=${apply}>${x('applyUpdate')}<//>` : null}`,
+          sub: customized ? x('updateKeepsYours', { n: customized }) : x('updateSub'),
         },
         {
           // The update service's promise, in the owner's hands: updates arrive by themselves, or wait for them.
-          k: x('autoUpdateK'),
+          k: html`<${HelpLabel} term="packages.autoUpdate">${x('autoUpdateK')}<//>`,
           v: inst.autoUpdate ? x('autoUpdateOn') : x('autoUpdateOff'),
-          sub: html`${x('autoUpdateSub')} <${Action} tone="link" disabled=${ctx.busy} onClick=${() => ctx.setAutoUpdate(inst, !inst.autoUpdate)}>${inst.autoUpdate ? x('autoUpdateTurnOff') : x('autoUpdateTurnOn')}<//>`,
+          sub: html`${x('autoUpdateSub')} <${Action} tone="link" disabled=${!!ctx.busy} onClick=${() => ctx.setAutoUpdate(inst, !inst.autoUpdate)}>${inst.autoUpdate ? x('autoUpdateTurnOff') : x('autoUpdateTurnOn')}<//>`,
         },
-        { k: x('forAgentK'), v: x('forAgentInstance'), sub: x('forAgentInstanceSub') },
-      ]} />
-    <//>`;
-}
-
-/* ── A package on offer ───────────────────────────────────────────────────────────────────────── */
-
-export function offerRow(ctx, o) {
-  const key = 'o:' + (o.group || o.title);
-  const open = ctx.expanded === key;
-  const installed = ctx.instances.filter((i) => i.packageGroupId === o.group).length;
-  const sub = [o.remote ? x('fromNode', { node: o.sourceNode }) : o.system ? x('bySystem') : x('byAuthor', { author: o.author }), categoryWord(o.category)].filter(Boolean).join(' · ');
-  const toggle = () => ctx.toggle(key, o);
-  // A package its author sells: the price says what it costs, and its door is Buy until this account owns it.
-  const toBuy = !!o.sale && !o.owned && o.author !== ctx.ownerName;
-  return html`
-    <${Row} key=${key} open=${open} id=${'pk-row-' + (o.group || '').replace(/[^a-z0-9]/gi, '-')}>
-      <${Name} tag=${o.version ? versionDate(o.version) : null} meta=${sub}>${o.title}<//>
-      <${Desc} lines=${4} marks=${o.components.length ? partTags(o.components) : null}>${o.description}<//>
-      <${Who} sub=${[o.components.length ? x('partsN', { n: o.components.length }) : '', o.listing?.installCount ? (o.listing.installCount === 1 ? x('installOne') : x('installsN', { n: o.listing.installCount })) : '', o.listing?.featured ? x('featured') : ''].filter(Boolean).join(' · ') || x('noInstallsYet')}>
-        ${o.sale ? (o.owned ? x('sale.ownedShort') : priceWord(o.sale)) : installed ? (installed === 1 ? x('installedOnce') : x('installedN', { n: installed })) : x('installYours')}
-      <//>
-      <${Doors}>
-        ${/* Opened, the row has one Close: both doors turned into the same word side by side. */''}
-        ${o.group && !open ? html`<${Action} small row onClick=${toggle}>${toBuy ? x('sale.buyShort') : x('install')}<//>` : null}
-        <${Action} small row soft expanded=${open} onClick=${toggle}>${open ? x('close') : x('open')}<//>
-      <//>
-      ${open ? offerOpen(ctx, o, key) : null}
-    <//>`;
-}
-
-/**
- * What a composed package deliberately did not carry, and this node therefore has to have.
- *
- * Written on the offer rather than discovered at install time: a cortex this node ships is present
- * everywhere and costs the reader nothing, but an extension is a separate install, and finding that
- * out after pressing install is the worst moment to find it out.
- */
-function expectsOf(o) {
-  let expects;
-  try { expects = JSON.parse(o.manifest || '{}').expects; }
-  // eslint-disable-next-line aimeat/no-silent-catch -- a manifest that is not our JSON simply has no expectations to show
-  catch { expects = null; }
-  if (!expects) return null;
-
-  const lines = [
-    (expects.extensions ?? []).length ? x('expectsExt', { names: expects.extensions.join(', ') }) : '',
-    (expects.cortex ?? []).length ? x('expectsCortex', { names: expects.cortex.join(', ') }) : '',
-    (expects.packs ?? []).length ? x('expectsPacks', { names: expects.packs.join(', ') }) : '',
-  ].filter(Boolean);
-  if (lines.length === 0) return null;
-
-  return html`
-    <${Box} tone="edge">
-      <${Label} block>${x('expectsLabel')}<//>
-      ${lines.map((line, i) => html`<${Note} key=${i} kind="lead">${line}<//>`)}
-    <//>`;
-}
-
-function offerOpen(ctx, o, key) {
-  const inst = ctx.installForm && ctx.installForm.key === key ? ctx.installForm : { label: '' };
-  const l = o.listing;
-  const close = () => ctx.toggle(key, o);
-  // A package on sale that this account does not own has no content to download or install yet.
-  const locked = !!o.sale && !o.owned && o.author !== ctx.ownerName;
-  const doors = html`
-    ${o.group && !locked ? html`<${Action} small soft onClick=${() => ctx.download(o.group, o.name)}>${x('downloadZip')}<//>` : null}
-    <${Action} small soft copy=${agentTextFor(o)} copiedLabel=${x('copied')}>${t('common.copyForAi')}<//>
-    <${Action} small soft onClick=${close}>${x('close')}<//>`;
-  return html`
-    <${Panel} doors=${doors}>
-      ${ctx.sheets?.[o.group] ? null : html`<${Note} kind="lead">${o.description}<//>`}
-      ${sheetBlock(ctx, o)}
-      ${o.components.length ? partList(o.components) : null}
-      ${expectsOf(o)}
-      <${Facts} rows=${[
-        { k: x('makerK'), v: o.remote ? x('makerRemote', { node: o.sourceNode }) : o.system ? x('makerSystem') : x('makerAuthor', { author: o.author }), sub: [o.version ? x('versionOf', { date: versionDate(o.version) }) : '', categoryWord(o.category) ? x('categoryOf', { c: categoryWord(o.category) }) : '', o.tags.length ? x('tagsOf', { tags: o.tags.join(', ') }) : ''].filter(Boolean).join(' · ') },
-        l && (l.installCount || l.reviewCount) && { k: x('galleryK'), v: [l.installCount ? x('installsN', { n: l.installCount }) : '', l.reviewCount ? x('reviewsN', { n: l.reviewCount, rating: Number(l.rating || 0).toFixed(1) }) : ''].filter(Boolean).join(' · ') },
-        offerSaleRow(ctx, o),
-        o.group && !locked && asksBlock(ctx, o, key),
-        o.group && !locked && appApprovalBlock(ctx, o, key, !!ctx.ownByGroup?.[o.group]),
-        o.group && !locked && { k: x('installK'), v: installField(ctx, key, inst.label, () => ctx.install(o, inst.label)), sub: x('installSub') },
       ]} />
     <//>`;
 }
@@ -297,7 +250,7 @@ function ownOpen(ctx, p, key, listing, state, installed) {
   const close = () => ctx.toggle(key, p);
   const doors = html`
     <${Action} small soft onClick=${() => ctx.download(p.packageGroupId, p.name)}>${x('downloadZip')}<//>
-    <${Action} small soft copy=${agentTextFor({ title: p.name, group: p.packageGroupId, description: p.description || '', components: p.components || [] })} copiedLabel=${x('copied')}>${t('common.copyForAi')}<//>
+    <${Action} small soft copy=${agentTextFor({ title: p.name, group: p.packageGroupId, description: p.description || '', components: p.components || [] })} copiedLabel=${x('copied')}>${x('copyThis')}<//>
     <${Action} small soft tone="danger" onClick=${() => ctx.archive(p)}>${x('archive')}<//>
     <${Action} small soft onClick=${close}>${x('close')}<//>`;
   // Private or public: the chosen one is on and cannot be pressed again, as main's doors were.
