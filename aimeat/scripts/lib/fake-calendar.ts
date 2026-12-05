@@ -226,7 +226,11 @@ export function createCalendarStandIn(origin: () => string): CalendarStandIn {
 
   function view(res: ServerResponse, provider: Provider, url: URL): true {
     const marked = url.searchParams.get('event') ?? '';
-    const when = (e: StoredEvent): string => (e.allDay ? `${e.start} (all day)` : `${e.start.replace('T', ' ').replace(/:00Z$/, ' UTC')} to ${e.end.slice(11, 16)}`);
+    // An all-day event is stored with the day after its last day as its end, as both providers do.
+    const lastDay = (e: StoredEvent): string => new Date(Date.parse(`${e.end}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
+    const when = (e: StoredEvent): string => (e.allDay
+      ? `${e.start}${lastDay(e) > e.start ? ` to ${lastDay(e)}` : ''} (all day)`
+      : `${e.start.replace('T', ' ').replace(/:00Z$/, ' UTC')} to ${e.end.slice(11, 16)}`);
     const calendarName = (e: StoredEvent): string => (e.calendar === 'primary' ? 'Main calendar' : SECOND_CALENDAR[provider].name);
     const rows = sorted(store[provider]).map((e) => `<tr class="${e.source === 'written' ? 'new' : ''}"${e.id === marked ? ' id="marked"' : ''}>
 <td>${esc(when(e))}</td><td><b>${esc(e.title)}</b>${e.place ? `<br><small>${esc(e.place)}</small>` : ''}${e.note ? `<br><small>${esc(e.note)}</small>` : ''}</td>

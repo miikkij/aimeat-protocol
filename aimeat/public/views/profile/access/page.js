@@ -455,7 +455,7 @@ function secAccounts(ctx) {
   return html`
     <${Section} ...${foldOf(ctx, 'ac-accounts')} id="ac-accounts" num="03" title=${x('secAccounts')} sub=${c?.enabled ? x('secAccountsSub', { n: count, providers: c.providers.length }) : x('secAccountsOff')}>
       <${Note} kind="lead">${x('accountsIntro')}<//>
-      ${c?.enabled ? html`<${ConnectionsSection} inRow showToast=${ctx.showToast} />` : html`<${Note} kind="quiet">${x('accountsOffBody')}<//>`}
+      ${c?.enabled ? html`<${ConnectionsSection} inRow isOperator=${ctx.isOperator} showToast=${ctx.showToast} />` : html`<${Note} kind="quiet">${x('accountsOffBody')}<//>`}
     <//>`;
 }
 

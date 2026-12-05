@@ -15,6 +15,10 @@
  * @structure ConnectionsSection — GET /v1/connections + /providers + /clients, connect via a
  *   pop-up, revoke · OwnApp — one service's own-app credentials.
  * @version-history
+ *   v1.13.0 — 2026-12-05 — The calendars (Google and Microsoft, reading and adding events as separate
+ *     permissions, and what was written) are the block calendars.js above the other accounts, which
+ *     get a heading of their own; the four calendar providers leave the lists below. `isOperator`
+ *     passes to that block. OwnApp is built by one function for both.
  *   v1.12.0 — 2026-11-28 — Google Calendar (google-calendar) carries a note: it reads the main calendar
  *     and changes nothing.
  *   v1.11.0 — 2026-11-27 — A provider's name is said in the reader's language where it has words in it
@@ -70,6 +74,7 @@ import { Row as Line, Stack, Split, Space } from '/components/Layout.js';
 import { apiGet, apiPost, apiPut, apiDelete } from '/js/api.js';
 import { swallowed } from '/js/swallowed.js';
 import { waitForConnection, snapshot } from '/js/connection-wait.js';
+import { CalendarsBlock, isCalendarProvider } from './calendars.js';
 
 /** Things a user must be told BEFORE they try, because the failure they prevent is unreadable. */
 const NOTES = {
@@ -83,7 +88,6 @@ const NOTES = {
   reddit: ['cxNoteRedditBefore'],
   'microsoft-files': ['cxNoteFilesBefore'],
   'microsoft-files-write': ['cxNoteFilesWriteBefore'],
-  'google-calendar': ['cxNoteCalendarBefore'],
 };
 
 /** Providers whose one sign-in reaches several accounts, so the person names the one they mean. */
@@ -98,10 +102,11 @@ const NAMES_AN_ACCOUNT = new Set(['facebook']);
 const providerLabel = (id, fallback) => tOr(`profile.access.cxProvider.${String(id ?? '').replace(/-/g, '_')}`, fallback ?? id ?? '');
 
 /**
- * @param {{ showToast: Function, inRow?: boolean }} props `inRow`: the section stands inside a page
- *   section that already says its heading and intro (Access, 03), so it leaves out its own.
+ * @param {{ showToast: Function, inRow?: boolean, isOperator?: boolean }} props `inRow`: the section stands
+ *   inside a page section that already says its heading and intro (Access, 03), so it leaves out its
+ *   own. `isOperator`: the person runs this service, so a calendar it has not set up names its settings.
  */
-export function ConnectionsSection({ showToast, inRow }) {
+export function ConnectionsSection({ showToast, inRow, isOperator }) {
   const [connections, setConnections] = useState([]);
   /** The accounts the owner's agents connected, each naming its agent (GET /v1/connections/agents). */
   const [agentConnections, setAgentConnections] = useState([]);
@@ -335,6 +340,24 @@ export function ConnectionsSection({ showToast, inRow }) {
 
   if (unavailable) return null;
 
+  /** "Use your own app" for one provider, for the service blocks below and the calendars block. */
+  const ownAppFor = (p) => html`
+    <${OwnApp}
+      provider=${p}
+      client=${ownClients.find(c => c.provider === p.id)}
+      open=${ownOpen === p.id}
+      busy=${busy === p.id}
+      draft=${ownDraft[p.id] || {}}
+      onToggle=${() => setOwnOpen(ownOpen === p.id ? '' : p.id)}
+      onDraft=${(field, value) => setOwnDraft(prev => ({
+        ...prev, [p.id]: { ...(prev[p.id] || {}), [field]: value },
+      }))}
+      onSave=${() => saveOwnClient(p.id)}
+      onRemove=${(count) => removeOwnClient(p.id, count)} />`;
+  // The calendars have a block of their own (calendars.js): each calendar's reading and writing as
+  // two permissions, and what was written. They are left out of the lists below.
+  const hasCalendars = providers.some(p => isCalendarProvider(p.id));
+
   /* One service per block, and the eye has to tell where one ends: from the second block on, a
      hairline and air above (Split). MEASURED before the line existed: the "use your own app" control
      sat 52-83px below the Connect button it belongs to and 16px above the NEXT service's, so
@@ -349,8 +372,15 @@ export function ConnectionsSection({ showToast, inRow }) {
       <${Note}>${t('profile.access.cxIntro')
         || 'Accounts you have connected at other services. The credential stays on this server — an app is only ever told which account it may use, never the account itself.'}<//>`}
 
+    ${hasCalendars && html`
+      <${CalendarsBlock}
+        providers=${providers.map(p => ({ ...p, hasOwnApp: ownClients.some(c => c.provider === p.id) }))}
+        connections=${connections} busy=${busy} isOperator=${isOperator}
+        onConnect=${connect} onChanged=${load} ownApp=${ownAppFor} showToast=${showToast} />
+      <${Space} above="section"><${SubHeading} level=${4}>${t('profile.access.cal.others')}<//><//>`}
+
     <${List} cols="name-state" keepCols empty=${t('profile.access.cxEmpty') || 'No connected accounts yet.'}>
-      ${connections.map(c => html`
+      ${connections.filter(c => !isCalendarProvider(c.provider)).map(c => html`
         <${Row} key=${c.id} hover>
           <${Name} meta=${`${providerLabel(c.provider, providers.find(p => p.id === c.provider)?.label)}${c.status === 'needs_reauth' ? ' · ' + (t('profile.access.cxNeedsReauth') || 'needs reconnecting') : ''}`}>${c.accountLabel}<//>
           <${Doors}>
@@ -377,7 +407,7 @@ export function ConnectionsSection({ showToast, inRow }) {
       `)}
     <//>
 
-    ${providers.map((p, i) => serviceBlock(p, i, html`
+    ${providers.filter(p => !isCalendarProvider(p.id)).map((p, i) => serviceBlock(p, i, html`
       <${Line} gap="small" above="small">
         ${p.instanceScoped && html`
           <${TextField}
@@ -411,20 +441,7 @@ export function ConnectionsSection({ showToast, inRow }) {
             : `${t('profile.access.cxConnect') || 'Connect'} ${providerLabel(p.id, p.label)}`}
         <//>
       <//>
-      ${!p.attachFields && html`
-        <${OwnApp}
-          provider=${p}
-          client=${ownClients.find(c => c.provider === p.id)}
-          open=${ownOpen === p.id}
-          busy=${busy === p.id}
-          draft=${ownDraft[p.id] || {}}
-          onToggle=${() => setOwnOpen(ownOpen === p.id ? '' : p.id)}
-          onDraft=${(field, value) => setOwnDraft(prev => ({
-            ...prev, [p.id]: { ...(prev[p.id] || {}), [field]: value },
-          }))}
-          onSave=${() => saveOwnClient(p.id)}
-          onRemove=${(count) => removeOwnClient(p.id, count)} />
-      `}
+      ${!p.attachFields && ownAppFor(p)}
       ${(NOTES[p.id] || []).map(key => html`
         <${Note} key=${key}>${t('profile.access.' + key)}<//>
       `)}

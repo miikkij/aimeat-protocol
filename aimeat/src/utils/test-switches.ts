@@ -15,6 +15,8 @@
  * @version-history
  *   v1.0.0 — 2026-10-16 — Initial (QA audit D8-01).
  *   v1.1.0 — 2026-12-01 — AIMEAT_APP_DOMAINS_DNS_FAKE (services/app-domains/dns.ts).
+ *   v1.2.0 — 2026-12-05 — The AIMEAT_CONNECT_FAKE_BASE_URL sentence says the calendar connections are
+ *     answered by that address too (services/connections/providers.ts).
  */
 import { isLoopbackBaseUrl } from './test-money-guard.js';
 
@@ -59,7 +61,7 @@ export function testSwitchesOnPublicNode(config: TestSwitchConfig): TestSwitch[]
     on.push({ env: 'AIMEAT_APP_DOMAINS_DNS_FAKE', message: `AIMEAT_APP_DOMAINS_DNS_FAKE is set on a public node: the check of apps' own domains reads a file instead of DNS, so a domain nobody proved they hold can be served here. ${TURN_OFF}` });
   }
   if (config.connectFakeBaseUrl) {
-    on.push({ env: 'AIMEAT_CONNECT_FAKE_BASE_URL', message: `AIMEAT_CONNECT_FAKE_BASE_URL is set on a public node: three test providers appear in the list of outside accounts people can connect. ${TURN_OFF}` });
+    on.push({ env: 'AIMEAT_CONNECT_FAKE_BASE_URL', message: `AIMEAT_CONNECT_FAKE_BASE_URL is set on a public node: three test providers appear in the list of outside accounts people can connect, and the Google and Microsoft calendar connections are answered by that address instead of Google and Microsoft, so a calendar a person connects here is not their real one. ${TURN_OFF}` });
   }
   return on;
 }
