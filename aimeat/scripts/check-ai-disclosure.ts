@@ -30,6 +30,7 @@
  * @usage  pnpm check:ai-disclosure          (exit 1 on any violation)
  *         pnpm check:ai-disclosure --list   (print what each assertion currently protects)
  * @version-history
+ *   v1.9.1 — 2026-12-05 — aimeat_organism_group_save joins AI_PROVENANCE_REVIEWED_WITHOUT (a group's name and one line, its writer recorded on it).
  *   v1.9.0 — 2026-12-02 — CHECK_AI_DISCLOSURE_OVERLAY names a JSON file of replacement text per path,
  *     which every read of this run takes instead of the file. The unit test breaks a file through it
  *     and no longer writes into the tree, where a check running beside it read the broken file.
@@ -514,6 +515,12 @@ const AI_PROVENANCE_REVIEWED_WITHOUT = [
   'aimeat_share_create',
   'aimeat_organism_create',
   'aimeat_organism_update',
+  // DECIDED, 2026-12-05 (the session that built organism groups; the developer reviews it with the
+  // build), on the same footing as aimeat_group_create above. A group is a named set of members:
+  // its free text is the group's name and one line on what it is for, a label members read beside
+  // the member list, never a piece of content. The group records `updatedBy`, the calling principal,
+  // so a group an agent made says so on the group itself.
+  'aimeat_organism_group_save',
   'aimeat_schedule_create',
   // DECIDED, 2026-09-27, on the same footing as aimeat_schedule_create above: `prompt` is the
   // instruction a schedule gives the model or the agent on every fire, not content a person reads.
