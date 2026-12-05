@@ -215,12 +215,14 @@ describe('the operator\'s read', () => {
             agent('claude-home', { mcpClient: 'claude-code', owner: 'bob', mcpLastSeen: at(-1).toISOString() }),
             agent('crew', { platform: 'crewai' }),
             agent('quiet', {}),
+            agent('nameless-session', { mcpClient: 'unknown', mcpLastSeen: at(-1).toISOString() }),
         ];
         await noteProgram(deps(), { name: 'Claude Code', label: 'claude-code' }, 'registered', at(-10));
         await noteProgram(deps(), { name: 'Cursor', label: 'cursor' }, 'registered', at(-5));
         const v = await view();
         expect(v.totals).toMatchObject({ all: 3, connected: 2, unfinished: 1 });
-        expect(v.agents_without_program).toBe(1);
+        expect(v.agents_without_program).toBe(2);
+        expect(v.programs.some(p => p.program === 'unknown')).toBe(false);
         expect(v.programs.find(p => p.program === 'claude-code')).toMatchObject({ state: 'connected', agents: 2, sources: ['registration', 'agent'], last_seen: at(-1).toISOString() });
         expect(v.programs.find(p => p.program === 'crewai')).toMatchObject({ state: 'connected', agents: 1, sources: ['agent'] });
         expect(v.programs.find(p => p.program === 'cursor')).toMatchObject({ state: 'unfinished', agents: 0 });

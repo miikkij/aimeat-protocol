@@ -66,7 +66,8 @@ export function agentPrograms(agents: readonly Agent[], into: AgentPrograms = { 
     const { byId } = into;
     for (const a of agents) {
         if (isNodeResidentAgent({ name: a.name, tags: a.tags })) continue;
-        const stated = a.mcpClient || a.platform || '';
+        // A session whose client named nothing is kept as `unknown` (mcp/session-platform.ts): that is no program.
+        const stated = (a.mcpClient && a.mcpClient !== 'unknown' ? a.mcpClient : '') || a.platform || '';
         const id = programIdOf(stated);
         if (!id) { into.unnamed++; continue; }
         const first = a.createdAt;
