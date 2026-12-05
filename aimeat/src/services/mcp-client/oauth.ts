@@ -34,6 +34,9 @@
  *   McpOAuthProvider
  * @usage const r = await startMcpOAuth({ storage, config, server, ownerGhii });
  * @version-history
+ *   2026-12-05 — With mcp.remote_registry_only on, startMcpOAuth answers REGISTRY_ONLY for a server
+ *     an account or a group attached, and finishMcpOAuth does not exchange a code for one
+ *     (registry-only.ts).
  *   2026-11-02 — A personal round (`personal`) puts a person's own sign-in on a shared server whose
  *     auth is per-user-oauth into mcp_user_credentials; refreshPersonalMcpOAuth renews it through the
  *     same renewOnce as the server's own credential. finishMcpOAuth asks the route (`roundAdmits`)
@@ -76,6 +79,7 @@ import { mcpClientPool } from './pool.js';
 import { logger } from '../../utils/logger.js';
 import { roundBindingHeld, roundApprovalUrl, sealRoundSecret, openRoundSecret, type RoundBindCookie } from '../oauth/round-secrets.js';
 import { describeUpstreamError } from './upstream-error.js';
+import { registryOnlyCallRefusal } from './registry-only.js';
 import { LOCALES } from '../../i18n.js';
 
 /** How long a person has to finish the round in their browser before the state is dead. */
@@ -217,7 +221,7 @@ class McpOAuthProvider implements OAuthClientProvider {
 export type OAuthStart =
   /** `authorizeUrl` is the far side's ('' when nobody had to sign in); `approvalUrl` the node's page. */
   | { ok: true; authorizeUrl: string; approvalUrl: string; state: string }
-  | { ok: false; code: 'NO_ENCRYPTION_KEY' | 'NO_OAUTH' | 'UNREACHABLE'; message: string };
+  | { ok: false; code: 'NO_ENCRYPTION_KEY' | 'NO_OAUTH' | 'UNREACHABLE' | 'REGISTRY_ONLY'; message: string };
 
 /**
  * Begin the round. Returns an address for a PERSON to open.
@@ -248,6 +252,11 @@ export async function startMcpOAuth(input: {
   personal?: boolean;
 }): Promise<OAuthStart> {
   const { storage, config, server, ownerGhii } = input;
+
+  // A sign-in asks the far side for its metadata and stores a credential for it. While the node takes
+  // only its operator's servers, neither happens for a server an account or a group attached.
+  const outside = registryOnlyCallRefusal(config, server);
+  if (outside) return outside;
 
   const key = requireEncryptionKey(config);
   if (!key) {
@@ -423,6 +432,10 @@ export async function finishMcpOAuth(input: {
   if (!server || !admitted) {
     return { ok: false, code: 'NO_SERVER', message: 'That server is no longer attached.' };
   }
+  // A round started before the node began to take only its operator's servers does not finish on a
+  // server outside them: the code is not exchanged and no credential is stored.
+  const outside = registryOnlyCallRefusal(config, server);
+  if (outside) return { ok: false, code: 'NO_SERVER', message: outside.message };
 
   const endpoint = server.transport.kind === 'http' || server.transport.kind === 'sse'
     ? server.transport.url

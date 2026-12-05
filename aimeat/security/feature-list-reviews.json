@@ -15,7 +15,7 @@
         "aimeat/src/tool-catalog/definitions/mcp-proxy.ts",
         "aimeat/src/routes/connect-install.ts"
       ],
-      "digest": "sha256:107f400f1ed157b4bde5bb7e"
+      "digest": "sha256:820490207963d744f54399e9"
     },
     "2. Accounts and sign-in": {
       "reviewedOn": "2026-12-03",
@@ -820,7 +820,7 @@
       "aimeat/src/routes/bootstrap.ts": "0fc4e4a55dff0d37",
       "aimeat/src/mcp/legacy-sessions.ts": "00cf232e02a68804",
       "aimeat/src/mcp/tasks-extension.ts": "ef9e3abaac54ea08",
-      "aimeat/src/routes/mcp-servers.ts": "88ad2236b8ffe35b",
+      "aimeat/src/routes/mcp-servers.ts": "88e605b8df8af833",
       "aimeat/src/services/mcp-client/call-digest.ts": "19cee3082af7747e",
       "aimeat/src/services/mcp-client/capability-consent.ts": "4dd52ae7253d0974",
       "aimeat/src/services/mcp-client/capability-use-setting.ts": "5422586b25382fec",
@@ -829,10 +829,10 @@
       "aimeat/src/services/mcp-client/grants.ts": "1652c22f0c53e827",
       "aimeat/src/services/mcp-client/hops.ts": "176c4972e476dbf0",
       "aimeat/src/services/mcp-client/invoke.ts": "968d14f9968b6d14",
-      "aimeat/src/services/mcp-client/oauth.ts": "0492994468a3fa15",
+      "aimeat/src/services/mcp-client/oauth.ts": "f86b643b3265fc8f",
       "aimeat/src/services/mcp-client/personal-sign-in.ts": "fd79749d63cbfc91",
       "aimeat/src/services/mcp-client/pool.ts": "bc8e7ff176cc1b3d",
-      "aimeat/src/services/mcp-client/registry-only.ts": "00de6071047f746e",
+      "aimeat/src/services/mcp-client/registry-only.ts": "a4e0dbc1520a4c8f",
       "aimeat/src/services/mcp-client/registry-settings.ts": "eba5331a2df657d2",
       "aimeat/src/services/mcp-client/registry.ts": "3ee16d5d98457ae1",
       "aimeat/src/services/mcp-client/stdio-policy.ts": "66b71b01f90d95d2",

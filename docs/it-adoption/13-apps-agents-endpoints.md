@@ -1,6 +1,6 @@
 # 13 Apps, agents and endpoints
 
-> Checked against AIMEAT node 4.5.0 (commit 8dd2e2f01) on 2026-12-05. Maintained with the code: see the README for how.
+> Checked against AIMEAT node 4.5.0 (commit fc6964e95) on 2026-12-05. Maintained with the code: see the README for how.
 
 This page covers the code that runs on behalf of people: apps published on the node, extensions and packages installed into it, the connector on a person's own computer, AI chats that connect over MCP, outside MCP servers the node calls, and the `aimeat-crewai` agent runtime. It is for the security officer and the workstation and network owners. Each section says what runs where, who approves it, and how to remove it.
 
@@ -219,7 +219,7 @@ Every call to an attached server, from an MCP tool, the REST route, a capability
 - At most the first 1 048 576 characters of the canonical JSON are digested; a longer value's row says `argsDigestCut` or `resultDigestCut`, and a change after that point does not change the digest. Measured on a development machine: 1 MB of text 4 ms, 1 MB of small rows 23 ms per digest.
 - The rows are kept as every usage row is ([10 Logging and monitoring](10-logging-monitoring.md)).
 
-**Registry only** (`aimeat/src/services/mcp-client/registry-only.ts`). With the setting on, a person, an agent or a group cannot attach a server (403 `REGISTRY_ONLY`), and a server attached before is listed but is not called and not asked for its tool list (403 `REGISTRY_ONLY`, recorded on the usage row). Nothing is deleted, so switching the setting off brings those servers back. Only the servers the operator attached node-wide work, and a name both the node and a person hold means the node's. `GET /v1/mcp-servers` answers `registry_only: true`. A server of another account is still answered as absent (404), whatever the setting. Build requests sent through a person's own attached server stop too.
+**Registry only** (`aimeat/src/services/mcp-client/registry-only.ts`). With the setting on, a person, an agent or a group cannot attach a server (403 `REGISTRY_ONLY`), and a server attached before is listed but is not called, not asked for its tool list and not signed in to (403 `REGISTRY_ONLY`; a refused call is recorded on its usage row). A sign-in started before the setting was switched on does not finish. Nothing is deleted, so switching the setting off brings those servers back. Only the servers the operator attached node-wide work, and a name both the node and a person hold means the node's. `GET /v1/mcp-servers` answers `registry_only: true`. A server of another account is still answered as absent (404), whatever the setting. Build requests sent through a person's own attached server stop too.
 
 ## The `aimeat-crewai` agent runtime
 

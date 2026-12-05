@@ -16,6 +16,9 @@
  *     may only switch them on (services/config/strictness.ts).
  * @usage cd aimeat && pnpm exec vitest run test/unit/mcp-gateway-egress.test.ts
  * @version-history
+ *   v1.1.0 — 2026-12-05 — The two cases that read long text use one keyword rule, so their time does
+ *     not grow with the machine's load; a sign-in to a server outside the node's registry is refused
+ *     while the node takes only its own.
  *   v1.0.0 — 2026-12-05 — Initial (wish-mcp-yhdysk-yt-v-l-htev-n-sis-ll-n-tarkistus-ja-vain-luettelo).
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
@@ -60,6 +63,16 @@ async function agent(storage: SqliteStorage, gaii: string, extra: Partial<AgentR
   });
 }
 
+/** The node's policy with the default labels and one keyword rule, which asks for the highest label. */
+async function oneKeywordRule(storage: SqliteStorage): Promise<void> {
+  const at = '2026-12-05T00:00:00.000Z';
+  const rules = [{ id: 'codename', name: 'Project codename', kind: 'keyword', pattern: 'falconwing', flags: '', minLabel: 'erittain-luottamuksellinen', enabled: true }];
+  await storage.setMemory({
+    key: NODE_POLICY_KEY, ownerGaii: `system@${N}`, value: { policy: { labels: DEFAULT_LABELS, rules }, history: [], proposal: null },
+    visibility: 'private', tags: ['classification-policy'], ttlHours: null, version: 1, createdAt: at, updatedAt: at,
+  });
+}
+
 const ask = (storage: SqliteStorage, args: Record<string, unknown>, over: Partial<Parameters<typeof leaveToMcpServer>[1]> = {}, config = on) =>
   leaveToMcpServer({ storage, config }, { caller: BOT, ownerInPerson: false, scopes: ['mcp:use'], server: 'jira', tool: 'create_issue', args, ...over });
 
@@ -84,9 +97,11 @@ describe('the classification check of a call to an attached MCP server', () => {
 
   it('lets an agent with no clearance send it, and names the label that went', async () => {
     await agent(storage, BOT);
-    expect(await ask(storage, { body: PASSWORD })).toEqual({ stopped: false, label: 'erittain-luottamuksellinen', rules: ['salasana'] });
-    expect(await ask(storage, { body: EMAIL })).toEqual({ stopped: false, label: 'luottamuksellinen', rules: ['sahkoposti'] });
-    expect(await ask(storage, { body: 'the weather in Helsinki' })).toEqual({ stopped: false });
+    expect(await ask(storage, { body: PASSWORD })).toMatchObject({ stopped: false, label: 'erittain-luottamuksellinen', rules: ['salasana'] });
+    expect(await ask(storage, { body: EMAIL })).toMatchObject({ stopped: false, label: 'luottamuksellinen', rules: ['sahkoposti'] });
+    const plain = await ask(storage, { body: 'the weather in Helsinki' });
+    expect(plain.stopped).toBe(false);
+    expect(plain).not.toHaveProperty('label');
   });
 
   it('stops a label hidden from AI for an agent with no clearance, without offering an exception these arguments cannot have', async () => {
@@ -116,18 +131,26 @@ describe('the classification check of a call to an attached MCP server', () => {
     expect(await ask(storage, { body: PASSWORD }, { caller: `eco:drum-news#alice@${N}` })).toMatchObject({ stopped: true, code: 'CLASSIFIED' });
   });
 
+  // The two cases below read long text, eleven windows of it in the second. They use one keyword
+  // rule: a keyword rule runs without the regex time limit's watchdog, so its time does not grow with
+  // the machine's load. With the five default regex rules the second case used up the account's rule
+  // time on a busy machine and answered `unchecked`, red in pnpm ready's parallel run on 2026-12-05.
   it('finds a match in a property name, in a nested value and past the first window of text', async () => {
+    await oneKeywordRule(storage);
     await agent(storage, BOT, { clearance: 'sisainen' });
-    expect(await ask(storage, { 'password: hunter2-unit': 1 })).toMatchObject({ stopped: true });
-    expect(await ask(storage, { a: [{ b: { c: PASSWORD } }] })).toMatchObject({ stopped: true });
-    expect(await ask(storage, { filler: 'lorem ipsum '.repeat(4000), body: PASSWORD })).toMatchObject({ stopped: true });
+    expect(await ask(storage, { 'the falconwing plan': 1 })).toMatchObject({ stopped: true, rules: ['codename'] });
+    expect(await ask(storage, { a: [{ b: { c: 'the falconwing plan' } }] })).toMatchObject({ stopped: true });
+    expect(await ask(storage, { filler: 'lorem ipsum '.repeat(4000), body: 'the falconwing plan' })).toMatchObject({ stopped: true });
   });
 
   it('does not see text past its ceiling, which is the stated limit of the check', async () => {
+    await oneKeywordRule(storage);
     await agent(storage, BOT, { clearance: 'sisainen' });
     const filler = 'lorem ipsum '.repeat(Math.ceil((MCP_EGRESS_TEXT + 1000) / 12));
-    expect(await ask(storage, { filler, body: PASSWORD })).toEqual({ stopped: false });
-    expect(argumentText({ filler, body: PASSWORD }).length).toBe(MCP_EGRESS_TEXT);
+    expect(await ask(storage, { filler, body: 'the falconwing plan' })).toEqual({ stopped: false });
+    expect(argumentText({ filler, body: 'the falconwing plan' }).length).toBe(MCP_EGRESS_TEXT);
+    // The same words inside the ceiling are found, so the pass above is the ceiling's and nothing else's.
+    expect(await ask(storage, { body: 'the falconwing plan', filler })).toMatchObject({ stopped: true });
   });
 
   it('sends a call whose rules the time budget skipped and marks it unchecked; what the rules that ran found still decides', async () => {

@@ -80033,6 +80033,11 @@ paths:
           description: The address to open, and whether a person is needed at all
         '400':
           description: This server does not offer OAuth.
+        '403':
+          description: >
+            REGISTRY_ONLY. The node takes only the servers its operator offers (setting
+            mcp.remote_registry_only), and this one was attached to an account or a group, so no
+            sign-in to it starts.
         '404':
           description: No such server.
         '502':

@@ -39,8 +39,8 @@
  *   DELETE /v1/mcp-servers/:id              -- detach, and forget the credential
  * @usage app.use(mcpServersRouter(config, storage));
  * @version-history
- *   2026-12-05 — GET / answers `registry_only`; POST / and POST /organism answer 403 REGISTRY_ONLY
- *     while the node takes only its operator's servers; POST /:id/call answers 403 CLASSIFIED,
+ *   2026-12-05 — GET / answers `registry_only`; POST /, POST /organism and POST /:id/authorize answer
+ *     403 REGISTRY_ONLY while the node takes only its operator's servers; POST /:id/call answers 403 CLASSIFIED,
  *     503 CLASSIFICATION_BUSY and 403 REGISTRY_ONLY from the chokepoint's status map.
  *   2026-11-20 — A grant's `app:owner/name` grantee is stored with the app's file name, on set and on
  *     remove (services/app/app-ref-inputs.ts); without `.html` it never matched a call.
@@ -541,7 +541,8 @@ export function mcpServersRouter(config: AimeatConfig, storage: Storage): Router
       });
       if (!started.ok) {
         const status = started.code === 'NO_ENCRYPTION_KEY' ? 503
-          : started.code === 'UNREACHABLE' ? 502 : 400;
+          : started.code === 'UNREACHABLE' ? 502
+            : started.code === 'REGISTRY_ONLY' ? 403 : 400;
         return res.status(status).json(error(config.nodeId, started.code, started.message));
       }
       // An empty address means the far side needed nothing from a person: a client that was already

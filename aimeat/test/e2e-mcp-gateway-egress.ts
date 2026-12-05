@@ -285,7 +285,7 @@ try {
     expectRefusal(r, 403, 'REGISTRY_ONLY');
   });
 
-  await test('3d. A server attached before is not called and not asked for its tools: 403 REGISTRY_ONLY with the reason, the far side never asked', async () => {
+  await test('3d. A server attached before is not called, not asked for its tools and not signed in to: 403 REGISTRY_ONLY with the reason, the far side never asked', async () => {
     const reached = upstreamCalls;
     for (const token of [bot.token, alice.token]) {
       const r = await call(token, { text: 'still there?' });
@@ -294,6 +294,8 @@ try {
     }
     const tools = await json(`/v1/mcp-servers/${SERVER}/tools?refresh=1`, { headers: auth(alice.token) });
     expectRefusal(tools, 403, 'REGISTRY_ONLY');
+    const signIn = await json(`/v1/mcp-servers/${SERVER}/authorize`, { method: 'POST', headers: auth(alice.token), body: JSON.stringify({}) });
+    expectRefusal(signIn, 403, 'REGISTRY_ONLY');
     const s = await openSession(BASE, bot.token, 'gateway-egress-registry');
     const viaMcp = await callTool(s, 'aimeat_mcp_call', { server: SERVER, tool: 'echo', arguments: { text: 'still there?' } });
     assert(viaMcp.isError && /takes only the MCP servers its operator offers/.test(viaMcp.text), `over MCP: ${viaMcp.text.slice(0, 300)}`);

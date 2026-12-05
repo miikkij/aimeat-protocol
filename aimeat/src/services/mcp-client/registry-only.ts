@@ -8,8 +8,9 @@
  *
  *   WHAT IT STOPS. Attaching a server to one's own account or to a group (registry.ts attachMcpServer
  *   and attachOrganismServer, so the REST routes and aimeat_mcp_attach alike), and every outbound
- *   request to a server attached that way before: a call (invoke.ts callRemoteTool) and a look at its
- *   tool list (listRemoteTools, so the refresh and the sign-in probe too). The row stays: its owner
+ *   request to a server attached that way before: a call (invoke.ts callRemoteTool), a look at its
+ *   tool list (listRemoteTools, so the refresh too) and a sign-in (oauth.ts startMcpOAuth, and the
+ *   code exchange of a round that was started earlier, finishMcpOAuth). The row stays: its owner
  *   sees it, can detach it, and reads why it is not called. Nothing is deleted, so switching the
  *   setting off brings the servers back as they were.
  *
@@ -24,6 +25,7 @@
  *   const refused = registryOnlyCallRefusal(config, server);
  *   if (refused) return refused;
  * @version-history
+ *   v1.0.1 — 2026-12-05 — A sign-in is stopped too (oauth.ts asks registryOnlyCallRefusal).
  *   v1.0.0 — 2026-12-05 — Initial (wish-mcp-yhdysk-yt-v-l-htev-n-sis-ll-n-tarkistus-ja-vain-luettelo).
  */
 import type { AimeatConfig } from '../../config.js';
