@@ -41,8 +41,10 @@ export function handoverCounts(person) {
 
 /** One person's handover in a line: the counts, then what became of the account (`account`: open, closed, gone). */
 export function handoverLine(person, { open = false } = {}) {
+  const counts = handoverCounts(person);
+  // An erased account has nothing left that could wait: the line says what was handed over and that the rest is gone.
+  if (person.account === 'gone') return t('handover.counts.lineGone', counts);
   const account = person.account === 'closed' ? t('handover.counts.accountClosed', { day: handoverDay(person.closed_at) })
-    : person.account === 'gone' ? t('handover.counts.accountGone')
-      : open ? t('handover.counts.accountOpen') : '';
-  return [account, t('handover.counts.line', handoverCounts(person))].filter(Boolean).join(' ');
+    : open ? t('handover.counts.accountOpen') : '';
+  return [account, t(person.waiting > 0 ? 'handover.counts.line' : 'handover.counts.lineDone', counts)].filter(Boolean).join(' ');
 }

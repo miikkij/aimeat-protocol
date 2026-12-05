@@ -35,6 +35,7 @@ const x = (key, vars) => t(`handover.place.${key}`, vars);
 
 /** The mark at the end of a person's row: a handover with topics that wait is unfinished. */
 function HandoverMark({ person }) {
+  if (person.account === 'gone') return html`<${Mark} kind="status" tone="off">${t('handover.counts.gone')}<//>`;
   return person.waiting > 0
     ? html`<${Mark} kind="status" tone="attention">${t('handover.counts.unfinished')}<//>`
     : html`<${Mark} kind="status" tone="fine">${t('handover.counts.done')}<//>`;
