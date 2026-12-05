@@ -24,6 +24,8 @@
  *   recordBounce/optOut · sendOutbound
  * @usage const result = await sendOutbound(config, storage, ownerGhii, {...});
  * @version-history
+ *   2026-12-06 — An invoice's PDF travels under the name a download of it gets (finance/invoice-pdf.ts
+ *     invoiceSaveName), not "lasku-<n>.pdf".
  *   2026-11-15 — sendOutbound asks the team approval gate before the send turn (services/team/action-gate.ts, T7).
  *   2026-11-04 — The mail service is read from nodeContext() (services/node-context.ts; codebase analysis 2026-11-03, item D-i).
  *   2026-11-04 — The send allowance is counted in the node's storage (takeMailSendOnNode; codebase analysis 2026-11-03, HA stage 2).
@@ -81,7 +83,7 @@ import { nodeContext } from '../node/context.js';
 import { inviteEmailHash } from '../invitations.js';
 import { sendDirectMessage } from '../message/send.js';
 import { emitChange } from '../../services/event-bus.js';
-import { renderInvoicePdf } from '../finance/invoice-pdf.js';
+import { renderInvoicePdf, invoiceSaveName } from '../finance/invoice-pdf.js';
 import { buildFinvoiceXml } from '../finance/finvoice.js';
 import { requireOwnInvoice } from '../finance/invoice-service.js';
 import { resolveCompanySender, sendAsCompany } from '../company/company-smtp.js';
@@ -614,7 +616,9 @@ export async function sendOutbound(config: AimeatConfig, storage: Storage, owner
     if (!invoice.invoiceNumber) throw new OutboundError('NOT_SENT', 409, 'Send the invoice first (draft → sent), then deliver it');
     invoiceId = invoice.id;
     const pdf = await renderInvoicePdf(invoice);
-    attachments.push({ filename: `lasku-${invoice.invoiceNumber}.pdf`, content: pdf, contentType: 'application/pdf' });
+    // The PDF travels under the name a download of it gets ("Lasku 2026-3 <buyer>.pdf"), so the buyer
+    // saves it under a name that says what it is; the Finvoice file keeps its machine name.
+    attachments.push({ filename: invoiceSaveName(invoice), content: pdf, contentType: 'application/pdf' });
     attachments.push({ filename: `finvoice-${invoice.invoiceNumber}.xml`, content: Buffer.from(buildFinvoiceXml(invoice), 'utf-8'), contentType: 'application/xml' });
     if (!subject) subject = `${invoice.type === 'credit_note' ? 'Hyvityslasku' : 'Lasku'} ${invoice.invoiceNumber} — ${invoice.seller.name}`;
     if (!body) {

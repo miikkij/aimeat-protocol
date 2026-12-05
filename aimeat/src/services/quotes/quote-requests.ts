@@ -29,6 +29,8 @@
  *   declineQuoteSend · quoteToInvoice · quoteOfferView · quoteAcceptableByLink · quoteAcceptedByLink · quoteSummary
  * @usage const answer = await sendQuote({ config, storage }, ownerGhii, id, { inPerson, principal });
  * @version-history
+ *   v1.1.0 — 2026-12-06 — The mail attachment, the signing request's document and the link holder's
+ *     download carry the name the owner's download has (quoteSaveName); they said "tarjous-<n>.pdf".
  *   v1.0.0 — 2026-12-05 — Initial (NextGen 2026-12 #10, wish-tarjouksesta-maksuun-yhten-ketjuna).
  */
 import { z } from 'zod';
@@ -54,7 +56,7 @@ import {
   createQuoteDraft, updateQuoteDraft, requireOwnQuote, applyExpiry, markQuoteSent, saveQuote,
   markQuoteAccepted, invoiceDraftFromQuote, quoteAcceptable,
 } from './quote-service.js';
-import { renderQuotePdf, quoteFileName, quoteSaveName } from './quote-pdf.js';
+import { renderQuotePdf, quoteSaveName } from './quote-pdf.js';
 
 // ── Body schemas ─────────────────────────────────────────────────────────────
 
@@ -253,7 +255,7 @@ async function mailLink(deps: FinanceDeps, q: QuoteRecord, pdf: Buffer, token: s
     const company = await sellerCompanyOf(deps.storage, q.ownerGhii, q);
     await sendOutbound(deps.config, deps.storage, q.ownerGhii, {
       principal, contactId: contact.id, kind: 'transactional', subject, body,
-      attachments: [{ filename: quoteFileName(q), content: pdf, contentType: 'application/pdf' }],
+      attachments: [{ filename: quoteSaveName(q), content: pdf, contentType: 'application/pdf' }],
       ...(company ? { companyId: company.id } : {}),
     });
     return { sent: true, to };
@@ -296,7 +298,7 @@ export async function sendQuote(deps: FinanceDeps, ownerGhii: string, id: string
   const pdf = await renderQuotePdf(quote);
   const { request, token } = await createAcceptanceRequest(deps, ownerGhii, {
     title: `${quote.quoteNumber}: ${quote.title}`,
-    document: { sha256: documentHash(pdf), name: quoteFileName(quote), size: pdf.length, mediaType: 'application/pdf' },
+    document: { sha256: documentHash(pdf), name: quoteSaveName(quote), size: pdf.length, mediaType: 'application/pdf' },
     email: quote.buyer.email as string, name: quote.buyer.name, expiresAt: linkEnd(quote), subject: { kind: 'quote', id: quote.id },
   });
   quote = await saveQuote(storage, quote, { signRequestId: request.id });
@@ -340,8 +342,8 @@ export async function quoteToInvoice(deps: FinanceDeps, ownerGhii: string, id: s
 /** The quote's PDF, for its owner. A draft renders as a preview. */
 export async function quotePdf(deps: FinanceDeps, ownerGhii: string, id: string): Promise<{ pdf: Buffer; name: string }> {
   const q = await requireOwnQuote(deps.storage, ownerGhii, id);
-  // The owner saves the file: its name says what it is (quoteSaveName). The mail attachment and the
-  // signing request keep quoteFileName.
+  // The owner saves the file: its name says what it is (quoteSaveName), the same name the mail
+  // attachment and the signing request carry.
   return { pdf: await renderQuotePdf(q), name: quoteSaveName(q) };
 }
 
@@ -357,7 +359,7 @@ export async function quoteAcceptableByLink(deps: FinanceDeps, rec: Pick<DocSign
 /** The quote's PDF for the link's holder: the same bytes the acceptance is recorded against. */
 export async function quotePdfByLink(deps: FinanceDeps, rec: Pick<DocSignRecord, 'id' | 'subject'>): Promise<{ pdf: Buffer; name: string } | null> {
   const q = await quoteAcceptableByLink(deps, rec);
-  return q ? { pdf: await renderQuotePdf(q), name: quoteFileName(q) } : null;
+  return q ? { pdf: await renderQuotePdf(q), name: quoteSaveName(q) } : null;
 }
 
 /**

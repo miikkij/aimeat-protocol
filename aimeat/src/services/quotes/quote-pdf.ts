@@ -11,9 +11,11 @@
  *   (services/docsign), so a sent quote renders to the same bytes on every call: the creation date
  *   is the time the quote was sent, and nothing else in the file depends on the clock. A draft has
  *   no number and no dates yet and renders as a preview, marked as one.
- * @structure renderQuotePdf(quote) · quoteFileName(quote) · quoteSaveName(quote)
+ * @structure renderQuotePdf(quote) · quoteSaveName(quote)
  * @usage const pdf = await renderQuotePdf(quote); // Buffer
  * @version-history
+ *   v1.2.0 — 2026-12-06 — quoteFileName goes: the mail attachment and the signing request carry
+ *     quoteSaveName too, so a quote has one name wherever it travels.
  *   v1.1.0 — 2026-12-05 — quoteSaveName(): the name a download is saved under says the kind, the
  *     number, the title and the seller; a draft's says the day. The mail attachment keeps its name.
  *   v1.0.0 — 2026-12-05 — Initial (NextGen 2026-12 #10, wish-tarjouksesta-maksuun-yhten-ketjuna).
@@ -25,11 +27,6 @@ import { documentFileName } from '../../utils/document-file-name.js';
 
 const M = 50;          // page margin
 const W = 495;         // usable width (A4 595 − 2×50)
-
-/** The file name the PDF travels under. */
-export function quoteFileName(q: QuoteRecord): string {
-  return `tarjous-${q.quoteNumber ?? 'luonnos'}.pdf`;
-}
 
 /**
  * The name a person saves the PDF under, in the document's language (Finnish): a sent quote is
