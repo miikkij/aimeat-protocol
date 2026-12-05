@@ -621,7 +621,7 @@ export function initializeSchema(db: Database.Database): void {
   safeAddColumn('agent_usage_event', 'appId', "TEXT NOT NULL DEFAULT ''");
   safeAddColumn('agent_usage_event', 'surface', "TEXT NOT NULL DEFAULT ''");
   // Where a model call was processed and the highest classification of the stored content it was
-  // given (the privacy proof; mirrors Postgres 0148), for a database made before 2026-12-05. The
+  // given (the privacy proof; mirrors Postgres 0149), for a database made before 2026-12-05. The
   // archive carries both, so a call moved there keeps what was recorded of it.
   safeAddColumn('agent_usage_event', 'region', "TEXT NOT NULL DEFAULT ''");
   safeAddColumn('agent_usage_event', 'labelRank', 'INTEGER');

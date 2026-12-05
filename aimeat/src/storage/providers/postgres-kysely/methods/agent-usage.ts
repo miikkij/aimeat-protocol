@@ -9,7 +9,7 @@
  *   conflict (composite unique key), mirroring Prisma's `{ increment }` semantics. Both `ts` and
  *   `date` are plain string columns and pass through untouched.
  * @version-history
- *   v1.1.0 — 2026-12-05 — An event carries region and labelRank (migration 0148); summarizeUsageRegions
+ *   v1.1.0 — 2026-12-05 — An event carries region and labelRank (migration 0149); summarizeUsageRegions
  *     groups a span's calls by provider and region (privacy proof).
  *   v1.0.0 — 2026-07-15 — Phase 5: agent-usage ledger on Postgres+Kysely.
  */
