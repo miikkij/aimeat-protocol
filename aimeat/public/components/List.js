@@ -101,8 +101,8 @@
  *        <//>`
  * @version-history
  *   v1.20.0 — 2026-12-05 — A list is narrow by its own measure (class listing--narrow, useNarrow): in
- *     a phone's window as before, and in any window once a cell is under 10rem with five lines or
- *     more in it, under 4rem with three, or its content passes its edge. The narrow rules of
+ *     a phone's window as before, and in any window once a run of words wraps too narrow to read
+ *     (three cases, by the run's own letters), or a cell's content passes its edge. The narrow rules of
  *     listing.css and list.css read the class, no longer the window's width: beside the menu and a
  *     contents rail a list is 520 to 820px wide in a 910 to 1440px window, where the window rule kept
  *     five and six columns and drew names one letter to a line.
@@ -265,17 +265,55 @@ function headWord(entry) {
    when they stop fitting. Until 2026-12-05 the narrow layout came from the window's width alone, and
    between 861 and about 1450px a list of five or six columns drew its names one letter to a line. */
 const PHONE = '(max-width: 860px)';
-/* A cell is too narrow when it is under 10rem AND what it holds runs to five lines or more. */
-const NARROW_REM = 10;
-const NARROW_LINES = 4;
-/* Any cell of words is too narrow under 4rem, once its words run to three lines or pass its edge. */
-const TINY_REM = 4;
-/* The rows measured: the columns are shared by every row, the content is not. */
+/* When a run of words is laid out too narrow to read. Three cases, each by the run's own letters
+   (em is the run's font size): 12 letters or more on three lines or more, no line as wide as 4em
+   (letters one or two to a line); 60 letters or more on five lines or more, no line as wide as 10em
+   (a sentence squeezed into a narrow column); and one sentence, up to 220 letters, on more than
+   eight lines. */
+const VERTICAL = { letters: 12, lines: 3, em: 4 };
+const PRESSED = { letters: 60, lines: 5, em: 10 };
+const TALL = { letters: 220, lines: 8 };
+/* Only a cell under 13rem can hold such a run, so wider cells are not read. */
+const READ_UNDER_REM = 13;
+/* A cell of words under 3rem that cannot hold its content is as good as gone. */
+const GONE_UNDER_REM = 3;
+/* Content may pass its cell by less than the space between two columns (.9rem) before it counts. */
+const PAST_BY = 12;
+/* The runs of words read in one cell, and the rows measured: the columns are shared by every row,
+   the content is not. */
+const MEASURED_RUNS = 12;
 const MEASURED_ROWS = 40;
 /* A narrow list tries its columns again once it is this much wider than when they stopped fitting. */
 const WIDER_BY = 24;
 
 const isPhone = () => typeof window !== 'undefined' && !!window.matchMedia && window.matchMedia(PHONE).matches;
+
+/** True when a run of words in the cell is laid out too narrow to read (the three cases above). */
+function pressedWords(cell) {
+  const walker = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT);
+  const range = document.createRange();
+  let read = 0;
+  for (let node = walker.nextNode(); node && read < MEASURED_RUNS; node = walker.nextNode()) {
+    const letters = node.nodeValue.trim().length;
+    if (letters < VERTICAL.letters || !node.parentElement) continue;
+    read++;
+    range.selectNodeContents(node);
+    const tops = new Set();
+    let widest = 0;
+    for (const r of range.getClientRects()) {
+      if (r.width <= 0 || r.height <= 0) continue;
+      tops.add(Math.round(r.top / 3));
+      if (r.width > widest) widest = r.width;
+    }
+    const lines = tops.size;
+    if (lines < VERTICAL.lines) continue;
+    const em = parseFloat(getComputedStyle(node.parentElement).fontSize) || 16;
+    if (widest < VERTICAL.em * em) return true;
+    if (letters >= PRESSED.letters && lines >= PRESSED.lines && widest < PRESSED.em * em) return true;
+    if (letters <= TALL.letters && lines > TALL.lines) return true;
+  }
+  return false;
+}
 
 /** True when a cell of the drawn list is too narrow for its words, or its content runs past it. */
 function squeezed(list) {
@@ -288,30 +326,31 @@ function squeezed(list) {
       if (cls.contains('listing-open') || cls.contains('list-below')) continue;
       if (!cell.offsetHeight) continue;   // a cell the cut does not draw
       const width = cell.clientWidth;
-      const doors = cls.contains('listing-doors');
-      // Any cell of words under 4rem whose words wrap or pass it: a column pressed to a few letters,
-      // or to nothing, by the columns that size to their content.
-      if (!doors && width < TINY_REM * rem && cell.textContent.trim().length >= 4) {
-        const style = getComputedStyle(cell);
-        const line = parseFloat(style.lineHeight) || parseFloat(style.fontSize) * 1.4;
-        const words = cell.scrollHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
-        if (cell.scrollWidth > width + 1 || words > line * 2.5) return true;
+      const box = cell.getBoundingClientRect();
+      if (cls.contains('listing-doors')) {
+        // The actions stand at their cell's end, so actions wider than the cell pass its START and
+        // lie over the cell before it.
+        const first = cell.firstElementChild;
+        if (first && first.getBoundingClientRect().left < box.left - 1) return true;
+        continue;
       }
-      // Content that cannot break (a state word, a tag, a control) passes the cell's edge. A cell
-      // that cuts its words on purpose (`clip`) and the actions' cell are not read this way.
-      const clips = cls.contains('list-clip-cell') || cls.contains('list-clip');
-      if (!clips && !doors && cell.scrollWidth > width + 1) return true;
-      // A cell that cuts its words still never cuts a state word or a tag: that is read whole or not at all.
-      if (clips && cell.scrollWidth > width + 1) {
-        const mark = cell.querySelector(':scope > .poster-status, :scope > .poster-chip');
-        if (mark && mark.offsetWidth > width) return true;
+      // A cell of words under 3rem that cannot hold what it has, cut or not: a column pressed to a
+      // few letters, or to nothing, by the columns that size to their content.
+      if (width < GONE_UNDER_REM * rem && cell.scrollWidth > width + 1 && cell.textContent.trim().length >= 4) return true;
+      // A cell that cuts its words on purpose (the `clip` option) still never cuts a state word or
+      // a tag: that is read whole or not at all.
+      if (cls.contains('list-clip-cell') || cls.contains('list-clip')) {
+        for (const mark of cell.querySelectorAll(':scope > .poster-status, :scope > .poster-chip')) {
+          if (mark.getBoundingClientRect().right > box.right + 1) return true;
+        }
+      } else if (cell.scrollWidth > width + (cell.nextElementSibling ? PAST_BY : 1)) {
+        // Content that cannot break (a state word, a tag, a control) passes the cell's edge by more
+        // than the space between two columns; the row's last cell has no such space after it.
+        return true;
       }
-      if (!doors && width < NARROW_REM * rem) {
-        const style = getComputedStyle(cell);
-        const line = parseFloat(style.lineHeight) || parseFloat(style.fontSize) * 1.4;
-        const words = cell.scrollHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
-        if (words > line * (NARROW_LINES + 0.5)) return true;
-      }
+      // Words pressed to a few letters a line, or a column pressed to nothing by the columns that
+      // size to their content.
+      if (width < READ_UNDER_REM * rem && pressedWords(cell)) return true;
     }
   }
   return false;

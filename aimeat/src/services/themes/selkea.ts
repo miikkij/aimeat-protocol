@@ -221,16 +221,19 @@ function themeCss(): string {
    name stood against the mark. */
 :root .listing--cols[class*="listing--mark-"] > .listing-row > :first-child { padding-right: 0; }
 :root .listing--cols[class*="listing--mark-"] > .listing-row > :nth-child(2) { padding-left: 14px; }
+/* Narrow, the kind and the state of mark-name-kind-state-doors stand under the name, in its column: they start where the name starts. */
+:root .listing--narrow.listing--cols.listing--mark-name-kind-state-doors > .listing-row > :is(:nth-child(3), :nth-child(4)) { padding-left: 14px; }
 /* The column heads end in ONE line under the whole row, so the list visibly starts under them. The row
    is display: contents, so the line is the row's own ::after: one grid item across every column, as
-   wide as the list and no wider. It takes no height (its margin pulls it over the heads' padding).
+   wide as the list and no wider. It takes no height: its margin pulls it over the head cells' own
+   bottom border, which stays 1.5px and clear, so the rows stand where they stood.
    Until 2026-12-05 each head cell drew its part and reached 4rem past its right edge to cross the
    column gap; with the last head cell hidden, or the heads stacked in one column, that part ran past
    the list and out of the section's box. A list in a tone that is not a grid (a table of counts, a
    history) keeps the cell's own line. */
-:root .listing-row--head > * { padding-bottom: .5rem; }
+:root .listing-row--head > * { padding-bottom: .5rem; border-bottom: 1.5px solid transparent; }
 :root .listing:where(:not(.list--history, .list--tree, .list--switches, .list--counts, .list--entries, .list--log, .list--pages)) > .listing-row--head::after { content: ''; grid-column: 1 / -1; height: 0; margin-top: -1.5px; border-bottom: 1.5px solid var(--text); }
-:root .listing:where(.list--history, .list--tree, .list--switches, .list--counts, .list--entries, .list--log, .list--pages) > .listing-row--head > * { border-bottom: 1.5px solid var(--text); }
+:root .listing:where(.list--history, .list--tree, .list--switches, .list--counts, .list--entries, .list--log, .list--pages) > .listing-row--head > * { border-bottom-color: var(--text); }
 /* A tab is an outlined button; the chosen one stands on the sun. */
 :root .poster-tab { padding: 7px 12px; border: 1.5px solid var(--text); border-radius: var(--shape-corner-control); background: var(--card-bg); color: var(--text); font-weight: 700; text-transform: none; letter-spacing: 0; box-shadow: none; }
 :root .poster-tab:hover, :root .poster-tab.is-on { background: var(--sun); color: var(--on-sun); }
