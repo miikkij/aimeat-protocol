@@ -11,6 +11,9 @@
  * @structure BUILTIN_SKILLS — Array<{ name, skillMd, visibility? }>
  * @usage import { BUILTIN_SKILLS } from '../data/builtin-skills.js';
  * @version-history
+ *   2026-12-05 -- diagnose-a-workflow: the run, versions and history tools, continuing a partial run from its
+ *     failed step (aimeat_workflow_rerun), one run per new row of a workspace workflow, and steps 11 to 13:
+ *     `not-taken`, `waiting-doer` and its reasons, and a workspace workflow's run row and event lines.
  *   2026-11-28 -- aimeat-node-guide: device-authorize takes display_name up to 256 characters and description
  *     up to 25 000 as text, else 400 INVALID_INPUT; the owner's AI reads both as outside words (secaudit2026nov26).
  *   2026-11-27 -- aimeat-node-guide: an operator service covers every account or the named ones, and a
@@ -660,7 +663,7 @@ Check before an installed skill is used for a new task, not only when someone as
     name: 'diagnose-a-workflow',
     skillMd: `---
 name: diagnose-a-workflow
-description: Runbook for diagnosing AIMEAT agent workflows — a run that stalled, a step that timed out, or a schedule that did not fire. Use when the owner reports a workflow or scheduled job misbehaving.
+description: Runbook for diagnosing AIMEAT agent workflows — a run that stalled, a step that timed out or was not taken, a workspace workflow's step that waits for its doer, a run to continue from its failed step, or a schedule that did not fire. Use when the owner reports a workflow or scheduled job misbehaving.
 license: MIT
 metadata:
   audience: owner
@@ -670,7 +673,12 @@ metadata:
 
 ## Steps
 1. **Get the definition:** \`aimeat_workflow_get\` with the workflow id — read the step chain,
-   triggers, and signal conditions.
+   triggers, and signal conditions. Its \`health\` is the trend over the last 20 runs. One run, with
+   each step's state, is \`aimeat_workflow_run_get\`; a run older than the 50 the workflow keeps is one
+   summary line in \`aimeat_workflow_history\`. When it stopped working after a change,
+   \`aimeat_workflow_versions\` says what each save changed, and \`aimeat_workflow_restore\` saves an
+   earlier version again once the owner agrees. A workflow of a workspace takes \`organism_id\` and
+   \`ws\` on every one of these tools.
 2. **Dry-run the signals:** \`aimeat_workflow_run\` with \`mode: "signals-only"\` — evaluates each
    step's signals against current memory WITHOUT dispatching work. A step whose signal never
    becomes true is usually the stall point.
@@ -713,7 +721,14 @@ metadata:
 5. **Retry semantics:** both are flags on the definition and both are off unless the workflow
    sets them — \`resume: true\` re-evaluates steps against reality instead of restart-and-skip,
    and \`skip_done: true\` leaves a step whose output already exists alone. Safe to suggest a
-   retry after fixing the cause.
+   retry after fixing the cause. A run that ended \`partial\` can go on in the same run:
+   \`aimeat_workflow_rerun\` with the step that failed (\`input-red\`, \`output-red\`, \`timed-out\` or
+   \`agent-offline\`) puts that step and the steps after it that did not produce back to pending; the
+   steps that produced keep their result, and the spending limit keeps counting what the run spent.
+   Fix the cause first: a step that fails the same way ends the run \`partial\` again. The run's
+   \`reruns\` lists each time it was continued. \`STEP_NOT_FAILED\` means the step named is not the one
+   that failed (the skipped steps after it follow it), \`RUN_NOT_PARTIAL\` that the run did not end
+   with a failed step.
 6. **A run the node ended itself:** status \`stopped\` means the run stopped at its spending limit
    (\`maxCostUsd\`, US dollars per run): its \`reason\` and \`costCap\` say what the run had spent on
    AI and which ai step did not start. When \`costCap.neededUsd\` is present, the run had not spent
@@ -784,7 +799,31 @@ metadata:
    only while the workflow's owner is a member who may read that row space, and only for the
    organism, workspace and space its \`match\` names. A run an event started shows what arrived in
    its \`vars\` (\`event_on\`, \`event_at\`, \`event_key\` or \`event_row_ids\`), so a run that handled
-   the wrong thing can be told from one that never started.
+   the wrong thing can be told from one that never started. A workspace workflow starts one run per
+   new row, each on its own, with the row in \`event_row_id\`. A row that was already there (sent
+   twice, or a revision restored) starts no second run, and the rows of the workflow's own runs start
+   nothing.
+11. **A step that did not run, and is no fault:** \`not-taken\` means skipped by choice: the step's
+   \`when\` did not hold (its \`whenObserved\` says what it saw), or every step it comes after was not
+   taken. A run whose other steps produced ends \`done\`. \`skipped\` is different: a step before it
+   failed.
+12. **A workspace workflow's step that waits for its doer:** a step of a workflow that belongs to a
+   workspace is done by the member its \`by\` names. State \`waiting-doer\` means that doer may not do
+   it now; the run's other steps go on, and the step starts by itself when the doer may. Its
+   \`waitingDoer.reason\` says why: \`not-allowed\` (the member has not allowed their agent or AI
+   account for this step yet), \`declined\`, \`withdrawn\`, \`expired\` (the consent ran out),
+   \`changed\` (a new published version changed what the step does in the member's name, so the
+   member is asked again), \`not-member\` (the member left the organism), \`nobody\` (nobody holds the
+   role a question names) or \`group-empty\` (no member of the group is an active member who reads the
+   workspace). The workflow's owner is told once per reason. The fix is the member's consent
+   (\`aimeat_workflow_consents\` and \`aimeat_workflow_consent_set\`, by that member's own AI) or a new
+   version that gives the step to someone else, never a new run.
+13. **What the members of a workspace read of a run:** each run of a workspace workflow is a row in
+   the workspace's row space \`workflow-run\` (row id = run id), and \`events\` on the run holds its
+   event lines, oldest first: \`run-started\`, \`step-started\`, \`asked\`, \`escalated\`, \`answered\`,
+   \`produced\`, \`not-taken\`, \`skipped\`, \`failed\`, \`waiting-doer\`, \`doer-ready\`,
+   \`write-refused\` (the workspace refused to write an answer; the note has its reason) and
+   \`run-ended\`. Read them before anything else: they say who did what and where the run stopped.
 
 ## Principles
 - Diagnose before touching: collect the evidence from steps 1-4 and present the likely cause.

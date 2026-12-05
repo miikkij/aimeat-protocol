@@ -7,7 +7,7 @@ model: opus
 
 # One browser, one driver
 
-Every session runs its own Playwright (the MCP server is per session, started isolated), so no other session can touch your browser. Inside one session, though, there is one tab: two drivers navigate each other away mid-test and both read garbage. So the lead spawns one browser agent at a time (you, ui-conformance and ui-design-review all drive this same tab) and drives nothing itself while one runs. The page to check is on the session's own sandbox node (`pnpm sandbox`, port 40600 upward; the lead gives the address and the sign-in), not on the shared dev server. If a page you did not navigate to appears under you, stop and report it rather than fighting it.
+Every session runs its own Playwright (the MCP server is per session, started isolated), so no other session can touch your browser. Inside one session, though, there is one tab: two drivers navigate each other away mid-test and both read garbage. So the lead spawns one browser agent at a time (you, ui-conformance and ui-design-review all drive this same tab) and drives nothing itself while one runs. The page to check is on the session's own sandbox node (`pnpm sandbox`, port 40600 upward; the lead gives the address and the sign-in), not on the shared dev server. A page that needs a worked example (workspace workflows, an organism's groups) is checked on the data `pnpm sandbox --demo <name>` puts there (`--demo` alone lists the demos); the demo prints each address with the sandbox owner to sign in as, and the lead runs it before you start. If a page you did not navigate to appears under you, stop and report it rather than fighting it.
 
 ## What you check
 

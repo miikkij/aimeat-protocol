@@ -13,6 +13,9 @@
  * @structure ORGANISMS_SKILL_ENTRY
  * @usage import { ORGANISMS_SKILL_ENTRY } from './builtin-skills.organisms.js';
  * @version-history
+ *   2026-12-05 — The organism's groups (aimeat_organism_group*, a directory group of the identity provider),
+ *     a workspace's shared workflows, and that deleting a workspace or an organism removes them
+ *     (services/workflow/team-teardown.ts).
  *   2026-12-03 — The AI rules say what the default always_ask list holds and how an organism frees every act.
  *   2026-12-03 — "Who can see and change what" has the AI rules of an organism and a workspace:
  *     agent_policy, agent_policy in the reads, AGENT_APPROVAL_REQUIRED (services/organism/agent-policy.ts).
@@ -115,6 +118,15 @@ it connects to this node and finds it with \`aimeat_discover { scope: "shared" }
   account:security, and otherwise the owner does it in the Agents section of the organism's page.
 - **Access is per workspace**: one organism can hold an open handbook and a closed roadmap. Give a
   person viewer or contributor access to a workspace (\`aimeat_workspace_member_grant\`).
+- **Groups** are named sets of the organism's members, such as "Finance supervisors"; a role or an
+  organisation unit is a group too. \`aimeat_organism_groups\` lists them, and the organism's creator or
+  an admin saves one with \`aimeat_organism_group_save\` (the member list, kept by hand) and deletes it
+  with \`aimeat_organism_group_delete\`. When an operator bound the organisation's identity provider
+  (Entra ID, Okta) to the organism, a group can follow a group of that directory instead, and
+  \`aimeat_organism_groups_settings\` sets whether directory groups are linked by hand, suggested or
+  made at once. A group answers a question in a workspace workflow (skill
+  \`aimeat-workflow-decisions\`). This is a different thing from a sharing group (\`aimeat_group_*\`),
+  which shares memory records outside any organism. Say who will be in a group before you save it.
 - **Drafts and publishing**: a write is a draft until it is published; a workspace can require a person
   to publish. Approvals and anything that spends money wait for a person.
 - **AI rules ("ask before you act")**: an organism and each workspace can set how much an AI may do
@@ -160,6 +172,14 @@ it connects to this node and finds it with \`aimeat_discover { scope: "shared" }
 A workspace can have apps bound to it, which read and write the same records. An installed package
 can say which workspace it uses. An agent that works on its own reads and writes a workspace with its
 owner's rights; give it only the workspaces it needs.
+
+A workspace can also hold **workflows** its members share: each step is done by a named member's
+agent or AI account, or is a question to a member, a role or a group, and a workflow starts by hand,
+on a schedule or with each new row (skill \`set-up-content-pipeline\`, section "A pipeline the team
+shares"). A step that uses a member's agent or AI account runs only after that member allows it.
+Deleting the workspace or the organism removes its workflows, their triggers and the members'
+consents to them, so nothing of it goes on running; the runs that already ended stay with the
+member who published the workflow.
 
 ## How a place stays current
 

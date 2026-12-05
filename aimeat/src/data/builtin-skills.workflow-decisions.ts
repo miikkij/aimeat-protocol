@@ -19,10 +19,16 @@
  *   services/workflow/engine-human.ts (the default timeout, sweepHumanStep, applying an answer and
  *   the provenance rule), services/workflow/lifecycle.ts pendingHumanInputs (the shared walk),
  *   services/workflow/engine-steps.ts askHumanInput (who is told), mcp/workflows.ts and
- *   routes/workflows.ts (the tools and the answer route, byIsHuman).
+ *   routes/workflows.ts (the tools and the answer route, byIsHuman), services/workflow/engine-readiness.ts
+ *   (`when` and `not-taken`), and for a workspace workflow services/workflow/team-doer.ts (askees, the
+ *   waiting-doer reasons, mayAnswer), team-rules.ts (what the save refuses) and team-run.ts (the run row).
  * @structure WORKFLOW_DECISIONS_SKILL_ENTRY
  * @usage import { WORKFLOW_DECISIONS_SKILL_ENTRY } from './builtin-skills.workflow-decisions.js';
  * @version-history
+ *   2026-12-05 — Branching on an answer is a step's `when` (an unchosen branch ends `not-taken`, the run
+ *     ends done), no longer `required_to_function`. Section 5: a question in a workspace workflow (`by`
+ *     as a member, a role or a group, the owner, `work`, `about_key`, `escalate`, who may answer, the run
+ *     row), and section 4 names a question's `waiting-doer` reasons.
  *   2026-10-21 — Section 4: a run is asked about its principal before every step, the one after an
  *     answer included, and ends `refused` with `refusal.stoppedBefore` when that principal is gone or
  *     narrowed (secaudit 2026-10, v64, services/workflow/dispatch-authority.ts).
@@ -37,7 +43,7 @@ export const WORKFLOW_DECISIONS_SKILL_ENTRY: BuiltinSkillEntry = {
   visibility: 'public',
   skillMd: `---
 name: aimeat-workflow-decisions
-description: A workflow step that stops and waits for a person to decide, from both sides. How to put a decision step into a workflow definition (the question, the options, where the answer is written, how long it waits and what happens when nobody answers), and how a person's AI finds what is waiting for them and relays their answer (aimeat_workflow_pending_inputs, aimeat_workflow_answer). Covers who is told, what an agent's answer counts as compared with the person's own, branching on the answer, and why a run that waits for a person is not a stalled run. Use when someone says "ask me before it publishes", "let me approve each one", "what is waiting for me", "approve the draft", or a run sits in waiting-step.
+description: A workflow step that stops and waits for a person to decide, from both sides. How to put a decision step into a workflow definition (the question, the options, where the answer is written, how long it waits and what happens when nobody answers), and how a person's AI finds what is waiting for them and relays their answer (aimeat_workflow_pending_inputs, aimeat_workflow_answer). Covers who is told, what an agent's answer counts as compared with the person's own, branching on the answer with when, a question in a workspace workflow put to a member, a role or a group with escalation, and why a run that waits for a person is not a stalled run. Use when someone says "ask me before it publishes", "let me approve each one", "what is waiting for me", "approve the draft", or a run sits in waiting-step.
 license: MIT
 metadata:
   audience: agent
@@ -86,10 +92,16 @@ question and puts the run on hold until it has an answer.
 - \`answer_to_key\` is the memory key the answer is written to. Every variable in it must be declared
   in the definition's \`vars\`. With it, the step is done when the key holds an answer, and later
   steps read it. The answer record holds \`picks\` (a list), \`pick\` (the first pick), \`other\`, who
-  answered and when. To branch, give the step that should run only on one answer a
-  \`required_to_function\` of \`{ "kind": "deterministic", "op": "json_field", "key":
-  "digest.{week}.decision", "path": "pick", "equals": "publish" }\`; an extension step can also name
-  the key in \`input_from\`.
+  answered and when. An extension step can also name the key in \`input_from\`.
+- **Branch on the answer with \`when\`.** Give the step that runs only on one answer a \`when\`:
+  \`{ "kind": "deterministic", "op": "json_field", "key": "digest.{week}.decision", "path": "pick",
+  "equals": "publish" }\`. The node checks \`when\` when the step's turn comes, before its input. When
+  it does not hold, the step ends \`not-taken\` (skipped by choice), and so does every step whose
+  \`after\` steps were all not taken. This is no failure: a run whose other steps produced ends
+  \`done\`. A step that comes after two branches (\`after: ["publish", "hold"]\`) runs when the branch
+  that was taken produced. Do not branch with \`required_to_function\`: a missing input is a failure,
+  so the branch nobody chose ends \`input-red\` and the run ends \`partial\`. Every variable in \`when\`
+  must be declared in \`vars\`.
 - \`reviews_key\` names the record the person is approving. When the person themselves answers, that
   record is marked as reviewed by a person (editorial control). An agent's answer never marks it.
 - \`timeout_min\` is how long the step waits. Without it, the step waits a day.
@@ -142,7 +154,11 @@ agent that should help finds the questions by reading the list.
 ## 4. A run that waits is not a stalled run
 
 A run whose status is \`waiting-step\`, with a step in \`waiting-human\`, is doing what it should. Do not
-restart it, raise its timeout or change the definition to get it moving. Read the pending list,
+restart it, raise its timeout or change the definition to get it moving. In a workspace workflow
+(section 5), a question can also wait in \`waiting-doer\`: nobody can answer it now. Its
+\`waitingDoer.reason\` says why: \`not-member\` (the member it names left the organism), \`nobody\`
+(nobody holds the role) or \`group-empty\` (no member of the group is an active member who reads the
+workspace). The workflow's owner is told, and the step starts by itself when somebody can answer. Read the pending list,
 remind the person of the question and the deadline, and leave it to them. When the person no longer
 wants the decision, they can cancel the run on the workflows page
 (\`POST /v1/workflows/{id}/runs/{runId}/cancel\`).
@@ -154,6 +170,42 @@ When that agent or app was removed or lost a permission the next step needs, the
 409 \`WORKFLOW_STEP_NOT_WAITING\`), and \`refusal.stoppedBefore\` names the step that did not start. The
 person's answer is kept on the run. Tell the person, and point them to the next steps in skill
 \`diagnose-a-workflow\`, step 6.
+
+## 5. A question in a workspace workflow
+
+A workspace workflow belongs to a workspace of an organism, and its members share it. Each step
+names its doer in \`by\`. A question names one of three: \`{ "owner": "<account>" }\` (one member),
+\`{ "role": "admin" | "member" }\` (whoever holds the role) or \`{ "group": "<group id>" }\` (the
+members of a group of the organism who read the workspace; \`aimeat_organism_groups\` lists the
+groups). An agent step and an ai step always name one member. A personal workflow names no doer.
+
+- **Save, then publish.** Pass \`organism_id\` and \`ws\` to \`aimeat_workflow_save\`: any member who may
+  write in the workspace saves a draft, and the draft runs nothing. A manager of the workspace (or
+  the member the published version names its owner) publishes it with \`aimeat_workflow_publish\`.
+  Every key the workflow names starts with the workspace's own root,
+  \`organism.<organism id>.w.<workspace id>.\`, so \`answer_to_key\` is a record of the workspace.
+- **The owner.** The definition's \`owner\` names the member who answers for the workflow (an account
+  name; the publisher when left out). The owner is told when a step waits for its doer, and may
+  publish the next version.
+- **Three fields for the person.** \`work\` says what kind of work the question is: \`choose\`,
+  \`approve\`, \`answer\` (in words), \`do\` (do something and say it is done) or \`provide\` (a value).
+  The page and the notification word the question by it. \`about_key\` names the record the question
+  is about, which the person sees beside it.
+- **Escalation.** \`escalate: { "after_min": 240, "to": { "role": "admin" } }\`: when nobody answered
+  in \`after_min\` minutes, the question goes to the people \`to\` names as well, once. The people first
+  asked can still answer, and the step's \`timeout_min\` still ends it, so \`after_min\` must be less.
+- **Who is told and who answers.** Each person the question is put to gets it in their own
+  notifications, with a link to the run on the Workflows page. In \`aimeat_workflow_pending_inputs\`
+  such a question has \`organism_id\`, \`ws\` and \`to\` (the members who may answer), and \`work\`,
+  \`about_key\`, \`escalates_at\`, \`escalates_to\` and \`escalated_from\` when they apply. Relay the
+  answer with \`aimeat_workflow_answer\` and the same \`organism_id\` and \`ws\`. Only a member in \`to\` may
+  answer; anybody else gets \`NOT_ASKED\`. The answer is written as a record of the workspace, in the
+  name of the member who answered, under the workspace's own write rules. When the workspace refuses
+  the write, the step fails and the run's event lines say why.
+- **What the members see.** Each run of a workspace workflow is a row of the workspace's row space
+  \`workflow-run\` (row id = run id), and it carries the run's event lines: who started it, what each
+  step produced, whom a question was put to, who answered. Members read it with the workspace row
+  tools, and \`aimeat_workflow_get\`, \`aimeat_workflow_run_get\` with \`organism_id\` and \`ws\` read the run.
 
 ## The rule underneath
 

@@ -33,6 +33,8 @@
  * @structure AGENT_CAPABILITY_SKILL_ENTRY
  * @usage import { AGENT_CAPABILITY_SKILL_ENTRY } from './builtin-skills.agent-capability.js';
  * @version-history
+ *   v1.7.5 — 2026-12-05 — A workspace workflow starts one run per new row (event_row_id), a row sent again
+ *     starts none (row-service.ts replacedRowIds), and the workflow-run rows start nothing.
  *   v1.7.4 — 2026-11-09 — The ctx.changed row.
  *   v1.7.3 — 2026-11-01 — A listed tool's `deliversData`, and the node's proposal from its output (plan D5.5).
  *   v1.7.2 — 2026-10-25 — The newsletter row: ctx.email takes one recipient per call within the hourly allowance (secaudit2026oct22, lead 325).
@@ -224,9 +226,15 @@ fixed time. Its definition has this trigger and an agent step:
 
 - The workflow starts **once for each append call**, whether the call wrote one row or five
   hundred. It starts for an owner only while that owner is a member who may read the space.
+  A workspace workflow (one that belongs to the workspace and that its members share, skill
+  \`set-up-content-pipeline\`) is different: it starts **one run per new row**, each run on its own,
+  at most 100 for one append call. A row that was already there (sent twice, or a revision restored)
+  starts no second run, and the rows the node writes for the workflow's own runs (row space
+  \`workflow-run\`) start nothing.
 - The run receives what arrived as variables, and an agent step gets them with its task as
   \`var.event_organism\`, \`var.event_workspace\`, \`var.event_space\`, \`var.event_count\`,
   \`var.event_row_ids\` (at most 50 ids, and only ids made of letters, digits and \`. _ : @ + = -\`),
+  \`var.event_row_id\` (the one row of a workspace workflow's run; the first row otherwise),
   \`var.event_at\` and \`var.event_folded\`. The event contains ids and a count, never a row's
   content: the agent reads the rows through an app tool.
 - One run of a workflow is live at a time. Without \`coalesce\` an append that arrives during a run

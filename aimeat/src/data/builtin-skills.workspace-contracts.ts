@@ -30,6 +30,9 @@
  * @structure WORKSPACE_CONTRACTS_SKILL_ENTRY
  * @usage import { WORKSPACE_CONTRACTS_SKILL_ENTRY } from './builtin-skills.workspace-contracts.js';
  * @version-history
+ *   v1.1.8 — 2026-12-05 — Section 4: the workspace's two workflow spaces (`workflow`, whose generic publish,
+ *     delete and reopen answer 409 WORKFLOW_SPACE, and `workflow-run`), and a deleted workspace removes its
+ *     workflows (services/workspace/workflow-space.ts, services/workflow/team-teardown.ts).
  *   v1.1.7 — 2026-12-03 — Section 11: the workspace's AI rules (agent_policy) and the held structure
  *     change (AGENT_APPROVAL_REQUIRED, services/organism/agent-policy.ts).
  *   v1.1.6 — 2026-11-21 — Section 11: the organism's own objectives (organism.<id>.meta.manifest, a KPI
@@ -171,6 +174,17 @@ your session holds the permission \`organism:direct\`. Send those spaces back as
 A record is checked against the locked schema and refused when it does not match. A draft is not
 live until it is published; when the space has a publish gate, the publish waits for a person, so
 leave it as a draft.
+
+Two spaces in a workspace belong to its workflows, and a contract does not use them. The record
+space \`workflow\` (namespace \`shared.workflows\`) holds the workspace's workflow definitions: a
+generic publish, delete or reopen of one of its records is refused with 409 \`WORKFLOW_SPACE\`, and
+the message names the workflow tool that does the act whole (\`aimeat_workflow_publish\`,
+\`aimeat_workflow_delete\` or \`aimeat_workflow_save\`, each with \`organism_id\` and \`ws\`). The row
+space \`workflow-run\` holds one row per run, which the node writes, and a new row there starts no
+workflow. When the work in a request space should go through several members in turn, with
+questions and approvals, a workspace workflow may fit better than an agent of your own (skill
+\`set-up-content-pipeline\`, section "A pipeline the team shares"). Deleting the workspace removes its
+workflows too.
 
 ## 5. Be woken by the event, keep a timer as the last resort
 

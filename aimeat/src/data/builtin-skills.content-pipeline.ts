@@ -11,6 +11,8 @@
  * @structure CONTENT_PIPELINE_SKILL_ENTRY
  * @usage import { CONTENT_PIPELINE_SKILL_ENTRY } from './builtin-skills.content-pipeline.js';
  * @version-history
+ *   v1.1.0 -- 2026-12-05 -- Branching the publish on a question with `when`, a pipeline the team shares as a
+ *     workspace workflow (doers, publish, owner, consent), versions with expected_version, run history and rerun.
  *   v1.0.0 -- 2026-10-26 -- Moved from builtin-skills.ts (pure move).
  */
 
@@ -42,11 +44,32 @@ A pipeline = a WORKFLOW definition (chained steps dispatched to agents) + a TRIG
    \`aimeat_workflow_save\` descriptor and the save creates the backing cron; verify with
    \`aimeat_workflow_get\`.
 5. **Deliver to a workspace:** the final step writes via \`aimeat_workspace_write\` (drafts) —
-   publish stays a human decision unless the owner says otherwise.
+   publish stays a human decision unless the owner says otherwise. Put that decision into the
+   workflow as a question step (skill \`aimeat-workflow-decisions\`), and give the publishing step a
+   \`when\` on the answer: the branch the person did not choose ends \`not-taken\`, and the run still
+   ends \`done\`.
+
+## A pipeline the team shares
+
+When the pipeline belongs to a team rather than to one person, make it a workspace workflow: pass
+\`organism_id\` and \`ws\` to \`aimeat_workflow_save\`. Its steps are agent steps, ai steps and
+questions, and each names its doer in \`by\` (\`{ "owner": "<account>" }\`; a question may also name a
+\`role\` or a \`group\`). Every key it reads or writes starts with the workspace's root
+(\`organism.<organism id>.w.<workspace id>.\`). It starts by hand, on a schedule, or with one run per
+new row in a row space of its own workspace. The save is a draft; a manager of the workspace
+publishes it with \`aimeat_workflow_publish\`, and \`owner\` in the definition names the member who
+answers for it. An agent step or an ai step given to another member waits (\`waiting-doer\`) until
+that member allows it with \`aimeat_workflow_consent_set\`. Extension, datapackage and the other
+step kinds that run on one account's own installs stay in a personal workflow.
 
 ## Principles
 - Show the owner the workflow definition BEFORE saving; \`aimeat_workflow_save\` is a write.
-- Start with a manual run, then schedule.
+  Every save keeps the version it replaced: \`aimeat_workflow_versions\` says what each save changed,
+  and \`aimeat_workflow_restore\` saves an earlier one again. Pass \`expected_version\` (the \`version\`
+  \`aimeat_workflow_get\` answered) so a save never overwrites a change somebody made meanwhile.
+- Start with a manual run, then schedule. A workflow keeps its 50 newest runs whole and folds older
+  ones into one summary line each (\`aimeat_workflow_history\`). A run that ended \`partial\` goes on
+  from its failed step with \`aimeat_workflow_rerun\` once the cause is fixed.
 - When steps call the owner's own model (\`action.kind: "ai"\`), set \`maxCostUsd\` on the
   definition: an ai step then starts only when what one attempt is expected to cost fits in what
   is left, so a run that goes wrong stops at a known cost, and says so on the run. A step expected

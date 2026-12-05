@@ -33,6 +33,8 @@
  *     element only once it moves, so a real mouse click reaches the control.
  *   v1.5.3 — 2026-11-28 — aimeat-i18n 1.4.2: JSDoc on its public functions (comments only), which the
  *     node serves as the library reference.
+ *   v1.5.4 — 2026-12-05 — aimeat-dag aiDoc: the workflow step states not-taken and waiting-doer, which the
+ *     canvas styles no class for, and how an app maps them. Docs only; the pack's version is unchanged.
  */
 import type { LibraryPack } from '../library-packs.js';
 
@@ -471,6 +473,10 @@ export const CORTEX_PACKS: LibraryPack[] = [
       'dag.setData({nodes,edges}) re-renders; dag.setNodeState(id, state) animates live runs:',
       '  running/dispatched → incoming edges dash-flow; waiting-human → amber pulse; green → success pop;',
       '  input-red/output-red/timed-out/agent-offline → red; skipped → dimmed.',
+      '  A workflow run has two more step states the canvas has no style for: not-taken (skipped by choice,',
+      '  the step\'s `when` did not hold; no failure) and waiting-doer (a workspace workflow\'s step waits for',
+      '  the member who does it). Pass not-taken as "skipped" and waiting-doer as "waiting-human", or style',
+      '  .ad-state-not-taken and .ad-state-waiting-doer in the app.',
       'dag.fit()/dag.zoomTo(id) — animated camera. Persist dragged positions from onLayoutChange to an app',
       'memory key and pass back as `positions` on mount. Host element must have a height.',
       'Feed a workflow blueprint straight in: GET /v1/workflows/:id/blueprint → nodes/edges (map stepId→id);',

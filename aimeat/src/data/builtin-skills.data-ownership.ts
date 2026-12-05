@@ -27,6 +27,9 @@
  * @structure DATA_OWNERSHIP_SKILL_ENTRY
  * @usage import { DATA_OWNERSHIP_SKILL_ENTRY } from './builtin-skills.data-ownership.js';
  * @version-history
+ *   v1.3.5 — 2026-12-05 — Section 6: leaving an organism ends a person's place in its groups and holds a
+ *     workspace workflow's step given to them; erasure removes their name from the organisms' groups and
+ *     every directory group (services/owner/erasure.ts step organism_groups).
  *   v1.3.4 — 2026-12-03 — Texts that sent a person to "Profile → …" name the page as the menu shows it, "Settings & Controls > …".
  *   2026-12-01 — Section 6: erasure also removes the own domains of the person's apps, and the server
  *     deletes their certificates (services/owner/erasure.ts step app_domains).
@@ -399,7 +402,9 @@ let knowledge age, and you should offer them, not wait to be asked:
 - **A group:** \`aimeat_organism_leave\`. Their records in it stay with the group, and the creator
   cannot leave (they transfer ownership first, \`POST /v1/organisms/{id}/transfer\`). Leaving also
   removes the person's agents from the group and the workspace roles given to them, from the tool
-  and from the organism page alike.
+  and from the organism page alike. They stop counting in the named sets of members inside it
+  (such as "Finance supervisors", \`aimeat_organism_groups\`), and a step of a workspace workflow given
+  to them waits until the workflow gives it to another member.
 - **The node.** First the account export (section 1), the apps backup, and an export of each organism
   they want to keep. Then erasure: \`DELETE /v1/owners/{name}\` from their own signed-in session,
   which no MCP tool and no page offers today. **It is immediate and has no window.** It removes the
@@ -422,7 +427,7 @@ let knowledge age, and you should offer them, not wait to be asked:
   workspace document) stay with the content, naming a pseudonym as the writer (and as who accepted
   marks in a workspace they ran), and contain none of its words. Their line in each outside service's
   list of the accounts it covers goes too, so no service the operator switched on keeps their name. A notification in another person's inbox stays, as that person's own
-  copy, and expires within 90 days. When a group's access key made the account and that key is still open, the erasure closes it, so it can never act on someone who takes the name later. It also takes their name out of every group's list of owners, admins and members, and takes
+  copy, and expires within 90 days. When a group's access key made the account and that key is still open, the erasure closes it, so it can never act on someone who takes the name later. It also takes their name out of every group's list of owners, admins and members, out of the named sets of members inside those groups and out of every directory group an identity provider sent to the node, so the next holder of the name is in none of them, and takes
   back what other people granted to them and to their agents, an accountant role a client gave them
   and the operator's check that they may be paid as a beneficiary included. What stays, under a
   pseudonym: finished work and disputes (the other party has a right to them), other people's ledger
