@@ -12,6 +12,7 @@
  * @structure renderDetail · confirmPanel · checkPanel · stepItem · runsTable · settingsFold
  * @usage import { renderDetail } from './detail.js';
  * @version-history
+ *   v1.20.1 -- 2026-12-05 -- The versions and the folded runs take cuts that stack on a phone (kind-name-who-doors, kind-name-desc): the runs table's cut hides there what these two need, the version number, the restore action and a folded run's result.
  *   v1.20.0 -- 2026-12-05 -- Section 03 Versions: the definition's kept versions with what each changed in words and who saved it, and "Restore this version" on an earlier one; the head says the current version. Settings and the prompt move to 04 and 05 when the section shows.
  *   v1.19.0 -- 2026-12-05 -- The runs section says what the workflow keeps, lists the folded runs as summary lines under "Earlier", and offers the fold when older runs are still stored whole.
  *   v1.18.2 -- 2026-10-20 -- The last-run chip and the run list pass the run to runWord, so a run
@@ -236,13 +237,14 @@ const kindWordOf = (kind) => (kind === 'app' || kind === 'ecosystem' ? c('kind.a
 function versionsTable(ctx, id, list, def) {
   // A step is named as the page names it; a step the current definition no longer has keeps its id.
   const nameOf = (stepId) => { const s = def.steps.find(x => x.id === stepId); return s ? stepTitle(s) : stepId; };
+  // Not the runs table's cut: under 900px that cut hides its second and fourth cell, which here are the version number and the restore.
   return html`
-    <${List} cols="when-state-desc-doors" keepCols>
+    <${List} cols="kind-name-who-doors">
       ${list.map(v => { const who = saverWords(v.savedBy); return html`
         <${Row} key=${v.version}>
-          <${When}>${rel(v.savedAt)}<//>
           <${Cell} meta>${v.current ? runTint('ok', `${c('versionChip', { n: v.version })} · ${c('versionCurrent')}`) : c('versionChip', { n: v.version })}<//>
-          <${Desc}>${changeWords(v.change, nameOf)}${who ? ` · ${c('savedBy', { who })}` : ''}<//>
+          <${Desc}>${changeWords(v.change, nameOf)}<//>
+          <${When}>${rel(v.savedAt)}${who ? ` · ${c('savedBy', { who })}` : ''}<//>
           <${Doors}>${v.current ? null : html`<${Action} small row disabled=${ctx.cancelling} onClick=${() => ctx.handleRestore(id, v.version)}>${c('restoreVersion')}<//>`}<//>
         <//>`; })}
     <//>`;
@@ -251,13 +253,12 @@ function versionsTable(ctx, id, list, def) {
 /** The folded runs: a line each, with no page to open, because the run record is gone. */
 function olderTable(list) {
   return html`
-    <${List} cols="when-state-desc-doors" keepCols>
+    <${List} cols="kind-name-desc">
       ${list.slice(0, 100).map(r => html`
         <${Row} key=${r.runId}>
           <${When}>${day(r.startedAt)}<//>
           <${Cell} meta>${runTint(runTone(r.status), runWord(r.status))}<//>
           <${Desc}>${[c('producedChip', { n: r.green, total: r.steps }), r.ms ? c('tookChip', { took: durationWords(r.ms) }) : '', r.costUsd ? money(r.costUsd) : ''].filter(Boolean).join(' · ')}<//>
-          <${Doors}><//>
         <//>`)}
     <//>`;
 }
