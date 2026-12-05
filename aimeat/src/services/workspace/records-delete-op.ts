@@ -10,6 +10,7 @@
  * @usage
  *   const r = await deleteRecordsBatchOp(deps, caller, { organismId, ws, namespace, ids });
  * @version-history
+ *   2026-12-05 — A workspace workflow's record is refused here and named to the workflow route (workflow-space.ts): deleted here, its installed copy kept running.
  *   2026-11-15 — The workspace write rule (checkOrganismNamespaceAccess, 'write') is asked once per
  *     workspace the keys lie in, as aimeat_workspace_object_delete and DELETE /v1/memory/:key ask it:
  *     a member without the contributor role is refused with CONSENT_REQUIRED (E2E audit M073).
@@ -23,6 +24,7 @@
  *   v1.0.0 — 2026-10-16 — Moved from services/workspace-tool-ops.ts (max-file-lines), no behaviour change.
  */
 import { checkDeleteGuard } from '../write-guards.js';
+import { workflowSpaceRefusal } from './workflow-space.js';
 import { isSameOwner } from '../../utils/gaii.js';
 import { emitChange, emitWorkspaceChange, workspaceOfKey } from '../event-bus.js';
 import { updateOrganismStructure } from '../structure/snapshot.js';
@@ -39,7 +41,11 @@ export const BATCH_DELETE_MAX = 2000;
 
 const rootOf = (organismId: string, ws: string | undefined) => ws ? `organism.${organismId}.w.${ws}` : `organism.${organismId}`;
 
-export interface DeleteRecordsBatchArgs { organismId: string; ws?: string; namespace: string; ids: unknown[] }
+export interface DeleteRecordsBatchArgs {
+    organismId: string; ws?: string; namespace: string; ids: unknown[];
+    /** Set by the workflow service on its own delete of a workflow record (workflow-space.ts). No route or tool sets it. */
+    viaWorkflows?: true;
+}
 
 export interface DeleteRecordsBatchData {
     deleted: Array<{ id: string; keys: number }>;
@@ -66,6 +72,9 @@ export async function deleteRecordsBatchOp(
         return refuse(400, 'INVALID_INPUT', `At most ${BATCH_DELETE_MAX} ids per request`);
     }
     const deny = await denyReason(storage, caller, organismId); if (deny) return deny;
+    // A workspace workflow's record goes with its running copy, through the workflow service.
+    const heldWorkflow = args.viaWorkflows ? null : workflowSpaceRefusal(namespace, 'delete');
+    if (heldWorkflow) return heldWorkflow;
 
     const root = rootOf(organismId, ws);
     const callerId = caller.principal;

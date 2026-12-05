@@ -12,6 +12,7 @@
  * @structure renderForm · basics · varsBlock · stepFold · offerWords · endFold
  * @usage import { renderForm } from './form.js';
  * @version-history
+ *   v1.16.0 — 2026-12-05 — A workspace workflow's form starts with the section "Who does which step" (who.js): the doers left each step's fold, where a person did not find them. The sections are numbered as they show, and the save is "Save the draft".
  *   v1.15.0 — 2026-12-05 — A workspace workflow in the form: it says which workspace the draft goes to, each step has its doer (a member, or a role for a question) with what naming that member asks of them, a question can move on to another member after a number of hours, another member's agent is named by hand, the event trigger is a row space of the workspace, and a save keeps `by`.
  *   v1.14.0 — 2026-12-05 — A save through the form keeps what the form does not draw: a step's `when`, its own output check, an input gate written as a signal, and the definition's maxCostUsd and resume. Before this a save dropped them, which changed what the workflow does.
  *   v1.13.3 — 2026-11-28 — The head's improve prompt and the rail's chat prompt copy under
@@ -62,6 +63,7 @@ import { Note } from '/components/Note.js';
 import { Tinted } from '/components/Figure.js';
 import { agentLabel } from '/js/services/agents.js';
 import { T, teamKindWords } from './team.js';
+import { whoSection } from './who.js';
 
 /** The value of "starts at once" among the steps a step may wait for (never a step id: ids are a-z0-9-). */
 const AT_ONCE = ':at-once';
@@ -77,7 +79,7 @@ export function renderForm(ctx) {
   const title = editing ? c('formEditTitle', { name: f.title || f.id }) : c('formNewTitle');
   const back = { label: editing ? c('backToWorkflow') : c('backTo'), onClick: () => ctx.pickView(editing ? { kind: 'detail', id: f.id } : { kind: 'cover' }) };
   const doors = html`
-    <${Loud} control disabled=${ctx.saving || !f.id.trim() || !f.steps.length} onClick=${() => ctx.handleSave()}>${c('save')}<//>
+    <${Loud} control disabled=${ctx.saving || !f.id.trim() || !f.steps.length} onClick=${() => ctx.handleSave()}>${f.where ? T('saveDraft') : c('save')}<//>
     ${editing ? html`<${Action} small onClick=${() => ctx.copyPrompt('improve-mcp', f.id)}>${t('common.copyForAi')}<//>` : null}
     <${Action} small soft onClick=${() => ctx.pickView(editing ? { kind: 'detail', id: f.id } : { kind: 'cover' })}>${t('profile.cancel')}<//>`;
   const checks = [
@@ -98,17 +100,21 @@ export function renderForm(ctx) {
     { label: c('ratherInChat'), items: [{ key: 'chat', mark: '→', label: t('common.copyForAi'), onClick: () => ctx.copyPrompt(editing ? 'improve-mcp' : 'create-mcp', editing ? f.id : undefined) }] },
   ];
 
+  // The sections are numbered as they show: a workspace workflow starts with who does which step.
+  let shown = 0;
+  const n = () => String(++shown).padStart(2, '0');
   return renderPage(ctx, {
     crumbs: editing ? [{ label: f.title || f.id, onClick: () => ctx.pickView({ kind: 'detail', id: f.id }) }, t('profile.workflows.edit')] : [c('formNewTitle')],
-    title, doors, railGroups, back, desc: c('formDesc'),
+    title, doors, railGroups, back, desc: f.where ? T('formDesc') : c('formDesc'),
     children: html`
-      <${PageSection} id="wp-basics" num="01" title=${c('secBasics')} first>${basics(ctx, f, set, editing)}<//>
-      <${PageSection} id="wp-form-steps" num="02" title=${c('secSteps')} count=${f.steps.length} doors=${html`<${Action} small onClick=${() => ctx.addStep()}>${c('addStep')}<//>`}>
+      ${f.where ? whoSection(ctx, f, n()) : null}
+      <${PageSection} id="wp-basics" num=${n()} title=${c('secBasics')} first=${!f.where}>${basics(ctx, f, set, editing)}<//>
+      <${PageSection} id="wp-form-steps" num=${n()} title=${c('secSteps')} count=${f.steps.length} doors=${html`<${Action} small onClick=${() => ctx.addStep()}>${c('addStep')}<//>`}>
         ${f.steps.map((s, i) => stepFold(ctx, f, s, i))}
         ${!f.steps.length ? html`<${Note} kind="quiet">${c('noStepsYet')}<//>` : null}
       <//>
-      <${FoldSection} clip id="wp-end" num="03" title=${c('secEnd')} sub=${c('endSub')} open=${ctx.folds.end} onToggle=${() => ctx.setFold('end', !ctx.folds.end)}>${endFold(f, set)}<//>
-      <${FoldSection} clip id="wp-llm" num="04" title=${c('secLlm')} sub=${c('llmSub')} open=${ctx.folds.llm} onToggle=${() => ctx.setFold('llm', !ctx.folds.llm)}>
+      <${FoldSection} clip id="wp-end" num=${n()} title=${c('secEnd')} sub=${c('endSub')} open=${ctx.folds.end} onToggle=${() => ctx.setFold('end', !ctx.folds.end)}>${endFold(f, set)}<//>
+      <${FoldSection} clip id="wp-llm" num=${n()} title=${c('secLlm')} sub=${c('llmSub')} open=${ctx.folds.llm} onToggle=${() => ctx.setFold('llm', !ctx.folds.llm)}>
         <${Row} wrap>
           <${Choice} ariaLabel=${c('secLlm')} value=${!!f.llm} options=${YES_NO()} onChange=${(v) => set({ llm: v })} />
           <${HelpTip} term="workflow.llm_checks" label=${c('secLlm')} />
@@ -187,10 +193,8 @@ function stepFold(ctx, f, s, i) {
           <${TextField} id=${'wp-s-id-' + i} code label=${c('fStepId')} value=${s.id} onInput=${v => setStep({ id: v })} placeholder="fetch" />
           <${TextField} id=${'wp-s-desc-' + i} label=${c('fStepDesc')} value=${s.description} onInput=${v => setStep({ description: v })} placeholder=${c('stepDescPlaceholder')} />
         <//>
-        ${f.where ? doerFields(ctx, s, i, setStep) : null}
         ${s.action ? html`<${Field} label=${c('fStepKind')} hint=${c('actionStepHint')} group>${kindWords(s)}${s.action.kind === 'human-input' ? `: ${s.action.question?.prompt || ''}` : ''}<//>`
-        : f.where && s.by?.owner && s.by.owner !== ctx.me ? html`
-        <${TextField} id=${'wp-s-agentname-' + i} code label=${T('fAgentOf', { who: s.by.owner })} hint=${T('fAgentOfHint')} value=${s.agent} onInput=${v => setStep({ agent: v, offer: '' })} placeholder="laskubotti" />` : html`
+        : f.where && s.by?.owner !== ctx.me ? html`<${Note}>${T('agentInWho')}<//>` : html`
         <${Fields} cols=${2}>
           <${Select} id=${'wp-s-agent-' + i} label=${c('fAgent')} value=${s.agent} placeholder=${c('pickAgent')}
             options=${ctx.agents.map(a => [a.name, agentLabel(a)])} onChange=${v => { setStep({ agent: v, offer: '' }); ctx.loadOffers(v); }} />
@@ -222,37 +226,6 @@ function stepFold(ctx, f, s, i) {
           <${Action} small tone="danger" onClick=${() => ctx.removeStep(i)}>${c('removeStep')}<//>
         <//>
       <//>
-    <//>`;
-}
-
-/**
- * Who does a step of a workspace workflow: a member of the organism, or for a question a role. A
- * question may also move on to another member after a time. The words under the choice say what
- * naming that member asks of them.
- */
-function doerFields(ctx, s, i, setStep) {
-  const members = ctx.team?.members?.length ? ctx.team.members : [ctx.me].filter(Boolean);
-  const human = s.action?.kind === 'human-input';
-  const value = s.by?.owner || (s.by?.role ? 'role:' + s.by.role : '');
-  const options = [...members.map(m => [m, m === ctx.me ? T('memberYou', { name: m }) : m]), ...(human ? [['role:admin', T('role.admin')], ['role:member', T('role.member')]] : [])];
-  const pick = (v) => setStep({ by: v.startsWith('role:') ? { role: v.slice(5) } : v ? { owner: v } : null });
-  const esc = human ? s.action.escalate : null;
-  // A question moves on only when a member is named for it; choosing nobody takes the rule away.
-  const setEscalate = (patch) => {
-    const next = { after_min: esc?.after_min || 2880, to: esc?.to || {}, ...patch };
-    const rest = { ...s.action };
-    delete rest.escalate;
-    setStep({ action: next.to?.owner ? { ...rest, escalate: next } : rest });
-  };
-  const hint = human ? T('doerHintHuman') : s.action?.kind === 'ai' ? T('doerHintAi') : T('doerHintAgent');
-  return html`
-    <${Fields} cols=${2}>
-      <${Select} id=${'wp-s-doer-' + i} label=${T('fDoer')} hint=${hint} value=${value} placeholder=${T('pickDoer')} options=${options} onChange=${pick} />
-      ${human ? html`<${Row} wrap gap="medium" align="end">
-        <${Select} id=${'wp-s-esc-' + i} label=${T('fEscalateTo')} value=${esc?.to?.owner || ''} placeholder=${T('noEscalate')}
-          options=${[['', T('noEscalate')], ...members.filter(m => m !== s.by?.owner).map(m => [m, m])]} onChange=${v => setEscalate({ to: v ? { owner: v } : {} })} />
-        ${esc?.to?.owner ? html`<${TextField} type="number" size="short" min="1" label=${T('fEscalateAfter')} value=${Math.round((esc.after_min || 2880) / 60)} onInput=${v => setEscalate({ after_min: Math.max(1, Number(v) || 48) * 60 })} />` : null}
-      <//>` : null}
     <//>`;
 }
 

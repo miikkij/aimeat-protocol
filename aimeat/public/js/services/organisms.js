@@ -13,6 +13,8 @@
  *   `getConfigStrict`, …, in organisms.records.js) through readForWrite (/js/load-state.js), so a
  *   failed read stops the write (docs/pitfalls.md section 84).
  * @version-history
+ *   v1.15.0 — 2026-12-05 — listWorkspaceRows() and getWorkspaceRowStats(): a row space's rows a page
+ *     at a time and its count, for the workspace page's row list (the existing row routes).
  *   v1.14.0 — 2026-11-26 — getWaiting() is removed: its one caller, the Settings overview, draws the
  *     home's waiting list (GET /v1/home/waiting). The route GET /v1/organisms/waiting stays.
  *   v1.13.3 — 2026-10-27 — Re-exports fetchStorageTabUrl, the inert fetch a document's file link opens (secaudit2026oct26).
@@ -346,6 +348,34 @@ export async function getWorkspaceActivity(orgId, wsId) {
     const r = await apiGet(`/v1/organisms/${encodeURIComponent(orgId)}/workspace/activity?ws=${encodeURIComponent(wsId)}`);
     return r?.data || { events: [], total: 0 };
   } catch { return { events: [], total: 0 }; }
+}
+
+/**
+ * One page of a row space's rows, newest first (GET /v1/organisms/:id/workspace/rows/:space).
+ * `cursor` is the previous page's answer and reads the next page; `changedSince` (ISO time) reads
+ * only the rows written or replaced after it. Answers { rows, cursor }, cursor null on the last page.
+ * Throws when the node refuses, so the page can say so instead of showing an empty space.
+ * @param {string} orgId
+ * @param {string} wsId
+ * @param {string} space
+ * @param {{ limit?: number, cursor?: string|null, changedSince?: string }} [opts]
+ * @returns {Promise<{ rows: any[], cursor: string|null }>}
+ */
+export async function listWorkspaceRows(orgId, wsId, space, { limit, cursor, changedSince } = {}) {
+  const q = new URLSearchParams({ ws: wsId });
+  if (limit) q.set('limit', String(limit));
+  if (cursor) q.set('cursor', cursor);
+  if (changedSince) q.set('changed_since', changedSince);
+  const r = await apiGet(`/v1/organisms/${encodeURIComponent(orgId)}/workspace/rows/${encodeURIComponent(space)}?${q}`);
+  return { rows: Array.isArray(r?.data?.rows) ? r.data.rows : [], cursor: r?.data?.cursor || null };
+}
+
+/** What a row space holds without reading a row: { rows, bytes, oldest, newest, lastWriteAt }, or null. */
+export async function getWorkspaceRowStats(orgId, wsId, space) {
+  try {
+    const r = await apiGet(`/v1/organisms/${encodeURIComponent(orgId)}/workspace/rows/${encodeURIComponent(space)}/stats?ws=${encodeURIComponent(wsId)}`);
+    return r?.data?.stats || null;
+  } catch (err) { swallowed('organisms: getWorkspaceRowStats', err); return null; }
 }
 
 /** Read the manifest-driven workspace. Returns null if the workspace has no manifest yet. */

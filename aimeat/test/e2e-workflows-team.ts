@@ -189,6 +189,21 @@ await test('the installed copy changes and goes through its workspace only', asy
     assert(still.body.data.def?.steps?.[0]?.description?.en_US === 'Approve', `the installed definition changed: ${short(still.body.data.def?.steps)}`);
 });
 
+await test('the workspace\'s own publish, delete and reopen leave a workflow\'s record alone and name the workflow route', async () => {
+    // The space's name and its namespace are both taken, as every workspace operation takes them.
+    const pub = await post(A, `/v1/organisms/${orgId}/publish`, { ws, namespace: 'workflow', id: 'toinen' });
+    assert(pub.status === 409 && pub.body.error.code === 'WORKFLOW_SPACE', `the workspace publish took a workflow draft: ${pub.status} ${short(pub.body)}`);
+    assert(/\/v1\/workflows\/\{id\}\/publish/.test(pub.body.error.message), `the refusal names no way on: ${pub.body.error.message}`);
+    const draft = await get(A, `/v1/workflows/toinen?${q()}`);
+    assert(draft.status === 200 && !draft.body.data.installed && !draft.body.data.def, `the draft was installed: ${short(draft.body.data)}`);
+    const del = await post(A, `/v1/organisms/${orgId}/workspace/records/delete`, { ws, namespace: 'shared.workflows', ids: ['hyvaksynta'] });
+    assert(del.status === 409 && del.body.error.code === 'WORKFLOW_SPACE', `the workspace delete took a workflow's record: ${del.status} ${short(del.body)}`);
+    const reopen = await post(A, `/v1/organisms/${orgId}/revert`, { ws, namespace: 'shared.workflows', id: 'hyvaksynta' });
+    assert(reopen.status === 409 && reopen.body.error.code === 'WORKFLOW_SPACE', `the workspace reopen took a workflow's record: ${reopen.status} ${short(reopen.body)}`);
+    const still = await get(B, `/v1/workflows/hyvaksynta?${q()}`);
+    assert(still.status === 200 && !!still.body.data.installed && !!still.body.data.def, `the published workflow changed: ${short(still.body.data)}`);
+});
+
 await test('a workspace workflow names a doer on every step and stays inside its workspace', async () => {
     const base = questionDef(A.name, 'paatos-3');
     const noDoer = { ...base, steps: [{ ...base.steps[0], by: undefined }] };

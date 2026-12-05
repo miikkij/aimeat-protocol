@@ -6,10 +6,15 @@
  *   record-field rendering, multi-part document series parsing/grouping, KPI target formatting +
  *   evaluation, and small display utilities. Extracted from workspace.js to satisfy max-file-lines
  *   with no behaviour change.
- * @structure PRIMARY_FIELD, looksMarkdown, renderFieldVal, seriesParse, groupDocs, kpiTargetText,
- *   kpiMeets, firstLine, shortActor, cap, isMobileView, renderSpaceNotice
+ * @structure PRIMARY_FIELD, recordName, WORKFLOWS_NAMESPACE, isWorkflowsSpace, workflowsHref,
+ *   followInPlace, looksMarkdown, renderFieldVal, seriesParse, groupDocs, kpiTargetText, kpiMeets,
+ *   firstLine, shortActor, cap, isMobileView, renderSpaceNotice
  * @usage import { PRIMARY_FIELD, groupDocs } from '/views/profile/organisms/workspace/helpers.js';
  * @version-history
+ *   v1.4.0 -- 2026-12-05 -- recordName: the one name of a record, document or row, a localized title
+ *     in the page's language (localText), then the id; a localized title drew "[object Object]". The
+ *     workflows space (namespace shared.workflows) and the Workflows page's address live here. A row
+ *     space no longer comes to renderSpaceNotice: it lists its rows (row-space.js).
  *   v1.3.0 — 2026-09-26 — A record field's value is made of library components for a Facts row: an
  *     array one FactLine per item with its bullet, an object the Code block that scrolls (as the
  *     .pj-rec-json box did), Markdown the small reader, plain words as they are; a space whose items
@@ -27,7 +32,8 @@
 import { h } from 'preact';
 import htm from 'htm';
 const html = htm.bind(h);
-import { t } from '/js/i18n.js';
+import { t, localText } from '/js/i18n.js';
+import { openTabAt } from '/views/profile/landing-page.helpers.js';
 import { Markdown } from '/components/Markdown.js';
 import { Card } from '/components/Card.js';
 import { Code } from '/components/Mark.js';
@@ -35,6 +41,55 @@ import { Note } from '/components/Note.js';
 import { FactLine } from '/components/Facts.js';
 
 export const PRIMARY_FIELD = { goal: 'title', plan: 'approach', deliverable: 'title', resource: 'label', decision: 'summary' };
+
+/** The fields a record's or a row's name is read from, after its space's own primary field. */
+const NAME_FIELDS = ['title', 'name', 'label', 'summary', 'subject'];
+
+/**
+ * The name a record, a document or a row is shown by: its space's primary field, then title, name,
+ * label, summary and subject, each a string as it is or a localized object in the page's language
+ * (localText); then the id. Every list, crumb and activity line of the workspace pages names a thing
+ * through this, so a localized title is never drawn as "[object Object]".
+ * @param {Record<string, unknown>|null|undefined} rec
+ * @param {string} [typeName] the space's name, for its primary field (PRIMARY_FIELD)
+ * @param {string[]} [fields] the candidates instead of the default ones
+ * @returns {string}
+ */
+export const recordName = (rec, typeName, fields) => {
+  if (!rec || typeof rec !== 'object') return '';
+  const order = fields || [...(PRIMARY_FIELD[typeName] ? [PRIMARY_FIELD[typeName]] : []), ...NAME_FIELDS];
+  for (const f of order) {
+    const v = rec[f];
+    const s = typeof v === 'number' ? String(v) : localText(v).trim();
+    if (s) return s;
+  }
+  return String(rec.id || rec.rowId || '');
+};
+
+/** The record space that holds a workspace's workflows (the Workflows page declares it). */
+export const WORKFLOWS_NAMESPACE = 'shared.workflows';
+export const isWorkflowsSpace = (ot) => !!ot && ot.namespace === WORKFLOWS_NAMESPACE;
+
+/**
+ * The three spaces the Workflows page declares in a workspace are named by the node, so their
+ * names and what each one holds come from the locale, in the reader's language. A workspace's own
+ * translation of a space name (manifest i18n) still wins where it has one.
+ */
+const WORKFLOW_SPACES = { 'shared.workflows': 'workflows', 'shared.workflow-runs': 'workflowRuns', 'shared.workflow-data': 'workflowData' };
+export const systemSpaceName = (ot) => (ot && WORKFLOW_SPACES[ot.namespace] ? t('organisms.ws.sys.' + WORKFLOW_SPACES[ot.namespace]) : '');
+export const systemSpaceDesc = (ot) => (ot && WORKFLOW_SPACES[ot.namespace] ? t('organisms.ws.sys.' + WORKFLOW_SPACES[ot.namespace] + 'Desc') : '');
+
+/** The Workflows page for this workspace, optionally on one workflow and one of its runs. */
+export const workflowsHref = (orgId, wsId, workflow, run) =>
+  `/v1/profile?tab=workflows&org=${encodeURIComponent(orgId)}&ws=${encodeURIComponent(wsId)}`
+  + (workflow ? `&workflow=${encodeURIComponent(workflow)}` : '') + (run ? `&run=${encodeURIComponent(run)}` : '');
+
+/** A link's click that opens the profile tab in place (openTabAt); a press with a modifier key keeps
+ *  the browser's own handling, a new tab or window. */
+export const followInPlace = (href) => (e) => {
+  if (e && (e.metaKey || e.ctrlKey || e.shiftKey || e.button === 1)) return;
+  if (openTabAt(href) && e) e.preventDefault();
+};
 
 export const looksMarkdown = (s) => /\n/.test(s) || /(^|\s)[-*]\s/.test(s) || /[#`>|]|\[[^\]]+\]\(|\*\*/.test(s);
 
@@ -67,7 +122,7 @@ export const seriesParse = (title) => {
 export const groupDocs = (list) => {
   const map = new Map(); const order = [];
   for (const d of list) {
-    const { base, part } = seriesParse(d.title || d.label || d.id || '');
+    const { base, part } = seriesParse(recordName(d, undefined, ['title', 'label']));
     const k = base.toLowerCase();
     if (!map.has(k)) { map.set(k, { base, parts: [] }); order.push(k); }
     map.get(k).parts.push({ ...d, _part: part });
@@ -111,17 +166,15 @@ export const cap = (s) => (s ? s.charAt(0).toUpperCase() + s.slice(1) : s);
 export const isMobileView = () => window.matchMedia('(max-width: 640px)').matches;
 
 // A declared space whose backing isn't memory — never silently hidden, its tab shows a notice.
-// Two of those backings are supported and keep their content somewhere else on purpose (tasks in
-// the task system, rows in the row store), so each says where to look. Only a backing this build
-// does not implement is told to switch to memory: saying that to a row space would undo the very
-// thing row spaces are for. The space's own name and kind are the page headline and subtitle above
-// this (cover.js), and the section head this used to repeat them in is `display: none` inside an
-// og-page (css/views/organism.css), so it is the notice alone.
+// A task space keeps its content in the task system on purpose, so it says where to look; a row
+// space lists its rows (row-space.js) and does not come here. Only a backing this build does not
+// implement is told to switch to memory: saying that to a row space would undo the very thing row
+// spaces are for. The space's own name and kind are the page headline and subtitle above this
+// (cover.js), and the section head this used to repeat them in is `display: none` inside an og-page
+// (css/views/organism.css), so it is the notice alone.
 export const renderSpaceNotice = (ot) => html`
   <${Card} tone="section" key=${ot.name}>
     <${Note}>${ot.backing === 'tasks'
       ? (t('organisms.spaceTasksBacked') || 'This space points at the task system — its items are tasks, not workspace records. Manage them in the Tasks views.')
-      : ot.backing === 'rows'
-        ? (t('organisms.spaceRowsBacked') || 'This space holds rows the group accumulates. They are appended and never edited, and this page does not list them — they are read with the row tools, which filter and page through them.')
-        : (t('organisms.spaceBackingUnsupported') || 'This space’s backing is not supported, so its content is not shown here. Edit the workspace (manifest) and set this space’s backing to "memory" to restore it — files and knowledge packages attach via Sources or document images instead.')}<//>
+      : (t('organisms.spaceBackingUnsupported') || 'This space’s backing is not supported, so its content is not shown here. Edit the workspace (manifest) and set this space’s backing to "memory" to restore it — files and knowledge packages attach via Sources or document images instead.')}<//>
   <//>`;

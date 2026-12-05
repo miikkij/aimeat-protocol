@@ -205,7 +205,7 @@ export async function publishTeamWorkflow(
 
   let version = rec.latest?.version ?? 0;
   if (rec.draft) {
-    const pub = await publishWorkspaceOp(deps, opsCaller(who, config), { organismId: where.organism, ws: where.ws, namespace: TEAM_WF_NAMESPACE, id });
+    const pub = await publishWorkspaceOp(deps, opsCaller(who, config), { organismId: where.organism, ws: where.ws, namespace: TEAM_WF_NAMESPACE, id, viaWorkflows: true });
     if (!pub.ok) return refuse(pub.status, pub.code, pub.message, pub.details);
     rec = await readTeamRecord(storage, where, id);
     version = rec.latest?.version ?? pub.data.version;
@@ -393,7 +393,7 @@ export async function deleteTeamWorkflow(
     await removeTeamEntry(storage, config.nodeId, where.organism, where.ws, id);
   }
   if (rec.latest || rec.draft) {
-    const del = await deleteRecordsBatchOp(deps, opsCaller(who, config), { organismId: where.organism, ws: where.ws, namespace: TEAM_WF_NAMESPACE, ids: [id] });
+    const del = await deleteRecordsBatchOp(deps, opsCaller(who, config), { organismId: where.organism, ws: where.ws, namespace: TEAM_WF_NAMESPACE, ids: [id], viaWorkflows: true });
     if (!del.ok) return refuse(del.status, del.code, del.message, del.details);
   }
   await clearTeamDraft(storage, config.nodeId, where.organism, where.ws, id);

@@ -30,6 +30,7 @@
  *   const r = await readWorkspaceOp({ storage, config }, caller, { organismId, ws });
  *   if (!r.ok) return fail(r.message);
  * @version-history
+ *   2026-12-05 — A publish and a batch publish refuse a workspace workflow's record and name the workflow route (workflow-space.ts): published here, the record changed and nothing started.
  *   2026-12-03 — A draft write, a publish and a batch publish meet the organism's and the workspace's
  *     agent policy (services/organism/agent-policy.ts): an agent's act the policy holds waits for a
  *     person; the read answers the policy the agent works under (`agent_policy`).
@@ -176,6 +177,7 @@ import { updateOrganismStructure } from '../structure/snapshot.js';
 import { normalizeDocValueImages, scopeDocImagesToWorkspace } from '../doc-images.js';
 import { scopeRecordFilesToWorkspace } from '../record-files.js';
 import { normalizeWriteItems, resolveWriteItem, resolveSpaceNamespace, type ResolvedWriteItem } from './write-items.js';
+import { workflowSpaceRefusal } from './workflow-space.js';
 import { findWorkspaceRecord, writeWorkspaceRecord } from './write.js';
 import { fileDocumentInSection, isRefusal } from './member-changes.js';
 import { writeProvenanceEcho, readProvenanceMany } from '../ai/provenance-result.js';
@@ -687,7 +689,11 @@ export async function writeWorkspaceDraftsOp(
     return { ok: true, data: batch ? { count: written.length, items: written, ...echo } : { ...written[0], ...echo } };
 }
 
-export interface PublishWorkspaceArgs { organismId: string; ws: string; namespace: string; id: string; expectedVersion?: number | null }
+export interface PublishWorkspaceArgs {
+    organismId: string; ws: string; namespace: string; id: string; expectedVersion?: number | null;
+    /** Set by the workflow service on its own publish of a workflow record (workflow-space.ts). No route or tool sets it. */
+    viaWorkflows?: true;
+}
 
 /**
  * Publish a draft: the same publishDraft POST /v1/organisms/:id/publish calls, behind the same
@@ -703,6 +709,9 @@ export async function publishWorkspaceOp(
     const namespace = await resolveSpaceNamespace(storage, organismId, ws, args.namespace);
     const H = createOrganismGate(config, storage);
     const deny = await denyReason(storage, caller, organismId); if (deny) return deny;
+    // A workflow's record is published by the workflow service, which also installs it.
+    const held = args.viaWorkflows ? null : workflowSpaceRefusal(namespace, 'publish', id);
+    if (held) return held;
     const role = await memberRoleOf(storage, caller, organismId);
     if (!role || !canWriteNamespaceRule(role, namespace)) {
         return refuse(403, 'ACCESS_DENIED', 'Admin/creator role required to publish in a meta.* namespace');
@@ -810,6 +819,8 @@ export async function publishRecordsBatchOp(
         return refuse(400, 'INVALID_INPUT', `At most ${BATCH_PUBLISH_MAX} records per request; this one has ${list.length}. Send the rest in a second call.`);
     }
     const deny = await denyReason(storage, caller, organismId); if (deny) return deny;
+    const heldBatch = workflowSpaceRefusal(namespace, 'publish');
+    if (heldBatch) return heldBatch;
     const role = await memberRoleOf(storage, caller, organismId);
     if (!role || !canWriteNamespaceRule(role, namespace)) {
         return refuse(403, 'ACCESS_DENIED', 'Only an admin or whoever created this space can publish here. Ask one of them, or publish somewhere you own.');

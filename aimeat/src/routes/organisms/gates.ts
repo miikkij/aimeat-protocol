@@ -6,6 +6,7 @@
  *   publish-gate + change-guard), revert-to-draft, and human approval resolution. Extracted from
  *   src/routes/organisms.ts to satisfy max-file-lines.
  * @version-history
+ *   v1.12.0 — 2026-12-05 — Publish and revert refuse a workspace workflow's record and name the workflow route (services/workspace/workflow-space.ts).
  *   v1.11.0 — 2026-12-03 — An approval the agent policy filed (services/organism/agent-policy.ts) is
  *     decided by the agent's own person or an organism creator or admin, in person, and never edited.
  *     Publish and reopen meet the agent policy as a publish and a write.
@@ -78,6 +79,7 @@ import { isKeyArchived } from '../../services/archive.js';
 import { updateOrganismStructure } from '../../services/structure/snapshot.js';
 import { canReadWorkspace } from '../../services/workspace/access.js';
 import { readPublishSpace, resolveSpaceNamespace, type UndeclaredSpaceRefusal } from '../../services/workspace/write-items.js';
+import { workflowSpaceRefusal } from '../../services/workspace/workflow-space.js';
 import { roleSatisfies, type OrganismHelpers } from './shared.js';
 import { decideSuggestion, isMemberChangeAction } from '../../services/workspace/suggestions.js';
 import { logger } from '../../utils/logger.js';
@@ -189,6 +191,9 @@ export function registerOrganismGateRoutes(router: Router, config: AimeatConfig,
     }
     // A space's name is taken as well as its namespace, before the role check and the fence read it.
     const namespace = await resolveSpaceNamespace(storage, id, wsId, given);
+    // A workspace workflow's record is published through the workflow route, which also installs it (workflow-space.ts).
+    const heldWorkflow = workflowSpaceRefusal(namespace, 'publish', instance);
+    if (heldWorkflow) { res.status(heldWorkflow.status).json(error(config.nodeId, heldWorkflow.code, heldWorkflow.message)); return; }
     if (!canWriteNamespace(role, namespace)) {
       res.status(403).json(error(config.nodeId, 'ACCESS_DENIED', 'Only an admin or whoever created this space can publish here. Ask one of them, or publish somewhere you own.'));
       return;
@@ -334,6 +339,9 @@ export function registerOrganismGateRoutes(router: Router, config: AimeatConfig,
       return;
     }
     const namespace = await resolveSpaceNamespace(storage, id, wsId, given);
+    // A workspace workflow's record is changed through the workflow routes (workflow-space.ts).
+    const heldWorkflow = workflowSpaceRefusal(namespace, 'reopen', instance);
+    if (heldWorkflow) { res.status(heldWorkflow.status).json(error(config.nodeId, heldWorkflow.code, heldWorkflow.message)); return; }
     if (!canWriteNamespace(role, namespace)) {
       res.status(403).json(error(config.nodeId, 'ACCESS_DENIED', 'Only an admin or whoever created this space can change this. Ask one of them.'));
       return;

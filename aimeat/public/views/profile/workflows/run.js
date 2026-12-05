@@ -9,6 +9,7 @@
  * @structure renderRun
  * @usage import { renderRun } from './run.js';
  * @version-history
+ *   v1.18.0 — 2026-12-05 — A workspace workflow's run shows its flow as the lane diagram, each step with its state in this run.
  *   v1.17.1 — 2026-12-05 — A step's answer is said with the option's label, not its id.
  *   v1.17.0 — 2026-12-05 — A workspace workflow's run: each step says who does it and, when it waits, for whom or why; the question shows only to a member it was put to; sections "What happened" and "Costs" follow the steps, with who reads the run; continue, cancel and run again show to a member who may write in the workspace. The sections are numbered as they show.
  *   v1.16.0 — 2026-12-05 — A run that ended with a failed step has the action "Continue from <step>", and the verdict says what continuing does.
@@ -55,6 +56,7 @@ import { Note } from '/components/Note.js';
 import { WorkflowSteps } from '/components/WorkflowSteps.js';
 import { c, loc, rel, day, durationWords, stepWord, stepTone, runWord, runTone, toneStatus, statusMark, verdictOf, stepTitle, stepAgents, signalWords, renderPage, isRed } from './frame.js';
 import { questionBlock } from './cover.js';
+import { secFlow } from './flow.js';
 import { verdictTone } from './detail.js';
 import { T, doerWords, waitingDoerWhy, waitingHumanWord, secEvents, secCosts } from './team.js';
 
@@ -112,7 +114,8 @@ export function renderRun(ctx, item, runId) {
         ${ctx.pending.filter(p => p.runId === run.runId).map(p => questionBlock(ctx, p, false))}
         ${!ctx.pending.some(p => p.runId === run.runId) ? html`<${Note} kind="loading">${c('questionLoading')}<//>` : null}
       <//>` : null}
-      <${PageSection} id="wp-run-steps" num=${n()} title=${c('secSteps')} count=${`${def.steps.length} · ${c('secRunStepsSub')}`} first=${!mine.length}>
+      ${team ? secFlow(ctx, def, run, n(), !mine.length) : null}
+      <${PageSection} id="wp-run-steps" num=${n()} title=${c('secSteps')} count=${`${def.steps.length} · ${c('secRunStepsSub')}`} first=${!mine.length && !team}>
         <${WorkflowSteps} steps=${def.steps.map((s, i) => {
           const rs = run.steps?.[s.id] || {};
           const r = resolvedOf(s.id);

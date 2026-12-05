@@ -11,9 +11,10 @@
  *   Share, the map and Bring your AI here, each one row that says its state and opens in place).
  *   Pure render functions over the ctx bag the parent Workspace assembles (workspace.js).
  * @structure pagesLink(orgId, wsId, docId) · readmeLead(md) · docsSection(ctx, num) ·
- *   recordsSection(ctx, num) · workspaceSection(ctx, num)
+ *   recordSpacesOf(ctx) · recordsSection(ctx, num) · workspaceSection(ctx, num)
  * @usage import { docsSection, recordsSection, workspaceSection } from './cover-sections.js';
  * @version-history
+ *   v1.2.0 -- 2026-12-05 -- A document and a record are named through recordName (a localized title in the page's language; "newest: [object Object]" was the defect). The workflows space (namespace shared.workflows) is not listed under Records: the row "Workflows" says how many there are and opens the Workflows page; the run log and the workflow data stay listed.
  *   v1.1.0 -- 2026-12-05 -- A workspace that holds workflows has the row "Workflows" among its own parts: how many workflows and runs, and the way to the Workflows page for this workspace.
  *   v1.0.0 -- 2026-11-27 -- Initial: documents first and by title, records one row per space, the
  *     workspace's own parts as rows that say their state (the cover in cover.js draws them).
@@ -38,7 +39,7 @@ import { Note } from '/components/Note.js';
 import { List, Row, Name, Desc, Who, Doors, Group, More } from '/components/List.js';
 import { gotoEvent, ovAddNew } from './overview.js';
 import { renderSpacesAdd, renderShareTab, renderReviewTab } from './panels.js';
-import { shortActor } from './helpers.js';
+import { shortActor, recordName, isWorkflowsSpace, workflowsHref, systemSpaceName } from './helpers.js';
 import { openTabAt } from '/views/profile/landing-page.helpers.js';
 
 const html = htm.bind(h);
@@ -56,7 +57,7 @@ export const pagesLink = (orgId, wsId, docId) =>
 /** The README's first paragraph that is not a heading: the page's description when the manifest has no summary. */
 export const readmeLead = (md) => (String(md || '').split(/\n\s*\n/).map(s => s.trim()).find(s => s && !/^#/.test(s) && !/^[-*|>]/.test(s)) || '').replace(/\s+/g, ' ');
 
-const spaceLabel = (ctx, ot) => ctx.wsT('type.' + ot.name) || ot.name;
+const spaceLabel = (ctx, ot) => ctx.wsT('type.' + ot.name) || systemSpaceName(ot) || ot.name;
 const openSpace = (ctx, ot) => ctx.pickTab('space:' + ot.name);
 const isDocs = (ctx, ot) => orgService.isMemorySpace(ot) && ctx.isDocSpace(ot);
 const newest = (items) => [...items].sort((a, b) => String(b._updatedAt || b._createdAt || '').localeCompare(String(a._updatedAt || a._createdAt || '')));
@@ -77,7 +78,7 @@ function docRows(ctx, ot) {
       <${List} cols="name-who-doors" empty=${t('organisms.ws.docsNone')}>
         ${shown.map(d => html`
           <${Row} key=${d.id}>
-            <${Name} onOpen=${() => openDoc(ctx, ot, d)} tag=${d._draft && !d._published ? html`<${Mark} key="d" tone="sun">${t('organisms.draft')}<//>` : null}>${d.title || d.id}<//>
+            <${Name} onOpen=${() => openDoc(ctx, ot, d)} tag=${d._draft && !d._published ? html`<${Mark} key="d" tone="sun">${t('organisms.draft')}<//>` : null}>${recordName(d, undefined, ['title'])}<//>
             <${Who}>${[shortActor(d._writtenBy), d._updatedAt ? relTime(d._updatedAt) : ''].filter(Boolean).join(' · ')}<//>
             <${Doors}><${Action} small row soft href=${pagesLink(ctx.orgId, ctx.wsId, d.id)} newTab>${t('organisms.ws.openInPages')}<//><//>
           <//>`)}
@@ -122,8 +123,12 @@ function recordWords(ctx, ot) {
   return String(ot.backing || '');
 }
 
+/** The spaces the Records section lists: every space but the document spaces and the workflows
+ *  space, which has its own row "Workflows" under the workspace's parts. */
+export const recordSpacesOf = (ctx) => ctx.allTypes.filter(ot => !isDocs(ctx, ot) && !isWorkflowsSpace(ot));
+
 export function recordsSection(ctx, num) {
-  const spaces = ctx.allTypes.filter(ot => !isDocs(ctx, ot));
+  const spaces = recordSpacesOf(ctx);
   if (!spaces.length) return null;
   const total = spaces.reduce((n, ot) => n + (orgService.isMemorySpace(ot) ? ctx.mergedRecords(ot).length : 0), 0);
   const kind = (ot) => (ot.backing === 'rows' ? t('organisms.ws.kindRows') : ot.backing === 'tasks' ? t('organisms.ws.kindTasks') : null);
@@ -178,7 +183,8 @@ export function workspaceSection(ctx, num) {
   const spaces = (ws.manifest?.objectTypes || []).length;
   // A workspace that holds workflows (the record space the Workflows page declares) says so here,
   // with the way to the page where they are run, allowed and answered.
-  const workflowsOt = (ws.manifest?.objectTypes || []).find(ot => ot.namespace === 'shared.workflows') || null;
+  const workflowsOt = (ws.manifest?.objectTypes || []).find(isWorkflowsSpace) || null;
+  const workflowsAt = workflowsHref(orgId, wsId);
   const eventRow = (e, i) => html`
     <${FoldRow} key=${i} onClick=${() => gotoEvent(ctx, e)} num=${relTime(e.at)}
       who=${html`${shortActor(e.actor)}${e.agent ? html` · ${e.agent}` : null}`}
@@ -195,7 +201,7 @@ export function workspaceSection(ctx, num) {
       ${workflowsOt ? row(ctx, 'workflows', 'ws-workflows', t('organisms.ws.row.workflows'),
         t('organisms.ws.row.workflowsState', { n: ctx.mergedRecords(workflowsOt).length, runs: ws.row_spaces?.['workflow-run']?.rows || 0 }), () => html`
         <${Note} kind="lead">${t('organisms.ws.row.workflowsLead')}<//>
-        <${Actions}><${Action} small onClick=${() => openTabAt(`/v1/profile?tab=workflows&org=${encodeURIComponent(orgId)}&ws=${encodeURIComponent(wsId)}`)}>${t('organisms.ws.row.workflowsOpen')}<//><//>`) : null}
+        <${Actions}><${Action} small onClick=${() => openTabAt(workflowsAt)}>${t('organisms.ws.row.workflowsOpen')}<//><//>`) : null}
       ${row(ctx, 'people', 'ws-people', t('organisms.tabPeople'), peopleWords(ctx), () => html`
         <${ParticipantsPanel} orgId=${orgId} wsId=${wsId} showToast=${showToast} />`)}
       ${row(ctx, 'review', 'ws-review', t('organisms.tabReview'),

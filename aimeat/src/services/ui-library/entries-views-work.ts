@@ -7,6 +7,7 @@
  * @structure WORK_VIEW_ENTRIES
  * @usage import { WORK_VIEW_ENTRIES } from './entries-views-work.js';
  * @version-history
+ *   v1.3.0 — 2026-12-05 — Workflow flow: a workflow as a lane diagram (components/WorkflowFlow.js).
  *   v1.2.1 — 2026-11-15 — EcoAutomation's note names a job's actions, not its doors.
  *   v1.2.0 — 2026-09-27 — The Score chart, Offer map, Offer request, Rating stars, Week rhythm, Job chips,
  *     Workflow steps, Morsel flow, Schedule calendar and Ecosystem automation move here from
@@ -293,6 +294,41 @@ export const WORK_VIEW_ENTRIES: UiEntryWritten[] = [
         ],
         example: { steps: [{ key: 'hours', num: '01', title: 'Collect the hours', sub: 'invoice-drafter', lines: ['First. Takes the month.', { text: 'writes wf/invoice/hours', code: true }], state: { word: 'produced', tone: 'fine' }, notes: ['3 rows seen'] }] },
         note: 'Moved on 2026-09-25 from workflows-poster.css with its class names; on 2026-09-26 it became components/WorkflowSteps.js, which the Workflows page (a workflow and one of its runs) gives its data. On 2026-09-27 it took its own class names (.workflow-steps-step, -num, -body, -line, -line--key, -state), every rule kept.',
+    },
+    {
+        id: 'workflow-flow', name: 'Workflow flow', kind: 'component', status: 'active',
+        summary: 'A workflow as a lane diagram: one lane per doer, stacked top to bottom with a coral uppercase label and a dim line on the left, each step a box in its doer\'s lane (an agent\'s step white in an ink frame, a person\'s step on the sun, a workspace event as an ink block), orthogonal arrows with a bold short word on a paper plate, a dashed arrow for a question that moves on to someone else, alternate lanes on a quiet ground and a legend under it. The component computes the layout from the arrows; on a phone the diagram scrolls sideways.',
+        module: '/components/WorkflowFlow.js', sheet: '/css/components/workflow-flow.css',
+        data: {
+            shape: 'WorkflowFlow({ ariaLabel, lanes, nodes, edges, legend })',
+            fields: {
+                lanes: '[{ id, title, sub }]: one per doer, drawn in this order, the first on top',
+                nodes: '[{ id, lane, kind, title, sub, num, after, beside, state }]: kind event | auto | human; num is the step number before the title; beside names a node whose column this one stands in (the start over the first step)',
+                edges: '[{ from, to, label, dashed }]: the arrows; when absent, each node\'s after gives them',
+                state: '{ word, tone }: a word under the step and its tone on the frame, tone fine | attention | danger | off',
+                legend: '[{ kind, label }]: a swatch and a word per kind',
+            },
+        },
+        useFor: ['Who does what in a workflow, and how the work moves between the doers.'],
+        variants: [
+            { name: 'human', class: 'workflow-flow-box--human', prop: 'nodes[].kind = human', when: 'a question or work for a person' },
+            { name: 'event', class: 'workflow-flow-box--event', prop: 'nodes[].kind = event', when: 'a workspace event: the start or the end' },
+            { name: 'dashed', class: 'workflow-flow-edge--dashed', prop: 'edges[].dashed', when: 'a question that moves on to someone else' },
+            { name: 'state', prop: 'nodes[].state', when: 'a run: how each step went' },
+        ],
+        example: {
+            ariaLabel: 'Invoice workflow',
+            lanes: [{ id: 'ws', title: 'Workspace', sub: 'events' }, { id: 'ai', title: 'Invoice agent', sub: 'AI' }, { id: 'p', title: 'Alice', sub: 'approver' }],
+            nodes: [
+                { id: 'in', lane: 'ws', kind: 'event', title: 'Invoice arrives' },
+                { id: 'read', lane: 'ai', kind: 'auto', num: '1', title: 'Read the invoice', sub: 'invoice-reader' },
+                { id: 'ok', lane: 'p', kind: 'human', num: '2', title: 'Approve the sum' },
+                { id: 'end', lane: 'ws', kind: 'event', title: 'Paid' },
+            ],
+            edges: [{ from: 'in', to: 'read' }, { from: 'read', to: 'ok' }, { from: 'ok', to: 'end', label: 'Approve' }, { from: 'ok', to: 'read', label: 'Return' }],
+            legend: [{ kind: 'event', label: 'Workspace event' }, { kind: 'auto', label: 'Agent' }, { kind: 'human', label: 'Person' }],
+        },
+        note: 'Added on 2026-12-05 for the Workflows page, beside Workflow steps: the same workflow drawn as lanes.',
     },
     {
         id: 'morsel-flow', name: 'Morsel flow', kind: 'component', status: 'active',

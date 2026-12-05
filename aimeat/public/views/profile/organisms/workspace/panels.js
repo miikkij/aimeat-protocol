@@ -10,6 +10,7 @@
  * @structure renderSpacesAdd, renderSettingsPanel, renderShareTab, renderReviewTab, renderActivityTab
  * @usage import { renderSettingsPanel } from '/views/profile/organisms/workspace/panels.js';
  * @version-history
+ *   v2.28.1 -- 2026-12-05 -- A document in the share list and a decision in the recent decisions are named through recordName: a localized title or summary in the page's language, never "[object Object]".
  *   v2.28.0 -- 2026-12-03 -- The autonomy level offers "not set: the organism's level holds".
  *   v2.27.0 -- 2026-12-03 -- The workspace's written rules for its agents under the autonomy level
  *     (workspace.agent_rules), one per line.
@@ -95,6 +96,7 @@ import { fmtDate } from '/views/profile/organisms/helpers.js';
 import { ActivityPanel } from '/views/profile/organisms/activity-panel.js';
 import { TimelineList, TimelineRow } from '/components/Timeline.js';
 import { WorkspaceGenerator } from './generator.js';
+import { recordName } from './helpers.js';
 
 export function renderSpacesAdd(ctx) {
   const { newSpaceName, setNewSpaceName, addSpaceHandler, busy, setShowSpaces } = ctx;
@@ -249,7 +251,7 @@ export function renderShareTab(ctx) {
                             const on = isDocPublic(ot.name, d.id);
                             return html`
                               <${Row} key=${'shd' + d.id}>
-                                <${Cell}><${Check} checked=${on} disabled=${shareBusy} onChange=${(v) => patchShare({ docs: { [`${ot.name}/${d.id}`]: v } })}>${d.title || d.id}<//><//>
+                                <${Cell}><${Check} checked=${on} disabled=${shareBusy} onChange=${(v) => patchShare({ docs: { [`${ot.name}/${d.id}`]: v } })}>${recordName(d, undefined, ['title'])}<//><//>
                                 <${Doors}>${on ? html`
                                   <${AudienceBadge} audience=${shareAudienceOf(share.access, orgId)} />
                                   ${share.until?.[`${ot.name}/${d.id}`] ? html`<${Mark}>${(t('htmlPage.shareEnds') || 'ends {date}').replace('{date}', fmtDate(share.until[`${ot.name}/${d.id}`]))}<//>
@@ -341,7 +343,7 @@ export function renderActivityTab(ctx) {
       <${Card} tone="section">
         <${Group} quiet title=${t('organisms.decisions') || 'Recent decisions'}>
           <${TimelineList}>${ws.decisions.slice(-8).reverse().map((d, i) => html`
-            <${TimelineRow} key=${'dec' + i} category="made" when=${d._createdAt ? fmtDate(d._createdAt) : ''} text=${(String(d.summary || ''))} />
+            <${TimelineRow} key=${'dec' + i} category="made" when=${d._createdAt ? fmtDate(d._createdAt) : ''} text=${recordName(d, undefined, ['summary'])} />
           `)}<//>
         <//>
       <//>` : null}`;

@@ -15,6 +15,12 @@
  * @structure renderWorkspaceView (cover or page) · renderCover · renderPage · renderRail · renderTree
  * @usage import { renderWorkspaceView } from './workspace/cover.js';
  * @version-history
+ *   v2.2.0 -- 2026-12-05 -- The workspace's page explains itself (page-guidance.md): the title's question mark concept.workspace and the start row pageStart.workspace; the three spaces the Workflows page declares are named from the locale.
+ *   v2.1.0 -- 2026-12-05 -- A row space lists its rows, newest first, a page at a time (row-space.js),
+ *     and its head says how many it holds; it showed only a note that this page does not list them.
+ *     The workflows space's head opens the Workflows page instead of "+ Add draft", and the cover's
+ *     Records section leaves that space to the row "Workflows". A document in the tree and the
+ *     workspace in the crumb are named in the page's language (recordName, localText).
  *   v2.0.0 -- 2026-11-27 -- The cover leads with the documents: every document space with its
  *     documents by title, newest first, eight per space then "all N"; a document opens in one press
  *     and has "Open in Pages". The records, row and task spaces follow as one row each (a row space
@@ -68,6 +74,7 @@ import { ParticipantsPanel } from '/views/profile/organisms/participants-panel.j
 import { SourcesPanel } from '/views/profile/organisms/sources-panel.js';
 import { SkillsPanel } from '/views/profile/organisms/skills-panel.js';
 import { SettingsPage } from '/components/SettingsPage.js';
+import { PageStart } from '/components/PageStart.js';
 import { scrollToSection } from '/components/Rail.js';
 import { ContentsTree } from '/components/ContentsTree.js';
 import { FigureStrip } from '/components/FigureStrip.js';
@@ -77,13 +84,14 @@ import { Note } from '/components/Note.js';
 import { Space } from '/components/Layout.js';
 import { SearchLine } from '/components/List.js';
 import { tr } from '/views/profile/organisms/poster-parts.js';
-import { tn, tOr } from '/js/i18n.js';
+import { tn, tOr, localText } from '/js/i18n.js';
 import { renderWsSearchResults, renderObjectives } from './overview.js';
 import { renderSettingsPanel, renderShareTab, renderReviewTab, renderActivityTab } from './panels.js';
-import { renderSpaceNotice, shortActor } from './helpers.js';
+import { renderSpaceNotice, shortActor, recordName, isWorkflowsSpace, workflowsHref, followInPlace, systemSpaceName } from './helpers.js';
 import { renderDocSpace } from './doc-space.js';
 import { renderRecordSpace } from './record-space.js';
-import { docsSection, recordsSection, workspaceSection, readmeLead } from './cover-sections.js';
+import { RowSpace } from './row-space.js';
+import { docsSection, recordsSection, recordSpacesOf, workspaceSection, readmeLead } from './cover-sections.js';
 
 /* The panels that are pages of their own: id, label, and the count shown after the label. */
 const PANELS = (ctx) => [
@@ -96,7 +104,7 @@ const PANELS = (ctx) => [
 
 const stacked = (ctx) => ctx.groups.filter(g => g.kind === 'stacked');
 const unseenTotal = (ctx) => ctx.allTypes.reduce((n, ot) => n + ctx.unseenOf('space:' + ot.name), 0);
-const spaceLabel = (ctx, ot) => ctx.wsT('type.' + ot.name) || ot.name;
+const spaceLabel = (ctx, ot) => ctx.wsT('type.' + ot.name) || systemSpaceName(ot) || ot.name;
 const openSpace = (ctx, ot) => ctx.pickTab('space:' + ot.name);
 const newWords = (n) => (tr('organisms.ws.newChip', '{n} new for you')).replace('{n}', String(n));
 const newChip = (n) => n > 0 ? html`<${Mark} tone="sun">${newWords(n)}<//>` : null;
@@ -125,7 +133,7 @@ function renderTree(ctx, current) {
       key: ot.name, label: spaceLabel(ctx, ot), on: current === id, onClick: () => openSpace(ctx, ot), fresh: unseenOf(id),
       count: docs ? docs.length : (orgService.isMemorySpace(ot) ? new Set([...ctx.draftsFor(ot.name), ...ctx.objectsFor(ot.name)].map(d => d.id)).size : '·'),
       children: docs ? docs.slice(0, MAX).map(d => ({
-        key: d.id, label: d.title || d.id, draft: !!d._draft, on: ctx.activeDoc?.type === ot.name && ctx.activeDoc.page?.id === d.id,
+        key: d.id, label: recordName(d, undefined, ['title']), draft: !!d._draft, on: ctx.activeDoc?.type === ot.name && ctx.activeDoc.page?.id === d.id,
         onClick: () => { setActiveDoc({ type: ot.name, mode: 'view', page: { id: d.id } }); openSpace(ctx, ot); },
       })) : null,
       more: docs && docs.length > MAX ? { label: (tr('organisms.ws.more', '… {n} more')).replace('{n}', String(docs.length - MAX)), onClick: () => openSpace(ctx, ot) } : null,
@@ -146,7 +154,7 @@ function renderTree(ctx, current) {
 /* ── The crumb every view shares, as steps for the library's Crumb ─────────────────────────── */
 function crumb(ctx, last) {
   const { onBack, onBackToList, org, wsName, ws, pickTab, guardWsDirty, setShowSettings } = ctx;
-  const name = wsName || ws?.manifest?.name || '…';
+  const name = wsName || localText(ws?.manifest?.name) || '…';
   const home = () => guardWsDirty(() => { setShowSettings(false); pickTab('overview'); });
   return [
     { label: tr('organisms.title', 'Organisms'), onClick: onBackToList || onBack },
@@ -167,6 +175,10 @@ function renderCover(ctx) {
   const recordSpaces = allTypes.filter(ot => orgService.isMemorySpace(ot) && !isDocSpace(ot));
   const docs = docSpaces.reduce((n, ot) => n + ctx.mergedDocs(ot).length, 0);
   const records = recordSpaces.reduce((n, ot) => n + ctx.mergedRecords(ot).length, 0);
+  // The Records section lists every space but the documents and the workflows (cover-sections.js);
+  // its count in the rail is the section's own.
+  const listedRecords = recordSpacesOf(ctx);
+  const listedCount = listedRecords.reduce((n, ot) => n + (orgService.isMemorySpace(ot) ? ctx.mergedRecords(ot).length : 0), 0);
   const unseen = unseenTotal(ctx);
   const newSpaces = allTypes.filter(ot => unseenOf('space:' + ot.name) > 0).map(ot => spaceLabel(ctx, ot));
   const last = wsEvents[0] || null;
@@ -176,7 +188,7 @@ function renderCover(ctx) {
   // own parts (cover-sections.js). Each is numbered as it is drawn.
   const parts = [
     { id: 'ws-docs', label: tr('organisms.ws.docsTitle', 'Documents'), count: docs, draw: (n) => docsSection(ctx, n) },
-    allTypes.some(ot => !memDocs(ot)) ? { id: 'ws-records', label: tr('organisms.groupRecords', 'Records'), count: records, draw: (n) => recordsSection(ctx, n) } : null,
+    listedRecords.length ? { id: 'ws-records', label: tr('organisms.groupRecords', 'Records'), count: listedCount, draw: (n) => recordsSection(ctx, n) } : null,
     { id: 'ws-workspace', label: tr('organisms.groupRelated', 'Workspace'), count: '→', draw: (n) => workspaceSection(ctx, n) },
   ].filter(Boolean).map((s, i) => ({ ...s, num: String(i + 1).padStart(2, '0') }));
   const sectionItems = parts.map(({ id, num, label, count }) => ({ key: id, section: id, href: '#' + id, mark: num, label, count }));
@@ -215,6 +227,7 @@ function renderCover(ctx) {
   const status = ws.manifest?.status || 'active';
   return html`
     <${SettingsPage} crumb=${crumb(ctx, null)} title=${wsDisplayName(ctx.org, ctx.wsId, ws.manifest?.name) || ctx.wsName || orgName(ctx.org)}
+      help="concept.workspace" start=${html`<${PageStart} id="workspace" vars=${{ ws: wsDisplayName(ctx.org, ctx.wsId, ws.manifest?.name) || ctx.wsName || '' }} />`}
       marks=${[
         status !== 'active' ? { kind: 'status', tone: 'off', label: tOr(`organisms.ws.status.${status}`, status) } : null,
         ws.manifest?.updatedAt ? { label: `${tr('organisms.lastSaved', 'Last saved')} ${fmtDate(ws.manifest.updatedAt)}` } : null,
@@ -276,14 +289,24 @@ export function renderWorkspaceView(ctx) {
       : ot.backing === 'rows' ? tr('organisms.ws.kindRows', 'row space')
       : ot.backing === 'tasks' ? tr('organisms.ws.kindTasks', 'task space')
       : String(ot.backing);
-    const sub = html`<span>${kind}</span><span>${memory ? n : '·'}</span>${u > 0 ? newChip(u) : null}`;
-    const doors = !memory ? null : docMode ? html`
+    // A row space's count is the workspace read's row_spaces, the same aggregate its stats route answers.
+    const rowCount = ot.backing === 'rows' ? (ws.row_spaces?.[ot.name]?.rows ?? null) : null;
+    const sub = html`<span>${kind}</span><span>${memory ? n : rowCount !== null ? rowCount : '·'}</span>${u > 0 ? newChip(u) : null}`;
+    // The workflows space is edited on the Workflows page, never in the generic record form.
+    const wfHref = isWorkflowsSpace(ot) ? workflowsHref(ctx.orgId, ctx.wsId) : null;
+    const doors = !memory ? null : wfHref ? html`
+        <${Action} small href=${wfHref} onClick=${followInPlace(wfHref)}>${tOr('organisms.ws.openInWorkflows', 'Open in Workflows')}<//>`
+      : docMode ? html`
         <${Action} small soft onClick=${() => addSection(ot.name, null)}>${'+ '}${tr('organisms.section', 'Section')}<//>
         <${Action} small onClick=${() => setActiveDoc({ type: ot.name, mode: 'edit', page: { id: '', title: '', markdown: '' } })}>${'+ '}${tr('organisms.newPage', 'New document')}<//>
         <${Action} small onClick=${() => setActiveDoc({ type: ot.name, mode: 'edit', page: { id: '', title: '', html: '' } })}>${'+ '}${tr('htmlPage.newPage', 'HTML page')}<//>`
       : (ot.append ? null : html`<${Action} small onClick=${() => startAdd(ot)}>${'+ '}${tr('organisms.addDraft', 'Add draft')}<//>`);
     return renderPage(ctx, { id: activeTab, last: spaceLabel(ctx, ot), title: spaceLabel(ctx, ot), sub, doors, desc: ctx.spaceDesc(ot) || null,
-      children: !memory ? renderSpaceNotice(ot) : (docMode ? renderDocSpace(ctx, ot) : renderRecordSpace(ctx, ot)) });
+      children: !memory
+        ? (ot.backing === 'rows'
+          ? html`<${RowSpace} key=${ot.name} orgId=${ctx.orgId} wsId=${ctx.wsId} ot=${ot} wsT=${ctx.wsT} />`
+          : renderSpaceNotice(ot))
+        : (docMode ? renderDocSpace(ctx, ot) : renderRecordSpace(ctx, ot)) });
   }
   const panel = PANELS(ctx).find(([id]) => id === activeTab);
   if (activeTab === 'activity') {

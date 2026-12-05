@@ -4,18 +4,22 @@
  * SPDX-License-Identifier: MIT
  * @description The workspace half of the workflow routes. A request on /v1/workflows that names a
  *   workspace (`?organism=<id>&ws=<id>`) is about that workspace's workflow. For the routes that
- *   work on an installed workflow (its runs, its history, a run's steps) the `target` middleware
- *   finds the member whose engine keyspace holds it and checks what the caller is in the workspace;
- *   the route then runs its one implementation against that holder. The definition itself has its
+ *   work on an installed workflow (its runs, its history, a run's steps) the handler calls `enter`
+ *   with the workspace it read from the request: `enter` finds the member whose engine keyspace
+ *   holds the workflow and checks what the caller is in the workspace, and the route then runs its
+ *   one implementation against that holder. The handler reads the workspace itself, so the
+ *   parameter measurement (check:field-reach) sees that the route reads `ws`. The definition itself has its
  *   own handlers here, because a workspace workflow is drafted and published as a workspace record
  *   (services/workflow/team-store.ts) and a personal one is saved to the owner's memory.
- * @structure teamTargetOf · teamWorkflowRoutes → { whereOf, target, list, get, save, publish, remove, restore }
- * @usage const team = teamWorkflowRoutes(config, storage, scheduler, callerOf); router.get(path, requireAuth(), team.target('read'), handler)
+ * @structure teamTargetOf · teamWorkflowRoutes → { whereOf, enter, list, get, save, publish, remove, restore }
+ * @usage const team = teamWorkflowRoutes(config, storage, scheduler, callerOf);
+ *   router.get(path, requireAuth(), async (req, res) => { if (!(await team.enter(req, res, team.whereOf(req), 'read'))) return; … })
  * @version-history
+ *   v1.2.0 -- 2026-12-05 -- `enter` replaces the `target` middleware: the handler reads the workspace and passes it in.
  *   v1.1.0 -- 2026-12-05 -- The target, the consent list and a consent decision are service functions (services/workflow/team-ops.ts) the MCP tools call too; the routes for the caller's workspaces, consents and one consent; a read answers who does each step; a draft save refuses expected_version; the two workspace ids are read with teamWhereOf.
  *   v1.0.0 -- 2026-12-05 -- Initial.
  */
-import type { Request, Response, NextFunction, RequestHandler } from 'express';
+import type { Request, Response } from 'express';
 import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
 import type { Scheduler } from '../services/scheduler.js';
@@ -40,7 +44,7 @@ import {
 
 const targets = new WeakMap<Request, TeamTarget>();
 
-/** Set by `target` when the request names a workspace; undefined for a personal workflow. */
+/** Set by `enter` when the request names a workspace; undefined for a personal workflow. */
 export const teamTargetOf = (req: Request): TeamTarget | undefined => targets.get(req);
 
 export function teamWorkflowRoutes(config: AimeatConfig, storage: Storage, scheduler: Scheduler, callerOf: (req: Request) => WorkflowCaller) {
@@ -60,14 +64,13 @@ export function teamWorkflowRoutes(config: AimeatConfig, storage: Storage, sched
    * workspace write rule, `manage` a manager of the workspace. A request that names no workspace
    * passes untouched and stays a personal workflow's.
    */
-  const target = (mode: 'read' | 'write' | 'manage'): RequestHandler => async (req: Request, res: Response, next: NextFunction) => {
-    const where = whereOf(req);
-    if (where === null) { next(); return; }
-    if (where === 'invalid') { invalidWhere(res); return; }
+  const enter = async (req: Request, res: Response, where: TeamWhere | null | 'invalid', mode: 'read' | 'write' | 'manage'): Promise<boolean> => {
+    if (where === null) return true;
+    if (where === 'invalid') { invalidWhere(res); return false; }
     const out = await resolveTeamTarget(deps, whoOf(req), where, req.params.id as string, mode);
-    if (!out.ok) { refused(res, out); return; }
+    if (!out.ok) { refused(res, out); return false; }
     targets.set(req, out.target);
-    next();
+    return true;
   };
 
   const afterInstall = (by: string) => async (def: WorkflowDef, holderGhii: string): Promise<void> => {
@@ -199,5 +202,5 @@ export function teamWorkflowRoutes(config: AimeatConfig, storage: Storage, sched
     res.json(success(config.nodeId, out.data));
   };
 
-  return { whereOf, invalidWhere, target, list, get, save, publish, remove, restore, query, consents, consent, workspaces };
+  return { whereOf, invalidWhere, enter, list, get, save, publish, remove, restore, query, consents, consent, workspaces };
 }

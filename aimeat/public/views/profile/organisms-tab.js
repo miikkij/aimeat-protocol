@@ -19,6 +19,7 @@
  *   import OrganismsTab from '/views/profile/organisms-tab.js';
  *   <OrganismsTab session={session} showToast={showToast} onStats={onStats} />
  * @version-history
+ *   v2.43.0 -- 2026-12-05 -- A link from another page can open a workspace on one of its spaces (session key aimeat.ws.openSpace, read once).
  *   v2.42.2 -- 2026-11-27 -- An organism's counts (workspaces, members, agents) draw the folder,
  *     people and agent Glyph marks instead of emoji; Import says its word alone.
  *   v2.42.1 -- 2026-11-27 -- A shared place's menu says its actions in words; each carried an emoji.
@@ -185,7 +186,15 @@ export default function OrganismsTab({ session, showToast, onStats }) {
   const [openWs, setOpenWs] = useState(() => { try { return sessionStorage.getItem('aimeat.ws.openWs') || null; } catch { return null; } });
   // Transient deep-link target from the organism mindmap: open this space's tab on first render of the
   // workspace. In-memory only (not persisted) — an F5 lands on the workspace overview, not a stale tab.
-  const [openSpace, setOpenSpace] = useState(null);
+  // A link from another page may name one space of the workspace to open (gotoWorkspaceSpace in
+  // landing-page.helpers.js). It is read once and removed, so a later visit opens the overview.
+  const [openSpace, setOpenSpace] = useState(() => {
+    try {
+      const s = sessionStorage.getItem('aimeat.ws.openSpace');
+      if (s) sessionStorage.removeItem('aimeat.ws.openSpace');
+      return s || null;
+    } catch (err) { swallowed('organisms-tab: openSpace', err); return null; }
+  });
   const [creating, setCreating] = useState(false);
   const [showCreate, setShowCreate] = useState(false);
   // List ordering: 'custom' (drag-and-drop, persisted) | 'name' | 'newest'. Persisted together with

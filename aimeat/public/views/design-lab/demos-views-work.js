@@ -7,6 +7,7 @@
  * @structure WORK_VIEW_DEMOS — { [id]: { variants: [{ name, render() }] } }
  * @usage import { WORK_VIEW_DEMOS } from './demos-views-work.js';
  * @version-history
+ *   v1.2.0 — 2026-12-05 — The demo of workflow-flow, the lane diagram.
  *   v1.1.0 — 2026-09-27 — The work views' demos, each calling its component with data: the task graph, the
  *     series bars, the peek, the plan steps, the run view and the step strip (new), and the schedule
  *     calendar, week rhythm, job chips, workflow steps, ecosystem automation, score chart, morsel flow,
@@ -35,6 +36,7 @@ import { ScheduleCalendar } from '/components/ScheduleCalendar.js';
 import { WeekRhythm } from '/components/WeekRhythm.js';
 import { JobChips } from '/components/JobChips.js';
 import { WorkflowSteps } from '/components/WorkflowSteps.js';
+import { WorkflowFlow } from '/components/WorkflowFlow.js';
 import { FlowCard, FlowStep, StatusTimeline, StatusStep, RunLog } from '/components/EcoAutomation.js';
 import { ScoreChart } from '/components/ScoreChart.js';
 import { MorselFlow, MorselPace } from '/components/MorselFlow.js';
@@ -257,6 +259,26 @@ export const WORK_VIEW_DEMOS = {
       { key: 'b', num: '02', title: 'Draft an invoice', sub: 'invoice-drafter', lines: ['Gives a draft.'], state: { word: 'waiting', tone: 'attention' }, notes: ['queued 09:12'] },
       { key: 'c', num: '03', title: LONG, sub: 'bot', lines: [{ text: 'writes wf/invoice/a-memory-key-long-enough-to-break-anywhere-on-a-phone', code: true }], state: { word: 'failed', tone: 'danger' }, notes: ['no key for the mail server'] },
     ]} />`) },
+  ] },
+  'workflow-flow': { variants: [
+    { name: 'a workflow in lanes', render: () => root(html`<${WorkflowFlow} ariaLabel="Invoice workflow"
+      lanes=${[{ id: 'ws', title: 'Workspace', sub: 'events' }, { id: 'ai', title: 'Invoice agent', sub: 'AI' }, { id: 'p', title: 'Alice', sub: 'approver' }, { id: 'q', title: 'Bob', sub: 'deputy' }]}
+      nodes=${[
+        { id: 'in', lane: 'ws', kind: 'event', title: 'Invoice arrives' },
+        { id: 'read', lane: 'ai', kind: 'auto', num: '1', title: 'Read the invoice', sub: 'invoice-reader' },
+        { id: 'ok', lane: 'p', kind: 'human', num: '2', title: 'Approve the sum' },
+        { id: 'dep', lane: 'q', kind: 'human', num: '2b', title: 'Approve when Alice is away' },
+        { id: 'end', lane: 'ws', kind: 'event', title: 'Paid' },
+      ]}
+      edges=${[{ from: 'in', to: 'read' }, { from: 'read', to: 'ok' }, { from: 'ok', to: 'dep', dashed: true }, { from: 'ok', to: 'end', label: 'Approve' }, { from: 'ok', to: 'read', label: 'Return' }]}
+      legend=${[{ kind: 'event', label: 'Workspace event' }, { kind: 'auto', label: 'Agent' }, { kind: 'human', label: 'Person' }]} />`) },
+    { name: 'a run with states', render: () => root(html`<${WorkflowFlow} ariaLabel="Invoice run"
+      lanes=${[{ id: 'ai', title: 'Invoice agent' }, { id: 'p', title: 'Alice' }]}
+      nodes=${[
+        { id: 'a', lane: 'ai', kind: 'auto', num: '1', title: 'Read the invoice', state: { word: 'produced', tone: 'fine' } },
+        { id: 'b', lane: 'ai', kind: 'auto', num: '2', title: LONG, after: ['a'], state: { word: 'failed', tone: 'danger' } },
+        { id: 'c', lane: 'p', kind: 'human', num: '3', title: 'Approve', after: ['a'], state: { word: 'waiting', tone: 'attention' } },
+      ]} />`) },
   ] },
   'eco-automation': { variants: [
     { name: 'the flow card', render: () => root(html`<${FlowCard} save=${html`<${Loud} control onClick=${noop}>Save automation<//>`}>

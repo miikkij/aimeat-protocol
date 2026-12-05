@@ -10,6 +10,7 @@
  * @structure renderDocSpace
  * @usage import { renderDocSpace } from '/views/profile/organisms/workspace/doc-space.js';
  * @version-history
+ *   v1.13.2 -- 2026-12-05 -- A document in the tree and in the delete question is named through recordName (a localized title in the page's language).
  *   v1.13.1 -- 2026-11-27 -- "Select a document" drops its page emoji; the quiet line stands alone.
  *   v1.13.0 -- 2026-10-16 -- An HTML page (a document with `html`) opens in its frame (HtmlPageView) and
  *     is edited as HTML (HtmlPageEditor); opening a Markdown page records the day it was opened.
@@ -51,7 +52,7 @@ import { DocumentView, DocumentEditor } from '/views/profile/organisms/document.
 import { HtmlPageView, HtmlPageEditor } from '/views/profile/organisms/html-page.js';
 import * as htmlPages from '/js/services/html-pages.js';
 import { WorkspaceComments } from '/views/profile/organisms/workspace-comments.js';
-import { groupDocs } from './helpers.js';
+import { groupDocs, recordName } from './helpers.js';
 
 // A document-space: left index (section tree + documents, with an Unsorted group) + a main
 // area showing the active document (view/edit). Sections nest via parentId; documents are
@@ -79,7 +80,7 @@ export function renderDocSpace(ctx, ot) {
 
   // The tree as data for the library's DocTree: a document, or a multi-part series collapsed under
   // one row (see groupDocs). A series opens by itself while one of its parts is the open document.
-  const docItem = (d) => ({ kind: 'doc', id: d.id, title: d.title || d.id, draft: !!d._draft, colour: itemColor(ot.name, d.id) || null, active: isActive(d) });
+  const docItem = (d) => ({ kind: 'doc', id: d.id, title: recordName(d, undefined, ['title']), draft: !!d._draft, colour: itemColor(ot.name, d.id) || null, active: isActive(d) });
   const itemsOf = (list) => groupDocs(list).map((g) => {
     if (g.single) return docItem(g.single);
     const key = ot.name + ':' + g.base;
@@ -112,7 +113,7 @@ export function renderDocSpace(ctx, ot) {
       }}
       onDocColour=${(id, c) => setItemColor(ot.name, id, c)}
       onArchive=${(id) => setRecordArchived(ot, id, !showArchived)}
-      onDelete=${(id) => removeObject(ot.namespace, id, docOf(id).title || id)}
+      onDelete=${(id) => removeObject(ot.namespace, id, recordName(docOf(id), undefined, ['title']) || id)}
       onSeries=${(key, open) => setExpandedSeries(s => ({ ...s, [key]: open }))}
       onSectionColour=${(secId, c) => setSectionColor(ot.name, secId, c)}
       onRename=${(secId) => setEditingSec(secId)}

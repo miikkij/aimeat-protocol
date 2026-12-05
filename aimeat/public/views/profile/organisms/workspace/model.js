@@ -11,6 +11,7 @@
  * @structure buildBreadcrumb, buildWorkspaceModel
  * @usage import { buildWorkspaceModel } from '/views/profile/organisms/workspace/model.js';
  * @version-history
+ *   v1.6.2 -- 2026-12-05 -- instanceTitle names a record through recordName (helpers.js): a localized title in the page's language, never "[object Object]".
  *   v1.6.1 -- 2026-11-27 -- The agent menu says its actions in words; each carried an emoji.
  *   v1.6.0 -- 2026-11-27 -- The document spaces' group comes before the records' group, so the tree and
  *     a space page's rail list documents first, as the cover does.
@@ -26,9 +27,9 @@
  *       is not a loss: it only fired when navigator.clipboard rejected, exactly the case the shared
  *       helper handles by falling back to execCommand and succeeding.
  */
-import { t } from '/js/i18n.js';
+import { t, localText } from '/js/i18n.js';
 import * as orgService from '/js/services/organisms.js';
-import { cap, PRIMARY_FIELD } from './helpers.js';
+import { cap, recordName, systemSpaceName, systemSpaceDesc } from './helpers.js';
 import { orgName } from '/views/profile/organisms/helpers.js';
 
 // Same breadcrumb pattern as the organism home: Organisms / {org} / {workspace} — both ancestors
@@ -36,7 +37,7 @@ import { orgName } from '/views/profile/organisms/helpers.js';
 // library's Crumb (components/Crumb.js); the last plain step is the page you are on.
 export function buildBreadcrumb(ctx) {
   const { onBack, onBackToList, org, showSettings, guardWsDirty, setShowSettings, wsName, ws } = ctx;
-  const name = wsName || ws?.manifest?.name || '…';
+  const name = wsName || localText(ws?.manifest?.name) || '…';
   return [
     { label: t('organisms.title') || 'Organisms', onClick: onBackToList || onBack },
     { label: orgName(org), onClick: onBack },
@@ -108,7 +109,7 @@ export function buildWorkspaceModel(ctx) {
   const instanceTitle = (typeName, id) => {
     const rec = [...objectsFor(typeName), ...draftsFor(typeName)].find(x => x.id === id);
     if (!rec) return id;
-    return rec.title || rec.label || rec.summary || rec.name || rec[PRIMARY_FIELD[typeName]] || id;
+    return recordName(rec, typeName) || id;
   };
 
   // ── Grouped tabs. The flat row got unwieldy as workspaces grew many spaces, so the nav is now
@@ -120,9 +121,9 @@ export function buildWorkspaceModel(ctx) {
   const spaceCount = (name) => new Set([...draftsFor(name), ...objectsFor(name)].map(d => d.id)).size;
   // What a space is for — shown under its title when opened, so a bare "Gap" record reads in context.
   // Manifest i18n "type.<name>.desc" wins; the objectType's own `description` is the fallback.
-  const spaceDesc = (ot) => wsT('type.' + ot.name + '.desc') || (typeof ot.description === 'string' ? ot.description : '');
+  const spaceDesc = (ot) => wsT('type.' + ot.name + '.desc') || (typeof ot.description === 'string' && ot.description ? ot.description : systemSpaceDesc(ot));
   const spaceTab = (ot) => ({
-    id: 'space:' + ot.name, ot, label: cap(wsT('type.' + ot.name) || ot.name),
+    id: 'space:' + ot.name, ot, label: cap(wsT('type.' + ot.name) || systemSpaceName(ot) || ot.name),
     count: orgService.isMemorySpace(ot) ? spaceCount(ot.name) : null,
   });
 

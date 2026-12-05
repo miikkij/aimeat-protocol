@@ -13,6 +13,7 @@
  * @structure OrganismHome
  * @usage import { OrganismHome } from '/views/profile/organisms/home.js';
  * @version-history
+ *   v4.0.1 -- 2026-12-05 -- The title has the question mark concept.organism, as the list of shared places has.
  *   v4.0.0 -- 2026-11-27 -- The page leads with its workspaces. What waits for the person is a line in
  *     the band under the figures (red only for what this person decides: a request to join, an
  *     approval of their own place), and the approvals or a team's three sections follow the
@@ -244,7 +245,7 @@ export function OrganismHome({ org, ghii, showToast, initialSettings, onOpenWs, 
   return html`
     <${SettingsPage}
       crumb=${[{ label: tr('organisms.title', 'Shared places'), onClick: onBack }, orgName(org)]}
-      title=${orgName(org)}
+      title=${orgName(org)} help="concept.organism"
       marks=${[
         { label: typeLabel },
         { label: visWord },

@@ -12,6 +12,7 @@
  * @structure renderDetail · confirmPanel · checkPanel · stepItem · runsTable · settingsFold
  * @usage import { renderDetail } from './detail.js';
  * @version-history
+ *   v1.23.0 -- 2026-12-05 -- A workspace workflow's page shows its flow as a lane diagram (who does what, in which order), its rail leads to the workspace and to the rows of its runs in place of a list of keys, and the doers section has "Change the doers".
  *   v1.22.0 -- 2026-12-05 -- The run confirmation has a field for each of the workflow's own variables, filled with its default, and the run starts with what the person wrote. A workspace workflow's confirmation offers no test run and says who pays.
  *   v1.21.0 -- 2026-12-05 -- A workspace workflow's page: its head says it belongs to a workspace, how many doers it has and its published version; a draft that waits for a publish stands first, with Publish for a manager; each step says who does it; section "Doers and consents" follows the steps; a workflow that is only a draft offers no run. The sections are numbered as they show.
  *   v1.20.1 -- 2026-12-05 -- The versions and the folded runs take cuts that stack on a phone (kind-name-who-doors, kind-name-desc): the runs table's cut hides there what these two need, the version number, the restore action and a folded run's result.
@@ -68,6 +69,8 @@ import { c, loc, rel, day, durationWords, minutesWords, triggerWords, kindWords,
 import { Hint } from '/components/Hint.js';
 import { TextField } from '/components/TextField.js';
 import { money } from '/js/format.js';
+import { gotoWorkspace, gotoWorkspaceSpace } from '/views/profile/landing-page.helpers.js';
+import { secFlow } from './flow.js';
 import { T, teamMarks, draftBox, secDoers, doerWords, waitingDoerWhy, teamKindWords, waitingHumanWord } from './team.js';
 
 /** The verdict's frame: a run that went wrong needs a look, one that waits waits. */
@@ -113,17 +116,23 @@ export function renderDetail(ctx, item) {
     <${Action} small soft onClick=${() => { ctx.setFold('prompt', true); scrollToSection('wp-prompt'); }}>${c('promptToChat')}<//>`;
   const railGroups = [
     // A workflow whose steps are all questions or AI steps names no agent, and then the group has nothing to list.
-    [...agents].length ? { label: c('railAgents'), items: [...agents].map(a => {
+    // In a workspace the flow and the doers section name the agents; the rail holds only places to go.
+    [...agents].length && !item.team ? { label: c('railAgents'), items: [...agents].map(a => {
       const red = last && def.steps.some(s => (Array.isArray(s.agent) ? s.agent.includes(a) : s.agent === a) && ['output-red', 'timed-out', 'agent-offline'].includes(last.steps?.[s.id]?.state));
       return { key: a, plain: true, mark: '→', label: a, count: red ? '!' : undefined };
     }) } : null,
-    // A workspace workflow's keys read without the workspace's own root, as they do in its checks.
-    d?.blueprint?.nodes?.length ? { label: item.team ? T('railWrites') : c('railWrites'), items: [...new Set(d.blueprint.nodes.flatMap(n => n.writes))].slice(0, 6).map(k => ({ key: k, plain: true, code: true, mark: '→', label: item.team ? k.replace(/^organism\.[^.]+\.w\.[^.]+\./, '') : k })) } : null,
+    // A workspace workflow's rail leads to its workspace and to the rows of its runs: the keys it
+    // writes are no place a person can go, and they stand on each step under "Show keys".
+    item.team && ctx.scope ? { label: T('railWorkspace', { ws: ctx.scope.ws_name || ctx.scope.ws }), items: [
+      { key: 'ws', mark: '→', label: T('railOpenWorkspace'), onClick: () => gotoWorkspace(ctx.scope.organism, ctx.scope.ws) },
+      { key: 'rows', mark: '→', label: T('railRunRows'), onClick: () => gotoWorkspaceSpace(ctx.scope.organism, ctx.scope.ws, 'workflow-run') },
+    ] } : null,
+    !item.team && d?.blueprint?.nodes?.length ? { label: c('railWrites'), items: [...new Set(d.blueprint.nodes.flatMap(n => n.writes))].slice(0, 6).map(k => ({ key: k, plain: true, code: true, mark: '→', label: k })) } : null,
   ].filter(Boolean);
 
   // The sections are numbered as they show: a workspace workflow adds its doers after the steps.
   const hasDoers = !!(ctx.scope && d?.team?.doers?.length);
-  const order = ['steps', hasDoers && 'doers', 'runs', versions.length && 'versions', 'settings', 'prompt'].filter(Boolean);
+  const order = [item.team && 'flow', 'steps', hasDoers && 'doers', 'runs', versions.length && 'versions', 'settings', 'prompt'].filter(Boolean);
   const num = Object.fromEntries(order.map((k, i) => [k, String(i + 1).padStart(2, '0')]));
 
   return renderPage(ctx, {
@@ -134,7 +143,8 @@ export function renderDetail(ctx, item) {
       ${ctx.checks[id] ? checkPanel(ctx, item) : null}
       ${last ? html`<${Box} tone=${verdictTone(v.tone)} name=${v.head} beside
         doors=${html`<${Action} small onClick=${() => ctx.pickView({ kind: 'run', id, runId: last.runId })}>${c('openRun')}<//>`}><${Note}>${v.sub}<//><//>` : null}
-      <${PageSection} id="wp-steps" num="01" title=${c('secSteps')} count=${`${def.steps.length} · ${c('secStepsSub')}`} doors=${html`<${Tab} tone="fold" on=${ctx.showKeys} pressed=${ctx.showKeys} onClick=${() => ctx.setShowKeys(!ctx.showKeys)}>${c('showKeys')}<//>`} first>
+      ${item.team ? secFlow(ctx, def, last, num.flow, true) : null}
+      <${PageSection} id="wp-steps" num=${num.steps} title=${c('secSteps')} count=${`${def.steps.length} · ${c('secStepsSub')}`} doors=${html`<${Tab} tone="fold" on=${ctx.showKeys} pressed=${ctx.showKeys} onClick=${() => ctx.setShowKeys(!ctx.showKeys)}>${c('showKeys')}<//>`} first=${!item.team}>
         <${WorkflowSteps} steps=${def.steps.map((s, i) => stepItem(ctx, s, i, resolvedOf(s.id), last?.steps?.[s.id]))} />
         <${Hint}>${item.team ? T('stepsHint') : c('stepsHint')}<//>
       <//>

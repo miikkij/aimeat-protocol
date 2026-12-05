@@ -11,6 +11,7 @@
  *   consentBoxes · secMyConsents · questionExtras · secEvents · secCosts · waitingDoerWhy
  * @usage import { scopeFilter, secDoers } from './team.js';
  * @version-history
+ *   v1.1.0 -- 2026-12-05 -- The doers section has "Change the doers", which opens the form on its section "Who does which step".
  *   v1.0.0 -- 2026-12-05 -- Initial.
  */
 import { h } from 'preact';
@@ -138,7 +139,8 @@ export function secDoers(ctx, item, num) {
   const mine = (d) => d.owner === ctx.me;
   const where = { organism: ctx.scope.organism, ws: ctx.scope.ws };
   return html`
-    <${PageSection} id="wp-doers" num=${num} title=${T('secDoers')} count=${T('secDoersSub')}>
+    <${PageSection} id="wp-doers" num=${num} title=${T('secDoers')} count=${T('secDoersSub')}
+      doors=${ctx.team?.mayWrite ? html`<${Action} small onClick=${() => ctx.pickView({ kind: 'edit', id: item.def.id })}>${T('changeDoers')}<//>` : null}>
       <${List} cols="kind-name-who-doors" head=${[T('colDoer'), T('colSteps'), T('colConsent'), '']}>
         ${[...groups.values()].map(g => {
           const step = stepOf(g.steps[0]);

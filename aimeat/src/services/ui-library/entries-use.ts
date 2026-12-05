@@ -164,6 +164,7 @@ export const USE_OF: Record<string, UiUse[]> = {
     'week-rhythm': ['view', 'list'],
     'job-chips': ['list', 'navigate'],
     'workflow-steps': ['list', 'status'],
+    'workflow-flow': ['view', 'status'],
     'board-notices': ['list', 'view'],
     'knowledge-entry': ['view', 'open'],
     'field-row': ['edit', 'act'],

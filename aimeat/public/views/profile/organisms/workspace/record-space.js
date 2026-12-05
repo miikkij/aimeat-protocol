@@ -6,9 +6,15 @@
  *   published record lists (with inline field view, color tags, archive/reopen/delete, and comments).
  *   Pure render functions driven by a ctx bag assembled by the parent Workspace. Extracted from
  *   workspace.js to satisfy max-file-lines with no behaviour change.
- * @structure recordAiLabel (internal), recordFields (internal), renderRecordSpace
+ * @structure recordAiLabel (internal), recordFields (internal), renderWorkflowsSpace (internal),
+ *   renderRecordSpace
  * @usage import { renderRecordSpace } from '/views/profile/organisms/workspace/record-space.js';
  * @version-history
+ *   v1.14.0 -- 2026-12-05 -- A record is named through recordName: a localized title in the page's
+ *     language, where String() drew "[object Object]". The workflows space (namespace
+ *     shared.workflows) lists each workflow by its title with one action, Open in Workflows, under a
+ *     hint that workflows are edited, published and run there; the generic Edit, Publish, archive and
+ *     delete are not offered for a workflow.
  *   v1.13.2 -- 2026-11-27 -- Archive and delete draw the Glyph marks, and Unarchive is its word alone; they carried emoji.
  *   v1.13.1 -- 2026-11-14 -- A field whose value is one of its choices shows the choice's label in the reader's language (manifest i18n "<namespace>.<field>.<value>").
  *   v1.13.0 -- 2026-09-30 -- The comment thread is told whether the viewer is the organism's creator or
@@ -47,8 +53,9 @@
 import { h } from 'preact';
 import htm from 'htm';
 const html = htm.bind(h);
-import { t } from '/js/i18n.js';
+import { t, tOr, localText } from '/js/i18n.js';
 import { AiLabel } from '/components/ai-label.js';
+import { Hint } from '/components/Hint.js';
 import { ColorPicker } from '/components/ColorPicker.js';
 import { Action, Loud, Icon, Glyph } from '/components/Action.js';
 import { Box } from '/components/Box.js';
@@ -58,7 +65,7 @@ import { Note } from '/components/Note.js';
 import { List, Row, Name, Lead, Doors } from '/components/List.js';
 import { SchemaForm } from '/views/profile/organisms/schema-form.js';
 import { WorkspaceComments } from '/views/profile/organisms/workspace-comments.js';
-import { PRIMARY_FIELD, renderFieldVal } from './helpers.js';
+import { renderFieldVal, recordName, isWorkflowsSpace, workflowsHref, followInPlace } from './helpers.js';
 
 /**
  * The AI-transparency label for one record (TARGET-058). Two placements, one component:
@@ -87,9 +94,33 @@ function recordFields(ctx, ot, rec) {
   return html`<${Facts} rows=${rows.map(([k, v]) => ({ key: k, k: wsT(`${ot.namespace}.${k}`) || k, v: shown(k, v) }))} />`;
 }
 
+// The workflows space (namespace shared.workflows) holds workspace workflow definitions. The generic
+// record form is the wrong editor for them and its Publish does not start one, so each workflow is
+// one row by its title whose only action opens it on the Workflows page.
+function renderWorkflowsSpace(ctx, ot) {
+  const { orgId, wsId, mergedRecords, objectsFor } = ctx;
+  const published = new Set(objectsFor(ot.name).map(o => o.id));
+  const open = tOr('organisms.ws.openInWorkflows', 'Open in Workflows');
+  return html`
+    <${Hint}>${tOr('organisms.ws.workflowsSpaceHint', 'Workflows are edited, published and run on the Workflows page.')}<//>
+    <${List} key=${ot.name} cols="name-doors" keepCols
+      empty=${tOr('organisms.ws.workflowsNone', 'No workflows yet. Make one on the Workflows page, or ask your AI to make one for this workspace.')}>
+      ${mergedRecords(ot).map(w => {
+        const href = workflowsHref(orgId, wsId, w.id);
+        return html`
+          <${Row} key=${w.id}>
+            <${Name} href=${href} onFollow=${followInPlace(href)} openLabel=${open}
+              tag=${w._draft && !published.has(w.id) ? html`<${Mark} kind="status" tone="attention">${t('organisms.draft') || 'draft'}<//>` : null}>${recordName(w, ot.name)}<//>
+            <${Doors}><${Action} small row href=${href} onClick=${followInPlace(href)}>${open}<//><//>
+          <//>`;
+      })}
+    <//>`;
+}
+
 // A record-space tab: schema-form add/edit + draft and published record lists (with comments).
 // The space's name, its "+ Add draft" and its description are the page head's (cover.js renderPage).
 export function renderRecordSpace(ctx, ot) {
+  if (isWorkflowsSpace(ot)) return renderWorkflowsSpace(ctx, ot);
   const {
     wsT, adding, addingId, addingSchema, busy, addingInitial, saveDraft,
     cancelForm, draftsFor, itemColor, setItemColor, toggleExpand, startEdit, publish, removeObject,
@@ -120,7 +151,7 @@ export function renderRecordSpace(ctx, ot) {
 
     <${List} key=${ot.name} cols="mark-name-doors" keepCols empty=${t('organisms.noneYet') || 'none yet'}>
       ${drafts.map((d, i) => {
-        const name = String(d[PRIMARY_FIELD[ot.name] || 'title'] || d.id || '');
+        const name = recordName(d, ot.name);
         const editing = adding === ot.name && addingId === d.id;
         return html`
           <${Row} key=${'d' + i} colour=${itemColor(ot.name, d.id) || undefined} rail="warn"
@@ -138,7 +169,7 @@ export function renderRecordSpace(ctx, ot) {
             <${Doors}>
               <${Action} small onClick=${() => startEdit(ot, d)} disabled=${busy}>${t('organisms.edit') || 'Edit'}<//>
               <${Loud} control onClick=${() => publish(ot, d.id)} disabled=${busy}>${t('organisms.publish') || 'Publish'}<//>
-              ${del(d.id, String(d[PRIMARY_FIELD[ot.name] || 'title'] || d.id))}
+              ${del(d.id, name)}
             <//>
           <//>`;
       })}
@@ -147,14 +178,14 @@ export function renderRecordSpace(ctx, ot) {
           open=${!!expandedRec[ot.name + ':' + o.id]} panel=${opened(o)}>
           ${colour(o.id)}
           <${Name} onOpen=${() => toggleExpand(ot, o.id)} after=${recordAiLabel(o, 'inline')}
-            tag=${o.status ? String(o.status) : null}>${String(o[PRIMARY_FIELD[ot.name] || 'title'] || o.summary || o.id || '')}<//>
+            tag=${o.status ? (localText(o.status) || String(o.status)) : null}>${recordName(o, ot.name)}<//>
           <${Doors}>
             ${!showArchived && !drafts.some(dr => dr.id === o.id) ? html`
               <${Action} small title=${t('organisms.reopenEditHint') || 'Reopen for editing — creates an editable draft from the published version'} disabled=${busy} onClick=${() => reopen(ot, o.id)}>${t('organisms.edit') || 'Edit'}<//>` : null}
             ${showArchived
               ? html`<${Action} small title=${t('organisms.unarchive') || 'Unarchive'} disabled=${busy} onClick=${() => setRecordArchived(ot, o.id, false)}>${t('organisms.unarchive') || 'Unarchive'}<//>`
               : html`<${Icon} small label=${t('organisms.archive') || 'Archive'} disabled=${busy} onClick=${() => setRecordArchived(ot, o.id, true)}><${Glyph} name="archive" /><//>`}
-            ${del(o.id, String(o[PRIMARY_FIELD[ot.name] || 'title'] || o.id))}
+            ${del(o.id, recordName(o, ot.name))}
           <//>
         <//>`)}
     <//>`;

@@ -18,6 +18,7 @@
  *   - _access (request/list/decide) + _member_grant / _member_revoke / _members (creator-managed roles)
  * @usage import { registerWorkspaceTools } from './workspaces.js';
  * @version-history
+ *   2026-12-05 — _revert_to_draft and _object_delete refuse a workspace workflow's record and name the workflow tool (services/workspace/workflow-space.ts).
  *   2026-12-03 — Reopening a record meets the workspace's agent policy (services/organism/agent-policy.ts).
  *   2026-11-21 — A refusal of a space's writeRole (services/organism/write-role.ts) reads
  *     `ACCESS_DENIED: …`, as the fenced-space refusals do.
@@ -220,6 +221,7 @@ import { registerWorkspaceRowTools } from './workspace-rows.js';
 import { registerWorkspaceDocumentTools } from './workspace-documents.js';
 import { archivedRefusal } from '../services/workspace/write-guards.js';
 import { resolveSpaceNamespace } from '../services/workspace/write-items.js';
+import { workflowSpaceRefusal } from '../services/workspace/workflow-space.js';
 import { parseGAII, localAccountName } from '../utils/gaii.js';
 import { annotationsFor } from './annotations.js';
 import { descriptionFor } from '../tool-catalog/shape.js';
@@ -505,6 +507,9 @@ export function registerWorkspaceTools(
         async ({ organism_id, ws, namespace: given, id }): Promise<TextResult> => {
             // A space's name is taken as well as its namespace, before the role check and the fence read it.
             const namespace = await resolveSpaceNamespace(storage, organism_id, ws, given);
+            // A workspace workflow's record is changed through the workflow tools (workflow-space.ts).
+            const heldWorkflow = workflowSpaceRefusal(namespace, 'reopen', id);
+            if (heldWorkflow) return failRefusal(heldWorkflow);
             // The organism and the caller's role, read once: services/organism-read/member.ts, which
             // POST /v1/organisms/:id/revert asks too (requireMember). Being in the organism is not
             // the right to change its structure: the role then meets the meta.* rule. The role is
@@ -614,6 +619,9 @@ export function registerWorkspaceTools(
         annotations: annotationsFor('aimeat_workspace_object_delete') },
         async ({ organism_id, ws, namespace, id }): Promise<TextResult> => {
             const deny = await denyReason(organism_id); if (deny) return fail(deny);
+            // A workspace workflow's record goes with its running copy, through the workflow tools (workflow-space.ts).
+            const heldWorkflow = workflowSpaceRefusal(await resolveSpaceNamespace(storage, organism_id, ws, namespace), 'delete', id);
+            if (heldWorkflow) return failRefusal(heldWorkflow);
             const root = wsRoot(organism_id, ws);
             const base = `${root}.${namespace}.${id}`;
             // Removing a record is a write: the workspace's creator, an organism manager, or a member

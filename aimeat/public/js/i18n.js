@@ -11,6 +11,7 @@
  *   - tEn(key): a key's English text, whatever the active locale
  *   - tn(key, n, vars): a count in the language's plural form (`<key>_one`, `<key>_other`, …)
  *   - tPrefix(prefix): every loaded string under one prefix, the prefix taken off
+ *   - localText(v): a value that may be localized ({ fi_FI, en_US }) as one string in the page's language
  *   - switchLocale() / onLocaleChange(): change locale and notify subscribed listeners
  *   - applyAccountLocale(): the signed-in account's language, unless ?lang= or a pick on this device
  *   - flatten(): internal — collapses nested translation objects to dot-notation keys
@@ -28,6 +29,8 @@
  *   v1.4.0 — 2026-11-02 — applyAccountLocale(): at sign-in the page speaks the account's saved
  *     language instead of the browser's; switchLocale() marks a pick made on this device, which
  *     keeps winning (Chief of Staff 2.11 02.00, rk-testi fi on aimeat.io).
+ *   v1.5.0 — 2026-12-05 — localText(): a localized value ({ fi_FI, en_US }) in the page's language,
+ *     else English, else its first non-empty string; a workspace record's title drew "[object Object]".
  */
 import { detectLocale, persistLocale, langPickedHere, LANG_CHOSEN_KEY } from './utils.js';
 import { swallowed } from '/js/swallowed.js';
@@ -155,6 +158,23 @@ export function tEn(key) {
 /** Get current locale. */
 export function getLocale() {
   return currentLocale;
+}
+
+/**
+ * A value that may be localized, as one string in the page's language: a string as it is; an object
+ * of language versions ({ fi_FI, en_US } or { fi, en }) in the page's language, else English, else
+ * its first non-empty string; anything else ''. A record's title can be either shape, and drawing the
+ * object with String() showed "[object Object]".
+ * @param {unknown} v
+ * @returns {string}
+ */
+export function localText(v) {
+  if (typeof v === 'string') return v;
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return '';
+  const lang = String(currentLocale || 'en').toLowerCase().split(/[-_]/)[0];
+  const str = (k) => (typeof v[k] === 'string' && v[k].trim() ? v[k] : '');
+  const inLang = (l) => str(l) || Object.keys(v).filter((k) => k.toLowerCase().split(/[-_]/)[0] === l).map(str).find(Boolean) || '';
+  return inLang(lang) || inLang('en') || Object.values(v).find((x) => typeof x === 'string' && x.trim()) || '';
 }
 
 /**

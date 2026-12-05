@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description Time, tab-navigation, and number/byte format helpers. Extracted from landing-page.js to satisfy max-file-lines.
  * @version-history
+ *   v1.6.0 — 2026-12-05 — gotoWorkspaceSpace: open a workspace on one of its spaces.
  *   v1.5.3 — 2026-12-05 — syncTabHistory also keeps `workflow` and `run`: a notice's link to one workspace workflow or one run of it.
  *   v1.5.2 — 2026-11-20 — syncTabHistory also keeps `word`: the permissions a notice names for the Agents
  *     page's "Allow always" section, which it reads after the tab loads.
@@ -89,6 +90,13 @@ export function gotoWorkspace(orgId, wsId, wsTab) {
   // eslint-disable-next-line aimeat/no-silent-catch -- noop
   } catch { /* noop */ }
   openProfileTab('organisms');
+}
+/** Open a workspace on one of its spaces (a record space or a row space, by its name). */
+export function gotoWorkspaceSpace(orgId, wsId, space) {
+  try {
+    sessionStorage.setItem('aimeat.ws.openSpace', space);
+  } catch (err) { swallowed('landing-page.helpers: gotoWorkspaceSpace', err); }
+  gotoWorkspace(orgId, wsId);
 }
 export function gotoOrganism(orgId, homeTab) {
   try {
