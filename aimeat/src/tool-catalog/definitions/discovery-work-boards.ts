@@ -438,7 +438,8 @@ export const discoveryWorkBoardsTools = [
             + 'Always tell the operator the limits the answer carries under `limits`: the server sees only programs that contact it; a program\'s name is the program\'s own statement and proves nothing; the inventory describes ordinary use and does not stop a program that states a false name. '
             + 'The list of approved programs is two settings, read and changed with aimeat_admin_config and aimeat_admin_config_set: agents.approved_clients (off by default; on, a program not on the list is refused when it registers, signs in or renews, with a message that says who to ask) and agents.approved_client_list (program ids). An AI may switch the list on and take a program off; switching it off or adding a program is done by the operator signed in. '
             + 'Action "import" with `csv`: the operator\'s own list of tools as CSV text, for example from a network log; a header row names the column program (or name, tool, application, app, client, software) and may name last_seen and first_seen; no other column is read. At most 512 000 characters and 5000 lines; a list that is malformed or too large is refused whole. '
-            + 'Action "invite" with `program` and `owners`: asks the named accounts to connect that program to their own account; each gets one notification that opens the page where a person connects an AI. The inventory names no person, so the operator names the accounts.',
+            + 'Action "invite" with `program` and `owners`: asks the named accounts to connect that program to their own account; each gets one notification that opens the page where a person connects an AI. The inventory names no person, so the operator names the accounts. '
+            + 'Action "ask": sends the question "which AI tools do you use at work" once more, as one notification, to every team member who has not answered; the answer says how many memberships there are, how many have an answer and how many people were asked. The inventory view carries the same counts under `question`.',
         caller: 'operator',
         visibility: agentEverywhere,
         annotations: { title: 'Admin: Agents and AI Tools', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
@@ -446,7 +447,7 @@ export const discoveryWorkBoardsTools = [
         surfaces: ['admin'],
         input: {
             view: { type: 'string', description: 'What to read: "agents" (the default, every agent) or "inventory" (the AI tools people use, by program).', zod: z.enum(['agents', 'inventory']) },
-            action: { type: 'string', description: 'A change to the inventory in place of a read: "import" (with csv) or "invite" (with program and owners).', zod: z.enum(['import', 'invite']) },
+            action: { type: 'string', description: 'A change in place of a read: "import" (with csv), "invite" (with program and owners) or "ask" (the question of the team onboarding once more to those who have not answered).', zod: z.enum(['import', 'invite', 'ask']) },
             limit: { type: 'number', description: 'Agents: the most agents to return. Inventory: rows per page (default 100, at most 500).' },
             state: { type: 'string', description: 'Inventory: only the programs in this state, or the stale ones.', zod: z.enum(['connected', 'unfinished', 'refused', 'reported', 'stale']) },
             q: { type: 'string', description: 'Inventory: only the programs whose id or name contains this text.', zod: z.string().max(200) },

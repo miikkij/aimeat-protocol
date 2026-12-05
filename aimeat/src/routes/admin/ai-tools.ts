@@ -14,8 +14,11 @@
  *   - GET  /v1/admin/ai-tools          the inventory, by state and text, in pages
  *   - POST /v1/admin/ai-tools/import   the operator's own list as CSV
  *   - POST /v1/admin/ai-tools/invite   ask named accounts to connect one program
+ *   - GET  /v1/admin/ai-tools/question where the team onboarding's question stands, as counts
+ *   - POST /v1/admin/ai-tools/question ask every team member who has not answered, once more
  * @usage registerAiToolsRoutes(router, config, storage);   // routes/admin/agents.ts
  * @version-history
+ *   v1.1.0 — 2026-12-05 — /v1/admin/ai-tools/question, the standing of the question and the ask again.
  *   v1.0.0 — 2026-12-05 — Initial (wish-varjoagenttien-kartoitus).
  */
 import type { Router } from 'express';
@@ -28,6 +31,7 @@ import { AiToolsImportBody, AiToolsInviteBody } from '../../models/write-body-sc
 import { readInventoryView } from '../../services/ai-tools-inventory/view.js';
 import { importToolList } from '../../services/ai-tools-inventory/import.js';
 import { inviteToConnect } from '../../services/ai-tools-inventory/invite.js';
+import { askToolsQuestionAgain, toolsQuestionStanding } from '../../services/team/tools-question.js';
 
 export function registerAiToolsRoutes(router: Router, config: AimeatConfig, storage: Storage): void {
     router.get('/v1/admin/ai-tools', requireAuth(), requireOperator(storage), async (req, res) => {
@@ -44,6 +48,14 @@ export function registerAiToolsRoutes(router: Router, config: AimeatConfig, stor
         res.status(201).json(success(config.nodeId, {
             rows: out.rows, programs: out.programs, added: out.added, updated: out.updated, imported_at: out.imported_at,
         }));
+    });
+
+    router.get('/v1/admin/ai-tools/question', requireAuth(), requireOperator(storage), async (_req, res) => {
+        res.json(success(config.nodeId, await toolsQuestionStanding(storage)));
+    });
+
+    router.post('/v1/admin/ai-tools/question', requireAuth(), requireOperator(storage), async (_req, res) => {
+        res.status(201).json(success(config.nodeId, await askToolsQuestionAgain({ storage, config })));
     });
 
     router.post('/v1/admin/ai-tools/invite', requireAuth(), requireOperator(storage), validateBody(AiToolsInviteBody, config.nodeId), async (req, res) => {

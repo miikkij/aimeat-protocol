@@ -16,6 +16,8 @@
  * @structure renderPage · secRows · secSuggest
  * @usage import { renderPage } from './mcp/page.js';
  * @version-history
+ *   v2.4.0 -- 2026-12-05 -- The operator's invitations (first, while there is one) and the team's question about
+ *     the AI tools the person uses (a fold row, also before any AI is connected), from mcp/tools.js.
  *   v2.4.0 -- 2026-12-05 -- An AI the person's organisation connected through its identity provider wears
  *     "Managed by your organisation" in its row, with one line that says who allowed it.
  *   v2.3.1 -- 2026-11-27 -- The strip's word agrees with its number (tn: "1 yhdistetty tekoäly"); the
@@ -77,6 +79,7 @@ import { scrollToSection } from '/components/Rail.js';
 import { m, rel, day, initials, mayWord, crumb, pageLinks, goTab } from './frame.js';
 import { secConnect } from './connect.js';
 import { secInstructions } from './instructions.js';
+import { secInvites, secTools } from './tools.js';
 import { renderManagedBadge } from '../agents/agent-card-badges.js';
 
 export function renderPage(ctx) {
@@ -98,6 +101,8 @@ export function renderPage(ctx) {
   // Connected is the proof or a row: then the page is about what is connected. Before that the page
   // is the one way to connect, and nothing else is drawn beside it.
   const connected = proven || rows.length > 0;
+  const invited = (ctx.toolsQ?.invitations || []).length;
+  const asked = (ctx.toolsQ?.teams || []).length > 0;
 
   // No strip while nothing is connected: "0 / Not yet / –" said nothing the connect section does not.
   // The suggestions figure is gone: its state is the suggestions row's own line.
@@ -124,10 +129,13 @@ export function renderPage(ctx) {
   const shown = (loading
     ? [{ id: 'mcp-rows', label: m('secRows') }]
     : [
+      // An invitation waits for the person, so it stands first; the tools question is a row of its own.
+      invited ? { id: 'mcp-invites', label: m('invitesTitle'), count: invited } : null,
       connected ? { id: 'mcp-rows', label: m('secRows'), count: live.length } : null,
       { id: 'mcp-connect', label: proven ? m('secConnect') : m('secConnectFirst') },
       connected ? { id: 'mcp-instr', label: m('secInstructions') } : null,
       connected ? { id: 'mcp-suggest', label: m('secSuggest'), count: on ? m('on') : m('off') } : null,
+      asked ? { id: 'mcp-tools', label: m('toolsTitle') } : null,
     ]).filter(Boolean).map((s, i) => ({ ...s, num: String(i + 1).padStart(2, '0') }));
   const numOf = Object.fromEntries(shown.map((s) => [s.id, s.num]));
 
@@ -140,16 +148,18 @@ export function renderPage(ctx) {
       sections=${shown.length > 1 ? shown : undefined}
       pagesLabel=${m('pages')} pages=${pageLinks()}
       after=${html`<${ctx.ConfirmUI} />`}>
-      ${numOf['mcp-rows'] ? secRows(ctx, listed, live.length, numOf['mcp-rows']) : null}
-      ${numOf['mcp-connect'] ? secConnect(ctx, proven, provenAt, numOf['mcp-connect'], !numOf['mcp-rows']) : null}
+      ${numOf['mcp-invites'] ? secInvites(ctx, numOf['mcp-invites'], true, openConnect) : null}
+      ${numOf['mcp-rows'] ? secRows(ctx, listed, live.length, numOf['mcp-rows'], !numOf['mcp-invites']) : null}
+      ${numOf['mcp-connect'] ? secConnect(ctx, proven, provenAt, numOf['mcp-connect'], !numOf['mcp-rows'] && !numOf['mcp-invites']) : null}
       ${numOf['mcp-instr'] ? secInstructions(ctx, numOf['mcp-instr']) : null}
       ${numOf['mcp-suggest'] ? secSuggest(ctx, on, numOf['mcp-suggest']) : null}
+      ${numOf['mcp-tools'] ? secTools(ctx, numOf['mcp-tools']) : null}
     <//>`;
 }
 
-function secRows(ctx, rows, count, n) {
+function secRows(ctx, rows, count, n, first = true) {
   return html`
-    <${Section} id="mcp-rows" num=${n} title=${m('secRows')} count=${ctx.agents === null ? '' : count} first
+    <${Section} id="mcp-rows" num=${n} title=${m('secRows')} count=${ctx.agents === null ? '' : count} first=${first}
       doors=${html`<${Action} small soft onClick=${() => goTab('agents')}>${m('allAgents')}<//>`}>
       <${List} cols="mark-name-who-when-doors" keepCols loading=${ctx.agents === null ? t('common.loading') : false}
         head=${['', m('colAi'), m('colMay'), m('colWhen'), '']}

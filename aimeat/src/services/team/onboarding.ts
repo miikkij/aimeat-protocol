@@ -19,16 +19,18 @@
  *   WHO WRITES. The person confirms for themselves: the account in person, or their own AI on their
  *   word (`via` records which). Nobody records another person's onboarding.
  *
- *   WHICH AI TOOLS THE PERSON USES AT WORK (2026-12-05). The onboarding asks it, and the answer
- *   counts once per person and team as sums by tool name in the node's inventory of AI tools
- *   (services/ai-tools-inventory/survey.ts), which holds no person. The team's own record keeps that
- *   the person answered and when (`ai_tools_at`), so a second answer is not counted again. It keeps
- *   WHICH tools they named (`ai_tools`) only when a lead asked for names (TeamRecord.aiToolNames);
- *   the person is told which of the two holds before they answer (status.ts, `ai_onboarding`). When a
+ *   WHICH AI TOOLS THE PERSON USES AT WORK (2026-12-05). The onboarding asks it, and a person can
+ *   also answer it signed in on the Connect your AI page (recordToolAnswer). The answer counts once
+ *   per person and team as sums by tool name in the node's inventory of AI tools
+ *   (services/ai-tools-inventory/survey.ts), which holds no person. The team's own record keeps
+ *   that the person answered and when (`tool_answers`), so a second answer is not counted again. It
+ *   keeps WHICH tools they named only while a lead asks for names (TeamRecord.aiToolNames); the
+ *   person is told which of the two holds before they answer (status.ts, `ai_onboarding`). When a
  *   lead switches the names off again, the tools every member named are removed from the record
- *   (dropKeptToolNames); that they answered stays.
- * @structure LiteracyEntry · literacyKey · readTeamLiteracy · recordTeamOnboarding · literacySummary ·
- *   dropKeptToolNames
+ *   (dropKeptToolNames); that they answered stays. An answer is its own line, not part of the
+ *   onboarding line, so answering the question records no onboarding.
+ * @structure LiteracyEntry · ToolAnswer · literacyKey · readTeamLiteracy · readTeamToolAnswers ·
+ *   recordTeamOnboarding · recordToolAnswer · literacySummary · toolAnswerSummary · dropKeptToolNames
  * @usage const out = await recordTeamOnboarding(deps, caller, orgId, { aiTools: ['Claude', 'Cursor'] });
  * @version-history
  *   v1.0.1 — 2026-12-05 — The description states Article 4 in its wording since 27 July 2026. A person
@@ -64,10 +66,13 @@ export interface LiteracyEntry {
     via: 'person' | 'ai';
     /** The exact principal that wrote it. */
     by: string;
-    /** When the person answered which AI tools they use at work; the answer is counted once per person and team. */
-    ai_tools_at?: string;
-    /** The tools they named, kept only when a lead asked for names (TeamRecord.aiToolNames). */
-    ai_tools?: string[];
+}
+/** One person's answer to "which AI tools do you use at work": counted once per person and team. */
+export interface ToolAnswer {
+    account: string;
+    at: string;
+    /** The tools they named, kept only while a lead asks for names (TeamRecord.aiToolNames). */
+    tools?: string[];
 }
 /** What became of the answer about AI tools in one call. */
 export interface ToolAnswerOutcome {
@@ -78,55 +83,74 @@ export interface ToolAnswerOutcome {
     /** Whether this team's record keeps which tools the person named. */
     names_kept: boolean;
 }
-interface LiteracyRecord { type: typeof LITERACY_TYPE; entries: LiteracyEntry[] }
+interface LiteracyRecord { type: typeof LITERACY_TYPE; entries: LiteracyEntry[]; tool_answers?: ToolAnswer[] }
 
 export function literacyKey(orgId: string): string { return `organism.${orgId}.meta.ai-literacy`; }
 
 function parse(v: unknown): LiteracyRecord {
-    const entries = Array.isArray((v as LiteracyRecord | null)?.entries) ? (v as LiteracyRecord).entries : [];
-    return { type: LITERACY_TYPE, entries: entries.filter(e => e && typeof e.account === 'string' && typeof e.at === 'string') };
+    const raw = v as LiteracyRecord | null;
+    const entries = Array.isArray(raw?.entries) ? raw.entries : [];
+    const answers = Array.isArray(raw?.tool_answers) ? raw.tool_answers : [];
+    return {
+        type: LITERACY_TYPE,
+        entries: entries.filter(e => e && typeof e.account === 'string' && typeof e.at === 'string'),
+        tool_answers: answers.filter(a => a && typeof a.account === 'string' && typeof a.at === 'string'),
+    };
+}
+
+async function readRecord(storage: Storage, orgId: string): Promise<LiteracyRecord> {
+    const { items } = await storage.listAllMemory({ prefix: literacyKey(orgId), limit: 5 });
+    const rec = items.filter(r => r.key === literacyKey(orgId)).sort((a, b) => b.version - a.version)[0];
+    return parse(rec?.value);
 }
 
 /** Every onboarding line of the team, oldest first. */
 export async function readTeamLiteracy(storage: Storage, orgId: string): Promise<LiteracyEntry[]> {
-    const { items } = await storage.listAllMemory({ prefix: literacyKey(orgId), limit: 5 });
-    const rec = items.filter(r => r.key === literacyKey(orgId)).sort((a, b) => b.version - a.version)[0];
-    return parse(rec?.value).entries;
+    return (await readRecord(storage, orgId)).entries;
+}
+
+/** Every answer to the AI tools question the team's record holds, oldest first. */
+export async function readTeamToolAnswers(storage: Storage, orgId: string): Promise<ToolAnswer[]> {
+    return (await readRecord(storage, orgId)).tool_answers ?? [];
 }
 
 /** Per member of `accounts`: the latest line, or null when they have not gone through it. */
-export function literacySummary(entries: LiteracyEntry[], accounts: string[], skillVersion: string | null): {
-    done: number; current: number; of: number; latest: Map<string, LiteracyEntry>;
-    /** The accounts that answered which AI tools they use, and the tools of those whose answer the team kept. */
-    answered: Set<string>; tools: Map<string, string[]>;
-} {
+export function literacySummary(entries: LiteracyEntry[], accounts: string[], skillVersion: string | null): { done: number; current: number; of: number; latest: Map<string, LiteracyEntry> } {
     const latest = new Map<string, LiteracyEntry>();
-    const answered = new Set<string>();
-    const tools = new Map<string, string[]>();
     for (const e of entries) {
         const was = latest.get(e.account);
         if (!was || was.at < e.at) latest.set(e.account, e);
-        if (typeof e.ai_tools_at === 'string') answered.add(e.account);
-        if (Array.isArray(e.ai_tools)) tools.set(e.account, e.ai_tools.filter(t => typeof t === 'string'));
     }
     const members = accounts.filter(a => latest.has(a));
     return {
         done: members.length,
         current: skillVersion ? members.filter(a => latest.get(a)!.skill_version === skillVersion).length : members.length,
-        of: accounts.length, latest, answered, tools,
+        of: accounts.length, latest,
     };
 }
 
+/** Who answered the AI tools question, when, and the tools of those whose answer the team kept. */
+export function toolAnswerSummary(answers: ToolAnswer[]): { answered: Map<string, string>; tools: Map<string, string[]> } {
+    const answered = new Map<string, string>();
+    const tools = new Map<string, string[]>();
+    for (const a of answers) {
+        answered.set(a.account, a.at);
+        if (Array.isArray(a.tools)) tools.set(a.account, a.tools.filter(t => typeof t === 'string'));
+    }
+    return { answered, tools };
+}
+
 /**
- * A lead stopped asking for names: remove the tools each member named from the team's record. The
- * line itself and the fact of the answer (`ai_tools_at`) stay. Answers how many lines lost their names.
+ * A lead stopped asking for names: remove the tools each member named from the team's record. That
+ * they answered, and when, stays. Answers how many answers lost their names.
  */
 export async function dropKeptToolNames(storage: Storage, ownerGaii: string, orgId: string): Promise<number> {
     let dropped = 0;
     await updateRecord(storage, ownerGaii, literacyKey(orgId), parse, (cur) => {
-        dropped = cur.entries.filter(e => Array.isArray(e.ai_tools)).length;
+        const answers = cur.tool_answers ?? [];
+        dropped = answers.filter(a => Array.isArray(a.tools)).length;
         if (!dropped) return UNCHANGED;
-        return { type: LITERACY_TYPE, entries: cur.entries.map((e) => { const kept = { ...e }; delete kept.ai_tools; return kept; }) };
+        return { ...cur, tool_answers: answers.map(a => ({ account: a.account, at: a.at })) };
     }, { tag: 'team-ai-literacy' });
     return dropped;
 }
@@ -144,6 +168,50 @@ export async function teamSkillVersion(deps: Deps, ref: string | null, ownerName
     }
 }
 
+/** The team the caller is an active member of, or the refusal. */
+async function teamOfCaller(storage: Storage, caller: CallerContext, orgId: string) {
+    if (!caller.owner || caller.visitor) return { ok: false as const, status: 403, code: 'FORBIDDEN', message: 'Teams belong to an account of this node' };
+    const membership = await storage.getMembership(orgId, caller.owner);
+    const read = membership?.status === 'active' ? await readTeamRecordWithVersion(storage, orgId) : null;
+    const organism = read ? await storage.getOrganism(orgId) : null;
+    if (!read || !organism || organism.archived) return { ok: false as const, status: 404, code: 'NOT_FOUND', message: 'No team with that organism_id that you are in' };
+    return { ok: true as const, read, organism, owner: caller.owner };
+}
+
+/** Write one person's answer into the team's record, once, and add it to the node's sums. */
+async function keepToolAnswer(
+    deps: Deps, read: { team: { aiToolNames?: boolean }; ownerGaii: string }, orgId: string, account: string, tools: { id: string; name: string }[],
+): Promise<ToolAnswerOutcome> {
+    const namesKept = read.team.aiToolNames === true;
+    const answer: ToolAnswer = { account, at: new Date().toISOString(), ...(namesKept ? { tools: tools.map(t => t.name) } : {}) };
+    let before = false;
+    await updateRecord(deps.storage, read.ownerGaii, literacyKey(orgId), parse, (cur) => {
+        const answers = cur.tool_answers ?? [];
+        before = answers.some(a => a.account === account);
+        return before ? UNCHANGED : { ...cur, tool_answers: [...answers, answer].slice(-MAX_ENTRIES) };
+    }, { tag: 'team-ai-literacy' });
+    // The sums hold no person: only the tool names go on (services/ai-tools-inventory/survey.ts).
+    const counted = before ? 0 : await countToolAnswers(deps, tools);
+    if (!before) emitChange('organisms');
+    return { counted, already_answered: before, names_kept: namesKept };
+}
+
+/**
+ * The caller answers "which AI tools do you use at work" for one of their teams, without recording
+ * an onboarding. An empty list is the answer "none".
+ */
+export async function recordToolAnswer(
+    deps: Deps, caller: CallerContext, orgId: string, aiTools: unknown,
+): Promise<TeamDoorFailure | { ok: true; team: string; ai_tools: ToolAnswerOutcome }> {
+    const mine = await teamOfCaller(deps.storage, caller, orgId);
+    if (!mine.ok) return mine;
+    const tools = answeredTools(aiTools);
+    if (!tools) return { ok: false, status: 400, code: 'INVALID_INPUT', message: 'ai_tools is required: the tools the person uses at work, as a list of names. An empty list is the answer "none".' };
+    const outcome = await keepToolAnswer(deps, mine.read, orgId, mine.owner, tools);
+    const locale = (await deps.storage.getGHIIByOwner(mine.owner))?.locale ?? null;
+    return { ok: true, team: teamDisplayName(mine.read.team, locale, mine.organism.name), ai_tools: outcome };
+}
+
 /**
  * The caller confirms they went through the team's AI onboarding. `aiTools` is their answer to
  * "which AI tools do you use at work" (an empty list is "none"); left out, nothing about tools is recorded.
@@ -152,43 +220,28 @@ export async function recordTeamOnboarding(
     deps: Deps, caller: CallerContext, orgId: string, input: { aiTools?: unknown } = {},
 ): Promise<TeamDoorFailure | { ok: true; entry: LiteracyEntry; already: boolean; team: string; ai_tools?: ToolAnswerOutcome }> {
     const { storage } = deps;
-    if (!caller.owner || caller.visitor) return { ok: false, status: 403, code: 'FORBIDDEN', message: 'Teams belong to an account of this node' };
-    const membership = await storage.getMembership(orgId, caller.owner);
-    const read = membership?.status === 'active' ? await readTeamRecordWithVersion(storage, orgId) : null;
-    const organism = read ? await storage.getOrganism(orgId) : null;
-    if (!read || !organism || organism.archived) return { ok: false, status: 404, code: 'NOT_FOUND', message: 'No team with that organism_id that you are in' };
+    const mine = await teamOfCaller(storage, caller, orgId);
+    if (!mine.ok) return mine;
+    const { read, organism } = mine;
     const skill = read.team.skill?.ref ?? null;
-    const version = await teamSkillVersion(deps, skill, caller.owner);
+    const version = await teamSkillVersion(deps, skill, mine.owner);
     const entry: LiteracyEntry = {
-        account: caller.owner, at: new Date().toISOString(), skill, skill_version: version,
+        account: mine.owner, at: new Date().toISOString(), skill, skill_version: version,
         via: caller.inPerson ? 'person' : 'ai', by: caller.principal,
     };
-    const tools = answeredTools(input.aiTools);
-    const namesKept = read.team.aiToolNames === true;
-    /** The fields an answer adds to the person's line. */
-    const answer = tools ? { ai_tools_at: entry.at, ...(namesKept ? { ai_tools: tools.map(t => t.name) } : {}) } : null;
     let already = false;
-    let answeredBefore = false;
     await updateRecord(storage, read.ownerGaii, literacyKey(orgId), parse, (cur) => {
-        answeredBefore = cur.entries.some(e => e.account === entry.account && typeof e.ai_tools_at === 'string');
-        const adds = answer && !answeredBefore ? answer : null;
         const same = cur.entries.find(e => e.account === entry.account && e.skill === skill && e.skill_version === version);
-        already = !!same;
-        if (same) {
-            Object.assign(entry, same, adds ?? {});
-            return adds ? { type: LITERACY_TYPE, entries: cur.entries.map(e => (e === same ? { ...same, ...adds } : e)) } : UNCHANGED;
-        }
-        return { type: LITERACY_TYPE, entries: [...cur.entries, { ...entry, ...(adds ?? {}) }].slice(-MAX_ENTRIES) };
+        if (same) { already = true; Object.assign(entry, same); return UNCHANGED; }
+        already = false;
+        return { ...cur, entries: [...cur.entries, entry].slice(-MAX_ENTRIES) };
     }, { tag: 'team-ai-literacy' });
-    // The sums hold no person: only the tool names go on (services/ai-tools-inventory/survey.ts).
-    const toolOutcome: ToolAnswerOutcome | undefined = tools
-        ? { counted: answeredBefore ? 0 : await countToolAnswers(deps, tools), already_answered: answeredBefore, names_kept: namesKept }
-        : undefined;
-    if (answer && !answeredBefore) Object.assign(entry, answer);
+    const tools = answeredTools(input.aiTools);
+    const toolOutcome = tools ? await keepToolAnswer(deps, read, orgId, mine.owner, tools) : undefined;
     if (!already) {
         emitChange('organisms');
-        siemEmit('team', { organism_id: orgId, action: 'team:ai-onboarding', account: caller.owner, skill: skill ?? '', skill_version: version ?? '', via: entry.via });
+        siemEmit('team', { organism_id: orgId, action: 'team:ai-onboarding', account: mine.owner, skill: skill ?? '', skill_version: version ?? '', via: entry.via });
     }
-    const locale = (await storage.getGHIIByOwner(caller.owner))?.locale ?? null;
+    const locale = (await storage.getGHIIByOwner(mine.owner))?.locale ?? null;
     return { ok: true, entry, already, team: teamDisplayName(read.team, locale, organism.name), ...(toolOutcome ? { ai_tools: toolOutcome } : {}) };
 }

@@ -111,6 +111,11 @@ export const TeamOnboardingBody = z.strictObject({
     ai_tools: z.array(safeText(80)).max(20).optional(),
 });
 
+/** POST /v1/teams/:id/ai-tools (services/team/onboarding.ts recordToolAnswer): the caller's own answer; an empty list is "none". */
+export const TeamToolsAnswerBody = z.strictObject({
+    ai_tools: z.array(safeText(80)).max(20),
+});
+
 /** POST /v1/admin/ai-tools/import (services/ai-tools-inventory/import.ts): the list as CSV text; the service caps its size. */
 export const AiToolsImportBody = z.strictObject({
     csv: documentText(),

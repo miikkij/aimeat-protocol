@@ -17,6 +17,8 @@
  *   - Bundles: one row per bundle that an agent actually asks for
  * @usage Mounted by the admin dashboard tab router (views/admin.js).
  * @version-history
+ *   2026-12-05 -- A line at the foot names the Agents page, where the AI tools seen and the approved
+ *     programs are (feature 15); the page gets `switchPage` for its way there.
  *   v3.0.0 — 2026-09-27 — Library components only (the admin pages on the shared set): Section,
  *     Beside, Figure, FigureStrip, the List with a Meter for each share (the readiness bands keep
  *     their ladder as the Meter's tones), More, Note. The page sheet admin-agent-integration.css goes.
@@ -76,7 +78,7 @@ function day(iso) {
   catch (err) { swallowed('agent-integration: day', err); return ''; }
 }
 
-export default function AgentIntegrationTab({ session }) {
+export default function AgentIntegrationTab({ session, switchPage }) {
   const [platforms, setPlatforms] = useState([]);
   const [totalAgents, setTotalAgents] = useState(0);
   const [onboarding, setOnboarding] = useState(null);
@@ -112,6 +114,7 @@ export default function AgentIntegrationTab({ session }) {
       <${GettingSetUp} onboarding=${onboarding} session=${session} onAction=${loadData} />
       <${Readiness} readiness=${readiness} />
       <${Bundles} platforms=${platforms} totalAgents=${totalAgents} />
+      <${Note} kind="hint">${t('dashboard.aiTools.fromIntegration')} <${Action} small onClick=${() => switchPage?.('agents')}>${t('dashboard.aiTools.toAgents')}<//><//>
     <//>
   `;
 }

@@ -19,9 +19,15 @@
  *                              `dry_run: false` (T19). organism:write.
  *   POST /v1/teams/:id/onboarding — the caller confirms they went through the team's AI onboarding;
  *                              the team's record of it (EU AI Act art. 4, T11). organism:write.
+ *   POST /v1/teams/:id/ai-tools — the caller's own answer to "which AI tools do you use at work",
+ *                              without recording an onboarding. organism:write.
+ *   GET  /v1/teams/ai-tools — where that question stands in the caller's teams, and the operator's
+ *                              open invitations to connect a program. organism:read.
+ *   DELETE /v1/teams/ai-tools/invitations/:program — the caller dismisses one invitation. agent:write.
  * @structure teamsRouter
  * @usage app.use(teamsRouter(config, storage));
  * @version-history
+ *   v1.5.0 — 2026-12-05 — /v1/teams/:id/ai-tools, /v1/teams/ai-tools and its invitations (the Connect your AI page).
  *   v1.4.0 — 2026-12-05 — POST and GET /v1/ai-onboarding: the onboarding record of a person in no
  *     team, against the node's own guide (services/ai-literacy/personal.ts).
  *   v1.4.0 — 2026-12-05 — /v1/teams/:id/onboarding reads `ai_tools`, the AI tools the person uses at work.
@@ -37,10 +43,12 @@ import { success, error } from '../../middleware/envelope.js';
 import { requireAuth, requireScope } from '../../auth/middleware.js';
 import { callerOf } from '../../middleware/caller.js';
 import { validateBody } from '../../models/schemas.js';
-import { TeamSetupBody, TeamPasteBody, TeamDecisionShareBody, TeamOnboardingBody } from '../../models/write-body-schemas.js';
+import { TeamSetupBody, TeamPasteBody, TeamDecisionShareBody, TeamOnboardingBody, TeamToolsAnswerBody } from '../../models/write-body-schemas.js';
 import { shareTeamDecision } from '../../services/team/share-decision.js';
-import { recordTeamOnboarding } from '../../services/team/onboarding.js';
+import { recordTeamOnboarding, recordToolAnswer } from '../../services/team/onboarding.js';
 import { recordOwnOnboarding, readOwnLiteracy, latestOf, nodeGuideVersion, NODE_GUIDE_REF } from '../../services/ai-literacy/personal.js';
+import { myToolsQuestion } from '../../services/team/tools-question.js';
+import { dismissInvitation } from '../../services/ai-tools-inventory/invite.js';
 import { teamSetupForCaller, teamStatusForCaller, teamWaitingForCaller } from '../../services/team/for-caller.js';
 import { buildTeamPrompt, importTeamPaste } from '../../services/team/prompt.js';
 
@@ -94,6 +102,27 @@ export function teamsRouter(config: AimeatConfig, storage: Storage): Router {
         const entry = latestOf(await readOwnLiteracy(storage, caller.ownerGhii));
         const version = await nodeGuideVersion({ storage, config }, caller.owner);
         res.json(success(config.nodeId, { guide: NODE_GUIDE_REF, guide_version: version, entry, current: !!entry && (!version || entry.skill_version === version) }));
+    });
+
+    // The AI tools question outside the onboarding conversation (services/team/tools-question.ts).
+    router.get('/v1/teams/ai-tools', requireAuth(), requireScope('organism:read'), async (req, res) => {
+        const out = await myToolsQuestion({ storage, config }, callerOf(req, config.nodeId, storage));
+        if (!out.ok) { res.status(out.status).json(error(config.nodeId, out.code, out.message)); return; }
+        res.json(success(config.nodeId, { teams: out.teams, invitations: out.invitations, connect_url: out.connect_url }));
+    });
+
+    router.delete('/v1/teams/ai-tools/invitations/:program', requireAuth(), requireScope('agent:write'), async (req, res) => {
+        const caller = callerOf(req, config.nodeId, storage);
+        if (!caller.owner || caller.visitor) { res.status(403).json(error(config.nodeId, 'FORBIDDEN', 'Invitations belong to an account of this node')); return; }
+        const removed = await dismissInvitation({ storage, config }, caller.owner, req.params.program as string);
+        if (!removed) { res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'No open invitation for that program')); return; }
+        res.json(success(config.nodeId, { dismissed: true }));
+    });
+
+    router.post('/v1/teams/:id/ai-tools', requireAuth(), requireScope('organism:write'), validateBody(TeamToolsAnswerBody, config.nodeId), async (req, res) => {
+        const out = await recordToolAnswer({ storage, config }, callerOf(req, config.nodeId, storage), req.params.id as string, req.body?.ai_tools);
+        if (!out.ok) { res.status(out.status).json(error(config.nodeId, out.code, out.message)); return; }
+        res.status(out.ai_tools.already_answered ? 200 : 201).json(success(config.nodeId, { team: out.team, ai_tools: out.ai_tools }));
     });
 
     router.post('/v1/teams/setup', requireAuth(), requireScope('organism:write'), validateBody(TeamSetupBody, config.nodeId), async (req, res) => {

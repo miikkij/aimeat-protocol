@@ -11,7 +11,7 @@
  *   (program-id.ts). A program that states another program's name passes, so the list holds
  *   ordinary use to the approved programs and does not stop a deliberate forger. An agent that
  *   connects by device authorization states no program when it asks, and is not judged here.
- * @structure ApprovedClientsConfig · CLIENT_NOT_APPROVED · programApproved · approvedClientRefusal
+ * @structure ApprovedClientsConfig · CLIENT_NOT_APPROVED · programApproved · refusalText · approvedClientRefusal
  * @usage const refusal = approvedClientRefusal(config, { name: clientName, label });
  * @version-history
  *   v1.0.0 — 2026-12-05 — Initial (wish-varjoagenttien-kartoitus).
@@ -47,14 +47,16 @@ function whoToAsk(config: ApprovedClientsConfig): string {
     return 'the people who run this server';
 }
 
+/** What a program that is not on the list is told, whether or not the list is on now: the operator's page shows it. */
+export function refusalText(config: ApprovedClientsConfig, p: StatedProgram): string {
+    const shown = programNameOf(p.name) || 'This program';
+    const id = statedProgramId(p);
+    return `This server connects only the AI programs its operator approved, and "${shown}" is not one of them. `
+        + `Ask ${whoToAsk(config)} to approve it${id ? ` (program id "${id}")` : ''}. Nothing is wrong with your account.`;
+}
+
 /** Null when the program may connect; else the refusal a person and a program can both read. */
 export function approvedClientRefusal(config: ApprovedClientsConfig, p: StatedProgram): { code: typeof CLIENT_NOT_APPROVED; message: string } | null {
     if (programApproved(config, p)) return null;
-    const shown = programNameOf(p.name) || 'This program';
-    const id = statedProgramId(p);
-    return {
-        code: CLIENT_NOT_APPROVED,
-        message: `This server connects only the AI programs its operator approved, and "${shown}" is not one of them. `
-            + `Ask ${whoToAsk(config)} to approve it${id ? ` (program id "${id}")` : ''}. Nothing is wrong with your account.`,
-    };
+    return { code: CLIENT_NOT_APPROVED, message: refusalText(config, p) };
 }

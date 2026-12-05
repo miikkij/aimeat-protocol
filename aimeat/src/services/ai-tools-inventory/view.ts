@@ -33,6 +33,7 @@ import type { Storage } from '../../storage/interface.js';
 import type { AimeatConfig } from '../../config.js';
 import { isNodeResidentAgent } from '../node/resident-agent.js';
 import { programIdOf, programNameOf } from './program-id.js';
+import { refusalText, type ApprovedClientsConfig } from './approved-clients.js';
 import {
     DAY_MS, PROGRAM_STATES, STALE_DAYS, REMOVE_DAYS, MAX_PROGRAMS, addSource, readInventoryRecord,
     type InventoryRecord, type ProgramRow, type ProgramState,
@@ -53,7 +54,7 @@ type Agent = Awaited<ReturnType<Storage['listAgents']>>[number];
 
 /** What the agents of one program say together. */
 export interface AgentPrograms {
-    byId: Map<string, { name: string; agents: number; first: string; last: string }>;
+    byId: Map<string, { name: string; agents: number; owners: Set<string>; first: string; last: string }>;
     /** Agents of people that state no program at all. */
     unnamed: number;
 }
@@ -73,8 +74,8 @@ export function agentPrograms(agents: readonly Agent[], into: AgentPrograms = { 
         const first = a.createdAt;
         const last = [a.mcpLastSeen, a.lastSeen, a.createdAt].filter((t): t is string => typeof t === 'string' && t !== '').sort().at(-1) ?? a.createdAt;
         const was = byId.get(id);
-        if (!was) byId.set(id, { name: programNameOf(stated) || id, agents: 1, first, last });
-        else { was.agents++; if (first < was.first) was.first = first; if (last > was.last) was.last = last; }
+        if (!was) byId.set(id, { name: programNameOf(stated) || id, agents: 1, owners: new Set([a.owner]), first, last });
+        else { was.agents++; was.owners.add(a.owner); if (first < was.first) was.first = first; if (last > was.last) was.last = last; }
     }
     return into;
 }
@@ -131,8 +132,9 @@ export interface InventoryRowView {
     approved: boolean;
     /** Not seen for STALE_DAYS; it is removed REMOVE_DAYS after its last sighting. */
     stale: boolean;
-    /** How many agents state it now. */
+    /** How many agents state it now, and how many accounts those agents belong to. */
     agents: number;
+    owners: number;
     /** How many onboarding answers named it, when at least MIN_ANSWERS did. */
     answers?: number;
     /** Set in place of `answers` when fewer than this many answers named it. */
@@ -152,7 +154,9 @@ export interface InventoryView {
     totals: Record<ProgramState, number> & { all: number; stale: number };
     /** Agents of people that state no program, so no row counts them. */
     agents_without_program: number;
-    approved_clients: { on: boolean; list: string[]; who_decides: string };
+    approved_clients: { on: boolean; list: string[]; who_decides: string; refused_is_told: string };
+    /** The tools the node learned of from outside its own connections: how many programs people named, how many the operator's list names and when it came. */
+    outside: { named_by_people: number; imported_programs: number; imported_at: string | null };
     rules: { stale_after_days: number; removed_after_days: number; min_answers: number; max_programs: number; full_on: string | null };
     limits: readonly string[];
 }
@@ -163,6 +167,7 @@ export function rowView(row: ProgramRow, agents: AgentPrograms, approved: Readon
         sources: [...row.sources], approved: approved.has(row.id),
         stale: Date.parse(row.last_seen) < nowMs - STALE_DAYS * DAY_MS,
         agents: agents.byId.get(row.id)?.agents ?? 0,
+        owners: agents.byId.get(row.id)?.owners.size ?? 0,
     };
     if (row.answers && row.answers >= MIN_ANSWERS) view.answers = row.answers;
     else if (row.answers) view.answers_fewer_than = MIN_ANSWERS;
@@ -185,7 +190,7 @@ export async function readFoldedInventory(deps: { storage: Storage; config: Pick
 
 /** The inventory as the operator reads it: newest sighting first, filtered by `state` and `q`, `limit` rows at a time. */
 export async function readInventoryView(
-    deps: { storage: Storage; config: Pick<AimeatConfig, 'nodeId' | 'approvedClients' | 'approvedClientList'> },
+    deps: { storage: Storage; config: Pick<AimeatConfig, 'nodeId'> & ApprovedClientsConfig },
     query: InventoryQuery = {}, now: Date = new Date(),
 ): Promise<InventoryView | { ok: false; status: 400; code: 'INVALID_INPUT'; message: string }> {
     const state = typeof query.state === 'string' && query.state ? query.state : null;
@@ -219,6 +224,12 @@ export async function readInventoryView(
             on: deps.config.approvedClients === true,
             list: [...approved].sort(),
             who_decides: 'The settings agents.approved_clients (the switch) and agents.approved_client_list (the programs). An AI may switch the list on and take a program off; switching it off or adding a program is the operator\'s, signed in.',
+            refused_is_told: refusalText(deps.config, { name: 'Example Tool' }),
+        },
+        outside: {
+            named_by_people: views.filter(v => v.sources.includes('survey')).length,
+            imported_programs: views.filter(v => v.imported_at).length,
+            imported_at: views.map(v => v.imported_at).filter((t): t is string => !!t).sort().at(-1) ?? null,
         },
         rules: { stale_after_days: STALE_DAYS, removed_after_days: REMOVE_DAYS, min_answers: MIN_ANSWERS, max_programs: MAX_PROGRAMS, full_on: inv.full_on ?? null },
         limits: INVENTORY_LIMITS,

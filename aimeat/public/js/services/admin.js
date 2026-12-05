@@ -13,6 +13,8 @@
  *   - federation/peering helpers: cross-node peer management
  *
  * @version-history
+ *   2026-12-05 — The inventory of AI tools: getAiTools, importAiTools, inviteToAiTool, getAiToolsQuestion,
+ *     askAiToolsQuestion (GET /v1/admin/ai-tools and its import, invite and question routes).
  *   2026-11-19 — setHookWhenMissing (PUT /v1/admin/hooks/:hook with when_missing).
  *   2026-11-15 — getAdminDisputes, getAdminDispute and ruleDispute (GET /v1/admin/disputes, /:id, POST /:id/rule).
  *   2026-10-29 — getPossiblePayouts and markPossiblePayoutArrived (secaudit2026oct26 round 8c).
@@ -63,6 +65,12 @@ export const getTranslations = (lang)   => apiGet(`/v1/admin/translations?lang=$
 // ── Agents & Owners ──
 export const getAdminAgents  = ()       => apiGet('/v1/admin/agents');
 export const getAdminOwners  = ()       => apiGet('/v1/admin/owners');
+// The inventory of AI tools (services/ai-tools-inventory/): the programs, the operator's own list, an invitation, the question.
+export const getAiTools          = ({ limit = 500 } = {}) => apiGet(`/v1/admin/ai-tools?limit=${limit}`);
+export const importAiTools       = (csv) => apiPost('/v1/admin/ai-tools/import', { csv });
+export const inviteToAiTool      = (program, owners) => apiPost('/v1/admin/ai-tools/invite', { program, owners });
+export const getAiToolsQuestion  = ()    => apiGet('/v1/admin/ai-tools/question');
+export const askAiToolsQuestion  = ()    => apiPost('/v1/admin/ai-tools/question', {});
 // Security incidents (rejected/quarantined uploads, etc.)
 export const getSecurityOverview     = ()   => apiGet('/v1/admin/security/overview');
 export const getCorsOverview         = ()   => apiGet('/v1/admin/cors/overview');

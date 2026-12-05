@@ -21,8 +21,11 @@
  *   - RightNow: section 01, the status word, the four metric rows and the numeral strip
  *   - Fleets: section 03, the owners by how many agents they hold
  *   - agents-tab.derive.js does the counting, .list.js is section 02, .record.js is an opened row
+ *   - agents-tab.ai-tools.js is sections 04 and 05, which read the inventory of AI tools themselves
  *
  * @version-history
+ *   v3.1.0 — 2026-12-05 — Sections 04 and 05, the AI tools seen and the tools outside this server
+ *     (agents-tab.ai-tools.js); with no agent registered the page still draws them.
  *   v3.0.0 — 2026-09-27 — Library components only (the admin pages on the shared set): Section,
  *     Verdict, FigureStrip, the List with a Meter for the share, SettingBox, Note. The page sheet
  *     admin-agents.css goes.
@@ -55,6 +58,7 @@ import {
   countAgents, inFilter, matches, sortAgents, byOwner, trustText,
 } from './agents-tab.derive.js';
 import AgentsList, { PAGE } from './agents-tab.list.js';
+import AiToolsSections from './agents-tab.ai-tools.js';
 
 const A = (key, params) => t('dashboard.agentsTab.' + key, params);
 
@@ -127,7 +131,7 @@ function Fleets({ fleets, total, onOwners }) {
     <//>`;
 }
 
-export default function AgentsTab({ data, switchPage }) {
+export default function AgentsTab({ data, switchPage, reload }) {
   // Hooks run unconditionally before any early return (Rules of Hooks).
   const [filter, setFilter] = useState('all');
   const [query, setQuery] = useState('');
@@ -158,7 +162,10 @@ export default function AgentsTab({ data, switchPage }) {
   const toCors = useCallback(() => switchPage('cors'), [switchPage]);
 
   const agents = data.agents?.agents ?? [];
-  if (!agents.length) return html`<${Empty} text=${t('dashboard.noAgentsRegistered')} />`;
+  // A program can have tried to connect before any agent exists, so the AI tools sections stand alone then.
+  if (!agents.length) {
+    return html`<${Fragment}><${Empty} text=${t('dashboard.noAgentsRegistered')} /><${AiToolsSections} numbers=${['01', '02']} reload=${reload} /><//>`;
+  }
 
   const now = Date.now();
   const counts = countAgents(agents, now);
@@ -180,6 +187,8 @@ export default function AgentsTab({ data, switchPage }) {
         onOwner=${toOwners} onOrigins=${toCors} />
 
       <${Fleets} fleets=${fleets} total=${counts.total} onOwners=${toOwners} />
+
+      <${AiToolsSections} numbers=${['04', '05']} reload=${reload} />
 
       <${SettingBox}>
         <b>${A('asideLead')}</b> ${A('aside', { n: num(counts.silent) })}

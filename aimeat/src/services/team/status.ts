@@ -31,7 +31,7 @@ import { readTeamRecord, teamContextKey, teamDisplayName, teamGateOn, type TeamR
 import { memoryTarget } from '../classification/labels.js';
 import type { ContentReader } from '../classification/reader.js';
 import { teamWeekRecords } from './weekly-report.js';
-import { readTeamLiteracy, literacySummary, teamSkillVersion } from './onboarding.js';
+import { readTeamLiteracy, readTeamToolAnswers, literacySummary, toolAnswerSummary, teamSkillVersion } from './onboarding.js';
 
 export const MAX_TEAMS_LISTED = 50;
 
@@ -71,11 +71,14 @@ export interface TeamStatus {
      * how many of them the current version of the guide, and when you did. A lead also sees who.
      * `tool_names_kept`: whether this team keeps which AI tools each member names in the onboarding
      * (a lead's choice; off, only the fact of an answer is kept and the answers count as sums).
-     * `tools_answered`: whether you answered that question. A lead sees each member's tools when kept.
+     * `tools_answered`: whether you answered that question; `tools_answers`: how many members did.
+     * A lead sees each member's tools (`tools`) while the team keeps them.
      */
     ai_onboarding: {
-        done: number; current: number; of: number; you: string | null; tool_names_kept: boolean; tools_answered: boolean;
-        who?: { account: string; at: string; skill_version: string | null; ai_tools?: string[] }[];
+        done: number; current: number; of: number; you: string | null; tool_names_kept: boolean; tools_answered: boolean; tools_answers: number;
+        who?: { account: string; at: string; skill_version: string | null }[];
+        /** A lead's view while the team keeps names: which AI tools each member who answered named. */
+        tools?: { account: string; ai_tools: string[] }[];
     };
 }
 
@@ -119,6 +122,7 @@ async function statusOf(storage: Storage, config: AimeatConfig, reader: ContentR
     const youLead = isOrganismOwner(organism, caller);
     const counts = await teamWeekRecords(storage, organism.id, team, Date.now());
     const literacy = literacySummary(await readTeamLiteracy(storage, organism.id), accounts, await teamSkillVersion({ storage, config }, team.skill?.ref ?? null, caller));
+    const answers = toolAnswerSummary(await readTeamToolAnswers(storage, organism.id));
     const status: TeamStatus = {
         organism_id: organism.id,
         name: teamDisplayName(team, locale, organism.name),
@@ -134,12 +138,15 @@ async function statusOf(storage: Storage, config: AimeatConfig, reader: ContentR
         approval_gate: teamGateOn(team),
         ai_onboarding: {
             done: literacy.done, current: literacy.current, of: literacy.of, you: literacy.latest.get(caller)?.at ?? null,
-            tool_names_kept: team.aiToolNames === true, tools_answered: literacy.answered.has(caller),
+            tool_names_kept: team.aiToolNames === true, tools_answered: answers.answered.has(caller),
+            tools_answers: accounts.filter(a => answers.answered.has(a)).length,
         },
     };
     if (youLead) {
         status.ai_onboarding.who = [...literacy.latest.values()].filter(e => accounts.includes(e.account))
-            .map(e => ({ account: e.account, at: e.at, skill_version: e.skill_version, ...(literacy.tools.has(e.account) ? { ai_tools: literacy.tools.get(e.account) } : {}) }));
+            .map(e => ({ account: e.account, at: e.at, skill_version: e.skill_version, }));
+        // The tools each member named, while the team keeps them (onboarding.ts).
+        if (team.aiToolNames === true) status.ai_onboarding.tools = accounts.filter(a => answers.tools.has(a)).map(a => ({ account: a, ai_tools: answers.tools.get(a) ?? [] }));
         status.member_until = Object.fromEntries(Object.entries(team.until ?? {}).map(([k, v]) => [k.replace(/^account:/, ''), v]));
         const pendingLead = new Set(team.leadsPending.map(p => p.invitation));
         const byEmail = (await storage.listInvitationsByOrganism(organism.id, { status: 'pending' }))

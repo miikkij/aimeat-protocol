@@ -10,6 +10,9 @@
  * @structure McpTab — state, loads, handlers, the ctx bag, render
  * @usage Registered in views/profile.js TABS as id 'mcp'.
  * @version-history
+ *   v2.2.0 — 2026-12-05 — The operator's invitations to connect a program and the team's question about the AI
+ *     tools the person uses (mcp/tools.js): one read, GET /v1/teams/ai-tools, re-read on the live domains
+ *     organisms, ai-tools and notifications.
  *   v2.1.1 — 2026-12-03 — A refusal is read by refusalMessage (/js/refusal-words.js): the shared words for its code, else the server's sentence; the page read the envelope's English sentence for an AI first.
  *   v2.1.0 — 2026-11-27 — The fold state holds the page's three rows (connect, instr, suggest), which
  *     mcp/page.js draws once an AI is connected; nothing else changes.
@@ -34,7 +37,7 @@ import { listChatInstances, deleteChatInstance, listAgents, deleteAgent } from '
 import { checkHelloMcp, fetchHelloMcpPrompt, fetchOrganismSetupPrompt } from '/js/services/hello-mcp.js';
 import { getOrganismsTab } from '/js/services/organisms.js';
 import { useAiTools } from '/views/profile/ai-tool-setup.js';
-import { apiGet, apiPut } from '/js/api.js';
+import { apiGet, apiPut, apiPost, apiDelete } from '/js/api.js';
 import { swallowed } from '/js/swallowed.js';
 import { m, buildRows, goTab } from './mcp/frame.js';
 import { renderPage } from './mcp/page.js';
@@ -53,13 +56,16 @@ export default function McpTab({ session, showToast, onStats }) {
   const [prompt, setPrompt] = useState('');
   const [busy, setBusy] = useState(null);           // the row being disconnected
   // connect, instr and suggest: the page's own rows once an AI is connected (mcp/page.js).
-  const [folds, setFolds] = useState({ proof: false, org: false, guide: false, connect: false, instr: false, suggest: false });
+  const [folds, setFolds] = useState({ proof: false, org: false, guide: false, connect: false, instr: false, suggest: false, tools: false });
   const [organisms, setOrganisms] = useState(null);
   const [orgId, setOrgId] = useState('');
   const [purpose, setPurpose] = useState('');
   const [orgPrompt, setOrgPrompt] = useState('');
   const [orgBusy, setOrgBusy] = useState(false);
   const [found, setFound] = useState(null);         // what the last explicit refresh found
+  const [toolsQ, setToolsQ] = useState(null);       // the teams' question and the operator's invitations
+  const [toolDrafts, setToolDrafts] = useState({}); // the tools typed per team, before they are saved
+  const [toolBusy, setToolBusy] = useState(null);   // the team or the invitation being saved
 
   const fail = (e, fallback) => showToast?.(refusalMessage(e, fallback || t('profile.error')), 'error');
 
@@ -84,6 +90,20 @@ export default function McpTab({ session, showToast, onStats }) {
   }, [session, onStats]);
 
   useEffect(() => { if (session) load(); }, [session, load]);
+
+  // The teams that ask which AI tools the person uses, and the operator's invitations (mcp/tools.js).
+  const firstTools = useRef(true);
+  const loadTools = useCallback(async () => {
+    try {
+      const res = await apiGet('/v1/teams/ai-tools');
+      setToolsQ(res.data ?? null);
+      // A question that waits is shown open the first time, so the person who came for it sees it.
+      if (firstTools.current && (res.data?.teams || []).some((team) => !team.answered_at)) setFolds((f) => ({ ...f, tools: true }));
+      firstTools.current = false;
+    } catch (err) { swallowed('mcp-tab: ai tools', err); }
+  }, []);
+  useEffect(() => { if (session) loadTools(); }, [session, loadTools]);
+  useEffect(() => onLiveUpdate(['organisms', 'ai-tools', 'notifications'], () => loadTools()), [loadTools]);
   const liveRef = useRef(null);
   liveRef.current = () => load();
   useEffect(() => onLiveUpdate(['agents', 'chat'], () => liveRef.current()), []);
@@ -181,11 +201,34 @@ export default function McpTab({ session, showToast, onStats }) {
 
   const setFold = (k, open) => setFolds((f) => ({ ...f, [k]: open }));
 
+  /* ── the AI tools question and the invitations ── */
+
+  const setToolDraft = (teamId, tags) => setToolDrafts((d) => ({ ...d, [teamId]: tags }));
+  const answerTools = async (team, aiTools) => {
+    setToolBusy(team.organism_id);
+    try {
+      await apiPost(`/v1/teams/${encodeURIComponent(team.organism_id)}/ai-tools`, { ai_tools: aiTools });
+      showToast?.(m('toolsSaved', { team: team.name }));
+      setToolDraft(team.organism_id, []);
+      await loadTools();
+    } catch (e) { fail(e); }
+    finally { setToolBusy(null); }
+  };
+  const dismissInvite = async (invitation) => {
+    setToolBusy(invitation.program);
+    try {
+      await apiDelete(`/v1/teams/ai-tools/invitations/${encodeURIComponent(invitation.program)}`);
+      await loadTools();
+    } catch (e) { fail(e); }
+    finally { setToolBusy(null); }
+  };
+
   const ctx = {
     session, tools, agents, instances, rows, proactive, proof, proofState, checking, prompt, busy, folds,
     organisms, orgId, purpose, orgPrompt, orgBusy, found, ConfirmUI,
     check, openAgent, disconnect, setProactiveEnabled, setFold,
     setOrgId, setPurpose, refreshOrgs: () => loadOrgs(true), showToast,
+    toolsQ, toolDrafts, toolBusy, setToolDraft, answerTools, dismissInvite,
   };
   return renderPage(ctx);
 }

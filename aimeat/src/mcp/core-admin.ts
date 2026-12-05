@@ -85,6 +85,7 @@ import { operatorAgentList } from '../services/node-admin/agent-list.js';
 import { readInventoryView } from '../services/ai-tools-inventory/view.js';
 import { importToolList } from '../services/ai-tools-inventory/import.js';
 import { inviteToConnect } from '../services/ai-tools-inventory/invite.js';
+import { askToolsQuestionAgain, toolsQuestionStanding } from '../services/team/tools-question.js';
 import { closeMcpSessionsForGaii } from './session-registry.js';
 
 export function registerCoreAdminTools(
@@ -166,10 +167,15 @@ export function registerCoreAdminTools(
                 if (!out.ok) return toolError(out.code, out.message);
                 return { content: [{ type: 'text' as const, text: JSON.stringify({ program: out.program, name: out.name, connect_url: out.connect_url, owners: out.owners, invited: out.invited }) }] };
             }
+            if (action === 'ask') {
+                return { content: [{ type: 'text' as const, text: JSON.stringify(await askToolsQuestionAgain({ storage, config })) }] };
+            }
             if (view === 'inventory') {
                 const inventory = await readInventoryView({ storage, config }, { state, q, limit, cursor });
                 if ('ok' in inventory) return toolError(inventory.code, inventory.message);
-                return { content: [{ type: 'text' as const, text: JSON.stringify(inventory) }] };
+                // The standing of the team onboarding's question goes with the first page: counts only.
+                const question = cursor ? undefined : await toolsQuestionStanding(storage);
+                return { content: [{ type: 'text' as const, text: JSON.stringify(question ? { ...inventory, question } : inventory) }] };
             }
             // The list, the page rule and the avatars GET /v1/admin/agents reads (services/node-admin/agent-list.ts).
             const { shown: subset, avatars } = await operatorAgentList(storage, limit, 'aimeat_admin_agents');

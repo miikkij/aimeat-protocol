@@ -10,26 +10,86 @@
  *
  *   The operator names the accounts. The inventory holds no person for a row, so it cannot say who
  *   uses a program; a team lead who asked for names in the team onboarding can.
- * @structure MAX_INVITED · InviteResult · inviteToConnect
+ *
+ *   THE INVITATION STAYS UNTIL IT IS ANSWERED. Beside the notification, which a person can wave
+ *   away, each account keeps its open invitations in its service namespace (`ai-tool-invites.list`,
+ *   services/service-records.ts), so the Connect your AI page shows them. An invitation leaves the
+ *   list when the person has an agent that states the program, or when they dismiss it. At most
+ *   MAX_OPEN_INVITATIONS per account; the oldest goes first.
+ * @structure MAX_INVITED · ToolInvitation · InviteResult · inviteToConnect · readInvitations · dismissInvitation
  * @usage const out = await inviteToConnect({ storage, config }, { program: 'cursor', owners: ['alice'] });
  * @version-history
+ *   v1.1.0 — 2026-12-05 — The open invitations of an account are kept and read (readInvitations,
+ *     dismissInvitation), for the Connect your AI page.
  *   v1.0.0 — 2026-12-05 — Initial (wish-varjoagenttien-kartoitus).
  */
 import type { Storage } from '../../storage/interface.js';
 import type { AimeatConfig } from '../../config.js';
 import { notify } from '../notify.js';
+import { serviceRecords } from '../service-records.js';
 import { localAccountOf } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
-import { programIdOf } from './program-id.js';
+import { PROGRAM_ID_RE, programIdOf, programNameOf } from './program-id.js';
 import { updateInventory, upsertRow, UNCHANGED } from './record.js';
 import { readFoldedInventory } from './view.js';
 
 /** The most accounts one call invites. */
 export const MAX_INVITED = 50;
+/** The most open invitations one account keeps. */
+const MAX_OPEN_INVITATIONS = 20;
 /** Where a person connects an AI program to their account. */
 export const CONNECT_PAGE = '/v1/profile?tab=mcp';
 
+type Deps = { storage: Storage; config: Pick<AimeatConfig, 'nodeId'> };
 type Refusal = { ok: false; status: 400 | 404; code: 'INVALID_INPUT' | 'NOT_FOUND'; message: string };
+
+/** One open invitation of an account: the program, its shown name and when the operator asked. */
+export interface ToolInvitation { program: string; name: string; invited_at: string }
+
+function parseInvitations(v: unknown): ToolInvitation[] {
+    const list = Array.isArray((v as { invitations?: unknown } | null)?.invitations) ? (v as { invitations: unknown[] }).invitations : [];
+    const out: ToolInvitation[] = [];
+    for (const item of list) {
+        const i = item as Partial<ToolInvitation> | null;
+        if (i && typeof i.program === 'string' && PROGRAM_ID_RE.test(i.program) && typeof i.invited_at === 'string') {
+            out.push({ program: i.program, name: programNameOf(i.name) || i.program, invited_at: i.invited_at });
+        }
+    }
+    return out;
+}
+
+const invites = (storage: Storage) => serviceRecords<ToolInvitation[]>(storage, 'ai-tool-invites.', { parse: parseInvitations });
+const ghiiOf = (deps: Deps, account: string): string => `${account}@${deps.config.nodeId}`;
+
+async function writeInvitations(deps: Deps, account: string, list: ToolInvitation[]): Promise<void> {
+    if (!list.length) { await invites(deps.storage).delete(ghiiOf(deps, account), 'list'); return; }
+    // The stored value is an object, so the list can gain a field later without a migration.
+    await serviceRecords<{ invitations: ToolInvitation[] }>(deps.storage, 'ai-tool-invites.').put(ghiiOf(deps, account), 'list', { invitations: list });
+}
+
+/**
+ * The account's open invitations, newest first. An invitation whose program one of the person's
+ * agents states now is answered: it is left out and removed.
+ */
+export async function readInvitations(deps: Deps, account: string): Promise<ToolInvitation[]> {
+    const stored = (await invites(deps.storage).get(ghiiOf(deps, account), 'list')) ?? [];
+    if (!stored.length) return [];
+    const agents = (await deps.storage.getAgentsByOwners([account]))[account] ?? [];
+    const connected = new Set(agents.map(a => programIdOf(a.mcpClient || a.platform || '')).filter(Boolean));
+    const open = stored.filter(i => !connected.has(i.program));
+    if (open.length !== stored.length) await writeInvitations(deps, account, open);
+    return [...open].sort((a, b) => b.invited_at.localeCompare(a.invited_at));
+}
+
+/** The person waves one invitation away. True when there was one. */
+export async function dismissInvitation(deps: Deps, account: string, program: unknown): Promise<boolean> {
+    const id = programIdOf(program);
+    const stored = (await invites(deps.storage).get(ghiiOf(deps, account), 'list')) ?? [];
+    const rest = stored.filter(i => i.program !== id);
+    if (!id || rest.length === stored.length) return false;
+    await writeInvitations(deps, account, rest);
+    return true;
+}
 
 export interface InviteResult {
     ok: true;
@@ -42,10 +102,8 @@ export interface InviteResult {
 }
 
 /** Invite the named accounts to connect one program of the inventory. */
-export async function inviteToConnect(
-    deps: { storage: Storage; config: Pick<AimeatConfig, 'nodeId'> }, input: { program?: unknown; owners?: unknown }, now: Date = new Date(),
-): Promise<InviteResult | Refusal> {
-    const { storage, config } = deps;
+export async function inviteToConnect(deps: Deps, input: { program?: unknown; owners?: unknown }, now: Date = new Date()): Promise<InviteResult | Refusal> {
+    const { storage } = deps;
     const id = programIdOf(input.program);
     if (!id) return { ok: false, status: 400, code: 'INVALID_INPUT', message: 'program is required: the program id of an inventory row.' };
     const named = Array.isArray(input.owners) ? input.owners.filter((o): o is string => typeof o === 'string' && o.trim() !== '').map(o => o.trim()) : [];
@@ -55,6 +113,7 @@ export async function inviteToConnect(
     const row = (await readFoldedInventory(deps)).rows.find(r => r.id === id);
     if (!row) return { ok: false, status: 404, code: 'NOT_FOUND', message: `No program "${id}" in the inventory.` };
 
+    const at = now.toISOString();
     const owners: InviteResult['owners'] = [];
     const told = new Set<string>();
     for (const given of named) {
@@ -63,7 +122,9 @@ export async function inviteToConnect(
         if (!account || !owner || owner.disabledAt) { owners.push({ owner: given, result: 'not_found' }); continue; }
         if (!told.has(account)) {
             told.add(account);
-            await notify(storage, `${account}@${config.nodeId}`, {
+            const open = ((await invites(storage).get(ghiiOf(deps, account), 'list')) ?? []).filter(i => i.program !== id);
+            await writeInvitations(deps, account, [...open, { program: id, name: row.name, invited_at: at }].slice(-MAX_OPEN_INVITATIONS));
+            await notify(storage, ghiiOf(deps, account), {
                 type: 'ai_tool_invite',
                 title: `Connect ${row.name} to your account`,
                 body: `The people who run this server ask you to connect ${row.name} to your account here, so that it works with your permissions. Open "Connect your AI" and follow the steps for ${row.name}.`,
@@ -74,7 +135,6 @@ export async function inviteToConnect(
         owners.push({ owner: account, result: 'invited' });
     }
     if (told.size) {
-        const at = now.toISOString();
         try {
             await updateInventory(deps, (inv) => {
                 // A row only the agents make is kept from here on, so the invitation has a row to stand on.

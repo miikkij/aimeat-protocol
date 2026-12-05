@@ -378,7 +378,8 @@ export const coreTools: ConnectCliToolDefinition[] = [
             if (action === 'invite') {
                 return client.post('/v1/admin/ai-tools/invite', { program: requiredString(input, 'program'), owners: requiredValue(input, 'owners') });
             }
-            if (action !== undefined) return Promise.resolve({ ok: false, error: { code: 'INVALID_INPUT', message: 'action is import or invite.' } });
+            if (action === 'ask') return client.post('/v1/admin/ai-tools/question', {});
+            if (action !== undefined) return Promise.resolve({ ok: false, error: { code: 'INVALID_INPUT', message: 'action is import, invite or ask.' } });
             const view = optionalString(input, 'view') ?? 'agents';
             if (view === 'inventory') {
                 return client.get(`/v1/admin/ai-tools${query({
