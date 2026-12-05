@@ -57,6 +57,10 @@
       "count": 1,
       "reason": "The server's pseudonym key, read once from its record under system@<node>; every process reads the same record, so a second process gets the same key."
     },
+    "src/services/mcp-client/call-digest.ts :: let :: cached": {
+      "count": 1,
+      "reason": "The node's digest key for proxied MCP calls, read once from its record under system@<node>; every process reads the same record, so a second process gets the same key and computes the same digests."
+    },
     "src/services/classification/regulated-gate.ts :: let :: source": {
       "count": 1,
       "reason": "The function that answers which content is regulated, set once at start by every process that serves reads (server-bootstrap/process-buffers.ts)."
