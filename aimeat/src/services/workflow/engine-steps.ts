@@ -6,6 +6,7 @@
  *   human-input ask delivery, step-failure + finish notifications, agent-offline heads-up, and
  *   fresh-mode output clearing. Extracted from engine.ts to satisfy max-file-lines.
  * @version-history
+ *   v1.18.0 — 2026-12-05 — Workspace workflows: an agent step's task goes to the agent of the member the step names and is that member's (its scope names the run's holder and the workspace), a question is put to the member or role the step names, and the offline notice goes to the agent's owner.
  *   v1.17.0 — 2026-11-15 — The workflow notices and pushes open that workflow (openItemLink) (wish-ilmoitus-vie-jonnekin-ja-sen-tekstin-voi-kopioida).
  *   v1.16.0 — 2026-11-10 — One push per event: askHumanInput and maybeAlertAgentOffline no longer push
  *     beside notify(), which already pushes in the owner's language and under their push settings. The
@@ -115,6 +116,7 @@ import { runReader, hiddenStepInputError } from './run-reader.js';
 import { memoryTarget } from '../classification/labels.js';
 import { shownMemoryValue } from '../secret/records.js';
 import { openItemLink } from '../notifications/links.js';
+import { doerOwnerOf, askees, tellAskees } from './team-doer.js';
 
 type WebhookDispatcher = ReturnType<typeof createWebhookDispatcher>;
 
@@ -174,7 +176,13 @@ export async function dispatchStep(deps: StepDeps, ownerGhii: string, run: Workf
     dispatchEcosystemStep(deps, ownerGhii, run, step, step.action, onAnswer);
     return [];
   }
-  const ownerName = localAccountName(ownerGhii);
+  // A workspace workflow's agent step goes to the agent of the member the step names, and the task
+  // is that member's: they see it among their agent's tasks and the agent works with its own
+  // permissions. The engine asked that member's consent before it came here (team-doer.ts).
+  const team = run.defSnapshot.scope;
+  const doer = doerOwnerOf(run, step);
+  const ownerName = doer ?? localAccountName(ownerGhii);
+  const taskOwnerGhii = doer ? `${doer}@${deps.config.nodeId}` : ownerGhii;
   const agents = Array.isArray(step.agent) ? step.agent : (step.agent ? [step.agent] : []);
   const now = new Date().toISOString();
   const ids: string[] = [];
@@ -184,6 +192,12 @@ export async function dispatchStep(deps: StepDeps, ownerGhii: string, run: Workf
       { name: 'workflow-run', value: `${run.workflowId}/${run.runId}`, type: 'text', description: step.id },
       { name: 'offer', value: step.offer ?? '', type: 'text', description: loc(step.description) },
     ];
+    if (team) {
+      // The run is held by the member who published; the engine finds it again by this entry.
+      scope.push({ name: 'workflow-holder', value: ownerGhii, type: 'text', description: 'the member whose engine holds this run' });
+      scope.push({ name: 'organism', value: team.organism, type: 'text', description: 'the organism of the workspace this step works in' });
+      scope.push({ name: 'workspace', value: team.ws, type: 'text', description: 'the workspace whose records this step reads and writes, with the workspace tools' });
+    }
     // Sandbox run: tell the agent the key prefix to write under (signals read under it too), so a
     // test run doesn't clobber production keys. A cooperating agent honors it; the node can't force it.
     if (run.keyPrefix) scope.push({ name: 'wf-key-prefix', value: run.keyPrefix, type: 'text', description: 'prefix all deliverable keys with this' });
@@ -212,7 +226,7 @@ export async function dispatchStep(deps: StepDeps, ownerGhii: string, run: Workf
       });
     }
     const record: AgentTaskRecord = {
-      id: randomUUID(), agentGaii, ownerGaii: ownerGhii,
+      id: randomUUID(), agentGaii, ownerGaii: taskOwnerGhii,
       title: loc(step.description) || `${run.workflowId} · ${step.id}`,
       description: loc(run.defSnapshot.description),
       scope, rules: [], verification: { userExpects: '', technicalChecks: [] },
@@ -548,6 +562,15 @@ export async function askHumanInput(
 ): Promise<NonNullable<WorkflowRunStep['human']>> {
   const now = new Date().toISOString();
   const question = { ...action.question, prompt: template(action.question.prompt, run.vars) };
+  // A workspace workflow's question goes to the member or the role the step names, each in their
+  // own notifications, and the names are fixed here: an answer is judged against who was asked.
+  const team = run.defSnapshot.scope;
+  if (team) {
+    const to = await askees(deps.storage, team, step.by);
+    const human = { question, askedAt: now, to, ...(step.by?.role ? { role: step.by.role } : {}) };
+    await tellAskees(deps.storage, deps.config.nodeId, run, step, human, to, 'asked');
+    return human;
+  }
   const name = loc(run.defSnapshot.title) || run.workflowId;
   const title = 'Workflow needs your input';
   const optionsSummary = question.options.map(o => o.label).join(' / ');
@@ -598,7 +621,10 @@ export async function onStepFail(deps: StepDeps, ownerGhii: string, run: Workflo
  */
 export async function maybeAlertAgentOffline(deps: StepDeps, ownerGhii: string, run: WorkflowRun, step: WorkflowStep): Promise<void> {
   if (!isAgentStep(step)) return;
-  const ownerName = localAccountName(ownerGhii);
+  // A workspace workflow's agent is the doer's, and the doer is the one who can connect it.
+  const doer = doerOwnerOf(run, step);
+  const ownerName = doer ?? localAccountName(ownerGhii);
+  if (doer) ownerGhii = `${doer}@${deps.config.nodeId}`;
   if (await anyAgentReachable(deps.storage, deps.config, ownerName, step)) return;
   const agents = (Array.isArray(step.agent) ? step.agent : (step.agent ? [step.agent] : [])).join(', ');
   const name = loc(run.defSnapshot.title) || run.workflowId;

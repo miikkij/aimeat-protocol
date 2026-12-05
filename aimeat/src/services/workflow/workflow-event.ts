@@ -25,6 +25,8 @@
  *   - triggerErrors(trigger, parallel)
  * @usage import { workflowEvent, eventVars, foldEvents } from './workflow-event.js';
  * @version-history
+ *   v1.1.0 — 2026-12-05 — A `workspace.rows` event carries `row_id`: the one row a workspace workflow's
+ *     run is for, and the first row of the event for a personal workflow.
  *   v1.0.0 — 2026-10-13 — Initial.
  */
 import type { WorkflowTrigger } from '../../models/workflow-schemas.js';
@@ -92,7 +94,7 @@ export function eventVars(event: WorkflowEvent | undefined): Record<string, stri
 const OWN_EVENT_FIELDS: Record<string, readonly string[]> = {
   'memory.write': ['key'],
   'offer.ordered': ['offer'],
-  'workspace.rows': ['organism', 'workspace', 'space', 'count', 'row_ids'],
+  'workspace.rows': ['organism', 'workspace', 'space', 'count', 'row_ids', 'row_id'],
 };
 
 /**

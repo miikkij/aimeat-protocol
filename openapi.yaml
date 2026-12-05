@@ -73062,6 +73062,95 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/AimeatEnvelope' }
+  /v1/workflows/consents:
+    get:
+      operationId: listWorkflowStepConsents
+      summary: The steps of workspace workflows this account allowed or was asked to allow
+      description: >
+        An agent step of a workspace workflow runs the named member's agent in that member's name,
+        and an ai step runs on the named member's AI account, so each starts only after that member
+        allowed it. This lists the caller's own entries across every workspace: `data.consents[]`
+        with `organism`, `ws`, `workflow`, `step`, `kind` (`agent` or `ai`), `agent`, `state`
+        (`allowed`, `waiting`, `declined`, `withdrawn`, `expired`, or `changed` when the installed
+        version no longer has the step as it was allowed), `current`, `workflow_title`,
+        `step_description`, `published_by`, and the dates that apply (`allowed_at`, `expires`,
+        `asked_at` with `request_id`, `declined_at`, `withdrawn_at`). Requires `workflow:read`.
+      tags: [Workflows]
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: The caller's consent entries
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AimeatEnvelope' }
+  /v1/workflows/{id}/steps/{stepId}/consent:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string }
+      - name: stepId
+        in: path
+        required: true
+        schema: { type: string }
+      - name: organism
+        in: query
+        required: true
+        description: The id of the organism whose workspace holds the workflow.
+        schema: { type: string }
+      - name: ws
+        in: query
+        required: true
+        description: The id of the workspace that holds the workflow.
+        schema: { type: string }
+    post:
+      operationId: decideWorkflowStepConsent
+      summary: Allow, decline or take back the consent to do a step of a workspace workflow
+      description: >
+        Only the member the step names decides: the account holder in person, or one of their agents
+        holding the permission the step spends (`work:request` for an agent step, `ai:use` for an ai
+        step). `allow` answers the request the publish filed (the same request `GET
+        /v1/publish-requests` lists) or, with no request waiting, allows the step directly; `days`
+        gives the consent an end date. `decline` answers that request with no. `withdraw` takes an
+        allowed consent back, and holds from the next step on: a step already given to the agent is
+        not recalled. The consent is bound to the step as it was asked, so a published version that
+        changes what is done in the member's name asks again. `data` is `{ step, state, expires }`.
+        Requires `workflow:write`.
+      tags: [Workflows]
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [decision]
+              properties:
+                decision: { type: string, enum: [allow, decline, withdraw] }
+                days: { type: integer, minimum: 1, maximum: 3650, description: 'With `allow`: the consent ends after this many days.' }
+      responses:
+        '200':
+          description: Where the consent stands now
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AimeatEnvelope' }
+        '400':
+          description: '`INVALID_INPUT`: no workspace named, an unknown decision, or the step is a question, which needs no consent.'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AimeatEnvelope' }
+        '403':
+          description: '`NOT_YOURS`: the step is given to another member. `SCOPE_DENIED`: the agent lacks the permission the step spends.'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AimeatEnvelope' }
+        '404':
+          description: No such workspace for this caller, or the published workflow has no such step
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AimeatEnvelope' }
   /v1/workflows/{id}/publish:
     parameters:
       - name: id

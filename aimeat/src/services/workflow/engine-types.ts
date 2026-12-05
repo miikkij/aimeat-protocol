@@ -26,6 +26,8 @@ export interface StartRunOpts {
   /** The event a trigger starts this run for. It becomes the run's `event_*` variables, and where
    *  the definition says `coalesce` it waits when a run is already in flight (workflow-event.ts). */
   event?: WorkflowEvent;
+  /** This start is one of a run per event (a workspace workflow, one run per row): it does not wait for a run in flight. */
+  eachEvent?: boolean;
   /** A workspace workflow's run started by hand: the account name of the member who started it. */
   startedBy?: string;
 }

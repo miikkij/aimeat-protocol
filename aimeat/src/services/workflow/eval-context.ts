@@ -28,6 +28,8 @@
  *     for the record it is about to send; a refusal is a red leaf (TARGET-082).
  *   v1.5.0 — 2026-10-05 — The llm judge asks as the principal the run acts for (ai-caller.ts), like
  *     the run's ai steps (secaudit 2026-10, AI-3).
+ *   2026-12-05 — A workspace workflow's checks read the workspace, whichever member holds a record
+ *     (team-data.ts buildTeamEvalCtx).
  */
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
@@ -43,6 +45,7 @@ import { globToRegExp, type SignalEvalCtx } from './signal-eval.js';
 import { costCapReached, recordSignalCost } from './run-cost.js';
 import type { WorkflowRun } from '../../models/workflow-schemas.js';
 import { workflowAiCaller } from './ai-caller.js';
+import { buildTeamEvalCtx } from './team-data.js';
 
 /**
  * The node-OpenRouter judge for `llm` leaves. Any failure degrades to a pass (never breaks a run).
@@ -93,6 +96,8 @@ function makeLlmJudge(
  * evaluator degrades llm leaves to a pass. json_schema is validated with the shared ajv (real check).
  */
 export function buildEvalCtx(storage: Storage, config: AimeatConfig, ownerGhii: string, run: WorkflowRun): SignalEvalCtx {
+  // A workspace workflow's checks read the workspace, whichever member holds a record (team-data.ts).
+  if (run.defSnapshot.scope) return buildTeamEvalCtx(storage, config, ownerGhii, run, run.defSnapshot.scope);
   const prefix = run.keyPrefix ?? '';
   const ownerName = localAccountName(ownerGhii);
   const llmEnabled = !!run.defSnapshot.llm?.approved;

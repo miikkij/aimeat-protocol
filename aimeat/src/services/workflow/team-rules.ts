@@ -54,6 +54,8 @@ export function teamStepErrors(input: WorkflowDefInput, where: TeamWhere): strin
       if (!step.offer && !step.success_signal) errors.push(`${at}: an agent step with no offer needs its own success_signal, the check that says the step produced`);
     } else if (kind === 'ai') {
       if (!step.by?.owner) errors.push(`${at}: an ai step of a workspace workflow names the member whose AI account runs and pays the call: by.owner`);
+      const op = step.action?.kind === 'ai' ? step.action.op : undefined;
+      if (op && op !== 'text') errors.push(`${at}: an ai step of a workspace workflow is a text call; op "${op}" reads or writes one account's own file storage and belongs in a personal workflow`);
     } else {
       if (!step.by) errors.push(`${at}: a question of a workspace workflow names who answers it: by.owner for one member, or by.role for whoever holds a role`);
       const esc = step.action?.kind === 'human-input' ? step.action.escalate : undefined;

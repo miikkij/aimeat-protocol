@@ -13,6 +13,8 @@
  * @structure PUBLISH_APPLIERS
  * @usage const applied = await PUBLISH_APPLIERS[request.kind]?.(ctx, ownerGhii, request);
  * @version-history
+ *   v1.25.0 — 2026-12-05 — A member allowing their agent or their AI account to do a step of a workspace
+ *     workflow, and the entry a decline leaves (apply-workflow-step.ts).
  *   v1.24.0 — 2026-11-21 — An extension action that is the person's own decision, prepared by an agent
  *     and run as the person once they allow it in person (apply-extension-decision.ts).
  *   v1.23.0 — 2026-11-13 — The balancing test of an app, approved by its owner in person when an agent
@@ -100,6 +102,7 @@ import { applyCompanyPageWrite } from './apply-company-page-write.js';
 import { applyMcpCapabilityUse } from './apply-mcp-capability-use.js';
 import { applyLiaApproval } from './apply-lia-approval.js';
 import { applyExtensionDecision } from './apply-extension-decision.js';
+import { applyWorkflowStep, declineWorkflowStep } from './apply-workflow-step.js';
 
 /** One applier per kind of content a request can make public. */
 export const PUBLISH_APPLIERS: Partial<Record<PublishKind, PublishApplier>> = {
@@ -138,6 +141,7 @@ export const PUBLISH_APPLIERS: Partial<Record<PublishKind, PublishApplier>> = {
   'mcp-capability-use': applyMcpCapabilityUse,
   'lia-approval': applyLiaApproval,
   'extension-decision': applyExtensionDecision,
+  'workflow-step': applyWorkflowStep,
 };
 
 /**
@@ -150,4 +154,5 @@ export const PUBLISH_APPLIERS: Partial<Record<PublishKind, PublishApplier>> = {
 export const PUBLISH_DECLINERS: Partial<Record<PublishKind, (ctx: PublishStoreCtx, ownerGhii: string, request: PublishRequest) => Promise<void>>> = {
   'accountant-grant': declineAccountantGrant,
   'connector-program': declineConnectorProgram,
+  'workflow-step': declineWorkflowStep,
 };

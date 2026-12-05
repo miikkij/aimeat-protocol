@@ -8,6 +8,9 @@
  *   Extracted from engine.ts to satisfy max-file-lines.
  * @usage import { validateHumanAnswer, applyHumanAnswer } from './engine-human.js';
  * @version-history
+ *   2026-12-05 — Workspace workflows: an answer is written as a workspace record in the name of the member who
+ *     answered (team-data.ts), the reviewed record is read from the workspace, and a question with `escalate`
+ *     goes to the people it names as well, once, before its timeout.
  *   2026-11-04 — No plain setMemory for a storage without setMemoryIfVersion: it is required on
  *     Storage (codebase analysis 2026-11-03, item D-e).
  *   v1.5.0 — 2026-10-22 — An answer_to_key that names an `organism.*` key is written through the shared
@@ -47,6 +50,9 @@ import { failDownstream } from './engine-readiness.js';
 import type { WorkflowRun, WorkflowStep, WorkflowHumanQuestion } from '../../models/workflow-schemas.js';
 import { logger } from '../../utils/logger.js';
 import { writeStepValue, StepWriteRefused } from './step-write.js';
+import { writeTeamStepValue, resolveTeamKey } from './team-data.js';
+import { askees, tellAskees, pushRunEvent } from './team-doer.js';
+import { localAccountName } from '../../utils/gaii.js';
 
 /** Default wait for a human-input step's answer — humans sleep; 24h, not the agent-step 60 min. */
 export const HUMAN_TIMEOUT_MIN_DEFAULT = 1440;
@@ -64,6 +70,10 @@ export interface HumanAnswerValue {
    * principal class arrives.
    */
   byIsHuman?: boolean;
+  /** A workspace workflow's answer: the account of the member who answered, in whose name it is written. */
+  owner?: string;
+  /** When that member's agent answered: the agent's current scopes, which its write is made with. */
+  scopes?: readonly string[];
 }
 
 /**
@@ -94,8 +104,30 @@ export async function applyHumanAnswer(
   const step = run.defSnapshot.steps.find(s => s.id === stepId);
   const action = step?.action?.kind === 'human-input' ? step.action : undefined;
   const now = new Date().toISOString();
-  rs.human = { ...rs.human!, answeredAt: now, answer: ans };
-  if (action?.answer_to_key) {
+  const scope = run.defSnapshot.scope;
+  const { scopes: answererScopes, ...kept } = ans;
+  rs.human = { ...rs.human!, answeredAt: now, answer: kept };
+  if (action?.answer_to_key && scope) {
+    // A workspace workflow's answer is a workspace record, written and published as the member who
+    // answered (team-data.ts): the workspace's own write rule, agent policy and versions apply. An
+    // answer the watchdog gave by the timeout's default is written as the member who published.
+    const key = template(action.answer_to_key, run.vars);
+    const owner = ans.owner ?? localAccountName(ownerGhii);
+    try {
+      await writeTeamStepValue({ storage, config }, scope, {
+        owner, ...(ans.owner && ans.byIsHuman !== true && ans.by.includes('#') ? { agent: { gaii: ans.by, scopes: answererScopes ?? [] } } : {}),
+      }, { key, value: { ...kept, answeredAt: now }, pipeline: `workflow:${scope.id}/${stepId}` });
+    } catch (err) {
+      if (!(err instanceof StepWriteRefused)) throw err;
+      logger.warn(`workflow ${run.workflowId} run ${run.runId}: the answer of step "${stepId}" was not written`, { code: err.code, error: err.message });
+      // The members read the run, so the reason the workspace gave is on it.
+      pushRunEvent(run, { at: now, what: 'write-refused', step: stepId, who: owner, note: `${err.code}: ${err.message}`.slice(0, 400) });
+      rs.state = 'output-red'; rs.endedAt = now;
+      failDownstream(run, stepId);
+      return;
+    }
+    rs.writes = [...new Set([...rs.writes, key])];
+  } else if (action?.answer_to_key) {
     const key = (run.keyPrefix ?? '') + template(action.answer_to_key, run.vars);
     // An `organism.*` key goes through the shared memory write and the organism namespace rule
     // (step-write.ts): an owner who may not write that workspace does not change what its members
@@ -141,7 +173,8 @@ export async function applyHumanAnswer(
   // agent surface and the watchdog leave it unset, so both keep answering and neither upgrades.
   if (action?.reviews_key && ans.by && ans.by !== 'timeout-default' && ans.byIsHuman === true) {
     const reviewedKey = (run.keyPrefix ?? '') + template(action.reviews_key, run.vars);
-    const reviewed = await storage.getMemory(ownerGhii, reviewedKey);
+    // A workspace workflow's reviewed record is a workspace record, held by whichever member wrote it.
+    const reviewed = scope ? await resolveTeamKey(storage, reviewedKey) : await storage.getMemory(ownerGhii, reviewedKey);
     if (reviewed) {
       // Re-stamped rather than edited: a provenance record is an append-only statement about a set
       // of bytes, so "a person has now reviewed this" is a NEW statement about the same bytes. The
@@ -150,7 +183,7 @@ export async function applyHumanAnswer(
       // one, into a model's the moment somebody reviewed it.
       const prior = reviewed.aiProvenanceId ? await storage.getAiProvenance(reviewed.aiProvenanceId) : undefined;
       const provenanceId = await stampAutonomousOutput(storage, {
-        principal: ownerGhii,
+        principal: scope ? reviewed.ownerGaii : ownerGhii,
         content: typeof reviewed.value === 'string' ? reviewed.value : JSON.stringify(reviewed.value ?? null),
         level: prior?.record.level ?? 'ai-generated',
         ...(prior?.record.method ? { method: prior.record.method } : {}),
@@ -165,7 +198,7 @@ export async function applyHumanAnswer(
       // Attached only on the version that was read: the record is about the bytes the person saw, so
       // a write that changed them meanwhile is kept and is not stamped as reviewed.
       const stamped = provenanceId
-        && await storage.setMemoryIfVersion({ ...reviewed, key: reviewedKey, aiProvenanceId: provenanceId, updatedAt: now }, reviewed.version);
+        && await storage.setMemoryIfVersion({ ...reviewed, key: reviewed.key, aiProvenanceId: provenanceId, updatedAt: now }, reviewed.version);
       if (stamped) {
         rs.writes = [...new Set([...rs.writes, reviewedKey])];
       } else if (provenanceId) {
@@ -190,6 +223,18 @@ export async function sweepHumanStep(
   const rs = r.steps[step.id];
   const action = step.action?.kind === 'human-input' ? step.action : undefined;
   const deadline = new Date(rs.human!.askedAt).getTime() + (step.timeout_min ?? HUMAN_TIMEOUT_MIN_DEFAULT) * 60_000;
+  // A workspace workflow's question moves on once, before its timeout: the people `escalate.to`
+  // names may answer it too from then on, and the one first asked still may.
+  const scope = r.defSnapshot.scope;
+  if (scope && action?.escalate && !rs.human!.escalatedAt && now < deadline
+      && now >= new Date(rs.human!.askedAt).getTime() + action.escalate.after_min * 60_000) {
+    const more = (await askees(storage, scope, action.escalate.to)).filter(name => !(rs.human!.to ?? []).includes(name));
+    if (more.length > 0) {
+      rs.human = { ...rs.human!, escalatedAt: nowIso, escalatedFrom: [...(rs.human!.to ?? [])], to: [...(rs.human!.to ?? []), ...more] };
+      await tellAskees(storage, config.nodeId, r, step, rs.human, more, 'escalated');
+      return true;
+    }
+  }
   if (now < deadline) return false;
   const policy = action?.on_timeout ?? 'fail';
   if (policy === 'default' && action?.default_option) {

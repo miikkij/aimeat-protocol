@@ -15,6 +15,9 @@
  *   - EventTrigger type
  * @usage import { syncWorkflowTriggers, readEventTriggers } from './lifecycle.js';
  * @version-history
+ *   v1.3.0 -- 2026-12-05 -- Workspace workflows: an active-run entry names who its waiting questions are put to
+ *     (`asks`), and pendingHumanInputs lists a member the questions put to them, with the workspace, the kind of
+ *     work, the record the question is about and when it moves on.
  *   v1.2.0 -- 2026-11-04 -- reconcileActiveRun changes the active-run index on its version: two runs saved at once
  *     lost one entry before, in one process or two (codebase analysis 2026-11-03, item HA 2.6).
  *   v1.1.0 — 2026-10-13 — A workflow's triggers belong to its owner AND its id. The backing schedule
@@ -65,7 +68,18 @@ export interface EcosystemEventTrigger {
   match?: Record<string, string>;
 }
 
-export interface ActiveRun { ownerGhii: string; workflowId: string; runId: string; }
+/**
+ * `asks` is set on a workspace workflow's run only: the account names its waiting questions are put
+ * to now. A member's list of waiting questions is then read from the index, with no pass over the
+ * runs of every member.
+ */
+export interface ActiveRun { ownerGhii: string; workflowId: string; runId: string; asks?: string[] }
+
+/** Who a workspace workflow's waiting questions are put to; undefined for a personal run. */
+function asksOf(run: WorkflowRun): string[] | undefined {
+  if (!run.defSnapshot.scope) return undefined;
+  return [...new Set(Object.values(run.steps).filter(s => s.state === 'waiting-human').flatMap(s => s.human?.to ?? []))].sort();
+}
 
 // ── active-run index (system namespace; the cross-owner roster the watchdog + resume + event
 // triggers read — memory is per-owner, so an in-flight roster lives here). ──────────────────────
@@ -82,9 +96,12 @@ export async function readActiveRuns(storage: Storage, nodeId: string): Promise<
 export async function reconcileActiveRun(storage: Storage, nodeId: string, ownerGhii: string, run: WorkflowRun): Promise<void> {
   const inFlight = run.status === 'running' || run.status === 'waiting-step';
   await updateRecord(storage, systemGhiiFor(nodeId), ACTIVE_KEY, v => (Array.isArray(v) ? v as ActiveRun[] : []), entries => {
-    const has = entries.some(e => e.runId === run.runId);
-    if (inFlight && !has) return [...entries, { ownerGhii, workflowId: run.workflowId, runId: run.runId }];
-    if (!inFlight && has) return entries.filter(e => e.runId !== run.runId);
+    const cur = entries.find(e => e.runId === run.runId);
+    const asks = asksOf(run);
+    const entry: ActiveRun = { ownerGhii, workflowId: run.workflowId, runId: run.runId, ...(asks ? { asks } : {}) };
+    if (inFlight && !cur) return [...entries, entry];
+    if (!inFlight && cur) return entries.filter(e => e.runId !== run.runId);
+    if (inFlight && cur && asks && (cur.asks ?? []).join('\n') !== asks.join('\n')) return entries.map(e => (e.runId === run.runId ? entry : e));
     return UNCHANGED;
   }, { tag: 'workflow-index' });
 }
@@ -223,7 +240,21 @@ export interface PendingHumanInput {
     question: WorkflowRun['steps'][string]['human'] extends { question: infer Q } | undefined ? Q : unknown;
     askedAt: string;
     deadline: string;
+    /** What kind of work the question is for the person (the step's `work`). */
+    work?: string;
+    /** The record the question is about, with the run's variables filled in. */
+    aboutKey?: string;
+    /** A workspace workflow's question: its workspace, who it is put to, and how it moves on. */
+    organism?: string;
+    ws?: string;
+    to?: string[];
+    escalatedFrom?: string[];
+    escalatesAt?: string;
+    escalatesTo?: { owner?: string; role?: 'admin' | 'member' };
 }
+
+/** `{name}` in a key template, from the run's variables; an unknown name stays as written. */
+const fill = (tmpl: string, vars: Record<string, string>): string => tmpl.replace(/\{([a-zA-Z0-9_]+)\}/g, (m, name: string) => (Object.hasOwn(vars, name) ? vars[name]! : m));
 
 /**
  * Every step across this owner's active runs that is waiting on a person.
@@ -240,24 +271,41 @@ export async function pendingHumanInputs(
     ownerGhii: string,
     humanTimeoutMinDefault: number,
 ): Promise<PendingHumanInput[]> {
-    const active = (await readActiveRuns(storage, nodeId)).filter(a => a.ownerGhii === ownerGhii);
+    // A personal run's questions are its owner's. A workspace workflow's run is held by the member
+    // who published and its questions are put to the members the index entry names (`asks`), so the
+    // holder is listed only when the holder is one of them.
+    const me = ownerGhii.split('@')[0] ?? '';
+    const active = (await readActiveRuns(storage, nodeId)).filter(a => (a.asks ? a.asks.includes(me) : a.ownerGhii === ownerGhii));
     const out: PendingHumanInput[] = [];
     for (const a of active) {
-        const run = await getRun(storage, ownerGhii, a.workflowId, a.runId);
+        const run = await getRun(storage, a.ownerGhii, a.workflowId, a.runId);
         if (!run) continue;
+        const scope = run.defSnapshot.scope;
         for (const step of run.defSnapshot.steps) {
             const rs = run.steps[step.id];
             if (rs?.state !== 'waiting-human' || !rs.human) continue;
+            if (scope && !(rs.human.to ?? []).includes(me)) continue;
+            const action = step.action?.kind === 'human-input' ? step.action : undefined;
+            const asked = new Date(rs.human.askedAt).getTime();
             out.push({
-                workflowId: a.workflowId,
+                workflowId: scope ? scope.id : a.workflowId,
                 runId: a.runId,
                 stepId: step.id,
                 workflowTitle: run.defSnapshot.title,
                 mode: run.mode,
                 question: rs.human.question,
                 askedAt: rs.human.askedAt,
-                deadline: new Date(new Date(rs.human.askedAt).getTime()
-                    + (step.timeout_min ?? humanTimeoutMinDefault) * 60_000).toISOString(),
+                deadline: new Date(asked + (step.timeout_min ?? humanTimeoutMinDefault) * 60_000).toISOString(),
+                ...(action?.work ? { work: action.work } : {}),
+                ...(action?.about_key ? { aboutKey: fill(action.about_key, run.vars) } : {}),
+                ...(scope ? {
+                    organism: scope.organism, ws: scope.ws, to: rs.human.to ?? [],
+                    ...(rs.human.escalatedFrom ? { escalatedFrom: rs.human.escalatedFrom } : {}),
+                    ...(action?.escalate && !rs.human.escalatedAt ? {
+                        escalatesAt: new Date(asked + action.escalate.after_min * 60_000).toISOString(),
+                        escalatesTo: action.escalate.to,
+                    } : {}),
+                } : {}),
             });
         }
     }

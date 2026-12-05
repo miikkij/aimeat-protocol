@@ -1,0 +1,260 @@
+/**
+ * @file src/services/workflow/team-consent.ts
+ * @author Jouni Miikki
+ * SPDX-License-Identifier: MIT
+ * @description A member's consent to do a step of a workspace workflow. An agent step runs the
+ *   member's agent in the member's name, and an ai step runs on the member's AI account and is paid
+ *   from it, so neither starts until that member has allowed it. The consent is the member's own
+ *   record, `workflows.consent.<organism>.<ws>.<workflow>` in the member's keyspace (a prefix no
+ *   memory route or agent writes), one entry per step, bound to a fingerprint of the step
+ *   (team-rules.ts): a published version that changes what is done in the member's name asks again.
+ *   The request is a publish request of kind `workflow-step`, the mechanism every "allow this with
+ *   one press" on the node uses, so the member meets it on the Notifications page, in their
+ *   "Waiting for you" list and through their own AI. A member withdraws at any time; the engine asks
+ *   before every dispatch (team-doer.ts), so a withdrawal holds from the next step on.
+ * @structure consentStateOf · readStepConsents · stepConsentOf · allowStepDirect · requestStepConsent ·
+ *   allowRequestedStep · declineRequestedStep · withdrawStepConsent · listMyStepConsents
+ * @usage import { stepConsentOf, requestStepConsent } from './team-consent.js';
+ * @version-history
+ *   v1.0.0 -- 2026-12-05 -- Initial.
+ */
+import type { AimeatConfig } from '../../config.js';
+import type { Storage } from '../../storage/interface.js';
+import type { WorkflowDef, WorkflowScope, WorkflowStep } from '../../models/workflow-schemas.js';
+import { updateRecord, UNCHANGED } from '../record-cas.js';
+import { fileAsk } from '../publish-requests/ask.js';
+import { readPublishRequest, effectiveState, type PublishRequest, type PublishRequester } from '../publish-requests/store.js';
+import { localAccountName } from '../../utils/gaii.js';
+import { logger } from '../../utils/logger.js';
+import { consentKindOf, stepFingerprint, type TeamWhere } from './team-rules.js';
+
+export const WORKFLOW_STEP_KIND = 'workflow-step';
+export const WORKFLOW_CONSENT_PREFIX = 'workflows.consent.';
+const CONSENT_TYPE = 'aimeat.workflow-consent/v1';
+
+type Ctx = { storage: Storage; config: AimeatConfig };
+
+export interface StepConsent {
+  /** The step as it was when the member was asked or allowed it. */
+  fingerprint: string;
+  kind: 'agent' | 'ai';
+  /** The member's agent the step runs, for an agent step. */
+  agent?: string;
+  allowedAt?: string;
+  /** When the consent ends by itself; absent means until withdrawn. */
+  expires?: string;
+  waiting?: { requestId: string; at: string };
+  declinedAt?: string;
+  withdrawnAt?: string;
+  /** Who published the version that asked. */
+  requestedBy?: string;
+}
+
+interface ConsentRecord { type: string; organism: string; ws: string; workflow: string; steps: Record<string, StepConsent> }
+
+export type ConsentState = 'allowed' | 'waiting' | 'declined' | 'withdrawn' | 'expired' | 'changed' | 'none';
+
+const consentKey = (where: TeamWhere, workflow: string): string => `${WORKFLOW_CONSENT_PREFIX}${where.organism}.${where.ws}.${workflow}`;
+const ghiiOf = (owner: string, nodeId: string): string => `${owner}@${nodeId}`;
+
+const parse = (where: TeamWhere, workflow: string) => (v: unknown): ConsentRecord => {
+  const cur = v && typeof v === 'object' ? v as Partial<ConsentRecord> : {};
+  return {
+    type: CONSENT_TYPE, organism: where.organism, ws: where.ws, workflow,
+    steps: cur.steps && typeof cur.steps === 'object' ? { ...cur.steps } : {},
+  };
+};
+
+/** What one entry says now, against the step as the installed definition has it. */
+export function consentStateOf(c: StepConsent | undefined, fingerprint: string, now = Date.now()): ConsentState {
+  if (!c) return 'none';
+  if (c.fingerprint !== fingerprint) return c.waiting ? 'waiting' : 'changed';
+  if (c.withdrawnAt) return 'withdrawn';
+  if (c.declinedAt) return 'declined';
+  if (c.allowedAt) return c.expires && new Date(c.expires).getTime() <= now ? 'expired' : 'allowed';
+  return c.waiting ? 'waiting' : 'none';
+}
+
+export async function readStepConsents(storage: Storage, nodeId: string, where: TeamWhere, workflow: string, owner: string): Promise<Record<string, StepConsent>> {
+  const rec = await storage.getMemory(ghiiOf(owner, nodeId), consentKey(where, workflow));
+  return parse(where, workflow)(rec?.value).steps;
+}
+
+/** The consent of the member a step names, for the step as it is now. */
+export async function stepConsentOf(
+  storage: Storage, nodeId: string, scope: WorkflowScope, step: WorkflowStep, now = Date.now(),
+): Promise<{ state: ConsentState; consent?: StepConsent }> {
+  const owner = step.by?.owner;
+  if (!owner) return { state: 'none' };
+  const consent = (await readStepConsents(storage, nodeId, scope, scope.id, owner))[step.id];
+  return { state: consentStateOf(consent, stepFingerprint(step), now), ...(consent ? { consent } : {}) };
+}
+
+const write = (ctx: Ctx, owner: string, where: TeamWhere, workflow: string, mutate: (cur: ConsentRecord) => ConsentRecord | typeof UNCHANGED): Promise<ConsentRecord> =>
+  updateRecord(ctx.storage, ghiiOf(owner, ctx.config.nodeId), consentKey(where, workflow), parse(where, workflow), mutate, { tag: 'workflow-consent', visibility: 'private' });
+
+const entryFor = (step: WorkflowStep): Pick<StepConsent, 'fingerprint' | 'kind' | 'agent'> => ({
+  fingerprint: stepFingerprint(step),
+  kind: consentKindOf(step) ?? 'agent',
+  ...(typeof step.agent === 'string' && consentKindOf(step) === 'agent' ? { agent: step.agent } : {}),
+});
+
+const expiryOf = (days: number | undefined): { expires?: string } =>
+  (days && days > 0 ? { expires: new Date(Date.now() + days * 86_400_000).toISOString() } : {});
+
+/**
+ * The member allows a step without a request: the member who publishes the workflow allows their
+ * own steps by publishing, and a member may allow again a step they declined or withdrew.
+ */
+export async function allowStepDirect(ctx: Ctx, owner: string, scope: WorkflowScope, step: WorkflowStep, opts: { days?: number } = {}): Promise<void> {
+  const now = new Date().toISOString();
+  await write(ctx, owner, scope, scope.id, cur => ({
+    ...cur, steps: { ...cur.steps, [step.id]: { ...entryFor(step), allowedAt: now, ...expiryOf(opts.days) } },
+  }));
+}
+
+const words = (def: WorkflowDef, step: WorkflowStep): { title: string; step: string } => {
+  const loc = (v: unknown): string => (typeof v === 'string' ? v : v && typeof v === 'object' ? String(Object.values(v as Record<string, unknown>).find(x => typeof x === 'string' && x) ?? '') : '');
+  return { title: loc(def.title) || (def.scope?.id ?? def.id), step: loc(step.description) || step.id };
+};
+
+/**
+ * Ask the member a step names to allow it, unless they already allowed this very step or are
+ * already asked about it. Returns the state the step is left in.
+ */
+export async function requestStepConsent(
+  ctx: Ctx, def: WorkflowDef, step: WorkflowStep, requester: PublishRequester, publisher: string,
+): Promise<{ state: ConsentState; requestId?: string }> {
+  const scope = def.scope;
+  const owner = step.by?.owner;
+  const kind = consentKindOf(step);
+  if (!scope || !owner || !kind) return { state: 'none' };
+  const fingerprint = stepFingerprint(step);
+  const current = (await readStepConsents(ctx.storage, ctx.config.nodeId, scope, scope.id, owner))[step.id];
+  const state = consentStateOf(current, fingerprint);
+  if (state === 'allowed') return { state };
+  if (current?.waiting && current.fingerprint === fingerprint) {
+    const request = await readPublishRequest(ctx.storage, ghiiOf(owner, ctx.config.nodeId), current.waiting.requestId);
+    if (request && effectiveState(request) === 'awaiting_owner') return { state: 'waiting', requestId: request.id };
+  }
+  const { title, step: stepName } = words(def, step);
+  const who = publisher;
+  const agent = typeof step.agent === 'string' ? step.agent : '';
+  const asks = kind === 'agent'
+    ? `let your agent ${agent} do the step "${stepName}" of the workspace workflow "${title}" in your name`
+    : `let the step "${stepName}" of the workspace workflow "${title}" run on your AI account, at your cost`;
+  const why = kind === 'agent'
+    ? `${who} published this workflow and named your agent ${agent} for the step. The agent works with its own permissions and in your name, and its model use is yours. If you do not allow it, the step waits for a doer and the workflow's other steps go on.`
+    : `${who} published this workflow and named you for this step. The model call runs with your AI settings and is paid from your AI allowance or your key. If you do not allow it, the step waits for a doer and nothing is spent.`;
+  const filed = await fileAsk(ctx, owner, requester, {
+    kind: WORKFLOW_STEP_KIND,
+    target: { organism: scope.organism, ws: scope.ws, workflow: scope.id, step: step.id, fingerprint, kind, ...(agent ? { agent } : {}) },
+    title: `the step "${stepName}" of the workspace workflow "${title}"`,
+    name: stepName,
+    change: { field: 'workflow.step.doer', from: null, to: 'allowed' },
+    approval: {
+      approver: 'owner', asks, why,
+      approve_scope: kind === 'ai' ? 'ai:use' : 'work:request',
+      i18n: { key: kind === 'ai' ? 'approval_workflow_step_ai' : 'approval_workflow_step_agent', vars: { publisher: who, workflow: title, step: stepName, agent } },
+    },
+  });
+  if (!filed.ok) {
+    logger.warn(`workspace workflow "${scope.id}": ${owner} could not be asked to allow step "${step.id}"`, { code: filed.code, message: filed.message });
+    return { state };
+  }
+  const requestId = filed.request.id;
+  await write(ctx, owner, scope, scope.id, cur => ({
+    ...cur, steps: { ...cur.steps, [step.id]: { ...entryFor(step), waiting: { requestId, at: new Date().toISOString() }, requestedBy: who } },
+  }));
+  return { state: 'waiting', requestId };
+}
+
+interface StepTarget { organism: string; ws: string; workflow: string; step: string; fingerprint: string }
+
+const targetOf = (request: PublishRequest): StepTarget | null => {
+  const t = request.target;
+  const s = (k: string): string => (typeof t[k] === 'string' ? t[k] as string : '');
+  const out = { organism: s('organism'), ws: s('ws'), workflow: s('workflow'), step: s('step'), fingerprint: s('fingerprint') };
+  return Object.values(out).every(Boolean) ? out : null;
+};
+
+/** The member approved the request: the step is allowed as it was asked, when it still waits for this answer. */
+export async function allowRequestedStep(ctx: Ctx, ownerGhii: string, request: PublishRequest): Promise<boolean> {
+  const t = targetOf(request);
+  if (!t) return false;
+  let changed = false;
+  await write(ctx, localAccountName(ownerGhii), t, t.workflow, cur => {
+    const c = cur.steps[t.step];
+    if (!c || c.fingerprint !== t.fingerprint || c.waiting?.requestId !== request.id) return UNCHANGED;
+    changed = true;
+    const next: StepConsent = { fingerprint: c.fingerprint, kind: c.kind, ...(c.agent ? { agent: c.agent } : {}), ...(c.requestedBy ? { requestedBy: c.requestedBy } : {}), allowedAt: new Date().toISOString() };
+    return { ...cur, steps: { ...cur.steps, [t.step]: next } };
+  });
+  return changed;
+}
+
+type AllowedListener = (where: TeamWhere, workflow: string) => void;
+const allowedListeners = new Set<AllowedListener>();
+
+/** The engine listens here, to start a step that waited for this consent without waiting for its next pass. */
+export function onStepAllowed(fn: AllowedListener): () => void {
+  allowedListeners.add(fn);
+  return () => { allowedListeners.delete(fn); };
+}
+
+/** Tell the listeners in this process that a step of this workflow was allowed. */
+export function stepAllowedNotice(at: PublishRequest | (TeamWhere & { workflow: string })): void {
+  const t = 'target' in at ? targetOf(at) : at;
+  if (!t) return;
+  for (const fn of allowedListeners) {
+    try { fn({ organism: t.organism, ws: t.ws }, t.workflow); }
+    catch (err) { logger.warn('workflow consent: a listener of an allowed step failed', { error: String(err) }); }
+  }
+}
+
+/** The member declined the request: the step stays without a doer, and the entry says so. */
+export async function declineRequestedStep(ctx: Ctx, ownerGhii: string, request: PublishRequest): Promise<void> {
+  const t = targetOf(request);
+  if (!t) return;
+  await write(ctx, localAccountName(ownerGhii), t, t.workflow, cur => {
+    const c = cur.steps[t.step];
+    if (!c || c.waiting?.requestId !== request.id) return UNCHANGED;
+    const next: StepConsent = { fingerprint: c.fingerprint, kind: c.kind, ...(c.agent ? { agent: c.agent } : {}), ...(c.requestedBy ? { requestedBy: c.requestedBy } : {}), declinedAt: new Date().toISOString() };
+    return { ...cur, steps: { ...cur.steps, [t.step]: next } };
+  });
+}
+
+/** The member takes a consent back. Returns false when there was none in force. */
+export async function withdrawStepConsent(ctx: Ctx, owner: string, where: TeamWhere, workflow: string, stepId: string): Promise<boolean> {
+  let changed = false;
+  await write(ctx, owner, where, workflow, cur => {
+    const c = cur.steps[stepId];
+    if (!c || !c.allowedAt || c.withdrawnAt) return UNCHANGED;
+    changed = true;
+    return { ...cur, steps: { ...cur.steps, [stepId]: { ...c, withdrawnAt: new Date().toISOString() } } };
+  });
+  return changed;
+}
+
+/** Give an allowed consent an end date, as the member chose when allowing. */
+export async function setConsentExpiry(ctx: Ctx, owner: string, where: TeamWhere, workflow: string, stepId: string, days: number): Promise<void> {
+  await write(ctx, owner, where, workflow, cur => {
+    const c = cur.steps[stepId];
+    if (!c?.allowedAt) return UNCHANGED;
+    return { ...cur, steps: { ...cur.steps, [stepId]: { ...c, ...expiryOf(days) } } };
+  });
+}
+
+export interface MyStepConsent extends StepConsent { organism: string; ws: string; workflow: string; step: string }
+
+/** Every consent entry the member holds, across workspaces: what they allowed, were asked, declined or withdrew. */
+export async function listMyStepConsents(storage: Storage, ownerGhii: string): Promise<MyStepConsent[]> {
+  const recs = await storage.listMemory(ownerGhii, { prefix: WORKFLOW_CONSENT_PREFIX });
+  const out: MyStepConsent[] = [];
+  for (const r of recs) {
+    const v = r.value as Partial<ConsentRecord> | null;
+    if (!v || typeof v.organism !== 'string' || typeof v.ws !== 'string' || typeof v.workflow !== 'string') continue;
+    for (const [step, c] of Object.entries(v.steps ?? {})) out.push({ ...c, organism: v.organism, ws: v.ws, workflow: v.workflow, step });
+  }
+  return out;
+}

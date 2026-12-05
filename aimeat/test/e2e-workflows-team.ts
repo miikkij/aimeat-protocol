@@ -11,7 +11,14 @@
  *   installed copy is changed and deleted through its workspace only. A workspace workflow names a
  *   doer on every step and stays inside its workspace's keys; a personal workflow names no doer.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-workflows-team
+ *
+ *   And each step is done by the member it names: an agent step and an ai step wait until that member
+ *   allows them, only that member decides, a consent taken back holds from the next step on, a changed
+ *   step asks again, and a member who left does no step. A question is answered only by a member it
+ *   was put to. The run is a row of the workspace with what happened in it, which a member cannot
+ *   rewrite, and a row that lands starts one run of its own.
  * @version-history
+ *   2026-12-05 — Doers and consents, the question's addressee, the run's row, and a run per row.
  *   2026-12-05 — Initial: draft, publish, read, and the rules a workspace workflow is saved under.
  */
 import { registerOwner } from './helpers/owner-login.js';
@@ -26,7 +33,7 @@ async function test(name: string, fn: () => Promise<void>): Promise<void> {
     catch (err) { failed++; console.error(`  ❌ ${name}: ${(err as Error).message}`); }
 }
 function assert(cond: unknown, msg: string): asserts cond { if (!cond) throw new Error(msg); }
-const short = (v: unknown): string => String(JSON.stringify(v) ?? v).slice(0, 500);
+const short = (v: unknown): string => String(JSON.stringify(v) ?? v).slice(0, 2500);
 const bearer = (t: string): Record<string, string> => ({ Authorization: `Bearer ${t}` });
 const sleep = (ms: number) => new Promise<void>(r => setTimeout(r, ms));
 
@@ -85,8 +92,14 @@ await test('setup: a manager, a contributor member and an outsider; an organism 
         name: 'Ostolaskut',
         manifest: { objectTypes: [
             { name: 'lasku', schemaRef: 'schema:laskut@1', namespace: 'laskut', backing: 'memory', writeRole: 'member', mode: 'records' },
+            { name: 'saapunut', schemaRef: 'schema:saapuneet@1', namespace: 'saapuneet', backing: 'rows', writeRole: 'member', mode: 'records' },
         ] },
-        schemas: { laskut: { type: 'object' } },
+        // The space's lock is strict, so the schema lists what an invoice, an answer and a model's result hold.
+        schemas: { laskut: { type: 'object', properties: {
+            id: { type: 'string' }, toimittaja: { type: 'string' }, summa: { type: 'number' }, text: { type: 'string' },
+            picks: { type: 'array', items: { type: 'string' } }, pick: { type: 'string' }, other: { type: 'string' },
+            by: { type: 'string' }, byIsHuman: { type: 'boolean' }, owner: { type: 'string' }, answeredAt: { type: 'string' },
+        } } },
     });
     assert(w.status === 201, `workspace ${w.status}: ${short(w.body)}`);
     ws = w.body.data.ws;
@@ -195,6 +208,215 @@ await test('a member starts a run and reads it; the outsider does not', async ()
     assert(sandbox.status === 400, `a sandbox run of a workspace workflow started: ${sandbox.status} ${short(sandbox.body)}`);
     const cancel = await post(A, `/v1/workflows/hyvaksynta/runs/${runId}/cancel?${q()}`);
     assert(cancel.status === 200, `cancel ${cancel.status}: ${short(cancel.body)}`);
+});
+
+console.log('\n=== Each step is done by the member it names, who allows it first ===\n');
+
+const BOT = `botb${STAMP}`;
+let runId = '';
+
+const runOf = async (who: Who, id: string, rid: string): Promise<any> => (await get(who, `/v1/workflows/${id}/runs/${rid}?${q()}`)).body.data;
+async function until<T>(read: () => Promise<T>, ok: (v: T) => boolean, what: string, tries = 40): Promise<T> {
+    let last: T = await read();
+    for (let i = 0; i < tries && !ok(last); i++) { await sleep(250); last = await read(); }
+    assert(ok(last), `${what}: ${short(last)}`);
+    return last;
+}
+const consent = (who: Who, id: string, step: string, body: unknown) => post(who, `/v1/workflows/${id}/steps/${step}/consent?${q()}`, body);
+const publishRecord = (who: Who, id: string, value: unknown) =>
+    post(who, `/v1/organisms/${orgId}/workspace/records/publish`, { ws, namespace: 'laskut', records: [{ id, value }] });
+
+/** Two steps: the member's agent reads an invoice, then the manager approves it. */
+const invoiceDef = (lue = 'Read the invoice') => ({
+    title: { en_US: 'Invoice approval' }, description: { en_US: 'An agent reads, a person approves' },
+    trigger: { kind: 'manual' }, vars: [], on_step_fail: 'inspect',
+    steps: [
+        {
+            id: 'lue', agent: BOT, by: { owner: B.name }, description: { en_US: lue }, required_to_function: 'none', timeout_min: 30,
+            success_signal: { kind: 'deterministic', key: key('laskut', 'l-{run}'), op: 'nonempty' },
+        },
+        {
+            id: 'hyvaksy', after: ['lue'], by: { owner: A.name }, description: { en_US: 'Approve' }, required_to_function: 'none',
+            action: {
+                kind: 'human-input', work: 'approve', about_key: key('laskut', 'l-{run}'),
+                question: { prompt: 'Approve the invoice?', options: [{ id: 'yes', label: 'Approve' }, { id: 'no', label: 'Return' }] },
+                answer_to_key: key('laskut', 'p-{run}'),
+            },
+        },
+    ],
+});
+
+await test('publishing asks the member a step names; nobody else answers for them', async () => {
+    const reg = await post(B, '/v1/agents', { name: BOT, owner: B.name, capabilities: ['memory'] });
+    assert(reg.status === 201, `the member's agent ${reg.status}: ${short(reg.body)}`);
+    const save = await put(A, 'lasku', invoiceDef());
+    assert(save.status === 200, `save ${save.status}: ${errorsOf(save)}`);
+    const pub = await post(A, `/v1/workflows/lasku/publish?${q()}`);
+    assert(pub.status === 200, `publish ${pub.status}: ${short(pub.body)}`);
+    const asked = pub.body.data.consents;
+    assert(asked.length === 1 && asked[0].step === 'lue' && asked[0].owner === B.name && asked[0].state === 'waiting' && asked[0].request_id,
+        `the consents after the publish: ${short(asked)}`);
+    const mine = await get(B, '/v1/workflows/consents');
+    assert(mine.status === 200 && mine.body.data.consents.some((c: any) => c.workflow === 'lasku' && c.step === 'lue' && c.state === 'waiting' && c.agent === BOT),
+        `the member's own list: ${short(mine.body.data)}`);
+    // The request is one of the member's own requests, where their AI and the Notifications page meet it.
+    const requests = await get(B, '/v1/publish-requests');
+    assert(requests.status === 200 && JSON.stringify(requests.body.data).includes(asked[0].request_id), `the member's requests: ${short(requests.body.data)}`);
+    const byManager = await consent(A, 'lasku', 'lue', { decision: 'allow' });
+    assert(byManager.status === 403 && byManager.body.error.code === 'NOT_YOURS', `the manager allowed the member's step: ${byManager.status} ${short(byManager.body)}`);
+    const byOutsider = await consent(C, 'lasku', 'lue', { decision: 'allow' });
+    assert(byOutsider.status === 404, `the outsider reached the consent: ${byOutsider.status}`);
+    const doers = (await get(B, `/v1/workflows/lasku?${q()}`)).body.data.doers;
+    assert(doers.find((d: any) => d.step === 'lue')?.consent === 'waiting' && doers.find((d: any) => d.step === 'hyvaksy')?.kind === 'question',
+        `the doers the page shows: ${short(doers)}`);
+});
+
+await test('the step waits for its doer until the member allows it, then goes to that member\'s agent', async () => {
+    const run = await post(A, `/v1/workflows/lasku/run?${q()}`, { mode: 'full', target: 'live' });
+    assert(run.status === 200, `run ${run.status}: ${short(run.body)}`);
+    runId = run.body.data.runId;
+    const waiting = await until(() => runOf(A, 'lasku', runId), r => r?.steps?.lue?.state === 'waiting-doer', 'the step did not wait for its doer');
+    assert(waiting.status === 'waiting-step' && waiting.steps.lue.waitingDoer?.reason === 'not-allowed' && !waiting.steps.lue.taskIds?.length,
+        `the waiting step: ${short(waiting.steps.lue)}`);
+    const tasksBefore = await get(B, `/v1/agents/${BOT}/tasks`);
+    assert(!JSON.stringify(tasksBefore.body).includes(runId), 'the agent got a task before its owner allowed the step');
+    const allow = await consent(B, 'lasku', 'lue', { decision: 'allow', days: 30 });
+    assert(allow.status === 200 && allow.body.data.state === 'allowed' && allow.body.data.expires, `allow ${allow.status}: ${short(allow.body)}`);
+    const going = await until(() => runOf(A, 'lasku', runId), r => r?.steps?.lue?.state === 'dispatched', 'the step did not start after the consent');
+    assert(going.steps.lue.doer?.owner === B.name && going.steps.lue.doer?.agent === BOT, `the doer: ${short(going.steps.lue.doer)}`);
+    // The task is the member's own: it is among their agent's tasks, not the manager's.
+    const tasks = await get(B, `/v1/agents/${BOT}/tasks`);
+    assert(tasks.status === 200 && JSON.stringify(tasks.body).includes(going.steps.lue.taskIds[0]), `the agent's tasks: ${short(tasks.body)}`);
+});
+
+await test('the agent produces a workspace record, and the question goes to the member it names', async () => {
+    const before = await runOf(A, 'lasku', runId);
+    const taskId = before.steps.lue.taskIds[0];
+    const rec = await publishRecord(B, `l-${runId}`, { toimittaja: 'Pohjan Sahko Oy', summa: 1240 });
+    assert(rec.status === 200, `the agent's record ${rec.status}: ${short(rec.body)}`);
+    const there = (await get(B, `/v1/organisms/${orgId}/workspace/records?ws=${ws}`)).body.data?.records ?? [];
+    assert(there.some((r: any) => r.id === `l-${runId}`), `the agent's record is not in the workspace: ${short(rec.body.data)} / ${short(there.map((r: any) => r.id))}`);
+    const done = await post(B, `/v1/agents/${BOT}/tasks/${taskId}/complete`, { message: 'done' });
+    assert(done.status === 200, `complete ${done.status}: ${short(done.body)}`);
+    const asked = await until(async () => { const r = await runOf(A, 'lasku', runId); return r && { status: r.status, vars: r.vars, steps: r.steps, events: r.events }; },
+        r => r?.steps?.hyvaksy?.state === 'waiting-human', 'the question was not asked');
+    assert(asked.steps.lue.state === 'green' && short(asked.steps.hyvaksy.human.to) === short([A.name]), `after the agent: ${short({ lue: asked.steps.lue.state, to: asked.steps.hyvaksy.human?.to })}`);
+    // The manager's list of waiting questions has it, with the record it is about; the member's has not.
+    const mine = (await get(A, '/v1/workflows/pending-inputs')).body.data.inputs.filter((i: any) => i.runId === runId);
+    assert(mine.length === 1 && mine[0].workflowId === 'lasku' && mine[0].ws === ws && mine[0].work === 'approve' && mine[0].aboutKey === key('laskut', `l-${runId}`),
+        `the manager's waiting questions: ${short(mine)}`);
+    const theirs = (await get(B, '/v1/workflows/pending-inputs')).body.data.inputs.filter((i: any) => i.runId === runId);
+    assert(theirs.length === 0, `the member is listed a question put to the manager: ${short(theirs)}`);
+    const wrong = await post(B, `/v1/workflows/lasku/runs/${runId}/steps/hyvaksy/answer?${q()}`, { picks: ['yes'] });
+    assert(wrong.status === 403 && wrong.body.error.code === 'NOT_ASKED', `a member who was not asked answered: ${wrong.status} ${short(wrong.body)}`);
+    const right = await post(A, `/v1/workflows/lasku/runs/${runId}/steps/hyvaksy/answer?${q()}`, { picks: ['yes'] });
+    assert(right.status === 200, `the answer ${right.status}: ${short(right.body)}`);
+    const ended = await until(async () => { const r = await runOf(B, 'lasku', runId); return r && { status: r.status, steps: r.steps, events: r.events }; },
+        r => r?.status === 'done', 'the run did not end done');
+    assert(ended.steps.hyvaksy.human.answer.pick === 'yes', `the answer on the run: ${short(ended.steps.hyvaksy.human)}`);
+    // The answer is a workspace record every member reads.
+    const recs = await get(B, `/v1/organisms/${orgId}/workspace/records?ws=${ws}`);
+    const answer = (recs.body.data?.records ?? []).find((r: any) => r.id === `p-${runId}`);
+    assert(answer?.value?.pick === 'yes', `the answer record in the workspace: ${short(answer)}`);
+});
+
+await test('the run is a row of the workspace, with what happened in it', async () => {
+    const rows = await get(B, `/v1/organisms/${orgId}/workspace/rows/workflow-run?ws=${ws}`);
+    assert(rows.status === 200, `rows ${rows.status}: ${short(rows.body)}`);
+    const row = (rows.body.data.rows ?? []).find((r: any) => r.rowId === runId);
+    assert(row?.rowId === runId, `the run has no row: ${short((rows.body.data.rows ?? []).map((r: any) => r.rowId))}`);
+    const b = row.body;
+    assert(b.status === 'done' && b.workflow === 'lasku' && b.produced === 2 && b.total === 2 && b.started_by === A.name, `the row: ${short({ ...b, events: undefined, steps: undefined })}`);
+    const what = b.events.map((e: any) => e.what);
+    for (const w of ['run-started', 'waiting-doer', 'doer-ready', 'step-started', 'produced', 'asked', 'answered', 'run-ended']) {
+        assert(what.includes(w), `the row's events lack "${w}": ${short(what)}`);
+    }
+    // A member's own write to the run rows is refused: the row says what the engine saw.
+    const forged = await post(B, `/v1/organisms/${orgId}/workspace/rows/workflow-run?ws=${ws}`, { rows: [{ rowId: runId, body: { status: 'forged' } }] });
+    assert(forged.status === 403, `a member rewrote a run's row: ${forged.status} ${short(forged.body)}`);
+});
+
+await test('a consent taken back holds from the next step on, and a changed step asks again', async () => {
+    const back = await consent(B, 'lasku', 'lue', { decision: 'withdraw' });
+    assert(back.status === 200 && back.body.data.state === 'withdrawn', `withdraw ${back.status}: ${short(back.body)}`);
+    const run = await post(A, `/v1/workflows/lasku/run?${q()}`, { mode: 'full', target: 'live' });
+    const rid = run.body.data.runId;
+    const held = await until(() => runOf(A, 'lasku', rid), r => r?.steps?.lue?.state === 'waiting-doer', 'the step ran after the consent was taken back');
+    assert(held.steps.lue.waitingDoer.reason === 'withdrawn', `the reason: ${short(held.steps.lue.waitingDoer)}`);
+    const again = await consent(B, 'lasku', 'lue', { decision: 'allow' });
+    assert(again.status === 200 && again.body.data.state === 'allowed', `allow again ${again.status}: ${short(again.body)}`);
+    await until(() => runOf(A, 'lasku', rid), r => r?.steps?.lue?.state === 'dispatched', 'the step did not start when the member allowed it again');
+    await post(A, `/v1/workflows/lasku/runs/${rid}/cancel?${q()}`);
+    // The manager changes what the agent is told to do: the member allowed the earlier step, not this one.
+    const save = await put(A, 'lasku', invoiceDef('Read the invoice and also send it to the supplier'));
+    assert(save.status === 200, `save ${save.status}: ${errorsOf(save)}`);
+    const pub = await post(A, `/v1/workflows/lasku/publish?${q()}`);
+    assert(pub.status === 200 && pub.body.data.version === 2, `publish ${pub.status}: ${short(pub.body)}`);
+    assert(pub.body.data.consents[0].state === 'waiting', `a changed step kept its consent: ${short(pub.body.data.consents)}`);
+    const declined = await consent(B, 'lasku', 'lue', { decision: 'decline' });
+    assert(declined.status === 200 && declined.body.data.state === 'declined', `decline ${declined.status}: ${short(declined.body)}`);
+    const doers = (await get(A, `/v1/workflows/lasku?${q()}`)).body.data.doers;
+    assert(doers.find((d: any) => d.step === 'lue').consent === 'declined', `the page after a decline: ${short(doers)}`);
+});
+
+await test('a row that lands starts one run of its own, and the run rows start nothing', async () => {
+    const def = {
+        title: { en_US: 'Incoming invoice' }, description: { en_US: 'One run per row' },
+        trigger: { kind: 'event', on: 'workspace.rows', match: { organism: orgId, workspace: ws, space: 'saapunut' } },
+        vars: [], on_step_fail: 'inspect',
+        steps: [{
+            id: 'kasittele', by: { role: 'admin' }, description: { en_US: 'Handle the row' }, required_to_function: 'none',
+            action: { kind: 'human-input', work: 'do', question: { prompt: 'Handle row {event_row_id}', options: [{ id: 'done', label: 'Done' }] }, answer_to_key: key('laskut', 'k-{event_row_id}') },
+        }],
+    };
+    const save = await put(A, 'saapuva', def);
+    assert(save.status === 200, `save ${save.status}: ${errorsOf(save)}`);
+    const pub = await post(A, `/v1/workflows/saapuva/publish?${q()}`);
+    assert(pub.status === 200, `publish ${pub.status}: ${short(pub.body)}`);
+    const add = await post(B, `/v1/organisms/${orgId}/workspace/rows/saapunut?ws=${ws}`, { rows: [{ rowId: 'r-1', body: { n: 1 } }, { rowId: 'r-2', body: { n: 2 } }] });
+    assert(add.status === 200 && add.body.data.written === 2, `rows ${add.status}: ${short(add.body)}`);
+    const list = await until(async () => (await get(B, `/v1/workflows/saapuva/runs?${q()}`)).body.data, d => d?.count === 2, 'two rows did not start two runs');
+    const ids = list.runs.map((r: any) => r.vars.event_row_id).sort();
+    assert(short(ids) === short(['r-1', 'r-2']), `each run's row: ${short(ids)}`);
+    assert(list.runs.every((r: any) => r.steps.kasittele.state === 'waiting-human' && r.steps.kasittele.human.role === 'admin' && r.steps.kasittele.human.to.includes(A.name)),
+        `the role's question: ${short(list.runs.map((r: any) => r.steps.kasittele.human))}`);
+    await sleep(1500);
+    const after = (await get(B, `/v1/workflows/saapuva/runs?${q()}`)).body.data;
+    assert(after.count === 2, `the run rows started more runs: ${after.count}`);
+    for (const r of list.runs) await post(A, `/v1/workflows/saapuva/runs/${r.runId}/cancel?${q()}`);
+});
+
+await test('an ai step waits for the member whose AI account it runs on', async () => {
+    const def = {
+        title: { en_US: 'Posting proposal' }, description: { en_US: 'A model proposes an account' },
+        trigger: { kind: 'manual' }, vars: [], on_step_fail: 'inspect', maxCostUsd: 0.5,
+        steps: [{
+            id: 'ehdota', by: { owner: B.name }, description: { en_US: 'Propose an account' }, required_to_function: 'none', timeout_min: 5,
+            action: { kind: 'ai', prompt: 'Propose a ledger account for an electricity invoice. Answer with the number only.', result_to_key: key('laskut', 't-{run}') },
+        }],
+    };
+    assert((await put(A, 'tiliointi', def)).status === 200, 'save');
+    const pub = await post(A, `/v1/workflows/tiliointi/publish?${q()}`);
+    assert(pub.status === 200 && pub.body.data.consents[0].state === 'waiting', `publish ${pub.status}: ${short(pub.body)}`);
+    const run = await post(A, `/v1/workflows/tiliointi/run?${q()}`, { mode: 'full', target: 'live' });
+    const rid = run.body.data.runId;
+    await until(() => runOf(A, 'tiliointi', rid), r => r?.steps?.ehdota?.state === 'waiting-doer', 'the model was called before the member allowed it');
+    const allow = await consent(B, 'tiliointi', 'ehdota', { decision: 'allow' });
+    assert(allow.status === 200, `allow ${allow.status}: ${short(allow.body)}`);
+    // The call now runs on the member's account. This node has no model, so the step ends without a result.
+    const went = await until(() => runOf(A, 'tiliointi', rid), r => r?.steps?.ehdota?.state !== 'waiting-doer' && r?.steps?.ehdota?.state !== 'pending', 'the step did not start after the consent');
+    assert(went.steps.ehdota.doer?.owner === B.name, `the payer: ${short(went.steps.ehdota.doer)}`);
+});
+
+await test('a member who left the organism does no step: it waits for another doer', async () => {
+    const out = await json(`/v1/organisms/${orgId}/members/${B.name}`, { method: 'DELETE', headers: bearer(A.token) });
+    assert(out.status === 200, `remove member ${out.status}: ${short(out.body)}`);
+    const run = await post(A, `/v1/workflows/tiliointi/run?${q()}`, { mode: 'full', target: 'live' });
+    assert(run.status === 200, `run ${run.status}: ${short(run.body)}`);
+    const held = await until(() => runOf(A, 'tiliointi', run.body.data.runId), r => r?.steps?.ehdota?.state === 'waiting-doer', 'a step ran for a member who left');
+    assert(held.steps.ehdota.waitingDoer.reason === 'not-member', `the reason: ${short(held.steps.ehdota.waitingDoer)}`);
+    const gone = await get(B, `/v1/workflows/tiliointi?${q()}`);
+    assert(gone.status === 404, `the former member still reads the workflow: ${gone.status}`);
 });
 
 console.log(`\n${passed} passed, ${failed} failed, ${passed + failed} total\n`);

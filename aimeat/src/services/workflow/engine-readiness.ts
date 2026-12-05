@@ -10,6 +10,8 @@
  *   pruneNotTaken · runOutcome · skipSubtree · failDownstream
  * @usage  imported by engine.ts, which re-exports computeReadySteps and runOutcome for its tests
  * @version-history
+ *   v1.3.0 — 2026-12-05 — A step that waits for its doer (`waiting-doer`) is a ready candidate on every
+ *     pass, like a pending one, so it starts when its doer may do it.
  *   v1.2.0 — 2026-12-05 — The step state `not-taken` (the step's `when` did not hold). It is terminal
  *     and no failure: a dependency that was not taken does not block a step that also has a green
  *     one, pruneNotTaken marks a step whose every dependency was not taken, and a run of green and
@@ -70,7 +72,8 @@ export function computeReadySteps(def: WorkflowDef, steps: Record<string, Workfl
   const resume = def.resume === true;
   return def.steps.filter(s => {
     const rs = steps[s.id];
-    if (!rs || rs.state !== 'pending') return false;
+    // A step that waits for its doer is asked again on every pass, like a pending one (team-doer.ts).
+    if (!rs || (rs.state !== 'pending' && rs.state !== 'waiting-doer')) return false;
     if (rs.notBefore && rs.notBefore > now) return false;
     const deps = s.after ?? [];
     // Every dep not taken: this step is part of a branch the run did not take (pruneNotTaken).

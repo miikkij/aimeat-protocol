@@ -7,6 +7,7 @@
  * @structure PublishKind
  * @usage import type { PublishKind } from './store.js';
  * @version-history
+ *   v1.3.0 — 2026-12-05 — The kind `workflow-step`.
  *   v1.2.0 — 2026-11-21 — The kind `extension-decision`.
  *   v1.1.0 — 2026-11-13 — The kind `lia-approval`.
  *   v1.0.0 — 2026-11-02 — Moved verbatim from store.ts (800-line limit), with the kind `mcp-capability-use`
@@ -58,4 +59,7 @@ export type PublishKind =
   | 'lia-approval'
   // An extension action the manifest marks as the person's own decision, prepared by an agent and run
   // as the person once they allow it in person (services/extension/person-decision.ts).
-  | 'extension-decision';
+  | 'extension-decision'
+  // A member allowing their agent or their AI account to do a step of a workspace workflow that
+  // another member published (services/workflow/team-consent.ts).
+  | 'workflow-step';

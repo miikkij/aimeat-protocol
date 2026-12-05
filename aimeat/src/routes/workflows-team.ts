@@ -26,14 +26,19 @@ import { localAccountName } from '../utils/gaii.js';
 import type { WorkflowCaller } from '../services/workflow/step-authority.js';
 import { clearRefusal } from '../services/workflow/trigger-authority.js';
 import { syncWorkflowTriggers, removeWorkflowTriggers } from '../services/workflow/lifecycle.js';
-import { listRuns } from '../services/workflow/store.js';
+import { listRuns, getWorkflow } from '../services/workflow/store.js';
+import { consentKindOf, stepFingerprint } from '../services/workflow/team-rules.js';
+import {
+  listMyStepConsents, readStepConsents, consentStateOf, allowStepDirect, withdrawStepConsent, setConsentExpiry,
+} from '../services/workflow/team-consent.js';
+import { decidePublishRequest } from '../services/publish-requests/decide.js';
 import { computeHealth } from '../services/workflow/health.js';
 import { readTeamEntry } from '../services/workflow/team-registry.js';
 import type { TeamWhere } from '../services/workflow/team-rules.js';
 import type { WorkflowDef } from '../models/workflow-schemas.js';
 import {
   teamStanding, mayWriteWorkspace, saveTeamDraft, publishTeamWorkflow, readTeamWorkflow, listTeamWorkflows,
-  deleteTeamWorkflow, type TeamRefusal,
+  deleteTeamWorkflow, stepDoersOf, type TeamRefusal,
 } from '../services/workflow/team-store.js';
 
 /** The installed workspace workflow a request is about, and what the caller is in its workspace. */
@@ -144,7 +149,7 @@ export function teamWorkflowRoutes(config: AimeatConfig, storage: Storage, sched
     const mayWrite = !(await mayWriteWorkspace(deps, who, where));
     res.json(success(config.nodeId, {
       ...view, organism: where.organism, ws: where.ws, manager: stood.standing.manager, may_write: mayWrite,
-      ...(view.def ? { health: computeHealth(view.def, runs) } : {}),
+      ...(view.def ? { health: computeHealth(view.def, runs), doers: await stepDoersOf(deps, view.def) } : {}),
     }, [
       { description: 'Its runs', method: 'GET', url: `/v1/workflows/${id}/runs?${query(where)}` },
       ...(view.draft && stood.standing.manager ? [{ description: 'Publish the draft', method: 'POST', url: `/v1/workflows/${id}/publish?${query(where)}` }] : []),
@@ -180,7 +185,7 @@ export function teamWorkflowRoutes(config: AimeatConfig, storage: Storage, sched
       id: rest.id, version: rest.version, organism: where.organism, ws: where.ws,
       holder: localAccountName(rest.holderGhii),
       ...(rest.movedFrom ? { moved_from: localAccountName(rest.movedFrom) } : {}),
-      steps: def.steps.length,
+      steps: def.steps.length, consents: rest.consents,
     }, [
       { description: 'Run it', method: 'POST', url: `/v1/workflows/${id}/run?${query(where)}` },
       { description: 'Read it', method: 'GET', url: `/v1/workflows/${id}?${query(where)}` },
@@ -207,5 +212,89 @@ export function teamWorkflowRoutes(config: AimeatConfig, storage: Storage, sched
     res.json(success(config.nodeId, { id: t.id, version: out.data.version, restored_from: restoredFrom, organism: t.where.organism, ws: t.where.ws }));
   };
 
-  return { whereOf, invalidWhere, target, list, get, save, publish, remove, restore, query };
+  /** GET /v1/workflows/consents : what the caller's account allowed, was asked, declined or took back. */
+  const consents = async (req: Request, res: Response): Promise<void> => {
+    const who = whoOf(req);
+    const mine = await listMyStepConsents(storage, who.ownerGhii);
+    const out = [];
+    for (const c of mine) {
+      const entry = await readTeamEntry(storage, config.nodeId, c.organism, c.ws, c.workflow);
+      const def = entry ? await getWorkflow(storage, entry.holderGhii, entry.installedId) : null;
+      const step = def?.steps.find(s => s.id === c.step);
+      // A consent to a step the installed version no longer has, or no longer gives to this member, is history.
+      const current = !!step && step.by?.owner === who.owner;
+      out.push({
+        organism: c.organism, ws: c.ws, workflow: c.workflow, step: c.step, kind: c.kind,
+        ...(c.agent ? { agent: c.agent } : {}),
+        state: current ? consentStateOf(c, stepFingerprint(step)) : 'changed',
+        current,
+        workflow_title: def?.title ?? c.workflow,
+        step_description: step?.description ?? c.step,
+        published_by: def?.scope ? localAccountName(def.scope.publishedBy) : null,
+        ...(c.allowedAt ? { allowed_at: c.allowedAt } : {}), ...(c.expires ? { expires: c.expires } : {}),
+        ...(c.waiting ? { request_id: c.waiting.requestId, asked_at: c.waiting.at } : {}),
+        ...(c.declinedAt ? { declined_at: c.declinedAt } : {}), ...(c.withdrawnAt ? { withdrawn_at: c.withdrawnAt } : {}),
+        ...(c.requestedBy ? { requested_by: c.requestedBy } : {}),
+      });
+    }
+    res.json(success(config.nodeId, { consents: out, count: out.length }));
+  };
+
+  /**
+   * POST /v1/workflows/:id/steps/:stepId/consent?organism=&ws= : the member a step names allows it,
+   * declines it or takes the consent back. Only that member's account decides: in person, or
+   * through their agent when it holds the permission the step spends.
+   */
+  const consent = async (req: Request, res: Response, where: TeamWhere, onAllowed: (holderGhii: string, installedId: string) => void): Promise<void> => {
+    const id = req.params.id as string;
+    const stepId = req.params.stepId as string;
+    const who = whoOf(req);
+    const stood = await teamStanding(deps, who, where);
+    if (!stood.ok) { refused(res, stood); return; }
+    const entry = await readTeamEntry(storage, config.nodeId, where.organism, where.ws, id);
+    const def = entry ? await getWorkflow(storage, entry.holderGhii, entry.installedId) : null;
+    const step = def?.steps.find(s => s.id === stepId);
+    if (!entry || !def?.scope || !step) { res.status(404).json(error(config.nodeId, 'NOT_FOUND', `The published workflow "${id}" has no step "${stepId}".`)); return; }
+    const kind = consentKindOf(step);
+    if (!kind) { res.status(400).json(error(config.nodeId, 'INVALID_INPUT', 'A question needs no consent: it is put to a person, who answers or does not.')); return; }
+    if (step.by?.owner !== who.owner) {
+      res.status(403).json(error(config.nodeId, 'NOT_YOURS', `This step is given to ${step.by?.owner ?? 'nobody'}, and only that member allows it.`));
+      return;
+    }
+    const decision = req.body?.decision;
+    if (decision !== 'allow' && decision !== 'decline' && decision !== 'withdraw') {
+      res.status(400).json(error(config.nodeId, 'INVALID_INPUT', 'decision is "allow", "decline" or "withdraw".'));
+      return;
+    }
+    const days = Number.isInteger(req.body?.days) && req.body.days > 0 && req.body.days <= 3650 ? req.body.days as number : undefined;
+    const spends = kind === 'ai' ? 'ai:use' : 'work:request';
+    const mayDecide = who.inPerson || who.has(spends);
+    const current = (await readStepConsents(storage, config.nodeId, where, id, who.owner))[stepId];
+    const asked = current?.waiting && current.fingerprint === stepFingerprint(step) ? current.waiting.requestId : null;
+    if (decision === 'withdraw' || (decision === 'decline' && !asked)) {
+      if (!mayDecide) { res.status(403).json(error(config.nodeId, 'SCOPE_DENIED', `Taking back a consent to this step needs ${spends}, or the account holder in person.`)); return; }
+      const changed = await withdrawStepConsent(deps, who.owner, where, id, stepId);
+      emitChange('workflows');
+      res.json(success(config.nodeId, { step: stepId, state: changed ? 'withdrawn' : consentStateOf(current, stepFingerprint(step)), changed }));
+      return;
+    }
+    if (asked) {
+      // The request the publish filed is answered through the one function that answers requests,
+      // so its own rule for who may decide applies and the notification closes with it.
+      const out = await decidePublishRequest(deps, { caller: who }, asked, decision === 'allow' ? 'approve' : 'decline');
+      if (!out.ok) { res.status(out.status).json(error(config.nodeId, out.code, out.message)); return; }
+    } else {
+      if (!mayDecide) { res.status(403).json(error(config.nodeId, 'SCOPE_DENIED', `Allowing this step needs ${spends}, or the account holder in person.`)); return; }
+      await allowStepDirect(deps, who.owner, def.scope, step);
+    }
+    if (decision === 'allow') {
+      if (days) await setConsentExpiry(deps, who.owner, where, id, stepId, days);
+      onAllowed(entry.holderGhii, entry.installedId);
+    }
+    emitChange('workflows');
+    const now = (await readStepConsents(storage, config.nodeId, where, id, who.owner))[stepId];
+    res.json(success(config.nodeId, { step: stepId, state: consentStateOf(now, stepFingerprint(step)), ...(now?.expires ? { expires: now.expires } : {}) }));
+  };
+
+  return { whereOf, invalidWhere, target, list, get, save, publish, remove, restore, query, consents, consent };
 }

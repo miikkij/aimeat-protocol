@@ -19,6 +19,8 @@
  *   - startOrphans(deps)
  * @usage  imported by engine.ts; TriggerDeps is the engine's storage, config and startRun.
  * @version-history
+ *   v1.2.0 — 2026-12-05 — A workspace workflow starts one run per appended row, each on its own, and the rows
+ *     of the workspace's own workflow runs start nothing.
  *   v1.1.0 — 2026-10-13 — A run a trigger starts carries its event; `workspace.rows`, which starts a
  *     workflow of every owner who may read the row space that was appended to; and the two ends of
  *     `coalesce`.
@@ -36,6 +38,7 @@ import { checkOrganismNamespaceAccess } from '../organism/namespace-access.js';
 import { globToRegExp } from './signal-eval.js';
 import { workflowEvent, rowIdsField, type WorkflowEvent } from './workflow-event.js';
 import { holdEvent, takeWaitingEvent, readWaitingEvents } from './engine-coalesce.js';
+import { getWorkflow } from './store.js';
 
 /** A registered `trigger.kind:'event'` entry, as lifecycle.ts indexes it. */
 export interface EventTriggerEntry {
@@ -63,7 +66,7 @@ export interface EcosystemTriggerEntry {
 export interface TriggerDeps {
   storage: Storage;
   config: AimeatConfig;
-  startRun: (ownerGhii: string, ownerName: string, workflowId: string, opts: { mode: 'full-live'; event?: WorkflowEvent }) => Promise<unknown>;
+  startRun: (ownerGhii: string, ownerName: string, workflowId: string, opts: { mode: 'full-live'; event?: WorkflowEvent; eachEvent?: boolean }) => Promise<unknown>;
   readEventTriggers: (storage: Storage, nodeId: string) => Promise<EventTriggerEntry[]>;
   readEcosystemEventTriggers: (storage: Storage, nodeId: string) => Promise<EcosystemTriggerEntry[]>;
   readActiveRuns: (storage: Storage, nodeId: string) => Promise<Array<{ ownerGhii: string; workflowId: string }>>;
@@ -106,20 +109,44 @@ export async function fireWorkspaceRows(deps: TriggerDeps, evt: RowsAppendedEven
   let triggers;
   try { triggers = await deps.readEventTriggers(deps.storage, deps.config.nodeId); }
   catch (err) { logger.error('readEventTriggers failed', { on: 'workspace.rows', error: String(err) }); return; }
+  // The rows of a workspace workflow's own runs are written by the engine on every save of a run.
+  // They start nothing: a workflow listening to its whole workspace would otherwise start itself.
+  if (evt.namespace === TEAM_RUN_ROWS_NAMESPACE) return;
   const hits = triggers.filter(t => t.on === 'workspace.rows' && rowsMatch(t.match, evt));
   if (hits.length === 0) return;
+  const fields = { organism: evt.organismId, workspace: evt.wsId, space: evt.space };
+  const first = rowIdsField(evt.rowIds.slice(0, 1));
   const event = workflowEvent('workspace.rows', {
-    organism: evt.organismId, workspace: evt.wsId, space: evt.space,
-    count: evt.rowIds.length, row_ids: rowIdsField(evt.rowIds),
+    ...fields, count: evt.rowIds.length, row_ids: rowIdsField(evt.rowIds), ...(first ? { row_id: first } : {}),
   });
   const mayRead = new Map<string, boolean>();
   for (const t of hits) {
     if (!mayRead.has(t.ownerGhii)) mayRead.set(t.ownerGhii, await ownerMayRead(deps, t.ownerGhii, evt));
     if (!mayRead.get(t.ownerGhii)) continue;
+    // A workspace workflow handles one row per run, each run on its own: a row that waits two days
+    // for a person does not hold the next row back. A personal workflow gets the whole event.
+    if ((await getWorkflow(deps.storage, t.ownerGhii, t.workflowId))?.scope) {
+      const ids = evt.rowIds.map(id => rowIdsField([id])).filter(Boolean);
+      if (ids.length > ROW_RUNS_PER_EVENT) {
+        logger.warn(`workspace workflow "${t.workflowId}": ${ids.length} rows landed in one write; a run starts for the first ${ROW_RUNS_PER_EVENT}`);
+      }
+      for (const rowId of ids.slice(0, ROW_RUNS_PER_EVENT)) {
+        deps.startRun(t.ownerGhii, localAccountName(t.ownerGhii), t.workflowId, {
+          mode: 'full-live', eachEvent: true,
+          event: workflowEvent('workspace.rows', { ...fields, count: 1, row_ids: rowId, row_id: rowId }),
+        }).catch(err => logger.error('rows-triggered workflow run failed', { workflowId: t.workflowId, error: String(err) }));
+      }
+      continue;
+    }
     deps.startRun(t.ownerGhii, localAccountName(t.ownerGhii), t.workflowId, { mode: 'full-live', event })
       .catch(err => logger.error('rows-triggered workflow run failed', { workflowId: t.workflowId, error: String(err) }));
   }
 }
+
+/** The most runs one write of rows starts for a workspace workflow; the rest of that write starts none. */
+const ROW_RUNS_PER_EVENT = 100;
+/** The namespace of the run rows (team-store.ts TEAM_RUNS_NAMESPACE). */
+const TEAM_RUN_ROWS_NAMESPACE = 'shared.workflow-runs';
 
 /** `organism` and `workspace` are required globs; `space`, when given, is tested against the space's name and its namespace. */
 function rowsMatch(match: Record<string, string>, evt: RowsAppendedEvent): boolean {

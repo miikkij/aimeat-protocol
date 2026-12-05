@@ -11,7 +11,7 @@
  *   member, and each step is done by the member it names. Nothing here decides a right of its own:
  *   reading asks decideWorkspaceRead, drafting and publishing ask the workspace functions.
  * @structure teamStanding · mayWriteWorkspace · ensureTeamSpaces · readTeamRecord · saveTeamDraft ·
- *   publishTeamWorkflow · readTeamWorkflow · listTeamWorkflows · deleteTeamWorkflow
+ *   publishTeamWorkflow · stepDoersOf · readTeamWorkflow · listTeamWorkflows · deleteTeamWorkflow
  * @usage import { saveTeamDraft, publishTeamWorkflow } from './team-store.js';
  * @version-history
  *   v1.0.0 -- 2026-12-05 -- Initial.
@@ -34,7 +34,9 @@ import {
 } from '../../models/workflow-schemas.js';
 import { validateWorkflow, saveWorkflow, getWorkflow, deleteWorkflow, listRuns } from './store.js';
 import type { WorkflowCaller } from './step-authority.js';
-import { wsKeyRoot, type TeamWhere } from './team-rules.js';
+import { wsKeyRoot, doerNeedsConsent, consentKindOf, type TeamWhere } from './team-rules.js';
+import { allowStepDirect, requestStepConsent, stepConsentOf, type ConsentState } from './team-consent.js';
+import { requesterOf } from '../publish-requests/ask.js';
 import {
   installedIdOf, readTeamEntry, listTeamEntries, setTeamEntry, removeTeamEntry, TEAM_ID_MAX, type TeamEntry,
 } from './team-registry.js';
@@ -162,7 +164,11 @@ export async function saveTeamDraft(
   return { ok: true, data: { id, draft_version: Number(out.data.version ?? 0), installed_version: entry?.version ?? null } };
 }
 
-export interface TeamInstall { id: string; version: number; installedId: string; holderGhii: string; def: WorkflowDef; movedFrom?: string }
+export interface TeamInstall {
+  id: string; version: number; installedId: string; holderGhii: string; def: WorkflowDef; movedFrom?: string;
+  /** Where each step's consent stands after this publish. */
+  consents: Array<{ step: string; owner: string; state: ConsentState; request_id?: string }>;
+}
 
 /**
  * Publish a workspace workflow and install the published version into the engine under the caller.
@@ -225,8 +231,60 @@ export async function publishTeamWorkflow(
   }
   const entry: TeamEntry = { holderGhii: who.ownerGhii, installedId, version, at: new Date().toISOString() };
   await setTeamEntry(storage, config.nodeId, where.organism, where.ws, id, entry);
+  // Each agent step and ai step is the named member's to allow. The member who publishes allows
+  // their own steps by publishing; every other member is asked, once per version of the step.
+  const consents: TeamInstall['consents'] = [];
+  for (const step of saved.def.steps) {
+    const owner = step.by?.owner;
+    if (!owner || !doerNeedsConsent(step)) continue;
+    if (owner === who.owner) {
+      await allowStepDirect(deps, owner, scope, step);
+      consents.push({ step: step.id, owner, state: 'allowed' });
+    } else {
+      const asked = await requestStepConsent(deps, saved.def, step, requesterOf(deps, who), who.owner);
+      consents.push({ step: step.id, owner, state: asked.state, ...(asked.requestId ? { request_id: asked.requestId } : {}) });
+    }
+  }
   await hooks.afterInstall(saved.def, who.ownerGhii);
-  return { ok: true, data: { id, version, installedId, holderGhii: who.ownerGhii, def: saved.def, ...(movedFrom ? { movedFrom } : {}) } };
+  return { ok: true, data: { id, version, installedId, holderGhii: who.ownerGhii, def: saved.def, consents, ...(movedFrom ? { movedFrom } : {}) } };
+}
+
+export interface StepDoerView {
+  step: string;
+  kind: 'agent' | 'ai' | 'question';
+  owner?: string;
+  role?: 'admin' | 'member';
+  agent?: string;
+  /** For an agent step and an ai step: where the named member's consent stands. A question needs none. */
+  consent?: ConsentState;
+  allowed_at?: string;
+  expires?: string;
+  member: boolean;
+}
+
+/** Who does each step of an installed workspace workflow, and where each consent stands. */
+export async function stepDoersOf(deps: TeamDeps, def: WorkflowDef): Promise<StepDoerView[]> {
+  const scope = def.scope;
+  if (!scope) return [];
+  const out: StepDoerView[] = [];
+  for (const step of def.steps) {
+    const kind = consentKindOf(step) ?? 'question';
+    const owner = step.by?.owner;
+    const member = owner ? (await deps.storage.getMembership(scope.organism, owner))?.status === 'active' : true;
+    const view: StepDoerView = {
+      step: step.id, kind, member,
+      ...(owner ? { owner } : {}), ...(step.by?.role ? { role: step.by.role } : {}),
+      ...(kind === 'agent' && typeof step.agent === 'string' ? { agent: step.agent } : {}),
+    };
+    if (owner && kind !== 'question') {
+      const { state, consent } = await stepConsentOf(deps.storage, deps.config.nodeId, scope, step);
+      view.consent = state;
+      if (state === 'allowed' && consent?.allowedAt) view.allowed_at = consent.allowedAt;
+      if (consent?.expires) view.expires = consent.expires;
+    }
+    out.push(view);
+  }
+  return out;
 }
 
 /** How a workspace workflow's definition reads to its members: under its workspace id. */

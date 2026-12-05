@@ -108,6 +108,7 @@ import { computeHealth } from '../services/workflow/health.js';
 import { HUMAN_TIMEOUT_MIN_DEFAULT } from '../services/workflow/engine.js';
 import { WorkflowHumanAnswerSchema } from '../models/workflow-schemas.js';
 import { teamWorkflowRoutes, teamTargetOf } from './workflows-team.js';
+import { logger } from '../utils/logger.js';
 
 /** What the "Run as me" door says to anything that is not the account holder in person. */
 const RUN_AS_OWNER = 'This starts a workflow once on the account holder\'s own authority, so only they can press it. '
@@ -187,6 +188,22 @@ export function workflowsRouter(config: AimeatConfig, storage: Storage, schedule
   });
 
   // GET /v1/workflows/:id — one def.
+  // GET /v1/workflows/consents : the steps of workspace workflows this account allowed, was asked to
+  // allow, declined or took back. Before /:id, like pending-inputs.
+  router.get('/v1/workflows/consents', requireAuth(), requireScope('workflow:read'), async (req: Request, res: Response) => {
+    await team.consents(req, res);
+  });
+
+  // POST /v1/workflows/:id/steps/:stepId/consent?organism=&ws= : the member a step of a workspace
+  // workflow names allows it, declines it or takes the consent back.
+  router.post('/v1/workflows/:id/steps/:stepId/consent', requireAuth(), requireLocalSession(), requireScope('workflow:write'), async (req: Request, res: Response) => {
+    const where = team.whereOf(req);
+    if (!where || where === 'invalid') { team.invalidWhere(res); return; }
+    await team.consent(req, res, where, (holderGhii, installedId) => {
+      void engine.kick(holderGhii, installedId).catch(err => { logger.warn('workflow: the pass after a consent failed', { error: String(err) }); });
+    });
+  });
+
   router.get('/v1/workflows/:id', requireAuth(), requireScope('workflow:read'), async (req: Request, res: Response) => {
     const where = team.whereOf(req);
     if (where === 'invalid') { team.invalidWhere(res); return; }
@@ -504,9 +521,14 @@ export function workflowsRouter(config: AimeatConfig, storage: Storage, schedule
     // other principal class arrives here with roles that say what it is, so this is read rather
     // than inferred from the identity string. See engine-human.ts for what it gates.
     const byIsHuman = isOwnerInPerson(req.auth);
-    const result = await engine.onHumanAnswer(ownerGhiiOf(req), id, runId, stepId, { ...parsed.data, by, byIsHuman });
+    // A workspace workflow's question is answered by a member it was put to: the engine judges the
+    // answerer's account against the names fixed when it was asked.
+    const result = await engine.onHumanAnswer(ownerGhiiOf(req), id, runId, stepId, {
+      ...parsed.data, by, byIsHuman,
+      ...(teamTargetOf(req) ? { owner: req.auth!.owner, scopes: req.auth!.scopes ?? [] } : {}),
+    });
     if (!result.ok) {
-      const status = result.code === 'NOT_FOUND' ? 404 : result.code === 'BAD_ANSWER' ? 400 : 409;
+      const status = result.code === 'NOT_FOUND' ? 404 : result.code === 'BAD_ANSWER' ? 400 : result.code === 'NOT_ASKED' ? 403 : 409;
       const code = result.code === 'NOT_WAITING' ? 'WORKFLOW_STEP_NOT_WAITING' : result.code;
       res.status(status).json(error(config.nodeId, code, result.error));
       return;

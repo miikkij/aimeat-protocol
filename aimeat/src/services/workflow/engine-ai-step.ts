@@ -60,6 +60,9 @@
  *     reads as before (run-reader.ts; secaudit2026oct26, step-reads-use-system-reader-not-run-principal).
  *   v1.15.1 — 2026-11-08 — The audio file of op 'transcribe' asks the labels a data package version keeps
  *     of a package file (services/ai/inputs.ts readAiFile; secaudit2026nov08b round 15b).
+ *   v1.16.0 — 2026-12-05 — A workspace workflow's ai step runs on the AI account of the member the step
+ *     names, reads its inputs from the workspace and writes its result as a workspace record in that
+ *     member's name (team-data.ts). A text call only: the save refuses the other ops there.
  */
 import type { StepDeps, OnPushTerminal } from './engine-steps.js';
 import type { WorkflowRun, WorkflowStep } from '../../models/workflow-schemas.js';
@@ -75,6 +78,10 @@ import { runReader } from './run-reader.js';
 import { workflowAiCaller } from './ai-caller.js';
 import type { AiCallerContext } from '../ai/caller-context.js';
 import { writeStepValue } from './step-write.js';
+import { writeTeamStepValue, resolveTeamKey } from './team-data.js';
+import { doerOwnerOf } from './team-doer.js';
+import { systemReader } from '../classification/reader.js';
+import { localAccountName } from '../../utils/gaii.js';
 
 /**
  * Run a prompt on the owner's own model and land the answer in their namespace.
@@ -111,13 +118,29 @@ export function dispatchAiStep(
   // (run-reader.ts), the node's own for the owner's run and the agent's for an agent's run, whose
   // useForAi refuses content a model may not read and names the agent's clearance (TARGET-082;
   // secaudit2026oct26).
-  const reader = runReader(deps, run, ownerGhii);
+  // A workspace workflow's ai step runs on the AI account of the member the step names, who allowed
+  // it (team-doer.ts asked before this dispatch): that member's settings choose the model and that
+  // member's allowance or key pays. The run itself stays with the member who published (`ownerGhii`).
+  const team = run.defSnapshot.scope;
+  const doer = doerOwnerOf(run, step);
+  const payerGhii = doer ? `${doer}@${deps.config.nodeId}` : ownerGhii;
+  const reader = team ? systemReader(deps, payerGhii) : runReader(deps, run, ownerGhii);
   // Who the step's model calls run as: the principal the run acts for (ai-caller.ts), so the owner's
-  // rules for that agent or app apply. Read once, when the first call needs it.
+  // rules for that agent or app apply. Read once, when the first call needs it. A workspace
+  // workflow's call is the consenting member's own.
   let whoP: Promise<AiCallerContext> | null = null;
   const who = async () => {
+    if (team) return { caller: 'owner' as const };
     const w = await (whoP ??= workflowAiCaller(deps.storage, run));
     return { caller: w.caller, ...(w.agent ? { agent: w.agent } : {}), ...(w.verifiedApp ? { verifiedApp: w.verifiedApp } : {}) };
+  };
+  // A workspace workflow's inputs are workspace records, read from whichever member holds each.
+  const located = async (keys: Array<{ key: string }>): Promise<Array<{ key: string; namespace?: string }>> => {
+    if (!team) return keys;
+    return Promise.all(keys.map(async k => {
+      const rec = await resolveTeamKey(deps.storage, k.key);
+      return rec ? { key: rec.key, namespace: rec.ownerGaii } : { key: k.key, namespace: payerGhii };
+    }));
   };
 
   // The write of the step's answer to result_to_key. The engine makes it, and only while the step
@@ -130,6 +153,11 @@ export function dispatchAiStep(
     const key = (run.keyPrefix ?? '') + template(action.result_to_key, run.vars);
     // An `organism.*` key goes through the shared memory write as the run's principal, so the
     // organism namespace rule applies; the owner's own keys are written as before (step-write.ts).
+    // A workspace workflow's result is a workspace record, written as the member whose AI produced it.
+    if (team) {
+      return () => writeTeamStepValue(deps, team, { owner: doer ?? localAccountName(ownerGhii) },
+        { key: template(action.result_to_key!, run.vars), value, pipeline: `workflow:${team.id}/${stepId}`, ...(provenanceId ? { provenanceId } : {}) });
+    }
     return () => writeStepValue(deps, ownerGhii, run, {
       key, value, visibility: 'owner', tags: ['workflow-ai-result'],
       ...(provenanceId ? { provenanceId } : {}),
@@ -172,7 +200,7 @@ export function dispatchAiStep(
     let prompt = action.prompt ? template(action.prompt, run.vars) : '';
     if (action.prompt_key) {
       const key = template(action.prompt_key, run.vars);
-      const [rec] = await readAiRecords(deps, reader, ownerGhii, [{ key }], { capability: 'text' });
+      const [rec] = await readAiRecords(deps, reader, payerGhii, await located([{ key }]), { capability: 'text' });
       const val = rec?.value as unknown;
       const fromRecord = typeof val === 'string' ? val : (val && typeof val === 'object' && typeof (val as { prompt?: unknown }).prompt === 'string'
         ? (val as { prompt: string }).prompt : '');
@@ -192,7 +220,7 @@ export function dispatchAiStep(
       // has always been prefix-aware, eval-context.ts), and the assembling step answered
       // confidently from the previous run's data. Green and wrong is the worst shape available.
       const keys = action.input_keys.map(raw => ({ key: (run.keyPrefix ?? '') + template(raw, run.vars) }));
-      const parts = (await readAiRecords(deps, reader, ownerGhii, keys, { capability: 'text' })).map(({ key, value }) =>
+      const parts = (await readAiRecords(deps, reader, payerGhii, await located(keys), { capability: 'text' })).map(({ key, value }) =>
         value !== undefined
           ? `### ${key}\n${typeof value === 'string' ? value : JSON.stringify(value, null, 2)}`
           : `### ${key}\n(no such record — do not invent its contents)`);
@@ -218,7 +246,7 @@ export function dispatchAiStep(
     // provider's finish_reason, and that throw is this step's red. `reasoning` goes to the provider
     // as the action wrote it; `uncapped` keeps the owner's max_tokens preference off this call.
     const ask = async () => {
-      const answer = await completeForOwner(deps.storage, deps.config, ownerGhii, {
+      const answer = await completeForOwner(deps.storage, deps.config, payerGhii, {
         prompt,
         ...(action.model ? { model: action.model } : {}),
         ...(action.reasoning ? { reasoning: action.reasoning } : {}),
