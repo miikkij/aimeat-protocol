@@ -12,8 +12,8 @@
  * @structure renderPage · secUpdates · secInstalled · secOwn · secNew · composeForm · secAgent
  * @usage import { renderPage } from './packages/page.js';
  * @version-history
- *   2026-12-05 -- The redesign after the cold review (Jouni, 2026-12-05): "Päivityksiä saatavilla" leads
- *     when there are updates, with Update on each row; the offers section ("Tarjolla") is gone, and the
+ *   2026-12-05 -- The redesign after the cold review (Jouni, 2026-12-05): the installs with an update lead
+ *     in a section of their own, with Update on each row; the offers section is gone, and the
  *     head's main action, the empty installed list and the page start lead to Get apps; each copy
  *     button names its job.
  *   2026-12-04 -- Distribution: the owner's AIMEAT groups, a row after their publications (packages/distribution.js).

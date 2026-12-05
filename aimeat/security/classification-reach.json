@@ -2852,6 +2852,12 @@
       },
       "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: The owner-scope read helper; each caller that hands a value on is listed and checked on its own."
     },
+    "src/services/packages/catalogue/catalogue-here.ts": {
+      "reads": {
+        "getMemory": 1
+      },
+      "why": "Reviewed 2026-12-05 (the Packages page redesign), the node's own read: the reader's own applied install-set record in the install-sets system namespace, read only to show in Get apps that a set of this AIMEAT is installed. No content."
+    },
     "src/services/packages/catalogue/default-repository.ts": {
       "reads": {
         "getMemory": 1
