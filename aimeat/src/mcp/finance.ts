@@ -35,7 +35,7 @@ import { CompanyError } from '../services/company/company-service.js';
 import { createCreditNote, deleteDraft } from '../services/finance/invoice-service.js';
 import {
   draftInvoice, patchDraft, listInvoicePage, readInvoice, sendInvoice, payInvoice, deliverInvoice,
-  refreshInvoiceDelivery, deliveryOptions,
+  refreshInvoiceDelivery, deliveryOptions, parseBody, DraftSchema, DraftChangeSchema, SendSchema, MarkPaidSchema,
 } from '../services/finance/invoice-requests.js';
 import { findBuyers } from '../services/finance/buyer-lookup.js';
 import { financeReadOwner } from '../services/finance/accountant-access.js';
@@ -110,7 +110,7 @@ export function registerFinanceTools(mcp: McpServer, storage: Storage, config: A
         // POST /v1/finance/invoices. `send` rides along only when the caller asked to send in this call.
         const body = draftBody(a);
         if (a.send_now === true) body.send = sendBody(a);
-        const answer = await draftInvoice(deps, owner, body, reach);
+        const answer = await draftInvoice(deps, owner, parseBody(DraftSchema, body, 'INVALID_INVOICE'), reach);
         emitChange('finance', owner);
         return ok(answer);
       }
@@ -118,7 +118,7 @@ export function registerFinanceTools(mcp: McpServer, storage: Storage, config: A
       switch (action) {
         case 'get': return ok(await readInvoice(deps, await financeReadOwner(config, storage, owner, a.owner), id));
         case 'update': {
-          const answer = await patchDraft(deps, owner, id, draftBody(a), reach);
+          const answer = await patchDraft(deps, owner, id, parseBody(DraftChangeSchema, draftBody(a), 'INVALID_INVOICE'), reach);
           emitChange('finance', owner);
           return ok(answer);
         }
@@ -129,7 +129,7 @@ export function registerFinanceTools(mcp: McpServer, storage: Storage, config: A
         }
         case 'send': {
           try {
-            const answer = await sendInvoice(deps, owner, id, sendBody(a));
+            const answer = await sendInvoice(deps, owner, id, parseBody(SendSchema, sendBody(a), 'INVALID_SEND'));
             emitChange('finance', owner);
             return ok(answer);
           } catch (err) {
@@ -149,7 +149,7 @@ export function registerFinanceTools(mcp: McpServer, storage: Storage, config: A
           return ok(answer);
         }
         case 'mark_paid': {
-          const answer = await payInvoice(deps, owner, id, a.paid_at !== undefined ? { paid_at: a.paid_at } : {});
+          const answer = await payInvoice(deps, owner, id, parseBody(MarkPaidSchema, a.paid_at !== undefined ? { paid_at: a.paid_at } : {}, 'INVALID_PAYMENT'));
           emitChange('finance', owner);
           return ok(answer);
         }
@@ -181,7 +181,7 @@ export function registerFinanceTools(mcp: McpServer, storage: Storage, config: A
     const refusal = denied('aimeat_finance_report', c, 'finance:read');
     if (refusal) return refusal;
     try {
-      if (report === 'vat_codes') return ok(await vatCodesFor(storage, { date: a.date }));
+      if (report === 'vat_codes') return ok(await vatCodesFor(storage, a.date));
       const books = await financeReadOwner(config, storage, c.ownerGhii, a.owner);
       if (report === 'voucher') {
         if (!str(a.id)) return toolError('INVALID_INPUT', 'report "voucher" names the voucher with id.');

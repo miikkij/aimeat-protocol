@@ -531,7 +531,7 @@
         "aimeat/src/services/finance/fiscal-years.ts",
         "aimeat/src/routes/odata.ts"
       ],
-      "digest": "sha256:8ab2e9366873132c7ac59986",
+      "digest": "sha256:ab560c79ccbd7c0d83b37b71",
       "note": "The skill says bookkeeping has no MCP tool; a finance tool family means this skill is rewritten."
     },
     "node:aimeat-ai-capabilities": {
@@ -1010,8 +1010,8 @@
       "aimeat/src/mcp/workflows.ts": "7706f5976d386a03"
     },
     "node:aimeat-bookkeeping": {
-      "aimeat/src/routes/finance.ts": "a27648f25713ebc4",
-      "aimeat/src/routes/finance-ledger.ts": "1c332f4501023159",
+      "aimeat/src/routes/finance.ts": "b2060e3183488937",
+      "aimeat/src/routes/finance-ledger.ts": "6154a1852b8ee9c9",
       "aimeat/src/services/finance/invoice-service.ts": "1551deaafe4f051c",
       "aimeat/src/services/finance/fiscal-years.ts": "5e6ee26e0883809b",
       "aimeat/src/routes/odata.ts": "adb0ec05fc647d8f"

@@ -7,6 +7,10 @@
  *   in invoice-service.ts. The REST routes (routes/finance.ts) and the MCP tool aimeat_finance_invoice
  *   (mcp/finance.ts) both call these, so a body is checked and a party resolved in one place.
  *
+ *   THE BODY IS PARSED BY THE CALLER, WITH THE SCHEMAS HERE. A route parses its body in its handler
+ *   (`Schema.safeParse(req.body)`, which is what check:write-validation reads), and the MCP handler
+ *   through parseBody(); the functions below take the parsed value.
+ *
  *   WHAT IS DECIDED HERE AND NOT IN A HANDLER.
  *   - The seller comes from the company named by `company_id`, unless a `seller` block is sent.
  *   - The buyer is a `buyer` block, or `buyer_name`: a name looked up among the owner's earlier
@@ -18,9 +22,9 @@
  *     that; otherwise a draft is answered and nothing leaves the node.
  *   - Every answer that carries one invoice carries `delivery`: which delivery methods would work
  *     for it now, and the sentence that says why one would not.
- * @structure schemas · deliveryOptions · draftInvoice · replaceDraft · patchDraft · listInvoicePage ·
+ * @structure schemas · parseBody · deliveryOptions · draftInvoice · replaceDraft · patchDraft · listInvoicePage ·
  *   readInvoice · sendInvoice · payInvoice · deliverInvoice · refreshInvoiceDelivery · invoiceSummary
- * @usage const { invoice, delivery } = await draftInvoice({ config, storage }, ownerGhii, req.body, { contacts });
+ * @usage const { invoice, delivery } = await draftInvoice({ config, storage }, ownerGhii, parsed.data, { contacts });
  * @version-history
  *   v1.0.0 — 2026-12-05 — Initial: the schemas and the seller resolution moved from routes/finance.ts,
  *     plus buyer_name, peppolId on a party, PATCH of a draft, `send` on a draft, `delivery`, and the
@@ -103,7 +107,13 @@ export const MarkPaidSchema = z.object({
   external_ref: z.string().max(120).optional(),
 }).strict();
 
-function parse<T>(schema: z.ZodType<T>, body: unknown, code: string): T {
+export type DraftBody = z.infer<typeof DraftSchema>;
+export type DraftChangeBody = z.infer<typeof DraftChangeSchema>;
+export type SendBody = z.infer<typeof SendSchema>;
+export type MarkPaidBody = z.infer<typeof MarkPaidSchema>;
+
+/** Parse a body with one of the schemas above, for a caller that is not a route: a refusal carries the route's code. */
+export function parseBody<T>(schema: z.ZodType<T>, body: unknown, code: string): T {
   const parsed = schema.safeParse(body ?? {});
   if (!parsed.success) throw new FinanceError(code, 400, parsed.error.message);
   return parsed.data;
@@ -207,9 +217,8 @@ export interface DraftAnswer extends InvoiceAnswer {
 }
 
 /** Create a draft, and send it in the same call when `send` says so. */
-export async function draftInvoice(deps: FinanceDeps, ownerGhii: string, body: unknown, reach: DraftReach): Promise<DraftAnswer> {
+export async function draftInvoice(deps: FinanceDeps, ownerGhii: string, b: DraftBody, reach: DraftReach): Promise<DraftAnswer> {
   const { config, storage } = deps;
-  const b = parse(DraftSchema, body, 'INVALID_INVOICE');
   if (!b.lines) throw new FinanceError('INVALID_LINES', 400, 'At least one invoice line is required');
   const seller = await resolveSeller(storage, ownerGhii, b.company_id, b.seller);
   const { buyer, from } = await resolveBuyer(storage, ownerGhii, b, reach);
@@ -245,9 +254,8 @@ const lineInputs = (inv: InvoiceRecord): LineInput[] => inv.lines.map((l) => ({
 }));
 
 /** PUT: the whole draft again. A sent invoice is refused by the lifecycle rules (409 NOT_DRAFT). */
-export async function replaceDraft(deps: FinanceDeps, ownerGhii: string, id: string, body: unknown, reach: DraftReach): Promise<InvoiceAnswer> {
+export async function replaceDraft(deps: FinanceDeps, ownerGhii: string, id: string, b: DraftChangeBody, reach: DraftReach): Promise<InvoiceAnswer> {
   const { config, storage } = deps;
-  const b = parse(DraftChangeSchema, body, 'INVALID_INVOICE');
   if (!b.lines) throw new FinanceError('INVALID_LINES', 400, 'At least one invoice line is required');
   const seller = await resolveSeller(storage, ownerGhii, b.company_id, b.seller);
   const { buyer } = await resolveBuyer(storage, ownerGhii, b, reach);
@@ -259,9 +267,8 @@ export async function replaceDraft(deps: FinanceDeps, ownerGhii: string, id: str
 }
 
 /** PATCH: only the fields sent change; the rest of the draft stays. Refused on a sent invoice (409 NOT_DRAFT). */
-export async function patchDraft(deps: FinanceDeps, ownerGhii: string, id: string, body: unknown, reach: DraftReach): Promise<InvoiceAnswer> {
+export async function patchDraft(deps: FinanceDeps, ownerGhii: string, id: string, b: DraftChangeBody, reach: DraftReach): Promise<InvoiceAnswer> {
   const { config, storage } = deps;
-  const b = parse(DraftChangeSchema, body, 'INVALID_INVOICE');
   const current = await requireOwnInvoice(storage, ownerGhii, id);
   if (current.status !== 'draft') {
     throw new FinanceError('NOT_DRAFT', 409, 'Only a draft invoice can be edited; make corrections with a credit note');
@@ -348,9 +355,8 @@ export interface SendAnswer extends InvoiceAnswer {
  * the document to the operator. An e-invoice that cannot be delivered is refused while the invoice is
  * still a draft. A submission the operator refuses leaves a sent invoice, which the refusal says.
  */
-export async function sendInvoice(deps: FinanceDeps, ownerGhii: string, id: string, body: unknown): Promise<SendAnswer> {
+export async function sendInvoice(deps: FinanceDeps, ownerGhii: string, id: string, b: SendBody): Promise<SendAnswer> {
   const { config, storage } = deps;
-  const b = parse(SendSchema, body, 'INVALID_SEND');
   if (b.delivery_method === 'finvoice') {
     const draft = await requireOwnInvoice(storage, ownerGhii, id);
     if (draft.status === 'draft') {
@@ -377,8 +383,7 @@ export async function sendInvoice(deps: FinanceDeps, ownerGhii: string, id: stri
 }
 
 /** Mark a sent invoice paid; books the income voucher. A second call changes nothing. */
-export async function payInvoice(deps: FinanceDeps, ownerGhii: string, id: string, body: unknown): Promise<{ invoice: InvoiceRecord }> {
-  const b = parse(MarkPaidSchema, body, 'INVALID_PAYMENT');
+export async function payInvoice(deps: FinanceDeps, ownerGhii: string, id: string, b: MarkPaidBody): Promise<{ invoice: InvoiceRecord }> {
   const invoice = await markPaid(deps.storage, ownerGhii, id, {
     paidAt: b.paid_at, trackingCode: b.tracking_code, externalRef: b.external_ref,
   });

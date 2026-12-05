@@ -40,7 +40,7 @@
         "aimeat/src/services/finance/finvoice-operator.ts",
         "aimeat/src/services/finance/finvoice-operator-maventa.ts"
       ],
-      "digest": "sha256:a0c86da7874db2ad7d507737"
+      "digest": "sha256:66c8f1d043989f05954224f1"
     },
     "03-shared-responsibility.md": {
       "reviewedOn": "2026-12-03",
@@ -341,7 +341,7 @@
       "aimeat/src/services/cultivar/promise-run.ts": "c75e1972f16ccbb3",
       "aimeat/src/services/cultivar/promise-page.ts": "71833cc9707e49b1",
       "aimeat/src/services/finance/finvoice-operator.ts": "45fc1e5a60c1d84e",
-      "aimeat/src/services/finance/finvoice-operator-maventa.ts": "acc800438c1aded8"
+      "aimeat/src/services/finance/finvoice-operator-maventa.ts": "d8977accc131a1ef"
     },
     "03-shared-responsibility.md": {
       "aimeat/src/config/posture.ts": "3d8a72310411e7ad",

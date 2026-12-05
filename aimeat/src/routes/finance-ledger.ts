@@ -32,6 +32,7 @@ import { emitChange } from '../services/event-bus.js';
 import { FinanceError } from '../services/finance/errors.js';
 import { bookVoucher, reverseVoucher, attachEvidence } from '../services/finance/vouchers.js';
 import { listVoucherPage, readVoucher, vatCodesFor } from '../services/finance/ledger-reads.js';
+import { ensureVatCodesSeeded } from '../services/finance/vat-codes.js';
 import { vatPeriodReport } from '../services/finance/vat-report.js';
 import { pnlReport } from '../services/finance/pnl.js';
 import { vouchersCsv, invoicesCsv, buildZip } from '../services/finance/export.js';
@@ -167,7 +168,12 @@ export function financeLedgerRouter(config: AimeatConfig, storage: Storage): Rou
 
   router.get('/v1/finance/vat-codes', requireAuth(), requireScope('finance:read'), async (req, res) => {
     try {
-      res.json(success(config.nodeId, await vatCodesFor(storage, { date: req.query.date, all: req.query.all })));
+      if (req.query.all === 'true') {
+        await ensureVatCodesSeeded(storage);
+        res.json(success(config.nodeId, { vat_codes: await storage.listVatCodes(), date: null }));
+        return;
+      }
+      res.json(success(config.nodeId, await vatCodesFor(storage, req.query.date)));
     } catch (e) {
       if (!sendErr(res, config, e)) throw e;
     }

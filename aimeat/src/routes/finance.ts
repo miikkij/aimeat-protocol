@@ -15,7 +15,7 @@
  * @structure sendErr mapper · financeRouter (invoice endpoints)
  * @usage app.use(financeRouter(config, storage)) in routes-loader
  * @version-history
- *   v1.1.0 — 2026-12-05 — The body schemas, the seller resolution and the list paging moved to
+ *   v1.1.0 — 2026-12-05 — The body schemas (still parsed here), the seller resolution and the list paging moved to
  *     services/finance/invoice-requests.ts, which the MCP tool aimeat_finance_invoice calls too. New:
  *     GET /v1/finance/buyers (a buyer by name from earlier invoices and contacts), `buyer_name` and
  *     `send` on a draft, PATCH of a draft, `peppolId` on a party, `delivery` on every answer with one
@@ -35,6 +35,7 @@ import { deleteDraft, createCreditNote, requireOwnInvoice } from '../services/fi
 import {
   draftInvoice, replaceDraft, patchDraft, listInvoicePage, readInvoice, sendInvoice, payInvoice,
   deliverInvoice, refreshInvoiceDelivery, deliveryOptions,
+  DraftSchema, DraftChangeSchema, SendSchema, MarkPaidSchema,
 } from '../services/finance/invoice-requests.js';
 import { findBuyers } from '../services/finance/buyer-lookup.js';
 import { buildFinvoiceXml } from '../services/finance/finvoice.js';
@@ -79,7 +80,12 @@ export function financeRouter(config: AimeatConfig, storage: Storage): Router {
   // Create an invoice draft; with `send`, send it in the same call.
   router.post('/v1/finance/invoices', requireAuth(), requireScope('finance:write'), async (req, res) => {
     try {
-      const answer = await draftInvoice(deps, resolve(req), req.body, reach(req));
+      const parsed = DraftSchema.safeParse(req.body);
+      if (!parsed.success) {
+        res.status(400).json(error(config.nodeId, 'INVALID_INVOICE', parsed.error.message));
+        return;
+      }
+      const answer = await draftInvoice(deps, resolve(req), parsed.data, reach(req));
       emitChange('finance', resolve(req));
       res.status(201).json(success(config.nodeId, answer, answer.invoice.status === 'draft' ? [
         { description: 'Send the invoice', method: 'POST', url: `/v1/finance/invoices/${answer.invoice.id}/send` },
@@ -113,7 +119,12 @@ export function financeRouter(config: AimeatConfig, storage: Storage): Router {
   // Edit a draft: the whole draft again (a sent invoice is immutable → 409 from the service).
   router.put('/v1/finance/invoices/:id', requireAuth(), requireScope('finance:write'), async (req, res) => {
     try {
-      const answer = await replaceDraft(deps, resolve(req), req.params.id as string, req.body, reach(req));
+      const parsed = DraftChangeSchema.safeParse(req.body);
+      if (!parsed.success) {
+        res.status(400).json(error(config.nodeId, 'INVALID_INVOICE', parsed.error.message));
+        return;
+      }
+      const answer = await replaceDraft(deps, resolve(req), req.params.id as string, parsed.data, reach(req));
       emitChange('finance', resolve(req));
       res.json(success(config.nodeId, answer));
     } catch (e) {
@@ -124,7 +135,12 @@ export function financeRouter(config: AimeatConfig, storage: Storage): Router {
   // Edit a draft: only the fields sent change (a sent invoice is immutable → 409).
   router.patch('/v1/finance/invoices/:id', requireAuth(), requireScope('finance:write'), async (req, res) => {
     try {
-      const answer = await patchDraft(deps, resolve(req), req.params.id as string, req.body, reach(req));
+      const parsed = DraftChangeSchema.safeParse(req.body);
+      if (!parsed.success) {
+        res.status(400).json(error(config.nodeId, 'INVALID_INVOICE', parsed.error.message));
+        return;
+      }
+      const answer = await patchDraft(deps, resolve(req), req.params.id as string, parsed.data, reach(req));
       emitChange('finance', resolve(req));
       res.json(success(config.nodeId, answer));
     } catch (e) {
@@ -148,7 +164,12 @@ export function financeRouter(config: AimeatConfig, storage: Storage): Router {
   // the operator refuses leaves a sent invoice, retryable via POST .../deliver-finvoice.
   router.post('/v1/finance/invoices/:id/send', requireAuth(), requireScope('finance:write'), async (req, res) => {
     try {
-      const answer = await sendInvoice(deps, resolve(req), req.params.id as string, req.body);
+      const parsed = SendSchema.safeParse(req.body ?? {});
+      if (!parsed.success) {
+        res.status(400).json(error(config.nodeId, 'INVALID_SEND', parsed.error.message));
+        return;
+      }
+      const answer = await sendInvoice(deps, resolve(req), req.params.id as string, parsed.data);
       emitChange('finance', resolve(req));
       res.json(success(config.nodeId, answer, [
         { description: 'Download the Finvoice 3.0 XML', method: 'GET', url: `/v1/finance/invoices/${answer.invoice.id}/finvoice.xml` },
@@ -164,7 +185,12 @@ export function financeRouter(config: AimeatConfig, storage: Storage): Router {
   // Mark paid; books the income voucher (idempotent — a second call returns the paid invoice).
   router.post('/v1/finance/invoices/:id/mark-paid', requireAuth(), requireScope('finance:write'), async (req, res) => {
     try {
-      const answer = await payInvoice(deps, resolve(req), req.params.id as string, req.body);
+      const parsed = MarkPaidSchema.safeParse(req.body ?? {});
+      if (!parsed.success) {
+        res.status(400).json(error(config.nodeId, 'INVALID_PAYMENT', parsed.error.message));
+        return;
+      }
+      const answer = await payInvoice(deps, resolve(req), req.params.id as string, parsed.data);
       emitChange('finance', resolve(req));
       res.json(success(config.nodeId, answer));
     } catch (e) {

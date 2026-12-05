@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description The reads of the voucher journal as a request asks for them: one page of vouchers,
- *   one voucher, and the VAT codes valid on a date. GET /v1/finance/vouchers, /vouchers/:id and
+ *   one voucher, and the VAT codes valid on a date (the whole registry stays a read of the route's own). GET /v1/finance/vouchers, /vouchers/:id and
  *   /vat-codes (routes/finance-ledger.ts) and the MCP tool aimeat_finance_report (mcp/finance.ts)
  *   call these, so the paging, the filters and the absent-equals-not-yours answer exist once. The
  *   VAT report and the profit and loss summary are already service functions of their own
@@ -17,7 +17,7 @@ import type { Storage } from '../../storage/interface.js';
 import type { VatCodeRecord, VoucherRecord, VoucherSource } from '../../models/finance-schemas.js';
 import { FinanceError } from './errors.js';
 import { resolveCompanyScope } from './company-scope.js';
-import { vatCodesValidOn, ensureVatCodesSeeded } from './vat-codes.js';
+import { vatCodesValidOn } from './vat-codes.js';
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 /** Money sources only: a morsel is pacing, never a booking, so 'morsel' is not a source. */
@@ -61,12 +61,8 @@ export async function readVoucher(storage: Storage, ownerGhii: string, id: strin
   return voucher;
 }
 
-/** The VAT codes valid on `date` (today when absent or malformed), or every code with `all`. */
-export async function vatCodesFor(storage: Storage, query: { date?: unknown; all?: unknown }): Promise<{ vat_codes: VatCodeRecord[]; date: string | null }> {
-  if (query.all === true || query.all === 'true') {
-    await ensureVatCodesSeeded(storage);
-    return { vat_codes: await storage.listVatCodes(), date: null };
-  }
-  const date = typeof query.date === 'string' && DATE_RE.test(query.date) ? query.date : new Date().toISOString().slice(0, 10);
+/** The VAT codes valid on `date` (today when absent or malformed). The whole registry (`?all=true`) is read by the route alone. */
+export async function vatCodesFor(storage: Storage, onDate: unknown): Promise<{ vat_codes: VatCodeRecord[]; date: string }> {
+  const date = typeof onDate === 'string' && DATE_RE.test(onDate) ? onDate : new Date().toISOString().slice(0, 10);
   return { vat_codes: await vatCodesValidOn(storage, date), date };
 }

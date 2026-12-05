@@ -48,8 +48,12 @@ import type { InvoiceRecord, InvoiceDeliveryStatus } from '../../models/finance-
 import { safeFetch } from '../../utils/url-validator.js';
 import { logger } from '../../utils/logger.js';
 import { redactKeyShaped } from '../../utils/redact-credentials.js';
+import { readText } from '../../utils/read-capped.js';
 import { FinanceError } from './errors.js';
 import type { FinvoiceOperator } from './finvoice-operator-types.js';
+
+/** The most of one of Maventa's answers this adapter reads: a token, an invoice record or an error, each a few kilobytes. */
+const ANSWER_MAX_BYTES = 256 * 1024;
 
 /** Maventa's production API. The test environment is https://ax-stage.maventa.com. */
 export const MAVENTA_PRODUCTION_URL = 'https://ax.maventa.com';
@@ -99,7 +103,7 @@ async function accessToken(base: string, account: MaventaAccount): Promise<strin
     body: form.toString(),
     signal: AbortSignal.timeout(15_000),
   });
-  const text = await res.text();
+  const text = await readText(res, ANSWER_MAX_BYTES);
   if (!res.ok) {
     logger.warn(`[finvoice] Maventa refused the token request (HTTP ${res.status})`, { reason: forLog(text) });
     throw new FinanceError('OPERATOR_AUTH_FAILED', res.status >= 500 ? 502 : 422,
@@ -134,7 +138,7 @@ export function maventaOperator(base: string, account: MaventaAccount): Finvoice
         body: form,
         signal: AbortSignal.timeout(30_000),
       });
-      const text = await res.text();
+      const text = await readText(res, ANSWER_MAX_BYTES);
       if (!res.ok) {
         logger.warn(`[finvoice] Maventa answered ${res.status} to the invoice`, { reason: forLog(text) });
         throw new FinanceError('OPERATOR_REJECTED', res.status >= 500 ? 502 : 422,
@@ -155,12 +159,12 @@ export function maventaOperator(base: string, account: MaventaAccount): Finvoice
         signal: AbortSignal.timeout(15_000),
       });
       if (!res.ok) {
-        logger.warn(`[finvoice] Maventa answered ${res.status} to the status read`, { reason: forLog(await res.text()) });
+        logger.warn(`[finvoice] Maventa answered ${res.status} to the status read`, { reason: forLog(await readText(res, ANSWER_MAX_BYTES)) });
         return 'pending';
       }
       // An answer that is not JSON, or names no known status, means the status is not known yet:
       // 'pending' is the honest reading, and the next read asks again.
-      const status = jsonObject(await res.text(), 'the status read')?.status;
+      const status = jsonObject(await readText(res, ANSWER_MAX_BYTES), 'the status read')?.status;
       if (status === 'DELIVERED') return 'delivered';
       if (status === 'FAILED') return 'rejected';
       return 'pending';

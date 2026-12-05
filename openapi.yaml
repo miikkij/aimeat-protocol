@@ -92126,7 +92126,7 @@ paths:
         newest 1000 invoices and 500 contact records. Requires scope `finance:read`.
       security: [{ BearerAuth: [] }]
       parameters:
-        - { name: q, in: query, schema: { type: string, maxLength: 140 }, description: Part of the buyer's name. Empty lists the buyers invoiced before. }
+        - { name: q, in: query, schema: { type: string, maxLength: 140 }, description: "Part of the buyer's name. Empty lists the buyers invoiced before." }
         - { name: limit, in: query, schema: { type: integer, default: 20, maximum: 50 } }
       responses:
         '200': { $ref: '#/components/responses/AimeatSuccess' }
@@ -92292,8 +92292,8 @@ paths:
               type: object
               properties:
                 company_id: { type: string, maxLength: 80 }
-                seller: { type: object, description: Party snapshot, as on POST /v1/finance/invoices. }
-                buyer: { type: object, description: Party snapshot, as on POST /v1/finance/invoices. }
+                seller: { type: object, description: "Party snapshot, as on POST /v1/finance/invoices." }
+                buyer: { type: object, description: "Party snapshot, as on POST /v1/finance/invoices." }
                 buyer_name: { type: string, minLength: 2, maxLength: 140 }
                 lines: { type: array, items: { type: object }, description: 'Invoice lines, as on POST /v1/finance/invoices.' }
                 payment_terms_days: { type: integer }

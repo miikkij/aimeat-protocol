@@ -46,6 +46,8 @@ console.log('\n=== AIMEAT bookkeeping from chat E2E ===\n');
 let alice = { name: '', token: '', ghii: '' };
 let bob = { name: '', token: '', ghii: '' };
 let full: McpSession, readOnly: McpSession, noFinance: McpSession, withContacts: McpSession, bobSession: McpSession;
+/** The REST tokens of two of alice's agents: one that only reads the books, one with no finance permission. */
+let readOnlyToken = '', noFinanceToken = '';
 let virtanenFirst = '';
 let invoiceId = '';
 
@@ -53,8 +55,10 @@ await test('Setup: alice with four agents, bob with one', async () => {
   alice = await registerOwner(BASE, `alice${stamp}`);
   bob = await registerOwner(BASE, `bob${stamp}`);
   full = await openSession(BASE, (await makeAgent(BASE, alice, ['finance:read', 'finance:write'])).token, 'finance-full');
-  readOnly = await openSession(BASE, (await makeAgent(BASE, alice, ['finance:read'])).token, 'finance-read');
-  noFinance = await openSession(BASE, (await makeAgent(BASE, alice, ['memory:read'])).token, 'finance-none');
+  readOnlyToken = (await makeAgent(BASE, alice, ['finance:read'])).token;
+  noFinanceToken = (await makeAgent(BASE, alice, ['memory:read'])).token;
+  readOnly = await openSession(BASE, readOnlyToken, 'finance-read');
+  noFinance = await openSession(BASE, noFinanceToken, 'finance-none');
   withContacts = await openSession(BASE, (await makeAgent(BASE, alice, ['finance:read', 'finance:write', 'contacts:read'])).token, 'finance-contacts');
   bobSession = await openSession(BASE, (await makeAgent(BASE, bob, ['finance:read', 'finance:write'])).token, 'finance-bob');
   assert(alice.ghii !== bob.ghii && [full, readOnly, noFinance, withContacts, bobSession].every(s => typeof s.sessionId === 'string'), 'two owners and five sessions');
@@ -329,6 +333,31 @@ await test('20. a company keeps its Peppol id and its invoices carry it; a malfo
   assert(refused.isError && refused.text.startsWith('INVALID_PEPPOL_ID'), refused.text.slice(0, 200));
   const cleared = await callTool(s, 'aimeat_company_update', { company_id: id, peppol_id: '' });
   assert(!cleared.isError && cleared.data.company.peppolId === null, `an empty string clears it: ${cleared.text.slice(0, 200)}`);
+});
+
+await test('21. over REST the buyer lookup and the draft PATCH refuse an agent without the permission, and another owner', async () => {
+  const as = (token: string) => ({
+    get: (path: string) => rest(path, token),
+    patch: (path: string, body: unknown) => rest(path, token, { method: 'PATCH', body }),
+  });
+  const draft = await callTool(full, 'aimeat_finance_invoice', { action: 'draft', seller: SELLER, buyer_name: 'Virtanen Rakennus Oy', lines: [HOURS(1)] });
+  assert(!draft.isError, draft.text.slice(0, 200));
+  const id = draft.data.invoice.id as string;
+
+  const noRead = await as(noFinanceToken).get('/v1/finance/buyers?q=virtanen');
+  assert(noRead.status === 403, `an agent without finance:read reads the buyers: ${noRead.status} ${JSON.stringify(noRead.body).slice(0, 200)}`);
+  const noWrite = await as(readOnlyToken).patch(`/v1/finance/invoices/${id}`, { notes: 'changed without the permission' });
+  assert(noWrite.status === 403, `an agent without finance:write changes a draft: ${noWrite.status} ${JSON.stringify(noWrite.body).slice(0, 200)}`);
+  const other = await as(bob.token).patch(`/v1/finance/invoices/${id}`, { notes: 'changed by another owner' });
+  assert(other.status === 404 && other.body.error?.code === 'NOT_FOUND', `another owner changes a draft: ${other.status} ${JSON.stringify(other.body).slice(0, 200)}`);
+  const kept = await callTool(full, 'aimeat_finance_invoice', { action: 'get', id });
+  assert(!kept.isError && kept.data.invoice.notes === null, 'a refused PATCH changed the draft');
+
+  // The owner's own PATCH changes the one field and keeps the rest.
+  const own = await as(alice.token).patch(`/v1/finance/invoices/${id}`, { notes: 'Viite: työmaa 12' });
+  assert(own.status === 200 && own.body.data.invoice.notes === 'Viite: työmaa 12' && own.body.data.invoice.buyer.einvoiceAddress === '003776543219', `own PATCH: ${own.status}`);
+  const badBody = await as(alice.token).patch(`/v1/finance/invoices/${id}`, { total: 1 });
+  assert(badBody.status === 400 && badBody.body.error?.code === 'INVALID_INVOICE', `an unknown field: ${badBody.status} ${JSON.stringify(badBody.body.error)}`);
 });
 
 finish();
