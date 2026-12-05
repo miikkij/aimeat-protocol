@@ -191,6 +191,8 @@ async function run() {
   // The run the rerun cases share, and the task of its first attempt.
   let rerunRunId = '';
   let rerunFirstTask = '';
+  // This owner's agent that holds memory:read and nothing else (registered in the DENIED case).
+  let muteAuth: Record<string, string> = {};
 
   // ── approve path ──
   let approveRunId = '';
@@ -558,7 +560,7 @@ async function run() {
     const sig = Buffer.from(await ed.signAsync(new TextEncoder().encode(gaii + ts), Buffer.from(reg.body.data.private_key, 'base64'))).toString('base64');
     const tok = await json('/v1/auth/token', { method: 'POST', body: JSON.stringify({ gaii, timestamp: ts, signature: sig }) });
     assert(tok.body.ok === true, `mute token: ${JSON.stringify(tok.body.error)}`);
-    const muteAuth = { Authorization: `Bearer ${tok.body.data.token}` };
+    muteAuth = { Authorization: `Bearer ${tok.body.data.token}` };
 
     // The same agent does not continue a run either: the route costs workflow:write before it reads the run.
     const noRerun = await json(`/v1/workflows/gated/runs/${rerunRunId}/steps/draft/rerun`, { method: 'POST', headers: muteAuth });
@@ -594,6 +596,104 @@ async function run() {
       method: 'POST', headers: auth, body: JSON.stringify({ picks: ['approve'] }),
     });
     assert(mine.status === 200, `the owner can no longer answer their own parked step: ${mine.status} ${JSON.stringify(mine.body?.error)}`);
+  });
+
+  // ── what a workflow keeps of its runs ──
+  // One human step and runs that may overlap: a start parks at once and a cancel ends the run, so
+  // fifty-four ended runs cost a hundred and eight requests.
+  const keepIds: string[] = [];
+  /** Poll GET <path> until `ok(data)` holds; the fold runs after the response that ended a run. */
+  async function waitFor(path: string, ok: (data: any) => boolean, what: string): Promise<any> {
+    const until = Date.now() + 15_000;
+    for (;;) {
+      const { body } = await json(path, { headers: auth });
+      if (body?.data && ok(body.data)) return body.data;
+      if (Date.now() > until) throw new Error(`${path} never reached ${what}: ${JSON.stringify(body?.data ?? body).slice(0, 300)}`);
+      await sleep(100);
+    }
+  }
+
+  await test('retention: the 50 newest runs stay whole and each older run leaves one summary line', async () => {
+    const put = await json('/v1/workflows/keepers', {
+      method: 'PUT', headers: auth,
+      body: JSON.stringify({
+        title: { en_US: 'Keepers' }, description: { en_US: 'one human step; runs may overlap' },
+        trigger: { kind: 'manual' }, vars: [], on_step_fail: 'inspect', parallel: true,
+        steps: [{
+          id: 'gate', description: { en_US: 'Gate' }, required_to_function: 'none',
+          action: { kind: 'human-input', question: { prompt: 'Go on with run {run}?', options: [{ id: 'yes', label: 'Yes' }] } },
+        }],
+      }),
+    });
+    assert(put.status === 200, `put keepers ${put.status}: ${JSON.stringify(put.body?.error ?? put.body)}`);
+
+    for (let i = 0; i < 54; i++) {
+      const st = await json('/v1/workflows/keepers/run', { method: 'POST', headers: auth, body: JSON.stringify({ mode: 'full' }) });
+      assert(st.status === 200 && !st.body.data.skipped, `start ${i}: ${st.status} ${JSON.stringify(st.body?.error ?? st.body?.data)}`);
+      keepIds.push(st.body.data.runId);
+      const cancel = await json(`/v1/workflows/keepers/runs/${st.body.data.runId}/cancel`, { method: 'POST', headers: auth });
+      assert(cancel.status === 200, `cancel ${i}: ${cancel.status}`);
+    }
+
+    const history = await waitFor('/v1/workflows/keepers/history', d => d.count === 4 && d.foldable === 0, 'four summary lines and nothing left to fold');
+    assert(history.folded === 4, `folded counts every run that went, got ${history.folded}`);
+    assert(history.keeps.runs === 50 && history.keeps.failed_days === 90, `the answer says what is kept: ${JSON.stringify(history.keeps)}`);
+    const folded = history.runs.map((r: any) => r.runId).sort();
+    assert(JSON.stringify(folded) === JSON.stringify(keepIds.slice(0, 4).sort()), 'the four oldest runs are the ones that went');
+    const line = history.runs[0];
+    assert(line.status === 'cancelled' && line.mode === 'full-live' && line.steps === 1 && line.green === 0, `a line has the result and the step counts: ${JSON.stringify(line)}`);
+    assert(typeof line.ms === 'number' && typeof line.startedAt === 'string', `a line has the day and the duration: ${JSON.stringify(line)}`);
+    assert(line.defSnapshot === undefined && line.vars === undefined, 'a line carries no definition and no variables');
+
+    const runs = await json('/v1/workflows/keepers/runs', { headers: auth });
+    assert(runs.body.data.count === 50, `50 runs are kept whole, got ${runs.body.data.count}`);
+    const gone = await json(`/v1/workflows/keepers/runs/${keepIds[0]}`, { headers: auth });
+    assert(gone.status === 404, `a folded run is no longer a run record: ${gone.status}`);
+    const kept = await json(`/v1/workflows/keepers/runs/${keepIds[53]}`, { headers: auth });
+    assert(kept.status === 200, `the newest run is still whole: ${kept.status}`);
+  });
+
+  await test('retention: a check is not a run: the ten newest checks stay and the rest go without a line', async () => {
+    for (let i = 0; i < 12; i++) {
+      const st = await json('/v1/workflows/keepers/run', { method: 'POST', headers: auth, body: JSON.stringify({ mode: 'signals-only' }) });
+      assert(st.status === 200, `check ${i}: ${st.status} ${JSON.stringify(st.body?.error)}`);
+    }
+    await waitFor('/v1/workflows/keepers/runs?only=checks', d => d.count === 10, 'ten checks');
+    const history = await json('/v1/workflows/keepers/history', { headers: auth });
+    assert(history.body.data.count === 4, `a dropped check leaves no summary line, got ${history.body.data.count}`);
+    const runs = await json('/v1/workflows/keepers/runs', { headers: auth });
+    assert(runs.body.data.count === 50, `the runs are untouched by the checks, got ${runs.body.data.count}`);
+  });
+
+  await test('retention: DENIED — the history and the fold answer only a principal that may read or change workflows', async () => {
+    const anonRead = await json('/v1/workflows/keepers/history');
+    assert(anonRead.status === 401, `an unauthenticated caller read the history: ${anonRead.status}`);
+    const anonFold = await json('/v1/workflows/keepers/history/fold', { method: 'POST' });
+    assert(anonFold.status === 401, `an unauthenticated caller folded: ${anonFold.status}`);
+    const muteRead = await json('/v1/workflows/keepers/history', { headers: muteAuth });
+    assert(muteRead.status === 403, `an agent without workflow:read read the history: ${muteRead.status}`);
+    const muteFold = await json('/v1/workflows/keepers/history/fold', { method: 'POST', headers: muteAuth });
+    assert(muteFold.status === 403, `an agent without workflow:write folded: ${muteFold.status}`);
+    const stranger = await registerOwner(BASE, `hwfkeep${Date.now()}`);
+    const strangerAuth = { Authorization: `Bearer ${stranger.token}` };
+    const foreignRead = await json('/v1/workflows/keepers/history', { headers: strangerAuth });
+    assert(foreignRead.status === 404, `another owner read this workflow's history: ${foreignRead.status}`);
+    const foreignFold = await json('/v1/workflows/keepers/history/fold', { method: 'POST', headers: strangerAuth });
+    assert(foreignFold.status === 404, `another owner folded this workflow's runs: ${foreignFold.status}`);
+    // The owner's own request still answers, and finds nothing left to fold.
+    const mine = await json('/v1/workflows/keepers/history/fold', { method: 'POST', headers: auth });
+    assert(mine.status === 200 && mine.body.data.folded === 0 && mine.body.data.dropped === 0, `the owner's fold: ${mine.status} ${JSON.stringify(mine.body?.data)}`);
+    const runs = await json('/v1/workflows/keepers/runs', { headers: auth });
+    assert(runs.body.data.count === 50, `the refusals changed nothing, got ${runs.body.data.count}`);
+  });
+
+  await test('retention: deleting the workflow with its runs takes the summary lines too', async () => {
+    const del = await json('/v1/workflows/keepers?withRuns=true', { method: 'DELETE', headers: auth });
+    assert(del.status === 200, `delete ${del.status}: ${JSON.stringify(del.body?.error)}`);
+    const summary = await json('/v1/memory/workflows.runsummary.keepers', { headers: auth });
+    assert(summary.status === 404, `the summary record outlived its workflow: ${summary.status}`);
+    const anyRun = await json(`/v1/memory/workflows.run.keepers.${keepIds[53]}`, { headers: auth });
+    assert(anyRun.status === 404, `a run record outlived its workflow: ${anyRun.status}`);
   });
 
   console.log(`\n${passed} passed, ${failed} failed, ${passed + failed} total`);

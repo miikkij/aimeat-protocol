@@ -8,6 +8,7 @@
  *   callers read `res.data`.
  * @usage import { listWorkflows, getBlueprint, runWorkflow, preflight } from '/js/services/workflows.js';
  * @version-history
+ *   v1.3.0 -- 2026-12-05 -- runHistory and foldHistory: the summary lines of folded runs and the owner's own fold.
  *   v1.2.0 -- 2026-12-05 -- rerunStep: continue a partial run from the step that failed.
  *   v1.1.0 -- 2026-08-30 -- listRuns takes { checks }, runWorkflow takes { sandbox }; preflight,
  *     pendingInputs, answerStep, getPrompt (the three prompts for a person's own AI).
@@ -98,6 +99,16 @@ export async function cancelRun(id, runId) {
 /** Continue a run that ended partial from the step that failed: { runId, stepId, reset }. */
 export async function rerunStep(id, runId, stepId) {
   return apiPost(`/v1/workflows/${enc(id)}/runs/${enc(runId)}/steps/${enc(stepId)}/rerun`, {});
+}
+
+/** The summary lines of a workflow's folded runs, what it keeps, and how many stored runs could be folded: { runs, count, folded, foldable, keeps }. */
+export async function runHistory(id) {
+  return apiGet(`/v1/workflows/${enc(id)}/history`);
+}
+
+/** Fold every stored run the workflow no longer keeps whole into a summary line: { folded, dropped }. */
+export async function foldHistory(id) {
+  return apiPost(`/v1/workflows/${enc(id)}/history/fold`, {});
 }
 
 /** Every step across the owner's active runs that waits for a person: { inputs, count }. */

@@ -553,6 +553,8 @@ export interface WorkflowRun {
   runId: string;
   workflowId: string;
   defSnapshot: WorkflowDef;           // pin the def at run time (interpretable after the def changes)
+  /** The version of the definition the run was started with, when the definition had one. */
+  defVersion?: number;
   resolved: ResolvedStepSignals[];    // pin the offer-resolved signals at run time (no mid-run re-resolution)
   vars: Record<string, string>;
   mode: 'full-live' | 'full-sandbox' | 'signals-only';

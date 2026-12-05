@@ -72898,6 +72898,67 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/AimeatEnvelope' }
+  /v1/workflows/{id}/history:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string }
+    get:
+      operationId: getWorkflowRunHistory
+      summary: The summary lines of a workflow's folded runs
+      description: >
+        A workflow keeps its 50 newest runs whole, its failed runs (`partial`, `stopped`, `refused`)
+        for 90 days, and its 10 newest checks. A run older than that is folded: its record is
+        deleted and one summary line stays, with the day, the result, the duration, what it spent on
+        AI and the step counts, and no step content. When a run ends the node folds at most three
+        runs on its own; a workflow with more old runs than that waits for
+        `POST /v1/workflows/{id}/history/fold`. `data` is `{ runs, count, folded, foldable, keeps }`:
+        `runs` the summary lines newest first (at most 2000 a workflow), `folded` how many runs were
+        ever folded, `foldable` how many stored runs and checks a fold would take now, and `keeps`
+        the limits. Requires `workflow:read`.
+      tags: [Workflows]
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: The summary lines and what the workflow keeps
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AimeatEnvelope' }
+        '404':
+          description: Workflow not found
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AimeatEnvelope' }
+  /v1/workflows/{id}/history/fold:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string }
+    post:
+      operationId: foldWorkflowRunHistory
+      summary: Fold a workflow's older runs into summary lines
+      description: >
+        Folds every stored run the workflow no longer keeps whole (see
+        `GET /v1/workflows/{id}/history`): each becomes one summary line and its run record, with the
+        step details and the observed values, is deleted. Older checks are deleted without a line.
+        This cannot be undone. `data` is `{ folded, dropped }`. Requires `workflow:write`.
+      tags: [Workflows]
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: How many runs were folded and how many checks were dropped
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AimeatEnvelope' }
+        '404':
+          description: Workflow not found
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AimeatEnvelope' }
   /v1/workflows/{id}/runs/{runId}/steps/{stepId}/rerun:
     parameters:
       - name: id

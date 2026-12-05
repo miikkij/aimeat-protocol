@@ -12,6 +12,7 @@
  * @structure renderDetail · confirmPanel · checkPanel · stepItem · runsTable · settingsFold
  * @usage import { renderDetail } from './detail.js';
  * @version-history
+ *   v1.19.0 -- 2026-12-05 -- The runs section says what the workflow keeps, lists the folded runs as summary lines under "Earlier", and offers the fold when older runs are still stored whole.
  *   v1.18.2 -- 2026-10-20 -- The last-run chip and the run list pass the run to runWord, so a run
  *     refused in flight reads "Stopped" (secaudit 2026-10, v64).
  *   v1.18.1 -- 2026-09-26 -- The verdict's "open the run" stands at the right of its words again, as
@@ -61,6 +62,7 @@ import { Split } from '/components/Layout.js';
 import { WorkflowSteps } from '/components/WorkflowSteps.js';
 import { c, loc, rel, day, durationWords, minutesWords, triggerWords, kindWords, signalWords, stepWord, stepTone, runWord, runTone, toneStatus, runTint, verdictOf, stepTitle, stepAgents, renderPage } from './frame.js';
 import { Hint } from '/components/Hint.js';
+import { money } from '/js/format.js';
 
 /** The verdict's frame: a run that went wrong needs a look, one that waits waits. */
 export const verdictTone = (tone) => (tone === 'bad' ? 'attention' : tone === 'wait' ? 'waiting' : undefined);
@@ -71,6 +73,8 @@ export function renderDetail(ctx, item) {
   const d = ctx.detail?.id === id ? ctx.detail : null;
   const runs = d?.runs || [];
   const checks = d?.checks || [];
+  // The runs that were folded: one summary line each (the day, the result, the duration, the cost).
+  const older = d?.history?.runs || [];
   const last = runs[0] || item.lastRun || null;
   const v = verdictOf(last);
   const agents = new Set(def.steps.flatMap(s => Array.isArray(s.agent) ? s.agent : s.agent ? [s.agent] : []));
@@ -112,8 +116,10 @@ export function renderDetail(ctx, item) {
         <${WorkflowSteps} steps=${def.steps.map((s, i) => stepItem(ctx, s, i, resolvedOf(s.id), last?.steps?.[s.id]))} />
         <${Hint}>${c('stepsHint')}<//>
       <//>
-      <${PageSection} id="wp-runs" num="02" title=${c('secRuns')} count=${ctx.runsTab === 'checks' ? c('checksN', { n: d?.checkCount ?? checks.length }) : c('runsN', { n: d?.runCount ?? runs.length })} doors=${html`<${Tab} tone="fold" on=${ctx.runsTab !== 'checks'} onClick=${() => ctx.setRunsTab('runs')}>${c('runsWord')}<//><${Tab} tone="fold" on=${ctx.runsTab === 'checks'} onClick=${() => ctx.setRunsTab('checks')}>${c('checksWord', { n: d?.checkCount ?? checks.length })}<//>`}>
-        ${runsTable(ctx, item, ctx.runsTab === 'checks' ? checks : runs)}
+      <${PageSection} id="wp-runs" num="02" title=${c('secRuns')} count=${ctx.runsTab === 'checks' ? c('checksN', { n: d?.checkCount ?? checks.length }) : c('runsN', { n: d?.runCount ?? runs.length })} doors=${html`<${Tab} tone="fold" on=${ctx.runsTab === 'runs'} onClick=${() => ctx.setRunsTab('runs')}>${c('runsWord')}<//><${Tab} tone="fold" on=${ctx.runsTab === 'checks'} onClick=${() => ctx.setRunsTab('checks')}>${c('checksWord', { n: d?.checkCount ?? checks.length })}<//>${older.length ? html`<${Tab} tone="fold" on=${ctx.runsTab === 'older'} onClick=${() => ctx.setRunsTab('older')}>${c('olderWord', { n: older.length })}<//>` : null}`}>
+        ${ctx.runsTab === 'older' ? olderTable(older) : runsTable(ctx, item, ctx.runsTab === 'checks' ? checks : runs)}
+        ${d?.history ? html`<${Hint}>${c('keepsHint', { runs: d.history.keeps.runs, days: d.history.keeps.failed_days })}<//>` : null}
+        ${d?.history?.foldable ? html`<${Note}>${c('foldWaiting', { n: d.history.foldable })} <${Action} small tone="danger" disabled=${ctx.cancelling} onClick=${() => ctx.handleFold(id, d.history.foldable)}>${c('foldAction', { n: d.history.foldable })}<//><//>` : null}
       <//>
       <${FoldSection} clip id="wp-settings" num="03" title=${c('secSettings')} sub=${c('settingsSub')} open=${ctx.folds.settings} onToggle=${() => ctx.setFold('settings', !ctx.folds.settings)}>${settingsFold(ctx, item)}<//>
       <${FoldSection} clip id="wp-prompt" num="04" title=${c('promptToChat')} sub=${c('promptSub')} open=${ctx.folds.prompt} onToggle=${() => ctx.setFold('prompt', !ctx.folds.prompt)}>
@@ -190,6 +196,20 @@ function runsTable(ctx, item, list) {
           <${Desc}>${v.head}${r.mode === 'full-sandbox' ? ` · ${c('sandboxRun')}` : ''}<//>
           <${Doors}><${Action} small row onClick=${() => ctx.pickView({ kind: 'run', id: item.def.id, runId: r.runId })}>${c('open')}<//><//>
         <//>`; })}
+    <//>`;
+}
+
+/** The folded runs: a line each, with no page to open, because the run record is gone. */
+function olderTable(list) {
+  return html`
+    <${List} cols="when-state-desc-doors" keepCols>
+      ${list.slice(0, 100).map(r => html`
+        <${Row} key=${r.runId}>
+          <${When}>${day(r.startedAt)}<//>
+          <${Cell} meta>${runTint(runTone(r.status), runWord(r.status))}<//>
+          <${Desc}>${[c('producedChip', { n: r.green, total: r.steps }), r.ms ? c('tookChip', { took: durationWords(r.ms) }) : '', r.costUsd ? money(r.costUsd) : ''].filter(Boolean).join(' · ')}<//>
+          <${Doors}><//>
+        <//>`)}
     <//>`;
 }
 

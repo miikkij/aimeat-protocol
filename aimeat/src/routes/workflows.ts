@@ -28,6 +28,9 @@
  *   import { workflowsRouter } from './routes/workflows.js';
  *   app.use(workflowsRouter(config, storage));
  * @version-history
+ *   2026-12-05 — GET /:id/history and POST /:id/history/fold: the summary lines of folded runs and the owner's
+ *     own fold (services/workflow/run-retention.ts). POST /:id/runs/:runId/steps/:stepId/rerun continues a
+ *     partial run from the step that failed (services/workflow/engine-rerun.ts).
  *   2026-11-06 — DELETE /:id takes requireLocalSession() as PUT does (decision 13a of 2026-11-05, verb parity).
  *   2026-10-20 — GET /:id/preflight passes the caller: it evaluates every signal and, with
  *     llm.approved, asks the node's model about each llm leaf, so it costs the words a signals-only
@@ -90,6 +93,7 @@ import {
   listRuns, getRun, validateWorkflow, buildBlueprint,
 } from '../services/workflow/store.js';
 import { syncWorkflowTriggers, removeWorkflowTriggers } from '../services/workflow/lifecycle.js';
+import { foldRuns, readRunSummary, RETENTION } from '../services/workflow/run-retention.js';
 import { preflightWorkflow } from '../services/workflow/preflight.js';
 import { HUMAN_TIMEOUT_MIN_DEFAULT } from '../services/workflow/engine.js';
 import { WorkflowHumanAnswerSchema, type WorkflowDef, type WorkflowRun } from '../models/workflow-schemas.js';
@@ -463,6 +467,36 @@ export function workflowsRouter(config: AimeatConfig, storage: Storage, schedule
     const limit = Math.min(Math.max(0, parseInt(String(req.query.limit ?? '0'), 10) || 0), 200);
     const runs = limit ? all.slice(0, limit) : all;
     res.json(success(config.nodeId, { runs, count: all.length, checks }));
+  });
+
+  // GET /v1/workflows/:id/history — the summary lines of the runs that were folded, what the
+  // workflow keeps, and how many stored runs could be folded now (services/workflow/run-retention.ts).
+  router.get('/v1/workflows/:id/history', requireAuth(), requireScope('workflow:read'), async (req: Request, res: Response) => {
+    const id = req.params.id as string;
+    const ownerGhii = ownerGhiiOf(req);
+    if (!(await getWorkflow(storage, ownerGhii, id))) { res.status(404).json(error(config.nodeId, 'NOT_FOUND', `Workflow "${id}" not found`)); return; }
+    const [summary, pending] = await Promise.all([
+      readRunSummary(storage, ownerGhii, id),
+      foldRuns(storage, ownerGhii, id, { auto: false, dryRun: true }),
+    ]);
+    res.json(success(config.nodeId, {
+      runs: summary.runs, count: summary.runs.length, folded: summary.folded, foldable: pending.waiting,
+      keeps: { runs: RETENTION.keepRuns, failed_days: RETENTION.keepFailedDays, checks: RETENTION.keepChecks, summary_lines: RETENTION.summaryMax },
+    }));
+  });
+
+  // POST /v1/workflows/:id/history/fold — fold every stored run the workflow no longer keeps whole
+  // into a summary line and delete it. The owner's (or their agent's) own request: the automatic
+  // fold takes only a few runs at a time, so a workflow with a backlog waits for this.
+  router.post('/v1/workflows/:id/history/fold', requireAuth(), requireLocalSession(), requireScope('workflow:write'), async (req: Request, res: Response) => {
+    const id = req.params.id as string;
+    const ownerGhii = ownerGhiiOf(req);
+    if (!(await getWorkflow(storage, ownerGhii, id))) { res.status(404).json(error(config.nodeId, 'NOT_FOUND', `Workflow "${id}" not found`)); return; }
+    const result = await foldRuns(storage, ownerGhii, id, { auto: false });
+    emitChange('workflows');
+    res.json(success(config.nodeId, { folded: result.folded, dropped: result.dropped }, [
+      { description: 'The summary lines', method: 'GET', url: `/v1/workflows/${id}/history` },
+    ]));
   });
 
   // GET /v1/workflows/:id/preflight — what a run would do now: the agents it dispatches, the steps

@@ -19,6 +19,7 @@
  *   - buildBlueprint — derived structural graph (nodes + edges + keys touched)
  * @usage import { saveWorkflow, getWorkflow, buildBlueprint } from '../workflow/store.js';
  * @version-history
+ *   2026-12-05 — deleteWorkflow with its runs deletes the summary lines of its folded runs too (run-retention.ts).
  *   2026-12-05 — A step's `when` is resolved and checked with its other signals: undeclared
  *     variables, the llm consent and the trusted-key rule cover it, and the blueprint lists its keys as reads.
  *   2026-10-31 — saveWorkflow asks schedules.min_interval_seconds of a scheduled trigger given a new
@@ -91,6 +92,7 @@ import { noteDeprecatedUse, removedFrom } from '../deprecation.js';
 import type { ContentReader } from '../classification/reader.js';
 import { memoryTarget } from '../classification/labels.js';
 import { scheduleIntervalRefusal } from '../schedule/load-limits.js';
+import { deleteRunSummary } from './run-retention.js';
 import {
   WorkflowDefInputSchema, WORKFLOW_ID_RE,
   type WorkflowDef, type WorkflowDefInput, type WorkflowStep, type WorkflowRun, type Signal,
@@ -643,6 +645,8 @@ export async function deleteWorkflow(storage: Storage, ownerGhii: string, id: st
   if (opts?.withRuns) {
     const runs = await storage.listMemory(ownerGhii, { prefix: runKeyPrefix(id) });
     for (const r of runs) await storage.deleteMemory(ownerGhii, r.key);
+    // The summary lines of the runs folded earlier are the same history and go with it.
+    await deleteRunSummary(storage, ownerGhii, id);
   }
   return true;
 }

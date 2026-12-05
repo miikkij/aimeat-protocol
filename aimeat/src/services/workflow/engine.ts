@@ -127,6 +127,8 @@
  *     `not-taken`, nobody is told of a failure, and pruneNotTaken marks the rest of that branch (engine-readiness.ts).
  *   v1.28.0 — 2026-12-05 — rerunStep: a `partial` run continues from the step that failed, in the same run and under
  *     the same cost cap; the caller answers for the steps from there on (engine-rerun.ts).
+ *   v1.29.0 — 2026-12-05 — When a run or a check ends, persist folds the workflow's old runs into summary lines,
+ *     at most a few at a time (run-retention.ts).
  */
 import { randomUUID } from 'node:crypto';
 import type { AimeatConfig } from '../../config.js';
@@ -182,6 +184,7 @@ export { HUMAN_TIMEOUT_MIN_DEFAULT } from './engine-human.js';
 // they are this module's published surface: routes import the timeout, tests the decision helpers.
 import { computeReadySteps, runOutcome, failDownstream, pruneNotTaken } from './engine-readiness.js';
 import { resetForRerun, type RerunReset, type RerunRefusal } from './engine-rerun.js';
+import { foldRuns } from './run-retention.js';
 
 /** What rerunStep answers when it did not continue the run: the reset's own refusal, or one of the engine's. */
 export type RerunDenied = RerunRefusal
@@ -844,6 +847,12 @@ export class WorkflowEngine {
       createdAt: existing?.createdAt ?? now, updatedAt: now,
     });
     await reconcileActiveRun(this.storage, this.config.nodeId, ownerGhii, run);
+    // A run or a check that just ended: the workflow's old runs fold into summary lines, a few at a
+    // time (run-retention.ts). Best effort: a failed fold is logged and the next ended run folds again.
+    if (run.status !== 'running' && run.status !== 'waiting-step') {
+      void foldRuns(this.storage, ownerGhii, run.workflowId, { auto: true })
+        .catch((e: unknown) => logger.warn(`workflow ${run.workflowId}: folding old runs failed: ${e instanceof Error ? e.message : String(e)}`));
+    }
     // A live run that just ended: what waited for it (`coalesce`) starts one more run.
     if (run.mode === 'full-live' && run.status !== 'running' && run.status !== 'waiting-step') startWaiting(this.triggerDeps(), ownerGhii, run.workflowId);
   }
