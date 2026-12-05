@@ -10,6 +10,8 @@
  *   Reads no colour and no shape. The hairline of the split is .og-split (page-section.css).
  *   NOTE: this file must be linked in spa.html.
  * @version-history
+ *   v1.10.0 — 2026-12-06 — .layout-beside--wide keeps three fifths to two fifths while the parts have
+ *     20rem and 16rem, and stacks below that by its own width, not only under a 900px window.
  *   v1.9.0 — 2026-09-27 — .layout-above--part and .layout-below--part (Layout.js step 'part', 1.875rem):
  *     the air between the parts of a readout; additive, appcat parity (sections-b).
  *   v1.8.0 — 2026-09-27 — .layout-inset--* (Layout.js Space `inset`): a step at both sides; additive,
@@ -86,7 +88,12 @@
    and .bp-app; added by page group G7). One column under 900px. */
 .layout-beside { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 1.2rem 1.6rem; align-items: start; }
 .layout-beside--narrow { grid-template-columns: minmax(0, 1fr) minmax(0, 18rem); }
-.layout-beside--wide { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
+/* Wide: three fifths and two fifths while each part keeps its least width (20rem and 16rem), one under
+   the other when the box is narrower than that, whatever the window: beside the operator's menu and a
+   contents rail the two fifths were 172px, and a side note ran nine lines. */
+.layout-beside--wide { display: flex; flex-wrap: wrap; }
+.layout-beside--wide > .layout-beside-main { flex: 3 1 20rem; }
+.layout-beside--wide > .layout-beside-side { flex: 2 1 16rem; }
 .layout-beside--end { align-items: end; }
 .layout-beside-main, .layout-beside-side { min-width: 0; }
 /* Beside start: the side part stands before the main part, 20rem when narrow (formerly the admin

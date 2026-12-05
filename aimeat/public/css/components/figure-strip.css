@@ -10,6 +10,8 @@
  *   Drawn by components/FigureStrip.js.
  *   NOTE: this file must be linked in spa.html.
  * @version-history
+ *   v1.8.0 — 2026-12-06 — .og-strip--narrow: the two-to-a-row layout for a strip whose own box is too
+ *     narrow for its figures in a wide window (FigureStrip measures it).
  *   v1.7.1 — 2026-11-01 — A figure's line wraps instead of ending in an ellipsis (WP10e B17).
  *   v1.7.0 — 2026-10-18 — og-strip--stacked (FigureStrip `stacked`): the number, its word and its line
  *     on three rows the figures share, at every width; under 1100px every strip but the free one is drawn
@@ -95,6 +97,13 @@
   .og-strip:not(.og-strip--free) > div, .og-strip:not(.og-strip--free) > button { display: grid; grid-row: span 3; grid-template-rows: subgrid; align-items: start; gap: .25rem 0; }
   .og-strip:not(.og-strip--free) > * > * { min-width: 0; }
 }
+/* The same two-to-a-row layout when the strip's own box is too narrow for its figures in a wide window
+   (FigureStrip measures it: og-strip--narrow), as beside the operator's menu and a contents rail. */
+.og-strip.og-strip--narrow:not(.og-strip--free) { display: grid; grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: none; row-gap: .25rem; }
+.og-strip.og-strip--narrow:not(.og-strip--free) > div, .og-strip.og-strip--narrow:not(.og-strip--free) > button { display: grid; grid-row: span 3; grid-template-rows: subgrid; align-items: start; gap: .25rem 0; border-right: 0; }
+.og-strip.og-strip--narrow:not(.og-strip--free) > * > * { min-width: 0; }
+.og-strip.og-strip--narrow:not(.og-strip--free) > :nth-child(odd) { padding-left: 0; }
+.og-strip.og-strip--narrow:not(.og-strip--free) > :nth-child(even) { padding-left: 1.1rem; }
 
 /* Free: the figures stand free inside a section, no rules, each number over its word in the row
    label's coral capitals (the old app catalogue's .vis-stats, .vis-stat-val, .vis-stat-label). */

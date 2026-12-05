@@ -32,6 +32,8 @@
  *          { n: drafts.length, tone: drafts.length ? 'coral' : undefined, label: x('stripDrafts'), sub: '' }]} />`
  *        html`<${FigureStrip} loading=${4} />`
  * @version-history
+ *   v1.5.0 — 2026-12-06 — The strip measures its own box: with less than 128px a figure it takes the
+ *     two-to-a-row layout a narrow window gives (og-strip--narrow), beside a menu and a rail too.
  *   v1.4.0 — 2026-11-27 — `hideZeros`: the strip draws nothing while every figure is zero or the "no
  *     value" mark, so a page that holds nothing yet does not open with a band of zeros; additive.
  *   v1.3.0 — 2026-10-18 — `stacked`: the number, its word and its line on three rows the figures
@@ -45,9 +47,31 @@
  *     the figure colours the pages' own rules carried kept as tones (component plan C4).
  */
 import { h } from 'preact';
+import { useRef, useState, useLayoutEffect } from 'preact/hooks';
 import htm from 'htm';
 
 const html = htm.bind(h);
+/** Narrower than this per figure, a strip takes its two-to-a-row layout (og-strip--narrow). */
+const MIN_FIGURE_PX = 128;
+
+/**
+ * Whether the strip's own box leaves each figure less than MIN_FIGURE_PX: the window alone does not
+ * say it, because a menu and a rail beside the page take their share (the operator's Overview at a
+ * 1180px window put six figures in 612px, and their words ran into each other).
+ */
+function useNarrow(ref, count) {
+  const [narrow, setNarrow] = useState(false);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el || count < 3 || typeof ResizeObserver === 'undefined') { setNarrow(false); return undefined; }
+    const check = () => setNarrow(el.clientWidth > 0 && el.clientWidth / count < MIN_FIGURE_PX);
+    check();
+    const ro = new ResizeObserver(check);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [ref, count]);
+  return narrow;
+}
 const cx = (...parts) => parts.filter(Boolean).join(' ');
 const TONES = new Set(['coral', 'word', 'notice', 'fine', 'warn', 'danger', 'dim', 'long']);
 const has = (x) => x !== undefined && x !== null && x !== false;
@@ -69,19 +93,22 @@ function Figure({ item }) {
 const isNothing = (n) => n === 0 || n === '0' || n === '·' || n === '' || n === null || n === undefined;
 
 export function FigureStrip({ items = [], loading, wrap, flush, lead, free, stacked, hideZeros }) {
+  const ref = useRef(null);
+  const shown = (items || []).filter(Boolean);
+  const narrow = useNarrow(ref, loading || shown.length);
   // hideZeros (added 2026-11-27): a page whose figures are all zero has nothing yet, and a band of
   // zeros is then the largest thing on a page that has nothing to say. The page's empty line says
   // what fills it. Only for a strip whose first figure counts everything the page holds.
-  if (hideZeros && !loading && (items || []).filter(Boolean).every((item) => isNothing(item.n))) return null;
+  if (hideZeros && !loading && shown.every((item) => isNothing(item.n))) return null;
   // free (added by appcat detail builder B): the figures stand free in a section, no rules, each
   // number over its word in coral capitals (the old app catalogue's visitor numbers, .vis-stats).
   // stacked (added 2026-10-18, What others can see): the number, its word and its line on three rows
   // every figure shares, at every width (under 1100px every strip is drawn so).
-  const cls = cx('og-strip', wrap && 'og-strip--wrap', flush && 'og-strip--flush', lead && 'og-strip--lead', free && 'og-strip--free', stacked && 'og-strip--stacked');
+  const cls = cx('og-strip', wrap && 'og-strip--wrap', flush && 'og-strip--flush', lead && 'og-strip--lead', free && 'og-strip--free', stacked && 'og-strip--stacked', narrow && 'og-strip--narrow');
   if (loading) {
-    return html`<div class=${cls}>${Array.from({ length: loading }, (_, i) => html`<div key=${i}><b>…</b></div>`)}</div>`;
+    return html`<div class=${cls} ref=${ref}>${Array.from({ length: loading }, (_, i) => html`<div key=${i}><b>…</b></div>`)}</div>`;
   }
-  return html`<div class=${cls}>${(items || []).filter(Boolean).map((item, i) => html`<${Figure} key=${item.key ?? i} item=${item} />`)}</div>`;
+  return html`<div class=${cls} ref=${ref}>${shown.map((item, i) => html`<${Figure} key=${item.key ?? i} item=${item} />`)}</div>`;
 }
 
 export default FigureStrip;

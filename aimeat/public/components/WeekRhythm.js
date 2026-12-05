@@ -14,6 +14,8 @@
  *          days=${m.days.map((d, i) => ({ key: i, label: calendar(d, { weekday: 'short' }), sub: d.getDate(), today: i === 0 }))}
  *          rows=${rows.map((r) => ({ key: r.s.id, time, name, note, onOpen, days: r.days, agent, last }))} />`
  * @version-history
+ *   v1.2.0 — 2026-12-06 — The head of the last-run column has its own class (.week-rhythm-head--last),
+ *     so the narrow rule hides it with the column.
  *   v1.1.0 — 2026-09-27 — Its own class names (.sc-rhythm → .week-rhythm, .sc-hd → .week-rhythm-head,
  *     .sc-hd--day → .week-rhythm-head--day, .sc-today → .week-rhythm-today, .sc-t → .week-rhythm-time,
  *     .sc-nm → .week-rhythm-name, .sc-d → .week-rhythm-day (--no, --agent), .sc-last →
@@ -39,7 +41,7 @@ export function WeekRhythm({ heads, days = [], rows = [] }) {
     <div class="week-rhythm">
       <div class="week-rhythm-head poster-label">${heads.time}</div><div class="week-rhythm-head poster-label">${heads.name}</div>
       ${days.map((d, i) => html`<div class=${cx('week-rhythm-head week-rhythm-head--day poster-label', d.today && 'week-rhythm-today')} key=${'h' + (d.key ?? i)}>${d.label}<small>${d.sub}</small></div>`)}
-      <div class="week-rhythm-head poster-label">${heads.last}</div>
+      <div class="week-rhythm-head week-rhythm-head--last poster-label">${heads.last}</div>
       ${rows.map((r) => html`
         <div class="week-rhythm-time" key=${'t' + r.key}>${r.time}</div>
         <div class="week-rhythm-name" key=${'n' + r.key}>${r.onOpen

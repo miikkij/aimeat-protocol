@@ -13,6 +13,8 @@
  *   one and writes no grid of its own.
  *   NOTE: this file must be linked in spa.html.
  * @version-history
+ *   v1.41.0 — 2026-12-06 — name-state: the space before the state is the state cell's padding, not a
+ *     column gap, so the row's rule runs unbroken under both cells.
  *   v1.40.0 — 2026-12-05 — The narrow rules read the list's own state (.listing--narrow, set by
  *     components/List.js from the window or from the list's measured columns), no longer
  *     `@media (max-width: 860px)`: a list beside the menu and a contents rail is 520 to 820px wide in
@@ -241,7 +243,12 @@
 .listing--name-who-facts-doors { grid-template-columns: 9rem minmax(0, 1.3fr) minmax(0, 1fr) auto; }
 /* cuts: group 3 */
 .listing--label-words-doors { grid-template-columns: minmax(7rem, 11rem) minmax(0, 1fr) auto; }
-.listing--name-state { grid-template-columns: minmax(0, 1fr) auto; }
+.listing--name-state { grid-template-columns: minmax(0, 1fr) auto; column-gap: 0; }
+/* The space between the name and its state is the state cell's own, not a column gap: a gap left the
+   row's rule broken under it (the Access page's sign-in methods). The state column is `auto`, so it
+   grows by what the gap was and the name keeps its width. Stacked, the state starts at the left. */
+.listing--name-state > .listing-row > :nth-child(2):where(:not(.listing-open)) { padding-left: .9rem; }
+:where(.listing--narrow).listing--name-state:where(:not(.listing--cols)) > .listing-row > :nth-child(2) { padding-left: 0; }
 .listing--name-kind-state-doors { grid-template-columns: minmax(0, 1fr) auto auto auto; }
 /* item-kind-state-doors (What others can see): the name keeps 12rem, the kind and the audience size to
    their words, the doors wrap in a column of their own. Under 1180px a row is a card: the name on its

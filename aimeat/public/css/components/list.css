@@ -15,6 +15,8 @@
  *   thumbnail's second bar, a found word) are poster.css's .poster-chip--sun in the markup.
  *   NOTE: this file must be linked in spa.html, after listing.css.
  * @version-history
+ *   v1.17.0 — 2026-12-06 — A group heading and its doors wrap, so a wide door goes under the heading's
+ *     words in a narrow list instead of across them.
  *   v1.16.0 — 2026-12-05 — The stacked labels, the indent of a list under a row and a quiet row's
  *     doors read the list's own narrow state (.listing--narrow, List.js), no longer the window's 860px.
  *   v1.15.2 — 2026-12-02 — A list's loading line keeps the room of its blinking mark: the empty line's
@@ -238,12 +240,14 @@ span.list-flag:not(.list-before) { display: inline-block; }
 
 /* ── The group heading over rows (Jouni's decision "Group heading"): in a list it spans the row,
    its count at the end. ── */
-.list-group-head { display: flex; align-items: baseline; gap: .6rem; padding: .9rem 0 .25rem; }
+/* It wraps: in a narrow list the heading's doors go under its words instead of over them (the
+   operator's Prompts page, where a door 281px wide lay across the group's name). */
+.list-group-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: .6rem; padding: .9rem 0 .25rem; }
 .listing > .list-group-head { grid-column: 1 / -1; }
 .list-group-head:first-child { padding-top: 0; }
 .list-group-title { min-width: 0; }
 .list-group-head > .poster-count { margin-left: auto; }
-.list-group-doors { display: inline-flex; align-items: center; gap: .6rem; }
+.list-group-doors { display: inline-flex; flex-wrap: wrap; align-items: center; gap: .6rem; max-width: 100%; }
 .list-group-head--folds { cursor: pointer; }
 /* Group `apart`: a heading that starts a list of its own after another group, with air over it. */
 .list-group-head.list-group-head--apart { margin-top: 2.6rem; padding-top: .9rem; }

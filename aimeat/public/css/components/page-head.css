@@ -9,6 +9,8 @@
  *   that draws the kit writes them. Corners, frames, shadows and letter case read the shape tokens.
  *   NOTE: this file must be linked in spa.html.
  * @version-history
+ *   v1.7.0 — 2026-12-06 — When the head stacks (≤1100px), the slab hint under the loud action reads
+ *     from the left, as the action does (the Access page at 920px).
  *   v1.6.0 — 2026-10-03 — .og-title-row and .og-title-sub: the title with its question mark (PageHead
  *     `help`, guidance for normal people part B); additive.
  *   v1.5.0 — 2026-09-27 — .og-mast--thing as the old page drew it (appcat parity): the picture on the
@@ -49,6 +51,9 @@
 @media (max-width: 1100px) {
   .og-mast { flex-direction: column; }
   .og-mast-actions { align-items: flex-start; }
+  /* The mono line beside the loud action stands under it at the left now, so it reads from the left
+     too: right-aligned in its 18rem box it broke into a short left line and a line pushed right. */
+  .og-mast-actions .poster-hint--slab { text-align: left; }
 }
 
 /* The page's own typewriter line under the title (PageHead line), and the head that stands on its
