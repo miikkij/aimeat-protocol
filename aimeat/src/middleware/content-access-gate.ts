@@ -45,6 +45,9 @@
  * @structure OPEN_ROUTES · isOpenRoute() · openedAppRead() · contentAccessGate(config)
  * @usage app.use(contentAccessGate(config));   // after optionalAuth, CORS and appOriginSignIn
  * @version-history
+ *   v1.4.12 — 2026-12-06 — GET and POST /v1/public/bookings/confirm (the booking link's token) and GET
+ *     /v1/attestations/:id (a signed record's public check) are open: their pages, /v1/booking-confirm
+ *     and /v1/attestation-open, are for a visitor with no account.
  *   v1.4.11 — 2026-11-23 — A browser navigation to GET /v1/pub/:owner/{*key} goes to /v1/file-open, the SPA
  *     page that reads the file with the session (middleware/file-open-redirect.ts): a file link opened
  *     in a new tab answered a signed-in person 401 (seen on an organisation node).
@@ -178,6 +181,14 @@ export const OPEN_ROUTES: ReadonlyArray<{ method: string | null; path: RegExp; w
   // Accepting a signing request (a quote) through the one-time link mailed to a person with no account:
   // every route is refused without the link's token (credential kind docsign-link).
   { method: 'POST', path: /^\/v1\/docsign\/link\/ds-[0-9a-f-]{36}\/(card|document|sign)$/, why: 'a signing request\'s one-time acceptance link (its token)' },
+  // A booker with no account confirms a booking from the mailed link (/v1/booking-confirm): the GET
+  // describes the booking the token names and the POST confirms it (credential kind booking-link);
+  // without the token both refuse (routes/company/public.ts).
+  { method: null, path: /^\/v1\/public\/bookings\/confirm$/, why: 'a booking\'s mailed confirmation link (its token)' },
+  // A signed record a counterparty checks by its address (/v1/attestation-open): a privacy proof, a
+  // company statement, an agent mandate (which redirects to /v1/mandates/:id). Each is made to be
+  // shown to someone outside the node, read by its unguessable id, as the mandate check above.
+  { method: 'GET', path: /^\/v1\/attestations\/[^/]+$/, why: 'the public check of a signed record (its id)' },
   // Federation: the protocol messages a peer signs (POST), and the GETs a handshake needs. The public
   // federation reads (directory, catalogue, book, packages, templates, stats) list this node's
   // people and content, so on this node they answer a signed-in account only.

@@ -14,6 +14,8 @@
  * @structure SIGN_IN_STEP_PATHS
  * @usage import { SIGN_IN_STEP_PATHS } from '../data/sign-in-steps.js';
  * @version-history
+ *   v1.3.0 — 2026-12-06 — /v1/sign-link, /v1/booking-confirm and /v1/attestation-open: a person with no
+ *     account accepts a quote, confirms a booking or checks a signed record there.
  *   v1.2.0 — 2026-11-27 — /v1/app-join: buying an app's membership is a step of signing in for a buyer without an account.
  *   v1.1.0 — 2026-11-14 — /v1/secret-pickup and /v1/secret-deposit: a person picks up or fills a secret
  *     share from a link, often with no account (wish-holvi-salaisuuksien-talletus-jako-ja-nouto-ihmisille-ja-agen).
@@ -22,5 +24,5 @@
 
 export const SIGN_IN_STEP_PATHS: ReadonlySet<string> = new Set([
   '/v1/app-grant', '/v1/app-open', '/v1/app-join', '/v1/invite', '/v1/oauth-round', '/v1/allow', '/v1/secret-allow', '/v1/eco-capability-allow',
-  '/v1/secret-pickup', '/v1/secret-deposit',
+  '/v1/secret-pickup', '/v1/secret-deposit', '/v1/sign-link', '/v1/booking-confirm', '/v1/attestation-open',
 ]);

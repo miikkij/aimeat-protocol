@@ -19,6 +19,8 @@
  *   - devLinksShown() — whether the footer shows the developer links (site.dev_links)
  * @usage import { siteLink, hasSite } from '/js/site.js';
  * @version-history
+ *   v1.8.2 — 2026-12-06 — /v1/sign-link and /v1/attestation-open are sign-in steps too, as on the server
+ *     (data/sign-in-steps.ts): a person with no account accepts a quote or checks a signed record there.
  *   v1.8.1 — 2026-12-05 — /v1/booking-confirm is a sign-in step: a booker confirms a booking there with no account.
  *   v1.8.0 — 2026-11-28 — anonymousReads(): whether a read with the shared anonymous identity can
  *     succeed on this node (window.__SITE.anonymous).
@@ -211,7 +213,7 @@ export function anonymousReads() {
  * (/v1/agents/verify) and the OAuth consent are the server's own pages and never reach the SPA.
  */
 // The server holds the same list in src/data/sign-in-steps.ts (test/unit/sign-in-steps.test.ts).
-export const SIGN_IN_STEPS = new Set(['/v1/app-grant', '/v1/app-open', '/v1/app-join', '/v1/invite', '/v1/oauth-round', '/v1/allow', '/v1/secret-allow', '/v1/eco-capability-allow', '/v1/secret-pickup', '/v1/secret-deposit', '/v1/booking-confirm']);
+export const SIGN_IN_STEPS = new Set(['/v1/app-grant', '/v1/app-open', '/v1/app-join', '/v1/invite', '/v1/oauth-round', '/v1/allow', '/v1/secret-allow', '/v1/eco-capability-allow', '/v1/secret-pickup', '/v1/secret-deposit', '/v1/sign-link', '/v1/booking-confirm', '/v1/attestation-open']);
 
 /**
  * Whether the view at `pathname` gives way to the sign-in page: on a signed-in-only node, for a
