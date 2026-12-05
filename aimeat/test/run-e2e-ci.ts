@@ -2275,6 +2275,12 @@ const ALL_SUITES = [
     // The AI Act status: a company's and the node's rows of obligation, evidence and gap, a person's
     // own AI onboarding, every refusal (NextGen 2026-12 #3).
     'test/e2e-ai-act-status.ts',
+    // Agent mandates: made in person, prepared by an agent, shown, checked in public, withdrawn, and
+    // every refusal (NextGen 2026-12 #4).
+    'test/e2e-agent-mandate.ts',
+    // Agents in an organisation's security tools: the SIEM kinds agent and stop on a syslog receiver
+    // (29117), and the read-only SCIM agent list fenced to each connection (NextGen 2026-12 #14).
+    'test/e2e-siem-agent-events.ts',
     'test/e2e-mcp-workspace-content-tools.ts',
     'test/e2e-mcp-memory-misc-tools.ts',
     'test/e2e-mcp-operator-site-tools.ts',
