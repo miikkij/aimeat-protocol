@@ -23,6 +23,9 @@
  * @structure eraseOwner(storage, nodeId, name, config) → { agentsDeleted, deletionLog }
  * @usage const { deletionLog } = await eraseOwner(storage, config.nodeId, name, config);
  * @version-history
+ *   2026-12-05 — Step organism_groups: the person's name leaves the hand-kept members of the groups of
+ *     the organisms they were in and every directory group an SSO connection pushed
+ *     (organism/groups-erasure.ts), so the next holder of the name is in none of them.
  *   2026-12-01 — The app_domains step: the addresses of the person's apps (storage AppDomain), their
  *     certificates handed to the server task's removal list.
  *   2026-12-01 — Step app_builder_records also erases the products the person's apps sold once and
@@ -208,6 +211,7 @@ import { emitAccountErased } from '../event-bus.js';
 import { removeDomainsOfOwner } from '../app-domains/remove-all.js';
 import { forgetPerson } from '../operator-services/ledger.js';
 import { announceOperatorServices } from '../operator-services/events.js';
+import { forgetAccountInGroups } from '../organism/groups-erasure.js';
 
 export interface OwnerErasureResult {
   agentsDeleted: number;
@@ -335,6 +339,16 @@ export async function eraseOwner(storage: Storage, nodeId: string, name: string,
       const consents = await storage.listConsents(ghii, {});
       for (const c of consents) await storage.deleteConsent(c.id);
       return consents.length ? `consents:${consents.length}` : null;
+    }, deletionLog, storage);
+
+    // The person's name in the groups of the organisms they were in and in every directory group a
+    // connection pushed (services/organism/groups-erasure.ts), before the memberships that find the
+    // organisms go: the next holder of the name is in none of those groups.
+    await step('organism_groups', async () => {
+      const ids = new Set([...await storage.listMembershipsByGhii(ghii), ...await storage.listMembershipsByGhii(name)].map(m => m.organismId));
+      for (const spelling of [name, ghii]) for (const o of await storage.listOrganisms({ member: spelling })) ids.add(o.id);
+      const n = await forgetAccountInGroups(storage, nodeId, name, ids);
+      return n ? `organism_groups:${n}` : null;
     }, deletionLog, storage);
 
     // Organism membership. The row names a person by the BARE account name on create, on open join

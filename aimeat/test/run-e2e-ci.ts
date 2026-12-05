@@ -12,6 +12,8 @@
  *   node --import tsx test/run-e2e-ci.ts --guards --production-settings   (the guard tier's lane)
  *   node --import tsx test/run-e2e-ci.ts --purpose --production-settings  (the purpose tier, same lane)
  * @version-history
+ *   2026-12-05 -- e2e-organism-directory-groups.ts joins the list (not the guard tier): an organism's groups follow
+ *     the groups an identity provider's directory pushes over SCIM.
  *   2026-12-05 -- e2e-workflows-team.ts joins the list (not the guard tier): a workspace workflow is drafted by a
  *     member, published by a manager, and each step is done by the member it names.
  *   2026-12-05 -- e2e-finance-mcp.ts and e2e-einvoice-operator.ts join the list (not the guard tier):
@@ -2203,6 +2205,8 @@ const ALL_SUITES = [
     'test/e2e-workflow-organism-writes.ts',
     // A workspace workflow: drafted by a member, published by a manager, each step done by the member it names.
     'test/e2e-workflows-team.ts',
+    // An organism's groups follow the groups an identity provider's directory pushes over SCIM, in three modes.
+    'test/e2e-organism-directory-groups.ts',
     // Self-spawns its own node with the publish gate on, port 28949 (E2E_UNATTENDED_GATE_PORT): an
     // extension's files and data packages, and a workflow's datapackage step, meet the publish gate
     // (secaudit 2026-10, v68, v69).

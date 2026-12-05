@@ -14,6 +14,7 @@
  *   publishTeamWorkflow · stepDoersOf · readTeamWorkflow · listTeamWorkflows · deleteTeamWorkflow
  * @usage import { saveTeamDraft, publishTeamWorkflow } from './team-store.js';
  * @version-history
+ *   v1.1.1 -- 2026-12-05 -- findGroupNow takes { storage, config }: a group linked to a directory group reads its members there.
  *   v1.1.0 -- 2026-12-05 -- A workspace workflow names its owner: the installed copy's scope holds it (the
  *     publisher when the definition names none), the read and the list answer it, and the owner of the version
  *     installed now publishes as a manager does. stepDoersOf answers a group doer with its name and members now.
@@ -309,7 +310,7 @@ export async function stepDoersOf(deps: TeamDeps, def: WorkflowDef): Promise<Ste
     const view: StepDoerView = {
       step: step.id, kind, member,
       ...(owner ? { owner } : {}), ...(step.by?.role ? { role: step.by.role } : {}),
-      ...(group ? { group, group_name: (await findGroupNow(deps.storage, scope.organism, group))?.name ?? null, group_members: groupMembers } : {}),
+      ...(group ? { group, group_name: (await findGroupNow(deps, scope.organism, group))?.name ?? null, group_members: groupMembers } : {}),
       ...(kind === 'agent' && typeof step.agent === 'string' ? { agent: step.agent } : {}),
     };
     if (owner && kind !== 'question') {

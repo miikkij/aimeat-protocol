@@ -12,6 +12,7 @@
  * @structure teamScopeOf · doerOwnerOf · doerStanding · holdForDoer · roleHolders · teamLink · tellWaitingDoer · askees · mayAnswer · pushRunEvent
  * @usage import { holdForDoer, askees } from './team-doer.js';
  * @version-history
+ *   v1.1.1 -- 2026-12-05 -- findGroupNow takes { storage, config }: a group linked to a directory group reads its members there.
  *   v1.1.0 -- 2026-12-05 -- A question may be put to a group: its askees are the group's members who are active
  *     and read the workspace, and a group with none waits for reason `group-empty`. The notice that a step
  *     waits goes to the workflow's named owner. askees takes { storage, config }.
@@ -128,7 +129,7 @@ export async function tellWaitingDoer(deps: Deps, holderGhii: string, run: Workf
   const name = locOf(run.defSnapshot.title) || scope.id;
   const stepName = locOf(step.description) || step.id;
   try {
-    const group = held.group ? ((await findGroupNow(deps.storage, scope.organism, held.group))?.name ?? held.group) : '';
+    const group = held.group ? ((await findGroupNow(deps, scope.organism, held.group))?.name ?? held.group) : '';
     const who = held.owner ?? group;
     await notify(deps.storage, await noticeRecipient(deps, scope, holderGhii), {
       type: 'workflow_waiting_doer',

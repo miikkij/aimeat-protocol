@@ -12,13 +12,15 @@
  * @structure memberReadsWorkspace · groupAskees · teamGroupErrors · teamOwnerError · noticeRecipient
  * @usage import { groupAskees, teamGroupErrors } from './team-groups.js';
  * @version-history
+ *   v1.0.1 -- 2026-12-05 -- A group's members are read with { storage, config }, so a group linked to a directory
+ *     group asks its directory members; the save's check reads the group ids only.
  *   v1.0.0 -- 2026-12-05 -- Initial.
  */
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import type { WorkflowDefInput, WorkflowScope } from '../../models/workflow-schemas.js';
 import { decideWorkspaceRead } from '../access-guard.js';
-import { groupMembersNow, readGroupsNow } from '../organism/groups.js';
+import { groupMembersNow, storedGroupIds } from '../organism/groups.js';
 import type { TeamWhere } from './team-rules.js';
 
 type Deps = { storage: Storage; config: AimeatConfig };
@@ -35,7 +37,7 @@ export async function memberReadsWorkspace(deps: Deps, where: TeamWhere, name: s
 /** The members of a group a workspace workflow's question goes to now: active, and reading the workspace. */
 export async function groupAskees(deps: Deps, where: TeamWhere, groupId: string): Promise<string[]> {
   const out: string[] = [];
-  for (const name of await groupMembersNow(deps.storage, where.organism, groupId)) {
+  for (const name of await groupMembersNow(deps, where.organism, groupId)) {
     if (await memberReadsWorkspace(deps, where, name)) out.push(name);
   }
   return out;
@@ -50,7 +52,7 @@ export async function teamGroupErrors(storage: Storage, input: WorkflowDefInput,
     if (esc?.to.group) named.push({ step: step.id, group: esc.to.group });
   }
   if (named.length === 0) return [];
-  const have = new Set((await readGroupsNow(storage, where.organism)).map(g => g.id));
+  const have = await storedGroupIds(storage, where.organism);
   return named.filter(n => !have.has(n.group))
     .map(n => `step "${n.step}": the organism has no group "${n.group}". Make it first (PUT /v1/organisms/${where.organism}/groups/${n.group}, tool aimeat_organism_group_save), or name a member or a role`);
 }

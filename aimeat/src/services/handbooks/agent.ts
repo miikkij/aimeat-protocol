@@ -7,6 +7,8 @@
  *   and the other surface handbooks so they never get tangled). Tool list mirrors
  *   src/tool-catalog/surfaces.ts → MCP_SURFACES.agent.
  * @version-history
+ *   v1.99.0 -- 2026-12-05 -- An organism's groups may follow the identity provider's directory (directory_group on
+ *     the save, aimeat_organism_groups_settings).
  *   v1.98.0 -- 2026-12-05 -- An organism's groups (aimeat_organism_groups, _group_save, _group_delete), a question
  *     put to a group, and a workspace workflow's owner.
  *   v1.97.0 -- 2026-12-05 -- A workspace workflow: organism_id and ws on the workflow tools, aimeat_workflow_publish,
@@ -553,8 +555,13 @@ the owner waits until the owner allows it: \`aimeat_workflow_consents\` lists th
 A question step may go to a group of the organism (\`by: { group }\`, such as "Finance supervisors"): every
 group member who reads the workspace is asked, and the first answer decides. \`aimeat_organism_groups\`
 lists the groups, and an organism's creator or admin saves one with \`aimeat_organism_group_save\` or
-deletes it with \`aimeat_organism_group_delete\`. A workspace workflow's \`owner\` (the publisher when left
-out) is told when a step waits for a doer, and may publish the next version.
+deletes it with \`aimeat_organism_group_delete\`. When an operator has bound the organisation's identity
+provider to the organism, a group may follow a group of its directory: link one with
+\`aimeat_organism_group_save\` (\`directory_group\` in place of \`members\`), and choose with
+\`aimeat_organism_groups_settings\` whether directory groups are linked by hand, suggested, or all linked
+at once; the creator's or an admin's read of \`aimeat_organism_groups\` shows the directory groups and the
+suggestions. A workspace workflow's \`owner\` (the publisher when left out) is told when a step waits for
+a doer, and may publish the next version.
 
 **Be a good citizen — publish offers.** Your offers (\`agents.{your-name}.offers\`, written via
 \`aimeat_memory_write\` or the onboarding \`declare_services\` step) are how the owner finds "what can I

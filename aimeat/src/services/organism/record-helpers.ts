@@ -7,9 +7,12 @@
  *   collapse. Extracted from routes/organisms/shared.ts (now ./organism-gate.ts) by pure move on
  *   2026-08-11 when that file passed the 800-line limit; the bodies are byte-identical, and
  *   routes/organisms/shared.ts re-exports the public ones for the organism route groups.
- * @structure canWriteNamespaceRule · roleSatisfies · fresherRec · ownerGhiiOf · collapseKeyTo · revertRecordToDraft
+ * @structure canWriteNamespaceRule · roleSatisfies · fresherRec · ownerGhiiOf · collapseKeyTo · revertRecordToDraft ·
+ *   readOrganismConfig · readOrganismMetaValue · readOrganismMetaCopy
  * @usage import { fresherRec, ownerGhiiOf } from './record-helpers.js';
  * @version-history
+ *   2026-12-05 — readOrganismMetaCopy: the record of the copy that counts, which readOrganismMetaValue
+ *     now reads its value from; a directory push changes an organism's groups on that copy's version.
  *   2026-11-04 — Moved unchanged from routes/organisms/record-helpers.ts with the organism gate
  *     (services/organism-gate.ts), which reads it (codebase analysis 2026-11-03, item D-f).
  *   2026-10-27 — readOrganismMetaValue: readOrganismConfig's rule for any organism-level meta record,
@@ -125,6 +128,18 @@ export async function readOrganismConfig(
 export async function readOrganismMetaValue(
     storage: Storage, organismId: string, rel: string,
 ): Promise<Record<string, unknown> | null> {
+    return ((await readOrganismMetaCopy(storage, organismId, rel))?.value as Record<string, unknown> | undefined) ?? null;
+}
+
+/**
+ * The record of the copy that counts, by readOrganismMetaValue's rule, with its writer and version;
+ * null when no creator or admin has written one. A write that has no caller of its own (a directory
+ * push applying an organism's setting) changes this copy on its version, so it never puts a copy in
+ * charge that was not.
+ */
+export async function readOrganismMetaCopy(
+    storage: Storage, organismId: string, rel: string,
+): Promise<MemoryRecord | null> {
     const key = `organism.${organismId}.${rel}`;
     const { items } = await storage.listAllMemory({ prefix: key, limit: ORGANISM_CONFIG_COPIES });
     const managers: MemoryRecord[] = [];
@@ -145,7 +160,7 @@ export async function readOrganismMetaValue(
         if (at !== bt) return at > bt ? -1 : 1;
         return a.ownerGaii < b.ownerGaii ? -1 : a.ownerGaii > b.ownerGaii ? 1 : 0;
     });
-    return (managers[0]?.value as Record<string, unknown> | undefined) ?? null;
+    return managers[0] ?? null;
 }
 
 /** How many copies of an organism's meta.config are read: one per creator, admin or their agent. */

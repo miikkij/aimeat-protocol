@@ -13,6 +13,7 @@
  *   `getConfigStrict`, …, in organisms.records.js) through readForWrite (/js/load-state.js), so a
  *   failed read stops the write (docs/pitfalls.md section 84).
  * @version-history
+ *   v1.17.0 — 2026-12-05 — setGroupsSettings(): how an organism's groups follow the identity provider's directory.
  *   v1.16.0 — 2026-12-05 — listGroups(), saveGroup() and deleteGroup(): the groups of an organism.
  *   v1.15.0 — 2026-12-05 — listWorkspaceRows() and getWorkspaceRowStats(): a row space's rows a page
  *     at a time and its count, for the workspace page's row list (the existing row routes).
@@ -173,6 +174,11 @@ export async function saveGroup(id, groupId, body) {
 /** Delete one group. A creator or an admin. */
 export async function deleteGroup(id, groupId) {
   return apiDelete(`/v1/organisms/${encodeURIComponent(id)}/groups/${encodeURIComponent(groupId)}`);
+}
+
+/** How the groups follow the identity provider's directory: { directory_mode?, dismiss_suggestion?, restore_suggestion? }. A creator or an admin. */
+export async function setGroupsSettings(id, body) {
+  return apiPatch(`/v1/organisms/${encodeURIComponent(id)}/groups`, body);
 }
 
 /** List members. Optional status filter ('active' | 'banned' | 'invited' | 'pending'). */

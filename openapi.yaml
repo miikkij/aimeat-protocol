@@ -53989,8 +53989,8 @@ paths:
       summary: 'SCIM: list or filter this connection''s managed users'
       description: |
         The SCIM 2.0 surface (RFC 7644), served under /v1/scim/v2/{connectionId} — this entry
-        stands for the whole resource family (/Users, /Users/{id}, /ServiceProviderConfig,
-        /ResourceTypes, /Schemas; Groups are deliberately not declared in v1). Authentication is
+        stands for the whole resource family (/Users, /Users/{id}, /Groups, /Groups/{id},
+        /ServiceProviderConfig, /ResourceTypes, /Schemas). Authentication is
         the connection's own provisioning bearer, minted once by an operator; JWTs and PATs are
         refused, and a valid token against another connection's path answers 403. Responses and
         errors are SCIM-shaped (application/scim+json) — the one route family off the AIMEAT
@@ -54046,6 +54046,70 @@ paths:
               schema: { type: object }
         '403': { description: Registration is closed on this node }
         '409': { description: uniqueness — the user or the email already exists here }
+
+  /v1/scim/v2/{connectionId}/Groups:
+    get:
+      operationId: scimListGroups
+      summary: 'SCIM: list or filter this connection''s directory groups'
+      description: |
+        The directory's groups, as this connection pushed them (/Groups/{id} reads one; PUT and
+        PATCH /Groups/{id} replace or change one, members included; DELETE removes it). The same
+        provisioning bearer and the same fence as /Users: a connection reads and writes only its own
+        groups, another connection's group answers 404. A member value is the SCIM id of a user this
+        connection manages; any other value is left out and the push still succeeds. At most 500
+        groups per connection and 5000 members per group: a push past either answers 400
+        invalidValue. An organism the connection is bound to may follow these groups (GET and PATCH
+        /v1/organisms/{id}/groups). DELETE leaves a group of the organism that follows it in place,
+        without members.
+      tags: [SSO]
+      security: []
+      parameters:
+        - name: connectionId
+          in: path
+          required: true
+          schema: { type: string }
+        - name: filter
+          in: query
+          required: false
+          schema: { type: string }
+          description: e.g. displayName eq "Finance supervisors"
+      responses:
+        '200':
+          description: SCIM ListResponse
+          content:
+            application/scim+json:
+              schema: { type: object }
+        '401': { description: 'Missing/unknown provisioning token, or a platform credential was presented' }
+        '403': { description: The token belongs to a different connection }
+        '503': { description: Provisioning is not enabled on this node }
+    post:
+      operationId: scimCreateGroup
+      summary: 'SCIM: create a directory group'
+      description: |
+        Creates a directory group of this connection with its members. A displayName or externalId
+        another group of the connection holds answers 409 uniqueness. When the bound organism's mode
+        is `auto` the group becomes a group of the organism at once; in mode `suggest` the organism's
+        creator and admins are told of it.
+      tags: [SSO]
+      security: []
+      parameters:
+        - name: connectionId
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/scim+json:
+            schema: { type: object }
+      responses:
+        '201':
+          description: SCIM Group
+          content:
+            application/scim+json:
+              schema: { type: object }
+        '400': { description: invalidValue — no displayName, or a limit of this node was met }
+        '409': { description: uniqueness — the group already exists for this connection }
 
   /v1/admin/sso/connections:
     get:
@@ -58947,6 +59011,15 @@ paths:
         groups. Each group's `members` are the account names of its members who are active members
         now: a member who left or was banned stops counting without a write. A session from another
         node is refused with 403.
+
+        A group may follow a group of the identity provider's directory (an SSO connection an
+        operator bound to the organism, whose directory pushes its groups through
+        `/v1/scim/v2/{connectionId}/Groups`). Such a group has `from_directory: true`; its `members`
+        are the directory group's members who are active members of the organism now and accounts the
+        connection manages, and `directory_gone: true` says the directory no longer has the group (it
+        then has no members). Only the organism's creator and admins read `directory` (the link of
+        each such group, and the directory part below), because a directory group's name says
+        something about the organisation.
       tags: [Organisms]
       security:
         - BearerAuth: []
@@ -58954,10 +59027,50 @@ paths:
         - { name: id, in: path, required: true, schema: { type: string }, description: Organism ID }
       responses:
         '200':
-          description: '`data` is `{ organism_id, groups: [{ id, name, description?, members, updatedAt, updatedBy }], count }`.'
+          description: |
+            `data` is `{ organism_id, groups: [{ id, name, description?, members, from_directory?, directory_gone?, directory?, updatedAt, updatedBy }], count, directory? }`.
+            `directory`, for the creator and admins only: `{ connected, connection_name?, mode: manual | suggest | auto,
+            groups: [{ id, name, connection, members_now, linked_to?, dismissed? }], suggestions: [{ id, name, connection, members_now }] }`.
+            `suggestions` is filled in mode `suggest`: the directory groups that are neither linked nor dismissed.
           content:
             application/json:
               schema: { $ref: '#/components/schemas/AimeatEnvelope' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    patch:
+      x-aimeat-scope: { word: 'organism:write', enforcedIn: '4.3.1' }
+      operationId: setOrganismGroupsSettings
+      summary: How an organism's groups follow the identity provider's directory
+      description: |
+        The organism's creator or an admin does this, in person or through an agent holding
+        `organism:write`. `directory_mode`: `manual` (the default; an admin links a directory group by
+        hand with PUT .../groups/{groupId} and `directory_group`), `suggest` (the directory groups that
+        are neither linked nor dismissed are suggestions, and a NEW directory group tells the creator
+        and the admins once each) or `auto` (every directory group of a bound connection gets a group
+        that follows it, now and whenever the directory pushes one; its id is a slug of its name made
+        unique; a group made by hand is never changed). `dismiss_suggestion` and `restore_suggestion`
+        take a directory group id. A mode other than `manual`, and a dismissal, need an identity
+        provider bound to the organism: otherwise 400 `NO_DIRECTORY`.
+      tags: [Organisms]
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                directory_mode: { type: string, enum: [manual, suggest, auto] }
+                dismiss_suggestion: { type: string, maxLength: 64 }
+                restore_suggestion: { type: string, maxLength: 64 }
+      responses:
+        '200':
+          description: '`data` is `{ organism_id, directory, linked }`: the directory part as GET answers it, and how many groups mode `auto` made now.'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AimeatEnvelope' }
+        '400': { $ref: '#/components/responses/BadRequest' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
   /v1/organisms/{id}/groups/{groupId}:
@@ -58970,9 +59083,16 @@ paths:
       summary: Create a group of an organism, or replace it whole
       description: |
         The organism's creator or an admin does this, in person or through an agent holding
-        `organism:write`. Every name in `members` is the account name of an active member of the
-        organism; otherwise 400 `NOT_MEMBER` with `details.not_members`. An organism holds at most
-        200 groups (400 `LIMIT_REACHED`) and a group at most 500 members.
+        `organism:write`. A group kept by hand sends `members`: every name is the account name of an
+        active member of the organism; otherwise 400 `NOT_MEMBER` with `details.not_members`. A group
+        that follows a directory group sends `directory_group` instead (an id from GET's
+        `directory.groups`; 404 when no such group reaches the organism, 409 `ALREADY_LINKED` when
+        another group follows it, 400 `NO_DIRECTORY` when no identity provider is bound); its members
+        then come from the directory. A later save that sends `members` for it answers 400
+        `MEMBERS_FROM_DIRECTORY`; a save with neither field renames it; `directory_group: null` (or
+        "") unlinks it and keeps its members now as hand-kept members (400 `AUTO_MODE` while the
+        mode is `auto`). An organism holds at most 200 groups (400 `LIMIT_REACHED`) and a hand-kept
+        group at most 500 members.
       tags: [Organisms]
       security:
         - BearerAuth: []
@@ -58982,11 +59102,12 @@ paths:
           application/json:
             schema:
               type: object
-              required: [name, members]
+              required: [name]
               properties:
                 name: { type: string, maxLength: 120 }
                 description: { type: string, maxLength: 1000 }
                 members: { type: array, maxItems: 500, items: { type: string } }
+                directory_group: { type: string, nullable: true, maxLength: 64 }
       responses:
         '200':
           description: 'Replaced. `data` is `{ organism_id, group, created: false }`.'

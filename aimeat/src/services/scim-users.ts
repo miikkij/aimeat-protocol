@@ -22,10 +22,12 @@
  *     sync must not decapitate the node.
  *   - Deletion is deactivation (R3): the person's knowledge is theirs; IdP "deleted" means
  *     "cannot act", and it is reversible.
- * @structure ScimContext; declareScimResources() (idempotent SCIMMY singleton setup);
+ * @structure ScimContext; declareScimResources() (idempotent SCIMMY singleton setup, Users and Groups);
  *   normalizeEntraPatchBody() (the string-boolean shim, unit-tested in scim-entra-compat).
  * @usage declareScimResources(); // once, from routes/scim.ts
  * @version-history
+ *   2026-12-05 — declareScimResources declares the Group resource too (services/scim-groups.ts); R8
+ *     no longer holds.
  *   2026-10-29 — Adoption writes the marker `scimadopted:<conn>` on the adopted account: the first
  *     organisation sign-in into it asks its two-step code once (secaudit2026oct26 round 8c,
  *     adoption-skips-second-factor).
@@ -50,6 +52,7 @@ import { emailInConnectionDomains } from './sso/connections.js';
 import { adoptedMarkerKey } from './sso/adoption-notice.js';
 import { logger } from '../utils/logger.js';
 import { isOperatorAccount } from '../utils/operator-account.js';
+import { declareScimGroups } from './scim-groups.js';
 
 /** What every handler receives — resolved by the route's auth middleware, never from the URL. */
 export interface ScimContext {
@@ -227,14 +230,16 @@ async function updateUser(ctx: ScimContext, id: string, data: Record<string, unk
 let declared = false;
 
 /**
- * Declare the SCIM User resource on SCIMMY's process-wide singleton. Idempotent — SCIMMY is
- * global, so this runs once however many routers mount. Groups are deliberately NOT declared
- * (R8): /ResourceTypes advertises Users only, and Entra and Okta provision users without a
- * group mapping.
+ * Declare the SCIM User and Group resources on SCIMMY's process-wide singleton. Idempotent — SCIMMY
+ * is global, so this runs once however many routers mount. /ResourceTypes advertises both. Groups
+ * were left out in v1 (R8); since 2026-12-05 a directory pushes its groups too, and an organism the
+ * connection is bound to may follow them (services/scim-groups.ts, services/organism/groups-directory.ts).
+ * Entra and Okta still provision users without a group mapping.
  */
 export function declareScimResources(): void {
   if (declared) return;
   declared = true;
+  declareScimGroups();
   // The handlers return plain SCIM-shaped objects; SCIMMY validates them against its own User
   // schema at the boundary, which is exactly the check we want — the `never` casts only bridge
   // its nominal class types, not the validation.
