@@ -35,6 +35,8 @@
  *   morsels(625)                 → "625 morsels" — never a currency symbol
  *   priceAndPacing(offer, t)     → "Free · pacing 5 morsels" / "1,00 € · pacing 5 morsels"
  * @version-history
+ *   v2.12.1 — 2026-12-05 — hoursMinutes() in Finnish writes the unit apart from its number ("6 t",
+ *     "2 t 15 min"): the narrow style gave "6t" and "20min".
  *   v2.12.0 — 2026-12-05 — hoursMinutes(): working time in hours and minutes, never days, for the
  *     time the value report counts as saved (Reports, Usage, the operator's Value and rhythm page).
  *   v2.11.0 — 2026-11-28 — num(n, opts): Intl.NumberFormat options pass through, so a figure with fixed
@@ -343,7 +345,17 @@ export function hoursMinutes(minutes) {
   const rest = m % 60;
   const parts = hours === 0 ? { minutes: m } : rest ? { hours, minutes: rest } : { hours };
   try {
-    return new Intl.DurationFormat(wordTag(), { style: 'narrow', ...(m === 0 ? { minutesDisplay: 'always' } : {}) }).format(parts);
+    const tag = wordTag();
+    /** @type {{ minutesDisplay?: 'always' }} */
+    const zero = m === 0 ? { minutesDisplay: 'always' } : {};
+    // Finnish writes a unit apart from its number: "6 t", "2 t 15 min". The narrow style joins them
+    // ("6t", "20min"), and the short style puts a comma between two parts ("2 t, 15 min"), so each
+    // part is formatted on its own in the short style and the parts stand a space apart.
+    if (/^fi\b/i.test(tag)) {
+      const one = new Intl.DurationFormat(tag, { style: 'short', ...zero });
+      return Object.entries(parts).map(([unit, value]) => one.format({ [unit]: value })).join(' ');
+    }
+    return new Intl.DurationFormat(tag, { style: 'narrow', ...zero }).format(parts);
   } catch (err) {
     swallowed('format: hoursMinutes fell back to bare units', err);
     return hours === 0 ? `${m} min` : `${hours} h${rest ? ` ${rest} min` : ''}`;

@@ -20,6 +20,8 @@
  * @structure AgentsVisible({ data, confirm, showErr, onChanged, num })
  * @usage html`<${AgentsVisible} data=${data} confirm=${confirm} showErr=${showErr} onChanged=${load} num="04" />`
  * @version-history
+ *   v1.1.1 — 2026-12-05 — The times in its sentences use the shared date formatter (the reader's
+ *     language and clock) instead of a UTC stamp.
  *   v1.1.0 — 2026-12-05 — `num`: the page gives the section's number, so the numbers of the list
  *     view run in order (the section of MCP access, 04 on the design, is in a connection's own view).
  *   v1.0.0 — 2026-12-05 — Initial (wish-agentit-n-kyviin-tunnistuspalveluun-ja-siemiin).
@@ -29,7 +31,10 @@ import { useState } from 'preact/hooks';
 import htm from 'htm';
 import { t } from '/js/i18n.js';
 import { saveConfig } from '/js/services/admin.js';
-import { when } from './shared.js';
+// A time a person reads in a sentence ("the last event was sent …") is written the way every other
+// page writes one (js/format.js), in the reader's language and clock: "5.12.2026 klo 15.57", not the
+// stamp "2026-12-05 15:57" of shared.js `when`, which is also in UTC.
+import { dateTime as when } from '/js/format.js';
 import { Section } from '/components/Section.js';
 import { Action } from '/components/Action.js';
 import { Note } from '/components/Note.js';
