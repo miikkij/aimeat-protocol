@@ -84,6 +84,9 @@ export const refreshFromSources = () => apiPost('/v1/instances/check-updates', {
 /** Change one installed copy: its label, or whether the daily check updates it by itself (auto_update). */
 export const setInstance = (id, data) => apiPatch(`/v1/instances/${enc(id)}`, data);
 export const removeInstance = (id, removeComponents) => apiDelete(`/v1/instances/${enc(id)}` + buildQuery({ removeComponents }));
+// A set install: a package that made a shared place and a workspace (GET /v1/packages/tab `sets`).
+export const removeSetInstall = (setId) => apiDelete(`/v1/set-installs/${enc(setId)}`);
+export const clearSetExamples = (setId) => apiPost(`/v1/set-installs/${enc(setId)}/clear-examples`, {});
 
 // ── Templates ──
 export const listTemplates = (params) => apiGet('/v1/templates' + buildQuery(params));

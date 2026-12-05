@@ -12,6 +12,8 @@
  * @structure renderPage · secUpdates · secInstalled · secOwn · secNew · composeForm · secAgent
  * @usage import { renderPage } from './packages/page.js';
  * @version-history
+ *   2026-12-05 -- An install that made a shared place and a workspace is a row among the installed ones,
+ *     listed first, and is counted with them (packages/places.js).
  *   2026-12-05 -- The redesign after the cold review (Jouni, 2026-12-05): the installs with an update lead
  *     in a section of their own, with Update on each row; the offers section is gone, and the
  *     head's main action, the empty installed list and the page start lead to Get apps; each copy
@@ -93,6 +95,7 @@ import { List, Row, Name, Desc } from '/components/List.js';
 import { x, crumb, pageLinks, agentRule } from './frame.js';
 import { instanceRow, ownRow, loadingRow } from './rows.js';
 import { DistributionSection } from './distribution.js';
+import { setRow } from './places.js';
 
 /** An installed copy whose package has a newer version than the one it runs (the row says so too). */
 const newerOf = (ctx, i) => {
@@ -115,8 +118,10 @@ export function renderPage(ctx) {
   const d = ctx.data;   // null while loading
   const instances = d ? ctx.instances : [];
   const own = d ? ctx.own : [];
+  // Installs that made a shared place and a workspace (packages/places.js): installed too, listed first.
+  const sets = d ? ctx.sets : [];
   const parts = instances.reduce((s, i) => s + (i.installedComponents || []).length, 0);
-  const none = d && instances.length === 0;
+  const none = d && instances.length === 0 && sets.length === 0;
   // The installs a newer version is out for lead the page in their own section, each with Update on
   // its row, as an app store lists its updates first (Jouni, 2026-12-05).
   const updatable = instances.filter((i) => newerOf(ctx, i));
@@ -128,7 +133,7 @@ export function renderPage(ctx) {
   // publications once there are any (notice while one is a draft nobody can install). With nothing
   // installed and nothing of one's own there is no strip: the head's paragraph says where to begin.
   const strip = !d ? html`<${FigureStrip} loading=${2} />` : none && !own.length ? null : html`<${FigureStrip} items=${[
-    { key: 'installed', n: instances.length, label: x('stripInstalled'), sub: instances.length ? x('stripInstalledSub', { parts, running: instances.filter((i) => i.status === 'installed').length === instances.length ? x('allRunning') : x('someStopped') }) : x('stripInstalledNone') },
+    { key: 'installed', n: instances.length + sets.length, label: x('stripInstalled'), sub: instances.length ? x('stripInstalledSub', { parts, running: instances.filter((i) => i.status === 'installed').length === instances.length ? x('allRunning') : x('someStopped') }) : sets.length ? x('place.stripSub', { n: sets.length }) : x('stripInstalledNone') },
     updatable.length ? { key: 'updates', n: updatable.length, tone: 'notice', label: x('stripUpdates'), sub: x('stripUpdatesSub'), onClick: () => scrollToSection('pk-updates') } : null,
     own.length ? { key: 'own', n: own.length, tone: drafts ? 'notice' : undefined, label: x('stripOwn'),
       sub: drafts ? x('stripOwnDrafts', { n: drafts }) : x('stripOwnSub', { pub: own.filter((p) => p.visibility === 'public').length, listed: own.filter((p) => ctx.listingByGroup[p.packageGroupId]).length }) } : null,
@@ -142,7 +147,7 @@ export function renderPage(ctx) {
   // there are any; how a new package is made and how an agent installs are rows. Numbered after the filter.
   const shown = [
     updatable.length ? { id: 'pk-updates', label: x('secUpdates'), count: updatable.length } : null,
-    { id: 'pk-installed', label: x('secInstalled'), count: d ? current.length : '' },
+    { id: 'pk-installed', label: x('secInstalled'), count: d ? current.length + sets.length : '' },
     own.length ? { id: 'pk-own', label: x('secOwn'), count: own.length } : null,
     own.length || ctx.isOperator ? { id: 'pk-dist', label: x('dist.title'), count: '' } : null,
     { id: 'pk-new', label: x('secNew'), count: '' },
@@ -157,11 +162,11 @@ export function renderPage(ctx) {
   return html`
     <${SettingsPage} name="packages" crumb=${crumb()} title=${t('profile.tabs.packages')} sub=${x('titleSub')} help="concept.package"
       desc=${descWithLink(none ? 'descEmpty' : 'desc')} descText=${x(none ? 'descEmpty' : 'desc', { link: x('descLink') })} actions=${actions} strip=${strip}
-      start=${html`<${PageStart} id="packages" done=${d ? instances.length > 0 : null} action=${{ href: '/v1/appcat?view=get' }} />`}
+      start=${html`<${PageStart} id="packages" done=${d ? instances.length + sets.length > 0 : null} action=${{ href: '/v1/appcat?view=get' }} />`}
       railTitle=${x('railTitle')} sections=${shown} pagesLabel=${x('pages')} pages=${pageLinks()}
       after=${after}>
       ${numOf['pk-updates'] ? secUpdates(ctx, updatable, numOf['pk-updates']) : null}
-      ${secInstalled(ctx, byRank(current, (i) => (i.status !== 'installed' ? 0 : 1)), numOf['pk-installed'])}
+      ${secInstalled(ctx, byRank(current, (i) => (i.status !== 'installed' ? 0 : 1)), numOf['pk-installed'], sets)}
       ${numOf['pk-own'] ? secOwn(ctx, byRank(own, (p) => (p.status === 'draft' ? 0 : 1)), numOf['pk-own']) : null}
       ${numOf['pk-dist'] ? html`<${DistributionSection} num=${numOf['pk-dist']} own=${own} open=${!!ctx.folds.dist}
         onToggle=${() => ctx.setFold('dist', !ctx.folds.dist)} say=${ctx.showToast} confirm=${ctx.confirm} />` : null}
@@ -181,16 +186,25 @@ function secUpdates(ctx, instances, num) {
     <//>`;
 }
 
-function secInstalled(ctx, instances, num) {
+/**
+ * The installs without a newer version, and first the installs that made a shared place and a
+ * workspace (packages/places.js), which are installed too and counted with them.
+ */
+function secInstalled(ctx, instances, num, sets) {
+  const total = instances.length + sets.length;
+  const count = !ctx.data ? null : !total ? x('secNone')
+    : instances.length ? x('secInstalledSub', { n: total, parts: instances.reduce((s, i) => s + (i.installedComponents || []).length, 0) })
+      : x('place.secSub', { n: sets.length });
   // With nothing installed the way to begin is Get apps, said in the empty line with its link.
   const empty = html`<${Note} kind="quiet"><b>${x('emptyInstalled')}</b> ${x('emptyInstalledSub')} <${Action} tone="link" href="/v1/appcat?view=get">${x('toGetApps')}<//><//>`;
   return html`
-    <${PageSection} id="pk-installed" num=${num} title=${x('secInstalled')} count=${ctx.data ? (instances.length ? x('secInstalledSub', { n: instances.length, parts: instances.reduce((s, i) => s + (i.installedComponents || []).length, 0) }) : x('secNone')) : null} first=${num === '01'}>
+    <${PageSection} id="pk-installed" num=${num} title=${x('secInstalled')} count=${count} first=${num === '01'}>
       ${!ctx.data ? loadingRow() : html`
         <${List} cols="name-desc-who-doors" head=${[x('colPackage'), x('colBrought'), x('colFrom'), '']} empty=${empty}>
+          ${sets.map((s) => setRow(ctx, s))}
           ${instances.map((i) => instanceRow(ctx, i, false))}
         <//>
-        ${instances.length ? html`<${Hint}>${x('hintInstalled')}<//>` : null}`}
+        ${instances.length ? html`<${Hint}>${x('hintInstalled')}<//>` : sets.length ? html`<${Hint}>${x('place.hint')}<//>` : null}`}
     <//>`;
 }
 

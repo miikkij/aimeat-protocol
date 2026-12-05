@@ -15,6 +15,9 @@
  *   - ReviewBoard lives in packages-tab.review.js
  *
  * @version-history
+ *   v3.1.0 — 2026-12-05 — A package that makes a shared place and a workspace for the person who
+ *     installs it says so in its row: the place chips in place of the raw `memory` part, and one line
+ *     naming the place and its workspaces (views/profile/packages/places.js placeMarks).
  *   v3.0.0 — 2026-09-27 — Library components only, as on every admin page (Jouni,
  *     2026-09-22): the sections are Section, the status column Verdict with Readings, the strip
  *     FigureStrip (a coral figure for the installs, as before), the tables List with main's columns
@@ -55,21 +58,33 @@ import { TextField } from '/components/TextField.js';
 import { Tabs } from '/components/Tabs.js';
 import { Stack } from '/components/Layout.js';
 import * as pkgService from '/js/services/packages.js';
+import { apiGet } from '/js/api.js';
 import { seedExamples, listPendingTemplates, suspendTemplate, relistTemplate } from '/js/services/admin.js';
 import { swallowed } from '/js/swallowed.js';
 import { ReviewBoard } from './packages-tab.review.js';
+import { placeMarks } from '../profile/packages/places.js';
 
 const P = (key, vars) => t('dashboard.pkgPage.' + key, vars);
 
 /** What a package installs, as `type` chips with a count when a type repeats. A name, an author
  *  and a version do not say whether a package matters; an extension, a cortex and two apps do. */
-function partChips(components) {
+function partChips(components, places) {
   const counts = {};
   for (const c of components || []) {
     const type = c.type || c.kind || 'part';
+    // A package that makes a shared place carries the list of what it makes as one `memory` part;
+    // the place chips say that in words (views/profile/packages/places.js placeMarks).
+    if (places?.length && type === 'memory') continue;
     counts[type] = (counts[type] ?? 0) + 1;
   }
-  return Object.entries(counts).map(([type, n]) => (n > 1 ? `${type} ×${n}` : type));
+  return [...placeMarks(places), ...Object.entries(counts).map(([type, n]) => (n > 1 ? `${type} ×${n}` : type))];
+}
+
+/** What such a package makes for the person who installs it, in one line under its description. */
+function bringsLine(places) {
+  if (!places?.length) return null;
+  const list = places.map((pl) => `${pl.name}: ${(pl.workspaces || []).map((w) => w.name).join(', ')}`).join(' · ');
+  return t('pkpage.place.adminBrings', { list });
 }
 
 /** A listing's life: pending_review, then listed or rejected, and a listed one can be suspended.
@@ -83,6 +98,7 @@ export default function PackagesAdminTab() {
   const [packages, setPackages] = useState([]);
   const [instances, setInstances] = useState([]);
   const [templates, setTemplates] = useState([]);
+  const [setInstalls, setSetInstalls] = useState([]);
   const [pending, setPending] = useState([]);
   const [history, setHistory] = useState([]);
   // The response says how many there are; the array is at most one page of them. Counting the
@@ -104,12 +120,15 @@ export default function PackagesAdminTab() {
   const loadData = useCallback(async ({ showSpinner = true } = {}) => {
     if (showSpinner) setLoading(true);
     try {
-      const [pkgRes, instRes, tplRes, pendRes] = await Promise.all([
+      const [pkgRes, instRes, tplRes, pendRes, setRes] = await Promise.all([
         pkgService.listPackages({ limit: 50 }),
         pkgService.listInstances({ limit: 50 }),
         pkgService.listTemplates({ limit: 50 }),
         listPendingTemplates().catch(() => ({ ok: false })),
+        // Installs of a package that makes a shared place keep a record of their own (GET /v1/install-sets).
+        apiGet('/v1/install-sets').catch(() => ({ ok: false })),
       ]);
+      if (setRes.ok !== false) setSetInstalls(setRes.data?.install_sets ?? []);
       const next = { packages: 0, instances: 0, templates: 0 };
       if (pkgRes.ok !== false) {
         const rows = pkgRes.data?.packages ?? [];
@@ -149,10 +168,16 @@ export default function PackagesAdminTab() {
   if (loading) return html`<${Spinner} text=${t('dashboard.loading')} />`;
 
   const pendingCount = pending.length;
-  const installsOf = (pkg) => instances.filter((i) => i.packageGroupId === pkg.packageGroupId).length;
+  const installsOf = (pkg) => instances.filter((i) => i.packageGroupId === pkg.packageGroupId).length
+    + setInstalls.filter((s) => s.bundle?.local_group_id === pkg.packageGroupId || s.bundle?.group_id === pkg.packageGroupId).length;
   const publishedCount = packages.filter((p) => p.status === 'published').length;
   const listedCount = templates.filter((tpl) => tpl.status === LISTED).length;
-  const installedPackages = new Set(instances.map((i) => i.packageGroupId).filter(Boolean)).size;
+  // An install that made a shared place and a workspace is an install too: it is counted and listed
+  // with the others, with what it made in place of a part count.
+  const setGroupOf = (s) => s.bundle?.local_group_id || s.bundle?.group_id || '';
+  const installCount = totals.instances + setInstalls.length;
+  const installedPackages = new Set([...instances.map((i) => i.packageGroupId), ...setInstalls.map(setGroupOf)].filter(Boolean)).size;
+  const madeBy = (s) => placeMarks(Object.values(s.organisms || {}).map((o) => ({ workspaces: Object.keys(o.workspaces || {}) }))).join(', ');
   const oldest = packages.reduce((min, p) => (!min || String(p.createdAt) < min ? String(p.createdAt) : min), '');
   const shownListings = storeStatus === LISTED ? templates : storeRows;
 
@@ -234,7 +259,7 @@ export default function PackagesAdminTab() {
             chip=${html`<${Badge} type=${listedCount ? 'healthy' : 'muted'} label=${num(listedCount)} />`}
             value=${P('ofAll', { n: num(listedCount), all: num(totals.packages) })} />
           <${Row} title=${P('rowInstalled')} why=${P('rowInstalledWhy')}
-            chip=${html`<${Badge} type="muted" label=${num(totals.instances)} />`}
+            chip=${html`<${Badge} type="muted" label=${num(installCount)} />`}
             value=${P('ofAllPackages', { n: num(installedPackages), all: num(totals.packages) })} />
           <${Row} title=${P('rowWaiting')} why=${P('rowWaitingWhy')}
             chip=${html`<${Badge} type=${pendingCount ? 'watch' : 'muted'} label=${num(pendingCount)} />`}
@@ -245,7 +270,7 @@ export default function PackagesAdminTab() {
       <${FigureStrip} items=${[
         { n: num(totals.packages), label: P('stripPackages'), sub: P('stripPackagesSub') },
         { n: num(totals.templates), label: P('stripListings'), sub: P('stripListingsSub') },
-        { n: num(totals.instances), tone: totals.instances ? 'notice' : undefined, label: P('stripInstalled'), sub: P('stripInstalledSub') },
+        { n: num(installCount), tone: installCount ? 'notice' : undefined, label: P('stripInstalled'), sub: P('stripInstalledSub') },
         { n: num(pendingCount), label: P('stripWaiting'), sub: pendingCount ? P('stripWaitingSome') : P('stripWaitingNone') },
       ]} />
 
@@ -257,7 +282,7 @@ export default function PackagesAdminTab() {
       const n = installsOf(p);
       return html`
             <${ListRow} key=${p.id || p.packageGroupId}>
-              <${Name} meta=${p.packageGroupId || ''} desc=${p.description || null} marks=${partChips(p.components)}>${p.name}<//>
+              <${Name} meta=${p.packageGroupId || ''} desc=${[p.description, bringsLine(p.places)]} marks=${partChips(p.components, p.places)}>${p.name}<//>
               <${Cell} meta>${p.version || '–'}<//>
               <${Cell}>${p.category || '–'}<//>
               <${Num} dim=${!n}>${num(n)}<//>
@@ -269,9 +294,18 @@ export default function PackagesAdminTab() {
       <//>
 
       <${Section} num="03" title=${P('installed')}>
-        ${instances.length > 0 && html`<${Note} kind="lead">${P('installedLead')}<//>`}
+        ${instances.length + setInstalls.length > 0 && html`<${Note} kind="lead">${P('installedLead')}<//>`}
         <${List} cols="name-id-who-ver-n-when" labels stackWide empty=${P('noInstances')}
           head=${[P('colLabel'), P('colPackage'), P('colOwner'), P('colVersionTaken'), P('colParts'), P('colInstalledAt')]}>
+          ${setInstalls.map((s) => html`
+            <${ListRow} key=${`set:${s.owner}:${setGroupOf(s)}:${s.install_name || ''}`}>
+              <${Name}>${s.install_name || s.bundle?.name || '–'}<//>
+              <${Cell} meta>${setGroupOf(s) || '–'}<//>
+              <${Cell} meta>${s.owner || '–'}<//>
+              <${Cell} meta>${s.bundle?.version || '–'}<//>
+              <${Cell} meta>${madeBy(s) || '–'}<//>
+              <${Cell} meta>${when(s.created_at)}<//>
+            <//>`)}
           ${instances.map((inst) => html`
             <${ListRow} key=${inst.id}>
               <${Name}>${inst.label || '–'}<//>

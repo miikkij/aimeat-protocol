@@ -9,6 +9,7 @@
  *   agentTextFor · crumb · pageLinks · openTab
  * @usage import { x, joinOffers } from './frame.js';
  * @version-history
+ *   v1.6.0 — 2026-12-05 — An offer carries `places`: the shared places and workspaces its install makes (packages/places.js).
  *   v1.5.0 — 2026-12-04 — categoryWord knows the app catalogue's categories (business, sales,
  *     marketing, finance, operations, ai, family, learning, creative, tools), for Get apps.
  *   v1.4.0 — 2026-10-31 — joinOffers takes the packages their authors sell to accounts here and the
@@ -61,7 +62,9 @@ export function joinOffers(available, templates, remote, forSale, purchases) {
   for (const p of available || []) {
     // `manifest` rides along because a composed package records in it what the installing node has
     // to supply itself; the offer row reads it to say so before anybody presses install.
-    byGroup.set(p.packageGroupId, { group: p.packageGroupId, name: p.name, title: p.name, author: p.author, version: p.version, description: p.description || '', category: p.category, tags: p.tags || [], components: p.components || [], manifest: p.manifest || '', updatedAt: p.updatedAt || p.createdAt, pkg: p, listing: null, remote: false, system: isSystem(p.author) });
+    byGroup.set(p.packageGroupId, { group: p.packageGroupId, name: p.name, title: p.name, author: p.author, version: p.version, description: p.description || '', category: p.category, tags: p.tags || [], components: p.components || [], manifest: p.manifest || '', updatedAt: p.updatedAt || p.createdAt, pkg: p, listing: null, remote: false, system: isSystem(p.author),
+      // The shared places and workspaces its install makes for the person (GET /v1/packages/tab `places`).
+      places: p.places || [] });
   }
   for (const l of templates || []) {
     const row = byGroup.get(l.packageGroupId);

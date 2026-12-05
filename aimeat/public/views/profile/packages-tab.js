@@ -13,6 +13,9 @@
  * @structure PackagesTab() — state (data, remote, expanded, versions, updates, installForm, filter) + handlers → renderPage(ctx)
  * @usage registered in profile.js TABS as id 'packages'
  * @version-history
+ *   2026-12-05 -- The installs that made a shared place (`sets` of the one read): the install names the
+ *     person's place, the removal asks with what goes and what stays, and the page reads again when a
+ *     row is written into such a place (packages/places.js).
  *   2026-12-05 -- An install or update refused with 409 DEPENDENCY_CHOICE_NEEDED asks which install of the
  *     shared package to use, in the dialog Get apps asks it with (views/appcat/choice-dialog.js), and the
  *     press after the choice sends it as dependency_instances.
@@ -64,6 +67,7 @@ import { apiGet } from '/js/api.js';
 import * as pkgService from '/js/services/packages.js';
 import { renderPage } from './packages/page.js';
 import { x, joinOffers } from './packages/frame.js';
+import { removalWords } from './packages/places.js';
 import { refusalMessage, refusalCode } from '/js/refusal-words.js';
 import { ChoiceDialog, choicesOf } from '/views/appcat/choice-dialog.js';
 import { packageNameOf, sourceOf } from './packages/rows.js';
@@ -114,9 +118,12 @@ export default function PackagesTab({ session, showToast }) {
     } catch (e) { swallowed('packages: tab', e); setData({ instances: { instances: [] }, packages: { packages: [] }, templates: { templates: [] }, available: { packages: [] } }); }
   }, []);
   useEffect(() => { load(); }, [load]);
-  useEffect(() => onLiveUpdate(['packages'], load), [load]);
+  // `organisms` too: a row written into a place a package made changes what its installed row says.
+  useEffect(() => onLiveUpdate(['packages', 'instances', 'organisms'], load), [load]);
 
   const instances = data?.instances?.instances ?? [];
+  // The installs that made a shared place and a workspace, as they stand now (GET /v1/packages/tab `sets`).
+  const sets = data?.sets ?? [];
   // A copy pulled from another server (the app catalogue's install) holds `upstream`: it is not something
   // the owner published, so it is kept apart from their own publications and named by its author.
   const mine = data?.packages?.packages ?? [];
@@ -217,6 +224,39 @@ export default function PackagesTab({ session, showToast }) {
     }, { title: x('removeInstance'), danger: true });
   };
 
+  // An install that made a shared place: the question says what goes and what stays, from the plan the
+  // server made (`removal`), and the answer says what stayed.
+  const removeSet = (s) => {
+    const words = removalWords(s);
+    confirm([x('place.confirmRemove', { name: s.name }), words.goes, words.stays].filter(Boolean).join(' '), async () => {
+      setBusy(true);
+      try {
+        const r = await pkgService.removeSetInstall(s.set_id);
+        if (!r?.ok) { fail(r); return; }
+        const kept = (r.data?.removal?.kept ?? []).filter((k) => !k.workspace).map((k) => `"${k.place}"`);
+        showToast?.(kept.length ? x('place.removedKeptToast', { name: s.install_name || s.name, places: kept.join(', ') }) : x('removedToast', { name: s.install_name || s.name }));
+        setExpanded(null);
+        load();
+      } catch (e) { fail(e); } finally { setBusy(false); }
+    }, { title: x('removeInstance'), danger: true });
+  };
+  // The example rows that are still examples go; a row the person wrote or changed is never among them.
+  const clearExamples = (s) => {
+    confirm(x('place.clearConfirm', { n: s.examples_left }), async () => {
+      setBusy(true);
+      try {
+        const r = await pkgService.clearSetExamples(s.set_id);
+        if (!r?.ok) { fail(r); return; }
+        showToast?.(x('place.clearedToast', { n: r.data?.removed ?? 0 }));
+        load();
+      } catch (e) { fail(e); } finally { setBusy(false); }
+    }, { title: x('place.clearBtn') });
+  };
+  const showSet = (s) => {
+    setExpanded('s:' + s.set_id);
+    setTimeout(() => document.getElementById('pk-installed')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
+  };
+
   /* ── One's own publications ──────────────────────────────────────────────────────────────── */
   const setInstallLabel = (key, label) => setInstallForm({ key, label });
   // An install of one's own package, under the name typed on its row. Its apps are approved by the
@@ -225,6 +265,20 @@ export default function PackagesTab({ session, showToast }) {
     const key = 'p:' + o.group;
     setBusy(key);
     try {
+      // A package that makes a shared place: the name typed on the row is the person's name for the
+      // place, and the answer says what was made (packages/places.js).
+      if (o.places?.length) {
+        const name = (label || '').trim();
+        const r = await pkgService.installPackage(o.group, { ...(name ? { organism_names: { [o.places[0].key]: name } } : {}), ...extra });
+        if (!r?.ok) { if (!askChoice(r, 'install', o, name || o.title, label)) fail(r); return; }
+        const made = (r.data?.places ?? []).map((pl) => pl.name).join(', ');
+        showToast?.(x('place.installedToast', { name: o.title, place: made || name || o.places[0].name }));
+        setInstallForm(null);
+        setExpanded(r.data?.set_id ? 's:' + r.data.set_id : null);
+        load();
+        setTimeout(() => document.getElementById('pk-installed')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 100);
+        return;
+      }
       const r = await pkgService.installPackage(o.group, { label: (label || '').trim(), ...extra });
       if (!r?.ok) { if (!askChoice(r, 'install', o, (label || '').trim() || o.title, label)) fail(r); return; }
       const n = (r.data?.instance?.installedComponents || r.data?.installedComponents || []).length;
@@ -440,7 +494,7 @@ export default function PackagesTab({ session, showToast }) {
 
   const ctx = {
     nodeUrl: getNodeUrl(), ownerName, isOperator, showToast, confirm, ConfirmUI, fileRef,
-    data, instances, own, offers, offerByGroup, ownByGroup, pulledByGroup, listingByGroup,
+    data, instances, sets, removeSet, showSet, clearExamples, own, offers, offerByGroup, ownByGroup, pulledByGroup, listingByGroup,
     expanded, versions, updates, installForm, busy,
     compose, myApps, folds,
     setFold: (k, open) => setFolds((f) => ({ ...f, [k]: open })),
