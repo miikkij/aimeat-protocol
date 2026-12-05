@@ -26,7 +26,7 @@
  *   with its own rails. A formatter that accepted both would print "625 €" over a morsel balance
  *   inside a month, because the two are numbers of the same size sitting next to each other on the
  *   same pages. `morsels()` is the one that formats them, and it never attaches a currency symbol.
- * @structure num · dt · date · time · dateTime · relative · money · percent · compact · morsels · pacingOf ·
+ * @structure num · dt · date · time · dateTime · relative · duration · hoursMinutes · money · percent · compact · morsels · pacingOf ·
  *   moneyPriceOf · priceAndPacing · fmtUp · fmtBytes
  * @usage import { num, dt, money, morsels } from '/js/format.js';
  *   num(1234)                    → "1 234"      in the reader's own format
@@ -35,6 +35,8 @@
  *   morsels(625)                 → "625 morsels" — never a currency symbol
  *   priceAndPacing(offer, t)     → "Free · pacing 5 morsels" / "1,00 € · pacing 5 morsels"
  * @version-history
+ *   v2.12.0 — 2026-12-05 — hoursMinutes(): working time in hours and minutes, never days, for the
+ *     time the value report counts as saved (Reports, Usage, the operator's Value and rhythm page).
  *   v2.11.0 — 2026-11-28 — num(n, opts): Intl.NumberFormat options pass through, so a figure with fixed
  *     decimals is still the reader's own format (the chat's "5,00 USD" printed "5.00" on a Finnish page).
  *   v2.10.0 — 2026-11-21 — percent(): a percentage in the reader's own format, for the economy
@@ -324,6 +326,27 @@ export function duration(ms, opts) {
     // Intl.DurationFormat is Baseline since March 2025; a browser older than that lands here.
     swallowed('format: duration fell back to bare numbers', err);
     return Object.entries(parts).map(([u, v]) => `${v}${u[0]}`).join(' ');
+  }
+}
+
+/**
+ * WORKING TIME in hours and minutes, in the reader's own shorthand: "45 min", "6 t", "31 t 20 min".
+ *
+ * Not `duration()`, which counts days: 31 hours of saved work is not "1 pv 7 t", because nobody
+ * works a 24-hour day. The value report's minutes go through this on every page that shows them.
+ *
+ * @param {number} minutes how many minutes; a part of a minute is rounded
+ */
+export function hoursMinutes(minutes) {
+  const m = Math.max(0, Math.round(Number(minutes) || 0));
+  const hours = Math.floor(m / 60);
+  const rest = m % 60;
+  const parts = hours === 0 ? { minutes: m } : rest ? { hours, minutes: rest } : { hours };
+  try {
+    return new Intl.DurationFormat(wordTag(), { style: 'narrow', ...(m === 0 ? { minutesDisplay: 'always' } : {}) }).format(parts);
+  } catch (err) {
+    swallowed('format: hoursMinutes fell back to bare units', err);
+    return hours === 0 ? `${m} min` : `${hours} h${rest ? ` ${rest} min` : ''}`;
   }
 }
 

@@ -13,6 +13,10 @@
  *   ValueTab (default)
  * @usage Mounted by the admin dashboard tab router (views/admin.js), id `value`.
  * @version-history
+ *   v1.2.0 — 2026-12-05 — Section 03 says the time counted as saved: the results of the period and
+ *     how many are still in use, the node's sum with the people behind it, the split by source
+ *     (goals' baselines, default minutes per kind of result), and each feature row's own time. A sum
+ *     or a split the server leaves out for having fewer than five people behind it says so.
  *   v1.1.0 — 2026-11-20 — Section 05 links to the Reports page, where the same figures come as a
  *     report subscription (services/reports/subscriptions.ts).
  *   v1.0.1 — 2026-11-20 — Browser check: the rhythm rows keep a short value (the wait goes in the
@@ -37,8 +41,9 @@ import { SettingBox } from '/components/Box.js';
 import { Row, Beside } from '/components/Layout.js';
 import * as api from '/js/services/admin.js';
 import { swallowed } from '/js/swallowed.js';
+import { hoursMinutes } from '/js/format.js';
 
-const S = (key, params) => t('admin.value.' + key, params);
+const S =(key, params) => t('admin.value.' + key, params);
 
 const PRESETS = ['7d', '30d', '90d', '365d'];
 const DAYS = { '7d': 6, '30d': 29, '90d': 89, '365d': 364 };
@@ -126,11 +131,52 @@ function Rhythm({ rhythm }) {
     <//>`;
 }
 
-/** Section 03: what happened to what AI made on the node, per feature. */
+/**
+ * The rows on the time the node's value report counts as saved (`time_saved`, services/value/
+ * time-saved.ts readNodeTimeSaved): the results of the period, the sum and how many people are behind
+ * it, and the split by source. The server leaves a sum or a split out when fewer than `min_owners`
+ * people are behind it; the row then says so and shows no number.
+ */
+function timeRows(value, made, rejected) {
+  const ts = value?.time_saved;
+  if (!ts) return [];
+  const standing = Math.max(0, made - rejected);
+  const pct = (part, whole) => (whole > 0 ? Math.round((part / whole) * 100) : 0);
+  const sum = { key: 'time', name: S('ai.time'), mark: null };
+  if (ts.hidden) Object.assign(sum, { why: S('ai.timeHidden', { min: ts.min_owners }), value: S('ai.notShown') });
+  else if (ts.minutes === null || !ts.owners) Object.assign(sum, { why: S('ai.timeNone'), value: S('ai.notCounted') });
+  else Object.assign(sum, { why: S('ai.timeWhy', { n: num(ts.owners) }), value: hoursMinutes(ts.minutes) });
+  const rows = [
+    { key: 'results', name: S('ai.results'), why: S('ai.resultsWhy'), mark: null, value: S('ai.resultsValue', { made: num(made), standing: num(standing) }) },
+    sum,
+  ];
+  if (ts.minutes !== null && ts.owners) {
+    const setters = ts.kind_defaults_set_by ?? {};
+    const split = ts.from_goal_baselines !== null && ts.from_kind_defaults !== null;
+    rows.push({
+      key: 'source', name: S('ai.source'), mark: null,
+      why: !split ? S('ai.sourceHidden', { min: ts.min_owners })
+        : setters.ai !== null && setters.owner !== null && ts.from_kind_defaults > 0
+          ? S('ai.sourceWhy', { ai: pct(setters.ai, ts.from_kind_defaults), owner: pct(setters.owner, ts.from_kind_defaults) })
+          : S('ai.sourceWhyPlain'),
+      value: split ? S('ai.sourceValue', { goal: pct(ts.from_goal_baselines, ts.minutes), kind: pct(ts.from_kind_defaults, ts.minutes) }) : S('ai.notShown'),
+    });
+  }
+  rows[rows.length - 1].last = true;
+  return rows;
+}
+
+/** Section 03: what happened to what AI made on the node, per feature, and the time counted as saved. */
 function AiResults({ value }) {
   const s = value?.signals ?? {};
   const families = (value?.by_family ?? []).slice(0, 10);
   const made = (s.produced ?? 0) + (s.refined ?? 0);
+  const time = timeRows(value, made, s.rejected ?? 0);
+  const familyValue = (f) => {
+    const vars = { made: num((f.produced ?? 0) + (f.refined ?? 0)), corrected: num(f.corrected ?? 0), used: num(f.used ?? 0) };
+    return typeof f.saved_minutes === 'number' && f.saved_minutes > 0
+      ? S('ai.familyValueTime', { ...vars, time: hoursMinutes(f.saved_minutes) }) : S('ai.familyValue', vars);
+  };
   return html`
     <${Section} id="adm-val-03" num="03" title=${S('ai.title')}>
       <${Note} kind="lead">${S('ai.lead')}<//>
@@ -140,10 +186,12 @@ function AiResults({ value }) {
     { key: 'rejected', n: num(s.rejected ?? 0), label: S('ai.rejected'), sub: S('ai.rejectedSub') },
     { key: 'used', n: num(s.used ?? 0), label: S('ai.used'), sub: S('ai.usedSub') },
   ]} />
+      ${time.length ? html`<${Readings} rows=${time} />` : null}
+      ${time.length ? html`<${Note} kind="meta">${S('ai.timeRule')}<//>` : null}
       ${families.length
         ? html`<${Readings} rows=${families.map((f, i) => ({
           key: f.family, name: f.family, why: S('ai.owners', { n: num(f.owners ?? 0) }), mark: null,
-          value: S('ai.familyValue', { made: num((f.produced ?? 0) + (f.refined ?? 0)), corrected: num(f.corrected ?? 0), used: num(f.used ?? 0) }),
+          value: familyValue(f),
           last: i === families.length - 1,
         }))} />`
         : html`<${Note} kind="meta">${S('ai.none')}<//>`}

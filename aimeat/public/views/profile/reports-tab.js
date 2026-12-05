@@ -13,9 +13,18 @@
  *
  *   LIVE: read again on the `memory` domain of the `aimeat-live-update` event, so a subscription the AI
  *   saves in chat shows here without a reload. No timer.
+ *
+ *   SECTIONS 02 AND 03 are the value report with the time AI saved: the month's benefit report with
+ *   its ready monthly subscription on one press (reports/benefit-section.js), and where the time is
+ *   counted from, with the default minutes per kind of result a person can change
+ *   (reports/time-defaults-section.js). Both read the person's own value report over the last 30 days.
  * @structure x · subOf · whenWords · scopeWords · stateOf · ReportsTab (default)
  * @usage registered in profile.js TABS as id 'reports', listed in the Business group of SIDEBAR_GROUPS.
  * @version-history
+ *   v1.4.0 — 2026-12-05 — Sections 02 (the month's benefit report, the monthly subscription on one
+ *     press) and 03 (where the time saved is counted from: goals' baselines and the default minutes
+ *     per kind of result, with change, remove and set); a report's contents name `time` too (the
+ *     filter knew five names, so the monthly report's row said only "what AI made").
  *   v1.3.0 — 2026-11-27 — A report's organism is named in words (orgWords): its name, "a removed
  *     organism" when the scheduler found it gone, "an organism you cannot see" otherwise; the row
  *     showed its id ("Organism org-seed-missing").
@@ -32,7 +41,7 @@ import htm from 'htm';
 import { useState, useEffect, useCallback, useRef } from 'preact/hooks';
 const html = htm.bind(h);
 import { t } from '/js/i18n.js';
-import { apiGet, apiPut, apiDelete } from '/js/api.js';
+import { apiGet, apiPost, apiPut, apiDelete } from '/js/api.js';
 import { date, time } from '/js/format.js';
 import { swallowed } from '/js/swallowed.js';
 import { onLiveUpdate } from '/lib/live-updates.js';
@@ -46,9 +55,15 @@ import { List, Row, Name, Desc, Cell, Doors } from '/components/List.js';
 import { Action } from '/components/Action.js';
 import { Mark } from '/components/Mark.js';
 import { Note } from '/components/Note.js';
+import { BenefitSection, nextSend } from './reports/benefit-section.js';
+import { TimeDefaultsSection, KEY as DEFAULTS_KEY } from './reports/time-defaults-section.js';
+import { lastDays } from './value-words.js';
 
 const x = (k, v) => t('reports.' + k, v);
 const PREFIX = 'reports.sub.';
+/** The ready monthly subscription (services/reports/subscriptions.ts REPORT_PRESETS). */
+const MONTHLY = 'monthly-benefit';
+const CONTENTS = ['value', 'data', 'rhythm', 'goals', 'measures', 'time'];
 const enc = encodeURIComponent;
 const SKIPS = ['nothing', 'not-operator', 'organism-gone', 'not-organism-owner', 'no-workspace-read', 'invalid'];
 
@@ -133,9 +148,30 @@ export default function ReportsTab({ showToast }) {
       setFailed(false);
     } catch (e) { swallowed('reports-tab: list', e); setFailed(true); }
   }, []);
-  useEffect(() => { load(); }, [load]);
-  const liveRef = useRef(load);
-  liveRef.current = load;
+
+  // The person's own value report over the last 30 days (sections 02 and 03) and the record of the
+  // default minutes, which the page reads only to write it back on its version.
+  const [value, setValue] = useState(null);
+  const [valueFailed, setValueFailed] = useState(false);
+  const [defaults, setDefaults] = useState(null);
+  const loadValue = useCallback(async () => {
+    const { from, to } = lastDays(30);
+    try {
+      const [report, rows] = await Promise.all([
+        apiGet(`/v1/usage/summary?report=value&from=${from}&to=${to}`),
+        apiGet(`/v1/memory?prefix=${enc(DEFAULTS_KEY)}&limit=5`),
+      ]);
+      setValue(report?.data ?? null);
+      const rec = (rows?.data?.items || []).find((r) => r.key === DEFAULTS_KEY);
+      setDefaults(rec ? { version: rec.version, value: rec.value } : null);
+      setValueFailed(!report?.data);
+    } catch (e) { swallowed('reports-tab: value report', e); setValueFailed(true); }
+  }, []);
+
+  const loadAll = useCallback(() => Promise.all([load(), loadValue()]), [load, loadValue]);
+  useEffect(() => { loadAll(); }, [loadAll]);
+  const liveRef = useRef(loadAll);
+  liveRef.current = loadAll;
   useEffect(() => onLiveUpdate(['memory'], () => liveRef.current()), []);
 
   // An organism's name, read only when a subscription names one.
@@ -159,6 +195,40 @@ export default function ReportsTab({ showToast }) {
     } finally { setBusy(false); await load(); }
   };
 
+  // The ready monthly benefit report, on with one press: the preset's record as the node gives it
+  // (GET /v1/usage/reports, fields spelled out so the list above reads it like any other), or
+  // `paused` taken off the one that exists. Off sets `paused`, so the day it last went out stays.
+  const monthly = (items || []).find((s) => s.id === MONTHLY) || null;
+  const monthlyOn = async () => {
+    setBusy(true);
+    try {
+      let v;
+      if (monthly) {
+        v = { ...monthly.value, paused: false };
+        await apiPut(`/v1/memory/${enc(monthly.key)}`, { value: v, version: monthly.version });
+      } else {
+        const preset = ((await apiGet('/v1/usage/reports'))?.data?.subscriptions?.presets || []).find((p) => p.id === MONTHLY);
+        if (!preset) throw new Error(x('failed'));
+        // The name is the person's to read in the list and in the notification's title: in their language.
+        v = { ...preset.value, name: x('benefit.title') };
+        await apiPost('/v1/memory', { key: preset.key, value: v });
+      }
+      toast(x('benefit.onToast', { next: date(nextSend(v)) }));
+    } catch (e) {
+      toast(e?.code === 'VERSION_CONFLICT' ? x('conflict') : (e?.message || x('failed')), true);
+    } finally { setBusy(false); await load(); }
+  };
+  const monthlyOff = async () => {
+    if (!monthly) return;
+    setBusy(true);
+    try {
+      await apiPut(`/v1/memory/${enc(monthly.key)}`, { value: { ...monthly.value, paused: true }, version: monthly.version });
+      toast(x('benefit.offToast'));
+    } catch (e) {
+      toast(e?.code === 'VERSION_CONFLICT' ? x('conflict') : (e?.message || x('failed')), true);
+    } finally { setBusy(false); await load(); }
+  };
+
   const remove = (s) => confirm(x('deleteConfirm', { name: s.name }), async () => {
     setBusy(true);
     try {
@@ -171,7 +241,7 @@ export default function ReportsTab({ showToast }) {
     const v = s.value;
     const st = stateOf(v);
     const to = ['me', 'owners', 'members', 'operators'].includes(v.recipients) ? v.recipients : 'me';
-    const what = (Array.isArray(v.contents) ? v.contents : []).filter((c) => ['value', 'data', 'rhythm', 'goals', 'measures'].includes(c)).map((c) => x('content.' + c)).join(', ');
+    const what = (Array.isArray(v.contents) ? v.contents : []).filter((c) => CONTENTS.includes(c)).map((c) => x('content.' + c)).join(', ');
     return html`
       <${Row} key=${s.key} faded=${v.paused === true}>
         <${Name} meta=${scopeWords(v, orgNames)}>${s.name}<//>
@@ -215,5 +285,9 @@ export default function ReportsTab({ showToast }) {
         ${(items || []).map(row)}
       <//>
       <//>
+      <${BenefitSection} value=${value} failed=${valueFailed && !value} sub=${monthly} when=${monthly ? whenWords(monthly.value) : ''}
+        busy=${busy} onOn=${monthlyOn} onOff=${monthlyOff} />
+      <${TimeDefaultsSection} time=${value?.time_saved} failed=${valueFailed && !value} record=${defaults}
+        onChanged=${loadValue} toast=${toast} confirm=${confirm} />
     <//>`;
 }

@@ -29,6 +29,10 @@
  *   (PageStart id "usage") gives the prompt that has one's own AI read the same reports.
  * @usage Registered in views/profile.js as the `usage` tab; menu entry in landing-page.cards.js.
  * @version-history
+ *   v1.14.0 -- 2026-12-05 -- The report list has the value report (what the person's AI made and the
+ *     time counted as saved, with where each minute comes from) and the data report (what data
+ *     passed through); both were readable by an AI and on no page. usage/value-report.js draws them.
+ *     A link can name the report (`?tab=usage&open=value`).
  *   v1.13.0 -- 2026-11-27 -- The report is a Select (eight tab buttons stood beside the period's
  *     three); money is js/format.js money (two decimals, four under a cent: "$0.0000" became
  *     "0,00 $"); a day report's rows and chart show the reader's date under the head "Day".
@@ -81,6 +85,8 @@ import { Select } from '/components/Select.js';
 import { money, date as fmtDate } from '/js/format.js';
 import { apiGet } from '/js/api.js';
 import { swallowed } from '/js/swallowed.js';
+import { useOpenItem } from '/js/open-item.js';
+import { ValueReport, DataReport, valueStrip, dataStrip } from './usage/value-report.js';
 
 /** Money reports lead with cost; activity reports lead with calls. `kind` decides both. */
 const REPORTS = [
@@ -92,7 +98,25 @@ const REPORTS = [
   { id: 'surface', kind: 'activity', label: 'profile.usage.reportSurface' },
   { id: 'apps-used', kind: 'activity', label: 'profile.usage.reportAppsUsed' },
   { id: 'sold', kind: 'activity', label: 'profile.usage.reportSold' },
+  // Neither spend nor calls: what the person's AI made and the time counted as saved, and what data
+  // passed through. Each has its own shape (usage/value-report.js draws them).
+  { id: 'value', kind: 'value', label: 'profile.usage.reportValue' },
+  { id: 'data', kind: 'data', label: 'profile.usage.reportData' },
 ];
+
+/**
+ * The report a link asks for (`?tab=usage&open=value`), when it names one; else spend per day. `open`
+ * is a parameter the profile shell keeps in the address until the tab has loaded (syncTabHistory).
+ */
+function reportFromUrl() {
+  try {
+    const asked = new URLSearchParams(window.location.search).get('open');
+    return REPORTS.some(r => r.id === asked) ? asked : 'day';
+  } catch (err) {
+    swallowed('usage-tab: no report in the address', err);
+    return 'day';
+  }
+}
 
 const PERIODS = ['7d', '30d', '90d'];
 
@@ -126,7 +150,7 @@ function ms(n) {
 }
 
 export default function UsageTab() {
-  const [report, setReport] = useState('day');
+  const [report, setReport] = useState(reportFromUrl);
   const [period, setPeriod] = useState('30d');
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -152,6 +176,10 @@ export default function UsageTab() {
   }, [report, period]);
 
   useEffect(() => { load(); }, [load]);
+
+  // Another profile page opens this one on a named report (the Reports page's "Show where the
+  // figures come from": js/open-item.js openItem('usage', 'value')).
+  useOpenItem('usage', (id) => { if (REPORTS.some(r => r.id === id)) setReport(id); });
 
   // Every profile tab showing server data re-fetches on the live-update event.
   useEffect(() => {
@@ -251,11 +279,17 @@ export default function UsageTab() {
   // one line and not a band of zeros (the rule hideZeros states; decided here on the calls, since
   // the figures are formatted, never a bare 0).
   const recorded = (Number(totals?.calls) || 0) > 0;
+  // The value and the data report bring their own figures; an answer that is still the previous
+  // report's (the Select changed, the read has not come back) draws none.
+  const own = current.kind === 'value' || current.kind === 'data';
+  const ownItems = !own || data?.report !== report ? null : current.kind === 'value' ? valueStrip(data) : dataStrip(data);
   const strip = loading && !data
     ? html`<${FigureStrip} loading=${4} />`
-    : data && recorded
-      ? html`<${FigureStrip} items=${statCards.map(c => ({ key: c.label, n: c.value, tone: c.tone, label: helpWord(c.label, c.term) }))} />`
-      : null;
+    : own
+      ? (ownItems ? html`<${FigureStrip} wrap items=${ownItems} />` : null)
+      : data && recorded
+        ? html`<${FigureStrip} items=${statCards.map(c => ({ key: c.label, n: c.value, tone: c.tone, label: helpWord(c.label, c.term) }))} />`
+        : null;
 
   return html`
     <${SettingsPage}
@@ -270,7 +304,13 @@ export default function UsageTab() {
       ${error ? html`<${Note} kind="message" error>${error}<//>` : null}
       ${loading && !data ? html`<${Note} kind="loading">${t('profile.usage.loading')}<//>` : null}
 
-      ${data ? html`<${TabPanel} value=${`${report}-${period}`} label=${t(REPORTS.find(r => r.id === report)?.label || '')}>
+      ${data && own ? html`<${TabPanel} value=${`${report}-${period}`} label=${t(current.label)}>
+        ${data.report !== report ? null
+          : !ownItems ? html`<${Note} kind="quiet">${t(`profile.usage.empty${current.kind === 'value' ? 'Value' : 'Data'}`, { days: t(`profile.usage.period${period}`) })}<//>`
+          : current.kind === 'value' ? html`<${ValueReport} data=${data} />` : html`<${DataReport} data=${data} />`}
+      <//>` : null}
+
+      ${data && !own ? html`<${TabPanel} value=${`${report}-${period}`} label=${t(REPORTS.find(r => r.id === report)?.label || '')}>
         ${chart}
         <${List} keepCols cols=${headers.length > 5 ? 'name-n-n-n-n-n' : headers.length > 4 ? 'name-n-n-n-n' : 'name-n-n-n'}
           head=${headers.map((hd, i) => (i
