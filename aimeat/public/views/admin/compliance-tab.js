@@ -33,6 +33,8 @@
  * @version-history
  *   v3.10.0 — 2026-12-05 — Section 14, the AI Act status as obligation, evidence and gap
  *     (compliance-tab.ai-act.js; services/compliance/ai-act-status.ts), which also prints alone.
+ *   v3.10.0 — 2026-12-05 — Section 15, the privacy proof: what this installation can state
+ *     (compliance-tab.privacy-proof.js; NextGen 2026-12 feature 2).
  *   v3.9.1 — 2026-11-26 — The report and the draft are read one at a time and with a two-minute
  *     limit of their own (compliance-tab.load.js): on a node where the report took 34 s the page
  *     never opened, and each event started another report beside the one still running.
@@ -101,6 +103,7 @@ import IntermediationSection from './compliance-tab.intermediation.js';
 import AmlSection from './compliance-tab.aml.js';
 import AiActSection from './compliance-tab.ai-act.js';
 import { AiActPrint } from '../ai-act-table.js';
+import PrivacyProofSection from './compliance-tab.privacy-proof.js';
 import PrintableReport, { answerText } from './compliance-tab.print.js';
 import SavedReports, { readableId } from './compliance-tab.saved.js';
 import { RecordsSection, RecordsGapsSection, RecordsPromptSection } from './compliance-tab.records.js';
@@ -562,6 +565,7 @@ export default function ComplianceTab(props) {
         <${IntermediationSection} di=${report.data_intermediation} switchPage=${switchPage} onChanged=${() => load(days)} onMessage=${(kind, text) => (kind === 'error' ? showError(text) : showSuccess(text))} />
         <${AmlSection} aml=${report.aml} switchPage=${switchPage} onChanged=${() => load(days)} onMessage=${(kind, text) => (kind === 'error' ? showError(text) : showSuccess(text))} />
         <${AiActSection} aiAct=${report.ai_act} switchPage=${switchPage} onPrint=${() => setPrintAiAct(true)} />
+        <${PrivacyProofSection} switchPage=${switchPage} />
       <//>
       ${printAiAct
         ? html`<${PrintOnly}><${AiActPrint} status=${report.ai_act} alone place=${scope.node_id || ''} /><//>`

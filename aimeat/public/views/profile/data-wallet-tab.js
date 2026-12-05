@@ -16,6 +16,9 @@
  * @structure DataWalletTab() — state + handlers → renderPage(ctx)
  * @usage registered in profile.js TABS as id 'dataWallet'
  * @version-history
+ *   v2.9.0 — 2026-12-05 — Where your data is and the privacy proof (NextGen 2026-12 feature 2): their state
+ *     is usePrivacyFacts (data-wallet/where.js) and usePrivacyProof (data-wallet/proof.js), ctx.where and
+ *     ctx.proof; a section named in the address opens its row.
  *   v2.8.1 — 2026-12-03 — A refusal is read by refusalMessage (/js/refusal-words.js): the shared words for its code, else the server's sentence; the page read the envelope's English sentence for an AI first.
  *   v2.8.0 — 2026-11-27 — `folds`, `openFold`, `toggleFold` for the page's closed rows; goToExport opens
  *     the export's row before it scrolls.
@@ -67,6 +70,8 @@ import { useClassification } from './data-wallet/classification.js';
 import { useContentClasses } from './data-wallet/content-classes.js';
 import { useContentRisk } from './data-wallet/content-risk.js';
 import { useParties } from './data-wallet/parties.js';
+import { usePrivacyFacts } from './data-wallet/where.js';
+import { usePrivacyProof } from './data-wallet/proof.js';
 import { refusalMessage } from '/js/refusal-words.js';
 
 const ENTRY_LIMIT = 20;
@@ -111,7 +116,8 @@ export default function DataWalletTab({ session, showToast }) {
   const [exportParts, setExportParts] = useState(null);
   const [busy, setBusy] = useState(false);
   // The closed rows of the page (what happened, classification and its parts, the export), by id.
-  const [folds, setFolds] = useState({});
+  // A link that names a section (?section=dw-proof) opens that row as well as scrolling to it.
+  const [folds, setFolds] = useState(() => { const s = new URLSearchParams(window.location.search).get('section'); return s ? { [s]: true } : {}; });
   const openFold = (id) => setFolds((f) => ({ ...f, [id]: true }));
 
   const toast = (m, isErr) => showToast?.(m, !!isErr);
@@ -120,6 +126,8 @@ export default function DataWalletTab({ session, showToast }) {
   const content = useContentClasses({ federated, confirm, toast });
   const risk = useContentRisk({ federated, confirm, toast });
   const parties = useParties({ federated, confirm, toast });
+  const where = usePrivacyFacts({ federated });
+  const proof = usePrivacyProof({ federated, toast });
 
   /* ── Reads ─────────────────────────────────────────────────────────────────────────────────── */
 
@@ -389,7 +397,7 @@ export default function DataWalletTab({ session, showToast }) {
     folds, openFold, toggleFold: (id) => setFolds((f) => ({ ...f, [id]: !f[id] })),
     session, federated, ov, failed, names, consents, active, revokedList, targets, people, folded, kinds, events, trail, shownTrail,
     days, reloading, deniedCount, deniedGroups, manifestDenied, manifestShare: deniedCount ? manifestDenied / deniedCount : 0,
-    swapped, expiring, quota, filter, trailFilter, personFocus, openTarget, openGroup, groupRows, openBucket, bucketGroups, form, orgs, formMsg, exportMsg, exportPlan, exportJob, exportParts, busy, ConfirmUI, cls, content, risk, parties,
+    swapped, expiring, quota, filter, trailFilter, personFocus, openTarget, openGroup, groupRows, openBucket, bucketGroups, form, orgs, formMsg, exportMsg, exportPlan, exportJob, exportParts, busy, ConfirmUI, cls, content, risk, parties, where, proof,
     setDays, setFilter, setTrailFilter, toggleTarget, toggleGroup, toggleBucket, loadBucketGroups, showMoreTrail, showPerson, loadGroupRows, setForm, toggleForm, prefillGrant, submitGrant, revoke,
     toggleExportPart, startExport, cancelExport, goToExport,
     openOrganisms: () => openTab('organisms'),

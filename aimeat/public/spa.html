@@ -1129,6 +1129,7 @@
       "/views/portfolio.js": "/views/portfolio.js",
       "/views/profile.js": "/views/profile.js",
       "/views/provenance-open.js": "/views/provenance-open.js",
+      "/views/attestation-open.js": "/views/attestation-open.js",
       "/views/public-knowledge-viewer.js": "/views/public-knowledge-viewer.js",
       "/views/public-workspace-viewer.js": "/views/public-workspace-viewer.js",
       "/views/secret-allow.js": "/views/secret-allow.js",
@@ -1346,7 +1347,10 @@
       // The page a booker's mailed link opens, with no account: the booking and one button to confirm it
       // (services/company-public/booking-mail.ts). In data/spa-page-paths.ts too, or F5 is a 404.
       '/v1/booking-confirm': () => import('/views/booking-confirm.js'),
-      '/v1/aimeat-os':  () => import('/views/aimeat-os.js'),
+      // A signed record opened by its address: a browser comes here from GET /v1/attestations/:id
+      // (routes/attestations.ts). In data/spa-page-paths.ts too, or F5 is a 404.
+      '/v1/attestation-open': () => import('/views/attestation-open.js'),
+      '/v1/aimeat-os': () => import('/views/aimeat-os.js'),
       '/v1/classic':     () => import('/views/portal-classic.js'),
       '/v1/portfolio':   () => import('/views/portfolio.js'),
       // The Agents section (2026-09-01, Agent v2 V3). Addressed /v1/fleet because /v1/agents

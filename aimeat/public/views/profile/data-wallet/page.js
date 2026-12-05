@@ -19,6 +19,8 @@
  * @structure renderPage · federated · head · strip · secTargets · secTrail · secGrant · secExport
  * @usage import { renderPage } from './data-wallet/page.js';
  * @version-history
+ *   v1.34.0 — 2026-12-05 — 05 where your data is (where.js) and 06 the privacy proof for your customer
+ *     (proof.js), closed rows as 02 to 04 are (NextGen 2026-12 feature 2).
  *   v1.33.0 — 2026-11-27 — Usability round 3: who reaches the data (01 and its parts) stays open; what
  *     happened (02), the classification with its parts (03, 03.1, 03.2) and the export (04) are closed
  *     rows whose words say their state (foldOf, `ctx.folds`); the rail and the export door open a row
@@ -122,6 +124,8 @@ import { secClassification, classificationCount } from './classification.js';
 import { secContentClasses, contentCount } from './content-classes.js';
 import { secContentRisk, riskCount } from './content-risk.js';
 import { secParties, partyCount } from './parties.js';
+import { secWhere, whereCount } from './where.js';
+import { secProof, proofCount } from './proof.js';
 
 const msg = (m) => (m ? html`<${Note} kind="message" error=${!!m.error}>${m.text}<//>` : null);
 
@@ -140,7 +144,9 @@ export function renderPage(ctx) {
     { id: 'dw-content', num: '03.1', label: x('cc.title'), count: contentCount(ctx.content) },
     { id: 'dw-risk', num: '03.2', label: x('cr.title'), count: riskCount(ctx.risk) },
     { id: 'dw-export', num: '04', label: x('secExport'), count: ctx.exportJob ? x('exportJob.state.' + ctx.exportJob.state) : '' },
-  ].map((s) => (['dw-trail', 'dw-class', 'dw-content', 'dw-risk', 'dw-export'].includes(s.id) ? { ...s, open: () => ctx.openFold(s.id) } : s));
+    { id: 'dw-where', num: '05', label: x('where.title'), count: whereCount(ctx.where) },
+    { id: 'dw-proof', num: '06', label: x('proof.title'), count: proofCount(ctx.proof) },
+  ].map((s) => (['dw-trail', 'dw-class', 'dw-content', 'dw-risk', 'dw-export', 'dw-where', 'dw-proof'].includes(s.id) ? { ...s, open: () => ctx.openFold(s.id) } : s));
   // The start: the page's own list answers the same question, so there is no button and no done.
   const start = html`<${PageStart} id="dataWallet" />`;
   return html`
@@ -155,7 +161,9 @@ export function renderPage(ctx) {
         ${secClassification(ctx, '03')}
         ${secContentClasses(ctx, '03.1')}
         ${secContentRisk(ctx, '03.2')}
-        ${secExport(ctx)}`}
+        ${secExport(ctx)}
+        ${secWhere(ctx, '05')}
+        ${secProof(ctx, '06')}`}
     <//>`;
 }
 
