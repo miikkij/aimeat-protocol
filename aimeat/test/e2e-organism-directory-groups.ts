@@ -20,33 +20,15 @@
  */
 import { registerOwner, setupOperator } from './helpers/owner-login.js';
 import { requireCleanSsoState } from './helpers/sso-state.js';
+import { BASE, assert, finish, json, test } from './helpers/harness.js';
 
-const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const ADMIN_PW = process.env.AIMEAT_ADMIN_PASSWORD ?? 'test-admin-pw';
 const STAMP = Date.now().toString(36).slice(-6);
 
-let passed = 0;
-let failed = 0;
-async function test(name: string, fn: () => Promise<void>): Promise<void> {
-    try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-    catch (err) { failed++; console.error(`  ❌ ${name}: ${(err as Error).message}`); }
-}
-function assert(cond: unknown, msg: string): asserts cond { if (!cond) throw new Error(msg); }
 const short = (v: unknown): string => String(JSON.stringify(v) ?? v).slice(0, 2000);
 const bearer = (t: string): Record<string, string> => ({ Authorization: `Bearer ${t}` });
 const sleep = (ms: number) => new Promise<void>(r => setTimeout(r, ms));
 const sorted = (a: string[]): string => short([...a].sort());
-
-async function json(path: string, opts: RequestInit = {}): Promise<{ status: number; body: any }> {
-    for (let attempt = 0; attempt < 6; attempt++) {
-        const res = await fetch(`${BASE}${path}`, { ...opts, headers: { 'Content-Type': 'application/json', ...opts.headers } });
-        const ct = res.headers.get('content-type') ?? '';
-        const body = res.status === 204 ? null : ct.includes('json') ? await res.json() : { _raw: await res.text() };
-        if (res.status === 429) { await sleep(2000); continue; }
-        return { status: res.status, body };
-    }
-    throw new Error(`rate limited: ${path}`);
-}
 
 interface Who { name: string; token: string }
 const post = (who: Who, path: string, body: unknown = {}) => json(path, { method: 'POST', headers: bearer(who.token), body: JSON.stringify(body) });
@@ -355,5 +337,4 @@ await test('SSO off: state restored', async () => {
     assert(closed.status === 503, `the SCIM endpoint with SSO off: ${closed.status}`);
 });
 
-console.log(`\n${passed} passed, ${failed} failed, ${passed + failed} total\n`);
-process.exit(failed > 0 ? 1 : 0);
+finish();

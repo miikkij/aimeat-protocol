@@ -112,7 +112,7 @@ const SCHEDULE_CONSTRAINTS_INPUT = z.array(z.object({
 })).max(20);
 /**
  * The two ids that make a workflow tool's call about a workspace workflow, as `?organism=&ws=` does on
- * the REST routes (routes/workflows-team.ts). Both or neither; one without the other is INVALID_INPUT.
+ * the REST routes (routes/workflows/team.ts). Both or neither; one without the other is INVALID_INPUT.
  */
 const WORKSPACE_WORKFLOW_INPUT = {
     organism_id: { type: 'string', description: 'With ws: the id of the organism whose workspace holds the workflow. Leave both out for a workflow of your own.' },

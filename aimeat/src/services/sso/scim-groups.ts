@@ -1,5 +1,5 @@
 /**
- * @file src/services/scim-groups.ts
+ * @file src/services/sso/scim-groups.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description The SCIM Group resource handlers: how a directory's groups arrive on this node through
@@ -25,16 +25,16 @@
  * @structure declareScimGroups() (from scim-users.ts declareScimResources)
  * @usage declareScimGroups(); // once, inside declareScimResources
  * @version-history
- *   v1.0.0 -- 2026-12-05 -- Initial.
+ *   v1.0.0 -- 2026-12-05 -- Initial (moved from services/scim-groups.ts into services/sso/ before main).
  */
 import { randomUUID } from 'node:crypto';
 import SCIMMY from 'scimmy';
-import type { AimeatConfig } from '../config.js';
-import type { Storage, SsoConnectionRecord } from '../storage/interface.js';
-import { readDirectoryGroups, updateDirectoryGroups, DirectoryLimitError, type DirectoryGroup } from './sso/directory-groups.js';
-import { onDirectoryChanged } from './organism/groups-directory.js';
-import { UNCHANGED } from './record-cas.js';
-import { logger } from '../utils/logger.js';
+import type { AimeatConfig } from '../../config.js';
+import type { Storage, SsoConnectionRecord } from '../../storage/interface.js';
+import { readDirectoryGroups, updateDirectoryGroups, DirectoryLimitError, type DirectoryGroup } from './directory-groups.js';
+import { onDirectoryChanged } from '../organism/groups-directory.js';
+import { UNCHANGED } from '../record-cas.js';
+import { logger } from '../../utils/logger.js';
 
 /** What every handler receives, the same shape as scim-users.ts ScimContext (declared here so the two files import in one direction). */
 interface ScimContext { storage: Storage; config: AimeatConfig; conn: SsoConnectionRecord }

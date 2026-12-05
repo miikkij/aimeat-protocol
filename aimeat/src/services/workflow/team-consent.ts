@@ -195,6 +195,7 @@ export async function allowRequestedStep(ctx: Ctx, ownerGhii: string, request: P
 }
 
 type AllowedListener = (where: TeamWhere, workflow: string) => void;
+// process-local: a consent allowed on another process does not wake this engine; the step starts on its next pass.
 const allowedListeners = new Set<AllowedListener>();
 
 /** The engine listens here, to start a step that waited for this consent without waiting for its next pass. */

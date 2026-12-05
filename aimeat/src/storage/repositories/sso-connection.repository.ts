@@ -9,10 +9,13 @@
  *   bearer token BEFORE it trusts anything in the URL, and the fence is "the connection the token
  *   belongs to must equal the connection the path names". Resolving token → connection first makes
  *   that comparison read the stored record, never the request.
- * @structure createSsoConnection / getSsoConnection / listSsoConnections / updateSsoConnection /
- *   deleteSsoConnection / unlinkSsoConnectionsOfOrganism / getSsoConnectionByScimTokenHash.
+ * @structure createSsoConnection / getSsoConnection / listSsoConnections /
+ *   listSsoConnectionsOfOrganism / updateSsoConnection / deleteSsoConnection /
+ *   unlinkSsoConnectionsOfOrganism / getSsoConnectionByScimTokenHash.
  * @usage import type { SsoConnectionRepository } from './repositories/sso-connection.repository.js';
  * @version-history
+ *   v1.2.0 — 2026-12-05 — listSsoConnectionsOfOrganism: the directories that reach one organism's
+ *     groups, without reading the whole table.
  *   v1.1.0 — 2026-11-11 — unlinkSsoConnectionsOfOrganism: an organism delete clears its link on the
  *     connections that name it without reading the whole table.
  *   v1.0.0 — 2026-08-23 — Initial (BR-04 phase 1).
@@ -25,6 +28,9 @@ export interface SsoConnectionRepository {
   createSsoConnection(record: SsoConnectionRecord): Promise<SsoConnectionRecord>;
   getSsoConnection(id: string): Promise<SsoConnectionRecord | null>;
   listSsoConnections(): Promise<SsoConnectionRecord[]>;
+  /** The connections bound to this organism (`organismId`), oldest first: the directories that reach
+   *  its groups. Bounded by its argument, so the organism's pages do not read the whole table. */
+  listSsoConnectionsOfOrganism(organismId: string): Promise<SsoConnectionRecord[]>;
   /** Partial update; `id`, `createdBy` and `createdAt` never change. Null clears a nullable field. */
   updateSsoConnection(id: string, updates: Partial<SsoConnectionRecord>): Promise<SsoConnectionRecord | null>;
   deleteSsoConnection(id: string): Promise<boolean>;

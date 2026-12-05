@@ -32,17 +32,11 @@ import type { DemoOwner, DemoResult } from '../scripts/sandbox-demos/client.js';
 import { APPROVAL, DRAFT, GROUP_ID, GROUP_NAME, ORG_NAME, REMINDER, WS_NAME } from '../scripts/sandbox-demos/team-workflows.js';
 import { CONNECTION, GROUPS } from '../scripts/sandbox-demos/directory-groups.js';
 
-const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
+import { BASE, assert, expectRefusal, finish, test } from './helpers/harness.js';
+
 const ADMIN_PW = process.env.AIMEAT_ADMIN_PASSWORD ?? 'test-admin-pw';
 const STAMP = Date.now().toString(36).slice(-6);
 
-let passed = 0;
-let failed = 0;
-async function test(name: string, fn: () => Promise<void>): Promise<void> {
-    try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-    catch (err) { failed++; console.error(`  ❌ ${name}: ${(err as Error).message}`); }
-}
-function assert(cond: unknown, msg: string): asserts cond { if (!cond) throw new Error(msg); }
 const short = (v: unknown): string => String(JSON.stringify(v) ?? v).slice(0, 2000);
 
 async function get(who: DemoOwner, path: string): Promise<{ status: number; body: any }> {
@@ -180,6 +174,15 @@ await test('the three directory groups are read by an admin and not by a plain m
     assert(member.status === 200 && member.body.data.directory === undefined && !JSON.stringify(member.body).includes('"Hallitus"'), `a plain member's read: ${short(member.body)}`);
 });
 
+await test('an owner outside the demo organism reads none of it, and no SSO connection', async () => {
+    const outsider = await registerOwner(BASE, `sdout${STAMP}`);
+    const who: DemoOwner = { name: outsider.name, token: outsider.token };
+    const groups = await get(who, `/v1/organisms/${team().organism}/groups`);
+    expectRefusal(groups, 403, 'ACCESS_DENIED');
+    const sso = await get(who, '/v1/admin/sso/connections');
+    expectRefusal(sso, 403);
+});
+
 let before: Record<string, unknown> = {};
 await test('a second run of every demo adds nothing', async () => {
     before = await snapshot(team().organism!, team().ws!);
@@ -200,5 +203,4 @@ await test('clean-up: the connection removed, SSO off, the stub closed', async (
     await provider?.close();
 });
 
-console.log(`\n${passed} passed, ${failed} failed, ${passed + failed} total\n`);
-process.exit(failed > 0 ? 1 : 0);
+finish();

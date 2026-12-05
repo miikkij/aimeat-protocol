@@ -120,7 +120,7 @@ const DECLARED_ELSEWHERE: Record<string, string> = {
     'GET /v1/schemas/ai-provenance/v1.json': 'routes/ai-provenance.ts declares it through the constant AI_PROVENANCE_SCHEMA_PATH, so the path is not a literal at the call.',
     'GET /v1/scim/v2/{}/Users': 'routes/scim.ts mounts a sub-router under /v1/scim/v2/:id with router.use; the SCIM paths are declared relative to it.',
     'POST /v1/scim/v2/{}/Users': 'The same SCIM sub-router.',
-    'GET /v1/scim/v2/{}/Groups': 'The same SCIM sub-router; the Group resource is declared in services/scim-groups.ts.',
+    'GET /v1/scim/v2/{}/Groups': 'The same SCIM sub-router; the Group resource is declared in services/sso/scim-groups.ts.',
     'POST /v1/scim/v2/{}/Groups': 'The same SCIM sub-router.',
     'GET /v1/libs/aimeat-calendar.js': 'Served by the one family route /v1/libs/aimeat-:name.js in routes/libs.ts; the contract documents these two libraries by name.',
     'GET /v1/libs/aimeat-print.js': 'The same family route.',

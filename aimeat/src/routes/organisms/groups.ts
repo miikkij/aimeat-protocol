@@ -17,20 +17,40 @@
  * @structure registerOrganismGroupRoutes
  * @usage registerOrganismGroupRoutes(router, config, storage) — from routes/organisms.ts
  * @version-history
+ *   v1.1.1 -- 2026-12-05 -- PUT and PATCH check the body's shape and bounds with a schema (check:write-validation).
  *   v1.1.0 -- 2026-12-05 -- PUT takes directory_group; GET answers the directory part to the creator and admins;
  *     PATCH /v1/organisms/:id/groups for the directory settings.
  *   v1.0.0 -- 2026-12-05 -- Initial.
  */
 import type { Router, Response } from 'express';
+import { z } from 'zod';
 import type { AimeatConfig } from '../../config.js';
+import { validateBody } from '../../models/schemas.js';
+import { INPUT_LIMITS, safeText } from '../../models/input-limits.js';
 import type { Storage } from '../../storage/interface.js';
 import { success, error } from '../../middleware/envelope.js';
 import { requireAuth, requireScope } from '../../auth/middleware.js';
 import { callerOf } from '../../middleware/caller.js';
 import { emitChange } from '../../services/event-bus.js';
 import {
-  listOrganismGroups, saveOrganismGroup, deleteOrganismGroup, setGroupsDirectorySettings, type GroupRefusal,
+  listOrganismGroups, saveOrganismGroup, deleteOrganismGroup, setGroupsDirectorySettings, GROUP_MEMBERS_MAX, type GroupRefusal,
 } from '../../services/organism/groups.js';
+
+/**
+ * The body's shape and its bounds. The rules (a name's length, an account of the organism, members or
+ * directory_group and not both) stay in services/organism/groups.ts, which the MCP tools call too.
+ */
+const GroupSaveBody = z.object({
+  name: safeText(INPUT_LIMITS.name).optional(),
+  description: safeText(INPUT_LIMITS.description).nullable().optional(),
+  members: z.array(z.string().max(INPUT_LIMITS.id)).max(GROUP_MEMBERS_MAX).optional(),
+  directory_group: z.string().max(INPUT_LIMITS.id).nullable().optional(),
+});
+const GroupsSettingsBody = z.object({
+  directory_mode: z.string().max(INPUT_LIMITS.id).optional(),
+  dismiss_suggestion: z.string().max(INPUT_LIMITS.id).optional(),
+  restore_suggestion: z.string().max(INPUT_LIMITS.id).optional(),
+});
 
 export function registerOrganismGroupRoutes(router: Router, config: AimeatConfig, storage: Storage): void {
   const deps = { storage, config };
@@ -43,7 +63,7 @@ export function registerOrganismGroupRoutes(router: Router, config: AimeatConfig
     res.json(success(config.nodeId, { organism_id: id, groups: out.data.groups, count: out.data.groups.length, ...(out.data.directory ? { directory: out.data.directory } : {}) }));
   });
 
-  router.patch('/v1/organisms/:id/groups', requireAuth(), requireScope('organism:write'), async (req, res) => {
+  router.patch('/v1/organisms/:id/groups', requireAuth(), requireScope('organism:write'), validateBody(GroupsSettingsBody, config.nodeId), async (req, res) => {
     const id = req.params.id as string;
     const out = await setGroupsDirectorySettings(deps, callerOf(req, config.nodeId, storage), id, {
       directory_mode: req.body?.directory_mode, dismiss_suggestion: req.body?.dismiss_suggestion, restore_suggestion: req.body?.restore_suggestion,
@@ -55,7 +75,7 @@ export function registerOrganismGroupRoutes(router: Router, config: AimeatConfig
     ]));
   });
 
-  router.put('/v1/organisms/:id/groups/:groupId', requireAuth(), requireScope('organism:write'), async (req, res) => {
+  router.put('/v1/organisms/:id/groups/:groupId', requireAuth(), requireScope('organism:write'), validateBody(GroupSaveBody, config.nodeId), async (req, res) => {
     const id = req.params.id as string;
     const groupId = req.params.groupId as string;
     const out = await saveOrganismGroup(deps, callerOf(req, config.nodeId, storage), id, groupId, {

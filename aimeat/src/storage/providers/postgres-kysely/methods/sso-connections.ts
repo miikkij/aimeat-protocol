@@ -4,10 +4,11 @@
  * SPDX-License-Identifier: MIT
  * @description Postgres implementation of SsoConnectionRepository (BR-04): CRUD over
  *   "SsoConnection" plus the SCIM bearer-hash auth read (unique partial index).
- * @structure ssoConnectionMethods — create / get / list / update / delete / unlinkOfOrganism /
- *   getByScimTokenHash
+ * @structure ssoConnectionMethods — create / get / list / listOfOrganism / update / delete /
+ *   unlinkOfOrganism / getByScimTokenHash
  * @usage Object.assign(PostgresKyselyStorage.prototype, ssoConnectionMethods) in ../index.ts
  * @version-history
+ *   v1.2.0 — 2026-12-05 — listSsoConnectionsOfOrganism: the connections bound to one organism, without reading the whole table.
  *   v1.1.0 — 2026-11-11 — unlinkSsoConnectionsOfOrganism.
  *   v1.0.0 — 2026-08-23 — Initial (BR-04 phase 1).
  */
@@ -69,6 +70,12 @@ export const ssoConnectionMethods = {
 
   async listSsoConnections(this: PostgresKyselyStorage): Promise<SsoConnectionRecord[]> {
     const rows = await this.db.selectFrom('SsoConnection').selectAll().orderBy('createdAt', 'asc').execute();
+    return rows.map(toRecord);
+  },
+
+  async listSsoConnectionsOfOrganism(this: PostgresKyselyStorage, organismId: string): Promise<SsoConnectionRecord[]> {
+    const rows = await this.db.selectFrom('SsoConnection').selectAll()
+      .where('organismId', '=', organismId).orderBy('createdAt', 'asc').execute();
     return rows.map(toRecord);
   },
 

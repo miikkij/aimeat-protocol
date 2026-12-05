@@ -10,7 +10,7 @@
  * @structure TeamTarget · resolveTeamTarget · listWorkflowWorkspaces · listConsentsOf · decideStepConsent
  * @usage import { resolveTeamTarget, decideStepConsent } from './team-ops.js';
  * @version-history
- *   v1.0.0 -- 2026-12-05 -- Initial: moved out of routes/workflows-team.ts so the MCP tools call the same code.
+ *   v1.0.0 -- 2026-12-05 -- Initial: moved out of routes/workflows/team.ts so the MCP tools call the same code.
  */
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';

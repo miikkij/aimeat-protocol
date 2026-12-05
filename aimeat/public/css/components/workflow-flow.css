@@ -9,6 +9,7 @@
  *   (.workflow-flow-*). The svg scrolls sideways inside its wrapper so it stays readable on a phone.
  *   NOTE: this file must be linked in spa.html.
  * @version-history
+ *   v1.0.1 — 2026-12-05 — The sun of a person's step comes from poster.css (.poster-chip--sun); the look is unchanged.
  *   v1.0.0 — 2026-12-05 — Initial: the lane diagram approved in a design canvas.
  */
 
@@ -28,8 +29,10 @@
 .workflow-flow-edge--dashed { stroke-dasharray: 6 5; }
 .workflow-flow-arrowhead { fill: var(--text); }
 
-.workflow-flow-box { box-sizing: border-box; height: 100%; overflow: hidden; display: flex; flex-direction: column; justify-content: center; gap: 2px; padding: var(--sp-1) var(--sp-2); border: var(--shape-frame) solid var(--shape-frame-colour); border-radius: var(--shape-corner); background: var(--card-bg); color: var(--text); }
-.workflow-flow-box--human { background: var(--sun); color: var(--on-sun); }
+.workflow-flow-box { box-sizing: border-box; height: 100%; overflow: hidden; display: flex; flex-direction: column; justify-content: center; gap: 2px; padding: var(--sp-1) var(--sp-2); border: var(--shape-frame) solid var(--shape-frame-colour); border-radius: var(--shape-corner); color: var(--text); }
+/* A person's step is on the sun: the component adds poster.css's .poster-chip--sun, which sets the ground and the words. */
+.workflow-flow-box:not(.poster-chip--sun) { background: var(--card-bg); }
+.workflow-flow-box--human { color: var(--on-sun); }
 .workflow-flow-box--event { background: var(--ink-ground); color: var(--on-ink-ground); border-color: var(--ink-ground); }
 .workflow-flow-box--fine { border-color: var(--success-fg); }
 .workflow-flow-box--attention { border-color: var(--warn-fg); }
@@ -49,6 +52,6 @@
 
 .workflow-flow-legend { display: flex; flex-wrap: wrap; gap: var(--sp-2) var(--sp-4); margin-top: var(--sp-3); font-size: var(--text-xs); color: var(--text-dim); }
 .workflow-flow-key { display: inline-flex; align-items: center; gap: var(--sp-2); }
-.workflow-flow-swatch { display: inline-block; width: 1rem; height: .75rem; border: var(--shape-frame) solid var(--shape-frame-colour); background: var(--card-bg); }
-.workflow-flow-swatch--human { background: var(--sun); }
+.workflow-flow-swatch { display: inline-block; width: 1rem; height: .75rem; border: var(--shape-frame) solid var(--shape-frame-colour); }
+.workflow-flow-swatch:not(.poster-chip--sun) { background: var(--card-bg); }
 .workflow-flow-swatch--event { background: var(--ink-ground); border-color: var(--ink-ground); }

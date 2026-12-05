@@ -133,7 +133,7 @@ export async function fireWorkspaceRows(deps: TriggerDeps, evt: RowsAppendedEven
       const again = new Set(evt.replacedRowIds ?? []);
       const ids = evt.rowIds.filter(id => !again.has(id)).map(id => rowIdsField([id])).filter(Boolean);
       if (ids.length > ROW_RUNS_PER_EVENT) {
-        logger.warn(`workspace workflow "${t.workflowId}": ${ids.length} rows landed in one write; a run starts for the first ${ROW_RUNS_PER_EVENT}`);
+        logger.warn(`workspace workflow "${t.workflowId}": ${ids.length} rows were added in one write; a run starts for the first ${ROW_RUNS_PER_EVENT}`);
       }
       for (const rowId of ids.slice(0, ROW_RUNS_PER_EVENT)) {
         deps.startRun(t.ownerGhii, localAccountName(t.ownerGhii), t.workflowId, {

@@ -28,9 +28,10 @@
  *   import { workflowsRouter } from './routes/workflows.js';
  *   app.use(workflowsRouter(config, storage));
  * @version-history
+ *   2026-12-05 — POST /:id/steps/:stepId/consent checks its body with a schema (check:write-validation).
  *   2026-12-05 — Each handler on an installed workflow reads the workspace itself and calls team.enter with it, in place of the team.target middleware, so check:field-reach sees the read of `ws`.
  *   2026-12-05 — A request that names a workspace (`?organism=&ws=`) is about that workspace's workflow: the
- *     definition is listed, read, drafted, published (POST /:id/publish) and deleted in workflows-team.ts, and every
+ *     definition is listed, read, drafted, published (POST /:id/publish) and deleted in workflows/team.ts, and every
  *     route on an installed workflow runs against the member who holds it, after the workspace's read or write rule.
  *     A personal delete of an installed copy answers 409 WORKSPACE_WORKFLOW.
  *   2026-12-05 — GET /:id answers `version` beside the definition, PUT /:id takes `?expected_version=N` (409
@@ -107,8 +108,9 @@ import { readWorkflow, listDefVersions, getDefVersion, defInputOf } from '../ser
 import { preflightWorkflow } from '../services/workflow/preflight.js';
 import { computeHealth } from '../services/workflow/health.js';
 import { HUMAN_TIMEOUT_MIN_DEFAULT } from '../services/workflow/engine.js';
-import { WorkflowHumanAnswerSchema } from '../models/workflow-schemas.js';
-import { teamWorkflowRoutes, teamTargetOf } from './workflows-team.js';
+import { WorkflowHumanAnswerSchema, WorkflowStepConsentSchema } from '../models/workflow-schemas.js';
+import { validateBody } from '../models/schemas.js';
+import { teamWorkflowRoutes, teamTargetOf } from './workflows/team.js';
 import { resolveTeamKey } from '../services/workflow/team-data.js';
 import { presentMemory } from '../services/classification/present-memory.js';
 
@@ -137,7 +139,7 @@ export function workflowsRouter(config: AimeatConfig, storage: Storage, schedule
   // Workflows belong to the owner (GHII), shared across all their agents. Resolve to the owner GHII
   // namespace for storage regardless of whether the caller is the owner or one of their agents.
   // A request that names a workspace (?organism=&ws=) is about that workspace's workflow, which
-  // the engine holds under the member who published it (workflows-team.ts sets the target).
+  // the engine holds under the member who published it (workflows/team.ts sets the target).
   const ownerGhiiOf = (req: Request): string => teamTargetOf(req)?.holderGhii ?? `${req.auth!.owner}@${config.nodeId}`;
   const ownerNameOf = (req: Request): string => teamTargetOf(req)?.holderName ?? req.auth!.owner;
   /** The id the engine knows the workflow by: the request's own, or a workspace workflow's installed id. */
@@ -221,7 +223,7 @@ export function workflowsRouter(config: AimeatConfig, storage: Storage, schedule
 
   // POST /v1/workflows/:id/steps/:stepId/consent?organism=&ws= : the member a step of a workspace
   // workflow names allows it, declines it or takes the consent back.
-  router.post('/v1/workflows/:id/steps/:stepId/consent', requireAuth(), requireLocalSession(), requireScope('workflow:write'), async (req: Request, res: Response) => {
+  router.post('/v1/workflows/:id/steps/:stepId/consent', requireAuth(), requireLocalSession(), requireScope('workflow:write'), validateBody(WorkflowStepConsentSchema, config.nodeId), async (req: Request, res: Response) => {
     const where = team.whereOf(req);
     if (!where || where === 'invalid') { team.invalidWhere(res); return; }
     await team.consent(req, res, where);

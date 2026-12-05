@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description The groups an organisation's directory pushes through an SSO connection's SCIM
- *   endpoint (services/scim-groups.ts writes them; services/organism/groups.ts and
+ *   endpoint (services/sso/scim-groups.ts writes them; services/organism/groups.ts and
  *   groups-directory.ts read them for the organism the connection is bound to).
  *
  *   STORAGE. One memory record per connection under the node's own principal (`system@<node>`), key
@@ -25,9 +25,11 @@
  *   toScimUser). Only an account the connection manages (owner.managedBy) is stored; scim-groups.ts
  *   decides that before it writes.
  * @structure DirectoryGroup · DIRECTORY_GROUPS_MAX · DIRECTORY_GROUP_MEMBERS_MAX · DIRECTORY_RECORD_MAX_BYTES ·
- *   DirectoryLimitError · directoryKey · readDirectoryGroups · updateDirectoryGroups · boundConnections
+ *   DirectoryLimitError · directoryKey · readDirectoryGroups · updateDirectoryGroups · deleteDirectoryGroups ·
+ *   forgetInDirectoryGroups · boundConnections
  * @usage const groups = await readDirectoryGroups(storage, nodeId, conn);
  * @version-history
+ *   v1.2.0 -- 2026-12-05 -- forgetInDirectoryGroups pages the directory records; boundConnections reads only the organism's connections (listSsoConnectionsOfOrganism), never the whole table.
  *   v1.1.0 -- 2026-12-05 -- deleteDirectoryGroups: a deleted connection takes its directory groups with it.
  *   v1.0.0 -- 2026-12-05 -- Initial.
  */
@@ -115,7 +117,43 @@ export async function deleteDirectoryGroups(storage: Storage, nodeId: string, co
   await storage.deleteMemory(systemGhiiFor(nodeId), directoryKey(connectionId), systemGhiiFor(nodeId));
 }
 
+/** How many directory records one page of forgetInDirectoryGroups reads. */
+const ERASE_PAGE = 100;
+
+/**
+ * Remove an erased account's name from every directory group on this node. It reads the stored
+ * directory records page by page (one per connection that ever pushed groups), not the connection
+ * table, so a record whose connection is gone is found too, and deleted. Answers how many records
+ * it changed.
+ */
+export async function forgetInDirectoryGroups(storage: Storage, nodeId: string, name: string): Promise<number> {
+  const system = systemGhiiFor(nodeId);
+  let changed = 0;
+  let after: string | undefined;
+  for (;;) {
+    const page = await storage.listMemory(system, { prefix: directoryKey(''), limit: ERASE_PAGE, ...(after ? { after } : {}) });
+    for (const rec of page) {
+      const connectionId = rec.key.slice(directoryKey('').length);
+      const conn = await storage.getSsoConnection(connectionId);
+      if (!conn) {
+        await storage.deleteMemory(system, rec.key, system);
+        changed++;
+        continue;
+      }
+      let hit = false;
+      await updateDirectoryGroups(storage, nodeId, conn, groups => {
+        hit = Object.values(groups).some(g => g.members.includes(name));
+        if (!hit) return UNCHANGED;
+        return Object.fromEntries(Object.entries(groups).map(([id, g]) => [id, g.members.includes(name) ? { ...g, members: g.members.filter(m => m !== name) } : g]));
+      });
+      if (hit) changed++;
+    }
+    if (page.length < ERASE_PAGE) return changed;
+    after = page[page.length - 1].key;
+  }
+}
+
 /** The SSO connections bound to this organism, so their directories reach it. */
 export async function boundConnections(storage: Storage, organismId: string): Promise<SsoConnectionRecord[]> {
-  return (await storage.listSsoConnections()).filter(c => c.organismId === organismId);
+  return storage.listSsoConnectionsOfOrganism(organismId);
 }

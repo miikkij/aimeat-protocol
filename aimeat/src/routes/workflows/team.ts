@@ -1,5 +1,5 @@
 /**
- * @file src/routes/workflows-team.ts
+ * @file src/routes/workflows/team.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description The workspace half of the workflow routes. A request on /v1/workflows that names a
@@ -15,32 +15,33 @@
  * @usage const team = teamWorkflowRoutes(config, storage, scheduler, callerOf);
  *   router.get(path, requireAuth(), async (req, res) => { if (!(await team.enter(req, res, team.whereOf(req), 'read'))) return; … })
  * @version-history
+ *   v1.2.1 -- 2026-12-05 -- Moved from routes/workflows-team.ts into routes/workflows/ (check:services-flat).
  *   v1.2.0 -- 2026-12-05 -- `enter` replaces the `target` middleware: the handler reads the workspace and passes it in.
  *   v1.1.0 -- 2026-12-05 -- The target, the consent list and a consent decision are service functions (services/workflow/team-ops.ts) the MCP tools call too; the routes for the caller's workspaces, consents and one consent; a read answers who does each step; a draft save refuses expected_version; the two workspace ids are read with teamWhereOf.
  *   v1.0.0 -- 2026-12-05 -- Initial.
  */
 import type { Request, Response } from 'express';
-import type { AimeatConfig } from '../config.js';
-import type { Storage } from '../storage/interface.js';
-import type { Scheduler } from '../services/scheduler.js';
-import { success, error } from '../middleware/envelope.js';
-import { callerOf as callerContextOf } from '../middleware/caller.js';
-import type { CallerContext } from '../services/caller-context.js';
-import { emitChange } from '../services/event-bus.js';
-import { localAccountName } from '../utils/gaii.js';
-import type { WorkflowCaller } from '../services/workflow/step-authority.js';
-import { clearRefusal } from '../services/workflow/trigger-authority.js';
-import { syncWorkflowTriggers, removeWorkflowTriggers } from '../services/workflow/lifecycle.js';
-import { listRuns } from '../services/workflow/store.js';
-import { resolveTeamTarget, listConsentsOf, decideStepConsent, listWorkflowWorkspaces, type TeamTarget } from '../services/workflow/team-ops.js';
-import { computeHealth } from '../services/workflow/health.js';
-import { readTeamEntry } from '../services/workflow/team-registry.js';
-import { teamWhereOf, type TeamWhere } from '../services/workflow/team-rules.js';
-import type { WorkflowDef } from '../models/workflow-schemas.js';
+import type { AimeatConfig } from '../../config.js';
+import type { Storage } from '../../storage/interface.js';
+import type { Scheduler } from '../../services/scheduler.js';
+import { success, error } from '../../middleware/envelope.js';
+import { callerOf as callerContextOf } from '../../middleware/caller.js';
+import type { CallerContext } from '../../services/caller-context.js';
+import { emitChange } from '../../services/event-bus.js';
+import { localAccountName } from '../../utils/gaii.js';
+import type { WorkflowCaller } from '../../services/workflow/step-authority.js';
+import { clearRefusal } from '../../services/workflow/trigger-authority.js';
+import { syncWorkflowTriggers, removeWorkflowTriggers } from '../../services/workflow/lifecycle.js';
+import { listRuns } from '../../services/workflow/store.js';
+import { resolveTeamTarget, listConsentsOf, decideStepConsent, listWorkflowWorkspaces, type TeamTarget } from '../../services/workflow/team-ops.js';
+import { computeHealth } from '../../services/workflow/health.js';
+import { readTeamEntry } from '../../services/workflow/team-registry.js';
+import { teamWhereOf, type TeamWhere } from '../../services/workflow/team-rules.js';
+import type { WorkflowDef } from '../../models/workflow-schemas.js';
 import {
   teamStanding, mayWriteWorkspace, saveTeamDraft, publishTeamWorkflow, readTeamWorkflow, listTeamWorkflows,
   deleteTeamWorkflow, stepDoersOf, type TeamRefusal,
-} from '../services/workflow/team-store.js';
+} from '../../services/workflow/team-store.js';
 
 const targets = new WeakMap<Request, TeamTarget>();
 

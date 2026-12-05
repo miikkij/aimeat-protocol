@@ -12,6 +12,8 @@
  *   node --import tsx test/run-e2e-ci.ts --guards --production-settings   (the guard tier's lane)
  *   node --import tsx test/run-e2e-ci.ts --purpose --production-settings  (the purpose tier, same lane)
  * @version-history
+ *   2026-12-05 -- e2e-workflows-mcp-tools.ts joins the list (not the guard tier): the workflow tools over the node
+ *     MCP, moved out of e2e-workflows.ts.
  *   2026-12-05 -- e2e-sandbox-demos.ts joins the list (not the guard tier): every demo `pnpm sandbox --demo`
  *     runs, run here twice, so a demo cannot go stale.
  *   2026-12-05 -- e2e-organism-directory-groups.ts joins the list (not the guard tier): an organism's groups follow
@@ -2207,6 +2209,8 @@ const ALL_SUITES = [
     'test/e2e-workflow-organism-writes.ts',
     // A workspace workflow: drafted by a member, published by a manager, each step done by the member it names.
     'test/e2e-workflows-team.ts',
+    // The workflow tools over the node MCP answer as their REST routes do; a read-only agent changes nothing.
+    'test/e2e-workflows-mcp-tools.ts',
     // An organism's groups follow the groups an identity provider's directory pushes over SCIM, in three modes.
     'test/e2e-organism-directory-groups.ts',
     // The sandbox demos (pnpm sandbox --demo) run against this node twice: what each promises, and nothing added the second time.

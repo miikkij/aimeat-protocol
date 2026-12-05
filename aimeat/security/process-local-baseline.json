@@ -1801,6 +1801,10 @@
       "count": 1,
       "reason": "DEBT"
     },
+    "src/services/workflow/team-consent.ts :: set :: allowedListeners": {
+      "count": 1,
+      "reason": "The engine's listener for a step a member just allowed, so the step starts at once. A consent allowed on a second process does not reach this process's listener; the step waits for this engine's next pass, which reads the consent from storage. Nothing is lost, the start is later."
+    },
     "src/services/workflow/trigger-authority.ts :: map :: locks": {
       "count": 1,
       "reason": "DEBT"

@@ -84,6 +84,7 @@
     "listSharingGroups": "DEBT: SharingGroupRepository.listSharingGroups(ownerGaii) returns every match for its scope, with no limit or cursor",
     "listSharingGroupsByMember": "DEBT: SharingGroupRepository.listSharingGroupsByMember(identifier) returns every match for its scope, with no limit or cursor",
     "listSsoConnections": "DEBT: SsoConnectionRepository.listSsoConnections() reads the whole table, with no limit or cursor",
+    "listSsoConnectionsOfOrganism": "Bounded by its argument: the SSO connections bound to ONE organism, each one an identity provider an operator connected and bound by hand (one per organisation, in practice one). It replaced a read of the whole table (services/sso/directory-groups.ts boundConnections). Written 2026-12-05 (cc-jouni-workflow-team).",
     "listStorageFiles": "DEBT: FileRepository.listStorageFiles(ownerGaii) returns every match for its scope, with no limit or cursor",
     "listStorageFilesForOwners": "DEBT: FileRepository.listStorageFilesForOwners(ownerGaiis) returns every match for its scope, with no limit or cursor",
     "listSubdomainSites": "DEBT: SubdomainSiteRepository.listSubdomainSites() reads the whole table, with no limit or cursor",

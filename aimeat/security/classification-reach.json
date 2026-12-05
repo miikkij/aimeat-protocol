@@ -668,6 +668,12 @@
       },
       "why": "Reviewed 2026-10-08 (AI visibility, layer E), the node's own read: the stored answer to a repeated Idempotency-Key (commerce.ucp.idem.*) under the seller, written by this route. No content."
     },
+    "src/routes/workflows.ts": {
+      "reads": {
+        "getMemory": 1
+      },
+      "why": "Written 2026-12-05, checked: the record a waiting question is about (GET /v1/workflows/pending-inputs) passes presentMemory with the caller's reader before it is answered, and is left out when the reader withholds it."
+    },
     "src/routes/webmcp.ts": {
       "reads": {
         "getMemory": 1
@@ -2722,6 +2728,13 @@
       },
       "why": "Moved 2026-11-13 from src/mcp/workspace-members.ts and two reads of src/routes/organisms/workspace-access.ts with listWorkspaceAccessRequests (structure programme unit 2). Reviewed 2026-09-29 (TARGET-082 V4) there, the node's own read: workspace access-request state records."
     },
+    "src/services/organism/groups-erasure.ts": {
+      "reads": {
+        "getMemory": 1,
+        "listAllMemory": 1
+      },
+      "why": "Written 2026-12-05, the node's own read: the copies of one organism's groups record (organism.{id}.meta.groups), read during an account's erasure to remove its name from every group. Nothing is handed to a caller."
+    },
     "src/services/organism/agent-policy-set.ts": {
       "reads": {
         "getMemory": 1
@@ -3369,6 +3382,13 @@
       },
       "why": "Reviewed 2026-09-29 (TARGET-082 V4), checked: Skill bodies and manifests pass the reader (skill-reader.ts) in listing, resolve and pinned reads; publish, delete, visibility, version lists and links are the node's own. 2026-10-26: publishSkill reads the publisher's own manifest before writing (whether the skill is new to the registry, for the Agent Skills standard's rules) and, with keepFiles, the file records of that same copy to publish them again; a workspace copy is the freshest one its writers made, which the publisher has already passed the workspace read and write rules for. Neither hands content to another caller. 2026-12-03: deleteSkill (workspace) lists addresses alone (listMemoryKeysByPrefix, no value) of the copies it deletes, and the version lists of resolve read meta rows (listMemoryMeta, no value) where they read whole snapshots before."
     },
+    "src/services/sso/directory-groups.ts": {
+      "reads": {
+        "getMemory": 1,
+        "listMemory": 1
+      },
+      "why": "Written 2026-12-05, the node's own read: an SSO connection's directory groups (sso.directory-groups.<connection>) under the node's own principal, which the SCIM endpoint writes; read to apply a push, to show the organism's managers the group names and member counts, and page by page during an account's erasure. No person's content."
+    },
     "src/services/stored-files/publish.ts": {
       "reads": {
         "getStorageFileMeta": 4
@@ -3556,6 +3576,13 @@
       },
       "why": "Reviewed 2026-10-11 (AI visibility, layer B), the node's own read: the owner's visibility settings record (signals.visibility.settings, reserved prefix): the counting switch and the analytics tag ids; and the key listing of that one record across owners, to say on the privacy page whether any account holder uses an analytics service (a yes or no per service, no owner named). No content."
     },
+    "src/services/workflow/def-versions.ts": {
+      "reads": {
+        "getMemory": 3,
+        "listMemoryHistory": 2
+      },
+      "why": "Written 2026-12-05, the node's own read: a workflow definition (workflows.def.<id>) and its kept earlier versions, the owner's own configuration, read to list and restore a version."
+    },
     "src/services/workflow/engine-coalesce.ts": {
       "reads": {
         "getMemory": 2
@@ -3584,9 +3611,9 @@
     },
     "src/services/workflow/engine.ts": {
       "reads": {
-        "getMemory": 8
+        "getMemory": 10
       },
-      "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: Workflow run records: the internal state machine."
+      "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: Workflow run records: the internal state machine. 2026-12-05: two more reads of a run record: the run a workspace task belongs to, and the run a waiting step's doer may now start (kick)."
     },
     "src/services/workflow/eval-context.ts": {
       "reads": {
@@ -3609,10 +3636,42 @@
     },
     "src/services/workflow/store.ts": {
       "reads": {
-        "getMemory": 5,
+        "getMemory": 6,
         "listMemory": 3
       },
-      "why": "Reviewed 2026-09-29 (TARGET-082 V4), checked: Run observations pass reader.show (withheldFor); definitions are the owner's own configuration."
+      "why": "Reviewed 2026-09-29 (TARGET-082 V4), checked: Run observations pass reader.show (withheldFor); definitions are the owner's own configuration. 2026-12-05: one more read of the definition, to save on the version just read."
+    },
+    "src/services/workflow/run-retention.ts": {
+      "reads": {
+        "getMemory": 1,
+        "listMemory": 1
+      },
+      "why": "Written 2026-12-05, the node's own read: a workflow's run summary (workflows.runsummary.<id>) and its run records, the engine's own state, read to fold old runs into summary lines. Step outputs are not shown here."
+    },
+    "src/services/workflow/team-consent.ts": {
+      "reads": {
+        "getMemory": 1,
+        "listMemory": 1
+      },
+      "why": "Written 2026-12-05, the node's own read: a member's own consent records for workspace workflow steps (workflows.consent.*), read to decide whether a step may run and to list them to that member. No workspace content."
+    },
+    "src/services/workflow/team-data.ts": {
+      "reads": {
+        "listAllMemory": 3
+      },
+      "why": "Written 2026-12-05, checked: a workspace workflow's check reads a workspace record from whichever member holds it, and every value that leaves (read, listGlob) passes presentMemory/presentMemories with the node's reader for that member. resolveTeamKey answers the raw record; its callers present it (routes/workflows.ts pending-inputs, engine-human.ts re-stamps provenance of the reviewed bytes, engine-ai-step.ts uses only the key and holder). The third read is the workspace manifest, to know the declared namespaces."
+    },
+    "src/services/workflow/team-registry.ts": {
+      "reads": {
+        "getMemory": 4
+      },
+      "why": "Written 2026-12-05, the node's own read: the node's index of installed workspace workflows and waiting drafts (workflows.team, under the node's own principal). Ids and holders, no content."
+    },
+    "src/services/workflow/team-store.ts": {
+      "reads": {
+        "listAllMemory": 3
+      },
+      "why": "Written 2026-12-05, the node's own read: workspace workflow definitions (shared.workflows records, every member's copy) and the workspace manifest, read to list, draft, publish and delete a workspace workflow for a member the workspace's own access check admitted. A definition is configuration, not content."
     },
     "src/services/workflow/trigger-authority.ts": {
       "reads": {

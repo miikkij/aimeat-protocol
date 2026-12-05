@@ -27,5 +27,5 @@ export interface StepDoer { owner?: string; role?: 'admin' | 'member'; group?: s
 export const StepDoerSchema = z.object({
   owner: z.string().min(1).max(100).regex(/^[a-z0-9][a-z0-9_.-]*$/i, 'owner is an account name').optional(),
   role: z.enum(['admin', 'member']).optional(),
-  group: z.string().regex(GROUP_ID_RE, 'group is the id of a group of the organism: a lowercase slug').optional(),
+  group: z.string().max(60).regex(GROUP_ID_RE, 'group is the id of a group of the organism: a lowercase slug').optional(),
 }).strict().refine(d => (d.owner ? 1 : 0) + (d.role ? 1 : 0) + (d.group ? 1 : 0) === 1, 'a doer names one member (owner), one role or one group');

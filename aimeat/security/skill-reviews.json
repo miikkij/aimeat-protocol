@@ -370,7 +370,7 @@
         "aimeat/src/models/workflow-schemas.ts",
         "aimeat/src/services/workflow/lifecycle.ts"
       ],
-      "digest": "sha256:5466b14e03616fb4064acbc9"
+      "digest": "sha256:7b7bf75fd4cbf4d31c106227"
     },
     "node:configure-routing": {
       "reviewedOn": "2026-11-26",
@@ -523,7 +523,7 @@
         "aimeat/src/services/workflow/team-rules.ts",
         "aimeat/src/services/workflow/engine-readiness.ts"
       ],
-      "digest": "sha256:3a75c45cb35d8360f316801d"
+      "digest": "sha256:85f12d804925da28880d18ba"
     },
     "node:aimeat-bookkeeping": {
       "reviewedOn": "2026-12-05",
@@ -573,7 +573,7 @@
         "aimeat/src/services/workflow/team-run.ts",
         "aimeat/src/services/workflow/engine-rerun.ts"
       ],
-      "digest": "sha256:7f5dd571c35cd235a3818e0f"
+      "digest": "sha256:e8a57f4afc3d16801f95177e"
     },
     "node:aimeat-game-apps": {
       "reviewedOn": "2026-11-28",
@@ -685,7 +685,7 @@
         "aimeat/scripts/gate.ts",
         "aimeat/test/run-e2e-ci.ts"
       ],
-      "digest": "sha256:c1a259145c05bae6fbd6d72a",
+      "digest": "sha256:7c985b558227d956aea47759",
       "note": "Cloudflare's skill pinned at c1c8a8c (UPSTREAM.md); the AIMEAT purpose guard states the test order and the purpose tier that gate.ts and run-e2e-ci.ts implement."
     },
     "agent:browser-verifier": {
@@ -702,7 +702,7 @@
         "aimeat/scripts/gate.ts",
         "aimeat/test/run-e2e-ci.ts"
       ],
-      "digest": "sha256:c1a259145c05bae6fbd6d72a",
+      "digest": "sha256:7c985b558227d956aea47759",
       "note": "It runs pnpm gate and names the tiers and the E2E runner's command line."
     },
     "agent:module-builder": {
@@ -857,7 +857,7 @@
       "aimeat/src/data/basic-agents.ts": "f324574fb3eba46f"
     },
     "node:set-up-content-pipeline": {
-      "aimeat/src/models/workflow-schemas.ts": "f6c968990818d501",
+      "aimeat/src/models/workflow-schemas.ts": "6521c0667e3915ff",
       "aimeat/src/services/workflow/lifecycle.ts": "1b13cafb03e0ca73"
     },
     "node:configure-routing": {
@@ -872,7 +872,7 @@
       "aimeat/src/cli/skill-install.ts": "767dd5a3aaf6fdb5"
     },
     "node:diagnose-a-workflow": {
-      "aimeat/src/models/workflow-schemas.ts": "f6c968990818d501",
+      "aimeat/src/models/workflow-schemas.ts": "6521c0667e3915ff",
       "aimeat/src/mcp/agent-schedules.ts": "6859d64c0491fabf",
       "aimeat/src/services/scheduler.ts": "21cc22025a2336b1",
       "aimeat/src/services/ai/route-plan.ts": "076c117e7ab342ab",
@@ -1013,7 +1013,7 @@
       "aimeat/src/mcp/mcp-proxy.ts": "cae0b813cd334715"
     },
     "node:aimeat-workflow-decisions": {
-      "aimeat/src/models/workflow-schemas.ts": "f6c968990818d501",
+      "aimeat/src/models/workflow-schemas.ts": "6521c0667e3915ff",
       "aimeat/src/services/workflow/engine-human.ts": "dfb4685cd7940bc1",
       "aimeat/src/services/workflow/lifecycle.ts": "1b13cafb03e0ca73",
       "aimeat/src/mcp/workflows.ts": "9b81fced4bde1528",
@@ -1107,14 +1107,14 @@
     },
     "project:security-audit": {
       "aimeat/scripts/gate.ts": "89d16397c4217803",
-      "aimeat/test/run-e2e-ci.ts": "fee6aafdb2dea62f"
+      "aimeat/test/run-e2e-ci.ts": "65da535c23837821"
     },
     "agent:browser-verifier": {
       "aimeat/scripts/sandbox.ts": "65b3f8060c1f6485"
     },
     "agent:gatekeeper": {
       "aimeat/scripts/gate.ts": "89d16397c4217803",
-      "aimeat/test/run-e2e-ci.ts": "fee6aafdb2dea62f"
+      "aimeat/test/run-e2e-ci.ts": "65da535c23837821"
     },
     "agent:module-builder": {
       "aimeat/test/unit/phaser-stub.mjs": "92093f158d0eb222"

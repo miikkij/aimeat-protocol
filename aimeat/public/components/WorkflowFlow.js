@@ -15,6 +15,7 @@
  * @usage html`<${WorkflowFlow} ariaLabel=${t('wf.flow')} lanes=${[{ id: 'ws', title: 'Workspace' }]}
  *          nodes=${[{ id: 'a', lane: 'ws', kind: 'event', title: 'Invoice arrives' }]} edges=${[]} />`
  * @version-history
+ *   v1.1.1 — 2026-12-05 — A person's step and its swatch take the sun from poster.css (.poster-chip--sun); the look is unchanged.
  *   v1.1.0 — 2026-12-05 — Drawn at its own size (one unit is one pixel) with a tighter grid, so the words stay readable and a wide diagram scrolls; a step may stand in another step's column (`beside`: the start over the first step, a question that moved on under its question).
  *   v1.0.0 — 2026-12-05 — Initial: the lane diagram the developer approved in a design canvas.
  */
@@ -245,7 +246,7 @@ export function WorkflowFlow({ ariaLabel, lanes = [], nodes = [], edges, legend 
             const tone = n.state ? ` workflow-flow-box--${n.state.tone || 'off'}` : '';
             return html`
               <foreignObject key=${n.id} x=${b.x} y=${b.y} width=${FLOW_BOX_W} height=${FLOW_BOX_H}>
-                <div class=${`workflow-flow-box workflow-flow-box--${n.kind || 'auto'}${tone}`}>
+                <div class=${`workflow-flow-box workflow-flow-box--${n.kind || 'auto'}${n.kind === 'human' ? ' poster-chip--sun' : ''}${tone}`}>
                   <b class="workflow-flow-title">${n.num !== undefined && n.num !== null && n.num !== '' ? html`<span class="workflow-flow-num">${n.num}</span> ` : null}${n.title}</b>
                   ${n.sub ? html`<span class="workflow-flow-sub">${n.sub}</span>` : null}
                   ${n.state ? html`<span class="workflow-flow-state">${n.state.word}</span>` : null}
@@ -262,7 +263,7 @@ export function WorkflowFlow({ ariaLabel, lanes = [], nodes = [], edges, legend 
       ${legend.length ? html`
         <figcaption class="workflow-flow-legend">
           ${legend.map((l, i) => html`
-            <span class="workflow-flow-key" key=${i}><span class=${`workflow-flow-swatch workflow-flow-swatch--${l.kind}`}></span>${l.label}</span>`)}
+            <span class="workflow-flow-key" key=${i}><span class=${`workflow-flow-swatch workflow-flow-swatch--${l.kind}${l.kind === 'human' ? ' poster-chip--sun' : ''}`}></span>${l.label}</span>`)}
         </figcaption>` : null}
     </figure>`;
 }

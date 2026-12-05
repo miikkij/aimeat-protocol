@@ -11,12 +11,13 @@
  * @structure forgetAccountInGroups
  * @usage const n = await forgetAccountInGroups(storage, nodeId, name, organismIds);
  * @version-history
+ *   v1.0.1 -- 2026-12-05 -- The directory groups are cleaned by forgetInDirectoryGroups, which pages the stored records instead of reading the connection table.
  *   v1.0.0 -- 2026-12-05 -- Initial.
  */
 import type { Storage } from '../../storage/interface.js';
 import { groupsKey, parseState, stateValue } from './groups-state.js';
-import { updateDirectoryGroups } from '../sso/directory-groups.js';
-import { CAS_ATTEMPTS, UNCHANGED } from '../record-cas.js';
+import { forgetInDirectoryGroups } from '../sso/directory-groups.js';
+import { CAS_ATTEMPTS } from '../record-cas.js';
 
 /** How many copies of one organism's groups record are read: one per creator, admin or their agent. */
 const COPIES = 100;
@@ -48,14 +49,5 @@ export async function forgetAccountInGroups(storage: Storage, nodeId: string, na
       if (rec.key === key && await stripCopy(storage, key, rec.ownerGaii, name)) changed++;
     }
   }
-  for (const conn of await storage.listSsoConnections()) {
-    let hit = false;
-    await updateDirectoryGroups(storage, nodeId, conn, groups => {
-      hit = Object.values(groups).some(g => g.members.includes(name));
-      if (!hit) return UNCHANGED;
-      return Object.fromEntries(Object.entries(groups).map(([id, g]) => [id, g.members.includes(name) ? { ...g, members: g.members.filter(m => m !== name) } : g]));
-    });
-    if (hit) changed++;
-  }
-  return changed;
+  return changed + await forgetInDirectoryGroups(storage, nodeId, name);
 }

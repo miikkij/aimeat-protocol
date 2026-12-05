@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description The groups of an organism that follow the groups of an identity provider's directory.
  *   An operator binds an SSO connection to an organism (SsoConnectionRecord.organismId); the
- *   connection's directory pushes its groups through the SCIM endpoint (services/scim-groups.ts),
+ *   connection's directory pushes its groups through the SCIM endpoint (services/sso/scim-groups.ts),
  *   and they are kept per connection (services/sso/directory-groups.ts). This file reads them for the
  *   organism and applies the organism's mode:
  *
@@ -181,7 +181,7 @@ async function tellSuggested(deps: Deps, orgId: string, group: DirectoryGroup): 
 }
 
 /**
- * Called after the connection's directory changed a group (services/scim-groups.ts). Applies the
+ * Called after the connection's directory changed a group (services/sso/scim-groups.ts). Applies the
  * bound organism's mode: `auto` links every unlinked directory group, `suggest` tells the managers of
  * a group that is new. Best effort: a failure here is logged and never refuses the directory's push.
  */

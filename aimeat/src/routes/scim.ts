@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description The SCIM 2.0 door (BR-04): /v1/scim/v2/:id, where an organisation's directory
  *   pushes its people in and out, and its groups (/Groups). SCIMMY + scimmy-routers carry the
- *   protocol; the resource handlers live in services/scim-users.ts and services/scim-groups.ts; THIS
+ *   protocol; the resource handlers live in services/scim-users.ts and services/sso/scim-groups.ts; THIS
  *   file is the authorization boundary.
  *
  *   requireScimConnection() is a credential family of its own and deliberately never touches
@@ -22,7 +22,7 @@
  *   scimRouter(config, storage).
  * @usage app.use(scimRouter(config, storage));
  * @version-history
- *   v1.1.0 — 2026-12-05 — The same gate serves the Group resource (/Groups), declared in services/scim-groups.ts;
+ *   v1.1.0 — 2026-12-05 — The same gate serves the Group resource (/Groups), declared in services/sso/scim-groups.ts;
  *     the Entra PATCH shim runs on group patches as on user patches.
  *   v1.0.0 — 2026-08-24 — Initial (BR-04 phase 3).
  */

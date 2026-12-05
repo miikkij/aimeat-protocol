@@ -27,7 +27,7 @@
  * @usage declareScimResources(); // once, from routes/scim.ts
  * @version-history
  *   2026-12-05 — The list handler applies the request's filter. It answered every managed account for any filter, so a "does this user exist" query matched another person's account when the connection managed several.
- *   2026-12-05 — declareScimResources declares the Group resource too (services/scim-groups.ts); R8
+ *   2026-12-05 — declareScimResources declares the Group resource too (services/sso/scim-groups.ts); R8
  *     no longer holds.
  *   2026-10-29 — Adoption writes the marker `scimadopted:<conn>` on the adopted account: the first
  *     organisation sign-in into it asks its two-step code once (secaudit2026oct26 round 8c,
@@ -53,7 +53,7 @@ import { emailInConnectionDomains } from './sso/connections.js';
 import { adoptedMarkerKey } from './sso/adoption-notice.js';
 import { logger } from '../utils/logger.js';
 import { isOperatorAccount } from '../utils/operator-account.js';
-import { declareScimGroups } from './scim-groups.js';
+import { declareScimGroups } from './sso/scim-groups.js';
 
 /** What every handler receives — resolved by the route's auth middleware, never from the URL. */
 export interface ScimContext {
@@ -234,7 +234,7 @@ let declared = false;
  * Declare the SCIM User and Group resources on SCIMMY's process-wide singleton. Idempotent — SCIMMY
  * is global, so this runs once however many routers mount. /ResourceTypes advertises both. Groups
  * were left out in v1 (R8); since 2026-12-05 a directory pushes its groups too, and an organism the
- * connection is bound to may follow them (services/scim-groups.ts, services/organism/groups-directory.ts).
+ * connection is bound to may follow them (services/sso/scim-groups.ts, services/organism/groups-directory.ts).
  * Entra and Okta still provision users without a group mapping.
  */
 export function declareScimResources(): void {

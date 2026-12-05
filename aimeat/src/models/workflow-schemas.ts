@@ -87,6 +87,7 @@
  *   v1.23.0 — 2026-12-05 — StepDoer and its schema move to workflow-doer.ts (max-file-lines) and a doer may
  *     name a group; a question records its group, a step may wait for reason `group-empty`, and a
  *     workspace workflow names its `owner` (the definition's field and WorkflowScope.owner).
+ *   v1.24.0 — 2026-12-05 — WorkflowStepConsentSchema, the body of a member's decision on a step given to them.
  */
 import { z } from 'zod';
 import { INPUT_LIMITS } from './input-limits.js';
@@ -876,6 +877,12 @@ export const WorkflowHumanAnswerSchema = z.object({
   other: z.string().max(2000).optional(),
 });
 export type WorkflowHumanAnswer = z.infer<typeof WorkflowHumanAnswerSchema>;
+
+/** POST body of a member's decision on a workspace workflow step given to them (services/workflow/team-ops.ts). */
+export const WorkflowStepConsentSchema = z.object({
+  decision: z.enum(['allow', 'decline', 'withdraw']),
+  days: z.number().int().min(1).max(3650).optional(),
+});
 
 /** Workflow id: lowercase slug, used directly in the memory key `workflows.def.<id>`. */
 export const WORKFLOW_ID_RE = /^[a-z0-9][a-z0-9-]{0,98}[a-z0-9]$/;

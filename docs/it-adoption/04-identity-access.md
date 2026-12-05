@@ -1,6 +1,6 @@
 # 04 Identity and access
 
-> Checked against AIMEAT node 4.5.0 (commit 534803518) on 2026-12-05. Maintained with the code: see the README for how.
+> Checked against AIMEAT node 4.5.0 (commit 178980dac) on 2026-12-05. Maintained with the code: see the README for how.
 
 This page answers how people, AI agents and apps sign in to a node, who may get an account, what each role may do, and what happens when a person leaves. It is for the identity and access management owner and the security officer. The setup steps for Entra, SAML and SCIM stay in [Organisation node sign-in](../organisation-node-sign-in.md); this page says what to decide and what the code does.
 
@@ -28,7 +28,7 @@ This page answers how people, AI agents and apps sign in to a node, who may get 
 | Google (OIDC) | Off | `AIMEAT_GOOGLE_OAUTH_ENABLED` and client settings | Whether any Google account may sign in (there is no domain gate). | `aimeat/src/services/oidc-providers.ts` |
 | Casdoor (OIDC) | Off | `AIMEAT_CASDOOR_OAUTH_ENABLED`, `AIMEAT_CASDOOR_LINK_DOMAINS` | Only when the organisation runs Casdoor. | `aimeat/src/services/oidc-providers.ts` |
 | SAML 2.0 | Off | `AIMEAT_SSO_ENABLED`, connections managed at runtime | The IdP, the email domains of each connection. | `aimeat/src/routes/saml-login.ts`, `aimeat/src/services/saml-sp.ts` |
-| SCIM 2.0 provisioning | Off | Same switch; a token per connection | Whether the directory pushes joiners and leavers, and its groups. | `aimeat/src/routes/scim.ts`, `aimeat/src/services/scim-users.ts`, `aimeat/src/services/scim-groups.ts` |
+| SCIM 2.0 provisioning | Off | Same switch; a token per connection | Whether the directory pushes joiners and leavers, and its groups. | `aimeat/src/routes/scim.ts`, `aimeat/src/services/scim-users.ts`, `aimeat/src/services/sso/scim-groups.ts` |
 
 ## Who may get an account: registration modes
 
@@ -77,7 +77,7 @@ This page answers how people, AI agents and apps sign in to a node, who may get 
 ### SCIM 2.0
 
 - One bearer token per SSO connection, shown once; only its SHA-256 hash is stored. The token works only on its own connection's path; a JWT or personal access token on the SCIM endpoint answers 401 (`aimeat/src/routes/scim.ts`).
-- Users and Groups. A directory pushes its groups to `/v1/scim/v2/{connection}/Groups` with the same token and the same fence: a connection reads and writes only its own groups, and a group member counts only when it is an account the connection manages. At most 500 groups per connection and 5000 members per group; a push past either answers 400 `invalidValue`. The groups are kept per connection under the node's own principal, and no person or agent writes them (`aimeat/src/services/scim-groups.ts`, `aimeat/src/services/sso/directory-groups.ts`). Deleting the connection deletes its groups.
+- Users and Groups. A directory pushes its groups to `/v1/scim/v2/{connection}/Groups` with the same token and the same fence: a connection reads and writes only its own groups, and a group member counts only when it is an account the connection manages. At most 500 groups per connection and 5000 members per group; a push past either answers 400 `invalidValue`. The groups are kept per connection under the node's own principal, and no person or agent writes them (`aimeat/src/services/sso/scim-groups.ts`, `aimeat/src/services/sso/directory-groups.ts`). Deleting the connection deletes its groups.
 - Directory groups never grant a role or the operator role. They reach only the organism the connection is bound to: its creator or an admin chooses whether the directory's groups are linked to the organism's groups by hand, suggested one at a time, or all linked at once. A linked group's members are the directory group's members who are active members of the organism now. A group deleted in the directory leaves the linked group without members, and nothing in the organism is deleted. Only the organism's creator and admins see the directory's group names (`aimeat/src/services/organism/groups-directory.ts`).
 - A `filter` on `GET /Users` (for example `userName eq "..."`) answers only the accounts it matches. Until 2026-12-05 it answered every account the connection manages, so a directory's "does this user exist" check could match another account (`aimeat/src/services/scim-users.ts`).
 - A connection reads and writes only the accounts it manages (`managedBy`). It adopts an existing account only when that account's locally verified email is in the connection's domains (`aimeat/src/services/scim-users.ts`).

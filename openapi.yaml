@@ -54108,7 +54108,7 @@ paths:
           content:
             application/scim+json:
               schema: { type: object }
-        '400': { description: invalidValue — no displayName, or a limit of this node was met }
+        '400': { description: "invalidValue — no displayName, or a limit of this node was met" }
         '409': { description: uniqueness — the group already exists for this connection }
 
   /v1/admin/sso/connections:
@@ -59076,7 +59076,7 @@ paths:
   /v1/organisms/{id}/groups/{groupId}:
     parameters:
       - { name: id, in: path, required: true, schema: { type: string }, description: Organism ID }
-      - { name: groupId, in: path, required: true, schema: { type: string, pattern: '^[a-z0-9][a-z0-9-]{0,59}$' }, description: The group's id, a lowercase slug }
+      - { name: groupId, in: path, required: true, schema: { type: string, pattern: '^[a-z0-9][a-z0-9-]{0,59}$' }, description: "The group's id, a lowercase slug" }
     put:
       x-aimeat-scope: { word: 'organism:write', enforcedIn: '4.3.1' }
       operationId: saveOrganismGroup

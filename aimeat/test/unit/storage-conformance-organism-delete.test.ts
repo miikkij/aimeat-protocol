@@ -20,12 +20,14 @@
  *       organism's other workspace;
  *     - deleteWorkspaceRowsOf(org) with no workspace removes every workspace's rows of that organism;
  *     - unlinkSsoConnectionsOfOrganism(org) clears the organism on the SSO connections that name it,
- *       keeps the connections, and leaves another organism's connection and an unlinked one alone.
+ *       keeps the connections, and leaves another organism's connection and an unlinked one alone;
+ *     - listSsoConnectionsOfOrganism(org) answers that organism's connections and no other.
  *
  *   Runs SQLite always and Postgres when DATABASE_URL is set (AIMEAT_CONFORMANCE_REQUIRE_POSTGRES=true
  *   makes a missing DATABASE_URL a failure).
  * @usage cd aimeat && pnpm exec vitest run test/unit/storage-conformance-organism-delete.test.ts
  * @version-history
+ *   v1.2.0 — 2026-12-05 — listSsoConnectionsOfOrganism, on both providers.
  *   v1.1.0 — 2026-11-11 — The SSO unlink of an organism delete, on both providers.
  *   v1.0.0 — 2026-11-11 — Initial.
  */
@@ -237,5 +239,20 @@ describe.each([['sqlite'], ['postgres-kysely']])('organism and workspace delete 
     expect((await storage.getSsoConnection(unlinked))?.organismId ?? null).toBeNull();
     // A second call finds nothing left to change.
     expect(await storage.unlinkSsoConnectionsOfOrganism(gone)).toBe(0);
+  });
+
+  it('listSsoConnectionsOfOrganism answers that organism\'s connections, oldest first, and no other', async () => {
+    if (!p()) return;
+    const { storage } = p()!;
+    const org = await makeOrganism(storage);
+    const other = await makeOrganism(storage);
+    const first = await seedSso(storage, org);
+    const second = await seedSso(storage, org);
+    await seedSso(storage, other);
+    await seedSso(storage, null);
+
+    const ids = (await storage.listSsoConnectionsOfOrganism(org)).map(c => c.id);
+    expect(ids.sort()).toEqual([first, second].sort());
+    expect(await storage.listSsoConnectionsOfOrganism(`org-${randomUUID()}`)).toEqual([]);
   });
 });

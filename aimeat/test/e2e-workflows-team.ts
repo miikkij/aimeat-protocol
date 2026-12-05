@@ -34,31 +34,13 @@
 import { registerOwner } from './helpers/owner-login.js';
 import { makeAgent, openSession, callTool } from './helpers/mcp-session.js';
 import { startFakeAiProvider, chatJson } from './helpers/fake-ai-provider.js';
+import { BASE, assert, expectRefusal, finish, json, test } from './helpers/harness.js';
 
-const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const STAMP = Date.now().toString(36).slice(-6);
 
-let passed = 0;
-let failed = 0;
-async function test(name: string, fn: () => Promise<void>): Promise<void> {
-    try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-    catch (err) { failed++; console.error(`  ❌ ${name}: ${(err as Error).message}`); }
-}
-function assert(cond: unknown, msg: string): asserts cond { if (!cond) throw new Error(msg); }
 const short = (v: unknown): string => String(JSON.stringify(v) ?? v).slice(0, 2500);
 const bearer = (t: string): Record<string, string> => ({ Authorization: `Bearer ${t}` });
 const sleep = (ms: number) => new Promise<void>(r => setTimeout(r, ms));
-
-async function json(path: string, opts: RequestInit = {}): Promise<{ status: number; body: any }> {
-    for (let attempt = 0; attempt < 6; attempt++) {
-        const res = await fetch(`${BASE}${path}`, { ...opts, headers: { 'Content-Type': 'application/json', ...opts.headers } });
-        const ct = res.headers.get('content-type') ?? '';
-        const body = res.status === 204 ? null : ct.includes('json') ? await res.json() : { _raw: await res.text() };
-        if (res.status === 429) { await sleep(2000); continue; }
-        return { status: res.status, body };
-    }
-    throw new Error(`rate limited: ${path}`);
-}
 
 interface Who { name: string; token: string }
 let A: Who = { name: '', token: '' };   // creates the organism and the workspace: a manager
@@ -511,7 +493,7 @@ await test('an ai step is paid by the member it names: the model call goes out o
 console.log('\n=== The chat path: a member\'s agent reaches the workspace workflow over the node MCP ===\n');
 
 await test('a member\'s agent reads the workspace workflow, lists its owner\'s consents, and is refused a publish', async () => {
-    const agent = await makeAgent(BASE, B, ['workflow:read', 'workflow:write']);
+    const agent = await makeAgent(BASE, B, ['workflow:read', 'workflow:write', 'ai:use']);
     const s = await openSession(BASE, agent.token, 'e2e-workflows-team');
     const where = { organism_id: orgId, ws };
     // One workflow with organism_id and ws: the installed definition, who does each step, and the member's standing.
@@ -534,6 +516,11 @@ await test('a member\'s agent reads the workspace workflow, lists its owner\'s c
         .map((c: any) => `${c.workflow}/${c.step}:${c.kind}:${c.state}`).sort();
     assert(short(states) === short(['lasku/lue:agent:declined', 'tiliointi/ehdota:ai:allowed']), `the owner's consents: ${short(states)}`);
     assert(mine.data.count === mine.data.consents.length, `count ${mine.data.count} against ${mine.data.consents.length} entries`);
+    // The agent allows the ai step it holds ai:use for, and is refused the agent step, which spends work:request.
+    const ai = await callTool(s, 'aimeat_workflow_consent_set', { id: 'tiliointi', step_id: 'ehdota', decision: 'allow', ...where });
+    assert(ai.isError === false && ai.data.state === 'allowed', `the agent's allow of the ai step: ${ai.text}`);
+    const work = await callTool(s, 'aimeat_workflow_consent_set', { id: 'lasku', step_id: 'lue', decision: 'allow', ...where });
+    assert(work.isError === true && work.text.startsWith('SCOPE_DENIED: '), `the agent allowed an agent step without work:request: ${work.text}`);
     // A member is no manager of the workspace, so the publish is refused with the service's own code.
     const pub = await callTool(s, 'aimeat_workflow_publish', { id: 'toinen', ...where });
     assert(pub.isError === true && pub.offered === true && pub.text.startsWith('MANAGER_REQUIRED: '), `the member's agent published: ${pub.text}`);
@@ -674,7 +661,7 @@ await test('a question put to a group reaches each member of it, the first answe
     const first = await post(E, `/v1/workflows/maksu/runs/${rid}/steps/tarkista/answer?${q2()}`, { picks: ['yes'] });
     assert(first.status === 200, `the first answer ${first.status}: ${short(first.body)}`);
     const second = await post(D, `/v1/workflows/maksu/runs/${rid}/steps/tarkista/answer?${q2()}`, { picks: ['no'] });
-    assert(second.status !== 200, `a second answer was taken: ${second.status} ${short(second.body)}`);
+    expectRefusal(second, 409, 'WORKFLOW_STEP_NOT_WAITING');
     const ended = await until(async () => { const r = await runOf2(A, 'maksu', rid); return r && { status: r.status, steps: r.steps, events: r.events }; },
         r => r?.status === 'done', 'the run did not end done');
     assert(ended.steps.tarkista.human.answer.pick === 'yes', `the deciding answer: ${short(ended.steps.tarkista.human.answer)}`);
@@ -767,10 +754,17 @@ await test('the chat path: an admin\'s agent lists the groups and saves one; a m
     assert(bad.isError === true && bad.text.startsWith('NOT_MEMBER: '), `a non-member through the agent: ${bad.text}`);
     const del = await callTool(s, 'aimeat_organism_group_delete', { organism_id: org2, group_id: 'hyvaksyjat' });
     assert(del.isError === false && del.data.deleted === 'hyvaksyjat', `the agent's delete: ${del.text}`);
+    // The directory settings: manual is kept with no directory bound; suggest needs one.
+    const manual = await callTool(s, 'aimeat_organism_groups_settings', { organism_id: org2, directory_mode: 'manual' });
+    assert(manual.isError === false, `the agent's manual mode: ${manual.text}`);
+    const suggest = await callTool(s, 'aimeat_organism_groups_settings', { organism_id: org2, directory_mode: 'suggest' });
+    assert(suggest.isError === true && suggest.text.startsWith('NO_DIRECTORY: '), `suggest with no directory: ${suggest.text}`);
     const memberAgent = await makeAgent(BASE, D, ['organism:read', 'organism:write']);
     const ms = await openSession(BASE, memberAgent.token, 'e2e-workflows-team-groups-m');
     const refused = await callTool(ms, 'aimeat_organism_group_save', { organism_id: org2, group_id: 'oma', name: 'Mine', members: [D.name] });
     assert(refused.isError === true && refused.text.startsWith('ACCESS_DENIED: '), `a member's agent saved a group: ${refused.text}`);
+    const settings = await callTool(ms, 'aimeat_organism_groups_settings', { organism_id: org2, directory_mode: 'manual' });
+    assert(settings.isError === true && settings.text.startsWith('ACCESS_DENIED: '), `a member's agent changed the directory settings: ${settings.text}`);
 });
 
 console.log('\n=== A deleted workspace or organism takes its workflows with it (the workspaces are gone after this) ===\n');
@@ -806,5 +800,4 @@ await test('the creator deletes the organism: the workflows of its workspaces go
     assert(listed.length === 0, `the index still names the organism's workspace: ${short(listed)}`);
 });
 
-console.log(`\n${passed} passed, ${failed} failed, ${passed + failed} total\n`);
-process.exit(failed > 0 ? 1 : 0);
+finish();
