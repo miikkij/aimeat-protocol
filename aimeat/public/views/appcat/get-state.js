@@ -27,6 +27,7 @@
  *   · categoryOf · appsOf · appSummary · signOf · pictureOf(e, n) · priceShort(p) · priceLong(p) · stateWord(e) · answerKey · questionTitle
  * @usage const get = useGetApps({ active: view === 'get', me: cat.me, say: notice });
  * @version-history
+ *   2026-12-05 -- The install asks first (askInstall, confirmInstall, cancelInstall; get-page.js InstallDialog).
  *   2026-12-05 -- This AIMEAT's own packages (source "here") install without a pull; buy (a package on
  *     sale to accounts here, on the card page or with test money, and the return from the card page),
  *     grantApps (`grant_apps` at install), saleShort and sourceWord; a repository refusal is
@@ -302,6 +303,15 @@ export function useGetApps({ active, me, say }) {
     } catch (err) { if (!askChoice(err, e, 'install')) fail(err); } finally { setBusy(null); }
   };
 
+  // The install asks first in its own dialog (get-page.js InstallDialog): what it makes and where, what
+  // it brings first, what the apps get, and that it can be removed, so the press is a decision and not
+  // a leap (Jouni, 2026-12-05). `confirming` is the group whose dialog is open. A second press after
+  // the install's questions were shown was confirmed already, so it installs.
+  const [confirming, setConfirming] = useState(null);
+  const askInstall = (e) => { if (asks[e.group_id]) install(e); else setConfirming(e.group_id); };
+  const cancelInstall = () => setConfirming(null);
+  const confirmInstall = (e) => { setConfirming(null); install(e); };
+
   // The update asks first in its own dialog (get-page.js UpdateDialog): which version the reader has,
   // which one is out and what changed, each on its own line, so the press is a decision and not a
   // guess (Jouni's reviews, 4.12.2026). `asking` is the group whose dialog is open.
@@ -400,8 +410,8 @@ export function useGetApps({ active, me, say }) {
   };
 
   return {
-    read, busy, asks, answers, query, category, asking, choosing, grantApps, sheets,
-    refresh, install, update, cancelUpdate, confirmUpdate, setAutoUpdate, setQuery, choose, cancelChoice, confirmChoice, buy, loadSheet,
+    read, busy, asks, answers, query, category, asking, choosing, grantApps, sheets, confirming,
+    refresh, install, askInstall, cancelInstall, confirmInstall, update, cancelUpdate, confirmUpdate, setAutoUpdate, setQuery, choose, cancelChoice, confirmChoice, buy, loadSheet,
     setGrantApps: (group, on) => setGrantApps((m) => ({ ...m, [group]: on })),
     setCategory: (c) => setCategoryState((cur) => (cur === c ? '' : c)),
     setAnswer: (group, q, value) => setAnswers((m) => ({ ...m, [group]: { ...(m[group] || {}), [answerKey(q)]: value } })),

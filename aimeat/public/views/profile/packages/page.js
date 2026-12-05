@@ -99,6 +99,15 @@ const newerOf = (ctx, i) => {
   const source = ctx.offerByGroup[i.packageGroupId] || ctx.ownByGroup[i.packageGroupId] || ctx.pulledByGroup?.[i.packageGroupId] || null;
   return !!(source?.version && source.version !== i.packageVersion);
 };
+/**
+ * The head's description with "Get apps" as a link in its words, where a person reads first (Jouni,
+ * 2026-12-05); the red button stays too. The locale writes `{link}` where the link stands.
+ */
+function descWithLink(key) {
+  const [before, after = ''] = x(key).split('{link}');
+  return html`${before}<${Action} tone="link" href="/v1/appcat?view=get">${x('descLink')}<//>${after}`;
+}
+
 /** Stable sort by a rank: within a rank the order the node gave stays. */
 const byRank = (list, rank) => list.map((v, i) => [v, i]).sort((a, b) => (rank(a[0]) - rank(b[0])) || (a[1] - b[1])).map(([v]) => v);
 
@@ -147,7 +156,7 @@ export function renderPage(ctx) {
 
   return html`
     <${SettingsPage} name="packages" crumb=${crumb()} title=${t('profile.tabs.packages')} sub=${x('titleSub')} help="concept.package"
-      desc=${none ? x('descEmpty') : x('desc')} actions=${actions} strip=${strip}
+      desc=${descWithLink(none ? 'descEmpty' : 'desc')} descText=${x(none ? 'descEmpty' : 'desc', { link: x('descLink') })} actions=${actions} strip=${strip}
       start=${html`<${PageStart} id="packages" done=${d ? instances.length > 0 : null} action=${{ href: '/v1/appcat?view=get' }} />`}
       railTitle=${x('railTitle')} sections=${shown} pagesLabel=${x('pages')} pages=${pageLinks()}
       after=${after}>

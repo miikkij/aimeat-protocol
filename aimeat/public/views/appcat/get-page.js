@@ -22,6 +22,8 @@
  * @structure GetAppPage({ get, e, loading, refusal, entries, entry, host, onOpen })
  * @usage html`<${GetAppPage} get=${get} e=${e} entries=${entries} entry=${id} host=${host} onOpen=${openEntry} />`
  * @version-history
+ *   2026-12-05 -- InstallDialog: the install asks first what it makes and where, what it brings first,
+ *     what the apps get, which agents wait, and that it can be removed (Jouni, 2026-12-05).
  *   2026-12-05 -- New packages are got only here (the Packages page redesign): one of this AIMEAT's own
  *     installs directly, one on sale to accounts here is bought (Buy, test money where the node runs it),
  *     someone else's apps can be given their permissions at install, "what it needs" names the packages
@@ -59,7 +61,7 @@ import { List, Row, Name, Desc, Doors, Lead } from '/components/List.js';
 import { getLocale, t } from '/js/i18n.js';
 import { x as ax } from '/views/appcat/i18n.js';
 import { useDetailRail } from '/views/appcat/detail-rail.js';
-import { x, categoryWord } from '/views/profile/packages/frame.js';
+import { x, categoryWord, partWord, partTab } from '/views/profile/packages/frame.js';
 import { partList } from '/views/profile/packages/rows.js';
 import { pick, nameOf, summaryOf, categoryOf, pictureOf, priceLong, stateWord, offerShort, heldWord, updatesWord, appsOf, appSummary, signOf,
   versionWhen, hostOf, isInstalled, answerKey, questionTitle, sourceWord } from '/views/appcat/get-state.js';
@@ -82,6 +84,8 @@ function languageWord(tag) {
 /** A language tag as the catalogue takes it (package-catalog.ts LANG_TAG): "fi", "en", "pt-BR". */
 const LANG_TAG = /^[a-z]{2,3}(-[A-Z][a-z]{3})?(-([A-Z]{2}|\d{3}))?$/;
 const DOM_ID = (id) => 'get-sec-' + id;
+/** Whether an entry carries an app, whether or not its maker described it (appsOf needs the description). */
+const hasApps = (e) => (e.parts ?? []).some((p) => p.type === 'app');
 
 /**
  * The actions, in their order: the main one (Install, Update, Buy, the person's apps, or the install of
@@ -96,12 +100,12 @@ function actions(get, e, onView) {
   const toBuy = !!e.account_sale && !e.account_sale.owned;
   const main = isInstalled(e) && s.update_available
     ? html`<${Loud} large disabled=${!!get.busy} onClick=${() => get.update(e)}>${busy ? x('cat.updating') : x('cat.update')}<//>`
-    : isInstalled(e) ? (appsOf(e).length
+    : isInstalled(e) ? (hasApps(e)
       ? html`<${Loud} large onClick=${() => { onView?.('library'); }}>${x('cat.toYourApps')}<//>`
       : html`<${Loud} large href="/v1/profile?tab=packages">${x('cat.toInstall')}<//>`)
     : toBuy ? html`<${Loud} large disabled=${!!get.busy || !e.account_sale.buyable} onClick=${() => get.buy(e)}>${busy ? x('cat.buying') : x('cat.buyFor', { price: offerShort(e) })}<//>`
     : e.price ? html`<${Loud} large disabled title=${x('cat.buyLater')}>${x('cat.buy')}<//>`
-    : html`<${Loud} large disabled=${!!get.busy} onClick=${() => get.install(e)}>${busy ? x('installing') : x('install')}<//>`;
+    : html`<${Loud} large disabled=${!!get.busy} onClick=${() => get.askInstall(e)}>${busy ? x('installing') : x('install')}<//>`;
   // `apart`: the row stands off the picture's caption above it and the line under it.
   return html`
     <${Actions} apart>
@@ -111,7 +115,7 @@ function actions(get, e, onView) {
     <//>
     ${e.price && !toBuy ? html`<${Note} kind="quiet">${x('cat.buyLater')}<//>` : null}
     ${demo ? html`<${Note} kind="quiet">${x('cat.trySub', { host: hostOf(demo) })}<//>` : null}
-    ${!isInstalled(e) && !toBuy && appsOf(e).length ? approval(get, e) : null}`;
+    ${!isInstalled(e) && !toBuy && hasApps(e) ? approval(get, e) : null}`;
 }
 
 /**
@@ -193,6 +197,34 @@ function choiceDialog(get, e, entries) {
   };
   return html`<${ChoiceDialog} name=${nameOf(e)} kind=${c.kind} choices=${c.choices} picked=${c.picked} depName=${depName}
     onChoose=${(g, v) => get.choose(g, v)} onCancel=${() => get.cancelChoice()} onConfirm=${() => get.confirmChoice(e)} />`;
+}
+
+/**
+ * The question before an install (Jouni, 2026-12-05): what it makes for the person and on which page,
+ * the packages it brings first, what its apps get, the agents that wait for approval, and that it can
+ * be removed. Cancel or Install.
+ */
+function InstallDialog({ get, e, entries }) {
+  const name = nameOf(e);
+  const nameOfGroup = (g) => { const o = entries.find((it) => it.group_id === g || it.state?.local_group_id === g); return o ? nameOf(o) : String(g).split('::')[0]; };
+  const lines = (items) => html`${items.map((s, i) => html`<div key=${i}>${s}</div>`)}`;
+  const parts = (e.parts ?? []).map((p) => `${partWord(p.type)}: ${p.app?.name || p.label || p.id} · ${x('partOn.' + partTab(p.type))}`);
+  const first = (e.uses ?? []).filter((g) => { const o = entries.find((it) => it.group_id === g || it.state?.local_group_id === g); return !o || !isInstalled(o); });
+  const agents = get.sheets?.[e.group_id]?.agents ?? [];
+  const footer = html`
+    <${Action} soft onClick=${() => get.cancelInstall()}>${t('common.cancel')}<//>
+    <${Loud} control onClick=${() => get.confirmInstall(e)}>${x('install')}<//>`;
+  return html`<${Modal} open size="sm" title=${x('cat.ins.title', { name })} onClose=${() => get.cancelInstall()} footer=${footer}>
+    <${Facts} rows=${[
+      (e.includes ?? []).length
+        ? { k: x('cat.ins.setK'), v: lines(e.includes.map(nameOfGroup)), sub: x('cat.ins.setSub') }
+        : parts.length && { k: x('cat.ins.partsK'), v: lines(parts), sub: x('cat.ins.partsSub') },
+      first.length && { k: x('cat.ins.firstK'), v: lines(first.map(nameOfGroup)), sub: x('cat.ins.firstSub') },
+      hasApps(e) && { k: x('cat.ins.permsK'), v: get.grantApps[e.group_id] ? x('cat.ins.permsNow') : x('cat.ins.permsLater') },
+      agents.length && { k: x('cat.ins.agentsK'), v: lines(agents.map((a) => a.name)), sub: x('cat.ins.agentsSub') },
+    ]} />
+    <${Note} kind="quiet">${x('cat.ins.undo')}<//>
+  <//>`;
 }
 
 /** The questions an install asks, as fields; what is typed goes with the next press as `config`. */
@@ -354,6 +386,7 @@ export function GetAppPage({ get, e, loading, refusal, entries, entry, host, onO
     ${actions(get, e, (v) => { onOpen(null); onView?.(v); })}
     ${asks(get, e)}
     ${get.asking === e.group_id ? html`<${UpdateDialog} get=${get} e=${e} />` : null}
+    ${get.confirming === e.group_id ? html`<${InstallDialog} get=${get} e=${e} entries=${entries} />` : null}
     ${get.choosing?.group === e.group_id ? choiceDialog(get, e, entries) : null}
     ${railFold([railData])}
     ${sections.map((s, i) => (s.fold

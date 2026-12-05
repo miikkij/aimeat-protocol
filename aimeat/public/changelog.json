@@ -4,6 +4,22 @@
     {
       "date": "2026-12-05",
       "kind": "feature",
+      "id": "2026-12-05-new-packages-come-from-get-apps",
+      "highlight": false,
+      "audience": ["user"],
+      "title": { "en": "New packages come from Get apps", "fi": "Uudet paketit hankitaan Hanki sovelluksia -sivulta" },
+      "body": {
+        "en": "The Packages page shows what you installed and your own packages, with the ones to update first and an Update button on their row. Get apps also lists this AIMEAT's own packages, and before an install it says what will be made and where.",
+        "fi": "Paketit-sivu näyttää asentamasi ja omat pakettisi, ja päivitettävät ovat ensimmäisinä Päivitä-painikkeen kanssa. Hanki sovelluksia näyttää myös tämän AIMEATin omat paketit ja kertoo ennen asennusta, mitä syntyy ja mihin."
+      },
+      "summary": {
+        "en": "Get apps lists this AIMEAT's packages too; the Packages page shows your installs and updates first.",
+        "fi": "Hanki sovelluksia näyttää myös tämän AIMEATin paketit, ja Paketit-sivulla päivitykset ovat ensin."
+      }
+    },
+    {
+      "date": "2026-12-05",
+      "kind": "feature",
       "id": "2026-12-05-get-apps-asks-which-install-an-app-works-with",
       "highlight": false,
       "audience": ["user"],

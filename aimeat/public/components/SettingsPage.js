@@ -24,7 +24,8 @@
  *   - name: the page's short name as its sheet knows it ('skills' gives the root .og-skills, which
  *     css/views/skills-poster.css keys its rules on). It goes when the page's sheet goes.
  *   - crumb: the steps (see Crumb.js).
- *   - label, title, sub, marks, desc, actions: the head (see PageHead.js).
+ *   - label, title, sub, marks, desc, actions: the head (see PageHead.js). A `desc` that holds a link
+ *     (not a plain string) gives `descText`, its words as text, for the page start's explain prompt.
  *   - strip: the figure strip under the head (a slot: the FigureStrip component).
  *   - sections: the page's sections for the rail, [{ id, num, label, count, open }]; railTitle
  *     names that group and the rail; back ({ label, onClick }) stands first in it; railItems are
@@ -49,6 +50,8 @@
  *          strip=${strip} railTitle=${x('railTitle')} sections=${sections} pagesLabel=${x('pages')} pages=${pages}
  *          after=${html`<${ctx.ConfirmUI} />`}>…the sections…<//>`
  * @version-history
+ *   v1.9.0 — 2026-12-05 — `descText`: the words of a description that holds a link, for the page
+ *     start's explain prompt (the Packages page's link to Get apps). Additive: nothing else changes.
  *   v1.8.0 — 2026-11-27 — `desk`: the head of a page whose work area takes the screen is one row. The
  *     messenger's head and closed start took 262 px of a 767 px window, and an open conversation
  *     showed 156 px of messages.
@@ -119,7 +122,7 @@ export function railFold(rails) {
 }
 
 export function SettingsPage(props) {
-  const { name, page, crumb, label, title, sub, marks, desc, actions, strip, rail, side, aside, after, asKey, help, start, desk, children } = props;
+  const { name, page, crumb, label, title, sub, marks, desc, descText, actions, strip, rail, side, aside, after, asKey, help, start, desk, children } = props;
   // desk: a page whose work area takes the screen (the messenger). The head is one row (the title
   // with its figures, the actions, the start's word), so the work area under it gets the window.
   if (desk) {
@@ -128,7 +131,7 @@ export function SettingsPage(props) {
         <div class="settings-page-head settings-page-head--desk">
           ${crumb ? html`<${Crumb} steps=${crumb} />` : null}
           <${PageHead} title=${title} sub=${sub} marks=${marks} desc=${desc} actions=${actions} page=${page} help=${help} />
-          ${start ? html`<${PageInfo.Provider} value=${{ title, desc, help }}>${start}<//>` : null}
+          ${start ? html`<${PageInfo.Provider} value=${{ title, desc: descText ?? desc, help }}>${start}<//>` : null}
         </div>
         ${strip}
         ${children}
@@ -148,7 +151,7 @@ export function SettingsPage(props) {
       ${/* The figures stand before the page's start on every page: a page says where things stand
             first, and how to begin after that. */''}
       ${strip}
-      ${start ? html`<${PageInfo.Provider} value=${{ title, desc, help }}>${start}<//>` : null}
+      ${start ? html`<${PageInfo.Provider} value=${{ title, desc: descText ?? desc, help }}>${start}<//>` : null}
       ${!side && rails.length ? railFold(rails) : null}
       ${column ? html`
         <div class="og-grid">
