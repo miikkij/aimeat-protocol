@@ -3666,7 +3666,8 @@
           "organism_import": "organismin tuonti",
           "app_backup": "sovelluksen varmuuskopio",
           "full_identity_move": "päivitys käynnistyksessä",
-          "workspace_schema_relock": "työtilojen lukitusten tarkistus käynnistyksessä"
+          "workspace_schema_relock": "työtilojen lukitusten tarkistus käynnistyksessä",
+          "lost_workspace_check": "tarkistus: työtilat, joita kukaan ei saa auki"
         },
         "kept": "{size} säilytetty",
         "notKept": "ei säilytetty, liian suuri",

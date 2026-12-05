@@ -3621,7 +3621,8 @@
           "organism_import": "organism import",
           "app_backup": "app backup",
           "full_identity_move": "update at start",
-          "workspace_schema_relock": "check of workspace locks at start"
+          "workspace_schema_relock": "check of workspace locks at start",
+          "lost_workspace_check": "check for workspaces that nobody can open"
         },
         "kept": "{size} kept",
         "notKept": "not kept, too large",

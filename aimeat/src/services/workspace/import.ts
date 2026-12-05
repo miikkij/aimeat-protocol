@@ -17,6 +17,9 @@
  * @structure importWorkspace(storage, config, { orgId, importerGaii, importerOwner, caller, zip }) -> result
  * @usage import { importWorkspace } from './import.js';
  * @version-history
+ *   2026-12-05 -- A restored workspace is held by the organism's own namespace, as a new one is: its
+ *     schema locks, manifest, readme, config, sections, sources and registry entry. The importer is
+ *     named as its creator (services/organism/own-namespace.ts).
  *   2026-11-21 -- A restored published document and every restored row get their content risk marks at
  *     the intake point (content/risk-intake.ts).
  *   2026-10-20 -- The restore applies the write rules the archive's values would otherwise skip
@@ -48,6 +51,7 @@ import { writeStorageFile } from '../stored-files/write.js';
 import { memoryTarget } from '../classification/label-rows.js';
 import { fileTarget } from '../classification/labels.js';
 import { setWorkspaceShareOp } from './share.js';
+import { organismNamespace } from '../organism/own-namespace.js';
 import { contentRiskAfterWrite, contentRiskTextOf } from '../content/risk-intake.js';
 import {
   importCallerContext, outsideWorkspaceRoot, restoredLevel,
@@ -135,13 +139,20 @@ export async function restoreWorkspace(
   // (feature-list audit #68). A bundle made before 2026-10-15 carries no `rows`.
   const rowPlan = await prepareRowRestore({ storage, config }, { orgId, ws: newWs, manifest: data.manifest, rows: data.rows, importerIdentity: importerGaii });
 
-  const writeMem = async (key: string, value: unknown, visibility: StoredVisibility = 'private') => {
-    const prev = await storage.getMemory(importerGaii, key);
+  // THE ORGANISM HOLDS THE RESTORED WORKSPACE, as it holds a new one (services/workspace/provision.ts):
+  // the schema locks, the meta records and the registry entry are stored under `organism:<id>`, so
+  // no account's erasure takes the workspace away. The content is the importer's writing, held by the
+  // importer like any member's, and it moves to the organism when the importer's account goes.
+  const holder = organismNamespace(orgId);
+  const writeAs = async (owner: string, key: string, value: unknown, visibility: StoredVisibility) => {
+    const prev = await storage.getMemory(owner, key);
     await storage.setMemory({
-      key, ownerGaii: importerGaii, value, visibility, tags: [], ttlHours: null,
+      key, ownerGaii: owner, value, visibility, tags: [], ttlHours: null,
       version: prev ? prev.version + 1 : 1, createdAt: prev?.createdAt ?? now, updatedAt: now,
     });
   };
+  const writeMem = (key: string, value: unknown, visibility: StoredVisibility = 'private') => writeAs(importerGaii, key, value, visibility);
+  const writeMeta = (key: string, value: unknown) => writeAs(holder, key, value, 'private');
 
   // 1) Re-lock the schemas.
   let schemas = 0;
@@ -149,7 +160,7 @@ export async function restoreWorkspace(
     if (!sc || !sc.schema) continue;
     await storage.setSchema({
       keyPattern: `${newRoot}.${ns}`, applyTo: 'prefix', schemaJson: sc.schema as Record<string, unknown>,
-      schemaMode: (sc.mode === 'open' ? 'open' : 'strict'), lockedBy: importerGaii, setAt: now, updatedAt: now,
+      schemaMode: (sc.mode === 'open' ? 'open' : 'strict'), lockedBy: holder, setAt: now, updatedAt: now,
     });
     schemas++;
   }
@@ -196,11 +207,11 @@ export async function restoreWorkspace(
 
   // 3) Manifest (id → target org), readme, config, sections, sources. All private: these are the
   // workspace's own meta records, and who reads the workspace is decided by its access rules.
-  await writeMem(`${newRoot}.meta.manifest`, { ...(data.manifest as Record<string, unknown>), id: orgId });
-  if (data.readme != null) await writeMem(`${newRoot}.meta.readme`, data.readme);
-  if (data.config != null) await writeMem(`${newRoot}.meta.config`, data.config);
-  for (const [type, secs] of Object.entries(data.sections || {})) await writeMem(`${newRoot}.meta.sections.${type}`, secs);
-  if (data.sources != null) await writeMem(`${newRoot}.meta.sources`, data.sources);
+  await writeMeta(`${newRoot}.meta.manifest`, { ...(data.manifest as Record<string, unknown>), id: orgId });
+  if (data.readme != null) await writeMeta(`${newRoot}.meta.readme`, data.readme);
+  if (data.config != null) await writeMeta(`${newRoot}.meta.config`, data.config);
+  for (const [type, secs] of Object.entries(data.sections || {})) await writeMeta(`${newRoot}.meta.sections.${type}`, secs);
+  if (data.sources != null) await writeMeta(`${newRoot}.meta.sources`, data.sources);
 
   // 4) Objects (records + documents) — preserve ids, rewrite image URLs in markdown.
   // A record in a space the bundle's own manifest does not declare is not written: the refusal every
@@ -245,12 +256,13 @@ export async function restoreWorkspace(
     contentRiskAfterWrite({ storage, config }, { kind: 'row', org: orgId, ws: newWs, space: r.namespace, id: r.rowId }, { point: 'intake', text: contentRiskTextOf(r.body) });
   }
 
-  // 5) Register the new workspace under the importer, on the registry's version: a workspace created
-  // or imported in the same organism meanwhile stays in the list.
+  // 5) Register the new workspace under the organism, naming the importer as its creator, on the
+  // registry's version: a workspace created or imported in the same organism meanwhile stays in the list.
   const regKey = `organism.${orgId}.meta.workspaces`;
   const entry = { id: newWs, name: data.name || newWs, createdAt: now, createdBy: importerOwner };
-  await updateRecord(storage, importerGaii, regKey, registryOf,
-    (reg) => ({ workspaces: [...reg.workspaces, entry] }), { tag: 'workspaces', tags: [], visibility: 'private' });
+  await updateRecord(storage, holder, regKey, registryOf,
+    (reg) => ({ workspaces: [...reg.workspaces, entry] }),
+    { tag: 'workspaces', tags: (prev) => prev?.tags ?? [], visibility: (prev) => prev?.visibility ?? 'private' });
 
   // 6) The share, now that the workspace is registered. Through its own service, so the label cap and
   // the publish gate decide what an archive may open here.

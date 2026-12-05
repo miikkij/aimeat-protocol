@@ -190,7 +190,8 @@ export async function reportLostWorkspaces(deps: Deps, source: 'boot' | 'operato
     code: 'WORKSPACE_MANIFEST_LOST',
     actorGhii: `system@${config.nodeId}`,
     actorName: 'node',
-    source,
+    // The Security page has a word for each source (`incidents.source.<source>`).
+    source: source === 'boot' ? 'boot' : 'lost_workspace_check',
     detail: `${fresh.length} workspace(s) hold records and have no manifest, so no member can open them. Until 2026-12-05 an account erasure deleted `
       + 'the manifest of every workspace the erased person had made. Nothing was changed. "rebuild" writes a manifest that declares the spaces the '
       + 'records themselves show, held by the shared place; the name, the description, each space\'s rules and every member\'s role were lost, so after a '

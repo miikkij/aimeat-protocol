@@ -2761,7 +2761,8 @@
           "organism_import": "importación de organismo",
           "app_backup": "copia de seguridad de una app",
           "full_identity_move": "actualización al iniciar",
-          "workspace_schema_relock": "revisión de los bloqueos de los espacios de trabajo al iniciar"
+          "workspace_schema_relock": "revisión de los bloqueos de los espacios de trabajo al iniciar",
+          "lost_workspace_check": "revisión de espacios de trabajo que nadie puede abrir"
         },
         "kept": "{size} guardados",
         "notKept": "no guardado, demasiado grande",

@@ -343,6 +343,28 @@ await test('16. a new workspace is held by the place: its maker holds no row of 
   assert(after.status === 200 && after.body.data.manifest && noteIds(after) === 'first,second', `ivan still opens it: ${after.status} "${noteIds(after)}"`);
 });
 
+await test('16b. a workspace restored from a backup is held by the place too, and stays when its importer is erased', async () => {
+  const nils = await registerOwner(BASE, `nils${stamp}`);
+  await join(org2, nils);
+  const src = await makeWorkspace(org2, nils, 'Charts');
+  await mustWriteDoc(org2, src, nils, 'chart-one', 'The first chart.');
+  const zip = await fetch(`${BASE}/v1/organisms/${org2}/workspace/export?ws=${src}`, { headers: { Authorization: `Bearer ${nils.token}` } });
+  assert(zip.status === 200, `export ${zip.status}`);
+  const res = await fetch(`${BASE}/v1/organisms/${org2}/workspace/import`, { method: 'POST', headers: { Authorization: `Bearer ${nils.token}`, 'Content-Type': 'application/zip' }, body: Buffer.from(await zip.arrayBuffer()) });
+  const body = await res.json() as any;
+  assert(res.status === 200 || res.status === 201, `import ${res.status} ${short(body?.error)}`);
+  const restored = body.data.ws as string;
+  const mine = await json(`/v1/memory?prefix=${encodeURIComponent(`organism.${org2}.w.${restored}.meta`)}&limit=50`, { token: nils.token });
+  const held = (mine.body?.data?.items ?? mine.body?.data?.memories ?? mine.body?.data ?? []) as any[];
+  assert(Array.isArray(held) && held.length === 0, `the importer holds no meta record of it: ${short(held.map((h: any) => h.key))}`);
+  const own = await readWs(org2, restored, nils);
+  assert(own.status === 200 && own.body.data.manifest && noteIds(own) === 'chart-one', `the importer reads it as its creator: ${own.status} "${noteIds(own)}"`);
+  const gone = await erase(nils);
+  assert(gone.status === 200, `erase ${gone.status}`);
+  const after = await readWs(org2, restored, gina);
+  assert(after.status === 200 && after.body.data.manifest && noteIds(after) === 'chart-one', `the place's owner still opens it: ${after.status} "${noteIds(after)}"`);
+});
+
 // ── Before an erasure a person sees what stays ─────────────────────────────────────────────────
 await test('17. before erasing, a person reads what stays where; a member removes their own document first', async () => {
   await mustWriteDoc(org2, wsHank, ivan, 'private-thought', 'Ivan wants this gone.');
