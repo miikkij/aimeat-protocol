@@ -23,6 +23,7 @@
  *   const missing = missingStepScopes(def, caller, 'full');
  *   if (missing.length > 0) return stepScopeRefusal(missing);   // 403 SCOPE_DENIED, the words named
  * @version-history
+ *   v1.6.0 — 2026-12-05 — A step's `when` reads owner records like its other signals, so it costs the same permissions.
  *   v1.5.1 — 2026-11-15 — The SCOPE_DENIED message says "its own endpoint", not "its own door".
  *   v1.5.0 — 2026-10-20 — A step that reads owner records costs memory:read-as-owner too, for every
  *     caller but the owner in person and an app grant: the step reads the whole owner scope, which
@@ -127,8 +128,8 @@ function hasLeaf(signal: Signal | 'none' | undefined): boolean {
  * by the signal that reads it back (store.ts synthesises it). An ai step hands records to the model,
  * and a datapackage or export-out step reads the record it sends on.
  */
-function readsOwnerRecords(step: Pick<WorkflowStep, 'action' | 'success_signal' | 'required_to_function'>): boolean {
-    if (hasLeaf(step.success_signal) || hasLeaf(step.required_to_function)) return true;
+function readsOwnerRecords(step: Pick<WorkflowStep, 'action' | 'success_signal' | 'required_to_function' | 'when'>): boolean {
+    if (hasLeaf(step.success_signal) || hasLeaf(step.required_to_function) || hasLeaf(step.when)) return true;
     const a = step.action;
     if (!a || a.kind === 'agent') return true;
     if (a.kind === 'ai') return !!(a.prompt_key || a.input_keys?.length || a.result_to_key);

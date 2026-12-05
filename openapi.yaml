@@ -7720,6 +7720,15 @@ components:
             - type: string
               enum: [none]
         success_signal: { $ref: '#/components/schemas/WorkflowSignal' }
+        when:
+          description: >-
+            The step is part of the run only when this signal holds. It is evaluated when the step's
+            turn comes, before the input gate. When it does not hold the step ends `not-taken`, which
+            is no failure: the run still ends `done` when its other steps produced. A step whose every
+            `after` dependency was not taken is not taken either. Use it for a branch a person's answer
+            chooses; a missing input stays `required_to_function`'s business and a failure.
+          allOf:
+            - $ref: '#/components/schemas/WorkflowSignal'
         retry:
           type: object
           description: Not allowed on human-input steps (the timeout policy owns the fallback there).
@@ -8235,7 +8244,7 @@ components:
           additionalProperties:
             type: object
             properties:
-              state: { type: string, enum: [pending, input-red, dispatched, green, output-red, timed-out, skipped, agent-offline, waiting-human] }
+              state: { type: string, enum: [pending, input-red, dispatched, green, output-red, timed-out, skipped, agent-offline, waiting-human, not-taken] }
               attempt: { type: integer }
               costUsd: { type: number, description: 'What this step''s own model calls cost, in US dollars, as the node recorded them (an ai step; a retry adds to it, and so does a call that answered after the step was moved on).' }
               attemptMaxUsd: { type: number, description: 'The most one attempt of this ai step cost, in US dollars: one model call with its re-asks for JSON. Later runs read their estimate from it.' }

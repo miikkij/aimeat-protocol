@@ -7,9 +7,13 @@
  *   decision helpers, extracted from engine.ts to satisfy max-file-lines; a move, with no change to
  *   what any of them answers.
  * @structure TERMINAL_STEP_STATES · isHumanGate · gateHasSomethingToDecide · computeReadySteps ·
- *   runOutcome · skipSubtree · failDownstream
+ *   pruneNotTaken · runOutcome · skipSubtree · failDownstream
  * @usage  imported by engine.ts, which re-exports computeReadySteps and runOutcome for its tests
  * @version-history
+ *   v1.2.0 — 2026-12-05 — The step state `not-taken` (the step's `when` did not hold). It is terminal
+ *     and no failure: a dependency that was not taken does not block a step that also has a green
+ *     one, pruneNotTaken marks a step whose every dependency was not taken, and a run of green and
+ *     not-taken steps is done.
  *   v1.1.0 — 2026-09-25 — skipSubtree and failDownstream moved here from engine.ts, unchanged, to make
  *     room there for the run's cost cap and the trigger's check of who saved the workflow.
  *   v1.0.0 — 2026-09-04 — Extracted when the human-gate rule pushed engine.ts past 800 lines.
@@ -17,8 +21,11 @@
 import type { WorkflowDef, WorkflowRun, WorkflowRunStep, WorkflowStep } from '../../models/workflow-schemas.js';
 
 export const TERMINAL_STEP_STATES = new Set<WorkflowRunStep['state']>(
-  ['green', 'input-red', 'output-red', 'timed-out', 'skipped', 'agent-offline'],
+  ['green', 'input-red', 'output-red', 'timed-out', 'skipped', 'agent-offline', 'not-taken'],
 );
+
+/** A dependency a later step may build on: it produced, or its `when` kept it out of this run. */
+const settled = (st: WorkflowRunStep['state'] | undefined): boolean => st === 'green' || st === 'not-taken';
 
 /**
  * A HUMAN GATE IS ASKED WHENEVER THERE IS SOMETHING TO DECIDE ABOUT.
@@ -48,7 +55,10 @@ export function gateHasSomethingToDecide(s: WorkflowStep, steps: Record<string, 
 /**
  * The steps that may start now: pending, past any retry backoff, and their `after` deps satisfied.
  * "Satisfied" depends on the workflow's resume policy:
- *   - default: every `after` dep must be GREEN (a failed dep blocks the subtree — restart-and-skip).
+ *   - default: every `after` dep must be GREEN (a failed dep blocks the subtree — restart-and-skip),
+ *     or NOT TAKEN beside at least one green dep: the step after two branches runs when the branch
+ *     that was taken produced. A step whose every dep was not taken is never ready; pruneNotTaken
+ *     marks it not taken.
  *   - resume:  every `after` dep must be TERMINAL (green OR failed) — `after` is ordering only; the
  *     step's OWN required_to_function (evaluated in tick) becomes the real gate, so a dependent whose
  *     input is present runs even when a parent timed out / went red.
@@ -62,19 +72,47 @@ export function computeReadySteps(def: WorkflowDef, steps: Record<string, Workfl
     const rs = steps[s.id];
     if (!rs || rs.state !== 'pending') return false;
     if (rs.notBefore && rs.notBefore > now) return false;
+    const deps = s.after ?? [];
+    // Every dep not taken: this step is part of a branch the run did not take (pruneNotTaken).
+    if (deps.length && deps.every(dep => steps[dep]?.state === 'not-taken')) return false;
     if (isHumanGate(s) && !resume) return gateHasSomethingToDecide(s, steps);
-    return (s.after ?? []).every(dep => {
+    return deps.every(dep => {
       const st = steps[dep]?.state;
-      return resume ? !!st && TERMINAL_STEP_STATES.has(st) : st === 'green';
+      return resume ? !!st && TERMINAL_STEP_STATES.has(st) : settled(st);
     });
   });
 }
 
-/** The terminal run status given the step states: done if all green, else partial; running otherwise. */
+/**
+ * Mark every pending step whose `after` deps were ALL not taken as not taken too, down the branch.
+ * A step with no deps is never touched: only its own `when` (evaluated in tick) can keep it out.
+ * A step with one dep that was taken (green, running or failed) is left to the other rules.
+ * Returns true when it changed a step.
+ */
+export function pruneNotTaken(run: WorkflowRun, now: string): boolean {
+  let changed = false;
+  for (let again = true; again;) {
+    again = false;
+    for (const s of run.defSnapshot.steps) {
+      const rs = run.steps[s.id];
+      const deps = s.after ?? [];
+      if (!rs || rs.state !== 'pending' || !deps.length) continue;
+      if (!deps.every(dep => run.steps[dep]?.state === 'not-taken')) continue;
+      rs.state = 'not-taken'; rs.endedAt = now;
+      again = true; changed = true;
+    }
+  }
+  return changed;
+}
+
+/**
+ * The terminal run status given the step states: done if every step is green or was not taken,
+ * else partial; running otherwise.
+ */
 export function runOutcome(steps: Record<string, WorkflowRunStep>): 'done' | 'partial' | 'running' {
   const all = Object.values(steps);
   if (all.some(s => !TERMINAL_STEP_STATES.has(s.state))) return 'running';
-  return all.every(s => s.state === 'green') ? 'done' : 'partial';
+  return all.every(s => settled(s.state)) ? 'done' : 'partial';
 }
 
 /**

@@ -123,6 +123,8 @@
  *   v1.26.0 -- 2026-11-04 -- The run lock holds across processes (engine-lock.ts); one process runs the watchdog per minute;
  *     resumeInflight clears open model calls only when no other process runs (codebase analysis 2026-11-03, item HA 2.6).
  *   v1.26.1 — 2026-11-04 — The running engine is nodeContext().workflow (services/node-context.ts; codebase analysis 2026-11-03, item D-i).
+ *   v1.27.0 — 2026-12-05 — A step's `when` is evaluated before its input gate: when it does not hold the step ends
+ *     `not-taken`, nobody is told of a failure, and pruneNotTaken marks the rest of that branch (engine-readiness.ts).
  */
 import { randomUUID } from 'node:crypto';
 import type { AimeatConfig } from '../../config.js';
@@ -176,7 +178,7 @@ export { HUMAN_TIMEOUT_MIN_DEFAULT } from './engine-human.js';
 
 // The readiness rules live in engine-readiness.ts. Imported for use here AND re-exported, because
 // they are this module's published surface: routes import the timeout, tests the decision helpers.
-import { computeReadySteps, runOutcome, failDownstream } from './engine-readiness.js';
+import { computeReadySteps, runOutcome, failDownstream, pruneNotTaken } from './engine-readiness.js';
 export { computeReadySteps, runOutcome } from './engine-readiness.js';
 
 // StartRunOpts and StartRunResult live in engine-types.ts (moved 2026-10-13, max-file-lines).
@@ -356,6 +358,8 @@ export class WorkflowEngine {
     // steps remain. Each step is processed at most once (once non-pending it leaves computeReadySteps),
     // so this terminates in ≤ N passes.
     for (;;) {
+      // The rest of a branch that was not taken goes with it, before anything is asked of it.
+      if (pruneNotTaken(run, now)) mutated = true;
       const ready = computeReadySteps(run.defSnapshot, run.steps, now);
       if (ready.length === 0) break;
       let advancedTerminal = false;
@@ -364,6 +368,16 @@ export class WorkflowEngine {
         const r = resolved.get(step.id);
         const rs = run.steps[step.id];
         const reads = new Set<string>();
+        // `when` comes first: a step whose condition does not hold is not part of this run, so its
+        // input is not asked for and nobody is told of a failure.
+        if (r?.when) {
+          const taken = await evalSignal(r.when, ctx, reads);
+          if (!taken.ok) {
+            rs.state = 'not-taken'; rs.whenObserved = taken.observed; rs.reads = [...reads]; rs.endedAt = now;
+            advancedTerminal = true; mutated = true;
+            continue;
+          }
+        }
         const input = await evalSignal(r?.required_to_function, ctx, reads);
         rs.reads = [...reads];
         if (!input.ok) {

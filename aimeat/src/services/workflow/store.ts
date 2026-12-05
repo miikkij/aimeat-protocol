@@ -19,6 +19,8 @@
  *   - buildBlueprint — derived structural graph (nodes + edges + keys touched)
  * @usage import { saveWorkflow, getWorkflow, buildBlueprint } from '../workflow/store.js';
  * @version-history
+ *   2026-12-05 — A step's `when` is resolved and checked with its other signals: undeclared
+ *     variables, the llm consent and the trusted-key rule cover it, and the blueprint lists its keys as reads.
  *   2026-10-31 — saveWorkflow asks schedules.min_interval_seconds of a scheduled trigger given a new
  *     time (services/schedule-load-limits.ts; secaudit2026oct31w2 round 10, f-2026aug-dos-ratelimit-2).
  *   v1.0.0 — 2026-06-13 — Phase 3: memory-backed CRUD + DAG/offer validation + blueprint.
@@ -190,6 +192,8 @@ export interface ResolvedStep {
   /** Effective signals: the step's own, else inherited from the offer. */
   success_signal?: Signal;
   required_to_function?: Signal | 'none';
+  /** The step's own `when` (a step that is part of the run only when it holds). */
+  when?: Signal;
   deliverableKey?: string;
 }
 
@@ -222,6 +226,7 @@ async function resolveStep(
       offerId,
       success_signal: step.success_signal ?? offer.success_signal,
       required_to_function: step.required_to_function ?? offer.required_to_function,
+      when: step.when,
       deliverableKey: offer.deliverable?.location?.key,
     },
   };
@@ -297,7 +302,7 @@ export function reservedStepKeys(
     }
   }
   for (const r of resolved) {
-    for (const k of [...llmLeafKeys(r.success_signal), ...llmLeafKeys(r.required_to_function)]) check(r.stepId, k, true);
+    for (const k of [...llmLeafKeys(r.success_signal), ...llmLeafKeys(r.required_to_function), ...llmLeafKeys(r.when)]) check(r.stepId, k, true);
   }
   return hits;
 }
@@ -457,9 +462,10 @@ export async function validateWorkflow(
         stepId: step.id, agents: [], offerId: '',
         success_signal: step.success_signal ?? keyDefaultSignal,
         required_to_function: step.required_to_function ?? 'none',
+        when: step.when,
         deliverableKey,
       });
-      const keys = [...collectSignalKeys(step.success_signal), ...collectSignalKeys(step.required_to_function === 'none' ? undefined : step.required_to_function)];
+      const keys = [...collectSignalKeys(step.success_signal), ...collectSignalKeys(step.required_to_function === 'none' ? undefined : step.required_to_function), ...collectSignalKeys(step.when)];
       for (const v of collectVarRefs(keys)) {
         if (!declaredVars.has(v)) errors.push(`step "${step.id}": signal references undeclared var "{${v}}"`);
       }
@@ -472,7 +478,7 @@ export async function validateWorkflow(
     const r = await resolveStep(storage, config, ownerName, step);
     if ('error' in r) { errors.push(r.error); continue; }
     resolved.push(r.resolved);
-    const keys = [...collectSignalKeys(r.resolved.success_signal), ...collectSignalKeys(r.resolved.required_to_function)];
+    const keys = [...collectSignalKeys(r.resolved.success_signal), ...collectSignalKeys(r.resolved.required_to_function), ...collectSignalKeys(r.resolved.when)];
     for (const v of collectVarRefs(keys)) {
       if (!declaredVars.has(v)) errors.push(`step "${step.id}": signal references undeclared var "{${v}}"`);
     }
@@ -559,7 +565,7 @@ export async function saveWorkflow(
 
   // llm leaves require explicit owner approval (consent gate).
   const usesLlm = input.steps.some(s =>
-    collectSignalKeysHasLlm(s.success_signal) || collectSignalKeysHasLlm(s.required_to_function));
+    collectSignalKeysHasLlm(s.success_signal) || collectSignalKeysHasLlm(s.required_to_function) || collectSignalKeysHasLlm(s.when));
   if (usesLlm && !input.llm?.approved) {
     return { ok: false, errors: ['a step uses an `llm` signal leaf — set llm.approved=true to consent to node-LLM use'] };
   }
@@ -756,7 +762,7 @@ export function buildBlueprint(def: WorkflowDef, resolved: ResolvedStep[]): Blue
       stepId: step.id,
       agents: r?.agents ?? stepAgents,
       offerId: step.offer ?? (step.action && step.action.kind !== 'agent' ? step.action.kind : ''),
-      reads: collectSignalKeys(r?.required_to_function),
+      reads: [...new Set([...collectSignalKeys(r?.required_to_function), ...collectSignalKeys(r?.when)])],
       writes: [...writes],
     };
   });

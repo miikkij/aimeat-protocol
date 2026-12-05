@@ -9,6 +9,7 @@
  * @structure renderRun
  * @usage import { renderRun } from './run.js';
  * @version-history
+ *   v1.15.0 — 2026-12-05 — A step that was not taken says why: its own condition did not hold, or the steps before it were skipped by choice.
  *   v1.14.2 — 2026-10-20 — The status chip passes the run to runWord, so a run refused in flight reads
  *     "Stopped" (secaudit 2026-10, v64). A step skipped because the run stopped in flight says so,
  *     not that a step before it failed.
@@ -82,7 +83,7 @@ export function renderRun(ctx, item, runId) {
     ${waiting.length ? html`<${Loud} onClick=${() => document.getElementById('wp-question')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>${c('answer')}<//>` : null}
     ${inFlight ? html`<${Action} small tone="danger" disabled=${ctx.cancelling} onClick=${() => ctx.handleCancel(item.def.id, run.runId)}>${t('profile.workflows.cancelRun')}<//>` : null}
     ${!inFlight && !isCheck ? html`<${Action} small onClick=${() => { ctx.pickView({ kind: 'detail', id: item.def.id }); ctx.openConfirm(item.def.id); }}>${c('runAgain')}<//>` : null}`;
-  const railGroups = [{ label: c('statesTitle'), items: ['green', 'output-red', 'input-red', 'waiting-human', 'timed-out', 'agent-offline', 'skipped']
+  const railGroups = [{ label: c('statesTitle'), items: ['green', 'output-red', 'input-red', 'waiting-human', 'timed-out', 'agent-offline', 'skipped', 'not-taken']
     .map(s => ({ key: s, plain: true, label: html`${statusMark(stepTone(s), stepWord(s))} <${Code}>${s}<//>` })) }];
 
   return renderPage(ctx, {
@@ -105,6 +106,7 @@ export function renderRun(ctx, item, runId) {
           const imgs = collectImages([rs.outputObserved, rs.inputObserved, rs.writes], s.id);
           const why = rs.state === 'input-red' ? c('whyInput', { what: r?.required_to_function && r.required_to_function !== 'none' ? signalWords(r.required_to_function) : '' })
             : rs.state === 'output-red' ? c('whyOutput', { what: r?.success_signal ? signalWords(r.success_signal) : '' })
+            : rs.state === 'not-taken' ? (r?.when && rs.whenObserved !== undefined ? c('whyNotTaken', { what: signalWords(r.when) }) : c('whyNotTakenBranch'))
             : rs.state === 'skipped' ? c(run.refusal?.stoppedBefore ? 'whySkippedStopped' : 'whySkipped') : rs.state === 'timed-out' ? c('whyTimedOut') : rs.state === 'agent-offline' ? c('whyOffline')
             : rs.state === 'green' ? c('whyGreen', { what: r?.success_signal ? signalWords(r.success_signal) : '' }) : rs.state === 'dispatched' ? c('whyDispatched', { since: rel(rs.startedAt || run.startedAt) }) : '';
           return {

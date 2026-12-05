@@ -10,6 +10,7 @@
  * @structure c · loc · words (runWord, stepWord, triggerWords, signalWords, observedWords) · toneStatus · verdictOf · workflowRows · crumb · renderPage
  * @usage import { renderPage, verdictOf, signalWords } from './frame.js';
  * @version-history
+ *   v1.11.0 -- 2026-12-05 -- The step state not-taken has its word ("Skipped by choice"), and a done run with such steps says how many produced and how many were left out.
  *   v1.10.3 -- 2026-10-20 -- runWord takes the run: a run refused in flight reads "Stopped", because it did start (secaudit 2026-10, v64).
  *   v1.10.2 -- 2026-10-20 -- A run refused in flight (refusal.stoppedBefore) says which step did not start and who the run acts for, instead of "Did not start" (secaudit 2026-10, v64).
  *   v1.10.1 -- 2026-10-13 -- triggerWords says a workspace.rows trigger in words ("when rows are added to inbox").
@@ -73,7 +74,7 @@ export const minutesWords = (min) => durationWords(min * 60000);
 
 /* ── the words ─────────────────────────────────────────────────────────────────────────────── */
 export const RUN_WORDS = { done: 'run.done', partial: 'run.partial', 'waiting-step': 'run.waiting', running: 'run.running', cancelled: 'run.cancelled', red: 'run.red', stopped: 'run.stopped', refused: 'run.refused' };
-export const STEP_WORDS = { green: 'step.green', 'output-red': 'step.outputRed', 'input-red': 'step.inputRed', 'timed-out': 'step.timedOut', 'agent-offline': 'step.offline', skipped: 'step.skipped', 'waiting-human': 'step.waitingHuman', dispatched: 'step.dispatched', pending: 'step.pending' };
+export const STEP_WORDS = { green: 'step.green', 'output-red': 'step.outputRed', 'input-red': 'step.inputRed', 'timed-out': 'step.timedOut', 'agent-offline': 'step.offline', skipped: 'step.skipped', 'not-taken': 'step.notTaken', 'waiting-human': 'step.waitingHuman', dispatched: 'step.dispatched', pending: 'step.pending' };
 /** A run refused before a later step (its agent lost a permission mid-run) did start: it reads "Stopped". */
 export const runWord = (s, run) => (s ? c(s === 'refused' && run?.refusal?.stoppedBefore ? RUN_WORDS.stopped : (RUN_WORDS[s] || 'run.unknown')) : '·');
 export const stepWord = (s) => (s ? c(STEP_WORDS[s] || 'step.pending') : '·');
@@ -180,7 +181,12 @@ export function verdictOf(run) {
     return { tone: 'bad', head, sub: c('verdict.refusedSub', { last: rel(r.lastAttemptAt || run.startedAt), when }) };
   }
   if (run.status === 'cancelled') return { tone: '', head: c('verdict.cancelled'), sub: c('verdict.doneSub', { n: green, total: steps.length, when, took }) };
-  if (run.status === 'done') return { tone: 'ok', head: c('verdict.done', { total: steps.length }), sub: c('verdict.doneSub', { n: green, total: steps.length, when, took }) };
+  if (run.status === 'done') {
+    // A step whose condition did not hold was not part of the run: say how many produced and how many were left out.
+    const notTaken = steps.filter(s => st(s.id) === 'not-taken').length;
+    const head = notTaken ? c('verdict.doneChosen', { n: green, skipped: notTaken }) : c('verdict.done', { total: steps.length });
+    return { tone: 'ok', head, sub: c('verdict.doneSub', { n: green, total: steps.length, when, took }) };
+  }
   const outRed = steps.filter(s => st(s.id) === 'output-red').map(s => s.id);
   const inRed = steps.filter(s => st(s.id) === 'input-red' || st(s.id) === 'skipped').map(s => s.id);
   const other = steps.filter(s => st(s.id) === 'timed-out' || st(s.id) === 'agent-offline').map(s => s.id);

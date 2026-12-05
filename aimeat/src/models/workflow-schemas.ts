@@ -79,6 +79,8 @@
  *     every dispatch, and refusal.stoppedBefore for a run refused in flight
  *     (services/workflow/dispatch-authority.ts; secaudit 2026-10, v64).
  *   v1.20.1 — 2026-10-27 — Every string field has a length limit from models/input-limits.ts (wish wish-sy-tteiden-validointi-pituusrajat-ja-roskan-torjunta-palveli).
+ *   v1.21.0 — 2026-12-05 — WorkflowStep.when (the step is part of the run only when it holds), the
+ *     step state `not-taken`, WorkflowRunStep.whenObserved and ResolvedStepSignals.when.
  */
 import { z } from 'zod';
 import { INPUT_LIMITS } from './input-limits.js';
@@ -314,6 +316,13 @@ export interface WorkflowStep {
   description: LocalizedString;
   required_to_function?: Signal | 'none'; // INPUT gate (consumer-owned); 'none' = no memory input
   success_signal?: Signal;            // OUTPUT check (producer-owned); inherited from offer if omitted
+  /**
+   * The step is part of this run only when this holds. It is evaluated when the step's turn comes,
+   * before the input gate. When it does not hold the step ends `not-taken`, which is no failure:
+   * a branch a person's answer did not choose. A missing INPUT is `required_to_function`'s business
+   * and stays a failure.
+   */
+  when?: Signal;
   retry?: { max: number; backoff_min: number };
   /** Max minutes to WAIT for this step's success signal before declaring it timed-out. A step may
    *  legitimately run for many minutes; this only bounds how long we wait for its output. Default 60. */
@@ -453,7 +462,11 @@ export type StepState =
   | 'agent-offline'
   // waiting-human: a human-input step has asked its question and the run is parked until the owner
   // answers (or the timeout policy fires). Non-terminal — the run stays 'waiting-step'.
-  | 'waiting-human';
+  | 'waiting-human'
+  // not-taken: the step's `when` did not hold, or every step it comes after was not taken. Terminal
+  // and no failure: a run whose other steps are green ends done. `skipped` stays what it was, a step
+  // that did not run because a step before it failed.
+  | 'not-taken';
 
 export interface WorkflowRunStep {
   state: StepState;
@@ -461,6 +474,8 @@ export interface WorkflowRunStep {
   taskIds?: string[];
   inputObserved?: unknown;
   outputObserved?: unknown;
+  /** What the step's `when` saw when it did not hold (state `not-taken`). */
+  whenObserved?: unknown;
   reads: string[];
   writes: string[];
   startedAt?: string;
@@ -529,6 +544,8 @@ export interface ResolvedStepSignals {
   offerId: string;
   success_signal?: Signal;
   required_to_function?: Signal | 'none';
+  /** The step's own `when`, pinned with the other signals. */
+  when?: Signal;
   deliverableKey?: string;
 }
 
@@ -730,6 +747,7 @@ const WorkflowStepSchema = z.object({
   description: LocalizedStringSchema,
   required_to_function: z.union([SignalSchema, z.literal('none')]).optional(),
   success_signal: SignalSchema.optional(),
+  when: SignalSchema.optional(),
   retry: RetrySchema.optional(),
   timeout_min: z.number().int().min(1).max(10080).optional(), // minutes to wait for the signal; default 60 (engine), max 7 days
   action: WorkflowStepActionSchema.optional(),

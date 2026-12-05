@@ -119,21 +119,35 @@ async function waitRun(wf: string, runId: string, done: (run: any) => boolean, w
 }
 
 /** Start a full run and drive `draft` to green; returns the runId with `gate` waiting-human. */
-async function startAndReachGate(mode: 'full', target?: 'sandbox'): Promise<string> {
-  const { status, body } = await json('/v1/workflows/gated/run', { method: 'POST', headers: auth, body: JSON.stringify({ mode, target }) });
+async function startAndReachGate(mode: 'full', target?: 'sandbox', wf = 'gated'): Promise<string> {
+  const { status, body } = await json(`/v1/workflows/${wf}/run`, { method: 'POST', headers: auth, body: JSON.stringify({ mode, target }) });
   assert(status === 200, `run start ${status}: ${JSON.stringify(body)}`);
   const runId = body.data.runId;
 
-  const { body: r0 } = await json(`/v1/workflows/gated/runs/${runId}`, { headers: auth });
+  const { body: r0 } = await json(`/v1/workflows/${wf}/runs/${runId}`, { headers: auth });
   const draftTask = r0.data.steps.draft.taskIds?.[0];
   assert(typeof draftTask === 'string', 'draft dispatched a task');
   const prefix = r0.data.keyPrefix ?? '';
   await writeMem(`${prefix}plan.draft`, 'the draft plan');
   const c = await json(`/v1/agents/${agentName}/tasks/${draftTask}/complete`, { method: 'POST', headers: auth, body: JSON.stringify({ message: 'done' }) });
   assert(c.status === 200, `complete draft ${c.status}: ${JSON.stringify(c.body)}`);
-  await waitRun('gated', runId, r => r.steps.gate.state === 'waiting-human', 'gate waiting-human');
+  await waitRun(wf, runId, r => r.steps.gate.state === 'waiting-human', 'gate waiting-human');
   return runId;
 }
+
+// The same pipeline with the decision read by `when`: a branch the person did not choose is no failure.
+const WHEN_APPROVED = { kind: 'deterministic', key: 'gate.decision', op: 'json_field', path: 'pick', equals: 'approve' };
+const WORKFLOW_WHEN = {
+  ...WORKFLOW,
+  title: { en_US: 'Gated pipeline, when' },
+  steps: [
+    WORKFLOW.steps[0],
+    HUMAN_STEP,
+    { id: 'ship', agent: agentName, offer: 'ship', after: ['gate'], description: { en_US: 'Ship' }, timeout_min: 10, when: WHEN_APPROVED },
+    // The rest of the branch: it comes only after ship, so it goes with it.
+    { id: 'announce', agent: agentName, offer: 'ship', after: ['ship'], description: { en_US: 'Announce' }, timeout_min: 10 },
+  ],
+};
 
 async function run() {
   console.log('\n=== AIMEAT Workflows Human-Input E2E ===\n');
@@ -300,6 +314,48 @@ async function run() {
     assert(r.data.steps.gate.state === 'green', `gate green (any answer counts), got ${r.data.steps.gate.state}`);
     assert(r.data.steps.ship.state === 'input-red', `ship input-red on decline, got ${r.data.steps.ship.state}`);
     assert(r.data.status === 'partial', `run partial, got ${r.data.status}`);
+  });
+
+  // ── when: the branch the answer did not choose ──
+  await test('when: a step may not name an undeclared variable in its condition', async () => {
+    const bad = { ...WORKFLOW_WHEN, steps: WORKFLOW_WHEN.steps.map(s => (s.id === 'ship' ? { ...s, when: { ...WHEN_APPROVED, key: 'gate.{nope}.decision' } } : s)) };
+    const put = await json('/v1/workflows/gated-when', { method: 'PUT', headers: auth, body: JSON.stringify(bad) });
+    assert(put.status === 400, `expected 400, got ${put.status}: ${JSON.stringify(put.body)}`);
+    assert(JSON.stringify(put.body).includes('undeclared var'), `the refusal names the variable: ${JSON.stringify(put.body)}`);
+  });
+
+  await test('when: a rejected answer leaves ship and the step after it not-taken, and the run is done', async () => {
+    const put = await json('/v1/workflows/gated-when', { method: 'PUT', headers: auth, body: JSON.stringify(WORKFLOW_WHEN) });
+    assert(put.status === 200, `put ${put.status}: ${JSON.stringify(put.body)}`);
+    const bp = await json('/v1/workflows/gated-when/blueprint', { headers: auth });
+    const shipNode = bp.body.data.nodes.find((n: any) => n.stepId === 'ship');
+    assert(shipNode.reads.includes('gate.decision'), `the blueprint lists the condition's key as a read, got ${JSON.stringify(shipNode.reads)}`);
+
+    await json('/v1/memory/plan.draft', { method: 'DELETE', headers: auth });
+    await json('/v1/memory/plan.shipped', { method: 'DELETE', headers: auth });
+    await json('/v1/memory/gate.decision', { method: 'DELETE', headers: auth });
+    const runId = await startAndReachGate('full', undefined, 'gated-when');
+    const ok = await json(`/v1/workflows/gated-when/runs/${runId}/steps/gate/answer`, { method: 'POST', headers: auth, body: JSON.stringify({ picks: ['reject'] }) });
+    assert(ok.status === 200, `answer ${ok.status}: ${JSON.stringify(ok.body)}`);
+    const r = await waitRun('gated-when', runId, d => d.status === 'done' || d.status === 'partial', 'an end');
+    assert(r.steps.ship.state === 'not-taken', `ship not-taken, got ${r.steps.ship.state}`);
+    assert(r.steps.announce.state === 'not-taken', `announce goes with its branch, got ${r.steps.announce.state}`);
+    assert(!r.steps.ship.taskIds?.length, 'ship dispatched no task');
+    assert(r.status === 'done', `run done, got ${r.status}`);
+  });
+
+  await test('when: an approved answer dispatches ship as before', async () => {
+    await json('/v1/memory/plan.draft', { method: 'DELETE', headers: auth });
+    await json('/v1/memory/plan.shipped', { method: 'DELETE', headers: auth });
+    await json('/v1/memory/gate.decision', { method: 'DELETE', headers: auth });
+    const runId = await startAndReachGate('full', undefined, 'gated-when');
+    const ok = await json(`/v1/workflows/gated-when/runs/${runId}/steps/gate/answer`, { method: 'POST', headers: auth, body: JSON.stringify({ picks: ['approve'] }) });
+    assert(ok.status === 200, `answer ${ok.status}: ${JSON.stringify(ok.body)}`);
+    const r = await waitRun('gated-when', runId, d => d.steps.ship.state === 'dispatched', 'ship dispatched');
+    assert(typeof r.steps.ship.taskIds?.[0] === 'string', 'ship has a task');
+    assert(r.steps.announce.state === 'pending', `announce waits for ship, got ${r.steps.announce.state}`);
+    const cancel = await json(`/v1/workflows/gated-when/runs/${runId}/cancel`, { method: 'POST', headers: auth });
+    assert(cancel.status === 200, `cancel ${cancel.status}: ${JSON.stringify(cancel.body)}`);
   });
 
   // ── sandbox isolation ──

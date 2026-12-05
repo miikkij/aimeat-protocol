@@ -8,6 +8,8 @@
  * @structure evalSignal(signal, ctx, reads) · recordProgress(rs, observed) · evalRunSignals(…)
  * @usage  imported by engine.ts: `const out = await evalSignal(r?.success_signal, ctx, reads);`
  * @version-history
+ *   v1.2.0 — 2026-12-05 — evalRunSignals reads a step's `when` first: a step whose condition does
+ *     not hold is `not-taken` in a check, as it would be in a run.
  *   v1.1.0 — 2026-09-26 — evalRunSignals: the loop of engine.ts runSignalsOnly, moved here unchanged
  *     (max-file-lines). The engine saves the run after it, as before.
  *   v1.0.0 — 2026-09-25 — Moved from engine.ts (the private evalSignal and recordProgress), to make
@@ -66,6 +68,11 @@ export async function evalRunSignals(storage: Storage, config: AimeatConfig, own
     const r = resolved.get(step.id);
     const rs = run.steps[step.id];
     const reads = new Set<string>();
+    // when: a step whose condition does not hold now would not be part of a run started now
+    if (r?.when) {
+      const taken = await evalSignal(r.when, ctx, reads);
+      if (!taken.ok) { rs.state = 'not-taken'; rs.whenObserved = taken.observed; rs.reads = [...reads]; continue; }
+    }
     // input
     const input = await evalSignal(r?.required_to_function, ctx, reads);
     if (!input.ok) { rs.state = 'input-red'; rs.inputObserved = input.observed; rs.reads = [...reads]; continue; }
