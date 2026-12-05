@@ -18,6 +18,8 @@
  *   was put to. The run is a row of the workspace with what happened in it, which a member cannot
  *   rewrite, and a row that lands starts one run of its own.
  * @version-history
+ *   2026-12-05 — An ai step is paid by the member it names: with a fake model endpoint per account, the call lands on the
+ *     member's and none on the publisher's (test/helpers/fake-ai-provider.ts).
  *   2026-12-05 — A deleted workspace, and a deleted organism, take their installed workflows, index entries and
  *     consents with them (the last two tests; the workspaces are gone after them).
  *   2026-12-05 — Groups of an organism (save, read, the refusals, a non-member refused, delete, and over MCP), a
@@ -31,6 +33,7 @@
  */
 import { registerOwner } from './helpers/owner-login.js';
 import { makeAgent, openSession, callTool } from './helpers/mcp-session.js';
+import { startFakeAiProvider, chatJson } from './helpers/fake-ai-provider.js';
 
 const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const STAMP = Date.now().toString(36).slice(-6);
@@ -459,6 +462,50 @@ await test('an ai step waits for the member whose AI account it runs on', async 
     // The call now runs on the member's account. This node has no model, so the step ends without a result.
     const went = await until(() => runOf(A, 'tiliointi', rid), r => r?.steps?.ehdota?.state !== 'waiting-doer' && r?.steps?.ehdota?.state !== 'pending', 'the step did not start after the consent');
     assert(went.steps.ehdota.doer?.owner === B.name, `the payer: ${short(went.steps.ehdota.doer)}`);
+});
+
+await test('an ai step is paid by the member it names: the model call goes out on that member\'s AI settings, never the publisher\'s', async () => {
+    // Two model endpoints, one per account: the request lands on the one whose settings the node used.
+    const forMember = await startFakeAiProvider(0);
+    const forPublisher = await startFakeAiProvider(0);
+    try {
+        forMember.setDefault('chat', chatJson('4000', { usage: { prompt_tokens: 7, completion_tokens: 1, total_tokens: 8, cost: 0.002 } }));
+        forPublisher.setDefault('chat', chatJson('9999'));
+        const settings = (p: { baseUrl: string }) => ({ key: 'openrouter.settings', visibility: 'private', value: { provider: 'custom', baseUrl: p.baseUrl, model: 'stub/payer-model', daily_budget_usd: 5 } });
+        assert((await post(B, '/v1/memory', settings(forMember))).body?.ok === true, 'the member\'s AI settings');
+        assert((await post(A, '/v1/memory', settings(forPublisher))).body?.ok === true, 'the publisher\'s AI settings');
+        const def = {
+            title: { en_US: 'Posting proposal, paid' }, description: { en_US: 'A model proposes an account on the member\'s account' },
+            trigger: { kind: 'manual' }, vars: [], on_step_fail: 'inspect', maxCostUsd: 0.5,
+            steps: [{
+                id: 'ehdota', by: { owner: B.name }, description: { en_US: 'Propose an account' }, required_to_function: 'none', timeout_min: 5,
+                action: { kind: 'ai', prompt: 'Propose a ledger account for an electricity invoice. Answer with the number only.', result_to_key: key('laskut', 'tp-{run}') },
+            }],
+        };
+        assert((await put(A, 'tiliointi-maksaja', def)).status === 200, 'save');
+        assert((await post(A, `/v1/workflows/tiliointi-maksaja/publish?${q()}`)).status === 200, 'publish');
+        assert((await consent(B, 'tiliointi-maksaja', 'ehdota', { decision: 'allow' })).status === 200, 'the member allows the step');
+        const run = await post(A, `/v1/workflows/tiliointi-maksaja/run?${q()}`, { mode: 'full', target: 'live' });
+        assert(run.status === 200, `run ${run.status}: ${short(run.body)}`);
+        const done = await until(() => runOf(A, 'tiliointi-maksaja', run.body.data.runId), r => r?.steps?.ehdota?.state === 'green', 'the ai step did not produce');
+        assert(forMember.requestsFor('chat').length >= 1, `the member's endpoint got ${forMember.requestsFor('chat').length} calls`);
+        assert(forPublisher.requestsFor('chat').length === 0, `the publisher's endpoint got ${forPublisher.requestsFor('chat').length} calls: the publisher paid`);
+        assert(done.steps.ehdota.doer?.owner === B.name, `the run's doer: ${short(done.steps.ehdota.doer)}`);
+        // Deleting the workflow takes the member's consent to its step with it.
+        const before = ((await get(B, '/v1/workflows/consents')).body.data.consents as any[]).filter(c => c.workflow === 'tiliointi-maksaja');
+        assert(before.length === 1, `the member's consent before the delete: ${short(before)}`);
+        const del = await json(`/v1/workflows/tiliointi-maksaja?${q()}&with_runs=true`, { method: 'DELETE', headers: bearer(A.token) });
+        assert(del.status === 200, `delete ${del.status}: ${short(del.body)}`);
+        const after = ((await get(B, '/v1/workflows/consents')).body.data.consents as any[]).filter(c => c.workflow === 'tiliointi-maksaja');
+        assert(after.length === 0, `the deleted workflow's consent is still listed: ${short(after)}`);
+    } finally {
+        // The workflow goes, so the tests after this one read the workspace as they did before it.
+        await json(`/v1/workflows/tiliointi-maksaja?${q()}&with_runs=true`, { method: 'DELETE', headers: bearer(A.token) }).catch(() => undefined);
+        await post(B, '/v1/memory', { key: 'openrouter.settings', visibility: 'private', value: {} }).catch(() => undefined);
+        await post(A, '/v1/memory', { key: 'openrouter.settings', visibility: 'private', value: {} }).catch(() => undefined);
+        await forMember.close();
+        await forPublisher.close();
+    }
 });
 
 console.log('\n=== The chat path: a member\'s agent reaches the workspace workflow over the node MCP ===\n');

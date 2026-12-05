@@ -13,9 +13,10 @@
  *   "Waiting for you" list and through their own AI. A member withdraws at any time; the engine asks
  *   before every dispatch (team-doer.ts), so a withdrawal holds from the next step on.
  * @structure consentStateOf · readStepConsents · stepConsentOf · allowStepDirect · requestStepConsent ·
- *   allowRequestedStep · declineRequestedStep · withdrawStepConsent · listMyStepConsents
+ *   allowRequestedStep · declineRequestedStep · withdrawStepConsent · dropWorkflowConsents · listMyStepConsents
  * @usage import { stepConsentOf, requestStepConsent } from './team-consent.js';
  * @version-history
+ *   v1.1.0 -- 2026-12-05 -- dropWorkflowConsents: a deleted workflow, workspace or organism takes the members' consents and their waiting requests with it.
  *   v1.0.0 -- 2026-12-05 -- Initial.
  */
 import type { AimeatConfig } from '../../config.js';
@@ -23,7 +24,7 @@ import type { Storage } from '../../storage/interface.js';
 import type { WorkflowDef, WorkflowScope, WorkflowStep } from '../../models/workflow-schemas.js';
 import { updateRecord, UNCHANGED } from '../record-cas.js';
 import { fileAsk } from '../publish-requests/ask.js';
-import { readPublishRequest, effectiveState, type PublishRequest, type PublishRequester } from '../publish-requests/store.js';
+import { readPublishRequest, effectiveState, settleRequestsForRemovedTarget, type PublishRequest, type PublishRequester } from '../publish-requests/store.js';
 import { localAccountName } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
 import { consentKindOf, stepFingerprint, type TeamWhere } from './team-rules.js';
@@ -243,6 +244,33 @@ export async function setConsentExpiry(ctx: Ctx, owner: string, where: TeamWhere
     if (!c?.allowedAt) return UNCHANGED;
     return { ...cur, steps: { ...cur.steps, [stepId]: { ...c, ...expiryOf(days) } } };
   });
+}
+
+/**
+ * A workspace workflow is gone (deleted, or its workspace or organism deleted): every member's consent
+ * record for it goes, and every request to allow one of its steps that still waits is settled
+ * `outdated`, so the member's lists name no workflow that does not exist. `ws` null is every workspace
+ * of the organism; `workflow` null is every workflow of the workspace. The records live in each
+ * member's own keyspace and are found through the organism's members, whatever their status now, as a
+ * member who left may still hold one. Best-effort per member: one failure is logged and the rest go on.
+ */
+export async function dropWorkflowConsents(ctx: Ctx, organism: string, ws: string | null, workflow: string | null): Promise<void> {
+  const { storage } = ctx;
+  // A key is an exact family only with the workflow named: a prefix would also take a sibling id that
+  // starts with the same letters (`tiliointi` and `tiliointi-maksaja`). Without it the prefix ends at a dot.
+  if (!ws || !workflow) await storage.deleteMemoryByPrefix(`${WORKFLOW_CONSENT_PREFIX}${organism}.${ws ? `${ws}.` : ''}`);
+  const where: Record<string, string> = { organism, ...(ws ? { ws } : {}), ...(workflow ? { workflow } : {}) };
+  for (const m of await storage.listMembers(organism)) {
+    // A membership names the account, and the consent lives in the account's keyspace, `<name>@<node>`.
+    const member = ghiiOf(localAccountName(m.ghii), ctx.config.nodeId);
+    try {
+      // The record's family (the key and its `.version.N` copies), never a sibling workflow's key.
+      if (ws && workflow) await storage.deleteMemorySubtree(member, consentKey({ organism, ws }, workflow));
+      await settleRequestsForRemovedTarget(ctx, member, WORKFLOW_STEP_KIND, where, workflow ? `The workflow ${workflow}` : 'The workflow');
+    } catch (err) {
+      logger.warn(`workspace workflow ${organism}/${ws ?? '*'}/${workflow ?? '*'}: a member's consent was not removed`, { member, error: String(err) });
+    }
+  }
 }
 
 export interface MyStepConsent extends StepConsent { organism: string; ws: string; workflow: string; step: string }

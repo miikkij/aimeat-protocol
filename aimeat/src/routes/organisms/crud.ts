@@ -414,7 +414,7 @@ export function registerOrganismCrudRoutes(router: Router, config: AimeatConfig,
     }
 
     // The organism and every record that belongs to it (services/organism/lifecycle.ts).
-    await deleteOrganismRecords(storage, config.nodeId, id);
+    await deleteOrganismRecords(storage, config.nodeId, id, config);
     res.json(success(config.nodeId, { deleted: true }));
     emitChange('organisms');
   });

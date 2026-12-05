@@ -12,25 +12,29 @@
  *   the members' consent records. The holder's finished runs stay, as deleteTeamWorkflow leaves them
  *   when it is not asked to remove them.
  * @structure dropWorkspaceWorkflows
- * @usage await dropWorkspaceWorkflows(storage, config.nodeId, organismId, ws);   // ws null: every workspace
+ * @usage await dropWorkspaceWorkflows({ storage, config }, organismId, ws);   // ws null: every workspace
  * @version-history
+ *   v1.1.0 -- 2026-12-05 -- Takes { storage, config }; the members' requests to allow a step that still wait are outdated too (team-consent.ts dropWorkflowConsents).
  *   v1.0.0 -- 2026-12-05 -- Initial: a deleted workspace or organism left its workflows installed and running.
  */
 import type { Storage } from '../../storage/interface.js';
+import type { AimeatConfig } from '../../config.js';
 import { nodeContext } from '../node/context.js';
 import { logger } from '../../utils/logger.js';
 import { deleteWorkflow } from './store.js';
 import { removeWorkflowTriggers } from './lifecycle.js';
 import { clearRefusal } from './trigger-authority.js';
 import { readAllTeamEntries, readTeamDrafts, removeTeamEntry, clearTeamDraft } from './team-registry.js';
-import { WORKFLOW_CONSENT_PREFIX } from './team-consent.js';
+import { dropWorkflowConsents } from './team-consent.js';
 
 /**
  * Remove the workspace workflows of one workspace, or of every workspace of the organism when `ws`
  * is null. Answers how many installed workflows were removed. Each one is removed on its own, and a
  * failure is logged and does not stop the others or the delete that called this.
  */
-export async function dropWorkspaceWorkflows(storage: Storage, nodeId: string, organism: string, ws: string | null): Promise<number> {
+export async function dropWorkspaceWorkflows(deps: { storage: Storage; config: AimeatConfig }, organism: string, ws: string | null): Promise<number> {
+  const { storage, config } = deps;
+  const nodeId = config.nodeId;
   const head = ws ? `${organism}/${ws}/` : `${organism}/`;
   const split = (ref: string): { ws: string; id: string } => {
     const [, w = '', ...rest] = ref.split('/');
@@ -56,7 +60,7 @@ export async function dropWorkspaceWorkflows(storage: Storage, nodeId: string, o
     const at = split(ref);
     await clearTeamDraft(storage, nodeId, organism, at.ws, at.id);
   }
-  // Each member's consents to the workspace's steps (team-consent.ts), in every member's keyspace.
-  await storage.deleteMemoryByPrefix(`${WORKFLOW_CONSENT_PREFIX}${organism}.${ws ? `${ws}.` : ''}`);
+  // Each member's consents to the workspace's steps, and the requests that still wait for one (team-consent.ts).
+  await dropWorkflowConsents(deps, organism, ws, null);
   return removed;
 }

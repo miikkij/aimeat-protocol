@@ -14,6 +14,7 @@
  *   publishTeamWorkflow · stepDoersOf · readTeamWorkflow · listTeamWorkflows · deleteTeamWorkflow
  * @usage import { saveTeamDraft, publishTeamWorkflow } from './team-store.js';
  * @version-history
+ *   v1.1.2 -- 2026-12-05 -- deleteTeamWorkflow removes the members' consents to its steps and outdates the requests that still wait (team-consent.ts dropWorkflowConsents).
  *   v1.1.1 -- 2026-12-05 -- findGroupNow takes { storage, config }: a group linked to a directory group reads its members there.
  *   v1.1.0 -- 2026-12-05 -- A workspace workflow names its owner: the installed copy's scope holds it (the
  *     publisher when the definition names none), the read and the list answer it, and the owner of the version
@@ -39,7 +40,7 @@ import {
 import { validateWorkflow, saveWorkflow, getWorkflow, deleteWorkflow, listRuns } from './store.js';
 import type { WorkflowCaller } from './step-authority.js';
 import { wsKeyRoot, doerNeedsConsent, consentKindOf, type TeamWhere } from './team-rules.js';
-import { allowStepDirect, requestStepConsent, stepConsentOf, type ConsentState } from './team-consent.js';
+import { allowStepDirect, requestStepConsent, stepConsentOf, dropWorkflowConsents, type ConsentState } from './team-consent.js';
 import { requesterOf } from '../publish-requests/ask.js';
 import { groupAskees } from './team-groups.js';
 import { findGroupNow } from '../organism/groups.js';
@@ -429,5 +430,7 @@ export async function deleteTeamWorkflow(
     if (!del.ok) return refuse(del.status, del.code, del.message, del.details);
   }
   await clearTeamDraft(storage, config.nodeId, where.organism, where.ws, id);
+  // The members' consents to its steps, and the requests that still wait for one, go with it.
+  await dropWorkflowConsents(deps, where.organism, where.ws, id);
   return { ok: true, data: { id, deleted: true } };
 }

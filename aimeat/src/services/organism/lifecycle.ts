@@ -33,7 +33,8 @@
  *   if (!r.ok) { res.status(r.status).json(error(config.nodeId, r.code, r.message)); return; }
  * @version-history
  *   2026-12-05 — deleteOrganismRecords removes the installed workflows of the organism's workspaces, their
- *     index entries and the members' consents to them (services/workflow/team-teardown.ts).
+ *     index entries and the members' consents to them (services/workflow/team-teardown.ts); given the node's
+ *     settings, it also outdates the members' requests to allow a step that still wait.
  *   2026-12-03 — updateOrganismRecord takes agentPolicy, the organism's AI rules, set before the first
  *     write; an agent's change that waits for a person refuses the whole update with its details
  *     (services/organism/agent-policy-set.ts).
@@ -648,13 +649,15 @@ export async function releaseOrganismLinks(
  * Delete an organism with every record that belongs to it, inside its own tables and outside them.
  * The caller has already decided that this caller may delete it.
  */
-export async function deleteOrganismRecords(storage: Storage, nodeId: string, organismId: string): Promise<void> {
+export async function deleteOrganismRecords(storage: Storage, nodeId: string, organismId: string, config?: AimeatConfig): Promise<void> {
   // Its own MCP servers (with their sign-ins) and its SSO links go first: nothing could reach them
   // once the organism is gone.
   await releaseOrganismLinks(storage, organismId);
   // Its workspaces' workflows: their installed copies live in the publishers' own keyspaces, which
   // the cascade does not reach, and would go on running (services/workflow/team-teardown.ts).
-  await dropWorkspaceWorkflows(storage, nodeId, organismId, null);
+  // The route passes the node's settings; a caller below HTTP that has only the node id gets the same
+  // removal, and settling a waiting request then reads nothing of the settings but the node id.
+  await dropWorkspaceWorkflows({ storage, config: config ?? ({ nodeId } as AimeatConfig) }, organismId, null);
   // The cascade deletes the organism's classification audit rows. A row of the organism that waits
   // in memory, or is being written while the cascade runs, would come back after it, so the delete
   // is ordered against the audit's writes (services/classification/audit.ts).

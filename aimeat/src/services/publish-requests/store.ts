@@ -32,6 +32,7 @@
  *   const filed = await filePublishRequest({ storage, config }, ownerGhii, draft);
  *   await settlePublishRequest({ storage, config }, ownerGhii, request, 'declined', { by: decider });
  * @version-history
+ *   2026-12-05 — settleRequestsForRemovedTarget takes the kind `workflow-step`: a removed workspace workflow outdates the requests to allow its steps.
  *   2026-11-20 — An agent's publish request notice carries "Allow always, for all my AIs", the link to the
  *     setting that gives publish:public to every AI of the person (services/ai-standing/), when the node
  *     lets that word stand.
@@ -753,9 +754,10 @@ export async function settleRequestsForBinnedRecord(
 }
 
 /**
- * A user skill was deleted or a cortex uninstalled: every request still waiting on it is settled
- * `outdated`, and the one who asked is told. `where` names the target by the fields its kind files
- * (a skill: owner and name; a cortex: name). A skill created again under the same name starts at
+ * A user skill was deleted, a cortex uninstalled or a workspace workflow removed: every request still
+ * waiting on it is settled `outdated`, and the one who asked is told. `where` names the target by the
+ * fields its kind files (a skill: owner and name; a cortex: name; a workflow step: organism, and ws
+ * and workflow when one is named). A skill created again under the same name starts at
  * version 1.0.0 again, and a cortex installed again may take the same version, so an approval of the
  * old request would publish content written after it; a request filed before the content digest
  * existed has only its version to hold it (secaudit 2026-10,
@@ -764,7 +766,7 @@ export async function settleRequestsForBinnedRecord(
  * Best-effort, as settleRequestsForBinnedRecord: the removal stays done either way.
  */
 export async function settleRequestsForRemovedTarget(
-  ctx: PublishStoreCtx, ownerGhii: string, kind: 'skill' | 'cortex', where: Record<string, string>, what: string,
+  ctx: PublishStoreCtx, ownerGhii: string, kind: 'skill' | 'cortex' | 'workflow-step', where: Record<string, string>, what: string,
 ): Promise<number> {
   try {
     return await inPublishQueue(ownerGhii, async () => {
