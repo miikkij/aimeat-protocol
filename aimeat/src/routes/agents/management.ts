@@ -4,6 +4,8 @@
  * SPDX-License-Identifier: MIT
  * @description Agent lifecycle management routes (export, import, rekey, port, scopes, read-through, federate, delete, CORS). Extracted from agents.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-05 — PATCH /v1/agents/:name/scopes refuses, for an agent an organisation's identity provider
+ *     connected, a list with a permission its groups do not give: 403 ORGANISATION_MANAGED.
  *   2026-11-27 — POST /v1/agents/import refuses an operator service entry's id with 403 OPERATOR_SERVICE_KEY.
  *   2026-11-26 — A required operator service's agent (services/operator-services/required.ts): PATCH scopes
  *     and DELETE read-through refuse a list without a word its entry gives, scope-narrowing and port refuse
@@ -111,6 +113,7 @@ import { scopeIsCovered, exceedsCeiling } from '../../utils/scope-coverage.js';
 import { checkScopeAddition, recordScopeAddition } from '../../services/agent/scope-add.js';
 import { isOperatorServiceAgent } from '../../services/operator-services/agent-check.js';
 import { requiredAgentRefusal, requiredScopeRefusal } from '../../services/operator-services/required.js';
+import { organisationManagedRefusal } from '../../services/sso/ema/scopes.js';
 import { serviceNameRefusal } from '../../services/operator-services/service-key.js';
 import { READ_THROUGH_SCOPE } from '../../services/app/grant-scopes.js';
 import { calculateTrustScore } from '../../services/trust.js';
@@ -500,6 +503,12 @@ export function registerManagementRoutes(router: Router, config: AimeatConfig, s
     const required = await requiredScopeRefusal(storage, config, agent.gaii, scopes as string[]);
     if (required) {
       res.status(403).json(error(config.nodeId, required.code, required.message));
+      return;
+    }
+    // An agent the person's organisation manages gets no permission its groups do not give (services/sso/ema/scopes.ts).
+    const managed = await organisationManagedRefusal(storage, config, agent, scopes as string[]);
+    if (managed) {
+      res.status(403).json(error(config.nodeId, managed.code, managed.message, 403, { withheld: managed.withheld }));
       return;
     }
 

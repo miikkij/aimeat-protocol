@@ -31,6 +31,8 @@
  *   tellPermissionAnswer(deps, agent, words, outcome, by) · sendPermissionAsk(deps, ownerGhii, agent, words, call?)
  * @usage initAgentRefusals(storage, (owner, agent, words) => sendPermissionAsk({ storage, config }, owner, agent, words));
  * @version-history
+ *   2026-12-05 — sendPermissionAsk asks the person for nothing the organisation's groups withhold from
+ *     an agent the organisation's identity provider connected.
  *   2026-11-20 — The page notice and its email offer "Allow always, for all my AIs" when the node lets
  *     every word of the question stand (services/ai-standing/), a link to that setting.
  *   2026-11-04 — The running mail service is read from nodeContext() (services/node-context.ts) in place of
@@ -72,6 +74,7 @@ import { tellAsker, closeQuestion } from './approval-standard.js';
 import { WITHHELD_DM_CALL } from './connect-tunnel/dm-reach.js';
 import { mayStand } from './ai-standing/words.js';
 import { standingPageUrl } from './ai-standing/page.js';
+import { wordsOrganisationWithholds } from './sso/ema/scopes.js';
 
 export const PERMISSION_ASK_TYPE = 'agent_permission_ask';
 /** The i18n key of the notice whose permission is given on the agent's page, not with one press. */
@@ -267,6 +270,11 @@ export async function sendPermissionAsk(
   call?: string,
 ): Promise<void> {
   try {
+    // An agent the person's organisation manages: a permission its groups do not give is not the
+    // person's to allow, so the person is not asked for it (services/sso/ema/scopes.ts).
+    const withheld = agent.managedBy ? await wordsOrganisationWithholds(deps.storage, deps.config, agent.gaii, refused) : null;
+    if (withheld && withheld.length > 0) refused = refused.filter((w) => !withheld.includes(w));
+    if (refused.length === 0) return;
     const onePress = oneClickWords(refused);
     const words = onePress ? [...refused] : await wordsToTell(deps.storage, ownerGhii, refused);
     if (words.length === 0) return;

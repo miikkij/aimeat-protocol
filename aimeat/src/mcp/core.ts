@@ -486,9 +486,10 @@ export function registerCoreTools(
                     // Whether the owner stopped it: a stopped agent starts no new work until it is
                     // started again, and a runtime reads that here (services/agent/stop-rules.ts).
                     ...stoppedView(a),
-                    default_scopes: a.defaultScopes ?? ['*'],
-                    invites_people: invitesPeople(a.defaultScopes ?? ['*']),
-                    ...agentAccessFields(a.defaultScopes ?? ['*'], access, a.name),
+                    // For an agent the person's organisation manages: its own list within what the groups give now.
+                    default_scopes: managedBy.get(a.gaii)?.scopes_now ?? a.defaultScopes ?? ['*'],
+                    invites_people: invitesPeople(managedBy.get(a.gaii)?.scopes_now ?? a.defaultScopes ?? ['*']),
+                    ...agentAccessFields(managedBy.get(a.gaii)?.scopes_now ?? a.defaultScopes ?? ['*'], access, a.name),
                 })),
             });
         },

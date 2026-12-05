@@ -15,6 +15,7 @@
 import type { AimeatConfig } from '../../../config.js';
 import type { Storage } from '../../../storage/interface.js';
 import type { AgentRecord } from '../../../storage/types/identity.js';
+import { intersectScopes } from '../../../auth/effective-scopes.js';
 import { groupCeiling } from './scopes.js';
 import { mcpAccessLive } from './trust.js';
 
@@ -26,6 +27,8 @@ export interface ManagedMark {
   groups: string[];
   /** The most the agent may hold right now, whatever its own list says; empty when the organisation gives nothing now. */
   scopes_at_most: string[];
+  /** What the agent can do right now: its own list within `scopes_at_most`. The agent list answers this as `default_scopes`. */
+  scopes_now: string[];
   /** False when the grant is switched off on this server or the connection no longer names the identity provider: the agent then holds nothing. */
   active: boolean;
 }
@@ -49,6 +52,7 @@ export async function managedMarks(
       name: connection?.name ?? agent.managedBy,
       groups: ceiling.groups,
       scopes_at_most: ceiling.scopes,
+      scopes_now: intersectScopes(agent.defaultScopes ?? [], ceiling.scopes),
       active: live && ceiling.scopes.length > 0,
     });
   }

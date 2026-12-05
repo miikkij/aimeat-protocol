@@ -5,6 +5,8 @@
  * @description Agent card component with collapsed/expanded states,
  *   Two-Zone Header (identity + state-dependent status), and tab bar.
  * @version-history
+ *   v2.36.0 -- 2026-12-05 -- An agent the person's organisation manages wears "Managed by your organisation"
+ *     (renderManagedBadge) in the closed row and in the open card's marks.
  *   v2.36.0 -- 2026-12-05 -- The open card's Mandates line (agent-card-mandates.js): the agent's
  *     mandates, the form that makes one, and the mandates shown to it.
  *   v2.35.0 -- 2026-11-27 -- The closed row says its state in a word beside the name (stateMark: new,
@@ -176,7 +178,7 @@ import { apiGet, apiPatch } from '/js/api.js';
 import { timeAgo } from '/js/utils.js';
 import { agentState, getDefaultTab } from './state-detector.js';
 import { GaiiChip } from './gaii-chip.js';
-import { deliveryLabel, renderPlatformBadge, renderModelBadge, renderOperatorBadge, renderReadinessBadge, stepTone } from './agent-card-badges.js';
+import { deliveryLabel, renderPlatformBadge, renderModelBadge, renderOperatorBadge, renderManagedBadge, renderReadinessBadge, stepTone } from './agent-card-badges.js';
 import { RunModeSwitch } from './agent-card-run-mode.js';
 import { FactsLine, LastTaskLine, PurchaseLimitLine, AutonomyLine, StoppedLine, WildcardLine } from './agent-card-autonomy.js';
 import { RefusalNote, AccessLine, InvitesLine, hasRefusals } from './agent-card-access.js';
@@ -392,7 +394,7 @@ export default function AgentCard({ agent, onboarding, expanded, onToggle, sessi
           <${Name} attention=${agentNeedsAttention(agent)} flag=${change?.flag} flagTitle=${change?.title} meta=${agentGaii(agent)} before=${pic}
             tag=${[stateMark(state), signInMark(agent.credential), changeWord(change),
               hasRefusals(agent) ? html`<${Mark} key="refused" kind="status" tone="danger">${t('profile.agents.refusals.mark')}<//>` : null]}
-            marks=${renderOperatorBadge(agent)}
+            marks=${renderOperatorBadge(agent) || renderManagedBadge(agent)}
             after=${working}>${agent.display_name || agent.name}<//>
           <${Cell} line>
             ${agent.mode && agent.mode !== 'interactive' ? html`<${Mark} tone="dim">${t(`profile.agents.mode.${agent.mode}`) || agent.mode}<//>` : null}
@@ -450,6 +452,7 @@ export default function AgentCard({ agent, onboarding, expanded, onToggle, sessi
       id=${html`<${GaiiChip} agent=${agent} />`}
       marks=${html`
         ${renderOperatorBadge(agent)}
+        ${renderManagedBadge(agent)}
         ${renderModeBadge(agent)}
         ${renderPlatformBadge(onboarding)}
         ${renderModelBadge(agent)}

@@ -21,6 +21,9 @@
  *   import { RefusalNote, AccessLine, hasRefusals } from './agent-card-access.js';
  *   html`<${RefusalNote} agent=${agent} onScopesClick=${onScopesClick} showToast=${showToast} />`
  * @version-history
+ *   v1.6.0 — 2026-12-05 — AccessLine: an agent the person's organisation manages (`managed_by`) says who
+ *     connected it, the most it may do and what the person can do; a refusal for a permission the
+ *     organisation does not give is not listed, because the person cannot give it.
  *   v1.5.2 — 2026-11-27 — The lines of a service's agent in one order: Service, Required (RequiredLine, when
  *     required), Private records, How you can help, Permissions.
  *   v1.5.1 — 2026-11-27 — How to help is read from set_by_operator, so the card makes no request of its own.
@@ -56,8 +59,19 @@ const html = htm.bind(h);
 /** How many refusals the note lists before it says how many more there are. */
 const SHOWN = 3;
 
+/**
+ * The refusals the person can answer. For an agent the person's organisation manages, a refusal for
+ * a permission the organisation does not give is left out: the person cannot give it, and the
+ * agent's card says who decides.
+ */
+function answerable(agent) {
+  const all = Array.isArray(agent?.refusals) ? agent.refusals : [];
+  const most = agent?.managed_by ? agent.managed_by.scopes_at_most || [] : null;
+  return most ? all.filter((r) => (r.needed || []).every((w) => most.includes(w))) : all;
+}
+
 export function hasRefusals(agent) {
-  return Array.isArray(agent?.refusals) && agent.refusals.length > 0;
+  return answerable(agent).length > 0;
 }
 
 /** A permission in the reader's words with the word itself after it: “sets up your other agents” (agent:write). */
@@ -83,8 +97,9 @@ export function RefusalNote({ agent, onScopesClick, showToast }) {
   // here rather than by the page, so the card carries its own question and its own answer.
   const [answering, setAnswering] = useState(false);
   if (!hasRefusals(agent)) return null;
-  const shown = agent.refusals.slice(0, SHOWN);
-  const more = agent.refusals.length - shown.length;
+  const refusals = answerable(agent);
+  const shown = refusals.slice(0, SHOWN);
+  const more = refusals.length - shown.length;
   return html`
     <${Note} kind="aside" size="small">
       <${SubHeading}>${t('profile.agents.refusals.title')}<//>
@@ -172,6 +187,27 @@ function OperatorServiceLines({ agent, by, req }) {
     <//>`;
 }
 
+/**
+ * The lines of an agent the person's organisation connected through its identity provider
+ * (`managed_by`): who connected it and that the person did not approve it, the most it may do right
+ * now, and what the person can and cannot do about it.
+ */
+function ManagedLines({ by }) {
+  const gives = by.active && by.scopes_at_most?.length > 0;
+  return html`
+    <${CardLine} label=${t('profile.agents.managed.orgLabel')}>
+      <span>${t('profile.agents.managed.orgLine', { name: by.name })}</span>
+    <//>
+    <${CardLine} label=${t('profile.agents.managed.mostLabel')}>
+      <span>${gives
+        ? t('profile.agents.managed.mostLine', { permissions: namedPermissions(by.scopes_at_most) })
+        : t('profile.agents.managed.mostNothing', { name: by.name })}</span>
+    <//>
+    <${CardLine} label=${t('profile.agents.managed.youLabel')}>
+      <span>${t('profile.agents.managed.youLine', { name: by.name })}</span>
+    <//>`;
+}
+
 /** The word an operator service holds only by the operator's setting, stated apart from the other permissions. */
 const PRIVATE_READ_WORD = 'memory:read-as-owner';
 
@@ -197,6 +233,8 @@ export function AccessLine({ agent }) {
   // An agent the operator set up asked for nothing itself: the operator's setting named its permissions.
   const by = agent?.set_by_operator;
   if (by) return html`<${OperatorServiceLines} agent=${agent} by=${by} req=${req} />`;
+  // An agent the person's organisation connected asked for nothing either: its identity provider decided.
+  if (agent?.managed_by) return html`<${ManagedLines} by=${agent.managed_by} />`;
   if (!req) return null;
   const granted = new Set(agent.default_scopes ?? req.granted ?? []);
   const asked = Array.isArray(req.requested) ? req.requested : null;

@@ -26,6 +26,7 @@
  *   - ConnectionDetail — the six steps, the walkthroughs, troubleshooting, the danger zone
  * @usage Imported by views/admin/sso-tab.js.
  * @version-history
+ *   v2.2.0 — 2026-12-05 — The section "The identity provider decides MCP access" under the six steps (sso-tab.mcp.js).
  *   v2.1.0 — 2026-10-02 — The question mark that explains a sign-in that starts at the company's end: sso.idp_initiated (components/HelpTip.js).
  *   v2.0.0 — 2026-09-27 — Library components only: the Verdict with the six steps beside it as a
  *     numbered List, the copy rows as Code with a copying Action, TextField and TextArea, Check,
@@ -54,6 +55,7 @@ import { Check } from '/components/Check.js';
 import { StepList } from '/components/StepList.js';
 import { Beside, Stack, Row as Line } from '/components/Layout.js';
 import { Frozen } from './sso-tab.now.js';
+import { McpAccess } from './sso-tab.mcp.js';
 import { getSsoConnection, updateSsoConnection, deleteSsoConnection, mintSsoScimToken, setSsoIdpMetadata }
   from '/js/services/admin.js';
 
@@ -258,6 +260,9 @@ export function ConnectionDetail({ id, node, onBack, onChanged, showErr, confirm
           <//>
         <//>
       <//>
+
+      <${McpAccess} conn=${conn} node=${node} frozen=${frozen} showErr=${showErr} confirm=${confirm}
+        onChanged=${async () => { await load(); await onChanged?.(); }} />
 
       <${Beside} wide rule pad="large" side=${html`
         <${Stack}>

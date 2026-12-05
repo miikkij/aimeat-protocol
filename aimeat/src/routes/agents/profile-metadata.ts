@@ -326,10 +326,12 @@ export function registerProfileMetadataRoutes(router: Router, config: AimeatConf
         technical_capabilities: a.technicalCapabilities,
         domain_capabilities: a.domainCapabilities,
         languages: a.languages ?? [],
-        default_scopes: a.defaultScopes ?? ['*'],
+        // What the agent may do. For an agent the person's organisation manages: its own list within
+        // what the organisation's groups give now, which is what every request holds it to.
+        default_scopes: managedBy.get(a.gaii)?.scopes_now ?? a.defaultScopes ?? ['*'],
         // May it invite people into organisms, where an invitation can create an account? Read from
         // the permissions above on every call, so it is always true (services/agent/invites.ts).
-        invites_people: invitesPeople(a.defaultScopes ?? ['*']),
+        invites_people: invitesPeople(managedBy.get(a.gaii)?.scopes_now ?? a.defaultScopes ?? ['*']),
         trust_score: a.trustScore,
         morsel_balance: a.morselBalance,
         created_at: a.createdAt,

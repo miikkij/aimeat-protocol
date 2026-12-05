@@ -6,10 +6,12 @@
  *   runs on, the model it reports and how far its onboarding got. Pure extraction from
  *   ../agent-card.js (max-file-lines); the bodies are unchanged and their history stays below.
  * @structure deliveryLabel(delivery) · renderPlatformBadge(onboarding) · renderModelBadge(agent) ·
- *   renderOperatorBadge(agent) · OPERATOR_CONTACT · operatorServiceAbout(by) · stepTone(status) ·
- *   renderReadinessBadge(state, onboarding)
+ *   renderOperatorBadge(agent) · renderManagedBadge(agent) · managedPermissions(by) · OPERATOR_CONTACT ·
+ *   operatorServiceAbout(by) · stepTone(status) · renderReadinessBadge(state, onboarding)
  * @usage import { deliveryLabel, renderReadinessBadge } from './agent-card-badges.js';
  * @version-history
+ *   v1.8.0 — 2026-12-05 — renderManagedBadge: "Managed by your organisation" on an agent the person's
+ *     organisation connected through its identity provider, with its explanation (agent.managed_by_organisation).
  *   v1.7.0 — 2026-11-26 — A required service's tag reads "Required by the operator" with its own explanation
  *     (agent.required_by_operator); the dialog states the private read and the operator's reason.
  *   v1.6.0 — 2026-11-26 — The operator tag's dialog names this service: its name, the operator's own
@@ -81,6 +83,36 @@ export function renderOperatorBadge(agent) {
   const mine = operatorServiceAbout(by);
   // The span keeps a press on the question mark from also opening the agent row it stands in.
   return html`<span onClick=${(e) => e.stopPropagation()}><${Mark} tone="dim"><${HelpLabel} term=${term} label=${words} mine=${mine}>${words.replace(/ /g, ' ')}<//><//></span>`;
+}
+
+/** A permission in the reader's words, as the agent page's own list says it; the word itself when it has no sentence. */
+function plainPermission(word) {
+  const [domain, action] = String(word).split(':');
+  const key = `profile.agents.scopeUi.scopeText.${domain}.${action}`;
+  const sentence = t(key);
+  return (sentence && sentence !== key ? sentence : word).replace(/\.$/, '');
+}
+
+/** The permissions an organisation gives a managed agent at most, in the reader's words, separated by semicolons. */
+export function managedPermissions(by) {
+  return (by?.scopes_at_most || []).map(plainPermission).join('; ');
+}
+
+/**
+ * The tag an agent wears when the person's organisation connected it through its identity provider
+ * (GET /v1/agents `managed_by`, services/sso/ema/marks.ts): "Managed by your organisation", with the
+ * explanation behind it (explain.agent.managed_by_organisation) and, in the dialog, the organisation's
+ * name and the most the agent may do. Nothing for any other agent.
+ */
+export function renderManagedBadge(agent) {
+  const by = agent?.managed_by;
+  if (!by) return null;
+  const words = t('profile.agents.managed.mark');
+  const mine = by.active && by.scopes_at_most?.length
+    ? t('profile.agents.managed.dialogMine', { name: by.name, permissions: managedPermissions(by) })
+    : t('profile.agents.managed.dialogNothing', { name: by.name });
+  // One line at every width, and a press opens the explanation and not the agent's row, as the operator's tag does.
+  return html`<span onClick=${(e) => e.stopPropagation()}><${Mark} tone="dim"><${HelpLabel} term="agent.managed_by_organisation" label=${words} mine=${mine}>${words.replace(/ /g, ' ')}<//><//></span>`;
 }
 
 /** The address that reaches this server's operators, the one the chat notice gives (components/ChatAi.js). */

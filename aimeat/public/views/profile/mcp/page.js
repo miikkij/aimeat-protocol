@@ -16,6 +16,8 @@
  * @structure renderPage · secRows · secSuggest
  * @usage import { renderPage } from './mcp/page.js';
  * @version-history
+ *   v2.4.0 -- 2026-12-05 -- An AI the person's organisation connected through its identity provider wears
+ *     "Managed by your organisation" in its row, with one line that says who allowed it.
  *   v2.3.1 -- 2026-11-27 -- The strip's word agrees with its number (tn: "1 yhdistetty tekoäly"); the
  *     head's grey subtitle, which repeated section 01's name, is gone.
  *   v2.3.0 -- 2026-11-27 -- Usability pass on the person's three situations: nothing connected draws only
@@ -75,6 +77,7 @@ import { scrollToSection } from '/components/Rail.js';
 import { m, rel, day, initials, mayWord, crumb, pageLinks, goTab } from './frame.js';
 import { secConnect } from './connect.js';
 import { secInstructions } from './instructions.js';
+import { renderManagedBadge } from '../agents/agent-card-badges.js';
 
 export function renderPage(ctx) {
   const rows = ctx.rows;
@@ -156,7 +159,11 @@ function secRows(ctx, rows, count, n) {
           return html`
             <${Row} key=${r.id}>
               <${Lead} text=${r.gone ? '?' : initials(r.tool)} agent=${r.kind === 'tool' && r.gone} />
-              <${Name} attention=${!!r.gone} meta=${r.name || m('agentNone')}>${r.tool}<//>
+              ${/* An AI the person's organisation connected through its identity provider says so, with the
+                    explanation behind the tag (agents/agent-card-badges.js renderManagedBadge). */''}
+              <${Name} attention=${!!r.gone} meta=${r.name || m('agentNone')}
+                marks=${r.agent?.managed_by ? renderManagedBadge(r.agent) : undefined}
+                desc=${r.agent?.managed_by ? m('managedLine', { name: r.agent.managed_by.name }) : undefined}>${r.tool}<//>
               ${may
                 ? html`<${Who} sub=${may.note}>${may.full ? html`<${Tinted} strong tone="notice">${may.word}<//>` : html`<b>${may.word}</b>`}<//>`
                 : html`<${Who} sub=${m('agentGoneNote')}><b>${m('agentGone')}</b><//>`}

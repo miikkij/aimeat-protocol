@@ -23,6 +23,8 @@
  * @structure CredentialHealth · credentialHealthForOwner(storage, config, agents)
  * @usage const health = await credentialHealthForOwner(storage, config, agents);
  * @version-history
+ *   2026-12-05 — An agent its organisation's identity provider connected reads as `ok`: it holds no
+ *     session row, and the v1 branch called that a sign-in that ran out.
  *   2026-11-04 — The running connector tunnel manager is read from nodeContext() (services/node-context.ts) in place of
  *     getActiveConnectTunnelManager (codebase analysis 2026-11-03, item D-i).
  *   v1.0.0 — 2026-09-01 — Initial (Agent v2, V3: the Agents section).
@@ -127,6 +129,21 @@ export async function credentialHealthForOwner(
               : state === 'unreadable' ? 'Its card cannot be read. Ask whoever runs this for help.'
                 : connected ? 'Signs itself in with its own key, and is connected now.'
                   : 'Signs itself in with its own key whenever it needs to.',
+      };
+      continue;
+    }
+
+    // An agent an organisation's identity provider connected (MCP Enterprise-Managed Authorization)
+    // holds no session of its own: every access token comes from a new signed statement of the
+    // identity provider, so a missing session row is its normal state and not a sign-in that ran
+    // out. Whether the organisation still gives access is `managed_by.active` on the agent's row.
+    if (agent.managedBy) {
+      out[agent.gaii] = {
+        kind: 'device-token', state: 'ok',
+        expires_at: null, days_left: null,
+        live_sessions: live?.count ?? 0,
+        key_pinned: false, card_valid: false, connected,
+        summary: 'Signs in through its organisation\'s identity provider each time, so it holds no sign-in of its own.',
       };
       continue;
     }

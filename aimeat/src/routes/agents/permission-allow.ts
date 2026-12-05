@@ -50,6 +50,7 @@ import { readAgentAccess } from '../../services/agent/refusals.js';
 import { ownerGhiiOf } from '../../utils/gaii.js';
 import { readAvatarsOrEmpty } from '../../services/agent/avatar.js';
 import { logger } from '../../utils/logger.js';
+import { organisationManagedRefusal } from '../../services/sso/ema/scopes.js';
 
 const IN_PERSON = 'Only you, signed in yourself, can allow what your agents may do.';
 const MAX_WORDS = 20;
@@ -128,6 +129,12 @@ export function registerPermissionAllowRoutes(router: Router, config: AimeatConf
     }
     if (exceedsCeiling(config.maxAgentScopes, words).length > 0) {
       res.status(400).json(error(config.nodeId, 'INVALID_SCOPES', 'This server does not let agents do that. Ask whoever runs it.'));
+      return;
+    }
+    // An agent the person's organisation manages gets no permission its groups do not give (services/sso/ema/scopes.ts).
+    const managed = await organisationManagedRefusal(storage, config, agent, words);
+    if (managed) {
+      res.status(403).json(error(config.nodeId, managed.code, managed.message, 403, { withheld: managed.withheld }));
       return;
     }
     const held = agent.defaultScopes ?? [];

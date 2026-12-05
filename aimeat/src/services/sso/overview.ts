@@ -29,12 +29,15 @@
  *   import { buildSsoOverview } from './overview.js';
  *   const data = await buildSsoOverview(config, storage);
  * @version-history
+ *   v1.1.0 — 2026-12-05 — node.mcp_access: the setting of MCP Enterprise-Managed Authorization and the
+ *     permission sets a group can be given, for the page's section on a connection.
  *   v1.0.0 — 2026-09-12 — Initial, with the Organisation sign-in page's rebuild.
  */
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { listSsoConnectionViews, getSsoConnectionView, type SsoConnectionView } from './connections.js';
 import { logger } from '../../utils/logger.js';
+import { presetsFor } from '../scope/token-presets.js';
 
 /**
  * Where one connection stands, as one word.
@@ -144,6 +147,16 @@ export async function buildSsoOverview(
       locked: !!config.ssoConnectionsLocked,
       locked_setting: 'sso.connections_locked',
       accounts,
+      /**
+       * MCP Enterprise-Managed Authorization (services/sso/ema/): whether the node accepts an
+       * identity provider's assertion at all, the setting that decides it, and the ready-made
+       * permission sets a group can be given on a connection.
+       */
+      mcp_access: {
+        on: !!config.mcpEnterpriseManagedAuth,
+        setting: 'mcp.enterprise_managed_auth',
+        presets: presetsFor(config.maxAgentScopes).map(p => ({ id: p.id, scopes: [...p.scopes], does: p.does })),
+      },
     },
     connections,
     summary: {

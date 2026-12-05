@@ -21,7 +21,8 @@
  *   connection whose MCP half was removed, and mcp.enterprise_managed_auth or sso.enabled switched
  *   off all take effect on the next request of every managed agent, including tokens already issued.
  * @structure groupCeiling(config, access, groups) · managedScopeCeiling(storage, config, agent) ·
- *   wordsOrganisationWithholds(storage, config, agentGaii, words)
+ *   wordsOrganisationWithholds(storage, config, agentGaii, words) ·
+ *   organisationManagedRefusal(storage, config, agent, wanted)
  * @usage
  *   const { groups, scopes } = groupCeiling(config, access, assertedGroups);
  *   const ceiling = await managedScopeCeiling(storage, config, agent);   // [] when nothing is given
@@ -84,4 +85,31 @@ export async function wordsOrganisationWithholds(
   if (!agent?.managedBy) return null;
   const ceiling = await managedScopeCeiling(storage, config, agent);
   return words.filter((word) => !scopeIsCovered(ceiling, word));
+}
+
+/** The refusal a route answers when somebody adds a permission the organisation's groups do not give. */
+export interface OrganisationManagedRefusal { status: 403; code: 'ORGANISATION_MANAGED'; message: string; withheld: string[] }
+
+/**
+ * Why `wanted` cannot become the permission list of agent `agent`, or null when it can: the agent
+ * is one an organisation's identity provider connected, and the list holds a permission its groups
+ * do not give now. The owner takes permissions away from such an agent and adds none past the
+ * groups' sets (PATCH /v1/agents/:name/scopes, POST /v1/agents/:name/allow).
+ */
+export async function organisationManagedRefusal(
+  storage: Pick<Storage, 'getSsoConnection'>,
+  config: Pick<AimeatConfig, 'ssoEnabled' | 'mcpEnterpriseManagedAuth' | 'maxAgentScopes'>,
+  agent: Pick<AgentRecord, 'managedBy' | 'managedGroups'>,
+  wanted: readonly string[],
+): Promise<OrganisationManagedRefusal | null> {
+  if (!agent.managedBy) return null;
+  const ceiling = await managedScopeCeiling(storage, config, agent);
+  const withheld = wanted.filter((word) => !scopeIsCovered(ceiling, word));
+  if (withheld.length === 0) return null;
+  const organisation = (await storage.getSsoConnection(agent.managedBy))?.name ?? 'Your organisation';
+  return {
+    status: 403, code: 'ORGANISATION_MANAGED', withheld,
+    message: `${organisation} manages this agent, and it has not given it this. You can take permissions away from the agent. `
+      + 'To give it more, the organisation changes what your group gets at its identity provider.',
+  };
 }

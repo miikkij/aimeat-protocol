@@ -6,6 +6,9 @@
  *   permission checkboxes, read-only view for non-owners. Extracted from ../agents-tab.js
  *   to satisfy max-file-lines.
  * @version-history
+ *   v1.19.0 — 2026-12-05 — An agent the person's organisation manages (`managed_by`): the dialog lists
+ *     only the permissions the organisation gives and says who decides the rest; the ready-made choices
+ *     are left out, because each of them asks for more than the organisation gives.
  *   v1.18.0 — 2026-11-27 — An operator service's agent: each word its entry gave is marked as the
  *     operator's setting's; a required entry's words are locked (presets and an area's "All" keep them),
  *     while on an entry that is not required the person may take them away, as the server allows. A
@@ -79,6 +82,10 @@ export default function ScopesModal({ agent, session, onSave, onCancel }) {
   // Scopes with no row of their own. Rendered anyway, at the bottom: one the owner cannot see is
   // one they cannot revoke.
   const unknown = unknownScopes(scopes);
+  // An agent the person's organisation manages (`managed_by`): only the permissions the organisation
+  // gives are listed, and the server refuses any other (403 ORGANISATION_MANAGED).
+  const managed = agent.managed_by || null;
+  const most = managed ? new Set(managed.scopes_at_most || []) : null;
 
   // An agent the operator set up: the words its entry gave are marked as the operator's setting's. A
   // required entry keeps them (the server refuses a list that drops one, services/operator-services/
@@ -89,7 +96,7 @@ export default function ScopesModal({ agent, session, onSave, onCancel }) {
   const locked = by?.required ? given : new Set();
 
   const [checked, setChecked] = useState(() => withLocked(expandScopes(scopes), locked));
-  const [advanced, setAdvanced] = useState(() => detectTemplate(scopes) === 'custom');
+  const [advanced, setAdvanced] = useState(() => !!managed || detectTemplate(scopes) === 'custom');
   const [saving, setSaving] = useState(false);
   const [query, setQuery] = useState('');
   // The sentence of a refused save, in the reader's language, shown in the dialog itself.
@@ -152,10 +159,10 @@ export default function ScopesModal({ agent, session, onSave, onCancel }) {
   };
   const shownDomains = SCOPE_DOMAINS.map(d => ({
     d,
-    perms: d.permissions.filter(p => matches(domainLabel(d.key), permLabel(p, d.key), `${d.key}:${p}`)),
+    perms: d.permissions.filter(p => (!most || most.has(`${d.key}:${p}`)) && matches(domainLabel(d.key), permLabel(p, d.key), `${d.key}:${p}`)),
   })).filter(x => x.perms.length > 0);
   const shownUnknown = unknown.filter(s => matches(t('profile.agents.scopeUi.domainOther'), s));
-  const totalRows = SCOPE_DOMAINS.reduce((n, d) => n + d.permissions.length, 0) + unknown.length;
+  const totalRows = most ? most.size : SCOPE_DOMAINS.reduce((n, d) => n + d.permissions.length, 0) + unknown.length;
   const shownRows = shownDomains.reduce((n, x) => n + x.perms.length, 0) + shownUnknown.length;
   // The count stays beside the field from the start: TextField wraps the input in the search line
   // only when a note is given, so a note that appeared on the first key would remount the input
@@ -186,12 +193,17 @@ export default function ScopesModal({ agent, session, onSave, onCancel }) {
           { service: agent.set_by_operator.display_name })}${agent.set_by_operator.private_read
             ? ` ${t('profile.agents.operatorService.scopesPrivateRead')}` : ''}<//>` : null}
 
+        ${/* An agent the person's organisation manages: the list holds only what the organisation gives,
+              and the ready-made choices are left out, because each of them asks for more. */''}
+        ${managed ? html`<${Space} below="large"><${Note}>${t(most.size ? 'profile.agents.managed.scopesNote' : 'profile.agents.managed.scopesNothing', { name: managed.name })}<//><//>` : null}
+
         ${isReadOnly ? html`
           <${Note}>${t('profile.agents.scopeUi.readOnlyView')}<//>
           <${Marks}>
             ${scopes.map(s => html`<${Mark} key=${s}>${s}<//>`)}
           <//>
         ` : html`
+          ${managed ? null : html`
           <${Space} below="large">
             <${Tabs} label=${t('profile.agents.scopeUi.scopeProfile')} value=${currentTemplate} onSelect=${applyTemplate}
               items=${['readonly', 'standard', 'full'].map(tpl => ({ value: tpl, key: tpl, label: templateLabel(tpl) }))} />
@@ -201,7 +213,7 @@ export default function ScopesModal({ agent, session, onSave, onCancel }) {
             <${Tab} tone="fold" on=${advanced} pressed=${advanced} onClick=${() => setAdvanced(!advanced)}>
               ${t('profile.agents.scopeUi.advanced')}
             <//>
-          <//>
+          <//>`}
 
           <${Space} below="large">
             <${TextField} search label=${t('profile.agents.scopeUi.find')} value=${query}
