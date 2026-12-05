@@ -12,6 +12,7 @@
  * @usage const r = await createSsoConnection(config, storage, input, 'operator-name');
  *        if (!r.ok) return res.status(r.status).json(error(config.nodeId, r.code, r.message));
  * @version-history
+ *   2026-12-05 — deleteSsoConnectionAdmin deletes the connection's directory groups too (services/sso/directory-groups.ts).
  *   2026-10-25 — emailInConnectionDomains(): the one test of whether a connection vouches for an
  *     address (secaudit2026oct22, sso-new-account-email-verified-outside-connection-domains).
  *   v1.0.0 — 2026-08-24 — Extracted from routes/admin-sso.ts when the MCP tools became the second
@@ -25,6 +26,7 @@ import { safeFetch } from '../../utils/url-validator.js';
 import { spEntityId, spAcsUrl, parseIdpMetadata } from '../saml-sp.js';
 import { emitChange } from '../event-bus.js';
 import { logger } from '../../utils/logger.js';
+import { deleteDirectoryGroups } from './directory-groups.js';
 
 /** Raw SCIM bearer prefix — recognisable in an IdP console and in a leaked log alike. */
 const SCIM_TOKEN_PREFIX = 'aimeat_scim_';
@@ -188,7 +190,9 @@ export async function updateSsoConnectionAdmin(
 /**
  * Delete a connection — the DOOR, not the people: accounts, their data and organism memberships
  * remain (the same reversibility the Entra allowlist has). Their managedBy keeps naming this id,
- * so recreating the connection restores SCIM authority.
+ * so recreating the connection restores SCIM authority. The directory groups the connection pushed
+ * go with it: they are the directory's copy, which nothing reads once the connection is gone, and
+ * a connection made again receives them from its directory again.
  */
 export async function deleteSsoConnectionAdmin(
   config: AimeatConfig, storage: Storage, id: string,
@@ -197,6 +201,7 @@ export async function deleteSsoConnectionAdmin(
   if (locked) return locked;
   const deleted = await storage.deleteSsoConnection(id);
   if (!deleted) return refuse(404, 'NOT_FOUND', 'Connection not found');
+  await deleteDirectoryGroups(storage, config.nodeId, id);
   emitChange('config');
   return { ok: true };
 }

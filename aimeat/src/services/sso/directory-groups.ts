@@ -28,6 +28,7 @@
  *   DirectoryLimitError · directoryKey · readDirectoryGroups · updateDirectoryGroups · boundConnections
  * @usage const groups = await readDirectoryGroups(storage, nodeId, conn);
  * @version-history
+ *   v1.1.0 -- 2026-12-05 -- deleteDirectoryGroups: a deleted connection takes its directory groups with it.
  *   v1.0.0 -- 2026-12-05 -- Initial.
  */
 import type { Storage, SsoConnectionRecord } from '../../storage/interface.js';
@@ -102,6 +103,16 @@ export async function updateDirectoryGroups(
     return record;
   }, { tag: 'sso-directory-groups' });
   return out.groups;
+}
+
+/**
+ * Delete one connection's directory groups, when the connection itself is deleted. Nothing else
+ * reads them then: a connection made again under the same id starts empty, because the record
+ * names the creation time of the connection it belongs to, and its directory pushes its groups
+ * again. An organism's linked groups stay; they have no members until a connection fills them.
+ */
+export async function deleteDirectoryGroups(storage: Storage, nodeId: string, connectionId: string): Promise<void> {
+  await storage.deleteMemory(systemGhiiFor(nodeId), directoryKey(connectionId), systemGhiiFor(nodeId));
 }
 
 /** The SSO connections bound to this organism, so their directories reach it. */
