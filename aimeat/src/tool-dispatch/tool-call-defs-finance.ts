@@ -15,8 +15,6 @@ import type { ConnectCliToolDefinition, JsonObject } from './tool-call-helpers.j
 import { requiredString, optionalString, optionalNumber, optionalBoolean, query } from './tool-call-helpers.js';
 import { FINANCE_INVOICE_ACTION_NAMES, FINANCE_REPORT_NAMES } from '../tool-catalog/definitions/finance.js';
 
-const INVOICES = '/v1/finance/invoices';
-
 /** The draft body POST and PATCH /v1/finance/invoices take: only the fields the caller sent. */
 function draftBody(input: JsonObject): JsonObject {
     const body: JsonObject = {};
@@ -40,33 +38,35 @@ export const financeCliTools: ConnectCliToolDefinition[] = [
         name: 'aimeat_finance_invoice',
         handler: ({ client }, input) => {
             const action = requiredString(input, 'action');
-            const one = () => `${INVOICES}/${encodeURIComponent(requiredString(input, 'id'))}`;
+            // Each route's path is written out where it is called: check:field-reach reads the routes a
+            // tool calls from these literals, and a path built by a helper is a route it cannot see.
+            const id = () => encodeURIComponent(requiredString(input, 'id'));
             const owner = optionalString(input, 'owner');
             switch (action) {
                 case 'buyers': return client.get(`/v1/finance/buyers${query({ q: optionalString(input, 'q') })}`);
-                case 'list': return client.get(`${INVOICES}${query({
+                case 'list': return client.get(`/v1/finance/invoices${query({
                     view: 'summary', page: optionalNumber(input, 'page'), per_page: optionalNumber(input, 'per_page'),
                     status: optionalString(input, 'status'), type: optionalString(input, 'type'),
                     from: optionalString(input, 'from'), to: optionalString(input, 'to'),
                     company: optionalString(input, 'company_id'), owner,
                 })}`);
-                case 'get': return client.get(`${one()}${query({ owner })}`);
+                case 'get': return client.get(`/v1/finance/invoices/${id()}${query({ owner })}`);
                 case 'draft': {
                     // `send` rides along only when the caller asked to send in this call.
                     const body = draftBody(input);
                     if (optionalBoolean(input, 'send_now') === true) body.send = sendBody(input);
-                    return client.post(INVOICES, body);
+                    return client.post('/v1/finance/invoices', body);
                 }
-                case 'update': return client.patch(one(), draftBody(input));
-                case 'delete': return client.delete(one());
-                case 'send': return client.post(`${one()}/send`, sendBody(input));
-                case 'deliver': return client.post(`${one()}/deliver-finvoice`, {});
-                case 'delivery_status': return client.post(`${one()}/refresh-delivery`, {});
+                case 'update': return client.patch(`/v1/finance/invoices/${id()}`, draftBody(input));
+                case 'delete': return client.delete(`/v1/finance/invoices/${id()}`);
+                case 'send': return client.post(`/v1/finance/invoices/${id()}/send`, sendBody(input));
+                case 'deliver': return client.post(`/v1/finance/invoices/${id()}/deliver-finvoice`, {});
+                case 'delivery_status': return client.post(`/v1/finance/invoices/${id()}/refresh-delivery`, {});
                 case 'mark_paid': {
                     const paidAt = optionalString(input, 'paid_at');
-                    return client.post(`${one()}/mark-paid`, paidAt ? { paid_at: paidAt } : {});
+                    return client.post(`/v1/finance/invoices/${id()}/mark-paid`, paidAt ? { paid_at: paidAt } : {});
                 }
-                case 'credit_note': return client.post(`${one()}/credit-note`, {});
+                case 'credit_note': return client.post(`/v1/finance/invoices/${id()}/credit-note`, {});
                 default: throw new Error(`action is one of ${FINANCE_INVOICE_ACTION_NAMES.join(', ')}.`);
             }
         },
