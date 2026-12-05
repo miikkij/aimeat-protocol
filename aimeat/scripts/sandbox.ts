@@ -213,6 +213,8 @@ interface SandboxState {
 
 /** The test mailbox runs beside the node on the node's port plus this. */
 const MAIL_PORT_OFFSET = 100;
+/** The SMTP sink (scripts/lib/sandbox-smtp-sink.mjs) listens on the node's port plus this, and answers its HTTP read one above. */
+const SMTP_SINK_OFFSET = 110;
 
 /** Preloaded into the node and the mailbox: each stops itself after AIMEAT_SANDBOX_IDLE_HOURS without a request. */
 const IDLE_PRELOAD = pathToFileURL(join(HERE, 'lib', 'sandbox-idle.mjs')).href;
@@ -284,8 +286,15 @@ function sandboxEnv(port: number, dbPath: string): Record<string, string> {
         AIMEAT_STORAGE_QUOTA_MB: '100',
 
         // ── Pinned shut: nothing here may reach a third party or the developer's own accounts ──
-        AIMEAT_SMTP_HOST: '', AIMEAT_SMTP_USER: '', AIMEAT_SMTP_PASS: '',
+        // Mail leaves for one place only: with AIMEAT_SANDBOX_SMTP=1, the loopback sink on the node's
+        // port plus SMTP_SINK_OFFSET (scripts/lib/sandbox-smtp-sink.mjs), which keeps what arrives and
+        // delivers nothing. Without it the node sends no mail, as before.
+        AIMEAT_SMTP_HOST: process.env.AIMEAT_SANDBOX_SMTP === '1' ? '127.0.0.1' : '',
+        AIMEAT_SMTP_PORT: String(port + SMTP_SINK_OFFSET), AIMEAT_SMTP_SECURE: 'false', AIMEAT_SMTP_REJECT_UNAUTHORIZED: 'false',
+        AIMEAT_SMTP_USER: '', AIMEAT_SMTP_PASS: '',
         AIMEAT_SMTP_FROM: 'AIMEAT sandbox <noreply@localhost>',
+        // A company's public facts and booking ship off; here they are on, like the other features.
+        AIMEAT_COMPANY_PUBLIC: 'true', AIMEAT_COMPANY_BOOKING: 'true',
         AIMEAT_STRIPE_SECRET_KEY: '', AIMEAT_STRIPE_PUBLISHABLE_KEY: '',
         AIMEAT_GOOGLE_OAUTH_ENABLED: 'false', AIMEAT_GOOGLE_OAUTH_CLIENT_ID: '', AIMEAT_GOOGLE_OAUTH_CLIENT_SECRET: '',
         AIMEAT_CASDOOR_OAUTH_ENABLED: 'false', AIMEAT_CASDOOR_OAUTH_CLIENT_ID: '', AIMEAT_CASDOOR_OAUTH_CLIENT_SECRET: '',
