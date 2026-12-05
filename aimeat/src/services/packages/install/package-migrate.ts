@@ -29,6 +29,11 @@
  *   import { applyInstanceMigration } from './package-migrate.js';
  *   const out = await applyInstanceMigration({ storage, config }, caller, { instanceId, targetVersion, actions });
  * @version-history
+ *   2026-12-05 — A target version that names packages in `expects.packages` installs what the owner lacks
+ *     of them before anything is deleted, and its apps and cortexes are rewritten to those packages'
+ *     extension and cortex copies, ahead of a part of this install's own that the target no longer has.
+ *     That part stays installed and is reported in `removed`, never deleted. A dry run of the update
+ *     answers `dependencies` (package-dependencies.ts). shortNameOf moved there.
  *   2026-12-03 — An update to a version that changes no part, removes none and leaves nothing for the owner
  *     moves the install to that version (versionOnly), so it is not offered again (app catalogue).
  *   2026-11-26 — An operator service's agent migrates no component that writes the person's memory
@@ -68,10 +73,9 @@
  *     RESERVED_KEY, for replace, custom and install_new alike, before anything is deleted.
  *   v1.0.0 — 2026-09-05 — Extraction out of routes/instances/migration.ts, plus the three fixes.
  */
-import YAML from 'yaml';
 import type { AimeatConfig } from '../../../config.js';
 import type {
-    Storage, InstalledComponent, PackageComponent, PackageComponentType, PackageRecord,
+    Storage, InstalledComponent, PackageComponentType, PackageRecord,
     PackageInstanceRecord,
 } from '../../../storage/interface.js';
 import {
@@ -89,11 +93,12 @@ import { approvedItems, codeInstallRefusal, recordApproval, INSTALL_CODE_SCOPE }
 const CODE_COMPONENT_TYPES = new Set(['extension', 'app', 'cortex', 'skill']);
 import { isOwnerInPerson } from '../../../utils/gaii.js';
 import { emitChange } from '../../event-bus.js';
-import { logger } from '../../../utils/logger.js';
 import { carryFirstUseKeep, keepsPreAuditFirstUse } from '../../extension/first-use-keep.js';
 import { purchaseRefusal } from '../sale/package-account-entitlement.js';
 import type { ExtensionCodeAwaiting } from './package-install.js';
 import { packageLockCaller } from './package-schema-lock.js';
+import { installPackage } from './package-install.js';
+import { resolveDependencies, shortNameOf, type DependencyDeps, type DependencyEntry, type DependencyResolution } from './package-dependencies.js';
 
 export const MIGRATION_ACTIONS = ['replace', 'skip', 'custom', 'install_new'] as const;
 export type MigrationAction = (typeof MIGRATION_ACTIONS)[number];
@@ -116,6 +121,8 @@ export interface MigrateOutcome {
     warnings?: string[];
     /** Extension components stored switched off, their code waiting for an operator (services/extension/code-hold.ts). */
     awaitingOperator?: ExtensionCodeAwaiting[];
+    /** The packages the target version names in `expects.packages`, and which of them this update installed. */
+    dependencies?: DependencyEntry[];
 }
 
 /**
@@ -152,6 +159,8 @@ export interface InstanceUpdateAnswer {
     /** Components the new version no longer has. Reported, never removed by this act. */
     removed: { componentId: string; type: PackageComponentType }[];
     applied: MigrateOutcome | null;
+    /** On a dry run: the packages the new version names in `expects.packages`, and what the update would do with each. */
+    dependencies?: DependencyEntry[];
     /**
      * The new version changes no part this install has and removes none, and nothing waits for the
      * owner: the install now names the new version, so it is not offered as an update again.
@@ -163,7 +172,7 @@ export type InstanceUpdateResult =
     | { ok: true; answer: InstanceUpdateAnswer }
     | PackageMigrateRefusal;
 
-export interface PackageMigrateDeps { storage: Storage; config: AimeatConfig }
+export interface PackageMigrateDeps extends DependencyDeps { storage: Storage; config: AimeatConfig }
 export interface PackageMigrateCaller {
     owner: string;
     ownerGhii: string;
@@ -200,29 +209,6 @@ function instanceShortId(instance: PackageInstanceRecord, packageName: string, o
 }
 
 /**
- * The short name a cortex or extension component was published under.
- *
- * Read from `originalShortName` when the instance carries it. Instances installed before that field
- * existed fall back to the package's own manifest, which is where the registrar read it the first
- * time.
- */
-function shortNameOf(installed: InstalledComponent, comp: PackageComponent | undefined): string | null {
-    if (installed.originalShortName) return installed.originalShortName;
-    if (!comp) return null;
-    try {
-        const parsed = JSON.parse(comp.content) as { manifest?: string };
-        const manifestStr = parsed.manifest ?? comp.content;
-        const meta = (YAML.parse(manifestStr) ?? {}) as Record<string, unknown>;
-        const metadata = (meta.metadata ?? meta) as Record<string, unknown>;
-        return (metadata.name as string) || null;
-    } catch (err) {
-        logger.warn('package-migrate: could not read a component short name, rewrites may be incomplete',
-            { component: installed.componentId, error: String(err) });
-        return null;
-    }
-}
-
-/**
  * Rebuild the rewrite maps this instance's app components were installed with.
  *
  * Without these an updated app keeps the package author's cortex and extension names and 404s its
@@ -244,6 +230,37 @@ function rewritesFor(
         else extensionNames.set(short, ic.registeredAs);
     }
     return { cortexNames, extensionNames };
+}
+
+/**
+ * Resolve the packages a target version names in `expects.packages` for this install's owner: installed
+ * first when the owner lacks one (installPackage, every check included), or only listed on a dry run.
+ */
+function dependenciesOf(
+    deps: PackageMigrateDeps, caller: PackageMigrateCaller, instance: PackageInstanceRecord, targetPkg: PackageRecord, dryRun: boolean,
+): Promise<DependencyResolution> {
+    return resolveDependencies(deps, caller, targetPkg, {
+        dryRun, chain: [],
+        install: (g, o) => installPackage(deps, caller, { groupId: g, dryRun: o.dryRun, ...(instance.mode === 'managed' ? { mode: 'managed' } : {}) }, { chain: o.chain }),
+    });
+}
+
+/**
+ * Point the rewrites at the dependencies' copies. A short name a part of this install still has in the
+ * target version keeps its own copy, as on a fresh install; one only a part the target dropped had now
+ * reaches the dependency's copy, which is how an older install moves onto the shared one.
+ */
+function relink(
+    urlRewrites: { cortexNames: Map<string, string>; extensionNames: Map<string, string> },
+    instance: PackageInstanceRecord, installedPkg: PackageRecord, targetIds: Set<string>,
+    fromDeps: { cortexNames: Map<string, string>; extensionNames: Map<string, string> },
+): void {
+    const byId = new Map(installedPkg.components.map(c => [c.id, c]));
+    const kept = new Set(instance.installedComponents
+        .filter(ic => (ic.type === 'cortex' || ic.type === 'extension') && targetIds.has(ic.componentId))
+        .map(ic => `${ic.type}:${shortNameOf(ic, byId.get(ic.componentId))}`));
+    for (const [k, v] of fromDeps.cortexNames) if (!kept.has(`cortex:${k}`)) urlRewrites.cortexNames.set(k, v);
+    for (const [k, v] of fromDeps.extensionNames) if (!kept.has(`extension:${k}`)) urlRewrites.extensionNames.set(k, v);
 }
 
 /**
@@ -471,6 +488,12 @@ export async function applyInstanceMigration(
         };
     }
 
+    // Every check has passed and nothing is deleted yet: install what the target's declared packages
+    // lack for this owner, and point the rewrites at their copies (package-dependencies.ts).
+    const dependencies = await dependenciesOf(deps, caller, instance, targetPkg, false);
+    if (!dependencies.ok) return dependencies;
+    relink(urlRewrites, instance, installedPkg ?? targetPkg, new Set(targetCompMap.keys()), dependencies);
+
     for (const action of actions) {
         const compId = action?.componentId;
         if (!compId || typeof compId !== 'string') continue;
@@ -638,6 +661,7 @@ export async function applyInstanceMigration(
             newVersion: targetVersion,
             ...(warnings.length ? { warnings } : {}),
             ...(awaitingOperator.length ? { awaitingOperator } : {}),
+            ...(dependencies.entries.length ? { dependencies: dependencies.entries } : {}),
         },
     };
 }
@@ -715,6 +739,11 @@ export async function updateInstanceToLatest(
     // Nothing is applied when there is nothing safe to apply. An instance whose every changed
     // component the owner edited answers here, with the list of what to merge.
     if (!plan.updateAvailable || dryRun || actions.length === 0) {
+        // A dry run says which declared packages the update would use or install first.
+        if (plan.updateAvailable && dryRun) {
+            const declared = await dependenciesOf(deps, caller, planned.instance, planned.latest, true);
+            if (declared.ok && declared.entries.length) return { ok: true, answer: { ...answer, dependencies: declared.entries } };
+        }
         return { ok: true, answer };
     }
 

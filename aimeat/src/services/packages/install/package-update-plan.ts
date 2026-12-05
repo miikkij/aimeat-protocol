@@ -19,6 +19,10 @@
  *   import { planInstanceUpdate } from './package-update-plan.js';
  *   const out = await planInstanceUpdate({ storage }, caller, instanceId);
  * @version-history
+ *   v1.3.0 — 2026-12-05 — A new version that names a package in `expects.packages` the installed one did
+ *     not counts every app and cortex as changed, even with the same bytes: each is registered again
+ *     with its addresses pointed at that package's copy (package-dependencies.ts). An edited one waits
+ *     for the owner as any changed part does.
  *   v1.2.0 — 2026-10-31 — 402 PURCHASE_REQUIRED for a package its author sells to accounts when the
  *     owner holds no paid purchase of it (sale/package-account-entitlement.ts).
  *   v1.1.0 — 2026-09-28 — A forked install is refused (409 FORKED); a managed one overwrites every
@@ -31,6 +35,7 @@ import type {
 import { fetchComponentContent, computeHash } from '../../component/registrar.js';
 import { forkedUpdateRefusal } from './package-managed.js';
 import { purchaseRefusal } from '../sale/package-account-entitlement.js';
+import { expectsOf } from '../compose/package-expects.js';
 
 export interface ComponentDiff {
     componentId: string;
@@ -110,6 +115,10 @@ export async function planInstanceUpdate(
     const installedMap = new Map(instance.installedComponents.map(ic => [ic.componentId, ic]));
 
     const componentDiffs: ComponentDiff[] = [];
+    // A package the new version names and the installed one did not: its apps and cortexes are
+    // registered again, so their addresses reach that package's copy (package-dependencies.ts).
+    const declaredBefore = new Set(expectsOf(currentPkg?.manifest ?? '').packages ?? []);
+    const relinks = (expectsOf(latest.manifest).packages ?? []).some(g => !declaredBefore.has(g));
 
     for (const [compId, newComp] of newComponents) {
         const oldComp = oldComponents.get(compId);
@@ -119,7 +128,7 @@ export async function planInstanceUpdate(
             componentDiffs.push({ componentId: compId, type: newComp.type, status: 'new', action: 'install_new' });
             continue;
         }
-        if (oldComp.contentHash === newComp.contentHash) {
+        if (oldComp.contentHash === newComp.contentHash && !(relinks && (newComp.type === 'app' || newComp.type === 'cortex'))) {
             componentDiffs.push({ componentId: compId, type: newComp.type, status: 'unchanged', action: 'no_change' });
             continue;
         }

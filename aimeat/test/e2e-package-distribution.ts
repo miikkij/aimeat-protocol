@@ -14,8 +14,11 @@
  *   - Phase 4: C1 installs; R's group page shows what C1 last pulled; a new version arrives
  *   - Phase 5: C1 removed: its install stays and takes no newer version; C2 takes it
  *   - Phase 6: the older grant API writes a one-member group, and a revoke a group would undo is refused
+ *   - Phase 7: an app package naming a core package: refused while the core is not distributed, then the
+ *     install fetches the core from the repository, installs it once, and the app calls its copy
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=package-distribution
  * @version-history
+ *   v1.1.0 — 2026-12-05 — Phase 7, a distributed package that names a core package (package-dependencies.ts).
  *   v1.0.0 — 2026-12-04 — Initial.
  */
 
@@ -259,6 +262,66 @@ await test('A revoke that the group would undo is refused, and nothing changes (
     const pull = await call(C2, 'POST', '/v1/federation/packages/pull', C2.token, { group_id: groupOnR, repository: true });
     // C2 holds the newest version already (it pulled v3 above), so the pull is served and applies nothing.
     assert(pull.status === 200 && pull.body.data.applied === false, `C2 is still served: ${pull.status} ${JSON.stringify(pull.body?.error ?? pull.body?.data)}`);
+});
+
+console.log('\nPhase 7 — A distributed package that names a core package');
+
+// The way a product of several packages reaches a customer (package-dependencies.ts): its shared
+// extension is a core package, and each app package names it in expects.packages. C2 installs an app
+// package it was given; the install fetches the core from the same repository, installs it once, and
+// the app calls that copy. Without the core distributed to C2 the install is refused and leaves nothing.
+const CORE = `distcore${ts}`;
+const APPPKG = `distapp${ts}`;
+const CORE_EXT = `distext${ts}`;
+const coreExtension = {
+    id: 'ext-core', type: 'extension', label: 'Core', dependencies: [],
+    content: JSON.stringify({
+        manifest: ['metadata:', `  name: ${CORE_EXT}`, '  version: 1.0.0', '  description: Shared state', '  author: e2e',
+            'actions:', '  - id: ping', '    method: POST', '    path: /ping', '    script: ping'].join('\n'),
+        scripts: { ping: 'export default async function(){ return { pong: true }; }' },
+    }),
+};
+const coreApp = {
+    id: 'app-dist.html', type: 'app', label: 'App', dependencies: [],
+    content: `<!DOCTYPE html><html><head><title>App</title></head><body><h1>App</h1><script>fetch('/v1/ext/${CORE_EXT}/ping', { method: 'POST' });</script></body></html>`,
+};
+let coreOnR = '';
+let appOnR = '';
+
+await test('R publishes a core package and an app package naming it; only the app is distributed: C2\'s install is refused and leaves nothing', async () => {
+    const core = await call(R, 'POST', '/v1/packages', R.token, { name: CORE, description: 'Core', category: 'business', visibility: 'private', components: [coreExtension] });
+    assert(core.status === 201, `core: ${core.status} ${JSON.stringify(core.body?.error)}`);
+    coreOnR = core.body.data.packageGroupId;
+    const app = await call(R, 'POST', '/v1/packages', R.token, {
+        name: APPPKG, description: 'App', category: 'business', visibility: 'private', components: [coreApp],
+        manifest: JSON.stringify({ expects: { cortex: [], extensions: [], packs: [], packages: [coreOnR] } }),
+    });
+    assert(app.status === 201, `app: ${app.status} ${JSON.stringify(app.body?.error)}`);
+    appOnR = app.body.data.packageGroupId;
+    const d = await call(R, 'PUT', `/v1/package-distribution/groups/${dgId}/packages/${encodeURIComponent(appOnR)}`, R.token, { updates_until: null });
+    assert(d.status === 200, `distribute the app: ${d.status} ${JSON.stringify(d.body?.error)}`);
+    const pull = await call(C2, 'POST', '/v1/federation/packages/pull', C2.token, { group_id: appOnR, repository: true });
+    assert(pull.status === 201 && pull.body.data.applied === true, `pull the app: ${pull.status} ${JSON.stringify(pull.body?.error ?? pull.body)}`);
+    const inst = await call(C2, 'POST', `/v1/packages/${encodeURIComponent(`${APPPKG}::${C2.owner}`)}/install`, C2.token, { label: 'App' });
+    assert(inst.status === 409 && inst.body.error?.code === 'DEPENDENCY_UNAVAILABLE', `refused: ${inst.status} ${JSON.stringify(inst.body?.error ?? inst.body)}`);
+    const list = await call(C2, 'GET', '/v1/instances?status=installed&limit=50', C2.token);
+    assert(!(list.body.data.instances as any[]).some(i => i.packageGroupId.startsWith(APPPKG) || i.packageGroupId.startsWith(CORE)), 'nothing installed');
+});
+
+await test('With the core distributed too, C2\'s install fetches it from the repository, installs it once, and the app calls its copy', async () => {
+    const d = await call(R, 'PUT', `/v1/package-distribution/groups/${dgId}/packages/${encodeURIComponent(coreOnR)}`, R.token, { updates_until: null });
+    assert(d.status === 200, `distribute the core: ${d.status} ${JSON.stringify(d.body?.error)}`);
+    const inst = await call(C2, 'POST', `/v1/packages/${encodeURIComponent(`${APPPKG}::${C2.owner}`)}/install`, C2.token, { label: 'App' });
+    assert(inst.status === 201, `install: ${inst.status} ${JSON.stringify(inst.body?.error ?? inst.body)}`);
+    const dep = inst.body.data.dependencies?.[0];
+    assert(dep?.group_id === coreOnR && dep.installs === true && dep.pulls === true, `dependencies: ${JSON.stringify(inst.body.data.dependencies)}`);
+    const core = await call(C2, 'GET', `/v1/instances/${dep.instance_id}`, C2.token);
+    assert(core.status === 200 && core.body.data.packageGroupId === `${CORE}::${C2.owner}`, `C2's own copy of the core: ${JSON.stringify(core.body.data).slice(0, 200)}`);
+    const ext = (core.body.data.installedComponents as any[]).find(c => c.type === 'extension')?.registeredAs;
+    const appName = (inst.body.data.installedComponents as any[]).find(c => c.type === 'app')?.registeredAs;
+    const res = await fetch(`${C2.baseUrl}/v1/apps/${C2.owner}/${encodeURIComponent(appName)}`, { headers: { Authorization: `Bearer ${C2.token}` } });
+    const html = await res.text();
+    assert(res.status === 200 && !!ext && html.includes(`/v1/ext/${ext}/ping`), `the app calls C2's core copy (${ext}): ${res.status}`);
 });
 
 for (const n of [R, C1, C2]) n?.server.close();

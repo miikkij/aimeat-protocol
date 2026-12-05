@@ -6,6 +6,8 @@
  *   itself (dry_run validation, component registration, @activate-cron firing, rollback on failure)
  *   lives in the service, so this door and the MCP tool run the same code.
  * @version-history
+ *   v1.14.0 — 2026-12-05 — The install takes the federation peers and answers `dependencies`: the packages
+ *     this one names in expects.packages, the copy its apps use, and which it installed (package-dependencies.ts).
  *   v1.13.0 — 2026-10-29 — The answer names each extension component installed switched off and waiting
  *     for an operator, `extension_code_awaiting_operator` (secaudit2026oct26 round 8c).
  *   v1.12.1 — 2026-10-10 — An INSTALL_FAILED answer keeps its sentence past the 500 filter, with
@@ -106,7 +108,7 @@ export function registerInstallRoutes(
     }
 
     const out = await installOrRequest(
-      { storage, config, scheduler },
+      { storage, config, scheduler, peers },
       actCallerOf(req, owner, ownerGhii),
       { groupId, label, version, dryRun: dryRun === true, mode, config: installConfig, grantApps },
     );
@@ -144,6 +146,8 @@ export function registerInstallRoutes(
       ...(out.appGrants ? { app_grants: out.appGrants } : {}),
       // Extension components installed switched off, each waiting for an operator's one press (install role operator).
       ...(out.awaitingOperator ? { extension_code_awaiting_operator: out.awaitingOperator } : {}),
+      // The packages this one names in expects.packages: the owner's copy its apps use, and which this install installed.
+      ...(out.dependencies ? { dependencies: out.dependencies } : {}),
     }, [
       { description: 'View instance', method: 'GET', url: `/v1/instances/${out.instance.id}` },
       { description: 'Check component status', method: 'GET', url: `/v1/instances/${out.instance.id}/status` },

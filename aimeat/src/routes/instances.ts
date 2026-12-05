@@ -20,6 +20,7 @@
  *   import { instancesRouter } from '../routes/instances.js';
  *   app.use(instancesRouter(config, storage));
  * @version-history
+ *   2026-12-05 — The migration routes take the federation peers (package-dependencies.ts).
  *   v1.0.0 — 2026-03-15 — initial implementation (Phases 3-4)
  *   v1.1.0 — 2026-03-15 — rename install route from /v1/packages to /v1/bundles
  *   v2.1.0 — 2026-03-18 — rename install route back from /v1/bundles to /v1/packages (knowledge moved to /v1/knowledge)
@@ -69,7 +70,7 @@ export function instancesRouter(
   // ══════════════════════════════════════════════════════════════════════
 
   // POST /:id/migration-prompt, POST /:id/apply-migration
-  registerMigrationRoutes(router, config, storage);
+  registerMigrationRoutes(router, config, storage, peers);
 
   // GET /v1/package-install-requests(/:id), POST /v1/package-install-requests/:id/decision
   registerInstallRequestRoutes(router, config, storage, scheduler);

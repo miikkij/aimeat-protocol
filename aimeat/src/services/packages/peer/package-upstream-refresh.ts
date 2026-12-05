@@ -25,6 +25,8 @@
  * @usage
  *   const outcomes = await refreshInstalledPackages({ storage, config, peers }, { owner }, { notify: false });
  * @version-history
+ *   2026-12-05 — The update passes the peers on, so a package the new version names in expects.packages
+ *     can be fetched (package-dependencies.ts).
  *   2026-12-04 — The end of updates of a package distributed to this AIMEAT (not bought) is told without
  *     a renewal (package_distribution_updates_ended).
  *   2026-11-10 — The update notices open the package they are about (packageLink); a renewal sold elsewhere still opens the seller (wish-ilmoitus-vie-jonnekin-ja-sen-tekstin-voi-kopioida).
@@ -230,7 +232,7 @@ async function refreshOne(
                 detail: `The new version can do more than the owner approved (${widened.slice(0, 6).join(', ')}${widened.length > 6 ? ', …' : ''}), so it waits for them.`,
             };
         }
-        const out = await updateInstanceToLatest({ storage, config },
+        const out = await updateInstanceToLatest({ storage, config, peers: deps.peers },
             { owner: inst.owner, ownerGhii, sub: ownerGhii, roles: ['owner'], scopes: [] }, { instanceId: inst.id });
         if (!out.ok) return { ...base, pulled: didPull, version: inst.packageVersion, latest: latest.version, result: 'error', detail: `${out.code}: ${out.message}` };
         const after = await storage.getInstance(inst.id);

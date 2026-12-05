@@ -20,6 +20,12 @@
  *   import { installPackage } from './package-install.js';
  *   const out = await installPackage({ storage, config, scheduler }, caller, { groupId });
  * @version-history
+ *   2026-12-05 — The packages a package names in `expects.packages` are resolved before anything
+ *     registers: the owner's installed copy of each is used, a missing one is installed first by this
+ *     same function (fetched from the package's own source when it is not on the node), and this
+ *     package's apps and cortexes are pointed at that copy's extensions and cortexes. A dry run lists
+ *     them as `dependencies`; a failed registration removes what this call installed
+ *     (package-dependencies.ts; wish-a-package-install-reuses-an-extension-the-same-author-s-earl).
  *   2026-11-26 — An operator service's agent installs no package that writes the person's memory
  *     (services/operator-services/write-fence.ts).
  *   2026-11-20 — An app component's file name comes from htmlFilenameOf (services/app/app-ref.ts); no change in behaviour.
@@ -120,11 +126,16 @@ import { installRoleRefusal } from '../../extension/install-role.js';
 import { packageLockCaller, cortexLockRuleRefusal } from './package-schema-lock.js';
 import { ownerPrefixed } from '../../csm-service.js';
 import { htmlFilenameOf } from '../../app/app-ref.js';
+import type { PeerInfo } from '../../federation.js';
+import { resolveDependencies, type DependencyEntry } from './package-dependencies.js';
+import { removePackageInstance } from './package-remove.js';
 
 export interface PackageInstallDeps {
     storage: Storage;
     config: AimeatConfig;
     scheduler?: Scheduler;
+    /** For a package the install must fetch first (`expects.packages`) from the peer its dependent came from. */
+    peers?: Map<string, PeerInfo>;
 }
 
 /**
@@ -205,6 +216,11 @@ export interface PackageInstallPreview {
     /** A skill the install would leave out, because the owner has one of that name of their own. */
     warnings?: string[];
     /**
+     * The packages this one names in `expects.packages`: the owner's copy it would use, or that a real
+     * install installs it first (and fetches it, `pulls`), or why that would be refused.
+     */
+    dependencies?: DependencyEntry[];
+    /**
      * Present when the package has apps. `grant_apps_default`: whether the install approves the apps
      * for the scopes `capabilities.apps` lists when the caller does not say (`grant_apps`): true for
      * the owner's own package, false for someone else's, where each app asks on its first visit.
@@ -224,7 +240,7 @@ export interface PackageInstallRefusal {
 
 export type PackageInstallResult =
     | { ok: true; kind: 'dry-run'; preview: PackageInstallPreview }
-    | { ok: true; kind: 'installed'; instance: PackageInstanceRecord; warnings: string[]; agentsProposed: BundledAgentProposal[]; ownPackage: boolean; appGrants?: Record<string, AppGrantStep>; awaitingOperator?: ExtensionCodeAwaiting[] }
+    | { ok: true; kind: 'installed'; instance: PackageInstanceRecord; warnings: string[]; agentsProposed: BundledAgentProposal[]; ownPackage: boolean; appGrants?: Record<string, AppGrantStep>; awaitingOperator?: ExtensionCodeAwaiting[]; dependencies?: DependencyEntry[] }
     | PackageInstallRefusal;
 
 /** An extension component installed switched off, its code waiting for an operator (services/extension/code-hold.ts). */
@@ -302,6 +318,8 @@ export async function installPackage(
     deps: PackageInstallDeps,
     caller: PackageInstallCaller,
     input: PackageInstallInput,
+    /** `chain`: the packages whose install led here, for a package installed as another's dependency. */
+    internal: { chain?: string[] } = {},
 ): Promise<PackageInstallResult> {
     const { storage, config, scheduler } = deps;
     const { owner, ownerGhii } = caller;
@@ -478,6 +496,24 @@ export async function installPackage(
         };
     }
 
+    // The packages this one names in `expects.packages` (package-dependencies.ts): every check above
+    // has passed, so a real install now installs what the owner lacks of them, with this same function
+    // and every check it makes, and this package's apps call their extensions and cortexes. A dry run
+    // installs nothing and lists what it would do.
+    const dependencies = await resolveDependencies(deps, caller, pkg, {
+        dryRun: isDryRun, chain: internal.chain ?? [],
+        install: (g, o) => installPackage(deps, caller, { groupId: g, dryRun: o.dryRun, ...(mode === 'managed' ? { mode } : {}) }, { chain: o.chain }),
+    });
+    if (!dependencies.ok) return dependencies;
+    const dependencyList = dependencies.entries.length ? { dependencies: dependencies.entries } : {};
+    /** What this call installed for its dependencies, removed again when its own registration fails. */
+    const undoDependencies = async (): Promise<void> => {
+        for (const inst of [...dependencies.installed].reverse()) {
+            const out = await removePackageInstance({ storage, config }, { owner, ownerGhii }, inst.id, { removeComponents: true, skipDependents: true });
+            if (!out.ok) logger.warn('package-install: a dependency this install made could not be removed', { instance: inst.id, code: out.code });
+        }
+    };
+
     // ── Dry run: validate without registering ────────────────────────
     if (isDryRun) {
         const validationResults = plannedComponents.map(ic => {
@@ -521,6 +557,7 @@ export async function installPackage(
                 ...(plannedComponents.some(p => p.type === 'extension') && await installRoleRefusal(storage, config, owner)
                     ? { extension_code_awaits_operator: plannedComponents.filter(p => p.type === 'extension').map(p => p.componentId) } : {}),
                 ...(warnings.length ? { warnings } : {}),
+                ...dependencyList,
                 // Whether the install approves the package's apps by itself (package-install-requests.ts).
                 ...(caps.capabilities.apps.length ? { app_approval: { own_package: ownPackage, grant_apps_default: ownPackage } } : {}),
             },
@@ -532,8 +569,9 @@ export async function installPackage(
     // Maps populated as cortex/extension components register; passed to the
     // app case in registerComponent so it can rewrite hardcoded URLs like
     // /v1/cortex/comicland-v2/libs/...  →  /v1/cortex/<registeredAs>/libs/...
-    const cortexNameMap = new Map<string, string>();
-    const extensionNameMap = new Map<string, string>();
+    // Seeded with the dependencies' copies; a part of this package with the same short name replaces it.
+    const cortexNameMap = new Map<string, string>(dependencies.cortexNames);
+    const extensionNameMap = new Map<string, string>(dependencies.extensionNames);
     const awaitingOperator: ExtensionCodeAwaiting[] = [];
 
     for (const compId of componentOrder) {
@@ -606,6 +644,7 @@ export async function installPackage(
             }
 
             const partialRollback = rollbackErrors.length > 0;
+            await undoDependencies();
             return {
                 ok: false, status: 500, code: 'INSTALL_FAILED',
                 message: `Component "${comp.id}" failed: ${result.error}. `
@@ -666,12 +705,13 @@ export async function installPackage(
             agentsProposed.push(...proposed);
             for (const s of skipped) warnings.push(`An agent of the package was not proposed: ${s}`);
         }
-        return { ok: true, kind: 'installed', instance: created, warnings, agentsProposed, ownPackage, ...(awaitingOperator.length ? { awaitingOperator } : {}) };
+        return { ok: true, kind: 'installed', instance: created, warnings, agentsProposed, ownPackage, ...(awaitingOperator.length ? { awaitingOperator } : {}), ...dependencyList };
     } catch (e) {
         // Instance record creation failed — rollback all registered components
         for (const reg of [...registeredComponents].reverse()) {
             await deleteComponent(storage, reg.type, reg.registeredAs, ownerGaii, pkgRef);
         }
+        await undoDependencies();
         const msg = e instanceof Error ? e.message : String(e);
         return { ok: false, status: 500, code: 'INSTALL_FAILED', message: msg || 'Failed to create instance' };
     }

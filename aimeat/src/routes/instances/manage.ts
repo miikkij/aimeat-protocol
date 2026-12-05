@@ -6,6 +6,9 @@
  *   check-update diff, instance details, and instance removal (optional component cleanup).
  *   Extracted from src/routes/instances.ts to satisfy max-file-lines.
  * @version-history
+ *   v1.10.0 — 2026-12-05 — DELETE /v1/instances/:id runs services/packages/install/package-remove.ts, which
+ *     refuses with 409 PACKAGE_NEEDED (and `dependents`) while another install uses this one as its copy of
+ *     a package it declares (wish-a-package-install-reuses-an-extension-the-same-author-s-earl).
  *   v1.9.0 — 2026-10-12 — requireRestScope (auth/rest-scope-gate.ts): packages:read on GET /v1/instances, GET /v1/instances/:id/status, GET /v1/instances/:id; packages:write on GET /v1/instances/:id/check-update. Allowed with the Deprecation headers before 4.0.0, refused from it (wish-rest-reitit-ilman-scope-tarkistusta-agentti-p-see-kaikkeen).
  *   v1.8.0 — 2026-10-05 — Operator checks ask isOperatorCaller/operatorOverride: the operator's agent holding operator:admin passes as on MCP, and a pass in another person's account writes the operator trail (secaudit 2026-10, C2).
  *   v1.7.0 — 2026-10-05 — PATCH turns automatic updates on only for the owner in person or an agent
@@ -35,9 +38,7 @@ import type { Storage } from '../../storage/interface.js';
 import { requireAuth, requireScope, requireLocalSession } from '../../auth/middleware.js';
 import { success, error } from '../../middleware/envelope.js';
 import { refuseNotYours } from '../../middleware/refusals.js';
-import { emitChange } from '../../services/event-bus.js';
 import {
-  deleteComponent,
   fetchComponentContent,
   computeHash,
 } from '../../services/component/registrar.js';
@@ -48,7 +49,8 @@ import { forkPackageInstance, setPackageInstance } from '../../services/packages
 import { refreshInstalledPackages } from '../../services/packages/peer/package-upstream-refresh.js';
 import type { PeerInfo } from '../../services/federation.js';
 import { listInstancesFor } from '../../services/packages/compose/package-read.js';
-import { approvalOf, forgetApproval, INSTALL_CODE_SCOPE } from '../../services/packages/install/package-approvals.js';
+import { approvalOf, INSTALL_CODE_SCOPE } from '../../services/packages/install/package-approvals.js';
+import { removePackageInstance } from '../../services/packages/install/package-remove.js';
 import { isOwnerInPerson } from '../../auth/effective-scopes.js';
 import { scopeIsCovered } from '../../utils/scope-coverage.js';
 import { operatorOverride } from '../../services/operator/override.js';
@@ -228,44 +230,19 @@ export function registerManageRoutes(
     const owner = req.auth!.owner;
     const ownerGaii = await resolveGhii(storage, owner, config);
 
-    const instance = await storage.getInstance(id);
-    if (!instance) {
-      res.status(404).json(error(config.nodeId, 'NOT_FOUND', `Instance not found: ${id}`));
+    const removeComponents = !!(req.body?.removeComponents ?? req.query.removeComponents === 'true');
+    // One removal for the route and the install's rollback; refused while another install uses this
+    // one as its copy of a package it declares (services/packages/install/package-remove.ts).
+    const out = await removePackageInstance({ storage, config }, { owner, ownerGhii: ownerGaii }, id, { removeComponents });
+    if (!out.ok) {
+      res.status(out.status).json(error(config.nodeId, out.code, out.message, out.status, out.dependents ? { dependents: out.dependents } : undefined));
       return;
     }
-    if (instance.owner !== owner) {
-      res.status(403).json(error(config.nodeId, 'FORBIDDEN', 'Only the instance owner can remove it'));
-      return;
-    }
-
-    const removeComponents = req.body?.removeComponents ?? req.query.removeComponents === 'true';
-    let componentsRemoved = 0;
-
-    if (removeComponents) {
-      // Delete all installed components in reverse dependency order
-      const reversedComponents = [...instance.installedComponents].reverse();
-      // A skill goes only when this instance published it; the owner's own skill of that name stays.
-      const pkgRef = { config, groupId: instance.packageGroupId, instanceId: instance.id };
-      for (const ic of reversedComponents) {
-        const deleted = await deleteComponent(storage, ic.type, ic.registeredAs, ownerGaii, pkgRef);
-        if (deleted) componentsRemoved++;
-      }
-      if (reversedComponents.some(ic => ic.type === 'skill')) emitChange('skills');
-    }
-
-    const deleted = await storage.deleteInstance(id);
-    if (!deleted) {
-      res.status(500).json(error(config.nodeId, 'DELETE_FAILED', 'Failed to remove instance'));
-      return;
-    }
-    await forgetApproval(storage, id);
-
-    emitChange('instances');
 
     res.json(success(config.nodeId, {
       removed: true,
       id,
-      ...(removeComponents ? { componentsRemoved } : {}),
+      ...(removeComponents ? { componentsRemoved: out.componentsRemoved } : {}),
     }, [
       { description: 'List instances', method: 'GET', url: '/v1/instances' },
     ]));

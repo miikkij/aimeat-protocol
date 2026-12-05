@@ -11,12 +11,22 @@
  *   package whose app calls an extension this node does not have installed cleanly and then broke
  *   in the browser. Install packages, phase 2 (wish-asennuspaketit-uusille-nodeille-ja-keskitetty-
  *   pakettireposit): the list travels, and an install checks it before anything registers.
- * @structure PackageExpects · expectsOf(manifest) · manifestWithExpects(expects) · missingExpects()
- *   · expectsMissingMessage()
+ *
+ *   `packages` is different from the other three: it names other PACKAGES, by the group id their
+ *   author publishes them under (`name::author`), whose extension and cortex copy this package's
+ *   apps use. The node does not check it here: the install finds the owner's installed copy of each
+ *   one, installs it once when the owner has none, and points this package's addresses at that copy
+ *   (install/package-dependencies.ts). The list is written only when it is not empty, so a package
+ *   that names none keeps the manifest bytes it had.
+ * @structure PackageExpects · expectsOf(manifest) · hasExpects(expects) · manifestWithExpects(expects)
+ *   · missingExpects() · expectsMissingMessage()
  * @usage
  *   const missing = await missingExpects(storage, expectsOf(pkg.manifest));
  *   if (missing) return { ok: false, status: 409, code: 'EXPECTS_MISSING', message: expectsMissingMessage(missing) };
  * @version-history
+ *   v1.1.0 — 2026-12-05 — `packages`: the packages whose extension and cortex copy this package's apps
+ *     use, so several packages of one product share one copy (wish-a-package-install-reuses-an-
+ *     extension-the-same-author-s-earl). hasExpects counts all four.
  *   v1.0.0 — 2026-09-28 — Initial (install packages, phase 2).
  */
 import type { Storage } from '../../../storage/interface.js';
@@ -26,12 +36,23 @@ export interface PackageExpects {
     cortex: string[];
     extensions: string[];
     packs: string[];
+    /** Group ids (`name::author`) of the packages whose extension and cortex copy this package uses. Absent when none. */
+    packages?: string[];
 }
 
 const EMPTY: PackageExpects = { cortex: [], extensions: [], packs: [] };
 
 const names = (v: unknown): string[] =>
     Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string' && x.length > 0 && x.length <= 200).slice(0, 100) : [];
+
+/** A package group id as an author publishes it: `name::author`, each part non-empty. At most 20, deduplicated. */
+const groupIds = (v: unknown): string[] =>
+    [...new Set(names(v).filter(g => /^[^:\s]+::[^:\s]+$/.test(g)))].slice(0, 20);
+
+/** Whether there is anything to write. */
+export function hasExpects(expects: PackageExpects): boolean {
+    return expects.cortex.length + expects.extensions.length + expects.packs.length + (expects.packages?.length ?? 0) > 0;
+}
 
 function parseJson(s: string): unknown {
     try { return JSON.parse(s); }
@@ -49,13 +70,13 @@ export function expectsOf(manifest: unknown): PackageExpects {
     const e = raw && typeof raw === 'object' ? (raw as { expects?: unknown }).expects : undefined;
     if (!e || typeof e !== 'object') return EMPTY;
     const x = e as Record<string, unknown>;
-    return { cortex: names(x.cortex), extensions: names(x.extensions), packs: names(x.packs) };
+    const packages = groupIds(x.packages);
+    return { cortex: names(x.cortex), extensions: names(x.extensions), packs: names(x.packs), ...(packages.length ? { packages } : {}) };
 }
 
 /** The record's manifest string for these expectations, or '' when there are none. */
 export function manifestWithExpects(expects: PackageExpects): string {
-    const any = expects.cortex.length + expects.extensions.length + expects.packs.length > 0;
-    return any ? JSON.stringify({ expects }) : '';
+    return hasExpects(expects) ? JSON.stringify({ expects }) : '';
 }
 
 /** What this node lacks of the expectations, or null when it has all of them. */

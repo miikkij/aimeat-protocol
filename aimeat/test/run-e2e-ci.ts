@@ -2296,6 +2296,8 @@ const ALL_SUITES = [
     // write, a peer removal and a setting to the other process, and a write starts its work once (HA stage 2).
     'test/e2e-two-process-bus.ts',
     'test/e2e-package-update-widening.ts',
+    // A package names another in expects.packages and uses its extension copy: one copy per product (package-dependencies.ts).
+    'test/e2e-package-dependencies.ts',
     'test/e2e-memory-bin-purge.ts',
     'test/e2e-docsign-caller-refusals.ts',
     'test/e2e-docsign-validation.ts',

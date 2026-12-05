@@ -31,6 +31,8 @@
  *   const out = await installOrRequest({ storage, config, scheduler }, caller, { groupId, label });
  *   if (out.ok && out.kind === 'requested') res.status(202).json(success(nodeId, requestedBody(out)));
  * @version-history
+ *   v1.5.2 — 2026-12-05 — RequestDeps carries `peers`, for a package named in `expects.packages` that an
+ *     install or an update fetches first (package-dependencies.ts).
  *   v1.5.1 — 2026-11-02 — The approval's account event is awaited before the answer (CI's flaky R9).
  *   v1.5.0 — 2026-10-17 — "No longer available to this account" asks package-read.ts packageVisibleTo,
  *     so a 'members' or 'organism:<id>' package the owner may install stays available (plan V3.7).
@@ -50,6 +52,7 @@ import { createHash } from 'node:crypto';
 import type { AimeatConfig } from '../../../config.js';
 import type { Storage, PackageRecord, PackageInstanceRecord } from '../../../storage/interface.js';
 import type { Scheduler } from '../../scheduler.js';
+import type { PeerInfo } from '../../federation.js';
 import { installPackage, type PackageInstallCaller, type PackageInstallInput, type PackageInstallResult } from './package-install.js';
 import { planPackageConfig } from '../compose/package-config.js';
 import { packageVisibleTo } from '../compose/package-read.js';
@@ -73,7 +76,8 @@ import {
     type InstallRequester, type InstallRequestAct, type InstallRequestFail, type PackageInstallRequest,
 } from './package-install-request-store.js';
 
-export interface RequestDeps { storage: Storage; config: AimeatConfig; scheduler?: Scheduler }
+/** `peers`: where a package named in `expects.packages` is fetched from when it is not on this node (package-dependencies.ts). */
+export interface RequestDeps { storage: Storage; config: AimeatConfig; scheduler?: Scheduler; peers?: Map<string, PeerInfo> }
 
 /** Who is asking: the install caller plus what names an app grant and an MCP client. */
 export interface PackageActCaller extends PackageInstallCaller {

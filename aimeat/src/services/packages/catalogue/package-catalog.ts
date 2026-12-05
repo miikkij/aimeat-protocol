@@ -34,8 +34,9 @@
  *   v1.0.0 — 2026-12-03 — Initial (wish-sovelluskatalogi-sovellukset-n-kym-oletusrepository-ja-asenn, B2).
  *   v1.1.0 — 2026-12-03 — The requirement kind `own-ai`: the person's own assistant over MCP, apart from `ai`.
  *   v1.2.0 — 2026-12-04 — `languages`, `support`, `setup`, `legal`, `changes` and `stores` (Jouni's review of the entry page).
+ *   v1.2.1 — 2026-12-05 — manifestOf keeps `expects.packages` (hasExpects).
  */
-import type { PackageExpects } from '../compose/package-expects.js';
+import { hasExpects, type PackageExpects } from '../compose/package-expects.js';
 
 export const CATALOG_SPEC = 'aimeat-apps.catalog/1';
 export const CATALOG_LANGS = ['en', 'fi', 'es'] as const;
@@ -278,7 +279,7 @@ export function catalogOf(manifest: unknown): PackageCatalog | null {
 
 /** The manifest record for these expectations and this catalogue, or '' when there is neither. */
 export function manifestOf(expects: PackageExpects, catalog: PackageCatalog | null): string {
-    const anyExpects = expects.cortex.length + expects.extensions.length + expects.packs.length > 0;
+    const anyExpects = hasExpects(expects);
     if (!anyExpects && !catalog) return '';
     return JSON.stringify({ ...(anyExpects ? { expects } : {}), ...(catalog ? { catalog } : {}) });
 }

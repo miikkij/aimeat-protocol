@@ -67081,7 +67081,7 @@ paths:
                   enum: [draft, published, beta, archived]
                   default: published
                   description: Only a published version can be installed.
-                manifest: { type: string, description: 'The package manifest text, stored with the version.' }
+                manifest: { type: string, description: 'The package manifest text, stored with the version. A JSON object with `expects` names what the installing node must have (`cortex`, `extensions`, `packs`) and the packages whose extension and cortex copy this package''s apps use (`packages`, group ids `name::author`, at most 20), which the install resolves (POST /v1/packages/{groupId}/install).' }
                 changelog: { type: string, description: 'What the first version brings, stored with it as a later version keeps its own.' }
                 catalog:
                   type: object
@@ -69433,7 +69433,19 @@ paths:
         at POST /v1/instances/{id}/fork. `editable`, the default, leaves everything the owner's to edit.
         A package that names what the node must have already (`expects`: cortexes, extensions, library
         packs, stored in its manifest and its ZIP) is refused with 409 EXPECTS_MISSING naming each one
-        this node lacks; a dry run lists them as `expects_missing`. A skill component is published in
+        this node lacks; a dry run lists them as `expects_missing`. `expects.packages` names other
+        packages by the group id their author publishes them under (`name::author`), whose extension and
+        cortex copy this package's apps use, so the packages of one product share one copy: the install
+        finds the owner's installed copy of each (the oldest when there are several; on another node the
+        owner's pulled copy whose upstream is that group), installs it first by these same rules when the
+        owner has none (pulled from the repository or peer this package came from when it is not on the
+        node), and points this package's app and cortex addresses at that copy's extensions and cortexes.
+        The answer and the dry run carry `dependencies` ({ group_id, instance_id, installs, pulls,
+        would_await_owner, refusal }); a dependency that cannot be installed refuses the install with its
+        own code (409 DEPENDENCY_UNAVAILABLE when it cannot be found or fetched, 409 DEPENDENCY_CYCLE, 409
+        DEPENDENCY_TOO_DEEP past four levels) and nothing is installed; a failed registration removes the
+        dependencies this call installed. The same package installed twice still gets two separate copies.
+        A skill component is published in
         the owner's skills under its own name, bound to this install's copy of its app, and costs
         skills:write (memory:write covers it) as POST /v1/skills does. When the owner already has a skill of that name that
         this package did not publish, that component is left out, the owner's skill stays as it is,
@@ -69903,7 +69915,10 @@ paths:
         DELETE /v1/cortex/{name} uninstalls one: an active cortex is taken down first, so the
         actions, boards, schema locks and prompts its activation made go before the record. The
         rollback of an install that fails part way removes the components it registered the same
-        way.
+        way. An install that another of the owner's installs uses as its copy of a package it names in
+        `expects.packages` is refused with 409 PACKAGE_NEEDED, with or without removeComponents, and
+        `error.details.dependents` names those installs ({ id, label, package_group_id }): remove them
+        first. Removing an install that names a package leaves that package's install in place.
       tags: [Instances]
       security:
         - BearerAuth: []
@@ -69919,6 +69934,8 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '404':
           description: Instance not found
+        '409':
+          description: PACKAGE_NEEDED, another install uses this one; `error.details.dependents` names them
         '503':
           $ref: '#/components/responses/FeatureDisabled'
 
@@ -70300,7 +70317,13 @@ paths:
         new secret, a new permission an app asks for) is the same for an agent or an app grant without
         packages:install-code: 202 and a request. The owner's own update approves it, and the install
         records the new approval. The nightly update check never applies such a version on its own: it
-        tells the owner once (package_update_needs_approval).
+        tells the owner once (package_update_needs_approval). A new version that names a package in
+        `expects.packages` the installed one did not counts every app and cortex as changed: each is
+        registered again with its addresses pointed at the owner's copy of that package, which the
+        update installs first when the owner has none (as an install does). A part of the install's own
+        that the new version dropped stays installed, with its data, and is reported in `removed`. A dry
+        run answers `dependencies` with what the update would use or install; the applied outcome names
+        them too.
       tags: [Instances]
       security:
         - BearerAuth: []

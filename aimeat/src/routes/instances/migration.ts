@@ -6,6 +6,8 @@
  *   and apply a migration to an instance (replace/skip/custom/install_new actions).
  *   Extracted from src/routes/instances.ts to satisfy max-file-lines.
  * @version-history
+ *   v1.9.0 — 2026-12-05 — The routes take the federation peers, so an update or a migration can fetch a
+ *     package the target version names in `expects.packages` (package-dependencies.ts).
  *   v1.8.0 — 2026-10-31 — migration-prompt answers 402 PURCHASE_REQUIRED for a package its author sells
  *     to accounts when the owner holds no paid purchase of it (package-account-entitlement.ts).
  *   v1.7.0 — 2026-10-12 — requireRestScope (auth/rest-scope-gate.ts): packages:write on POST /v1/instances/:id/migration-prompt. Allowed with the Deprecation headers before 4.0.0, refused from it (wish-rest-reitit-ilman-scope-tarkistusta-agentti-p-see-kaikkeen).
@@ -48,6 +50,7 @@ import { migrateOrRequest, updateOrRequest, requestedBody } from '../../services
 import { actCallerOf as callerOf } from './install-requests.js';
 import { requireRestScope } from '../../auth/rest-scope-gate.js';
 import { purchaseRefusal } from '../../services/packages/sale/package-account-entitlement.js';
+import type { PeerInfo } from '../../services/federation.js';
 
 // ── Register migration routes ─────────────────────────────────────────
 
@@ -55,6 +58,7 @@ export function registerMigrationRoutes(
   router: Router,
   config: AimeatConfig,
   storage: Storage,
+  peers: Map<string, PeerInfo> = new Map(),
 ): void {
   // POST /v1/instances/:id/migration-prompt — Generate AI migration prompts
   router.post('/v1/instances/:id/migration-prompt', requireAuth(), requireRestScope('packages:write'), requireLocalSession(), async (req, res) => {
@@ -221,7 +225,7 @@ export function registerMigrationRoutes(
     const ownerGaii = await resolveGhii(storage, owner, config);
     const { targetVersion, components: migrationActions } = req.body ?? {};
 
-    const out = await migrateOrRequest({ storage, config }, callerOf(req, owner, ownerGaii),
+    const out = await migrateOrRequest({ storage, config, peers }, callerOf(req, owner, ownerGaii),
       { instanceId: id, targetVersion, actions: migrationActions });
 
     if (!out.ok) {
@@ -255,7 +259,7 @@ export function registerMigrationRoutes(
     const id = req.params.id as string;
     const owner = req.auth!.owner;
     const ownerGaii = await resolveGhii(storage, owner, config);
-    const out = await updateOrRequest({ storage, config }, callerOf(req, owner, ownerGaii),
+    const out = await updateOrRequest({ storage, config, peers }, callerOf(req, owner, ownerGaii),
       { instanceId: id, dryRun: req.body?.dry_run === true });
 
     if (!out.ok) {

@@ -5,6 +5,7 @@
  * @description Operating handbook for the v2 `appdev` surface (/v2/mcp/appdev · `aimeat connect serve
  *   --surface appdev`). Self-contained; tool list mirrors MCP_SURFACES.appdev.
  * @version-history
+ *   2026-12-05 — The package line says how the packages of one product share one extension (expects.packages).
  *   2026-12-04 — aimeat_package_distribution: AIMEAT groups that private packages are distributed to.
  *   2026-12-04 — Cultivar: the seven tools for working parts of app code, under "Your tools".
  *   2026-12-03 — The app catalogue: aimeat_package_repository without node_id, a pull with repository true, `catalog` at publish.
@@ -210,6 +211,12 @@ version. \`aimeat_package_compose_set\` makes a set to sell: one package per app
 with the workspaces the apps declare, their crews and your default config. Run it with \`dry_run\` first
 and tell your owner the \`questions\` a buyer will be asked and every \`problem\`. A buyer's AI installs
 the set with \`aimeat_package_install\`, which makes its organism and workspaces for the buyer.
+Every install gets its own copy of each extension and cortex, so several packages that each carry the
+same extension split its data. When the packages of one product share a service, put it in a package of
+its own and name that package's group id in the others' manifest (\`expects.packages\`, POST
+/v1/packages): an install then uses the copy the owner already has, brings that package first when they
+have none, and lists it in \`dependencies\`; the shared package cannot be removed while one that uses it
+is installed.
 The app catalogue: \`aimeat_package_repository\` without \`node_id\` lists what the repository this node's
 settings name offers your owner (default AIMEAT's own), with \`group_id\` one package in full; take a free
 one with \`aimeat_package_pull\` (\`group_id\`, \`repository: true\`) and install the \`local_group_id\` it

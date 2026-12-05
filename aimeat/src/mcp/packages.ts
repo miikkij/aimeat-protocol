@@ -24,6 +24,8 @@
  *   aimeat_package_distribution.
  * @usage import { registerPackageTools } from './packages.js';
  * @version-history
+ *   2026-12-05 — aimeat_package_install answers `dependencies` (the packages named in expects.packages, the
+ *     copy the apps use), and install and update take the federation peers to fetch one (package-dependencies.ts).
  *   2026-12-05 — aimeat_package_get answers `catalog`, as GET /v1/packages/:groupId does.
  *   2026-12-04 — aimeat_package_distribution: AIMEAT groups, the same service as /v1/package-distribution/groups
  *     (wish-private-packages-distributed-to-aimeat-groups-seen-in-get-ap).
@@ -411,7 +413,7 @@ export function registerPackageTools(
     mcp.registerTool('aimeat_package_update', { description: descriptionFor('aimeat_package_update'), inputSchema: zodShapeFor('aimeat_package_update'), annotations: annotationsFor('aimeat_package_update') }, async ({ instance_id, dry_run: dryRun }) => {
         const owner = ownerOf();
         const gaii = getAgentGaii();
-        const out = await updateOrRequest({ storage, config },
+        const out = await updateOrRequest({ storage, config, peers },
             { owner, ownerGhii: await resolveGhii(storage, owner, config), sub: gaii, ...grant() },
             { instanceId: instance_id, dryRun: dryRun === true });
         if (!out.ok) {
@@ -464,7 +466,7 @@ export function registerPackageTools(
         }
 
         const out = await installOrRequest(
-            { storage, config, scheduler: nodeContext().scheduler ?? undefined },
+            { storage, config, scheduler: nodeContext().scheduler ?? undefined, peers },
             { owner, sub: gaii, ownerGhii, ...grant() },
             { groupId: group_id, label, version, dryRun: dryRun === true, mode, config: installConfig, grantApps },
         );
@@ -506,6 +508,8 @@ export function registerPackageTools(
                     ...(out.appGrants ? { app_grants: out.appGrants } : {}),
                     // Extension components installed switched off, each waiting for an operator's one press.
                     ...(out.awaitingOperator ? { extension_code_awaiting_operator: out.awaitingOperator } : {}),
+                    // The packages this one names in expects.packages: the copy its apps use, and which this install installed.
+                    ...(out.dependencies ? { dependencies: out.dependencies } : {}),
                 }),
             }],
         };
