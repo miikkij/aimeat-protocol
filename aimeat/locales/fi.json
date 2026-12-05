@@ -19125,7 +19125,7 @@
     "cfgDesc_content_class_profile_model": "Tekoälymalli, joka tekee asiakirjan sormenjäljen (millaista tekstiä kukin osa on ja mihin se perustuu) ihmiselle, joka on ottanut sormenjäljen käyttöön eikä ole valinnut omaa mallia. Malli käyttää kyseisen ihmisen omaa tekoälyavainta tai -kiintiötä. Tyhjä: ihmisen oma tekstimalli. Oletus on ~deepseek/deepseek-pro-latest, malli, jolla sormenjälki mitattiin.",
     "cfgGroup_packages": "Paketit",
     "cfgGroup_themes": "Teemat",
-    "cfgGroup_agents": "Agenttien siirto",
+    "cfgGroup_agents": "Agenttien säännöt ja liittyvät ohjelmat",
     "cfgOpt_operator_type_natural_person": "Yksityishenkilö",
     "cfgOpt_operator_type_company": "Yritys",
     "cfgOpt_operator_type_organisation": "Organisaatio",

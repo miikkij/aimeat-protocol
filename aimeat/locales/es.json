@@ -17542,7 +17542,7 @@
     "cfgDesc_content_class_profile_model": "El modelo de IA que hace la huella de un documento (qué tipo de texto es cada parte y en qué se basa) para una persona que activó la huella y no eligió un modelo propio. Usa la clave o la asignación de IA de esa persona. Vacío: el modelo de texto de la persona. Por defecto ~deepseek/deepseek-pro-latest, el modelo con el que se midió.",
     "cfgGroup_packages": "Paquetes",
     "cfgGroup_themes": "Temas",
-    "cfgGroup_agents": "Migración de agentes",
+    "cfgGroup_agents": "Reglas de los agentes y programas que se conectan",
     "cfgOpt_operator_type_natural_person": "Persona física",
     "cfgOpt_operator_type_company": "Empresa",
     "cfgOpt_operator_type_organisation": "Organización",
