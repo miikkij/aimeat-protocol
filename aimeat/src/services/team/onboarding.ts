@@ -3,8 +3,9 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description The team's AI onboarding and its record (team setup T11, EU AI Act article 4). Since
- *   2 February 2025 an organisation that uses AI makes sure the people who use it on its behalf
- *   have sufficient AI literacy, and a supervisor may ask what it did. A team's skill holds how the
+ *   2 February 2025 an organisation that uses AI takes measures to support the AI literacy of the
+ *   people who use it on its behalf (the wording of Regulation (EU) 2026/1744, in force 27 July 2026:
+ *   no guaranteed level), and a supervisor may ask what it did. A team's skill holds how the
  *   team uses AI; the member's own AI goes through it with them (the onboarding section of the skill,
  *   data/team-kit.ts), and when the person confirms they went through it, the node writes who, which
  *   version of the team's guide and when. That entry is the organisation's evidence of one measure
@@ -20,6 +21,8 @@
  * @structure LiteracyEntry · literacyKey · readTeamLiteracy · recordTeamOnboarding · literacySummary
  * @usage const out = await recordTeamOnboarding(deps, caller, orgId);
  * @version-history
+ *   v1.0.1 — 2026-12-05 — The description states Article 4 in its wording since 27 July 2026. A person
+ *     in no team records against the node's guide (services/ai-literacy/personal.ts).
  *   v1.0.0 — 2026-11-15 — Initial (wish-tiimipaketti-viisi-syyt-valita-aimeat-nopeasti-k-ytt-n, T11).
  */
 import type { Storage } from '../../storage/interface.js';

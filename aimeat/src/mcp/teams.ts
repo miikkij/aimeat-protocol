@@ -8,6 +8,8 @@
  * @structure registerTeamTools
  * @usage registerTeamTools(mcp, storage, config, caller);
  * @version-history
+ *   v1.4.0 — 2026-12-05 — aimeat_team_onboarding_done without organism_id records the caller's own
+ *     onboarding to the node's guide (services/ai-literacy/personal.ts).
  *   v1.3.0 — 2026-11-15 — aimeat_team_onboarding_done (T11, services/team/onboarding.ts).
  *   v1.2.0 — 2026-11-15 — aimeat_team_decision_share (T19, services/team/share-decision.ts).
  *   v1.1.0 — 2026-11-14 — aimeat_team_waiting (T6).
@@ -24,6 +26,7 @@ import { toolError } from './tool-error.js';
 import { teamSetupForCaller, teamStatusForCaller, teamWaitingForCaller } from '../services/team/for-caller.js';
 import { shareTeamDecision } from '../services/team/share-decision.js';
 import { recordTeamOnboarding } from '../services/team/onboarding.js';
+import { recordOwnOnboarding } from '../services/ai-literacy/personal.js';
 
 const text = (value: unknown) => ({ content: [{ type: 'text' as const, text: JSON.stringify(value) }] });
 
@@ -61,7 +64,12 @@ export function registerTeamTools(mcp: McpServer, storage: Storage, config: Aime
         'aimeat_team_onboarding_done',
         { description: descriptionFor('aimeat_team_onboarding_done'), inputSchema: zodShapeFor('aimeat_team_onboarding_done'), annotations: annotationsFor('aimeat_team_onboarding_done') },
         async ({ organism_id }) => {
-            const out = await recordTeamOnboarding({ storage, config }, caller(), String(organism_id));
+            // No team named: the node's own onboarding of a person in no team (services/ai-literacy/personal.ts).
+            if (typeof organism_id !== 'string' || !organism_id) {
+                const own = await recordOwnOnboarding({ storage, config }, caller());
+                return own.ok ? text({ entry: own.entry, already: own.already, guide: own.guide }) : toolError(own.code, own.message);
+            }
+            const out = await recordTeamOnboarding({ storage, config }, caller(), organism_id);
             return out.ok ? text({ entry: out.entry, already: out.already, team: out.team }) : toolError(out.code, out.message);
         },
     );

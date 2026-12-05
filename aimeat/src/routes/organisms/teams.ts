@@ -22,6 +22,8 @@
  * @structure teamsRouter
  * @usage app.use(teamsRouter(config, storage));
  * @version-history
+ *   v1.4.0 — 2026-12-05 — POST and GET /v1/ai-onboarding: the onboarding record of a person in no
+ *     team, against the node's own guide (services/ai-literacy/personal.ts).
  *   v1.3.0 — 2026-11-15 — /v1/teams/:id/onboarding (T11).
  *   v1.2.0 — 2026-11-15 — /v1/teams/:id/decisions/:decision/share (T19).
  *   v1.1.0 — 2026-11-14 — /v1/teams/waiting, /v1/teams/:id/prompt and /v1/teams/:id/paste (T6, T9).
@@ -37,6 +39,7 @@ import { validateBody } from '../../models/schemas.js';
 import { TeamSetupBody, TeamPasteBody, TeamDecisionShareBody, TeamOnboardingBody } from '../../models/write-body-schemas.js';
 import { shareTeamDecision } from '../../services/team/share-decision.js';
 import { recordTeamOnboarding } from '../../services/team/onboarding.js';
+import { recordOwnOnboarding, readOwnLiteracy, latestOf, nodeGuideVersion, NODE_GUIDE_REF } from '../../services/ai-literacy/personal.js';
 import { teamSetupForCaller, teamStatusForCaller, teamWaitingForCaller } from '../../services/team/for-caller.js';
 import { buildTeamPrompt, importTeamPaste } from '../../services/team/prompt.js';
 
@@ -74,6 +77,22 @@ export function teamsRouter(config: AimeatConfig, storage: Storage): Router {
         const out = await recordTeamOnboarding({ storage, config }, callerOf(req, config.nodeId, storage), req.params.id as string);
         if (!out.ok) { res.status(out.status).json(error(config.nodeId, out.code, out.message)); return; }
         res.status(out.already ? 200 : 201).json(success(config.nodeId, { entry: out.entry, already: out.already, team: out.team }));
+    });
+
+    // A person in no team records their own onboarding to the node's guide (services/ai-literacy/personal.ts).
+    router.post('/v1/ai-onboarding', requireAuth(), requireScope('organism:write'), validateBody(TeamOnboardingBody, config.nodeId), async (req, res) => {
+        const out = await recordOwnOnboarding({ storage, config }, callerOf(req, config.nodeId, storage));
+        if (!out.ok) { res.status(out.status).json(error(config.nodeId, out.code, out.message)); return; }
+        res.status(out.already ? 200 : 201).json(success(config.nodeId, { entry: out.entry, already: out.already, guide: out.guide }));
+    });
+
+    // The caller's own onboarding to the node's guide: the newest entry, and whether it is the guide's current version.
+    router.get('/v1/ai-onboarding', requireAuth(), requireScope('organism:read'), async (req, res) => {
+        const caller = callerOf(req, config.nodeId, storage);
+        if (!caller.owner || caller.visitor || caller.anonymous) { res.status(403).json(error(config.nodeId, 'FORBIDDEN', 'An onboarding belongs to an account of this node')); return; }
+        const entry = latestOf(await readOwnLiteracy(storage, caller.ownerGhii));
+        const version = await nodeGuideVersion({ storage, config }, caller.owner);
+        res.json(success(config.nodeId, { guide: NODE_GUIDE_REF, guide_version: version, entry, current: !!entry && (!version || entry.skill_version === version) }));
     });
 
     router.post('/v1/teams/setup', requireAuth(), requireScope('organism:write'), validateBody(TeamSetupBody, config.nodeId), async (req, res) => {

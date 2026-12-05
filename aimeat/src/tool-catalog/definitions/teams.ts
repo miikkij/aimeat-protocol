@@ -10,6 +10,8 @@
  * @structure teamTools
  * @usage imported by tool-catalog/definitions.ts
  * @version-history
+ *   v1.3.0 — 2026-12-05 — aimeat_team_onboarding_done without `organism_id` records the node's own
+ *     onboarding of a person in no team, over POST /v1/ai-onboarding.
  *   v1.2.0 — 2026-11-15 — aimeat_team_onboarding_done (T11), over POST /v1/teams/:id/onboarding.
  *   v1.1.0 — 2026-11-15 — aimeat_team_decision_share (T19), over POST /v1/teams/:id/decisions/:decision/share.
  *   v1.0.0 — 2026-11-14 — Initial (wish-tiimipaketti-viisi-syyt-valita-aimeat-nopeasti-k-ytt-n).
@@ -62,14 +64,14 @@ export const teamTools = [
     },
     {
         name: 'aimeat_team_onboarding_done',
-        description: 'Record that the person went through the team\'s AI onboarding: the team skill\'s section on how this team uses AI, which you went through with them. Call it only after they said they understood it, in their own words; never on their behalf without asking. The node keeps who, which version of the team guide and when, as the organisation\'s record of AI literacy (EU AI Act article 4). Calling it again for the same version records nothing new. aimeat_team_status says under `ai_onboarding` whether the person has done it.',
+        description: 'Record that the person went through an AI onboarding, for themselves. With `organism_id`: the team\'s onboarding, the team skill\'s section on how this team uses AI, which you went through with them. Without `organism_id`: the node\'s own onboarding for a person who is in no team, the built-in skill `aimeat-ai-onboarding` (aimeat_skill_get), which you went through with them. Call it only after they said they understood it, in their own words; never on their behalf without asking, and never for another person: the record is always the caller\'s own. The node keeps who, which version of the guide and when, as a record of one measure taken to support AI literacy (EU AI Act article 4). Calling it again for the same version records nothing new. aimeat_team_status says under `ai_onboarding` whether a team member has done it.',
         caller: 'agent',
         visibility: agentEverywhere,
         annotations: { title: 'Team AI Onboarding Done', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
         scope: 'organism:write',
         surfaces: ['agent', 'service'],
         input: {
-            organism_id: { type: 'string', required: true, description: 'The team.' },
+            organism_id: { type: 'string', description: 'The team. Leave it out for a person who is in no team: the node\'s own onboarding is recorded.' },
         },
     },
     {
