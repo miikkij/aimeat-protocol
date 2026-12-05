@@ -57,12 +57,16 @@
  *   const verdict = await leaveToMcpServer({ storage, config }, { caller, ownerInPerson, scopes, server: 'jira', tool: 'create_issue', args });
  *   if (verdict.stopped) return { ok: false, code: verdict.code, message: verdict.message };
  * @version-history
+ *   v1.1.0 — 2026-12-05 — The verdict carries the label's name in three languages, the rules' names
+ *     and which rule of the classification kept the content (`because`), so a page says a stopped
+ *     call in the reader's language without a second read.
  *   v1.0.0 — 2026-12-05 — Initial (wish-mcp-yhdysk-yt-v-l-htev-n-sis-ll-n-tarkistus-ja-vain-luettelo).
  */
 import type { Storage, ContentLabelTarget } from '../../storage/interface.js';
 import type { AimeatConfig } from '../../config.js';
 import { isGEAI, isValidGAII, ownerGhiiOf } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
+import { labelById } from './defaults.js';
 import { REGEX_TEXT, runRules, type RuleHit } from './detect.js';
 import { activePolicies, readerFor, readerForAgent, EXCEPTION_HINT, type ContentReader } from './reader.js';
 
@@ -92,16 +96,29 @@ export type McpEgressVerdict =
    * Sent. `label` and `rules` when a rule matched and the classification let the content go;
    * `unchecked` when the rule time budget skipped a rule, so the text was not read with every rule.
    */
-  | { stopped: false; label?: string; rules?: string[]; unchecked?: true }
-  | {
+  | ({ stopped: false; unchecked?: true } & Partial<McpEgressFound>)
+  | ({
     stopped: true;
     /** CLASSIFIED: the classification keeps the content here. CLASSIFICATION_BUSY: the check itself failed. */
     code: 'CLASSIFIED' | 'CLASSIFICATION_BUSY';
     /** For the caller: the reason, the label and the rule's name, never the content. */
     message: string;
-    label?: string;
-    rules?: string[];
-  };
+    /** Which of the classification's rules kept the content here, for a page that says it in the reader's language. */
+    because?: McpEgressBecause;
+  } & Partial<McpEgressFound>);
+
+/** What the detection rules found in the arguments: the label and the rules by id, and their names as they were then. */
+export interface McpEgressFound {
+  label: string;
+  /** The label's own name in the three languages the policy keeps. */
+  labelName: { fi: string; en: string; es: string };
+  rules: string[];
+  /** The rules' names as their author wrote them, in the order of `rules`. */
+  ruleNames: string[];
+}
+
+/** Why leave() kept the content: above the agent's clearance, hidden from AI, only for a model on this machine, or a regulated data domain. */
+export type McpEgressBecause = 'clearance' | 'hidden-from-ai' | 'outside-model' | 'regulated';
 
 interface Deps {
   storage: Storage;
@@ -153,6 +170,18 @@ function higher(a: RuleHit | null, b: RuleHit | null): RuleHit | null {
 }
 
 /**
+ * Which of leave()'s rules kept the content, read from the reason it gave (reader.ts leave(): the
+ * clearance, the outside model and the label hidden from AI each have their own sentence; what is
+ * left is the regulated data domain's).
+ */
+function becauseOf(reason: string): McpEgressBecause {
+  if (reason.includes('above what this agent may read')) return 'clearance';
+  if (reason.includes('only a model on this machine')) return 'outside-model';
+  if (reason.includes('no AI may send out')) return 'hidden-from-ai';
+  return 'regulated';
+}
+
+/**
  * Whether the arguments of one call may go to the attached server. Never throws: a failure of the
  * check itself refuses the call.
  */
@@ -188,14 +217,20 @@ export async function leaveToMcpServer(deps: Deps, input: McpEgressInput): Promi
     const found = hit;
     const { left } = await reader.leave([found], () => target,
       { kind: 'external', to: `mcp:${input.server}/${input.tool}` }, { atLeast: h => h.label });
-    if (!left.length) return { stopped: false, label: found.label, rules: found.rules, ...unchecked };
-    const names = found.rules.slice(0, 3)
-      .map(id => `"${(policy.rules.find(r => r.id === id)?.name ?? id).slice(0, 80)}"`).join(', ');
+    const nameOfRule = (id: string): string => (policy.rules.find(r => r.id === id)?.name ?? id).slice(0, 80);
+    const labelId = left[0]?.label || found.label;
+    const label = labelById(policy, labelId);
+    const what: McpEgressFound = {
+      label: labelId, labelName: label ? { ...label.name } : { fi: labelId, en: labelId, es: labelId },
+      rules: found.rules, ruleNames: found.rules.map(nameOfRule),
+    };
+    if (!left.length) return { stopped: false, ...what, ...unchecked };
+    const names = found.rules.slice(0, 3).map(id => `"${nameOfRule(id)}"`).join(', ');
     // The rule's own reason, without the exception it offers for a stored item: these arguments are
     // no item a person can make an exception for.
     const why = left[0]!.reason.replace(` ${EXCEPTION_HINT}`, '');
     return {
-      stopped: true, code: 'CLASSIFIED', label: left[0]!.label || found.label, rules: found.rules,
+      stopped: true, code: 'CLASSIFIED', ...what, because: becauseOf(why),
       message: `Nothing was sent to "${input.server}". The arguments for ${input.tool} hold content ${why} `
         + `What matched: the detection rule ${names}. Leave that content out of the call, or the person makes the call signed in themselves.`,
     };

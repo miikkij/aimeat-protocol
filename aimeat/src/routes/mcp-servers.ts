@@ -39,6 +39,9 @@
  *   DELETE /v1/mcp-servers/:id              -- detach, and forget the credential
  * @usage app.use(mcpServersRouter(config, storage));
  * @version-history
+ *   2026-12-05 — GET /calls: the account's own calls to attached servers with how each ended and its
+ *     digests. GET /node/calls: the same for the whole node, with the settings and the window's counts,
+ *     for its operator; the read is recorded.
  *   2026-12-05 — GET / answers `registry_only`; POST /, POST /organism and POST /:id/authorize answer
  *     403 REGISTRY_ONLY while the node takes only its operator's servers; POST /:id/call answers 403 CLASSIFIED,
  *     503 CLASSIFICATION_BUSY and 403 REGISTRY_ONLY from the chokepoint's status map.
@@ -107,6 +110,8 @@ import {
 import { callRemoteTool, listRemoteTools, statusForRemoteRefusal } from '../services/mcp-client/invoke.js';
 import { startMcpOAuth, finishMcpOAuth } from '../services/mcp-client/oauth.js';
 import { requireEncryptionKey } from '../services/mcp-client/credential.js';
+import { ownProxiedCalls, nodeProxiedCalls } from '../services/mcp-client/gateway-view.js';
+import { recordUsageCall } from '../services/usage/usage-buffer.js';
 import {
   listMcpGrants, putMcpGrant, removeMcpGrant, grantCannotNarrow, invalidGrantExpiry, type McpGrant,
 } from '../services/mcp-client/grants.js';
@@ -147,6 +152,25 @@ export function mcpServersRouter(config: AimeatConfig, storage: Storage): Router
         // True while the node takes only its operator's servers: one attached to an account or a
         // group is listed and not called, and none can be attached (mcp.remote_registry_only).
         registry_only: config.mcpRemoteRegistryOnly,
+      }));
+    });
+
+  // The account's own calls to attached servers, newest first: how each ended, why this node stopped
+  // one, and the digests of what was sent and answered (services/mcp-client/gateway-view.ts). Never
+  // the content. `only=stopped` keeps the calls this node did not send; `before` is the page's `next`.
+  router.get('/v1/mcp-servers/calls', requireAuth(), requireAnyScope('mcp:read', 'mcp:use'),
+    async (req: Request, res: Response) => {
+      const q = req.query as Record<string, unknown>;
+      const limit = Number(q.limit);
+      res.json(success(config.nodeId, {
+        ...(await ownProxiedCalls(storage, ownerOf(req), {
+          ...(Number.isFinite(limit) && limit > 0 ? { limit } : {}),
+          ...(typeof q.before === 'string' && q.before ? { before: q.before } : {}),
+          ...(q.only === 'stopped' ? { only: 'stopped' as const } : {}),
+        })),
+        registry_only: config.mcpRemoteRegistryOnly,
+        classification_check: config.mcpRemoteClassificationCheck,
+        digests: config.mcpRemoteDigests,
       }));
     });
 
@@ -305,6 +329,42 @@ export function mcpServersRouter(config: AimeatConfig, storage: Storage): Router
           allowlist: s.allowlist,
           price: s.price,
         })),
+      }));
+    });
+
+  // What the node passed on to attached servers and what it stopped, for its operator: the three
+  // settings, the counts of the window, the reasons, and the newest calls of every account with their
+  // digests (services/mcp-client/gateway-view.ts). Never the content. It names what people's agents
+  // did, so the read is recorded as the raw usage drill is (routes/admin/usage.ts).
+  router.get('/v1/mcp-servers/node/calls', requireAuth(), requireOperatorPrincipal(storage, OPERATOR_ADMIN_SCOPE),
+    async (req: Request, res: Response) => {
+      const days = Number(req.query.days);
+      const limit = Number(req.query.limit);
+      // The servers people and groups attached themselves: what "registry only" holds back, or would.
+      const [view, own, group] = await Promise.all([
+        nodeProxiedCalls(storage, {
+          ...(Number.isFinite(days) && days > 0 ? { days } : {}),
+          ...(Number.isFinite(limit) && limit > 0 ? { limit } : {}),
+        }),
+        storage.listMcpServers({ ownership: 'owner' }),
+        storage.listMcpServers({ ownership: 'organism' }),
+      ]);
+      const actor = resolveIdentity(req.auth!, config.nodeId);
+      recordUsageCall({
+        ownerGhii: ownerGhiiOf(actor), actorGaii: actor, actorKind: 'operator', surface: 'operator',
+        coordinate: 'mcp-gateway.calls', outcome: 'ok',
+        meta: { inspected: '(all owners)', returned: view.calls.length + view.stoppedCalls.length, from: view.since },
+      });
+      res.json(success(config.nodeId, {
+        settings: {
+          registry_only: config.mcpRemoteRegistryOnly,
+          classification_check: config.mcpRemoteClassificationCheck,
+          digests: config.mcpRemoteDigests,
+          // Without classification the check reads nothing, whatever its own switch says.
+          classification_mode: config.classificationMode,
+        },
+        attached: { own: own.length, group: group.length },
+        ...view,
       }));
     });
 

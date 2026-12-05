@@ -75,6 +75,7 @@ import {
   requireManageableServer,
 } from '../services/mcp-client/registry.js';
 import { callRemoteTool, listRemoteTools } from '../services/mcp-client/invoke.js';
+import { ownProxiedCalls } from '../services/mcp-client/gateway-view.js';
 import { startMcpOAuth } from '../services/mcp-client/oauth.js';
 import {
   listMcpGrants, putMcpGrant, removeMcpGrant, grantCannotNarrow, invalidGrantExpiry, type McpGrant,
@@ -125,10 +126,12 @@ export function registerMcpProxyTools(
   mcp.registerTool('aimeat_mcp_list', { description: descriptionFor('aimeat_mcp_list'),
     inputSchema: zodShapeFor('aimeat_mcp_list'),
     annotations: annotationsFor('aimeat_mcp_list') },
-    async (): Promise<TextResult> => ok({
+    async ({ calls, limit }): Promise<TextResult> => ok({
       servers: await listUsableServers(storage, ownerGhii(), config),
       // As GET /v1/mcp-servers: true while the node takes only its operator's servers.
       registry_only: config.mcpRemoteRegistryOnly,
+      // As GET /v1/mcp-servers/calls: the person's own calls, when asked for.
+      ...(calls ? await ownProxiedCalls(storage, ownerGhii(), { ...(limit ? { limit } : {}), ...(calls === 'stopped' ? { only: 'stopped' as const } : {}) }) : {}),
     }));
 
   mcp.registerTool('aimeat_mcp_tools', { description: descriptionFor('aimeat_mcp_tools'),

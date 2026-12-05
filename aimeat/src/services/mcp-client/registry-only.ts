@@ -50,7 +50,7 @@ export function registryOnlyCallRefusal(
   config: Cfg, server: Pick<McpServerRecord, 'ownership' | 'slug'>,
 ): { ok: false; code: typeof REGISTRY_ONLY; message: string } | null {
   if (!config.mcpRemoteRegistryOnly || server.ownership === 'node') return null;
-  const whose = server.ownership === 'organism' ? 'a group attached' : 'was attached to your account';
+  const whose = server.ownership === 'organism' ? 'a group attached' : 'attached to your own account';
   return {
     ok: false, code: REGISTRY_ONLY,
     message: `"${server.slug}" is a server ${whose}, and this node now takes only the MCP servers its operator offers, so it is not called. `

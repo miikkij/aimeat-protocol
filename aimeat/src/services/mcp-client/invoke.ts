@@ -19,6 +19,9 @@
  * @structure RemoteCallResult · callRemoteTool · listRemoteTools · toolCacheHash
  * @usage const r = await callRemoteTool({ storage, config, server, tool, args, caller, scopes });
  * @version-history
+ *   2026-12-05 — A call this node did not send emits the `mcp-servers` change for its account, so the
+ *     account's pages show it without a reload; the usage row carries the label's and the rules' names
+ *     and which rule of the classification kept the content.
  *   2026-12-05 — The node as a gateway: an AI's arguments pass the classification before they are
  *     sent (classification/mcp-egress.ts; CLASSIFIED 403, CLASSIFICATION_BUSY 503), the usage row
  *     carries keyed digests of the arguments and the answer and the answer's size (call-digest.ts), and
@@ -71,6 +74,7 @@ import { refreshMcpOAuth, refreshPersonalMcpOAuth } from './oauth.js';
 import { takesPersonalSignIn } from '../../models/mcp-server-schemas.js';
 import { resolveMcpAccess, applyLockedInput } from './grants.js';
 import { recordUsageCall } from '../usage/usage-buffer.js';
+import { emitChange } from '../event-bus.js';
 import { ownerGhiiOf } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
 import { describeUpstreamError } from './upstream-error.js';
@@ -581,6 +585,8 @@ export async function callRemoteTool(input: RemoteCallInput): Promise<RemoteCall
       answerChars,
       meta,
     });
+    // A call this node did not send is something the account's pages show, so they read again.
+    if (outcome === 'refused') emitChange('mcp-servers', ownerGhii);
   };
 
   if (!server.enabled || server.status === 'disabled') {
@@ -643,8 +649,12 @@ export async function callRemoteTool(input: RemoteCallInput): Promise<RemoteCall
     });
     if (verdict.label) meta.label = verdict.label;
     if (verdict.rules) meta.rules = verdict.rules;
+    // The names as they were at the call, so a page says them without reading the policy again.
+    if (verdict.labelName) meta.labelName = verdict.labelName;
+    if (verdict.ruleNames) meta.ruleNames = verdict.ruleNames;
     // The rule time budget skipped a rule, so the call went without every rule having read it.
     if (!verdict.stopped && verdict.unchecked) meta.unchecked = true;
+    if (verdict.stopped && verdict.because) meta.because = verdict.because;
     if (verdict.stopped) {
       // The sentence the owner reads in their trail: the reason, the label and the rule, no content.
       meta.detail = verdict.message;

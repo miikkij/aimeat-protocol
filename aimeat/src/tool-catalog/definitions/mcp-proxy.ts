@@ -47,7 +47,10 @@ export const mcpProxyTools = [
         // choosing, and storing a credential there, is a human act and not something "Full access"
         // should carry.
         scope: 'mcp:read',
-        input: {},
+        input: {
+            calls: { type: 'string', enum: ['all', 'stopped'], description: "Also answer the person's own calls to these servers, newest first: when, who (the agent or the person), server and tool, how it ended (sent, tool-refused, stopped by this node, failed), the reason when this node stopped it (the classification label and the rule that matched, never the content), and the digests of what was sent and answered, which prove two calls carried the same content without showing it. 'stopped' answers only the calls this node did not send." },
+            limit: { type: 'number', description: 'With calls: how many (default 30, at most 200).' },
+        },
     },
     {
         name: 'aimeat_mcp_tools',

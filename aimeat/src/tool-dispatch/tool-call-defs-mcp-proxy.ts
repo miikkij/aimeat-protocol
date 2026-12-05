@@ -20,14 +20,26 @@
  */
 import type { ConnectCliToolDefinition } from './tool-call-helpers.js';
 import {
-  requiredString, optionalString, optionalBoolean,
+  requiredString, optionalString, optionalBoolean, optionalNumber,
 } from './tool-call-helpers.js';
 
 export const mcpProxyCliTools: ConnectCliToolDefinition[] = [
     {
-        // → GET /v1/mcp-servers
+        // → GET /v1/mcp-servers, and with `calls` GET /v1/mcp-servers/calls as well: the node's tool
+        //   answers the servers and the person's own calls in one answer, so this does too.
         name: 'aimeat_mcp_list',
-        handler: ({ client }) => client.get('/v1/mcp-servers'),
+        handler: async ({ client }, input) => {
+            const servers = await client.get('/v1/mcp-servers');
+            const calls = optionalString(input, 'calls');
+            if (!calls) return servers;
+            const limit = optionalNumber(input, 'limit');
+            const query = [calls === 'stopped' ? 'only=stopped' : '', limit ? `limit=${limit}` : ''].filter(Boolean).join('&');
+            const own = await client.get(`/v1/mcp-servers/calls${query ? `?${query}` : ''}`);
+            if (!own.ok) return own;
+            const listed = (servers.data ?? {}) as Record<string, unknown>;
+            const mine = (own.data ?? {}) as { calls?: unknown; next?: unknown };
+            return { ...servers, data: { ...listed, calls: mine.calls ?? [], next: mine.next ?? null } };
+        },
     },
     {
         // → GET /v1/mcp-servers/:id/tools — the cache unless refresh is asked for, because reaching
