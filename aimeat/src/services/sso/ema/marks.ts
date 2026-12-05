@@ -6,16 +6,19 @@
  *   connected (MCP Enterprise-Managed Authorization): which organisation manages it, through which
  *   groups, and the most it may do right now. The agent list (GET /v1/agents, aimeat_agents_list)
  *   carries it as `managed_by`, so a page and an AI can say "your organisation manages this".
- * @structure ManagedMark · managedMarks(storage, config, agents)
+ * @structure ManagedMark · managedMarks(storage, config, agents) · ownerAnswerable(fields, mark)
  * @usage const marks = await managedMarks(storage, config, agents);
  *        managed_by: marks.get(agent.gaii) ?? null
  * @version-history
+ *   v1.1.0 — 2026-12-05 — ownerAnswerable: the agent list leaves out a managed agent's refusal the
+ *     organisation's groups withhold, so the owner is not told to look at what the owner cannot allow.
  *   v1.0.0 — 2026-12-05 — Initial (wish-yrityksen-tunnistuspalvelu-p-tt-mcp-p-syst).
  */
 import type { AimeatConfig } from '../../../config.js';
 import type { Storage } from '../../../storage/interface.js';
 import type { AgentRecord } from '../../../storage/types/identity.js';
 import { intersectScopes } from '../../../auth/effective-scopes.js';
+import { scopeIsCovered } from '../../../utils/scope-coverage.js';
 import { groupCeiling } from './scopes.js';
 import { mcpAccessLive } from './trust.js';
 
@@ -57,4 +60,19 @@ export async function managedMarks(
     });
   }
   return out;
+}
+
+/**
+ * An agent row's access fields with only the refusals its owner can answer. For an agent an
+ * organisation manages, a refusal that needs a permission the organisation's groups do not give is
+ * the organisation's to answer: the owner cannot allow it, so the owner's list leaves it out and the
+ * agent does not count as needing the owner's attention. A refusal is the owner's when the groups
+ * give every word it needs (any one of them for an any-of refusal). Other agents: unchanged.
+ */
+export function ownerAnswerable<F extends { refusals?: Array<{ needed: string[]; any_of: boolean }> | null }>(
+  fields: F, mark: ManagedMark | undefined,
+): F {
+  if (!mark || !fields.refusals) return fields;
+  const given = (word: string) => scopeIsCovered(mark.scopes_at_most, word);
+  return { ...fields, refusals: fields.refusals.filter((r) => (r.any_of ? r.needed.some(given) : r.needed.every(given))) };
 }

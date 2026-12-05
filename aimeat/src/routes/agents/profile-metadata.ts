@@ -123,7 +123,7 @@ import { stoppedView } from '../../services/agent/stop-rules.js';
 import { invitesPeople } from '../../services/agent/invites.js';
 import { avatarView, readAvatarsOrEmpty } from '../../services/agent/avatar.js';
 import { operatorServiceMarks } from '../../services/operator-services/marks.js';
-import { managedMarks } from '../../services/sso/ema/marks.js';
+import { managedMarks, ownerAnswerable } from '../../services/sso/ema/marks.js';
 
 /** HTTP status for a refusal from services/agent/profile-write.ts. */
 function agentWriteStatus(code: AgentWriteRefusal['code']): number {
@@ -394,7 +394,8 @@ export function registerProfileMetadataRoutes(router: Router, config: AimeatConf
         card_enrolled: !!a.enrolledAt,
         enrolled_at: a.enrolledAt ?? null,
         ...(wantCredentials ? { credential: credentialHealth[a.gaii] } : {}),
-        ...(access ? agentAccessFields(a.defaultScopes ?? ['*'], access, a.name) : {}),
+        // A managed agent's refusal its organisation withholds is not the owner's to answer (ownerAnswerable).
+        ...(access ? ownerAnswerable(agentAccessFields(managedBy.get(a.gaii)?.scopes_now ?? a.defaultScopes ?? ['*'], access, a.name), managedBy.get(a.gaii)) : {}),
         schedule_constraint_defaults: a.scheduleConstraintDefaults ?? [],
         ...(wantStats ? {
           stats: {

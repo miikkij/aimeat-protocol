@@ -251,7 +251,7 @@ import { memoryVisibilityDefault } from '../services/content-defaults.js';
 import { invitesPeople } from '../services/agent/invites.js';
 import { avatarView, readAvatarsOrEmpty } from '../services/agent/avatar.js';
 import { operatorServiceMarks } from '../services/operator-services/marks.js';
-import { managedMarks } from '../services/sso/ema/marks.js';
+import { managedMarks, ownerAnswerable } from '../services/sso/ema/marks.js';
 import { riskForRead } from '../services/content/risk-read.js';
 import { contentRiskTextOf } from '../services/content/risk-intake.js';
 
@@ -489,7 +489,7 @@ export function registerCoreTools(
                     // For an agent the person's organisation manages: its own list within what the groups give now.
                     default_scopes: managedBy.get(a.gaii)?.scopes_now ?? a.defaultScopes ?? ['*'],
                     invites_people: invitesPeople(managedBy.get(a.gaii)?.scopes_now ?? a.defaultScopes ?? ['*']),
-                    ...agentAccessFields(managedBy.get(a.gaii)?.scopes_now ?? a.defaultScopes ?? ['*'], access, a.name),
+                    ...ownerAnswerable(agentAccessFields(managedBy.get(a.gaii)?.scopes_now ?? a.defaultScopes ?? ['*'], access, a.name), managedBy.get(a.gaii)),
                 })),
             });
         },
