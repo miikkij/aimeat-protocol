@@ -10,6 +10,8 @@
  * @structure visibilityTools
  * @usage imported by tool-catalog/definitions.ts
  * @version-history
+ *   2026-12-05 — The answer test: aimeat_visibility_report describes `answer_test`, and
+ *     aimeat_visibility_settings_set takes answer_test, answer_test_company and answer_test_run.
  *   2026-11-20 — `app` is the app's name without `.html`; the file name works too (services/app/app-ref.ts).
  *   2026-10-15 — aimeat_visibility_behaviour_fix asks app:write beside signals:write, and says it runs only while the fixer is on (feature-list audit 91).
  *   v1.3.0 — 2026-10-08 — aimeat_visibility_behaviour, _behaviour_set and _behaviour_fix: on-page behaviour and the fixing agent (layer D).
@@ -23,7 +25,7 @@ import { agentEverywhere, type AimeatToolDefinition } from './types.js';
 export const visibilityTools = [
     {
         name: 'aimeat_visibility_report',
-        description: 'How people and AIs find the person\'s place, over the last `days` days (30 by default, 0 is today, up to 400): people by channel (an AI answer, search, social, another site, direct), people sent by each AI (ChatGPT, Copilot, Perplexity, Gemini, Claude...), the pages and apps each AI fetched because someone asked it (assistant) or to build its index (crawler), who read the machine-readable files (llms.txt, AGENTS.md, the MCP card, the UCP profile), and completed purchases by the channel they came from, with a row per day. Counting is on by default for every owner and keeps no address, cookie or visitor id. Each part has a sentence on what the number is worth; say those to the person rather than the bare numbers. It cannot show the question a person asked the AI: only whoever runs the AI sees that.',
+        description: 'How people and AIs find the person\'s place, over the last `days` days (30 by default, 0 is today, up to 400): people by channel (an AI answer, search, social, another site, direct), people sent by each AI (ChatGPT, Copilot, Perplexity, Gemini, Claude...), the pages and apps each AI fetched because someone asked it (assistant) or to build its index (crawler), who read the machine-readable files (llms.txt, AGENTS.md, the MCP card, the UCP profile), and completed purchases by the channel they came from, with a row per day. Counting is on by default for every owner and keeps no address, cookie or visitor id. Each part has a sentence on what the number is worth; say those to the person rather than the bare numbers. It cannot show the question a person asked the AI: only whoever runs the AI sees that. `answer_test` is the answer test: what AI answer services (Perplexity, an OpenAI model and a Claude model that search the web) said when the place asked them about the person\'s company (opening hours, services and prices, location, contact), compared with the company\'s own public facts. In `answer_test.latest`, each question has the fact and one answer per service with a verdict (right, wrong, none for no information, failed, unchecked); for a wrong answer say what the service said, the fact, the source it named and the proposed correction. The answers come from each service\'s API and can differ from what the same service says in its own app; say that too. `latest` null means no test has run; `enabled` says whether the monthly test is on, `estimate` what one run costs, and `blocker` why a run cannot start (for example no public facts, with where to write them).',
         caller: 'agent',
         visibility: agentEverywhere,
         annotations: { title: 'AI Visibility Report', readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
@@ -35,16 +37,20 @@ export const visibilityTools = [
     },
     {
         name: 'aimeat_visibility_settings_set',
-        description: 'Change the person\'s visibility settings; only the fields you give change. `enabled` switches AI visibility counting off or on for the whole place (every app, the portfolio and company pages, the discovery files, purchases); it is on by default, and off keeps what was counted. Ask the person before you switch it off: the report is how they see whether AIs find them. `clarity_project_id` and `ga4_measurement_id` add the person\'s OWN Microsoft Clarity or Google Analytics 4 to every page and app of the place (null removes one); the data goes to the person\'s own accounts. With the node\'s cookie banner on, the tags wait for the visitor\'s consent; without it the answer contains `tags_warning`, which you must tell the person: EU visitors need consent first.',
+        description: 'Change the person\'s visibility settings; only the fields you give change. `enabled` switches AI visibility counting off or on for the whole place (every app, the portfolio and company pages, the discovery files, purchases); it is on by default, and off keeps what was counted. Ask the person before you switch it off: the report is how they see whether AIs find them. `clarity_project_id` and `ga4_measurement_id` add the person\'s OWN Microsoft Clarity or Google Analytics 4 to every page and app of the place (null removes one); the data goes to the person\'s own accounts. With the node\'s cookie banner on, the tags wait for the visitor\'s consent; without it the answer contains `tags_warning`, which you must tell the person: EU visitors need consent first. `answer_test: true` switches on the monthly answer test: once a month the place asks three AI answer services about the person\'s company and compares the answers with its public facts (read the result with aimeat_visibility_report, `answer_test`). It is off by default because every run spends the person\'s own AI balance: read the price in aimeat_visibility_report (`answer_test.estimate`), say it, and ask the person before you switch it on. `answer_test_run: true` runs the test now (the test must be on; it takes about a minute and the answer then contains the result as `answer_test_result`); it spends the same balance, so ask first. `answer_test_company` names the company the test asks about when the person has several. Only the company\'s public facts and the question are sent out.',
         caller: 'agent',
         visibility: agentEverywhere,
-        annotations: { title: 'AI Visibility Settings', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+        // Not idempotent and open world since answer_test_run: each run is new AI calls to the person's provider.
+        annotations: { title: 'AI Visibility Settings', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
         scope: 'signals:write',
         surfaces: ['appdev', 'commerce'],
         input: {
             enabled: { type: 'boolean', description: 'true counts, false stops counting.' },
             clarity_project_id: { type: 'string', description: 'The Microsoft Clarity project id (Clarity: Settings > Overview), 6 to 20 letters and digits. null removes it.', zod: z.string().max(40).nullable() },
             ga4_measurement_id: { type: 'string', description: 'The Google Analytics 4 measurement id of a web data stream, such as G-ABC123XYZ9. null removes it.', zod: z.string().max(40).nullable() },
+            answer_test: { type: 'boolean', description: 'true switches the monthly answer test on, false off. Off by default: every run spends the person\'s AI balance.' },
+            answer_test_company: { type: 'string', description: 'The address label (slug) of the company the answer test asks about, as aimeat_company_list gives it. null goes back to the first company with public facts.', zod: z.string().max(63).nullable() },
+            answer_test_run: { type: 'boolean', description: 'true runs the answer test now. The test must be on. It spends the person\'s AI balance.' },
         },
     },
     {

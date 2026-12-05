@@ -79,6 +79,9 @@ export type AccountEventKind =
   | 'app_updated'
   /** The fixing agent (AI visibility, layer D) wrote a corrected draft of an app; nothing is published. */
   | 'app_fix_drafted'
+  /** The visibility answer test ran (services/visibility/answer-test.ts). `data.company`, and
+   *  `data.right`, `data.wrong`, `data.none`: how many answers of the AI services were each. */
+  | 'visibility_test_ran'
   | 'workspace_record_published'
   // Who they are with
   | 'organism_joined'

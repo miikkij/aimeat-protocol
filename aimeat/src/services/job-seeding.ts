@@ -182,6 +182,10 @@ export async function seedCoreScheduledJobs(config: AimeatConfig, storage: Stora
   // The fixing agent of on-page behaviour (AI visibility, layer D), weekly on Monday at 06:17. A node
   // where no owner switched it on reads one key prefix and stops.
   jobs.push({ id: 'core:behaviour-fixer', name: 'Behaviour Fixing Agent', coreHandler: 'behaviour-fixer', cron: '17 6 * * 1' });
+  // The visibility answer test (services/visibility/answer-test.ts), daily at 05:23: it runs once a
+  // month per owner who switched it on, on the first day that owner has no result for the month. A
+  // node where the operator left it off, or where no owner switched it on, reads one key prefix and stops.
+  jobs.push({ id: 'core:visibility-answer-test', name: 'Visibility Answer Test', coreHandler: 'visibility-answer-test', cron: '23 5 * * *' });
   // The team's week to its leads (services/team/weekly-report.ts), Fridays at 14:05.
   jobs.push({ id: 'core:team-weekly', name: 'Team Weekly Report', coreHandler: 'team-weekly', cron: '5 14 * * 5' });
   // The value signals' day rows past 400 days become week rows (services/value/fold.ts), nightly at 03:45.

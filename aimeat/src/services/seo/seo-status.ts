@@ -25,6 +25,7 @@ import { safeFetch } from '../../utils/url-validator.js';
 import { logger } from '../../utils/logger.js';
 import { localAccountName } from '../../utils/gaii.js';
 import { featureState } from '../company-public/facts.js';
+import { answerTestUse } from '../visibility/answer-test.js';
 
 /** How long one answer about the key file is believed before it is fetched again. */
 const KEY_CHECK_TTL_MS = 5 * 60_000;
@@ -153,6 +154,9 @@ export async function buildSeoStatus(config: AimeatConfig, storage: Storage) {
       address: `${b}/v1/public/companies/{slug}`,
       companies: companyCount,
     },
+    // The visibility answer test (services/visibility/answer-test.ts): whether owners may run it here,
+    // how many switched it on and how many have a result for this month. Counts only.
+    answer_test: await answerTestUse(storage, config),
     apps: {
       mode: config.appsSeoMode,
       total: apps.length,

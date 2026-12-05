@@ -64,6 +64,10 @@ export function visibilitySettingsView(config: AimeatConfig, s: VisibilitySettin
     tags_warning: hasTag && !banner
       ? 'This place shows no cookie banner, so the tags load for every visitor at once. Clarity and Google Analytics set cookies, which in the EU and the UK need the visitor\'s consent first. Ask the operator to turn on the cookie banner, or remove the tags for EU visitors.'
       : null,
+    // The monthly answer test (answer-test.ts): the owner's switch, and whether this node runs it.
+    answer_test: s.answerTest,
+    answer_test_company: s.answerTestCompany,
+    answer_test_node_enabled: config.aiVisibilityEnabled !== false && config.answerTestEnabled === true,
     updated_at: s.updatedAt || null,
   };
 }

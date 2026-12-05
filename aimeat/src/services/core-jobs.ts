@@ -213,6 +213,13 @@ export function registerCoreHandlers(
     const { runWeeklyBehaviourFixer } = await import('./visibility/behaviour-fixer.js');
     await runWeeklyBehaviourFixer(storage, config);
   });
+  // The visibility answer test, for the owners who switched it on and have no result for this month
+  // yet: AI answer services are asked about the owner's company on the owner's own AI balance. A node
+  // where the operator left it off returns at once. Dynamic import for the same reason.
+  scheduler.registerCoreHandler('visibility-answer-test', async () => {
+    const { runMonthlyAnswerTests } = await import('./visibility/answer-test.js');
+    await runMonthlyAnswerTests(storage, config);
+  });
   // The team's week to its leads, in each lead's language (team setup T8). A node with no team reads
   // two organism lists and stops.
   scheduler.registerCoreHandler('team-weekly', async () => {

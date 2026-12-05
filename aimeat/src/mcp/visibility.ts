@@ -10,6 +10,8 @@
  * @structure registerVisibilityTools(mcp, storage, config, caller)
  * @usage import { registerVisibilityTools } from './visibility.js';
  * @version-history
+ *   2026-12-05 — aimeat_visibility_settings_set takes answer_test, answer_test_company and
+ *     answer_test_run (the answer test, services/visibility/answer-test.ts).
  *   2026-10-20 — Imports the MCP SDK v2 packages (@modelcontextprotocol/server, /node, /client) in place of @modelcontextprotocol/sdk, through the official codemod (SDK v2 migration step 4b).
  *   2026-10-20 — Tools register with mcp.registerTool(name, { description, inputSchema, annotations }, handler), the form the MCP SDK v2 keeps (plan doc-mvguy322f9se, step 3). No behaviour change.
  *   v1.3.0 — 2026-10-08 — aimeat_visibility_behaviour, _behaviour_set and _behaviour_fix (layer D).
@@ -28,6 +30,7 @@ import { toolError } from './tool-error.js';
 import { readVisibilityReport } from '../services/visibility/visibility-report.js';
 import { setVisibilitySettings, VisibilitySettingsError } from '../services/visibility/visibility-settings.js';
 import { visibilitySettingsView } from '../services/visibility/analytics-tags.js';
+import { runAnswerTest, AnswerTestError } from '../services/visibility/answer-test.js';
 import {
   setFeedSettings, syncStripeCatalog, describeFeed, nodeAllowsFeeds, FeedSettingsError,
 } from '../services/visibility/merchant-feed-settings.js';
@@ -71,16 +74,20 @@ export function registerVisibilityTools(
         inputSchema: zodShapeFor('aimeat_visibility_settings_set'),
         annotations: annotationsFor('aimeat_visibility_settings_set'),
     },
-    async ({ enabled, clarity_project_id, ga4_measurement_id }) => {
+    async ({ enabled, clarity_project_id, ga4_measurement_id, answer_test, answer_test_company, answer_test_run }) => {
       const owner = ownerOf();
       if (!owner) return toolError('FORBIDDEN', NO_PLACE);
       try {
         const settings = await setVisibilitySettings(storage, owner, {
           enabled, clarityProjectId: clarity_project_id, ga4MeasurementId: ga4_measurement_id,
+          answerTest: answer_test, answerTestCompany: answer_test_company,
         });
-        return text(visibilitySettingsView(config, settings));
+        const view = visibilitySettingsView(config, settings);
+        // The run is runAnswerTest(), the function POST /v1/visibility/answer-test/run calls.
+        if (answer_test_run !== true) return text(view);
+        return text({ ...view, answer_test_result: await runAnswerTest(storage, config, owner, 'owner') });
       } catch (e) {
-        if (e instanceof VisibilitySettingsError) return toolError(e.code, e.message);
+        if (e instanceof VisibilitySettingsError || e instanceof AnswerTestError) return toolError(e.code, e.message);
         throw e;
       }
     },

@@ -16,6 +16,8 @@
  * @structure startFakeMailServer(port) · decideAnswer · chatAnswer · the CLI entry (`tsx scripts/lib/fake-mail-server.ts <port>`)
  * @usage node --import tsx scripts/lib/fake-mail-server.ts 40703
  * @version-history
+ *   v1.8.0 — 2026-12-05 — The completion stand-in answers the visibility answer test's services and
+ *     its comparison first (fake-answer-services.ts), so a run of the test works with no paid key.
  *   v1.7.0 — 2026-10-29 — The completion stand-in has OpenRouter's key limit: GET /ai/v1/key answers
  *     it, POST /sandbox/ai-key sets it, and a spent limit answers 403 "Key limit exceeded" to every
  *     model but the free router, so a spent AI allowance can be seen in the sandbox.
@@ -39,6 +41,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from 'node:ht
 import { randomBytes } from 'node:crypto';
 import { buildMailbox, MAILBOX_ADDRESS, SAMPLE_MESSAGES, type SampleMessage } from './fake-mailbox.js';
 import { contentDecideAnswer, contentChatAnswer } from './fake-content-model.js';
+import { answerServiceAnswer } from './fake-answer-services.js';
 
 function json(res: ServerResponse, status: number, body: unknown): void {
   res.writeHead(status, { 'Content-Type': 'application/json' });
@@ -275,7 +278,8 @@ export function startFakeMailServer(port: number): Promise<FakeMailServer> {
       if (aiKey.limit !== null && aiKey.usage >= aiKey.limit && body.model !== 'openrouter/free') {
         return json(res, 403, { error: { code: 403, message: 'Key limit exceeded (total limit). Manage it using https://openrouter.ai/workspaces/default/keys/sandbox', metadata: { limit_source: 'openrouter_key_limit' } } });
       }
-      const content = contentChatAnswer(promptText(body));
+      // The visibility answer test's services and its comparison (fake-answer-services.ts), then the content pipeline.
+      const content = answerServiceAnswer(body) ?? contentChatAnswer(promptText(body));
       return json(res, 200, content === null ? chatAnswer(body) : {
         id: 'chatcmpl-sandbox', object: 'chat.completion', model: body.model ?? 'sandbox-model',
         choices: [{ index: 0, message: { role: 'assistant', content }, finish_reason: 'stop' }],

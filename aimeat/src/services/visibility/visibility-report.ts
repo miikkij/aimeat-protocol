@@ -14,6 +14,8 @@
  * @structure clampVisibilityDays · readVisibilityReport · VisibilityReport
  * @usage const report = await readVisibilityReport(storage, config, ownerGhii, { days: 30 });
  * @version-history
+ *   v1.4.0 — 2026-12-05 — `answer_test`: what AI answer services said about the owner's company
+ *     against its public facts, with the test's state and price estimate (answer-test.ts).
  *   v1.3.0 — 2026-10-11 — Purchase amounts are money only; a stored MORSEL bucket is left out of the
  *     report (a morsel is pacing, not a price).
  *   v1.2.0 — 2026-10-08 — `agents`: what AI agents met here, with one readable line per finding (layer C).
@@ -31,6 +33,7 @@ import { flushVisibility, isMorselCurrency, mergeDay, nodeCountsVisibility, sumO
 import { getVisibilitySettings } from './visibility-settings.js';
 import { visibilitySettingsView } from './analytics-tags.js';
 import { agentExperienceSection, type AgentExperience } from './agent-experience.js';
+import { readAnswerTest, type AnswerTestView } from './answer-test.js';
 
 /** 0 is "today only". Anything that is not a whole number in range is the default. */
 export function clampVisibilityDays(raw: unknown): number {
@@ -102,7 +105,12 @@ export interface VisibilityReport {
     /** Set when a tag loads with no banner: the owner must hear that EU visitors need consent. */
     warning: string | null;
   };
-  reading: Record<'channels' | 'assistant' | 'crawler' | 'discovery' | 'purchases' | 'agents' | 'not_seen' | 'opted_out' | 'privacy', string>;
+  /**
+   * The answer test (answer-test.ts): what AI answer services said about the owner's company against
+   * its public facts, whether the monthly test is on, what a run would ask and what it costs.
+   */
+  answer_test: AnswerTestView;
+  reading: Record<'channels' | 'assistant' | 'crawler' | 'discovery' | 'purchases' | 'agents' | 'not_seen' | 'opted_out' | 'privacy' | 'answer_test', string>;
 }
 
 const dayStr = (d: Date): string => d.toISOString().slice(0, 10);
@@ -170,6 +178,7 @@ export async function readVisibilityReport(
   const settings = await getVisibilitySettings(storage, ownerGhii);
   const nodeEnabled = nodeCountsVisibility(config);
   const view = visibilitySettingsView(config, settings);
+  const answerTest = await readAnswerTest(storage, config, ownerGhii);
 
   return {
     counting: settings.enabled && nodeEnabled,
@@ -205,7 +214,9 @@ export async function readVisibilityReport(
       consent_banner: view.consent_banner === true,
       warning: (view.tags_warning as string | null) ?? null,
     },
+    answer_test: answerTest,
     reading: {
+      answer_test: 'What AI answer services (Perplexity, an OpenAI model and a Claude model that search the web) said when they were asked about the company, compared with the company\'s own public facts: right, wrong or no information. For each wrong answer say what the service said, what the fact is, the source it named and the proposed correction. The answers come from each service\'s API and can differ from what the same service says in its own app. `latest` is null before the first run; `enabled` false means the monthly test is off (aimeat_visibility_settings_set with answer_test: true switches it on, and answer_test_run: true runs it now; both spend the person\'s AI balance, so say the `estimate` and ask first). `blocker` says why a run cannot start.',
       channels: 'People only, by the page that sent them: an AI answer, a search engine, a social network, another site, or nothing (a typed address, a bookmark, an app that hides where it came from). Internal is a move between your own pages.',
       assistant: 'A person asked an AI something and it fetched this page to answer. Each one is a moment your business was part of an AI answer.',
       crawler: 'An AI built its index or its training data. Nobody was waiting; this is how an AI comes to know you exist.',

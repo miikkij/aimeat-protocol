@@ -10,9 +10,12 @@
  *   Also the middleware that counts the node's OWN discovery files on the apex (llms.txt,
  *   AGENTS.md, the MCP server card, the UCP profile) for the place's operator. It only counts and
  *   always calls next(), so the routes that serve those files are unchanged.
- * @structure visibilityRouter (GET /v1/visibility/report, GET|PUT /v1/visibility/settings) · countApexDocs
+ * @structure visibilityRouter (GET /v1/visibility/report, GET|PUT /v1/visibility/settings,
+ *   GET /v1/visibility/answer-test, POST /v1/visibility/answer-test/run) · countApexDocs
  * @usage app.use(visibilityRouter(config, storage)); router.use(countApexDocs(config, storage));
  * @version-history
+ *   v1.5.0 — 2026-12-05 — The answer test: GET /v1/visibility/answer-test and POST …/run, and the
+ *     settings take answer_test and answer_test_company.
  *   v1.4.0 — 2026-10-11 — Reads at start which analytics services account holders use, for the privacy page.
  *   v1.3.0 — 2026-10-08 — Starts counting outside agents' calls to each owner's tools (layer C).
  *   v1.2.0 — 2026-10-08 — Mounts the product feed routes (routes/visibility-feed.ts, layer E).
@@ -34,6 +37,7 @@ import { countVisit, nodeCountsVisibility, resolvePlaceOwner } from '../services
 import { getVisibilitySettings, setVisibilitySettings, refreshTagsInUse, VisibilitySettingsError } from '../services/visibility/visibility-settings.js';
 import { visibilitySettingsView } from '../services/visibility/analytics-tags.js';
 import { readVisibilityReport } from '../services/visibility/visibility-report.js';
+import { readAnswerTest, runAnswerTest, AnswerTestError } from '../services/visibility/answer-test.js';
 import { visibilityFeedRouter } from './visibility-feed.js';
 import { watchAgentCalls } from '../services/visibility/agent-experience.js';
 
@@ -42,6 +46,9 @@ const SettingsSchema = z.object({
   enabled: z.boolean().optional(),
   clarity_project_id: z.string().max(40).nullable().optional(),
   ga4_measurement_id: z.string().max(40).nullable().optional(),
+  // The monthly answer test (services/visibility/answer-test.ts): the owner's switch and the company it asks about.
+  answer_test: z.boolean().optional(),
+  answer_test_company: z.string().max(63).nullable().optional(),
 }).strict();
 
 /** The node's own discovery files, by the paths they are served on. */
@@ -126,6 +133,8 @@ export function visibilityRouter(config: AimeatConfig, storage: Storage): Router
         enabled: parsed.data.enabled,
         clarityProjectId: parsed.data.clarity_project_id,
         ga4MeasurementId: parsed.data.ga4_measurement_id,
+        answerTest: parsed.data.answer_test,
+        answerTestCompany: parsed.data.answer_test_company,
       });
     } catch (e) {
       if (e instanceof VisibilitySettingsError) {
@@ -137,6 +146,37 @@ export function visibilityRouter(config: AimeatConfig, storage: Storage): Router
     res.json(success(config.nodeId, visibilitySettingsView(config, settings), [
       { description: 'Read the report', method: 'GET', url: '/v1/visibility/report' },
     ]));
+  });
+
+  // ── The answer test: what AI answer services say about the owner's company ──────────────────
+  // Its state, the questions a run would ask, the price estimate and the results kept. The report
+  // carries the same object as `answer_test`, so the owner's AI reads it with aimeat_visibility_report.
+  router.get('/v1/visibility/answer-test', requireAuth(), requireScope('signals:read'), async (req, res) => {
+    const owner = ownerOf(req, res);
+    if (!owner) return;
+    res.json(success(config.nodeId, await readAnswerTest(storage, config, owner), [
+      { description: 'Switch the monthly test on or off', method: 'PUT', url: '/v1/visibility/settings' },
+      { description: 'Run the test now', method: 'POST', url: '/v1/visibility/answer-test/run' },
+    ]));
+  });
+
+  // Run the test now. It spends the owner's AI balance, so it runs only while the owner's switch is
+  // on, and it is refused before anything is spent when the balance cannot cover the estimate.
+  router.post('/v1/visibility/answer-test/run', requireAuth(), requireScope('signals:write'), async (req, res) => {
+    const owner = ownerOf(req, res);
+    if (!owner) return;
+    try {
+      const record = await runAnswerTest(storage, config, owner, 'owner');
+      res.json(success(config.nodeId, record, [
+        { description: 'Read the test with its history', method: 'GET', url: '/v1/visibility/answer-test' },
+      ]));
+    } catch (e) {
+      if (e instanceof AnswerTestError) {
+        res.status(e.status).json(error(config.nodeId, e.code, e.message, e.status, e.details));
+        return;
+      }
+      throw e;
+    }
   });
 
   return router;

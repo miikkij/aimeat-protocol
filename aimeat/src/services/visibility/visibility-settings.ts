@@ -36,6 +36,8 @@ const SETTINGS_TTL_MS = 60_000;
 export const CLARITY_ID_RE = /^[a-z0-9]{6,20}$/;
 /** A GA4 measurement id: `G-` and letters and digits (`G-ABC123XYZ9`). */
 export const GA4_ID_RE = /^G-[A-Z0-9]{4,20}$/;
+/** A company's address label, as the company service makes them. */
+const COMPANY_SLUG_RE = /^[a-z0-9][a-z0-9-]{0,62}$/;
 
 export class VisibilitySettingsError extends Error {
   constructor(public code: string, message: string) {
@@ -54,6 +56,9 @@ function normalize(value: Partial<VisibilitySettings> | undefined): VisibilitySe
     enabled: value?.enabled !== false,
     clarityProjectId: typeof value?.clarityProjectId === 'string' && CLARITY_ID_RE.test(value.clarityProjectId) ? value.clarityProjectId : null,
     ga4MeasurementId: typeof value?.ga4MeasurementId === 'string' && GA4_ID_RE.test(value.ga4MeasurementId) ? value.ga4MeasurementId : null,
+    // Off unless the stored value is exactly true: the test spends the owner's AI balance.
+    answerTest: value?.answerTest === true,
+    answerTestCompany: typeof value?.answerTestCompany === 'string' && COMPANY_SLUG_RE.test(value.answerTestCompany) ? value.answerTestCompany : null,
     updatedAt: value?.updatedAt ?? '',
   };
 }
@@ -69,6 +74,10 @@ export interface VisibilitySettingsInput {
   /** A string sets the id, null removes it, absent keeps it. */
   clarityProjectId?: string | null;
   ga4MeasurementId?: string | null;
+  /** The monthly answer test on or off. */
+  answerTest?: boolean;
+  /** The company the answer test asks about (its address label); null goes back to the first company with public facts. */
+  answerTestCompany?: string | null;
 }
 
 /**
@@ -86,6 +95,10 @@ export async function setVisibilitySettings(
   if (typeof ga4 === 'string' && ga4 !== '' && !GA4_ID_RE.test(ga4)) {
     throw new VisibilitySettingsError('INVALID_INPUT', 'ga4_measurement_id is the Measurement ID of a GA4 web data stream, such as G-ABC123XYZ9.');
   }
+  const company = typeof input.answerTestCompany === 'string' ? input.answerTestCompany.trim().toLowerCase() : input.answerTestCompany;
+  if (typeof company === 'string' && company !== '' && !COMPANY_SLUG_RE.test(company)) {
+    throw new VisibilitySettingsError('INVALID_INPUT', 'answer_test_company is the address label of one of your companies, such as harbour-salon.');
+  }
   // Changed on the record's version (updateRecord): a change the web page or an agent tool wrote
   // meanwhile is read again and kept.
   const settings = await updateRecord(storage, ownerGhii, VISIBILITY_SETTINGS_KEY,
@@ -94,6 +107,8 @@ export async function setVisibilitySettings(
       enabled: input.enabled ?? existing.enabled,
       clarityProjectId: clarity === undefined ? existing.clarityProjectId : (clarity || null),
       ga4MeasurementId: ga4 === undefined ? existing.ga4MeasurementId : (ga4 || null),
+      answerTest: input.answerTest ?? existing.answerTest,
+      answerTestCompany: company === undefined ? existing.answerTestCompany : (company || null),
       updatedAt: nowIso(),
     }),
     { tag: 'signal-visibility', visibility: 'owner' });

@@ -64,6 +64,12 @@ export interface VisibilityConfig extends ContentDefaultsConfig {
    */
   behaviourEnabled: boolean;
   /**
+   * The answer test: an owner may have the node ask AI answer services about their company once a
+   * month and compare the answers with the company's public facts, paid from the owner's own AI
+   * balance. Off by default, because it makes outbound AI calls; read only while aiVisibilityEnabled.
+   */
+  answerTestEnabled: boolean;
+  /**
    * Who this node shows its content to. 'open' (the default) serves public content to anyone.
    * 'signed-in' serves nothing to a caller who is not an account of this node: every route outside
    * the short list sign-in and machine connections need answers 401, the app, portfolio and company
@@ -144,6 +150,7 @@ export function visibilityDefaults(env: NodeJS.ProcessEnv = process.env): Visibi
     merchantFeedEnabled: env.AIMEAT_MERCHANT_FEED !== 'false',
     agentExperienceEnabled: env.AIMEAT_AGENT_EXPERIENCE !== 'false',
     behaviourEnabled: env.AIMEAT_BEHAVIOUR !== 'false',
+    answerTestEnabled: env.AIMEAT_VISIBILITY_ANSWER_TEST === 'true',
     contentAccess: env.AIMEAT_CONTENT_ACCESS === 'signed-in' ? 'signed-in' : 'open',
     appDefaultListing: env.AIMEAT_APP_DEFAULT_LISTING === 'community' || env.AIMEAT_APP_DEFAULT_LISTING === 'unlisted'
       ? env.AIMEAT_APP_DEFAULT_LISTING : 'listed',

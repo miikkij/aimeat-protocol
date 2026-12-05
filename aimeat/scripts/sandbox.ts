@@ -295,6 +295,9 @@ function sandboxEnv(port: number, dbPath: string): Record<string, string> {
         AIMEAT_SMTP_FROM: 'AIMEAT sandbox <noreply@localhost>',
         // A company's public facts and booking ship off; here they are on, like the other features.
         AIMEAT_COMPANY_PUBLIC: 'true', AIMEAT_COMPANY_BOOKING: 'true',
+        // The visibility answer test ships off; here it is on. Its answer services and its comparison
+        // are the local stand-in (scripts/lib/fake-answer-services.ts): no real service is called.
+        AIMEAT_VISIBILITY_ANSWER_TEST: 'true',
         AIMEAT_STRIPE_SECRET_KEY: '', AIMEAT_STRIPE_PUBLISHABLE_KEY: '',
         AIMEAT_GOOGLE_OAUTH_ENABLED: 'false', AIMEAT_GOOGLE_OAUTH_CLIENT_ID: '', AIMEAT_GOOGLE_OAUTH_CLIENT_SECRET: '',
         AIMEAT_CASDOOR_OAUTH_ENABLED: 'false', AIMEAT_CASDOOR_OAUTH_CLIENT_ID: '', AIMEAT_CASDOOR_OAUTH_CLIENT_SECRET: '',

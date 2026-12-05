@@ -154,6 +154,14 @@ export interface VisibilitySettings {
   clarityProjectId: string | null;
   /** A Google Analytics 4 measurement id (`G-…`). */
   ga4MeasurementId: string | null;
+  /**
+   * The monthly answer test (services/visibility/answer-test.ts): asks AI answer services about the
+   * owner's company and compares the answers with its public facts. Off until the owner switches it
+   * on, because every run spends the owner's AI balance.
+   */
+  answerTest: boolean;
+  /** The company the test asks about, by its address label (slug). Null: the owner's first company with public facts. */
+  answerTestCompany: string | null;
   updatedAt: string;
 }
 

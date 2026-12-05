@@ -8,6 +8,8 @@
  * @structure visibilityCliTools[]
  * @usage import { visibilityCliTools } from './tool-call-defs-visibility.js';
  * @version-history
+ *   v1.3.0 -- 2026-12-05 -- aimeat_visibility_settings_set forwards answer_test and answer_test_company,
+ *     and answer_test_run posts /v1/visibility/answer-test/run.
  *   v1.2.0 -- 2026-10-08 -- aimeat_visibility_behaviour, _behaviour_set and _behaviour_fix (layer D).
  *   v1.1.0 -- 2026-10-08 -- aimeat_visibility_settings_set forwards clarity_project_id and ga4_measurement_id.
  *   v1.0.0 -- 2026-10-08 -- Initial, for AI visibility (layer A).
@@ -36,18 +38,27 @@ export const visibilityCliTools: ConnectCliToolDefinition[] = [
       enabled: { type: 'boolean', description: 'true counts, false stops counting.' },
       clarity_project_id: { type: 'string', description: 'The Microsoft Clarity project id. null removes it.' },
       ga4_measurement_id: { type: 'string', description: 'The GA4 measurement id (G-...). null removes it.' },
+      answer_test: { type: 'boolean', description: 'true switches the monthly answer test on, false off. Every run spends the person\'s AI balance.' },
+      answer_test_company: { type: 'string', description: 'The address label of the company the answer test asks about. null resets it.' },
+      answer_test_run: { type: 'boolean', description: 'true runs the answer test now; the test must be on.' },
     },
-    handler: ({ client }, input) => {
+    handler: async ({ client }, input) => {
       const body: Record<string, unknown> = {};
-      if ('enabled' in input) {
-        const enabled = optionalBoolean(input, 'enabled');
-        if (enabled === undefined) throw new Error('enabled must be true or false');
-        body.enabled = enabled;
+      for (const key of ['enabled', 'answer_test']) {
+        if (!(key in input)) continue;
+        const value = optionalBoolean(input, key);
+        if (value === undefined) throw new Error(`${key} must be true or false`);
+        body[key] = value;
       }
-      for (const key of ['clarity_project_id', 'ga4_measurement_id']) {
+      for (const key of ['clarity_project_id', 'ga4_measurement_id', 'answer_test_company']) {
         if (key in input) body[key] = input[key] === null ? null : String(requiredValue(input, key));
       }
-      return client.put('/v1/visibility/settings', body);
+      const run = 'answer_test_run' in input ? optionalBoolean(input, 'answer_test_run') : false;
+      if (run === undefined) throw new Error('answer_test_run must be true or false');
+      // → POST /v1/visibility/answer-test/run, after the settings when both are given.
+      if (run && Object.keys(body).length === 0) return client.post('/v1/visibility/answer-test/run', {});
+      const settings = await client.put('/v1/visibility/settings', body);
+      return run ? client.post('/v1/visibility/answer-test/run', {}) : settings;
     },
   },
   {
