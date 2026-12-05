@@ -14,6 +14,8 @@
  *   security-tab.refusals.js, security-tab.sections.js and security-tab.classification.js · the
  *   actions (resolve, delete, payload)
  * @version-history
+ *   2026-12-05 -- The section on outside MCP servers after the security classes (security-tab.mcp-gateway.js):
+ *     the three settings, the server's own list, the stopped calls, the newest calls and their digests.
  *   2026-12-03 -- The post-quantum section after the settings (security-tab.pq.js): the node's TLS edge,
  *     its signing keys, its own tokens and its pinned peers, from the overview's post_quantum block.
  *   2026-10-28 -- The incidents section gets the app host, so an address of the subdomain incident names
@@ -73,6 +75,7 @@ import { HeldSection, IncidentsSection, AccountsSection, SettingsSection, AskAiS
 import { ClassificationSection } from './security-tab.classification.js';
 import { PacksSection } from './security-tab.packs.js';
 import { PostQuantumSection } from './security-tab.pq.js';
+import { McpGatewaySection } from './security-tab.mcp-gateway.js';
 import { Section } from '/components/Section.js';
 import { Verdict, Readings } from '/components/Readings.js';
 import { FigureStrip } from '/components/FigureStrip.js';
@@ -252,6 +255,7 @@ export default function SecurityTab(props) {
     ${ov.post_quantum ? html`<${PostQuantumSection} ov=${ov} number=${n()} switchPage=${switchPage} />` : null}
     <${ClassificationSection} number=${n()} switchPage=${switchPage} confirm=${confirm} onOk=${showOk} onError=${showErr} />
     <${PacksSection} number=${n()} onOk=${showOk} onError=${showErr} />
+    <${McpGatewaySection} number=${n()} switchPage=${switchPage} confirm=${confirm} onOk=${showOk} onError=${showErr} />
     <${AskAiSection} number=${n()} />`;
 }
 

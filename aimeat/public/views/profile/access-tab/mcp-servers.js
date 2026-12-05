@@ -21,6 +21,10 @@
  * @structure McpServersSection — GET /v1/mcp-servers, attach, switch off, remove, and the tool list
  *   on demand.
  * @version-history
+ *   v1.14.0 — 2026-12-05 — The server's policy line while it takes only the MCP servers its operator
+ *     added (GET /v1/mcp-servers `registry_only`): a server of one's own says "not called now" and
+ *     attaching is not offered. The calls that were stopped, each with why in words, and the newest
+ *     calls with how each ended and its digests (GET /v1/mcp-servers/calls; the words are mcp-calls.js).
  *   v1.13.1 — 2026-12-02 — parseUrl() instead of URL.canParse, which Safari has only from 17.
  *   v1.13.0 — 2026-11-02 — "Connect Atlassian (Jira, Confluence)": attaches the ready-made server by its
  *     template name (POST /v1/mcp-servers { template }) and goes straight on to the sign-in. Shown until
@@ -73,9 +77,13 @@ import htm from 'htm';
 const html = htm.bind(h);
 import { t } from '/js/i18n.js';
 import { useConfirm } from '/components/Modal.js';
-import { List, Row, Name, Doors } from '/components/List.js';
+import { List, Row, Name, Cell, Doors, More } from '/components/List.js';
 import { Action, Loud, Actions } from '/components/Action.js';
 import { Note } from '/components/Note.js';
+import { Mark, Label } from '/components/Mark.js';
+import { Space } from '/components/Layout.js';
+import { dateTime } from '/js/format.js';
+import { whoOf, outcomeWord, outcomeTone, whyStopped, digestWords } from './mcp-calls.js';
 import { SubHeading } from '/components/SubHeading.js';
 import { Fields, FormActions } from '/components/Field.js';
 import { TextField } from '/components/TextField.js';
@@ -86,6 +94,10 @@ import { siteLink, customerNode } from '/js/site.js';
 import { parseUrl } from '/js/parse-url.js';
 
 const EMPTY_DRAFT = { name: '', url: '', title: '', token: '', header: '', auth: 'token' };
+/** How many stopped calls and how many of the newest calls the section shows at first. */
+const STOPPED_ROWS = 5;
+const CALL_ROWS = 10;
+const G = (key, vars) => t('mcpGateway.own.' + key, vars);
 
 /**
  * The builders' node as a ready choice: the origin of site.build_queue_url ("build it with you"), its
@@ -115,6 +127,12 @@ export function McpServersSection({ showToast, inRow }) {
   const [toolsFor, setToolsFor] = useState('');
   const [tools, setTools] = useState([]);
   const [unavailable, setUnavailable] = useState(false);
+  /** True while this server takes only the MCP servers its operator added (mcp.remote_registry_only). */
+  const [registryOnly, setRegistryOnly] = useState(false);
+  /** The account's own calls: the ones that were stopped, and the newest of all with their digests. */
+  const [stopped, setStopped] = useState([]);
+  const [calls, setCalls] = useState([]);
+  const [olderFrom, setOlderFrom] = useState(null);
   const { confirm, ConfirmUI } = useConfirm();
 
   const load = useCallback(async () => {
@@ -123,14 +141,40 @@ export function McpServersSection({ showToast, inRow }) {
       // apiGet returns the WHOLE envelope, so the payload is under .data. A level too high yields
       // undefined -> [], which renders as a believable empty state rather than an error.
       setServers(list?.data?.servers || []);
+      setRegistryOnly(list?.data?.registry_only === true);
       setUnavailable(false);
     } catch (err) {
       // A caller without the scope, or a node with no encryption key, answers rather than
       // returning nothing. Saying so beats an empty list that reads as "you have none".
       swallowed('mcp-servers-load', err);
       setUnavailable(true);
+      return;
+    }
+    try {
+      const [held, newest] = await Promise.all([
+        apiGet(`/v1/mcp-servers/calls?only=stopped&limit=${STOPPED_ROWS}`),
+        apiGet(`/v1/mcp-servers/calls?limit=${CALL_ROWS}`),
+      ]);
+      setStopped(held?.data?.calls || []);
+      setCalls(newest?.data?.calls || []);
+      setOlderFrom(newest?.data?.next || null);
+    } catch (err) {
+      // The servers are shown without their calls rather than not at all.
+      swallowed('mcp-servers-calls', err);
     }
   }, []);
+
+  /** The page of calls before the oldest one shown. */
+  const loadOlder = useCallback(async () => {
+    if (!olderFrom) return;
+    try {
+      const older = await apiGet(`/v1/mcp-servers/calls?limit=${CALL_ROWS}&before=${encodeURIComponent(olderFrom)}`);
+      setCalls((cur) => [...cur, ...(older?.data?.calls || [])]);
+      setOlderFrom(older?.data?.next || null);
+    } catch (err) {
+      swallowed('mcp-servers-calls-older', err);
+    }
+  }, [olderFrom]);
 
   useEffect(() => { void load(); }, [load]);
   // Every tab showing server data re-reads on a live update. This one has a real source: attaching
@@ -320,6 +364,8 @@ export function McpServersSection({ showToast, inRow }) {
   /** One line saying what is wrong, when something is. Never a colour on its own. */
   const statusNote = (s) => {
     if (!s.enabled) return t('profile.access.mcpOff') || 'switched off';
+    // A server the person or a group attached is listed and not called while only the operator's are.
+    if (registryOnly && s.ownership !== 'node') return G('heldBack');
     if (personal(s)) {
       if (personal(s).signedIn && needsOwnSignIn(s)) return t('profile.access.mcpPersonalStopped') || 'your sign-in stopped working';
       if (needsOwnSignIn(s)) return t('profile.access.mcpPersonalNeedsSignIn') || 'everyone signs in with their own account';
@@ -335,6 +381,8 @@ export function McpServersSection({ showToast, inRow }) {
     ${inRow ? null : html`<${SubHeading} level=${3}>${t('profile.access.mcpTitle') || 'MCP servers'}<//>
       <${Note}>${t('profile.access.mcpIntro')
         || 'Other MCP servers you have attached. Your AI, your agents and your apps can use them, and the credential stays here in your own AIMEAT: nothing acting for you ever sees it.'}<//>`}
+
+    ${registryOnly ? html`<${Note} kind="state"><b>${G('policy')}</b> ${G('policySub')}<//>` : null}
 
     <${List} cols="name-doors" empty=${t(customerNode() ? 'profile.access.mcpEmptyPlace' : 'profile.access.mcpEmpty') || 'No MCP servers attached yet.'}>
       ${servers.map(s => html`
@@ -378,7 +426,7 @@ export function McpServersSection({ showToast, inRow }) {
       `)}
     <//>
 
-    <${Actions}>
+    ${registryOnly ? null : html`<${Actions}>
       ${!addOpen && !servers.some(s => s.slug === 'atlassian') && html`
         <${Action} small disabled=${busy === 'attach'} onClick=${() => attachTemplate('atlassian')}>
           ${t('profile.access.mcpConnectAtlassian') || 'Connect Atlassian (Jira, Confluence)'}
@@ -390,9 +438,9 @@ export function McpServersSection({ showToast, inRow }) {
       <${Action} small expanded=${addOpen} onClick=${() => { if (addOpen) setDraft(EMPTY_DRAFT); setAddOpen(!addOpen); }}>
         ${addOpen ? (t('profile.access.mcpCancel') || 'Cancel') : (t('profile.access.mcpAdd') || 'Attach a server')}
       <//>
-    <//>
+    <//>`}
 
-    ${addOpen && html`
+    ${addOpen && !registryOnly && html`
       <${Fields}>
         <${TextField} placeholder=${t('profile.access.mcpName') || 'Short name, e.g. jira'}
           ariaLabel=${t('profile.access.mcpName') || 'Short name, e.g. jira'}
@@ -425,5 +473,30 @@ export function McpServersSection({ showToast, inRow }) {
         <//>
       <//>
     `}
+
+    ${stopped.length ? html`
+      <${Space} above="section">
+        <${Label} block>${G('stoppedTitle')}<//>
+        <${List} cols="name" rows=${stopped} render=${(c, i) => html`
+          <${Row} key=${`${c.at}|${i}`}>
+            <${Name} meta=${`${c.server}${c.tool ? ' / ' + c.tool : ''} · ${whoOf(c)}`} desc=${whyStopped(c, { own: true })}>
+              ${G('stoppedOn', { date: dateTime(c.at) })}
+            <//>
+          <//>`} />
+      <//>` : null}
+
+    ${calls.length ? html`
+      <${Space} above="section">
+        <${Label} block>${G('callsTitle')}<//>
+        <${List} cols="name-state" rows=${calls} render=${(c, i) => html`
+          <${Row} key=${`${c.at}|${i}`}>
+            <${Name} asKey meta=${[dateTime(c.at), whoOf(c), digestWords(c)].filter(Boolean).join(' · ')}>
+              ${c.server}${c.tool ? ' / ' + c.tool : ''}
+            <//>
+            <${Cell} line><${Mark} kind="status" tone=${outcomeTone(c)}>${outcomeWord(c)}<//><//>
+          <//>`} />
+        <${More} label=${G('more')} onMore=${olderFrom ? loadOlder : null} />
+        <${Note}>${G('digestNote')}<//>
+      <//>` : null}
   `;
 }
