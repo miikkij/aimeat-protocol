@@ -1,0 +1,216 @@
+/**
+ * @file test/e2e-package-workspace-component.ts
+ * @author Jouni Miikki
+ * SPDX-License-Identifier: MIT
+ * @description A package whose install bundle makes a place for the installer (NextGen 2026-12 #11),
+ *   on the runner's node, with the seeded example package "business-starter" (one shared place, one
+ *   workspace with example rows, no app). Routes: POST /v1/packages/:groupId/install,
+ *   GET /v1/set-installs, POST /v1/set-installs/:setId/clear-examples, DELETE /v1/set-installs/:setId;
+ *   MCP: aimeat_package_instances (`sets`) and aimeat_package_instance_set (`set_id`, `clear_examples`,
+ *   `remove`, `dry_run`). The services are services/install/set-view.ts and set-remove.ts.
+ *
+ *   Designed use: the dry run makes nothing; the install makes the place with its example rows and
+ *   says what to do next; installing the same set again continues it and makes no second place; the
+ *   removal takes the place whole while it holds only examples; after a person writes a row of their
+ *   own, clearing the examples and removing the install keep that row and its place.
+ *   Refusals: an agent without packages:write cannot install or remove; an agent with packages:write
+ *   but without organism:write and memory:purge cannot remove an install that deletes data, and
+ *   nothing is removed; another owner neither sees nor removes the install (404); an unknown set id
+ *   is 404; set_id with neither clear_examples nor remove is INVALID_INPUT.
+ * @version-history
+ *   v1.0.0 — 2026-12-06 — Initial (NextGen 2026-12 #11, wish-toimialapaketit-kampaamo-remonttifirma-tilitoimisto).
+ */
+// Run: cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-package-workspace-component
+import { BASE, assert, expectRefusal, finish, json, test } from './helpers/harness.js';
+import { registerOwner } from './helpers/owner-login.js';
+import { callTool, makeAgent, openSession, type McpSession } from './helpers/mcp-session.js';
+
+type Body = Record<string, any>;
+
+const GROUP = 'business-starter::system';
+const stamp = Date.now().toString(36).slice(-6);
+const authed = (token: string) => ({ Authorization: `Bearer ${token}` });
+const get = (path: string, token: string) => json(path, { headers: authed(token) });
+const post = (path: string, token: string, body: unknown = {}) => json(path, { method: 'POST', headers: authed(token), body: JSON.stringify(body) });
+const del = (path: string, token: string) => json(path, { method: 'DELETE', headers: authed(token) });
+const install = (token: string, body: Body = {}) => post(`/v1/packages/${encodeURIComponent(GROUP)}/install`, token, body);
+const show = (r: { status: number; body: any }) => `${r.status} ${JSON.stringify(r.body).slice(0, 400)}`;
+
+let alice = { name: '', token: '' };
+let aliceGhii = '';
+let bob = { name: '', token: '' };
+let readAgent: McpSession;
+let writeAgent: McpSession;
+let writeAgentToken = '';
+
+/** The caller's set installs of business-starter. */
+async function mySets(token: string): Promise<Body[]> {
+  const r = await get('/v1/set-installs', token);
+  assert(r.status === 200, `set-installs ${show(r)}`);
+  return (r.body.data.sets as Body[]).filter(s => s.group_id === GROUP);
+}
+const organismExists = async (id: string, token: string): Promise<boolean> => (await get(`/v1/organisms/${id}`, token)).status === 200;
+const rowsOf = async (orgId: string, ws: string, space: string, token: string): Promise<Body[]> => {
+  const r = await get(`/v1/organisms/${orgId}/workspace/rows/${space}?ws=${ws}`, token);
+  assert(r.status === 200, `rows ${space}: ${show(r)}`);
+  return r.body.data.rows as Body[];
+};
+
+console.log('\n=== AIMEAT place package sets E2E ===\n');
+
+await test('Setup: alice, bob, an agent of alice that reads packages and one that installs them', async () => {
+  const a = await registerOwner(BASE, `psalice${stamp}`); alice = { name: a.name, token: a.token }; aliceGhii = a.ghii;
+  const b = await registerOwner(BASE, `psbob${stamp}`); bob = { name: b.name, token: b.token };
+  readAgent = await openSession(BASE, (await makeAgent(BASE, alice, ['packages:read'])).token, 'sets-reader');
+  const w = await makeAgent(BASE, alice, ['packages:read', 'packages:write']);
+  writeAgentToken = w.token;
+  writeAgent = await openSession(BASE, w.token, 'sets-writer');
+});
+
+await test('1. the seeded package is published and says it makes a place', async () => {
+  const r = await get(`/v1/packages/${encodeURIComponent(GROUP)}`, alice.token);
+  assert(r.status === 200, `package ${show(r)}`);
+  const tab = await get('/v1/packages/tab', alice.token);
+  assert(tab.status === 200, `tab ${show(tab)}`);
+  const all = [...(tab.body.data.packages?.packages ?? []), ...(tab.body.data.available?.packages ?? [])] as Body[];
+  const pkg = all.find(p => p.packageGroupId === GROUP);
+  assert(pkg && Array.isArray(pkg.places) && pkg.places.length > 0, `the tab names the places the package makes: ${JSON.stringify(pkg?.places)}`);
+});
+
+await test('2. the dry run answers the plan and makes nothing', async () => {
+  const r = await install(alice.token, { dry_run: true });
+  assert(r.status === 200 && r.body.data.set === true, `dry run ${show(r)}`);
+  assert((await mySets(alice.token)).length === 0, 'a dry run made a set install');
+});
+
+await test('3. an agent without packages:write cannot install, over REST', async () => {
+  const reader = await makeAgent(BASE, alice, ['packages:read']);
+  const r = await install(reader.token);
+  assert(r.status === 403, `install by a reader ${show(r)}`);
+  assert((await mySets(alice.token)).length === 0, 'the refused install made a set install');
+});
+
+let setId = '';
+let placeId = '';
+let wsId = '';
+await test('4. the install makes the place with its example rows and says what to do next', async () => {
+  const r = await install(alice.token);
+  assert(r.status === 201 && r.body.data.set === true, `install ${show(r)}`);
+  const d = r.body.data;
+  assert(d.continued === false && typeof d.set_id === 'string' && d.set_id.length > 0, `set_id ${d.set_id} continued ${d.continued}`);
+  assert(d.fill === 'examples' && typeof d.next_step === 'string' && d.next_step.length > 0, `fill ${d.fill} next ${d.next_step}`);
+  const place = d.places?.[0];
+  assert(place?.name === 'My business' && place.workspaces?.[0]?.name === 'Business basics', `places ${JSON.stringify(d.places).slice(0, 300)}`);
+  setId = d.set_id; placeId = place.id; wsId = place.workspaces[0].id;
+  assert(place.workspaces[0].examples_left === 8 && place.workspaces[0].own_rows === 0, `examples ${JSON.stringify(place.workspaces[0]).slice(0, 300)}`);
+  assert(await organismExists(placeId, alice.token), 'the place does not exist');
+  const services = await rowsOf(placeId, wsId, 'service', alice.token);
+  assert(services.length === 4 && services.some(s => s.body?.name === 'Basic service'), `service rows ${JSON.stringify(services).slice(0, 300)}`);
+});
+
+await test('5. installing the same set again continues it: same set, same place, no second copy', async () => {
+  const r = await install(alice.token);
+  assert(r.status === 201 && r.body.data.continued === true, `second install ${show(r)}`);
+  assert(r.body.data.set_id === setId && r.body.data.places?.[0]?.id === placeId, `second install made another: ${r.body.data.set_id} ${r.body.data.places?.[0]?.id}`);
+  const sets = await mySets(alice.token);
+  assert(sets.length === 1, `set installs after two installs: ${sets.length}`);
+  assert((await rowsOf(placeId, wsId, 'service', alice.token)).length === 4, 'the second install wrote the example rows twice');
+  const orgs = await get(`/v1/organisms?member=${encodeURIComponent(aliceGhii)}&per_page=100`, alice.token);
+  assert(orgs.status === 200, `organisms ${show(orgs)}`);
+  const named = JSON.stringify(orgs.body).split('"My business"').length - 1;
+  assert(named === 1, `places named "My business" among alice's: ${named}`);
+});
+
+await test('6. the agent reads the set install over MCP, with its place and its state', async () => {
+  const t = await callTool(readAgent, 'aimeat_package_instances', {});
+  assert(!t.isError, `instances ${t.text.slice(0, 300)}`);
+  const s = (t.data.sets as Body[] | undefined)?.find(x => x.set_id === setId);
+  assert(s && s.fill === 'examples' && s.places?.[0]?.id === placeId && typeof s.removal?.summary === 'string', `sets ${t.text.slice(0, 400)}`);
+});
+
+await test('7. another owner neither sees nor removes nor clears the install (404)', async () => {
+  assert((await mySets(bob.token)).length === 0, 'bob sees a set install');
+  expectRefusal(await del(`/v1/set-installs/${encodeURIComponent(setId)}`, bob.token), 404, 'NOT_FOUND');
+  expectRefusal(await post(`/v1/set-installs/${encodeURIComponent(setId)}/clear-examples`, bob.token), 404, 'NOT_FOUND');
+  assert(await organismExists(placeId, alice.token), 'bob removed alice\'s place');
+});
+
+await test('8. wrong input: an unknown set id is 404, set_id with no act is INVALID_INPUT', async () => {
+  expectRefusal(await del('/v1/set-installs/no-such-set', alice.token), 404, 'NOT_FOUND');
+  const t = await callTool(writeAgent, 'aimeat_package_instance_set', { set_id: setId });
+  assert(t.isError && t.text.startsWith('INVALID_INPUT'), `set_id alone ${t.text.slice(0, 200)}`);
+});
+
+await test('9. an agent without packages:write cannot remove; one with it but without the delete words is refused and nothing goes', async () => {
+  const reader = await makeAgent(BASE, alice, ['packages:read']);
+  const r = await del(`/v1/set-installs/${encodeURIComponent(setId)}`, reader.token);
+  assert(r.status === 403, `remove by a reader ${show(r)}`);
+  const plan = await callTool(writeAgent, 'aimeat_package_instance_set', { set_id: setId, remove: true, dry_run: true });
+  assert(!plan.isError && plan.data.dry_run === true && plan.data.removal?.places?.some((p: Body) => p.id === placeId), `dry run ${plan.text.slice(0, 400)}`);
+  const t = await callTool(writeAgent, 'aimeat_package_instance_set', { set_id: setId, remove: true });
+  assert(t.isError && t.text.startsWith('SCOPE_DENIED') && /organism:write/.test(t.text) && /memory:purge/.test(t.text), `remove ${t.text.slice(0, 300)}`);
+  const rest = await del(`/v1/set-installs/${encodeURIComponent(setId)}`, writeAgentToken);
+  expectRefusal(rest, 403, 'SCOPE_DENIED');
+  assert(await organismExists(placeId, alice.token) && (await mySets(alice.token)).length === 1, 'a refused removal removed something');
+});
+
+await test('10. the owner removes the install: the place goes whole while it holds only examples', async () => {
+  const r = await del(`/v1/set-installs/${encodeURIComponent(setId)}`, alice.token);
+  assert(r.status === 200 && r.body.data.dry_run === false, `remove ${show(r)}`);
+  assert(r.body.data.removed?.places === 1, `removed ${JSON.stringify(r.body.data.removed)}`);
+  assert(!(await organismExists(placeId, alice.token)), 'the place is still there');
+  assert((await mySets(alice.token)).length === 0, 'the install record is still there');
+});
+
+let ownRowId = '';
+await test('11. a new install after the removal makes a new place; a row of the person\'s own is counted', async () => {
+  const r = await install(alice.token);
+  assert(r.status === 201 && r.body.data.continued === false, `install after removal ${show(r)}`);
+  setId = r.body.data.set_id; placeId = r.body.data.places[0].id; wsId = r.body.data.places[0].workspaces[0].id;
+  const add = await post(`/v1/organisms/${placeId}/workspace/rows/customer?ws=${wsId}`, alice.token, { body: { name: 'Dave Own', contact: 'dave@example.test' } });
+  assert(add.status === 200 || add.status === 201, `own row ${show(add)}`);
+  const own = (await rowsOf(placeId, wsId, 'customer', alice.token)).find(x => x.body?.name === 'Dave Own');
+  assert(own, 'the own row is not there');
+  ownRowId = own.rowId;
+  const s = (await mySets(alice.token)).find(x => x.set_id === setId)!;
+  assert(s.fill === 'partly' && s.own_rows === 1 && s.examples_left === 8, `state ${JSON.stringify({ fill: s.fill, own: s.own_rows, left: s.examples_left })}`);
+});
+
+await test('12. clearing the examples over MCP takes only the examples; the own row stays', async () => {
+  const t = await callTool(writeAgent, 'aimeat_package_instance_set', { set_id: setId, clear_examples: true });
+  assert(!t.isError && t.data.removed === 8 && t.data.examples_left === 0 && t.data.fill === 'filled', `clear ${t.text.slice(0, 300)}`);
+  const customers = await rowsOf(placeId, wsId, 'customer', alice.token);
+  assert(customers.length === 1 && customers[0]!.rowId === ownRowId, `customers after clearing: ${JSON.stringify(customers).slice(0, 300)}`);
+});
+
+await test('13. removing the install keeps the place that holds the person\'s own row, and says so', async () => {
+  const dry = await json(`/v1/set-installs/${encodeURIComponent(setId)}?dry_run=true`, { method: 'DELETE', headers: authed(alice.token) });
+  assert(dry.status === 200 && dry.body.data.dry_run === true, `dry ${show(dry)}`);
+  assert(dry.body.data.removal.places.length === 0 && dry.body.data.removal.kept.some((k: Body) => k.why === 'own_content'), `plan ${JSON.stringify(dry.body.data.removal).slice(0, 400)}`);
+  const r = await del(`/v1/set-installs/${encodeURIComponent(setId)}`, alice.token);
+  assert(r.status === 200 && r.body.data.removed?.places === 0, `remove ${show(r)}`);
+  assert(await organismExists(placeId, alice.token), 'the place with an own row was removed');
+  assert((await rowsOf(placeId, wsId, 'customer', alice.token)).some(x => x.rowId === ownRowId), 'the own row was removed');
+  assert((await mySets(alice.token)).length === 0, 'the install record is still there');
+});
+
+await test('14. a second install under its own name is a separate place (the count in 5 sees places), and it removes cleanly', async () => {
+  const first = await install(alice.token);
+  assert(first.status === 201, `install ${show(first)}`);
+  const second = await install(alice.token, { new_install_name: 'Second shop' });
+  assert(second.status === 201 && second.body.data.continued === false && second.body.data.places[0].id !== first.body.data.places[0].id, `second named install ${show(second)}`);
+  const orgs = await get(`/v1/organisms?member=${encodeURIComponent(aliceGhii)}&per_page=100`, alice.token);
+  const named = JSON.stringify(orgs.body).split('"My business"').length - 1;
+  assert(named >= 2, `two installs, places named "My business": ${named}`);
+  for (const d of [first.body.data, second.body.data]) {
+    const r = await del(`/v1/set-installs/${encodeURIComponent(d.set_id)}`, alice.token);
+    assert(r.status === 200 && r.body.data.removed?.places === 1, `remove ${d.set_id}: ${show(r)}`);
+  }
+});
+
+await test('Cleanup: alice deletes the place she kept', async () => {
+  const r = await del(`/v1/organisms/${placeId}`, alice.token);
+  assert(r.status === 200 || r.status === 204, `delete place ${show(r)}`);
+});
+
+finish();
