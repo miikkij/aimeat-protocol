@@ -119,6 +119,7 @@ import { externalAiFor, modelRefuses } from './external-ai.js';
 import { recordClassificationAudit, type ClassificationAuditEvent } from './audit.js';
 import { activeExceptionsFor, recordAutoException, recordExceptionUse, type ClassificationException } from './exceptions.js';
 import { HELD, regulatedGate, regulatedRefusalMessage, type Covers } from './regulated-gate.js';
+import { noteAiContentRank } from './ai-use-rank.js';
 
 /** The credential fields a reader is made from. `req.auth` fits. */
 export interface ReaderAuth {
@@ -467,6 +468,8 @@ function makeReader(deps: ReaderDeps, who: Pick<ContentReader, 'kind' | 'identit
         });
       }
       for (const d of decided) if (d && d.label.audit) audit(d, 'used', purpose);
+      // The call is accepted: the usage event records the highest rank it carries (ai-use-rank.ts).
+      for (const d of decided) if (d) noteAiContentRank(d.label.rank);
       // Nothing to protect answers nothing, as useForAi always did.
       return reg.protects ? { protect: reg.protect } : undefined;
     },

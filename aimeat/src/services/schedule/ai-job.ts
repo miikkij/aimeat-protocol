@@ -46,6 +46,7 @@ import { recordMemoryTouch } from '../data-map/write-tally-buffer.js';
 import { completeForOwner } from '../ai/completion.js';
 import { isSameOwner, localAccountName } from '../../utils/gaii.js';
 import { readerForCaller } from '../classification/reader.js';
+import { withAiContentRank } from '../classification/ai-use-rank.js';
 import { aiJobKeyRefusal } from '../ai/job-keys.js';
 import { readAiRecords } from '../ai/inputs.js';
 import { unattendedReader } from '../ai-jobs/starter.js';
@@ -95,7 +96,13 @@ async function answerWriteRefusal(
  * server-side completion on the owner's OpenRouter key, and store the result
  * to the owner's output key. Zero agent involvement; runs even when offline.
  */
-export async function runAiJob(storage: Storage, config: AimeatConfig, stored: ScheduledJobRecord): Promise<JobRunResult> {
+export function runAiJob(storage: Storage, config: AimeatConfig, stored: ScheduledJobRecord): Promise<JobRunResult> {
+  // The fire has a holder of its own for the classification rank of what it gives the model, which
+  // the usage event records (classification/ai-use-rank.ts).
+  return withAiContentRank(() => runAiJobNow(storage, config, stored));
+}
+
+async function runAiJobNow(storage: Storage, config: AimeatConfig, stored: ScheduledJobRecord): Promise<JobRunResult> {
   // A sibling agent's new instruction that waits for the owner skips this fire; one the owner did not
   // allow is replaced by the instruction the schedule had (services/schedule/instruction-hold.ts).
   const held = await instructionHoldAtFire({ storage, config }, stored);

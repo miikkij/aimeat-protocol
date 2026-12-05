@@ -75,6 +75,7 @@ import { reportOutcome, type ResultWrite } from './engine-answer.js';
 import { logger } from '../../utils/logger.js';
 import { readAiRecords, readAiFile } from '../ai/inputs.js';
 import { runReader } from './run-reader.js';
+import { withAiContentRank } from '../classification/ai-use-rank.js';
 import { workflowAiCaller } from './ai-caller.js';
 import type { AiCallerContext } from '../ai/caller-context.js';
 import { writeStepValue } from './step-write.js';
@@ -99,6 +100,16 @@ const JSON_RE = /\{[\s\S]*\}|\[[\s\S]*\]/;
 /** A JSON step that got prose is asked again this many times before it is red. Same bound as the transport's empty-answer retry. */
 const JSON_RETRIES = 2;
 export function dispatchAiStep(
+  deps: StepDeps, ownerGhii: string, run: WorkflowRun, step: WorkflowStep,
+  action: Extract<NonNullable<WorkflowStep['action']>, { kind: 'ai' }>,
+  onPushTerminal: OnPushTerminal,
+): void {
+  // The step has a holder of its own for the classification rank of what it gives the model, which
+  // the usage event records (classification/ai-use-rank.ts).
+  withAiContentRank(() => dispatchAiStepNow(deps, ownerGhii, run, step, action, onPushTerminal));
+}
+
+function dispatchAiStepNow(
   deps: StepDeps, ownerGhii: string, run: WorkflowRun, step: WorkflowStep,
   action: Extract<NonNullable<WorkflowStep['action']>, { kind: 'ai' }>,
   onPushTerminal: OnPushTerminal,

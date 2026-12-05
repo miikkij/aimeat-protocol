@@ -8,9 +8,10 @@
  *   PURE EXTRACTION from ai/completion.ts, which passed the 800-line cap when the plan gained the
  *   free router a spent own key is retried on. The type and the two functions are the same; the
  *   completion service imports them and re-exports every name, so no importer changed.
- * @structure AiCallPlan · targetOf · planFor
+ * @structure AiCallPlan · targetOf · callRegionOf · planFor
  * @usage import { prepareAiCall, planFor, type AiCallPlan } from './completion.js';
  * @version-history
+ *   v1.2.0 — 2026-12-05 — AiCallPlan.region and callRegionOf: where the call is processed, for the usage event (privacy proof).
  *   v1.1.0 — 2026-10-25 — AiCallPlan.appId: the app a call is attributed to (secaudit2026oct22).
  *   v1.0.0 — 2026-10-02 — Extracted from ai/completion.ts, verbatim.
  */
@@ -79,6 +80,8 @@ export interface AiCallPlan {
    * body named (secaudit2026oct22). Absent for every other caller.
    */
   appId?: string;
+  /** Where the candidate's call is processed, as the usage event records it (callRegionOf). */
+  region?: string;
 }
 
 /** Where the gateway sends a planned call: the adapter, the address and the key that pays. */
@@ -86,12 +89,22 @@ export function targetOf(plan: AiCallPlan): AiTarget {
   return plan.target;
 }
 
+/**
+ * Where a candidate's call is processed, as the node knows it when it makes the call: 'local' for a
+ * provider on this machine (its data does not leave it), the region of an OpenRouter address ('eu',
+ * 'us' or 'any'), and '' for every other provider, whose address names no region.
+ */
+export function callRegionOf(c: Pick<AiCandidate, 'provider' | 'region'>): string {
+  if (c.provider.leaves === false) return 'local';
+  return c.region?.used ?? '';
+}
+
 /** The plan as the candidate that answered it: its provider, key, model and pocket. */
 export function planFor(plan: AiCallPlan, c: AiCandidate): AiCallPlan {
   return {
     ...plan, provider: c.provider.id, providerType: c.provider.type, baseUrl: c.target.baseUrl, key: c.target.key,
     keyScope: c.keyScope, model: c.model, degradedToFree: !!c.degradedToFree, policyChoseModel: c.policyChoseModel,
-    target: c.target,
+    target: c.target, region: callRegionOf(c),
     ...(c.allowanceRemainingUsd !== undefined ? { allowanceRemainingUsd: c.allowanceRemainingUsd } : { allowanceRemainingUsd: undefined }),
   };
 }

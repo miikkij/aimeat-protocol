@@ -9,6 +9,7 @@
  * @structure RequestContext · RequestScope · requestContext · currentRequestId() · onRequestPath()
  * @usage const id = currentRequestId(); // undefined outside an HTTP request
  * @version-history
+ *   2026-12-05 — RequestContext.aiContentRank, the rank of the stored content the request gave to a model (privacy proof).
  *   2026-12-03 — RequestContext.signedRequest and SignedRequestView, for the ML-DSA-65 request signature.
  *   2026-11-04 — RequestScope: whether the request is still being answered, and the request memo of
  *     principal reads (services/request-memo.ts). onRequestPath() answers whether a storage call is
@@ -51,6 +52,11 @@ export interface RequestContext {
    * (auth/pq-request.ts): read when the check runs, after the body was parsed. Absent outside an HTTP request.
    */
   signedRequest?: () => SignedRequestView;
+  /**
+   * The highest classification rank of the stored content this request gave to a model so far
+   * (services/classification/ai-use-rank.ts). Absent until content was given.
+   */
+  aiContentRank?: number;
 }
 
 /** The parts of an arriving request a request signature covers (the same shape as auth/pq-request.ts PqSignedRequest). */

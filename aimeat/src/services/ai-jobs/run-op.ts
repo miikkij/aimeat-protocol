@@ -63,6 +63,7 @@ import { aiFileRefusal, AiInputHiddenError, type AiReadViewer } from '../ai/read
 import { jobReader, jobCaller, jobWriter, jobReadViewer } from './starter.js';
 import { memoryWriterAsk } from '../memory/publish-gate.js';
 import { warningsNote } from '../classification/reader.js';
+import { withAiContentRank, noteAiContentRank } from '../classification/ai-use-rank.js';
 import { generateForOwner, type GenerateForOwnerResult } from '../ai/image.js';
 import { transcribeForOwner } from '../ai/transcription.js';
 import { principalCaller } from '../caller-facts.js';
@@ -120,8 +121,26 @@ export async function assertAudioInReach(
     }
 }
 
-/** Run the job's model call. Throws what the service function throws; service.ts records it. */
-export async function runJobOp(
+/**
+ * Run the job's model call. Throws what the service function throws; service.ts records it. The run
+ * has a holder of its own for the classification rank of what it gives the model, which the usage
+ * event records (classification/ai-use-rank.ts).
+ */
+export function runJobOp(
+    deps: { storage: Storage; config: AimeatConfig },
+    job: AiJobRecord,
+    prompt: string,
+    signal: AbortSignal,
+    /** The rank of the stored content the prompt was assembled from, when that was read in another chain. */
+    promptRank?: number | null,
+): Promise<JobOpOutcome> {
+    return withAiContentRank(() => {
+        if (typeof promptRank === 'number') noteAiContentRank(promptRank);
+        return runJobOpNow(deps, job, prompt, signal);
+    });
+}
+
+async function runJobOpNow(
     deps: { storage: Storage; config: AimeatConfig },
     job: AiJobRecord,
     prompt: string,

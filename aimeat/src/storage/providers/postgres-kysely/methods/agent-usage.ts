@@ -9,6 +9,8 @@
  *   conflict (composite unique key), mirroring Prisma's `{ increment }` semantics. Both `ts` and
  *   `date` are plain string columns and pass through untouched.
  * @version-history
+ *   v1.1.0 — 2026-12-05 — An event carries region and labelRank (migration 0148); summarizeUsageRegions
+ *     groups a span's calls by provider and region (privacy proof).
  *   v1.0.0 — 2026-07-15 — Phase 5: agent-usage ledger on Postgres+Kysely.
  */
 import { randomUUID } from 'node:crypto';
@@ -19,6 +21,8 @@ import type {
   UsageDailyFilter,
   UsageEventFilter,
   AdminUsageDailyFilter,
+  UsageRegionFilter,
+  UsageRegionRow,
 } from '../../../interface.js';
 import type { AgentUsageDaily, AgentUsageEvent as AgentUsageEventRow } from '../db-types.js';
 import type { PostgresKyselyStorage } from '../index.js';
@@ -63,6 +67,8 @@ function toEvent(r: Selectable<AgentUsageEventRow>): AgentUsageEvent {
     provenanceId: r.provenanceId ?? undefined,
     appId: r.appId ?? '',
     surface: r.surface ?? '',
+    region: r.region ?? '',
+    labelRank: r.labelRank == null ? null : Number(r.labelRank),
   };
 }
 
@@ -89,7 +95,27 @@ export const agentUsageMethods = {
       provenanceId: event.provenanceId ?? null,
       appId: event.appId ?? '',
       surface: event.surface ?? '',
+      region: event.region ?? '',
+      labelRank: event.labelRank ?? null,
     }).execute();
+  },
+
+  async summarizeUsageRegions(this: PostgresKyselyStorage, f: UsageRegionFilter): Promise<UsageRegionRow[]> {
+    // Without ownerGhii this reads every owner's calls: the calling route gates on the operator role.
+    const owner = f.ownerGhii ? sql`AND "ownerGhii" = ${f.ownerGhii}` : sql``;
+    const res = await sql<{ provider: string; model: string; region: string; reported: boolean; calls: string; confidentialCalls: string; owners: string; firstTs: string }>`
+      SELECT "provider", "model", "region", ("source" = 'telemetry') AS "reported", COUNT(*) AS "calls",
+             SUM(CASE WHEN "labelRank" IS NOT NULL AND "labelRank" >= ${f.confidentialRank} THEN 1 ELSE 0 END) AS "confidentialCalls",
+             COUNT(DISTINCT "ownerGhii") AS "owners", MIN("ts") AS "firstTs"
+      FROM "AgentUsageEvent"
+      WHERE "ts" >= ${f.from} AND "ts" < ${f.to} ${owner}
+      GROUP BY "provider", "model", "region", ("source" = 'telemetry')
+      ORDER BY COUNT(*) DESC
+    `.execute(this.db);
+    return res.rows.map(r => ({
+      provider: r.provider, model: r.model ?? '', region: r.region ?? '', reported: r.reported === true,
+      calls: Number(r.calls), confidentialCalls: Number(r.confidentialCalls ?? 0), owners: Number(r.owners), firstTs: r.firstTs,
+    }));
   },
 
   async incrementUsageDaily(this: PostgresKyselyStorage, d: AgentUsageDailyRecord): Promise<void> {

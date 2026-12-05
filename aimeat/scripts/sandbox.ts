@@ -83,6 +83,8 @@
  *     sessions' suites running on the machine the node took longer than 60 s to answer, so the run
  *     stopped before seeding and left an unseeded node on the port. The wait ends as soon as the node
  *     answers, so a quiet machine waits no longer than before.
+ *   v1.12.0 — 2026-12-05 — OpenRouter's EU and United States addresses answer from the stand-in too, so
+ *     a call with a region chosen stays on the machine (the privacy proof needs calls in each region).
  *   v1.11.0 — 2026-11-21 — The state records the node's public key, and "up" means up with that key:
  *     `--status` no longer says UP for another worktree's node on the recorded port, and `pnpm sandbox`
  *     starts this sandbox on a free port instead of asking that node for tokens (docs/pitfalls.md §77b).
@@ -340,7 +342,13 @@ function sandboxEnv(port: number, dbPath: string): Record<string, string> {
         // THE COMPLETION MODEL too: the node's OpenRouter address is the same server's stand-in, which
         // answers an extraction with the sample's known fields, files (a scanned PDF) included. The
         // override is refused on a public node; the sandbox is not one.
-        AIMEAT_AI_FIXED_BASEURL_OVERRIDES: JSON.stringify({ openrouter: `http://127.0.0.1:${port + MAIL_PORT_OFFSET}/ai/v1` }),
+        // OpenRouter's two in-region addresses go to the same stand-in, so a call a person or the
+        // node sends to the EU or the United States is answered here too and never leaves the machine.
+        AIMEAT_AI_FIXED_BASEURL_OVERRIDES: JSON.stringify({
+            openrouter: `http://127.0.0.1:${port + MAIL_PORT_OFFSET}/ai/v1`,
+            'openrouter-eu': `http://127.0.0.1:${port + MAIL_PORT_OFFSET}/ai/v1`,
+            'openrouter-us': `http://127.0.0.1:${port + MAIL_PORT_OFFSET}/ai/v1`,
+        }),
         AIMEAT_OPENROUTER_INSTANCE_KEY: 'sandbox-ai-key',
         // A model name the catalogue does not know, so a files call is not refused for a model that
         // cannot read PDFs (openrouter/free, the default, cannot).

@@ -100,6 +100,8 @@
  *     the record exists. The model call moved to run-op.ts; the result write, the spend and the
  *     provenance are the same for every op. A job's own refusal code (AiJobError) is kept on a
  *     failed job, beside the completion service's.
+ *   2026-12-05 — The classification rank of what the prompt was assembled from goes with the prompt
+ *     to the model call, so the usage event records it (classification/ai-use-rank.ts; privacy proof).
  *   v1.2.1 — 2026-09-26 — The job owner's account name comes from localAccountName (utils/gaii.ts),
  *     which keeps an identity of another node whole, so it never names the local namesake
  *     (secaudit 2026-09, F-1).
@@ -126,6 +128,7 @@ import { jobReader, jobReadViewer, starterMayInvokeExtensions, onDoneScopeRefusa
 import { writeJobResult } from './write-result.js';
 import { resultWriteRefusal } from './result-precheck.js';
 import { warningsNote } from '../classification/reader.js';
+import { withAiContentRank, aiContentRank } from '../classification/ai-use-rank.js';
 import { presentMemory } from '../classification/present-memory.js';
 import { fireOnDone } from './on-done.js';
 import { aiOpOf, aiOpRefusal } from './op.js';
@@ -165,6 +168,8 @@ interface LiveEntry {
     /** The assembled prompt. In memory only: it may be two megabytes, which is more than a memory
      *  value may hold, and a restart re-assembles it from the record's own fields anyway. */
     prompt: string;
+    /** The highest classification rank of the stored content the prompt was assembled from (ai-use-rank.ts). */
+    labelRank?: number | null;
     /** Resolves when the job reaches a terminal state, so cancel() can answer with the real one. */
     finished: Promise<void>;
     resolveFinished: () => void;
@@ -251,7 +256,7 @@ export class AiJobService implements AiJobStarter {
         // INVALID_BODY when there is no prompt at all and AI_JOB_PROMPT_TOO_LARGE when the assembly is
         // over the cap. A transcription has no prompt: its read is the audio file's metadata, which
         // answers 404 for a key that is not in the owner's own storage.
-        const { prompt, warnings } = await this.prepareInput(ownerGhii, {
+        const { prompt, warnings, labelRank } = await this.prepareInput(ownerGhii, {
             ...input, op, ...(ctx.startedBy ? { started_by: ctx.startedBy } : {}), ...(ctx.readAs ? { read_as: ctx.readAs } : {}),
         });
 
@@ -301,7 +306,7 @@ export class AiJobService implements AiJobStarter {
 
         let resolveFinished!: () => void;
         const finished = new Promise<void>(resolve => { resolveFinished = resolve; });
-        this.live.set(job.id, { job, controller: new AbortController(), prompt, finished, resolveFinished });
+        this.live.set(job.id, { job, controller: new AbortController(), prompt, labelRank, finished, resolveFinished });
 
         await writeJob(this.storage, job);
         // The entry names this process, after its lease is written, so no other process takes the job
@@ -502,7 +507,7 @@ export class AiJobService implements AiJobStarter {
         };
         try {
             // A starter the owner narrowed reads the inputs again with what it may read now.
-            if (narrowed) entry.prompt = (await this.prepareInput(entry.job.owner, entry.job)).prompt;
+            if (narrowed) ({ prompt: entry.prompt, labelRank: entry.labelRank } = await this.prepareInput(entry.job.owner, entry.job));
             // Several processes: a job another process cancelled or took over is not paid for here. One
             // process: a job its account's erasure let go meanwhile (dropAccountJobs) is not either.
             if (!this.ownsEntry(entry) || !await stillHeld(deps, entry.job)) { this.dropHere(jobId); return; }
@@ -516,7 +521,7 @@ export class AiJobService implements AiJobStarter {
             // pays (services/agent/ai-keys.ts aiPayerOf, applied in run-op.ts), so the two code
             // paths cannot disagree on a key. No token cap: see run-op.ts.
             const outcome = await runJobOp(
-                { storage: this.storage, config: this.config }, entry.job, entry.prompt, entry.controller.signal,
+                { storage: this.storage, config: this.config }, entry.job, entry.prompt, entry.controller.signal, entry.labelRank,
             );
 
             // The provider answered, so the money is spent and recorded whatever happens next. Carry
@@ -746,7 +751,7 @@ export class AiJobService implements AiJobStarter {
     private async prepareInput(
         ownerGhii: string,
         spec: Pick<AiJobRecord, 'op' | 'prompt' | 'prompt_key' | 'input_keys' | 'audio_key' | 'started_by' | 'read_as'>,
-    ): Promise<{ prompt: string; warnings?: AiJobClassificationWarnings }> {
+    ): Promise<{ prompt: string; warnings?: AiJobClassificationWarnings; labelRank?: number | null }> {
         const deps = { storage: this.storage, config: this.config };
         // Which same-owner records and files the model may be handed (starter.ts jobReadViewer).
         const viewer = jobReadViewer(spec);
@@ -757,10 +762,13 @@ export class AiJobService implements AiJobStarter {
         // The job reads as whoever started it; a job with no starter recorded reads as an unattended
         // AI run (starter.ts). The same reader at the start and when a restart rebuilds the prompt.
         const reader = jobReader(deps, { owner: ownerGhii, started_by: spec.started_by });
-        const prompt = await assembleJobPrompt(deps, reader, ownerGhii, spec, viewer);
+        // The assembly runs with a holder of its own, so the rank of what it read goes with the prompt
+        // to the model call, which runs later in another call chain (run-op.ts).
+        const { prompt, labelRank } = await withAiContentRank(async () =>
+            ({ prompt: await assembleJobPrompt(deps, reader, ownerGhii, spec, viewer), labelRank: aiContentRank() }));
         // The warning-classified records the prompt holds go on the job, so the caller is told.
         const warnings = warningsNote(reader).classification_warnings;
-        return { prompt, ...(warnings ? { warnings } : {}) };
+        return { prompt, labelRank, ...(warnings ? { warnings } : {}) };
     }
 
     /**
@@ -859,11 +867,11 @@ export class AiJobService implements AiJobStarter {
                 this.assertOpFields(job);
                 // Re-assembled rather than carried: the assembled prompt lives in the dead
                 // process's heap, and the record has the fields it was built from.
-                const { prompt, warnings } = await this.prepareInput(job.owner, job);
+                const { prompt, warnings, labelRank } = await this.prepareInput(job.owner, job);
                 if (warnings) job.classification_warnings = warnings;
                 let resolveFinished!: () => void;
                 const finished = new Promise<void>(resolve => { resolveFinished = resolve; });
-                this.live.set(job.id, { job, controller: new AbortController(), prompt, finished, resolveFinished });
+                this.live.set(job.id, { job, controller: new AbortController(), prompt, labelRank, finished, resolveFinished });
                 void this.run(job.id);
             },
         };

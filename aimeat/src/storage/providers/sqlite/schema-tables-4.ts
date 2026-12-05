@@ -425,7 +425,9 @@ export function applySchemaTables4(db: Database.Database): void {
       provenanceId     TEXT,
       appId            TEXT NOT NULL DEFAULT '',
       surface          TEXT NOT NULL DEFAULT '',
-      archivedAt       TEXT NOT NULL
+      archivedAt       TEXT NOT NULL,
+      region           TEXT NOT NULL DEFAULT '',
+      labelRank        INTEGER
     );
     CREATE INDEX IF NOT EXISTS idx_agent_usage_event_archive_owner ON agent_usage_event_archive(ownerGhii, ts);
 

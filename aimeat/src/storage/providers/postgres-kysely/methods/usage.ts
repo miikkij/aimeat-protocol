@@ -370,11 +370,11 @@ export const usageMethods = {
         INSERT INTO "AgentUsageEventArchive" (
           "id","ts","agentGaii","ownerGhii","runId","model","provider","promptTokens",
           "completionTokens","costUsd","priceRef","source","apiKeyScope","organismId",
-          "workspaceId","capabilityId","consumerGhii","provenanceId","appId","surface","archivedAt")
+          "workspaceId","capabilityId","consumerGhii","provenanceId","appId","surface","region","labelRank","archivedAt")
         SELECT
           "id","ts","agentGaii","ownerGhii","runId","model","provider","promptTokens",
           "completionTokens","costUsd","priceRef","source","apiKeyScope","organismId",
-          "workspaceId","capabilityId","consumerGhii","provenanceId","appId","surface", ${archivedAt}
+          "workspaceId","capabilityId","consumerGhii","provenanceId","appId","surface","region","labelRank", ${archivedAt}
         FROM "AgentUsageEvent" WHERE "id" = ANY(${ids})
         ON CONFLICT ("id") DO NOTHING
       `.execute(this.db);

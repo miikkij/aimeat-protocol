@@ -14,6 +14,7 @@
  * @usage
  *   import type { AgentUsageRepository } from './repositories/agent-usage.repository.js';
  * @version-history
+ *   v1.1.0 -- 2026-12-05 -- summarizeUsageRegions: calls of a span by provider and region (privacy proof).
  *   v1.0.0 -- 2026-07-10 -- Initial creation for LEDGER TARGET-016 substrate
  */
 
@@ -23,6 +24,8 @@ import type {
   UsageDailyFilter,
   UsageEventFilter,
   AdminUsageDailyFilter,
+  UsageRegionFilter,
+  UsageRegionRow,
 } from '../interface.js';
 
 export interface AgentUsageRepository {
@@ -35,4 +38,10 @@ export interface AgentUsageRepository {
    * The calling route MUST enforce the operator role — this method applies no caller restriction.
    */
   queryUsageDailyAllOwners(filter: AdminUsageDailyFilter): Promise<AgentUsageDailyRecord[]>;
+  /**
+   * Model calls of a span grouped by provider and region, with the count of calls that carried
+   * content at or above a classification rank (the privacy proof). With `ownerGhii` it is that
+   * owner's calls; without it every owner's, which is OPERATOR-ONLY: the caller enforces the role.
+   */
+  summarizeUsageRegions(filter: UsageRegionFilter): Promise<UsageRegionRow[]>;
 }

@@ -247,7 +247,7 @@ const CALL_COLS =
 const EVENT_COLS =
   'id, ts, agentGaii, ownerGhii, runId, model, provider, promptTokens, completionTokens, ' +
   'costUsd, priceRef, source, apiKeyScope, organismId, workspaceId, capabilityId, ' +
-  'consumerGhii, provenanceId, appId, surface';
+  'consumerGhii, provenanceId, appId, surface, region, labelRank';
 
 export function archiveUsageRows(
   db: Database.Database,

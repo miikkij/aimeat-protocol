@@ -5,6 +5,8 @@
  * @description SQLite implementation of the agent LLM usage ledger (LEDGER / TARGET-016):
  *   append-only usage events + upsert-incremented daily aggregates, plus owner-scoped reads.
  * @version-history
+ *   v1.1.0 -- 2026-12-05 -- An event carries region and labelRank; summarizeUsageRegions groups a
+ *     span's calls by provider and region (privacy proof).
  *   v1.0.0 -- 2026-07-10 -- Initial creation for LEDGER TARGET-016 substrate
  */
 
@@ -15,6 +17,8 @@ import type {
   UsageDailyFilter,
   UsageEventFilter,
   AdminUsageDailyFilter,
+  UsageRegionFilter,
+  UsageRegionRow,
 } from '../../../interface.js';
 
 // ── Deserializers ──
@@ -41,6 +45,8 @@ function deserializeEvent(row: Record<string, unknown>): AgentUsageEvent {
     provenanceId: (row.provenanceId as string | null) ?? undefined,
     appId: (row.appId as string) ?? '',
     surface: (row.surface as string) ?? '',
+    region: (row.region as string) ?? '',
+    labelRank: row.labelRank === null || row.labelRank === undefined ? null : Number(row.labelRank),
   };
 }
 
@@ -69,8 +75,9 @@ export function appendUsageEvent(db: Database.Database, e: AgentUsageEvent): voi
     `INSERT INTO agent_usage_event
        (id, ts, agentGaii, ownerGhii, runId, model, provider, promptTokens,
         completionTokens, costUsd, priceRef, source, apiKeyScope,
-        organismId, workspaceId, capabilityId, consumerGhii, provenanceId, appId, surface)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        organismId, workspaceId, capabilityId, consumerGhii, provenanceId, appId, surface,
+        region, labelRank)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
   ).run(
     e.id,
     e.ts,
@@ -92,7 +99,30 @@ export function appendUsageEvent(db: Database.Database, e: AgentUsageEvent): voi
     e.provenanceId ?? null,
     e.appId ?? '',
     e.surface ?? '',
+    e.region ?? '',
+    e.labelRank ?? null,
   );
+}
+
+/** A span's calls by provider, region and whether an agent reported them (privacy proof). */
+export function summarizeUsageRegions(db: Database.Database, f: UsageRegionFilter): UsageRegionRow[] {
+  const clauses = ['ts >= ?', 'ts < ?'];
+  const params: unknown[] = [f.from, f.to];
+  if (f.ownerGhii) { clauses.push('ownerGhii = ?'); params.push(f.ownerGhii); }
+  const rows = db.prepare(
+    `SELECT provider, model, region, (source = 'telemetry') AS reported, COUNT(*) AS calls,
+            SUM(CASE WHEN labelRank IS NOT NULL AND labelRank >= ? THEN 1 ELSE 0 END) AS confidentialCalls,
+            COUNT(DISTINCT ownerGhii) AS owners, MIN(ts) AS firstTs
+     FROM agent_usage_event
+     WHERE ${clauses.join(' AND ')}
+     GROUP BY provider, model, region, (source = 'telemetry')
+     ORDER BY calls DESC`
+  ).all(f.confidentialRank, ...params) as Record<string, unknown>[];
+  return rows.map(r => ({
+    provider: r.provider as string, model: (r.model as string) ?? '', region: (r.region as string) ?? '', reported: Number(r.reported) === 1,
+    calls: Number(r.calls), confidentialCalls: Number(r.confidentialCalls ?? 0), owners: Number(r.owners),
+    firstTs: r.firstTs as string,
+  }));
 }
 
 export function incrementUsageDaily(db: Database.Database, d: AgentUsageDailyRecord): void {

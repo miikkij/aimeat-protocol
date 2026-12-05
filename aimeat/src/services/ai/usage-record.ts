@@ -11,6 +11,8 @@
  * @structure UsageRecord · todayKey · getTodayUsage · recordAiUsage
  * @usage import { getTodayUsage, recordAiUsage, type UsageRecord } from './completion.js';
  * @version-history
+ *   v1.6.0 — 2026-12-05 — `region` and `labelRank` on a call: the ledger event records where the call was
+ *     processed and the highest classification of the stored content it was given (privacy proof).
  *   v1.5.0 — 2026-11-07 — The write emits the `ai-usage` change, so the sign-in pill's bolt follows today's spend live.
  *   v1.4.1 — 2026-11-05 — Moved unchanged from src/services/ai-usage-record.ts to src/services/ai/usage-record.ts (codebase analysis 2026-11-03, item D-h).
  *   v1.4.0 — 2026-11-02 — `verifiedApp` on a call: the ledger names an ecosystem app as who asked
@@ -31,6 +33,7 @@ import { recordAccountEvent } from '../account/events.js';
 import { canonicalAiAppId, mergePerApp } from './app-id.js';
 import { addAgentSpend, aiAskerOf } from '../agent/ai-keys.js';
 import { emitChange } from '../event-bus.js';
+import { aiContentRank } from '../classification/ai-use-rank.js';
 
 export interface UsageRecord {
   /** ISO date key (YYYY-MM-DD). */
@@ -126,6 +129,9 @@ const usageWrites = new WeakMap<Storage, Map<string, Promise<unknown>>>();
 /** Serialize the read/modify/write across overlapping voice stages on this node. */
 export async function recordAiUsage(...args: Parameters<typeof appendAiUsage>): Promise<UsageRecord> {
   const [storage, gaii] = args;
+  // Read in the caller's own call chain, before the write waits for the one before it: the highest
+  // classification of the stored content this chain gave to a model (classification/ai-use-rank.ts).
+  if (args[3].labelRank === undefined) args[3] = { ...args[3], labelRank: aiContentRank() };
   let pending = usageWrites.get(storage);
   if (!pending) { pending = new Map(); usageWrites.set(storage, pending); }
   const previous = pending.get(gaii) ?? Promise.resolve();
@@ -151,6 +157,10 @@ async function appendAiUsage(
     verifiedApp?: string;
     /** What the ledger cites for `costUsd` when the caller priced it: a catalogue snapshot, `estimate`. */
     priceRef?: string;
+    /** Where the call was processed (ai/call-plan.ts callRegionOf). Omitted: the ledger says ''. */
+    region?: string;
+    /** The highest classification rank of the stored content the call was given; recordAiUsage fills it. */
+    labelRank?: number | null;
   },
   /** The node's config, so the event window is the operator's number. Optional: the two callers
    *  have it, and a caller that does not gets the default rather than a compile error. */
@@ -216,6 +226,8 @@ async function appendAiUsage(
         apiKeyScope: call.apiKeyScope === 'node' ? 'node' : 'own',
         appId: canonicalAiAppId(call.appId, gaii) ?? '',
         surface: 'app',
+        region: call.region ?? '',
+        labelRank: call.labelRank ?? null,
       });
     } catch (err) {
       logger.warn('[ai] ledger event failed; the budget counter is still correct', {

@@ -421,6 +421,44 @@ export interface AgentUsageEvent {
   appId?: string;
   /** Which door the spend came through: 'app', 'mcp', 'schedule', ''. Matches UsageCall.surface. */
   surface?: string;
+  /**
+   * Where the call was processed, as the node knew it when it made the call (services/privacy-proof/
+   * call-region.ts): 'eu', 'us' or 'any' for an OpenRouter address, 'local' for a provider on this
+   * machine, '' when the provider's address says no region or the node did not make the call.
+   */
+  region?: string;
+  /**
+   * The highest classification rank of the stored content the node gave to the model for this call
+   * (services/classification/ai-use-rank.ts), or null when the node gave none: text typed into the
+   * call itself has no label.
+   */
+  labelRank?: number | null;
+}
+
+/** One group of model calls in a span: who served them, where, and how many (privacy proof). */
+export interface UsageRegionRow {
+  provider: string;
+  model: string;
+  /** AgentUsageEvent.region. */
+  region: string;
+  /** True for calls an agent reported about its own model: the node did not make them. */
+  reported: boolean;
+  calls: number;
+  /** Calls whose labelRank is at or above the filter's confidentialRank. */
+  confidentialCalls: number;
+  /** How many owners the calls belong to (the node-wide read only; 1 for an owner's own). */
+  owners: number;
+  /** The time of the group's first call in the span. */
+  firstTs: string;
+}
+
+/** Filter of the region summary. Without ownerGhii it covers every owner: OPERATOR-ONLY. */
+export interface UsageRegionFilter {
+  ownerGhii?: string;
+  /** ISO timestamps, from inclusive, to exclusive. */
+  from: string;
+  to: string;
+  confidentialRank: number;
 }
 
 /**

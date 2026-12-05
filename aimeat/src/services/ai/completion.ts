@@ -319,7 +319,7 @@ export interface CompleteForOwnerResult {
 // The plan and its two readers: a pure extraction to ai/call-plan.ts (max-file-lines, 2026-10-02),
 // re-exported here so every importer of this file is untouched.
 export { planFor, targetOf, type AiCallPlan } from './call-plan.js';
-import { planFor, type AiCallPlan } from './call-plan.js';
+import { planFor, callRegionOf, type AiCallPlan } from './call-plan.js';
 
 /** The operations whose model is a role of its own, and never the text model. */
 const OP_ROLE: Partial<Record<AiOp, ModelRole>> = { image: 'image', transcribe: 'stt', speak: 'tts', embed: 'embed' };
@@ -552,6 +552,7 @@ export async function recordFailedAttempts(
     await recordAiUsage(storage, gaii, plan.usage, {
       costUsd: f.costUsd, tokens: 0, appId: plan.appId ?? call.appId, model: f.candidate.model, provider: f.candidate.provider.id,
       source: `${call.source}:failed-${f.error}`, apiKeyScope: f.candidate.keyScope, ...(plan.agent ? { agent: plan.agent } : {}), ...(plan.appId ? { verifiedApp: plan.appId } : {}),
+      region: callRegionOf(f.candidate),
     }, config);
     if (f.candidate.keyScope === 'node' && f.costUsd > 0) await debitAllowance(storage, config, gaii, f.costUsd);
   }
@@ -583,6 +584,7 @@ export async function settleAiCall(
     promptTokens: outcome.promptTokens, completionTokens: outcome.completionTokens,
     source: outcome.source, apiKeyScope: plan.keyScope, ...(plan.agent ? { agent: plan.agent } : {}), ...(plan.appId ? { verifiedApp: plan.appId } : {}),
     ...(outcome.priceRef ? { priceRef: outcome.priceRef } : {}),
+    region: plan.region ?? '',
   }, config);
   // Only the node's key draws down an allowance. An own key is the person's own account.
   const allowanceAfter = plan.keyScope === 'node'

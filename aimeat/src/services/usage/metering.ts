@@ -13,6 +13,7 @@
  * @usage
  *   import { recordUsageEvent } from './metering.js';
  * @version-history
+ *   v1.4.0 -- 2026-12-05 -- `region` and `labelRank` on the input and the event (privacy proof).
  *   v1.3.0 -- 2026-09-28 -- `priceRef` on the input: a caller that priced the cost itself (the model
  *     catalogue, System 2 V4) says where the number came from, and the event cites that.
  *   v1.0.0 -- 2026-07-10 -- Initial creation for LEDGER TARGET-016 substrate
@@ -62,6 +63,10 @@ export interface UsageEventInput {
   appId?: string;
   /** Which door the spend came through: 'app', 'mcp', 'schedule', ''. Matches UsageCall.surface. */
   surface?: string;
+  /** Where the call was processed, when the node made it and knows (AgentUsageEvent.region). */
+  region?: string;
+  /** The highest classification rank of the stored content the call was given (AgentUsageEvent.labelRank). */
+  labelRank?: number | null;
   /** Override the record timestamp (defaults to now). */
   ts?: string;
 }
@@ -111,6 +116,8 @@ export async function recordUsageEvent(storage: Storage, input: UsageEventInput)
     provenanceId: input.provenanceId,
     appId: input.appId ?? '',
     surface: input.surface ?? '',
+    region: input.region ?? '',
+    labelRank: input.labelRank ?? null,
   };
 
   // 1. Source of truth — must persist (billing audit, TARGET-019). Let failures propagate.

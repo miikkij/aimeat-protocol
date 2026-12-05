@@ -307,6 +307,8 @@ export interface AgentUsageEvent {
   workspaceId: string | null;
   appId: Generated<string>;
   surface: Generated<string>;
+  region: Generated<string>;
+  labelRank: number | null;
 }
 
 /** Column-identical to AgentUsageEvent plus archivedAt; storage only, never a data source. */
@@ -332,6 +334,8 @@ export interface AgentUsageEventArchive {
   surface: Generated<string>;
   ts: string;
   workspaceId: string | null;
+  region: Generated<string>;
+  labelRank: number | null;
 }
 
 /** Usage telemetry layer 1: one row per observable call, whichever door it came through. */

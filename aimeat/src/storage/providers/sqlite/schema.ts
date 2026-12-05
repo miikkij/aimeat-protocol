@@ -620,6 +620,13 @@ export function initializeSchema(db: Database.Database): void {
   // live budget counter, and its composite PRIMARY KEY cannot take a new column by ALTER anyway.
   safeAddColumn('agent_usage_event', 'appId', "TEXT NOT NULL DEFAULT ''");
   safeAddColumn('agent_usage_event', 'surface', "TEXT NOT NULL DEFAULT ''");
+  // Where a model call was processed and the highest classification of the stored content it was
+  // given (the privacy proof; mirrors Postgres 0148), for a database made before 2026-12-05. The
+  // archive carries both, so a call moved there keeps what was recorded of it.
+  safeAddColumn('agent_usage_event', 'region', "TEXT NOT NULL DEFAULT ''");
+  safeAddColumn('agent_usage_event', 'labelRank', 'INTEGER');
+  safeAddColumn('agent_usage_event_archive', 'region', "TEXT NOT NULL DEFAULT ''");
+  safeAddColumn('agent_usage_event_archive', 'labelRank', 'INTEGER');
   // The size of a call's answer, and its sum, maximum and over-budget count in the rollup (mirrors
   // Postgres 0137), for a database made before 2026-11-24.
   safeAddColumn('usage_calls', 'answerChars', 'INTEGER NOT NULL DEFAULT 0');

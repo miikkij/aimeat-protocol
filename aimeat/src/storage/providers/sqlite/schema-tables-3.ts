@@ -512,7 +512,9 @@ export function applySchemaTables3(db: Database.Database): void {
       workspaceId      TEXT,
       capabilityId     TEXT,
       consumerGhii     TEXT,
-      provenanceId     TEXT
+      provenanceId     TEXT,
+      region           TEXT NOT NULL DEFAULT '',
+      labelRank        INTEGER
     );
     CREATE INDEX IF NOT EXISTS idx_agent_usage_event_owner ON agent_usage_event(ownerGhii, ts);
     CREATE INDEX IF NOT EXISTS idx_agent_usage_event_agent ON agent_usage_event(agentGaii, ts);
