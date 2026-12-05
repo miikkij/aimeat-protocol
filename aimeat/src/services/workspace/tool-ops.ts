@@ -30,6 +30,8 @@
  *   const r = await readWorkspaceOp({ storage, config }, caller, { organismId, ws });
  *   if (!r.ok) return fail(r.message);
  * @version-history
+ *   2026-12-06 — publishRecordsBatchOp and its types moved to ./records-publish-op.ts (max-file-lines),
+ *     re-exported here; no behaviour change.
  *   2026-12-05 — A publish and a batch publish refuse a workspace workflow's record and name the workflow route (workflow-space.ts): published here, the record changed and nothing started.
  *   2026-12-03 — A draft write, a publish and a batch publish meet the organism's and the workspace's
  *     agent policy (services/organism/agent-policy.ts): an agent's act the policy holds waits for a
@@ -159,9 +161,9 @@
 import { recordValueRead } from '../value/signal-buffer.js';
 import type { Storage, MemoryRecord, AiProvenanceRecordRow } from '../../storage/interface.js';
 import { canWriteNamespaceRule, readOrganismConfig, fresherRec } from '../organism/record-helpers.js';
-import { createOrganismGate, type BatchPublishItemResult } from '../organism/gate.js';
+import { createOrganismGate } from '../organism/gate.js';
 import { checkOrganismNamespaceAccess } from '../organism/namespace-access.js';
-import { agentActHold, agentPolicyFields } from '../organism/agent-policy.js';
+import { agentPolicyFields } from '../organism/agent-policy.js';
 import { workspaceRowIndex } from '../workspace-rows/row-service.js';
 import type { RowObjectType } from '../workspace-rows/row-space.js';
 import { archivedRefusal, checkWorkspaceWriteLimits } from './write-guards.js';
@@ -184,7 +186,6 @@ import { writeProvenanceEcho, readProvenanceMany } from '../ai/provenance-result
 import { provenanceForWrite, provenanceDeclarationRefusal, stampAutonomousOutput, storeHeldProvenance, type DeclaredProvenance } from '../ai/provenance.js';
 import { mediaKindOfValue, type AiProvenanceLevel, type AiProvenanceMethod } from '../../models/ai-provenance-schemas.js';
 import { memoryContentBytes, documentContentBytes } from '../../utils/memory-content.js';
-import { directValueProvenance, type DeclarationParser } from './direct-provenance.js';
 import { instanceFromKey, recordAt, isNodeReservedWorkspaceKey } from './record-key.js';
 import { logger } from '../../utils/logger.js';
 import { normalizeHtmlPageValue, isHtmlPageValue, schemaViewOfDocument } from '../html-page.js';
@@ -753,196 +754,8 @@ export async function publishWorkspaceOp(
     return { ok: true, data: { published: base, version: result.version } };
 }
 
-// ── Batch operations: publish many, delete many ──
-// The bodies of POST /v1/organisms/:id/workspace/records/publish and .../records/delete, which those
-// routes and ctx.workspace.publishRecords / deleteRecords (services/extension/workspace.ts) run. A
-// refusal here refuses the WHOLE batch; a record that fails on its own (schema, create-only,
-// version, repeated id) fails alone and is named in `results`, and the others are published.
-
-/** At most this many records per publish call. */
-export const BATCH_PUBLISH_MAX = 1000;
-
-const VISIBILITIES = new Set(['private', 'owner', 'group', 'members', 'public', 'workspace']);
-
-const rootOf = (organismId: string, ws: string | undefined) => ws ? `organism.${organismId}.w.${ws}` : `organism.${organismId}`;
-
-export interface PublishRecordsBatchArgs {
-    organismId: string;
-    /** The workspace; absent means the organism's own records (the route has always allowed that). */
-    ws?: string;
-    namespace: string;
-    /** Direct values: publish these, no draft is read or consumed. */
-    records?: unknown[];
-    /** Draft ids: publish each record's existing draft. Ignored when `records` is given. */
-    instances?: unknown[];
-    /** id → the version the caller read. 0 means the record must not exist yet; null names nothing. */
-    expectedVersions?: Record<string, number | null>;
-    /** Refuse an id that already has a published version. */
-    createOnly?: boolean;
-    /** Decide every record and write nothing. */
-    dryRun?: boolean;
-    /**
-     * The node's own statement for each direct value, made when a SCRIPT produced the bytes (the
-     * extension sandbox). Absent on the REST route, which writes what the caller sent as before.
-     */
-    nodeStamp?: { pipeline: string; level?: AiProvenanceLevel; method?: AiProvenanceMethod };
-    /** The REST route's parser for a record's own `ai_provenance` (workspace-direct-provenance.ts). */
-    parseDeclaration?: DeclarationParser;
-}
-
-export interface PublishRecordsBatchData {
-    published: number;
-    skipped: number;
-    failed: number;
-    results: BatchPublishItemResult[];
-    dry_run?: true;
-}
-
-/**
- * Publish many records of one namespace as one operation: the batch route's body, behind the same
- * checks in the same order (input, membership, the meta.* role, archive, the publish review gate),
- * then publishDraftsBatch's one bulk write and one decision-log entry.
- */
-export async function publishRecordsBatchOp(
-    deps: WorkspaceOpsDeps, caller: WorkspaceOpsCaller, args: PublishRecordsBatchArgs,
-): Promise<WorkspaceOpResult<PublishRecordsBatchData>> {
-    const { storage, config } = deps;
-    const { organismId, ws } = args;
-    const useRecords = Array.isArray(args.records) && args.records.length > 0;
-    const list: unknown[] = useRecords ? args.records! : (Array.isArray(args.instances) ? args.instances : []);
-    if (typeof args.namespace !== 'string' || !args.namespace || list.length === 0) {
-        return refuse(400, 'INVALID_INPUT', 'namespace (string) and instances[] or records[] (non-empty) are required');
-    }
-    // A space's name is taken as well as its namespace, before the role check and the fence read it.
-    const namespace = await resolveSpaceNamespace(storage, organismId, ws, args.namespace);
-    if (list.length > BATCH_PUBLISH_MAX) {
-        return refuse(400, 'INVALID_INPUT', `At most ${BATCH_PUBLISH_MAX} records per request; this one has ${list.length}. Send the rest in a second call.`);
-    }
-    const deny = await denyReason(storage, caller, organismId); if (deny) return deny;
-    const heldBatch = workflowSpaceRefusal(namespace, 'publish');
-    if (heldBatch) return heldBatch;
-    const role = await memberRoleOf(storage, caller, organismId);
-    if (!role || !canWriteNamespaceRule(role, namespace)) {
-        return refuse(403, 'ACCESS_DENIED', 'Only an admin or whoever created this space can publish here. Ask one of them, or publish somewhere you own.');
-    }
-    const archived = await archivedRefusal(storage, `${rootOf(organismId, ws)}.`);
-    if (archived) return refuse(409, 'ARCHIVED', archived);
-    // Direct values are a WRITE of new bytes, so they get the rule every draft write gets: an agent or
-    // app token of a member who did not create the workspace needs the creator's contributor grant.
-    // The route skipped this until 2026-10-06, so a token without the grant could publish a batch
-    // where it could not write one draft. A draft publish (instances) in a workspace asks the same
-    // test with the draft's key, as the single publish does: publishing consumes another member's
-    // draft, so a viewer or a member with no grant may not (secaudit2026oct22).
-    // The rule depends on the workspace and the namespace, never on the instance, so one record's key
-    // decides it for the whole batch.
-    const firstId = useRecords ? (list.find(r => typeof (r as { id?: unknown } | null)?.id === 'string') as { id: string } | undefined)?.id : undefined;
-    const firstDraft = !useRecords && ws ? list.find((x): x is string => typeof x === 'string' && !!x) : undefined;
-    const accessKey = firstId ? `${rootOf(organismId, ws)}.${namespace}.${firstId}`
-        : firstDraft ? `${rootOf(organismId, ws)}.${namespace}.${firstDraft}.draft` : undefined;
-    if (accessKey) {
-        const access = await checkOrganismNamespaceAccess({ storage, config },
-            { principal: caller.principal, owner: caller.ownerName, roles: caller.roles, scopes: caller.scopes, extension: caller.extension },
-            accessKey, 'write');
-        if (access) return refuse(access.status, access.code, access.message, access.details);
-    }
-    // The agent policy holds the batch as one publish, with every record it names in the ask, so an
-    // approval of one batch does not pass another (services/organism/agent-policy.ts).
-    const heldIds = list.map(r => (typeof r === 'string' ? r : (r as { id?: unknown } | null)?.id)).filter((x): x is string => typeof x === 'string').sort();
-    const held = await agentActHold({ storage, config }, { principal: caller.principal, roles: caller.roles, extension: caller.extension }, {
-        orgId: organismId, wsId: ws ?? null, act: 'publish', parts: { namespace, ids: heldIds, records: useRecords ? list : null },
-        summary: `publish ${list.length} record${list.length === 1 ? '' : 's'} in ${namespace}${heldIds.length ? `, first ${heldIds[0]}` : ''}`,
-    });
-    if (held) return refuse(held.status, held.code, held.message, held.details);
-    // A record space that names extensions takes the publish of a caller that is not a person only
-    // through one of them (services/fenced-space.ts). Asked for EVERY record of the batch, a draft
-    // id as much as a direct value: the access check above reads one key of a batch of direct values
-    // and none of a batch of draft ids.
-    if (ws) {
-        const keys = list.map(r => (useRecords ? (r as { id?: unknown } | null)?.id : r))
-            .filter((x): x is string => typeof x === 'string' && !!x).map(x => `${rootOf(organismId, ws)}.${namespace}.${x}`);
-        const fenced = await fencedOpRefusal(deps, caller, organismId, ws, { keys });
-        if (fenced) return fenced;
-    }
-    // The publish review gate is one approval per record (POST /v1/organisms/:id/publish files it on
-    // the record's draft). A batch of direct values has no drafts to approve, so it is refused whole,
-    // and the refusal says what does work.
-    const cfg = await readOrganismConfig(storage, organismId);
-    if ((cfg as { gates?: { publish?: { enabled?: boolean } } } | null)?.gates?.publish?.enabled === true) {
-        return refuse(409, 'GATE_ENABLED',
-            'This organism reviews every publish (the publish gate is on), and a batch cannot wait for review. '
-            + 'Write the records as drafts (POST /v1/organisms/:id/workspace/drafts with items[], or ctx.workspace.write) '
-            + 'so a reviewer publishes them, or ask an organism admin to turn the publish gate off for the import.');
-    }
-
-    const H = createOrganismGate(config, storage);
-    const publisher = caller.principal;
-    const early: BatchPublishItemResult[] = [];
-    let ids: string[];
-    let directValues: Record<string, { value: unknown; visibility?: MemoryRecord['visibility']; aiProvenanceId?: string }> | undefined;
-    // Held per id: a record's provenance is stored only if that record is written.
-    const heldById = new Map<string, AiProvenanceRecordRow[]>();
-    const provenance = directValueProvenance(deps, caller, args);
-    if (useRecords) {
-        directValues = {};
-        ids = [];
-        for (let i = 0; i < list.length; i++) {
-            const r = list[i] as { id?: unknown; value?: unknown; visibility?: unknown; ai_provenance?: unknown; ai_provenance_id?: unknown } | null;
-            if (!r || typeof r.id !== 'string' || !r.id) {
-                early.push({ instance: `#${i}`, ok: false, code: 'INVALID', violations: [{ message: `records[${i}] has no id (a non-empty string)`, path: `/records/${i}/id` }] });
-                continue;
-            }
-            if (r.visibility !== undefined && (typeof r.visibility !== 'string' || !VISIBILITIES.has(r.visibility))) {
-                early.push({ instance: r.id, ok: false, code: 'INVALID', violations: [{ message: `visibility must be one of ${[...VISIBILITIES].join(', ')}`, path: `/records/${i}/visibility` }] });
-                continue;
-            }
-            const visibility = r.visibility as MemoryRecord['visibility'] | undefined;
-            const own = provenance.declarationOf(r, i);
-            if (!own.ok) { early.push({ instance: r.id, ok: false, code: 'INVALID', violations: own.violations }); continue; }
-            ids.push(r.id);
-            // A later duplicate keeps the first value; publishDraftsBatch refuses the repeat.
-            if (directValues[r.id]) continue;
-            // The record each value carries (services/workspace/direct-provenance.ts): the sandbox's
-            // node stamp, or the caller's declaration, id or default stamp. Held, never stored here, so
-            // a dry run decides the refusal too and stores nothing.
-            const held: AiProvenanceRecordRow[] = [];
-            const stamped = await provenance.stamp(r.value, visibility, own.own, held);
-            if (!stamped.ok) return refuse(403, 'SCOPE_DENIED', stamped.message);
-            const aiProvenanceId = stamped.id;
-            heldById.set(r.id, held);
-            directValues[r.id] = { value: r.value, visibility, ...(aiProvenanceId ? { aiProvenanceId } : {}) };
-        }
-    } else {
-        ids = list.filter((x): x is string => typeof x === 'string' && !!x);
-    }
-
-    const expMap = args.expectedVersions && typeof args.expectedVersions === 'object' ? args.expectedVersions : undefined;
-    const { results: decided, refusal } = ids.length
-        ? await H.publishDraftsBatch(organismId, ws, namespace, ids, publisher, expMap, directValues, { createOnly: args.createOnly === true, dryRun: args.dryRun === true })
-        : { results: [] as BatchPublishItemResult[], refusal: undefined };
-    // The whole batch is one namespace, so a space the manifest does not declare refuses all of it.
-    if (refusal) return refusal;
-    const results = [...early, ...decided];
-    const published = decided.filter(r => r.ok && !r.skipped);
-    const data: PublishRecordsBatchData = {
-        published: published.length,
-        skipped: results.filter(r => r.ok && r.skipped).length,
-        failed: results.filter(r => !r.ok).length,
-        results,
-    };
-    if (args.dryRun) return { ok: true, data: { ...data, dry_run: true } };
-
-    for (const r of published) {
-        const held = heldById.get(r.instance);
-        if (held) for (const row of held.splice(0)) await storage.createAiProvenance(row);
-    }
-    if (published.length > 0) {
-        await H.writeDecision(organismId, publisher, `published ${published.length} record(s) in ${namespace}`, published.map(r => `${namespace}.${r.instance}`));
-        emitChange('organisms');
-        void updateOrganismStructure(storage, config, organismId, { event: 'content published (batch)', actor: publisher })
-            .catch(err => { logger.warn('publishRecordsBatchOp: timeline best-effort', { error: String(err) }); });
-    }
-    return { ok: true, data };
-}
+// The batch publish moved to ./records-publish-op.ts (max-file-lines) and is re-exported for its importers.
+export { publishRecordsBatchOp, BATCH_PUBLISH_MAX, type PublishRecordsBatchArgs, type PublishRecordsBatchData } from './records-publish-op.js';
 
 // The batch delete moved to ./workspace-records-delete-op.ts (max-file-lines) and is re-exported for its importers.
 export { deleteRecordsBatchOp, BATCH_DELETE_MAX, type DeleteRecordsBatchArgs, type DeleteRecordsBatchData } from './records-delete-op.js';
