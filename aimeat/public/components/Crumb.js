@@ -14,24 +14,45 @@
  *     Knowledge mark every step after their own name so).
  *   - { label }: a plain word, also when it is the last step.
  *   Empty steps (null, false, '') are left out, so a page can write `cond && step`.
- * @structure Crumb({ steps })
+ *   A plain word that names a place the shell knows (CrumbPlaces: the overview, a menu group, the
+ *   page itself) is drawn as the link to that place, unless it is the page you are on.
+ * @structure Crumb({ steps }) · CrumbPlaces
  * @usage html`<${Crumb} steps=${[t('nav.profile'), t('profile.landing.menuBuildShare'), t('skills.tabLabel')]} />`
  *        html`<${Crumb} steps=${[t('nav.profile'), { label: t('contacts.title'), onClick: back }, { label: name, here: true }]} />`
  * @version-history
+ *   v1.1.0 — 2026-12-05 — CrumbPlaces: every earlier word of the path is a link to its place (the
+ *     overview, the menu group, the page at its start), named once by the shell and not by each page.
+ *     A person with a company open could not go back to the list by pressing "Companies" in the path.
  *   v1.0.0 — 2026-09-26 — Initial: the crumb every Settings page wrote by hand (crumb() in each
  *     views/profile/<page>/frame.js), as data (component plan C9).
  */
-import { h } from 'preact';
+import { h, createContext } from 'preact';
+import { useContext } from 'preact/hooks';
 import htm from 'htm';
 
 const html = htm.bind(h);
 
 const present = (s) => s !== null && s !== undefined && s !== false && s !== '';
 
+/**
+ * The places the shell knows by their names (added 2026-12-05). A page writes its path as plain
+ * words ("Settings & Controls", its menu group, its own name), and the shell that draws the menu
+ * knows where each of those words leads: the overview, the group in the menu, the page at its start.
+ * The shell provides `(word, index) => ({ href?, onClick?, title? }) | null`; a plain word the shell
+ * knows, and that is not the page you are on, is drawn as the link to its place. A step a page wrote
+ * as a link of its own is left as it is. Without a shell around it the crumb draws plain words.
+ */
+export const CrumbPlaces = createContext(null);
+
 /** One step. `last` makes a bare string the page you are on. */
-function Step({ step, last }) {
+function Step({ step, last, at }) {
+  const placeOf = useContext(CrumbPlaces);
   if (typeof step === 'string' || typeof step === 'number') {
-    return last ? html`<span class="og-crumb-here">${step}</span>` : html`<span>${step}</span>`;
+    if (last) return html`<span class="og-crumb-here">${step}</span>`;
+    const place = typeof placeOf === 'function' ? placeOf(String(step), at) : null;
+    if (place?.href) return html`<a class="og-crumb-link" href=${place.href} title=${place.title} onClick=${place.onClick}>${step}</a>`;
+    if (place?.onClick) return html`<button type="button" class="og-crumb-link" title=${place.title} onClick=${place.onClick}>${step}</button>`;
+    return html`<span>${step}</span>`;
   }
   const { label, onClick, href, here, title } = step;
   if (href) return html`<a class="og-crumb-link" href=${href} title=${title} onClick=${onClick}>${label}</a>`;
@@ -48,7 +69,7 @@ export function Crumb({ steps }) {
     <div class="og-crumb">
       ${list.map((step, i) => [
         i > 0 ? html`<span key=${'s' + i}>/</span>` : null,
-        html`<${Step} key=${'c' + i} step=${step} last=${i === lastAt} />`,
+        html`<${Step} key=${'c' + i} step=${step} last=${i === lastAt} at=${i} />`,
       ])}
     </div>`;
 }

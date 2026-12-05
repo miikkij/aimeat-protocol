@@ -28293,6 +28293,7 @@
       "supportSubject": "Help with my AIMEAT",
       "pinAdd": "Pin",
       "pinRemove": "Unpin",
+      "crumbGroupTitle": "Show this group in the menu",
       "pinLimit": "Max 5 pinned items",
       "menuBusiness": "Business",
       "usageAi": "AI allowance",

@@ -6,6 +6,9 @@
  * @structure Single `loadAll` fetches all dashboard data; tabs render slices of it. SSE
  *            live-updates trigger a debounced, silent background refresh.
  * @version-history
+ *   v1.23.0 — 2026-12-05 — A press on a menu item shows that page at its start, also when it is the
+ *     page already open (an opened record stayed open and the press did nothing), and the address
+ *     names the page alone.
  *   v1.22.0 — 2026-12-04 — The page "Cultivar parts" (cultivar), under Data after Apps: the parts made
  *     from apps in steady use, their tests, the apps that hold them and the apps worth a reading. A
  *     page's menu entry may name its concept (`help: 'concept.<thing>'`): the page's question mark
@@ -489,13 +492,20 @@ export default function Admin({ navigate, locale }) {
     };
   }, [session, loadAll]);
 
-  // Switch page
+  // A press on a menu item, and a link from one page to another: the page at its start, in one
+  // press, whatever was open (Jouni, 2026-12-05). `visit` is part of the page's key, so a press on
+  // the page that is already open draws it again from its start (an opened record closes); it did
+  // nothing before. The address names the page alone: a section or an item the address still named
+  // would open again on a reload.
+  const [visit, setVisit] = useState(0);
   function switchPage(id) {
     setActivePage(id);
-    // Update URL without reload
+    setVisit((v) => v + 1);
     const url = new URL(window.location.href);
-    url.searchParams.set('tab', id);
+    url.search = `?tab=${encodeURIComponent(id)}`;
+    url.hash = '';
     history.replaceState(null, '', url);
+    requestAnimationFrame(() => document.querySelector('.operator-frame-main')?.scrollIntoView({ block: 'start' }));
   }
 
   // ── Not logged in ──
@@ -582,7 +592,7 @@ export default function Admin({ navigate, locale }) {
       ${data && rail ? railFold([rail]) : null}
       ${data && html`
         <div class=${rail ? 'og-grid' : undefined}>
-          <div class="og-main og-main--flow" ref=${setRailRoot}><${ActiveComponent} ...${tabProps} /></div>
+          <div class="og-main og-main--flow" ref=${setRailRoot}><${ActiveComponent} key=${`${activeItem.id}:${visit}`} ...${tabProps} /></div>
           ${rail ? html`<${Rail} ...${rail} />` : null}
         </div>`}
     <//>

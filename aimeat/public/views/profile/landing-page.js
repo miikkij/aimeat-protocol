@@ -17,6 +17,10 @@
  *   - PresencePill + PresenceDialog — header status pill that opens the availability settings dialog
  *   - LandingPage — main orchestrator (default export)
  * @version-history
+ *   v3.31.0 — 2026-12-05 — One press on a menu item shows that page at its start, whatever was open
+ *     (openStart): a press on the open page no longer closes it to the overview, and a page with a
+ *     company or an organism open is drawn again from its list. The words of the path over a page's
+ *     title lead to their places (CrumbPlaces): the overview, the menu group, the page at its start.
  *   v3.30.0 — 2026-12-02 — A ?tab= no page answers (or such a tab remembered in this browser tab) opens the
  *     overview: ?tab=people drew the bare word as the whole page (Solo walk 2026-12-02, B11).
  *   v3.29.0 — 2026-11-30 — Every menu row passes its mark (the item's, the overview's, the customer's
@@ -158,7 +162,8 @@ import { t, tOr, getLocale } from "/js/i18n.js";
 import { listApps } from "/js/services/apps.js";
 import { onLiveUpdate } from "/lib/live-updates.js";
 import { getMemory, createMemory } from "/js/services/memory.js";
-import { syncTabHistory, redirectMovedTab } from "./landing-page.helpers.js";
+import { syncTabHistory, startTabHistory, forgetOpenItem, redirectMovedTab } from "./landing-page.helpers.js";
+import { CrumbPlaces } from '/components/Crumb.js';
 import { EditProfileModal, ChangePasswordModal } from "./landing-page.modals.js";
 import { swallowed } from '/js/swallowed.js';
 import { StartPageSetting } from '/components/StartPageSetting.js';
@@ -351,6 +356,27 @@ export default function LandingPage({ tier, stats, homeUsage, homeAgents, sessio
     setOpenView(next);
   }, [isOperator]);
 
+  /* A press on a menu item, and on a page's name in the path over a title: ONE press always shows
+   * that page at its start, whatever was open (Jouni, 2026-12-05). It never closes the page (open()
+   * above toggles, so a second press on the open page showed the overview), and it does not keep
+   * what the page had open: a page with a company, an organism or a record open is drawn again from
+   * its start, because `visit` is part of the page's key. The address names the page alone, so an
+   * item or a section the address still named does not open again. */
+  const [visit, setVisit] = useState(0);
+  const openStart = useCallback((rawTabId) => {
+    const tabId = canonicalTab(rawTabId);
+    if (INFRA_TAB_IDS.has(tabId) && !isOperator) return;
+    forgetOpenItem(tabId);
+    const next = { tabId, slot: 'main' };
+    // A blocked store only costs the remembered page.
+    try { sessionStorage.setItem('aimeat-profile-tab', JSON.stringify(next)); } catch (err) { swallowed('landing-page: remember the open page', err); }
+    startTabHistory(tabId);
+    setOpenView(next);
+    setVisit((v) => v + 1);
+    // The page's top: the content column, wherever the last page was scrolled to.
+    requestAnimationFrame(() => document.querySelector('.settings-frame-content')?.scrollIntoView({ block: 'start' }));
+  }, [isOperator]);
+
   /* ── The menu find (components/MenuFind.js): the menu's own places with their other words and
      the sections inside a page (public/data/places.json), and for an operator the admin pages.
      A found place opens even when it is the tab already open (open() would close it), a section
@@ -541,7 +567,7 @@ export default function LandingPage({ tier, stats, homeUsage, homeAgents, sessio
 
         <${InboxNavButton}
           active=${isOpen('messages')}
-          onClick=${() => { open('messages', 'main'); setDrawerOpen(false); }}
+          onClick=${() => { openStart('messages'); setDrawerOpen(false); }}
         />
 
         ${(() => {
@@ -549,7 +575,7 @@ export default function LandingPage({ tier, stats, homeUsage, homeAgents, sessio
           // open page is marked on the pinned row, which is in sight without scrolling.
           const renderItem = (it, pinned) => html`
             <${SideMenuItem} active=${isOpen(it.id) && (pinned || !pins.includes(it.id))} key=${(pinned ? 'pin-' : '') + it.id} mark=${it.mark}
-              onClick=${() => { open(it.id, 'main'); setDrawerOpen(false); }}
+              onClick=${() => { openStart(it.id); setDrawerOpen(false); }}
               count=${waitsOn(it.id) || (it.badgeStat && typeof stats?.[it.badgeStat] === 'number' ? stats[it.badgeStat] : null)}
               pin=${{ on: pins.includes(it.id),
                 title: pins.includes(it.id) ? (t('profile.landing.pinRemove') || 'Unpin') : (t('profile.landing.pinAdd') || 'Pin'),
@@ -605,6 +631,42 @@ export default function LandingPage({ tier, stats, homeUsage, homeAgents, sessio
         })()}
         <//>`;
 
+  /* Where each word of the path over a page's title leads (components/Crumb.js, CrumbPlaces): the
+     first word to the overview, a menu group's name to that group in the menu, the open page's own
+     name to the page at its start. A page writes the words; the shell alone knows the places. A
+     press with a modifier key, or a middle press, is left to the browser (a new tab). */
+  const plainPress = (e) => !(e.ctrlKey || e.metaKey || e.shiftKey || e.altKey || e.button);
+  const showGroup = (titleKey) => {
+    setCollapsedGroups((prev) => {
+      if (!prev.has(titleKey)) return prev;
+      const next = new Set(prev);
+      next.delete(titleKey);
+      // A blocked store only costs the remembered fold.
+      try { localStorage.setItem('aimeat.sidebar.collapsed', JSON.stringify([...next])); } catch (err) { swallowed('landing-page: remember the open group', err); }
+      return next;
+    });
+    if (window.matchMedia?.('(max-width: 900px)').matches) setDrawerOpen(true);
+    const word = t(titleKey);
+    requestAnimationFrame(() => {
+      const title = [...document.querySelectorAll('.settings-frame-menu .side-menu-group-title')].find((el) => el.textContent.trim() === word);
+      title?.scrollIntoView({ block: 'nearest' });
+      if (title instanceof HTMLElement) title.focus();
+    });
+  };
+  const placeOf = (word, at) => {
+    if (at === 0 && word === (t('nav.profile') || 'Settings')) {
+      return { href: '/v1/profile', onClick: (e) => { if (plainPress(e)) { e.preventDefault(); close(); } } };
+    }
+    const tabId = openView?.tabId;
+    const item = tabId ? SIDEBAR_ITEM_BY_ID[tabId] : null;
+    if (tabId && (word === getTabLabel(tabId) || (item && (word === t(item.labelKey) || word === labelOf(item))))) {
+      return { href: `/v1/profile?tab=${encodeURIComponent(tabId)}`, onClick: (e) => { if (plainPress(e)) { e.preventDefault(); openStart(tabId); } } };
+    }
+    const group = SIDEBAR_GROUPS.find((g) => (!g.adminOnly || isOperator) && t(g.titleKey) === word);
+    if (group) return { onClick: () => showGroup(group.titleKey), title: t('profile.landing.crumbGroupTitle') };
+    return null;
+  };
+
   // The overview's contents rail: its panels as they draw, then the home and, for an operator, the
   // admin. The side menu already lists every Settings page, so the rail names no other page.
   const overviewRail = !openView ? contentsRail({
@@ -634,7 +696,9 @@ export default function LandingPage({ tier, stats, homeUsage, homeAgents, sessio
       />`}`}>
         ${openView ? html`
           <${SettingsFrameHead} crumb=${getTabLabel(openView.tabId)} />
-          <${SettingsFrameBody}>${renderTab(openView.tabId)}<//>
+          <${CrumbPlaces.Provider} value=${placeOf}>
+            <${SettingsFrameBody} key=${`${openView.tabId}:${visit}`}>${renderTab(openView.tabId)}<//>
+          <//>
         ` : html`
           ${overviewRail && railFold([overviewRail])}
           <div class="og-grid">

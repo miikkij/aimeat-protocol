@@ -4,6 +4,8 @@
  * SPDX-License-Identifier: MIT
  * @description Time, tab-navigation, and number/byte format helpers. Extracted from landing-page.js to satisfy max-file-lines.
  * @version-history
+ *   v1.7.0 — 2026-12-05 — startTabHistory and forgetOpenItem: a press on a menu item shows the page at
+ *     its start, so the address names the page alone and the item a page remembered is forgotten.
  *   v1.6.0 — 2026-12-05 — gotoWorkspaceSpace: open a workspace on one of its spaces.
  *   v1.5.3 — 2026-12-05 — syncTabHistory also keeps `workflow` and `run`: a notice's link to one workspace workflow or one run of it.
  *   v1.5.2 — 2026-11-20 — syncTabHistory also keeps `word`: the permissions a notice names for the Agents
@@ -145,6 +147,33 @@ export function syncTabHistory(tabId, replace) {
     if (replace) history.replaceState(state, '', path);
     else history.pushState(state, '', path);
   } catch (err) { swallowed('landing-page.helpers: syncTabHistory', err); }
+}
+
+/**
+ * The address of a page at its start: the page's name and nothing else. A press on a menu item (or on
+ * the page's name in the path over a title) shows the page at its start, so an item, a section or a
+ * record the address still named must not open again when the page is drawn. One history entry per
+ * change of address; a press on the page that is already at this address adds none.
+ */
+export function startTabHistory(tabId) {
+  try {
+    const path = `/v1/profile?tab=${encodeURIComponent(tabId)}`;
+    if (window.location.pathname + window.location.search + window.location.hash === path) return;
+    history.pushState({ aimeatTab: tabId }, '', path);
+  } catch (err) { swallowed('landing-page.helpers: startTabHistory', err); }
+}
+
+/**
+ * The item a page remembers having open, kept in this browser tab so that a reload or a way back from
+ * another page shows it again. A press on the page's menu item asks for the page's start, so what it
+ * remembered is forgotten first. A page that keeps such a key names it here.
+ */
+const OPEN_ITEM_KEYS = {
+  organisms: ['aimeat.ws.openId', 'aimeat.ws.openWs'],
+};
+export function forgetOpenItem(tabId) {
+  // No storage (a private window): nothing was remembered.
+  try { for (const key of OPEN_ITEM_KEYS[tabId] || []) sessionStorage.removeItem(key); } catch (err) { swallowed('landing-page.helpers: forgetOpenItem', err); }
 }
 
 export function fmtBytes(n) {
