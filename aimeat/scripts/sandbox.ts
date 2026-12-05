@@ -37,12 +37,22 @@
  *   Stripe and OAuth secrets, and an e2e send once reached a real mail server through exactly that
  *   hole. The pins are repeated here rather than imported because `test/` is outside the backend
  *   tsconfig, and a dev tool must not need the test tree to be type-clean.
+ *
+ *   DEMOS. `--demo <name>` brings the node up as above and then puts one worked example on it with
+ *   the owners' fresh tokens: `team-workflows` (an organism whose workspace has workflows with runs
+ *   in several states, a workflow waiting for its doer, a draft and a group), `directory-groups`
+ *   (an identity provider connection bound to that organism, with users and groups a directory sent
+ *   over SCIM; it turns sso.enabled on), or `all`. Each prints the address to open and the account to
+ *   sign in with. A demo finds what an earlier run made by reading the node, so running it again
+ *   adds nothing. The list is scripts/sandbox-demos/registry.ts, and test/e2e-sandbox-demos.ts runs
+ *   every demo on that list against the E2E node, twice, so a demo cannot go stale.
  * @structure
  *   - SANDBOX_ENV: what the node is started with, and what is pinned shut
  *   - state(): read/write .sandbox.json · pickPort(): a free port from the sandbox range
  *   - up(): start the node if it is not up, seed it if it is empty, refresh the tokens, print
  *   - seed(): the accounts, the agent, the apps, the memory records
- *   - main(): --stop · --reset · --status · --print · (default) up
+ *   - runDemos(): the demos `--demo` names, after up()
+ *   - main(): --stop · --reset · --status · --print · --demo · (default) up
  * @usage
  *   cd aimeat && pnpm sandbox              # up, seeded, credentials printed
  *   cd aimeat && pnpm sandbox --print      # the credentials again, tokens refreshed
@@ -54,7 +64,14 @@
  *   AIMEAT_SANDBOX_PRELOAD=scripts/perf/trace-preload.mjs pnpm sandbox   # extra --import modules
  *   cd aimeat && pnpm sandbox --name r1-list  # a second sandbox with its own state, port and data;
  *                                          # --stop, --reset, --status and --print take --name too
+ *   cd aimeat && pnpm sandbox --demo team-workflows    # up, then the workspace workflow demo
+ *   cd aimeat && pnpm sandbox --demo directory-groups  # up, then the directory groups demo
+ *   cd aimeat && pnpm sandbox --demo all               # up, then every demo
+ *   cd aimeat && pnpm sandbox --demo                   # the list of demos
  * @version-history
+ *   v1.14.0 -- 2026-12-05 -- `--demo <name|all>`: after the node is up, the demos in
+ *     scripts/sandbox-demos/ put a worked example on it and print where to look. They were two seed
+ *     scripts outside the repository, with a state file of their own.
  *   v1.13.0 — 2026-12-05 — AIMEAT_SANDBOX_NODE_ID: a sandbox with a node id of its own, so two
  *     sandboxes can stand as a node and its package repository.
  *   v1.12.0 — 2026-11-27 — `--name <name>`: a named sandbox beside the worktree's own, with
@@ -123,6 +140,8 @@ import { SANDBOX_MAX_APPS } from './lib/sandbox-limits.js';
 import { nodeKeyOf, sandboxIdentity } from './lib/sandbox-identity.js';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { idleLimitMs } from './lib/sandbox-idle.mjs';
+import { SANDBOX_DEMOS, demosNamed } from './sandbox-demos/registry.js';
+import type { SandboxDemo } from './sandbox-demos/client.js';
 import * as ed from '@noble/ed25519';
 import { createHash } from 'node:crypto';
 
@@ -639,17 +658,18 @@ function report(s: SandboxState): void {
     console.log(`  curl -s -H "Authorization: Bearer <token>" ${s.baseUrl}/v1/memory | head`);
     console.log('  pnpm sandbox --reset   throw the data away and seed again');
     console.log('  pnpm sandbox --stop    stop the node, keep the data');
+    console.log(`  pnpm sandbox --demo <name|all>   put a worked example on it: ${SANDBOX_DEMOS.map(d => d.name).join(', ')}`);
     const idle = idleLimitMs();
     console.log(idle > 0
         ? `  it stops itself after ${Math.round(idle / 60_000)} min without a request (AIMEAT_SANDBOX_IDLE_HOURS; 0 never); \`pnpm sandbox\` starts it again`
         : '  it does not stop by itself (AIMEAT_SANDBOX_IDLE_HOURS=0)');
     console.log('');
-    console.log('  This is not a test. When the work is finished, `pnpm gate` says whether it holds.');
+    console.log('  This is not a test. When the work is finished, `pnpm ready` says whether it holds.');
     console.log('');
 }
 
 // ── Commands ───────────────────────────────────────────────────────────────────
-async function up(reset: boolean): Promise<void> {
+async function up(reset: boolean): Promise<SandboxState> {
     let s = readState();
 
     if (reset && s) {
@@ -682,7 +702,7 @@ async function up(reset: boolean): Promise<void> {
         writeState(s);
         console.log(`  the sandbox on ${s.baseUrl} is already up; tokens refreshed.`);
         report(s);
-        return;
+        return s;
     }
 
     const port = s?.port ?? await pickPort();
@@ -705,7 +725,7 @@ async function up(reset: boolean): Promise<void> {
         writeState(next);
         console.log('  the node is back up on its own data; tokens refreshed.');
         report(next);
-        return;
+        return next;
     }
 
     console.log('  seeding: three owners, an agent, two apps, a record each…');
@@ -716,11 +736,46 @@ async function up(reset: boolean): Promise<void> {
     });
     writeState(next);
     report(next);
+    return next;
+}
+
+// ── Demos ──────────────────────────────────────────────────────────────────────
+function listDemos(): void {
+    console.log('  the demos (pnpm sandbox --demo <name>, or --demo all for every one):');
+    for (const d of SANDBOX_DEMOS) console.log(`    ${d.name.padEnd(18)} ${d.summary}`);
+}
+
+/** Run the named demos on the sandbox that is up, with its owners' fresh tokens, and say where to look. */
+async function runDemos(s: SandboxState, demos: SandboxDemo[]): Promise<void> {
+    const owners = s.owners.map(o => ({ name: o.name, token: o.token }));
+    for (const demo of demos) {
+        console.log(`  demo ${demo.name}:`);
+        const made = await demo.run({ baseUrl: s.baseUrl, owners, log: line => console.log(`    ${line}`) });
+        console.log('');
+        console.log(`  open (demo ${demo.name})`);
+        for (const link of made.open) {
+            const account = s.owners.some(o => o.name === link.signIn)
+                ? `sign in as ${link.signIn} / ${PASSWORD}`
+                : link.signIn === 'admin password' ? 'admin password SandboxAdminPw123!' : `sign in as ${link.signIn}`;
+            console.log(`    ${link.url}`);
+            console.log(`      ${link.what}; ${account}`);
+        }
+        console.log('');
+    }
 }
 
 async function main(): Promise<void> {
     const args = process.argv.slice(2);
     const s = readState();
+
+    // --demo without a name, or with one that is not on the list, lists the demos and starts nothing.
+    let demos: SandboxDemo[] | null = null;
+    if (args.includes('--demo')) {
+        const name = args[args.indexOf('--demo') + 1];
+        if (!name || name.startsWith('--')) { listDemos(); return; }
+        demos = demosNamed(name);
+        if (!demos) { console.log(`  no demo called "${name}".`); listDemos(); process.exitCode = 1; return; }
+    }
 
     if (args.includes('--stop')) {
         if (!s) { console.log('  no sandbox on record.'); return; }
@@ -751,7 +806,8 @@ async function main(): Promise<void> {
         return;
     }
 
-    await up(args.includes('--reset'));
+    const state = await up(args.includes('--reset'));
+    if (demos) await runDemos(state, demos);
 }
 
 await main();

@@ -81,7 +81,9 @@ SQLite file, three owners with passwords, an agent, two published apps and every
 seeds. It prints its address and credentials and writes them to `aimeat/.sandbox.json`
 (gitignored). Check the actual behaviour with a browser reload or one API request.
 `pnpm sandbox --reset` seeds it again from nothing, and `pnpm sandbox:stop` stops it and keeps the
-data.
+data. `pnpm sandbox --demo <name>` also puts a worked example on it and prints the address to open
+and the account to sign in with; `pnpm sandbox --demo` lists the demos, and `--demo all` runs all of
+them. Running a demo again adds nothing.
 
 The sandbox needs no `aimeat/.env`. A shared development server is not a test environment.
 
