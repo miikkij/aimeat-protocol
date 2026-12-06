@@ -21,6 +21,8 @@
  *   connections:use cannot write, and one without connections:write cannot register a client.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-calendar-write-connection
  * @version-history
+ *   v1.2.0 — 2026-12-06 — 7b: the MCP tool aimeat_calendar_event_add writes once, records, and refuses a
+ *     read connection and an agent without connections:use.
  *   v1.1.0 — 2026-12-06 — 12: a reconnect after the owner registered her own app stores that app on the
  *     connection (it kept the node's client), so the app cannot be deleted while the connection uses it.
  *   v1.0.0 — 2026-12-06 — Initial (NextGen 2026-12 #12, wish-liit-nn-t-yritt-j-n-omiin-ohjelmiin-kalenteri-kirjanpito-ohj).
@@ -194,6 +196,27 @@ await test('7. an agent writes an event over MCP through the write route', async
     assert(!t.isError && /Colour, Carol|history_id/.test(t.text), `aimeat_invoke: ${t.text.slice(0, 400)}`);
     const h = await rest('/v1/connections/attempts', alice.token);
     assert(JSON.stringify(h.body.data).includes('Colour, Carol'), 'the agent\'s event is in the history');
+});
+
+await test('7b. an agent adds an event with aimeat_calendar_event_add: written once, in the history, refused without connections:use', async () => {
+    const agent = await openSession(N, (await makeAgent(N, alice, ['connections:read', 'connections:use'])).token, 'calendar-chat');
+    const event = { connection_id: writeConn.id, title: 'Perm, Dave', start: `${tomorrow}T16:00:00+02:00`, end: `${tomorrow}T17:30:00+02:00`, place: 'Salon' };
+    const t = await callTool(agent, 'aimeat_calendar_event_add', event);
+    const first = JSON.parse(t.text) as Body;
+    assert(!t.isError && first.repeated === false && typeof first.history_id === 'string' && typeof first.link === 'string', `the tool: ${t.text.slice(0, 400)}`);
+    const inserts = providerCalls.filter((c) => c.startsWith('POST') && c.includes('/events')).length;
+    const again = await callTool(agent, 'aimeat_calendar_event_add', event);
+    assert(!again.isError && JSON.parse(again.text).repeated === true && JSON.parse(again.text).link === first.link, `the repeat: ${again.text.slice(0, 300)}`);
+    assert(providerCalls.filter((c) => c.startsWith('POST') && c.includes('/events')).length === inserts, 'the repeat sent nothing to the provider');
+    const h = await rest('/v1/connections/attempts', alice.token);
+    assert(JSON.stringify(h.body.data).includes('Perm, Dave'), 'the event is in the history');
+    const viaRead = await callTool(agent, 'aimeat_calendar_event_add', { ...event, connection_id: readConn.id, title: 'Through the read one by chat' });
+    assert(viaRead.isError, `a read connection writes over MCP: ${viaRead.text.slice(0, 200)}`);
+    const reader = await openSession(N, (await makeAgent(N, alice, ['connections:read'])).token, 'calendar-reader');
+    const denied = await callTool(reader, 'aimeat_calendar_event_add', { ...event, title: 'By the chat reader' });
+    assert(denied.isError, `an agent without connections:use adds an event: ${denied.text.slice(0, 200)}`);
+    const after = JSON.stringify((await rest('/v1/connections/attempts', alice.token)).body.data);
+    assert(!after.includes('By the chat reader') && !after.includes('Through the read one by chat'), 'neither refused call landed');
 });
 
 await test('8. a Microsoft write calendar connects and writes the same way', async () => {

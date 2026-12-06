@@ -3,12 +3,14 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description MCP tools for a connected SharePoint or OneDrive: aimeat_files_browse, aimeat_files_get
- *   and aimeat_files_write. They hold no logic of their own: each calls the service its REST twin
- *   calls (read.ts, drive-files.ts, write.ts), with the same holders decision (access.ts
- *   connectionHoldersOf), so a permission cannot answer differently on one door than on the other.
+ *   and aimeat_files_write; and for a calendar writing connection, aimeat_calendar_event_add. They hold
+ *   no logic of their own: each calls the service its REST twin calls (read.ts, drive-files.ts,
+ *   write.ts, write-history.ts), with the same holders decision (access.ts connectionHoldersOf), so a
+ *   permission cannot answer differently on one route than on the other.
  * @structure registerConnectionFileTools(mcp, storage, config, getAgentGaii, scopes, caller)
  * @usage registerConnectionFileTools(mcp, storage, config, () => agentGaii, scopes, caller);
  * @version-history
+ *   v1.3.0 — 2026-12-06 — aimeat_calendar_event_add, through writeRecorded as POST /v1/connections/:id/write/event.
  *   v1.2.0 — 2026-11-21 — aimeat_files_get as text carries content_risk (services/content/risk-read.ts).
  *   v1.1.0 — 2026-11-02 — aimeat_files_get as 'store' hands the session's caller to the storage write
  *     (secaudit2026nov02d round 13, drive-files.ts:storeDriveFile:company-page-key-unfenced-no-page-writer).
@@ -31,6 +33,7 @@ import type { ConnectContext } from '../services/connections/oauth.js';
 import { readResource } from '../services/connections/read.js';
 import { driveFileText, storeDriveFile } from '../services/connections/drive-files.js';
 import { writeResource, loadStoredBytes, type WritePayload } from '../services/connections/write.js';
+import { writeRecorded } from '../services/connections/write-history.js';
 import { connectionHoldersOf, requireUsableConnection, readAsOwnerRefusal } from '../services/connections/access.js';
 import { readerFor } from '../services/classification/reader.js';
 import { emitResourceUpdated, emitResourceListChanged } from '../services/resource-events.js';
@@ -122,5 +125,21 @@ export function registerConnectionFileTools(
             const out = await writeResource(opened.ctx, opened.id, what, params, payload);
             if (!out.ok) return toolError(out.code, out.message);
             return ok({ provider: out.provider, what: out.resource, data: out.data });
+        });
+
+    // The calendar writing connection's one resource, through the recorded write the REST route
+    // POST /v1/connections/:id/write/event calls: the same history row, the same once-only write.
+    mcp.registerTool('aimeat_calendar_event_add', { description: descriptionFor('aimeat_calendar_event_add'),
+        inputSchema: zodShapeFor('aimeat_calendar_event_add'),
+        annotations: annotationsFor('aimeat_calendar_event_add') },
+        async ({ connection_id, ...event }): Promise<TextResult> => {
+            const opened = await open(connection_id, 'name');
+            if ('content' in opened) return opened;
+            const out = await writeRecorded(opened.ctx, principal(), opened.id, 'event', event as Record<string, unknown>);
+            if (!out.ok) return toolError(out.code, out.message);
+            return ok({
+                provider: out.provider, data: out.data,
+                ...(out.historyId ? { history_id: out.historyId, repeated: out.repeated === true, link: out.link ?? null } : {}),
+            });
         });
 }

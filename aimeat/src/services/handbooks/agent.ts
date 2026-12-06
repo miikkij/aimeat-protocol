@@ -7,6 +7,7 @@
  *   and the other surface handbooks so they never get tangled). Tool list mirrors
  *   src/tool-catalog/surfaces.ts → MCP_SURFACES.agent.
  * @version-history
+ *   v1.103.0 -- 2026-12-06 -- A calendar event is added with aimeat_calendar_event_add.
  *   v1.102.1 -- 2026-12-06 -- A send of an invoice or a quote goes out at once unless the owner chose to
  *     approve each send (send_waits_for_owner); a reminder waits unless reminders go out on their own.
  *   v1.102.0 -- 2026-12-06 -- The branch's agent-facing tools named where an agent looks: aimeat_privacy_proof,
@@ -825,8 +826,9 @@ dates, at most 250 events) answers Google's own event list. It takes \`connectio
 connections, so a person grants each on its own: \`google-calendar-write\` and
 \`microsoft-calendar-write\` add one event to the person's own calendar (\`aimeat_connection_start\`
 gives the sign-in address), and \`microsoft-calendar\` reads an Outlook or Microsoft 365 calendar
-(\`read/events\`, and \`read/calendars\` for the ids of the person's calendars). Write an event over
-REST: \`POST /v1/connections/{id}/write/event\` with \`{ title, start, end, place, note }\`. Write a time with its
+(\`read/events\`, and \`read/calendars\` for the ids of the person's calendars). Add an event with
+\`aimeat_calendar_event_add\` \`{ connection_id, title, start, end, place, note }\` (over REST the same is
+\`POST /v1/connections/{id}/write/event\`). Write a time with its
 offset (\`2026-12-10T10:00:00+02:00\`) or add \`time_zone\` (\`Europe/Helsinki\`); a bare date is an
 all-day event. \`calendar\` names another calendar of theirs by its id; without it the event goes to
 the main one. It takes \`connections:use\`, the word that sends mail. The event has no attendees, so
