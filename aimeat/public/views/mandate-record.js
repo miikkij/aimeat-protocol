@@ -1,23 +1,25 @@
 /**
- * @file public/views/mandate-check.js
+ * @file public/views/mandate-record.js
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description The public check page of one agent mandate, at /v1/mandates/<id> (routes/mandates.ts
- *   serves the SPA shell to a browser and the record to a program at the same address). A
- *   counterparty opens it with no account: the page says whether the mandate is genuine and in force,
- *   which agent it is for, in whose name, what the agent may do, the limit and the end date, who
- *   showed it and to whom when the address carries a presentation (`?p=`), and what this service
- *   checks itself and what it only states.
- * @structure parseMandatePath · MandateCheck (default)
- * @usage ROUTES: /v1/mandates/<id> → () => import('/views/mandate-check.js')
+ * @description An agent mandate as the public page of a signed record shows it (views/attestation-open.js,
+ *   the one page for a record this node signed). A counterparty opens it with no account: it says
+ *   whether the mandate is genuine and in force, which agent it is for, in whose name, what the agent
+ *   may do, the limit and the end date, who showed it and to whom when the address carries a
+ *   presentation (`?p=`), and what this service checks itself and what it only states.
+ *
+ *   The page reaches a mandate two ways: at its own address /v1/mandates/<id> (routes/mandates.ts
+ *   serves the page to a browser and the record to a program), and at /v1/attestation-open?id=<id>,
+ *   whose read of GET /v1/attestations/:id the node sends on to the mandate's check.
+ * @structure parseMandatePath · readMandate · MandateRecord
+ * @usage import { parseMandatePath, readMandate, MandateRecord } from './mandate-record.js';
  * @version-history
- *   v1.0.0 — 2026-12-05 — Initial (NextGen 2026-12, feature 4).
+ *   v1.0.0 — 2026-12-06 — The body of views/mandate-check.js, moved unchanged in what it shows, so the
+ *     mandate check and the signed-record page are one page.
  */
 import { h } from 'preact';
-import { useState, useEffect } from 'preact/hooks';
 import htm from 'htm';
 import { t } from '/js/i18n.js';
-import { apiGet } from '/js/api.js';
 import { swallowed } from '/js/swallowed.js';
 import { date, dateTime } from '/js/format.js';
 import { STATE_TONE, stateWord, mandateRows, untilDate, permWord } from '/js/mandate-words.js';
@@ -35,7 +37,16 @@ const c = (key, vars) => t('mandate.check.' + key, vars);
 export function parseMandatePath(pathname) {
   const hit = /^\/v1\/mandates\/([^/]+)\/?$/.exec(pathname || '');
   if (!hit) return '';
-  try { return decodeURIComponent(hit[1]); } catch (err) { swallowed('mandate-check: path', err); return ''; }
+  try { return decodeURIComponent(hit[1]); } catch (err) { swallowed('mandate-record: path', err); return ''; }
+}
+
+/** The mandate's check as data, with the presentation token when the address has one. */
+export async function readMandate(id, token) {
+  const res = await fetch(`/v1/mandates/${encodeURIComponent(id)}${token ? `?p=${encodeURIComponent(token)}` : ''}`, { headers: { Accept: 'application/json' } });
+  let json = null;
+  try { json = await res.json(); } catch (err) { swallowed('mandate-record: answer', err); }
+  if (!res.ok) { const e = new Error(json?.error?.message || `HTTP ${res.status}`); e.status = res.status; throw e; }
+  return json?.data ?? null;
 }
 
 /** The one sentence that says where the mandate stands, and its tone. */
@@ -58,28 +69,14 @@ function Presented({ p }) {
   return html`<${Note} kind="aside" size="small">${c('presented.valid', { audience: p.audience, date: dateTime(p.presented_at) })} ${c('presented.validHint')}<//>`;
 }
 
-export default function MandateCheck() {
-  const id = parseMandatePath(window.location.pathname);
-  const token = new URLSearchParams(window.location.search).get('p') || '';
-  const [state, setState] = useState({ status: 'loading', view: null });
+/** The words of the page's states for a mandate: loading, not found, could not be read. */
+export function mandateStateWords() {
+  return { loading: c('loading'), missingTitle: c('missingTitle'), missing: c('missing'), title: c('title'), failed: c('failed') };
+}
+
+/** One mandate's check, as GET /v1/mandates/:id answers it. */
+export function MandateRecord({ view }) {
   document.title = `${c('title')} · AIMEAT`;
-
-  useEffect(() => {
-    if (!id) { setState({ status: 'missing', view: null }); return; }
-    apiGet(`/v1/mandates/${encodeURIComponent(id)}${token ? `?p=${encodeURIComponent(token)}` : ''}`)
-      .then(r => setState(r?.data?.mandate ? { status: 'ready', view: r.data } : { status: 'failed', view: null }))
-      .catch((err) => {
-        swallowed('mandate-check: read', err);
-        const code = err?.response?.error?.code || err?.code || '';
-        setState({ status: code === 'NOT_FOUND' || err?.status === 404 ? 'missing' : 'failed', view: null });
-      });
-  }, [id, token]);
-
-  if (state.status === 'loading') return html`<${AskPage} message=${c('loading')} />`;
-  if (state.status === 'missing') return html`<${AskPage} title=${c('missingTitle')}><${Note} kind="lead">${c('missing')}<//><//>`;
-  if (state.status === 'failed') return html`<${AskPage} title=${c('title')}><${Note} kind="lead">${c('failed')}<//><//>`;
-
-  const view = state.view;
   const x = view.mandate;
   const host = window.location.host;
   const verdict = verdictOf(view);

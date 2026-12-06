@@ -11,6 +11,8 @@
  *   - GET  /v1/attestations/:id       public read + server-side signature verification
  *   - POST /v1/attestations/:id/sign  add the caller's signature (completes when all have signed)
  * @version-history
+ *   v1.4.1 — 2026-12-06 — A mandate's redirect carries the presentation `p` on, so the one signed-record
+ *     page (views/attestation-open.js) opened at this address shows who showed the mandate.
  *   v1.4.0 — 2026-12-05 — GET /v1/attestations/:id sends a record of kind agent-mandate to its own
  *     check at /v1/mandates/:id, for a browser and for a program: this route reads only the signature,
  *     and a withdrawn mandate's signature still holds.
@@ -93,7 +95,12 @@ export function attestationsRouter(config: AimeatConfig, storage: Storage): Rout
     const asPage = prefersHtmlPage(req);
     try {
       const attestation = await getAttestation(storage, id);
-      if (attestation.kind === MANDATE_KIND) { res.redirect(302, `/v1/mandates/${encodeURIComponent(attestation.id)}`); return; }
+      if (attestation.kind === MANDATE_KIND) {
+        // A presentation (`p`) the address carries goes with it, so the check can name who showed it.
+        const p = typeof req.query.p === 'string' && req.query.p ? `?p=${encodeURIComponent(req.query.p)}` : '';
+        res.redirect(302, `/v1/mandates/${encodeURIComponent(attestation.id)}${p}`);
+        return;
+      }
       if (asPage) { res.redirect(302, `/v1/attestation-open?id=${encodeURIComponent(id)}`); return; }
       const verified = await verifyAttestation(storage, attestation);
       const document = attestation.kind === PRIVACY_PROOF_KIND

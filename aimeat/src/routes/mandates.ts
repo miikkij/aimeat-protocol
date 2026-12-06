@@ -11,8 +11,8 @@
  *   draft (POST /v1/mandates/proposals) and the owner signs it.
  *
  *   THE CHECK ADDRESS IS PUBLIC AND IS ONE ADDRESS. GET /v1/mandates/:id answers the record to a
- *   program and the SPA shell to a browser (views/mandate-check.js draws the same record as a page a
- *   person reads). It needs no session: a counterparty outside this node checks it. It reads; the one
+ *   program and the SPA shell to a browser (views/attestation-open.js, the one page for a record this
+ *   node signed, draws the same record as a page a person reads). It needs no session: a counterparty outside this node checks it. It reads; the one
  *   thing it writes is a count, and only for a presentation token this node minted (`?p=`).
  *
  *   A MANDATE OPENS NOTHING. No route here or elsewhere takes a mandate or its presentation as a

@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description The words of an agent mandate, for the two pages that show one: the Valtakirjat part of
  *   an agent's card (views/profile/agents/agent-card-mandates.js) and the public check page
- *   (views/mandate-check.js). One place says a state, a limit and the facts of a mandate, so the owner
+ *   (views/mandate-record.js, on the signed-record page views/attestation-open.js). One place says a state, a limit and the facts of a mandate, so the owner
  *   reads before signing exactly what the counterparty reads after.
  * @structure STATE_TONE · stateWord · limitWords · untilDate · permWord · mandateRows
  * @usage html`<${Facts} rows=${mandateRows(mandate)} />`

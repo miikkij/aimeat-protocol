@@ -12,11 +12,18 @@
  *   title. The sentences are in the page's language, which the reader chooses in the top bar; the
  *   figures are the same in each. The page prints as it stands.
  *
+ *   AN AGENT MANDATE is shown as its check (./mandate-record.js): whether it is in force now. This is
+ *   the one page for a record this node signed: the mandate's own address /v1/mandates/<id> opens it
+ *   too, and /v1/attestation-open?id=<mandate> reads the same check, because GET /v1/attestations/:id
+ *   sends a mandate on to it (with the presentation `p` when the address carries one).
+ *
  *   ANY OTHER SIGNED RECORD is shown with its kind, who signed it, when, the state of the signatures
  *   and its content as it was signed.
  * @structure AttestationOpenPage()
- * @usage '/v1/attestation-open': () => import('/views/attestation-open.js') in spa.html
+ * @usage '/v1/attestation-open' and /v1/mandates/<id> → () => import('/views/attestation-open.js') in spa.html
  * @version-history
+ *   v1.1.0 — 2026-12-06 — One page for every signed record: the mandate check (views/mandate-check.js,
+ *     removed) is shown here, at both addresses.
  *   v1.0.0 — 2026-12-05 — Initial (NextGen 2026-12 feature 2, the privacy proof).
  */
 import { h } from 'preact';
@@ -34,13 +41,14 @@ import { Facts } from '/components/Facts.js';
 import { Mark, Code } from '/components/Mark.js';
 import { Action, Actions } from '/components/Action.js';
 import { proofDocumentView } from './proof-document.js';
+import { parseMandatePath, readMandate, MandateRecord, mandateStateWords } from './mandate-record.js';
 
 const html = htm.bind(h);
 const a = (key, vars) => t('attestationOpen.' + key, vars);
 
 /** The record as data: the same address a program reads, in the language asked. */
-async function readRecord(id, lang) {
-  const res = await fetch(`/v1/attestations/${encodeURIComponent(id)}?lang=${encodeURIComponent(lang)}`, { headers: { Accept: 'application/json' } });
+async function readRecord(id, lang, token) {
+  const res = await fetch(`/v1/attestations/${encodeURIComponent(id)}?lang=${encodeURIComponent(lang)}${token ? `&p=${encodeURIComponent(token)}` : ''}`, { headers: { Accept: 'application/json' } });
   let json = null;
   try { json = await res.json(); } catch (err) { swallowed('attestation-open: answer', err); }
   if (!res.ok) { const e = new Error(json?.error?.message || `HTTP ${res.status}`); e.status = res.status; throw e; }
@@ -54,7 +62,11 @@ function stateMark(att, verified) {
 }
 
 export default function AttestationOpenPage() {
-  const id = new URLSearchParams(window.location.search).get('id') || '';
+  const params = new URLSearchParams(window.location.search);
+  // A mandate's own address (/v1/mandates/<id>) is this page too; every other record is /v1/attestation-open?id=.
+  const mandateId = parseMandatePath(window.location.pathname);
+  const id = mandateId || params.get('id') || '';
+  const token = params.get('p') || '';
   // The page's own language, chosen in the top bar: the sentences are read again when it changes.
   const lang = getLocale();
   const [state, setState] = useState({ status: 'loading', data: null });
@@ -62,18 +74,23 @@ export default function AttestationOpenPage() {
   useEffect(() => {
     if (!id) { setState({ status: 'missing', data: null }); return undefined; }
     let gone = false;
-    readRecord(id, lang)
-      .then((data) => { if (!gone) setState(data?.attestation ? { status: 'ready', data } : { status: 'missing', data: null }); })
+    // GET /v1/attestations/:id sends a mandate on to its own check, so either read may answer one.
+    (mandateId ? readMandate(id, token) : readRecord(id, lang, token))
+      .then((data) => { if (!gone) setState(data?.attestation || data?.mandate ? { status: 'ready', data } : { status: 'missing', data: null }); })
       .catch((e) => { if (!gone) setState({ status: e.status === 404 ? 'missing' : 'failed', data: null }); });
     return () => { gone = true; };
-  }, [id, lang]);
+  }, [id, lang, token, mandateId]);
 
-  if (state.status === 'loading') return html`<${AskPage} message=${a('loading')} />`;
+  const words = mandateId ? mandateStateWords() : { loading: a('loading'), missingTitle: a('missingTitle'), missing: a('missing'), failed: a('failed') };
+  if (state.status === 'loading') return html`<${AskPage} message=${words.loading} />`;
   if (state.status !== 'ready') {
-    return html`<${AskPage} title=${a('missingTitle')}>
-      <${Note} kind="lead">${state.status === 'failed' ? a('failed') : a('missing')}<//>
+    return html`<${AskPage} title=${words.missingTitle}>
+      <${Note} kind="lead">${state.status === 'failed' ? words.failed : words.missing}<//>
     <//>`;
   }
+
+  // A mandate's check carries `mandate`: whether it is in force now, which its signature alone cannot say.
+  if (state.data.mandate) return html`<${MandateRecord} view=${state.data} />`;
 
   const { attestation: att, verified, document: doc } = state.data;
   const doors = html`<${Actions}><${Action} small onClick=${() => window.print()}>${a('print')}<//><//>`;

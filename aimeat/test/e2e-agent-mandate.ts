@@ -132,6 +132,14 @@ try {
     // A presentation the node did not mint is answered as not valid, and is not counted.
     const forged = await call(`/v1/mandates/${encodeURIComponent(mandateId)}?p=forged.token.value`, null, { headers: { Accept: 'application/json' } });
     assert(forged.status === 200 && forged.body.data.presentation?.valid === false, `a forged presentation: ${short(forged.body.data?.presentation)}`);
+    // The signed-record address carries the presentation on to the check, so the one page shows it at either address.
+    const viaRecord = await rawGet(`/v1/attestations/${encodeURIComponent(mandateId)}${url.search}`, 'application/json');
+    assert(viaRecord.status === 302 && viaRecord.location === `/v1/mandates/${encodeURIComponent(mandateId)}${url.search}`, `carried on: ${viaRecord.location}`);
+    for (const page of [`/v1/mandates/${encodeURIComponent(mandateId)}${url.search}`, `/v1/attestation-open?id=${encodeURIComponent(mandateId)}`]) {
+      const shell = await rawGet(page, 'text/html');
+      assert(shell.status === 200 && /<html/i.test(shell.text), `${page}: the page: ${shell.status}`);
+      assert(/noindex/.test(shell.headers.get('x-robots-tag') ?? ''), `${page}: not for a search index: ${shell.headers.get('x-robots-tag')}`);
+    }
     const after = (((await call('/v1/mandates', alice.token)).body.data.mandates) as any[]).find(m => m.id === mandateId);
     assert(after.checked === 1, `the forged one is not counted: ${after.checked}`);
   });
@@ -156,9 +164,12 @@ try {
     expectRefusal(await call('/v1/mandates', alice.token, { body: { agent: shopper.gaii, what: WHAT, permissions: ['*'], valid_until: day(30) } }), 400, 'INVALID_INPUT');
     expectRefusal(await call('/v1/mandates', alice.token, { body: { agent: shopper.gaii, what: WHAT, valid_until: day(-2) } }), 422, 'VALIDITY_IN_PAST');
     expectRefusal(await call('/v1/mandates', alice.token, { body: { agent: shopper.gaii, what: WHAT, valid_until: day(800) } }), 422, 'VALIDITY_TOO_LONG');
-    expectRefusal(await call('/v1/mandates', alice.token, { body: { agent: shopper.gaii, what: WHAT, valid_until: day(30), limit: { amount: -5 } } }), 400, 'INVALID_INPUT');
-    expectRefusal(await call('/v1/mandates', alice.token, { body: { agent: shopper.gaii, what: WHAT } }), 400, 'INVALID_INPUT');
-    expectRefusal(await call('/v1/mandates', alice.token, { body: { agent: shopper.gaii, what: 'x', valid_until: day(30) } }), 400, 'INVALID_INPUT');
+    // What the contract states (openapi.yaml) the body check refuses; what only the service knows, the service.
+    expectRefusal(await call('/v1/mandates', alice.token, { body: { agent: shopper.gaii, what: WHAT, valid_until: day(30), limit: { amount: -5 } } }), 400, 'VALIDATION_ERROR');
+    expectRefusal(await call('/v1/mandates', alice.token, { body: { agent: shopper.gaii, what: WHAT, valid_until: day(30), limit: { amount: 1.234 } } }), 400, 'INVALID_INPUT');
+    expectRefusal(await call('/v1/mandates', alice.token, { body: { agent: shopper.gaii, what: WHAT } }), 400, 'VALIDATION_ERROR');
+    expectRefusal(await call('/v1/mandates', alice.token, { body: { agent: shopper.gaii, what: 'x', valid_until: day(30) } }), 400, 'VALIDATION_ERROR');
+    expectRefusal(await call('/v1/mandates', alice.token, { body: { agent: shopper.gaii, what: WHAT, valid_until: 'next spring' } }), 400, 'INVALID_INPUT');
   });
 
   await test('10. alice cannot name another account\'s agent, and bob cannot name alice\'s', async () => {
