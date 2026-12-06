@@ -26,6 +26,8 @@
  * @structure PARTS · PERIODS · VisibilityTab (default) · the six parts as small functions
  * @usage Registered in views/profile.js as the `visibility` tab; menu entry in landing-page.cards.js.
  * @version-history
+ *   v1.4.1 — 2026-12-06 — The answer test is read on its own: a failed read shows its error in its own
+ *     section, and the report and the settings load as before.
  *   v1.4.0 — 2026-12-05 — Section "What AIs say about you" (vis-answers, visibility-answers.js): the
  *     answer test's result per service and per question, its switch with the price estimate, and the
  *     run-now action. It stands between the report and the settings.
@@ -219,6 +221,7 @@ export default function VisibilityTab() {
   const [fixing, setFixing] = useState('');
   // The answer test (section vis-answers): its state, estimate and results, and whether a run is in progress.
   const [answers, setAnswers] = useState(null);
+  const [answersError, setAnswersError] = useState('');
   const [asking, setAsking] = useState(false);
   // What the last run said, shown under the run-now action: a refusal, or the totals of the result.
   const [asked, setAsked] = useState({ error: '', message: '' });
@@ -229,17 +232,20 @@ export default function VisibilityTab() {
 
   const load = useCallback(async () => {
     setError('');
+    // The answer test is read on its own: when its read fails, its section says so and the rest of
+    // the page still loads.
+    apiGet('/v1/visibility/answer-test')
+      .then((at) => { setAnswers(at?.data ?? null); setAnswersError(''); })
+      .catch((err) => { swallowed('visibility-tab: answer test read failed', err); setAnswersError(err?.message || v('loadFailed')); });
     try {
-      const [r, b, s, bs, mine, at] = await Promise.all([
+      const [r, b, s, bs, mine] = await Promise.all([
         apiGet(`/v1/visibility/report?days=${days}`),
         apiGet(`/v1/visibility/behaviour?days=${Math.min(days, 56)}`),
         apiGet('/v1/visibility/settings'),
         apiGet('/v1/visibility/behaviour/settings'),
         // Every app of the owner, so one with no visits yet can be switched off before it has any.
         apiGet('/v1/apps?mine=1&limit=200'),
-        apiGet('/v1/visibility/answer-test'),
       ]);
-      setAnswers(at?.data ?? null);
       setReport(r?.data ?? null);
       setBehaviour(b?.data ?? null);
       setSettings(s?.data ?? null);
@@ -310,7 +316,7 @@ export default function VisibilityTab() {
     }
   };
 
-  const ready = report && behaviour && settings && bSettings && answers;
+  const ready = report && behaviour && settings && bSettings;
 
   // What needs the person, from what the page already read: the findings on AI agents and on the
   // apps (the two tabs carry the attention mark and the number), and an analytics tag that loads
@@ -386,10 +392,12 @@ export default function VisibilityTab() {
   // What AI services say about the owner's company (the answer test), in its own file.
   const answersSection = html`
     <${PageSection} key="vis-answers" id="vis-answers" num=${numOf['vis-answers']} title=${v('at.title')}>
-      ${ready ? html`<${AnswerTest} test=${answers} running=${asking} error=${asked.error} message=${asked.message}
+      ${answersError && !answers ? html`<${Note} kind="message" error>${answersError}<//>` : null}
+      ${answers ? html`<${AnswerTest} test=${answers} running=${asking} error=${asked.error} message=${asked.message}
         onSwitch=${(on) => save('settings', { answer_test: on })}
         onCompany=${(slug) => save('settings', { answer_test_company: slug })}
         onRun=${runAnswers} />` : null}
+      ${!answers && !answersError ? html`<${Note} kind="loading">${v('loading')}<//>` : null}
     <//>`;
 
   // The settings are changed seldom, so they are a row that says their state and opens in place.
