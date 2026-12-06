@@ -7,6 +7,8 @@
  *   checkout, and the memory/storage a listing lives in. Self-contained; the tool list mirrors
  *   MCP_SURFACES.commerce.
  * @version-history
+ *   2026-12-06 — The monthly answer test on aimeat_visibility_settings_set, and quotes and payment
+ *     reminders on aimeat_finance_invoice.
  *   2026-11-28 — aimeat_checkout_delete is named among the buying tools (secaudit2026nov26).
  *   2026-10-16 — aimeat_commerce_invoice_set is named among the selling tools.
  *   2026-10-16 — The invoice rail says when it is refused: an item delivered at once, unless the seller
@@ -89,7 +91,18 @@ moved. It cannot show what a person asked the AI; say so. Its \`agents\` section
 stop: their checkouts by stage with the error code of each failure, other people's agents' calls to
 the owner's tools by outcome, and one line per finding in \`agents.findings\`, which you can say to the
 owner in their language. \`aimeat_visibility_settings_set\` switches
-the counting off or on (scope signals:write); ask the owner first.
+the counting off or on (scope signals:write); ask the owner first. It also switches the monthly answer
+test on (\`answer_test: true\`, off by default): once a month the place asks AI answer services about the
+company (\`answer_test_company\`) and compares what they say with the company's public facts;
+\`answer_test_run: true\` runs it now. Every run spends the owner's AI balance, so ask first. The report's
+\`answer_test\` holds the latest result.
+
+**Quotes, invoices and reminders (scopes finance:read, finance:write).** \`aimeat_finance_invoice\` keeps the owner's sales
+invoices; with \`kind: "quote"\` it makes a quote, \`send\` mails the customer a link they accept through
+with no account, and \`to_invoice\` turns an accepted quote into an invoice draft. \`reminders\` lists
+overdue invoices, \`remind\` writes a reminder in the owner's tone and \`send_reminder\` sends it. A send
+by you answers \`waiting_for_owner\` until the owner allows their agents to send. The skill
+\`aimeat-quote-to-payment\` has the whole chain.
 
 **Sell through AI shopping agents (scope signals:write).** \`aimeat_visibility_feed\` — what the owner
 sells here (public offers, priced app tools, the products an app sells once, the items of a shop), in

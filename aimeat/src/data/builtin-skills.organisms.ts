@@ -13,6 +13,8 @@
  * @structure ORGANISMS_SKILL_ENTRY
  * @usage import { ORGANISMS_SKILL_ENTRY } from './builtin-skills.organisms.js';
  * @version-history
+ *   2026-12-06 — "When a member leaves": what a member wrote into the workspaces stays with the organism
+ *     at a departure, a removal or an erasure, and goes with the organism (services/workspace/place-held.ts).
  *   2026-12-05 — The organism's groups (aimeat_organism_group*, a directory group of the identity provider),
  *     a workspace's shared workflows, and that deleting a workspace or an organism removes them
  *     (services/workflow/team-teardown.ts).
@@ -141,6 +143,14 @@ it connects to this node and finds it with \`aimeat_discover { scope: "shared" }
   tell your person where it waits; after they approve, make the same call again. A change you make that
   lets AIs do more always waits for a person, so set the rules the way the person asks and never loosen
   them on your own.
+- **When a member leaves**: what they wrote into the organism's workspaces stays with the organism
+  when they leave, are removed or erase their account: the workspaces they made, the documents,
+  records and comments, and the files those records use. Their own member area and their access
+  requests go with them, and a record of their own that they only made visible to the organism stops
+  showing there. A member who made a workspace and left no longer holds a creator's rights to it, and
+  a request for access to such a workspace goes to the organism's owners and admins. What the
+  organism keeps this way is removed by an owner, an admin or the workspace's creator, and goes when
+  the organism is deleted.
 - **Inviting** another person happens with \`aimeat_organism_invite\` or by email
   (\`aimeat_organism_invite_email\`); the invited person accepts on their own page.
 - **Asking for access**: an app or a page can be opened to one organism's members only. A person it

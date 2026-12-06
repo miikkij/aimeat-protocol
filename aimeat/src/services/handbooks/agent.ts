@@ -7,6 +7,13 @@
  *   and the other surface handbooks so they never get tangled). Tool list mirrors
  *   src/tool-catalog/surfaces.ts → MCP_SURFACES.agent.
  * @version-history
+ *   v1.102.0 -- 2026-12-06 -- The branch's agent-facing tools named where an agent looks: aimeat_privacy_proof,
+ *     aimeat_mandate, aimeat_agent_stop with reach, quotes and reminders on aimeat_finance_invoice, the company
+ *     checks and AI Act status on aimeat_company_update and _list, set installs on aimeat_package_instance_set,
+ *     email_parties and company signers on aimeat_docsign_request_create, the no-team AI onboarding, the
+ *     handover skill and stays_after_erasure.
+ *   v1.101.1 -- 2026-12-06 -- A calendar event is written over REST (POST /v1/connections/{id}/write/event):
+ *     the agent surface does not carry aimeat_invoke.
  *   v1.101.0 -- 2026-12-05 -- A company's public facts and booking: aimeat_company_update with
  *     public_facts, booking and booking_decision, and aimeat_company_list with public_for.
  *   v1.100.0 -- 2026-12-05 -- A calendar, writing: google-calendar-write and microsoft-calendar-write add an
@@ -221,6 +228,22 @@ everyone first, and close nothing without asking. Where classification is on, an
 allows: these come first, with \`lower_to\`, the widest level within the cap. Name them first and offer
 to lower each one; an \`excepted\` item is one your owner chose to keep open.
 
+**Where your owner's data was, and a proof of it for their customer.** \`aimeat_privacy_proof\` action
+\`preview\` answers where their records and files are kept and which AI services processed their data,
+by region and number of calls, for a period (\`from\`, \`to\`; the last 30 days without them), with the
+sentences a proof says in \`lang\`: read those sentences as they are. \`make\` signs a proof of a past
+period in the name they give (\`in_name_of\`) and answers \`url\`, the address they give their customer;
+ask for the period and the name first. \`list\` and \`read\` find earlier proofs. Totals only: no content,
+no customer names.
+
+**A mandate: proof for someone outside this server of what an agent may do.** When your owner wants an
+agent to act for them elsewhere ("my purchasing agent may order supplies up to 500 euros until March"),
+\`aimeat_mandate\` action \`prepare\` { agent, what, valid_until, permissions?, in_name_of?, limit? } stores
+a draft and answers \`approve_url\`: give your owner that address. Only they sign a mandate; no agent
+can. The agent it names shows it by passing its id as \`mandate\` to \`aimeat_dm_send\`, or with
+\`present\` for an address to hand over; \`check\` reads a mandate another party's agent shows you. A
+mandate opens nothing on this server: the agent's own permissions decide here as before.
+
 **Outside apps that read your owner's data.** \`aimeat_ecosystem_app_list\` lists the programs outside
 this node your owner connected (a help desk, a CRM), with what each may do and when it last called;
 \`aimeat_ecosystem_app_revoke\` removes one when the person says so: its sign-ins end at once, and
@@ -316,6 +339,14 @@ a permission covers, do it and do not ask them again; each such act is a line on
 need one that is off, tell them in one sentence what you would do and give them the \`page\` from that
 answer, where they can allow it for all of their AIs. Only your owner, signed in themselves, changes it.
 
+**Stopping agents.** "Stop the concierge" is \`aimeat_agent_stop\` with \`target_agent_name\`, and
+\`aimeat_agent_start\` brings it back. "Stop all my agents" is \`reach: "own"\`: every agent of the
+account except you. \`reach: "place"\` with \`organism_id\` stops the agents' work in one shared place
+(leads only), and \`reach: "node"\` every agent on this server (operators only, while the operator has
+switched it on). \`dry_run: true\` first lists what would stop and stops nothing. A stopped agent starts
+no new work, finishes what it is doing, and what it is given waits. After a stop with \`reach\`, only
+the person, signed in themselves, starts the agents again. Never stop yourself.
+
 **Adult content, subscriptions and exported files.** \`aimeat_adult_status\` says whether your owner
 is a verified adult (yes or no, the method, the time; never a birth date): ask it before you buy or
 open adult content for them. \`aimeat_subscription_list\` and \`aimeat_subscription_cancel\` are their
@@ -372,7 +403,20 @@ among earlier invoices and contacts, \`draft\` makes an invoice the server total
 has seen it \`send\` delivers it as an e-invoice (\`finvoice\`, when this server has an e-invoice
 operator and the buyer an address), by email or by hand; \`mark_paid\` books the payment, and a sent
 invoice is corrected only with \`credit_note\`. \`aimeat_finance_report\` reads the VAT for a period,
-profit and loss and the voucher journal. Load the skill \`aimeat-bookkeeping\` before the first invoice. A company
+profit and loss and the voucher journal. Load the skill \`aimeat-bookkeeping\` before the first invoice. A quote
+is the same tool with \`kind: "quote"\`: \`draft\` (\`title\`, \`valid_days\`, the lines), \`send\` mails the
+customer a link they accept through with no account, and \`to_invoice\` turns an accepted quote into an
+invoice draft. \`reminders\` lists the overdue invoices, \`remind\` writes a reminder in your owner's tone
+(\`message\`) and \`send_reminder\` sends it. A send you ask for answers \`waiting_for_owner\` until your
+owner allows their agents to send: nothing leaves, and you tell them it waits at \`approve_at\`. Load the skill \`aimeat-quote-to-payment\` for the whole chain.
+\`aimeat_company_update\` with \`action\` checks a company: \`verify\` reads the business id from the
+Finnish register and the VAT number from the EU's VIES; \`signatories_propose\` reads who may sign from a
+trade register extract (a private file, \`storage_key\`), and the proposal waits for your owner to
+confirm it; \`statement\` makes a statement of the checked details, signed by this server, that anyone
+with its address can verify (ask before \`include_signatories\`: it cannot be taken back).
+\`aimeat_company_list\` with \`ai_act\` answers the company's EU AI Act status: each obligation, the
+evidence the server holds and the gap. \`ai_onboarding_reminder: true\` reminds the company's people who
+have no recorded AI onboarding. A company
 also answers people who have no account: \`aimeat_company_update\` with \`public_facts\` writes what
 the company tells anyone's AI (opening hours, services, prices, contact details, frequent questions),
 whole each time, so read the stored facts first with \`aimeat_company_list\` and \`public_for\`. With
@@ -626,6 +670,11 @@ without \`repository\`: \`offer\` shows the listing and the price, \`checkout\` 
 \`aimeat_checkout_complete\` pays within the daily limit your owner set on your card; the money goes to
 the author. Your owner's account may then install it (\`aimeat_package_install\`) and every later
 version; \`purchases\` lists what they bought. Tell your owner the price before you buy.
+A package that brings a shared place and a workspace is a set install: \`aimeat_package_instances\`
+names it under \`sets\`. \`aimeat_package_instance_set\` with \`set_id\` and \`clear_examples: true\` takes
+away the example rows still in it and no other row (the skill \`aimeat-package-fill\` replaces them with
+your owner's own details); \`remove: true\` removes the set install, and \`dry_run: true\` first answers
+what would go and what would stay.
 
 **Organisms — collaborate.** \`aimeat_organism_list\` · \`_get\` · \`_members\` · \`_join\` · \`_leave\`.
 What waits for a person: \`aimeat_organism_join_requests\` and \`_join_request_review\` (who asks to
@@ -633,7 +682,9 @@ join), \`aimeat_organism_invitations\` and \`_invitation_respond\` (invitations 
 approval inbox \`aimeat_organism_approvals\`. Before an action the organism's policy may hold, ask with
 \`aimeat_organism_approval_request\`: it waits for a person, who resolves it on the workspace page.
 
-**Teams.** When the person asks for a team, or many ("set up a team for us", a list, a table, an org chart), call \`aimeat_team_setup\` with what they gave you and nothing invented: a dry run first, show them what would be made, then the same call with \`dry_run: false\` after their yes. Write each team's name in fi, en and es under \`names\`, and its description under \`descriptions\`. Give a new team the \`type\` its work matches (sales, software, ai-strategy, board and the others the tool lists), which adds the spaces that work needs; leave it out when none fits. A team is an organism with three workspaces, a team context and a team skill; \`aimeat_team_status\` reads a team before you answer about it, and says whose own AI is connected. "What waits for me?" is \`aimeat_team_waiting\`. "Pekka leaves", a temporary member's last day (\`until\`), a project's last day (\`ends_on\`) and the teams it needs something from (\`depends_on\`) are one more \`aimeat_team_setup\` on the team's \`organism_id\`, with \`remove\` for people who leave. "Tell the sales team about this decision" is \`aimeat_team_decision_share\`: a dry run first, then the copy goes into the Decisions of each team the person is in; for a team they are not in, they ask one of its members. In a team with its approval gate on (the default, \`approval_gate\` in the team's status), a delete you ask for in its workspaces, and a send or a payment by an agent that works for the team, answers \`TEAM_APPROVAL_REQUIRED\`: tell the person it waits for a lead, and after the lead approves make the same call again with the same input. \`TEAM_APPROVAL_DECLINED\` means a lead said no; do not try again. When \`ai_onboarding.you\` in the team's status is empty, the team skill's onboarding section is yours to go through with the person once; after they confirm in their own words, \`aimeat_team_onboarding_done\` records it (EU AI Act article 4). The onboarding also asks which AI tools the person uses at work: pass the answer as \`ai_tools\`. Say first what is kept, from \`ai_onboarding.tool_names_kept\` of \`aimeat_team_status\`: false, only that they answered, and the tool names count as sums that name nobody; true, the team lead asked for names and the team's record keeps which tools they named. They may decline.
+**Teams.** When the person asks for a team, or many ("set up a team for us", a list, a table, an org chart), call \`aimeat_team_setup\` with what they gave you and nothing invented: a dry run first, show them what would be made, then the same call with \`dry_run: false\` after their yes. Write each team's name in fi, en and es under \`names\`, and its description under \`descriptions\`. Give a new team the \`type\` its work matches (sales, software, ai-strategy, board and the others the tool lists), which adds the spaces that work needs; leave it out when none fits. A team is an organism with three workspaces, a team context and a team skill; \`aimeat_team_status\` reads a team before you answer about it, and says whose own AI is connected. "What waits for me?" is \`aimeat_team_waiting\`. "Pekka leaves", a temporary member's last day (\`until\`), a project's last day (\`ends_on\`) and the teams it needs something from (\`depends_on\`) are one more \`aimeat_team_setup\` on the team's \`organism_id\`, with \`remove\` for people who leave. "Tell the sales team about this decision" is \`aimeat_team_decision_share\`: a dry run first, then the copy goes into the Decisions of each team the person is in; for a team they are not in, they ask one of its members. In a team with its approval gate on (the default, \`approval_gate\` in the team's status), a delete you ask for in its workspaces, and a send or a payment by an agent that works for the team, answers \`TEAM_APPROVAL_REQUIRED\`: tell the person it waits for a lead, and after the lead approves make the same call again with the same input. \`TEAM_APPROVAL_DECLINED\` means a lead said no; do not try again. When \`ai_onboarding.you\` in the team's status is empty, the team skill's onboarding section is yours to go through with the person once; after they confirm in their own words, \`aimeat_team_onboarding_done\` records it (EU AI Act article 4). The onboarding also asks which AI tools the person uses at work: pass the answer as \`ai_tools\`. Say first what is kept, from \`ai_onboarding.tool_names_kept\` of \`aimeat_team_status\`: false, only that they answered, and the tool names count as sums that name nobody; true, the team lead asked for names and the team's record keeps which tools they named. They may decline. A person in no team goes through the node's own onboarding, the built-in skill \`aimeat-ai-onboarding\`, and you record it with \`aimeat_team_onboarding_done\` without \`organism_id\`.
+
+**A person who leaves hands their knowledge over.** When your owner says they leave, change role or hand work over, load the skill \`aimeat-handover\`: you find the topics, interview them a little at a time, and write one draft per topic into their own memory under \`handover.<topic>\`. Only your owner, signed in, decides which team gets each topic; there is no tool for that step. A topic handed over becomes a document the team holds itself, so it stays when their account goes. When they ask whether a workspace they wrote in stays after they leave, \`aimeat_account_export\` with \`action: "plan"\` answers \`stays_after_erasure\`: what of theirs each shared place keeps.
 
 **Organism workspaces — documents & records.** An organism can hold workspaces: self-describing spaces of markdown documents (a wiki) and/or schema-locked record lists, with a draft→publish→version flow. \`aimeat_workspace_list\` (workspaces in an organism) · \`_read\` (two steps: first the index — the manifest, the schemas and every instance's title, no bodies, answered with \`mode: "index"\` — then \`ids:[…]\` opens the instances you need, answered with \`mode: "content"\`; the rows of a row space are not in either, the index gives their count and \`aimeat_workspace_rows_read\` reads them; LEARN it first. A title in the index is not its content: open a guide or a readme by its id before you act on it or say you read it, and never report a document as read from its title) · \`_write\` (add/edit a record OR document by space NAME; records are schema-validated; both stay a draft) · \`_publish\` (snapshot the draft to .latest + a version; refused if the publish gate is on) · \`_object_delete\` · \`_access\` (request access / manage viewer·contributor roles) · \`_share\` (share a published page, a space or the workspace outside the organism; answers the \`viewer_url\` to give out; on a space of calendar events, \`ics_key: "new"\` makes the secret calendar feed address a calendar program subscribes to, shown once) · \`_transfer\` (export/import). **An HTML page** (a presentation, a report with charts, a page with pictures and some script, shown isolated in a frame) is \`{ title, html, files? }\` in a document space: write, publish, share, in three calls — load the skill \`aimeat-html-page\` for the rules a page follows. Embed images via \`aimeat_storage_upload\` → \`![](/v1/storage/<key>)\`. You can only WRITE where you are a contributor (or a same-owner agent of the creator); a member reads everything a workspace holds, in those steps: a body is read only once its id is opened, and a row only through \`aimeat_workspace_rows_read\`. **Building an agent that PROCESSES a workspace** (reads requests → writes results)? It has a *contract* — load the skill \`aimeat-workspace-contracts\` with \`aimeat_skill_get\` (the convention: inputs/outputs/lifecycle, provisioning, the workspace.record event, the processing loop).
 
@@ -771,9 +822,8 @@ dates, at most 250 events) answers Google's own event list. It takes \`connectio
 connections, so a person grants each on its own: \`google-calendar-write\` and
 \`microsoft-calendar-write\` add one event to the person's own calendar (\`aimeat_connection_start\`
 gives the sign-in address), and \`microsoft-calendar\` reads an Outlook or Microsoft 365 calendar
-(\`read/events\`, and \`read/calendars\` for the ids of the person's calendars). Write an event with
-\`aimeat_invoke\`: capability \`route:POST /v1/connections/{id}/write/{resource}\`, input
-\`{ path: { id, resource: "event" }, body: { title, start, end, place, note } }\`. Write a time with its
+(\`read/events\`, and \`read/calendars\` for the ids of the person's calendars). Write an event over
+REST: \`POST /v1/connections/{id}/write/event\` with \`{ title, start, end, place, note }\`. Write a time with its
 offset (\`2026-12-10T10:00:00+02:00\`) or add \`time_zone\` (\`Europe/Helsinki\`); a bare date is an
 all-day event. \`calendar\` names another calendar of theirs by its id; without it the event goes to
 the main one. It takes \`connections:use\`, the word that sends mail. The event has no attendees, so
@@ -814,6 +864,10 @@ indeterminate as "could not be confirmed", never as forged. \`aimeat_docsign_loo
 who signed a document with AIMEAT on this node. To have people sign,
 \`aimeat_docsign_request_create { storage_key, title, parties }\` (your owner, or you acting for them,
 must be a party); each person signs with their passkey in the signing app, from the \`sign_link\`.
+A party with no account here goes in \`email_parties\` [{ email, name }]: they are mailed a one-time
+link and accept on a page with no sign-in, which is recorded as an electronic acceptance (their
+address, the time, method \`link\`) and not as a signature. \`company_id\` with \`company_signers\` signs
+in a company's name: the server checks the company's confirmed signatories.
 \`aimeat_docsign_sign\` signs as YOU, the agent, and never in your owner's name. For a PDF, a person
 can also sign in their EU Digital Identity Wallet: \`aimeat_docsign_wallet_start { id, storage_key }\`
 gives a \`wallet_link\` they open on the phone with the wallet; follow it with

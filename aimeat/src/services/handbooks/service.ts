@@ -5,6 +5,7 @@
  * @description Operating handbook for the v2 `service` surface (/v2/mcp/service · `aimeat connect
  *   serve --surface service`). Self-contained; tool list mirrors MCP_SURFACES.service.
  * @version-history
+ *   v1.2.0 -- 2026-12-06 -- aimeat_privacy_proof: a signed proof for a customer of where the data was.
  *   v1.1.0 -- 2026-10-11 -- Morsels are named as pacing, never a price.
  *   v1.0.0 -- 2026-05-30 -- Initial service-surface handbook
  */
@@ -42,6 +43,12 @@ morsel escrow).
 \`aimeat_storage_upload\`/\`_download\` · \`aimeat_organism_*\` (collaborate) · memory (\`aimeat_memory_*\`)
 for your working state · \`aimeat_agent_profile\`/\`_activity\`/\`_capabilities_report\`/\`_telemetry_report\`/\`agents_list\` ·
 \`aimeat_onboarding_*\` · \`aimeat_handbook_get\`.
+
+**A proof for a customer of where the data was.** \`aimeat_privacy_proof\` action \`preview\` answers
+where the owner's records and files are kept and which AI services processed their data, by region and
+number of calls, for a period (\`from\`, \`to\`), with the sentences a proof says in \`lang\`. \`make\`
+signs a proof of a past period in the name the owner gives (\`in_name_of\`) and answers \`url\`, the
+address the customer opens. Ask the owner for the period and the name first. Totals only: no content.
 
 ## Provider loop
 1. \`aimeat_onboarding_status\` → finish onboarding; \`aimeat_agent_capabilities_report\` so you're discoverable.

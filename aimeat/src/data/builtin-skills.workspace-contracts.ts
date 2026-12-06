@@ -30,6 +30,9 @@
  * @structure WORKSPACE_CONTRACTS_SKILL_ENTRY
  * @usage import { WORKSPACE_CONTRACTS_SKILL_ENTRY } from './builtin-skills.workspace-contracts.js';
  * @version-history
+ *   v1.1.9 — 2026-12-06 — Section 5: a lead's stop of the agents' work in one place wakes no agent there and
+ *     refuses an agent's write with 409 PLACE_AGENTS_STOPPED (services/connect-tunnel/push.ts placeStopOf,
+ *     services/organism/namespace-access.ts).
  *   v1.1.8 — 2026-12-05 — Section 4: the workspace's two workflow spaces (`workflow`, whose generic publish,
  *     delete and reopen answer 409 WORKFLOW_SPACE, and `workflow-run`), and a deleted workspace removes its
  *     workflows (services/workspace/workflow-space.ts, services/workflow/team-teardown.ts).
@@ -208,6 +211,11 @@ something arrived, so read each queue after it wakes you.
 - The connector keeps the list and subscribes again after every reconnect. The node checks read
   access on every event: when the access is taken away, the events stop at once.
 - A stopped agent is not woken. When it is started again, it reads its spaces once.
+- A lead of the organism (its creator or an admin) can stop the agents' work in that one place
+  (\`aimeat_agent_stop\` with \`reach: "place"\`). While that holds, a record published there wakes no
+  agent, and an agent's write there is refused with 409 \`PLACE_AGENTS_STOPPED\`, whose details give
+  \`stopped_at\` and, for a drill, \`until\`. Stop the work for that workspace and tell your owner;
+  your work in other places goes on. A lead starts it again, signed in, or a drill ends by itself.
 
 A timer belongs in two places only: one read of the spaces when the agent starts, to catch up on
 what happened while it was away, and one slow reconciliation pass. For "what changed",

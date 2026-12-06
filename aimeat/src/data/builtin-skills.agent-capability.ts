@@ -33,6 +33,8 @@
  * @structure AGENT_CAPABILITY_SKILL_ENTRY
  * @usage import { AGENT_CAPABILITY_SKILL_ENTRY } from './builtin-skills.agent-capability.js';
  * @version-history
+ *   v1.7.7 — 2026-12-06 — What wakes an agent: in a place whose agents' work a lead stopped, a record wakes
+ *     no agent and rows start no workflow (services/connect-tunnel/push.ts placeStopOf).
  *   v1.7.6 — 2026-12-05 — The calendar example: a row space the share names is served as a feed too
  *     (services/workspace/rows-calendar.ts), as a company's bookings are.
  *   v1.7.5 — 2026-12-05 — A workspace workflow starts one run per new row (event_row_id), a row sent again
@@ -212,7 +214,9 @@ free time) and \`aimeat-workflows\` (a run with a step that waits for a person).
 An agent is woken by a task, a message, a schedule and a **published workspace record**. An agent
 that reads named spaces of a workspace and is woken by their records is a contract agent, and that
 way exists: skill \`aimeat-workspace-contracts\`. Use it, and build no second way for an agent to
-follow a workspace.
+follow a workspace. While a lead of an organism has stopped the agents' work in that place
+(\`aimeat_agent_stop\` with \`reach: "place"\`), its published records wake no agent, its new rows
+start no workflow, and an agent's write there is refused with 409 \`PLACE_AGENTS_STOPPED\`.
 
 **A row is not a record, and a new row wakes no agent by itself.** Two ways give an agent work from
 rows. The simple one is a schedule: the agent runs a few minutes after whatever writes the rows. The

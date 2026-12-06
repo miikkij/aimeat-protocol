@@ -29,6 +29,8 @@
  * @structure BOOKKEEPING_SKILL_ENTRY
  * @usage import { BOOKKEEPING_SKILL_ENTRY } from './builtin-skills.bookkeeping.js';
  * @version-history
+ *   2026-12-06 — A send by an agent waits for the owner (waiting_for_owner, GET /v1/finance/settings), mailing an
+ *     invoice over REST, a company's own e-invoice account, and quotes and reminders on aimeat_finance_invoice.
  *   2026-12-05 — Invoices and the reports are reached with aimeat_finance_invoice and aimeat_finance_report:
  *     the opening section and sections 1, 2 and 4 name the tools, the buyer found by name, the Peppol
  *     id, what `delivery` says, and that an e-invoice that cannot be delivered stays a draft
@@ -76,7 +78,10 @@ exports are files any bookkeeping program reads.
 
 - **Invoices are a tool: \`aimeat_finance_invoice\`.** Its actions are \`buyers\`, \`draft\`, \`update\`,
   \`delete\`, \`send\`, \`deliver\`, \`delivery_status\`, \`mark_paid\`, \`credit_note\`, \`list\` and \`get\`.
-  Reading needs \`finance:read\`, everything else \`finance:write\`.
+  Reading needs \`finance:read\`, everything else \`finance:write\`. The same tool carries quotes
+  (\`kind: "quote"\` and \`to_invoice\`) and payment reminders (\`reminders\`, \`remind\`,
+  \`send_reminder\`); sending a quote or a reminder needs \`outbound:send\` as well. The skill
+  \`aimeat-quote-to-payment\` takes a sale through those steps.
 - **The reports are a tool: \`aimeat_finance_report\`** (\`finance:read\`): \`vat\`, \`pnl\`, \`vouchers\`,
   \`voucher\` and \`vat_codes\`.
 - **Still REST only**, under \`/v1/finance/\`: booking a receipt voucher, reversing a voucher, fiscal
@@ -101,6 +106,13 @@ company \`0216:\` and its OVT code, e.g. \`0216:003712345671\`). \`aimeat_compan
 \`aimeat_company_list\` lists them. An invoice drafted with \`company_id\` takes the seller's details
 from that record; a \`seller\` block in the draft wins over it. Write only details the person stated:
 these are printed on every invoice.
+
+**A company's own e-invoice account.** By default every company's e-invoices go out through the
+server's account at the e-invoice operator. With Maventa a company can send from its own account:
+\`PUT /v1/companies/{id}/einvoice-account\` with \`account_id\` and \`key\` (REST only; the key is stored
+encrypted and no read returns it), \`GET\` to read it and \`DELETE\` to remove it. The answer's
+\`sends_from\` says which account this company's e-invoices go out from now: \`company\`, \`node\` or
+\`none\`, and \`own_account_possible\` whether this server allows one.
 
 ## 2. An invoice, from draft to paid
 
@@ -129,13 +141,21 @@ All of this is \`aimeat_finance_invoice\`; the action is named at each step.
      When the operator refuses a submission the invoice is already sent: \`deliver\` submits it
      again, and \`delivery_status\` asks the operator how the delivery went.
    - \`email\`: records the method; the mail itself is sent with \`aimeat_mail_send\` and the
-     \`invoice_id\` (needs \`outbound:send\`), which attaches the PDF and the e-invoice file.
+     \`invoice_id\` (needs \`outbound:send\`), which attaches the PDF and the e-invoice file. Over REST,
+     \`POST /v1/finance/invoices/{id}/mail\` (\`finance:write\` and \`outbound:send\`) mails a numbered
+     invoice to the buyer's email address with both files, as the company it was made as.
    - \`manual\`: the person delivers it themselves (\`GET /v1/finance/invoices/{id}/pdf\` is the PDF).
    Sending gives the invoice its number and payment reference (\`reference_style\`: \`fi\`, the
    default, or \`rf\` for the international form), takes the VAT rates valid on the invoice date, and
    fixes the due date from the payment terms. A sent invoice never changes.
    Only when the person asked to send without looking first: \`draft\` with \`send_now: true\` and
    \`delivery_method\` does both in one call.
+   **A send by you waits for the person** unless they allowed their agents to send: the answer then
+   has \`waiting_for_owner\` (over REST, 202 with \`sent: false\`), nothing was sent and the invoice
+   stays a draft. The person was told; say that it waits for them on the Profit & loss page under
+   Invoices (\`/v1/profile?tab=pnl#pnl-invoices\`), where they send or decline it.
+   \`GET /v1/finance/settings\` says whether agents may send (\`agent_may_send\`), and only the person,
+   signed in themselves, changes it.
 5. **Paid:** action \`mark_paid\` (optionally \`paid_at\`). It books the income voucher, and a second
    call changes nothing. When the person takes payment with their own Stripe account and the payment
    includes the invoice's reference, the node marks it paid by itself.
@@ -144,7 +164,9 @@ All of this is \`aimeat_finance_invoice\`; the action is named at each step.
 
 Action \`list\` answers one line per invoice (filters \`status\`, \`type\`, \`from\`, \`to\`,
 \`company_id\`); \`get\` answers one in full. An unpaid invoice past its due date reads \`overdue\`: say
-those first when the person asks how things stand.
+those first when the person asks how things stand. Action \`reminders\` lists the overdue invoices
+with the payment reminder the node proposed once an invoice was late enough; the skill \`aimeat-quote-to-payment\` says how
+one is written and sent.
 
 An agent with an HTTP client reaches the same operations under \`/v1/finance/invoices\` and
 \`GET /v1/finance/buyers\`.

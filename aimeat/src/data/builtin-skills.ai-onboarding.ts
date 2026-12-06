@@ -16,6 +16,8 @@
  * @structure AI_ONBOARDING_SKILL_ENTRY
  * @usage import { AI_ONBOARDING_SKILL_ENTRY } from './builtin-skills.ai-onboarding.js';
  * @version-history
+ *   v1.0.1 — 2026-12-06 — The team branch asks `ai_tools` after saying what tool_names_kept means; the record
+ *     takes organism:write also without organism_id (routes/organisms/teams.ts POST /v1/ai-onboarding).
  *   v1.0.0 — 2026-12-05 — Initial (wish-ai-act-tila-yhdell-sivulla-velvoitteet-todisteet-ja-puutteet).
  */
 import type { BuiltinSkill } from './builtin-skills.js';
@@ -46,7 +48,10 @@ compliant with anything. It is a record that the person went through these point
 
 - The person is in a team (\`aimeat_team_status\` lists it, and \`ai_onboarding.you\` is empty): the
   team has its own guide. Load the team skill and go through its onboarding section; record it
-  with \`aimeat_team_onboarding_done { organism_id }\`.
+  with \`aimeat_team_onboarding_done { organism_id }\`. The team's onboarding also asks which AI
+  tools the person uses at work (\`ai_tools\`): before you ask, tell them from
+  \`ai_onboarding.tool_names_kept\` whether their team lead sees the names or only sums, and leave
+  \`ai_tools\` out when they decline.
 - The person is in no team: go through the six points below; record it with
   \`aimeat_team_onboarding_done\` and no \`organism_id\`.
 
@@ -76,7 +81,9 @@ can. Ask after each one whether it is clear.
 
 Ask whether they understood these points. When they say yes in their own words, call
 \`aimeat_team_onboarding_done\` (no \`organism_id\`). Never call it without their answer, and never
-for another person: the record is always the caller's own.
+for another person: the record is always the caller's own. The call takes the permission
+\`organism:write\`, also without \`organism_id\`. When the call is refused for it, tell the person
+that you need that permission to record it, and that they give it in your permissions.
 
 The answer says \`already: true\` when this version was recorded before. Tell the person in one
 sentence that it is recorded, and stop.

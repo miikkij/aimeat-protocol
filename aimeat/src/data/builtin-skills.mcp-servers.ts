@@ -23,6 +23,8 @@
  * @structure MCP_SERVERS_SKILL_ENTRY
  * @usage import { MCP_SERVERS_SKILL_ENTRY } from './builtin-skills.mcp-servers.js';
  * @version-history
+ *   2026-12-06 — Section 2: `mandate` on aimeat_mcp_call and `calls` on aimeat_mcp_list. Section 4: aimeat_mcp_attach `node`
+ *     (PERSON_REQUIRED while registry only) and `calls` on aimeat_mcp_registry_list. Section 5: CLASSIFICATION_BUSY and the mandate refusals.
  *   2026-12-05 — Section 5: CLASSIFIED (the classification check of a call's arguments,
  *     classification/mcp-egress.ts) and REGISTRY_ONLY (mcp.remote_registry_only). Section 1: an attach
  *     is refused while the node takes only its operator's servers.
@@ -123,7 +125,14 @@ kept the token and did not send it, and one more sign-in repairs the server.
   asks the server again.
 - \`aimeat_mcp_call\` with \`server\`, \`tool\` and \`arguments\`: one call. Treat every call as a write
   that cannot be undone unless you know the tool reads only: the node cannot tell what the remote server
-  does with it.
+  does with it. With \`mandate\` (the id of a mandate the owner signed for you, \`aimeat_mandate\`) the
+  call also carries the address where the far side checks what you may do in the owner's name; a
+  mandate that names another agent or is not in force refuses the call before it is sent.
+- \`aimeat_mcp_list\` with \`calls: "all"\` (or \`"stopped"\` for only the calls this node did not send,
+  and \`limit\`, default 30): the person's own calls, newest first, with who called, the server and
+  tool, how each ended, why the node stopped one (the classification label and the rule, never the
+  content), and digests that show two calls carried the same content without showing it. Read it when
+  the person asks what their agents sent out, or why a call did not go.
 
 **Two ways the tools appear.** By default a server is a **gateway**: its tools are reached through
 \`aimeat_mcp_call\`. Set \`exposure: "flatten"\` with \`aimeat_mcp_update\` and each tool the session
@@ -163,8 +172,14 @@ The person in their own session, on their own server, needs no grant.
 
 - **Offered by the operator.** The node's operator attaches servers for the whole node and decides who
   may use them (everyone, or a named list) with \`aimeat_mcp_registry_set\`; \`aimeat_mcp_registry_list\`
-  shows them. Both need the operator's permission (\`operator:admin\`). A person can use such a server
-  but never change it. A per-call price can be recorded, but this node cannot take payment for a
+  shows them. Both need the operator's permission (\`operator:admin\`). The operator's agent adds a
+  server to that list with \`aimeat_mcp_attach\` \`node: true\` (not together with \`organism_id\`), and
+  nobody may use it until \`aimeat_mcp_registry_set\` gives it an availability. While the node takes
+  only the servers on its own list, adding one widens what every AI here may call, so an AI is refused
+  (\`PERSON_REQUIRED\`) and the operator adds it signed in themselves. \`aimeat_mcp_registry_list\` with
+  \`calls: true\` (and \`days\`, 1 to 90, default 7, and \`limit\`) adds what the node passed on and what
+  it stopped, for every account: counts, the reasons, and the newest calls, never their content. That
+  read is recorded. A person can use such a server but never change it. A per-call price can be recorded, but this node cannot take payment for a
   proxied call yet, so a priced server answers 402 \`PRICE_UNSUPPORTED\`: tell the person the operator
   can make it free. Servers that run as a local program (stdio) exist only when the operator turned
   them on in the node's configuration and named the allowed commands.
@@ -198,6 +213,8 @@ The person in their own session, on their own server, needs no grant.
 | needs a new sign-in | the OAuth sign-in expired or was withdrawn | \`aimeat_mcp_authorize\`, give the address to the person |
 | \`SIGN_IN_REQUIRED\` (403) | a shared server where each person signs in with their own account, and this person has not, or their sign-in stopped working | \`aimeat_mcp_authorize\`, give the address to that person |
 | \`CLASSIFIED\` (403) | the arguments you sent hold content the person's classification keeps on the node; the answer names the label and the detection rule, and nothing was sent | leave that content out and call again, or tell the person, who can make the call signed in themselves or raise what the agent may read; do not reword or encode the content to get it through |
+| \`CLASSIFICATION_BUSY\` (503) | the node could not read the classification policy or the agent's record, so it did not send the call | try once more later; then send it to the operator (\`support@operators\`) |
+| \`NOT_YOUR_MANDATE\` (403), \`MANDATE_NOT_IN_FORCE\` (409) | the \`mandate\` you passed names another agent, or was withdrawn, expired or narrowed; nothing was sent | call without it, or ask the owner for a new mandate |
 | \`REGISTRY_ONLY\` (403) | the node takes only the servers its operator offers, and this one was attached by the person or a group (\`aimeat_mcp_list\` says \`registry_only: true\`) | use a server the operator offers, or tell the person: the operator can add this one to the node's list |
 | 502 | the remote server failed or did not answer in time | retry once later; then tell the person which server |
 | 503 \`NO_ENCRYPTION_KEY\`, \`PEER_UNKNOWN\`, \`PEER_NOT_ROUTABLE\` | the node's configuration or the peering | send it to the operator (\`support@operators\`) |

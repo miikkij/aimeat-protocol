@@ -6,6 +6,8 @@
  *   list mirrors MCP_SURFACES.admin. Operator/owner governance — the operator tools are offered only
  *   to an operator's agent holding the operator:admin permission, and ask again at call time.
  * @version-history
+ *   v1.50.0 -- 2026-12-06 -- The AI Act status of the node (aimeat_compliance_report section ai_act) and the
+ *     approvals export narrowed to one organism (organism_id).
  *   v1.49.0 -- 2026-12-05 -- The organisation's identity provider decides MCP access: the mcp_ fields of
  *     aimeat_admin_sso_update and the setting only the operator in person switches on.
  *   v1.48.0 -- 2026-12-05 -- The approvals export of the whole node: aimeat_compliance_report with approvals_export.
@@ -425,9 +427,15 @@ with \`aimeat_kyc_customer\` (the customer cards, screened against the EU and UN
 made in person on the card: a sanctions hit, a high-risk customer's approval and the settings wait
 for a person in Settings & Controls.
 
+**The AI Act status of the whole node (operator).** \`aimeat_compliance_report\` with \`scope: "node"\`
+and \`section: "ai_act"\` answers that one section: a row per obligation of the EU AI Act with its
+article, the evidence the node holds, the gap and where the gap is fixed. Read the gaps to the operator
+in plain words; a row with evidence and no gap needs nothing from them.
+
 **The approvals export of the whole node (operator).** When an auditor asks where people approved or
 declined what AI did on this node, \`aimeat_compliance_report\` with \`approvals_export: "start"\` queues
 one ZIP of CSV files for every account and organism: who decided, when, the verdict and under which rule.
+\`organism_id\` narrows the export to one organism.
 The subject and the decider's note are left empty in this reach, because the operator reads who decided
 and not what it was about. \`from\` and \`to\` narrow the time; \`approvals_export: "status"\` says when it
 is ready and, when the row limit (quota.approvals_export_max_rows, default 10000) left older rows out,

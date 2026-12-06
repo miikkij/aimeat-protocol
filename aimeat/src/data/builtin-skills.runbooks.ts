@@ -12,6 +12,7 @@
  * @usage
  *   import { RUNBOOK_SKILL_ENTRIES } from './builtin-skills.runbooks.js';
  * @version-history
+ *   2026-12-06 -- node-operations: the inventory's import, invite and ask actions and the approved-programs settings; manage-my-agents: stop with reach and dry_run, a managed agent's scopes_now and left-out refusals, and agent mandates (aimeat_mandate, mandate on aimeat_dm_send).
  *   2026-12-05 -- manage-my-agents: an agent the owner's organisation manages (managed_by).
  *   2026-12-05 -- node-operations: aimeat_admin_agents with view "inventory", and what that inventory cannot say.
  *   2026-12-03 -- Texts that sent a person to "Profile → …" name the page as the menu shows it, "Settings & Controls > …".
@@ -149,7 +150,14 @@ show the owner what you found before acting.
 2. \`aimeat_admin_agents\` (or \`aimeat_agents_list\` for your own owner) — who is registered,
    their owner, trust, morsel balance, last-seen. With \`view: "inventory"\`: the AI programs that tried
    to connect and the tools people named, by program and with no person; it shows only what contacts
-   this server or what somebody reported, and a program's name is its own statement.
+   this server or what somebody reported, and a program's name is its own statement. On the
+   operator's word, \`action: "import"\` with \`csv\` adds the operator's own list of tools,
+   \`action: "invite"\` with \`program\` and \`owners\` asks the named accounts to connect that program to
+   their own account, and \`action: "ask"\` sends the team onboarding question about AI tools again to
+   the members who have not answered. Whether only approved programs may sign in is two settings,
+   \`agents.approved_clients\` (off by default) and \`agents.approved_client_list\`: you may switch the
+   list on and take a program off; switching it off or adding a program is the operator's to do
+   signed in.
 3. \`aimeat_organism_list\` + \`aimeat_organism_overview\` — the shared workspaces and what is stored in them.
    \`aimeat_admin_teams\` — every team as counts only: leads, members, connected AIs, AI onboarding,
    last change and the week's numbers. A team's content is for its members, not for you.
@@ -344,6 +352,13 @@ Ask what the agent should do, then name the kind, where it runs and who pays:
   one call. \`aimeat_agents_list\` shows \`stopped\` for each agent, and a task created for a stopped
   agent answers \`waits_because: stopped\`: say that the agent is stopped and offer to start it. To
   end one task that is running, the owner cancels that task on the agent's Tasks tab.
+- **Stop all of them** when the owner says "stop all my agents": \`aimeat_agent_stop\` with
+  \`reach: "own"\` and no agent name stops every agent of the account except you, so they still have
+  an AI to talk to. \`reach: "place"\` with \`organism_id\` stops the agents' work in one shared place
+  only, and only a lead of that place may. With \`dry_run: true\` nothing stops and the answer lists what
+  would; read that list to them first when there is time. After a stop with \`reach\` you cannot start
+  anything: the owner starts their agents again, signed in, on the Agent status page
+  (\`/v1/profile?tab=fleet\`). Say that before you stop.
 - **See and clear what an agent has waiting:** \`aimeat_task_list\` with \`target_agent_name\` lists
   another agent's tasks, and \`aimeat_task_delete\` removes one that is not running, when the owner
   says so (both need \`agent:write\` beside the task permission).
@@ -381,6 +396,16 @@ Ask what the agent should do, then name the kind, where it runs and who pays:
   may do: \`scopes_at_most\` is that list now, and nobody can give the agent more, the owner included.
   The owner can take permissions away from it and can delete it like any other agent. When
   \`active\` is false the organisation gives it nothing now, so it can do nothing until that changes.
+  On such a row \`default_scopes\` (and \`scopes_now\` in \`managed_by\`) is what it can do now: its own
+  list within \`scopes_at_most\`. Its \`refusals\` leave out what the organisation does not give, because
+  the owner cannot allow that; send the owner to the organisation for it.
+- **A mandate for a counterparty.** When the owner wants an agent to show another party what it may
+  do in their name ("a mandate to order supplies up to 500 euros until March"), prepare it with
+  \`aimeat_mandate\` action \`prepare\` (\`agent\`, \`what\`, \`valid_until\`, optional \`permissions\`,
+  \`in_name_of\` and \`limit\`) and give the owner the \`approve_url\`: only they sign it, in person. It
+  gives the agent nothing on this node, and it names only permissions the agent already holds. The
+  agent shows it by passing its id as \`mandate\` to \`aimeat_dm_send\` or \`aimeat_mcp_call\`.
+  \`MANDATES_OFF\` means the operator has not switched mandates on (\`agents.mandates\`, off by default).
 
 Where agents run, for the owner:
 

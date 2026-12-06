@@ -17,6 +17,8 @@
  * @structure PACKAGE_FILL_SKILL_ENTRY
  * @usage import { PACKAGE_FILL_SKILL_ENTRY } from './builtin-skills.package-fill.js';
  * @version-history
+ *   v1.0.1 — 2026-12-06 — The permissions: clear_examples takes packages:write, a removal that deletes rows, a
+ *     workspace or a place also organism:write and memory:purge (services/install/set-remove.ts DELETE_WORDS).
  *   v1.0.0 — 2026-12-05 — Initial.
  */
 /** The shape of a BuiltinSkill, named here rather than imported so this file closes no import cycle
@@ -99,7 +101,8 @@ One call per space:
   that is still exactly as the package wrote it, and no other row: a row the person wrote, and an
   example you wrote over, stay. It answers how many went and how many are left. Do not delete
   example rows one by one with \`aimeat_workspace_rows_delete\`: that tool removes any row for good,
-  so it takes a permission the person gives separately, and this call does not need it.
+  so it takes a permission the person gives separately (\`memory:purge\`), and this call does not
+  need it: it takes \`packages:write\`, as every change to an install does.
 - A list the person wants to keep as a model for now: write the other lists first, and leave
   \`clear_examples\` until they say the examples can go. It clears every list at once.
 - The field names and types are the schema's. \`SCHEMA_VALIDATION_FAILED\` names the row and the
@@ -135,7 +138,10 @@ open: a list left with examples, a detail they did not know. Leave ids and tool 
   are still examples, and a workspace or place that then holds nothing of theirs. Every row they
   wrote or changed stays, in the place, which is then theirs alone.
   \`aimeat_package_instance_set { set_id, remove: true, dry_run: true }\` says exactly what would go
-  and what would stay; read its \`removal.summary\` to the person before you remove anything.
+  and what would stay; read its \`removal.summary\` to the person before you remove anything. A
+  removal that deletes rows, a workspace or a place also needs \`organism:write\` and
+  \`memory:purge\`; without them nothing is removed and the answer says so, and the person grants
+  them or removes the install on the Packages page.
 - When a tool refuses, say what it said and what the person can do. Do not work around it.
 `,
 };

@@ -33,6 +33,7 @@
  * @usage
  *   import { CONVERSATION_SKILL_ENTRIES } from './builtin-skills.conversation.js';
  * @version-history
+ *   2026-12-06 -- aimeat-paying-for-the-ai: each call is recorded with its region, and aimeat_privacy_proof gives the totals; aimeat-mail-to-data: a booking goes to the calendar on google-calendar-write or microsoft-calendar-write.
  *   2026-12-02 -- aimeat-first-conversation: Claude needs Pro or a higher plan; a free account is no longer called enough (Solo walk C13).
  *   2026-11-30 -- aimeat-mail-to-data: Gmail listed with nodeConfigured false means the node's Google app does not offer it (AIMEAT_CONNECT_GOOGLE_SERVICES); the person's own Google app still connects.
  *   2026-11-15 -- Options, not roads: aimeat-paying-for-the-ai names option one and option two, aimeat-first-conversation names the claude.ai connector as the easiest way, and aimeat-welcome-pages asks "is this a page or an app?".
@@ -557,6 +558,12 @@ daily budget and allowance, under the agent's name, and the three steps above ar
 An ecosystem app the owner approved with ai:use is paid the same way: from the owner's account,
 under the owner's settings, and named \`eco:<name>\` in the owner's usage.
 
+**Every call is recorded with where it ran.** Each model call in the person's usage carries its
+region: an OpenRouter region (\`eu\`, \`us\` or \`any\`), \`local\` for a model on the person's own
+machine, or empty when the provider's address names none. When they ask where their data went,
+\`aimeat_privacy_proof\` with action \`preview\` gives the totals of a period, and \`make\` signs them as a
+proof for their customer.
+
 **Pictures and transcripts follow the same order with one difference.** The node's key pays for an
 image or a transcription only when the operator has named a node default model for it. Without one,
 step 2 does not exist for that operation: the person's own key (or their agent's) pays, and with no
@@ -778,6 +785,10 @@ Two things specific to mail:
   \`aimeat_mail_send\` — so if they ask for it, say that rather than that it cannot be done. Never
   combine the two into one request: reading somebody's mail and writing in their name are different
   consent, and neither implies the other.
+- **A booking found in the mail goes to the calendar on a connection of its own.**
+  \`google-calendar-write\` or \`microsoft-calendar-write\` adds one event to the person's own calendar
+  and cannot read, change or delete anything through this node. \`aimeat_connection_providers\` says
+  how an event is written.
 
 ## Say it in their words
 

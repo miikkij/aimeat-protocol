@@ -15,6 +15,8 @@
  * @structure HANDOVER_SKILL_ENTRY
  * @usage import { HANDOVER_SKILL_ENTRY } from './builtin-skills.handover.js';
  * @version-history
+ *   v1.0.1 — 2026-12-06 — The record: `place` names a shared place the person is an active member of, and a
+ *     topic with no draft is not handed over (services/handover/topics.ts NOT_ORGANISM_MEMBER, NO_DRAFT).
  *   v1.0.0 — 2026-12-05 — Initial (NextGen 2026-12, feature 18: handing knowledge over to a team).
  */
 import type { BuiltinSkill } from './builtin-skills.js';
@@ -139,8 +141,9 @@ was made in \`ai_provenance\` (\`level: "synthesized"\`, your own model id).
   read. Set \`draft\` only when the text is one you would let a colleague rely on.
 - To change a draft, read the record and write it back whole with \`expected_version\`, or send
   \`patch\` with only the fields that change.
-- \`place\` is the id from \`aimeat_organism_list\`. When the person has not said where a topic goes,
-  leave it out; the page asks them.
+- \`place\` is the id from \`aimeat_organism_list\`, of a shared place where the person is an active
+  member: a topic goes to no other. When the person has not said where a topic goes, leave it out;
+  the page asks them. A topic with no draft yet cannot be handed over.
 - Never write \`status: "handed_over"\` or a \`handedOver\` field. The node writes those when the person
   hands a topic over, and it ignores them when anyone else does.
 
