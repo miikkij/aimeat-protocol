@@ -30,6 +30,7 @@
  *   agentApproved(gaii, approvedBy, grantedScopes);     // where an approval is decided
  * @version-history
  *   v1.0.0 — 2026-12-05 — Initial (wish-agentit-n-kyviin-tunnistuspalveluun-ja-siemiin).
+ *   v1.0.1 — 2026-12-06 — A storage without one of the five methods boots: only the methods present are wrapped.
  */
 import type { Storage } from '../../storage/interface.js';
 import type { AgentRecord } from '../../storage/types/identity.js';
@@ -136,7 +137,12 @@ export function watchAgentLifecycle(storage: Storage): void {
     const target = storage as unknown as Record<string | symbol, unknown>;
     if (target[WATCHED]) return;
     target[WATCHED] = true;
-    const original = <K extends keyof Storage>(name: K): Storage[K] => (target[name as string] as AnyFn).bind(storage) as Storage[K];
+    // A storage without one of the methods (a reduced store a test or a tool boots with) keeps
+    // working: that method is left as it is and only the methods present are watched.
+    const original = <K extends keyof Storage>(name: K): Storage[K] | null => {
+        const fn = target[name as string];
+        return typeof fn === 'function' ? (fn as AnyFn).bind(storage) as Storage[K] : null;
+    };
     const readAgent = async (gaii: string): Promise<AgentRecord | null> => {
         try { return await storage.getAgent(gaii); } catch (err) {
             logger.warn('agent-lifecycle: the agent could not be read before a write', { gaii, error: String(err) });
@@ -145,14 +151,14 @@ export function watchAgentLifecycle(storage: Storage): void {
     };
 
     const createAgent = original('createAgent');
-    target.createAgent = async (agent: AgentRecord): Promise<AgentRecord> => {
+    if (createAgent) target.createAgent = async (agent: AgentRecord): Promise<AgentRecord> => {
         const made = await createAgent(agent);
         emit('created', made.gaii, createdFacts(made));
         return made;
     };
 
     const updateAgent = original('updateAgent');
-    target.updateAgent = async (gaii: string, updates: Partial<AgentRecord>): Promise<AgentRecord | null> => {
+    if (updateAgent) target.updateAgent = async (gaii: string, updates: Partial<AgentRecord>): Promise<AgentRecord | null> => {
         const watched = 'defaultScopes' in updates || 'stoppedAt' in updates;
         const before = watched ? await readAgent(gaii) : null;
         const after = await updateAgent(gaii, updates);
@@ -161,14 +167,14 @@ export function watchAgentLifecycle(storage: Storage): void {
     };
 
     const setAgentScopesIf = original('setAgentScopesIf');
-    target.setAgentScopesIf = async (gaii: string, expected: readonly string[], next: string[]): Promise<boolean> => {
+    if (setAgentScopesIf) target.setAgentScopesIf = async (gaii: string, expected: readonly string[], next: string[]): Promise<boolean> => {
         const written = await setAgentScopesIf(gaii, expected, next);
         if (written) emitScopeChange(gaii, expected, next);
         return written;
     };
 
     const deleteAgent = original('deleteAgent');
-    target.deleteAgent = async (gaii: string): Promise<boolean> => {
+    if (deleteAgent) target.deleteAgent = async (gaii: string): Promise<boolean> => {
         const deleted = await deleteAgent(gaii);
         if (deleted) emit('deleted', gaii);
         return deleted;
@@ -176,7 +182,7 @@ export function watchAgentLifecycle(storage: Storage): void {
 
     // An erased account takes its agents with it in the storage cascade, which calls no agent method.
     const deleteOwner = original('deleteOwner');
-    target.deleteOwner = async (...args: Parameters<Storage['deleteOwner']>): ReturnType<Storage['deleteOwner']> => {
+    if (deleteOwner) target.deleteOwner = async (...args: Parameters<Storage['deleteOwner']>): ReturnType<Storage['deleteOwner']> => {
         let agents: AgentRecord[] = [];
         try { agents = await storage.getAgentsByOwner(args[0]); } catch (err) {
             logger.warn('agent-lifecycle: the agents of an account could not be read before its erasure', { error: String(err) });
