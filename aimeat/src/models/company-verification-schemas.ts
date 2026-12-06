@@ -19,6 +19,8 @@
  *   CompanySignatories · CompanyVerificationFields
  * @usage import type { CompanyVerification } from '../models/company-verification-schemas.js';
  * @version-history
+ *   v1.1.0 — 2026-12-06 — CompanyVerification.disclosures and DisclosedSignatory: the names a statement
+ *     discloses are kept on the company, the signed statement holds their digests.
  *   v1.0.0 — 2026-12-05 — Initial (wish-yrityksen-lompakko-rekisteritarkistus-ja-nimenkirjoittajat).
  */
 
@@ -80,6 +82,22 @@ export interface CompanyVerification {
   vatId?: CompanyCheck;
   /** The newest statements, newest first, at most ten. */
   statements?: CompanyStatementRef[];
+  /**
+   * The signatories' names a statement made with `include_signatories` discloses, by statement id. The
+   * signed statement carries only a salted digest of each entry; the entries and their salts live here,
+   * on the company, so they go when the company is deleted and the statement keeps verifying.
+   */
+  disclosures?: Record<string, DisclosedSignatory[]>;
+}
+
+/** One signatory as a statement discloses it, with the salt its digest in the signed statement was made with. */
+export interface DisclosedSignatory {
+  name: string;
+  role: string | null;
+  rule: SignatoryRule;
+  extract_date: string | null;
+  confirmed_at: string;
+  salt: string;
 }
 
 /** `alone`: this person's signature is the company's. `together`: two such people sign together. */

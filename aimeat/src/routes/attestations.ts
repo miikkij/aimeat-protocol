@@ -11,6 +11,8 @@
  *   - GET  /v1/attestations/:id       public read + server-side signature verification
  *   - POST /v1/attestations/:id/sign  add the caller's signature (completes when all have signed)
  * @version-history
+ *   v1.5.0 — 2026-12-06 — A company statement answers `disclosure` beside the record: its signatories
+ *     while the company exists, after its deletion how many were checked.
  *   v1.4.1 — 2026-12-06 — A mandate's redirect carries the presentation `p` on, so the one signed-record
  *     page (views/attestation-open.js) opened at this address shows who showed the mandate.
  *   v1.4.0 — 2026-12-05 — GET /v1/attestations/:id sends a record of kind agent-mandate to its own
@@ -42,6 +44,7 @@ import { privacyProofRouter } from './privacy-proof.js';
 import { PRIVACY_PROOF_KIND, proofAddress, type ProofPayload } from '../services/privacy-proof/proof.js';
 import { proofDocument } from '../services/privacy-proof/words.js';
 import { MANDATE_KIND } from '../services/mandate/types.js';
+import { companyStatementDisclosure } from '../services/company-verification/statement.js';
 
 const CreateSchema = z.object({
   payload: z.unknown(),
@@ -109,7 +112,9 @@ export function attestationsRouter(config: AimeatConfig, storage: Storage): Rout
           signature: { verified, url: proofAddress(config, attestation.id) },
         })
         : undefined;
-      res.json(success(config.nodeId, { attestation, verified, ...(document ? { document } : {}) }));
+      // A company statement's signatories are disclosed beside the record while the company exists.
+      const disclosure = await companyStatementDisclosure(storage, attestation);
+      res.json(success(config.nodeId, { attestation, verified, ...(document ? { document } : {}), ...(disclosure ? { disclosure } : {}) }));
     } catch (err) {
       // A browser still gets the page, which says in words that the record was not found.
       if (asPage) { res.redirect(302, `/v1/attestation-open?id=${encodeURIComponent(id)}`); return; }

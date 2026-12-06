@@ -25,13 +25,18 @@
  *   account naming by an agent (403 PERSON_REQUIRED), an agent without company:write (403), another
  *   owner (404 on every route).
  * @version-history
+ *   v1.1.0 — 2026-12-06 — 12 and 14: a statement with its signatories signs their salted digests and
+ *     discloses the names beside it; after the company is deleted it still verifies and shows no name,
+ *     only that two signatories were checked.
  *   v1.0.1 — 2026-12-06 — A proposal with no storage_key is a 400 of either the contract or the route:
  *     the contract now describes the route and refuses it first (setup no longer matched production).
  *   v1.0.0 — 2026-12-06 — Initial (NextGen 2026-12 #17, wish-yrityksen-lompakko-rekisteritarkistus-ja-nimenkirjoittajat).
  */
 // Run: cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-company-verification
 import http from 'node:http';
+import { createHash } from 'node:crypto';
 import type { AddressInfo } from 'node:net';
+import { canonicalJson } from '../src/services/attestation.js';
 import { BASE, assert, expectRefusal, finish, test } from './helpers/harness.js';
 import { bootNode } from './helpers/boot-node.js';
 import { suitePort } from './helpers/free-port.js';
@@ -272,7 +277,18 @@ await test('12. a statement with nothing verified is refused; a verified company
   const s = r.body.data.statement;
   assert(s.payload.checks.length === 2 && s.payload.signing.confirmed_signatories === 2 && s.payload.signatories.length === 2, `payload ${JSON.stringify(s.payload).slice(0, 400)}`);
   const pub = await rest(`/v1/attestations/${s.id}`, null);
-  assert(pub.status === 200 && JSON.stringify(pub.body).includes(ESIMERKKI.businessId), `public verify ${show(pub)}`);
+  assert(pub.status === 200 && pub.body.data.verified === true && JSON.stringify(pub.body).includes(ESIMERKKI.businessId), `public verify ${show(pub)}`);
+  // The signed record holds a salted digest per signatory, not the names; the names are disclosed beside it.
+  const signed = pub.body.data.attestation.payload;
+  assert(!('signatories' in signed) && signed.signatories_disclosure?.digests?.length === 2, `the signed record ${JSON.stringify(signed).slice(0, 300)}`);
+  assert(!ROWS.some(row => JSON.stringify(signed).includes(row.name)), 'a name is inside the signed record');
+  const shown = pub.body.data.disclosure?.signatories as Body[] | null;
+  assert(shown?.length === 2 && shown.every(d => ROWS.some(row => row.name === d.name)), `the disclosure ${JSON.stringify(pub.body.data.disclosure)}`);
+  for (const d of shown) {
+    const entry = { name: d.name, role: d.role, rule: d.rule, extract_date: d.extract_date, confirmed_at: d.confirmed_at };
+    const digest = createHash('sha256').update(`${d.salt}\n${canonicalJson(entry)}`).digest('hex');
+    assert(signed.signatories_disclosure.digests.includes(digest), `a disclosed entry does not match its signed digest: ${d.name}`);
+  }
   const view = await rest(`/v1/companies/${mainId}/verification`, alice.token);
   assert(view.body.data.verification.statements[0]?.id === s.id, `statements ${JSON.stringify(view.body.data.verification.statements)}`);
 });
@@ -349,7 +365,11 @@ await test('14. deleting a verified company takes its checks and signatories; it
   assert(!(await storage.getCompanyVerification(mainId)), 'the checks and signatories of a deleted company are still stored');
   // A statement was given out to be verified later: it is a signed record that does not follow the company.
   const pub = await rest(`/v1/attestations/${s.id}`, null);
-  assert(pub.status === 200, `the statement after the delete ${show(pub)}`);
+  assert(pub.status === 200 && pub.body.data.verified === true, `the statement after the delete ${show(pub)}`);
+  // The signatories are people: after the delete their names are no longer shown, only that two were checked.
+  assert(!ROWS.some(row => JSON.stringify(pub.body).includes(row.name)), `a signatory's name is still public: ${JSON.stringify(pub.body.data.disclosure)}`);
+  const d = pub.body.data.disclosure;
+  assert(d && d.signatories === null && d.checked === 2 && /2 signatories/.test(d.note), `the disclosure after the delete ${JSON.stringify(d)}`);
 });
 
 await new Promise<void>((r) => node.server.close(() => r()));

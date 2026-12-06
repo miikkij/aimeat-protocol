@@ -39369,6 +39369,9 @@ paths:
         An agent mandate (kind `agent-mandate`) is sent to its own check, GET /v1/mandates/{id}, for a
         browser and a program alike, with the presentation `p` carried on: its signature still holds
         after a withdrawal, and only the check says whether it is in force.
+        A `company-statement` made with its signatories holds a salted digest of each one
+        (`payload.signatories_disclosure`); `disclosure.signatories` gives the entries and salts while
+        the company exists, and after the company is deleted `disclosure.checked` says how many were checked.
       tags: [Commerce]
       parameters:
         - name: id
