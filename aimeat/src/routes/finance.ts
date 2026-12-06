@@ -292,7 +292,7 @@ export function financeRouter(config: AimeatConfig, storage: Storage): Router {
       }
       const xml = buildFinvoiceXml(inv, { originalInvoiceNumber: originalNumber });
       res.setHeader('Content-Type', 'application/xml; charset=utf-8');
-      res.setHeader('Content-Disposition', `attachment; filename="finvoice-${inv.invoiceNumber}.xml"`);
+      res.setHeader('Content-Disposition', attachmentDisposition(`finvoice-${inv.invoiceNumber}.xml`));
       res.send(xml);
     } catch (e) {
       if (!sendErr(res, config, e)) throw e;

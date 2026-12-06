@@ -22,6 +22,8 @@
  *   - GET  /v1/compliance/lia/:id/document  one balancing test as a PDF, an Excel workbook or Markdown
  * @usage app.use(complianceDocsRouter(config, storage));   // server-bootstrap/routes-loader.ts
  * @version-history
+ *   v1.2.1 — 2026-12-06 — The document download is named through attachmentDisposition, so its Finnish
+ *     letters arrive whole (they were replaced by underscores).
  *   v1.2.0 — 2026-11-13 — An app's balancing test: its draft, its file, and its owner's approval as
  *     the PATCH of kind lias (200 approved in person, 202 the owner is asked).
  *   v1.0.0 — 2026-10-23 — Initial (plan doc-mvlftkh9zmc9, C1–C7.1).
@@ -32,6 +34,7 @@ import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
 import { requireAuth, requireScope } from '../auth/middleware.js';
 import { success, error } from '../middleware/envelope.js';
+import { attachmentDisposition } from '../utils/file-download-headers.js';
 import { COMPLIANCE_READ_SCOPE, COMPLIANCE_WRITE_SCOPE } from '../utils/scope-coverage.js';
 import type { OperatorCaller } from '../services/operator/principal.js';
 import { callerOf } from '../middleware/caller.js';
@@ -119,7 +122,7 @@ export function complianceDocsRouter(config: AimeatConfig, storage: Storage): Ro
       const doc = await liaDocumentOp(deps, operatorCallerOf(req), { scope: 'app', app: req.query.app, app_owner: req.query.app_owner },
         req.params.id as string, req.query.format, req.query.lang);
       res.setHeader('Content-Type', doc.contentType);
-      res.setHeader('Content-Disposition', `attachment; filename="${doc.filename.replace(/[^A-Za-z0-9._-]/g, '_')}"`);
+      res.setHeader('Content-Disposition', attachmentDisposition(doc.filename));
       res.setHeader('Cache-Control', 'no-store');
       res.send(doc.body);
     } catch (err) { fail(res, err); }

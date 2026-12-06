@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description Bulk + cross-user memory routes: export, import, bulk-delete, bundle (ZIP), discover, copy. Extracted from src/routes/memory.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-06 — The collection download is named through attachmentDisposition.
  *   2026-11-28 — POST /v1/memory/bulk-delete removes the owner's unfinished checkout sessions; a completed
  *     or completing one named outright answers 409 with the reason, and one a prefix matched stays
  *     (commerce/session-record.ts; secaudit2026nov26).
@@ -126,6 +127,7 @@ import { ZipArchive } from 'archiver';
 import type { MemoryRecord } from '../../storage/interface.js';
 import { requireAuth, requireScope, requireExternalPrincipal, requireLocalSession } from '../../auth/middleware.js';
 import { success, error } from '../../middleware/envelope.js';
+import { attachmentDisposition } from '../../utils/file-download-headers.js';
 import { recordMemoryTouch } from '../../services/data-map/write-tally-buffer.js';
 import { tallyWriterOf } from '../../services/data-map/tally-writer.js';
 import { validateMemoryWrite } from '../../services/schema-validator.js';
@@ -721,7 +723,7 @@ export function registerBulkRoutes(router: Router, ctx: MemoryRouteCtx): void {
       const stamp = new Date().toISOString().slice(0, 10);
       res.set({
         'Content-Type': 'application/zip',
-        'Content-Disposition': `attachment; filename="aimeat-collection-${stamp}.zip"`,
+        'Content-Disposition': attachmentDisposition(`aimeat-collection-${stamp}.zip`),
         'Content-Length': String(buffer.length),
       });
       res.send(buffer);

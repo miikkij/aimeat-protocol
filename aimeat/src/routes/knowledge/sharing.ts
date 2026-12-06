@@ -6,6 +6,7 @@
  *   clone public entries, and export as portable JSON. Extracted from src/routes/knowledge.ts to
  *   satisfy max-file-lines.
  * @version-history
+ *   v1.9.1 — 2026-12-06 — The export download is named through attachmentDisposition.
  *   v1.9.0 — 2026-11-28 — The export reads each record a line names on the ordinary read rule
  *     (services/memory/record-read.ts), keeping the organism members' read of an entry of this package
  *     whose line names their organism (F7). The clone writes the manifest and the copies through
@@ -64,6 +65,7 @@ import type { Storage, KnowledgeManifest, MemoryRecord } from '../../storage/int
 import { requireAuth, requireRole, requireScope } from '../../auth/middleware.js';
 import { refuseAnonymousPrincipal, isAnonymousPrincipal } from '../../auth/anonymous-principal.js';
 import { success, error } from '../../middleware/envelope.js';
+import { attachmentDisposition } from '../../utils/file-download-headers.js';
 import { refuseClassified } from '../../middleware/refusals.js';
 import { emitChange } from '../../services/event-bus.js';
 import { firstPackageCopy, type KnowledgeHelpers } from './helpers.js';
@@ -532,7 +534,7 @@ export function registerSharingRoutes(
 
     const safeName = manifest.name.replace(/[^a-z0-9]/gi, '-');
     res.setHeader('Content-Type', 'application/json');
-    res.setHeader('Content-Disposition', `attachment; filename="${safeName}.json"`);
+    res.setHeader('Content-Disposition', attachmentDisposition(`${safeName}.json`));
     res.json(exportData);
   });
 }

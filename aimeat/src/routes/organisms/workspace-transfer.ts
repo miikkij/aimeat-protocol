@@ -11,6 +11,8 @@
  *   import { registerOrganismWorkspaceTransferRoutes } from './organisms/workspace-transfer.js';
  *   registerOrganismWorkspaceTransferRoutes(router, config, storage, H);
  * @version-history
+ *   2026-12-06 -- Both exports are named through attachmentDisposition: an organism or workspace name
+ *     with a letter outside Latin-1 answered 500.
  *   2026-11-15 -- POST /v1/organisms/import takes `people` (none | invite), `team` and `preview`
  *     (services/team/transfer.ts, team setup T12).
  *   2026-11-13 -- GET /v1/organisms/:id/export asks services/organism-read/member.ts
@@ -32,6 +34,7 @@ import { raw, type Router } from 'express';
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { success, error } from '../../middleware/envelope.js';
+import { attachmentDisposition } from '../../utils/file-download-headers.js';
 import { requireAuth, requireRole, requireScope } from '../../auth/middleware.js';
 import type { VerifiedToken } from '../../auth/jwt.js';
 import { resolveIdentity } from '../../utils/gaii.js';
@@ -99,7 +102,7 @@ export function registerOrganismWorkspaceTransferRoutes(router: Router, config: 
     }
     if (truncated.length) res.setHeader('X-Aimeat-Export-Truncated', 'true');
     res.setHeader('Content-Type', 'application/zip');
-    res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+    res.setHeader('Content-Disposition', attachmentDisposition(filename));
     res.send(buffer);
   });
 
@@ -162,7 +165,7 @@ export function registerOrganismWorkspaceTransferRoutes(router: Router, config: 
     }
     if (truncated.length) res.setHeader('X-Aimeat-Export-Truncated', 'true');
     res.setHeader('Content-Type', 'application/zip');
-    res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+    res.setHeader('Content-Disposition', attachmentDisposition(filename));
     res.send(buffer);
   });
 

@@ -15,6 +15,7 @@
  *   account regardless of the backup's source owner.
  * @structure appsBackupRouter(config, storage) — mount BEFORE appsRouter.
  * @version-history
+ *   2026-12-06 — The backup download is named through attachmentDisposition.
  *   2026-10-16 — POST /v1/apps/backup/restore passes the node config and the operator answer, so the
  *     restore applies the app quota, the cortex checks and the carried moderation state (QA audit F10b-01).
  *   v1.1.0 — 2026-09-27 — GET /v1/apps/backup takes requireScope('app:write') instead of the owner
@@ -36,6 +37,7 @@ import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
 import { requireAuth, requireRole, requireScope, requireLocalSession } from '../auth/middleware.js';
 import { success, error } from '../middleware/envelope.js';
+import { attachmentDisposition } from '../utils/file-download-headers.js';
 import { callerOf } from '../middleware/caller.js';
 import { resolveIdentity, localAccountName } from '../utils/gaii.js';
 import { resolveGhii } from '../utils/ghii-resolver.js';
@@ -131,7 +133,7 @@ export function appsBackupRouter(config: AimeatConfig, storage: Storage): Router
     const safeOwner = owner.replace(/[^a-z0-9_-]+/gi, '-').slice(0, 40) || 'owner';
 
     res.setHeader('Content-Type', 'application/zip');
-    res.setHeader('Content-Disposition', `attachment; filename="aimeat-apps-${safeOwner}-${date}.zip"`);
+    res.setHeader('Content-Disposition', attachmentDisposition(`aimeat-apps-${safeOwner}-${date}.zip`));
     try {
       await exportAppsBackup(storage, config, { owner, ownerGhii, exportedAt }, res);
       res.end();

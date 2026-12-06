@@ -7,11 +7,17 @@
  * @structure One describe per exported function.
  * @usage cd aimeat && pnpm exec vitest run test/unit/file-download-headers.test.ts
  * @version-history
+ *   v1.1.0 — 2026-12-06 — attachmentDisposition and inlineDisposition with Š, an emoji, a quote and a
+ *     line break, and a scan that no route builds filename="${…}" by hand.
  *   v1.0.0 — 2026-08-11 — Initial, with the H-26 hardening.
  */
 import { describe, it, expect } from 'vitest';
 import type { Response } from 'express';
-import { isInlineSafeFileType, setStoredFileHeaders } from '../../src/utils/file-download-headers.js';
+import { validateHeaderValue } from 'node:http';
+import { readdirSync, readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { isInlineSafeFileType, setStoredFileHeaders, attachmentDisposition, inlineDisposition } from '../../src/utils/file-download-headers.js';
 
 /** Minimal stand-in for the bits of an Express response these headers touch. */
 function fakeRes(): Response & { headers: Record<string, string> } {
@@ -79,5 +85,33 @@ describe('setStoredFileHeaders', () => {
         const res = fakeRes();
         setStoredFileHeaders(res, { key: '', mimeType: 'application/octet-stream', data: Buffer.from('x') });
         expect(res.headers['Content-Disposition']).toBe('attachment');
+    });
+});
+
+describe('attachmentDisposition and inlineDisposition', () => {
+    const NAMES = ['Tarjous T-0001 Šaunan remontti 🛁 Alice Oy.pdf', 'Sopimus "ehdot" ä.pdf', 'a\\b/c\r\nSet-Cookie: x.zip'];
+
+    it('give a header value Node accepts for a name with Š, an emoji, a quote or a line break', () => {
+        for (const name of NAMES) {
+            for (const value of [attachmentDisposition(name), inlineDisposition(name)]) {
+                expect(() => validateHeaderValue('Content-Disposition', value)).not.toThrow();
+                expect(value).not.toMatch(/[\r\n]/);
+            }
+        }
+        expect(attachmentDisposition(NAMES[0]!)).toContain("filename*=UTF-8''Tarjous%20T-0001%20%C5%A0aunan");
+        expect(inlineDisposition('x.pdf').startsWith('inline;')).toBe(true);
+    });
+
+    it('are the only way a route names a download: no route builds filename="${…}" by hand', () => {
+        // A name built into the header by hand put a letter outside Latin-1 raw into it, and Node
+        // refused the header with a 500 (a quote titled "Šauna", 2026-12-06).
+        const routes = join(dirname(fileURLToPath(import.meta.url)), '../../src/routes');
+        const walk = (dir: string): string[] => readdirSync(dir, { withFileTypes: true })
+            .flatMap(e => e.isDirectory() ? walk(join(dir, e.name)) : e.name.endsWith('.ts') ? [join(dir, e.name)] : []);
+        const found = walk(routes).flatMap(f => readFileSync(f, 'utf8').split('\n')
+            .map((line, i) => ({ f, i, line }))
+            .filter(({ line }) => /filename="\$\{/.test(line) || /filename=\$\{/.test(line)))
+            .map(({ f, i }) => `${f.slice(routes.length + 1)}:${i + 1}`);
+        expect(found).toEqual([]);
     });
 });

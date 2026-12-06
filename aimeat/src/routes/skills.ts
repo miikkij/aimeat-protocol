@@ -19,6 +19,7 @@
  *   import { skillsRouter } from '../routes/skills.js';
  *   app.use(skillsRouter(config, storage));
  * @version-history
+ *   2026-12-06 -- The skill zip is named through attachmentDisposition.
  *   2026-12-04 -- POST, PATCH and DELETE /v1/skills ask skills:write, which memory:write still covers
  *     (utils/scope-coverage.ts); attaching a skill to an agent stays memory:write.
  *   2026-11-21 — POST /v1/skills: a new user skill bound to an app with no visibility named asks for
@@ -74,6 +75,7 @@ import type { Storage } from '../storage/interface.js';
 import { requireAuth, requireScope } from '../auth/middleware.js';
 import { resolveIdentity, localAccountName, isForeignPrincipal } from '../utils/gaii.js';
 import { success, error } from '../middleware/envelope.js';
+import { attachmentDisposition } from '../utils/file-download-headers.js';
 import { isAnonymousPrincipal } from '../auth/anonymous-principal.js';
 import { emitChange } from '../services/event-bus.js';
 import { logger } from '../utils/logger.js';
@@ -381,7 +383,7 @@ export function skillsRouter(config: AimeatConfig, storage: Storage): Router {
         const buffer = Buffer.concat(chunks);
         res.set({
           'Content-Type': 'application/zip',
-          'Content-Disposition': `attachment; filename="${bareName}.zip"`,
+          'Content-Disposition': attachmentDisposition(`${bareName}.zip`),
           'Content-Length': String(buffer.length),
           'X-Skill-Ref': skill!.ref,
           'X-Skill-Version': skill!.version,

@@ -23,6 +23,7 @@
  *   import { ledgerRouter } from './routes/ledger.js';
  *   app.use(ledgerRouter(config, storage));
  * @version-history
+ *   v1.6.1 -- 2026-12-06 -- The CSV download is named through attachmentDisposition.
  *   v1.6.0 -- 2026-10-05 -- The operator routes ask requireOperator (askOperator with operator:admin), so the operator's agent holding operator:admin passes as on MCP (secaudit 2026-10, C2).
  *   v1.0.0 -- 2026-07-10 -- Initial creation for LEDGER TARGET-016 substrate
  *   v1.1.0 -- 2026-07-11 -- Add GET /v1/ledger/budget (TARGET-017 spend-vs-budget status)
@@ -42,6 +43,7 @@ import type { Storage, AgentUsageDailyRecord } from '../storage/interface.js';
 import type { AgentUsageEvent } from '../storage/types/agents-messaging.js';
 import { requireAuth, requireRole, requireOperator, requireScope } from '../auth/middleware.js';
 import { success, error } from '../middleware/envelope.js';
+import { attachmentDisposition } from '../utils/file-download-headers.js';
 import { runInReadScope } from '../storage/read-scope/read-scope.js';
 import { getOwnerBudgetStatus } from '../services/ledger/budget.js';
 import { getOwnerMonthlyBilling, billingToCsv } from '../services/ledger/billing.js';
@@ -332,7 +334,7 @@ export function ledgerRouter(config: AimeatConfig, storage: Storage): Router {
 
       if (req.query.format === 'csv') {
         res.setHeader('Content-Type', 'text/csv; charset=utf-8');
-        res.setHeader('Content-Disposition', `attachment; filename="ledger-${summary.month}.csv"`);
+        res.setHeader('Content-Disposition', attachmentDisposition(`ledger-${summary.month}.csv`));
         return res.send(billingToCsv(summary));
       }
       res.json(success(config.nodeId, summary));

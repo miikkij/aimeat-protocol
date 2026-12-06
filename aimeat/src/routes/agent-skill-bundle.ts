@@ -10,6 +10,8 @@
  *   - GET /v1/agents/:name/skill-bundle/version   -- Version check (lightweight)
  *   - POST /v1/agents/:name/skill-bundle/update   -- Tell the agent to install the current bundle
  * @version-history
+ *   v1.1.1 -- 2026-12-06 -- The bundle download is named through attachmentDisposition: a bundle name
+ *     with a letter outside Latin-1 answered 500.
  *   v1.1.0 -- 2026-12-03 -- POST .../skill-bundle/update: the owner in person tells the agent to install
  *     the current bundle (services/skill-bundle/notify.ts, a message in the agent's message log). The
  *     Integration tab's Update button called it since 2026-05-24 and got 404. The bundle context and
@@ -26,6 +28,7 @@ import { ZipArchive } from 'archiver';
 import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
 import { success, error } from '../middleware/envelope.js';
+import { attachmentDisposition } from '../utils/file-download-headers.js';
 import { refuseNotYours } from '../middleware/refusals.js';
 import { requireAuth } from '../auth/middleware.js';
 import { buildGAII, isOwnerInPerson, resolveIdentity } from '../utils/gaii.js';
@@ -78,7 +81,7 @@ export function agentSkillBundleRouter(config: AimeatConfig, storage: Storage): 
       const buffer = Buffer.concat(chunks);
       res.set({
         'Content-Type': 'application/zip',
-        'Content-Disposition': `attachment; filename="${bundle.metadata.bundleName}.zip"`,
+        'Content-Disposition': attachmentDisposition(`${bundle.metadata.bundleName}.zip`),
         'Content-Length': String(buffer.length),
         'X-Bundle-Version': bundle.metadata.version,
         'X-Bundle-Runtime': bundle.metadata.runtime,

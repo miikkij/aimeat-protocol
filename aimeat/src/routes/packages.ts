@@ -21,6 +21,7 @@
  *   import { packagesRouter } from '../routes/packages.js';
  *   app.use(packagesRouter(config, storage));
  * @version-history
+ *   2026-12-06 — The package download is named through attachmentDisposition.
  *   2026-12-06 — GET /v1/packages/tab reads the caller's set installs by callerOf(), not req.auth.owner.
  *   2026-12-05 — GET /v1/packages/tab carries `sets` (the caller's own set installs as they stand) and
  *     `places` on a package whose install makes shared places and workspaces (services/install/set-view.ts).
@@ -99,6 +100,7 @@ import type { AimeatConfig } from '../config.js';
 import type { Storage, TemplateListingRecord, PackageRecord } from '../storage/interface.js';
 import { requireAuth, requireRole, requireScope, requireAnyScope } from '../auth/middleware.js';
 import { success, error } from '../middleware/envelope.js';
+import { attachmentDisposition } from '../utils/file-download-headers.js';
 import { createPackagesTabService } from '../services/db/packages-tab-db-service.js';
 import { emitChange } from '../services/event-bus.js';
 import { resolveGhii } from '../utils/ghii-resolver.js';
@@ -639,7 +641,7 @@ export function packagesRouter(
     const filename = `${pkg.name}-${pkg.version}.zip`;
     res.set({
       'Content-Type': 'application/zip',
-      'Content-Disposition': `attachment; filename="${filename.replace(/["\\]/g, '_')}"`,
+      'Content-Disposition': attachmentDisposition(filename),
       'Content-Length': String(zip.length),
     });
     res.send(zip);

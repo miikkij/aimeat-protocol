@@ -15,6 +15,7 @@
  *   - POST   /v1/admin/security/incidents/:id/resolve   (with { name, resolution }: decide one case)
  *   - DELETE /v1/admin/security/incidents/:id
  * @version-history
+ *   v1.11.1 -- 2026-12-06 -- The quarantine download is named through attachmentDisposition.
  *   v1.11.0 -- 2026-12-05 -- GET /v1/admin/workspaces/lost and POST /v1/admin/workspaces/lost/report:
  *     the workspaces whose manifest went with their creator's account, and the incident that offers
  *     each one's rebuild; an entry's action can be "rebuild" (services/workspace/lost-workspaces.ts).
@@ -49,6 +50,7 @@ import { Router } from 'express';
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { success, error } from '../../middleware/envelope.js';
+import { attachmentDisposition } from '../../utils/file-download-headers.js';
 import { requireAuth, requireOperator } from '../../auth/middleware.js';
 import {
   listSecurityIncidents, findSecurityIncident, resolveSecurityIncident, deleteSecurityIncident,
@@ -97,7 +99,7 @@ export function adminSecurityRouter(config: AimeatConfig, storage: Storage): Rou
     const file = await storage.getStorageFile(rec.ownerGaii, qk);
     if (!file) { res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'Quarantined payload not found')); return; }
     res.setHeader('Content-Type', 'application/zip');
-    res.setHeader('Content-Disposition', `attachment; filename="quarantine-${req.params.id}.zip"`);
+    res.setHeader('Content-Disposition', attachmentDisposition(`quarantine-${req.params.id as string}.zip`));
     res.send(file.data);
   });
 

@@ -37,11 +37,15 @@
  *   - setStoredFileHeaders() -- sets Content-Type, nosniff, Content-Disposition and the CSP
  *   - setStoredImageHeaders() -- the same for a door that serves only a picture, typed by its bytes
  *   - attachmentDisposition() -- the Content-Disposition of a download a route renders itself
+ *   - inlineDisposition() -- the same for a document a browser may show in place
  * @usage
  *   import { setStoredFileHeaders } from '../utils/file-download-headers.js';
  *   setStoredFileHeaders(res, file);       // then Content-Length / Content-Range / Cache-Control
  *   res.end(file.data);
  * @version-history
+ *   v1.4.0 -- 2026-12-06 -- inlineDisposition(). Every route that names a download goes through these
+ *     two: a name built into a header by hand put a letter outside Latin-1 (Š, an emoji) raw into it,
+ *     and Node refused the header with a 500.
  *   v1.3.0 -- 2026-12-05 -- attachmentDisposition(): a PDF a route renders (an invoice, a quote)
  *     is saved under the name its service gives it (utils/document-file-name.ts), Finnish letters whole.
  *   v1.2.2 -- 2026-10-25 -- secaudit2026oct22: a stored type that is not one MIME type (a
@@ -165,6 +169,11 @@ function dispositionValue(disposition: 'inline' | 'attachment', filename: string
  */
 export function attachmentDisposition(filename: string): string {
     return dispositionValue('attachment', safeDownloadName(filename));
+}
+
+/** The same for a document a browser may show in place (a signed PDF opened in a tab). */
+export function inlineDisposition(filename: string): string {
+    return dispositionValue('inline', safeDownloadName(filename));
 }
 
 /**

@@ -17,11 +17,13 @@
  * @structure connectInstallRouter(config) -> Router; GET /v1/connect/mcp.json
  * @usage app.use(connectInstallRouter(config));
  * @version-history
+ *   v1.0.1 — 2026-12-06 — Both downloads are named through attachmentDisposition.
  *   v1.0.0 — 2026-08-27 — Initial.
  */
 import { Router } from 'express';
 import type { AimeatConfig } from '../config.js';
 import { error } from '../middleware/envelope.js';
+import { attachmentDisposition } from '../utils/file-download-headers.js';
 import { MCP_INSTALL_CLIENTS, MCP_INSTALL_SCRIPT_OS, isMcpInstallClient, isMcpInstallScriptOs, mcpConfigFile, mcpInstallScript } from '../services/mcp/install.js';
 
 export function connectInstallRouter(config: AimeatConfig): Router {
@@ -41,7 +43,7 @@ export function connectInstallRouter(config: AimeatConfig): Router {
 
     // The filename is ours, not the caller's: mcpConfigFile picks it per client and the query only
     // ever reaches the server NAME inside the JSON. Nothing from the request lands in this header.
-    res.setHeader('Content-Disposition', `attachment; filename="${file.filename}"`);
+    res.setHeader('Content-Disposition', attachmentDisposition(file.filename));
     // A node that moves its address serves a different file, so this is cached briefly and not for
     // a day. Public: there is nothing per-person in it to leak into a shared cache.
     res.setHeader('Cache-Control', 'public, max-age=300');
@@ -72,7 +74,7 @@ export function connectInstallRouter(config: AimeatConfig): Router {
         400, { client, file: `/v1/connect/mcp.json?client=${client}` }));
       return;
     }
-    res.setHeader('Content-Disposition', `attachment; filename="${script.filename}"`);
+    res.setHeader('Content-Disposition', attachmentDisposition(script.filename));
     res.setHeader('Cache-Control', 'public, max-age=300');
     res.type('text/plain; charset=utf-8').send(script.text);
   });

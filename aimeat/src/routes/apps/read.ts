@@ -9,6 +9,8 @@
  *   - registerReadRoutes() — versions, forks, lineage, screenshot GET/POST/DELETE, app download
  * @usage registerReadRoutes(router, config, storage, canonicalOwner); // from appsRouter
  * @version-history
+ *   2026-12-06 — An app's download is named through attachmentDisposition: a file name with a letter
+ *     outside Latin-1 answered 500.
  *   2026-11-28 — The served app and its draft pass `badgeSite` (this AIMEAT's address and the page's
  *     language), so the attribution badge names and links this AIMEAT instead of aimeat.io, and the
  *     draft's badge is no longer English on a Finnish page.
@@ -137,7 +139,7 @@ import { storeAppScreenshot, clearAppScreenshot, type AppScreenshotGate } from '
 import { listAppVersionsView } from '../../services/app/versions.js';
 import { verifyDraftToken, DraftTokenError } from '../../services/draft-token.js';
 import { generateAppAccessToken } from '../../services/app/access-token.js';
-import { setStoredImageHeaders } from '../../utils/file-download-headers.js';
+import { setStoredImageHeaders, attachmentDisposition } from '../../utils/file-download-headers.js';
 import { ownerCoordinate, localAccountName, resolveIdentity } from '../../utils/gaii.js';
 import { isSameAccount } from '../../utils/same-account.js';
 import { applyServeMarks } from '../../services/app/serve-marks.js';
@@ -770,7 +772,7 @@ export function registerReadRoutes(
             // the ETag matches, so the bandwidth cost is just a HEAD-sized hit.
             res.setHeader('Cache-Control', 'no-cache, must-revalidate');
         } else {
-            res.setHeader('Content-Disposition', `attachment; filename="${filename.replace(/["\\]/g, '_')}"`);
+            res.setHeader('Content-Disposition', attachmentDisposition(filename));
         }
         res.setHeader('X-Content-Type-Options', 'nosniff');
 

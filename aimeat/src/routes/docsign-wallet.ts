@@ -21,6 +21,8 @@
  *   - POST /                                                 the same, for a certificate naming the bare origin
  * @usage router.use(docsignWalletRouter(config, storage));
  * @version-history
+ *   v1.0.1 — 2026-12-06 — The document is named through attachmentDisposition and inlineDisposition: the
+ *     name was percent-encoded inside the plain filename, so a browser saved "Sopimus%20%C3%A4.pdf".
  *   v1.0.0 — 2026-10-10 — Initial (wish-allekirjoitus-eudi-lompakolla).
  *   v1.0.1 — 2026-10-10 — The raw PDF is taken with rawBodyBytes (code scanning alerts 1721-1725).
  *   v1.1.0 — 2026-10-10 — The fixed response addresses for an x509_san_uri access certificate.
@@ -43,6 +45,7 @@ import { documentText } from '../models/input-limits.js';
 import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
 import { success, error } from '../middleware/envelope.js';
+import { attachmentDisposition, inlineDisposition } from '../utils/file-download-headers.js';
 import { requireAuth, requireScope } from '../auth/middleware.js';
 import { rateLimit } from '../middleware/rate-limit.js';
 import { callerOf } from '../middleware/caller.js';
@@ -129,7 +132,7 @@ export function docsignWalletRouter(config: AimeatConfig, storage: Storage): Rou
     try {
       const doc = await signedDocument(ctx, callerOf(req, config.nodeId, storage), req.params.id as string);
       res.setHeader('Content-Type', 'application/pdf');
-      res.setHeader('Content-Disposition', `attachment; filename="${encodeURIComponent(doc.name)}"`);
+      res.setHeader('Content-Disposition', attachmentDisposition(doc.name));
       res.setHeader('X-Content-SHA256', doc.sha256);
       res.send(doc.data);
     } catch (err) { fail(res, err); }
@@ -155,7 +158,7 @@ export function docsignWalletRouter(config: AimeatConfig, storage: Storage): Rou
       logger.info('docsign: a wallet downloaded the document', { session: String(req.params.session).slice(0, 8), bytes: doc.bytes.length });
       res.setHeader('Content-Type', 'application/pdf');
       res.setHeader('Cache-Control', 'no-store');
-      res.setHeader('Content-Disposition', `inline; filename="${encodeURIComponent(doc.name)}"`);
+      res.setHeader('Content-Disposition', inlineDisposition(doc.name));
       res.send(doc.bytes);
     } catch (err) { fail(res, err); }
   });

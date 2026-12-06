@@ -30,6 +30,8 @@
  *   - GET    /v1/compliance/agreements/:id/document       a version's PDF (format=text: its canonical text; format=json: that text in the envelope)
  * @usage app.use(complianceAgreementsRouter(config, storage));   // server-bootstrap/routes-loader.ts
  * @version-history
+ *   2026-12-06 — The agreement download is named through attachmentDisposition: a name with a letter
+ *     outside Latin-1 (an ä is inside it, an Š is not) answered 500, and a quote in it broke the header.
  *   2026-10-27 — POST .../confirm takes uploaded_at, the copy the operator reviewed (secaudit2026oct26).
  *   v1.0.0 — 2026-10-24 — Initial (plan doc-mvmr4i2wdk0p, D1–D4).
  */
@@ -38,6 +40,7 @@ import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
 import { requireAuth, requireScope } from '../auth/middleware.js';
 import { success, error } from '../middleware/envelope.js';
+import { attachmentDisposition } from '../utils/file-download-headers.js';
 import { COMPLIANCE_READ_SCOPE, COMPLIANCE_WRITE_SCOPE } from '../utils/scope-coverage.js';
 import { callerOf } from '../middleware/caller.js';
 import { AgreementError, operatorAccess } from '../services/compliance/agreements-access.js';
@@ -142,7 +145,7 @@ export function complianceAgreementsRouter(config: AimeatConfig, storage: Storag
       // format=json: the canonical text inside the envelope, for a client that reads only JSON (the CLI dispatch).
       if (asJson) { res.json(success(config.nodeId, { name: doc.name, text: doc.data.toString() })); return; }
       res.setHeader('Content-Type', doc.mediaType);
-      res.setHeader('Content-Disposition', `attachment; filename="${doc.name}"`);
+      res.setHeader('Content-Disposition', attachmentDisposition(doc.name));
       res.setHeader('Cache-Control', 'private, no-store');
       res.send(doc.data);
     } catch (err) { fail(res, err); }
