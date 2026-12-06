@@ -29,6 +29,8 @@
  *   declineQuoteSend · quoteToInvoice · quoteOfferView · quoteAcceptableByLink · quoteAcceptedByLink · quoteSummary
  * @usage const answer = await sendQuote({ config, storage }, ownerGhii, id, { inPerson, principal });
  * @version-history
+ *   v1.2.0 — 2026-12-06 — A quote's waiting send is filed, read and declined through the one service of
+ *     invoices and quotes (services/finance/send-approval.ts, kind "quote"), not kept on the quote's row.
  *   v1.1.1 — 2026-12-06 — An agent's send waits only when the owner chose to approve each send
  *     (the invoice setting sendWaitsForOwner, off by default).
  *   v1.1.0 — 2026-12-06 — The mail attachment, the signing request's document and the link holder's
@@ -42,7 +44,8 @@ import { FinanceError } from '../finance/errors.js';
 import {
   PartySchema, LineSchema, resolveSeller, resolveBuyer, type FinanceDeps, type DraftReach, type SendCaller,
 } from '../finance/invoice-requests.js';
-import { readFinanceSettings } from '../finance/send-approval.js';
+import { readFinanceSettings } from '../finance/finance-settings.js';
+import { fileSendRequest, clearSendRequest, listSendRequests, type SendRequest } from '../finance/send-approval.js';
 import { resolveCompanyScope } from '../finance/company-scope.js';
 import { sellerCompanyOf } from '../finance/finvoice-operator.js';
 import { euros, finDate } from '../finance/invoice-pdf.js';
@@ -101,8 +104,8 @@ export interface QuoteSummary {
   /** When and through which address the customer accepted. For the quote's owner only. */
   acceptedAt: string | null; acceptedEmail: string | null;
   invoice: QuoteInvoiceRef | null;
-  /** A send of this draft that waits for the owner. */
-  sendRequest: QuoteRecord['sendRequest'];
+  /** A send of this draft that waits for the owner (services/finance/send-approval.ts). */
+  sendRequest: SendRequest | null;
 }
 
 async function invoiceRef(storage: FinanceDeps['storage'], q: QuoteRecord): Promise<QuoteInvoiceRef | null> {
@@ -111,13 +114,15 @@ async function invoiceRef(storage: FinanceDeps['storage'], q: QuoteRecord): Prom
   return inv && inv.ownerGhii === q.ownerGhii ? { id: inv.id, status: inv.status, invoiceNumber: inv.invoiceNumber } : null;
 }
 
-export async function quoteSummary(storage: FinanceDeps['storage'], q: QuoteRecord): Promise<QuoteSummary> {
+/** `waiting`: the owner's waiting quote sends by quote id (listSendRequests), read once for a page of quotes. */
+export async function quoteSummary(storage: FinanceDeps['storage'], q: QuoteRecord, waiting?: Record<string, SendRequest>): Promise<QuoteSummary> {
+  const requests = waiting ?? (q.status === 'draft' ? await listSendRequests(storage, q.ownerGhii, 'quote') : {});
   return {
     id: q.id, status: q.status, quoteNumber: q.quoteNumber, title: q.title, buyerName: q.buyer.name,
     buyerHasEmail: !!q.buyer.email, totalGrossMinor: q.totalGrossMinor, currency: q.currency,
     quoteDate: q.quoteDate, validUntil: q.validUntil, mailed: q.mailed,
     acceptedAt: q.acceptance?.at ?? null, acceptedEmail: q.acceptance?.email ?? null,
-    invoice: await invoiceRef(storage, q), sendRequest: q.status === 'draft' ? q.sendRequest : null,
+    invoice: await invoiceRef(storage, q), sendRequest: q.status === 'draft' ? requests[q.id] ?? null : null,
   };
 }
 
@@ -205,7 +210,8 @@ export async function listQuotePage(storage: FinanceDeps['storage'], ownerGhii: 
     storage.countQuotes(q),
   ]);
   const quotes: QuoteSummary[] = [];
-  for (const row of rows) quotes.push(await quoteSummary(storage, await applyExpiry(storage, row)));
+  const waiting = await listSendRequests(storage, ownerGhii, 'quote');
+  for (const row of rows) quotes.push(await quoteSummary(storage, await applyExpiry(storage, row), waiting));
   return { quotes, total, page, per_page: perPage };
 }
 
@@ -224,7 +230,7 @@ export interface QuoteSendAnswer extends QuoteAnswer {
   /** Present when the quote was sent in this call: whether the mail left. */
   mail?: QuoteMail;
   /** The send was not carried out: it waits for the owner, who sends or declines it. */
-  waiting_for_owner?: { reason: string; approve_at: string; request: NonNullable<QuoteRecord['sendRequest']> };
+  waiting_for_owner?: { reason: string; approve_at: string; request: SendRequest };
 }
 
 function mailWords(q: QuoteRecord, link: string): { subject: string; body: string } {
@@ -280,16 +286,11 @@ export async function sendQuote(deps: FinanceDeps, ownerGhii: string, id: string
   }
   // An agent's send waits for the owner when the owner chose to approve each send (the invoice setting).
   if (!by.inPerson && (await readFinanceSettings(storage, ownerGhii)).sendWaitsForOwner) {
-    const request = { requestedBy: by.principal, requestedAt: new Date().toISOString() };
-    const quote = await saveQuote(storage, draft, { sendRequest: request });
-    await notify(storage, ownerGhii, {
-      type: 'finance_send_request',
-      title: `A quote waits for your approval: ${draft.buyer.name}, ${euros(draft.totalGrossMinor)}`,
-      body: `${by.principal} asks to send the quote "${draft.title}" to ${draft.buyer.name}. Open Profit & loss, Quotes, to send it or to decline.`,
-      link: '/v1/profile?tab=pnl#pnl-quotes',
-    }).catch((e: Error) => { logger.warn(`[quotes] the send request of quote ${id} was kept, and the owner was not told: ${e.message}`); });
+    // The one store of waiting sends, invoices' and quotes' alike (services/finance/send-approval.ts).
+    const request = await fileSendRequest(deps, ownerGhii,
+      { kind: 'quote', id: draft.id, buyerName: draft.buyer.name, totalGrossMinor: draft.totalGrossMinor, title: draft.title }, {}, by.principal);
     return {
-      quote, invoice: null,
+      quote: draft, invoice: null,
       waiting_for_owner: {
         reason: 'The quote is not sent. Its owner approves each send: they have been told, and they send or decline it on the Profit & loss page, Quotes. Tell the person it waits for them there. The owner chose to approve each send their agents ask for, and can turn that off on the same page, under Invoices.',
         approve_at: '/v1/profile?tab=pnl#pnl-quotes', request,
@@ -330,10 +331,8 @@ export async function mailQuote(deps: FinanceDeps, ownerGhii: string, id: string
 
 /** The owner declines a send that waits for them; the draft stays. True when there was one. */
 export async function declineQuoteSend(deps: FinanceDeps, ownerGhii: string, id: string): Promise<boolean> {
-  const q = await requireOwnQuote(deps.storage, ownerGhii, id);
-  if (!q.sendRequest) return false;
-  await saveQuote(deps.storage, q, { sendRequest: null });
-  return true;
+  await requireOwnQuote(deps.storage, ownerGhii, id);
+  return clearSendRequest(deps.storage, ownerGhii, 'quote', id);
 }
 
 /** The invoice draft of an accepted quote: made now, or the one that exists. */

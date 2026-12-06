@@ -10,11 +10,13 @@
  *
  *   Reads GET /v1/finance/reminders (the read also makes the proposals that are due); writes the
  *   text with PUT /v1/finance/reminders/:invoiceId, sends with POST …/send, dismisses with DELETE,
- *   and changes the settings with PUT /v1/finance/reminders/settings. Re-reads on the
+ *   and changes the settings with PUT /v1/finance/settings (the reminders_* fields). Re-reads on the
  *   aimeat-live-update event when the finance domain ticks. Every part is a kit component.
  * @structure stateOf · sentenceOf · ReminderPanel · RemindersSection
  * @usage html`<${RemindersSection} num="06" showToast=${showToast} />`
  * @version-history
+ *   v1.0.1 — 2026-12-06 — The settings are saved with PUT /v1/finance/settings, the one record of the
+ *     finance settings; the reminder route of their own is a deprecated alias.
  *   v1.0.0 — 2026-12-05 — Initial (NextGen 2026-12 #10, wish-tarjouksesta-maksuun-yhten-ketjuna).
  */
 import { h } from 'preact';
@@ -134,9 +136,14 @@ export function RemindersSection({ num, showToast }) {
     return () => window.removeEventListener('aimeat-live-update', handler);
   }, [load]);
 
+  // The reminder settings are part of the finance settings (one record, PUT /v1/finance/settings).
   const set = useCallback(async (patch) => {
     try {
-      await apiPut('/v1/finance/reminders/settings', patch);
+      const body = {};
+      if (patch.propose !== undefined) body.reminders_propose = patch.propose;
+      if (patch.after_days !== undefined) body.reminders_after_days = patch.after_days;
+      if (patch.auto_send !== undefined) body.reminders_auto_send = patch.auto_send;
+      await apiPut('/v1/finance/settings', body);
       await load();
     } catch (e) { showToast?.(e?.message || String(e), 'error'); }
   }, [load, showToast]);

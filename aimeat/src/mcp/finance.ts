@@ -15,6 +15,8 @@
  * @structure registerFinanceTools(mcp, storage, config, caller)
  * @usage registerFinanceTools(mcp, storage, config, caller);   // mcp/register-all.ts
  * @version-history
+ *   v1.1.1 — 2026-12-06 — A deleted draft's waiting send is cleared through the one service of invoices
+ *     and quotes (kind "invoice").
  *   v1.1.0 — 2026-12-05 — aimeat_finance_invoice carries quotes (kind "quote", to_invoice) and payment
  *     reminders (reminders, remind, send_reminder), each through the service function its REST route calls
  *     (routes/finance-quotes.ts) (NextGen 2026-12 #10).
@@ -190,7 +192,7 @@ export function registerFinanceTools(mcp: McpServer, storage: Storage, config: A
         }
         case 'delete': {
           await deleteDraft(storage, owner, id);
-          await clearSendRequest(storage, owner, id);
+          await clearSendRequest(storage, owner, 'invoice', id);
           emitChange('finance', owner);
           return ok({ removed: id });
         }

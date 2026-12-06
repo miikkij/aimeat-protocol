@@ -24,6 +24,8 @@
  *   about the real service. An overdue invoice is made by moving its due date in storage, because no
  *   route moves a date into the past.
  * @version-history
+ *   v1.1.0 — 2026-12-06 — 10b: the reminder settings are part of the finance settings (one record, PUT
+ *     /v1/finance/settings, the old route a deprecated alias), and an earlier choice is kept.
  *   v1.0.1 — 2026-12-06 — The owner's setting is send_waits_for_owner (off by default); a malformed
  *     account id is a 400 of the contract or of the service.
  *   v1.0.0 — 2026-12-06 — Initial (NextGen 2026-12 #5 part two).
@@ -228,7 +230,8 @@ await test('6. with it on, the agent\'s send waits: 202, still a draft, nothing 
   const viaTool = await callTool(full, 'aimeat_finance_invoice', { action: 'send', id: waitingId, delivery_method: 'finvoice' });
   assert(!viaTool.isError && viaTool.data.waiting_for_owner, `tool ${viaTool.text.slice(0, 200)}`);
   const inv = (await rest(`/v1/finance/invoices/${waitingId}`, alice.token)).body.data;
-  assert(inv.invoice.status === 'draft' && inv.invoice.invoiceNumber === null && inv.send_request?.deliveryMethod === 'finvoice', `invoice ${JSON.stringify(inv).slice(0, 300)}`);
+  assert(inv.invoice.status === 'draft' && inv.invoice.invoiceNumber === null && inv.send_request?.deliveryMethod === 'finvoice'
+    && inv.send_request.kind === 'invoice' && inv.send_request.id === waitingId, `invoice ${JSON.stringify(inv).slice(0, 300)}`);
   assert(seen.invoices.length === before, 'a waiting send reached the operator');
   assert((await notifications()).some((n) => n.type === 'finance_send_request'), 'the owner was not notified');
 });
@@ -289,6 +292,29 @@ await test('10. the agent writes the reminder; its send waits for the owner; an 
   const auto = await rest('/v1/finance/reminders/settings', fullToken, { method: 'PUT', body: { auto_send: true } });
   assert(auto.status === 403, `an agent switched on sending without approval: ${show(auto)}`);
   assert(smtp.mailTo(`late${stamp}@example.test`).length === 0, 'a waiting reminder was mailed');
+});
+
+await test('10b. the reminder settings are part of the finance settings: one record, one route, the old route an alias', async () => {
+  const byAgent = await rest('/v1/finance/settings', fullToken, { method: 'PUT', body: { reminders_auto_send: true } });
+  assert(byAgent.status === 403, `an agent let reminders go out on their own: ${show(byAgent)}`);
+  const unknown = await rest('/v1/finance/settings', alice.token, { method: 'PUT', body: { reminders_whenever: true } });
+  assert(unknown.status === 400, `an unknown setting: ${show(unknown)}`);
+  const days = await rest('/v1/finance/settings', alice.token, { method: 'PUT', body: { reminders_after_days: 3 } });
+  assert(days.status === 200 && days.body.data.settings.reminders_after_days === 3 && days.body.data.settings.send_waits_for_owner === false, `owner ${show(days)}`);
+  const list = await rest('/v1/finance/reminders', alice.token);
+  assert(list.body.data.settings.after_days === 3, `the reminders read the same setting: ${JSON.stringify(list.body.data.settings)}`);
+  const alias = await rest('/v1/finance/reminders/settings', alice.token, { method: 'PUT', body: { after_days: 5 } });
+  assert(alias.status === 200 && alias.body.data.settings.after_days === 5, `the deprecated route ${show(alias)}`);
+  const read = await rest('/v1/finance/settings', readToken);
+  assert(read.body.data.settings.reminders_after_days === 5 && read.body.data.settings.reminders_auto_send === false, `one record: ${show(read)}`);
+  // An owner who chose reminder settings before they joined the finance settings keeps the choice.
+  const carol = await registerOwner(N, `carolsa${stamp}`);
+  const at = new Date().toISOString();
+  await node.storage.setMemory({ key: 'finance.reminders', ownerGaii: carol.ghii, value: { settings: { propose: false, afterDays: 21, autoSend: false }, byInvoice: {} }, visibility: 'private', tags: [], ttlHours: null, version: 1, createdAt: at, updatedAt: at });
+  const before = (await rest('/v1/finance/settings', carol.token)).body.data.settings;
+  assert(before.reminders_propose === false && before.reminders_after_days === 21, `the earlier choice is read: ${JSON.stringify(before)}`);
+  const changed = (await rest('/v1/finance/settings', carol.token, { method: 'PUT', body: { send_waits_for_owner: true } })).body.data.settings;
+  assert(changed.send_waits_for_owner === true && changed.reminders_propose === false && changed.reminders_after_days === 21, `the first write keeps it: ${JSON.stringify(changed)}`);
 });
 
 await test('11. bob neither reads nor sends alice\'s reminder; the owner sends it as the company', async () => {

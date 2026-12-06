@@ -21,6 +21,9 @@
  *   invoice, pdf) · reminders (GET, PUT settings, PUT :invoiceId, POST :invoiceId/send, DELETE :invoiceId)
  * @usage app.use(financeQuotesRouter(config, storage)) in routes-loader
  * @version-history
+ *   v1.1.0 — 2026-12-06 — PUT /v1/finance/reminders/settings is a deprecated alias of the finance
+ *     settings (PUT /v1/finance/settings); a quote's waiting send is declined through the one service
+ *     of invoices and quotes (services/finance/send-approval.ts).
  *   v1.0.1 — 2026-12-05 — The quote PDF is saved under a name that says what it is
  *     ("Tarjous T-0001 <title> <seller>.pdf"), sent with the RFC 5987 form for its Finnish letters.
  *   v1.0.0 — 2026-12-05 — Initial (NextGen 2026-12 #10, wish-tarjouksesta-maksuun-yhten-ketjuna).
@@ -215,7 +218,9 @@ export function financeQuotesRouter(config: AimeatConfig, storage: Storage): Rou
     }
   });
 
-  // Changed by the owner in person only: an agent cannot give itself the right to send reminders.
+  // DEPRECATED alias, kept for one release: the reminder settings are part of the finance settings,
+  // PUT /v1/finance/settings (reminders_propose, reminders_after_days, reminders_auto_send). This
+  // writes the same record through the same service. Changed by the owner in person only.
   router.put('/v1/finance/reminders/settings', requireAuth(), requireOwnerPrincipal(), async (req, res) => {
     try {
       const parsed = ReminderSettingsSchema.safeParse(req.body ?? {});

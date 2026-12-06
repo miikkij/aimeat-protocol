@@ -24,6 +24,8 @@
  *   deleteQuoteDraft · markQuoteSent · saveQuote · markQuoteAccepted · invoiceDraftFromQuote · quoteNumberOf
  * @usage const q = await createQuoteDraft(storage, ownerGhii, { title, seller, buyer, lines });
  * @version-history
+ *   v1.1.0 — 2026-12-06 — A quote's waiting send is kept with the invoices' (services/finance/send-approval.ts),
+ *     not on the row: the send and the delete of a draft clear it there.
  *   v1.0.0 — 2026-12-05 — Initial (NextGen 2026-12 #10, wish-tarjouksesta-maksuun-yhten-ketjuna).
  */
 import { randomUUID } from 'node:crypto';
@@ -31,6 +33,7 @@ import type { Storage } from '../../storage/interface.js';
 import type { InvoiceParty, InvoiceRecord } from '../../models/finance-schemas.js';
 import type { QuoteRecord, QuoteAcceptance } from '../../models/quote-schemas.js';
 import { FinanceError } from '../finance/errors.js';
+import { clearSendRequest } from '../finance/send-approval.js';
 import {
   assertParty, assertLines, computeLines, createDraft, todayIso, addDays, type LineInput,
 } from '../finance/invoice-service.js';
@@ -148,6 +151,8 @@ export async function deleteQuoteDraft(storage: Storage, ownerGhii: string, id: 
   const q = await requireOwnQuote(storage, ownerGhii, id);
   if (q.status !== 'draft') throw new FinanceError('NOT_DRAFT', 409, 'Only a draft quote can be deleted');
   await storage.deleteQuote(id);
+  // A send that waited for the owner goes with its draft (services/finance/send-approval.ts).
+  await clearSendRequest(storage, ownerGhii, 'quote', id);
 }
 
 /** T-0031: the quote series' display number. */
@@ -163,12 +168,15 @@ export async function markQuoteSent(storage: Storage, q: QuoteRecord): Promise<Q
   const quoteDate = todayIso();
   const computed = await computeLines(storage, quoteLineInputs(q), quoteDate);
   const numberSeq = await storage.nextFinanceCounter(q.ownerGhii, q.organismId ? `quote:${q.organismId}` : 'quote');
-  return saveQuote(storage, q, {
+  const sent = await saveQuote(storage, q, {
     status: 'sent', numberSeq, quoteNumber: quoteNumberOf(numberSeq),
     lines: computed.lines, totalNetMinor: computed.totalNetMinor, totalVatMinor: computed.totalVatMinor,
     totalGrossMinor: computed.totalGrossMinor, vatBreakdown: computed.vatBreakdown,
-    quoteDate, validUntil: addDays(quoteDate, q.validDays), sentAt: new Date().toISOString(), sendRequest: null,
+    quoteDate, validUntil: addDays(quoteDate, q.validDays), sentAt: new Date().toISOString(),
   });
+  // A send that waited for the owner is done (services/finance/send-approval.ts).
+  await clearSendRequest(storage, q.ownerGhii, 'quote', q.id);
+  return sent;
 }
 
 /** Whether a quote can be accepted now: sent, and its valid-until date has not passed. */

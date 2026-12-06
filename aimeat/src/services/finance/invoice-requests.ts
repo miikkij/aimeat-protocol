@@ -26,6 +26,8 @@
  *   readInvoice · sendInvoice · payInvoice · deliverInvoice · refreshInvoiceDelivery · invoiceSummary
  * @usage const { invoice, delivery } = await draftInvoice({ config, storage }, ownerGhii, parsed.data, { contacts });
  * @version-history
+ *   v1.1.4 — 2026-12-06 — A waiting send is filed and read through the one service of invoices and
+ *     quotes (send-approval.ts, kind "invoice"); the setting is read from finance-settings.ts.
  *   v1.1.3 — 2026-12-06 — The list's `company` of a company with no organism gives the invoices it sent as
  *     itself (company-scope.ts resolveInvoiceCompanyScope), not none.
  *   v1.1.2 — 2026-12-06 — An agent's send waits only when the owner chose to approve each send
@@ -51,7 +53,8 @@ import {
   createDraft, updateDraft, send, markPaid, applyOverdue, requireOwnInvoice, type LineInput,
 } from './invoice-service.js';
 import { finvoiceBlockerFor, submitInvoice, refreshDeliveryStatus } from './finvoice-operator.js';
-import { readFinanceSettings, fileSendRequest, clearSendRequest, listSendRequests, type SendRequest } from './send-approval.js';
+import { fileSendRequest, clearSendRequest, listSendRequests, type SendRequest } from './send-approval.js';
+import { readFinanceSettings } from './finance-settings.js';
 import { resolveInvoiceCompanyScope } from './company-scope.js';
 import { findBuyers } from './buyer-lookup.js';
 
@@ -368,14 +371,14 @@ export async function listInvoicePage(storage: Storage, ownerGhii: string, query
   const invoices: InvoiceRecord[] = [];
   for (const inv of rows) invoices.push(await applyOverdue(storage, inv));
   if (query.view !== 'summary') return { invoices, total, page, per_page: perPage };
-  const waiting = await listSendRequests(storage, ownerGhii);
+  const waiting = await listSendRequests(storage, ownerGhii, 'invoice');
   return { invoices: invoices.map((inv) => invoiceSummary(inv, waiting[inv.id])), total, page, per_page: perPage };
 }
 
 /** One invoice of `ownerGhii` (the books being read), with the lazy overdue transition applied. */
 export async function readInvoice(deps: FinanceDeps, ownerGhii: string, id: string): Promise<InvoiceAnswer> {
   const invoice = await applyOverdue(deps.storage, await requireOwnInvoice(deps.storage, ownerGhii, id));
-  const waiting = invoice.status === 'draft' ? (await listSendRequests(deps.storage, ownerGhii))[invoice.id] : undefined;
+  const waiting = invoice.status === 'draft' ? (await listSendRequests(deps.storage, ownerGhii, 'invoice'))[invoice.id] : undefined;
   return { invoice, delivery: await deliveryOptions(deps, ownerGhii, invoice), ...(waiting ? { send_request: waiting } : {}) };
 }
 
@@ -404,7 +407,9 @@ export async function sendInvoice(deps: FinanceDeps, ownerGhii: string, id: stri
   // by default it goes out at once. Asked after the checks above, so a send that could never go out
   // is refused instead of filed.
   if (by && !by.inPerson && draft.status === 'draft' && (await readFinanceSettings(storage, ownerGhii)).sendWaitsForOwner) {
-    const request = await fileSendRequest(deps, ownerGhii, draft, { deliveryMethod: b.delivery_method, referenceStyle: b.reference_style ?? 'fi' }, by.principal);
+    const request = await fileSendRequest(deps, ownerGhii,
+      { kind: 'invoice', id: draft.id, buyerName: draft.buyer.name, totalGrossMinor: draft.totalGrossMinor },
+      { deliveryMethod: b.delivery_method, referenceStyle: b.reference_style ?? 'fi' }, by.principal);
     return {
       invoice: draft, delivery: await deliveryOptions(deps, ownerGhii, draft), send_request: request,
       waiting_for_owner: {
@@ -428,7 +433,7 @@ export async function sendInvoice(deps: FinanceDeps, ownerGhii: string, id: stri
     : b.delivery_method === 'manual'
       ? `The invoice has its number. The person delivers it: GET /v1/finance/invoices/${invoice.id}/pdf is the PDF.`
       : undefined;
-  await clearSendRequest(storage, ownerGhii, invoice.id);
+  await clearSendRequest(storage, ownerGhii, 'invoice', invoice.id);
   return { invoice, delivery: await deliveryOptions(deps, ownerGhii, invoice), ...(next ? { next } : {}) };
 }
 

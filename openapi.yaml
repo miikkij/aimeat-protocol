@@ -9446,6 +9446,15 @@ components:
               own_records: { type: integer }
               why: { type: string, enum: [own_content, other_workspaces, other_members, other_install] }
         summary: { type: string, description: The same as one sentence a person reads before they press. }
+    FinanceSettings:
+      type: object
+      description: The owner's finance settings (GET and PUT /v1/finance/settings), one record.
+      required: [send_waits_for_owner, reminders_propose, reminders_after_days, reminders_auto_send]
+      properties:
+        send_waits_for_owner: { type: boolean, description: 'True: a send by the owner''s agents and apps waits for the owner. False (the default): it goes out at once.' }
+        reminders_propose: { type: boolean, description: 'True (the default): an overdue invoice gets a payment reminder proposal.' }
+        reminders_after_days: { type: integer, minimum: 0, maximum: 90, description: How many days past its due date an invoice is when its reminder is proposed (default 7). }
+        reminders_auto_send: { type: boolean, description: 'True: a reminder is mailed without the owner''s approval. False (the default): the owner approves each.' }
     SetInstallState:
       type: object
       description: One of the person's own set installs as it stands now.
@@ -96401,13 +96410,16 @@ paths:
     get:
       operationId: getFinanceSettings
       tags: [Finance]
-      summary: Whether a send of an invoice or a quote by the owner's agents waits for the owner
+      summary: The owner's finance settings, sends that wait and payment reminders
       description: >-
-        The owner's finance settings. `send_waits_for_owner` false (the default) means a send of an
-        invoice or a quote by an agent or an app with `finance:write` goes out at once; true means it
-        waits for the owner, who sends or declines it on the Profit & loss page. Needs
-        `finance:read`. Data is `{ settings: { send_waits_for_owner } }`. No MCP tool reads it; a
-        send that waits says so in its own answer (`waiting_for_owner`).
+        The owner's finance settings, one record. `send_waits_for_owner` false (the default) means a
+        send of an invoice or a quote by an agent or an app with `finance:write` goes out at once;
+        true means it waits for the owner, who sends or declines it on the Profit & loss page.
+        `reminders_propose` (default true) makes a payment reminder proposal for each overdue invoice,
+        `reminders_after_days` (default 7) is how late an invoice is when it gets one, and
+        `reminders_auto_send` (default false) mails a reminder without the owner's approval. Needs
+        `finance:read`. No MCP tool reads the whole record; `aimeat_finance_invoice` action
+        `reminders` answers the reminder settings, and a send that waits says so in its own answer.
       security: [{ BearerAuth: [] }]
       responses:
         '200':
@@ -96423,22 +96435,19 @@ paths:
                         type: object
                         required: [settings]
                         properties:
-                          settings:
-                            type: object
-                            required: [send_waits_for_owner]
-                            properties:
-                              send_waits_for_owner: { type: boolean }
+                          settings: { $ref: '#/components/schemas/FinanceSettings' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
     put:
       operationId: setFinanceSettings
       tags: [Finance]
-      summary: Make the owner's agents' sends of invoices and quotes wait for approval, or not
+      summary: Change the owner's finance settings
       description: >-
-        Sets `send_waits_for_owner`. Only the owner in person may call it, or an agent the owner gave
-        the exact `account:security` permission, so an agent cannot switch the wait off for itself;
-        anything else answers 403 ACCESS_DENIED. A value that is not true or false answers 400
-        INVALID_SETTINGS. Data is `{ settings: { send_waits_for_owner } }`. No MCP tool changes it.
+        Only the fields sent change; at least one is sent. Only the owner in person may call it, or
+        an agent the owner gave the exact `account:security` permission, so an agent cannot switch the
+        wait off for itself or let reminders go out without approval; anything else answers 403
+        ACCESS_DENIED. A field it does not know or a value out of range answers 400 INVALID_SETTINGS.
+        Data is `{ settings }`. No MCP tool changes it.
       security: [{ BearerAuth: [] }]
       requestBody:
         required: true
@@ -96446,9 +96455,13 @@ paths:
           application/json:
             schema:
               type: object
-              required: [send_waits_for_owner]
+              additionalProperties: false
+              minProperties: 1
               properties:
                 send_waits_for_owner: { type: boolean, description: 'True: an agent''s or an app''s send waits for the owner. False (the default): it goes out at once.' }
+                reminders_propose: { type: boolean }
+                reminders_after_days: { type: integer, minimum: 0, maximum: 90 }
+                reminders_auto_send: { type: boolean }
       responses:
         '200':
           description: The settings as stored.
@@ -96463,11 +96476,7 @@ paths:
                         type: object
                         required: [settings]
                         properties:
-                          settings:
-                            type: object
-                            required: [send_waits_for_owner]
-                            properties:
-                              send_waits_for_owner: { type: boolean }
+                          settings: { $ref: '#/components/schemas/FinanceSettings' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -97118,8 +97127,12 @@ paths:
     put:
       operationId: setFinanceReminderSettings
       tags: [Finance]
-      summary: Change the payment reminder settings
+      deprecated: true
+      summary: Change the payment reminder settings (deprecated, use PUT /v1/finance/settings)
       description: >-
+        DEPRECATED since 2026-12-06 and kept for one release: the reminder settings are part of the
+        finance settings, PUT /v1/finance/settings with `reminders_propose`, `reminders_after_days`
+        and `reminders_auto_send`. This route writes the same record through the same service.
         Only the fields sent change. `propose` (default true) makes a proposal for each overdue
         invoice; `after_days` (default 7) is how late an invoice is when it gets one; `auto_send`
         (default false) mails a reminder without the owner's approval. Only the owner in person may

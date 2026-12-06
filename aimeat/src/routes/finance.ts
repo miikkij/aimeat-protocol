@@ -15,6 +15,9 @@
  * @structure sendErr mapper · financeRouter (invoice endpoints)
  * @usage app.use(financeRouter(config, storage)) in routes-loader
  * @version-history
+ *   v1.3.0 — 2026-12-06 — /v1/finance/settings also reads and sets the payment reminders
+ *     (`reminders_propose`, `reminders_after_days`, `reminders_auto_send`): the finance settings are one
+ *     record and one route. The finvoice.xml name goes through attachmentDisposition.
  *   v1.2.2 — 2026-12-06 — /v1/finance/settings reads and sets `send_waits_for_owner` (off by default:
  *     an agent's send goes out at once); it was `agent_may_send`, off by default, which held every send.
  *   v1.2.1 — 2026-12-05 — The invoice PDF is saved under a name that says what it is ("Lasku 2026-3
@@ -38,7 +41,8 @@ import { requireAuth, requireScope } from '../auth/middleware.js';
 import { success, error } from '../middleware/envelope.js';
 import { callerOf } from '../middleware/caller.js';
 import { requireOwnerPrincipal } from '../auth/account-security.js';
-import { readFinanceSettings, writeFinanceSettings, clearSendRequest } from '../services/finance/send-approval.js';
+import { clearSendRequest } from '../services/finance/send-approval.js';
+import { readFinanceSettings, writeFinanceSettings, financeSettingsView, parseFinanceSettingsBody } from '../services/finance/finance-settings.js';
 import { emitChange } from '../services/event-bus.js';
 import { FinanceError } from '../services/finance/errors.js';
 import { deleteDraft, createCreditNote, requireOwnInvoice } from '../services/finance/invoice-service.js';
@@ -83,22 +87,24 @@ export function financeRouter(config: AimeatConfig, storage: Storage): Router {
     return { inPerson: c.inPerson, principal: c.principal };
   };
 
-  // Whether a send by the owner's agents waits for the owner's approval. Read by anyone who reads the books.
+  // The owner's finance settings (services/finance/finance-settings.ts): whether a send by the owner's
+  // agents waits for the owner, and the payment reminders. Read by anyone who reads the books.
   router.get('/v1/finance/settings', requireAuth(), requireScope('finance:read'), async (req, res) => {
-    const s = await readFinanceSettings(storage, resolve(req));
-    res.json(success(config.nodeId, { settings: { send_waits_for_owner: s.sendWaitsForOwner } }));
+    res.json(success(config.nodeId, { settings: financeSettingsView(await readFinanceSettings(storage, resolve(req))) }));
   });
 
-  // Changed by the owner in person only: an agent cannot switch the wait off for itself.
+  // Changed by the owner in person only: an agent cannot switch the wait off for itself, and cannot
+  // let reminders go out without approval.
   router.put('/v1/finance/settings', requireAuth(), requireOwnerPrincipal(), async (req, res) => {
-    const value = (req.body ?? {}).send_waits_for_owner;
-    if (typeof value !== 'boolean') {
-      res.status(400).json(error(config.nodeId, 'INVALID_SETTINGS', 'send_waits_for_owner is true or false'));
-      return;
+    try {
+      const patch = parseFinanceSettingsBody(req.body);
+      if ('invalid' in patch) { res.status(400).json(error(config.nodeId, 'INVALID_SETTINGS', patch.invalid)); return; }
+      const s = await writeFinanceSettings(storage, resolve(req), patch);
+      emitChange('finance', resolve(req));
+      res.json(success(config.nodeId, { settings: financeSettingsView(s) }));
+    } catch (e) {
+      if (!sendErr(res, config, e)) throw e;
     }
-    const s = await writeFinanceSettings(storage, resolve(req), { sendWaitsForOwner: value });
-    emitChange('finance', resolve(req));
-    res.json(success(config.nodeId, { settings: { send_waits_for_owner: s.sendWaitsForOwner } }));
   });
 
   // Mail a numbered invoice to its buyer, with the PDF and the e-invoice file (services/finance/invoice-mail.ts).
@@ -121,7 +127,7 @@ export function financeRouter(config: AimeatConfig, storage: Storage): Router {
   router.delete('/v1/finance/invoices/:id/send-request', requireAuth(), requireOwnerPrincipal(), async (req, res) => {
     try {
       await requireOwnInvoice(storage, resolve(req), req.params.id as string);
-      const removed = await clearSendRequest(storage, resolve(req), req.params.id as string);
+      const removed = await clearSendRequest(storage, resolve(req), 'invoice', req.params.id as string);
       emitChange('finance', resolve(req));
       res.json(success(config.nodeId, { declined: removed }));
     } catch (e) {
@@ -215,7 +221,7 @@ export function financeRouter(config: AimeatConfig, storage: Storage): Router {
   router.delete('/v1/finance/invoices/:id', requireAuth(), requireScope('finance:write'), async (req, res) => {
     try {
       await deleteDraft(storage, resolve(req), req.params.id as string);
-      await clearSendRequest(storage, resolve(req), req.params.id as string);
+      await clearSendRequest(storage, resolve(req), 'invoice', req.params.id as string);
       emitChange('finance', resolve(req));
       res.json(success(config.nodeId, { removed: req.params.id }));
     } catch (e) {

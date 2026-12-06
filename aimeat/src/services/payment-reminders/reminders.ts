@@ -25,13 +25,16 @@
  *   a send by an agent answers `waiting_for_owner` and nothing leaves.
  *
  *   STORAGE AND HOW IT GOES STALE. One record under the owner, `finance.reminders` (the reserved
- *   `finance.` prefix: no memory write of an agent or an app reaches it): the settings, and one
- *   entry per unpaid overdue invoice. An entry is removed when its invoice is paid or credited; what
+ *   `finance.` prefix: no memory write of an agent or an app reaches it): one entry per unpaid
+ *   overdue invoice. The settings are the owner's finance settings (finance-settings.ts). An entry is removed when its invoice is paid or credited; what
  *   was sent stays in the outbound log. So the record holds only what is open.
  * @structure ReminderSettings · Reminder · readReminderBook · writeReminderSettings · ensureReminders ·
  *   listReminders · writeReminderText · sendReminder · dismissReminder
  * @usage const { reminders, settings } = await listReminders({ config, storage }, ownerGhii);
  * @version-history
+ *   v1.1.0 — 2026-12-06 — The settings are read from and written to the finance settings
+ *     (finance-settings.ts), one record and one route with the send setting; writeReminderSettings
+ *     stays for the deprecated PUT /v1/finance/reminders/settings.
  *   v1.0.0 — 2026-12-05 — Initial (NextGen 2026-12 #10; the third part of
  *     wish-kuukausilaskutus-muistutus-sahkopostilasku).
  */
@@ -39,6 +42,7 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import type { InvoiceRecord } from '../../models/finance-schemas.js';
 import { FinanceError } from '../finance/errors.js';
+import { readFinanceSettings, writeFinanceSettings, type ReminderSettings } from '../finance/finance-settings.js';
 import { applyOverdue, requireOwnInvoice, todayIso } from '../finance/invoice-service.js';
 import { sellerCompanyOf } from '../finance/finvoice-operator.js';
 import { euros, finDate } from '../finance/invoice-pdf.js';
@@ -54,14 +58,7 @@ export const REMINDER_GAP_DAYS = 14;
 /** The most reminders one invoice gets. */
 export const MAX_ROUNDS = 3;
 
-export interface ReminderSettings {
-  /** True (the default): an overdue invoice gets a reminder proposal. False: none is made. */
-  propose: boolean;
-  /** How many days past the due date an invoice is when its reminder is proposed (default 7). */
-  afterDays: number;
-  /** True: a reminder is mailed without the owner's approval. False (the default): the owner approves each. */
-  autoSend: boolean;
-}
+export type { ReminderSettings } from '../finance/finance-settings.js';
 
 export interface Reminder {
   invoiceId: string;
@@ -80,17 +77,18 @@ export interface Reminder {
   sentBy: string | null;
 }
 
-interface Book { settings: ReminderSettings; byInvoice: Record<string, Reminder> }
+/**
+ * The reminder entries by invoice. `settings` is what an owner chose before the settings joined the
+ * finance settings (finance-settings.ts reads it until the owner's first write there); it is carried
+ * through every write here unchanged and never read by this file.
+ */
+interface Book { settings?: unknown; byInvoice: Record<string, Reminder> }
 type Deps = { config: AimeatConfig; storage: Storage };
 
-const DEFAULTS: ReminderSettings = { propose: true, afterDays: 7, autoSend: false };
-
 function parseBook(v: unknown): Book {
-  const raw = (v && typeof v === 'object' ? v : {}) as { settings?: Partial<ReminderSettings>; byInvoice?: Record<string, Reminder> };
-  const s = raw.settings ?? {};
-  const afterDays = Number.isInteger(s.afterDays) && (s.afterDays as number) >= 0 && (s.afterDays as number) <= 90 ? s.afterDays as number : DEFAULTS.afterDays;
+  const raw = (v && typeof v === 'object' ? v : {}) as { settings?: unknown; byInvoice?: Record<string, Reminder> };
   return {
-    settings: { propose: s.propose !== false, afterDays, autoSend: s.autoSend === true },
+    ...(raw.settings !== undefined ? { settings: raw.settings } : {}),
     byInvoice: raw.byInvoice && typeof raw.byInvoice === 'object' ? { ...raw.byInvoice } : {},
   };
 }
@@ -99,20 +97,16 @@ export async function readReminderBook(storage: Storage, ownerGhii: string): Pro
   return parseBook((await storage.getMemory(ownerGhii, KEY))?.value);
 }
 
-/** Change the reminder settings. The caller has already established that this is the owner in person. */
+/** The owner's reminder settings, from the finance settings. */
+const settingsOf = async (storage: Storage, ownerGhii: string): Promise<ReminderSettings> => (await readFinanceSettings(storage, ownerGhii)).reminders;
+
+/**
+ * Change the reminder settings: the finance settings' write (finance-settings.ts), kept for the
+ * deprecated PUT /v1/finance/reminders/settings. The caller has already established that this is the
+ * owner in person.
+ */
 export async function writeReminderSettings(storage: Storage, ownerGhii: string, patch: Partial<ReminderSettings>): Promise<ReminderSettings> {
-  if (patch.afterDays !== undefined && (!Number.isInteger(patch.afterDays) || patch.afterDays < 0 || patch.afterDays > 90)) {
-    throw new FinanceError('INVALID_SETTINGS', 400, 'after_days is a whole number of days, 0 to 90');
-  }
-  const book = await updateRecord(storage, ownerGhii, KEY, parseBook, (cur) => ({
-    ...cur,
-    settings: {
-      propose: typeof patch.propose === 'boolean' ? patch.propose : cur.settings.propose,
-      afterDays: patch.afterDays ?? cur.settings.afterDays,
-      autoSend: typeof patch.autoSend === 'boolean' ? patch.autoSend : cur.settings.autoSend,
-    },
-  }), { tag: 'finance' });
-  return book.settings;
+  return (await writeFinanceSettings(storage, ownerGhii, { reminders: patch })).reminders;
 }
 
 const daysBetween = (fromIso: string, toIso: string): number =>
@@ -162,14 +156,15 @@ export async function ensureReminders(deps: Deps, ownerGhii: string): Promise<{ 
   const byId = new Map(unpaid.map((inv) => [inv.id, inv]));
   const today = todayIso();
   const made: string[] = [];
-  const book = await updateRecord(storage, ownerGhii, KEY, parseBook, (cur) => {
+  const settings = await settingsOf(storage, ownerGhii);
+  await updateRecord(storage, ownerGhii, KEY, parseBook, (cur) => {
     made.length = 0;
     const byInvoice = { ...cur.byInvoice };
     let changed = false;
     for (const id of Object.keys(byInvoice)) if (!byId.has(id)) { delete byInvoice[id]; changed = true; }
-    if (cur.settings.propose) {
+    if (settings.propose) {
       for (const inv of unpaid) {
-        const round = nextRound(inv, byInvoice[inv.id], cur.settings, today);
+        const round = nextRound(inv, byInvoice[inv.id], settings, today);
         if (round === null) continue;
         byInvoice[inv.id] = {
           invoiceId: inv.id, state: 'proposed', round, ...templateText(inv, round), writtenBy: 'template',
@@ -183,7 +178,7 @@ export async function ensureReminders(deps: Deps, ownerGhii: string): Promise<{ 
   }, { tag: 'finance' });
   if (!made.length) return { proposed: [], sent: [] };
   emitChange('finance', ownerGhii);
-  if (book.settings.autoSend) {
+  if (settings.autoSend) {
     const sent: string[] = [];
     for (const id of made) {
       try {
@@ -234,7 +229,7 @@ export async function listReminders(deps: Deps, ownerGhii: string): Promise<{ re
       },
       reminder: book.byInvoice[inv.id] ?? null,
     }));
-  return { reminders, settings: book.settings };
+  return { reminders, settings: await settingsOf(deps.storage, ownerGhii) };
 }
 
 /** An invoice a reminder can be about: the owner's, numbered, unpaid and past its due date. */
@@ -306,7 +301,7 @@ export async function sendReminder(
   const book = await readReminderBook(storage, ownerGhii);
   const entry = book.byInvoice[invoiceId];
   if (!entry || entry.state !== 'proposed') throw new FinanceError('NO_REMINDER', 409, 'This invoice has no reminder that waits to be sent. Write one first (action "remind").');
-  if (!by.inPerson && !book.settings.autoSend) {
+  if (!by.inPerson && !(await settingsOf(storage, ownerGhii)).autoSend) {
     return {
       reminder: entry, sent: false,
       waiting_for_owner: {

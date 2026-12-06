@@ -24,6 +24,8 @@
  *   another owner reads and changes nothing. A quote expires by moving its valid-until date in
  *   storage, because no route moves a date into the past.
  * @version-history
+ *   v1.1.0 — 2026-12-06 — 3: a quote's waiting send is in the one store of waiting sends (kind "quote"),
+ *     and the owner declines it; an agent cannot.
  *   v1.0.1 — 2026-12-06 — The owner's setting is send_waits_for_owner.
  *   v1.0.0 — 2026-12-06 — Initial (NextGen 2026-12 #10).
  */
@@ -140,6 +142,14 @@ await test('3. while the owner approves sends, the agent\'s send waits; the agen
   const s = await callTool(agent, 'aimeat_finance_invoice', { action: 'send', kind: 'quote', id: d.data.quote.id });
   assert(!s.isError && s.data.waiting_for_owner && s.data.quote.status === 'draft', `send ${s.text.slice(0, 300)}`);
   assert(smtp.mailTo(BUYER('m').email).length === 0, 'a waiting quote was mailed');
+  // The waiting send is kept with the invoices' (one store), and the quote list says who asked.
+  const row = ((await call('/v1/finance/quotes', alice.token)).body.data.quotes as Body[]).find((q) => q.id === d.data.quote.id);
+  assert(row?.sendRequest?.kind === 'quote' && row.sendRequest.id === d.data.quote.id && typeof row.sendRequest.requestedBy === 'string', `the list row ${JSON.stringify(row)}`);
+  assert((await call(`/v1/finance/quotes/${d.data.quote.id}/send-request`, fullToken, { method: 'DELETE' })).status === 403, 'an agent declined');
+  const dec = await call(`/v1/finance/quotes/${d.data.quote.id}/send-request`, alice.token, { method: 'DELETE' });
+  assert(dec.status === 200 && dec.body.data.declined === true, `decline ${show(dec)}`);
+  const after = ((await call('/v1/finance/quotes', alice.token)).body.data.quotes as Body[]).find((q) => q.id === d.data.quote.id);
+  assert(after && after.status === 'draft' && after.sendRequest === null, `after the decline ${JSON.stringify(after)}`);
 });
 
 let acceptLink = { id: '', token: '' };
