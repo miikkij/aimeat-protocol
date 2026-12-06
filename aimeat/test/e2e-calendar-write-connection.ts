@@ -228,9 +228,8 @@ await test('8. a Microsoft write calendar connects and writes the same way', asy
 console.log('\nRefusals');
 
 await test('9. a read connection has no write resource; wrong input is refused and leaves no history row', async () => {
-    const before = JSON.stringify((await rest('/v1/connections/attempts', alice.token)).body.data);
     const viaRead = await rest(`/v1/connections/${readConn.id}/write/event`, alice.token, { body: { ...EVENT, title: 'Through the read one' } });
-    assert(viaRead.status >= 400 && viaRead.status < 500, `write on a read connection: ${viaRead.status} ${JSON.stringify(viaRead.body.error)}`);
+    assert(viaRead.status === 400 && viaRead.body.error?.code === 'NO_SUCH_RESOURCE', `write on a read connection: ${viaRead.status} ${JSON.stringify(viaRead.body.error)}`);
     const noTitle = await rest(`/v1/connections/${writeConn.id}/write/event`, alice.token, { body: { start: EVENT.start, end: EVENT.end } });
     assert(noTitle.status === 400, `no title: ${noTitle.status} ${JSON.stringify(noTitle.body.error)}`);
     const backwards = await rest(`/v1/connections/${writeConn.id}/write/event`, alice.token, { body: { title: 'Backwards', start: EVENT.end, end: EVENT.start } });

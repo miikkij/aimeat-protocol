@@ -418,7 +418,7 @@ await test('16c. a picture a document embeds stays when its uploader is erased: 
   const outsider = await open(now, quinn);
   assert(outsider.status === 403 || outsider.status === 404, `a non-member does not open it: ${outsider.status}`);
   const anon = await open(now);
-  assert(anon.status !== 200, `nobody signed in does not open it: ${anon.status}`);
+  assert(anon.status === 404, `nobody signed in does not open it, and is told nothing exists there: ${anon.status}`);
   const old = await open(picture, rita);
   assert(old.status === 404 || old.status === 403, `the old address opens nothing: ${old.status}`);
 

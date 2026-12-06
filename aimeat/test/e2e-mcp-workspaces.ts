@@ -782,12 +782,9 @@ await test('24. creator upgrades B to CONTRIBUTOR → B reads and writes; member
 // declared meta space that POST /v1/memory refuses. Each item's real key is asked now.
 await test('24b. a contributor\'s draft into a declared meta space is refused, as POST /v1/memory refuses it', async () => {
     const root = `organism.${bootOrgId}.w.${bootWs.id}`;
-    // The organism holds the workspace's manifest since 2026-12-05: the creator reads it through the
-    // workspace read and writes a copy under their own name, which the meta reader counts beside the
-    // organism's copy as the newer one (services/workspace/meta-read.ts).
-    const cur = await json(`/v1/organisms/${bootOrgId}/workspace?ws=${bootWs.id}`, { headers: aOwner() });
-    assert(cur.status === 200 && cur.body.data.manifest, `read manifest ${cur.status}`);
-    const manifest = cur.body.data.manifest;
+    const cur = await json(`/v1/organisms/${bootOrgId}/workspace?ws=${bootWs.id}`, { headers: aOwner() });   // the organism holds the manifest (meta-read.ts)
+    const manifest = cur.body.data?.manifest;
+    assert(cur.status === 200 && manifest, `read manifest ${cur.status}`);
     if (!(manifest.objectTypes ?? []).some((t: any) => t.namespace === 'meta.extra')) {
         manifest.objectTypes = [...(manifest.objectTypes ?? []), { mode: 'records', name: 'metaextra', schemaRef: 'schema:note@1', namespace: 'meta.extra', backing: 'memory', writeRole: 'member' }];
         const put = await json('/v1/memory', { method: 'POST', headers: aOwner(), body: JSON.stringify({ key: `${root}.meta.manifest`, value: manifest, visibility: 'private' }) });

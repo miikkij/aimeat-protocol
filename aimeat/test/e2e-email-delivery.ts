@@ -1014,8 +1014,7 @@ async function run(): Promise<void> {
 
         const mail = await smtp!.waitForMail(outboundEmail, new RegExp(invoiceNumber));
         assert(mail.attachments.length === 2, `expected two attachments, got ${mail.attachments.map(a => a.filename).join(', ') || 'none'}`);
-        // The PDF carries the name a download of it gets (invoiceSaveName): the kind, the number, the buyer.
-        const pdf = mail.attachments.find(a => a.filename === `Lasku ${invoiceNumber} Ulkoinen Asiakas.pdf`);
+        const pdf = mail.attachments.find(a => a.filename === `Lasku ${invoiceNumber} Ulkoinen Asiakas.pdf`);   // invoiceSaveName: kind, number, buyer
         const xml = mail.attachments.find(a => a.filename === `finvoice-${invoiceNumber}.xml`);
         assert(pdf !== undefined, `the PDF must arrive under its own name: ${mail.attachments.map(a => a.filename).join(', ')}`);
         assert(xml !== undefined, `the Finvoice XML must arrive under its own name: ${mail.attachments.map(a => a.filename).join(', ')}`);

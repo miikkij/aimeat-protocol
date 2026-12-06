@@ -60,7 +60,7 @@ const registers = http.createServer((req, res) => {
     const url = new URL(req.url ?? '/', 'http://x');
     if (url.pathname.startsWith('/registers/ytj')) hits.ytj++;
     if (url.pathname.startsWith('/registers/vies')) hits.vies++;
-    let body: Record<string, unknown> = {};
+    let body: Record<string, unknown>;
     try { body = chunks.length ? JSON.parse(Buffer.concat(chunks).toString('utf8')) as Record<string, unknown> : {}; } catch { body = {}; }
     const a = registerStandIn(url.pathname, req.method ?? 'GET', url, body);
     res.writeHead(a?.status ?? 404, { 'Content-Type': 'application/json' });
