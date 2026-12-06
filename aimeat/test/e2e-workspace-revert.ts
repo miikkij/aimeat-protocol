@@ -8,6 +8,8 @@
  * @version-history
  *   v1.0.0 — 2026-06-13 — Initial: revert-to-draft (feature-mqaos6v2).
  *   v1.1.0 — 2026-11-15 — Audit M112: the .latest value and version are read back unchanged after a revert.
+ *   v1.2.0 — 2026-12-06 — Test 8: a record stored only under its bare key is reopened (the fallback
+ *     revertRecordToDraft named and never reached).
  */
 // Run: cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=workspace-revert
 
@@ -142,6 +144,27 @@ await test('7. an organism member with no workspace grant cannot revert', async 
     assert(ok.status === 200, `the creator's own revert expected 200, got ${ok.status} ${JSON.stringify(ok.body).slice(0, 200)}`);
 
     await json(`/v1/owners/${joiner}`, { method: 'DELETE', headers: auth(jToken) });
+});
+
+// A record written without a suffix has its published state under the bare key, which the workspace
+// read shows when there is no `.latest`. Reopen named that fallback and read only the keys under
+// `<record>.`, so it answered 404 for such a record. Against the pre-fix source this test fails with 404.
+await test('8. a record stored only under its bare key is reopened, and a second reopen is refused', async () => {
+    const bare = `${root()}.${NS}.t2`;
+    const w = await json('/v1/memory', { method: 'POST', headers: auth(token), body: JSON.stringify({ key: bare, value: { id: 't2', title: 'Bare' }, visibility: 'private' }) });
+    assert(w.status === 200 || w.status === 201, `bare write: ${w.status} ${JSON.stringify(w.body).slice(0, 200)}`);
+    const roles = await rolesOf('t2');
+    assert(!roles.has('latest') && !roles.has('draft'), `only the bare key exists (got ${[...roles]})`);
+
+    const r = await json(`/v1/organisms/${orgId}/revert`, { method: 'POST', headers: auth(token), body: JSON.stringify({ ws: WS, namespace: NS, id: 't2' }) });
+    assert(r.status === 200 && r.body.data?.reopened === true, `revert of a bare-key record: ${r.status} ${JSON.stringify(r.body).slice(0, 200)}`);
+    const draft = await json(`/v1/memory/${encodeURIComponent(`${bare}.draft`)}`, { headers: auth(token) });
+    assert(draft.status === 200 && draft.body.data?.value?.title === 'Bare', `draft holds the bare value: ${JSON.stringify(draft.body?.data?.value)}`);
+    const kept = await json(`/v1/memory/${encodeURIComponent(bare)}`, { headers: auth(token) });
+    assert(kept.status === 200 && kept.body.data?.value?.title === 'Bare', `the bare key stays: ${kept.status}`);
+
+    const again = await json(`/v1/organisms/${orgId}/revert`, { method: 'POST', headers: auth(token), body: JSON.stringify({ ws: WS, namespace: NS, id: 't2' }) });
+    assert(again.status === 409, `second revert expected 409 DRAFT_EXISTS, got ${again.status} ${JSON.stringify(again.body).slice(0, 200)}`);
 });
 
 await test('Cleanup', async () => { await json(`/v1/owners/${ownerName}`, { method: 'DELETE', headers: auth(token) }); });

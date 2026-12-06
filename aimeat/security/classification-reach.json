@@ -2763,11 +2763,11 @@
     },
     "src/services/organism/gate.ts": {
       "reads": {
-        "listMemoryKeysByPrefix": 3,
+        "listMemoryKeysByPrefix": 2,
         "listAllMemory": 3,
         "getMemoryByKeysAnyOwner": 3
       },
-      "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: The manifest for gate policy, decision-log pruning, the publish state machine, and registry and manifest indexes. 2026-12-06: draftedInstances and reopenRefusal read keys only (no value) to decide whether a publish or a reopen can happen before an approval is filed; they show and send nothing."
+      "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: The manifest for gate policy, decision-log pruning, the publish state machine, and registry and manifest indexes. 2026-12-06: draftedInstances reads keys only (no value) to decide whether a publish can happen before an approval is filed; it shows and sends nothing. reopenRefusal reads through record-helpers.ts reopenRefusalOf."
     },
     "src/services/organism/readme.ts": {
       "reads": {
@@ -2777,9 +2777,10 @@
     },
     "src/services/organism/record-helpers.ts": {
       "reads": {
-        "listAllMemory": 3
+        "listAllMemory": 2,
+        "getMemoryByKeysAnyOwner": 1
       },
-      "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: Draft reopen copies internally, collapse deletes, and the organism meta.config."
+      "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: Draft reopen copies internally, collapse deletes, and the organism meta.config. 2026-12-06: reopenSource reads one record's .draft, .latest and bare key by exact key; the reopen copies the value into the record's own .draft and the refusal check returns only a code. Neither shows or sends the value."
     },
     "src/services/organism/search.ts": {
       "reads": {

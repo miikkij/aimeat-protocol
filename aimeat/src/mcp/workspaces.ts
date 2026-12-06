@@ -18,6 +18,7 @@
  *   - _access (request/list/decide) + _member_grant / _member_revoke / _members (creator-managed roles)
  * @usage import { registerWorkspaceTools } from './workspaces.js';
  * @version-history
+ *   2026-12-06 — _revert_to_draft reopens a record stored only under its bare key, and its refusal names both keys.
  *   2026-12-05 — _revert_to_draft and _object_delete refuse a workspace workflow's record and name the workflow tool (services/workspace/workflow-space.ts).
  *   2026-12-03 — Reopening a record meets the workspace's agent policy (services/organism/agent-policy.ts).
  *   2026-11-21 — A refusal of a space's writeRole (services/organism/write-role.ts) reads
@@ -545,7 +546,7 @@ export function registerWorkspaceTools(
             const base = `${wsRoot(organism_id, ws)}.${namespace}.${id}`;
             if (cannot) return fail(cannot === 'DRAFT_EXISTS'
                 ? `A draft already exists at ${base}.draft — edit it directly instead of reopening.`
-                : `No published record at ${base}.latest to reopen.`);
+                : `No published record at ${base}.latest or ${base} to reopen.`);
             // The same revertToDraft POST /v1/organisms/:id/revert calls: copy `.latest` (or the bare
             // key) into `.draft` and refuse to clobber a draft already in progress. The reopened draft
             // is owned by the member GHII rather than the calling agent's GAII — one owner per key, as
@@ -556,7 +557,7 @@ export function registerWorkspaceTools(
                 if (result.code === 'UNDECLARED_SPACE') return failRefusal(result.refusal);
                 return fail(result.code === 'DRAFT_EXISTS'
                     ? `A draft already exists at ${base}.draft — edit it directly instead of reopening.`
-                    : `No published record at ${base}.latest to reopen.`);
+                    : `No published record at ${base}.latest or ${base} to reopen.`);
             }
             emitChange('organisms');
             return ok({ reopened: base });

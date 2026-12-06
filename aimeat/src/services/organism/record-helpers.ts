@@ -7,10 +7,14 @@
  *   collapse. Extracted from routes/organisms/shared.ts (now ./organism-gate.ts) by pure move on
  *   2026-08-11 when that file passed the 800-line limit; the bodies are byte-identical, and
  *   routes/organisms/shared.ts re-exports the public ones for the organism route groups.
- * @structure canWriteNamespaceRule · roleSatisfies · fresherRec · ownerGhiiOf · collapseKeyTo · revertRecordToDraft ·
- *   readOrganismConfig · readOrganismMetaValue · readOrganismMetaCopy
+ * @structure canWriteNamespaceRule · roleSatisfies · fresherRec · ownerGhiiOf · collapseKeyTo · reopenRefusalOf ·
+ *   revertRecordToDraft · readOrganismConfig · readOrganismMetaValue · readOrganismMetaCopy
  * @usage import { fresherRec, ownerGhiiOf } from './record-helpers.js';
  * @version-history
+ *   2026-12-06 — revertRecordToDraft reopens a record stored only under its bare key: it read the
+ *     prefix `<record>.`, so the bare-key fallback it named never matched. It and the new
+ *     reopenRefusalOf read the draft, `.latest` and the bare key by exact key (reopenSource)
+ *     (wish-a-reopen-falls-back-to-the-bare-key-when-a-record-has-no-lat).
  *   2026-12-05 — readOrganismMetaCopy: the record of the copy that counts, which readOrganismMetaValue
  *     now reads its value from; a directory push changes an organism's groups on that copy's version.
  *   2026-11-04 — Moved unchanged from routes/organisms/record-helpers.ts with the organism gate
@@ -63,19 +67,46 @@ export function ownerGhiiOf(identity: string): string {
   return identity.includes('#') ? identity.slice(identity.indexOf('#') + 1) : identity;
 }
 
-// Reopen a published record for editing: copy organism.{id}.{ns}.{instance}.latest → .draft so the
-// existing edit → publish flow applies. The published .latest stays live (and keeps serving readers)
-// until the edited draft is re-published. Refuses to clobber an in-progress draft.
+/**
+ * What a reopen of one workspace record decides on: its open draft, and its published state, which is
+ * `.latest` or, as the workspace read has it, the bare key when there is no `.latest` (a record written
+ * without a suffix). One read by exact key across owners: the three keys and nothing else, so no other
+ * record whose id begins with this one and no `.version.N` row is loaded. An archived row counts for
+ * nothing, as in the bulk reads; the bin and an expired row are dropped by the read itself. Of a key
+ * forked across owners the freshest copy counts.
+ */
+async function reopenSource(
+  storage: Storage, organismId: string, ws: string | undefined, namespace: string, instance: string,
+): Promise<{ base: string; draft: MemoryRecord | null; published: MemoryRecord | null }> {
+    const wsRoot = ws ? `organism.${organismId}.w.${ws}` : `organism.${organismId}`;
+    const base = `${wsRoot}.${namespace}.${instance}`;
+    const rows = (await storage.getMemoryByKeysAnyOwner([base, `${base}.draft`, `${base}.latest`])).filter(r => !r.archived);
+    const freshest = (key: string) => rows.filter(r => r.key === key).reduce<MemoryRecord | null>((best, r) => fresherRec(best, r), null);
+    return { base, draft: freshest(`${base}.draft`), published: freshest(`${base}.latest`) ?? freshest(base) };
+}
+
+/**
+ * Whether a reopen of this record can happen: null when it has a published state and no open draft,
+ * else the refusal revertRecordToDraft gives. It reads what revertRecordToDraft reads, so the two
+ * cannot disagree on a record.
+ */
+export async function reopenRefusalOf(
+  storage: Storage, organismId: string, ws: string | undefined, namespace: string, instance: string,
+): Promise<'DRAFT_EXISTS' | 'NO_LATEST' | null> {
+    const { draft, published } = await reopenSource(storage, organismId, ws, namespace, instance);
+    if (draft) return 'DRAFT_EXISTS';
+    return published ? null : 'NO_LATEST';
+}
+
+// Reopen a published record for editing: copy organism.{id}.{ns}.{instance}.latest (or the bare key
+// when there is no .latest) → .draft so the existing edit → publish flow applies. The published state
+// stays live (and keeps serving readers) until the edited draft is re-published. Refuses to clobber an
+// in-progress draft.
 export async function revertRecordToDraft(
   storage: Storage, organismId: string, ws: string | undefined, namespace: string, instance: string, reverter: string,
 ): Promise<{ ok: true } | { ok: false; code: 'NO_LATEST' | 'DRAFT_EXISTS' }> {
-    const wsRoot = ws ? `organism.${organismId}.w.${ws}` : `organism.${organismId}`;
-    const base = `${wsRoot}.${namespace}.${instance}`;
-    // Reopening needs only .draft/.latest/bare — never the `.version.N` history values.
-    const { items } = await storage.listAllMemory({ prefix: `${base}.`, limit: 2000, excludeVersionRows: true });
-    if (items.find(r => r.key === `${base}.draft`)) return { ok: false, code: 'DRAFT_EXISTS' };
-    // Mirror the workspace read: the published current state is .latest, or the bare key as fallback.
-    const latest = items.find(r => r.key === `${base}.latest`) ?? items.find(r => r.key === base);
+    const { base, draft, published: latest } = await reopenSource(storage, organismId, ws, namespace, instance);
+    if (draft) return { ok: false, code: 'DRAFT_EXISTS' };
     if (!latest) return { ok: false, code: 'NO_LATEST' };
     const now = new Date().toISOString();
     await storage.setMemory({

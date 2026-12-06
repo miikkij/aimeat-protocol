@@ -11,6 +11,9 @@
  * @structure createOrganismGate(config, storage) · OrganismGate · BatchPublishItemResult
  * @usage const H = createOrganismGate(config, storage); await H.writeDecision(organismId, by, summary, refs);
  * @version-history
+ *   2026-12-06 — reopenRefusal counts the bare key as a published state and reads what
+ *     revertRecordToDraft reads (record-helpers.ts reopenRefusalOf), so a record stored only under its
+ *     bare key can be reopened (wish-a-reopen-falls-back-to-the-bare-key-when-a-record-has-no-lat).
  *   2026-12-06 — draftedInstances and reopenRefusal: whether a publish or a reopen can happen, from one
  *     value-free key read, so those paths file no approval for an act that can only be refused
  *     (wish-a-publish-with-no-draft-is-refused-before-the-node-files-an-).
@@ -139,7 +142,7 @@ import { createPublicCollectors } from '../workspace/public-collectors.js';
 import { logger } from '../../utils/logger.js';
 import { classifyAfterWrite } from '../classify-on-write.js';
 
-import { fresherRec, ownerGhiiOf, collapseKeyTo, canWriteNamespaceRule, revertRecordToDraft, readOrganismConfig, readOrganismMetaValue } from './record-helpers.js';
+import { fresherRec, ownerGhiiOf, collapseKeyTo, canWriteNamespaceRule, reopenRefusalOf, revertRecordToDraft, readOrganismConfig, readOrganismMetaValue } from './record-helpers.js';
 
 // The share shapes live in routes/organisms/share-types.ts (a type-only import).
 import type { ResolvedShare } from '../../routes/organisms/share-types.js';
@@ -269,19 +272,14 @@ export function createOrganismGate(config: AimeatConfig, storage: Storage) {
   };
 
   /**
-   * Whether a reopen of this record can happen: null when it has a `.latest` and no `.draft`, else the
-   * refusal revertRecordToDraft would give. That function reads the prefix `${base}.`, so the bare key
-   * it names as a fallback is never found there, and it is not counted here either. One value-free key
-   * read, which can see a row past its time limit that the value read drops, so a caller that gets a
-   * refusal answers it and stops: it never goes on to reopen without the act it did not name to the
-   * agent policy (draftedInstances says why that act is named only for what can happen).
+   * Whether a reopen of this record can happen: null when it has a published state (`.latest`, or the
+   * bare key when there is none) and no `.draft`, else the refusal revertRecordToDraft would give. It
+   * reads what that function reads (record-helpers.ts reopenRefusalOf). A caller that gets a refusal
+   * answers it and stops: it never goes on to reopen without the act it did not name to the agent
+   * policy (draftedInstances says why that act is named only for what can happen).
    */
-  const reopenRefusal = async (organismId: string, ws: string | undefined, namespace: string, instance: string): Promise<'DRAFT_EXISTS' | 'NO_LATEST' | null> => {
-    const base = `${ws ? `organism.${organismId}.w.${ws}` : `organism.${organismId}`}.${namespace}.${instance}`;
-    const keys = new Set((await storage.listMemoryKeysByPrefix(`${base}.`)).map(k => k.key));
-    if (keys.has(`${base}.draft`)) return 'DRAFT_EXISTS';
-    return keys.has(`${base}.latest`) ? null : 'NO_LATEST';
-  };
+  const reopenRefusal = (organismId: string, ws: string | undefined, namespace: string, instance: string): Promise<'DRAFT_EXISTS' | 'NO_LATEST' | null> =>
+    reopenRefusalOf(storage, organismId, ws, namespace, instance);
 
   const publishDraft = async (
     organismId: string, ws: string | undefined, namespace: string, instance: string, publisher: string,
