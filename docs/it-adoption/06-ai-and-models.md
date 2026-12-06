@@ -1,6 +1,6 @@
 # 06 AI and models
 
-> Checked against AIMEAT node 4.3.1 (commit 3bacfcdc5) on 2026-11-24. Maintained with the code: see the README for how.
+> Checked against AIMEAT node 4.5.0 (commit 25922255d) on 2026-12-05. Maintained with the code: see the README for how.
 
 This page is for the architect and the security officer who decide which AI model sources the node may use, and for the administrator who connects them. It answers: which provider types exist and what each can do, who holds the keys, how the node limits where a key and a prompt may go, what data reaches a model and when, how data is kept to a local model, how spend is limited and measured, what the node does for EU AI Act transparency, and what IT prepares for each model source.
 
@@ -110,6 +110,8 @@ The node sends what the caller put in the call. The caller is a person's AI chat
 | Refinery (mail sorting) | mail text and attachment text of the connected mailbox; decisions go to System 1 | a person, a schedule or an agent | yes, when scheduled | `aimeat/src/services/refinery/pipeline.ts` |
 | Classification judgement | content the policy names, with personal data removed first, to the node's decision model or the person's own text model | a write, or the hourly queue `core:classification-queue` | yes | [Data classification](../data-classification.md) |
 | AI job (`aimeat_ai_job_start`) | the job's prompt, on the person's own key | a person or agent | runs in the background | `aimeat/.env.example` (AI jobs section) |
+| Visibility answer test | the questions a customer asks about the owner's company, made from the company's public facts only, to AI answer services that search the web (Perplexity, an OpenAI model and a Claude model), then one comparison call on the owner's own default model; paid from the owner's AI balance through their own AI settings. Off twice by default: the operator's `AIMEAT_VISIBILITY_ANSWER_TEST` (under `AIMEAT_AI_VISIBILITY`) and each owner's own switch | the owner, on request and once a month | yes, the monthly run once the owner switched it on | `aimeat/src/services/visibility/answer-test.ts`, `aimeat/src/services/config/schema-visibility.ts` |
+| A company's trade register extract | the extract a company's owner added, so that a model proposes who may sign for the company; only when the file's classification label lets a model read it. A person confirms the list; nothing a model wrote counts before that | the company's owner | no | `aimeat/src/services/company-verification/signatories.ts` |
 
 Each provider has a sentence that says where its data goes ("The prompt goes to api.openai.com, outside this machine"), shown on the settings page and in data maps (`aimeat/src/services/ai/providers.ts`). An OpenRouter answer names the region that processed it (`route.answeredBy.region`, [OpenRouter region](../operations/openrouter-region.md)).
 
@@ -146,6 +148,8 @@ A register's own `aiMode` can only make its data stricter. A Data Wallet excepti
 
 Direct providers report no cost in their answer; the node prices them from the model catalogue. A call whose price is unknown is recorded as zero and flagged as inexact (`aimeat/src/services/ai/types.ts`, `CostSource`).
 
+From 2026-12-05 each call's usage record also holds where the call was processed and the highest classification of the stored content the node gave the model. The region is `eu`, `us` or `any` for an OpenRouter address, `local` for a provider on the node's machine, and empty for every other provider, whose address names no region, and for every call made before that day (`aimeat/src/services/ai/call-plan.ts`). Text typed into a call has no label and is not counted. The privacy proof reads these records: a person sees on their Data wallet page, or asks with `aimeat_privacy_proof`, where their data is kept and which model services processed it in a period, as totals with no content, key or model id, and may have the node sign it as a public statement in a name they choose, which the node has not checked. The operator's Compliance page shows the same totals for the whole node with no account named (`aimeat/src/services/privacy-proof/facts.ts`, `aimeat/src/services/privacy-proof/proof.ts`). `eu` is OpenRouter's EU address, which processes in the EU or the EEA, the United Kingdom or Switzerland; the proof says so and never "inside the EU".
+
 ## Transparency and the EU AI Act
 
 | Item | What the node does | Setting | Source |
@@ -156,6 +160,8 @@ Direct providers report no cost in their answer; the node prices them from the m
 | Code of Practice signature | which sections the organisation signed; empty reports not a signatory | `AIMEAT_AI_COP_SECTIONS`, `AIMEAT_AI_COP_SIGNED_ON` | `aimeat/.env.example` |
 | Register of AI uses | use cases with their systems, models, purpose and data subjects, each with a risk class from a questionnaire: prohibited, high, limited (transparency duty), minimal; unanswered reads `unclassified`, never minimal. The question set is a record the operator edits | `aimeat_compliance_register_read`, `aimeat_compliance_register_write`, the admin Compliance page | `aimeat/src/services/compliance/register.ts`, `aimeat/src/data/compliance-questionnaire.ts` |
 | Compliance report | joins the register to what the node logged about AI use and names the gaps, such as a model in use that no use case names, or an app whose own statements say it uses AI; a monthly job stores it | `aimeat_compliance_report`, `aimeat_compliance_snapshot` | `aimeat/src/services/compliance/report.ts`, `aimeat/src/services/compliance/monthly-job.ts` |
+| AI Act status | one table of obligation, evidence and gap for the node (Art. 4, Art. 26(2), Art. 26(6), Art. 50, the risk class of each use, the apps' own statements), and one per company for its owner; the operator's table holds counts only | `aimeat_compliance_report` with `section: "ai_act"`, the admin Compliance page | `aimeat/src/services/compliance/ai-act-status.ts` |
+| AI onboarding record (evidence for Art. 4) | that a person went through an AI onboarding with their own AI: who, which version of the guide, when. Only the person records their own | `aimeat_team_onboarding_done` | `aimeat/src/services/team/onboarding.ts`, `aimeat/src/services/ai-literacy/personal.ts` |
 
 The questionnaire is an engineering aid and serves a not-legal-advice note with every result. Mapping to the articles: [14 Compliance mapping](14-compliance-mapping.md).
 
@@ -260,6 +266,7 @@ Native fixed types, reached only at the vendor's official address ([provider typ
 - A missing transcription, image, speech or embedding model refuses the feature; only text has a fallback, and only on the node's key.
 - The repository does not mention OpenRouter's zero data retention options or send any data retention parameter.
 - Costs of direct providers are the catalogue's estimate, and a call with an unknown price is recorded as zero.
+- A call's region is recorded only for an OpenRouter address and a provider on the node's machine; for any other provider, and for every call before 2026-12-05, the privacy proof cannot say where the call was processed. It counts only the calls still in the live usage table (90 days by default).
 - `aimeat_admin_usage`'s description says chat turns are never metered, while `aimeat/.env.example` says the chat is metered unless `AIMEAT_GOOSE_PROVIDER_API_KEY` is set (see Open questions).
 
 ## Open questions
