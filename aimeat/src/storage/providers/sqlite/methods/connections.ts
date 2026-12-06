@@ -15,6 +15,7 @@
  * @structure connectionMethods — connections · delegations · publish attempts
  * @usage merged onto SqliteStorage.prototype in ../index.ts
  * @version-history
+ *   v1.2.1 — 2026-12-06 — updateConnectionCredential sets providerClientId when it is given.
  *   v1.2.0 — 2026-08-08 — reopenPublishAttempt: a conditional UPDATE, so two callers racing the same
  *     retry of a dead attempt still produce exactly one publish.
  *   v1.1.0 — 2026-08-02 — attemptWhere accepts several connection ids for the per-app ceiling.
@@ -183,9 +184,13 @@ export const connectionMethods = {
 
   async updateConnectionCredential(
     this: SqliteStorage,
-    id: string, credential: string, expiresAt: string | null, scopes?: string[],
+    id: string, credential: string, expiresAt: string | null, scopes?: string[], providerClientId?: string | null,
   ): Promise<void> {
     const now = new Date().toISOString();
+    // The client that minted the credential: a reconnect through the owner's own app records it.
+    if (providerClientId !== undefined) {
+      this.db.prepare('UPDATE connections SET providerClientId = ? WHERE id = ?').run(providerClientId, id);
+    }
     // A successful token exchange IS the evidence that whatever was wrong no longer is, so status
     // and lastError clear here rather than needing a second call somebody could forget to make.
     if (scopes) {

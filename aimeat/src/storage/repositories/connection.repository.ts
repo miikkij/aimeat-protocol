@@ -26,6 +26,8 @@
  * @usage
  *   import type { ConnectionRepository } from './repositories/connection.repository.js';
  * @version-history
+ *   v1.2.1 — 2026-12-06 — updateConnectionCredential takes the client that minted the credential, so a
+ *     reconnect through the owner's own app records it.
  *   v1.2.0 — 2026-08-08 — reopenPublishAttempt: an attempt that published nothing must not lock its
  *     own message out forever. The key is derived from the message, so one failure was permanent.
  *   v1.1.0 — 2026-08-02 — countPublishAttempts accepts SEVERAL connection ids: a provider's daily
@@ -84,6 +86,8 @@ export interface ConnectionRepository {
    */
   updateConnectionCredential(
     id: string, credential: string, expiresAt: string | null, scopes?: string[],
+    /** The client that minted this credential (null: the node's own). Undefined keeps the stored one. */
+    providerClientId?: string | null,
   ): Promise<void>;
 
   /** Move to `needs_reauth` or `revoked`, recording a reason the owner can act on. */

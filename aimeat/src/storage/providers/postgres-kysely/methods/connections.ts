@@ -17,6 +17,7 @@
  * @structure connectionMethods — connections · delegations · publish attempts
  * @usage merged onto PostgresKyselyStorage.prototype in ../index.ts
  * @version-history
+ *   v1.2.1 — 2026-12-06 — updateConnectionCredential sets providerClientId when it is given.
  *   v1.2.0 — 2026-08-08 — reopenPublishAttempt: a conditional UPDATE ... RETURNING, so two callers
  *     racing the same retry of a dead attempt still produce exactly one publish.
  *   v1.1.0 — 2026-08-02 — The attempt counters accept several connection ids: a provider's daily
@@ -179,7 +180,7 @@ export const connectionMethods = {
 
   async updateConnectionCredential(
     this: PostgresKyselyStorage,
-    id: string, credential: string, expiresAt: string | null, scopes?: string[],
+    id: string, credential: string, expiresAt: string | null, scopes?: string[], providerClientId?: string | null,
   ): Promise<void> {
     // A successful token exchange IS the evidence that whatever was wrong no longer is, so status
     // and lastError are cleared here rather than needing a second call somebody could forget.
@@ -187,6 +188,7 @@ export const connectionMethods = {
       credential,
       expiresAt,
       ...(scopes ? { scopes: jsonb(scopes) as unknown as Json } : {}),
+      ...(providerClientId !== undefined ? { providerClientId } : {}),
       status: 'active',
       lastError: null,
       updatedAt: new Date().toISOString(),

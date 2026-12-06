@@ -21,6 +21,8 @@
  *   connections:use cannot write, and one without connections:write cannot register a client.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-calendar-write-connection
  * @version-history
+ *   v1.1.0 — 2026-12-06 — 12: a reconnect after the owner registered her own app stores that app on the
+ *     connection (it kept the node's client), so the app cannot be deleted while the connection uses it.
  *   v1.0.0 — 2026-12-06 — Initial (NextGen 2026-12 #12, wish-liit-nn-t-yritt-j-n-omiin-ohjelmiin-kalenteri-kirjanpito-ohj).
  */
 import http from 'node:http';
@@ -238,6 +240,21 @@ await test('11. a provider the node does not offer works with the owner\'s own a
     assert(read.status === 200, `the own-app connection reads: ${read.status} ${JSON.stringify(read.body).slice(0, 200)}`);
     const del = await rest('/v1/connections/clients/microsoft-calendar', alice.token, { method: 'DELETE' });
     assert(del.status === 409 && del.body.error?.code === 'CLIENT_IN_USE', `delete in use: ${del.status} ${JSON.stringify(del.body.error)}`);
+});
+
+await test('12. a reconnect after the owner brought her own app stores that app on the connection, and the app cannot be deleted', async () => {
+    const reg = await rest('/v1/connections/clients', alice.token, { method: 'PUT', body: { provider: 'google-calendar-write', client_id: 'alice-google-app', client_secret: 'alice-google-SECRET-3' } });
+    assert(reg.status === 200, `register ${reg.status} ${JSON.stringify(reg.body.error)}`);
+    const before = await node.storage.getConnection(writeConn.id as string);
+    assert(before && before.providerClientId === null, `the connection was made with the node's client: ${before?.providerClientId}`);
+    const again = await connect(alice.token, 'google-calendar-write');
+    assert(again.id === writeConn.id, `the reconnect repairs the same connection: ${again.id} ${writeConn.id}`);
+    const after = await node.storage.getConnection(writeConn.id as string);
+    assert(after && typeof after.providerClientId === 'string' && after.providerClientId.length > 0, `the reconnect kept the old client: ${after?.providerClientId}`);
+    const del = await rest('/v1/connections/clients/google-calendar-write', alice.token, { method: 'DELETE' });
+    assert(del.status === 409 && del.body.error?.code === 'CLIENT_IN_USE', `the own app the connection now uses was deletable: ${del.status} ${JSON.stringify(del.body)}`);
+    const w = await rest(`/v1/connections/${writeConn.id}/write/event`, alice.token, { body: { ...EVENT, title: 'After the reconnect', start: `${tomorrow}T12:00:00+02:00`, end: `${tomorrow}T12:30:00+02:00` } });
+    assert(w.status === 201, `the reconnected connection writes: ${w.status} ${JSON.stringify(w.body).slice(0, 200)}`);
 });
 
 await new Promise<void>((r) => node.server.close(() => r()));

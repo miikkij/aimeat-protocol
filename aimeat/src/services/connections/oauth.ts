@@ -27,6 +27,9 @@
  * @structure startAuthorization · completeAuthorization · resolveClient · ownClientAdmits · fetchAccountIdentity
  * @usage import { startAuthorization, completeAuthorization } from './oauth.js';
  * @version-history
+ *   2026-12-06 — A reconnect stores the client that minted the new token on the connection. It kept the
+ *     old one, so a reconnect through the owner's own app was refreshed with the node's client and the
+ *     own app could be deleted while the connection needed it.
  *   2026-11-30 — The callback admits a round made with the principal's own app for a provider the
  *     node does not offer (ownClientAdmits), as the start already did; before, such a round was
  *     refused at the callback with PROVIDER_DISABLED.
@@ -620,7 +623,9 @@ export async function completeAuthorization(
   if (existing) {
     // Re-authorising repairs the row it already has. updateConnectionCredential also clears the
     // error state, because a successful exchange IS the evidence that whatever was wrong is not.
-    await ctx.storage.updateConnectionCredential(existing.id, credential, expiresAt, scopes);
+    // The client that minted this token goes with it: a reconnect through the owner's own app is
+    // refreshed by that app from now on, and that app cannot be deleted while this row needs it.
+    await ctx.storage.updateConnectionCredential(existing.id, credential, expiresAt, scopes, client.recordId);
     announceConnectionChange(existing.principal);
     const refreshed = await ctx.storage.getConnection(existing.id);
     return { ok: true, connection: refreshed ?? existing, returnUrl: nonce.redirectUri, created: false };
