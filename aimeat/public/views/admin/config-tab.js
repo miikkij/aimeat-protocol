@@ -33,6 +33,8 @@
  *   - configLabel / configGroupLabel — a setting's and a group's name, for the admin menu find too
  *   - ConfigTab (default)
  * @version-history
+ *   2026-12-06 -- The `companies` section (checking a company's business ID and VAT ID from the public
+ *     registers) stands in Identity and access, beside compliance.
  *   2026-12-01 -- The app_domains section (apps on their owners' own domains) under Integrations.
  *   2026-11-26 -- The Agents group shows the operator services' accounts and the operator's switch per account
  *     under its settings (config-operator-services.js).
@@ -170,7 +172,7 @@ const SOURCE_BADGE = {
 const DOMAINS = [
   { id: 'ai', groups: ['ai', 'decide', 'content_class', 'content_risk', 'agent','agents', 'tasks', 'mcp', 'cortex', 'proactive'] },
   { id: 'money', groups: ['morsel_policy', 'help', 'commerce', 'marketplace', 'work', 'portfolio'] },
-  { id: 'identity', groups: ['auth', 'passkey', 'totp', 'eudiw', 'docsign', 'sso', 'registration', 'scopes', 'consent', 'classification', 'compliance', 'security', 'moderation', 'account_events', 'echat'] },
+  { id: 'identity', groups: ['auth', 'passkey', 'totp', 'eudiw', 'docsign', 'sso', 'registration', 'scopes', 'consent', 'classification', 'compliance', 'companies', 'security', 'moderation', 'account_events', 'echat'] },
   { id: 'data_out', groups: ['data_out'] },
   { id: 'node', groups: ['node', 'operator', 'storage', 'setup', 'consul', 'stats', 'metrics', 'usage', 'features', 'packages'] },
   { id: 'limits', groups: ['quota', 'file_store', 'rate_limits', 'boards', 'extensions', 'realtime', 'schedules'] },

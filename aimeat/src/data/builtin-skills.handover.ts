@@ -15,6 +15,7 @@
  * @structure HANDOVER_SKILL_ENTRY
  * @usage import { HANDOVER_SKILL_ENTRY } from './builtin-skills.handover.js';
  * @version-history
+ *   v1.0.2 — 2026-12-06 — The first of the three choices is named in plain words: give it to the team.
  *   v1.0.1 — 2026-12-06 — The record: `place` names a shared place the person is an active member of, and a
  *     topic with no draft is not handed over (services/handover/topics.ts NOT_ORGANISM_MEMBER, NO_DRAFT).
  *   v1.0.0 — 2026-12-05 — Initial (NextGen 2026-12, feature 18: handing knowledge over to a team).
@@ -37,7 +38,7 @@ metadata:
 Someone who leaves takes with them what was never written down: why a thing is done the way it is,
 what goes wrong, whom to call. This skill gets that out of their head in small sittings. You do the
 finding, the asking and the writing. **They decide.** Topic by topic the person chooses one of three:
-hand it over to the team, keep it, or delete it.
+give it to the team, keep it, or delete it.
 
 Say it in the person's language with these words: the whole thing is a handover (Finnish "luovutus",
 Spanish "traspaso"); one subject is a topic (aihe, tema); the group that gets it is their team or a
@@ -151,7 +152,7 @@ was made in \`ai_provenance\` (\`level: "synthesized"\`, your own model id).
 
 When a draft is ready, say what the three choices mean and where they are made:
 
-- **Hand over to the team.** The draft becomes a document that the shared place holds itself, in
+- **Give it to the team.** The draft becomes a document that the shared place holds itself, in
   its workspace for handed-over knowledge, with the person's name and the date on it. It stays
   there after the person has left and after their account is gone. The text leaves their memory;
   their record keeps the title and where it went. It cannot be taken back by them afterwards: it

@@ -23,6 +23,8 @@
  * @structure adminMemoryRouter · search · list · one record · delete · restore
  * @usage mounted by server-bootstrap/routes-loader.ts
  * @version-history
+ *   v2.5.1 — 2026-12-06 — The refusal of another person's handover topic says "until they give it to a
+ *     team" in plain words.
  *   v2.5.0 — 2026-12-05 — The one-record read refuses another person's handover topic, and the search
  *     leaves it out (services/handover/contract.ts isTopicRecord): a draft is the person's alone until
  *     they hand it over (NextGen 2026-12, feature 18).
@@ -303,7 +305,7 @@ export function adminMemoryRouter(
         // Another person's handover topic (services/handover/): its draft is theirs alone until they
         // hand it over, so this read does not open it. The operator reads the counts on GET /v1/admin/handover.
         if (stored && stored.ownerGaii !== resolveIdentity(req.auth!, config.nodeId) && isTopicRecord(stored.key, stored.value)) {
-            res.status(403).json(error(config.nodeId, 'ACCESS_DENIED', 'This is a person\'s handover topic. It is theirs alone until they hand it over to a team; an operator sees how many topics wait, on GET /v1/admin/handover, and never the topic itself.'));
+            res.status(403).json(error(config.nodeId, 'ACCESS_DENIED', 'This is a person\'s handover topic. It is theirs alone until they give it to a team; an operator sees how many topics wait, on GET /v1/admin/handover, and never the topic itself.'));
             return;
         }
         const rec = stored ? await presentMemory(readerFor({ storage, config }, req.auth), stored) : null;
