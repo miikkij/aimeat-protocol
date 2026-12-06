@@ -17,6 +17,7 @@
  * @structure packageTools[] -- the shell handler table, registered by tool-call.ts
  * @usage import { packageTools } from './tool-call-defs-packages.js';
  * @version-history
+ *   2026-12-06 -- `set_id` says it goes with remove or clear_examples, as the handler reads it.
  *   2026-12-05 -- aimeat_package_instance_set forwards `set_id`, `remove` and `dry_run`: DELETE /v1/set-installs/:setId or DELETE /v1/instances/:id.
  *   2026-12-05 -- aimeat_package_install forwards `dependency_instances` and `new_install_name`, aimeat_package_update `dependency_instances`.
  *   2026-12-04 -- aimeat_package_distribution: AIMEAT groups over /v1/package-distribution/groups.
@@ -324,7 +325,7 @@ export const packageTools: ConnectCliToolDefinition[] = [
         description: 'Change one installed package copy (its label, and whether the daily update check updates it by itself), or remove it: remove: true with instance_id removes one installed package, with set_id a set install that brought a shared place and a workspace (dry_run: true answers what would go and what would stay).',
         input: {
             instance_id: { type: 'string', description: 'The installed copy, from aimeat_package_instances. Give this or set_id.' },
-            set_id: { type: 'string', description: 'A set install, from `sets` in aimeat_package_instances. Only with remove.' },
+            set_id: { type: 'string', description: 'A set install, from `sets` in aimeat_package_instances. With remove or clear_examples.' },
             remove: { type: 'boolean', description: 'true: remove the install named by instance_id or set_id.' },
             clear_examples: { type: 'boolean', description: 'With set_id: take away every row that is still one of the package\'s example rows, and no other row.' },
             dry_run: { type: 'boolean', description: 'With set_id and remove: answer what the removal would take away and what would stay, and remove nothing.' },

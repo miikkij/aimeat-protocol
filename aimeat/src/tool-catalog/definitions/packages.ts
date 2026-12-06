@@ -12,6 +12,7 @@
  * @structure packagesTools[] -- catalog entries, folded into definitions.ts
  * @usage import { packagesTools } from './packages.js';
  * @version-history
+ *   2026-12-06 — `set_id` of aimeat_package_instance_set says it goes with remove or clear_examples.
  *   2026-12-05 — aimeat_package_instances describes `sets`; aimeat_package_instance_set takes `set_id`,
  *     `remove` and `dry_run` and is marked destructive; aimeat_package_install names what a set that
  *     brings a shared place answers (`places`, `next_step`) and the skill aimeat-package-fill.
@@ -369,7 +370,7 @@ export const packagesTools = [
         surfaces: ['appdev', 'agent'],
         input: {
             instance_id: { type: 'string', description: 'The installed copy, from aimeat_package_instances. Give this or set_id.' },
-            set_id: { type: 'string', description: 'A set install, from `sets` in aimeat_package_instances: the kind that brought a shared place and a workspace. Only with remove.', zod: z.string().max(INPUT_LIMITS.name) },
+            set_id: { type: 'string', description: 'A set install, from `sets` in aimeat_package_instances: the kind that brought a shared place and a workspace. With remove or clear_examples.', zod: z.string().max(INPUT_LIMITS.name) },
             remove: { type: 'boolean', description: 'true: remove the install named by instance_id or set_id.' },
             clear_examples: { type: 'boolean', description: 'With set_id: take away every row that is still one of the package\'s example rows, and no other row. The last step after you wrote your owner\'s own rows (skill aimeat-package-fill). A row your owner wrote or changed is never touched. Answers how many went and how many are left.' },
             dry_run: { type: 'boolean', description: 'With set_id and remove: answer what the removal would take away and what would stay, and remove nothing.' },
