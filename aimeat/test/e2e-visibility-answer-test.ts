@@ -110,7 +110,7 @@ try {
 
   await test('7. A run with no AI key of alice\'s is refused before anything is spent, and no result is kept', async () => {
     const r = await call('/v1/visibility/answer-test/run', alice.token, { body: {} });
-    assert(r.status >= 400 && r.status < 500, `refused: ${r.status} ${short(r.body)}`);
+    expectRefusal(r, 400, 'AI_PROVIDER_NOT_CONFIGURED');
     assert(/did not start, and nothing was spent/.test(String(r.body.error?.message)), `it says nothing was spent: ${short(r.body.error)}`);
     const s = await state(alice);
     assert(s.latest === null && s.months.length === 0 && s.running === false, `no result: ${short({ latest: s.latest, months: s.months })}`);
