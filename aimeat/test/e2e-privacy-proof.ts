@@ -197,9 +197,10 @@ try {
     expectRefusal(await call(`/v1/privacy-proof/facts?from=${TO}&to=${FROM}`, alice.token), 400, 'INVALID_INPUT');
     expectRefusal(await call(`/v1/privacy-proof/facts?from=${day(-400)}&to=${TO}`, alice.token), 400, 'INVALID_INPUT');
     expectRefusal(await call('/v1/privacy-proof/facts?from=2026-13-01&to=2026-12-01', alice.token), 400, 'INVALID_INPUT');
-    expectRefusal(await call('/v1/privacy-proof', alice.token, { body: { from: FROM, to: TO } }), 400, 'INVALID_INPUT');
+    // A field the contract requires is refused by the body check (openapi.yaml); a name of blanks by the service.
+    expectRefusal(await call('/v1/privacy-proof', alice.token, { body: { from: FROM, to: TO } }), 400, 'VALIDATION_ERROR');
     expectRefusal(await call('/v1/privacy-proof', alice.token, { body: { from: FROM, to: TO, in_name_of: '   ' } }), 400, 'INVALID_INPUT');
-    expectRefusal(await call('/v1/privacy-proof', alice.token, { body: { in_name_of: NAME } }), 400, 'INVALID_INPUT');
+    expectRefusal(await call('/v1/privacy-proof', alice.token, { body: { in_name_of: NAME } }), 400, 'VALIDATION_ERROR');
     const s = await openSession(BASE, reader.token, 'e2e-privacy-proof-noid');
     const noId = await callTool(s, 'aimeat_privacy_proof', { action: 'read' });
     assert(noId.isError && noId.text.startsWith('INVALID_INPUT'), `read with no id: ${noId.text.slice(0, 200)}`);
@@ -215,6 +216,18 @@ try {
     assert(Array.isArray(d.file_stores) && typeof d.files_in_database === 'boolean', `where files are: ${short(d)}`);
     const text = JSON.stringify(d);
     assert(!text.includes(alice.name) && !text.includes(bob.name), 'no owner is named');
+  });
+
+  await test('11b. The hosting a proof names is the processor list\'s: what the operator writes there, the facts state', async () => {
+    const put = await call('/v1/compliance/docs/processors', operator.token, {
+      method: 'PUT', body: { items: [{ id: 'hosting', name: 'Example Cloud Ltd', service: 'hosting', country: 'Finland' }] },
+    });
+    assert(put.status === 200, `the processor list: ${put.status} ${short(put.body)}`);
+    const node = await call(`/v1/admin/compliance/privacy-proof?from=${FROM}&to=${TO}`, operator.token);
+    assert(node.body.data.hosting_name === 'Example Cloud Ltd' && node.body.data.hosting_location === 'Finland', `the node facts: ${short(node.body.data)}`);
+    const own = await call(`/v1/privacy-proof/facts?from=${FROM}&to=${TO}`, alice.token);
+    const s = own.body.data.facts.storage;
+    assert(s.hosting_name === 'Example Cloud Ltd' && s.hosting_location === 'Finland', `alice's facts: ${short(s)}`);
   });
 
   await test('12. An owner who does not run the node is refused the node facts; no credential is refused everywhere', async () => {

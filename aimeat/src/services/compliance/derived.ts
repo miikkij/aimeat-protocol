@@ -20,9 +20,12 @@
  *   - The transfers (C4.2): every processor whose country is outside the EU and the EEA, or unknown.
  *   - The framework verdicts (C6): each framework's answers run through the AI Act's classifier.
  * @structure nodeRegistersDraft() · appRegisterDraft() · organismRegisterDraft() · derivedProcessors() ·
- *   processorsView() · transfersOf() · frameworkVerdicts() · EEA
+ *   processorsView() · nodeHosting() · storePlaceWords() · envStoreTarget() · nodeStorePlaces() ·
+ *   transfersOf() · frameworkVerdicts() · EEA
  * @usage const draft = await appRegisterDraft(storage, 'alice', 'crm.html');
  * @version-history
+ *   v1.7.0 — 2026-12-06 — nodeHosting(), nodeStorePlaces() and the store words: the hosting and the
+ *     node's file stores as one reading, which the privacy proof takes instead of a copy of its own.
  *   v1.6.1 — 2026-11-20 — The data-map id comes from services/app/app-ref.ts (appDataMapId) instead
  *     of a regex of this file's own; no change in behaviour.
  *   v1.6.0 — 2026-11-19 — An organism that declared itself an anti-money-laundering obliged entity
@@ -69,6 +72,8 @@ import { readDoc } from './docs.js';
 import type { ComplianceFrameworkAnswers, ComplianceProcessor, ComplianceRegister } from './docs-schemas.js';
 import type { DataMapRow } from '../data-map/data-map-types.js';
 import { appDataMapId } from '../app/app-ref.js';
+import { readNodeStores } from '../file-store/node-file-stores.js';
+import type { StoreTarget } from '../file-store/store-target.js';
 
 const EVIDENCE = 'evidence' as const;
 
@@ -320,6 +325,50 @@ export function processorsView(derived: ComplianceProcessor[], stored: Complianc
   const merged = derived.map(d => ({ ...d, ...(byId.get(d.id) ?? {}), derived: true }));
   const ids = new Set(derived.map(d => d.id));
   return [...merged, ...stored.filter(p => !ids.has(p.id)).map(p => ({ ...p, derived: false }))];
+}
+
+/**
+ * Where the node is hosted, as the processor list states it: the derived `hosting` row with what
+ * the operator wrote about it merged over. The privacy proof reads this, so a proof and the records
+ * of processing name the same hosting.
+ */
+export async function nodeHosting(deps: { storage: Storage; config: AimeatConfig }): Promise<{ name: string | null; location: string | null }> {
+  const stored = await readDoc(deps.storage, deps.config.nodeId, 'processors', { kind: 'node' });
+  const hosting = processorsView(derivedProcessors(deps.config), (stored as { items?: ComplianceProcessor[] } | null)?.items ?? [])
+    .find(p => p.service === 'hosting');
+  return { name: hosting?.name || null, location: hosting?.country || null };
+}
+
+/** A store's place without the names that identify it: the kind, and for S3 the host or the region. */
+export function storePlaceWords(t: StoreTarget): { kind: 's3' | 'azure'; host: string | null; region: string | null } {
+  if (t.kind === 'azure') return { kind: 'azure', host: null, region: null };
+  const host = t.endpoint && URL.canParse(t.endpoint) ? new URL(t.endpoint).host : null;
+  return { kind: 's3', host, region: host ? null : t.region || null };
+}
+
+/** The store the environment names (file_store.* settings), as a target; null when none is set. */
+export function envStoreTarget(config: AimeatConfig, kind: string): StoreTarget | null {
+  if (kind === 's3') {
+    return { kind: 's3', endpoint: config.fileStoreS3Endpoint ?? '', region: config.fileStoreS3Region || 'us-east-1', bucket: config.fileStoreS3Bucket, addressing: 'auto' };
+  }
+  if (kind === 'azure') return { kind: 'azure', account: '', container: '', endpoint: '' };
+  return null;
+}
+
+/**
+ * The node's own file stores, outside its database: the stores the operator added and the one the
+ * environment names, as places, and whether files stay in the database. The one reading of where
+ * the node keeps files; the privacy proof states it.
+ */
+export async function nodeStorePlaces(deps: { storage: Storage; config: AimeatConfig }): Promise<{
+  stores: Array<{ kind: 's3' | 'azure'; host: string | null; region: string | null }>; filesInDatabase: boolean;
+}> {
+  const { config } = deps;
+  const nodeStores = await readNodeStores(deps);
+  const stores = nodeStores.stores.map(e => storePlaceWords(e.target));
+  const env = envStoreTarget(config, config.fileStore === 's3' || config.fileStore === 'azure' ? config.fileStore : '');
+  if (env) stores.push(storePlaceWords(env));
+  return { stores, filesInDatabase: !nodeStores.default && !env };
 }
 
 /**

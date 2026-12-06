@@ -41,14 +41,11 @@ import { success, error } from '../middleware/envelope.js';
 import { callerOf } from '../middleware/caller.js';
 import { resolveLocale } from '../i18n.js';
 import { ownerFacts, nodeFacts, PrivacyProofError } from '../services/privacy-proof/facts.js';
-import { makeProof, listProofs, readProof, previewName } from '../services/privacy-proof/proof.js';
+import { makeProof, listProofs, readProof, previewName, PRIVACY_PROOF_READ_SCOPE, PRIVACY_PROOF_MAKE_SCOPE } from '../services/privacy-proof/proof.js';
 import { proofDocument } from '../services/privacy-proof/words.js';
 import { CommerceError } from '../commerce/errors.js';
 
-/** The word a person's own agent holds to read the facts: the one the usage reports ask. */
-export const PRIVACY_PROOF_READ_SCOPE = 'wallet:read';
-/** The word a person's own agent holds to make a proof: the one a signed record asks. */
-export const PRIVACY_PROOF_MAKE_SCOPE = 'memory:write-reserved';
+export { PRIVACY_PROOF_READ_SCOPE, PRIVACY_PROOF_MAKE_SCOPE };
 
 export function privacyProofRouter(config: AimeatConfig, storage: Storage): Router {
   const router = Router();

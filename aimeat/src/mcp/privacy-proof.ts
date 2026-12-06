@@ -22,10 +22,9 @@ import { zodShapeFor } from '../tool-catalog/zod-shape.js';
 import { toolError } from './tool-error.js';
 import { toLocale } from '../i18n.js';
 import { ownerFacts, PrivacyProofError } from '../services/privacy-proof/facts.js';
-import { makeProof, listProofs, readProof, previewName } from '../services/privacy-proof/proof.js';
+import { makeProof, listProofs, readProof, previewName, PRIVACY_PROOF_MAKE_SCOPE } from '../services/privacy-proof/proof.js';
 import { proofDocument } from '../services/privacy-proof/words.js';
 import { CommerceError } from '../commerce/errors.js';
-import { PRIVACY_PROOF_MAKE_SCOPE } from '../routes/privacy-proof.js';
 
 const text = (value: unknown) => ({ content: [{ type: 'text' as const, text: JSON.stringify(value) }] });
 

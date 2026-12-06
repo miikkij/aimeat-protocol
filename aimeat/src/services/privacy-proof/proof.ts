@@ -38,6 +38,10 @@ import { serviceRecords } from '../service-records.js';
 import { ownerFacts, PrivacyProofError, type PrivacyFacts } from './facts.js';
 
 export const PRIVACY_PROOF_KIND = 'privacy-proof';
+/** The word a person's own agent holds to read the facts: the one the usage reports ask. */
+export const PRIVACY_PROOF_READ_SCOPE = 'wallet:read';
+/** The word a person's own agent holds to make a proof: the one a signed record asks. REST and MCP both ask it. */
+export const PRIVACY_PROOF_MAKE_SCOPE = 'memory:write-reserved';
 const INDEX_MAX = 200;
 const NAME_MAX = 120;
 

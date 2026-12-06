@@ -34,6 +34,8 @@
  * @structure PrivacyFacts · NodePrivacyFacts · periodOf · ownerFacts · nodeFacts
  * @usage const facts = await ownerFacts({ storage, config }, ownerGhii, { from: '2026-11-01', to: '2026-11-30' });
  * @version-history
+ *   v1.1.0 — 2026-12-06 — The hosting and the node's file stores are read from the processor list's
+ *     source (compliance/derived.ts nodeHosting, nodeStorePlaces, storePlaceWords), not a copy here.
  *   v1.0.0 — 2026-12-05 — Initial (NextGen 2026-12 feature 2, the privacy proof).
  */
 import type { AimeatConfig } from '../../config.js';
@@ -47,7 +49,7 @@ import { vendorNameOf } from '../ai/providers.js';
 import { ownerFileStoreView, ownerIdentities } from '../file-store/owner-file-store-actions.js';
 import { readNodeStores } from '../file-store/node-file-stores.js';
 import { readOwnerStores } from '../file-store/owner-file-store.js';
-import type { StoreTarget } from '../file-store/store-target.js';
+import { envStoreTarget, nodeHosting, nodeStorePlaces, storePlaceWords } from '../compliance/derived.js';
 
 export const PRIVACY_PROOF_SPEC = 'aimeat.privacy-proof/v1';
 /** The label whose rank is the threshold of "confidential", and the rank used when the policy has no such label. */
@@ -169,22 +171,6 @@ export function periodOf(input: { from?: unknown; to?: unknown }, now = new Date
 const regionOf = (r: string): CallRegion => (r === 'eu' || r === 'us' || r === 'any' || r === 'local' ? r : 'none');
 const noRegions = (): Record<CallRegion, number> => ({ eu: 0, us: 0, any: 0, local: 0, none: 0 });
 
-/** A store's place without the names that identify it: the kind, and for S3 the host or the region. */
-function placeWords(t: StoreTarget): { kind: 's3' | 'azure'; host: string | null; region: string | null } {
-  if (t.kind === 'azure') return { kind: 'azure', host: null, region: null };
-  const host = t.endpoint && URL.canParse(t.endpoint) ? new URL(t.endpoint).host : null;
-  return { kind: 's3', host, region: host ? null : t.region || null };
-}
-
-/** The store the environment names (file_store.* settings), as a target; null when none is set. */
-function envStoreTarget(config: AimeatConfig, kind: string): StoreTarget | null {
-  if (kind === 's3') {
-    return { kind: 's3', endpoint: config.fileStoreS3Endpoint ?? '', region: config.fileStoreS3Region || 'us-east-1', bucket: config.fileStoreS3Bucket, addressing: 'auto' };
-  }
-  if (kind === 'azure') return { kind: 'azure', account: '', container: '', endpoint: '' };
-  return null;
-}
-
 async function confidentialThreshold(storage: Storage, config: AimeatConfig): Promise<{ rank: number; label: { en: string; fi: string; es: string } }> {
   const policy = await readNodePolicy(storage, config.nodeId);
   const label = labelById(policy, CONFIDENTIAL_LABEL_ID);
@@ -229,7 +215,7 @@ export async function ownerFacts(
   const account = localAccountName(ownerGhii);
   const threshold = await confidentialThreshold(storage, config);
   const ctx = { storage, config };
-  const [rows, everRows, providers, view, nodeStores, ownStores, identities] = await Promise.all([
+  const [rows, everRows, providers, view, nodeStores, ownStores, identities, hosting] = await Promise.all([
     storage.summarizeUsageRegions({ ownerGhii, from: period.fromTs, to: period.toTs, confidentialRank: threshold.rank }),
     storage.summarizeUsageRegions({ ownerGhii, from: '', to: now.toISOString(), confidentialRank: threshold.rank }),
     providersForOwner(storage, config, ownerGhii),
@@ -237,6 +223,7 @@ export async function ownerFacts(
     readNodeStores(ctx),
     readOwnerStores(ctx, account),
     ownerIdentities(ctx, account),
+    nodeHosting(ctx),
   ]);
   const [records, fileTotals, policies] = await Promise.all([
     storage.countMemory(identities, { excludeExpired: true }),
@@ -253,7 +240,7 @@ export async function ownerFacts(
     const target = own
       ? ownStores?.stores.find(e => e.name === name)?.target ?? null
       : nodeStores.stores.find(e => e.name === name)?.target ?? envStoreTarget(config, name);
-    const words = target ? placeWords(target) : { kind: (name === 'azure' ? 'azure' : 's3') as 's3' | 'azure', host: null, region: null };
+    const words = target ? storePlaceWords(target) : { kind: (name === 'azure' ? 'azure' : 's3') as 's3' | 'azure', host: null, region: null };
     files.push({ place: own ? 'own-store' : 'node-store', ...words, files: s.count });
   }
 
@@ -281,8 +268,8 @@ export async function ownerFacts(
     period: { from: period.from, to: period.to },
     as_of: now.toISOString(),
     storage: {
-      hosting_name: config.operator?.hostingName || null,
-      hosting_location: config.operator?.hostingLocation || null,
+      hosting_name: hosting.name,
+      hosting_location: hosting.location,
       records, files: fileTotals.count,
     },
     files,
@@ -311,16 +298,16 @@ export async function nodeFacts(
   const now = new Date();
   const period = periodOf(input, now);
   const threshold = await confidentialThreshold(storage, config);
-  const [rows, everRows, nodeStores, daily] = await Promise.all([
+  // The hosting and the file stores are the processor list's own reading (compliance/derived.ts), so
+  // this proof and the records of processing name the same places.
+  const [rows, everRows, places, hosting, daily] = await Promise.all([
     storage.summarizeUsageRegions({ from: period.fromTs, to: period.toTs, confidentialRank: threshold.rank }),
     storage.summarizeUsageRegions({ from: '', to: now.toISOString(), confidentialRank: threshold.rank }),
-    readNodeStores({ storage, config }),
+    nodeStorePlaces({ storage, config }),
+    nodeHosting({ storage, config }),
     storage.queryUsageDailyAllOwners({ from: period.from, to: period.to }),
   ]);
   const sums = sumRegions(rows);
-  const stores = nodeStores.stores.map(e => placeWords(e.target));
-  const env = envStoreTarget(config, config.fileStore === 's3' || config.fileStore === 'azure' ? config.fileStore : '');
-  if (env) stores.push(placeWords(env));
   // The people behind the figures. Fewer than NODE_MIN_OWNERS, and the figures of the calls are left
   // out: a share of regions over two people's calls is those two people's use.
   const owners = new Set(daily.map(d => d.ownerGhii)).size;
@@ -329,10 +316,10 @@ export async function nodeFacts(
     server: config.baseUrl.replace(/\/+$/, ''),
     period: { from: period.from, to: period.to },
     as_of: now.toISOString(),
-    hosting_name: config.operator?.hostingName || null,
-    hosting_location: config.operator?.hostingLocation || null,
-    file_stores: stores,
-    files_in_database: !nodeStores.default && !env,
+    hosting_name: hosting.name,
+    hosting_location: hosting.location,
+    file_stores: places.stores,
+    files_in_database: places.filesInDatabase,
     calls: shown
       ? { shown: true, owners, min_owners: NODE_MIN_OWNERS, total: sums.total, by_region: sums.by_region, confidential_outside: sums.confidential }
       : { shown: false, owners, min_owners: NODE_MIN_OWNERS },
