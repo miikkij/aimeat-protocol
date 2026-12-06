@@ -28,6 +28,9 @@
  *   const out = await grantConsent({ storage, config }, caller, input);
  *   if (!out.ok) return renderRefusal(out);   // each door renders its own way
  * @version-history
+ *   2026-12-06 — A workspace the organism holds: its creator and the organism's managers give a role
+ *     with a consent again (filed under the organism, where the write check reads it), see those
+ *     grants in the account's list (managedPlaceConsents) and withdraw them (managesPlaceConsent).
  *   2026-11-19 — accountConsentHolders(): the account and its agents, the identities its consents are
  *     filed under, read once for the consents and the trail of the Data Wallet (feature audit 1.4).
  *   2026-11-09 — listAccountConsents reads the account's and every agent's consents in one IN query
@@ -91,6 +94,8 @@ import { fileAsk, publishAskOf, publishRequestedBody } from '../publish-requests
 import { isNamedShare, normalizePartyShare, normalizeVisitorShare, packageOfPattern, sharesEnded } from '../parties/shares.js';
 import { consentWsRole, WS_ROLE_KEY } from '../workspace/roles.js';
 import { loadOwnerAgents } from '../db/owner-identity.js';
+import { organismNamespace, isOrganismNamespace, isAnOrganismNamespace } from '../organism/own-namespace.js';
+import { findWorkspaceRegistration } from '../workspace/meta-read.js';
 
 /** Max consent records per owner. Shared so the two doors cannot disagree about the ceiling. */
 export const CONSENT_QUOTA = 100;
@@ -142,11 +147,58 @@ export async function listAccountConsents(
     holders?: string[],
 ): Promise<ConsentRecord[]> {
     const all = holders ?? await accountConsentHolders(storage, account);
-    if (all.length <= 1) return storage.listConsents(account, opts);
+    // Then the role grants the account manages on workspaces the organism holds (filed under the
+    // organism, managedPlaceConsents), so the person who gave one sees it and can withdraw it.
+    const placeHeld = await managedPlaceConsents(storage, account, opts);
+    if (all.length <= 1) return [...await storage.listConsents(account, opts), ...placeHeld];
     // One IN query for the account and every agent (one per agent was 81 at 79 agents); each list is
     // newest first as listConsents orders it, the account's own first.
     const byOwner = await storage.listConsentsForAgents(all, opts);
-    return all.flatMap(g => byOwner[g] ?? []);
+    return [...all.flatMap(g => byOwner[g] ?? []), ...placeHeld];
+}
+
+/** The workspace a consent's pattern names in its organism (`organism.<org>.w.<ws>.**`), or null. */
+function placeWorkspaceOf(consent: Pick<ConsentRecord, 'ownerGaii' | 'dataPattern'>): { org: string; ws: string } | null {
+    if (!isAnOrganismNamespace(consent.ownerGaii)) return null;
+    const m = /^organism\.([^.*]+)\.w\.([^.*]+)\.\*\*$/.exec(consent.dataPattern);
+    return m && isOrganismNamespace(consent.ownerGaii, m[1]!) ? { org: m[1]!, ws: m[2]! } : null;
+}
+
+/**
+ * Whether `account` manages a consent filed under an organism's own namespace: a role grant on one of
+ * that organism's workspaces, and the account is an active creator or admin of the organism or the
+ * workspace's creator. An agent's identity manages none (as accountHoldsConsent, a person's own act).
+ */
+export async function managesPlaceConsent(
+    storage: Storage, account: string, consent: Pick<ConsentRecord, 'ownerGaii' | 'dataPattern'>,
+): Promise<boolean> {
+    const place = placeWorkspaceOf(consent);
+    const name = place && !account.includes('#') ? localAccountName(account) : null;
+    if (!place || !name) return false;
+    const m = await storage.getMembership(place.org, name);
+    if (!m || m.status !== 'active') return false;
+    if (m.role === 'creator' || m.role === 'admin') return true;
+    return (await findWorkspaceRegistration(storage, place.org, place.ws))?.creator === name;
+}
+
+/**
+ * The role grants filed under the own namespace of each organism the account is an active member of,
+ * on a workspace the account manages (managesPlaceConsent). A workspace the organism holds keeps its
+ * grants under the organism (services/workspace/roles.ts grantHolder); without this its creator and
+ * the organism's managers no longer saw the grants they gave, nor could withdraw them.
+ */
+async function managedPlaceConsents(
+    storage: Storage, account: string, opts: { status?: 'active' | 'revoked' | 'expired'; recipient?: string },
+): Promise<ConsentRecord[]> {
+    const name = account.includes('#') ? null : localAccountName(account);
+    if (!name) return [];
+    const out: ConsentRecord[] = [];
+    for (const m of (await storage.listMembershipsByGhii(name)).filter(x => x.status === 'active')) {
+        for (const c of await storage.listConsents(organismNamespace(m.organismId), opts)) {
+            if (await managesPlaceConsent(storage, account, c)) out.push(c);
+        }
+    }
+    return out;
 }
 
 export interface ConsentCaller {
@@ -341,6 +393,9 @@ export async function grantConsent(
     // before anything is stored: a `write` that no write check would read is refused with the reason.
     const wsRole = await consentWsRole(storage, deps.config.nodeId, fileUnder, input);
     if (!wsRole.ok) return wsRole;
+    // A role on a workspace the organism holds is filed under the organism, where the write check
+    // reads it (consentWsRole names that holder only for the workspace's creator or an organism manager).
+    if (wsRole.fileUnder) fileUnder = wsRole.fileUnder;
 
     // Recipient `*` is the anonymous reader too, so it meets the publish gate before anything is
     // stored. Asked here and not at each door, because both doors reach this one function.
@@ -422,7 +477,7 @@ export async function revokeConsent(
     if (!consent) {
         return { ok: false, status: 404, code: 'NOT_FOUND', message: `Consent not found: ${consentId}` };
     }
-    if (!accountHoldsConsent(caller.ownerGaii, consent.ownerGaii)) {
+    if (!accountHoldsConsent(caller.ownerGaii, consent.ownerGaii) && !(await managesPlaceConsent(storage, caller.ownerGaii, consent))) {
         return { ok: false, status: 403, code: 'ACCESS_DENIED', message: 'Only the consent owner can revoke' };
     }
 

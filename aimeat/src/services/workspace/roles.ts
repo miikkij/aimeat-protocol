@@ -36,6 +36,9 @@
  *   import { grantWorkspaceRole } from './roles.js';
  *   await grantWorkspaceRole(storage, config, { creatorGhii, orgId, ws, grantee, role, source, grantedBy });
  * @version-history
+ *   v1.2.1 -- 2026-12-06 -- POST /v1/consent gives a role on a workspace the organism holds again,
+ *     to its creator and to a creator or admin of the organism, filed under the organism (`fileUnder`
+ *     in consentWsRole's answer), where grantHolder and the write check read it.
  *   v1.2.0 -- 2026-12-05 -- The grants of a workspace the organism holds itself are filed under the
  *     organism's own namespace: grant, revoke and list resolve the holder here (grantHolder), so every
  *     caller keeps passing the creator's GHII, and a grant no longer goes with its creator's account
@@ -99,7 +102,7 @@ type RoleRefusal = { ok: false; status: number; code: string; message: string };
 export async function consentWsRole(
   storage: Storage, nodeId: string, fileUnder: string,
   input: { dataPattern: string; recipient: string; role?: unknown },
-): Promise<{ ok: true; wsRole: WsRole | null } | RoleRefusal> {
+): Promise<{ ok: true; wsRole: WsRole | null; fileUnder?: string } | RoleRefusal> {
   const role = input.role ?? 'read';
   if (role !== 'read' && role !== 'write') {
     return { ok: false, status: 400, code: 'INVALID_INPUT', message: 'role is "read" or "write".' };
@@ -125,18 +128,26 @@ export async function consentWsRole(
   if (!ws || !localPerson) return { ok: true, wsRole: null };
   const registration = await findWorkspaceRegistration(storage, ws[1], ws[2]);
   const creator = registration?.creator ?? null;
-  // A workspace the organism holds keeps its roles under the organism, where a consent filed under
-  // an account is not read: its creator and admins give a role with the workspace-access grant.
-  const byCreator = creator !== null && fileUnder === `${creator}@${nodeId}`
-    && !isAnOrganismNamespace(registration!.record.ownerGaii);
-  if (role === 'write' && !byCreator) {
+  const granted: WsRole = role === 'write' ? 'contributor' : 'viewer';
+  // A workspace the organism holds keeps its roles under the organism, where the write check reads
+  // them: the workspace's creator, and a creator or admin of the organism, give a role there, filed
+  // under the organism (`fileUnder`). Refusing them broke the role grant they had before the
+  // organism held its workspaces.
+  if (registration && isAnOrganismNamespace(registration.record.ownerGaii)) {
+    const account = fileUnder.includes('#') ? null : localAccountOf(fileUnder);
+    const m = account ? await storage.getMembership(ws[1], account) : null;
+    const manages = !!m && m.status === 'active' && (m.role === 'creator' || m.role === 'admin' || creator === account);
+    if (manages) return { ok: true, wsRole: granted, fileUnder: registration.record.ownerGaii };
+  } else if (creator !== null && fileUnder === `${creator}@${nodeId}`) {
+    return { ok: true, wsRole: granted };
+  }
+  if (role === 'write') {
     return {
       ok: false, status: 403, code: 'WRITE_NOT_SUPPORTED',
-      message: `Only the workspace's creator gives write access with a permission, signed in as themselves, because the write check reads the creator's permissions. An organism admin gives a member write with POST /v1/organisms/${ws[1]}/workspace-access/grant, and an agent with the MCP tool aimeat_workspace_member_grant.`,
+      message: `Only the workspace's creator, or a creator or admin of the organism when the organism holds the workspace, gives write access with a permission, signed in as themselves, because the write check reads the holder's permissions. An organism admin also gives a member write with POST /v1/organisms/${ws[1]}/workspace-access/grant, and an agent with the MCP tool aimeat_workspace_member_grant.`,
     };
   }
-  if (!byCreator) return { ok: true, wsRole: null };
-  return { ok: true, wsRole: role === 'write' ? 'contributor' : 'viewer' };
+  return { ok: true, wsRole: null };
 }
 
 /** The consent dataPattern that scopes a grant to one workspace's content. */

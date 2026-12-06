@@ -11,6 +11,10 @@
  *   - PUT /v1/memory/:key/schema: validate the schema, enforce lock ownership, persist + cache-bust
  *
  * @version-history
+ *   2026-12-06 — A lock the organism holds on one of its workspace's keys is changed and removed by
+ *     that workspace's creator and the organism's creators and admins, signed in themselves
+ *     (managesPlaceLock), and a change keeps it the organism's; they were refused once the organism
+ *     held its workspaces.
  *   2026-11-08 — DELETE refuses the holder of a CSM's own lock row (`csm.<name>`, prefix) that is not
  *     the CSM's registering account, its agent or the operator, with 403 SCHEMA_PATTERN_NOT_YOURS, as
  *     PUT refuses it by rule 5 (secaudit2026nov08b round 15, D1).
@@ -53,6 +57,8 @@ import { csmLockShownTo } from '../services/csm-service.js';
 import { callerOf } from '../middleware/caller.js';
 import { logger } from '../utils/logger.js';
 import { resolveIdentity, parseGAII, isOwnerInPerson } from '../utils/gaii.js';
+import { isOrganismNamespace } from '../services/organism/own-namespace.js';
+import { managesPlaceHeld } from '../services/workspace/place-held.js';
 
 /**
  * Whether the caller is the principal that set a lock. A lock set on this route stores the token's
@@ -69,6 +75,19 @@ function isCallersLock(lockedBy: string, auth: NonNullable<Request['auth']>, nod
   if (lockedBy === auth.sub || lockedBy === resolveIdentity(auth, nodeId)) return true;
   const holder = parseGAII(lockedBy);
   return !!holder && holder.node === nodeId && isOwnerInPerson(auth) && holder.owner === auth.owner;
+}
+
+/**
+ * Whether the caller, signed in themselves, manages a lock the organism holds on one of its
+ * workspace's keys: the workspace's creator or a creator or admin of the organism (managesPlaceHeld).
+ * A workspace the organism holds has its locks under `organism:<id>` (services/workspace/provision.ts);
+ * the creator changed and removed them as their own before, and still does. An agent does not, as it
+ * does not take its owner's lock.
+ */
+async function managesPlaceLock(storage: Storage, lockedBy: string, key: string, auth: NonNullable<Request['auth']>): Promise<boolean> {
+  const m = /^organism\.([^.*]+)\.w\.([^.*]+)(\.|$)/.exec(key);
+  if (!m || !isOrganismNamespace(lockedBy, m[1]!) || !isOwnerInPerson(auth)) return false;
+  return managesPlaceHeld(storage, m[1]!, m[2]!, auth.owner);
 }
 
 export function schemaRouter(config: AimeatConfig, storage: Storage): Router {
@@ -114,7 +133,9 @@ export function schemaRouter(config: AimeatConfig, storage: Storage): Router {
     // An app grant or an ecosystem app changes only a lock it holds and sets no new one
     // (auth/schema-lock-caller.ts): a lock governs every account's writes to a matching key.
     const existing = await storage.getSchema(key, apply_to);
-    const kindRefusal = lockKindRefusal(req.auth!, !!existing && isCallersLock(existing.lockedBy, req.auth!, config.nodeId));
+    // A lock the organism holds stays the organism's when its workspace's manager changes it.
+    const placeLock = !!existing && await managesPlaceLock(storage, existing.lockedBy, key, req.auth!);
+    const kindRefusal = lockKindRefusal(req.auth!, !!existing && (placeLock || isCallersLock(existing.lockedBy, req.auth!, config.nodeId)));
     if (kindRefusal) {
       res.status(403).json(error(config.nodeId, kindRefusal.code, kindRefusal.message));
       return;
@@ -132,7 +153,7 @@ export function schemaRouter(config: AimeatConfig, storage: Storage): Router {
       return;
     }
 
-    if (existing && !isCallersLock(existing.lockedBy, req.auth!, config.nodeId) && !(await operatorOverride(storage, config, req.auth,
+    if (existing && !placeLock && !isCallersLock(existing.lockedBy, req.auth!, config.nodeId) && !(await operatorOverride(storage, config, req.auth,
       { ownerOf: existing.lockedBy, area: 'schema', action: 'update', subject: key }))) {
       res.status(403).json(error(config.nodeId, 'SCHEMA_LOCKED_BY_OTHER', `This structure is locked by ${existing.lockedBy}. Ask them to unlock it, or make your own copy.`));
       return;
@@ -148,7 +169,7 @@ export function schemaRouter(config: AimeatConfig, storage: Storage): Router {
       applyTo: apply_to,
       schemaJson: schema,
       schemaMode: mode,
-      lockedBy: req.auth!.sub,
+      lockedBy: placeLock ? existing!.lockedBy : req.auth!.sub,
       setAt: existing?.setAt ?? now,
       updatedAt: now,
       semanticContext: semantic_context && typeof semantic_context === 'object'
@@ -220,7 +241,7 @@ export function schemaRouter(config: AimeatConfig, storage: Storage): Router {
       return;
     }
 
-    const holds = isCallersLock(record.lockedBy, req.auth!, config.nodeId);
+    const holds = isCallersLock(record.lockedBy, req.auth!, config.nodeId) || await managesPlaceLock(storage, record.lockedBy, key, req.auth!);
     if (!holds && !(await operatorOverride(storage, config, req.auth,
       { ownerOf: record.lockedBy, area: 'schema', action: 'delete', subject: key }))) {
       res.status(403).json(error(config.nodeId, 'NOT_SCHEMA_OWNER', 'Only whoever set this structure, or whoever runs the node, can remove it. Ask one of them.'));

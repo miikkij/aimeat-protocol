@@ -26,6 +26,8 @@
  *   const consents = await listConsentsFor(storage, callerOf(req, config.nodeId, storage), { status });
  *   const read = await consentRecordFor(storage, config, callerOf(req, config.nodeId, storage), id);
  * @version-history
+ *   v1.3.1 — 2026-12-06 — consentRecordFor reads a role grant filed under an organism for the
+ *     workspace's creator and the organism's managers (managesPlaceConsent), as the list does.
  *   v1.3.0 — 2026-11-19 — consentAuditOf(): the trail of the account and its agents in one query, for
  *     GET /v1/consent/audit and the Data Wallet, which read the person's own rows only (feature audit 1.4).
  *   v1.2.0 — 2026-11-14 — consentHolderOf and listConsentsFor: an agent holding consent:read-as-owner
@@ -38,7 +40,7 @@ import type { Storage } from '../../storage/interface.js';
 import type { ConsentRecord, ConsentAuditEntry } from '../../storage/types/auth.js';
 import { getPendingConsentAudit } from './audit-buffer.js';
 import type { CallerContext } from '../caller-context.js';
-import { accountHoldsConsent, listAccountConsents } from './write.js';
+import { accountHoldsConsent, listAccountConsents, managesPlaceConsent } from './write.js';
 import { operatorOverride } from '../operator/override.js';
 import { CONSENT_READ_AS_OWNER_SCOPE } from '../../utils/scope-coverage.js';
 
@@ -82,7 +84,7 @@ export async function consentRecordFor(
 ): Promise<ConsentRead> {
     const record = await storage.getConsent(id);
     if (!record) return { status: 'missing' };
-    if (accountHoldsConsent(consentHolderOf(caller), record.ownerGaii)) {
+    if (accountHoldsConsent(consentHolderOf(caller), record.ownerGaii) || await managesPlaceConsent(storage, consentHolderOf(caller), record)) {
         return { status: 'ok', record };
     }
     const admitted = await operatorOverride(storage, config, caller.auth,
