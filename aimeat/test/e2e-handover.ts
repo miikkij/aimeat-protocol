@@ -110,7 +110,8 @@ await test('2. An agent of alice reads and decides nothing: the handover is the 
 });
 
 await test('3. Wrong decisions are refused: none of the three, no draft, a place she is not in, a topic that is not hers', async () => {
-  expectRefusal(await decide(alice, 'invoices', { decision: 'publish' }), 400, 'INVALID_INPUT');
+  // A decision outside the contract's three is refused by the body check (openapi.yaml).
+  expectRefusal(await decide(alice, 'invoices', { decision: 'publish' }), 400, 'VALIDATION_ERROR');
   expectRefusal(await decide(alice, 'suppliers', { decision: 'hand_over', organism_id: orgId }), 409, 'NO_DRAFT');
   expectRefusal(await decide(alice, 'invoices', { decision: 'hand_over', organism_id: otherOrg }), 403, 'NOT_ORGANISM_MEMBER');
   expectRefusal(await decide(alice, 'private', { decision: 'hand_over' }), 400, 'PLACE_NEEDED');

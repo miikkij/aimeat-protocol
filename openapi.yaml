@@ -12579,8 +12579,8 @@ paths:
         `organism_id` names the place to hand over to; left out, the topic's own place is used.
         The account holder signed in themselves only: an agent, an app, an ecosystem app and an
         operator acting for somebody answer 403 ACCESS_DENIED, and there is no MCP tool for the
-        decision on purpose. 400 INVALID_INPUT for an unknown decision or a topic name that is not
-        one; 400 PLACE_NEEDED for a hand-over with no place; 403 NOT_ORGANISM_MEMBER for a place the
+        decision on purpose. 400 VALIDATION_ERROR (the body check) for an unknown decision, 400
+        INVALID_INPUT for a topic name that is not one; 400 PLACE_NEEDED for a hand-over with no place; 403 NOT_ORGANISM_MEMBER for a place the
         person is not an active member of, or one that is archived; 404 NOT_FOUND for a topic the
         person does not have; 409 ALREADY_HANDED_OVER, 409 NO_DRAFT for a topic with no draft yet,
         and 409 INVALID_INPUT when the topic changed while the person decided.
@@ -15903,8 +15903,9 @@ paths:
         A stop of a reach that is stopped already answers `changed: false` and writes no second
         incident. The answer is `{ changed, incident_id, report }`; the report is kept as an
         incident on the Security page. Needs agent:write (the person, or their agent holding it).
-        400 INVALID_INPUT for an unknown reach, `dry_run` with `drill_minutes`, a place without
-        `organism_id`, or a drill length out of range; 403 ACCESS_DENIED for a reach the caller does
+        400 VALIDATION_ERROR (the body check of this contract) for an unknown reach or a drill length
+        out of range; 400 INVALID_INPUT for `dry_run` with `drill_minutes` or a place without
+        `organism_id`; 403 ACCESS_DENIED for a reach the caller does
         not lead or operate; 403 OPERATOR_STOP_ALL_OFF for the node's reach while the setting is
         off; 403 PERSON_REQUIRED for a drill asked by an agent; 404 NOT_FOUND for an unknown place;
         409 STOP_IN_FORCE for a drill on a reach that is stopped. MCP: `aimeat_agent_stop` with
@@ -15958,8 +15959,9 @@ paths:
         stopped by its own record stays stopped. The stop's incident closes with what the start
         released. A reach that is not stopped answers `changed: false`. The account holder signed in
         themselves only: an agent, an app and an operator acting for somebody answer 403
-        ACCESS_DENIED, and there is no MCP tool for it. 400 INVALID_INPUT for an unknown reach or a
-        place without `organism_id`; 403 ACCESS_DENIED for a reach the caller does not lead or
+        ACCESS_DENIED, and there is no MCP tool for it. 400 VALIDATION_ERROR (the body check) for an
+        unknown reach, 400 INVALID_INPUT for a place without `organism_id`; 403 ACCESS_DENIED for a
+        reach the caller does not lead or
         operate; 404 NOT_FOUND for an unknown place.
       tags: [Identity]
       security: [{ BearerAuth: [] }]

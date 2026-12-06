@@ -114,9 +114,11 @@ try {
   console.log('\nThe drill');
   await test('6. An agent cannot start a real drill; wrong drill input is refused', async () => {
     expectRefusal(await call('/v1/agent-stop', manager.token, { body: { reach: 'own', drill_minutes: 5 } }), 403, 'PERSON_REQUIRED');
-    expectRefusal(await call('/v1/agent-stop', alice.token, { body: { reach: 'own', drill_minutes: 0 } }), 400, 'INVALID_INPUT');
+    // A length or a reach outside the contract is refused by the body check (openapi.yaml); the pair
+    // dry_run and drill_minutes only the route knows to refuse.
+    expectRefusal(await call('/v1/agent-stop', alice.token, { body: { reach: 'own', drill_minutes: 0 } }), 400, 'VALIDATION_ERROR');
     expectRefusal(await call('/v1/agent-stop', alice.token, { body: { reach: 'own', drill_minutes: 5, dry_run: true } }), 400, 'INVALID_INPUT');
-    expectRefusal(await call('/v1/agent-stop', alice.token, { body: { reach: 'everything' } }), 400, 'INVALID_INPUT');
+    expectRefusal(await call('/v1/agent-stop', alice.token, { body: { reach: 'everything' } }), 400, 'VALIDATION_ERROR');
     const now = await stoppedByName(alice);
     assert(!now[worker.name], 'no refused drill stopped anything');
   });
