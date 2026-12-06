@@ -14,6 +14,8 @@
  * @usage Linked from public/spa.html right after theme.css, in the order theme.css held these rules
  *   (the shell block), and from every standalone page that links theme.css.
  * @version-history
+ *   v1.3.0 — 2026-12-06 — On paper the site around a page and the page's controls are hidden, and a
+ *     PrintOnly line shows (the Profit & loss page printed its menus, rail, buttons and fields).
  *   v1.2.0 — 2026-10-29 — .agent-footer[hidden] is hidden: its own display had overridden the
  *     attribute a customer's node sets (UX review 2026-10-29, C).
  *   v1.1.0 — 2026-10-28 — On paper html, body, #app and .page-content grow to their content: the
@@ -165,6 +167,20 @@ a { color: inherit; text-decoration: none; }
 @media print {
   html, body, #app, .page-content { height: auto !important; min-height: 0; max-height: none; overflow: visible !important; }
   #app { display: block; }
+}
+
+/* On paper a page is what it shows, not the site around it and not its controls. Ctrl+P on the
+   Profit & loss page printed the top bar, the settings menu, the page's contents rail and start,
+   the crumb, the footer links, the background canvas, every action button, the month fields, the
+   setting lines and the question marks (2026-12-06). A row's name and a fold's heading are buttons too and stay, because
+   they name what is under them. A value that only a control showed (the report's months) prints as
+   text through PrintOnly (components/PrintPage.js), which shows here on paper. */
+@media print {
+  .topnav, .settings-frame-menu, .og-rail, .og-crumb, .page-start, .bg-canvas, .agent-footer { display: none !important; }
+  .poster-action, .poster-slab, .og-field:has(input, select, textarea), .check-line, .help-tip { display: none !important; }
+  .og-grid { display: block !important; }
+  .og-sec { box-shadow: none !important; }
+  .print-only { display: block !important; }
 }
 
 /* ── Accessibility ── */

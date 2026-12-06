@@ -39168,6 +39168,7 @@
   "profile.nodes.stripQueue": "messages in the queue",
   "profile.nodes.stripQueueSub": "kept until your server connects",
   "profile.pnl.secPeriod": "Income and expenses",
+  "profile.pnl.printPeriod": "Months {from} to {to}",
   "profile.pnl.secOutside": "Items outside the result",
   "profile.pnl.emptyAll": "Nothing is booked for these months yet. The figures appear when a voucher is booked, for example when an invoice is paid. The prompt under Start here has your own AI tell you what you need first.",
   "profile.pnl.inv.title": "Invoices",

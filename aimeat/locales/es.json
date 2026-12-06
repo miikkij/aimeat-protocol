@@ -37729,6 +37729,7 @@
   "profile.nodes.stripQueue": "mensajes en la cola",
   "profile.nodes.stripQueueSub": "se guardan hasta que tu servidor se conecte",
   "profile.pnl.secPeriod": "Ingresos y gastos",
+  "profile.pnl.printPeriod": "Meses de {from} a {to}",
   "profile.pnl.secOutside": "Partidas fuera del resultado",
   "profile.pnl.emptyAll": "Todavía no hay nada contabilizado en estos meses. Las cifras aparecen cuando se contabiliza un asiento, por ejemplo cuando se paga una factura. Con la instrucción de Empieza aquí, tu propia IA te dice qué necesitas primero.",
   "profile.pnl.inv.title": "Facturas",

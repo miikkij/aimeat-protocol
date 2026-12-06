@@ -39936,6 +39936,7 @@
   "profile.nodes.stripQueue": "viestiä jonossa",
   "profile.nodes.stripQueueSub": "odottavat, kunnes palvelimesi on yhteydessä",
   "profile.pnl.secPeriod": "Tulot ja kulut",
+  "profile.pnl.printPeriod": "Kuukaudet {from}–{to}",
   "profile.pnl.secOutside": "Tuloksen ulkopuoliset erät",
   "profile.pnl.emptyAll": "Näille kuukausille ei ole vielä kirjattu mitään. Luvut näkyvät, kun tosite kirjataan, esimerkiksi kun lasku maksetaan. Aloita tästä -kohdan kehotteella oma tekoälysi kertoo, mitä tarvitset ensin.",
   "profile.pnl.inv.title": "Laskut",

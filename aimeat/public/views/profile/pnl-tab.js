@@ -11,6 +11,8 @@
  *   designed way (.claude/rules/page-guidance.md): the page's start (PageStart "pnl") and the
  *   title's question mark (concept.pnl).
  * @version-history
+ *   v1.22.0 — 2026-12-06 — On paper the months the report covers print as a line (PrintOnly): the month
+ *     fields are controls and do not print.
  *   v1.21.0 — 2026-12-05 — The Quotes and Payment reminders sections (pnl-quotes/quotes.js,
  *     pnl-quotes/reminders.js) follow Invoices (NextGen 2026-12 #10).
  *   v1.20.0 — 2026-12-05 — The Invoices section (pnl/invoices.js) follows accountant access: the list
@@ -76,6 +78,8 @@ import { Action, Loud } from '/components/Action.js';
 import { TextField } from '/components/TextField.js';
 import { Row as Line, Space } from '/components/Layout.js';
 import { PageStart } from '/components/PageStart.js';
+import { PrintOnly } from '/components/PrintPage.js';
+import { date as fmtDate } from '/js/format.js';
 import { InvoicesSection } from './pnl/invoices.js';
 import { QuotesSection } from './pnl-quotes/quotes.js';
 import { RemindersSection } from './pnl-quotes/reminders.js';
@@ -285,6 +289,9 @@ export function PnlTab({ showToast }) {
           <${Loud} onClick=${() => load(from, to)}>${t('profile.pnl.show')}<//>
         <//>
 
+        ${report && html`<${PrintOnly}>${t('profile.pnl.printPeriod', {
+          from: fmtDate(report.from, { month: 'long', year: 'numeric' }), to: fmtDate(report.to, { month: 'long', year: 'numeric' }),
+        })}<//>`}
         ${loading && html`<${LoadingLine} />`}
         ${error && html`<${Note} kind="message" error>${error}<//>`}
 
