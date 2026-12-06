@@ -15,6 +15,9 @@
  * @usage pnpm exec vitest run test/unit/ecosystem-sender-mail.test.ts
  * @version-history
  *   v1.0.0 — 2026-11-08 — Initial (secaudit2026nov08 round 14).
+ *   v1.0.1 — 2026-12-06 — The five completions run in one millisecond (Date.now held), so the
+ *     test fails every time on a report key that two completions share; before, it failed only
+ *     when the timing happened to put two in the same millisecond. The source was broken.
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
@@ -119,6 +122,9 @@ describe('an outside app notifying its owner is named as the sender', () => {
 describe('the automation report mail goes through the per-sender gate', () => {
     it('five completions under perDay 2 send two mails, log two, and every completion keeps its record', async () => {
         const { app } = await outsideApp([]);
+        // All five complete in the same millisecond: each still keeps a record of its own.
+        const at = Date.now();
+        vi.spyOn(Date, 'now').mockReturnValue(at);
         for (let i = 0; i < 5; i++) await notifyAutomationTaskComplete(storage, cfg(2), automationTask(app), `Done ${i}.`);
         expect(sendNotification).toHaveBeenCalledTimes(2);
         const log = await readMailLog(storage, OWNER);

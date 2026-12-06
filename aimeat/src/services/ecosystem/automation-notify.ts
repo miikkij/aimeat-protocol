@@ -53,6 +53,8 @@
  *     mail log, and the owner's mute of that app on the Notifications page apply. The in-app record
  *     says `emailSkipped: 'muted' | 'limit'` when the mail did not go (secaudit2026nov08 round 14,
  *     ecosystem-automation-notify:automation-report-mail-uncounted-unmuted).
+ *   v1.4.1 — 2026-12-06 — The report record's key ends with the task id, so two completions of one
+ *     recipe in the same millisecond keep two records instead of one replacing the other.
  */
 import type { Storage, AgentTaskRecord, MemoryRecord, GHIIRecord } from '../../storage/interface.js';
 import type { AimeatConfig } from '../../config.js';
@@ -243,7 +245,9 @@ export async function notifyAutomationTaskComplete(
     // ── Channel 1: in-app report record (always, SMTP-free) ──
     // Visible in the portal regardless of email. Stored under the owner's namespace.
     const now = new Date().toISOString();
-    const reportKey = `automation.reports.${auto.recipeId}.${Date.now()}`;
+    // The task id ends the key: two completions of one recipe in the same millisecond would
+    // otherwise write one key, and the second record would replace the first.
+    const reportKey = `automation.reports.${auto.recipeId}.${Date.now()}.${task.id}`;
     const reportRecord: MemoryRecord = {
       key: reportKey,
       ownerGaii: ownerGhii,
