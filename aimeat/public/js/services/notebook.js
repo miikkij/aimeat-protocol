@@ -20,6 +20,9 @@
  *     (notebook.settings). The forgiving read is for drawing; a save reads with the strict one or
  *     refuses (docs/pitfalls.md section 84).
  * @version-history
+ *   v1.7.0 — 2026-12-06 — A new workspace is provisioned by the server under the organism (POST
+ *     /v1/organisms/:id/workspaces with its manifest and readme): it was written under the person's own
+ *     account, registry entry included, so their erasure would have removed it.
  *   v1.6.0 — 2026-10-16 — A new workspace reads the registry strictly before anything is written, so a
  *     failed read stops the filing instead of replacing the registry; getNotebookSettingsStrict beside
  *     the forgiving read; readManifest throws on a failed read instead of answering "no manifest"
@@ -44,12 +47,11 @@
 import { api, apiPost } from '/js/api.js';
 import { createMemory, getMemory, deleteMemory } from '/js/services/memory.js';
 import {
-  createOrganism, saveManifest, listWorkspacesStrict, saveWorkspaceRegistry, wsRoot, writeDraft, publishDraft,
+  createOrganism, writeDraft, publishDraft,
   getWorkspace, addWorkspaceSpaces, changeOutcome,
 } from '/js/services/organisms.js';
 import { handleOf } from '/js/services/messages-ai-prompts.js';
 import { swallowed } from '/js/swallowed.js';
-import { readForWrite } from '/js/load-state.js';
 
 const DOC_SPACE = 'pages';
 
@@ -242,16 +244,15 @@ export async function materializeDocument(plan) {
     if (!organismId) throw new Error('Organism creation returned no id');
   }
 
-  // 2. Workspace — create if needed (registry + manifest with a document space). The registry is a
-  //    whole record: it is read strictly FIRST, so a failed read stops here with nothing written (a
-  //    read that answered [] replaced the registry with this one workspace).
+  // 2. Workspace — create if needed (manifest with a document space). The server provisions it under
+  //    the organism, as every other way of making a workspace does (POST /v1/organisms/:id/workspaces):
+  //    the registry entry, the manifest and the readme in one call, rolled back together on a failure.
   if (!workspaceId) {
-    const existing = await readForWrite(() => listWorkspacesStrict(organismId));
-    workspaceId = rid('ws-');
     const manifest = newWorkspaceManifest(organismId, plan.workspaceName);
-    await saveManifest(organismId, workspaceId, manifest);
-    await apiPost('/v1/memory', { key: `${wsRoot(organismId, workspaceId)}.meta.readme`, value: `# ${manifest.name}\n\nCreated from the notebook.`, visibility: 'private' });
-    await saveWorkspaceRegistry(organismId, [...existing, { id: workspaceId, name: manifest.name, createdAt: new Date().toISOString() }]);
+    const made = await apiPost(`/v1/organisms/${encodeURIComponent(organismId)}/workspaces`,
+      { name: manifest.name, manifest, readme: `# ${manifest.name}\n\nCreated from the notebook.` });
+    workspaceId = made?.data?.ws;
+    if (!workspaceId) throw new Error(made?.error?.message || 'Could not create the workspace');
     space = DOC_SPACE;
   }
 

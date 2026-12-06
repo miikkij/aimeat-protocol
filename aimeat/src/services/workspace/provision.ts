@@ -10,8 +10,13 @@
  * @structure provisionWorkspace(storage, config, input) -> { ws, types, schemas_locked }
  *   - checkWorkspaceManifest(): the same manifest check, before anything is written
  *   - WorkspaceProvisionError: thrown for a malformed manifest (surfaces as 400/validation)
+ *   - registerEmptyWorkspace(): the registry entry alone, held by the organism, set up later
+ *   - removeWorkspaceRegistration(): the entry out of every registry copy that lists it
  * @usage const { ws } = await provisionWorkspace(storage, config, { orgId, ownerName, ownerGhii, name, manifest, schemas });
  * @version-history
+ *   v1.8.0 -- 2026-12-06 -- registerEmptyWorkspace(): the page's "New workspace" registers through the
+ *     route under the organism, as a provisioned one. removeWorkspaceRegistration(): a deleted workspace
+ *     leaves every registry copy, the organism's included; the browser could remove only its own.
  *   v1.7.0 -- 2026-12-05 -- A new workspace is held by the organism's own namespace (`organism:<id>`,
  *     services/organism/own-namespace.ts): schema locks, manifest, readme and registry entry. The
  *     maker is named in the entry's `createdBy` and keeps a creator's rights; no account's erasure
@@ -255,6 +260,44 @@ export async function provisionWorkspace(
     }
     throw err;
   }
+}
+
+/**
+ * Register an EMPTY workspace: the registry entry alone, held by the organism as provisionWorkspace
+ * holds one, with the maker named in `createdBy`. Its manifest comes later from the workspace's setup
+ * (the page's "Set up workspace" and generator). The page's "New workspace" wrote this entry under the
+ * maker's own account, so the maker's erasure removed it; who holds a workspace no longer depends on
+ * the way it was made. The CALLER is responsible for authorization (membership + scope).
+ */
+export async function registerEmptyWorkspace(
+  storage: Storage, input: { orgId: string; ownerName: string; name: string },
+): Promise<{ ws: string; entry: { id: string; name: string; createdAt: string; createdBy: string } }> {
+  const wsId = 'ws-' + Date.now().toString(36) + randomInt(36 ** 3).toString(36).padStart(3, '0');
+  const entry = { id: wsId, name: String(input.name || 'Workspace').trim() || 'Workspace', createdAt: new Date().toISOString(), createdBy: input.ownerName };
+  await updateRecord(storage, organismNamespace(input.orgId), `organism.${input.orgId}.meta.workspaces`, registryOf,
+    (reg) => ({ workspaces: [...reg.workspaces, entry] }),
+    { tag: 'workspaces', tags: (prev) => prev?.tags ?? [], visibility: (prev) => prev?.visibility ?? 'private' });
+  return { ws: wsId, entry };
+}
+
+/**
+ * Take a workspace out of EVERY copy of the organism's registry that lists it: the organism's own
+ * copy and any account's copy (a workspace made before 2026-12-05 is listed under its maker's account,
+ * one made since under the organism). Each copy is rewritten on its version, so a workspace added
+ * meanwhile stays. Returns how many copies changed. The callers delete the workspace's content first.
+ */
+export async function removeWorkspaceRegistration(storage: Storage, orgId: string, wsId: string): Promise<number> {
+  const regKey = `organism.${orgId}.meta.workspaces`;
+  const { items } = await storage.listAllMemory({ prefix: regKey, limit: 1000, archived: 'include' });
+  let changed = 0;
+  for (const rec of items) {
+    if (rec.key !== regKey || !registryOf(rec.value).workspaces.some((w) => (w as { id?: string } | null)?.id === wsId)) continue;
+    await updateRecord(storage, rec.ownerGaii, regKey, registryOf,
+      (reg) => ({ workspaces: reg.workspaces.filter((w) => (w as { id?: string } | null)?.id !== wsId) }),
+      { tag: 'workspaces', tags: (prev) => prev?.tags ?? [], visibility: (prev) => prev?.visibility ?? 'private' });
+    changed++;
+  }
+  return changed;
 }
 
 /** Re-export so callers can narrow the manifest-normalization error too. */

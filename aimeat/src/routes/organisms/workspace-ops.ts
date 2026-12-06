@@ -7,6 +7,9 @@
  *   export/import, workspace wipe, and archive/unarchive. Extracted from src/routes/organisms.ts to
  *   satisfy max-file-lines.
  * @version-history
+ *   2026-12-06 — POST /v1/organisms/:id/workspaces without a manifest registers an empty workspace,
+ *     held by the organism (the page's "New workspace"); DELETE ?ws= takes the workspace out of every
+ *     registry copy, the organism's included.
  *   2026-12-03 — PUT /v1/organisms/:id/workspace takes agent_policy, the workspace's AI rules, and
  *     answers 403 AGENT_APPROVAL_REQUIRED when an agent's change waits for a person
  *     (services/organism/agent-policy-set.ts).
@@ -118,7 +121,7 @@ import { generateShareToken, shareTokenVersionOf, SHARE_TOKEN_TTL_SECONDS } from
 import { recordsToIcs, icsKeyMatches } from '../../services/calendar-feed.js';
 import { sharedRowSpace, rowSpaceIcs } from '../../services/workspace/rows-calendar.js';
 import { updateWorkspaceMeta, WorkspaceMetaError, workspaceMetaReader } from '../../services/workspace/meta.js';
-import { provisionWorkspace, WorkspaceProvisionError } from '../../services/workspace/provision.js';
+import { provisionWorkspace, WorkspaceProvisionError, registerEmptyWorkspace, removeWorkspaceRegistration } from '../../services/workspace/provision.js';
 import { deriveWorkspaceEvents } from '../../services/workspace/enrichment.js';
 import { activateEngagement, retireEngagement, listByWorkspace as listEngagementsByWorkspace } from '../../services/workspace/engagements.js';
 import { isKeyArchived } from '../../services/archive.js';
@@ -468,6 +471,15 @@ export function registerOrganismWorkspaceOpsRoutes(router: Router, config: Aimea
     if (!name || typeof name !== 'string' || !name.trim()) { res.status(400).json(error(config.nodeId, 'INVALID_INPUT', 'name is required')); return; }
     const ownerName = req.auth!.owner as string;
     try {
+      // No manifest: an empty workspace, its registry entry alone (held by the organism as below),
+      // which the page's setup gives a structure later. It answers the entry the page opens.
+      if (req.body?.manifest === undefined) {
+        const made = await registerEmptyWorkspace(storage, { orgId: id, ownerName, name: name.trim() });
+        emitChange('organisms');
+        void updateOrganismStructure(storage, config, id, { event: 'workspace created', actor: resolveIdentity(req.auth!, config.nodeId) }).catch(err => { logger.warn('POST /v1/organisms/:id/workspaces: best-effort', { error: String(err) }); });
+        res.status(201).json(success(config.nodeId, { created: true, ws: made.ws, entry: made.entry, types: [], schemas_locked: [] }));
+        return;
+      }
       const result = await provisionWorkspace(storage, config, {
         orgId: id, ownerName, ownerGhii: `${ownerName}@${config.nodeId}`,
         name: name.trim(), manifest: req.body?.manifest, schemas: req.body?.schemas, readme: req.body?.readme,
@@ -713,8 +725,9 @@ export function registerOrganismWorkspaceOpsRoutes(router: Router, config: Aimea
       return;
     }
     // Scope the wipe to one workspace (organism.{id}.w.{ws}.*) when ?ws= is given; without it, the
-    // legacy organism-level wipe. The registry entry (organism.{id}.meta.workspaces) is managed by
-    // the client, which removes the entry after this succeeds.
+    // legacy organism-level wipe. With ?ws= the workspace also leaves every copy of the registry
+    // (organism.{id}.meta.workspaces) that lists it, the organism's own copy included: the browser
+    // can rewrite only its own copy, and a workspace the organism held stayed listed.
     const ws = typeof req.query.ws === 'string' ? req.query.ws : undefined;
     const prefix = ws ? `organism.${id}.w.${ws}.` : `organism.${id}.`;
     // An AI's delete of a team's workspace waits for a lead (services/team/action-gate.ts, T7).
@@ -731,7 +744,8 @@ export function registerOrganismWorkspaceOpsRoutes(router: Router, config: Aimea
     // deleted again and would show up in a later workspace with the same id (incident 2026-10-23).
     const rows = await storage.deleteWorkspaceRowsOf(id, ws);
     await dropWorkspaceWorkflows({ storage, config }, id, ws ?? null); // its installed workflows live outside its key root (services/workflow/team-teardown.ts)
-    res.json(success(config.nodeId, { deleted: true, memoryKeys, schemas, rows: rows.rows, rowRevisions: rows.revisions }));
+    const registryCopies = ws ? await removeWorkspaceRegistration(storage, id, ws) : 0;
+    res.json(success(config.nodeId, { deleted: true, memoryKeys, schemas, rows: rows.rows, rowRevisions: rows.revisions, registryCopies }));
     emitChange('organisms');
     if (ws) void updateOrganismStructure(storage, config, id, { event: 'workspace deleted', actor: resolveIdentity(req.auth!, config.nodeId) }).catch(err => { logger.warn('DELETE /v1/organisms/:id/workspace: timeline best-effort', { error: String(err) }); });
   });

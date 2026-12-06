@@ -58161,7 +58161,8 @@ paths:
             type: string
           description: >
             Workspace id — wipes only `organism.{id}.w.{ws}.*`. Omitted = legacy organism-level wipe.
-            The client also removes the entry from `organism.{id}.meta.workspaces`.
+            With it the server also takes the workspace out of every copy of the registry
+            (`organism.{id}.meta.workspaces`) that lists it, the organism's own included.
       responses:
         '200':
           description: Workspace deleted (counts of removed keys, schemas, rows and row revisions)
@@ -58187,6 +58188,9 @@ paths:
                           rowRevisions:
                             type: integer
                             description: Kept earlier contents of those rows removed with them.
+                          registryCopies:
+                            type: integer
+                            description: Copies of the organism's workspace registry the workspace was taken out of (0 without `ws`).
         '403':
           $ref: '#/components/responses/Forbidden'
         '404':
@@ -59372,7 +59376,10 @@ paths:
         Provision a new workspace under an organism. The caller must be an active member. An owner
         session passes on being the account holder; every other principal (agent, ecosystem app,
         published app) needs the `organism:write` scope. Optional `manifest`, `schemas`, and `readme`
-        shape the workspace's object types and content.
+        shape the workspace's object types and content. Without `manifest` the workspace is
+        registered empty (the answer carries `entry`, its registry entry) and is set up later, as the
+        page's "New workspace" does. Either way the organism holds the workspace, not the caller's
+        account, and the caller is named as its creator.
       security:
         - BearerAuth: []
       parameters:
@@ -59407,6 +59414,14 @@ paths:
                         properties:
                           created: { type: boolean }
                           ws: { type: string }
+                          entry:
+                            type: object
+                            description: The registry entry of a workspace registered empty (no manifest in the request).
+                            properties:
+                              id: { type: string }
+                              name: { type: string }
+                              createdAt: { type: string, format: date-time }
+                              createdBy: { type: string }
                           types: { type: array, items: { type: string } }
                           schemas_locked: { type: array, items: { type: string }, description: The namespaces a schema was locked for. }
                           ignored_fields:

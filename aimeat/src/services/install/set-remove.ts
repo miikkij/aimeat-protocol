@@ -24,6 +24,8 @@
  *   SetClearResult · clearSetExamples(deps, caller, setId)
  * @usage const out = await removeSetInstall({ storage, config }, caller, setId, { dryRun: true });
  * @version-history
+ *   v1.0.2 — 2026-12-06 — A removed workspace leaves every registry copy (removeWorkspaceRegistration):
+ *     the install's workspaces are held by the organism, and the installer's copy listed none of them.
  *   v1.0.1 — 2026-12-06 — SetRemoveCaller.sub is the resolved principal (the route passes callerOf's).
  *   v1.0.0 — 2026-12-05 — Initial (NextGen 2026-12, feature 11).
  */
@@ -38,7 +40,7 @@ import { dependentsOf } from '../packages/install/package-dependencies.js';
 import { deleteOrganismRecords } from '../organism/lifecycle.js';
 import { retainedUntil } from '../kyc/store.js';
 import { teamDeleteGate } from '../team/action-gate.js';
-import { updateRecord } from '../record-cas.js';
+import { removeWorkspaceRegistration } from '../workspace/provision.js';
 import { emitChange } from '../event-bus.js';
 import { isOwnerInPerson } from '../../utils/gaii.js';
 import { scopeIsCovered } from '../../utils/scope-coverage.js';
@@ -65,18 +67,15 @@ type Deps = { storage: Storage; config: AimeatConfig };
 const DELETE_WORDS = ['organism:write', 'memory:purge'];
 
 /** Take one workspace out whole: its records, its schema locks, its rows and its registry entry. */
-async function deleteWorkspaceWhole(deps: Deps, ownerGhii: string, orgId: string, wsId: string): Promise<void> {
+async function deleteWorkspaceWhole(deps: Deps, orgId: string, wsId: string): Promise<void> {
     const { storage } = deps;
     const prefix = `organism.${orgId}.w.${wsId}.`;
     await storage.deleteMemoryByPrefix(prefix);
     for (const s of await storage.listSchemas(prefix)) await storage.deleteSchema(s.keyPattern);
     await storage.deleteWorkspaceRowsOf(orgId, wsId);
-    // The registry entry, on the registry's version: a workspace added meanwhile stays in the list.
-    const regKey = `organism.${orgId}.meta.workspaces`;
-    await updateRecord(storage, ownerGhii, regKey,
-        (v) => ({ workspaces: ((v as { workspaces?: unknown[] } | undefined)?.workspaces) ?? [] }),
-        (reg) => ({ workspaces: reg.workspaces.filter((w) => (w as { id?: string } | null)?.id !== wsId) }),
-        { tag: 'workspaces', tags: (prev) => prev?.tags ?? [], visibility: (prev) => prev?.visibility ?? 'private' });
+    // The registry entry, out of every copy that lists it: an install provisions its workspaces under
+    // the organism (services/workspace/provision.ts), and the installer's own copy held none of them.
+    await removeWorkspaceRegistration(storage, orgId, wsId);
 }
 
 /** Delete a workspace's example rows that are still as the install wrote them. Returns the count. */
@@ -192,7 +191,7 @@ export async function removeSetInstall(deps: Deps, caller: SetRemoveCaller, setI
             // A place that goes whole takes its rows with it; only a workspace that stays is cleaned row by row.
             if (goPlaces.has(place.id)) { removed.example_rows += ws.examples_left; continue; }
             if (goWs.has(ws.id)) {
-                await deleteWorkspaceWhole(deps, caller.ownerGhii, place.id, ws.id);
+                await deleteWorkspaceWhole(deps, place.id, ws.id);
                 removed.example_rows += ws.examples_left;
                 removed.workspaces++;
             } else {

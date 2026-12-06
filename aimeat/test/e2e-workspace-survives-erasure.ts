@@ -17,6 +17,10 @@
  *   is refused that answer; the operator's finder lists a workspace whose manifest is gone, only to
  *   an operator, and rebuilds its shape from the records.
  * @version-history
+ *   v1.1.0 — 2026-12-06 — 16f to 16h: the page's empty workspace is held by the place; a deleted
+ *     workspace leaves every registry copy; the creator gives, sees and withdraws a write role by
+ *     consent; the creator changes and removes the place's lock on its records; a plain member
+ *     can do none of these.
  *   v1.0.0 — 2026-12-05 — Initial.
  */
 // Run: cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-workspace-survives-erasure
@@ -489,6 +493,74 @@ await test('16e. the public share, the sections and a row space of a workspace s
 });
 
 // ── Before an erasure a person sees what stays ─────────────────────────────────────────────────
+// ── What the place holds stays manageable: the list, the delete, the role grants, the locks ────────
+let orgShed = '';
+let lasse!: RegisteredOwner, maja!: RegisteredOwner, niko!: RegisteredOwner;
+const listed = async (o: string, who: RegisteredOwner): Promise<any[]> =>
+  ((await json(`/v1/organisms/${o}/workspaces`, { token: who.token })).body?.data?.workspaces ?? []) as any[];
+
+await test('16f. the page\'s empty workspace is held by the place as one an AI makes, and a deleted workspace leaves the list', async () => {
+  lasse = await registerOwner(BASE, `lasse${stamp}`);
+  maja = await registerOwner(BASE, `maja${stamp}`);
+  niko = await registerOwner(BASE, `niko${stamp}`);
+  orgShed = await makeOrganism(lasse, `Boat Shed ${stamp}`);
+  await join(orgShed, maja);
+  await join(orgShed, niko);
+  const empty = await json(`/v1/organisms/${orgShed}/workspaces`, { method: 'POST', token: maja.token, body: { name: 'Drafts' } });
+  assert(empty.status === 201 && empty.body.data.entry?.id && empty.body.data.entry.createdBy === maja.name, `an empty workspace: ${empty.status} ${short(empty.body)}`);
+  const emptyWs = empty.body.data.entry.id as string;
+  const mine = await json(`/v1/memory?prefix=${encodeURIComponent(`organism.${orgShed}.`)}&limit=200`, { token: maja.token });
+  assert(((mine.body?.data?.items ?? []) as any[]).length === 0, `maja holds no registry copy: ${short(mine.body?.data?.items)}`);
+  assert((await listed(orgShed, niko)).some(w => w.id === emptyWs && w.created_by === maja.name), 'another member sees it listed, made by maja');
+  const full = await makeWorkspace(orgShed, lasse, 'Hulls');
+  for (const [w, by] of [[emptyWs, lasse], [full, lasse]] as const) {
+    const del = await json(`/v1/organisms/${orgShed}/workspace?ws=${w}`, { method: 'DELETE', token: by.token });
+    assert(del.status === 200 && del.body.data.registryCopies >= 1, `delete ${w}: ${del.status} ${short(del.body)}`);
+  }
+  const after = await listed(orgShed, niko);
+  assert(!after.some(w => w.id === emptyWs || w.id === full), `neither is listed after its delete: ${short(after.map(w => w.id))}`);
+});
+
+let wsRig = '';
+await test('16g. the creator of a workspace the place holds gives write with a consent, sees it and withdraws it; a plain member cannot', async () => {
+  const made = await json(`/v1/organisms/${orgShed}/workspaces`, { method: 'POST', token: maja.token, body: { name: 'Rigging', manifest: { name: 'Rigging', kind: 'project', status: 'active', objectTypes: SPACES }, schemas: { 'shared.tasks': { type: 'object' } } } });
+  assert(made.status === 201, `maja makes a workspace: ${made.status} ${short(made.body?.error)}`);
+  wsRig = made.body.data.ws as string;
+  const pattern = `organism.${orgShed}.w.${wsRig}.**`;
+  const give = (by: RegisteredOwner, to: RegisteredOwner) => json('/v1/consent', { method: 'POST', token: by.token, body: { data_pattern: pattern, recipient: `ghii:${to.name}@${NODE_ID}`, purpose: 'Edits the rigging notes', role: 'write' } });
+  const refused = await give(niko, lasse);
+  assert(refused.status === 403 && refused.body?.error?.code === 'WRITE_NOT_SUPPORTED', `a plain member is refused: ${refused.status} ${short(refused.body?.error)}`);
+  assert((await writeDoc(orgShed, wsRig, niko, 'nope', 'x')).status !== 200, 'niko cannot write before a role');
+  const given = await give(maja, niko);
+  assert(given.status === 201 || given.status === 200, `the creator gives write: ${given.status} ${short(given.body?.error)}`);
+  const consentId = (given.body.data?.consent?.id ?? given.body.data?.id) as string;
+  await mustWriteDoc(orgShed, wsRig, niko, 'knots', 'Niko wrote this.');
+  const seen = await json('/v1/consent', { token: maja.token });
+  const rows = (seen.body?.data?.consents ?? []) as any[];
+  assert(rows.some(c => c.id === consentId), `maja sees the grant she gave: ${short(rows.map(c => c.id))}`);
+  const byAdmin = await json('/v1/consent', { token: lasse.token });
+  assert(((byAdmin.body?.data?.consents ?? []) as any[]).some(c => c.id === consentId), 'the place\'s creator sees it too');
+  const nikoTries = await json(`/v1/consent/${consentId}`, { method: 'DELETE', token: niko.token });
+  assert(nikoTries.status === 403 || nikoTries.status === 404, `the grantee cannot withdraw it: ${nikoTries.status}`);
+  const withdrawn = await json(`/v1/consent/${consentId}`, { method: 'DELETE', token: maja.token });
+  assert(withdrawn.status === 200, `maja withdraws it: ${withdrawn.status} ${short(withdrawn.body?.error)}`);
+  assert((await writeDoc(orgShed, wsRig, niko, 'after', 'x')).status !== 200, 'niko writes nothing after it is withdrawn');
+});
+
+await test('16h. the workspace\'s creator changes and removes the lock the place holds on its records; it stays the place\'s; a plain member cannot', async () => {
+  const key = encodeURIComponent(`organism.${orgShed}.w.${wsRig}.shared.tasks`);
+  // The provisioned lock is a prefix lock: it governs the records under the space's namespace.
+  const before = await json(`/v1/memory/${encodeURIComponent(`organism.${orgShed}.w.${wsRig}.shared.tasks.t1`)}/schema`, { token: maja.token });
+  assert(before.body?.data?.locked_by === `organism:${orgShed}`, `the place holds the lock: ${short(before.body?.data)}`);
+  const body = { schema: { type: 'object', properties: { title: { type: 'string' } } }, apply_to: 'prefix', schema_mode: 'strict' };
+  const nikoPut = await json(`/v1/memory/${key}/schema`, { method: 'PUT', token: niko.token, body });
+  assert(nikoPut.status === 403, `a plain member is refused: ${nikoPut.status} ${short(nikoPut.body?.error)}`);
+  const put = await json(`/v1/memory/${key}/schema`, { method: 'PUT', token: maja.token, body });
+  assert(put.status === 200 && put.body.data.locked_by === `organism:${orgShed}`, `maja changes it and the place keeps it: ${put.status} ${short(put.body)}`);
+  const del = await json(`/v1/memory/${key}/schema?apply_to=prefix`, { method: 'DELETE', token: maja.token });
+  assert(del.status === 200, `maja removes it: ${del.status} ${short(del.body?.error)}`);
+});
+
 await test('17. before erasing, a person reads what stays where; a member removes their own document first', async () => {
   await mustWriteDoc(org2, wsHank, ivan, 'private-thought', 'Ivan wants this gone.');
   // Where a person takes their data out before they go: the export plan says what an erasure leaves.

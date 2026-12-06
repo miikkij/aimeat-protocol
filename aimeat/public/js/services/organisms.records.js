@@ -13,13 +13,17 @@
  *   caller that writes one of these records reads it strictly, or uses a writer below.
  *
  * @structure
- *   - listWorkspaces / listWorkspacesStrict, saveWorkspaceRegistry: organism.{id}.meta.workspaces
+ *   - listWorkspaces / listWorkspacesStrict: the organism's workspaces, read through the server
  *   - getConfig / getConfigStrict, setPublishGate: organism.{id}.meta.config
  *   - getAllColors / getAllColorsStrict, saveColors, saveItemColor: …w.{ws}.meta.colors.{type}
  *   - getWorkspaceSources / getWorkspaceSourcesStrict, saveWorkspaceSources, addWorkspaceSources,
  *     removeWorkspaceSource: …w.{ws}.meta.sources
  * @usage Re-exported from organisms.js: import * as orgService from '/js/services/organisms.js';
  * @version-history
+ *   v1.1.0 — 2026-12-06 — The workspace list is read through GET /v1/organisms/:id/workspaces, every
+ *     registry copy merged, and the browser writes no registry copy any more (saveWorkspaceRegistry
+ *     removed): the server registers a workspace (POST .../workspaces) and takes it out of every copy
+ *     on its delete. A read of the caller's own copy missed the workspaces the organism holds.
  *   v1.0.0 — 2026-10-16 — Extracted from organisms.js (max-file-lines) with a strict read beside each
  *     forgiving one, and the writes moved onto the strict reads: setPublishGate, saveItemColor,
  *     addWorkspaceSources and removeWorkspaceSource refuse to write after a failed read (QA audit F6-04).
@@ -40,22 +44,23 @@ async function readExact(key) {
  *    { workspaces: [{ id, name, createdAt }] }. A workspace appears here even before it has a
  *    manifest (so a freshly-created, not-yet-generated workspace is openable). ── */
 
-/** An organism's workspaces in registry order. Throws when the read fails: for a write. */
+/** An organism's workspaces, every registry copy the server knows merged: the organism's own copy
+ *  (a workspace made since 2026-12-05) and the account copies (one made before). Read through the
+ *  discovery route, GET /v1/organisms/:id/workspaces: a read of the caller's own copy by memory prefix
+ *  missed every workspace the organism holds. Throws when the read fails. */
 export async function listWorkspacesStrict(orgId) {
-  const item = await readExact(`organism.${orgId}.meta.workspaces`);
-  const list = Array.isArray(item?.value?.workspaces) ? item.value.workspaces : [];
+  const resp = await apiGet(`/v1/organisms/${encodeURIComponent(orgId)}/workspaces`);
+  const list = Array.isArray(resp?.data?.workspaces) ? resp.data.workspaces : [];
   // Names are plain text; legacy import paths stored them HTML-escaped. Decode for display.
-  return list.map(w => (w && w.name ? { ...w, name: decodeEntities(w.name) } : w));
+  return list.map(w => ({
+    id: w.id, name: decodeEntities(w.name || w.id), createdAt: w.created_at, createdBy: w.created_by,
+    ...(w.archived ? { archived: true } : {}), access: w.access,
+  }));
 }
 
 /** An organism's workspaces, [] when the read fails. For drawing only, never for a write. */
 export async function listWorkspaces(orgId) {
   try { return await listWorkspacesStrict(orgId); } catch (err) { swallowed('organisms: listWorkspaces', err); return []; }
-}
-
-/** Persist the workspace registry (a whole-record replace). Build `workspaces` from listWorkspacesStrict. */
-export async function saveWorkspaceRegistry(orgId, workspaces) {
-  return apiPost('/v1/memory', { key: `organism.${orgId}.meta.workspaces`, value: { workspaces }, visibility: 'private' });
 }
 
 /** The runtime config entry (publish gate toggle, etc.). Throws when the read fails: for a write. */

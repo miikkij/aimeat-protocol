@@ -13,6 +13,9 @@
  *   `getConfigStrict`, …, in organisms.records.js) through readForWrite (/js/load-state.js), so a
  *   failed read stops the write (docs/pitfalls.md section 84).
  * @version-history
+ *   v1.18.0 — 2026-12-06 — createWorkspace registers through POST /v1/organisms/:id/workspaces (held by
+ *     the organism, as provisioning holds one) and deleteWorkspace leaves the registry to the server,
+ *     which takes the workspace out of every copy; the browser writes no registry copy any more.
  *   v1.17.0 — 2026-12-05 — setGroupsSettings(): how an organism's groups follow the identity provider's directory.
  *   v1.16.0 — 2026-12-05 — listGroups(), saveGroup() and deleteGroup(): the groups of an organism.
  *   v1.15.0 — 2026-12-05 — listWorkspaceRows() and getWorkspaceRowStats(): a row space's rows a page
@@ -68,8 +71,7 @@ import { wsRoot, isMemorySpace, isDocSpace } from './organisms.shared.js';
 import { mlbl } from './organisms.charts.js';
 import { swallowed } from '/js/swallowed.js';
 import { getSession, getStoredGhii } from '/js/services/auth.js';
-import { readForWrite } from '/js/load-state.js';
-import { listWorkspaces, listWorkspacesStrict, saveWorkspaceRegistry, getWorkspaceSources } from './organisms.records.js';
+import { listWorkspaces, getWorkspaceSources } from './organisms.records.js';
 
 // ── Re-exports of pieces extracted to sibling modules (pure extraction, max-file-lines) ──
 export { wsRoot, isMemorySpace, isDocSpace, getObjectSchema } from './organisms.shared.js';
@@ -91,7 +93,7 @@ export {
 } from './organisms.member-changes.js';
 // The whole-record meta reads (forgiving and strict) and the writes built on the strict ones.
 export {
-  listWorkspaces, listWorkspacesStrict, saveWorkspaceRegistry, getConfig, getConfigStrict, setPublishGate,
+  listWorkspaces, listWorkspacesStrict, getConfig, getConfigStrict, setPublishGate,
   getAllColors, getAllColorsStrict, saveColors, saveItemColor, getWorkspaceSources, getWorkspaceSourcesStrict,
   saveWorkspaceSources, addWorkspaceSources, removeWorkspaceSource,
 } from './organisms.records.js';
@@ -341,18 +343,10 @@ export async function unarchiveContent(orgId, target) {
 /** Delete a workspace entirely — removes all organism.{id}.* memory + its schema locks. The
  *  organism stays (returns to "no workspace yet"). Deliberate typed-confirmation lives in the UI. */
 export async function deleteWorkspace(orgId, wsId) {
-  // The registry is a whole record the browser rewrites. A registry that cannot be read stops the
-  // delete before anything happens; a read that answered [] would have written an empty registry.
-  await readForWrite(() => listWorkspacesStrict(orgId));
-  const r = await apiDelete(`/v1/organisms/${encodeURIComponent(orgId)}/workspace?ws=${encodeURIComponent(wsId)}`);
-  // Drop the registry entry so the deleted workspace no longer lists, from a fresh strict read made
-  // just before the write. When that read or the write fails, the entry stays (a workspace that
-  // lists but no longer opens) and the rest of the registry is untouched.
-  try {
-    const list = await listWorkspacesStrict(orgId);
-    await saveWorkspaceRegistry(orgId, list.filter(w => w.id !== wsId));
-  } catch (err) { swallowed('organisms: deleteWorkspace registry', err); }
-  return r;
+  // The server deletes the content and takes the workspace out of every registry copy that lists it,
+  // the organism's own included; the browser rewrote only its own copy, so a workspace the organism
+  // held stayed listed after its delete.
+  return apiDelete(`/v1/organisms/${encodeURIComponent(orgId)}/workspace?ws=${encodeURIComponent(wsId)}`);
 }
 
 /** Participants of a workspace — node → owner → agents, derived from record traces + membership.
@@ -480,8 +474,8 @@ export async function saveManifest(orgId, wsId, manifest) {
   return apiPost('/v1/memory', { key: `${wsRoot(orgId, wsId)}.meta.manifest`, value: manifest, visibility: 'private' });
 }
 
-/* ── Workspace registry (organism.{id}.meta.workspaces): listWorkspaces, listWorkspacesStrict and
- *    saveWorkspaceRegistry live in organisms.records.js. ── */
+/* ── Workspace registry (organism.{id}.meta.workspaces): listWorkspaces and listWorkspacesStrict live
+ *    in organisms.records.js; the server alone writes the registry. ── */
 
 /* ── Workspace access (per-workspace, creator-controlled, consent-backed) ──
  * Organism membership lets you DISCOVER every workspace (names + creator + your access status);
@@ -617,13 +611,12 @@ export function publicViewerUrl(orgId, ws, doc) {
 /** Create a new (empty) workspace: register it, return its { id, name }. The manifest is written
  *  later by setup/generate. */
 export async function createWorkspace(orgId, name) {
-  const id = 'ws-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
-  const createdBy = (currentGhii().split('@')[0]) || '';   // bare owner name — who controls this workspace's access
-  const entry = { id, name: String(name || '').trim() || 'Workspace', createdAt: new Date().toISOString(), createdBy };
-  // A failed read throws here and nothing is written: a read that answered [] replaced the registry
-  // with this one entry, and the organism's other workspaces stopped listing.
-  const list = await readForWrite(() => listWorkspacesStrict(orgId));
-  await saveWorkspaceRegistry(orgId, [...list, entry]);
+  // The server registers it under the organism, as a workspace an AI provisions: who holds a workspace
+  // does not depend on the way it was made, and no member's erasure removes it. The caller is named
+  // as its creator. A failed request throws and nothing is registered.
+  const resp = await apiPost(`/v1/organisms/${encodeURIComponent(orgId)}/workspaces`, { name: String(name || '').trim() || 'Workspace' });
+  const entry = resp?.data?.entry;
+  if (!entry?.id) throw new Error(resp?.error?.message || 'The workspace was not created');
   return entry;
 }
 
