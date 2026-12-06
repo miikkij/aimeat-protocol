@@ -21,9 +21,12 @@
  *       that exits while the suite runs makes the suite red with NODE DIED.
  *     - SKIPS ARE COUNTED (P1-04, F7b-01). The suite's `K skipped` is read and shown in its own
  *       column; a suite with no test case is red (scripts/lib/e2e-results.ts decides the verdicts).
- * @structure SuiteResult · suiteTimeLimitMs() · NO_RUNNER_NODE_BASE · runLane() · runTest() · endTree()
+ * @structure SuiteResult · suiteTimeLimitMs() · NO_RUNNER_NODE_BASE · runLane() · midnightJobsWaitMs() · runTest() · endTree()
  * @usage Imported by test/run-e2e-ci.ts. Not a suite; it runs nothing on its own.
  * @version-history
+ *   v1.6.0 -- 2026-12-06 -- No suite starts in the minute before or after 00:00 UTC
+ *     (midnightJobsWaitMs), when the node's daily allowance changes every balance; e2e-concurrency
+ *     read the allowance as a double-spend.
  *   v1.5.0 -- 2026-11-28 -- Before a suite runs, a port of its own that another program listens on is
  *     named (portsListenedOn), instead of reading 180 s later as a node that never answered.
  *   v1.4.0 -- 2026-11-23 -- LaneOptions.stop (`--stop-on-lost-lane`): a lane that cannot restart its
@@ -218,6 +221,8 @@ export async function runLane(lane: number, targets: RunnerTarget | RunnerTarget
                 console.log(`${'─'.repeat(40)}`);
             }
 
+            await waitOutMidnightJobs(`${tag}${name}`);
+
             // The ports this suite binds for itself are taken under the machine-wide lock first
             // (scripts/lib/e2e-ports.ts): another session that runs the same suite right now holds the
             // same numbers, and waiting the seconds it needs is the alternative to EADDRINUSE or to
@@ -287,6 +292,29 @@ function endRunning(): void { for (const c of running) endTree(c); }
 process.once('exit', endRunning);
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {
     process.once(signal, () => { endRunning(); process.exit(130); });
+}
+
+/**
+ * The node's daily jobs run at 00:00 UTC (src/services/job-seeding.ts): the daily allowance then adds
+ * its morsels to every person. A suite that asserts an exact balance and runs across that moment sees
+ * the extra morsels: on 2026-12-06 e2e-concurrency ran at 00:00:01, the allowance paid for a third
+ * escrow hold, and the run read it as a double-spend. No suite starts in the minute before or after
+ * 00:00 UTC; the wait is not in the suite's time.
+ */
+export function midnightJobsWaitMs(now: Date = new Date()): number {
+    const msOfDay = now.getTime() % 86_400_000;
+    const before = 60_000;
+    const after = 60_000;
+    if (msOfDay >= 86_400_000 - before) return 86_400_000 - msOfDay + after;
+    if (msOfDay < after) return after - msOfDay;
+    return 0;
+}
+
+async function waitOutMidnightJobs(label: string): Promise<void> {
+    const ms = midnightJobsWaitMs();
+    if (ms <= 0) return;
+    console.log(`${label} waits ${Math.ceil(ms / 1000)} s: the node's daily jobs run at 00:00 UTC and change balances.`);
+    await new Promise(r => setTimeout(r, ms));
 }
 
 /** End a suite's process and every process it started (a suite may run nodes of its own). */
