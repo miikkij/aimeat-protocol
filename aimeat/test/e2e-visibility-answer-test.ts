@@ -20,19 +20,28 @@
  *   another owner sees none of it; an agent without signals:write cannot switch or run it, and one
  *   without signals:read cannot read it.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-visibility-answer-test
+ *
+ *   On the runner's node, which has no AI key: a company with no public facts is its own blocker, each
+ *   question names the public fact it is compared with, the company is named by its label (a label
+ *   that is no label is refused), a run is refused AI_PROVIDER_NOT_CONFIGURED before anything is spent
+ *   on REST and over MCP, bob naming alice's label gets none of her facts, and no credential is 401.
  * @version-history
+ *   v1.1.0 — 2026-12-06 — Merged with the suite of the same name on the sibling branch nextgen-e2e-a:
+ *     its cases that this one lacked run as tests 10 to 14 on the runner's node.
  *   v1.0.0 — 2026-12-06 — Initial (NextGen 2026-12 #8, wish-n-kyvyystesti-mit-teko-lyt-sanovat-yrityksest).
  */
-import { BASE, assert, finish, test } from './helpers/harness.js';
+import { BASE, assert, expectRefusal, finish, json, test } from './helpers/harness.js';
 import { bootNode } from './helpers/boot-node.js';
 import { suitePort } from './helpers/free-port.js';
-import { registerOwner } from './helpers/owner-login.js';
+import { registerOwner, setupOperator, type RegisteredOwner } from './helpers/owner-login.js';
 import { callTool, makeAgent, openSession } from './helpers/mcp-session.js';
 import { startFakeAiProvider, chatJson, modelsJson } from './helpers/fake-ai-provider.js';
 import { answerServiceAnswer, ANSWER_TEST_SAMPLE } from '../scripts/lib/fake-answer-services.js';
 
 type Body = Record<string, any>;
 const stamp = Date.now().toString(36).slice(-5);
+// Read before bootNode, which sets AIMEAT_ADMIN_PASSWORD to its own node's password.
+const RUNNER_ADMIN_PW = process.env.AIMEAT_ADMIN_PASSWORD ?? 'test-admin-pw';
 const month = new Date().toISOString().slice(0, 7);
 
 // ── The fake provider: the stand-in's fixed answers, under the model the call named ──
@@ -227,4 +236,98 @@ await test('9. on a node set up for the EU only, the run is refused before a cal
 
 await new Promise<void>((r) => node.server.close(() => r()));
 await fake.close();
+
+// ── The runner's node: no AI key at all, the operator's setting changed over the config route ──
+// These cases came from the suite of the same name on the sibling branch nextgen-e2e-a; the two are
+// one suite now. The runner's node has no AI key of the node or of its owners.
+console.log('\nOn a node with no AI key: the state, the company label, the refusal before anything is spent');
+{
+    const ADMIN_PW = RUNNER_ADMIN_PW;
+    const PHONE = '+358 40 000 0199';
+    const FACTS = {
+        time_zone: 'Europe/Helsinki',
+        description: 'A small salon for the answer test suite.',
+        contact: { email: `salon${stamp}@example.test`, phone: PHONE, address: 'Example Street 1, 00100 Helsinki' },
+        opening_hours: { mon: [{ from: '09:00', to: '17:00' }], tue: [{ from: '09:00', to: '17:00' }] },
+        services: [{ id: 'haircut', name: 'Haircut', duration_minutes: 45, price: { amount: 35, currency: 'EUR' } }],
+    };
+    const call = (path: string, token: string | null, opts: { body?: unknown; method?: string } = {}) => json(path, {
+        method: opts.method ?? (opts.body === undefined ? 'GET' : 'POST'),
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        ...(opts.body === undefined ? {} : { body: JSON.stringify(opts.body) }),
+    });
+    const setConfig = (token: string, path: string, value: unknown) => call('/v1/admin/config', token, { method: 'PUT', body: { changes: [{ path, value }] } });
+    const state = async (owner: { token: string }): Promise<Body> => {
+        const r = await call('/v1/visibility/answer-test', owner.token);
+        assert(r.status === 200, `state: ${r.status} ${JSON.stringify(r.body).slice(0, 300)}`);
+        return r.body.data;
+    };
+    let rop!: RegisteredOwner, ralice!: RegisteredOwner, rbob!: RegisteredOwner;
+    let rcompany = '';
+    let rslug = '';
+    try {
+        await test('10. the runner\'s node: an operator switches the test on; a company with no public facts is named as the blocker', async () => {
+            rop = await setupOperator(BASE, ADMIN_PW, `vaop${stamp}`);
+            ralice = await registerOwner(BASE, `vaal${stamp}`);
+            rbob = await registerOwner(BASE, `vabo${stamp}`);
+            assert((await setConfig(rop.token, 'visibility.answer_test', true)).status === 200, 'the operator switches it on');
+            const s0 = await state(ralice);
+            assert(s0.blocker?.code === 'NO_COMPANY' && s0.services.length === 3 && typeof s0.reading === 'string', `no company: ${JSON.stringify(s0).slice(0, 300)}`);
+            const c = await call('/v1/companies', ralice.token, { body: { name: `Alice Salon ${stamp}` } });
+            assert(c.status === 201, `company: ${c.status}`);
+            rcompany = c.body.data.company.id; rslug = c.body.data.company.slug;
+            const s = await state(ralice);
+            assert(s.blocker?.code === 'NO_PUBLIC_FACTS' && s.blocker.company === `Alice Salon ${stamp}`, `no facts: ${JSON.stringify(s.blocker)}`);
+        });
+
+        await test('11. with public facts each question names the public fact it is compared with', async () => {
+            assert((await setConfig(rop.token, 'features.company_public', true)).status === 200, 'public facts on');
+            const put = await call(`/v1/companies/${rcompany}/public`, ralice.token, { method: 'PUT', body: { public_facts: FACTS } });
+            assert(put.status === 200, `facts: ${put.status} ${JSON.stringify(put.body).slice(0, 300)}`);
+            const s = await state(ralice);
+            assert(s.blocker === null && s.company?.id === rcompany, `ready: ${JSON.stringify({ b: s.blocker, c: s.company })}`);
+            assert(s.questions.length >= 3 && (s.questions as Body[]).every(q => q.question && q.fact && q.kind), `the questions: ${JSON.stringify(s.questions).slice(0, 300)}`);
+            assert(JSON.stringify(s.questions).includes('09:00') && JSON.stringify(s.questions).includes(PHONE), 'the facts are the public ones');
+            assert(s.latest === null && s.months.length === 0, 'no result yet');
+        });
+
+        await test('12. alice names the company by its label; a label that is no label is refused', async () => {
+            const on = await call('/v1/visibility/settings', ralice.token, { method: 'PUT', body: { answer_test: true, answer_test_company: rslug } });
+            assert(on.status === 200, `on: ${on.status} ${JSON.stringify(on.body).slice(0, 300)}`);
+            const s = await state(ralice);
+            assert(s.enabled === true && s.company?.slug === rslug, `on, for the company: ${JSON.stringify({ e: s.enabled, c: s.company })}`);
+            expectRefusal(await call('/v1/visibility/settings', ralice.token, { method: 'PUT', body: { answer_test_company: 'Not A Label!' } }), 400);
+        });
+
+        await test('13. with no AI key the run is refused before anything is spent, on REST and over MCP, and no result is kept', async () => {
+            const r = await call('/v1/visibility/answer-test/run', ralice.token, { body: {} });
+            expectRefusal(r, 400, 'AI_PROVIDER_NOT_CONFIGURED');
+            assert(/did not start, and nothing was spent/.test(String(r.body.error?.message)), `it says nothing was spent: ${JSON.stringify(r.body.error)}`);
+            const s = await openSession(BASE, (await makeAgent(BASE, ralice, ['signals:read', 'signals:write', 'memory:read'])).token, 'e2e-answer-test-nokey');
+            const report = await callTool(s, 'aimeat_visibility_report', {});
+            assert(!report.isError && report.data.answer_test?.company?.slug === rslug, `report: ${report.text.slice(0, 300)}`);
+            const t = await callTool(s, 'aimeat_visibility_settings_set', { answer_test_run: true });
+            assert(t.isError && /did not start, and nothing was spent/.test(t.text), `run over MCP: ${t.text.slice(0, 300)}`);
+            const after = await state(ralice);
+            assert(after.latest === null && after.months.length === 0 && after.running === false, `no result: ${JSON.stringify({ l: after.latest, m: after.months })}`);
+        });
+
+        await test('14. bob naming alice\'s label gets no company of his and none of her facts; no credential is refused', async () => {
+            const put = await call('/v1/visibility/settings', rbob.token, { method: 'PUT', body: { answer_test: true, answer_test_company: rslug } });
+            assert(put.status === 200, `bob's settings: ${put.status}`);
+            const s = await state(rbob);
+            assert(s.company === null && s.blocker?.code === 'NO_COMPANY' && !JSON.stringify(s).includes(PHONE), `bob's test: ${JSON.stringify(s).slice(0, 300)}`);
+            expectRefusal(await call('/v1/visibility/answer-test/run', rbob.token, { body: {} }), 409, 'NO_COMPANY');
+            expectRefusal(await call('/v1/visibility/answer-test', null), 401);
+            expectRefusal(await call('/v1/visibility/answer-test/run', null, { body: {} }), 401);
+        });
+    } finally {
+        if (rop) {
+            for (const path of ['visibility.answer_test', 'features.company_public']) {
+                await json(`/v1/admin/config/${path}`, { method: 'DELETE', headers: { Authorization: `Bearer ${rop.token}` } }).catch(() => undefined);
+            }
+        }
+    }
+}
+
 finish();
