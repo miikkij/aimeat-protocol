@@ -13,6 +13,8 @@
  *   make it stricter. The answers of the five settings that had the rule are config-tighten-only.test.ts.
  * @usage cd aimeat && pnpm exec vitest run test/unit/config-strictness.test.ts
  * @version-history
+ *   v1.3.1 -- 2026-12-06 -- agents.operator_stop_all and mcp.enterprise_managed_auth carry the rule too:
+ *     an AI may switch each off, and only the operator in person switches it on.
  *   v1.3.0 -- 2026-12-05 -- features.company_public and features.company_booking join: booleans judged by
  *     their own `loosens`, off to on, because each opens a route to callers with no account.
  *   v1.3.0 -- 2026-12-05 -- agents.approved_clients (on to off) and agents.approved_client_list (a program
@@ -45,10 +47,10 @@ describe('the rule is on the setting\'s row', () => {
   it('the settings that have it say so on their rows, and their order names every value they take', () => {
     const marked = CONFIG_FIELDS.filter(f => f.aiMayOnlyTighten).map(f => f.dotPath).sort();
     expect(marked).toEqual([
-      'agents.approved_client_list', 'agents.approved_clients',
+      'agents.approved_client_list', 'agents.approved_clients', 'agents.operator_stop_all',
       'auth.password_sign_in', 'auth.sign_in_lockout', 'auth.two_step_required', 'classification.mode',
       'compliance.regulated_ai_modes', 'features.company_booking', 'features.company_public',
-      'mcp.capability_use_approval', 'mcp.remote_classification_check', 'mcp.remote_digests', 'mcp.remote_registry_only',
+      'mcp.capability_use_approval', 'mcp.enterprise_managed_auth', 'mcp.remote_classification_check', 'mcp.remote_digests', 'mcp.remote_registry_only',
     ]);
     for (const f of CONFIG_FIELDS.filter(f => f.aiMayOnlyTighten)) {
       expect([...f.aiMayOnlyTighten!.order].sort(), f.dotPath).toEqual([...(f.choices ?? [])].sort());

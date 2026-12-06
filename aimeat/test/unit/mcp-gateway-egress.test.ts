@@ -16,6 +16,7 @@
  *     may only switch them on (services/config/strictness.ts).
  * @usage cd aimeat && pnpm exec vitest run test/unit/mcp-gateway-egress.test.ts
  * @version-history
+ *   v1.1.1 — 2026-12-06 — A pass with a label carries the label's and the rules' names (labelName, ruleNames).
  *   v1.1.0 — 2026-12-05 — The two cases that read long text use one keyword rule, so their time does
  *     not grow with the machine's load; a sign-in to a server outside the node's registry is refused
  *     while the node takes only its own.
@@ -158,7 +159,11 @@ describe('the classification check of a call to an attached MCP server', () => {
     vi.mocked(runRules).mockReturnValueOnce({ hit: null, deferred: true });
     expect(await ask(storage, { body: 'short' })).toEqual({ stopped: false, unchecked: true });
     vi.mocked(runRules).mockReturnValueOnce({ hit: { label: 'sisainen', rank: 10, rules: ['r1'] }, deferred: true });
-    expect(await ask(storage, { body: 'short' })).toEqual({ stopped: false, label: 'sisainen', rules: ['r1'], unchecked: true });
+    expect(await ask(storage, { body: 'short' })).toEqual({
+      stopped: false, label: 'sisainen', rules: ['r1'], unchecked: true,
+      // The label's and the rules' names a page shows, in the three languages (additive, 2026-12-05).
+      labelName: { en: 'Internal', es: 'Interno', fi: 'Sisäinen' }, ruleNames: ['r1'],
+    });
     vi.mocked(runRules).mockReturnValueOnce({ hit: { label: 'erittain-luottamuksellinen', rank: 30, rules: ['salasana'] }, deferred: true });
     expect(await ask(storage, { body: 'short' })).toMatchObject({ stopped: true, code: 'CLASSIFIED' });
   });

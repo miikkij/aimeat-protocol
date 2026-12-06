@@ -9,6 +9,7 @@
  *   platform, the card rail and the booking are stubs; nothing leaves the process.
  * @usage cd aimeat && pnpm exec vitest run test/unit/ucp-guest-booking-order.test.ts
  * @version-history
+ *   2026-12-06 -- The payment handler mock names its currencies and the handler list.
  *   2026-11-04 -- Initial (codebase analysis 2026-11-03, item B2).
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
@@ -30,8 +31,10 @@ vi.mock('../../src/commerce/sellable-resolvers.js', () => ({
   }),
 }));
 vi.mock('../../src/commerce/payment-handlers.js', () => ({
-  getPaymentHandler: () => ({ id: 'com.stripe.spt', collect: async () => ({ trackingCode: 'pi_order_1' }) }),
+  getPaymentHandler: () => ({ id: 'com.stripe.spt', currencies: ['USD'], collect: async () => ({ trackingCode: 'pi_order_1' }) }),
   PaymentError: class extends Error {},
+  // The currencies a checkout is tried in come from the handlers here (services/visibility/merchant-feed.ts feedCurrencies).
+  listPaymentHandlers: () => [{ id: 'com.stripe.spt', currencies: ['USD'] }],
 }));
 vi.mock('../../src/commerce/fulfillment.js', () => ({ createFulfillmentTask: async () => 'task-1' }));
 vi.mock('../../src/commerce/session-service.js', () => ({

@@ -6,9 +6,15 @@
  *   owner's own key and the pinned version header on every Stripe call, and Stripe's own words kept
  *   when it refuses.
  * @version-history
+ *   v1.0.1 — 2026-12-06 — A Stripe payment handler is registered, as on a node that sells: a product
+ *     is listed only in a currency a payment handler here takes (services/visibility/merchant-feed.ts).
  *   v1.0.0 — 2026-10-08 — Initial (AI visibility, layer E).
  */
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, beforeAll } from 'vitest';
+import { registerPaymentHandler } from '../../src/commerce/payment-handlers.js';
+import type { PaymentHandler } from '../../src/commerce/types.js';
+
+beforeAll(() => { registerPaymentHandler({ id: 'com.stripe.spt', currencies: ['USD', 'EUR'] } as unknown as PaymentHandler); });
 
 const calls: Array<{ url: string; method: string; headers: Record<string, string>; body: string }> = [];
 let answer: (url: string, method: string) => { status: number; body: unknown } = () => ({ status: 500, body: {} });

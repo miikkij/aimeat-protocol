@@ -11,6 +11,8 @@
  *   there as conditional and measured here, per action.
  * @usage cd aimeat && pnpm exec vitest run test/unit/finance-dispatch.test.ts
  * @version-history
+ *   v1.1.0 — 2026-12-06 — The quote's title and valid_days, and the reminder's message and subject, per
+ *     action; the action table's run gives remind its required message.
  *   v1.0.0 — 2026-12-05 — Initial (NextGen 2026-12 #5).
  */
 import { describe, it, expect } from 'vitest';
@@ -81,12 +83,23 @@ describe('aimeat_finance_invoice reaches the node from /local/call', () => {
         expect((await invoice({ action: 'delivery_status', id: 'inv1' }))[0]).toMatchObject({ method: 'POST', path: '/v1/finance/invoices/inv1/refresh-delivery' });
         expect((await invoice({ action: 'credit_note', id: 'inv1' }))[0]).toMatchObject({ method: 'POST', path: '/v1/finance/invoices/inv1/credit-note' });
     });
+    it('a quote draft and update carry the title and valid_days, on the quote routes', async () => {
+        expect(await invoice({ action: 'draft', kind: 'quote', buyer_name: 'Virtanen', title: 'Keittiöremontti', valid_days: 14, lines: LINES }))
+            .toEqual([{ method: 'POST', path: '/v1/finance/quotes', body: { buyer_name: 'Virtanen', title: 'Keittiöremontti', lines: LINES, valid_days: 14 } }]);
+        const [u] = await invoice({ action: 'update', kind: 'quote', id: 'q1', title: 'Kylpyhuone', valid_days: 30 });
+        expect(u).toMatchObject({ method: 'PATCH', path: '/v1/finance/quotes/q1', body: { title: 'Kylpyhuone', valid_days: 30 } });
+    });
+    it('remind carries the message and the subject of the reminder', async () => {
+        expect(await invoice({ action: 'remind', id: 'inv1', message: 'Lasku on erääntynyt.', subject: 'Maksumuistutus' }))
+            .toEqual([{ method: 'PUT', path: '/v1/finance/reminders/inv1', body: { message: 'Lasku on erääntynyt.', subject: 'Maksumuistutus' } }]);
+    });
     it('an action on one invoice without an id sends nothing', async () => {
         await expect(invoice({ action: 'send', delivery_method: 'manual' })).rejects.toThrow(/id/);
     });
     it('every action has a route here and a permission word in the action table', async () => {
         for (const action of FINANCE_INVOICE_ACTION_NAMES) {
-            const sent = await invoice({ action, id: 'inv1', lines: LINES });
+            // `message` is what a reminder says; remind refuses without it.
+            const sent = await invoice({ action, id: 'inv1', lines: LINES, ...(action === 'remind' ? { message: 'Muistutus' } : {}) });
             expect(sent.length, action).toBe(1);
             expect(requiredScopeForAction('aimeat_finance_invoice', action), action).toBe(FINANCE_INVOICE_ACTIONS[action]);
             // A read is a GET, except the delivery status, whose route is a POST that asks finance:read.

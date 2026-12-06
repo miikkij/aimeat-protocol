@@ -16,6 +16,8 @@
  *   - what could not be undone is reported rather than swallowed
  * @usage pnpm test -- workspace-provision-rollback
  * @version-history
+ *   v1.1.0 — 2026-12-06 — Reads where provisioning writes, the organism's own namespace: the readme case
+ *     passed by reading the maker's namespace, where nothing is written since 2026-12-05.
  *   v1.0.0 — 2026-08-23 — Initial (TARGET-070).
  */
 
@@ -27,6 +29,8 @@ import type { Storage } from '../../src/storage/interface.js';
 
 const ORG = 'org-abc';
 const OWNER_GHII = 'alice@aimeat-local-001-dev';
+/** Where provisioning writes since 2026-12-05: the organism holds the workspace, not its maker. */
+const HOLDER = `organism:${ORG}`;
 
 const MANIFEST = {
     manifestVersion: '1.0',
@@ -78,8 +82,8 @@ function failingAt(storage: SqliteStorage, failOn: RegExp): Storage {
 async function leftovers(storage: SqliteStorage, ws: string) {
     const root = `organism.${ORG}.w.${ws}`;
     return {
-        manifest: await storage.getMemory(OWNER_GHII, `${root}.meta.manifest`),
-        readme: await storage.getMemory(OWNER_GHII, `${root}.meta.readme`),
+        manifest: await storage.getMemory(HOLDER, `${root}.meta.manifest`),
+        readme: await storage.getMemory(HOLDER, `${root}.meta.readme`),
         schema: await storage.getSchema(`${root}.shop.catalog`, 'prefix'),
     };
 }
@@ -98,7 +102,7 @@ describe('provisionWorkspace rollback', () => {
         expect(left.readme).not.toBeNull();
         expect(left.schema).not.toBeNull();
 
-        const reg = await storage.getMemory(OWNER_GHII, `organism.${ORG}.meta.workspaces`);
+        const reg = await storage.getMemory(HOLDER, `organism.${ORG}.meta.workspaces`);
         expect((reg?.value as { workspaces: { id: string }[] }).workspaces.map(w => w.id)).toContain(res.ws);
     });
 
@@ -107,7 +111,7 @@ describe('provisionWorkspace rollback', () => {
         await expect(provisionWorkspace(guarded, loadConfig().config, input())).rejects.toThrow(/readme/);
 
         // The ws id is generated inside, so sweep every key under the organism instead.
-        const rows = await storage.listMemory(OWNER_GHII, { prefix: `organism.${ORG}.` });
+        const rows = await storage.listMemory(HOLDER, { prefix: `organism.${ORG}.` });
         expect(rows.map(r => r.key)).toEqual([]);
     });
 
@@ -118,12 +122,12 @@ describe('provisionWorkspace rollback', () => {
         const guarded = failingAt(storage, /\.meta\.workspaces$/);
         await expect(provisionWorkspace(guarded, loadConfig().config, input({ name: 'Second' }))).rejects.toThrow(/workspaces/);
 
-        const reg = await storage.getMemory(OWNER_GHII, `organism.${ORG}.meta.workspaces`);
+        const reg = await storage.getMemory(HOLDER, `organism.${ORG}.meta.workspaces`);
         const ids = (reg?.value as { workspaces: { id: string }[] }).workspaces.map(w => w.id);
         expect(ids).toEqual([first.ws]);
 
         // And the second workspace's own keys are gone: only the first one's remain.
-        const rows = await storage.listMemory(OWNER_GHII, { prefix: `organism.${ORG}.w.` });
+        const rows = await storage.listMemory(HOLDER, { prefix: `organism.${ORG}.w.` });
         for (const row of rows) expect(row.key.startsWith(`organism.${ORG}.w.${first.ws}`)).toBe(true);
     });
 

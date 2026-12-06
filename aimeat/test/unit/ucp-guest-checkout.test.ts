@@ -7,6 +7,8 @@
  *   node's published key, a finished task adds a delivered event and a second webhook, and a webhook
  *   that fails is tried again by the upkeep when its wait is over.
  * @version-history
+ *   v1.0.1 — 2026-12-06 — The payment handler mock names its currencies and the handler list: a
+ *     checkout is tried in the currencies a handler here takes.
  *   v1.0.0 — 2026-10-08 — Initial (AI visibility, layer E).
  *   v1.0.1 — 2026-10-11 — The stub sellable names its price `unitPrice` (was `priceMorsels`) and its pacing `tollMorsels`.
  *   v1.1.0 — 2026-10-25 — A price that is not whole cents is shown and charged as the same total
@@ -42,6 +44,7 @@ vi.mock('../../src/commerce/sellable-resolvers.js', () => ({
 vi.mock('../../src/commerce/payment-handlers.js', () => ({
   getPaymentHandler: () => ({
     id: 'com.stripe.spt',
+    currencies: ['USD'],
     collect: async (_ctx: unknown, a: { amount: number; instrument: string; seller: { ghii: string } }) => {
       if (a.instrument === 'spt_declined1234') throw new PaymentErrorStub('PSP_ERROR', 422, 'Your card was declined.');
       charges.push({ amount: a.amount, instrument: a.instrument, seller: a.seller.ghii });
@@ -49,6 +52,8 @@ vi.mock('../../src/commerce/payment-handlers.js', () => ({
     },
   }),
   PaymentError: class PaymentErrorStub extends Error { constructor(public code: string, public statusCode: number, m: string) { super(m); } },
+  // The currencies a checkout is tried in come from the handlers here (services/visibility/merchant-feed.ts feedCurrencies).
+  listPaymentHandlers: () => [{ id: 'com.stripe.spt', currencies: ['USD'] }],
 }));
 class PaymentErrorStub extends Error { constructor(public code: string, public statusCode: number, m: string) { super(m); } }
 vi.mock('../../src/commerce/fulfillment.js', () => ({ createFulfillmentTask: async () => 'task-1' }));

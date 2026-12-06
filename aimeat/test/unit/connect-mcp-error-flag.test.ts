@@ -22,6 +22,8 @@
  *   hole cli-tool-param-forwarding.test.ts had to close in its own v1.1.0.
  * @usage pnpm exec vitest run test/unit/connect-mcp-error-flag.test.ts
  * @version-history
+ *   2026-12-06 — PROBE_SETUP for aimeat_agent_stop (one agent), aimeat_mandate (a whole "prepare") and
+ *     aimeat_package_instance_set (an instance id): each takes no required field and refuses an empty call.
  *   2026-11-28 — PROBE_SETUP for aimeat_package_entitlements (an action and a group), whose group_id
  *     is optional now that the rebind action names a node instead (secaudit2026nov26).
  *   2026-11-25 — aimeat_knowledge_contribute calls the node and is probed like every other tool.
@@ -84,6 +86,12 @@ const NEVER_CALLS_THE_NODE = new Map<string, string>([
  * REFUSES_A_GENERIC_PROBE untested; with them the node-refusal path is actually measured.
  */
 const PROBE_SETUP: Record<string, Record<string, unknown>> = {
+  // One agent or a reach, never neither: the handler refuses an empty stop before any call.
+  aimeat_agent_stop: { target_agent_name: 'probe' },
+  // An action and its required fields (tool-catalog/definitions/mandate.ts checkMandateInput).
+  aimeat_mandate: { action: 'prepare', agent: 'probe', what: 'Order office supplies', valid_until: '2027-03-31' },
+  // instance_id or set_id, one of the two.
+  aimeat_package_instance_set: { instance_id: 'probe' },
   // The cases are a list of { id, prompt, expect }; the generic probe's string is not one.
   aimeat_eval_set: { kind: 'skill', name: 'probe', cases: [{ id: 'probe', prompt: 'probe', expect: [{ kind: 'contains', value: 'probe' }] }] },
   // `value` is optional now that `patch` is the other way to write; exactly one of them is needed.

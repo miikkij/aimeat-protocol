@@ -17,6 +17,7 @@
  *   already covered.
  * @usage cd aimeat && pnpm exec vitest run test/unit/compliance-gaps.test.ts
  * @version-history
+ *   2026-12-06 — The stub answers the AI Act status's reads (listGHIIs, listOrganisms, listMembers) with none.
  *   2026-11-26 — The stub answers the report's batch reads (getMemoryByKeys, countAppPartiesByApp) and
  *     the share scan's read of the share records (listAllMemoryByKeyShape, none). The setup no longer
  *     matched the report's reads; the source was right.
@@ -109,6 +110,10 @@ function storageWith(opts: {
     // Section 13 reads the cash vouchers across the node (services/aml/cash.ts): none here.
     listVouchersByPaymentMethod: async () => [],
     countVouchersWithPaymentMethod: async () => 0,
+    // The AI Act status's AI literacy row counts the people and the teams (services/compliance/ai-act-status.ts): none here.
+    listGHIIs: async () => [],
+    listOrganisms: async () => [],
+    listMembers: async () => [],
   } as unknown as Storage;
 }
 

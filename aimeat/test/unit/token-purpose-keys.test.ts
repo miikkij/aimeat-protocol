@@ -12,13 +12,15 @@
  *     the only fence. Signed with a purpose key, the same claims are no session.
  *   - THE SAME ANSWERS: each verifier, shown a token of every other kind, answers exactly what it
  *     answers the same token signed the old way (with the node key and no kid): the same status code,
- *     the same message, the same null or false. A table of 14 verifiers by 14 kinds.
+ *     the same message, the same null or false. A table of every verifier by every kind.
  *   - Two processes of one node derive the same keys from the same node key, so a token signed on
  *     one verifies on the other; a different node key gives different keys.
  * @usage cd aimeat && pnpm exec vitest run test/unit/token-purpose-keys.test.ts
  *   - Since 2026-12-03 the purpose keys sign with HMAC-SHA-512; a token signed with a v1 Ed25519
  *     purpose key still opens until it expires, and an alg switched in the header opens nothing.
  * @version-history
+ *   v1.2.0 — 2026-12-06 — The mandate presentation (services/mandate/presentation-token.ts) is a kind of
+ *     its own, minted and read here; the matrix counts the purposes instead of a fixed 14 by 13.
  *   v1.1.0 — 2026-12-03 — HS512 purpose keys, the v1 tokens and the switched alg (post-quantum
  *     decision of 2026-12-03).
  *   v1.0.0 — 2026-11-04 — Initial (codebase analysis 2026-11-03, item B9).
@@ -94,6 +96,7 @@ beforeAll(async () => {
   const preview = await import('../../src/services/design-book/preview-token.js');
   const appAccess = await import('../../src/services/app/access-token.js');
   const external = await import('../../src/services/external-login.js');
+  const mandate = await import('../../src/services/mandate/presentation-token.js');
   PARTY_PREFIX = (await import('../../src/services/parties/contract.js')).PARTY_TOKEN_PREFIX;
   download.initDownloadTokenKeys(privateKey, publicKey);
   upload.initUploadTokenKeys(privateKey, publicKey);
@@ -123,6 +126,7 @@ beforeAll(async () => {
     provider: 'google', providerSub: 'g-1', email: 'alice@example.com', emailVerified: true,
     displayName: 'Alice', suggested: OWNER, redirect: '/', mode: 'new', existingHint: null,
   } as never);
+  fresh.mandate = await mandate.mintPresentation('mnd-1', 'buyer#alice@node-id', 'shop.example', new Date(Date.now() + 3_600_000).toISOString());
 
   for (const [kind, token] of Object.entries(fresh)) {
     legacy[kind] = await new SignJWT(decodeJwt(token)).setProtectedHeader({ alg: 'EdDSA', typ: 'JWT' }).sign(privateKey);
@@ -143,6 +147,7 @@ beforeAll(async () => {
   verifiers['app-shot'] = async (t) => appAccess.appShotGranted(t, OWNER, 'a.html');
   verifiers['page-access'] = async (t) => appAccess.pageAccessGranted(t, { kind: 'portfolio', owner: OWNER });
   verifiers['external-login-pending'] = async (t) => external.verifyPendingToken(t);
+  verifiers.mandate = async (t) => mandate.readPresentation(t);
 }, 120_000);
 
 describe('each token kind is signed with its purpose key', () => {
@@ -212,7 +217,7 @@ describe('a token signed for one purpose is not a session, by its key', () => {
 });
 
 describe('every verifier answers a token of another kind exactly as it did before', () => {
-  it('14 verifiers by 13 other kinds: the answer to the new token equals the answer to the old one', async () => {
+  it('every verifier by every other kind: the answer to the new token equals the answer to the old one', async () => {
     let compared = 0;
     for (const [vKind, verify] of Object.entries(verifiers)) {
       for (const kind of Object.keys(fresh)) {
@@ -224,7 +229,9 @@ describe('every verifier answers a token of another kind exactly as it did befor
         compared++;
       }
     }
-    expect(compared).toBe(14 * 13);
+    // One verifier per purpose, each shown every other purpose's token.
+    const n = signer.TOKEN_PURPOSES.length;
+    expect(compared).toBe(n * (n - 1));
   });
 });
 

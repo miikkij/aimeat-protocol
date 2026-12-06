@@ -6,10 +6,16 @@
  *   its feed id, the order and one fulfilment task are written once, the purchase is counted under
  *   the agent, and a checkout that is not from the feed is left alone.
  * @version-history
+ *   v1.1.1 — 2026-12-06 — A Stripe payment handler is registered, as on a node that sells: a product
+ *     is listed only in a currency a payment handler here takes (services/visibility/merchant-feed.ts).
  *   v1.1.0 — 2026-10-10 — Two concurrent deliveries create one set of tasks (secaudit 2026-10-10 I1).
  *   v1.0.0 — 2026-10-08 — Initial (AI visibility, layer E).
  */
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, beforeAll } from 'vitest';
+import { registerPaymentHandler } from '../../src/commerce/payment-handlers.js';
+import type { PaymentHandler } from '../../src/commerce/types.js';
+
+beforeAll(() => { registerPaymentHandler({ id: 'com.stripe.spt', currencies: ['USD', 'EUR'] } as unknown as PaymentHandler); });
 
 const fetched: Array<{ url: string; headers: Record<string, string> }> = [];
 let stripeSession: Record<string, unknown> = {};

@@ -16,6 +16,9 @@
  *   entry that no longer differs.
  * @usage pnpm test -- tool-route-scopes
  * @version-history
+ *   v1.4.0 — 2026-12-06 — aimeat_company_update leaves KNOWN: its first dispatch call is the AI Act
+ *     reminder, whose route asks the tool's own word, so the LOOKUP reason no longer applied.
+ *     aimeat_mandate is listed: each action asks its own word, prepare the route's agent:write.
  *   v1.3.1 — 2026-11-01 — The guard arrays come from guardArraysFor (scripts/inventory/doors.ts), the
  *     resolver check:open-writes uses, instead of a copy of its old tree-wide map keyed by the bare name.
  *   v1.3.0 — 2026-10-18 — aimeat_portfolio_publish is listed: `access` alone goes to the config route (V3.10).
@@ -146,8 +149,10 @@ const KNOWN: Record<string, string> = {
     + 'that change by the route, with SCOPE_DENIED naming memory:write.',
   // Two pairs that the 2026-10-12 dispatch definitions made visible: the tools had a handler on the
   // connector MCP only, which this test does not read.
-  aimeat_company_update: 'LOOKUP: reads the company (GET, company:read) before the PUT that replaces it (company:write, '
-    + 'the word the tool asks), so the fields the caller did not send are kept.',
+  // 2026-12-06: each action of the mandate tool asks its own word (tool-catalog/action-scopes.ts, MANDATE_ACTIONS).
+  aimeat_mandate: 'ACTION WORDS, DECIDED: the catalog entry carries the read word, and each action asks its own '
+    + '(tool-catalog/definitions/mandate.ts MANDATE_ACTIONS through action-scopes.ts): "prepare", the handler\'s first call, asks '
+    + 'agent:write, the word POST /v1/mandates/proposals asks; "list" and "check" ask agent:read, "present" the send word.',
   aimeat_commerce_beneficiary_payout: 'TWO ROUTES, DECIDED: the handler\'s first call is the quote (GET, wallet:read) and the '
     + 'tool\'s act is the settlement (POST, exchange:beneficiary). The catalog entry takes the write word on purpose and says '
     + 'why (definitions/commerce.ts). On the connector, an agent that holds exchange:beneficiary and not wallet:read is refused '

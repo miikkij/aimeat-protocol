@@ -6,6 +6,8 @@
  *   (the workspace registry, the organism config, a colour map, the sources) is sent after a failed
  *   read. Pages themselves were not driven in a browser; this covers the logic they call.
  * @version-history
+ *   v1.1.0 — 2026-12-06 — F6-01's cases follow the server-kept registry: the browser creates through the
+ *     create route and deletes with one request, and writes no registry copy.
  *   v1.0.0 — 2026-10-16 — Initial (QA audit F6-01, F6-02, F6-04, F6-05).
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -29,9 +31,6 @@ import { getAgentGroups, getAgentGroupsStrict } from '../../public/js/services/a
 import { materializeDocument, getNotebookSettingsStrict, getNotebookSettings } from '../../public/js/services/notebook.js';
 
 const refused = () => Object.assign(new Error('Service unavailable'), { status: 503, code: 'UNAVAILABLE' });
-const registry = (ws: Array<{ id: string; name: string }>) => ({
-  ok: true, data: { items: [{ key: 'organism.o1.meta.workspaces', value: { workspaces: ws } }] },
-});
 
 beforeEach(() => {
   for (const fn of Object.values(api)) fn.mockReset();
@@ -74,46 +73,37 @@ describe('the workspace view after a read (F6-02)', () => {
   });
 });
 
-describe('the workspace registry is never written from a failed read (F6-01)', () => {
-  it('createWorkspace: the read fails, nothing is written and the action stops', async () => {
-    api.apiGet.mockRejectedValue(refused());
-    const err = await org.createWorkspace('o1', 'New').catch((e: unknown) => e);
-    expect(isNotLoaded(err)).toBe(true);
-    expect(api.apiPost).not.toHaveBeenCalled();
+// Since 2026-12-06 the browser writes no copy of the workspace registry at all (F6-01's whole-record
+// rewrite is gone): the server registers a workspace on POST /v1/organisms/:id/workspaces and takes it
+// out of every registry copy on its delete, so a failed read can no longer replace the registry.
+describe('the browser writes no workspace registry; the server keeps it (F6-01)', () => {
+  it('createWorkspace: one request to the create route, no registry record written', async () => {
+    api.apiPost.mockResolvedValue({ ok: true, data: { entry: { id: 'ws-c', name: 'C' } } });
+    const entry = await org.createWorkspace('o1', 'C');
+    expect(entry).toEqual({ id: 'ws-c', name: 'C' });
+    expect(api.apiPost).toHaveBeenCalledTimes(1);
+    expect(api.apiPost.mock.calls[0]).toEqual(['/v1/organisms/o1/workspaces', { name: 'C' }]);
   });
-  it('createWorkspace: a read that works keeps the other workspaces', async () => {
-    api.apiGet.mockResolvedValue(registry([{ id: 'ws-a', name: 'A' }, { id: 'ws-b', name: 'B' }]));
-    await org.createWorkspace('o1', 'C');
-    const body = api.apiPost.mock.calls[0][1];
-    expect(body.key).toBe('organism.o1.meta.workspaces');
-    expect(body.value.workspaces.map((w: { id: string }) => w.id).slice(0, 2)).toEqual(['ws-a', 'ws-b']);
-    expect(body.value.workspaces).toHaveLength(3);
+  it('createWorkspace: a refused create throws, and nothing else is sent', async () => {
+    api.apiPost.mockRejectedValue(refused());
+    await expect(org.createWorkspace('o1', 'New')).rejects.toThrow('Service unavailable');
+    expect(api.apiPost).toHaveBeenCalledTimes(1);
+    expect(api.apiGet).not.toHaveBeenCalled();
   });
-  it('deleteWorkspace: the read fails, neither the delete nor a registry write is sent', async () => {
-    api.apiGet.mockRejectedValue(refused());
-    const err = await org.deleteWorkspace('o1', 'ws-a').catch((e: unknown) => e);
-    expect(isNotLoaded(err)).toBe(true);
-    expect(api.apiDelete).not.toHaveBeenCalled();
-    expect(api.apiPost).not.toHaveBeenCalled();
-  });
-  it('deleteWorkspace: the re-read after the delete fails, the registry is left as it was', async () => {
-    api.apiGet.mockResolvedValueOnce(registry([{ id: 'ws-a', name: 'A' }, { id: 'ws-b', name: 'B' }]))
-      .mockRejectedValueOnce(refused());
+  it('deleteWorkspace: the delete alone, with no read and no registry write', async () => {
     await org.deleteWorkspace('o1', 'ws-a');
     expect(api.apiDelete).toHaveBeenCalledTimes(1);
+    expect(api.apiDelete.mock.calls[0][0]).toBe('/v1/organisms/o1/workspace?ws=ws-a');
+    expect(api.apiGet).not.toHaveBeenCalled();
     expect(api.apiPost).not.toHaveBeenCalled();
   });
-  it('deleteWorkspace: reads that work remove only that workspace', async () => {
-    api.apiGet.mockResolvedValue(registry([{ id: 'ws-a', name: 'A' }, { id: 'ws-b', name: 'B' }]));
-    await org.deleteWorkspace('o1', 'ws-a');
-    expect(api.apiPost.mock.calls[0][1].value.workspaces).toEqual([{ id: 'ws-b', name: 'B' }]);
-  });
-  it('the notebook new-workspace path: the read fails, nothing at all is written', async () => {
-    api.apiGet.mockRejectedValue(refused());
+  it('the notebook new-workspace path: a refused create writes nothing at all', async () => {
+    api.apiPost.mockRejectedValue(refused());
     const err = await materializeDocument({ organismId: 'o1', workspaceId: null, workspaceName: 'Notes', space: null, title: 't', markdown: 'm' })
       .catch((e: unknown) => e);
-    expect(isNotLoaded(err)).toBe(true);
-    expect(api.apiPost).not.toHaveBeenCalled();
+    expect((err as Error).message).toBe('Service unavailable');
+    expect(api.apiPost).toHaveBeenCalledTimes(1);
+    expect(api.apiPost.mock.calls[0][0]).toBe('/v1/organisms/o1/workspaces');
     expect(api.api).not.toHaveBeenCalled();
   });
   it('the forgiving read still answers [] for drawing', async () => {

@@ -26,6 +26,11 @@
  *   on the fleet door with this suite green.
  * @usage pnpm test -- cli-tool-param-forwarding
  * @version-history
+ *   2026-12-06 — The branch's tools: aimeat_mandate is probed on a whole "prepare", aimeat_privacy_proof on
+ *     "preview", aimeat_team_onboarding_done with organism_id, the two MCP lists with `calls`; the
+ *     parameters that ride on another action (finance quotes and reminders, the company's two acts,
+ *     a proof's id, the export's organism_id) are measured per action in finance-dispatch,
+ *     nextgen-dispatch and approvals-export-dispatch.
  *   2026-12-05 — The approvals export's parameters on aimeat_trail_list and aimeat_compliance_report ride only
  *     beside `export` / `approvals_export`; measured in test/unit/approvals-export-dispatch.test.ts.
  *   2026-12-05 — aimeat_admin_agents is probed on view 'inventory'; csv, program and owners ride on its two
@@ -138,6 +143,18 @@ const PROBE_SETUP: Record<string, { shaped?: Record<string, unknown>; always?: J
     // action='settings' (the enum sentinel) carries only package and auto_agree; 'decline' carries the
     // negotiation and the reason. The list and settings branches are measured in dataspace-dispatch.test.ts.
     aimeat_dataspace: { always: { action: 'decline' } },
+    // A mandate's action and its required fields are checked before anything is sent (one table,
+    // tool-catalog/definitions/mandate.ts checkMandateInput), and a field another action takes is
+    // refused: the probe holds a whole "prepare", so its optional fields are measured here.
+    aimeat_mandate: { always: { action: 'prepare', agent: 'zqxagentzqx', what: 'zqx order supplies zqx', valid_until: '2027-03-31' } },
+    // "preview" forwards from, to, lang and in_name_of; the id rides on "read" (nextgen-dispatch.test.ts).
+    aimeat_privacy_proof: { always: { action: 'preview' } },
+    // ai_tools rides with organism_id: the onboarding of one team records the tools (POST
+    // /v1/teams/:id/onboarding); the node's own guide (POST /v1/ai-onboarding) takes none.
+    aimeat_team_onboarding_done: { always: { organism_id: 'zqxorgzqx' } },
+    // limit, and days on the registry list, ride with `calls`, the calls view the list adds.
+    aimeat_mcp_list: { always: { calls: 'all' } },
+    aimeat_mcp_registry_list: { always: { calls: true } },
     // decision='remove' (the enum sentinel) is a DELETE that carries nothing, and 'resume' a POST with no
     // body; `note` rides on 'decline' (and 'approve'), and on 'suspend' as the reason. e2e-app-domains
     // calls the other decisions.
@@ -315,9 +332,10 @@ const UNREACHABLE: Record<string, Record<string, string>> = {
         auto_agree: "Conditional, not dropped: it rides only on action='settings' with a package; measured in test/unit/dataspace-dispatch.test.ts.",
     },
     aimeat_finance_invoice: Object.fromEntries(
-        ['id', 'delivery_method', 'reference_style', 'paid_at', 'q', 'status', 'type', 'from', 'to', 'owner', 'page', 'per_page'].map(p => [p,
+        ['id', 'delivery_method', 'reference_style', 'paid_at', 'q', 'status', 'type', 'from', 'to', 'owner', 'page', 'per_page', 'title', 'valid_days', 'message', 'subject'].map(p => [p,
             "Conditional, not dropped: each belongs to one or a few actions (id to every action on one invoice, the list filters to 'list', "
-            + "q to 'buyers', paid_at to 'mark_paid', delivery_method and reference_style to 'send' and to 'draft' with send_now), and the probe holds "
+            + "q to 'buyers', paid_at to 'mark_paid', delivery_method and reference_style to 'send' and to 'draft' with send_now, title and "
+            + "valid_days to a draft or update with kind 'quote', message and subject to 'remind'), and the probe holds "
             + "`action` at its enum sentinel 'draft'. Every action forwards its parameters, measured per action in test/unit/finance-dispatch.test.ts."])),
     aimeat_finance_report: {
         id: "Conditional, not dropped: it names the voucher of report='voucher', and the probe holds `report` at its enum sentinel 'vouchers'. Measured in test/unit/finance-dispatch.test.ts.",
@@ -330,7 +348,18 @@ const UNREACHABLE: Record<string, Record<string, string>> = {
         organism_id: 'Same condition (in the path, with reach "organism") and the same test.',
         lang: "Same condition (in the body of export 'start') and the same test.",
     },
+    aimeat_company_update: {
+        storage_key: "Conditional, not dropped: it rides only on action='signatories_propose', in the body of POST "
+            + '/v1/companies/:id/signatories/proposal, and the probe holds no action. Measured in test/unit/nextgen-dispatch.test.ts.',
+        include_signatories: "Conditional, not dropped: it rides only on action='statement', in the body of POST /v1/companies/:id/statement; the same test.",
+    },
+    aimeat_privacy_proof: {
+        id: "Conditional, not dropped: it names the proof of action='read' (GET /v1/privacy-proof/:id), and the probe holds action "
+            + "'preview', where from, to and in_name_of ride. Measured in test/unit/nextgen-dispatch.test.ts.",
+    },
     aimeat_compliance_report: {
+        organism_id: "Conditional, not dropped: it rides only on approvals_export 'start' (the export of one organism), in the body "
+            + 'of POST /v1/admin/compliance/approvals-export, or with scope on a scoped document. Measured in test/unit/nextgen-dispatch.test.ts.',
         from: "Conditional, not dropped: it rides only on approvals_export 'start', in the body of POST "
             + '/v1/admin/compliance/approvals-export, and the probe sends one parameter at a time, so it is never beside '
             + '`approvals_export`. Measured in test/unit/approvals-export-dispatch.test.ts.',

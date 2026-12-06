@@ -6,6 +6,7 @@
  *   reads as an array and `allowed.includes(origin)` became a substring test.
  * @usage pnpm test -- config-list-settings
  * @version-history
+ *   v1.1.8 — 2026-12-06 — agents.approved_client_list and connections.microsoft_calendar are list rows.
  *   v1.1.7 — 2026-12-01 — app_domains.ipv4 and app_domains.ipv6, list rows whose entries are addresses of one IP family.
  *   v1.1.6 — 2026-11-30 — connections.google_services, a list row whose entries are Google services.
  *   v1.1.5 — 2026-11-21 — compliance.regulated_ai_modes, a list row whose entries are domain=mode.
@@ -39,6 +40,8 @@ const LIST_PATHS = [
 const NAME_LIST_PATHS: Record<string, string> = {
     // Who besides the operators hears that a report of Ask someone who knows is ready (config/help.ts).
     'help.report_recipients': 'alice',
+    // The AI programs the operator approves, by their inventory ids (config/schema-approved-clients.ts).
+    'agents.approved_client_list': 'claude-desktop',
 };
 /** List rows that are set in the environment only: a stored key is sent only to these hosts. */
 const IMMUTABLE_LIST_PATHS = ['ai.provider_allowlist'];
@@ -50,6 +53,8 @@ const ENUM_LIST_PATHS: Record<string, string> = {
     'compliance.regulated_ai_modes': 'health=local',
     // The Google services the node's own Google app offers (schema-connections.ts).
     'connections.google_services': 'google-calendar',
+    // The Microsoft calendar services the node's own Microsoft app offers (schema-connections.ts).
+    'connections.microsoft_calendar': 'microsoft-calendar',
     // The server addresses an own domain points at, one IP family each (schema-app-domains.ts).
     'app_domains.ipv4': '203.0.113.10',
     'app_domains.ipv6': '2001:db8::10',

@@ -10,6 +10,8 @@
  *   split only when no part has fewer.
  * @usage pnpm exec vitest run test/unit/value-time-saved.test.ts
  * @version-history
+ *   v1.0.1 — 2026-12-06 — A kind's row names how many record families it covers (families), and a kind
+ *     without a default one of them (example).
  *   v1.0.0 — 2026-12-05 — Initial (wish-hy-tyraportti-kerran-kuussa-s-stetty-aika-ja-raportti-omista).
  */
 import { describe, it, expect, beforeAll } from 'vitest';
@@ -97,14 +99,15 @@ describe('one person\'s time', () => {
     expect(t).toMatchObject({ minutes: null, basis: 'none', from_goal_baselines: 0, from_kind_defaults: 0, kinds: [], goals: [] });
     expect(t.says).toMatch(/not counted/);
     expect(t.defaults).toMatchObject({ key: KIND_DEFAULTS_KEY, set: false, by_ai: 0, by_owner: 0 });
-    expect(t.without_default).toEqual([{ kind: KIND, standing: 3 }]);
+    // families and example: how many record families the kind covers and one of them (the page names it).
+    expect(t.without_default).toEqual([{ kind: KIND, standing: 3, families: 1, example: KIND }]);
   });
 
   it('a default counts the standing results; a deleted one counts no time; the source and date are given', async () => {
     await setDefaults('alice', { [KIND]: { minutes: 20, set_by: 'ai', set_at: '2026-11-04' } });
     const t = await ownTimeSaved(storage, ghii('alice'), [], counts(3, 1), SPAN);
     expect(t).toMatchObject({ minutes: 40, basis: 'kinds-only', from_kind_defaults: 40, from_goal_baselines: 0, without_default: [] });
-    expect(t.kinds).toEqual([{ kind: KIND, minutes_each: 20, set_by: 'ai', set_at: '2026-11-04', made: 3, rejected: 1, under_goal: 0, counted: 2, minutes: 40 }]);
+    expect(t.kinds).toEqual([{ kind: KIND, families: 1, minutes_each: 20, set_by: 'ai', set_at: '2026-11-04', made: 3, rejected: 1, under_goal: 0, counted: 2, minutes: 40 }]);
     expect(t.defaults).toMatchObject({ set: true, by_ai: 1, by_owner: 0, last_set_at: '2026-11-04', updated_at: '2026-11-05T08:00:00.000Z' });
     expect(t.says).toMatch(/1 proposed by the AI, 0 set by the person, latest 2026-11-04/);
   });
