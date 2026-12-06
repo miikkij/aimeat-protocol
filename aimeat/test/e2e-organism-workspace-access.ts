@@ -5,6 +5,8 @@
  *   which creates a consent grant. Covers: discovery, denied-before-approval, request, list-requests,
  *   approve → read, and deny → revoke.
  * @version-history
+ *   2026-12-06 — 17c: the organism holds the provisioned readme, so the creator's write is a copy of
+ *     their own (201) and the workspace shows it.
  *   2026-11-15 — 17c (audit M109): a presigned upload bound to the workspace lands bound.
  *   2026-10-25 — 19d: a non-member holding the grant of a creator removed from the organism reads
  *     neither the records nor the page (404). Failed before the fix with records 200.
@@ -339,9 +341,12 @@ await test('17c. A plain member who creates a workspace still writes that worksp
     });
     assert(c.status === 201, `B creates a workspace ${c.status}: ${JSON.stringify(c.body.error)}`);
     const own = c.body.data.ws as string;
-    // Provisioning wrote the readme under B's name, so this is an update of B's own record: 200.
+    // The organism holds the provisioned readme since 2026-12-05, so the creator's write is a new copy
+    // under B's own name (201), which the workspace shows as the newer copy (services/workspace/meta-read.ts).
     const r = await json('/v1/memory', { method: 'POST', headers: auth(B.token), body: JSON.stringify({ key: `organism.${orgId}.w.${own}.meta.readme`, value: '# B own\n\nWritten by the workspace\'s creator.', visibility: 'private' }) });
-    assert(r.status === 200, `the creator's own meta write ${r.status}: ${JSON.stringify(r.body.error)}`);
+    assert(r.status === 200 || r.status === 201, `the creator's own meta write ${r.status}: ${JSON.stringify(r.body.error)}`);
+    const read = await json(`/v1/organisms/${orgId}/workspace?ws=${own}`, { headers: auth(B.token) });
+    assert(String(read.body.data?.readme ?? '').includes('Written by the workspace\'s creator.'), `the workspace shows the creator's readme: ${JSON.stringify(read.body.data?.readme ?? read.body.error)}`);
 });
 
 // ─── The same rule on the two doors that write a named key without the shared writer: the backup

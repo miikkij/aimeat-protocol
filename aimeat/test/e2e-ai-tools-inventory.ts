@@ -26,6 +26,8 @@
  *   The operator puts both settings back at the end.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=ai-tools-inventory
  * @version-history
+ *   v1.0.1 — 2026-12-06 — 4c and 4d read the tools a lead sees from `ai_onboarding.tools`, the list the
+ *     pages commit gave them beside `who`; the suite still read them inside `who`.
  *   v1.0.0 — 2026-12-05 — Initial (wish-varjoagenttien-kartoitus).
  */
 import { registerOwner, setupOperator, type RegisteredOwner } from './helpers/owner-login.js';
@@ -325,9 +327,10 @@ try {
         const r = await callTool(ai, 'aimeat_team_onboarding_done', { organism_id: teamId, ai_tools: [SHARED, `Lead Only ${stamp}`] });
         assert(!r.isError && r.data.ai_tools.names_kept === true && r.data.ai_tools.counted === 2, `the lead's own answer over MCP: ${r.text.slice(0, 300)}`);
         const lead = await json(`/v1/teams/status?organism_id=${teamId}`, { headers: auth(alice.token) });
-        const who = lead.body.data.teams[0].ai_onboarding.who as { account: string; ai_tools?: string[] }[];
-        assert(who.find(w => w.account === alice.name)?.ai_tools?.join() === `${SHARED},Lead Only ${stamp}`, `the team's record keeps it: ${short(who)}`);
-        assert(who.filter(w => w.account !== alice.name).every(w => !('ai_tools' in w)), 'answers given before the change stay without names');
+        // The tools are their own list beside `who` (services/team/status.ts): an answer is its own line.
+        const tools = (lead.body.data.teams[0].ai_onboarding.tools ?? []) as { account: string; ai_tools: string[] }[];
+        assert(tools.find(w => w.account === alice.name)?.ai_tools?.join() === `${SHARED},Lead Only ${stamp}`, `the team's record keeps it: ${short(tools)}`);
+        assert(tools.every(w => w.account === alice.name), `answers given before the change stay without names: ${short(tools)}`);
         const member = await json(`/v1/teams/status?organism_id=${teamId}`, { headers: auth(bob.token) });
         assert(member.body.data.teams[0].ai_onboarding.who === undefined, 'a member sees no list');
         assert((await rowOf(`team-helper-${stamp}`))?.answers === 6, 'the sum counts the lead');
@@ -340,7 +343,7 @@ try {
         const lead = await json(`/v1/teams/status?organism_id=${teamId}`, { headers: auth(alice.token) });
         const ob = lead.body.data.teams[0].ai_onboarding;
         assert(ob.tool_names_kept === false && ob.tools_answered === true, `the setting and the lead's own answer: ${short(ob)}`);
-        assert(ob.who.length === 6 && ob.who.every((w: any) => !('ai_tools' in w)), `no line keeps a tool name: ${short(ob.who)}`);
+        assert(ob.who.length === 6 && ob.who.every((w: any) => !('ai_tools' in w)) && ob.tools === undefined, `no line keeps a tool name: ${short(ob)}`);
         assert((await rowOf(`team-helper-${stamp}`))?.answers === 6, 'the sums are unchanged');
     });
 

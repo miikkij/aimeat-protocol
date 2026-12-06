@@ -5,6 +5,8 @@
  *   schema) via REST, then drives the tools as the owner's agent over MCP, and checks the
  *   membership gate with a second owner's organism.
  * @version-history
+ *   2026-12-06 — 24b reads the manifest through the workspace read and writes the creator's copy: the
+ *     organism holds the provisioned manifest since 2026-12-05.
  *   2026-11-24 — 44 compares the tool with the route's bounded read (?bounded=true): the tool makes
  *     that read since the index answers in pages (one page per space, a batch-open up to the size
  *     of one tool answer), as the connector does. The setup had asked the route for the whole read,
@@ -780,13 +782,16 @@ await test('24. creator upgrades B to CONTRIBUTOR → B reads and writes; member
 // declared meta space that POST /v1/memory refuses. Each item's real key is asked now.
 await test('24b. a contributor\'s draft into a declared meta space is refused, as POST /v1/memory refuses it', async () => {
     const root = `organism.${bootOrgId}.w.${bootWs.id}`;
-    const cur = await json(`/v1/memory/${encodeURIComponent(`${root}.meta.manifest`)}`, { headers: aOwner() });
-    assert(cur.status === 200, `read manifest ${cur.status}`);
-    const manifest = cur.body.data.value;
+    // The organism holds the workspace's manifest since 2026-12-05: the creator reads it through the
+    // workspace read and writes a copy under their own name, which the meta reader counts beside the
+    // organism's copy as the newer one (services/workspace/meta-read.ts).
+    const cur = await json(`/v1/organisms/${bootOrgId}/workspace?ws=${bootWs.id}`, { headers: aOwner() });
+    assert(cur.status === 200 && cur.body.data.manifest, `read manifest ${cur.status}`);
+    const manifest = cur.body.data.manifest;
     if (!(manifest.objectTypes ?? []).some((t: any) => t.namespace === 'meta.extra')) {
         manifest.objectTypes = [...(manifest.objectTypes ?? []), { mode: 'records', name: 'metaextra', schemaRef: 'schema:note@1', namespace: 'meta.extra', backing: 'memory', writeRole: 'member' }];
-        const put = await json(`/v1/memory/${encodeURIComponent(`${root}.meta.manifest`)}`, { method: 'PUT', headers: aOwner(), body: JSON.stringify({ value: manifest, version: cur.body.data.version }) });
-        assert(put.status === 200, `declare the meta space ${put.status}: ${JSON.stringify(put.body?.error)}`);
+        const put = await json('/v1/memory', { method: 'POST', headers: aOwner(), body: JSON.stringify({ key: `${root}.meta.manifest`, value: manifest, visibility: 'private' }) });
+        assert(put.status === 200 || put.status === 201, `declare the meta space ${put.status}: ${JSON.stringify(put.body?.error)}`);
     }
     const rest = await json('/v1/memory', { method: 'POST', headers: { Authorization: `Bearer ${B.ownerToken}` }, body: JSON.stringify({ key: `${root}.meta.extra.x1.draft`, value: { title: 'x' }, visibility: 'private' }) });
     assert(rest.status === 403, `POST /v1/memory refuses the meta key to a contributor: ${rest.status}`);

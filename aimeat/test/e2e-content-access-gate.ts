@@ -20,6 +20,8 @@
  *   origins provisioned.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-content-access-gate
  * @version-history
+ *   2026-12-06 — The reviewed open list names the booking confirmation link, the public check of a
+ *     signed record and of an agent mandate: their pages are for a visitor with no account.
  *   2026-11-23 — The shell test opens /v1/file-open, where a file link goes when its tab has no session.
  *   2026-11-22 — GET /app-catalog.html leaves the open routes with the old page.
  *   2026-11-06 — GET /index.html joins the open routes: a constant 301 to the front page (TARGET-091).
@@ -122,6 +124,11 @@ const OPEN_CODE_ROUTES = new Set<string>([
     'GET /v1/download/{}', 'PUT /v1/upload/{}', 'GET /v1/connections/media/{}/{}', 'GET /v1/outbound/unsubscribe', 'POST /v1/outbound/unsubscribe',
     'GET /v1/docsign/wallet', 'GET /v1/docsign/wallet/{}/document/{}', 'GET /v1/docsign/wallet/{}/request', 'POST /v1/docsign/wallet/response', 'POST /v1/docsign/wallet/{}/response', 'POST /',
     'POST /v1/commerce/webhooks/stripe/{}',
+    // A booking's mailed confirmation link (its token): the GET describes the booking, the POST confirms it.
+    'GET /v1/public/bookings/confirm', 'POST /v1/public/bookings/confirm',
+    // The public check of a signed record and of an agent mandate, read by their unguessable ids by a
+    // counterparty outside the node (2026-12-05 and 2026-12-06).
+    'GET /v1/attestations/{}', 'GET /v1/mandates/{}',
     // Federation: signed protocol messages and the handshake.
     'GET /v1/federation/node-card', 'GET /v1/federation/peer/introduce/{}/status', 'GET /v1/federation/peer/request/{}/status',
     'POST /v1/federation/auth/verify', 'POST /v1/federation/book/pull', 'POST /v1/federation/book/rebuild', 'POST /v1/federation/broadcast', 'POST /v1/federation/catalogue-sync',
