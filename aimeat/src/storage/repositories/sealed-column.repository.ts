@@ -25,6 +25,8 @@
  *   const rows = await storage.listSealedColumn('connection.credential', { after: lastId, limit: 100 });
  *   const written = await storage.swapSealedColumn('connection.credential', row.id, row.value, resealed);
  * @version-history
+ *   v1.2.0 — 2026-12-06 — 'company.einvoice-key': a company's own e-invoice operator account key
+ *     (Company.einvoiceAccountKeyEnc), sealed with the data key.
  *   v1.1.0 — 2026-11-14 — 'secret-share.ciphertext' (a secret share's content), and a spec's `exclude`
  *     filter, which keeps a share's end-to-end envelope out of the listing and out of every swap.
  *   v1.0.0 — 2026-11-05 — Initial (codebase analysis 2026-11-03, decision 4a of 2026-11-05).
@@ -52,6 +54,7 @@ export const SEALED_COLUMNS = {
   'mcp-server.transport': { pg: 'McpServer', sqlite: 'mcp_servers', ids: ['id'], column: 'transport', json: true },
   'mcp-user-credential.credential': { pg: 'McpUserCredential', sqlite: 'mcp_user_credentials', ids: ['serverId', 'ownerGhii'], column: 'credential', json: false },
   'company-smtp.password': { pg: 'CompanySmtp', sqlite: 'company_smtp', ids: ['companyId'], column: 'passwordEnc', json: false },
+  'company.einvoice-key': { pg: 'Company', sqlite: 'companies', ids: ['id'], column: 'einvoiceAccountKeyEnc', json: false },
   'secret.ciphertext': { pg: 'Secret', sqlite: 'secrets', ids: ['ownerGaii', 'name'], column: 'ciphertext', json: false },
   'secret-share.ciphertext': { pg: 'SecretShare', sqlite: 'secret_shares', ids: ['id'], column: 'ciphertext', json: false, exclude: { column: 'protection', value: 'e2e' } },
   'ghii.totp-secret': { pg: 'Ghii', sqlite: 'ghiis', ids: ['ghii'], column: 'totpSecret', json: false },

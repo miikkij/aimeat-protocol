@@ -33,6 +33,9 @@
  * @structure SourceCtx · RowPlan · ReencryptSource · REENCRYPT_SOURCES · SEALED_BY
  * @usage for (const s of REENCRYPT_SOURCES) { const rows = await storage.listSealedColumn(s.column, { prefix: s.prefix, ... }); }
  * @version-history
+ *   v1.0.3 — 2026-12-06 — A company's own e-invoice operator key (Company.einvoiceAccountKeyEnc) is a
+ *     source; services/company/company-einvoice-account.ts is in SEALED_BY. A data key rotation left it
+ *     sealed with the old key.
  *   v1.0.2 — 2026-11-14 — Secret shares' content (SecretShare.ciphertext, protection open and
  *     sealed) is a source; services/secret-shares/service.ts is in SEALED_BY.
  *   v1.0.1 — 2026-11-05 — The held first sign-in password (key-credentials.ts, decision 14a) is a
@@ -185,6 +188,9 @@ export const REENCRYPT_SOURCES: readonly ReencryptSource[] = [
   },
   { id: 'personal MCP sign-ins', column: 'mcp-user-credential.credential', planRow: (row, ctx) => unboundString(row.value, ctx.key) },
   { id: 'company SMTP passwords', column: 'company-smtp.password', planRow: (row, ctx) => unboundString(row.value, ctx.key) },
+  // A company's own account at the e-invoice operator: its key, sealed unbound as the SMTP password is
+  // (services/company/company-einvoice-account.ts).
+  { id: 'company e-invoice operator keys', column: 'company.einvoice-key', planRow: (row, ctx) => unboundString(row.value, ctx.key) },
   { id: 'secrets vault', column: 'secret.ciphertext', planRow: (row, ctx) => unboundString(row.value, ctx.key) },
   // A share's content under protection open or sealed. An e2e share's envelope is not the data key's:
   // the column spec keeps it out of the listing, so it is neither moved nor counted.
@@ -292,6 +298,7 @@ export const SEALED_BY: Readonly<Record<string, string>> = {
   'src/services/mcp-client/credential.ts': 'MCP server credentials, personal MCP sign-ins',
   'src/services/mcp-client/transport-secrets.ts': 'MCP server headers and environment',
   'src/services/company/company-smtp.ts': 'company SMTP passwords',
+  'src/services/company/company-einvoice-account.ts': 'company e-invoice operator keys',
   'src/services/owner/secrets.ts': 'secrets vault',
   'src/services/secret-shares/service.ts': 'secret shares',
   'src/services/totp.ts': 'two-step sign-in secrets',
