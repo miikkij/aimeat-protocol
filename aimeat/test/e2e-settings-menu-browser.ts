@@ -15,7 +15,8 @@
  *   Config opens Config searched on the setting it names, and the Compliance page's link to Fonts opens
  *   Themes & Styles on its Fonts tab.
  *   Failure modes: a press in the admin menu opens a page with nothing but its `?tab=`, so a `q` or a
- *   `view` the address held is not carried to it; a second press on the open admin page draws it again.
+ *   `view` the address held is not carried to it; a second press on the open admin page draws it again;
+ *   a signed-in owner who is not the operator is refused the admin dashboard (403) and sees no menu.
  *
  *   Drives Chromium through playwright-core, as scripts/check-signed-in-browser.mjs does. A machine
  *   with no Chromium build skips every case with that reason; it never passes them.
@@ -202,6 +203,28 @@ await test('7. the Compliance page\'s link to Fonts opens Themes & Styles on its
     await menuItem(p, 'operator-menu-item', word('dashboard.themes')).click();
     await settle(p);
     assert(here(p) === '/v1/admin?tab=themes', `a menu press carries no view: ${here(p)}`);
+});
+
+await test('8. a signed-in owner who is not the operator gets no admin page: the dashboard read is refused with 403', async () => {
+    // Over the API, so the refusal is asserted whether or not this machine has a browser.
+    const other = await registerOwner(N, `menuother${stamp}`);
+    const r = await fetch(`${N}/v1/admin/dashboard`, { headers: { Authorization: `Bearer ${other.token}` } });
+    assert(r.status === 403, `another owner reads the admin dashboard: ${r.status}`);
+    if (!browser) return;
+    const ctx = await browser.newContext({ locale: 'en-US', viewport: { width: 1400, height: 900 } });
+    const p = await ctx.newPage();
+    await p.goto(`${N}/v1/home`, { waitUntil: 'domcontentloaded' });
+    await settle(p);
+    await p.evaluate(() => (window as any).AIMEAT?.auth?.showLoginModal?.({}));
+    await p.fill('#aimeat-username', other.name);
+    await p.fill('#aimeat-password', other.password);
+    await p.click('#aimeat-go-btn');
+    await p.waitForFunction(() => !!(window as any).AIMEAT?.auth?.getSession?.()?.jwt, null, { timeout: 15_000 });
+    await p.goto(`${N}/v1/admin?tab=config&q=visibility.receivers_mode`, { waitUntil: 'domcontentloaded' });
+    await settle(p);
+    const menu = await p.locator('button.operator-menu-item').count();
+    const text = await p.evaluate(() => document.body.innerText);
+    assert(menu === 0 && text.includes(word('dashboard.accessDenied')), `the admin page opened for another owner: ${menu} menu items`);
 });
 
 if (browser) await browser.close();

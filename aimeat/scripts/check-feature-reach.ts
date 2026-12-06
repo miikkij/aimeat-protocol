@@ -29,6 +29,8 @@
  *   pnpm check:feature-reach            # gate (check:fast, CI)
  *   pnpm check:feature-reach --list     # every capability and whether the list names it
  * @version-history
+ *   v1.0.1 -- 2026-12-06 -- A package's name is read from its definition function: the first `name:` in
+ *     the file was a space of business-starter (`page`), so the gate asked for the wrong word.
  *   v1.0.0 -- 2026-11-20 -- Initial (feature-documentation.md row 5; the capability list read from the node).
  */
 import { readFileSync, readdirSync, existsSync } from 'node:fs';
@@ -68,7 +70,13 @@ function packageNames(): Capability[] {
     const dir = join(AIMEAT, 'src', 'data');
     const out: Capability[] = [];
     for (const f of readdirSync(dir).filter(n => n.endsWith('-package.ts'))) {
-        const m = readFileSync(join(dir, f), 'utf8').match(/\bname:\s*'([a-z0-9-]+)'/);
+        // The package's own name is the first `name:` of the object its definition function returns
+        // (`…Package(): ExamplePackageDef { return { name: … } }`). The first `name:` in the file can be
+        // anything above it: a space, a bundle or an organism of the package.
+        const src = readFileSync(join(dir, f), 'utf8');
+        const at = src.search(/\)\s*:\s*ExamplePackageDef\s*\{/);
+        if (at < 0) throw new Error(`src/data/${f}: no function returning ExamplePackageDef, so the package's name cannot be read`);
+        const m = src.slice(at).match(/\bname:\s*'([a-z0-9-]+)'/);
         if (m) out.push({ kind: 'package', name: m[1], source: `src/data/${f}` });
     }
     return out;
