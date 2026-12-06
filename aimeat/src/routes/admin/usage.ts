@@ -18,7 +18,7 @@
  *   table for it: the same fact in the same stream is the whole reason there is one stream.
  * @structure
  *   - GET  /v1/admin/usage/summary        -- any node report, or one owner's slice of it
- *   - GET  /v1/admin/usage/calls          -- raw call rows (audited)
+ *   - GET  /v1/admin/usage/calls          -- raw call rows (audited); ?days=; with surface=mcp-remote also `gateway`
  *   - GET  /v1/admin/usage/status         -- fold freshness + hot-window settings
  *   - GET  /v1/admin/usage/page           -- the Usage page in one read, by whose money it is
  *   - GET  /v1/admin/usage/keys           -- what the PROVIDER says the operator's own keys spent
@@ -28,6 +28,9 @@
  *   import { adminUsageRouter } from './routes/admin/usage.js';
  *   app.use(adminUsageRouter(config, storage));
  * @version-history
+ *   v1.6.0 — 2026-12-06 — GET /v1/admin/usage/calls takes ?days=, reads its rows through
+ *     services/usage/calls-read.ts, and with surface=mcp-remote answers the gateway's view as
+ *     `gateway`, made of the same one read (it replaces GET /v1/mcp-servers/node/calls).
  *   v1.5.0 — 2026-11-14 — The summary route's argument handling moved to services/usage/usage-summary.ts,
  *     unchanged, so aimeat_admin_usage reads the same reports with the same validation.
  *   v1.4.1 — 2026-11-01 — free_fallback_model is null in eu-only (ai.region_mode), where the free router does not run.
@@ -43,7 +46,7 @@
 import { Router } from 'express';
 import type { Request, Response } from 'express';
 import type { AimeatConfig } from '../../config.js';
-import type { Storage, UsageSurface, UsageOutcome } from '../../storage/interface.js';
+import type { Storage, UsageSurface, UsageOutcome, UsageCallRecord } from '../../storage/interface.js';
 import { requireAuth, requireOperator } from '../../auth/middleware.js';
 import { success, error } from '../../middleware/envelope.js';
 import { resolveIdentity, ownerGhiiOf } from '../../utils/gaii.js';
@@ -52,7 +55,8 @@ import {
 } from '../../services/usage/usage-read.js';
 import { readUsageSummary } from '../../services/usage/usage-summary.js';
 import { rebuildUsageRollup } from '../../services/usage/rollup-engine.js';
-import { recordUsageCall, pendingUsageCalls } from '../../services/usage/usage-buffer.js';
+import { readUsageCalls, recordOperatorCallsRead } from '../../services/usage/calls-read.js';
+import { nodeGatewayView, type NodeGatewayView } from '../../services/mcp-client/gateway-view.js';
 import { buildUsagePage } from '../../services/usage/page.js';
 import { chatUsesSharedKey } from '../../services/goose/env.js';
 import { freeModelOf } from '../../services/ai/openrouter-region.js';
@@ -116,30 +120,40 @@ export function adminUsageRouter(config: AimeatConfig, storage: Storage): Router
         limit: Number(req.query.limit) || 200,
       };
 
-      const stored = await storage.listUsageCalls(filter);
+      // `days`: the window ends now and began that many days ago, when `from` is not given.
+      const days = Number(req.query.days);
+      if (!filter.from && Number.isFinite(days) && days > 0) filter.from = new Date(Date.now() - Math.min(days, 90) * 86_400_000).toISOString();
+      const max = Math.min(Math.max(filter.limit, 1), 2000);
+
       // Reader and writer share a process, so a call made seconds ago is shown rather than made to
-      // wait out a flush interval. An operator who cannot see the event they are investigating
-      // reasonably concludes the system is not recording it.
-      const buffered = pendingUsageCalls(filter);
-      const calls = [...buffered, ...stored]
-        .sort((a, b) => b.ts.localeCompare(a.ts))
-        .slice(0, Math.min(Math.max(filter.limit, 1), 2000));
+      // wait out a flush interval (services/usage/calls-read.ts). An operator who cannot see the event
+      // they are investigating reasonably concludes the system is not recording it.
+      // The calls passed to attached MCP servers are also answered as the gateway's view (`gateway`:
+      // the settings, the counts, the reasons; services/mcp-client/gateway-view.ts), made of the same
+      // one read of the rows: the operator's Security page and aimeat_mcp_registry_list read it here.
+      let calls: UsageCallRecord[];
+      let gateway: NodeGatewayView | undefined;
+      if (filter.surface === 'mcp-remote') {
+        const read = await nodeGatewayView(storage, config, {
+          ...(Number.isFinite(days) && days > 0 ? { days } : {}),
+          ...(filter.from ? { from: filter.from } : {}), ...(filter.to ? { to: filter.to } : {}),
+          ...(ownerGhii ? { ownerGhii } : {}), ...(filter.actorGaii ? { actorGaii: filter.actorGaii } : {}),
+          limit: Math.min(max, 200),
+        });
+        gateway = read.view;
+        calls = read.rows
+          .filter((r) => (!filter.outcome || r.outcome === filter.outcome) && (!filter.appId || r.appId === filter.appId))
+          .slice(0, max);
+      } else {
+        calls = await readUsageCalls(storage, { ...filter, limit: max });
+      }
 
       // The audit row. Written BEFORE the response is sent, so an inspection cannot be performed
       // and then have its record fail to exist because the operator disconnected.
       // The actor is the caller itself: the operator's GHII in person, or the operator's agent's GAII.
       const actorIdentity = resolveIdentity(req.auth!, config.nodeId);
       const operatorGhii = ownerGhiiOf(actorIdentity);
-      recordUsageCall({
-        ownerGhii: operatorGhii,
-        actorGaii: actorIdentity,
-        actorKind: 'operator',
-        surface: 'operator',
-        coordinate: 'usage.calls',
-        counterpartyGhii: ownerGhii ?? '',
-        outcome: 'ok',
-        meta: { inspected: ownerGhii ?? '(all owners)', returned: calls.length, from: filter.from, to: filter.to },
-      });
+      recordOperatorCallsRead(actorIdentity, { ...(ownerGhii ? { inspected: ownerGhii } : {}), returned: calls.length, from: filter.from, to: filter.to });
       logger.info('admin-usage: operator read raw calls', {
         operator: operatorGhii, inspected: ownerGhii ?? '(all owners)', returned: calls.length,
       });
@@ -150,6 +164,7 @@ export function adminUsageRouter(config: AimeatConfig, storage: Storage): Router
         note: `Raw calls are kept ${config.usageHotDays} days here; older ones are in the archive and are not served by this endpoint.`,
         audited: true,
         calls,
+        ...(gateway ? { gateway } : {}),
       }));
     });
 

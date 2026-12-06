@@ -5,7 +5,7 @@
  * @description The words for one call this server passed on to an attached MCP server, or did not:
  *   who called, how it ended, why it was stopped, and its digests in a short form. The owner's list
  *   (mcp-servers.js, GET /v1/mcp-servers/calls) and the operator's (admin/security-tab.mcp-gateway.js,
- *   GET /v1/mcp-servers/node/calls) read the same call shape (services/mcp-client/gateway-view.ts
+ *   GET /v1/admin/usage/calls?surface=mcp-remote, its `gateway`) read the same call shape (services/mcp-client/gateway-view.ts
  *   ProxiedCall) and say it with these functions, so the two pages say one thing.
  *
  *   A stopped call is said from what the row holds: the reason's code, which rule of the

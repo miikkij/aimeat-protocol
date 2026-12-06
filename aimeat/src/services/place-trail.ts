@@ -22,9 +22,13 @@
  *   the owner rather than the fleet: task.started_by_app, when an app the owner granted task:write
  *   starts a task that otherwise waits for the owner in person (services/task/app-start-notice.ts),
  *   with a `detail` sentence naming the app, the task and why it waited.
- * @structure TrailEntry · TRAIL_EVENTS · recordTrailEvent · trailEntryOf · TrailError · readOwnTrail · readTrail
+ * @structure TrailEntry · TRAIL_EVENTS · recordTrailEvent · trailEntryOf · TrailError · readOwnTrail ·
+ *   stoppedByNode · readTrailRows · readTrail
  * @usage const { entries, next } = await readTrail(storage, { ownerGhii, since, before, limit });
  * @version-history
+ *   v1.3.0 — 2026-12-06 — readTrailRows and stoppedByNode: the account's list of the calls passed to
+ *     MCP servers reads its rows here and asks this file what a call the node stopped is, so the trail
+ *     and that list cannot disagree. Rows are read through services/usage/calls-read.ts.
  *   v1.2.1 — 2026-11-28 — readOwnTrail refuses caller.anonymous, which covers the minted anonymous token (secaudit2026nov26).
  *   v1.2.0 — 2026-11-26 — The owner's trail narrows to one actor (an agent, or the account itself) and
  *     one app, and `summary` sums the window up (summarizeTrail, services/usage/trail-summary.ts); an
@@ -35,7 +39,8 @@
  *   v1.0.0 — 2026-11-01 — Initial ("Rakennamme kanssasi", part C; Jouni, 1.11 16.22).
  */
 import type { Storage, UsageCallRecord, UsageCallFilter } from '../storage/interface.js';
-import { pendingUsageCalls, recordUsageCall } from './usage/usage-buffer.js';
+import { recordUsageCall } from './usage/usage-buffer.js';
+import { readUsageCalls } from './usage/calls-read.js';
 import { CLI_FALLBACK_TOOL_DEFINITIONS } from '../tool-catalog/definitions.js';
 import { localAccountName, ownerGhiiOf } from '../utils/gaii.js';
 import type { CallerContext } from './caller-context.js';
@@ -254,31 +259,45 @@ export async function summarizeTrail(storage: Storage, q: TrailQuery): Promise<{
     ...(q.appId ? { appId: q.appId } : {}),
     from: since, to: until, limit: SUMMARY_ROWS + 1,
   };
-  const stored = await storage.listUsageCalls(filter);
-  const seen = new Set(stored.map(r => r.id));
-  const rows = [...pendingUsageCalls(filter).filter(r => !seen.has(r.id)), ...stored]
+  const rows = (await readUsageCalls(storage, filter))
     .filter(r => r.actorKind !== 'anon' && !!r.actorGaii && r.ts < until);
   const truncated = rows.length > SUMMARY_ROWS;
   return { since, until, summary: summarizeTrailRows(rows.slice(0, SUMMARY_ROWS), truncated) };
 }
 
-/** The trail, newest first: the stored rows and the ones not yet written, one page of them. */
-export async function readTrail(storage: Storage, q: TrailQuery): Promise<{ entries: TrailEntry[]; next: string | null }> {
-  const limit = Math.min(Math.max(Math.floor(q.limit ?? 100), 1), MAX_LIMIT);
+/**
+ * Did this node stop the call itself? A refusal the node made (a permission, the classification,
+ * registry-only, a switched-off server), as opposed to a far side's own refusal (TOOL_REFUSED), which
+ * reached its target. The one rule the trail and the gateway views (mcp-client/gateway-view.ts) read.
+ */
+export function stoppedByNode(row: Pick<UsageCallRecord, 'outcome' | 'reason'>): boolean {
+  return row.outcome === 'refused' && row.reason !== 'TOOL_REFUSED';
+}
+
+/**
+ * The trail's rows, newest first, at most `max`: the account's, an actor's or an app's, of one surface
+ * and one outcome when the query names them. `before` is exclusive. readTrail reads its page here, and
+ * so does the account's own list of the calls passed to MCP servers (mcp-client/gateway-view.ts).
+ */
+export async function readTrailRows(storage: Storage, q: TrailQuery & { surface?: UsageCallFilter['surface']; outcome?: UsageCallFilter['outcome'] }, max: number): Promise<UsageCallRecord[]> {
   const filter: UsageCallFilter = {
     ...(q.ownerGhii ? { ownerGhii: q.ownerGhii } : {}),
     ...(q.actorGaii ? { actorGaii: q.actorGaii } : {}),
     ...(q.appId ? { appId: q.appId } : {}),
+    ...(q.surface ? { surface: q.surface } : {}),
+    ...(q.outcome ? { outcome: q.outcome } : {}),
     ...(q.since ? { from: q.since } : {}),
     ...(q.before ? { to: q.before } : {}),
-    limit: limit + 1,
+    limit: max,
   };
-  const stored = await storage.listUsageCalls(filter);
-  const seen = new Set(stored.map((r) => r.id));
-  const rows = [...pendingUsageCalls(filter).filter((r) => !seen.has(r.id)), ...stored]
-    // `to` is inclusive in the store; the page boundary is not, so the row the last page ended on is not repeated.
-    .filter((r) => !q.before || r.ts < q.before)
-    .sort((a, b) => (a.ts < b.ts ? 1 : a.ts > b.ts ? -1 : 0));
+  // `to` is inclusive in the store; the page boundary is not, so the row the last page ended on is not repeated.
+  return (await readUsageCalls(storage, filter)).filter((r) => !q.before || r.ts < q.before);
+}
+
+/** The trail, newest first: the stored rows and the ones not yet written, one page of them. */
+export async function readTrail(storage: Storage, q: TrailQuery): Promise<{ entries: TrailEntry[]; next: string | null }> {
+  const limit = Math.min(Math.max(Math.floor(q.limit ?? 100), 1), MAX_LIMIT);
+  const rows = await readTrailRows(storage, q, limit + 1);
   const entries: TrailEntry[] = [];
   let last = '';
   for (const row of rows) {

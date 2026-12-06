@@ -39,6 +39,9 @@
  *   DELETE /v1/mcp-servers/:id              -- detach, and forget the credential
  * @usage app.use(mcpServersRouter(config, storage));
  * @version-history
+ *   2026-12-06 — GET /node/calls is removed: the operator's view of the calls is the raw drill's,
+ *     GET /v1/admin/usage/calls?surface=mcp-remote (`gateway`), one read of the same rows. GET /calls
+ *     reads the account's rows where the trail reads them (services/place-trail.ts).
  *   2026-12-05 — POST /node answers 403 PERSON_REQUIRED to an AI credential while the node takes only
  *     its own list (services/mcp-client/registry-only.ts); GET /node/calls answers from nodeGatewayView.
  *   2026-12-05 — GET /calls: the account's own calls to attached servers with how each ended and its
@@ -112,7 +115,7 @@ import {
 import { callRemoteTool, listRemoteTools, statusForRemoteRefusal } from '../services/mcp-client/invoke.js';
 import { startMcpOAuth, finishMcpOAuth } from '../services/mcp-client/oauth.js';
 import { requireEncryptionKey } from '../services/mcp-client/credential.js';
-import { ownProxiedCalls, nodeGatewayView } from '../services/mcp-client/gateway-view.js';
+import { ownProxiedCalls } from '../services/mcp-client/gateway-view.js';
 import { registryOnlyAddRefusal } from '../services/mcp-client/registry-only.js';
 import {
   listMcpGrants, putMcpGrant, removeMcpGrant, grantCannotNarrow, invalidGrantExpiry, type McpGrant,
@@ -334,20 +337,9 @@ export function mcpServersRouter(config: AimeatConfig, storage: Storage): Router
       }));
     });
 
-  // What the node passed on to attached servers and what it stopped, for its operator: the three
-  // settings, the counts of the window, the reasons, and the newest calls of every account with their
-  // digests (services/mcp-client/gateway-view.ts). Never the content. It names what people's agents
-  // did, so the read is recorded as the raw usage drill is (routes/admin/usage.ts).
-  router.get('/v1/mcp-servers/node/calls', requireAuth(), requireOperatorPrincipal(storage, OPERATOR_ADMIN_SCOPE),
-    async (req: Request, res: Response) => {
-      const days = Number(req.query.days);
-      const limit = Number(req.query.limit);
-      // The same function aimeat_mcp_registry_list answers with `calls`; it records the read.
-      res.json(success(config.nodeId, await nodeGatewayView(storage, config, resolveIdentity(req.auth!, config.nodeId), {
-        ...(Number.isFinite(days) && days > 0 ? { days } : {}),
-        ...(Number.isFinite(limit) && limit > 0 ? { limit } : {}),
-      })));
-    });
+  // What the node passed on to attached servers and what it stopped, for its operator, is the raw
+  // drill's: GET /v1/admin/usage/calls?surface=mcp-remote answers the gateway's view as `gateway`
+  // (routes/admin/usage.ts, services/mcp-client/gateway-view.ts). This router has no read of its own.
 
   router.post('/v1/mcp-servers/node', requireAuth(), requireOperatorPrincipal(storage, OPERATOR_ADMIN_SCOPE),
     async (req: Request, res: Response) => {

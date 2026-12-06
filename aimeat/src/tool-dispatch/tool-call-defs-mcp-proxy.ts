@@ -14,8 +14,10 @@
  *   That is deliberate: a person's UI holds the id it was handed and an agent says "jira", and
  *   making this door pick one would make the two doors disagree about what a valid call looks like.
  * @version-history
+ *   2026-12-06 — aimeat_mcp_registry_list with `calls` reads GET /v1/admin/usage/calls?surface=mcp-remote
+ *     and answers its `gateway` (GET /v1/mcp-servers/node/calls is gone).
  *   2026-12-05 — aimeat_mcp_attach with `node` → POST /v1/mcp-servers/node; aimeat_mcp_registry_list
- *     with `calls` adds GET /v1/mcp-servers/node/calls; aimeat_mcp_list with `calls` adds
+ *     with `calls` adds the operator's view of the calls; aimeat_mcp_list with `calls` adds
  *     GET /v1/mcp-servers/calls.
  *   2026-11-02 — aimeat_mcp_attach forwards `template` (name optional with one).
  *   2026-11-02 — aimeat_mcp_attach forwards `auth`; aimeat_mcp_sign_out → DELETE /v1/mcp-servers/:id/sign-in.
@@ -137,17 +139,19 @@ export const mcpProxyCliTools: ConnectCliToolDefinition[] = [
     },
     {
         // → GET /v1/mcp-servers/node — operator only; the node answers 403 to anyone else. With `calls`
-        //   GET /v1/mcp-servers/node/calls as well: the node's tool answers both in one answer.
+        //   GET /v1/admin/usage/calls?surface=mcp-remote as well, whose `gateway` the node's tool
+        //   answers beside the servers in one answer.
         name: 'aimeat_mcp_registry_list',
         handler: async ({ client }, input) => {
             const servers = await client.get('/v1/mcp-servers/node');
             if (!optionalBoolean(input, 'calls') || !servers.ok) return servers;
             const days = optionalNumber(input, 'days');
             const limit = optionalNumber(input, 'limit');
-            const query = [days ? `days=${days}` : '', limit ? `limit=${limit}` : ''].filter(Boolean).join('&');
-            const view = await client.get(`/v1/mcp-servers/node/calls${query ? `?${query}` : ''}`);
-            if (!view.ok) return view;
-            return { ...servers, data: { ...((servers.data ?? {}) as Record<string, unknown>), ...((view.data ?? {}) as Record<string, unknown>) } };
+            const query = ['surface=mcp-remote', days ? `days=${days}` : '', limit ? `limit=${limit}` : ''].filter(Boolean).join('&');
+            const read = await client.get(`/v1/admin/usage/calls?${query}`);
+            if (!read.ok) return read;
+            const gateway = ((read.data ?? {}) as { gateway?: Record<string, unknown> }).gateway ?? {};
+            return { ...servers, data: { ...((servers.data ?? {}) as Record<string, unknown>), ...gateway } };
         },
     },
     {

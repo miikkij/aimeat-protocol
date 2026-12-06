@@ -30,10 +30,13 @@
  * @structure registerMcpProxyTools(mcp, storage, config, agentGaii, scopes)
  * @usage registerMcpProxyTools(mcp, storage, config, () => agentGaii, scopes);
  * @version-history
+ *   2026-12-06 — aimeat_mcp_registry_list `calls` answers the `gateway` of GET
+ *     /v1/admin/usage/calls?surface=mcp-remote (the same function and read) and records the read as
+ *     that route does; GET /v1/mcp-servers/node/calls is gone.
  *   2026-12-05 — aimeat_mcp_attach takes `node`: the server goes on the node's own list, for the
  *     operator's agent holding operator:admin, and is refused PERSON_REQUIRED while the node takes only
  *     that list. aimeat_mcp_registry_list takes `calls` (with `days`, `limit`): the operator's view of
- *     the calls, from the function GET /v1/mcp-servers/node/calls answers with. aimeat_mcp_list takes
+ *     the calls. aimeat_mcp_list takes
  *     `calls`: the account's own calls.
  *   2026-12-05 — aimeat_mcp_list answers `registry_only`, as GET /v1/mcp-servers does.
  *   2026-11-02 — Personal sign-in on a shared server: aimeat_mcp_attach takes `auth` ('oauth' to sign in
@@ -81,6 +84,7 @@ import {
 } from '../services/mcp-client/registry.js';
 import { callRemoteTool, listRemoteTools } from '../services/mcp-client/invoke.js';
 import { ownProxiedCalls, nodeGatewayView } from '../services/mcp-client/gateway-view.js';
+import { recordOperatorCallsRead } from '../services/usage/calls-read.js';
 import { registryOnlyAddRefusal } from '../services/mcp-client/registry-only.js';
 import { startMcpOAuth } from '../services/mcp-client/oauth.js';
 import {
@@ -388,6 +392,16 @@ export function registerMcpProxyTools(
   // not thereby control what the whole node offers, and the role alone armed every agent the
   // operator connected (security audit A8-1).
 
+  /** The operator's view of the calls: GET /v1/admin/usage/calls?surface=mcp-remote's `gateway`, and its audit row. */
+  const gatewayCalls = async (days?: number, limit?: number) => {
+    const { view } = await nodeGatewayView(storage, config, {
+      ...(days && days > 0 ? { days } : {}),
+      ...(limit && limit > 0 ? { limit } : {}),
+    });
+    recordOperatorCallsRead(getAgentGaii(), { returned: view.calls.length + view.stoppedCalls.length, from: view.since });
+    return view;
+  };
+
   mcp.registerTool('aimeat_mcp_registry_list', { description: descriptionFor('aimeat_mcp_registry_list'),
     inputSchema: zodShapeFor('aimeat_mcp_registry_list'),
     annotations: annotationsFor('aimeat_mcp_registry_list') },
@@ -402,11 +416,9 @@ export function registerMcpProxyTools(
           allowlist: s.allowlist,
           price: s.price,
         })),
-        // `calls`: what GET /v1/mcp-servers/node/calls answers, from the same function, which records the read.
-        ...(calls ? await nodeGatewayView(storage, config, getAgentGaii(), {
-          ...(days && days > 0 ? { days } : {}),
-          ...(limit && limit > 0 ? { limit } : {}),
-        }) : {}),
+        // `calls`: the `gateway` GET /v1/admin/usage/calls?surface=mcp-remote answers, from the same
+        // function and the same one read of the rows, with the same audit row.
+        ...(calls ? await gatewayCalls(days, limit) : {}),
       });
     });
 

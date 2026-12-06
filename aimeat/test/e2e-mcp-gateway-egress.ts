@@ -21,7 +21,8 @@
  *     4. another owner's server answers like an absent one with the setting on and off;
  *     5. what the pages read: the account's own calls (GET /v1/mcp-servers/calls, aimeat_mcp_list
  *        { calls }) with how each ended, the reason and the digests and no content, fenced to the
- *        account; the node's calls (GET /v1/mcp-servers/node/calls, aimeat_mcp_registry_list
+ *        account; the node's calls (GET /v1/admin/usage/calls?surface=mcp-remote `gateway`, one read
+ *        beside its raw rows; aimeat_mcp_registry_list
  *        { calls }) for the operator only; and, while registry-only is on, the operator's AI refused
  *        adding a server to the node's own list (3f).
  *   The operator (the suite's first account) turns classification on for every owner and puts every
@@ -356,6 +357,8 @@ try {
   });
 
   console.log('\n5. What a page reads: the account\'s own calls and the node\'s');
+  /** The operator's raw drill of the surface, which answers the gateway's view as `gateway`. */
+  const NODE_CALLS = '/v1/admin/usage/calls?surface=mcp-remote';
   type Proxied = { account: string; actor: string; server: string; tool: string; outcome: string; reason?: string; label?: string; rules?: string[]; argsDigest?: string };
   await test('5a. alice reads her own calls: how each ended, why the node stopped one, the digests, and never the content', async () => {
     const r = await json('/v1/mcp-servers/calls?limit=200', { headers: auth(alice.token) });
@@ -371,6 +374,11 @@ try {
     const stopped = await json('/v1/mcp-servers/calls?only=stopped', { headers: auth(alice.token) });
     const only = stopped.body.data.calls as Proxied[];
     assert(stopped.status === 200 && only.length >= 2 && only.every((c) => c.outcome === 'stopped'), `only the stopped ones: ${JSON.stringify(only.map((c) => c.outcome))}`);
+    // The trail and this list read the same rows: every stopped call here is a refused trail entry with its reason.
+    const trail = await json('/v1/build-with-you/trail?limit=500', { headers: auth(alice.token) });
+    const refusedInTrail = (trail.body.data.entries as Array<{ code: string; outcome: string; reason?: string; at: string }>)
+      .filter((e) => e.code.startsWith(`${SERVER}/`) && e.outcome === 'error' && e.reason && e.reason !== 'TOOL_REFUSED');
+    assert(only.every((c) => refusedInTrail.some((e) => e.at === c.at && e.reason === c.reason)), `each stopped call is in the trail: ${only.length} stopped, ${refusedInTrail.length} in the trail`);
   });
 
   await test('5b. alice\'s agent reads the same over MCP (aimeat_mcp_list { calls }); bob\'s list holds none of alice\'s calls', async () => {
@@ -385,13 +393,19 @@ try {
     const plain = await makeAgent(BASE, alice, ['memory:read'], `gwplain${stamp}`.slice(0, 30));
     expectRefusal(await json('/v1/mcp-servers/calls', { headers: auth(plain.token) }), 403, 'SCOPE_DENIED');
     expectRefusal(await json('/v1/mcp-servers/calls'), 401);
-    expectRefusal(await json('/v1/mcp-servers/node/calls'), 401);
+    expectRefusal(await json(NODE_CALLS), 401);
   });
 
   await test('5d. The operator reads the node\'s calls: the settings, the counts, the reasons, and every account\'s rows without content', async () => {
-    const r = await json('/v1/mcp-servers/node/calls?days=1&limit=200', { headers: auth(op.token) });
+    const r = await json(`${NODE_CALLS}&days=1&limit=200`, { headers: auth(op.token) });
     assert(r.status === 200, `node calls: ${r.status} ${JSON.stringify(r.body?.error)}`);
-    const d = r.body.data;
+    const d = r.body.data.gateway;
+    assert(typeof d?.total === 'number', `the gateway's view beside the rows: ${JSON.stringify(Object.keys(r.body.data))}`);
+    // One read: the raw rows beside it are the same calls the view lists.
+    const raw = r.body.data.calls as Row[];
+    assert(raw.every((x) => x.coordinate.includes('/')), `the raw rows of the surface: ${JSON.stringify(raw.map((x) => x.coordinate)).slice(0, 200)}`);
+    assert(raw.length === Math.min(d.total, 200), `the rows are the window's: ${raw.length}, total ${d.total}`);
+    assert((d.calls as Proxied[])[0]?.at === raw[0]?.ts, 'the view\'s newest call is the newest row');
     assert(d.settings.registry_only === false && d.settings.classification_check === true && d.settings.classification_mode === 'all', `the settings: ${JSON.stringify(d.settings)}`);
     assert(d.total >= 5 && d.stopped >= 2, `the counts: total ${d.total}, stopped ${d.stopped}`);
     const reasons = (d.reasons as Array<{ reason: string; count: number }>).map((x) => x.reason);
@@ -405,8 +419,10 @@ try {
     const s = await openSession(BASE, opReader.token, 'gateway-egress-node-calls');
     const r = await callTool(s, 'aimeat_mcp_registry_list', { calls: true, days: 1 });
     assert(!r.isError && r.data.settings?.classification_check === true && Array.isArray(r.data.calls), `over MCP: ${r.text.slice(0, 300)}`);
-    const refused = await json('/v1/mcp-servers/node/calls', { headers: auth(alice.token) });
+    const refused = await json(NODE_CALLS, { headers: auth(alice.token) });
     assert(refused.status === 403, `alice: ${refused.status} ${JSON.stringify(refused.body?.error)}`);
+    const gone = await json('/v1/mcp-servers/node/calls', { headers: auth(op.token) });
+    assert(gone.status === 404, `the old route is gone: ${gone.status}`);
     const s2 = await openSession(BASE, manager.token, 'gateway-egress-node-calls-owner');
     const viaMcp = await callTool(s2, 'aimeat_mcp_registry_list', { calls: true });
     assert(viaMcp.isError, `alice's agent over MCP: ${viaMcp.text.slice(0, 200)}`);

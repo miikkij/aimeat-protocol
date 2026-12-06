@@ -3,8 +3,8 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description The admin Security page's section on outside MCP servers: what may leave this server
- *   through a call an AI makes to an attached MCP server. It reads GET /v1/mcp-servers/node/calls (the
- *   three settings, how many servers people and groups attached themselves, the counts of the last
+ *   through a call an AI makes to an attached MCP server. It reads the `gateway` of
+ *   GET /v1/admin/usage/calls?surface=mcp-remote (the three settings, how many servers people and groups attached themselves, the counts of the last
  *   seven days, the reasons for a stop, the newest calls and the newest stopped calls) and
  *   GET /v1/mcp-servers/node (the server's own list), the same answers an operator's AI gets.
  *
@@ -20,6 +20,8 @@
  *   ServerList · AddServer · stoppedList · callsList
  * @usage html`<${McpGatewaySection} number=${n()} switchPage=${switchPage} confirm=${confirm} onOk=${showOk} onError=${showErr} />`
  * @version-history
+ *   v1.0.1 — 2026-12-06 — Reads the calls from the raw drill's `gateway` (GET /v1/admin/usage/calls),
+ *     the one read of the rows; GET /v1/mcp-servers/node/calls is gone. Nothing on the page changes.
  *   v1.0.0 — 2026-12-05 — Initial (wish-mcp-yhdysk-yt-v-l-htev-n-sis-ll-n-tarkistus-ja-vain-luettelo).
  */
 import { h } from 'preact';
@@ -231,12 +233,12 @@ export function McpGatewaySection({ number, switchPage, confirm, onOk, onError }
   const load = useCallback(async () => {
     try {
       const [calls, list] = await Promise.all([
-        apiGet(`/v1/mcp-servers/node/calls?days=${DAYS}&limit=${ROWS}`),
+        apiGet(`/v1/admin/usage/calls?surface=mcp-remote&days=${DAYS}&limit=${ROWS}`),
         apiGet('/v1/mcp-servers/node'),
       ]);
-      setView(calls?.data || null);
+      setView(calls?.data?.gateway || null);
       setServers(list?.data?.servers || []);
-      setFailed(!calls?.data);
+      setFailed(!calls?.data?.gateway);
     } catch (e) { setFailed(true); onError(errText(e)); }
   // onError is re-created by the page each render; listing it would re-create load every render.
   // eslint-disable-next-line react-hooks/exhaustive-deps

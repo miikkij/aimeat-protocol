@@ -3,10 +3,13 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description The calls this node passed on to attached MCP servers, as a page and an AI read them:
- *   one account's own calls (GET /v1/mcp-servers/calls, aimeat_mcp_list with `calls`), and the whole
- *   node's for its operator (GET /v1/mcp-servers/node/calls). Both read the usage rows callRemoteTool
- *   writes (invoke.ts, surface `mcp-remote`) and give each as the same ProxiedCall, so the owner's
- *   page and the operator's page say one thing.
+ *   one account's own calls (GET /v1/mcp-servers/calls, aimeat_mcp_list with `calls`), read where the
+ *   account's trail reads its rows (place-trail.ts readTrailRows), and the whole node's for its
+ *   operator, from the rows of the operator's raw drill (GET /v1/admin/usage/calls?surface=mcp-remote,
+ *   which answers this view as `gateway`). Both read the usage rows callRemoteTool writes (invoke.ts,
+ *   surface `mcp-remote`) through services/usage/calls-read.ts and give each as the same ProxiedCall,
+ *   so the owner's page and the operator's page say one thing. A call the node stopped is what the
+ *   trail says it is (place-trail.ts stoppedByNode).
  *
  *   WHAT A CALL CARRIES. When, who, the server's short name and the tool, how it ended, and what the
  *   row holds beside that: the keyed digests of the arguments and of the answer (call-digest.ts), the
@@ -22,21 +25,27 @@
  *     failed        the far side did not answer, or refused the node's credential.
  *
  *   THE OPERATOR'S READ counts with the database (countUsageCalls) over its window, so the totals are
- *   exact whatever the list's page size; the list and the tally of reasons read at most LIST_MAX rows.
- *   It is a read of what named people did, so the route records it as the raw usage drill does.
- * @structure ProxiedCall · proxiedCallOf() · ownProxiedCalls() · nodeProxiedCalls() · nodeGatewayView()
+ *   exact whatever the list's page size; the lists and the tally of reasons come from ONE read of at
+ *   most LIST_MAX rows. It is a read of what named people did, so its caller records it as the raw
+ *   usage drill does (services/usage/calls-read.ts recordOperatorCallsRead).
+ * @structure ProxiedCall · proxiedCallOf() · ownProxiedCalls() · GatewayRead · nodeProxiedCalls() · nodeGatewayView()
  * @usage
  *   const { calls, next } = await ownProxiedCalls(storage, ownerGhii, { limit: 30 });
- *   const view = await nodeGatewayView(storage, config, actor, { days: 7, limit: 40 });
+ *   const { view, rows } = await nodeGatewayView(storage, config, { days: 7, limit: 40 });
  * @version-history
+ *   v1.2.0 — 2026-12-06 — No route of its own for the operator: GET /v1/mcp-servers/node/calls is gone,
+ *     and the view comes from one read of the raw drill's rows. The account's list reads its rows and
+ *     the stopped rule from the trail (place-trail.ts). The audit row moved to the caller.
  *   v1.1.0 — 2026-12-05 — nodeGatewayView: the operator's whole read (settings, attached counts, calls)
  *     and its audit row in one function, for the REST route and aimeat_mcp_registry_list alike.
  *   v1.0.0 — 2026-12-05 — Initial (wish-mcp-yhdysk-yt-v-l-htev-n-sis-ll-n-tarkistus-ja-vain-luettelo).
  */
 import type { Storage, UsageCallRecord, UsageCallFilter } from '../../storage/interface.js';
 import type { AimeatConfig } from '../../config.js';
-import { pendingUsageCalls, recordUsageCall } from '../usage/usage-buffer.js';
-import { localAccountName, ownerGhiiOf } from '../../utils/gaii.js';
+import { pendingUsageCalls } from '../usage/usage-buffer.js';
+import { readUsageCalls } from '../usage/calls-read.js';
+import { readTrailRows, stoppedByNode } from '../place-trail.js';
+import { localAccountName } from '../../utils/gaii.js';
 
 /** The most rows one read lists or tallies. The storage's own ceiling for one list is 2000. */
 const LIST_MAX = 2000;
@@ -83,7 +92,8 @@ const strs = (v: unknown): string[] | undefined => {
 function outcomeOf(row: UsageCallRecord): ProxiedOutcome {
   if (row.outcome === 'ok') return 'sent';
   if (row.outcome === 'error') return 'failed';
-  return row.reason === 'TOOL_REFUSED' ? 'tool-refused' : 'stopped';
+  // What a call the node stopped is, the trail decides (services/place-trail.ts stoppedByNode).
+  return stoppedByNode(row) ? 'stopped' : 'tool-refused';
 }
 
 function labelNameOf(v: unknown): ProxiedCall['labelName'] {
@@ -121,14 +131,6 @@ export function proxiedCallOf(row: UsageCallRecord): ProxiedCall {
   };
 }
 
-/** The stored rows and the ones not yet written, newest first, without doubles. */
-async function rowsOf(storage: Storage, filter: UsageCallFilter): Promise<UsageCallRecord[]> {
-  const stored = await storage.listUsageCalls(filter);
-  const seen = new Set(stored.map((r) => r.id));
-  return [...pendingUsageCalls(filter).filter((r) => !seen.has(r.id)), ...stored]
-    .sort((a, b) => (a.ts < b.ts ? 1 : a.ts > b.ts ? -1 : 0));
-}
-
 const pageSize = (limit: number | undefined, fallback: number): number => Math.min(Math.max(Math.floor(limit ?? fallback), 1), 200);
 
 /**
@@ -139,16 +141,13 @@ export async function ownProxiedCalls(
   storage: Storage, ownerGhii: string, q: { limit?: number; before?: string; only?: 'stopped' } = {},
 ): Promise<{ calls: ProxiedCall[]; next: string | null }> {
   const limit = pageSize(q.limit, 30);
-  const filter: UsageCallFilter = {
-    ownerGhii, surface: SURFACE, ...(q.before ? { to: q.before } : {}),
+  // The account's rows of the surface, read where the account's trail reads them (place-trail.ts).
+  const rows = await readTrailRows(storage, {
+    ownerGhii, surface: SURFACE, ...(q.before ? { before: q.before } : {}),
     ...(q.only === 'stopped' ? { outcome: 'refused' as const } : {}),
-    // A page of stopped calls skips the far side's own refusals, so it reads further than its size.
-    limit: q.only === 'stopped' ? LIST_MAX : limit + 1,
-  };
-  const rows = (await rowsOf(storage, filter))
-    // `to` is inclusive in the store; the page boundary is not.
-    .filter((r) => !q.before || r.ts < q.before);
-  const calls = rows.map(proxiedCallOf).filter((c) => q.only !== 'stopped' || c.outcome === 'stopped');
+  // A page of stopped calls skips the far side's own refusals, so it reads further than its size.
+  }, q.only === 'stopped' ? LIST_MAX : limit + 1);
+  const calls = rows.filter((r) => q.only !== 'stopped' || stoppedByNode(r)).map(proxiedCallOf);
   const page = calls.slice(0, limit);
   return { calls: page, next: calls.length > limit && page.length ? page[page.length - 1]!.at : null };
 }
@@ -171,19 +170,34 @@ export interface NodeProxiedCalls {
   stoppedCalls: ProxiedCall[];
 }
 
-/** The whole node's proxied calls over the last `days` days, for its operator. */
-export async function nodeProxiedCalls(storage: Storage, q: { days?: number; limit?: number } = {}): Promise<NodeProxiedCalls> {
+/** What the operator's read of the gateway may narrow to: the raw drill's own filter (routes/admin/usage.ts). */
+export interface GatewayRead {
+  /** The window's length in days, 1 to 90 (default 7), when `from` is not given. */
+  days?: number;
+  /** The most rows in each of the two lists, 1 to 200 (default 30). */
+  limit?: number;
+  from?: string;
+  to?: string;
+  ownerGhii?: string;
+  actorGaii?: string;
+}
+
+/**
+ * The whole node's proxied calls in a window, from ONE read of the usage rows of the surface (the
+ * rows GET /v1/admin/usage/calls?surface=mcp-remote answers), with the database's count of the
+ * window. Answers the rows themselves too, so the raw drill lists the same rows it summed.
+ */
+export async function nodeProxiedCalls(storage: Storage, q: GatewayRead = {}): Promise<{ view: NodeProxiedCalls; rows: UsageCallRecord[] }> {
   const days = Math.min(Math.max(Math.floor(q.days ?? 7), 1), 90);
   const limit = pageSize(q.limit, 30);
-  const since = new Date(Date.now() - days * 86_400_000).toISOString();
-  const window: UsageCallFilter = { surface: SURFACE, from: since };
-  const pending = pendingUsageCalls(window);
-  const [storedTotal, newest, refused] = await Promise.all([
-    storage.countUsageCalls(window),
-    rowsOf(storage, { ...window, limit: Math.max(limit, 200) }),
-    rowsOf(storage, { ...window, outcome: 'refused', limit: LIST_MAX }),
-  ]);
-  const stoppedRows = refused.map(proxiedCallOf).filter((c) => c.outcome === 'stopped');
+  const since = q.from ?? new Date(Date.now() - days * 86_400_000).toISOString();
+  const window: UsageCallFilter = {
+    surface: SURFACE, from: since, ...(q.to ? { to: q.to } : {}),
+    ...(q.ownerGhii ? { ownerGhii: q.ownerGhii } : {}), ...(q.actorGaii ? { actorGaii: q.actorGaii } : {}),
+  };
+  const [rows, storedTotal] = await Promise.all([readUsageCalls(storage, { ...window, limit: LIST_MAX }), storage.countUsageCalls(window)]);
+  const proxied = rows.map(proxiedCallOf);
+  const stoppedRows = proxied.filter((c) => c.outcome === 'stopped');
   const tally = new Map<string, { reason: string; because?: string; count: number }>();
   for (const c of stoppedRows) {
     const key = `${c.reason ?? ''}\u0000${c.because ?? ''}`;
@@ -191,17 +205,19 @@ export async function nodeProxiedCalls(storage: Storage, q: { days?: number; lim
     if (had) had.count++;
     else tally.set(key, { reason: c.reason ?? '', ...(c.because ? { because: c.because } : {}), count: 1 });
   }
-  return {
+  const view: NodeProxiedCalls = {
     since, days,
     // The rows still in the write buffer are not in the database's count yet.
-    total: storedTotal + pending.length,
+    total: storedTotal + pendingUsageCalls(window).length,
     stopped: stoppedRows.length,
-    stoppedAtLeast: refused.length >= LIST_MAX,
-    unchecked: newest.filter((r) => r.meta?.unchecked === true).length,
+    // The read is cut at LIST_MAX rows; past that the stopped count and the reasons are a floor.
+    stoppedAtLeast: rows.length >= LIST_MAX,
+    unchecked: rows.filter((r) => r.meta?.unchecked === true).length,
     reasons: [...tally.values()].sort((a, b) => b.count - a.count),
-    calls: newest.slice(0, limit).map(proxiedCallOf),
+    calls: proxied.slice(0, limit),
     stoppedCalls: stoppedRows.slice(0, limit),
   };
+  return { view, rows };
 }
 
 /** What the operator reads about the gateway: the three settings, what the registry setting holds back, and the calls. */
@@ -218,24 +234,21 @@ export interface NodeGatewayView extends NodeProxiedCalls {
 }
 
 /**
- * The operator's whole read, for GET /v1/mcp-servers/node/calls and aimeat_mcp_registry_list with
- * `calls`. The caller has proven `actor` acts for the operator. It names what people's agents did, so
- * the read is recorded as the raw usage drill is (routes/admin/usage.ts).
+ * The operator's whole read: GET /v1/admin/usage/calls?surface=mcp-remote answers it as `gateway`
+ * beside the rows it was made of, and aimeat_mcp_registry_list with `calls` answers it whole. The
+ * caller has proven it acts for the operator and records the read (services/usage/calls-read.ts
+ * recordOperatorCallsRead), as the raw drill does.
  */
 export async function nodeGatewayView(
-  storage: Storage, config: AimeatConfig, actor: string, q: { days?: number; limit?: number } = {},
-): Promise<NodeGatewayView> {
-  const [view, own, group] = await Promise.all([
+  storage: Storage, config: AimeatConfig, q: GatewayRead = {},
+): Promise<{ view: NodeGatewayView; rows: UsageCallRecord[] }> {
+  const [read, own, group] = await Promise.all([
     nodeProxiedCalls(storage, q),
     storage.listMcpServers({ ownership: 'owner' }),
     storage.listMcpServers({ ownership: 'organism' }),
   ]);
-  recordUsageCall({
-    ownerGhii: ownerGhiiOf(actor), actorGaii: actor, actorKind: 'operator', surface: 'operator',
-    coordinate: 'mcp-gateway.calls', outcome: 'ok',
-    meta: { inspected: '(all owners)', returned: view.calls.length + view.stoppedCalls.length, from: view.since },
-  });
-  return {
+  const view = read.view;
+  return { rows: read.rows, view: {
     settings: {
       registry_only: config.mcpRemoteRegistryOnly,
       classification_check: config.mcpRemoteClassificationCheck,
@@ -244,5 +257,5 @@ export async function nodeGatewayView(
     },
     attached: { own: own.length, group: group.length },
     ...view,
-  };
+  } };
 }

@@ -9313,6 +9313,46 @@ components:
         status: { type: string }
         created_at: { type: string, format: date-time }
         report: { $ref: '#/components/schemas/AgentStopReport' }
+    McpGatewayView:
+      type: object
+      description: >-
+        What the node passed on to attached MCP servers and what it stopped, for its operator, made of
+        the same one read of the usage rows as the raw calls beside it. `settings` are the three
+        settings of the gateway and whether classification is on at all; `attached` counts the servers
+        people and groups attached themselves, which registry-only holds back. Over the window:
+        `total` counted by the database, `stopped` and `unchecked`, `reasons` (why calls were stopped,
+        the most frequent first), and the newest `calls` and `stoppedCalls`, `limit` of each. Never the
+        content. MCP: `aimeat_mcp_registry_list` with `calls: true`, `days` and `limit`.
+      required: [settings, attached, since, days, total, stopped, stoppedAtLeast, unchecked, reasons, calls, stoppedCalls]
+      properties:
+        settings:
+          type: object
+          properties:
+            registry_only: { type: boolean }
+            classification_check: { type: boolean }
+            digests: { type: boolean }
+            classification_mode: { type: string, description: 'Without classification the check reads nothing, whatever its own switch says.' }
+        attached:
+          type: object
+          properties:
+            own: { type: integer }
+            group: { type: integer }
+        since: { type: string, format: date-time }
+        days: { type: integer }
+        total: { type: integer }
+        stopped: { type: integer }
+        stoppedAtLeast: { type: boolean, description: True when the one read was cut at 2000 rows, so the stopped count and the reasons are a floor. }
+        unchecked: { type: integer }
+        reasons:
+          type: array
+          items:
+            type: object
+            properties:
+              reason: { type: string }
+              because: { type: string }
+              count: { type: integer }
+        calls: { type: array, items: { $ref: '#/components/schemas/McpProxiedCall' } }
+        stoppedCalls: { type: array, items: { $ref: '#/components/schemas/McpProxiedCall' } }
     McpProxiedCall:
       type: object
       description: >-
@@ -39323,15 +39363,31 @@ paths:
         Ed25519 signature and its ML-DSA-65 signature over `aimeat-attest:{id}:{payloadHash}`.
         `verified` is then true when the payload matches its hash, both signatures hold and the
         Ed25519 key is the one this node publishes at /.well-known/aimeat.
+        A browser is sent to the page /v1/attestation-open, the one page for a record this node signed.
+        An agent mandate (kind `agent-mandate`) is sent to its own check, GET /v1/mandates/{id}, for a
+        browser and a program alike, with the presentation `p` carried on: its signature still holds
+        after a withdrawal, and only the check says whether it is in force.
       tags: [Commerce]
       parameters:
         - name: id
           in: path
           required: true
           schema: { type: string }
+        - name: lang
+          in: query
+          required: false
+          schema: { type: string, enum: [en, fi, es] }
+          description: The language of a privacy proof's sentences.
+        - name: p
+          in: query
+          required: false
+          schema: { type: string }
+          description: A mandate's presentation, carried on to its check.
       responses:
         '200':
           $ref: '#/components/responses/AimeatSuccess'
+        '302':
+          description: A browser to /v1/attestation-open; a mandate to GET /v1/mandates/{id}.
         '404':
           $ref: '#/components/responses/AimeatError'
 
@@ -83332,69 +83388,6 @@ paths:
                           digests: { type: boolean, description: Whether the node keeps digests of what was sent and answered. }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
-  /v1/mcp-servers/node/calls:
-    get:
-      operationId: listNodeMcpProxiedCalls
-      summary: What the node passed on to attached MCP servers and what it stopped (operator)
-      description: >-
-        Node operator only: the operator in person, or the operator's agent holding operator:admin;
-        any other caller answers 403. `settings` are the three settings of the gateway and whether
-        classification is on at all; `attached` counts the servers people and groups attached
-        themselves, which registry-only holds back. Over the last `days` days (default 7, 1 to 90):
-        `total` counted by the database, `stopped` and `unchecked`, `reasons` (why calls were
-        stopped, the most frequent first), and the newest `calls` and `stoppedCalls` of every
-        account, `limit` of each. Never the content. The read names what people's agents did, so it
-        is recorded as the raw usage drill is. MCP: `aimeat_mcp_registry_list` with `calls: true`,
-        `days` and `limit`.
-      tags: [MCP Servers]
-      security: [{ BearerAuth: [] }]
-      parameters:
-        - { name: days, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 90, default: 7 } }
-        - { name: limit, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 200, default: 30 } }
-      responses:
-        '200':
-          description: The node's gateway view.
-          content:
-            application/json:
-              schema:
-                allOf:
-                  - $ref: '#/components/schemas/AimeatEnvelope'
-                  - type: object
-                    properties:
-                      data:
-                        type: object
-                        required: [settings, attached, since, days, total, stopped, stoppedAtLeast, unchecked, reasons, calls, stoppedCalls]
-                        properties:
-                          settings:
-                            type: object
-                            properties:
-                              registry_only: { type: boolean }
-                              classification_check: { type: boolean }
-                              digests: { type: boolean }
-                              classification_mode: { type: string, description: 'Without classification the check reads nothing, whatever its own switch says.' }
-                          attached:
-                            type: object
-                            properties:
-                              own: { type: integer }
-                              group: { type: integer }
-                          since: { type: string, format: date-time }
-                          days: { type: integer }
-                          total: { type: integer }
-                          stopped: { type: integer }
-                          stoppedAtLeast: { type: boolean, description: True when more refused calls exist than one read counts (2000). }
-                          unchecked: { type: integer }
-                          reasons:
-                            type: array
-                            items:
-                              type: object
-                              properties:
-                                reason: { type: string }
-                                because: { type: string }
-                                count: { type: integer }
-                          calls: { type: array, items: { $ref: '#/components/schemas/McpProxiedCall' } }
-                          stoppedCalls: { type: array, items: { $ref: '#/components/schemas/McpProxiedCall' } }
-        '401': { $ref: '#/components/responses/Unauthorized' }
-        '403': { $ref: '#/components/responses/Forbidden' }
   /v1/mcp-servers/organism:
     post:
       operationId: attachOrganismMcpServer
@@ -86195,7 +86188,11 @@ paths:
         legal matter has to be reachable at the call level. The counterweight is that looking is
         itself recorded: this endpoint writes a usage call of its own (surface operator, the
         inspected owner as the counterparty), which then appears in the ordinary reports. Only the
-        hot window is served; older rows are stored in the archive.
+        hot window is served; older rows are stored in the archive. With `surface=mcp-remote` the
+        answer also carries `gateway`: what the node passed on to attached MCP servers and what it
+        stopped, made of the same one read of the rows (the operator's Security page and
+        `aimeat_mcp_registry_list` with `calls` read it). The operator in person, or the operator's
+        agent holding operator:admin.
       tags: [Admin]
       security:
         - BearerAuth: []
@@ -86209,7 +86206,11 @@ paths:
           schema: { type: string }
         - in: query
           name: surface
-          schema: { type: string, enum: [mcp, apptool, exchange, capability, app, extension, http, operator] }
+          schema: { type: string, enum: [mcp, mcp-remote, apptool, exchange, capability, app, extension, http, operator] }
+        - in: query
+          name: days
+          schema: { type: integer, minimum: 1, maximum: 90 }
+          description: The window began this many days ago and ends now, when `from` is not given.
         - in: query
           name: app_id
           schema: { type: string }
@@ -86227,11 +86228,23 @@ paths:
           schema: { type: integer, minimum: 1, maximum: 2000, default: 200 }
       responses:
         '200':
-          description: Raw calls, newest first, flagged as audited
+          description: Raw calls, newest first, flagged as audited; with surface=mcp-remote the gateway's view too
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/AimeatEnvelope'
+                allOf:
+                  - $ref: '#/components/schemas/AimeatEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          count: { type: integer }
+                          hot_window_days: { type: integer }
+                          note: { type: string }
+                          audited: { type: boolean }
+                          calls: { type: array, items: { type: object } }
+                          gateway: { $ref: '#/components/schemas/McpGatewayView' }
         '403': { $ref: '#/components/responses/Forbidden' }
 
   /v1/admin/usage/status:
