@@ -7,6 +7,7 @@
  * @structure KIT_ENTRIES
  * @usage import { KIT_ENTRIES } from './entries-kit.js';
  * @version-history
+ *   v1.4.3 — 2026-12-06 — Figure strip: two to a row by its own measured box (og-strip--narrow).
  *   v1.4.2 — 2026-11-15 — Catalogue summaries name buttons, links, actions and options, not doors and roads.
  *   v1.4.1 — 2026-11-15 — The roads component's variants say "options"; the class names stay.
  *   v1.4.0 — 2026-10-19 — AgentAvatar: an agent's own picture in the Avatar square.
@@ -368,7 +369,7 @@ export const KIT_ENTRIES: UiEntryWritten[] = [
     // classes the admin pages share, so module stays null and the summary names the call.
     {
         id: 'figure-strip', name: 'Figure strip', kind: 'component', status: 'active',
-        summary: 'A few figures between two heavy ink rules: the number in the poster face, its word, a small typewriter line under it; two to a row on a phone. With free, the figures stand in a section without the rules, each number over its word in coral capitals. A page passes the figures as data to FigureStrip.',
+        summary: 'A few figures between two heavy ink rules: the number in the poster face, its word, a small typewriter line under it; two to a row on a phone, and wherever its own box gives a figure less than 128px (og-strip--narrow), as beside a menu and a rail. With free, the figures stand in a section without the rules, each number over its word in coral capitals. A page passes the figures as data to FigureStrip.',
         module: '/components/FigureStrip.js', sheet: '/css/components/figure-strip.css',
         data: {
             shape: 'FigureStrip({ items: [{ n, of, label, sub, tone, key, onClick, title }], loading, wrap, flush, lead, free, stacked, hideZeros })',

@@ -7,6 +7,7 @@
  * @structure WORK_VIEW_ENTRIES
  * @usage import { WORK_VIEW_ENTRIES } from './entries-views-work.js';
  * @version-history
+ *   v1.3.1 — 2026-12-06 — Week rhythm: the last-run head goes with its column on a narrow screen.
  *   v1.3.0 — 2026-12-05 — Workflow flow: a workflow as a lane diagram (components/WorkflowFlow.js).
  *   v1.2.1 — 2026-11-15 — EcoAutomation's note names a job's actions, not its doors.
  *   v1.2.0 — 2026-09-27 — The Score chart, Offer map, Offer request, Rating stars, Week rhythm, Job chips,
@@ -240,7 +241,7 @@ export const WORK_VIEW_ENTRIES: UiEntryWritten[] = [
     },
     {
         id: 'week-rhythm', name: 'Week rhythm', kind: 'component', status: 'active',
-        summary: 'A week at a glance: one row per repeating job with its time in typewriter, its name as the link to it with a typewriter note, a mark on each day it fires and the last time it ran; the days as columns under their heads, today\'s column on a pale sun under a sun head. A mark is coral when an agent does the job and faint on a day it does not fire. On a narrow screen the last run and the note go.',
+        summary: 'A week at a glance: one row per repeating job with its time in typewriter, its name as the link to it with a typewriter note, a mark on each day it fires and the last time it ran; the days as columns under their heads, today\'s column on a pale sun under a sun head. A mark is coral when an agent does the job and faint on a day it does not fire. On a narrow screen the last run, its head (week-rhythm-head--last) and the note go.',
         module: '/components/WeekRhythm.js', sheet: '/css/components/week-rhythm.css',
         data: {
             shape: 'WeekRhythm({ heads, days, rows })',

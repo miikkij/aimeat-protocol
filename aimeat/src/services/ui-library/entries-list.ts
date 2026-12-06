@@ -7,6 +7,7 @@
  * @structure LIST_ENTRIES
  * @usage import { LIST_ENTRIES } from './entries-list.js';
  * @version-history
+ *   v1.3.2 — 2026-12-06 — List.keepCols: a list is narrow by its own measure (listing--narrow), not only on a phone.
  *   v1.3.1 — 2026-11-15 — Catalogue summaries name actions, not doors.
  *   v1.3.0 — 2026-09-27 — What appcat added to the List: index, tone (nine tones, drawn by list-tones.css), Row
  *     order, SearchLine big and id.
@@ -39,7 +40,7 @@ export const LIST_ENTRIES: UiEntryWritten[] = [
                 + 'More({ label, onMore, disabled, note, wrap, children })',
             fields: {
                 'List.cols': 'the cut, named by the columns it holds ("name-desc-doors" draws .listing--name-desc-doors); every cut is in listing.css, a new set of columns is a new cut there',
-                'List.keepCols': 'the columns stay on a phone (the cut\'s own narrow rules); without it the cells of a row stand under each other',
+                'List.keepCols': 'the columns stay when the list is narrow (the cut\'s own narrow rules); without it the cells of a row stand under each other. A list is narrow by its own measure (class listing--narrow): in a phone\'s window, and in any window once a run of words wraps too narrow to read or a cell\'s content passes its edge, as beside the menu and a contents rail',
                 'List.head': 'the heading row: a string or a node per column, or { label, num: true, title } for a label over a figure column (at the right); { label, onSort, sorted } makes the column\'s name the button that sorts the list by it, coral while sorted',
                 'List.labels': 'when the rows stack on a phone, each cell after the first says its column\'s name (the head\'s words) before its value, in grey',
                 'List.stackWide': 'a list of many columns stacks already under 1180px, not 860px, its labels said from there',

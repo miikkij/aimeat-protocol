@@ -8,6 +8,7 @@
  * @structure SETTINGS_ENTRIES
  * @usage import { SETTINGS_ENTRIES } from './entries-settings.js';
  * @version-history
+ *   v1.92.1 — 2026-12-06 — Crumb: CrumbPlaces, the shell's context that makes an earlier plain word a link to its place.
  *   v1.92.0 — 2026-11-30 — SettingsFrame's three widths (marks, hidden) replace folded; SideMenu's mark variant.
  *   v1.91.1 — 2026-11-15 — Catalogue summaries name actions, links and options, not doors, roads or the showroom face.
  *   v1.91.0 — 2026-11-01 — PageSection step: a numbered step of a procedure on a page (WP9b).
@@ -226,10 +227,11 @@ export const SETTINGS_ENTRIES: UiEntryWritten[] = [
         summary: 'The mono path over a page\'s title, from Settings down to the page you are on: a step you can go back to is a coral link, the page you are on is ink, a plain step is grey, and a slash stands between the steps.',
         module: '/components/Crumb.js', sheet: '/css/components/crumb-trail.css',
         data: {
-            shape: 'Crumb({ steps })',
+            shape: 'Crumb({ steps }) · CrumbPlaces',
             fields: {
                 steps: 'the path. A step is a string (a grey word; the last string is the page you are on), { label, onClick } or { label, href } (a coral link back), { label, here: true } (a page you are on, wherever it stands) or { label } (a plain word); null, false and \'\' are left out',
                 'step.title': 'a tooltip on the step',
+                CrumbPlaces: 'a context the shell provides: (word, index) → { href?, onClick?, title? } | null. An earlier plain word the shell knows (the overview, a menu group, a page) is drawn as the coral link to that place, so a page writes its path as words and does not wire each link; without a shell the words stay grey',
             },
         },
         useFor: ['Over the title of a page that sits inside another. SettingsPage draws it from its crumb.'],
