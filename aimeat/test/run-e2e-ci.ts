@@ -12,6 +12,8 @@
  *   node --import tsx test/run-e2e-ci.ts --guards --production-settings   (the guard tier's lane)
  *   node --import tsx test/run-e2e-ci.ts --purpose --production-settings  (the purpose tier, same lane)
  * @version-history
+ *   2026-12-06 -- e2e-settings-menu-browser.ts joins the list (not the guard tier): the menu navigation rule
+ *     in Chromium; a machine with no Chromium build skips it.
  *   2026-12-05 -- e2e-company-public.ts and e2e-booking.ts join the list (not the guard tier): a company's
  *     public facts and appointment booking, each on its own node (NextGen 2026-12 #7).
  *   2026-12-05 -- e2e-mcp-ema.ts joins the list (not the guard tier): an identity provider's assertion
@@ -799,6 +801,8 @@ const ALL_SUITES = [
     'test/e2e-content-access-gate.ts',
     // Self-spawns its own signed-in-only node: what a signed-in browser sends without a credential.
     'test/e2e-content-access-browser.ts',
+    // Boots its own node (block 31400) and drives Chromium: the menu navigation rule.
+    'test/e2e-settings-menu-browser.ts',
     // Self-spawns its own signed-in-only node: one app and its forms opened to the internet, watched.
     'test/e2e-app-internet-opening.ts',
     // Self-spawns its own node (block 32600) with the DNS stand-in: an app on its own domain.
