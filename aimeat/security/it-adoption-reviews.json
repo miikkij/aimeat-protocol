@@ -25,7 +25,7 @@
       "digest": "sha256:c62aee7cd720b2be37df70a6"
     },
     "02-architecture.md": {
-      "reviewedOn": "2026-12-05",
+      "reviewedOn": "2026-12-06",
       "watches": [
         "aimeat/src/storage/storage-factory.ts",
         "aimeat/deploy/aimeat.service",
@@ -43,7 +43,7 @@
         "aimeat/src/services/company-verification/registers.ts",
         "aimeat/src/services/mandate/check.ts"
       ],
-      "digest": "sha256:d4b502ded0c98863ffb69ef3"
+      "digest": "sha256:f1e4a9615ad9a4587fb710f7"
     },
     "03-shared-responsibility.md": {
       "reviewedOn": "2026-12-03",
@@ -90,7 +90,7 @@
         "aimeat/src/services/sso/scim-agents.ts",
         "aimeat/src/services/agent/stop-all.ts"
       ],
-      "digest": "sha256:68b49e251469b7e121a3bdf0"
+      "digest": "sha256:48ce057e24f39376bc899a21"
     },
     "05-data-protection.md": {
       "reviewedOn": "2026-12-06",
@@ -108,10 +108,10 @@
         "aimeat/src/storage/erased-account-records.ts",
         "aimeat/src/services/privacy-proof/proof.ts"
       ],
-      "digest": "sha256:fc4a11eb33a0a679dfb192c8"
+      "digest": "sha256:d2e39ff3c680a4e07c272b06"
     },
     "06-ai-and-models.md": {
-      "reviewedOn": "2026-12-05",
+      "reviewedOn": "2026-12-06",
       "watches": [
         "aimeat/src/services/ai/adapters",
         "aimeat/src/services/ai/types.ts",
@@ -121,7 +121,7 @@
         "aimeat/src/services/ai/call-plan.ts",
         "aimeat/src/services/privacy-proof/facts.ts"
       ],
-      "digest": "sha256:b54378eca10de03b01176f30"
+      "digest": "sha256:b1c309b17ee2099c6590c48a"
     },
     "07-security.md": {
       "reviewedOn": "2026-12-03",
@@ -159,7 +159,7 @@
       "digest": "sha256:a4126c233b375a3d61b51109"
     },
     "10-logging-monitoring.md": {
-      "reviewedOn": "2026-12-05",
+      "reviewedOn": "2026-12-06",
       "watches": [
         "aimeat/src/utils/logger.ts",
         "aimeat/docs/observability-guide.md",
@@ -168,7 +168,7 @@
         "aimeat/src/services/agent/lifecycle-events.ts",
         "aimeat/src/services/agent/stop-report.ts"
       ],
-      "digest": "sha256:421c8d416a8996ae6989a555"
+      "digest": "sha256:cd9c57f81abd25fec3848746"
     },
     "11-backup-recovery.md": {
       "reviewedOn": "2026-12-03",
@@ -191,7 +191,7 @@
       "digest": "sha256:3328bae9553bc4a38bd31f59"
     },
     "13-apps-agents-endpoints.md": {
-      "reviewedOn": "2026-12-05",
+      "reviewedOn": "2026-12-06",
       "watches": [
         "aimeat/src/cli/connect/command-trust.ts",
         "aimeat/src/routes/connect-install.ts",
@@ -211,17 +211,17 @@
         "aimeat/src/routes/agents/mandates.ts",
         "aimeat/src/services/ai-tools-inventory/approved-clients.ts"
       ],
-      "digest": "sha256:5221508f0adac67755ea2f31"
+      "digest": "sha256:fe68d38e0027dbf2efcfd2bf"
     },
     "14-compliance-mapping.md": {
-      "reviewedOn": "2026-12-05",
+      "reviewedOn": "2026-12-06",
       "watches": [
         "aimeat/src/services/compliance/derived.ts",
         "aimeat/src/tool-catalog/definitions/compliance.ts",
         "aimeat/src/services/compliance/ai-act-status.ts",
         "aimeat/src/services/config/strictness.ts"
       ],
-      "digest": "sha256:c9561086ca6919ed7ca12ee9"
+      "digest": "sha256:c56d7ed146f1015f128ee8af"
     },
     "15-operations-runbook.md": {
       "reviewedOn": "2026-12-03",
@@ -253,7 +253,7 @@
       "digest": "sha256:99a08baa2840444c88662167"
     },
     "18-scope-and-deployment-patterns.md": {
-      "reviewedOn": "2026-12-05",
+      "reviewedOn": "2026-12-06",
       "watches": [
         "aimeat/src/services/schedule/fire-claim.ts",
         "aimeat/src/services/once-only-step.ts",
@@ -281,7 +281,7 @@
         "aimeat/src/services/ephemeral-claims.ts",
         "aimeat/src/services/agent/stop-state.ts"
       ],
-      "digest": "sha256:f46a28fda62541fe372cb10f"
+      "digest": "sha256:6b361310a9aeb80dee47ce35"
     },
     "README.md": {
       "reviewedOn": "2026-11-04",
@@ -313,19 +313,19 @@
       "digest": "sha256:052ffef10b856ac2e2ed1e4b"
     },
     "templates/processing-record.md": {
-      "reviewedOn": "2026-11-22",
+      "reviewedOn": "2026-12-06",
       "watches": [
         "aimeat/src/services/compliance/derived.ts"
       ],
-      "digest": "sha256:4d5373155111175bddaf6caf"
+      "digest": "sha256:8a59b3283df6565af1cdf99c"
     },
     "templates/regulated-sector-addendum.md": {
-      "reviewedOn": "2026-12-05",
+      "reviewedOn": "2026-12-06",
       "watches": [
         "aimeat/src/services/docsign/statement.ts",
         "aimeat/src/services/agent/lifecycle-events.ts"
       ],
-      "digest": "sha256:45d5ffe2db975e51a2c8294b"
+      "digest": "sha256:f68e098afa0fbe250a33d782"
     },
     "templates/risk-assessment.md": {
       "reviewedOn": "2026-11-19",
@@ -365,8 +365,8 @@
       "aimeat/src/services/finance/finvoice-operator.ts": "5d927a2063834c51",
       "aimeat/src/services/finance/finvoice-operator-maventa.ts": "d8977accc131a1ef",
       "aimeat/src/services/company/company-einvoice-account.ts": "8919fc02348503b6",
-      "aimeat/src/services/company-verification/registers.ts": "8d9011845bdc5449",
-      "aimeat/src/services/mandate/check.ts": "5410a90ee4ba9e2f"
+      "aimeat/src/services/company-verification/registers.ts": "49482f68469add58",
+      "aimeat/src/services/mandate/check.ts": "aad53e18653e99cc"
     },
     "03-shared-responsibility.md": {
       "aimeat/src/config/posture.ts": "3d8a72310411e7ad",
@@ -375,7 +375,7 @@
     "04-identity-access.md": {
       "aimeat/src/services/external-login.ts": "1e3ea156832cdff3",
       "aimeat/src/services/oidc-providers.ts": "e784e39b32c1fe2a",
-      "aimeat/src/routes/scim.ts": "8c678e0eeb1a6a0a",
+      "aimeat/src/routes/scim.ts": "1c59c4908ef9b607",
       "aimeat/src/routes/saml-login.ts": "35f1a1c0dab26f1c",
       "aimeat/src/config/types-account-security.ts": "577b48a556a88e50",
       "aimeat/src/routes/setup.ts": "8b179b64ab0d188c",
@@ -408,9 +408,9 @@
       "aimeat/src/services/sso/ema/trust.ts": "0b7e5ac9780d7948",
       "aimeat/src/services/config/schema-enterprise-managed-auth.ts": "c5c2b22e42aead36",
       "aimeat/src/mcp/oauth-jwt-bearer.ts": "5cf3bdcbcda57c4e",
-      "aimeat/src/routes/scim/scim-agents.ts": "ad0a994e54a8829d",
-      "aimeat/src/services/sso/scim-agents.ts": "de23e90a370ba237",
-      "aimeat/src/services/agent/stop-all.ts": "eab63fb14f05a83d"
+      "aimeat/src/routes/scim/scim-agents.ts": "76da6b3a4b952b21",
+      "aimeat/src/services/sso/scim-agents.ts": "2f807974bdb00125",
+      "aimeat/src/services/agent/stop-all.ts": "8745eabfe0425638"
     },
     "05-data-protection.md": {
       "aimeat/src/services/classification/defaults.ts": "851cf51b1f331380",
@@ -422,9 +422,9 @@
       "aimeat/src/services/content/risk-store.ts": "252b4fec38df8c15",
       "aimeat/src/services/content/risk-keys.ts": "2119fb0b93e600bb",
       "aimeat/src/services/content/risk-erasure.ts": "3f43dfe241bd2f3f",
-      "aimeat/src/services/workspace/place-held.ts": "0cf0aecc85996f5b",
+      "aimeat/src/services/workspace/place-held.ts": "8b85a64a74b85086",
       "aimeat/src/storage/erased-account-records.ts": "c6c648ea7ce9bd75",
-      "aimeat/src/services/privacy-proof/proof.ts": "573eb3237b31a089"
+      "aimeat/src/services/privacy-proof/proof.ts": "8b640f22f2db47ae"
     },
     "06-ai-and-models.md": {
       "aimeat/src/services/ai/adapters/audio.ts": "254929d4cb5beacc",
@@ -438,7 +438,7 @@
       "aimeat/src/services/ai/openrouter-region.ts": "35855149762a3935",
       "aimeat/src/services/ai/node-model-rules.ts": "270cb40ab665ef61",
       "aimeat/src/services/ai/call-plan.ts": "8e84df0adb931db8",
-      "aimeat/src/services/privacy-proof/facts.ts": "fe62a8d1e837ebb3"
+      "aimeat/src/services/privacy-proof/facts.ts": "720159ea67cb7647"
     },
     "07-security.md": {
       "aimeat/src/config/posture.ts": "3d8a72310411e7ad",
@@ -476,7 +476,7 @@
       "aimeat/src/services/node-admin/siem-export.ts": "676f0dee8355dbad",
       "aimeat/src/services/node-admin/teams-view.ts": "54307d42939f63cb",
       "aimeat/src/services/hooks.ts": "aaec9808b811243b",
-      "aimeat/src/services/agent/lifecycle-events.ts": "c464cb80d46d7b8f",
+      "aimeat/src/services/agent/lifecycle-events.ts": "09a770dbc339a750",
       "aimeat/src/services/agent/stop-report.ts": "1bd6774421a8e538"
     },
     "11-backup-recovery.md": {
@@ -493,7 +493,7 @@
     },
     "13-apps-agents-endpoints.md": {
       "aimeat/src/cli/connect/command-trust.ts": "7efcc9beee90a0ce",
-      "aimeat/src/routes/connect-install.ts": "e1160efcfd45a9ee",
+      "aimeat/src/routes/connect-install.ts": "88e57c7803086b1b",
       "aimeat/src/services/mcp-client/personal-sign-in.ts": "fd79749d63cbfc91",
       "aimeat/src/services/mcp-client/capability-consent.ts": "4dd52ae7253d0974",
       "aimeat/src/services/mcp-client/capability-use-setting.ts": "5422586b25382fec",
@@ -507,11 +507,11 @@
       "aimeat/src/static/app-sw-offline.js": "a2d64d1dd7bfa006",
       "aimeat/src/static/sdk-libs/auth/last-identity.js": "5bf2640a302bc906",
       "aimeat/src/static/sdk-libs/offline/store.js": "ba14118fe69ad407",
-      "aimeat/src/routes/agents/mandates.ts": "1decf8605342e5da",
+      "aimeat/src/routes/agents/mandates.ts": "5fb45999b1cf0d0c",
       "aimeat/src/services/ai-tools-inventory/approved-clients.ts": "eadd0447ff1cf727"
     },
     "14-compliance-mapping.md": {
-      "aimeat/src/services/compliance/derived.ts": "39f4d91c7190bd9b",
+      "aimeat/src/services/compliance/derived.ts": "b2261b8fc8f64c39",
       "aimeat/src/tool-catalog/definitions/compliance.ts": "3006beb3537b2371",
       "aimeat/src/services/compliance/ai-act-status.ts": "f312dbc57d7c33e2",
       "aimeat/src/services/config/strictness.ts": "6e3518f9a2629778"
@@ -547,11 +547,11 @@
       "aimeat/src/data/classification-packs.ts": "867f50da2922eb61"
     },
     "templates/processing-record.md": {
-      "aimeat/src/services/compliance/derived.ts": "39f4d91c7190bd9b"
+      "aimeat/src/services/compliance/derived.ts": "b2261b8fc8f64c39"
     },
     "templates/regulated-sector-addendum.md": {
       "aimeat/src/services/docsign/statement.ts": "6ac1eb557a09e6fc",
-      "aimeat/src/services/agent/lifecycle-events.ts": "c464cb80d46d7b8f"
+      "aimeat/src/services/agent/lifecycle-events.ts": "09a770dbc339a750"
     },
     "templates/risk-assessment.md": {
       "docs/security/threat-model.md": "10cf3cf1952417f9"
@@ -570,7 +570,7 @@
       "aimeat/src/config/private-host.ts": "a29cc0391a3a29f0",
       "docs/operations/federation.md": "20a4413865f94c1e",
       "docs/coding-guidelines/environment-configs.md": "15c681d86fd6391b",
-      "aimeat/security/process-local-baseline.json": "93456103280c7fb5",
+      "aimeat/security/process-local-baseline.json": "f023a22e1e51811a",
       "aimeat/src/storage/providers/postgres-kysely/migrate.ts": "a781a101482401fe",
       "aimeat/src/services/maintenance-cache.ts": "404838b62fc539a8",
       "aimeat/src/server-bootstrap/drain.ts": "742832ec688b9b52",

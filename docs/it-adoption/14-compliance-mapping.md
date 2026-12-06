@@ -1,6 +1,6 @@
 # 14 Compliance mapping
 
-> Checked against AIMEAT node 4.5.0 (commit 25922255d) on 2026-12-05. Maintained with the code: see the README for how.
+> Checked against AIMEAT node 4.5.0 (commit fb4f76e5e) on 2026-12-06. Maintained with the code: see the README for how.
 
 This page is for the DPO, the compliance officer and the auditor. It maps GDPR, the EU AI Act, ISO/IEC 27001:2022 Annex A and NIS2 Article 21 to what the AIMEAT node does, and says what stays with the organisation. AIMEAT is not certified, and the repository holds no external audit or attestation. "Yes" below means the node has the mechanism; it never means the organisation is compliant by running it. The node's own compliance features say the same: every risk or framework verdict is served with a not-legal-advice note (`aimeat/src/data/compliance-questionnaire.ts`).
 
@@ -127,7 +127,7 @@ Directive (EU) 2022/2555, Article 21(2) ([EUR-Lex](https://eur-lex.europa.eu/eli
 - The node makes no backups, so ISO 8.13 and NIS2 21(2)(c) are entirely the organisation's.
 - Multi-factor authentication on the node itself is mandatory only once `AIMEAT_TWO_STEP_REQUIRED` is set; the default is `off`. On an IdP sign-in the node relies on the IdP's MFA and does not check it (`aimeat/src/services/sign-in-policy.ts`).
 - Memory records, workspace content, messages and files are not encrypted at rest by the node.
-- The processors list the node derives names the node's own AI providers (one per OpenRouter region), people's own OpenRouter keys, the SMTP host and the hosting provider; it does not name the decision provider (System 1) or an outside file store, which the operator adds by hand (`aimeat/src/services/compliance/derived.ts`).
+- The processors list the node derives names the node's own AI providers (one per OpenRouter region), people's own OpenRouter keys, the SMTP host and the hosting provider; it does not name the decision provider (System 1) or an outside file store, which the operator adds by hand (`aimeat/src/services/compliance/derived.ts`). A privacy proof names the hosting as this list states it, with the operator's own changes to the hosting row (`nodeHosting`), so a proof and the records of processing name the same place.
 
 ## Open questions
 

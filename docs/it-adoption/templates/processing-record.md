@@ -1,6 +1,6 @@
 # Template: record of processing activities (GDPR Article 30)
 
-> Checked against AIMEAT node 4.3.1 (commit 6ad8b6759) on 2026-11-22. Maintained with the code: see the README for how.
+> Checked against AIMEAT node 4.5.0 (commit fb4f76e5e) on 2026-12-06. Maintained with the code: see the README for how.
 
 ## How to use
 
@@ -98,7 +98,7 @@ The node lists as processors the AI providers whose prompts leave the server, th
 | Other model providers | Prompts and answers on providers the operator configured | One processor per provider, with its host | [ORGANIZATION] *Name, country, agreement, basis.* `AIMEAT_AI_PROVIDERS` |
 | Local models | Nothing leaves the server when the model is at a loopback address; an operator provider at an internal origin listed in `AIMEAT_AI_PROVIDER_EGRESS` also counts as local, although data crosses the network to it | Not listed: a provider the node counts as local is not a processor (`aimeat/src/services/ai/providers.ts`) | [ORGANIZATION] *Name any internal model host as a recipient yourself.* |
 | Email provider | Recipient addresses and message content of mail the node sends | Processor `email-smtp` when `AIMEAT_SMTP_HOST` is set | [ORGANIZATION] *Provider, country, agreement.* |
-| Hosting provider | Everything on the server | Processor `hosting` when `AIMEAT_OPERATOR_HOSTING_NAME` is set, with `AIMEAT_OPERATOR_HOSTING_LOCATION` as country | [ORGANIZATION] *Agreement reference.* |
+| Hosting provider | Everything on the server | Processor `hosting` when `AIMEAT_OPERATOR_HOSTING_NAME` is set, with `AIMEAT_OPERATOR_HOSTING_LOCATION` as country; what you write on this row is also the hosting a person's privacy proof names | [ORGANIZATION] *Agreement reference.* |
 | Federation peers | Only with federation on, and only what a person shares and its label allows | Not a processor and not recorded as a transfer: a copy for another node is stopped only when its label may not leave the organism; content without such a label, which is all content while classification is off, goes to peers unrecorded (`aimeat/src/services/compliance/processing.ts`, limit `federation-peers-not-processors`) | [ORGANIZATION] *Whether you federate; if so, each peer's operator and the agreement with it.* [Federation](../../operations/federation.md) |
 | Payment providers | Payment data, when a seller on the node takes payments | Not drafted: each seller uses their own Stripe account and keys; the node needs no Stripe setting of its own ([bookkeeping](../../operations/bookkeeping.md)) | [ORGANIZATION] *Whether selling is allowed on your node.* |
 | Outside mail accounts a person connects | Mail the person's agent reads or sends | Not drafted | [ORGANIZATION] *Whether staff may connect them.* [Connecting an outside account](../../connecting-an-outside-account.md) |

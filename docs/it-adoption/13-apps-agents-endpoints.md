@@ -1,6 +1,6 @@
 # 13 Apps, agents and endpoints
 
-> Checked against AIMEAT node 4.5.0 (commit 25922255d) on 2026-12-05. Maintained with the code: see the README for how.
+> Checked against AIMEAT node 4.5.0 (commit fb4f76e5e) on 2026-12-06. Maintained with the code: see the README for how.
 
 This page covers the code that runs on behalf of people: apps published on the node, extensions and packages installed into it, the connector on a person's own computer, AI chats that connect over MCP, outside MCP servers the node calls, and the `aimeat-crewai` agent runtime. It is for the security officer and the workstation and network owners. Each section says what runs where, who approves it, and how to remove it.
 
@@ -232,7 +232,7 @@ Every call to an attached server, from an MCP tool, the REST route, a capability
 
 A mandate is a statement the node signs that one agent acts in the name of a person or a company, for a stated purpose, with named permissions, an optional limit and an end date (`aimeat/src/services/mandate/`, MCP `aimeat_mandate`).
 
-- **Who makes it.** An agent with `agent:write` prepares one; it is not in force until the account holder signs it in person (`POST /v1/mandates/{id}/sign`). The node signs it with its Ed25519 and ML-DSA-65 keys as a record no person or agent can change.
+- **Who makes it.** An agent with `agent:write` prepares one; it is not in force until the account holder signs it in person (`POST /v1/mandates/{id}/sign`). The node signs it with its Ed25519 and ML-DSA-65 keys as a record no person or agent can change. Each mandate route that takes a body checks its form first: a missing agent, purpose or end date, a purpose shorter than 3 or longer than 500 characters, or more than 30 permission words answers 400 `VALIDATION_ERROR` (`aimeat/src/routes/agents/mandates.ts`).
 - **The public check.** `GET /v1/mandates/{id}` answers anyone, with no sign-in: whether the signature is genuine, and the standing now (in force, withdrawn, expired, narrowed when the agent no longer holds a permission the mandate names, or agent removed). An anonymous read writes nothing. A withdrawal (`agent:write`) is read from the next check on.
 - **Showing it.** Only the agent the mandate names shows it: in a message it sends, in the `_meta` of a call to an attached MCP server (`io.aimeat/mandate`), or as an address for one counterparty (`present`, `messages:send`) that says to which audience and when it was shown.
 - **Checking another node's mandate.** An agent with `agent:read` checks a mandate it was shown; the node reads the other node's check address and its published keys through the outbound guard ([02 Architecture](02-architecture.md)) and keeps the result in the account's mandate book.

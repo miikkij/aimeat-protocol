@@ -29,6 +29,8 @@
  * @structure BOOKKEEPING_SKILL_ENTRY
  * @usage import { BOOKKEEPING_SKILL_ENTRY } from './builtin-skills.bookkeeping.js';
  * @version-history
+ *   2026-12-06 — The finance settings also hold the payment reminder choices (one record, GET and PUT
+ *     /v1/finance/settings); the P&L counts income and expenses without VAT.
  *   2026-12-06 — A send by an agent goes out at once unless the person chose to approve each send
  *     (send_waits_for_owner, off by default); the setting was agent_may_send, which held every send.
  *   2026-12-06 — A send by an agent waits for the owner (waiting_for_owner, GET /v1/finance/settings), mailing an
@@ -156,8 +158,9 @@ All of this is \`aimeat_finance_invoice\`; the action is named at each step.
    for. Then the answer has \`waiting_for_owner\` (over REST, 202 with \`sent: false\`), nothing was
    sent and the invoice stays a draft. The person was told; say that it waits for them on the Profit &
    loss page under Invoices (\`/v1/profile?tab=pnl#pnl-invoices\`), where they send or decline it.
-   \`GET /v1/finance/settings\` says whether a send waits (\`send_waits_for_owner\`), and only the
-   person, signed in themselves, changes it.
+   \`GET /v1/finance/settings\` says whether a send waits (\`send_waits_for_owner\`) and holds the
+   payment reminder choices (\`reminders_propose\`, \`reminders_after_days\`, \`reminders_auto_send\`);
+   only the person, signed in themselves, changes them.
 5. **Paid:** action \`mark_paid\` (optionally \`paid_at\`). It books the income voucher, and a second
    call changes nothing. When the person takes payment with their own Stripe account and the payment
    includes the invoice's reference, the node marks it paid by itself.
@@ -204,7 +207,8 @@ file's key.
 
 - \`aimeat_finance_report\` report \`vat\` with \`from\` and \`to\` as months (YYYY-MM): VAT for the
   period, by code, and the VAT payable.
-- \`aimeat_finance_report\` report \`pnl\`: profit and loss for the period. The person sees it on the
+- \`aimeat_finance_report\` report \`pnl\`: profit and loss for the period, with income and expenses counted
+  without VAT (the VAT is in the VAT report). The person sees it on the
   profile's P&L tab (\`/v1/profile?tab=pnl\`).
 - Both take \`company_id\` for one company's books. Amounts are euro cents: say them in euros.
 - Exports (REST only): \`GET /v1/finance/export/vouchers.csv\`, \`/export/invoices.csv\` and \`/export/finvoice.zip\`.

@@ -2,7 +2,7 @@
   "about": "When each skill (node:, project:) and each subagent (agent:, .claude/agents) was last read against the code it describes, and which files that code is. pnpm check:skill-reviews fails when a watched file changes after the review, so whoever changed the code re-reads the skill. Re-stamp after reading with: pnpm check:skill-reviews --record <name>. Reasoning: aimeat/scripts/check-skill-reviews.ts.",
   "skills": {
     "node:aimeat-handover": {
-      "reviewedOn": "2026-12-05",
+      "reviewedOn": "2026-12-06",
       "watches": [
         "aimeat/src/services/handover/contract.ts",
         "aimeat/src/services/handover/topics.ts",
@@ -10,7 +10,7 @@
         "aimeat/src/routes/handover/handover.ts",
         "aimeat/src/tool-catalog/definitions/help.ts"
       ],
-      "digest": "sha256:427a6e45ffe1924f5456e4bf"
+      "digest": "sha256:2ac81b0a592146eca53fc97f"
     },
     "node:aimeat-package-fill": {
       "reviewedOn": "2026-12-06",
@@ -44,7 +44,7 @@
         "aimeat/src/services/docsign/email-link.ts",
         "aimeat/src/routes/docsign/docsign-link.ts"
       ],
-      "digest": "sha256:50ba76fafd4c46fabe19244b"
+      "digest": "sha256:db59e9a0473cee11154e5c41"
     },
     "node:balancing-test": {
       "reviewedOn": "2026-11-22",
@@ -579,7 +579,7 @@
         "aimeat/src/services/finance/fiscal-years.ts",
         "aimeat/src/routes/odata.ts"
       ],
-      "digest": "sha256:2e7bb1e0797dc1f8c2773f64",
+      "digest": "sha256:3fb72c1c7e4ac7acbf1959d3",
       "note": "The skill says bookkeeping has no MCP tool; a finance tool family means this skill is rewritten."
     },
     "node:aimeat-ai-capabilities": {
@@ -1067,7 +1067,7 @@
       "aimeat/src/services/workflow/engine-readiness.ts": "231c38255f7158b8"
     },
     "node:aimeat-bookkeeping": {
-      "aimeat/src/routes/finance.ts": "46144721c5b7fcdd",
+      "aimeat/src/routes/finance.ts": "6992ed88852f7cba",
       "aimeat/src/routes/finance-ledger.ts": "6154a1852b8ee9c9",
       "aimeat/src/services/finance/invoice-service.ts": "43d974277bcaa655",
       "aimeat/src/services/finance/fiscal-years.ts": "5e6ee26e0883809b",
@@ -1210,7 +1210,7 @@
       "aimeat/src/services/handover/contract.ts": "a5c6b45b824a2171",
       "aimeat/src/services/handover/topics.ts": "d72a486c6ace5595",
       "aimeat/src/services/handover/place.ts": "977445876d2e1f5b",
-      "aimeat/src/routes/handover/handover.ts": "aa2c05b6aaa2a393",
+      "aimeat/src/routes/handover/handover.ts": "7afa58627ba20a8f",
       "aimeat/src/tool-catalog/definitions/help.ts": "4e00c257a8ff735c"
     },
     "node:aimeat-package-fill": {
@@ -1233,7 +1233,7 @@
       "aimeat/src/services/quotes/quote-service.ts": "53582a5b6682a8b9",
       "aimeat/src/services/payment-reminders/reminders.ts": "354e2c9d6ff49510",
       "aimeat/src/services/docsign/email-link.ts": "da07d7847d28dcb9",
-      "aimeat/src/routes/docsign/docsign-link.ts": "b2f85e2a75f67748"
+      "aimeat/src/routes/docsign/docsign-link.ts": "8a138abaad4be59b"
     }
   }
 }
