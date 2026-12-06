@@ -519,7 +519,7 @@
       "digest": "sha256:3320478516ea39bda9c19a00"
     },
     "node:aimeat-agent-capability": {
-      "reviewedOn": "2026-12-05",
+      "reviewedOn": "2026-12-06",
       "watches": [
         "aimeat/src/models/app-tool-schemas.ts",
         "aimeat/src/commerce/app-tool-catalog.ts",
@@ -529,7 +529,7 @@
         "aimeat/src/services/refinery/pipeline.ts",
         "aimeat/src/routes/outbound.ts"
       ],
-      "digest": "sha256:9fa8bdd205218f3fb0ef2310"
+      "digest": "sha256:b26f4b79bb8d772852f47c52"
     },
     "node:aimeat-data-ownership": {
       "reviewedOn": "2026-12-06",
@@ -543,7 +543,7 @@
         "aimeat/src/services/archive.ts",
         "aimeat/src/mcp/organisms.ts"
       ],
-      "digest": "sha256:423f1ae4beef559f9975c5e3",
+      "digest": "sha256:621e7c3fb3f98e7610f6f4b4",
       "note": "aimeat/src/mcp/organisms.ts because the skill says leaving through aimeat_organism_leave leaves the agents and roles behind; re-read when that changes."
     },
     "node:aimeat-mcp-servers": {
@@ -1043,7 +1043,7 @@
     "node:aimeat-data-ownership": {
       "aimeat/src/routes/memory/bulk.ts": "1db3884246d6a33e",
       "aimeat/src/routes/memory/key.ts": "bf3cfef1d609da32",
-      "aimeat/src/services/memory/bin.ts": "9806d39c534392a4",
+      "aimeat/src/services/memory/bin.ts": "dc34e5264bd9a63a",
       "aimeat/src/routes/memory-hands.ts": "f1a6339a62d0a7d3",
       "aimeat/src/routes/owners/export.ts": "d696d107f043c4e5",
       "aimeat/src/services/owner/erasure.ts": "f1fb41335c8c21b9",
@@ -1078,7 +1078,7 @@
       "aimeat/src/commerce/app-tool-catalog.ts": "997e99370b2cfc6c",
       "aimeat/src/services/extension/ctx-contract.ts": "6973701eb530399c",
       "aimeat/src/services/connect-tunnel/push.ts": "6e1c8d3649fc33da",
-      "aimeat/src/services/workspace-rows/row-service.ts": "1baad6b908aaf738",
+      "aimeat/src/services/workspace-rows/row-service.ts": "11acaf16f9b1a69c",
       "aimeat/src/services/refinery/pipeline.ts": "b91d4de89456baf3",
       "aimeat/src/routes/outbound.ts": "bdb77e334bc4bd61"
     },
