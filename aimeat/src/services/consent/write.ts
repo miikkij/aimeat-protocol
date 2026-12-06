@@ -420,6 +420,9 @@ export async function grantConsent(
         ...callerMeta,
         ...(caller.collectionMethod ? { [COLLECTION_METHOD_KEY]: caller.collectionMethod } : {}),
         ...(wsRole.wsRole ? { [WS_ROLE_KEY]: wsRole.wsRole } : {}),
+        // A role filed under the organism names its giver, as the workspace-access grant does: the
+        // members list shows it, and a non-member's access lasts while the giver is a member.
+        ...(wsRole.fileUnder ? { grantedBy: localAccountName(caller.ownerGaii) } : {}),
     };
     const metadata = input.metadata || Object.keys(stamped).length ? stamped : undefined;
     const consent = await storage.createConsent({

@@ -20,6 +20,12 @@
  *   });
  *   if (!r.allowed) { res.status(403)...; return; }
  * @version-history
+ *   v1.9.2 -- 2026-12-06 -- Both workspace read gates read a grant where it is filed (grantOwnerOf): under
+ *     the organism when it holds the workspace, also when the creator's own manifest copy counts.
+ *   v1.9.1 -- 2026-12-06 -- canReadWorkspaceRecords keeps the ruling of 2026-10-25 for a workspace the
+ *     organism holds: a non-member's grant counts only while the giver it names (`grantedBy`) is an
+ *     active member (placeGrantIssuerActive). The organism's holding had kept a departed member's
+ *     grant to an outsider in force.
  *   v1.9.0 -- 2026-12-05 -- The workspace read gates admit the account the registry names as the
  *     creator of a workspace the organism holds itself (readsAsWorkspaceCreator), and such a
  *     workspace's grants need no issuing member (services/organism/own-namespace.ts).
@@ -68,7 +74,7 @@ import { isKeyShared } from './group-shares.js';
 import { parseGaiiLoose, localAccountOf, currentNodeId, isGEAI, localAccountName } from '../utils/gaii.js';
 import { ecoMayReadKey } from './ecosystem/access.js';
 import { readWorkspaceMetaRecord } from './workspace/meta.js';
-import { readsAsWorkspaceCreator } from './workspace/meta-read.js';
+import { readsAsWorkspaceCreator, findWorkspaceRegistration } from './workspace/meta-read.js';
 import { isOrganismNamespace } from './organism/own-namespace.js';
 import { agentBarred } from './organism/agent-access.js';
 import { isOrganismVisibilityWord } from '../utils/visibility-words.js';
@@ -342,7 +348,7 @@ export async function decideWorkspaceRead(
     allowed = true;
   } else {
     const decision = await authorizeRead(storage, config, {
-      ownerGaii: manRec.ownerGaii, accessorGaii: callerGaii, resourceKey: manRec.key,
+      ownerGaii: await grantOwnerOf(storage, organism.id, ws, manRec), accessorGaii: callerGaii, resourceKey: manRec.key,
       visibility: manRec.visibility, groupId: manRec.groupId, action: 'read',
     });
     allowed = decision.allowed;
@@ -354,6 +360,42 @@ export async function decideWorkspaceRead(
   // owner-selected read scope actually bites (and the tunnel record-push honours it identically).
   if (allowed && callerSub && isGEAI(callerSub)) allowed = await ecoMayReadKey(storage, callerSub, manKey);
   return { member: true, manager, canRead: allowed, manRec };
+}
+
+/**
+ * Whose consents decide a grant on this workspace: the holder of its registry entry when the organism
+ * holds it (the grants are filed there, workspace/roles.ts grantHolder), else the owner of the manifest
+ * copy that counts. The two differ when the creator of a workspace the organism holds wrote a manifest
+ * copy of their own (the page's setup does): the copy counts for the shape, and the grants are still
+ * the organism's.
+ */
+export async function grantOwnerOf(storage: Storage, orgId: string, ws: string | null, manRec: MemoryRecord): Promise<string> {
+  if (ws === null || isOrganismNamespace(manRec.ownerGaii, orgId)) return manRec.ownerGaii;
+  const reg = await findWorkspaceRegistration(storage, orgId, ws);
+  return reg && isOrganismNamespace(reg.record.ownerGaii, orgId) ? reg.record.ownerGaii : manRec.ownerGaii;
+}
+
+/**
+ * Whether a non-member's role grant on a workspace the organism holds was given by an account that is
+ * an active member now: an active consent under the organism's namespace, on this one workspace, to
+ * the caller's account, whose `grantedBy` (the bare account name the grant routes record) names an
+ * active member. A departure rewrites `grantedBy` to a former-member mark (workspace/place-held.ts),
+ * so the departed member's grants stop opening the workspace to anyone outside the organism.
+ */
+async function placeGrantIssuerActive(
+  storage: Storage, config: AimeatConfig, orgId: string, ws: string, holder: string, callerOwner: string | undefined,
+): Promise<boolean> {
+  if (!callerOwner) return false;
+  const pattern = `organism.${orgId}.w.${ws}.**`;
+  const recipient = `ghii:${localAccountName(callerOwner)}@${config.nodeId}`;
+  for (const c of await storage.listConsents(holder, { status: 'active' })) {
+    if (c.dataPattern !== pattern || c.recipient !== recipient) continue;
+    const giver = (c.metadata as { grantedBy?: unknown } | undefined)?.grantedBy;
+    if (typeof giver !== 'string' || !giver) continue;
+    const m = await storage.getMembership(orgId, giver);
+    if (m && m.status === 'active') return true;
+  }
+  return false;
 }
 
 /**
@@ -382,16 +424,20 @@ export async function canReadWorkspaceRecords(
   const manRec = await readWorkspaceMetaRecord(storage, organism.id, ws, 'meta.manifest', config.nodeId);
   // The manifest's own owner is its creator, who reads only as an active member (above).
   if (!manRec || await readsAsWorkspaceCreator(storage, organism.id, manRec, callerGaii)) return false;
-  // A grant opens these routes to a non-member only while the account that issued it, the owner of
-  // the manifest copy that counts, is an active member: a creator removed or banned from the
-  // organism no longer lets anyone in (ruled by the developer on 2026-10-25). A workspace the
-  // organism holds itself has no such account: its grants are the organism's and stay in force.
-  if (!isOrganismNamespace(manRec.ownerGaii, organism.id)) {
+  // A grant opens these routes to a non-member only while the account that issued it is an active
+  // member: a creator removed or banned from the organism no longer lets anyone in (ruled by the
+  // developer on 2026-10-25). The issuer is the owner of the manifest copy that counts, or, for a
+  // workspace the organism holds itself, the giver its grants name (`grantedBy`); the organism holding
+  // a departed member's grants keeps the members' roles, never an outsider's way in.
+  const holder = await grantOwnerOf(storage, organism.id, ws, manRec);
+  if (isOrganismNamespace(holder, organism.id)) {
+    if (!(await placeGrantIssuerActive(storage, config, organism.id, ws, holder, callerOwner))) return false;
+  } else {
     const issuer = await storage.getMembership(organism.id, localAccountName(manRec.ownerGaii));
     if (!issuer || issuer.status !== 'active') return false;
   }
   const decision = await authorizeRead(storage, config, {
-    ownerGaii: manRec.ownerGaii, accessorGaii: callerGaii, resourceKey: manRec.key,
+    ownerGaii: holder, accessorGaii: callerGaii, resourceKey: manRec.key,
     visibility: manRec.visibility, groupId: manRec.groupId, action: 'read',
   });
   if (!decision.allowed) return false;

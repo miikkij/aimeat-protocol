@@ -11,6 +11,8 @@
  * @structure createOrganismGate(config, storage) · OrganismGate · BatchPublishItemResult
  * @usage const H = createOrganismGate(config, storage); await H.writeDecision(organismId, by, summary, refs);
  * @version-history
+ *   2026-12-06 — canReadWsManifest reads a grant where it is filed (access-guard.ts grantOwnerOf): under
+ *     the organism when it holds the workspace, also when the creator's own manifest copy counts.
  *   2026-12-06 — reopenRefusal counts the bare key as a published state and reads what
  *     revertRecordToDraft reads (record-helpers.ts reopenRefusalOf), so a record stored only under its
  *     bare key can be reopened (wish-a-reopen-falls-back-to-the-bare-key-when-a-record-has-no-lat).
@@ -134,7 +136,7 @@ import { scopeRecordFilesToWorkspace } from '../record-files.js';
 import { isGEAI, localAccountName } from '../../utils/gaii.js';
 import { readsAsWorkspaceCreator } from '../workspace/meta-read.js';
 import { isNodeAccount } from '../audience.js';
-import { authorizeRead } from '../access-guard.js';
+import { authorizeRead, grantOwnerOf } from '../access-guard.js';
 import { ecoMayReadKey } from '../ecosystem/access.js';
 import { validateMemoryWrite, validateValueAgainstSchema, effectiveSchemaOf, explainStrictClose } from '../schema-validator.js';
 import { validateArchiveTarget } from './archive-op.js';
@@ -637,10 +639,13 @@ export function createOrganismGate(config: AimeatConfig, storage: Storage) {
     if (!man) return false;
     let allowed: boolean;
     const orgOfKey = /^organism\.([^.]+)\./.exec(manKey)?.[1] ?? '';
+    const wsOfKey = /^organism\.[^.]+\.w\.([^.]+)\./.exec(manKey)?.[1] ?? null;
     if (await readsAsWorkspaceCreator(storage, orgOfKey, man, callerGaii)) {
       allowed = true;
     } else {
-      const d = await authorizeRead(storage, config, { ownerGaii: man.ownerGaii, accessorGaii: callerGaii, resourceKey: man.key, visibility: man.visibility, groupId: man.groupId, action: 'read' });
+      // A grant is read where it is filed: under the organism when it holds the workspace (grantOwnerOf).
+      const owner = await grantOwnerOf(storage, orgOfKey, wsOfKey, man);
+      const d = await authorizeRead(storage, config, { ownerGaii: owner, accessorGaii: callerGaii, resourceKey: man.key, visibility: man.visibility, groupId: man.groupId, action: 'read' });
       allowed = d.allowed;
     }
     if (allowed && isGEAI(callerGaii)) allowed = await ecoMayReadKey(storage, callerGaii, manKey);
