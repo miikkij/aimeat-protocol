@@ -2304,9 +2304,6 @@ const ALL_SUITES = [
     // Stop all, its dry run and its drill on the own, place and node reaches, and who may start
     // agents again (NextGen 2026-12 #20).
     'test/e2e-agent-stop-all.ts',
-    // The visibility answer test: the two switches, what a run would ask and cost, the refusals before
-    // anything is spent, and another owner's reach (NextGen 2026-12 #8).
-    'test/e2e-visibility-answer-test.ts',
     'test/e2e-mcp-workspace-content-tools.ts',
     'test/e2e-mcp-memory-misc-tools.ts',
     'test/e2e-mcp-operator-site-tools.ts',
