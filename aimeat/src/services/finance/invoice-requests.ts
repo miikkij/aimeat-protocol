@@ -26,6 +26,8 @@
  *   readInvoice · sendInvoice · payInvoice · deliverInvoice · refreshInvoiceDelivery · invoiceSummary
  * @usage const { invoice, delivery } = await draftInvoice({ config, storage }, ownerGhii, parsed.data, { contacts });
  * @version-history
+ *   v1.1.3 — 2026-12-06 — The list's `company` of a company with no organism gives the invoices it sent as
+ *     itself (company-scope.ts resolveInvoiceCompanyScope), not none.
  *   v1.1.2 — 2026-12-06 — An agent's send waits only when the owner chose to approve each send
  *     (sendWaitsForOwner, off by default); by default it goes out at once, as before the setting.
  *   v1.1.1 — 2026-12-05 — resolveSeller and resolveBuyer are exported: a quote resolves its parties as an
@@ -50,7 +52,7 @@ import {
 } from './invoice-service.js';
 import { finvoiceBlockerFor, submitInvoice, refreshDeliveryStatus } from './finvoice-operator.js';
 import { readFinanceSettings, fileSendRequest, clearSendRequest, listSendRequests, type SendRequest } from './send-approval.js';
-import { resolveCompanyScope } from './company-scope.js';
+import { resolveInvoiceCompanyScope } from './company-scope.js';
 import { findBuyers } from './buyer-lookup.js';
 
 export interface FinanceDeps { config: AimeatConfig; storage: Storage }
@@ -356,7 +358,7 @@ export async function listInvoicePage(storage: Storage, ownerGhii: string, query
   const status = (STATUSES as readonly string[]).includes(query.status as string) ? query.status as InvoiceStatus : undefined;
   const type = (['invoice', 'credit_note'] as const).find((t) => t === query.type);
   const q = {
-    ownerGhii, organismId: await resolveCompanyScope(storage, ownerGhii, query.company),
+    ownerGhii, ...(await resolveInvoiceCompanyScope(storage, ownerGhii, query.company)),
     status, type, from: text(query.from), to: text(query.to),
   };
   const [rows, total] = await Promise.all([

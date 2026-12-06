@@ -16,6 +16,7 @@
  * @structure financeMethods — invoices · vouchers · vat codes · fiscal years · counters
  * @usage merged onto PostgresKyselyStorage.prototype in ../index.ts
  * @version-history
+ *   2026-12-06 — The invoice query narrows by the seller's business id or name.
  *   2026-12-05 — listInvoicesPastDue (node-wide, for the payment reminder job).
  *   2026-11-19 — FinanceVoucher.paymentMethod written and read; listVouchersByPaymentMethod and
  *     countVouchersWithPaymentMethod (node-wide, for the AML cash finding; migration 0133).
@@ -184,6 +185,8 @@ export const financeMethods: FinanceRepository & ThisType<PostgresKyselyStorage>
     }
     if (query.type) q = q.where('type', '=', query.type);
     if (query.buyerContactId) q = q.where(sql<boolean>`"buyer"->>'contactId' = ${query.buyerContactId}`);
+    if (query.sellerBusinessId) q = q.where(sql<boolean>`lower(trim("seller"->>'businessId')) = ${query.sellerBusinessId.trim().toLowerCase()}`);
+    if (query.sellerName) q = q.where(sql<boolean>`lower(trim("seller"->>'name')) = ${query.sellerName.trim().toLowerCase()}`);
     if (query.from) q = q.where('invoiceDate', '>=', query.from);
     if (query.to) q = q.where('invoiceDate', '<=', query.to);
     q = q.orderBy('createdAt', 'desc');
@@ -204,6 +207,8 @@ export const financeMethods: FinanceRepository & ThisType<PostgresKyselyStorage>
     }
     if (query.type) q = q.where('type', '=', query.type);
     if (query.buyerContactId) q = q.where(sql<boolean>`"buyer"->>'contactId' = ${query.buyerContactId}`);
+    if (query.sellerBusinessId) q = q.where(sql<boolean>`lower(trim("seller"->>'businessId')) = ${query.sellerBusinessId.trim().toLowerCase()}`);
+    if (query.sellerName) q = q.where(sql<boolean>`lower(trim("seller"->>'name')) = ${query.sellerName.trim().toLowerCase()}`);
     if (query.from) q = q.where('invoiceDate', '>=', query.from);
     if (query.to) q = q.where('invoiceDate', '<=', query.to);
     const r = await q.executeTakeFirst();

@@ -12,6 +12,7 @@
  * @structure financeMethods — invoices · vouchers · vat codes · fiscal years · counters
  * @usage merged onto SqliteStorage.prototype in ../index.ts
  * @version-history
+ *   2026-12-06 — The invoice query narrows by the seller's business id or name.
  *   2026-12-05 — listInvoicesPastDue (node-wide, for the payment reminder job).
  *   2026-11-19 — finance_vouchers.paymentMethod written and read; listVouchersByPaymentMethod and
  *     countVouchersWithPaymentMethod (node-wide, for the AML cash finding; migration 0133).
@@ -135,6 +136,8 @@ function invoiceWhere(query: InvoiceQuery): { sql: string; params: unknown[] } {
   }
   if (query.type) { clauses.push('type = ?'); params.push(query.type); }
   if (query.buyerContactId) { clauses.push(`json_extract(buyer, '$.contactId') = ?`); params.push(query.buyerContactId); }
+  if (query.sellerBusinessId) { clauses.push(`lower(trim(json_extract(seller, '$.businessId'))) = ?`); params.push(query.sellerBusinessId.trim().toLowerCase()); }
+  if (query.sellerName) { clauses.push(`lower(trim(json_extract(seller, '$.name'))) = ?`); params.push(query.sellerName.trim().toLowerCase()); }
   if (query.from) { clauses.push('invoiceDate >= ?'); params.push(query.from); }
   if (query.to) { clauses.push('invoiceDate <= ?'); params.push(query.to); }
   return { sql: clauses.join(' AND '), params };

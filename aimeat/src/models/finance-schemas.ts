@@ -29,6 +29,8 @@
  * @usage import type { InvoiceRecord, ... } from '../models/finance-schemas.js';
  *
  * @version-history
+ *   2026-12-06 — InvoiceQuery.sellerBusinessId and sellerName: the invoices a company with no organism
+ *     sent as itself.
  *   2026-12-05 — InvoiceParty.peppolId: the party's Peppol participant id (NextGen 2026-12 #5).
  *   2026-11-19 — VoucherRecord.paymentMethod (cash, card, transfer, other): the bookkeeping can tell a cash
  *     payment from others, which AMLR 2024/1624 art. 80 limits (migration 0133).
@@ -274,6 +276,10 @@ export interface InvoiceQuery {
   status?: InvoiceStatus | InvoiceStatus[];
   type?: InvoiceType;
   buyerContactId?: string;
+  /** The seller's business id, compared without case and surrounding spaces. */
+  sellerBusinessId?: string;
+  /** The seller's name, compared without case and surrounding spaces. */
+  sellerName?: string;
   /** invoiceDate >= from (ISO date). */
   from?: string;
   /** invoiceDate <= to (ISO date). */
