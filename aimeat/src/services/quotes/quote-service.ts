@@ -24,6 +24,7 @@
  *   deleteQuoteDraft · markQuoteSent · saveQuote · markQuoteAccepted · invoiceDraftFromQuote · quoteNumberOf
  * @usage const q = await createQuoteDraft(storage, ownerGhii, { title, seller, buyer, lines });
  * @version-history
+ *   v1.1.1 — 2026-12-06 — A new quote row no longer carries `sendRequest: null`.
  *   v1.1.0 — 2026-12-06 — A quote's waiting send is kept with the invoices' (services/finance/send-approval.ts),
  *     not on the row: the send and the delete of a draft clear it there.
  *   v1.0.0 — 2026-12-05 — Initial (NextGen 2026-12 #10, wish-tarjouksesta-maksuun-yhten-ketjuna).
@@ -114,7 +115,7 @@ export async function createQuoteDraft(storage: Storage, ownerGhii: string, inpu
     totalNetMinor: computed.totalNetMinor, totalVatMinor: computed.totalVatMinor,
     totalGrossMinor: computed.totalGrossMinor, vatBreakdown: computed.vatBreakdown,
     validDays, quoteDate: null, validUntil: null, paymentTermsDays,
-    sentAt: null, signRequestId: null, mailed: false, acceptance: null, invoiceId: null, sendRequest: null,
+    sentAt: null, signRequestId: null, mailed: false, acceptance: null, invoiceId: null,
     notes: input.notes ?? null, createdAt: now, updatedAt: now, version: 1,
   };
   await storage.createQuote(record);

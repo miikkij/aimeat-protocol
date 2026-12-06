@@ -96728,11 +96728,6 @@ paths:
                                   at: { type: string, format: date-time }
                                   requestId: { type: string }
                               invoiceId: { type: [string, 'null'] }
-                              sendRequest:
-                                type: [object, 'null']
-                                properties:
-                                  requestedBy: { type: string }
-                                  requestedAt: { type: string, format: date-time }
                               notes: { type: [string, 'null'] }
                               createdAt: { type: string, format: date-time }
                               updatedAt: { type: string, format: date-time }
@@ -96965,7 +96960,7 @@ paths:
                         type: object
                         required: [quote, invoice, waiting_for_owner, sent]
                         properties:
-                          quote: { type: object, description: 'The draft, with `sendRequest` set.' }
+                          quote: { type: object, description: 'The draft, unchanged: the send waits in `waiting_for_owner.request`.' }
                           invoice: { type: 'null' }
                           sent: { type: boolean, const: false }
                           waiting_for_owner:

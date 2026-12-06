@@ -15,10 +15,13 @@
  *   acceptance link, unchangeable. accepted: the customer accepted through the link; `acceptance`
  *   says which address and when, and `invoiceId` names the invoice draft made from it. expired:
  *   the valid-until date passed with no acceptance (applied on read, as an invoice's overdue is).
- * @structure QuoteStatus · QuoteAcceptance · QuoteSendRequest · QuoteRecord · QuoteQuery
+ *   A send that waits for the owner is not a field of the record: the one store of waiting sends
+ *   holds it (services/finance/send-approval.ts), and the quote answer reads it from there.
+ * @structure QuoteStatus · QuoteAcceptance · QuoteRecord · QuoteQuery
  * @usage import type { QuoteRecord } from '../models/quote-schemas.js';
  * @version-history
  *   v1.0.0 — 2026-12-05 — Initial (NextGen 2026-12 #10, wish-tarjouksesta-maksuun-yhten-ketjuna).
+ *   v1.0.1 — 2026-12-06 — `sendRequest` and QuoteSendRequest removed: nothing read or wrote them.
  */
 import type { InvoiceParty, InvoiceLine, VatBreakdownEntry } from './finance-schemas.js';
 
@@ -32,12 +35,6 @@ export interface QuoteAcceptance {
   at: string;
   /** The signing request that holds the sealed statement of the acceptance (services/docsign). */
   requestId: string;
-}
-
-/** A send an agent asked for that waits for the owner (the owner's setting, services/finance/send-approval.ts). */
-export interface QuoteSendRequest {
-  requestedBy: string;
-  requestedAt: string;
 }
 
 export interface QuoteRecord {
@@ -77,7 +74,6 @@ export interface QuoteRecord {
   acceptance: QuoteAcceptance | null;
   /** The invoice draft made from the accepted quote. */
   invoiceId: string | null;
-  sendRequest: QuoteSendRequest | null;
   notes: string | null;
   createdAt: string;
   updatedAt: string;
