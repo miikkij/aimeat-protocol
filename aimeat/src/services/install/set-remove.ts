@@ -24,6 +24,7 @@
  *   SetClearResult · clearSetExamples(deps, caller, setId)
  * @usage const out = await removeSetInstall({ storage, config }, caller, setId, { dryRun: true });
  * @version-history
+ *   v1.0.1 — 2026-12-06 — SetRemoveCaller.sub is the resolved principal (the route passes callerOf's).
  *   v1.0.0 — 2026-12-05 — Initial (NextGen 2026-12, feature 11).
  */
 import type { AimeatConfig } from '../../config.js';
@@ -47,7 +48,7 @@ import { logger } from '../../utils/logger.js';
 export interface SetRemoveCaller {
     owner: string;
     ownerGhii: string;
-    /** The principal: the owner's name for the owner in person, an agent's GAII for an agent. */
+    /** The principal (resolveIdentity): the owner's GHII for the owner in person, an agent's GAII for an agent. */
     sub: string;
     roles: string[];
     scopes: string[];

@@ -21,6 +21,7 @@
  *   import { packagesRouter } from '../routes/packages.js';
  *   app.use(packagesRouter(config, storage));
  * @version-history
+ *   2026-12-06 — GET /v1/packages/tab reads the caller's set installs by callerOf(), not req.auth.owner.
  *   2026-12-05 — GET /v1/packages/tab carries `sets` (the caller's own set installs as they stand) and
  *     `places` on a package whose install makes shared places and workspaces (services/install/set-view.ts).
  *   2026-12-04 — The export records the version it served a signed node (PackageServed), for the AIMEAT
@@ -189,7 +190,7 @@ export function packagesRouter(
       ...data,
       packages: { ...data.packages, packages: withPlaces(data.packages.packages) },
       available: { ...data.available, packages: withPlaces(data.available.packages) },
-      sets: await ownerSetInstalls({ storage, config }, req.auth!.owner as string),
+      sets: await ownerSetInstalls({ storage, config }, callerOf(req, config.nodeId, storage).owner),
       remote, checkout: { test_money: testMoneyHandlerActive(config) },
     }));
   });
