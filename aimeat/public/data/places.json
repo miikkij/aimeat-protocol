@@ -23,7 +23,10 @@
           { "id": "og-board", "num": "03.2", "labelKey": "organisms.tabBoard" },
           { "id": "og-history", "num": "03.3", "labelKey": "organisms.happened" },
           { "id": "og-map", "num": "03.4", "labelKey": "organisms.mapAndToc" },
-          { "id": "og-ai", "num": "03.5", "labelKey": "organisms.forAiTitle" }
+          { "id": "og-ai", "num": "03.5", "labelKey": "organisms.forAiTitle" },
+          { "id": "org-approvals-export", "num": "04", "labelKey": "organisms.apx.title" },
+          { "id": "og-agent-stop", "num": "05", "labelKey": "agentStop.place.title" },
+          { "id": "og-handover", "num": "06", "labelKey": "handover.place.title" }
         ] },
         { "id": "memory", "labelKey": "profile.tabs.memory" },
         { "id": "contexts", "labelKey": "profile.tabs.contexts", "sections": [
@@ -55,7 +58,9 @@
         ] }
       ] },
       { "titleKey": "profile.landing.menuAutomation", "items": [
-        { "id": "fleet", "labelKey": "profile.tabs.fleet" },
+        { "id": "fleet", "labelKey": "profile.tabs.fleet", "sections": [
+          { "id": "fleet-stop-all", "num": "03", "labelKey": "agentStop.own.title" }
+        ] },
         { "id": "agents", "labelKey": "profile.tabs.agents", "sections": [
           { "id": "agp-list", "num": "01", "labelKey": "profile.agents.page.secAgents" },
           { "id": "agp-add", "num": "02", "labelKey": "profile.agents.page.secAdd" },
@@ -105,7 +110,9 @@
           { "id": "mcp-rows", "num": "01", "labelKey": "mcppage.secRows" },
           { "id": "mcp-connect", "num": "02", "labelKey": "mcppage.secConnect" },
           { "id": "mcp-instr", "num": "03", "labelKey": "mcppage.secInstructions" },
-          { "id": "mcp-suggest", "num": "04", "labelKey": "mcppage.secSuggest" }
+          { "id": "mcp-suggest", "num": "04", "labelKey": "mcppage.secSuggest" },
+          { "id": "mcp-tools", "num": "05", "labelKey": "mcppage.toolsTitle" },
+          { "id": "mcp-invites", "num": "", "labelKey": "mcppage.invitesTitle" }
         ] }
       ] },
       { "titleKey": "profile.landing.menuActivity", "items": [
@@ -144,15 +151,22 @@
         { "id": "pnl", "labelKey": "profile.tabs.pnl", "sections": [
           { "id": "pnl-period", "num": "01", "labelKey": "profile.pnl.secPeriod" },
           { "id": "pnl-outside", "num": "02", "labelKey": "profile.pnl.secOutside" },
-          { "id": "pnl-accountants", "num": "03", "labelKey": "profile.pnl.accountantTitle" }
+          { "id": "pnl-accountants", "num": "03", "labelKey": "profile.pnl.accountantTitle" },
+          { "id": "pnl-invoices", "num": "04", "labelKey": "profile.pnl.inv.title" },
+          { "id": "pnl-quotes", "num": "05", "labelKey": "profile.pnl.quo.title" },
+          { "id": "pnl-reminders", "num": "06", "labelKey": "profile.pnl.rem.title" }
         ] },
         { "id": "usage", "labelKey": "profile.tabs.usage" },
         { "id": "reports", "labelKey": "profile.tabs.reports", "sections": [
-          { "id": "rp-list", "num": "01", "labelKey": "reports.secList" }
+          { "id": "rp-list", "num": "01", "labelKey": "reports.secList" },
+          { "id": "rp-benefit", "num": "02", "labelKey": "reports.benefit.title" },
+          { "id": "rp-time", "num": "03", "labelKey": "reports.time.title" }
         ] },
         { "id": "visibility", "labelKey": "profile.tabs.visibility", "sections": [
           { "id": "vis-report", "num": "01", "labelKey": "profile.aivis.secReport" },
-          { "id": "vis-settings", "num": "02", "labelKey": "profile.aivis.part.settings" }
+          { "id": "vis-answers", "num": "02", "labelKey": "profile.aivis.at.title" },
+          { "id": "vis-settings", "num": "03", "labelKey": "profile.aivis.part.settings" },
+          { "id": "vis-feeds", "num": "03.1", "labelKey": "profile.aivis.feeds.title" }
         ] }
       ] },
       { "titleKey": "profile.landing.menuBuildShare", "items": [
@@ -256,10 +270,13 @@
           { "id": "dw-parties", "num": "01.1", "labelKey": "dataout.party.title" },
           { "id": "dw-grant", "num": "01.2", "labelKey": "dwpage.secGrant" },
           { "id": "dw-trail", "num": "02", "labelKey": "dwpage.secTrail" },
+          { "id": "dw-approvals", "num": "02.1", "labelKey": "dwpage.approvals.title" },
           { "id": "dw-class", "num": "03", "labelKey": "dwpage.cls.title" },
           { "id": "dw-content", "num": "03.1", "labelKey": "dwpage.cc.title" },
           { "id": "dw-risk", "num": "03.2", "labelKey": "dwpage.cr.title" },
-          { "id": "dw-export", "num": "04", "labelKey": "dwpage.secExport" }
+          { "id": "dw-export", "num": "04", "labelKey": "dwpage.secExport" },
+          { "id": "dw-where", "num": "05", "labelKey": "dwpage.where.title" },
+          { "id": "dw-proof", "num": "06", "labelKey": "dwpage.proof.title" }
         ] },
         { "id": "kyc", "labelKey": "profile.tabs.kyc", "sections": [
           { "id": "kyc-customers", "num": "01", "labelKey": "kyc.secCustomers" },
