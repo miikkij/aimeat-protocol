@@ -26,6 +26,8 @@
  *   readInvoice · sendInvoice · payInvoice · deliverInvoice · refreshInvoiceDelivery · invoiceSummary
  * @usage const { invoice, delivery } = await draftInvoice({ config, storage }, ownerGhii, parsed.data, { contacts });
  * @version-history
+ *   v1.1.2 — 2026-12-06 — An agent's send waits only when the owner chose to approve each send
+ *     (sendWaitsForOwner, off by default); by default it goes out at once, as before the setting.
  *   v1.1.1 — 2026-12-05 — resolveSeller and resolveBuyer are exported: a quote resolves its parties as an
  *     invoice does (services/quotes/quote-requests.ts).
  *   v1.1.0 — 2026-12-05 — A send by anything but the owner in person waits for the owner unless the owner
@@ -232,7 +234,7 @@ export interface DraftAnswer extends InvoiceAnswer {
   sent?: boolean;
   /** When `send` was asked and refused after the draft was stored: the refusal. The draft stays. */
   send_refused?: { code: string; message: string };
-  /** When `send` was asked by an agent and the owner has not allowed agents to send: the send waits. */
+  /** When `send` was asked by an agent and the owner chose to approve each send: the send waits. */
   waiting_for_owner?: WaitingForOwner;
 }
 
@@ -396,14 +398,15 @@ export async function sendInvoice(deps: FinanceDeps, ownerGhii: string, id: stri
     const blocker = await finvoiceBlockerFor(config, storage, ownerGhii, draft);
     if (blocker) throw blocker;
   }
-  // An agent's send waits for the owner unless the owner allowed agents to send (send-approval.ts).
-  // Asked after the checks above, so a send that could never go out is refused instead of filed.
-  if (by && !by.inPerson && draft.status === 'draft' && !(await readFinanceSettings(storage, ownerGhii)).agentMaySend) {
+  // An agent's send waits for the owner when the owner chose to approve each send (send-approval.ts);
+  // by default it goes out at once. Asked after the checks above, so a send that could never go out
+  // is refused instead of filed.
+  if (by && !by.inPerson && draft.status === 'draft' && (await readFinanceSettings(storage, ownerGhii)).sendWaitsForOwner) {
     const request = await fileSendRequest(deps, ownerGhii, draft, { deliveryMethod: b.delivery_method, referenceStyle: b.reference_style ?? 'fi' }, by.principal);
     return {
       invoice: draft, delivery: await deliveryOptions(deps, ownerGhii, draft), send_request: request,
       waiting_for_owner: {
-        reason: 'The invoice is not sent. Its owner approves each send: they have been told, and they send or decline it on the Profit & loss page, Invoices. Tell the person it waits for them there. The owner can also allow their agents to send without asking, on the same page.',
+        reason: 'The invoice is not sent. Its owner approves each send: they have been told, and they send or decline it on the Profit & loss page, Invoices. Tell the person it waits for them there. The owner chose to approve each send their agents ask for, and can turn that off on the same page.',
         approve_at: '/v1/profile?tab=pnl#pnl-invoices', request,
       },
     };

@@ -35,7 +35,7 @@
       "digest": "sha256:62bfb4c9ede28a3369383d8c"
     },
     "node:aimeat-quote-to-payment": {
-      "reviewedOn": "2026-12-05",
+      "reviewedOn": "2026-12-06",
       "watches": [
         "aimeat/src/tool-catalog/definitions/finance.ts",
         "aimeat/src/services/quotes/quote-requests.ts",
@@ -44,7 +44,7 @@
         "aimeat/src/services/docsign/email-link.ts",
         "aimeat/src/routes/docsign-link.ts"
       ],
-      "digest": "sha256:2aa947cc4648ac824adad86b"
+      "digest": "sha256:90eb8e0083cfa80bb18cba2b"
     },
     "node:balancing-test": {
       "reviewedOn": "2026-11-22",
@@ -571,7 +571,7 @@
       "digest": "sha256:85f12d804925da28880d18ba"
     },
     "node:aimeat-bookkeeping": {
-      "reviewedOn": "2026-12-05",
+      "reviewedOn": "2026-12-06",
       "watches": [
         "aimeat/src/routes/finance.ts",
         "aimeat/src/routes/finance-ledger.ts",
@@ -579,7 +579,7 @@
         "aimeat/src/services/finance/fiscal-years.ts",
         "aimeat/src/routes/odata.ts"
       ],
-      "digest": "sha256:dd3cc847ebb06952d8ee5f93",
+      "digest": "sha256:baf66c8bc284c15aea0434c5",
       "note": "The skill says bookkeeping has no MCP tool; a finance tool family means this skill is rewritten."
     },
     "node:aimeat-ai-capabilities": {
@@ -1067,7 +1067,7 @@
       "aimeat/src/services/workflow/engine-readiness.ts": "231c38255f7158b8"
     },
     "node:aimeat-bookkeeping": {
-      "aimeat/src/routes/finance.ts": "b19f2fcd6c708370",
+      "aimeat/src/routes/finance.ts": "92d7a92d867dcf82",
       "aimeat/src/routes/finance-ledger.ts": "6154a1852b8ee9c9",
       "aimeat/src/services/finance/invoice-service.ts": "43d974277bcaa655",
       "aimeat/src/services/finance/fiscal-years.ts": "5e6ee26e0883809b",
@@ -1228,8 +1228,8 @@
       "aimeat/src/routes/organisms/teams.ts": "7052f6bc409893ce"
     },
     "node:aimeat-quote-to-payment": {
-      "aimeat/src/tool-catalog/definitions/finance.ts": "ae2aabcd755ed00c",
-      "aimeat/src/services/quotes/quote-requests.ts": "64ecb235b3481574",
+      "aimeat/src/tool-catalog/definitions/finance.ts": "f7465d2a447631c7",
+      "aimeat/src/services/quotes/quote-requests.ts": "df7a662ad51f6b3c",
       "aimeat/src/services/quotes/quote-service.ts": "f3a556d3a697df8d",
       "aimeat/src/services/payment-reminders/reminders.ts": "ee4226f12701e3f4",
       "aimeat/src/services/docsign/email-link.ts": "da07d7847d28dcb9",

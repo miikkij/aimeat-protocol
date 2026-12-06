@@ -29,6 +29,8 @@
  * @structure BOOKKEEPING_SKILL_ENTRY
  * @usage import { BOOKKEEPING_SKILL_ENTRY } from './builtin-skills.bookkeeping.js';
  * @version-history
+ *   2026-12-06 — A send by an agent goes out at once unless the person chose to approve each send
+ *     (send_waits_for_owner, off by default); the setting was agent_may_send, which held every send.
  *   2026-12-06 — A send by an agent waits for the owner (waiting_for_owner, GET /v1/finance/settings), mailing an
  *     invoice over REST, a company's own e-invoice account, and quotes and reminders on aimeat_finance_invoice.
  *   2026-12-05 — Invoices and the reports are reached with aimeat_finance_invoice and aimeat_finance_report:
@@ -150,12 +152,12 @@ All of this is \`aimeat_finance_invoice\`; the action is named at each step.
    fixes the due date from the payment terms. A sent invoice never changes.
    Only when the person asked to send without looking first: \`draft\` with \`send_now: true\` and
    \`delivery_method\` does both in one call.
-   **A send by you waits for the person** unless they allowed their agents to send: the answer then
-   has \`waiting_for_owner\` (over REST, 202 with \`sent: false\`), nothing was sent and the invoice
-   stays a draft. The person was told; say that it waits for them on the Profit & loss page under
-   Invoices (\`/v1/profile?tab=pnl#pnl-invoices\`), where they send or decline it.
-   \`GET /v1/finance/settings\` says whether agents may send (\`agent_may_send\`), and only the person,
-   signed in themselves, changes it.
+   **A send by you goes out at once** unless the person chose to approve each send their agents ask
+   for. Then the answer has \`waiting_for_owner\` (over REST, 202 with \`sent: false\`), nothing was
+   sent and the invoice stays a draft. The person was told; say that it waits for them on the Profit &
+   loss page under Invoices (\`/v1/profile?tab=pnl#pnl-invoices\`), where they send or decline it.
+   \`GET /v1/finance/settings\` says whether a send waits (\`send_waits_for_owner\`), and only the
+   person, signed in themselves, changes it.
 5. **Paid:** action \`mark_paid\` (optionally \`paid_at\`). It books the income voucher, and a second
    call changes nothing. When the person takes payment with their own Stripe account and the payment
    includes the invoice's reference, the node marks it paid by itself.

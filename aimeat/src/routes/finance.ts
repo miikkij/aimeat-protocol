@@ -15,6 +15,8 @@
  * @structure sendErr mapper · financeRouter (invoice endpoints)
  * @usage app.use(financeRouter(config, storage)) in routes-loader
  * @version-history
+ *   v1.2.2 — 2026-12-06 — /v1/finance/settings reads and sets `send_waits_for_owner` (off by default:
+ *     an agent's send goes out at once); it was `agent_may_send`, off by default, which held every send.
  *   v1.2.1 — 2026-12-05 — The invoice PDF is saved under a name that says what it is ("Lasku 2026-3
  *     <buyer>.pdf", a credit note "Hyvityslasku …"), sent with the RFC 5987 form.
  *   v1.2.0 — 2026-12-05 — A send by anything but the owner in person waits for the owner unless the owner
@@ -81,22 +83,22 @@ export function financeRouter(config: AimeatConfig, storage: Storage): Router {
     return { inPerson: c.inPerson, principal: c.principal };
   };
 
-  // Whether the owner's agents send invoices without asking. Read by anyone who reads the books.
+  // Whether a send by the owner's agents waits for the owner's approval. Read by anyone who reads the books.
   router.get('/v1/finance/settings', requireAuth(), requireScope('finance:read'), async (req, res) => {
     const s = await readFinanceSettings(storage, resolve(req));
-    res.json(success(config.nodeId, { settings: { agent_may_send: s.agentMaySend } }));
+    res.json(success(config.nodeId, { settings: { send_waits_for_owner: s.sendWaitsForOwner } }));
   });
 
-  // Changed by the owner in person only: an agent cannot give itself the right to send.
+  // Changed by the owner in person only: an agent cannot switch the wait off for itself.
   router.put('/v1/finance/settings', requireAuth(), requireOwnerPrincipal(), async (req, res) => {
-    const value = (req.body ?? {}).agent_may_send;
+    const value = (req.body ?? {}).send_waits_for_owner;
     if (typeof value !== 'boolean') {
-      res.status(400).json(error(config.nodeId, 'INVALID_SETTINGS', 'agent_may_send is true or false'));
+      res.status(400).json(error(config.nodeId, 'INVALID_SETTINGS', 'send_waits_for_owner is true or false'));
       return;
     }
-    const s = await writeFinanceSettings(storage, resolve(req), { agentMaySend: value });
+    const s = await writeFinanceSettings(storage, resolve(req), { sendWaitsForOwner: value });
     emitChange('finance', resolve(req));
-    res.json(success(config.nodeId, { settings: { agent_may_send: s.agentMaySend } }));
+    res.json(success(config.nodeId, { settings: { send_waits_for_owner: s.sendWaitsForOwner } }));
   });
 
   // Mail a numbered invoice to its buyer, with the PDF and the e-invoice file (services/finance/invoice-mail.ts).

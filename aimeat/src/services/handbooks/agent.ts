@@ -7,6 +7,8 @@
  *   and the other surface handbooks so they never get tangled). Tool list mirrors
  *   src/tool-catalog/surfaces.ts → MCP_SURFACES.agent.
  * @version-history
+ *   v1.102.1 -- 2026-12-06 -- A send of an invoice or a quote goes out at once unless the owner chose to
+ *     approve each send (send_waits_for_owner); a reminder waits unless reminders go out on their own.
  *   v1.102.0 -- 2026-12-06 -- The branch's agent-facing tools named where an agent looks: aimeat_privacy_proof,
  *     aimeat_mandate, aimeat_agent_stop with reach, quotes and reminders on aimeat_finance_invoice, the company
  *     checks and AI Act status on aimeat_company_update and _list, set installs on aimeat_package_instance_set,
@@ -407,8 +409,9 @@ profit and loss and the voucher journal. Load the skill \`aimeat-bookkeeping\` b
 is the same tool with \`kind: "quote"\`: \`draft\` (\`title\`, \`valid_days\`, the lines), \`send\` mails the
 customer a link they accept through with no account, and \`to_invoice\` turns an accepted quote into an
 invoice draft. \`reminders\` lists the overdue invoices, \`remind\` writes a reminder in your owner's tone
-(\`message\`) and \`send_reminder\` sends it. A send you ask for answers \`waiting_for_owner\` until your
-owner allows their agents to send: nothing leaves, and you tell them it waits at \`approve_at\`. Load the skill \`aimeat-quote-to-payment\` for the whole chain.
+(\`message\`) and \`send_reminder\` sends it. A send of an invoice or a quote goes out at once unless your
+owner chose to approve each send; then it answers \`waiting_for_owner\`, nothing leaves, and you tell
+them it waits at \`approve_at\`. A reminder waits unless your owner lets reminders go out on their own. Load the skill \`aimeat-quote-to-payment\` for the whole chain.
 \`aimeat_company_update\` with \`action\` checks a company: \`verify\` reads the business id from the
 Finnish register and the VAT number from the EU's VIES; \`signatories_propose\` reads who may sign from a
 trade register extract (a private file, \`storage_key\`), and the proposal waits for your owner to

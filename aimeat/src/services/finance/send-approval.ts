@@ -4,12 +4,12 @@
  * SPDX-License-Identifier: MIT
  * @description Whether an agent's send of an invoice waits for the owner, and the sends that wait.
  *
- *   THE SETTING. `finance.settings` under the owner holds `agentMaySend`. Absent or false (the
- *   default): a send by anything but the owner in person is not carried out; it is filed as a send
- *   request, the owner is told through the notification path (services/notify.ts), and the owner
- *   sends or declines it on the Profit & loss page. True: the owner's agents and apps that hold
- *   finance:write send on their own. Only the owner in person changes the setting (the route asks
- *   requireOwnerPrincipal), so an agent cannot give itself the right.
+ *   THE SETTING. `finance.settings` under the owner holds `sendWaitsForOwner`. Absent or false (the
+ *   default, as before the setting existed): the owner's agents and apps that hold finance:write send
+ *   on their own. True: a send by anything but the owner in person is not carried out; it is filed as
+ *   a send request, the owner is told through the notification path (services/notify.ts), and the
+ *   owner sends or declines it on the Profit & loss page. Only the owner in person changes the
+ *   setting (the route asks requireOwnerPrincipal), so an agent cannot switch the wait off.
  *
  *   THE REQUESTS. `finance.send-requests` under the owner is one record: invoice id to what was
  *   asked (delivery method, reference style, who asked, when). An invoice has at most one waiting
@@ -18,8 +18,11 @@
  *   (utils/reserved-keys.ts), so no memory write of an agent or an app reaches them.
  * @structure FinanceSettings · readFinanceSettings · writeFinanceSettings · SendRequest ·
  *   listSendRequests · fileSendRequest · clearSendRequest
- * @usage if (!by.inPerson && !(await readFinanceSettings(storage, owner)).agentMaySend) await fileSendRequest(...)
+ * @usage if (!by.inPerson && (await readFinanceSettings(storage, owner)).sendWaitsForOwner) await fileSendRequest(...)
  * @version-history
+ *   v1.1.0 — 2026-12-06 — The setting is `sendWaitsForOwner`, off by default: an agent's send goes out
+ *     at once as it did before the setting, and the owner may choose to approve each one. It was
+ *     `agentMaySend`, off by default, which held every agent's send.
  *   v1.0.0 — 2026-12-05 — Initial (NextGen 2026-12 #5, wish-peppol-verkkolasku-chatista).
  */
 import type { AimeatConfig } from '../../config.js';
@@ -33,12 +36,12 @@ const SETTINGS_KEY = 'finance.settings';
 const REQUESTS_KEY = 'finance.send-requests';
 
 export interface FinanceSettings {
-  /** True: the owner's agents and apps send invoices without asking. False (the default): a send waits for the owner. */
-  agentMaySend: boolean;
+  /** True: a send by the owner's agents and apps waits for the owner's approval. False (the default): they send at once. */
+  sendWaitsForOwner: boolean;
 }
 
 const parseSettings = (v: unknown): FinanceSettings => ({
-  agentMaySend: !!v && typeof v === 'object' && (v as { agentMaySend?: unknown }).agentMaySend === true,
+  sendWaitsForOwner: !!v && typeof v === 'object' && (v as { sendWaitsForOwner?: unknown }).sendWaitsForOwner === true,
 });
 
 export async function readFinanceSettings(storage: Storage, ownerGhii: string): Promise<FinanceSettings> {
@@ -48,8 +51,8 @@ export async function readFinanceSettings(storage: Storage, ownerGhii: string): 
 /** Change the owner's finance settings. The caller has already established that this is the owner in person. */
 export async function writeFinanceSettings(storage: Storage, ownerGhii: string, patch: Partial<FinanceSettings>): Promise<FinanceSettings> {
   return updateRecord(storage, ownerGhii, SETTINGS_KEY, parseSettings, (cur) => {
-    const next = { ...cur, ...(typeof patch.agentMaySend === 'boolean' ? { agentMaySend: patch.agentMaySend } : {}) };
-    return next.agentMaySend === cur.agentMaySend ? UNCHANGED : next;
+    const next = { ...cur, ...(typeof patch.sendWaitsForOwner === 'boolean' ? { sendWaitsForOwner: patch.sendWaitsForOwner } : {}) };
+    return next.sendWaitsForOwner === cur.sendWaitsForOwner ? UNCHANGED : next;
   }, { tag: 'finance' });
 }
 

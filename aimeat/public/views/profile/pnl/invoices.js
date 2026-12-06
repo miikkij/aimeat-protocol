@@ -16,6 +16,8 @@
  * @structure euros · day · stateOf · sentenceOf · why · nameOf · InvoiceActions · NewInvoice · InvoicesSection
  * @usage html`<${InvoicesSection} num="04" showToast=${showToast} />`
  * @version-history
+ *   v1.0.2 — 2026-12-06 — The box "An invoice my agent sends waits for my approval" reads and sets
+ *     send_waits_for_owner, off by default: an agent's send goes out at once unless the person ticks it.
  *   v1.0.1 — 2026-12-05 — The PDF is saved under the name the node gives it ("Lasku 2026-3 <buyer>.pdf",
  *     a credit note "Hyvityslasku …"), read from the answer; it was saved as "<number>.pdf".
  *   v1.0.0 — 2026-12-05 — Initial (NextGen 2026-12 #5, wish-peppol-verkkolasku-chatista).
@@ -305,7 +307,8 @@ export function InvoicesSection({ num, showToast }) {
   const [all, setAll] = useState(false);
   const [openId, setOpenId] = useState(null);
   const [making, setMaking] = useState(false);
-  const [agentMaySend, setAgentMaySend] = useState(null);
+  // Whether a send by the person's agents waits for their approval (off by default: agents send at once).
+  const [waits, setWaits] = useState(null);
 
   const load = useCallback(async (showAll) => {
     try {
@@ -317,7 +320,7 @@ export function InvoicesSection({ num, showToast }) {
 
   useEffect(() => {
     load(all);
-    apiGet('/v1/finance/settings').then((r) => setAgentMaySend(!!r?.data?.settings?.agent_may_send)).catch((err) => swallowed('pnl invoices: settings', err));
+    apiGet('/v1/finance/settings').then((r) => setWaits(!!r?.data?.settings?.send_waits_for_owner)).catch((err) => swallowed('pnl invoices: settings', err));
   }, [load, all]);
 
   // Live: a finance-domain tick (an agent's draft, a send that waits, a payment) re-reads the list.
@@ -332,10 +335,10 @@ export function InvoicesSection({ num, showToast }) {
 
   const flip = useCallback(async () => {
     try {
-      const res = await apiPut('/v1/finance/settings', { agent_may_send: !agentMaySend });
-      setAgentMaySend(!!res?.data?.settings?.agent_may_send);
+      const res = await apiPut('/v1/finance/settings', { send_waits_for_owner: !waits });
+      setWaits(!!res?.data?.settings?.send_waits_for_owner);
     } catch (e) { showToast?.(e?.message || String(e), 'error'); }
-  }, [agentMaySend, showToast]);
+  }, [waits, showToast]);
 
   return html`
     <${PageSection} id="pnl-invoices" num=${num} title=${tt('title')}>
@@ -361,8 +364,8 @@ export function InvoicesSection({ num, showToast }) {
             ${!all && total > SHORT && html`<${Action} onClick=${() => setAll(true)}>${tt('all', { n: String(total) })}<//>`}
           <//>`}
 
-      ${agentMaySend !== null && html`<${Space} above="large">
-        <${Check} checked=${!agentMaySend} onChange=${flip} hint=${tt(agentMaySend ? 'agentSendsHint' : 'waitsForMeHint')}>${tt('waitsForMe')}<//>
+      ${waits !== null && html`<${Space} above="large">
+        <${Check} checked=${waits} onChange=${flip} hint=${tt(waits ? 'waitsForMeHint' : 'agentSendsHint')}>${tt('waitsForMe')}<//>
       <//>`}
     <//>
   `;

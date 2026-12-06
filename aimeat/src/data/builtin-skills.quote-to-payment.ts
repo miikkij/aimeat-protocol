@@ -20,6 +20,7 @@
  * @structure QUOTE_TO_PAYMENT_SKILL_ENTRY
  * @usage import { QUOTE_TO_PAYMENT_SKILL_ENTRY } from './builtin-skills.quote-to-payment.js';
  * @version-history
+ *   2026-12-06 — A quote by an agent goes out at once unless the person chose to approve each send.
  *   2026-12-06 — Read against the code: MISSING_EMAIL names the refusal, a quote goes out at once when the owner allowed agents
  *     to send, a new link ends the earlier one, and the link is used up by the acceptance, not by reading.
  *   v1.0.0 — 2026-12-05 — Initial (NextGen 2026-12 #10, wish-tarjouksesta-maksuun-yhten-ketjuna).
@@ -64,10 +65,10 @@ ways of sending, credit notes, the books) are in the skill \`aimeat-bookkeeping\
    how long it is valid. \`update\` (kind "quote") changes a draft; a sent quote never changes.
 3. **Send:** action \`send\` with \`kind: "quote"\`. The quote gets its number (T-0001, its own series),
    and the customer gets a mail with the PDF and a personal link. When the answer has
-   \`waiting_for_owner\`, nothing was sent: the person approves each send themselves, so tell them
-   the quote waits on the Profit & loss page under Quotes (\`/v1/profile?tab=pnl#pnl-quotes\`). It
-   goes out at once only when they allowed their agents to send, the same setting as for invoices
-   (under Invoices on that page). When
+   \`waiting_for_owner\`, nothing was sent: the person chose to approve each send themselves, so tell
+   them the quote waits on the Profit & loss page under Quotes (\`/v1/profile?tab=pnl#pnl-quotes\`).
+   Without that choice it goes out at once; it is the same setting as for invoices (under Invoices
+   on that page). When
    \`mail.sent\` is false the quote has its number and the mail did not leave: say why
    (\`mail.message\`), and \`deliver\` with kind "quote" mails it again with a new link; the earlier
    link then stops working.

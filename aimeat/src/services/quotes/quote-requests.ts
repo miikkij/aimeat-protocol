@@ -29,6 +29,8 @@
  *   declineQuoteSend · quoteToInvoice · quoteOfferView · quoteAcceptableByLink · quoteAcceptedByLink · quoteSummary
  * @usage const answer = await sendQuote({ config, storage }, ownerGhii, id, { inPerson, principal });
  * @version-history
+ *   v1.1.1 — 2026-12-06 — An agent's send waits only when the owner chose to approve each send
+ *     (the invoice setting sendWaitsForOwner, off by default).
  *   v1.1.0 — 2026-12-06 — The mail attachment, the signing request's document and the link holder's
  *     download carry the name the owner's download has (quoteSaveName); they said "tarjous-<n>.pdf".
  *   v1.0.0 — 2026-12-05 — Initial (NextGen 2026-12 #10, wish-tarjouksesta-maksuun-yhten-ketjuna).
@@ -276,8 +278,8 @@ export async function sendQuote(deps: FinanceDeps, ownerGhii: string, id: string
   if (!draft.buyer.email) {
     throw new FinanceError('MISSING_EMAIL', 422, 'The buyer has no email address (buyer.email) on this quote. A quote is sent by email, with the link the customer accepts it through.');
   }
-  // An agent's send waits for the owner unless the owner allowed agents to send (the invoice setting).
-  if (!by.inPerson && !(await readFinanceSettings(storage, ownerGhii)).agentMaySend) {
+  // An agent's send waits for the owner when the owner chose to approve each send (the invoice setting).
+  if (!by.inPerson && (await readFinanceSettings(storage, ownerGhii)).sendWaitsForOwner) {
     const request = { requestedBy: by.principal, requestedAt: new Date().toISOString() };
     const quote = await saveQuote(storage, draft, { sendRequest: request });
     await notify(storage, ownerGhii, {
@@ -289,7 +291,7 @@ export async function sendQuote(deps: FinanceDeps, ownerGhii: string, id: string
     return {
       quote, invoice: null,
       waiting_for_owner: {
-        reason: 'The quote is not sent. Its owner approves each send: they have been told, and they send or decline it on the Profit & loss page, Quotes. Tell the person it waits for them there. The owner can also allow their agents to send without asking, on the same page, under Invoices.',
+        reason: 'The quote is not sent. Its owner approves each send: they have been told, and they send or decline it on the Profit & loss page, Quotes. Tell the person it waits for them there. The owner chose to approve each send their agents ask for, and can turn that off on the same page, under Invoices.',
         approve_at: '/v1/profile?tab=pnl#pnl-quotes', request,
       },
     };

@@ -296,7 +296,7 @@
       "digest": "sha256:93ecce0d66e70c46f07d400f"
     },
     "15. Bookkeeping and business": {
-      "reviewedOn": "2026-12-05",
+      "reviewedOn": "2026-12-06",
       "watches": [
         "aimeat/src/routes/finance-ledger.ts",
         "aimeat/src/tool-catalog/definitions/companies.ts",
@@ -311,7 +311,7 @@
         "aimeat/src/tool-catalog/definitions/finance.ts",
         "aimeat/src/mcp/finance.ts"
       ],
-      "digest": "sha256:d53f05e7f211217f65509abc"
+      "digest": "sha256:f985486d9bfb4eeceb4c39fc"
     },
     "16. Public presence and discovery": {
       "reviewedOn": "2026-12-05",
@@ -1207,7 +1207,7 @@
       "aimeat/src/routes/finance-ledger.ts": "6154a1852b8ee9c9",
       "aimeat/src/tool-catalog/definitions/companies.ts": "410a235b11584512",
       "aimeat/src/routes/csm.ts": "50e027af290213ea",
-      "aimeat/src/routes/finance.ts": "b19f2fcd6c708370",
+      "aimeat/src/routes/finance.ts": "92d7a92d867dcf82",
       "aimeat/src/routes/companies.ts": "bf6a5bd2d9d32e0c",
       "aimeat/src/routes/dataproducts.ts": "2ce11cca5df59748",
       "aimeat/src/routes/catalogue-dcat.ts": "dba739a5b9104483",
@@ -1226,16 +1226,16 @@
       "aimeat/src/services/finance/fiscal-years.ts": "5e6ee26e0883809b",
       "aimeat/src/services/finance/invoice-mail.ts": "a81fe5487ac6fb97",
       "aimeat/src/services/finance/invoice-pdf.ts": "21198d8e869a350e",
-      "aimeat/src/services/finance/invoice-requests.ts": "c66cc90981b4f012",
+      "aimeat/src/services/finance/invoice-requests.ts": "90d36138da6ca7f8",
       "aimeat/src/services/finance/invoice-service.ts": "43d974277bcaa655",
       "aimeat/src/services/finance/ledger-reads.ts": "3e8fb40c0a29539b",
       "aimeat/src/services/finance/pnl.ts": "92b211d0457e5ea1",
       "aimeat/src/services/finance/reference-number.ts": "81ee7d7149f1f52a",
-      "aimeat/src/services/finance/send-approval.ts": "d49b734848203a0d",
+      "aimeat/src/services/finance/send-approval.ts": "7b89c0e9da72954b",
       "aimeat/src/services/finance/vat-codes.ts": "388ce7ad98e2a48e",
       "aimeat/src/services/finance/vat-report.ts": "0a3cab7655e85bed",
       "aimeat/src/services/finance/vouchers.ts": "cd65fb24d7c2a658",
-      "aimeat/src/tool-catalog/definitions/finance.ts": "ae2aabcd755ed00c",
+      "aimeat/src/tool-catalog/definitions/finance.ts": "f7465d2a447631c7",
       "aimeat/src/mcp/finance.ts": "9a93d7748c91857f"
     },
     "16. Public presence and discovery": {

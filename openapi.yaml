@@ -96365,8 +96365,8 @@ paths:
       tags: [Finance]
       summary: Decline an invoice send that waits for the owner
       description: >-
-        When an agent or an app asks to send an invoice and the owner has not allowed agents to send
-        (`agent_may_send` in /v1/finance/settings), the send waits for the owner. This call removes
+        When an agent or an app asks to send an invoice and the owner chose to approve each send
+        (`send_waits_for_owner` in /v1/finance/settings), the send waits for the owner. This call removes
         that waiting request. The draft stays as it is. Only the owner in person may call it, or an
         agent the owner gave the exact `account:security` permission; anything else answers 403
         ACCESS_DENIED. Data is `{ declined }`: true when a request waited, false when there was none.
@@ -96396,13 +96396,13 @@ paths:
     get:
       operationId: getFinanceSettings
       tags: [Finance]
-      summary: Whether the owner's agents send invoices and quotes without asking
+      summary: Whether a send of an invoice or a quote by the owner's agents waits for the owner
       description: >-
-        The owner's finance settings. `agent_may_send` false (the default) means a send of an
-        invoice or a quote by an agent or an app waits for the owner, who sends or declines it on
-        the Profit & loss page; true means it goes out at once. Needs `finance:read`. Data is
-        `{ settings: { agent_may_send } }`. No MCP tool reads it; a send that waits says so in its
-        own answer (`waiting_for_owner`).
+        The owner's finance settings. `send_waits_for_owner` false (the default) means a send of an
+        invoice or a quote by an agent or an app with `finance:write` goes out at once; true means it
+        waits for the owner, who sends or declines it on the Profit & loss page. Needs
+        `finance:read`. Data is `{ settings: { send_waits_for_owner } }`. No MCP tool reads it; a
+        send that waits says so in its own answer (`waiting_for_owner`).
       security: [{ BearerAuth: [] }]
       responses:
         '200':
@@ -96420,20 +96420,20 @@ paths:
                         properties:
                           settings:
                             type: object
-                            required: [agent_may_send]
+                            required: [send_waits_for_owner]
                             properties:
-                              agent_may_send: { type: boolean }
+                              send_waits_for_owner: { type: boolean }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
     put:
       operationId: setFinanceSettings
       tags: [Finance]
-      summary: Allow or stop the owner's agents sending invoices and quotes without asking
+      summary: Make the owner's agents' sends of invoices and quotes wait for approval, or not
       description: >-
-        Sets `agent_may_send`. Only the owner in person may call it, or an agent the owner gave the
-        exact `account:security` permission, so an agent cannot give itself the right to send;
+        Sets `send_waits_for_owner`. Only the owner in person may call it, or an agent the owner gave
+        the exact `account:security` permission, so an agent cannot switch the wait off for itself;
         anything else answers 403 ACCESS_DENIED. A value that is not true or false answers 400
-        INVALID_SETTINGS. Data is `{ settings: { agent_may_send } }`. No MCP tool changes it.
+        INVALID_SETTINGS. Data is `{ settings: { send_waits_for_owner } }`. No MCP tool changes it.
       security: [{ BearerAuth: [] }]
       requestBody:
         required: true
@@ -96441,9 +96441,9 @@ paths:
           application/json:
             schema:
               type: object
-              required: [agent_may_send]
+              required: [send_waits_for_owner]
               properties:
-                agent_may_send: { type: boolean, description: 'True: an agent''s or an app''s send goes out at once. False: it waits for the owner.' }
+                send_waits_for_owner: { type: boolean, description: 'True: an agent''s or an app''s send waits for the owner. False (the default): it goes out at once.' }
       responses:
         '200':
           description: The settings as stored.
@@ -96460,9 +96460,9 @@ paths:
                         properties:
                           settings:
                             type: object
-                            required: [agent_may_send]
+                            required: [send_waits_for_owner]
                             properties:
-                              agent_may_send: { type: boolean }
+                              send_waits_for_owner: { type: boolean }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -96905,7 +96905,7 @@ paths:
         and mails the PDF and the link to the buyer. The link stops working at the end of the last
         valid day. A buyer without an email address is refused while the quote is still a draft (422
         MISSING_EMAIL); a quote that is not a draft is 409 NOT_DRAFT. A send by an agent or an app
-        waits for the owner unless the owner set `agent_may_send` (/v1/finance/settings): the answer
+        waits for the owner when the owner set `send_waits_for_owner` (/v1/finance/settings): the answer
         is then 202 with `waiting_for_owner` and `sent` false, the request is kept on the draft, and
         the owner is told. A mail that does not leave does not undo the send: the quote has its
         number, `mail.sent` is false with the outbound code, and POST .../mail sends it again. Needs

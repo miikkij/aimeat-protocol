@@ -7,6 +7,7 @@
  *   checkout, and the memory/storage a listing lives in. Self-contained; the tool list mirrors
  *   MCP_SURFACES.commerce.
  * @version-history
+ *   2026-12-06 — An agent's send of an invoice or a quote waits only when the owner chose to approve each send.
  *   2026-12-06 — The monthly answer test on aimeat_visibility_settings_set, and quotes and payment
  *     reminders on aimeat_finance_invoice.
  *   2026-11-28 — aimeat_checkout_delete is named among the buying tools (secaudit2026nov26).
@@ -101,7 +102,8 @@ company (\`answer_test_company\`) and compares what they say with the company's 
 invoices; with \`kind: "quote"\` it makes a quote, \`send\` mails the customer a link they accept through
 with no account, and \`to_invoice\` turns an accepted quote into an invoice draft. \`reminders\` lists
 overdue invoices, \`remind\` writes a reminder in the owner's tone and \`send_reminder\` sends it. A send
-by you answers \`waiting_for_owner\` until the owner allows their agents to send. The skill
+of an invoice or a quote by you answers \`waiting_for_owner\` when the owner chose to approve each send;
+otherwise it goes out at once. The skill
 \`aimeat-quote-to-payment\` has the whole chain.
 
 **Sell through AI shopping agents (scope signals:write).** \`aimeat_visibility_feed\` — what the owner

@@ -17,6 +17,8 @@
  *   without finance:read. The finance permission does not open the address book: a buyer who is only
  *   a contact is found with contacts:read and not without it.
  * @version-history
+ *   v1.1.0 — 2026-12-06 — 22: the owner chooses to approve each send (send_waits_for_owner): an
+ *     agent's send then waits, an agent cannot switch the wait off, and off again it goes out at once.
  *   v1.0.0 — 2026-12-05 — Initial (NextGen 2026-12 #5, wish-peppol-verkkolasku-chatista).
  */
 // Run: cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-finance-mcp
@@ -370,6 +372,28 @@ await test('21. over REST the buyer lookup and the draft PATCH refuse an agent w
   assert(own.status === 200 && own.body.data.invoice.notes === 'Viite: työmaa 12' && own.body.data.invoice.buyer.einvoiceAddress === '003776543219', `own PATCH: ${own.status}`);
   const badBody = await as(alice.token).patch(`/v1/finance/invoices/${id}`, { total: 1 });
   assert(badBody.status === 400 && badBody.body.error?.code === 'INVALID_INVOICE', `an unknown field: ${badBody.status} ${JSON.stringify(badBody.body.error)}`);
+});
+
+await test('22. the owner chooses to approve each send: an agent\'s send then waits, and an agent cannot switch the wait off', async () => {
+  const settings = (token: string, body?: unknown) => rest('/v1/finance/settings', token, body === undefined ? {} : { method: 'PUT', body });
+  const before = await settings(alice.token);
+  assert(before.status === 200 && before.body.data.settings.send_waits_for_owner === false, `off by default: ${JSON.stringify(before.body)}`);
+  const on = await settings(alice.token, { send_waits_for_owner: true });
+  assert(on.status === 200 && on.body.data.settings.send_waits_for_owner === true, `the owner in person switches it on: ${on.status} ${JSON.stringify(on.body).slice(0, 200)}`);
+  try {
+    const draft = await callTool(full, 'aimeat_finance_invoice', { action: 'draft', seller: SELLER, buyer_name: 'Virtanen Rakennus Oy', lines: [HOURS(1)] });
+    assert(!draft.isError, draft.text.slice(0, 200));
+    const waits = await callTool(full, 'aimeat_finance_invoice', { action: 'send', id: draft.data.invoice.id, delivery_method: 'manual' });
+    assert(!waits.isError && waits.data.waiting_for_owner && waits.data.invoice.status === 'draft', `the send waits for the owner: ${waits.text.slice(0, 300)}`);
+    const agentOff = await settings(full.token, { send_waits_for_owner: false });
+    assert(agentOff.status === 403, `an agent cannot switch the wait off: ${agentOff.status} ${JSON.stringify(agentOff.body).slice(0, 200)}`);
+  } finally {
+    const off = await settings(alice.token, { send_waits_for_owner: false });
+    assert(off.status === 200 && off.body.data.settings.send_waits_for_owner === false, `the owner switches it off: ${off.status}`);
+  }
+  const draft = await callTool(full, 'aimeat_finance_invoice', { action: 'draft', seller: SELLER, buyer_name: 'Virtanen Rakennus Oy', lines: [HOURS(1)] });
+  const sent = await callTool(full, 'aimeat_finance_invoice', { action: 'send', id: draft.data.invoice.id, delivery_method: 'manual' });
+  assert(!sent.isError && !sent.data.waiting_for_owner && sent.data.invoice.status === 'sent', `off again, the send goes out at once: ${sent.text.slice(0, 300)}`);
 });
 
 finish();
