@@ -24,6 +24,7 @@
  *   another owner reads and changes nothing. A quote expires by moving its valid-until date in
  *   storage, because no route moves a date into the past.
  * @version-history
+ *   v1.0.1 — 2026-12-06 — The owner's setting is send_waits_for_owner.
  *   v1.0.0 — 2026-12-06 — Initial (NextGen 2026-12 #10).
  */
 // Run: cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-quote-to-payment
@@ -132,7 +133,7 @@ await test('2. refusals: no finance:write drafts nothing, no outbound:send sends
 });
 
 await test('3. while the owner approves sends, the agent\'s send waits; the agent drafts over MCP', async () => {
-  const on = await call('/v1/finance/settings', alice.token, { method: 'PUT', body: { agent_may_send: false } });
+  const on = await call('/v1/finance/settings', alice.token, { method: 'PUT', body: { send_waits_for_owner: true } });
   assert(on.status === 200, show(on));
   const d = await callTool(agent, 'aimeat_finance_invoice', { action: 'draft', kind: 'quote', company_id: companyId, buyer: BUYER('m'), title: 'Terassi', lines: LINES });
   assert(!d.isError && d.data.quote.status === 'draft', `draft ${d.text.slice(0, 300)}`);

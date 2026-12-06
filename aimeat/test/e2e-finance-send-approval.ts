@@ -24,6 +24,8 @@
  *   about the real service. An overdue invoice is made by moving its due date in storage, because no
  *   route moves a date into the past.
  * @version-history
+ *   v1.0.1 — 2026-12-06 — The owner's setting is send_waits_for_owner (off by default); a malformed
+ *     account id is a 400 of the contract or of the service.
  *   v1.0.0 — 2026-12-06 — Initial (NextGen 2026-12 #5 part two).
  */
 // Run: cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-finance-send-approval
@@ -119,7 +121,7 @@ let patToken = '';
 let companyId = '';
 
 /** The owner's "wait for my approval" setting, through the route the page uses. */
-const setWait = (on: boolean, token = alice.token) => rest('/v1/finance/settings', token, { method: 'PUT', body: { agent_may_send: !on } });
+const setWait = (on: boolean, token = alice.token) => rest('/v1/finance/settings', token, { method: 'PUT', body: { send_waits_for_owner: on } });
 const notifications = async (): Promise<Body[]> => {
   const r = await rest('/v1/notifications', alice.token);
   return (r.body.data?.notifications ?? r.body.data?.items ?? []) as Body[];
@@ -160,7 +162,9 @@ await test('2. the owner sets the company\'s account; no read returns the key; a
   const cross = await rest(`/v1/companies/${companyId}/einvoice-account`, bob.token, { method: 'PUT', body: { account_id: OWN_ACCOUNT, key: OWN_KEY } });
   assert(cross.status === 404, `bob set alice's account: ${show(cross)}`);
   const bad = await rest(`/v1/companies/${companyId}/einvoice-account`, alice.token, { method: 'PUT', body: { account_id: 'not an id!' , key: OWN_KEY } });
-  assert(bad.status === 400 && bad.body.error?.code === 'INVALID_EINVOICE_ACCOUNT', `a malformed id: ${show(bad)}`);
+  // Refused by the contract's pattern or by the service's own check: either way a 400, and nothing stored.
+  assert(bad.status === 400, `a malformed id: ${show(bad)}`);
+  assert((await rest(`/v1/companies/${companyId}/einvoice-account`, alice.token)).body.data.account.account_id === null, 'a refused id was stored');
   const noKey = await rest(`/v1/companies/${companyId}/einvoice-account`, alice.token, { method: 'PUT', body: { account_id: OWN_ACCOUNT } });
   assert(noKey.status === 400, `the first set without a key: ${show(noKey)}`);
   const set = await rest(`/v1/companies/${companyId}/einvoice-account`, alice.token, { method: 'PUT', body: { account_id: OWN_ACCOUNT, key: OWN_KEY } });
@@ -205,12 +209,14 @@ await test('5. only the owner in person turns on "wait for my approval"', async 
   assert(byAgent.status === 403, `an agent changed the owner's setting: ${show(byAgent)}`);
   const byPat = await setWait(true, patToken);
   assert(byPat.status === 403, `a token changed the owner's setting: ${show(byPat)}`);
-  const bad = await rest('/v1/finance/settings', alice.token, { method: 'PUT', body: { agent_may_send: 'yes' } });
+  const bad = await rest('/v1/finance/settings', alice.token, { method: 'PUT', body: { send_waits_for_owner: 'yes' } });
   assert(bad.status === 400, `a malformed setting: ${show(bad)}`);
+  const before = await rest('/v1/finance/settings', readToken);
+  assert(before.status === 200 && before.body.data.settings.send_waits_for_owner === false, `the default reads ${show(before)}`);
   const on = await setWait(true);
   assert(on.status === 200, `owner ${show(on)}`);
   const read = await rest('/v1/finance/settings', readToken);
-  assert(read.status === 200 && read.body.data.settings.agent_may_send === false, `the setting reads ${show(read)}`);
+  assert(read.status === 200 && read.body.data.settings.send_waits_for_owner === true, `the setting reads ${show(read)}`);
 });
 
 await test('6. with it on, the agent\'s send waits: 202, still a draft, nothing to the operator, the owner is notified', async () => {

@@ -25,6 +25,8 @@
  *   account naming by an agent (403 PERSON_REQUIRED), an agent without company:write (403), another
  *   owner (404 on every route).
  * @version-history
+ *   v1.0.1 — 2026-12-06 — A proposal with no storage_key is a 400 of either the contract or the route:
+ *     the contract now describes the route and refuses it first (setup no longer matched production).
  *   v1.0.0 — 2026-12-06 — Initial (NextGen 2026-12 #17, wish-yrityksen-lompakko-rekisteritarkistus-ja-nimenkirjoittajat).
  */
 // Run: cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-company-verification
@@ -203,7 +205,8 @@ let proposalId = '';
 await test('7. a public extract is refused; a private one gives a proposal the owner is to confirm', async () => {
   await upload(alice.token, `extract-public-${stamp}.pdf`, 'public');
   expectRefusal(await rest(`/v1/companies/${mainId}/signatories/proposal`, alice.token, { body: { storage_key: `extract-public-${stamp}.pdf` } }), 400, 'EXTRACT_IS_PUBLIC');
-  expectRefusal(await rest(`/v1/companies/${mainId}/signatories/proposal`, alice.token, { body: {} }), 400, 'INVALID_INPUT');
+  // No storage_key: refused by the contract (VALIDATION_ERROR) or by the route (INVALID_INPUT), a 400 either way.
+  expectRefusal(await rest(`/v1/companies/${mainId}/signatories/proposal`, alice.token, { body: {} }), 400);
   await upload(alice.token, `extract-${stamp}.pdf`, 'private');
   const r = await rest(`/v1/companies/${mainId}/signatories/proposal`, alice.token, { body: { storage_key: `extract-${stamp}.pdf` } });
   assert(r.status === 200, `proposal ${show(r)}`);
