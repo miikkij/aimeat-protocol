@@ -10,13 +10,15 @@
  * @structure eraseAccountRecordsDb(db, name, ghiis, actors, pseudonym)
  * @usage await eraseAccountRecordsDb(db, name, ghiis, actors, pseudonym);
  * @version-history
+ *   v1.2.0 — 2026-12-06 — ERASED_ACCOUNT_CLEARED: the columns a staying row loses first (a company's
+ *     own e-invoice account and key, its signatories).
  *   v1.1.0 — 2026-11-08 — The person's receiver principals are found in the columns a receiver writes
  *     and named by the pseudonym too (RECEIVER_PRINCIPAL_COLUMNS; secaudit2026nov08b round 15).
  *   v1.0.0 — 2026-10-14 — Initial (QA audit 2026-10-14, K3).
  */
 import { sql, type Kysely } from 'kysely';
 import type { DB } from '../db-types.js';
-import { ERASED_ACCOUNT_RECORDS, RECEIVER_PRINCIPAL_COLUMNS, erasedIdentities, receiverPrincipalPatterns } from '../../../erased-account-records.js';
+import { ERASED_ACCOUNT_RECORDS, ERASED_ACCOUNT_CLEARED, RECEIVER_PRINCIPAL_COLUMNS, erasedIdentities, receiverPrincipalPatterns } from '../../../erased-account-records.js';
 
 /** Every receiver principal of the person that a row or an audit row names. The list is fixed, never a caller's. */
 async function receiverPrincipalsDb(db: Kysely<DB>, name: string, ghiis: string[]): Promise<string[]> {
@@ -37,6 +39,15 @@ export async function eraseAccountRecordsDb(
 ): Promise<number> {
   const ids = erasedIdentities(name, ghiis, actors, pseudonym);
   let touched = 0;
+  // A credential and other people's names leave a row that stays, before it takes the pseudonym.
+  // The table and the columns come from the fixed list, never from a caller.
+  for (const c of ERASED_ACCOUNT_CLEARED) {
+    const set = sql.join(c.clear.map(col => sql`${sql.ref(col)} = NULL`), sql`, `);
+    for (const { identity } of ids) {
+      const r = await sql`UPDATE ${sql.table(c.pg)} SET ${set} WHERE ${sql.ref(c.column)} = ${identity}`.execute(db);
+      touched += Number(r.numAffectedRows ?? 0);
+    }
+  }
   for (const rule of ERASED_ACCOUNT_RECORDS) {
     // The table and column come from the fixed list above, never from a caller.
     const table = sql.table(rule.pg);

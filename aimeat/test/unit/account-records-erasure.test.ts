@@ -14,6 +14,8 @@
  *   A plain local run without DATABASE_URL checks SQLite only, as storage-conformance.test.ts does.
  * @usage cd aimeat && pnpm exec vitest run test/unit/account-records-erasure.test.ts
  * @version-history
+ *   2026-12-06 — The columns ERASED_ACCOUNT_CLEARED names are emptied on the person's row and kept on
+ *     another person's (a company's own e-invoice account and key, its signatories).
  *   2026-10-16 — A run that asks for PostgreSQL and has no DATABASE_URL fails here instead of passing on SQLite alone (QA audit P4-02).
  *   v1.0.0 — 2026-10-14 — Initial (QA audit 2026-10-14, K3).
  */
@@ -24,7 +26,7 @@ import { rmSync, existsSync } from 'node:fs';
 import type pg from 'pg';
 import { createStorage } from '../../src/storage/storage-factory.js';
 import type { Storage } from '../../src/storage/interface.js';
-import { ERASED_ACCOUNT_RECORDS, type ErasedAccountRecordRule } from '../../src/storage/erased-account-records.js';
+import { ERASED_ACCOUNT_RECORDS, ERASED_ACCOUNT_CLEARED, type ErasedAccountRecordRule } from '../../src/storage/erased-account-records.js';
 
 requirePostgresWhenAsked('account-records-erasure');
 
@@ -154,6 +156,45 @@ describe('account erasure decides the 28 identity columns (QA audit 2026-10-14, 
                 if (rule.action === 'delete') expect.soft(after, `${name}: ${rule.pg}.${rule.column} survived the erasure`).toBeUndefined();
                 else expect.soft(after, `${name}: ${rule.pg}.${rule.column} still names the person`).toMatch(/^erased:[0-9a-f]{24}(\.\d+)?$/);
                 expect.soft(await columnOf(name, storage, rule, theirs), `${name}: ${rule.pg} row of another person changed`).toBe(stranger);
+            }
+        }
+    }, 120_000);
+
+    it('a row that stays loses the columns ERASED_ACCOUNT_CLEARED names; another person\'s row keeps them', async () => {
+        const read = async (provider: string, s: Storage, table: { pg: string; sqlite: string }, ref: string, col: string): Promise<unknown> => {
+            const [idCol, id] = [ref.slice(0, ref.indexOf('=')), ref.slice(ref.indexOf('=') + 1)];
+            if (provider === 'sqlite') return (sqliteDb(s).prepare(`SELECT ${col} AS v FROM ${table.sqlite} WHERE ${idCol} = ?`).get(id) as { v: unknown } | undefined)?.v;
+            return (await pgPool(s).query(`SELECT "${col}" AS v FROM "${table.pg}" WHERE "${idCol}"::text = $1`, [id])).rows[0]?.v;
+        };
+        const fill = async (provider: string, s: Storage, table: { pg: string; sqlite: string }, ref: string, col: string): Promise<void> => {
+            const [idCol, id] = [ref.slice(0, ref.indexOf('=')), ref.slice(ref.indexOf('=') + 1)];
+            if (provider === 'sqlite') sqliteDb(s).prepare(`UPDATE ${table.sqlite} SET ${col} = ? WHERE ${idCol} = ?`).run('kept', id);
+            else await pgPool(s).query(`UPDATE "${table.pg}" SET "${col}" = $1 WHERE "${idCol}"::text = $2`, ['kept', id]);
+        };
+        for (const { name, storage } of provs) {
+            const owner = `clear${Date.now().toString(36)}${Math.floor(Math.random() * 1000)}`;
+            const ghii = `${owner}@${NODE}`;
+            const stranger = `other${Date.now().toString(36)}@${NODE}`;
+            const at = new Date().toISOString();
+            await storage.createOwner({ name: owner, displayName: owner, publicKey: 'pk', roles: ['owner'], createdAt: at } as never);
+            await storage.createGHII({
+                username: owner, nodeId: NODE, ghii, displayName: owner, verificationLevel: 0,
+                ownerName: owner, totpEnabled: false, morselBalance: 0, loginCount: 0, createdAt: at, updatedAt: at,
+            } as never);
+            const seeded = [];
+            for (const c of ERASED_ACCOUNT_CLEARED) {
+                const rule = { pg: c.pg, sqlite: c.sqlite, column: c.column, action: 'pseudonymise' as const };
+                const mine = await seedRow(name, storage, rule, ghii);
+                const theirs = await seedRow(name, storage, rule, stranger);
+                for (const col of c.clear) { await fill(name, storage, c, mine, col); await fill(name, storage, c, theirs, col); }
+                seeded.push({ c, mine, theirs });
+            }
+            await storage.deleteOwner(owner);
+            for (const { c, mine, theirs } of seeded) {
+                for (const col of c.clear) {
+                    expect.soft(await read(name, storage, c, mine, col), `${name}: ${c.pg}.${col} stayed on the erased person's row`).toBeNull();
+                    expect.soft(await read(name, storage, c, theirs, col), `${name}: ${c.pg}.${col} of another person changed`).toBe('kept');
+                }
             }
         }
     }, 120_000);

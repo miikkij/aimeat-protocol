@@ -10,12 +10,14 @@
  * @structure eraseAccountRecords(db, name, ghiis, actors, pseudonym)
  * @usage eraseAccountRecords(this.db, name, ghiis, actors, pseudonym);
  * @version-history
+ *   v1.2.0 — 2026-12-06 — ERASED_ACCOUNT_CLEARED: the columns a staying row loses first (a company's
+ *     own e-invoice account and key, its signatories).
  *   v1.1.0 — 2026-11-08 — The person's receiver principals are found in the columns a receiver writes
  *     and named by the pseudonym too (RECEIVER_PRINCIPAL_COLUMNS; secaudit2026nov08b round 15).
  *   v1.0.0 — 2026-10-14 — Initial (QA audit 2026-10-14, K3).
  */
 import type Database from 'better-sqlite3';
-import { ERASED_ACCOUNT_RECORDS, RECEIVER_PRINCIPAL_COLUMNS, erasedIdentities, receiverPrincipalPatterns } from '../../../erased-account-records.js';
+import { ERASED_ACCOUNT_RECORDS, ERASED_ACCOUNT_CLEARED, RECEIVER_PRINCIPAL_COLUMNS, erasedIdentities, receiverPrincipalPatterns } from '../../../erased-account-records.js';
 
 /** Every receiver principal of the person that a row or an audit row names. The list is fixed, never a caller's. */
 function receiverPrincipals(db: Database.Database, name: string, ghiis: string[]): string[] {
@@ -35,6 +37,11 @@ export function eraseAccountRecords(
 ): number {
   const ids = erasedIdentities(name, ghiis, actors, pseudonym);
   let touched = 0;
+  // A credential and other people's names leave a row that stays, before it takes the pseudonym.
+  for (const c of ERASED_ACCOUNT_CLEARED) {
+    const set = c.clear.map(col => `${col} = NULL`).join(', ');
+    for (const { identity } of ids) touched += db.prepare(`UPDATE ${c.sqlite} SET ${set} WHERE ${c.column} = ?`).run(identity).changes;
+  }
   for (const rule of ERASED_ACCOUNT_RECORDS) {
     for (const { identity, replacement } of ids) {
       touched += rule.action === 'delete'

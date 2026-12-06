@@ -142,7 +142,7 @@ list are below, grouped by topic, each with the page that explains it.
 
 - The node has no setting for TLS to PostgreSQL; it is the operator's connection string and server configuration.
 - Account deletion is immediate, with no grace period and no undo. It continues past a clean-up step that fails, logs the failed step, and leaves that subsystem's data in place.
-- AI provenance records, workspace rows, finance records and other shared records survive account deletion under a pseudonym. A company row kept that way also keeps its confirmed signatories' names and, when the company had its own e-invoice operator account, that account's id and encrypted key.
+- AI provenance records, workspace rows, finance records and other shared records survive account deletion under a pseudonym. A company row kept that way loses its signatories and its own e-invoice operator account first.
 - A statement the node signed (a privacy proof, an agent mandate, a company's signed statement) is never changed or removed, account deletion included, and is readable by anyone who holds its id.
 - An outside file store with no folder prefix is never swept, so its objects stay after their rows are gone.
 - The account export's JSON answer lists files as metadata, not bytes; the ZIP export (`aimeat_account_export`) carries them. The memory export and account erasure have no MCP tool.

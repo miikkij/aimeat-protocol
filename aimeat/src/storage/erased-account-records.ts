@@ -26,11 +26,13 @@
  *   One pseudonym value per identity of the person (`<pseudonym>`, `<pseudonym>.1`, …), as the
  *   classification audit does, so two identities of one person cannot meet on a unique key such as
  *   FinanceVoucher (ownerGhii, fiscalYearId, voucherNumber).
- * @structure ErasedAccountRecordRule · ERASED_ACCOUNT_RECORDS · erasedIdentities(name, ghiis, actors) ·
- *   RECEIVER_PRINCIPAL_COLUMNS · receiverPrincipalPatterns(name, ghiis)
+ * @structure ErasedAccountRecordRule · ERASED_ACCOUNT_RECORDS · ERASED_ACCOUNT_CLEARED ·
+ *   erasedIdentities(name, ghiis, actors) · RECEIVER_PRINCIPAL_COLUMNS · receiverPrincipalPatterns(name, ghiis)
  * @usage
  *   for (const rule of ERASED_ACCOUNT_RECORDS) { … rule.pg or rule.sqlite, rule.column, rule.action }
  * @version-history
+ *   v1.6.0 — 2026-12-06 — ERASED_ACCOUNT_CLEARED: a company that stays pseudonymised loses its own
+ *     e-invoice account, the account's encrypted key and its signatories at the erasure.
  *   v1.5.0 — 2026-12-04 — An AIMEAT group's owner, its maker and who added a member, pseudonymised:
  *     the group stays for its members, and the next holder of the name does not own it.
  *   v1.4.0 — 2026-11-27 — Package.author, pseudonymised: the next holder of an account name is no
@@ -116,6 +118,17 @@ export const ERASED_ACCOUNT_RECORDS: readonly ErasedAccountRecordRule[] = [
   // A released bare extension or cortex name: only its holder reinstalls under it, so the next holder
   // of the account name must not inherit it (services/component/address.ts).
   { pg: 'ReleasedComponentName', sqlite: 'released_component_names', column: 'holder', action: 'pseudonymise' },
+];
+
+/**
+ * Columns emptied on a row that stays pseudonymised, before its identity column takes the pseudonym:
+ * what the row keeps for its duty (a company stays for the bookkeeping that names it) does not include
+ * a live credential or other people's names. A company's own e-invoice account and its encrypted key
+ * are a credential, as the company's mail server is (CompanySmtp is deleted above); its signatories
+ * are named people. Both providers apply these in the erasure's own statements.
+ */
+export const ERASED_ACCOUNT_CLEARED: readonly { pg: string; sqlite: string; column: string; clear: readonly string[] }[] = [
+  { pg: 'Company', sqlite: 'companies', column: 'ownerGhii', clear: ['einvoiceAccountId', 'einvoiceAccountKeyEnc', 'signatories'] },
 ];
 
 /**
