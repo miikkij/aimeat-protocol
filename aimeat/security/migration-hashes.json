@@ -146,6 +146,12 @@
     "0142_agent_pq_key_pin.sql": "f493321da60ae074c552879198b4ec79157d490db4ac4292d9b6c444c4c3be2d",
     "0143_package_distribution.sql": "42ff36cbda33e7d793bbfc470e42acd1539469ed119830c555ddd33e0d6664d8",
     "0144_company_peppol_id.sql": "909f20e077729f4b54b099833ccc7ad3436b878fbe7a30f078780696b68f95e8",
-    "0145_package_instance_set.sql": "97229d06af9fd1cd6579adeb0ae3d2281b8a1bd6c56148706d5de298546470e9"
+    "0145_package_instance_set.sql": "97229d06af9fd1cd6579adeb0ae3d2281b8a1bd6c56148706d5de298546470e9",
+    "0146_company_einvoice_account.sql": "5f998bdd50a9336b05e131016b6e2c97a5310e6e7c8b7e2692231a167204f9fc",
+    "0147_finance_quotes.sql": "090c29d90fa15e55a335b1c4a5c9f4dcc934907c59be8d066cbce957e8100584",
+    "0148_company_verification.sql": "056962218de26500229c7769514bec314b22a0f51a4f11ac5a9888d9afb160b4",
+    "0149_usage_event_region.sql": "d9aa013b981b70aaed0b198cb01d9a879e30464f203bfb439745afbc849a8532",
+    "0150_sso_mcp_access.sql": "ad1174b507a525aec30d4a51d412b08b84214b82ef57bed1c285e1cca17ce4c9",
+    "0151_memory_organism_tags.sql": "f2bc474b728fd4aea890cabe1083977fc220eb28bbb7ce600c1c6e6346c258b9"
   }
 }

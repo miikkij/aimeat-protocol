@@ -17,6 +17,8 @@
  * @structure MemoryHolderRepository
  * @usage implemented by both storage providers (methods/memory-holder.ts); called through Storage.
  * @version-history
+ *   v1.1.0 — 2026-12-06 — listOrganismHeldKeysTagged: the organism-held rows carrying a writer tag, in
+ *     one statement (the erasure scanned every organism row's metadata).
  *   v1.0.0 — 2026-12-05 — Initial (a workspace and its content stay when the writer's account is
  *     erased or the writer leaves).
  */
@@ -51,4 +53,13 @@ export interface MemoryHolderRepository {
    * an earlier version of the content and is taken out again.
    */
   deleteMemoryHistoryVersion(ownerGaii: string, key: string, version: number): Promise<boolean>;
+
+  /**
+   * The rows an organism holds itself (`organism:<id>`, outside the bin, archived ones included) that
+   * carry any of `tags`, as (holder, key). The erasure asks it with the departing account's writer
+   * tags (services/workspace/place-held.ts scrubPlaceWriter): one statement that the database answers
+   * from the holder range and, on Postgres, a partial index on the organisms' tags, instead of a read
+   * of every organism row's metadata in the erasure's transaction.
+   */
+  listOrganismHeldKeysTagged(tags: string[]): Promise<Array<{ ownerGaii: string; key: string }>>;
 }

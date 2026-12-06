@@ -21,6 +21,8 @@
  * @structure runOnceOnlyKeepSteps(storage, config)
  * @usage await runOnceOnlyKeepSteps(storage, config);   // server-bootstrap/service-init.ts
  * @version-history
+ *   2026-12-06 -- reportLostWorkspacesOnce runs in the background once the node listens
+ *     (server-bootstrap/after-listen.ts): it reads every workspace's rows and held the boot.
  *   2026-12-05 -- reportLostWorkspacesOnce, after the leftover schedules: the workspaces older account
  *     erasures left without a manifest are named on the Security page, nothing changed.
  *   2026-12-05 -- retagPackageSkillsOnce, after startDistribution: the skills a package install published
@@ -152,6 +154,7 @@ import { holdMemberWrittenSpacesOnce } from '../services/workspace/write-role-ho
 import { bindPackageGrantKeysOnce } from '../services/packages/sale/package-grant-key-migration.js';
 import { startDistribution } from '../services/packages/distribution/distribution-migration.js';
 import { retagPackageSkillsOnce } from '../services/packages/install/package-skill-tags.js';
+import { queueAfterListen } from './after-listen.js';
 
 /** Run the once-only keep steps. Never throws: a failed step is logged and tried at the next start. */
 export async function runOnceOnlyKeepSteps(storage: Storage, config: AimeatConfig): Promise<void> {
@@ -282,9 +285,9 @@ export async function runOnceOnlyKeepSteps(storage: Storage, config: AimeatConfi
     .catch(err => logger.error('Failed to look for the schedules older account erasures left; the next boot tries again', { error: String(err) }));
   // The workspaces account erasures before 2026-12-05 left without a manifest are named on the
   // Security page, one entry per workspace whose shape its records show, nothing changed
-  // (services/workspace/lost-workspaces.ts).
-  await reportLostWorkspacesOnce(storage, config)
-    .catch(err => logger.error('Failed to look for the workspaces older account erasures left without a manifest; the next boot tries again', { error: String(err) }));
+  // (services/workspace/lost-workspaces.ts). Not awaited: the finder reads every workspace's rows,
+  // and no request needs its answer, so it runs in the background once the node listens.
+  queueAfterListen('lost workspaces', () => reportLostWorkspacesOnce(storage, config));
   // The schema locks of accounts erased before 2026-11-08 take one erasure pseudonym per name; a lock
   // older than the account that holds its name now is named on the Security page, nothing changed
   // (services/csm/erased-lock-holders.ts). Awaited, so no request meets a later holder of the name as a lock's holder.

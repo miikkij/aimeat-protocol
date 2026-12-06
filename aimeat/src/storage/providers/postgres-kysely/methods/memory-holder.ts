@@ -12,6 +12,8 @@
  * @structure HolderHost · memoryHolderMethods
  * @usage Object.assign(PostgresKyselyStorage.prototype, memoryHolderMethods) in ../index.ts
  * @version-history
+ *   v1.1.0 — 2026-12-06 — listOrganismHeldKeysTagged: the organism-held rows carrying a writer tag,
+ *     answered from the partial GIN index of migration 0151.
  *   v1.0.0 — 2026-12-05 — Initial (a workspace and its content stay when the writer's account is
  *     erased or the writer leaves).
  */
@@ -75,5 +77,16 @@ export const memoryHolderMethods = {
       .where('ownerGaii', '=', ownerGaii).where('key', '=', key).where('version', '=', version)
       .executeTakeFirst();
     return Number(r.numDeletedRows ?? 0) > 0;
+  },
+
+  async listOrganismHeldKeysTagged(this: HolderHost, tags: string[]): Promise<Array<{ ownerGaii: string; key: string }>> {
+    if (tags.length === 0) return [];
+    // The holder test is the literal of the partial index "Memory_organism_tags_gin" (migration
+    // 0151), so the planner answers the overlap (&&) from that index.
+    const rows = await sql<{ ownerGaii: string; key: string }>`
+      SELECT "ownerGaii", "key" FROM "Memory"
+      WHERE "ownerGaii" LIKE 'organism:%' AND "deletedAt" IS NULL AND "tags" && ${sql.val(tags)}::text[]
+      ORDER BY "ownerGaii", "key"`.execute(this.db);
+    return rows.rows;
   },
 };

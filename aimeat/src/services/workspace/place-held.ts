@@ -38,6 +38,8 @@
  * @usage await movePlaceContent({ storage, config }, who, { pseudonym });   // inside the erasure's transaction
  *   await movePlaceContent({ storage, config }, who, { organismIds: [organism.id] });   // a departure
  * @version-history
+ *   v1.1.1 — 2026-12-06 — scrubPlaceWriter finds the rows by their writer tags in one statement
+ *     (storage listOrganismHeldKeysTagged), not by reading every organism row's metadata on the node.
  *   v1.1.0 — 2026-12-05 — The files the organism's records reference stay too (place-files.ts): the
  *     move calls it after the rows changed holder, and the result counts the files.
  *   v1.0.0 — 2026-12-05 — Initial (a workspace and its content stay when the writer's account is
@@ -384,14 +386,11 @@ export async function placeKeepsDepartedContent(deps: Deps, organismId: string, 
  */
 export async function scrubPlaceWriter(deps: Deps, who: Departing, pseudonym: string): Promise<number> {
   const { storage } = deps;
-  const wanted = new Set(who.identities.map(writtenByTag));
-  const hits: MemoryMetaRow[] = [];
-  for (let offset = 0; ;) {
-    const page = await storage.listAllMemoryMeta({ ownerPrefix: 'organism:', prefix: 'organism.', archived: 'include', limit: 1000, offset });
-    for (const m of page.items) if (isAnOrganismNamespace(m.ownerGaii) && m.tags.some(t => wanted.has(t))) hits.push(m);
-    offset += page.items.length;
-    if (!page.items.length || offset >= page.total) break;
-  }
+  // One statement by the writer tags (storage listOrganismHeldKeysTagged): on Postgres from a partial
+  // index on the organisms' tags. It read every organism row's metadata on the node before, inside
+  // the erasure's transaction.
+  const hits = (await storage.listOrganismHeldKeysTagged(who.identities.map(writtenByTag)))
+    .filter(m => isAnOrganismNamespace(m.ownerGaii));
   let changed = 0;
   for (const m of hits) {
     const rec = await storage.getMemory(m.ownerGaii, m.key);

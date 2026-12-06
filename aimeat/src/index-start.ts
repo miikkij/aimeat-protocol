@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description `aimeat start` / `serve` runtime: asset self-heal, server listen + banner, WebSocket upgrade routing (personal tunnel / connector tunnel / realtime P2P + echat), and graceful shutdown. Extracted from index.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-06 — The listen callback starts the queued background start steps (server-bootstrap/after-listen.ts).
  *   2026-12-04 — The realtime upgrade admits a connection without a credential to a room its creator
  *     opened to visitors, while realtime.visitor_rooms is on, counted per address
  *     (realtime.visitor_joins_per_minute). Everything else answers as before.
@@ -108,6 +109,7 @@ import { signedInOnly } from './config/visibility.js';
 import { passwordOffLockoutWarning, twoStepWithoutTotpWarning } from './services/sign-in-policy.js';
 import { trackRequests, drainServer } from './server-bootstrap/drain.js';
 import { noteListeningServer } from './services/request/injector.js';
+import { runAfterListen } from './server-bootstrap/after-listen.js';
 
 /** How long shutdown waits for scheduled runs in progress; it runs beside the request drain. */
 const SCHEDULER_SHUTDOWN_GRACE_MS = 4000;
@@ -200,6 +202,8 @@ export async function runStart(config: AimeatConfig, sources: ConfigSources, pkg
       }
       process.exit(1);
     }
+    // The start steps that read a whole kind of rows run now, in the background (after-listen.ts).
+    runAfterListen();
     // ── Node type banner ──
     const bannerLabel =
       config.federationRole === 'operator' ? 'GENESIS-OPERATOR NODE' :

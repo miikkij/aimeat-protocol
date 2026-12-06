@@ -13,6 +13,7 @@
  * @structure HolderHost · memoryHolderMethods
  * @usage Object.assign(SqliteStorage.prototype, memoryHolderMethods) in ../index.ts
  * @version-history
+ *   v1.1.0 — 2026-12-06 — listOrganismHeldKeysTagged: the organism-held rows carrying a writer tag.
  *   v1.0.0 — 2026-12-05 — Initial (a workspace and its content stay when the writer's account is
  *     erased or the writer leaves).
  */
@@ -55,5 +56,17 @@ export const memoryHolderMethods = {
   async deleteMemoryHistoryVersion(this: HolderHost, ownerGaii: string, key: string, version: number): Promise<boolean> {
     return this.db.prepare('DELETE FROM memory_history WHERE ownerGaii = ? AND key = ? AND version = ?')
       .run(ownerGaii, key, version).changes > 0;
+  },
+
+  async listOrganismHeldKeysTagged(this: HolderHost, tags: string[]): Promise<Array<{ ownerGaii: string; key: string }>> {
+    if (tags.length === 0) return [];
+    // GLOB on the holder takes the primary key's range (case-sensitive, so the index serves it), and
+    // the tag test reads the JSON array of those rows only, inside the database.
+    const marks = tags.map(() => '?').join(', ');
+    return this.db.prepare(
+      `SELECT ownerGaii, key FROM memory WHERE ownerGaii GLOB 'organism:*' AND deletedAt IS NULL
+         AND EXISTS (SELECT 1 FROM json_each(memory.tags) WHERE json_each.value IN (${marks}))
+       ORDER BY ownerGaii, key`,
+    ).all(...tags) as Array<{ ownerGaii: string; key: string }>;
   },
 };
