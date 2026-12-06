@@ -36,9 +36,10 @@
  * @usage
  *   const out = await stopReach({ storage, config }, caller, { reach: 'own', mode: 'dry_run' });
  * @version-history
+ *   v1.0.1 — 2026-12-06 — The node's agents are read a page at a time (nodeAgents), an account's through loadOwnerAgents.
  *   v1.0.0 — 2026-12-05 — Initial (wish-agenttih-iri-n-harjoitus-ja-pys-yt-kaikki).
  */
-import type { Storage, AgentRecord, OrganismRecord } from '../../storage/interface.js';
+import type { Storage, OrganismRecord } from '../../storage/interface.js';
 import type { AimeatConfig } from '../../config.js';
 import { ownerGhiiOf, localAccountName } from '../../utils/gaii.js';
 import { nodeContext } from '../node/context.js';
@@ -50,7 +51,8 @@ import { logger } from '../../utils/logger.js';
 import { setAgentStopped, wakeStartedAgent } from './stop.js';
 import { ownStopped, stopStateNow, type ReachStop, type NodeStop, type OwnStop } from './stop-rules.js';
 import { changeStopState } from './stop-state.js';
-import { surveyAgents, surveyPlace, type StopSurvey } from './stop-survey.js';
+import { surveyAgents, surveyPlace, nodeAgents, type StopSurvey } from './stop-survey.js';
+import { loadOwnerAgents } from '../db/owner-identity.js';
 import { reportBody, writeStopReport, endStopReport, siemState, type StopReport, type StopReach, type StopKind } from './stop-report.js';
 
 export interface StopAllDeps { storage: Storage; config: AimeatConfig }
@@ -173,8 +175,8 @@ export async function stopReach(deps: StopAllDeps, caller: StopCaller, input: St
 
   let survey: StopSurvey;
   if (reach === 'place') survey = await surveyPlace(deps, organism!);
-  else if (reach === 'node') survey = await surveyAgents(deps, await storage.listAgents(), { caller: asAgent, includeRequired: input.includeRequired });
-  else survey = await surveyAgents(deps, await storage.getAgentsByOwner(caller.owner), { caller: asAgent });
+  else if (reach === 'node') survey = await surveyAgents(deps, await nodeAgents(storage), { caller: asAgent, includeRequired: input.includeRequired });
+  else survey = await surveyAgents(deps, await loadOwnerAgents(storage, caller.owner), { caller: asAgent });
   const tSurvey = Date.now();
 
   const base: Omit<StopReport, 'timing' | 'log'> = {
@@ -310,7 +312,7 @@ export async function startReach(
     }
   } else if (reach === 'node') {
     const except = new Set((prior as NodeStop).except);
-    for (const agent of await storage.listAgents() as AgentRecord[]) {
+    for (const agent of await nodeAgents(storage)) {
       if (except.has(agent.gaii) || ownStopped(agent)) continue;   // never held, or stopped by its own record: that stop stays
       try { released += await wakeStartedAgent(deps, agent, prior.at); started++; }
       catch (err) { logger.warn('agent stop: an agent was not woken after the node\'s stop ended', { gaii: agent.gaii, error: String(err) }); }

@@ -45,6 +45,8 @@
  * @structure OPEN_ROUTES · isOpenRoute() · openedAppRead() · contentAccessGate(config)
  * @usage app.use(contentAccessGate(config));   // after optionalAuth, CORS and appOriginSignIn
  * @version-history
+ *   v1.4.13 — 2026-12-06 — The mandate check's reason names its route file at its new path
+ *     (routes/agents/mandates.ts).
  *   v1.4.12 — 2026-12-06 — GET and POST /v1/public/bookings/confirm (the booking link's token) and GET
  *     /v1/attestations/:id (a signed record's public check) are open: their pages, /v1/booking-confirm
  *     and /v1/attestation-open, are for a visitor with no account.
@@ -130,7 +132,7 @@ export const OPEN_ROUTES: ReadonlyArray<{ method: string | null; path: RegExp; w
   { method: 'GET', path: /^\/v1\/portfolio\/(?!(catalog|config|data|me|members|upload)$)[^/]+$/, why: 'SPA page address; the shell drops the person from the head in this mode' },
   { method: 'GET', path: /^\/v1\/use-with-ai\/[^/]+\/[^/]+$/, why: 'SPA page address; the shell drops the app from the head in this mode' },
   { method: 'GET', path: /^\/v1\/dataset\/[^/]+\/[^/]+$/, why: 'SPA page address; the shell gives no dataset head in this mode (services/datapackage/landing-page.ts)' },
-  { method: 'GET', path: /^\/v1\/mandates\/[^/]+$/, why: 'the public check of an agent mandate: a counterparty outside this node reads it, as a page or as the record (routes/mandates.ts)' },
+  { method: 'GET', path: /^\/v1\/mandates\/[^/]+$/, why: 'the public check of an agent mandate: a counterparty outside this node reads it, as a page or as the record (routes/agents/mandates.ts)' },
   { method: 'GET', path: /^\/v1\/(connect|privacy|terms)(\/[^/]+)?$/, why: 'operator-written pages' },
   { method: 'GET', path: /^\/v1\/admin\/(ui|setup)$/, why: 'admin shell and first-run setup page' },
   { method: 'GET', path: /^\/v1\/agents\/verify$/, why: 'device authorization consent page' },

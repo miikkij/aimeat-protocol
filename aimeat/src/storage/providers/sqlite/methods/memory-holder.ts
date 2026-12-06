@@ -13,11 +13,13 @@
  * @structure HolderHost · memoryHolderMethods
  * @usage Object.assign(SqliteStorage.prototype, memoryHolderMethods) in ../index.ts
  * @version-history
+ *   v1.2.0 — 2026-12-06 — listOrganismHeldKeysTagged reads one page: LIMIT and a keyset after (holder, key).
  *   v1.1.0 — 2026-12-06 — listOrganismHeldKeysTagged: the organism-held rows carrying a writer tag.
  *   v1.0.0 — 2026-12-05 — Initial (a workspace and its content stay when the writer's account is
  *     erased or the writer leaves).
  */
 import type Database from 'better-sqlite3';
+import type { TaggedKeysPage } from '../../../repositories/memory-holder.repository.js';
 
 /** What these methods use of SqliteStorage. */
 interface HolderHost { db: Database.Database }
@@ -58,15 +60,19 @@ export const memoryHolderMethods = {
       .run(ownerGaii, key, version).changes > 0;
   },
 
-  async listOrganismHeldKeysTagged(this: HolderHost, tags: string[]): Promise<Array<{ ownerGaii: string; key: string }>> {
+  async listOrganismHeldKeysTagged(this: HolderHost, tags: string[], page: TaggedKeysPage): Promise<Array<{ ownerGaii: string; key: string }>> {
     if (tags.length === 0) return [];
+    const limit = Math.max(1, Math.floor(page.limit));
     // GLOB on the holder takes the primary key's range (case-sensitive, so the index serves it), and
     // the tag test reads the JSON array of those rows only, inside the database.
     const marks = tags.map(() => '?').join(', ');
+    const after = page.after ? 'AND (ownerGaii > ? OR (ownerGaii = ? AND key > ?))' : '';
+    const afterArgs = page.after ? [page.after.ownerGaii, page.after.ownerGaii, page.after.key] : [];
     return this.db.prepare(
       `SELECT ownerGaii, key FROM memory WHERE ownerGaii GLOB 'organism:*' AND deletedAt IS NULL
          AND EXISTS (SELECT 1 FROM json_each(memory.tags) WHERE json_each.value IN (${marks}))
-       ORDER BY ownerGaii, key`,
-    ).all(...tags) as Array<{ ownerGaii: string; key: string }>;
+         ${after}
+       ORDER BY ownerGaii, key LIMIT ?`,
+    ).all(...tags, ...afterArgs, limit) as Array<{ ownerGaii: string; key: string }>;
   },
 };

@@ -6,7 +6,7 @@
  *   AI services processed it, and the node-signed proof of that for their customer. On all three
  *   surfaces: the node's MCP endpoint (src/mcp/privacy-proof.ts), the connector MCP and the CLI
  *   dispatch (src/tool-dispatch/tool-call-defs-privacy-proof.ts), the last two over
- *   /v1/privacy-proof (routes/privacy-proof.ts).
+ *   /v1/privacy-proof (routes/owners/privacy-proof.ts).
  *
  *   WHY A TOOL OF ITS OWN. A proof needs the node's signature, which a memory write cannot make,
  *   and no existing tool of a person makes a node-signed record: aimeat_compliance_snapshot is the
@@ -15,6 +15,7 @@
  * @structure privacyProofTools
  * @usage imported by tool-catalog/definitions.ts
  * @version-history
+ *   v1.0.1 — 2026-12-06 — The REST route's file is named at its new path (routes/owners/privacy-proof.ts).
  *   v1.0.0 — 2026-12-05 — Initial (NextGen 2026-12 feature 2, the privacy proof).
  */
 import { agentEverywhere, type AimeatToolDefinition } from './types.js';

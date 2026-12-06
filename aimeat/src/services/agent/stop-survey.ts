@@ -16,9 +16,11 @@
  *
  *   SIZE. One query per agent for its tasks and one per account for its workflows and goals. The
  *   lists in the answer are capped (ITEMS_MAX each); the counts are whole.
- * @structure surveyAgents(deps, agents, opts) · surveyPlace(deps, organism) · StopSurvey · SurveyAgent · SurveyPoint
- * @usage const survey = await surveyAgents({ storage, config }, await storage.getAgentsByOwner(owner), { caller: principal });
+ * @structure surveyAgents(deps, agents, opts) · surveyPlace(deps, organism) · nodeAgents(storage) · StopSurvey · SurveyAgent · SurveyPoint
+ * @usage const survey = await surveyAgents({ storage, config }, await loadOwnerAgents(storage, owner), { caller: principal });
  * @version-history
+ *   v1.0.1 — 2026-12-06 — nodeAgents reads the node's agents a page at a time; a member's agents come
+ *     through loadOwnerAgents.
  *   v1.0.0 — 2026-12-05 — Initial (wish-agenttih-iri-n-harjoitus-ja-pys-yt-kaikki).
  */
 import type { Storage, AgentRecord, OrganismRecord } from '../../storage/interface.js';
@@ -34,8 +36,25 @@ import { listGoals } from '../goals/goals-store.js';
 import { goalSettled, workSettled } from '../goals/goals-types.js';
 import { logger } from '../../utils/logger.js';
 import { isStopped, STOP_POINTS, type StopPoint } from './stop-rules.js';
+import { loadOwnerAgents } from '../db/owner-identity.js';
 
 export interface SurveyDeps { storage: Storage; config: AimeatConfig }
+
+/** How many agents one page holds (the most storage.listAgentsPage gives). */
+const AGENT_PAGE = 500;
+
+/** Every agent of the node, read a page at a time (storage.listAgentsPage), never as one table read. */
+export async function nodeAgents(storage: Storage): Promise<AgentRecord[]> {
+  const out: AgentRecord[] = [];
+  let after: string | undefined;
+  for (;;) {
+    const page = await storage.listAgentsPage({ ...(after ? { after } : {}), limit: AGENT_PAGE });
+    out.push(...page);
+    const last = page.at(-1);
+    if (page.length < AGENT_PAGE || !last) return out;
+    after = last.gaii;
+  }
+}
 
 /** The most items one point lists; its `count` is whole. */
 const ITEMS_MAX = 25;
@@ -224,7 +243,7 @@ export async function surveyPlace(deps: SurveyDeps, organism: OrganismRecord): P
     if (a) add(a);
   }
   const memberNames = members.map(m => localAccountName(m.ghii));
-  for (const name of memberNames) for (const a of await storage.getAgentsByOwner(name)) add(a);
+  for (const name of memberNames) for (const a of await loadOwnerAgents(storage, name)) add(a);
 
   const triggers = (await readEventTriggers(storage, config.nodeId))
     .filter(t => t.on === 'workspace.rows' && !!t.match.organism && globToRegExp(t.match.organism).test(organism.id));

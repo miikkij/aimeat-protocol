@@ -1,5 +1,5 @@
 /**
- * @file src/routes/company-verification.ts
+ * @file src/routes/company/company-verification.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description A company's checked details and signatories over REST (NextGen 2026-12 #17). Thin:
@@ -16,24 +16,26 @@
  * @structure companyVerificationRouter
  * @usage app.use(companyVerificationRouter(config, storage)) in routes-loader
  * @version-history
+ *   v1.0.1 — 2026-12-06 — Moved from src/routes/company-verification.ts into the company domain folder;
+ *     nothing else changed.
  *   v1.0.0 — 2026-12-05 — Initial (wish-yrityksen-lompakko-rekisteritarkistus-ja-nimenkirjoittajat).
  */
 import { Router, type Request, type Response } from 'express';
 import { z } from 'zod';
-import type { AimeatConfig } from '../config-types.js';
-import type { Storage } from '../storage/interface.js';
-import { requireAuth, requireScope } from '../auth/middleware.js';
-import { success, error } from '../middleware/envelope.js';
-import { rateLimit } from '../middleware/rate-limit.js';
-import { callerOf } from '../middleware/caller.js';
-import { emitChange } from '../services/event-bus.js';
-import { CompanyError, requireOwnCompany } from '../services/company/company-service.js';
-import { verifyCompany } from '../services/company-verification/checks.js';
+import type { AimeatConfig } from '../../config-types.js';
+import type { Storage } from '../../storage/interface.js';
+import { requireAuth, requireScope } from '../../auth/middleware.js';
+import { success, error } from '../../middleware/envelope.js';
+import { rateLimit } from '../../middleware/rate-limit.js';
+import { callerOf } from '../../middleware/caller.js';
+import { emitChange } from '../../services/event-bus.js';
+import { CompanyError, requireOwnCompany } from '../../services/company/company-service.js';
+import { verifyCompany } from '../../services/company-verification/checks.js';
 import {
   proposeSignatories, confirmSignatories, discardProposal, removeSignatory, linkSignatoryAccount,
-} from '../services/company-verification/signatories.js';
-import { issueCompanyStatement } from '../services/company-verification/statement.js';
-import { verificationWire } from '../services/company-verification/view.js';
+} from '../../services/company-verification/signatories.js';
+import { issueCompanyStatement } from '../../services/company-verification/statement.js';
+import { verificationWire } from '../../services/company-verification/view.js';
 
 const ProposalBody = z.object({ storage_key: z.string().min(1).max(1024) }).strict();
 const ConfirmBody = z.object({

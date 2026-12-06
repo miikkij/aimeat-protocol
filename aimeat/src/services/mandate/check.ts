@@ -25,6 +25,7 @@
  * @structure checkMandate · checkRemoteMandate · RemoteCheck
  * @usage const view = await checkMandate({ storage, config }, id, req.query.p);
  * @version-history
+ *   v1.0.1 — 2026-12-06 — The remote check's answer is read under its ceiling (readBodyCapped); it was read whole first.
  *   v1.0.0 — 2026-12-05 — Initial (NextGen 2026-12, feature 4).
  */
 import { createHash } from 'node:crypto';
@@ -33,6 +34,7 @@ import { CommerceError } from '../../commerce/errors.js';
 import { verify } from '../../auth/keypair.js';
 import { ML_DSA_65, mlDsaVerify } from '../../auth/node-pq-key.js';
 import { safeFetch } from '../../utils/url-validator.js';
+import { readBodyCapped } from '../../utils/read-capped.js';
 import { logger } from '../../utils/logger.js';
 import { readBook, updateBook, standingOf } from './book.js';
 import { readPresentation, type Presentation } from './presentation-token.js';
@@ -140,8 +142,10 @@ const STATES: readonly MandateStanding[] = ['in_force', 'withdrawn', 'expired', 
 
 async function readJson(url: string): Promise<Record<string, unknown>> {
     const res = await safeFetch(url, { headers: { accept: 'application/json' }, signal: AbortSignal.timeout(10_000) });
-    const text = await res.text();
-    if (text.length > REMOTE_MAX_BYTES) throw new MandateError(502, 'CHECK_FAILED', 'The check address answered more than a mandate holds.');
+    // Read under the ceiling: an answer past it is not read further.
+    const bytes = await readBodyCapped(res, REMOTE_MAX_BYTES);
+    if (bytes === null) throw new MandateError(502, 'CHECK_FAILED', 'The check address answered more than a mandate holds.');
+    const text = bytes.toString('utf8');
     if (!res.ok) throw new MandateError(res.status === 404 ? 404 : 502, res.status === 404 ? 'NOT_FOUND' : 'CHECK_FAILED', `The check address answered ${res.status}.`);
     try {
         const parsed = JSON.parse(text) as { data?: unknown };

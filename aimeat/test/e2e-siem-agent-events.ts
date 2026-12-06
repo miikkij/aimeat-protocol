@@ -3,8 +3,8 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description E2E for how an organisation's security team sees this node's agents
- *   (services/agent/lifecycle-events.ts, services/node-admin/siem-export.ts, routes/scim-agents.ts,
- *   services/scim-agents.ts, services/sso/agents-visible.ts), against a syslog receiver this suite
+ *   (services/agent/lifecycle-events.ts, services/node-admin/siem-export.ts, routes/scim/scim-agents.ts,
+ *   services/sso/scim-agents.ts, services/sso/agents-visible.ts), against a syslog receiver this suite
  *   listens with on UDP.
  *   SIEM:
  *   - with the default kinds (security.siem_events empty) the kinds `agent` and `stop` go out, and the
@@ -26,6 +26,7 @@
  *   - an agent's entry carries its permission words and whether it is stopped, and no description.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=siem-agent-events
  * @version-history
+ *   v1.0.1 — 2026-12-06 — The agent list's route file is named at its new path (routes/scim/scim-agents.ts).
  *   v1.0.0 — 2026-12-06 — Initial (NextGen 2026-12, feature 14).
  */
 import dgram from 'node:dgram';

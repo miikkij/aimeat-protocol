@@ -26,6 +26,7 @@
  *   normalizeEntraPatchBody() (the string-boolean shim, unit-tested in scim-entra-compat).
  * @usage declareScimResources(); // once, from routes/scim.ts
  * @version-history
+ *   2026-12-06 — managedOwnerRecords: the connection's managed accounts, read in one place for the user and the agent list.
  *   2026-12-05 — The list handler applies the request's filter. It answered every managed account for any filter, so a "does this user exist" query matched another person's account when the connection managed several.
  *   2026-12-05 — declareScimResources declares the Group resource too (services/sso/scim-groups.ts); R8
  *     no longer holds.
@@ -79,9 +80,17 @@ function toScimUser(conn: SsoConnectionRecord, owner: OwnerRecord, ghii: GHIIRec
   };
 }
 
+/**
+ * The accounts a connection manages (OwnerRecord.managedBy): the fence the user list and the agent
+ * list (services/sso/scim-agents.ts) both keep, read in this one place.
+ */
+export async function managedOwnerRecords(storage: ScimContext['storage'], connectionId: string): Promise<OwnerRecord[]> {
+  return (await storage.listOwners()).filter(o => o.managedBy === connectionId);
+}
+
 /** Every account this connection manages, in SCIM shape. The list handler applies the request's filter; SCIMMY pages the answer. */
 async function listManagedUsers(ctx: ScimContext): Promise<Record<string, unknown>[]> {
-  const owners = (await ctx.storage.listOwners()).filter(o => o.managedBy === ctx.conn.id);
+  const owners = await managedOwnerRecords(ctx.storage, ctx.conn.id);
   const out: Record<string, unknown>[] = [];
   for (const owner of owners) {
     out.push(toScimUser(ctx.conn, owner, await ctx.storage.getGHIIByOwner(owner.name)));

@@ -1,10 +1,10 @@
 /**
- * @file src/routes/scim-agents.ts
+ * @file src/routes/scim/scim-agents.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description The read-only agent list on the SCIM endpoint: GET /v1/scim/v2/:id/Agents and
  *   GET /v1/scim/v2/:id/Agents/:agent, for a security tool that holds the connection's SCIM token.
- *   The resource type and its schema are in services/scim-agents.ts; this file is the
+ *   The resource type and its schema are in services/sso/scim-agents.ts; this file is the
  *   authorization boundary and the two additions to the discovery answers.
  *
  *   WHO GETS AN ANSWER. The list answers only when `sso.enabled` and `sso.scim_agent_list` are both
@@ -33,15 +33,18 @@
  *   router.use('/v1/scim/v2/:id/Agents', scimAgentList(config, storage));        // before the SCIM gate
  *   router.use('/v1/scim/v2/:id', requireScimConnection(...), scimAgentDiscovery(config), scimmy);
  * @version-history
+ *   v1.0.2 — 2026-12-06 — The service is imported from services/sso/scim-agents.ts, where it moved.
+ *   v1.0.1 — 2026-12-06 — Moved from src/routes/scim-agents.ts into the scim domain folder; nothing
+ *     else changed.
  *   v1.0.0 — 2026-12-05 — Initial (wish-agentit-n-kyviin-tunnistuspalveluun-ja-siemiin).
  */
 import { createHash } from 'node:crypto';
 import type { NextFunction, Request, RequestHandler, Response } from 'express';
 import SCIMMY from 'scimmy';
-import type { AimeatConfig } from '../config.js';
-import type { Storage, SsoConnectionRecord } from '../storage/interface.js';
-import { AGENT_SCHEMA_ID, agentResourceType, agentSchema, readScimAgents, noteAgentListRead } from '../services/scim-agents.js';
-import { logger } from '../utils/logger.js';
+import type { AimeatConfig } from '../../config.js';
+import type { Storage, SsoConnectionRecord } from '../../storage/interface.js';
+import { AGENT_SCHEMA_ID, agentResourceType, agentSchema, readScimAgents, noteAgentListRead } from '../../services/sso/scim-agents.js';
+import { logger } from '../../utils/logger.js';
 
 const SCIM_JSON = 'application/scim+json';
 

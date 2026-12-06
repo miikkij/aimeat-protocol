@@ -11,6 +11,8 @@
  *   - GET  /v1/attestations/:id       public read + server-side signature verification
  *   - POST /v1/attestations/:id/sign  add the caller's signature (completes when all have signed)
  * @version-history
+ *   v1.5.1 — 2026-12-06 — The mandate and privacy proof routers are imported from their domain folders
+ *     (routes/agents/mandates.ts, routes/owners/privacy-proof.ts).
  *   v1.5.0 — 2026-12-06 — A company statement answers `disclosure` beside the record: its signatories
  *     while the company exists, after its deletion how many were checked.
  *   v1.4.1 — 2026-12-06 — A mandate's redirect carries the presentation `p` on, so the one signed-record
@@ -36,11 +38,11 @@ import { resolveIdentity } from '../utils/gaii.js';
 import { createAttestation, getAttestation, signAttestation, verifyAttestation } from '../services/attestation.js';
 import { CommerceError } from '../commerce/errors.js';
 import { docsignRouter } from './docsign.js';
-import { mandatesRouter } from './mandates.js';
+import { mandatesRouter } from './agents/mandates.js';
 import { requireRestScope } from '../auth/rest-scope-gate.js';
 import { prefersHtmlPage } from '../services/markdown-negotiation.js';
 import { resolveLocale } from '../i18n.js';
-import { privacyProofRouter } from './privacy-proof.js';
+import { privacyProofRouter } from './owners/privacy-proof.js';
 import { PRIVACY_PROOF_KIND, proofAddress, type ProofPayload } from '../services/privacy-proof/proof.js';
 import { proofDocument } from '../services/privacy-proof/words.js';
 import { MANDATE_KIND } from '../services/mandate/types.js';
@@ -92,7 +94,7 @@ export function attestationsRouter(config: AimeatConfig, storage: Storage): Rout
   //
   // An agent mandate is a signed record too, and its signature holds after the mandate is withdrawn
   // or has ended. So a mandate opened at this address goes to its own check (GET /v1/mandates/:id,
-  // routes/mandates.ts), which answers whether it is in force; that holds for a browser and a program.
+  // routes/agents/mandates.ts), which answers whether it is in force; that holds for a browser and a program.
   router.get('/v1/attestations/:id', async (req, res) => {
     const id = req.params.id as string;
     const asPage = prefersHtmlPage(req);
@@ -139,9 +141,9 @@ export function attestationsRouter(config: AimeatConfig, storage: Storage): Rout
   // Document signing and signature validation (routes/docsign.ts) are the same family of signed
   // records and are mounted with it, which keeps server-bootstrap/routes-loader.ts at its line ceiling.
   router.use(docsignRouter(config, storage));
-  // The privacy proof is a node-signed attestation of kind `privacy-proof` (routes/privacy-proof.ts).
+  // The privacy proof is a node-signed attestation of kind `privacy-proof` (routes/owners/privacy-proof.ts).
   router.use(privacyProofRouter(config, storage));
-  // Agent mandates (routes/mandates.ts): node attestations of kind agent-mandate, mounted here for the same reason.
+  // Agent mandates (routes/agents/mandates.ts): node attestations of kind agent-mandate, mounted here for the same reason.
   router.use(mandatesRouter(config, storage));
 
   return router;

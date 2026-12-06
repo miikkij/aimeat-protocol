@@ -1,5 +1,5 @@
 /**
- * @file src/services/scim-agents.ts
+ * @file src/services/sso/scim-agents.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description The SCIM resource type Agent: the read-only list of this node's agents that a
@@ -35,14 +35,18 @@
  *   const list = await readScimAgents(ctx, basepath, req.query);        // a ListResponse
  *   const one = await readScimAgents(ctx, basepath, req.query, id);     // one entry, or a 404 error
  * @version-history
+ *   v1.1.2 — 2026-12-06 — The list reads the agents of each managed account (loadOwnerAgents), and the
+ *     managed accounts through scim-users.ts managedOwnerRecords, not the node's whole agent table.
+ *   v1.1.1 — 2026-12-06 — Moved from src/services/scim-agents.ts into the sso domain folder; nothing else changed.
  *   v1.1.0 — 2026-12-06 — Only the agents of the accounts the connection manages, in the list, one
  *     entry and the operator page's example: every connection read every account's agents.
  *   v1.0.0 — 2026-12-05 — Initial (wish-agentit-n-kyviin-tunnistuspalveluun-ja-siemiin).
  */
 import SCIMMY from 'scimmy';
-import type { AgentRecord, OwnerRecord } from '../storage/types/identity.js';
-import type { ScimContext } from './scim-users.js';
-import { ownerGhiiOf, parseGaiiLoose } from '../utils/gaii.js';
+import type { AgentRecord, OwnerRecord } from '../../storage/types/identity.js';
+import { managedOwnerRecords, type ScimContext } from '../scim-users.js';
+import { loadOwnerAgents } from '../db/owner-identity.js';
+import { ownerGhiiOf, parseGaiiLoose } from '../../utils/gaii.js';
 
 export const AGENT_SCHEMA_ID = 'urn:ietf:params:scim:schemas:extension:aimeat:2.0:Agent';
 export const AGENT_ENDPOINT = '/Agents';
@@ -187,8 +191,7 @@ export async function readScimAgents(ctx: ScimContext, base: string, query: Quer
   const request = id ? new Base(id, query) : new Base(paging(query));
 
   const owners = await managedOwners(ctx.storage, ctx.conn.id);
-  const agents = (await ctx.storage.listAgents())
-    .filter(a => owners.has(a.owner))
+  const agents = (await agentsOf(ctx.storage, owners))
     .sort((a, b) => (a.gaii < b.gaii ? -1 : a.gaii > b.gaii ? 1 : 0))
     .map(a => toScimAgent(a, owners.get(a.owner), ctx.conn.id, base));
   const matched = request.filter ? request.filter.match(agents) : agents;
@@ -213,7 +216,7 @@ export async function readScimAgents(ctx: ScimContext, base: string, query: Quer
 /** One entry as the connection's list gives it, for the operator's page: its first agent, or none. */
 export async function scimAgentExample(ctx: Omit<ScimContext, 'conn'>, connectionId: string, base: string): Promise<{ entry: unknown; total: number }> {
   const owners = await managedOwners(ctx.storage, connectionId);
-  const all = (await ctx.storage.listAgents()).filter(a => owners.has(a.owner));
+  const all = await agentsOf(ctx.storage, owners);
   const first = [...all].sort((a, b) => (a.gaii < b.gaii ? -1 : a.gaii > b.gaii ? 1 : 0))[0];
   if (!first) return { entry: null, total: 0 };
   return {
@@ -227,5 +230,12 @@ export async function scimAgentExample(ctx: Omit<ScimContext, 'conn'>, connectio
  * list keeps (services/scim-users.ts), so a connection's directory reads only its own people's agents.
  */
 async function managedOwners(storage: ScimContext['storage'], connectionId: string): Promise<Map<string, OwnerRecord>> {
-  return new Map((await storage.listOwners()).filter(o => o.managedBy === connectionId).map(o => [o.name, o] as const));
+  return new Map((await managedOwnerRecords(storage, connectionId)).map(o => [o.name, o] as const));
+}
+
+/** The agents of the managed accounts, read per account (not the node's whole agent table). */
+async function agentsOf(storage: ScimContext['storage'], owners: Map<string, OwnerRecord>): Promise<AgentRecord[]> {
+  const out: AgentRecord[] = [];
+  for (const name of owners.keys()) out.push(...(await loadOwnerAgents(storage, name)));
+  return out;
 }

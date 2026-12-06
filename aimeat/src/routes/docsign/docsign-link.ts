@@ -1,5 +1,5 @@
 /**
- * @file src/routes/docsign-link.ts
+ * @file src/routes/docsign/docsign-link.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description The routes a person with no account uses to accept a signing request through the
@@ -25,22 +25,26 @@
  * @structure docsignLinkRouter(config, storage)
  * @usage app.use(docsignLinkRouter(config, storage)) in routes-loader
  * @version-history
+ *   v1.0.3 — 2026-12-06 — Moved from src/routes/docsign-link.ts into the docsign domain folder.
+ *   v1.0.2 — 2026-12-06 — The `{ token }` body is checked with validateBody and its `refuse` (the same
+ *     404 LINK_NOT_VALID as before), so the write-validation gate reads the schema.
  *   v1.0.1 — 2026-12-06 — The quote PDF's Content-Disposition goes through attachmentDisposition()
  *     (RFC 5987): a name with a letter above U+00FF made setHeader throw and the route answer 500.
  *   v1.0.0 — 2026-12-05 — Initial (NextGen 2026-12 #10, wish-tarjouksesta-maksuun-yhten-ketjuna).
  */
 import { Router, type Response } from 'express';
 import { z } from 'zod';
-import type { AimeatConfig } from '../config.js';
-import type { Storage } from '../storage/interface.js';
-import { success, error } from '../middleware/envelope.js';
-import { rateLimit } from '../middleware/rate-limit.js';
-import { acceptCredential, credentialOf } from '../auth/credential-strategies.js';
-import { DocsignError, readRequestRecord } from '../services/docsign/records.js';
-import { linkCard, signByLink, LINK_REFUSAL } from '../services/docsign/email-link.js';
-import { FinanceError } from '../services/finance/errors.js';
-import { attachmentDisposition } from '../utils/file-download-headers.js';
-import { quoteAcceptableByLink, quoteAcceptedByLink, quoteOfferView, quotePdfByLink } from '../services/quotes/quote-requests.js';
+import type { AimeatConfig } from '../../config.js';
+import type { Storage } from '../../storage/interface.js';
+import { success, error } from '../../middleware/envelope.js';
+import { rateLimit } from '../../middleware/rate-limit.js';
+import { validateBody } from '../../models/schemas.js';
+import { acceptCredential, credentialOf } from '../../auth/credential-strategies.js';
+import { DocsignError, readRequestRecord } from '../../services/docsign/records.js';
+import { linkCard, signByLink, LINK_REFUSAL } from '../../services/docsign/email-link.js';
+import { FinanceError } from '../../services/finance/errors.js';
+import { attachmentDisposition } from '../../utils/file-download-headers.js';
+import { quoteAcceptableByLink, quoteAcceptedByLink, quoteOfferView, quotePdfByLink } from '../../services/quotes/quote-requests.js';
 
 const TokenBody = z.object({ token: z.string().min(1).max(200) }).strict();
 
@@ -57,13 +61,10 @@ export function docsignLinkRouter(config: AimeatConfig, storage: Storage): Route
     if (err instanceof FinanceError) { refused(res); return; }
     throw err;
   };
-  /** The body is `{ token }` and nothing else; anything else is the same refusal as a wrong link. */
-  const tokenOnly = (req: { body?: unknown }, res: Response, next: () => void): void => {
-    if (!TokenBody.safeParse(req.body).success) { refused(res); return; }
-    next();
-  };
+  // The body is `{ token }` and nothing else (TokenBody, checked before the link's verifier runs):
+  // anything else is the same refusal as a wrong link, through validateBody's `refuse`.
 
-  router.post('/v1/docsign/link/:id/card', linkLimit, tokenOnly, link, async (req, res) => {
+  router.post('/v1/docsign/link/:id/card', linkLimit, validateBody(TokenBody, config.nodeId, refused), link, async (req, res) => {
     try {
       const opened = credentialOf(req, 'docsign-link');
       const card = await linkCard(deps, opened);
@@ -77,7 +78,7 @@ export function docsignLinkRouter(config: AimeatConfig, storage: Storage): Route
     } catch (err) { fail(res, err); }
   });
 
-  router.post('/v1/docsign/link/:id/document', linkLimit, tokenOnly, link, async (req, res) => {
+  router.post('/v1/docsign/link/:id/document', linkLimit, validateBody(TokenBody, config.nodeId, refused), link, async (req, res) => {
     try {
       const opened = credentialOf(req, 'docsign-link');
       const rec = await readRequestRecord(deps, opened.requestId);
@@ -90,7 +91,7 @@ export function docsignLinkRouter(config: AimeatConfig, storage: Storage): Route
     } catch (err) { fail(res, err); }
   });
 
-  router.post('/v1/docsign/link/:id/sign', linkLimit, tokenOnly, link, async (req, res) => {
+  router.post('/v1/docsign/link/:id/sign', linkLimit, validateBody(TokenBody, config.nodeId, refused), link, async (req, res) => {
     try {
       const opened = credentialOf(req, 'docsign-link');
       const before = await readRequestRecord(deps, opened.requestId);

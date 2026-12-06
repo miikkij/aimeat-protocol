@@ -413,6 +413,10 @@
       }
     },
     "wildcard-test": {
+      "src/services/mandate/manage.ts": {
+        "count": 1,
+        "why": "Not a held-scope test: it refuses the word \"*\" in the permission list a person writes into a mandate, because a mandate names its permission words one by one (2026-12-06)."
+      },
       "src/auth/middleware.ts": {
         "count": 1,
         "why": "UNREVIEWED"
@@ -920,6 +924,26 @@
       }
     },
     "closed-node-fetch": {
+      "public/views/attestation-open.js": {
+        "count": 1,
+        "why": "The visitor page of a sealed record: GET /v1/attestations/{id} is an open route of the content access gate (src/middleware/content-access-gate.ts), so a visitor with no account reads it on a signed-in-only node too, and a signed-in person's request carries the session through the installed closed-node-fetch.js (2026-12-06)."
+      },
+      "public/views/mandate-record.js": {
+        "count": 1,
+        "why": "The visitor page of a signed mandate: GET /v1/mandates/{id} is an open route of the content access gate (src/middleware/content-access-gate.ts), read by a party with no account here (2026-12-06)."
+      },
+      "public/views/sign-link.js": {
+        "count": 1,
+        "why": "A customer's one-time email link: the /v1/docsign/link/{id}/... routes are open routes of the content access gate and take the link's own token, never a node session (2026-12-06)."
+      },
+      "public/views/profile/pnl/invoices.js": {
+        "count": 1,
+        "why": "The invoice PDF download: the request names the session itself (authHeaders()), as a blob download must, so it is not a request the browser makes on its own (2026-12-06)."
+      },
+      "public/views/profile/pnl-quotes/quotes.js": {
+        "count": 1,
+        "why": "The quote PDF download: the request names the session itself (authHeaders()), as a blob download must (2026-12-06)."
+      },
       "public/components/ExplainDialog.js": {
         "count": 1,
         "why": "UNREVIEWED"

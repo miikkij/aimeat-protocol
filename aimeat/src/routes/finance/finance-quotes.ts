@@ -1,5 +1,5 @@
 /**
- * @file src/routes/finance-quotes.ts
+ * @file src/routes/finance/finance-quotes.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description Sales quotes and payment reminders of the finance domain: a quote from draft to
@@ -16,11 +16,13 @@
  *   dismissing a reminder. A send of a quote or a reminder by anything else waits for the owner
  *   unless the owner allowed it (202 with `waiting_for_owner`).
  *
- *   The customer's own routes, for the acceptance link, are in routes/docsign-link.ts.
+ *   The customer's own routes, for the acceptance link, are in routes/docsign/docsign-link.ts.
  * @structure financeQuotesRouter: quotes (POST, GET, GET :id, PATCH, DELETE, send, mail, send-request,
  *   invoice, pdf) · reminders (GET, PUT settings, PUT :invoiceId, POST :invoiceId/send, DELETE :invoiceId)
  * @usage app.use(financeQuotesRouter(config, storage)) in routes-loader
  * @version-history
+ *   v1.1.1 — 2026-12-06 — Moved from src/routes/finance-quotes.ts into the finance domain folder;
+ *     nothing else changed.
  *   v1.1.0 — 2026-12-06 — PUT /v1/finance/reminders/settings is a deprecated alias of the finance
  *     settings (PUT /v1/finance/settings); a quote's waiting send is declined through the one service
  *     of invoices and quotes (services/finance/send-approval.ts).
@@ -30,24 +32,24 @@
  */
 import { Router, type Request, type Response } from 'express';
 import { z } from 'zod';
-import type { AimeatConfig } from '../config-types.js';
-import type { Storage } from '../storage/interface.js';
-import { requireAuth, requireScope } from '../auth/middleware.js';
-import { requireOwnerPrincipal } from '../auth/account-security.js';
-import { success, error } from '../middleware/envelope.js';
-import { callerOf } from '../middleware/caller.js';
-import { emitChange } from '../services/event-bus.js';
-import { FinanceError } from '../services/finance/errors.js';
-import { CompanyError } from '../services/company/company-service.js';
-import { deleteQuoteDraft } from '../services/quotes/quote-service.js';
-import { attachmentDisposition } from '../utils/file-download-headers.js';
+import type { AimeatConfig } from '../../config-types.js';
+import type { Storage } from '../../storage/interface.js';
+import { requireAuth, requireScope } from '../../auth/middleware.js';
+import { requireOwnerPrincipal } from '../../auth/account-security.js';
+import { success, error } from '../../middleware/envelope.js';
+import { callerOf } from '../../middleware/caller.js';
+import { emitChange } from '../../services/event-bus.js';
+import { FinanceError } from '../../services/finance/errors.js';
+import { CompanyError } from '../../services/company/company-service.js';
+import { deleteQuoteDraft } from '../../services/quotes/quote-service.js';
+import { attachmentDisposition } from '../../utils/file-download-headers.js';
 import {
   draftQuote, patchQuote, listQuotePage, readQuote, sendQuote, mailQuote, declineQuoteSend, quoteToInvoice, quotePdf,
   QuoteDraftSchema, QuoteChangeSchema,
-} from '../services/quotes/quote-requests.js';
+} from '../../services/quotes/quote-requests.js';
 import {
   listReminders, writeReminderSettings, writeReminderText, sendReminder, dismissReminder,
-} from '../services/payment-reminders/reminders.js';
+} from '../../services/payment-reminders/reminders.js';
 
 const ReminderSettingsSchema = z.object({
   propose: z.boolean().optional(),

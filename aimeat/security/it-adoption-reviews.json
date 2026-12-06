@@ -86,8 +86,8 @@
         "aimeat/src/services/sso/ema",
         "aimeat/src/services/config/schema-enterprise-managed-auth.ts",
         "aimeat/src/mcp/oauth-jwt-bearer.ts",
-        "aimeat/src/routes/scim-agents.ts",
-        "aimeat/src/services/scim-agents.ts",
+        "aimeat/src/routes/scim/scim-agents.ts",
+        "aimeat/src/services/sso/scim-agents.ts",
         "aimeat/src/services/agent/stop-all.ts"
       ],
       "digest": "sha256:68b49e251469b7e121a3bdf0"
@@ -208,7 +208,7 @@
         "aimeat/src/static/app-sw-offline.js",
         "aimeat/src/static/sdk-libs/auth/last-identity.js",
         "aimeat/src/static/sdk-libs/offline/store.js",
-        "aimeat/src/routes/mandates.ts",
+        "aimeat/src/routes/agents/mandates.ts",
         "aimeat/src/services/ai-tools-inventory/approved-clients.ts"
       ],
       "digest": "sha256:5221508f0adac67755ea2f31"
@@ -408,8 +408,8 @@
       "aimeat/src/services/sso/ema/trust.ts": "0b7e5ac9780d7948",
       "aimeat/src/services/config/schema-enterprise-managed-auth.ts": "c5c2b22e42aead36",
       "aimeat/src/mcp/oauth-jwt-bearer.ts": "5cf3bdcbcda57c4e",
-      "aimeat/src/routes/scim-agents.ts": "ad0a994e54a8829d",
-      "aimeat/src/services/scim-agents.ts": "de23e90a370ba237",
+      "aimeat/src/routes/scim/scim-agents.ts": "ad0a994e54a8829d",
+      "aimeat/src/services/sso/scim-agents.ts": "de23e90a370ba237",
       "aimeat/src/services/agent/stop-all.ts": "eab63fb14f05a83d"
     },
     "05-data-protection.md": {
@@ -507,7 +507,7 @@
       "aimeat/src/static/app-sw-offline.js": "a2d64d1dd7bfa006",
       "aimeat/src/static/sdk-libs/auth/last-identity.js": "5bf2640a302bc906",
       "aimeat/src/static/sdk-libs/offline/store.js": "ba14118fe69ad407",
-      "aimeat/src/routes/mandates.ts": "1decf8605342e5da",
+      "aimeat/src/routes/agents/mandates.ts": "1decf8605342e5da",
       "aimeat/src/services/ai-tools-inventory/approved-clients.ts": "eadd0447ff1cf727"
     },
     "14-compliance-mapping.md": {

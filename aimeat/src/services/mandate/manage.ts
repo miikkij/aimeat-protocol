@@ -31,6 +31,7 @@ import { agentPageUrl } from '../permission-ask.js';
 import { notify } from '../notify.js';
 import { uncoveredScopes } from '../../utils/scope-coverage.js';
 import { localAccountName } from '../../utils/gaii.js';
+import { loadOwnerAgents } from '../db/owner-identity.js';
 import { logger } from '../../utils/logger.js';
 import { readBook, updateBook, standingOf } from './book.js';
 import { loadMandate, standingNow } from './check.js';
@@ -62,7 +63,7 @@ interface NormalInput {
 async function ownAgent(deps: MandateDeps, owner: string, ref: unknown): Promise<AgentRecord> {
     const wanted = typeof ref === 'string' ? ref.trim() : '';
     if (!wanted) throw new MandateError(400, 'INVALID_INPUT', 'Name the agent the mandate is for (agent).');
-    const agents = await deps.storage.getAgentsByOwner(owner);
+    const agents = await loadOwnerAgents(deps.storage, owner);
     const agent = agents.find(a => a.gaii === wanted || a.name === wanted);
     if (!agent) throw new MandateError(404, 'AGENT_NOT_FOUND', `This account has no agent "${wanted}".`);
     return agent;
@@ -340,7 +341,7 @@ export async function listMandates(deps: MandateDeps, caller: CallerContext, fil
     if (!caller.has('agent:read')) throw new MandateError(403, 'SCOPE_DENIED', 'Reading the mandates needs the agent:read permission.');
     const [book, agents, personName] = await Promise.all([
         readBook(deps.storage, caller.ownerGhii),
-        deps.storage.getAgentsByOwner(caller.owner),
+        loadOwnerAgents(deps.storage, caller.owner),
         personNameOf(deps, caller),
     ]);
     const byGaii = new Map(agents.map(a => [a.gaii, a]));

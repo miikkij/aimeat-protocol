@@ -1,5 +1,5 @@
 /**
- * @file src/routes/mandates.ts
+ * @file src/routes/agents/mandates.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description REST adapter for agent mandates (services/mandate/): a statement the node signs at
@@ -27,25 +27,59 @@
  *   - POST /v1/mandates/:id/present     the named agent gets a presentation for one audience (messages:send)
  *   - GET  /v1/mandates/:id             public check: the page for a browser, the record for a program
  * @version-history
+ *   v1.0.2 — 2026-12-06 — Moved from src/routes/mandates.ts into the agents domain folder.
+ *   v1.0.1 — 2026-12-06 — The four routes that read a body check it with a schema (MandateBody,
+ *     CheckBody, PresentBody; validateBody), as openapi.yaml states it.
  *   v1.0.0 — 2026-12-05 — Initial (NextGen 2026-12, feature 4).
  */
 import { Router } from 'express';
 import type { Request, Response } from 'express';
-import type { AimeatConfig } from '../config.js';
-import type { Storage } from '../storage/interface.js';
-import { requireAuth, requireScope } from '../auth/middleware.js';
-import { requireOwnerPrincipal } from '../auth/account-security.js';
-import { refuseAnonymousPrincipal } from '../auth/anonymous-principal.js';
-import { deny403 } from '../auth/deny.js';
-import { success, error } from '../middleware/envelope.js';
-import { callerOf } from '../middleware/caller.js';
-import { MandateError } from '../services/mandate/types.js';
-import { listMandates, makeMandate, prepareMandate, signPrepared, withdrawMandate } from '../services/mandate/manage.js';
-import { checkMandate } from '../services/mandate/check.js';
-import { checkShownMandate, presentMandate } from '../services/mandate/present.js';
-import { serveSpa, resolvePublicFile } from './portal-spa.js';
+import { z } from 'zod';
+import type { AimeatConfig } from '../../config.js';
+import { validateBody } from '../../models/schemas.js';
+import { INPUT_LIMITS, safeText } from '../../models/input-limits.js';
+import type { Storage } from '../../storage/interface.js';
+import { requireAuth, requireScope } from '../../auth/middleware.js';
+import { requireOwnerPrincipal } from '../../auth/account-security.js';
+import { refuseAnonymousPrincipal } from '../../auth/anonymous-principal.js';
+import { deny403 } from '../../auth/deny.js';
+import { success, error } from '../../middleware/envelope.js';
+import { callerOf } from '../../middleware/caller.js';
+import { MandateError } from '../../services/mandate/types.js';
+import { listMandates, makeMandate, prepareMandate, signPrepared, withdrawMandate } from '../../services/mandate/manage.js';
+import { checkMandate } from '../../services/mandate/check.js';
+import { checkShownMandate, presentMandate } from '../../services/mandate/present.js';
+import { serveSpa, resolvePublicFile } from '../portal-spa.js';
 
-const IN_PERSON = 'Only the account holder, signed in, makes a mandate. An agent prepares one and the owner signs it.';
+/**
+ * The bodies as openapi.yaml states them. The service checks again what the schema cannot see (that
+ * the agent is the account's, a permission word's form, two decimals, the date) and answers its own
+ * codes for it; other fields pass, as before.
+ */
+const MandateBody = z.looseObject({
+    agent: z.string().max(INPUT_LIMITS.id),
+    what: safeText(500).min(3),
+    permissions: z.array(z.string().max(80)).max(30).nullable().optional(),
+    in_name_of: z.looseObject({
+        kind: z.enum(['person', 'company']).optional(),
+        company_id: z.string().max(INPUT_LIMITS.id).optional(),
+    }).nullable().optional(),
+    limit: z.looseObject({
+        amount: z.number().gt(0).max(1e12),
+        currency: z.string().regex(/^[A-Za-z]{3}$/).max(3).optional(),
+        per: z.enum(['order', 'day', 'month', 'total']).optional(),
+    }).nullable().optional(),
+    valid_until: z.string().max(INPUT_LIMITS.id),
+});
+const CheckBody = z.looseObject({
+    mandate: z.string().max(INPUT_LIMITS.url),
+    presenter: z.string().max(INPUT_LIMITS.id).optional(),
+});
+const PresentBody = z.looseObject({
+    audience: z.string().min(3).max(300),
+});
+
+const IN_PERSON ='Only the account holder, signed in, makes a mandate. An agent prepares one and the owner signs it.';
 
 export function mandatesRouter(config: AimeatConfig, storage: Storage): Router {
     const router = Router();
@@ -70,15 +104,15 @@ export function mandatesRouter(config: AimeatConfig, storage: Storage): Router {
         await send(req, res, 200, () => listMandates(deps, caller(req), agent ? { agent } : {}));
     });
 
-    router.post('/v1/mandates', ...session, requireOwnerPrincipal(IN_PERSON), async (req, res) => {
+    router.post('/v1/mandates', ...session, requireOwnerPrincipal(IN_PERSON), validateBody(MandateBody, config.nodeId), async (req, res) => {
         await send(req, res, 201, () => makeMandate(deps, caller(req), bodyOf(req)));
     });
 
-    router.post('/v1/mandates/proposals', ...session, requireScope('agent:write'), async (req, res) => {
+    router.post('/v1/mandates/proposals', ...session, requireScope('agent:write'), validateBody(MandateBody, config.nodeId), async (req, res) => {
         await send(req, res, 201, () => prepareMandate(deps, caller(req), bodyOf(req)));
     });
 
-    router.post('/v1/mandates/check', ...session, requireScope('agent:read'), async (req, res) => {
+    router.post('/v1/mandates/check', ...session, requireScope('agent:read'), validateBody(CheckBody, config.nodeId), async (req, res) => {
         const b = bodyOf(req);
         await send(req, res, 200, () => checkShownMandate(deps, caller(req), b.mandate, b.presenter));
     });
@@ -91,7 +125,7 @@ export function mandatesRouter(config: AimeatConfig, storage: Storage): Router {
         await send(req, res, 200, () => withdrawMandate(deps, caller(req), String(req.params.id)));
     });
 
-    router.post('/v1/mandates/:id/present', ...session, requireScope('messages:send'), async (req, res) => {
+    router.post('/v1/mandates/:id/present', ...session, requireScope('messages:send'), validateBody(PresentBody, config.nodeId), async (req, res) => {
         await send(req, res, 200, () => presentMandate(deps, caller(req), String(req.params.id), bodyOf(req).audience));
     });
 

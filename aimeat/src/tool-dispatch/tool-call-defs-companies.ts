@@ -16,6 +16,7 @@
  * @structure companyCliTools[] — the handler table, spread by index.ts
  * @usage import { companyCliTools } from './tool-call-defs-companies.js';
  * @version-history
+ *   v1.3.1 — 2026-12-06 — A comment names the verification routes at their new path (routes/company/).
  *   v1.3.0 — 2026-12-05 — aimeat_company_update forwards public_facts, booking and booking_decision, and
  *     aimeat_company_list forwards public_for (routes/company/public.ts).
  *   v1.3.0 — 2026-12-05 — aimeat_company_update forwards `action` (verify, signatories_propose,
@@ -102,7 +103,7 @@ export const companyCliTools: ConnectCliToolDefinition[] = [
             // The reminder to the people without a recorded AI onboarding: it changes no detail.
             if (optionalBoolean(input, 'ai_onboarding_reminder') === true) return client.post(`/v1/companies/${id}/ai-act/remind`, {});
             // `action`: one act on the company's checked details and signatories, through its own
-            // route (routes/company-verification.ts), alone or after the fields of the same call.
+            // route (routes/company/company-verification.ts), alone or after the fields of the same call.
             const act = async (): Promise<Awaited<ReturnType<typeof client.get>> | null> => {
                 switch (input.action) {
                     case undefined: return null;

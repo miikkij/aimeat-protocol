@@ -23,6 +23,7 @@
  * @usage const shown = await attachMandate({ storage, config }, caller, input.mandate, recipient);
  *        … send … ; await shown.record('message');
  * @version-history
+ *   v1.0.1 — 2026-12-06 — The notice names the presenter's account whole (name@node), not its local part.
  *   v1.0.0 — 2026-12-05 — Initial (NextGen 2026-12, feature 4).
  */
 import { randomUUID } from 'node:crypto';
@@ -82,8 +83,11 @@ async function receive(deps: MandateDeps, ownerGhii: string, entry: ReceivedEntr
         received: [entry, ...b.received.filter(r => !(r.mandateId === entry.mandateId && r.from === entry.from && r.to === entry.to))].slice(0, MAX_RECEIVED),
     }));
     // The presenter as a person reads it: the agent's name and whose agent it is.
-    const who = parseGaiiLoose(entry.from);
-    const from = who.agent ? `${who.agent} (${who.owner})` : who.owner || entry.from;
+    // The account is named whole (name@node): a presenter from another node is not shown as the
+    // local account of the same name.
+    const agentName = parseGaiiLoose(entry.from).agent;
+    const account = ownerGhiiOf(entry.from);
+    const from = agentName ? `${agentName} (${account})` : account || entry.from;
     const link = entry.url.startsWith(deps.config.baseUrl) ? entry.url.slice(entry.url.indexOf('/v1/')) : entry.url;
     try {
         await notify(deps.storage, ownerGhii, {

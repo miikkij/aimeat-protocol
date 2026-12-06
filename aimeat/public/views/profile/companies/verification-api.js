@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description The browser's calls for a company's register checks, signatories and statement
- *   (routes/company-verification.ts). The two sections beside this file use them; the node decides
+ *   (routes/company/company-verification.ts). The two sections beside this file use them; the node decides
  *   everything. An AI reaches the same service through aimeat_company_update (`action`).
  *
  *   THE EXTRACT IS UPLOADED, THEN NAMED. The file goes to the person's own storage as a private file
@@ -13,6 +13,7 @@
  *   setSignatoryAccount · removeSignatory
  * @usage import { checkCompany } from './verification-api.js';
  * @version-history
+ *   v1.0.1 — 2026-12-06 — The route file is named at its new path (routes/company/company-verification.ts).
  *   v1.0.0 — 2026-12-05 — Initial (NextGen 2026-12 #17).
  */
 import { api, apiPost, apiPatch, apiDelete } from '/js/api.js';

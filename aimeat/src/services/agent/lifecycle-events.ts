@@ -30,14 +30,17 @@
  *   agentApproved(gaii, approvedBy, grantedScopes);     // where an approval is decided
  * @version-history
  *   v1.0.0 — 2026-12-05 — Initial (wish-agentit-n-kyviin-tunnistuspalveluun-ja-siemiin).
+ *   v1.0.2 — 2026-12-06 — An erased account's agents are read through loadOwnerAgents; the anonymous
+ *     caller is told by localAccountOf, so another node's account of that name is not taken for it.
  *   v1.0.1 — 2026-12-06 — A storage without one of the five methods boots: only the methods present are wrapped.
  */
 import type { Storage } from '../../storage/interface.js';
 import type { AgentRecord } from '../../storage/types/identity.js';
 import { siemEmit, syslogLine } from '../node-admin/siem-export.js';
 import { requestContext } from '../../utils/request-context.js';
-import { ownerGhiiOf, parseGaiiLoose } from '../../utils/gaii.js';
+import { ownerGhiiOf, parseGaiiLoose, localAccountOf } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
+import { loadOwnerAgents } from '../db/owner-identity.js';
 
 export type AgentLifecycleEvent = 'created' | 'approved' | 'permissions_changed' | 'stopped' | 'started' | 'deleted';
 
@@ -50,8 +53,8 @@ const WORDS_MAX = 40;
 /** Marks a storage whose agent writes are already watched. */
 const WATCHED = Symbol.for('aimeat.agentLifecycle.watched');
 
-// process-local: each process remembers the last agent event it sent itself, so a second process
-// answers "when did the last one go out" from its own sends.
+// A second process answers "when did the last one go out" from its own sends.
+// process-local: each process remembers the last agent event it sent itself.
 let last: { at: string; event: AgentLifecycleEvent; line: string } | null = null;
 // process-local: a count of this process's own sends since it started.
 let sent = 0;
@@ -76,7 +79,7 @@ function actorOf(agentGaii: string): string | undefined {
     // approval route reads the account holder's token from the body). That is nobody, so the event
     // names no actor; `approved_by` and `registered_by` say who decided. `anonymous` is a reserved
     // account name (utils/gaii.ts RESERVED_NAMES), so no person's agent matches.
-    if (parseGaiiLoose(caller).owner === 'anonymous') return undefined;
+    if (localAccountOf(caller) === 'anonymous') return undefined;
     return fullName(caller, agentGaii);
 }
 
@@ -184,7 +187,7 @@ export function watchAgentLifecycle(storage: Storage): void {
     const deleteOwner = original('deleteOwner');
     if (deleteOwner) target.deleteOwner = async (...args: Parameters<Storage['deleteOwner']>): ReturnType<Storage['deleteOwner']> => {
         let agents: AgentRecord[] = [];
-        try { agents = await storage.getAgentsByOwner(args[0]); } catch (err) {
+        try { agents = await loadOwnerAgents(storage, args[0]); } catch (err) {
             logger.warn('agent-lifecycle: the agents of an account could not be read before its erasure', { error: String(err) });
         }
         const out = await deleteOwner(...args);

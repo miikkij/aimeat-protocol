@@ -9,6 +9,8 @@
  *   - mountRoutes(): async entrypoint that registers routers + middleware in the correct order
  *
  * @version-history
+ *   2026-12-06 — financeQuotesRouter, docsignLinkRouter and companyVerificationRouter are imported from
+ *     their domain folders (routes/finance/, routes/docsign/, routes/company/).
  *   2026-12-05 — handoverRouter (routes/handover/handover.ts): a leaving person's handover to a team.
  *   2026-12-04 — packageDistributionRouter (/v1/package-distribution/groups…) mounts with packages.
  *   2026-12-03 — packageCatalogueRouter (GET /v1/packages/catalogue, GET /v1/package-catalogue) mounts with packages, before packagesRouter.
@@ -126,13 +128,13 @@ import { commerceAcpRouter } from '../routes/commerce-acp.js';
 import { commerceBeneficiariesRouter } from '../routes/commerce-beneficiaries.js';
 import { commerceWebhooksRouter } from '../routes/commerce-webhooks.js';
 import { financeRouter } from '../routes/finance.js';
-import { financeQuotesRouter } from '../routes/finance-quotes.js';
-import { docsignLinkRouter } from '../routes/docsign-link.js';
+import { financeQuotesRouter } from '../routes/finance/finance-quotes.js';
+import { docsignLinkRouter } from '../routes/docsign/docsign-link.js';
 import { financeLedgerRouter } from '../routes/finance-ledger.js';
 import { outboundRouter } from '../routes/outbound.js';
 import { signalsRouter } from '../routes/signals.js';
 import { companiesRouter } from '../routes/companies.js';
-import { companyVerificationRouter } from '../routes/company-verification.js';
+import { companyVerificationRouter } from '../routes/company/company-verification.js';
 
 // Routes
 import { bootstrapRouter } from '../routes/bootstrap.js';

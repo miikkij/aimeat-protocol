@@ -35,6 +35,7 @@ export interface VerificationDeps { storage: Storage; config: AimeatConfig }
 
 const WINDOW_MS = 10 * 60_000;
 const LOOKUPS_PER_WINDOW = 10;
+// process-local: each process counts its own register checks; with two processes an owner gets up to twice the count in a window.
 const started = new Map<string, number[]>();
 
 /** Count one check for this owner, or refuse it when the window is full. */
@@ -61,6 +62,7 @@ export async function confirmedSignatories(storage: Storage, companyId: string):
   return (await readFields(storage, companyId)).signatories?.list ?? [];
 }
 
+// process-local: orders this process's own changes of one company's columns; a change in a second process at the same moment is not ordered with them.
 const locks = new Map<string, Promise<void>>();
 /** Run `fn` after every earlier change of the same company's columns: a read and its write stay together. */
 export async function withCompanyLock<T>(companyId: string, fn: () => Promise<T>): Promise<T> {

@@ -42,7 +42,7 @@
         "aimeat/src/services/quotes/quote-service.ts",
         "aimeat/src/services/payment-reminders/reminders.ts",
         "aimeat/src/services/docsign/email-link.ts",
-        "aimeat/src/routes/docsign-link.ts"
+        "aimeat/src/routes/docsign/docsign-link.ts"
       ],
       "digest": "sha256:50ba76fafd4c46fabe19244b"
     },
@@ -1233,7 +1233,7 @@
       "aimeat/src/services/quotes/quote-service.ts": "53582a5b6682a8b9",
       "aimeat/src/services/payment-reminders/reminders.ts": "354e2c9d6ff49510",
       "aimeat/src/services/docsign/email-link.ts": "da07d7847d28dcb9",
-      "aimeat/src/routes/docsign-link.ts": "b2f85e2a75f67748"
+      "aimeat/src/routes/docsign/docsign-link.ts": "b2f85e2a75f67748"
     }
   }
 }

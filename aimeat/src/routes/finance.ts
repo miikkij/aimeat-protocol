@@ -15,6 +15,8 @@
  * @structure sendErr mapper · financeRouter (invoice endpoints)
  * @usage app.use(financeRouter(config, storage)) in routes-loader
  * @version-history
+ *   v1.3.1 — 2026-12-06 — PUT /v1/finance/settings checks its body with FinanceSettingsBody (validateBody):
+ *     a field of the wrong kind or an unknown field is 400 VALIDATION_ERROR with the field named.
  *   v1.3.0 — 2026-12-06 — /v1/finance/settings also reads and sets the payment reminders
  *     (`reminders_propose`, `reminders_after_days`, `reminders_auto_send`): the finance settings are one
  *     record and one route. The finvoice.xml name goes through attachmentDisposition.
@@ -35,6 +37,7 @@
  *   v1.0.0 — 2026-08-06 — Company-in-a-box phase 1.
  */
 import { Router, type Request, type Response } from 'express';
+import { z } from 'zod';
 import type { AimeatConfig } from '../config-types.js';
 import type { Storage } from '../storage/interface.js';
 import { requireAuth, requireScope } from '../auth/middleware.js';
@@ -59,6 +62,18 @@ import { renderInvoicePdf, invoiceSaveName } from '../services/finance/invoice-p
 import { attachmentDisposition } from '../utils/file-download-headers.js';
 import { resolveFinanceOwner } from '../services/finance/accountant-access.js';
 import { CompanyError } from '../services/company/company-service.js';
+import { validateBody } from '../models/schemas.js';
+
+/**
+ * PUT /v1/finance/settings, as openapi.yaml states it: no field but these four. That at least one is
+ * sent is parseFinanceSettingsBody's rule (services/finance/finance-settings.ts), which still runs.
+ */
+const FinanceSettingsBody = z.object({
+  send_waits_for_owner: z.boolean().optional(),
+  reminders_propose: z.boolean().optional(),
+  reminders_after_days: z.number().int().min(0).max(90).optional(),
+  reminders_auto_send: z.boolean().optional(),
+}).strict();
 
 function sendErr(res: Response, config: AimeatConfig, e: unknown): boolean {
   if (e instanceof FinanceError) {
@@ -95,7 +110,7 @@ export function financeRouter(config: AimeatConfig, storage: Storage): Router {
 
   // Changed by the owner in person only: an agent cannot switch the wait off for itself, and cannot
   // let reminders go out without approval.
-  router.put('/v1/finance/settings', requireAuth(), requireOwnerPrincipal(), async (req, res) => {
+  router.put('/v1/finance/settings', requireAuth(), requireOwnerPrincipal(), validateBody(FinanceSettingsBody, config.nodeId), async (req, res) => {
     try {
       const patch = parseFinanceSettingsBody(req.body);
       if ('invalid' in patch) { res.status(400).json(error(config.nodeId, 'INVALID_SETTINGS', patch.invalid)); return; }

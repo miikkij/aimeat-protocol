@@ -122,6 +122,7 @@ async function subjectOf(
 
 const NODE_OFF: Blocker = { code: 'FEATURE_DISABLED', message: 'The answer test is not in use on this server. The operator switches it on in the settings (visibility.answer_test).' };
 
+// process-local: one run per account in this process; a second process may start its own run at the same moment, and the month's record, written on its version, keeps the later one.
 const running = new Set<string>();
 
 function parseRecord(value: unknown): AnswerTestRecord | null {

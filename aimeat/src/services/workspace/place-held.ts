@@ -38,6 +38,8 @@
  * @usage await movePlaceContent({ storage, config }, who, { pseudonym });   // inside the erasure's transaction
  *   await movePlaceContent({ storage, config }, who, { organismIds: [organism.id] });   // a departure
  * @version-history
+ *   v1.1.2 — 2026-12-06 — scrubPlaceWriter reads the writer-tagged rows in pages of 500; the departing
+ *     account's agents come through loadOwnerAgents.
  *   v1.1.1 — 2026-12-06 — scrubPlaceWriter finds the rows by their writer tags in one statement
  *     (storage listOrganismHeldKeysTagged), not by reading every organism row's metadata on the node.
  *   v1.1.0 — 2026-12-05 — The files the organism's records reference stay too (place-files.ts): the
@@ -53,6 +55,7 @@ import { erasedPartyPseudonym } from '../../storage/erased-party.js';
 import { localAccountOf } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
 import { updateRecord, UNCHANGED } from '../record-cas.js';
+import { loadOwnerAgents } from '../db/owner-identity.js';
 import {
   organismNamespace, isOrganismNamespace, isAnOrganismNamespace, writtenByTag, withoutWriterTag, workspaceHolder,
 } from '../organism/own-namespace.js';
@@ -72,7 +75,7 @@ export interface Departing { name: string; ghii: string; identities: string[] }
 /** The identities one account holds memory rows under: its GHII, its agents and its ecosystem apps. */
 export async function departingIdentities(storage: Storage, nodeId: string, name: string): Promise<Departing> {
   const ghii = `${name}@${nodeId}`;
-  const agents = await storage.getAgentsByOwner(name);
+  const agents = await loadOwnerAgents(storage, name);
   const apps = await storage.getEcosystemAppsByOwner(name);
   return { name, ghii, identities: [...new Set([ghii, ...agents.map(a => a.gaii), ...apps.map(a => a.geai)])] };
 }
@@ -113,6 +116,8 @@ function isCompetingMeta(place: PlaceKey): boolean {
 
 interface HeldRow { identity: string; meta: MemoryMetaRow; place: PlaceKey }
 
+/** How many writer-tagged rows scrubPlaceWriter reads in one page. */
+const SCRUB_PAGE = 500;
 const registryKeyOf = (orgId: string): string => `organism.${orgId}.meta.workspaces`;
 const registryOf = (v: unknown): { workspaces: WorkspaceRegistryEntry[] } =>
   ({ workspaces: ((v as { workspaces?: WorkspaceRegistryEntry[] } | undefined)?.workspaces) ?? [] });
@@ -389,17 +394,24 @@ export async function scrubPlaceWriter(deps: Deps, who: Departing, pseudonym: st
   // One statement by the writer tags (storage listOrganismHeldKeysTagged): on Postgres from a partial
   // index on the organisms' tags. It read every organism row's metadata on the node before, inside
   // the erasure's transaction.
-  const hits = (await storage.listOrganismHeldKeysTagged(who.identities.map(writtenByTag)))
-    .filter(m => isAnOrganismNamespace(m.ownerGaii));
+  // Read in pages in (holder, key) order; a page shorter than the limit is the last.
+  const tags = who.identities.map(writtenByTag);
   let changed = 0;
-  for (const m of hits) {
-    const rec = await storage.getMemory(m.ownerGaii, m.key);
-    if (!rec) continue;
-    await rewriteRow(storage, rec, {
-      tags: [...withoutWriterTag(rec.tags), writtenByTag(pseudonym)],
-      value: scrubIdentities(rec.value, who, pseudonym),
-    });
-    changed++;
+  let after: { ownerGaii: string; key: string } | undefined;
+  for (;;) {
+    const page = await storage.listOrganismHeldKeysTagged(tags, { limit: SCRUB_PAGE, ...(after ? { after } : {}) });
+    for (const m of page) {
+      if (!isAnOrganismNamespace(m.ownerGaii)) continue;
+      const rec = await storage.getMemory(m.ownerGaii, m.key);
+      if (!rec) continue;
+      await rewriteRow(storage, rec, {
+        tags: [...withoutWriterTag(rec.tags), writtenByTag(pseudonym)],
+        value: scrubIdentities(rec.value, who, pseudonym),
+      });
+      changed++;
+    }
+    if (page.length < SCRUB_PAGE) break;
+    after = page[page.length - 1];
   }
   return changed;
 }

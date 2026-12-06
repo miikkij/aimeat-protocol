@@ -1465,7 +1465,7 @@
       if (/^\/v1\/use-with-ai\/[^/]+\/[^/]+\/?$/.test(pathname)) {
         return () => import('/views/use-with-ai.js');
       }
-      // The public check of one agent mandate, /v1/mandates/<id> (routes/mandates.ts): the one page
+      // The public check of one agent mandate, /v1/mandates/<id> (routes/agents/mandates.ts): the one page
       // for a record this node signed, which /v1/attestation-open is too.
       if (/^\/v1\/mandates\/[^/]+\/?$/.test(pathname)) {
         return () => import('/views/attestation-open.js');

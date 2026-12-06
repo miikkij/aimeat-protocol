@@ -1,6 +1,70 @@
 {
   "about": "Every file under src/ that calls a storage method loading content (memory, files, workspace rows), how many calls of each, and why. The reads either pass the classification reader (services/classification/, TARGET-082) or are the node's own. pnpm check:classification-reach fails on a new file, a count that grew, and a line that is stale; --shrink lowers the counts that fell. Reasoning: aimeat/scripts/check-classification-reach.ts.",
   "files": {
+    "src/services/agent/stop-state.ts": {
+      "reads": { "getMemory": 1 },
+      "why": "Written 2026-12-06 (NextGen 2026-12, stop all), the node's own read: the stop state record under the node's security holder, which no principal's token writes. No content."
+    },
+    "src/services/ai-literacy/personal.ts": {
+      "reads": { "listAllMemoryPages": 1 },
+      "why": "Written 2026-12-06 (NextGen 2026-12, AI onboarding), the node's own read: the AI onboarding records the node keeps in the accounts' service namespaces, read for the operator's per-account count. No person's content."
+    },
+    "src/services/company-verification/signatories.ts": {
+      "reads": { "getStorageFileMeta": 1 },
+      "why": "Written 2026-12-06 (NextGen 2026-12, company checks): the metadata of the person's own extract file, read to refuse a public file before anything reads it; the file itself is read through readOwnFile with the classification reader (readerFor)."
+    },
+    "src/services/finance/finance-settings.ts": {
+      "reads": { "getMemory": 2 },
+      "why": "Written 2026-12-06 (finance settings record), the node's own read: the owner's finance settings record and, until its first write, the earlier reminder settings it replaced. Settings, no content."
+    },
+    "src/services/finance/send-approval.ts": {
+      "reads": { "getMemory": 1 },
+      "why": "Written 2026-12-06 (one store of waiting sends), the node's own read: the owner's list of sends that wait for them (kind, id and who asked). No content."
+    },
+    "src/services/handover/place.ts": {
+      "reads": { "getMemory": 3 },
+      "why": "Written 2026-12-06 (NextGen 2026-12, handover), the node's own read: an organism's handover state, the manifest of its handover workspace and one meta record whose visibility is set, all under the organism's own holder. No content leaves the node."
+    },
+    "src/services/handover/topics.ts": {
+      "reads": { "listMemory": 1, "getMemory": 1, "listAllMemory": 2 },
+      "why": "Written 2026-12-06 (NextGen 2026-12, handover): a person's own handover topics, shown to that person (their own read of their own records) and moved into a team's workspace on their in-person decision; the two node-wide listings count waiting topics per account for the operator and read no topic's text into an answer."
+    },
+    "src/services/install/bundle-owner.ts": {
+      "reads": { "getMemory": 1 },
+      "why": "Written 2026-12-06 (set installs), the node's own read: whether a set install record already exists under the install-sets namespace, which no principal writes. No content."
+    },
+    "src/services/install/set-view.ts": {
+      "reads": { "listMemory": 1, "listAllMemory": 1 },
+      "why": "Written 2026-12-06 (NextGen 2026-12, set installs): the owner's own install records (install-sets namespace), and the rows of a workspace the install made, read to count which are still the package's examples for that owner's page. Counts and keys reach the answer, never a row's content."
+    },
+    "src/services/mandate/book.ts": {
+      "reads": { "getMemory": 1 },
+      "why": "Written 2026-12-06 (NextGen 2026-12, agent mandate), the node's own read: the account's mandate book under sys:mandate, which no principal writes."
+    },
+    "src/services/organism/lifecycle.ts": {
+      "reads": { "listStorageFiles": 1 },
+      "why": "Written 2026-12-06 (organism-held workspaces), the node's own read: the files an organism holds itself, listed to delete them when the organism is deleted. No content is read."
+    },
+    "src/services/payment-reminders/reminders.ts": {
+      "reads": { "getMemory": 1 },
+      "why": "Written 2026-12-06 (NextGen 2026-12, payment reminders), the node's own read: the owner's reminder book (proposals, rounds and dates). The reminder text in it is the owner's own and goes only to the owner's page and to the owner's customer on a send."
+    },
+    "src/services/visibility/answer-test.ts": {
+      "reads": { "listMemory": 1, "listMemoryMeta": 1, "listMemoryKeysByPrefix": 3, "getMemory": 1 },
+      "why": "Written 2026-12-06 (NextGen 2026-12, answer test), the node's own read: the account's own monthly answer-test records, shown to that account, and key listings that find the accounts with the test switched on and whether this month's run exists. The questions sent out are built from the company's public facts only (company-public/facts.ts, which passes the anonymous reader)."
+    },
+    "src/services/workspace/lost-workspaces.ts": {
+      "reads": { "listAllMemoryMeta": 1, "getMemory": 1 },
+      "why": "Written 2026-12-06 (lost workspaces), the node's own read for the operator: organism keys and one sample record per space, read to tell whether a space holds documents or records. Only the shape (counts and mode) reaches the operator's answer, never the sample's content."
+    },
+    "src/services/workspace/place-files.ts": {
+      "reads": { "listStorageFiles": 1, "listAllMemory": 1, "getStorageFileMeta": 1 },
+      "why": "Written 2026-12-06 (NextGen 2026-12, shared work stays), the node's own read at a leave or an erasure: the departing account's own files, and the records of one organism's workspaces for their file references, so a referenced file stays with the organism. Nothing is shown or sent."
+    },
+    "src/services/workspace/place-held.ts": {
+      "reads": { "listMemoryMeta": 1, "listAllMemory": 1, "getMemory": 3, "listMemoryHistory": 1 },
+      "why": "Written 2026-12-06 (NextGen 2026-12, shared work stays), the node's own read at a leave or an erasure: the departing account's rows in organisms' key spaces and their earlier versions, moved to the organism and, at an erasure, rewritten with the pseudonym. Nothing is shown or sent."
+    },
     "src/commerce/agent-order-intake.ts": {
       "reads": {
         "getMemory": 2
@@ -1130,9 +1194,10 @@
     },
     "src/services/approvals-export/ops.ts": {
       "reads": {
-        "generateDownloadToken": 1
+        "generateDownloadToken": 1,
+        "listMemoryKeysByPrefix": 2
       },
-      "why": "Reviewed 2026-12-05 (approvals export): the download link of the one ZIP file of the caller's own ready approvals export, minted only for a person in person who still holds the reach's right (an agent gets none). It names the export's file, not a stored file."
+      "why": "Reviewed 2026-12-05 (approvals export): the download link of the one ZIP file of the caller's own ready approvals export, minted only for a person in person who still holds the reach's right (an agent gets none). It names the export's file, not a stored file. 2026-12-06: the two key listings count an organism's decision-log records for the page; keys only, no content."
     },
     "src/services/approvals-export/sources.ts": {
       "reads": {
@@ -3571,15 +3636,16 @@
     },
     "src/services/visibility/merchant-feed-settings.ts": {
       "reads": {
-        "getMemory": 3
+        "getMemory": 4
       },
-      "why": "Reviewed 2026-10-08 (AI visibility, layer E), the node's own read: the owner's feed settings record (signals.visibility.feed, reserved prefix) and the sealed selling key (commerce.psp) for the owner's own Stripe call. No content."
+      "why": "Reviewed 2026-10-08 (AI visibility, layer E), the node's own read: the owner's feed settings record (signals.visibility.feed, reserved prefix) and the sealed selling key (commerce.psp) for the owner's own Stripe call. No content. 2026-12-06: the fourth read is the same selling key for the status check of the sync."
     },
     "src/services/visibility/merchant-feed.ts": {
       "reads": {
+        "getMemory": 2,
         "listAllMemory": 1
       },
-      "why": "Reviewed 2026-10-08 (AI visibility, layer E), the node's own read: the owner's public, priced agent offers (agents.{name}.offers), the same records the public commerce feed lists. Only public offers reach a feed."
+      "why": "Reviewed 2026-10-08 (AI visibility, layer E), the node's own read: the owner's public, priced agent offers (agents.{name}.offers), the same records the public commerce feed lists. Only public offers reach a feed. 2026-12-06: the two getMemory reads are a shop extension's own catalog and shelf numbers (ext:<name> catalog, availability), for extensions the owner installed; the catalog is used only when the record is public, as the shop serves it to anyone."
     },
     "src/services/visibility/visibility-counter.ts": {
       "reads": {
@@ -3772,9 +3838,10 @@
     },
     "src/services/workspace/provision.ts": {
       "reads": {
-        "getMemory": 1
+        "getMemory": 1,
+        "listAllMemory": 1
       },
-      "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: Read-to-update of meta records and the registry."
+      "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: Read-to-update of meta records and the registry. 2026-12-06: the listing finds every copy of one organism's workspace registry to take a removed workspace out of each; registry entries, no content."
     },
     "src/services/workspace/public-collectors.ts": {
       "reads": {

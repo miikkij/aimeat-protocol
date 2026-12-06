@@ -514,6 +514,19 @@
       "verification": "behavior-tested",
       "decision": "existing-contract"
     },
+    "FinanceQuote.ownerGhii": {
+      "role": "ownership",
+      "current": "Deleted with the account by the owner cascade on both providers (src/storage/erased-account-records.ts, action delete), for the person's GHII, bare name, agents and ecosystem apps.",
+      "reason": "A sales quote is not a bookkeeping record: no accounting duty keeps it, and it holds a customer's name and email address. An accepted quote's invoice is kept as an invoice.",
+      "evidence": [
+        "src/storage/erased-account-records.ts",
+        "src/storage/providers/postgres-kysely/methods/account-records-erasure.ts",
+        "src/storage/providers/sqlite/repos/account-records-erasure.ts"
+      ],
+      "test": "test/unit/account-records-erasure.test.ts",
+      "verification": "behavior-tested",
+      "decision": "existing-contract"
+    },
     "CompanySmtp.ownerGhii": {
       "role": "ownership",
       "current": "Deleted with the account by the owner cascade on both providers (src/storage/erased-account-records.ts, action delete), for the person's GHII, bare name, agents and ecosystem apps.",

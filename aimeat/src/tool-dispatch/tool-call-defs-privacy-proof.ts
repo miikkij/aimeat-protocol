@@ -3,12 +3,13 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description aimeat_privacy_proof for the shell / local-call dispatch and the connector MCP: a thin
- *   proxy over /v1/privacy-proof (routes/privacy-proof.ts), which decides who may read the facts and
+ *   proxy over /v1/privacy-proof (routes/owners/privacy-proof.ts), which decides who may read the facts and
  *   who may make a proof. Every declared parameter is forwarded;
  *   test/unit/cli-tool-param-forwarding.test.ts invokes this handler.
  * @structure privacyProofCliTools[]
  * @usage import { privacyProofCliTools } from './tool-call-defs-privacy-proof.js';
  * @version-history
+ *   v1.0.1 — 2026-12-06 — The REST route's file is named at its new path (routes/owners/privacy-proof.ts).
  *   v1.0.0 — 2026-12-05 — Initial (NextGen 2026-12 feature 2, the privacy proof).
  */
 import { optionalString, query, requiredString, type ConnectCliToolDefinition } from './tool-call-helpers.js';

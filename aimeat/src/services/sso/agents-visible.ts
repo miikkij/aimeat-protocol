@@ -8,7 +8,7 @@
  *
  *   TWO THINGS, EACH WITH ITS OWN SWITCH. The security events of the kind `agent`
  *   (services/agent/lifecycle-events.ts) go out with the other kinds of `security.siem_events`, and
- *   only when a syslog or OTLP target is named. The agent list (routes/scim-agents.ts) is read with a
+ *   only when a syslog or OTLP target is named. The agent list (routes/scim/scim-agents.ts) is read with a
  *   connection's SCIM token while `sso.scim_agent_list` is on. The block says for each whether it
  *   works now, what the setting is and the value that switches it, so a page or an AI changes the
  *   setting through the ordinary settings write and computes nothing itself.
@@ -20,6 +20,7 @@
  * @structure AgentsVisible · buildAgentsVisible(config, storage, connections)
  * @usage const agents_visible = await buildAgentsVisible(config, storage, views);
  * @version-history
+ *   v1.0.1 — 2026-12-06 — The agent list's service is imported from sso/scim-agents.ts, where it moved.
  *   v1.0.0 — 2026-12-05 — Initial (wish-agentit-n-kyviin-tunnistuspalveluun-ja-siemiin).
  */
 import type { AimeatConfig } from '../../config.js';
@@ -27,7 +28,7 @@ import type { Storage } from '../../storage/interface.js';
 import type { SsoConnectionView } from './connections.js';
 import { enabledKinds, type SiemKind } from '../node-admin/siem-export.js';
 import { AGENT_LIFECYCLE_EVENTS, agentEventsStatus, agentEventSample } from '../agent/lifecycle-events.js';
-import { AGENT_ENDPOINT, agentListLastRead, scimAgentExample } from '../scim-agents.js';
+import { AGENT_ENDPOINT, agentListLastRead, scimAgentExample } from './scim-agents.js';
 import { logger } from '../../utils/logger.js';
 
 export interface AgentsVisible {

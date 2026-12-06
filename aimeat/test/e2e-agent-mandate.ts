@@ -2,7 +2,7 @@
  * @file test/e2e-agent-mandate.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description E2E for agent mandates (routes/mandates.ts, mcp/mandate.ts, services/mandate/): a
+ * @description E2E for agent mandates (routes/agents/mandates.ts, mcp/mandate.ts, services/mandate/): a
  *   statement the node signs at the account holder's request, saying what one agent may do, in whose
  *   name, within which limit and until when, and its public check.
  *   - the switch: while agents.mandates is off a mandate is refused (403 MANDATES_OFF);
@@ -21,6 +21,7 @@
  *     mandate id that does not exist at the public check.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=agent-mandate
  * @version-history
+ *   v1.0.1 — 2026-12-06 — The route file is named at its new path (routes/agents/mandates.ts).
  *   v1.0.0 — 2026-12-06 — Initial (NextGen 2026-12, feature 4).
  */
 import { BASE, assert, expectRefusal, finish, json, test } from './helpers/harness.js';

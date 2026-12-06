@@ -57,6 +57,7 @@ export async function startAgentStop(deps: StopAllDeps): Promise<() => void> {
   await loadStopState(deps);
   const unwatch = watchStopState(deps);
   let running = false;
+  // process-local: every process runs this tick; ending a drill is a conditional write, so the first process ends it and the others find it ended.
   const timer = setInterval(() => {
     if (running) return;
     running = true;

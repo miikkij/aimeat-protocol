@@ -14,14 +14,22 @@
  *   the old row and go with the account. One UPDATE of the holder keeps the row as it is.
  *
  *   A ROW IN THE BIN STAYS. Its writer deleted it; the bin is theirs and goes with the account.
- * @structure MemoryHolderRepository
+ * @structure MemoryHolderRepository · TaggedKeysPage
  * @usage implemented by both storage providers (methods/memory-holder.ts); called through Storage.
  * @version-history
+ *   v1.2.0 — 2026-12-06 — listOrganismHeldKeysTagged reads one page (limit, after): a departing writer's
+ *     rows across every organism can be many.
  *   v1.1.0 — 2026-12-06 — listOrganismHeldKeysTagged: the organism-held rows carrying a writer tag, in
  *     one statement (the erasure scanned every organism row's metadata).
  *   v1.0.0 — 2026-12-05 — Initial (a workspace and its content stay when the writer's account is
  *     erased or the writer leaves).
  */
+
+/** One page of listOrganismHeldKeysTagged: at most `limit` rows, after the (holder, key) `after` names. */
+export interface TaggedKeysPage {
+  limit: number;
+  after?: { ownerGaii: string; key: string };
+}
 
 export interface MemoryHolderRepository {
   /**
@@ -59,7 +67,8 @@ export interface MemoryHolderRepository {
    * carry any of `tags`, as (holder, key). The erasure asks it with the departing account's writer
    * tags (services/workspace/place-held.ts scrubPlaceWriter): one statement that the database answers
    * from the holder range and, on Postgres, a partial index on the organisms' tags, instead of a read
-   * of every organism row's metadata in the erasure's transaction.
+   * of every organism row's metadata in the erasure's transaction. One page of at most `limit` rows in
+   * (holder, key) order, after the row `after` names; a page shorter than `limit` is the last.
    */
-  listOrganismHeldKeysTagged(tags: string[]): Promise<Array<{ ownerGaii: string; key: string }>>;
+  listOrganismHeldKeysTagged(tags: string[], page: TaggedKeysPage): Promise<Array<{ ownerGaii: string; key: string }>>;
 }

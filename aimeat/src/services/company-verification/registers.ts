@@ -26,10 +26,12 @@
  * @structure RegisterAnswer · lookupBusinessId · lookupVatNumber
  * @usage const a = await lookupBusinessId(config, '1234567-1');
  * @version-history
+ *   v1.0.1 — 2026-12-06 — A register's answer is read under its ceiling (readJsonCapped); it was read whole and then cut.
  *   v1.0.0 — 2026-12-05 — Initial (wish-yrityksen-lompakko-rekisteritarkistus-ja-nimenkirjoittajat).
  */
 import type { AimeatConfig } from '../../config.js';
 import { safeFetch } from '../../utils/url-validator.js';
+import { readJsonCapped } from '../../utils/read-capped.js';
 import { logger } from '../../utils/logger.js';
 
 type RegisterConfig = Pick<AimeatConfig, 'companyRegistryYtjUrl' | 'companyRegistryViesUrl'>;
@@ -64,17 +66,15 @@ const arr = (v: unknown): Record<string, unknown>[] => (Array.isArray(v) ? v.fil
 async function readJson(source: string, url: string, init: RequestInit): Promise<{ status: number; body: Record<string, unknown> | null } | null> {
   try {
     const res = await safeFetch(url, { ...init, maxRedirects: 2, signal: AbortSignal.timeout(TIMEOUT_MS) });
-    const text = (await res.text()).slice(0, MAX_BODY);
-    let body: Record<string, unknown> | null = null;
-    try {
-      const parsed = JSON.parse(text) as unknown;
-      body = parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed as Record<string, unknown> : null;
-    } catch (err) {
-      // An answer that is not JSON: the caller reports 'unavailable'. The parse error's message quotes
-      // the start of the body, so only its name is logged.
-      logger.info('company register answered something that is not JSON', { source, status: res.status, error: (err as Error)?.name ?? 'Error' });
-      body = null;
+    // Read under the ceiling: an answer past it is not read further, and the caller reports 'unavailable'.
+    const read = await readJsonCapped(res, MAX_BODY);
+    if (!read.ok) {
+      // Not JSON, or larger than a register answer can be. The body itself is not logged.
+      logger.info('company register answered something this code cannot read', { source, status: res.status, reason: read.reason });
+      return { status: res.status, body: null };
     }
+    const parsed = read.value;
+    const body = parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed as Record<string, unknown> : null;
     return { status: res.status, body };
   } catch (err) {
     // Unreachable, timed out or refused by the outbound guard: the same outcome for the caller.

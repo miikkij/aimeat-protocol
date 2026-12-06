@@ -12,6 +12,7 @@
  * @structure HolderHost · memoryHolderMethods
  * @usage Object.assign(PostgresKyselyStorage.prototype, memoryHolderMethods) in ../index.ts
  * @version-history
+ *   v1.2.0 — 2026-12-06 — listOrganismHeldKeysTagged reads one page: LIMIT and a keyset after (holder, key).
  *   v1.1.0 — 2026-12-06 — listOrganismHeldKeysTagged: the organism-held rows carrying a writer tag,
  *     answered from the partial GIN index of migration 0151.
  *   v1.0.0 — 2026-12-05 — Initial (a workspace and its content stay when the writer's account is
@@ -20,6 +21,7 @@
 import { sql, type Kysely } from 'kysely';
 import type { DB } from '../db-types.js';
 import { jsonb } from '../helpers.js';
+import type { TaggedKeysPage } from '../../../repositories/memory-holder.repository.js';
 
 /** What these methods use of PostgresKyselyStorage: `db` is the open transaction when there is one. */
 interface HolderHost { readonly db: Kysely<DB> }
@@ -79,14 +81,19 @@ export const memoryHolderMethods = {
     return Number(r.numDeletedRows ?? 0) > 0;
   },
 
-  async listOrganismHeldKeysTagged(this: HolderHost, tags: string[]): Promise<Array<{ ownerGaii: string; key: string }>> {
+  async listOrganismHeldKeysTagged(this: HolderHost, tags: string[], page: TaggedKeysPage): Promise<Array<{ ownerGaii: string; key: string }>> {
     if (tags.length === 0) return [];
+    const limit = Math.max(1, Math.floor(page.limit));
+    const after = page.after
+      ? sql`AND ("ownerGaii", "key") > (${page.after.ownerGaii}, ${page.after.key})`
+      : sql``;
     // The holder test is the literal of the partial index "Memory_organism_tags_gin" (migration
     // 0151), so the planner answers the overlap (&&) from that index.
     const rows = await sql<{ ownerGaii: string; key: string }>`
       SELECT "ownerGaii", "key" FROM "Memory"
       WHERE "ownerGaii" LIKE 'organism:%' AND "deletedAt" IS NULL AND "tags" && ${sql.val(tags)}::text[]
-      ORDER BY "ownerGaii", "key"`.execute(this.db);
+      ${after}
+      ORDER BY "ownerGaii", "key" LIMIT ${limit}`.execute(this.db);
     return rows.rows;
   },
 };

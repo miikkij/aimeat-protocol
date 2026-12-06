@@ -21,20 +21,40 @@
  * @structure registerStopAllRoutes(router, config, storage)
  * @usage registerStopAllRoutes(router, config, storage);
  * @version-history
+ *   v1.0.1 — 2026-12-06 — Both POST routes check their body with a schema (StopBody, StartBody), as
+ *     openapi.yaml states it: an unknown reach or a drill outside 1 to 120 minutes is 400 VALIDATION_ERROR.
  *   v1.0.0 — 2026-12-05 — Initial (wish-agenttih-iri-n-harjoitus-ja-pys-yt-kaikki).
  */
 import type { Router, Request } from 'express';
+import { z } from 'zod';
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { requireAuth, requireScope, requireOwnerPrincipal, requireOperator } from '../../auth/middleware.js';
 import { requireRestScope } from '../../auth/rest-scope-gate.js';
 import { success, error } from '../../middleware/envelope.js';
 import { callerOf } from '../../middleware/caller.js';
+import { validateBody } from '../../models/schemas.js';
+import { INPUT_LIMITS } from '../../models/input-limits.js';
 import { stopReach, startReach, type StopCaller } from '../../services/agent/stop-all.js';
 import { ownStopPicture, nodeStopPicture } from '../../services/agent/stop-picture.js';
 import type { StopReach, StopKind } from '../../services/agent/stop-report.js';
 
 const REACHES: readonly StopReach[] = ['own', 'place', 'node'];
+
+/** POST /v1/agent-stop, as openapi.yaml states it. The body is optional; `reach` defaults to own. */
+const StopBody = z.looseObject({
+  reach: z.enum(['own', 'place', 'node']).optional(),
+  organism_id: z.string().max(INPUT_LIMITS.id).optional(),
+  dry_run: z.boolean().optional(),
+  drill_minutes: z.number().int().min(1).max(120).nullable().optional(),
+  include_required: z.boolean().optional(),
+}).optional();
+
+/** POST /v1/agent-stop/start. */
+const StartBody = z.looseObject({
+  reach: z.enum(['own', 'place', 'node']).optional(),
+  organism_id: z.string().max(INPUT_LIMITS.id).optional(),
+}).optional();
 
 export function registerStopAllRoutes(router: Router, config: AimeatConfig, storage: Storage): void {
   const deps = { storage, config };
@@ -49,7 +69,7 @@ export function registerStopAllRoutes(router: Router, config: AimeatConfig, stor
     res.json(success(config.nodeId, await ownStopPicture(deps, { owner: c.owner })));
   });
 
-  router.post('/v1/agent-stop', requireAuth(), requireScope('agent:write'), async (req, res) => {
+  router.post('/v1/agent-stop', requireAuth(), requireScope('agent:write'), validateBody(StopBody, config.nodeId), async (req, res) => {
     const body = (req.body ?? {}) as Record<string, unknown>;
     const reach = typeof body.reach === 'string' ? body.reach as StopReach : 'own';
     if (!REACHES.includes(reach)) { res.status(400).json(error(config.nodeId, 'INVALID_INPUT', 'reach is "own", "place" or "node".')); return; }
@@ -66,7 +86,7 @@ export function registerStopAllRoutes(router: Router, config: AimeatConfig, stor
     res.json(success(config.nodeId, { changed: out.changed, incident_id: out.incident_id, report: out.report }));
   });
 
-  router.post('/v1/agent-stop/start', requireAuth(), requireOwnerPrincipal('Starting agents again after a stop or a drill is the account holder\'s own press, signed in themselves. An AI cannot start them.'), async (req, res) => {
+  router.post('/v1/agent-stop/start', requireAuth(), requireOwnerPrincipal('Starting agents again after a stop or a drill is the account holder\'s own press, signed in themselves. An AI cannot start them.'), validateBody(StartBody, config.nodeId), async (req, res) => {
     const body = (req.body ?? {}) as Record<string, unknown>;
     const reach = typeof body.reach === 'string' ? body.reach as StopReach : 'own';
     if (!REACHES.includes(reach)) { res.status(400).json(error(config.nodeId, 'INVALID_INPUT', 'reach is "own", "place" or "node".')); return; }

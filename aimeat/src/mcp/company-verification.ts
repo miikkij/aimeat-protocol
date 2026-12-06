@@ -6,7 +6,7 @@
  *   signatories (NextGen 2026-12 #17), and the `verification` block aimeat_company_list answers per
  *   company. No tool of its own: the existing company tools carry it (mcp/companies.ts calls these).
  *   Every rule is in services/company-verification/, which the REST routes call too
- *   (routes/company-verification.ts).
+ *   (routes/company/company-verification.ts).
  *
  *   WHAT AN AI CAN DO HERE: ask for the register check, bring a trade register extract and get the
  *   proposal read from it, discard a proposal, and ask for the company statement. WHAT IT CANNOT:
@@ -15,6 +15,7 @@
  * @structure COMPANY_ACTIONS · runCompanyAction · companyVerificationBlock
  * @usage const result = await runCompanyAction({ storage, config }, caller(), companyId, { action: 'verify' });
  * @version-history
+ *   v1.0.1 — 2026-12-06 — The REST routes' file is named at its new path (routes/company/).
  *   v1.0.0 — 2026-12-05 — Initial (wish-yrityksen-lompakko-rekisteritarkistus-ja-nimenkirjoittajat).
  */
 import type { AimeatConfig } from '../config.js';

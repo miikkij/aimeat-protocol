@@ -8,12 +8,13 @@
  *   may do, the limit and the end date, who showed it and to whom when the address carries a
  *   presentation (`?p=`), and what this service checks itself and what it only states.
  *
- *   The page reaches a mandate two ways: at its own address /v1/mandates/<id> (routes/mandates.ts
+ *   The page reaches a mandate two ways: at its own address /v1/mandates/<id> (routes/agents/mandates.ts
  *   serves the page to a browser and the record to a program), and at /v1/attestation-open?id=<id>,
  *   whose read of GET /v1/attestations/:id the node sends on to the mandate's check.
  * @structure parseMandatePath · readMandate · MandateRecord
  * @usage import { parseMandatePath, readMandate, MandateRecord } from './mandate-record.js';
  * @version-history
+ *   v1.0.1 — 2026-12-06 — The route file is named at its new path (routes/agents/mandates.ts).
  *   v1.0.0 — 2026-12-06 — The body of views/mandate-check.js, moved unchanged in what it shows, so the
  *     mandate check and the signed-record page are one page.
  */

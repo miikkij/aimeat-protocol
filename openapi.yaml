@@ -9341,7 +9341,7 @@ components:
         days: { type: integer }
         total: { type: integer }
         stopped: { type: integer }
-        stoppedAtLeast: { type: boolean, description: True when the one read was cut at 2000 rows, so the stopped count and the reasons are a floor. }
+        stoppedAtLeast: { type: boolean, description: "True when the one read was cut at 2000 rows, so the stopped count and the reasons are a floor." }
         unchecked: { type: integer }
         reasons:
           type: array

@@ -1,6 +1,42 @@
 {
   "note": "Process-local state and timers in aimeat/src (scripts/check-process-local.ts). Seeded 2026-11-04 from the code of that day (codebase analysis 2026-11-03, HA stage 1). Each entry is a count per file, kind and name, and the reason it is per process; DEBT means known, not judged yet. A count may only fall: a new one needs a `// process-local: <what breaks with a second process>` marker and an entry here with that reason, and a fallen count is lowered here.",
   "entries": {
+    "src/services/agent/lifecycle-events.ts :: let :: last": {
+      "count": 1,
+      "reason": "The last agent event this process sent, for the status line on the security settings. A second process answers from its own sends; the events themselves all reach the monitoring."
+    },
+    "src/services/agent/lifecycle-events.ts :: let :: sent": {
+      "count": 1,
+      "reason": "How many agent events this process sent since it started, for the same status line. A second process counts its own; nothing is lost."
+    },
+    "src/services/agent/stop-drill.ts :: interval :: startAgentStop": {
+      "count": 1,
+      "reason": "The tick that ends a drill at its time. Every process runs it; ending is a conditional write of the stop record (stop-state.ts, updateRecord), so the first process ends the drill and the others find it ended."
+    },
+    "src/services/agent/stop-rules.ts :: let :: bound": {
+      "count": 1,
+      "reason": "The stop state as last stored, which every process binds at boot and again on each agent-stop change event; a second process answers from the same record after its event arrives."
+    },
+    "src/services/company-verification/checks.ts :: map :: started": {
+      "count": 1,
+      "reason": "The per-owner rate limit on public register checks. Each process counts its own, so with two processes an owner gets up to twice the count in a ten-minute window."
+    },
+    "src/services/company-verification/checks.ts :: map :: locks": {
+      "count": 1,
+      "reason": "DEBT: orders this process's own read-and-write of one company's verification columns; a change in a second process at the same moment is not ordered with it and one of the two can be lost."
+    },
+    "src/services/privacy-proof/proof.ts :: map :: writing": {
+      "count": 1,
+      "reason": "DEBT: orders this process's own writes of one account's list of proofs; a make in a second process at the same moment is not ordered with it."
+    },
+    "src/services/sso/scim-agents.ts :: map :: lastRead": {
+      "count": 1,
+      "reason": "When a SCIM connection's token last read the agent list through this process, for the connection's status line. A second process answers from its own reads."
+    },
+    "src/services/visibility/answer-test.ts :: set :: running": {
+      "count": 1,
+      "reason": "One answer-test run per account in this process. A second process may start its own run at the same moment; the month's record is written on its version, so it keeps the later run."
+    },
     "src/services/ai-tools-inventory/sightings.ts :: map :: noted": {
       "count": 1,
       "reason": "Which program sightings this process already wrote today, so a repeat costs no read. A second process reads the inventory row once more and finds nothing to write; nothing breaks."

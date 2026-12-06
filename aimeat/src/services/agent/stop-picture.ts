@@ -18,6 +18,7 @@
  * @structure ownStopPicture(deps, caller) · nodeStopPicture(deps)
  * @usage res.json(success(config.nodeId, await ownStopPicture({ storage, config }, caller)));
  * @version-history
+ *   v1.0.1 — 2026-12-06 — The node's agents are read a page at a time (nodeAgents), an account's through loadOwnerAgents.
  *   v1.0.0 — 2026-12-05 — Initial (wish-agenttih-iri-n-harjoitus-ja-pys-yt-kaikki).
  */
 import { parseGAII } from '../../utils/gaii.js';
@@ -26,6 +27,8 @@ import { entriesNow, isRequired } from '../operator-services/entries.js';
 import { isStopped, stoppedView, stopStateNow, type ReachStop } from './stop-rules.js';
 import { listStopReports, type StoredStopReport } from './stop-report.js';
 import type { StopAllDeps, StopCaller } from './stop-all.js';
+import { nodeAgents } from './stop-survey.js';
+import { loadOwnerAgents } from '../db/owner-identity.js';
 
 const REPORTS_SHOWN = 5;
 
@@ -58,7 +61,7 @@ export async function ownStopPicture(deps: StopAllDeps, caller: Pick<StopCaller,
   const { storage, config } = deps;
   const state = stopStateNow();
   const mine = state.owners[caller.owner] ?? null;
-  const agents = await storage.getAgentsByOwner(caller.owner);
+  const agents = await loadOwnerAgents(storage, caller.owner);
   const rows = [];
   for (const a of agents) {
     rows.push({
@@ -106,7 +109,7 @@ export interface NodeStopPicture {
 export async function nodeStopPicture(deps: StopAllDeps): Promise<NodeStopPicture> {
   const { storage, config } = deps;
   const state = stopStateNow();
-  const agents = await storage.listAgents();
+  const agents = await nodeAgents(storage);
   let required = 0;
   for (const a of agents) if (await requiredService(deps, a.gaii)) required++;
   return {

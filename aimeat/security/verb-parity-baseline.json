@@ -54,6 +54,19 @@
       },
       "why": "Three different acts on one path: POST registers a new account, so there is no credential yet (registrationLimit and the registration mode in provisionOwner guard it); PUT changes the profile (memory:write-reserved); DELETE erases the account, the owner in person only."
     },
+    "/v1/finance/reminders/:": {
+      "verbs": {
+        "DELETE": [
+          "requireAuth()",
+          "requireOwnerPrincipal()"
+        ],
+        "PUT": [
+          "requireAuth()",
+          "requireScope('finance:write')"
+        ]
+      },
+      "why": "Designed (routes/finance/finance-quotes.ts): PUT writes the text of one overdue invoice's reminder, which is the owner's AI's work, so it asks finance:write like the other writes of the books; DELETE dismisses the reminder, the owner's own decision not to send it, so it takes the owner in person (requireOwnerPrincipal), as declining a waiting send and the finance settings do."
+    },
     "/v1/memory/:": {
       "verbs": {
         "DELETE": [

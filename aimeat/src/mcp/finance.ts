@@ -15,6 +15,7 @@
  * @structure registerFinanceTools(mcp, storage, config, caller)
  * @usage registerFinanceTools(mcp, storage, config, caller);   // mcp/register-all.ts
  * @version-history
+ *   v1.1.2 — 2026-12-06 — Comments name the quote routes at their new path (routes/finance/finance-quotes.ts).
  *   v1.1.1 — 2026-12-06 — A deleted draft's waiting send is cleared through the one service of invoices
  *     and quotes (kind "invoice").
  *   v1.1.0 — 2026-12-05 — aimeat_finance_invoice carries quotes (kind "quote", to_invoice) and payment
@@ -119,13 +120,13 @@ export function registerFinanceTools(mcp: McpServer, storage: Storage, config: A
     const id = str(a.id);
     const quote = a.kind === 'quote';
     // A quote's send, its mail and a reminder's send put a mail out in the owner's name: the routes ask
-    // outbound:send beside finance:write (routes/finance-quotes.ts), and so does this surface.
+    // outbound:send beside finance:write (routes/finance/finance-quotes.ts), and so does this surface.
     if ((quote && (action === 'send' || action === 'deliver')) || action === 'send_reminder') {
       const mailRefusal = denied('aimeat_finance_invoice', c, 'outbound:send');
       if (mailRefusal) return mailRefusal;
     }
     try {
-      // ── Payment reminders (routes/finance-quotes.ts, /v1/finance/reminders) ──
+      // ── Payment reminders (routes/finance/finance-quotes.ts, /v1/finance/reminders) ──
       if (action === 'reminders') {
         const { reminders, settings } = await listReminders(deps, owner);
         return ok({ reminders, settings: { propose: settings.propose, after_days: settings.afterDays, auto_send: settings.autoSend } });
@@ -143,7 +144,7 @@ export function registerFinanceTools(mcp: McpServer, storage: Storage, config: A
         emitChange('finance', owner);
         return ok(made);
       }
-      // ── Quotes (routes/finance-quotes.ts, /v1/finance/quotes) ──
+      // ── Quotes (routes/finance/finance-quotes.ts, /v1/finance/quotes) ──
       if (quote) {
         if (action === 'list') {
           return ok(await listQuotePage(storage, owner, { page: a.page, per_page: a.per_page, status: a.status, company: a.company_id }));

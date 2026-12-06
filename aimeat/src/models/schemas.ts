@@ -12,9 +12,12 @@
  *   - Memory/Actions: MemoryWriteSchema, MemoryUpdateSchema, ActionPublishSchema, ActionPricingSchema
  *   - Work/Disputes: WorkRequestSchema, WorkBatchSchema, WorkDeliverySchema, DisputeOpenSchema
  *   - Boards/Federation/Admin: BoardCreateSchema, PeeringRequestSchema, ConfigUpdateSchema, RoleGrantSchema
- *   - validateBody(schema, nodeId): Express middleware wiring a schema to the request pipeline
+ *   - validateBody(schema, nodeId, refuse?): Express middleware wiring a schema to the request pipeline
  *
  * @version-history
+ *   2026-12-06 — validateBody takes an optional `refuse`: a route whose refusal is designed to look the
+ *     same as another one (a one-time link's 404 LINK_NOT_VALID) answers its own response instead of the
+ *     400 VALIDATION_ERROR.
  *   2026-12-04 — DistributionGroupNameSchema, DistributionMemberSchema and DistributionPackageSchema for
  *     /v1/package-distribution/groups (AIMEAT groups).
  *   2026-11-28 — PackageGrantRebindSchema for POST /v1/package-entitlements/:nodeId/rebind: the body
@@ -507,10 +510,15 @@ import { requestLocale, validationDetails, validationFailure } from './validatio
 /**
  * The body checked against `schema`; on failure a 400 VALIDATION_ERROR whose details name each field,
  * its code and its limit, in the caller's language (models/validation-issues.ts).
+ *
+ * `refuse`, when given, answers a body that fails instead of that 400: for a route whose every
+ * refusal must look the same, such as a one-time link that answers 404 LINK_NOT_VALID whether the
+ * token is wrong or the body carries anything but the token.
  */
-export function validateBody<T>(schema: z.ZodType<T>, nodeId: string) {
+export function validateBody<T>(schema: z.ZodType<T>, nodeId: string, refuse?: (res: Response) => void) {
     return (req: Request, res: Response, next: NextFunction) => {
         const result = schema.safeParse(req.body);
+        if (!result.success && refuse) { refuse(res); return; }
         if (!result.success) {
             const locale = requestLocale(req);
             res.status(400).json(validationFailure(nodeId, validationDetails(result.error.issues, req.body, locale), locale));

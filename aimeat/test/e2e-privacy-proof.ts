@@ -2,7 +2,7 @@
  * @file test/e2e-privacy-proof.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description E2E for the privacy proof (routes/privacy-proof.ts, mcp/privacy-proof.ts,
+ * @description E2E for the privacy proof (routes/owners/privacy-proof.ts, mcp/privacy-proof.ts,
  *   services/privacy-proof/): where an account's data is and which AI services processed it in a
  *   period, and the node-signed proof of that for the account holder's customer.
  *   - a model call the node makes for the account is counted in the facts: its service, the maker of
@@ -23,6 +23,7 @@
  *   because the runner's node may not call a provider on loopback.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=privacy-proof
  * @version-history
+ *   v1.0.1 — 2026-12-06 — The route file is named at its new path (routes/owners/privacy-proof.ts).
  *   v1.0.0 — 2026-12-06 — Initial (NextGen 2026-12, feature 2).
  */
 import { assert, expectRefusal, finish, test } from './helpers/harness.js';

@@ -6,12 +6,13 @@
  *   2): the person chooses a period and the name the proof is shown under, reads what the proof says
  *   for that period, makes it, and gets the address to give their customer; the proofs made before
  *   are listed with their addresses. The reads and the write are /v1/privacy-proof
- *   (routes/privacy-proof.ts); the sentences of the preview are the node's own
+ *   (routes/owners/privacy-proof.ts); the sentences of the preview are the node's own
  *   (services/privacy-proof/words.ts), drawn by views/proof-document.js, so the person reads before
  *   making exactly what the customer reads after.
  * @structure usePrivacyProof({ federated, toast }) · secProof(ctx, num) · proofCount(p)
  * @usage const proof = usePrivacyProof({ federated, toast }); … ${secProof(ctx, '06')}
  * @version-history
+ *   v1.0.1 — 2026-12-06 — The route file is named at its new path (routes/owners/privacy-proof.ts).
  *   v1.0.0 — 2026-12-05 — Initial (NextGen 2026-12 feature 2, the privacy proof).
  */
 import { h } from 'preact';

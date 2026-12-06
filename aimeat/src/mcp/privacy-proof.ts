@@ -4,12 +4,13 @@
  * SPDX-License-Identifier: MIT
  * @description aimeat_privacy_proof on the node's MCP endpoint (NextGen 2026-12 feature 2): the facts
  *   of where the person's data is and which AI services processed it, and the node-signed proof.
- *   It calls the functions routes/privacy-proof.ts calls (services/privacy-proof/), with the same
+ *   It calls the functions routes/owners/privacy-proof.ts calls (services/privacy-proof/), with the same
  *   refusals: a visitor and an app have no proof, and "make" is for the person in their own session
  *   or an agent of theirs holding memory:write-reserved.
  * @structure registerPrivacyProofTools(mcp, storage, config, caller)
  * @usage import { registerPrivacyProofTools } from './privacy-proof.js';
  * @version-history
+ *   v1.0.1 — 2026-12-06 — The REST route's file is named at its new path (routes/owners/privacy-proof.ts).
  *   v1.0.0 — 2026-12-05 — Initial (NextGen 2026-12 feature 2, the privacy proof).
  */
 import { McpServer } from '@modelcontextprotocol/server';
