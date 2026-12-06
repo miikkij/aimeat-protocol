@@ -87,7 +87,7 @@
         "aimeat/src/routes/account-events.ts",
         "aimeat/src/routes/permissions.ts"
       ],
-      "digest": "sha256:a37395bbd2cba279a9e4b383"
+      "digest": "sha256:76e76d97c15c84d30cf86680"
     },
     "5. Memory, files and search": {
       "reviewedOn": "2026-12-05",
@@ -361,7 +361,7 @@
       "digest": "sha256:0e6c5867723104c709a81627"
     },
     "19. Operating a node": {
-      "reviewedOn": "2026-12-05",
+      "reviewedOn": "2026-12-06",
       "watches": [
         "aimeat/src/services/node-admin",
         "aimeat/src/routes/admin/security.ts",
@@ -377,7 +377,7 @@
         "aimeat/src/services/prometheus.ts",
         "aimeat/src/services/consul-config.ts"
       ],
-      "digest": "sha256:66005cfa906eb461ce5d047e"
+      "digest": "sha256:ac9bcf378ca232942a3b64eb"
     },
     "20. Security": {
       "reviewedOn": "2026-12-01",
@@ -908,12 +908,12 @@
       "aimeat/src/services/agent/sign-in-text.ts": "6d870107735810c0"
     },
     "4. Access, consent and sharing": {
-      "aimeat/src/services/access-guard.ts": "f9d5f39f784ecd48",
+      "aimeat/src/services/access-guard.ts": "005f61a5ac75c4fd",
       "aimeat/src/services/consent.ts": "571b472d6e10d2cf",
       "aimeat/src/services/consent/audit-buffer.ts": "4d23f885ca12dfdd",
       "aimeat/src/services/consent/audit-groups.ts": "dae6b6547b1e6acf",
       "aimeat/src/services/consent/consent-read.ts": "8a079a718fdd191b",
-      "aimeat/src/services/consent/write.ts": "16653ee19688bf98",
+      "aimeat/src/services/consent/write.ts": "bd710f1a2deaf6cf",
       "aimeat/src/routes/consent.ts": "6213aa166ff91905",
       "aimeat/src/routes/app-grants.ts": "20b2cd58871f1382",
       "aimeat/src/tool-catalog/definitions/exposure.ts": "95757219276e7f53",
@@ -1318,7 +1318,7 @@
       "aimeat/src/routes/admin/economy.ts": "6580b9dc26578989",
       "aimeat/src/services/key-reencrypt/job.ts": "cf09762b712f9afc",
       "aimeat/src/services/key-reencrypt/reseal.ts": "84527dff953c4bbb",
-      "aimeat/src/services/key-reencrypt/sources.ts": "4e2c52c156638f02",
+      "aimeat/src/services/key-reencrypt/sources.ts": "cdf976e01815bef4",
       "aimeat/src/services/prometheus.ts": "29e0499f26171be0",
       "aimeat/src/services/consul-config.ts": "2590de340ce557d8"
     },
