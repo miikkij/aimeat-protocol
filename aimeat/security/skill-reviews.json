@@ -13,7 +13,7 @@
       "digest": "sha256:427a6e45ffe1924f5456e4bf"
     },
     "node:aimeat-package-fill": {
-      "reviewedOn": "2026-12-05",
+      "reviewedOn": "2026-12-06",
       "watches": [
         "aimeat/src/services/install/set-view.ts",
         "aimeat/src/services/install/set-examples.ts",
@@ -21,7 +21,7 @@
         "aimeat/src/tool-catalog/definitions/packages.ts",
         "aimeat/src/tool-catalog/definitions/workspace-spaces.ts"
       ],
-      "digest": "sha256:d9d7ac54524ac9a095656428"
+      "digest": "sha256:ca2791d551d3eff23e8892cc"
     },
     "node:aimeat-ai-onboarding": {
       "reviewedOn": "2026-12-05",
@@ -485,7 +485,7 @@
       "digest": "sha256:6d279b5b389dfe93f93b8aea"
     },
     "node:aimeat-workspace-contracts": {
-      "reviewedOn": "2026-12-05",
+      "reviewedOn": "2026-12-06",
       "watches": [
         "aimeat/src/services/connect-tunnel/push.ts",
         "aimeat/src/cli/connect/mcp/local-server.ts",
@@ -494,7 +494,7 @@
         "aimeat/src/services/agent/profile-write.ts",
         "aimeat/src/services/agent/task-rules.ts"
       ],
-      "digest": "sha256:9f20500d7f5614463ee14e50"
+      "digest": "sha256:ea4006f9196d37c3f5d3f1ef"
     },
     "node:aimeat-html-page": {
       "reviewedOn": "2026-11-26",
@@ -699,11 +699,11 @@
       "note": "Most of it is about records on the node and Lifecycle Central; the code it makes claims about is the ODPS descriptor and its completeness list (which fields a validator reports missing), the known-gaps rule, and the decision_record call it shares with agent note-writer. Its frontmatter also carries a review-by date."
     },
     "project:aimeat-pages-links": {
-      "reviewedOn": "2026-12-05",
+      "reviewedOn": "2026-12-06",
       "watches": [
         "aimeat/src/routes/organisms/workspace-ops.ts"
       ],
-      "digest": "sha256:1f34ea77ed8d0547dbbba2b5"
+      "digest": "sha256:b27e21bf68db8e89297a6489"
     },
     "project:aimeat-video": {
       "reviewedOn": "2026-12-03",
@@ -971,7 +971,7 @@
       ".claude/agents/note-writer.md": "65f8efe63a7a0b33"
     },
     "project:aimeat-pages-links": {
-      "aimeat/src/routes/organisms/workspace-ops.ts": "d946de052edbfe30"
+      "aimeat/src/routes/organisms/workspace-ops.ts": "2eaf7b0e068d9388"
     },
     "project:aimeat-video": {
       "assets/video/youtube-metadata.md": "6922dbbbe218e6d0"
@@ -1026,7 +1026,7 @@
     "node:aimeat-workspace-contracts": {
       "aimeat/src/services/connect-tunnel/push.ts": "6e1c8d3649fc33da",
       "aimeat/src/cli/connect/mcp/local-server.ts": "08faddbcbf3f5498",
-      "aimeat/src/routes/organisms/workspace-ops.ts": "d946de052edbfe30",
+      "aimeat/src/routes/organisms/workspace-ops.ts": "2eaf7b0e068d9388",
       "aimeat/src/routes/organisms/workspace-access.ts": "2e9f02fa300cec33",
       "aimeat/src/services/agent/profile-write.ts": "b8edc82af3d42d1a",
       "aimeat/src/services/agent/task-rules.ts": "7d71da3211ee4cbd"
@@ -1216,7 +1216,7 @@
     "node:aimeat-package-fill": {
       "aimeat/src/services/install/set-view.ts": "eeccc40caff90dd4",
       "aimeat/src/services/install/set-examples.ts": "172b48d4d8a69b5b",
-      "aimeat/src/services/install/set-remove.ts": "0e561f98f0bfb8e3",
+      "aimeat/src/services/install/set-remove.ts": "b2167436c65894f8",
       "aimeat/src/tool-catalog/definitions/packages.ts": "efebda6468ac1cfa",
       "aimeat/src/tool-catalog/definitions/workspace-spaces.ts": "56d1206ca672b86d"
     },
