@@ -12,6 +12,8 @@
  *   node --import tsx test/run-e2e-ci.ts --guards --production-settings   (the guard tier's lane)
  *   node --import tsx test/run-e2e-ci.ts --purpose --production-settings  (the purpose tier, same lane)
  * @version-history
+ *   2026-12-06 -- e2e-nextgen-route-refusals.ts joins the list (not the guard tier): the refusal of each
+ *     route the NextGen 2026-12 work added that no suite refused.
  *   2026-12-06 -- e2e-settings-menu-browser.ts joins the list (not the guard tier): the menu navigation rule
  *     in Chromium; a machine with no Chromium build skips it.
  *   2026-12-05 -- e2e-company-public.ts and e2e-booking.ts join the list (not the guard tier): a company's
@@ -1612,6 +1614,8 @@ const ALL_SUITES = [
     'test/e2e-agent-checkout-feeds.ts',
     'test/e2e-package-workspace-component.ts',
     'test/e2e-calendar-write-connection.ts',
+    // The refusal of each route the NextGen 2026-12 work added that no suite refused yet.
+    'test/e2e-nextgen-route-refusals.ts',
     'test/e2e-company-verification.ts',
     'test/e2e-outbound.ts',
     'test/e2e-signals.ts',
