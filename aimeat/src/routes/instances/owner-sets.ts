@@ -2,17 +2,19 @@
  * @file src/routes/instances/owner-sets.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description A person's own set installs: what each made (the shared places and workspaces a
- *   package brought), how it stands (example rows left, rows of their own), and its removal. The work
- *   is services/install/set-view.ts and set-remove.ts; aimeat_package_instances and
- *   aimeat_package_instance_set call the same two.
+ * @description The removal of a person's own set installs, and the clearing of their example rows
+ *   (services/install/set-remove.ts; aimeat_package_instance_set calls the same). The list of what
+ *   each made and how it stands is GET /v1/instances `sets` (manage.ts, services/install/set-view.ts),
+ *   which aimeat_package_instances reads too.
  *
  *   NOT THE OPERATOR'S LIST. GET /v1/install-sets (install-sets.ts) lists every set applied on the
  *   node, for the operator. These two read and remove only the caller's own, found by the owner in
  *   the token and never by an id from the request alone.
  * @structure registerOwnerSetRoutes(router, config, storage)
- *   GET /v1/set-installs · POST /v1/set-installs/:setId/clear-examples · DELETE /v1/set-installs/:setId
+ *   POST /v1/set-installs/:setId/clear-examples · DELETE /v1/set-installs/:setId
  * @version-history
+ *   v1.1.0 — 2026-12-06 — GET /v1/set-installs is gone: it answered the list GET /v1/instances already
+ *     carries as `sets`, from the same reader. Nothing but tests and a next-step link read it.
  *   v1.0.1 — 2026-12-06 — The caller comes from callerOf(): the account from its owner, the team
  *     gate's principal resolved (resolveIdentity), never req.auth.owner and the raw sub.
  *   v1.0.0 — 2026-12-05 — Initial (NextGen 2026-12, feature 11).
@@ -21,18 +23,12 @@ import type { Router } from 'express';
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { requireAuth, requireScope, requireLocalSession } from '../../auth/middleware.js';
-import { requireRestScope } from '../../auth/rest-scope-gate.js';
 import { success, error } from '../../middleware/envelope.js';
 import { callerOf } from '../../middleware/caller.js';
-import { ownerSetInstalls } from '../../services/install/set-view.js';
 import { removeSetInstall, clearSetExamples } from '../../services/install/set-remove.js';
 
 export function registerOwnerSetRoutes(router: Router, config: AimeatConfig, storage: Storage): void {
-    // GET /v1/set-installs: the caller's own set installs as they stand now.
-    router.get('/v1/set-installs', requireAuth(), requireRestScope('packages:read'), requireLocalSession(), async (req, res) => {
-        const sets = await ownerSetInstalls({ storage, config }, callerOf(req, config.nodeId, storage).owner);
-        res.json(success(config.nodeId, { sets, total: sets.length }));
-    });
+    // The list itself is GET /v1/instances `sets` (manage.ts), the one read of the caller's set installs.
 
     // POST /v1/set-installs/:setId/clear-examples: take away the example rows that are still examples,
     // and no other row (set-remove.ts clearSetExamples says why this asks packages:write and not memory:purge).
@@ -57,6 +53,6 @@ export function registerOwnerSetRoutes(router: Router, config: AimeatConfig, sto
         if (!out.ok) { res.status(out.status).json(error(config.nodeId, out.code, out.message, out.status, out.details)); return; }
         const { ok, ...answer } = out;
         void ok;
-        res.json(success(config.nodeId, answer, [{ description: 'Your set installs', method: 'GET', url: '/v1/set-installs' }]));
+        res.json(success(config.nodeId, answer, [{ description: 'Your set installs', method: 'GET', url: '/v1/instances' }]));
     });
 }

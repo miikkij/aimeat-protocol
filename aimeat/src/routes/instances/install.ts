@@ -6,6 +6,7 @@
  *   itself (dry_run validation, component registration, @activate-cron firing, rollback on failure)
  *   lives in the service, so this door and the MCP tool run the same code.
  * @version-history
+ *   v1.16.1 — 2026-12-06 — A set install's next step names GET /v1/instances, the one list of set installs.
  *   v1.16.0 — 2026-12-05 — A set install answers `set_id`, `continued`, `places` (each shared place and
  *     workspace it made, with where to open it), `fill` and `next_step` (services/install/set-view.ts).
  *   v1.15.0 — 2026-12-05 — `dependency_instances` names the copy of each package the package names to use;
@@ -117,7 +118,7 @@ export function registerInstallRoutes(
       res.status(201).json(success(config.nodeId, {
         set: true, record: set.record, set_id: set.state.set_id, continued: set.continued, places: set.state.places, fill: set.state.fill, next_step: set.state.next_step,
         ...(set.warnings.length ? { warnings: set.warnings } : {}), ...(set.agents_proposed.length ? { agents_proposed: set.agents_proposed } : {}),
-      }, [{ description: 'What your set installs made and how they stand', method: 'GET', url: '/v1/set-installs' }]));
+      }, [{ description: 'What your set installs made and how they stand (`sets`)', method: 'GET', url: '/v1/instances' }]));
       return;
     }
 

@@ -5,7 +5,7 @@
  * @description A package whose install bundle makes a place for the installer (NextGen 2026-12 #11),
  *   on the runner's node, with the seeded example package "business-starter" (one shared place, one
  *   workspace with example rows, no app). Routes: POST /v1/packages/:groupId/install,
- *   GET /v1/set-installs, POST /v1/set-installs/:setId/clear-examples, DELETE /v1/set-installs/:setId;
+ *   GET /v1/instances (`sets`), POST /v1/set-installs/:setId/clear-examples, DELETE /v1/set-installs/:setId;
  *   MCP: aimeat_package_instances (`sets`) and aimeat_package_instance_set (`set_id`, `clear_examples`,
  *   `remove`, `dry_run`). The services are services/install/set-view.ts and set-remove.ts.
  *
@@ -18,6 +18,8 @@
  *   nothing is removed; another owner neither sees nor removes the install (404); an unknown set id
  *   is 404; set_id with neither clear_examples nor remove is INVALID_INPUT.
  * @version-history
+ *   v1.0.1 — 2026-12-06 — The list is read from GET /v1/instances `sets`; GET /v1/set-installs is gone,
+ *     and a test asserts it answers 404.
  *   v1.0.0 — 2026-12-06 — Initial (NextGen 2026-12 #11, wish-toimialapaketit-kampaamo-remonttifirma-tilitoimisto).
  */
 // Run: cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-package-workspace-component
@@ -45,9 +47,9 @@ let writeAgentToken = '';
 
 /** The caller's set installs of business-starter. */
 async function mySets(token: string): Promise<Body[]> {
-  const r = await get('/v1/set-installs', token);
-  assert(r.status === 200, `set-installs ${show(r)}`);
-  return (r.body.data.sets as Body[]).filter(s => s.group_id === GROUP);
+  const r = await get('/v1/instances', token);
+  assert(r.status === 200, `instances ${show(r)}`);
+  return ((r.body.data.sets ?? []) as Body[]).filter(s => s.group_id === GROUP);
 }
 const organismExists = async (id: string, token: string): Promise<boolean> => (await get(`/v1/organisms/${id}`, token)).status === 200;
 const rowsOf = async (orgId: string, ws: string, space: string, token: string): Promise<Body[]> => {
@@ -137,6 +139,8 @@ await test('7. another owner neither sees nor removes nor clears the install (40
 
 await test('8. wrong input: an unknown set id is 404, set_id with no act is INVALID_INPUT', async () => {
   expectRefusal(await del('/v1/set-installs/no-such-set', alice.token), 404, 'NOT_FOUND');
+  // The list has one route, GET /v1/instances `sets`; the second one is gone.
+  assert((await get('/v1/set-installs', alice.token)).status === 404, 'GET /v1/set-installs still answers');
   const t = await callTool(writeAgent, 'aimeat_package_instance_set', { set_id: setId });
   assert(t.isError && t.text.startsWith('INVALID_INPUT'), `set_id alone ${t.text.slice(0, 200)}`);
 });

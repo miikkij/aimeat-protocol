@@ -72795,7 +72795,15 @@ paths:
       x-aimeat-scope: { word: 'packages:read', enforcedIn: '4.0.0' }
       operationId: listInstances
       summary: List instances
-      description: List all package instances owned by the authenticated user.
+      description: >-
+        List all package instances owned by the authenticated user. On the first page with no status
+        filter (or `installed`), `sets` lists the caller's own set installs (the installs that brought
+        a shared place and a workspace), found by the account in the token: each names every place and
+        workspace it made with `open_path`, how many example rows are still examples
+        (`examples_left`), how many rows and records are the person's own, `fill`, `next_step` and
+        `removal`, what removing it would take away and what would stay (schema SetInstallState). It is
+        left out when there is none. Not the operator's list of every set on the node (GET
+        /v1/install-sets). MCP: `aimeat_package_instances`, under `sets`.
       tags: [Instances]
       security:
         - BearerAuth: []
@@ -73117,42 +73125,6 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '503':
           $ref: '#/components/responses/FeatureDisabled'
-
-  /v1/set-installs:
-    get:
-      x-aimeat-scope: { word: 'packages:read' }
-      operationId: listOwnSetInstalls
-      summary: The caller's own set installs and how each stands
-      description: >-
-        The installs of the caller's account that brought a shared place and a workspace, found by
-        the account in the token and never by an id from the request. Each names every place and
-        workspace it made with the address that opens it (`open_path`, on this node), how many of
-        its example rows are still examples (`examples_left`) and how many rows and records are the
-        person's own, `fill`, `next_step` (usually the skill aimeat-package-fill, which replaces the
-        examples with the person's own details) and `removal`, what removing it would take away and
-        what would stay. Not the operator's list of every set on the node (GET /v1/install-sets). The
-        account holder, or their agent holding packages:read; a session from another node answers
-        403 FORBIDDEN. MCP: `aimeat_package_instances`, under `sets`.
-      tags: [Instances]
-      security: [{ BearerAuth: [] }]
-      responses:
-        '200':
-          description: The caller's set installs.
-          content:
-            application/json:
-              schema:
-                allOf:
-                  - $ref: '#/components/schemas/AimeatEnvelope'
-                  - type: object
-                    properties:
-                      data:
-                        type: object
-                        required: [sets, total]
-                        properties:
-                          sets: { type: array, items: { $ref: '#/components/schemas/SetInstallState' } }
-                          total: { type: integer }
-        '401': { $ref: '#/components/responses/Unauthorized' }
-        '403': { $ref: '#/components/responses/Forbidden' }
 
   /v1/set-installs/{setId}:
     delete:

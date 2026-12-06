@@ -20,6 +20,7 @@
  *   import { instancesRouter } from '../routes/instances.js';
  *   app.use(instancesRouter(config, storage));
  * @version-history
+ *   2026-12-06 — The owner's set routes no longer list; GET /v1/instances `sets` is the list.
  *   2026-12-05 — The migration routes take the federation peers (package-dependencies.ts).
  *   v1.0.0 — 2026-03-15 — initial implementation (Phases 3-4)
  *   v1.1.0 — 2026-03-15 — rename install route from /v1/packages to /v1/bundles
@@ -80,7 +81,8 @@ export function instancesRouter(
   // POST /v1/install-sets/apply, GET /v1/install-sets: the operator sets up this node from an install set
   registerInstallSetRoutes(router, config, storage, peers, scheduler);
 
-  // GET /v1/set-installs, DELETE /v1/set-installs/:setId: a person's own set installs and their removal
+  // DELETE /v1/set-installs/:setId and its clear-examples: the removal of a person's own set installs
+  // (the list is GET /v1/instances `sets`)
   registerOwnerSetRoutes(router, config, storage);
 
   return router;

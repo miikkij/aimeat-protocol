@@ -5,8 +5,8 @@
  * @description What a person's own set installs made and how it stands now: each shared place and
  *   workspace an install made, where to open it, how many of its example rows are still examples and
  *   how many rows are the person's own, what to say to one's AI next, and what a removal would take
- *   away. One reader for the Packages page (GET /v1/packages/tab `sets`, GET /v1/set-installs) and
- *   for chat (aimeat_package_instances `sets`), so both say the same.
+ *   away. One reader for the Packages page (GET /v1/packages/tab `sets`), the list of a person's
+ *   installs (GET /v1/instances `sets`) and chat (aimeat_package_instances `sets`), so all say the same.
  *
  *   NOTHING IS STORED FOR THE STATE. The install record (set-apply.ts AppliedRecord) names the places,
  *   the workspaces and the example rows it wrote. Whether a row is still an example is read from the
@@ -24,6 +24,7 @@
  *   setIdOf() · ownerSetRecords() · readSetState() · ownerSetInstalls() · removalOf()
  * @usage const sets = await ownerSetInstalls({ storage, config }, owner);
  * @version-history
+ *   v1.0.1 — 2026-12-06 — Comment: GET /v1/set-installs is gone, GET /v1/instances `sets` is the list.
  *   v1.0.0 — 2026-12-05 — Initial (NextGen 2026-12, feature 11).
  */
 import type { AimeatConfig } from '../../config.js';
