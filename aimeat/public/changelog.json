@@ -9,8 +9,8 @@
       "audience": ["user", "agent"],
       "title": { "en": "An approval says what you approve", "fi": "Hyväksyntä kertoo, mitä hyväksyt" },
       "body": {
-        "en": "A publish that waits for your approval now shows the document's title, its workspace, what changed and the requester's note. You read the draft with one press before you decide.",
-        "fi": "Hyväksyntää odottava julkaisu näyttää nyt dokumentin otsikon, työtilan, muutokset ja pyytäjän viestin. Luonnoksen voi lukea yhdellä painalluksella ennen päätöstä."
+        "en": "A publish that waits for your approval now shows the document's title, its workspace, what changed and the requester's note. You read the draft with one press before you decide. A delete that waits for you now names what goes: each item's title and whether it is published, or the whole workspace by its name.",
+        "fi": "Hyväksyntää odottava julkaisu näyttää nyt dokumentin otsikon, työtilan, muutokset ja pyytäjän viestin. Luonnoksen voi lukea yhdellä painalluksella ennen päätöstä. Myös poisto kertoo nyt, mitä poistetaan: kohteiden otsikot ja onko kohde julkaistu, tai koko työtilan nimen."
       },
       "summary": {
         "en": "A waiting publish shows the title, the workspace, what changed and the requester's note.",
