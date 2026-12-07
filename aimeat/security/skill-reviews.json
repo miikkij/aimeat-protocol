@@ -2,7 +2,7 @@
   "about": "When each skill (node:, project:) and each subagent (agent:, .claude/agents) was last read against the code it describes, and which files that code is. pnpm check:skill-reviews fails when a watched file changes after the review, so whoever changed the code re-reads the skill. Re-stamp after reading with: pnpm check:skill-reviews --record <name>. Reasoning: aimeat/scripts/check-skill-reviews.ts.",
   "skills": {
     "node:aimeat-handover": {
-      "reviewedOn": "2026-12-06",
+      "reviewedOn": "2026-12-07",
       "watches": [
         "aimeat/src/services/handover/contract.ts",
         "aimeat/src/services/handover/topics.ts",
@@ -10,7 +10,7 @@
         "aimeat/src/routes/handover/handover.ts",
         "aimeat/src/tool-catalog/definitions/help.ts"
       ],
-      "digest": "sha256:2ac81b0a592146eca53fc97f"
+      "digest": "sha256:5b1a5e869c5900f789faeb9a"
     },
     "node:aimeat-package-fill": {
       "reviewedOn": "2026-12-07",
@@ -1217,7 +1217,7 @@
     },
     "node:aimeat-handover": {
       "aimeat/src/services/handover/contract.ts": "a5c6b45b824a2171",
-      "aimeat/src/services/handover/topics.ts": "d72a486c6ace5595",
+      "aimeat/src/services/handover/topics.ts": "fe876944a59418bf",
       "aimeat/src/services/handover/place.ts": "977445876d2e1f5b",
       "aimeat/src/routes/handover/handover.ts": "7afa58627ba20a8f",
       "aimeat/src/tool-catalog/definitions/help.ts": "4e00c257a8ff735c"

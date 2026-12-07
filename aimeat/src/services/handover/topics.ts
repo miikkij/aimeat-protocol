@@ -202,7 +202,7 @@ export async function decideTopic(
     throw new HandoverError(409, 'ALREADY_HANDED_OVER', `"${topic.title}" was handed over already. It is the team's document now; you can delete your own line about it.`);
   }
   if (status === 'handed_over_removed') {
-    throw new HandoverError(409, 'ALREADY_HANDED_OVER', `"${topic.title}" was handed over to ${topic.handedOver?.organismName ?? 'a shared place'}, which no longer holds it, and its draft left your memory then. You can delete your own line about it.`);
+    throw new HandoverError(409, 'ALREADY_HANDED_OVER', `"${topic.title}" is no longer in ${topic.handedOver?.organismName ?? 'the shared place'}: the place or the document was removed, and the draft left your memory at the handover. You can delete your own line about it.`);
   }
 
   if (input.decision === 'keep') {

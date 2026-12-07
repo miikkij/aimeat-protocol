@@ -15,6 +15,8 @@
  * @structure HANDOVER_SKILL_ENTRY
  * @usage import { HANDOVER_SKILL_ENTRY } from './builtin-skills.handover.js';
  * @version-history
+ *   v1.0.3 — 2026-12-07 — Where things stand: a topic handed over to a place deleted since waits on nothing
+ *     (services/handover/topics.ts `handed_over_removed`).
  *   v1.0.2 — 2026-12-06 — The first of the three choices is named in plain words: give it to the team.
  *   v1.0.1 — 2026-12-06 — The record: `place` names a shared place the person is an active member of, and a
  *     topic with no draft is not handed over (services/handover/topics.ts NOT_ORGANISM_MEMBER, NO_DRAFT).
@@ -183,6 +185,11 @@ When the person asks how the handover is going, or comes back to it: list \`hand
 and say it in three short groups: waiting for their decision (drafts ready, and topics not yet
 interviewed), handed over (with the place), kept. Then offer the next sitting: the topic with open
 questions first, then one not yet started.
+
+A topic whose \`handedOver.organism\` is no longer in \`aimeat_organism_list\` was handed over, and
+the place was deleted after that: the page shows it as handed over and removed since. Its draft
+left the person's memory at the handover, so nothing waits on it; say so, and tell them they can
+delete their own line about it.
 
 ## What not to do
 
