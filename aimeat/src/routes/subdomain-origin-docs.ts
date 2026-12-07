@@ -23,6 +23,9 @@
  *     which is what keeps the import between the two files one-directional)
  * @usage registerAppOriginDocs(router, config, storage, { resolveApp, isRestricted });
  * @version-history
+ *   v1.7.0 — 2026-12-07 — A restricted app answers its legal pages to a request carrying its access
+ *     grant (installableAppForOrigin), so a member of a closed node reads the privacy notice of an app
+ *     they opened; it answered them to nobody.
  *   v1.6.0 — 2026-11-15 — A restricted app (sign-in, access code, pacing) answers its manifest and its
  *     two icons to a request with the app's access grant cookie, so a person the app opens for can
  *     install it; every other request keeps the uniform 404, and the answer is cached privately
@@ -157,8 +160,13 @@ export function registerAppOriginDocs(
   // app that routes /terms itself keeps doing so until its owner writes one here. Served without
   // the app's access code: a legal page is pre-contract information.
   router.get(APP_LEGAL_KINDS.map((k) => LEGAL_KIND_INFO[k].path), async (req: Request, res: Response, next) => {
-    const app = await appForOrigin(req);
-    if (!app) return next();
+    // A restricted app (a sign-in, an access code, pacing; on a node closed to strangers, every app)
+    // answers its legal pages to a request carrying its access grant, as it answers its manifest:
+    // the person who may open the app reads its privacy notice. Until 2026-12-07 a restricted app
+    // answered them to nobody.
+    const found = await installableAppForOrigin(req, res);
+    if (!found) return next();
+    const { app } = found;
     const kind = APP_LEGAL_KINDS.find((k) => LEGAL_KIND_INFO[k].path === req.path);
     const doc = kind ? app.manifest?.legal?.[kind] : undefined;
     if (!kind || !doc) return next();
@@ -178,7 +186,8 @@ export function registerAppOriginDocs(
     res.setHeader('Content-Type', 'text/html; charset=utf-8');
     res.setHeader('Content-Security-Policy', appCsp());
     res.setHeader('X-Content-Type-Options', 'nosniff');
-    res.setHeader('Cache-Control', 'no-cache, must-revalidate');
+    // A page answered on a grant stays out of shared caches.
+    res.setHeader('Cache-Control', found.restricted ? 'private, no-store' : 'no-cache, must-revalidate');
     res.send(body);
   });
 

@@ -45,6 +45,9 @@
  * @structure OPEN_ROUTES · isOpenRoute() · openedAppRead() · contentAccessGate(config)
  * @usage app.use(contentAccessGate(config));   // after optionalAuth, CORS and appOriginSignIn
  * @version-history
+ *   v1.5.0 — 2026-12-07 — An app origin passes its legal pages to their route for a request carrying
+ *     an app access grant cookie; the route verifies the grant. A member could read no legal page of
+ *     an app on a closed node, because the app origin carries no session.
  *   v1.4.13 — 2026-12-06 — The mandate check's reason names its route file at its new path
  *     (routes/agents/mandates.ts).
  *   v1.4.12 — 2026-12-06 — GET and POST /v1/public/bookings/confirm (the booking link's token) and GET
@@ -265,6 +268,19 @@ const APP_ORIGIN_DOCUMENT = new RegExp('^/(?:'
   + '|terms|privacy|imprint|refunds|accessibility|cookies|support'
   + ')$');
 
+/** An app's own legal pages on its origin (services/app/legal.ts LEGAL_KIND_INFO paths). */
+export const APP_LEGAL_PAGE = /^\/(?:terms|privacy|imprint|refunds|accessibility|cookies|support)$/;
+
+/**
+ * Whether the request carries an app access grant cookie at all (routes/origin-grant-cookie.ts
+ * APP_ACCESS_COOKIE, spelled here because the gate does not load the routes). Only a presence test:
+ * the legal page route verifies the grant against the app the origin names.
+ */
+export function carriesAppAccessGrant(req: Pick<Request, 'headers'>): boolean {
+  const header = req.headers.cookie;
+  return typeof header === 'string' && header.split(';').some(part => part.trim().startsWith('aimeat_app_access='));
+}
+
 /**
  * What the origin of an app opened to the internet serves a stranger beside the page: its own
  * documents, and the open routes, which hold no content (static files such as the favicon). The
@@ -352,9 +368,15 @@ export function contentAccessGate(
         const site = await storage.getSubdomainSite(req.subdomain);
         if (site && site.enabled && site.kind === 'app' && isTargetOpenToInternet(site.target)) return next();
       }
+      // An app's own legal pages go on to their route for a request that carries the app's access
+      // grant: the person opened the app, so they may read its privacy notice and terms. The route
+      // verifies the grant against this app (routes/subdomain-origin-docs.ts) and answers 404
+      // without it. The app origin carries no session, so until 2026-12-07 nobody, members included,
+      // could read a legal page of an app that was not opened to the internet.
+      if (req.appOrigin && req.method === 'GET' && APP_LEGAL_PAGE.test(req.path) && carriesAppAccessGrant(req)) return next();
       // The page loads the served libraries and signs in from its own origin. Those routes hold no
-      // content and are open on the apex too; the origin's own documents (llms.txt, AGENTS.md, the
-      // legal pages) are outside /v1/ and stay closed.
+      // content and are open on the apex too; the origin's own documents (llms.txt, AGENTS.md) are
+      // outside /v1/ and stay closed.
       if (req.path.startsWith('/v1/') && isOpenRoute(req.method, req.path)) return next();
       res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'Not found'));
       return;

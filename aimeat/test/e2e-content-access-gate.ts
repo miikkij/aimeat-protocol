@@ -20,6 +20,7 @@
  *   origins provisioned.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-content-access-gate
  * @version-history
+ *   2026-12-07 — An app's privacy notice opens on its origin with the app's access grant; 404 without one or with a forged cookie.
  *   2026-12-06 — The reviewed open list names the booking confirmation link, the public check of a
  *     signed record and of an agent mandate: their pages are for a visitor with no account.
  *   2026-11-23 — The shell test opens /v1/file-open, where a file link goes when its tab has no session.
@@ -389,6 +390,31 @@ async function main() {
             }
             const anonOpen = await json(`/v1/apps/${owner}/${filename}/open`, { method: 'POST', body: '{}' });
             assert(anonOpen.status === 401, `a stranger asked for the address: ${anonOpen.status}`);
+        });
+
+        await test('the app\'s privacy notice opens to whoever opened the app, and to nobody without the grant', async () => {
+            // The app origin carries no session, so the notice answered 404 to members too until 2026-12-07.
+            const NOTICE = 'GATE DEMO PRIVACY NOTICE';
+            const legal = await json(`/v1/apps/${filename}`, { method: 'PATCH', headers: { Authorization: `Bearer ${token}` },
+                body: JSON.stringify({ legal: { privacy: { format: 'markdown', content: `# Privacy\n\n${NOTICE}` } } }) });
+            assert(legal.status === 200, `privacy notice ${legal.status}: ${JSON.stringify(legal.body?.error)}`);
+            for (const tk of [token, otherToken]) {
+                const open = await json(`/v1/apps/${owner}/${filename}/open`, { method: 'POST', headers: { Authorization: `Bearer ${tk}` }, body: '{}' });
+                const u = new URL(open.body.data.url);
+                const originHeaders = { 'x-app-origin': '1', 'x-subdomain': u.hostname.split('.')[0], Accept: 'text/html' };
+                const hop = await hostRequest(BASE, `${u.pathname}${u.search}`, `${u.hostname}:${PORT}`, { headers: originHeaders });
+                const cookie = (hop.header('set-cookie') ?? '').split(';')[0];
+                const page = await hostRequest(BASE, '/privacy', `${u.hostname}:${PORT}`, { headers: { ...originHeaders, Cookie: cookie } });
+                assert(page.status === 200 && page.body.includes(NOTICE), `the notice with a grant: ${page.status}`);
+                assert(page.header('cache-control') === 'private, no-store', `kept out of shared caches: ${page.header('cache-control')}`);
+            }
+            // FAILURE: no grant, or a cookie this node did not sign, gets the uniform 404 and not the text.
+            const host = `gate-demo.${APP_HOST}:${PORT}`;
+            const originHeaders = { 'x-app-origin': '1', 'x-subdomain': 'gate-demo', Accept: 'text/html' };
+            for (const extra of [{}, { Cookie: 'aimeat_app_access=forged' }]) {
+                const res = await hostRequest(BASE, '/privacy', host, { headers: { ...originHeaders, ...extra } });
+                assert(res.status === 404 && !res.body.includes(NOTICE), `the notice without a grant: ${res.status}`);
+            }
         });
 
         await test('signed in is not enough for an app its owner opened to one organism: another account gets 403', async () => {
