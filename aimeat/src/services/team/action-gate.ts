@@ -103,7 +103,8 @@ export function deleteTargetOf(orgId: string, wsId: string | null, records: read
     if (!wsId || !records.length) return undefined;
     const root = `organism.${orgId}.w.${wsId}.`;
     if (records.includes(`${root}*`)) return { workspace: true };
-    if (records.some(r => !r.startsWith(root) || r.startsWith(`${root}meta.`) || r.includes('*'))) return undefined;
+    // A key pattern ends with `*` (a whole workspace or organism, given as its prefix).
+    if (records.some(r => !r.startsWith(root) || r.startsWith(`${root}meta.`) || r.endsWith('*'))) return undefined;
     return records.length === 1 ? { key: records[0] } : { keys: records.slice(0, TARGET_KEYS_MAX), count: records.length };
 }
 
