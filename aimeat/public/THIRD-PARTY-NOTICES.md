@@ -108,30 +108,30 @@ Components AIMEAT changed rather than copied verbatim: **world-atlas (Natural Ea
 
 ## Production dependencies
 
-The 458 npm packages that travel inside the `aimeat` package. Build and test
+The 454 npm packages that travel inside the `aimeat` package. Build and test
 tools are not listed: they do not ship, so they put no obligation on you.
 
 | Package | Version | Licence |
 |---|---|---|
 | [@a2a-js/sdk](https://github.com/a2aproject/a2a-js#readme) | 1.3.0 | Apache-2.0 |
-| [@ag-ui/core](https://github.com/ag-ui-protocol/ag-ui#readme) | 1.0.4 | MIT |
-| [@agentclientprotocol/sdk](https://github.com/agentclientprotocol/typescript-sdk#readme) | 2.4.0 | Apache-2.0 |
-| [@ai-sdk/anthropic](https://ai-sdk.dev/docs) | 4.0.97 | Apache-2.0 |
-| [@ai-sdk/gateway](https://ai-sdk.dev/docs) | 4.0.136 | Apache-2.0 |
-| [@ai-sdk/mistral](https://ai-sdk.dev/docs) | 4.0.80 | Apache-2.0 |
-| [@ai-sdk/openai-compatible](https://ai-sdk.dev/docs) | 3.0.85 | Apache-2.0 |
-| [@ai-sdk/openai](https://ai-sdk.dev/docs) | 4.0.109 | Apache-2.0 |
-| [@ai-sdk/provider-utils](https://ai-sdk.dev/docs) | 5.0.75 | Apache-2.0 |
-| [@ai-sdk/provider](https://ai-sdk.dev/docs) | 4.0.36 | Apache-2.0 |
-| [@ai-sdk/xai](https://ai-sdk.dev/docs) | 5.0.39 | Apache-2.0 |
-| [@cfworker/json-schema](https://github.com/cfworker/cfworker/tree/master/packages/json-schema/README.md) | 4.1.6 | MIT |
-| [@clack/core](https://github.com/bombshell-dev/clack/tree/main/packages/core#readme) | 1.5.1 | MIT |
-| [@clack/prompts](https://github.com/bombshell-dev/clack/tree/main/packages/prompts#readme) | 1.8.1 | MIT |
+| [@ag-ui/core](https://github.com/ag-ui-protocol/ag-ui#readme) | 1.0.5 | MIT |
+| [@agentclientprotocol/sdk](https://github.com/agentclientprotocol/typescript-sdk#readme) | 2.12.1 | Apache-2.0 |
+| [@ai-sdk/anthropic](https://ai-sdk.dev/docs) | 4.0.115 | Apache-2.0 |
+| [@ai-sdk/gateway](https://ai-sdk.dev/docs) | 4.0.163 | Apache-2.0 |
+| [@ai-sdk/mistral](https://ai-sdk.dev/docs) | 4.0.95 | Apache-2.0 |
+| [@ai-sdk/openai-compatible](https://ai-sdk.dev/docs) | 3.0.100 | Apache-2.0 |
+| [@ai-sdk/openai](https://ai-sdk.dev/docs) | 4.0.130 | Apache-2.0 |
+| [@ai-sdk/provider-utils](https://ai-sdk.dev/docs) | 5.0.88 | Apache-2.0 |
+| [@ai-sdk/provider](https://ai-sdk.dev/docs) | 4.0.40 | Apache-2.0 |
+| [@ai-sdk/xai](https://ai-sdk.dev/docs) | 5.0.57 | Apache-2.0 |
+| [@cfworker/json-schema](https://github.com/cfworker/cfworker/tree/master/packages/json-schema/README.md) | 4.1.8 | MIT |
+| [@clack/core](https://github.com/bombshell-dev/clack/tree/main/packages/core#readme) | 1.6.0 | MIT |
+| [@clack/prompts](https://github.com/bombshell-dev/clack/tree/main/packages/prompts#readme) | 1.9.0 | MIT |
 | [@colors/colors](https://github.com/DABH/colors.js) | 1.6.0 | MIT |
 | [@colors/colors](https://github.com/DABH/colors.js) | 1.6.1 | MIT |
 | [@dabh/diagnostics](https://github.com/DABH/diagnostics) | 2.0.9 | MIT |
 | [@hexagon/base64](https://base64.56k.guru) | 1.1.28 | MIT |
-| [@hono/node-server](https://github.com/honojs/node-server) | 2.1.6 | MIT |
+| [@hono/node-server](https://github.com/honojs/node-server) | 2.1.11 | MIT |
 | [@inversifyjs/common](https://inversify.io) | 1.5.2 | MIT |
 | [@inversifyjs/container](https://inversify.io) | 1.15.0 | MIT |
 | [@inversifyjs/core](https://inversify.io) | 9.2.0 | MIT |
@@ -147,56 +147,56 @@ tools are not listed: they do not ship, so they put no obligation on you.
 | [@jitl/quickjs-wasmfile-release-asyncify](https://github.com/justjake/quickjs-emscripten#readme) | 0.32.0 | MIT |
 | [@jitl/quickjs-wasmfile-release-sync](https://github.com/justjake/quickjs-emscripten#readme) | 0.32.0 | MIT |
 | [@js-temporal/polyfill](https://github.com/js-temporal/temporal-polyfill#readme) | 0.5.1 | ISC |
-| [@levischuck/tiny-cbor](https://github.com/levischuck/tiny-cbor#readme) | 0.2.11 | MIT |
+| [@levischuck/tiny-cbor](https://github.com/LeviSchuck/tiny-cbor#readme) | 0.2.13 | MIT |
 | [@modelcontextprotocol/client](https://modelcontextprotocol.io) | 2.4.0 | Apache-2.0 |
 | [@modelcontextprotocol/core](https://modelcontextprotocol.io) | 2.4.0 | Apache-2.0 |
 | [@modelcontextprotocol/ext-apps](https://github.com/modelcontextprotocol/ext-apps) | 2.0.4 | MIT |
 | [@modelcontextprotocol/node](https://modelcontextprotocol.io) | 2.1.2 | Apache-2.0 |
 | [@modelcontextprotocol/server](https://modelcontextprotocol.io) | 2.4.0 | Apache-2.0 |
-| [@noble/ciphers](https://paulmillr.com/noble/) | 1.3.0 | MIT |
+| [@noble/ciphers](https://paulmillr.com/noble/) | 2.4.0 | MIT |
 | [@noble/ed25519](https://paulmillr.com/noble/) | 3.2.0 | MIT |
 | [@noble/hashes](https://paulmillr.com/noble/) | 1.8.0 | MIT |
 | [@noble/hashes](https://paulmillr.com/noble/) | 2.4.0 | MIT |
+| [@noble/hashes](https://paulmillr.com/noble/) | 2.5.0 | MIT |
 | [@node-saml/node-saml](https://github.com/node-saml/node-saml#readme) | 5.2.0 | MIT |
 | [@openrouter/ai-sdk-provider](https://github.com/OpenRouterTeam/ai-sdk-provider) | 3.1.0 | Apache-2.0 |
 | [@opentelemetry/api](https://github.com/open-telemetry/opentelemetry-js/tree/main/api) | 1.10.0 | Apache-2.0 |
-| [@owf/identity-common](https://github.com/openwallet-foundation-labs/identity-common-ts/tree/main/packages/identity-common) | 0.7.0 | Apache-2.0 |
+| [@owf/identity-common](https://github.com/openwallet-foundation-labs/identity-common-ts/tree/main/packages/identity-common) | 0.9.0 | Apache-2.0 |
 | [@peculiar/asn1-android](https://github.com/PeculiarVentures/asn1-schema/tree/master/packages/android#readme) | 2.11.1 | MIT |
 | [@peculiar/asn1-asym-key](https://github.com/PeculiarVentures/asn1-schema/tree/master/packages/asym-key#readme) | 2.11.1 | MIT |
 | [@peculiar/asn1-cms](https://github.com/PeculiarVentures/asn1-schema/tree/master/packages/cms#readme) | 2.11.1 | MIT |
-| [@peculiar/asn1-cms](https://github.com/PeculiarVentures/asn1-schema/tree/master/packages/cms#readme) | 3.0.0 | MIT |
+| [@peculiar/asn1-cms](https://github.com/PeculiarVentures/asn1-schema/tree/master/packages/cms#readme) | 3.1.0 | MIT |
 | [@peculiar/asn1-csr](https://github.com/PeculiarVentures/asn1-schema/tree/master/packages/csr#readme) | 2.11.1 | MIT |
 | [@peculiar/asn1-ecc](https://github.com/PeculiarVentures/asn1-schema/tree/master/packages/ecc#readme) | 2.11.1 | MIT |
-| [@peculiar/asn1-ocsp](https://github.com/PeculiarVentures/asn1-schema/tree/master/packages/ocsp#readme) | 3.0.0 | MIT |
+| [@peculiar/asn1-ocsp](https://github.com/PeculiarVentures/asn1-schema/tree/master/packages/ocsp#readme) | 3.1.0 | MIT |
 | [@peculiar/asn1-pfx](https://github.com/PeculiarVentures/asn1-schema/tree/master/packages/pfx#readme) | 2.11.1 | MIT |
 | [@peculiar/asn1-pkcs8](https://github.com/PeculiarVentures/asn1-schema/tree/master/packages/pkcs8#readme) | 2.11.1 | MIT |
 | [@peculiar/asn1-pkcs9](https://github.com/PeculiarVentures/asn1-schema/tree/master/packages/pkcs9#readme) | 2.11.1 | MIT |
 | [@peculiar/asn1-rsa](https://github.com/PeculiarVentures/asn1-schema/tree/master/packages/rsa#readme) | 2.11.1 | MIT |
 | [@peculiar/asn1-schema](https://github.com/PeculiarVentures/asn1-schema/tree/master/packages/schema#readme) | 2.11.1 | MIT |
-| [@peculiar/asn1-schema](https://github.com/PeculiarVentures/asn1-schema/tree/master/packages/schema#readme) | 3.0.0 | MIT |
-| [@peculiar/asn1-tsp](https://github.com/PeculiarVentures/asn1-schema/tree/master/packages/tsp#readme) | 3.0.0 | MIT |
+| [@peculiar/asn1-schema](https://github.com/PeculiarVentures/asn1-schema/tree/master/packages/schema#readme) | 3.1.0 | MIT |
+| [@peculiar/asn1-tsp](https://github.com/PeculiarVentures/asn1-schema/tree/master/packages/tsp#readme) | 3.1.0 | MIT |
 | [@peculiar/asn1-x509-attr](https://github.com/PeculiarVentures/asn1-schema/tree/master/packages/x509-attr#readme) | 2.11.1 | MIT |
-| [@peculiar/asn1-x509-attr](https://github.com/PeculiarVentures/asn1-schema/tree/master/packages/x509-attr#readme) | 3.0.0 | MIT |
+| [@peculiar/asn1-x509-attr](https://github.com/PeculiarVentures/asn1-schema/tree/master/packages/x509-attr#readme) | 3.1.0 | MIT |
 | [@peculiar/asn1-x509-post-quantum](https://github.com/PeculiarVentures/asn1-schema/tree/master/packages/x509-post-quantum#readme) | 2.11.1 | MIT |
 | [@peculiar/asn1-x509](https://github.com/PeculiarVentures/asn1-schema/tree/master/packages/x509#readme) | 2.11.1 | MIT |
-| [@peculiar/asn1-x509](https://github.com/PeculiarVentures/asn1-schema/tree/master/packages/x509#readme) | 3.0.0 | MIT |
+| [@peculiar/asn1-x509](https://github.com/PeculiarVentures/asn1-schema/tree/master/packages/x509#readme) | 3.1.0 | MIT |
 | [@peculiar/utils](https://github.com/PeculiarVentures/pvtsutils#readme) | 2.0.3 | MIT |
-| [@peculiar/utils](https://github.com/PeculiarVentures/pvtsutils#readme) | 4.1.0 | MIT |
+| [@peculiar/utils](https://github.com/PeculiarVentures/pvtsutils#readme) | 4.1.1 | MIT |
 | [@peculiar/x509](https://github.com/PeculiarVentures/x509#readme) | 2.2.0 | MIT |
 | [@prometheus-io/client](https://github.com/prometheus/client_js) | 0.16.1 | Apache-2.0 |
-| [@sd-jwt/core](https://github.com/openwallet-foundation-labs/identity-common-ts/tree/main/packages/sd-jwt-core) | 0.24.3 | Apache-2.0 |
-| [@simplewebauthn/server](https://github.com/MasterKale/SimpleWebAuthn/tree/master/packages/server#readme) | 14.0.3 | MIT |
+| [@sd-jwt/core](https://github.com/openwallet-foundation-labs/identity-common-ts/tree/main/packages/sd-jwt-core) | 0.25.1 | Apache-2.0 |
+| [@simplewebauthn/server](https://github.com/MasterKale/SimpleWebAuthn/tree/master/packages/server#readme) | 14.1.0 | MIT |
 | [@so-ric/colorspace](https://github.com/so-ric/colorspace) | 1.1.6 | MIT |
 | [@standard-schema/spec](https://standardschema.dev) | 1.1.0 | MIT |
-| [@swc/helpers](https://swc.rs) | 0.5.24 | Apache-2.0 |
 | [@trustnxt/c2pa-ts](https://github.com/TrustNXT/c2pa-ts#readme) | 0.14.1 | Apache-2.0 |
-| [@types/node](https://github.com/DefinitelyTyped/DefinitelyTyped/tree/master/types/node) | 24.19.2 | MIT |
+| [@types/node](https://github.com/DefinitelyTyped/DefinitelyTyped/tree/master/types/node) | 24.19.4 | MIT |
 | [@types/qs](https://github.com/DefinitelyTyped/DefinitelyTyped/tree/master/types/qs) | 6.15.1 | MIT |
 | [@types/triple-beam](https://github.com/DefinitelyTyped/DefinitelyTyped/tree/master/types/triple-beam) | 1.3.5 | MIT |
-| [@types/validator](https://github.com/DefinitelyTyped/DefinitelyTyped/tree/master/types/validator) | 13.15.10 | MIT |
+| [@types/validator](https://github.com/DefinitelyTyped/DefinitelyTyped/tree/master/types/validator) | 13.15.11 | MIT |
 | [@types/xml-encryption](https://github.com/DefinitelyTyped/DefinitelyTyped/tree/master/types/xml-encryption) | 1.2.4 | MIT |
 | [@types/xml2js](https://github.com/DefinitelyTyped/DefinitelyTyped/tree/master/types/xml2js) | 0.4.14 | MIT |
-| [@vercel/blob](https://vercel.com/storage/blob) | 2.8.2 | Apache-2.0 |
+| [@vercel/blob](https://vercel.com/storage/blob) | 2.9.0 | Apache-2.0 |
 | [@vercel/cli-config](https://vercel.com/docs/projects/project-configuration/global-configuration) | 0.3.1 | Apache-2.0 |
 | [@vercel/cli-exec](https://vercel.com) | 1.0.1 | Apache-2.0 |
 | [@vercel/oidc](https://vercel.com) | 3.2.0 | Apache-2.0 |
@@ -210,7 +210,7 @@ tools are not listed: they do not ship, so they put no obligation on you.
 | [acorn-import-attributes](https://github.com/xtuc/acorn-import-attributes#readme) | 1.9.5 | MIT |
 | [acorn](https://github.com/acornjs/acorn) | 8.15.0 | MIT |
 | [agent-base](https://github.com/TooTallNate/proxy-agents#readme) | 7.1.4 | MIT |
-| [ai](https://ai-sdk.dev/docs) | 7.0.163 | Apache-2.0 |
+| [ai](https://ai-sdk.dev/docs) | 7.1.1 | Apache-2.0 |
 | [ajv-formats](https://github.com/ajv-validator/ajv-formats#readme) | 3.0.1 | MIT |
 | [ajv](https://ajv.js.org) | 8.20.0 | MIT |
 | [ansi-regex](https://github.com/chalk/ansi-regex#readme) | 5.0.1 | MIT |
@@ -218,27 +218,26 @@ tools are not listed: they do not ship, so they put no obligation on you.
 | [archiver](https://github.com/archiverjs/node-archiver) | 8.0.0 | MIT |
 | [asn1.js](https://github.com/indutny/asn1.js) | 5.4.1 | MIT |
 | [asn1js](https://github.com/PeculiarVentures/ASN1.js#readme) | 3.1.0 | BSD-3-Clause |
-| [asn1js](https://github.com/PeculiarVentures/ASN1.js#readme) | 4.0.0 | BSD-3-Clause |
+| [asn1js](https://github.com/PeculiarVentures/ASN1.js#readme) | 4.1.0 | BSD-3-Clause |
 | [assert](https://github.com/browserify/commonjs-assert) | 2.1.0 | MIT |
 | [async-retry](https://github.com/vercel/async-retry#readme) | 1.3.3 | MIT |
 | [async](https://caolan.github.io/async/) | 3.2.6 | MIT |
 | [available-typed-arrays](https://github.com/inspect-js/available-typed-arrays#readme) | 1.0.7 | MIT |
-| [b4a](https://github.com/holepunchto/b4a#readme) | 1.9.0 | Apache-2.0 |
+| [b4a](https://github.com/holepunchto/b4a#readme) | 1.9.1 | Apache-2.0 |
 | [balanced-match](https://github.com/juliangruber/balanced-match#readme) | 4.0.4 | MIT |
-| [bare-buffer](https://github.com/holepunchto/bare-buffer#readme) | 3.7.1 | Apache-2.0 |
-| [bare-events](https://github.com/holepunchto/bare-events#readme) | 2.9.2 | Apache-2.0 |
-| [bare-fs](https://github.com/holepunchto/bare-fs#readme) | 4.8.4 | Apache-2.0 |
-| [bare-path](https://github.com/holepunchto/bare-path#readme) | 3.1.2 | Apache-2.0 |
+| [bare-buffer](https://github.com/holepunchto/bare-buffer#readme) | 3.7.4 | Apache-2.0 |
+| [bare-events](https://github.com/holepunchto/bare-events#readme) | 2.10.3 | Apache-2.0 |
+| [bare-fs](https://github.com/holepunchto/bare-fs#readme) | 4.8.8 | Apache-2.0 |
+| [bare-path](https://github.com/holepunchto/bare-path#readme) | 3.1.3 | Apache-2.0 |
 | [bare-stream](https://github.com/holepunchto/bare-stream#readme) | 2.13.4 | Apache-2.0 |
-| [bare-url](https://github.com/holepunchto/bare-url) | 2.5.6 | Apache-2.0 |
-| [base64-js](https://github.com/beatgammit/base64-js) | 0.0.8 | MIT |
+| [bare-url](https://github.com/holepunchto/bare-url) | 2.7.0 | Apache-2.0 |
 | [base64-js](https://github.com/beatgammit/base64-js) | 1.5.1 | MIT |
-| [better-sqlite3](http://github.com/WiseLibs/better-sqlite3) | 13.0.3 | MIT |
+| [better-sqlite3](http://github.com/WiseLibs/better-sqlite3) | 13.2.0 | MIT |
 | [bintrees](https://github.com/vadimg/js_bintrees#readme) | 1.0.2 | MIT |
 | [bn.js](https://github.com/indutny/bn.js) | 4.12.5 | MIT |
 | [body-parser](https://github.com/expressjs/body-parser#readme) | 2.4.0 | MIT |
-| [brace-expansion](https://github.com/juliangruber/brace-expansion#readme) | 5.0.12 | MIT |
-| [brotli](https://github.com/devongovett/brotli.js) | 1.3.3 | MIT |
+| [brace-expansion](https://github.com/juliangruber/brace-expansion#readme) | 5.1.4 | MIT |
+| [brotli](https://github.com/devongovett/brotli.js) | 2.2.0 | MIT |
 | [buffer-crc32](https://github.com/brianloveswords/buffer-crc32) | 1.0.0 | MIT |
 | [buffer-equal-constant-time](https://github.com/goinstant/buffer-equal-constant-time#readme) | 1.0.1 | BSD-3-Clause |
 | [buffer](https://github.com/feross/buffer) | 6.0.3 | MIT |
@@ -256,7 +255,6 @@ tools are not listed: they do not ship, so they put no obligation on you.
 | [charenc](https://github.com/pvorb/node-charenc#readme) | 0.0.2 | BSD-3-Clause |
 | [class-validator](https://github.com/typestack/class-validator#readme) | 0.14.3 | MIT |
 | [cliui](https://github.com/yargs/cliui#readme) | 6.0.0 | ISC |
-| [clone](https://github.com/pvorb/node-clone#readme) | 2.1.2 | MIT |
 | [color-convert](https://github.com/Qix-/color-convert#readme) | 2.0.1 | MIT |
 | [color-convert](https://github.com/Qix-/color-convert#readme) | 3.1.3 | MIT |
 | [color-name](https://github.com/colorjs/color-name) | 1.1.4 | MIT |
@@ -274,7 +272,7 @@ tools are not listed: they do not ship, so they put no obligation on you.
 | [core-util-is](https://github.com/isaacs/core-util-is#readme) | 1.0.3 | MIT |
 | [crc-32](https://sheetjs.com/) | 1.2.2 | Apache-2.0 |
 | [crc32-stream](https://github.com/archiverjs/node-crc32-stream) | 7.0.1 | MIT |
-| [croner](https://croner.56k.guru) | 11.0.0 | MIT |
+| [croner](https://croner.56k.guru) | 11.1.0 | MIT |
 | [cross-spawn](https://github.com/moxystudio/node-cross-spawn) | 7.1.2 | MIT |
 | [crypt](https://github.com/pvorb/node-crypt#readme) | 0.0.2 | BSD-3-Clause |
 | [css-tree](https://github.com/csstree/csstree#readme) | 3.2.1 | MIT |
@@ -286,14 +284,14 @@ tools are not listed: they do not ship, so they put no obligation on you.
 | [define-properties](https://github.com/ljharb/define-properties#readme) | 1.2.1 | MIT |
 | [depd](https://github.com/dougwilson/nodejs-depd#readme) | 2.0.0 | MIT |
 | [destroy](https://github.com/stream-utils/destroy#readme) | 1.2.0 | MIT |
-| [dfa](https://github.com/devongovett/dfa#readme) | 1.2.0 | MIT |
+| [dfa](https://github.com/devongovett/dfa#readme) | 2.0.0 | MIT |
 | [dijkstrajs](https://github.com/tcort/dijkstrajs) | 1.0.3 | MIT |
 | [dunder-proto](https://github.com/es-shims/dunder-proto#readme) | 1.0.1 | MIT |
 | [ecdsa-sig-formatter](https://github.com/Brightspace/node-ecdsa-sig-formatter#readme) | 1.0.11 | Apache-2.0 |
 | [ee-first](https://github.com/jonathanong/ee-first#readme) | 1.1.1 | MIT |
 | [emoji-regex](https://mths.be/emoji-regex) | 8.0.0 | MIT |
 | [enabled](https://github.com/3rd-Eden/enabled#readme) | 2.0.0 | MIT |
-| [encodeurl](https://github.com/pillarjs/encodeurl#readme) | 2.0.1 | MIT |
+| [encodeurl](https://github.com/pillarjs/encodeurl#readme) | 2.0.3 | MIT |
 | [entities](https://github.com/fb55/entities#readme) | 9.0.0 | BSD-2-Clause |
 | [env-paths](https://github.com/sindresorhus/env-paths#readme) | 4.0.0 | MIT |
 | [es-define-property](https://github.com/ljharb/es-define-property#readme) | 1.0.1 | MIT |
@@ -321,13 +319,13 @@ tools are not listed: they do not ship, so they put no obligation on you.
 | [fast-string-truncated-width](https://github.com/fabiospampinato/fast-string-truncated-width#readme) | 3.0.3 | MIT |
 | [fast-string-width](https://github.com/fabiospampinato/fast-string-width#readme) | 3.0.2 | MIT |
 | [fast-uri](https://github.com/fastify/fast-uri) | 3.1.9 | BSD-3-Clause |
-| [fast-wrap-ansi](https://github.com/43081j/fast-wrap-ansi#readme) | 0.2.2 | MIT |
+| [fast-wrap-ansi](https://github.com/43081j/fast-wrap-ansi#readme) | 0.2.4 | MIT |
 | [fecha](https://github.com/taylorhakes/fecha) | 4.2.3 | MIT |
-| [fflate](https://101arrowz.github.io/fflate) | 0.8.3 | MIT |
+| [fflate](https://101arrowz.github.io/fflate) | 0.8.4 | MIT |
 | [finalhandler](https://github.com/pillarjs/finalhandler#readme) | 2.1.1 | MIT |
 | [find-up](https://github.com/sindresorhus/find-up#readme) | 4.1.0 | MIT |
 | [fn.name](https://github.com/3rd-Eden/fn.name) | 1.1.0 | MIT |
-| [fontkit](https://github.com/foliojs/fontkit#readme) | 2.0.4 | MIT |
+| [fontkit](https://github.com/foliojs/fontkit#readme) | 3.0.0 | MIT |
 | [for-each](https://github.com/Raynos/for-each) | 0.3.5 | MIT |
 | [forwarded](https://github.com/jshttp/forwarded#readme) | 0.2.0 | MIT |
 | [fresh](https://github.com/jshttp/fresh#readme) | 2.0.0 | MIT |
@@ -343,7 +341,7 @@ tools are not listed: they do not ship, so they put no obligation on you.
 | [has-symbols](https://github.com/ljharb/has-symbols#readme) | 1.1.0 | MIT |
 | [has-tostringtag](https://github.com/inspect-js/has-tostringtag#readme) | 1.0.2 | MIT |
 | [hasown](https://github.com/inspect-js/hasOwn#readme) | 2.0.4 | MIT |
-| [hono](https://hono.dev) | 4.13.16 | MIT |
+| [hono](https://hono.dev) | 4.13.23 | MIT |
 | [http-errors](https://github.com/jshttp/http-errors#readme) | 2.0.1 | MIT |
 | [http_ece](https://github.com/martinthomson/encrypted-content-encoding) | 1.2.0 | MIT |
 | [https-proxy-agent](https://github.com/TooTallNate/proxy-agents#readme) | 7.0.6 | MIT |
@@ -370,9 +368,9 @@ tools are not listed: they do not ship, so they put no obligation on you.
 | [is-typed-array](https://github.com/inspect-js/is-typed-array#readme) | 1.1.15 | MIT |
 | [isarray](https://github.com/juliangruber/isarray) | 1.0.0 | MIT |
 | [isexe](https://github.com/isaacs/isexe#readme) | 2.0.0 | ISC |
-| [javascript-obfuscator](https://obfuscator.io/) | 5.10.0 | BSD-2-Clause |
+| [javascript-obfuscator](https://obfuscator.io/) | 5.11.0 | BSD-2-Clause |
 | [jose](https://github.com/panva/jose) | 5.10.0 | MIT |
-| [jose](https://github.com/panva/jose) | 6.2.15 | MIT |
+| [jose](https://github.com/panva/jose) | 6.3.0 | MIT |
 | [js-string-escape](https://github.com/joliss/js-string-escape#readme) | 1.0.1 | MIT |
 | [jsbi](https://github.com/GoogleChromeLabs/jsbi#readme) | 4.3.2 | Apache-2.0 |
 | [json-schema-traverse](https://github.com/epoberezkin/json-schema-traverse#readme) | 1.0.0 | MIT |
@@ -380,11 +378,11 @@ tools are not listed: they do not ship, so they put no obligation on you.
 | [jwa](https://github.com/brianloveswords/node-jwa#readme) | 2.0.1 | MIT |
 | [jws](https://github.com/brianloveswords/node-jws#readme) | 4.0.1 | MIT |
 | [kuler](https://github.com/3rd-Eden/kuler) | 2.0.0 | MIT |
-| [kysely](https://kysely.dev) | 0.29.8 | MIT |
+| [kysely](https://kysely.dev) | 0.29.9 | MIT |
 | [lazystream](https://github.com/jpommerening/node-lazystream) | 1.0.1 | MIT |
 | [levn](https://github.com/gkz/levn) | 0.3.0 | MIT |
-| [libphonenumber-js](https://gitlab.com/catamphetamine/libphonenumber-js#readme) | 1.13.15 | MIT |
-| [linebreak](https://github.com/devongovett/linebreaker) | 1.1.0 | MIT |
+| [libphonenumber-js](https://gitlab.com/catamphetamine/libphonenumber-js#readme) | 1.13.18 | MIT |
+| [linebreak](https://github.com/devongovett/linebreaker) | 2.2.0 | MIT |
 | [locate-path](https://github.com/sindresorhus/locate-path#readme) | 5.0.0 | MIT |
 | [logform](https://github.com/winstonjs/logform#readme) | 2.7.0 | MIT |
 | [math-intrinsics](https://github.com/es-shims/math-intrinsics#readme) | 1.1.0 | MIT |
@@ -405,11 +403,11 @@ tools are not listed: they do not ship, so they put no obligation on you.
 | [negotiator](https://github.com/jshttp/negotiator#readme) | 0.6.4 | MIT |
 | [negotiator](https://github.com/jshttp/negotiator#readme) | 1.1.0 | MIT |
 | [node-addon-api](https://github.com/nodejs/node-addon-api) | 8.9.2 | MIT |
-| [nodemailer](https://nodemailer.com/) | 10.3.1 | MIT-0 |
+| [nodemailer](https://nodemailer.com/) | 10.6.4 | MIT-0 |
 | [normalize-path](https://github.com/jonschlinkert/normalize-path) | 3.0.0 | MIT |
 | [npm-run-path](https://github.com/sindresorhus/npm-run-path#readme) | 4.0.1 | MIT |
-| [oauth4webapi](https://github.com/panva/oauth4webapi) | 3.8.8 | MIT |
-| [object-inspect](https://github.com/inspect-js/object-inspect) | 1.13.4 | MIT |
+| [oauth4webapi](https://github.com/panva/oauth4webapi) | 3.8.9 | MIT |
+| [object-inspect](https://github.com/inspect-js/object-inspect) | 1.14.0 | MIT |
 | [object-is](https://github.com/es-shims/object-is) | 1.1.6 | MIT |
 | [object-keys](https://github.com/ljharb/object-keys#readme) | 1.1.1 | MIT |
 | [object.assign](https://github.com/ljharb/object.assign#readme) | 4.1.7 | MIT |
@@ -418,20 +416,19 @@ tools are not listed: they do not ship, so they put no obligation on you.
 | [once](https://github.com/isaacs/once#readme) | 1.4.0 | ISC |
 | [one-time](https://github.com/3rd-Eden/one-time#readme) | 1.0.0 | MIT |
 | [onetime](https://github.com/sindresorhus/onetime#readme) | 5.1.2 | MIT |
-| [openid-client](https://github.com/panva/openid-client) | 6.8.9 | MIT |
+| [openid-client](https://github.com/panva/openid-client) | 6.9.1 | MIT |
 | [optionator](https://github.com/gkz/optionator) | 0.8.3 | MIT |
 | [os-paths](https://github.com/rivy/js.os-paths#readme) | 4.4.0 | MIT |
 | [otpauth](https://github.com/hectorm/otpauth) | 9.6.0 | MIT |
 | [p-limit](https://github.com/sindresorhus/p-limit#readme) | 2.3.0 | MIT |
 | [p-locate](https://github.com/sindresorhus/p-locate#readme) | 4.1.0 | MIT |
 | [p-try](https://github.com/sindresorhus/p-try#readme) | 2.2.0 | MIT |
-| [pako](https://github.com/nodeca/pako) | 0.2.9 | MIT |
-| [parse5](https://parse5.js.org) | 8.1.0 | MIT |
+| [parse5](https://parse5.js.org) | 8.1.1 | MIT |
 | [parseurl](https://github.com/pillarjs/parseurl#readme) | 1.3.3 | MIT |
 | [path-exists](https://github.com/sindresorhus/path-exists#readme) | 4.0.0 | MIT |
 | [path-key](https://github.com/sindresorhus/path-key#readme) | 3.1.1 | MIT |
 | [path-to-regexp](https://github.com/pillarjs/path-to-regexp#readme) | 8.4.0 | MIT |
-| [pdfkit](http://pdfkit.org/) | 0.20.2 | MIT |
+| [pdfkit](http://pdfkit.org/) | 0.21.0 | MIT |
 | [pend](https://github.com/andrewrk/node-pend#readme) | 1.2.0 | MIT |
 | [pg-cloudflare](https://github.com/brianc/node-postgres#readme) | 1.4.1 | MIT |
 | [pg-connection-string](https://github.com/brianc/node-postgres/tree/master/packages/pg-connection-string) | 2.14.1 | MIT |
@@ -441,10 +438,10 @@ tools are not listed: they do not ship, so they put no obligation on you.
 | [pg-types](https://github.com/brianc/node-pg-types) | 2.2.0 | MIT |
 | [pg](https://github.com/brianc/node-postgres) | 8.23.1 | MIT |
 | [pgpass](https://github.com/hoegaarden/pgpass#readme) | 1.0.5 | MIT |
-| [pkce-challenge](https://github.com/crouchcd/pkce-challenge#readme) | 5.0.1 | MIT |
+| [pkce-challenge](https://github.com/crouchcd/pkce-challenge#readme) | 5.0.2 | MIT |
 | [pkijs](https://github.com/PeculiarVentures/PKI.js#readme) | 3.4.3 | BSD-3-Clause |
-| [playwright-core](https://playwright.dev) | 1.65.0 | Apache-2.0 |
-| [png-js](https://github.com/devongovett/png.js#readme) | 2.0.0 | MIT |
+| [playwright-core](https://playwright.dev) | 1.65.2 | Apache-2.0 |
+| [png-js](https://github.com/devongovett/png.js#readme) | 3.0.0 | MIT |
 | [pngjs](https://github.com/lukeapage/pngjs) | 5.0.0 | MIT |
 | [possible-typed-array-names](https://github.com/ljharb/possible-typed-array-names#readme) | 1.1.0 | MIT |
 | [postgres-array](https://github.com/bendrucker/postgres-array#readme) | 2.0.0 | MIT |
@@ -473,7 +470,7 @@ tools are not listed: they do not ship, so they put no obligation on you.
 | [require-main-filename](https://github.com/yargs/require-main-filename#readme) | 2.0.0 | ISC |
 | [restructure](https://github.com/devongovett/restructure) | 3.0.2 | MIT |
 | [retry](https://github.com/tim-kos/node-retry) | 0.13.1 | MIT |
-| [router](https://github.com/pillarjs/router#readme) | 2.2.0 | MIT |
+| [router](https://github.com/pillarjs/router#readme) | 2.3.0 | MIT |
 | [rrule](http://jakubroztocil.github.io/rrule/) | 2.8.1 | BSD-3-Clause |
 | [safe-buffer](https://github.com/feross/safe-buffer) | 5.1.2 | MIT |
 | [safe-buffer](https://github.com/feross/safe-buffer) | 5.2.1 | MIT |
@@ -497,8 +494,8 @@ tools are not listed: they do not ship, so they put no obligation on you.
 | [side-channel-weakmap](https://github.com/ljharb/side-channel-weakmap#readme) | 1.0.2 | MIT |
 | [side-channel](https://github.com/ljharb/side-channel#readme) | 1.1.1 | MIT |
 | [signal-exit](https://github.com/tapjs/signal-exit) | 3.0.7 | ISC |
-| [sisteransi](https://github.com/terkelg/sisteransi#readme) | 1.0.5 | MIT |
-| [source-map-js](https://github.com/7rulnik/source-map-js) | 1.2.2 | BSD-3-Clause |
+| [sisteransi](https://github.com/terkelg/sisteransi#readme) | 2.0.1 | MIT |
+| [source-map-js](https://github.com/7rulnik/source-map-js) | 1.3.0 | BSD-3-Clause |
 | [source-map](https://github.com/mozilla/source-map) | 0.6.1 | BSD-3-Clause |
 | [split2](https://github.com/mcollina/split2#readme) | 4.2.0 | ISC |
 | [stack-trace](https://github.com/felixge/node-stack-trace) | 0.0.10 | MIT |
@@ -508,19 +505,18 @@ tools are not listed: they do not ship, so they put no obligation on you.
 | [string-template](https://github.com/Matt-Esch/string-template) | 1.0.0 | MIT |
 | [string-width](https://github.com/sindresorhus/string-width#readme) | 4.2.3 | MIT |
 | [string_decoder](https://github.com/nodejs/string_decoder) | 1.1.1 | MIT |
-| [string_decoder](https://github.com/nodejs/string_decoder) | 1.3.0 | MIT |
+| [string_decoder](https://github.com/nodejs/string_decoder) | 1.4.0 | MIT |
 | [stringz](https://github.com/sallar/stringz#readme) | 2.1.0 | MIT |
 | [strip-ansi](https://github.com/chalk/strip-ansi#readme) | 6.0.1 | MIT |
 | [strip-final-newline](https://github.com/sindresorhus/strip-final-newline#readme) | 2.0.0 | MIT |
 | [supports-color](https://github.com/chalk/supports-color#readme) | 10.2.2 | MIT |
 | [supports-color](https://github.com/chalk/supports-color#readme) | 7.2.0 | MIT |
-| [tar-stream](https://github.com/mafintosh/tar-stream) | 3.2.2 | MIT |
+| [tar-stream](https://github.com/mafintosh/tar-stream) | 3.3.0 | MIT |
 | [tdigest](https://github.com/welch/tdigest) | 0.1.3 | MIT |
 | [teex](https://github.com/mafintosh/teex) | 1.0.1 | MIT |
 | [text-decoder](https://github.com/holepunchto/text-decoder#readme) | 1.2.7 | Apache-2.0 |
 | [text-hex](https://github.com/3rd-Eden/text-hex) | 1.0.0 | MIT |
 | [throttleit](https://github.com/sindresorhus/throttleit#readme) | 2.1.0 | MIT |
-| [tiny-inflate](https://github.com/devongovett/tiny-inflate) | 1.0.3 | MIT |
 | [toidentifier](https://github.com/component/toidentifier#readme) | 1.0.1 | MIT |
 | [triple-beam](https://github.com/winstonjs/triple-beam#readme) | 1.4.1 | MIT |
 | [tslib](https://www.typescriptlang.org/) | 1.14.1 | 0BSD |
@@ -531,17 +527,17 @@ tools are not listed: they do not ship, so they put no obligation on you.
 | [type-is](https://github.com/jshttp/type-is#readme) | 2.1.0 | MIT |
 | [typed-binary](https://iwoplaza.github.io/typed-binary/) | 4.3.5 | MIT |
 | [undici-types](https://undici.nodejs.org) | 7.24.6 | MIT |
-| [undici](https://undici.nodejs.org) | 6.29.1 | MIT |
-| [undici](https://undici.nodejs.org) | 7.30.2 | MIT |
-| [unicode-properties](https://github.com/devongovett/unicode-properties) | 1.4.1 | MIT |
-| [unicode-trie](https://github.com/devongovett/unicode-trie) | 2.0.0 | MIT |
-| [unpdf](https://github.com/unjs/unpdf#readme) | 2.1.0 | MIT |
+| [undici](https://undici.nodejs.org) | 6.29.2 | MIT |
+| [undici](https://undici.nodejs.org) | 7.30.5 | MIT |
+| [unicode-properties](https://github.com/devongovett/unicode-properties) | 2.0.2 | MIT |
+| [unicode-trie](https://github.com/devongovett/unicode-trie) | 3.0.0 | MIT |
+| [unpdf](https://github.com/unjs/unpdf#readme) | 2.2.3 | MIT |
 | [unpipe](https://github.com/stream-utils/unpipe#readme) | 1.0.0 | MIT |
 | [util-deprecate](https://github.com/TooTallNate/util-deprecate) | 1.0.2 | MIT |
 | [util](https://github.com/browserify/node-util) | 0.12.5 | MIT |
 | [uuid](https://github.com/uuidjs/uuid#readme) | 14.0.3 | MIT |
 | [validator](https://github.com/validatorjs/validator.js) | 13.15.35 | MIT |
-| [vanilla-cookieconsent](https://cookieconsent.orestbida.com) | 3.3.0 | MIT |
+| [vanilla-cookieconsent](https://cookieconsent.orestbida.com) | 3.3.1 | MIT |
 | [vary](https://github.com/jshttp/vary#readme) | 1.1.2 | MIT |
 | [web-push](https://github.com/web-push-libs/web-push#readme) | 3.6.7 | MPL-2.0 |
 | [which-module](https://github.com/nexdrew/which-module#readme) | 2.0.1 | ISC |
@@ -577,7 +573,7 @@ tools are not listed: they do not ship, so they put no obligation on you.
 Each text below is reproduced as the component ships it. Where several components ship
 the identical text, they share one section.
 
-### @ag-ui/core 1.0.4
+### @ag-ui/core 1.0.5
 
 ```text
 MIT License
@@ -603,7 +599,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### @agentclientprotocol/sdk 2.4.0
+### @agentclientprotocol/sdk 2.12.1
 
 ```text
 Apache License
@@ -798,7 +794,7 @@ Apache License
    limitations under the License.
 ```
 
-### @ai-sdk/anthropic 4.0.97, @ai-sdk/gateway 4.0.136, @ai-sdk/mistral 4.0.80, @ai-sdk/openai-compatible 3.0.85, @ai-sdk/openai 4.0.109, @ai-sdk/provider 4.0.36, @ai-sdk/xai 5.0.39, ai 7.0.163
+### @ai-sdk/anthropic 4.0.115, @ai-sdk/gateway 4.0.163, @ai-sdk/mistral 4.0.95, @ai-sdk/openai-compatible 3.0.100, @ai-sdk/openai 4.0.130, @ai-sdk/provider 4.0.40, @ai-sdk/xai 5.0.57, ai 7.1.1
 
 ```text
 Copyright 2023 Vercel, Inc.
@@ -816,7 +812,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 ```
 
-### @clack/core 1.5.1, @clack/prompts 1.8.1
+### @clack/core 1.6.0, @clack/prompts 1.9.0
 
 ```text
 MIT License
@@ -912,7 +908,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### @hono/node-server 2.1.6
+### @hono/node-server 2.1.11
 
 ```text
 MIT License
@@ -1050,7 +1046,7 @@ ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
-### @javascript-obfuscator/estraverse 5.4.0, estraverse 5.3.0, esutils 2.0.3, javascript-obfuscator 5.10.0
+### @javascript-obfuscator/estraverse 5.4.0, estraverse 5.3.0, esutils 2.0.3, javascript-obfuscator 5.11.0
 
 ```text
 Redistribution and use in source and binary forms, with or without
@@ -1170,7 +1166,7 @@ OTHER TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR
 PERFORMANCE OF THIS SOFTWARE.
 ```
 
-### @levischuck/tiny-cbor 0.2.11
+### @levischuck/tiny-cbor 0.2.13
 
 ```text
 MIT License
@@ -1417,7 +1413,7 @@ CC-BY-4.0. See https://creativecommons.org/licenses/by/4.0/legalcode for
 the full license text.
 ```
 
-### @noble/ciphers 1.3.0
+### @noble/ciphers 2.4.0
 
 ```text
 The MIT License (MIT)
@@ -1470,7 +1466,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
-### @noble/hashes 1.8.0, @noble/hashes 2.4.0
+### @noble/hashes 1.8.0, @noble/hashes 2.4.0, @noble/hashes 2.5.0
 
 ```text
 The MIT License (MIT)
@@ -1782,7 +1778,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### @peculiar/asn1-cms 2.11.1, @peculiar/asn1-cms 3.0.0, @peculiar/asn1-csr 2.11.1, @peculiar/asn1-ecc 2.11.1, @peculiar/asn1-ocsp 3.0.0, @peculiar/asn1-pfx 2.11.1, @peculiar/asn1-pkcs8 2.11.1, @peculiar/asn1-rsa 2.11.1, @peculiar/asn1-schema 2.11.1, @peculiar/asn1-schema 3.0.0, @peculiar/asn1-x509-attr 2.11.1, @peculiar/asn1-x509-attr 3.0.0, @peculiar/asn1-x509 2.11.1, @peculiar/asn1-x509 3.0.0
+### @peculiar/asn1-cms 2.11.1, @peculiar/asn1-cms 3.1.0, @peculiar/asn1-csr 2.11.1, @peculiar/asn1-ecc 2.11.1, @peculiar/asn1-ocsp 3.1.0, @peculiar/asn1-pfx 2.11.1, @peculiar/asn1-pkcs8 2.11.1, @peculiar/asn1-rsa 2.11.1, @peculiar/asn1-schema 2.11.1, @peculiar/asn1-schema 3.1.0, @peculiar/asn1-x509-attr 2.11.1, @peculiar/asn1-x509-attr 3.1.0, @peculiar/asn1-x509 2.11.1, @peculiar/asn1-x509 3.1.0
 
 ```text
 MIT License
@@ -1808,7 +1804,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### @peculiar/asn1-tsp 3.0.0
+### @peculiar/asn1-tsp 3.1.0
 
 ```text
 MIT License
@@ -1834,7 +1830,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### @peculiar/utils 2.0.3, @peculiar/utils 4.1.0
+### @peculiar/utils 2.0.3, @peculiar/utils 4.1.1
 
 ```text
 MIT License
@@ -1886,7 +1882,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### @simplewebauthn/server 14.0.3
+### @simplewebauthn/server 14.1.0
 
 ```text
 MIT License
@@ -1935,213 +1931,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### @swc/helpers 0.5.24
-
-```text
-Apache License
-                        Version 2.0, January 2004
-                     http://www.apache.org/licenses/
-
-TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION
-
-1. Definitions.
-
-   "License" shall mean the terms and conditions for use, reproduction,
-   and distribution as defined by Sections 1 through 9 of this document.
-
-   "Licensor" shall mean the copyright owner or entity authorized by
-   the copyright owner that is granting the License.
-
-   "Legal Entity" shall mean the union of the acting entity and all
-   other entities that control, are controlled by, or are under common
-   control with that entity. For the purposes of this definition,
-   "control" means (i) the power, direct or indirect, to cause the
-   direction or management of such entity, whether by contract or
-   otherwise, or (ii) ownership of fifty percent (50%) or more of the
-   outstanding shares, or (iii) beneficial ownership of such entity.
-
-   "You" (or "Your") shall mean an individual or Legal Entity
-   exercising permissions granted by this License.
-
-   "Source" form shall mean the preferred form for making modifications,
-   including but not limited to software source code, documentation
-   source, and configuration files.
-
-   "Object" form shall mean any form resulting from mechanical
-   transformation or translation of a Source form, including but
-   not limited to compiled object code, generated documentation,
-   and conversions to other media types.
-
-   "Work" shall mean the work of authorship, whether in Source or
-   Object form, made available under the License, as indicated by a
-   copyright notice that is included in or attached to the work
-   (an example is provided in the Appendix below).
-
-   "Derivative Works" shall mean any work, whether in Source or Object
-   form, that is based on (or derived from) the Work and for which the
-   editorial revisions, annotations, elaborations, or other modifications
-   represent, as a whole, an original work of authorship. For the purposes
-   of this License, Derivative Works shall not include works that remain
-   separable from, or merely link (or bind by name) to the interfaces of,
-   the Work and Derivative Works thereof.
-
-   "Contribution" shall mean any work of authorship, including
-   the original version of the Work and any modifications or additions
-   to that Work or Derivative Works thereof, that is intentionally
-   submitted to Licensor for inclusion in the Work by the copyright owner
-   or by an individual or Legal Entity authorized to submit on behalf of
-   the copyright owner. For the purposes of this definition, "submitted"
-   means any form of electronic, verbal, or written communication sent
-   to the Licensor or its representatives, including but not limited to
-   communication on electronic mailing lists, source code control systems,
-   and issue tracking systems that are managed by, or on behalf of, the
-   Licensor for the purpose of discussing and improving the Work, but
-   excluding communication that is conspicuously marked or otherwise
-   designated in writing by the copyright owner as "Not a Contribution."
-
-   "Contributor" shall mean Licensor and any individual or Legal Entity
-   on behalf of whom a Contribution has been received by Licensor and
-   subsequently incorporated within the Work.
-
-2. Grant of Copyright License. Subject to the terms and conditions of
-   this License, each Contributor hereby grants to You a perpetual,
-   worldwide, non-exclusive, no-charge, royalty-free, irrevocable
-   copyright license to reproduce, prepare Derivative Works of,
-   publicly display, publicly perform, sublicense, and distribute the
-   Work and such Derivative Works in Source or Object form.
-
-3. Grant of Patent License. Subject to the terms and conditions of
-   this License, each Contributor hereby grants to You a perpetual,
-   worldwide, non-exclusive, no-charge, royalty-free, irrevocable
-   (except as stated in this section) patent license to make, have made,
-   use, offer to sell, sell, import, and otherwise transfer the Work,
-   where such license applies only to those patent claims licensable
-   by such Contributor that are necessarily infringed by their
-   Contribution(s) alone or by combination of their Contribution(s)
-   with the Work to which such Contribution(s) was submitted. If You
-   institute patent litigation against any entity (including a
-   cross-claim or counterclaim in a lawsuit) alleging that the Work
-   or a Contribution incorporated within the Work constitutes direct
-   or contributory patent infringement, then any patent licenses
-   granted to You under this License for that Work shall terminate
-   as of the date such litigation is filed.
-
-4. Redistribution. You may reproduce and distribute copies of the
-   Work or Derivative Works thereof in any medium, with or without
-   modifications, and in Source or Object form, provided that You
-   meet the following conditions:
-
-   (a) You must give any other recipients of the Work or
-       Derivative Works a copy of this License; and
-
-   (b) You must cause any modified files to carry prominent notices
-       stating that You changed the files; and
-
-   (c) You must retain, in the Source form of any Derivative Works
-       that You distribute, all copyright, patent, trademark, and
-       attribution notices from the Source form of the Work,
-       excluding those notices that do not pertain to any part of
-       the Derivative Works; and
-
-   (d) If the Work includes a "NOTICE" text file as part of its
-       distribution, then any Derivative Works that You distribute must
-       include a readable copy of the attribution notices contained
-       within such NOTICE file, excluding those notices that do not
-       pertain to any part of the Derivative Works, in at least one
-       of the following places: within a NOTICE text file distributed
-       as part of the Derivative Works; within the Source form or
-       documentation, if provided along with the Derivative Works; or,
-       within a display generated by the Derivative Works, if and
-       wherever such third-party notices normally appear. The contents
-       of the NOTICE file are for informational purposes only and
-       do not modify the License. You may add Your own attribution
-       notices within Derivative Works that You distribute, alongside
-       or as an addendum to the NOTICE text from the Work, provided
-       that such additional attribution notices cannot be construed
-       as modifying the License.
-
-   You may add Your own copyright statement to Your modifications and
-   may provide additional or different license terms and conditions
-   for use, reproduction, or distribution of Your modifications, or
-   for any such Derivative Works as a whole, provided Your use,
-   reproduction, and distribution of the Work otherwise complies with
-   the conditions stated in this License.
-
-5. Submission of Contributions. Unless You explicitly state otherwise,
-   any Contribution intentionally submitted for inclusion in the Work
-   by You to the Licensor shall be under the terms and conditions of
-   this License, without any additional terms or conditions.
-   Notwithstanding the above, nothing herein shall supersede or modify
-   the terms of any separate license agreement you may have executed
-   with Licensor regarding such Contributions.
-
-6. Trademarks. This License does not grant permission to use the trade
-   names, trademarks, service marks, or product names of the Licensor,
-   except as required for reasonable and customary use in describing the
-   origin of the Work and reproducing the content of the NOTICE file.
-
-7. Disclaimer of Warranty. Unless required by applicable law or
-   agreed to in writing, Licensor provides the Work (and each
-   Contributor provides its Contributions) on an "AS IS" BASIS,
-   WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or
-   implied, including, without limitation, any warranties or conditions
-   of TITLE, NON-INFRINGEMENT, MERCHANTABILITY, or FITNESS FOR A
-   PARTICULAR PURPOSE. You are solely responsible for determining the
-   appropriateness of using or redistributing the Work and assume any
-   risks associated with Your exercise of permissions under this License.
-
-8. Limitation of Liability. In no event and under no legal theory,
-   whether in tort (including negligence), contract, or otherwise,
-   unless required by applicable law (such as deliberate and grossly
-   negligent acts) or agreed to in writing, shall any Contributor be
-   liable to You for damages, including any direct, indirect, special,
-   incidental, or consequential damages of any character arising as a
-   result of this License or out of the use or inability to use the
-   Work (including but not limited to damages for loss of goodwill,
-   work stoppage, computer failure or malfunction, or any and all
-   other commercial damages or losses), even if such Contributor
-   has been advised of the possibility of such damages.
-
-9. Accepting Warranty or Additional Liability. While redistributing
-   the Work or Derivative Works thereof, You may choose to offer,
-   and charge a fee for, acceptance of support, warranty, indemnity,
-   or other liability obligations and/or rights consistent with this
-   License. However, in accepting such obligations, You may act only
-   on Your own behalf and on Your sole responsibility, not on behalf
-   of any other Contributor, and only if You agree to indemnify,
-   defend, and hold each Contributor harmless for any liability
-   incurred by, or claims asserted against, such Contributor by reason
-   of your accepting any such warranty or additional liability.
-
-END OF TERMS AND CONDITIONS
-
-APPENDIX: How to apply the Apache License to your work.
-
-   To apply the Apache License to your work, attach the following
-   boilerplate notice, with the fields enclosed by brackets "[]"
-   replaced with your own identifying information. (Don't include
-   the brackets!)  The text should be enclosed in the appropriate
-   comment syntax for the file format. We also recommend that a
-   file or class name and description of purpose be included on the
-   same "printed page" as the copyright notice for easier
-   identification within third-party archives.
-
-Copyright 2024 SWC contributors.
-
-Licensed under the Apache License, Version 2.0 (the "License");
-you may not use this file except in compliance with the License.
-You may obtain a copy of the License at
-
-	http://www.apache.org/licenses/LICENSE-2.0
-
-Unless required by applicable law or agreed to in writing, software
-distributed under the License is distributed on an "AS IS" BASIS,
-WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-See the License for the specific language governing permissions and
-limitations under the License.
-```
-
-### @types/node 24.19.2, @types/qs 6.15.1, @types/triple-beam 1.3.5, @types/validator 13.15.10, @types/xml-encryption 1.2.4, @types/xml2js 0.4.14
+### @types/node 24.19.4, @types/qs 6.15.1, @types/triple-beam 1.3.5, @types/validator 13.15.11, @types/xml-encryption 1.2.4, @types/xml2js 0.4.14
 
 ```text
 MIT License
@@ -2167,7 +1957,7 @@ MIT License
     SOFTWARE
 ```
 
-### @vercel/blob 2.8.2
+### @vercel/blob 2.9.0
 
 ```text
 Apache License
@@ -2865,7 +2655,7 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### Apache Arrow (JS) 17.0.0, Swagger UI (swagger-ui-dist) 5.34.1, @a2a-js/sdk 1.3.0, @opentelemetry/api 1.10.0, @owf/identity-common 0.7.0, @prometheus-io/client 0.16.1, @sd-jwt/core 0.24.3, @trustnxt/c2pa-ts 0.14.1, b4a 1.9.0, bare-buffer 3.7.1, bare-events 2.9.2, bare-fs 4.8.4, bare-path 3.1.2, bare-stream 2.13.4, bare-url 2.5.6, events-universal 1.0.1, schema-dts-lib 1.1.0, schema-dts 2.1.0, text-decoder 1.2.7
+### Apache Arrow (JS) 17.0.0, Swagger UI (swagger-ui-dist) 5.34.1, @a2a-js/sdk 1.3.0, @opentelemetry/api 1.10.0, @owf/identity-common 0.9.0, @prometheus-io/client 0.16.1, @sd-jwt/core 0.25.1, @trustnxt/c2pa-ts 0.14.1, b4a 1.9.1, bare-buffer 3.7.4, bare-events 2.10.3, bare-fs 4.8.8, bare-path 3.1.3, bare-stream 2.13.4, bare-url 2.7.0, events-universal 1.0.1, schema-dts-lib 1.1.0, schema-dts 2.1.0, text-decoder 1.2.7
 
 ```text
 Apache License
@@ -3124,7 +2914,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### asn1js 3.1.0, asn1js 4.0.0
+### asn1js 3.1.0, asn1js 4.1.0
 
 ```text
 Copyright (c) 2014, GMO GlobalSign
@@ -3286,32 +3076,6 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### base64-js 0.0.8
-
-```text
-The MIT License (MIT)
-
-Copyright (c) 2014
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in
-all copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
-THE SOFTWARE.
-```
-
 ### base64-js 1.5.1
 
 ```text
@@ -3338,7 +3102,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
-### better-sqlite3 13.0.3
+### better-sqlite3 13.2.0
 
 ```text
 The MIT License (MIT)
@@ -3440,7 +3204,7 @@ TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
 SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### brace-expansion 5.0.12
+### brace-expansion 5.1.4
 
 ```text
 MIT License
@@ -3840,29 +3604,6 @@ LIABLE FOR ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES
 OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS,
 WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION,
 ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
-```
-
-### clone 2.1.2
-
-```text
-Copyright © 2011-2015 Paul Vorbach <paul@vorba.ch>
-
-Permission is hereby granted, free of charge, to any person obtaining a copy of
-this software and associated documentation files (the “Software”), to deal in
-the Software without restriction, including without limitation the rights to
-use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of
-the Software, and to permit persons to whom the Software is furnished to do so,
-subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED “AS IS”, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS
-FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR
-COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER
-IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, OUT OF OR IN CONNECTION WITH THE
-SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
 ### color-convert 2.0.1
@@ -4401,12 +4142,12 @@ Apache License
    limitations under the License.
 ```
 
-### croner 11.0.0
+### croner 11.1.0
 
 ```text
 The MIT License (MIT)
 
-Copyright (c) 2015-2021 Hexagon <github.com/Hexagon>
+Copyright (c) 2015-2026 Hexagon <github.com/Hexagon>
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
@@ -5636,7 +5377,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
-### encodeurl 2.0.1
+### encodeurl 2.0.3
 
 ```text
 (The MIT License)
@@ -6326,7 +6067,7 @@ The complete list of contributors can be found at:
 - https://github.com/garycourt/uri-js/graphs/contributors
 ```
 
-### fast-wrap-ansi 0.2.2
+### fast-wrap-ansi 0.2.4
 
 ```text
 MIT License
@@ -6380,7 +6121,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### fflate 0.8.3
+### fflate 0.8.4
 
 ```text
 MIT License
@@ -6802,6 +6543,32 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
+### fontkit 3.0.0, linebreak 2.2.0
+
+```text
+MIT License
+
+Copyright (c) 2014-present Devon Govett
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
 ### Baloo 2, Bangers, Inter, Archivo, Archivo Black, Space Grotesk, Fraunces, JetBrains Mono, Fjalla One, DM Sans, VT323, Bungee, Instrument Serif, Instrument Sans, Schibsted Grotesk, Bricolage Grotesque, Syne, Unbounded, Gloock, Geist Mono, Martian Mono, Mona Sans, Hubot Sans, Press Start 2P, Selawik, IBM Plex Sans, IBM Plex Mono, Newsreader, Michroma, Pixelify Sans, Nunito, Source Serif 4, Source Sans 3, Hanken Grotesk see fonts/LICENSE.md
 
 ```text
@@ -7194,7 +6961,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
-### hono 4.13.16
+### hono 4.13.23
 
 ```text
 MIT License
@@ -7891,7 +7658,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
-### jose 5.10.0, jose 6.2.15
+### jose 5.10.0, jose 6.3.0
 
 ```text
 The MIT License (MIT)
@@ -8384,7 +8151,7 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### kysely 0.29.8
+### kysely 0.29.9
 
 ```text
 The MIT License (MIT)
@@ -8509,7 +8276,7 @@ FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR
 OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### libphonenumber-js 1.13.15
+### libphonenumber-js 1.13.18
 
 ```text
 (The MIT License)
@@ -8534,32 +8301,6 @@ IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
 CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT,
 TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
 SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
-```
-
-### linebreak 1.1.0
-
-```text
-MIT License
-
-Copyright (c) 2014-present Devon Govett
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
 ```
 
 ### LiteLLM model_prices_and_context_window.json (model data) 2026-09-28
@@ -9142,7 +8883,7 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### nodemailer 10.3.1
+### nodemailer 10.6.4
 
 ```text
 Copyright (c) 2011-2023 Andris Reinman
@@ -9189,7 +8930,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
-### oauth4webapi 3.8.8
+### oauth4webapi 3.8.9
 
 ```text
 The MIT License (MIT)
@@ -9215,7 +8956,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### object-inspect 1.13.4
+### object-inspect 1.14.0
 
 ```text
 MIT License
@@ -9374,7 +9115,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### openid-client 6.8.9
+### openid-client 6.9.1
 
 ```text
 The MIT License (MIT)
@@ -9904,33 +9645,7 @@ DAMAGES.
                      END OF TERMS AND CONDITIONS
 ```
 
-### pako 0.2.9
-
-```text
-(The MIT License)
-
-Copyright (C) 2014-2016 by Vitaly Puzrin
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in
-all copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
-THE SOFTWARE.
-```
-
-### parse5 8.1.0
+### parse5 8.1.1
 
 ```text
 Copyright (c) 2013-2019 Ivan Nikulin (ifaaan@gmail.com, https://github.com/inikulin)
@@ -10189,7 +9904,7 @@ Apache License
    END OF TERMS AND CONDITIONS
 ```
 
-### pdfkit 0.20.2
+### pdfkit 0.21.0
 
 ```text
 MIT LICENSE
@@ -10377,7 +10092,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
-### pkce-challenge 5.0.1
+### pkce-challenge 5.0.2
 
 ```text
 MIT License
@@ -10438,7 +10153,7 @@ ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
-### playwright-core 1.65.0
+### playwright-core 1.65.2
 
 ```text
 Apache License
@@ -10645,7 +10360,7 @@ Apache License
    limitations under the License.
 ```
 
-### png-js 2.0.0
+### png-js 3.0.0
 
 ```text
 MIT License
@@ -11018,7 +10733,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
-### readable-stream 2.3.8, readable-stream 3.6.2, readable-stream 4.8.0, string_decoder 1.1.1, string_decoder 1.3.0
+### readable-stream 2.3.8, readable-stream 3.6.2, readable-stream 4.8.0, string_decoder 1.1.1, string_decoder 1.4.0
 
 ```text
 Node.js is licensed for use as follows:
@@ -11408,7 +11123,7 @@ WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION,
 ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
 ```
 
-### restructure 3.0.2, tiny-inflate 1.0.3
+### restructure 3.0.2
 
 ```text
 MIT License
@@ -11460,7 +11175,7 @@ Felix Geisendörfer (felix@debuggable.com)
  THE SOFTWARE.
 ```
 
-### router 2.2.0
+### router 2.3.0
 
 ```text
 (The MIT License)
@@ -11773,7 +11488,7 @@ WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION,
 ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
 ```
 
-### sisteransi 1.0.5
+### sisteransi 2.0.1
 
 ```text
 MIT License
@@ -11799,7 +11514,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### source-map-js 1.2.2, source-map 0.6.1
+### source-map-js 1.3.0, source-map 0.6.1
 
 ```text
 Copyright (c) 2009-2011, Mozilla Foundation and contributors
@@ -11976,7 +11691,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### tar-stream 3.2.2
+### tar-stream 3.3.0
 
 ```text
 The MIT License (MIT)
@@ -12268,7 +11983,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### undici-types 7.24.6, undici 6.29.1, undici 7.30.2
+### undici-types 7.24.6, undici 6.29.2, undici 7.30.5
 
 ```text
 MIT License
@@ -12294,7 +12009,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### unicode-properties 1.4.1, unicode-trie 2.0.0
+### unicode-properties 2.0.2, unicode-trie 3.0.0
 
 ```text
 Copyright 2018
@@ -12306,7 +12021,7 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### unpdf 2.1.0
+### unpdf 2.2.3
 
 ```text
 MIT License
@@ -12427,7 +12142,7 @@ OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
 WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### vanilla-cookieconsent 3.3.0
+### vanilla-cookieconsent 3.3.1
 
 ```text
 MIT License
@@ -13206,7 +12921,7 @@ folders sourceserif4, sourcesans3 and hankengrotesk): SIL OFL 1.1. Source Sans 3
 Font Name "Source"; the files here are not modified.
 ```
 
-### bare-path 3.1.2
+### bare-path 3.1.3
 
 ```text
 Copyright 2023 Holepunch Inc
@@ -13239,7 +12954,7 @@ The above copyright notice and this permission notice shall be included
 in all copies or substantial portions of the Software.
 ```
 
-### playwright-core 1.65.0
+### playwright-core 1.65.2
 
 ```text
 Playwright
