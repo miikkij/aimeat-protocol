@@ -5,8 +5,8 @@
  * @description The shipped theme Selkeä: a businesslike look for Settings & Controls and every inner
  *   page. A paper ground, white boxes with an ink frame, corners of 3 to 4 px, the sun as a solid
  *   colour (a number tile, a label, the chosen item), one height (40 px) for every button and field,
- *   and outlined and filled buttons instead of underlined words. Light only. Its values were tried as
- *   a custom theme record before it shipped and are ported here as they were saved. It is the
+ *   and outlined and filled buttons instead of underlined words. Its light values were tried as a
+ *   custom theme record before it shipped and are ported here as they were saved. It is the
  *   default theme: first in the list a node with an empty themes.offered offers, before Poster (id
  *   aimeat) and Tiilitaivas.
  *
@@ -15,8 +15,10 @@
  *   theme CSS served in its sheet (sheet.ts), so no component carries a Selkeä value. Read only, like
  *   the Poster theme; an operator who wants it changed copies it and edits the copy.
  *
- *   LIGHT ONLY. The one style has onlyMode 'light', and its dark map is the light map, which is how the
- *   tried record was saved: a page that asks for dark mode still gets these values.
+ *   THREE STYLES, ONE LIGHT LOOK. The styles share the light map and differ in the dark, each on a
+ *   coloured ground (selkea-dark.ts): Luumu, the default under the id `selkea` that people already
+ *   chose, Yösini and Petrooli. All three are offered in the look picker (Jouni, 2026-12-07). Until
+ *   then the one style was light only, its dark map the light map.
  *
  *   THE CASCADE ORDER OF THE THEME CSS IS DELIBERATE. Later rules override earlier ones on purpose (the
  *   one-height rule for buttons comes after the rules that give each button its shape, the narrow-
@@ -24,6 +26,10 @@
  * @structure SELKEA_ID · SELKEA_COLOURS · styleTokens · SHAPES · themeCss · selkeaTheme
  * @usage import { selkeaTheme, SELKEA_ID } from './selkea.js';
  * @version-history
+ *   v1.5.0 — 2026-12-07 — A dark mode on a coloured ground: three styles with the light look and their
+ *     own dark (Luumu the default, Yösini, Petrooli; selkea-dark.ts), all offered. The section number
+ *     tile reads --on-sun under the page sheet's `.pf .og .og-sec h2 small`, which painted it in the
+ *     accent at 3.2:1 on the sun in both modes.
  *   v1.4.4 — 2026-12-07 — A soft action has ink words and a grey frame. Its hairline-grey frame and
  *     grey words were the look of a disabled button, so a working "Open" read as one that cannot be
  *     pressed. It stays the third weight by its lighter words and frame.
@@ -65,6 +71,7 @@
 import type { Style } from './styles.js';
 import type { TokenMap } from './builtin.js';
 import type { ShippedTheme } from './tiilitaivas.js';
+import { SELKEA_DARK, selkeaDarkTokens, type SelkeaDarkName } from './selkea-dark.js';
 
 export const SELKEA_ID = 'selkea';
 
@@ -145,6 +152,8 @@ function themeCss(): string {
 /* A section's headline is a plain heading with its number in a sun tile, not a dark block. */
 .poster-section-title { background: transparent; color: var(--text); border-bottom: 0; padding: 0; display: flex; align-items: center; gap: 12px; font-size: 1.375rem; }
 .poster-section-title small.og-sec-num { order: -1; display: inline-flex; align-items: center; justify-content: center; min-width: 40px; height: 40px; padding: 0 10px; white-space: nowrap; border-radius: var(--shape-corner-control); background: var(--sun); color: var(--on-sun); font-family: var(--font-mono); font-size: .95rem; margin: 0; }
+/* The number keeps the words of the sun: the page sheet's .pf .og .og-sec h2 small, stronger than the rule above, painted it in the accent. */
+.pf .og .og-sec h2.poster-section-title small.og-sec-num { color: var(--on-sun); }
 .poster-section-title small:not(.og-sec-num) { font-family: var(--font-mono); font-size: .8rem; font-weight: 500; color: var(--text); background: var(--bg-surface); border: 1px solid var(--border); border-radius: var(--shape-corner-control); padding: 4px 9px; margin: 0; }
 
 /* The side menu's group names are ink words in sentence case. */
@@ -386,14 +395,16 @@ function themeCss(): string {
 /** The theme as a record. `builtin` is false on the style so the theme's sheet draws it (sheet.ts). */
 export function selkeaTheme(): ShippedTheme {
     const tokens = styleTokens();
-    const style: Style = {
-        id: SELKEA_ID, name: 'Selkeä', builtin: false,
-        light: tokens, dark: { ...tokens },
+    // Luumu keeps the id `selkea`, so a person who chose Selkeä before has the default style still.
+    const ids: Record<SelkeaDarkName, string> = { luumu: SELKEA_ID, yosini: `${SELKEA_ID}-yosini`, petrooli: `${SELKEA_ID}-petrooli` };
+    const styles: Style[] = (Object.keys(SELKEA_DARK) as SelkeaDarkName[]).map((name) => ({
+        id: ids[name], name: SELKEA_DARK[name].name, builtin: false,
+        light: { ...tokens }, dark: selkeaDarkTokens(name),
         faces: { headline: 'Hanken Grotesk', body: 'Hanken Grotesk', mono: 'JetBrains Mono' },
-        onlyMode: 'light', retired: false,
-    };
+        onlyMode: null, retired: false,
+    }));
     return {
-        id: SELKEA_ID, name: 'Selkeä', builtin: true, styles: [style], defaultStyle: style.id, offeredStyles: [style.id],
+        id: SELKEA_ID, name: 'Selkeä', builtin: true, styles, defaultStyle: SELKEA_ID, offeredStyles: styles.map((s) => s.id),
         shapes: { ...SHAPES }, componentCss: {}, css: themeCss(), retired: false,
         basedOn: null, createdBy: null, createdAt: null, updatedBy: null, updatedAt: null,
     };

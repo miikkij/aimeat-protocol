@@ -4,10 +4,12 @@
  * SPDX-License-Identifier: MIT
  * @description The shipped theme Selkeä: the contrast pairs of its palette, recomputed from the colours
  *   the node serves; every token and shape value it sets passes the node's grammar; its theme CSS
- *   parses; its one style is light only; its faces are served by the node; and the theme service holds
- *   it as a shipped theme (read only, its id reserved, not offered by default, offered when the
- *   operator lists it, giving way to a custom record that already has its id).
+ *   parses; its styles are the three of themes-selkea-dark.test.ts, the first the default; its faces
+ *   are served by the node; and the theme service holds it as a shipped theme (read only, its id
+ *   reserved, offered when the operator lists it, giving way to a custom record that already has its id).
  * @version-history
+ *   v1.2.0 — 2026-12-07 — Selkeä has three styles with a dark mode (decided 2026-12-07): the two
+ *     assertions that held it to one light-only style now hold three styles and both modes.
  *   v1.1.0 — 2026-12-03 — Selkeä is the default on a node with no list of its own; Poster is the
  *     name of the theme with id aimeat.
  *   v1.0.0 — 2026-11-25 — Initial.
@@ -65,15 +67,15 @@ describe('Selkeä as a theme record', () => {
     const theme = selkeaTheme();
     const style = theme.styles[0];
 
-    it('is one read-only theme with one style, light only, its dark map the light map', () => {
+    // Until 2026-12-07 one style, light only; the three dark styles are held by themes-selkea-dark.test.ts.
+    it('is one read-only theme whose default style is the first, offered with the others', () => {
         expect(theme.id).toBe(SELKEA_ID);
         expect(theme.name).toBe('Selkeä');
         expect(theme.builtin).toBe(true);
-        expect(theme.styles).toHaveLength(1);
+        expect(theme.styles).toHaveLength(3);
         expect(theme.defaultStyle).toBe(style.id);
-        expect(theme.offeredStyles).toEqual([style.id]);
-        expect(style.onlyMode).toBe('light');
-        expect(style.dark).toEqual(style.light);
+        expect(theme.offeredStyles).toEqual(theme.styles.map((s) => s.id));
+        expect(style.onlyMode).toBeNull();
     });
 
     it.each(PAIRS)('%s on %s reaches %s (%s)', (fg, bg, min) => {
@@ -177,7 +179,8 @@ describe('Selkeä in the theme service', () => {
         expect(theme.builtin).toBe(false);
         expect(theme.basedOn).toBe(SELKEA_ID);
         expect(theme.styles[0].id).not.toBe(SELKEA_ID);
-        expect(theme.styles[0].onlyMode).toBe('light');
+        expect(theme.styles[0].onlyMode).toBeNull();
+        expect(theme.styles).toHaveLength(3);
         expect(theme.shapes?.['--shape-corner']).toBe('4px');
     });
 
