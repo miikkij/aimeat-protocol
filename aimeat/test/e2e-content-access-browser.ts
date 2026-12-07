@@ -15,6 +15,8 @@
  *   Self-spawns its own node (the shared runner keeps the node open).
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-content-access-browser
  * @version-history
+ *   v1.3.0 — 2026-12-07 — An OAuth MCP server's redirect back reaches /v1/mcp-servers/callback, which
+ *     answers for itself; the other MCP server routes still refuse a stranger (review backtest P14-F1).
  *   v1.2.0 — 2026-11-23 — A file link: a browser goes to /v1/file-open, which reads the file with the
  *     session; an image, a fetch, an API caller and the handle keep the 401, another account gets no handle.
  *   v1.1.0 — 2026-11-05 — An AI label's record link: a browser goes to /v1/provenance-open, which reads
@@ -138,6 +140,29 @@ async function main() {
             const r = await browser('/v1/connections/callback?state=unknown&code=x');
             assert(!refusedByGate(r), `the gate refused the callback: ${r.status}`);
             assert(r.status >= 400 && r.ct.includes('text/plain') && !r.body.includes(owner), `callback: ${r.status} ${r.ct} ${r.body.slice(0, 120)}`);
+        });
+
+        await test('an MCP server\'s sign-in redirect back reaches its callback, which answers for itself', async () => {
+            // Connecting an OAuth MCP server ends with the far side's redirect to the node's callback,
+            // with no session of ours. Its gates are the single-use state and the round cookie
+            // (routes/mcp-servers.ts): an unknown state connects nothing and names nobody.
+            const r = await browser('/v1/mcp-servers/callback?state=unknown&code=x');
+            assert(!refusedByGate(r), `the gate refused the MCP callback: ${r.status}`);
+            assert(r.status === 400 && r.body.includes('BAD_STATE') && !r.body.includes(owner), `callback: ${r.status} ${r.body.slice(0, 160)}`);
+        });
+
+        await test('FAILURE: the MCP callback without its state or code connects nothing', async () => {
+            for (const path of ['/v1/mcp-servers/callback', '/v1/mcp-servers/callback?code=x', '/v1/mcp-servers/callback?state=unknown']) {
+                const r = await browser(path);
+                assert(!refusedByGate(r) && r.status === 400 && r.body.includes('BAD_REQUEST'), `${path}: ${r.status} ${r.body.slice(0, 120)}`);
+            }
+        });
+
+        await test('EDGE: only the callback opens; the other MCP server routes still refuse a stranger', async () => {
+            for (const path of ['/v1/mcp-servers', '/v1/mcp-servers/callback/x', '/v1/mcp-servers/x/tools']) {
+                const r = await browser(path, 'application/json');
+                assert(refusedByGate(r), `${path} answered a stranger ${r.status}`);
+            }
         });
 
         await test('the shell puts the session on its own reads before any view loads, and the files are served', async () => {

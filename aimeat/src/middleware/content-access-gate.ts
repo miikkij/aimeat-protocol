@@ -45,6 +45,9 @@
  * @structure OPEN_ROUTES · isOpenRoute() · openedAppRead() · contentAccessGate(config)
  * @usage app.use(contentAccessGate(config));   // after optionalAuth, CORS and appOriginSignIn
  * @version-history
+ *   v1.5.1 — 2026-12-07 — GET /v1/mcp-servers/callback is open, for the reason v1.3.0 opened the
+ *     connections callback: an OAuth MCP server's redirect carries no session, so on a signed-in-only
+ *     node it answered 401 and no OAuth MCP server could be connected (review backtest P14-F1).
  *   v1.5.0 — 2026-12-07 — An app origin passes its legal pages to their route for a request carrying
  *     an app access grant cookie; the route verifies the grant. A member could read no legal page of
  *     an app on a closed node, because the app origin carries no session.
@@ -222,6 +225,10 @@ export const OPEN_ROUTES: ReadonlyArray<{ method: string | null; path: RegExp; w
   // The provider sends the browser back here at the end of connecting a mail account; the browser
   // carries no session, and the route's own gates are the single-use state and the round cookie.
   { method: 'GET', path: /^\/v1\/connections\/callback$/, why: 'outbound connection callback (single-use state and round cookie)' },
+  // The same for an OAuth MCP server: its authorization server sends the browser back here with no
+  // session, and the route's own gates are the single-use state and the round cookie scoped to this
+  // path (routes/mcp-servers.ts, services/mcp-client/oauth.ts).
+  { method: 'GET', path: /^\/v1\/mcp-servers\/callback$/, why: 'MCP server OAuth callback (single-use state and round cookie)' },
   // An EventSource sends no Authorization header: the stream's credential is the single-use ticket in
   // the address, which POST /v1/events/ticket mints for a signed-in caller behind this gate.
   { method: 'GET', path: /^\/v1\/events$/, why: 'the live stream (single-use ticket from a gated route)' },

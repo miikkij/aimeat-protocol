@@ -20,6 +20,8 @@
  *   origins provisioned.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-content-access-gate
  * @version-history
+ *   2026-12-07 — The reviewed open list names the MCP server OAuth callback, which a provider's redirect
+ *     reaches with no session (test/e2e-content-access-browser.ts holds its cases).
  *   2026-12-07 — An app's privacy notice opens on its origin with the app's access grant; 404 without one or with a forged cookie.
  *   2026-12-06 — The reviewed open list names the booking confirmation link, the public check of a
  *     signed record and of an agent mandate: their pages are for a visitor with no account.
@@ -148,7 +150,7 @@ const OPEN_CODE_ROUTES = new Set<string>([
     // session by necessity: the live stream (its ticket) and a provider's redirect (state + cookie).
     // test/e2e-content-access-browser.ts holds the cases.
     'GET /sitemap.md', 'GET /.md', 'GET /v1/glossary.json', 'GET /v1/glossary.md', 'GET /v1/ai-transparency', 'GET /v1/ai-transparency.md', 'GET /v1/docs',
-    'GET /v1/events', 'GET /v1/connections/callback',
+    'GET /v1/events', 'GET /v1/connections/callback', 'GET /v1/mcp-servers/callback',
 ]);
 
 // Asynchronous on purpose: listing the routes takes about five seconds, the node's keep-alive timeout.
