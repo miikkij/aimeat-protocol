@@ -26,6 +26,7 @@
  *   that is no label is refused), a run is refused AI_PROVIDER_NOT_CONFIGURED before anything is spent
  *   on REST and over MCP, bob naming alice's label gets none of her facts, and no credential is 401.
  * @version-history
+ *   v1.1.1 — 2026-12-07 — 5 also asserts the comparison request: reasoning off and a 4000-token cap.
  *   v1.1.0 — 2026-12-06 — Merged with the suite of the same name on the sibling branch nextgen-e2e-a:
  *     its cases that this one lacked run as tests 10 to 14 on the runner's node.
  *   v1.0.0 — 2026-12-06 — Initial (NextGen 2026-12 #8, wish-n-kyvyystesti-mit-teko-lyt-sanovat-yrityksest).
@@ -176,6 +177,11 @@ await test('5. the run asks three services four questions and sorts each answer 
     assert(chatsTo('/any') === 13 && chatsTo('/eu') === 0 && chatsTo('/us') === 0, `twelve answers and one comparison at the node's address: any=${chatsTo('/any')} eu=${chatsTo('/eu')} us=${chatsTo('/us')}`);
     const sent = fake.requestsFor('chat').map(x => x.body).join('\n');
     assert(sent.includes(ANSWER_TEST_SAMPLE.company.name) && !sent.includes(alice.name), 'the questions carry the company, never the account');
+    // The comparison is a short classification: it asks the model not to reason and has room for
+    // every answer of the run. A reasoning model used the whole 1500-token cap thinking and every
+    // answer read "unchecked" (production, 2026-12-07).
+    const judge = fake.requestsFor('chat').map(x => JSON.parse(x.body)).find(b => JSON.stringify(b.messages ?? []).includes('You compare answers about a business'));
+    assert(judge && judge.reasoning?.enabled === false && judge.max_tokens === 4000, `the comparison request: reasoning ${JSON.stringify(judge?.reasoning)} max_tokens ${judge?.max_tokens}`);
 });
 
 await test('6. the owner\'s AI reads the result in the report; a second run in the month replaces the record', async () => {

@@ -32,6 +32,8 @@
  * @usage const view = await readAnswerTest(storage, config, ownerGhii);
  *   const record = await runAnswerTest(storage, config, ownerGhii, 'owner');
  * @version-history
+ *   v1.0.1 — 2026-12-07 — The comparison asks the model not to reason and has a cap of its own
+ *     (4000 tokens): with a reasoning model it spent 1500 tokens thinking and compared nothing.
  *   v1.0.0 — 2026-12-05 — Initial (wish-n-kyvyystesti-mit-teko-lyt-sanovat-yrityksest).
  */
 import type { Storage } from '../../storage/interface.js';
@@ -62,6 +64,14 @@ import { logger } from '../../utils/logger.js';
 const APP_ID = 'visibility-answer-test';
 /** The longest answer a service may give, in tokens. Room for a model that reasons before it answers. */
 const ANSWER_MAX_TOKENS = 1500;
+/**
+ * The comparison's cap, in tokens. It compares every answer of the run in one call, so it gets more
+ * room than one answer; and it is a short classification, so it asks the model not to reason first
+ * (JUDGE_REASONING). With the owner's reasoning model and 1500 tokens the hidden thinking used the
+ * whole cap and every answer read "unchecked" (production, 2026-12-07).
+ */
+const JUDGE_MAX_TOKENS = 4000;
+const JUDGE_REASONING = { enabled: false } as const;
 /** Where the owner writes a company's public facts. */
 const COMPANIES_PAGE = '/v1/profile?tab=companies';
 
@@ -295,7 +305,7 @@ export async function runAnswerTest(
     if (items.length) {
       try {
         const r = await completeForOwner(storage, config, ownerGhii, {
-          ...judgePrompt(items), modelRole: 'execution', appId: APP_ID, caller: 'owner', maxTokens: ANSWER_MAX_TOKENS,
+          ...judgePrompt(items), modelRole: 'execution', appId: APP_ID, caller: 'owner', maxTokens: JUDGE_MAX_TOKENS, reasoning: JUDGE_REASONING,
         });
         spent.usd += r.usage.costUsd;
         if (!r.usage.costExact) spent.exact = false;
