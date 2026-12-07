@@ -238,12 +238,12 @@
       "digest": "sha256:435e31ef8122fcc9b066241d"
     },
     "node:aimeat-app-workstation": {
-      "reviewedOn": "2026-12-04",
+      "reviewedOn": "2026-12-07",
       "watches": [
         "aimeat/src/services/app/size-health.ts",
         "aimeat/src/services/app/publish-next-steps.ts"
       ],
-      "digest": "sha256:4bae42d75d31cc4a43fcf154"
+      "digest": "sha256:8711f1d8f4213ca824eaafb8"
     },
     "node:aimeat-app-builder": {
       "reviewedOn": "2026-11-27",
@@ -519,7 +519,7 @@
       "digest": "sha256:3320478516ea39bda9c19a00"
     },
     "node:aimeat-agent-capability": {
-      "reviewedOn": "2026-12-06",
+      "reviewedOn": "2026-12-07",
       "watches": [
         "aimeat/src/models/app-tool-schemas.ts",
         "aimeat/src/commerce/app-tool-catalog.ts",
@@ -529,7 +529,7 @@
         "aimeat/src/services/refinery/pipeline.ts",
         "aimeat/src/routes/outbound.ts"
       ],
-      "digest": "sha256:b26f4b79bb8d772852f47c52"
+      "digest": "sha256:73d3abdb7967c81cc5c488a0"
     },
     "node:aimeat-data-ownership": {
       "reviewedOn": "2026-12-06",
@@ -808,7 +808,7 @@
     },
     "node:aimeat-app-workstation": {
       "aimeat/src/services/app/size-health.ts": "905fba7ed8d0e386",
-      "aimeat/src/services/app/publish-next-steps.ts": "0ee1d4a33442444a"
+      "aimeat/src/services/app/publish-next-steps.ts": "09f8ce8dcd931624"
     },
     "node:aimeat-app-builder": {
       "aimeat/src/services/builder/app-layers.ts": "4b582ff5f8ffa323",
@@ -1075,7 +1075,7 @@
     },
     "node:aimeat-agent-capability": {
       "aimeat/src/models/app-tool-schemas.ts": "59d81633ae8ac6b5",
-      "aimeat/src/commerce/app-tool-catalog.ts": "997e99370b2cfc6c",
+      "aimeat/src/commerce/app-tool-catalog.ts": "7eae407ca57d59bf",
       "aimeat/src/services/extension/ctx-contract.ts": "6973701eb530399c",
       "aimeat/src/services/connect-tunnel/push.ts": "6e1c8d3649fc33da",
       "aimeat/src/services/workspace-rows/row-service.ts": "11acaf16f9b1a69c",
