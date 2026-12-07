@@ -5,13 +5,17 @@
  * @description The comparisons an approval's description is made of (services/organism/approval-context.ts):
  *   lines added and removed, the headings whose text changed or went (fenced code is not a heading),
  *   the record fields that changed whatever order their keys are in, the requester's note, and the
- *   target read from the arguments each kind of approval stores.
+ *   target read from the arguments each kind of approval stores, and the target a delete stores
+ *   (services/team/action-gate.ts deleteTargetOf).
  * @usage cd aimeat && pnpm exec vitest run test/unit/approval-context.test.ts
  * @version-history
+ *   v1.1.0 — 2026-12-07 — A delete's target, stored and read (wish-poistopyynt-kertoo-mit-poistetaan).
+ *     The "another action has none" case names a send instead of a delete, which now has a target.
  *   v1.0.0 — 2026-12-07 — Initial (wish-hyv-ksynt-pyynt-kertoo-mit-hyv-ksyt).
  */
 import { describe, it, expect } from 'vitest';
 import { lineChange, sectionChange, fieldChange, cleanApprovalNote, approvalTargetOf, APPROVAL_NOTE_MAX } from '../../src/services/organism/approval-context.js';
+import { deleteTargetOf } from '../../src/services/team/action-gate.js';
 import type { PendingApprovalRecord } from '../../src/storage/interface.js';
 
 const approval = (action: string, args: Record<string, unknown>): PendingApprovalRecord => ({
@@ -66,9 +70,35 @@ describe('approvalTargetOf', () => {
         expect(approvalTargetOf(approval('agent-policy:publish', { ws: 'w1', target: { key: 'organism.o1.w.w1.shared.notes.d1' } }))).toEqual({ ws: 'w1', key: 'organism.o1.w.w1.shared.notes.d1' });
         expect(approvalTargetOf(approval('agent-policy:publish', { ws: 'w1', target: { namespace: 'shared.items', ids: ['r1', 'r2'] } }))).toEqual({ ws: 'w1', namespace: 'shared.items', ids: ['r1', 'r2'] });
     });
+    it('reads a delete\'s target: one key, several keys with their count, or the whole workspace; the team\'s too', () => {
+        expect(approvalTargetOf(approval('agent-policy:delete', { ws: 'w1', target: { key: 'organism.o1.w.w1.shared.notes.d1' } }))).toEqual({ ws: 'w1', key: 'organism.o1.w.w1.shared.notes.d1' });
+        expect(approvalTargetOf(approval('team:delete', { ws: 'w1', target: { keys: ['k1', 'k2'], count: 7 } }))).toEqual({ ws: 'w1', keys: ['k1', 'k2'], count: 7 });
+        expect(approvalTargetOf(approval('agent-policy:delete', { ws: 'w1', target: { keys: ['k1', 'k2'] } }))).toEqual({ ws: 'w1', keys: ['k1', 'k2'], count: 2 });
+        expect(approvalTargetOf(approval('agent-policy:delete', { ws: 'w1', target: { workspace: true } }))).toEqual({ ws: 'w1', workspace: true });
+        expect(approvalTargetOf(approval('team:delete', { summary: 'delete 3 keys' }))).toBeNull();
+    });
     it('has none for another action, an approval without a workspace, or one filed before the target was stored', () => {
-        expect(approvalTargetOf(approval('agent-policy:delete', { ws: 'w1', target: { key: 'k' } }))).toBeNull();
+        expect(approvalTargetOf(approval('agent-policy:send', { ws: 'w1', target: { key: 'k' } }))).toBeNull();
         expect(approvalTargetOf(approval('publish', { namespace: 'shared.notes', instance: 'd1' }))).toBeNull();
         expect(approvalTargetOf(approval('agent-policy:publish', { ws: 'w1', summary: 'publish shared.notes.d1' }))).toBeNull();
+    });
+});
+
+describe('deleteTargetOf', () => {
+    const root = 'organism.o1.w.w1.';
+    it('names the whole workspace, one item, or the items with their count', () => {
+        expect(deleteTargetOf('o1', 'w1', [`${root}*`])).toEqual({ workspace: true });
+        expect(deleteTargetOf('o1', 'w1', [`${root}shared.notes.d1`])).toEqual({ key: `${root}shared.notes.d1` });
+        const many = Array.from({ length: 60 }, (_, i) => `${root}shared.notes.d${i}`);
+        const t = deleteTargetOf('o1', 'w1', many) as { keys: string[]; count: number };
+        expect(t.count).toBe(60);
+        expect(t.keys).toHaveLength(50);
+    });
+    it('names nothing outside a workspace, in its meta namespace, or for another pattern', () => {
+        expect(deleteTargetOf('o1', null, ['organism.o1.*'])).toBeUndefined();
+        expect(deleteTargetOf('o1', 'w1', [`${root}meta.manifest`])).toBeUndefined();
+        expect(deleteTargetOf('o1', 'w1', [`${root}shared.notes.*`])).toBeUndefined();
+        expect(deleteTargetOf('o1', 'w1', ['organism.o1.w.w2.shared.notes.d1'])).toBeUndefined();
+        expect(deleteTargetOf('o1', 'w1', [])).toBeUndefined();
     });
 });

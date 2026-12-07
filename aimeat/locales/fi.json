@@ -24784,7 +24784,14 @@
       "more": "ja {n} muuta",
       "note": "Viesti hyväksyjälle: ”{note}”",
       "openDraft": "Lue luonnos",
-      "openItem": "Avaa"
+      "openItem": "Avaa",
+      "deleteOne": "Poista: {title}",
+      "deleteMany": "Poista {n} kohdetta: {titles}",
+      "deleteWorkspace": "Poista koko työtila: {workspace}",
+      "deleteWorkspaceAll": "Kaikki sen dokumentit, tietueet ja rivit poistetaan.",
+      "deletePublished": "Julkaistu, versio {v}.",
+      "deleteDraftOnly": "Pelkkä luonnos: sitä ei ole julkaistu.",
+      "deleteMissing": "Tallessa ei ole enää mitään: kohde on jo poistettu."
     },
     "wsNotSetUp": "uusi, otetaan käyttöön avattaessa",
     "recOne": "1 tietue",

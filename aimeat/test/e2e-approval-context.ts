@@ -8,10 +8,14 @@
  *   agent's own note; asking again with another note replaces the note; a note over 500 characters
  *   is refused on MCP and REST and files nothing; a record names its changed fields; a member who may
  *   not read the workspace sees the approval without the description; a non-member is refused; the
- *   publish review gate stores the note of a person's publish and is described too.
- * @structure t01..t08 in order; each later test reads what the earlier ones made.
+ *   publish review gate stores the note of a person's publish and is described too. An agent's held
+ *   delete names its items (a published page, two drafts) or the whole workspace, and a member who
+ *   may not read the workspace sees it without the description.
+ * @structure t01..t12 in order; each later test reads what the earlier ones made.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=approval-context
  * @version-history
+ *   v1.1.0 — 2026-12-07 — t09..t12: a held delete is described (wish-poistopyynt-kertoo-mit-poistetaan).
+ *     The agent holds memory:delete and memory:purge for them.
  *   v1.0.0 — 2026-12-07 — Initial (wish-hyv-ksynt-pyynt-kertoo-mit-hyv-ksyt).
  */
 import { registerOwner, type RegisteredOwner } from './helpers/owner-login.js';
@@ -59,7 +63,7 @@ await test('t01 setup: alice owns an organism with a document and a record space
     assert(join.status < 300, `bob joins ${join.status}`);
     const set = await json(`/v1/organisms/${orgId}/workspace?ws=${wsId}`, { method: 'PUT', headers: auth(alice.token), body: JSON.stringify({ agent_policy: { level: 'L2' } }) });
     assert(set.status === 200, `L2 ${set.status} ${JSON.stringify(set.body.error ?? '')}`);
-    agent = await makeAgent(BASE, alice, ['organism:read', 'organism:write', 'memory:read', 'memory:write']);
+    agent = await makeAgent(BASE, alice, ['organism:read', 'organism:write', 'memory:read', 'memory:write', 'memory:delete', 'memory:purge']);
     ai = await openSession(BASE, agent.token, 'approval-context');
 });
 
@@ -169,6 +173,53 @@ await test('t08 the publish review gate keeps a person\'s note, and the approval
     const { list } = await pendingAs(alice.token);
     const a = list.find(x => x.action === 'publish' && x.arguments?.instance === id);
     assert(a?.context?.items?.[0]?.title === `Gated ${stamp}` && a.context.items[0].state === 'new' && a.context.workspace?.name === manifest.name, `described: ${JSON.stringify(a?.context)}`);
+});
+
+const deletesAs = async (token: string) => (await pendingAs(token)).list.filter(x => x.action === 'agent-policy:delete');
+
+await test('t09 an agent\'s delete of a published page is listed with its title, the place and the published version', async () => {
+    const del = await callTool(ai, 'aimeat_workspace_object_delete', { organism_id: orgId, ws: wsId, namespace: 'shared.notes', id: PAGE });
+    assert(del.isError && del.text.startsWith('AGENT_APPROVAL_REQUIRED'), `the delete is held: ${del.text.slice(0, 200)}`);
+    const a = (await deletesAs(alice.token)).find(x => x.context?.items?.[0]?.id === PAGE);
+    const c = a?.context;
+    assert(c?.act === 'delete' && c.workspace?.name === manifest.name && c.space?.namespace === 'shared.notes', `place: ${JSON.stringify(c)}`);
+    assert(c.items.length === 1 && c.more === 0, `one item: ${JSON.stringify(c)}`);
+    const item = c.items[0];
+    assert(item.title === `Page ${stamp}` && item.state === 'published' && typeof item.published_version === 'number', `item: ${JSON.stringify(item)}`);
+    assert(a.arguments?.target?.key === `organism.${orgId}.w.${wsId}.shared.notes.${PAGE}`, `stored target: ${JSON.stringify(a.arguments?.target)}`);
+});
+
+const D1 = `d1-${stamp}`;
+const D2 = `d2-${stamp}`;
+await test('t10 an agent\'s delete of two drafts names both titles, each a draft only', async () => {
+    for (const [id, title] of [[D1, `Draft one ${stamp}`], [D2, `Draft two ${stamp}`]]) {
+        const w = await callTool(ai, 'aimeat_workspace_write', { organism_id: orgId, ws: wsId, space: 'notes', id, value: { title, markdown: `# ${title}\n` } });
+        assert(!w.isError, `draft ${id}: ${w.text.slice(0, 200)}`);
+    }
+    const r = await json(`/v1/organisms/${orgId}/workspace/records/delete`, { method: 'POST', headers: auth(agent.token), body: JSON.stringify({ ws: wsId, namespace: 'shared.notes', ids: [D1, D2] }) });
+    expectRefusal(r, 403, 'AGENT_APPROVAL_REQUIRED');
+    const a = (await deletesAs(alice.token)).find(x => x.context?.items?.some((i: any) => i.id === D1));
+    const c = a?.context;
+    assert(c?.act === 'delete' && c.items.length === 2 && c.more === 0, `two items: ${JSON.stringify(c)}`);
+    const byId = Object.fromEntries(c.items.map((i: any) => [i.id, i]));
+    assert(byId[D1]?.title === `Draft one ${stamp}` && byId[D1].state === 'draft' && byId[D1].published_version === null, `first: ${JSON.stringify(byId[D1])}`);
+    assert(byId[D2]?.title === `Draft two ${stamp}` && byId[D2].state === 'draft', `second: ${JSON.stringify(byId[D2])}`);
+});
+
+await test('t11 an agent\'s delete of the whole workspace is listed as the whole workspace, by its name', async () => {
+    const r = await json(`/v1/organisms/${orgId}/workspace?ws=${wsId}`, { method: 'DELETE', headers: auth(agent.token) });
+    expectRefusal(r, 403, 'AGENT_APPROVAL_REQUIRED');
+    const a = (await deletesAs(alice.token)).find(x => x.context?.whole_workspace === true);
+    assert(a?.context?.act === 'delete' && a.context.workspace?.id === wsId && a.context.workspace?.name === manifest.name, `whole: ${JSON.stringify(a?.context)}`);
+    assert(Array.isArray(a.context.items) && a.context.items.length === 0 && a.context.space === undefined, `no items: ${JSON.stringify(a.context)}`);
+    // The workspace is still there: nothing was deleted while the approval waits.
+    const still = await json(`/v1/organisms/${orgId}/workspace?ws=${wsId}`, { headers: auth(alice.token) });
+    assert(still.status === 200 && still.body.data?.manifest?.name === manifest.name, `still there: ${still.status}`);
+});
+
+await test('t12 a member who may not read the workspace sees the delete approvals without their description', async () => {
+    const held = await deletesAs(bob.token);
+    assert(held.length >= 3 && held.every(x => x.context === undefined), `no description for bob: ${JSON.stringify(held.map(x => x.context))}`);
 });
 
 finish();

@@ -22899,7 +22899,14 @@
       "more": "y {n} más",
       "note": "Nota para quien aprueba: “{note}”",
       "openDraft": "Leer el borrador",
-      "openItem": "Abrir"
+      "openItem": "Abrir",
+      "deleteOne": "Eliminar: {title}",
+      "deleteMany": "Eliminar {n} elementos: {titles}",
+      "deleteWorkspace": "Eliminar todo el espacio de trabajo: {workspace}",
+      "deleteWorkspaceAll": "Se eliminan todos sus documentos, registros y filas.",
+      "deletePublished": "Publicado, versión {v}.",
+      "deleteDraftOnly": "Solo un borrador: nunca se ha publicado.",
+      "deleteMissing": "Ya no hay nada guardado: ya se eliminó."
     },
     "wsNotSetUp": "nuevo. Se prepara al abrirlo",
     "recOne": "1 registro",

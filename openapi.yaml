@@ -61468,6 +61468,11 @@ paths:
         `id`, `title`, `state` new, changed or no_draft, `published_version`, and for a publish
         `lines_added` and `lines_removed`, `sections_changed` and `sections_removed` for a document
         that is already published, `fields_changed` for a record) and `more`, the items beyond those.
+        A pending delete in a workspace (the AI rules' `agent-policy:delete` or the team's
+        `team:delete`) carries `context` too, with `act` delete: each item's `state` is published,
+        draft (only a draft is stored) or missing, with `published_version`; a delete of the whole
+        workspace has `whole_workspace` true, no `space` and no items. A row space's delete has no
+        `context`.
         The requester's own note to the approver is `arguments.note`. An approval filed before
         2026-12-07 by an agent's AI rules has no `context`.
       tags: [Organisms]

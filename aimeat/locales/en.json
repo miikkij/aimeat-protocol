@@ -24017,7 +24017,14 @@
       "more": "and {n} more",
       "note": "Note to the approver: “{note}”",
       "openDraft": "Read the draft",
-      "openItem": "Open"
+      "openItem": "Open",
+      "deleteOne": "Delete: {title}",
+      "deleteMany": "Delete {n} items: {titles}",
+      "deleteWorkspace": "Delete the whole workspace: {workspace}",
+      "deleteWorkspaceAll": "All of its documents, records and rows are deleted.",
+      "deletePublished": "Published, version {v}.",
+      "deleteDraftOnly": "A draft only: it has never been published.",
+      "deleteMissing": "Nothing is stored any more: it was already deleted."
     },
     "wsNotSetUp": "new. Set up when opened",
     "recOne": "1 record",

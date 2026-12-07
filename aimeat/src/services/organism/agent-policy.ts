@@ -32,11 +32,13 @@
  *   always waits, on every level: an AI that widens its own room is the autonomy escalation.
  * @structure AgentAct · AGENT_ACTS · AGENT_POLICY_ACTION_PREFIX · isAgentPolicyAction · actOfKey ·
  *   nodeAgentPolicy · mergeOrganismWorkspacePolicy · readAgentPolicy · decideAgentAct · agentActHold ·
- *   mayDecideAgentAct · AgentPolicyView
+ *   mayDecideAgentAct · AgentPolicyView · HeldTarget
  * @usage
  *   const held = await agentActHold(deps, caller, { orgId, wsId, act: 'write', parts: key, summary });
  *   if (held) → answer held.status with held.code, held.message and held.details
  * @version-history
+ *   v1.3.0 — 2026-12-07 — HeldTarget names a delete's items or its whole workspace too
+ *     (wish-poistopyynt-kertoo-mit-poistetaan).
  *   v1.2.0 — 2026-12-07 — agentActHold stores what a workspace act is about (`target`) and the
  *     requester's note on the approval, for the approver (services/organism/approval-context.ts;
  *     wish-hyv-ksynt-pyynt-kertoo-mit-hyv-ksyt).
@@ -184,6 +186,17 @@ export function decideAgentAct(view: AgentPolicyView, act: AgentAct): { hold: bo
     return { hold: false, reason: 'allowed' };
 }
 
+/**
+ * What a held act is about in its workspace, stored as `arguments.target`: one item's key without its
+ * role suffix, a space's namespace with item ids, several items' keys with how many there are, or the
+ * whole workspace (a delete of it).
+ */
+export type HeldTarget =
+    | { key: string }
+    | { namespace: string; ids: string[] }
+    | { keys: string[]; count: number }
+    | { workspace: true };
+
 export interface AgentActCaller {
     principal: string;
     /**
@@ -209,7 +222,7 @@ export async function agentActHold(
          * describes it to the approver (services/organism/approval-context.ts): the item's key without
          * its role suffix, or a space's namespace with the item ids.
          */
-        target?: { key: string } | { namespace: string; ids: string[] };
+        target?: HeldTarget;
         /** The requester's note to the approver, already checked (cleanApprovalNote). */
         note?: string;
     },

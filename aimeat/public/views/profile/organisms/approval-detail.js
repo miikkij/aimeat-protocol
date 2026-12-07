@@ -5,7 +5,8 @@
  * @description What an approval row says, for the organism page's approvals (approvals-section.js) and
  *   a workspace's Review tab (workspace/panels.js). A publish or a draft write in a workspace is named
  *   by its title, with the workspace and the space, whether it is new or changed and how much, the
- *   sections or fields that changed, and the requester's own note to the approver. The server reads
+ *   sections or fields that changed, and the requester's own note to the approver. A delete is named
+ *   by its items' titles and what is stored of each, or by the workspace when all of it goes. The server reads
  *   all of it when the inbox is listed (GET /v1/organisms/:id/approvals `context`,
  *   services/organism/approval-context.ts); an approval without it keeps the node's one line.
  *
@@ -17,6 +18,8 @@
  *   const d = approvalDetail(a);
  *   html`<${Name} desc=${d.lines}>${d.name}<//>`
  * @version-history
+ *   v1.1.0 — 2026-12-07 — A delete is named by its items' titles (published, draft only, gone) or by
+ *     the workspace when the whole workspace goes (wish-poistopyynt-kertoo-mit-poistetaan).
  *   v1.0.0 — 2026-12-07 — Initial (wish-hyv-ksynt-pyynt-kertoo-mit-hyv-ksyt).
  */
 import { t, tn } from '/js/i18n.js';
@@ -57,9 +60,13 @@ function namesOf(list, more = 0) {
   return more > 0 ? `${shown} ${t(k('more'), { n: more })}` : shown;
 }
 
-/** The lines that say what publishing one item changes. */
+/** The lines that say what publishing one item changes, or what a delete finds stored. */
 function itemLines(item, mode, act) {
   const lines = [];
+  if (act === 'delete') {
+    if (item.state === 'published') return [t(k('deletePublished'), { v: item.published_version })];
+    return [t(k(item.state === 'draft' ? 'deleteDraftOnly' : 'deleteMissing'))];
+  }
   if (act === 'publish' && item.state === 'no_draft') return [t(k('stateNoDraft'))];
   if (act === 'write') return [item.state === 'new' ? t(k('writeNew')) : t(k('writeChanged'), { v: item.published_version })];
   const added = typeof item.lines_added === 'number' ? item.lines_added : null;
@@ -87,17 +94,24 @@ function itemLines(item, mode, act) {
 export function approvalDetail(a) {
   const c = a.context;
   const note = typeof a.arguments?.note === 'string' && a.arguments.note ? t(k('note'), { note: a.arguments.note }) : null;
+  const wsName = c?.workspace?.name || c?.workspace?.id || '';
+  if (c?.act === 'delete' && c.whole_workspace) {
+    return { name: t(k('deleteWorkspace'), { workspace: wsName }), lines: [t(k('deleteWorkspaceAll')), ...(note ? [note] : [])], open: null, openLabel: '' };
+  }
   if (!c || !Array.isArray(c.items) || !c.items.length) {
     return { name: a.prompt || a.action, lines: note ? [note] : [], open: null, openLabel: '' };
   }
   const first = c.items[0];
   const count = c.items.length + (c.more || 0);
+  const many = c.act === 'delete' ? 'deleteMany' : 'publishMany';
+  const one = { write: 'writeOne', delete: 'deleteOne' }[c.act] || 'publishOne';
   const name = count > 1
-    ? tn(k('publishMany'), count, { titles: namesOf(c.items.map((i) => i.title), c.more) })
-    : t(k(c.act === 'write' ? 'writeOne' : 'publishOne'), { title: first.title });
-  const place = t(k('place'), { workspace: c.workspace?.name || c.workspace?.id || '', space: c.space?.name || '' });
+    ? tn(k(many), count, { titles: namesOf(c.items.map((i) => i.title), c.more) })
+    : t(k(one), { title: first.title });
+  const place = t(k('place'), { workspace: wsName, space: c.space?.name || '' });
   const lines = [place, ...(count > 1 ? [] : itemLines(first, c.space?.mode, c.act)), ...(note ? [note] : [])];
-  const open = count === 1 && c.space?.namespace ? { ws: c.workspace.id, namespace: c.space.namespace, id: first.id } : null;
+  // An item a delete no longer finds has nothing to open.
+  const open = count === 1 && c.space?.namespace && first.state !== 'missing' ? { ws: c.workspace.id, namespace: c.space.namespace, id: first.id } : null;
   const openLabel = c.act === 'publish' && first.state !== 'no_draft' ? t(k('openDraft')) : t(k('openItem'));
   return { name, lines, open, openLabel };
 }

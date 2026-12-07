@@ -24,11 +24,15 @@
  *
  *   A lead turns the gate off or on with aimeat_team_setup `approval_gate` (TeamRecord.approvalGate).
  * @structure TEAM_GATE_ACTIONS · TeamGateCaller · TeamGateRefusal · isTeamGateAction ·
- *   teamDeleteGate · teamAgentGate
+ *   teamDeleteGate · teamAgentGate · deleteTargetOf
  * @usage
  *   const held = await teamDeleteGate(deps, { principal, roles }, keys);
  *   if (held) → answer held.status with held.code, held.message and held.details
  * @version-history
+ *   v1.2.0 — 2026-12-07 — A delete's approval (the team's and the agent policy's) stores what it
+ *     removes as `arguments.target` (deleteTargetOf: the whole workspace, one item or the items), and
+ *     the team's approval names the workspace in `arguments.ws`, so the approval inbox describes the
+ *     delete (wish-poistopyynt-kertoo-mit-poistetaan). The fingerprint is unchanged.
  *   v1.1.0 — 2026-12-03 — The hold itself moved to services/organism/held-approval.ts, unchanged. After
  *     the team's gate, a delete, a send and a payment meet the organism's and the workspace's agent
  *     policy (services/organism/agent-policy.ts), except in a team whose gate is on, which decides
@@ -41,7 +45,7 @@ import { isOwnerInPerson, parseGAII, ownerGhiiOf } from '../../utils/gaii.js';
 import { readWorkplace } from '../agent/ties.js';
 import { siemEmit } from '../node-admin/siem-export.js';
 import { holdForApproval } from '../organism/held-approval.js';
-import { agentActHold } from '../organism/agent-policy.js';
+import { agentActHold, type HeldTarget } from '../organism/agent-policy.js';
 import { readTeamRecord, teamGateOn, teamDisplayName } from './record.js';
 
 type Deps = { storage: Storage; config: AimeatConfig };
@@ -85,7 +89,35 @@ async function teamGateIsOn(storage: Storage, orgId: string): Promise<boolean> {
     return !!organism && !organism.archived;
 }
 
-async function gateIn(deps: Deps, principal: string, orgId: string, kind: TeamGateKind, parts: unknown, summary: string): Promise<TeamGateRefusal | null> {
+/** Items of a delete described per approval at most; the target stores how many there are. */
+const TARGET_KEYS_MAX = 50;
+
+/**
+ * What a delete in one workspace is about, stored on its approval as `arguments.target` so the approval
+ * inbox describes it (services/organism/approval-context.ts): the whole workspace, one item's key, or
+ * the items' keys. Undefined for a delete outside a workspace, of its meta namespace, or of a pattern
+ * that is not the whole workspace. A row's address in a row space is stored like an item key; the
+ * inbox does not describe a row space, so such an approval keeps its one line.
+ */
+export function deleteTargetOf(orgId: string, wsId: string | null, records: readonly string[]): HeldTarget | undefined {
+    if (!wsId || !records.length) return undefined;
+    const root = `organism.${orgId}.w.${wsId}.`;
+    if (records.includes(`${root}*`)) return { workspace: true };
+    if (records.some(r => !r.startsWith(root) || r.startsWith(`${root}meta.`) || r.includes('*'))) return undefined;
+    return records.length === 1 ? { key: records[0] } : { keys: records.slice(0, TARGET_KEYS_MAX), count: records.length };
+}
+
+/** The one workspace all these records lie in, or null when they lie in none or in several. */
+function oneWorkspaceOf(records: readonly string[]): string | null {
+    const all = new Set(records.map(r => WS_OF_KEY.exec(`${r}.`)?.[1] ?? null));
+    const [only] = all;
+    return all.size === 1 && only ? only : null;
+}
+
+async function gateIn(
+    deps: Deps, principal: string, orgId: string, kind: TeamGateKind, parts: unknown, summary: string,
+    extraArguments?: Record<string, unknown>,
+): Promise<TeamGateRefusal | null> {
     const { storage } = deps;
     const team = await readTeamRecord(storage, orgId);
     if (!team || !teamGateOn(team)) return null;
@@ -96,6 +128,7 @@ async function gateIn(deps: Deps, principal: string, orgId: string, kind: TeamGa
     const where = `/v1/profile?tab=organisms&org=${encodeURIComponent(orgId)}&ws=${encodeURIComponent(team.workspaces.waiting)}`;
     const held = await holdForApproval(storage, {
         orgId, principal, action, kind, parts, summary, approverRole: 'owner', decideUrl: where,
+        ...(extraArguments ? { extraArguments } : {}),
         extraDetails: { team: name },
         retry: 'After a lead approves, make the same call again with the same input; it then runs once.',
         codes: { required: 'TEAM_APPROVAL_REQUIRED', declined: 'TEAM_APPROVAL_DECLINED' },
@@ -122,7 +155,10 @@ export async function teamDeleteGate(deps: Deps, caller: TeamGateCaller, keys: r
     for (const [orgId, own] of byOrg) {
         const sorted = [...new Set(own)].sort();
         const what = summary ?? (sorted.length === 1 ? `delete ${sorted[0]}` : `delete ${sorted.length} keys, first ${sorted[0]}`);
-        const held = await gateIn(deps, caller.principal, orgId, 'delete', sorted, what);
+        // A delete in one workspace names it and what it removes, for the approval inbox to describe.
+        const ws = oneWorkspaceOf(sorted);
+        const target = deleteTargetOf(orgId, ws, sorted);
+        const held = await gateIn(deps, caller.principal, orgId, 'delete', sorted, what, ws && target ? { ws, target } : undefined);
         if (held) return held;
         // A team whose gate is on decides its deletes through its leads, and one approval is asked
         // for one act: the agent policy is not asked a second time.
@@ -136,8 +172,10 @@ export async function teamDeleteGate(deps: Deps, caller: TeamGateCaller, keys: r
             (byWs.get(ws) ?? byWs.set(ws, []).get(ws)!).push(r);
         }
         for (const [wsId, records] of byWs) {
+            const policyTarget = deleteTargetOf(orgId, wsId, records);
             const policyHeld = await agentActHold(deps, caller, {
                 orgId, wsId, act: 'delete', parts: records,
+                ...(policyTarget ? { target: policyTarget } : {}),
                 summary: summary ?? (records.length === 1 ? `delete ${records[0]}` : `delete ${records.length} records, first ${records[0]}`),
             });
             if (policyHeld) return policyHeld;
