@@ -266,9 +266,9 @@ fastapi==0.141.1 \
     --hash=sha256:bfb91aa2d334c61cb35ba9a116fc123b3d3df31640b801cf57a7a78ec3f603b3 \
     --hash=sha256:e8822fc40db1e1858054d7a949a888695bc9bdce70139178e33bd2871a453ca1
     # via -r jeff/requirements.in
-filelock==4.2.4 \
-    --hash=sha256:301241438c57936ef93f4243a94f2559022268bfcf9b375a9a72eb0f8db8358e \
-    --hash=sha256:c6d8663535e1650ee430507b4ffbac7b464dd64b7647ea0112a9f406499d163d
+filelock==4.3.3 \
+    --hash=sha256:91d2427a74e2a5e78a1c94fc348dc8803b5f3f64dc5d6e6bab10bad29278650f \
+    --hash=sha256:a03c1dac54ffe24bd0e8478b37aa19d8f89186a9ccc90e2acac88ad809deb3b3
     # via
     #   huggingface-hub
     #   torch
@@ -1765,7 +1765,7 @@ torch==2.14.0+cpu \
     --hash=sha256:f2ffdacd95d7090a8bdfa8426f5d1557625874b19a96ba23a41f640d4a0c9c28 \
     --hash=sha256:ff2e3a049e4c6d406d2f87acad9b2907d5052a3fa6d0e658b5f6e48d46bae11b
     # via
-    #   -c C:/Users/joumii/AppData/Local/Temp/claude/c--dev-aimeat-protocol/6c517ff8-6dda-4d06-97a8-55df6b5cf436/scratchpad/systemone-cpu.txt
+    #   -c C:/Users/joumii/AppData/Local/Temp/tmp.8FHonqa13e/cpu.txt
     #   -r jeff/requirements.in
     #   accelerate
     #   gliformer
