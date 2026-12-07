@@ -23,6 +23,9 @@
  *   Boots its own node in-process (block 31400).
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-settings-menu-browser
  * @version-history
+ *   v1.0.1 — 2026-12-07 — Case 8 registers the operator first when there is no browser: on CI the
+ *     setup registered nobody, the case's own owner became the node's first account and so its
+ *     operator, and the refusal it asserts answered 200 (setup no longer matched production).
  *   v1.0.0 — 2026-12-06 — Initial (NextGen 2026-12, the navigation rule of e25951ac0 and 4b96e7760).
  */
 import { createRequire } from 'node:module';
@@ -206,7 +209,10 @@ await test('7. the Compliance page\'s link to Fonts opens Themes & Styles on its
 });
 
 await test('8. a signed-in owner who is not the operator gets no admin page: the dashboard read is refused with 403', async () => {
-    // Over the API, so the refusal is asserted whether or not this machine has a browser.
+    // Over the API, so the refusal is asserted whether or not this machine has a browser. Without a
+    // browser the setup registered nobody, and the first account on a fresh node is its operator:
+    // one is registered here first, so `other` is never the node's first account.
+    if (!browser) await registerOwner(N, `menuop${stamp}`);
     const other = await registerOwner(N, `menuother${stamp}`);
     const r = await fetch(`${N}/v1/admin/dashboard`, { headers: { Authorization: `Bearer ${other.token}` } });
     assert(r.status === 403, `another owner reads the admin dashboard: ${r.status}`);
