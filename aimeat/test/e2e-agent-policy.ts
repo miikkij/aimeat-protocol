@@ -13,6 +13,8 @@
  * @structure t01..t12 in order; each later test reads what the earlier ones made.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=agent-policy
  * @version-history
+ *   v1.3.0 — 2026-12-07 — t13: agent_policy { level: null } over REST removes the level, and a held act
+ *     then runs (wish-agent-policy-level-null-removes-the-ai-level-as-documented).
  *   v1.2.0 — 2026-12-06 — t12: no approval for a publish with no draft, a reopen that cannot happen or a
  *     delete of nothing, on MCP, REST and the batch routes (wish-a-publish-with-no-draft-is-refused-before-the-node-files-an-).
  *   v1.1.0 — 2026-12-03 — t11: the always-ask boxes, and L5 with none ticked.
@@ -182,6 +184,8 @@ await test('t11 L5 still asks before a delete; with every always-ask box off not
     assert(!del.isError, `the delete runs: ${del.text.slice(0, 200)}`);
 });
 
+let held: { org: string; where: { organism_id: string; ws: string }; live: string } | null = null;
+
 await test('t12 at L1 an act that cannot happen is answered and files no approval; a real publish still waits', async () => {
     const o = await json('/v1/organisms', { method: 'POST', headers: auth(alice.token), body: JSON.stringify({ name: `Held ${stamp}`, type: 'project', join_policy: 'invite', visibility: 'private' }) });
     const heldOrg = o.body.data.organism?.id ?? o.body.data.id;
@@ -237,6 +241,29 @@ await test('t12 at L1 an act that cannot happen is answered and files no approva
     assert(real.isError && real.text.startsWith('AGENT_APPROVAL_REQUIRED'), `a real publish waits: ${real.text.slice(0, 200)}`);
     const one = await filed();
     assert(one.length === 1 && one[0].action === 'agent-policy:publish', `one approval for the real publish: ${JSON.stringify(one.map(a => a.action))}`);
+    held = { org: heldOrg, where, live };
+});
+
+// The contract declared level and the ai-keys gate nullable with an enum that left null out, so the
+// request check answered 400 VALIDATION_ERROR to the null that removes them. The workspace route is
+// checked against the contract (PUT /v1/organisms/{id} is listed as exempt in data/openapi-body-modes.ts),
+// so against the pre-fix contract this test fails at the workspace PUT with 400.
+await test('t13 alice removes a workspace level with null over REST, and the held publish then runs at once', async () => {
+    assert(held, 't12 did not set up the held organism');
+    const wsPath = `/v1/organisms/${held.org}/workspace?ws=${held.where.ws}`;
+    const orgOff = await json(`/v1/organisms/${held.org}`, { method: 'PUT', headers: auth(alice.token), body: JSON.stringify({ agent_policy: { level: null, always_ask: null } }) });
+    assert(orgOff.status === 200, `organism level null: ${orgOff.status} ${JSON.stringify(orgOff.body.error ?? '')}`);
+    const wsL1 = await json(wsPath, { method: 'PUT', headers: auth(alice.token), body: JSON.stringify({ agent_policy: { level: 'L1' } }) });
+    assert(wsL1.status === 200, `workspace L1: ${wsL1.status} ${JSON.stringify(wsL1.body.error ?? '')}`);
+    const waits = await callTool(ai, 'aimeat_workspace_publish', { ...held.where, namespace: 'shared.notes', id: held.live });
+    assert(waits.isError && waits.text.startsWith('AGENT_APPROVAL_REQUIRED'), `the workspace level holds the publish: ${waits.text.slice(0, 200)}`);
+
+    const off = await json(wsPath, { method: 'PUT', headers: auth(alice.token), body: JSON.stringify({ agent_policy: { level: null, always_ask: null } }) });
+    assert(off.status === 200, `workspace level null: ${off.status} ${JSON.stringify(off.body.error ?? '')}`);
+    const read = await json(wsPath, { headers: auth(alice.token) });
+    assert(read.body.data?.manifest?.policy?.agentAutonomy === undefined, `level removed: ${JSON.stringify(read.body.data?.manifest?.policy)}`);
+    const pub = await callTool(ai, 'aimeat_workspace_publish', { ...held.where, namespace: 'shared.notes', id: held.live });
+    assert(!pub.isError, `the publish runs with no level: ${pub.text.slice(0, 200)}`);
 });
 
 finish();

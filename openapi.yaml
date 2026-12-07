@@ -1438,7 +1438,7 @@ components:
         tightens its organism; the node's floor (agents.policy_level, agents.policy_always_ask)
         holds under both. An agent's change that loosens the rules always waits for a person.
       properties:
-        level: { type: string, enum: [L1, L2, L3, L4, L5], nullable: true }
+        level: { type: string, enum: [L1, L2, L3, L4, L5, null], nullable: true }
         always_ask:
           type: array
           nullable: true
@@ -26095,7 +26095,7 @@ paths:
                     properties:
                       api_key: { type: string }
                 daily_usd: { type: number, nullable: true, minimum: 0, maximum: 10000, description: null removes the agent's own cap. }
-                gate: { type: string, nullable: true, enum: ['on', 'off', 'rule'] }
+                gate: { type: string, nullable: true, enum: ['on', 'off', 'rule', null], description: "null removes the agent's own switch, as 'rule' does." }
       responses:
         '200':
           description: '`data` is the updated `AgentAiKeys`.'
