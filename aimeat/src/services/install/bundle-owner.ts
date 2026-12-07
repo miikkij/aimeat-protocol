@@ -195,7 +195,8 @@ export async function installSetForOwner(deps: ApplyDeps, caller: PackageActCall
     };
     const key = setInstallKeyOf(owner, input.groupId, installName);
     /** Whether this owner already has this install of the set: installing again then continues it. */
-    const already = appliedValue((await storage.getMemory(NS_INSTALL_SETS, key))?.value) !== null;
+    const appliedNow = appliedValue((await storage.getMemory(NS_INSTALL_SETS, key))?.value);
+    const already = appliedNow !== null;
     for (const pkg of bundle.packages) {
         const local = localGroupOf(pkg.groupId, owner, !!remote);
         if (await presentIn(storage, owner, local, key, first)) { planned.push({ group_id: pkg.groupId, local_group_id: local, result: 'present' }); continue; }
@@ -227,7 +228,7 @@ export async function installSetForOwner(deps: ApplyDeps, caller: PackageActCall
                 // What the install makes for the person, in full: each shared place they will own, its
                 // workspaces, their spaces and how many example rows each gets (set-examples.ts). A place
                 // or workspace this owner's earlier install of the set already made is not made again.
-                places: await plannedPlaces(storage, owner, input.groupId, bundle, names, appliedValue((await storage.getMemory(NS_INSTALL_SETS, key))?.value)),
+                places: await plannedPlaces(storage, owner, input.groupId, bundle, names, appliedNow),
                 ...(already ? { already_installed: { set_id: setIdOf(owner, key), note: 'Your owner already has this set installed. Installing again continues that install and makes no second copy of a place, a workspace or an example row. A separate second install takes new_install_name.' } } : {}),
                 agents: bundle.agents.map(a => ({ group_id: a.groupId, app: a.app, agent: a.agent })),
                 problems,
