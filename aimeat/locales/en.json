@@ -40886,7 +40886,6 @@
   "organisms.ws.docsNone": "No documents in this space yet.",
   "organisms.ws.docSpacesNone": "No document space yet. Add one with + Document space.",
   "organisms.ws.docSpace": "Document space",
-  "organisms.ws.openInPages": "Open in Pages",
   "organisms.ws.allDocs": "All {n} in {space} →",
   "organisms.ws.recsNone": "Nothing yet.",
   "organisms.ws.recsCount": "{n} records",

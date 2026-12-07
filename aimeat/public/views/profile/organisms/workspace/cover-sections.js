@@ -4,16 +4,18 @@
  * SPDX-License-Identifier: MIT
  * @description The three sections of a workspace's cover, in the order a person comes for them:
  *   Documents (every document space with its documents by title, newest first, eight per space and
- *   then "all N"; a document opens in one press, and "Open in Pages" opens it in the AIMEAT Pages
- *   app), Records (one row per records space, row space and task space, saying what it holds, what
+ *   then "all N"; a document opens in one press, on this page), Records (one row per records space, row space and task space, saying what it holds, what
  *   is new and its newest item by title; a row space's count is the workspace read's `row_spaces`),
  *   and Workspace (README, What has happened, People, Review, Suggestions, Apps, Sources, Skills,
  *   Share, the map and Bring your AI here, each one row that says its state and opens in place).
  *   Pure render functions over the ctx bag the parent Workspace assembles (workspace.js).
- * @structure pagesLink(orgId, wsId, docId) · readmeLead(md) · docsSection(ctx, num) ·
+ * @structure readmeLead(md) · docsSection(ctx, num) ·
  *   recordSpacesOf(ctx) · recordsSection(ctx, num) · workspaceSection(ctx, num)
  * @usage import { docsSection, recordsSection, workspaceSection } from './cover-sections.js';
  * @version-history
+ *   v1.4.0 -- 2026-12-07 -- A document row has no "Open in Pages": a node page never links to an app,
+ *     which a node may not have, and the document opens here. The address pointed at a subdomain
+ *     label any owner could hold, and on a local node at another node.
  *   v1.3.0 -- 2026-12-05 -- A handed-over document's row says who handed it over and when, from the
  *     document's own `handover` field: the place holds the row, so it has no writer to name
  *     (NextGen 2026-12, feature 18).
@@ -49,15 +51,6 @@ import { openTabAt } from '/views/profile/landing-page.helpers.js';
 const html = htm.bind(h);
 const PER_SPACE = 8;
 
-/** The AIMEAT Pages app's address on this server's app host (skill aimeat-pages-links). A local
- *  server has no app host, so it gets aimeat.io's. */
-const PAGES_HOST = () => {
-  const host = String(window.location.hostname || '');
-  return /^(localhost|127\.|\[|\d+\.\d+\.\d+\.\d+$)/.test(host) || !host.includes('.') ? 'aimeat-pages.apps.aimeat.io' : `aimeat-pages.apps.${host}`;
-};
-export const pagesLink = (orgId, wsId, docId) =>
-  `https://${PAGES_HOST()}/#org=${encodeURIComponent(orgId)}&ws=${encodeURIComponent(wsId)}&doc=${encodeURIComponent(docId)}`;
-
 /** The README's first paragraph that is not a heading: the page's description when the manifest has no summary. */
 export const readmeLead = (md) => (String(md || '').split(/\n\s*\n/).map(s => s.trim()).find(s => s && !/^#/.test(s) && !/^[-*|>]/.test(s)) || '').replace(/\s+/g, ' ');
 
@@ -86,7 +79,6 @@ function docRows(ctx, ot) {
             <${Who}>${d.handover?.fromName
               ? t('handover.place.from', { name: d.handover.fromName, day: handoverDay(d.handover.at) })
               : [shortActor(d._writtenBy), d._updatedAt ? relTime(d._updatedAt) : ''].filter(Boolean).join(' · ')}<//>
-            <${Doors}><${Action} small row soft href=${pagesLink(ctx.orgId, ctx.wsId, d.id)} newTab>${t('organisms.ws.openInPages')}<//><//>
           <//>`)}
       <//>
       ${docs.length > PER_SPACE ? html`<${More} label=${t('organisms.ws.allDocs', { n: docs.length, space: spaceLabel(ctx, ot) })} onMore=${() => openSpace(ctx, ot)} />` : null}

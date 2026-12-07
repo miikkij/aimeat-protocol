@@ -39447,7 +39447,6 @@
   "organisms.ws.docsNone": "Todavía no hay documentos en este espacio.",
   "organisms.ws.docSpacesNone": "Todavía no hay espacio de documentos. Agrega uno con + Espacio de documentos.",
   "organisms.ws.docSpace": "Espacio de documentos",
-  "organisms.ws.openInPages": "Abrir en Pages",
   "organisms.ws.allDocs": "Los {n} de {space} →",
   "organisms.ws.recsNone": "Todavía nada.",
   "organisms.ws.recsCount": "{n} registros",

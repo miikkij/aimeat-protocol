@@ -41654,7 +41654,6 @@
   "organisms.ws.docsNone": "Tässä tilassa ei ole vielä dokumentteja.",
   "organisms.ws.docSpacesNone": "Dokumenttitilaa ei ole vielä. Lisää se kohdasta + Dokumenttitila.",
   "organisms.ws.docSpace": "Dokumenttitila",
-  "organisms.ws.openInPages": "Avaa Pagesissa",
   "organisms.ws.allDocs": "Kaikki {n} tilassa {space} →",
   "organisms.ws.recsNone": "Ei vielä mitään.",
   "organisms.ws.recsCount": "{n} tietuetta",
