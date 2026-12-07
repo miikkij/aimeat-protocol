@@ -159,7 +159,7 @@
       "digest": "sha256:a4126c233b375a3d61b51109"
     },
     "10-logging-monitoring.md": {
-      "reviewedOn": "2026-12-06",
+      "reviewedOn": "2026-12-07",
       "watches": [
         "aimeat/src/utils/logger.ts",
         "aimeat/docs/observability-guide.md",
@@ -168,7 +168,7 @@
         "aimeat/src/services/agent/lifecycle-events.ts",
         "aimeat/src/services/agent/stop-report.ts"
       ],
-      "digest": "sha256:cd9c57f81abd25fec3848746"
+      "digest": "sha256:4c1f809968e0ee114494b20c"
     },
     "11-backup-recovery.md": {
       "reviewedOn": "2026-12-03",
@@ -320,12 +320,12 @@
       "digest": "sha256:8a59b3283df6565af1cdf99c"
     },
     "templates/regulated-sector-addendum.md": {
-      "reviewedOn": "2026-12-06",
+      "reviewedOn": "2026-12-07",
       "watches": [
         "aimeat/src/services/docsign/statement.ts",
         "aimeat/src/services/agent/lifecycle-events.ts"
       ],
-      "digest": "sha256:f68e098afa0fbe250a33d782"
+      "digest": "sha256:0143f97d1935e8e6493980fe"
     },
     "templates/risk-assessment.md": {
       "reviewedOn": "2026-11-19",
@@ -476,7 +476,7 @@
       "aimeat/src/services/node-admin/siem-export.ts": "676f0dee8355dbad",
       "aimeat/src/services/node-admin/teams-view.ts": "54307d42939f63cb",
       "aimeat/src/services/hooks.ts": "aaec9808b811243b",
-      "aimeat/src/services/agent/lifecycle-events.ts": "09a770dbc339a750",
+      "aimeat/src/services/agent/lifecycle-events.ts": "e0709708b45abc06",
       "aimeat/src/services/agent/stop-report.ts": "1bd6774421a8e538"
     },
     "11-backup-recovery.md": {
@@ -551,7 +551,7 @@
     },
     "templates/regulated-sector-addendum.md": {
       "aimeat/src/services/docsign/statement.ts": "6ac1eb557a09e6fc",
-      "aimeat/src/services/agent/lifecycle-events.ts": "09a770dbc339a750"
+      "aimeat/src/services/agent/lifecycle-events.ts": "e0709708b45abc06"
     },
     "templates/risk-assessment.md": {
       "docs/security/threat-model.md": "10cf3cf1952417f9"

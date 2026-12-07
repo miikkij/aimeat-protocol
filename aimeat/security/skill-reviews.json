@@ -35,7 +35,7 @@
       "digest": "sha256:62bfb4c9ede28a3369383d8c"
     },
     "node:aimeat-quote-to-payment": {
-      "reviewedOn": "2026-12-06",
+      "reviewedOn": "2026-12-07",
       "watches": [
         "aimeat/src/tool-catalog/definitions/finance.ts",
         "aimeat/src/services/quotes/quote-requests.ts",
@@ -44,7 +44,7 @@
         "aimeat/src/services/docsign/email-link.ts",
         "aimeat/src/routes/docsign/docsign-link.ts"
       ],
-      "digest": "sha256:db59e9a0473cee11154e5c41"
+      "digest": "sha256:020a1daf3cbf6a5db2b47509"
     },
     "node:balancing-test": {
       "reviewedOn": "2026-11-22",
@@ -485,7 +485,7 @@
       "digest": "sha256:6d279b5b389dfe93f93b8aea"
     },
     "node:aimeat-workspace-contracts": {
-      "reviewedOn": "2026-12-06",
+      "reviewedOn": "2026-12-07",
       "watches": [
         "aimeat/src/services/connect-tunnel/push.ts",
         "aimeat/src/cli/connect/mcp/local-server.ts",
@@ -494,7 +494,7 @@
         "aimeat/src/services/agent/profile-write.ts",
         "aimeat/src/services/agent/task-rules.ts"
       ],
-      "digest": "sha256:ea4006f9196d37c3f5d3f1ef"
+      "digest": "sha256:67c7c5bee42a0b9918b830da"
     },
     "node:aimeat-html-page": {
       "reviewedOn": "2026-11-26",
@@ -699,11 +699,11 @@
       "note": "Most of it is about records on the node and Lifecycle Central; the code it makes claims about is the ODPS descriptor and its completeness list (which fields a validator reports missing), the known-gaps rule, and the decision_record call it shares with agent note-writer. Its frontmatter also carries a review-by date."
     },
     "project:aimeat-pages-links": {
-      "reviewedOn": "2026-12-06",
+      "reviewedOn": "2026-12-07",
       "watches": [
         "aimeat/src/routes/organisms/workspace-ops.ts"
       ],
-      "digest": "sha256:b27e21bf68db8e89297a6489"
+      "digest": "sha256:be295ed83784fda632477b9b"
     },
     "project:aimeat-video": {
       "reviewedOn": "2026-12-03",
@@ -971,7 +971,7 @@
       ".claude/agents/note-writer.md": "65f8efe63a7a0b33"
     },
     "project:aimeat-pages-links": {
-      "aimeat/src/routes/organisms/workspace-ops.ts": "2eaf7b0e068d9388"
+      "aimeat/src/routes/organisms/workspace-ops.ts": "d1bd106459f8f10f"
     },
     "project:aimeat-video": {
       "assets/video/youtube-metadata.md": "6922dbbbe218e6d0"
@@ -1026,7 +1026,7 @@
     "node:aimeat-workspace-contracts": {
       "aimeat/src/services/connect-tunnel/push.ts": "6e1c8d3649fc33da",
       "aimeat/src/cli/connect/mcp/local-server.ts": "08faddbcbf3f5498",
-      "aimeat/src/routes/organisms/workspace-ops.ts": "2eaf7b0e068d9388",
+      "aimeat/src/routes/organisms/workspace-ops.ts": "d1bd106459f8f10f",
       "aimeat/src/routes/organisms/workspace-access.ts": "2e9f02fa300cec33",
       "aimeat/src/services/agent/profile-write.ts": "b8edc82af3d42d1a",
       "aimeat/src/services/agent/task-rules.ts": "7d71da3211ee4cbd"
@@ -1233,7 +1233,7 @@
       "aimeat/src/services/quotes/quote-service.ts": "53582a5b6682a8b9",
       "aimeat/src/services/payment-reminders/reminders.ts": "354e2c9d6ff49510",
       "aimeat/src/services/docsign/email-link.ts": "da07d7847d28dcb9",
-      "aimeat/src/routes/docsign/docsign-link.ts": "8a138abaad4be59b"
+      "aimeat/src/routes/docsign/docsign-link.ts": "ad77dd5df0e7b1ad"
     }
   }
 }
