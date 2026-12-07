@@ -2,6 +2,22 @@
   "_format": "Node change log, newest entry FIRST. Served at /changelog.json, rendered by public/views/landing-changelog.js. Add an entry in the same change that ships the thing. Fields: date (YYYY-MM-DD), version (optional, the node version it shipped in), kind (feature|fix|security|notice), title and body. title/body are either a plain string (shown to everyone) or { en, fi } when the wording deserves both languages. Write what a person gets, not what the code does. Since 2026-10-18 every entry also carries: id (unique, date plus a slug of the English title; never changed once shipped, because a person's 'seen' record points at it), audience (one or more of user | agent | operator | developer: who the change reaches), highlight (true only for what most of that audience should notice now, about one entry in seven), summary ({ en, fi }, one sentence of what the person gets, at most about 110 characters: the home's news band shows only this), and for a fix or security entry impact ({ en, fi }, one sentence: does the person's use change, and must they do anything). The home's band (views/home/news-band.js) lists what a person has not confirmed yet; /v1/changelog is the whole history.",
   "entries": [
     {
+      "date": "2026-12-07",
+      "kind": "feature",
+      "id": "2026-12-07-an-approval-says-what-you-approve",
+      "highlight": false,
+      "audience": ["user", "agent"],
+      "title": { "en": "An approval says what you approve", "fi": "Hyväksyntä kertoo, mitä hyväksyt" },
+      "body": {
+        "en": "A publish that waits for your approval now shows the document's title, its workspace, what changed and the requester's note. You read the draft with one press before you decide.",
+        "fi": "Hyväksyntää odottava julkaisu näyttää nyt dokumentin otsikon, työtilan, muutokset ja pyytäjän viestin. Luonnoksen voi lukea yhdellä painalluksella ennen päätöstä."
+      },
+      "summary": {
+        "en": "A waiting publish shows the title, the workspace, what changed and the requester's note.",
+        "fi": "Odottava julkaisu näyttää otsikon, työtilan, muutokset ja pyytäjän viestin."
+      }
+    },
+    {
       "date": "2026-12-05",
       "kind": "feature",
       "id": "2026-12-05-workflows-a-team-shares",
