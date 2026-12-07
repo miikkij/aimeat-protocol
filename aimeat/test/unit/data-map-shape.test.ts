@@ -9,6 +9,7 @@
  *   complete map has none of them. Seen red first: the three codes did not exist.
  * @usage cd aimeat && pnpm exec vitest run test/unit/data-map-shape.test.ts
  * @version-history
+ *   v1.1.0 — 2026-12-07 — An entry with no `what` is named by its content; it threw a TypeError before.
  *   v1.0.0 — 2026-11-22 — Initial.
  */
 import { describe, it, expect } from 'vitest';
@@ -52,6 +53,15 @@ describe('the shape of a data map\'s parts', () => {
     const f = finding(map({ leaves: ['Print via the browser', { what: 'a CSV file', to: 'the person\'s device' }] }), 'DATAMAP_LEAVES_INCOMPLETE');
     expect(f?.message).toMatch(/^2 of 2 entries/);
     expect(f?.message).toContain('Print via the browser; a CSV file');
+  });
+
+  it('names an entry with no what by its own content instead of throwing', () => {
+    // The write answered INTERNAL_ERROR: the name of an entry without `what` was read as undefined.
+    const leaves = finding(map({ leaves: [{ to: 'the customer\'s e-mail', recallable: false }, null] }), 'DATAMAP_LEAVES_INCOMPLETE');
+    expect(leaves?.message).toMatch(/^2 of 2 entries/);
+    expect(leaves?.message).toContain('{"to":"the customer\'s e-mail","recallable":false}; null');
+    const elsewhere = finding(map({ elsewhere: [{ where: 'this browser' }] }), 'DATAMAP_ELSEWHERE_INCOMPLETE');
+    expect(elsewhere?.message).toContain('{"where":"this browser"}');
   });
 
   it('names an elsewhere entry with a why instead of a status, where, controlledBy and deletion', () => {

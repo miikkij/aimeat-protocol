@@ -15,6 +15,8 @@
  * @structure summariseMap · checkMap · statesInvites · statesRegisters · stampFor · FINDING_CODES
  * @usage import { summariseMap, checkMap } from './data-map-check.js';
  * @version-history
+ *   v1.9.1 — 2026-12-07 — A `leaves` or `elsewhere` entry without `what` is named by its own content in
+ *     the finding; it threw, and the map write answered INTERNAL_ERROR.
  *   v1.9.0 — 2026-11-22 — DATAMAP_ROW_BAD_VALUE (a held row's value outside the closed vocabulary),
  *     DATAMAP_LEAVES_INCOMPLETE (a `leaves` entry without what, to and recallable, such as a plain
  *     sentence) and DATAMAP_ELSEWHERE_INCOMPLETE (an `elsewhere` entry without a known status, where,
@@ -111,10 +113,14 @@ const incompleteElsewhere = (e: unknown): boolean => {
     || !filled(o.where) || !filled(o.controlledBy) || !filled(o.deletion);
 };
 
-/** A short name for an entry in a finding: its `what`, or the start of a plain sentence. */
+/**
+ * A short name for an entry in a finding: its `what`, the start of a plain sentence, or, for an entry
+ * with no `what`, the entry itself. JSON.stringify(undefined) is undefined, so an entry without `what`
+ * threw on `.length` and aimeat_datamap_set answered INTERNAL_ERROR instead of naming the entry.
+ */
 const entryName = (e: unknown): string => {
   const what = e && typeof e === 'object' ? (e as { what?: unknown }).what : e;
-  const s = typeof what === 'string' ? what : JSON.stringify(what);
+  const s = typeof what === 'string' && what.trim() ? what : (JSON.stringify(e) ?? String(e));
   return s.length > 60 ? `${s.slice(0, 57)}...` : s;
 };
 
