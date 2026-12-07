@@ -131,7 +131,7 @@ The connector is the `aimeat` command-line program run on a workstation or serve
 
 | Item | Detail | Source |
 |---|---|---|
-| Program | The `aimeat` npm package, run with `npx aimeat connect ...`; needs Node.js 24.22.1 or later | `aimeat/package.json`, `README.md` |
+| Program | The `aimeat` npm package, run with `npx aimeat connect ...`; needs Node.js 24.22.3 or later | `aimeat/package.json`, `README.md` |
 | Process | `node` running `aimeat connect serve`, one daemon per connector folder | [Connector forward tunnel](../connector-forward-tunnel.md) |
 | Local listener | `127.0.0.1` on a random port. It admits only a loopback Host header, no `Origin` header, and the per-start secret from `serve.json` | `aimeat/src/cli/connect/mcp/local-server.ts`, [Connector forward tunnel](../connector-forward-tunnel.md) |
 | Network | Outbound only, to the node: one WebSocket per agent to `/v1/connect/tunnel` when the node has `AIMEAT_CONNECT_TUNNEL_ENABLED=true` (off by default), else HTTPS calls | [Connector forward tunnel](../connector-forward-tunnel.md), `aimeat/.env.example` |

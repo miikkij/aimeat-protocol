@@ -22,7 +22,7 @@ GAMP 5 is the ISPE guide for a risk-based approach to computerised systems, and 
 
 | Part of the installation | AIMEAT fact (source) | Points toward | Your category |
 |---|---|---|---|
-| Operating system, Node.js runtime, PostgreSQL, reverse proxy | Supplied by others; AIMEAT needs Node.js 24.22.1 or newer (`aimeat/package.json`) | Infrastructure (1) | [ORGANIZATION] *Category and the qualification you do.* |
+| Operating system, Node.js runtime, PostgreSQL, reverse proxy | Supplied by others; AIMEAT needs Node.js 24.22.3 or newer (`aimeat/package.json`) | Infrastructure (1) | [ORGANIZATION] *Category and the qualification you do.* |
 | The AIMEAT node as installed | Behaviour is set through environment variables and runtime settings, without code changes (`aimeat/.env.example`, `aimeat/src/services/config/schema.ts`) | Configured product (4) | [ORGANIZATION] *Category, and the configuration you put under change control.* |
 | Apps, extensions, workflows and agents built on the node | Written by people or their AI and published to the node; extensions run in a sandbox (`aimeat/src/services/extension/runtime.ts`) | Custom application (5) | [ORGANIZATION] *Category per app or extension used in the regulated process, or "not used in the regulated process".* |
 | AI model behaviour | Answers come from an outside or local model the operator chose; the node records which model answered ([AI transparency](../../ai-transparency.md)) | Not covered by the categories alone | [ORGANIZATION] *How your process treats model output that a person relies on.* |
