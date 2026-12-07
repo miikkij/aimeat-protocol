@@ -4,6 +4,8 @@
  * SPDX-License-Identifier: MIT
  * @description Time, tab-navigation, and number/byte format helpers. Extracted from landing-page.js to satisfy max-file-lines.
  * @version-history
+ *   v1.7.1 — 2026-12-07 — A link to one section of a page (`?tab=help#hp-handover`) scrolls to that
+ *     section once it is drawn: the browser's own scroll ran before the section existed.
  *   v1.7.0 — 2026-12-05 — startTabHistory and forgetOpenItem: a press on a menu item shows the page at
  *     its start, so the address names the page alone and the item a page remembered is forgotten.
  *   v1.6.0 — 2026-12-05 — gotoWorkspaceSpace: open a workspace on one of its spaces.
@@ -114,6 +116,29 @@ export function gotoOrganismsList() {
   openProfileTab('organisms');
 }
 
+/**
+ * Scroll to the element with this id when it appears and the page has settled: a section draws
+ * after its page has read its data, and the sections above it may still grow, so the page is
+ * watched (at most 20 s) and the scroll is made again while what is above keeps changing.
+ */
+function scrollToSectionWhenDrawn(id) {
+  let settle = null;
+  const look = () => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    clearTimeout(settle);
+    settle = setTimeout(() => el.scrollIntoView({ behavior: 'auto', block: 'start' }), 150);
+  };
+  const watch = new MutationObserver(look);
+  const stop = () => { watch.disconnect(); };
+  setTimeout(stop, 20000);
+  // A person who scrolls takes over: the page is no longer moved for them.
+  window.addEventListener('wheel', stop, { once: true, passive: true });
+  window.addEventListener('touchmove', stop, { once: true, passive: true });
+  watch.observe(document.body, { childList: true, subtree: true });
+  look();
+}
+
 /* Keep the URL + browser history in step with the open profile tab, so the browser
  * Back button moves between tabs (and Home) INSIDE the profile instead of leaving
  * /v1/profile entirely. Tab navigation is internal (no SPA route change), so without
@@ -142,6 +167,11 @@ export function syncTabHistory(tabId, replace) {
     if (arrived) replace = true;
     const qs = q.toString();
     const keepHash = arrived && /^#[a-z]+\/./i.test(window.location.hash) ? window.location.hash : '';
+    // A link to one section of the page (`#hp-handover`, a section's id): the page is scrolled to
+    // that section once it is drawn, which is after the tab has read its data. The browser's own
+    // scroll to the fragment ran while the section did not yet exist, and the page stayed at its top.
+    const section = arrived && /^#[a-z][a-z0-9-]*$/i.test(window.location.hash) ? window.location.hash.slice(1) : '';
+    if (section) scrollToSectionWhenDrawn(section);
     const path = (qs ? `/v1/profile?${qs}` : '/v1/profile') + keepHash;
     const state = { aimeatTab: tabId || null };
     if (replace) history.replaceState(state, '', path);
