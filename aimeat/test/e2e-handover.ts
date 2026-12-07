@@ -22,6 +22,8 @@
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=handover
  * @version-history
  *   v1.0.0 — 2026-12-06 — Initial (NextGen 2026-12, feature 18).
+ *   v1.1.0 — 2026-12-07 — Case 11b: a topic handed over to a place deleted since reads
+ *     `handed_over_removed`, not `found`, for alice and the operator; it read `found` before the fix.
  */
 import { BASE, assert, expectRefusal, finish, json, test } from './helpers/harness.js';
 import { registerOwner, setupOperator, type RegisteredOwner } from './helpers/owner-login.js';
@@ -197,6 +199,32 @@ await test('10. The operator\'s memory search shows no excerpt of a topic, and f
 await test('11. An owner who does not run the node is refused the operator\'s view', async () => {
   const r = await call('/v1/admin/handover', alice.token);
   assert(r.status === 403, `alice: ${r.status} ${short(r.body)}`);
+});
+
+await test('11b. A topic handed over to a place deleted since reads "handed over, since removed": nothing waits, only her line can go', async () => {
+  const temp = await call('/v1/organisms', alice.token, { body: { name: `Short-lived ${stamp}`, description: 'handover suite', type: 'project', join_policy: 'open' } });
+  assert(temp.status === 201, `alice's own place: ${temp.status} ${short(temp.body)}`);
+  const tempId = temp.body.data.organism.id as string;
+  await writeTopic(alice, 'runbook', topic('Night runbook', { markdown: `Restart order. ${DRAFT_WORD}`, place: tempId }));
+  const ho = await decide(alice, 'runbook', { decision: 'hand_over', organism_id: tempId, lang: 'en' });
+  assert(ho.status === 200 && ho.body.data.status === 'handed_over', `handed over: ${ho.status} ${short(ho.body)}`);
+  const gone = await call(`/v1/organisms/${tempId}`, alice.token, { method: 'DELETE' });
+  assert(gone.status === 200, `the place is deleted: ${gone.status} ${short(gone.body)}`);
+
+  const list = await call('/v1/handover', alice.token);
+  const tp = (list.body.data.topics as any[]).find(t => t.topic === 'runbook');
+  assert(tp && tp.status === 'handed_over_removed' && tp.markdown === null && tp.handed_over?.organism === tempId && tp.place?.id === tempId,
+    `the topic reads handed over, since removed (it read "found" before): ${short(tp)}`);
+  assert(list.body.data.counts.waiting === 1 && list.body.data.counts.handed_over === 1, `it neither waits nor counts as handed over: ${short(list.body.data.counts)}`);
+  expectRefusal(await decide(alice, 'runbook', { decision: 'keep' }), 409, 'ALREADY_HANDED_OVER');
+  expectRefusal(await decide(alice, 'runbook', { decision: 'hand_over', organism_id: orgId }), 409, 'ALREADY_HANDED_OVER');
+
+  const op = await call(`/v1/admin/handover?owner=${alice.name}`, operator.token);
+  const p = (op.body.data.people as any[])[0];
+  assert(p && p.waiting === 1 && p.handed_over === 1, `the operator counts it as neither: ${short(p)}`);
+
+  const del = await decide(alice, 'runbook', { decision: 'delete' });
+  assert(del.status === 200 && del.body.data.status === 'deleted', `her own line goes: ${short(del.body)}`);
 });
 
 await test('12. After alice\'s account is erased the document stays with the team, and her line says the account is gone', async () => {

@@ -24,10 +24,17 @@
  *
  *   A `handed_over` status in a person's record counts only when the organism's own state lists it:
  *   the record is the person's memory, which their AI writes, and the status alone proves nothing.
+ *   A record that says `handed_over`, names where it went and holds no draft, while the organism no
+ *   longer lists it (the organism or its handover state was deleted), reads `handed_over_removed`:
+ *   the text left the person at the handover and the team's copy is gone, so nothing waits. Counting
+ *   it as waiting asked the person for a draft they no longer had; a record written that way by hand
+ *   reaches nothing a delete of the record does not reach.
  * @structure TopicView · listOwnTopics · decideTopic · placeHandover · operatorHandover
  * @usage const out = await decideTopic(deps, { owner, ownerGhii, principal }, 'backups', { decision: 'hand_over', organismId, lang: 'fi' });
  * @version-history
  *   v1.0.0 — 2026-12-05 — Initial (NextGen 2026-12, feature 18: handing knowledge over to a team).
+ *   v1.1.0 — 2026-12-07 — `handed_over_removed`: a handed-over topic whose place or document was deleted
+ *     no longer reads as waiting ("no draft yet") to the person, the lead or the operator.
  */
 import type { MemoryRecord, OrganismRecord, Storage } from '../../storage/interface.js';
 import type { Locale } from '../../i18n.js';
@@ -43,12 +50,15 @@ import { ensureHandoverWorkspace, readPlaceState, recordPerson, writeHandedOverD
 /** The account a handover call acts for. */
 export interface HandoverCaller { owner: string; ownerGhii: string; principal: string }
 
+/** A topic's status as it is read: the stored status, or a handed-over topic the place no longer holds. */
+export type TopicViewStatus = TopicStatus | 'handed_over_removed';
+
 /** A topic as its own person reads it. */
 export interface TopicView {
   topic: string;
   title: string;
   summary: string;
-  status: TopicStatus;
+  status: TopicViewStatus;
   /** The organism the topic names, with its name when the person is a member of it. */
   place: { id: string; name: string } | null;
   /** The draft, as the team would read it. The person's own text; null once it was handed over. */
@@ -78,14 +88,17 @@ function confirmed(state: PlaceState, ghii: string, slug: string): boolean {
   return !!state.people.find(p => p.ghii === ghii)?.topics.some(t => t.topic === slug);
 }
 
-/** The status that counts: `handed_over` only when the organism's state says so. */
-async function countedStatus(storage: Storage, ghii: string, own: OwnTopic, states: Map<string, PlaceState>): Promise<TopicStatus> {
+/**
+ * The status that counts: `handed_over` only when the organism's state says so, and
+ * `handed_over_removed` when the record went there, kept no draft, and the organism no longer lists it.
+ */
+async function countedStatus(storage: Storage, ghii: string, own: OwnTopic, states: Map<string, PlaceState>): Promise<TopicViewStatus> {
   if (own.topic.status !== 'handed_over') return own.topic.status;
   const org = own.topic.handedOver?.organism;
   if (!org) return own.topic.markdown ? 'draft' : 'found';
   if (!states.has(org)) states.set(org, await readPlaceState(storage, org));
   if (confirmed(states.get(org)!, ghii, own.slug)) return 'handed_over';
-  return own.topic.markdown ? 'draft' : 'found';
+  return own.topic.markdown ? 'draft' : 'handed_over_removed';
 }
 
 /** The organisms this account is an active member of. */
@@ -123,13 +136,14 @@ export async function listOwnTopics(deps: HandoverDeps, caller: HandoverCaller):
   const topics: TopicView[] = [];
   for (const o of own) {
     const status = await countedStatus(storage, caller.ownerGhii, o, states);
-    const placeId = status === 'handed_over' ? o.topic.handedOver!.organism : o.topic.place;
+    const went = status === 'handed_over' || status === 'handed_over_removed';
+    const placeId = went ? o.topic.handedOver!.organism : o.topic.place;
     topics.push({
       topic: o.slug, title: o.topic.title, summary: o.topic.summary, status,
       place: placeId ? { id: placeId, name: nameOf.get(placeId) ?? o.topic.handedOver?.organismName ?? placeId } : null,
-      markdown: status === 'handed_over' ? null : o.topic.markdown,
+      markdown: went ? null : o.topic.markdown,
       interviewed_at: o.topic.interviewedAt, decided_at: o.topic.decidedAt,
-      handed_over: status === 'handed_over' ? o.topic.handedOver : null,
+      handed_over: went ? o.topic.handedOver : null,
       updated_at: String(o.record.updatedAt),
     });
   }
@@ -165,7 +179,7 @@ async function writeOwn(storage: Storage, own: OwnTopic, value: Record<string, u
  */
 export async function decideTopic(
   deps: HandoverDeps, caller: HandoverCaller, slug: string, input: DecideInput,
-): Promise<{ topic: string; decision: DecideInput['decision']; status: TopicStatus | 'deleted'; handed_over?: HandedOverRef }> {
+): Promise<{ topic: string; decision: DecideInput['decision']; status: TopicViewStatus | 'deleted'; handed_over?: HandedOverRef }> {
   const { storage } = deps;
   if (!topicSlugOf(topicKey(slug))) throw new HandoverError(400, 'INVALID_INPUT', 'A topic is named with lower-case letters, digits and hyphens, at most 64 characters.');
   const record = await storage.getMemory(caller.ownerGhii, topicKey(slug));
@@ -186,6 +200,9 @@ export async function decideTopic(
   const status = await countedStatus(storage, caller.ownerGhii, own, new Map());
   if (status === 'handed_over') {
     throw new HandoverError(409, 'ALREADY_HANDED_OVER', `"${topic.title}" was handed over already. It is the team's document now; you can delete your own line about it.`);
+  }
+  if (status === 'handed_over_removed') {
+    throw new HandoverError(409, 'ALREADY_HANDED_OVER', `"${topic.title}" was handed over to ${topic.handedOver?.organismName ?? 'a shared place'}, which no longer holds it, and its draft left your memory then. You can delete your own line about it.`);
   }
 
   if (input.decision === 'keep') {

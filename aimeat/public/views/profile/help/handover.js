@@ -18,6 +18,8 @@
  * @usage <${Handover} num=${numOf['hp-handover']} showToast=${showToast} />
  * @version-history
  *   v1.0.0 — 2026-12-05 — Initial (NextGen 2026-12, feature 18: handing knowledge over to a team).
+ *   v1.1.0 — 2026-12-07 — A topic handed over to a place or document deleted since reads "Handed over,
+ *     since removed" with its own line, panel and delete question, instead of "No draft yet".
  */
 import { h } from 'preact';
 import { useState, useEffect, useCallback } from 'preact/hooks';
@@ -38,13 +40,18 @@ import { useConfirm } from '/components/Modal.js';
 
 const html = htm.bind(h);
 const x = (key, vars) => t(`handover.page.${key}`, vars);
-const TONE = { draft: 'attention', found: 'off', handed_over: 'fine', kept: 'off' };
+const TONE = { draft: 'attention', found: 'off', handed_over: 'fine', handed_over_removed: 'off', kept: 'off' };
 const waits = (topic) => topic.status === 'draft' || topic.status === 'found';
+/** Handed over, whether or not the team's copy still exists: only the person's own line is left to decide on. */
+const wentAway = (topic) => topic.status === 'handed_over' || topic.status === 'handed_over_removed';
 
 /** The one grey line under a topic's name: where it stands, in a sentence. */
 function lineOf(topic) {
   if (topic.status === 'handed_over') {
     return x('lineHandedOver', { day: handoverDay(topic.handed_over?.at), ws: topic.handed_over?.wsName || '', place: topic.handed_over?.organismName || '' });
+  }
+  if (topic.status === 'handed_over_removed') {
+    return x('lineHandedOverRemoved', { day: handoverDay(topic.handed_over?.at), place: topic.handed_over?.organismName || '' });
   }
   if (topic.status === 'kept') return x('lineKept');
   if (topic.status === 'found') return x('lineFound');
@@ -59,6 +66,9 @@ function TopicPanel({ topic, places, place, onPlace }) {
       <${Note} kind="hint">${x('panelHandedOver', { place: ho.organismName || '', ws: ho.wsName || '' })}<//>
       <${Action} small soft href=${`/v1/profile?tab=organisms&org=${encodeURIComponent(ho.organism || '')}&ws=${encodeURIComponent(ho.ws || '')}`}>${x('openWorkspace')}<//>
     <//>`;
+  }
+  if (topic.status === 'handed_over_removed') {
+    return html`<${Note} kind="hint">${x('panelHandedOverRemoved', { place: topic.handed_over?.organismName || '', day: handoverDay(topic.handed_over?.at) })}<//>`;
   }
   if (!topic.markdown) return html`<${Note} kind="hint">${x('panelNoDraft', { title: topic.title })}<//>`;
   return html`<${Stack} gap="medium">
@@ -94,7 +104,7 @@ export function Handover({ num, showToast }) {
   const topics = state?.topics ?? [];
   const places = state?.places ?? [];
   // What waits for the person first, then what they kept, then what the team has.
-  const rank = { draft: 0, found: 1, kept: 2, handed_over: 3 };
+  const rank = { draft: 0, found: 1, kept: 2, handed_over: 3, handed_over_removed: 4 };
   const rows = topics.map((tp, i) => [tp, i]).sort((a, b) => (rank[a[0].status] - rank[b[0].status]) || (a[1] - b[1])).map(([tp]) => tp);
   // Until the person opens or closes a row themselves, the first draft that waits is open.
   const opened = open === undefined ? (rows.find((tp) => tp.status === 'draft')?.topic ?? null) : open;
@@ -120,11 +130,13 @@ export function Handover({ num, showToast }) {
       { title: x('askHandOverTitle'), confirmLabel: x('handOver') });
   };
   const askDelete = (tp) => confirm(
-    tp.status === 'handed_over' ? x('askDeleteOwnLine', { title: tp.title }) : x('askDelete', { title: tp.title }),
+    tp.status === 'handed_over' ? x('askDeleteOwnLine', { title: tp.title })
+      : tp.status === 'handed_over_removed' ? x('askDeleteRemovedLine', { title: tp.title })
+        : x('askDelete', { title: tp.title }),
     () => decide(tp, 'delete', x('doneDelete')), { title: x('askDeleteTitle'), confirmLabel: x('delete'), danger: true });
 
   const doorsOf = (tp) => {
-    if (tp.status === 'handed_over') return html`<${Action} small tone="danger" disabled=${busy} onClick=${() => askDelete(tp)}>${x('deleteOwnLine')}<//>`;
+    if (wentAway(tp)) return html`<${Action} small tone="danger" disabled=${busy} onClick=${() => askDelete(tp)}>${x('deleteOwnLine')}<//>`;
     return html`
       ${tp.markdown ? html`<${Loud} control disabled=${busy || !places.length} onClick=${() => askHandOver(tp)}>${x('handOver')}<//>` : null}
       ${tp.status !== 'kept' ? html`<${Action} disabled=${busy} onClick=${() => decide(tp, 'keep', x('doneKeep'))}>${x('keep')}<//>` : null}

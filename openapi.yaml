@@ -12516,7 +12516,8 @@ paths:
         person's own account (the built-in skill aimeat-handover). This read answers every topic,
         newest change first, with its status (`found`: named, no draft yet; `draft`: waits for the
         person's decision; `kept`; `handed_over`, which counts only when the organism's own record
-        lists it), the place it names, the draft (null once handed over) and where it went;
+        lists it; `handed_over_removed`, handed over with no draft left while the organism or its
+        record of the handover was deleted since, which waits for nothing but may be deleted), the place it names, the draft (null once handed over) and where it went;
         `places`, the shared places the person is an active member of; and `counts`. The account
         holder signed in themselves only: an agent, an app, an ecosystem app and an operator acting
         for somebody answer 403 ACCESS_DENIED, and a caller signed in as nobody 401. The person's AI
@@ -12546,7 +12547,7 @@ paths:
                                 topic: { type: string, pattern: '^[a-z0-9][a-z0-9-]{0,63}$' }
                                 title: { type: string }
                                 summary: { type: string }
-                                status: { type: string, enum: [found, draft, kept, handed_over] }
+                                status: { type: string, enum: [found, draft, kept, handed_over, handed_over_removed] }
                                 place:
                                   type: object
                                   nullable: true
