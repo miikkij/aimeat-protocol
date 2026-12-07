@@ -15,6 +15,8 @@
  * @structure MandatesLine({ agent, showToast })
  * @usage html`<${MandatesLine} agent=${agent} showToast=${showToast} />`
  * @version-history
+ *   v1.0.1 -- 2026-12-07 -- The line is named part "mandates", so the Agents page scrolls to it when
+ *     the address asked for it.
  *   v1.0.0 -- 2026-12-05 -- Initial (NextGen 2026-12, feature 4; board O06-Agentit).
  */
 import { h } from 'preact';
@@ -255,7 +257,7 @@ export function MandatesLine({ agent, showToast }) {
   const sorted = [...mine].sort((a, b) => (order[a.state] ?? 9) - (order[b.state] ?? 9));
 
   return html`
-    <${CardLine} label=${html`<${HelpLabel} term="agent.mandate" label=${m('label')}>${m('label')}<//>`} below=${open && html`
+    <${CardLine} part="mandates" label=${html`<${HelpLabel} term="agent.mandate" label=${m('label')}>${m('label')}<//>`} below=${open && html`
       <${Stack} gap="section">
         ${sorted.length ? html`
           <${Stack} gap="medium">

@@ -7,6 +7,9 @@
  *   the agents as a table that opens into a card), the ink rail, the device-auth approvals, the
  *   scope modal.
  * @version-history
+ *   v4.31.1 -- 2026-12-07 -- An agent opened from an address (?agent=, with section=mandates) is
+ *     scrolled to when its card is drawn, after the list loads, and to its open Mandates part: the
+ *     fixed half-second wait ran before a long list had loaded, and the card opened out of sight.
  *   v4.31.0 -- 2026-12-02 -- The list no longer switches itself to grouping by tag when an agent has a
  *     tag, and that grouping is gone (groups-render.js v2.21.0): an agent stood once per tag.
  *   v4.30.2 -- 2026-11-28 -- The pasted connect prompt's copy reads common.copyForAi as well.
@@ -269,6 +272,10 @@ export default function AgentsTab({ session, showToast, onStats }) {
   });
   const [deepLink, setDeepLink] = useState(null);
   const deepLinkNonce = useRef(0);
+  /** The agent a deep link opened, to scroll to once its card is drawn. */
+  const scrollToAgent = useRef(null);
+  // The card part the address asked for (`section`), read at first render like `agent`.
+  const [urlSection] = useState(() => new URLSearchParams(window.location.search).get('section'));
   // Per-agent unseen-change counts { name: { tasks, messages, memory } } driving
   // the collapsed mini-badge + per-tab number badges. Computed in loadData()
   // from the localStorage "last seen per tab" baseline (see loadSeen + loadData badge logic).
@@ -485,13 +492,40 @@ export default function AgentsTab({ session, showToast, onStats }) {
       if (!name) return;
       sessionStorage.removeItem('aimeat.agents.open');
       setExpandedAgent(name);
-      setTimeout(() => {
-        document.querySelector(`[data-agent-name="${name}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      }, 500);
+      // Scrolled to once the list is loaded and the card is drawn (the effect below): a long list
+      // loads after any fixed wait, and the card then opened out of sight.
+      scrollToAgent.current = name;
     // eslint-disable-next-line aimeat/no-silent-catch -- noop
     } catch { /* noop */ }
     // urlAgent is captured once at first render and never changes; the empty-deps intent is
     // "on mount", and re-running this would re-expand an agent the person had since collapsed.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // The agent an address or the home card asked for is scrolled into view when its card exists,
+  // which is after the list has loaded; its open Mandates part, when the address asked for it.
+  // The card and its part draw after their own reads, so the page watches for them (at most 20 s)
+  // instead of guessing a wait: the card first, then the part the address named.
+  useEffect(() => {
+    const name = scrollToAgent.current;
+    if (!name) return undefined;
+    scrollToAgent.current = null;
+    let scrolledToCard = false;
+    const look = () => {
+      const card = document.querySelector(`[data-agent-name="${CSS.escape(name)}"]`);
+      if (!card) return false;
+      const part = urlSection ? card.querySelector(`[data-part="${CSS.escape(urlSection)}"]`) : null;
+      if (part) { part.scrollIntoView({ behavior: 'smooth', block: 'start' }); return true; }
+      if (!scrolledToCard) { card.scrollIntoView({ behavior: 'smooth', block: 'start' }); scrolledToCard = true; }
+      return !urlSection;
+    };
+    if (look()) return undefined;
+    const watch = new MutationObserver(() => { if (look()) stop(); });
+    const timer = setTimeout(() => stop(), 20000);
+    function stop() { watch.disconnect(); clearTimeout(timer); }
+    watch.observe(document.body, { childList: true, subtree: true });
+    return stop;
+    // Runs once, from the deep link captured at first render (the effect above).
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 

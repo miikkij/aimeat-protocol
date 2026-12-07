@@ -20,7 +20,8 @@
  *   `side` the column at the right. `onClose` omitted: the headline closes nothing (a card that is the
  *   whole window).
  *   CardLine({ label, children, below }): one line in the card between two hairlines: a row label, the
- *   words and their way to change them, and `below` (a control that opens under the line).
+ *   words and their way to change them, and `below` (a control that opens under the line); `part`
+ *   names the line (data-part) for a page that scrolls to it from an address.
  *   TabGroups({ groups, value, onSelect }): the card's tabs in labelled groups; a group is
  *   { key, label, items: [{ value, label, dot }] }, `dot` a mark that something unseen waits there
  *   ('new', or 'failed' in the danger colour). Groups with no items are left out. The arrow keys move
@@ -34,6 +35,7 @@
  *          <${CardPanel}>${content}<//>
  *        <//>`
  * @version-history
+ *   v1.1.2 — 2026-12-07 — CardLine takes `part`, drawn as data-part, so a page scrolls to one line.
  *   v1.1.1 — 2026-11-27 — The open card's caret is the drawn Chevron (small, down: the card is open) instead of ▼.
  *   v1.1.0 — 2026-10-19 — The card has a heavy line down its left edge, so a person sees where the
  *     opened thing ends; a tab group's name is the thin dark band of the section title (Jouni, 2026-10-19).
@@ -68,9 +70,9 @@ export function OpenCard({ title, onClose, id, marks, more, side, children }) {
     </div>`;
 }
 
-export function CardLine({ label, below, children }) {
+export function CardLine({ label, below, children, part }) {
   return html`
-    <div class="poster-row open-card-line">
+    <div class="poster-row open-card-line" data-part=${part || undefined}>
       ${label ? html`<span class="poster-label">${label}</span>` : null}
       ${children}
       ${below ? html`<div class="open-card-line-below">${below}</div>` : null}
