@@ -14,6 +14,7 @@
  * @structure registerAgentFaceRoutes(router, config, storage)
  * @usage registerAgentFaceRoutes(router, config, storage);
  * @version-history
+ *   v1.0.1 — 2026-12-07 — The refusal says "description for AIs", not the project's own name.
  *   v1.0.0 — 2026-12-03 — Initial.
  */
 import type { Router } from 'express';
@@ -44,7 +45,7 @@ export function registerAgentFaceRoutes(router: Router, config: AimeatConfig, st
         const owner = String(req.params.owner ?? '');
         const ownerName = String(auth.owner ?? '');
         if (owner !== 'me' && !isSameAccount(owner, ownerName)) {
-            res.status(403).json(error(config.nodeId, 'FORBIDDEN', 'You write the agent face of your own apps only: name `me` or your own account as the owner.'));
+            res.status(403).json(error(config.nodeId, 'FORBIDDEN', 'You write the description for AIs of your own apps only: name `me` or your own account as the owner.'));
             return;
         }
         const body = (req.body ?? {}) as Record<string, unknown>;

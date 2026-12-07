@@ -40,6 +40,7 @@
  *   import { composePackageFromApps } from './package-compose.js';
  *   const out = await composePackageFromApps({ storage, config }, caller, { name, apps });
  * @version-history
+ *   v1.8.3 — 2026-12-07 — The note names the apps' descriptions for AIs, not the project's own name.
  *   v1.8.2 — 2026-11-21 — A shipped cortex is known by the `system@` prefix (utils/node-seed-lock.ts):
  *     one stored under an earlier node id travelled in the package and was named as another account's.
  *   v1.8.1 — 2026-11-20 — The data-map id comes from services/app/app-ref.ts (appDataMapId) instead
@@ -421,7 +422,7 @@ export async function planComposeFromApps(
         notes.push(`These bound skills could not be read back and stay behind: ${unreadableSkills.join(', ')}`);
     }
     // Said out loud because the omission is otherwise found by the installer, not by the author.
-    notes.push('Screenshots, app tools, agent faces, data maps and saved layouts stay behind: '
+    notes.push('Screenshots, app tools, the apps\' descriptions for AIs, data maps and saved layouts stay behind: '
         + 'each is addressed by a filename that only exists once the package is installed.');
 
     return { ok: true, components, appComponents, apps, expects, notes };

@@ -70,7 +70,7 @@ describe('face_set writes the face the address serves', () => {
     expect(await loadPublicAgentFace(s, NODE, 'alice', 'club.html', config)).toBe('# New\n\nWhat face_set wrote.');
     // Nothing lands in the agent's own namespace.
     expect(await s.getMemory(AGENT, KEY)).toBeNull();
-    expect(faceSetAnswer(out).note).toMatch(/An AI that opens the app's address now reads this face/);
+    expect(faceSetAnswer(out).note).toMatch(/An AI that opens the app's address now reads this description/);
   });
 
   it('an agent copy an earlier face_set left stays behind the owner record written now', async () => {

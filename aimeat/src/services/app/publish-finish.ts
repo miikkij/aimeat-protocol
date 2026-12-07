@@ -22,6 +22,7 @@
  *   ATELIER_SCREENSHOT_SIZES · OWED_BY_LEVEL · faceAndSkillNotOwed(level, noAiPath)
  * @usage `open the app at ${ATELIER_SIZE_MATRIX} in both themes` · `the four things it owes, by level: ${OWED_BY_LEVEL}`
  * @version-history
+ *   v1.0.1 — 2026-12-07 — The level lines say "the app's description for AIs", not the project's own name.
  *   v1.0.0 — 2026-11-25 — Initial (wish-agentti-saa-nykyiset-aimeat-ohjeet-ja-tekee-sovitun-ty-n-lop, items 4 and 5).
  */
 
@@ -57,7 +58,7 @@ export const ATELIER_SCREENSHOT_SIZES = inWords(ATELIER_SIZES.slice(0, 2).map(la
  * enforces from an app's second version, in words.
  */
 export const OWED_BY_LEVEL = 'the design spec always; the data map when the app keeps data (it declares no '
-  + '`aimeat-scopes`, or one that writes); the bound skill and the agent face on every level but a quick '
+  + '`aimeat-scopes`, or one that writes); the bound skill and the app\'s description for AIs on every level but a quick '
   + 'prototype (`proto`) and a presentation (`<meta name="aimeat-ai-path" content="none">`)';
 
 /**
@@ -65,7 +66,7 @@ export const OWED_BY_LEVEL = 'the design spec always; the data map when the app 
  * owed-gate.ts: a quick prototype, or a page that declares it is a presentation.
  */
 export function faceAndSkillNotOwed(level: string | undefined, noAiPath: boolean): string | undefined {
-  if (level === 'proto') return 'a quick prototype (`proto`) owes no bound skill and no agent face';
-  if (noAiPath) return 'a presentation (`aimeat-ai-path` none) owes no bound skill and no agent face';
+  if (level === 'proto') return 'a quick prototype (`proto`) owes no bound skill and no description for AIs';
+  if (noAiPath) return 'a presentation (`aimeat-ai-path` none) owes no bound skill and no description for AIs';
   return undefined;
 }

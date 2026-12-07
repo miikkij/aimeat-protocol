@@ -20,6 +20,8 @@
  * @structure OwedFacts · owedMissing(storage, config, facts) · owedRefusal(missing)
  * @usage const missing = await owedMissing(storage, config, facts); if (missing.length && config.appOwedOnPublish === 'refuse') return { refusal: owedRefusal(missing, ...) };
  * @version-history
+ *   v1.3.1 — 2026-12-07 — The refusal says "the app's description for AIs" without the project's own
+ *     name for it; `details.missing` keeps the code `agent_face`.
  *   v1.3.0 — 2026-12-07 — The agent face counts at the signed-in level on a closed node, where every
  *     public write is stored at that level: the check could never be met there, and every update of
  *     an app with an AI part was refused. The refusal names each item in plain words.
@@ -98,7 +100,7 @@ const ITEM_LABEL: Record<OwedItem['item'], string> = {
   design_spec: 'the design spec (what the app is for and what was decided)',
   data_map: 'the data map (where the app keeps its data and who reads it)',
   bound_skill: 'the app\'s skill (how a person\'s own AI uses the app)',
-  agent_face: 'the app\'s description for AIs (agent face)',
+  agent_face: 'the app\'s description for AIs',
   roadmap: 'a line on what this update changes',
 };
 

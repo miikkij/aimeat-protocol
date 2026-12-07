@@ -91,7 +91,8 @@ describe('a closed node serves the app face and tools stored at the signed-in le
 
   it('the refusal names the face in plain words and keeps the item code', () => {
     const r = owedRefusal([{ item: 'agent_face', how: 'write it' }], 'alice/club.html');
-    expect(r.message).toMatch(/description for AIs \(agent face\)/);
+    expect(r.message).toMatch(/the app's description for AIs:/);
+    expect(r.message).not.toMatch(/agent face/i);
     expect(r.details.missing).toEqual(['agent_face']);
   });
 

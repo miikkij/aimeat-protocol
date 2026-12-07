@@ -10,6 +10,7 @@
  * @structure SDK_PACKS: LibraryPack[]
  * @usage Imported by ../library-packs.ts (registry assembly). Do not import directly.
  * @version-history
+ *   2026-12-07 — aimeat-agentface is titled "Description for AIs" in the library list, not the project's own name.
  *   2026-12-02 — aimeat-voice's aiDoc: an OpenRouter speech model OpenRouter lists with no voices is
  *     asked with none instead of NO_TTS_VOICE (services/ai/voice-audio.ts speechTakesNoVoice).
  *   2026-11-27 — aimeat-iam 1.5.0: membership (status, buy, finish, cancel, joinUrl) and the JoinPanel's
@@ -729,8 +730,8 @@ export const SDK_PACKS: LibraryPack[] = [
     id: 'aimeat-agentface',
     kind: 'sdk',
     category: 'core',
-    title: 'Agent face',
-    description: "Agent Face: publish this app's markdown read-surface for agents (served on the app URL for Accept: text/markdown with a node-generated affordances footer) in one call — AIMEATAgentFace.publish(markdown) or publish({ title, sections }). Writes the public apps.{filename}.agentface record as the signed-in app owner; pass { app: \"file.html\" } on subdomain origins. Also home of copyText(text): the shared clipboard implementation for Copy-prompt buttons (async API + hidden-textarea fallback, no visible selection) — use it instead of writing your own.",
+    title: 'Description for AIs',
+    description: "The app's description for AIs: publish this app's markdown read-surface for agents (served on the app URL for Accept: text/markdown with a node-generated affordances footer) in one call — AIMEATAgentFace.publish(markdown) or publish({ title, sections }). Writes the public apps.{filename}.agentface record as the signed-in app owner; pass { app: \"file.html\" } on subdomain origins. Also home of copyText(text): the shared clipboard implementation for Copy-prompt buttons (async API + hidden-textarea fallback, no visible selection) — use it instead of writing your own.",
     url: '/v1/libs/aimeat-agentface.js',
     include: ['<script src="{{BASE_URL}}/v1/libs/aimeat-agentface.js"></script>'],
     requires: ['aimeat-auth'],
@@ -748,7 +749,7 @@ export const SDK_PACKS: LibraryPack[] = [
     // Listed in both build specifications since 2026-11-08: the publish answer owes an agent face
     // through this library, and the Atelier list says an address not in it does not exist.
     promptGroup: 'core',
-    promptLine: "- aimeat-agentface.js — the app's agent face, owed by every app after its publish: `AIMEATAgentFace.publish({ title, sections }, { app: 'my-app.html' })` writes the public markdown agents read. Public data only: an app whose data is private describes what it does, never its records. Also `copyText(text)` for Copy buttons. Requires aimeat-auth.",
+    promptLine: "- aimeat-agentface.js — the app's description for AIs, owed by every app after its publish: `AIMEATAgentFace.publish({ title, sections }, { app: 'my-app.html' })` writes the public markdown agents read. Public data only: an app whose data is private describes what it does, never its records. Also `copyText(text)` for Copy buttons. Requires aimeat-auth.",
   },
   {
     id: 'aimeat-webmcp',

@@ -14,6 +14,7 @@
  *   prototype for neither a skill nor a face.
  * @usage cd aimeat && pnpm exec vitest run test/unit/publish-finish.test.ts
  * @version-history
+ *   v1.0.1 — 2026-12-07 — The publish answer's line reads "No description for AIs yet".
  *   v1.0.0 — 2026-11-25 — Initial (wish-agentti-saa-nykyiset-aimeat-ohjeet-ja-tekee-sovitun-ty-n-lop, items 4 and 5).
  */
 import { describe, it, expect, beforeEach } from 'vitest';
@@ -97,7 +98,7 @@ describe('the four owed items, by level', () => {
 
   it('the publish answer asks every other app for both', async () => {
     const steps = await buildPublishNextSteps(storage, config, 'alice', 'shop.html', undefined, 'atelier', undefined, page('plain'), docs);
-    expect(String(steps?.agent_face)).toMatch(/^No agent face yet/);
+    expect(String(steps?.agent_face)).toMatch(/^No description for AIs yet/);
     expect(String(steps?.bound_skill)).toMatch(/^No skill bound yet/);
   });
 });

@@ -51,6 +51,7 @@
  *   StrayAgentFaceGroup · strayAgentFaces() · reportStrayAgentFacesOnce() · deleteStrayAgentFaceCopies()
  * @usage await reportStrayAgentFacesOnce(storage, config);   // server-bootstrap/once-only-keep-steps.ts
  * @version-history
+ *   v1.0.1 -- 2026-12-07 -- The incident's texts say "description for AIs", not the project's own name.
  *   v1.0.0 -- 2026-11-26 -- Initial (owner ruling 2026-11-26: the node finds the copies, the operator
  *     decides their removal on the Security page).
  */
@@ -162,7 +163,7 @@ export async function strayAgentFaces(
 function entryOf(g: StrayAgentFaceGroup): IncidentEntry {
   return {
     id: `${ENTRY_PREFIX}${g.filename}`, kind: ENTRY_KIND, where: g.key,
-    what: `${g.copies} public ${g.copies === 1 ? 'copy' : 'copies'} of the agent face of ${g.apps.join(' and ')} in the memory of accounts that do not own the app`,
+    what: `${g.copies} public ${g.copies === 1 ? 'copy' : 'copies'} of the description for AIs of ${g.apps.join(' and ')} in the memory of accounts that do not own the app`,
     params: { app: g.apps.join(', '), copies: g.copies },
     action: 'delete', status: 'open',
   };
@@ -196,20 +197,20 @@ export async function reportStrayAgentFacesOnce(
         actorGhii: `system@${config.nodeId}`,
         actorName: 'node',
         source: 'boot',
-        detail: `${copies} public ${copies === 1 ? 'copy' : 'copies'} of the agent face (an app's public description for AI agents) of ${found.length} app(s) `
+        detail: `${copies} public ${copies === 1 ? 'copy' : 'copies'} of the description for AIs (the short public text an app keeps about itself for AI agents) of ${found.length} app(s) `
           + `are in the memory of accounts that do not own the app: ${found.map(detailLine).join('; ')}. `
-          + 'Until 2026-11-26 the aimeat-agentface library wrote the face as whoever was signed in, so an app that publishes its face at sign-in '
-          + 'left a copy with each signed-in visitor. Nothing reads these copies: the server serves the face from the app owner\'s record. '
-          + 'Each copy is public, shows that the account opened the app, and carries what the app put into its face. Nothing here was changed. '
+          + 'Until 2026-11-26 the aimeat-agentface library wrote the description as whoever was signed in, so an app that publishes it at sign-in '
+          + 'left a copy with each signed-in visitor. Nothing reads these copies: the server serves the description from the app owner\'s record. '
+          + 'Each copy is public, shows that the account opened the app, and carries what the app put into its description. Nothing here was changed. '
           + 'Decide each app on the Security page, with POST /v1/admin/security/incidents/{id}/resolve '
           + '{ "name": "<entry id>", "resolution": "delete" | "keep" } or with the MCP tool aimeat_admin_incident_resolve. '
-          + '"delete" moves every copy that is still stray when you decide to its account\'s bin, and never touches the owner\'s own face. '
+          + '"delete" moves every copy that is still stray when you decide to its account\'s bin, and never touches the owner\'s own description. '
           + 'The incident resolves with the last entry.',
         entries: found.map(entryOf),
       });
     }
     await claim.finish({ at: new Date().toISOString(), apps: found.map(g => ({ filename: g.filename, copies: g.copies })) });
-    if (found.length) logger.warn(`${found.length} app(s) have copies of their agent face in visitors' memory; see the Security page`);
+    if (found.length) logger.warn(`${found.length} app(s) have copies of their description for AIs in visitors' memory; see the Security page`);
     return found;
   } catch (err) {
     await claim.release();

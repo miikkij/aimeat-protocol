@@ -19,7 +19,7 @@
  * @usage import { buildPublishNextSteps } from './publish-next-steps.js';
  * @version-history
  *   v1.15.1 — 2026-12-07 — The face and the tool manifest are found at the signed-in level on a closed
- *     node, and the agent face line says what the face is.
+ *     node, and the `agent_face` line calls it the app's description for AIs.
  *   v1.15.0 — 2026-12-04 — `cultivar`: the parts the app holds a copy of and where each stands. A
  *     copy that differs from the version it took and gives no reason is a note here, never a
  *     refusal; so are a newer version that is offered and a large part that left with this version
@@ -275,10 +275,10 @@ export async function buildPublishNextSteps(
       // Owed by level, as owed-gate.ts refuses (publish-finish.ts): a quick prototype and a
       // presentation owe neither, and the answer says so rather than asking for them.
       agent_face: faceRec
-        ? `This app has an agent face, its description for an AI that opens the app (${agentFaceKey(filename)}). Update it on the SAME writes that update the visible view, or agents and humans see different states.`
+        ? `This app has its description for AIs, which an AI that opens the app reads (${agentFaceKey(filename)}). Update it on the SAME writes that update the visible view, or agents and humans see different states.`
         : notOwed
           ? `Not owed: ${notOwed}. Raising the level makes both owed.`
-          : `No agent face yet: the app's description for an AI that opens its address, which no person sees. Write one with aimeat_app_manage { action: "face_set", filename: "${filename}", markdown }, or from the app with /v1/libs/aimeat-agentface.js — AIMEATAgentFace.publish({ title, sections }, { app: "${filename}" }) — so an agent can read this app's state as markdown instead of scraping the DOM. One PUBLIC memory record: ${agentFaceKey(filename)}, so an app whose data is private describes what it does and never its records.`,
+          : `No description for AIs yet: the short text an AI that opens the app's address reads, which no person sees. Write one with aimeat_app_manage { action: "face_set", filename: "${filename}", markdown }, or from the app with /v1/libs/aimeat-agentface.js — AIMEATAgentFace.publish({ title, sections }, { app: "${filename}" }) — so an agent can read this app's state as markdown instead of scraping the DOM. One PUBLIC memory record: ${agentFaceKey(filename)}, so an app whose data is private describes what it does and never its records.`,
       ...(skillIssues.length ? { bound_skill_issues: skillIssues } : {}),
       bound_skill: boundSkills.length > 0
         ? skillIssues.length

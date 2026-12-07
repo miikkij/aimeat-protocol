@@ -22,6 +22,7 @@
  *   problem the dry run would list, before anything is written.
  * @structure ComposeSetInput · ComposeSetResult · composeSet(deps, caller, input)
  * @version-history
+ *   v1.2.2 — 2026-12-07 — The note names the apps' "descriptions for AIs", not the project's own name.
  *   v1.2.1 — 2026-11-20 — The app name comes from services/app/app-ref.ts (appDisplayName) instead
  *     of a regex of this file's own; no change in behaviour.
  *   v1.2.0 — 2026-10-17 — The visibility check is package-create.ts packageVisibilityRefusal: members and
@@ -117,7 +118,7 @@ function canonical(v: unknown): string {
     return JSON.stringify(v);
 }
 
-const NOT_CARRIED = ['screenshots', 'app tools', 'agent faces', 'data maps', 'saved layouts'];
+const NOT_CARRIED = ['screenshots', 'app tools', 'descriptions for AIs', 'data maps', 'saved layouts'];
 
 /** Compose a set, or with `dryRun` say what it would be. Authorisation happened before this call. */
 export async function composeSet(deps: PackageComposeDeps, caller: PackageComposeCaller, input: ComposeSetInput): Promise<ComposeSetResult> {

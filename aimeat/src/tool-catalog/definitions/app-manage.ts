@@ -21,6 +21,7 @@
  *   const checked = checkAppManageInput(input);
  *   if (!checked.ok) return toolError('INVALID_INPUT', checked.message);
  * @version-history
+ *   2026-12-07 — face_set's summary calls it the app's description for AIs and tells the AI to say so to the person.
  *   2026-12-03 — face_set writes the face in the app owner's own memory, and its answer names the
  *     record the address serves (services/app/agent-face-write.ts).
  *   2026-12-03 — filename and name state the new-app name rule for structure_set (services/app/new-app-name.ts).
@@ -219,7 +220,7 @@ export const APP_MANAGE_FIELDS: Record<string, ToolInputField> = {
     status: { type: 'string', enum: ['open', 'paid', 'refunded'], description: 'For purchases: only the purchases in this state. Omit for all.' },
     // design spec (routes/apps/design-spec.ts)
     confirm: { type: 'boolean', description: 'For spec_set, in place of markdown: true says the design spec that is there still describes the app, and marks it current for the app\'s version without sending the text again. Use it after a publish that changed nothing the spec says.' },
-    markdown: { type: 'string', description: 'For spec_set: the WHOLE design spec as one markdown document, at most 64 KB. It replaces what is there. When nothing in it changed, send confirm: true instead of the text. For face_set: the whole agent face as one markdown document, at most 256 KB; it replaces the face there.' },
+    markdown: { type: 'string', description: 'For spec_set: the WHOLE design spec as one markdown document, at most 64 KB. It replaces what is there. When nothing in it changed, send confirm: true instead of the text. For face_set: the app\'s whole description for AIs as one markdown document, at most 256 KB; it replaces the description there.' },
     words: { type: 'array', description: 'For scope_allowance_remove: the scopes to take away from what the app kept when this server moved to 4.0, e.g. ["ext:invoke"]. Read them first with scope_allowance.', zod: z.array(z.string().max(INPUT_LIMITS.id)) },
     still_hold: {
         type: 'array',
@@ -415,7 +416,7 @@ export const APP_MANAGE_ACTIONS: Record<string, AppManageAction> = {
     // The agent face (services/app/agent-face-write.ts): one of the four owed items, and the one the
     // appdev surface had no tool for.
     face_set: { fields: F(['filename', 'markdown'], []), provenance: true, scope: 'memory:write',
-        summary: 'write the app\'s agent face, one of the four things an app owes: the markdown an AI reads at the app\'s address instead of the page. It replaces the face there. It is one PUBLIC record (apps.<filename>.agentface) in the app owner\'s own memory, also when an agent writes it, so it says what the app does, its views and how to act on it, never a person\'s records. The answer\'s `served` names the record the address serves after the write. The app\'s own code may also keep it current with AIMEATAgentFace.publish, which writes the same record' },
+        summary: 'write the app\'s description for AIs (call it that to the person, never "agent face"), one of the four things an app owes: the markdown an AI reads at the app\'s address instead of the page. It replaces the description there. It is one PUBLIC record (apps.<filename>.agentface) in the app owner\'s own memory, also when an agent writes it, so it says what the app does, its views and how to act on it, never a person\'s records. The answer\'s `served` names the record the address serves after the write. The app\'s own code may also keep it current with AIMEATAgentFace.publish, which writes the same record' },
     config_get: { fields: F(['filename'], ['owner']), scope: null,
         summary: 'the config the app declares it needs: each field, its value (defaults filled in) and which required ones are still empty' },
     config_set: { fields: F(['filename', 'values'], []), scope: 'app:write',

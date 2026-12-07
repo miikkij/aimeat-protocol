@@ -28,6 +28,8 @@
  *   faceSetAnswer(out), the answer every door gives
  * @usage const out = await writeAgentFace({ storage, config }, caller().principalView, owner, name, markdown, { declared, declaredId }, 'mcp.app_manage.face_set');
  * @version-history
+ *   v2.0.2 — 2026-12-07 — The answers call it the app's description for AIs: "agent face" is this
+ *     project's own name, and a person who met it in a refusal did not know what it meant.
  *   v2.0.1 — 2026-12-07 — `served` reads the signed-in copy on a closed node, where a public write is
  *     stored at that level; the answer said no face was served when the address served this one.
  *   v2.0.0 — 2026-12-03 — The face is written in the app owner's namespace, never the caller's, and
@@ -65,18 +67,18 @@ export async function writeAgentFace(
   // An ecosystem app writes into its own namespace and never the owner's (utils/gaii.ts), and a
   // session minted for another node's principal is not the owner's either.
   if (caller.roles.includes('ecosystem') || caller.federated) {
-    return { ok: false, status: 403, code: 'FORBIDDEN', message: 'The app owner or one of the owner\'s agents writes the app\'s agent face.' };
+    return { ok: false, status: 403, code: 'FORBIDDEN', message: 'The app owner or one of the owner\'s agents writes the app\'s description for AIs.' };
   }
   const filename = await resolveAppFilename(deps.storage, { ownerName }, name);
   if (!(await deps.storage.getAppByOwnerName(ownerName, filename))) {
-    return { ok: false, status: 404, code: 'NOT_FOUND', message: `You have no app "${name}". Publish it first; the face describes a published app.` };
+    return { ok: false, status: 404, code: 'NOT_FOUND', message: `You have no app "${name}". Publish it first; the description for AIs describes a published app.` };
   }
   if (typeof markdown !== 'string' || !markdown.trim()) {
-    return { ok: false, status: 400, code: 'INVALID_INPUT', message: 'markdown is required: the whole agent face as one markdown document.' };
+    return { ok: false, status: 400, code: 'INVALID_INPUT', message: 'markdown is required: the app\'s whole description for AIs as one markdown document.' };
   }
   const bytes = Buffer.byteLength(markdown, 'utf8');
   if (bytes > AGENT_FACE_MAX_BYTES) {
-    return { ok: false, status: 400, code: 'INVALID_INPUT', message: `The agent face is ${bytes} bytes; at most ${AGENT_FACE_MAX_BYTES} are served. Say what the app does and leave its records out.` };
+    return { ok: false, status: 400, code: 'INVALID_INPUT', message: `The app's description for AIs is ${bytes} bytes; at most ${AGENT_FACE_MAX_BYTES} are served. Say what the app does and leave its records out.` };
   }
   const key = agentFaceKey(filename);
   const written = await writeMemoryRecord(deps, { ...caller, targetGaii: `${ownerName}@${deps.config.nodeId}` }, {
@@ -107,8 +109,8 @@ export async function writeAgentFace(
 export function faceSetAnswer(out: Extract<AgentFaceWriteResult, { ok: true }>): Record<string, unknown> {
   const served = out.served ?? null;
   const elsewhere = served
-    ? `the face that is version ${served.version} under ${served.owner_gaii}`
-    : 'its converted page, because no face it may serve exists';
+    ? `the description that is version ${served.version} under ${served.owner_gaii}`
+    : 'its converted page, because no description it may serve exists';
   return {
     filename: out.filename, key: out.record.key, version: out.record.version, visibility: out.record.visibility,
     owner_gaii: out.record.ownerGaii,
@@ -117,7 +119,7 @@ export function faceSetAnswer(out: Extract<AgentFaceWriteResult, { ok: true }>):
     note: out.publishRequest
       ? `Stored in the owner's record and waiting for the owner to allow it public; until then the app's address serves ${elsewhere}.`
       : served?.this_write
-        ? `Stored in the owner's record (version ${out.record.version}). An AI that opens the app's address now reads this face. Write it again when the app changes what it does.`
+        ? `Stored in the owner's record (version ${out.record.version}). An AI that opens the app's address now reads this description. Write it again when the app changes what it does.`
         : `Stored in the owner's record (version ${out.record.version}), but the app's address serves ${elsewhere}. Read it with aimeat_memory_read { key: "${out.record.key}", owner_scope: true }.`,
   };
 }
