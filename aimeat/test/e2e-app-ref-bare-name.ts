@@ -249,10 +249,8 @@ await test('19. A fork named without an extension is stored as name.html, and a 
     const made = await fork(`bnfork${STAMP}`);
     assert(made.status === 200 || made.status === 201, `fork ${made.status} ${JSON.stringify(made.body?.error)}`);
     assert(made.body?.data?.filename === `bnfork${STAMP}.html`, `stored as bnfork${STAMP}.html: ${JSON.stringify(made.body?.data).slice(0, 200)}`);
-    const takenFull = await fork(`bnfork${STAMP}.html`);
-    const takenBare = await fork(`bnfork${STAMP}`);
-    assert(takenFull.status >= 400 && takenBare.status === takenFull.status && takenBare.body?.error?.code === takenFull.body?.error?.code,
-        `the bare name is refused as the full one: ${takenBare.status} ${takenBare.body?.error?.code} vs ${takenFull.status} ${takenFull.body?.error?.code}`);
+    expectRefusal(await fork(`bnfork${STAMP}.html`), 409, 'ALREADY_EXISTS');
+    expectRefusal(await fork(`bnfork${STAMP}`), 409, 'ALREADY_EXISTS');
 });
 
 await test('20. POST /v1/apps/me/<name>/rollback puts an earlier version back by the bare name', async () => {
@@ -276,11 +274,8 @@ await test('21. A name that matches nothing still answers 404, and the answer na
 
 await test('22. Another owner gets the same answer for alice\'s app by the bare name as by the full name, and `me` never reaches it', async () => {
     for (const tail of ['design-spec', 'freshness', 'scope-allowance', 'structure']) {
-        const full = await json(`/v1/apps/${alice.name}/${FILE}/${tail}`, { headers: authed(bob.token) });
-        const bare = await json(`/v1/apps/${alice.name}/${APP}/${tail}`, { headers: authed(bob.token) });
-        assert(full.status >= 400, `bob is refused alice's ${tail}: ${full.status}`);
-        assert(bare.status === full.status && bare.body?.error?.code === full.body?.error?.code,
-            `${tail}: the bare name is refused as the full one: ${bare.status} ${bare.body?.error?.code} vs ${full.status} ${full.body?.error?.code}`);
+        expectRefusal(await json(`/v1/apps/${alice.name}/${FILE}/${tail}`, { headers: authed(bob.token) }), 403, 'FORBIDDEN');
+        expectRefusal(await json(`/v1/apps/${alice.name}/${APP}/${tail}`, { headers: authed(bob.token) }), 403, 'FORBIDDEN');
     }
     const mine = await json(`${ME}/${APP}/design-spec`, { headers: authed(bob.token) });
     expectRefusal(mine, 404, 'NOT_FOUND');

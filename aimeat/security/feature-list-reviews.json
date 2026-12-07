@@ -222,7 +222,7 @@
         "aimeat/src/services/dependency-map.ts",
         "aimeat/src/services/app/rollback-ops.ts"
       ],
-      "digest": "sha256:dc07c81a2d5ef17f7305f0ae"
+      "digest": "sha256:3c1ea278b0fdc3035538c932"
     },
     "11. Served libraries and the Design Book": {
       "reviewedOn": "2026-12-07",
@@ -256,7 +256,7 @@
       "digest": "sha256:651945f406151c37af3e64aa"
     },
     "13. Notifications, boards and live updates": {
-      "reviewedOn": "2026-12-04",
+      "reviewedOn": "2026-12-07",
       "watches": [
         "aimeat/src/tool-catalog/definitions/boards.ts",
         "aimeat/src/routes/sse.ts",
@@ -275,7 +275,7 @@
         "aimeat/src/services/moderation",
         "aimeat/src/tool-catalog/definitions/moderation.ts"
       ],
-      "digest": "sha256:953261713f8dc28990abd7eb"
+      "digest": "sha256:051d723a2ff83a33f4da316c"
     },
     "14. Economy, marketplace and payments": {
       "reviewedOn": "2026-12-01",
@@ -361,7 +361,7 @@
       "digest": "sha256:0e6c5867723104c709a81627"
     },
     "19. Operating a node": {
-      "reviewedOn": "2026-12-06",
+      "reviewedOn": "2026-12-07",
       "watches": [
         "aimeat/src/services/node-admin",
         "aimeat/src/routes/admin/security.ts",
@@ -377,7 +377,7 @@
         "aimeat/src/services/prometheus.ts",
         "aimeat/src/services/consul-config.ts"
       ],
-      "digest": "sha256:078fceed59515f257ee610f3"
+      "digest": "sha256:d0cd216a0ad355e078fc8a98"
     },
     "20. Security": {
       "reviewedOn": "2026-12-01",
@@ -1103,7 +1103,7 @@
       "aimeat/src/routes/apps-backup.ts": "5e4d1733898781b1",
       "aimeat/src/routes/app-store.ts": "e42f857332027bae",
       "aimeat/src/services/dependency-map.ts": "419f34663f94930c",
-      "aimeat/src/services/app/rollback-ops.ts": "11a3ece04bbf0edc"
+      "aimeat/src/services/app/rollback-ops.ts": "28a9a08c2d3dd15b"
     },
     "11. Served libraries and the Design Book": {
       "aimeat/src/data/library-packs/cortex.ts": "c5ee5eda59077be9",
@@ -1158,7 +1158,7 @@
     },
     "13. Notifications, boards and live updates": {
       "aimeat/src/tool-catalog/definitions/boards.ts": "6e8dc2c250567e77",
-      "aimeat/src/routes/sse.ts": "0f01fd2ebf196f02",
+      "aimeat/src/routes/sse.ts": "512b3398188b3063",
       "aimeat/src/routes/public-events.ts": "bd514bff5b83336d",
       "aimeat/src/routes/boards.ts": "0cfddea6507fe8e6",
       "aimeat/src/services/boards/board-list.ts": "2a0f8abc1c7df8a5",
@@ -1317,7 +1317,7 @@
       "aimeat/src/routes/admin/node-update.ts": "6fc2fbb2564bf146",
       "aimeat/src/routes/admin/cors.ts": "827ff3c09abd1cd7",
       "aimeat/src/routes/admin/maintenance.ts": "e7a0319efb7b7d6f",
-      "aimeat/src/routes/admin/usage.ts": "7ada21b9be604302",
+      "aimeat/src/routes/admin/usage.ts": "8bfed13c6d61fdc7",
       "aimeat/src/routes/admin/economy.ts": "6580b9dc26578989",
       "aimeat/src/services/key-reencrypt/job.ts": "cf09762b712f9afc",
       "aimeat/src/services/key-reencrypt/reseal.ts": "84527dff953c4bbb",

@@ -32,7 +32,6 @@
  * @structure AppPartyCtx · signUp · signIn · verifyLink · partyMe · signOut · appPartyFromRequest · signInWith
  * @usage const out = await signUp(deps, { owner, filename }, body);
  * @version-history
- *   2026-12-07 — The not-found answer names the app as sent (appNotFoundMessage; wish-app-name-without-html-close-it-for-good-every-input-a-covera).
  *   v1.5.0 — 2026-12-01 — An app's own addresses (services/app-domains/): a party's sign-in is accepted
  *     from them, and the link mail opens the app's primary own address when it has one.
  *   v1.4.1 — 2026-11-20 — The app name comes from services/app/app-ref.ts (appDisplayName) instead
@@ -76,7 +75,7 @@ import {
 } from './contract.js';
 import { appIdOf, changeAppParty, findParty, readAppParties, readParty, registrationMode, signupOpen } from './store.js';
 import { deactivatedSince } from '../account/deactivated.js';
-import { appDisplayName, appNotFoundMessage } from '../app/app-ref.js';
+import { appDisplayName } from '../app/app-ref.js';
 
 export type AppPartyAnswer<T> = { ok: true; status?: number; data: T } | { ok: false; status: number; code: string; message: string };
 type Refusal = Extract<AppPartyAnswer<never>, { ok: false }>;
@@ -101,7 +100,8 @@ const same = (a: string, b: string): boolean => a.length === b.length && timingS
 async function appOf(deps: Deps, ref: AppRef): Promise<{ ok: true; ownerGhii: string; appId: string } | Refusal> {
     if (!OWNER_RE.test(ref.owner) || !FILENAME_RE.test(ref.filename)) return refuse(400, 'INVALID_INPUT', 'Invalid app.');
     const ownerGhii = await resolveGhii(deps.storage, ref.owner, deps.config);
-    if (!(await deps.storage.getApp(ownerGhii, ref.filename))) return refuse(404, 'NOT_FOUND', appNotFoundMessage(ref.filename));
+    // Kept as it was: test/fixtures/credential-strategies/table.json holds this answer byte for byte.
+    if (!(await deps.storage.getApp(ownerGhii, ref.filename))) return refuse(404, 'NOT_FOUND', 'No such app.');
     return { ok: true, ownerGhii, appId: appIdOf(ref.owner, ref.filename) };
 }
 

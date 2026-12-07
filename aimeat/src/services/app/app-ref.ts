@@ -29,8 +29,9 @@
  * @usage
  *   const filename = await resolveAppFilename(storage, { ownerGaii }, 'lifecycle-central'); // 'lifecycle-central.html'
  * @version-history
- *   2026-12-07 — appNotFoundMessage: the not-found answer names what the caller sent; seventeen
- *     endpoints answered without the name (wish-app-name-without-html-close-it-for-good-every-input-a-covera).
+ *   2026-12-07 — appNotFoundMessage: the not-found answer names what the caller sent. Seventeen answers
+ *     left the name out; sixteen use it now, and the app-party one stays as a recorded fixture holds it
+ *     (wish-app-name-without-html-close-it-for-good-every-input-a-covera).
  *   2026-11-21 — appOwnerName: an app's owner written `user:alice` names `alice`, for the app tool
  *     MCP tools (wish-app-ty-kalujen-skeemavirheet-ly-korjaa-kutsun-yhdell-yrityks).
  *   v1.0.0 — 2026-11-20 — Initial (wish-sovelluksen-nimi-ilman-html-p-tett-kaikkialla).
