@@ -36,6 +36,8 @@
  * @structure rollbackAppFor(storage, config, caller, ref, body, publishingApp?)
  * @usage const out = await rollbackAppFor(storage, config, req.auth!, { owner, filename }, req.body, publishingAppOf(req.auth));
  * @version-history
+ *   2026-12-07 — The not-found answer names the app as sent (appNotFoundMessage); `/v1/apps/me/<name>`
+ *     reaches here resolved (middleware/app-ref-path.ts; wish-app-name-without-html-close-it-for-good-every-input-a-covera).
  *   v1.1.0 — 2026-11-28 — `publishingApp`: a rollback through an app's grant stamps that app on the
  *     new version and in the audit detail, as a publish through it does (secaudit2026nov26).
  *   v1.0.1 — 2026-11-26 — `owes` names the open acceptance criteria too (acceptance-criteria.ts).
@@ -51,6 +53,7 @@ import { owedMissing } from './owed-gate.js';
 import { readAppDesignSpec } from './design-spec.js';
 import { publishApp } from './publish.js';
 import { done, refuse, type AppOpCaller, type AppOpOutcome } from './op-outcome.js';
+import { appNotFoundMessage } from './app-ref.js';
 
 const FILENAME_RE = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,99}$/;
 /** The longest reason a rollback records. */
@@ -86,7 +89,7 @@ export async function rollbackAppFor(
   if (!t.ok) return refuse(t.status, t.code, t.message);
 
   const latest = await storage.getLatestVersionNumber(t.ownerGhii, ref.filename);
-  if (!latest) return refuse(404, 'NOT_FOUND', 'No such app.');
+  if (!latest) return refuse(404, 'NOT_FOUND', appNotFoundMessage(ref.filename));
   if (version >= latest) {
     return refuse(400, 'INVALID_INPUT', `version ${version} is not earlier than the live version ${latest}: name an earlier one from the versions list.`);
   }

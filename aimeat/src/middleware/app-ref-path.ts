@@ -16,18 +16,31 @@
  *   exactly, and a name that matches nothing (the route answers its own 404 with the name sent). The
  *   static routes that share the `/v1/apps/<a>/<b>` shape (`/v1/apps/ui/catalogue`,
  *   `/v1/apps/backup/inspect`, ...) are listed in RESERVED_APP_OWNER_SEGMENTS and never rewritten;
- *   test/unit/app-ref-path.test.ts fails when a new static route of that shape is not in the list.
- *   The routes where the owner is the caller (`/v1/apps/:filename`, `/v1/apps/me/:filename`) need
- *   the signed-in caller and resolve the name in their handler instead.
- * @structure APP_OWNER_FILENAME_PATHS · RESERVED_APP_OWNER_SEGMENTS · appRefPathMiddleware
+ *   test/unit/app-ref.test.ts fails when a new static route of that shape is not in the list.
+ *
+ *   `me` IS THE CALLER. `/v1/apps/me/<name>/...` names the signed-in caller's own app. optionalAuth()
+ *   runs before this middleware (server.ts), so the caller is known here: the name is looked up among
+ *   the apps of the account the session acts for (`req.auth.owner`), and only there. No caller, the
+ *   shared anonymous identity and a visitor from another node get no lookup, and the request goes on
+ *   as sent. The route still decides what the caller may do, exactly as for the full filename, so the
+ *   lookup widens no access. Until 2026-12-07 `me` was skipped here, and design-spec, freshness,
+ *   scope-allowance, structure, rollback, frame-token and publish-draft refused the bare name on it.
+ *
+ *   NOT HERE. `/v1/apps/:filename` (PATCH, DELETE) may act on the app of an owner named in the body,
+ *   which is not parsed into a lookup here, so those two handlers resolve the name themselves
+ *   (routes/apps/fork-manage.ts). test/unit/app-ref-coverage.test.ts lists every route that names an
+ *   app in its path and fails on one that neither this middleware nor that list covers.
+ * @structure APP_OWNER_FILENAME_PATHS · RESERVED_APP_OWNER_SEGMENTS · CALLER_OWNER_SEGMENT · appRefPathMiddleware
  * @usage app.use(appRefPathMiddleware(storage)); // before the routers, in mountRoutes()
  * @version-history
+ *   v1.1.0 — 2026-12-07 — `me` resolves among the caller's own apps; `/v1/cultivar/apps/` is a listed
+ *     prefix (wish-app-name-without-html-close-it-for-good-every-input-a-covera).
  *   v1.0.0 — 2026-11-20 — Initial (wish-sovelluksen-nimi-ilman-html-p-tett-kaikkialla).
  */
 import type { NextFunction, Request, RequestHandler, Response } from 'express';
 import type { Storage } from '../storage/interface.js';
 import { findAppFilename, isHtmlAppFile } from '../services/app/app-ref.js';
-import { localAccountName } from '../utils/gaii.js';
+import { isForeignPrincipal, localAccountName, localAccountOf } from '../utils/gaii.js';
 import { logger } from '../utils/logger.js';
 
 /**
@@ -41,13 +54,28 @@ export const APP_OWNER_FILENAME_PATHS: readonly string[] = [
   '/v1/admin/internet-openings/',
   '/v1/admin/app-party-registrations/',
   '/v1/use-with-ai/',
+  '/v1/cultivar/apps/',
 ];
 
 /**
  * First segments under `/v1/apps/` that belong to a static route, not to an owner: a request there
- * is never rewritten, whatever account carries the same name.
+ * is never rewritten, whatever account carries the same name. `me` is here because it never names an
+ * account; CALLER_OWNER_SEGMENT says what it names instead.
  */
 export const RESERVED_APP_OWNER_SEGMENTS: ReadonlySet<string> = new Set(['backup', 'ui', 'visitors', 'cost', 'me']);
+
+/** The owner segment under `/v1/apps/` that names the signed-in caller's own account. */
+export const CALLER_OWNER_SEGMENT = 'me';
+
+/**
+ * The account `/v1/apps/me/...` names: the one the session acts for, or null when there is no such
+ * account here (no session, the shared anonymous identity, a visitor signed in on another node).
+ */
+function callerAccount(req: Request): string | null {
+  const auth = req.auth;
+  if (!auth || auth.anonymous || isForeignPrincipal(auth)) return null;
+  return localAccountOf(String(auth.owner ?? ''));
+}
 
 /**
  * The segment decoded, or null when it is not valid percent-encoding: such a segment names no app,
@@ -73,9 +101,16 @@ export function appRefPathMiddleware(storage: Pick<Storage, 'appFilenamesAmong'>
     const owner = decodeSegment(parts[0]);
     const name = decodeSegment(parts[1]);
     if (!owner || !name || isHtmlAppFile(name)) return next();
-    if (prefix === '/v1/apps/' && RESERVED_APP_OWNER_SEGMENTS.has(owner)) return next();
+    let account = localAccountName(owner);
+    if (prefix === '/v1/apps/' && owner === CALLER_OWNER_SEGMENT) {
+      const caller = callerAccount(req);
+      if (!caller) return next();
+      account = caller;
+    } else if (prefix === '/v1/apps/' && RESERVED_APP_OWNER_SEGMENTS.has(owner)) {
+      return next();
+    }
     try {
-      const found = await findAppFilename(storage, { ownerName: localAccountName(owner) }, name);
+      const found = await findAppFilename(storage, { ownerName: account }, name);
       if (found.filename && found.filename !== name) {
         const q = req.url.indexOf('?');
         const query = q >= 0 ? req.url.slice(q) : '';

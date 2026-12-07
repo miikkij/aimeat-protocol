@@ -28,6 +28,7 @@
  *   - classifyUseCase(useCase, questionnaire) — the pure function; no ids, no class names
  *   - askedQuestions(questionnaire, answers) — which questions a use is asked, from `askedWhen`
  *   - readQuestionnaire / writeQuestionnaire / readUseCases / writeUseCases
+ *   - withStoredAppNames(storage, usecases) — each `apps` entry as the app's stored `owner/filename`
  *   - effectiveQuestionnaire(storage, nodeId) — the stored set, or the seed; never null
  *   - reportKeyFor / storedReportKind / snapshotIdFor — the id shapes of a stored report
  *   - writeStoredReport / readStoredReport / listStoredReports — the stored reports themselves
@@ -35,6 +36,9 @@
  *   const q = await readQuestionnaire(storage, config.nodeId);
  *   const verdict = classifyUseCase(useCase, q);
  * @version-history
+ *   v1.5.2 — 2026-12-07 — A use case's `apps` takes `owner/name` without `.html` and is stored as the
+ *     app's `owner/filename`, which the gap report matches exactly (withStoredAppNames;
+ *     wish-app-name-without-html-close-it-for-good-every-input-a-covera).
  *   v1.5.1 — 2026-11-05 — Moved unchanged from src/services/compliance-register.ts to src/services/compliance/register.ts (codebase analysis 2026-11-03, item D-h).
  *   v1.5.0 — 2026-10-29 — A question may carry `askedWhen`, a condition on another question's
  *     answer; one whose condition is not met is not asked (`notAsked` in the verdict, askedQuestions).
@@ -53,6 +57,7 @@ import { z } from 'zod';
 import { INPUT_LIMITS } from '../../models/input-limits.js';
 import type { Storage } from '../../storage/interface.js';
 import { emitChange } from '../event-bus.js';
+import { resolveOwnerAppRef } from '../app/app-ref.js';
 
 export const QUESTIONNAIRE_KEY = 'compliance.questionnaire';
 export const USECASES_KEY = 'compliance.usecases';
@@ -415,10 +420,25 @@ export async function readUseCases(storage: Storage, nodeId: string): Promise<Co
   return Array.isArray(value?.usecases) ? value.usecases : [];
 }
 
+/**
+ * The use cases with each `apps` entry as the app's stored `owner/filename`: `alice/shop` is
+ * `alice/shop.html` (services/app/app-ref.ts). The gap report matches the register exactly, so a name
+ * kept as sent would leave the app reported as missing. An entry that names no app stays as sent. The
+ * write and both previews (REST and MCP) call this, so a preview shows what the write stores.
+ */
+export async function withStoredAppNames(
+  storage: Pick<Storage, 'appFilenamesAmong'>, usecases: ComplianceUseCase[],
+): Promise<ComplianceUseCase[]> {
+  return Promise.all(usecases.map(async uc => (Array.isArray(uc.apps)
+    ? { ...uc, apps: await Promise.all(uc.apps.map(a => resolveOwnerAppRef(storage, a))) }
+    : uc)));
+}
+
 export async function writeUseCases(
-  storage: Storage, nodeId: string, usecases: ComplianceUseCase[], updatedBy: string,
+  storage: Storage, nodeId: string, asked: ComplianceUseCase[], updatedBy: string,
 ): Promise<ComplianceUseCase[]> {
   const now = new Date().toISOString();
+  const usecases = await withStoredAppNames(storage, asked);
   const stamped = usecases.map(uc => ({ ...uc, updatedAt: uc.updatedAt ?? now, updatedBy: uc.updatedBy ?? updatedBy }));
   await writeSystemRecord(storage, nodeId, USECASES_KEY, { usecases: stamped }, 'usecases');
   return stamped;

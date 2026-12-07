@@ -12,6 +12,7 @@
  * @structure DEV_RUNGS · listAppBuilders · setAppBuilder · removeAppBuilder
  * @usage const out = await setAppBuilder(storage, config, caller, { owner, filename }, account, body);
  * @version-history
+ *   2026-12-07 — The not-found answer names the app as sent (appNotFoundMessage; wish-app-name-without-html-close-it-for-good-every-input-a-covera).
  *   v1.0.1 — 2026-11-14 — notify() passes i18n so the notification is written in its recipient's
  *     language (notiftext.app_dev_grant_<rung>).
  *   v1.0.0 — 2026-10-05 — Moved out of the dev-grants handlers of routes/app-members.ts by extraction;
@@ -30,6 +31,7 @@ import { memberAddress, appDeepLink, appStem } from './member-approve.js';
 import { rosterContext, rosterBucketOf, type RosterCaller } from './roster-context.js';
 import type { AppRef } from './roster-ops.js';
 import { done, refuse, type AppOpOutcome } from './op-outcome.js';
+import { appNotFoundMessage } from './app-ref.js';
 
 /** The rungs as an endpoint answers them, so a client never has to hardcode the numbers. */
 export const DEV_RUNGS = APP_DEV_LEVEL_LIST.map(l => ({ name: l.name, level: l.level, carries: actsFor(l.level) }));
@@ -97,7 +99,7 @@ export async function setAppBuilder(
       + 'find the person\'s account name from their email address with aimeat_contact_resolve_email, or ask them to sign up here first.');
   }
   const ownerGhii = await rosterBucketOf(storage, config, c.owner);
-  if (!(await storage.getApp(ownerGhii, c.filename))) return refuse(404, 'NOT_FOUND', 'No such app.');
+  if (!(await storage.getApp(ownerGhii, c.filename))) return refuse(404, 'NOT_FOUND', appNotFoundMessage(c.filename));
 
   const note = typeof b.note === 'string' ? b.note.slice(0, 400) : undefined;
   const rec = await putDevGrant(storage, {

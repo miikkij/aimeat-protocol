@@ -18,6 +18,7 @@
  * @structure RosterCaller · MembersCtx · rosterContext · rosterBucketOf · rosterAudit
  * @usage const c = await rosterContext(storage, config, caller, owner, filename); if (!c.ok) return c;
  * @version-history
+ *   2026-12-07 — The not-found answer names the app as sent (appNotFoundMessage; wish-app-name-without-html-close-it-for-good-every-input-a-covera).
  *   v1.1.0 — 2026-10-05 — Moved from routes/app-members-context.ts to a service that takes the caller
  *     as data; a malformed name or a missing app is an AppOpRefusal with the route's status and code.
  *     aimeat_app_manage calls the service in place of the route over loopback HTTP (secaudit 2026-10, M6).
@@ -32,6 +33,7 @@ import { accountOf, getMember, getCarryPlan, type AppCarryPlan, type AppMemberRe
 import { canManageRoster } from './member-rules.js';
 import { recordAppAudit, type AppAuditAction, type AppAuditEntry } from './audit.js';
 import { refuse, type AppOpRefusal, type AppOpCaller } from './op-outcome.js';
+import { appNotFoundMessage } from './app-ref.js';
 
 const FILENAME_RE = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,99}$/;
 const OWNER_RE = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$/;
@@ -69,7 +71,7 @@ export async function rosterContext(
   // The app must exist. Without this anybody could ask for access to a made-up app of any owner,
   // and the owner got a notification with working Approve and Decline buttons for nothing; and
   // every read of /me on a made-up filename wrote a visit record, which grew storage without end.
-  if (!(await storage.getApp(await rosterBucketOf(storage, config, owner), filename))) return refuse(404, 'NOT_FOUND', 'No such app.');
+  if (!(await storage.getApp(await rosterBucketOf(storage, config, owner), filename))) return refuse(404, 'NOT_FOUND', appNotFoundMessage(filename));
   // The caller's OWNER, so an agent acting for the app's owner administers as the owner does. The
   // full principal is kept beside it: the roster asks WHO the person is, and an audit line asks
   // which of their agents did the thing.

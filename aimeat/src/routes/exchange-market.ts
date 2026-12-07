@@ -13,6 +13,8 @@
  *   DELETE) · needs (POST/GET/close) · bids (POST/GET/accept) · offeringContext (shared detail/ODPS builder)
  * @usage import { exchangeMarketRouter } from './routes/exchange-market.js'; app.use(exchangeMarketRouter(config, storage));
  * @version-history
+ *   v1.10.1 — 2026-12-07 — POST /v1/exchange/reconcile takes `app_id` without `.html`, as the offerings
+ *     route does (wish-app-name-without-html-close-it-for-good-every-input-a-covera).
  *   v1.10.0 — 2026-12-03 — The offering detail says `money_mode` (live, test, none): whether money paid
  *     to the seller now is real, so a listing on a Stripe test key stops reading as real money.
  *   v1.9.1 — 2026-11-20 — POST /v1/exchange/needs and an app-tool offering take `app_id` named without
@@ -609,11 +611,14 @@ export function exchangeMarketRouter(config: AimeatConfig, storage: Storage): Ro
     const dryRun = b.dry_run === true || str(req.query.dry_run) === '1';
     const migrate = b.migrate === true || str(req.query.migrate) === '1';
     const ownerGhii = resolveIdentity(req.auth!, config.nodeId);
+    // The id the app's tool manifest is kept under: `shop` is `shop.html`, as on POST /v1/exchange/offerings.
+    const namedApp = str(b.app_id);
+    const appId = namedApp ? await resolveToolManifestId(storage, req.auth!.owner, ownerGhii, namedApp) : undefined;
     const report = migrate
       ? await migrateLegacyOfferings(storage, ownerGhii, { dryRun })
       : await reconcileOwnerOfferings(storage, ownerGhii, {
           dryRun,
-          ...(str(b.app_id) ? { appId: str(b.app_id) } : {}),
+          ...(appId ? { appId } : {}),
           ...(str(b.ext) ? { extName: str(b.ext) } : {}),
           ...(str(b.agent) ? { agentName: str(b.agent) } : {}),
         });

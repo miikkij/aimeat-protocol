@@ -16,6 +16,7 @@
  *   GET /roadmap · POST /roadmap · DELETE /roadmap/:entryId · PATCH /roadmap
  * @usage registerRoadmapRoutes(router, config, storage, appTarget);
  * @version-history
+ *   2026-12-07 — The not-found answer names the app as sent (appNotFoundMessage; wish-app-name-without-html-close-it-for-good-every-input-a-covera).
  *   2026-10-21 — signedIn asks isAnonymousPrincipal, so the minted anonymous token counts as signed out
  *     (secaudit 2026-10, anonymous-claim-not-signed).
  *   v1.0.2 — 2026-09-24 — POST renders the code the service's 409 carries: WISH_LIMIT_REACHED when
@@ -42,6 +43,7 @@ import {
   readAppRoadmap, addRoadmapEntry, removeRoadmapEntry, setWantedVisibility, publicRoadmap,
 } from '../../services/app/roadmap.js';
 import type { AppTargetFor } from './helpers.js';
+import { appNotFoundMessage } from '../../services/app/app-ref.js';
 
 const FILENAME_RE = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,99}$/;
 
@@ -96,7 +98,7 @@ export function registerRoadmapRoutes(
         }
         const app = await storage.getAppByOwnerName(String(req.params.owner), String(req.params.filename));
         if (!app || ((app.operatorHidden || app.parked) && !(await insideTheBuild(req)))) {
-            res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'No such app.'));
+            res.status(404).json(error(config.nodeId, 'NOT_FOUND', appNotFoundMessage(String(req.params.filename))));
             return null;
         }
         return `${app.ownerName}/${app.filename}`;

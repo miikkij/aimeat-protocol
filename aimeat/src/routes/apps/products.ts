@@ -23,6 +23,7 @@
  * @structure appProductsRouter
  * @usage app.use(appProductsRouter(config, storage)) in routes-loader, before the parameterized app routes
  * @version-history
+ *   2026-12-07 — The not-found answer names the app as sent (appNotFoundMessage; wish-app-name-without-html-close-it-for-good-every-input-a-covera).
  *   v1.0.1 — 2026-12-03 — The products' `mode` comes from sellerMoneyMode, the one rule an EXCHANGE
  *     offering's detail uses too.
  *   v1.0.0 — 2026-12-01 — Initial (wish-stripe-maksujen-nopea-k-ytt-notto-sovelluksiin-maksupohja-ja).
@@ -40,7 +41,7 @@ import { resolveGhii } from '../../utils/ghii-resolver.js';
 import { CommerceError } from '../../commerce/errors.js';
 import { PaymentError } from '../../commerce/payment-handlers.js';
 import { sellerMoneyMode } from '../../commerce/seller-money-mode.js';
-import { appDisplayName, resolveAppFilename } from '../../services/app/app-ref.js';
+import { appDisplayName, appNotFoundMessage, resolveAppFilename } from '../../services/app/app-ref.js';
 import { readAppProducts } from '../../services/app/products.js';
 import { shownProduct, setProductsOp, readSalesOp, readSaleCheckOp } from '../../services/app/product-ops.js';
 import { sendAppOp } from '../app-op-answer.js';
@@ -85,10 +86,10 @@ export function appProductsRouter(config: AimeatConfig, storage: Storage): Route
   /** The app the route names, resolved (`club` → `club.html`), or the answer already sent. */
   async function appOf(req: Request, res: Response): Promise<{ owner: string; filename: string; appId: string; ownerGhii: string } | null> {
     const owner = String(req.params.owner ?? '');
-    if (!OWNER_RE.test(owner)) { res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'No such app.')); return null; }
+    if (!OWNER_RE.test(owner)) { res.status(404).json(error(config.nodeId, 'NOT_FOUND', appNotFoundMessage(String(req.params.filename ?? '')))); return null; }
     const ownerGhii = await resolveGhii(storage, owner, config);
     const filename = await resolveAppFilename(storage, { ownerGaii: ownerGhii }, String(req.params.filename ?? ''));
-    if (!(await storage.getApp(ownerGhii, filename))) { res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'No such app.')); return null; }
+    if (!(await storage.getApp(ownerGhii, filename))) { res.status(404).json(error(config.nodeId, 'NOT_FOUND', appNotFoundMessage(String(req.params.filename ?? '')))); return null; }
     return { owner, filename, appId: `${owner}/${filename}`, ownerGhii };
   }
 

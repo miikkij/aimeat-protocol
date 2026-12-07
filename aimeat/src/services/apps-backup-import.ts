@@ -13,6 +13,8 @@
  * @structure parseAppsBackup; inspectAppsBackup; restoreAppsBackup; types
  * @usage import { parseAppsBackup, restoreAppsBackup } from '../services/apps-backup-import.js';
  * @version-history
+ *   2026-12-07 — A restore selection names an app of the archive without `.html` too
+ *     (wish-app-name-without-html-close-it-for-good-every-input-a-covera).
  *   2026-11-04 — The preview counts an app's existing versions with listAppVersionSizes, not with every
  *     version's content (codebase analysis 2026-11-03, item A1).
  *   2026-10-27 — A restored version keeps only the intake forms the caller manages; each form left out
@@ -37,6 +39,7 @@ import { parseCortexManifest, validateNamespaceOwnership } from './cortex/manife
 import { cortexInstallRefusal } from './install/quotas.js';
 import { libsWithoutContent, missingLibsMessage } from './cortex/lifecycle.js';
 import { managedIntakeForms } from './app/intake-forms.js';
+import { appFilenameCandidates } from './app/app-ref.js';
 
 const APP_SEGMENT = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 
@@ -384,7 +387,10 @@ export async function restoreAppsBackup(
 
   const byFilename = new Map(parsed.apps.map(a => [a.filename, a]));
 
-  for (const sel of selections) {
+  for (const asked of selections) {
+    // `notes` selects the archive's `notes.html`, in the rule's order (services/app/app-ref.ts): the
+    // name as given first. Everything below reads the archive's own filename.
+    const sel = { ...asked, filename: appFilenameCandidates(asked.filename).find(c => byFilename.has(c)) ?? asked.filename };
     try {
       const app = byFilename.get(sel.filename);
       if (!app) { summary.errors.push({ item: sel.filename, message: 'Not present in the backup' }); continue; }

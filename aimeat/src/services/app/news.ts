@@ -31,6 +31,8 @@
  *   if (!standing.follow) return 404;
  *   const news = await readAppNews(storage, app, standing.builder);
  * @version-history
+ *   v1.0.1 — 2026-12-07 — appStreamTopic takes `owner/name` without `.html`, so POST /v1/events/ticket
+ *     and /v1/events/visitor-ticket follow the app by its name (wish-app-name-without-html-close-it-for-good-every-input-a-covera).
  *   v1.0.0 — 2026-10-18 — Initial (wish-p-ivitysmerkki-ja-tietomerkki-sovelluksen-p-lle-merkkien-pii).
  */
 import type { AimeatConfig } from '../../config.js';
@@ -46,6 +48,7 @@ import type { Locale } from '../../i18n.js';
 import { isSameAccount } from '../../utils/same-account.js';
 import { localAccountName } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
+import { resolveOwnerAppRef } from './app-ref.js';
 
 /** A notice is one sentence: what the draft changes, in the writer's own words. */
 export const DRAFT_NOTICE_MAX = 280;
@@ -138,7 +141,11 @@ export async function appStreamTopic(
   if (typeof raw !== 'string' || raw.length > 300) return null;
   const slash = raw.indexOf('/');
   if (slash <= 0 || slash === raw.length - 1 || raw.indexOf('/', slash + 1) >= 0) return null;
-  const app = await storage.getAppByOwnerName(raw.slice(0, slash), raw.slice(slash + 1));
+  // `alice/shop` follows `alice/shop.html` (services/app/app-ref.ts). The standing check below is the
+  // same for either spelling, so the bare name tells a stranger nothing the full one does not.
+  const ref = await resolveOwnerAppRef(storage, raw);
+  const at = ref.indexOf('/');
+  const app = await storage.getAppByOwnerName(ref.slice(0, at), ref.slice(at + 1));
   if (!app) return null;
   const standing = await appViewerStanding(storage, config, auth, app);
   return standing.follow ? { id: `${app.ownerName}/${app.filename}`, builder: standing.builder } : null;

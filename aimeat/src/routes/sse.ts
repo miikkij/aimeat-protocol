@@ -15,6 +15,8 @@
  * @structure sseRouter(config, storage) -> Router
  * @usage app.use(sseRouter(config, storage)); client: EventSource('/v1/events?ticket=...')
  * @version-history
+ *   2026-12-07 -- A ticket for no app names the app as sent, and `owner/name` without `.html` follows the
+ *     app (services/app/news.ts; wish-app-name-without-html-close-it-for-good-every-input-a-covera).
  *   2026-11-21 -- The stream's cleanup listens on the response's close, not the request's.
  *   2026-11-19 --A visitor's stream (no app) carries the public domains, PUBLIC_STREAM_DOMAINS: the
  *     front page's counters (`node-totals`), which it read on a 60-second timer before. A stream for
@@ -101,6 +103,7 @@ import { logger } from '../utils/logger.js';
 import { endOnDrain } from '../services/node/lifecycle.js';
 import { createChangeJournal } from '../services/live/change-journal.js';
 import { NODE_TOTALS_DOMAIN } from '../services/live/node-totals.js';
+import { appNotFoundMessage } from '../services/app/app-ref.js';
 
 interface Ticket {
   sub: string;
@@ -189,7 +192,7 @@ export function sseRouter(config: AimeatConfig, storage: Storage): Router {
     if (asked !== undefined) {
       const topic = await appStreamTopic(storage, config, req.auth!, asked);
       if (!topic) {
-        res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'No app to follow at that address.'));
+        res.status(404).json(error(config.nodeId, 'NOT_FOUND', appNotFoundMessage(String(asked))));
         return;
       }
       app = topic;
@@ -217,7 +220,7 @@ export function sseRouter(config: AimeatConfig, storage: Storage): Router {
     if (asked !== undefined) {
       const topic = await appStreamTopic(storage, config, null, asked);
       if (!topic) {
-        res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'No app to follow at that address.'));
+        res.status(404).json(error(config.nodeId, 'NOT_FOUND', appNotFoundMessage(String(asked))));
         return;
       }
       app = topic;

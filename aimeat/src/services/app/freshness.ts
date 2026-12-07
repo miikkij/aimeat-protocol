@@ -25,6 +25,8 @@
  *   publish that changed the tools is when a skill breaks.
  * @structure appFreshnessFor(storage, config, caller, ref) · boundSkillIssues(storage, config, ownerName, filename)
  * @version-history
+ *   2026-12-07 — The not-found answer names the app as sent (appNotFoundMessage); `/v1/apps/me/<name>`
+ *     reaches here resolved (middleware/app-ref-path.ts; wish-app-name-without-html-close-it-for-good-every-input-a-covera).
  *   v1.1.0 — 2026-11-28 — The answer carries `acceptance_state`: accepted or not accepted at the live
  *     version, with the open ids and the ids evidenced at an earlier version.
  *   v1.0.1 — 2026-11-28 — The line about criteria evidenced at an earlier version names
@@ -41,7 +43,7 @@ import { readAppDataMap } from '../data-map/data-map-store.js';
 import { resolveAppTarget } from './dev-grant.js';
 import { readAppDesignSpec, isDesignSpecStale } from './design-spec.js';
 import { acceptanceOf, criteriaCounts } from './acceptance-criteria.js';
-import { appDataMapId } from './app-ref.js';
+import { appDataMapId, appNotFoundMessage } from './app-ref.js';
 import { done, refuse, type AppOpCaller, type AppOpOutcome } from './op-outcome.js';
 
 const FILENAME_RE = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,99}$/;
@@ -92,7 +94,7 @@ export async function appFreshnessFor(
   });
   if (!t.ok) return refuse(t.status, t.code, t.message);
   const app = await storage.getAppByOwnerName(t.ownerName, ref.filename);
-  if (!app) return refuse(404, 'NOT_FOUND', 'No such app.');
+  if (!app) return refuse(404, 'NOT_FOUND', appNotFoundMessage(ref.filename));
   const live = app.versionNumber;
   const appId = `${t.ownerName}/${ref.filename}`;
 

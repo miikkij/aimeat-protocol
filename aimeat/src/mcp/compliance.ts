@@ -25,6 +25,8 @@
  *   import { registerComplianceTools } from './compliance.js';
  *   registerComplianceTools(mcp, storage, config, getAgentGaii);
  * @version-history
+ *   2026-12-07 — The register's dry run shows each use case's `apps` as the write stores them
+ *     (withStoredAppNames; wish-app-name-without-html-close-it-for-good-every-input-a-covera).
  *   2026-12-05 — aimeat_compliance_report with scope "node" and section "ai_act" answers the node's
  *     AI Act status alone (the report's `ai_act`, services/compliance/ai-act-status.ts).
  *   2026-12-05 — The approvals export's start takes organism_id: the whole node's export narrowed to one organism.
@@ -61,7 +63,7 @@ import { buildComplianceReport, MONTH_RE } from '../services/compliance/report.j
 import { draftRegisterFromActivity } from '../services/compliance/draft.js';
 import {
   QuestionnaireSchema, UseCasesSchema, effectiveQuestionnaire, readUseCases,
-  writeQuestionnaire, writeUseCases, listStoredReports, readStoredReport, storedReportKind,
+  writeQuestionnaire, writeUseCases, withStoredAppNames, listStoredReports, readStoredReport, storedReportKind,
 } from '../services/compliance/register.js';
 import { saveComplianceSnapshot } from '../services/compliance/monthly-job.js';
 import { zodShapeFor } from '../tool-catalog/zod-shape.js';
@@ -255,7 +257,7 @@ export function registerComplianceTools(
         const unmarked = parsed.data.usecases.flatMap(uc =>
           Object.keys(uc.answers ?? {}).filter(q => !(uc.answerSources ?? {})[q]).map(q => `${uc.id}:${q}`));
         return text({
-          would_store: parsed.data.usecases, total: parsed.data.usecases.length, stored: false,
+          would_store: await withStoredAppNames(storage, parsed.data.usecases), total: parsed.data.usecases.length, stored: false,
           // Naming them here rather than refusing: an unmarked answer is readable as unknown, and a
           // preview is the right moment to notice it instead of the audit.
           ...(unmarked.length ? { answers_with_no_recorded_source: unmarked } : {}),

@@ -41,6 +41,8 @@
  *   const out = await forkApp(storage, config, { source, callerOwner, callerGhii, callerGaii, newFilename });
  *   if ('refusal' in out) { res.status(out.refusal.status).json(error(...)); return; }
  * @version-history
+ *   v1.16.1 — 2026-12-07 — forkApp stores a new name without an extension as `name.html`, as a publish
+ *     does, on both surfaces (wish-app-name-without-html-close-it-for-good-every-input-a-covera).
  *   v1.16.0 — 2026-12-03 — The draft of a new app and a fork are refused, 400 APP_NAME_INVALID, when the
  *     name cannot be the app's address (services/app/new-app-name.ts), as the publish refuses it.
  *   v1.15.1 — 2026-11-20 — The app name comes from services/app/app-ref.ts (appDisplayName) instead
@@ -149,7 +151,7 @@ import { gateFirstPublishExposure, capFirstPublishExposure, fileAppPublishAsk, t
 import type { PublishAsk } from '../publish-requests/ask.js';
 import { removeAppLeftovers } from './delete-sweep.js';
 import { managedIntakeForms } from './intake-forms.js';
-import { appDisplayName } from './app-ref.js';
+import { appDisplayName, publishFilename } from './app-ref.js';
 import { newAppNameRefusal } from './new-app-name.js';
 export { resolveAppOwnerScope, type AppOwnerScope } from './owner-scope.js';
 
@@ -487,10 +489,10 @@ async function forkProvenance(
 export async function forkApp(
   storage: Storage, config: AimeatConfig, input: ForkAppInput,
 ): Promise<ForkedApp | PublishAppRefusal> {
-  const { source, callerOwner, callerGhii, callerGaii, newFilename } = input;
+  const { source, callerOwner, callerGhii, callerGaii } = input;
   const sourceFilename = source.filename;
 
-  if (!newFilename || !APP_FILENAME_RE.test(newFilename)) {
+  if (!input.newFilename || !APP_FILENAME_RE.test(input.newFilename)) {
     return {
       refusal: {
         status: 400, code: 'INVALID_INPUT',
@@ -498,6 +500,10 @@ export async function forkApp(
       },
     };
   }
+  // The name the fork is stored under, as a publish would store it (services/app/app-ref.ts
+  // publishFilename): `myfork` is `myfork.html`, and a name the caller already uses is that app, which
+  // the check below then refuses. The REST route stored `myfork` with no extension until 2026-12-07.
+  const newFilename = await publishFilename(storage, { ownerGaii: callerGhii }, input.newFilename, source.mimeType);
   // A fork is a new app, so its name is its address too (services/app/new-app-name.ts).
   const badNewName = newAppNameRefusal(newFilename);
   if (badNewName) return badNewName;

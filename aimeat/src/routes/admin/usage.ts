@@ -28,6 +28,7 @@
  *   import { adminUsageRouter } from './routes/admin/usage.js';
  *   app.use(adminUsageRouter(config, storage));
  * @version-history
+ *   v1.6.1 — 2026-12-07 — /calls ?app_id= takes `owner/name` without `.html` (wish-app-name-without-html-close-it-for-good-every-input-a-covera).
  *   v1.6.0 — 2026-12-06 — GET /v1/admin/usage/calls takes ?days=, reads its rows through
  *     services/usage/calls-read.ts, and with surface=mcp-remote answers the gateway's view as
  *     `gateway`, made of the same one read (it replaces GET /v1/mcp-servers/node/calls).
@@ -56,6 +57,7 @@ import {
 import { readUsageSummary } from '../../services/usage/usage-summary.js';
 import { rebuildUsageRollup } from '../../services/usage/rollup-engine.js';
 import { readUsageCalls, recordOperatorCallsRead } from '../../services/usage/calls-read.js';
+import { resolveOwnerAppRef } from '../../services/app/app-ref.js';
 import { nodeGatewayView, type NodeGatewayView } from '../../services/mcp-client/gateway-view.js';
 import { buildUsagePage } from '../../services/usage/page.js';
 import { chatUsesSharedKey } from '../../services/goose/env.js';
@@ -113,7 +115,8 @@ export function adminUsageRouter(config: AimeatConfig, storage: Storage): Router
         ownerGhii,
         actorGaii: typeof req.query.actor === 'string' ? req.query.actor : undefined,
         surface: typeof req.query.surface === 'string' ? req.query.surface as UsageSurface : undefined,
-        appId: typeof req.query.app_id === 'string' ? req.query.app_id : undefined,
+        // The rows carry the stored `owner/filename`; `alice/shop` finds `alice/shop.html` (services/app/app-ref.ts).
+        appId: typeof req.query.app_id === 'string' ? await resolveOwnerAppRef(storage, req.query.app_id) : undefined,
         outcome: typeof req.query.outcome === 'string' ? req.query.outcome as UsageOutcome : undefined,
         from: typeof req.query.from === 'string' ? req.query.from : undefined,
         to: typeof req.query.to === 'string' ? req.query.to : undefined,

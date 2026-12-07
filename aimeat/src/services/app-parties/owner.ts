@@ -24,6 +24,7 @@
  *   setAppPartyStatus · setPartyMember · listRegistrationRequests · decideRegistration
  * @usage const out = await setRegistration(deps, caller, { owner, filename }, { open: true });
  * @version-history
+ *   2026-12-07 — The not-found answer names the app as sent (appNotFoundMessage; wish-app-name-without-html-close-it-for-good-every-input-a-covera).
  *   v1.3.0 — 2026-11-15 — The parties are rows: the list is paged (limit, offset, total) and answers the
  *     cap; the roster reads follow the page size. A deleted app's parties go with it (./app-removal.ts).
  *   v1.2.0 — 2026-11-01 — setAppPartyStatus: the owner stops a registered person and lets it in again
@@ -44,6 +45,7 @@ import { findParty as findOwnerParty } from '../parties/store.js';
 import { emitChange } from '../event-bus.js';
 import { APP_PARTIES_PREFIX, appPartyView, fromPartyRow, parseAppPartiesValue, type AppPartyRegistration } from './contract.js';
 import { appIdOf, changeAppParties, changeAppParty, findParty, partyLimit, readAppParties, registrationMode, signupOpen } from './store.js';
+import { appNotFoundMessage } from '../app/app-ref.js';
 
 type Deps = { storage: Storage; config: AimeatConfig };
 type AppRef = { owner: string; filename: string };
@@ -222,7 +224,7 @@ export async function decideRegistration(deps: Deps, operatorGaii: string, ref: 
     if (registrationMode(deps.config) === 'off') return refuse(409, 'PARTY_REGISTRATION_OFF', 'Registration is off on this server, so there is nothing to approve. Change the setting first.');
     const ownerGhii = await rosterBucketOf(deps.storage, deps.config, ref.owner);
     const appId = appIdOf(ref.owner, ref.filename);
-    if (!(await deps.storage.getApp(ownerGhii, ref.filename))) return refuse(404, 'NOT_FOUND', 'No such app.');
+    if (!(await deps.storage.getApp(ownerGhii, ref.filename))) return refuse(404, 'NOT_FOUND', appNotFoundMessage(ref.filename));
     const reason = typeof body.reason === 'string' ? body.reason.slice(0, 500) : undefined;
     const now = new Date().toISOString();
     let asked = false;

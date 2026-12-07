@@ -11,6 +11,7 @@
  * @structure dependenciesRouter(config, storage) → Router
  * @usage app.use(dependenciesRouter(config, storage)) from the routes loader.
  * @version-history
+ *   2026-12-07 — ?app= takes the app's name without `.html` (wish-app-name-without-html-close-it-for-good-every-input-a-covera).
  *   2026-10-15 — ?app= answers 404 for an app the caller may not see, as the dependants lists name a
  *     parked or hidden app only to its owner (feature-list audit 113).
  *   v1.0.0 — 2026-09-03 — Initial (dependency map, slice 1).
@@ -22,6 +23,7 @@ import type { Storage } from '../storage/interface.js';
 import { success, error } from '../middleware/envelope.js';
 import { requireAuth, requireAnyScope } from '../auth/middleware.js';
 import { dependentsOf, requirementsOf, dependencyIndex, visibleAppRefs, usedBySummary, appRef } from '../services/dependency-map.js';
+import { resolveOwnerAppRef } from '../services/app/app-ref.js';
 
 export function dependenciesRouter(config: AimeatConfig, storage: Storage): Router {
   const router = Router();
@@ -32,7 +34,10 @@ export function dependenciesRouter(config: AimeatConfig, storage: Storage): Rout
     const extension = str(req.query.extension);
     const cortex = str(req.query.cortex);
     const pack = str(req.query.pack);
-    const app = str(req.query.app);
+    // `alice/shop` is `alice/shop.html` (services/app/app-ref.ts). The visibility check below is the
+    // same for either spelling.
+    const askedApp = str(req.query.app);
+    const app = askedApp ? await resolveOwnerAppRef(storage, askedApp) : undefined;
     const { visible } = await visibleAppRefs(storage, `${viewer}@${config.nodeId}`);
     const name = (a: { owner: string; filename: string }) => visible.has(appRef(a.owner, a.filename));
 

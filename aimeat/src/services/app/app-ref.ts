@@ -24,11 +24,13 @@
  *
  *   WHAT IS SHOWN. appDisplayName() is the name people and AIs read: the filename without `.html` or
  *   `.htm`. Stored keys and records keep the filename; they are not rewritten.
- * @structure appDisplayName · isHtmlAppFile · htmlFilenameOf · appDataMapId · appFilenameCandidates · splitAppRef · appOwnerName ·
+ * @structure appDisplayName · appNotFoundMessage · isHtmlAppFile · htmlFilenameOf · appDataMapId · appFilenameCandidates · splitAppRef · appOwnerName ·
  *   resolveAppFilename · resolveOwnerAppRef · resolveBindingRef · publishFilename · findAppFilename
  * @usage
  *   const filename = await resolveAppFilename(storage, { ownerGaii }, 'lifecycle-central'); // 'lifecycle-central.html'
  * @version-history
+ *   2026-12-07 — appNotFoundMessage: the not-found answer names what the caller sent; seventeen
+ *     endpoints answered without the name (wish-app-name-without-html-close-it-for-good-every-input-a-covera).
  *   2026-11-21 — appOwnerName: an app's owner written `user:alice` names `alice`, for the app tool
  *     MCP tools (wish-app-ty-kalujen-skeemavirheet-ly-korjaa-kutsun-yhdell-yrityks).
  *   v1.0.0 — 2026-11-20 — Initial (wish-sovelluksen-nimi-ilman-html-p-tett-kaikkialla).
@@ -41,6 +43,15 @@ const HTML_EXT = /\.html?$/i;
 /** The name a person and an AI use for an app: its filename without `.html` or `.htm`. */
 export function appDisplayName(filename: string): string {
   return String(filename ?? '').replace(HTML_EXT, '');
+}
+
+/**
+ * The not-found answer of an endpoint that names an app: the name exactly as the caller sent it, so
+ * the caller sees what was looked for. A name that matches nothing reaches the endpoint as sent (THE
+ * RULE), so this is the bare name when the bare name was sent.
+ */
+export function appNotFoundMessage(name: string): string {
+  return `No app named "${String(name ?? '').trim()}".`;
 }
 
 /** Whether a filename is an HTML app's (`.html` or `.htm`): the kind that gets a subdomain and a page. */

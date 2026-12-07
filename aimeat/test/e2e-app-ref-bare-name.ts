@@ -19,8 +19,15 @@
  *   - Phase 4: a new app's name is its address (services/app/new-app-name.ts): the publish, the draft,
  *     the plan, the fork and the MCP publish refuse a name that cannot be a subdomain, with a
  *     suggested name, and an app already published keeps its name
+ *   - Phase 5: the inputs a sandbox probe found refusing the bare name on 2026-12-07: the
+ *     `/v1/apps/me/<name>/...` routes (middleware/app-ref-path.ts now resolves `me` among the caller's
+ *     own apps), the trail's app filter, the dependency map, the events ticket, the REST fork's new
+ *     name and the rollback; a name that matches nothing is named back in the 404; another owner's
+ *     bare name is refused as the full one, and `me` never reaches another owner's app. Seen red on
+ *     the code before the change: tests 15 to 21 failed, 22 failed on the named 404.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=app-ref-bare-name
  * @version-history
+ *   v1.2.0 — 2026-12-07 — Phase 5 (wish-app-name-without-html-close-it-for-good-every-input-a-covera).
  *   v1.1.0 — 2026-12-03 — Phase 4 (wish-appin-nimi-selke-kuvaava-englanninkielinen-ja-aliverkkotunnu).
  *   v1.0.0 — 2026-11-20 — Initial (wish-sovelluksen-nimi-ilman-html-p-tett-kaikkialla).
  */
@@ -184,6 +191,102 @@ await test('14. An app already published keeps publishing under its name (the ru
     const pub = await json('/v1/apps', { method: 'POST', headers: authed(alice.token), body: publishBody(`${GOOD}.html`, 'Team calendar two') });
     assert(pub.status === 200 || pub.status === 201, `update ${pub.status}: ${JSON.stringify(pub.body?.error)}`);
     assert(Number(pub.body.data?.version_number ?? pub.body.data?.versionNumber) === 2, `second version: ${JSON.stringify(pub.body.data).slice(0, 300)}`);
+});
+
+console.log('\nPhase 5 — the inputs found refusing the bare name on 2026-12-07');
+
+const ME = '/v1/apps/me';
+const NONE = `bnnone${STAMP}`;
+const same = async (label: string, full: string, bare: string, init: RequestInit = {}) => {
+    const a = await json(full, { headers: authed(alice.token), ...init });
+    const b = await json(bare, { headers: authed(alice.token), ...init });
+    assert(b.status === a.status, `${label}: the bare name answers ${b.status}, the full name ${a.status} (${JSON.stringify(b.body?.error)})`);
+    return { full: a, bare: b };
+};
+
+await test('15. /v1/apps/me/<name>/... answers as /v1/apps/me/<name>.html/... (design-spec, freshness, scope-allowance)', async () => {
+    for (const tail of ['design-spec', 'freshness', 'scope-allowance']) {
+        const r = await same(tail, `${ME}/${FILE}/${tail}`, `${ME}/${APP}/${tail}`);
+        assert(r.full.status === 200, `${tail} answers the owner: ${r.full.status} ${JSON.stringify(r.full.body?.error)}`);
+    }
+});
+
+await test('16. PUT /v1/apps/me/<name>/structure updates the app\'s plan instead of starting a second one', async () => {
+    const put = (name: string, purpose: string) => json(`${ME}/${name}/structure`, {
+        method: 'PUT', headers: authed(alice.token), body: JSON.stringify({ name: 'Bare one', purpose }),
+    });
+    const first = await put(FILE, 'A plan written under the full name.');
+    assert(first.status === 200 || first.status === 201, `the plan is written: ${first.status} ${JSON.stringify(first.body?.error)}`);
+    const second = await put(APP, 'The same plan, rewritten under the bare name.');
+    assert(second.status === 200, `the bare name updates the plan (200), it does not create one (201): ${second.status}`);
+    const read = await json(`${ME}/${FILE}/structure`, { headers: authed(alice.token) });
+    assert(JSON.stringify(read.body?.data ?? {}).includes('rewritten under the bare name'), `the app's plan holds the bare-name write: ${JSON.stringify(read.body?.data).slice(0, 300)}`);
+});
+
+await test('17. The trail\'s app filter, REST and MCP, finds the app by its bare name', async () => {
+    // A trail row names an app when the app is opened (services/usage/record-app-open.ts).
+    const open = await fetch(`${BASE}/v1/apps/${alice.name}/${FILE}?mode=inline`, { headers: authed(alice.token), redirect: 'manual' });
+    assert(open.status < 400, `alice opens her app: ${open.status}`);
+    const r = await same('trail', `/v1/build-with-you/trail?app=${FILE}`, `/v1/build-with-you/trail?app=${APP}`);
+    const n = (x: any) => (x.body?.data?.entries ?? []).length;
+    assert(n(r.full) > 0, `the full name finds the app's entries: ${JSON.stringify(r.full.body?.data).slice(0, 200)}`);
+    assert(n(r.bare) === n(r.full), `the bare name finds as many: ${n(r.bare)} vs ${n(r.full)}`);
+    const tool = await callTool(session, 'aimeat_trail_list', { app: APP });
+    assert(!tool.isError && (tool.data?.entries ?? []).length > 0, `aimeat_trail_list by the bare name: ${tool.text.slice(0, 300)}`);
+});
+
+await test('18. GET /v1/dependencies?app=owner/<name> and POST /v1/events/ticket { app } take the bare name', async () => {
+    const dep = await same('dependencies', `/v1/dependencies?app=${alice.name}/${FILE}`, `/v1/dependencies?app=${alice.name}/${APP}`);
+    assert(dep.full.status === 200, `dependencies of the app: ${dep.full.status} ${JSON.stringify(dep.full.body?.error)}`);
+    const ticket = (app: string) => json('/v1/events/ticket', { method: 'POST', headers: authed(alice.token), body: JSON.stringify({ app }) });
+    const full = await ticket(`${alice.name}/${FILE}`);
+    const bare = await ticket(`${alice.name}/${APP}`);
+    assert(full.status === 200 && bare.status === 200, `a stream ticket for the app: full ${full.status}, bare ${bare.status} ${JSON.stringify(bare.body?.error)}`);
+});
+
+await test('19. A fork named without an extension is stored as name.html, and a name in use is refused as the full name is', async () => {
+    const fork = (name: string) => json(`/v1/apps/${alice.name}/${FILE}/fork`, { method: 'POST', headers: authed(alice.token), body: JSON.stringify({ new_filename: name }) });
+    const made = await fork(`bnfork${STAMP}`);
+    assert(made.status === 200 || made.status === 201, `fork ${made.status} ${JSON.stringify(made.body?.error)}`);
+    assert(made.body?.data?.filename === `bnfork${STAMP}.html`, `stored as bnfork${STAMP}.html: ${JSON.stringify(made.body?.data).slice(0, 200)}`);
+    const takenFull = await fork(`bnfork${STAMP}.html`);
+    const takenBare = await fork(`bnfork${STAMP}`);
+    assert(takenFull.status >= 400 && takenBare.status === takenFull.status && takenBare.body?.error?.code === takenFull.body?.error?.code,
+        `the bare name is refused as the full one: ${takenBare.status} ${takenBare.body?.error?.code} vs ${takenFull.status} ${takenFull.body?.error?.code}`);
+});
+
+await test('20. POST /v1/apps/me/<name>/rollback puts an earlier version back by the bare name', async () => {
+    const r = await json(`${ME}/${APP}/rollback`, { method: 'POST', headers: authed(alice.token), body: JSON.stringify({ version: 1, note: 'Rolled back by the bare name.' }) });
+    assert(r.status === 200 || r.status === 201, `rollback ${r.status} ${JSON.stringify(r.body?.error)}`);
+    const versions = await json(`/v1/apps/${alice.name}/${FILE}/versions`, { headers: authed(alice.token) });
+    assert(JSON.stringify(versions.body?.data ?? {}).includes('"version_number":3') || JSON.stringify(versions.body?.data ?? {}).includes('"versionNumber":3'),
+        `a third version exists: ${JSON.stringify(versions.body?.data).slice(0, 300)}`);
+});
+
+await test('21. A name that matches nothing still answers 404, and the answer names the name sent', async () => {
+    for (const tail of ['design-spec', 'freshness', 'scope-allowance']) {
+        const r = await json(`${ME}/${NONE}/${tail}`, { headers: authed(alice.token) });
+        expectRefusal(r, 404, 'NOT_FOUND');
+        assert(String(r.body?.error?.message ?? '').includes(`"${NONE}"`), `${tail} names the name sent: ${r.body?.error?.message}`);
+    }
+    const t = await json('/v1/events/ticket', { method: 'POST', headers: authed(alice.token), body: JSON.stringify({ app: `${alice.name}/${NONE}` }) });
+    expectRefusal(t, 404, 'NOT_FOUND');
+    assert(String(t.body?.error?.message ?? '').includes(NONE), `the ticket names the name sent: ${t.body?.error?.message}`);
+});
+
+await test('22. Another owner gets the same answer for alice\'s app by the bare name as by the full name, and `me` never reaches it', async () => {
+    for (const tail of ['design-spec', 'freshness', 'scope-allowance', 'structure']) {
+        const full = await json(`/v1/apps/${alice.name}/${FILE}/${tail}`, { headers: authed(bob.token) });
+        const bare = await json(`/v1/apps/${alice.name}/${APP}/${tail}`, { headers: authed(bob.token) });
+        assert(full.status >= 400, `bob is refused alice's ${tail}: ${full.status}`);
+        assert(bare.status === full.status && bare.body?.error?.code === full.body?.error?.code,
+            `${tail}: the bare name is refused as the full one: ${bare.status} ${bare.body?.error?.code} vs ${full.status} ${full.body?.error?.code}`);
+    }
+    const mine = await json(`${ME}/${APP}/design-spec`, { headers: authed(bob.token) });
+    expectRefusal(mine, 404, 'NOT_FOUND');
+    assert(String(mine.body?.error?.message ?? '').includes(`"${APP}"`), `bob's me/<name> looks among bob's apps only: ${mine.body?.error?.message}`);
+    const trail = await json(`/v1/build-with-you/trail?app=${alice.name}/${APP}`, { headers: authed(bob.token) });
+    expectRefusal(trail, 400, 'INVALID_INPUT');
 });
 
 finish();

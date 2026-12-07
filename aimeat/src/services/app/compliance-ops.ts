@@ -14,6 +14,7 @@
  * @structure readAppComplianceOp · readOwnComplianceOp
  * @usage sendAppOp(res, config.nodeId, await readAppComplianceOp(storage, config, req.auth!, { owner, filename }));
  * @version-history
+ *   2026-12-07 — The not-found answer names the app as sent (appNotFoundMessage; wish-app-name-without-html-close-it-for-good-every-input-a-covera).
  *   v1.0.0 — 2026-12-02 — Initial (wish-compliance-asiat-n-kyviin-app-catalogin-listaan-ja-sovelluks).
  */
 import type { AimeatConfig } from '../../config.js';
@@ -23,6 +24,7 @@ import { done, refuse, type AppOpOutcome } from './op-outcome.js';
 import { appCompliance, ownAppsCompliance, compliancePrompt, matterPrompt } from './compliance-check.js';
 import { resolveIdentity, isForeignPrincipal } from '../../utils/gaii.js';
 import { bareOwner } from './members.js';
+import { appNotFoundMessage } from './app-ref.js';
 
 export interface AppRefIn { owner: string; filename: string }
 
@@ -31,7 +33,7 @@ export async function readAppComplianceOp(storage: Storage, config: AimeatConfig
   if (!c.ok) return c;
   if (!c.isOwner) return refuse(403, 'FORBIDDEN', 'Only the app\'s owner reads what the law still asks of it.');
   const record = await storage.getApp(await rosterBucketOf(storage, config, c.owner), c.filename);
-  if (!record) return refuse(404, 'NOT_FOUND', 'No such app.');
+  if (!record) return refuse(404, 'NOT_FOUND', appNotFoundMessage(ref.filename));
   const view = await appCompliance({ storage, config }, record);
   return done({
     ...view,

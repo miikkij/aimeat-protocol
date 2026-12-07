@@ -35,6 +35,8 @@
  *   const words = await appAllowanceWords(storage, 'alice/notes.html');
  *   const asked = withAllowance(requested, words);
  * @version-history
+ *   2026-12-07 — The not-found answer names the app as sent (appNotFoundMessage); `/v1/apps/me/<name>`
+ *     reaches here resolved (middleware/app-ref-path.ts; wish-app-name-without-html-close-it-for-good-every-input-a-covera).
  *   2026-11-20 — Whether a file is an HTML app is isHtmlAppFile (services/app/app-ref.ts); no change in behaviour.
  *   2026-10-27 — secaudit2026oct26: keepWorkingAppsOnce leaves a grant its holder narrowed by hand
  *     (scopesFixedAt) as the holder left it and counts it in the change log (narrowed_grants_left);
@@ -65,7 +67,7 @@ import { done, refuse, type AppOpCaller, type AppOpOutcome } from './op-outcome.
 import {
   APP_SCOPE_ALLOWANCE_SPEC, allowanceAppId, readAppScopeAllowance, writeAppScopeAllowance as writeAllowance,
 } from './scope-allowance-store.js';
-import { isHtmlAppFile } from './app-ref.js';
+import { appNotFoundMessage, isHtmlAppFile } from './app-ref.js';
 
 // The record, its key and the reads the grant routes make live in the leaf app-scope-allowance-store.ts.
 export {
@@ -182,7 +184,7 @@ async function allowanceTarget(storage: Storage, config: AimeatConfig, caller: A
   });
   if (!t.ok) return refuse(t.status, t.code, t.message);
   const app = await storage.getAppByOwnerName(t.ownerName, ref.filename);
-  if (!app) return refuse(404, 'NOT_FOUND', 'No such app.');
+  if (!app) return refuse(404, 'NOT_FOUND', appNotFoundMessage(ref.filename));
   return { ok: true as const, app, appId: `${app.ownerName}/${app.filename}`, delegated: !!t.delegated };
 }
 

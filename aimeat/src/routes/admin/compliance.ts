@@ -37,6 +37,8 @@
  *   import { adminComplianceRouter } from './routes/admin/compliance.js';
  *   app.use(adminComplianceRouter(config, storage));
  * @version-history
+ *   v1.4.1 — 2026-12-07 — The register's dry run shows each use case's `apps` as the write stores them
+ *     (withStoredAppNames; wish-app-name-without-html-close-it-for-good-every-input-a-covera).
  *   v1.4.0 — 2026-12-05 — GET /v1/admin/compliance/report carries `ai_act`, the node's AI Act status,
  *     and answers it alone with ?section=ai_act (services/compliance/ai-act-status.ts).
  *   v1.3.0 — 2026-12-05 — Mounts the whole node's approvals export, POST /v1/admin/compliance/approvals-export
@@ -70,7 +72,7 @@ import { draftRegisterFromActivity } from '../../services/compliance/draft.js';
 import { provenancePopulations } from '../../services/ai/transparency-report.js';
 import {
   QuestionnaireSchema, UseCasesSchema, effectiveQuestionnaire, readUseCases,
-  writeQuestionnaire, writeUseCases, listStoredReports, readStoredReport, storedReportKind,
+  writeQuestionnaire, writeUseCases, withStoredAppNames, listStoredReports, readStoredReport, storedReportKind,
   type ComplianceQuestionnaire,
 } from '../../services/compliance/register.js';
 import { saveComplianceSnapshot } from '../../services/compliance/monthly-job.js';
@@ -209,7 +211,7 @@ export function adminComplianceRouter(config: AimeatConfig, storage: Storage): R
         const unmarked = (req.body.usecases as Array<{ id: string; answers?: Record<string, unknown>; answerSources?: Record<string, string> }>)
           .flatMap(uc => Object.keys(uc.answers ?? {}).filter(q => !(uc.answerSources ?? {})[q]).map(q => `${uc.id}:${q}`));
         res.json(success(config.nodeId, {
-          would_store: req.body.usecases, total: req.body.usecases.length, stored: false,
+          would_store: await withStoredAppNames(storage, req.body.usecases), total: req.body.usecases.length, stored: false,
           ...(unmarked.length ? { answers_with_no_recorded_source: unmarked } : {}),
         }));
         return;

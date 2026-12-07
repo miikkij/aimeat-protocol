@@ -40,6 +40,7 @@
  *   useProductPurchase · purchasesForCall · listProductPurchases · endProductPurchasesByCharge ·
  *   sweepProductPurchases · deleteProductPurchasesOfApp · eraseProductPurchasesOf
  * @version-history
+ *   2026-12-07 — The not-found answer names the app as sent (appNotFoundMessage; wish-app-name-without-html-close-it-for-good-every-input-a-covera).
  *   v1.0.1 — 2026-12-03 — sellerInTestMode reads sellerMoneyMode, the rule the products' `mode` and an
  *     EXCHANGE offering's detail share.
  *   v1.0.0 — 2026-12-01 — Initial (wish-stripe-maksujen-nopea-k-ytt-notto-sovelluksiin-maksupohja-ja).
@@ -55,7 +56,7 @@ import { TEST_MONEY_HANDLER_ID } from './test-money-handler.js';
 import { sellerKeyMode } from './stripe-handler.js';
 import { sellerMoneyMode } from './seller-money-mode.js';
 import { readAppProducts, listProductAppsOf, type AppProduct } from '../services/app/products.js';
-import { resolveOwnerAppRef, appDisplayName } from '../services/app/app-ref.js';
+import { resolveOwnerAppRef, appDisplayName, appNotFoundMessage } from '../services/app/app-ref.js';
 import { appKeySegment, equalAppId, canonicalAppId } from '../services/app/record-keys.js';
 import { updateRecord, UNCHANGED } from '../services/record-cas.js';
 import { resolveGhii } from '../utils/ghii-resolver.js';
@@ -139,7 +140,7 @@ async function readSoldProduct(storage: Storage, config: AimeatConfig, appRef: s
   const slash = resolved.indexOf('/');
   const owner = slash > 0 ? resolved.slice(0, slash) : '';
   const filename = slash > 0 ? resolved.slice(slash + 1) : '';
-  if (!OWNER_RE.test(owner) || !FILENAME_RE.test(filename)) throw new CommerceError('APP_NOT_FOUND', 404, 'No such app.');
+  if (!OWNER_RE.test(owner) || !FILENAME_RE.test(filename)) throw new CommerceError('APP_NOT_FOUND', 404, appNotFoundMessage(String(appRef ?? '')));
   const sellerGhii = await resolveGhii(storage, owner, config);
   if (!(await storage.getApp(sellerGhii, filename))) throw new CommerceError('APP_NOT_FOUND', 404, `No app ${owner}/${filename} on this node.`);
   const appId = `${owner}/${filename}`;

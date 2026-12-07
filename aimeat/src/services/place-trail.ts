@@ -26,6 +26,8 @@
  *   stoppedByNode · readTrailRows · readTrail
  * @usage const { entries, next } = await readTrail(storage, { ownerGhii, since, before, limit });
  * @version-history
+ *   v1.3.1 — 2026-12-07 — readOwnTrail's `app` takes the app's name without `.html` on both surfaces
+ *     (wish-app-name-without-html-close-it-for-good-every-input-a-covera).
  *   v1.3.0 — 2026-12-06 — readTrailRows and stoppedByNode: the account's list of the calls passed to
  *     MCP servers reads its rows here and asks this file what a call the node stopped is, so the trail
  *     and that list cannot disagree. Rows are read through services/usage/calls-read.ts.
@@ -45,6 +47,7 @@ import { CLI_FALLBACK_TOOL_DEFINITIONS } from '../tool-catalog/definitions.js';
 import { localAccountName, ownerGhiiOf } from '../utils/gaii.js';
 import type { CallerContext } from './caller-context.js';
 import { SUMMARY_ROWS, summarizeTrailRows, type TrailSummary } from './usage/trail-summary.js';
+import { resolveOwnerAppRef } from './app/app-ref.js';
 
 /** Who acted, as a person reads it: the person, their AI over MCP or in the chat, an agent, an app, the operator. */
 export type TrailActorKind = 'person' | 'ai' | 'agent' | 'app' | 'operator';
@@ -239,8 +242,11 @@ export async function readOwnTrail(storage: Storage, caller: CallerContext, q: O
   if (q.actor && !actorGaii) throw new TrailError(400, 'INVALID_INPUT', 'actor names an agent of this account ("name" or "name#owner@node"), or "me" for the account itself.');
   const owner = localAccountName(caller.ownerGhii);
   const app = q.app?.trim();
-  const appId = app ? (app.includes('/') ? app : `${owner}/${app}`) : undefined;
-  if (appId && appId.slice(0, appId.indexOf('/')) !== owner) throw new TrailError(400, 'INVALID_INPUT', 'app names an app of this account: its filename, or owner/filename.');
+  const named = app ? (app.includes('/') ? app : `${owner}/${app}`) : undefined;
+  if (named && named.slice(0, named.indexOf('/')) !== owner) throw new TrailError(400, 'INVALID_INPUT', 'app names an app of this account: its filename, or owner/filename.');
+  // The rows carry the stored `owner/filename`: `shop` finds `shop.html` (services/app/app-ref.ts).
+  // A name that matches no app of this account, a deleted one included, is read as sent.
+  const appId = named ? await resolveOwnerAppRef(storage, named) : undefined;
   const query: TrailQuery = { ...q, ownerGhii: caller.ownerGhii, ...(actorGaii ? { actorGaii } : {}), ...(appId ? { appId } : {}) };
   if (q.summary) return summarizeTrail(storage, query);
   return readTrail(storage, query);
