@@ -30,6 +30,7 @@
  * @usage  pnpm check:ai-disclosure          (exit 1 on any violation)
  *         pnpm check:ai-disclosure --list   (print what each assertion currently protects)
  * @version-history
+ *   v1.9.2 — 2026-12-07 — aimeat_workspace_publish joins AI_PROVENANCE_REVIEWED_WITHOUT (its note to the approver, on the approval).
  *   v1.9.1 — 2026-12-05 — aimeat_organism_group_save joins AI_PROVENANCE_REVIEWED_WITHOUT (a group's name and one line, its writer recorded on it).
  *   v1.9.0 — 2026-12-02 — CHECK_AI_DISCLOSURE_OVERLAY names a JSON file of replacement text per path,
  *     which every read of this run takes instead of the file. The unit test breaks a file through it
@@ -334,6 +335,12 @@ const AI_PROVENANCE_REQUIRED = [
  * nothing to anyone. `app_draft_save` is the one deliberate content exception; the reason is on it.
  */
 const AI_PROVENANCE_REVIEWED_WITHOUT = [
+  // DECIDED, 2026-12-07 (wish-hyv-ksynt-pyynt-kertoo-mit-hyv-ksyt). The free text is `note`, the
+  // requester's message to the person who approves a publish that waits. It is stored on the
+  // approval inside the organism (arguments.note), never published with the document, and the
+  // approval names its actor: an agent's GAII says an AI wrote it. The published content's own
+  // provenance is decided where the draft was written (aimeat_workspace_write).
+  'aimeat_workspace_publish',
   // DECIDED, 2026-10-25 (the session that built agent goals; the developer reviews it with the
   // build). The free text is the owner's answer to a step of their own goal: a choice, an approval
   // with its reason, a short answer or a fact. It is an instruction to the owner's agents inside the
