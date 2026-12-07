@@ -21,6 +21,8 @@
  *   Phase 9  401 on every door
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-organism-membership-doors
  * @version-history
+ *   2026-12-07 — Test 24: an active member's accept answers 200 already_member; the line asserted the
+ *     defect (404 NO_INVITATION to a member).
  *   2026-09-28 — Test 29: a plain member, not the creator, is the one refused another member's agent; an
  *     agent nobody holds is refused with 404.
  *   v1.0.0 — 2026-09-08 — Initial. Every route here is requireAuth() + requireRole('agent') except
@@ -420,9 +422,11 @@ await test('24. Accept refusals: a missing organism, and no invitation of your o
     assert(missingOrg.status === 404 && missingOrg.body.error?.code === 'NOT_FOUND', `missing organism: ${missingOrg.status} ${missingOrg.body.error?.code}`);
     const uninvited = await json(`/v1/organisms/${org}/invitations/accept`, { method: 'POST', headers: auth(Y.token), body: '{}' });
     assert(uninvited.status === 404 && uninvited.body.error?.code === 'NO_INVITATION', `uninvited: ${uninvited.status} ${uninvited.body.error?.code}`);
-    // An ACTIVE member is not an invitee either: the row exists, its status is wrong.
+    // An ACTIVE member accepting (an old invitation notice after a direct add) is told so and nothing
+    // changes. This line asserted 404 NO_INVITATION until 2026-12-07: it held the defect itself, which
+    // told a member they had not been invited.
     const alreadyIn = await json(`/v1/organisms/${org}/invitations/accept`, { method: 'POST', headers: auth(W.token), body: '{}' });
-    assert(alreadyIn.status === 404 && alreadyIn.body.error?.code === 'NO_INVITATION', `an active member: ${alreadyIn.status} ${alreadyIn.body.error?.code}`);
+    assert(alreadyIn.status === 200 && alreadyIn.body.data?.status === 'already_member', `an active member: ${alreadyIn.status} ${JSON.stringify(alreadyIn.body.data ?? alreadyIn.body.error)}`);
 });
 
 await test('25. Decline refusals: nobody with a pending invitation may decline one → 404', async () => {
