@@ -28,6 +28,9 @@
  *   install of one of its packages that carries no set install, as it always counted one as present.
  * @structure bundleInstallOf() · installSetForOwner() · setInstallKeyOf()
  * @version-history
+ *   v1.6.1 — 2026-12-07 — The plan's `places` says what the install will meet: `exists` for a place
+ *     this install of the set made before, and `joins` (with that place's name) for a place another of
+ *     the owner's sets made under the same key, which the install adds its workspaces to.
  *   v1.6.0 — 2026-12-05 — The plan answers `places` (each shared place, its workspaces, their spaces
  *     and example rows) and `already_installed`; a finished install answers `state` (what it made, how
  *     it stands, what the person's AI does next; set-view.ts) and `continued`. Example rows for a space
@@ -59,7 +62,7 @@ import { scopeIsCovered } from '../../utils/scope-coverage.js';
 import { isOwnerInPerson } from '../../utils/gaii.js';
 import {
     reach, localGroupOf, appliedValue, appliedRecordKey, listAppliedSets,
-    newAppliedRecord, createOrganisms, linkAppsToWorkspaces, type ApplyDeps, type AppliedRecord,
+    newAppliedRecord, createOrganisms, linkAppsToWorkspaces, sharedOrganismOf, type ApplyDeps, type AppliedRecord,
 } from './set-apply.js';
 import { exampleRowProblems, placesOfBundle } from './set-examples.js';
 import { readSetState, setIdOf, type SetInstallState } from './set-view.js';
@@ -121,6 +124,30 @@ export function setInstallKeyOf(owner: string, groupId: string, name: string | n
 async function presentIn(storage: ApplyDeps['storage'], owner: string, local: string, key: string, first: boolean) {
     const { instances } = await storage.listInstances({ owner, packageGroupId: local, status: 'installed', limit: 100, offset: 0 });
     return instances.find(i => i.setInstall === key) ?? (first ? instances.find(i => !i.setInstall) ?? null : null);
+}
+
+/**
+ * The places the plan names, as the install will meet them: a place this owner's earlier install of
+ * the set made is `exists`, and a place another of the owner's sets made under the same key, which
+ * the install joins (set-apply.ts createOrganisms, one organism per key), is `joins` with that place's
+ * name. Before 2026-12-07 the plan named the bundle's own place as new while the install added the
+ * workspaces to the other set's place.
+ */
+async function plannedPlaces(
+    storage: ApplyDeps['storage'], owner: string, groupId: string, bundle: InstallBundle,
+    names: Record<string, unknown>, applied: AppliedRecord | null,
+) {
+    const probe = applied ?? newAppliedRecord(owner, { group_id: groupId, local_group_id: groupId, node_id: null, version: '', name: bundle.name }, owner);
+    const out = [];
+    for (const p of placesOfBundle(bundle)) {
+        const name = typeof names[p.key] === 'string' ? names[p.key] as string : p.name;
+        const own = applied?.organisms[p.key];
+        if (own && await storage.getOrganism(own.id)) { out.push({ ...p, name, exists: true }); continue; }
+        const joined = await sharedOrganismOf(storage, owner, p.key, probe);
+        const org = joined ? await storage.getOrganism(joined.id) : null;
+        out.push(org ? { ...p, name: org.name, joins: { id: org.id, name: org.name, workspaces_there: Object.keys(joined!.workspaces).length } } : { ...p, name });
+    }
+    return out;
 }
 
 /** Install (or with dryRun, plan) the set `groupId` carries, for the caller's owner. */
@@ -200,7 +227,7 @@ export async function installSetForOwner(deps: ApplyDeps, caller: PackageActCall
                 // What the install makes for the person, in full: each shared place they will own, its
                 // workspaces, their spaces and how many example rows each gets (set-examples.ts). A place
                 // or workspace this owner's earlier install of the set already made is not made again.
-                places: placesOfBundle(bundle).map(p => ({ ...p, name: typeof names[p.key] === 'string' ? names[p.key] as string : p.name })),
+                places: await plannedPlaces(storage, owner, input.groupId, bundle, names, appliedValue((await storage.getMemory(NS_INSTALL_SETS, key))?.value)),
                 ...(already ? { already_installed: { set_id: setIdOf(owner, key), note: 'Your owner already has this set installed. Installing again continues that install and makes no second copy of a place, a workspace or an example row. A separate second install takes new_install_name.' } } : {}),
                 agents: bundle.agents.map(a => ({ group_id: a.groupId, app: a.app, agent: a.agent })),
                 problems,

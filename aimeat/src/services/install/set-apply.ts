@@ -34,6 +34,8 @@
  * @usage
  *   const out = await applyInstallSet({ storage, config, peers }, { installSet, secrets, dryRun: true });
  * @version-history
+ *   2026-12-07 — sharedOrganismOf is exported: the set plan (bundle-owner.ts) names the place an
+ *     install will join.
  *   2026-12-05 — A workspace the apply makes gets the example rows its bundle carries, once, and the
  *     record keeps which rows they were and what the readme said (`example_rows`, `readmes`;
  *     set-examples.ts). The plan refuses example rows for a space that is not a row space.
@@ -606,7 +608,7 @@ async function installPackages(deps: ApplyDeps, set: InstallSet, bundle: Install
  * workspaces it made there, or null. Another person's organism is never joined: a person's own
  * install does not add workspaces to a place somebody else runs.
  */
-async function sharedOrganismOf(storage: Storage, owner: string, key: string, record: AppliedRecord): Promise<AppliedRecord['organisms'][string] | null> {
+export async function sharedOrganismOf(storage: Storage, owner: string, key: string, record: AppliedRecord): Promise<AppliedRecord['organisms'][string] | null> {
     for (const other of await listAppliedSets(storage)) {
         if (other === record || (other.owner === record.owner && other.bundle.local_group_id === record.bundle.local_group_id)) continue;
         const made = other.organisms?.[key];

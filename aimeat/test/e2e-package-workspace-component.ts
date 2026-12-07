@@ -18,6 +18,8 @@
  *   nothing is removed; another owner neither sees nor removes the install (404); an unknown set id
  *   is 404; set_id with neither clear_examples nor remove is INVALID_INPUT.
  * @version-history
+ *   v1.1.0 — 2026-12-07 — 15: a package whose place key another package of the owner already made is
+ *     planned with `joins` naming that place, and installs into it; a key of its own plans a new place.
  *   v1.0.1 — 2026-12-06 — The list is read from GET /v1/instances `sets`; GET /v1/set-installs is gone,
  *     and a test asserts it answers 404.
  *   v1.0.0 — 2026-12-06 — Initial (NextGen 2026-12 #11, wish-toimialapaketit-kampaamo-remonttifirma-tilitoimisto).
@@ -209,6 +211,41 @@ await test('14. a second install under its own name is a separate place (the cou
   for (const d of [first.body.data, second.body.data]) {
     const r = await del(`/v1/set-installs/${encodeURIComponent(d.set_id)}`, alice.token);
     assert(r.status === 200 && r.body.data.removed?.places === 1, `remove ${d.set_id}: ${show(r)}`);
+  }
+});
+
+await test('15. a package whose place key another package already made: the dry run names that place under `joins`, and the install adds its workspace there', async () => {
+  const starter = await install(alice.token);
+  assert(starter.status === 201, `starter install ${show(starter)}`);
+  const starterPlace = starter.body.data.places[0];
+  // A package of alice's own whose bundle names the place key "business", as business-starter does,
+  // and one whose key is its own.
+  const bundleWith = (key: string, wsKey: string) => JSON.stringify({
+    spec: 'aimeat.install-bundle/1', name: `Joiner ${key}`, packages: [], agents: [],
+    organisms: [{ key, name: 'My salon', workspaces: [{ key: wsKey, name: 'Salon', manifest: { manifestVersion: '1.0', id: '', name: 'Salon', kind: 'project', status: 'active', objectTypes: [{ name: 'page', namespace: 'shared.pages', mode: 'document', backing: 'memory', writeRole: 'member' }] } }] }],
+  });
+  const publish = (name: string, key: string) => post('/v1/packages', alice.token, {
+    name, description: 'A place package for the join test', category: 'business', visibility: 'private',
+    components: [{ id: 'install-bundle', type: 'memory', label: 'What the install makes', content: bundleWith(key, `${name}-ws`), dependencies: [] }],
+  });
+  const joinName = `joiner${stamp}`;
+  const ownName = `ownkey${stamp}`;
+  for (const [n, k] of [[joinName, 'business'], [ownName, `own-${stamp}`]] as const) {
+    const p = await publish(n, k);
+    assert(p.status === 201, `publish ${n} ${show(p)}`);
+  }
+  const plan = (name: string) => post(`/v1/packages/${encodeURIComponent(`${name}::${alice.name}`)}/install`, alice.token, { dry_run: true });
+  const joining = await plan(joinName);
+  const jp = joining.body.data?.plan?.places?.[0] ?? joining.body.data?.places?.[0];
+  assert(joining.status === 200 && jp?.joins?.id === starterPlace.id && jp.joins.name === 'My business' && jp.name === 'My business', `the plan names the place it joins: ${show(joining)}`);
+  const own = await plan(ownName);
+  const op = own.body.data?.plan?.places?.[0] ?? own.body.data?.places?.[0];
+  assert(own.status === 200 && op && !op.joins && op.name === 'My salon', `a key of its own makes a new place: ${show(own)}`);
+  const done = await post(`/v1/packages/${encodeURIComponent(`${joinName}::${alice.name}`)}/install`, alice.token, {});
+  assert(done.status === 201 && done.body.data.places?.[0]?.id === starterPlace.id, `the install joined the place the plan named: ${show(done)}`);
+  for (const d of [done.body.data, starter.body.data]) {
+    const r = await del(`/v1/set-installs/${encodeURIComponent(d.set_id)}`, alice.token);
+    assert(r.status === 200, `remove ${d.set_id}: ${show(r)}`);
   }
 });
 
