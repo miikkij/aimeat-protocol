@@ -1242,6 +1242,7 @@
     "src/routes/apps/rollback.ts:POST:/v1/apps/:owner/:filename/rollback": ["app:write"],
     "src/routes/apps/scope-allowance.ts:DELETE:/v1/apps/:owner/:filename/scope-allowance": ["app:manage"],
     "src/routes/apps/scope-allowance.ts:GET:/v1/apps/:owner/:filename/scope-allowance": ["app:write"],
+    "src/routes/apps/structure.ts:DELETE:/v1/apps/:owner/:filename/structure": ["app:write"],
     "src/routes/apps/structure.ts:GET:/v1/app-plans": ["app:write"],
     "src/routes/apps/structure.ts:GET:/v1/apps/:owner/:filename/structure": ["app:write"],
     "src/routes/apps/structure.ts:PUT:/v1/apps/:owner/:filename/structure": ["app:write"],

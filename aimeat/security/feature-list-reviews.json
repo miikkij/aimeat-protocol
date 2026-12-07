@@ -127,7 +127,7 @@
         "aimeat/src/services/living",
         "aimeat/src/services/organism/app-join.ts"
       ],
-      "digest": "sha256:99603fe1ce7b73481504d181"
+      "digest": "sha256:fac2fe6ad66c135db5884104"
     },
     "7. The agent fleet": {
       "reviewedOn": "2026-12-05",
@@ -222,7 +222,7 @@
         "aimeat/src/services/dependency-map.ts",
         "aimeat/src/services/app/rollback-ops.ts"
       ],
-      "digest": "sha256:94f672de232c34952fd7670e"
+      "digest": "sha256:dc07c81a2d5ef17f7305f0ae"
     },
     "11. Served libraries and the Design Book": {
       "reviewedOn": "2026-12-07",
@@ -964,7 +964,7 @@
       "aimeat/src/tool-catalog/definitions/workspace-spaces.ts": "56d1206ca672b86d",
       "aimeat/src/services/organism-join-requests/access-targets.ts": "e65a66f0ad193e20",
       "aimeat/src/services/organism-join-requests/requests.ts": "f3e492962906414a",
-      "aimeat/src/routes/organisms/membership.ts": "4638defe37b16721",
+      "aimeat/src/routes/organisms/membership.ts": "adf438585852f2e6",
       "aimeat/src/routes/organisms/workspace-rows.ts": "ec6c1658044e21ff",
       "aimeat/src/routes/organisms/intake.ts": "2591762b0da6cdca",
       "aimeat/src/routes/organisms/workspace-transfer.ts": "9588ccf21edbdb23",
@@ -1088,7 +1088,7 @@
     "10. Apps": {
       "aimeat/src/services/app/config.ts": "40bbad5aede08707",
       "aimeat/src/routes/apps/read.ts": "3952f7a01200f760",
-      "aimeat/src/tool-catalog/definitions/app-manage.ts": "c22a3e01d510433c",
+      "aimeat/src/tool-catalog/definitions/app-manage.ts": "e31169e5b15e47fb",
       "aimeat/src/tool-catalog/definitions/apps-publish.ts": "b93051dc4d5467d3",
       "aimeat/src/services/app/fork-gate.ts": "532f9095f35a4de8",
       "aimeat/src/services/design-book/grown-genre.ts": "2c90599723ca8b18",

@@ -321,9 +321,9 @@ await test('a plan started under a name the app was never published as is remove
     const pub = await json('/v1/apps', { method: 'POST', headers: auth(owner.token), body: JSON.stringify({ filename: 'leftover-demo.html', name: 'Leftover', description: 'structure e2e', content: html('v1') }) });
     assert(pub.status === 201, `publish ${pub.status}: ${JSON.stringify(pub.body?.error)}`);
     assert((await startedPlans()).includes('leftover-demo'), `the leftover plan is listed: ${JSON.stringify(await startedPlans())}`);
-    const theirs = await json(bare, { method: 'DELETE', headers: auth(stranger.token) });
-    assert(theirs.status === 403 || theirs.status === 404, `FAILURE: a stranger is refused, got ${theirs.status}`);
-    assert((await startedPlans()).includes('leftover-demo'), 'the stranger removed nothing');
+    const theirs = await json(`/v1/apps/${owner.name}/leftover-demo/structure`, { method: 'DELETE', headers: auth(stranger.token) });
+    assert(theirs.status === 403, `FAILURE: another account is refused 403, got ${theirs.status}: ${JSON.stringify(theirs.body?.error)}`);
+    assert((await startedPlans()).includes('leftover-demo'), 'the other account removed nothing');
     const clear = await callTool(ai, 'aimeat_app_manage', { action: 'structure_clear', filename: 'leftover-demo' });
     assert(!clear.isError && clear.data.removed === true && clear.data.app === `${owner.name}/leftover-demo`, `structure_clear: ${clear.text}`);
     assert(!(await startedPlans()).includes('leftover-demo'), 'the leftover plan is gone from the list');
