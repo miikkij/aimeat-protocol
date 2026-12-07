@@ -5,6 +5,7 @@
  *   counts its entries and folds the top-level ones into the phone's bottom bar, and each piece
  *   renders the parts and the accessible names it promises.
  * @version-history
+ *   v1.2.0 - 2026-12-07 - parseAnswer takes an array of objects (it was refused from two objects up).
  *   v1.1.0 - 2026-09-29 - A small data:image logo is drawn (it travels with the app to a customer
  *     node); a large one or a data: URI that is not an image is still refused.
  *   v1.0.0 - 2026-09-28 - Initial.
@@ -224,6 +225,17 @@ describe('the workbench pieces', () => {
     expect(parseAnswer('{"a":{"b":1}}')).toEqual({ a: { b: 1 } });
     expect(parseAnswer('no object here')).toBeNull();
     expect(parseAnswer('{ broken')).toBeNull();
+  });
+
+  it('parseAnswer takes an array of objects too, alone, fenced or inside prose', async () => {
+    const { parseAnswer } = await import('../../src/static/sdk-libs/atelier/workbench-parts.js');
+    const two = [{ title: 'Call Anna', due: '2026-12-08' }, { title: 'Send the report' }];
+    expect(parseAnswer(JSON.stringify(two))).toEqual(two);
+    expect(parseAnswer('```json\n' + JSON.stringify(two) + '\n```')).toEqual(two);
+    expect(parseAnswer('Here are your tasks:\n' + JSON.stringify(two) + '\nTell me if you want more.')).toEqual(two);
+    // A bracket in the prose before the object does not hide the object.
+    expect(parseAnswer('Done [2 items]: {"count":2}')).toEqual({ count: 2 });
+    expect(parseAnswer('"just a string"')).toBeNull();
   });
 
   it('promptPanel: two steps when an answer is expected, one when it is not, and a short preview', async () => {

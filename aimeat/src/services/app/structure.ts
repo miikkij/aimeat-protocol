@@ -21,9 +21,11 @@
  *   WHO MAY: everybody inside the build, the same test the draft and the design spec make
  *   (resolveAppTarget with the `draft` act). A person writing is the owner side (`owner`): a choice
  *   they make waits for the AI. Anything else writing, an agent or a connected AI, is the AI side.
- * @structure STEP_IDS · structurePageUrl · computeStructure · readStructureFor · writePlanFor · listPlansFor
+ * @structure STEP_IDS · structurePageUrl · computeStructure · readStructureFor · writePlanFor · clearPlanFor · listPlansFor
  * @usage const out = await readStructureFor(storage, config, req.auth!, { owner, filename });
  * @version-history
+ *   v1.5.0 — 2026-12-07 — clearPlanFor (DELETE .../structure, aimeat_app_manage structure_clear): the
+ *     owner removes a plan; the app under that name is not touched.
  *   v1.4.0 — 2026-12-03 — Writing the plan of an app not yet published is refused, 400 APP_NAME_INVALID,
  *     when its name cannot be the app's address (services/app/new-app-name.ts).
  *   v1.3.1 — 2026-11-28 — The requirements step counts the legal pages the app's reach calls for
@@ -46,9 +48,10 @@ import { resolveAppTarget, listDevGrants } from './dev-grant.js';
 import { readAppDesignSpec } from './design-spec.js';
 import { readProgramMap, NODE_READ } from '../data-map/data-map-access.js';
 import { legalReadiness } from './legal.js';
-import { readAppPlan, writeAppPlan, readPlanPatch, listAppPlansOf, allowedChoiceValues, PLAN_CHOICE_KEYS, type AppPlan, type AppPlanChoice, type PlanProposal } from './plan.js';
+import { readAppPlan, writeAppPlan, deleteAppPlan, readPlanPatch, listAppPlansOf, allowedChoiceValues, PLAN_CHOICE_KEYS, type AppPlan, type AppPlanChoice, type PlanProposal } from './plan.js';
 import { done, refuse, type AppOpCaller, type AppOpOutcome, type AppOpRefusal } from './op-outcome.js';
 import { newAppNameRefusal } from './new-app-name.js';
+import { appDisplayName } from './app-ref.js';
 
 const FILENAME_RE = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,99}$/;
 
@@ -267,6 +270,32 @@ export async function writePlanFor(storage: Storage, config: AimeatConfig, calle
   }
   emitChange('app-plans', t.ownerGhii);
   return done(await structureOf(storage, config, t, out.plan), out.created ? 201 : 200);
+}
+
+/**
+ * DELETE .../structure: remove the plan of the app named, and nothing else: an app, its draft and
+ * its versions under that name stay as they are. The owner only, because the plan records what the
+ * owner chose. A plan started under a name the app was never published as (`shop` while the app is
+ * `shop.html`) stayed on the person's list of started apps with no way to remove it.
+ */
+export async function clearPlanFor(storage: Storage, config: AimeatConfig, caller: AppOpCaller, ref: Ref): Promise<AppOpOutcome> {
+  const t = await target(storage, config, caller, ref);
+  if (!t.ok) return t;
+  if (localAccountName(caller.owner) !== t.ownerName) {
+    return refuse(403, 'FORBIDDEN', 'Only the app owner removes its plan. Ask the owner, or update the plan with structure_set.');
+  }
+  // A plan stored under the name without `.html` goes first, then the app's own plan. The name is
+  // resolved to the published `name.html` before it reaches here (middleware/app-ref-path.ts on REST),
+  // so asking by the app alone reached that app's plan and never the leftover one under the bare name,
+  // which is the plan this is for.
+  const filename = t.appId.slice(t.appId.indexOf('/') + 1);
+  const candidates = [...new Set([`${t.ownerName}/${appDisplayName(filename)}`, t.appId])];
+  let removedId: string | null = null;
+  for (const id of candidates) {
+    if (await deleteAppPlan(storage, id)) { removedId = id; break; }
+  }
+  if (removedId) emitChange('app-plans', t.ownerGhii);
+  return done({ removed: !!removedId, app: removedId ?? t.appId });
 }
 
 /** GET /v1/app-plans: the caller's own plans, each with its step count; the apps not yet published first. */

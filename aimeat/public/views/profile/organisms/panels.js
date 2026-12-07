@@ -9,6 +9,7 @@
  * @structure OrgSearch, IncomingInvitations, BoardPreview
  * @usage import { OrgSearch, IncomingInvitations, BoardPreview } from '/views/profile/organisms/panels.js';
  * @version-history
+ *   v1.16.2 -- 2026-12-07 -- Accepting an invitation as an active member says "You are already a member".
  *   v1.16.1 -- 2026-11-27 -- The board preview's Copy ID draws the copy Glyph instead of the clipboard emoji.
  *   v1.16.0 -- 2026-11-26 -- IncomingInvitations takes `id`, `num` and `onCount`: the Organisms page
  *     numbers its sections and lists them in its contents rail, so it is told how many invitations
@@ -143,6 +144,8 @@ export function IncomingInvitations({ showToast, onChanged, id, num, onCount }) 
     try {
       const r = accept ? await orgService.acceptInvitation(id) : await orgService.declineInvitation(id);
       if (r?.ok === false) showToast(r?.error?.message || (t('organisms.inviteActionFailed') || 'Failed'));
+      // Added directly while the invitation still stood: the person is in, and the answer says so.
+      else if (accept && r?.data?.status === 'already_member') showToast(t('organisms.invitationAlreadyMember') || 'You are already a member');
       else showToast(accept ? (t('organisms.invitationAccepted') || 'Joined') : (t('organisms.invitationDeclined') || 'Declined'));
       await load(); onChanged?.();
     } catch (e) { showToast((e && e.message) || (t('organisms.inviteActionFailed') || 'Failed')); }

@@ -5,6 +5,7 @@
  *   and creator/admin revoking (removing) a member → removed-member notification. Also covers the
  *   guardrails: the creator cannot be removed, and a non-admin cannot review or remove.
  * @version-history
+ *   2026-12-07 — 16b: accepting again as an active member answers 200 already_member; a stranger 404.
  *   2026-11-15 — Audit L098: the join-request notice is matched on the organism as well as the type,
  *     and neither the requester nor a plain member gets it (tests 2 and 7).
  *   2026-11-15 — Tests 2, 6 and 7 read the notice's link: the request and the approval open the
@@ -222,6 +223,17 @@ await test('16. B accepts → becomes an active member; inviter notified', async
     const m = await json(`/v1/organisms/${org2}/members`, { headers: auth(A.token) });
     assert((m.body.data.members || []).some((x: any) => x.ghii === B.name && x.status === 'active'), 'B is active member');
     assert(await hasNotif(A.token, 'organism_invitation_accepted'), 'A should be notified of acceptance');
+});
+
+await test('16b. B accepts again as a member → 200 already_member, nothing changes; a stranger still gets 404', async () => {
+    // An old invitation notice accepted after the person was already in answered 404 NO_INVITATION.
+    const again = await json(`/v1/organisms/${org2}/invitations/accept`, { method: 'POST', headers: auth(B.token), body: '{}' });
+    assert(again.status === 200 && again.body.data.status === 'already_member', `accept as member ${again.status}: ${JSON.stringify(again.body)}`);
+    assert(typeof again.body.data.role === 'string', 'the answer names the role B holds');
+    const m = await json(`/v1/organisms/${org2}/members`, { headers: auth(A.token) });
+    assert((m.body.data.members || []).filter((x: any) => x.ghii === B.name && x.status === 'active').length === 1, 'B is one active member, unchanged');
+    const stranger = await json(`/v1/organisms/${org2}/invitations/accept`, { method: 'POST', headers: auth(C.token), body: '{}' });
+    assert(stranger.status === 404 && stranger.body.error?.code === 'NO_INVITATION', `stranger ${stranger.status}: ${JSON.stringify(stranger.body.error)}`);
 });
 
 await test('17. A invites C, C declines → C is not a member', async () => {

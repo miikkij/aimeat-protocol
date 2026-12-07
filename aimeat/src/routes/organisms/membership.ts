@@ -7,6 +7,8 @@
  *   invite-time role + workspace grants, pending-invite edit/cancel), DIRECT member add, and agent
  *   attach/detach. Extracted from src/routes/organisms.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-07 — POST /:id/invitations/accept answers 200 already_member for an active member, who was
+ *     told 404 NO_INVITATION when an old invitation notice was accepted after a direct add.
  *   2026-11-14 — Each member's agents on GET /v1/organisms/:id/members carry `mcp_last_seen`, so the
  *     roster can say whether the member's own AI is connected (team setup T13).
  *   2026-11-14 — GET /v1/organisms/:id/members reads through services/organism-read/member.ts
@@ -564,7 +566,9 @@ export function registerOrganismMembershipRoutes(router: Router, config: AimeatC
     // aimeat_organism_invitation_respond asks too.
     const inv = await nameInvitationTo(storage, id, { owner: callerGhii });
     if (!inv.ok) {
-      if (inv.code === 'NOT_FOUND') res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'Organism not found'));
+      // Already in: accepting again changes nothing and says so, with the role the person holds.
+      if (inv.code === 'ALREADY_MEMBER') res.json(success(config.nodeId, { status: 'already_member', role: inv.membership.role }));
+      else if (inv.code === 'NOT_FOUND') res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'Organism not found'));
       else res.status(404).json(error(config.nodeId, 'NO_INVITATION', 'You have not been invited to this space. Ask somebody who is already in it to invite you.'));
       return;
     }

@@ -1298,7 +1298,7 @@
       promptLines: "{n} lines",
       promptLine1: "1 line",
       promptCopied: "Copied",
-      promptNoJson: "The answer has no JSON object in it. Paste the whole answer.",
+      promptNoJson: "The answer has no JSON in it. Paste the whole answer.",
       working: "Working…",
       done: "Done",
       morsels: "{n} morsels",
@@ -1472,7 +1472,7 @@
       promptLines: "{n} riviä",
       promptLine1: "1 rivi",
       promptCopied: "Kopioitu",
-      promptNoJson: "Vastauksessa ei ole JSON-oliota. Liitä koko vastaus.",
+      promptNoJson: "Vastauksessa ei ole JSON-tietoa. Liitä koko vastaus.",
       working: "Käsitellään…",
       done: "Valmis",
       morsels: "{n} murusta",
@@ -1646,7 +1646,7 @@
       promptLines: "{n} líneas",
       promptLine1: "1 línea",
       promptCopied: "Copiado",
-      promptNoJson: "La respuesta no contiene ningún objeto JSON. Pega la respuesta entera.",
+      promptNoJson: "La respuesta no contiene JSON. Pega la respuesta entera.",
       working: "Procesando…",
       done: "Hecho",
       morsels: "{n} morsels",
@@ -21537,16 +21537,23 @@ Known schemas:
   }
 
   // src/static/sdk-libs/atelier/workbench-parts.js
-  function parseAnswer(text) {
-    const s = String(text || "").replace(/```(?:json)?/gi, "");
-    const a = s.indexOf("{");
-    const b = s.lastIndexOf("}");
-    if (a < 0 || b <= a) return null;
+  function tryJson(s) {
     try {
-      return JSON.parse(s.slice(a, b + 1));
+      return JSON.parse(s);
     } catch {
-      return null;
+      return void 0;
     }
+  }
+  function parseAnswer(text) {
+    const s = String(text || "").replace(/```(?:json)?/gi, "").trim();
+    const whole = tryJson(s);
+    if (whole !== null && typeof whole === "object") return whole;
+    const spans = [["{", "}"], ["[", "]"]].map(([open, close]) => [s.indexOf(open), s.lastIndexOf(close)]).filter(([a, b]) => a >= 0 && b > a).sort((x, y) => x[0] - y[0]);
+    for (const [a, b] of spans) {
+      const value = tryJson(s.slice(a, b + 1));
+      if (value !== null && typeof value === "object") return value;
+    }
+    return null;
   }
   function button(label, cls, part, onClick) {
     const b = el("button", { type: "button", class: "ak-btn" + (cls ? " " + cls : ""), "data-ak-part": part, "data-ak-noguard": true }, label);

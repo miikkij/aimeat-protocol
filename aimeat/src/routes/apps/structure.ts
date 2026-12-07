@@ -6,15 +6,17 @@
  *   structure page in appcat draws, from the first moment of building, before any code or publish.
  *
  *   Registered on the app router like the design spec. Each handler is one call of
- *   services/app/structure.ts, which aimeat_app_manage (structure, structure_set, plans) calls too.
+ *   services/app/structure.ts, which aimeat_app_manage (structure, structure_set, structure_clear, plans) calls too.
  *
  *   WHO MAY: everybody inside the build reads and writes it, the same test the draft and the design
  *   spec make. GET /v1/app-plans lists the caller's own plans, which is how a person finds an app
  *   that is not published yet.
  * @structure registerStructureRoutes(router, config, storage) —
- *   GET /v1/apps/:owner/:filename/structure · PUT /v1/apps/:owner/:filename/structure · GET /v1/app-plans
+ *   GET /v1/apps/:owner/:filename/structure · PUT /v1/apps/:owner/:filename/structure ·
+ *   DELETE /v1/apps/:owner/:filename/structure · GET /v1/app-plans
  * @usage registerStructureRoutes(router, config, storage);
  * @version-history
+ *   v1.4.0 — 2026-12-07 — DELETE .../structure: the owner removes a plan, the app under that name stays.
  *   v1.3.0 — 2026-11-27 — A choice's value takes 400 characters, for the `moments` list
  *     (wish-atelier-contextual-templates-pyynt-lohko-ask).
  *   v1.2.0 — 2026-10-30 — `proposals`: the layouts and navigations the AI drew for the app, each with its sketch.
@@ -28,7 +30,7 @@ import type { Storage } from '../../storage/interface.js';
 import { requireAuth, requireScope } from '../../auth/middleware.js';
 import { validateBody } from '../../models/schemas.js';
 import { safeText } from '../../models/input-limits.js';
-import { readStructureFor, writePlanFor, listPlansFor } from '../../services/app/structure.js';
+import { readStructureFor, writePlanFor, clearPlanFor, listPlansFor } from '../../services/app/structure.js';
 import { sendAppOp } from '../app-op-answer.js';
 
 /** The app this request names: `:owner` (`me` for the caller's own) and `:filename`. */
@@ -71,6 +73,10 @@ export function registerStructureRoutes(router: Router, config: AimeatConfig, st
 
     router.put('/v1/apps/:owner/:filename/structure', requireAuth(), requireScope('app:write'), validateBody(PlanWriteSchema, config.nodeId), async (req, res) =>
         sendAppOp(res, config.nodeId, await writePlanFor(storage, config, req.auth!, refOf(req), req.body)));
+
+    // The owner removes a plan; the app under that name is not touched (services/app/structure.ts).
+    router.delete('/v1/apps/:owner/:filename/structure', requireAuth(), requireScope('app:write'), async (req, res) =>
+        sendAppOp(res, config.nodeId, await clearPlanFor(storage, config, req.auth!, refOf(req))));
 
     router.get('/v1/app-plans', requireAuth(), requireScope('app:write'), async (req, res) =>
         sendAppOp(res, config.nodeId, await listPlansFor(storage, config, req.auth!)));

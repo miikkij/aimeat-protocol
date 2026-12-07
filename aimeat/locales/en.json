@@ -23653,6 +23653,7 @@
     "acceptInvite": "Accept",
     "declineInvite": "Decline",
     "invitationAccepted": "Joined",
+    "invitationAlreadyMember": "You are already a member",
     "invitationDeclined": "Declined",
     "inviteActionFailed": "Could not update invitation",
     "searchPlaceholder": "Find records & documents…",

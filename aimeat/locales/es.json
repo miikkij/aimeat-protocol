@@ -22535,6 +22535,7 @@
     "acceptInvite": "Aceptar",
     "declineInvite": "Rechazar",
     "invitationAccepted": "Te uniste",
+    "invitationAlreadyMember": "Ya eres miembro",
     "invitationDeclined": "Rechazada",
     "inviteActionFailed": "No se pudo actualizar la invitación",
     "searchPlaceholder": "Busca registros y documentos…",

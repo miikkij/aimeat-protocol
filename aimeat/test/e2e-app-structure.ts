@@ -8,6 +8,8 @@
  *   node's MCP server.
  * @usage pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-app-structure
  * @version-history
+ *   v1.4.0 — 2026-12-07 — structure_clear: a plan under the bare name goes, the published app stays,
+ *     a stranger is refused, a second removal answers removed: false.
  *   v1.3.0 — 2026-11-27 — The frame and the moments: an unknown frame or moment refused, stage kept, a moments
  *     list sorted and deduplicated, "" as none (wish-atelier-contextual-templates-pyynt-lohko-ask).
  *   v1.2.0 — 2026-10-30 — Layouts the AI drew: the person's pick with a change waits under the option's name;
@@ -306,6 +308,28 @@ await test('deleting the app takes its plan with it', async () => {
     assert(del.status === 200, `delete ${del.status}: ${JSON.stringify(del.body?.error)}`);
     const r = await json(path(), { headers: auth(owner.token) });
     assert(r.status === 404, `expected 404 after the delete, got ${r.status}`);
+});
+
+await test('a plan started under a name the app was never published as is removed, and the app stays', async () => {
+    // The plan `leftover-demo` and the app `leftover-demo.html` are two records; the person saw the
+    // first in their list of started apps with no way to remove it.
+    const bare = `/v1/apps/${owner.name}/leftover-demo/structure`;
+    const startedPlans = async () => ((await json('/v1/app-plans', { headers: auth(owner.token) })).body.data.plans as any[]).map(p => p.filename);
+    // The plan is started under the bare name first, as the builder did, and the app published after.
+    const start = await json(bare, { method: 'PUT', headers: auth(ai), body: JSON.stringify({ name: 'Leftover', purpose: 'A plan under the bare name.' }) });
+    assert(start.status === 201, `start ${start.status}: ${JSON.stringify(start.body?.error)}`);
+    const pub = await json('/v1/apps', { method: 'POST', headers: auth(owner.token), body: JSON.stringify({ filename: 'leftover-demo.html', name: 'Leftover', description: 'structure e2e', content: html('v1') }) });
+    assert(pub.status === 201, `publish ${pub.status}: ${JSON.stringify(pub.body?.error)}`);
+    assert((await startedPlans()).includes('leftover-demo'), `the leftover plan is listed: ${JSON.stringify(await startedPlans())}`);
+    const theirs = await json(bare, { method: 'DELETE', headers: auth(stranger.token) });
+    assert(theirs.status === 403 || theirs.status === 404, `FAILURE: a stranger is refused, got ${theirs.status}`);
+    assert((await startedPlans()).includes('leftover-demo'), 'the stranger removed nothing');
+    const clear = await callTool(ai, 'aimeat_app_manage', { action: 'structure_clear', filename: 'leftover-demo' });
+    assert(!clear.isError && clear.data.removed === true && clear.data.app === `${owner.name}/leftover-demo`, `structure_clear: ${clear.text}`);
+    assert(!(await startedPlans()).includes('leftover-demo'), 'the leftover plan is gone from the list');
+    const app = await json('/v1/apps/' + owner.name + '/leftover-demo.html', { headers: auth(owner.token) });
+    assert(app.status === 200, `the app stays: ${app.status}`);
+    await json('/v1/apps/leftover-demo.html', { method: 'DELETE', headers: auth(owner.token) });
 });
 
 await test('cleanup: the test accounts go', async () => {

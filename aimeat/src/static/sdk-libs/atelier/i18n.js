@@ -18,6 +18,7 @@
  * @usage  AIMEAT.atelier.i18n.use({ fi: { addTask: 'Lisää tehtävä' }, en: { addTask: 'Add task' } });
  *         AIMEAT.atelier.i18n.t('addTask');
  * @version-history
+ *   v0.16.1 — 2026-12-07 — promptNoJson says "no JSON" (en/fi/es): an array is accepted too now.
  *   v0.16.0 — 2026-11-22 — aideShowAgain and aideSuggests (en/fi/es): the aide lights the places it
  *     tells the person to press, and the button that does what it proposes (tour.js point()).
  *   v0.15.0 — 2026-11-21 — use(dict, { kit: false }) keeps an app's words to the app: i18n.t() reads
@@ -150,7 +151,7 @@ const BASE = {
     promptPastePh: 'Paste the answer here',
     promptLines: '{n} lines', promptLine1: '1 line',
     promptCopied: 'Copied',
-    promptNoJson: 'The answer has no JSON object in it. Paste the whole answer.',
+    promptNoJson: 'The answer has no JSON in it. Paste the whole answer.',
     working: 'Working…',
     done: 'Done',
     morsels: '{n} morsels', morsel1: '1 morsel', pacingAmount: 'pacing {amount}',
@@ -296,7 +297,7 @@ const BASE = {
     promptPastePh: 'Liitä vastaus tähän',
     promptLines: '{n} riviä', promptLine1: '1 rivi',
     promptCopied: 'Kopioitu',
-    promptNoJson: 'Vastauksessa ei ole JSON-oliota. Liitä koko vastaus.',
+    promptNoJson: 'Vastauksessa ei ole JSON-tietoa. Liitä koko vastaus.',
     working: 'Käsitellään…',
     done: 'Valmis',
     morsels: '{n} murusta', morsel1: '1 murunen', pacingAmount: 'tahdistus {amount}',
@@ -442,7 +443,7 @@ const BASE = {
     promptPastePh: 'Pega aquí la respuesta',
     promptLines: '{n} líneas', promptLine1: '1 línea',
     promptCopied: 'Copiado',
-    promptNoJson: 'La respuesta no contiene ningún objeto JSON. Pega la respuesta entera.',
+    promptNoJson: 'La respuesta no contiene JSON. Pega la respuesta entera.',
     working: 'Procesando…',
     done: 'Hecho',
     morsels: '{n} morsels', morsel1: '1 morsel', pacingAmount: '{amount} de ritmo',

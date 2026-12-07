@@ -24420,6 +24420,7 @@
     "acceptInvite": "Hyväksy",
     "declineInvite": "Hylkää",
     "invitationAccepted": "Liityit",
+    "invitationAlreadyMember": "Olet jo jäsen",
     "invitationDeclined": "Hylätty",
     "inviteActionFailed": "Kutsun päivitys epäonnistui",
     "searchPlaceholder": "Etsi tietueita ja dokumentteja…",

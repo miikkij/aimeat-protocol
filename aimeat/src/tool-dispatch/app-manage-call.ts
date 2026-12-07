@@ -12,6 +12,7 @@
  * @structure appManageCall
  * @usage return out(await appManageCall(client, owner, input));
  * @version-history
+ *   2026-12-07 -- structure_clear reaches DELETE /v1/apps/:owner/:filename/structure.
  *   2026-12-03 -- face_set reaches PUT /v1/apps/me/:filename/agent-face, which writes the face in the
  *     app owner's record; POST /v1/memory wrote an agent's own copy, which the address does not serve.
  *   2026-11-28 -- criteria_set forwards `still_hold`.
@@ -272,6 +273,8 @@ export async function appManageCall(client: AimeatClient, owner: string, input: 
         case 'structure_set':
             return client.put(`/v1/apps/${enc(ownerName)}/${file}/structure`,
                 pick(input, ['name', 'purpose', 'data', 'choices', 'proposals', 'now', 'expected_revision']));
+        case 'structure_clear':
+            return client.delete(`/v1/apps/${enc(ownerName)}/${file}/structure`);
         case 'plans':
             return client.get('/v1/app-plans');
         case 'scope_allowance':

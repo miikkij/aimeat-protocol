@@ -21,6 +21,7 @@
  *   const checked = checkAppManageInput(input);
  *   if (!checked.ok) return toolError('INVALID_INPUT', checked.message);
  * @version-history
+ *   2026-12-07 — structure_clear: the owner removes an app's plan (DELETE .../structure).
  *   2026-12-07 — face_set's summary calls it the app's description for AIs and tells the AI to say so to the person.
  *   2026-12-03 — face_set writes the face in the app owner's own memory, and its answer names the
  *     record the address serves (services/app/agent-face-write.ts).
@@ -368,6 +369,8 @@ const STRUCTURE_ACTION_SPECS: Record<string, AppManageAction> = {
     // that sent ai_provenance here out of habit was refused.
     structure_set: { fields: F(['filename'], ['owner', 'name', 'purpose', 'data', 'choices', 'proposals', 'now', 'expected_revision']), provenance: true, oneOf: ['name', 'purpose', 'data', 'choices', 'proposals', 'now'], scope: 'app:write',
         summary: 'write the app\'s plan; the fields you leave out stay. Call it FIRST when you start a new app, with name and purpose, and give the person page_url from the answer: the page shows them the steps and lets them pick a layout and a look if they want to. Draw two or three layouts of your own for this app in proposals, and the page shows them beside the presets. Then write data after the data map questions, now while you build, and a choice when you make one or have built the person\'s. The owner and everybody who may build the app' },
+    structure_clear: { fields: F(['filename'], ['owner']), scope: 'app:write',
+        summary: 'remove one plan: a plan started under the name without .html first (one the app was never published as, which otherwise stays in the person\'s list of started apps), else the app\'s own plan. Only the plan goes: an app, its draft and its versions stay. The answer\'s `app` names the plan removed. Owner only' },
     plans: { fields: F([], []), scope: 'app:write',
         summary: 'the apps you have started, published or not, each with its step count and page_url' },
 };

@@ -16,6 +16,7 @@
  * @structure appManageMemberAction(storage, config, caller, action, args, publishingApp?) → ToolAnswer | null
  * @usage const out = await appManageMemberAction(storage, config, caller, action, args, publishingApp); if (out) return out;
  * @version-history
+ *   v1.13.0 — 2026-12-07 — structure_clear: the owner removes an app's plan (clearPlanFor).
  *   v1.12.1 — 2026-12-03 — spec_set passes `confirm` to writeDesignSpecFor; it was dropped, so
  *     confirm: true without markdown was refused with "markdown is required". Every other action's
  *     pick was compared with its field list in tool-catalog/definitions/app-manage.ts.
@@ -55,7 +56,7 @@ import { readDesignSpecFor, writeDesignSpecFor, writeCriteriaFor, clearDesignSpe
 import { rollbackAppFor } from '../services/app/rollback-ops.js';
 import { appFreshnessFor } from '../services/app/freshness.js';
 import { readScopeAllowanceFor, removeScopeAllowanceFor } from '../services/app/scope-allowance.js';
-import { readStructureFor, writePlanFor, listPlansFor } from '../services/app/structure.js';
+import { readStructureFor, writePlanFor, clearPlanFor, listPlansFor } from '../services/app/structure.js';
 import { archiveAuditFor, readAuditKeep, setAuditKeep } from '../services/app/audit-keep.js';
 import { opAnswer, type ToolAnswer } from './app-manage-answers.js';
 import { listAppParties, removeAppParty, setAppPartyStatus, setRegistration } from '../services/app-parties/owner.js';
@@ -176,6 +177,8 @@ export async function appManageMemberAction(
       return opAnswer(await readStructureFor(storage, config, caller, ref));
     case 'structure_set':
       return opAnswer(await writePlanFor(storage, config, caller, ref, pick(args, ['name', 'purpose', 'data', 'choices', 'proposals', 'now', 'expected_revision'])));
+    case 'structure_clear':
+      return opAnswer(await clearPlanFor(storage, config, caller, ref));
     case 'plans':
       return opAnswer(await listPlansFor(storage, config, caller));
     case 'scope_allowance':

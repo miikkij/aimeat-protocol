@@ -12,6 +12,8 @@
  *   aimeat_organism_agent_detach.
  * @usage registerOrganismNameInviteTools(mcp, storage, config, getOwnerName, agentGaii, emitResourceUpdated);
  * @version-history
+ *   2026-12-07 — aimeat_organism_invitation_respond: accepting as an active member answers already_member;
+ *     declining then is refused ALREADY_MEMBER and names aimeat_organism_leave.
  *   2026-11-13 — The invite-admin gate, the two owner tools, aimeat_organism_invitations and
  *     aimeat_organism_invitation_respond read through services/organism-read/manager.ts and
  *     name-invitations.ts, as their REST routes do (structure programme 2026-11, unit 2b).
@@ -312,6 +314,12 @@ export function registerOrganismNameInviteTools(
             // which POST /v1/organisms/:id/invitations/accept asks too.
             const ownerName = getOwnerName();
             const inv = await nameInvitationTo(storage, organism_id, { owner: ownerName });
+            if (!inv.ok && inv.code === 'ALREADY_MEMBER') {
+                // Accepting again changes nothing; declining is leaving, which is its own tool.
+                return decision === 'decline'
+                    ? toolError('ALREADY_MEMBER', 'You are already a member of this organism. To leave it, use aimeat_organism_leave.')
+                    : { content: [{ type: 'text' as const, text: JSON.stringify({ status: 'already_member', organism_id, role: inv.membership.role }) }] };
+            }
             if (!inv.ok) {
                 return { content: [{ type: 'text' as const, text: inv.code === 'NOT_FOUND' ? 'Organism not found' : 'You have no pending invitation to this organism' }], isError: true };
             }

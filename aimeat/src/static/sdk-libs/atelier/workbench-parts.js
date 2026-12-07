@@ -27,6 +27,8 @@
  * @fork queueRow Build your own row content; copy .ak-qrow* out of workbench.css.
  * @use queueRow list · status
  * @version-history
+ *   v0.1.3 — 2026-12-07 — parseAnswer takes a JSON array too: the prompt panel refused an array of two
+ *     or more objects, because it cut the text between the outermost braces.
  *   v0.1.2 — 2026-10-01 — Copy goes through the kit's copy() (the platform's clipboard code, with
  *     its fallback). When the browser refuses, the whole prompt opens, selected, and a toast says
  *     to press Ctrl+C; before, the refusal surfaced as a raw error toast.
@@ -40,18 +42,36 @@ import { copy, selectForHand } from './copy.js';
 import { tu } from './copy-upload-i18n.js';
 
 /**
- * The JSON object in an answer pasted from a chat window: fences stripped, the outermost braces
- * taken, parsed. Null when there is none, so the caller says so in words.
+ * JSON.parse that answers undefined for text that is not JSON.
+ * @param {string} s
+ * @returns {any}
+ */
+function tryJson(s) {
+  // A parse that fails IS the answer: this span is not JSON.
+  try { return JSON.parse(s); } catch { return undefined; }
+}
+
+/**
+ * The JSON in an answer pasted from a chat window, an object or an array: fences stripped, the whole
+ * text tried first, then each span from an opening `{` or `[` to the last matching closer, the
+ * earliest first. Null when there is none, so the caller says so in words. Until 2026-12-07 only
+ * the span between the outermost braces was taken, so an array of two or more objects was refused.
  * @param {string} text
  * @returns {any|null}
  */
 export function parseAnswer(text) {
-  const s = String(text || '').replace(/```(?:json)?/gi, '');
-  const a = s.indexOf('{');
-  const b = s.lastIndexOf('}');
-  if (a < 0 || b <= a) return null;
-  // A parse that fails IS the answer: there is no object in the text.
-  try { return JSON.parse(s.slice(a, b + 1)); } catch { return null; }
+  const s = String(text || '').replace(/```(?:json)?/gi, '').trim();
+  const whole = tryJson(s);
+  if (whole !== null && typeof whole === 'object') return whole;
+  const spans = [['{', '}'], ['[', ']']]
+    .map(([open, close]) => [s.indexOf(open), s.lastIndexOf(close)])
+    .filter(([a, b]) => a >= 0 && b > a)
+    .sort((x, y) => x[0] - y[0]);
+  for (const [a, b] of spans) {
+    const value = tryJson(s.slice(a, b + 1));
+    if (value !== null && typeof value === 'object') return value;
+  }
+  return null;
 }
 
 /** A kit button that shows it is working while its promise runs. */

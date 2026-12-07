@@ -50308,6 +50308,31 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/AimeatEnvelope' }
+    delete:
+      operationId: appStructureClear
+      summary: Remove the app's plan
+      description: >
+        Removes one plan: a plan stored under the name without `.html` first (one started under a name
+        the app was never published as, which otherwise stays in the owner's list of started apps),
+        else the app's own plan. Only the plan goes: an app, its draft and its versions under that
+        name stay. Answers `{ removed, app }`, `app` naming the plan removed; `removed` is false when
+        there was no plan. The owner only (403 otherwise). Sends the
+        `app-plans` live event to the owner. Needs `app:write`. MCP: `aimeat_app_manage` action
+        `structure_clear`.
+      tags: [Apps]
+      security:
+        - BearerAuth: []
+      parameters:
+        - { name: owner, in: path, required: true, schema: { type: string } }
+        - { name: filename, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AimeatEnvelope' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
   /v1/app-plans:
     get:
       operationId: appPlanList
@@ -68756,7 +68781,8 @@ paths:
         The invited person accepts, signed in as themselves, as on the emailed invitation link. An agent,
         an app grant or an ecosystem token acting in the account's name is refused 403 ACCESS_DENIED
         (an agent holding account:security and an owner-level personal access token pass). Declining
-        stays open to them.
+        stays open to them. A caller who is already an active member gets 200 with status
+        already_member and the role they hold; nothing changes.
       tags: [Organisms]
       security:
         - BearerAuth: []

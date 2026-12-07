@@ -6,6 +6,7 @@
  *   end by test/e2e-app-manage.ts.
  * @usage pnpm test -- app-manage-dispatch
  * @version-history
+ *   2026-12-07 — structure_clear reaches DELETE .../structure.
  *   2026-12-02 — compliance with a filename reaches GET /v1/apps/:owner/:filename/compliance.
  *   2026-11-28 — criteria_set sends `still_hold`.
  *   2026-12-01 — products_get, products_set, purchases and sale_check reach the app's product routes;
@@ -163,6 +164,7 @@ const EXPECT: Record<string, [string, string]> = {
     // The app's structure and plan take an owner, as the design spec does; the plans list is the caller's.
     structure: ['GET', '/v1/apps/alice/shop.html/structure'],
     structure_set: ['PUT', '/v1/apps/alice/shop.html/structure'],
+    structure_clear: ['DELETE', '/v1/apps/alice/shop.html/structure'],
     plans: ['GET', '/v1/app-plans'],
     // The people registered to the app without an account, and its signup setting: the owner's own app only.
     parties: ['GET', '/v1/apps/me-owner/shop.html/parties?limit=7&offset=11'],

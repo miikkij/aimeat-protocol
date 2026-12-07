@@ -17,6 +17,8 @@
  * @structure nameInvitationsOf(storage, who) · nameInvitationTo(storage, id, who)
  * @usage const inv = await nameInvitationTo(storage, id, { owner: req.auth!.owner }); if (!inv.ok) refuse(inv.code);
  * @version-history
+ *   v1.1.0 — 2026-12-07 — nameInvitationTo answers ALREADY_MEMBER for an active member, so an Accept on
+ *     an old notice says the person is in and does not claim there was no invitation.
  *   v1.0.0 — 2026-11-13 — Moved from routes/organisms/membership.ts and mcp/organisms-name-invites.ts,
  *     which each held a copy (structure programme 2026-11, unit 2b).
  */
@@ -35,16 +37,22 @@ export async function nameInvitationsOf(
     return out;
 }
 
-/** The organism and the caller's pending invitation to it, or which one is missing. */
+/**
+ * The organism and the caller's pending invitation to it, or which one is missing. ALREADY_MEMBER:
+ * the caller is an active member, so there is nothing left to accept. A member added directly while an
+ * invitation notice still stood in their feed pressed Accept and was told they had not been invited.
+ */
 export async function nameInvitationTo(
     storage: Storage, organismId: string, who: { owner: string },
 ): Promise<
     | { ok: true; organism: OrganismRecord; membership: OrganismMembershipRecord }
     | { ok: false; code: 'NOT_FOUND' | 'NO_INVITATION' }
+    | { ok: false; code: 'ALREADY_MEMBER'; organism: OrganismRecord; membership: OrganismMembershipRecord }
 > {
     const organism = await storage.getOrganism(organismId);
     if (!organism) return { ok: false, code: 'NOT_FOUND' };
     const membership = await storage.getMembership(organismId, who.owner);
+    if (membership?.status === 'active') return { ok: false, code: 'ALREADY_MEMBER', organism, membership };
     if (!membership || membership.status !== 'invited') return { ok: false, code: 'NO_INVITATION' };
     return { ok: true, organism, membership };
 }
