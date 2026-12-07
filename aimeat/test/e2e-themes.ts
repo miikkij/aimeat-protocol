@@ -12,6 +12,9 @@
  *   Q2), and nobody but the operator writes a theme.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=themes
  * @version-history
+ *   v1.6.0 — 2026-12-07 — Selkeä has three styles with a dark mode (Luumu the default, Yösini,
+ *     Petrooli; decided 2026-12-07): the three assertions that held it to one light-only style now
+ *     hold three styles in both modes, and the copy keeps all three.
  *   v1.5.0 — 2026-12-03 — Selkeä is the default and first on a node with no list of its own, the theme
  *     with id aimeat is named Poster, and the node's own list of three is saved empty.
  *   v1.4.0 — 2026-11-25 — Selkeä: not offered until the operator lists it, yet listed as built in and
@@ -431,7 +434,9 @@ await test('On a node with no list of its own Selkeä is offered first and is th
     const all = await json('/v1/themes/all', op());
     const t = all.body.data.themes.find((x: any) => x.id === 'selkea');
     assert(!!t && t.name === 'Selkeä' && t.builtin === true, JSON.stringify(t && { id: t.id, name: t.name, builtin: t.builtin }));
-    assert(t.styles.length === 1 && t.styles[0].onlyMode === 'light', 'one style, light only');
+    // Three styles with a dark mode since 2026-12-07 (one light-only style until then): Luumu the default.
+    assert(t.styles.length === 3 && t.styles.every((s: any) => s.onlyMode === null) && t.defaultStyle === 'selkea', 'three styles, light and dark');
+    assert(t.styles.map((s: any) => s.name).join(',') === 'Luumu,Yösini,Petrooli', JSON.stringify(t.styles.map((s: any) => s.name)));
     const res = await fetch(`${BASE}/v1/themes/selkea/theme.css`);
     assert(res.status === 200 && (res.headers.get('content-type') ?? '').includes('text/css'), `${res.status} ${res.headers.get('content-type')}`);
     const css = await res.text();
@@ -444,7 +449,7 @@ await test('On a node with no list of its own Selkeä is offered first and is th
 await test('A member chooses it; the operator may make Poster the default, and a list without Selkeä refuses the choice → 422', async () => {
     const listed = (await json('/v1/themes')).body.data.themes.find((x: any) => x.id === 'selkea');
     assert(listed?.sheet?.startsWith('/v1/themes/selkea/theme.css?v='), `sheet ${listed?.sheet}`);
-    assert(listed.styles.length === 1 && listed.styles[0].onlyMode === 'light' && listed.styles[0].swatch.light.bg === '#fafaf8', JSON.stringify(listed.styles[0]));
+    assert(listed.styles.length === 3 && listed.styles[0].onlyMode === null && listed.styles[0].swatch.light.bg === '#fafaf8' && listed.styles[0].swatch.dark.bg === '#241a2c', JSON.stringify(listed.styles[0]));
     const ok = await json('/v1/themes/choice', member(put({ theme: 'selkea' })));
     assert(ok.status === 200 && ok.body.data.style === 'selkea', `choice ${ok.status}: ${JSON.stringify(ok.body)}`);
     const read = await json('/v1/themes/choice', member());
@@ -473,7 +478,7 @@ await test('It is read only, its name and id cannot be taken → 409, and a copy
     assert(copy.status === 201, `copy ${copy.status}: ${JSON.stringify(copy.body.error)}`);
     const t = copy.body.data.theme;
     assert(t.builtin === false && t.basedOn === 'selkea', 'the copy is the operator\'s own');
-    assert(t.styles.length === 1 && t.styles[0].id !== 'selkea' && t.styles[0].onlyMode === 'light' && t.styles[0].light['--bg'] === '#FAFAF8', JSON.stringify(t.styles[0].id));
+    assert(t.styles.length === 3 && t.styles[0].id !== 'selkea' && t.styles[0].onlyMode === null && t.styles[0].light['--bg'] === '#FAFAF8', JSON.stringify(t.styles[0].id));
     assert(t.shapes['--shape-corner'] === '4px' && (t.css ?? '').includes('og-sec-num'), 'shapes and theme CSS copied');
     const own = await json(`/v1/themes/${t.id}`, op(put({ retired: true })));
     assert(own.status === 200, `retire the copy ${own.status}`);
