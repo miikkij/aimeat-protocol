@@ -25,7 +25,7 @@
       "digest": "sha256:c62aee7cd720b2be37df70a6"
     },
     "02-architecture.md": {
-      "reviewedOn": "2026-12-06",
+      "reviewedOn": "2026-12-07",
       "watches": [
         "aimeat/src/storage/storage-factory.ts",
         "aimeat/deploy/aimeat.service",
@@ -43,7 +43,7 @@
         "aimeat/src/services/company-verification/registers.ts",
         "aimeat/src/services/mandate/check.ts"
       ],
-      "digest": "sha256:f1e4a9615ad9a4587fb710f7"
+      "digest": "sha256:2483c10d732c6eb49c7dc328"
     },
     "03-shared-responsibility.md": {
       "reviewedOn": "2026-12-03",
@@ -354,7 +354,7 @@
     "02-architecture.md": {
       "aimeat/src/storage/storage-factory.ts": "fd01b973fcdeec83",
       "aimeat/deploy/aimeat.service": "e43be11816ba9577",
-      "aimeat/Dockerfile": "ef8fcf55b8d35181",
+      "aimeat/Dockerfile": "fccac1355ab5d76d",
       "aimeat/src/services/ai/openrouter-region.ts": "35855149762a3935",
       "docs/operations/production-deployment.md": "970b40af1e6c6e83",
       "aimeat/src/services/connections/providers-files.ts": "da32d7a599fad1c0",
