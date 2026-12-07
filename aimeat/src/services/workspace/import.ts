@@ -17,6 +17,8 @@
  * @structure importWorkspace(storage, config, { orgId, importerGaii, importerOwner, caller, zip }) -> result
  * @usage import { importWorkspace } from './import.js';
  * @version-history
+ *   2026-12-07 -- The importer holds the restored workspace again, as the maker holds a new one
+ *     (services/workspace/provision.ts v1.9.0); a departure or an erasure moves it to the organism.
  *   2026-12-05 -- A restored workspace is held by the organism's own namespace, as a new one is: its
  *     schema locks, manifest, readme, config, sections, sources and registry entry. The importer is
  *     named as its creator (services/organism/own-namespace.ts).
@@ -51,7 +53,6 @@ import { writeStorageFile } from '../stored-files/write.js';
 import { memoryTarget } from '../classification/label-rows.js';
 import { fileTarget } from '../classification/labels.js';
 import { setWorkspaceShareOp } from './share.js';
-import { organismNamespace } from '../organism/own-namespace.js';
 import { contentRiskAfterWrite, contentRiskTextOf } from '../content/risk-intake.js';
 import {
   importCallerContext, outsideWorkspaceRoot, restoredLevel,
@@ -139,11 +140,10 @@ export async function restoreWorkspace(
   // (feature-list audit #68). A bundle made before 2026-10-15 carries no `rows`.
   const rowPlan = await prepareRowRestore({ storage, config }, { orgId, ws: newWs, manifest: data.manifest, rows: data.rows, importerIdentity: importerGaii });
 
-  // THE ORGANISM HOLDS THE RESTORED WORKSPACE, as it holds a new one (services/workspace/provision.ts):
-  // the schema locks, the meta records and the registry entry are stored under `organism:<id>`, so
-  // no account's erasure takes the workspace away. The content is the importer's writing, held by the
-  // importer like any member's, and it moves to the organism when the importer's account goes.
-  const holder = organismNamespace(orgId);
+  // THE IMPORTER HOLDS THE RESTORED WORKSPACE, as the maker holds a new one (services/workspace/provision.ts):
+  // the schema locks, the meta records and the registry entry, like the content. When the importer's
+  // account is erased or the importer leaves, place-held.ts moves them to the organism.
+  const holder = importerGaii;
   const writeAs = async (owner: string, key: string, value: unknown, visibility: StoredVisibility) => {
     const prev = await storage.getMemory(owner, key);
     await storage.setMemory({
@@ -256,7 +256,7 @@ export async function restoreWorkspace(
     contentRiskAfterWrite({ storage, config }, { kind: 'row', org: orgId, ws: newWs, space: r.namespace, id: r.rowId }, { point: 'intake', text: contentRiskTextOf(r.body) });
   }
 
-  // 5) Register the new workspace under the organism, naming the importer as its creator, on the
+  // 5) Register the new workspace under the importer, naming the importer as its creator, on the
   // registry's version: a workspace created or imported in the same organism meanwhile stays in the list.
   const regKey = `organism.${orgId}.meta.workspaces`;
   const entry = { id: newWs, name: data.name || newWs, createdAt: now, createdBy: importerOwner };

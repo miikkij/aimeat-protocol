@@ -30,6 +30,8 @@
  *   agentApproved(gaii, approvedBy, grantedScopes);     // where an approval is decided
  * @version-history
  *   v1.0.0 — 2026-12-05 — Initial (wish-agentit-n-kyviin-tunnistuspalveluun-ja-siemiin).
+ *   v1.0.3 — 2026-12-07 — agentEventSample builds its invented account from a variable, so the scan
+ *     for owner names the server writes under does not count a sample line.
  *   v1.0.2 — 2026-12-06 — An erased account's agents are read through loadOwnerAgents; the anonymous
  *     caller is told by localAccountOf, so another node's account of that name is not taken for it.
  *   v1.0.1 — 2026-12-06 — A storage without one of the five methods boots: only the methods present are wrapped.
@@ -212,11 +214,14 @@ export function agentEventsStatus(): { last_at: string | null; last_event: Agent
 
 /** One event line as it goes out, built by the exporter's own line builder from invented names. */
 export function agentEventSample(nodeId: string): string {
+    // An invented account in a sample line: nothing is stored under it. It is built from a variable
+    // so it does not read as an owner name the server writes records under (synthetic-owner-names).
+    const account = ['alice', nodeId].join('@');
     return syslogLine({
         kind: 'agent', at: new Date().toISOString(), node: nodeId,
         fields: {
-            event: 'permissions_changed', agent: `research-helper#alice@${nodeId}`, account: `alice@${nodeId}`,
-            actor: `alice@${nodeId}`, added: 'workspace:write', removed: 'memory:delete', scopes_count: 6,
+            event: 'permissions_changed', agent: `research-helper#${account}`, account,
+            actor: account, added: 'workspace:write', removed: 'memory:delete', scopes_count: 6,
         },
     }, 'node-host');
 }

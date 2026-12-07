@@ -10,10 +10,14 @@
  * @structure provisionWorkspace(storage, config, input) -> { ws, types, schemas_locked }
  *   - checkWorkspaceManifest(): the same manifest check, before anything is written
  *   - WorkspaceProvisionError: thrown for a malformed manifest (surfaces as 400/validation)
- *   - registerEmptyWorkspace(): the registry entry alone, held by the organism, set up later
+ *   - registerEmptyWorkspace(): the registry entry alone, held by the maker, set up later
  *   - removeWorkspaceRegistration(): the entry out of every registry copy that lists it
  * @usage const { ws } = await provisionWorkspace(storage, config, { orgId, ownerName, ownerGhii, name, manifest, schemas });
  * @version-history
+ *   v1.9.0 -- 2026-12-07 -- The maker holds a new workspace again (v1.7.0 undone): held by the
+ *     organism from the start, the maker's own GET /v1/memory of the manifest and of the registry
+ *     answered 404, and every client reading them by key lost the workspace. A departure or an erasure
+ *     moves the copies that count to the organism (place-held.ts), which keeps the workspace.
  *   v1.8.0 -- 2026-12-06 -- registerEmptyWorkspace(): the page's "New workspace" registers through the
  *     route under the organism, as a provisioned one. removeWorkspaceRegistration(): a deleted workspace
  *     leaves every registry copy, the organism's included; the browser could remove only its own.
@@ -54,7 +58,6 @@ import { validateMemoryWrite } from '../schema-validator.js';
 import { classifyContainerAfterWrite } from '../classify-on-write.js';
 import { workspaceTarget } from '../classification/containers.js';
 import { updateRecord } from '../record-cas.js';
-import { organismNamespace } from '../organism/own-namespace.js';
 
 /** An organism's workspace registry record, as stored. */
 const registryOf = (v: unknown): { workspaces: unknown[] } => ({ workspaces: ((v as { workspaces?: unknown[] } | undefined)?.workspaces) ?? [] });
@@ -89,7 +92,7 @@ export interface ProvisionWorkspaceInput {
   orgId: string;
   /** Bare owner name (registry `createdBy`). */
   ownerName: string;
-  /** The maker's GHII. Nothing is stored under it since 2026-12-05: the organism holds the workspace. */
+  /** The maker's GHII, which holds the workspace meta and locks the schemas. */
   ownerGhii: string;
   name: string;
   manifest: Manifest;
@@ -165,12 +168,13 @@ export async function provisionWorkspace(
   const wsId = 'ws-' + Date.now().toString(36) + randomInt(36 ** 3).toString(36).padStart(3, '0');
   const root = `organism.${input.orgId}.w.${wsId}`;
   const now = new Date().toISOString();
-  // THE ORGANISM HOLDS THE WORKSPACE, not the account that makes it: the schema locks, the manifest,
-  // the readme and the registry entry are stored under `organism:<id>`. Held by its maker, a
-  // workspace lost its manifest and its registry entry when that account was erased, and stopped
-  // opening for every member (incident of 2026-12-05). The entry's `createdBy` names the maker, who
-  // keeps a creator's rights while a member; the erasure and a departure replace that name.
-  const holder = organismNamespace(input.orgId);
+  // THE MAKER HOLDS THE WORKSPACE while they are a member: the schema locks, the manifest, the readme
+  // and the registry entry are stored under the maker's GHII, where the memory routes and every client
+  // that reads `organism.<id>.meta.workspaces` or a manifest by key find them. When the maker's account
+  // is erased or the maker leaves, place-held.ts moves the copies that count to the organism's own
+  // namespace, so the workspace stays. Holding them under `organism:<id>` from the start (2026-12-05)
+  // made the maker's own read of the manifest and the registry answer 404.
+  const holder = input.ownerGhii;
 
   // WHAT WAS WRITTEN SO FAR, so a failure part-way can be undone in reverse. A workspace cannot be
   // a package component (the seven legal types are csm/extension/cortex/app/msm/memory/translation),
@@ -263,18 +267,18 @@ export async function provisionWorkspace(
 }
 
 /**
- * Register an EMPTY workspace: the registry entry alone, held by the organism as provisionWorkspace
+ * Register an EMPTY workspace: the registry entry alone, held by the maker as provisionWorkspace
  * holds one, with the maker named in `createdBy`. Its manifest comes later from the workspace's setup
- * (the page's "Set up workspace" and generator). The page's "New workspace" wrote this entry under the
- * maker's own account, so the maker's erasure removed it; who holds a workspace no longer depends on
- * the way it was made. The CALLER is responsible for authorization (membership + scope).
+ * (the page's "Set up workspace" and generator). When the maker's account is erased or the maker
+ * leaves, place-held.ts moves the entry to the organism. The CALLER is responsible for authorization
+ * (membership + scope).
  */
 export async function registerEmptyWorkspace(
-  storage: Storage, input: { orgId: string; ownerName: string; name: string },
+  storage: Storage, input: { orgId: string; ownerName: string; ownerGhii: string; name: string },
 ): Promise<{ ws: string; entry: { id: string; name: string; createdAt: string; createdBy: string } }> {
   const wsId = 'ws-' + Date.now().toString(36) + randomInt(36 ** 3).toString(36).padStart(3, '0');
   const entry = { id: wsId, name: String(input.name || 'Workspace').trim() || 'Workspace', createdAt: new Date().toISOString(), createdBy: input.ownerName };
-  await updateRecord(storage, organismNamespace(input.orgId), `organism.${input.orgId}.meta.workspaces`, registryOf,
+  await updateRecord(storage, input.ownerGhii, `organism.${input.orgId}.meta.workspaces`, registryOf,
     (reg) => ({ workspaces: [...reg.workspaces, entry] }),
     { tag: 'workspaces', tags: (prev) => prev?.tags ?? [], visibility: (prev) => prev?.visibility ?? 'private' });
   return { ws: wsId, entry };

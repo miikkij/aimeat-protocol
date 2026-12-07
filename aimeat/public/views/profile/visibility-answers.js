@@ -22,6 +22,7 @@
  * @usage html`<${AnswerTest} test=${answers} running=${running} error=${why} message=${done} onSwitch=${…} onCompany=${…} onRun=${…} />`
  *   `error` and `message` are what the last run said (a refusal, or its totals), shown under the run-now action.
  * @version-history
+ *   v1.0.1 — 2026-12-07 — hostOf parses with an anchor instead of URL.canParse, which Safari 15.4 lacks.
  *   v1.0.0 — 2026-12-05 — Initial (wish-n-kyvyystesti-mit-teko-lyt-sanovat-yrityksest).
  */
 import { h } from 'preact';
@@ -45,7 +46,14 @@ const usd = (n) => `$${Number(n || 0).toFixed(2)}`;
 /** The mark's tone for a verdict: right is fine, wrong and no information ask for a look, the rest are grey. */
 const TONE = { right: 'fine', wrong: 'attention', none: 'attention', failed: 'off', unchecked: 'off' };
 
-const hostOf = (url) => (URL.canParse(url) ? new URL(url).hostname.replace(/^www\./, '') : url);
+// URL.canParse is Safari 17 and the served code runs on Safari 15.4: an anchor parses the address
+// without throwing, and a source that is not an absolute address is shown as the service gave it.
+const hostOf = (url) => {
+  if (!/^https?:\/\//i.test(String(url ?? ''))) return url;
+  const a = document.createElement('a');
+  a.href = url;
+  return a.hostname ? a.hostname.replace(/^www\./, '') : url;
+};
 
 /** The lines under one answer: for a right answer one sentence; else the source, the suggestion and the service's own note. */
 function linesOf(answer) {

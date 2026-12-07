@@ -11,6 +11,9 @@
  *   revertRecordToDraft · readOrganismConfig · readOrganismMetaValue · readOrganismMetaCopy
  * @usage import { fresherRec, ownerGhiiOf } from './record-helpers.js';
  * @version-history
+ *   2026-12-07 — readOrganismMetaCopy takes a copy the organism holds only when no current creator or
+ *     admin has a copy: a departed admin's copy, moved there because it counted at the departure,
+ *     outranked the managers who remain and decided the publish gate again.
  *   2026-12-06 — revertRecordToDraft reopens a record stored only under its bare key: it read the
  *     prefix `<record>.`, so the bare-key fallback it named never matched. It and the new
  *     reopenRefusalOf read the draft, `.latest` and the bare key by exact key (reopenSource)
@@ -178,13 +181,15 @@ export async function readOrganismMetaCopy(
     const key = `organism.${organismId}.${rel}`;
     const { items } = await storage.listAllMemory({ prefix: key, limit: ORGANISM_CONFIG_COPIES });
     const managers: MemoryRecord[] = [];
+    const held: MemoryRecord[] = [];
     const roles = new Map<string, boolean>();
     for (const rec of items) {
         if (rec.key !== key) continue;
-        // A copy the organism holds itself counts as a manager's: only the node writes that
-        // namespace, and it holds a meta record there when the creator or admin whose copy counted
-        // was erased or left (services/workspace/place-held.ts).
-        if (isOrganismNamespace(rec.ownerGaii, organismId)) { managers.push(rec); continue; }
+        // A copy the organism holds itself counts only when no current creator or admin has a copy:
+        // it is held there when the creator or admin whose copy counted was erased or left
+        // (services/workspace/place-held.ts), and a removed admin's copy must not outrank the
+        // managers who remain (secaudit2026oct22, readOrganismConfig:first-copy-any-owner).
+        if (isOrganismNamespace(rec.ownerGaii, organismId)) { held.push(rec); continue; }
         const account = localAccountOf(rec.ownerGaii);
         if (!account) continue;
         if (!roles.has(account)) {
@@ -193,13 +198,14 @@ export async function readOrganismMetaCopy(
         }
         if (roles.get(account)) managers.push(rec);
     }
-    managers.sort((a, b) => {
+    const newestFirst = (a: MemoryRecord, b: MemoryRecord): number => {
         const at = String(a.updatedAt);
         const bt = String(b.updatedAt);
         if (at !== bt) return at > bt ? -1 : 1;
         return a.ownerGaii < b.ownerGaii ? -1 : a.ownerGaii > b.ownerGaii ? 1 : 0;
-    });
-    return managers[0] ?? null;
+    };
+    if (managers.length) return managers.sort(newestFirst)[0]!;
+    return held.sort(newestFirst)[0] ?? null;
 }
 
 /** How many copies of an organism's meta.config are read: one per creator, admin or their agent. */

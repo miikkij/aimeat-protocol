@@ -16,6 +16,7 @@
  *   - what could not be undone is reported rather than swallowed
  * @usage pnpm test -- workspace-provision-rollback
  * @version-history
+ *   v1.2.0 — 2026-12-07 — Reads the maker's namespace again, where provisioning writes once more.
  *   v1.1.0 — 2026-12-06 — Reads where provisioning writes, the organism's own namespace: the readme case
  *     passed by reading the maker's namespace, where nothing is written since 2026-12-05.
  *   v1.0.0 — 2026-08-23 — Initial (TARGET-070).
@@ -29,8 +30,8 @@ import type { Storage } from '../../src/storage/interface.js';
 
 const ORG = 'org-abc';
 const OWNER_GHII = 'alice@aimeat-local-001-dev';
-/** Where provisioning writes since 2026-12-05: the organism holds the workspace, not its maker. */
-const HOLDER = `organism:${ORG}`;
+/** Where provisioning writes: the maker holds the workspace (services/workspace/provision.ts v1.9.0). */
+const HOLDER = OWNER_GHII;
 
 const MANIFEST = {
     manifestVersion: '1.0',

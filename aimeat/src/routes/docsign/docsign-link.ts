@@ -25,6 +25,8 @@
  * @structure docsignLinkRouter(config, storage)
  * @usage app.use(docsignLinkRouter(config, storage)) in routes-loader
  * @version-history
+ *   v1.0.4 — 2026-12-07 — Each route names acceptCredential('docsign-link') in its own chain, where the
+ *     open-writes gate reads it; a shared variable hid it from the gate.
  *   v1.0.3 — 2026-12-06 — Moved from src/routes/docsign-link.ts into the docsign domain folder.
  *   v1.0.2 — 2026-12-06 — The `{ token }` body is checked with validateBody and its `refuse` (the same
  *     404 LINK_NOT_VALID as before), so the write-validation gate reads the schema.
@@ -52,7 +54,6 @@ export function docsignLinkRouter(config: AimeatConfig, storage: Storage): Route
   const router = Router();
   const deps = { config, storage };
   const linkLimit = rateLimit({ windowMs: 60_000, max: 30, keyBy: 'ip' });
-  const link = acceptCredential('docsign-link', deps);
 
   const refused = (res: Response): void => { res.status(LINK_REFUSAL.status).json(error(config.nodeId, LINK_REFUSAL.code, LINK_REFUSAL.message)); };
   const fail = (res: Response, err: unknown): void => {
@@ -64,7 +65,7 @@ export function docsignLinkRouter(config: AimeatConfig, storage: Storage): Route
   // The body is `{ token }` and nothing else (TokenBody, checked before the link's verifier runs):
   // anything else is the same refusal as a wrong link, through validateBody's `refuse`.
 
-  router.post('/v1/docsign/link/:id/card', linkLimit, validateBody(TokenBody, config.nodeId, refused), link, async (req, res) => {
+  router.post('/v1/docsign/link/:id/card', linkLimit, validateBody(TokenBody, config.nodeId, refused), acceptCredential('docsign-link', deps), async (req, res) => {
     try {
       const opened = credentialOf(req, 'docsign-link');
       const card = await linkCard(deps, opened);
@@ -78,7 +79,7 @@ export function docsignLinkRouter(config: AimeatConfig, storage: Storage): Route
     } catch (err) { fail(res, err); }
   });
 
-  router.post('/v1/docsign/link/:id/document', linkLimit, validateBody(TokenBody, config.nodeId, refused), link, async (req, res) => {
+  router.post('/v1/docsign/link/:id/document', linkLimit, validateBody(TokenBody, config.nodeId, refused), acceptCredential('docsign-link', deps), async (req, res) => {
     try {
       const opened = credentialOf(req, 'docsign-link');
       const rec = await readRequestRecord(deps, opened.requestId);
@@ -91,7 +92,7 @@ export function docsignLinkRouter(config: AimeatConfig, storage: Storage): Route
     } catch (err) { fail(res, err); }
   });
 
-  router.post('/v1/docsign/link/:id/sign', linkLimit, validateBody(TokenBody, config.nodeId, refused), link, async (req, res) => {
+  router.post('/v1/docsign/link/:id/sign', linkLimit, validateBody(TokenBody, config.nodeId, refused), acceptCredential('docsign-link', deps), async (req, res) => {
     try {
       const opened = credentialOf(req, 'docsign-link');
       const before = await readRequestRecord(deps, opened.requestId);

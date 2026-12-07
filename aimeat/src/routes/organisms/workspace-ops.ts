@@ -7,6 +7,8 @@
  *   export/import, workspace wipe, and archive/unarchive. Extracted from src/routes/organisms.ts to
  *   satisfy max-file-lines.
  * @version-history
+ *   2026-12-07 — The empty workspace's registry entry is held by its maker, as a provisioned one is
+ *     again (services/workspace/provision.ts v1.9.0).
  *   2026-12-06 — POST /v1/organisms/:id/workspaces without a manifest registers an empty workspace,
  *     held by the organism (the page's "New workspace"); DELETE ?ws= takes the workspace out of every
  *     registry copy, the organism's included.
@@ -471,10 +473,10 @@ export function registerOrganismWorkspaceOpsRoutes(router: Router, config: Aimea
     if (!name || typeof name !== 'string' || !name.trim()) { res.status(400).json(error(config.nodeId, 'INVALID_INPUT', 'name is required')); return; }
     const ownerName = req.auth!.owner as string;
     try {
-      // No manifest: an empty workspace, its registry entry alone (held by the organism as below),
+      // No manifest: an empty workspace, its registry entry alone (held by the maker as below),
       // which the page's setup gives a structure later. It answers the entry the page opens.
       if (req.body?.manifest === undefined) {
-        const made = await registerEmptyWorkspace(storage, { orgId: id, ownerName, name: name.trim() });
+        const made = await registerEmptyWorkspace(storage, { orgId: id, ownerName, ownerGhii: `${ownerName}@${config.nodeId}`, name: name.trim() });
         emitChange('organisms');
         void updateOrganismStructure(storage, config, id, { event: 'workspace created', actor: resolveIdentity(req.auth!, config.nodeId) }).catch(err => { logger.warn('POST /v1/organisms/:id/workspaces: best-effort', { error: String(err) }); });
         res.status(201).json(success(config.nodeId, { created: true, ws: made.ws, entry: made.entry, types: [], schemas_locked: [] }));

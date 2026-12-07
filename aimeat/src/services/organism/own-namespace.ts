@@ -10,8 +10,8 @@
  *   WHO WRITES IT. No memory route and no MCP tool resolves a write target to this namespace
  *   (services/write-target.ts answers the caller's own identity or their owner's). The writers are
  *   services/handover/place.ts (a document a member handed over, the workspace that holds those
- *   documents, the organism's handover state record), workspace provisioning (a new workspace's
- *   registry entry, manifest and readme: services/workspace/provision.ts), the workspace meta writer,
+ *   documents, the organism's handover state record), the rebuild of a lost workspace
+ *   (services/workspace/lost-workspaces.ts), the workspace meta writer,
  *   which writes where the registry copy is held (services/workspace/meta.ts), and
  *   services/workspace/place-held.ts, which gives the organism what a member wrote into its
  *   workspaces when the member's account is erased or the member leaves.
@@ -29,6 +29,8 @@
  * @usage const owner = organismNamespace(organism.id);
  *   const holder = workspaceHolder(registration.record.ownerGaii, registration.creator, config.nodeId);
  * @version-history
+ *   v1.1.1 — 2026-12-07 — Workspace provisioning no longer writes here: the maker holds a new
+ *     workspace, and a departure or an erasure moves it (services/workspace/provision.ts v1.9.0).
  *   v1.1.0 — 2026-12-05 — workspaceHolder(): the identity a workspace's meta records and role grants
  *     are held under. The writer tag of a row the organism holds (a workspace and its content stay
  *     when the writer's account is erased or the writer leaves).
