@@ -38,6 +38,8 @@
  *   cd aimeat && pnpm check:denial-coverage:report     # report
  *   cd aimeat && pnpm check:denial-coverage:seed       # rewrite `exempt` from today's state (a decision)
  * @version-history
+ *   2026-12-07 -- ROUTE_CEILING 388: GET /v1/mcp-servers/{id}/tools is refused by the content access gate
+ *     in e2e-content-access-browser, so its line left the list.
  *   2026-12-06 -- ROUTE_CEILING 389: GET /v1/companies/{id}, GET /v1/finance/invoices/{id} and
  *     PUT /v1/companies/{id}/smtp are refused to another owner by the NextGen 2026-12 suites, so their
  *     lines left the list.
@@ -157,7 +159,7 @@ const OPENAPI = join(ROOT, '..', 'openapi.yaml');
  * How many entries security/route-refusal-exemptions.json may hold. Lower it in the change that
  * deletes entries; raising it is the developer's decision.
  */
-export const ROUTE_CEILING = 389;
+export const ROUTE_CEILING = 388;
 
 interface Exemption {
     /** Why this suite has no denial case. Seeded entries say they are unreviewed, and mean it. */
