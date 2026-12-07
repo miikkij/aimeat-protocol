@@ -750,6 +750,15 @@
       "digest": "sha256:ccda55e7746a7b10fb39765b",
       "note": "It runs pnpm gate and names the tiers and the E2E runner's command line."
     },
+    "agent:change-reviewer": {
+      "reviewedOn": "2026-12-07",
+      "watches": [
+        "aimeat/src/services/owner/erasure.ts",
+        "aimeat/scripts/check-storage-parity.ts"
+      ],
+      "digest": "sha256:91fb2d8ebcc86e33006d9276",
+      "note": "It names the owner erasure service and says the storage parity check covers named owner columns only."
+    },
     "agent:module-builder": {
       "reviewedOn": "2026-11-14",
       "watches": [
@@ -1234,6 +1243,10 @@
       "aimeat/src/services/payment-reminders/reminders.ts": "354e2c9d6ff49510",
       "aimeat/src/services/docsign/email-link.ts": "da07d7847d28dcb9",
       "aimeat/src/routes/docsign/docsign-link.ts": "ad77dd5df0e7b1ad"
+    },
+    "agent:change-reviewer": {
+      "aimeat/src/services/owner/erasure.ts": "f1fb41335c8c21b9",
+      "aimeat/scripts/check-storage-parity.ts": "2e8ce413b0ab68ae"
     }
   }
 }

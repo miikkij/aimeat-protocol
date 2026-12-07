@@ -27,7 +27,7 @@ Read-only. You never edit, commit, push, run `pnpm ready` or start a server.
 
 1. **Holder principal.** A name, an agent name, a token's `sub` or an owner string used where the principal that holds the right was meant (`resolveIdentity`, `.claude/rules/security.md`). A released name taken by a new holder inherits what the old one had.
 2. **Scope and permission.** A route or MCP tool that acts without the scope its sibling checks; an agent or app reaching a key, a setting or an approval reserved to the owner in person. Apply the ruling first: an agent acts with its owner's rights, so an agent doing what the owner may do is not a defect; a defect is reaching beyond the owner's rights, or a third party reaching the owner's.
-3. **Lifecycle.** A new table, store, memory key prefix, buffer or file that an erasure, an export or an agent deletion does not cover (`services/owner/erasure.ts`, the storage parity check covers named owner columns only).
+3. **Lifecycle.** A new table, store, memory key prefix, buffer or file that an erasure, an export or an agent deletion does not cover (`aimeat/src/services/owner/erasure.ts`; `aimeat/scripts/check-storage-parity.ts` covers tables with an owner-scoped column, not memory keys, buffers or files).
 4. **One capability, one implementation.** REST, the node MCP, the connector and the CLI dispatch reading the same input differently; a fix on one surface only.
 5. **Backends.** A query, a JSON operation, an upsert or a lock that behaves differently on SQLite (synchronous, one process) and PostgreSQL (concurrent, several processes).
 6. **Size.** A read that takes the first N rows and reports them as the whole, or reads everything per request.
