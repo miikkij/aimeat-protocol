@@ -78,9 +78,12 @@ goes on the list in that file.
 **The default theme is Selkeä** (`src/services/themes/selkea.ts`), read only, and first in the list
 a node with an empty `themes.offered` offers, before Poster and Tiilitaivas (since 2026-12-03; it
 shipped as an optional theme on 2026-11-25, and the theme with id `aimeat` was named AIMEAT until
-then). An operator's own `themes.offered` and `themes.default` still decide on their node. It is a businesslike look for Settings & Controls and every inner page, light only: a
+then). An operator's own `themes.offered` and `themes.default` still decide on their node. It is a businesslike look for Settings & Controls and every inner page: a
 paper ground, white boxes with an ink frame, corners of 3 to 4 px, and the sun as a solid colour on a
-number tile, a label and the chosen item. Every button and field is 40 px high, and an action is an
+number tile, a label and the chosen item. It has three styles that share that light look and differ
+in the dark, each on a coloured ground, never a grey-black (`src/services/themes/selkea-dark.ts`):
+Luumu (plum, the default, under the id `selkea`), Yösini (midnight blue) and Petrooli (petrol green),
+since 2026-12-07; until then it was light only. Every button and field is 40 px high, and an action is an
 outlined or a filled button, never an underlined word. Its rules go through the theme system like
 Tiilitaivas, so no component carries a Selkeä value, and the order of its theme CSS is deliberate:
 later rules override earlier ones.
