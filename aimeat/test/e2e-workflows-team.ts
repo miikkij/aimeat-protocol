@@ -18,6 +18,9 @@
  *   was put to. The run is a row of the workspace with what happened in it, which a member cannot
  *   rewrite, and a row that lands starts one run of its own.
  * @version-history
+ *   2026-12-07 — "A row that lands starts one run" waits until both runs' steps wait for the role, not only
+ *     until both runs are listed: on the nightly's slower machine the run was listed before its step had put
+ *     its question, and the case read [null,null] (red on postgres-kysely two nights running; test timing).
  *   2026-12-05 — An ai step is paid by the member it names: with a fake model endpoint per account, the call lands on the
  *     member's and none on the publisher's (test/helpers/fake-ai-provider.ts).
  *   2026-12-05 — A deleted workspace, and a deleted organism, take their installed workflows, index entries and
@@ -398,7 +401,10 @@ await test('a row that lands starts one run of its own, and the run rows start n
     assert(pub.status === 200, `publish ${pub.status}: ${short(pub.body)}`);
     const add = await post(B, `/v1/organisms/${orgId}/workspace/rows/saapunut?ws=${ws}`, { rows: [{ rowId: 'r-1', body: { n: 1 } }, { rowId: 'r-2', body: { n: 2 } }] });
     assert(add.status === 200 && add.body.data.written === 2, `rows ${add.status}: ${short(add.body)}`);
-    const list = await until(async () => (await get(B, `/v1/workflows/saapuva/runs?${q()}`)).body.data, d => d?.count === 2, 'two rows did not start two runs');
+    // A run is listed before its first step has put its question; wait for both questions, not only
+    // for both runs, or a slow machine reads a step that has not yet reached waiting-human.
+    const list = await until(async () => (await get(B, `/v1/workflows/saapuva/runs?${q()}`)).body.data,
+        d => d?.count === 2 && d.runs.every((r: any) => r.steps?.kasittele?.state === 'waiting-human'), 'two rows did not start two runs that wait for the role');
     const ids = list.runs.map((r: any) => r.vars.event_row_id).sort();
     assert(short(ids) === short(['r-1', 'r-2']), `each run's row: ${short(ids)}`);
     assert(list.runs.every((r: any) => r.steps.kasittele.state === 'waiting-human' && r.steps.kasittele.human.role === 'admin' && r.steps.kasittele.human.to.includes(A.name)),
