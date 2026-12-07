@@ -21,6 +21,8 @@
  *   import { registerExchangeRunTools } from './exchange-run.js';
  *   registerExchangeRunTools(mcp, storage, config, () => agentGaii, () => sessionToken, scopes);
  * @version-history
+ *   2026-12-07 — aimeat_app_tool_invoke passes the node config to the manifest read, so a closed node
+ *     finds a manifest stored at the signed-in level.
  *   2026-11-28 — aimeat_app_tool_invoke tells paceFreeToolUse whether the session is the shared anonymous
  *     principal, so a paced tool answers AUTH_REQUIRED to it as the REST twin does; the session's
  *     anonymous refusal was never reached (secaudit2026nov26).
@@ -188,11 +190,11 @@ export function registerExchangeRunTools(
             // stored app (services/app/app-ref.ts); everything below keys on the stored filename.
             const app = await resolveToolManifestId(storage, ownerName, `${ownerName}@${config.nodeId}`, appRef);
             // The read POST .../webmcp/tools/:tool asks (services/app-tools/manifest-read.ts).
-            const manifest = await loadPublicToolManifest(storage, config.nodeId, ownerName, app);
+            const manifest = await loadPublicToolManifest(storage, config, ownerName, app);
             if (manifest.state === 'absent') {
                 // Naming what this owner actually publishes turns a dead end into a one-step correction,
                 // instead of sending the caller off to read the app's source to guess.
-                const near = await appToolManifestIds(storage, `${ownerName}@${config.nodeId}`, false, appRef);
+                const near = await appToolManifestIds(storage, `${ownerName}@${config.nodeId}`, false, config, appRef);
                 const hint = near.length ? ` This owner publishes tool manifests for: ${near.join(', ')}.` : '';
                 return fail(`APP_TOOLS_NOT_FOUND: app "${ownerName}/${appDisplayName(appRef)}" declares no tool manifest.${hint}`);
             }

@@ -16,6 +16,7 @@
  *   registerSellableResolver(appToolSellableResolver());
  *   const sellable = await getSellableResolver(ref.kind).resolve(storage, config, ref, buyerOwner);
  * @version-history
+ *   2026-12-07 — An app-tool line item reads the manifest at the signed-in level on a closed node.
  *   2026-11-20 — An app-tool line item's `app` takes the app named without `.html`
  *     (services/app-tools/manifest-read.ts resolveToolManifestId).
  *   2026-10-31 — The app-tool resolver refuses an `action_id` whose capability the seller does not own
@@ -71,6 +72,7 @@ import type { Sellable } from './types.js';
 import { CommerceError } from './errors.js';
 import { listPaymentHandlers } from './payment-handlers.js';
 import { publicManifestTools } from './app-tool-catalog.js';
+import { servedAsPublic } from '../services/closed-node-level.js';
 import { integerMicros, percentFee, moneyPricesOf } from './money.js';
 import { readSplit } from './beneficiary-split.js';
 import { commerceFeePercent } from '../services/marketplace-fee.js';
@@ -234,9 +236,9 @@ export function appToolSellableResolver(): SellableResolver {
       // manifest (an offer the seller withdrew) reads exactly like an absent one here too. This runs
       // at session creation and again at the completion re-resolve, so a manifest that turned private
       // after the session opened is refused before anything is collected or run.
-      const tools = publicManifestTools(rec);
+      const tools = publicManifestTools(rec, config);
       if (!tools) {
-        if (rec && rec.visibility === 'public') {
+        if (rec && servedAsPublic(config, rec.visibility)) {
           const parsed = AppToolsDocSchema.safeParse(rec.value);
           throw new CommerceError('INVALID_TOOL_MANIFEST', 422, `App "${appRef}" has a malformed tool manifest: ${parsed.success ? 'unreadable' : parsed.error.message}`);
         }

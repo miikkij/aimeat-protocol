@@ -17,6 +17,8 @@
  *   - GET  /v1/apps/:owner/:filename/webmcp             public WebMCP-shaped tool listing
  *   - POST /v1/apps/:owner/:filename/webmcp/tools/:tool invoke (402 for a money price; auth + pacing for free)
  * @version-history
+ *   2026-12-07 — The listing and the invoke serve a manifest stored at the signed-in level on a closed
+ *     node, where a public write is stored at that level.
  *   2026-11-21 — POST .../webmcp/tools/:tool checks the input through checkAppToolInputOrRefuse, as
  *     aimeat_app_tool_invoke does: the 400 lists the accepted fields and the app's bound skills, and a
  *     signed-in caller's refusal is recorded on the tool's usage coordinate.
@@ -133,7 +135,7 @@ async function loadPublicManifestRecord(
   // The same gate the commerce catalog lists through (commerce/app-tool-catalog.ts), so a tool
   // GET /v1/commerce/tools?include=own lists is one this route serves.
   const rec = await storage.getMemory(`${ownerName}@${config.nodeId}`, appToolsKey(filename));
-  const tools = publicManifestTools(rec);
+  const tools = publicManifestTools(rec, config);
   return { tools, ...(tools && rec?.aiProvenanceId ? { aiProvenanceId: rec.aiProvenanceId } : {}) };
 }
 
@@ -241,7 +243,7 @@ export function webmcpRouter(config: AimeatConfig, storage: Storage): Router {
     const toolName = decodeURIComponent(req.params.tool as string);
     // The read aimeat_app_tool_invoke asks (services/app-tools/manifest-read.ts): a manifest that does
     // not parse is INVALID_TOOL_MANIFEST on both, as the checkout resolver answers it.
-    const manifest = await loadPublicToolManifest(storage, config.nodeId, ownerName, filename);
+    const manifest = await loadPublicToolManifest(storage, config, ownerName, filename);
     if (manifest.state === 'absent') {
       res.status(404).json(error(config.nodeId, 'APP_TOOLS_NOT_FOUND', `App "${ownerName}/${filename}" declares no public tool manifest`));
       return;

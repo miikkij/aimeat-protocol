@@ -26,6 +26,7 @@
  *   readWatchableSpaces · readWorkplace · placeNames · workplaceKey
  * @usage const ties = await readAgentTies({ config, storage }, owner);
  * @version-history
+ *   v1.3.3 — 2026-12-07 — The tool names pass the node's content access (listOwnerAppToolNames).
  *   v1.3.2 — 2026-11-20 — The data-map id comes from services/app/app-ref.ts (appDataMapId) instead
  *     of a regex of this file's own; no change in behaviour.
  *   v1.3.1 — 2026-11-09 — readAgentTies reads the data maps under `apps.` only (the key they are used
@@ -170,7 +171,7 @@ export async function readTieChoices(
   const [memberships, listed, toolsByApp] = await Promise.all([
     storage.listMembershipsByGhii(owner),
     storage.listApps({ ownerGaii: ownerGhii, viewerGhii: ownerGhii, limit: 1000 }),
-    opts.tools ? listOwnerAppToolNames(storage, ownerGhii) : Promise.resolve(null),
+    opts.tools ? listOwnerAppToolNames(storage, ownerGhii, config) : Promise.resolve(null),
   ]);
   const orgs = memberships.filter(m => m.status === 'active').map(m => ({ organism_id: m.organismId }));
   const names = await placeNames(storage, orgs);

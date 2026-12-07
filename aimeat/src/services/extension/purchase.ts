@@ -24,6 +24,7 @@
  *   // inside an extension action
  *   const r = await ctx.buy('alice/data.html', 'lookup', { id: '123' });
  * @version-history
+ *   2026-12-07 — The seller's manifest at the signed-in level counts on a closed node.
  *   2026-11-21 — SellerActionRunner's outcome names `awaiting`, the invoke sequence's new outcome; a
  *     seller run never gets it (services/extension/person-decision.ts).
  *   v1.6.2 — 2026-11-20 — `ctx.buy('alice/data', tool)` names the manifest of `data.html`
@@ -71,6 +72,7 @@ import { findBackingCapability } from '../component/address.js';
 import { resolveExtensionForCall } from '../component/versions.js';
 import { splitExtensionRef } from '../capabilities/extension-ref.js';
 import { resolveToolManifestId } from '../app-tools/manifest-read.js';
+import { servedAsPublic } from '../closed-node-level.js';
 
 /**
  * The bare owner name behind any principal the capability registry stores. Extension-backed
@@ -209,7 +211,7 @@ export async function buyForExtension(args: {
 
   // The seller's PUBLIC manifest is the authority on what the tool is and what it fixes.
   const rec = await storage.getMemory(`${sellerOwner}@${config.nodeId}`, appToolsKey(appId));
-  if (!rec || rec.visibility !== 'public') {
+  if (!rec || !servedAsPublic(config, rec.visibility)) {
     return { ok: false, code: 'APP_TOOLS_NOT_FOUND', message: `App "${appRef}" declares no public tool manifest` };
   }
   const parsed = AppToolsDocSchema.safeParse(rec.value);

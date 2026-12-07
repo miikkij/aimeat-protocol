@@ -25,6 +25,7 @@
  * @usage
  *   summary.toolFieldIssues = await skillToolFieldIssues(storage, config, storedBinding, fileTexts);
  * @version-history
+ *   v1.0.1 — 2026-12-07 — The manifest read takes the node config (closed node: signed-in level).
  *   v1.0.0 — 2026-11-21 — Initial (wish-app-ty-kalujen-skeemavirheet-ly-korjaa-kutsun-yhdell-yrityks).
  */
 import type { AimeatConfig } from '../../config.js';
@@ -108,7 +109,7 @@ export async function skillToolFieldIssues(
   // (services/app-tools/manifest-read.ts), so the check holds the skill to what a caller meets.
   let tools: Array<{ name?: unknown; inputSchema?: Record<string, unknown> }> = [];
   try {
-    const manifest = await loadPublicToolManifest(storage, config.nodeId, owner, filename);
+    const manifest = await loadPublicToolManifest(storage, config, owner, filename);
     if (manifest.state === 'ok') tools = manifest.tools as typeof tools;
   } catch (err) {
     // The check is advice on a publish that stands; a failed read leaves it out and says so in the log.

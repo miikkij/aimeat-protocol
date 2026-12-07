@@ -20,6 +20,7 @@
  * @structure usageByActor · appUse · providerUse · workspaceActivity · ownOfferings · OwnOffering
  * @usage const calls = await usageByActor(storage, ownerGhii, fromDay, toDay);
  * @version-history
+ *   v1.1.3 — 2026-12-07 — The offerings lane passes the node's content access (ownPublicManifests).
  *   v1.1.2 — 2026-11-20 — The app file of a data map or a tool manifest comes from htmlFilenameOf.
  *   v1.1.1 — 2026-11-20 — The data-map id comes from services/app/app-ref.ts (appDataMapId) instead
  *     of a regex of this file's own; no change in behaviour.
@@ -213,7 +214,7 @@ export async function ownOfferings(
   const { storage } = deps;
   const out: OwnOffering[] = [];
   const [manifests, listings, entitlements] = await Promise.all([
-    ownPublicManifests(storage, ownerGhii),
+    ownPublicManifests(storage, ownerGhii, deps.config),
     listOfferings(storage).then(all => all.filter(o => o.providerGhii === ownerGhii))
       .catch((err) => { logger.warn('overview: EXCHANGE listings read failed', { error: String(err) }); return []; }),
     listEntitlementsByProvider(storage, ownerGhii)

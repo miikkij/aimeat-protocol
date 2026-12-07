@@ -737,7 +737,7 @@ export function registerReadRoutes(
                     owner: app.ownerName, filename: app.filename,
                     appName: app.manifest?.name ?? null, description: app.manifest?.description ?? null,
                     baseUrl: config.baseUrl,
-                    toolNames: await appToolNames(storage, app.ownerGaii, app.filename),
+                    toolNames: await appToolNames(storage, app.ownerGaii, app.filename, config),
                     webmcp: wantsWebmcpBridge(app.data),
                     // The owner's switch for the guided tour's invitation (atelier/tour.js reads it).
                     tourInvite: app.manifest?.tourInviteOff ? false : undefined,

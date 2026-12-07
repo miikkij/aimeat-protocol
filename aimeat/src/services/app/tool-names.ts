@@ -7,21 +7,28 @@
  *   only when its owner republishes it, so the read must not ride on every view. A missing or
  *   malformed manifest yields an empty list — the discovery block still names the app id and the
  *   endpoints, which is the part that was actually missing.
- * @structure appToolNames(storage, ownerGhii, filename)
- * @usage const tools = await appToolNames(storage, `${owner}@${config.nodeId}`, filename);
+ * @structure appToolNames(storage, ownerGhii, filename, access)
+ * @usage const tools = await appToolNames(storage, `${owner}@${config.nodeId}`, filename, config);
  * @version-history
+ *   v1.1.0 — 2026-12-07 — Takes the node's content access: on a closed node the manifest at the
+ *     signed-in level is the public one.
  *   v1.0.0 — 2026-07-27 — Initial, for the app-origin discovery block.
  */
 import type { Storage } from '../../storage/interface.js';
+import type { ContentAccess } from '../../config/visibility.js';
+import { servedAsPublic } from '../closed-node-level.js';
 import { appToolsKey } from '../../models/app-tool-schemas.js';
 import { cached, TTL } from '../cache.js';
 import { logger } from '../../utils/logger.js';
 
-export async function appToolNames(storage: Storage, ownerGhii: string, filename: string): Promise<string[]> {
+export async function appToolNames(
+  storage: Storage, ownerGhii: string, filename: string, access: { contentAccess?: ContentAccess },
+): Promise<string[]> {
   try {
     return await cached(`apptoolnames:${ownerGhii}:${filename}`, TTL.dashboard, async () => {
       const rec = await storage.getMemory(ownerGhii, appToolsKey(filename));
-      if (!rec || rec.visibility !== 'public') return [];
+      // On a closed node the manifest a public write stored at the signed-in level is the public one.
+      if (!rec || !servedAsPublic(access, rec.visibility)) return [];
       const doc = rec.value as { tools?: Array<{ name?: unknown }> } | undefined;
       return (doc?.tools ?? [])
         .map(t => (typeof t?.name === 'string' ? t.name : null))

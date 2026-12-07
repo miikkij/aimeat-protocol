@@ -28,6 +28,8 @@
  *   faceSetAnswer(out), the answer every door gives
  * @usage const out = await writeAgentFace({ storage, config }, caller().principalView, owner, name, markdown, { declared, declaredId }, 'mcp.app_manage.face_set');
  * @version-history
+ *   v2.0.1 — 2026-12-07 — `served` reads the signed-in copy on a closed node, where a public write is
+ *     stored at that level; the answer said no face was served when the address served this one.
  *   v2.0.0 — 2026-12-03 — The face is written in the app owner's namespace, never the caller's, and
  *     the answer carries `served`: the record the app's address serves after the write.
  *   v1.0.0 — 2026-11-25 — Initial (wish-agentti-saa-nykyiset-aimeat-ohjeet-ja-tekee-sovitun-ty-n-lop, item 4).
@@ -91,7 +93,7 @@ export async function writeAgentFace(
   });
   if (!written.ok) return { ...written, filename };
   // Read back what the address reads, so the answer says what an AI opening the app now gets.
-  const served = await getOwnerScopePublicMemory(deps.storage, deps.config.nodeId, ownerName, key);
+  const served = await getOwnerScopePublicMemory(deps.storage, deps.config.nodeId, ownerName, key, deps.config);
   return {
     ...written, filename,
     served: served ? {
@@ -106,7 +108,7 @@ export function faceSetAnswer(out: Extract<AgentFaceWriteResult, { ok: true }>):
   const served = out.served ?? null;
   const elsewhere = served
     ? `the face that is version ${served.version} under ${served.owner_gaii}`
-    : 'its converted page, because no public face exists';
+    : 'its converted page, because no face it may serve exists';
   return {
     filename: out.filename, key: out.record.key, version: out.record.version, visibility: out.record.visibility,
     owner_gaii: out.record.ownerGaii,

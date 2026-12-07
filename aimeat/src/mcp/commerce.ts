@@ -20,6 +20,8 @@
  *   import { registerCommerceTools } from './commerce.js';
  *   registerCommerceTools(mcp, storage, config, getAgentGaii, emitResourceUpdated, emitResourceListChanged, scopes, caller);
  * @version-history
+ *   2026-12-07 — aimeat_app_tools_get reads another owner's manifest at the signed-in level on a
+ *     closed node, where a public write is stored at that level.
  *   2026-11-28 — aimeat_checkout_delete removes an unfinished checkout session through removeSession,
  *     the service DELETE /v1/commerce/checkout-sessions/:id calls (secaudit2026nov26).
  *   2026-11-21 — aimeat_app_tools_get takes `tool` and answers that one tool's entry
@@ -134,6 +136,7 @@ import { exchangeOutcome, type ReconcileReport } from '../services/exchange/proj
 import { scopeIsCovered } from '../utils/scope-coverage.js';
 import { resolveOperatorAgentName } from '../services/operator/principal.js';
 import { appToolManifestIds, resolveToolManifestId } from '../services/app-tools/manifest-read.js';
+import { servedAsPublic } from '../services/closed-node-level.js';
 import { appDisplayName, appOwnerName, splitAppRef } from '../services/app/app-ref.js';
 import { pickManifestTool } from '../services/app-tools/one-tool.js';
 import { agentAttribution } from '../services/visibility/attribution.js';
@@ -364,11 +367,11 @@ export function registerCommerceTools(
             // on GET /v1/memory/:gaii/:key (services/app/tools-manifest-reach.ts).
             const session = caller();
             const hiddenApp = rec ? await toolsManifestHiddenFrom(storage, config, rec.ownerGaii, rec.key, { owner: session.owner, auth: session.auth }) : false;
-            if (!rec || hiddenApp || (targetOwner !== owner && rec.visibility !== 'public')) {
+            if (!rec || hiddenApp || (targetOwner !== owner && !servedAsPublic(config, rec.visibility))) {
                 // Name the manifests this owner DOES publish, the ones nearest the name asked first: an
                 // agent told only "not found" went off to download the app's HTML to work out what it
                 // does. The names are shown without `.html`, as the caller may send them.
-                const near = await appToolManifestIds(storage,`${targetOwner}@${config.nodeId}`, targetOwner === owner, appRef);
+                const near = await appToolManifestIds(storage,`${targetOwner}@${config.nodeId}`, targetOwner === owner, config, appRef);
                 const hint = near.length
                     ? ` This owner publishes tool manifests for: ${near.join(', ')}.`
                     : '';

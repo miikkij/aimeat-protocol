@@ -587,7 +587,7 @@ export function subdomainServeRouter(config: AimeatConfig, storage: Storage): Ro
       await markCompanyOwner();
       await serveApp(res, storage, companyApp, csp, apexOrigin,
         { config, viewer: req.auth ? resolveIdentity(req.auth, config.nodeId) : 'anon', anonymous: !!req.auth?.anonymous, userAgent: req.get('user-agent'), geo: geoFromHeaders(config.geoHeaders, (n) => req.get(n)), visit: visitSignals((n) => req.get(n), req.query.utm_source, req.hostname, config.baseUrl) },
-        { baseUrl: config.baseUrl, toolNames: await appToolNames(storage, companyApp.ownerGaii, companyApp.filename) },
+        { baseUrl: config.baseUrl, toolNames: await appToolNames(storage, companyApp.ownerGaii, companyApp.filename, config) },
         await loadServedProvenance(storage, config, companyApp.aiProvenanceId),
         { config, locale: servedPageLocale(req, config.siteLinks?.defaultLocale) });
       return;
@@ -707,7 +707,7 @@ export function subdomainServeRouter(config: AimeatConfig, storage: Storage): Ro
     const primary = primaryDomainOf(localAccountName(app.ownerGaii), app.filename);
     const discover = {
       baseUrl: config.baseUrl,
-      toolNames: await appToolNames(storage, app.ownerGaii, app.filename),
+      toolNames: await appToolNames(storage, app.ownerGaii, app.filename, config),
       origin: primary ? `https://${primary}` : appOriginFor(req, config),
     };
     await serveApp(res, storage, app, appCspForRequest, apexOrigin,
@@ -772,7 +772,7 @@ export function subdomainServeRouter(config: AimeatConfig, storage: Storage): Ro
       if (grant === 'refused') refuse();
       if (grant !== 'granted') return;
     }
-    const discoverShared ={ baseUrl: config.baseUrl, toolNames: await appToolNames(storage, app.ownerGaii, app.filename) };
+    const discoverShared ={ baseUrl: config.baseUrl, toolNames: await appToolNames(storage, app.ownerGaii, app.filename, config) };
     await serveApp(res, storage, app, csp, apexOrigin,
       { config, viewer: req.auth ? resolveIdentity(req.auth, config.nodeId) : 'anon', anonymous: !!req.auth?.anonymous, userAgent: req.get('user-agent'), geo: geoFromHeaders(config.geoHeaders, (n) => req.get(n)), visit: visitSignals((n) => req.get(n), req.query.utm_source, req.hostname, config.baseUrl) }, discoverShared,
       await loadServedProvenance(storage, config, app.aiProvenanceId), // no subdomain available → serve on the shared host (no SSO)

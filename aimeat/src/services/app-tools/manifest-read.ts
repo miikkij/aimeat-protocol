@@ -7,8 +7,10 @@
  *   (aimeat_app_tool_invoke) each held a copy of this function; it lives here once since 2026-11-13,
  *   unchanged (CLAUDE.md, Backend: one capability, one implementation).
  * @structure resolveToolManifestId · appToolManifestIds · loadPublicToolManifest
- * @usage const near = await appToolManifestIds(storage, ownerGhii, includePrivate);
+ * @usage const near = await appToolManifestIds(storage, ownerGhii, includePrivate, config);
  * @version-history
+ *   v1.4.0 — 2026-12-07 — loadPublicToolManifest takes the node config: on a closed node the manifest
+ *     at the signed-in level is the public one, and the hint lists those too.
  *   v1.3.0 — 2026-11-20 — resolveToolManifestId: the manifest a name without `.html` stands for, both
  *     MCP tools ask it. appToolManifestIds names the manifests nearest the name asked first, and
  *     without `.html`; the first twelve in the alphabet never named `lifecycle-central` for its owner.
@@ -17,6 +19,8 @@
  *   v1.0.0 — 2026-11-13 — Initial (structure programme unit 2).
  */
 import type { Storage } from '../../storage/interface.js';
+import type { ContentAccess } from '../../config/visibility.js';
+import { servedAsPublic } from '../closed-node-level.js';
 import { withoutHiddenToolManifests } from '../app/tools-manifest-reach.js';
 import { appIdFromToolsKey, appToolsKey, AppToolsDocSchema, type AppTool } from '../../models/app-tool-schemas.js';
 import { logger } from '../../utils/logger.js';
@@ -57,10 +61,11 @@ export type PublicToolManifest =
  * as absent and the tool as malformed (structure programme 2026-11, unit 2b, B14).
  */
 export async function loadPublicToolManifest(
-    storage: Storage, nodeId: string, ownerName: string, filename: string,
+    storage: Storage, config: { nodeId: string; contentAccess?: ContentAccess }, ownerName: string, filename: string,
 ): Promise<PublicToolManifest> {
-    const rec = await storage.getMemory(`${ownerName}@${nodeId}`, appToolsKey(filename));
-    if (!rec || rec.visibility !== 'public') return { state: 'absent' };
+    const rec = await storage.getMemory(`${ownerName}@${config.nodeId}`, appToolsKey(filename));
+    // On a closed node the manifest a public write stored at the signed-in level is the public one.
+    if (!rec || !servedAsPublic(config, rec.visibility)) return { state: 'absent' };
     const parsed = AppToolsDocSchema.safeParse(rec.value);
     return parsed.success ? { state: 'ok', tools: parsed.data.tools } : { state: 'malformed' };
 }
@@ -70,7 +75,9 @@ export async function loadPublicToolManifest(
  * A cross-owner caller sees only the public ones, matching the read gate itself, so the hint can
  * never reveal that a private manifest exists.
  */
-export async function appToolManifestIds(storage: Storage, ownerGhii: string, includePrivate: boolean, asked?: string): Promise<string[]> {
+export async function appToolManifestIds(
+    storage: Storage, ownerGhii: string, includePrivate: boolean, access: { contentAccess?: ContentAccess }, asked?: string,
+): Promise<string[]> {
     try {
         const all = await storage.listMemory(ownerGhii, { prefix: 'apps.' });
         // Another account's hint names no manifest of an app the operator hid (services/app/tools-manifest-reach.ts).
@@ -86,7 +93,7 @@ export async function appToolManifestIds(storage: Storage, ownerGhii: string, in
             return want.split(/[-_.]/).some(part => part.length > 2 && n.includes(part)) ? 1 : 2;
         };
         return [...new Set(recs
-            .filter(r => includePrivate || r.visibility === 'public')
+            .filter(r => includePrivate || servedAsPublic(access, r.visibility))
             .map(r => appIdFromToolsKey(r.key))
             .filter((id): id is string => !!id)
             .map(appDisplayName))]

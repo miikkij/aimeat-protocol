@@ -23,7 +23,8 @@
  * @usage
  *   const aiUse = await appAiUse(storage, config, app);   // → applyServeMarks({ aiUse: … })
  * @version-history
- *   2026-11-28 -- The skills are counted by who the app is offered to (readableByAudience): an
+ *   2026-12-07 -- The tools are counted from a manifest at the signed-in level on a closed node.
+ *   2026-11-28 --The skills are counted by who the app is offered to (readableByAudience): an
  *     owner-only skill on an app only its owner is offered, and an organism's skill on that
  *     organism's app, count as a public skill does. The owner of a personal app found no mark on
  *     it although its skill was bound (Jouni, 2026-11-28).
@@ -90,7 +91,7 @@ export async function appAiUse(storage: Storage, config: AimeatConfig, app: AppF
     // them on a write: the tool manifest is a memory record (domain:memory), a skill publish says
     // domain:skills, a republish says domain:apps. The 60-second TTL is the backstop only.
     const { tools, skills } = await cached(`appaiuse:${app.ownerGaii}:${app.filename}`, TTL.dashboard, async () => ({
-      tools: publicManifestTools(await storage.getMemory(app.ownerGaii, appToolsKey(app.filename)))?.length ?? 0,
+      tools: publicManifestTools(await storage.getMemory(app.ownerGaii, appToolsKey(app.filename)), config)?.length ?? 0,
       skills: (await listSkillsByBinding(storage, config, binding, { ownerName: app.ownerName })).filter(s => readableByAudience(app, s.visibility)).length,
       // The tool manifest is the app owner's record at whatever level the owner keeps it: the owner's
       // tag drops the counts when only the owner reads the changed record (process-buffers.ts).

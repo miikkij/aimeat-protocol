@@ -16,7 +16,8 @@
  * @structure
  *   - agentFaceKey(filename)             — the convention memory key
  *   - AGENT_FACE_MAX_BYTES               — 256 KB cap on the served face
- *   - loadPublicAgentFace(storage, nodeId, ownerName, filename) — the record, or null (private = absent)
+ *   - loadPublicAgentFace(storage, nodeId, ownerName, filename, access) — the record, or null (private =
+ *     absent; on a closed node the signed-in copy is the face)
  *   - loadPublicAgentFaceRecord(…) — the same, with the face record's own provenance id
  *   - buildAgentAffordances(config, ownerName, filename) — the footer both variants carry
  *   - serveAppAgentFace(res, config, storage, app, opts) — negotiate + send; false = caller serves bytes
@@ -26,6 +27,8 @@
  *     if (await serveAppAgentFace(res, config, storage, app, { lang: formatMdLang(req.query.lang) })) return;
  *   }
  * @version-history
+ *   2026-12-07 — On a closed node the face stored at the signed-in level is served: a public write is
+ *     stored there, and the address served only the converted page.
  *   2026-11-21 — A face stored as a JSON-encoded string is decoded once when read (faceText), so an
  *     agent reads the markdown and not its escaped form (appdev pitfall
  *     publish/agentface-value-must-be-plain-text).
@@ -56,6 +59,7 @@
  */
 import type { Response } from 'express';
 import type { AimeatConfig } from '../../config.js';
+import type { ContentAccess } from '../../config/visibility.js';
 import type { Storage, AppRecord } from '../../storage/interface.js';
 import { sendMarkdown, htmlToMarkdown } from '../markdown-negotiation.js';
 import { cached, MEMORY_ANY_LEVEL_TAG, TTL } from '../cache.js';
@@ -89,15 +93,19 @@ export async function loadPublicAgentFace(
   nodeId: string,
   ownerName: string,
   filename: string,
+  access: { contentAccess?: ContentAccess },
 ): Promise<string | null> {
-  return (await loadPublicAgentFaceRecord(storage, nodeId, ownerName, filename))?.text ?? null;
+  return (await loadPublicAgentFaceRecord(storage, nodeId, ownerName, filename, access))?.text ?? null;
 }
 
-/** The same face, with the face record's own provenance id when it carries one (aiprov D18). */
+/**
+ * The same face, with the face record's own provenance id when it carries one (aiprov D18). On a
+ * closed node (`access`) the signed-in copy is the face, as getOwnerScopePublicMemory says.
+ */
 export async function loadPublicAgentFaceRecord(
-  storage: Storage, nodeId: string, ownerName: string, filename: string,
+  storage: Storage, nodeId: string, ownerName: string, filename: string, access: { contentAccess?: ContentAccess },
 ): Promise<{ text: string; aiProvenanceId?: string } | null> {
-  const rec = await getOwnerScopePublicMemory(storage, nodeId, ownerName, agentFaceKey(filename));
+  const rec = await getOwnerScopePublicMemory(storage, nodeId, ownerName, agentFaceKey(filename), access);
   if (!rec) return null;
   if (typeof rec.value !== 'string' || rec.value.length === 0) return null;
   if (Buffer.byteLength(rec.value, 'utf-8') > AGENT_FACE_MAX_BYTES) return null;
@@ -216,7 +224,7 @@ async function composeAppAgentFace(
 ): Promise<AgentFace | null> {
   const isHtml = /html/i.test(app.mimeType);
   const stored = rendered === null
-    ? await loadPublicAgentFaceRecord(storage, config.nodeId, app.ownerName, app.filename) : null;
+    ? await loadPublicAgentFaceRecord(storage, config.nodeId, app.ownerName, app.filename, config) : null;
   const face = rendered ?? stored?.text ?? null;
   // WHICH RECORD (aiprov D18): a stored face is its own text, written by whoever wrote that
   // record, so its own record comes first; the app's record describes the app's bytes, and is

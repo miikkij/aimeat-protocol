@@ -18,6 +18,8 @@
  *   documentSteps(ownerName, filename, documents) -> the data map and design spec lines
  * @usage import { buildPublishNextSteps } from './publish-next-steps.js';
  * @version-history
+ *   v1.15.1 — 2026-12-07 — The face and the tool manifest are found at the signed-in level on a closed
+ *     node, and the agent face line says what the face is.
  *   v1.15.0 — 2026-12-04 — `cultivar`: the parts the app holds a copy of and where each stands. A
  *     copy that differs from the version it took and gives no reason is a note here, never a
  *     refusal; so are a newer version that is offered and a large part that left with this version
@@ -186,13 +188,13 @@ export async function buildPublishNextSteps(
     // the anonymous serve path serves — so an agent that published the face under its own GAII still
     // reports agent_face_present:true here.
     const [faceRec, boundSkills, appRec, toolsRec] = await Promise.all([
-      getOwnerScopePublicMemory(storage, config.nodeId, ownerName, agentFaceKey(filename))
+      getOwnerScopePublicMemory(storage, config.nodeId, ownerName, agentFaceKey(filename), config)
         .catch(err => { logger.warn('buildPublishNextSteps: continuing after a suppressed failure', { error: String(err) }); return null; }),
       listSkillsByBinding(storage, config, `app:${ownerName}/${filename}`, { ownerName })
         .catch(err => { logger.warn('buildPublishNextSteps: continuing after a suppressed failure', { error: String(err) }); return []; }),
       storage.getAppByOwnerName(ownerName, filename)
         .catch(err => { logger.warn('buildPublishNextSteps: continuing after a suppressed failure', { error: String(err) }); return null; }),
-      getOwnerScopePublicMemory(storage, config.nodeId, ownerName, appToolsKey(filename))
+      getOwnerScopePublicMemory(storage, config.nodeId, ownerName, appToolsKey(filename), config)
         .catch(err => { logger.warn('buildPublishNextSteps: continuing after a suppressed failure', { error: String(err) }); return null; }),
     ]);
     // The legal pages the app's structure page reports as open, said here first. A real build met
@@ -273,10 +275,10 @@ export async function buildPublishNextSteps(
       // Owed by level, as owed-gate.ts refuses (publish-finish.ts): a quick prototype and a
       // presentation owe neither, and the answer says so rather than asking for them.
       agent_face: faceRec
-        ? `This app has an agent face (${agentFaceKey(filename)}). Update it on the SAME writes that update the visible view, or agents and humans see different states.`
+        ? `This app has an agent face, its description for an AI that opens the app (${agentFaceKey(filename)}). Update it on the SAME writes that update the visible view, or agents and humans see different states.`
         : notOwed
           ? `Not owed: ${notOwed}. Raising the level makes both owed.`
-          : `No agent face yet. Write one with aimeat_app_manage { action: "face_set", filename: "${filename}", markdown }, or from the app with /v1/libs/aimeat-agentface.js — AIMEATAgentFace.publish({ title, sections }, { app: "${filename}" }) — so an agent can read this app's state as markdown instead of scraping the DOM. One PUBLIC memory record: ${agentFaceKey(filename)}, so an app whose data is private describes what it does and never its records.`,
+          : `No agent face yet: the app's description for an AI that opens its address, which no person sees. Write one with aimeat_app_manage { action: "face_set", filename: "${filename}", markdown }, or from the app with /v1/libs/aimeat-agentface.js — AIMEATAgentFace.publish({ title, sections }, { app: "${filename}" }) — so an agent can read this app's state as markdown instead of scraping the DOM. One PUBLIC memory record: ${agentFaceKey(filename)}, so an app whose data is private describes what it does and never its records.`,
       ...(skillIssues.length ? { bound_skill_issues: skillIssues } : {}),
       bound_skill: boundSkills.length > 0
         ? skillIssues.length

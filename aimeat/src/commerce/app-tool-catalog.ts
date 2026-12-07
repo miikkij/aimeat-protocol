@@ -15,8 +15,11 @@
  *   const tools = await listPricedAppTools(storage, config, 100);
  *   const all = await listPublicAppTools(storage, config, { pricedOnly: false });
  *   const mine = await listOwnCallableAppTools(storage, config, req.auth.owner, 500);
- *   const byApp = await listOwnerAppToolNames(storage, ownerGhii);
+ *   const byApp = await listOwnerAppToolNames(storage, ownerGhii, config);
  * @version-history
+ *   2026-12-07 — On a closed node a manifest stored at the signed-in level is the public manifest
+ *     (services/closed-node-level.ts publicLevelsServed): a public write is stored there, and every
+ *     listing and invoke found no tools on such a node. The readers take the node's content access.
  *   2026-11-04 — listPublicAppTools reads the public `apps.*.tools` rows only (key shape and visibility
  *     in SQL), reads their values again only when a manifest changed (publicToolManifestRecords), and
  *     names the operator-hidden apps in one read (findOperatorHiddenApps) instead of reading each
@@ -57,6 +60,8 @@
 import { createHash } from 'node:crypto';
 import type { AimeatConfig } from '../config.js';
 import type { Storage, MemoryRecord } from '../storage/interface.js';
+import type { ContentAccess } from '../config/visibility.js';
+import { publicLevelsServed, servedAsPublic } from '../services/closed-node-level.js';
 import { cached, TTL } from '../services/cache.js';
 import { AppToolsDocSchema, appIdFromToolsKey, isToolOffered, presentToolPacing, toolMoneyPrices, toolTollMorsels, type AppTool } from '../models/app-tool-schemas.js';
 import { localAccountName } from '../utils/gaii.js';
@@ -122,8 +127,9 @@ export type OwnAppTool = Omit<PricedAppTool, 'price' | 'priceMoney' | 'pricesMon
  * it as well as this catalog, so a tool listed here is a tool that route will run, and a private
  * manifest reads exactly like an absent one everywhere.
  */
-export function publicManifestTools(rec: MemoryRecord | null | undefined): AppTool[] | null {
-  if (!rec || rec.visibility !== 'public') return null;
+export function publicManifestTools(rec: MemoryRecord | null | undefined, access: { contentAccess?: ContentAccess }): AppTool[] | null {
+  // On a closed node the manifest a public write stored at the signed-in level is the public one.
+  if (!rec || !servedAsPublic(access, rec.visibility)) return null;
   const parsed = AppToolsDocSchema.safeParse(rec.value);
   return parsed.success ? parsed.data.tools : null;
 }
@@ -157,17 +163,21 @@ const TOOLS_KEY_SUFFIX = '.tools';
  * version, so a change is seen on the next call, by whatever door it was written; nothing has to
  * remember to clear this cache.
  */
-async function publicToolManifestRecords(storage: Storage): Promise<MemoryRecord[]> {
-  const opts = { visibility: 'public', limit: MANIFEST_SCAN_ROWS };
-  // The same rows as the query below, without values: the public `apps.*` rows, kept to the key shape
-  // `apps.<something>.tools` in the same order (key, then owner), the first MANIFEST_SCAN_ROWS of them.
-  const meta = (await storage.listAllMemoryMeta({ prefix: TOOLS_KEY_PREFIX, visibility: 'public' })).items
-    .filter(r => r.key.endsWith(TOOLS_KEY_SUFFIX) && r.key.length >= TOOLS_KEY_PREFIX.length + TOOLS_KEY_SUFFIX.length)
-    .slice(0, MANIFEST_SCAN_ROWS);
-  const stamp = createHash('sha256');
-  for (const r of meta) stamp.update(`${r.ownerGaii}\u0000${r.key}\u0000${r.version}\u0000${r.updatedAt}\n`);
-  return cached(`app-tools:manifests:${stamp.digest('hex')}`, TTL.catalogue,
-    () => storage.listAllMemoryByKeyShape(TOOLS_KEY_PREFIX, TOOLS_KEY_SUFFIX, opts));
+async function publicToolManifestRecords(storage: Storage, access: { contentAccess?: ContentAccess }): Promise<MemoryRecord[]> {
+  // One scan per level the node serves as public: 'public', and 'members' on a closed node.
+  const perLevel = await Promise.all(publicLevelsServed(access).map(async visibility => {
+    const opts = { visibility, limit: MANIFEST_SCAN_ROWS };
+    // The same rows as the query below, without values: the `apps.*` rows at this level, kept to the key
+    // shape `apps.<something>.tools` in the same order (key, then owner), the first MANIFEST_SCAN_ROWS.
+    const meta = (await storage.listAllMemoryMeta({ prefix: TOOLS_KEY_PREFIX, visibility })).items
+      .filter(r => r.key.endsWith(TOOLS_KEY_SUFFIX) && r.key.length >= TOOLS_KEY_PREFIX.length + TOOLS_KEY_SUFFIX.length)
+      .slice(0, MANIFEST_SCAN_ROWS);
+    const stamp = createHash('sha256');
+    for (const r of meta) stamp.update(`${r.ownerGaii}\u0000${r.key}\u0000${r.version}\u0000${r.updatedAt}\n`);
+    return cached(`app-tools:manifests:${visibility}:${stamp.digest('hex')}`, TTL.catalogue,
+      () => storage.listAllMemoryByKeyShape(TOOLS_KEY_PREFIX, TOOLS_KEY_SUFFIX, opts));
+  }));
+  return perLevel.flat();
 }
 
 /**
@@ -183,7 +193,7 @@ export async function listPublicAppTools(
   const cap = opts.cap ?? 500;
   const pricedOnly = opts.pricedOnly ?? true;
   const out: PricedAppTool[] = [];
-  const items = await publicToolManifestRecords(storage);
+  const items = await publicToolManifestRecords(storage, config);
   const named = items.flatMap(rec => {
     const appId = appIdFromToolsKey(rec.key);
     return appId ? [{ ownerName: localAccountName(rec.ownerGaii), filename: appId }] : [];
@@ -193,7 +203,7 @@ export async function listPublicAppTools(
     if (out.length >= cap) break;
     const appId = appIdFromToolsKey(rec.key);
     if (!appId) continue;
-    const tools = publicManifestTools(rec);
+    const tools = publicManifestTools(rec, config);
     if (!tools) continue;
     const ownerName = localAccountName(rec.ownerGaii);
     const appRef = `${ownerName}/${appId}`;
@@ -238,13 +248,14 @@ export interface OwnManifest { appId: string; ownerName: string; updatedAt: stri
  * both owner listings below are made from: only the records under `ownerGhii`, the identity the
  * invoke route reads a manifest from, so another owner's tools cannot enter either list.
  */
-export async function ownPublicManifests(storage: Storage, ownerGhii: string): Promise<OwnManifest[]> {
+export async function ownPublicManifests(storage: Storage, ownerGhii: string, access: { contentAccess?: ContentAccess }): Promise<OwnManifest[]> {
   const out: OwnManifest[] = [];
-  const records = await storage.listMemory(ownerGhii, { prefix: 'apps.', visibility: 'public' });
+  const records = (await Promise.all(publicLevelsServed(access)
+    .map(visibility => storage.listMemory(ownerGhii, { prefix: 'apps.', visibility })))).flat();
   for (const rec of records) {
     const appId = appIdFromToolsKey(rec.key);
     if (!appId) continue;
-    const tools = publicManifestTools(rec);
+    const tools = publicManifestTools(rec, access);
     if (!tools) continue;
     out.push({ appId, ownerName: localAccountName(rec.ownerGaii), updatedAt: rec.updatedAt, tools });
   }
@@ -268,7 +279,7 @@ export async function listOwnCallableAppTools(
   cap = 500,
 ): Promise<OwnAppTool[]> {
   const out: OwnAppTool[] = [];
-  for (const { appId, ownerName, updatedAt, tools } of await ownPublicManifests(storage, ownerGhii)) {
+  for (const { appId, ownerName, updatedAt, tools } of await ownPublicManifests(storage, ownerGhii, config)) {
     if (out.length >= cap) break;
     for (const tool of tools) {
       if (out.length >= cap) break;
@@ -324,11 +335,12 @@ export const OWNER_TOOL_DESCRIPTION_MAX = 300;
 export async function listOwnerAppToolNames(
   storage: Storage,
   ownerGhii: string,
+  access: { contentAccess?: ContentAccess },
   cap = 500,
 ): Promise<Map<string, OwnerAppToolName[]>> {
   const out = new Map<string, OwnerAppToolName[]>();
   let count = 0;
-  for (const { appId, ownerName, tools } of await ownPublicManifests(storage, ownerGhii)) {
+  for (const { appId, ownerName, tools } of await ownPublicManifests(storage, ownerGhii, access)) {
     if (count >= cap) break;
     const named: OwnerAppToolName[] = [];
     const appRef = `${ownerName}/${appId}`;

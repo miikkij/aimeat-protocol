@@ -20,6 +20,9 @@
  * @structure OwedFacts · owedMissing(storage, config, facts) · owedRefusal(missing)
  * @usage const missing = await owedMissing(storage, config, facts); if (missing.length && config.appOwedOnPublish === 'refuse') return { refusal: owedRefusal(missing, ...) };
  * @version-history
+ *   v1.3.0 — 2026-12-07 — The agent face counts at the signed-in level on a closed node, where every
+ *     public write is stored at that level: the check could never be met there, and every update of
+ *     an app with an AI part was refused. The refusal names each item in plain words.
  *   v1.2.0 — 2026-11-28 — `criteria` is no longer owed: an open acceptance criterion refused the
  *     update that would have fixed what the check found
  *     (wish-avoin-hyv-ksymiskriteeri-ei-est-julkaisua-sovellus-n-kyy-ei-).
@@ -73,9 +76,10 @@ export async function owedMissing(storage: Storage, config: AimeatConfig, f: Owe
     if (skills.length === 0) {
       out.push({ item: 'bound_skill', how: `aimeat_skill_publish with metadata.binding "app:${app}": how the person's own AI reads and writes the app's data, the rules, and what the person confirms` });
     }
-    const face = await getOwnerScopePublicMemory(storage, config.nodeId, f.ownerName, agentFaceKey(f.filename));
+    // On a closed node the face is stored at the signed-in level, and that copy counts (config).
+    const face = await getOwnerScopePublicMemory(storage, config.nodeId, f.ownerName, agentFaceKey(f.filename), config);
     if (!face) {
-      out.push({ item: 'agent_face', how: `one public memory record ${agentFaceKey(f.filename)} (aimeat_app_manage { action: "face_set", filename: "${f.filename}", markdown }, or AIMEATAgentFace.publish from /v1/libs/aimeat-agentface.js): what the app does, for an AI that opens its address` });
+      out.push({ item: 'agent_face', how: `a short markdown text that tells an AI opening the app what the app does and how to use it; no person sees it. Write it with aimeat_app_manage { action: "face_set", filename: "${f.filename}", markdown } (or AIMEATAgentFace.publish from /v1/libs/aimeat-agentface.js); it is stored as ${agentFaceKey(f.filename)}` });
     }
   }
   if (!f.roadmapLine) {
@@ -86,13 +90,25 @@ export async function owedMissing(storage: Storage, config: AimeatConfig, f: Owe
   return out;
 }
 
+/**
+ * What each item is, in words a person reads in the refusal their AI passes on. The code names
+ * (`agent_face`, `bound_skill`) stay in `details.missing`, where a caller matches on them.
+ */
+const ITEM_LABEL: Record<OwedItem['item'], string> = {
+  design_spec: 'the design spec (what the app is for and what was decided)',
+  data_map: 'the data map (where the app keeps its data and who reads it)',
+  bound_skill: 'the app\'s skill (how a person\'s own AI uses the app)',
+  agent_face: 'the app\'s description for AIs (agent face)',
+  roadmap: 'a line on what this update changes',
+};
+
 /** The refusal of a publish that owes items, naming each and how to write it. */
 export function owedRefusal(missing: OwedItem[], app: string): { status: number; code: string; message: string; details: Record<string, unknown> } {
   return {
     status: 422,
     code: 'APP_OWES_ITEMS',
     message: `This update of ${app} is refused until the app has what every app on this node owes: `
-      + missing.map(m => `${m.item.replace('_', ' ')}: ${m.how}`).join('; ')
+      + missing.map(m => `${ITEM_LABEL[m.item]}: ${m.how}`).join('; ')
       + '. Write them and publish again; nothing was stored.',
     details: { missing: missing.map(m => m.item), how: Object.fromEntries(missing.map(m => [m.item, m.how])) },
   };

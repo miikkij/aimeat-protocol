@@ -8,6 +8,7 @@
  *   loadPublicAgentFace, the read the address makes.
  * @usage cd aimeat && pnpm exec vitest run test/unit/agent-face-write.test.ts
  * @version-history
+ *   v1.0.1 — 2026-12-07 — loadPublicAgentFace takes the node's content access.
  *   v1.0.0 — 2026-12-03 — Initial. Red before the change: the agent's write landed in its own
  *     namespace and the address went on serving the owner copy.
  */
@@ -66,7 +67,7 @@ describe('face_set writes the face the address serves', () => {
     if (!out.ok) return;
     expect(out.record.ownerGaii).toBe(ALICE);
     expect(out.served).toEqual({ owner_gaii: ALICE, version: 2, this_write: true });
-    expect(await loadPublicAgentFace(s, NODE, 'alice', 'club.html')).toBe('# New\n\nWhat face_set wrote.');
+    expect(await loadPublicAgentFace(s, NODE, 'alice', 'club.html', config)).toBe('# New\n\nWhat face_set wrote.');
     // Nothing lands in the agent's own namespace.
     expect(await s.getMemory(AGENT, KEY)).toBeNull();
     expect(faceSetAnswer(out).note).toMatch(/An AI that opens the app's address now reads this face/);
@@ -77,7 +78,7 @@ describe('face_set writes the face the address serves', () => {
     await seedFace(s, AGENT, '# Earlier\n\nThe agent copy.');
     const out = await writeAgentFace({ storage: s, config }, agent, 'alice', 'club.html', '# Now\n\nThe owner record.', {}, 'test');
     expect(out.ok && out.served).toEqual({ owner_gaii: ALICE, version: 1, this_write: true });
-    expect(await loadPublicAgentFace(s, NODE, 'alice', 'club.html')).toBe('# Now\n\nThe owner record.');
+    expect(await loadPublicAgentFace(s, NODE, 'alice', 'club.html', config)).toBe('# Now\n\nThe owner record.');
   });
 
   it('refuses an ecosystem app and a federated session before anything is written', async () => {

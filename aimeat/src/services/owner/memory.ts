@@ -12,10 +12,14 @@
  *   - listOwnerScopeMemory(storage, nodeId, ownerName, opts) — aggregated list (deduped, GHII-first)
  *   - getOwnerScopeMemory(storage, nodeId, ownerName, key, opts?) — one key across owner+agents
  *       (GHII-first); `skipAgent` leaves chosen agents' copies out
- *   - getOwnerScopePublicMemory(storage, nodeId, ownerName, key) — first PUBLIC record for a key across
- *       owner+agents (GHII-first); a non-public record never shadows a public one (anonymous serve paths)
+ *   - getOwnerScopePublicMemory(storage, nodeId, ownerName, key, access) — first PUBLIC record for a key
+ *       across owner+agents (GHII-first); a non-public record never shadows a public one (anonymous serve
+ *       paths); on a closed node the signed-in level counts as public
  * @usage import { listOwnerScopeMemory, getOwnerScopeMemory } from './memory.js';
  * @version-history
+ *   v1.7.0 — 2026-12-07 — getOwnerScopePublicMemory takes the node's content access and, on a closed
+ *     node, serves the 'members' copy a public write was stored as: the agent face check at publish
+ *     could otherwise never be met there.
  *   v1.6.0 — 2026-11-09 — getOwnerScopeMemory reads the agents and ecosystem apps through the request's
  *     read scope (loadOwnerAgents, loadOwnerEcoApps): the home state asked for three keys and read the
  *     agent list for each.
@@ -39,6 +43,8 @@ import type { Storage, MemoryRecord, AgentRecord } from '../../storage/interface
 import type { MemoryMetaRow } from '../../storage/repositories/memory.repository.js';
 import { MemoryRepository } from '../../storage/repositories-impl/memory-repository.js';
 import { loadOwnerAgents, loadOwnerEcoApps } from '../db/owner-identity.js';
+import { publicLevelsServed } from '../closed-node-level.js';
+import type { ContentAccess } from '../../config/visibility.js';
 
 /**
  * A record from an owner-scope listing. `alsoUnder` names every OTHER same-owner identity holding
@@ -139,18 +145,25 @@ export async function getOwnerScopeMemory(
  *
  * Used by anonymous public-serve paths (the Agent Face) where only `visibility:'public'` is servable and
  * an owner's agent may have written the record under its own GAII (memory is keyed by the writer).
+ *
+ * `access` is the node's content access. On a closed node a public write is stored at 'members'
+ * (services/closed-node-level.ts) and only accounts reach the readers, so that level is served too;
+ * a 'public' copy still wins over a 'members' copy under the same identity.
  */
 export async function getOwnerScopePublicMemory(
-  storage: Storage, nodeId: string, ownerName: string, key: string,
+  storage: Storage, nodeId: string, ownerName: string, key: string, access: { contentAccess?: ContentAccess },
 ): Promise<MemoryRecord | null> {
   const ownerGhii = `${ownerName}@${nodeId}`;
   const agents = await storage.getAgentsByOwner(ownerName);
   const ecoApps = await storage.getEcosystemAppsByOwner(ownerName);
   const identities = [ownerGhii, ...agents.map(a => a.gaii), ...ecoApps.map(e => e.geai)];
-  const rows = (await storage.listMemoryForOwners(identities, { prefix: key, visibility: 'public' }))
+  const levels = publicLevelsServed(access);
+  const rows = (await Promise.all(levels.map(visibility => storage.listMemoryForOwners(identities, { prefix: key, visibility }))))
+    .flat()
     .filter(r => r.key === key);
   if (!rows.length) return null;
   const priority = new Map(identities.map((id, i) => [id, i]));
-  rows.sort((a, b) => (priority.get(a.ownerGaii) ?? identities.length) - (priority.get(b.ownerGaii) ?? identities.length));
+  const rank = (r: MemoryRecord): number => (priority.get(r.ownerGaii) ?? identities.length) * levels.length + levels.indexOf(r.visibility);
+  rows.sort((a, b) => rank(a) - rank(b));
   return rows[0];
 }

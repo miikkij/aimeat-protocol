@@ -143,7 +143,7 @@ export function registerAppOriginDocs(
     if (!app) return next();
     countDoc(req, app, req.path === '/llms-full.txt' ? 'llms-full.txt' : 'llms.txt');
     const face = await buildAppAgentFace(config, storage, app);
-    const tools = await appToolNames(storage, app.ownerGaii, app.filename);
+    const tools = await appToolNames(storage, app.ownerGaii, app.filename, config);
     // text/plain, not text/markdown: llmstxt.org names that content type, and this path was
     // answering markdown — a conformance failure on a document whose whole job is conformance.
     const origin = appOriginFor(req, config);
@@ -239,7 +239,7 @@ export function registerAppOriginDocs(
     if (!app) return next();
     countDoc(req, app, 'mcp.json');
     const origin = appOriginFor(req, config);
-    const tools = await appToolNames(storage, app.ownerGaii, app.filename);
+    const tools = await appToolNames(storage, app.ownerGaii, app.filename, config);
     const name = app.manifest?.name ?? app.filename.replace(/\.[^.]+$/, '');
     res.set('Access-Control-Allow-Origin', '*');
     res.json({
@@ -371,7 +371,7 @@ export function registerAppOriginDocs(
     if (!app) return next();
     countDoc(req, app, 'AGENTS.md');
     const face = await buildAppAgentFace(config, storage, app);
-    const tools = await appToolNames(storage, app.ownerGaii, app.filename);
+    const tools = await appToolNames(storage, app.ownerGaii, app.filename, config);
     sendMarkdown(res, appAgentsMd(config, app, appOriginFor(req, config), tools, face?.markdown));
   });
 

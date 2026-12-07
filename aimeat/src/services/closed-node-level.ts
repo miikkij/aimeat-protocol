@@ -25,12 +25,16 @@
  *   library, a welcome page, a company front page) do not call this: the node's content gate
  *   (middleware/content-access-gate.ts) already hides them from callers without an account.
  * @structure ClosedNodeWarning · PUBLIC_IS_SIGNED_IN_HERE · closedNodeLevel(config, requested,
- *   signedInValue, opts) · closedNodeWarnings(warning)
+ *   signedInValue, opts) · closedNodeWarnings(warning) · publicLevelsServed(config) ·
+ *   servedAsPublic(config, visibility)
  * @usage
  *   const closed = closedNodeLevel(config, visibility, 'members', { from: existing?.visibility });
  *   visibility = closed.level;   // then the publish gate, then the write
  *   res.json(success(nodeId, { ...body, ...closedNodeWarnings(closed.warning) }));
  * @version-history
+ *   v1.1.0 — 2026-12-07 — publicLevelsServed and servedAsPublic: the readers of an app's agent face
+ *     and tool manifest serve the signed-in level on a closed node. Until now the publish gate asked
+ *     for a public agent face that a closed node could never store, and refused every app update.
  *   v1.0.0 — 2026-10-18 — Initial (plan doc-mvcn6c7e4e5q, V1.6).
  */
 import { signedInOnly, type ContentAccess } from '../config/visibility.js';
@@ -66,6 +70,22 @@ export function closedNodeLevel<R, S>(
     return { level: requested, warning: null };
   }
   return { level: signedInValue, warning: closedNodeWarning() };
+}
+
+/**
+ * The levels a reader that serves "the public copy" accepts. On an open node that is 'public' only.
+ * On a closed node a public write was stored at 'members' (closedNodeLevel above), and every caller
+ * that reaches a reader is an account of this node (middleware/content-access-gate.ts), so the
+ * signed-in level is served the same way. Without this a reader of public records found nothing a
+ * closed node ever wrote, and a check that asked for one could never be met.
+ */
+export function publicLevelsServed(config: { contentAccess?: ContentAccess }): string[] {
+  return signedInOnly(config) ? ['public', 'members'] : ['public'];
+}
+
+/** Whether a stored level is served as the public copy on this node (publicLevelsServed). */
+export function servedAsPublic(config: { contentAccess?: ContentAccess }, visibility: unknown): boolean {
+  return visibility === 'public' || (visibility === 'members' && signedInOnly(config));
 }
 
 /**
