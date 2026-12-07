@@ -6,6 +6,10 @@
  *   publish-gate + change-guard), revert-to-draft, and human approval resolution. Extracted from
  *   src/routes/organisms.ts to satisfy max-file-lines.
  * @version-history
+ *   v1.14.0 — 2026-12-07 — POST /v1/organisms/:id/publish takes `note`, the requester's note to the
+ *     approver (at most 500 characters), stored on the approval the publish review gate or the agent
+ *     policy files; GET /approvals describes each publish (services/organism/approval-context.ts;
+ *     wish-hyv-ksynt-pyynt-kertoo-mit-hyv-ksyt).
  *   v1.13.0 — 2026-12-06 — POST /v1/organisms/:id/publish refuses a publish with no draft (404) before the
  *     agent policy or the publish review gate files an approval, and POST /v1/organisms/:id/revert names
  *     its act to the agent policy only when the reopen can happen (wish-a-publish-with-no-draft-is-refused-before-the-node-files-an-).
@@ -94,6 +98,7 @@ import { checkOrganismNamespaceAccess } from '../../services/organism/namespace-
 import { isTeamGateAction } from '../../services/team/action-gate.js';
 import { isAgentPolicyAction, mayDecideAgentAct } from '../../services/organism/agent-policy.js';
 import { siemEmit } from '../../services/node-admin/siem-export.js';
+import { cleanApprovalNote } from '../../services/organism/approval-context.js';
 
 export function registerOrganismGateRoutes(router: Router, config: AimeatConfig, storage: Storage, H: OrganismHelpers): void {
   const { memberRole, requireMember, writeDecision, readConfig, canWriteNamespace, draftedInstances, reopenRefusal, publishDraft, revertToDraft } = H;
@@ -129,14 +134,15 @@ export function registerOrganismGateRoutes(router: Router, config: AimeatConfig,
    * test a draft write asks. The flat organism namespace (no ws) keeps its membership rule. True when
    * the refusal was sent.
    */
-  const refusedWorkspaceWrite = async (req: Request, res: Response, orgId: string, wsId: string | undefined, namespace: string, instance: string, act: 'publish' | 'write' | undefined): Promise<boolean> => {
+  const refusedWorkspaceWrite = async (req: Request, res: Response, orgId: string, wsId: string | undefined, namespace: string, instance: string, act: 'publish' | 'write' | undefined, note?: string): Promise<boolean> => {
     if (!wsId) return false;
     const who = callerOf(req, config.nodeId, storage);
     // `act` is what the route is about to do, for the agent policy (services/organism/agent-policy.ts);
     // undefined when the route already knows the act cannot happen, so no approval is filed for it.
+    // `note` is the requester's note to the approver, stored on an approval the act files.
     const refusal = await checkOrganismNamespaceAccess({ storage, config },
       { principal: who.principal, owner: who.owner, roles: [...who.roles], scopes: who.scopes },
-      `organism.${orgId}.w.${wsId}.${namespace}.${instance}.draft`, 'write', undefined, act ? { act } : undefined);
+      `organism.${orgId}.w.${wsId}.${namespace}.${instance}.draft`, 'write', undefined, act ? { act, ...(note ? { note } : {}) } : undefined);
     if (!refusal) return false;
     res.status(refusal.status).json(error(config.nodeId, refusal.code, refusal.message, refusal.status, refusal.details));
     return true;
@@ -185,7 +191,7 @@ export function registerOrganismGateRoutes(router: Router, config: AimeatConfig,
       return;
     }
 
-    const { namespace: given, id: instance, ws, expected_version: expectedRaw } = req.body ?? {};
+    const { namespace: given, id: instance, ws, expected_version: expectedRaw, note: noteRaw } = req.body ?? {};
     const wsId = typeof ws === 'string' ? ws : undefined;
     // TARGET-009 S1: the publisher's optimistic lock (required by requires_expected_version spaces)
     const expectedVersion = typeof expectedRaw === 'number' && Number.isFinite(expectedRaw) ? expectedRaw : null;
@@ -193,6 +199,10 @@ export function registerOrganismGateRoutes(router: Router, config: AimeatConfig,
       res.status(400).json(error(config.nodeId, 'INVALID_INPUT', 'namespace and id (instance) are required'));
       return;
     }
+    // The requester's note to whoever approves the publish, when it waits for one.
+    const cleaned = cleanApprovalNote(noteRaw);
+    if (!cleaned.ok) { res.status(400).json(error(config.nodeId, 'INVALID_INPUT', cleaned.message)); return; }
+    const note = cleaned.note;
     // A space's name is taken as well as its namespace, before the role check and the fence read it.
     const namespace = await resolveSpaceNamespace(storage, id, wsId, given);
     // A workspace workflow's record is published through the workflow route, which also installs it (workflow-space.ts).
@@ -208,7 +218,7 @@ export function registerOrganismGateRoutes(router: Router, config: AimeatConfig,
     // policy's approval, only when there is a draft; with none, its refusal still comes first and
     // then NOT_FOUND, before the publish review gate below could file one either.
     const hasDraft = (await draftedInstances(id, wsId, namespace, [instance])).has(instance);
-    if (await refusedWorkspaceWrite(req, res, id, wsId, namespace, instance, hasDraft ? 'publish' : undefined)) return;
+    if (await refusedWorkspaceWrite(req, res, id, wsId, namespace, instance, hasDraft ? 'publish' : undefined, note)) return;
     if (!hasDraft) {
       res.status(404).json(error(config.nodeId, 'NOT_FOUND', `No draft to publish at ${namespace}.${instance}`));
       return;
@@ -235,7 +245,7 @@ export function registerOrganismGateRoutes(router: Router, config: AimeatConfig,
       const aid = uuidv4();
       const record: PendingApprovalRecord = {
         id: aid, organismId: id, actor: publisher, action: 'publish',
-        arguments: { namespace, instance, ws: wsId, expected_version: expectedVersion }, risk: 'medium',
+        arguments: { namespace, instance, ws: wsId, expected_version: expectedVersion, ...(note ? { note } : {}) }, risk: 'medium',
         approverRole: approverRole as PendingApprovalRecord['approverRole'],
         prompt: `Publish ${namespace}.${instance}?`, status: 'pending', createdAt: now, updatedAt: now,
       };

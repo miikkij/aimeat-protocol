@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description Public-memory, organism, workspace and schedule connect-call tool definitions. Extracted from cli/connect/tool-call.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-07 — aimeat_workspace_publish forwards note, the note to the person who approves.
  *   2026-12-03 — aimeat_organism_update and aimeat_workspace_update forward agent_policy, the AI rules.
  *   2026-11-29 — aimeat_organism_update forwards join_apps, the apps that may add their person.
  *   2026-11-24 — aimeat_workspace_read asks .../workspace/index for the bounded read on every call
@@ -521,6 +522,8 @@ export const organismTools: ConnectCliToolDefinition[] = [
             // The optimistic lock the route reads; a namespace that requires it refused every publish
             // made here.
             const expected = optionalNumber(input, 'expected_version'); if (expected !== undefined) body.expected_version = expected;
+            // The note to the approver; the route checks it.
+            if (input.note !== undefined) body.note = input.note;
             return client.post(`/v1/organisms/${encodeURIComponent(requiredString(input, 'organism_id'))}/publish`, body);
         },
     },

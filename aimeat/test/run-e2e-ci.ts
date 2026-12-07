@@ -2289,6 +2289,9 @@ const ALL_SUITES = [
     // The AI rules of an organism and a workspace: an agent's act waits for a person by the level, a
     // workspace only tightens, the node's floor holds (services/organism/agent-policy.ts).
     'test/e2e-agent-policy.ts',
+    // What an approval says to its approver: the title, the place, what changed and the requester's
+    // note (services/organism/approval-context.ts).
+    'test/e2e-approval-context.ts',
     'test/e2e-value-signals.ts',
     // The time the person's value report counts as saved: goal baselines and default minutes per kind.
     'test/e2e-value-owner-report.ts',

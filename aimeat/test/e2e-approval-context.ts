@@ -1,0 +1,174 @@
+/**
+ * @file test/e2e-approval-context.ts
+ * @author Jouni Miikki
+ * SPDX-License-Identifier: MIT
+ * @description What an approval says to the person who decides it (services/organism/approval-context.ts):
+ *   an agent's publish that the workspace's AI rules hold is listed with the workspace's name, the
+ *   space, the document's title, new or changed, the lines and the headings that changed, and the
+ *   agent's own note; asking again with another note replaces the note; a note over 500 characters
+ *   is refused on MCP and REST and files nothing; a record names its changed fields; a member who may
+ *   not read the workspace sees the approval without the description; a non-member is refused; the
+ *   publish review gate stores the note of a person's publish and is described too.
+ * @structure t01..t08 in order; each later test reads what the earlier ones made.
+ * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=approval-context
+ * @version-history
+ *   v1.0.0 — 2026-12-07 — Initial (wish-hyv-ksynt-pyynt-kertoo-mit-hyv-ksyt).
+ */
+import { registerOwner, type RegisteredOwner } from './helpers/owner-login.js';
+import { makeAgent, openSession, callTool, type McpSession } from './helpers/mcp-session.js';
+import { BASE, assert, finish, json, test, expectRefusal } from './helpers/harness.js';
+
+const auth = (t: string) => ({ Authorization: `Bearer ${t}` });
+const stamp = Date.now().toString(36).slice(-5);
+console.log('\n=== What an approval says to its approver E2E ===\n');
+
+let alice!: RegisteredOwner, bob!: RegisteredOwner, carol!: RegisteredOwner;
+let orgId = '', wsId = '';
+let agent!: { name: string; gaii: string; token: string };
+let ai!: McpSession;
+
+const manifest = {
+    manifestVersion: '1.0', name: `Handbook ${stamp}`, kind: 'project', status: 'active',
+    objectTypes: [
+        { name: 'notes', schemaRef: 'schema:notes@1', namespace: 'shared.notes', backing: 'memory', writeRole: 'member', mode: 'document' },
+        { name: 'item', schemaRef: 'schema:item@1', namespace: 'shared.items', backing: 'memory', writeRole: 'member', mode: 'records' },
+    ],
+};
+const DOC = `doc-${stamp}`;
+const V1 = `# Plan\n\nIntro line.\n\n## Scope\n\nFirst scope line.\nSecond scope line.\n\n## Risks\n\nOne risk.\n`;
+const V2 = `# Plan\n\nIntro line.\n\n## Scope\n\nFirst scope line.\nA changed scope line.\nA new scope line.\n\n## Budget\n\nTen euros.\n`;
+const writeDoc = (markdown: string) => callTool(ai, 'aimeat_workspace_write', { organism_id: orgId, ws: wsId, space: 'notes', id: DOC, value: { title: `Plan ${stamp}`, markdown } });
+const publish = (id: string, namespace: string, note?: string) => callTool(ai, 'aimeat_workspace_publish', { organism_id: orgId, ws: wsId, namespace, id, ...(note !== undefined ? { note } : {}) });
+const pendingAs = async (token: string) => {
+    const r = await json(`/v1/organisms/${orgId}/approvals?status=pending`, { headers: auth(token) });
+    return { status: r.status, list: (r.body?.data?.approvals ?? []) as any[] };
+};
+const approve = (id: string) => json(`/v1/organisms/${orgId}/approvals/${id}`, { method: 'POST', headers: auth(alice.token), body: JSON.stringify({ decision: 'approve' }) });
+
+await test('t01 setup: alice owns an organism with a document and a record space at L2, bob is a member, alice has an agent', async () => {
+    alice = await registerOwner(BASE, `aca${stamp}`);
+    bob = await registerOwner(BASE, `acb${stamp}`);
+    carol = await registerOwner(BASE, `acc${stamp}`);
+    const o = await json('/v1/organisms', { method: 'POST', headers: auth(alice.token), body: JSON.stringify({ name: `Approvals ${stamp}`, type: 'project', join_policy: 'open', visibility: 'private' }) });
+    assert(o.status === 201, `organism ${o.status} ${JSON.stringify(o.body.error ?? '')}`);
+    orgId = o.body.data.organism?.id ?? o.body.data.id;
+    const w = await json(`/v1/organisms/${orgId}/workspaces`, { method: 'POST', headers: auth(alice.token), body: JSON.stringify({ name: manifest.name, manifest }) });
+    assert(w.status === 201, `workspace ${w.status} ${JSON.stringify(w.body.error ?? '')}`);
+    wsId = w.body.data.ws;
+    const join = await json(`/v1/organisms/${orgId}/join`, { method: 'POST', headers: auth(bob.token), body: '{}' });
+    assert(join.status < 300, `bob joins ${join.status}`);
+    const set = await json(`/v1/organisms/${orgId}/workspace?ws=${wsId}`, { method: 'PUT', headers: auth(alice.token), body: JSON.stringify({ agent_policy: { level: 'L2' } }) });
+    assert(set.status === 200, `L2 ${set.status} ${JSON.stringify(set.body.error ?? '')}`);
+    agent = await makeAgent(BASE, alice, ['organism:read', 'organism:write', 'memory:read', 'memory:write']);
+    ai = await openSession(BASE, agent.token, 'approval-context');
+});
+
+let firstId = '';
+await test('t02 a held first publish is listed with the workspace, the space, the title, new, its lines and the agent\'s note', async () => {
+    const w = await writeDoc(V1);
+    assert(!w.isError, `draft: ${w.text.slice(0, 300)}`);
+    const p = await publish(DOC, 'notes', 'First version of the plan, for the kickoff.');
+    assert(p.isError && p.text.startsWith('AGENT_APPROVAL_REQUIRED'), `held: ${p.text.slice(0, 300)}`);
+    const { list } = await pendingAs(alice.token);
+    const a = list.find(x => x.action === 'agent-policy:publish');
+    assert(a, `an approval: ${JSON.stringify(list).slice(0, 400)}`);
+    firstId = a.id;
+    const c = a.context;
+    assert(c?.act === 'publish' && c.workspace?.id === wsId && c.workspace?.name === manifest.name, `place: ${JSON.stringify(c)}`);
+    assert(c.space?.name === 'notes' && c.space?.namespace === 'shared.notes' && c.space?.mode === 'document', `space: ${JSON.stringify(c?.space)}`);
+    const item = c.items?.[0];
+    assert(item?.id === DOC && item.title === `Plan ${stamp}` && item.state === 'new' && item.published_version === null, `item: ${JSON.stringify(item)}`);
+    assert(item.lines_added === 7 && item.lines_removed === 0, `lines of a new page: ${JSON.stringify(item)}`);
+    assert(a.arguments?.note === 'First version of the plan, for the kickoff.', `note: ${JSON.stringify(a.arguments)}`);
+});
+
+await test('t03 asking again with another note replaces the note; still one approval', async () => {
+    const p = await publish(DOC, 'notes', 'Kickoff version, read the scope.');
+    assert(p.isError && p.text.startsWith('AGENT_APPROVAL_REQUIRED'), `held again: ${p.text.slice(0, 200)}`);
+    const { list } = await pendingAs(alice.token);
+    const mine = list.filter(x => x.action === 'agent-policy:publish');
+    assert(mine.length === 1 && mine[0].id === firstId && mine[0].arguments?.note === 'Kickoff version, read the scope.', `replaced: ${JSON.stringify(mine.map(x => x.arguments?.note))}`);
+});
+
+await test('t04 a note over 500 characters is refused on MCP and on REST, and files nothing', async () => {
+    const long = 'x'.repeat(501);
+    // The tool's schema refuses it before the handler runs, naming the field.
+    const m = await publish(DOC, 'notes', long);
+    assert(m.isError && /note/.test(m.text) && /500/.test(m.text), `MCP: ${m.text.slice(0, 200)}`);
+    // REST: the contract's request check refuses it first (openapi.yaml, note maxLength 500).
+    const r = await json(`/v1/organisms/${orgId}/publish`, { method: 'POST', headers: auth(agent.token), body: JSON.stringify({ ws: wsId, namespace: 'shared.notes', id: DOC, note: long }) });
+    expectRefusal(r, 400, 'VALIDATION_ERROR');
+    const typed = await json(`/v1/organisms/${orgId}/publish`, { method: 'POST', headers: auth(agent.token), body: JSON.stringify({ ws: wsId, namespace: 'shared.notes', id: DOC, note: 42 }) });
+    expectRefusal(typed, 400, 'VALIDATION_ERROR');
+    const { list } = await pendingAs(alice.token);
+    assert(list.filter(x => x.action === 'agent-policy:publish').length === 1, 'still one approval');
+});
+
+// A published page and record that alice made in person: an agent's change to each is asked about for
+// the first time, so it waits (an approved ask passes the same ask again for ten minutes).
+const PAGE = `page-${stamp}`;
+const REC = `rec-${stamp}`;
+const inPerson = async (space: string, namespace: string, id: string, value: Record<string, unknown>) => {
+    const d = await json(`/v1/organisms/${orgId}/workspace/drafts`, { method: 'POST', headers: auth(alice.token), body: JSON.stringify({ ws: wsId, space, id, value }) });
+    assert(d.status === 200, `alice's draft ${id}: ${d.status} ${JSON.stringify(d.body.error ?? '')}`);
+    const p = await json(`/v1/organisms/${orgId}/publish`, { method: 'POST', headers: auth(alice.token), body: JSON.stringify({ ws: wsId, namespace, id }) });
+    assert(p.status === 200, `alice publishes ${id}: ${p.status} ${JSON.stringify(p.body.error ?? '')}`);
+};
+
+await test('t05 an agent\'s change to a published page names the version, the lines and the headings that changed and went', async () => {
+    assert((await approve(firstId)).status === 200, 'alice approves the first');
+    const done = await publish(DOC, 'notes');
+    assert(!done.isError, `the approved publish runs: ${done.text.slice(0, 300)}`);
+    await inPerson('notes', 'shared.notes', PAGE, { title: `Page ${stamp}`, markdown: V1 });
+    const w = await callTool(ai, 'aimeat_workspace_write', { organism_id: orgId, ws: wsId, space: 'notes', id: PAGE, value: { title: `Page ${stamp}`, markdown: V2 } });
+    assert(!w.isError, `the agent's draft: ${w.text.slice(0, 300)}`);
+    const p = await publish(PAGE, 'notes', 'Scope rewritten, risks moved to the budget.');
+    assert(p.isError && p.text.startsWith('AGENT_APPROVAL_REQUIRED'), `the change is held: ${p.text.slice(0, 200)}`);
+    const { list } = await pendingAs(alice.token);
+    const a = list.find(x => x.action === 'agent-policy:publish' && x.context?.items?.[0]?.id === PAGE);
+    const item = a?.context?.items?.[0];
+    assert(item?.state === 'changed' && typeof item.published_version === 'number', `changed: ${JSON.stringify(item)}`);
+    assert(item.lines_added === 4 && item.lines_removed === 3, `lines: ${JSON.stringify(item)}`);
+    assert(JSON.stringify(item.sections_changed) === JSON.stringify(['Scope', 'Budget']) && JSON.stringify(item.sections_removed) === JSON.stringify(['Risks']), `headings: ${JSON.stringify(item)}`);
+    assert(a.arguments?.note === 'Scope rewritten, risks moved to the budget.', 'the second note');
+});
+
+await test('t06 an agent\'s change to a published record names the fields that changed', async () => {
+    await inPerson('item', 'shared.items', REC, { id: REC, name: 'Chair', status: 'open', price: 10 });
+    const w = await callTool(ai, 'aimeat_workspace_write', { organism_id: orgId, ws: wsId, space: 'item', id: REC, value: { id: REC, name: 'Chair', status: 'sold', price: 12 } });
+    assert(!w.isError, `the agent's record draft: ${w.text.slice(0, 200)}`);
+    const p = await publish(REC, 'item');
+    assert(p.isError && p.text.startsWith('AGENT_APPROVAL_REQUIRED'), `the change is held: ${p.text.slice(0, 200)}`);
+    const { list } = await pendingAs(alice.token);
+    const a = list.find(x => x.context?.items?.[0]?.id === REC);
+    const item = a?.context?.items?.[0];
+    assert(a?.context?.space?.mode === 'records' && item?.state === 'changed' && item.title === 'Chair', `record: ${JSON.stringify(a?.context)}`);
+    assert(JSON.stringify(item.fields_changed) === JSON.stringify(['price', 'status']), `fields, in alphabetical order: ${JSON.stringify(item)}`);
+});
+
+await test('t07 a member who may not read the workspace sees the approval without its description; a non-member is refused', async () => {
+    // Bob joined the organism and holds no grant of this workspace: its read hides the manifest from him.
+    const wsRead = await json(`/v1/organisms/${orgId}/workspace?ws=${wsId}`, { headers: auth(bob.token) });
+    assert(wsRead.status === 200 && wsRead.body.data?.manifest === null, `bob reads the workspace: ${wsRead.status} ${JSON.stringify(wsRead.body.data?.manifest ?? null).slice(0, 80)}`);
+    const asBob = await pendingAs(bob.token);
+    assert(asBob.status === 200, `bob lists: ${asBob.status}`);
+    const held = asBob.list.filter(x => x.action === 'agent-policy:publish');
+    assert(held.length > 0 && held.every(x => x.context === undefined), `no description for bob: ${JSON.stringify(held.map(x => x.context))}`);
+    const asCarol = await json(`/v1/organisms/${orgId}/approvals?status=pending`, { headers: auth(carol.token) });
+    expectRefusal(asCarol, 403, 'ACCESS_DENIED');
+});
+
+await test('t08 the publish review gate keeps a person\'s note, and the approval is described', async () => {
+    const gate = await json('/v1/memory', { method: 'POST', headers: auth(alice.token), body: JSON.stringify({ key: `organism.${orgId}.meta.config`, value: { gates: { publish: { enabled: true, approverRole: 'owner' } } }, visibility: 'private' }) });
+    assert(gate.status === 200 || gate.status === 201, `gate on ${gate.status} ${JSON.stringify(gate.body.error ?? '')}`);
+    const id = `gated-${stamp}`;
+    const d = await json(`/v1/organisms/${orgId}/workspace/drafts`, { method: 'POST', headers: auth(alice.token), body: JSON.stringify({ ws: wsId, space: 'notes', id, value: { title: `Gated ${stamp}`, markdown: '# Gated\n\nOne line.\n' } }) });
+    assert(d.status === 200, `draft ${d.status} ${JSON.stringify(d.body.error ?? '')}`);
+    const p = await json(`/v1/organisms/${orgId}/publish`, { method: 'POST', headers: auth(alice.token), body: JSON.stringify({ ws: wsId, namespace: 'shared.notes', id, note: 'Please check the numbers.' }) });
+    assert(p.status === 202 && p.body.data?.approval?.arguments?.note === 'Please check the numbers.', `gated ${p.status} ${JSON.stringify(p.body.data?.approval?.arguments ?? p.body.error)}`);
+    const { list } = await pendingAs(alice.token);
+    const a = list.find(x => x.action === 'publish' && x.arguments?.instance === id);
+    assert(a?.context?.items?.[0]?.title === `Gated ${stamp}` && a.context.items[0].state === 'new' && a.context.workspace?.name === manifest.name, `described: ${JSON.stringify(a?.context)}`);
+});
+
+finish();

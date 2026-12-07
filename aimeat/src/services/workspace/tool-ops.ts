@@ -30,6 +30,8 @@
  *   const r = await readWorkspaceOp({ storage, config }, caller, { organismId, ws });
  *   if (!r.ok) return fail(r.message);
  * @version-history
+ *   2026-12-07 — publishWorkspaceOp takes `note`, the requester's note to the approver, for the
+ *     approval the agent policy files (wish-hyv-ksynt-pyynt-kertoo-mit-hyv-ksyt).
  *   2026-12-06 — publishWorkspaceOp names the publish to the agent policy only when there is a draft, and
  *     answers no draft with 404 NOT_FOUND after the access refusal, so no approval is filed for a publish
  *     with nothing to publish (wish-a-publish-with-no-draft-is-refused-before-the-node-files-an-).
@@ -695,6 +697,8 @@ export async function writeWorkspaceDraftsOp(
 
 export interface PublishWorkspaceArgs {
     organismId: string; ws: string; namespace: string; id: string; expectedVersion?: number | null;
+    /** The requester's note to the approver when the publish waits for one, already checked (cleanApprovalNote). */
+    note?: string;
     /** Set by the workflow service on its own publish of a workflow record (workflow-space.ts). No route or tool sets it. */
     viaWorkflows?: true;
 }
@@ -733,7 +737,7 @@ export async function publishWorkspaceOp(
     const hasDraft = (await H.draftedInstances(organismId, ws, namespace, [id])).has(id);
     const access = await checkOrganismNamespaceAccess({ storage, config },
         { principal: caller.principal, owner: caller.ownerName, roles: caller.roles, scopes: caller.scopes, extension: caller.extension },
-        `${base}.draft`, 'write', undefined, hasDraft ? { act: 'publish' } : undefined);
+        `${base}.draft`, 'write', undefined, hasDraft ? { act: 'publish', ...(args.note ? { note: args.note } : {}) } : undefined);
     if (access) return refuse(access.status, access.code, access.message, access.details);
     if (!hasDraft) return refuse(404, 'NOT_FOUND', `No draft at ${base}.draft`);
     const archived = await archivedRefusal(storage, `${wsRoot(organismId, ws)}.`);

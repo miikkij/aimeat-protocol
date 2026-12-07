@@ -10,6 +10,9 @@
  * @structure renderSpacesAdd, renderSettingsPanel, renderShareTab, renderReviewTab, renderActivityTab
  * @usage import { renderSettingsPanel } from '/views/profile/organisms/workspace/panels.js';
  * @version-history
+ *   v2.30.0 -- 2026-12-07 -- A review row names the publish by the item's title, with its place, what
+ *     changes, the requester's note and who asked when, and opens an item of this workspace (../approval-detail.js;
+ *     wish-hyv-ksynt-pyynt-kertoo-mit-hyv-ksyt).
  *   v2.29.0 -- 2026-12-05 -- The settings explain themselves: Spaces and Add a document space carry the
  *     question mark of concept.space, each space is named as the cover names it (a workflow space by
  *     the node's name) and tagged by what it is (document, record, row or task space), the three
@@ -106,6 +109,7 @@ import { TimelineList, TimelineRow } from '/components/Timeline.js';
 import { WorkspaceGenerator } from './generator.js';
 import { recordName, systemSpaceName, isWorkflowSystemSpace } from './helpers.js';
 import { HelpLabel, HelpTip } from '/components/HelpTip.js';
+import { approvalDetail, openApprovalItem, requesterLine } from '../approval-detail.js';
 
 /** A space's name as the cover names it: the workspace's own translation, the node's name for a
  *  workflow space, then the stored name (cover.js spaceLabel). */
@@ -343,7 +347,7 @@ export function renderShareTab(ctx) {
 }
 
 export function renderReviewTab(ctx) {
-  const { gateOn, toggleGate, busy, approvals, resolve } = ctx;
+  const { gateOn, toggleGate, busy, approvals, resolve, orgId, wsId } = ctx;
   return html`
     <${Card} tone="section">
       <${Check} inline checked=${gateOn} onChange=${() => toggleGate()} disabled=${busy}
@@ -354,16 +358,21 @@ export function renderReviewTab(ctx) {
         ? html`<${Note} kind="quiet">${t('organisms.reviewEmpty') || 'Nothing waiting for review.'}<//>`
         : html`
           <${Space} above="large"><${SubHeading}>${t('organisms.needsDecision') || 'Needs your decision'} (${approvals.length})<//><//>
-          <${List} cols="name-state" keepCols>
-            ${approvals.map(a => html`
+          <${List} cols="name-state">
+            ${approvals.map(a => {
+              // What is asked: the item's title, its place, what changes and the requester's note
+              // (../approval-detail.js). An item of this workspace opens here, on the same page.
+              const d = approvalDetail(a);
+              return html`
               <${Row} key=${a.id}>
-                <${Name}>${(a.prompt || a.action)}<//>
+                <${Name} desc=${[...d.lines, requesterLine(a, fmtDate)]}>${d.name}<//>
                 <${Doors}>
+                  ${d.open && d.open.ws === wsId ? html`<${Action} small row soft onClick=${() => openApprovalItem(orgId, d.open, { here: true })}>${d.openLabel}<//>` : null}
                   <${Action} small row onClick=${() => resolve(a.id, 'approve')} disabled=${busy}>${t('organisms.approve') || 'Approve'}<//>
                   <${Action} small row tone="danger" onClick=${() => resolve(a.id, 'reject')} disabled=${busy}>${t('organisms.reject') || 'Reject'}<//>
                 <//>
-              <//>
-            `)}
+              <//>`;
+            })}
           <//>`}
     <//>`;
 }

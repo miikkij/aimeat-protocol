@@ -14,6 +14,9 @@
  *   const out = await requestApprovalOp({ storage, config }, req.auth!, orgId, req.body ?? {});
  *   if (!out.ok) res.status(out.status).json(error(config.nodeId, out.code, out.message));
  * @version-history
+ *   v1.2.0 — 2026-12-07 — The inbox describes each pending publish or draft write in a workspace
+ *     (`context`: the workspace, the title, new or changed, what changed), to a reader who may read the
+ *     item (services/organism/approval-context.ts; wish-hyv-ksynt-pyynt-kertoo-mit-hyv-ksyt).
  *   v1.1.0 — 2026-12-03 — A workspace's level counts only when it is stricter than the organism's, and
  *     the node's floor holds on top (services/organism/agent-policy.ts). The agent policy's own
  *     approvals are filed by the node, never through this request.
@@ -34,6 +37,7 @@ import { isMemberChangeAction, visibleApprovals } from '../workspace/suggestions
 import { isTeamGateAction } from '../team/action-gate.js';
 import { createOrganismGate } from './gate.js';
 import { memberRoleOf } from '../workspace/share.js';
+import { describeApprovals } from './approval-context.js';
 
 /** The caller as a token carries it: what req.auth and an MCP session's caller().auth both hold. */
 export interface ApprovalAuth { sub: string; owner: string; roles: string[]; scopes?: string[]; federated?: boolean }
@@ -174,7 +178,10 @@ export async function listApprovalsOp(deps: Deps, auth: ApprovalAuth, id: string
         // The fenced-space rule reads the session's scopes when an approval writes the manifest.
         scopes: auth.scopes ?? [],
     };
-    const approvals = await visibleApprovals({ storage, config }, caller, id,
+    const visible = await visibleApprovals({ storage, config }, caller, id,
         await storage.listPendingApprovals(id, status ? { status } : undefined));
+    // Each pending publish or draft write in a workspace says what it is about, to a reader who may
+    // read the item: the workspace, the title, new or changed and what changed (approval-context.ts).
+    const approvals = await describeApprovals({ storage, config }, { ...caller, sub: auth.sub }, organism, visible);
     return { ok: true as const, approvals, total: approvals.length };
 }

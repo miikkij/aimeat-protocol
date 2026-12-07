@@ -354,3 +354,7 @@ newest at the top.
   *prueba*, which reads as a test, and *certificado*, which claims more than the proof states; no
   Spanish reader has confirmed it. The proof's sentences (`privacyProof.doc.*`) wait for a lawyer's
   reading before the first customer gets one. No cold reader has read them yet.
+- **2026-12-07**: what an approval row says (wish-hyv-ksynt-pyynt-kertoo-mit-hyv-ksyt), in
+  `terms-sharing-and-messages.md`: *note to the approver* / *viesti hyväksyjälle* / *nota para quien
+  aprueba*. The row names a document's headings *otsikot* / *títulos*, never *osio*, which is the
+  section a page is filed under. No cold reader has read them yet.

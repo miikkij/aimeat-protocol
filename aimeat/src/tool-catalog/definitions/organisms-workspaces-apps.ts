@@ -5,6 +5,8 @@
  * @description Public memory reads, organism + workspace lifecycle, wallet transactions, HTML apps, extensions, IAM design, and cortex tool definitions (incl. operator-only aimeat_admin_mint).
  *   One slice of CLI_FALLBACK_TOOL_DEFINITIONS; re-assembled in order by definitions.ts.
  * @version-history
+ *   2026-12-07 — aimeat_workspace_publish takes `note`, the agent's note to the person who approves a
+ *     publish that waits (wish-hyv-ksynt-pyynt-kertoo-mit-hyv-ksyt).
  *   2026-12-03 — aimeat_organism_update and aimeat_workspace_update take agent_policy, the AI rules of
  *     the organism or the workspace (services/organism/agent-policy-set.ts).
  *   2026-11-25 — aimeat_workspace_read says what its `mode` means and that a row space's rows are read
@@ -541,7 +543,7 @@ export const organismsWorkspacesAppsTools = [
     },
     {
         name: 'aimeat_workspace_publish',
-        description: 'Publish a draft → snapshots it to a new immutable .version.N + the live .latest and consumes the draft. Schema-validated. If the workspace\'s publish gate is on, this refuses and asks you to leave the draft for human review instead. Do not publish without the owner\'s go-ahead unless told to run autonomously. Member-only.',
+        description: 'Publish a draft → snapshots it to a new immutable .version.N + the live .latest and consumes the draft. Schema-validated. If the workspace\'s publish gate is on, this refuses and asks you to leave the draft for human review instead. When the place\'s AI rules make a publish wait for a person (AGENT_APPROVAL_REQUIRED), pass `note`: the approver reads it with the title and what changed. Do not publish without the owner\'s go-ahead unless told to run autonomously. Member-only.',
         caller: 'agent',
         visibility: agentEverywhere,
         annotations: { title: 'Publish Workspace Draft', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
@@ -554,6 +556,7 @@ export const organismsWorkspacesAppsTools = [
             namespace: { type: 'string', required: true, description: 'The space the draft is in: its name as aimeat_workspace_write takes it (notes) or its namespace (shared.notes).' },
             id: { type: 'string', required: true, description: 'The instance id whose .draft to publish.' },
             expected_version: { type: 'number', description: 'The optimistic lock: the version you read. Required by a namespace whose manifest sets requires_expected_version; a publish over an edit made in between is refused.' },
+            note: { type: 'string', description: 'Your note to the person who approves, when the publish waits for one: what you changed and why, in their language (at most 500 characters). They read it beside the title and the changed sections.', zod: z.string().max(500).optional() },
         },
     },
     {

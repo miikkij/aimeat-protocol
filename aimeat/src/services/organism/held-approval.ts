@@ -17,6 +17,8 @@
  *   const held = await holdForApproval(storage, { orgId, principal, action, kind, parts, ... });
  *   if (held) → answer held.status with held.code, held.message and held.details
  * @version-history
+ *   v1.1.0 — 2026-12-07 — `note`: the requester's note to the approver, stored on the approval and
+ *     replaced when the same ask comes again with another (wish-hyv-ksynt-pyynt-kertoo-mit-hyv-ksyt).
  *   v1.0.0 — 2026-12-03 — Moved out of services/team/action-gate.ts (gateIn) for the agent policy
  *     (wish-organismin-ja-ty-tilan-agenttis-nn-t-ja-kysy-ennen-kuin-toim).
  */
@@ -58,6 +60,12 @@ export interface HoldSpec {
     extraArguments?: Record<string, unknown>;
     /** Extra fields in the refusal's details. */
     extraDetails?: Record<string, unknown>;
+    /**
+     * The requester's own note to the person who decides (services/organism/approval-context.ts
+     * cleanApprovalNote), stored as `arguments.note`. Not part of the fingerprint: asking the same
+     * thing again with a new note replaces the note of the approval that waits.
+     */
+    note?: string;
     codes: { required: string; declined: string };
     words: {
         required: (approvalId: string) => string;
@@ -104,13 +112,17 @@ export async function holdForApproval(storage: Storage, spec: HoldSpec): Promise
         };
     }
     let id = pending?.id;
+    if (pending && spec.note && pending.arguments?.note !== spec.note) {
+        await storage.updatePendingApproval(pending.id, { arguments: { ...pending.arguments, note: spec.note }, updatedAt: new Date(now).toISOString() });
+        emitChange('organisms');
+    }
     if (!id) {
         id = uuidv4();
         const at = new Date(now).toISOString();
         const summary = spec.summary.slice(0, 500);
         const record: PendingApprovalRecord = {
             id, organismId: spec.orgId, actor: spec.principal, action: spec.action,
-            arguments: { kind: spec.kind, fingerprint, summary, ...spec.extraArguments },
+            arguments: { kind: spec.kind, fingerprint, summary, ...spec.extraArguments, ...(spec.note ? { note: spec.note } : {}) },
             risk: 'high', approverRole: spec.approverRole, prompt: summary,
             status: 'pending', createdAt: at, updatedAt: at,
         };

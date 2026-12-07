@@ -23,6 +23,9 @@
  * @usage html`<${OrgApprovals} org=${org} ghii=${ghii} isCreator=${isCreator} isAdmin=${isAdmin}
  *   showToast=${showToast} onOpenWs=${onOpenWs} id="og-approvals" num="01" first onCount=${setN} />`
  * @version-history
+ *   v1.2.0 — 2026-12-07 — A publish or draft write in a workspace is named by its title, with its place,
+ *     what changes and the requester's note, and opens the draft (approval-detail.js;
+ *     wish-hyv-ksynt-pyynt-kertoo-mit-hyv-ksyt).
  *   v1.1.0 — 2026-12-03 — An act an organism's or a workspace's AI rules held (`agent-policy:*`) is
  *     decided by the AI's own person or an owner or admin, and a row an AI asked for names the AI
  *     and its person (services/organism/agent-policy.ts).
@@ -40,28 +43,13 @@ import { Section } from '/components/Section.js';
 import { List, Row, Name, Desc, Doors } from '/components/List.js';
 import { Action } from '/components/Action.js';
 import { Note } from '/components/Note.js';
+import { approvalDetail, openApprovalItem, requesterLine, accountOf } from './approval-detail.js';
 
 const html = htm.bind(h);
 const x = (key, vars) => Object.entries(vars || {}).reduce((s, [k, v]) => s.replaceAll(`{${k}}`, String(v ?? '')), t(`organisms.approvals.${key}`));
 
 /** The two actions a member's suggested workspace change is filed under (services/workspace/suggestion-notices.ts). */
 const SUGGESTION_ACTIONS = ['workspace.space.add', 'workspace.sections.change'];
-
-/** The account an identity acts for, as a row shows it: `helper#bob@node` and `bob@node` both give bob. */
-function accountOf(identity) {
-  const s = String(identity || '');
-  const at = s.lastIndexOf('@');
-  const whole = at > 0 ? s.slice(0, at) : s;
-  const hash = whole.indexOf('#');
-  return hash >= 0 ? whole.slice(hash + 1) : whole;
-}
-
-/** The agent's own name when an AI agent asked (`helper#bob@node` gives helper), else null. */
-function agentOf(identity) {
-  const s = String(identity || '');
-  const hash = s.indexOf('#');
-  return hash > 0 && !s.startsWith('eco:') ? s.slice(0, hash) : null;
-}
 
 /**
  * Whether this reader decides the approval, and when not, which sentence says who does. The rule is
@@ -129,14 +117,15 @@ export function OrgApprovals({ org, ghii, isCreator, isAdmin, showToast, onOpenW
         ${approvals.map((a) => {
           const who = verdicts.get(a.id);
           const ws = a.arguments?.ws;
+          // What is asked: the item's title, its place, what changes and the requester's note (approval-detail.js).
+          const d = approvalDetail(a);
           return html`
             <${Row} key=${a.id}>
-              <${Name}>${a.prompt || a.action}<//>
-              <${Desc} sub=${who.may ? null : who.why}>${agentOf(a.actor)
-                ? x('byAgent', { agent: agentOf(a.actor), who: accountOf(a.actor), when: fmtDate(a.createdAt) })
-                : x('by', { who: accountOf(a.actor), when: fmtDate(a.createdAt) })}<//>
+              <${Name} desc=${d.lines}>${d.name}<//>
+              <${Desc} sub=${who.may ? null : who.why}>${requesterLine(a, fmtDate)}<//>
               <${Doors}>
-                ${ws && onOpenWs ? html`<${Action} small row soft onClick=${() => onOpenWs(ws)}>${x('openWs')}<//>` : null}
+                ${d.open && onOpenWs ? html`<${Action} small row soft onClick=${() => openApprovalItem(org.id, d.open, { onOpenWs })}>${d.openLabel}<//>`
+                  : ws && onOpenWs ? html`<${Action} small row soft onClick=${() => onOpenWs(ws)}>${x('openWs')}<//>` : null}
                 ${who.may ? html`
                   <${Action} small row disabled=${busy} onClick=${() => resolve(a, true)}>${t('organisms.approve')}<//>
                   <${Action} small row tone="danger" disabled=${busy} onClick=${() => resolve(a, false)}>${t('organisms.reject')}<//>` : null}

@@ -61251,8 +61251,11 @@ paths:
                 namespace: { type: string, description: "Relative namespace, e.g. meta.goals or shared.deliverables. With `ws`, the space's name as the workspace manifest declares it (deliverables) is taken too." }
                 id: { type: string, description: The instance id whose .draft to publish }
                 ws: { type: string, description: "Workspace id — publishes the draft under organism.{id}.w.{ws}.* (omit for the legacy organism-level root)" }
+                expected_version: { type: number, description: "The optimistic lock: the version the publisher read. Required by a namespace whose manifest sets requires_expected_version." }
+                note: { type: string, maxLength: 500, description: "The requester's note to the person who approves, when the publish waits for one (the publish review gate, or the place's AI rules for an agent). Stored on the approval as `arguments.note`; a longer note is refused with 400 INVALID_INPUT." }
       responses:
         '200': { description: 'Published (version returned).' }
+        '400': { description: "INVALID_INPUT: namespace or id missing, or `note` is not text or is over 500 characters." }
         '202': { description: "Publish requires approval — a pending approval was created. Only for a draft that exists: with no draft the answer is 404, and no approval is filed (neither the publish review gate's nor the agent policy's)." }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
@@ -61433,6 +61436,15 @@ paths:
       description: |
         Every approval of the organism, except a member's suggested workspace change in a workspace
         the caller cannot read and did not suggest: it has the structure it would add.
+
+        A pending publish or draft write in a workspace carries `context`, read when the list is
+        asked, for a caller the organism rule lets read the item's draft: `act` (publish or write),
+        `workspace` { id, name }, `space` { name, namespace, mode }, `items` (at most five; each has
+        `id`, `title`, `state` new, changed or no_draft, `published_version`, and for a publish
+        `lines_added` and `lines_removed`, `sections_changed` and `sections_removed` for a document
+        that is already published, `fields_changed` for a record) and `more`, the items beyond those.
+        The requester's own note to the approver is `arguments.note`. An approval filed before
+        2026-12-07 by an agent's AI rules has no `context`.
       tags: [Organisms]
       security:
         - BearerAuth: []

@@ -30,6 +30,9 @@
  *   if (refusal) return { ok: false, ...refusal };
  *   const shown = await organismReadableRecords({ storage, config }, callerContext, records);
  * @version-history
+ *   2026-12-07 — An approval the agent policy files for a workspace key stores the key it is about
+ *     (`target`) and takes the requester's note (`opts.note`), so the approver reads what it is
+ *     (services/organism/approval-context.ts; wish-hyv-ksynt-pyynt-kertoo-mit-hyv-ksyt).
  *   2026-12-05 — The contributor grant is read where the workspace's grants are filed: under the
  *     organism's own namespace for a workspace the organism holds itself (workspaceHolder,
  *     services/organism/own-namespace.ts), so a member's write role outlives the creator's account.
@@ -168,9 +171,10 @@ export async function checkOrganismNamespaceAccess(
     /**
      * `act` is set by a code path that is about to write, never by a probe: the agent policy of the
      * organism and the workspace then decides whether the act waits for a person
-     * (services/organism/agent-policy.ts). 'auto' reads the act from the key.
+     * (services/organism/agent-policy.ts). 'auto' reads the act from the key. `note` is the
+     * requester's note to the approver when the act waits (services/organism/approval-context.ts).
      */
-    opts?: { act?: AgentAct | 'auto' },
+    opts?: { act?: AgentAct | 'auto'; note?: string },
 ): Promise<OrganismAccessRefusal | null> {
     const { storage, config } = deps;
 
@@ -364,8 +368,12 @@ export async function checkOrganismNamespaceAccess(
     if (mode === 'write' && opts?.act) {
         const act = opts.act === 'auto' ? actOfKey(key, caller.owner) : opts.act;
         if (act) {
+            const base = key.replace(/\.(draft|latest|version\.\d+)$/, '');
             const held = await agentActHold({ storage, config }, caller, {
-                orgId: organismId, wsId, parts: key.replace(/\.(draft|latest|version\.\d+)$/, ''),
+                orgId: organismId, wsId, parts: base,
+                // A workspace item's key, for the approval inbox to describe it to the approver.
+                ...(wsId && base.startsWith(`organism.${organismId}.w.${wsId}.`) && !base.startsWith(`organism.${organismId}.w.${wsId}.meta.`) ? { target: { key: base } } : {}),
+                ...(opts.note ? { note: opts.note } : {}),
                 act: act === 'structure' && await loosensStoredPolicy({ storage, config }, organismId, wsId, key, write) ? 'escalate' : act,
                 // What the person reads on the approval: the record inside its workspace, without the
                 // organism and workspace ids, which the approval already names.

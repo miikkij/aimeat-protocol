@@ -18,6 +18,8 @@
  *   - _access (request/list/decide) + _member_grant / _member_revoke / _members (creator-managed roles)
  * @usage import { registerWorkspaceTools } from './workspaces.js';
  * @version-history
+ *   2026-12-07 — aimeat_workspace_publish takes `note`, the agent's note to the person who approves a
+ *     publish that waits (wish-hyv-ksynt-pyynt-kertoo-mit-hyv-ksyt).
  *   2026-12-06 — aimeat_workspace_object_delete also removes the copies the organism holds itself
  *     when the caller is an organism owner or admin or the workspace's creator
  *     (services/workspace/place-held.ts managesPlaceHeld), in its rows check and in the delete.
@@ -254,6 +256,7 @@ import { fencedSpaceRefusal } from '../services/fenced-space.js';
 import { checkOrganismNamespaceAccess } from '../services/organism/namespace-access.js';
 import { toolError } from './tool-error.js';
 import { setWorkspaceShareOp } from '../services/workspace/share.js';
+import { cleanApprovalNote } from '../services/organism/approval-context.js';
 import { organismMemberGate } from '../services/organism-read/member.js';
 import { shareBodyFromToolInput } from '../services/workspace/share-input.js';
 import { teamDeleteGate } from '../services/team/action-gate.js';
@@ -481,11 +484,14 @@ export function registerWorkspaceTools(
     mcp.registerTool('aimeat_workspace_publish', { description: descriptionFor('aimeat_workspace_publish'),
         inputSchema: zodShapeFor('aimeat_workspace_publish'),
         annotations: annotationsFor('aimeat_workspace_publish') },
-        async ({ organism_id, ws, namespace, id, expected_version }): Promise<TextResult> => {
+        async ({ organism_id, ws, namespace, id, expected_version, note }): Promise<TextResult> => {
             // services/workspace/tool-ops.ts: membership, the meta.* role, the archive flag, the
             // publish gate (read across every owner), then the same publishDraft POST
             // /v1/organisms/:id/publish calls, the decision-log entry and the timeline snapshot.
-            const r = await publishWorkspaceOp({ storage, config }, opsCaller(), { organismId: organism_id, ws, namespace, id, expectedVersion: expected_version ?? null });
+            // `note` is checked as the route checks it (services/organism/approval-context.ts).
+            const cleaned = cleanApprovalNote(note);
+            if (!cleaned.ok) return toolError('INVALID_INPUT', cleaned.message);
+            const r = await publishWorkspaceOp({ storage, config }, opsCaller(), { organismId: organism_id, ws, namespace, id, expectedVersion: expected_version ?? null, ...(cleaned.note ? { note: cleaned.note } : {}) });
             return r.ok ? ok(r.data) : failRefusal(r);
         });
 

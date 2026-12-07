@@ -37,6 +37,9 @@
  *   const held = await agentActHold(deps, caller, { orgId, wsId, act: 'write', parts: key, summary });
  *   if (held) → answer held.status with held.code, held.message and held.details
  * @version-history
+ *   v1.2.0 — 2026-12-07 — agentActHold stores what a workspace act is about (`target`) and the
+ *     requester's note on the approval, for the approver (services/organism/approval-context.ts;
+ *     wish-hyv-ksynt-pyynt-kertoo-mit-hyv-ksyt).
  *   v1.1.0 — 2026-12-03 — organismPolicySettings names the always-ask acts the settings page ticks
  *     (always_ask_effective, ask_acts), so L5 with every box off lets an agent act unasked.
  *   v1.0.0 — 2026-12-03 — Initial (wish-organismin-ja-ty-tilan-agenttis-nn-t-ja-kysy-ennen-kuin-toim).
@@ -199,7 +202,17 @@ export interface AgentActCaller {
  */
 export async function agentActHold(
     deps: Deps, caller: AgentActCaller,
-    where: { orgId: string; wsId?: string | null; act: AgentAct; parts: unknown; summary: string },
+    where: {
+        orgId: string; wsId?: string | null; act: AgentAct; parts: unknown; summary: string;
+        /**
+         * What the act is about in the workspace, stored as `arguments.target` so the approval inbox
+         * describes it to the approver (services/organism/approval-context.ts): the item's key without
+         * its role suffix, or a space's namespace with the item ids.
+         */
+        target?: { key: string } | { namespace: string; ids: string[] };
+        /** The requester's note to the approver, already checked (cleanApprovalNote). */
+        note?: string;
+    },
 ): Promise<HeldRefusal | null> {
     if (caller.roles && isOwnerInPerson({ roles: [...caller.roles] })) return null;
     if (caller.extension) return null;
@@ -220,7 +233,8 @@ export async function agentActHold(
         // Stored as `admin` (an organism creator or admin); the agent's own person decides it as well
         // (mayDecideAgentAct, asked by the resolving route).
         approverRole: 'admin', decideUrl,
-        extraArguments: { act: where.act, reason: decision.reason, ...(ws ? { ws } : {}) },
+        extraArguments: { act: where.act, reason: decision.reason, ...(ws ? { ws } : {}), ...(ws && where.target ? { target: where.target } : {}) },
+        ...(where.note ? { note: where.note } : {}),
         extraDetails: { act: where.act, reason: decision.reason, ...(ws ? { ws } : {}), ...(view.level ? { level: view.level } : {}) },
         codes: { required: 'AGENT_APPROVAL_REQUIRED', declined: 'AGENT_APPROVAL_DECLINED' },
         words: {

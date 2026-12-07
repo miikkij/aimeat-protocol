@@ -13,6 +13,8 @@
  * @structure ORGANISMS_SKILL_ENTRY
  * @usage import { ORGANISMS_SKILL_ENTRY } from './builtin-skills.organisms.js';
  * @version-history
+ *   2026-12-07 — A publish that waits takes a `note` for the person who decides, and the approval says
+ *     what it is about (`context`, services/organism/approval-context.ts).
  *   2026-12-06 — "When a member leaves": what a member wrote into the workspaces stays with the organism
  *     at a departure, a removal or an erasure, and goes with the organism (services/workspace/place-held.ts).
  *   2026-12-05 — The organism's groups (aimeat_organism_group*, a directory group of the identity provider),
@@ -140,7 +142,10 @@ it connects to this node and finds it with \`aimeat_discover { scope: "shared" }
   person wants fully free is \`{ level: "L5", always_ask: [] }\`, and then nothing waits. The organism's rules hold in every workspace, a workspace only tightens them, and the node's
   operator may set a floor. Your read of the organism or workspace answers \`agent_policy\`: follow its
   \`rules\`, and expect the acts in \`asks_first\` to wait. A held call answers AGENT_APPROVAL_REQUIRED:
-  tell your person where it waits; after they approve, make the same call again. A change you make that
+  tell your person where it waits; after they approve, make the same call again. When a publish waits,
+  give aimeat_workspace_publish a \`note\` for the person who decides: what you changed and why, in their
+  language. They read it beside the title, the workspace and the headings or fields that changed, which
+  the node adds itself (aimeat_organism_approvals answers the same as \`context\`). A change you make that
   lets AIs do more always waits for a person, so set the rules the way the person asks and never loosen
   them on your own.
 - **When a member leaves**: what they wrote into the organism's workspaces stays with the organism

@@ -10,6 +10,8 @@
  * @usage
  *   const r = await publishRecordsBatchOp(deps, caller, { organismId, ws, namespace, instances });
  * @version-history
+ *   v1.2.0 — 2026-12-07 — The approval of a batch of draft ids names the drafts (`target`), for the
+ *     approver (services/organism/approval-context.ts; wish-hyv-ksynt-pyynt-kertoo-mit-hyv-ksyt).
  *   v1.1.0 — 2026-12-06 — A batch of draft ids names only the ids that have a draft to the agent policy,
  *     asks nothing when none has, and publishes only the ids it named; the others answer NO_DRAFT
  *     (wish-a-publish-with-no-draft-is-refused-before-the-node-files-an-).
@@ -137,6 +139,9 @@ export async function publishRecordsBatchOp(
     const held = count === 0 ? null : await agentActHold({ storage, config }, { principal: caller.principal, roles: caller.roles, extension: caller.extension }, {
         orgId: organismId, wsId: ws ?? null, act: 'publish', parts: { namespace, ids: heldIds, records: useRecords ? list : null },
         summary: `publish ${count} record${count === 1 ? '' : 's'} in ${namespace}${heldIds.length ? `, first ${heldIds[0]}` : ''}`,
+        // The drafts a batch of ids publishes, for the approval inbox to describe them to the approver
+        // (services/organism/approval-context.ts). A batch of direct values has no draft to describe.
+        ...(!useRecords && heldIds.length ? { target: { namespace, ids: heldIds } } : {}),
     });
     if (held) return refuse(held.status, held.code, held.message, held.details);
     // A record space that names extensions takes the publish of a caller that is not a person only
