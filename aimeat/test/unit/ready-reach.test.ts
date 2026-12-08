@@ -18,7 +18,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { describe, it, expect } from 'vitest';
-import { changedToolNames, codeReach, FULL_SWEEP, openapiChangedRoutes, packageRuntimeChanged, registeredSuites, methodsOnLines, storageMethodNames } from '../../scripts/lib/ready-reach.js';
+import { changedToolNames, codeReach, COMMON_SHARE, FULL_SWEEP, openapiChangedRoutes, packageRuntimeChanged, registeredSuites, methodsOnLines, storageMethodNames } from '../../scripts/lib/ready-reach.js';
 
 const repo = path.resolve(process.cwd(), '..');
 
@@ -148,10 +148,13 @@ describe('codeReach', () => {
 
   it('runs a sample for a file that most suites reach, not every suite of every route it reaches', () => {
     // owed-gate.ts runs on every app publish, which hundreds of suites do (474 before the file share).
+    // The bound is the share rule itself, not a fixed number: with the nightly's coverage map (CI has
+    // it, a fresh worktree may not) the answer is the suites that ran the file, 103 on 2026-12-08, and
+    // it grows with the suite list. pnpm ready then runs at most MAX_SUITES of them (ready-train.ts).
     const r = codeReach(repo, ['aimeat/src/services/app/owed-gate.ts']);
     expect(r.full).toBeNull();
     expect(r.suites.length).toBeGreaterThan(0);
-    expect(r.suites.length).toBeLessThan(100);
+    expect(r.suites.length).toBeLessThanOrEqual(Math.floor(registeredSuites(path.join(repo, 'aimeat')).length * COMMON_SHARE));
   });
 
   it('runs no node suite for the Python package', () => {

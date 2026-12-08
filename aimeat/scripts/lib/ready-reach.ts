@@ -46,6 +46,7 @@
  * @structure FULL_SWEEP · storageMethodNames(repo, file) · changedToolNames(repo, file, base) · openapiChangedRoutes(repo, base) · registeredSuites(aimeat) · codeReach(repo, files)
  * @usage const reach = codeReach(repo, codeFiles);   // scripts/lib/ready-scope.ts readyScope()
  * @version-history
+ *   v1.7.1 — 2026-12-08 — COMMON_SHARE is exported, so the unit test bounds a sample by the rule.
  *   v1.7.0 — 2026-11-29 — A change on every request's path runs COMMON_SAMPLE suites, not the whole
  *     sweep; a package.json change outside its runtime fields reaches nothing (packageRuntimeChanged).
  *   v1.6.0 — 2026-11-28 — A storage provider's method file runs the suites that reach the code calling
@@ -242,7 +243,7 @@ const CONFIG = /^aimeat\/src\/(?:config\/|config\.ts$|config-types\.ts$|services
 const BOOT = /^aimeat\/src\/(?:server-bootstrap\/|index\.ts$)/;
 
 /** A route more than this share of the suites call is on every suite's way; COMMON_SAMPLE of them run for it. */
-const COMMON_SHARE = 0.3;
+export const COMMON_SHARE = 0.3;
 const COMMON_SAMPLE = 3;
 
 /** Files under these never run in the node a suite talks to. */
