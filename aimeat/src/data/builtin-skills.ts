@@ -11,6 +11,8 @@
  * @structure BUILTIN_SKILLS — Array<{ name, skillMd, visibility? }>
  * @usage import { BUILTIN_SKILLS } from '../data/builtin-skills.js';
  * @version-history
+ *   2026-12-08 -- aimeat-game-apps: a board the app owns is a row space of its own space
+ *     (space.rows, saves({ board }), AIMEAT.appSpace.rows).
  *   2026-12-08 -- diagnose-a-workflow: a step's `failure` (why it failed), aimeat_workflow_run_log and its chain,
  *     and what a step dispatched again tells its agent (workflow pipelines plan, landing L2).
  *   2026-12-08 -- aimeat-game-apps: the asset strategy stores real art and game data as public files
@@ -924,7 +926,9 @@ it, and the publish warns about it (pitfall \`inline-assets-and-data\`). Two way
   the caller's own records). \`AIMEAT.phaser.saves()\` does
   exactly this, keeps a guest copy in the browser until sign-in and merges it then, and
   version-gates the record. Never one key per score or per level: the budget is 1000 keys per
-  person.
+  person. A board the app itself owns, which a guest reads too and nobody can imitate from another
+  app, is a row space of the app's own space: declare it in the data map's \`space.rows\` and pass
+  \`board\` to \`saves()\`, or append and read with \`AIMEAT.appSpace.rows(name)\` in any engine.
 - **Multiplayer**: in a Phaser game, \`AIMEAT.phaser.net({ room, app, onPeer, onInput })\` already
   does the wiring (find or make the room, elect the host as the lowest peer id, throttle and
   change-gate \`sendInput\`); add \`/lib/realtime.js\` to the page. A signed-in player makes the

@@ -167,8 +167,8 @@ const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
     const taken = await json(at('/guestbook'), { method: 'POST', headers: auth(ben.token), body: JSON.stringify({ rows: [{ row_id: r1!.row_id, body: { text: 'mine now' } }] }) });
     expectRefusal(taken, 403);
     assert(taken.body?.error?.code === 'ROW_NOT_YOURS', `code: ${taken.body?.error?.code}`);
-    const notBen = await remove(ben, 'guestbook', r1!.row_id);
-    expectRefusal(notBen, 403);
+    const notBen = await json(`/v1/apps/${appId}/space/rows/guestbook/${encodeURIComponent(r1!.row_id)}`, { method: 'DELETE', headers: auth(ben.token) });
+    assert(notBen.status === 403, `another person removed a row: ${notBen.status}`);
     assert((await remove(ann, 'guestbook', r1!.row_id)).status === 200, 'the author removes her row');
     const byOperator = await remove(operator, 'guestbook', r2!.row_id);
     assert(byOperator.status === 200, `operator removal: ${byOperator.status} ${JSON.stringify(byOperator.body?.error)}`);
@@ -179,8 +179,8 @@ const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
   });
 
   await test('a builders\' space takes rows from builders only and is read by them only; an unknown space is 404', async () => {
-    const r = await append(ann, 'notes', [{ body: { text: 'let me in' } }]);
-    expectRefusal(r, 403);
+    const r = await json(`/v1/apps/${appId}/space/rows/notes`, { method: 'POST', headers: auth(ann.token), body: JSON.stringify({ rows: [{ body: { text: 'let me in' } }] }) });
+    assert(r.status === 403, `a player appended to a builders' space: ${r.status}`);
     assert((await append(owner, 'notes', [{ body: { text: 'todo' } }])).status === 201, 'the owner appends');
     expectRefusal(await read(ann, 'notes'), 403);
     const unknown = await read(owner, 'nope');

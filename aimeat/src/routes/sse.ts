@@ -82,11 +82,12 @@
  *     throttle, <=1/s): a busy node fired tens of changes/sec to every open
  *     browser; the client only debounces a re-fetch, so collapse the burst.
  */
-import { Router } from 'express';
+import { Router, type Request } from 'express';
 import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
 import { requireAuth } from '../auth/middleware.js';
-import { verifyJWT, type VerifiedToken } from '../auth/jwt.js';
+import { verifyJWT } from '../auth/jwt.js';
+import { callerOf } from '../middleware/caller.js';
 import { isSocketKind, issueSocketTicket, SOCKET_KINDS, SOCKET_TICKET_TTL_SECONDS } from '../auth/ws-upgrade.js';
 import { createSingleUseTicketStore } from '../services/single-use-tickets.js';
 import { success, error } from '../middleware/envelope.js';
@@ -148,13 +149,17 @@ interface Ticket {
   holder?: StreamHolder;
 }
 
-/** The stream's holder as services/app-space/live.ts reads it, from the request that mints the ticket. */
-function holderOf(auth: VerifiedToken, nodeId: string): StreamHolder {
-  if (isAnonymousPrincipal(auth) || auth.federated) return { kind: 'other', principal: '' };
-  const principal = resolveIdentity(auth, nodeId);
-  if (auth.roles?.includes('app')) return { kind: 'app', principal, ...(typeof auth.app === 'string' ? { appClaim: auth.app } : {}) };
-  if (isOwnerPrincipal(auth)) return { kind: 'owner', principal };
-  if (auth.roles?.includes('agent')) return { kind: 'agent', principal, memoryRead: filterDomains(['memory'], allowedDomains(auth.scopes)).length > 0 };
+/**
+ * The stream's holder as services/app-space/live.ts reads it, from the request that mints the ticket:
+ * what kind of principal it is comes from the caller object (services/caller-context.ts).
+ */
+function holderOf(req: Request, nodeId: string, storage: Storage): StreamHolder {
+  if (isAnonymousPrincipal(req.auth)) return { kind: 'other', principal: '' };
+  const caller = callerOf(req, nodeId, storage);
+  if (caller.visitor || caller.anonymous) return { kind: 'other', principal: '' };
+  if (caller.kind === 'app') return { kind: 'app', principal: caller.principal, ...(typeof req.auth?.app === 'string' ? { appClaim: req.auth.app } : {}) };
+  if (caller.kind === 'owner') return { kind: 'owner', principal: caller.principal };
+  if (caller.kind === 'agent') return { kind: 'agent', principal: caller.principal, memoryRead: caller.has('memory:read') };
   return { kind: 'other', principal: '' };
 }
 
@@ -225,7 +230,7 @@ export function sseRouter(config: AimeatConfig, storage: Storage): Router {
       allow: owner ? null : allowedDomains(req.auth!.scopes),
       presenceEligible: owner && !app,
       audience: { sub: req.auth!.sub, owner: req.auth!.owner, anonymous: isAnonymousPrincipal(req.auth), federated: req.auth!.federated },
-      holder: holderOf(req.auth!, config.nodeId),
+      holder: holderOf(req, config.nodeId, storage),
       ...(app ? { app } : {}),
     }, 30_000);
     res.json(success(config.nodeId, { ticket, expires: 30 }));

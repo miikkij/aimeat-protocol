@@ -13,6 +13,8 @@
  * @structure PHASER_SAVES_SKILL · PHASER_CONTROLS_HUD_SKILL
  * @usage import { PHASER_SAVES_SKILL, PHASER_CONTROLS_HUD_SKILL } from './builtin-skills-games.saves-controls.js';
  * @version-history
+ *   v1.3.0 -- 2026-12-08 -- aimeat-phaser-saves: saves({ board }) keeps the board in a row space of the
+ *     app's own space (phaser save.js 1.3.0).
  *   v1.2.0 -- 2026-12-08 -- aimeat-phaser-saves: the board reads with discover(), never search();
  *     aimeat-phaser-controls-hud: net({ visitors: true }) for players who are not signed in
  *     (phaser save.js 1.2.0, net.js 1.2.0).
@@ -150,6 +152,15 @@ their own score alone.
 What goes in that public record is \`spec.public(state)\`. The default publishes
 \`{ name, best, level, updated }\` and nothing else, so a save is never published wider than it
 meant to be.
+
+**The app's own board (better).** Pass \`board: 'scores'\`, load \`aimeat-app-space.js\`, and declare
+the row space in the app's data map, in \`space.rows\`:
+\`{ name: 'scores', audience: 'public', append: 'users', onePerUser: true, rankBy: 'best', keep: 'higher' }\`.
+The public subset is then a row of the app's own board (\`AIMEAT.appSpace.rows('scores')\`) instead
+of a record in each player's memory: the app owns the board, the node keeps each player's best, and
+\`leaderboard()\` reads it best first also for a guest. A row there carries \`mine\` for the player's
+own row and an empty \`owner\`: a reader never learns whose the other rows are. Without the library or
+the declaration the store keeps the public key as above.
 
 ## Common Patterns
 

@@ -27,6 +27,8 @@
  * @structure DATA_OWNERSHIP_SKILL_ENTRY
  * @usage import { DATA_OWNERSHIP_SKILL_ENTRY } from './builtin-skills.data-ownership.js';
  * @version-history
+ *   v1.3.10 — 2026-12-08 — Section 6: erasure removes the person's apps' own spaces and the rows the
+ *     person added to any app's row space (services/owner/erasure.ts steps app_identities, app_rows).
  *   v1.3.9 — 2026-12-08 — Section 3: a record answers `written_by_app`, the stable id of the app that set
  *     its value (routes/memory/key.ts, services/memory/write.ts).
  *   v1.3.8 — 2026-12-08 — Section 6: erasure removes the person's workflow runs and their logs, which left
@@ -432,7 +434,9 @@ let knowledge age, and you should offer them, not wait to be asked:
   registered to those apps without an account and everything those people kept in them. Each app
   goes the way its own delete goes, so what only that app used goes with it: the permissions other
   people gave the app, the devices that took its notifications, the AI settings of other people
-  that name it, and its own domains, whose certificates the server deletes. No log of the node names them after the erasure: the lines of the site change log
+  that name it, its own domains, whose certificates the server deletes, and its own space with
+  everything its users added there. The rows the person added to other people's apps (a score on a
+  leaderboard, a guest book entry) go too, whoever's app it was. No log of the node names them after the erasure: the lines of the site change log
   about their app deletes and forks name a pseudonym instead of their name, flags on their content
   and their appeals go, a review they made names the pseudonym, and the public activity feed drops
   the events about their apps. A Security page entry about a workflow run record of theirs names the pseudonym and is closed. The counts of what their AI made and what happened to it, and of what

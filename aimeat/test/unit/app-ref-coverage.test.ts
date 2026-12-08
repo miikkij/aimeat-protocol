@@ -21,6 +21,7 @@
  *   AI budget's `app_id` is its own rule (services/ai/app-id.ts canonicalAiAppId, one id for `shop`
  *   and `shop.html` from the text alone), proven here by running it.
  * @version-history
+ *   v1.0.2 — 2026-12-08 — The three row tools' app_id is the stable id too.
  *   v1.0.1 — 2026-12-08 — An app space names its app by the stable id: the path and the seven tools' app_id are not a name.
  *   v1.0.0 — 2026-12-07 — Initial (wish-app-name-without-html-close-it-for-good-every-input-a-covera).
  */
@@ -194,6 +195,9 @@ const MCP_NOT_A_HOSTED_APP: Record<string, string> = {
   'aimeat_app_space_delete.app_id': 'An app by its stable id (app_<uuidv7>), no name to resolve.',
   'aimeat_app_space_promote.app_id': 'An app by its stable id (app_<uuidv7>), no name to resolve.',
   'aimeat_app_space_usage.app_id': 'An app by its stable id (app_<uuidv7>), no name to resolve.',
+  'aimeat_app_space_rows_append.app_id': 'An app by its stable id (app_<uuidv7>), no name to resolve.',
+  'aimeat_app_space_rows_read.app_id': 'An app by its stable id (app_<uuidv7>), no name to resolve.',
+  'aimeat_app_space_rows_delete.app_id': 'An app by its stable id (app_<uuidv7>), no name to resolve.',
   'aimeat_workflow_run.target': 'Where a trial run writes: "sandbox" or "live".',
   'aimeat_ai_transcribe.filename': 'The audio file name the provider sees; its extension names the format.',
   'aimeat_datapackage_export.ref': 'A data package: pkg:owner/name.',

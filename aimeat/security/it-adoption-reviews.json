@@ -281,7 +281,7 @@
         "aimeat/src/services/ephemeral-claims.ts",
         "aimeat/src/services/agent/stop-state.ts"
       ],
-      "digest": "sha256:2d09fb0ec777a6f1e3971080"
+      "digest": "sha256:617f7b65b16347cfb4b84806"
     },
     "README.md": {
       "reviewedOn": "2026-11-04",
@@ -559,7 +559,7 @@
     "18-scope-and-deployment-patterns.md": {
       "aimeat/src/services/schedule/fire-claim.ts": "14edbd2baeff4580",
       "aimeat/src/services/once-only-step.ts": "afaf629df6d5f1cc",
-      "aimeat/src/services/event-bus.ts": "1fbd71ec1c9a06cf",
+      "aimeat/src/services/event-bus.ts": "dfc0a9d288733edd",
       "aimeat/src/mcp/oauth.ts": "7c7d7db0ca23b5c7",
       "aimeat/src/mcp/legacy-sessions.ts": "00cf232e02a68804",
       "aimeat/src/services/passkeys.ts": "a28dcaca79e198b0",
