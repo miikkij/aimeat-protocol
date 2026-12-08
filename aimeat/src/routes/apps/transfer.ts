@@ -82,7 +82,7 @@ export function appTransferRouter(config: AimeatConfig, storage: Storage): Route
   router.get('/v1/me/app-offers', requireAuth(), async (req, res) => {
     const limit = typeof req.query.limit === 'string' && /^\d+$/.test(req.query.limit) ? Number(req.query.limit) : undefined;
     const out = await listTransfers(deps, {
-      caller: callerOf(req, config.nodeId, storage), custody: req.query.custody === 'true', limit,
+      caller: callerOf(req, config.nodeId, storage), limit,
       ...(typeof req.query.after === 'string' ? { after: req.query.after } : {}),
     });
     if (!out.ok) return refuse(res, out);

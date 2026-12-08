@@ -149,15 +149,15 @@ type Who = { name: string; token: string };
   });
 
   await test('an operator lists the app in custody and gives it on; the recipient\'s accept ends the custody; a person who is no operator cannot list it', async () => {
-    const notOperator = await json('/v1/me/app-offers?custody=true', { headers: auth(user.token) });
-    assert(notOperator.status === 403, `a person listed the custody apps: ${notOperator.status}`);
-    const list = await json('/v1/me/app-offers?custody=true', { headers: auth(operator.token) });
+    const notOperator = await json('/v1/me/app-offers', { headers: auth(user.token) });
+    assert(notOperator.status === 200 && notOperator.body.data.custody === undefined, `a person got the custody apps: ${JSON.stringify(notOperator.body?.data)}`);
+    const list = await json('/v1/me/app-offers', { headers: auth(operator.token) });
     assert(list.status === 200 && list.body.data.custody.some((a: { app_id: string }) => a.app_id === custodyId), `custody list: ${JSON.stringify(list.body)}`);
     const offer = await json(transfer(custodyId), { method: 'POST', headers: auth(operator.token), body: JSON.stringify({ to: heir.name }) });
     assert(offer.status === 201 && offer.body.data.offer.from_custody === true, `operator offer: ${offer.status} ${JSON.stringify(offer.body)}`);
     const acc = await json(transfer(custodyId, '/accept'), { method: 'POST', headers: auth(heir.token), body: '{}' });
     assert(acc.status === 200, `accept: ${acc.status} ${JSON.stringify(acc.body?.error)}`);
-    const after = await json('/v1/me/app-offers?custody=true', { headers: auth(operator.token) });
+    const after = await json('/v1/me/app-offers', { headers: auth(operator.token) });
     assert(!after.body.data.custody.some((a: { app_id: string }) => a.app_id === custodyId), 'the custody ended');
   });
 

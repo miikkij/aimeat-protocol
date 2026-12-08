@@ -21,6 +21,7 @@
  *   AI budget's `app_id` is its own rule (services/ai/app-id.ts canonicalAiAppId, one id for `shop`
  *   and `shop.html` from the text alone), proven here by running it.
  * @version-history
+ *   v1.0.3 — 2026-12-08 — The transfer path and tool name an app by its stable id; the erasure's `apps` map is keyed by the person's own file names.
  *   v1.0.2 — 2026-12-08 — The three row tools' app_id is the stable id too.
  *   v1.0.1 — 2026-12-08 — An app space names its app by the stable id: the path and the seven tools' app_id are not a name.
  *   v1.0.0 — 2026-12-07 — Initial (wish-app-name-without-html-close-it-for-good-every-input-a-covera).
@@ -69,6 +70,7 @@ const PATH_RESOLVED_IN_HANDLER: Record<string, { file: string; e2e: string | nul
 /** Route prefixes whose path parameter names something that is not a hosted app. */
 const PATH_NOT_A_HOSTED_APP: Record<string, string> = {
   '/v1/ecosystem-apps/:app': 'An ecosystem app (GEAI, `eco:` namespace) by its registered name: a connected program, never a file of the owner\'s.',
+  '/v1/apps/:appId/transfer': 'An app by its stable id (`app_<uuidv7>`, routes/apps/transfer.ts), which never changes and is no name; the route lets anything else go on to the apps routers.',
   '/v1/apps/:appId/space': 'An app by its stable id (`app_<uuidv7>`, routes/apps/app-space.ts), which never changes and is no name: there is no `.html` to resolve, and the route lets anything else go on to the apps routers.',
 };
 
@@ -188,6 +190,8 @@ const MCP_RESOLVED_ELSEWHERE: Record<string, { file: string; why: string }> = {
 
 /** MCP fields that name something that is not a hosted app, with what they name. */
 const MCP_NOT_A_HOSTED_APP: Record<string, string> = {
+  'aimeat_app_transfer.app_id': 'An app by its stable id (app_<uuidv7>), no name to resolve.',
+  'aimeat_owner_erasure_plan.apps': 'A map keyed by the file names of the apps of the caller, matched against the file names their stable ids carry (services/app/transfer/erasure-plan.ts); a name of no app of theirs is simply no choice.',
   'aimeat_app_space_list.app_id': 'An app by its stable id (app_<uuidv7>), no name to resolve.',
   'aimeat_app_space_read.app_id': 'An app by its stable id (app_<uuidv7>), no name to resolve.',
   'aimeat_app_space_write.app_id': 'An app by its stable id (app_<uuidv7>), no name to resolve.',
@@ -412,6 +416,8 @@ const REST_RESOLVED_ELSEWHERE: Record<string, { file: string; why: string }> = {
 
 /** REST inputs that name something that is not a hosted app, with what they name. */
 const REST_NOT_A_HOSTED_APP: Record<string, string> = {
+  'DELETE /v1/owners/{name} apps': 'A map keyed by the file names of the apps of the account, matched against the file names their stable ids carry (services/app/transfer/erasure-plan.ts); a name of no app of theirs is no choice.',
+  'GET /v1/me/erasure-plan ?apps': 'The same map as `apps` of the erasure, to try the choices beforehand.',
   'POST /v1/ecosystem-apps/hello app': 'An ecosystem app introducing itself by its registered name.',
   'GET /v1/ecosystem/subscriptions ?app': 'An ecosystem app by its registered name.',
   'POST /v1/ecosystem/subscriptions app': 'An ecosystem app by its registered name.',

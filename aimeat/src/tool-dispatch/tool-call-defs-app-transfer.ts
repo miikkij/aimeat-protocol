@@ -12,7 +12,7 @@
  *   v1.0.0 — 2026-12-08 — Initial (app space phase 3).
  */
 import type { ConnectCliToolDefinition } from './tool-call-helpers.js';
-import { requiredString, optionalString, optionalBoolean, optionalRecord, query } from './tool-call-helpers.js';
+import { requiredString, optionalString, optionalRecord, query } from './tool-call-helpers.js';
 
 const enc = encodeURIComponent;
 const base = (appId: string) => `/v1/apps/${enc(appId)}/transfer`;
@@ -23,7 +23,7 @@ export const appTransferCliTools: ConnectCliToolDefinition[] = [
     name: 'aimeat_app_transfer',
     handler: ({ client }, input) => {
       const action = requiredString(input, 'action');
-      if (action === 'list') return client.get(`/v1/me/app-offers${query({ custody: optionalBoolean(input, 'custody') })}`);
+      if (action === 'list') return client.get('/v1/me/app-offers');
       const at = base(requiredString(input, 'app_id'));
       if (action === 'preview') return client.get(at);
       if (action === 'cancel') return client.delete(at);

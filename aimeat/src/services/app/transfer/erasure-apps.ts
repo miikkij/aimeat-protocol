@@ -71,9 +71,10 @@ async function legalRecordsOf(storage: Storage, nodeId: string, name: string, gh
   };
   await add(ghii, `audit.apps.${filename}`, `audit.apps.${filename}`);
   const slug = appTarget(name, filename).key;
+  const systemHolder = `system@${nodeId}`;
   for (const r of await storage.listMemoryKeysByPrefix('compliance.')) {
     const m = /^compliance\.[^.]+\.app\.([^.]+)\.(.+)$/.exec(r.key);
-    if (r.ownerGaii !== `system@${nodeId}` || !m || m[1] !== name || m[2] !== slug) continue;
+    if (r.ownerGaii !== systemHolder || !m || m[1] !== name || m[2] !== slug) continue;
     const rec = await storage.getMemory(r.ownerGaii, r.key);
     if (rec) out.push(rec);
   }

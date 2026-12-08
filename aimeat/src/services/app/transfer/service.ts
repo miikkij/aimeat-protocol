@@ -184,14 +184,14 @@ export async function acceptTransfer(deps: Deps, ask: { caller: CallerContext; a
   return { ok: true as const, app_id: app.appId, app: `${offer.to.ownerName}/${app.filename}`, moved: result.done, failed: result.failed };
 }
 
-export async function listTransfers(deps: Deps, ask: { caller: CallerContext; custody?: boolean; limit?: number; after?: string }) {
+export async function listTransfers(deps: Deps, ask: { caller: CallerContext; limit?: number; after?: string }) {
   if (ask.caller.anonymous) return refuse(401, 'AUTH_REQUIRED', 'Offers are read signed in.');
   const [incoming, outgoing] = await Promise.all([
     listOffersTo(deps.storage, ask.caller.ownerGhii), listOffersFrom(deps.storage, ask.caller.ownerGhii),
   ]);
   let custody: Array<{ app_id: string; app: string; since: string | null }> | undefined;
-  if (ask.custody) {
-    if (!(await ask.caller.operator())) return refuse(403, 'FORBIDDEN', 'The apps in operator custody are listed to operators.');
+  // An operator also sees the apps in operator custody, which any operator gives on.
+  if (await ask.caller.operator()) {
     const rows = await deps.storage.listAppsInCustody({ limit: ask.limit ?? 100, ...(ask.after ? { after: ask.after } : {}) });
     custody = rows.map(r => ({ app_id: r.appId, app: `${r.ownerName}/${r.filename}`, since: null }));
   }

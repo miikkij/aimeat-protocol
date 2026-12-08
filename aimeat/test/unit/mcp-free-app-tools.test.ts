@@ -42,6 +42,8 @@ function harness(fields: Record<string, unknown> = {}) {
   } } as unknown as McpServer;
   const storage = { getMemory: vi.fn().mockResolvedValue({ visibility: 'public', value: { tools: [{ ...tool, ...fields }] } }),
     getCapability: vi.fn().mockImplementation(async id => ({ id })), listMemory: vi.fn().mockResolvedValue([]),
+    // No app is in operator custody here (services/app/transfer/custody-gate.ts).
+    getAppIdentityByApp: vi.fn().mockResolvedValue(null),
     // The app reference lookup every Storage has (2026-11-20): the seller's app is sample.html.
     appFilenamesAmong: vi.fn().mockResolvedValue(['sample.html']) } as unknown as Storage;
   registerExchangeRunTools(mcp, storage, { nodeId: 'node.test' } as AimeatConfig, () => caller, () => 'session-token', scopes);

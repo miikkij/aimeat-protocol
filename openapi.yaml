@@ -46664,13 +46664,12 @@ paths:
       operationId: listMyAppOffers
       summary: The app offers made to you and by you
       description: >-
-        `incoming` and `outgoing` open offers. With `custody=true` an operator also gets the apps in
-        operator custody, which any operator gives on with an offer.
+        `incoming` and `outgoing` open offers. An operator also gets `custody`, the apps in operator
+        custody, which any operator gives on with an offer.
       tags: [Apps]
       security:
         - BearerAuth: []
       parameters:
-        - { name: custody, in: query, schema: { type: boolean } }
         - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 200 } }
         - { name: after, in: query, schema: { type: string } }
       responses:

@@ -84,6 +84,8 @@ describe('a bound skill\'s written calls, held to the manifest', () => {
 
   it('names each field a call sends that a closed schema refuses, and only those', async () => {
     const storage = {
+      // No app is in operator custody here (services/app/transfer/custody-gate.ts).
+      getAppIdentityByApp: async () => null,
       getMemory: async (owner: string, key: string) => (owner === 'alice@n1' && key === 'apps.lc.html.tools'
         ? { visibility: 'public', value: { version: 1, tools: [HEARTBEAT, { name: 'open', inputSchema: { type: 'object', properties: { a: {} } } }] } }
         : null),

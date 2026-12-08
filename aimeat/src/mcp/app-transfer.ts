@@ -49,7 +49,7 @@ export function registerAppTransferTools(
       case 'cancel': return answer(await cancelTransfer(deps, ask));
       case 'accept': return answer(await acceptTransfer(deps, ask));
       case 'decline': return answer(await declineTransfer(deps, ask));
-      case 'list': return answer(await listTransfers(deps, { caller: ask.caller, custody: input.custody === true }));
+      case 'list': return answer(await listTransfers(deps, { caller: ask.caller }));
       default: return toolError('INVALID_INPUT', 'action is one of preview, offer, cancel, accept, decline, list.');
     }
   });

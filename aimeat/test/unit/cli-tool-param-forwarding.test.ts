@@ -149,6 +149,8 @@ const PROBE_SETUP: Record<string, { shaped?: Record<string, unknown>; always?: J
     aimeat_mandate: { always: { action: 'prepare', agent: 'zqxagentzqx', what: 'zqx order supplies zqx', valid_until: '2027-03-31' } },
     // "preview" forwards from, to, lang and in_name_of; the id rides on "read" (nextgen-dispatch.test.ts).
     aimeat_privacy_proof: { always: { action: 'preview' } },
+    // The action picks the route; `offer` is the one that sends the recipient, the choices and the note.
+    aimeat_app_transfer: { always: { action: 'offer' } },
     // ai_tools rides with organism_id: the onboarding of one team records the tools (POST
     // /v1/teams/:id/onboarding); the node's own guide (POST /v1/ai-onboarding) takes none.
     aimeat_team_onboarding_done: { always: { organism_id: 'zqxorgzqx' } },
