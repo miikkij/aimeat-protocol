@@ -23,6 +23,9 @@
  * @structure HAND_ROLLED_RULES · handRolledFindings(html)
  * @usage const hints = handRolledFindings(html);
  * @version-history
+ *   v1.2.1 — 2026-12-08 — The audio rule also matches a constructor taken through `window`
+ *     (`var AC = window.AudioContext || window.webkitAudioContext; new AC()`), which a published
+ *     game used while the rule stayed quiet (appdev pitfall games/phaser-game-without-aimeat-phaser).
  *   v1.2.0 — 2026-11-21 — Pan and zoom pointer code of its own (setPointerCapture, a wheel listener)
  *     with no camera or gesture pack loaded; a cortex pack counts as loaded from /v1/cortex/<pack>/
  *     (appdev pitfall mobile/canvas-pointer-capture-eats-child-clicks).
@@ -58,7 +61,9 @@ interface Rule {
 export const HAND_ROLLED_RULES: Rule[] = [
   { what: 'speech recognition or speech synthesis through the browser\'s own API', test: /\b(?:webkit)?SpeechRecognition\b|\bspeechSynthesis\b/, libs: ['aimeat-voice', 'aimeat-speech'] },
   { what: 'recording through `MediaRecorder`', test: /\bnew\s+MediaRecorder\s*\(/, libs: ['aimeat-voice', 'aimeat-speech'] },
-  { what: 'an audio graph through `AudioContext`', test: /\bnew\s+(?:window\.)?(?:webkit)?AudioContext\s*\(/, libs: ['aimeat-audio', 'aimeat-voice', 'aimeat-speech', 'aimeat-phaser', 'aimeat-game'] },
+  // The constructor is often taken into a variable first (`var AC = window.AudioContext ||
+  // window.webkitAudioContext; new AC()`), so a reference through window counts as a use too.
+  { what: 'an audio graph through `AudioContext`', test: /\bnew\s+(?:window\.)?(?:webkit)?AudioContext\s*\(|\bwindow\.(?:webkit)?AudioContext\b|\bwebkitAudioContext\b/, libs: ['aimeat-audio', 'aimeat-voice', 'aimeat-speech', 'aimeat-phaser', 'aimeat-game'] },
   { what: 'memory read or written with `fetch` to `/v1/memory`', test: /fetch\s*\([^)]{0,120}\/v1\/memory\b/, address: true, libs: ['aimeat-data', 'aimeat-atelier', 'aimeat-living'] },
   { what: 'a model called with `fetch` to `/v1/ai/`', test: /fetch\s*\([^)]{0,120}\/v1\/ai\//, address: true, libs: ['aimeat-ai', 'aimeat-voice', 'aimeat-decide'] },
   { what: 'files sent with `fetch` to `/v1/storage`', test: /fetch\s*\([^)]{0,120}\/v1\/storage\b/, address: true, libs: ['aimeat-storage', 'aimeat-assets'] },

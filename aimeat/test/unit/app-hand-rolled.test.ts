@@ -8,6 +8,7 @@
  *   teaches people to stop reading hints.
  * @usage cd aimeat && pnpm vitest run test/unit/app-hand-rolled.test.ts
  * @version-history
+ *   v1.0.1 — 2026-12-08 — An AudioContext constructor taken through window into a variable is a use.
  *   v1.0.0 — 2026-09-19 — Initial.
  */
 import { describe, it, expect } from 'vitest';
@@ -27,6 +28,10 @@ describe('done by hand where the node has a library', () => {
   });
   it('a recorder of its own', () => expect(names(page([], 'new MediaRecorder(stream)'))).toContain('`aimeat-voice`'));
   it('an audio graph of its own', () => expect(names(page([], 'var ctx = new AudioContext();'))).toContain('`aimeat-audio`'));
+  it('an audio graph whose constructor is taken through window first', () => {
+    expect(names(page([], 'var AC = window.AudioContext || window.webkitAudioContext; var ctx = new AC();'))).toContain('`aimeat-audio`');
+    expect(names(page([], 'var AC = window["AudioContext"] || webkitAudioContext; new AC();'))).toContain('`aimeat-audio`');
+  });
   it('memory over raw HTTP', () => expect(names(page(['aimeat-auth'], 'fetch("/v1/memory", { method: "POST" })'))).toContain('`aimeat-data`'));
   it('an AI call over raw HTTP', () => expect(names(page(['aimeat-auth'], 'fetch(base + "/v1/ai/complete", o)'))).toContain('`aimeat-ai`'));
   it('a live stream of its own', () => expect(names(page([], 'new EventSource("/v1/live?domains=x")'))).toContain('`aimeat-live`'));
