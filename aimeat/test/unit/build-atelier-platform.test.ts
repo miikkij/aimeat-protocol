@@ -7,6 +7,7 @@
  *   retired Classic track or its tiers, part `start` names the index, and the parts still rebuild
  *   the full text because the platform sections are not in it.
  * @version-history
+ *   v1.2.0 — 2026-12-08 — `row-spaces` covers a large register and `server-side` sends data volume to it.
  *   v1.1.1 — 2026-11-28 — A part is held to HARD_PART_CHARS; MAX_PART_CHARS is the recommended size.
  *   v1.1.0 — 2026-11-19 — `other-owners` and the pointer the served `group` and `row-spaces` end with.
  *   v1.0.0 — 2026-11-19 — Initial, with `from-classic` and the paste delivery.
@@ -99,5 +100,15 @@ describe('Atelier platform sections', () => {
     expect(text).toContain('node:aimeat-extension-builder');
     expect(text).toContain('Microservices Central');
     expect(ATELIER_PARTS.some(p => p.id === ('server-side' as never))).toBe(false);
+  });
+
+  it('sends a large register to the row spaces before any service, with no number the text cannot know', () => {
+    const rows = atelierPlatformPiece('row-spaces', LONG)!.text;
+    expect(rows).toContain('a register of thousands of licences');
+    expect(rows).toContain('an append with the same `rowId` replaces the row');
+    expect(rows).toContain('microservices.stores_first');
+    expect(rows).not.toMatch(/never edited|undefined/);
+    expect(ATELIER_PLATFORM.find(s => s.id === 'row-spaces')!.when).toMatch(/register/);
+    expect(atelierPlatformPiece('server-side', LONG)!.text).toMatch(/no reason for a service[^]*section `row-spaces`/);
   });
 });

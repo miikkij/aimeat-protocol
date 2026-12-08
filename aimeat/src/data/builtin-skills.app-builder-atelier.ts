@@ -13,6 +13,8 @@
  * @structure APP_BUILDER_ATELIER_SKILL_ENTRY
  * @usage import { APP_BUILDER_ATELIER_SKILL_ENTRY } from './builtin-skills.app-builder-atelier.js';
  * @version-history
+ *   2026-12-08 — ADDITIVE: when a limit stands in the way, the stores, shapes and settings come before
+ *     "it does not fit" or a service, and the person gets the options with numbers.
  *   2026-12-04 — ADDITIVE, three lines on Cultivar: step 2 looks at the parts and the proposal says
  *     what it takes from them; a part is copied between its two marks, never loaded, and a changed
  *     copy says why; step 10 offers a harvest reading when the owner says the app turned out well.
@@ -279,7 +281,7 @@ Three are read by every build: \`publish-checks\` before the publish, \`after-pu
 **Server-side work** (an outside service with a key, a rule the browser cannot break, work on a
 schedule) is section \`server-side\`: it is a server extension, built with skill
 \`node:aimeat-extension-builder\`, and when an extension is not enough, a service on a Microservices
-Central (that skill's section 11; \`aimeat_appdev_overview\` answers \`microservices\`).
+Central (that skill's section 11; \`aimeat_appdev_overview\` answers \`microservices\`). **When a limit stands in the way of the plan, find where the work fits before you say it does not.** Before you tell the person that something does not fit, or suggest moving work off this node, look for where it fits: another store (memory records, an organism workspace row space for a group's register or log, the app space and its rows, files), another shape of the data (one record per period, rows in place of keys), or the operator setting that raises the limit (a refusal names it; \`aimeat_appdev_overview\` answers \`microservices.stores_first\` with every store's limits on this node). Then give the person the options with their numbers, your recommendation first, and what each one costs. Say that it cannot be done only when no option fits, and name the options you ruled out and why.
 
 **A new app asks for its style kit before it picks a genre.** \`aimeat_designbook_kit\` (with
 \`organism\` when the app is built for one) answers the kit the person or their organism chose: the

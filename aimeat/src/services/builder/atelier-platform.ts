@@ -24,6 +24,8 @@
  *   atelierPlatformIds() · ATELIER_PLATFORM_PART_LINE
  * @usage const piece = atelierPlatformPiece('group', config.baseUrl);   // null for an unknown id
  * @version-history
+ *   v1.9.0 — 2026-12-08 — `row-spaces` is read for a large register too, and `server-side` sends data
+ *     volume to the row spaces and aimeat_appdev_overview's `stores_first` before any service.
  *   v1.8.0 — 2026-12-04 — The section `cultivar` (atelier-cultivar.ts): taking a newer version of a
  *     copied part, the app's sign, and the offer of a harvest reading.
  *   v1.7.0 — 2026-12-01 — The section `payments` (data/builtin-skills.app-payments.ts): which of four
@@ -84,7 +86,7 @@ export const ATELIER_PLATFORM: Array<{ id: string; from?: string; when: string }
   { id: 'data-storage', when: 'The app keeps more than one record per person: entries other people read, a shared feed, comments, a journal, a public profile.' },
   { id: 'data-map', when: 'Before you publish: how to write the data map, the record the next AI reads to find where this app keeps what.' },
   { id: 'group', when: 'Several people use the same data: a team, a club, a class, members with roles.' },
-  { id: 'row-spaces', when: 'The app keeps a growing log, an audit trail or measurements for a group.' },
+  { id: 'row-spaces', when: 'The app keeps a growing log, an audit trail or measurements for a group, or a register of more records than memory keys hold: thousands of licences, customers or products.' },
   { id: 'other-owners', when: "People of other accounts, and their own AI agents, read and write the app's shared data: a situation room, a project several people share. Read it before the first publish." },
   { id: 'agent-data', when: "The app shows data that the person's AI agents wrote. A plain list returns nothing for it." },
   { id: 'outside-users', when: 'The app is for people who have no account on this node: the buyers of a shop, the members of a club, a market place.' },
@@ -153,6 +155,7 @@ export const SERVER_SIDE_SECTION = '## Server-side work: an extension, and when 
   + 'Over HTTP the whole specification is `GET /v1/prompts/build-extension?format=txt`, which is longer than one tool result.\n\n'
   + 'When even an extension is not enough (a run longer than its time limit, a connection that stays open, Python or a native library, a database of its own), the work goes to a service on a Microservices Central. '
   + '`aimeat_appdev_overview` answers `microservices` with the Central this person may use, if any, and the criteria; section 11 of `node:aimeat-extension-builder` says how. '
+  + 'More data than memory records hold is no reason for a service: a register of thousands of records goes in a row space (section `row-spaces`), and `microservices.stores_first` names every store on this node with its limits. '
   + 'The app still calls the cortex, the cortex the extension, and the extension the service. Suggest a service in one sentence with the reason, and build it only on the person\'s yes.\n';
 
 /** Every id the platform answers to, the index first. */

@@ -6,6 +6,7 @@
  *   named, and the criteria carry this node's extension limits. The owner-scope reads over REST and
  *   MCP are in test/e2e-appdev-overview.ts.
  * @version-history
+ *   v1.1.0 — 2026-12-08 — stores_first: the row spaces with this node's limits come before a service.
  *   v1.0.0 — 2026-11-07 — Initial.
  */
 import { describe, it, expect } from 'vitest';
@@ -17,7 +18,11 @@ import { centralUrl, microservicesFor, MICROSERVICES_RECORD_KEY } from '../../sr
 const NODE = 'test-node';
 const ALICE = `alice@${NODE}`;
 const view = { principal: ALICE, readsAll: true };
-const configWith = (url: string) => ({ nodeId: NODE, microservicesCentralUrl: url, extensionTimeoutMs: 5000, extensionMaxMemoryMb: 64 }) as unknown as AimeatConfig;
+const configWith = (url: string) => ({
+    nodeId: NODE, microservicesCentralUrl: url, extensionTimeoutMs: 5000, extensionMaxMemoryMb: 64,
+    memoryMaxValueSizeKb: 1024, memoryMaxKeysPerAgent: 1000,
+    wsRowsMaxPerWorkspace: 250000, wsRowsQuotaMb: 400, wsRowsMaxRowKb: 256, appSpaceMaxRows: 100000,
+}) as unknown as AimeatConfig;
 const readerShowing = (all: boolean) => ({ show: async <T>(records: readonly T[]) => (all ? [...records] : []) }) as unknown as ContentReader;
 const seeing = readerShowing(true);
 
@@ -62,5 +67,20 @@ describe('the Central aimeat_appdev_overview names', () => {
     it('states this node\'s extension limits in its criteria', async () => {
         const out = await microservicesFor(await storageWith(undefined), configWith(''), ALICE, view, seeing);
         expect((out.suggest_when as string[])[0]).toContain('5 s of CPU, 64 MB');
+    });
+
+    it('names the node\'s row spaces, with this node\'s limits, before a service for data volume', async () => {
+        const out = await microservicesFor(await storageWith(undefined), configWith(''), ALICE, view, seeing);
+        const first = out.stores_first as { rule: string; stores: string[] };
+        expect(first.rule).toMatch(/no reason for a service/);
+        const rows = first.stores.find(s => s.startsWith('an organism workspace row space'));
+        expect(rows).toContain('250000 rows per workspace (AIMEAT_WS_ROWS_MAX_PER_WORKSPACE)');
+        expect(rows).toContain('400 MB of rows per organism');
+        expect(rows).toContain('500 rows per write');
+        expect(first.stores.find(s => s.startsWith('an app space row space'))).toContain('100000 rows per row space');
+        const volume = (out.suggest_when as string[]).find(s => s.includes('relational database'));
+        expect(volume).toContain('stores_first');
+        expect(volume).not.toMatch(/1000 keys per account/);
+        expect(String(out.stay_with_extension)).toContain('row spaces');
     });
 });

@@ -15,6 +15,11 @@
  * @usage import { buildAppPrompt } from './app-prompt.js';
  *   const { full, body } = buildAppPrompt(config, { lang: 'en', mode: 'new', idea: '...' });
  * @version-history
+ *   2026-12-08 — Data Storage says a register of more records than memory keys hold is rows, and the
+ *     row-space section covers a large register, names the row limit settings (the numbers come from
+ *     aimeat_appdev_overview: the Atelier path builds this text without the config) and says that a rowId
+ *     replaces a row (it said rows are never edited). A builder's AI had sent a 100 000-record
+ *     register to a database service of its own.
  *   2026-12-08 — The data map's closed `where` list names `app-space`.
  *   2026-11-20 — The MCP research step points at the node's capability list (`aimeat_handbook_get
  *     { tier: "features" }`, /v1/everything), which check:feature-reach holds whole.
@@ -195,6 +200,8 @@ import { buildResearchStep, buildFinishChecklist } from '../appdev/flow-constant
 import { classicLiveUpdatesSection } from './events-first.js';
 import { buildDataMapStep } from './data-map-step.js';
 import { publishWalkthrough } from './app-publish-walkthrough.js';
+import { MAX_INDEX_ON } from '../workspace/meta.js';
+import { MAX_APPEND_BATCH } from '../workspace-rows/row-service.js';
 
 export interface BuildAppPromptOptions {
   /** Conversation/UI language for the generated app. Only 'en' and 'fi' are localized. */
@@ -284,6 +291,7 @@ function composeAppPrompt(
   // is what produced a 941-key article store next to a 448 kB key in the same namespace.
   body += '**Decide the SHAPE before the first `set()`.** One key holds one entity the user can open on its own, or one collection they read as a unit. Never one key per field of an entity, and never one key per row of a list your UI always renders together. A high-score table is ONE key holding an array, not one key per score.\n';
   body += '**The two ceilings, as numbers.** A value may be **1024 kB** serialised, so a whole small database fits in one key. A principal may hold **1000 keys** by default (`AIMEAT_MEMORY_MAX_KEYS`; some nodes raise it, do not count on it). Before you ship, count the keys one day of ordinary use writes: **if `keys_per_day × 365` exceeds 1000, the shape is wrong.** Fold the per-item keys into a per-period collection (`myapp.log.2026-08` holding an array) and split only once `JSON.stringify(value).length` passes ~256 kB.\n';
+  body += '**A register of more records than that is rows, not keys.** Thousands of licences, customers, products or bookings that the app lists, filters and updates one by one go in a row space (section "A growing log or a large register: row spaces" below), not in memory keys and not in a database outside the node.\n';
   body += '**Nesting is free for search.** Search indexes the key, its dot-separated segments, the tags AND the scalar values inside the record, so an item inside an array inside one key is as findable as a key of its own. Keep data within 5 levels of the value root: on the production backend, scalars nested deeper than 6 levels fall out of the index.\n';
   body += '**A key name is a stable address, not a sentence.** Lowercase dot-separated segments, each one either a fixed word or an id you can reconstruct from the data. Never a title, a tag label, a write timestamp, or anything a user typed (`myapp.index.by-tag.all conspiracies are real` is a value, not an address).\n';
   // Typing a record costs one line and is the difference between data only this app understands and
@@ -398,8 +406,8 @@ function composeAppPrompt(
 
   // An app's audit trail on the group it belongs to. Added 2026-08-29 with the two-hand rule:
   // the organism names the app, the person approves the scope, and only both open ONE space.
-  body += '### An event log or audit trail the app keeps on a group: organism row spaces\n';
-  body += 'What a group ACCUMULATES — an audit trail, an event log, readings, received messages — belongs in a row space of an organism workspace (manifest `objectTypes[]` with `backing: "rows"`), not in a memory record that grows or gets rewritten: rows are append-only, indexed on up to three fields, charged to the workspace, and never edited by anyone. An app running in a person\'s browser reaches ONE such space when two approvals open it: the organism\'s admin names the app in the space (`apps: ["owner/filename"]`), and the person approves the `organism:rows` scope at sign-in (declare it in `<meta name="aimeat-scopes">`). Then, while the person is an active member:\n';
+  body += '### A growing log or a large register: row spaces\n';
+  body += 'What a group ACCUMULATES or keeps in large numbers — an audit trail, an event log, readings, received messages, a register of thousands of licences, customers or products — belongs in a row space of an organism workspace (manifest `objectTypes[]` with `backing: "rows"`), not in a memory record that grows or gets rewritten: rows are indexed on up to ' + MAX_INDEX_ON + ' fields, written up to ' + MAX_APPEND_BATCH + ' in one call, read with a paging cursor, and charged to the workspace and the organism, never to one member\'s memory. A row is not edited in place: an append with the same `rowId` replaces the row, and when another writer wrote the earlier content the node keeps it as a revision. The node\'s operator sets how many rows one workspace holds, how many megabytes of rows one organism holds and how large one row is (`AIMEAT_WS_ROWS_MAX_PER_WORKSPACE`, `AIMEAT_WS_ROWS_QUOTA_MB`, `AIMEAT_WS_ROWS_MAX_ROW_KB`) and can raise each one; `aimeat_appdev_overview` answers `microservices.stores_first` with this node\'s numbers. A register larger than one workspace is split across workspaces. Rows that every user of ONE app reads, added by its users or its builders, go in the app space\'s own row space instead (`space.rows` in the data map, at most `AIMEAT_APP_SPACE_MAX_ROWS` rows per space). An app running in a person\'s browser reaches ONE such space when two approvals open it: the organism\'s admin names the app in the space (`apps: ["owner/filename"]`), and the person approves the `organism:rows` scope at sign-in (declare it in `<meta name="aimeat-scopes">`). Then, while the person is an active member:\n';
   body += '```html\n';
   body += '<script src="' + nodeUrl + '/v1/libs/aimeat-rows.js"></' + 'script>\n';
   body += '```\n';

@@ -5,6 +5,8 @@
  * @description Operating handbook for the v2 `appdev` surface (/v2/mcp/appdev · `aimeat connect serve
  *   --surface appdev`). Self-contained; tool list mirrors MCP_SURFACES.appdev.
  * @version-history
+ *   2026-12-08 — When a limit stands in the way: the stores, shapes and settings come before "it does
+ *     not fit" or a service, and the person gets the options with numbers.
  *   2026-12-08 — Giving an app to another owner: aimeat_app_transfer and aimeat_owner_erasure_plan.
  *   2026-12-08 — The app space's row spaces: space.rows, AIMEAT.appSpace.rows and the three row tools.
  *   2026-12-08 — The app's own space: the seven aimeat_app_space_* tools, aimeat-app-space.js and the data map's `space` field.
@@ -156,6 +158,16 @@ each player's best, \`indexOn\`, \`schema\` and limits. The app appends and read
 \`AIMEAT.appSpace.rows(name)\` (\`append\`, \`top\`, \`list\`, \`remove\`, \`onChange\`); you read, append and
 moderate with \`aimeat_app_space_rows_read\`, \`_rows_append\` and \`_rows_delete\`. A Phaser game passes
 \`board\` to \`saves()\`.
+
+**When a limit stands in the way of the plan, find where the work fits before you say it does not.**
+A limit is a fact to plan with. Before you tell the person that something does not fit, or suggest
+moving work off this node, look for where it fits: another store (memory records, an organism
+workspace row space for a group's register or log, the app space and its rows, files), another shape
+of the data (one record per period, rows in place of keys), or the operator setting that raises the
+limit (a refusal names it; \`aimeat_appdev_overview\` answers \`microservices.stores_first\` with every
+store's limits on this node). Then give the person the options with their numbers, your
+recommendation first, and what each one costs. Say that it cannot be done only when no option fits,
+and name the options you ruled out and why.
 
 **Giving an app to another owner.** \`aimeat_app_transfer\` with \`preview\` says what moves, stays and
 stops; \`offer\` names the recipient (\`to\`) and three choices (own domains, internet opening, the

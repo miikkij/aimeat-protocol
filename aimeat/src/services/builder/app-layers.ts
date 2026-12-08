@@ -34,6 +34,7 @@
  *   import { buildAppPiece } from './app-layers.js';
  *   const first = buildAppPiece(buildAppPrompt(config).full, 'start', config.baseUrl);
  * @version-history
+ *   2026-12-08 — The section `row-spaces` is titled for a large register too, and its `when` names one.
  *   2026-11-28 — MAX_PART_CHARS is the recommended size; HARD_PART_CHARS (50 000, where Claude Code
  *     saves a result to a file) is the one a test holds a part to.
  *   2026-11-15 — The section "Installing the app on a phone, and its home-screen icon" is on demand,
@@ -139,9 +140,9 @@ export const SECTION_TABLE: Record<string, SectionRule> = {
     id: 'group', layer: 'on-demand',
     when: 'Several people use the same data: a team, a club, a class, members with roles.',
   },
-  'An event log or audit trail the app keeps on a group: organism row spaces': {
+  'A growing log or a large register: row spaces': {
     id: 'row-spaces', layer: 'on-demand',
-    when: 'The app keeps a growing log, an audit trail or measurements for a group.',
+    when: 'The app keeps a growing log, an audit trail or measurements for a group, or a register of more records than memory keys hold: thousands of licences, customers or products.',
   },
   'Reading data your AGENTS produced (not your own keys)': {
     id: 'agent-data', layer: 'on-demand',

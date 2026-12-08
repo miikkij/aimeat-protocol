@@ -27,6 +27,8 @@
  * @structure EXTENSION_BUILDER_SKILL_ENTRY
  * @usage import { EXTENSION_BUILDER_SKILL_ENTRY } from './builtin-skills.extension-builder.js';
  * @version-history
+ *   2026-12-08 — Section 11: data volume is measured against the row spaces too, which
+ *     aimeat_appdev_overview's `microservices.stores_first` names with the node's limits.
  *   2026-11-21 — Section 3: a refused install names every manifest problem at once. Section 5: a run's
  *     ctx call count, ctx.memory included.
  *   2026-11-21 — Section 4: `decision: person` on an action that records a person's own decision; an
@@ -434,11 +436,14 @@ when the work needs something an extension does not give:
   64 MB), or many runs chained for one answer;
 - a process or a connection that stays open: a websocket, a queue consumer, a feed followed all day;
 - a language or a library the sandbox cannot load: Python, a native binary, a model;
-- a relational database of its own, or more data than memory records hold;
+- a relational database of its own (queries that join tables, transactions across records), or
+  more data than every store on the node holds: memory records, a workspace row space and an app
+  space row space (\`aimeat_appdev_overview\` answers \`microservices.stores_first\` with this node's
+  limits and the setting that raises each one);
 - data kept apart from the node, for performance or separation;
 - a service that already runs elsewhere, to be adopted.
 
-When an extension and memory records cover it, stay with them: a service is one more thing that runs,
+When an extension, memory records and row spaces cover it, stay with them: a service is one more thing that runs,
 costs and needs looking after. Say in one sentence why a service fits, and build it only on the
 person's yes.
 

@@ -246,13 +246,13 @@
       "digest": "sha256:b0a009d9a483b10fb71eac3c"
     },
     "node:aimeat-app-builder": {
-      "reviewedOn": "2026-11-27",
+      "reviewedOn": "2026-12-08",
       "watches": [
         "aimeat/src/services/builder/app-layers.ts",
         "aimeat/src/services/node/templates.ts",
         "aimeat/src/services/app/spec-gate.ts"
       ],
-      "digest": "sha256:ebc720cb2832104a0597b942",
+      "digest": "sha256:3d630e26c6b649afdacd4d26",
       "note": "The skill points at the build specification rather than repeating it, so it watches the doors to the specification and not the specification's text."
     },
     "node:aimeat-app-builder-atelier": {
@@ -641,7 +641,7 @@
         "aimeat/src/services/app/agent-deploy.ts",
         "aimeat/src/services/builder/data-map-step.ts"
       ],
-      "digest": "sha256:e5173dd1a079daf7a4871633",
+      "digest": "sha256:c6da134ac4554662330b9c48",
       "note": "The build specs it routes to, the publish answer's next_steps it tells the builder to read whole, and the bundled-agent files it names."
     },
     "project:aimeat-design-language": {
@@ -666,7 +666,7 @@
         "aimeat/scripts/ui-compare.ts",
         "aimeat/src/services/builder/app-prompt.ts"
       ],
-      "digest": "sha256:a6f882805bb560addc62e710",
+      "digest": "sha256:03a641a6edf955f03cc944d9",
       "note": "It sends the check to the sandbox node and to ui:compare; its measuring gate is served to app builders in build-app-prompt.ts and the two are kept in step."
     },
     "project:aimeat-imagery": {
@@ -811,7 +811,7 @@
       "aimeat/src/services/app/publish-next-steps.ts": "2d0238f96edf7215"
     },
     "node:aimeat-app-builder": {
-      "aimeat/src/services/builder/app-layers.ts": "4b582ff5f8ffa323",
+      "aimeat/src/services/builder/app-layers.ts": "cd660abae0242bce",
       "aimeat/src/services/node/templates.ts": "09267eb5c518ab0c",
       "aimeat/src/services/app/spec-gate.ts": "95bb1883f65b8ebb"
     },
@@ -930,10 +930,10 @@
       "aimeat/src/static/sdk-libs/phaser/index.js": "5c1c3c6eb9a20dab"
     },
     "project:aimeat-app-building": {
-      "aimeat/src/services/builder/app-layers.ts": "4b582ff5f8ffa323",
+      "aimeat/src/services/builder/app-layers.ts": "cd660abae0242bce",
       "aimeat/src/routes/app-templates.ts": "0a8ffcc61866cb38",
       "aimeat/src/services/builder/atelier-prompt.ts": "b59c947f7969da5f",
-      "aimeat/src/services/builder/app-prompt.ts": "551ff0addac53fcf",
+      "aimeat/src/services/builder/app-prompt.ts": "e3719ca0ecbf9092",
       "aimeat/src/services/app/publish.ts": "7b62be2a7bd530cc",
       "aimeat/src/services/app/bundled-crews.ts": "54f54991ef832487",
       "aimeat/src/services/app/agent-propose.ts": "7cd196a896f8bde1",
@@ -953,7 +953,7 @@
       "aimeat/scripts/sandbox.ts": "77f4a14754ddffa2",
       "aimeat/scripts/sandbox-machines.ts": "86278db6896cce02",
       "aimeat/scripts/ui-compare.ts": "5db1f174d56d40f5",
-      "aimeat/src/services/builder/app-prompt.ts": "551ff0addac53fcf"
+      "aimeat/src/services/builder/app-prompt.ts": "e3719ca0ecbf9092"
     },
     "project:aimeat-imagery": {
       "scripts/gen_image.py": "e2435908849b31d3",

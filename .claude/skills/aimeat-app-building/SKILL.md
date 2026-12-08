@@ -143,6 +143,10 @@ runs the key ceiling at 100 000, which no other node does, so build against 1000
 - Nesting is free for search: the key, its segments, the tags and the scalars inside the value are all
   indexed. Stay within 5 levels of the value root (Postgres stops collecting past 6).
 - A key name is a stable address, not a sentence: no titles, no tag labels, no user-typed text.
+- A register of more records than keys hold (thousands of licences, customers, products) is rows in a
+  row space, not keys and not a database off the node: the build specification's section
+  `row-spaces`, and `aimeat_appdev_overview` answers `microservices.stores_first` with this node's
+  limits. When a limit stands in the way, give the person the options that fit on the node first.
 
 Shared feeds still need one key per **author**, because a user may only write their own namespace.
 That is not a reason for one key per entry: `getPublic(gaii, key)` needs a known key either way, and
