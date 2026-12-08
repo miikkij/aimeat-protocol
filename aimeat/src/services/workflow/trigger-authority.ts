@@ -34,6 +34,8 @@
  *   const refused = await refuseTriggerStart({ storage, config }, ownerGhii, def);
  *   if (refused) return { runId: refused.runId, skipped: true, refused: refused.reason };
  * @version-history
+ *   2026-12-08 -- The refusal record is read and saved through run-store.ts (the run table, or a memory
+ *     key not moved yet).
  *   2026-11-10 -- The refusal notices open that workflow (openItemLink) (wish-ilmoitus-vie-jonnekin-ja-sen-tekstin-voi-kopioida).
  *   v1.5.0 -- 2026-10-25 -- refuseTriggerStart skips the start for a deactivated account, whoever saved
  *     the workflow, with a log sentence and no refusal record (secaudit2026oct22,
@@ -61,7 +63,8 @@ import { isGEAI, parseGaiiLoose, localAccountOf } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
 import { notify, type NotifAction } from '../notify.js';
 import { emitChange } from '../event-bus.js';
-import { runKey, getWorkflow } from './store.js';
+import { getWorkflow } from './store.js';
+import { readRun, saveRun } from './run-store.js';
 import { updateRecord, UNCHANGED } from '../record-cas.js';
 import { loc } from './engine-util.js';
 import { missingStepScopes } from './step-authority.js';
@@ -168,13 +171,6 @@ export async function clearRefusal(storage: Storage, nodeId: string, ownerGhii: 
   await editOpen(storage, nodeId, entries => entries.filter(e => !(e.ownerGhii === ownerGhii && e.workflowId === workflowId)));
 }
 
-async function writeRun(storage: Storage, ownerGhii: string, run: WorkflowRun, version: number, createdAt: string): Promise<void> {
-  await storage.setMemory({
-    key: runKey(run.workflowId, run.runId), ownerGaii: ownerGhii, value: run, visibility: 'private',
-    tags: ['workflow-run'], ttlHours: null, version, createdAt, updatedAt: new Date().toISOString(),
-  });
-}
-
 /** What the run record says, in words: who saved it, what they lack, and the three ways on. */
 function refusalReason(saverName: string, missing: string[], gone: boolean): string {
   const yourself = 'save the workflow yourself so its trigger runs on your own permission';
@@ -218,12 +214,11 @@ async function recordRefusal(
   const reason = refusalReason(now.name, missing, now.gone);
   const open = (await readOpen(storage, config.nodeId)).find(e => e.ownerGhii === ownerGhii && e.workflowId === def.id);
   if (open) {
-    const rec = await storage.getMemory(ownerGhii, runKey(def.id, open.runId));
-    const run = rec?.value as WorkflowRun | undefined;
-    if (rec && run?.status === 'refused' && run.refusal && !run.refusal.ranAsOwner) {
+    const run = await readRun(storage, ownerGhii, def.id, open.runId);
+    if (run?.status === 'refused' && run.refusal && !run.refusal.ranAsOwner) {
       run.refusal = { ...run.refusal, saver, saverName: now.name, missing, gone: now.gone, attempts: run.refusal.attempts + 1, lastAttemptAt: at };
       run.reason = reason;
-      await writeRun(storage, ownerGhii, run, rec.version + 1, rec.createdAt);
+      await saveRun(storage, ownerGhii, run);
       emitChange('workflows');
       logger.info(`workflow "${def.id}": the trigger's start was refused again (${run.refusal.attempts} times since ${run.startedAt})`);
       return { runId: run.runId, reason };
@@ -236,7 +231,7 @@ async function recordRefusal(
     mode: 'full-live', keyPrefix: '', status: 'refused', steps, startedAt: at, endedAt: at, reason,
     refusal: { saver, saverName: now.name, missing, gone: now.gone, attempts: 1, lastAttemptAt: at },
   };
-  await writeRun(storage, ownerGhii, run, 1, at);
+  await saveRun(storage, ownerGhii, run);
   await editOpen(storage, config.nodeId, entries => [
     ...entries.filter(e => !(e.ownerGhii === ownerGhii && e.workflowId === def.id)),
     { ownerGhii, workflowId: def.id, runId: run.runId },
@@ -351,9 +346,8 @@ export async function runRefusedAsOwner(
   deps: TriggerAuthorityDeps, start: StartAsOwner, ownerGhii: string, ownerName: string, workflowId: string, refusedRunId: string,
 ): Promise<RunAsOwnerResult> {
   return withLock(`${ownerGhii}|${workflowId}`, async () => {
-    const rec = await deps.storage.getMemory(ownerGhii, runKey(workflowId, refusedRunId));
-    const run = rec?.value as WorkflowRun | undefined;
-    if (!rec || !run) return { ok: false, code: 'NOT_FOUND', message: `Run "${refusedRunId}" not found` };
+    const run = await readRun(deps.storage, ownerGhii, workflowId, refusedRunId);
+    if (!run) return { ok: false, code: 'NOT_FOUND', message: `Run "${refusedRunId}" not found` };
     if (run.status !== 'refused' || !run.refusal) {
       return { ok: false, code: 'NOT_REFUSED', message: 'This run was not refused, so there is nothing to start in its place.' };
     }
@@ -373,7 +367,7 @@ export async function runRefusedAsOwner(
       return { ok: false, code: 'SKIPPED', message: 'A run of this workflow is already running, so nothing was started. Wait for it and press again.', runId: started.runId };
     }
     run.refusal = { ...run.refusal, ranAsOwner: { runId: started.runId, at: new Date().toISOString() } };
-    await writeRun(deps.storage, ownerGhii, run, rec.version + 1, rec.createdAt);
+    await saveRun(deps.storage, ownerGhii, run);
     emitChange('workflows');
     return { ok: true, runId: started.runId };
   });

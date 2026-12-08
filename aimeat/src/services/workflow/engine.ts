@@ -6,7 +6,7 @@
  *   is an ASYNC persisted state machine (NOT a synchronous loop): the node dispatches an agent_task
  *   and parks; the run advances when that task reaches a terminal state (the agent-tasks route calls
  *   onTaskTerminal) or when a step times out (the watchdog sweep). State + recovery live in the run
- *   record in owner memory, so a restart resumes in-flight runs. Per-step input/output signals are
+ *   record (the run table, run-store.ts), so a restart resumes in-flight runs. Per-step input/output signals are
  *   evaluated deterministically (signal-eval.ts); the `llm` leaf uses the node OpenRouter only when
  *   the workflow's owner has approved it AND a key is configured. Run-fail policy = PARTIAL: a RED
  *   step fails its dependent subtree, independent branches finish, the run ends `partial`. See
@@ -138,6 +138,8 @@
  *     workspace row (team-run.ts), `kick` runs a pass after a consent, and a start per row does not wait.
  *   v1.32.0 — 2026-12-05 — The notice that a step waits for its doer is given the config, so it reaches the
  *     workflow's named owner (team-doer.ts tellWaitingDoer).
+ *   v1.33.0 — 2026-12-08 — Every read and the save of a run go through run-store.ts: a run is a row of the
+ *     run table, or the memory key of a run the start step has not moved yet (workflow pipelines plan, L1).
  */
 import { randomUUID } from 'node:crypto';
 import type { AimeatConfig } from '../../config.js';
@@ -155,7 +157,8 @@ import { onStepAllowed } from './team-consent.js';
 import { journalRun, mirrorRunRow } from './team-run.js';
 import { readTeamEntry } from './team-registry.js';
 import { evalSignal, recordProgress, evalRunSignals } from './engine-observe.js';
-import { validateWorkflow, listRuns, runKey, reservedStepKeys, reservedStepKeyErrors, type ResolvedStep } from './store.js';
+import { validateWorkflow, listRuns, reservedStepKeys, reservedStepKeyErrors, type ResolvedStep } from './store.js';
+import { readRun, saveRun } from './run-store.js';
 import { missingStepScopes, stepScopeRefusal, type WorkflowCaller } from './step-authority.js';
 import { eventVars, coalesces } from './workflow-event.js';
 import { readEventTriggers, readEcosystemEventTriggers, readActiveRuns, reconcileActiveRun } from './lifecycle.js';
@@ -506,9 +509,8 @@ export class WorkflowEngine {
     const ownerGhii = task.scope?.find(s => s.name === 'workflow-holder')?.value || task.ownerGaii;
 
     await this.withLock(runId, async () => {
-      const rec = await this.storage.getMemory(ownerGhii, runKey(workflowId, runId));
-      if (!rec) return;
-      const run = rec.value as WorkflowRun;
+      const run = await readRun(this.storage, ownerGhii, workflowId, runId);
+      if (!run) return;
       const rs = run.steps[stepId];
       const stepDef = run.defSnapshot.steps.find(s => s.id === stepId);
       // Only a task the engine dispatched for the attempt that runs now decides the step, and only an
@@ -557,25 +559,24 @@ export class WorkflowEngine {
   async kick(ownerGhii: string, workflowId: string): Promise<void> {
     for (const e of await readActiveRuns(this.storage, this.config.nodeId)) {
       if (e.ownerGhii !== ownerGhii || e.workflowId !== workflowId) continue;
-      const rec = await this.storage.getMemory(ownerGhii, runKey(workflowId, e.runId));
-      if (rec) await this.sweepRun(ownerGhii, rec.value as WorkflowRun);
+      const run = await readRun(this.storage, ownerGhii, workflowId, e.runId);
+      if (run) await this.sweepRun(ownerGhii, run);
     }
   }
 
   // ── watchdog: timeouts + due retries ─────────────────────────────────────────────
   async sweep(): Promise<void> {
     for (const e of await readActiveRuns(this.storage, this.config.nodeId)) {
-      const rec = await this.storage.getMemory(e.ownerGhii, runKey(e.workflowId, e.runId));
-      if (!rec) { continue; }
-      await this.sweepRun(e.ownerGhii, rec.value as WorkflowRun);
+      const run = await readRun(this.storage, e.ownerGhii, e.workflowId, e.runId);
+      if (!run) { continue; }
+      await this.sweepRun(e.ownerGhii, run);
     }
   }
 
   private async sweepRun(ownerGhii: string, run: WorkflowRun): Promise<void> {
     await this.withLock(run.runId, async () => {
-      const fresh = await this.storage.getMemory(ownerGhii, runKey(run.workflowId, run.runId));
-      if (!fresh) return;
-      const r = fresh.value as WorkflowRun;
+      const r = await readRun(this.storage, ownerGhii, run.workflowId, run.runId);
+      if (!r) return;
       if (r.status !== 'running' && r.status !== 'waiting-step') return;
       const now = Date.now();
       const nowIso = new Date().toISOString();
@@ -707,9 +708,8 @@ export class WorkflowEngine {
    */
   async rerunStep(ownerGhii: string, workflowId: string, runId: string, stepId: string, caller: WorkflowCaller, by: string): Promise<RerunReset | RerunDenied> {
     return this.withLock(runId, async () => {
-      const rec = await this.storage.getMemory(ownerGhii, runKey(workflowId, runId));
-      if (!rec) return { ok: false, code: 'NOT_FOUND', message: 'Run not found' };
-      const run = rec.value as WorkflowRun;
+      const run = await readRun(this.storage, ownerGhii, workflowId, runId);
+      if (!run) return { ok: false, code: 'NOT_FOUND', message: 'Run not found' };
       const missing = missingStepScopes(run.defSnapshot, caller, 'full');
       if (missing.length > 0) { const r = stepScopeRefusal(missing); return { ok: false, code: 'SCOPE_DENIED', message: r.message, needed: r.needed }; }
       if (run.mode === 'full-live' && !run.defSnapshot.parallel) {
@@ -729,9 +729,8 @@ export class WorkflowEngine {
 
   async cancelRun(ownerGhii: string, workflowId: string, runId: string): Promise<boolean> {
     return this.withLock(runId, async () => {
-      const rec = await this.storage.getMemory(ownerGhii, runKey(workflowId, runId));
-      if (!rec) return false;
-      const run = rec.value as WorkflowRun;
+      const run = await readRun(this.storage, ownerGhii, workflowId, runId);
+      if (!run) return false;
       if (run.status !== 'running' && run.status !== 'waiting-step') return false;
       const now = new Date().toISOString();
       for (const rs of Object.values(run.steps)) {
@@ -792,9 +791,8 @@ export class WorkflowEngine {
   async onPushTerminal(ownerGhii: string, workflowId: string, runId: string, stepId: string, ok: boolean, costUsd?: number, call?: number, write?: ResultWrite): Promise<void> {
     await this.withLock(runId, async () => {
       try {
-        const rec = await this.storage.getMemory(ownerGhii, runKey(workflowId, runId));
-        if (!rec) return;
-        const run = rec.value as WorkflowRun;
+        const run = await readRun(this.storage, ownerGhii, workflowId, runId);
+        if (!run) return;
         const rs = run.steps[stepId];
         if (!rs) return;
         // What the call cost is kept whatever became of the step while it ran (a cancel, a timeout, a
@@ -840,7 +838,7 @@ export class WorkflowEngine {
         // An error inside the engine: the answer's cost and the release of its hold are saved on their
         // own, from the run as last saved (engine-answer.ts settleAnswer). The error goes on to the caller.
         await settleAnswer({
-          read: async () => (await this.storage.getMemory(ownerGhii, runKey(workflowId, runId)))?.value as WorkflowRun | undefined,
+          read: () => readRun(this.storage, ownerGhii, workflowId, runId),
           save: saved => this.persist(ownerGhii, saved),
         }, `workflow ${workflowId} run ${runId}: step "${stepId}"`, stepId, costUsd, call);
         throw err;
@@ -860,9 +858,8 @@ export class WorkflowEngine {
     answer: { picks: string[]; other?: string; by: string; byIsHuman?: boolean; owner?: string; scopes?: readonly string[] },
   ): Promise<{ ok: true } | { ok: false; code: 'NOT_FOUND' | 'NOT_WAITING' | 'BAD_ANSWER' | 'NOT_ASKED'; error: string }> {
     return this.withLock(runId, async () => {
-      const rec = await this.storage.getMemory(ownerGhii, runKey(workflowId, runId));
-      if (!rec) return { ok: false as const, code: 'NOT_FOUND' as const, error: `run "${runId}" not found` };
-      const run = rec.value as WorkflowRun;
+      const run = await readRun(this.storage, ownerGhii, workflowId, runId);
+      if (!run) return { ok: false as const, code: 'NOT_FOUND' as const, error: `run "${runId}" not found` };
       const rs = Object.hasOwn(run.steps, stepId) ? run.steps[stepId] : undefined;
       if (!rs || rs.state !== 'waiting-human' || !rs.human) {
         return { ok: false as const, code: 'NOT_WAITING' as const, error: `step "${stepId}" is not waiting for human input` };
@@ -891,17 +888,10 @@ export class WorkflowEngine {
     // Terminal-run finish notification (owner opt-in) — mutates run.notifiedFinish so it's persisted
     // below and fires exactly once across every terminal path (tick / cancelRun / sweep).
     await onRunFinished(this.stepDeps(), ownerGhii, run);
-    const key = runKey(run.workflowId, run.runId);
-    const existing = await this.storage.getMemory(ownerGhii, key);
-    const now = new Date().toISOString();
     // A workspace workflow's run: what changed since the last save becomes event lines (team-run.ts).
     journalRun(run.journaled, run);
-    await this.storage.setMemory({
-      key, ownerGaii: ownerGhii, value: run,
-      visibility: 'private', tags: ['workflow-run'], ttlHours: null,
-      version: existing ? existing.version + 1 : 1,
-      createdAt: existing?.createdAt ?? now, updatedAt: now,
-    });
+    // Where the run is: its row in the run table, or the memory key of a run not moved yet (run-store.ts).
+    await saveRun(this.storage, ownerGhii, run);
     await reconcileActiveRun(this.storage, this.config.nodeId, ownerGhii, run);
     // ...and its row in the workspace is replaced, which is what the members read.
     await mirrorRunRow({ storage: this.storage, config: this.config }, ownerGhii, run);

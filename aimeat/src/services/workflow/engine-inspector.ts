@@ -8,6 +8,8 @@
  * @structure dispatchInspector() — the only export; called by engine-steps.ts onStepFail()
  * @usage  imported by engine-steps.ts onStepFail(), best-effort: null when no inspector is installed
  * @version-history
+ *   v1.2.0 — 2026-12-08 — The task names the run's REST route and MCP tool, not a memory key: a run is a
+ *     row of the run table now (run-store.ts), and the task carries no memoryKeys resource.
  *   v1.1.0 — 2026-10-11 — A stopped agent is not chosen as the inspector (agent-stop-rules.ts).
  *   v1.0.0 — 2026-09-08 — Pure extraction from engine-steps.ts, which passed the 800-line cap.
  *     Body verbatim, same single caller. The one difference from engine-ai-step.ts, the sibling
@@ -20,7 +22,6 @@ import type { AimeatConfig } from '../../config.js';
 import type { createWebhookDispatcher } from '../webhook-dispatcher.js';
 import type { WorkflowRun, WorkflowRunStep } from '../../models/workflow-schemas.js';
 import { buildGAII } from '../../utils/gaii.js';
-import { runKey } from './store.js';
 import { emitDelivery } from '../event-bus.js';
 import { isStopped } from '../agent/stop-rules.js';
 
@@ -37,7 +38,7 @@ export interface InspectorDeps {
 
 /**
  * Queue a task to the owner's `workflow-inspector` agent (crew-owned) with full run context: the
- * run record (defSnapshot + every step's state + expected-vs-observed) is at a known memory key.
+ * run record (defSnapshot + every step's state + expected-vs-observed) is served by the run route.
  * Tagged `workflow-inspect` (NOT `workflow-run`) so completing it never advances the run. Returns
  * the task id, or null when no inspector agent is installed.
  */
@@ -49,7 +50,7 @@ export async function dispatchInspector(deps: InspectorDeps, ownerGhii: string, 
   // active, and a stopped agent starts no work (services/agent/stop-rules.ts).
   if (isStopped(inspector)) return null;
 
-  const rk = runKey(run.workflowId, run.runId);
+  const runPath = `/v1/workflows/${encodeURIComponent(run.workflowId)}/runs/${encodeURIComponent(run.runId)}`;
   const failing = run.steps[stepId];
   const failingAgents = (run.defSnapshot.steps.find(s => s.id === stepId)?.agent) ?? '';
   const now = new Date().toISOString();
@@ -61,14 +62,14 @@ export async function dispatchInspector(deps: InspectorDeps, ownerGhii: string, 
     title: `Inspect workflow "${run.workflowId}" — step "${stepId}" ${reason}`,
     description: [
       `A workflow step failed (${reason}).`,
-      `Read the full run record at owner memory key "${rk}" — it holds defSnapshot, every step's`,
+      `Read the full run record with GET ${runPath} (MCP tool aimeat_workflow_run_get, id "${run.workflowId}",`,
+      `run_id "${run.runId}"; it needs workflow:read). It holds defSnapshot, every step's`,
       `state (green / input-red / output-red / timed-out / skipped), and per-leaf expected-vs-observed.`,
       `Failing step: "${stepId}" (agent: ${Array.isArray(failingAgents) ? failingAgents.join(', ') : failingAgents}).`,
       `Observed: ${JSON.stringify(failing?.outputObserved ?? failing?.inputObserved ?? {}).slice(0, 1000)}.`,
       `Diagnose, auto-run any safe deterministic repairs, and report recommendations.`,
     ].join(' '),
     scope, rules: [], verification: { userExpects: '', technicalChecks: [] },
-    resources: { memoryKeys: [rk] },
     todos: [], status: 'active', createdAt: now, updatedAt: now, lastEventAt: now,
   };
   await deps.storage.createAgentTask(record);

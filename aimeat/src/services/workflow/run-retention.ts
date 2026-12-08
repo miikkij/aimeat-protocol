@@ -2,9 +2,9 @@
  * @file src/services/workflow/run-retention.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description How long a workflow's runs are kept. A run record is one memory key that holds the
- *   whole run, and nothing removed one before this file: a workflow run every day added 365 keys a
- *   year against the default limit of 1000 keys an account. A workflow now keeps its newest runs
+ * @description How long a workflow's runs are kept. A run record holds the whole run, and nothing
+ *   removed one before this file: a workflow run every day added 365 records a year (memory keys
+ *   against the default limit of 1000 keys an account, until runs got their own table on 2026-12-08). A workflow now keeps its newest runs
  *   whole, its failed runs for a while longer (they are what a person comes back to), and one
  *   SUMMARY LINE for each run that went: the day, the result, the duration, the cost and the step
  *   counts, in one record a workflow (`workflows.runsummary.<id>`). A check (signals-only) is not a
@@ -22,12 +22,15 @@
  * @usage  void foldRuns(storage, ownerGhii, run.workflowId, { auto: true });   // engine, when a run ends
  *         const r = await foldRuns(storage, ownerGhii, id, { auto: false });    // the owner's own request
  * @version-history
+ *   v1.1.0 — 2026-12-08 — The runs are read and removed through run-store.ts: a run is a row of the run
+ *     table (or a memory key not moved yet), and a run that goes takes its run log with it.
  *   v1.0.0 — 2026-12-05 — Initial (decision "Team workflows: six design choices", choice 5).
  */
 import type { Storage } from '../../storage/interface.js';
 import type { WorkflowRun } from '../../models/workflow-schemas.js';
 import { updateRecord } from '../record-cas.js';
 import { spentUsd } from './run-cost.js';
+import { listStoredRuns, deleteRun } from './run-store.js';
 
 export interface RetentionPolicy {
   /** The newest runs kept whole, whatever their result. */
@@ -146,8 +149,7 @@ export async function foldRuns(
 ): Promise<FoldResult> {
   const policy = opts.policy ?? RETENTION;
   const now = opts.now ?? new Date().toISOString();
-  const recs = await storage.listMemory(ownerGhii, { prefix: `workflows.run.${workflowId}.` });
-  const plan = planRetention(recs.map(r => r.value as WorkflowRun), now, policy);
+  const plan = planRetention(await listStoredRuns(storage, ownerGhii, workflowId, { checks: 'include' }), now, policy);
   const total = plan.fold.length + plan.drop.length;
   if (total === 0) return { folded: 0, dropped: 0, waiting: 0 };
   if (opts.dryRun || (opts.auto && total > policy.autoFoldMax)) return { folded: 0, dropped: 0, waiting: total };
@@ -160,6 +162,7 @@ export async function foldRuns(
       return { v: 1, workflowId, runs, folded: cur.folded + added, updatedAt: now };
     }, { tag: 'workflow-run-summary' });
   }
-  for (const r of [...plan.fold, ...plan.drop]) await storage.deleteMemory(ownerGhii, `workflows.run.${workflowId}.${r.runId}`);
+  // A run goes with its run log (run-store.ts deleteRun: the row and its events, or a memory key not moved yet).
+  for (const r of [...plan.fold, ...plan.drop]) await deleteRun(storage, ownerGhii, workflowId, r.runId);
   return { folded: plan.fold.length, dropped: plan.drop.length, waiting: 0 };
 }

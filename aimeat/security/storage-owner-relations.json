@@ -135,6 +135,20 @@
       "verification": "behavior-tested",
       "decision": "existing-contract"
     },
+    "WorkflowRun.ownerGhii": {
+      "role": "ownership",
+      "current": "eraseOwner calls deleteWorkflowRunsByOwner (step workflow_runs): every run the person holds goes with its run log (WorkflowRunEvent rows, which have no owner column of their own); deleteWorkflow with its runs and the retention fold remove one workflow's runs (services/workflow/run-store.ts).",
+      "reason": "A run is the record of the person's own workflow, with the values its steps observed in their data; it cannot pass to a new registrant of the same name. Until 2026-12-08 it was a memory key under the same GHII and went with ghii_memory.",
+      "evidence": [
+        "src/services/owner/erasure.ts",
+        "src/services/workflow/run-store.ts",
+        "src/storage/providers/postgres-kysely/methods/workflow-runs.ts",
+        "src/storage/providers/sqlite/methods/workflow-runs.ts"
+      ],
+      "test": "test/unit/workflow-run-storage.test.ts",
+      "verification": "behavior-tested",
+      "decision": "existing-contract"
+    },
     "AppPartyData.ownerGhii": {
       "role": "ownership",
       "current": "eraseOwner calls deleteAppPartiesByOwner (step app_parties); a removed person's collections go with their row, and a deleted app's with the app.",

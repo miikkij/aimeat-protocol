@@ -3686,12 +3686,6 @@
       },
       "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: Read-to-update of the answer key, and the reviewed record read only to stamp provenance."
     },
-    "src/services/workflow/engine-resume.ts": {
-      "reads": {
-        "getMemory": 2
-      },
-      "why": "Reviewed 2026-10-21 (secaudit 2026-10, v64), the node's own read: the boot resume moved out of engine.ts unchanged; it reads workflow run records, the engine's internal state machine."
-    },
     "src/services/workflow/engine-steps.ts": {
       "reads": {
         "getMemory": 3,
@@ -3699,12 +3693,6 @@
         "getOwnerScopeMemory": 1
       },
       "why": "Reviewed 2026-09-29 (TARGET-082 V4), checked: Export-out and the data package step pass leave; the other reads are read-to-update and the fresh clear. 2026-10-08: the extension step's input_from read passes the system reader's show() before the value enters the owner's own extension, and the saver needs memory:read for it (step-authority.ts)."
-    },
-    "src/services/workflow/engine.ts": {
-      "reads": {
-        "getMemory": 10
-      },
-      "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: Workflow run records: the internal state machine. 2026-12-05: two more reads of a run record: the run a workspace task belongs to, and the run a waiting step's doer may now start (kick)."
     },
     "src/services/workflow/eval-context.ts": {
       "reads": {
@@ -3727,15 +3715,30 @@
     },
     "src/services/workflow/store.ts": {
       "reads": {
-        "getMemory": 6,
-        "listMemory": 3
+        "getMemory": 5,
+        "listMemory": 1
       },
       "why": "Reviewed 2026-09-29 (TARGET-082 V4), checked: Run observations pass reader.show (withheldFor); definitions are the owner's own configuration. 2026-12-05: one more read of the definition, to save on the version just read."
     },
+    "src/services/workflow/run-store.ts": {
+      "reads": {
+        "getMemory": 3,
+        "listMemory": 2
+      },
+      "why": "Written 2026-12-08 (workflow pipelines plan, L1), the node's own read: the memory key of a workflow run the start step has not moved to the run table yet, read as the engine's own run state, to save it back where it is and to list or remove it. Run observations are served only through store.ts getRun/listRuns, which pass reader.show (withheldFor)."
+    },
+    "src/services/workflow/run-table-move.ts": {
+      "reads": {
+        "getMemory": 2,
+        "listAllMemory": 1,
+        "listAllMemoryMeta": 1,
+        "listMemory": 1
+      },
+      "why": "Written 2026-12-08 (workflow pipelines plan, L1), the node's own read: the start step lists who holds `workflows.run.` keys without their values, reads each holder's run keys to move them into the run table and compares the row it wrote, and reads its own system record of the keys already named on the Security page. At a person's erasure (forgetRunMoveCasesOf) it reads that record and the node's own Security page incidents to take the person's identity out of them. Nothing is answered to anyone; what stays is named to the operator by key and account only."
+    },
     "src/services/workflow/run-retention.ts": {
       "reads": {
-        "getMemory": 1,
-        "listMemory": 1
+        "getMemory": 1
       },
       "why": "Written 2026-12-05, the node's own read: a workflow's run summary (workflows.runsummary.<id>) and its run records, the engine's own state, read to fold old runs into summary lines. Step outputs are not shown here."
     },
@@ -3766,7 +3769,7 @@
     },
     "src/services/workflow/trigger-authority.ts": {
       "reads": {
-        "getMemory": 3
+        "getMemory": 1
       },
       "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: The system open-refusals index and refused-run state."
     },

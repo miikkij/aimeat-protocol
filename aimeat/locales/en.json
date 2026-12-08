@@ -3506,6 +3506,7 @@
           "classification_default_caps": "Limits on who may see classified content",
           "anonymous_principal_records": "What the shared anonymous agent wrote",
           "stray_agent_faces": "Copies of apps' descriptions in visitors' memory",
+          "workflow_run_move_left": "Workflow runs that stayed in memory",
           "erasure_leftover_schedules": "Scheduled tasks that deleted accounts left behind",
           "erased_lock_holders": "Locks that may be a deleted account's",
           "lost_workspaces": "Workspaces that nobody can open after an account was deleted",
@@ -3521,6 +3522,7 @@
           "subdomain_site_origin": "These addresses ({count}) show an app that another person published, and they also work on your own domain: {labels}. They work as before until you choose.",
           "platform_fee_records": "These money fee records ({count}) look like the ones a sale writes, but nothing shows whether a sale or the account itself wrote them. They count in your money fees as before until you choose.",
           "lost_workspaces": "These workspaces ({count}) still hold what their members wrote, but they have lost their settings, so nobody can open them. Nothing was changed.",
+          "workflow_run_move_left": "These memory keys ({count}) stayed in their accounts' memory when the workflow runs moved to a table of their own. Nothing was changed.",
           "workspace_write_role": "These spaces ({count}) let only the workspace's creator and the organism's admins, or only the admins, write in them, but members have written there. They work as before until you choose.",
           "federation_settlement": "{node} sent {count} settlements on {day} ({morsels} morsels in all) that would have passed the daily ceiling of {limit} morsels. Nothing was added. If you trust this server, raise its ceiling on the Federation page.",
           "federated_signin_closed": "Your people can no longer sign in on these peer servers ({count}) with their account here: {nodes}. This server now checks such a sign-in only for a peer you allowed it for, not for every peer whose tier permits it. To allow one again, turn on Allow Federated Login for it on the Federation page."
@@ -3553,6 +3555,7 @@
           "lead": {
             "anonymous_principal_records": "Anyone who held the anonymous sign-in could have written these, because they all act as one shared agent. Check each one. Clear or delete what you do not want, and keep the rest. Nothing changes until you decide, and the incident is resolved with your last decision.",
             "stray_agent_faces": "An app can publish a public description of itself for AI agents. The server shows that description only from the memory of the app's owner. Before 26 November 2026, an app that published it when a person signed in also saved a public copy in the memory of each signed-in visitor. Nothing uses these copies, but anyone can read them: a copy shows that the account opened the app, and it holds what the app wrote into its description. When you choose Delete, the copies go to the bin of each account. The owner's own description stays. Nothing changes until you choose.",
+            "workflow_run_move_left": "Until 8 December 2026, the server kept each workflow run in the memory of the account that ran it. Now the runs have a table of their own, so they no longer fill the account's memory. At start, the server moved every run it could recognise. The memory keys below stayed where they were, for one of these reasons: the content is not a run, it belongs to another run, the key is archived, or another account already has a run with the same identifier. A key that holds a run still works as before. When you choose Delete, the key goes to the bin of its account, and the account can restore it until the bin is emptied. Nothing changes until you choose.",
             "erasure_leftover_schedules": "These scheduled tasks belong to accounts that were deleted before 25 October 2026. Deleting an account then removed the person's own scheduled tasks, but not the ones their agents and apps had made. If someone else registers the same username, or already has, they see these tasks, and the tasks can run in their name. Delete each task that nobody needs. Nothing changes until you choose.",
             "lost_workspaces": "Until 5 December 2026, a workspace's settings were kept in the account of the person who made it. When that account was deleted, the settings went with it, and the workspace stopped opening for everyone. What the members wrote is still stored. Rebuild: the server writes new settings from what the stored documents and records show, and the shared place itself holds them from now on. The workspace's name, its description, the rules of its spaces and the members' roles are lost for good. So after a rebuild, the owners and admins of the shared place open the workspace, rename it and give the roles again. Leave as it is: nothing changes, and the workspace stays closed. A workspace made after the update cannot be lost this way.",
             "workspace_write_role": "A space in a workspace says who may write in it: every member, only the workspace's creator and the organism's admins, or only the organism's admins. Until 21 November 2026 the server kept that rule only in row spaces. Now it keeps it in every space. Members have already written in the spaces below, so these work as before until you choose. Apply the rule: those members can no longer write in the space. Let members write: the space changes so that every member may write in it.",
@@ -3610,7 +3613,8 @@
             "schema_lock": "The lock on {pattern}, held by {holder} since {setAt}. The account {account} was registered on {registered}.",
             "lost_workspace": "The workspace {ws} in {organism}: {records} stored items, in the spaces {spaces}",
             "space_write_role": "The space {space} in the workspace {workspace} of {organism}. Only its creator or admins may write in it. These members have written there: {writers}.",
-            "agent_face_copies": "Copies of the description of {app} in the memory of accounts that do not own the app: {copies}"
+            "agent_face_copies": "Copies of the description of {app} in the memory of accounts that do not own the app: {copies}",
+            "workflow_run_record": "The memory key {key} of {owner}"
           }
         },
         "source": {

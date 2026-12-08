@@ -12,6 +12,8 @@
  *   node --import tsx test/run-e2e-ci.ts --guards --production-settings   (the guard tier's lane)
  *   node --import tsx test/run-e2e-ci.ts --purpose --production-settings  (the purpose tier, same lane)
  * @version-history
+ *   2026-12-08 -- e2e-workflow-run-table.ts joins the list (not the guard tier): workflow runs in their own table,
+ *     a restart, the move of the memory-held runs at start and its Security page incident. Its own node on 28521.
  *   2026-12-08 -- e2e-app-publish-game-content.ts joins the list (not the guard tier): the inline
  *     content and bare-engine publish warnings, and the signed-out read of a public asset manifest.
  *   2026-12-06 -- e2e-nextgen-route-refusals.ts joins the list (not the guard tier): the refusal of each
@@ -2259,6 +2261,10 @@ const ALL_SUITES = [
     'test/e2e-workflows-team.ts',
     // The workflow tools over the node MCP answer as their REST routes do; a read-only agent changes nothing.
     'test/e2e-workflows-mcp-tools.ts',
+    // Owns its node on 28521 and boots one database three times: a run is a row of the run table and
+    // survives a restart, a run an older node kept in memory moves at start, and a key that is no run
+    // is one Security page incident (workflow pipelines plan, L1).
+    'test/e2e-workflow-run-table.ts',
     // An organism's groups follow the groups an identity provider's directory pushes over SCIM, in three modes.
     'test/e2e-organism-directory-groups.ts',
     // The sandbox demos (pnpm sandbox --demo) run against this node twice: what each promises, and nothing added the second time.

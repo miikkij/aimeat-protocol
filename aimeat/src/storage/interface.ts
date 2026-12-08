@@ -13,6 +13,8 @@
  *   - Storage interface: the full CRUD surface aggregated from the per-domain repositories
  *
  * @version-history
+ *   2026-12-08 — WorkflowRunRepository: workflow runs and their run log, in their own tables
+ *     (types/workflow-runs.ts).
  *   2026-12-05 — MemoryHolderRepository: giving memory rows to another holder, for workspace content
  *     that stays when its writer's account is erased or the writer leaves.
  *   2026-12-05 — QuoteRepository: sales quotes, in their own table (models/quote-schemas.ts).
@@ -98,6 +100,7 @@ export * from './types/usage.js';
 export * from './types/account-events.js';
 export * from './types/workspace-rows.js';
 export * from './types/sso.js';
+export * from './types/workflow-runs.js';
 export * from './types/held-names.js';
 export * from './types/value.js';
 
@@ -189,6 +192,7 @@ import type { AppPartyRepository } from './repositories/app-party.repository.js'
 import type { AppDomainRepository } from './repositories/app-domain.repository.js';
 import type { PackageDistributionRepository } from './repositories/package-distribution.repository.js';
 import type { QuoteRepository } from './repositories/quote.repository.js';
+import type { WorkflowRunRepository } from './repositories/workflow-run.repository.js';
 
 export interface Storage extends
   OwnerRepository, AgentRepository, MemoryRepository, MemoryTallyRepository, MemoryShapeRepository, MemoryHolderRepository, ValueRepository,
@@ -242,6 +246,7 @@ export interface Storage extends
   AppDomainRepository,
   PackageDistributionRepository,
   QuoteRepository,
+  WorkflowRunRepository,
   StatsRepository {
   /**
    * Run `fn` inside ONE database transaction: every storage call made underneath it commits together

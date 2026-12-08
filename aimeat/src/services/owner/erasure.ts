@@ -23,6 +23,9 @@
  * @structure eraseOwner(storage, nodeId, name, config) → { agentsDeleted, deletionLog }
  * @usage const { deletionLog } = await eraseOwner(storage, config.nodeId, name, config);
  * @version-history
+ *   2026-12-08 — Step workflow_runs: the person's workflow runs and their run logs, rows of the run table
+ *     since the runs left memory (storage/types/workflow-runs.ts); their identity leaves the run move's
+ *     record of named keys and its Security page incident (run-table-move.ts forgetRunMoveCasesOf).
  *   2026-12-05 — What the person wrote into shared places stays (step 1b, services/workspace/
  *     place-held.ts): the rows they hold in an organism's key space move to the organism's own
  *     namespace before any delete, with the pseudonym in place of their name. The erasure deleted a
@@ -218,6 +221,7 @@ import { forgetPerson } from '../operator-services/ledger.js';
 import { announceOperatorServices } from '../operator-services/events.js';
 import { forgetAccountInGroups } from '../organism/groups-erasure.js';
 import { departingIdentities, movePlaceContent, scrubPlaceWriter } from '../workspace/place-held.js';
+import { forgetRunMoveCasesOf } from '../workflow/run-table-move.js';
 
 export interface OwnerErasureResult {
   agentsDeleted: number;
@@ -613,6 +617,16 @@ export async function eraseOwner(storage: Storage, nodeId: string, name: string,
     await step('app_parties', async () => {
       const n = await storage.deleteAppPartiesByOwner(ghii);
       return n ? `app_parties:${n}` : null;
+    }, deletionLog, storage);
+
+    // The person's workflow runs and their run logs: rows keyed by the GHII that holds them (storage
+    // WorkflowRun, WorkflowRunEvent). A run not moved from memory yet went with ghii_memory.
+    await step('workflow_runs', async () => {
+      const n = await storage.deleteWorkflowRunsByOwner(ghii);
+      // The run move's record of named keys and its Security page incident name the person by their
+      // GHII: their lines go, their entries take the erasure's pseudonym and the open ones close.
+      const cases = await forgetRunMoveCasesOf(storage, nodeId, ghii, logPseudonym);
+      return n || cases ? `workflow_runs:${n}${cases ? `,run_move_cases:${cases}` : ''}` : null;
     }, deletionLog, storage);
 
     // The addresses of the person's apps (storage AppDomain, services/app-domains/). Each app's own

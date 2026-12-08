@@ -15,6 +15,7 @@
  *   held by `pnpm check:storage-file-parity`.
  * @usage new SqliteStorage(dbPath) — dbPath may be ':memory:' or a file path.
  * @version-history
+ *   2026-12-08 — workflowRunMethods bound (workflow_runs, workflow_run_events; schema-workflow-runs.ts).
  *   2026-12-05 — memoryHolderMethods bound (reassignMemoryOwner; no new table).
  *   2026-12-05 — quoteMethods bound (finance_quotes; schema-quotes.ts).
  *   2026-12-04 — packageDistributionMethods bound (package_distribution_*; schema-package-distribution.ts).
@@ -116,6 +117,7 @@ import { appPartyMethods } from './methods/app-parties.js';
 import { appDomainMethods } from './methods/app-domains.js';
 import { packageDistributionMethods } from './methods/package-distribution.js';
 import { quoteMethods } from './methods/quotes.js';
+import { workflowRunMethods } from './methods/workflow-runs.js';
 import { identityMethods } from './methods/identity.js';
 import { identityExtraMethods } from './methods/identity-extras.js';
 import { knowledgeMethods } from './methods/knowledge.js';
@@ -340,6 +342,7 @@ Object.assign(
   appDomainMethods,
   packageDistributionMethods,
   quoteMethods,
+  workflowRunMethods,
   identityMethods,
   identityExtraMethods,
   knowledgeMethods,

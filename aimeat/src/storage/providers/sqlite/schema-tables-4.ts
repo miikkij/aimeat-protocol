@@ -6,6 +6,8 @@
  *   domain and the outbound door). Split from schema-tables-3.ts at the max-file-lines
  *   boundary; idempotent (IF NOT EXISTS), applied after part 3.
  * @version-history
+ *   2026-12-08 — Ends with applyWorkflowRunSchema: workflow_runs and workflow_run_events (workflow runs and
+ *     their run log). Mirrors Postgres 0152.
  *   2026-12-05 — Ends with applyQuoteSchema: finance_quotes (sales quotes). Mirrors Postgres 0147.
  *   2026-12-04 — Ends with applyPackageDistributionSchema: AIMEAT groups on a package repository. Mirrors Postgres 0143.
  *   2026-12-01 — Ends with applyAppDomainSchema: app_domains (an app's own domains). Mirrors Postgres 0140.
@@ -62,6 +64,7 @@ import { applyAppPartySchema } from './schema-app-parties.js';
 import { applyValueSchema } from './schema-value.js';
 import { applyAppDomainSchema } from './schema-app-domains.js';
 import { applyPackageDistributionSchema } from './schema-package-distribution.js';
+import { applyWorkflowRunSchema } from './schema-workflow-runs.js';
 import { applyQuoteSchema } from './schema-quotes.js';
 import { applyHelpSchema } from './schema-help.js';
 
@@ -836,4 +839,6 @@ export function applySchemaTables4(db: Database.Database): void {
   applyPackageDistributionSchema(db);
   // Sales quotes (Postgres 0147).
   applyQuoteSchema(db);
+  // Workflow runs and their run log (Postgres 0152).
+  applyWorkflowRunSchema(db);
 }

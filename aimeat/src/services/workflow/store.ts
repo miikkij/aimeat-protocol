@@ -5,8 +5,8 @@
  * @description Workflow persistence + save-time validation + offer resolution + blueprint, all over
  *   the owner's existing memory (NO new SQLite/Mongo tables — Agent Workflows reuses the flexible
  *   memory system). Definitions live in the owner GHII namespace so the owner AND all their agents
- *   see them: `workflows.def.<id>`; runs (written by the engine, Phase 4) live at
- *   `workflows.run.<id>.<runId>`. A workflow is only saveable when its graph is a DAG and every
+ *   see them: `workflows.def.<id>`; runs (written by the engine, Phase 4) are rows of the run table
+ *   since 2026-12-08, read and written through run-store.ts (before it, `workflows.run.<id>.<runId>`). A workflow is only saveable when its graph is a DAG and every
  *   step's agent/offer publishes its signals (an agent is "workflow-compatible" exactly then). The
  *   blueprint is DERIVED from those offers along step order, not hand-authored. See
  *   docs/plans/2026-06-13-agent-workflows-node-plan.md §3,§5,§8.
@@ -19,6 +19,8 @@
  *   - buildBlueprint — derived structural graph (nodes + edges + keys touched)
  * @usage import { saveWorkflow, getWorkflow, buildBlueprint } from '../workflow/store.js';
  * @version-history
+ *   2026-12-08 — getRun, listRuns and deleteWorkflow's runs go through run-store.ts: a run is a row of the
+ *     run table, or a memory key the start step has not moved yet. runKey and runKeyPrefix are run-store's.
  *   2026-12-05 — validateWorkflow refuses a group the organism does not hold and a named owner who is no
  *     active member reading the workspace (team-groups.ts); saveWorkflow keeps that owner on the definition.
  *   2026-12-05 — Workspace workflows: validateWorkflow takes the workspace and applies the team rules
@@ -102,6 +104,7 @@ import type { ContentReader } from '../classification/reader.js';
 import { memoryTarget } from '../classification/labels.js';
 import { scheduleIntervalRefusal } from '../schedule/load-limits.js';
 import { deleteRunSummary } from './run-retention.js';
+import { readRun, listStoredRuns, deleteRunsOf } from './run-store.js';
 import { DEF_VERSIONS_KEEP } from './def-versions.js';
 import { logger } from '../../utils/logger.js';
 import { teamStepErrors, teamKeyErrors, personalStepErrors, type TeamWhere } from './team-rules.js';
@@ -114,8 +117,8 @@ import {
 
 // ── memory keys ────────────────────────────────────────────────────────────────
 export const defKey = (id: string): string => `workflows.def.${id}`;
-export const runKeyPrefix = (id: string): string => `workflows.run.${id}.`;
-export const runKey = (id: string, runId: string): string => `workflows.run.${id}.${runId}`;
+// A run's memory key, which a run not yet moved to the run table still has (run-store.ts).
+export { runKeyPrefix, runKey } from './run-store.js';
 export const DEF_LIST_PREFIX = 'workflows.def.';
 
 /** Vars the engine always provides to key templates (no declaration needed). See resolveVars. */
@@ -746,8 +749,8 @@ export async function deleteWorkflow(storage: Storage, ownerGhii: string, id: st
   if (!existing) return false;
   await storage.deleteMemory(ownerGhii, defKey(id));
   if (opts?.withRuns) {
-    const runs = await storage.listMemory(ownerGhii, { prefix: runKeyPrefix(id) });
-    for (const r of runs) await storage.deleteMemory(ownerGhii, r.key);
+    // The runs, wherever each is: the run table, or a memory key not moved yet (run-store.ts).
+    await deleteRunsOf(storage, ownerGhii, id);
     // The summary lines of the runs folded earlier are the same history and go with it.
     await deleteRunSummary(storage, ownerGhii, id);
   }
@@ -767,10 +770,9 @@ export async function listRuns(
   storage: Storage, ownerGhii: string, id: string,
   opts: { checks?: 'exclude' | 'include' | 'only'; reader?: ContentReader; asOwner?: boolean } = {},
 ): Promise<WorkflowRun[]> {
-  const recs = await storage.listMemory(ownerGhii, { prefix: runKeyPrefix(id) });
   const checks = opts.checks ?? 'exclude';
   // As a door may serve it: an observation of a credential record is redacted (run-redaction.ts).
-  const runs = recs.map(r => servedRun(r.value as WorkflowRun, opts.asOwner))
+  const runs = (await listStoredRuns(storage, ownerGhii, id, { checks })).map(r => servedRun(r, opts.asOwner))
     .filter(r => checks === 'include' || (checks === 'only') === isCheckRun(r))
     .sort((a, b) => (b.startedAt ?? '').localeCompare(a.startedAt ?? ''));
   return opts.reader ? withheldFor(opts.reader, ownerGhii, runs) : runs;
@@ -785,8 +787,8 @@ export async function getRun(
   storage: Storage, ownerGhii: string, id: string, runId: string,
   reader?: ContentReader, opts: { asOwner?: boolean } = {},
 ): Promise<WorkflowRun | null> {
-  const rec = await storage.getMemory(ownerGhii, runKey(id, runId));
-  const run = rec ? servedRun(rec.value as WorkflowRun, opts.asOwner) : null;
+  const stored = await readRun(storage, ownerGhii, id, runId);
+  const run = stored ? servedRun(stored, opts.asOwner) : null;
   return run && reader ? (await withheldFor(reader, ownerGhii, [run]))[0]! : run;
 }
 

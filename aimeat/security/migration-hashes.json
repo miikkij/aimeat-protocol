@@ -152,6 +152,7 @@
     "0148_company_verification.sql": "056962218de26500229c7769514bec314b22a0f51a4f11ac5a9888d9afb160b4",
     "0149_usage_event_region.sql": "d9aa013b981b70aaed0b198cb01d9a879e30464f203bfb439745afbc849a8532",
     "0150_sso_mcp_access.sql": "ad1174b507a525aec30d4a51d412b08b84214b82ef57bed1c285e1cca17ce4c9",
-    "0151_memory_organism_tags.sql": "f2bc474b728fd4aea890cabe1083977fc220eb28bbb7ce600c1c6e6346c258b9"
+    "0151_memory_organism_tags.sql": "f2bc474b728fd4aea890cabe1083977fc220eb28bbb7ce600c1c6e6346c258b9",
+    "0152_workflow_runs.sql": "2a70adcb6ad7431dff39ca66fd0de321d62c39dd5328dc33e5e46e114df4f00d"
   }
 }

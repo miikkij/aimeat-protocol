@@ -21,6 +21,8 @@
  * @structure runOnceOnlyKeepSteps(storage, config)
  * @usage await runOnceOnlyKeepSteps(storage, config);   // server-bootstrap/service-init.ts
  * @version-history
+ *   2026-12-08 -- moveRunsToTable, after the app parties move, on every start: the workflow runs held as
+ *     memory keys move to the run table on evidence, and what stays is named once on the Security page.
  *   2026-12-06 -- reportLostWorkspacesOnce runs in the background once the node listens
  *     (server-bootstrap/after-listen.ts): it reads every workspace's rows and held the boot.
  *   2026-12-05 -- reportLostWorkspacesOnce, after the leftover schedules: the workspaces older account
@@ -144,6 +146,7 @@ import { reportLostWorkspacesOnce } from '../services/workspace/lost-workspaces.
 import { moveErasedLockHoldersOnce } from '../services/csm/erased-lock-holders.js';
 import { moveCsmLockHoldersOnce } from '../services/csm/csm-lock-holders.js';
 import { moveAppPartiesToTablesOnce } from '../services/app-parties/move-to-tables.js';
+import { moveRunsToTable } from '../services/workflow/run-table-move.js';
 import { settleUnknownCapabilityVisibilityOnce } from '../services/capabilities/visibility-words.js';
 import { markPlatformFeeWritersOnce } from '../commerce/platform-fee-writers.js';
 import { askUncertainAccountantGrantsOnce } from '../services/finance/accountant-grant-ask.js';
@@ -303,6 +306,13 @@ export async function runOnceOnlyKeepSteps(storage: Storage, config: AimeatConfi
   // before the move would find nobody registered.
   await moveAppPartiesToTablesOnce(storage, config)
     .catch(err => logger.error('Failed to move the people registered to apps to their tables; the next boot tries again', { error: String(err) }));
+  // The workflow runs still held as memory keys move to the run table, on every start; what cannot move
+  // on evidence stays and is named on the Security page once (services/workflow/run-table-move.ts).
+  // Awaited, so this process's engine resumes (background-jobs.ts) only after the move. Another node
+  // process on the same database may still save a run meanwhile: run-store.ts writes on the version it
+  // read, so such a save lands on the moved row and never brings a binned key back.
+  await moveRunsToTable(storage, config)
+    .catch(err => logger.error('Failed to move the workflow runs to their table; the next boot tries again', { error: String(err) }));
   // The capabilities stored with a visibility word the node does not know are set to private, which
   // changes no reach, and each owner is told (services/capabilities/visibility-words.ts).
   await settleUnknownCapabilityVisibilityOnce(storage, config)

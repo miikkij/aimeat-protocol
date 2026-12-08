@@ -3551,6 +3551,7 @@
           "classification_default_caps": "Rajat sille, ketkä luokitellun sisällön näkevät",
           "anonymous_principal_records": "Mitä jaettu anonyymi agentti kirjoitti",
           "stray_agent_faces": "Kopiot sovellusten kuvauksista kävijöiden muistissa",
+          "workflow_run_move_left": "Työnkulkujen ajot, jotka jäivät muistiin",
           "erasure_leftover_schedules": "Poistetuilta tileiltä jääneet ajastukset",
           "erased_lock_holders": "Lukitukset, jotka voivat olla poistetun tilin",
           "lost_workspaces": "Työtilat, joita kukaan ei saa auki tilin poistamisen jälkeen",
@@ -3566,6 +3567,7 @@
           "subdomain_site_origin": "Nämä osoitteet ({count}) näyttävät sovellusta, jonka toinen henkilö julkaisi, ja ne toimivat myös omassa verkkotunnuksessasi: {labels}. Ne toimivat kuten ennenkin, kunnes valitset.",
           "platform_fee_records": "Nämä rahamaksujen tietueet ({count}) näyttävät samalta kuin ne, jotka kauppa kirjoittaa, mutta mikään ei kerro, kirjoittiko ne kauppa vai tili itse. Ne lasketaan rahamaksuihisi kuten ennenkin, kunnes valitset.",
           "lost_workspaces": "Näissä työtiloissa ({count}) on yhä tallessa se, mitä jäsenet ovat kirjoittaneet. Työtilojen asetukset ovat kuitenkin kadonneet, joten kukaan ei saa työtiloja auki. Mitään ei ole muutettu.",
+          "workflow_run_move_left": "Nämä muistiavaimet ({count}) jäivät tiliensä muistiin, kun työnkulkujen ajot siirtyivät omaan tauluunsa. Mitään ei ole muutettu.",
           "workspace_write_role": "Näihin tiloihin ({count}) saavat kirjoittaa vain työtilan luoja ja organismin ylläpitäjät tai pelkät ylläpitäjät, mutta jäsenet ovat kirjoittaneet niihin. Tilat toimivat kuten ennen, kunnes valitset.",
           "federation_settlement": "{node} lähetti {day} selvityksiä, jotka olisivat ylittäneet päivärajan ({limit} murusta). Selvityksiä oli {count}, ja niissä oli yhteensä {morsels} murusta. Mitään ei lisätty. Jos luotat tähän palvelimeen, nosta sen rajaa Federaatio-sivulla.",
           "federated_signin_closed": "Ihmisesi eivät enää voi kirjautua näille vertaispalvelimille ({count}) täkäläisellä tilillään: {nodes}. Tämä palvelin tarkistaa nyt kirjautumisen vain vertaiselle, jolle olet sen sallinut. Pelkkä vertaisen taso ei enää riitä. Jos haluat sallia sen jollekin uudelleen, laita sille päälle Salli federaatiokirjautuminen Federaatio-sivulla."
@@ -3598,6 +3600,7 @@
           "lead": {
             "anonymous_principal_records": "Kuka tahansa anonyymisti kirjautunut on voinut kirjoittaa nämä, koska he kaikki toimivat yhtenä jaettuna agenttina. Tarkista jokainen. Tyhjennä tai poista se, mitä et halua, ja pidä loput. Mikään ei muutu ennen kuin päätät, ja tapahtuma on hoidettu, kun teet viimeisen päätöksen.",
             "stray_agent_faces": "Sovellus voi julkaista itsestään julkisen kuvauksen tekoälyagenteille. Palvelin näyttää kuvauksen vain sovelluksen omistajan muistista. Ennen 26.11.2026 sovellus, joka julkaisi kuvauksen ihmisen kirjautuessa, tallensi siitä myös julkisen kopion jokaisen kirjautuneen kävijän muistiin. Mikään ei käytä näitä kopioita, mutta kuka tahansa voi lukea ne. Kopio kertoo, että tili avasi sovelluksen, ja siinä on se, mitä sovellus kirjoitti kuvaukseensa. Kun valitset Poista, kopiot siirtyvät kunkin tilin roskakoriin. Omistajan oma kuvaus säilyy. Mikään ei muutu, ennen kuin valitset.",
+            "workflow_run_move_left": "Palvelin säilytti 8.12.2026 asti jokaisen työnkulun ajon sen tilin muistissa, joka ajoi työnkulun. Nyt ajoilla on oma taulu, joten ne eivät enää täytä tilin muistia. Käynnistyessään palvelin siirsi jokaisen ajon, jonka se tunnisti. Alla olevat muistiavaimet jäivät paikalleen. Syy on jokin näistä: sisältö ei ole ajo, sisältö kuuluu toiseen ajoon, avain on arkistoitu tai toisella tilillä on jo ajo samalla tunnisteella. Jos avaimessa on ajo, se toimii kuten ennenkin. Kun valitset Poista, avain siirtyy tilinsä roskakoriin, ja tili voi palauttaa sen, kunnes roskakori tyhjennetään. Mikään ei muutu, ennen kuin valitset.",
             "erasure_leftover_schedules": "Nämä ajastukset kuuluvat tileille, jotka poistettiin ennen 25.10.2026. Siihen aikaan tilin poistaminen vei vain henkilön omat ajastukset, ei hänen agenttiensa ja sovellustensa tekemiä. Jos joku muu rekisteröi saman käyttäjänimen tai on jo rekisteröinyt sen, hän näkee nämä ajastukset, ja ne voivat käynnistyä hänen nimissään. Poista jokainen ajastus, jota kukaan ei tarvitse. Mikään ei muutu, ennen kuin valitset.",
             "lost_workspaces": "5.12.2026 asti työtilan asetukset olivat työtilan tekijän tilillä. Kun tili poistettiin, asetukset poistuivat sen mukana, eikä työtila enää auennut kenellekään. Jäsenten kirjoittama sisältö on yhä tallessa. Rakenna uudelleen: palvelin kirjoittaa uudet asetukset sen perusteella, mitä tallessa olevat dokumentit ja tietueet näyttävät, ja tästä lähtien asetukset ovat yhteisen paikan omia. Työtilan nimi, kuvaus, tilojen säännöt ja jäsenten roolit ovat kadonneet pysyvästi. Siksi uudelleenrakentamisen jälkeen yhteisen paikan omistajat ja ylläpitäjät avaavat työtilan, nimeävät sen ja antavat roolit uudelleen. Jätä ennalleen: mikään ei muutu, ja työtila pysyy kiinni. Päivityksen jälkeen tehtyä työtilaa ei voi menettää näin.",
             "workspace_write_role": "Työtilan tila kertoo, kuka saa kirjoittaa siihen: jokainen jäsen, vain työtilan luoja ja organismin ylläpitäjät tai vain organismin ylläpitäjät. Ennen 21.11.2026 palvelin noudatti tätä sääntöä vain rivitiloissa. Nyt se noudattaa sitä kaikissa tiloissa. Jäsenet ovat jo kirjoittaneet alla oleviin tiloihin, joten tilat toimivat kuten ennen, kunnes valitset. Ota sääntö käyttöön: nämä jäsenet eivät enää voi kirjoittaa tilaan. Anna jäsenten kirjoittaa: tila muuttuu niin, että jokainen jäsen saa kirjoittaa siihen.",
@@ -3655,7 +3658,8 @@
             "schema_lock": "Avaimen {pattern} lukitus. Haltija {holder}, voimassa {setAt} alkaen. Tili {account} rekisteröitiin {registered}.",
             "lost_workspace": "Työtila {ws} paikassa {organism}: tallessa {records} kohdetta, tiloissa {spaces}",
             "space_write_role": "Tila {space} työtilassa {workspace}, organismi {organism}. Siihen saavat kirjoittaa vain luoja tai ylläpitäjät. Nämä jäsenet ovat kirjoittaneet siihen: {writers}.",
-            "agent_face_copies": "Kopiot sovelluksen {app} kuvauksesta niiden tilien muistissa, jotka eivät omista sovellusta: {copies}"
+            "agent_face_copies": "Kopiot sovelluksen {app} kuvauksesta niiden tilien muistissa, jotka eivät omista sovellusta: {copies}",
+            "workflow_run_record": "Tilin {owner} muistiavain {key}"
           }
         },
         "source": {

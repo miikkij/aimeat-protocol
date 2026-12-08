@@ -588,6 +588,45 @@ export interface AppPartyData {
   updatedAt: string;
 }
 
+/** One workflow run (migration 0152). `value` is the whole run record as JSON text. */
+export interface WorkflowRun {
+  runId: string;
+  ownerGhii: string;
+  workflowId: string;
+  defVersion: number | null;
+  organismId: string | null;
+  ws: string | null;
+  parentRunId: string | null;
+  parentStep: string | null;
+  mode: string;
+  status: string;
+  startedAt: string;
+  endedAt: string | null;
+  version: Generated<number>;
+  value: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** One line of a workflow run's log (migration 0152). `detail` is JSON text. Append-only. */
+export interface WorkflowRunEvent {
+  runId: string;
+  seq: number;
+  at: string;
+  kind: string;
+  stepId: string | null;
+  round: number | null;
+  actor: string | null;
+  onBehalfOf: string | null;
+  model: string | null;
+  provider: string | null;
+  provenanceId: string | null;
+  outputHash: string | null;
+  prevHash: string | null;
+  hash: string | null;
+  detail: string | null;
+}
+
 /** One domain name attached to one app (migration 0140). `record` is the whole domain record as JSON text. */
 export interface AppDomain {
   domain: string;
@@ -2900,4 +2939,6 @@ export interface DB {
   VerificationNonce: VerificationNonce;
   WebhookDeliveryLog: WebhookDeliveryLog;
   Work: Work;
+  WorkflowRun: WorkflowRun;
+  WorkflowRunEvent: WorkflowRunEvent;
 }

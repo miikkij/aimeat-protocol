@@ -8,6 +8,8 @@
  * @structure ResumeDeps · resumeRuns(deps)
  * @usage await resumeRuns({ storage, nodeId, readActiveRuns, withLock, persist, onTaskTerminal });
  * @version-history
+ *   v1.2.0 -- 2026-12-08 -- A run is read through run-store.ts readRun (the run table, or a memory key not
+ *     moved yet).
  *   v1.1.0 -- 2026-11-04 -- The open model calls are cleared only when no other node process runs
  *     (ResumeDeps.othersAlive): a starting process cleared the live calls of the other one (codebase
  *     analysis 2026-11-03, item HA 2.6).
@@ -16,7 +18,7 @@
 import type { Storage, AgentTaskRecord } from '../../storage/interface.js';
 import { isTerminalTaskStatus } from '../../storage/interface.js';
 import { logger } from '../../utils/logger.js';
-import { runKey } from './store.js';
+import { readRun } from './run-store.js';
 import { clearOpenCalls } from './run-cost.js';
 import type { WorkflowRun } from '../../models/workflow-schemas.js';
 
@@ -46,12 +48,11 @@ export async function resumeRuns(deps: ResumeDeps): Promise<void> {
   for (const a of active) {
     try {
       if (clearCalls) await deps.withLock(a.runId, async () => {
-        const held = (await deps.storage.getMemory(a.ownerGhii, runKey(a.workflowId, a.runId)))?.value as WorkflowRun | undefined;
+        const held = await readRun(deps.storage, a.ownerGhii, a.workflowId, a.runId);
         if (held && clearOpenCalls(held)) await deps.persist(a.ownerGhii, held);
       });
-      const rec = await deps.storage.getMemory(a.ownerGhii, runKey(a.workflowId, a.runId));
-      if (!rec) continue;
-      const run = rec.value as WorkflowRun;
+      const run = await readRun(deps.storage, a.ownerGhii, a.workflowId, a.runId);
+      if (!run) continue;
       for (const [, rs] of Object.entries(run.steps)) {
         if (rs.state !== 'dispatched') continue;
         for (const tid of rs.taskIds ?? []) {

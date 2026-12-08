@@ -23,6 +23,8 @@
  * @usage
  *   for await (const [key, value] of ownerExportSections(deps, { name, owner, reader, memories: true, provenance: true })) …
  * @version-history
+ *   v1.1.0 — 2026-12-08 — ownerMemoryPages ends with the account's workflow runs from the run table, in the
+ *     shape of the memory records they were, so the export still carries every run (run-store.ts).
  *   v1.0.0 — 2026-11-26 — Moved from routes/owners/export.ts and made a generator
  *     (wish-owner-data-export-as-a-chosen-parts-background-job).
  */
@@ -39,6 +41,7 @@ import { exportExtraSections, exportAgentMessages } from './export-sections.js';
 import { exportAccountRecords } from './export-records.js';
 import { isValidGHII } from '../../utils/gaii.js';
 import { serviceNamespaceOf } from '../../utils/service-namespace.js';
+import { ownerRunRecords } from '../workflow/run-store.js';
 
 /** A list read in pages: the JSON writer streams it as an array, the ZIP job as NDJSON lines. */
 export class ExportList {
@@ -111,11 +114,32 @@ export async function* memoryPages(
 }
 
 /** The owner's own records, then the records this node's services keep for the account (a key the
- *  account's own namespace holds is shown once, from there). */
+ *  account's own namespace holds is shown once, from there), then the account's workflow runs. */
 export async function* ownerMemoryPages(storage: Storage, reader: ContentReader, ghii: string, organismKey: (key: string) => void) {
   const own = new Set<string>();
   yield* memoryPages(storage, reader, ghii, organismKey, undefined, own);
   if (isValidGHII(ghii)) yield* memoryPages(storage, reader, serviceNamespaceOf(ghii), organismKey, own);
+  yield* runPages(reader, ghii, ownerRunRecords(storage, ghii), own);
+}
+
+/**
+ * The account's workflow runs, as the memory records they were until they moved to the run table on
+ * 2026-12-08 (services/workflow/run-store.ts): the same key, value and times, through the same
+ * presentation of memory values, so the export lists every run where it always did. A run whose memory
+ * key the export gave already is not given twice.
+ */
+async function* runPages(reader: ContentReader, ghii: string, runs: AsyncIterable<MemoryRecord>, seen: Set<string>): AsyncGenerator<ReturnType<typeof memoryView>> {
+  let page: MemoryRecord[] = [];
+  const flush = async function* () {
+    for (const r of await presentMemories(reader, page)) yield memoryView(r);
+    page = [];
+  };
+  for await (const r of runs) {
+    if (r.ownerGaii !== ghii || seen.has(r.key)) continue;
+    page.push(r);
+    if (page.length >= MEMORY_PAGE) yield* flush();
+  }
+  if (page.length) yield* flush();
 }
 
 /** Every AI provenance record of the account, newest first, by keyset pages (no count, no offset). */
