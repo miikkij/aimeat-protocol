@@ -27,6 +27,8 @@
  *   is TEXT on both backends, read and written whole. Times are ISO-8601 strings.
  * @structure WorkflowRunRow · WorkflowRunEventRow · WorkflowRunListOpts · WorkflowRunRepository
  * @version-history
+ *   v1.0.1 — 2026-12-08 — listChildWorkflowRuns takes a limit and an offset; three lists say they are not
+ *     owner-scoped (security review of L1).
  *   v1.0.0 — 2026-12-08 — Initial (workflow pipelines plan, landing L1).
  */
 
@@ -100,9 +102,9 @@ export interface WorkflowRunRepository {
   /** The runs in flight (status running or waiting-step): of one holder, or with no holder the whole node's. */
   // Without ownerGhii this is not owner-scoped: a caller serving its answer checks each run's ownership first.
   listActiveWorkflowRuns(opts?: { ownerGhii?: string; limit?: number }): Promise<WorkflowRunRow[]>;
-  /** The runs a run started as its steps, oldest first. */
+  /** The runs a run started as its steps, oldest first, `limit` (500 by default, at most 5000) from `offset`. */
   // Not owner-scoped: the caller checks that the caller owns the parent run before it asks.
-  listChildWorkflowRuns(parentRunId: string): Promise<WorkflowRunRow[]>;
+  listChildWorkflowRuns(parentRunId: string, opts?: { limit?: number; offset?: number }): Promise<WorkflowRunRow[]>;
   /** Remove one run of this holder and its log, in one transaction. Whether there was one. */
   deleteWorkflowRun(ownerGhii: string, runId: string): Promise<boolean>;
   /** Remove every run this holder has and their logs (account erasure). The number of runs removed. */

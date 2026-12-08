@@ -12,6 +12,7 @@
  * @structure workflowRunMethods · toRun · toEvent · runParams · listLimit · checksWhere
  * @usage Object.assign(SqliteStorage.prototype, workflowRunMethods) in ../index.ts
  * @version-history
+ *   v1.0.1 — 2026-12-08 — listChildWorkflowRuns takes a limit and an offset (check:unbounded-lists).
  *   v1.0.0 — 2026-12-08 — Initial (workflow pipelines plan, landing L1).
  */
 import type Database from 'better-sqlite3';
@@ -133,8 +134,9 @@ export const workflowRunMethods = {
     return rows.map(toRun);
   },
 
-  async listChildWorkflowRuns(this: Db, parentRunId: string): Promise<WorkflowRunRow[]> {
-    const rows = this.db.prepare('SELECT * FROM workflow_runs WHERE parentRunId = ? ORDER BY startedAt, runId').all(parentRunId) as Row[];
+  async listChildWorkflowRuns(this: Db, parentRunId: string, opts: { limit?: number; offset?: number } = {}): Promise<WorkflowRunRow[]> {
+    const rows = this.db.prepare('SELECT * FROM workflow_runs WHERE parentRunId = ? ORDER BY startedAt, runId LIMIT ? OFFSET ?')
+      .all(parentRunId, listLimit(opts.limit), listOffset(opts.offset)) as Row[];
     return rows.map(toRun);
   },
 

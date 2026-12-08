@@ -47,7 +47,7 @@
  * @structure RUN_MOVE_KEY · RUN_MOVE_INCIDENT_TYPE · RunMoveCase · moveRunsOfOwner · moveRunsToTable ·
  *   deleteLeftRunRecord · forgetRunMoveCasesOf
  * @usage await moveRunsToTable(storage, config);   // server-bootstrap/once-only-keep-steps.ts
- *        await forgetRunMoveCasesOf(storage, nodeId, ghii, pseudonym);   // services/owner/erasure.ts
+ *        await forgetRunMoveCasesOf(storage, config, ghii, pseudonym);   // services/owner/erasure.ts
  * @version-history
  *   v1.1.0 — 2026-12-08 — Security review of L1: only a person's keys move or are named (finding 1); ids
  *     and keys are cut to about 100 characters in the incident, and a key counts as named only when its
@@ -60,7 +60,7 @@ import type { WorkflowRun } from '../../models/workflow-schemas.js';
 import { logger } from '../../utils/logger.js';
 import { updateRecord } from '../record-cas.js';
 import {
-  recordSecurityIncident, saveSecurityIncident, securityOwner, SECURITY_INCIDENT_PREFIX,
+  recordSecurityIncident, saveSecurityIncident, securityIncidentsOfType,
   type IncidentEntry, type SecurityIncidentValue,
 } from '../security-incident.js';
 import { emitChange } from '../event-bus.js';
@@ -276,22 +276,20 @@ export async function moveRunsToTable(
  * their identity, an open one is closed (their key went with their memory), and an incident with no
  * open entry left is resolved. Another person's entry stays as it was. Returns the entries changed.
  */
-export async function forgetRunMoveCasesOf(storage: Storage, nodeId: string, ghii: string, pseudonym: string): Promise<number> {
-  const system = `system@${nodeId}`;
+export async function forgetRunMoveCasesOf(storage: Storage, config: AimeatConfig, ghii: string, pseudonym: string): Promise<number> {
+  const system = `system@${config.nodeId}`;
   const prefix = `${ghii}/`;
   const rec = await storage.getMemory(system, RUN_MOVE_KEY);
   if (rec && parseMoveRecord(rec.value).reported.some(r => r.startsWith(prefix))) {
     await updateRecord<MoveRecord>(storage, system, RUN_MOVE_KEY, parseMoveRecord,
       (cur) => ({ ...cur, reported: cur.reported.filter(r => !r.startsWith(prefix)) }), { tag: 'migration' });
   }
-  const owner = securityOwner(nodeId);
-  const { items } = await storage.listAllMemory({ prefix: SECURITY_INCIDENT_PREFIX, ownerPrefix: owner, limit: 1000 });
   const now = new Date().toISOString();
   const swap = (s: string): string => s.split(ghii).join(pseudonym);
   let changed = 0;
-  for (const r of items) {
-    const value = r.value as SecurityIncidentValue | undefined;
-    if (r.ownerGaii !== owner || value?.type !== RUN_MOVE_INCIDENT_TYPE || !JSON.stringify(value).includes(ghii)) continue;
+  for (const r of await securityIncidentsOfType(storage, config, RUN_MOVE_INCIDENT_TYPE)) {
+    const value = r.value as SecurityIncidentValue;
+    if (!JSON.stringify(value).includes(ghii)) continue;
     const entries = (value.entries ?? []).map((e): IncidentEntry => {
       if (e.params?.owner !== ghii) return e;
       changed++;

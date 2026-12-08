@@ -15,6 +15,7 @@
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-workflow-run-table
  *   cd aimeat && pnpm exec node --env-file=.env.test.postgres-kysely --import tsx test/run-e2e-ci.ts --test=e2e-workflow-run-table
  * @version-history
+ *   v1.0.1 — 2026-12-08 — The shared harness (helpers/harness.ts), each refusal held by status and code.
  *   v1.0.0 — 2026-12-08 — Initial (workflow pipelines plan, landing L1).
  */
 import { spawn, type ChildProcess } from 'node:child_process';
@@ -23,6 +24,7 @@ import { nodeEntryArgs } from './helpers/node-entry.js';
 import { ownNodeDb } from './helpers/own-node-db.js';
 import { waitForServer } from './helpers/wait-for-server.js';
 import { registerOwner, type RegisteredOwner } from './helpers/owner-login.js';
+import { assert, expectRefusal, finish, json, test } from './helpers/harness.js';
 import { createStorage } from '../src/storage/storage-factory.js';
 
 const PORT = 28521;
@@ -31,25 +33,18 @@ const STAMP = Date.now().toString(36).slice(-6);
 const NODE_ID = `aimeat-test-001-wrt${STAMP}`;
 const WF = 'gate-flow';
 
-let passed = 0;
-let failed = 0;
-async function test(name: string, fn: () => Promise<void>): Promise<void> {
-    try { await fn(); passed++; console.log(`  ✅ ${name}`); } catch (err) { failed++; console.error(`  ❌ ${name}: ${(err as Error).message}`); }
-}
-function assert(cond: unknown, msg: string): asserts cond { if (!cond) throw new Error(msg); }
 const short = (v: unknown): string => String(JSON.stringify(v)).slice(0, 400);
 
 // Runtime assertions below check the HTTP contract at this untyped JSON boundary.
 type Body = Record<string, any>;
-async function call(method: 'GET' | 'POST' | 'PUT' | 'DELETE', path: string, token?: string, body?: unknown): Promise<{ status: number; body: Body }> {
-    const res = await fetch(BASE + path, {
+/** One request to this suite's own node, through the shared harness's json(). */
+function call(method: 'GET' | 'POST' | 'PUT' | 'DELETE', path: string, token?: string, body?: unknown): Promise<{ status: number; body: Body }> {
+    return json<Body>(BASE + path, {
         method,
-        headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
         ...(body === undefined ? {} : { body: JSON.stringify(body) }),
         signal: AbortSignal.timeout(60_000),
     });
-    const text = await res.text();
-    return { status: res.status, body: (res.headers.get('content-type') ?? '').includes('json') ? JSON.parse(text) as Body : { _raw: text } };
 }
 
 const db = await ownNodeDb(`wrt-${PORT}`);
@@ -150,7 +145,7 @@ try {
         const run = await waitRun(alice.token, runId, d => d.status === 'waiting-step' && d.steps?.gate?.state === 'waiting-human', 'the parked question');
         assert(run.workflowId === WF, `run: ${short(run)}`);
         const mem = await call('GET', `/v1/memory/${runKeyOf(runId)}`, alice.token);
-        assert(mem.status === 404, `the run is a memory key: ${mem.status}`);
+        expectRefusal(mem, 404, 'NOT_FOUND');
     });
 
     await stopNode();
@@ -180,7 +175,7 @@ try {
         const one = await call('GET', `/v1/workflows/${WF}/runs/${legacyId}`, alice.token);
         assert(one.status === 200 && one.body.data.runId === legacyId && one.body.data.status === 'done', `the moved run: ${one.status} ${short(one.body)}`);
         const mem = await call('GET', `/v1/memory/${runKeyOf(legacyId)}`, alice.token);
-        assert(mem.status === 404, `its memory key is still there: ${mem.status}`);
+        expectRefusal(mem, 404, 'NOT_FOUND');
         const list = await call('GET', `/v1/workflows/${WF}/runs`, alice.token);
         assert(list.status === 200, `list ${list.status}`);
         const ids = JSON.stringify(list.body.data);
@@ -190,7 +185,7 @@ try {
     await test('another account reads none of these runs: 404 on each (the route looks in the caller\'s own runs), and no run in its own list', async () => {
         for (const id of [runId, legacyId]) {
             const r = await call('GET', `/v1/workflows/${WF}/runs/${id}`, bob.token);
-            assert(r.status === 404, `bob read alice's run ${id}: ${r.status} ${short(r.body)}`);
+            expectRefusal(r, 404, 'NOT_FOUND');
             assert(!JSON.stringify(r.body).includes('waiting-human') && !JSON.stringify(r.body).includes('"gate"'), `bob was shown the run: ${short(r.body)}`);
         }
         const list = await call('GET', `/v1/workflows/${WF}/runs`, bob.token);
@@ -213,7 +208,7 @@ try {
         assert(!(mine[0].entries as Body[]).some(e => e.where === runKeyOf(legacyId)), 'the moved run was named as left');
         incidentId = mine[0].id; entryId = entry.id;
         const refused = await call('GET', '/v1/admin/security/incidents', bob.token);
-        assert(refused.status === 403, `a member reads the Security page: ${refused.status}`);
+        expectRefusal(refused, 403, 'ACCESS_DENIED');
     });
 
     await stopNode();
@@ -233,17 +228,16 @@ try {
         const decided = await call('POST', `/v1/admin/security/incidents/${incidentId}/resolve`, op.token, { name: entryId, resolution: 'delete' });
         assert(decided.status === 200, `decide ${decided.status}: ${short(decided.body)}`);
         const mem = await call('GET', `/v1/memory/${brokenKey}`, alice.token);
-        assert(mem.status === 404, `the key is still readable: ${mem.status}`);
+        expectRefusal(mem, 404, 'NOT_FOUND');
         const r = await call('GET', '/v1/admin/security/incidents', op.token);
         const after = (r.body.data.incidents as Body[]).find(i => i.id === incidentId);
         assert(after?.status === 'resolved', `incident: ${short(after)}`);
     });
 } catch (err) {
-    failed++;
-    console.error(`  ❌ setup: ${(err as Error).message}\n${log.slice(-3000)}`);
+    // A setup that threw is one failed test, with the node's log tail to say why.
+    await test('setup: the node starts and the accounts register', () => { assert(false, `${(err as Error).message}\n${log.slice(-3000)}`); });
 } finally {
     await stopNode();
 }
 
-console.log(`\n${passed} passed, ${failed} failed, ${passed + failed} total`);
-if (failed > 0) process.exit(1);
+finish();

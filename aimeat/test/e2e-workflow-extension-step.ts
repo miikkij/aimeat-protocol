@@ -20,8 +20,7 @@
  *       is refused at save too — the second because such a step would green on any return at all.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=workflow-extension-step
  * @version-history
- *   2026-12-08 -- Test 13e takes the principal off the stored run through run-store.ts, because a run is a
- *     row of the run table now; the assertions are unchanged.
+ *   2026-12-08 -- Test 13e drops the principal through helpers/run-record.ts (runs are table rows now).
  *   v1.3.0 -- 2026-10-21 -- Test 13e: a run with no recorded principal (started before 2026-10-20) is
  *     not asked again; the owner's run of a workflow its deleted agent saved dispatches as before.
  *   v1.2.0 -- 2026-10-20 -- Tests 13a to 13d (secaudit 2026-10, v64): an agent saves and starts a run
@@ -71,8 +70,7 @@ import * as ed from '@noble/ed25519';
 import { createHash } from 'node:crypto';
 import { createStorage, type StorageProvider } from '../src/storage/storage-factory.js';
 import { pinnedSqlitePath, serverDbUrl } from './helpers/server-db.js';
-import { readStoredRun, saveRun } from '../src/services/workflow/run-store.js';
-import type { WorkflowRun } from '../src/models/workflow-schemas.js';
+import { dropRunFields } from './helpers/run-record.js';
 ed.hashes.sha512 = (m: Uint8Array) => new Uint8Array(createHash('sha512').update(m).digest());
 
 /** An agent of `who` holding exactly `scopes`, signed in with its own key. */
@@ -930,13 +928,8 @@ await test('13e. A run started before runs recorded their principal is not asked
   const sqlitePath = pinnedSqlitePath();
   assert((provider === 'sqlite' && !!sqlitePath) || (provider === 'postgres-kysely' && !!dbUrl), `backend "${provider}" is not reachable from this process`);
   const storage = await createStorage({ provider, sqlitePath, dbUrl });
-  // The run is a row of the run table since 2026-12-08, read and saved through run-store.ts as the node does.
-  const stored = await readStoredRun(storage, owner.gaii, 'held-old-wf', runId);
-  const rec = stored ? { value: stored.run } : null;
+  const rec = await dropRunFields(storage, owner.gaii, 'held-old-wf', runId, ['principal']);
   assert(!!rec, 'the stored run record');
-  const older = { ...rec!.value } as unknown as Record<string, unknown>;
-  delete older.principal;
-  await saveRun(storage, owner.gaii, older as unknown as WorkflowRun);
 
   const del = await json(`/v1/agents/${agent.name}`, { method: 'DELETE', headers: auth(owner.token) });
   assert(del.status === 200, `owner deletes the agent: ${del.status}`);

@@ -2302,8 +2302,7 @@
   "test/e2e-workflow-extension-step.ts": {
    "ownHarness": 1,
    "looseRefusal": 1,
-   "lines": 919,
-   "lintErrors": 1
+   "lines": 918
   },
   "test/e2e-workflow-organism-writes.ts": {
    "ownHarness": 1,

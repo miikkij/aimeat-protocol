@@ -625,7 +625,7 @@ export async function eraseOwner(storage: Storage, nodeId: string, name: string,
       const n = await storage.deleteWorkflowRunsByOwner(ghii);
       // The run move's record of named keys and its Security page incident name the person by their
       // GHII: their lines go, their entries take the erasure's pseudonym and the open ones close.
-      const cases = await forgetRunMoveCasesOf(storage, nodeId, ghii, logPseudonym);
+      const cases = await forgetRunMoveCasesOf(storage, config, ghii, logPseudonym);
       return n || cases ? `workflow_runs:${n}${cases ? `,run_move_cases:${cases}` : ''}` : null;
     }, deletionLog, storage);
 

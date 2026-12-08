@@ -27,6 +27,9 @@
  * @structure DATA_OWNERSHIP_SKILL_ENTRY
  * @usage import { DATA_OWNERSHIP_SKILL_ENTRY } from './builtin-skills.data-ownership.js';
  * @version-history
+ *   v1.3.8 — 2026-12-08 — Section 6: erasure removes the person's workflow runs and their logs, which left
+ *     memory for their own table, and a Security page entry about a run record of theirs takes the
+ *     pseudonym (services/owner/erasure.ts step workflow_runs).
  *   v1.3.7 — 2026-12-06 — Section 6: what a person wrote into a group's workspaces stays with the group at an
  *     erasure and at a departure, the export plan says how much (stays_after_erasure), and they can
  *     delete it first (services/workspace/place-held.ts).
@@ -414,7 +417,7 @@ let knowledge age, and you should offer them, not wait to be asked:
 - **The node.** First the account export (section 1), the apps backup, and an export of each organism
   they want to keep. Then erasure: \`DELETE /v1/owners/{name}\` from their own signed-in session,
   which no MCP tool and no page offers today. **It is immediate and has no window.** It removes the
-  account, every agent, all their memory and files, consents, memberships, the requests they made
+  account, every agent, all their memory and files, their workflow runs with each run's log, consents, memberships, the requests they made
   to join a group or to get access to an app or a page, schedules, connections,
   their own MCP servers and their own sign-ins on servers the node or a group shares, the secret shares
   and requests they made (a secret someone already picked up stays with that person) and their browsers'
@@ -426,7 +429,7 @@ let knowledge age, and you should offer them, not wait to be asked:
   that name it, and its own domains, whose certificates the server deletes. No log of the node names them after the erasure: the lines of the site change log
   about their app deletes and forks name a pseudonym instead of their name, flags on their content
   and their appeals go, a review they made names the pseudonym, and the public activity feed drops
-  the events about their apps. The counts of what their AI made and what happened to it, and of what
+  the events about their apps. A Security page entry about a workflow run record of theirs names the pseudonym and is closed. The counts of what their AI made and what happened to it, and of what
   data of theirs passed through, go too; where an agent of theirs made a record in someone else's
   namespace or a group's workspace, that record's count stays with a pseudonym as its maker. The
   content risk marks of what they wrote into someone else's place (a message, a post, a comment, a

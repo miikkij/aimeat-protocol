@@ -20,9 +20,11 @@
  *   deleted while a name is still open (CONFLICT).
  * @structure recordSecurityIncident(storage, config, input) · listSecurityIncidents · findSecurityIncident ·
  *   resolveSecurityIncident · deleteSecurityIncident · saveSecurityIncident · undecidedNames ·
- *   undecidedCases · undecidedMessage · SECURITY_INCIDENT_PREFIX / QUARANTINE_PREFIX
+ *   undecidedCases · undecidedMessage · securityIncidentsOfType · SECURITY_INCIDENT_PREFIX / QUARANTINE_PREFIX
  * @usage import { recordSecurityIncident } from '../services/security-incident.js';
  * @version-history
+ *   v1.15.0 -- 2026-12-08 -- securityIncidentsOfType: the records of one type, for the erasure step that takes
+ *     a person's identity out of the run move's incident (services/workflow/run-table-move.ts).
  *   v1.14.0 -- 2026-12-05 -- An entry's action can be 'rebuild': a workspace whose manifest was lost
  *     with its creator's account gets a manifest from its records (services/workspace/lost-workspaces.ts).
  *   v1.13.0 -- 2026-12-05 -- `report` and `status`: a stop of agents and a drill are incident records whose
@@ -225,7 +227,7 @@ export interface SecurityIncidentValue {
   report?: Record<string, unknown>;
 }
 
-type IncidentRecord = Awaited<ReturnType<Storage['listAllMemory']>>['items'][number];
+export type IncidentRecord = Awaited<ReturnType<Storage['listAllMemory']>>['items'][number];
 
 export async function recordSecurityIncident(
   storage: Storage,
@@ -300,6 +302,15 @@ export async function listSecurityIncidents(storage: Storage, config: AimeatConf
 
 export async function findSecurityIncident(storage: Storage, config: AimeatConfig, id: string): Promise<IncidentRecord | null> {
   return (await incidentRecords(storage, config)).find(r => (r.value as SecurityIncidentValue).id === id) ?? null;
+}
+
+/**
+ * Every incident record of one type, newest first, for a step that rewrites its own incidents (the
+ * erasure of a person named in one: services/workflow/run-table-move.ts forgetRunMoveCasesOf). Read here,
+ * under the system owner, so no caller reads the incident prefix itself.
+ */
+export async function securityIncidentsOfType(storage: Storage, config: AimeatConfig, type: string): Promise<IncidentRecord[]> {
+  return (await incidentRecords(storage, config)).filter(r => (r.value as SecurityIncidentValue).type === type);
 }
 
 /** The names of an incident that are not decided yet. */

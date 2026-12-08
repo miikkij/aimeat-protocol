@@ -141,8 +141,9 @@ describe.each([0, 1])('WorkflowRunRepository on provider #%s', (i) => {
     const w = row(ALICE, wf, { status: 'waiting-step' });
     const d = row(ALICE, wf, { status: 'done' });
     const b = row(BOB, wf, { status: 'running' });
-    const child = row(ALICE, `${wf}-child`, { parentRunId: a.runId, parentStep: 'sub', status: 'running' });
-    for (const r of [a, w, d, b, child]) expect(await s.putWorkflowRun(r, 0)).toBe(true);
+    const child = row(ALICE, `${wf}-child`, { parentRunId: a.runId, parentStep: 'sub', status: 'running', startedAt: '2026-12-01T00:00:00.000Z' });
+    const child2 = row(ALICE, `${wf}-child`, { parentRunId: a.runId, parentStep: 'sub2', status: 'done', startedAt: '2026-12-02T00:00:00.000Z' });
+    for (const r of [a, w, d, b, child, child2]) expect(await s.putWorkflowRun(r, 0)).toBe(true);
     const mine = (await s.listActiveWorkflowRuns({ ownerGhii: ALICE, limit: 5000 })).map(r => r.runId);
     expect(mine).toEqual(expect.arrayContaining([a.runId, w.runId, child.runId]));
     expect(mine).not.toContain(d.runId);
@@ -150,7 +151,10 @@ describe.each([0, 1])('WorkflowRunRepository on provider #%s', (i) => {
     const node = (await s.listActiveWorkflowRuns({ limit: 5000 })).map(r => r.runId);
     expect(node).toEqual(expect.arrayContaining([a.runId, w.runId, b.runId]));
     expect(node).not.toContain(d.runId);
-    expect((await s.listChildWorkflowRuns(a.runId)).map(r => [r.runId, r.parentStep])).toEqual([[child.runId, 'sub']]);
+    expect((await s.listChildWorkflowRuns(a.runId)).map(r => [r.runId, r.parentStep])).toEqual([[child.runId, 'sub'], [child2.runId, 'sub2']]);
+    // The page: oldest first, `limit` from `offset`.
+    expect((await s.listChildWorkflowRuns(a.runId, { limit: 1, offset: 1 })).map(r => r.runId)).toEqual([child2.runId]);
+    expect((await s.listChildWorkflowRuns(a.runId, { limit: 1 })).map(r => r.runId)).toEqual([child.runId]);
   });
 
   it('appends the run log in seq order, refuses a taken seq and keeps the first line', async () => {

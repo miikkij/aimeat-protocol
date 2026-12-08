@@ -3730,11 +3730,10 @@
     "src/services/workflow/run-table-move.ts": {
       "reads": {
         "getMemory": 2,
-        "listAllMemory": 1,
         "listAllMemoryMeta": 1,
         "listMemory": 1
       },
-      "why": "Written 2026-12-08 (workflow pipelines plan, L1), the node's own read: the start step lists who holds `workflows.run.` keys without their values, reads each holder's run keys to move them into the run table and compares the row it wrote, and reads its own system record of the keys already named on the Security page. At a person's erasure (forgetRunMoveCasesOf) it reads that record and the node's own Security page incidents to take the person's identity out of them. Nothing is answered to anyone; what stays is named to the operator by key and account only."
+      "why": "Written 2026-12-08 (workflow pipelines plan, L1), the node's own read: the start step lists who holds `workflows.run.` keys without their values, reads each holder's run keys to move them into the run table and compares the row it wrote, and reads its own system record of the keys already named on the Security page. At a person's erasure (forgetRunMoveCasesOf) it reads that record to take the person's identity out of it; the incidents themselves are read by services/security-incident.ts. Nothing is answered to anyone; what stays is named to the operator by key and account only."
     },
     "src/services/workflow/run-retention.ts": {
       "reads": {

@@ -15,6 +15,7 @@
  * @structure workflowRunMethods · toRun · toEvent · runColumns · listLimit · ACTIVE
  * @usage Object.assign(PostgresKyselyStorage.prototype, workflowRunMethods) in ../index.ts
  * @version-history
+ *   v1.0.1 — 2026-12-08 — listChildWorkflowRuns takes a limit and an offset (check:unbounded-lists).
  *   v1.0.0 — 2026-12-08 — Initial (workflow pipelines plan, landing L1).
  */
 import { sql, type Kysely } from 'kysely';
@@ -119,9 +120,9 @@ export const workflowRunMethods = {
     return rows.map(r => toRun(r as unknown as Row));
   },
 
-  async listChildWorkflowRuns(this: Db, parentRunId: string): Promise<WorkflowRunRow[]> {
+  async listChildWorkflowRuns(this: Db, parentRunId: string, opts: { limit?: number; offset?: number } = {}): Promise<WorkflowRunRow[]> {
     const rows = await this.db.selectFrom('WorkflowRun').selectAll().where('parentRunId', '=', parentRunId)
-      .orderBy('startedAt').orderBy(sql`"runId" COLLATE "C"`).execute();
+      .orderBy('startedAt').orderBy(sql`"runId" COLLATE "C"`).limit(listLimit(opts.limit)).offset(listOffset(opts.offset)).execute();
     return rows.map(r => toRun(r as unknown as Row));
   },
 
