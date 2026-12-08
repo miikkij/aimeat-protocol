@@ -133,7 +133,8 @@ try {
     assert(w.status === 200 && w.body.data.side === 'draft', `draft write: ${w.status} ${JSON.stringify(w.body)}`);
     expectRefusal(await json(keyPath('levels.two'), { headers: auth(A.token) }), 404);
     const fromOwn = await consented(`${ORIGIN}/callback`, D.token);
-    expectRefusal(await writeAs(fromOwn.token, 'levels.two', 'x'), 403, 'DRAFT_ONLY');
+    const live = await writeAs(fromOwn.token, 'levels.two', 'x');
+    expectRefusal(live, 403, 'DRAFT_ONLY');
   });
 
   await test('a refresh keeps the draft side only from the draft origin, and a forged Origin gives a person nothing they lack', async () => {
@@ -145,11 +146,13 @@ try {
     assert((await writeAs(again.body.data.access_token, 'levels.three', 1)).status === 200, 'the refreshed draft token writes the draft');
     const moved = await refresh(again.body.data.refresh_token, ORIGIN);
     assert(moved.status === 200, `refresh from own origin: ${moved.status}`);
-    expectRefusal(await writeAs(moved.body.data.access_token, 'levels.three', 2), 403, 'DRAFT_ONLY');
+    const fromOwn = await writeAs(moved.body.data.access_token, 'levels.three', 2);
+    expectRefusal(fromOwn, 403, 'DRAFT_ONLY');
     const stranger = await consented(`${ORIGIN}/callback`, S.token);
     const forged = await refresh(stranger.refresh, DRAFT);
     assert(forged.status === 200, `stranger refresh: ${forged.status}`);
-    expectRefusal(await readAs(forged.body.data.access_token, 'levels.one'), 403);
+    const strangerRead = await readAs(forged.body.data.access_token, 'levels.one');
+    expectRefusal(strangerRead, 403);
   });
 } finally {
   server.kill('SIGTERM');

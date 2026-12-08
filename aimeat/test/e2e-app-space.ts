@@ -101,7 +101,8 @@ type Who = { name: string; token: string };
     assert((await get(reader, key('board.top'))).status === 200, 'signed-in part');
     expectRefusal(await get(reader, key('secret.plan')), 403);
     expectRefusal(await put(reader, 'levels.one', 9), 403);
-    expectRefusal(await json(`/v1/apps/${appId}/space/usage`, { headers: auth(reader.token) }), 403);
+    const usage = await json(`/v1/apps/${appId}/space/usage`, { headers: auth(reader.token) });
+    assert(usage.status === 403, `a signed-in person read the usage: ${usage.status}`);
   });
 
   await test('a list shows a reader only the keys of the parts they read', async () => {
@@ -118,7 +119,7 @@ type Who = { name: string; token: string };
     expectRefusal(live, 403);
     assert(live.body?.error?.code === 'DRAFT_ONLY', `code: ${live.body?.error?.code}`);
     const pr = await json(`/v1/apps/${appId}/space/promote`, { method: 'POST', headers: auth(drafter.token), body: '{}' });
-    expectRefusal(pr, 403);
+    assert(pr.status === 403, `a drafter promoted: ${pr.status}`);
     assert(pr.body?.error?.code === 'DRAFT_ONLY', `promote code: ${pr.body?.error?.code}`);
   });
 
