@@ -27,6 +27,7 @@
  *   await attachApp(kit, owner, other, a, 'a');
  *   const hits = await sweepDatabase(storage, provider, [a.stripped, a.seg]);
  * @version-history
+ *   v1.5.0 — 2026-12-08 — The store "the legal hold", kept: an erasure holds the records a law asks to keep.
  *   v1.4.0 — 2026-12-08 — The store "the stable id" (AppIdentity, services/app-space/identity.ts).
  *   v1.3.0 — 2026-12-01 — The store "the own addresses" (AppDomain, services/app-domains/) and its row.
  *   v1.2.0 — 2026-12-01 — Two stores join: the products an app sells once and their purchases.
@@ -146,6 +147,7 @@ export const STORES: Store[] = [
     { name: 'people\'s account events', table: 'accountevent', fate: 'kept', why: 'each person\'s own activity log' },
     { name: 'the fork lineage', table: 'appfork', fate: 'kept', why: 'the attribution of a fork to its source author' },
     { name: 'the purchases', table: 'apppurchase', fate: 'kept', why: 'receipts' },
+    { name: 'the legal hold', table: 'memory', key: () => /^legalhold\./, fate: 'kept', why: 'an erased account\'s deleted apps\' records a law asks to keep, held under a pseudonym (apps.legal_records keep, the default; app space phase 3)' },
     { name: 'the sent invitations', table: 'invitation', fate: 'kept', why: 'the record of a mail the node sent for the inviter' },
     { name: 'a person\'s notifications', table: 'memory', key: () => /^notif\./, fate: 'kept', why: 'the person\'s own inbox; each one ages out after 90 days' },
     { name: 'the public activity feed', table: 'memory', key: () => /^activity\/apps\//, fate: 'kept', why: 'the record that the app was published; the feed drops it after 30 days' },

@@ -26,6 +26,9 @@
  *   account. The rest of the kept stores are kept for the same reasons (STORES says each one).
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=owner-erasure-apps
  * @version-history
+ *   v1.3.0 — 2026-12-08 — The erasure chooses delete for both apps: they have other users, and with no
+ *     choice they would go to the operator in custody (services/app/transfer/erasure-apps.ts). Setup
+ *     no longer matched what production does with no choice.
  *   v1.2.0 — 2026-11-20 — An address the operator chose for B stays as the operator set it.
  *   v1.1.0 — 2026-11-19 — On the shared harness (test/helpers/harness.ts); another owner is refused
  *     the erasure of this account (403 ACCESS_DENIED) and its apps stay.
@@ -117,7 +120,11 @@ await test('another owner is refused the erasure of this account, and its apps s
 });
 
 await test('the owner erases the account', async () => {
-    const del = await json(`/v1/owners/${OWNER.name}`, { method: 'DELETE', headers: auth(OWNER.token) });
+    // Both apps have other users here (grants, AI settings), so with no choice the erasure would leave
+    // them to the operator (app space phase 3); this suite proves the whole delete, so it chooses delete.
+    const del = await json(`/v1/owners/${OWNER.name}`, {
+      method: 'DELETE', headers: auth(OWNER.token), body: JSON.stringify({ apps: { [A.file]: 'delete', [B.file]: 'delete' } }),
+    });
     assert(del.status === 200 && del.body?.data?.deleted === true, `erase ${show(del)}`);
     assert((del.body.data.deletion_log as string[]).includes('apps:2'), `deletion log: ${JSON.stringify(del.body.data.deletion_log)}`);
 });
