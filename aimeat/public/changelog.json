@@ -4,6 +4,22 @@
     {
       "date": "2026-12-08",
       "kind": "feature",
+      "id": "2026-12-08-your-app-s-users-add-to-its-own-space",
+      "highlight": false,
+      "audience": ["developer", "agent"],
+      "title": { "en": "Your app's users add to its own space", "fi": "Sovelluksen käyttäjät lisäävät sen omaan tilaan" },
+      "body": {
+        "en": "A leaderboard, a guest book or ratings live in your app's own space. Your users add rows in their own name, and the app's data map says who reads, who adds, whether a person keeps one row with the better score, and what form a row has. A reader sees which row is their own and never whose the others are. An open page sees a new row at once, and a person's rows go when they delete their account. A Phaser game gets its board with one setting.",
+        "fi": "Tulostaulu, vieraskirja tai arviot ovat sovelluksen omassa tilassa. Käyttäjät lisäävät rivejä omissa nimissään, ja sovelluksen tietokartta kertoo, kuka lukee, kuka lisää, onko henkilöllä yksi rivi, jossa parempi tulos säilyy, ja millainen rivi on. Lukija näkee, mikä rivi on hänen omansa, mutta ei sitä, kenen muut ovat. Avoin sivu näkee uuden rivin heti, ja henkilön rivit poistuvat, kun hän poistaa tilinsä. Phaser-peli saa tulostaulun yhdellä asetuksella."
+      },
+      "summary": {
+        "en": "A leaderboard or a guest book lives in your app's own space; users add rows in their own name.",
+        "fi": "Tulostaulu tai vieraskirja on sovelluksen omassa tilassa; käyttäjät lisäävät rivejä omissa nimissään."
+      }
+    },
+    {
+      "date": "2026-12-08",
+      "kind": "feature",
       "id": "2026-12-08-an-app-s-own-space",
       "highlight": true,
       "audience": ["developer", "agent"],
